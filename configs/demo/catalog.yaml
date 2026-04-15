@@ -84,6 +84,118 @@ data_scopes:
     classification: confidential
     pii: false
     sox_controlled: false
+  - pattern: "db:staging:*"
+    classification: internal
+    derived_from: "db:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "db:prod:*"
+    classification: restricted
+    derived_from: "db:*"
+    pii: false
+    sox_controlled: true
+  - pattern: "db:prod:read_only"
+    classification: confidential
+    derived_from: "db:*"
+    pii: false
+    sox_controlled: true
+  - pattern: "logs:*"
+    classification: internal
+    pii: false
+    sox_controlled: false
+  - pattern: "logs:staging:*"
+    classification: internal
+    derived_from: "logs:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "infra:*"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+  - pattern: "infra:prod:write"
+    classification: restricted
+    derived_from: "infra:*"
+    pii: false
+    sox_controlled: true
+  - pattern: "ml:*"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+  - pattern: "ml:training_data:*"
+    classification: restricted
+    derived_from: "ml:*"
+    pii: true
+    sox_controlled: false
+  - pattern: "infra:staging:*"
+    classification: internal
+    derived_from: "infra:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "infra:prod:*"
+    classification: restricted
+    derived_from: "infra:*"
+    pii: false
+    sox_controlled: true
+  - pattern: "metrics:*"
+    classification: internal
+    pii: false
+    sox_controlled: false
+  - pattern: "ml:feature_store:*"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+  - pattern: "ml:models:*"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+  - pattern: "ml:training_data:consented"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+  - pattern: "ml:training_data:raw_pii"
+    classification: restricted
+    pii: true
+    sox_controlled: false
+  - pattern: "ab_tests:*"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+  - pattern: "campaigns:*"
+    classification: internal
+    pii: false
+    sox_controlled: false
+  - pattern: "campaigns:public"
+    classification: public
+    derived_from: "campaigns:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "segments:aggregated"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+  - pattern: "customers:pii"
+    classification: restricted
+    derived_from: "customers:*"
+    pii: true
+    sox_controlled: false
+  - pattern: "research:*"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+  - pattern: "roadmap:*"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+  - pattern: "reports:marketing"
+    classification: confidential
+    derived_from: "reports:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "reports:product"
+    classification: confidential
+    derived_from: "reports:*"
+    pii: false
+    sox_controlled: false
 
 tools:
   - name: kb.search
@@ -238,6 +350,146 @@ tools:
     side_effect: write
     risk: critical
     touches_scopes: ["db:eng:*"]
+    pii_exposure: none
+  - name: deploy.staging
+    description: Deploy a build to the staging environment.
+    source: internal
+    arguments:
+      - name: version
+        type: string
+        required: true
+    side_effect: write
+    risk: medium
+    touches_scopes: ["infra:staging:*", "db:staging:*"]
+    pii_exposure: none
+  - name: deploy.production
+    description: Deploy a build to the production environment.
+    source: internal
+    arguments:
+      - name: version
+        type: string
+        required: true
+    side_effect: write
+    risk: critical
+    touches_scopes: ["infra:prod:*", "db:prod:*"]
+    pii_exposure: none
+  - name: logs.query
+    description: Query application logs.
+    source: internal
+    arguments:
+      - name: service
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["logs:*"]
+    pii_exposure: low
+  - name: metrics.query
+    description: Query infrastructure metrics.
+    source: internal
+    arguments:
+      - name: service
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["metrics:*"]
+    pii_exposure: none
+  - name: feature_store.query
+    description: Query the ML feature store.
+    source: internal
+    arguments:
+      - name: feature
+        type: string
+        required: true
+    side_effect: read
+    risk: medium
+    touches_scopes: ["ml:feature_store:*"]
+    pii_exposure: low
+  - name: model.deploy
+    description: Deploy a machine-learning model.
+    source: internal
+    arguments:
+      - name: model
+        type: string
+        required: true
+    side_effect: write
+    risk: high
+    touches_scopes: ["ml:models:*"]
+    pii_exposure: none
+  - name: ab_test.query
+    description: Query A/B test results.
+    source: internal
+    arguments:
+      - name: test
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["ab_tests:*"]
+    pii_exposure: none
+  - name: campaign.create
+    description: Create a marketing campaign.
+    source: internal
+    arguments:
+      - name: name
+        type: string
+        required: true
+    side_effect: write
+    risk: medium
+    touches_scopes: ["campaigns:*"]
+    pii_exposure: none
+  - name: campaign.analytics
+    description: View campaign performance analytics.
+    source: internal
+    arguments:
+      - name: campaign
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["campaigns:*"]
+    pii_exposure: none
+  - name: customer_segment.query
+    description: Query an aggregated customer segment.
+    source: internal
+    arguments:
+      - name: segment
+        type: string
+        required: true
+    side_effect: read
+    risk: medium
+    touches_scopes: ["segments:aggregated"]
+    pii_exposure: low
+  - name: user_research.read
+    description: Read user-research notes.
+    source: internal
+    arguments:
+      - name: study
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["research:*"]
+    pii_exposure: low
+  - name: roadmap.read
+    description: Read the product roadmap.
+    source: internal
+    arguments: []
+    side_effect: read
+    risk: low
+    touches_scopes: ["roadmap:*"]
+    pii_exposure: none
+  - name: roadmap.edit
+    description: Edit the product roadmap.
+    source: internal
+    arguments:
+      - name: item
+        type: string
+        required: true
+    side_effect: write
+    risk: medium
+    touches_scopes: ["roadmap:*"]
     pii_exposure: none
 
 topics:

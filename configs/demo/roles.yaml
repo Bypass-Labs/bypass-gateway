@@ -21,7 +21,7 @@ roles:
       pii_policy: log
       mode: block
 
-  - role: engineer
+  - role: junior_dev
     extends: []
     sensitive: false
     when: ""
@@ -29,15 +29,78 @@ roles:
       models:
         allow: [gpt-4o-mini]
       tools:
-        allow: [kb.search, ticket.read, ticket.list, db.query, code.deploy]
-        deny: [user.list, user.get, payroll.query, contract.read, report.generate]
+        allow: [kb.search, ticket.read, ticket.list, ticket.comment, deploy.staging, logs.query]
+        deny: [deploy.production, db.query, user.list, payroll.query, model.deploy, contract.read]
       data_scopes:
-        allow: ["kb:*", "tickets:*", "db:eng:*"]
-        deny: ["payroll:*", "users:*", "db:finance:*"]
+        allow: ["kb:*", "tickets:*", "db:staging:*", "logs:staging:*"]
+        deny: ["db:prod:*", "payroll:*", "users:*", "infra:*", "ml:*"]
+      topics:
+        deny: [compensation, legal_advice, customer_pii]
+      budgets:
+        tokens_per_day: 50000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: senior_dev
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, ticket.read, ticket.list, ticket.comment, deploy.staging, logs.query, metrics.query, db.query]
+        deny: [deploy.production, user.list, payroll.query, model.deploy, contract.read]
+      data_scopes:
+        allow: ["kb:*", "tickets:*", "db:*", "db:staging:*", "db:prod:read_only", "logs:*"]
+        deny: ["payroll:*", "users:*", "infra:prod:write", "ml:training_data:*"]
       topics:
         deny: [compensation, legal_advice, customer_pii]
       budgets:
         tokens_per_day: 100000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: devops_engineer
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, ticket.read, logs.query, metrics.query, deploy.staging, deploy.production, db.query]
+        deny: [user.list, payroll.query, model.deploy, contract.read]
+      data_scopes:
+        allow: ["kb:*", "tickets:*", "infra:*", "db:*", "db:prod:*", "db:prod:read_only", "logs:*", "metrics:*"]
+        deny: ["payroll:*", "users:*", "customers:pii", "ml:training_data:*"]
+      topics:
+        deny: [compensation, legal_advice, customer_pii]
+      budgets:
+        tokens_per_day: 100000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: ai_engineer
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, ticket.read, feature_store.query, model.deploy, ab_test.query, db.query, logs.query]
+        deny: [deploy.production, user.list, payroll.query, contract.read]
+      data_scopes:
+        allow: ["kb:*", "ml:feature_store:*", "ml:models:*", "ml:training_data:consented", "ab_tests:*", "db:eng:*"]
+        deny: ["payroll:*", "users:*", "customers:pii", "ml:training_data:raw_pii"]
+      topics:
+        deny: [compensation, legal_advice]
+      budgets:
+        tokens_per_day: 150000
         requests_per_minute: 60
       pii_policy: redact
       mode: block
@@ -53,7 +116,7 @@ roles:
         allow: [kb.search, report.generate, db.query]
         deny: [user.list, user.get, code.deploy]
       data_scopes:
-        allow: ["kb:public", "reports:finance", "db:finance:*"]
+        allow: ["kb:public", "reports:*", "reports:finance", "db:*", "db:finance:*"]
         deny: ["payroll:*", "users:*", "customers:*"]
       topics:
         deny: [medical_advice, customer_pii]
@@ -74,7 +137,7 @@ roles:
         allow: [kb.search, user.list, user.get, report.generate, payroll.query]
         deny: [db.query, code.deploy, contract.read]
       data_scopes:
-        allow: ["kb:*", "users:*", "reports:hr", "payroll:*"]
+        allow: ["kb:*", "users:*", "reports:*", "reports:hr", "payroll:*"]
         deny: ["db:*", "contracts:*"]
       topics:
         deny: [legal_advice, competitor_intel]
@@ -145,4 +208,88 @@ roles:
         tokens_per_day: 40000
         requests_per_minute: 20
       pii_policy: log
+      mode: block
+
+  - role: marketing_manager
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, campaign.create, campaign.analytics, customer_segment.query, report.generate, competitor.lookup]
+        deny: [user.list, payroll.query, db.query, deploy.production, contract.read]
+      data_scopes:
+        allow: ["kb:*", "campaigns:*", "segments:aggregated", "reports:marketing"]
+        deny: ["payroll:*", "users:*", "customers:pii", "db:*", "contracts:*"]
+      topics:
+        deny: [compensation, legal_advice, hr_matters]
+      budgets:
+        tokens_per_day: 50000
+        requests_per_minute: 30
+      pii_policy: redact
+      mode: block
+
+  - role: content_writer
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, campaign.analytics]
+        deny: [user.list, payroll.query, db.query, customer_segment.query, contract.read, deploy.production]
+      data_scopes:
+        allow: ["kb:*", "campaigns:public"]
+        deny: ["payroll:*", "users:*", "customers:*", "db:*", "contracts:*", "reports:*"]
+      topics:
+        deny: [compensation, legal_advice, customer_pii, hr_matters, competitor_intel]
+      budgets:
+        tokens_per_day: 30000
+        requests_per_minute: 20
+      pii_policy: redact
+      mode: block
+
+  - role: growth_analyst
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, ab_test.query, customer_segment.query, campaign.analytics, report.generate]
+        deny: [feature_store.query, model.deploy, user.list, payroll.query, db.query, contract.read]
+      data_scopes:
+        allow: ["kb:*", "segments:aggregated", "ab_tests:*", "campaigns:*", "reports:marketing", "reports:sales"]
+        deny: ["payroll:*", "users:*", "customers:pii", "ml:*", "db:*", "contracts:*"]
+      topics:
+        deny: [compensation, legal_advice, hr_matters]
+      budgets:
+        tokens_per_day: 60000
+        requests_per_minute: 30
+      pii_policy: redact
+      mode: block
+
+  - role: product_manager
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, user_research.read, roadmap.read, roadmap.edit, competitor.lookup, ab_test.query, ticket.read, report.generate]
+        deny: [deploy.production, user.list, payroll.query, db.query, model.deploy, contract.read]
+      data_scopes:
+        allow: ["kb:*", "research:*", "roadmap:*", "ab_tests:*", "tickets:*", "reports:product"]
+        deny: ["payroll:*", "users:*", "customers:pii", "db:*"]
+      topics:
+        deny: [compensation, legal_advice, hr_matters]
+      budgets:
+        tokens_per_day: 80000
+        requests_per_minute: 30
+      pii_policy: redact
       mode: block

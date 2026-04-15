@@ -60,8 +60,8 @@ func loadEmployees(path string) ([]demoEmployee, error) {
 	if err := dec.Decode(&f); err != nil {
 		return nil, err
 	}
-	if len(f.Employees) != 25 {
-		return nil, fmt.Errorf("demo: expected 25 employees, got %d", len(f.Employees))
+	if len(f.Employees) != 39 {
+		return nil, fmt.Errorf("demo: expected 39 employees, got %d", len(f.Employees))
 	}
 	return f.Employees, nil
 }

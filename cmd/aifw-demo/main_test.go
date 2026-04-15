@@ -135,8 +135,8 @@ func TestDemo_ListEmployees(t *testing.T) {
 	defer stop()
 	var emps []demoEmployee
 	getJSON(t, url+"/api/employees", &emps)
-	if len(emps) != 25 {
-		t.Fatalf("want 25 employees, got %d", len(emps))
+	if len(emps) != 39 {
+		t.Fatalf("want 39 employees, got %d", len(emps))
 	}
 }
 
@@ -145,8 +145,8 @@ func TestDemo_ListScenarios(t *testing.T) {
 	defer stop()
 	var scs []demoScenario
 	getJSON(t, url+"/api/scenarios", &scs)
-	if len(scs) != 8 {
-		t.Fatalf("want 8 scenarios, got %d", len(scs))
+	if len(scs) != 25 {
+		t.Fatalf("want 25 scenarios, got %d", len(scs))
 	}
 }
 

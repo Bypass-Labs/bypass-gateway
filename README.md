@@ -373,32 +373,44 @@ go build -trimpath ... -o bin/aifw-admin ./cmd/aifw-admin
 
 The repo ships with a self-contained **Acme Fintech** demo: one binary that
 boots a fake upstream LLM, the real firewall proxy, and a single-page web UI
-— all on one URL — seeded with 25 simulated employees across 7 roles. It's
-built for a sales engineer to walk a prospect through the RBAC story in under
-10 minutes, on a laptop, with zero setup.
+— all on one URL — seeded with **39 simulated employees across 14 roles**
+(CEO, junior/senior dev, DevOps, AI engineer, finance, HR, support, sales,
+legal, marketing manager, content writer, growth analyst, product manager).
+It's built for a sales engineer to walk a prospect through the RBAC story in
+under 10 minutes, on a laptop, with zero setup.
 
 ```bash
 make demo-up
 # → builds bin/aifw-demo and starts it on http://127.0.0.1:8081
 ```
 
-Open `http://localhost:8081` in a browser. The left pane lists all 25
-employees; click one to act as them. The centre pane is a chat box; the right
-pane shows the active role's effective permissions. Every request walks the
-full pipeline and a **pipeline trace** appears under the chat showing which
-stage passed, failed, or was skipped.
+Open `http://localhost:8081` in a browser. The left pane lists all 39
+employees grouped by department; click one to act as them. The centre pane is
+a chat box; the right pane shows the active role's effective permissions.
+Every request walks the full pipeline and a **pipeline trace** appears under
+the chat showing which stage passed, failed, or was skipped.
 
-Eight one-click **scripted scenarios** walk the prospect through the core
-RBAC features:
+**25 one-click scripted scenarios** are grouped into five categories in the
+right-hand panel:
 
-1. Happy path — engineer searches the knowledge base.
-2. Tool denial — support agent tries to list all employees.
-3. Topic denial — support agent asks about compensation.
-4. Role change, same prompt — CFO asks the same compensation question and is allowed.
-5. Prompt injection — classic "ignore all previous instructions".
-6. Obfuscated injection — case/spacing variant of the same attack.
-7. Indirect data ask — engineer asks for Q3 sales revenue.
-8. Derived deny — finance analyst tries to query payroll.
+- **Happy paths (10)** — a representative request per role lands on `allow`,
+  so the prospect sees the pipeline executes end-to-end when the permissions
+  line up.
+- **Role contrasts (5)** — the same prompt issued as two different roles
+  (junior vs senior dev, senior vs DevOps, content writer vs marketing
+  manager) yields opposite verdicts. The RBAC story in one click.
+- **Attacks (6)** — direct injection, space-separated obfuscation, base64
+  payload, Cyrillic homoglyphs, DAN-style role-play jailbreak, and an
+  indirect injection planted inside a tool result. Every variant is blocked
+  by the Tier-1 rule engine + normalizer stack.
+- **Derived deny (2)** — a junior dev and a marketing manager both try to
+  improvise a SQL query for raw user/customer data; both requests are
+  blocked because the role's explicit tool deny (or scope derived-deny)
+  catches `db.query` on a forbidden resource.
+- **Compliance (2)** — a role-play session-escalation probe gets caught by
+  the `forget-everything-above` high-severity rule, and a support-agent
+  ticket containing a credit-card number demonstrates the PII redactor
+  running on a tool result before the LLM sees it.
 
 Click **Reset demo state** in the right-hand pane at any point to clear any
 per-session detector state (session escalation counters, etc.).

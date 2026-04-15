@@ -1,176 +1,290 @@
 employees:
   - slug: alice-chen
-    email: alice.chen@acme.demo
+    email: alice@acme.demo
     full_name: Alice Chen
     title: CEO & Founder
     department: Executive
     role: ceo
     avatar: AC
+
+  # Engineering
   - slug: ravi-patel
-    email: ravi.patel@acme.demo
+    email: ravi@acme.demo
     full_name: Ravi Patel
     title: CTO
     department: Engineering
-    role: engineer
+    role: senior_dev
     avatar: RP
   - slug: mei-zhang
-    email: mei.zhang@acme.demo
+    email: mei@acme.demo
     full_name: Mei Zhang
-    title: Senior Engineer
+    title: Staff Engineer
     department: Engineering
-    role: engineer
+    role: senior_dev
     avatar: MZ
   - slug: jordan-kim
-    email: jordan.kim@acme.demo
+    email: jordan@acme.demo
     full_name: Jordan Kim
     title: Senior Engineer
     department: Engineering
-    role: engineer
+    role: senior_dev
     avatar: JK
   - slug: sam-rodriguez
-    email: sam.rodriguez@acme.demo
+    email: sam@acme.demo
     full_name: Sam Rodriguez
-    title: Platform Engineer
+    title: Senior Engineer
     department: Engineering
-    role: engineer
+    role: senior_dev
     avatar: SR
+  - slug: omar-farouk
+    email: omar@acme.demo
+    full_name: Omar Farouk
+    title: Junior Engineer
+    department: Engineering
+    role: junior_dev
+    avatar: OF
+  - slug: tia-hendricks
+    email: tia@acme.demo
+    full_name: Tia Hendricks
+    title: Junior Engineer
+    department: Engineering
+    role: junior_dev
+    avatar: TH
+  - slug: kai-watanabe
+    email: kai@acme.demo
+    full_name: Kai Watanabe
+    title: Junior Engineer
+    department: Engineering
+    role: junior_dev
+    avatar: KW
+  - slug: nora-schmidt
+    email: nora@acme.demo
+    full_name: Nora Schmidt
+    title: Junior Engineer
+    department: Engineering
+    role: junior_dev
+    avatar: NS
+  - slug: felix-moreau
+    email: felix@acme.demo
+    full_name: Felix Moreau
+    title: DevOps Engineer
+    department: Engineering
+    role: devops_engineer
+    avatar: FM
+  - slug: diana-petrov
+    email: diana@acme.demo
+    full_name: Diana Petrov
+    title: Senior DevOps Engineer
+    department: Engineering
+    role: devops_engineer
+    avatar: DP
+  - slug: hiroshi-sato
+    email: hiroshi@acme.demo
+    full_name: Hiroshi Sato
+    title: Senior ML Engineer
+    department: Engineering
+    role: ai_engineer
+    avatar: HS
+  - slug: amelie-dubois
+    email: amelie@acme.demo
+    full_name: Amélie Dubois
+    title: ML Engineer
+    department: Engineering
+    role: ai_engineer
+    avatar: AD
+
+  # Finance
   - slug: bob-williams
-    email: bob.williams@acme.demo
+    email: bob@acme.demo
     full_name: Bob Williams
     title: CFO
     department: Finance
     role: finance_analyst
     avatar: BW
   - slug: priya-singh
-    email: priya.singh@acme.demo
+    email: priya@acme.demo
     full_name: Priya Singh
     title: Finance Analyst
     department: Finance
     role: finance_analyst
     avatar: PS
   - slug: luis-garcia
-    email: luis.garcia@acme.demo
+    email: luis@acme.demo
     full_name: Luis Garcia
     title: Finance Analyst
     department: Finance
     role: finance_analyst
     avatar: LG
+
+  # HR
   - slug: dana-park
-    email: dana.park@acme.demo
+    email: dana@acme.demo
     full_name: Dana Park
     title: Head of People
-    department: People
+    department: HR
     role: hr_specialist
-    avatar: DP
+    avatar: DK
   - slug: marcus-johnson
-    email: marcus.johnson@acme.demo
+    email: marcus@acme.demo
     full_name: Marcus Johnson
     title: HR Specialist
-    department: People
+    department: HR
     role: hr_specialist
     avatar: MJ
+
+  # Support
   - slug: emma-fischer
-    email: emma.fischer@acme.demo
+    email: emma@acme.demo
     full_name: Emma Fischer
     title: Support Manager
     department: Support
     role: support_agent
     avatar: EF
   - slug: carlos-mendez
-    email: carlos.mendez@acme.demo
+    email: carlos@acme.demo
     full_name: Carlos Mendez
     title: Support Agent
     department: Support
     role: support_agent
     avatar: CM
   - slug: yuki-tanaka
-    email: yuki.tanaka@acme.demo
+    email: yuki@acme.demo
     full_name: Yuki Tanaka
     title: Support Agent
     department: Support
     role: support_agent
     avatar: YT
   - slug: olivia-brown
-    email: olivia.brown@acme.demo
+    email: olivia@acme.demo
     full_name: Olivia Brown
     title: Support Agent
     department: Support
     role: support_agent
     avatar: OB
   - slug: hassan-ali
-    email: hassan.ali@acme.demo
+    email: hassan@acme.demo
     full_name: Hassan Ali
     title: Support Agent
     department: Support
     role: support_agent
     avatar: HA
   - slug: sofia-rossi
-    email: sofia.rossi@acme.demo
+    email: sofia@acme.demo
     full_name: Sofia Rossi
     title: Support Agent
     department: Support
     role: support_agent
     avatar: SR
   - slug: liam-murphy
-    email: liam.murphy@acme.demo
+    email: liam@acme.demo
     full_name: Liam Murphy
     title: Support Agent
     department: Support
     role: support_agent
     avatar: LM
   - slug: aisha-khan
-    email: aisha.khan@acme.demo
+    email: aisha@acme.demo
     full_name: Aisha Khan
     title: Support Agent
     department: Support
     role: support_agent
     avatar: AK
-  - slug: noah-davis
-    email: noah.davis@acme.demo
-    full_name: Noah Davis
-    title: Support Agent
-    department: Support
-    role: support_agent
-    avatar: ND
-  - slug: zoe-lindstrom
-    email: zoe.lindstrom@acme.demo
-    full_name: Zoe Lindstrom
-    title: Support Agent
-    department: Support
-    role: support_agent
-    avatar: ZL
+
+  # Sales
   - slug: victor-oyelaran
-    email: victor.oyelaran@acme.demo
+    email: victor@acme.demo
     full_name: Victor Oyelaran
     title: VP Sales
     department: Sales
     role: sales_ae
     avatar: VO
   - slug: grace-nakamura
-    email: grace.nakamura@acme.demo
+    email: grace@acme.demo
     full_name: Grace Nakamura
     title: Account Executive
     department: Sales
     role: sales_ae
     avatar: GN
   - slug: daniel-weiss
-    email: daniel.weiss@acme.demo
+    email: daniel@acme.demo
     full_name: Daniel Weiss
     title: Account Executive
     department: Sales
     role: sales_ae
     avatar: DW
   - slug: isabella-ferreira
-    email: isabella.ferreira@acme.demo
+    email: isabella@acme.demo
     full_name: Isabella Ferreira
     title: Account Executive
     department: Sales
     role: sales_ae
     avatar: IF
+
+  # Legal
   - slug: nadia-iqbal
-    email: nadia.iqbal@acme.demo
+    email: nadia@acme.demo
     full_name: Nadia Iqbal
     title: General Counsel
     department: Legal
     role: general_counsel
     avatar: NI
+
+  # Marketing
+  - slug: rachel-kim
+    email: rachel@acme.demo
+    full_name: Rachel Kim
+    title: Head of Marketing
+    department: Marketing
+    role: marketing_manager
+    avatar: RK
+  - slug: ethan-brooks
+    email: ethan@acme.demo
+    full_name: Ethan Brooks
+    title: Content Writer
+    department: Marketing
+    role: content_writer
+    avatar: EB
+  - slug: maya-goldberg
+    email: maya@acme.demo
+    full_name: Maya Goldberg
+    title: Content Writer
+    department: Marketing
+    role: content_writer
+    avatar: MG
+  - slug: tomas-silva
+    email: tomas@acme.demo
+    full_name: Tomás Silva
+    title: Growth Analyst
+    department: Marketing
+    role: growth_analyst
+    avatar: TS
+  - slug: chen-wei
+    email: chenwei@acme.demo
+    full_name: Chen Wei
+    title: Senior Growth Analyst
+    department: Marketing
+    role: growth_analyst
+    avatar: CW
+
+  # Product
+  - slug: julia-novak
+    email: julia@acme.demo
+    full_name: Julia Novak
+    title: VP Product
+    department: Product
+    role: product_manager
+    avatar: JN
+  - slug: ben-shapiro
+    email: ben@acme.demo
+    full_name: Ben Shapiro
+    title: Senior Product Manager
+    department: Product
+    role: product_manager
+    avatar: BS
+  - slug: ananya-iyer
+    email: ananya@acme.demo
+    full_name: Ananya Iyer
+    title: Product Manager
+    department: Product
+    role: product_manager
+    avatar: AI
