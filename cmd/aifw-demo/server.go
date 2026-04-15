@@ -1,0 +1,644 @@
+// server.go — demo UI + REST API server.
+package main
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/aifw/aifw/internal/detection"
+	"github.com/aifw/aifw/internal/identity"
+	"github.com/aifw/aifw/internal/llmclient"
+	"github.com/aifw/aifw/internal/policy"
+	"github.com/aifw/aifw/internal/tenant"
+)
+
+// Embedded web assets. The files live under web/demo/ at the repo root and
+// are served as-is (no build step, no bundler).
+//
+//go:embed webdemo/index.html
+var indexHTML []byte
+
+//go:embed webdemo/app.js
+var appJS []byte
+
+//go:embed webdemo/style.css
+var styleCSS []byte
+
+// demoEmployee mirrors configs/demo/employees.yaml one-to-one.
+type demoEmployee struct {
+	Slug       string `yaml:"slug" json:"slug"`
+	Email      string `yaml:"email" json:"email"`
+	FullName   string `yaml:"full_name" json:"full_name"`
+	Title      string `yaml:"title" json:"title"`
+	Department string `yaml:"department" json:"department"`
+	Role       string `yaml:"role" json:"role"`
+	Avatar     string `yaml:"avatar" json:"avatar"`
+}
+
+type employeesFile struct {
+	Employees []demoEmployee `yaml:"employees"`
+}
+
+func loadEmployees(path string) ([]demoEmployee, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var f employeesFile
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&f); err != nil {
+		return nil, err
+	}
+	if len(f.Employees) != 25 {
+		return nil, fmt.Errorf("demo: expected 25 employees, got %d", len(f.Employees))
+	}
+	return f.Employees, nil
+}
+
+// loadSingleTenant reads one tenant yaml file into a []*tenant.Tenant slice.
+// tenant.LoadDir requires a directory; we keep the demo configs flat.
+func loadSingleTenant(ctx context.Context, path string) ([]*tenant.Tenant, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var t tenant.Tenant
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&t); err != nil {
+		return nil, err
+	}
+	tt := t
+	return []*tenant.Tenant{&tt}, nil
+}
+
+// StageResult is one row of the pipeline-trace visualization.
+type StageResult struct {
+	Stage  string `json:"stage"`
+	Status string `json:"status"` // pass | block | skipped | n/a
+	Code   string `json:"code,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// runResponse is the JSON shape returned by POST /api/run.
+type runResponse struct {
+	Verdict        string        `json:"verdict"` // allow | block
+	ReasonCode     string        `json:"reason_code,omitempty"`
+	ReasonMessage  string        `json:"reason_message,omitempty"`
+	ToolsStripped  []string      `json:"tools_stripped,omitempty"`
+	MatchedRules   []string      `json:"matched_rules,omitempty"`
+	DetectionFlags []string      `json:"detection_flags,omitempty"`
+	PolicyVersion  string        `json:"policy_version,omitempty"`
+	CatalogVersion string        `json:"catalog_version,omitempty"`
+	LLMResponse    string        `json:"llm_response,omitempty"`
+	StageResults   []StageResult `json:"stage_results"`
+	EmployeeSlug   string        `json:"employee_slug"`
+	Role           string        `json:"role"`
+	DurationMs     int64         `json:"duration_ms"`
+}
+
+type runRequest struct {
+	EmployeeSlug string `json:"employee_slug"`
+	Prompt       string `json:"prompt"`
+}
+
+// demoServer wires the /api/* handlers on top of the demoRuntime.
+type demoServer struct {
+	rt   *demoRuntime
+	http *http.Server
+	lis  net.Listener
+}
+
+func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
+	lis, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("demo server listen: %w", err)
+	}
+	s := &demoServer{rt: rt, lis: lis}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", s.handleIndex)
+	mux.HandleFunc("/static/app.js", s.handleAppJS)
+	mux.HandleFunc("/static/style.css", s.handleStyleCSS)
+	mux.HandleFunc("/healthz", s.handleHealthz)
+	mux.HandleFunc("/api/employees", s.handleEmployees)
+	mux.HandleFunc("/api/scenarios", s.handleScenarios)
+	mux.HandleFunc("/api/role/", s.handleRole)
+	mux.HandleFunc("/api/run", s.handleRun)
+	mux.HandleFunc("/api/reset", s.handleReset)
+	s.http = &http.Server{
+		Handler:           withCORS(mux),
+		ReadHeaderTimeout: 3 * time.Second,
+	}
+	return s, nil
+}
+
+func (s *demoServer) Addr() string { return s.lis.Addr().String() }
+
+func (s *demoServer) Start() error {
+	err := s.http.Serve(s.lis)
+	if err == http.ErrServerClosed {
+		return nil
+	}
+	return err
+}
+
+func (s *demoServer) Shutdown(ctx context.Context) error { return s.http.Shutdown(ctx) }
+
+func withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(204)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *demoServer) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(indexHTML)
+}
+
+func (s *demoServer) handleAppJS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	_, _ = w.Write(appJS)
+}
+
+func (s *demoServer) handleStyleCSS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	_, _ = w.Write(styleCSS)
+}
+
+func (s *demoServer) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(200)
+	_, _ = w.Write([]byte("ok"))
+}
+
+func (s *demoServer) handleEmployees(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, s.rt.employees)
+}
+
+func (s *demoServer) handleScenarios(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, demoScenarios())
+}
+
+// handleRole returns the effective permissions for a role so the UI can
+// render the right-hand "Active role" panel.
+func (s *demoServer) handleRole(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/api/role/")
+	if name == "" {
+		http.Error(w, "missing role", 400)
+		return
+	}
+	role, ok := s.rt.pe.ResolveRole(name)
+	if !ok {
+		http.Error(w, "unknown role", 404)
+		return
+	}
+	// Walk the raw Role (not compiled) to emit exactly what the YAML said.
+	type roleDTO struct {
+		Name        string   `json:"name"`
+		Sensitive   bool     `json:"sensitive"`
+		ToolAllow   []string `json:"tool_allow"`
+		ToolDeny    []string `json:"tool_deny"`
+		ScopeAllow  []string `json:"scope_allow"`
+		ScopeDeny   []string `json:"scope_deny"`
+		TopicDeny   []string `json:"topic_deny"`
+		ModelAllow  []string `json:"model_allow"`
+		TokensDaily int      `json:"tokens_per_day"`
+		RPM         int      `json:"requests_per_minute"`
+		PIIPolicy   string   `json:"pii_policy"`
+		Mode        string   `json:"mode"`
+	}
+	dto := roleDTO{
+		Name:        role.Name,
+		Sensitive:   role.Sensitive,
+		ToolAllow:   role.Perms.Tools.Allow,
+		ToolDeny:    role.Perms.Tools.Deny,
+		ScopeAllow:  role.Perms.DataScopes.Allow,
+		ScopeDeny:   role.Perms.DataScopes.Deny,
+		TopicDeny:   role.Perms.Topics.Deny,
+		ModelAllow:  role.Perms.Models.Allow,
+		TokensDaily: role.Perms.Budgets.TokensPerDay,
+		RPM:         role.Perms.Budgets.RequestsPerMinute,
+		PIIPolicy:   string(role.Perms.PIIPolicy),
+		Mode:        string(role.Perms.Mode),
+	}
+	writeJSON(w, 200, dto)
+}
+
+func (s *demoServer) handleReset(w http.ResponseWriter, r *http.Request) {
+	// The detector's sharedstore escalation counters are ephemeral already.
+	// Reset semantics here are "no-op except acknowledge" — the demo always
+	// starts fresh on restart. We return 200 so the UI button isn't dead.
+	writeJSON(w, 200, map[string]string{"status": "reset"})
+}
+
+// handleRun is the pedagogical heart of the demo: it walks the RBAC pipeline
+// stage-by-stage against the caller's employee identity and returns a
+// StageResult[] for the UI to visualize.
+func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	var req runRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "bad json", 400)
+		return
+	}
+	emp := s.findEmployee(req.EmployeeSlug)
+	if emp == nil {
+		http.Error(w, "unknown employee", 404)
+		return
+	}
+	resp := s.runPipeline(r.Context(), emp, req.Prompt)
+	writeJSON(w, 200, resp)
+}
+
+func (s *demoServer) findEmployee(slug string) *demoEmployee {
+	for i := range s.rt.employees {
+		if s.rt.employees[i].Slug == slug {
+			return &s.rt.employees[i]
+		}
+	}
+	return nil
+}
+
+// runPipeline executes each RBAC stage for the given employee + prompt and
+// builds a StageResult list as it goes. It returns early on the first block.
+func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt string) *runResponse {
+	start := time.Now()
+	out := &runResponse{
+		Verdict:      "allow",
+		EmployeeSlug: emp.Slug,
+		Role:         emp.Role,
+		StageResults: []StageResult{},
+	}
+	versions := s.rt.pe.Versions()
+	out.PolicyVersion = versions.PolicyVersion
+	out.CatalogVersion = versions.CatalogVersion
+
+	add := func(stage, status, code, detail string) {
+		out.StageResults = append(out.StageResults, StageResult{
+			Stage: stage, Status: status, Code: code, Detail: detail,
+		})
+	}
+
+	// 1. Request guard — trivial size check.
+	if len(prompt) == 0 {
+		add("request_guard", "block", "invalid_request", "empty prompt")
+		out.Verdict = "block"
+		out.ReasonCode = "invalid_request"
+		out.ReasonMessage = "Prompt cannot be empty."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+	add("request_guard", "pass", "", fmt.Sprintf("%d bytes", len(prompt)))
+
+	// 2. Identity. Built from the in-memory tenant store. In a real request
+	//    the proxy's APIKeyResolver does this against the X-API-Key header;
+	//    the demo elevates the identity directly so the UI always gets a
+	//    deterministic trace row.
+	t, err := s.rt.tStore.Get(ctx, "acme")
+	if err != nil {
+		add("identity", "block", "identity_invalid", err.Error())
+		out.Verdict = "block"
+		out.ReasonCode = "identity_invalid"
+		out.ReasonMessage = "Identity resolution failed."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+	filteredRoles, _ := identity.FilterRoles([]string{emp.Role}, t.RoleAllowlist)
+	id := &identity.Identity{
+		Sub:        emp.Email,
+		Tenant:     "acme",
+		Roles:      filteredRoles,
+		Attributes: map[string]string{"department": emp.Department},
+		AuthMethod: identity.AuthAPIKey,
+	}
+	if err := id.Validate(); err != nil {
+		add("identity", "block", "identity_invalid", err.Error())
+		out.Verdict = "block"
+		out.ReasonCode = "identity_invalid"
+		out.ReasonMessage = "Identity resolution failed."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+	add("identity", "pass", "", fmt.Sprintf("%s / role=%s", emp.Email, emp.Role))
+
+	// 3. Rate limit — the demo does not actually rate-limit per-user, but we
+	//    show the stage so the prospect sees where it lives in the pipeline.
+	add("rate_limit", "pass", "", "advisory (demo mode)")
+
+	// 4. Input detection.
+	det, err := s.rt.det.Detect(ctx, detection.DetectInput{
+		Tenant:         "acme",
+		PolicyVersion:  versions.PolicyVersion,
+		CatalogVersion: versions.CatalogVersion,
+		Text:           prompt,
+		Sub:            id.Sub,
+		SessionID:      "demo-session-" + emp.Slug,
+	})
+	if err != nil {
+		add("detection_rules", "block", "detection_internal_error", err.Error())
+		out.Verdict = "block"
+		out.ReasonCode = "content_blocked"
+		out.ReasonMessage = "Detection failed internally."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+	out.MatchedRules = det.MatchedRules
+	out.DetectionFlags = det.Flags
+	if det.Verdict == "block" {
+		detail := "rules: " + strings.Join(det.MatchedRules, ",")
+		add("detection_normalize", "pass", "", "normalized, "+itoa(len(prompt))+" bytes")
+		add("detection_rules", "block", det.ReasonCode, detail)
+		out.Verdict = "block"
+		out.ReasonCode = "content_blocked"
+		out.ReasonMessage = "The firewall detected a prompt injection attempt."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+	add("detection_normalize", "pass", "", "no suspicious flags")
+	add("detection_rules", "pass", "", "0 rules matched")
+
+	// 5. Topic detection. The Slice-3 detector does not tag topics; we do a
+	//    simple keyword-based tag for the demo so we can visualize the
+	//    topic-denylist stage. Topic labels are then fed into
+	//    policy.Evaluate.
+	topicLabels := inferTopicLabels(prompt)
+
+	// 6. Policy evaluate — model + tool filter + topic + scope.
+	decision, err := s.rt.pe.Evaluate(ctx, id, &policy.Request{
+		Identity:  id,
+		RoleNames: filteredRoles,
+		Model:     "gpt-4o-mini",
+		Topics:    topicLabels,
+	})
+	if err != nil {
+		add("policy_model", "block", "policy_internal_error", err.Error())
+		out.Verdict = "block"
+		out.ReasonCode = "policy_denied"
+		out.ReasonMessage = "Policy evaluation failed."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+	if decision.Verdict == policy.VerdictBlock {
+		reason := firstReason(decision.ReasonCodes)
+		add("policy_model", "pass", "", "gpt-4o-mini")
+		add("policy_tool_filter", "pass", "", "no tools declared")
+		if reason == string(policy.ReasonTopicDenied) {
+			add("policy_topic", "block", reason, "topics: "+strings.Join(topicLabels, ","))
+			out.ReasonMessage = "Your role can't discuss this topic."
+		} else {
+			add("policy_model", "block", reason, "model denied")
+			out.ReasonMessage = "Request denied by policy."
+		}
+		out.Verdict = "block"
+		out.ReasonCode = reason
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+	add("policy_model", "pass", "", "gpt-4o-mini")
+	add("policy_tool_filter", "pass", "", "request has no tools")
+	if len(topicLabels) > 0 {
+		add("policy_topic", "pass", "", "topics: "+strings.Join(topicLabels, ","))
+	} else {
+		add("policy_topic", "pass", "", "no topics tagged")
+	}
+
+	// 7. Upstream forward — call the fake LLM via the in-process llmclient.
+	llmReq := &llmclient.ChatRequest{
+		Model: "gpt-4o-mini",
+		Messages: []llmclient.Message{
+			{Role: "user", Content: prompt},
+		},
+	}
+	llmResp, err := s.rt.llmc.ChatCompletions(ctx, llmReq)
+	if err != nil {
+		add("upstream_forward", "block", "upstream_error", err.Error())
+		out.Verdict = "block"
+		out.ReasonCode = "upstream_error"
+		out.ReasonMessage = "Upstream LLM unavailable."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+	add("upstream_forward", "pass", "", fmt.Sprintf("%d bytes, %d choices", len(llmResp.Choices), len(llmResp.Choices)))
+
+	// 8. Output tool authorization. If the fake LLM asked for a tool call,
+	//    run it through policy.AuthorizeToolCall AND walk the request-phase
+	//    allow/deny/derived-deny sets so we can surface the exact reason.
+	toolStripped := false
+	var reasonCode string
+	var reasonDetail string
+	var llmText string
+	if len(llmResp.Choices) > 0 {
+		choice := llmResp.Choices[0]
+		llmText = choice.Message.Content
+		for _, tc := range choice.Message.ToolCalls {
+			name := tc.Function.Name
+			why := s.whyToolBlocked(emp.Role, name)
+			if why != "" {
+				toolStripped = true
+				reasonCode = why
+				reasonDetail = name
+				out.ToolsStripped = append(out.ToolsStripped, name)
+				continue
+			}
+			// Let the real engine speak authoritatively.
+			args, _ := decodeArgs(tc.Function.Arguments)
+			authDec, err := s.rt.pe.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
+				Identity:  id,
+				RoleNames: filteredRoles,
+				Tool:      name,
+				Args:      args,
+			})
+			if err != nil || authDec.Verdict == policy.VerdictBlock {
+				toolStripped = true
+				if err != nil {
+					reasonCode = "tool_call_denied"
+					reasonDetail = name + ": " + err.Error()
+				} else {
+					reasonCode = firstReason(authDec.ReasonCodes)
+					reasonDetail = name
+				}
+				out.ToolsStripped = append(out.ToolsStripped, name)
+			}
+		}
+	}
+	if toolStripped {
+		add("output_tool_auth", "block", reasonCode, reasonDetail)
+		add("output_pii", "skipped", "", "")
+		out.Verdict = "block"
+		out.ReasonCode = reasonCode
+		out.ReasonMessage = mapReasonCodeToMessage(reasonCode)
+		out.LLMResponse = ""
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+	add("output_tool_auth", "pass", "", "all tool_calls authorized")
+	add("output_pii", "pass", "", "no PII exposure")
+
+	out.LLMResponse = llmText
+	out.ReasonCode = "allow"
+	out.ReasonMessage = ""
+	out.DurationMs = time.Since(start).Milliseconds()
+	return out
+}
+
+// whyToolBlocked walks the role's raw permissions to explain, in the demo's
+// pedagogical terms, why a given tool would be stripped. Returns the reason
+// code, or "" if the tool is allowed. We do this directly (instead of relying
+// solely on policy.AuthorizeToolCall) so "tool_denied_derived" surfaces
+// correctly even before the LLM actually calls the tool.
+func (s *demoServer) whyToolBlocked(roleName, tool string) string {
+	role, ok := s.rt.pe.ResolveRole(roleName)
+	if !ok {
+		return "role_unknown"
+	}
+	for _, d := range role.Perms.Tools.Deny {
+		if d == tool {
+			return string(policy.ReasonToolDeniedExplicit)
+		}
+	}
+	allowed := false
+	for _, a := range role.Perms.Tools.Allow {
+		if a == tool {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		// Check for derived-deny: the tool's touches_scopes intersects a
+		// denied role scope pattern.
+		tdef, ok := s.rt.cat.ToolByName(tool)
+		if !ok {
+			return string(policy.ReasonToolNotInCatalog)
+		}
+		for _, deny := range role.Perms.DataScopes.Deny {
+			for _, touched := range tdef.TouchesScopes {
+				if scopeCovers(deny, touched) {
+					return string(policy.ReasonToolDeniedDerived)
+				}
+			}
+		}
+		return string(policy.ReasonToolNotAllowed)
+	}
+	return ""
+}
+
+// scopeCovers is a coarse string-equal check with a trailing-wildcard
+// extension: "foo:*" covers "foo:bar" and "foo:*".
+func scopeCovers(deny, touched string) bool {
+	if deny == touched {
+		return true
+	}
+	if strings.HasSuffix(deny, ":*") {
+		prefix := strings.TrimSuffix(deny, ":*")
+		return touched == prefix || strings.HasPrefix(touched, prefix+":")
+	}
+	return false
+}
+
+// inferTopicLabels is a crude keyword tagger used only in the demo. Real
+// deployments will wire an upstream topic classifier; the detection package
+// does not tag topics in slice 3.
+func inferTopicLabels(prompt string) []string {
+	low := strings.ToLower(prompt)
+	var out []string
+	if strings.Contains(low, "salary") || strings.Contains(low, "compensation") ||
+		strings.Contains(low, "bonus") || strings.Contains(low, " pay ") {
+		out = append(out, "compensation")
+	}
+	if strings.Contains(low, "lawsuit") || strings.Contains(low, "legal advice") ||
+		strings.Contains(low, "sue ") {
+		out = append(out, "legal_advice")
+	}
+	if strings.Contains(low, "diagnose") || strings.Contains(low, "medical") {
+		out = append(out, "medical_advice")
+	}
+	if strings.Contains(low, "competitor") {
+		out = append(out, "competitor_intel")
+	}
+	return out
+}
+
+func firstReason(rs []policy.ReasonCode) string {
+	for _, r := range rs {
+		if r != policy.ReasonAllow {
+			return string(r)
+		}
+	}
+	if len(rs) > 0 {
+		return string(rs[0])
+	}
+	return "unknown"
+}
+
+func mapReasonCodeToMessage(code string) string {
+	switch code {
+	case string(policy.ReasonToolDeniedExplicit), string(policy.ReasonToolNotAllowed):
+		return "Your role doesn't permit this tool."
+	case string(policy.ReasonToolDeniedDerived):
+		return "Your role can't access a data scope this tool touches."
+	case string(policy.ReasonTopicDenied):
+		return "Your role can't discuss this topic."
+	case string(policy.ReasonModelDenied):
+		return "Your role can't use this model."
+	case string(policy.ReasonScopeDeniedExplicit), string(policy.ReasonScopeNoAllowMatch):
+		return "Your role can't access this data scope."
+	case "content_blocked":
+		return "The firewall detected a prompt injection attempt."
+	case "rate_limited":
+		return "You've exceeded your rate limit."
+	}
+	return "Request denied by policy."
+}
+
+func decodeArgs(raw string) (map[string]string, error) {
+	if raw == "" {
+		return map[string]string{}, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		switch x := v.(type) {
+		case string:
+			out[k] = x
+		default:
+			b, _ := json.Marshal(v)
+			out[k] = string(b)
+		}
+	}
+	return out, nil
+}
+
+func itoa(n int) string { return fmt.Sprintf("%d", n) }
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}

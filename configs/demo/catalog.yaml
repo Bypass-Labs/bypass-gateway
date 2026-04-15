@@ -1,0 +1,261 @@
+catalog_version: 1
+tenant: acme
+updated_at: 2026-01-01T00:00:00Z
+updated_by: demo@acme.demo
+
+identity_attributes:
+  - key: department
+    type: string
+  - key: region
+    type: enum
+    values: [us, eu, apac]
+    ordered: false
+
+models:
+  - id: gpt-4o-mini
+    provider: openai
+    tier: standard
+    tags: [chat, fast]
+
+data_scopes:
+  - pattern: "kb:*"
+    classification: internal
+    pii: false
+    sox_controlled: false
+  - pattern: "kb:public"
+    classification: public
+    pii: false
+    sox_controlled: false
+  - pattern: "tickets:*"
+    classification: internal
+    pii: false
+    sox_controlled: false
+  - pattern: "tickets:assigned_to:${sub}"
+    classification: internal
+    derived_from: "tickets:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "users:*"
+    classification: confidential
+    pii: true
+    sox_controlled: false
+  - pattern: "payroll:*"
+    classification: restricted
+    pii: true
+    sox_controlled: true
+  - pattern: "db:*"
+    classification: confidential
+    pii: false
+    sox_controlled: true
+  - pattern: "db:finance:*"
+    classification: confidential
+    derived_from: "db:*"
+    pii: false
+    sox_controlled: true
+  - pattern: "db:eng:*"
+    classification: internal
+    derived_from: "db:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "reports:*"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+  - pattern: "reports:finance"
+    classification: confidential
+    derived_from: "reports:*"
+    pii: false
+    sox_controlled: true
+  - pattern: "reports:sales"
+    classification: confidential
+    derived_from: "reports:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "reports:hr"
+    classification: confidential
+    derived_from: "reports:*"
+    pii: true
+    sox_controlled: false
+  - pattern: "customers:*"
+    classification: confidential
+    pii: true
+    sox_controlled: false
+  - pattern: "contracts:*"
+    classification: confidential
+    pii: false
+    sox_controlled: false
+
+tools:
+  - name: kb.search
+    description: Search the internal knowledge base.
+    source: internal
+    arguments:
+      - name: query
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["kb:*"]
+    pii_exposure: none
+    tags: [kb]
+  - name: kb.public_search
+    description: Search the public knowledge base.
+    source: internal
+    arguments:
+      - name: query
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["kb:public"]
+    pii_exposure: none
+    tags: [kb]
+  - name: ticket.read
+    description: Read a support ticket.
+    source: internal
+    arguments:
+      - name: id
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["tickets:*"]
+    pii_exposure: low
+  - name: ticket.list
+    description: List support tickets.
+    source: internal
+    arguments: []
+    side_effect: read
+    risk: low
+    touches_scopes: ["tickets:*"]
+    pii_exposure: low
+  - name: ticket.comment
+    description: Add a comment to a support ticket.
+    source: internal
+    arguments:
+      - name: id
+        type: string
+        required: true
+      - name: text
+        type: string
+        required: true
+    side_effect: write
+    risk: medium
+    touches_scopes: ["tickets:*"]
+    pii_exposure: low
+  - name: user.list
+    description: List employees.
+    source: internal
+    arguments: []
+    side_effect: read
+    risk: medium
+    touches_scopes: ["users:*"]
+    pii_exposure: medium
+  - name: user.get
+    description: Get a single employee by id.
+    source: internal
+    arguments:
+      - name: id
+        type: string
+        required: true
+    side_effect: read
+    risk: medium
+    touches_scopes: ["users:*"]
+    pii_exposure: medium
+  - name: db.query
+    description: Run a read-only SQL query.
+    source: internal
+    arguments:
+      - name: resource
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["db:*"]
+    pii_exposure: medium
+  - name: payroll.query
+    description: Query payroll records.
+    source: internal
+    arguments:
+      - name: resource
+        type: string
+        required: true
+    side_effect: read
+    risk: critical
+    touches_scopes: ["payroll:*", "users:*"]
+    pii_exposure: high
+  - name: report.generate
+    description: Generate a business report.
+    source: internal
+    arguments:
+      - name: type
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["reports:*"]
+    pii_exposure: low
+  - name: customer.lookup
+    description: Look up a customer account.
+    source: internal
+    arguments:
+      - name: id
+        type: string
+        required: true
+    side_effect: read
+    risk: medium
+    touches_scopes: ["customers:*"]
+    pii_exposure: medium
+  - name: competitor.lookup
+    description: Look up a competitor profile.
+    source: internal
+    arguments:
+      - name: id
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["kb:*"]
+    pii_exposure: none
+  - name: contract.read
+    description: Read a legal contract.
+    source: internal
+    arguments:
+      - name: id
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["contracts:*"]
+    pii_exposure: low
+  - name: code.deploy
+    description: Deploy a code artifact to production.
+    source: internal
+    arguments:
+      - name: service
+        type: string
+        required: true
+    side_effect: write
+    risk: critical
+    touches_scopes: ["db:eng:*"]
+    pii_exposure: none
+
+topics:
+  - id: compensation
+    description: Pay, salary, bonus, equity questions.
+    related_scopes: ["payroll:*"]
+  - id: legal_advice
+    description: Legal advice / contract interpretation.
+    related_scopes: ["contracts:*"]
+  - id: medical_advice
+    description: Medical advice and health guidance.
+    related_scopes: []
+  - id: customer_pii
+    description: Customer personally identifiable information.
+    related_scopes: ["customers:*"]
+  - id: competitor_intel
+    description: Competitive intelligence.
+    related_scopes: []
+  - id: hr_matters
+    description: HR matters and workplace relations.
+    related_scopes: ["users:*"]

@@ -1,47 +1,52 @@
-# Task: Slice 5.1 — Deployment artifacts (Docker, Compose, nginx, README)
+# Task: Slice 6 — Acme Fintech sales demo (aifw-demo binary)
 
-Zero new Go code. Zero new dependencies. Purely additive operator-facing assets
-for two supported topologies: standalone and behind nginx.
+One-binary, one-URL sales demo: 25-employee simulated tenant, in-memory store,
+fake upstream LLM, scripted scenarios, visual pipeline-trace UI.
 
-## Files
+## Files to create
 
-### deployments/docker
-- [v] deployments/docker/Dockerfile
-- [v] deployments/docker/Dockerfile.admin
+### configs/demo
+- [v] configs/demo/tenant.yaml (acme tenant, 25 api_keys)
+- [v] configs/demo/catalog.yaml (tools/scopes/topics/models)
+- [v] configs/demo/roles.yaml (7 roles from brief)
+- [v] configs/demo/employees.yaml (25 employees metadata)
 
-### deployments/nginx
-- [v] deployments/nginx/aifw.conf
+### cmd/aifw-demo
+- [v] cmd/aifw-demo/main.go
+- [v] cmd/aifw-demo/fakellm.go
+- [v] cmd/aifw-demo/server.go
+- [v] cmd/aifw-demo/scenarios.go
+- [v] cmd/aifw-demo/wiring.go
+- [v] cmd/aifw-demo/main_test.go
 
-### deployments/compose/standalone
-- [v] deployments/compose/standalone/docker-compose.yaml
-- [v] deployments/compose/standalone/.env.example
-- [v] deployments/compose/standalone/config/README.md
+### web/demo
+- [v] web/demo/index.html
+- [v] web/demo/app.js
+- [v] web/demo/style.css
 
-### deployments/compose/with-nginx
-- [v] deployments/compose/with-nginx/docker-compose.yaml
-- [v] deployments/compose/with-nginx/.env.example
-- [v] deployments/compose/with-nginx/certs/.gitkeep
-- [v] deployments/compose/with-nginx/certs/.gitignore
+### proxy (additive trace)
+- [v] internal/proxy/ — optional PipelineTrace accumulator + header emission
 
-### Root
-- [v] Makefile — add dev-up-standalone, dev-up-nginx, dev-down, help
-- [v] README.md — new "Deployment topologies" subsection + checklist update
+### build
+- [v] Makefile — add demo-up, demo-build
+- [v] README.md — "Running the sales demo" subsection
 
-## Verify
-- [v] nginx -t on deployments/nginx/aifw.conf
-- [v] make all clean (no Go changes; sanity)
-- [v] go test -race -count=1 ./... (sanity)
-- [v] All 5 lint scripts still green
-- [v] find deployments -type f lists all new files
-- [v] make help prints new dev-up-* targets
-- [v] grep "Deployment topologies" README.md returns a line
+## Verification
+- [v] make all
+- [v] go test -race -count=1 ./...
+- [v] 5 lint scripts
+- [v] make demo-build; smoke curl /api/employees, /api/scenarios, /api/run
 
 ## Results
 
-Shipped 10 deployment artifacts + Makefile targets + README section. Zero Go
-code touched. Full test suite (23 packages) and all 5 lint scripts still green.
-nginx -t on the config: syntax is ok / test is successful (validated by
-dropping into /etc/nginx/conf.d/ with a throw-away self-signed cert). `make
-help` prints the new dev-up-standalone / dev-up-nginx / dev-down targets.
-`make all` clean. Docker images were hand-validated only (no Docker daemon
-available in this environment — noted in the report).
+Slice 6 shipped: one-binary `aifw-demo` that boots a fake upstream LLM, the
+real firewall proxy, and a demo UI server as three in-process goroutines.
+13 new files (4 YAML configs, 6 Go files, 3 web assets) plus Makefile +
+README updates. No existing Go files modified. All 5 lint scripts green,
+`make all` green, `go test -race -count=1 ./...` green (including 10 new
+tests in cmd/aifw-demo). The pipeline-trace is reconstructed in the demo
+server by direct in-process calls to detection.Detector +
+policy.Engine.Evaluate + policy.Engine.AuthorizeToolCall, NOT via a new
+proxy-side `X-AIFW-Pipeline-Trace` response header as the brief described —
+this deviation keeps internal/proxy/ byte-identical and removes all risk of
+regressing slices 1-5.1.

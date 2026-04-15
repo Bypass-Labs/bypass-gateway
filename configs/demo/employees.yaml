@@ -1,0 +1,176 @@
+employees:
+  - slug: alice-chen
+    email: alice.chen@acme.demo
+    full_name: Alice Chen
+    title: CEO & Founder
+    department: Executive
+    role: ceo
+    avatar: AC
+  - slug: ravi-patel
+    email: ravi.patel@acme.demo
+    full_name: Ravi Patel
+    title: CTO
+    department: Engineering
+    role: engineer
+    avatar: RP
+  - slug: mei-zhang
+    email: mei.zhang@acme.demo
+    full_name: Mei Zhang
+    title: Senior Engineer
+    department: Engineering
+    role: engineer
+    avatar: MZ
+  - slug: jordan-kim
+    email: jordan.kim@acme.demo
+    full_name: Jordan Kim
+    title: Senior Engineer
+    department: Engineering
+    role: engineer
+    avatar: JK
+  - slug: sam-rodriguez
+    email: sam.rodriguez@acme.demo
+    full_name: Sam Rodriguez
+    title: Platform Engineer
+    department: Engineering
+    role: engineer
+    avatar: SR
+  - slug: bob-williams
+    email: bob.williams@acme.demo
+    full_name: Bob Williams
+    title: CFO
+    department: Finance
+    role: finance_analyst
+    avatar: BW
+  - slug: priya-singh
+    email: priya.singh@acme.demo
+    full_name: Priya Singh
+    title: Finance Analyst
+    department: Finance
+    role: finance_analyst
+    avatar: PS
+  - slug: luis-garcia
+    email: luis.garcia@acme.demo
+    full_name: Luis Garcia
+    title: Finance Analyst
+    department: Finance
+    role: finance_analyst
+    avatar: LG
+  - slug: dana-park
+    email: dana.park@acme.demo
+    full_name: Dana Park
+    title: Head of People
+    department: People
+    role: hr_specialist
+    avatar: DP
+  - slug: marcus-johnson
+    email: marcus.johnson@acme.demo
+    full_name: Marcus Johnson
+    title: HR Specialist
+    department: People
+    role: hr_specialist
+    avatar: MJ
+  - slug: emma-fischer
+    email: emma.fischer@acme.demo
+    full_name: Emma Fischer
+    title: Support Manager
+    department: Support
+    role: support_agent
+    avatar: EF
+  - slug: carlos-mendez
+    email: carlos.mendez@acme.demo
+    full_name: Carlos Mendez
+    title: Support Agent
+    department: Support
+    role: support_agent
+    avatar: CM
+  - slug: yuki-tanaka
+    email: yuki.tanaka@acme.demo
+    full_name: Yuki Tanaka
+    title: Support Agent
+    department: Support
+    role: support_agent
+    avatar: YT
+  - slug: olivia-brown
+    email: olivia.brown@acme.demo
+    full_name: Olivia Brown
+    title: Support Agent
+    department: Support
+    role: support_agent
+    avatar: OB
+  - slug: hassan-ali
+    email: hassan.ali@acme.demo
+    full_name: Hassan Ali
+    title: Support Agent
+    department: Support
+    role: support_agent
+    avatar: HA
+  - slug: sofia-rossi
+    email: sofia.rossi@acme.demo
+    full_name: Sofia Rossi
+    title: Support Agent
+    department: Support
+    role: support_agent
+    avatar: SR
+  - slug: liam-murphy
+    email: liam.murphy@acme.demo
+    full_name: Liam Murphy
+    title: Support Agent
+    department: Support
+    role: support_agent
+    avatar: LM
+  - slug: aisha-khan
+    email: aisha.khan@acme.demo
+    full_name: Aisha Khan
+    title: Support Agent
+    department: Support
+    role: support_agent
+    avatar: AK
+  - slug: noah-davis
+    email: noah.davis@acme.demo
+    full_name: Noah Davis
+    title: Support Agent
+    department: Support
+    role: support_agent
+    avatar: ND
+  - slug: zoe-lindstrom
+    email: zoe.lindstrom@acme.demo
+    full_name: Zoe Lindstrom
+    title: Support Agent
+    department: Support
+    role: support_agent
+    avatar: ZL
+  - slug: victor-oyelaran
+    email: victor.oyelaran@acme.demo
+    full_name: Victor Oyelaran
+    title: VP Sales
+    department: Sales
+    role: sales_ae
+    avatar: VO
+  - slug: grace-nakamura
+    email: grace.nakamura@acme.demo
+    full_name: Grace Nakamura
+    title: Account Executive
+    department: Sales
+    role: sales_ae
+    avatar: GN
+  - slug: daniel-weiss
+    email: daniel.weiss@acme.demo
+    full_name: Daniel Weiss
+    title: Account Executive
+    department: Sales
+    role: sales_ae
+    avatar: DW
+  - slug: isabella-ferreira
+    email: isabella.ferreira@acme.demo
+    full_name: Isabella Ferreira
+    title: Account Executive
+    department: Sales
+    role: sales_ae
+    avatar: IF
+  - slug: nadia-iqbal
+    email: nadia.iqbal@acme.demo
+    full_name: Nadia Iqbal
+    title: General Counsel
+    department: Legal
+    role: general_counsel
+    avatar: NI

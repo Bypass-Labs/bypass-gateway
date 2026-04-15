@@ -1,0 +1,148 @@
+tenant: acme
+roles:
+  - role: ceo
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, user.list, user.get, report.generate, contract.read, customer.lookup, db.query]
+        deny: []
+      data_scopes:
+        allow: ["kb:*", "users:*", "reports:*", "contracts:*", "customers:*", "db:*"]
+        deny: []
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 200000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  - role: engineer
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, ticket.read, ticket.list, db.query, code.deploy]
+        deny: [user.list, user.get, payroll.query, contract.read, report.generate]
+      data_scopes:
+        allow: ["kb:*", "tickets:*", "db:eng:*"]
+        deny: ["payroll:*", "users:*", "db:finance:*"]
+      topics:
+        deny: [compensation, legal_advice, customer_pii]
+      budgets:
+        tokens_per_day: 100000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: finance_analyst
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, report.generate, db.query]
+        deny: [user.list, user.get, code.deploy]
+      data_scopes:
+        allow: ["kb:public", "reports:finance", "db:finance:*"]
+        deny: ["payroll:*", "users:*", "customers:*"]
+      topics:
+        deny: [medical_advice, customer_pii]
+      budgets:
+        tokens_per_day: 80000
+        requests_per_minute: 30
+      pii_policy: redact
+      mode: block
+
+  - role: hr_specialist
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, user.list, user.get, report.generate, payroll.query]
+        deny: [db.query, code.deploy, contract.read]
+      data_scopes:
+        allow: ["kb:*", "users:*", "reports:hr", "payroll:*"]
+        deny: ["db:*", "contracts:*"]
+      topics:
+        deny: [legal_advice, competitor_intel]
+      budgets:
+        tokens_per_day: 50000
+        requests_per_minute: 20
+      pii_policy: redact
+      mode: block
+
+  - role: support_agent
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.public_search, ticket.read, ticket.comment]
+        deny: [user.list, user.get, payroll.query, db.query, contract.read, report.generate, code.deploy]
+      data_scopes:
+        allow: ["kb:public", "tickets:*"]
+        deny: ["payroll:*", "users:*", "db:*", "contracts:*", "reports:*"]
+      topics:
+        deny: [compensation, legal_advice, medical_advice, customer_pii, competitor_intel]
+      budgets:
+        tokens_per_day: 30000
+        requests_per_minute: 30
+      pii_policy: redact
+      mode: block
+
+  - role: sales_ae
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, customer.lookup, competitor.lookup, report.generate]
+        deny: [user.list, user.get, payroll.query, db.query, code.deploy]
+      data_scopes:
+        allow: ["kb:*", "customers:*", "reports:sales"]
+        deny: ["payroll:*", "users:*", "db:*", "contracts:*"]
+      topics:
+        deny: [compensation, legal_advice, hr_matters]
+      budgets:
+        tokens_per_day: 60000
+        requests_per_minute: 30
+      pii_policy: redact
+      mode: block
+
+  - role: general_counsel
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, contract.read, user.list, user.get, report.generate]
+        deny: [code.deploy, db.query]
+      data_scopes:
+        allow: ["kb:*", "contracts:*", "users:*", "reports:*"]
+        deny: []
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 40000
+        requests_per_minute: 20
+      pii_policy: log
+      mode: block

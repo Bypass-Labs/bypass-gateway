@@ -9,7 +9,7 @@ ADMIN       := aifw-admin
 LDFLAGS     := -s -w -X github.com/aifw/aifw/internal/version.Version=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 .PHONY: all build daemon admin test test-race vet fmt fmtcheck lint cover clean tidy \
-        help dev-up-standalone dev-up-nginx dev-down
+        help dev-up-standalone dev-up-nginx dev-down demo-up demo-build
 
 help: ## Print this help listing all documented targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -65,3 +65,13 @@ dev-up-nginx: ## Bring up the nginx + aifw + postgres compose stack
 dev-down: ## Tear down any running compose stack (safe to run multiple times)
 	-docker compose -f deployments/compose/standalone/docker-compose.yaml down -v
 	-docker compose -f deployments/compose/with-nginx/docker-compose.yaml down -v
+
+# ---- Sales demo (Slice 6) ---------------------------------------------------
+
+demo-build: ## Build the Acme Fintech sales demo binary
+	@mkdir -p $(BIN_DIR)
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/aifw-demo ./cmd/aifw-demo
+
+demo-up: demo-build ## Start the Acme Fintech demo (opens http://localhost:8081)
+	@echo "Starting AI Firewall demo — open http://localhost:8081"
+	./$(BIN_DIR)/aifw-demo

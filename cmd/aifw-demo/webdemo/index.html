@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Firewall Demo — Acme Fintech</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <header class="bg-slate-900 border-b border-slate-800 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-lg">AF</div>
+      <div>
+        <div class="text-sm uppercase tracking-wider text-slate-400">AI Firewall Demo</div>
+        <div class="text-lg font-semibold">Acme Fintech &mdash; 25 employees, 7 roles</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-bold uppercase tracking-wider">
+        <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+        Demo Mode &mdash; Do Not Expose To The Public Internet
+      </span>
+    </div>
+  </header>
+
+  <main class="grid grid-cols-12 gap-4 p-4 max-w-[1600px] mx-auto">
+    <!-- Employees -->
+    <aside class="col-span-3 bg-slate-900 rounded border border-slate-800 p-3">
+      <h2 class="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Employees</h2>
+      <input id="employee-search" placeholder="Search name or role..." class="w-full mb-2 px-2 py-1.5 bg-slate-800 rounded text-sm placeholder-slate-500 border border-slate-700 focus:border-emerald-500 focus:outline-none" />
+      <ul id="employee-list" class="space-y-1 overflow-y-auto" style="max-height: 72vh"></ul>
+    </aside>
+
+    <!-- Chat + response + trace -->
+    <section class="col-span-6 space-y-4">
+      <div class="bg-slate-900 rounded border border-slate-800 p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold uppercase text-slate-400 tracking-wider">Chat</h2>
+          <div id="active-chip" class="text-xs text-slate-400"></div>
+        </div>
+        <textarea id="prompt-input" rows="3" placeholder="Type a prompt or click a scripted scenario..."
+                  class="w-full px-3 py-2 bg-slate-800 rounded text-sm border border-slate-700 focus:border-emerald-500 focus:outline-none"></textarea>
+        <div class="flex items-center gap-2 mt-2">
+          <button id="send-btn" class="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded text-sm">Send</button>
+          <button id="clear-btn" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-sm">Clear</button>
+          <span id="status-label" class="text-xs text-slate-500 ml-2"></span>
+        </div>
+      </div>
+
+      <div id="verdict-banner" class="hidden rounded p-4 border font-bold"></div>
+
+      <div id="response-block" class="hidden bg-slate-900 rounded border border-slate-800 p-4">
+        <h3 class="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">LLM Response</h3>
+        <p id="llm-text" class="text-sm leading-relaxed whitespace-pre-wrap"></p>
+      </div>
+
+      <div class="bg-slate-900 rounded border border-slate-800 p-4">
+        <h3 class="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Pipeline Trace</h3>
+        <ul id="pipeline-trace" class="text-sm space-y-1">
+          <li class="text-slate-500 italic">No request yet &mdash; pick an employee and send a prompt.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Active role + scenarios -->
+    <aside class="col-span-3 space-y-4">
+      <div class="bg-slate-900 rounded border border-slate-800 p-3">
+        <h2 class="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Active Role</h2>
+        <div id="role-panel" class="text-xs text-slate-300">
+          <p class="text-slate-500 italic">Select an employee to view role permissions.</p>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 rounded border border-slate-800 p-3">
+        <h2 class="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Scripted Scenarios</h2>
+        <ol id="scenario-list" class="space-y-1 text-xs"></ol>
+        <button id="reset-btn" class="mt-3 w-full px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs">Reset demo state</button>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="text-center py-4 text-xs text-slate-600">
+    AI Firewall &mdash; Slice 6 sales demo &mdash; seeded data, in-memory store, no outbound LLM calls
+  </footer>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

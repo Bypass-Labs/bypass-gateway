@@ -1,0 +1,17 @@
+/* style.css — tiny overlay for anything Tailwind CDN doesn't cover. */
+
+html, body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-feature-settings: "tnum";
+}
+
+#employee-list::-webkit-scrollbar {
+  width: 6px;
+}
+#employee-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+#employee-list::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 3px;
+}

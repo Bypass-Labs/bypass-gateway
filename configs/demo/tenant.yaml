@@ -1,0 +1,109 @@
+id: acme
+issuers: ["demo://acme"]
+audience: "aifw://acme"
+role_allowlist: ["ceo", "engineer", "finance_analyst", "hr_specialist", "support_agent", "sales_ae", "general_counsel"]
+max_jwt_lifetime: 1h
+max_clock_skew: 30s
+allowed_algs: ["EdDSA"]
+jwks_urls: ["https://demo.invalid/.well-known/jwks.json"]
+api_keys:
+  - id: alice-chen
+    hash_sha256: "1e7bc7b85ce8df5de3046818f649c8e2730307e7a07a355b467b7ba5b225286b"
+    sub: "alice.chen@acme.demo"
+    roles: ["ceo"]
+  - id: ravi-patel
+    hash_sha256: "a5fc484e663fff39c118bfbbb34a7e4ec1df72fcf8ae1ae9a552179a4ad5664e"
+    sub: "ravi.patel@acme.demo"
+    roles: ["engineer"]
+  - id: mei-zhang
+    hash_sha256: "833b25670a6e34579e949db22889d489d91531d74ec442934000cc78191de262"
+    sub: "mei.zhang@acme.demo"
+    roles: ["engineer"]
+  - id: jordan-kim
+    hash_sha256: "d00f54875104fdbffc8932313d8cacfeecb6e6a317966517855a5974cdee63c9"
+    sub: "jordan.kim@acme.demo"
+    roles: ["engineer"]
+  - id: sam-rodriguez
+    hash_sha256: "97ae71808dfab8af06ef6ea3f31767aab5fe7a680e474c00214fec92cb96f07a"
+    sub: "sam.rodriguez@acme.demo"
+    roles: ["engineer"]
+  - id: bob-williams
+    hash_sha256: "4dfccdb070aab991841c29b3d05495be143bbefd5ef07376f072914505352df6"
+    sub: "bob.williams@acme.demo"
+    roles: ["finance_analyst"]
+  - id: priya-singh
+    hash_sha256: "4b74a2488e06a5a4926f0b3c8ef1d5bbe729bad4fe9c75763faa08b34bfc4546"
+    sub: "priya.singh@acme.demo"
+    roles: ["finance_analyst"]
+  - id: luis-garcia
+    hash_sha256: "425e095f2a220b5eb7b194291fac33419b99f373dc595de5f12c772e1c99677a"
+    sub: "luis.garcia@acme.demo"
+    roles: ["finance_analyst"]
+  - id: dana-park
+    hash_sha256: "ec7b56af5269720db908b5361bcb42fa025a3459f1d22812b487305447704d43"
+    sub: "dana.park@acme.demo"
+    roles: ["hr_specialist"]
+  - id: marcus-johnson
+    hash_sha256: "d866cf13549bceda53a0d856077b421dd4949ffab95462c7e24733c7c3ada7ad"
+    sub: "marcus.johnson@acme.demo"
+    roles: ["hr_specialist"]
+  - id: emma-fischer
+    hash_sha256: "8738042cb2bca924b027dde19cc0a8dc7acd9c0f0e11002564d2bd2e0d43966f"
+    sub: "emma.fischer@acme.demo"
+    roles: ["support_agent"]
+  - id: carlos-mendez
+    hash_sha256: "257aa3910697e3ac3735d9374479323134cea48e12cb6365bd3aa7a24f92402b"
+    sub: "carlos.mendez@acme.demo"
+    roles: ["support_agent"]
+  - id: yuki-tanaka
+    hash_sha256: "ab14971dc3ae77817d0d35cc15392eeb01831868b183f5c42eca9f3a53f39bed"
+    sub: "yuki.tanaka@acme.demo"
+    roles: ["support_agent"]
+  - id: olivia-brown
+    hash_sha256: "11f151d9314f28e2b48fe56e6689bdff62ce128bc3cd36f3edc6208100e99192"
+    sub: "olivia.brown@acme.demo"
+    roles: ["support_agent"]
+  - id: hassan-ali
+    hash_sha256: "a4d4377fb68e1f2fdca5db63bcd67eacaf0157a320d91d730277dea5a5b6a7f8"
+    sub: "hassan.ali@acme.demo"
+    roles: ["support_agent"]
+  - id: sofia-rossi
+    hash_sha256: "99f1ffdabc1e1b6978d00bebf8643826d0b36f4846d76a61537e281ef45087bd"
+    sub: "sofia.rossi@acme.demo"
+    roles: ["support_agent"]
+  - id: liam-murphy
+    hash_sha256: "5f743310ba9a7bc3ab02b1f70eaff9dbb3d27f2ced3a048fcf63fd61983eefd3"
+    sub: "liam.murphy@acme.demo"
+    roles: ["support_agent"]
+  - id: aisha-khan
+    hash_sha256: "44ff6dd9fb6e6ff51d80e6f031a76979fe1cdae010c217cbde64adb74f7255c2"
+    sub: "aisha.khan@acme.demo"
+    roles: ["support_agent"]
+  - id: noah-davis
+    hash_sha256: "58fd779545c163aa5768a8c1d3ae6c06288801741366b274db6a777835dede58"
+    sub: "noah.davis@acme.demo"
+    roles: ["support_agent"]
+  - id: zoe-lindstrom
+    hash_sha256: "3b40114c568f8be8954fed0940995635edf14088e5ce42c3199822e6b85e77ea"
+    sub: "zoe.lindstrom@acme.demo"
+    roles: ["support_agent"]
+  - id: victor-oyelaran
+    hash_sha256: "15be4f89a86b98d7489d35044fbe4b8e174872011556692286c573307a15da59"
+    sub: "victor.oyelaran@acme.demo"
+    roles: ["sales_ae"]
+  - id: grace-nakamura
+    hash_sha256: "08868e764ac1867168da4c9744360e810b12baa1e78766829e817fb46eda601e"
+    sub: "grace.nakamura@acme.demo"
+    roles: ["sales_ae"]
+  - id: daniel-weiss
+    hash_sha256: "ba14f2828f874a07bd6e18e144f7a7b6f89340e0344ba9cc5f1890b75bca1668"
+    sub: "daniel.weiss@acme.demo"
+    roles: ["sales_ae"]
+  - id: isabella-ferreira
+    hash_sha256: "80eacf37ea2319b11f298e2677d42994480f666bf9cf0461c99db2e11df228ed"
+    sub: "isabella.ferreira@acme.demo"
+    roles: ["sales_ae"]
+  - id: nadia-iqbal
+    hash_sha256: "8e9664bdeffff3d4f853ae255d4e519f9610268e55e733aa96a980c844055d5c"
+    sub: "nadia.iqbal@acme.demo"
+    roles: ["general_counsel"]

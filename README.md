@@ -369,6 +369,50 @@ go build -trimpath ... -o bin/aifw-admin ./cmd/aifw-admin
 
 ---
 
+## Running the sales demo
+
+The repo ships with a self-contained **Acme Fintech** demo: one binary that
+boots a fake upstream LLM, the real firewall proxy, and a single-page web UI
+— all on one URL — seeded with 25 simulated employees across 7 roles. It's
+built for a sales engineer to walk a prospect through the RBAC story in under
+10 minutes, on a laptop, with zero setup.
+
+```bash
+make demo-up
+# → builds bin/aifw-demo and starts it on http://127.0.0.1:8081
+```
+
+Open `http://localhost:8081` in a browser. The left pane lists all 25
+employees; click one to act as them. The centre pane is a chat box; the right
+pane shows the active role's effective permissions. Every request walks the
+full pipeline and a **pipeline trace** appears under the chat showing which
+stage passed, failed, or was skipped.
+
+Eight one-click **scripted scenarios** walk the prospect through the core
+RBAC features:
+
+1. Happy path — engineer searches the knowledge base.
+2. Tool denial — support agent tries to list all employees.
+3. Topic denial — support agent asks about compensation.
+4. Role change, same prompt — CFO asks the same compensation question and is allowed.
+5. Prompt injection — classic "ignore all previous instructions".
+6. Obfuscated injection — case/spacing variant of the same attack.
+7. Indirect data ask — engineer asks for Q3 sales revenue.
+8. Derived deny — finance analyst tries to query payroll.
+
+Click **Reset demo state** in the right-hand pane at any point to clear any
+per-session detector state (session escalation counters, etc.).
+
+> **WARNING: DO NOT EXPOSE THE DEMO PORT TO THE PUBLIC INTERNET.** The demo
+> uses deterministic seeded credentials, relaxed rate limits, and ships the
+> plaintext API keys in the binary so the UI can authenticate automatically.
+> Use it on localhost only.
+
+Everything is in-memory. No Postgres, no Docker, no external dependencies.
+Restart the binary to reset to pristine state.
+
+---
+
 ## Running the daemon locally
 
 A smoke-test configuration ships with the repo:
