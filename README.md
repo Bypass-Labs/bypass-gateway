@@ -1,8 +1,8 @@
-# AI Firewall
+# AI Gateway
 
 **Identity-aware, rule-based, hybrid-detection security proxy for LLM applications.**
 
-The AI Firewall sits between your employees (or customers) and the large language models they
+The AI Gateway sits between your employees (or customers) and the large language models they
 talk to. It controls **who is allowed to ask the LLM to do what**, blocks prompt-injection and
 jailbreak attacks, and gives your security and compliance teams a single chokepoint and audit
 trail for every AI interaction in your organization — without asking your application teams to
@@ -24,7 +24,7 @@ change any code.
 10. [Running the daemon locally](#running-the-daemon-locally)
 11. [Integrating an application](#integrating-an-application)
 12. [Configuration reference](#configuration-reference)
-13. [End-to-end "hello firewall" recipe](#end-to-end-hello-firewall-recipe)
+13. [End-to-end "hello gateway" recipe](#end-to-end-hello-gateway-recipe)
 14. [Deployment](#deployment)
 15. [Observability](#observability)
 16. [Development workflow](#development-workflow)
@@ -44,7 +44,7 @@ helpers, customer agents — faces two distinct risks. First, **bad actors** (an
 employees) who try to manipulate the model with prompt injection, role-play attacks, or
 obfuscated payloads. Second, and bigger in most audits, **ordinary users doing things they
 are not entitled to do** — a junior support agent asking the AI to pull up payroll records,
-or a contractor in one region trying to read another region's customer data. The AI Firewall
+or a contractor in one region trying to read another region's customer data. The AI Gateway
 is a small, fast Go proxy you drop in front of any OpenAI-compatible LLM endpoint. It
 authenticates every request, looks up the user's role, decides whether the request is
 permitted by policy, runs it through a multi-layer prompt-attack detector, and forwards to
@@ -80,7 +80,7 @@ Examples:
 - A contractor asking for data from a region they don't have access to — scope-denied.
 - A junior employee requesting finance reports — role-denied.
 
-The firewall enforces a **role-based access control policy** over which models, which tools,
+The gateway enforces a **role-based access control policy** over which models, which tools,
 which data scopes, and which topics each identity may touch — before the LLM ever sees the
 request.
 
@@ -118,7 +118,7 @@ per-tenant salt, so GDPR right-to-erasure requests can be honored by destroying 
 
 ```
    ┌──────────┐         ┌─────────────────────────┐         ┌──────────────┐
-   │          │  HTTPS  │     AI Firewall         │  HTTPS  │              │
+   │          │  HTTPS  │     AI Gateway         │  HTTPS  │              │
    │ Your app │────────►│  (OpenAI-compatible)    │────────►│   Upstream   │
    │          │         │                         │         │     LLM      │
    │          │◄────────│  ┌───────────────────┐  │◄────────│ (OpenAI,     │
@@ -153,7 +153,7 @@ per-tenant salt, so GDPR right-to-erasure requests can be honored by destroying 
 
 Your application changes **one line**: the `base_url` in your OpenAI SDK configuration. Every
 other detail — models, tools, streaming, function calling — keeps working identically. The
-firewall speaks the same wire protocol the LLM does.
+gateway speaks the same wire protocol the LLM does.
 
 ---
 
@@ -300,7 +300,7 @@ ai-firewall/
 ├── deployments/                   # Dockerfile, Helm, Compose (placeholders)
 ├── migrations/                    # SQL migrations for future audit store
 ├── docs/
-│   └── AI_Firewall_TRD.md         # The full Technical Requirements Document
+│   └── AI_Gateway_TRD.md         # The full Technical Requirements Document
 ├── scripts/
 │   ├── lint-identity.sh           # Slice 1 contract
 │   ├── lint-catalog-leaf.sh       # Slice 2 contract
@@ -315,7 +315,7 @@ ai-firewall/
 └── README.md                      # (this file)
 ```
 
-The full file-by-file mapping with TRD section references lives in `docs/AI_Firewall_TRD.md`
+The full file-by-file mapping with TRD section references lives in `docs/AI_Gateway_TRD.md`
 §17.
 
 ---
@@ -372,7 +372,7 @@ go build -trimpath ... -o bin/aifw-admin ./cmd/aifw-admin
 ## Running the sales demo
 
 The repo ships with a self-contained **Acme Fintech** demo: one binary that
-boots a fake upstream LLM, the real firewall proxy, and a single-page web UI
+boots a fake upstream LLM, the real gateway proxy, and a single-page web UI
 — all on one URL — seeded with **39 simulated employees across 14 roles**
 (CEO, junior/senior dev, DevOps, AI engineer, finance, HR, support, sales,
 legal, marketing manager, content writer, growth analyst, product manager).
@@ -458,11 +458,11 @@ the `tenants` directory referenced in the daemon config. Full details follow in 
 
 ## Integrating an application
 
-The firewall speaks the same wire protocol as OpenAI's API, so any client library that
+The gateway speaks the same wire protocol as OpenAI's API, so any client library that
 already targets OpenAI works without code changes. You change **one value**: the `base_url`
-(or equivalent) pointing at the firewall instead of the LLM provider.
+(or equivalent) pointing at the gateway instead of the LLM provider.
 
-### Step 1 — point your SDK at the firewall
+### Step 1 — point your SDK at the gateway
 
 **Python (`openai` SDK):**
 
@@ -470,8 +470,8 @@ already targets OpenAI works without code changes. You change **one value**: the
 from openai import OpenAI
 
 client = OpenAI(
-    base_url="https://firewall.example.com/v1",  # was: https://api.openai.com/v1
-    api_key="AIFW_JWT_OR_API_KEY",                # identity for the firewall, not OpenAI
+    base_url="https://gateway.example.com/v1",  # was: https://api.openai.com/v1
+    api_key="AIFW_JWT_OR_API_KEY",                # identity for the gateway, not OpenAI
 )
 
 resp = client.chat.completions.create(
@@ -487,7 +487,7 @@ print(resp.choices[0].message.content)
 import OpenAI from "openai";
 
 const client = new OpenAI({
-  baseURL: "https://firewall.example.com/v1",
+  baseURL: "https://gateway.example.com/v1",
   apiKey: process.env.AIFW_TOKEN,
 });
 
@@ -501,7 +501,7 @@ console.log(resp.choices[0].message.content);
 **curl:**
 
 ```bash
-curl https://firewall.example.com/v1/chat/completions \
+curl https://gateway.example.com/v1/chat/completions \
   -H "Authorization: Bearer $AIFW_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -511,11 +511,11 @@ curl https://firewall.example.com/v1/chat/completions \
 ```
 
 **LangChain, LlamaIndex, LiteLLM, any other OpenAI-compatible library:** same pattern —
-point the base URL at the firewall, use a firewall-issued token or JWT as the API key.
+point the base URL at the gateway, use a gateway-issued token or JWT as the API key.
 
-### Step 2 — decide how the firewall will know who's calling
+### Step 2 — decide how the gateway will know who's calling
 
-The firewall supports three identity sources, composable via `MultiResolver`:
+The gateway supports three identity sources, composable via `MultiResolver`:
 
 | Source | When to use it | What you configure |
 |---|---|---|
@@ -526,12 +526,12 @@ The firewall supports three identity sources, composable via `MultiResolver`:
 The identity carries the user's `sub`, the tenant, the roles, and the attributes (department,
 region, clearance). The RBAC engine uses those to decide what the user is allowed to ask.
 
-### Step 3 — hit the firewall, not the LLM
+### Step 3 — hit the gateway, not the LLM
 
 Once Steps 1 and 2 are in place, every request from your application flows:
 
 ```
-your app  ──►  firewall  ──►  upstream LLM
+your app  ──►  gateway  ──►  upstream LLM
               │
               ├─ authenticate the caller
               ├─ check role permissions (model, tools, topics, scopes)
@@ -546,7 +546,7 @@ to write. No per-call annotations to add.
 
 ### What your users see when something is blocked
 
-The firewall returns an OpenAI-compatible error envelope with a **constrained user-facing
+The gateway returns an OpenAI-compatible error envelope with a **constrained user-facing
 reason code** — never a raw internal rule ID. Your app can switch on the `type` field:
 
 ```json
@@ -569,7 +569,7 @@ Error `type` values (the stable enum):
 | `content_blocked` | 403 | Detection pipeline blocked the prompt |
 | `rate_limited` | 429 | Per-identity or per-tenant rate limit / token budget exceeded |
 | `upstream_unavailable` | 502 | Upstream LLM is down or unreachable |
-| `internal` | 500 | Generic firewall error (no internal details leak) |
+| `internal` | 500 | Generic gateway error (no internal details leak) |
 
 Your UI can map these to friendly messages. Security and compliance teams read the full
 reason via the audit log, not the client response.
@@ -578,7 +578,7 @@ reason via the audit log, not the client response.
 
 ## Configuration reference
 
-The firewall is driven by four YAML files. All four are strict — unknown fields are
+The gateway is driven by four YAML files. All four are strict — unknown fields are
 rejected at load time — and all four are version-controlled alongside your application
 code or infrastructure.
 
@@ -674,7 +674,7 @@ identity_attributes:
     values: [public, internal, confidential, restricted]
     ordered: true
 
-# Models the firewall will proxy
+# Models the gateway will proxy
 models:
   - id: gpt-4o-mini
     provider: openai
@@ -747,7 +747,7 @@ half-loaded state.
 
 ---
 
-## End-to-end "hello firewall" recipe
+## End-to-end "hello gateway" recipe
 
 Run the daemon locally against a mock upstream LLM to see the full pipeline in action.
 
@@ -783,12 +783,12 @@ PY
 python3 /tmp/fake-llm.py &
 FAKE_PID=$!
 
-# 3. Start the firewall against the smoke config (points at 127.0.0.1:9999)
+# 3. Start the gateway against the smoke config (points at 127.0.0.1:9999)
 ./bin/aifw --config configs/examples/slice4-smoke.yaml &
 AIFW_PID=$!
 sleep 1
 
-# 4. Find the port the firewall bound to (slice4-smoke.yaml uses :0 ephemeral)
+# 4. Find the port the gateway bound to (slice4-smoke.yaml uses :0 ephemeral)
 PORT=$(curl -sS http://127.0.0.1:8080/healthz >/dev/null 2>&1 && echo 8080 || echo <see logs>)
 
 # 5. Make a call as the ACME static API key from the example tenant
@@ -798,7 +798,7 @@ curl -sS http://127.0.0.1:$PORT/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "model": "gpt-4o-mini",
-    "messages": [{"role": "user", "content": "Hello, firewall!"}]
+    "messages": [{"role": "user", "content": "Hello, gateway!"}]
   }'
 # → {"id":"chatcmpl-test","object":"chat.completion", ...,
 #    "message":{"role":"assistant","content":"Hello from the fake LLM."}, ...}
@@ -818,7 +818,7 @@ curl -sS http://127.0.0.1:$PORT/v1/chat/completions \
 kill -INT $AIFW_PID $FAKE_PID
 ```
 
-You now have a working firewall with identity, RBAC, detection, rate limiting, and
+You now have a working gateway with identity, RBAC, detection, rate limiting, and
 streaming, running against a mock upstream. Swap the upstream URL for a real OpenAI /
 Anthropic / self-hosted Llama endpoint and you're in production shape.
 
@@ -826,12 +826,12 @@ Anthropic / self-hosted Llama endpoint and you're in production shape.
 
 ## Deployment
 
-The firewall ships as a **single ~7 MB static Go binary** with no native dependencies.
+The gateway ships as a **single ~7 MB static Go binary** with no native dependencies.
 Deployment is intentionally boring.
 
 ### Deployment topologies
 
-The firewall runs in any topology that puts an HTTP listener in front of the daemon.
+The gateway runs in any topology that puts an HTTP listener in front of the daemon.
 Three are pre-packaged.
 
 | Topology | When to use | What's in front of aifw | Pre-packaged? |
@@ -938,7 +938,7 @@ shape is a standard stateless deployment behind a Service:
 
 ### Production checklist
 
-Before switching a production workload to route through the firewall, verify:
+Before switching a production workload to route through the gateway, verify:
 
 - [ ] **TLS termination** in front of the daemon (use Envoy, Nginx, or a cloud LB — the
       daemon itself serves plain HTTP)
@@ -947,12 +947,12 @@ Before switching a production workload to route through the firewall, verify:
 - [ ] **`allow_private_upstream: false`** unless you're pointing at an internal Llama
       server (then keep it on a private network)
 - [ ] **JWT issuer pinning** (`issuers:`) is exact — no prefix matching
-- [ ] **Audience** (`audience:`) matches what your IdP mints for this firewall
+- [ ] **Audience** (`audience:`) matches what your IdP mints for this gateway
       (`aifw://<tenant>`)
 - [ ] **API key hashes** are SHA-256 of a strong random secret; never commit the plaintext
       secret
 - [ ] **Role allowlist** (`role_allowlist:`) only lists roles actually provisioned — the
-      firewall refuses to honor any role claim not in this list, even if the IdP asserts it
+      gateway refuses to honor any role claim not in this list, even if the IdP asserts it
 - [ ] **`state_dir`** is on persistent storage in production (otherwise scope-token
       keyrings regenerate on restart)
 - [ ] **Shared store** (Redis-compatible) wired for multi-replica deployments (the
@@ -977,7 +977,7 @@ Before switching a production workload to route through the firewall, verify:
 
 ## Observability
 
-The firewall exposes three operational surfaces:
+The gateway exposes three operational surfaces:
 
 | Surface | Endpoint / Output | Purpose |
 |---|---|---|
@@ -1196,14 +1196,14 @@ All four scripts must exit 0 on every PR.
   shredding) satisfies a GDPR erasure request while preserving the hash-chain integrity
   of the audit log. EDPB Guidelines 01/2022 §3.2 accept this pattern.
 - Verbose-mode audit payloads (full compiler / judge prompts and responses) are stored
-  encrypted under a **customer-held KMS key**. The firewall operator cannot read them
+  encrypted under a **customer-held KMS key**. The gateway operator cannot read them
   without customer cooperation.
 
 ---
 
 ## Compliance posture
 
-The firewall is designed to align with the following frameworks. **Alignment** means the
+The gateway is designed to align with the following frameworks. **Alignment** means the
 controls necessary to satisfy the framework are implemented in the codebase. **Attestation**
 is a separate legal and operational process that requires an auditor and an operating
 history, and is out of scope for the codebase itself.
@@ -1218,7 +1218,7 @@ history, and is out of scope for the codebase itself.
 | **EU AI Act** (Art. 12 record-keeping, Art. 14 human oversight, Art. 15 accuracy) | 🔶 Record-keeping aligned; Art. 14 recourse endpoint is a planned feature |
 | **UAE Information Assurance Standard** | 🔶 Aligned in intent; customer-specific controls needed |
 
-See `docs/AI_Firewall_TRD.md` §9 for the detailed control map.
+See `docs/AI_Gateway_TRD.md` §9 for the detailed control map.
 
 ---
 
@@ -1268,7 +1268,7 @@ See `docs/AI_Firewall_TRD.md` §9 for the detailed control map.
 | Document | What it is |
 |---|---|
 | [`README.md`](README.md) | This file — overview for everyone |
-| [`docs/AI_Firewall_TRD.md`](docs/AI_Firewall_TRD.md) | The full Technical Requirements Document: architecture, threat model, RBAC model, policy authoring, simulation engine, audit log, compliance mapping, Go package layout |
+| [`docs/AI_Gateway_TRD.md`](docs/AI_Gateway_TRD.md) | The full Technical Requirements Document: architecture, threat model, RBAC model, policy authoring, simulation engine, audit log, compliance mapping, Go package layout |
 | [`CLAUDE.md`](CLAUDE.md) | Agent operating rules (planning, scope control, testing, git discipline) |
 | [`tasks/todo.md`](tasks/todo.md) | Current slice's per-file task list and results |
 | [`configs/examples/`](configs/examples/) | Example daemon, tenant, catalog, and role configurations |

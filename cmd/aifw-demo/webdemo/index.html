@@ -3,87 +3,339 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AI Firewall Demo — Acme Fintech</title>
+  <title>AI Gateway Demo — Acme Fintech</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50:  '#eef2ff', 100: '#e0e7ff', 200: '#c7d2fe', 300: '#a5b4fc',
+              400: '#818cf8', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca',
+            },
+          },
+          keyframes: {
+            'slide-down': { '0%': { transform: 'translateY(-8px)', opacity: 0 }, '100%': { transform: 'translateY(0)', opacity: 1 } },
+            'slide-up':   { '0%': { transform: 'translateY(8px)', opacity: 0 },  '100%': { transform: 'translateY(0)', opacity: 1 } },
+            'fade-in':    { '0%': { opacity: 0 }, '100%': { opacity: 1 } },
+          },
+          animation: {
+            'slide-down': 'slide-down 240ms ease-out',
+            'slide-up':   'slide-up 200ms ease-out',
+            'fade-in':    'fade-in 220ms ease-out',
+          },
+        },
+      },
+    };
+  </script>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
-  <header class="bg-slate-900 border-b border-slate-800 px-6 py-3 flex items-center justify-between">
-    <div class="flex items-center gap-3">
-      <div class="w-9 h-9 rounded bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-lg">AF</div>
-      <div>
-        <div class="text-sm uppercase tracking-wider text-slate-400">AI Firewall Demo</div>
-        <div class="text-lg font-semibold">Acme Fintech &mdash; 39 employees, 14 roles, 25 scenarios</div>
-      </div>
-    </div>
-    <div class="flex items-center gap-2">
-      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-bold uppercase tracking-wider">
-        <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-        Demo Mode &mdash; Do Not Expose To The Public Internet
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+
+<!-- Slice-6 demo-mode banner: must stay above the header -->
+<div class="w-full bg-gradient-to-r from-rose-700 via-rose-600 to-rose-700 text-white text-[11px] font-bold uppercase tracking-widest px-4 py-1.5 flex items-center justify-center gap-2" role="alert">
+  <span class="inline-block w-1.5 h-1.5 rounded-full bg-white animate-pulse" aria-hidden="true"></span>
+  Demo mode &middot; do not expose to the public internet
+  <span class="inline-block w-1.5 h-1.5 rounded-full bg-white animate-pulse" aria-hidden="true"></span>
+</div>
+
+<!-- Header -->
+<header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800/80">
+  <div class="max-w-[1600px] mx-auto px-6 py-3 flex items-center gap-6">
+    <a href="#" class="flex items-center gap-3 shrink-0" aria-label="AI Gateway home">
+      <span class="relative inline-flex w-9 h-9 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 shadow-lg shadow-brand-500/20">
+        <svg viewBox="0 0 24 24" class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
       </span>
+      <span class="flex flex-col leading-tight">
+        <span class="text-[10px] uppercase tracking-[0.18em] text-slate-400">Acme Fintech</span>
+        <span class="text-[15px] font-semibold text-slate-100">AI Gateway Demo</span>
+      </span>
+    </a>
+
+    <div id="breadcrumb" class="hidden md:flex items-center gap-2 text-xs text-slate-400 min-w-0">
+      <svg viewBox="0 0 24 24" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span id="breadcrumb-text" class="truncate">No employee selected</span>
     </div>
-  </header>
 
-  <main class="grid grid-cols-12 gap-4 p-4 max-w-[1600px] mx-auto">
-    <!-- Employees -->
-    <aside class="col-span-3 bg-slate-900 rounded border border-slate-800 p-3">
-      <h2 class="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Employees</h2>
-      <input id="employee-search" placeholder="Search name or role..." class="w-full mb-2 px-2 py-1.5 bg-slate-800 rounded text-sm placeholder-slate-500 border border-slate-700 focus:border-emerald-500 focus:outline-none" />
-      <ul id="employee-list" class="space-y-1 overflow-y-auto" style="max-height: 72vh"></ul>
-    </aside>
+    <div class="ml-auto flex items-center gap-2">
+      <button id="btn-view-toggle" type="button" class="hdr-btn" aria-label="Toggle human / technical view" aria-pressed="false">
+        <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span class="hidden md:inline"><span id="view-toggle-label">Human view</span></span>
+        <span id="view-mode-pill" class="view-pill view-pill--human">Human</span>
+      </button>
+      <button id="btn-reset" type="button" class="hdr-btn" aria-label="Reset demo">
+        <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+        <span class="hidden lg:inline">Reset demo</span>
+      </button>
+      <button id="btn-docs" type="button" class="hdr-btn" aria-label="Open docs in new tab">
+        <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5Z"/><path d="M4 19.5V6.5"/></svg>
+        <span class="hidden lg:inline">Docs</span>
+      </button>
+      <button id="btn-explain" type="button" class="hdr-btn hdr-btn--primary" aria-label="What does this prove?">
+        <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5l-8-3Z"/></svg>
+        <span class="hidden md:inline">What does this prove?</span>
+      </button>
+    </div>
+  </div>
+</header>
 
-    <!-- Chat + response + trace -->
-    <section class="col-span-6 space-y-4">
-      <div class="bg-slate-900 rounded border border-slate-800 p-4">
-        <div class="flex items-center justify-between mb-2">
-          <h2 class="text-xs font-bold uppercase text-slate-400 tracking-wider">Chat</h2>
-          <div id="active-chip" class="text-xs text-slate-400"></div>
+<!-- Main layout: 3 columns on large screens -->
+<main class="max-w-[1600px] mx-auto px-4 lg:px-6 py-5 grid gap-5 grid-cols-12">
+
+  <!-- LEFT: employee sidebar -->
+  <aside class="col-span-12 lg:col-span-3 xl:col-span-3 space-y-3" aria-label="Employees">
+    <div class="panel p-3">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="panel-title">People</h2>
+        <span id="employee-count" class="count-chip" aria-live="polite">— employees</span>
+      </div>
+      <div class="relative mb-2">
+        <svg viewBox="0 0 24 24" class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="employee-search" type="search" placeholder="Search name, title, role…"
+               class="w-full pl-8 pr-3 py-2 rounded-lg bg-slate-900/80 border border-slate-800 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-500"
+               aria-label="Search employees" />
+      </div>
+      <div class="flex items-center gap-2 mb-2">
+        <button id="btn-compact" type="button" class="mini-btn" aria-pressed="false" aria-label="Toggle compact mode">
+          <svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          Compact
+        </button>
+      </div>
+      <div id="employee-list" class="space-y-4 overflow-y-auto pr-1 scroll-thin" style="max-height: calc(100vh - 260px);"></div>
+    </div>
+  </aside>
+
+  <!-- CENTER: welcome hero OR chat -->
+  <section class="col-span-12 lg:col-span-6 xl:col-span-6 space-y-5 min-w-0">
+
+    <!-- Welcome hero: visible until an employee is chosen -->
+    <div id="hero" class="panel p-8 md:p-10 relative overflow-hidden animate-fade-in">
+      <div class="absolute inset-0 pointer-events-none bg-gradient-to-br from-brand-500/10 via-transparent to-sky-500/10"></div>
+      <div class="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-brand-500/10 blur-3xl pointer-events-none" aria-hidden="true"></div>
+      <div class="relative">
+        <span class="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-brand-300 bg-brand-500/10 border border-brand-500/20 rounded-full px-2.5 py-1">
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-brand-400"></span>
+          Live interactive demo
+        </span>
+        <h1 class="mt-4 text-4xl md:text-5xl font-extrabold tracking-tight text-white leading-tight">Meet Acme Fintech.</h1>
+        <p class="mt-4 text-slate-300 text-[16px] md:text-[17px] leading-relaxed max-w-3xl">
+          They're a Series A fintech with <strong class="text-slate-100">39 employees</strong>. Last quarter they deployed an
+          internal AI assistant with access to their tickets, databases, and reports.
+        </p>
+        <p class="mt-3 text-slate-200 text-[16px] md:text-[17px] leading-relaxed max-w-3xl font-semibold">
+          Here's what goes wrong <em class="text-rose-300 not-italic">without</em> an AI Gateway — and what changes when you put one in front.
+        </p>
+
+        <div class="mt-7 flex flex-wrap items-center gap-4">
+          <button id="btn-autotour" type="button" class="cta-primary">
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            Play 5-minute tour
+          </button>
+          <button id="btn-explore" type="button" class="cta-secondary">
+            Choose your own adventure
+            <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+          </button>
         </div>
-        <textarea id="prompt-input" rows="3" placeholder="Type a prompt or click a scripted scenario..."
-                  class="w-full px-3 py-2 bg-slate-800 rounded text-sm border border-slate-700 focus:border-emerald-500 focus:outline-none"></textarea>
-        <div class="flex items-center gap-2 mt-2">
-          <button id="send-btn" class="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded text-sm">Send</button>
-          <button id="clear-btn" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-sm">Clear</button>
-          <span id="status-label" class="text-xs text-slate-500 ml-2"></span>
+
+        <div class="mt-10 grid sm:grid-cols-3 gap-4">
+          <div class="feature-tile">
+            <div class="feature-icon bg-brand-500/15 text-brand-300">
+              <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5l-8-3Z"/></svg>
+            </div>
+            <div class="font-semibold text-slate-100">Different people get different answers.</div>
+            <div class="text-xs text-slate-400 mt-1 leading-relaxed">A tier-1 support agent can't ask about salaries. The CFO can. The gateway enforces this before the AI ever sees the question.</div>
+          </div>
+          <div class="feature-tile">
+            <div class="feature-icon bg-rose-500/15 text-rose-300">
+              <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/></svg>
+            </div>
+            <div class="font-semibold text-slate-100">Attackers don't stand a chance.</div>
+            <div class="text-xs text-slate-400 mt-1 leading-relaxed">Classic prompt injection, base64 hiding tricks, and Cyrillic look-alike characters — all caught before they reach the model.</div>
+          </div>
+          <div class="feature-tile">
+            <div class="feature-icon bg-sky-500/15 text-sky-300">
+              <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+            </div>
+            <div class="font-semibold text-slate-100">Every decision is explainable.</div>
+            <div class="text-xs text-slate-400 mt-1 leading-relaxed">You see exactly which rule fired, which stage stopped the request, and why — in plain English, every time.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Side-by-side split view for role-contrast comparison -->
+    <div id="splitview" class="hidden space-y-3">
+      <div class="panel p-4">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] uppercase tracking-[0.15em] text-brand-300 font-semibold">Contrast mode</div>
+            <div class="text-lg md:text-xl font-bold text-white mt-1">Same prompt. Different role. Different outcome.</div>
+            <div id="splitview-prompt" class="text-xs text-slate-400 mt-1 font-mono"></div>
+          </div>
+          <button id="btn-close-split" type="button" class="hdr-btn" aria-label="Close split view">
+            <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            Close split view
+          </button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div id="split-left"  class="split-pane"></div>
+        <div id="split-right" class="split-pane"></div>
+      </div>
+    </div>
+
+    <!-- Chat workspace: visible after an employee is selected -->
+    <div id="workspace" class="hidden space-y-4">
+      <!-- System prompt bubble -->
+      <div id="system-bubble" class="panel p-4 flex items-start gap-3 animate-slide-down">
+        <div id="system-avatar" class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-[13px] shrink-0 bg-brand-500/15 text-brand-200 border border-brand-500/30">—</div>
+        <div class="min-w-0 flex-1">
+          <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">System</div>
+          <div id="system-text" class="text-sm text-slate-200 mt-0.5">Pick an employee to begin.</div>
         </div>
       </div>
 
-      <div id="verdict-banner" class="hidden rounded p-4 border font-bold"></div>
+      <!-- Verdict banner (latest request) -->
+      <div id="verdict-banner" class="hidden"></div>
 
-      <div id="response-block" class="hidden bg-slate-900 rounded border border-slate-800 p-4">
-        <h3 class="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">LLM Response</h3>
-        <p id="llm-text" class="text-sm leading-relaxed whitespace-pre-wrap"></p>
-      </div>
+      <!-- Conversation -->
+      <div id="chat-log" class="space-y-4" aria-live="polite"></div>
 
-      <div class="bg-slate-900 rounded border border-slate-800 p-4">
-        <h3 class="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Pipeline Trace</h3>
-        <ul id="pipeline-trace" class="text-sm space-y-1">
-          <li class="text-slate-500 italic">No request yet &mdash; pick an employee and send a prompt.</li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- Active role + scenarios -->
-    <aside class="col-span-3 space-y-4">
-      <div class="bg-slate-900 rounded border border-slate-800 p-3">
-        <h2 class="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Active Role</h2>
-        <div id="role-panel" class="text-xs text-slate-300">
-          <p class="text-slate-500 italic">Select an employee to view role permissions.</p>
+      <!-- Input -->
+      <div class="panel p-3">
+        <label for="prompt-input" class="sr-only">Prompt</label>
+        <textarea id="prompt-input" rows="2" placeholder="Type a prompt, or click any scripted scenario on the right…"
+                  class="w-full px-3 py-2 bg-slate-900/70 border border-slate-800 rounded-lg text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-500 resize-none"></textarea>
+        <div class="flex items-center justify-between mt-2">
+          <div class="text-[11px] text-slate-500 flex items-center gap-3">
+            <span><kbd class="kbd">Enter</kbd> send</span>
+            <span><kbd class="kbd">Shift</kbd>+<kbd class="kbd">Enter</kbd> newline</span>
+            <span><kbd class="kbd">?</kbd> shortcuts</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="status-label" class="text-[11px] text-slate-500" aria-live="polite"></span>
+            <button id="btn-send" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-400 text-white text-sm font-semibold shadow shadow-brand-500/20 transition disabled:opacity-60 disabled:cursor-not-allowed">
+              Send
+              <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 14-7-7 14-2-5-5-2Z"/></svg>
+            </button>
+          </div>
         </div>
       </div>
 
-      <div class="bg-slate-900 rounded border border-slate-800 p-3">
-        <h2 class="text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Scripted Scenarios</h2>
-        <ol id="scenario-list" class="space-y-1 text-xs"></ol>
-        <button id="reset-btn" class="mt-3 w-full px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs">Reset demo state</button>
+      <!-- Pipeline trace stepper -->
+      <div class="panel p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="panel-title">Pipeline trace</h2>
+          <span class="text-[11px] text-slate-500 font-mono" id="trace-meta">—</span>
+        </div>
+        <div id="trace-empty" class="text-sm text-slate-500 italic py-8 text-center">Send a prompt to see the gateway's decision path.</div>
+        <div id="trace-stepper" class="hidden trace-stepper" role="list"></div>
+        <div id="trace-detail" class="hidden mt-4 p-3 bg-slate-950/60 rounded-lg border border-slate-800 font-mono text-[11px] text-slate-300 overflow-x-auto"></div>
       </div>
-    </aside>
-  </main>
+    </div>
+  </section>
 
-  <footer class="text-center py-4 text-xs text-slate-600">
-    AI Firewall &mdash; Slice 6.1 sales demo &mdash; seeded data, in-memory store, no outbound LLM calls
-  </footer>
+  <!-- RIGHT: role card + scenarios -->
+  <aside class="col-span-12 lg:col-span-3 xl:col-span-3 space-y-4" aria-label="Role and scenarios">
 
-  <script type="module" src="/static/app.js"></script>
+    <div class="panel p-3">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="panel-title">Active role</h2>
+      </div>
+      <div id="role-card">
+        <div class="text-xs text-slate-500 italic py-3 text-center">Pick an employee to see their permissions.</div>
+      </div>
+    </div>
+
+    <div class="panel p-3">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="panel-title">Scenarios</h2>
+        <span id="scenario-count" class="count-chip">—</span>
+      </div>
+      <div id="scenario-list" class="space-y-3 overflow-y-auto pr-1 scroll-thin" style="max-height: calc(100vh - 340px);"></div>
+    </div>
+  </aside>
+</main>
+
+<footer class="max-w-[1600px] mx-auto px-6 py-4 text-center text-[11px] text-slate-600">
+  AI Gateway &middot; Slice 6.3 sales demo &middot; seeded data, in-memory store, zero outbound LLM calls
+</footer>
+
+<!-- Modal: "What does this prove?" -->
+<div id="modal-explain" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-explain-title">
+  <div class="modal-backdrop"></div>
+  <div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">&times;</button>
+    <h2 id="modal-explain-title" class="text-xl font-bold text-white">What this demo proves</h2>
+    <div class="mt-4 space-y-4 text-sm text-slate-300 leading-relaxed">
+      <p>Every company deploying an AI assistant hits the same wall: how do you stop employees from asking it things they shouldn't? A junior engineer shouldn't be able to query the production database through an AI tool. A support agent shouldn't be able to pull payroll. And an attacker shouldn't be able to trick the AI into leaking its own instructions.</p>
+      <p>The AI Gateway sits between your employees and any OpenAI-compatible model. It authenticates every request, checks what the employee's role is allowed to ask for, and blocks anything outside that scope — before the AI ever sees the prompt. Same gateway runs on a laptop for a 5-person startup and on Kubernetes for a 5000-person enterprise.</p>
+      <p>This demo is a simulated 39-employee startup called Acme Fintech. Every employee is fake. Every ticket, every customer, every report is synthetic. But the gateway logic is the real thing — the same Go binary you'd deploy in production. Click around. Try to break it. Watch what it catches.</p>
+    </div>
+    <div class="mt-5 text-right">
+      <button class="btn-primary" data-close>Got it</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: keyboard shortcuts -->
+<div id="modal-shortcuts" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-shortcuts-title">
+  <div class="modal-backdrop"></div>
+  <div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">&times;</button>
+    <h2 id="modal-shortcuts-title" class="text-xl font-bold text-white">Keyboard shortcuts</h2>
+    <ul class="mt-4 text-sm text-slate-300 divide-y divide-slate-800">
+      <li class="py-2 flex justify-between"><span>Focus prompt</span><span><kbd class="kbd">/</kbd> or <kbd class="kbd">Ctrl</kbd>+<kbd class="kbd">K</kbd></span></li>
+      <li class="py-2 flex justify-between"><span>Send prompt</span><kbd class="kbd">Enter</kbd></li>
+      <li class="py-2 flex justify-between"><span>New line</span><span><kbd class="kbd">Shift</kbd>+<kbd class="kbd">Enter</kbd></span></li>
+      <li class="py-2 flex justify-between"><span>Close modal / tour</span><kbd class="kbd">Esc</kbd></li>
+      <li class="py-2 flex justify-between"><span>Show this cheatsheet</span><kbd class="kbd">?</kbd></li>
+    </ul>
+  </div>
+</div>
+
+<!-- Guided tour overlay -->
+<div id="tour" class="hidden fixed inset-0 z-50" aria-hidden="true">
+  <div id="tour-dim" class="absolute inset-0 bg-slate-950/70 backdrop-blur-sm"></div>
+  <div id="tour-tooltip" class="tour-tooltip"></div>
+</div>
+
+<!-- Auto-tour (5-minute scripted run) -->
+<div id="autotour" class="hidden fixed inset-x-0 top-0 z-40" aria-hidden="true">
+  <div class="autotour-bar">
+    <div class="autotour-progress">
+      <div id="autotour-progress-fill" class="autotour-progress-fill"></div>
+    </div>
+    <div class="autotour-meta">
+      <span id="autotour-step-label">Step 1 of 6</span>
+      <span id="autotour-title" class="autotour-title"></span>
+      <div class="autotour-controls">
+        <button id="autotour-prev" type="button" class="autotour-btn" aria-label="Previous step">◂ Prev</button>
+        <button id="autotour-pause" type="button" class="autotour-btn" aria-label="Pause or resume tour">⏸ Pause</button>
+        <button id="autotour-skip" type="button" class="autotour-btn" aria-label="Skip to next step">Skip ▸</button>
+        <button id="autotour-exit" type="button" class="autotour-btn autotour-btn--exit" aria-label="Exit tour">Exit</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Narrator / recap card (used by auto-tour) -->
+<div id="narrator-card" class="hidden"></div>
+
+<!-- Toast notifications -->
+<div id="toast-host" class="toast-host" aria-live="polite"></div>
+
+<!-- Employee hover tooltip (floating) -->
+<div id="emp-tooltip" class="emp-tooltip hidden"></div>
+
+<script type="module" src="/static/app.js"></script>
 </body>
 </html>
