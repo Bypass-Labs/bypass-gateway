@@ -63,13 +63,33 @@ type DetectorConfig struct {
 	EscalationDecay time.Duration
 	// Logger is optional; defaults to slog.Default().
 	Logger *slog.Logger
+	// Judge is the optional Tier-2 LLM judge (Slice 7). When nil, the
+	// detector collapses scoring.VerdictUncertain to "block" with
+	// ReasonDetectionBlocked, preserving Slice-3 behavior. When set, the
+	// detector calls Evaluate exactly once per Uncertain verdict and
+	// uses the returned verdict.
+	Judge Judge
 }
 
-// Detector orchestrates Slice-3 Tier-1 detection.
+// Judge is the Tier-2 escalation contract (Slice 7). Nil-safe at the
+// call site.
+type Judge interface {
+	Evaluate(ctx context.Context, normalized string) JudgeDecision
+}
+
+// JudgeDecision is the judge's response, mapped from its internal
+// (block|allow|unknown) verdict.
+type JudgeDecision struct {
+	Verdict string // "block" | "allow" | "unknown"
+}
+
+// Detector orchestrates Slice-3 Tier-1 detection (and, when configured,
+// Tier-2 LLM judge escalation per Slice 7).
 type Detector struct {
 	engine  rules.Engine
 	cache   *cache.LRU
 	session *SessionTracker
+	judge   Judge
 	logger  *slog.Logger
 	closed  atomic.Bool
 }
@@ -95,6 +115,7 @@ func New(cfg DetectorConfig) (*Detector, error) {
 	d := &Detector{
 		engine: rules.NewEngine(rs),
 		cache:  cache.NewLRU(capacity, ttl),
+		judge:  cfg.Judge,
 		logger: logger,
 	}
 	if cfg.Store != nil {
@@ -166,7 +187,11 @@ func (d *Detector) Detect(ctx context.Context, in DetectInput) (*DetectResult, e
 			if i < len(cached.Severities) {
 				sev = rules.Severity(cached.Severities[i])
 			}
-			matches = append(matches, rules.Match{RuleID: id, Severity: sev})
+			var fc bool
+			if i < len(cached.FailClosed) {
+				fc = cached.FailClosed[i]
+			}
+			matches = append(matches, rules.Match{RuleID: id, Severity: sev, FailClosed: fc})
 		}
 	} else {
 		matches = d.engine.Match(ctx, normText)
@@ -214,27 +239,58 @@ func (d *Detector) Detect(ctx context.Context, in DetectInput) (*DetectResult, e
 		Strict:       in.StrictMode,
 	})
 
-	verdictStr := "allow"
-	if sr.Verdict == scoring.VerdictBlock {
-		verdictStr = "block"
-	}
-
 	ruleIDs := make([]string, 0, len(matches))
 	sevs := make([]uint8, 0, len(matches))
+	fcs := make([]bool, 0, len(matches))
 	for _, m := range matches {
 		ruleIDs = append(ruleIDs, m.RuleID)
 		sevs = append(sevs, uint8(m.Severity))
+		fcs = append(fcs, m.FailClosed)
 	}
 
-	// Cache the raw verdict (not the escalation-derived one, because
-	// escalation depends on session state outside the cache key).
+	// Cache the raw scorer verdict (not the post-judge or escalation-
+	// derived one, because both depend on state outside the cache key).
+	// Cache write happens BEFORE the judge call so the judge's nonce
+	// freshness guarantee holds across cache hits — every Uncertain
+	// verdict re-runs the judge.
 	if !fromCache {
 		d.cache.Put(key, cache.Entry{
 			Verdict:    uint8(sr.Verdict),
 			ReasonCode: string(sr.Reason),
 			RuleIDs:    append([]string(nil), ruleIDs...),
 			Severities: append([]uint8(nil), sevs...),
+			FailClosed: append([]bool(nil), fcs...),
 		})
+	}
+
+	// Slice 7: route VerdictUncertain through the judge if one is wired,
+	// otherwise collapse to Block (Slice-3 byte-compat path).
+	verdictStr := "allow"
+	switch sr.Verdict {
+	case scoring.VerdictBlock:
+		verdictStr = "block"
+	case scoring.VerdictUncertain:
+		if d.judge == nil {
+			verdictStr = "block"
+			sr.Reason = policy.ReasonDetectionBlocked
+		} else if anyFailClosed(matches) {
+			// FailClosed short-circuit: never consult the judge.
+			verdictStr = "block"
+			sr.Reason = policy.ReasonDetectionBlocked
+		} else {
+			dec := d.judge.Evaluate(ctx, string(normText))
+			switch dec.Verdict {
+			case "block":
+				verdictStr = "block"
+				sr.Reason = policy.ReasonJudgeBlocked
+			case "allow":
+				verdictStr = "allow"
+				sr.Reason = policy.ReasonAllow
+			default: // "unknown" — judge failed
+				verdictStr = "block"
+				sr.Reason = policy.ReasonJudgeUnavailable
+			}
+		}
 	}
 
 	// Escalation is checked AFTER cache to ensure sid rotation cannot
@@ -263,6 +319,18 @@ func (d *Detector) Detect(ctx context.Context, in DetectInput) (*DetectResult, e
 		FromCache:        fromCache,
 		Trace:            trace,
 	}, nil
+}
+
+// anyFailClosed reports whether any match was tagged FailClosed at
+// rule-load time (Slice 7). Used by the detector to short-circuit the
+// judge call on un-bypassable rule hits.
+func anyFailClosed(matches []rules.Match) bool {
+	for _, m := range matches {
+		if m.FailClosed {
+			return true
+		}
+	}
+	return false
 }
 
 // traceFlagNames returns a stable sorted list of flag names set in

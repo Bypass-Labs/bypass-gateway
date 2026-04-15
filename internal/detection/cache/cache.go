@@ -15,6 +15,10 @@ type Entry struct {
 	// the per-rule severity on a cache hit so session escalation can be
 	// applied consistently between cached and fresh verdicts.
 	Severities []uint8
+	// FailClosed is parallel to RuleIDs (Slice 7). Lets the detector
+	// rebuild the per-rule fail-closed bit on cache hit so the scorer's
+	// hard-Block path is preserved across the cache boundary.
+	FailClosed []bool
 	Expires    time.Time
 }
 

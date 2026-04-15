@@ -2,6 +2,7 @@ package llmclient
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -186,6 +187,22 @@ func TestSSRFGuard_BlocksLiteralPrivateIP(t *testing.T) {
 	_, err = c.ChatCompletions(context.Background(), &ChatRequest{Model: "x"})
 	if err == nil {
 		t.Fatal("expected ssrf block")
+	}
+}
+
+func TestChatRequestJSONBackwardCompat(t *testing.T) {
+	// The Slice-7 additive fields (Temperature, Seed, ResponseFormat)
+	// must marshal byte-identically to the pre-Slice-7 shape when left
+	// at their zero value. This guards the wire-format compatibility
+	// promise in plan §14.
+	req := ChatRequest{Model: "gpt", Messages: []Message{{Role: "user", Content: "hi"}}}
+	got, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"model":"gpt","messages":[{"role":"user","content":"hi"}]}`
+	if string(got) != want {
+		t.Fatalf("byte-incompat:\n got  %s\n want %s", string(got), want)
 	}
 }
 

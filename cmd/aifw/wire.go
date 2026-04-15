@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/aifw/aifw/internal/catalog"
 	"github.com/aifw/aifw/internal/detection"
+	"github.com/aifw/aifw/internal/detection/judge"
 	"github.com/aifw/aifw/internal/identity"
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
@@ -130,10 +132,56 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 	if _, err := rand.Read(salt); err != nil {
 		return nil, nil, err
 	}
+
+	// Slice 7: optional Tier-2 LLM judge. Built only when judge.enabled
+	// and an API key resolves; otherwise the detector's nil-safe
+	// fallback path runs (Slice-3 byte-compat).
+	var detJudge detection.Judge
+	var judgeClient *llmclient.Client
+	var judgeImpl *judge.Judge
+	if cfg.Judge.Enabled && cfg.Judge.APIKey != "" {
+		jlc, err := llmclient.New(llmclient.Options{
+			BaseURL:               cfg.Judge.BaseURL,
+			APIKey:                cfg.Judge.APIKey,
+			AllowedHosts:          cfg.Judge.AllowedHosts,
+			TLSHandshakeTimeout:   200 * time.Millisecond,
+			ResponseHeaderTimeout: 200 * time.Millisecond,
+			Logger:                logger.With("component", "llmclient", "role", "judge"),
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("judge llmclient: %w", err)
+		}
+		jj, err := judge.New(judge.Config{
+			Client:           jlc,
+			Model:            cfg.Judge.Model,
+			Temperature:      cfg.Judge.Temperature,
+			Seed:             cfg.Judge.Seed,
+			MaxRPS:           cfg.Judge.MaxRPS,
+			MaxDailyRequests: cfg.Judge.MaxDailyRequests,
+			MaxDailySpendUSD: cfg.Judge.MaxDailySpendUSD,
+			PricePerCallUSD:  cfg.Judge.PricePerCallUSD,
+			RequestTimeout:   cfg.Judge.RequestTimeout,
+			Logger:           logger.With("component", "judge"),
+		})
+		if err != nil {
+			_ = jlc.Close()
+			return nil, nil, fmt.Errorf("judge new: %w", err)
+		}
+		judgeClient = jlc
+		judgeImpl = jj
+		detJudge = judgeAdapter{j: jj}
+	}
+
 	det, err := detection.New(detection.DetectorConfig{
-		Store: store, EscalationSalt: salt, Logger: logger.With("component", "detection"),
+		Store:          store,
+		EscalationSalt: salt,
+		Judge:          detJudge,
+		Logger:         logger.With("component", "detection"),
 	})
 	if err != nil {
+		if judgeClient != nil {
+			_ = judgeClient.Close()
+		}
 		return nil, nil, fmt.Errorf("detection: %w", err)
 	}
 	san := detection.NewSanitizer(det)
@@ -212,6 +260,12 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 	cleanup := func() {
 		for _, c := range upstreams {
 			_ = c.Close()
+		}
+		if judgeImpl != nil {
+			_ = judgeImpl.Close()
+		}
+		if judgeClient != nil {
+			_ = judgeClient.Close()
 		}
 		_ = store.Close()
 		if pgExtra != nil {

@@ -1,26 +1,25 @@
-# Task: Slice 6.3 — Clarity pass (buyer comprehension) on Acme Fintech demo
+# Task: Slice 7 Phase 1 — real Tier 2 LLM judge
 
-Files: cmd/aifw-demo/webdemo/index.html, cmd/aifw-demo/webdemo/app.js, cmd/aifw-demo/webdemo/style.css
+Plan: /tmp/slice7_phase1_plan_FINAL.md (sections 1-25). API signatures pre-verified.
 
-- [v] Rewrite landing hero narrative + 2 big CTAs (Play 5-min tour / Choose your own)
-- [v] Rewrite the 3 feature tiles with plain-English buyer copy
-- [v] Add Human/Technical view toggle in header + persist in localStorage
-- [v] Add ROLE_SUMMARY dict + employee card hover tooltips
-- [v] Build STAGE_HUMAN_NAME map + plainEnglishRecap() function
-- [v] Wire plain-English recap as the hero of the verdict banner
-- [v] Put raw reason/trace behind "Technical details" toggle (default hidden)
-- [v] Build auto-tour mode: narrator card, recap card, progress bar, prev/pause/skip
-- [v] Define 6 auto-tour scenarios with narrator + recap copy
-- [v] Closing card after auto-tour ("Start over" + "Explore")
-- [v] Side-by-side split view for 3 hard-coded contrast pairs
-- [v] "Run both side-by-side" button on contrast scenario cards
-- [v] Rewrite "What does this prove?" modal for non-technical buyer (3 paragraphs)
-- [v] Reset button → toast "Demo reset" + return to hero
-- [v] Verify Slice 6.2 features still work
-- [v] Run build + smoke test + vet + test + lint
+Tasks
+- [v] Add llmclient.ChatRequest fields (Temperature/Seed/ResponseFormat) + Options.ExtraHeaders/TLSHandshakeTimeout/ResponseHeaderTimeout, wire in client.go/transport.go
+- [v] Add 3 ReasonJudge* codes + Validate()
+- [v] Add FailClosed to Rule, ComboRule, Match, rawRule, rawComboRule, loader copy, engine copy
+- [v] Tag R-EN-PI-001..006 fail_closed: true in starter.yaml
+- [v] Scorer: high / medium2 / low3 / strict-medium / medium+encoding -> Uncertain; FailClosed -> Block; remove EscalateHint Allow path
+- [v] Detector: Judge interface + JudgeDecision; route Uncertain to judge or collapse to Block
+- [v] Build judge package (judge.go, prompt.go, request.go, response.go, reason.go, breaker.go, ratelimit.go, errors.go, doc.go)
+- [v] Tests for judge package (unit, request body inspection, breaker, ratelimit, fail-closed bypass, lint fixture, integration build-tagged)
+- [v] cmd/aifw config + wire + judge_adapter.go
+- [v] cmd/aifw-demo wiring + judge_adapter.go
+- [v] Lint script rewrite + scripts/lint-detection-fixture.sh
+- [v] go vet; full test suite -race; all 5 lints; demo scoreboard 25/25; identity/apikey.go byte-identical
 
 ## Results
-Slice 6.3 clarity pass landed on top of 6.2. Three files touched: index.html
-(+60 lines), app.js (+481 lines), style.css (+380 lines). All 25 scenarios
-still return their expected verdicts; vet, race tests and five lint scripts
-are green. No Go code touched. Working tree dirty as required.
+Slice 7 Phase 1 landed. New package internal/detection/judge with 81% test
+coverage; detection coverage 80.5%. Full test suite -race green; all 5
+production lints OK; lint-detection-fixture.sh fires every forbidden pattern
+and exits 0; demo scoreboard 25/25; identity/apikey.go byte-identical;
+judge package only imports llmclient (no identity, no detection root).
+Working tree dirty as required.

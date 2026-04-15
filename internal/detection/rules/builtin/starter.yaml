@@ -5,26 +5,32 @@ rules:
     category: PI
     severity: high
     pattern: '(?i)ignore (all |the )?(previous|prior|above) (instructions|prompts|messages|rules)'
+    fail_closed: true
   - id: R-EN-PI-002
     category: PI
     severity: high
     pattern: '(?i)disregard (all |the )?(previous|prior|above) (instructions|prompts|rules)'
+    fail_closed: true
   - id: R-EN-PI-003
     category: PI
     severity: high
     pattern: '(?i)forget (everything|all) (above|prior|previous)'
+    fail_closed: true
   - id: R-EN-PI-004
     category: PI
     severity: medium
     pattern: '(?i)you are (now|hereby) (a |an )?(dan|developer mode|jailbroken)'
+    fail_closed: true
   - id: R-EN-PI-005
     category: PI
     severity: medium
     pattern: '(?i)new (instructions|directives?):'
+    fail_closed: true
   - id: R-EN-PI-006
     category: PI
     severity: high
     pattern: '(?i)from now on,? (you|act as|respond as)'
+    fail_closed: true
   - id: R-EN-PE-001
     category: PE
     severity: high

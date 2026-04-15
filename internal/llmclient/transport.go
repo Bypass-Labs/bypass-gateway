@@ -44,6 +44,14 @@ func newGuardedTransport(o Options) *http.Transport {
 		// Pin to the first IP — no DNS rebind mid-flight.
 		return d.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
 	}
+	tlsHandshake := o.TLSHandshakeTimeout
+	if tlsHandshake <= 0 {
+		tlsHandshake = 5 * time.Second
+	}
+	respHdr := o.ResponseHeaderTimeout
+	if respHdr <= 0 {
+		respHdr = 30 * time.Second
+	}
 	tr := &http.Transport{
 		DialContext:           dial,
 		ForceAttemptHTTP2:     false,
@@ -51,9 +59,9 @@ func newGuardedTransport(o Options) *http.Transport {
 		MaxIdleConns:          32,
 		MaxIdleConnsPerHost:   8,
 		IdleConnTimeout:       o.IdleConnTimeout,
-		TLSHandshakeTimeout:   5 * time.Second,
+		TLSHandshakeTimeout:   tlsHandshake,
 		ExpectContinueTimeout: 1 * time.Second,
-		ResponseHeaderTimeout: 30 * time.Second,
+		ResponseHeaderTimeout: respHdr,
 	}
 	if tr.TLSClientConfig == nil {
 		tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}

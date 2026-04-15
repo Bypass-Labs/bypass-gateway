@@ -9,9 +9,11 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/aifw/aifw/internal/catalog"
 	"github.com/aifw/aifw/internal/detection"
+	"github.com/aifw/aifw/internal/detection/judge"
 	"github.com/aifw/aifw/internal/identity"
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
@@ -79,9 +81,40 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	if _, err := rand.Read(escSalt); err != nil {
 		return nil, err
 	}
+	// Slice 7 (Phase 1): optional Tier-2 LLM judge. Gated on an env var
+	// so the demo behavior is byte-identical when the var is unset; the
+	// 25/25 scenario scoreboard regression depends on this.
+	var detJudge detection.Judge
+	if k := os.Getenv("AIFW_JUDGE_GROQ_KEY"); k != "" {
+		jlc, err := llmclient.New(llmclient.Options{
+			BaseURL:               "https://api.groq.com/openai",
+			APIKey:                k,
+			AllowedHosts:          []string{"api.groq.com"},
+			TLSHandshakeTimeout:   200 * time.Millisecond,
+			ResponseHeaderTimeout: 200 * time.Millisecond,
+			Logger:                logger.With("component", "llmclient", "role", "judge"),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("judge llmclient: %w", err)
+		}
+		jj, err := judge.New(judge.Config{
+			Client:         jlc,
+			Model:          "llama-3.1-8b-instant",
+			MaxRPS:         50,
+			RequestTimeout: 800 * time.Millisecond,
+			Logger:         logger.With("component", "judge"),
+		})
+		if err != nil {
+			_ = jlc.Close()
+			return nil, fmt.Errorf("judge new: %w", err)
+		}
+		detJudge = demoJudgeAdapter{j: jj}
+	}
+
 	det, err := detection.New(detection.DetectorConfig{
 		Store:          ssStore,
 		EscalationSalt: escSalt,
+		Judge:          detJudge,
 		Logger:         logger.With("component", "detection"),
 	})
 	if err != nil {

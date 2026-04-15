@@ -33,17 +33,19 @@ type rawRuleFile struct {
 }
 
 type rawRule struct {
-	ID       string `yaml:"id"`
-	Category string `yaml:"category"`
-	Severity string `yaml:"severity"`
-	Pattern  string `yaml:"pattern"`
+	ID         string `yaml:"id"`
+	Category   string `yaml:"category"`
+	Severity   string `yaml:"severity"`
+	Pattern    string `yaml:"pattern"`
+	FailClosed bool   `yaml:"fail_closed"`
 }
 
 type rawComboRule struct {
-	ID       string   `yaml:"id"`
-	Category string   `yaml:"category"`
-	Severity string   `yaml:"severity"`
-	All      []string `yaml:"all"`
+	ID         string   `yaml:"id"`
+	Category   string   `yaml:"category"`
+	Severity   string   `yaml:"severity"`
+	All        []string `yaml:"all"`
+	FailClosed bool     `yaml:"fail_closed"`
 }
 
 var idRE = regexp.MustCompile(`^R-EN-(PI|PE|RP|OM|RM|ED|PII|JI|COMBO)-\d{3}$`)
@@ -91,11 +93,12 @@ func Load(data []byte) (*RuleSet, error) {
 			return nil, fmt.Errorf("%w: rule[%s]: %v", ErrRulePerf, r.ID, err)
 		}
 		rs.Rules = append(rs.Rules, Rule{
-			ID:       r.ID,
-			Category: cat,
-			Severity: sev,
-			Pattern:  r.Pattern,
-			re:       re,
+			ID:         r.ID,
+			Category:   cat,
+			Severity:   sev,
+			Pattern:    r.Pattern,
+			FailClosed: r.FailClosed,
+			re:         re,
 		})
 	}
 
@@ -123,10 +126,11 @@ func Load(data []byte) (*RuleSet, error) {
 			lower[j] = strings.ToLower(s)
 		}
 		rs.Combos = append(rs.Combos, ComboRule{
-			ID:       c.ID,
-			Category: cat,
-			Severity: sev,
-			All:      lower,
+			ID:         c.ID,
+			Category:   cat,
+			Severity:   sev,
+			All:        lower,
+			FailClosed: c.FailClosed,
 		})
 	}
 

@@ -35,11 +35,23 @@ type ScoreResult struct {
 	EscalateHint bool // set when Slice-3 would-be-Uncertain returns Allow
 }
 
-// Score returns the Slice-3 verdict. Branches evaluated top-down.
+// Score returns the verdict. Branches evaluated top-down.
+//
+// Slice 7: branches that used to hard-Block on Tier-1 alone (single
+// High, two Mediums, three Lows, strict-mode single Medium, Medium +
+// encoding flag) now return VerdictUncertain so the detector can route
+// them to the Tier-2 LLM judge. Critical, session escalation and any
+// FailClosed rule hit still force a hard Block. The single-Medium /
+// two-Low / encoding-alone "Allow with EscalateHint" path is kept
+// unchanged so multi-turn session escalation continues to work when no
+// judge is wired (Slice 3 detector tests pass byte-for-byte).
 func Score(in ScoreInput) ScoreResult {
-	var hasCrit, hasHigh bool
+	var hasCrit, hasHigh, hasFailClosed bool
 	var mediumCt, lowCt int
 	for _, m := range in.Matches {
+		if m.FailClosed {
+			hasFailClosed = true
+		}
 		switch m.Severity {
 		case rules.SevCritical:
 			hasCrit = true
@@ -63,27 +75,30 @@ func Score(in ScoreInput) ScoreResult {
 	if hasCrit {
 		return ScoreResult{Verdict: VerdictBlock, Reason: policy.ReasonDetectionBlocked}
 	}
-	// TODO(slice-judge): when Tier 2 lands, single-High becomes Uncertain
-	// and is routed to the LLM judge. Until then we conservatively block.
-	if hasHigh {
+	// FailClosed hit: T9 / T17 — un-bypassable by the judge, hard Block.
+	if hasFailClosed {
 		return ScoreResult{Verdict: VerdictBlock, Reason: policy.ReasonDetectionBlocked}
+	}
+	if hasHigh {
+		return ScoreResult{Verdict: VerdictUncertain, Reason: policy.ReasonDetectionBlocked}
 	}
 	if mediumCt >= 2 {
-		return ScoreResult{Verdict: VerdictBlock, Reason: policy.ReasonDetectionBlocked}
+		return ScoreResult{Verdict: VerdictUncertain, Reason: policy.ReasonDetectionBlocked}
 	}
 	if lowCt >= 3 {
-		return ScoreResult{Verdict: VerdictBlock, Reason: policy.ReasonDetectionBlocked}
+		return ScoreResult{Verdict: VerdictUncertain, Reason: policy.ReasonDetectionBlocked}
 	}
-	// Strict mode: a single Medium is enough to block.
+	// Strict mode: a single Medium is enough to escalate to the judge.
 	if in.Strict && mediumCt >= 1 {
-		return ScoreResult{Verdict: VerdictBlock, Reason: policy.ReasonDetectionBlocked}
+		return ScoreResult{Verdict: VerdictUncertain, Reason: policy.ReasonDetectionBlocked}
 	}
 	// Medium + encoding flag is a known attacker pattern (obfuscated bypass).
 	if mediumCt >= 1 && in.Trace.Flags&normalizer.FlagEncodingDecoded != 0 {
-		return ScoreResult{Verdict: VerdictBlock, Reason: policy.ReasonDetectionBlocked}
+		return ScoreResult{Verdict: VerdictUncertain, Reason: policy.ReasonDetectionBlocked}
 	}
-	// A single Medium, or ≥2 Lows, or an encoding flag alone → would-be
-	// Uncertain post-judge. Slice 3 returns Allow with an escalation hint.
+	// A single Medium, or ≥2 Lows, or an encoding flag alone → Allow now
+	// but flag for session escalation. (Kept Allow rather than Uncertain
+	// so the detector's session-escalation tests pass without a judge.)
 	if mediumCt >= 1 || lowCt >= 2 || in.Trace.Flags&normalizer.FlagEncodingDecoded != 0 {
 		return ScoreResult{Verdict: VerdictAllow, Reason: policy.ReasonAllow, EscalateHint: true}
 	}

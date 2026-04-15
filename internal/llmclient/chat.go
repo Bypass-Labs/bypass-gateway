@@ -3,13 +3,21 @@ package llmclient
 import "encoding/json"
 
 // ChatRequest is the OpenAI-compat chat completions request.
+//
+// Temperature, Seed, and ResponseFormat are additive (Slice 7): all three
+// are pointer- or RawMessage-typed so the zero value of the struct
+// marshals byte-identically to the pre-Slice-7 shape. This is asserted
+// by TestChatRequestJSONBackwardCompat.
 type ChatRequest struct {
-	Model      string          `json:"model"`
-	Messages   []Message       `json:"messages"`
-	Tools      []Tool          `json:"tools,omitempty"`
-	ToolChoice json.RawMessage `json:"tool_choice,omitempty"`
-	Stream     bool            `json:"stream,omitempty"`
-	User       string          `json:"user,omitempty"`
+	Model          string          `json:"model"`
+	Messages       []Message       `json:"messages"`
+	Tools          []Tool          `json:"tools,omitempty"`
+	ToolChoice     json.RawMessage `json:"tool_choice,omitempty"`
+	Stream         bool            `json:"stream,omitempty"`
+	User           string          `json:"user,omitempty"`
+	Temperature    *float64        `json:"temperature,omitempty"`
+	Seed           *int64          `json:"seed,omitempty"`
+	ResponseFormat json.RawMessage `json:"response_format,omitempty"`
 }
 
 // Message is one chat message.

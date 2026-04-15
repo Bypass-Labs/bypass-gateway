@@ -35,21 +35,28 @@ const (
 )
 
 // Rule is a single compiled regex rule.
+//
+// FailClosed (Slice 7) marks the rule as un-bypassable by the Tier-2
+// LLM judge: a hit on any FailClosed rule short-circuits the detector
+// to Block before the judge is consulted, and the judge cannot
+// downgrade the verdict.
 type Rule struct {
-	ID       string   `yaml:"id"`
-	Category Category `yaml:"category"`
-	Severity Severity `yaml:"severity"`
-	Pattern  string   `yaml:"pattern"`
-	re       *regexp.Regexp
+	ID         string   `yaml:"id"`
+	Category   Category `yaml:"category"`
+	Severity   Severity `yaml:"severity"`
+	Pattern    string   `yaml:"pattern"`
+	FailClosed bool     `yaml:"fail_closed"`
+	re         *regexp.Regexp
 }
 
 // ComboRule fires when all literal substrings are present in the
 // normalized text. Combo rules do not use regex.
 type ComboRule struct {
-	ID       string   `yaml:"id"`
-	Category Category `yaml:"category"`
-	Severity Severity `yaml:"severity"`
-	All      []string `yaml:"all"`
+	ID         string   `yaml:"id"`
+	Category   Category `yaml:"category"`
+	Severity   Severity `yaml:"severity"`
+	All        []string `yaml:"all"`
+	FailClosed bool     `yaml:"fail_closed"`
 }
 
 // RuleSet is a loaded, validated bundle of rules + combos.
@@ -61,10 +68,11 @@ type RuleSet struct {
 
 // Match is a single rule hit against normalized text.
 type Match struct {
-	RuleID   string
-	Category Category
-	Severity Severity
-	Span     [2]int // [start, end) into the normalized bytes
+	RuleID     string
+	Category   Category
+	Severity   Severity
+	Span       [2]int // [start, end) into the normalized bytes
+	FailClosed bool   // copied from Rule / ComboRule at match time (Slice 7)
 }
 
 // Engine matches a RuleSet against normalized input.

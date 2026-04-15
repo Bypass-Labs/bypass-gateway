@@ -23,6 +23,37 @@ var (
 	ErrBadIDFormat  = rules.ErrBadIDFormat
 )
 
+func TestRulesLoader_AcceptsFailClosed(t *testing.T) {
+	y := `rules:
+  - id: R-EN-PI-001
+    category: PI
+    severity: high
+    pattern: 'foo'
+    fail_closed: true
+`
+	rs, err := Load([]byte(y))
+	if err != nil {
+		t.Fatalf("expected clean load, got %v", err)
+	}
+	if len(rs.Rules) != 1 || !rs.Rules[0].FailClosed {
+		t.Fatalf("FailClosed not propagated: %+v", rs.Rules)
+	}
+}
+
+func TestRulesLoader_RejectsTypoOnFailClosed(t *testing.T) {
+	y := `rules:
+  - id: R-EN-PI-001
+    category: PI
+    severity: high
+    pattern: 'foo'
+    failclosed: true
+`
+	_, err := Load([]byte(y))
+	if err == nil || !errors.Is(err, ErrUnknownField) {
+		t.Fatalf("typo must be rejected as unknown field, got %v", err)
+	}
+}
+
 func TestRuleLoad_StrictUnknownField_Rejected(t *testing.T) {
 	y := `rules:
   - id: R-EN-PI-001

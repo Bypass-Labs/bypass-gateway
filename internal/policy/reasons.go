@@ -35,6 +35,20 @@ const (
 	ReasonDetectionCanaryLeak        ReasonCode = "detection_canary_leak"
 	ReasonDetectionOversize          ReasonCode = "detection_oversize"
 	ReasonDetectionInvalidUTF8       ReasonCode = "detection_invalid_utf8"
+
+	// Slice 7 — Tier-2 LLM judge.
+	//
+	// Only two reasons are emitted by the detector today. A third code
+	// (judge_degraded_fail_closed) was specified in the Slice 7 plan but
+	// is unreachable: fail_closed rules short-circuit to block BEFORE
+	// the judge is consulted, so the degraded-fail-closed transition
+	// never fires. Reintroducing it would require weakening fail_closed
+	// semantics (letting the judge second-guess obvious injection
+	// matches), which is a security regression. If a future slice
+	// introduces a path where the judge is consulted for fail_closed
+	// rules, add the reason code back.
+	ReasonJudgeBlocked     ReasonCode = "judge_blocked"
+	ReasonJudgeUnavailable ReasonCode = "judge_unavailable"
 )
 
 // Validate returns nil if the reason is in the closed enum.
@@ -54,7 +68,8 @@ func (r ReasonCode) Validate() error {
 		ReasonModeShadow, ReasonModeMonitor, ReasonEnumArgRejected,
 		ReasonDetectionBlocked, ReasonDetectionSessionEscalation,
 		ReasonDetectionSanitizerBlocked, ReasonDetectionCanaryLeak,
-		ReasonDetectionOversize, ReasonDetectionInvalidUTF8:
+		ReasonDetectionOversize, ReasonDetectionInvalidUTF8,
+		ReasonJudgeBlocked, ReasonJudgeUnavailable:
 		return nil
 	}
 	return ErrInvalidArgument

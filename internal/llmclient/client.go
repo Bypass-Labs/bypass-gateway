@@ -19,26 +19,34 @@ import (
 const MaxNonStreamingResponseBytes = 2 * 1024 * 1024
 
 // Options configures a Client.
+//
+// ExtraHeaders, TLSHandshakeTimeout, and ResponseHeaderTimeout are
+// additive (Slice 7). Existing callers that leave them zero-valued get
+// the same behavior as before the slice landed.
 type Options struct {
-	BaseURL         string
-	APIKey          string
-	Timeout         time.Duration // per-request, default 60s
-	DialTimeout     time.Duration // default 5s
-	IdleConnTimeout time.Duration // default 90s
-	AllowedHosts    []string      // SSRF allowlist (mandatory; empty → error)
-	AllowPrivateIPs bool          // false in prod; true only for httptest
-	TLSConfig       *tls.Config
-	Logger          *slog.Logger
+	BaseURL               string
+	APIKey                string
+	Timeout               time.Duration // per-request, default 60s
+	DialTimeout           time.Duration // default 5s
+	IdleConnTimeout       time.Duration // default 90s
+	TLSHandshakeTimeout   time.Duration // default 5s; judge sets 200ms
+	ResponseHeaderTimeout time.Duration // default 30s; judge sets 200ms
+	AllowedHosts          []string      // SSRF allowlist (mandatory; empty → error)
+	AllowPrivateIPs       bool          // false in prod; true only for httptest
+	TLSConfig             *tls.Config
+	Logger                *slog.Logger
+	ExtraHeaders          map[string]string // copied into every request
 }
 
 // Client is a per-tenant HTTP client for an OpenAI-compatible upstream.
 type Client struct {
-	base    *url.URL
-	apiKey  string
-	hc      *http.Client
-	tr      *http.Transport
-	logger  *slog.Logger
-	allowed map[string]struct{}
+	base         *url.URL
+	apiKey       string
+	hc           *http.Client
+	tr           *http.Transport
+	logger       *slog.Logger
+	allowed      map[string]struct{}
+	extraHeaders map[string]string
 }
 
 // New constructs a Client.
@@ -84,13 +92,21 @@ func New(o Options) (*Client, error) {
 			return http.ErrUseLastResponse
 		},
 	}
+	var hdrs map[string]string
+	if len(o.ExtraHeaders) > 0 {
+		hdrs = make(map[string]string, len(o.ExtraHeaders))
+		for k, v := range o.ExtraHeaders {
+			hdrs[k] = v
+		}
+	}
 	return &Client{
-		base:    u,
-		apiKey:  o.APIKey,
-		hc:      hc,
-		tr:      tr,
-		logger:  o.Logger,
-		allowed: allowed,
+		base:         u,
+		apiKey:       o.APIKey,
+		hc:           hc,
+		tr:           tr,
+		logger:       o.Logger,
+		allowed:      allowed,
+		extraHeaders: hdrs,
 	}, nil
 }
 
@@ -188,6 +204,9 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, conte
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	}
 	req.Header.Set("Accept", "application/json, text/event-stream")
+	for k, v := range c.extraHeaders {
+		req.Header.Set(k, v)
+	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		// Surface dial/SSRF errors verbatim where useful.

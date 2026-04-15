@@ -23,6 +23,27 @@ type daemonConfig struct {
 	Upstreams            map[string]upstreamConfig `yaml:"upstreams"`              // tenant id → upstream
 	AllowPrivateUpstream bool                      `yaml:"allow_private_upstream"` // tests only
 	Database             databaseConfig            `yaml:"database"`
+	Judge                judgeConfig               `yaml:"judge"`
+}
+
+// judgeConfig is the Slice 7 Tier-2 LLM judge configuration. Disabled
+// by default; when Enabled is true and APIKey resolves to a non-empty
+// value, the daemon constructs a judge.Judge and wires it into the
+// detection.Detector. A nil judge preserves Slice 3 behavior.
+type judgeConfig struct {
+	Enabled          bool          `yaml:"enabled"`
+	BaseURL          string        `yaml:"base_url"`    // default https://api.groq.com/openai
+	Model            string        `yaml:"model"`       // default llama-3.1-8b-instant
+	APIKey           string        `yaml:"api_key"`     // or via env
+	APIKeyEnv        string        `yaml:"api_key_env"` // default AIFW_JUDGE_GROQ_KEY
+	Temperature      float64       `yaml:"temperature"`
+	Seed             int64         `yaml:"seed"`
+	MaxRPS           int           `yaml:"max_rps"`
+	MaxDailyRequests int64         `yaml:"max_daily_requests"`
+	MaxDailySpendUSD float64       `yaml:"max_daily_spend_usd"`
+	PricePerCallUSD  float64       `yaml:"price_per_call_usd"`
+	RequestTimeout   time.Duration `yaml:"request_timeout"`
+	AllowedHosts     []string      `yaml:"allowed_hosts"`
 }
 
 // databaseConfig configures the Postgres-backed authoring store. The
@@ -65,6 +86,32 @@ func loadDaemonConfig(path string) (*daemonConfig, error) {
 	}
 	if c.ShutdownGrace == 0 {
 		c.ShutdownGrace = 30 * time.Second
+	}
+	if c.Judge.Enabled {
+		if c.Judge.BaseURL == "" {
+			c.Judge.BaseURL = "https://api.groq.com/openai"
+		}
+		if c.Judge.Model == "" {
+			c.Judge.Model = "llama-3.1-8b-instant"
+		}
+		if c.Judge.APIKeyEnv == "" {
+			c.Judge.APIKeyEnv = "AIFW_JUDGE_GROQ_KEY"
+		}
+		if c.Judge.MaxRPS == 0 {
+			c.Judge.MaxRPS = 50
+		}
+		if c.Judge.MaxDailyRequests == 0 {
+			c.Judge.MaxDailyRequests = 100_000
+		}
+		if c.Judge.RequestTimeout == 0 {
+			c.Judge.RequestTimeout = 800 * time.Millisecond
+		}
+		if len(c.Judge.AllowedHosts) == 0 {
+			c.Judge.AllowedHosts = []string{"api.groq.com"}
+		}
+		if c.Judge.APIKey == "" && c.Judge.APIKeyEnv != "" {
+			c.Judge.APIKey = os.Getenv(c.Judge.APIKeyEnv)
+		}
 	}
 	return &c, nil
 }

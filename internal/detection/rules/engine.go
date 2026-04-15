@@ -31,10 +31,11 @@ func (e *engineImpl) Match(ctx context.Context, normalized []byte) []Match {
 			continue
 		}
 		out = append(out, Match{
-			RuleID:   r.ID,
-			Category: r.Category,
-			Severity: r.Severity,
-			Span:     [2]int{loc[0], loc[1]},
+			RuleID:     r.ID,
+			Category:   r.Category,
+			Severity:   r.Severity,
+			Span:       [2]int{loc[0], loc[1]},
+			FailClosed: r.FailClosed,
 		})
 	}
 	for _, c := range e.rs.Combos {
@@ -56,10 +57,11 @@ func (e *engineImpl) Match(ctx context.Context, normalized []byte) []Match {
 		}
 		if allPresent {
 			out = append(out, Match{
-				RuleID:   c.ID,
-				Category: c.Category,
-				Severity: c.Severity,
-				Span:     [2]int{minStart, maxEnd},
+				RuleID:     c.ID,
+				Category:   c.Category,
+				Severity:   c.Severity,
+				Span:       [2]int{minStart, maxEnd},
+				FailClosed: c.FailClosed,
 			})
 		}
 	}
