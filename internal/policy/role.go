@@ -1,0 +1,65 @@
+package policy
+
+import (
+	"github.com/aifw/aifw/internal/policy/abac"
+	"github.com/aifw/aifw/internal/tenant"
+)
+
+// Role is the raw YAML + compiled form of a policy role. Compiled fields
+// are populated at New and never mutated afterwards.
+type Role struct {
+	Name      string      `yaml:"role"`
+	Extends   []string    `yaml:"extends"`
+	Sensitive bool        `yaml:"sensitive"`
+	When      string      `yaml:"when"`
+	Perms     Permissions `yaml:"permissions"`
+
+	// Compiled once; read-only thereafter. Populated by Engine.New.
+	whenPred      *abac.Node
+	modelAllow    map[string]struct{}
+	modelDeny     map[string]struct{}
+	toolAllow     map[string]struct{}
+	toolDeny      map[string]struct{}
+	derivedDeny   map[string]struct{}
+	topicDeny     map[string]struct{}
+	scopeAllow    []*ScopePattern
+	scopeDeny     []*ScopePattern
+	effectiveMode tenant.Mode
+	effectivePII  tenant.PIIPolicy
+	budgets       Budgets
+}
+
+// Permissions is the YAML permissions stanza.
+type Permissions struct {
+	Models     ListRule         `yaml:"models"`
+	Tools      ListRule         `yaml:"tools"`
+	DataScopes ScopeRule        `yaml:"data_scopes"`
+	Topics     TopicRule        `yaml:"topics"`
+	Budgets    Budgets          `yaml:"budgets"`
+	PIIPolicy  tenant.PIIPolicy `yaml:"pii_policy"`
+	Mode       tenant.Mode      `yaml:"mode"`
+}
+
+// ListRule carries allow/deny name lists.
+type ListRule struct {
+	Allow []string `yaml:"allow"`
+	Deny  []string `yaml:"deny"`
+}
+
+// ScopeRule carries allow/deny scope-pattern lists.
+type ScopeRule struct {
+	Allow []string `yaml:"allow"`
+	Deny  []string `yaml:"deny"`
+}
+
+// TopicRule carries a deny list for topic labels.
+type TopicRule struct {
+	Deny []string `yaml:"deny"`
+}
+
+// Budgets advertises advisory token/request budgets. Slice 2 parses but does
+// NOT enforce; Slice 4's proxy wires sharedstore enforcement.
+type Budgets struct {
+	TokensPerDay      int `yaml:"tokens_per_day"`
+	RequestsPerMinute int `yaml:"requests_per_minute"`
+}

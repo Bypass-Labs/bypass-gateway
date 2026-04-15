@@ -1,0 +1,78 @@
+tenant: acme
+roles:
+  - role: anonymous
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.public_search]
+      data_scopes:
+        allow: ["kb:public"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 1000
+        requests_per_minute: 10
+      pii_policy: block
+      mode: block
+
+  - role: support_agent
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, ticket.read, ticket.update]
+        deny: [user.list]
+      data_scopes:
+        allow: ["tickets:*", "kb:internal:*"]
+      topics:
+        deny: [compensation]
+      budgets:
+        tokens_per_day: 10000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: finance_analyst
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini, claude-3-5-sonnet]
+      tools:
+        allow: [db.query]
+      data_scopes:
+        allow: ["finance:*"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 50000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  - role: eu_region
+    extends: []
+    sensitive: false
+    when: 'identity.attributes.region == "eu"'
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search]
+      data_scopes:
+        allow: ["tickets:*"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 5000
+        requests_per_minute: 30
+      pii_policy: redact
+      mode: block

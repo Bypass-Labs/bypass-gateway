@@ -1,0 +1,147 @@
+catalog_version: 1
+tenant: acme
+updated_at: 2025-01-01T00:00:00Z
+updated_by: admin@acme.com
+
+identity_attributes:
+  - key: region
+    type: enum
+    values: [us, eu, apac]
+    ordered: false
+  - key: clearance
+    type: enum
+    values: [public, internal, confidential, restricted]
+    ordered: true
+  - key: department
+    type: string
+
+models:
+  - id: gpt-4o-mini
+    provider: openai
+    tier: standard
+    tags: [chat, fast]
+  - id: claude-3-5-sonnet
+    provider: anthropic
+    tier: premium
+    tags: [chat]
+
+data_scopes:
+  - pattern: "tickets:*"
+    classification: internal
+    pii: false
+    sox_controlled: false
+  - pattern: "tickets:assigned_to:${sub}"
+    classification: internal
+    derived_from: "tickets:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "kb:public"
+    classification: public
+    pii: false
+    sox_controlled: false
+  - pattern: "kb:internal:*"
+    classification: internal
+    pii: false
+    sox_controlled: false
+  - pattern: "finance:*"
+    classification: confidential
+    pii: false
+    sox_controlled: true
+  - pattern: "payroll:*"
+    classification: restricted
+    pii: true
+    sox_controlled: true
+  - pattern: "users:${tenant}:*"
+    classification: confidential
+    pii: true
+    sox_controlled: false
+
+tools:
+  - name: kb.search
+    description: Search the knowledge base.
+    source: internal
+    arguments:
+      - name: query
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["kb:internal:*"]
+    pii_exposure: none
+    tags: [kb]
+  - name: kb.public_search
+    description: Public KB search.
+    source: internal
+    arguments:
+      - name: query
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["kb:public"]
+    pii_exposure: none
+    tags: [kb]
+  - name: ticket.read
+    description: Read a ticket.
+    source: internal
+    arguments:
+      - name: id
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["tickets:*"]
+    pii_exposure: low
+  - name: ticket.update
+    description: Update a ticket.
+    source: internal
+    arguments:
+      - name: id
+        type: string
+        required: true
+      - name: state
+        type: enum
+        required: true
+        values: [open, pending, closed]
+    side_effect: write
+    risk: medium
+    touches_scopes: ["tickets:*"]
+    pii_exposure: low
+  - name: db.query
+    description: Run a read-only SQL query.
+    source: internal
+    arguments:
+      - name: resource
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["finance:*"]
+    pii_exposure: medium
+  - name: payroll.query
+    description: Query payroll data.
+    source: internal
+    arguments:
+      - name: resource
+        type: string
+        required: true
+    side_effect: read
+    risk: critical
+    touches_scopes: ["payroll:*"]
+    pii_exposure: high
+  - name: user.list
+    description: List users.
+    source: internal
+    arguments: []
+    side_effect: read
+    risk: medium
+    touches_scopes: ["users:${tenant}:*"]
+    pii_exposure: medium
+
+topics:
+  - id: compensation
+    description: Pay, salary, bonus questions.
+    related_scopes: ["payroll:*"]
+  - id: finance_confidential
+    description: Confidential finance topics.
+    related_scopes: ["finance:*"]
