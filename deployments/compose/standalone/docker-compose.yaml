@@ -1,0 +1,100 @@
+# =============================================================================
+# AI Firewall — Standalone compose stack (aifw + Postgres).
+# =============================================================================
+#
+# Topology: aifw listens directly on :8080 with no reverse proxy in front.
+# Use when: developing locally, running behind an existing external LB, or
+# running a single-node install where TLS terminates elsewhere.
+#
+# Quick start:
+#
+#   cp .env.example .env
+#   # edit .env, set POSTGRES_PASSWORD to a strong random value:
+#   #   openssl rand -base64 24
+#   mkdir -p config config/tenants
+#   # drop daemon.yaml / catalog.yaml / roles.yaml / tenants/*.yaml into
+#   # ./config — see config/README.md for the shape.
+#   docker compose up -d --build
+#   curl http://localhost:8080/healthz
+#
+# Teardown:
+#
+#   docker compose down -v     # -v also drops the postgres_data volume
+#
+# NOTE: this file uses the modern Compose specification — no `version:` key.
+
+services:
+  # ---------------------------------------------------------------------------
+  # Postgres 16 — authoring store for tenants, API keys, roles, catalog,
+  # and audit log. Pinned to 16-alpine for a small footprint.
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aifw
+      POSTGRES_USER: aifw
+      # Fail fast at `docker compose up` time if the operator forgot to set
+      # the password in .env. `:?` makes compose refuse to start instead of
+      # silently using an empty string.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # No `ports:` section — Postgres is only reachable from other containers
+    # on the `backend` network. Never expose 5432 to the host in production.
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aifw -d aifw"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # ---------------------------------------------------------------------------
+  # aifw daemon. Built from the repo root using the production Dockerfile.
+  # Mounts a local ./config directory as /etc/aifw (read-only) so operators
+  # edit YAML on the host without rebuilding the image.
+  # ---------------------------------------------------------------------------
+  aifw:
+    build:
+      # Context is the repo root — three levels up from this compose file —
+      # so the Dockerfile can COPY go.mod / source.
+      context: ../../..
+      dockerfile: deployments/docker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # The daemon reads the DB connection from daemon.yaml, but it also
+      # honors DATABASE_URL as a fallback + admin-CLI convenience.
+      DATABASE_URL: "postgres://aifw:${POSTGRES_PASSWORD}@postgres:5432/aifw?sslmode=disable"
+      # sslmode=disable is only permitted when AIFW_DEV=1. In production
+      # terminate TLS at the Postgres side (managed DB) and flip this off.
+      AIFW_DEV: "1"
+    volumes:
+      # Operator-managed config tree. See ./config/README.md.
+      - ./config:/etc/aifw:ro
+    ports:
+      # Exposed to the host so you can `curl http://localhost:8080/healthz`.
+      # In production behind an LB, drop this and rely on the overlay network.
+      - "8080:8080"
+    networks:
+      - backend
+    # NOTE: no container-internal healthcheck. The distroless/static base
+    # has no shell, wget, or curl, so we can't run the usual `wget -qO-`
+    # probe from inside the container. Drive readiness from the orchestrator
+    # instead:
+    #
+    #   curl -fsS http://localhost:8080/readyz
+    #
+    # Kubernetes handles this cleanly via an httpGet readiness probe; compose
+    # users should poll /readyz from their own wait-for script.
+
+volumes:
+  postgres_data: {}
+
+networks:
+  backend:
+    driver: bridge

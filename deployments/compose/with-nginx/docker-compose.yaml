@@ -1,0 +1,116 @@
+# =============================================================================
+# AI Firewall — Edge topology: nginx + aifw + Postgres.
+# =============================================================================
+#
+# Topology:
+#   client -> nginx (:443 TLS termination, edge hardening)
+#                  -> aifw (:8080, not exposed to host)
+#                            -> postgres (:5432, not exposed to host)
+#
+# Quick start:
+#
+#   cp .env.example .env
+#   # set POSTGRES_PASSWORD in .env (openssl rand -base64 24)
+#   mkdir -p config config/tenants certs
+#
+#   # Drop daemon.yaml / catalog.yaml / roles.yaml / tenants/*.yaml into
+#   # ./config (see ../standalone/config/README.md for the shape).
+#
+#   # For local dev, generate a self-signed cert:
+#   openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+#     -keyout certs/aifw.key -out certs/aifw.crt \
+#     -subj "/CN=localhost"
+#
+#   docker compose up -d --build
+#   curl -k https://localhost/healthz
+#
+# NOTE: this file uses the modern Compose specification — no `version:` key.
+
+services:
+  # ---------------------------------------------------------------------------
+  # Postgres — identical to the standalone topology. Isolated on the
+  # `backend` network so nothing on `frontend` can reach it directly.
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aifw
+      POSTGRES_USER: aifw
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aifw -d aifw"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # ---------------------------------------------------------------------------
+  # aifw — sidecar behind nginx. No `ports:` block: the daemon is reachable
+  # only from nginx over the `backend` network. This is the main security
+  # win of the nginx topology: the daemon's plain-HTTP listener is never
+  # exposed to the host or the public internet.
+  # ---------------------------------------------------------------------------
+  aifw:
+    build:
+      context: ../../..
+      dockerfile: deployments/docker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgres://aifw:${POSTGRES_PASSWORD}@postgres:5432/aifw?sslmode=disable"
+      AIFW_DEV: "1"
+    volumes:
+      - ./config:/etc/aifw:ro
+    networks:
+      - backend
+    # No container-internal healthcheck; see the standalone compose file
+    # for the rationale (distroless has no shell).
+
+  # ---------------------------------------------------------------------------
+  # nginx — TLS-terminating edge. Uses the canonical drop-in config from
+  # deployments/nginx/aifw.conf. The default `nginx:alpine` image includes
+  # `/etc/nginx/conf.d/default.conf`; mounting our file alongside it does
+  # NOT replace the default — operators who want a clean slate should
+  # override `default.conf` with an empty file too.
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      aifw:
+        condition: service_started
+    volumes:
+      # Canonical aifw.conf lives in the repo; mounted read-only here.
+      - ../../nginx/aifw.conf:/etc/nginx/conf.d/aifw.conf:ro
+      # Silence the upstream image's /etc/nginx/conf.d/default.conf so
+      # it doesn't fight our server_name _; redirect on :80. Mounting
+      # an empty file is cleaner than building a custom nginx image.
+      - ./nginx-default-override.conf:/etc/nginx/conf.d/default.conf:ro
+      # Operator-supplied TLS material. For local dev generate a
+      # self-signed cert with the openssl command in the header above.
+      - ./certs:/etc/nginx/certs:ro
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - frontend
+      - backend
+
+volumes:
+  postgres_data: {}
+
+networks:
+  # Public-facing network. nginx lives here so it can accept :80/:443
+  # from the host; the daemon and the database do not.
+  frontend:
+    driver: bridge
+  # Private network shared between nginx, aifw, and postgres.
+  backend:
+    driver: bridge

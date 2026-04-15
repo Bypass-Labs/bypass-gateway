@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1.7
+#
+# AI Firewall — one-shot CLI image for `aifw-admin`.
+#
+# This image is for short-lived invocations:
+#   docker run --rm aifw-admin:dev migrate status --database-url ...
+#   kubectl run aifw-admin --rm -it --image=aifw-admin:dev -- migrate up ...
+#
+# It shares the builder stage with the daemon image so `make dev-up-*`
+# doesn't recompile the Go tree twice. The runtime is the same distroless
+# base, but the entrypoint is `aifw-admin` and there is NO default CMD —
+# the operator must supply a subcommand explicitly.
+#
+# Build:
+#   docker build \
+#     --build-arg VERSION=$(git describe --tags --always --dirty) \
+#     -t aifw-admin:$(git describe --tags --always --dirty) \
+#     -f deployments/docker/Dockerfile.admin .
+
+# ---------- Builder stage ----------------------------------------------------
+FROM golang:1.23-alpine AS build
+
+ARG VERSION=dev
+
+RUN apk add --no-cache git ca-certificates
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+ENV CGO_ENABLED=0 GOOS=linux
+
+RUN go build -trimpath \
+      -ldflags "-s -w -X github.com/aifw/aifw/internal/version.Version=${VERSION}" \
+      -o /out/aifw-admin ./cmd/aifw-admin
+
+# ---------- Runtime stage ----------------------------------------------------
+FROM gcr.io/distroless/static-debian12:nonroot
+
+LABEL org.opencontainers.image.title="aifw-admin" \
+      org.opencontainers.image.source="https://github.com/aifw/aifw"
+
+COPY --from=build /out/aifw-admin /usr/local/bin/aifw-admin
+
+USER nonroot:nonroot
+
+# No default CMD — operator must supply the subcommand, e.g.:
+#   docker run --rm aifw-admin:dev migrate status --database-url ...
+ENTRYPOINT ["/usr/local/bin/aifw-admin"]

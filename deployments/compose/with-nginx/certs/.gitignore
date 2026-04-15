@@ -1,0 +1,5 @@
+# NEVER commit TLS material. Operators drop certs into this directory at
+# deploy time; the compose file mounts it read-only into the nginx container.
+*.crt
+*.key
+*.pem

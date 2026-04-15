@@ -773,6 +773,53 @@ Anthropic / self-hosted Llama endpoint and you're in production shape.
 The firewall ships as a **single ~7 MB static Go binary** with no native dependencies.
 Deployment is intentionally boring.
 
+### Deployment topologies
+
+The firewall runs in any topology that puts an HTTP listener in front of the daemon.
+Three are pre-packaged.
+
+| Topology | When to use | What's in front of aifw | Pre-packaged? |
+|---|---|---|---|
+| **Standalone** | Small teams, dev, no existing edge | Nothing — aifw listens directly on `:8080` | Yes — `deployments/compose/standalone/` |
+| **Behind nginx** | Enterprises on nginx, customers needing TLS / HTTP/2 / edge hardening | nginx terminates TLS, `proxy_pass` to aifw | Yes — `deployments/compose/with-nginx/` + `deployments/nginx/aifw.conf` |
+| **Behind any other edge** (Envoy, Traefik, Caddy, HAProxy, ALB, GCP LB, Istio) | Customers already running a proxy | Same pattern — upstream points at aifw | Documented pointers below, no pre-packaged stack |
+
+#### Standalone (one line)
+
+```bash
+make dev-up-standalone   # brings up aifw + Postgres, /v1/chat/completions on :8080
+```
+
+Drop your `daemon.yaml`, `catalog.yaml`, `roles.yaml`, and `tenants/*.yaml` into
+`deployments/compose/standalone/config/` first — see that directory's README for
+the shape. Set `POSTGRES_PASSWORD` in `.env` before starting.
+
+#### Behind nginx (one line)
+
+```bash
+make dev-up-nginx        # brings up nginx + aifw + Postgres, TLS on :443
+```
+
+nginx terminates TLS at `:443`, strips any inbound `X-Aifw-Trusted` / `X-User-*`
+headers the client may have forged, and proxies `/v1/` to aifw over the private
+`backend` network. The daemon's plain-HTTP listener is never reachable from the
+host. Review the production checklist below, and edit `server_name` +
+certificate paths in `deployments/nginx/aifw.conf` before deploying.
+
+#### Behind other edges
+
+The same "upstream points at aifw" pattern works for every mainstream edge. You
+do not need our nginx config; just point the proxy at the daemon's plain-HTTP
+listener and preserve the `Authorization` header.
+
+- **Envoy**: declare a `cluster` with `hosts: [{ socket_address: { address: aifw, port_value: 8080 }}]` and route `/v1/` to it. Disable per-filter buffering on the listener so SSE streams pass through.
+- **Traefik**: add a dynamic service `services.aifw.loadBalancer.servers: [{ url: "http://aifw:8080" }]` and a router that matches `PathPrefix(` + `/v1/` + `)`.
+- **Caddy**: `reverse_proxy /v1/* aifw:8080` inside the site block — Caddy disables buffering for streaming responses by default.
+
+For all three, the same four edge rules apply as in the nginx config:
+preserve `Authorization`, strip `X-Aifw-Trusted` / `X-User-*`, disable upstream
+buffering, and raise the read timeout to at least 120s for SSE.
+
 ### Binary
 
 ```bash
@@ -857,6 +904,18 @@ Before switching a production workload to route through the firewall, verify:
 - [ ] **CI runs `make all` and all four lint scripts** on every change to the config files
 - [ ] **Shadow-mode first**: set `mode: shadow` on new roles for a week, review the audit
       log, then flip to `mode: block`
+- [ ] **TLS cert source** documented and renewal automated (Let's Encrypt, internal CA,
+      or a commercial cert) for the nginx topology — nginx only accepts TLSv1.3 in the
+      shipped config, so legacy clients will need to be updated
+- [ ] **Upstream buffering stays off** at the edge (`proxy_buffering off` in nginx, the
+      equivalent in Envoy / Traefik / Caddy) — SSE streaming breaks the moment any hop
+      buffers a response
+- [ ] **Untrusted `X-User-*` headers are stripped at the edge** — `X-Aifw-Trusted`,
+      `X-User-Id`, `X-User-Roles`, and `X-Tenant-Id` are reserved for an mTLS-pinned
+      internal listener; any public edge MUST drop them before forwarding
+- [ ] **Shared `request_id`** between nginx and aifw — propagate `$request_id` as
+      `X-Request-ID` so a single request can be joined across the edge log and the
+      daemon audit log
 
 ---
 
