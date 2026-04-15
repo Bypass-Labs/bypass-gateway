@@ -27,6 +27,14 @@ const (
 	ReasonModeShadow           ReasonCode = "mode_shadow"
 	ReasonModeMonitor          ReasonCode = "mode_monitor"
 	ReasonEnumArgRejected      ReasonCode = "enum_arg_rejected"
+
+	// Slice 3 — detection.
+	ReasonDetectionBlocked           ReasonCode = "detection_blocked"
+	ReasonDetectionSessionEscalation ReasonCode = "detection_session_escalation"
+	ReasonDetectionSanitizerBlocked  ReasonCode = "detection_sanitizer_blocked"
+	ReasonDetectionCanaryLeak        ReasonCode = "detection_canary_leak"
+	ReasonDetectionOversize          ReasonCode = "detection_oversize"
+	ReasonDetectionInvalidUTF8       ReasonCode = "detection_invalid_utf8"
 )
 
 // Validate returns nil if the reason is in the closed enum.
@@ -43,7 +51,10 @@ func (r ReasonCode) Validate() error {
 		ReasonScopeDeniedExplicit, ReasonScopeNoAllowMatch,
 		ReasonScopeEmptyInterp, ReasonScopeCrossTenant,
 		ReasonScopeInvalidResource, ReasonBudgetExhausted,
-		ReasonModeShadow, ReasonModeMonitor, ReasonEnumArgRejected:
+		ReasonModeShadow, ReasonModeMonitor, ReasonEnumArgRejected,
+		ReasonDetectionBlocked, ReasonDetectionSessionEscalation,
+		ReasonDetectionSanitizerBlocked, ReasonDetectionCanaryLeak,
+		ReasonDetectionOversize, ReasonDetectionInvalidUTF8:
 		return nil
 	}
 	return ErrInvalidArgument
