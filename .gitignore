@@ -1,0 +1,35 @@
+# Binaries (do not list bare names — they would also match cmd/aifw and cmd/aifw-admin)
+/bin/
+/dist/
+/aifw
+/aifw-admin
+*.exe
+*.test
+*.out
+
+# Coverage
+coverage.out
+coverage.html
+*.coverprofile
+
+# Web build artifacts (the source lives in web/ui)
+/web/dist/*
+!/web/dist/.gitkeep
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Local secrets and dev data
+*.local.yaml
+*.local.json
+.env
+.env.*
+!/.env.example
+
+# Audit / database dumps
+/tmp/
+*.db
+*.sqlite
