@@ -1,48 +1,127 @@
 // Command aifw-admin is the operational CLI for the AI Firewall.
 //
-// It performs one-shot operations that should not require restarting the
-// daemon: catalog import, policy validation, audit chain verification,
-// GDPR erasure proof generation, etc. Subcommands are added as the
-// corresponding internal packages are built out.
+// Slice 5 adds Postgres-backed store management: migrations, seed,
+// tenants, API keys, roles, catalog, and GDPR crypto-shred. Every
+// destructive operation is guarded by a --confirm=WORD + --yes gate.
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
+	"time"
 
+	"github.com/aifw/aifw/internal/store/pgstore"
 	"github.com/aifw/aifw/internal/version"
 )
 
+// globalFlags hold the flags parsed before the subcommand name.
+type globalFlags struct {
+	databaseURL string
+	devMode     bool
+}
+
 func main() {
 	flag.Usage = usage
-	flag.Parse()
+	// Pre-parse --database-url so it can appear before or after the
+	// subcommand. Any unknown flag triggers usage.
+	gf := globalFlags{
+		databaseURL: os.Getenv("DATABASE_URL"),
+		devMode:     os.Getenv("AIFW_DEV") == "1",
+	}
+	if gf.databaseURL == "" {
+		gf.databaseURL = os.Getenv("TEST_DATABASE_URL")
+	}
 
-	args := flag.Args()
-	if len(args) == 0 {
+	args := os.Args[1:]
+	rest := []string{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--database-url" && i+1 < len(args):
+			gf.databaseURL = args[i+1]
+			i++
+		case len(a) > 15 && a[:15] == "--database-url=":
+			gf.databaseURL = a[15:]
+		case a == "--dev":
+			gf.devMode = true
+		default:
+			rest = append(rest, a)
+		}
+	}
+	if len(rest) == 0 {
 		usage()
 		os.Exit(2)
 	}
 
-	switch args[0] {
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	ctx := context.Background()
+
+	cmd := rest[0]
+	cargs := rest[1:]
+
+	var exit int
+	switch cmd {
 	case "version":
 		fmt.Printf("aifw-admin %s\n", version.Version)
+	case "migrate":
+		exit = runMigrate(ctx, logger, gf, cargs)
+	case "seed":
+		exit = runSeed(ctx, logger, gf, cargs)
+	case "tenant":
+		exit = runTenant(ctx, logger, gf, cargs)
+	case "apikey":
+		exit = runAPIKey(ctx, logger, gf, cargs)
+	case "role":
+		exit = runRole(ctx, logger, gf, cargs)
+	case "gdpr":
+		exit = runGDPR(ctx, logger, gf, cargs)
 	default:
-		fmt.Fprintf(os.Stderr, "aifw-admin: unknown subcommand %q\n", args[0])
+		fmt.Fprintf(os.Stderr, "aifw-admin: unknown subcommand %q\n", cmd)
 		usage()
-		os.Exit(2)
+		exit = 2
 	}
+	os.Exit(exit)
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, `usage: aifw-admin <subcommand> [flags]
+	fmt.Fprintln(os.Stderr, `usage: aifw-admin [--database-url DSN] <subcommand> [flags]
 
 Subcommands:
-  version              print build version
+  version                              print build version
+  migrate up|down|status|verify        apply or inspect migrations
+  seed --tenants-dir D --roles R --catalog C
+                                       seed store from YAML (once per DB)
+  tenant list | get ID                 query tenants
+  apikey create TENANT --sub S --role R [--role R...]
+                                       create a new API key (plaintext once)
+  apikey list TENANT                   list API keys for a tenant
+  apikey revoke TENANT ID --reason R --confirm=REVOKE --yes
+                                       revoke an API key
+  role create-version --from-file F    upload a new role version
+  role promote VERSIONID --confirm=PROMOTE --yes
+                                       make a role version live
+  gdpr shred --tenant ID --confirm=SHRED --yes
+                                       zero the tenant salt
 
-Coming with Slice 1+:
-  catalog import       load a capability catalog YAML
-  policy validate      validate a role YAML against the catalog
-  audit verify         verify the audit chain end-to-end
-  gdpr shred           perform a GDPR right-to-erasure (crypto-shredding)`)
+Global:
+  --database-url DSN                   or $DATABASE_URL / $TEST_DATABASE_URL
+  --dev                                allow sslmode=disable / require`)
+}
+
+// openStore is the common pgstore open path for every subcommand.
+func openStore(ctx context.Context, gf globalFlags, logger *slog.Logger) (*pgstore.PG, error) {
+	if gf.databaseURL == "" {
+		return nil, fmt.Errorf("aifw-admin: --database-url or $DATABASE_URL required")
+	}
+	return pgstore.Open(ctx, pgstore.Options{
+		DSN:                 gf.databaseURL,
+		Logger:              logger.With("component", "pgstore"),
+		DevMode:             gf.devMode,
+		AuthQueryTimeout:    5 * time.Second,
+		ReadQueryTimeout:    5 * time.Second,
+		MigrateQueryTimeout: 30 * time.Second,
+	})
 }

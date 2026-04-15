@@ -1,0 +1,30 @@
+listen_addr: "127.0.0.1:0"
+state_dir: "/tmp/aifw-state"
+shutdown_grace: 5s
+
+tenants_dir: "configs/examples/tenants"
+catalog_path: "configs/examples/catalog.yaml"
+roles_path: "configs/examples/roles.yaml"
+
+upstream_allowed_hosts:
+  - "127.0.0.1"
+  - "localhost"
+
+allow_private_upstream: true
+
+upstreams:
+  acme:
+    url: "http://127.0.0.1:9999"
+    api_key: "fake"
+
+# Slice 5: Postgres-backed authoring store. When `url` is empty the
+# daemon falls back to the YAML-only path used by Slice 4 tests. Set
+# AIFW_DEV=1 to allow sslmode=disable on localhost for dev.
+database:
+  url: "postgres://aifw:aifw@127.0.0.1:5432/aifw?sslmode=disable"
+  auto_migrate: true
+  snapshot_refresh: 1s
+  ready_timeout: 10s
+  auth_query_timeout: 2s
+  read_query_timeout: 5s
+  migrate_query_timeout: 30s

@@ -14,6 +14,9 @@ import (
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/proxy"
 	"github.com/aifw/aifw/internal/sharedstore"
+	"github.com/aifw/aifw/internal/store/migrate"
+	"github.com/aifw/aifw/internal/store/pgstore"
+	"github.com/aifw/aifw/internal/store/seed"
 	"github.com/aifw/aifw/internal/tenant"
 	"github.com/aifw/aifw/internal/tools/scopetoken"
 )
@@ -21,13 +24,83 @@ import (
 // buildServer wires every dependency. The cleanup func tears down resources
 // in reverse construction order.
 func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*proxy.Server, func(), error) {
-	tenants, err := tenant.LoadDir(ctx, cfg.TenantsDir)
-	if err != nil {
-		return nil, nil, fmt.Errorf("tenants: %w", err)
-	}
-	tenantStore, err := tenant.NewMemoryStore(tenants)
-	if err != nil {
-		return nil, nil, fmt.Errorf("tenant store: %w", err)
+	var (
+		tenantStore tenant.Store
+		tenants     []*tenant.Tenant
+		pgExtra     func()
+		pgProbe     func(context.Context) error
+	)
+	if cfg.Database.URL != "" {
+		logger.Info("postgres_tls", "dsn", maskDSN(cfg.Database.URL))
+		pgOpts := pgstore.Options{
+			DSN:                 cfg.Database.URL,
+			MigratorDSN:         cfg.Database.MigratorURL,
+			MaxConns:            cfg.Database.MaxConns,
+			MinConns:            cfg.Database.MinConns,
+			ConnMaxLifetime:     cfg.Database.ConnMaxLifetime,
+			AuthQueryTimeout:    cfg.Database.AuthQueryTimeout,
+			ReadQueryTimeout:    cfg.Database.ReadQueryTimeout,
+			MigrateQueryTimeout: cfg.Database.MigrateQueryTimeout,
+			CAFile:              cfg.Database.PostgresCAFile,
+			ClientCert:          cfg.Database.PostgresClientCert,
+			ClientKey:           cfg.Database.PostgresClientKey,
+			Logger:              logger.With("component", "pgstore"),
+			DevMode:             os.Getenv("AIFW_DEV") == "1",
+		}
+		pg, err := pgstore.Open(ctx, pgOpts)
+		if err != nil {
+			return nil, nil, fmt.Errorf("pgstore: %w", err)
+		}
+		if cfg.Database.AutoMigrate {
+			if err := migrate.Up(ctx, pg.DB(), logger); err != nil {
+				pg.Close()
+				return nil, nil, fmt.Errorf("migrate: %w", err)
+			}
+		}
+		if err := migrate.AssertNotNewerThanBinary(ctx, pg.DB()); err != nil {
+			pg.Close()
+			return nil, nil, err
+		}
+		state, err := pg.SeedState(ctx)
+		if err != nil {
+			pg.Close()
+			return nil, nil, err
+		}
+		if !state.Seeded {
+			if err := seed.FromDir(ctx, pg, cfg.TenantsDir, cfg.RolesPath, cfg.CatalogPath); err != nil {
+				pg.Close()
+				return nil, nil, fmt.Errorf("seed: %w", err)
+			}
+		}
+		cache, err := pgstore.NewCache(ctx, pg, cfg.Database.SnapshotRefresh, logger.With("component", "pgcache"))
+		if err != nil {
+			pg.Close()
+			return nil, nil, fmt.Errorf("cache: %w", err)
+		}
+		cache.Start()
+		tenantStore = cache.AsTenantStore()
+		ts, err := tenantStore.List(ctx)
+		if err != nil {
+			pg.Close()
+			return nil, nil, err
+		}
+		tenants = ts
+		pgProbe = cache.Probe
+		pgExtra = func() {
+			cache.Stop()
+			pg.Close()
+		}
+	} else {
+		ts, err := tenant.LoadDir(ctx, cfg.TenantsDir)
+		if err != nil {
+			return nil, nil, fmt.Errorf("tenants: %w", err)
+		}
+		ms, err := tenant.NewMemoryStore(ts)
+		if err != nil {
+			return nil, nil, fmt.Errorf("tenant store: %w", err)
+		}
+		tenantStore = ms
+		tenants = ts
 	}
 
 	catFile, err := os.Open(cfg.CatalogPath)
@@ -130,6 +203,7 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		ShutdownGrace: cfg.ShutdownGrace,
 		Logger:        logger.With("component", "proxy"),
 		RateLimit:     proxy.RateLimitConfig{HMACSalt: rlSalt},
+		PostgresProbe: pgProbe,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -140,6 +214,9 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 			_ = c.Close()
 		}
 		_ = store.Close()
+		if pgExtra != nil {
+			pgExtra()
+		}
 	}
 	return srv, cleanup, nil
 }

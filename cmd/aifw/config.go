@@ -22,6 +22,27 @@ type daemonConfig struct {
 	UpstreamAllowedHosts []string                  `yaml:"upstream_allowed_hosts"`
 	Upstreams            map[string]upstreamConfig `yaml:"upstreams"`              // tenant id → upstream
 	AllowPrivateUpstream bool                      `yaml:"allow_private_upstream"` // tests only
+	Database             databaseConfig            `yaml:"database"`
+}
+
+// databaseConfig configures the Postgres-backed authoring store. The
+// runtime daemon reads from a snapshot cache built on top of this
+// store; sharedstore (Redis/memory) is unaffected.
+type databaseConfig struct {
+	URL                 string        `yaml:"url"`
+	MigratorURL         string        `yaml:"migrator_url"`
+	MaxConns            int32         `yaml:"max_conns"`
+	MinConns            int32         `yaml:"min_conns"`
+	ConnMaxLifetime     time.Duration `yaml:"conn_max_lifetime"`
+	AutoMigrate         bool          `yaml:"auto_migrate"`
+	ReadyTimeout        time.Duration `yaml:"ready_timeout"`
+	AuthQueryTimeout    time.Duration `yaml:"auth_query_timeout"`
+	ReadQueryTimeout    time.Duration `yaml:"read_query_timeout"`
+	MigrateQueryTimeout time.Duration `yaml:"migrate_query_timeout"`
+	PostgresCAFile      string        `yaml:"postgres_ca_file"`
+	PostgresClientCert  string        `yaml:"postgres_client_cert"`
+	PostgresClientKey   string        `yaml:"postgres_client_key"`
+	SnapshotRefresh     time.Duration `yaml:"snapshot_refresh"`
 }
 
 // upstreamConfig is the per-tenant upstream LLM endpoint.

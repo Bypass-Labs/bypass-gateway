@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"time"
@@ -65,6 +66,10 @@ type ServerConfig struct {
 	ShutdownGrace time.Duration
 	Logger        *slog.Logger
 	NowFn         func() time.Time
+	// PostgresProbe, when non-nil, is called by /readyz to report
+	// the Postgres backing store's health. Nil in tests that do not
+	// wire a database (memstore/YAML mode).
+	PostgresProbe func(ctx context.Context) error
 }
 
 func (c *ServerConfig) defaultsAndValidate() error {
