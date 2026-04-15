@@ -1,0 +1,18 @@
+listen_addr: "127.0.0.1:0"
+state_dir: "/tmp/aifw-state"
+shutdown_grace: 5s
+
+tenants_dir: "configs/examples/tenants"
+catalog_path: "configs/examples/catalog.yaml"
+roles_path: "configs/examples/roles.yaml"
+
+upstream_allowed_hosts:
+  - "127.0.0.1"
+  - "localhost"
+
+allow_private_upstream: true
+
+upstreams:
+  acme:
+    url: "http://127.0.0.1:9999"
+    api_key: "fake"

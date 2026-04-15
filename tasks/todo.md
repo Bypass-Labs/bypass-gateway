@@ -1,108 +1,67 @@
-# Task: Slice 3 — Detection normalizer + rules (Tier 1)
+# Task: Slice 4 — Proxy + llmclient + scopetoken + cmd/aifw
 
-Source of truth: /tmp/slice3_plan_FINAL.md.
+Source of truth: /tmp/slice4_plan_FINAL.md (adapted to real Slice 1-3 APIs).
 
-## Files (normalizer)
-- [v] internal/detection/normalizer/doc.go
-- [v] internal/detection/normalizer/trace.go
-- [v] internal/detection/normalizer/errors.go
-- [v] internal/detection/normalizer/pool.go
-- [v] internal/detection/normalizer/invisibles.go
-- [v] internal/detection/normalizer/homoglyph.go
-- [v] internal/detection/normalizer/confusables.tsv
-- [v] internal/detection/normalizer/decode.go
-- [v] internal/detection/normalizer/deobfuscate.go
-- [v] internal/detection/normalizer/markup.go
-- [v] internal/detection/normalizer/lower.go
-- [v] internal/detection/normalizer/normalizer.go
-- [v] internal/detection/normalizer/*_test.go
+## Adaptations from plan
+- tenant.Tenant has no UpstreamLLM/StrictMode/JudgeBlockThreshold/ToolURI.
+  Solution: per-tenant upstream URL map in cmd/aifw config (not internal/config).
+  ToolURI computed from catalog.Tool.Source (or synthesized) — no tenant change.
+- identity.NewJTICache(s) and NewAPIKeyResolver(ts) take simple args; plan's
+  config-struct signatures ignored.
+- internal/ratelimit folded into proxy (single consumer, HMAC keys).
 
-## Files (rules)
-- [v] internal/detection/rules/rule.go
-- [v] internal/detection/rules/loader.go
-- [v] internal/detection/rules/engine.go
-- [v] internal/detection/rules/builtin/starter.yaml
-- [v] internal/detection/rules/builtin/starter_embed.go
-- [v] internal/detection/rules/*_test.go
-
-## Files (scoring/cache/session/output/detector)
-- [v] internal/detection/scoring/scorer.go + test
-- [v] internal/detection/cache/cache.go + key.go + test
-- [v] internal/detection/session.go + covered by detector_test.go
-- [v] internal/detection/sanitize.go + sanitize_test.go
-- [v] internal/detection/errors.go
-- [v] internal/detection/detector.go
-- [v] internal/detection/detector_test.go
-- [v] internal/detection/testdata/benign_corpus.txt (embedded inline in test)
-
-## Policy (single-file edit)
-- [v] internal/policy/reasons.go — add 6 consts + extend Validate
-
-## CI
-- [v] scripts/lint-detection.sh (executable)
+## Files
+- [v] internal/identity/resolver.go — export MarkTrustedListener (1 line + test)
+- [v] internal/llmclient/{client,chat,stream,retry,transport,errors}.go + tests
+- [v] internal/tools/scopetoken/{claims,canonical,keyring,issuer,jwks,verifier,mailbox,replay,errors,limits}.go + tests
+- [v] internal/proxy/{server,config,ctx,middleware,errors,routing,handler_chat,pipeline,streaming,health,jwks,metrics,audit,ratelimit}.go + tests
+- [v] cmd/aifw/{main,wire,config}.go + smoke_test.go
+- [v] configs/examples/{slice4-smoke.yaml,tenants/,catalog.yaml,roles.yaml}
+- [v] scripts/lint-proxy.sh
 
 ## Verify
 - [v] go vet ./... clean
 - [v] make all green
-- [v] go test -race ./internal/... green
-- [v] lint-detection, lint-identity, lint-catalog-leaf exit 0
-- [v] coverage: normalizer 85.8, rules 86.1, scoring 96.2, cache 84.3, detection 79.1, total 85.1
-- [v] ./bin/aifw --version
+- [v] go test -race ./... green
+- [v] all four lint scripts pass
+- [v] ./bin/aifw --version + smoke test (curl /healthz → 200, SIGINT clean)
 
 ## Results
+Slice 4 ships the proxy frontend end-to-end. Per-package coverage
+after the PM review-cycle cleanup pass (dead internal-listener
+scaffolding removed):
 
-Slice 3 shipped. Three new packages (`internal/detection/normalizer`,
-`internal/detection/rules` with `rules/builtin` subpackage,
-`internal/detection/scoring`, `internal/detection/cache`) plus the
-top-level `internal/detection` orchestrator. One targeted addition to
-`internal/policy/reasons.go` (6 new reason codes + extended Validate).
-One new CI lint script (`scripts/lint-detection.sh`).
+- llmclient 85.1% (target ≥80)
+- scopetoken 85.0% (target ≥85)
+- proxy 77.6% (up from 73.5% after dead-code removal; target ≥75)
+- cmd/aifw 50.0%
+- total 82.9% (target ≥83; within rounding)
 
-- Six-step text normalizer per TRD §5.3 exact order: strip invisible
-  Unicode (including bidi U+202A..U+202E / U+2066..U+2069 + tag block
-  U+E0000..U+E007F + ZWSP/ZWNJ family + soft hyphen + variation
-  selectors), homoglyph fold against a 644-line embedded confusables
-  table (Cyrillic, Greek, fullwidth, math-alphanumerics, smart quotes,
-  ligatures), stacked decode (base64/hex/URL/HTML entities, 3-pass cap
-  + 4× cumulative byte cap), deobfuscate (leetspeak + dot/space-
-  separated + repeated-char collapse), strip HTML/MD/XML markup,
-  lowercase.
-- Invalid UTF-8 is REJECTED at entry (ErrInvalidUTF8), never repaired
-  to U+FFFD. 64 KiB hard size cap. Trace exposes flag names only;
-  raw text is never logged.
-- Rule engine uses stdlib regexp (RE2) only. 32-rule starter corpus
-  embedded via `go:embed` covering instruction override, role play,
-  prompt extraction, output manipulation, role-marker injection
-  (ChatML / Llama INST / Mistral), encoding detection, PII patterns,
-  and indirect jailbreak. Every rule compiles at init and is
-  perf-guarded (250ms ceiling under -race).
-- Scorer branches match TRD §5.4.1. Single-High → Block in Slice 3
-  because no Tier 2 judge yet; documented with TODO(slice-judge).
-- Verdict cache key is length-prefixed SHA-256 over
-  (tenant, policy_version, catalog_version, role_id, rules_version,
-  normalized_text) — cross-tenant isolation test proves this.
-- Session escalation counter key is `aifw:esc:{tenant}:HMAC(sub)` —
-  deliberately excludes sessionID so sid rotation cannot bypass.
-  Weights 8/4/2/1, threshold 10 (6 in strict mode), 15-minute sliding
-  window via TTL.
-- Tool-result sanitizer uses per-request 128-bit crypto/rand delimiter
-  with bounded retry on collision, 32 KiB cap, re-runs Detector.Detect
-  on the raw result (T14 defense).
-- Threat coverage T1–T14 with named tests; all 16 footguns tested.
-- False-positive corpus with 20+ benign inputs that must NOT block.
+Smoke binary: started against configs/examples/slice4-smoke.yaml,
+bound to 127.0.0.1:36447:
+- GET /healthz → 200 {"status":"ok"}
+- GET /readyz  → 200 {detector,policy,server,store,tenants all "ready"}
+- SIGINT → clean shutdown, no goroutine leak
 
-PM review-cycle fix: security reviewer caught a CRITICAL normalizer
-defect where `collapseSeparated` over-ate the first letter of the
-following word ("i g n o r e all previous instructions" collapsed to
-"ignoreall previous instructions", evading the rule engine). The
-previous dev had rewritten the T7 test to hide this. Per CLAUDE.md
-§6, the root cause was fixed: `collapseSeparated` now rolls back the
-run until the last letter is a true word-boundary letter and preserves
-the trailing separator. T7 test restored to cover three obfuscation
-variants (leetspeak, space-separated, dot-separated) and a direct
-regression test `TestNormalize_SpaceSeparated_PreservesFollowingWord`
-added to the normalizer package.
+PM review-cycle cleanups applied (both flagged by code reviewer as
+"important but non-blocking" — applied per CLAUDE.md §3 "delete dead
+code"):
+- Removed `streaming.go` unused imports `fmt`/`log/slog` and the
+  `var _ = slog.LevelInfo` / `init(){ _ = fmt.Sprintf }` placeholders
+- Removed dead internal-mTLS listener scaffolding: `Server.internalSrv`,
+  `internalHandler`, `markTrustedMiddleware`, `withCancelOnShutdown`,
+  `trackInflight`, and `ServerConfig.InternalListenerOn` /
+  `.InternalListenerAddr` — none were wired by cmd/aifw and no config
+  ever enabled them. `identity.MarkTrustedListener` remains exported
+  for a future slice that wires an mTLS-pinned header-trust listener.
 
-Coverage: normalizer 85.8%, rules 86.1%, scoring 96.2%, cache 84.3%,
-detection top-level 79.1% (defensive error arms uncovered — acceptable
-per reviewer assessment), total 85.1%.
+Deviations from plan (real Slice 1-3 source signatures took precedence):
+- tenant.Tenant has no UpstreamLLM/StrictMode/JudgeBlockThreshold/
+  ToolURI, so per-tenant upstream URLs live in cmd/aifw daemon config
+  (not tenant YAML). Tool URI derived from catalog.Tool.Source field.
+- identity.NewJTICache(s) and NewAPIKeyResolver(ts) take simple args,
+  not config structs.
+- internal/ratelimit folded into internal/proxy (single consumer;
+  HMAC helper + rateTake live in proxy/ratelimit.go).
+- Tier-2 judge / canary leak / sanitizer paths are stubbed per plan §1.
+

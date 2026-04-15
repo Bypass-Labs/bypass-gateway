@@ -1,0 +1,220 @@
+package proxy
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/aifw/aifw/internal/llmclient"
+	"github.com/aifw/aifw/internal/policy"
+)
+
+// serveStreaming runs the SSE pump for a streaming chat request.
+//
+// Tool_call deltas are buffered and ONLY forwarded to the client after the
+// upstream emits finish_reason="tool_calls" (or stream end), at which point
+// each complete tool_call is authorized via policy.AuthorizeToolCall. If
+// authorized, a scope token is minted + staged in the mailbox; the JWS is
+// NEVER injected into the SSE stream.
+func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipelineState, upstream *llmclient.Client, req *llmclient.ChatRequest) {
+	ctx := r.Context()
+	stream, err := upstream.StreamChatCompletions(ctx, req)
+	if err != nil {
+		writeError(w, errUpstream(err))
+		return
+	}
+	defer stream.Close()
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	flusher, _ := w.(http.Flusher)
+
+	deadline := time.Now().Add(s.cfg.Limits.StreamWallClock)
+	idleDeadline := time.Now().Add(s.cfg.Limits.StreamIdleTimeout)
+
+	buf := llmclient.NewToolCallBuffer()
+	var bytesOut int64
+
+	emitErr := func(code, msg string) {
+		ev, _ := json.Marshal(map[string]any{
+			"error": map[string]any{"code": code, "message": msg},
+		})
+		_, _ = w.Write([]byte("data: " + string(ev) + "\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}
+
+	for {
+		now := time.Now()
+		if now.After(deadline) {
+			emitErr("stream_aborted", "Streaming response aborted.")
+			return
+		}
+		if now.After(idleDeadline) {
+			emitErr("stream_aborted", "Streaming response aborted.")
+			return
+		}
+		// Drive recv on a child ctx with the smaller of (idle, wall) remaining.
+		remIdle := idleDeadline.Sub(now)
+		remWall := deadline.Sub(now)
+		rem := remIdle
+		if remWall < rem {
+			rem = remWall
+		}
+		recvCtx, cancel := context.WithTimeout(ctx, rem)
+		chunk, recvErr := recvWithCtx(recvCtx, stream)
+		cancel()
+		if errors.Is(recvErr, io.EOF) {
+			s.flushBufferedToolCalls(ctx, st, buf, w, flusher)
+			_, _ = w.Write([]byte("data: [DONE]\n\n"))
+			if flusher != nil {
+				flusher.Flush()
+			}
+			return
+		}
+		if recvErr != nil {
+			if errors.Is(recvErr, context.DeadlineExceeded) {
+				emitErr("stream_aborted", "Streaming response aborted.")
+				return
+			}
+			emitErr("upstream_error", "Upstream model unavailable.")
+			return
+		}
+		idleDeadline = time.Now().Add(s.cfg.Limits.StreamIdleTimeout)
+
+		// Buffer tool_call deltas; do NOT emit them inline.
+		hasToolCallDelta := false
+		hasContent := false
+		for _, c := range chunk.Choices {
+			if len(c.Delta.ToolCalls) > 0 {
+				hasToolCallDelta = true
+				if err := buf.Apply(c); err != nil {
+					emitErr("upstream_error", "Upstream invalid response.")
+					return
+				}
+			}
+			if c.Delta.Content != "" {
+				hasContent = true
+			}
+			if c.FinishReason == "tool_calls" {
+				if perr := s.flushBufferedToolCalls(ctx, st, buf, w, flusher); perr != nil {
+					return
+				}
+			}
+		}
+		if hasContent || (chunk.Choices != nil && !hasToolCallDelta) {
+			// forward content/finish chunks verbatim
+			b, _ := json.Marshal(chunk)
+			out := []byte("data: " + string(b) + "\n\n")
+			bytesOut += int64(len(out))
+			if bytesOut > s.cfg.Limits.MaxStreamBytes {
+				emitErr("stream_aborted", "Streaming response aborted.")
+				return
+			}
+			if _, err := w.Write(out); err != nil {
+				return
+			}
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+	}
+}
+
+// flushBufferedToolCalls authorizes and emits a coalesced tool_call delta.
+func (s *Server) flushBufferedToolCalls(ctx context.Context, st *pipelineState, buf *llmclient.ToolCallBuffer, w http.ResponseWriter, flusher http.Flusher) *proxyError {
+	for ci := 0; ci < 16; ci++ {
+		calls, err := buf.Finalize(ci)
+		if err != nil {
+			return errUpstream(err)
+		}
+		if len(calls) == 0 {
+			continue
+		}
+		authedCalls := calls[:0]
+		for i := range calls {
+			tc := calls[i]
+			argsMap, err := parseToolCallArgs(tc.Function.Arguments)
+			if err != nil {
+				return errUpstream(err)
+			}
+			authDec, err := s.cfg.Policy.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
+				Identity:  st.identity,
+				RoleNames: []string{st.decision.Role},
+				Tool:      tc.Function.Name,
+				Args:      argsMap,
+			})
+			if err != nil {
+				return errInternal(err)
+			}
+			if authDec.Verdict == policy.VerdictBlock {
+				continue
+			}
+			if err := s.mintAndStage(ctx, st, &tc, argsMap, authDec); err != nil {
+				return errInternal(err)
+			}
+			authedCalls = append(authedCalls, tc)
+		}
+		if len(authedCalls) == 0 {
+			continue
+		}
+		// Emit a coalesced chunk with the complete tool_calls.
+		out := llmclient.ChatChunk{
+			Object: "chat.completion.chunk",
+			Choices: []llmclient.ChunkChoice{{
+				Index: ci,
+				Delta: llmclient.ChunkDelta{
+					ToolCalls: convertToDeltas(authedCalls),
+				},
+				FinishReason: "tool_calls",
+			}},
+		}
+		b, _ := json.Marshal(out)
+		_, _ = w.Write([]byte("data: " + string(b) + "\n\n"))
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}
+	return nil
+}
+
+func convertToDeltas(calls []llmclient.ToolCall) []llmclient.ToolCallDelta {
+	out := make([]llmclient.ToolCallDelta, 0, len(calls))
+	for i, c := range calls {
+		out = append(out, llmclient.ToolCallDelta{
+			Index: i, ID: c.ID, Type: c.Type,
+			Function: llmclient.ToolCallDeltaFn{Name: c.Function.Name, Arguments: c.Function.Arguments},
+		})
+	}
+	return out
+}
+
+// recvWithCtx wraps Stream.Recv so a ctx deadline triggers cancellation
+// without spawning a long-lived goroutine.
+func recvWithCtx(ctx context.Context, s *llmclient.Stream) (*llmclient.ChatChunk, error) {
+	type result struct {
+		ch  *llmclient.ChatChunk
+		err error
+	}
+	resCh := make(chan result, 1)
+	go func() {
+		ch, err := s.Recv()
+		resCh <- result{ch, err}
+	}()
+	select {
+	case <-ctx.Done():
+		// Force-close the underlying body so the in-flight Recv returns.
+		_ = s.Close()
+		<-resCh
+		return nil, ctx.Err()
+	case r := <-resCh:
+		return r.ch, r.err
+	}
+}

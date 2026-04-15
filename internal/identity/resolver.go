@@ -53,8 +53,15 @@ func IsTrustedListener(ctx context.Context) bool {
 	return v
 }
 
-// markTrustedListener is package-private by design. The proxy package
-// re-exports it under a build tag in slice 4.
-func markTrustedListener(ctx context.Context) context.Context { //nolint:unused // re-exported in slice 4
+// markTrustedListener is the package-private worker; MarkTrustedListener is
+// the exported wrapper used by the proxy's mTLS-pinned internal listener.
+func markTrustedListener(ctx context.Context) context.Context {
 	return context.WithValue(ctx, trustedListenerKey{}, true)
+}
+
+// MarkTrustedListener marks ctx as having arrived on an mTLS-pinned internal
+// listener. Only call this from a listener that has already pinned the peer
+// certificate; callers on the public listener must NOT invoke this.
+func MarkTrustedListener(ctx context.Context) context.Context {
+	return markTrustedListener(ctx)
 }

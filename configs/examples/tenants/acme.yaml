@@ -1,0 +1,14 @@
+id: acme
+issuers: ["https://idp.example.com/"]
+audience: "aifw://acme"
+role_allowlist: ["support_agent"]
+max_jwt_lifetime: 1h
+max_clock_skew: 30s
+allowed_algs: ["EdDSA"]
+jwks_urls: ["https://idp.example.com/.well-known/jwks.json"]
+api_keys:
+  - id: smoke-key
+    # sha256 of "smoke-secret"
+    hash_sha256: "6f3e0d84251a67b44e616aad90f99f1fe01a3fcab8aa0688637aa3d72db01d8c"
+    sub: "smoke-user"
+    roles: ["support_agent"]
