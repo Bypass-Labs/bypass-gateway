@@ -1,0 +1,102 @@
+package tenant
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestMemory_ByIssuerReturnsAllMatches(t *testing.T) {
+	a := validTenant()
+	a.ID = "a"
+	a.Audience = "aifw://a"
+	b := validTenant()
+	b.ID = "b"
+	b.Audience = "aifw://b"
+	// same issuer on both tenants; memory store must surface both.
+	s, err := NewMemoryStore([]*Tenant{a, b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ByIssuer(context.Background(), "https://idp.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Errorf("want 2, got %d", len(got))
+	}
+}
+
+func TestMemory_ByIssuerEmpty(t *testing.T) {
+	s, err := NewMemoryStore(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ByIssuer(context.Background(), "https://nobody")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("want empty, got %v", got)
+	}
+}
+
+func TestMemory_DuplicateIDRejected(t *testing.T) {
+	a := validTenant()
+	b := validTenant()
+	_, err := NewMemoryStore([]*Tenant{a, b})
+	if !errors.Is(err, ErrDuplicateTenant) {
+		t.Errorf("want ErrDuplicateTenant, got %v", err)
+	}
+}
+
+func TestMemory_GetAndList(t *testing.T) {
+	a := validTenant()
+	s, err := NewMemoryStore([]*Tenant{a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get(context.Background(), "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != "acme" {
+		t.Errorf("bad id")
+	}
+	_, err = s.Get(context.Background(), "nope")
+	if !errors.Is(err, ErrTenantNotFound) {
+		t.Errorf("want ErrTenantNotFound, got %v", err)
+	}
+	list, err := s.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 {
+		t.Errorf("want 1, got %d", len(list))
+	}
+}
+
+func TestMemory_ValidationBubbledUp(t *testing.T) {
+	a := validTenant()
+	a.Audience = "bad"
+	_, err := NewMemoryStore([]*Tenant{a})
+	if err == nil || !strings.Contains(err.Error(), "audience") {
+		t.Errorf("expected audience error, got %v", err)
+	}
+}
+
+func TestMemory_ContextCancelled(t *testing.T) {
+	s, _ := NewMemoryStore(nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.Get(ctx, "x"); !errors.Is(err, context.Canceled) {
+		t.Errorf("get: want canceled, got %v", err)
+	}
+	if _, err := s.List(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("list: want canceled, got %v", err)
+	}
+	if _, err := s.ByIssuer(ctx, "x"); !errors.Is(err, context.Canceled) {
+		t.Errorf("byiss: want canceled, got %v", err)
+	}
+}
