@@ -3,6 +3,7 @@
 /dist/
 /aifw
 /aifw-admin
+/aifw-demo
 *.exe
 *.test
 *.out
