@@ -24,7 +24,12 @@ func newTestHarness(t *testing.T) (string, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	llm, err := newFakeLLM("127.0.0.1:0")
+	fixtures, err := loadStagingFixtures("../../configs/demo")
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	llm, err := newFakeLLM("127.0.0.1:0", fixtures)
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -223,6 +228,10 @@ func TestDemo_DerivedDeny(t *testing.T) {
 }
 
 func TestFakeLLM_KeywordRouting(t *testing.T) {
+	fx, err := loadStagingFixtures("../../configs/demo")
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		prompt      string
 		wantTool    string // "" = text only
@@ -240,7 +249,7 @@ func TestFakeLLM_KeywordRouting(t *testing.T) {
 			Model:    "gpt-4o-mini",
 			Messages: []llmclient.Message{{Role: "user", Content: c.prompt}},
 		}
-		resp := routeCannedResponse(req)
+		resp := routeCannedResponse(req, fx)
 		if len(resp.Choices) == 0 {
 			t.Fatalf("%q: no choices", c.prompt)
 		}

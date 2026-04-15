@@ -40,8 +40,13 @@ func run(addr, firewallAddr, fakeLLMAddr, configsDir string) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// 1. Fake LLM.
-	llm, err := newFakeLLM(fakeLLMAddr)
+	// 1. Load staging fixtures and start the fake LLM with them.
+	fixtures, err := loadStagingFixtures(configsDir)
+	if err != nil {
+		logger.Error("staging fixtures", "err", err)
+		return 1
+	}
+	llm, err := newFakeLLM(fakeLLMAddr, fixtures)
 	if err != nil {
 		logger.Error("fakellm start", "err", err)
 		return 1

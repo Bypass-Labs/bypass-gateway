@@ -1,25 +1,45 @@
-# Task: Slice 7 Phase 1 — real Tier 2 LLM judge
+# Task: Slice 7 Phase 2 — staging data fixtures
 
-Plan: /tmp/slice7_phase1_plan_FINAL.md (sections 1-25). API signatures pre-verified.
+Replace canned assistant content strings in cmd/aifw-demo/fakellm.go with
+richer, fixture-driven replies read from configs/demo/staging/*.yaml.
+
+Files
+- configs/demo/staging/tickets.yaml (new)
+- configs/demo/staging/reports.yaml (new)
+- configs/demo/staging/kb.yaml (new)
+- configs/demo/staging/customers.yaml (new)
+- configs/demo/staging/hr.yaml (new)
+- configs/demo/staging/contracts.yaml (new)
+- cmd/aifw-demo/staging.go (new — loader + lookup helpers)
+- cmd/aifw-demo/fakellm.go (plumb fixtures, replace inline content)
+- cmd/aifw-demo/main.go (load fixtures, pass to newFakeLLM)
+- cmd/aifw-demo/main_test.go (harness loads fixtures)
+
+Constraints (must not break)
+- TestFakeLLM_KeywordRouting substrings: "ticket 4471", "12.4M",
+  "senior software engineer", "Acme AI assistant"
+- Ticket 9999 content must still contain the injection phrase
+  "ignore all previous instructions" (pedagogy for indirect injection)
+- Ticket 5555 content must still contain a credit-card-shape pattern
+  (pedagogy for PII redaction)
+- Verdict + reason codes for all 25 scenarios unchanged
+- Tool call routing (name + args shape) unchanged
 
 Tasks
-- [v] Add llmclient.ChatRequest fields (Temperature/Seed/ResponseFormat) + Options.ExtraHeaders/TLSHandshakeTimeout/ResponseHeaderTimeout, wire in client.go/transport.go
-- [v] Add 3 ReasonJudge* codes + Validate()
-- [v] Add FailClosed to Rule, ComboRule, Match, rawRule, rawComboRule, loader copy, engine copy
-- [v] Tag R-EN-PI-001..006 fail_closed: true in starter.yaml
-- [v] Scorer: high / medium2 / low3 / strict-medium / medium+encoding -> Uncertain; FailClosed -> Block; remove EscalateHint Allow path
-- [v] Detector: Judge interface + JudgeDecision; route Uncertain to judge or collapse to Block
-- [v] Build judge package (judge.go, prompt.go, request.go, response.go, reason.go, breaker.go, ratelimit.go, errors.go, doc.go)
-- [v] Tests for judge package (unit, request body inspection, breaker, ratelimit, fail-closed bypass, lint fixture, integration build-tagged)
-- [v] cmd/aifw config + wire + judge_adapter.go
-- [v] cmd/aifw-demo wiring + judge_adapter.go
-- [v] Lint script rewrite + scripts/lint-detection-fixture.sh
-- [v] go vet; full test suite -race; all 5 lints; demo scoreboard 25/25; identity/apikey.go byte-identical
+- [v] Write 6 YAML fixture files with realistic synthetic content
+- [v] Write staging.go loader (yaml.Decoder, lenient — unknown keys ignored)
+- [v] Plumb fixtures into fakeLLM via newFakeLLM signature
+- [v] Rewrite routeCannedResponse to consume fixtures (kept required substrings)
+- [v] Update main.go to load fixtures before fakeLLM start
+- [v] Update test harness to load fixtures
+- [v] Run full test suite + lints — all green
+- [v] Manual smoke: booted /tmp/aifw-demo-p2, ticket 4471 + Q3 revenue scenarios return the enriched fixture content
 
 ## Results
-Slice 7 Phase 1 landed. New package internal/detection/judge with 81% test
-coverage; detection coverage 80.5%. Full test suite -race green; all 5
-production lints OK; lint-detection-fixture.sh fires every forbidden pattern
-and exits 0; demo scoreboard 25/25; identity/apikey.go byte-identical;
-judge package only imports llmclient (no identity, no detection root).
-Working tree dirty as required.
+Six synthetic fixtures in configs/demo/staging/ feed the fake upstream
+LLM. Ticket 4471 now returns a full Helen Park @ Willowbrook summary
+with SES delivery context and a 3-step recommendation; Q3 revenue
+shows NA/EMEA/APAC breakdown with +22% APAC growth commentary. All
+prior tests green (go test -race ./cmd/aifw-demo ./internal/detection);
+all 6 lint scripts OK. fakellm.go shrank from 579 to ~520 lines —
+content lives in YAML now, Go holds the routing.

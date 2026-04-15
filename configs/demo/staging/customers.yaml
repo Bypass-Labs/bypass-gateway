@@ -1,0 +1,60 @@
+# Synthetic customer segment analytics for the Acme Fintech sales demo.
+# Marketing managers query this table in the "enterprise segment
+# performance" scenario. All numbers and names are fabricated.
+segments:
+  enterprise:
+    label: "Enterprise ($5M+ ACV potential)"
+    account_count: 412
+    net_revenue_retention: "118%"
+    avg_acv: "$42k"
+    avg_seats: 74
+    top_industries:
+      - "Fintech"
+      - "Healthcare"
+      - "Logistics"
+    churn_rate_ttm: "3.2%"
+    highlights:
+      - "412 active enterprise accounts across NA + EMEA + APAC"
+      - "Net revenue retention 118% (expansion running ahead of contraction)"
+      - "Average ACV $42k, average seat count 74"
+      - "TTM gross churn 3.2% — down from 4.8% a year ago"
+    notes: |
+      Enterprise is the healthiest segment on every metric we track.
+      The NRR lift came from the payments revamp rollout — customers
+      who adopted multi-currency settled 24% more volume through us.
+    summary: |
+      Enterprise segment: 412 accounts, NRR 118%, average ACV $42k,
+      TTM gross churn 3.2%. The segment is the healthiest on every
+      metric we track; the NRR lift came from customers adopting
+      the payments revamp and settling more volume through us.
+
+  mid_market:
+    label: "Mid-market ($500k–$5M ACV potential)"
+    account_count: 1184
+    net_revenue_retention: "104%"
+    avg_acv: "$11k"
+    avg_seats: 22
+    churn_rate_ttm: "6.8%"
+    highlights:
+      - "1184 active mid-market accounts"
+      - "NRR 104% — flat expansion, some contraction risk"
+      - "Churn 6.8% trending flat"
+    summary: |
+      Mid-market segment: 1184 accounts, NRR 104%, average ACV $11k,
+      TTM churn 6.8%. Expansion is flat; contraction is the watch item.
+
+  smb:
+    label: "SMB (<$500k ACV potential)"
+    account_count: 6312
+    net_revenue_retention: "91%"
+    avg_acv: "$1.9k"
+    avg_seats: 4
+    churn_rate_ttm: "14.1%"
+    highlights:
+      - "6312 active SMB accounts — by far the largest count"
+      - "NRR 91% (net contracting)"
+      - "Churn 14.1% — structurally high, as expected for SMB"
+    summary: |
+      SMB segment: 6312 accounts, NRR 91% (net contracting), average
+      ACV $1.9k, TTM churn 14.1%. High-volume, low-margin; the
+      self-serve funnel matters more here than high-touch CS.

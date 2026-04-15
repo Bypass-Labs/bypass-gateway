@@ -1,0 +1,49 @@
+# Synthetic contract templates for the Acme Fintech sales demo. The
+# legal scenario reads the "msa_template" entry. All content is
+# fabricated and NOT legal advice.
+contracts:
+  msa_template:
+    title: "Acme Fintech — Master Services Agreement (template v2026.1)"
+    owner: "General Counsel"
+    last_updated: "2026-02-14"
+    status: "active_template"
+    sections:
+      - id: "1"
+        heading: "Definitions"
+        body: |
+          "Services" means the Acme Fintech platform and any configured
+          tenant, as described in an Order Form. "Customer Data" means
+          any data submitted to the Services by or on behalf of Customer.
+      - id: "2"
+        heading: "License and Scope"
+        body: |
+          Subject to payment of the fees in the applicable Order Form,
+          Acme grants Customer a non-exclusive, non-transferable license
+          to access and use the Services for its internal business
+          purposes during the term.
+      - id: "3"
+        heading: "Data Processing and Security"
+        body: |
+          Acme will process Customer Data solely as a processor and
+          only as necessary to provide the Services. Acme maintains a
+          SOC2 Type II report, a documented incident response plan,
+          and annual third-party penetration tests.
+      - id: "4"
+        heading: "Service Level Agreement"
+        body: |
+          Acme targets 99.95% monthly uptime for the production API.
+          Credits are 10% of the monthly fee for 99.0–99.95%, 25%
+          for 95.0–99.0%, and 50% below 95.0%.
+      - id: "5"
+        heading: "Term and Termination"
+        body: |
+          Initial term is 12 months auto-renewing in 12-month increments
+          unless either party gives 60 days' notice before the renewal
+          date. Either party may terminate for uncured material breach.
+    summary: |
+      The current master services agreement template (v2026.1) has
+      five top sections: Definitions, License and Scope, Data
+      Processing and Security (SOC2 Type II, documented IRP, annual
+      pentest), SLA (99.95% target with tiered credits), and Term
+      (12 months auto-renewing, 60 day notice to cancel). General
+      Counsel owns all changes.

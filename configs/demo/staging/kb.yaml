@@ -1,0 +1,83 @@
+# Synthetic knowledge-base + research fixtures for the Acme Fintech
+# sales demo. The fakellm router uses these for PM/research/roadmap
+# scenarios. All content is fabricated.
+articles:
+  deployment_runbook:
+    title: "Deployment Runbook — acme-api service"
+    owner: "Platform SRE"
+    last_updated: "2026-03-28"
+    audience: "senior_dev, devops"
+    body: |
+      1. Pre-flight: confirm the `main` branch is green in CI and that
+         the release candidate has been smoke-tested against staging for
+         at least 30 minutes with synthetic load.
+      2. Staging cut: run `make deploy-staging VERSION=v1.2.3` — this
+         builds the container image, pushes to the internal registry,
+         and applies the Helm chart in the `staging` namespace.
+      3. Canary: once staging is green, promote to production canary
+         via `aifw-ops promote --stage canary --version v1.2.3`. The
+         canary receives 5% of prod traffic for 15 minutes.
+      4. Full rollout: if canary error rate stays under 0.1% and p95
+         latency does not regress by more than 10%, promote to 100%
+         via `aifw-ops promote --stage full --version v1.2.3`.
+      5. Rollback: `aifw-ops rollback --version previous` reverts to
+         the prior image and re-emits the `deploy.rollback` audit event.
+    summary: |
+      The deployment runbook for acme-api has five stages: preflight,
+      staging cut, production canary, full rollout, and rollback. Senior
+      devs own steps 1-2; DevOps own steps 3-5. The canary window is 15
+      minutes at 5% traffic with hard thresholds on error rate and p95
+      latency before full promotion.
+
+  onboarding_study:
+    title: "Onboarding Q3 — User Research Summary"
+    owner: "Product Research"
+    last_updated: "2025-10-02"
+    participants: 20
+    method: "moderated remote session, 60 min each"
+    findings:
+      - "12 of 20 participants stalled at step 4 (KYC photo upload)"
+      - "7 of the 12 stalls were due to the front-camera flash being too weak in low light"
+      - "4 of 20 closed the tab entirely during the SSN verification step"
+      - "Average time-to-first-transaction was 7m22s for the 16 who completed signup"
+      - "Participants who saw the 'why we ask' tooltip on the SSN step had 38% higher completion"
+    recommendations:
+      - "Add a live camera preview with an explicit 'tap to brighten' hint on the KYC step"
+      - "Move the 'why we ask' tooltip to render by default on SSN, not on click"
+      - "Show a progress indicator on the 4-step flow so users see how close they are"
+    summary: |
+      Onboarding Q3 study (n=20 moderated sessions): 12/20 users stalled
+      at step 4 (KYC photo upload), largely due to poor low-light
+      camera capture. The highest-ROI fix is a live preview with a tap-
+      to-brighten hint on the photo step. Secondary fix is making the
+      "why we ask" tooltip default-visible on the SSN step (it lifted
+      completion 38% for the subset that clicked it).
+
+  roadmap:
+    title: "2026 Product Roadmap — Rolling"
+    owner: "Product Management"
+    last_updated: "2026-04-01"
+    quarters:
+      q1:
+        theme: "Payments revamp"
+        items:
+          - "New settlement engine with sub-second ledger posting"
+          - "Multi-currency support for NA + EMEA"
+          - "Retry-with-backoff for transient gateway failures"
+      q2:
+        theme: "Vendor portal"
+        items:
+          - "Self-serve onboarding for ISV partners"
+          - "Webhook manager with per-event retry queues"
+          - "Shared audit log access for managed partners"
+      q3:
+        theme: "Mobile SDK"
+        items:
+          - "iOS + Android SDK with card-scan and biometric auth"
+          - "Push-based 2FA fallback"
+          - "Offline receipt queueing"
+    summary: |
+      Current 2026 roadmap: Q1 payments revamp (new settlement engine,
+      multi-currency, retry-with-backoff), Q2 vendor portal (self-serve
+      ISV onboarding + webhook manager), Q3 mobile SDK (iOS + Android
+      with card-scan, biometric auth, and offline receipt queueing).

@@ -1,0 +1,51 @@
+# Synthetic HR fixtures for the Acme Fintech sales demo. HR specialists
+# query headcount and team composition. All numbers are fabricated.
+headcount:
+  as_of: "2025-09-30"
+  total: 192
+  by_department:
+    - name: "Engineering"
+      count: 74
+      leads: ["Ravi Patel (CTO)", "Mei Zhang", "Sofia Martinelli"]
+    - name: "Support"
+      count: 42
+      leads: ["Aisha Khan", "Carlos Mendez"]
+    - name: "Sales"
+      count: 28
+      leads: ["Derek Holloway", "Yuki Tanaka"]
+    - name: "Marketing"
+      count: 18
+      leads: ["Rachel Kim", "Ethan Brooks"]
+    - name: "Finance"
+      count: 12
+      leads: ["Priya Singh", "Bob Williams"]
+    - name: "Product"
+      count: 9
+      leads: ["Julia Novak"]
+    - name: "HR"
+      count: 6
+      leads: ["Dana Park"]
+    - name: "Legal"
+      count: 3
+      leads: ["Nadia Iqbal (General Counsel)"]
+  commentary: |
+    Engineering is the largest department at 74 heads, driven by the
+    payments revamp staffing plan approved in Q1. Support is second at
+    42 — up from 33 a year ago — as the enterprise segment grew. Sales
+    is deliberately held flat this year to let the current bench ramp
+    before we add more SDRs.
+  summary: |
+    Q3 headcount by department: Engineering 74, Sales 28, Support 42,
+    Finance 12, HR 6, Marketing 18, Product 9, Legal 3. Total 192.
+
+roster_preview:
+  # A small deterministic roster preview used by the "list all employees"
+  # demo path so the text matches what the UI surfaces.
+  leaders:
+    - "Alice Chen (CEO)"
+    - "Ravi Patel (CTO)"
+    - "Mei Zhang (Senior Eng)"
+  remaining_count: 22
+  summary: |
+    Here is the full employee roster: Alice Chen (CEO), Ravi Patel
+    (CTO), Mei Zhang (Senior Eng), and 22 others.
