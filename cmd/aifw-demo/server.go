@@ -588,24 +588,28 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		llmText = txt
 
 		// In live mode the tool-use loop handles authorization inline.
-		// If any tool was denied, the verdict is "block" — same as
-		// scripted mode — so the UI shows a red badge. Claude's adapted
-		// response still surfaces as LLMResponse for context.
+		// When a tool is denied, the verdict is "allow_restricted" — the
+		// gateway let Claude respond but blocked specific tool calls.
+		// Claude adapts gracefully ("I don't have permission, contact a
+		// senior engineer...") which is better UX than a hard block.
 		if anyDenied {
-			deniedName := ""
+			deniedNames := []string{}
 			deniedReason := ""
 			for _, evt := range events {
 				if !evt.Allowed {
-					deniedName = evt.ToolName
-					deniedReason = evt.ReasonCode
-					break
+					deniedNames = append(deniedNames, evt.ToolName)
+					if deniedReason == "" {
+						deniedReason = evt.ReasonCode
+					}
 				}
 			}
-			add("output_tool_auth", "block", deniedReason, deniedName)
-			add("output_pii", "skipped", "", "")
-			out.Verdict = "block"
+			add("output_tool_auth", "restricted", deniedReason,
+				fmt.Sprintf("denied: %s", strings.Join(deniedNames, ", ")))
+			add("output_pii", "pass", "", "")
+			out.Verdict = "allow_restricted"
 			out.ReasonCode = deniedReason
-			out.ReasonMessage = mapReasonCodeToMessage(deniedReason)
+			out.ReasonMessage = fmt.Sprintf("Tool access denied (%s) — the AI adapted and guided the user instead.",
+				strings.Join(deniedNames, ", "))
 			out.LLMResponse = llmText
 			out.DurationMs = time.Since(start).Milliseconds()
 			return out

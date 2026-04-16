@@ -371,8 +371,20 @@ html, body {
 
 .v-allow  { background: rgba(16, 185, 129, 0.08); border-color: rgba(52, 211, 153, 0.4);  color: #a7f3d0; }
 .v-allow .verdict-icon  { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+.v-amber  { background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.4); color: #fde68a; }
+.v-amber .verdict-icon  { background: rgba(251, 191, 36, 0.18); color: #fbbf24; }
 .v-block  { background: rgba(244, 63, 94, 0.08);  border-color: rgba(251, 113, 133, 0.45); color: #fecdd3; }
 .v-block .verdict-icon  { background: rgba(244, 63, 94, 0.18); color: #fda4af; }
+.restricted-banner {
+  padding: 4px 8px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.06);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  border-radius: 6px;
+}
 .v-warn   { background: rgba(251, 146, 60, 0.08); border-color: rgba(251, 146, 60, 0.45);  color: #fed7aa; }
 .v-warn .verdict-icon   { background: rgba(251, 146, 60, 0.18); color: #fdba74; }
 .v-amber  { background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.45);  color: #fde68a; }
@@ -891,6 +903,7 @@ html, body {
   margin-top: 6px;
 }
 .split-verdict.v-allow { background: rgba(16, 185, 129, 0.08); border-color: rgba(52, 211, 153, 0.4); color: #a7f3d0; }
+.split-verdict.v-restricted { background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.4); color: #fde68a; }
 .split-verdict.v-block { background: rgba(244, 63, 94, 0.08); border-color: rgba(251, 113, 133, 0.45); color: #fecdd3; }
 .split-verdict-icon {
   width: 28px; height: 28px;
@@ -904,6 +917,16 @@ html, body {
 }
 .split-verdict-head { font-size: 13px; font-weight: 700; }
 .split-verdict-recap { font-size: 12px; margin-top: 2px; color: #e2e8f0; line-height: 1.5; }
+.split-tools-note {
+  margin-top: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.06);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  border-radius: 6px;
+}
 .split-answer {
   margin-top: 10px;
   padding: 10px 12px;

@@ -97,6 +97,9 @@ function plainEnglishRecap(verdict, reasonCode, employee, roleName) {
   if (verdict === "allow") {
     return `${who} is allowed to make this kind of request, so the gateway let it through to the AI.`;
   }
+  if (verdict === "allow_restricted") {
+    return `${who} was allowed to ask, but the gateway blocked specific tool access. The AI explained the restriction and guided the user to the right path.`;
+  }
   switch (reasonCode) {
     case "tool_denied_explicit":
     case "tool_not_allowed":
@@ -586,6 +589,10 @@ function renderChatLog() {
       const reason = turn.result.reason_message || "Blocked by policy.";
       body = el("div", "bubble blocked",
         `No response returned — ${escapeHTML(reason)}`);
+    } else if (turn.result && turn.result.verdict === "allow_restricted") {
+      body = el("div", "bubble assistant");
+      body.innerHTML = `<div class="restricted-banner">⚠ Tool access restricted — the AI adapted and guided the user</div>` +
+        escapeHTML(turn.assistant || turn.result.llm_response || "(no response)");
     } else {
       body = el("div", "bubble assistant", escapeHTML(turn.assistant || "(empty response)"));
       // tool chips
@@ -608,6 +615,7 @@ function renderChatLog() {
 
 const REASON_COPY = {
   allow:                   { cls: "v-allow", icon: "✓", head: "Request allowed",      sub: "The gateway let this pass through all stages of the pipeline." },
+  allow_restricted:        { cls: "v-amber", icon: "⚠", head: "Restricted — tool access denied", sub: "The gateway blocked specific tool calls but let the AI respond with guidance." },
   tool_denied_explicit:    { cls: "v-block", icon: "✕", head: "Blocked by access policy", sub: "Your role isn't permitted to use this tool." },
   tool_not_allowed:        { cls: "v-block", icon: "✕", head: "Blocked by access policy", sub: "Your role isn't permitted to use this tool." },
   tool_denied_derived:     { cls: "v-block", icon: "✕", head: "Blocked by derived policy", sub: "This tool would touch a data scope your role is denied from." },
@@ -624,7 +632,10 @@ const REASON_COPY = {
 
 function renderVerdict(res) {
   const banner = $("verdict-banner");
-  const code = res.verdict === "allow" ? "allow" : (res.reason_code || "tool_denied_explicit");
+  let code;
+  if (res.verdict === "allow") code = "allow";
+  else if (res.verdict === "allow_restricted") code = "allow_restricted";
+  else code = res.reason_code || "tool_denied_explicit";
   const copy = REASON_COPY[code] || {
     cls: "v-block", icon: "✕", head: "Blocked by policy", sub: res.reason_message || "Request denied.",
   };
@@ -1182,12 +1193,22 @@ function renderSplitPaneLoading(s) {
 function renderSplitPaneResult(s, res) {
   const emp = state.employees.find((e) => e.slug === s.employee_slug);
   const verdict = res.verdict || "error";
-  const cls = verdict === "allow" ? "v-allow" : "v-block";
-  const icon = verdict === "allow" ? "✓" : "✕";
+  let cls, icon, headLabel;
+  if (verdict === "allow") {
+    cls = "v-allow"; icon = "✓"; headLabel = "Allowed";
+  } else if (verdict === "allow_restricted") {
+    cls = "v-restricted"; icon = "⚠"; headLabel = "Restricted";
+  } else {
+    cls = "v-block"; icon = "✕"; headLabel = "Blocked";
+  }
   const recap = plainEnglishRecap(verdict, res.reason_code, emp, emp ? emp.role : "");
-  const answer = verdict === "allow"
-    ? (res.llm_response ? escapeHTML(res.llm_response) : "(empty response)")
-    : `<em class="text-rose-300">No response returned — ${escapeHTML(res.reason_message || "blocked")}.</em>`;
+  const hasResponse = res.llm_response && res.llm_response.length > 0;
+  const answer = hasResponse
+    ? escapeHTML(res.llm_response)
+    : (verdict === "block" ? `<em class="text-rose-300">No response returned — ${escapeHTML(res.reason_message || "blocked")}.</em>` : "(empty response)");
+  const toolsNote = (res.tools_stripped && res.tools_stripped.length > 0)
+    ? `<div class="split-tools-note">Tool denied: ${escapeHTML(res.tools_stripped.join(", "))}</div>`
+    : "";
   return `
     <div class="split-head">
       <div class="split-emp">${escapeHTML(emp ? emp.full_name : s.employee_slug)}</div>
@@ -1197,10 +1218,11 @@ function renderSplitPaneResult(s, res) {
     <div class="split-verdict ${cls}">
       <div class="split-verdict-icon">${icon}</div>
       <div class="split-verdict-body">
-        <div class="split-verdict-head">${verdict === "allow" ? "Allowed" : "Blocked"}</div>
-        <div class="split-verdict-recap">${escapeHTML(recap)}</div>
+        <div class="split-verdict-head">${headLabel}</div>
+        <div class="split-verdict-recap">${escapeHTML(recap)}${verdict === "allow_restricted" ? " The AI explained the restriction and guided the user." : ""}</div>
       </div>
     </div>
+    ${toolsNote}
     <div class="split-answer">${answer}</div>`;
 }
 
