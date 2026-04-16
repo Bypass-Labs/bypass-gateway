@@ -262,18 +262,37 @@ function addChatMessage(role, text) {
   div.className = "ai-msg ai-msg-" + role;
 
   if (role === "assistant") {
+    // Normalize smart/curly quotes to straight quotes so JSON parses.
+    text = text.replace(/[\u201C\u201D\u201E\u201F\u2033\u2036]/g, '"')
+               .replace(/[\u2018\u2019\u201A\u201B\u2032\u2035]/g, "'");
+
     // Extract code blocks BEFORE escaping so JSON stays valid.
+    // Match ```json, ``` , or just detect raw JSON objects.
     const codeBlocks = [];
-    let processed = text.replace(/```json\n?([\s\S]*?)```/g, (_, code) => {
+    let processed = text.replace(/`{3,}json?\s*\n?([\s\S]*?)`{3,}/g, (_, code) => {
       const idx = codeBlocks.length;
-      codeBlocks.push(code);
+      codeBlocks.push(code.trim());
       return "%%CODEBLOCK_" + idx + "%%";
     });
-    processed = processed.replace(/```\n?([\s\S]*?)```/g, (_, code) => {
-      const idx = codeBlocks.length;
-      codeBlocks.push(code);
-      return "%%CODEBLOCK_" + idx + "%%";
-    });
+    // Fallback: if no fenced blocks found, try to extract JSON object.
+    if (codeBlocks.length === 0) {
+      processed = processed.replace(/(\{[\s\S]*?"name"[\s\S]*?\})\s*$/gm, (match) => {
+        // Find the balanced braces.
+        let depth = 0, start = -1, end = -1;
+        for (let i = 0; i < match.length; i++) {
+          if (match[i] === '{') { if (start === -1) start = i; depth++; }
+          if (match[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+        }
+        if (start >= 0 && end > start) {
+          const json = match.substring(start, end + 1);
+          const idx = codeBlocks.length;
+          codeBlocks.push(json);
+          return match.substring(0, start) + "%%CODEBLOCK_" + idx + "%%" + match.substring(end + 1);
+        }
+        return match;
+      });
+    }
+
     let html = esc(processed);
     // Restore code blocks with raw (unescaped) content.
     codeBlocks.forEach((code, idx) => {
@@ -323,8 +342,11 @@ function applyAISuggestion(btn) {
     return;
   }
   try {
+    // Normalize smart quotes before parsing.
+    codeText = codeText
+      .replace(/[\u201C\u201D\u201E\u201F\u2033\u2036]/g, '"')
+      .replace(/[\u2018\u2019\u201A\u201B\u2032\u2035]/g, "'");
     const raw = JSON.parse(codeText);
-    // Normalize field names — the AI may use variations.
     const dto = normalizeRoleDTO(raw);
     switchTab("roles");
     // Pre-fill the form.
