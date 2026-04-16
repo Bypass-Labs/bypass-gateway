@@ -35,3 +35,4 @@ coverage.html
 *.db
 *.sqlite
 *.png
+node_modules/
