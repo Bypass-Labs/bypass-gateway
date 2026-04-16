@@ -565,6 +565,8 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	toolStripped := false
 	var reasonCode string
 	var reasonDetail string
+	te := &toolExecutor{db: s.rt.demoDB}
+	var toolResults []string
 	for _, tc := range toolCalls {
 		name := tc.Function.Name
 		why := s.whyToolBlocked(emp.Role, name)
@@ -593,7 +595,17 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 				reasonDetail = name
 			}
 			out.ToolsStripped = append(out.ToolsStripped, name)
+			continue
 		}
+		// Tool authorized — execute it against the real database.
+		result, execErr := te.execute(ctx, name, tc.Function.Arguments)
+		if execErr != nil {
+			add("tool_exec_"+name, "block", "tool_exec_error", execErr.Error())
+			result = fmt.Sprintf("[%s error: %s]", name, execErr.Error())
+		} else {
+			add("tool_exec_"+name, "pass", "", fmt.Sprintf("executed, %d chars", len(result)))
+		}
+		toolResults = append(toolResults, result)
 	}
 	if toolStripped {
 		add("output_tool_auth", "block", reasonCode, reasonDetail)
@@ -608,6 +620,12 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	add("output_tool_auth", "pass", "", "all tool_calls authorized")
 	add("output_pii", "pass", "", "no PII exposure")
 
+	// If the tool executor produced real results from the database,
+	// use those instead of the fake LLM's canned text. This makes the
+	// demo surface actual DB rows instead of prewritten summaries.
+	if len(toolResults) > 0 {
+		llmText = strings.Join(toolResults, "\n\n")
+	}
 	out.LLMResponse = llmText
 	out.ReasonCode = "allow"
 	out.ReasonMessage = ""
