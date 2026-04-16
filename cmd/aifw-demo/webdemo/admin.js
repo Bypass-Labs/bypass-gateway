@@ -215,12 +215,27 @@ function getSelectedChips(containerId) {
 }
 
 // --- AI Assistant ---
+function transitionToChat() {
+  const hero = document.getElementById("ai-hero");
+  const suggestions = document.getElementById("ai-suggestions");
+  if (hero) hero.style.display = "none";
+  if (suggestions) suggestions.style.display = "none";
+}
+
+function quickSuggest(btn) {
+  const input = document.getElementById("ai-input");
+  input.value = btn.textContent;
+  sendAIMessage();
+}
+
 async function sendAIMessage() {
   const input = document.getElementById("ai-input");
   const msg = input.value.trim();
   if (!msg) return;
 
+  transitionToChat();
   input.value = "";
+  input.style.height = "auto";
   addChatMessage("user", msg);
 
   const typing = addTypingIndicator();
