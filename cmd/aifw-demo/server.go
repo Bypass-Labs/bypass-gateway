@@ -588,13 +588,29 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		llmText = txt
 
 		// In live mode the tool-use loop handles authorization inline.
-		// Skip the scripted-mode tool_auth block below and go straight
-		// to the output. If any tool was denied, record the fact but
-		// still allow the response — Claude's text will explain the
-		// denial honestly.
+		// If any tool was denied, the verdict is "block" — same as
+		// scripted mode — so the UI shows a red badge. Claude's adapted
+		// response still surfaces as LLMResponse for context.
 		if anyDenied {
-			add("output_tool_auth", "pass", "", "some tools denied by policy; Claude adapted")
-		} else if len(events) > 0 {
+			deniedName := ""
+			deniedReason := ""
+			for _, evt := range events {
+				if !evt.Allowed {
+					deniedName = evt.ToolName
+					deniedReason = evt.ReasonCode
+					break
+				}
+			}
+			add("output_tool_auth", "block", deniedReason, deniedName)
+			add("output_pii", "skipped", "", "")
+			out.Verdict = "block"
+			out.ReasonCode = deniedReason
+			out.ReasonMessage = mapReasonCodeToMessage(deniedReason)
+			out.LLMResponse = llmText
+			out.DurationMs = time.Since(start).Milliseconds()
+			return out
+		}
+		if len(events) > 0 {
 			add("output_tool_auth", "pass", "", "all tool_calls authorized and executed")
 		} else {
 			add("output_tool_auth", "pass", "", "no tools called by Claude")
