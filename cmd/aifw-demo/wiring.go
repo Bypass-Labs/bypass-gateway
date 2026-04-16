@@ -46,6 +46,10 @@ type demoRuntime struct {
 	realUp *realUpstream
 	mode   upstreamMode
 	modeMu sync.RWMutex
+
+	// Slice 8 — optional Postgres demo database. If nil, tools fall
+	// back to the Phase 2 fixture-only path (canned YAML summaries).
+	demoDB *demoDB
 }
 
 // Mode returns the current upstream mode (scripted | live). Safe for
@@ -239,6 +243,24 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 			"per_ip_rpm", rpm)
 	}
 
+	// Slice 8 — optional Postgres demo database for real tool execution.
+	// If AIFW_DEMO_DATABASE_URL is set, the demo connects, runs
+	// migrations, seeds hundreds of synthetic rows, and hands the pool
+	// to the tool executor. When unset, the demo falls back to the
+	// Phase 2 fixture-only path (tools return canned summaries).
+	var ddb *demoDB
+	if dbURL := os.Getenv("AIFW_DEMO_DATABASE_URL"); dbURL != "" {
+		var err2 error
+		ddb, err2 = openDemoDB(dbURL)
+		if err2 != nil {
+			return nil, fmt.Errorf("demodb: %w", err2)
+		}
+		if err2 = seedDemoDB(ctx, ddb.db, logger); err2 != nil {
+			ddb.Close()
+			return nil, fmt.Errorf("demodb seed: %w", err2)
+		}
+	}
+
 	return &demoRuntime{
 		cat:       cat,
 		pe:        pe,
@@ -252,6 +274,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		fakeAddr:  fakeLLMAddr,
 		realUp:    realUp,
 		mode:      modeScripted,
+		demoDB:    ddb,
 	}, nil
 }
 
