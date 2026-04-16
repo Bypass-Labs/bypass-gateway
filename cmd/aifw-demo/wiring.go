@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/aifw/aifw/internal/catalog"
@@ -35,6 +37,38 @@ type demoRuntime struct {
 	ssStore   sharedstore.Store
 	logger    *slog.Logger
 	fakeAddr  string
+
+	// Slice 7 Phase 3 — optional real upstream (Anthropic Sonnet).
+	// If nil, live mode is unavailable and the UI toggle is disabled.
+	// The mode field is a global runtime toggle between scripted and
+	// live; it is written only via /api/upstream-mode and read on
+	// every /api/run call.
+	realUp *realUpstream
+	mode   upstreamMode
+	modeMu sync.RWMutex
+}
+
+// Mode returns the current upstream mode (scripted | live). Safe for
+// concurrent read.
+func (r *demoRuntime) Mode() upstreamMode {
+	r.modeMu.RLock()
+	defer r.modeMu.RUnlock()
+	if r.mode == "" {
+		return modeScripted
+	}
+	return r.mode
+}
+
+// SetMode switches the runtime mode. Returns false if the caller asked
+// for live mode but no real upstream is configured.
+func (r *demoRuntime) SetMode(m upstreamMode) bool {
+	if m == modeLive && r.realUp == nil {
+		return false
+	}
+	r.modeMu.Lock()
+	defer r.modeMu.Unlock()
+	r.mode = m
+	return true
 }
 
 // buildDemoRuntime loads all demo configs, constructs the in-memory tenant
@@ -183,6 +217,28 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		return nil, fmt.Errorf("employees: %w", err)
 	}
 
+	// Slice 7 Phase 3 — optional real upstream. Gated on
+	// AIFW_DEMO_ANTHROPIC_KEY so the default behavior is byte-identical
+	// to Phase 2 when the env var is unset.
+	var realUp *realUpstream
+	if k := os.Getenv("AIFW_DEMO_ANTHROPIC_KEY"); k != "" {
+		budget := envFloat("AIFW_DEMO_DAILY_SPEND_USD", 1.00)
+		rpm := envInt("AIFW_DEMO_PER_IP_RPM", 6)
+		ru, err := newRealUpstream(realUpstreamConfig{
+			APIKey:         k,
+			DailyBudgetUSD: budget,
+			PerIPPerMinute: rpm,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("real upstream: %w", err)
+		}
+		realUp = ru
+		logger.Info("real_upstream_ready",
+			"model", anthropicModel,
+			"daily_budget_usd", budget,
+			"per_ip_rpm", rpm)
+	}
+
 	return &demoRuntime{
 		cat:       cat,
 		pe:        pe,
@@ -194,7 +250,27 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		ssStore:   ssStore,
 		logger:    logger,
 		fakeAddr:  fakeLLMAddr,
+		realUp:    realUp,
+		mode:      modeScripted,
 	}, nil
+}
+
+func envFloat(name string, def float64) float64 {
+	if v := os.Getenv(name); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
+			return f
+		}
+	}
+	return def
+}
+
+func envInt(name string, def int) int {
+	if v := os.Getenv(name); v != "" {
+		if i, err := strconv.Atoi(v); err == nil && i > 0 {
+			return i
+		}
+	}
+	return def
 }
 
 // hostnameOnly strips a :port suffix, returning just the host for the

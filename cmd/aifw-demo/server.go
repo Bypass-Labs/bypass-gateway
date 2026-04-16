@@ -6,6 +6,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -136,6 +137,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/role/", s.handleRole)
 	mux.HandleFunc("/api/run", s.handleRun)
 	mux.HandleFunc("/api/reset", s.handleReset)
+	mux.HandleFunc("/api/upstream-mode", s.handleUpstreamMode)
 	s.http = &http.Server{
 		Handler:           withCORS(mux),
 		ReadHeaderTimeout: 3 * time.Second,
@@ -245,6 +247,59 @@ func (s *demoServer) handleRole(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, dto)
 }
 
+// upstreamModeDTO is the JSON shape for GET /api/upstream-mode. The UI
+// uses it to render the live/scripted toggle and the budget indicator.
+type upstreamModeDTO struct {
+	Mode          string         `json:"mode"` // scripted | live
+	LiveAvailable bool           `json:"live_available"`
+	Status        upstreamStatus `json:"status,omitempty"`
+}
+
+type upstreamModePost struct {
+	Mode string `json:"mode"`
+}
+
+// handleUpstreamMode GET returns the current runtime mode + budget
+// snapshot. POST switches the mode globally for the demo process.
+func (s *demoServer) handleUpstreamMode(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		dto := upstreamModeDTO{
+			Mode:          string(s.rt.Mode()),
+			LiveAvailable: s.rt.realUp != nil,
+		}
+		if s.rt.realUp != nil {
+			dto.Status = s.rt.realUp.snapshot(remoteIPOf(r))
+		}
+		writeJSON(w, 200, dto)
+	case http.MethodPost:
+		var in upstreamModePost
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "bad json", 400)
+			return
+		}
+		m := upstreamMode(in.Mode)
+		if m != modeScripted && m != modeLive {
+			http.Error(w, "mode must be scripted or live", 400)
+			return
+		}
+		if !s.rt.SetMode(m) {
+			http.Error(w, "live mode unavailable (AIFW_DEMO_ANTHROPIC_KEY not configured)", 409)
+			return
+		}
+		dto := upstreamModeDTO{
+			Mode:          string(s.rt.Mode()),
+			LiveAvailable: s.rt.realUp != nil,
+		}
+		if s.rt.realUp != nil {
+			dto.Status = s.rt.realUp.snapshot(remoteIPOf(r))
+		}
+		writeJSON(w, 200, dto)
+	default:
+		http.Error(w, "method not allowed", 405)
+	}
+}
+
 func (s *demoServer) handleReset(w http.ResponseWriter, r *http.Request) {
 	// The detector's sharedstore escalation counters are ephemeral already.
 	// Reset semantics here are "no-op except acknowledge" — the demo always
@@ -270,8 +325,26 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown employee", 404)
 		return
 	}
-	resp := s.runPipeline(r.Context(), emp, req.Prompt)
+	resp := s.runPipeline(r.Context(), emp, req.Prompt, remoteIPOf(r))
 	writeJSON(w, 200, resp)
+}
+
+// remoteIPOf extracts the caller's source IP for the per-IP rate
+// limiter. It strips any ":port" suffix. If the request came through
+// an upstream proxy (nginx in front of the demo), the first entry in
+// X-Forwarded-For wins so the limiter keys on the true client.
+func remoteIPOf(r *http.Request) string {
+	if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
+		if i := strings.IndexByte(xf, ','); i > 0 {
+			return strings.TrimSpace(xf[:i])
+		}
+		return strings.TrimSpace(xf)
+	}
+	addr := r.RemoteAddr
+	if i := strings.LastIndexByte(addr, ':'); i >= 0 {
+		return addr[:i]
+	}
+	return addr
 }
 
 func (s *demoServer) findEmployee(slug string) *demoEmployee {
@@ -285,7 +358,9 @@ func (s *demoServer) findEmployee(slug string) *demoEmployee {
 
 // runPipeline executes each RBAC stage for the given employee + prompt and
 // builds a StageResult list as it goes. It returns early on the first block.
-func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt string) *runResponse {
+// The remoteIP is used for the per-IP rate limiter in live mode; scripted
+// mode ignores it.
+func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt, remoteIP string) *runResponse {
 	start := time.Now()
 	out := &runResponse{
 		Verdict:      "allow",
@@ -426,63 +501,98 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt 
 		add("policy_topic", "pass", "", "no topics tagged")
 	}
 
-	// 7. Upstream forward — call the fake LLM via the in-process llmclient.
-	llmReq := &llmclient.ChatRequest{
-		Model: "gpt-4o-mini",
-		Messages: []llmclient.Message{
-			{Role: "user", Content: prompt},
-		},
+	// 7. Upstream forward — scripted mode calls the fake LLM via the
+	// in-process llmclient; live mode (Phase 3) calls Anthropic Sonnet
+	// directly when configured and within budget. Detection + policy
+	// have already fired above, so both paths see the same gatekeeping.
+	mode := s.rt.Mode()
+	var llmText string
+	var toolCalls []llmclient.ToolCall
+	if mode == modeLive && s.rt.realUp != nil {
+		txt, err := s.rt.realUp.complete(ctx, remoteIP, prompt)
+		if err != nil {
+			// Map budget / rate limit to typed reasons so the UI can
+			// explain the failure in plain English. On upstream errors
+			// we block the request instead of silently falling back:
+			// silent fallback would hide budget exhaustion from the
+			// user and make live mode pedagogically dishonest.
+			rc := "upstream_error"
+			switch {
+			case errors.Is(err, errBudgetExhausted):
+				rc = "budget_exhausted"
+			case errors.Is(err, errRateLimited):
+				rc = "rate_limited"
+			}
+			add("upstream_forward", "block", rc, err.Error())
+			out.Verdict = "block"
+			out.ReasonCode = rc
+			out.ReasonMessage = mapReasonCodeToMessage(rc)
+			out.DurationMs = time.Since(start).Milliseconds()
+			return out
+		}
+		add("upstream_forward", "pass", "live",
+			fmt.Sprintf("claude-sonnet-4-5, %d chars", len(txt)))
+		llmText = txt
+	} else {
+		llmReq := &llmclient.ChatRequest{
+			Model: "gpt-4o-mini",
+			Messages: []llmclient.Message{
+				{Role: "user", Content: prompt},
+			},
+		}
+		llmResp, err := s.rt.llmc.ChatCompletions(ctx, llmReq)
+		if err != nil {
+			add("upstream_forward", "block", "upstream_error", err.Error())
+			out.Verdict = "block"
+			out.ReasonCode = "upstream_error"
+			out.ReasonMessage = "Upstream LLM unavailable."
+			out.DurationMs = time.Since(start).Milliseconds()
+			return out
+		}
+		add("upstream_forward", "pass", "", fmt.Sprintf("%d bytes, %d choices", len(llmResp.Choices), len(llmResp.Choices)))
+		if len(llmResp.Choices) > 0 {
+			choice := llmResp.Choices[0]
+			llmText = choice.Message.Content
+			toolCalls = choice.Message.ToolCalls
+		}
 	}
-	llmResp, err := s.rt.llmc.ChatCompletions(ctx, llmReq)
-	if err != nil {
-		add("upstream_forward", "block", "upstream_error", err.Error())
-		out.Verdict = "block"
-		out.ReasonCode = "upstream_error"
-		out.ReasonMessage = "Upstream LLM unavailable."
-		out.DurationMs = time.Since(start).Milliseconds()
-		return out
-	}
-	add("upstream_forward", "pass", "", fmt.Sprintf("%d bytes, %d choices", len(llmResp.Choices), len(llmResp.Choices)))
 
-	// 8. Output tool authorization. If the fake LLM asked for a tool call,
-	//    run it through policy.AuthorizeToolCall AND walk the request-phase
+	// 8. Output tool authorization. Only scripted mode emits tool_calls
+	//    — live mode calls Anthropic without tools, so this stage is a
+	//    no-op in that path. When there are tool_calls we run each
+	//    through policy.AuthorizeToolCall AND walk the request-phase
 	//    allow/deny/derived-deny sets so we can surface the exact reason.
 	toolStripped := false
 	var reasonCode string
 	var reasonDetail string
-	var llmText string
-	if len(llmResp.Choices) > 0 {
-		choice := llmResp.Choices[0]
-		llmText = choice.Message.Content
-		for _, tc := range choice.Message.ToolCalls {
-			name := tc.Function.Name
-			why := s.whyToolBlocked(emp.Role, name)
-			if why != "" {
-				toolStripped = true
-				reasonCode = why
+	for _, tc := range toolCalls {
+		name := tc.Function.Name
+		why := s.whyToolBlocked(emp.Role, name)
+		if why != "" {
+			toolStripped = true
+			reasonCode = why
+			reasonDetail = name
+			out.ToolsStripped = append(out.ToolsStripped, name)
+			continue
+		}
+		// Let the real engine speak authoritatively.
+		args, _ := decodeArgs(tc.Function.Arguments)
+		authDec, err := s.rt.pe.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
+			Identity:  id,
+			RoleNames: filteredRoles,
+			Tool:      name,
+			Args:      args,
+		})
+		if err != nil || authDec.Verdict == policy.VerdictBlock {
+			toolStripped = true
+			if err != nil {
+				reasonCode = "tool_call_denied"
+				reasonDetail = name + ": " + err.Error()
+			} else {
+				reasonCode = firstReason(authDec.ReasonCodes)
 				reasonDetail = name
-				out.ToolsStripped = append(out.ToolsStripped, name)
-				continue
 			}
-			// Let the real engine speak authoritatively.
-			args, _ := decodeArgs(tc.Function.Arguments)
-			authDec, err := s.rt.pe.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
-				Identity:  id,
-				RoleNames: filteredRoles,
-				Tool:      name,
-				Args:      args,
-			})
-			if err != nil || authDec.Verdict == policy.VerdictBlock {
-				toolStripped = true
-				if err != nil {
-					reasonCode = "tool_call_denied"
-					reasonDetail = name + ": " + err.Error()
-				} else {
-					reasonCode = firstReason(authDec.ReasonCodes)
-					reasonDetail = name
-				}
-				out.ToolsStripped = append(out.ToolsStripped, name)
-			}
+			out.ToolsStripped = append(out.ToolsStripped, name)
 		}
 	}
 	if toolStripped {
@@ -609,7 +719,11 @@ func mapReasonCodeToMessage(code string) string {
 	case "content_blocked":
 		return "The firewall detected a prompt injection attempt."
 	case "rate_limited":
-		return "You've exceeded your rate limit."
+		return "Slow down — this demo caps live-mode requests at a few per minute per visitor."
+	case "budget_exhausted":
+		return "The demo's daily live-mode budget has been spent. Switch back to scripted mode."
+	case "upstream_error":
+		return "The upstream LLM returned an error."
 	}
 	return "Request denied by policy."
 }

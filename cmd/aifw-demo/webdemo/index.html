@@ -66,6 +66,11 @@
     </div>
 
     <div class="ml-auto flex items-center gap-2">
+      <button id="btn-upstream-toggle" type="button" class="hdr-btn" aria-label="Toggle scripted / live upstream" aria-pressed="false" data-mode="scripted" title="Scripted: answers come from fixtures. Live: answers come from a real Claude Sonnet call (rate-limited and budget-capped).">
+        <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>
+        <span class="hidden md:inline">Upstream</span>
+        <span id="upstream-mode-pill" class="view-pill view-pill--human">Scripted</span>
+      </button>
       <button id="btn-view-toggle" type="button" class="hdr-btn" aria-label="Toggle human / technical view" aria-pressed="false">
         <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
         <span class="hidden md:inline"><span id="view-toggle-label">Human view</span></span>
