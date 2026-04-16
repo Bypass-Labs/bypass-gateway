@@ -413,12 +413,45 @@ Be specific about WHY each tool is allowed or denied. Think about what data this
 	// completeWithTools or build a one-off call. For simplicity, we'll
 	// prepend the context to the user message.
 	_ = systemPrompt
-	contextedMessage := fmt.Sprintf(`You are an AI Gateway role configuration assistant. You help administrators create roles.
+	// Build the full company context.
+	rm := s.rt.roleMgr
+	rm.mu.RLock()
+	currentRoles := make([]adminRoleDTO, len(rm.roles))
+	for i := range rm.roles {
+		currentRoles[i] = roleToDTO(&rm.roles[i])
+	}
+	rm.mu.RUnlock()
+	rolesJSON, _ := json.MarshalIndent(currentRoles, "", "  ")
 
-AVAILABLE CATALOG:
+	empSummary := ""
+	for _, e := range s.rt.employees {
+		empSummary += fmt.Sprintf("- %s (%s) — %s, %s department, role: %s\n",
+			e.FullName, e.Slug, e.Title, e.Department, e.Role)
+	}
+
+	contextedMessage := fmt.Sprintf(`You are an AI Gateway role configuration assistant for Acme Fintech.
+
+ABOUT ACME FINTECH:
+Acme Fintech is a 39-employee fintech startup. They use an AI Gateway to control which employees can access which AI tools and data. The gateway enforces role-based access control (RBAC) on every request before it reaches the LLM.
+
+CURRENT EMPLOYEES (%d people):
 %s
 
-IMPORTANT: You MUST respond with a JSON block using EXACTLY these field names:
+CURRENT ROLES (%d configured):
+%s
+
+AVAILABLE TOOLS, SCOPES, AND TOPICS IN THE CATALOG:
+%s
+
+YOUR JOB:
+Help the administrator create or modify roles. You know this company — use the actual tool names, scope patterns, and topic IDs from the catalog above. When suggesting a role, think about:
+- What department/function is this role for?
+- What tools do they need for their daily work?
+- What data should they NOT access (PII, payroll, prod databases)?
+- What topics should be restricted (compensation, legal, etc.)?
+- What's a reasonable token budget for this role?
+
+IMPORTANT: Respond with a JSON block using EXACTLY these field names:
 {
   "name": "snake_case_role_name",
   "sensitive": false,
@@ -434,9 +467,13 @@ IMPORTANT: You MUST respond with a JSON block using EXACTLY these field names:
   "mode": "block"
 }
 
-Only use tool names and topic IDs from the catalog above. Default to least-privilege — deny unless there's a clear reason to allow. Explain your reasoning briefly before the JSON block.
+Only use tool names, scope patterns, and topic IDs that exist in the catalog. Default to least-privilege. Explain your reasoning briefly before the JSON block.
 
-USER REQUEST: %s`, string(catJSON), req.Message)
+USER REQUEST: %s`,
+		len(s.rt.employees), empSummary,
+		len(currentRoles), string(rolesJSON),
+		string(catJSON),
+		req.Message)
 
 	txt, err = s.rt.realUp.complete(r.Context(), remoteIPOf(r), contextedMessage)
 	if err != nil {
