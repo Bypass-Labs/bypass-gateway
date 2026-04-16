@@ -298,8 +298,8 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		ssStore:   ssStore,
 		logger:    logger,
 		fakeAddr:  fakeLLMAddr,
-		realUp:    realUp,
-		mode:      modeScripted,
+		realUp: realUp,
+		mode:   modeLive,
 		demoDB:    ddb,
 		roleMgr:   roleMgr,
 	}, nil
