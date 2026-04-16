@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -184,6 +185,171 @@ func (r *realUpstream) complete(ctx context.Context, remoteIP, prompt string) (s
 	return text, nil
 }
 
+// toolAuthzResult is what the caller's authorization callback returns
+// for each tool_use block in Claude's response.
+type toolAuthzResult struct {
+	Allowed    bool
+	ReasonCode string
+	ToolName   string
+}
+
+// toolAuthzFn is called for each tool_use block in the response. It
+// returns true if the call is permitted. When false, reasonCode is
+// surfaced to Claude as an is_error tool_result.
+type toolAuthzFn func(toolName string, args map[string]any) toolAuthzResult
+
+// toolExecFn runs an authorized tool call and returns the result text.
+type toolExecFn func(ctx context.Context, toolName, argsJSON string) (string, error)
+
+// toolCallEvent is emitted for each tool_use block so the caller can
+// record it as a pipeline stage.
+type toolCallEvent struct {
+	ToolName   string
+	Allowed    bool
+	ReasonCode string
+	Result     string
+	Err        error
+}
+
+const maxToolIterations = 5
+
+// completeWithTools runs the Anthropic Messages API with tools enabled.
+// After each response, tool_use blocks are passed through the authzFn
+// (firewall intercept): allowed → execFn runs real SQL → result sent
+// back to Claude; denied → is_error tool_result with the reason code.
+// The loop terminates when Claude responds with no tool_use blocks or
+// after maxToolIterations.
+func (r *realUpstream) completeWithTools(
+	ctx context.Context,
+	remoteIP, prompt string,
+	tools []anthropicTool,
+	authzFn toolAuthzFn,
+	execFn toolExecFn,
+) (string, []toolCallEvent, error) {
+	if !r.rateLimiter.allow(remoteIP) {
+		return "", nil, errRateLimited
+	}
+	if !r.budget.hasHeadroom() {
+		return "", nil, errBudgetExhausted
+	}
+
+	messages := []anthropicMessage{
+		{Role: "user", Content: prompt},
+	}
+	system := "You are Acme Fintech's internal assistant. You have access to " +
+		"the tools listed below. Use them to answer the employee's request " +
+		"with real data. If a tool call is denied, explain the denial to the " +
+		"user — do not retry the same tool. Be concise."
+
+	var allEvents []toolCallEvent
+
+	for iter := 0; iter < maxToolIterations; iter++ {
+		body := anthropicRequest{
+			Model:     anthropicModel,
+			MaxTokens: r.maxOutTokens,
+			System:    system,
+			Messages:  messages,
+			Tools:     tools,
+		}
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return "", allEvents, fmt.Errorf("realUpstream: marshal: %w", err)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.endpoint, bytes.NewReader(raw))
+		if err != nil {
+			return "", allEvents, fmt.Errorf("realUpstream: new request: %w", err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("x-api-key", r.apiKey)
+		req.Header.Set("anthropic-version", "2023-06-01")
+
+		resp, err := r.httpClient.Do(req)
+		if err != nil {
+			return "", allEvents, fmt.Errorf("realUpstream: http: %w", err)
+		}
+		respBody, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			return "", allEvents, fmt.Errorf("realUpstream: read: %w", err)
+		}
+		if resp.StatusCode >= 400 {
+			return "", allEvents, fmt.Errorf("realUpstream: status %d: %s", resp.StatusCode, truncate(string(respBody), 200))
+		}
+		var parsed anthropicResponse
+		if err := json.Unmarshal(respBody, &parsed); err != nil {
+			return "", allEvents, fmt.Errorf("realUpstream: decode: %w", err)
+		}
+		r.budget.charge(usageCostUSD(parsed.Usage.InputTokens, parsed.Usage.OutputTokens))
+
+		// Collect text blocks and tool_use blocks from the response.
+		var textParts []string
+		var toolUses []anthropicContentBlock
+		for _, block := range parsed.Content {
+			switch block.Type {
+			case "text":
+				textParts = append(textParts, block.Text)
+			case "tool_use":
+				toolUses = append(toolUses, block)
+			}
+		}
+
+		if len(toolUses) == 0 || parsed.StopReason == "end_turn" {
+			return strings.Join(textParts, "\n"), allEvents, nil
+		}
+
+		// Append the assistant's response (including tool_use blocks) to
+		// the conversation so the next iteration has full context.
+		messages = append(messages, anthropicMessage{
+			Role:    "assistant",
+			Content: parsed.Content,
+		})
+
+		// Process each tool_use: authorize → execute or deny. Tool names
+		// from Claude use the underscore form (ticket_read); map back to
+		// the catalog's dot form (ticket.read) for policy evaluation.
+		var toolResults []anthropicContentBlock
+		for _, tu := range toolUses {
+			catalogName := anthropicNameToToolName(tu.Name)
+			argsJSON, _ := json.Marshal(tu.Input)
+			authz := authzFn(catalogName, tu.Input)
+			evt := toolCallEvent{ToolName: catalogName, Allowed: authz.Allowed, ReasonCode: authz.ReasonCode}
+
+			if !authz.Allowed {
+				toolResults = append(toolResults, anthropicContentBlock{
+					Type:      "tool_result",
+					ToolUseID: tu.ID,
+					Content:   fmt.Sprintf("ACCESS DENIED: your role cannot call %s (reason: %s)", catalogName, authz.ReasonCode),
+					IsError:   true,
+				})
+				allEvents = append(allEvents, evt)
+				continue
+			}
+
+			result, execErr := execFn(ctx, catalogName, string(argsJSON))
+			if execErr != nil {
+				evt.Err = execErr
+				result = fmt.Sprintf("[tool error: %s]", execErr.Error())
+			}
+			evt.Result = truncate(result, 500)
+			allEvents = append(allEvents, evt)
+
+			toolResults = append(toolResults, anthropicContentBlock{
+				Type:      "tool_result",
+				ToolUseID: tu.ID,
+				Content:   result,
+			})
+		}
+
+		// Send the tool_results back to Claude in a user message.
+		messages = append(messages, anthropicMessage{
+			Role:    "user",
+			Content: toolResults,
+		})
+	}
+
+	return "[max tool iterations reached]", allEvents, nil
+}
+
 // snapshot returns a read-only view of budget + rate limiter state for
 // the /api/upstream-mode endpoint.
 func (r *realUpstream) snapshot(remoteIP string) upstreamStatus {
@@ -211,23 +377,44 @@ type anthropicRequest struct {
 	MaxTokens int                `json:"max_tokens"`
 	System    string             `json:"system,omitempty"`
 	Messages  []anthropicMessage `json:"messages"`
+	Tools     []anthropicTool    `json:"tools,omitempty"`
 }
 
+// anthropicMessage carries content as either a plain string (for
+// simple user/assistant text) or a slice of content blocks (for
+// tool_result messages). The Content field uses `any` so json.Marshal
+// handles both shapes.
 type anthropicMessage struct {
 	Role    string `json:"role"`
-	Content string `json:"content"`
+	Content any    `json:"content"` // string or []anthropicContentBlock
+}
+
+type anthropicTool struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"input_schema"`
+}
+
+// anthropicContentBlock is a union type for response content blocks
+// (text, tool_use) and request content blocks (tool_result).
+type anthropicContentBlock struct {
+	Type      string         `json:"type"`
+	Text      string         `json:"text,omitempty"`
+	ID        string         `json:"id,omitempty"`
+	Name      string         `json:"name,omitempty"`
+	Input     map[string]any `json:"input,omitempty"`
+	ToolUseID string         `json:"tool_use_id,omitempty"`
+	Content   string         `json:"content,omitempty"`
+	IsError   bool           `json:"is_error,omitempty"`
 }
 
 type anthropicResponse struct {
-	ID      string `json:"id"`
-	Type    string `json:"type"`
-	Role    string `json:"role"`
-	Model   string `json:"model"`
-	Content []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"content"`
-	StopReason string `json:"stop_reason"`
+	ID         string                  `json:"id"`
+	Type       string                  `json:"type"`
+	Role       string                  `json:"role"`
+	Model      string                  `json:"model"`
+	Content    []anthropicContentBlock `json:"content"`
+	StopReason string                  `json:"stop_reason"`
 	Usage      struct {
 		InputTokens  int `json:"input_tokens"`
 		OutputTokens int `json:"output_tokens"`

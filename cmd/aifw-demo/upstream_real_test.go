@@ -53,10 +53,9 @@ func newStubAnthropic(t *testing.T, inTokens, outTokens int, text string) (*http
 			Role:  "assistant",
 			Model: anthropicModel,
 		}
-		resp.Content = append(resp.Content, struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		}{Type: "text", Text: text})
+		resp.Content = append(resp.Content, anthropicContentBlock{
+			Type: "text", Text: text,
+		})
 		resp.Usage.InputTokens = inTokens
 		resp.Usage.OutputTokens = outTokens
 		w.Header().Set("Content-Type", "application/json")

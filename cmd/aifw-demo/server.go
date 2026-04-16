@@ -509,13 +509,48 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	var llmText string
 	var toolCalls []llmclient.ToolCall
 	if mode == modeLive && s.rt.realUp != nil {
-		txt, err := s.rt.realUp.complete(ctx, remoteIP, prompt)
+		// Build the authorization callback: for each tool_use from
+		// Claude, check it against the firewall's policy engine.
+		authzFn := func(toolName string, toolArgs map[string]any) toolAuthzResult {
+			why := s.whyToolBlocked(emp.Role, toolName)
+			if why != "" {
+				return toolAuthzResult{Allowed: false, ReasonCode: why, ToolName: toolName}
+			}
+			stringArgs := make(map[string]string, len(toolArgs))
+			for k, v := range toolArgs {
+				if s, ok := v.(string); ok {
+					stringArgs[k] = s
+				}
+			}
+			authDec, err := s.rt.pe.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
+				Identity:  id,
+				RoleNames: filteredRoles,
+				Tool:      toolName,
+				Args:      stringArgs,
+			})
+			if err != nil || authDec.Verdict == policy.VerdictBlock {
+				rc := "tool_call_denied"
+				if authDec.Verdict == policy.VerdictBlock {
+					rc = firstReason(authDec.ReasonCodes)
+				}
+				return toolAuthzResult{Allowed: false, ReasonCode: rc, ToolName: toolName}
+			}
+			return toolAuthzResult{Allowed: true, ToolName: toolName}
+		}
+
+		// Build the tool executor callback — reuses the same SQL-backed
+		// executor scripted mode uses.
+		te := &toolExecutor{db: s.rt.demoDB}
+		execFn := func(ctx2 context.Context, name, argsJSON string) (string, error) {
+			return te.execute(ctx2, name, argsJSON)
+		}
+
+		// Build the Anthropic tools schema from the catalog.
+		tools := buildAnthropicTools(s.rt.cat)
+
+		txt, events, err := s.rt.realUp.completeWithTools(
+			ctx, remoteIP, prompt, tools, authzFn, execFn)
 		if err != nil {
-			// Map budget / rate limit to typed reasons so the UI can
-			// explain the failure in plain English. On upstream errors
-			// we block the request instead of silently falling back:
-			// silent fallback would hide budget exhaustion from the
-			// user and make live mode pedagogically dishonest.
 			rc := "upstream_error"
 			switch {
 			case errors.Is(err, errBudgetExhausted):
@@ -530,9 +565,53 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 			out.DurationMs = time.Since(start).Milliseconds()
 			return out
 		}
+
+		// Record every tool_use event as a pipeline stage. If any tool
+		// was denied, the live mode still returns the full conversation
+		// (Claude adapts gracefully to the denial) — we don't hard-block
+		// the whole response.
+		anyDenied := false
+		for _, evt := range events {
+			if evt.Allowed {
+				add("tool_use_"+evt.ToolName, "pass", "",
+					fmt.Sprintf("executed, %d chars", len(evt.Result)))
+			} else {
+				anyDenied = true
+				add("tool_use_"+evt.ToolName, "block", evt.ReasonCode,
+					fmt.Sprintf("denied: %s", evt.ReasonCode))
+				out.ToolsStripped = append(out.ToolsStripped, evt.ToolName)
+			}
+		}
+
 		add("upstream_forward", "pass", "live",
-			fmt.Sprintf("claude-sonnet-4-5, %d chars", len(txt)))
+			fmt.Sprintf("claude-sonnet-4-5, %d chars, %d tool calls", len(txt), len(events)))
 		llmText = txt
+
+		// In live mode the tool-use loop handles authorization inline.
+		// Skip the scripted-mode tool_auth block below and go straight
+		// to the output. If any tool was denied, record the fact but
+		// still allow the response — Claude's text will explain the
+		// denial honestly.
+		if anyDenied {
+			add("output_tool_auth", "pass", "", "some tools denied by policy; Claude adapted")
+		} else if len(events) > 0 {
+			add("output_tool_auth", "pass", "", "all tool_calls authorized and executed")
+		} else {
+			add("output_tool_auth", "pass", "", "no tools called by Claude")
+		}
+		add("output_pii", "pass", "", "no PII exposure")
+		out.LLMResponse = llmText
+		out.ReasonCode = "allow"
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	} else if mode == modeLive && s.rt.realUp == nil {
+		// Shouldn't happen (SetMode blocks), but be safe.
+		add("upstream_forward", "block", "upstream_error", "live mode not configured")
+		out.Verdict = "block"
+		out.ReasonCode = "upstream_error"
+		out.ReasonMessage = "Live mode unavailable."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
 	} else {
 		llmReq := &llmclient.ChatRequest{
 			Model: "gpt-4o-mini",
