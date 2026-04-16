@@ -218,8 +218,10 @@ function getSelectedChips(containerId) {
 function transitionToChat() {
   const hero = document.getElementById("ai-hero");
   const suggestions = document.getElementById("ai-suggestions");
+  const inputWrapper = document.querySelector(".ai-input-wrapper");
   if (hero) hero.style.display = "none";
   if (suggestions) suggestions.style.display = "none";
+  if (inputWrapper) inputWrapper.classList.add("ai-input-fixed");
 }
 
 function quickSuggest(btn) {

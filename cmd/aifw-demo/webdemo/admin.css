@@ -295,16 +295,15 @@ textarea.input { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px
   line-height: 1.6;
 }
 
-/* Chat container */
+/* Chat container — full width, scrollable, leaves room for fixed input */
 .ai-chat-container {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 0 20px;
+  max-width: 100%;
+  padding: 0 24px 160px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-height: 50vh;
   overflow-y: auto;
+  flex: 1;
 }
 .ai-chat-container:empty { display: none; }
 
@@ -322,13 +321,13 @@ textarea.input { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px
   background: rgba(99,102,241,0.1);
   border: 1px solid rgba(99,102,241,0.15);
   margin-left: auto;
-  max-width: 80%;
+  max-width: 70%;
   border-bottom-right-radius: 4px;
 }
 .ai-msg-assistant {
   background: rgba(255,255,255,0.03);
   border: 1px solid rgba(255,255,255,0.06);
-  max-width: 90%;
+  max-width: 100%;
   border-bottom-left-radius: 4px;
 }
 .ai-msg-assistant pre {
@@ -388,13 +387,26 @@ textarea.input { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px
 }
 .ai-apply-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(99,102,241,0.3); }
 
-/* Input area — centered, clean */
+/* Input area — sticks to bottom once chat starts */
 .ai-input-wrapper {
-  max-width: 680px;
+  max-width: 800px;
   margin: 24px auto 0;
-  padding: 0 20px;
+  padding: 0 24px;
+}
+.ai-input-wrapper.ai-input-fixed {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 16px 24px 20px;
+  background: linear-gradient(to top, #0a0e1a 60%, transparent);
+  z-index: 20;
 }
 .ai-input-box {
+  max-width: 800px;
+  margin: 0 auto;
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 16px;
