@@ -323,8 +323,9 @@ function applyAISuggestion(btn) {
     return;
   }
   try {
-    const dto = JSON.parse(codeText);
-    if (!dto.name) dto.name = "";
+    const raw = JSON.parse(codeText);
+    // Normalize field names — the AI may use variations.
+    const dto = normalizeRoleDTO(raw);
     switchTab("roles");
     // Pre-fill the form.
     editingRole = null;
@@ -354,6 +355,32 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendAIMessage(); }
   });
 });
+
+// --- Normalize AI-generated role JSON ---
+function normalizeRoleDTO(raw) {
+  const dto = {};
+  // Name
+  dto.name = raw.name || raw.role_name || raw.role || "";
+  // Sensitive
+  dto.sensitive = raw.sensitive || false;
+  // Tools
+  dto.tools_allow = raw.tools_allow || raw.granted_tools || raw.allowed_tools || raw.tools || [];
+  dto.tools_deny = raw.tools_deny || raw.denied_tools || raw.blocked_tools || raw.forbidden_tools || [];
+  // Scopes
+  dto.scopes_allow = raw.scopes_allow || raw.granted_scopes || raw.allowed_scopes || raw.scopes || [];
+  dto.scopes_deny = raw.scopes_deny || raw.denied_scopes || raw.blocked_scopes || raw.forbidden_scopes || [];
+  // Topics
+  dto.topics_deny = raw.topics_deny || raw.denied_topics || raw.blocked_topics || raw.forbidden_topics || [];
+  // Models
+  dto.models_allow = raw.models_allow || raw.allowed_models || raw.models || ["gpt-4o-mini"];
+  // Budgets
+  dto.tokens_per_day = raw.tokens_per_day || raw.daily_tokens || raw.token_budget || 50000;
+  dto.requests_per_minute = raw.requests_per_minute || raw.rpm || raw.rate_limit || 30;
+  // Policy
+  dto.pii_policy = raw.pii_policy || raw.pii || "redact";
+  dto.mode = raw.mode || "block";
+  return dto;
+}
 
 // --- Helpers ---
 function esc(s) {

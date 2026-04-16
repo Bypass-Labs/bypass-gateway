@@ -413,7 +413,30 @@ Be specific about WHY each tool is allowed or denied. Think about what data this
 	// completeWithTools or build a one-off call. For simplicity, we'll
 	// prepend the context to the user message.
 	_ = systemPrompt
-	contextedMessage := fmt.Sprintf("CONTEXT — Available catalog:\n%s\n\nUSER REQUEST:\n%s\n\nRespond with an explanation and a JSON role configuration block.", string(catJSON), req.Message)
+	contextedMessage := fmt.Sprintf(`You are an AI Gateway role configuration assistant. You help administrators create roles.
+
+AVAILABLE CATALOG:
+%s
+
+IMPORTANT: You MUST respond with a JSON block using EXACTLY these field names:
+{
+  "name": "snake_case_role_name",
+  "sensitive": false,
+  "tools_allow": ["tool.name"],
+  "tools_deny": ["tool.name"],
+  "scopes_allow": ["scope:pattern:*"],
+  "scopes_deny": ["scope:pattern:*"],
+  "topics_deny": ["topic_id"],
+  "models_allow": ["gpt-4o-mini"],
+  "tokens_per_day": 50000,
+  "requests_per_minute": 30,
+  "pii_policy": "redact",
+  "mode": "block"
+}
+
+Only use tool names and topic IDs from the catalog above. Default to least-privilege — deny unless there's a clear reason to allow. Explain your reasoning briefly before the JSON block.
+
+USER REQUEST: %s`, string(catJSON), req.Message)
 
 	txt, err = s.rt.realUp.complete(r.Context(), remoteIPOf(r), contextedMessage)
 	if err != nil {
