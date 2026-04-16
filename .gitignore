@@ -34,3 +34,4 @@ coverage.html
 /tmp/
 *.db
 *.sqlite
+*.png
