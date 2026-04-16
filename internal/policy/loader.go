@@ -36,6 +36,13 @@ type LoadWarning struct {
 	Message string
 }
 
+// RolesSlice returns a copy of the internal roles slice.
+func (rs *RoleSet) RolesSlice() []Role {
+	out := make([]Role, len(rs.roles))
+	copy(out, rs.roles)
+	return out
+}
+
 // Warnings returns the non-fatal load-time diagnostics.
 func (rs *RoleSet) Warnings() []LoadWarning {
 	out := make([]LoadWarning, len(rs.loadWarnings))

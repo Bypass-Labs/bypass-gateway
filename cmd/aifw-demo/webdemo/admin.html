@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Gateway — Role Management</title>
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+
+<header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800/80">
+  <div class="max-w-6xl mx-auto px-6 py-3 flex items-center gap-6">
+    <a href="/" class="flex items-center gap-3 shrink-0">
+      <span class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-sm font-bold">AG</span>
+      <span class="text-sm font-semibold">AI Gateway</span>
+    </a>
+    <span class="text-slate-500 text-xs">/</span>
+    <span class="text-sm font-semibold text-indigo-300">Role Management</span>
+    <a href="/" class="ml-auto text-xs text-slate-400 hover:text-white transition">&larr; Back to demo</a>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-6">
+
+  <!-- Tab bar -->
+  <div class="flex gap-2 mb-6">
+    <button id="tab-roles" class="tab-btn tab-active" onclick="switchTab('roles')">Roles</button>
+    <button id="tab-ai" class="tab-btn" onclick="switchTab('ai')">AI Role Assistant</button>
+  </div>
+
+  <!-- Roles panel -->
+  <div id="panel-roles">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-bold">Configured Roles</h2>
+      <div class="flex gap-2">
+        <button onclick="openCreateRole()" class="btn btn-primary">+ New Role</button>
+        <button onclick="resetRoles()" class="btn btn-secondary">Reset to Defaults</button>
+      </div>
+    </div>
+    <div id="role-list" class="grid gap-3">
+      <div class="text-slate-500 text-sm py-8 text-center">Loading roles...</div>
+    </div>
+  </div>
+
+  <!-- AI Assistant panel -->
+  <div id="panel-ai" class="hidden">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-bold">AI Role Assistant</h2>
+      <span class="text-xs text-slate-500">Powered by Claude Sonnet</span>
+    </div>
+    <p class="text-sm text-slate-400 mb-4">
+      Describe the role you need in plain English. The AI will suggest a configuration
+      based on your catalog. You can then review, edit, and save it.
+    </p>
+    <div id="ai-chat" class="space-y-3 mb-4 max-h-[400px] overflow-y-auto"></div>
+    <div class="flex gap-2">
+      <input id="ai-input" type="text" placeholder="e.g. I need a role for a marketing intern who can read campaign data but not customer PII..."
+             class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-sm focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 outline-none">
+      <button id="ai-send" onclick="sendAIMessage()" class="btn btn-primary">Ask AI</button>
+    </div>
+  </div>
+
+  <!-- Role editor modal -->
+  <div id="role-modal" class="modal hidden">
+    <div class="modal-backdrop" onclick="closeModal()"></div>
+    <div class="modal-content">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modal-title" class="text-lg font-bold">Create Role</h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <form id="role-form" onsubmit="saveRole(event)">
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="label">Role Name</label>
+            <input id="f-name" type="text" class="input" placeholder="e.g. marketing_intern" required>
+          </div>
+          <div>
+            <label class="label">Sensitive</label>
+            <select id="f-sensitive" class="input">
+              <option value="false">No</option>
+              <option value="true">Yes</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <label class="label">Tools — Allow</label>
+          <div id="f-tools-allow" class="chip-grid"></div>
+        </div>
+        <div class="mt-3">
+          <label class="label">Tools — Deny</label>
+          <div id="f-tools-deny" class="chip-grid"></div>
+        </div>
+
+        <div class="mt-4">
+          <label class="label">Data Scopes — Allow</label>
+          <textarea id="f-scopes-allow" class="input" rows="2" placeholder="one pattern per line, e.g. kb:*"></textarea>
+        </div>
+        <div class="mt-3">
+          <label class="label">Data Scopes — Deny</label>
+          <textarea id="f-scopes-deny" class="input" rows="2" placeholder="one pattern per line, e.g. payroll:*"></textarea>
+        </div>
+
+        <div class="mt-4">
+          <label class="label">Topics — Deny</label>
+          <div id="f-topics-deny" class="chip-grid"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 mt-4">
+          <div>
+            <label class="label">Models — Allow</label>
+            <div id="f-models-allow" class="chip-grid"></div>
+          </div>
+          <div>
+            <label class="label">PII Policy</label>
+            <select id="f-pii" class="input">
+              <option value="redact">Redact</option>
+              <option value="log">Log</option>
+              <option value="block">Block</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 mt-4">
+          <div>
+            <label class="label">Tokens / Day</label>
+            <input id="f-tokens" type="number" class="input" value="50000">
+          </div>
+          <div>
+            <label class="label">Requests / Minute</label>
+            <input id="f-rpm" type="number" class="input" value="30">
+          </div>
+        </div>
+
+        <div class="flex gap-2 mt-6 justify-end">
+          <button type="button" onclick="closeModal()" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-save">Save & Apply</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+</main>
+
+<div id="toast-host" class="fixed bottom-4 right-4 space-y-2 z-50"></div>
+
+<script src="/static/admin.js"></script>
+</body>
+</html>

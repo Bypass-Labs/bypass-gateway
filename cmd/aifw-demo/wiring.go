@@ -50,6 +50,9 @@ type demoRuntime struct {
 	// Slice 8 — optional Postgres demo database. If nil, tools fall
 	// back to the Phase 2 fixture-only path (canned YAML summaries).
 	demoDB *demoDB
+
+	// Slice 8.4 — role manager with OPA evaluator for the admin UI.
+	roleMgr *roleManager
 }
 
 // Mode returns the current upstream mode (scripted | live). Safe for
@@ -215,6 +218,29 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		return nil, fmt.Errorf("proxy new: %w", err)
 	}
 
+	// Slice 8.4 — role manager with OPA. Read the raw YAML for reset
+	// capability, build the initial OPA evaluator alongside the Go engine.
+	rolesPath := filepath.Join(configsDir, "roles.yaml")
+	seedYAML, err := os.ReadFile(rolesPath)
+	if err != nil {
+		return nil, fmt.Errorf("roles read: %w", err)
+	}
+	opaData, err := policy.GenerateOPADataFromRoleSet(rs)
+	if err != nil {
+		return nil, fmt.Errorf("opa gen: %w", err)
+	}
+	opaEval, err := policy.CompileOPA(ctx, opaData)
+	if err != nil {
+		return nil, fmt.Errorf("opa compile: %w", err)
+	}
+	roleMgr := &roleManager{
+		roles:    rs.RolesSlice(),
+		pe:       pe,
+		opa:      opaEval,
+		cat:      cat,
+		seedYAML: seedYAML,
+	}
+
 	// Employees.
 	emps, err := loadEmployees(filepath.Join(configsDir, "employees.yaml"))
 	if err != nil {
@@ -275,6 +301,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		realUp:    realUp,
 		mode:      modeScripted,
 		demoDB:    ddb,
+		roleMgr:   roleMgr,
 	}, nil
 }
 

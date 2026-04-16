@@ -1,0 +1,329 @@
+// Admin UI — Role Management Console
+// Two modes: Technical (manual CRUD) + AI Assistant (chat-based role config)
+
+let roles = [];
+let catalog = { tools: [], scopes: [], topics: [], models: [] };
+let editingRole = null; // null = create, string = edit
+
+// --- Init ---
+async function init() {
+  try {
+    const [r, c] = await Promise.all([
+      fetchJSON("/api/admin/roles"),
+      fetchJSON("/api/admin/catalog"),
+    ]);
+    roles = r;
+    catalog = c;
+    renderRoles();
+  } catch (e) {
+    showToast("Failed to load: " + e.message, "error");
+  }
+}
+
+async function fetchJSON(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) {
+    const txt = await r.text();
+    throw new Error(txt || r.statusText);
+  }
+  return r.json();
+}
+
+// --- Tab switching ---
+function switchTab(tab) {
+  document.getElementById("panel-roles").classList.toggle("hidden", tab !== "roles");
+  document.getElementById("panel-ai").classList.toggle("hidden", tab !== "ai");
+  document.getElementById("tab-roles").classList.toggle("tab-active", tab === "roles");
+  document.getElementById("tab-ai").classList.toggle("tab-active", tab === "ai");
+}
+
+// --- Role list ---
+function renderRoles() {
+  const list = document.getElementById("role-list");
+  if (roles.length === 0) {
+    list.innerHTML = '<div class="text-slate-500 text-sm py-8 text-center">No roles configured.</div>';
+    return;
+  }
+  list.innerHTML = roles.map(r => {
+    const allowCount = (r.tools_allow || []).length;
+    const denyCount = (r.tools_deny || []).length;
+    const scopeCount = (r.scopes_allow || []).length;
+    const topicDenyCount = (r.topics_deny || []).length;
+    const badges = [];
+    if (r.sensitive) badges.push('<span class="badge badge-sensitive">Sensitive</span>');
+    (r.tools_allow || []).slice(0, 4).forEach(t =>
+      badges.push('<span class="badge badge-allow">' + esc(t) + '</span>'));
+    if (allowCount > 4) badges.push('<span class="badge badge-allow">+' + (allowCount - 4) + ' more</span>');
+    (r.tools_deny || []).slice(0, 3).forEach(t =>
+      badges.push('<span class="badge badge-deny">&#10005; ' + esc(t) + '</span>'));
+    if (denyCount > 3) badges.push('<span class="badge badge-deny">+' + (denyCount - 3) + ' more</span>');
+
+    return `
+      <div class="role-card" onclick="editRole('${esc(r.name)}')">
+        <div class="flex items-center justify-between">
+          <div class="role-name">${esc(r.name)}</div>
+          <div class="flex gap-2">
+            <button class="btn btn-sm btn-secondary" onclick="event.stopPropagation(); editRole('${esc(r.name)}')">Edit</button>
+            <button class="btn btn-sm btn-danger" onclick="event.stopPropagation(); deleteRole('${esc(r.name)}')">Delete</button>
+          </div>
+        </div>
+        <div class="role-meta">
+          <span class="role-stat"><strong>${allowCount}</strong> tools allowed</span>
+          <span class="role-stat"><strong>${denyCount}</strong> denied</span>
+          <span class="role-stat"><strong>${scopeCount}</strong> scopes</span>
+          <span class="role-stat"><strong>${topicDenyCount}</strong> topics denied</span>
+          <span class="role-stat"><strong>${r.tokens_per_day?.toLocaleString() || 0}</strong> tokens/day</span>
+        </div>
+        <div class="role-badges">${badges.join("")}</div>
+      </div>`;
+  }).join("");
+}
+
+// --- CRUD ---
+function openCreateRole() {
+  editingRole = null;
+  document.getElementById("modal-title").textContent = "Create Role";
+  document.getElementById("f-name").value = "";
+  document.getElementById("f-name").disabled = false;
+  document.getElementById("f-sensitive").value = "false";
+  document.getElementById("f-scopes-allow").value = "";
+  document.getElementById("f-scopes-deny").value = "";
+  document.getElementById("f-pii").value = "redact";
+  document.getElementById("f-tokens").value = "50000";
+  document.getElementById("f-rpm").value = "30";
+  renderChips("f-tools-allow", catalog.tools.map(t => t.name), []);
+  renderChips("f-tools-deny", catalog.tools.map(t => t.name), [], true);
+  renderChips("f-topics-deny", catalog.topics.map(t => t.id), [], true);
+  renderChips("f-models-allow", catalog.models, ["gpt-4o-mini"]);
+  document.getElementById("role-modal").classList.remove("hidden");
+}
+
+function editRole(name) {
+  const r = roles.find(x => x.name === name);
+  if (!r) return;
+  editingRole = name;
+  document.getElementById("modal-title").textContent = "Edit Role: " + name;
+  document.getElementById("f-name").value = name;
+  document.getElementById("f-name").disabled = true;
+  document.getElementById("f-sensitive").value = String(r.sensitive);
+  document.getElementById("f-scopes-allow").value = (r.scopes_allow || []).join("\n");
+  document.getElementById("f-scopes-deny").value = (r.scopes_deny || []).join("\n");
+  document.getElementById("f-pii").value = r.pii_policy || "redact";
+  document.getElementById("f-tokens").value = r.tokens_per_day || 50000;
+  document.getElementById("f-rpm").value = r.requests_per_minute || 30;
+  renderChips("f-tools-allow", catalog.tools.map(t => t.name), r.tools_allow || []);
+  renderChips("f-tools-deny", catalog.tools.map(t => t.name), r.tools_deny || [], true);
+  renderChips("f-topics-deny", catalog.topics.map(t => t.id), r.topics_deny || [], true);
+  renderChips("f-models-allow", catalog.models, r.models_allow || []);
+  document.getElementById("role-modal").classList.remove("hidden");
+}
+
+function closeModal() {
+  document.getElementById("role-modal").classList.add("hidden");
+}
+
+async function saveRole(e) {
+  e.preventDefault();
+  const dto = {
+    name: document.getElementById("f-name").value.trim(),
+    sensitive: document.getElementById("f-sensitive").value === "true",
+    tools_allow: getSelectedChips("f-tools-allow"),
+    tools_deny: getSelectedChips("f-tools-deny"),
+    scopes_allow: document.getElementById("f-scopes-allow").value.split("\n").map(s => s.trim()).filter(Boolean),
+    scopes_deny: document.getElementById("f-scopes-deny").value.split("\n").map(s => s.trim()).filter(Boolean),
+    topics_deny: getSelectedChips("f-topics-deny"),
+    models_allow: getSelectedChips("f-models-allow"),
+    tokens_per_day: parseInt(document.getElementById("f-tokens").value) || 50000,
+    requests_per_minute: parseInt(document.getElementById("f-rpm").value) || 30,
+    pii_policy: document.getElementById("f-pii").value,
+    mode: "block",
+  };
+
+  try {
+    if (editingRole) {
+      await fetchJSON("/api/admin/roles/" + editingRole, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dto),
+      });
+      showToast("Role '" + dto.name + "' updated. OPA policy reloaded.", "ok");
+    } else {
+      await fetchJSON("/api/admin/roles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dto),
+      });
+      showToast("Role '" + dto.name + "' created. OPA policy reloaded.", "ok");
+    }
+    closeModal();
+    roles = await fetchJSON("/api/admin/roles");
+    renderRoles();
+  } catch (e) {
+    showToast("Save failed: " + e.message, "error");
+  }
+}
+
+async function deleteRole(name) {
+  if (!confirm("Delete role '" + name + "'? This takes effect immediately.")) return;
+  try {
+    await fetchJSON("/api/admin/roles/" + name, { method: "DELETE" });
+    showToast("Role '" + name + "' deleted.", "ok");
+    roles = await fetchJSON("/api/admin/roles");
+    renderRoles();
+  } catch (e) {
+    showToast("Delete failed: " + e.message, "error");
+  }
+}
+
+async function resetRoles() {
+  if (!confirm("Reset all roles to seed defaults? All custom roles will be lost.")) return;
+  try {
+    await fetchJSON("/api/admin/reset", { method: "POST" });
+    showToast("Roles reset to seed defaults.", "ok");
+    roles = await fetchJSON("/api/admin/roles");
+    renderRoles();
+  } catch (e) {
+    showToast("Reset failed: " + e.message, "error");
+  }
+}
+
+// --- Chip selector ---
+function renderChips(containerId, allItems, selected, isDeny) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = allItems.map(item => {
+    const sel = selected.includes(item);
+    const cls = sel ? (isDeny ? "chip selected-deny" : "chip selected") : "chip";
+    return `<span class="${cls}" data-value="${esc(item)}" onclick="toggleChip(this, ${isDeny || false})">${esc(item)}</span>`;
+  }).join("");
+}
+
+function toggleChip(el, isDeny) {
+  if (isDeny) {
+    el.classList.toggle("selected-deny");
+  } else {
+    el.classList.toggle("selected");
+  }
+}
+
+function getSelectedChips(containerId) {
+  const container = document.getElementById(containerId);
+  const chips = container.querySelectorAll(".selected, .selected-deny");
+  return Array.from(chips).map(c => c.dataset.value);
+}
+
+// --- AI Assistant ---
+async function sendAIMessage() {
+  const input = document.getElementById("ai-input");
+  const msg = input.value.trim();
+  if (!msg) return;
+
+  input.value = "";
+  addChatMessage("user", msg);
+
+  const typing = addTypingIndicator();
+
+  try {
+    const data = await fetchJSON("/api/admin/ai-suggest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: msg }),
+    });
+    typing.remove();
+    addChatMessage("assistant", data.suggestion);
+  } catch (e) {
+    typing.remove();
+    addChatMessage("assistant", "Error: " + e.message);
+  }
+}
+
+function addChatMessage(role, text) {
+  const chat = document.getElementById("ai-chat");
+  const div = document.createElement("div");
+  div.className = "ai-msg ai-msg-" + role;
+
+  if (role === "assistant") {
+    // Parse markdown-lite: code blocks and bold
+    let html = esc(text)
+      .replace(/```json\n?([\s\S]*?)```/g, (_, code) => {
+        return '<pre><code>' + code + '</code></pre>' +
+          '<button class="ai-apply-btn" onclick="applyAISuggestion(this)">Apply this configuration</button>';
+      })
+      .replace(/```\n?([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\n/g, '<br>');
+    div.innerHTML = html;
+  } else {
+    div.textContent = text;
+  }
+
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function addTypingIndicator() {
+  const chat = document.getElementById("ai-chat");
+  const div = document.createElement("div");
+  div.className = "ai-msg ai-msg-assistant ai-typing";
+  div.innerHTML = "<span></span><span></span><span></span>";
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+function applyAISuggestion(btn) {
+  // Find the <code> block above this button.
+  const pre = btn.previousElementSibling;
+  if (!pre) return;
+  const code = pre.querySelector("code");
+  if (!code) return;
+  try {
+    const dto = JSON.parse(code.textContent);
+    if (!dto.name) { showToast("JSON must include a 'name' field.", "warn"); return; }
+    switchTab("roles");
+    // Pre-fill the form.
+    editingRole = null;
+    document.getElementById("modal-title").textContent = "Create Role (AI-suggested)";
+    document.getElementById("f-name").value = dto.name;
+    document.getElementById("f-name").disabled = false;
+    document.getElementById("f-sensitive").value = String(dto.sensitive || false);
+    document.getElementById("f-scopes-allow").value = (dto.scopes_allow || []).join("\n");
+    document.getElementById("f-scopes-deny").value = (dto.scopes_deny || []).join("\n");
+    document.getElementById("f-pii").value = dto.pii_policy || "redact";
+    document.getElementById("f-tokens").value = dto.tokens_per_day || 50000;
+    document.getElementById("f-rpm").value = dto.requests_per_minute || 30;
+    renderChips("f-tools-allow", catalog.tools.map(t => t.name), dto.tools_allow || []);
+    renderChips("f-tools-deny", catalog.tools.map(t => t.name), dto.tools_deny || [], true);
+    renderChips("f-topics-deny", catalog.topics.map(t => t.id), dto.topics_deny || [], true);
+    renderChips("f-models-allow", catalog.models, dto.models_allow || ["gpt-4o-mini"]);
+    document.getElementById("role-modal").classList.remove("hidden");
+    showToast("AI suggestion loaded into the editor. Review and save.", "ok");
+  } catch (e) {
+    showToast("Could not parse AI suggestion: " + e.message, "error");
+  }
+}
+
+// Enter key sends AI message.
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("ai-input").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendAIMessage(); }
+  });
+});
+
+// --- Helpers ---
+function esc(s) {
+  const d = document.createElement("div");
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function showToast(msg, kind) {
+  const host = document.getElementById("toast-host");
+  const t = document.createElement("div");
+  t.className = "toast toast-" + (kind || "ok");
+  t.textContent = msg;
+  host.appendChild(t);
+  setTimeout(() => t.remove(), 4000);
+}
+
+// --- Boot ---
+init();

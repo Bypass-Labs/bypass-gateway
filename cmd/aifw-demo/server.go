@@ -35,6 +35,15 @@ var appJS []byte
 //go:embed webdemo/style.css
 var styleCSS []byte
 
+//go:embed webdemo/admin.html
+var adminHTML []byte
+
+//go:embed webdemo/admin.js
+var adminJS []byte
+
+//go:embed webdemo/admin.css
+var adminCSS []byte
+
 // demoEmployee mirrors configs/demo/employees.yaml one-to-one.
 type demoEmployee struct {
 	Slug       string `yaml:"slug" json:"slug"`
@@ -138,6 +147,16 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/run", s.handleRun)
 	mux.HandleFunc("/api/reset", s.handleReset)
 	mux.HandleFunc("/api/upstream-mode", s.handleUpstreamMode)
+	mux.HandleFunc("/admin", s.handleAdminPage)
+	mux.HandleFunc("/admin/", s.handleAdminPage)
+	mux.HandleFunc("/static/admin.js", s.handleAdminJS)
+	mux.HandleFunc("/static/admin.css", s.handleAdminCSS)
+	mux.HandleFunc("/api/admin/roles", s.handleAdminRoles)
+	mux.HandleFunc("/api/admin/roles/", s.handleAdminRoles)
+	mux.HandleFunc("/api/admin/reload", s.handleAdminReload)
+	mux.HandleFunc("/api/admin/reset", s.handleAdminReset)
+	mux.HandleFunc("/api/admin/catalog", s.handleAdminCatalog)
+	mux.HandleFunc("/api/admin/ai-suggest", s.handleAdminAISuggest)
 	s.http = &http.Server{
 		Handler:           withCORS(mux),
 		ReadHeaderTimeout: 3 * time.Second,
@@ -187,6 +206,22 @@ func (s *demoServer) handleAppJS(w http.ResponseWriter, r *http.Request) {
 func (s *demoServer) handleStyleCSS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	_, _ = w.Write(styleCSS)
+}
+
+func (s *demoServer) handleAdminPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(adminHTML)
+}
+
+func (s *demoServer) handleAdminJS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	_, _ = w.Write(adminJS)
+}
+
+func (s *demoServer) handleAdminCSS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	_, _ = w.Write(adminCSS)
 }
 
 func (s *demoServer) handleHealthz(w http.ResponseWriter, r *http.Request) {
