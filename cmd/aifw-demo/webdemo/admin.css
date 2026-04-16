@@ -272,6 +272,22 @@ textarea.input { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px
 }
 .ai-apply-btn:hover { transform: translateY(-1px); }
 
+/* --- OPA policy viewer --- */
+.opa-code {
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  padding: 16px;
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #a5b4fc;
+  overflow: auto;
+  max-height: 500px;
+  white-space: pre;
+  tab-size: 2;
+}
+
 /* --- Toast --- */
 .toast {
   padding: 10px 16px;

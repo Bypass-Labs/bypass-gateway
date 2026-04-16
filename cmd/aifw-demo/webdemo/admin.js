@@ -33,8 +33,11 @@ async function fetchJSON(url, opts) {
 function switchTab(tab) {
   document.getElementById("panel-roles").classList.toggle("hidden", tab !== "roles");
   document.getElementById("panel-ai").classList.toggle("hidden", tab !== "ai");
+  document.getElementById("panel-opa").classList.toggle("hidden", tab !== "opa");
   document.getElementById("tab-roles").classList.toggle("tab-active", tab === "roles");
   document.getElementById("tab-ai").classList.toggle("tab-active", tab === "ai");
+  document.getElementById("tab-opa").classList.toggle("tab-active", tab === "opa");
+  if (tab === "opa") loadOPAPolicy();
 }
 
 // --- Role list ---
@@ -242,13 +245,26 @@ function addChatMessage(role, text) {
   div.className = "ai-msg ai-msg-" + role;
 
   if (role === "assistant") {
-    // Parse markdown-lite: code blocks and bold
-    let html = esc(text)
-      .replace(/```json\n?([\s\S]*?)```/g, (_, code) => {
-        return '<pre><code>' + code + '</code></pre>' +
-          '<button class="ai-apply-btn" onclick="applyAISuggestion(this)">Apply this configuration</button>';
-      })
-      .replace(/```\n?([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+    // Extract code blocks BEFORE escaping so JSON stays valid.
+    const codeBlocks = [];
+    let processed = text.replace(/```json\n?([\s\S]*?)```/g, (_, code) => {
+      const idx = codeBlocks.length;
+      codeBlocks.push(code);
+      return "%%CODEBLOCK_" + idx + "%%";
+    });
+    processed = processed.replace(/```\n?([\s\S]*?)```/g, (_, code) => {
+      const idx = codeBlocks.length;
+      codeBlocks.push(code);
+      return "%%CODEBLOCK_" + idx + "%%";
+    });
+    let html = esc(processed);
+    // Restore code blocks with raw (unescaped) content.
+    codeBlocks.forEach((code, idx) => {
+      html = html.replace("%%CODEBLOCK_" + idx + "%%",
+        '<pre><code>' + esc(code) + '</code></pre>' +
+        '<button class="ai-apply-btn" onclick="applyAISuggestion(this)">Apply this configuration</button>');
+    });
+    html = html
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
       .replace(/\n/g, '<br>');
     div.innerHTML = html;
@@ -271,14 +287,27 @@ function addTypingIndicator() {
 }
 
 function applyAISuggestion(btn) {
-  // Find the <code> block above this button.
-  const pre = btn.previousElementSibling;
-  if (!pre) return;
-  const code = pre.querySelector("code");
-  if (!code) return;
+  // Walk up to find the nearest code block — handles varying DOM structures.
+  let codeText = "";
+  const parent = btn.closest(".ai-msg-assistant");
+  if (parent) {
+    const codeEl = parent.querySelector("pre code");
+    if (codeEl) codeText = codeEl.textContent;
+  }
+  if (!codeText) {
+    const pre = btn.previousElementSibling;
+    if (pre) {
+      const code = pre.querySelector("code");
+      if (code) codeText = code.textContent;
+    }
+  }
+  if (!codeText) {
+    showToast("Could not find the JSON configuration block.", "warn");
+    return;
+  }
   try {
-    const dto = JSON.parse(code.textContent);
-    if (!dto.name) { showToast("JSON must include a 'name' field.", "warn"); return; }
+    const dto = JSON.parse(codeText);
+    if (!dto.name) dto.name = "";
     switchTab("roles");
     // Pre-fill the form.
     editingRole = null;
@@ -323,6 +352,19 @@ function showToast(msg, kind) {
   t.textContent = msg;
   host.appendChild(t);
   setTimeout(() => t.remove(), 4000);
+}
+
+// --- OPA Policy viewer ---
+async function loadOPAPolicy() {
+  try {
+    const data = await fetchJSON("/api/admin/opa-policy");
+    document.getElementById("opa-rego").textContent = data.rego_template;
+    document.getElementById("opa-data").textContent = JSON.stringify(data.role_data, null, 2);
+    document.getElementById("opa-meta").textContent =
+      "Engine: " + data.engine + " | Pattern: " + data.pattern + " | Roles: " + data.role_count;
+  } catch (e) {
+    showToast("Failed to load OPA policy: " + e.message, "error");
+  }
 }
 
 // --- Boot ---

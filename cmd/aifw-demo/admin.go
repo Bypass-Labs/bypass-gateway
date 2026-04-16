@@ -326,6 +326,29 @@ func (s *demoServer) handleAdminCatalog(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, 200, buildCatalogDTO(s.rt.cat))
 }
 
+func (s *demoServer) handleAdminOPAPolicy(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	rm := s.rt.roleMgr
+	rm.mu.RLock()
+	defer rm.mu.RUnlock()
+
+	data, err := policy.GenerateOPAData(rm.roles)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"rego_template": policy.RegoTemplate(),
+		"role_data":     json.RawMessage(data),
+		"role_count":    len(rm.roles),
+		"engine":        "Open Policy Agent (OPA)",
+		"pattern":       "data-driven (fixed Rego + JSON data document)",
+	})
+}
+
 func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", 405)

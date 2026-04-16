@@ -157,6 +157,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/admin/reset", s.handleAdminReset)
 	mux.HandleFunc("/api/admin/catalog", s.handleAdminCatalog)
 	mux.HandleFunc("/api/admin/ai-suggest", s.handleAdminAISuggest)
+	mux.HandleFunc("/api/admin/opa-policy", s.handleAdminOPAPolicy)
 	s.http = &http.Server{
 		Handler:           withCORS(mux),
 		ReadHeaderTimeout: 3 * time.Second,
@@ -514,7 +515,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	}
 	if decision.Verdict == policy.VerdictBlock {
 		reason := firstReason(decision.ReasonCodes)
-		add("policy_model", "pass", "", "gpt-4o-mini")
+		add("policy_model", "pass", "", "gpt-4o-mini (OPA evaluated)")
 		add("policy_tool_filter", "pass", "", "no tools declared")
 		if reason == string(policy.ReasonTopicDenied) {
 			add("policy_topic", "block", reason, "topics: "+strings.Join(topicLabels, ","))
@@ -528,7 +529,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		out.DurationMs = time.Since(start).Milliseconds()
 		return out
 	}
-	add("policy_model", "pass", "", "gpt-4o-mini")
+	add("policy_model", "pass", "", "gpt-4o-mini (OPA evaluated)")
 	add("policy_tool_filter", "pass", "", "request has no tools")
 	if len(topicLabels) > 0 {
 		add("policy_topic", "pass", "", "topics: "+strings.Join(topicLabels, ","))
@@ -650,7 +651,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 			return out
 		}
 		if len(events) > 0 {
-			add("output_tool_auth", "pass", "", "all tool_calls authorized and executed")
+			add("output_tool_auth", "pass", "", "all tool_calls authorized and executed (OPA)")
 		} else {
 			add("output_tool_auth", "pass", "", "no tools called by Claude")
 		}
@@ -751,7 +752,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		out.DurationMs = time.Since(start).Milliseconds()
 		return out
 	}
-	add("output_tool_auth", "pass", "", "all tool_calls authorized")
+	add("output_tool_auth", "pass", "", "all tool_calls authorized (OPA)")
 	add("output_pii", "pass", "", "no PII exposure")
 
 	// If the tool executor produced real results from the database,

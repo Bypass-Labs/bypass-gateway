@@ -26,6 +26,7 @@
   <div class="flex gap-2 mb-6">
     <button id="tab-roles" class="tab-btn tab-active" onclick="switchTab('roles')">Roles</button>
     <button id="tab-ai" class="tab-btn" onclick="switchTab('ai')">AI Role Assistant</button>
+    <button id="tab-opa" class="tab-btn" onclick="switchTab('opa')">OPA Policy</button>
   </div>
 
   <!-- Roles panel -->
@@ -58,6 +59,33 @@
              class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-sm focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 outline-none">
       <button id="ai-send" onclick="sendAIMessage()" class="btn btn-primary">Ask AI</button>
     </div>
+  </div>
+
+  <!-- OPA Policy viewer -->
+  <div id="panel-opa" class="hidden">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-bold">OPA Policy Engine</h2>
+      <div class="flex items-center gap-3">
+        <span class="badge badge-allow" style="font-size:12px; padding:4px 12px;">Open Policy Agent</span>
+        <button onclick="loadOPAPolicy()" class="btn btn-secondary btn-sm">Refresh</button>
+      </div>
+    </div>
+    <p class="text-sm text-slate-400 mb-4">
+      This gateway uses <strong>Open Policy Agent (OPA)</strong> for authorization decisions.
+      The Rego rules below are fixed and audited — only the role data document changes when you edit roles.
+      This <em>data-driven policy pattern</em> eliminates policy injection by construction.
+    </p>
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <div class="label mb-2">Rego Rules (fixed, audited)</div>
+        <pre id="opa-rego" class="opa-code"></pre>
+      </div>
+      <div>
+        <div class="label mb-2">Role Data Document (changes on edit)</div>
+        <pre id="opa-data" class="opa-code"></pre>
+      </div>
+    </div>
+    <div id="opa-meta" class="mt-4 text-xs text-slate-500"></div>
   </div>
 
   <!-- Role editor modal -->

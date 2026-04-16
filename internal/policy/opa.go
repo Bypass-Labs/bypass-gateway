@@ -27,6 +27,9 @@ import (
 //go:embed opa.rego
 var regoTemplate string
 
+// RegoTemplate returns the fixed Rego template for display in the admin UI.
+func RegoTemplate() string { return regoTemplate }
+
 // OPAEvaluator wraps prepared OPA queries for each authorization
 // decision. It is safe for concurrent use after construction.
 type OPAEvaluator struct {
