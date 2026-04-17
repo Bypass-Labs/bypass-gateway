@@ -68,8 +68,8 @@ func (s *PGAuditStore) InsertBatch(ctx context.Context, records []Record) error 
 			)`,
 			r.ID, r.Ts, r.Tenant, r.IdentityHMAC, r.AuthMethod, r.SourceIPHMAC,
 			r.SessionID, r.Role, r.PolicyVersion, r.CatalogVersion, r.Model,
-			r.ToolsRequested, r.ToolsStripped, toolCalls,
-			r.DetectionVerdict, r.DetectionRulesMatched,
+			nilToEmpty(r.ToolsRequested), nilToEmpty(r.ToolsStripped), toolCalls,
+			r.DetectionVerdict, nilToEmpty(r.DetectionRulesMatched),
 			r.Verdict, r.VerdictSource, r.VerdictReasonCode,
 			r.LatencyMs, r.PrevHash, r.ThisHash,
 		)
@@ -304,6 +304,15 @@ func (s *PGAuditStore) AggregateStats(ctx context.Context, tenant string, from, 
 	}
 
 	return &st, nil
+}
+
+// nilToEmpty ensures a nil string slice is sent as an empty array to Postgres
+// (NOT NULL columns with DEFAULT '{}' still reject explicit NULLs from pgx).
+func nilToEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 // compile-time check: PGAuditStore implements AuditStore.

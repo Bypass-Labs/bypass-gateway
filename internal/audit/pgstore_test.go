@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -36,11 +37,11 @@ func testPool(t *testing.T) *pgxpool.Pool {
 }
 
 // makeTestRecord constructs a minimal valid Record with a random identity_hmac.
-func makeTestRecord(id, tenant, verdict string, ts time.Time) Record {
+func makeTestRecord(tenant, verdict string, ts time.Time) Record {
 	idHMAC := make([]byte, 32)
 	_, _ = rand.Read(idHMAC)
 	return Record{
-		ID:                id,
+		ID:                uuid.New().String(),
 		Ts:                ts,
 		Tenant:            tenant,
 		IdentityHMAC:      idHMAC,
@@ -82,11 +83,11 @@ func TestPGAuditStore_InsertAndQuery(t *testing.T) {
 	tenant := "test-tenant"
 
 	raw := []Record{
-		makeTestRecord("r1", tenant, "allow", now.Add(-4*time.Second)),
-		makeTestRecord("r2", tenant, "allow", now.Add(-3*time.Second)),
-		makeTestRecord("r3", tenant, "block", now.Add(-2*time.Second)),
-		makeTestRecord("r4", tenant, "allow", now.Add(-1*time.Second)),
-		makeTestRecord("r5", tenant, "block", now),
+		makeTestRecord(tenant, "allow", now.Add(-4*time.Second)),
+		makeTestRecord(tenant, "allow", now.Add(-3*time.Second)),
+		makeTestRecord(tenant, "block", now.Add(-2*time.Second)),
+		makeTestRecord(tenant, "allow", now.Add(-1*time.Second)),
+		makeTestRecord(tenant, "block", now),
 	}
 	chained := chainRecords(t, raw)
 
@@ -156,9 +157,9 @@ func TestPGAuditStore_LastHash(t *testing.T) {
 	tenant := "hash-tenant"
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	raw := []Record{
-		makeTestRecord("h1", tenant, "allow", now.Add(-2*time.Second)),
-		makeTestRecord("h2", tenant, "allow", now.Add(-1*time.Second)),
-		makeTestRecord("h3", tenant, "block", now),
+		makeTestRecord(tenant, "allow", now.Add(-2*time.Second)),
+		makeTestRecord(tenant, "allow", now.Add(-1*time.Second)),
+		makeTestRecord(tenant, "block", now),
 	}
 	chained := chainRecords(t, raw)
 
@@ -190,21 +191,21 @@ func TestPGAuditStore_AggregateStats(t *testing.T) {
 
 	raw := []Record{
 		{
-			ID: "s1", Ts: now.Add(-5 * time.Second), Tenant: tenant,
+			ID: uuid.New().String(), Ts: now.Add(-5 * time.Second), Tenant: tenant,
 			IdentityHMAC: sharedID, AuthMethod: "jwt", Role: "admin",
 			PolicyVersion: "v1", CatalogVersion: "v1",
 			DetectionVerdict: "pass", Verdict: "allow",
 			VerdictSource: "policy", VerdictReasonCode: "",
 		},
 		{
-			ID: "s2", Ts: now.Add(-4 * time.Second), Tenant: tenant,
+			ID: uuid.New().String(), Ts: now.Add(-4 * time.Second), Tenant: tenant,
 			IdentityHMAC: sharedID, AuthMethod: "jwt", Role: "admin",
 			PolicyVersion: "v1", CatalogVersion: "v1",
 			DetectionVerdict: "attack", Verdict: "block",
 			VerdictSource: "detection", VerdictReasonCode: "prompt_injection",
 		},
 		{
-			ID: "s3", Ts: now.Add(-3 * time.Second), Tenant: tenant,
+			ID: uuid.New().String(), Ts: now.Add(-3 * time.Second), Tenant: tenant,
 			IdentityHMAC: func() []byte { b := make([]byte, 32); _, _ = rand.Read(b); return b }(),
 			AuthMethod: "jwt", Role: "analyst",
 			PolicyVersion: "v1", CatalogVersion: "v1",
@@ -212,7 +213,7 @@ func TestPGAuditStore_AggregateStats(t *testing.T) {
 			VerdictSource: "policy", VerdictReasonCode: "tool_not_allowed",
 		},
 		{
-			ID: "s4", Ts: now.Add(-2 * time.Second), Tenant: tenant,
+			ID: uuid.New().String(), Ts: now.Add(-2 * time.Second), Tenant: tenant,
 			IdentityHMAC: func() []byte { b := make([]byte, 32); _, _ = rand.Read(b); return b }(),
 			AuthMethod: "jwt", Role: "analyst",
 			PolicyVersion: "v1", CatalogVersion: "v1",
