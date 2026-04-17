@@ -1,43 +1,140 @@
 'use strict';
 
+// --- Lightweight Markdown → HTML ---
+// Handles: **bold**, *italic*, `code`, ```code blocks```,
+// numbered lists, bullet lists (- and *), headings (#), paragraphs.
+function renderMarkdown(text) {
+  if (!text) return '';
+
+  // Escape HTML entities first
+  text = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  // Code blocks (``` ... ```)
+  text = text.replace(/```(\w*)\n?([\s\S]*?)```/g, function(_, lang, code) {
+    return '<pre><code>' + code.trim() + '</code></pre>';
+  });
+
+  // Split into lines for block-level processing
+  var lines = text.split('\n');
+  var html = [];
+  var inList = false;
+  var listType = '';
+
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+
+    // Headings
+    var headingMatch = line.match(/^(#{1,4})\s+(.+)/);
+    if (headingMatch) {
+      if (inList) { html.push('</' + listType + '>'); inList = false; }
+      var level = headingMatch[1].length;
+      html.push('<h' + (level + 2) + '>' + inlineMarkdown(headingMatch[2]) + '</h' + (level + 2) + '>');
+      continue;
+    }
+
+    // Bullet list items (- or *)
+    var bulletMatch = line.match(/^\s*[-*]\s+(.+)/);
+    if (bulletMatch) {
+      if (!inList || listType !== 'ul') {
+        if (inList) html.push('</' + listType + '>');
+        html.push('<ul>');
+        inList = true;
+        listType = 'ul';
+      }
+      html.push('<li>' + inlineMarkdown(bulletMatch[1]) + '</li>');
+      continue;
+    }
+
+    // Numbered list items
+    var numMatch = line.match(/^\s*(\d+)[.)]\s+(.+)/);
+    if (numMatch) {
+      if (!inList || listType !== 'ol') {
+        if (inList) html.push('</' + listType + '>');
+        html.push('<ol>');
+        inList = true;
+        listType = 'ol';
+      }
+      html.push('<li>' + inlineMarkdown(numMatch[2]) + '</li>');
+      continue;
+    }
+
+    // Close list if we hit a non-list line
+    if (inList && line.trim() === '') {
+      html.push('</' + listType + '>');
+      inList = false;
+      continue;
+    }
+    if (inList && !bulletMatch && !numMatch) {
+      html.push('</' + listType + '>');
+      inList = false;
+    }
+
+    // Empty line = paragraph break
+    if (line.trim() === '') {
+      continue;
+    }
+
+    // Regular paragraph
+    html.push('<p>' + inlineMarkdown(line) + '</p>');
+  }
+
+  if (inList) html.push('</' + listType + '>');
+  return html.join('\n');
+}
+
+function inlineMarkdown(text) {
+  // Inline code
+  text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // Bold
+  text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  // Italic
+  text = text.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  return text;
+}
+
 // --- State ---
-const state = {
+var state = {
   conversationId: null,
   config: null,
 };
 
 // --- DOM refs ---
-const messagesEl  = document.getElementById('messages');
-const userInput   = document.getElementById('userInput');
-const sendBtn     = document.getElementById('sendBtn');
-const quickStarts = document.getElementById('quickStarts');
-const configTree  = document.getElementById('configTree');
-const validateBtn = document.getElementById('validateBtn');
-const exportBtn   = document.getElementById('exportBtn');
-const applyBtn    = document.getElementById('applyBtn');
-const notifEl     = document.getElementById('notification');
+var messagesEl  = document.getElementById('messages');
+var userInput   = document.getElementById('userInput');
+var sendBtn     = document.getElementById('sendBtn');
+var quickStarts = document.getElementById('quickStarts');
+var configTree  = document.getElementById('configTree');
+var validateBtn = document.getElementById('validateBtn');
+var exportBtn   = document.getElementById('exportBtn');
+var applyBtn    = document.getElementById('applyBtn');
+var notifEl     = document.getElementById('notification');
 
 // --- Notification ---
-let notifTimer = null;
+var notifTimer = null;
 function showNotif(msg, type) {
   notifEl.textContent = msg;
   notifEl.className = 'notification ' + type;
   if (notifTimer) clearTimeout(notifTimer);
-  notifTimer = setTimeout(() => { notifEl.className = 'notification hidden'; }, 5000);
+  notifTimer = setTimeout(function() { notifEl.className = 'notification hidden'; }, 5000);
 }
 
 // --- Message rendering ---
 function appendMessage(text, role) {
-  const el = document.createElement('div');
+  var el = document.createElement('div');
   el.className = role === 'user' ? 'msg-user' : 'msg-ai';
-  el.textContent = text;
+  if (role === 'user') {
+    el.textContent = text;
+  } else {
+    // AI messages: render markdown to HTML
+    el.innerHTML = renderMarkdown(text);
+  }
   messagesEl.appendChild(el);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   return el;
 }
 
 function showTyping() {
-  const el = document.createElement('div');
+  var el = document.createElement('div');
   el.className = 'typing-indicator';
   el.id = 'typing';
   el.innerHTML = '<span></span><span></span><span></span>';
@@ -46,7 +143,7 @@ function showTyping() {
 }
 
 function removeTyping() {
-  const el = document.getElementById('typing');
+  var el = document.getElementById('typing');
   if (el) el.remove();
 }
 
@@ -57,45 +154,45 @@ function renderConfig(config) {
     return;
   }
 
-  const tools   = config.tools   || [];
-  const scopes  = config.scopes  || [];
-  const roles   = config.roles   || [];
-  const topics  = config.topics  || [];
-  const apiKeys = config.api_keys || [];
-  const identity = config.identity;
+  var tools   = config.tools   || [];
+  var scopes  = config.scopes  || [];
+  var roles   = config.roles   || [];
+  var topics  = config.topics  || [];
+  var apiKeys = config.api_keys || [];
+  var identity = config.identity || {};
 
-  const hasIdentity = identity && (identity.org_name || identity.domain);
+  var hasIdentity = identity.method && identity.method !== '';
 
   configTree.innerHTML = '';
-  configTree.appendChild(buildSection('Tools',    tools.length,  tools.map(t => ({ name: t.name, desc: t.description }))));
-  configTree.appendChild(buildSection('Scopes',   scopes.length, scopes.map(s => ({ name: s.pattern, desc: s.classification }))));
-  configTree.appendChild(buildSection('Roles',    roles.length,  roles.map(r => ({ name: r.role_name || r.name, desc: '' }))));
-  configTree.appendChild(buildSection('Topics',   topics.length, topics.map(t => ({ name: t.name || t, desc: '' }))));
-  configTree.appendChild(buildSection('API Keys', apiKeys.length, apiKeys.map(k => ({ name: k.provider || k.name || k, desc: '' }))));
+  configTree.appendChild(buildSection('Tools',    tools.length,  tools.map(function(t) { return { name: t.name, desc: t.description || '' }; })));
+  configTree.appendChild(buildSection('Scopes',   scopes.length, scopes.map(function(s) { return { name: s.pattern, desc: s.classification || '' }; })));
+  configTree.appendChild(buildSection('Roles',    roles.length,  roles.map(function(r) { return { name: r.name || r.role_name || '', desc: (r.tools_allow || []).length + ' tools allowed' }; })));
+  configTree.appendChild(buildSection('Topics',   topics.length, topics.map(function(t) { return { name: t.id || t.name || t, desc: t.description || '' }; })));
+  configTree.appendChild(buildSection('API Keys', apiKeys.length, apiKeys.map(function(k) { return { name: k.id || k.name || '', desc: k.sub || '' }; })));
   configTree.appendChild(buildIdentitySection(hasIdentity, identity));
 
   // Enable/disable action buttons
-  const ready = tools.length >= 1 && roles.length >= 1;
+  var ready = tools.length >= 1 && roles.length >= 1;
   validateBtn.disabled = !ready;
   exportBtn.disabled   = !ready;
   applyBtn.disabled    = !ready;
 }
 
 function buildSection(label, count, items) {
-  const section = document.createElement('div');
+  var section = document.createElement('div');
   section.className = 'tree-section';
 
-  const header = document.createElement('div');
+  var header = document.createElement('div');
   header.className = 'tree-section-header';
 
-  const icon = document.createElement('span');
+  var icon = document.createElement('span');
   icon.className = 'status-icon ' + (count > 0 ? 'has-items' : 'empty');
   icon.textContent = count > 0 ? '✓' : '○';
 
-  const labelSpan = document.createElement('span');
+  var labelSpan = document.createElement('span');
   labelSpan.textContent = label;
 
-  const countBadge = document.createElement('span');
+  var countBadge = document.createElement('span');
   countBadge.className = 'tree-count';
   countBadge.textContent = count;
 
@@ -105,19 +202,19 @@ function buildSection(label, count, items) {
   section.appendChild(header);
 
   if (items.length > 0) {
-    const list = document.createElement('div');
+    var list = document.createElement('div');
     list.className = 'tree-items';
-    items.forEach(item => {
-      const row = document.createElement('div');
+    items.forEach(function(item) {
+      var row = document.createElement('div');
       row.className = 'tree-item';
-      const name = document.createElement('span');
+      var name = document.createElement('span');
       name.className = 'tree-item-name';
       name.textContent = item.name;
       row.appendChild(name);
       if (item.desc) {
-        const desc = document.createElement('span');
+        var desc = document.createElement('span');
         desc.className = 'tree-item-desc';
-        desc.textContent = '— ' + item.desc;
+        desc.textContent = ' — ' + item.desc;
         row.appendChild(desc);
       }
       list.appendChild(row);
@@ -129,17 +226,17 @@ function buildSection(label, count, items) {
 }
 
 function buildIdentitySection(hasIdentity, identity) {
-  const section = document.createElement('div');
+  var section = document.createElement('div');
   section.className = 'tree-section';
 
-  const header = document.createElement('div');
+  var header = document.createElement('div');
   header.className = 'tree-section-header';
 
-  const icon = document.createElement('span');
+  var icon = document.createElement('span');
   icon.className = 'status-icon ' + (hasIdentity ? 'has-items' : 'empty');
   icon.textContent = hasIdentity ? '✓' : '○';
 
-  const label = document.createElement('span');
+  var label = document.createElement('span');
   label.textContent = 'Identity';
 
   header.appendChild(icon);
@@ -147,25 +244,23 @@ function buildIdentitySection(hasIdentity, identity) {
   section.appendChild(header);
 
   if (hasIdentity && identity) {
-    const list = document.createElement('div');
+    var list = document.createElement('div');
     list.className = 'tree-items';
-    if (identity.org_name) {
-      const row = document.createElement('div');
-      row.className = 'tree-item';
-      const name = document.createElement('span');
-      name.className = 'tree-item-name';
-      name.textContent = identity.org_name;
-      if (identity.domain) {
-        const desc = document.createElement('span');
-        desc.className = 'tree-item-desc';
-        desc.textContent = '— ' + identity.domain;
-        row.appendChild(name);
-        row.appendChild(desc);
-      } else {
-        row.appendChild(name);
-      }
-      list.appendChild(row);
+
+    var row = document.createElement('div');
+    row.className = 'tree-item';
+    var name = document.createElement('span');
+    name.className = 'tree-item-name';
+    name.textContent = identity.method;
+    row.appendChild(name);
+
+    if (identity.issuers && identity.issuers.length > 0) {
+      var desc = document.createElement('span');
+      desc.className = 'tree-item-desc';
+      desc.textContent = ' — ' + identity.issuers[0];
+      row.appendChild(desc);
     }
+    list.appendChild(row);
     section.appendChild(list);
   }
 
@@ -173,20 +268,20 @@ function buildIdentitySection(hasIdentity, identity) {
 }
 
 // --- API calls ---
-const tenant = document.body.dataset.tenant || 'default';
+var tenant = document.body.dataset.tenant || 'acme';
 
 async function startConversation() {
-  const res = await fetch('/api/setup/start', {
+  var res = await fetch('/api/setup/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tenant }),
+    body: JSON.stringify({ tenant: tenant }),
   });
   if (!res.ok) throw new Error('Failed to start conversation: ' + res.status);
   return res.json();
 }
 
-async function sendMessage(text) {
-  const res = await fetch('/api/setup/message', {
+async function sendMessageAPI(text) {
+  var res = await fetch('/api/setup/message', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ conversation_id: state.conversationId, message: text }),
@@ -211,7 +306,7 @@ async function handleSend(text) {
   showTyping();
 
   try {
-    const data = await sendMessage(text);
+    var data = await sendMessageAPI(text);
     removeTyping();
     appendMessage(data.response || '(no response)', 'ai');
     if (data.config) {
@@ -228,17 +323,19 @@ async function handleSend(text) {
 }
 
 // --- Validate ---
-validateBtn.addEventListener('click', async () => {
+validateBtn.addEventListener('click', async function() {
   if (!state.conversationId) return;
   validateBtn.disabled = true;
   try {
-    const res = await fetch('/api/setup/validate/' + state.conversationId, { method: 'POST' });
-    const data = await res.json();
+    var res = await fetch('/api/setup/validate/' + state.conversationId, { method: 'POST' });
+    var data = await res.json();
     if (data.valid) {
-      showNotif('Configuration is valid.', 'ok');
+      showNotif('Configuration is valid ✓', 'ok');
     } else {
-      const errs = (data.errors || []).join('\n');
-      showNotif('Validation errors:\n' + errs, 'error');
+      var errs = (data.errors || []).map(function(e) {
+        return (e.field || '') + ': ' + (e.message || e);
+      }).join('; ');
+      showNotif('Validation issues: ' + errs, 'error');
     }
   } catch (err) {
     showNotif('Validate failed: ' + err.message, 'error');
@@ -248,16 +345,16 @@ validateBtn.addEventListener('click', async () => {
 });
 
 // --- Export ---
-exportBtn.addEventListener('click', async () => {
+exportBtn.addEventListener('click', async function() {
   if (!state.conversationId) return;
   exportBtn.disabled = true;
   try {
-    const res = await fetch('/api/setup/export/' + state.conversationId, { method: 'POST' });
-    const data = await res.json();
+    var res = await fetch('/api/setup/export/' + state.conversationId, { method: 'POST' });
+    var data = await res.json();
     if (data.catalog_yaml) downloadText('catalog.yaml', data.catalog_yaml);
     if (data.roles_yaml)   downloadText('roles.yaml',   data.roles_yaml);
     if (data.tenant_yaml)  downloadText('tenant.yaml',  data.tenant_yaml);
-    showNotif('YAML files downloaded.', 'ok');
+    showNotif('YAML files downloaded ✓', 'ok');
   } catch (err) {
     showNotif('Export failed: ' + err.message, 'error');
   } finally {
@@ -266,9 +363,9 @@ exportBtn.addEventListener('click', async () => {
 });
 
 function downloadText(filename, text) {
-  const blob = new Blob([text], { type: 'text/yaml' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
+  var blob = new Blob([text], { type: 'text/yaml' });
+  var url  = URL.createObjectURL(blob);
+  var a    = document.createElement('a');
   a.href     = url;
   a.download = filename;
   a.click();
@@ -276,15 +373,17 @@ function downloadText(filename, text) {
 }
 
 // --- Apply ---
-applyBtn.addEventListener('click', async () => {
+applyBtn.addEventListener('click', async function() {
   if (!state.conversationId) return;
   if (!confirm('Apply this configuration to the gateway? This will overwrite current settings.')) return;
   applyBtn.disabled = true;
   try {
-    const res = await fetch('/api/setup/apply/' + state.conversationId, { method: 'POST' });
-    const data = await res.json();
+    var res = await fetch('/api/setup/apply/' + state.conversationId, { method: 'POST' });
+    var data = await res.json();
     if (data.applied) {
-      showNotif('Configuration applied to gateway.', 'ok');
+      showNotif('Configuration applied to gateway ✓', 'ok');
+    } else if (data.error) {
+      showNotif('Apply: ' + data.error, 'error');
     } else {
       showNotif('Apply did not complete. Check gateway logs.', 'error');
     }
@@ -296,18 +395,17 @@ applyBtn.addEventListener('click', async () => {
 });
 
 // --- Event listeners ---
-sendBtn.addEventListener('click', () => handleSend(userInput.value));
-userInput.addEventListener('keydown', e => {
+sendBtn.addEventListener('click', function() { handleSend(userInput.value); });
+userInput.addEventListener('keydown', function(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     handleSend(userInput.value);
   }
 });
 
-document.querySelectorAll('.qs-chip').forEach(btn => {
-  btn.addEventListener('click', () => {
-    // Strip surrounding quotes from display text
-    const text = btn.textContent.replace(/^"|"$/g, '');
+document.querySelectorAll('.qs-chip').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var text = btn.textContent.replace(/^"|"$/g, '');
     handleSend(text);
   });
 });
@@ -316,12 +414,12 @@ document.querySelectorAll('.qs-chip').forEach(btn => {
 (async function init() {
   renderConfig(null);
   try {
-    const data = await startConversation();
+    var data = await startConversation();
     state.conversationId = data.conversation_id;
     if (data.greeting) {
       appendMessage(data.greeting, 'ai');
     }
   } catch (err) {
-    appendMessage('Could not connect to setup service: ' + err.message, 'ai');
+    appendMessage('Could not connect to setup service. Make sure the Anthropic API key is configured.', 'ai');
   }
 })();
