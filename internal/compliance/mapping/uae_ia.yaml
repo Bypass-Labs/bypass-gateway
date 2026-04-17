@@ -1,0 +1,62 @@
+framework: uae_ia
+version: "2024"
+controls:
+  - id: AC-1
+    title: "Access control policy and procedures"
+    description: "The organization develops, documents, and disseminates an access control policy and procedures that facilitate the implementation of access control."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "OPA policy implements and enforces the documented access control policy"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Policy version in every audit record proves documented policy is active"
+    status: satisfied
+
+  - id: AU-1
+    title: "Audit and accountability policy and procedures"
+    description: "The organization develops, documents, and disseminates an audit and accountability policy covering the purpose, scope, roles, responsibilities, and compliance."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Tamper-evident hash-chained audit log fulfils accountability requirements"
+      - capability: detection_pipeline
+        evidence_query: "detection_verdict IS NOT NULL"
+        evidence_label: "Detection verdicts recorded to support accountability reviews"
+    status: satisfied
+
+  - id: IR-1
+    title: "Incident response policy and procedures"
+    description: "The organization develops, documents, and disseminates an incident response policy covering the purpose, scope, roles, responsibilities, and compliance."
+    satisfied_by:
+      - capability: attack_detection
+        evidence_query: "detection_verdict = 'block'"
+        evidence_label: "Blocked threats logged with full context to support incident investigation"
+      - capability: session_escalation
+        evidence_query: "detection_rules_matched != '{}'"
+        evidence_label: "Detection rules matched provide forensic detail for incident response"
+    status: satisfied
+
+  - id: SC-1
+    title: "System and communications protection policy and procedures"
+    description: "The organization develops, documents, and disseminates a system and communications protection policy covering purpose, scope, roles, and responsibilities."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Gateway enforces communications protection policy on every AI interaction"
+      - capability: identity_verification
+        evidence_query: "auth_method != 'anonymous'"
+        evidence_label: "All communications authenticated before reaching protected systems"
+    status: satisfied
+
+  - id: RA-1
+    title: "Risk assessment policy and procedures"
+    description: "The organization develops, documents, and disseminates a risk assessment policy covering purpose, scope, roles, responsibilities, and compliance."
+    satisfied_by:
+      - capability: detection_pipeline
+        evidence_query: "detection_verdict IS NOT NULL"
+        evidence_label: "Continuous risk assessment via detection pipeline on every request"
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Immutable audit log provides evidence base for periodic risk assessments"
+    status: satisfied

@@ -1,0 +1,62 @@
+framework: gdpr
+version: "2018"
+controls:
+  - id: Art.17
+    title: "Right to erasure"
+    description: "The data subject shall have the right to obtain from the controller the erasure of personal data without undue delay."
+    satisfied_by:
+      - capability: data_protection
+        evidence_query: "identity_hmac IS NOT NULL"
+        evidence_label: "Identity stored only as HMAC — raw PII erasure invalidates all linked records"
+    status: satisfied
+
+  - id: Art.25
+    title: "Data protection by design and by default"
+    description: "The controller shall implement appropriate technical measures to implement data protection principles in an effective manner."
+    satisfied_by:
+      - capability: data_protection
+        evidence_query: "identity_hmac IS NOT NULL"
+        evidence_label: "PII replaced with HMAC at ingestion — protection is architectural, not bolted on"
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Least-privilege access enforced by default through OPA policy"
+    status: satisfied
+
+  - id: Art.30
+    title: "Records of processing activities"
+    description: "Each controller shall maintain a record of processing activities under its responsibility."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Immutable hash-chained log constitutes the processing activity record"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Policy version links each processing decision to the governing ruleset"
+    status: satisfied
+
+  - id: Art.32
+    title: "Security of processing"
+    description: "The controller shall implement appropriate technical and organisational measures to ensure a level of security appropriate to the risk."
+    satisfied_by:
+      - capability: attack_detection
+        evidence_query: "detection_verdict = 'block'"
+        evidence_label: "Active threat blocking at gateway layer"
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Tamper-evident audit trail demonstrates security controls are active"
+      - capability: identity_verification
+        evidence_query: "auth_method != 'anonymous'"
+        evidence_label: "Authenticated access enforced — unauthenticated requests rejected"
+    status: satisfied
+
+  - id: Art.5.1.f
+    title: "Integrity and confidentiality"
+    description: "Personal data shall be processed in a manner that ensures appropriate security of the personal data, including protection against unauthorised processing."
+    satisfied_by:
+      - capability: data_protection
+        evidence_query: "identity_hmac IS NOT NULL"
+        evidence_label: "Identity confidentiality preserved through HMAC pseudonymisation"
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Unauthorised processing blocked by policy engine on every request"
+    status: satisfied

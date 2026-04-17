@@ -1,0 +1,56 @@
+framework: euaiact
+version: "2024"
+controls:
+  - id: Art.12
+    title: "Record-keeping"
+    description: "High-risk AI systems shall be designed and developed with capabilities enabling the automatic recording of events relevant to identifying risks."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Tamper-evident hash-chained log automatically records all gateway events"
+      - capability: detection_pipeline
+        evidence_query: "detection_verdict IS NOT NULL"
+        evidence_label: "Detection verdict logged for every AI request enabling risk identification"
+    status: satisfied
+
+  - id: Art.13
+    title: "Transparency and provision of information"
+    description: "High-risk AI systems shall be designed and developed in such a way as to ensure that their operation is sufficiently transparent."
+    satisfied_by:
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Active policy version recorded on every request — decisions are explainable"
+      - capability: catalog_versioning
+        evidence_query: "catalog_version IS NOT NULL"
+        evidence_label: "Model catalog version recorded to trace which model served each request"
+    status: satisfied
+
+  - id: Art.14
+    title: "Human oversight"
+    description: "High-risk AI systems shall be designed and developed in such a way to allow effective oversight by natural persons."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Human-authored OPA policies gate every AI action — human is in the loop"
+      - capability: tool_authorization
+        evidence_query: "tools_stripped != '{}'"
+        evidence_label: "Unauthorized tool calls removed before reaching the model"
+      - capability: session_escalation
+        evidence_query: "detection_rules_matched != '{}'"
+        evidence_label: "Rule matches flag requests for human review"
+    status: satisfied
+
+  - id: Art.15
+    title: "Accuracy, robustness and cybersecurity"
+    description: "High-risk AI systems shall be designed and developed in such a way that they achieve an appropriate level of accuracy, robustness, and cybersecurity."
+    satisfied_by:
+      - capability: attack_detection
+        evidence_query: "detection_verdict = 'block'"
+        evidence_label: "Active blocking of prompt injection and adversarial inputs"
+      - capability: detection_pipeline
+        evidence_query: "detection_verdict IS NOT NULL"
+        evidence_label: "Every request assessed for adversarial content before model access"
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Cryptographic chain ensures audit integrity under attack"
+    status: satisfied
