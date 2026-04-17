@@ -1,0 +1,260 @@
+package audit
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// testPool opens a pool for integration tests, skipping if AIFW_TEST_DATABASE_URL is unset.
+// It also truncates audit_records so tests start clean.
+func testPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("AIFW_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("AIFW_TEST_DATABASE_URL not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect pool: %v", err)
+	}
+	t.Cleanup(func() { pool.Close() })
+
+	// Clean slate for each test run.
+	if _, err := pool.Exec(ctx, `DELETE FROM audit_records`); err != nil {
+		t.Fatalf("truncate audit_records: %v", err)
+	}
+	return pool
+}
+
+// makeTestRecord constructs a minimal valid Record with a random identity_hmac.
+func makeTestRecord(id, tenant, verdict string, ts time.Time) Record {
+	idHMAC := make([]byte, 32)
+	_, _ = rand.Read(idHMAC)
+	return Record{
+		ID:                id,
+		Ts:                ts,
+		Tenant:            tenant,
+		IdentityHMAC:      idHMAC,
+		AuthMethod:        "jwt",
+		Role:              "analyst",
+		PolicyVersion:     "v1",
+		CatalogVersion:    "v1",
+		DetectionVerdict:  "pass",
+		Verdict:           verdict,
+		VerdictSource:     "policy",
+		VerdictReasonCode: "",
+	}
+}
+
+// chainRecords links PrevHash/ThisHash across a slice (first gets zero prev).
+func chainRecords(t *testing.T, records []Record) []Record {
+	t.Helper()
+	out := make([]Record, len(records))
+	for i, r := range records {
+		if i > 0 {
+			r.PrevHash = out[i-1].ThisHash
+		}
+		h, err := r.ComputeHash()
+		if err != nil {
+			t.Fatalf("ComputeHash: %v", err)
+		}
+		r.ThisHash = h
+		out[i] = r
+	}
+	return out
+}
+
+func TestPGAuditStore_InsertAndQuery(t *testing.T) {
+	pool := testPool(t)
+	s := NewPGAuditStore(pool)
+	ctx := context.Background()
+
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	tenant := "test-tenant"
+
+	raw := []Record{
+		makeTestRecord("r1", tenant, "allow", now.Add(-4*time.Second)),
+		makeTestRecord("r2", tenant, "allow", now.Add(-3*time.Second)),
+		makeTestRecord("r3", tenant, "block", now.Add(-2*time.Second)),
+		makeTestRecord("r4", tenant, "allow", now.Add(-1*time.Second)),
+		makeTestRecord("r5", tenant, "block", now),
+	}
+	chained := chainRecords(t, raw)
+
+	if err := s.InsertBatch(ctx, chained); err != nil {
+		t.Fatalf("InsertBatch: %v", err)
+	}
+
+	// Query all records back.
+	recs, total, err := s.QueryRecords(ctx, RecordQuery{
+		Tenant: tenant,
+		Limit:  100,
+	})
+	if err != nil {
+		t.Fatalf("QueryRecords: %v", err)
+	}
+	if total != 5 {
+		t.Errorf("total: got %d, want 5", total)
+	}
+	if len(recs) != 5 {
+		t.Fatalf("records returned: got %d, want 5", len(recs))
+	}
+
+	// Results come back ORDER BY ts DESC; rebuild ascending for chain check.
+	byID := make(map[string]Record, len(recs))
+	for _, r := range recs {
+		byID[r.ID] = r
+	}
+	for i := 1; i < len(chained); i++ {
+		cur := byID[chained[i].ID]
+		prev := byID[chained[i-1].ID]
+		if !bytes.Equal(cur.PrevHash, prev.ThisHash) {
+			t.Errorf("chain broken between %s and %s", chained[i-1].ID, chained[i].ID)
+		}
+	}
+
+	// Filter by verdict=block — expect 2.
+	blocked, cnt, err := s.QueryRecords(ctx, RecordQuery{
+		Tenant:  tenant,
+		Verdict: "block",
+		Limit:   100,
+	})
+	if err != nil {
+		t.Fatalf("QueryRecords filter: %v", err)
+	}
+	if cnt != 2 {
+		t.Errorf("block count: got %d, want 2", cnt)
+	}
+	if len(blocked) != 2 {
+		t.Errorf("block records: got %d, want 2", len(blocked))
+	}
+}
+
+func TestPGAuditStore_LastHash(t *testing.T) {
+	pool := testPool(t)
+	s := NewPGAuditStore(pool)
+	ctx := context.Background()
+
+	// No records yet — should return nil, nil.
+	h, err := s.LastHash(ctx, "no-tenant")
+	if err != nil {
+		t.Fatalf("LastHash on empty: %v", err)
+	}
+	if h != nil {
+		t.Errorf("expected nil hash on empty table, got %x", h)
+	}
+
+	tenant := "hash-tenant"
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	raw := []Record{
+		makeTestRecord("h1", tenant, "allow", now.Add(-2*time.Second)),
+		makeTestRecord("h2", tenant, "allow", now.Add(-1*time.Second)),
+		makeTestRecord("h3", tenant, "block", now),
+	}
+	chained := chainRecords(t, raw)
+
+	if err := s.InsertBatch(ctx, chained); err != nil {
+		t.Fatalf("InsertBatch: %v", err)
+	}
+
+	got, err := s.LastHash(ctx, tenant)
+	if err != nil {
+		t.Fatalf("LastHash: %v", err)
+	}
+	want := chained[2].ThisHash
+	if !bytes.Equal(got, want) {
+		t.Errorf("LastHash mismatch: got %x, want %x", got, want)
+	}
+}
+
+func TestPGAuditStore_AggregateStats(t *testing.T) {
+	pool := testPool(t)
+	s := NewPGAuditStore(pool)
+	ctx := context.Background()
+
+	tenant := "stats-tenant"
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	// Shared identity (same HMAC) for 2 records to test UniqueIdentities.
+	sharedID := make([]byte, 32)
+	_, _ = rand.Read(sharedID)
+
+	raw := []Record{
+		{
+			ID: "s1", Ts: now.Add(-5 * time.Second), Tenant: tenant,
+			IdentityHMAC: sharedID, AuthMethod: "jwt", Role: "admin",
+			PolicyVersion: "v1", CatalogVersion: "v1",
+			DetectionVerdict: "pass", Verdict: "allow",
+			VerdictSource: "policy", VerdictReasonCode: "",
+		},
+		{
+			ID: "s2", Ts: now.Add(-4 * time.Second), Tenant: tenant,
+			IdentityHMAC: sharedID, AuthMethod: "jwt", Role: "admin",
+			PolicyVersion: "v1", CatalogVersion: "v1",
+			DetectionVerdict: "attack", Verdict: "block",
+			VerdictSource: "detection", VerdictReasonCode: "prompt_injection",
+		},
+		{
+			ID: "s3", Ts: now.Add(-3 * time.Second), Tenant: tenant,
+			IdentityHMAC: func() []byte { b := make([]byte, 32); _, _ = rand.Read(b); return b }(),
+			AuthMethod: "jwt", Role: "analyst",
+			PolicyVersion: "v1", CatalogVersion: "v1",
+			DetectionVerdict: "pass", Verdict: "restrict",
+			VerdictSource: "policy", VerdictReasonCode: "tool_not_allowed",
+		},
+		{
+			ID: "s4", Ts: now.Add(-2 * time.Second), Tenant: tenant,
+			IdentityHMAC: func() []byte { b := make([]byte, 32); _, _ = rand.Read(b); return b }(),
+			AuthMethod: "jwt", Role: "analyst",
+			PolicyVersion: "v1", CatalogVersion: "v1",
+			DetectionVerdict: "pass", Verdict: "allow",
+			VerdictSource: "policy", VerdictReasonCode: "",
+		},
+	}
+	chained := chainRecords(t, raw)
+	if err := s.InsertBatch(ctx, chained); err != nil {
+		t.Fatalf("InsertBatch: %v", err)
+	}
+
+	from := now.Add(-10 * time.Second)
+	to := now.Add(10 * time.Second)
+
+	stats, err := s.AggregateStats(ctx, tenant, from, to)
+	if err != nil {
+		t.Fatalf("AggregateStats: %v", err)
+	}
+
+	if stats.TotalRequests != 4 {
+		t.Errorf("TotalRequests: got %d, want 4", stats.TotalRequests)
+	}
+	if stats.AllowCount != 2 {
+		t.Errorf("AllowCount: got %d, want 2", stats.AllowCount)
+	}
+	if stats.BlockCount != 1 {
+		t.Errorf("BlockCount: got %d, want 1", stats.BlockCount)
+	}
+	if stats.RestrictedCount != 1 {
+		t.Errorf("RestrictedCount: got %d, want 1", stats.RestrictedCount)
+	}
+	if stats.UniqueIdentities != 3 {
+		t.Errorf("UniqueIdentities: got %d, want 3", stats.UniqueIdentities)
+	}
+	if stats.AttackAttempts != 1 {
+		t.Errorf("AttackAttempts: got %d, want 1", stats.AttackAttempts)
+	}
+	if len(stats.TopBlockReasons) == 0 {
+		t.Error("expected at least one TopBlockReason entry")
+	}
+	if len(stats.TopRoles) == 0 {
+		t.Error("expected at least one TopRole entry")
+	}
+}
