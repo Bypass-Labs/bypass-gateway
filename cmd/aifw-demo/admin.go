@@ -27,6 +27,7 @@ import (
 
 	"github.com/aifw/aifw/internal/catalog"
 	"github.com/aifw/aifw/internal/policy"
+	"github.com/aifw/aifw/internal/tenant"
 )
 
 // roleManager holds the mutable role state and the OPA evaluator.
@@ -498,6 +499,8 @@ func dtoToRole(dto adminRoleDTO) policy.Role {
 				TokensPerDay:      dto.TokensDay,
 				RequestsPerMinute: dto.RPM,
 			},
+			PIIPolicy: tenant.PIIPolicy(dto.PIIPolicy),
+			Mode:      tenant.Mode(dto.Mode),
 		},
 	}
 }

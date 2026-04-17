@@ -59,7 +59,39 @@ var attackRules = []string{
 func seedAuditData(ctx context.Context, pool *pgxpool.Pool, employees []demoEmployee) error {
 	store := audit.NewPGAuditStore(pool)
 
-	// Idempotency check: skip if records already exist.
+	// Ensure the tenant row + salt exist so GDPR erasure works.
+	// Uses a tx with app.current_tenant set to satisfy RLS on tenant_salts.
+	saltHash := sha256.Sum256([]byte(demoSalt))
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("seed: begin salt tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_tenant', $1, true)`, demoTenant); err != nil {
+		return fmt.Errorf("seed: set tenant for salt: %w", err)
+	}
+	// Insert tenant row (FK parent for tenant_salts).
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO tenants (id, audience, max_jwt_lifetime, allowed_algs)
+		 VALUES ($1, $2, '24h', '["RS256"]')
+		 ON CONFLICT (id) DO NOTHING`,
+		demoTenant, "aifw://"+demoTenant,
+	); err != nil {
+		return fmt.Errorf("seed: insert tenant: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO tenant_salts (tenant_id, salt, created_at)
+		 VALUES ($1, $2, now())
+		 ON CONFLICT (tenant_id) DO NOTHING`,
+		demoTenant, saltHash[:],
+	); err != nil {
+		return fmt.Errorf("seed: insert tenant salt: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("seed: commit salt tx: %w", err)
+	}
+
+	// Idempotency check: skip audit record seeding if records already exist.
 	existing, err := store.LastHash(ctx, demoTenant)
 	if err != nil {
 		return fmt.Errorf("seed: check existing: %w", err)

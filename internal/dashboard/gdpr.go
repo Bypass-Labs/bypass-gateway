@@ -79,6 +79,11 @@ func (g *GDPRHandler) performErasure(ctx context.Context, tenant, reason string)
 	}
 	defer tx.Rollback(ctx)
 
+	// Set RLS tenant context for tenant_salts access.
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_tenant', $1, true)`, tenant); err != nil {
+		return nil, fmt.Errorf("set tenant context: %w", err)
+	}
+
 	// Read salt to confirm it exists.
 	var salt []byte
 	err = tx.QueryRow(ctx,
