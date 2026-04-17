@@ -100,6 +100,11 @@ func (r *Reporter) Generate(ctx context.Context, req ReportRequest) (*Report, er
 		return nil, fmt.Errorf("query records: %w", err)
 	}
 
+	// Records come back DESC from the store; reverse to ASC for chain verification.
+	for i, j := 0, len(records)-1; i < j; i, j = i+1, j-1 {
+		records[i], records[j] = records[j], records[i]
+	}
+
 	// Verify chain integrity.
 	v := audit.Verifier{}
 	vr := v.Verify(records)
