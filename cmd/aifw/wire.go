@@ -19,6 +19,7 @@ import (
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/proxy"
+	"github.com/aifw/aifw/internal/setup"
 	"github.com/aifw/aifw/internal/sharedstore"
 	"github.com/aifw/aifw/internal/store/migrate"
 	"github.com/aifw/aifw/internal/store/pgstore"
@@ -272,15 +273,34 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		return nil, nil, err
 	}
 
-	// Build extra routes callback for dashboard/GDPR when available.
+	// AI-guided setup — optional, gated on AIFW_SETUP_ANTHROPIC_KEY.
+	var setupH *setup.Handler
+	if key := os.Getenv("AIFW_SETUP_ANTHROPIC_KEY"); key != "" {
+		adapter := newProdSetupLLM(key, logger.With("component", "setup-llm"))
+		mgr := setup.NewConversationManager(adapter, logger.With("component", "setup"))
+		// Apply function: stub that logs. Full hot-reload of the production
+		// daemon requires config file writes + reload signaling, which is
+		// out of scope for v1.
+		applyFn := func(_ context.Context, _, _, _ []byte) error {
+			logger.Warn("setup apply: not yet implemented in production daemon; export YAML and apply manually")
+			return fmt.Errorf("apply not supported in production daemon v1 — export YAML and load via config files")
+		}
+		setupH = setup.NewHandler(mgr, applyFn, logger.With("component", "setup"))
+		logger.Info("setup_handler_ready", "note", "AI-guided setup available at /api/setup/*")
+	}
+
+	// Build extra routes callback for dashboard/GDPR/setup when available.
 	var extraRoutes func(mux *http.ServeMux)
-	if dashHandler != nil || gdprHandler != nil {
+	if dashHandler != nil || gdprHandler != nil || setupH != nil {
 		extraRoutes = func(mux *http.ServeMux) {
 			if dashHandler != nil {
 				dashHandler.RegisterRoutes(mux)
 			}
 			if gdprHandler != nil {
 				gdprHandler.RegisterRoutes(mux)
+			}
+			if setupH != nil {
+				setupH.RegisterRoutes(mux)
 			}
 		}
 	}
