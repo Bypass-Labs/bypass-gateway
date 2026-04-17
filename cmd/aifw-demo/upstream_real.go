@@ -408,6 +408,32 @@ type anthropicContentBlock struct {
 	IsError   bool           `json:"is_error,omitempty"`
 }
 
+// MarshalJSON ensures tool_use blocks always emit "input" (Anthropic rejects
+// tool_use without it, but Go's omitempty drops nil/empty maps).
+func (b anthropicContentBlock) MarshalJSON() ([]byte, error) {
+	type alias anthropicContentBlock
+	if b.Type == "tool_use" && b.Input == nil {
+		b.Input = map[string]any{}
+	}
+	// Use a raw alias to avoid infinite recursion.
+	type raw struct {
+		alias
+		// Override Input to never use omitempty for tool_use.
+		Input map[string]any `json:"input,omitempty"`
+	}
+	if b.Type == "tool_use" {
+		// For tool_use: always include input.
+		type toolUse struct {
+			Type  string         `json:"type"`
+			ID    string         `json:"id,omitempty"`
+			Name  string         `json:"name,omitempty"`
+			Input map[string]any `json:"input"`
+		}
+		return json.Marshal(toolUse{Type: b.Type, ID: b.ID, Name: b.Name, Input: b.Input})
+	}
+	return json.Marshal(raw{alias: alias(b)})
+}
+
 type anthropicResponse struct {
 	ID         string                  `json:"id"`
 	Type       string                  `json:"type"`

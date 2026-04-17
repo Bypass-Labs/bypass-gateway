@@ -81,7 +81,9 @@ func (m *ConversationManager) Start(ctx context.Context, tenant string) (convID,
 		CreatedAt: time.Now(),
 	}
 
-	resp, err := m.llm.Complete(ctx, SystemPrompt, nil, SetupTools())
+	// Anthropic requires at least one message. Send a synthetic greeting prompt.
+	initMsgs := []Message{{Role: "user", Content: "Hello, I'd like to set up my AI Gateway configuration."}}
+	resp, err := m.llm.Complete(ctx, SystemPrompt, initMsgs, SetupTools())
 	if err != nil {
 		return "", "", fmt.Errorf("llm greeting: %w", err)
 	}

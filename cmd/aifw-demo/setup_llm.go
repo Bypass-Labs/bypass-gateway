@@ -44,11 +44,15 @@ func (a *setupLLMAdapter) Complete(ctx context.Context, system string, messages 
 				blocks = append(blocks, anthropicContentBlock{Type: "text", Text: m.Content})
 			}
 			for _, tc := range m.ToolCalls {
+				input := tc.Input
+				if input == nil {
+					input = map[string]any{} // Anthropic requires input field, even if empty
+				}
 				blocks = append(blocks, anthropicContentBlock{
 					Type:  "tool_use",
 					ID:    tc.ID,
 					Name:  tc.Name,
-					Input: tc.Input,
+					Input: input,
 				})
 			}
 			msgs = append(msgs, anthropicMessage{Role: "assistant", Content: blocks})
@@ -129,10 +133,14 @@ func (a *setupLLMAdapter) Complete(ctx context.Context, system string, messages 
 		case "text":
 			textParts = append(textParts, block.Text)
 		case "tool_use":
+			input := block.Input
+			if input == nil {
+				input = map[string]any{}
+			}
 			toolCalls = append(toolCalls, setup.ToolCall{
 				ID:    block.ID,
 				Name:  block.Name,
-				Input: block.Input,
+				Input: input,
 			})
 		}
 	}
