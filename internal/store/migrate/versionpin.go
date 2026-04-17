@@ -5,4 +5,4 @@ package migrate
 // added to the embed tree. At startup the daemon refuses to run
 // against a DB whose applied version exceeds this constant
 // (store.ErrSchemaTooNew).
-const MaxKnownVersion = 12
+const MaxKnownVersion = 16
