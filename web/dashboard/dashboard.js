@@ -181,6 +181,27 @@
 
   connectFeed();
 
+  // Load recent decisions into the feed on page load (so it's not empty on refresh).
+  function loadRecentFeed() {
+    var from = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    var to = new Date().toISOString();
+    var url = BASE + '/api/dashboard/decisions?tenant=' + encodeURIComponent(TENANT) +
+      '&from=' + from + '&to=' + to + '&page=1&size=50';
+    fetch(url)
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(data) {
+        if (!data || !data.records) return;
+        // Records come DESC from API — reverse to show oldest first, newest at top
+        var recs = data.records.slice().reverse();
+        recs.forEach(function(rec) {
+          feedEntries.push(rec);
+          renderFeedRow(rec, false);
+        });
+      })
+      .catch(function() {});
+  }
+  loadRecentFeed();
+
   // =====================
   // ANALYTICS
   // =====================
@@ -202,8 +223,8 @@
     });
   }
 
-  // Default: 7 days
-  setDateRange(7);
+  // Default: 30 days — and load immediately
+  setDateRange(30);
 
   document.querySelectorAll('.date-preset').forEach(function(btn) {
     btn.addEventListener('click', function() {
@@ -259,7 +280,7 @@
         renderBarChart(document.getElementById('chart-reasons'), reasonData);
 
         var roleData = (stats.top_roles || []).map(function(r, i) {
-          var colors = ['#6366f1', '#8b5cf6', '#a78bfa', '#c4b5fd', '#818cf8'];
+          var colors = ['#14b8a6', '#2dd4bf', '#5eead4', '#99f6e4', '#60a5fa'];
           return { label: r.role, value: r.count, color: colors[i % colors.length] };
         });
         renderBarChart(document.getElementById('chart-roles'), roleData);
@@ -452,6 +473,9 @@
       });
     });
   });
+
+  // --- Init: load analytics on page load (default tab) ---
+  loadAnalytics();
 
   // --- Helpers ---
 
