@@ -13,7 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/catalog"
+	"github.com/aifw/aifw/internal/compliance"
+	"github.com/aifw/aifw/internal/dashboard"
 	"github.com/aifw/aifw/internal/detection"
 	"github.com/aifw/aifw/internal/detection/judge"
 	"github.com/aifw/aifw/internal/identity"
@@ -23,6 +26,7 @@ import (
 	"github.com/aifw/aifw/internal/sharedstore"
 	"github.com/aifw/aifw/internal/tenant"
 	"github.com/aifw/aifw/internal/tools/scopetoken"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // demoRuntime aggregates every piece the demo server needs at request time.
@@ -53,6 +57,14 @@ type demoRuntime struct {
 
 	// Slice 8.4 — role manager with OPA evaluator for the admin UI.
 	roleMgr *roleManager
+
+	// Compliance — optional audit + dashboard (requires Postgres).
+	auditPool   *pgxpool.Pool
+	auditStore  *audit.PGAuditStore
+	auditWriter *audit.Writer
+	auditFeed   *dashboard.Feed
+	dashHandler *dashboard.Handler
+	gdprHandler *dashboard.GDPRHandler
 }
 
 // Mode returns the current upstream mode (scripted | live). Safe for
@@ -287,6 +299,53 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		}
 	}
 
+	// Compliance — audit writer + dashboard, gated on database availability.
+	// Uses a separate pgxpool for the audit store (pgx native protocol) while
+	// the demo's own queries use database/sql via the demoDB handle.
+	var (
+		auditPool   *pgxpool.Pool
+		auditStore  *audit.PGAuditStore
+		auditWriter *audit.Writer
+		auditFeed   *dashboard.Feed
+		dashHandler *dashboard.Handler
+		gdprH       *dashboard.GDPRHandler
+	)
+	if dbURL := os.Getenv("AIFW_DEMO_DATABASE_URL"); dbURL != "" {
+		var poolErr error
+		auditPool, poolErr = pgxpool.New(ctx, dbURL)
+		if poolErr != nil {
+			return nil, fmt.Errorf("audit pool: %w", poolErr)
+		}
+
+		auditStore = audit.NewPGAuditStore(auditPool)
+		auditWriter = audit.NewWriter(auditStore, audit.WriterConfig{
+			Logger: logger.With("component", "audit"),
+		})
+		if err := auditWriter.RecoverChainHead(ctx, "acme"); err != nil {
+			logger.Warn("audit: recover chain head", "err", err)
+		}
+		auditWriter.Start()
+
+		// Seed 30 days of synthetic audit data (idempotent).
+		if seedErr := seedAuditData(ctx, auditPool, emps); seedErr != nil {
+			logger.Error("audit seed failed", "err", seedErr)
+			// Non-fatal: the demo works without seed data.
+		} else {
+			logger.Info("audit_seed_complete", "records", seedRecordCount())
+		}
+
+		// Dashboard + compliance reporter.
+		mappings, mapErr := compliance.LoadEmbeddedMappings()
+		if mapErr != nil {
+			logger.Error("compliance mappings failed", "err", mapErr)
+		} else {
+			reporter := compliance.NewReporter(auditStore, mappings)
+			auditFeed = dashboard.NewFeed()
+			dashHandler = dashboard.NewHandler(auditStore, reporter, auditFeed, logger.With("component", "dashboard"))
+			gdprH = dashboard.NewGDPRHandler(auditPool, logger.With("component", "gdpr"))
+		}
+	}
+
 	return &demoRuntime{
 		cat:       cat,
 		pe:        pe,
@@ -300,8 +359,14 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		fakeAddr:  fakeLLMAddr,
 		realUp: realUp,
 		mode:   modeLive,
-		demoDB:    ddb,
-		roleMgr:   roleMgr,
+		demoDB:      ddb,
+		roleMgr:     roleMgr,
+		auditPool:   auditPool,
+		auditStore:  auditStore,
+		auditWriter: auditWriter,
+		auditFeed:   auditFeed,
+		dashHandler: dashHandler,
+		gdprHandler: gdprH,
 	}, nil
 }
 
