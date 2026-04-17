@@ -17,6 +17,9 @@ coverage.html
 /web/dist/*
 !/web/dist/.gitkeep
 
+# Worktrees
+.worktrees/
+
 # Editor / OS
 .vscode/
 .idea/
