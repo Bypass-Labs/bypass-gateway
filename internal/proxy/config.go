@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"time"
 
+	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/catalog"
+	"github.com/aifw/aifw/internal/dashboard"
 	"github.com/aifw/aifw/internal/detection"
 	"github.com/aifw/aifw/internal/identity"
 	"github.com/aifw/aifw/internal/llmclient"
@@ -66,6 +69,14 @@ type ServerConfig struct {
 	ShutdownGrace time.Duration
 	Logger        *slog.Logger
 	NowFn         func() time.Time
+	// AuditWriter, when non-nil, receives audit records after each
+	// request completes. Nil when no database is configured.
+	AuditWriter *audit.Writer
+	// AuditFeed, when non-nil, broadcasts audit records to SSE clients.
+	AuditFeed *dashboard.Feed
+	// ExtraRoutes, when non-nil, is called during mux construction to
+	// register additional endpoints (dashboard, GDPR, etc.).
+	ExtraRoutes func(mux *http.ServeMux)
 	// PostgresProbe, when non-nil, is called by /readyz to report
 	// the Postgres backing store's health. Nil in tests that do not
 	// wire a database (memstore/YAML mode).

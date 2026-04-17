@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,11 +12,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/detection"
 	"github.com/aifw/aifw/internal/identity"
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/tools/scopetoken"
+	"github.com/google/uuid"
 )
 
 // handleChat is /v1/chat/completions.
@@ -143,6 +146,60 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(resp); err != nil {
 		s.cfg.Logger.Warn("response encode failed", "err", err)
+	}
+
+	// Audit record — fire-and-forget via the async writer.
+	s.writeAuditRecord(st, id, &req)
+}
+
+// writeAuditRecord constructs an audit.Record from pipeline state and enqueues
+// it in the audit writer. Nil-safe: no-op when the writer is not configured.
+func (s *Server) writeAuditRecord(st *pipelineState, id *identity.Identity, req *llmclient.ChatRequest) {
+	if s.cfg.AuditWriter == nil {
+		return
+	}
+
+	// Temporary identity hash: SHA-256(sub + tenant).
+	idHash := sha256.Sum256([]byte(id.Sub + id.Tenant))
+	ipHash := sha256.Sum256([]byte(id.SourceIP + id.Tenant))
+
+	toolsReq := make([]string, 0, len(req.Tools))
+	for _, t := range req.Tools {
+		toolsReq = append(toolsReq, t.Function.Name)
+	}
+
+	var reasonCode string
+	if len(st.decision.ReasonCodes) > 0 {
+		reasonCode = string(st.decision.ReasonCodes[0])
+	}
+
+	latency := time.Since(st.startedAt)
+
+	rec := audit.Record{
+		ID:                    uuid.New().String(),
+		Ts:                    st.startedAt,
+		Tenant:                id.Tenant,
+		IdentityHMAC:          idHash[:],
+		AuthMethod:            string(id.AuthMethod),
+		SourceIPHMAC:          ipHash[:],
+		SessionID:             id.SessionID,
+		Role:                  st.decision.Role,
+		PolicyVersion:         st.decision.PolicyVersion,
+		CatalogVersion:        st.decision.CatalogVersion,
+		Model:                 req.Model,
+		ToolsRequested:        toolsReq,
+		ToolsStripped:         st.decision.StrippedTools,
+		DetectionVerdict:      st.det.Verdict,
+		DetectionRulesMatched: st.det.MatchedRules,
+		Verdict:               st.decision.Verdict.String(),
+		VerdictSource:         st.decision.VerdictSource,
+		VerdictReasonCode:     reasonCode,
+		LatencyMs:             int(latency.Milliseconds()),
+	}
+	s.cfg.AuditWriter.Write(&rec)
+
+	if s.cfg.AuditFeed != nil {
+		s.cfg.AuditFeed.Notify(rec)
 	}
 }
 

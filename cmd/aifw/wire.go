@@ -5,10 +5,14 @@ import (
 	"crypto/rand"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"time"
 
+	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/catalog"
+	"github.com/aifw/aifw/internal/compliance"
+	"github.com/aifw/aifw/internal/dashboard"
 	"github.com/aifw/aifw/internal/detection"
 	"github.com/aifw/aifw/internal/detection/judge"
 	"github.com/aifw/aifw/internal/identity"
@@ -27,10 +31,14 @@ import (
 // in reverse construction order.
 func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*proxy.Server, func(), error) {
 	var (
-		tenantStore tenant.Store
-		tenants     []*tenant.Tenant
-		pgExtra     func()
-		pgProbe     func(context.Context) error
+		tenantStore  tenant.Store
+		tenants      []*tenant.Tenant
+		pgExtra      func()
+		pgProbe      func(context.Context) error
+		auditWriter  *audit.Writer
+		auditFeed    *dashboard.Feed
+		dashHandler  *dashboard.Handler
+		gdprHandler  *dashboard.GDPRHandler
 	)
 	if cfg.Database.URL != "" {
 		logger.Info("postgres_tls", "dsn", maskDSN(cfg.Database.URL))
@@ -91,6 +99,34 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		pgExtra = func() {
 			cache.Stop()
 			pg.Close()
+		}
+
+		// Audit writer + dashboard (only when database is available).
+		if cfg.Audit.Enabled {
+			auditStore := audit.NewPGAuditStore(pg.Pool())
+			auditWriter = audit.NewWriter(auditStore, audit.WriterConfig{
+				FlushInterval: cfg.Audit.FlushInterval,
+				FlushSize:     cfg.Audit.FlushSize,
+				BufferSize:    cfg.Audit.BufferSize,
+				Logger:        logger.With("component", "audit"),
+			})
+			for _, t := range ts {
+				if err := auditWriter.RecoverChainHead(ctx, t.ID); err != nil {
+					logger.Warn("audit: recover chain head", "tenant", t.ID, "err", err)
+				}
+			}
+			auditWriter.Start()
+
+			mappings, err := compliance.LoadEmbeddedMappings()
+			if err != nil {
+				auditWriter.Stop()
+				pg.Close()
+				return nil, nil, fmt.Errorf("compliance mappings: %w", err)
+			}
+			reporter := compliance.NewReporter(auditStore, mappings)
+			auditFeed = dashboard.NewFeed()
+			dashHandler = dashboard.NewHandler(auditStore, reporter, auditFeed, logger.With("component", "dashboard"))
+			gdprHandler = dashboard.NewGDPRHandler(pg.Pool(), logger.With("component", "gdpr"))
 		}
 	} else {
 		ts, err := tenant.LoadDir(ctx, cfg.TenantsDir)
@@ -236,6 +272,19 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		return nil, nil, err
 	}
 
+	// Build extra routes callback for dashboard/GDPR when available.
+	var extraRoutes func(mux *http.ServeMux)
+	if dashHandler != nil || gdprHandler != nil {
+		extraRoutes = func(mux *http.ServeMux) {
+			if dashHandler != nil {
+				dashHandler.RegisterRoutes(mux)
+			}
+			if gdprHandler != nil {
+				gdprHandler.RegisterRoutes(mux)
+			}
+		}
+	}
+
 	srv, err := proxy.NewServer(proxy.ServerConfig{
 		ListenAddr:    cfg.ListenAddr,
 		Catalog:       cat,
@@ -251,6 +300,9 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		ShutdownGrace: cfg.ShutdownGrace,
 		Logger:        logger.With("component", "proxy"),
 		RateLimit:     proxy.RateLimitConfig{HMACSalt: rlSalt},
+		AuditWriter:   auditWriter,
+		AuditFeed:     auditFeed,
+		ExtraRoutes:   extraRoutes,
 		PostgresProbe: pgProbe,
 	})
 	if err != nil {
@@ -258,6 +310,9 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 	}
 
 	cleanup := func() {
+		if auditWriter != nil {
+			auditWriter.Stop()
+		}
 		for _, c := range upstreams {
 			_ = c.Close()
 		}
