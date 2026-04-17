@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"fmt"
@@ -23,6 +24,7 @@ import (
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/proxy"
+	"github.com/aifw/aifw/internal/setup"
 	"github.com/aifw/aifw/internal/sharedstore"
 	"github.com/aifw/aifw/internal/tenant"
 	"github.com/aifw/aifw/internal/tools/scopetoken"
@@ -65,6 +67,10 @@ type demoRuntime struct {
 	auditFeed   *dashboard.Feed
 	dashHandler *dashboard.Handler
 	gdprHandler *dashboard.GDPRHandler
+
+	// AI-guided setup — optional, requires Anthropic key.
+	setupMgr     *setup.ConversationManager
+	setupHandler *setup.Handler
 }
 
 // Mode returns the current upstream mode (scripted | live). Safe for
@@ -346,6 +352,40 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		}
 	}
 
+	// AI-guided setup — optional, requires Anthropic key (same one used
+	// for live upstream). The apply function hot-reloads catalog + roles
+	// into the running demo.
+	var (
+		setupMgr     *setup.ConversationManager
+		setupHandler *setup.Handler
+	)
+	if realUp != nil {
+		adapter := &setupLLMAdapter{up: realUp, remoteIP: "demo"}
+		setupMgr = setup.NewConversationManager(adapter, logger.With("component", "setup"))
+		applyFn := func(ctx2 context.Context, catalogYAML, rolesYAML, _ []byte) error {
+			newCat, err := catalog.Load(ctx2, bytes.NewReader(catalogYAML))
+			if err != nil {
+				return fmt.Errorf("apply catalog: %w", err)
+			}
+			newRS, err := policy.LoadRoleSet(ctx2, bytes.NewReader(rolesYAML))
+			if err != nil {
+				return fmt.Errorf("apply roles: %w", err)
+			}
+			newPE, err := policy.New(ctx2, newCat, newRS)
+			if err != nil {
+				return fmt.Errorf("apply policy: %w", err)
+			}
+			// Hot-swap: update the roleManager and policy engine.
+			roleMgr.mu.Lock()
+			roleMgr.roles = newRS.RolesSlice()
+			roleMgr.pe = newPE
+			roleMgr.cat = newCat
+			roleMgr.mu.Unlock()
+			return nil
+		}
+		setupHandler = setup.NewHandler(setupMgr, applyFn, logger.With("component", "setup"))
+	}
+
 	return &demoRuntime{
 		cat:       cat,
 		pe:        pe,
@@ -359,14 +399,16 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		fakeAddr:  fakeLLMAddr,
 		realUp: realUp,
 		mode:   modeLive,
-		demoDB:      ddb,
-		roleMgr:     roleMgr,
-		auditPool:   auditPool,
-		auditStore:  auditStore,
-		auditWriter: auditWriter,
-		auditFeed:   auditFeed,
-		dashHandler: dashHandler,
-		gdprHandler: gdprH,
+		demoDB:       ddb,
+		roleMgr:      roleMgr,
+		auditPool:    auditPool,
+		auditStore:   auditStore,
+		auditWriter:  auditWriter,
+		auditFeed:    auditFeed,
+		dashHandler:  dashHandler,
+		gdprHandler:  gdprH,
+		setupMgr:     setupMgr,
+		setupHandler: setupHandler,
 	}, nil
 }
 

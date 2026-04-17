@@ -25,6 +25,7 @@ import (
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/tenant"
 	webdashboard "github.com/aifw/aifw/web/dashboard"
+	websetup "github.com/aifw/aifw/web/setup"
 )
 
 // Embedded web assets. The files live under web/demo/ at the repo root and
@@ -169,6 +170,16 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	if rt.gdprHandler != nil {
 		rt.gdprHandler.RegisterRoutes(mux)
 	}
+	// AI-guided setup routes (nil-safe: only mounted when Anthropic key is available).
+	if rt.setupHandler != nil {
+		rt.setupHandler.RegisterRoutes(mux)
+	}
+	// Serve setup frontend at /setup/.
+	setupFS, _ := fs.Sub(websetup.FS, ".")
+	mux.Handle("/setup/", http.StripPrefix("/setup/", http.FileServer(http.FS(setupFS))))
+	mux.HandleFunc("/setup", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/setup/", http.StatusMovedPermanently)
+	})
 	// Serve the dashboard frontend at /dashboard/.
 	dashFS, _ := fs.Sub(webdashboard.FS, ".")
 	mux.Handle("/dashboard/", http.StripPrefix("/dashboard/", http.FileServer(http.FS(dashFS))))
