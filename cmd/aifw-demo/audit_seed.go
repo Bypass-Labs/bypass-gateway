@@ -11,8 +11,12 @@ import (
 	"time"
 
 	"github.com/aifw/aifw/internal/audit"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// seedNamespace is a fixed UUID namespace for generating deterministic v5 UUIDs from seed record names.
+var seedNamespace = uuid.MustParse("a7b8c9d0-1234-5678-9abc-def012345678")
 
 const (
 	demoTenant         = "acme"
@@ -209,7 +213,7 @@ func generateDayRecords(rng *rand.Rand, dayStart time.Time, entries []empEntry, 
 		identityHMAC := computeDemoHMAC(emp.Slug)
 
 		r := audit.Record{
-			ID:                    fmt.Sprintf("seed-%s-%05d", dayStart.Format("20060102"), i),
+			ID:                    uuid.NewSHA1(seedNamespace, []byte(fmt.Sprintf("seed-%s-%05d", dayStart.Format("20060102"), i))).String(),
 			Ts:                    ts,
 			Tenant:                demoTenant,
 			IdentityHMAC:          identityHMAC,

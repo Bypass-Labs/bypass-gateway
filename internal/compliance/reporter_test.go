@@ -16,7 +16,12 @@ type mockDataSource struct {
 }
 
 func (m *mockDataSource) QueryRecords(_ context.Context, _ audit.RecordQuery) ([]audit.Record, int, error) {
-	return m.records, len(m.records), nil
+	// Return in DESC order (newest first) to match real PGAuditStore behavior.
+	desc := make([]audit.Record, len(m.records))
+	for i, r := range m.records {
+		desc[len(m.records)-1-i] = r
+	}
+	return desc, len(desc), nil
 }
 
 func (m *mockDataSource) AggregateStats(_ context.Context, _ string, _, _ time.Time) (*audit.AuditStats, error) {

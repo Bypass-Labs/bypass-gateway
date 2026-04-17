@@ -333,6 +333,11 @@ func (h *Handler) handleChainStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Records come back DESC from the store; reverse to ASC for chain verification.
+	for i, j := 0, len(records)-1; i < j; i, j = i+1, j-1 {
+		records[i], records[j] = records[j], records[i]
+	}
+
 	v := audit.Verifier{}
 	vr := v.Verify(records)
 
