@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>AI Gateway — Setup</title>
+    <link rel="stylesheet" href="setup.css">
+</head>
+<body data-tenant="acme">
+    <header>
+        <div class="header-inner">
+            <div class="logo">
+                <div class="logo-icon">AI</div>
+                <span class="logo-text">AI Gateway</span>
+            </div>
+            <span class="header-sep">/</span>
+            <span class="header-title">Setup</span>
+        </div>
+    </header>
+    <main class="split-panel">
+        <section class="chat-panel">
+            <div class="messages" id="messages"></div>
+            <div class="quick-starts" id="quickStarts">
+                <p class="quick-starts-label">Get started with a prompt:</p>
+                <div class="quick-starts-chips">
+                    <button class="qs-chip">"We're a fintech company..."</button>
+                    <button class="qs-chip">"Set up a support team role"</button>
+                    <button class="qs-chip">"We need HIPAA compliance"</button>
+                </div>
+            </div>
+            <div class="input-bar">
+                <input type="text" id="userInput" placeholder="Describe your organization and how you use AI...">
+                <button id="sendBtn">Send</button>
+            </div>
+        </section>
+        <section class="config-panel">
+            <h2>Configuration</h2>
+            <div id="configTree" class="config-tree"></div>
+            <div class="action-bar">
+                <button id="validateBtn" disabled>Validate</button>
+                <button id="exportBtn" disabled>Export YAML</button>
+                <button id="applyBtn" class="danger" disabled>Apply to Gateway</button>
+            </div>
+        </section>
+    </main>
+    <div id="notification" class="notification hidden"></div>
+    <script src="setup.js"></script>
+</body>
+</html>
