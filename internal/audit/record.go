@@ -11,28 +11,28 @@ import (
 
 // Record is a single audit entry for one gateway request decision.
 type Record struct {
-	ID                    string
-	Ts                    time.Time
-	Tenant                string
-	IdentityHMAC          []byte
-	AuthMethod            string
-	SourceIPHMAC          []byte
-	SessionID             string
-	Role                  string
-	PolicyVersion         string
-	CatalogVersion        string
-	Model                 string
-	ToolsRequested        []string
-	ToolsStripped         []string
-	ToolCallsEmitted      []ToolCallEntry
-	DetectionVerdict      string
-	DetectionRulesMatched []string
-	Verdict               string
-	VerdictSource         string
-	VerdictReasonCode     string
-	LatencyMs             int
-	PrevHash              []byte // nil for first record in chain
-	ThisHash              []byte // set by ComputeHash
+	ID                    string          `json:"id"`
+	Ts                    time.Time       `json:"ts"`
+	Tenant                string          `json:"tenant"`
+	IdentityHMAC          []byte          `json:"identity_hmac"`
+	AuthMethod            string          `json:"auth_method"`
+	SourceIPHMAC          []byte          `json:"source_ip_hmac,omitempty"`
+	SessionID             string          `json:"session_id,omitempty"`
+	Role                  string          `json:"role"`
+	PolicyVersion         string          `json:"policy_version"`
+	CatalogVersion        string          `json:"catalog_version"`
+	Model                 string          `json:"model,omitempty"`
+	ToolsRequested        []string        `json:"tools_requested"`
+	ToolsStripped         []string        `json:"tools_stripped"`
+	ToolCallsEmitted      []ToolCallEntry `json:"tool_calls_emitted"`
+	DetectionVerdict      string          `json:"detection_verdict"`
+	DetectionRulesMatched []string        `json:"detection_rules_matched"`
+	Verdict               string          `json:"verdict"`
+	VerdictSource         string          `json:"verdict_source"`
+	VerdictReasonCode     string          `json:"verdict_reason_code"`
+	LatencyMs             int             `json:"latency_ms"`
+	PrevHash              []byte          `json:"-"`
+	ThisHash              []byte          `json:"-"`
 }
 
 // ToolCallEntry records a single tool call within a request.
