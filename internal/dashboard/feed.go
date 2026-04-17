@@ -1,0 +1,78 @@
+package dashboard
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sync"
+
+	"github.com/aifw/aifw/internal/audit"
+)
+
+// Feed broadcasts audit records to connected SSE clients.
+type Feed struct {
+	mu      sync.RWMutex
+	clients map[chan []byte]struct{}
+}
+
+// NewFeed returns a ready-to-use Feed.
+func NewFeed() *Feed {
+	return &Feed{clients: make(map[chan []byte]struct{})}
+}
+
+// Notify marshals r to JSON and sends it to all connected clients (non-blocking).
+func (f *Feed) Notify(r audit.Record) {
+	data, err := json.Marshal(r)
+	if err != nil {
+		return
+	}
+
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+
+	for ch := range f.clients {
+		select {
+		case ch <- data:
+		default:
+			// Drop if client is slow — don't block the caller.
+		}
+	}
+}
+
+// ServeHTTP implements the SSE endpoint.
+func (f *Feed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming not supported", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
+	ch := make(chan []byte, 64)
+	f.mu.Lock()
+	f.clients[ch] = struct{}{}
+	f.mu.Unlock()
+
+	defer func() {
+		f.mu.Lock()
+		delete(f.clients, ch)
+		f.mu.Unlock()
+		close(ch)
+	}()
+
+	ctx := r.Context()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case data := <-ch:
+			fmt.Fprintf(w, "data: %s\n\n", data)
+			flusher.Flush()
+		}
+	}
+}

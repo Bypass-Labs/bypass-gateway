@@ -24,6 +24,16 @@ type daemonConfig struct {
 	AllowPrivateUpstream bool                      `yaml:"allow_private_upstream"` // tests only
 	Database             databaseConfig            `yaml:"database"`
 	Judge                judgeConfig               `yaml:"judge"`
+	Audit                auditConfig               `yaml:"audit"`
+}
+
+// auditConfig controls the audit writer. The writer is only created when
+// a database is configured AND Enabled is true (both default to true).
+type auditConfig struct {
+	Enabled       bool          `yaml:"enabled"`
+	FlushInterval time.Duration `yaml:"flush_interval"`
+	FlushSize     int           `yaml:"flush_size"`
+	BufferSize    int           `yaml:"buffer_size"`
 }
 
 // judgeConfig is the Slice 7 Tier-2 LLM judge configuration. Disabled
@@ -87,6 +97,21 @@ func loadDaemonConfig(path string) (*daemonConfig, error) {
 	if c.ShutdownGrace == 0 {
 		c.ShutdownGrace = 30 * time.Second
 	}
+	// Audit defaults — enabled by default when database is present.
+	if !c.Audit.Enabled && c.Audit.FlushInterval == 0 && c.Audit.FlushSize == 0 && c.Audit.BufferSize == 0 {
+		// Zero-value struct means not explicitly configured; default to enabled.
+		c.Audit.Enabled = true
+	}
+	if c.Audit.FlushInterval == 0 {
+		c.Audit.FlushInterval = 100 * time.Millisecond
+	}
+	if c.Audit.FlushSize == 0 {
+		c.Audit.FlushSize = 100
+	}
+	if c.Audit.BufferSize == 0 {
+		c.Audit.BufferSize = 1024
+	}
+
 	if c.Judge.Enabled {
 		if c.Judge.BaseURL == "" {
 			c.Judge.BaseURL = "https://api.groq.com/openai"

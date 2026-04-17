@@ -4,10 +4,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -16,11 +18,14 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/detection"
 	"github.com/aifw/aifw/internal/identity"
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/tenant"
+	webdashboard "github.com/aifw/aifw/web/dashboard"
+	websetup "github.com/aifw/aifw/web/setup"
 )
 
 // Embedded web assets. The files live under web/demo/ at the repo root and
@@ -158,6 +163,29 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/admin/catalog", s.handleAdminCatalog)
 	mux.HandleFunc("/api/admin/ai-suggest", s.handleAdminAISuggest)
 	mux.HandleFunc("/api/admin/opa-policy", s.handleAdminOPAPolicy)
+	// Compliance dashboard routes (nil-safe: only mounted when DB is available).
+	if rt.dashHandler != nil {
+		rt.dashHandler.RegisterRoutes(mux)
+	}
+	if rt.gdprHandler != nil {
+		rt.gdprHandler.RegisterRoutes(mux)
+	}
+	// AI-guided setup routes (nil-safe: only mounted when Anthropic key is available).
+	if rt.setupHandler != nil {
+		rt.setupHandler.RegisterRoutes(mux)
+	}
+	// Serve setup frontend at /setup/.
+	setupFS, _ := fs.Sub(websetup.FS, ".")
+	mux.Handle("/setup/", http.StripPrefix("/setup/", http.FileServer(http.FS(setupFS))))
+	mux.HandleFunc("/setup", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/setup/", http.StatusMovedPermanently)
+	})
+	// Serve the dashboard frontend at /dashboard/.
+	dashFS, _ := fs.Sub(webdashboard.FS, ".")
+	mux.Handle("/dashboard/", http.StripPrefix("/dashboard/", http.FileServer(http.FS(dashFS))))
+	mux.HandleFunc("/dashboard", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/dashboard/", http.StatusMovedPermanently)
+	})
 	s.http = &http.Server{
 		Handler:           withCORS(mux),
 		ReadHeaderTimeout: 3 * time.Second,
@@ -407,6 +435,41 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	versions := s.rt.pe.Versions()
 	out.PolicyVersion = versions.PolicyVersion
 	out.CatalogVersion = versions.CatalogVersion
+
+	// Write an audit record when the pipeline completes, if audit is wired.
+	defer func() {
+		if s.rt.auditWriter == nil {
+			return
+		}
+		ipHMAC := sha256.Sum256([]byte(demoSalt + remoteIP))
+		idHMAC := sha256.Sum256([]byte(demoSalt + emp.Slug))
+		rec := &audit.Record{
+			ID:                fmt.Sprintf("live-%s-%d", emp.Slug, start.UnixNano()),
+			Ts:                start,
+			Tenant:            demoTenant,
+			IdentityHMAC:      idHMAC[:],
+			AuthMethod:        "api_key",
+			SourceIPHMAC:      ipHMAC[:],
+			SessionID:         "demo-session-" + emp.Slug,
+			Role:              emp.Role,
+			PolicyVersion:     out.PolicyVersion,
+			CatalogVersion:    out.CatalogVersion,
+			Model:             "gpt-4o-mini",
+			ToolsStripped:     out.ToolsStripped,
+			DetectionVerdict:  detectionVerdictFromFlags(out.DetectionFlags),
+			Verdict:           out.Verdict,
+			VerdictSource:     verdictSourceFromCode(out.ReasonCode),
+			VerdictReasonCode: out.ReasonCode,
+			LatencyMs:         int(out.DurationMs),
+		}
+		if len(out.MatchedRules) > 0 {
+			rec.DetectionRulesMatched = out.MatchedRules
+		}
+		s.rt.auditWriter.Write(rec)
+		if s.rt.auditFeed != nil {
+			s.rt.auditFeed.Notify(*rec)
+		}
+	}()
 
 	add := func(stage, status, code, detail string) {
 		out.StageResults = append(out.StageResults, StageResult{
@@ -909,3 +972,20 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
 }
+
+// detectionVerdictFromFlags returns "attack" if detection flags are present, "pass" otherwise.
+func detectionVerdictFromFlags(flags []string) string {
+	if len(flags) > 0 {
+		return "attack"
+	}
+	return "pass"
+}
+
+// verdictSourceFromCode infers the verdict source from the reason code.
+func verdictSourceFromCode(code string) string {
+	if code == "content_blocked" {
+		return "detection"
+	}
+	return "policy"
+}
+

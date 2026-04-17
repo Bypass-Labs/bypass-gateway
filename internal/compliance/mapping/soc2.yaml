@@ -1,0 +1,74 @@
+framework: soc2
+version: "2024"
+controls:
+  - id: CC6.1
+    title: "Logical access security"
+    description: "The entity implements logical access security software, infrastructure, and architectures over protected information assets."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Policy decisions enforcing role-based access control"
+      - capability: identity_verification
+        evidence_query: "auth_method != 'anonymous'"
+        evidence_label: "Authenticated identity present on every request"
+    status: satisfied
+
+  - id: CC6.2
+    title: "Credentials management"
+    description: "Prior to issuing system credentials and granting system access, the entity registers and authorizes new internal and external users."
+    satisfied_by:
+      - capability: identity_verification
+        evidence_query: "auth_method != 'anonymous'"
+        evidence_label: "Authentication method recorded for every session"
+      - capability: data_protection
+        evidence_query: "identity_hmac IS NOT NULL"
+        evidence_label: "Identity HMAC proving credential binding without storing raw PII"
+    status: satisfied
+
+  - id: CC6.3
+    title: "Access removal"
+    description: "The entity removes access to protected assets when appropriate."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Policy engine enforces current role assignments on every request"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Policy version recorded so revocations are auditable"
+    status: satisfied
+
+  - id: CC7.1
+    title: "Monitoring"
+    description: "The entity uses detection and monitoring procedures to identify changes to configurations or the environment."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Tamper-evident hash chain covers every audit record"
+      - capability: detection_pipeline
+        evidence_query: "detection_verdict IS NOT NULL"
+        evidence_label: "Detection verdict recorded on every proxied request"
+    status: satisfied
+
+  - id: CC7.2
+    title: "Anomaly detection"
+    description: "The entity monitors system components and the operation of controls for anomalies."
+    satisfied_by:
+      - capability: attack_detection
+        evidence_query: "detection_verdict = 'block'"
+        evidence_label: "Blocked requests flagged by detection pipeline"
+      - capability: session_escalation
+        evidence_query: "detection_rules_matched != '{}'"
+        evidence_label: "Detection rules matched recorded per request"
+    status: satisfied
+
+  - id: CC8.1
+    title: "Change management"
+    description: "The entity authorizes, designs, develops or acquires, configures, documents, tests, approves, and implements changes."
+    satisfied_by:
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Every request records the policy version in effect"
+      - capability: catalog_versioning
+        evidence_query: "catalog_version IS NOT NULL"
+        evidence_label: "Every request records the catalog version in effect"
+    status: satisfied

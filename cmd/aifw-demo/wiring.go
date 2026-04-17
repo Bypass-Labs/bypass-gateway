@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"fmt"
@@ -13,16 +14,21 @@ import (
 	"sync"
 	"time"
 
+	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/catalog"
+	"github.com/aifw/aifw/internal/compliance"
+	"github.com/aifw/aifw/internal/dashboard"
 	"github.com/aifw/aifw/internal/detection"
 	"github.com/aifw/aifw/internal/detection/judge"
 	"github.com/aifw/aifw/internal/identity"
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/proxy"
+	"github.com/aifw/aifw/internal/setup"
 	"github.com/aifw/aifw/internal/sharedstore"
 	"github.com/aifw/aifw/internal/tenant"
 	"github.com/aifw/aifw/internal/tools/scopetoken"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // demoRuntime aggregates every piece the demo server needs at request time.
@@ -53,6 +59,18 @@ type demoRuntime struct {
 
 	// Slice 8.4 — role manager with OPA evaluator for the admin UI.
 	roleMgr *roleManager
+
+	// Compliance — optional audit + dashboard (requires Postgres).
+	auditPool   *pgxpool.Pool
+	auditStore  *audit.PGAuditStore
+	auditWriter *audit.Writer
+	auditFeed   *dashboard.Feed
+	dashHandler *dashboard.Handler
+	gdprHandler *dashboard.GDPRHandler
+
+	// AI-guided setup — optional, requires Anthropic key.
+	setupMgr     *setup.ConversationManager
+	setupHandler *setup.Handler
 }
 
 // Mode returns the current upstream mode (scripted | live). Safe for
@@ -287,6 +305,87 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		}
 	}
 
+	// Compliance — audit writer + dashboard, gated on database availability.
+	// Uses a separate pgxpool for the audit store (pgx native protocol) while
+	// the demo's own queries use database/sql via the demoDB handle.
+	var (
+		auditPool   *pgxpool.Pool
+		auditStore  *audit.PGAuditStore
+		auditWriter *audit.Writer
+		auditFeed   *dashboard.Feed
+		dashHandler *dashboard.Handler
+		gdprH       *dashboard.GDPRHandler
+	)
+	if dbURL := os.Getenv("AIFW_DEMO_DATABASE_URL"); dbURL != "" {
+		var poolErr error
+		auditPool, poolErr = pgxpool.New(ctx, dbURL)
+		if poolErr != nil {
+			return nil, fmt.Errorf("audit pool: %w", poolErr)
+		}
+
+		auditStore = audit.NewPGAuditStore(auditPool)
+		auditWriter = audit.NewWriter(auditStore, audit.WriterConfig{
+			Logger: logger.With("component", "audit"),
+		})
+		if err := auditWriter.RecoverChainHead(ctx, "acme"); err != nil {
+			logger.Warn("audit: recover chain head", "err", err)
+		}
+		auditWriter.Start()
+
+		// Seed 30 days of synthetic audit data (idempotent).
+		if seedErr := seedAuditData(ctx, auditPool, emps); seedErr != nil {
+			logger.Error("audit seed failed", "err", seedErr)
+			// Non-fatal: the demo works without seed data.
+		} else {
+			logger.Info("audit_seed_complete", "records", seedRecordCount())
+		}
+
+		// Dashboard + compliance reporter.
+		mappings, mapErr := compliance.LoadEmbeddedMappings()
+		if mapErr != nil {
+			logger.Error("compliance mappings failed", "err", mapErr)
+		} else {
+			reporter := compliance.NewReporter(auditStore, mappings)
+			auditFeed = dashboard.NewFeed()
+			dashHandler = dashboard.NewHandler(auditStore, reporter, auditFeed, logger.With("component", "dashboard"))
+			gdprH = dashboard.NewGDPRHandler(auditPool, logger.With("component", "gdpr"))
+		}
+	}
+
+	// AI-guided setup — optional, requires Anthropic key (same one used
+	// for live upstream). The apply function hot-reloads catalog + roles
+	// into the running demo.
+	var (
+		setupMgr     *setup.ConversationManager
+		setupHandler *setup.Handler
+	)
+	if realUp != nil {
+		adapter := &setupLLMAdapter{up: realUp, remoteIP: "demo"}
+		setupMgr = setup.NewConversationManager(adapter, logger.With("component", "setup"))
+		applyFn := func(ctx2 context.Context, catalogYAML, rolesYAML, _ []byte) error {
+			newCat, err := catalog.Load(ctx2, bytes.NewReader(catalogYAML))
+			if err != nil {
+				return fmt.Errorf("apply catalog: %w", err)
+			}
+			newRS, err := policy.LoadRoleSet(ctx2, bytes.NewReader(rolesYAML))
+			if err != nil {
+				return fmt.Errorf("apply roles: %w", err)
+			}
+			newPE, err := policy.New(ctx2, newCat, newRS)
+			if err != nil {
+				return fmt.Errorf("apply policy: %w", err)
+			}
+			// Hot-swap: update the roleManager and policy engine.
+			roleMgr.mu.Lock()
+			roleMgr.roles = newRS.RolesSlice()
+			roleMgr.pe = newPE
+			roleMgr.cat = newCat
+			roleMgr.mu.Unlock()
+			return nil
+		}
+		setupHandler = setup.NewHandler(setupMgr, applyFn, logger.With("component", "setup"))
+	}
+
 	return &demoRuntime{
 		cat:       cat,
 		pe:        pe,
@@ -300,8 +399,16 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		fakeAddr:  fakeLLMAddr,
 		realUp: realUp,
 		mode:   modeLive,
-		demoDB:    ddb,
-		roleMgr:   roleMgr,
+		demoDB:       ddb,
+		roleMgr:      roleMgr,
+		auditPool:    auditPool,
+		auditStore:   auditStore,
+		auditWriter:  auditWriter,
+		auditFeed:    auditFeed,
+		dashHandler:  dashHandler,
+		gdprHandler:  gdprH,
+		setupMgr:     setupMgr,
+		setupHandler: setupHandler,
 	}, nil
 }
 

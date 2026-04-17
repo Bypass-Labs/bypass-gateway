@@ -1,0 +1,62 @@
+framework: hipaa
+version: "2024"
+controls:
+  - id: "164.312(a)(1)"
+    title: "Access control"
+    description: "Implement technical policies and procedures for electronic information systems that maintain ePHI to allow access only to those persons or software programs that have been granted access rights."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "OPA policy enforces access rights on every request touching ePHI"
+      - capability: identity_verification
+        evidence_query: "auth_method != 'anonymous'"
+        evidence_label: "Identity verified on every request — anonymous access blocked"
+    status: satisfied
+
+  - id: "164.312(b)"
+    title: "Audit controls"
+    description: "Implement hardware, software, and/or procedural mechanisms that record and examine activity in information systems that contain or use ePHI."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Tamper-evident hash-chained log records all system activity"
+      - capability: detection_pipeline
+        evidence_query: "detection_verdict IS NOT NULL"
+        evidence_label: "Detection verdict captured for every request"
+    status: satisfied
+
+  - id: "164.312(c)(1)"
+    title: "Integrity"
+    description: "Implement policies and procedures to protect ePHI from improper alteration or destruction."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "SHA-256 hash chain makes audit records tamper-evident"
+      - capability: data_protection
+        evidence_query: "identity_hmac IS NOT NULL"
+        evidence_label: "HMAC protects identity binding without storing raw identifiers"
+    status: satisfied
+
+  - id: "164.312(d)"
+    title: "Person or entity authentication"
+    description: "Implement procedures to verify that a person or entity seeking access to ePHI is the one claimed."
+    satisfied_by:
+      - capability: identity_verification
+        evidence_query: "auth_method != 'anonymous'"
+        evidence_label: "Authentication method recorded proving identity was verified"
+      - capability: data_protection
+        evidence_query: "identity_hmac IS NOT NULL"
+        evidence_label: "HMAC-bound identity claim in every audit record"
+    status: satisfied
+
+  - id: "164.312(e)(1)"
+    title: "Transmission security"
+    description: "Implement technical security measures to guard against unauthorized access to ePHI that is being transmitted over an electronic communications network."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Policy guards every outbound transmission at the gateway layer"
+      - capability: attack_detection
+        evidence_query: "detection_verdict = 'block'"
+        evidence_label: "Prompt-injection and exfiltration attempts blocked in transit"
+    status: satisfied

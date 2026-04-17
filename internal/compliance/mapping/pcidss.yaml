@@ -1,0 +1,59 @@
+framework: pcidss
+version: "4.0"
+controls:
+  - id: "7.1"
+    title: "Restrict access to system components and cardholder data"
+    description: "Processes and mechanisms for restricting access to system components and cardholder data by business need to know are defined and understood."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "OPA policy enforces need-to-know access control on every gateway request"
+    status: satisfied
+
+  - id: "7.2"
+    title: "Access control systems"
+    description: "Access to system components and data is appropriately defined and assigned to an individual based on job classification and function."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Role-based access decisions recorded per request"
+      - capability: identity_verification
+        evidence_query: "auth_method != 'anonymous'"
+        evidence_label: "Identity verified and role resolved before access is granted"
+    status: satisfied
+
+  - id: "10.1"
+    title: "Audit trails"
+    description: "Audit trails are implemented to link all access to system components to each individual user."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Hash-chained audit record links every access event to a verified identity"
+      - capability: data_protection
+        evidence_query: "identity_hmac IS NOT NULL"
+        evidence_label: "Identity HMAC ties each record to the originating user without storing raw PAN"
+    status: satisfied
+
+  - id: "10.2"
+    title: "Automated audit trails"
+    description: "Audit logs capture all individual user access to cardholder data, all actions by individuals with root or administrative privileges, and invalid logical access attempts."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Automated tamper-evident log written on every gateway event"
+      - capability: attack_detection
+        evidence_query: "detection_verdict = 'block'"
+        evidence_label: "Invalid and malicious access attempts logged with block verdict"
+    status: satisfied
+
+  - id: "10.3"
+    title: "Record audit trail entries"
+    description: "Audit trail entries for all system components contain sufficient data to identify a user, type of event, date and time, success or failure indication, origination, and identity of affected data, system component, or resource."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Audit record includes timestamp, session, role, verdict, and hash chain"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Policy version recorded to identify which rules governed each decision"
+    status: satisfied

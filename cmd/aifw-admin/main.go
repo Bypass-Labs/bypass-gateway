@@ -78,6 +78,8 @@ func main() {
 		exit = runRole(ctx, logger, gf, cargs)
 	case "gdpr":
 		exit = runGDPR(ctx, logger, gf, cargs)
+	case "report":
+		exit = runReport(ctx, logger, gf, cargs)
 	default:
 		fmt.Fprintf(os.Stderr, "aifw-admin: unknown subcommand %q\n", cmd)
 		usage()
@@ -105,6 +107,12 @@ Subcommands:
                                        make a role version live
   gdpr shred --tenant ID --confirm=SHRED --yes
                                        zero the tenant salt
+  gdpr erase --tenant ID --reason R   GDPR crypto-erase (delete salt + certificate)
+  report generate --tenant T --framework F[,F] --from DATE --to DATE
+          --format pdf|json|oscal --output FILE
+                                       generate compliance report
+  report verify-chain --tenant T --from DATE --to DATE
+                                       verify audit hash chain
 
 Global:
   --database-url DSN                   or $DATABASE_URL / $TEST_DATABASE_URL

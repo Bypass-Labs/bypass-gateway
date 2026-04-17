@@ -62,6 +62,9 @@ func (s *Server) publicHandler() http.Handler {
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/readyz", s.handleReadyz)
 	mux.HandleFunc("/.well-known/aifw-jwks/", s.handleJWKS)
+	if s.cfg.ExtraRoutes != nil {
+		s.cfg.ExtraRoutes(mux)
+	}
 	return chainMiddleware(mux,
 		identity.StripUntrustedHeaders,
 		recoveryMiddleware,

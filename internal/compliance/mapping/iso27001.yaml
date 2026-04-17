@@ -1,0 +1,62 @@
+framework: iso27001
+version: "2022"
+controls:
+  - id: A.9.1.1
+    title: "Access control policy"
+    description: "An access control policy shall be established, documented and reviewed based on business and information security requirements."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "OPA policy enforces documented access control rules on every request"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Policy version recorded so the active policy is always auditable"
+    status: satisfied
+
+  - id: A.9.2.1
+    title: "User registration and de-registration"
+    description: "A formal user registration and de-registration process shall be implemented to enable assignment of access rights."
+    satisfied_by:
+      - capability: identity_verification
+        evidence_query: "auth_method != 'anonymous'"
+        evidence_label: "Auth method recorded proving only registered identities are served"
+      - capability: data_protection
+        evidence_query: "identity_hmac IS NOT NULL"
+        evidence_label: "Identity HMAC binds each audit record to a registered user"
+    status: satisfied
+
+  - id: A.9.4.1
+    title: "Information access restriction"
+    description: "Access to information and application system functions shall be restricted in accordance with the access control policy."
+    satisfied_by:
+      - capability: rbac_enforcement
+        evidence_query: "verdict_source = 'policy'"
+        evidence_label: "Policy decisions restrict model and tool access by role"
+      - capability: tool_authorization
+        evidence_query: "tools_stripped != '{}'"
+        evidence_label: "Unauthorized tools stripped before requests reach the model"
+    status: satisfied
+
+  - id: A.12.4.1
+    title: "Event logging"
+    description: "Event logs recording user activities, exceptions, faults and information security events shall be produced, kept and regularly reviewed."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "Immutable hash-chained log entry produced for every gateway event"
+      - capability: detection_pipeline
+        evidence_query: "detection_verdict IS NOT NULL"
+        evidence_label: "Detection verdict captured on every proxied request"
+    status: satisfied
+
+  - id: A.12.4.3
+    title: "Administrator and operator logs"
+    description: "System administrator and system operator activities shall be logged and the logs protected and regularly reviewed."
+    satisfied_by:
+      - capability: audit_trail
+        evidence_query: "this_hash IS NOT NULL"
+        evidence_label: "All gateway operator actions captured in tamper-evident audit log"
+      - capability: policy_versioning
+        evidence_query: "policy_version IS NOT NULL"
+        evidence_label: "Policy version change visible in audit trail"
+    status: satisfied
