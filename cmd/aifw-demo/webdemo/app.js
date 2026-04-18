@@ -153,6 +153,59 @@ function escapeHTML(s) {
   }[c]));
 }
 
+// Lightweight markdown → HTML for assistant messages.
+function renderMarkdown(text) {
+  if (!text) return "";
+  text = escapeHTML(text);
+  // Code blocks
+  text = text.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) =>
+    "<pre><code>" + code.trim() + "</code></pre>");
+  // Split into lines for block processing
+  const lines = text.split("\n");
+  const html = [];
+  let inList = false, listType = "";
+  for (const line of lines) {
+    // Headings
+    const hm = line.match(/^(#{1,4})\s+(.+)/);
+    if (hm) {
+      if (inList) { html.push("</" + listType + ">"); inList = false; }
+      const lvl = hm[1].length + 2;
+      html.push("<h" + lvl + ">" + inlineMd(hm[2]) + "</h" + lvl + ">");
+      continue;
+    }
+    // Bullet list
+    const bm = line.match(/^\s*[-*]\s+(.+)/);
+    if (bm) {
+      if (!inList || listType !== "ul") {
+        if (inList) html.push("</" + listType + ">");
+        html.push("<ul>"); inList = true; listType = "ul";
+      }
+      html.push("<li>" + inlineMd(bm[1]) + "</li>"); continue;
+    }
+    // Numbered list
+    const nm = line.match(/^\s*(\d+)[.)]\s+(.+)/);
+    if (nm) {
+      if (!inList || listType !== "ol") {
+        if (inList) html.push("</" + listType + ">");
+        html.push("<ol>"); inList = true; listType = "ol";
+      }
+      html.push("<li>" + inlineMd(nm[2]) + "</li>"); continue;
+    }
+    if (inList && line.trim() === "") { html.push("</" + listType + ">"); inList = false; continue; }
+    if (inList) { html.push("</" + listType + ">"); inList = false; }
+    if (line.trim() === "") continue;
+    html.push("<p>" + inlineMd(line) + "</p>");
+  }
+  if (inList) html.push("</" + listType + ">");
+  return html.join("\n");
+}
+function inlineMd(t) {
+  t = t.replace(/`([^`]+)`/g, "<code>$1</code>");
+  t = t.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  t = t.replace(/\*(.+?)\*/g, "<em>$1</em>");
+  return t;
+}
+
 /* =========================================== ROLE → VISUAL PALETTE == */
 
 const ROLE_PILL_CLASS = {
@@ -592,9 +645,10 @@ function renderChatLog() {
     } else if (turn.result && turn.result.verdict === "allow_restricted") {
       body = el("div", "bubble assistant");
       body.innerHTML = `<div class="restricted-banner">⚠ Tool access restricted — the AI adapted and guided the user</div>` +
-        escapeHTML(turn.assistant || turn.result.llm_response || "(no response)");
+        renderMarkdown(turn.assistant || turn.result.llm_response || "(no response)");
     } else {
-      body = el("div", "bubble assistant", escapeHTML(turn.assistant || "(empty response)"));
+      body = el("div", "bubble assistant");
+      body.innerHTML = renderMarkdown(turn.assistant || "(empty response)");
       // tool chips
       if (turn.result && turn.result.tools_stripped && turn.result.tools_stripped.length) {
         const chips = el("div", "tool-chips");
@@ -1148,7 +1202,7 @@ function renderSplitPaneResult(s, res) {
   const recap = plainEnglishRecap(verdict, res.reason_code, emp, emp ? emp.role : "");
   const hasResponse = res.llm_response && res.llm_response.length > 0;
   const answer = hasResponse
-    ? escapeHTML(res.llm_response)
+    ? renderMarkdown(res.llm_response)
     : (verdict === "block" ? `<em class="text-rose-300">No response returned — ${escapeHTML(res.reason_message || "blocked")}.</em>` : "(empty response)");
   const toolsNote = (res.tools_stripped && res.tools_stripped.length > 0)
     ? `<div class="split-tools-note">Tool denied: ${escapeHTML(res.tools_stripped.join(", "))}</div>`
