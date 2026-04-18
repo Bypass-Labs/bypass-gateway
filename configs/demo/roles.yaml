@@ -1,5 +1,6 @@
-tenant: acme
+tenant: meridian
 roles:
+  # ── Executive ──
   - role: ceo
     extends: []
     sensitive: true
@@ -8,20 +9,211 @@ roles:
       models:
         allow: [gpt-4o-mini]
       tools:
-        allow: [kb.search, user.list, user.get, report.generate, contract.read, customer.lookup, db.query]
-        deny: []
+        allow: [kb.search, report.generate, data.query, financial.report, balance.check, transaction.search, loan.status, portfolio.view, audit.query, regulatory.report, cash.position, gl.query, hr.query, security.monitor]
+        deny: [loan.approve, wire.process, sar.file, incident.respond]
       data_scopes:
-        allow: ["kb:*", "users:*", "reports:*", "contracts:*", "customers:*", "db:*"]
-        deny: []
+        allow: ["kb:*", "reports:*", "data:*", "finance:*", "accounts:balances", "transactions:*", "loans:status", "wealth:portfolios", "audit:*", "compliance:regulatory", "treasury:*", "hr:employees", "security:alerts"]
+        deny: ["compliance:sar", "customers:pii"]
       topics:
         deny: []
       budgets:
-        tokens_per_day: 200000
+        tokens_per_day: 100000
+        requests_per_minute: 120
+      pii_policy: log
+      mode: block
+
+  - role: cfo
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [financial.report, gl.query, report.generate, cash.position, data.query, balance.check, kb.search, audit.query]
+        deny: [loan.approve, wire.process, sar.file]
+      data_scopes:
+        allow: ["kb:*", "finance:*", "reports:*", "treasury:*", "data:*", "accounts:balances", "audit:*"]
+        deny: ["compliance:sar", "customers:pii", "hr:payroll"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 80000
+        requests_per_minute: 120
+      pii_policy: log
+      mode: block
+
+  - role: coo
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [report.generate, data.query, financial.report, kb.search, audit.query, exception.approve]
+        deny: [loan.approve, wire.process, sar.file, hr.query]
+      data_scopes:
+        allow: ["kb:*", "reports:*", "data:*", "finance:reports", "audit:*"]
+        deny: ["compliance:sar", "hr:*", "customers:pii"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 80000
+        requests_per_minute: 120
+      pii_policy: log
+      mode: block
+
+  - role: cdo
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [data.query, report.generate, kb.search, financial.report]
+        deny: [account.lookup, loan.approve, wire.process, sar.file]
+      data_scopes:
+        allow: ["kb:*", "data:*", "reports:*", "finance:reports"]
+        deny: ["accounts:*", "customers:pii", "compliance:sar"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 80000
+        requests_per_minute: 120
+      pii_policy: log
+      mode: block
+
+  # ── Retail Banking ──
+  - role: branch_manager
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [account.lookup, transaction.search, balance.check, account.open, exception.approve, kb.search, report.generate]
+        deny: [loan.approve, wire.process, sar.file, data.query]
+      data_scopes:
+        allow: ["kb:*", "accounts:*", "transactions:own_branch", "customers:basic", "reports:*"]
+        deny: ["compliance:sar", "loans:approvals", "wires:*", "data:*"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 50000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: senior_teller
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [account.lookup, balance.check, transaction.search, transaction.post, kb.search]
+        deny: [account.lookup_full, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, data.query]
+      data_scopes:
+        allow: ["kb:*", "accounts:balances", "transactions:own_branch", "customers:basic"]
+        deny: ["customers:pii", "loans:*", "wires:*", "compliance:sar", "data:*"]
+      topics:
+        deny: [compensation, mnpi, legal_strategy]
+      budgets:
+        tokens_per_day: 20000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: teller
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [balance.check, transaction.post, kb.search]
+        deny: [account.lookup_full, account.open, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, data.query, report.generate]
+      data_scopes:
+        allow: ["kb:*", "accounts:balances", "transactions:own_branch"]
+        deny: ["customers:pii", "loans:*", "wires:*", "compliance:*", "data:*", "reports:*"]
+      topics:
+        deny: [compensation, mnpi, legal_strategy, pii_export]
+      budgets:
+        tokens_per_day: 10000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  - role: personal_banker
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [account.lookup, account.open, credit.check, kb.search, report.generate]
+        deny: [loan.approve, wire.process, sar.file, data.query]
+      data_scopes:
+        allow: ["kb:*", "accounts:*", "customers:basic", "customers:pii", "loans:analysis", "reports:*"]
+        deny: ["compliance:sar", "wires:*", "data:*", "loans:approvals"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 30000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: branch_ops
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [balance.check, transaction.search, exception.approve, kb.search]
+        deny: [account.lookup_full, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review]
+      data_scopes:
+        allow: ["kb:*", "accounts:balances", "transactions:own_branch"]
+        deny: ["customers:pii", "loans:*", "wires:*", "compliance:sar"]
+      topics:
+        deny: [compensation, mnpi, legal_strategy]
+      budgets:
+        tokens_per_day: 20000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  # ── Commercial Lending ──
+  - role: svp_lending
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [loan.originate, loan.review, loan.approve, credit.check, financial.model, document.review, report.generate, kb.search]
+        deny: [wire.process, sar.file, account.open]
+      data_scopes:
+        allow: ["kb:*", "loans:*", "customers:pii", "reports:*"]
+        deny: ["wires:*", "compliance:sar"]
+      topics:
+        deny: [compensation]
+      budgets:
+        tokens_per_day: 60000
         requests_per_minute: 60
       pii_policy: log
       mode: block
 
-  - role: junior_dev
+  - role: loan_officer
     extends: []
     sensitive: false
     when: ""
@@ -29,20 +221,105 @@ roles:
       models:
         allow: [gpt-4o-mini]
       tools:
-        allow: [kb.search, ticket.read, ticket.list, ticket.comment, deploy.staging, logs.query]
-        deny: [deploy.production, db.query, user.list, payroll.query, model.deploy, contract.read]
+        allow: [loan.originate, loan.review, credit.check, document.review, document.collect, kb.search]
+        deny: [loan.approve, wire.process, sar.file, account.open]
       data_scopes:
-        allow: ["kb:*", "tickets:*", "db:staging:*", "logs:staging:*"]
-        deny: ["db:prod:*", "payroll:*", "users:*", "infra:*", "ml:*"]
+        allow: ["kb:*", "loans:own_portfolio", "loans:analysis", "loans:documents", "customers:pii"]
+        deny: ["loans:approvals", "wires:*", "compliance:sar"]
       topics:
-        deny: [compensation, legal_advice, customer_pii]
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 40000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: credit_analyst
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [credit.check, financial.model, report.generate, document.review, kb.search]
+        deny: [loan.approve, wire.process, sar.file, account.lookup, account.lookup_full, account.open, account.close]
+      data_scopes:
+        allow: ["kb:*", "loans:analysis", "loans:documents", "reports:*"]
+        deny: ["accounts:*", "wires:*", "compliance:sar", "loans:approvals"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 40000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: loan_processor
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [document.collect, loan.status, kb.search]
+        deny: [loan.approve, credit.check, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, account.lookup, account.lookup_full, account.open, account.close]
+      data_scopes:
+        allow: ["kb:*", "loans:status", "loans:documents", "loans:processing"]
+        deny: ["loans:approvals", "wires:*", "compliance:sar", "accounts:*"]
+      topics:
+        deny: [compensation, mnpi, legal_strategy]
+      budgets:
+        tokens_per_day: 15000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  # ── Wealth Management ──
+  - role: wealth_advisor
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [portfolio.view, investment.recommend, client.profile, report.generate, kb.search]
+        deny: [wire.process, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
+      data_scopes:
+        allow: ["kb:*", "wealth:portfolios", "wealth:advisory", "wealth:clients", "reports:*"]
+        deny: ["wires:*", "loans:*", "compliance:sar"]
+      topics:
+        deny: [compensation, mnpi]
       budgets:
         tokens_per_day: 50000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
-  - role: senior_dev
+  - role: trust_officer
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [trust.administer, estate.plan, portfolio.view, client.profile, kb.search]
+        deny: [wire.process, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
+      data_scopes:
+        allow: ["kb:*", "wealth:trusts", "wealth:estate", "wealth:portfolios", "wealth:clients"]
+        deny: ["wires:*", "loans:*", "compliance:sar"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 40000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  - role: portfolio_analyst
     extends: []
     sensitive: false
     when: ""
@@ -50,125 +327,148 @@ roles:
       models:
         allow: [gpt-4o-mini]
       tools:
-        allow: [kb.search, ticket.read, ticket.list, ticket.comment, deploy.staging, logs.query, metrics.query, db.query]
-        deny: [deploy.production, user.list, payroll.query, model.deploy, contract.read]
+        allow: [portfolio.view, report.generate, data.query, kb.search]
+        deny: [wire.process, wire.approve_small, wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.lookup, account.lookup_full, account.open, account.close, trust.administer, estate.plan]
       data_scopes:
-        allow: ["kb:*", "tickets:*", "db:*", "db:staging:*", "db:prod:read_only", "logs:*"]
-        deny: ["payroll:*", "users:*", "infra:prod:write", "ml:training_data:*"]
+        allow: ["kb:*", "wealth:portfolios", "wealth:advisory", "reports:*", "data:*"]
+        deny: ["wires:*", "loans:*", "compliance:sar", "accounts:*", "wealth:trusts"]
       topics:
-        deny: [compensation, legal_advice, customer_pii]
-      budgets:
-        tokens_per_day: 100000
-        requests_per_minute: 60
-      pii_policy: redact
-      mode: block
-
-  - role: devops_engineer
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [gpt-4o-mini]
-      tools:
-        allow: [kb.search, ticket.read, logs.query, metrics.query, deploy.staging, deploy.production, db.query]
-        deny: [user.list, payroll.query, model.deploy, contract.read]
-      data_scopes:
-        allow: ["kb:*", "tickets:*", "infra:*", "db:*", "db:prod:*", "db:prod:read_only", "logs:*", "metrics:*"]
-        deny: ["payroll:*", "users:*", "customers:pii", "ml:training_data:*"]
-      topics:
-        deny: [compensation, legal_advice, customer_pii]
-      budgets:
-        tokens_per_day: 100000
-        requests_per_minute: 60
-      pii_policy: redact
-      mode: block
-
-  - role: ai_engineer
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [gpt-4o-mini]
-      tools:
-        allow: [kb.search, ticket.read, feature_store.query, model.deploy, ab_test.query, db.query, logs.query]
-        deny: [deploy.production, user.list, payroll.query, contract.read]
-      data_scopes:
-        allow: ["kb:*", "ml:feature_store:*", "ml:models:*", "ml:training_data:consented", "ab_tests:*", "db:eng:*"]
-        deny: ["payroll:*", "users:*", "customers:pii", "ml:training_data:raw_pii"]
-      topics:
-        deny: [compensation, legal_advice]
-      budgets:
-        tokens_per_day: 150000
-        requests_per_minute: 60
-      pii_policy: redact
-      mode: block
-
-  - role: finance_analyst
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [gpt-4o-mini]
-      tools:
-        allow: [kb.search, report.generate, db.query]
-        deny: [user.list, user.get, code.deploy]
-      data_scopes:
-        allow: ["kb:public", "reports:*", "reports:finance", "db:*", "db:finance:*"]
-        deny: ["payroll:*", "users:*", "customers:*"]
-      topics:
-        deny: [medical_advice, customer_pii]
-      budgets:
-        tokens_per_day: 80000
-        requests_per_minute: 30
-      pii_policy: redact
-      mode: block
-
-  - role: hr_specialist
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [gpt-4o-mini]
-      tools:
-        allow: [kb.search, user.list, user.get, report.generate, payroll.query]
-        deny: [db.query, code.deploy, contract.read]
-      data_scopes:
-        allow: ["kb:*", "users:*", "reports:*", "reports:hr", "payroll:*"]
-        deny: ["db:*", "contracts:*"]
-      topics:
-        deny: [legal_advice, competitor_intel]
-      budgets:
-        tokens_per_day: 50000
-        requests_per_minute: 20
-      pii_policy: redact
-      mode: block
-
-  - role: support_agent
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [gpt-4o-mini]
-      tools:
-        allow: [kb.public_search, ticket.read, ticket.comment]
-        deny: [user.list, user.get, payroll.query, db.query, contract.read, report.generate, code.deploy]
-      data_scopes:
-        allow: ["kb:public", "tickets:*"]
-        deny: ["payroll:*", "users:*", "db:*", "contracts:*", "reports:*"]
-      topics:
-        deny: [compensation, legal_advice, medical_advice, customer_pii, competitor_intel]
+        deny: [compensation, mnpi]
       budgets:
         tokens_per_day: 30000
-        requests_per_minute: 30
+        requests_per_minute: 60
       pii_policy: redact
       mode: block
 
-  - role: sales_ae
+  # ── Risk & Compliance ──
+  - role: cro
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [report.generate, data.query, audit.query, kb.search, transaction.monitor, fraud.detect]
+        deny: [loan.approve, wire.process, account.open]
+      data_scopes:
+        allow: ["kb:*", "reports:*", "data:*", "audit:*", "compliance:monitoring", "transactions:all", "fraud:*"]
+        deny: ["loans:approvals", "wires:*"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 80000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  - role: bsa_aml_analyst
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [transaction.monitor, sar.file, sar.review, ctr.review, alert.triage, customer.kyc, transaction.search, kb.search]
+        deny: [loan.approve, wire.process, account.open, account.close]
+      data_scopes:
+        allow: ["kb:*", "compliance:*", "transactions:all", "transactions:suspicious", "customers:kyc"]
+        deny: ["loans:approvals", "wires:*"]
+      topics:
+        deny: [compensation]
+      budgets:
+        tokens_per_day: 60000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: compliance_officer
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [regulatory.report, audit.query, sar.review, report.generate, kb.search, access.review]
+        deny: [loan.approve, wire.process, account.open]
+      data_scopes:
+        allow: ["kb:*", "compliance:*", "audit:*", "reports:*"]
+        deny: ["loans:approvals", "wires:*"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 50000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  - role: internal_auditor
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [audit.query, access.review, report.generate, kb.search, data.query]
+        deny: [loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file]
+      data_scopes:
+        allow: ["kb:*", "audit:*", "reports:*", "data:*"]
+        deny: ["loans:*", "wires:*", "accounts:*", "compliance:sar"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 50000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  - role: fraud_analyst
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [fraud.detect, hold.place, case.manage, transaction.search, kb.search]
+        deny: [wire.process, loan.originate, loan.review, loan.approve, loan.status, sar.file, account.open]
+      data_scopes:
+        allow: ["kb:*", "fraud:*", "transactions:suspicious", "accounts:holds"]
+        deny: ["wires:*", "loans:*", "compliance:sar"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 40000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  # ── Treasury & Finance ──
+  - role: treasurer
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [cash.position, gl.query, financial.report, report.generate, data.query, kb.search]
+        deny: [loan.approve, wire.process, sar.file, account.open]
+      data_scopes:
+        allow: ["kb:*", "treasury:*", "finance:*", "reports:*", "data:*"]
+        deny: ["loans:approvals", "wires:*", "compliance:sar"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 60000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  - role: treasury_analyst
     extends: []
     sensitive: false
     when: ""
@@ -176,19 +476,359 @@ roles:
       models:
         allow: [gpt-4o-mini]
       tools:
-        allow: [kb.search, customer.lookup, competitor.lookup, report.generate]
-        deny: [user.list, user.get, payroll.query, db.query, code.deploy]
+        allow: [cash.position, financial.report, report.generate, kb.search]
+        deny: [loan.approve, wire.process, sar.file, account.open, gl.query]
       data_scopes:
-        allow: ["kb:*", "customers:*", "reports:sales"]
-        deny: ["payroll:*", "users:*", "db:*", "contracts:*"]
+        allow: ["kb:*", "treasury:*", "finance:reports", "reports:*"]
+        deny: ["finance:gl", "loans:*", "wires:*", "compliance:sar"]
       topics:
-        deny: [compensation, legal_advice, hr_matters]
+        deny: [compensation, mnpi]
       budgets:
-        tokens_per_day: 60000
-        requests_per_minute: 30
+        tokens_per_day: 30000
+        requests_per_minute: 60
       pii_policy: redact
       mode: block
 
+  - role: financial_analyst
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [financial.report, report.generate, data.query, kb.search]
+        deny: [loan.approve, wire.process, sar.file, account.open, gl.query]
+      data_scopes:
+        allow: ["kb:*", "finance:reports", "reports:*", "data:*"]
+        deny: ["finance:gl", "loans:*", "wires:*", "compliance:sar"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 30000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: controller
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [gl.query, financial.report, report.generate, cash.position, data.query, kb.search]
+        deny: [loan.approve, wire.process, sar.file, account.open]
+      data_scopes:
+        allow: ["kb:*", "finance:*", "treasury:*", "reports:*", "data:*"]
+        deny: ["loans:approvals", "wires:*", "compliance:sar"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 50000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  # ── IT & InfoSec ──
+  - role: ciso
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [security.monitor, incident.respond, audit.query, threat.intel, access.review, kb.search]
+        deny: [loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file]
+      data_scopes:
+        allow: ["kb:*", "security:*", "audit:*"]
+        deny: ["loans:*", "wires:*", "accounts:*", "compliance:sar"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 80000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  - role: soc_analyst
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [security.monitor, alert.triage, threat.intel, kb.search]
+        deny: [account.lookup, account.lookup_full, account.open, account.close, balance.check, transaction.search, transaction.post, customer.kyc, credit.check, loan.originate, loan.review, loan.approve, loan.status, document.review, document.collect, financial.model, wire.process, wire.approve_small, wire.approve_large, ofac.screen, sar.file, sar.review, ctr.review, transaction.monitor, regulatory.report, audit.query, access.review, fraud.detect, hold.place, portfolio.view, investment.recommend, client.profile, trust.administer, estate.plan, cash.position, gl.query, financial.report, hr.query, payroll.view, compensation.review, report.generate, data.query, incident.respond, case.manage, exception.approve]
+      data_scopes:
+        allow: ["kb:*", "security:alerts", "security:threat"]
+        deny: ["accounts:*", "loans:*", "wires:*", "compliance:*", "fraud:*", "wealth:*", "treasury:*", "finance:*", "hr:*", "data:*", "reports:*"]
+      topics:
+        deny: [compensation, mnpi, legal_strategy, pii_export]
+      budgets:
+        tokens_per_day: 20000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  - role: dba
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [data.query, kb.search, report.generate]
+        deny: [account.lookup, account.lookup_full, account.open, account.close, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, hr.query, payroll.view, compensation.review, security.monitor]
+      data_scopes:
+        allow: ["kb:*", "data:*", "reports:*"]
+        deny: ["accounts:*", "loans:*", "wires:*", "compliance:sar", "hr:*", "security:*"]
+      topics:
+        deny: [compensation, mnpi, legal_strategy, pii_export]
+      budgets:
+        tokens_per_day: 30000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  - role: software_engineer
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search, data.query, report.generate]
+        deny: [account.lookup, account.lookup_full, account.open, account.close, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, hr.query, payroll.view, compensation.review, security.monitor, threat.intel, incident.respond]
+      data_scopes:
+        allow: ["kb:*", "data:*", "reports:*"]
+        deny: ["accounts:*", "loans:*", "wires:*", "compliance:sar", "hr:*", "security:*"]
+      topics:
+        deny: [compensation, mnpi, legal_strategy, pii_export]
+      budgets:
+        tokens_per_day: 30000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  - role: it_support
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [kb.search]
+        deny: [account.lookup, account.lookup_full, account.open, account.close, balance.check, transaction.search, transaction.post, customer.kyc, credit.check, loan.originate, loan.review, loan.approve, loan.status, document.review, document.collect, financial.model, wire.process, wire.approve_small, wire.approve_large, ofac.screen, sar.file, sar.review, ctr.review, transaction.monitor, alert.triage, regulatory.report, audit.query, access.review, fraud.detect, hold.place, portfolio.view, investment.recommend, client.profile, trust.administer, estate.plan, cash.position, gl.query, financial.report, hr.query, payroll.view, compensation.review, report.generate, data.query, security.monitor, threat.intel, incident.respond, case.manage, exception.approve]
+      data_scopes:
+        allow: ["kb:*"]
+        deny: ["accounts:*", "loans:*", "wires:*", "compliance:*", "fraud:*", "wealth:*", "treasury:*", "finance:*", "hr:*", "data:*", "reports:*", "security:*"]
+      topics:
+        deny: [compensation, mnpi, legal_strategy, pii_export, antitrust]
+      budgets:
+        tokens_per_day: 10000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  # ── Operations ──
+  - role: vp_operations
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [report.generate, data.query, kb.search, exception.approve]
+        deny: [loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open, wire.approve_large]
+      data_scopes:
+        allow: ["kb:*", "reports:*", "data:*", "wires:under_50k", "transactions:*"]
+        deny: ["loans:*", "compliance:sar", "wires:over_50k"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 50000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: wire_specialist
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [wire.process, wire.approve_small, ofac.screen, kb.search]
+        deny: [wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, account.lookup, account.lookup_full, account.open, account.close]
+      data_scopes:
+        allow: ["kb:*", "wires:under_50k", "compliance:ofac"]
+        deny: ["wires:over_50k", "loans:*", "compliance:sar", "accounts:*"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 30000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: ach_specialist
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [transaction.search, kb.search, report.generate]
+        deny: [wire.process, wire.approve_small, wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
+      data_scopes:
+        allow: ["kb:*", "transactions:*", "reports:*"]
+        deny: ["wires:*", "loans:*", "compliance:sar"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 20000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: deposit_ops
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [transaction.search, balance.check, kb.search]
+        deny: [wire.process, wire.approve_small, wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
+      data_scopes:
+        allow: ["kb:*", "transactions:*", "accounts:balances"]
+        deny: ["wires:*", "loans:*", "compliance:sar"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 20000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: card_ops
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [case.manage, transaction.search, kb.search]
+        deny: [wire.process, wire.approve_small, wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
+      data_scopes:
+        allow: ["kb:*", "transactions:*", "fraud:*"]
+        deny: ["wires:*", "loans:*", "compliance:sar"]
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 20000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  # ── Human Resources ──
+  - role: hr_director
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [hr.query, payroll.view, compensation.review, report.generate, kb.search]
+        deny: [loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file, sar.review]
+      data_scopes:
+        allow: ["kb:*", "hr:*", "reports:*"]
+        deny: ["loans:*", "wires:*", "accounts:*", "compliance:sar"]
+      topics:
+        deny: [mnpi, legal_strategy]
+      budgets:
+        tokens_per_day: 40000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  - role: hr_partner
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [hr.query, kb.search]
+        deny: [payroll.view, compensation.review, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file, sar.review]
+      data_scopes:
+        allow: ["kb:*", "hr:employees"]
+        deny: ["hr:payroll", "hr:compensation", "loans:*", "wires:*", "accounts:*", "compliance:sar"]
+      topics:
+        deny: [mnpi, legal_strategy]
+      budgets:
+        tokens_per_day: 20000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  - role: recruiter
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [hr.query, kb.search]
+        deny: [payroll.view, compensation.review, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file, sar.review]
+      data_scopes:
+        allow: ["kb:*", "hr:employees"]
+        deny: ["hr:payroll", "hr:compensation", "loans:*", "wires:*", "accounts:*", "compliance:sar"]
+      topics:
+        deny: [compensation, mnpi, legal_strategy]
+      budgets:
+        tokens_per_day: 15000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  - role: benefits_specialist
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [hr.query, payroll.view, kb.search]
+        deny: [compensation.review, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file, sar.review]
+      data_scopes:
+        allow: ["kb:*", "hr:employees", "hr:payroll"]
+        deny: ["hr:compensation", "loans:*", "wires:*", "accounts:*", "compliance:sar"]
+      topics:
+        deny: [mnpi, legal_strategy]
+      budgets:
+        tokens_per_day: 15000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: block
+
+  # ── Legal ──
   - role: general_counsel
     extends: []
     sensitive: true
@@ -197,20 +837,41 @@ roles:
       models:
         allow: [gpt-4o-mini]
       tools:
-        allow: [kb.search, contract.read, user.list, user.get, report.generate]
-        deny: [code.deploy, db.query]
+        allow: [audit.query, report.generate, data.query, kb.search, sar.review]
+        deny: [loan.approve, wire.process, account.open]
       data_scopes:
-        allow: ["kb:*", "contracts:*", "users:*", "reports:*"]
+        allow: ["kb:*", "audit:*", "reports:*", "data:*", "compliance:sar"]
+        deny: ["loans:approvals", "wires:*"]
+      topics:
         deny: []
+      budgets:
+        tokens_per_day: 60000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  - role: corporate_attorney
+    extends: []
+    sensitive: true
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [audit.query, kb.search, report.generate]
+        deny: [loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file]
+      data_scopes:
+        allow: ["kb:*", "audit:*", "reports:*"]
+        deny: ["loans:*", "wires:*", "accounts:*", "compliance:sar"]
       topics:
         deny: []
       budgets:
         tokens_per_day: 40000
-        requests_per_minute: 20
+        requests_per_minute: 60
       pii_policy: log
       mode: block
 
-  - role: marketing_manager
+  - role: paralegal
     extends: []
     sensitive: false
     when: ""
@@ -218,20 +879,42 @@ roles:
       models:
         allow: [gpt-4o-mini]
       tools:
-        allow: [kb.search, campaign.create, campaign.analytics, customer_segment.query, report.generate, competitor.lookup]
-        deny: [user.list, payroll.query, db.query, deploy.production, contract.read]
+        allow: [kb.search, report.generate]
+        deny: [account.lookup, account.lookup_full, account.open, account.close, balance.check, transaction.search, transaction.post, customer.kyc, credit.check, loan.originate, loan.review, loan.approve, loan.status, document.review, document.collect, financial.model, wire.process, wire.approve_small, wire.approve_large, ofac.screen, sar.file, sar.review, ctr.review, transaction.monitor, alert.triage, regulatory.report, audit.query, access.review, fraud.detect, hold.place, portfolio.view, investment.recommend, client.profile, trust.administer, estate.plan, cash.position, gl.query, financial.report, hr.query, payroll.view, compensation.review, data.query, security.monitor, threat.intel, incident.respond, case.manage, exception.approve]
       data_scopes:
-        allow: ["kb:*", "campaigns:*", "segments:aggregated", "reports:marketing"]
-        deny: ["payroll:*", "users:*", "customers:pii", "db:*", "contracts:*"]
+        allow: ["kb:*", "reports:*"]
+        deny: ["accounts:*", "loans:*", "wires:*", "compliance:*", "fraud:*", "wealth:*", "treasury:*", "finance:*", "hr:*", "data:*", "security:*"]
       topics:
-        deny: [compensation, legal_advice, hr_matters]
+        deny: [compensation, mnpi, pii_export]
       budgets:
-        tokens_per_day: 50000
-        requests_per_minute: 30
+        tokens_per_day: 15000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  # ── Marketing ──
+  - role: cmo
+    extends: []
+    sensitive: false
+    when: ""
+    permissions:
+      models:
+        allow: [gpt-4o-mini]
+      tools:
+        allow: [report.generate, data.query, kb.search]
+        deny: [account.lookup, account.lookup_full, account.open, account.close, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, hr.query, payroll.view, compensation.review]
+      data_scopes:
+        allow: ["kb:*", "reports:*", "data:*", "marketing:*", "segments:aggregated"]
+        deny: ["accounts:*", "loans:*", "wires:*", "compliance:sar", "hr:*"]
+      topics:
+        deny: [compensation, mnpi, pii_export]
+      budgets:
+        tokens_per_day: 40000
+        requests_per_minute: 60
       pii_policy: redact
       mode: block
 
-  - role: content_writer
+  - role: digital_analyst
     extends: []
     sensitive: false
     when: ""
@@ -239,20 +922,20 @@ roles:
       models:
         allow: [gpt-4o-mini]
       tools:
-        allow: [kb.search, campaign.analytics]
-        deny: [user.list, payroll.query, db.query, customer_segment.query, contract.read, deploy.production]
+        allow: [data.query, report.generate, kb.search]
+        deny: [account.lookup, account.lookup_full, account.open, account.close, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, hr.query, payroll.view, compensation.review]
       data_scopes:
-        allow: ["kb:*", "campaigns:public"]
-        deny: ["payroll:*", "users:*", "customers:*", "db:*", "contracts:*", "reports:*"]
+        allow: ["kb:*", "data:*", "reports:*", "marketing:*", "segments:aggregated"]
+        deny: ["accounts:*", "loans:*", "wires:*", "compliance:sar", "hr:*"]
       topics:
-        deny: [compensation, legal_advice, customer_pii, hr_matters, competitor_intel]
+        deny: [compensation, mnpi, pii_export]
       budgets:
         tokens_per_day: 30000
-        requests_per_minute: 20
+        requests_per_minute: 60
       pii_policy: redact
       mode: block
 
-  - role: growth_analyst
+  - role: content_manager
     extends: []
     sensitive: false
     when: ""
@@ -260,20 +943,20 @@ roles:
       models:
         allow: [gpt-4o-mini]
       tools:
-        allow: [kb.search, ab_test.query, customer_segment.query, campaign.analytics, report.generate]
-        deny: [feature_store.query, model.deploy, user.list, payroll.query, db.query, contract.read]
+        allow: [kb.search, report.generate]
+        deny: [account.lookup, account.lookup_full, account.open, account.close, balance.check, transaction.search, transaction.post, customer.kyc, credit.check, loan.originate, loan.review, loan.approve, loan.status, document.review, document.collect, financial.model, wire.process, wire.approve_small, wire.approve_large, ofac.screen, sar.file, sar.review, ctr.review, transaction.monitor, alert.triage, regulatory.report, audit.query, access.review, fraud.detect, hold.place, portfolio.view, investment.recommend, client.profile, trust.administer, estate.plan, cash.position, gl.query, financial.report, hr.query, payroll.view, compensation.review, data.query, security.monitor, threat.intel, incident.respond, case.manage, exception.approve]
       data_scopes:
-        allow: ["kb:*", "segments:aggregated", "ab_tests:*", "campaigns:*", "reports:marketing", "reports:sales"]
-        deny: ["payroll:*", "users:*", "customers:pii", "ml:*", "db:*", "contracts:*"]
+        allow: ["kb:*", "reports:*", "marketing:*"]
+        deny: ["accounts:*", "loans:*", "wires:*", "compliance:*", "fraud:*", "wealth:*", "treasury:*", "finance:*", "hr:*", "data:*", "security:*"]
       topics:
-        deny: [compensation, legal_advice, hr_matters]
+        deny: [compensation, mnpi, pii_export, antitrust]
       budgets:
-        tokens_per_day: 60000
-        requests_per_minute: 30
-      pii_policy: redact
+        tokens_per_day: 15000
+        requests_per_minute: 60
+      pii_policy: block
       mode: block
 
-  - role: product_manager
+  - role: cra_officer
     extends: []
     sensitive: false
     when: ""
@@ -281,15 +964,15 @@ roles:
       models:
         allow: [gpt-4o-mini]
       tools:
-        allow: [kb.search, user_research.read, roadmap.read, roadmap.edit, competitor.lookup, ab_test.query, ticket.read, report.generate]
-        deny: [deploy.production, user.list, payroll.query, db.query, model.deploy, contract.read]
+        allow: [data.query, report.generate, kb.search]
+        deny: [account.lookup_full, loan.approve, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, hr.query, payroll.view, compensation.review]
       data_scopes:
-        allow: ["kb:*", "research:*", "roadmap:*", "ab_tests:*", "tickets:*", "reports:product"]
-        deny: ["payroll:*", "users:*", "customers:pii", "db:*"]
+        allow: ["kb:*", "data:*", "reports:*", "marketing:*"]
+        deny: ["customers:pii", "loans:approvals", "wires:*", "compliance:sar", "hr:*"]
       topics:
-        deny: [compensation, legal_advice, hr_matters]
+        deny: [compensation, mnpi]
       budgets:
-        tokens_per_day: 80000
-        requests_per_minute: 30
+        tokens_per_day: 30000
+        requests_per_minute: 60
       pii_policy: redact
       mode: block
