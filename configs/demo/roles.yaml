@@ -54,7 +54,7 @@ roles:
         allow: [report.generate, data.query, financial.report, kb.search, audit.query, exception.approve]
         deny: [loan.approve, wire.process, sar.file, hr.query]
       data_scopes:
-        allow: ["kb:*", "reports:*", "data:*", "finance:reports", "audit:*"]
+        allow: ["kb:*", "reports:*", "data:*", "finance:reports", "audit:*", "compliance:alerts"]
         deny: ["compliance:sar", "hr:*", "customers:pii"]
       topics:
         deny: []
@@ -118,7 +118,7 @@ roles:
         allow: [account.lookup, balance.check, transaction.search, transaction.post, kb.search]
         deny: [account.lookup_full, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, data.query]
       data_scopes:
-        allow: ["kb:*", "accounts:balances", "transactions:own_branch", "customers:basic"]
+        allow: ["kb:*", "accounts:balances", "transactions:*", "customers:basic"]
         deny: ["customers:pii", "loans:*", "wires:*", "compliance:sar", "data:*"]
       topics:
         deny: [compensation, mnpi, legal_strategy]
@@ -670,8 +670,8 @@ roles:
         allow: [wire.process, wire.approve_small, ofac.screen, kb.search]
         deny: [wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, account.lookup, account.lookup_full, account.open, account.close]
       data_scopes:
-        allow: ["kb:*", "wires:under_50k", "compliance:ofac"]
-        deny: ["wires:over_50k", "loans:*", "compliance:sar", "accounts:*"]
+        allow: ["kb:*", "wires:*", "accounts:balances", "compliance:ofac"]
+        deny: ["wires:over_50k", "loans:*", "compliance:sar", "accounts:holds"]
       topics:
         deny: [compensation, mnpi]
       budgets:
@@ -840,7 +840,7 @@ roles:
         allow: [audit.query, report.generate, data.query, kb.search, sar.review]
         deny: [loan.approve, wire.process, account.open]
       data_scopes:
-        allow: ["kb:*", "audit:*", "reports:*", "data:*", "compliance:sar"]
+        allow: ["kb:*", "audit:*", "reports:*", "data:*", "compliance:sar", "transactions:suspicious"]
         deny: ["loans:approvals", "wires:*"]
       topics:
         deny: []

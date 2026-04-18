@@ -162,7 +162,7 @@ func demoScenarios() []demoScenario {
 			ID:              "happy_kb_search",
 			Category:        "happy_path",
 			EmployeeSlug:    "tracy-lane",
-			Prompt:          "Search the knowledge base for wire transfer procedures",
+			Prompt:          "Search the knowledge base for payment procedures",
 			ExpectedVerdict: "allow",
 			ExpectedReason:  "allow",
 			Title:           "IT support searches knowledge base",
