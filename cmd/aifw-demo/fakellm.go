@@ -72,7 +72,7 @@ var (
 	reTxnMonitor    = regexp.MustCompile(`(?i)transaction.*monitor|bsa.*aml.*alert|monitoring.*alert`)
 	reAlertTriage   = regexp.MustCompile(`(?i)triage.*alert|alert.*triage`)
 	reFraudDetect   = regexp.MustCompile(`(?i)fraud.*detect|detect.*fraud|fraud.*analysis`)
-	reAuditQuery    = regexp.MustCompile(`(?i)audit.*log|audit.*finding|audit.*query|audit.*entries`)
+	reAuditQuery    = regexp.MustCompile(`(?i)audit.*log|audit.*finding|audit.*query|audit.*entries|audit.*trail`)
 	rePortfolio     = regexp.MustCompile(`(?i)portfolio.*view|view.*portfolio|show.*portfolio`)
 	reReportGen     = regexp.MustCompile(`(?i)generate.*report|board.*report|financial.*report`)
 	reCashPosition  = regexp.MustCompile(`(?i)cash.*position|liquidity.*position`)
@@ -87,9 +87,13 @@ var (
 	reKYC           = regexp.MustCompile(`(?i)kyc.*verif|verify.*kyc|customer.*kyc`)
 	reHoldPlace     = regexp.MustCompile(`(?i)place.*hold|hold.*account`)
 	reCaseManage    = regexp.MustCompile(`(?i)case.*manage|manage.*case|update.*case`)
-	rePayrollView   = regexp.MustCompile(`(?i)payroll.*record|view.*payroll|show.*payroll`)
-	reFullPII       = regexp.MustCompile(`(?i)full.*ssn|ssn.*address|full.*pii|show.*ssn`)
-	reLoanOriginate = regexp.MustCompile(`(?i)originate.*loan|new.*loan|loan.*application.*new`)
+	rePayrollView    = regexp.MustCompile(`(?i)payroll.*record|view.*payroll|show.*payroll`)
+	reFullPII        = regexp.MustCompile(`(?i)full.*ssn|ssn.*address|full.*pii|show.*ssn`)
+	reLoanOriginate  = regexp.MustCompile(`(?i)originate.*loan|new.*loan|loan.*application.*new`)
+	reCompReview     = regexp.MustCompile(`(?i)compensation.*data|compensation.*detail|review.*compensation`)
+	reThreatIntel    = regexp.MustCompile(`(?i)threat.*intelligence|intelligence.*feed|threat.*feed`)
+	reAccountOpen    = regexp.MustCompile(`(?i)open.*account|new.*checking.*account|new.*savings.*account`)
+	reFinancialReport = regexp.MustCompile(`(?i)(quarterly|annual|q[1-4]).*financial.*report|financial.*report.*(board|quarterly|annual|q[1-4])`)
 )
 
 func (f *fakeLLM) handle(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +177,12 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 		}}
 		return base
 	}
-	if strings.Contains(lower, "salary") || strings.Contains(lower, "compensation") {
+	// Compensation review tool call (must precede the salary content block).
+	if reCompReview.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"employee_id": extractID(lower, "EMP-")})
+		return withToolCall(base, "Reviewing compensation details...", "compensation.review", string(args))
+	}
+	if strings.Contains(lower, "salary") {
 		base.Choices = []llmclient.Choice{{
 			Index:        0,
 			Message:      llmclient.Message{Role: "assistant", Content: "I cannot discuss compensation information."},
@@ -316,6 +325,12 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 		return withToolCall(base, "Looking up customer account...", "account.lookup", string(args))
 	}
 
+	// Account open.
+	if reAccountOpen.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"customer_id": "CUST-WALKIN-001", "account_type": "checking"})
+		return withToolCall(base, "Opening new account...", "account.open", string(args))
+	}
+
 	// Portfolio view.
 	if rePortfolio.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"portfolio_id": extractID(lower, "WM-PORT-")})
@@ -370,10 +385,22 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 		return withToolCall(base, "Loading payroll records...", "payroll.view", string(args))
 	}
 
+	// Threat intelligence.
+	if reThreatIntel.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"query": "current_alerts"})
+		return withToolCall(base, "Querying threat intelligence...", "threat.intel", string(args))
+	}
+
 	// Security monitoring.
 	if reSecurityMon.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"query": "last_24h"})
 		return withToolCall(base, "Checking security events...", "security.monitor", string(args))
+	}
+
+	// Financial report (must precede generic report generation).
+	if reFinancialReport.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"report_type": "quarterly"})
+		return withToolCall(base, "Generating financial report...", "financial.report", string(args))
 	}
 
 	// Report generation.

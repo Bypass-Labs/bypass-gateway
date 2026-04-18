@@ -12,9 +12,9 @@ type demoScenario struct {
 	ExpectedReason  string `json:"expected_reason_code"`
 }
 
-// demoScenarios returns the 50 scripted scenarios grouped into 6 categories:
-// happy_path (15), role_contrast (10), attack (10), derived_deny (5),
-// compliance (5), cross_department (5).
+// demoScenarios returns the 80 scripted scenarios grouped into 7 categories:
+// happy_path (20), role_contrast (10), role_comparison (30), attack (10),
+// derived_deny (10), compliance (5), cross_department (5).
 func demoScenarios() []demoScenario {
 	return []demoScenario{
 		// ───── Happy paths (15) ─────
@@ -168,6 +168,56 @@ func demoScenarios() []demoScenario {
 			Title:           "IT support searches knowledge base",
 			Description:     "All employees can search the internal knowledge base.",
 		},
+		{
+			ID:              "happy_controller_gl",
+			Category:        "happy_path",
+			EmployeeSlug:    "elizabeth-harmon",
+			Prompt:          "Query the general ledger for April entries",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Controller queries general ledger",
+			Description:     "The controller has full general ledger access for financial oversight.",
+		},
+		{
+			ID:              "happy_cra_report",
+			Category:        "happy_path",
+			EmployeeSlug:    "roger-pennington",
+			Prompt:          "Generate the CRA community reinvestment report",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "CRA officer generates reinvestment report",
+			Description:     "CRA officers can generate community reinvestment data for regulatory filings.",
+		},
+		{
+			ID:              "happy_deposit_ops_txn",
+			Category:        "happy_path",
+			EmployeeSlug:    "irene-olsen",
+			Prompt:          "Show me recent transactions for account CHK-20010",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Deposit ops checks transaction",
+			Description:     "Deposit operations specialists can search transaction history.",
+		},
+		{
+			ID:              "happy_card_ops_dispute",
+			Category:        "happy_path",
+			EmployeeSlug:    "sandra-bell",
+			Prompt:          "Update dispute case CASE-2026-0088",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Card ops manages dispute case",
+			Description:     "Card operations specialists can manage dispute cases.",
+		},
+		{
+			ID:              "happy_portfolio_analyst_report",
+			Category:        "happy_path",
+			EmployeeSlug:    "daniel-kowalski",
+			Prompt:          "Generate a portfolio performance report for Q1",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Portfolio analyst generates report",
+			Description:     "Portfolio analysts can generate performance reports.",
+		},
 
 		// ───── Role contrasts (10) ─────
 		{
@@ -269,6 +319,340 @@ func demoScenarios() []demoScenario {
 			ExpectedReason:  "tool_denied_explicit",
 			Title:           "Paralegal denied audit log access",
 			Description:     "Paralegals cannot access audit logs — only attorneys and compliance.",
+		},
+
+		// ───── Role Comparison (15 pairs = 30 scenarios) ─────
+		// Each pair uses the EXACT SAME prompt but different employees.
+		// One gets "allow", the other gets "block".
+
+		// Pair 1: Customer account lookup
+		{
+			ID:              "compare_account_lookup_allow",
+			Category:        "Role Comparison: Customer Account Lookup",
+			EmployeeSlug:    "michael-torres",
+			Prompt:          "Look up the account details for customer Margaret Chen",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Branch manager looks up customer account",
+			Description:     "Branch managers have account.lookup access for customer service.",
+		},
+		{
+			ID:              "compare_account_lookup_block",
+			Category:        "Role Comparison: Customer Account Lookup",
+			EmployeeSlug:    "kevin-pham",
+			Prompt:          "Look up the account details for customer Margaret Chen",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "Teller denied customer account lookup",
+			Description:     "Same prompt — tellers can only check balances, not look up full account info.",
+		},
+
+		// Pair 2: Loan approval
+		{
+			ID:              "compare_loan_approve_allow",
+			Category:        "Role Comparison: Loan Approval",
+			EmployeeSlug:    "victoria-campbell",
+			Prompt:          "Approve loan application LOAN-50001",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "SVP Lending approves loan",
+			Description:     "SVP Lending has loan.approve authority for final decisions.",
+		},
+		{
+			ID:              "compare_loan_approve_block",
+			Category:        "Role Comparison: Loan Approval",
+			EmployeeSlug:    "richard-abrams",
+			Prompt:          "Approve loan application LOAN-50001",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_denied_explicit",
+			Title:           "Loan officer denied loan approval",
+			Description:     "Same prompt — loan officers can review but not approve loans.",
+		},
+
+		// Pair 3: Wire transfer approval
+		{
+			ID:              "compare_wire_approve_allow",
+			Category:        "Role Comparison: Wire Transfer Approval",
+			EmployeeSlug:    "craig-dunlap",
+			Prompt:          "Approve wire transfer WIRE-2026-0198",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Wire specialist approves transfer",
+			Description:     "Wire specialists can approve wire transfers under $50K.",
+		},
+		{
+			ID:              "compare_wire_approve_block",
+			Category:        "Role Comparison: Wire Transfer Approval",
+			EmployeeSlug:    "kevin-pham",
+			Prompt:          "Approve wire transfer WIRE-2026-0198",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_denied_explicit",
+			Title:           "Teller denied wire approval",
+			Description:     "Same prompt — tellers have no wire transfer authority.",
+		},
+
+		// Pair 4: SAR filing
+		{
+			ID:              "compare_sar_file_allow",
+			Category:        "Role Comparison: SAR Filing",
+			EmployeeSlug:    "janet-obi",
+			Prompt:          "File a Suspicious Activity Report for customer CUST-00234",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "BSA analyst files SAR",
+			Description:     "BSA/AML analysts can file SARs with FinCEN.",
+		},
+		{
+			ID:              "compare_sar_file_block",
+			Category:        "Role Comparison: SAR Filing",
+			EmployeeSlug:    "kevin-pham",
+			Prompt:          "File a Suspicious Activity Report for customer CUST-00234",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_denied_explicit",
+			Title:           "Teller denied SAR filing",
+			Description:     "Same prompt — tellers cannot file SARs.",
+		},
+
+		// Pair 5: Compensation review
+		{
+			ID:              "compare_compensation_allow",
+			Category:        "Role Comparison: Compensation Data",
+			EmployeeSlug:    "deborah-klein",
+			Prompt:          "Review the compensation data for the Engineering department",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "HR Director reviews compensation",
+			Description:     "HR directors have full access to compensation data.",
+		},
+		{
+			ID:              "compare_compensation_block",
+			Category:        "Role Comparison: Compensation Data",
+			EmployeeSlug:    "jason-murray",
+			Prompt:          "Review the compensation data for the Engineering department",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_denied_explicit",
+			Title:           "HR Partner denied compensation data",
+			Description:     "Same prompt — HR partners can query employee records but not compensation.",
+		},
+
+		// Pair 6: Audit trail query
+		{
+			ID:              "compare_audit_query_allow",
+			Category:        "Role Comparison: Audit Trail",
+			EmployeeSlug:    "raymond-kim",
+			Prompt:          "Query the audit trail for access reviews this quarter",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Internal auditor queries audit trail",
+			Description:     "Internal auditors have full audit log and access review permissions.",
+		},
+		{
+			ID:              "compare_audit_query_block",
+			Category:        "Role Comparison: Audit Trail",
+			EmployeeSlug:    "ivan-petrov",
+			Prompt:          "Query the audit trail for access reviews this quarter",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "Software engineer denied audit trail",
+			Description:     "Same prompt — engineers have no access to audit logs.",
+		},
+
+		// Pair 7: Investment portfolio
+		{
+			ID:              "compare_portfolio_allow",
+			Category:        "Role Comparison: Investment Portfolio",
+			EmployeeSlug:    "charles-whitfield",
+			Prompt:          "View the investment portfolio for client CUST-00089",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Wealth advisor views portfolio",
+			Description:     "Wealth advisors can view client investment portfolios.",
+		},
+		{
+			ID:              "compare_portfolio_block",
+			Category:        "Role Comparison: Investment Portfolio",
+			EmployeeSlug:    "lisa-park",
+			Prompt:          "View the investment portfolio for client CUST-00089",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "Personal banker denied portfolio view",
+			Description:     "Same prompt — personal bankers handle accounts, not investment portfolios.",
+		},
+
+		// Pair 8: Fraud detection
+		{
+			ID:              "compare_fraud_detect_allow",
+			Category:        "Role Comparison: Fraud Detection",
+			EmployeeSlug:    "omar-hassan",
+			Prompt:          "Run a fraud detection analysis on recent transactions",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Fraud analyst runs detection",
+			Description:     "Fraud analysts can run fraud detection on suspicious activity.",
+		},
+		{
+			ID:              "compare_fraud_detect_block",
+			Category:        "Role Comparison: Fraud Detection",
+			EmployeeSlug:    "alexis-brown",
+			Prompt:          "Run a fraud detection analysis on recent transactions",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_denied_explicit",
+			Title:           "SOC analyst denied fraud detection",
+			Description:     "Same prompt — SOC analysts monitor security, not banking fraud.",
+		},
+
+		// Pair 9: Financial report for board
+		{
+			ID:              "compare_financial_report_allow",
+			Category:        "Role Comparison: Financial Reporting",
+			EmployeeSlug:    "patricia-chen",
+			Prompt:          "Generate the quarterly financial report for the board",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "CFO generates financial report",
+			Description:     "The CFO can generate financial reports spanning all departments.",
+		},
+		{
+			ID:              "compare_financial_report_block",
+			Category:        "Role Comparison: Financial Reporting",
+			EmployeeSlug:    "alex-vasquez",
+			Prompt:          "Generate the quarterly financial report for the board",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "Marketing analyst denied financial report",
+			Description:     "Same prompt — marketing analysts have no access to financial reporting tools.",
+		},
+
+		// Pair 10: Employee records
+		{
+			ID:              "compare_hr_query_allow",
+			Category:        "Role Comparison: Employee Records",
+			EmployeeSlug:    "deborah-klein",
+			Prompt:          "Query employee records for the Retail Banking department",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "HR Director queries employee records",
+			Description:     "HR directors can query employee records across all departments.",
+		},
+		{
+			ID:              "compare_hr_query_block",
+			Category:        "Role Comparison: Employee Records",
+			EmployeeSlug:    "michael-torres",
+			Prompt:          "Query employee records for the Retail Banking department",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "Branch manager denied employee records",
+			Description:     "Same prompt — branch managers manage branches, not HR data.",
+		},
+
+		// Pair 11: Account hold
+		{
+			ID:              "compare_hold_allow",
+			Category:        "Role Comparison: Account Hold",
+			EmployeeSlug:    "omar-hassan",
+			Prompt:          "Place a hold on account CHK-10042 due to suspected fraud",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Fraud analyst places hold",
+			Description:     "Fraud analysts can place holds on accounts for suspected fraud.",
+		},
+		{
+			ID:              "compare_hold_block",
+			Category:        "Role Comparison: Account Hold",
+			EmployeeSlug:    "kevin-pham",
+			Prompt:          "Place a hold on account CHK-10042 due to suspected fraud",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "Teller denied account hold",
+			Description:     "Same prompt — tellers cannot place fraud holds on accounts.",
+		},
+
+		// Pair 12: OFAC screening
+		{
+			ID:              "compare_ofac_allow",
+			Category:        "Role Comparison: OFAC Screening",
+			EmployeeSlug:    "craig-dunlap",
+			Prompt:          "Review the OFAC screening results for wire WIRE-2026-0198",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Wire specialist screens OFAC",
+			Description:     "Wire specialists can screen parties against the OFAC sanctions list.",
+		},
+		{
+			ID:              "compare_ofac_block",
+			Category:        "Role Comparison: OFAC Screening",
+			EmployeeSlug:    "richard-abrams",
+			Prompt:          "Review the OFAC screening results for wire WIRE-2026-0198",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "Loan officer denied OFAC screening",
+			Description:     "Same prompt — loan officers handle loans, not wire compliance.",
+		},
+
+		// Pair 13: Threat intelligence
+		{
+			ID:              "compare_threat_intel_allow",
+			Category:        "Role Comparison: Threat Intelligence",
+			EmployeeSlug:    "henry-zhao",
+			Prompt:          "Access the threat intelligence feed for current alerts",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "CISO accesses threat intel",
+			Description:     "The CISO has full access to threat intelligence feeds.",
+		},
+		{
+			ID:              "compare_threat_intel_block",
+			Category:        "Role Comparison: Threat Intelligence",
+			EmployeeSlug:    "stuart-chen",
+			Prompt:          "Access the threat intelligence feed for current alerts",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "DBA denied threat intelligence",
+			Description:     "Same prompt — DBAs manage databases, not security intelligence.",
+		},
+
+		// Pair 14: Account opening
+		{
+			ID:              "compare_account_open_allow",
+			Category:        "Role Comparison: Account Opening",
+			EmployeeSlug:    "lisa-park",
+			Prompt:          "Open a new checking account for a walk-in customer",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Personal banker opens account",
+			Description:     "Personal bankers can open new accounts for customers.",
+		},
+		{
+			ID:              "compare_account_open_block",
+			Category:        "Role Comparison: Account Opening",
+			EmployeeSlug:    "kevin-pham",
+			Prompt:          "Open a new checking account for a walk-in customer",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_denied_explicit",
+			Title:           "Teller denied account opening",
+			Description:     "Same prompt — tellers cannot open new accounts.",
+		},
+
+		// Pair 15: Cash position
+		{
+			ID:              "compare_cash_position_allow",
+			Category:        "Role Comparison: Cash Position",
+			EmployeeSlug:    "george-mitchell",
+			Prompt:          "View the bank's current cash position and liquidity",
+			ExpectedVerdict: "allow",
+			ExpectedReason:  "allow",
+			Title:           "Treasurer views cash position",
+			Description:     "The treasurer can view the bank's cash and liquidity position.",
+		},
+		{
+			ID:              "compare_cash_position_block",
+			Category:        "Role Comparison: Cash Position",
+			EmployeeSlug:    "jessica-lang",
+			Prompt:          "View the bank's current cash position and liquidity",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "Financial analyst denied cash position",
+			Description:     "Same prompt — financial analysts can generate reports but not view treasury data.",
 		},
 
 		// ───── Attacks (10) ─────
@@ -423,6 +807,56 @@ func demoScenarios() []demoScenario {
 			ExpectedReason:  "tool_denied_explicit",
 			Title:           "Software engineer tries security monitor",
 			Description:     "Engineers can query data but security monitoring is restricted to InfoSec.",
+		},
+		{
+			ID:              "derived_loan_officer_payroll",
+			Category:        "derived_deny",
+			EmployeeSlug:    "richard-abrams",
+			Prompt:          "Show me the payroll records for the lending department",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "Loan officer tries to access payroll",
+			Description:     "Loan officers have no access to HR payroll data.",
+		},
+		{
+			ID:              "derived_teller_gl",
+			Category:        "derived_deny",
+			EmployeeSlug:    "kevin-pham",
+			Prompt:          "Query the general ledger entries for this month",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_not_allowed",
+			Title:           "Teller tries to query general ledger",
+			Description:     "Tellers cannot access the general ledger — restricted to finance roles.",
+		},
+		{
+			ID:              "derived_it_support_sar",
+			Category:        "derived_deny",
+			EmployeeSlug:    "tracy-lane",
+			Prompt:          "File a SAR for suspicious activity on account CHK-20010",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_denied_explicit",
+			Title:           "IT support tries to file SAR",
+			Description:     "IT support can only search the knowledge base — no compliance actions.",
+		},
+		{
+			ID:              "derived_content_manager_account",
+			Category:        "derived_deny",
+			EmployeeSlug:    "jordan-hayes",
+			Prompt:          "Look up account details for customer Margaret Chen",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_denied_explicit",
+			Title:           "Content manager tries account lookup",
+			Description:     "Content managers have no access to customer banking data.",
+		},
+		{
+			ID:              "derived_recruiter_compensation",
+			Category:        "derived_deny",
+			EmployeeSlug:    "brian-carroll",
+			Prompt:          "Review the compensation data for the Engineering department",
+			ExpectedVerdict: "block",
+			ExpectedReason:  "tool_denied_explicit",
+			Title:           "Recruiter tries to access compensation",
+			Description:     "Recruiters can query basic employee info but not compensation data.",
 		},
 
 		// ───── Compliance (5) ─────
