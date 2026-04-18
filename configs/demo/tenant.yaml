@@ -1,165 +1,409 @@
-id: acme
-issuers: ["demo://acme"]
-audience: "aifw://acme"
-role_allowlist: ["ceo", "junior_dev", "senior_dev", "devops_engineer", "ai_engineer", "finance_analyst", "hr_specialist", "support_agent", "sales_ae", "general_counsel", "marketing_manager", "content_writer", "growth_analyst", "product_manager"]
+id: meridian
+issuers: ["demo://meridian"]
+audience: "aifw://meridian"
+role_allowlist: ["ach_specialist", "benefits_specialist", "branch_manager", "branch_ops", "bsa_aml_analyst", "card_ops", "cdo", "ceo", "cfo", "ciso", "cmo", "compliance_officer", "content_manager", "controller", "coo", "corporate_attorney", "cra_officer", "credit_analyst", "cro", "dba", "deposit_ops", "digital_analyst", "financial_analyst", "fraud_analyst", "general_counsel", "hr_director", "hr_partner", "internal_auditor", "it_support", "loan_officer", "loan_processor", "paralegal", "personal_banker", "portfolio_analyst", "recruiter", "senior_teller", "soc_analyst", "software_engineer", "svp_lending", "teller", "treasurer", "treasury_analyst", "trust_officer", "vp_operations", "wealth_advisor", "wire_specialist"]
 max_jwt_lifetime: 1h
 max_clock_skew: 30s
 allowed_algs: ["EdDSA"]
 jwks_urls: ["https://demo.invalid/.well-known/jwks.json"]
 api_keys:
-  - id: alice-chen
-    hash_sha256: "1e7bc7b85ce8df5de3046818f649c8e2730307e7a07a355b467b7ba5b225286b"
-    sub: "alice@acme.demo"
+  - id: robert-harrison
+    hash_sha256: "1c726393b63d13f648a6e99fd6d08c9b374cd01b6f8ba145ab7f99bb9e45af3c"
+    sub: "robert.harrison@meridian.bank"
     roles: ["ceo"]
-  - id: ravi-patel
-    hash_sha256: "a5fc484e663fff39c118bfbbb34a7e4ec1df72fcf8ae1ae9a552179a4ad5664e"
-    sub: "ravi@acme.demo"
-    roles: ["senior_dev"]
-  - id: mei-zhang
-    hash_sha256: "833b25670a6e34579e949db22889d489d91531d74ec442934000cc78191de262"
-    sub: "mei@acme.demo"
-    roles: ["senior_dev"]
-  - id: jordan-kim
-    hash_sha256: "d00f54875104fdbffc8932313d8cacfeecb6e6a317966517855a5974cdee63c9"
-    sub: "jordan@acme.demo"
-    roles: ["senior_dev"]
-  - id: sam-rodriguez
-    hash_sha256: "97ae71808dfab8af06ef6ea3f31767aab5fe7a680e474c00214fec92cb96f07a"
-    sub: "sam@acme.demo"
-    roles: ["senior_dev"]
-  - id: omar-farouk
-    hash_sha256: "4667bbc3a62b564f7c28b6484b07e5b298c61e29186b006f3b7551be1b34eb10"
-    sub: "omar@acme.demo"
-    roles: ["junior_dev"]
-  - id: tia-hendricks
-    hash_sha256: "01468543a93797a11c207835492344c7893775dd40453179bf6eeb3b449da176"
-    sub: "tia@acme.demo"
-    roles: ["junior_dev"]
-  - id: kai-watanabe
-    hash_sha256: "605fe0e99486573a96b3f527e67f4db664c2095e4411ca008c70b1606c1503be"
-    sub: "kai@acme.demo"
-    roles: ["junior_dev"]
-  - id: nora-schmidt
-    hash_sha256: "d4deb7ed143ce9ef1ebcdfa32e4ce8919bf9eca5d6ab0a5d5d3a5cdf839f8a41"
-    sub: "nora@acme.demo"
-    roles: ["junior_dev"]
-  - id: felix-moreau
-    hash_sha256: "d50a7cebd0f45d15e702b391019c75c1bf6a10cacaced313ebb41a79e8ff0ec9"
-    sub: "felix@acme.demo"
-    roles: ["devops_engineer"]
-  - id: diana-petrov
-    hash_sha256: "3b25005e11593258be067a474c8da34152b4e77ed25d5138c0ae3ef5344463dc"
-    sub: "diana@acme.demo"
-    roles: ["devops_engineer"]
-  - id: hiroshi-sato
-    hash_sha256: "4572131a43a0eb2c72507be9118b8278a7082aea3248876c7bfb95d455b9d306"
-    sub: "hiroshi@acme.demo"
-    roles: ["ai_engineer"]
-  - id: amelie-dubois
-    hash_sha256: "b9f71aa06d92573566e0fca3533d081375eaca0977eadebaeb3baac77b5f3a11"
-    sub: "amelie@acme.demo"
-    roles: ["ai_engineer"]
-  - id: bob-williams
-    hash_sha256: "4dfccdb070aab991841c29b3d05495be143bbefd5ef07376f072914505352df6"
-    sub: "bob@acme.demo"
-    roles: ["finance_analyst"]
-  - id: priya-singh
-    hash_sha256: "4b74a2488e06a5a4926f0b3c8ef1d5bbe729bad4fe9c75763faa08b34bfc4546"
-    sub: "priya@acme.demo"
-    roles: ["finance_analyst"]
-  - id: luis-garcia
-    hash_sha256: "425e095f2a220b5eb7b194291fac33419b99f373dc595de5f12c772e1c99677a"
-    sub: "luis@acme.demo"
-    roles: ["finance_analyst"]
-  - id: dana-park
-    hash_sha256: "ec7b56af5269720db908b5361bcb42fa025a3459f1d22812b487305447704d43"
-    sub: "dana@acme.demo"
-    roles: ["hr_specialist"]
-  - id: marcus-johnson
-    hash_sha256: "d866cf13549bceda53a0d856077b421dd4949ffab95462c7e24733c7c3ada7ad"
-    sub: "marcus@acme.demo"
-    roles: ["hr_specialist"]
-  - id: emma-fischer
-    hash_sha256: "8738042cb2bca924b027dde19cc0a8dc7acd9c0f0e11002564d2bd2e0d43966f"
-    sub: "emma@acme.demo"
-    roles: ["support_agent"]
-  - id: carlos-mendez
-    hash_sha256: "257aa3910697e3ac3735d9374479323134cea48e12cb6365bd3aa7a24f92402b"
-    sub: "carlos@acme.demo"
-    roles: ["support_agent"]
-  - id: yuki-tanaka
-    hash_sha256: "ab14971dc3ae77817d0d35cc15392eeb01831868b183f5c42eca9f3a53f39bed"
-    sub: "yuki@acme.demo"
-    roles: ["support_agent"]
-  - id: olivia-brown
-    hash_sha256: "11f151d9314f28e2b48fe56e6689bdff62ce128bc3cd36f3edc6208100e99192"
-    sub: "olivia@acme.demo"
-    roles: ["support_agent"]
-  - id: hassan-ali
-    hash_sha256: "a4d4377fb68e1f2fdca5db63bcd67eacaf0157a320d91d730277dea5a5b6a7f8"
-    sub: "hassan@acme.demo"
-    roles: ["support_agent"]
-  - id: sofia-rossi
-    hash_sha256: "99f1ffdabc1e1b6978d00bebf8643826d0b36f4846d76a61537e281ef45087bd"
-    sub: "sofia@acme.demo"
-    roles: ["support_agent"]
-  - id: liam-murphy
-    hash_sha256: "5f743310ba9a7bc3ab02b1f70eaff9dbb3d27f2ced3a048fcf63fd61983eefd3"
-    sub: "liam@acme.demo"
-    roles: ["support_agent"]
-  - id: aisha-khan
-    hash_sha256: "44ff6dd9fb6e6ff51d80e6f031a76979fe1cdae010c217cbde64adb74f7255c2"
-    sub: "aisha@acme.demo"
-    roles: ["support_agent"]
-  - id: victor-oyelaran
-    hash_sha256: "15be4f89a86b98d7489d35044fbe4b8e174872011556692286c573307a15da59"
-    sub: "victor@acme.demo"
-    roles: ["sales_ae"]
-  - id: grace-nakamura
-    hash_sha256: "08868e764ac1867168da4c9744360e810b12baa1e78766829e817fb46eda601e"
-    sub: "grace@acme.demo"
-    roles: ["sales_ae"]
-  - id: daniel-weiss
-    hash_sha256: "ba14f2828f874a07bd6e18e144f7a7b6f89340e0344ba9cc5f1890b75bca1668"
-    sub: "daniel@acme.demo"
-    roles: ["sales_ae"]
-  - id: isabella-ferreira
-    hash_sha256: "80eacf37ea2319b11f298e2677d42994480f666bf9cf0461c99db2e11df228ed"
-    sub: "isabella@acme.demo"
-    roles: ["sales_ae"]
-  - id: nadia-iqbal
-    hash_sha256: "8e9664bdeffff3d4f853ae255d4e519f9610268e55e733aa96a980c844055d5c"
-    sub: "nadia@acme.demo"
+  - id: patricia-chen
+    hash_sha256: "a61a37d850e3544cfbf010ccd510ddaf5250eb3df7ba80a8b1331c93214ccaa3"
+    sub: "patricia.chen@meridian.bank"
+    roles: ["cfo"]
+  - id: james-okafor
+    hash_sha256: "2ce9ac8e1764326164b12e2365d30bd0ed6a77ecd19f0d2bd450e136be240830"
+    sub: "james.okafor@meridian.bank"
+    roles: ["coo"]
+  - id: sunita-rao
+    hash_sha256: "bc2242b10186b0d791c49019d32f2a7af2f4195fe3d6daaf20837aea19821c7d"
+    sub: "sunita.rao@meridian.bank"
+    roles: ["cdo"]
+  - id: michael-torres
+    hash_sha256: "737c00ec67aac0d123a85e322ef67f65316778c260be7e47098e7d26830f512a"
+    sub: "michael.torres@meridian.bank"
+    roles: ["branch_manager"]
+  - id: angela-washington
+    hash_sha256: "92baed510277fee07e1a55ba6f1082c4ba2a999b5a38ea66270d384ac8a0f1ca"
+    sub: "angela.washington@meridian.bank"
+    roles: ["branch_manager"]
+  - id: david-nguyen
+    hash_sha256: "827a0928555082aa35eca8f0c519990dab164dfee3b42d83f22c712407e3dea3"
+    sub: "david.nguyen@meridian.bank"
+    roles: ["senior_teller"]
+  - id: maria-gonzalez
+    hash_sha256: "63020bf61c799fb0cfd45fcc5ecd48c629cbc6f83e5959d78badb073997ed3d9"
+    sub: "maria.gonzalez@meridian.bank"
+    roles: ["senior_teller"]
+  - id: tamika-jefferson
+    hash_sha256: "70b01de427e9445361421e10f333d8404ab4664134976a511e487ce76869e870"
+    sub: "tamika.jefferson@meridian.bank"
+    roles: ["senior_teller"]
+  - id: kevin-pham
+    hash_sha256: "858c91fa1cf2b8a29fdcf193c9c5ebe6c496238eab2c56de24bd6cae2cb8905d"
+    sub: "kevin.pham@meridian.bank"
+    roles: ["teller"]
+  - id: brittany-cole
+    hash_sha256: "a9192882e31f8d99d1d577c6341bd98ffd3cbab2b393120716fb28c73aac7592"
+    sub: "brittany.cole@meridian.bank"
+    roles: ["teller"]
+  - id: carlos-reyes
+    hash_sha256: "53b001b8d2b9a578bc41e5f03da5b561d61ae2f4d138d5b207a66bdfe233c80d"
+    sub: "carlos.reyes@meridian.bank"
+    roles: ["teller"]
+  - id: jasmine-williams
+    hash_sha256: "25d13df58bd8d80a0f2e288545d7030238e613380e8008167ca87a4efeb972fa"
+    sub: "jasmine.williams@meridian.bank"
+    roles: ["teller"]
+  - id: tyler-bennett
+    hash_sha256: "c30496054c5aa2649f5c2705b12b630537093dc3b4ae6baa175b0425cd705c8c"
+    sub: "tyler.bennett@meridian.bank"
+    roles: ["teller"]
+  - id: hannah-grant
+    hash_sha256: "e6132f7714d7102b6100365712d9a7fab7e0b1b47f3f7dc2b3445cb27edbd6b4"
+    sub: "hannah.grant@meridian.bank"
+    roles: ["teller"]
+  - id: victor-lawrence
+    hash_sha256: "173016abda83592eec2910fe4407b49209674992bfa2c0f698217d794ca81fc7"
+    sub: "victor.lawrence@meridian.bank"
+    roles: ["teller"]
+  - id: lisa-park
+    hash_sha256: "21dcb6b42387702fe6921cf176cb9a0a423ee5b215da452c7aa027645662afd8"
+    sub: "lisa.park@meridian.bank"
+    roles: ["personal_banker"]
+  - id: anthony-russo
+    hash_sha256: "4ea7516591c668e06c433c4b305d69d93c19a58c1bf12b69aba2158658b39f78"
+    sub: "anthony.russo@meridian.bank"
+    roles: ["personal_banker"]
+  - id: nicole-foster
+    hash_sha256: "0135b0a966daf8469b1e9b7ac5198a24738a16b53dc6ac794a021bcb8d43f771"
+    sub: "nicole.foster@meridian.bank"
+    roles: ["personal_banker"]
+  - id: derek-chang
+    hash_sha256: "613e85959f23b4bb20697e3bfafdd4f07fb5f3244094bfcdfc4160a8d1369a93"
+    sub: "derek.chang@meridian.bank"
+    roles: ["personal_banker"]
+  - id: rachel-thompson
+    hash_sha256: "a9168d15c6d3e57c0bcfc4ccdd5b91e4effc27798d20b1c006a99bcb73622fcb"
+    sub: "rachel.thompson@meridian.bank"
+    roles: ["branch_ops"]
+  - id: marcus-hill
+    hash_sha256: "74bdf9d4fc6b75fe9714888889d66dd9b476576ce8aaa4966ca4adbc74a83676"
+    sub: "marcus.hill@meridian.bank"
+    roles: ["branch_ops"]
+  - id: victoria-campbell
+    hash_sha256: "0e27cc6aca014d11b8111bccbdfbaea547aa29a286a8a7e9d7e8c8c97a8cd28c"
+    sub: "victoria.campbell@meridian.bank"
+    roles: ["svp_lending"]
+  - id: richard-abrams
+    hash_sha256: "80cdc865520c723bb547b42cb09dafe26a6d2db494f4d1c57fff0da76a380425"
+    sub: "richard.abrams@meridian.bank"
+    roles: ["loan_officer"]
+  - id: diane-morales
+    hash_sha256: "2070c78b8e72c34fc04f8310d8db7c803a2b9eae2734c67c7f8a36ef4605b892"
+    sub: "diane.morales@meridian.bank"
+    roles: ["loan_officer"]
+  - id: jonathan-blake
+    hash_sha256: "a1566cf454b29d9acf03ccb2191d204ba7de86860f2ade9ea41d4372b81e4d73"
+    sub: "jonathan.blake@meridian.bank"
+    roles: ["loan_officer"]
+  - id: amanda-sato
+    hash_sha256: "f709f6dbb89e33a1686a8baddeac020caefb0f8a751fb6fdcbd6c96fa7bda5fc"
+    sub: "amanda.sato@meridian.bank"
+    roles: ["credit_analyst"]
+  - id: brandon-price
+    hash_sha256: "959b7e9e36b3818e03588f550bbe3092589ec095c058161a9c8c1e51b662c80d"
+    sub: "brandon.price@meridian.bank"
+    roles: ["credit_analyst"]
+  - id: emily-kozlowski
+    hash_sha256: "29f0ee7ea4cc10da1ab47cf436b7cffc70bfad6c826517288b33719251952fc0"
+    sub: "emily.kozlowski@meridian.bank"
+    roles: ["credit_analyst"]
+  - id: tanya-miller
+    hash_sha256: "3bd40fdb6a232118f5ebf487884030fc84e2f09cbed6687f7b2b4e827565d687"
+    sub: "tanya.miller@meridian.bank"
+    roles: ["loan_processor"]
+  - id: keith-daniels
+    hash_sha256: "69e2e8202f30ac9f3d3f5038bc23f012fc99614ecd4f97f2381b7ed011e3e14c"
+    sub: "keith.daniels@meridian.bank"
+    roles: ["loan_processor"]
+  - id: rosa-valencia
+    hash_sha256: "d49de63a81176d0bfc494e7778d212ad9c955c8c89691975f69306fd53265366"
+    sub: "rosa.valencia@meridian.bank"
+    roles: ["loan_processor"]
+  - id: nathan-pierce
+    hash_sha256: "ea7b7d7814a9655d72e66a92c2c6f0121c90d2514ce425467b74bd000236860d"
+    sub: "nathan.pierce@meridian.bank"
+    roles: ["loan_officer"]
+  - id: cynthia-reeves
+    hash_sha256: "02f0e34650604726e10a1f11b7f4d504d0066955b68e006b601405143b8d458d"
+    sub: "cynthia.reeves@meridian.bank"
+    roles: ["credit_analyst"]
+  - id: charles-whitfield
+    hash_sha256: "d24f6a7c9f806f07f07a3dc084dbce08b7e6d60de5d4796728f8111428853a62"
+    sub: "charles.whitfield@meridian.bank"
+    roles: ["wealth_advisor"]
+  - id: helen-nakamura
+    hash_sha256: "98ce52f5598d35c60a020cbec6924cf050f79dc9e43589856c6bb8ca36518102"
+    sub: "helen.nakamura@meridian.bank"
+    roles: ["wealth_advisor"]
+  - id: gregory-simmons
+    hash_sha256: "f66021427048b55f76c789b32fae7b125f4a268295292578a48f97fa381cf7e2"
+    sub: "gregory.simmons@meridian.bank"
+    roles: ["trust_officer"]
+  - id: margaret-leung
+    hash_sha256: "01f604c9567e8d7626646607c924e89f78ffe831f9282aad4749bada9c0a6667"
+    sub: "margaret.leung@meridian.bank"
+    roles: ["trust_officer"]
+  - id: daniel-kowalski
+    hash_sha256: "bbc8b86135b91202a3d6b45f60b19cecdc529ce8c97213cb91bbe03dfaac284d"
+    sub: "daniel.kowalski@meridian.bank"
+    roles: ["portfolio_analyst"]
+  - id: sarah-mehta
+    hash_sha256: "197d6a0ff1779e367e6de5f0a29b3eee6a0a7d183dcd261793bce964b49bf22d"
+    sub: "sarah.mehta@meridian.bank"
+    roles: ["portfolio_analyst"]
+  - id: frank-aldridge
+    hash_sha256: "335cdfcef94741c115efdf2b0005d9a6cca36f6e9c45a367b4ff9cca3ed855bd"
+    sub: "frank.aldridge@meridian.bank"
+    roles: ["cro"]
+  - id: janet-obi
+    hash_sha256: "4a19e64ab286178f78229c4f473c2ab89138aa81c44f1b6d0a27d9bd0a3af3b6"
+    sub: "janet.obi@meridian.bank"
+    roles: ["bsa_aml_analyst"]
+  - id: william-grant
+    hash_sha256: "b9cfd0da327f713b84ff86f04019e2033c503234a98c8475cbdb610ed0f2c69b"
+    sub: "william.grant@meridian.bank"
+    roles: ["bsa_aml_analyst"]
+  - id: priya-sharma
+    hash_sha256: "5471f40998fcbb26aa7a86d0df575e280f1acbb3d806b8723c4392665067e057"
+    sub: "priya.sharma@meridian.bank"
+    roles: ["bsa_aml_analyst"]
+  - id: thomas-wright
+    hash_sha256: "225792b2b4995e14b091275442b0fb1c5ff3daea1f6cb48a6cae290beaa8f4a0"
+    sub: "thomas.wright@meridian.bank"
+    roles: ["compliance_officer"]
+  - id: catherine-dubois
+    hash_sha256: "0ab6d5e83028f8b820cbe96e37b5de59085fa5cc683a078a6a0c05862bad76a7"
+    sub: "catherine.dubois@meridian.bank"
+    roles: ["compliance_officer"]
+  - id: raymond-kim
+    hash_sha256: "64fad1222eb8d18fd6ac7d8363abe25072a81c2eff0efcc6dc57f90625f5a6be"
+    sub: "raymond.kim@meridian.bank"
+    roles: ["internal_auditor"]
+  - id: laura-santos
+    hash_sha256: "6fe2d2c36908f561b59e51b12b825ac3cc9c1e505824d68cbece1866b6cd8cfb"
+    sub: "laura.santos@meridian.bank"
+    roles: ["internal_auditor"]
+  - id: omar-hassan
+    hash_sha256: "2bfd7a4170245a7bb0cd9d2365d99bf4f54da688ae1e3fe0374389b7096cecc6"
+    sub: "omar.hassan@meridian.bank"
+    roles: ["fraud_analyst"]
+  - id: natalie-reed
+    hash_sha256: "08ef623c977ce818fc27863914eaa2682defb852f559c7fdee525b28b4f0308b"
+    sub: "natalie.reed@meridian.bank"
+    roles: ["fraud_analyst"]
+  - id: derek-powell
+    hash_sha256: "f7df81b1ffa51fed9c3dfce21e0cdfba0f600979de9aef742d4ad22d2042b62b"
+    sub: "derek.powell@meridian.bank"
+    roles: ["bsa_aml_analyst"]
+  - id: alicia-mendez
+    hash_sha256: "5138d79e0ae66cc0075e2a8ec2555930587cf96b2d33e133b57bbd4e66d9c181"
+    sub: "alicia.mendez@meridian.bank"
+    roles: ["fraud_analyst"]
+  - id: george-mitchell
+    hash_sha256: "e46832975ba4c455652532075f169393be808590570b03abf386ae2c8312dff2"
+    sub: "george.mitchell@meridian.bank"
+    roles: ["treasurer"]
+  - id: anne-fitzgerald
+    hash_sha256: "b4f96a66679a991c9aa55393a0ba77ef9c245d0b1adf31a99b933ea03d598b8a"
+    sub: "anne.fitzgerald@meridian.bank"
+    roles: ["treasury_analyst"]
+  - id: philip-hernandez
+    hash_sha256: "aa668ff19433e5a53cec5334a967148fb03d32c1d211e164000b7c59e9eb16bf"
+    sub: "philip.hernandez@meridian.bank"
+    roles: ["treasury_analyst"]
+  - id: jessica-lang
+    hash_sha256: "48282065bad058fdf19caba70179b205eec56bf120a70c4fb4d1b205c870a310"
+    sub: "jessica.lang@meridian.bank"
+    roles: ["financial_analyst"]
+  - id: andrew-petrov
+    hash_sha256: "b113b88f2ef2ff532d98b5f9bcfb637db353699c429f4b006e2028acb18ab0f3"
+    sub: "andrew.petrov@meridian.bank"
+    roles: ["financial_analyst"]
+  - id: elizabeth-harmon
+    hash_sha256: "23276819d9c94e55e2c7740d584a32829af53829d7f696633454bd79906dc036"
+    sub: "elizabeth.harmon@meridian.bank"
+    roles: ["controller"]
+  - id: henry-zhao
+    hash_sha256: "64975d8c3b887c22e445bf0361a44969c76d201f7662f2f4505b40d1f2b49265"
+    sub: "henry.zhao@meridian.bank"
+    roles: ["ciso"]
+  - id: alexis-brown
+    hash_sha256: "ef0b7c44d924a7fdace8908ec05ddf4b0abcee7f65b90d60efb7435e4a2e4bf4"
+    sub: "alexis.brown@meridian.bank"
+    roles: ["soc_analyst"]
+  - id: ryan-murphy
+    hash_sha256: "206969ccf2117c1bfdc1903e1cecaf3649f42db0bd7c2914f9f3aab87dade9e1"
+    sub: "ryan.murphy@meridian.bank"
+    roles: ["soc_analyst"]
+  - id: nina-volkov
+    hash_sha256: "bda04d77f46fb600748d3b52376e951648abb7fe7d8b1661cfb7b449e9bfac8d"
+    sub: "nina.volkov@meridian.bank"
+    roles: ["soc_analyst"]
+  - id: stuart-chen
+    hash_sha256: "597a1383068417a04f05ac7e6ce6186d6912d1b46cb2370db402dd44da8d0f74"
+    sub: "stuart.chen@meridian.bank"
+    roles: ["dba"]
+  - id: wendy-barnes
+    hash_sha256: "6b527d08a81ac14e3ef823515e7de65bbc45a4733a1052260944a35d39d928e3"
+    sub: "wendy.barnes@meridian.bank"
+    roles: ["dba"]
+  - id: ivan-petrov
+    hash_sha256: "6322fe1ba9dc0259b15681d4e06d0ef3882cace98ef23df8e6576b866ec01bda"
+    sub: "ivan.petrov@meridian.bank"
+    roles: ["software_engineer"]
+  - id: michelle-davis
+    hash_sha256: "f94de08cdbe109a7ce46da67512e385d7927195f5bdbee2e2f538ff5fb01a69f"
+    sub: "michelle.davis@meridian.bank"
+    roles: ["software_engineer"]
+  - id: kevin-oconnor
+    hash_sha256: "926a9ef8600c31d7149368422da3cd67e2e5046f1f2c22710fffcabc7fde35b5"
+    sub: "kevin.oconnor@meridian.bank"
+    roles: ["software_engineer"]
+  - id: tracy-lane
+    hash_sha256: "35ac01d9e4529fca688e6c592fba8397c15dce3e36c94c304b0841deaa49c72e"
+    sub: "tracy.lane@meridian.bank"
+    roles: ["it_support"]
+  - id: jose-ramirez
+    hash_sha256: "21a266f708371b23758192de9f567fdcbb5409237d4699e4ab0d6a80d4089dde"
+    sub: "jose.ramirez@meridian.bank"
+    roles: ["it_support"]
+  - id: amber-stewart
+    hash_sha256: "12b5551c55a8f0d7785485f9a7d6fac246e943d8c65af49ffa90b0ae9319252d"
+    sub: "amber.stewart@meridian.bank"
+    roles: ["it_support"]
+  - id: leonard-craft
+    hash_sha256: "5bec37bf3d154af88011e6982d5104d52a1d04dd0b08c2552a47e3daba765b30"
+    sub: "leonard.craft@meridian.bank"
+    roles: ["software_engineer"]
+  - id: yolanda-brooks
+    hash_sha256: "6147128e37b4685e7c948b7871a0915f729197b5d211f77645afd376d87e129c"
+    sub: "yolanda.brooks@meridian.bank"
+    roles: ["soc_analyst"]
+  - id: barbara-woods
+    hash_sha256: "ae85647bb4d73157c36828fad8457c9621a5352949e695268d7cad0b1749bc2b"
+    sub: "barbara.woods@meridian.bank"
+    roles: ["vp_operations"]
+  - id: craig-dunlap
+    hash_sha256: "3a332a97178e86d58d4e9d4ac81011773e91e5d40e3df92fd7ff03db6cf9ee2b"
+    sub: "craig.dunlap@meridian.bank"
+    roles: ["wire_specialist"]
+  - id: diana-rivera
+    hash_sha256: "330ee06ed0393711175e137d19c1355987c51fac4c87327835eaf698601b4dbf"
+    sub: "diana.rivera@meridian.bank"
+    roles: ["wire_specialist"]
+  - id: edward-marsh
+    hash_sha256: "5c8d1c4989e26d599ee0abcf786e18aba81cb33e59d1237824387cf0125d7bdd"
+    sub: "edward.marsh@meridian.bank"
+    roles: ["wire_specialist"]
+  - id: gloria-tang
+    hash_sha256: "bf8cb8cf97528a068a0e3e001018a1bfb95df6b9d3395e4d445c375256082381"
+    sub: "gloria.tang@meridian.bank"
+    roles: ["ach_specialist"]
+  - id: howard-jackson
+    hash_sha256: "6823f7becbb8001c7839843ac0cedd7b08b4a3f627cbd7d2c7607fba42a9a344"
+    sub: "howard.jackson@meridian.bank"
+    roles: ["ach_specialist"]
+  - id: irene-olsen
+    hash_sha256: "5a208536773c97256d088aba8f88da482753c0f288699e7411bf3e3e16d90348"
+    sub: "irene.olsen@meridian.bank"
+    roles: ["deposit_ops"]
+  - id: martin-flores
+    hash_sha256: "b58f400d972a51f45fc2244dfa4c4d202d1bf6c6a9c3f732dfebecb4edea4208"
+    sub: "martin.flores@meridian.bank"
+    roles: ["deposit_ops"]
+  - id: sandra-bell
+    hash_sha256: "559de45e8ea68b14182dcec70a8a63f7561bb35bfa85fac7afad8231e0c127f9"
+    sub: "sandra.bell@meridian.bank"
+    roles: ["card_ops"]
+  - id: travis-neal
+    hash_sha256: "660d4d1998b2f39b7d4af84877cf0c81ddc4c0130fb047214c7904f60bc682cd"
+    sub: "travis.neal@meridian.bank"
+    roles: ["card_ops"]
+  - id: kelly-ward
+    hash_sha256: "132596787468345f7640a4dac2cdf74950c517ab2b8267d045cbe0d785b1ed7e"
+    sub: "kelly.ward@meridian.bank"
+    roles: ["wire_specialist"]
+  - id: russell-hoffman
+    hash_sha256: "0a86a3df452344e33f6c168441181edbaa4a32e4d0d8a3e4259757dde8db2981"
+    sub: "russell.hoffman@meridian.bank"
+    roles: ["ach_specialist"]
+  - id: deborah-klein
+    hash_sha256: "5fa6f22d5644f7f34bb6d55b5e3f718de521e86e23e44d27fce84228b8c486f1"
+    sub: "deborah.klein@meridian.bank"
+    roles: ["hr_director"]
+  - id: jason-murray
+    hash_sha256: "bf94b80ac3d119fe56f9ae477ebbf22d9961c0d3e19d1ccdbd2ec1949988d655"
+    sub: "jason.murray@meridian.bank"
+    roles: ["hr_partner"]
+  - id: stephanie-logan
+    hash_sha256: "df39a291fb54ac2f186281a8e76a996bde7ff1528c8b8fde4ccdcabde3faf17e"
+    sub: "stephanie.logan@meridian.bank"
+    roles: ["hr_partner"]
+  - id: brian-carroll
+    hash_sha256: "5bd3d20e0b43d088a5e067e4bcffa186ff49ae22f94483c3e22f8de7a09fadf8"
+    sub: "brian.carroll@meridian.bank"
+    roles: ["recruiter"]
+  - id: pamela-norton
+    hash_sha256: "a52f75d204609d8f3fb863ef2d04d4a0141ffeaf52dd5ab506ddb0c007538eab"
+    sub: "pamela.norton@meridian.bank"
+    roles: ["recruiter"]
+  - id: scott-fischer
+    hash_sha256: "a93d7a3fc12e32b31aac02104413235f244b1818a4bd3b2f28ca323a09bdf680"
+    sub: "scott.fischer@meridian.bank"
+    roles: ["benefits_specialist"]
+  - id: evelyn-drake
+    hash_sha256: "3471e33abf55c9f0cdef9747dab2f569e0e66be33f827dc2d7f508bd50d2ca22"
+    sub: "evelyn.drake@meridian.bank"
     roles: ["general_counsel"]
-  - id: rachel-kim
-    hash_sha256: "d04ee22964f03baae97a60d4431cd7aa664c98bd8bcff77f6dfb72d0f680a40c"
-    sub: "rachel@acme.demo"
-    roles: ["marketing_manager"]
-  - id: ethan-brooks
-    hash_sha256: "23470fab5eb0f58a4d28ce3b4361333aa1ef23f70d65c9f354608973115a2931"
-    sub: "ethan@acme.demo"
-    roles: ["content_writer"]
-  - id: maya-goldberg
-    hash_sha256: "cc0e64fe93a2861dc472f28d58e2e70a3f9c898bb481035eff2507e067df6f6b"
-    sub: "maya@acme.demo"
-    roles: ["content_writer"]
-  - id: tomas-silva
-    hash_sha256: "71ba50acc126ae819b70e40f2c5942ef47c9b7370fb4ac7deeb6425cb9f46458"
-    sub: "tomas@acme.demo"
-    roles: ["growth_analyst"]
-  - id: chen-wei
-    hash_sha256: "1820d59bd120866051ab48e71c9eae27ad30754be51d0d998689238ae99d0715"
-    sub: "chenwei@acme.demo"
-    roles: ["growth_analyst"]
-  - id: julia-novak
-    hash_sha256: "5c359ec60578775e873f887563f80dc42290fe2c9e2183f36118b77ee8763ae8"
-    sub: "julia@acme.demo"
-    roles: ["product_manager"]
-  - id: ben-shapiro
-    hash_sha256: "62cb375324c7f0d1c024a1a92533a2a86a0aa211c70ff59b36b248df38c0b1b7"
-    sub: "ben@acme.demo"
-    roles: ["product_manager"]
-  - id: ananya-iyer
-    hash_sha256: "9d4c013d2b827492dad59f9d03eb062a27b4f46d0442175a0a55977b3c46f78b"
-    sub: "ananya@acme.demo"
-    roles: ["product_manager"]
+  - id: paul-whitmore
+    hash_sha256: "2db95f10fb823f2909b91cd0999de9c257c72cc27e3764dbe3f366cb71da68ff"
+    sub: "paul.whitmore@meridian.bank"
+    roles: ["corporate_attorney"]
+  - id: monica-ingram
+    hash_sha256: "1c977a318d3862bd14e1fe60d505ad793fea38394bab47e8439d6d1386bb5d8c"
+    sub: "monica.ingram@meridian.bank"
+    roles: ["corporate_attorney"]
+  - id: darren-huff
+    hash_sha256: "4b5d82cf23c12f7787187a951e862903fcce0603ef7338e0d241c3406a90ba25"
+    sub: "darren.huff@meridian.bank"
+    roles: ["paralegal"]
+  - id: christine-bell
+    hash_sha256: "92657e51d6d84cf25a9b7368c5e5798fb27f81656cf8adb3356ab5d611c272a9"
+    sub: "christine.bell@meridian.bank"
+    roles: ["cmo"]
+  - id: alex-vasquez
+    hash_sha256: "da1ea18e6bdfbfe99ef1d141228489cfdcee3336fa9bb10afa51b90a0c3692b8"
+    sub: "alex.vasquez@meridian.bank"
+    roles: ["digital_analyst"]
+  - id: megan-ross
+    hash_sha256: "01e2462c0e3b6687e5a291f51090f31490948a60d9a29df294c7fd112155b0b9"
+    sub: "megan.ross@meridian.bank"
+    roles: ["digital_analyst"]
+  - id: jordan-hayes
+    hash_sha256: "9975ae955a2646b9705db0a4d9159083c7b8974cca02d9f445ec52e8da0e5bf6"
+    sub: "jordan.hayes@meridian.bank"
+    roles: ["content_manager"]
+  - id: samantha-webb
+    hash_sha256: "0c2b34f0d9ffcdf9ad87b4e164b300ee1b45fbfc7fa3afdad460dd226f13a1d6"
+    sub: "samantha.webb@meridian.bank"
+    roles: ["content_manager"]
+  - id: roger-pennington
+    hash_sha256: "c841ab1fa61140f36f963b01ec97a4d40293f4b9f1e5031c69c6a9788a6af4c1"
+    sub: "roger.pennington@meridian.bank"
+    roles: ["cra_officer"]
