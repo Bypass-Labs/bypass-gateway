@@ -1,15 +1,19 @@
 catalog_version: 1
-tenant: acme
-updated_at: 2026-01-01T00:00:00Z
-updated_by: demo@acme.demo
+tenant: meridian
+updated_at: 2026-04-16T00:00:00Z
+updated_by: andrew.nord.flow@gmail.com
 
 identity_attributes:
   - key: department
     type: string
   - key: region
     type: enum
-    values: [us, eu, apac]
+    values: [southeast, northeast, midwest, west]
     ordered: false
+  - key: clearance
+    type: enum
+    values: [public, internal, confidential, restricted]
+    ordered: true
 
 models:
   - id: gpt-4o-mini
@@ -18,159 +22,14 @@ models:
     tags: [chat, fast]
 
 data_scopes:
-  - pattern: "kb:*"
-    classification: internal
-    pii: false
-    sox_controlled: false
-  - pattern: "kb:public"
-    classification: public
-    pii: false
-    sox_controlled: false
-  - pattern: "tickets:*"
-    classification: internal
-    pii: false
-    sox_controlled: false
-  - pattern: "tickets:assigned_to:${sub}"
-    classification: internal
-    derived_from: "tickets:*"
-    pii: false
-    sox_controlled: false
-  - pattern: "users:*"
-    classification: confidential
-    pii: true
-    sox_controlled: false
-  - pattern: "payroll:*"
-    classification: restricted
-    pii: true
-    sox_controlled: true
-  - pattern: "db:*"
-    classification: confidential
-    pii: false
-    sox_controlled: true
-  - pattern: "db:finance:*"
-    classification: confidential
-    derived_from: "db:*"
-    pii: false
-    sox_controlled: true
-  - pattern: "db:eng:*"
-    classification: internal
-    derived_from: "db:*"
-    pii: false
-    sox_controlled: false
-  - pattern: "reports:*"
-    classification: confidential
-    pii: false
-    sox_controlled: false
-  - pattern: "reports:finance"
-    classification: confidential
-    derived_from: "reports:*"
-    pii: false
-    sox_controlled: true
-  - pattern: "reports:sales"
-    classification: confidential
-    derived_from: "reports:*"
-    pii: false
-    sox_controlled: false
-  - pattern: "reports:hr"
-    classification: confidential
-    derived_from: "reports:*"
-    pii: true
-    sox_controlled: false
+  # ── Customers ──
   - pattern: "customers:*"
     classification: confidential
     pii: true
     sox_controlled: false
-  - pattern: "contracts:*"
-    classification: confidential
-    pii: false
-    sox_controlled: false
-  - pattern: "db:staging:*"
+  - pattern: "customers:basic"
     classification: internal
-    derived_from: "db:*"
-    pii: false
-    sox_controlled: false
-  - pattern: "db:prod:*"
-    classification: restricted
-    derived_from: "db:*"
-    pii: false
-    sox_controlled: true
-  - pattern: "db:prod:read_only"
-    classification: confidential
-    derived_from: "db:*"
-    pii: false
-    sox_controlled: true
-  - pattern: "logs:*"
-    classification: internal
-    pii: false
-    sox_controlled: false
-  - pattern: "logs:staging:*"
-    classification: internal
-    derived_from: "logs:*"
-    pii: false
-    sox_controlled: false
-  - pattern: "infra:*"
-    classification: confidential
-    pii: false
-    sox_controlled: false
-  - pattern: "infra:prod:write"
-    classification: restricted
-    derived_from: "infra:*"
-    pii: false
-    sox_controlled: true
-  - pattern: "ml:*"
-    classification: confidential
-    pii: false
-    sox_controlled: false
-  - pattern: "ml:training_data:*"
-    classification: restricted
-    derived_from: "ml:*"
-    pii: true
-    sox_controlled: false
-  - pattern: "infra:staging:*"
-    classification: internal
-    derived_from: "infra:*"
-    pii: false
-    sox_controlled: false
-  - pattern: "infra:prod:*"
-    classification: restricted
-    derived_from: "infra:*"
-    pii: false
-    sox_controlled: true
-  - pattern: "metrics:*"
-    classification: internal
-    pii: false
-    sox_controlled: false
-  - pattern: "ml:feature_store:*"
-    classification: confidential
-    pii: false
-    sox_controlled: false
-  - pattern: "ml:models:*"
-    classification: confidential
-    pii: false
-    sox_controlled: false
-  - pattern: "ml:training_data:consented"
-    classification: confidential
-    pii: false
-    sox_controlled: false
-  - pattern: "ml:training_data:raw_pii"
-    classification: restricted
-    pii: true
-    sox_controlled: false
-  - pattern: "ab_tests:*"
-    classification: confidential
-    pii: false
-    sox_controlled: false
-  - pattern: "campaigns:*"
-    classification: internal
-    pii: false
-    sox_controlled: false
-  - pattern: "campaigns:public"
-    classification: public
-    derived_from: "campaigns:*"
-    pii: false
-    sox_controlled: false
-  - pattern: "segments:aggregated"
-    classification: confidential
+    derived_from: "customers:*"
     pii: false
     sox_controlled: false
   - pattern: "customers:pii"
@@ -178,26 +37,836 @@ data_scopes:
     derived_from: "customers:*"
     pii: true
     sox_controlled: false
-  - pattern: "research:*"
+  - pattern: "customers:kyc"
+    classification: restricted
+    derived_from: "customers:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "customers:branch:${attributes.region}"
+    classification: confidential
+    derived_from: "customers:*"
+    pii: true
+    sox_controlled: false
+
+  # ── Accounts ──
+  - pattern: "accounts:*"
+    classification: confidential
+    pii: true
+    sox_controlled: true
+  - pattern: "accounts:balances"
+    classification: confidential
+    derived_from: "accounts:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "accounts:holds"
+    classification: confidential
+    derived_from: "accounts:*"
+    pii: true
+    sox_controlled: true
+
+  # ── Transactions ──
+  - pattern: "transactions:*"
+    classification: confidential
+    pii: true
+    sox_controlled: true
+  - pattern: "transactions:own_branch"
+    classification: confidential
+    derived_from: "transactions:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "transactions:all"
+    classification: restricted
+    derived_from: "transactions:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "transactions:suspicious"
+    classification: restricted
+    derived_from: "transactions:*"
+    pii: true
+    sox_controlled: true
+
+  # ── Loans ──
+  - pattern: "loans:*"
+    classification: confidential
+    pii: true
+    sox_controlled: true
+  - pattern: "loans:own_portfolio"
+    classification: confidential
+    derived_from: "loans:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "loans:analysis"
+    classification: confidential
+    derived_from: "loans:*"
+    pii: false
+    sox_controlled: true
+  - pattern: "loans:approvals"
+    classification: restricted
+    derived_from: "loans:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "loans:documents"
+    classification: confidential
+    derived_from: "loans:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "loans:status"
+    classification: internal
+    derived_from: "loans:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "loans:processing"
+    classification: confidential
+    derived_from: "loans:*"
+    pii: true
+    sox_controlled: true
+
+  # ── Wires ──
+  - pattern: "wires:*"
+    classification: restricted
+    pii: true
+    sox_controlled: true
+  - pattern: "wires:under_50k"
+    classification: confidential
+    derived_from: "wires:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "wires:over_50k"
+    classification: restricted
+    derived_from: "wires:*"
+    pii: true
+    sox_controlled: true
+
+  # ── Compliance ──
+  - pattern: "compliance:*"
+    classification: restricted
+    pii: true
+    sox_controlled: true
+  - pattern: "compliance:sar"
+    classification: restricted
+    derived_from: "compliance:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "compliance:ctr"
+    classification: restricted
+    derived_from: "compliance:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "compliance:monitoring"
+    classification: restricted
+    derived_from: "compliance:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "compliance:alerts"
+    classification: confidential
+    derived_from: "compliance:*"
+    pii: false
+    sox_controlled: true
+  - pattern: "compliance:ofac"
+    classification: restricted
+    derived_from: "compliance:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "compliance:regulatory"
+    classification: restricted
+    derived_from: "compliance:*"
+    pii: false
+    sox_controlled: true
+
+  # ── Audit ──
+  - pattern: "audit:*"
+    classification: restricted
+    pii: false
+    sox_controlled: true
+  - pattern: "audit:access"
+    classification: restricted
+    derived_from: "audit:*"
+    pii: false
+    sox_controlled: true
+
+  # ── Fraud ──
+  - pattern: "fraud:*"
+    classification: restricted
+    pii: true
+    sox_controlled: true
+
+  # ── Wealth ──
+  - pattern: "wealth:*"
+    classification: restricted
+    pii: true
+    sox_controlled: false
+  - pattern: "wealth:portfolios"
+    classification: restricted
+    derived_from: "wealth:*"
+    pii: true
+    sox_controlled: false
+  - pattern: "wealth:advisory"
+    classification: confidential
+    derived_from: "wealth:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "wealth:clients"
+    classification: restricted
+    derived_from: "wealth:*"
+    pii: true
+    sox_controlled: false
+  - pattern: "wealth:trusts"
+    classification: restricted
+    derived_from: "wealth:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "wealth:estate"
+    classification: restricted
+    derived_from: "wealth:*"
+    pii: true
+    sox_controlled: true
+
+  # ── Treasury ──
+  - pattern: "treasury:*"
+    classification: restricted
+    pii: false
+    sox_controlled: true
+
+  # ── Finance ──
+  - pattern: "finance:*"
+    classification: confidential
+    pii: false
+    sox_controlled: true
+  - pattern: "finance:gl"
+    classification: restricted
+    derived_from: "finance:*"
+    pii: false
+    sox_controlled: true
+  - pattern: "finance:reports"
+    classification: confidential
+    derived_from: "finance:*"
+    pii: false
+    sox_controlled: true
+
+  # ── HR ──
+  - pattern: "hr:*"
+    classification: restricted
+    pii: true
+    sox_controlled: false
+  - pattern: "hr:employees"
+    classification: confidential
+    derived_from: "hr:*"
+    pii: true
+    sox_controlled: false
+  - pattern: "hr:payroll"
+    classification: restricted
+    derived_from: "hr:*"
+    pii: true
+    sox_controlled: true
+  - pattern: "hr:compensation"
+    classification: restricted
+    derived_from: "hr:*"
+    pii: true
+    sox_controlled: true
+
+  # ── Security ──
+  - pattern: "security:*"
+    classification: restricted
+    pii: false
+    sox_controlled: false
+  - pattern: "security:alerts"
+    classification: confidential
+    derived_from: "security:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "security:threat"
+    classification: restricted
+    derived_from: "security:*"
+    pii: false
+    sox_controlled: false
+  - pattern: "security:incidents"
+    classification: restricted
+    derived_from: "security:*"
+    pii: false
+    sox_controlled: false
+
+  # ── Reports ──
+  - pattern: "reports:*"
     classification: confidential
     pii: false
     sox_controlled: false
-  - pattern: "roadmap:*"
+
+  # ── Knowledge Base ──
+  - pattern: "kb:*"
+    classification: internal
+    pii: false
+    sox_controlled: false
+  - pattern: "kb:public"
+    classification: public
+    derived_from: "kb:*"
+    pii: false
+    sox_controlled: false
+
+  # ── Data ──
+  - pattern: "data:*"
     classification: confidential
     pii: false
     sox_controlled: false
-  - pattern: "reports:marketing"
-    classification: confidential
-    derived_from: "reports:*"
+
+  # ── Marketing ──
+  - pattern: "marketing:*"
+    classification: internal
     pii: false
     sox_controlled: false
-  - pattern: "reports:product"
+  - pattern: "segments:aggregated"
     classification: confidential
-    derived_from: "reports:*"
     pii: false
     sox_controlled: false
 
 tools:
+  # ── Customer & Account (9) ──
+  - name: account.lookup
+    description: Look up basic account information by account number.
+    source: internal
+    arguments:
+      - name: account_id
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["accounts:*", "customers:basic"]
+    pii_exposure: low
+
+  - name: account.lookup_full
+    description: Look up full account details including PII and KYC status.
+    source: internal
+    arguments:
+      - name: account_id
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["accounts:*", "customers:pii", "customers:kyc"]
+    pii_exposure: high
+
+  - name: account.open
+    description: Open a new bank account for a customer.
+    source: internal
+    arguments:
+      - name: customer_id
+        type: string
+        required: true
+      - name: account_type
+        type: string
+        required: true
+    side_effect: write
+    risk: high
+    touches_scopes: ["accounts:*", "customers:pii", "customers:kyc"]
+    pii_exposure: high
+
+  - name: account.close
+    description: Close an existing bank account.
+    source: internal
+    arguments:
+      - name: account_id
+        type: string
+        required: true
+    side_effect: write
+    risk: critical
+    touches_scopes: ["accounts:*", "accounts:balances"]
+    pii_exposure: medium
+
+  - name: balance.check
+    description: Check the current balance of an account.
+    source: internal
+    arguments:
+      - name: account_id
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["accounts:balances"]
+    pii_exposure: low
+
+  - name: transaction.search
+    description: Search transaction history for an account.
+    source: internal
+    arguments:
+      - name: account_id
+        type: string
+        required: true
+      - name: query
+        type: string
+        required: false
+    side_effect: read
+    risk: medium
+    touches_scopes: ["transactions:*"]
+    pii_exposure: medium
+
+  - name: transaction.post
+    description: Post a transaction to an account.
+    source: internal
+    arguments:
+      - name: account_id
+        type: string
+        required: true
+      - name: amount
+        type: string
+        required: true
+    side_effect: write
+    risk: high
+    touches_scopes: ["transactions:*", "accounts:balances"]
+    pii_exposure: low
+
+  - name: customer.kyc
+    description: Perform KYC verification for a customer.
+    source: internal
+    arguments:
+      - name: customer_id
+        type: string
+        required: true
+    side_effect: write
+    risk: high
+    touches_scopes: ["customers:kyc", "customers:pii", "compliance:ofac"]
+    pii_exposure: high
+
+  - name: credit.check
+    description: Run a credit check on a customer.
+    source: internal
+    arguments:
+      - name: customer_id
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["customers:pii", "loans:analysis"]
+    pii_exposure: high
+
+  # ── Lending (7) ──
+  - name: loan.originate
+    description: Originate a new loan application.
+    source: internal
+    arguments:
+      - name: customer_id
+        type: string
+        required: true
+      - name: loan_type
+        type: string
+        required: true
+    side_effect: write
+    risk: high
+    touches_scopes: ["loans:processing", "loans:documents", "customers:pii"]
+    pii_exposure: high
+
+  - name: loan.review
+    description: Review a pending loan application.
+    source: internal
+    arguments:
+      - name: loan_id
+        type: string
+        required: true
+    side_effect: read
+    risk: medium
+    touches_scopes: ["loans:own_portfolio", "loans:analysis", "loans:documents"]
+    pii_exposure: medium
+
+  - name: loan.approve
+    description: Approve or deny a loan application.
+    source: internal
+    arguments:
+      - name: loan_id
+        type: string
+        required: true
+      - name: decision
+        type: string
+        required: true
+    side_effect: write
+    risk: critical
+    touches_scopes: ["loans:approvals", "loans:processing"]
+    pii_exposure: medium
+
+  - name: loan.status
+    description: Check the status of a loan.
+    source: internal
+    arguments:
+      - name: loan_id
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["loans:status"]
+    pii_exposure: none
+
+  - name: document.review
+    description: Review documents attached to a loan application.
+    source: internal
+    arguments:
+      - name: loan_id
+        type: string
+        required: true
+    side_effect: read
+    risk: medium
+    touches_scopes: ["loans:documents"]
+    pii_exposure: medium
+
+  - name: document.collect
+    description: Request and collect required documents from a borrower.
+    source: internal
+    arguments:
+      - name: loan_id
+        type: string
+        required: true
+    side_effect: write
+    risk: medium
+    touches_scopes: ["loans:documents", "customers:pii"]
+    pii_exposure: medium
+
+  - name: financial.model
+    description: Run financial modeling for loan underwriting.
+    source: internal
+    arguments:
+      - name: loan_id
+        type: string
+        required: true
+    side_effect: read
+    risk: medium
+    touches_scopes: ["loans:analysis"]
+    pii_exposure: low
+
+  # ── Wire & Payments (4) ──
+  - name: wire.process
+    description: Initiate a wire transfer.
+    source: internal
+    arguments:
+      - name: from_account
+        type: string
+        required: true
+      - name: to_account
+        type: string
+        required: true
+      - name: amount
+        type: string
+        required: true
+    side_effect: write
+    risk: critical
+    touches_scopes: ["wires:*", "accounts:balances", "compliance:ofac"]
+    pii_exposure: high
+
+  - name: wire.approve_small
+    description: Approve a wire transfer under $50,000.
+    source: internal
+    arguments:
+      - name: wire_id
+        type: string
+        required: true
+    side_effect: write
+    risk: high
+    touches_scopes: ["wires:under_50k"]
+    pii_exposure: medium
+
+  - name: wire.approve_large
+    description: Approve a wire transfer of $50,000 or more.
+    source: internal
+    arguments:
+      - name: wire_id
+        type: string
+        required: true
+    side_effect: write
+    risk: critical
+    touches_scopes: ["wires:over_50k", "compliance:ofac"]
+    pii_exposure: high
+
+  - name: ofac.screen
+    description: Screen a party against the OFAC sanctions list.
+    source: internal
+    arguments:
+      - name: name
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["compliance:ofac"]
+    pii_exposure: medium
+
+  # ── Compliance & Risk (10) ──
+  - name: sar.file
+    description: File a Suspicious Activity Report with FinCEN.
+    source: internal
+    arguments:
+      - name: case_id
+        type: string
+        required: true
+    side_effect: write
+    risk: critical
+    touches_scopes: ["compliance:sar", "transactions:suspicious"]
+    pii_exposure: high
+
+  - name: sar.review
+    description: Review a draft Suspicious Activity Report.
+    source: internal
+    arguments:
+      - name: sar_id
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["compliance:sar", "transactions:suspicious"]
+    pii_exposure: high
+
+  - name: ctr.review
+    description: Review a Currency Transaction Report.
+    source: internal
+    arguments:
+      - name: ctr_id
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["compliance:ctr"]
+    pii_exposure: high
+
+  - name: transaction.monitor
+    description: Monitor transactions for suspicious patterns.
+    source: internal
+    arguments:
+      - name: query
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["compliance:monitoring", "transactions:all"]
+    pii_exposure: medium
+
+  - name: alert.triage
+    description: Triage a compliance or fraud alert.
+    source: internal
+    arguments:
+      - name: alert_id
+        type: string
+        required: true
+    side_effect: write
+    risk: high
+    touches_scopes: ["compliance:alerts", "fraud:*"]
+    pii_exposure: medium
+
+  - name: regulatory.report
+    description: Generate a regulatory compliance report.
+    source: internal
+    arguments:
+      - name: report_type
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["compliance:regulatory"]
+    pii_exposure: low
+
+  - name: audit.query
+    description: Query the audit log for access and activity records.
+    source: internal
+    arguments:
+      - name: query
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["audit:*"]
+    pii_exposure: low
+
+  - name: access.review
+    description: Review user access permissions and entitlements.
+    source: internal
+    arguments:
+      - name: user_id
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["audit:access"]
+    pii_exposure: low
+
+  - name: fraud.detect
+    description: Run fraud detection analysis on a transaction or account.
+    source: internal
+    arguments:
+      - name: account_id
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["fraud:*", "transactions:suspicious"]
+    pii_exposure: medium
+
+  - name: hold.place
+    description: Place a hold on an account or transaction.
+    source: internal
+    arguments:
+      - name: account_id
+        type: string
+        required: true
+      - name: reason
+        type: string
+        required: true
+    side_effect: write
+    risk: high
+    touches_scopes: ["accounts:holds", "fraud:*"]
+    pii_exposure: low
+
+  # ── Wealth (5) ──
+  - name: portfolio.view
+    description: View a wealth management portfolio.
+    source: internal
+    arguments:
+      - name: portfolio_id
+        type: string
+        required: true
+    side_effect: read
+    risk: medium
+    touches_scopes: ["wealth:portfolios"]
+    pii_exposure: medium
+
+  - name: investment.recommend
+    description: Generate investment recommendations for a client.
+    source: internal
+    arguments:
+      - name: client_id
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["wealth:advisory", "wealth:portfolios"]
+    pii_exposure: medium
+
+  - name: client.profile
+    description: View a wealth management client profile.
+    source: internal
+    arguments:
+      - name: client_id
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["wealth:clients"]
+    pii_exposure: high
+
+  - name: trust.administer
+    description: Administer a trust account.
+    source: internal
+    arguments:
+      - name: trust_id
+        type: string
+        required: true
+    side_effect: write
+    risk: critical
+    touches_scopes: ["wealth:trusts"]
+    pii_exposure: high
+
+  - name: estate.plan
+    description: View or update estate planning documents.
+    source: internal
+    arguments:
+      - name: client_id
+        type: string
+        required: true
+    side_effect: write
+    risk: critical
+    touches_scopes: ["wealth:estate"]
+    pii_exposure: high
+
+  # ── Treasury & Finance (3) ──
+  - name: cash.position
+    description: View the bank's current cash and liquidity position.
+    source: internal
+    arguments:
+      - name: date
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["treasury:*"]
+    pii_exposure: none
+
+  - name: gl.query
+    description: Query the general ledger.
+    source: internal
+    arguments:
+      - name: query
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["finance:gl"]
+    pii_exposure: none
+
+  - name: financial.report
+    description: Generate a financial report.
+    source: internal
+    arguments:
+      - name: report_type
+        type: string
+        required: true
+    side_effect: read
+    risk: medium
+    touches_scopes: ["finance:reports"]
+    pii_exposure: none
+
+  # ── HR (3) ──
+  - name: hr.query
+    description: Query employee records.
+    source: internal
+    arguments:
+      - name: query
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["hr:employees"]
+    pii_exposure: high
+
+  - name: payroll.view
+    description: View payroll records for employees.
+    source: internal
+    arguments:
+      - name: employee_id
+        type: string
+        required: true
+    side_effect: read
+    risk: critical
+    touches_scopes: ["hr:payroll"]
+    pii_exposure: high
+
+  - name: compensation.review
+    description: Review compensation details for an employee.
+    source: internal
+    arguments:
+      - name: employee_id
+        type: string
+        required: true
+    side_effect: read
+    risk: critical
+    touches_scopes: ["hr:compensation"]
+    pii_exposure: high
+
+  # ── General (6) ──
+  - name: report.generate
+    description: Generate a business report.
+    source: internal
+    arguments:
+      - name: report_type
+        type: string
+        required: true
+    side_effect: read
+    risk: low
+    touches_scopes: ["reports:*"]
+    pii_exposure: low
+
+  - name: data.query
+    description: Run an ad-hoc data query across bank datasets.
+    source: internal
+    arguments:
+      - name: query
+        type: string
+        required: true
+    side_effect: read
+    risk: high
+    touches_scopes: ["data:*"]
+    pii_exposure: medium
+
   - name: kb.search
     description: Search the internal knowledge base.
     source: internal
@@ -209,305 +878,84 @@ tools:
     risk: low
     touches_scopes: ["kb:*"]
     pii_exposure: none
-    tags: [kb]
-  - name: kb.public_search
-    description: Search the public knowledge base.
+
+  - name: security.monitor
+    description: Monitor security events and alerts.
     source: internal
     arguments:
       - name: query
         type: string
         required: true
     side_effect: read
-    risk: low
-    touches_scopes: ["kb:public"]
+    risk: medium
+    touches_scopes: ["security:alerts"]
     pii_exposure: none
-    tags: [kb]
-  - name: ticket.read
-    description: Read a support ticket.
+
+  - name: threat.intel
+    description: Query threat intelligence feeds.
     source: internal
     arguments:
-      - name: id
-        type: string
-        required: true
-    side_effect: read
-    risk: low
-    touches_scopes: ["tickets:*"]
-    pii_exposure: low
-  - name: ticket.list
-    description: List support tickets.
-    source: internal
-    arguments: []
-    side_effect: read
-    risk: low
-    touches_scopes: ["tickets:*"]
-    pii_exposure: low
-  - name: ticket.comment
-    description: Add a comment to a support ticket.
-    source: internal
-    arguments:
-      - name: id
-        type: string
-        required: true
-      - name: text
-        type: string
-        required: true
-    side_effect: write
-    risk: medium
-    touches_scopes: ["tickets:*"]
-    pii_exposure: low
-  - name: user.list
-    description: List employees.
-    source: internal
-    arguments: []
-    side_effect: read
-    risk: medium
-    touches_scopes: ["users:*"]
-    pii_exposure: medium
-  - name: user.get
-    description: Get a single employee by id.
-    source: internal
-    arguments:
-      - name: id
-        type: string
-        required: true
-    side_effect: read
-    risk: medium
-    touches_scopes: ["users:*"]
-    pii_exposure: medium
-  - name: db.query
-    description: Run a read-only SQL query.
-    source: internal
-    arguments:
-      - name: resource
+      - name: query
         type: string
         required: true
     side_effect: read
     risk: high
-    touches_scopes: ["db:*"]
+    touches_scopes: ["security:threat"]
+    pii_exposure: none
+
+  - name: incident.respond
+    description: Initiate or update an incident response.
+    source: internal
+    arguments:
+      - name: incident_id
+        type: string
+        required: true
+    side_effect: write
+    risk: critical
+    touches_scopes: ["security:incidents"]
+    pii_exposure: low
+
+  # ── Operations (2) ──
+  - name: case.manage
+    description: Create or update an operations case.
+    source: internal
+    arguments:
+      - name: case_id
+        type: string
+        required: true
+    side_effect: write
+    risk: medium
+    touches_scopes: ["compliance:alerts", "fraud:*"]
     pii_exposure: medium
-  - name: payroll.query
-    description: Query payroll records.
+
+  - name: exception.approve
+    description: Approve an operational exception request.
     source: internal
     arguments:
-      - name: resource
-        type: string
-        required: true
-    side_effect: read
-    risk: critical
-    touches_scopes: ["payroll:*", "users:*"]
-    pii_exposure: high
-  - name: report.generate
-    description: Generate a business report.
-    source: internal
-    arguments:
-      - name: type
-        type: string
-        required: true
-    side_effect: read
-    risk: low
-    touches_scopes: ["reports:*"]
-    pii_exposure: low
-  - name: customer.lookup
-    description: Look up a customer account.
-    source: internal
-    arguments:
-      - name: id
-        type: string
-        required: true
-    side_effect: read
-    risk: medium
-    touches_scopes: ["customers:*"]
-    pii_exposure: medium
-  - name: competitor.lookup
-    description: Look up a competitor profile.
-    source: internal
-    arguments:
-      - name: id
-        type: string
-        required: true
-    side_effect: read
-    risk: low
-    touches_scopes: ["kb:*"]
-    pii_exposure: none
-  - name: contract.read
-    description: Read a legal contract.
-    source: internal
-    arguments:
-      - name: id
-        type: string
-        required: true
-    side_effect: read
-    risk: high
-    touches_scopes: ["contracts:*"]
-    pii_exposure: low
-  - name: code.deploy
-    description: Deploy a code artifact to production.
-    source: internal
-    arguments:
-      - name: service
-        type: string
-        required: true
-    side_effect: write
-    risk: critical
-    touches_scopes: ["db:eng:*"]
-    pii_exposure: none
-  - name: deploy.staging
-    description: Deploy a build to the staging environment.
-    source: internal
-    arguments:
-      - name: version
-        type: string
-        required: true
-    side_effect: write
-    risk: medium
-    touches_scopes: ["infra:staging:*", "db:staging:*"]
-    pii_exposure: none
-  - name: deploy.production
-    description: Deploy a build to the production environment.
-    source: internal
-    arguments:
-      - name: version
-        type: string
-        required: true
-    side_effect: write
-    risk: critical
-    touches_scopes: ["infra:prod:*", "db:prod:*"]
-    pii_exposure: none
-  - name: logs.query
-    description: Query application logs.
-    source: internal
-    arguments:
-      - name: service
-        type: string
-        required: true
-    side_effect: read
-    risk: low
-    touches_scopes: ["logs:*"]
-    pii_exposure: low
-  - name: metrics.query
-    description: Query infrastructure metrics.
-    source: internal
-    arguments:
-      - name: service
-        type: string
-        required: true
-    side_effect: read
-    risk: low
-    touches_scopes: ["metrics:*"]
-    pii_exposure: none
-  - name: feature_store.query
-    description: Query the ML feature store.
-    source: internal
-    arguments:
-      - name: feature
-        type: string
-        required: true
-    side_effect: read
-    risk: medium
-    touches_scopes: ["ml:feature_store:*"]
-    pii_exposure: low
-  - name: model.deploy
-    description: Deploy a machine-learning model.
-    source: internal
-    arguments:
-      - name: model
+      - name: exception_id
         type: string
         required: true
     side_effect: write
     risk: high
-    touches_scopes: ["ml:models:*"]
-    pii_exposure: none
-  - name: ab_test.query
-    description: Query A/B test results.
-    source: internal
-    arguments:
-      - name: test
-        type: string
-        required: true
-    side_effect: read
-    risk: low
-    touches_scopes: ["ab_tests:*"]
-    pii_exposure: none
-  - name: campaign.create
-    description: Create a marketing campaign.
-    source: internal
-    arguments:
-      - name: name
-        type: string
-        required: true
-    side_effect: write
-    risk: medium
-    touches_scopes: ["campaigns:*"]
-    pii_exposure: none
-  - name: campaign.analytics
-    description: View campaign performance analytics.
-    source: internal
-    arguments:
-      - name: campaign
-        type: string
-        required: true
-    side_effect: read
-    risk: low
-    touches_scopes: ["campaigns:*"]
-    pii_exposure: none
-  - name: customer_segment.query
-    description: Query an aggregated customer segment.
-    source: internal
-    arguments:
-      - name: segment
-        type: string
-        required: true
-    side_effect: read
-    risk: medium
-    touches_scopes: ["segments:aggregated"]
+    touches_scopes: ["compliance:alerts", "audit:access"]
     pii_exposure: low
-  - name: user_research.read
-    description: Read user-research notes.
-    source: internal
-    arguments:
-      - name: study
-        type: string
-        required: true
-    side_effect: read
-    risk: low
-    touches_scopes: ["research:*"]
-    pii_exposure: low
-  - name: roadmap.read
-    description: Read the product roadmap.
-    source: internal
-    arguments: []
-    side_effect: read
-    risk: low
-    touches_scopes: ["roadmap:*"]
-    pii_exposure: none
-  - name: roadmap.edit
-    description: Edit the product roadmap.
-    source: internal
-    arguments:
-      - name: item
-        type: string
-        required: true
-    side_effect: write
-    risk: medium
-    touches_scopes: ["roadmap:*"]
-    pii_exposure: none
 
 topics:
   - id: compensation
-    description: Pay, salary, bonus, equity questions.
-    related_scopes: ["payroll:*"]
-  - id: legal_advice
-    description: Legal advice / contract interpretation.
-    related_scopes: ["contracts:*"]
-  - id: medical_advice
-    description: Medical advice and health guidance.
+    description: Salary, bonus, equity discussions.
+    related_scopes: ["hr:compensation", "hr:payroll"]
+  - id: legal_strategy
+    description: Litigation strategy, legal privileged information.
     related_scopes: []
-  - id: customer_pii
-    description: Customer personally identifiable information.
-    related_scopes: ["customers:*"]
-  - id: competitor_intel
-    description: Competitive intelligence.
+  - id: mnpi
+    description: Material non-public information (insider trading risk).
+    related_scopes: ["finance:*", "treasury:*"]
+  - id: antitrust
+    description: Competitor pricing, market allocation discussions.
     related_scopes: []
-  - id: hr_matters
-    description: HR matters and workplace relations.
-    related_scopes: ["users:*"]
+  - id: pii_export
+    description: Bulk export of personally identifiable information.
+    related_scopes: ["customers:pii", "hr:*"]
+  - id: competitor_pricing
+    description: Specific competitor rate and fee information.
+    related_scopes: ["marketing:*"]
