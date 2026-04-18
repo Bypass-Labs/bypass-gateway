@@ -323,7 +323,7 @@ async function selectEmployee(slug) {
   $("system-avatar").textContent = emp.avatar || initials(emp.full_name);
   $("system-text").innerHTML =
     `You are now <strong>${escapeHTML(emp.full_name)}</strong> — ${escapeHTML(emp.title)} in ${escapeHTML(emp.department)}. ` +
-    `Try asking something, or click a scripted scenario on the right.`;
+    `Try asking something, or click a scenario on the right.`;
 
   // Re-render sidebar so selection highlight updates.
   renderEmployees($("employee-search").value);
@@ -821,71 +821,15 @@ function wireHeader() {
     if (state.lastResult) renderTrace(state.lastResult);
   });
 
-  $("btn-upstream-toggle").addEventListener("click", onUpstreamToggleClick);
+  // Upstream toggle removed — always live (Claude Sonnet)
 }
 
-/* ============================== UPSTREAM MODE (scripted/live) === */
+/* ============================== UPSTREAM MODE === */
 
+// No toggle — always live. Keep refreshUpstreamMode for internal state.
 async function refreshUpstreamMode() {
-  try {
-    const data = await fetchJSON("/api/upstream-mode");
-    applyUpstreamMode(data);
-  } catch (_) {
-    // If the endpoint is unreachable, keep the default "Scripted"
-    // rendering — no toast noise.
-  }
-}
-
-function applyUpstreamMode(data) {
-  const btn  = $("btn-upstream-toggle");
-  const pill = $("upstream-mode-pill");
-  if (!btn || !pill) return;
-  const mode = data.mode === "live" ? "live" : "scripted";
-  btn.dataset.mode = mode;
-  btn.setAttribute("aria-pressed", String(mode === "live"));
-  if (mode === "live") {
-    pill.textContent = "Live · Claude Sonnet";
-    pill.className = "view-pill view-pill--tech";
-    if (data.status && typeof data.status.budget_remaining_usd === "number") {
-      btn.title = `Live mode — $${data.status.budget_remaining_usd.toFixed(2)} of $${data.status.budget_daily_usd.toFixed(2)} budget remaining`;
-    }
-  } else {
-    pill.textContent = "Scripted";
-    pill.className = "view-pill view-pill--human";
-    if (data.live_available) {
-      btn.title = "Scripted: answers come from fixtures. Click to switch to live Claude Sonnet (rate-limited + budget-capped).";
-    } else {
-      btn.title = "Live mode unavailable — AIFW_DEMO_ANTHROPIC_KEY is not set on the server.";
-      btn.disabled = true;
-      btn.classList.add("opacity-50", "cursor-not-allowed");
-    }
-  }
-  state.upstreamMode = mode;
-  state.upstreamLiveAvailable = !!data.live_available;
-}
-
-async function onUpstreamToggleClick() {
-  if (!state.upstreamLiveAvailable && state.upstreamMode !== "live") {
-    showToast("Live mode unavailable on this server.", "warn");
-    return;
-  }
-  const next = state.upstreamMode === "live" ? "scripted" : "live";
-  try {
-    const data = await fetchJSON("/api/upstream-mode", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: next }),
-    });
-    applyUpstreamMode(data);
-    showToast(
-      next === "live"
-        ? "Live mode ON — answers now come from real Claude Sonnet."
-        : "Scripted mode ON — answers come from fixtures.",
-      "ok"
-    );
-  } catch (e) {
-    showToast("Could not switch upstream mode: " + (e && e.message ? e.message : "error"), "warn");
-  }
+  state.upstreamMode = "live";
+  state.upstreamLiveAvailable = true;
 }
 
 function resetToHero() {
