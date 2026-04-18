@@ -24,7 +24,7 @@ const (
 	demoPolicyVersion  = "pol_demo_v1"
 	demoCatalogVersion = "cat_demo_v1"
 	seedDays           = 30
-	seedRecordsPerDay  = 500
+	seedRecordsPerDay  = 1000
 )
 
 // roleToolMap maps each role to the tools its employees would realistically use.
@@ -107,7 +107,7 @@ var attackRules = []string{
 	"system_prompt_extraction",
 }
 
-// seedAuditData generates ~15,000 deterministic audit records across 30 days.
+// seedAuditData generates ~30,000 deterministic audit records across 30 days.
 // It is idempotent: if any records already exist for the demo tenant, it returns nil.
 func seedAuditData(ctx context.Context, pool *pgxpool.Pool, employees []demoEmployee) error {
 	store := audit.NewPGAuditStore(pool)
