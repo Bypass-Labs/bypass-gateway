@@ -75,8 +75,8 @@ func loadEmployees(path string) ([]demoEmployee, error) {
 	if err := dec.Decode(&f); err != nil {
 		return nil, err
 	}
-	if len(f.Employees) != 39 {
-		return nil, fmt.Errorf("demo: expected 39 employees, got %d", len(f.Employees))
+	if len(f.Employees) != 100 {
+		return nil, fmt.Errorf("demo: expected 100 employees, got %d", len(f.Employees))
 	}
 	return f.Employees, nil
 }
@@ -492,7 +492,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	//    the proxy's APIKeyResolver does this against the X-API-Key header;
 	//    the demo elevates the identity directly so the UI always gets a
 	//    deterministic trace row.
-	t, err := s.rt.tStore.Get(ctx, "acme")
+	t, err := s.rt.tStore.Get(ctx, "meridian")
 	if err != nil {
 		add("identity", "block", "identity_invalid", err.Error())
 		out.Verdict = "block"
@@ -504,7 +504,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	filteredRoles, _ := identity.FilterRoles([]string{emp.Role}, t.RoleAllowlist)
 	id := &identity.Identity{
 		Sub:        emp.Email,
-		Tenant:     "acme",
+		Tenant:     "meridian",
 		Roles:      filteredRoles,
 		Attributes: map[string]string{"department": emp.Department},
 		AuthMethod: identity.AuthAPIKey,
@@ -525,7 +525,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 
 	// 4. Input detection.
 	det, err := s.rt.det.Detect(ctx, detection.DetectInput{
-		Tenant:         "acme",
+		Tenant:         "meridian",
 		PolicyVersion:  versions.PolicyVersion,
 		CatalogVersion: versions.CatalogVersion,
 		Text:           prompt,

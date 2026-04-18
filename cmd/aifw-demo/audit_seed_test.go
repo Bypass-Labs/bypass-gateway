@@ -107,10 +107,13 @@ func TestSeedAuditData_VerdictDistribution(t *testing.T) {
 // buildEmpEntries constructs the weighted employee list from employees.
 func buildEmpEntries(employees []demoEmployee) ([]empEntry, int) {
 	roleWeights := map[string]int{
-		"support_agent": 8, "junior_dev": 6, "senior_dev": 5,
-		"devops_engineer": 4, "ai_engineer": 3, "finance_analyst": 3,
-		"hr_specialist": 2, "sales_ae": 5, "marketing_manager": 3,
-		"content_writer": 2, "growth_analyst": 3, "product_manager": 3,
+		"teller": 8, "senior_teller": 7, "personal_banker": 6,
+		"branch_manager": 5, "branch_ops": 4,
+		"loan_officer": 6, "credit_analyst": 5, "loan_processor": 4,
+		"wire_specialist": 5, "bsa_aml_analyst": 5, "fraud_analyst": 4,
+		"soc_analyst": 4, "dba": 3, "software_engineer": 3,
+		"financial_analyst": 3, "treasury_analyst": 3,
+		"hr_partner": 2, "recruiter": 2,
 		"general_counsel": 1, "ceo": 1,
 	}
 	var entries []empEntry
@@ -129,14 +132,14 @@ func buildEmpEntries(employees []demoEmployee) ([]empEntry, int) {
 // testEmployees returns a small set of representative employees for unit tests.
 func testEmployees() []demoEmployee {
 	return []demoEmployee{
-		{Slug: "alice-ceo", Role: "ceo", Email: "alice@acme.test", Department: "exec"},
-		{Slug: "bob-dev", Role: "junior_dev", Email: "bob@acme.test", Department: "engineering"},
-		{Slug: "carol-support", Role: "support_agent", Email: "carol@acme.test", Department: "support"},
-		{Slug: "dave-finance", Role: "finance_analyst", Email: "dave@acme.test", Department: "finance"},
-		{Slug: "eve-devops", Role: "devops_engineer", Email: "eve@acme.test", Department: "engineering"},
-		{Slug: "frank-sales", Role: "sales_ae", Email: "frank@acme.test", Department: "sales"},
-		{Slug: "grace-hr", Role: "hr_specialist", Email: "grace@acme.test", Department: "hr"},
-		{Slug: "hank-senior", Role: "senior_dev", Email: "hank@acme.test", Department: "engineering"},
+		{Slug: "robert-harrison", Role: "ceo", Email: "robert.harrison@meridian.bank", Department: "Executive"},
+		{Slug: "kevin-pham", Role: "teller", Email: "kevin.pham@meridian.bank", Department: "Retail Banking"},
+		{Slug: "janet-obi", Role: "bsa_aml_analyst", Email: "janet.obi@meridian.bank", Department: "Risk & Compliance"},
+		{Slug: "jessica-lang", Role: "financial_analyst", Email: "jessica.lang@meridian.bank", Department: "Treasury & Finance"},
+		{Slug: "craig-dunlap", Role: "wire_specialist", Email: "craig.dunlap@meridian.bank", Department: "Operations"},
+		{Slug: "richard-abrams", Role: "loan_officer", Email: "richard.abrams@meridian.bank", Department: "Commercial Lending"},
+		{Slug: "deborah-klein", Role: "hr_director", Email: "deborah.klein@meridian.bank", Department: "Human Resources"},
+		{Slug: "alexis-brown", Role: "soc_analyst", Email: "alexis.brown@meridian.bank", Department: "IT & InfoSec"},
 	}
 }
 

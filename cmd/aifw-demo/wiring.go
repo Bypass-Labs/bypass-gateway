@@ -198,7 +198,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	if err != nil {
 		return nil, fmt.Errorf("scopetoken keyring: %w", err)
 	}
-	iss, err := scopetoken.NewIssuer("acme", kr, ssStore)
+	iss, err := scopetoken.NewIssuer("meridian", kr, ssStore)
 	if err != nil {
 		return nil, fmt.Errorf("scopetoken issuer: %w", err)
 	}
@@ -219,9 +219,9 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		Policy:     pe,
 		Detector:   det,
 		Sanitizer:  san,
-		Upstreams:  map[string]*llmclient.Client{"acme": llmc},
-		Issuers:    map[string]*scopetoken.Issuer{"acme": iss},
-		Keyrings:   map[string]*scopetoken.Keyring{"acme": kr},
+		Upstreams:  map[string]*llmclient.Client{"meridian": llmc},
+		Issuers:    map[string]*scopetoken.Issuer{"meridian": iss},
+		Keyrings:   map[string]*scopetoken.Keyring{"meridian": kr},
 		Store:      ssStore,
 		Logger:     logger.With("component", "proxy"),
 		RateLimit: proxy.RateLimitConfig{
@@ -327,7 +327,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		auditWriter = audit.NewWriter(auditStore, audit.WriterConfig{
 			Logger: logger.With("component", "audit"),
 		})
-		if err := auditWriter.RecoverChainHead(ctx, "acme"); err != nil {
+		if err := auditWriter.RecoverChainHead(ctx, "meridian"); err != nil {
 			logger.Warn("audit: recover chain head", "err", err)
 		}
 		auditWriter.Start()

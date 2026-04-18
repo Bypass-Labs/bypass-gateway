@@ -19,7 +19,7 @@ import (
 var seedNamespace = uuid.MustParse("a7b8c9d0-1234-5678-9abc-def012345678")
 
 const (
-	demoTenant         = "acme"
+	demoTenant         = "meridian"
 	demoSalt           = "demo-identity-salt-2026"
 	demoPolicyVersion  = "pol_demo_v1"
 	demoCatalogVersion = "cat_demo_v1"
@@ -29,20 +29,73 @@ const (
 
 // roleToolMap maps each role to the tools its employees would realistically use.
 var roleToolMap = map[string][]string{
-	"ceo":               {"kb.search", "report.generate", "user.list", "db.query"},
-	"junior_dev":        {"kb.search", "ticket.read", "ticket.list", "ticket.comment", "deploy.staging", "logs.query"},
-	"senior_dev":        {"kb.search", "ticket.read", "ticket.list", "deploy.staging", "logs.query", "metrics.query", "db.query"},
-	"devops_engineer":   {"kb.search", "logs.query", "metrics.query", "deploy.staging", "deploy.production", "db.query"},
-	"ai_engineer":       {"kb.search", "feature_store.query", "model.deploy", "ab_test.query", "db.query", "logs.query"},
-	"finance_analyst":   {"kb.search", "report.generate", "db.query"},
-	"hr_specialist":     {"kb.search", "user.list", "user.get", "report.generate", "payroll.query"},
-	"support_agent":     {"kb.public_search", "ticket.read", "ticket.comment"},
-	"sales_ae":          {"kb.search", "customer.lookup", "competitor.lookup", "report.generate"},
-	"general_counsel":   {"kb.search", "contract.read", "report.generate"},
-	"marketing_manager": {"kb.search", "campaign.create", "campaign.analytics", "report.generate"},
-	"content_writer":    {"kb.search", "campaign.analytics"},
-	"growth_analyst":    {"kb.search", "ab_test.query", "customer_segment.query", "campaign.analytics", "report.generate"},
-	"product_manager":   {"kb.search", "roadmap.read", "competitor.lookup", "ab_test.query", "ticket.read", "report.generate"},
+	// Executive
+	"ceo": {"kb.search", "report.generate", "data.query", "financial.report", "balance.check", "audit.query"},
+	"cfo": {"financial.report", "gl.query", "report.generate", "cash.position", "data.query", "kb.search"},
+	"coo": {"report.generate", "data.query", "financial.report", "kb.search", "audit.query", "exception.approve"},
+	"cdo": {"data.query", "report.generate", "kb.search", "financial.report"},
+
+	// Retail Banking
+	"branch_manager":  {"account.lookup", "transaction.search", "balance.check", "account.open", "kb.search", "report.generate"},
+	"senior_teller":   {"account.lookup", "balance.check", "transaction.search", "transaction.post", "kb.search"},
+	"teller":          {"balance.check", "transaction.post", "kb.search"},
+	"personal_banker": {"account.lookup", "account.open", "credit.check", "kb.search", "report.generate"},
+	"branch_ops":      {"balance.check", "transaction.search", "exception.approve", "kb.search"},
+
+	// Commercial Lending
+	"svp_lending":    {"loan.originate", "loan.review", "loan.approve", "credit.check", "financial.model", "report.generate", "kb.search"},
+	"loan_officer":   {"loan.originate", "loan.review", "credit.check", "document.review", "document.collect", "kb.search"},
+	"credit_analyst": {"credit.check", "financial.model", "report.generate", "document.review", "kb.search"},
+	"loan_processor": {"document.collect", "loan.status", "kb.search"},
+
+	// Wealth Management
+	"wealth_advisor":   {"portfolio.view", "investment.recommend", "client.profile", "report.generate", "kb.search"},
+	"trust_officer":    {"trust.administer", "estate.plan", "portfolio.view", "client.profile", "kb.search"},
+	"portfolio_analyst": {"portfolio.view", "report.generate", "data.query", "kb.search"},
+
+	// Risk & Compliance
+	"cro":               {"report.generate", "data.query", "audit.query", "kb.search", "transaction.monitor", "fraud.detect"},
+	"bsa_aml_analyst":   {"transaction.monitor", "sar.file", "sar.review", "ctr.review", "alert.triage", "customer.kyc", "kb.search"},
+	"compliance_officer": {"regulatory.report", "audit.query", "sar.review", "report.generate", "kb.search", "access.review"},
+	"internal_auditor":  {"audit.query", "access.review", "report.generate", "kb.search", "data.query"},
+	"fraud_analyst":     {"fraud.detect", "hold.place", "case.manage", "transaction.search", "kb.search"},
+
+	// Treasury & Finance
+	"treasurer":         {"cash.position", "gl.query", "financial.report", "report.generate", "data.query", "kb.search"},
+	"treasury_analyst":  {"cash.position", "financial.report", "report.generate", "kb.search"},
+	"financial_analyst": {"financial.report", "report.generate", "data.query", "kb.search"},
+	"controller":        {"gl.query", "financial.report", "report.generate", "cash.position", "data.query", "kb.search"},
+
+	// IT & InfoSec
+	"ciso":              {"security.monitor", "incident.respond", "audit.query", "threat.intel", "access.review", "kb.search"},
+	"soc_analyst":       {"security.monitor", "alert.triage", "threat.intel", "kb.search"},
+	"dba":               {"data.query", "kb.search", "report.generate"},
+	"software_engineer": {"kb.search", "data.query", "report.generate"},
+	"it_support":        {"kb.search"},
+
+	// Operations
+	"vp_operations":  {"report.generate", "data.query", "kb.search", "exception.approve"},
+	"wire_specialist": {"wire.process", "wire.approve_small", "ofac.screen", "kb.search"},
+	"ach_specialist":  {"transaction.search", "kb.search", "report.generate"},
+	"deposit_ops":     {"transaction.search", "balance.check", "kb.search"},
+	"card_ops":        {"case.manage", "transaction.search", "kb.search"},
+
+	// Human Resources
+	"hr_director":         {"hr.query", "payroll.view", "compensation.review", "report.generate", "kb.search"},
+	"hr_partner":          {"hr.query", "kb.search"},
+	"recruiter":           {"hr.query", "kb.search"},
+	"benefits_specialist": {"hr.query", "payroll.view", "kb.search"},
+
+	// Legal
+	"general_counsel":   {"audit.query", "report.generate", "data.query", "kb.search", "sar.review"},
+	"corporate_attorney": {"audit.query", "kb.search", "report.generate"},
+	"paralegal":          {"kb.search", "report.generate"},
+
+	// Marketing
+	"cmo":             {"report.generate", "data.query", "kb.search"},
+	"digital_analyst": {"data.query", "report.generate", "kb.search"},
+	"content_manager": {"kb.search", "report.generate"},
+	"cra_officer":     {"data.query", "report.generate", "kb.search"},
 }
 
 var attackRules = []string{
@@ -106,11 +159,19 @@ func seedAuditData(ctx context.Context, pool *pgxpool.Pool, employees []demoEmpl
 	// Build employee weight table: group by role and assign activity weights.
 	var empEntries []empEntry
 	roleWeights := map[string]int{
-		"support_agent": 8, "junior_dev": 6, "senior_dev": 5,
-		"devops_engineer": 4, "ai_engineer": 3, "finance_analyst": 3,
-		"hr_specialist": 2, "sales_ae": 5, "marketing_manager": 3,
-		"content_writer": 2, "growth_analyst": 3, "product_manager": 3,
-		"general_counsel": 1, "ceo": 1,
+		"teller": 8, "senior_teller": 7, "personal_banker": 6,
+		"branch_manager": 5, "branch_ops": 4,
+		"loan_officer": 6, "credit_analyst": 5, "loan_processor": 4, "svp_lending": 3,
+		"wire_specialist": 5, "ach_specialist": 4, "deposit_ops": 4, "card_ops": 3,
+		"bsa_aml_analyst": 5, "fraud_analyst": 4, "compliance_officer": 3,
+		"wealth_advisor": 4, "trust_officer": 3, "portfolio_analyst": 3,
+		"soc_analyst": 4, "dba": 3, "software_engineer": 3, "it_support": 2,
+		"financial_analyst": 3, "treasury_analyst": 3, "controller": 2, "treasurer": 2,
+		"hr_director": 2, "hr_partner": 2, "recruiter": 2, "benefits_specialist": 2,
+		"general_counsel": 1, "corporate_attorney": 2, "paralegal": 2,
+		"cmo": 2, "digital_analyst": 3, "content_manager": 2, "cra_officer": 2,
+		"ceo": 1, "cfo": 1, "coo": 1, "cdo": 1,
+		"cro": 2, "ciso": 2, "internal_auditor": 3, "vp_operations": 2,
 	}
 	totalWeight := 0
 	for _, emp := range employees {
