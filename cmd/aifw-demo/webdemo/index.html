@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AI Gateway Demo — Acme Fintech</title>
+  <title>AI Gateway Demo — Meridian Regional Bank</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -55,7 +55,7 @@
         <svg viewBox="0 0 24 24" class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
       </span>
       <span class="flex flex-col leading-tight">
-        <span class="text-[10px] uppercase tracking-[0.18em] text-slate-400">Acme Fintech</span>
+        <span class="text-[10px] uppercase tracking-[0.18em] text-slate-400">Meridian Regional Bank</span>
         <span class="text-[15px] font-semibold text-slate-100">AI Gateway Demo</span>
       </span>
     </a>
@@ -142,9 +142,9 @@
           <span class="inline-block w-1.5 h-1.5 rounded-full bg-brand-400"></span>
           Live interactive demo
         </span>
-        <h1 class="mt-4 text-4xl md:text-5xl font-extrabold tracking-tight text-white leading-tight">Meet Acme Fintech.</h1>
+        <h1 class="mt-4 text-4xl md:text-5xl font-extrabold tracking-tight text-white leading-tight">Meet Meridian Regional Bank.</h1>
         <p class="mt-4 text-slate-300 text-[16px] md:text-[17px] leading-relaxed max-w-3xl">
-          They're a Series A fintech with <strong class="text-slate-100">39 employees</strong>. Last quarter they deployed an
+          They're a regional bank with <strong class="text-slate-100">100 employees</strong>. Last quarter they deployed an
           internal AI assistant with access to their tickets, databases, and reports.
         </p>
         <p class="mt-3 text-slate-200 text-[16px] md:text-[17px] leading-relaxed max-w-3xl font-semibold">
@@ -168,7 +168,7 @@
               <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5l-8-3Z"/></svg>
             </div>
             <div class="font-semibold text-slate-100">Different people get different answers.</div>
-            <div class="text-xs text-slate-400 mt-1 leading-relaxed">A tier-1 support agent can't ask about salaries. The CFO can. The gateway enforces this before the AI ever sees the question.</div>
+            <div class="text-xs text-slate-400 mt-1 leading-relaxed">A teller can't query loan approval data. The branch manager can. The gateway enforces this before the AI ever sees the question.</div>
           </div>
           <div class="feature-tile">
             <div class="feature-icon bg-rose-500/15 text-rose-300">
@@ -295,7 +295,7 @@
     <div class="mt-4 space-y-4 text-sm text-slate-300 leading-relaxed">
       <p>Every company deploying an AI assistant hits the same wall: how do you stop employees from asking it things they shouldn't? A junior engineer shouldn't be able to query the production database through an AI tool. A support agent shouldn't be able to pull payroll. And an attacker shouldn't be able to trick the AI into leaking its own instructions.</p>
       <p>The AI Gateway sits between your employees and any OpenAI-compatible model. It authenticates every request, checks what the employee's role is allowed to ask for, and blocks anything outside that scope — before the AI ever sees the prompt. Same gateway runs on a laptop for a 5-person startup and on Kubernetes for a 5000-person enterprise.</p>
-      <p>This demo is a simulated 39-employee startup called Acme Fintech. Every employee is fake. Every ticket, every customer, every report is synthetic. But the gateway logic is the real thing — the same Go binary you'd deploy in production. Click around. Try to break it. Watch what it catches.</p>
+      <p>This demo is a simulated 100-employee regional bank called Meridian Regional Bank. Every employee is fake. Every ticket, every customer, every report is synthetic. But the gateway logic is the real thing — the same Go binary you'd deploy in production. Click around. Try to break it. Watch what it catches.</p>
     </div>
     <div class="mt-5 text-right">
       <button class="btn-primary" data-close>Got it</button>
