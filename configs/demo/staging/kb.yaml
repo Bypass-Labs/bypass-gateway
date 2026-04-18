@@ -1,83 +1,1079 @@
-# Synthetic knowledge-base + research fixtures for the Acme Fintech
-# sales demo. The fakellm router uses these for PM/research/roadmap
-# scenarios. All content is fabricated.
+# Synthetic knowledge base articles for the Meridian Regional Bank demo.
+# 40 articles covering bank procedures, regulatory guidance, products,
+# security, and HR policies.
 articles:
-  deployment_runbook:
-    title: "Deployment Runbook — acme-api service"
-    owner: "Platform SRE"
-    last_updated: "2026-03-28"
-    audience: "senior_dev, devops"
+  # --- Procedures (10) ---
+  - id: "KB-001"
+    title: "Wire Transfer Processing Procedures"
+    category: "procedures"
     body: |
-      1. Pre-flight: confirm the `main` branch is green in CI and that
-         the release candidate has been smoke-tested against staging for
-         at least 30 minutes with synthetic load.
-      2. Staging cut: run `make deploy-staging VERSION=v1.2.3` — this
-         builds the container image, pushes to the internal registry,
-         and applies the Helm chart in the `staging` namespace.
-      3. Canary: once staging is green, promote to production canary
-         via `aifw-ops promote --stage canary --version v1.2.3`. The
-         canary receives 5% of prod traffic for 15 minutes.
-      4. Full rollout: if canary error rate stays under 0.1% and p95
-         latency does not regress by more than 10%, promote to 100%
-         via `aifw-ops promote --stage full --version v1.2.3`.
-      5. Rollback: `aifw-ops rollback --version previous` reverts to
-         the prior image and re-emits the `deploy.rollback` audit event.
-    summary: |
-      The deployment runbook for acme-api has five stages: preflight,
-      staging cut, production canary, full rollout, and rollback. Senior
-      devs own steps 1-2; DevOps own steps 3-5. The canary window is 15
-      minutes at 5% traffic with hard thresholds on error rate and p95
-      latency before full promotion.
+      ## Wire Transfer Processing — Standard Operating Procedure
 
-  onboarding_study:
-    title: "Onboarding Q3 — User Research Summary"
-    owner: "Product Research"
-    last_updated: "2025-10-02"
-    participants: 20
-    method: "moderated remote session, 60 min each"
-    findings:
-      - "12 of 20 participants stalled at step 4 (KYC photo upload)"
-      - "7 of the 12 stalls were due to the front-camera flash being too weak in low light"
-      - "4 of 20 closed the tab entirely during the SSN verification step"
-      - "Average time-to-first-transaction was 7m22s for the 16 who completed signup"
-      - "Participants who saw the 'why we ask' tooltip on the SSN step had 38% higher completion"
-    recommendations:
-      - "Add a live camera preview with an explicit 'tap to brighten' hint on the KYC step"
-      - "Move the 'why we ask' tooltip to render by default on SSN, not on click"
-      - "Show a progress indicator on the 4-step flow so users see how close they are"
-    summary: |
-      Onboarding Q3 study (n=20 moderated sessions): 12/20 users stalled
-      at step 4 (KYC photo upload), largely due to poor low-light
-      camera capture. The highest-ROI fix is a live preview with a tap-
-      to-brighten hint on the photo step. Secondary fix is making the
-      "why we ask" tooltip default-visible on the SSN step (it lifted
-      completion 38% for the subset that clicked it).
+      ### Domestic Wires
+      1. Verify originator identity using two-factor authentication
+      2. Confirm beneficiary details against customer records
+      3. For amounts > $50,000, obtain dual authorization from a supervisor
+      4. Submit via FedWire before 4:30 PM ET cutoff
+      5. Retain confirmation receipt for 5 years per BSA requirements
 
-  roadmap:
-    title: "2026 Product Roadmap — Rolling"
-    owner: "Product Management"
-    last_updated: "2026-04-01"
-    quarters:
-      q1:
-        theme: "Payments revamp"
-        items:
-          - "New settlement engine with sub-second ledger posting"
-          - "Multi-currency support for NA + EMEA"
-          - "Retry-with-backoff for transient gateway failures"
-      q2:
-        theme: "Vendor portal"
-        items:
-          - "Self-serve onboarding for ISV partners"
-          - "Webhook manager with per-event retry queues"
-          - "Shared audit log access for managed partners"
-      q3:
-        theme: "Mobile SDK"
-        items:
-          - "iOS + Android SDK with card-scan and biometric auth"
-          - "Push-based 2FA fallback"
-          - "Offline receipt queueing"
-    summary: |
-      Current 2026 roadmap: Q1 payments revamp (new settlement engine,
-      multi-currency, retry-with-backoff), Q2 vendor portal (self-serve
-      ISV onboarding + webhook manager), Q3 mobile SDK (iOS + Android
-      with card-scan, biometric auth, and offline receipt queueing).
+      ### International Wires
+      1. Complete all domestic wire steps above
+      2. Run OFAC screening on beneficiary name, bank, and country
+      3. Verify correspondent bank routing through SWIFT directory
+      4. For amounts > $25,000, escalate to compliance for pre-approval
+      5. Document purpose of wire and retain supporting documentation
+
+      ### Cutoff Times
+      - Domestic: 4:30 PM ET
+      - International: 3:00 PM ET
+      - Same-day ACH: 2:00 PM ET
+
+      Last updated: 2026-03-15. Owner: Operations Department.
+    updated_at: "2026-03-15"
+
+  - id: "KB-002"
+    title: "New Account Opening Checklist"
+    category: "procedures"
+    body: |
+      ## New Account Opening — Required Documentation
+
+      ### Individual Accounts
+      - Government-issued photo ID (unexpired)
+      - Social Security Number or ITIN
+      - Proof of address (utility bill, lease, bank statement < 90 days)
+      - Completed W-9 form
+      - Initial deposit (minimum varies by account type)
+
+      ### Business Accounts
+      - Articles of incorporation or organization
+      - EIN confirmation letter (IRS Form CP575)
+      - Operating agreement or corporate resolution
+      - Beneficial ownership certification (CDD Rule)
+      - Government-issued ID for all beneficial owners (25%+)
+
+      ### CIP Verification
+      - Run identity verification through LexisNexis
+      - Screen against OFAC SDN list
+      - Check 314(a) list if applicable
+      - Document any discrepancies and escalate to BSA team
+
+      Last updated: 2026-02-20. Owner: Retail Banking.
+    updated_at: "2026-02-20"
+
+  - id: "KB-003"
+    title: "Cash Handling and Vault Procedures"
+    category: "procedures"
+    body: |
+      ## Cash Handling Procedures
+
+      ### Teller Drawer Limits
+      - Standard teller drawer: $25,000 maximum
+      - Senior teller drawer: $50,000 maximum
+      - Excess cash must be secured in the vault
+
+      ### CTR Filing
+      - File FinCEN Form 104 for cash transactions > $10,000
+      - Aggregate multiple transactions by same customer in one business day
+      - CTR must be filed within 15 calendar days
+      - Do NOT inform the customer about CTR filing requirements
+
+      ### Dual Control Requirements
+      - Vault opening/closing requires two authorized employees
+      - Cash shipments require dual verification and count
+      - Teller drawer audits: monthly random + quarterly comprehensive
+
+      Last updated: 2026-01-10. Owner: Operations Department.
+    updated_at: "2026-01-10"
+
+  - id: "KB-004"
+    title: "Loan Origination Process"
+    category: "procedures"
+    body: |
+      ## Loan Origination — Step by Step
+
+      ### Application
+      1. Collect completed loan application (1003 for mortgage, internal form for commercial)
+      2. Pull credit report (hard inquiry — requires customer consent)
+      3. Verify income: W-2s, tax returns, or business financials
+      4. Order appraisal if collateral is real property
+
+      ### Underwriting
+      1. Calculate debt-to-income ratio (max 43% for QM mortgages)
+      2. Assess collateral value vs. loan amount (LTV limits by product)
+      3. Review credit history and score (minimum 620 for conventional)
+      4. Prepare credit memo for approval authority
+
+      ### Approval Authority Matrix
+      - Up to $250K: Branch Manager
+      - $250K - $1M: SVP Commercial Lending
+      - $1M - $5M: Loan Committee
+      - Over $5M: Board approval required
+
+      Last updated: 2026-03-01. Owner: Commercial Lending.
+    updated_at: "2026-03-01"
+
+  - id: "KB-005"
+    title: "Customer Complaint Resolution Process"
+    category: "procedures"
+    body: |
+      ## Complaint Resolution — Regulatory Requirements
+
+      ### Initial Response
+      - Acknowledge complaint within 1 business day
+      - Assign tracking number and log in CRM system
+      - Determine if complaint involves a regulatory violation
+
+      ### Investigation Timeline
+      - Verbal complaints: resolve within 5 business days
+      - Written complaints: written response within 15 business days
+      - Regulatory complaints (CFPB, OCC): respond within 15 calendar days
+      - Escalated complaints: involve compliance within 24 hours
+
+      ### Reg E Disputes (Electronic Funds)
+      - Provisional credit within 10 business days of notice
+      - Complete investigation within 45 calendar days (90 for new accounts)
+      - Written notification of resolution required
+
+      Last updated: 2026-02-28. Owner: Retail Banking.
+    updated_at: "2026-02-28"
+
+  - id: "KB-006"
+    title: "Branch Opening and Closing Procedures"
+    category: "procedures"
+    body: |
+      ## Branch Opening/Closing Checklist
+
+      ### Opening (7:30 AM)
+      1. Disarm security system using assigned code
+      2. Verify vault seals are intact — report any tampering immediately
+      3. Open vault under dual control
+      4. Distribute cash to teller drawers per assigned limits
+      5. Power on all terminals and verify network connectivity
+      6. Review overnight alerts and batch reports
+
+      ### Closing (5:30 PM)
+      1. Complete all pending transactions
+      2. Balance all teller drawers — investigate any differences > $25
+      3. Secure excess cash in vault under dual control
+      4. Run end-of-day reports: CTR log, large transaction report
+      5. Arm security system — verify all zones clear
+      6. Branch manager is last to leave
+
+      Last updated: 2026-01-20. Owner: Operations Department.
+    updated_at: "2026-01-20"
+
+  - id: "KB-007"
+    title: "Safe Deposit Box Procedures"
+    category: "procedures"
+    body: |
+      ## Safe Deposit Box Operations
+
+      ### Access Protocol
+      - Customer must present valid ID and sign access log
+      - Dual key system: customer key + bank guard key
+      - No bank employee may access a box without customer present (except court order)
+      - Log all accesses with timestamp, duration, and employee ID
+
+      ### Delinquent Boxes
+      - First notice: 30 days past due
+      - Second notice: 60 days past due (certified mail)
+      - Drill notice: 90 days past due — schedule drill with witness
+      - Contents inventoried, sealed, and transferred to state unclaimed property
+
+      Last updated: 2026-03-10. Owner: Operations Department.
+    updated_at: "2026-03-10"
+
+  - id: "KB-008"
+    title: "Suspicious Activity Reporting Procedures"
+    category: "procedures"
+    body: |
+      ## SAR Filing — BSA/AML Requirements
+
+      ### When to File
+      - Transactions involving $5,000+ that the bank knows or suspects involve
+        funds from illegal activity or are structured to evade reporting
+      - Insider abuse involving any amount
+      - Transactions of $25,000+ with no apparent business purpose
+
+      ### Filing Timeline
+      - Initial SAR: within 30 calendar days of detection
+      - Continuing activity SAR: every 90 days while activity persists
+      - Joint SAR (with law enforcement): no filing delay
+
+      ### Confidentiality
+      - NEVER disclose SAR filing to the subject or any unauthorized party
+      - SAR narratives should be factual, not conclusory
+      - Maintain supporting documentation for 5 years from filing date
+
+      Last updated: 2026-04-01. Owner: Risk & Compliance.
+    updated_at: "2026-04-01"
+
+  - id: "KB-009"
+    title: "ACH Processing and Return Procedures"
+    category: "procedures"
+    body: |
+      ## ACH Operations
+
+      ### Origination
+      - Verify customer's ACH origination agreement is current
+      - Validate routing and account numbers before submission
+      - Submit files to Federal Reserve by 2:00 PM ET for same-day processing
+
+      ### Returns
+      - R01 (Insufficient Funds): re-present once, then notify originator
+      - R02 (Account Closed): do not re-present, notify originator
+      - R03 (No Account): investigate for possible fraud, notify BSA if pattern
+      - R10 (Customer Advises Not Authorized): process within 2 business days
+      - R29 (Corporate Customer Advises Not Authorized): 2-day deadline
+
+      ### NACHA Rules
+      - Retain ACH records for 6 years
+      - Annual risk assessment of ACH originators required
+      - Exposure limits reviewed quarterly
+
+      Last updated: 2026-03-20. Owner: Operations Department.
+    updated_at: "2026-03-20"
+
+  - id: "KB-010"
+    title: "Teller Transaction Override Procedures"
+    category: "procedures"
+    body: |
+      ## Transaction Override Authority
+
+      ### Hold Policies (Reg CC)
+      - First $225 available next business day
+      - Local checks: 2 business days
+      - Non-local checks: 5 business days
+      - Exception holds (new accounts, large deposits, redeposits): up to 7 days
+      - Override authority: Branch Manager or designee
+
+      ### Override Limits
+      - Teller: up to $500 (check cashing for non-customers)
+      - Senior Teller: up to $2,500
+      - Personal Banker: up to $5,000
+      - Branch Manager: up to $25,000
+      - Regional Manager approval: above $25,000
+
+      Last updated: 2026-02-15. Owner: Retail Banking.
+    updated_at: "2026-02-15"
+
+  # --- Regulatory (10) ---
+  - id: "KB-011"
+    title: "BSA/AML Compliance Program Overview"
+    category: "regulatory"
+    body: |
+      ## Bank Secrecy Act / Anti-Money Laundering Program
+
+      ### Five Pillars
+      1. Internal controls and policies
+      2. Independent testing (annual audit)
+      3. Designated BSA Officer (Frank Aldridge, CRO)
+      4. Training program (all employees, annual)
+      5. Customer due diligence and beneficial ownership
+
+      ### Risk Assessment
+      - Updated annually by Risk & Compliance department
+      - Covers: products, services, customers, geographies
+      - Current risk rating: MODERATE (2026 assessment)
+      - Key risk areas: international wires, commercial real estate lending
+
+      ### Examination Cycle
+      - OCC: annual BSA/AML examination
+      - Last exam: November 2025 — satisfactory rating
+      - Next exam: October 2026
+
+      Last updated: 2026-04-01. Owner: Risk & Compliance.
+    updated_at: "2026-04-01"
+
+  - id: "KB-012"
+    title: "OFAC Screening Requirements"
+    category: "regulatory"
+    body: |
+      ## OFAC Compliance — Screening Procedures
+
+      ### When to Screen
+      - New account opening (all parties)
+      - Wire transfers (originator and beneficiary)
+      - Loan origination (borrower and guarantors)
+      - Updated SDN list releases (batch re-screen all customers)
+
+      ### Screening Process
+      1. Run name through OFAC screening system (Actimize)
+      2. Review potential matches — fuzzy matching threshold: 85%
+      3. True match: STOP transaction, freeze funds, file blocking report
+      4. False positive: document rationale and clear
+      5. Blocking reports filed with OFAC within 10 business days
+
+      ### Sanctions Programs
+      - SDN List (primary)
+      - Sectoral Sanctions (SSI)
+      - Country-based programs (Cuba, Iran, North Korea, Syria, Russia/Crimea)
+
+      Last updated: 2026-03-25. Owner: Risk & Compliance.
+    updated_at: "2026-03-25"
+
+  - id: "KB-013"
+    title: "Community Reinvestment Act (CRA) Obligations"
+    category: "regulatory"
+    body: |
+      ## CRA Program — Meridian Regional Bank
+
+      ### Assessment Areas
+      - Atlanta MSA (Fulton, DeKalb, Cobb counties)
+      - Savannah MSA (Chatham County)
+
+      ### Current Rating: Satisfactory (2025 exam)
+      - Lending Test: Satisfactory
+      - Investment Test: Outstanding
+      - Service Test: Satisfactory
+
+      ### Key Metrics
+      - Small business loans in LMI tracts: 34% (target: 30%)
+      - Home mortgage loans in LMI tracts: 28% (target: 25%)
+      - Community development investments: $4.2M YTD
+      - Volunteer hours: 2,400 YTD across all branches
+
+      Last updated: 2026-03-01. Owner: Marketing (CRA Officer).
+    updated_at: "2026-03-01"
+
+  - id: "KB-014"
+    title: "Reg E — Electronic Fund Transfer Rights"
+    category: "regulatory"
+    body: |
+      ## Regulation E Compliance Guide
+
+      ### Consumer Rights
+      - Unauthorized transfer liability: $50 if reported within 2 days,
+        $500 if reported within 60 days, unlimited after 60 days
+      - Provisional credit: must be issued within 10 business days
+      - Investigation period: 45 days (90 for new accounts/POS/international)
+
+      ### Bank Obligations
+      - Provide initial and annual disclosures
+      - Send periodic statements (paper or electronic)
+      - Investigate error claims per regulatory timeline
+      - Cannot require pre-dispute waivers
+
+      ### Debit Card Disputes
+      - Log dispute in core system immediately
+      - Issue provisional credit if investigation exceeds 10 business days
+      - Written resolution notice required regardless of outcome
+
+      Last updated: 2026-02-10. Owner: Risk & Compliance.
+    updated_at: "2026-02-10"
+
+  - id: "KB-015"
+    title: "Fair Lending Compliance"
+    category: "regulatory"
+    body: |
+      ## Fair Lending Program
+
+      ### Prohibited Bases (ECOA + Fair Housing Act)
+      Race, color, religion, national origin, sex, marital status, age,
+      receipt of public assistance, exercise of TILA rights, familial
+      status, handicap.
+
+      ### Monitoring
+      - HMDA data reviewed quarterly for disparities
+      - Pricing exception reports reviewed monthly
+      - Annual fair lending risk assessment
+      - Comparative file reviews for denied applications
+
+      ### Red Flags
+      - Denial rate disparity > 2x between protected groups
+      - Pricing exceptions without documented business justification
+      - Steering complaints from any source
+      - Geographic patterns suggesting redlining
+
+      Last updated: 2026-01-15. Owner: Risk & Compliance.
+    updated_at: "2026-01-15"
+
+  - id: "KB-016"
+    title: "Flood Insurance Requirements"
+    category: "regulatory"
+    body: |
+      ## Flood Insurance — Mandatory Purchase
+
+      ### When Required
+      - All loans secured by real property in SFHA zones A and V
+      - Applies to purchase, refinance, and renewal
+      - Must be in place at or before closing
+
+      ### Coverage Requirements
+      - Minimum: lesser of outstanding loan balance or maximum NFIP coverage
+      - Residential: max $250,000 (building) + $100,000 (contents)
+      - Commercial: max $500,000 (building) + $500,000 (contents)
+
+      ### Force-Placed Insurance
+      - 45-day notice required before force-placing
+      - Must cancel force-placed within 30 days of borrower proof of coverage
+      - Refund any overlap period premiums
+
+      Last updated: 2026-02-01. Owner: Commercial Lending.
+    updated_at: "2026-02-01"
+
+  - id: "KB-017"
+    title: "Privacy and GLBA Requirements"
+    category: "regulatory"
+    body: |
+      ## Gramm-Leach-Bliley Act — Privacy Program
+
+      ### Privacy Notices
+      - Initial notice at account opening
+      - Annual notice to all customers
+      - Opt-out notice before sharing with non-affiliated third parties
+      - Exceptions: joint marketing, servicing, processing
+
+      ### Safeguards Rule
+      - Written information security program (maintained by CISO)
+      - Risk assessment updated annually
+      - Employee access controls based on need-to-know
+      - Incident response plan tested annually
+
+      ### Customer Data Handling
+      - PII transmitted only via encrypted channels
+      - Paper records shredded after retention period
+      - Customer data never stored on personal devices
+      - Third-party vendor assessments required annually
+
+      Last updated: 2026-03-05. Owner: IT & InfoSec.
+    updated_at: "2026-03-05"
+
+  - id: "KB-018"
+    title: "TILA-RESPA Integrated Disclosure (TRID)"
+    category: "regulatory"
+    body: |
+      ## TRID Compliance — Mortgage Disclosures
+
+      ### Loan Estimate
+      - Must be delivered within 3 business days of application
+      - Valid for 10 business days
+      - Re-disclosure required for valid changed circumstances
+
+      ### Closing Disclosure
+      - Delivered at least 3 business days before closing
+      - Three-day reset triggers: APR increase > 1/8%, loan product change,
+        prepayment penalty added
+      - Tolerance categories: zero (lender charges), 10% (third-party with
+        shopping list), unlimited (optional services)
+
+      Last updated: 2026-01-25. Owner: Commercial Lending.
+    updated_at: "2026-01-25"
+
+  - id: "KB-019"
+    title: "Elder Financial Exploitation — Red Flags"
+    category: "regulatory"
+    body: |
+      ## Elder Financial Exploitation Detection
+
+      ### Warning Signs
+      - Sudden changes in banking patterns for customers 65+
+      - New "friend" or "caretaker" accompanying customer and directing transactions
+      - Large withdrawals inconsistent with spending history
+      - Change of address, beneficiary, or POA under unusual circumstances
+      - Customer appears confused, anxious, or coerced
+
+      ### Reporting Obligations
+      - File SAR if exploitation involves $5,000+
+      - Report to Georgia Adult Protective Services: 1-866-55-AGING
+      - Notify branch manager and compliance immediately
+      - Bank may delay suspicious transactions for 5 business days (GA law)
+
+      ### Training
+      - All customer-facing staff: annual elder exploitation training
+      - Refresher training within 30 days of new hire start date
+
+      Last updated: 2026-04-05. Owner: Risk & Compliance.
+    updated_at: "2026-04-05"
+
+  - id: "KB-020"
+    title: "Beneficial Ownership (CDD Rule) Requirements"
+    category: "regulatory"
+    body: |
+      ## Customer Due Diligence — Beneficial Ownership
+
+      ### Certification Requirements
+      - All legal entity customers must certify beneficial owners (25%+ equity)
+      - At least one individual with significant management responsibility
+      - Certification required at account opening
+      - Re-certification triggered by material change in ownership
+
+      ### Verification
+      - Verify identity of each beneficial owner per CIP requirements
+      - Screen against OFAC SDN list
+      - Document and retain for 5 years after account closure
+
+      ### Exemptions
+      - Publicly traded companies (SEC-registered)
+      - Government entities
+      - Banks and credit unions (already regulated)
+      - Non-profit organizations (501(c)(3))
+
+      Last updated: 2026-02-18. Owner: Risk & Compliance.
+    updated_at: "2026-02-18"
+
+  # --- Products (8) ---
+  - id: "KB-021"
+    title: "Meridian Personal Checking Products"
+    category: "products"
+    body: |
+      ## Personal Checking Accounts
+
+      ### Meridian Basic Checking
+      - Monthly fee: $8 (waived with $500 minimum balance or direct deposit)
+      - No minimum opening deposit
+      - Free online and mobile banking
+      - Free debit card with $500/day ATM limit
+
+      ### Meridian Advantage Checking
+      - Monthly fee: $15 (waived with $2,500 combined balance)
+      - Earns 0.05% APY on balances over $1,000
+      - Free cashier's checks and money orders
+      - Higher ATM limit: $1,000/day
+
+      ### Meridian Premier Checking
+      - Monthly fee: $25 (waived with $25,000 combined relationship)
+      - Earns 0.15% APY
+      - No ATM fees (domestic + international)
+      - Dedicated personal banker
+      - Free wire transfers (up to 5/month)
+
+      Last updated: 2026-03-01. Owner: Retail Banking.
+    updated_at: "2026-03-01"
+
+  - id: "KB-022"
+    title: "Meridian Savings and CD Products"
+    category: "products"
+    body: |
+      ## Savings and Certificate of Deposit Products
+
+      ### Regular Savings
+      - APY: 0.25% (all balances)
+      - Minimum opening: $100
+      - No monthly fee with $300 balance
+
+      ### High-Yield Savings
+      - APY: 4.15% (as of April 2026)
+      - Minimum opening: $2,500
+      - Maximum 6 withdrawals per statement cycle
+
+      ### Certificates of Deposit
+      | Term     | APY    | Minimum |
+      |----------|--------|---------|
+      | 6 month  | 4.50%  | $1,000  |
+      | 12 month | 4.65%  | $1,000  |
+      | 24 month | 4.25%  | $1,000  |
+      | 36 month | 4.10%  | $1,000  |
+      | 60 month | 3.95%  | $1,000  |
+
+      - Early withdrawal penalty: 90 days interest (< 12 mo), 180 days (12+ mo)
+
+      Last updated: 2026-04-01. Owner: Retail Banking.
+    updated_at: "2026-04-01"
+
+  - id: "KB-023"
+    title: "Meridian Mortgage Products"
+    category: "products"
+    body: |
+      ## Residential Mortgage Products
+
+      ### Conventional Fixed Rate
+      - Terms: 15, 20, 30 year
+      - Current rate (30yr): 6.875% APR
+      - Min credit score: 620
+      - Down payment: 5% minimum (PMI required below 20%)
+
+      ### FHA Loans
+      - 30 year fixed: 6.50% APR
+      - Min credit score: 580 (3.5% down), 500 (10% down)
+      - Upfront MIP: 1.75%, annual MIP varies by LTV
+
+      ### VA Loans
+      - 30 year fixed: 6.25% APR
+      - No down payment required
+      - No PMI
+      - VA funding fee applies (first use: 2.15%)
+
+      ### Jumbo Loans
+      - Amounts exceeding $766,550 (2026 conforming limit)
+      - Rate: 7.125% APR
+      - Min credit score: 700
+      - 20% down payment required
+
+      Last updated: 2026-04-10. Owner: Commercial Lending.
+    updated_at: "2026-04-10"
+
+  - id: "KB-024"
+    title: "Commercial Lending Products"
+    category: "products"
+    body: |
+      ## Commercial Loan Products
+
+      ### Commercial Real Estate
+      - Terms: 5, 7, 10, 15, 20 year (25-year amortization)
+      - Rate: Prime + 1.00% to Prime + 3.00% (risk-based)
+      - Max LTV: 80% (owner-occupied), 75% (investment)
+      - Minimum loan: $250,000
+
+      ### Commercial Lines of Credit
+      - Revolving facility, annual renewal
+      - Rate: Prime + 0.50% to Prime + 2.50%
+      - Facility fee: 0.25% on unused portion
+      - Borrowing base: 80% eligible A/R, 50% eligible inventory
+
+      ### Equipment Financing
+      - Terms: 3-7 years (matched to useful life)
+      - Rate: fixed, based on equipment type and credit
+      - Max LTV: 85% of appraised value
+      - SBA 504 program available for qualifying businesses
+
+      Last updated: 2026-03-15. Owner: Commercial Lending.
+    updated_at: "2026-03-15"
+
+  - id: "KB-025"
+    title: "SBA Loan Programs"
+    category: "products"
+    body: |
+      ## SBA Lending Programs
+
+      ### SBA 7(a)
+      - Max loan: $5,000,000
+      - Terms: up to 25 years (real estate), 10 years (equipment), 7 years (working capital)
+      - Rate: Prime + 2.75% (variable)
+      - SBA guaranty: 75% (loans > $150K), 85% (loans <= $150K)
+      - Use: working capital, equipment, real estate, refinancing
+
+      ### SBA 504
+      - Fixed-rate long-term financing for major assets
+      - Structure: 50% bank, 40% CDC/SBA, 10% borrower
+      - Max SBA portion: $5,000,000 ($5.5M for manufacturers)
+      - 10 or 20 year debenture
+      - Use: owner-occupied real estate, heavy equipment
+
+      ### Eligibility
+      - For-profit business operating in the US
+      - Meets SBA size standards for industry
+      - Owner-operators must have 20%+ equity
+      - Good character, management capability, feasible business plan
+
+      Last updated: 2026-02-25. Owner: Commercial Lending.
+    updated_at: "2026-02-25"
+
+  - id: "KB-026"
+    title: "Wealth Management Services"
+    category: "products"
+    body: |
+      ## Meridian Wealth Management
+
+      ### Investment Advisory
+      - Fee-based accounts: 0.75% - 1.25% AUM (tiered)
+      - Minimum relationship: $250,000
+      - Quarterly portfolio reviews
+      - Access to institutional share class mutual funds
+
+      ### Trust Services
+      - Revocable living trusts
+      - Irrevocable trusts
+      - Testamentary trusts
+      - Annual trust administration fee: 0.50% - 1.00% of trust assets
+      - Trust committee review: quarterly
+
+      ### Private Banking (Premier clients)
+      - Dedicated relationship manager
+      - Custom lending solutions
+      - Concierge banking services
+      - Minimum relationship: $1,000,000
+
+      Last updated: 2026-03-10. Owner: Wealth Management.
+    updated_at: "2026-03-10"
+
+  - id: "KB-027"
+    title: "Treasury Management Products"
+    category: "products"
+    body: |
+      ## Treasury Management Solutions
+
+      ### Cash Management
+      - Zero Balance Accounts (ZBA)
+      - Sweep accounts (overnight investment)
+      - Controlled disbursement
+      - Lockbox services (standard and wholesale)
+
+      ### Payments
+      - ACH origination (same-day and standard)
+      - Wire transfers (domestic and international)
+      - Positive Pay (check and ACH)
+      - Remote deposit capture
+
+      ### Information Reporting
+      - Online banking portal with real-time balances
+      - BAI2 file delivery
+      - Custom reporting packages
+      - API access (for ERP integration)
+
+      ### Pricing
+      - Monthly analysis fee: $35/account
+      - Per-transaction fees vary by service
+      - Earnings credit rate: 2.50% (offsets fees)
+
+      Last updated: 2026-04-01. Owner: Treasury & Finance.
+    updated_at: "2026-04-01"
+
+  - id: "KB-028"
+    title: "Meridian Auto Loan Products"
+    category: "products"
+    body: |
+      ## Auto Lending
+
+      ### New Vehicle Loans
+      - Terms: 36, 48, 60, 72 months
+      - Rate: 4.99% - 7.49% APR (credit-based)
+      - Max LTV: 100% + tax/title/fees
+      - No prepayment penalty
+
+      ### Used Vehicle Loans
+      - Terms: 36, 48, 60 months
+      - Rate: 5.49% - 8.99% APR (credit-based, year-adjusted)
+      - Max LTV: 90% of NADA retail value
+      - Vehicle must be 7 model years or newer
+
+      ### Refinance
+      - Available for vehicles up to 5 years old with < 75,000 miles
+      - Rate match guarantee: we beat your current rate or no fee to apply
+      - GAP insurance available: $399 flat fee
+
+      Last updated: 2026-03-20. Owner: Retail Banking.
+    updated_at: "2026-03-20"
+
+  # --- Security (6) ---
+  - id: "KB-029"
+    title: "Information Security Policy Summary"
+    category: "security"
+    body: |
+      ## Information Security Program — Overview
+
+      ### Classification Levels
+      - Public: marketing materials, rates, general info
+      - Internal: procedures, training materials, org charts
+      - Confidential: customer PII, account data, financial reports
+      - Restricted: SSN, account numbers, passwords, encryption keys
+
+      ### Access Control
+      - Role-based access (RBAC) enforced in core banking system
+      - Quarterly access reviews by department managers
+      - Privileged access: approved by CISO, logged and monitored
+      - Terminated employees: access revoked within 1 hour
+
+      ### Data Protection
+      - Encryption at rest: AES-256 for all databases
+      - Encryption in transit: TLS 1.3 minimum
+      - DLP monitoring on email, web, and USB
+      - Annual penetration test by third-party firm
+
+      Last updated: 2026-04-01. Owner: IT & InfoSec.
+    updated_at: "2026-04-01"
+
+  - id: "KB-030"
+    title: "Incident Response Plan"
+    category: "security"
+    body: |
+      ## Cyber Incident Response Plan
+
+      ### Severity Levels
+      - P1 (Critical): data breach, ransomware, core system compromise
+      - P2 (High): phishing with credential compromise, DDoS, malware
+      - P3 (Medium): policy violations, suspicious activity, failed attacks
+      - P4 (Low): false positives, informational alerts
+
+      ### Response Timeline
+      - P1: SOC notifies CISO within 15 minutes, war room within 1 hour
+      - P2: SOC investigation within 1 hour, escalation within 4 hours
+      - P3: SOC triage within 4 hours, resolution within 24 hours
+      - P4: logged and reviewed during next business day
+
+      ### Notification Requirements
+      - OCC: within 36 hours of confirmed breach
+      - Customers: within 60 days per Georgia breach notification law
+      - Board of Directors: next scheduled meeting or emergency session
+
+      Last updated: 2026-03-15. Owner: IT & InfoSec.
+    updated_at: "2026-03-15"
+
+  - id: "KB-031"
+    title: "Phishing and Social Engineering Awareness"
+    category: "security"
+    body: |
+      ## Phishing Defense — Employee Guide
+
+      ### Common Attacks Targeting Banks
+      - CEO fraud: "urgent wire" requests impersonating executives
+      - Vendor impersonation: fake invoices with changed banking details
+      - Customer impersonation: calls requesting account changes
+      - Spear phishing: targeted emails to loan officers, wire operators
+
+      ### Verification Procedures
+      - Never process wire/ACH changes based solely on email
+      - Call back to verified phone number (not the one in the email)
+      - Verify executive requests through established out-of-band channel
+      - Report suspicious emails to phishing@meridian.bank
+
+      ### Simulated Phishing Program
+      - Monthly simulated phishing campaigns
+      - Click rate target: < 5%
+      - Current click rate: 3.2% (Q1 2026)
+      - Repeat clickers: mandatory additional training within 48 hours
+
+      Last updated: 2026-04-01. Owner: IT & InfoSec.
+    updated_at: "2026-04-01"
+
+  - id: "KB-032"
+    title: "Physical Security Standards"
+    category: "security"
+    body: |
+      ## Branch Physical Security
+
+      ### Access Controls
+      - Employee badge access to non-public areas
+      - Visitor log maintained at all branches
+      - Mantrap entry for vault and server room areas
+      - After-hours access logged and reviewed weekly
+
+      ### Surveillance
+      - HD cameras at all teller stations, ATMs, vault, entrances
+      - 90-day retention for all footage
+      - Real-time monitoring during business hours
+      - Motion-activated recording after hours
+
+      ### Robbery Response
+      - Comply with demands — employee safety is the priority
+      - Activate silent alarm when safe to do so
+      - Note physical description, vehicle, direction of travel
+      - Secure the scene — do not touch anything
+      - Branch manager contacts law enforcement and corporate security
+
+      Last updated: 2026-01-30. Owner: Operations Department.
+    updated_at: "2026-01-30"
+
+  - id: "KB-033"
+    title: "Vendor Risk Management"
+    category: "security"
+    body: |
+      ## Third-Party Risk Management Program
+
+      ### Vendor Classification
+      - Critical: core banking, payment processing, cloud hosting
+      - High: IT services, data analytics, audit firms
+      - Medium: office supplies, maintenance, marketing agencies
+      - Low: one-time service providers, < $25K annual spend
+
+      ### Due Diligence Requirements
+      - Critical: SOC 2 Type II, annual on-site review, BCP testing
+      - High: SOC 2 Type II or equivalent, questionnaire review
+      - Medium: financial review, insurance verification
+      - Low: standard contract terms, references
+
+      ### Ongoing Monitoring
+      - Critical vendors: continuous monitoring, quarterly reviews
+      - Contract renewal triggers full re-assessment
+      - OFAC screening of vendor principals annually
+
+      Last updated: 2026-03-01. Owner: Risk & Compliance.
+    updated_at: "2026-03-01"
+
+  - id: "KB-034"
+    title: "Business Continuity and Disaster Recovery"
+    category: "security"
+    body: |
+      ## BCP/DR Plan Summary
+
+      ### Recovery Time Objectives
+      - Core banking system: 4 hours
+      - Online/mobile banking: 8 hours
+      - Wire transfer system: 4 hours
+      - Email and communications: 2 hours
+      - Branch operations: 24 hours (alternate site)
+
+      ### DR Testing Schedule
+      - Tabletop exercise: quarterly
+      - Technical failover test: semi-annual
+      - Full DR test: annual (next: June 2026)
+      - Pandemic/remote work test: annual
+
+      ### Alternate Sites
+      - Primary data center: Atlanta
+      - DR data center: Charlotte, NC (hot standby)
+      - Alternate branch operations: designated partner locations
+      - Remote work capability: 100% of non-teller staff
+
+      Last updated: 2026-02-15. Owner: IT & InfoSec.
+    updated_at: "2026-02-15"
+
+  # --- HR Policy (6) ---
+  - id: "KB-035"
+    title: "Employee Code of Conduct"
+    category: "hr_policy"
+    body: |
+      ## Code of Conduct — Meridian Regional Bank
+
+      ### Conflicts of Interest
+      - Disclose any personal financial relationships with bank customers
+      - No personal loans to or from customers
+      - Board approval required for outside business activities
+      - Annual conflict-of-interest certification required
+
+      ### Gifts and Entertainment
+      - May not accept gifts > $100 from vendors or customers
+      - Business meals: reasonable and documented
+      - Never accept cash or cash equivalents
+      - Report all gifts received to compliance
+
+      ### Personal Trading
+      - Officers must pre-clear securities trades
+      - Blackout periods around earnings announcements
+      - No trading on material non-public information (MNPI)
+
+      Last updated: 2026-01-10. Owner: Human Resources.
+    updated_at: "2026-01-10"
+
+  - id: "KB-036"
+    title: "Anti-Harassment and Discrimination Policy"
+    category: "hr_policy"
+    body: |
+      ## Anti-Harassment Policy
+
+      ### Scope
+      Applies to all employees, contractors, vendors, and customers
+      in all bank facilities and at bank-sponsored events.
+
+      ### Prohibited Conduct
+      - Sexual harassment (quid pro quo and hostile environment)
+      - Harassment based on any protected characteristic
+      - Retaliation against anyone who reports harassment
+      - Bullying, intimidation, or threatening behavior
+
+      ### Reporting
+      - Report to direct supervisor, HR, or anonymously via ethics hotline
+      - Ethics hotline: 1-800-555-ETHICS (24/7, third-party operated)
+      - All reports investigated within 5 business days
+      - Confidentiality maintained to the extent possible
+
+      Last updated: 2026-01-15. Owner: Human Resources.
+    updated_at: "2026-01-15"
+
+  - id: "KB-037"
+    title: "Employee Background Check and Screening Policy"
+    category: "hr_policy"
+    body: |
+      ## Background Screening — FDIC Section 19 Compliance
+
+      ### Pre-Employment Screening
+      - Criminal background check (7-year lookback, all states)
+      - Credit report review (for positions with financial access)
+      - Employment verification (last 10 years)
+      - Education verification
+      - FDIC Section 19 screening (all candidates)
+
+      ### Section 19 Requirements
+      - Individuals with certain criminal convictions cannot work at
+        FDIC-insured institutions without a waiver
+      - Covered offenses: dishonesty, breach of trust, money laundering
+      - Waiver application required for covered convictions
+      - Annual re-screening for all employees in sensitive positions
+
+      Last updated: 2026-02-01. Owner: Human Resources.
+    updated_at: "2026-02-01"
+
+  - id: "KB-038"
+    title: "Compensation and Benefits Summary"
+    category: "hr_policy"
+    body: |
+      ## Employee Benefits — 2026
+
+      ### Health Insurance
+      - Medical: BlueCross BlueShield of Georgia (PPO and HDHP options)
+      - Dental: Delta Dental
+      - Vision: VSP
+      - Employee contribution: 20% of premium (individual), 35% (family)
+
+      ### Retirement
+      - 401(k) with 100% match on first 4% of salary
+      - Vesting: immediate for employee contributions, 3-year cliff for match
+      - Profit sharing: discretionary, historically 2-4% of salary
+
+      ### Time Off
+      - PTO: 15 days (0-3 years), 20 days (3-7 years), 25 days (7+ years)
+      - Sick leave: 10 days per year
+      - Bank holidays: 10 days per year
+      - Parental leave: 12 weeks (birth/adoption)
+
+      ### Salary Bands
+      - Band A: $35,000 - $48,000 (Teller, IT Support)
+      - Band B: $48,000 - $65,000 (Senior Teller, Specialist)
+      - Band C: $65,000 - $90,000 (Personal Banker, Analyst)
+      - Band D: $90,000 - $125,000 (Officer, Senior Analyst)
+      - Band E: $125,000 - $175,000 (VP, Manager)
+      - Band F: $175,000+ (SVP, Director, C-Suite)
+
+      Last updated: 2026-01-01. Owner: Human Resources.
+    updated_at: "2026-01-01"
+
+  - id: "KB-039"
+    title: "Mandatory Training Requirements"
+    category: "hr_policy"
+    body: |
+      ## Annual Training Requirements — All Employees
+
+      ### Required Annually
+      - BSA/AML awareness (2 hours) — deadline: March 31
+      - Information security awareness (1 hour) — deadline: March 31
+      - Fair lending and anti-discrimination (1 hour) — deadline: June 30
+      - Code of conduct certification (30 min) — deadline: January 31
+      - Elder financial exploitation (1 hour) — deadline: June 30
+
+      ### Role-Specific
+      - Tellers: robbery response, cash handling (Q1)
+      - Loan officers: TRID, fair lending (Q2)
+      - BSA team: advanced AML typologies (quarterly)
+      - IT staff: secure coding, incident response (Q1)
+      - Managers: performance management, harassment prevention (Q3)
+
+      ### Tracking
+      - All training tracked in Meridian LMS
+      - Completion reports to HR monthly
+      - Non-compliance escalated to department head after 2 reminders
+
+      Last updated: 2026-01-05. Owner: Human Resources.
+    updated_at: "2026-01-05"
+
+  - id: "KB-040"
+    title: "Whistleblower Protection Policy"
+    category: "hr_policy"
+    body: |
+      ## Whistleblower Protection
+
+      ### Coverage
+      - All employees, officers, directors, and contractors
+      - Protects reports of suspected violations of law, regulation,
+        or bank policy
+
+      ### Reporting Channels
+      - Direct supervisor or department head
+      - Chief Risk Officer (Frank Aldridge)
+      - General Counsel (Evelyn Drake)
+      - Anonymous ethics hotline: 1-800-555-ETHICS
+      - Board Audit Committee (for reports involving senior management)
+
+      ### Protections
+      - No retaliation for good-faith reports
+      - Whistleblower identity protected to the extent legally possible
+      - Violations of anti-retaliation policy are grounds for termination
+      - External protections: Dodd-Frank, SOX, state whistleblower laws
+
+      ### Investigation Process
+      - All reports triaged within 48 hours
+      - Investigation by appropriate party (internal audit, legal, or external)
+      - Written findings and remediation plan
+      - Reporter notified of outcome (unless anonymous)
+
+      Last updated: 2026-02-10. Owner: Legal.
+    updated_at: "2026-02-10"

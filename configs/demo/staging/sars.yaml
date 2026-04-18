@@ -1,0 +1,343 @@
+# Synthetic Suspicious Activity Reports for the Meridian Regional Bank demo.
+# 20 SARs with realistic narratives.
+sars:
+  # --- Structuring (6) ---
+  - id: "SAR-2026-001"
+    subject_id: "CUST-00006"
+    filing_date: "2026-03-15"
+    amount_involved: 47200
+    activity_type: "structuring"
+    narrative: >
+      Subject William Brooks made 5 cash deposits over 3 consecutive business
+      days totaling $47,200. Each deposit was between $9,400 and $9,800, just
+      below the $10,000 CTR threshold. Deposits were made at 3 different
+      Meridian branches (Buckhead, Midtown, Marietta). When questioned by
+      teller David Nguyen about the pattern, subject stated he was "selling
+      furniture" but could not provide receipts. Subject has no prior history
+      of cash-intensive business activity.
+    status: "filed"
+    analyst: "janet-obi"
+
+  - id: "SAR-2026-002"
+    subject_id: "CUST-00046"
+    filing_date: "2026-03-22"
+    amount_involved: 89600
+    activity_type: "structuring"
+    narrative: >
+      Subject Dmitri Volkov conducted 10 cash deposits over a 2-week period,
+      each ranging from $8,500 to $9,900, totaling $89,600. Deposits were
+      spread across all 5 Meridian branches. Subject opened the account only
+      6 months ago and prior transaction history shows minimal activity.
+      Enhanced due diligence review revealed subject's stated occupation
+      as "consultant" with no verifiable business entity registered in
+      Georgia. Pattern is consistent with structured deposits to avoid
+      CTR reporting.
+    status: "filed"
+    analyst: "william-grant"
+
+  - id: "SAR-2026-003"
+    subject_id: "CUST-00013"
+    filing_date: "2026-02-10"
+    amount_involved: 28800
+    activity_type: "structuring"
+    narrative: >
+      Subject Irene Petrov directed her assistant to make 3 cash deposits
+      of $9,600 each at the Buckhead branch over one week. Teller records
+      show the assistant presented a signed authorization letter. When BSA
+      analyst contacted the subject, she claimed the funds were from
+      "private sales" but declined to elaborate. The subject's account
+      was flagged for enhanced monitoring following a prior unusual wire
+      activity alert. Combined with elevated risk rating, filing is
+      warranted.
+    status: "filed"
+    analyst: "priya-sharma"
+
+  - id: "SAR-2026-004"
+    subject_id: "CUST-00016"
+    filing_date: "2026-04-01"
+    amount_involved: 19400
+    activity_type: "structuring"
+    narrative: >
+      Subject Marcus Johnson, a recently opened account holder, made
+      two deposits of $9,700 on consecutive days at the Midtown branch.
+      Account has been open less than 4 months and balance prior to
+      these deposits was $1,200. Subject is a 30-year-old with stated
+      income of $45,000/year as a freelance graphic designer. The cash
+      deposits are inconsistent with stated income and account profile.
+      No suspicious wire activity detected.
+    status: "under_review"
+    analyst: "janet-obi"
+
+  - id: "SAR-2026-005"
+    subject_id: "CUST-00008"
+    filing_date: "2026-01-18"
+    amount_involved: 38500
+    activity_type: "structuring"
+    narrative: >
+      Subject Carlos Rivera made 4 cash deposits totaling $38,500 over
+      10 days, each below $10,000. Deposits alternated between Midtown
+      and Decatur branches. Subject stated funds were from "side work"
+      in construction but has no business license on file. Account
+      opened in 2020 with normal direct-deposit activity until November
+      2025 when cash deposit pattern began. Referred to BSA team after
+      teller Maria Gonzalez noted the pattern.
+    status: "filed"
+    analyst: "derek-powell"
+
+  - id: "SAR-2026-006"
+    subject_id: "CUST-00020"
+    filing_date: "2026-03-28"
+    amount_involved: 29100
+    activity_type: "structuring"
+    narrative: >
+      Subject Quincy Robinson made 3 cash deposits of $9,700 each at the
+      Savannah branch within one week. Subject opened the account in
+      November 2021 and prior activity was limited to direct deposits
+      and debit card transactions. When questioned, subject became
+      agitated and said "I don't have to explain where my money comes
+      from." Branch manager escalated to compliance.
+    status: "filed"
+    analyst: "william-grant"
+
+  # --- Unusual wire activity (4) ---
+  - id: "SAR-2026-007"
+    subject_id: "CUST-00013"
+    filing_date: "2026-02-28"
+    amount_involved: 425000
+    activity_type: "unusual_wire"
+    narrative: >
+      Subject Irene Petrov initiated 3 outgoing international wire
+      transfers totaling $425,000 to a shell company (Baltica Trading
+      GmbH) registered in Latvia with no apparent business relationship.
+      Wires were sent over 5 days in amounts of $150,000, $125,000,
+      and $150,000. Subject's account was funded by a single incoming
+      wire from a Cyprus-based entity the previous week. No trade
+      documentation or invoices were provided despite requests. The
+      Latvian beneficiary bank has appeared in prior FinCEN advisories.
+    status: "filed"
+    analyst: "janet-obi"
+
+  - id: "SAR-2026-008"
+    subject_id: "CUST-00032"
+    filing_date: "2026-03-05"
+    amount_involved: 780000
+    activity_type: "unusual_wire"
+    narrative: >
+      Subject Edward Nakamura wired $780,000 to Meridian Trust Holdings
+      (Cayman Islands) with stated purpose "investment return." No prior
+      relationship with the beneficiary was on file. Subject opened
+      account 2 years ago and has been flagged for elevated risk since
+      inception. Wire was approved by operations but flagged post-
+      execution by the automated monitoring system. Subject's total
+      wire activity in the past 90 days exceeds $2.1M, which is
+      inconsistent with stated annual income of $180,000.
+    status: "filed"
+    analyst: "priya-sharma"
+
+  - id: "SAR-2026-009"
+    subject_id: "CUST-00046"
+    filing_date: "2026-04-05"
+    amount_involved: 195000
+    activity_type: "unusual_wire"
+    narrative: >
+      Subject Dmitri Volkov initiated a $195,000 wire to Dubai
+      International Trading FZE with reference "consulting fees."
+      Subject has no documented consulting contracts on file and
+      has only had the account for 8 months. The wire was funded by
+      the structured cash deposits identified in SAR-2026-002.
+      This SAR supplements the structuring filing with the wire
+      activity that appears to be the layering phase.
+    status: "filed"
+    analyst: "janet-obi"
+
+  - id: "SAR-2026-010"
+    subject_id: "CUST-00006"
+    filing_date: "2026-04-10"
+    amount_involved: 340000
+    activity_type: "unusual_wire"
+    narrative: >
+      Subject William Brooks initiated two wires totaling $340,000 to
+      separate accounts at Bank of China. Subject claimed the wires
+      were for "real estate investment" but provided no purchase
+      agreements or closing documents. Subject's account received a
+      $350,000 incoming wire from a Delaware LLC (Greystone Partners)
+      two days prior. The rapid in-and-out pattern with international
+      destinations is consistent with layering activity.
+    status: "under_review"
+    analyst: "william-grant"
+
+  # --- Identity fraud (3) ---
+  - id: "SAR-2026-011"
+    subject_id: "CUST-00026"
+    filing_date: "2026-01-25"
+    amount_involved: 12500
+    activity_type: "identity_fraud"
+    narrative: >
+      Account CUST-00026 (Xavier Grant) flagged for potential identity
+      fraud. Address verification returned a mismatch — the stated
+      address is a commercial mail receiving agency. Phone number is
+      a prepaid carrier. Subject opened the account online with a
+      synthetic identity score of 0.82 from the ID verification vendor.
+      Three ACH deposits from different employers hit the account
+      within the first week, suggesting the SSN may be compromised.
+      Account frozen pending investigation.
+    status: "filed"
+    analyst: "omar-hassan"
+
+  - id: "SAR-2026-012"
+    subject_id: "CUST-00040"
+    filing_date: "2026-02-15"
+    amount_involved: 8400
+    activity_type: "identity_fraud"
+    narrative: >
+      Account CUST-00040 (Nathan Bradley) flagged after the real
+      Nathan Bradley contacted the Savannah branch reporting he did
+      not open a Meridian account. Investigation revealed the account
+      was opened using a stolen identity. The fraudulent account holder
+      deposited two checks totaling $8,400 and immediately attempted
+      ATM withdrawals at multiple locations. Account frozen, checks
+      returned, and local law enforcement notified.
+    status: "filed"
+    analyst: "natalie-reed"
+
+  - id: "SAR-2026-013"
+    subject_id: "CUST-00035"
+    filing_date: "2026-03-10"
+    amount_involved: 22000
+    activity_type: "identity_fraud"
+    narrative: >
+      Account CUST-00035 (Helen Price) showed signs of account
+      takeover. Customer's online banking credentials were compromised
+      via a phishing campaign targeting Savannah-area residents. The
+      threat actor changed the email address, ordered a new debit card,
+      and initiated a $22,000 wire to a domestic account at a different
+      institution. The wire was caught by the fraud monitoring system
+      before execution. Customer confirmed she did not authorize
+      the changes.
+    status: "filed"
+    analyst: "alicia-mendez"
+
+  # --- Insider threat (2) ---
+  - id: "SAR-2026-014"
+    subject_id: "CUST-00047"
+    filing_date: "2026-03-18"
+    amount_involved: 15000
+    activity_type: "insider_threat"
+    narrative: >
+      Internal investigation revealed that a former teller at the
+      Midtown branch accessed account CUST-00047 (Ruby Jean Henderson)
+      records 14 times in the 2 weeks before their termination, despite
+      having no customer-facing reason to view the account. Post-
+      termination, a $15,000 unauthorized wire was initiated from the
+      account using credentials the former employee may have retained.
+      The wire was blocked by dual-authorization controls. The former
+      employee has been referred to law enforcement.
+    status: "filed"
+    analyst: "omar-hassan"
+
+  - id: "SAR-2026-015"
+    subject_id: "CUST-00033"
+    filing_date: "2026-04-02"
+    amount_involved: 45000
+    activity_type: "insider_threat"
+    narrative: >
+      Audit of branch operations at Decatur revealed that a current
+      employee processed 3 cashier's checks totaling $45,000 payable
+      to a relative's business without proper supervisory approval.
+      The checks were drawn on customer Florence Adams' account
+      (CUST-00033) using forged withdrawal authorizations. The
+      customer was not aware of the transactions until contacted by
+      the BSA team. Employee has been suspended pending investigation
+      and law enforcement referral.
+    status: "filed"
+    analyst: "natalie-reed"
+
+  # --- Money laundering (3) ---
+  - id: "SAR-2026-016"
+    subject_id: "CUST-00042"
+    filing_date: "2026-02-20"
+    amount_involved: 1200000
+    activity_type: "money_laundering"
+    narrative: >
+      Peachtree Holdings LLC (CUST-00042) received $1.2M in wire
+      transfers from 8 different entities over 30 days, all routed
+      through correspondent banks in jurisdictions with weak AML
+      controls (Panama, Cyprus, BVI). Funds were rapidly disbursed
+      to domestic real estate closing attorneys within 48 hours of
+      receipt. The company's stated business is "property management"
+      but the volume and velocity of transactions is inconsistent
+      with typical property management operations. Beneficial
+      ownership records show a complex multi-layered structure.
+    status: "filed"
+    analyst: "janet-obi"
+
+  - id: "SAR-2026-017"
+    subject_id: "CUST-00032"
+    filing_date: "2026-03-25"
+    amount_involved: 2100000
+    activity_type: "money_laundering"
+    narrative: >
+      Edward Nakamura (CUST-00032) exhibits classic trade-based money
+      laundering indicators. Over a 90-day period, the account received
+      $2.1M in wires described as "import payments" from 5 different
+      Asian trading companies. Corresponding outbound wires to a
+      Cayman Islands entity totaled $1.95M. No trade documentation
+      (invoices, bills of lading, customs records) was provided despite
+      repeated requests. The 7% retained in the account is consistent
+      with a laundering fee structure.
+    status: "filed"
+    analyst: "priya-sharma"
+
+  - id: "SAR-2026-018"
+    subject_id: "CUST-00046"
+    filing_date: "2026-04-08"
+    amount_involved: 520000
+    activity_type: "money_laundering"
+    narrative: >
+      Dmitri Volkov (CUST-00046) received $520,000 in 6 wire transfers
+      from a UK-registered company (Northern Logistics Ltd) with no
+      apparent business connection. Subject then purchased 3 cashier's
+      checks payable to separate real estate attorneys in the Atlanta
+      metro area. No property purchases have been verified. The pattern
+      of receiving international wires and converting to domestic
+      instruments for real estate is consistent with real estate-based
+      money laundering schemes identified in recent FinCEN advisories.
+    status: "under_review"
+    analyst: "william-grant"
+
+  # --- Other (2) ---
+  - id: "SAR-2026-019"
+    subject_id: "CUST-00024"
+    filing_date: "2026-02-05"
+    amount_involved: 310000
+    activity_type: "other"
+    narrative: >
+      Victor Patel (CUST-00024), owner of an SBA-financed restaurant,
+      showed a sudden 400% increase in cash deposits over the past
+      quarter. Monthly cash deposits jumped from $18,000 to $75,000+
+      without corresponding increases in credit card processing volume,
+      employee payroll, or food supply invoices. The disproportionate
+      cash-to-card ratio suggests the business may be commingling
+      funds from an undisclosed source. Subject's SBA loan covenants
+      require accurate financial reporting.
+    status: "filed"
+    analyst: "derek-powell"
+
+  - id: "SAR-2026-020"
+    subject_id: "CUST-00017"
+    filing_date: "2026-01-30"
+    amount_involved: 3200000
+    activity_type: "other"
+    narrative: >
+      Nancy Fitzgerald (CUST-00017), a long-standing wealth management
+      client, exhibited unusual activity when she liquidated $3.2M in
+      CDs and investment accounts over 2 weeks and wired the proceeds
+      to a newly opened account at a competing institution. When
+      contacted by her assigned wealth advisor, the customer stated
+      she was "moving everything per her new financial advisor's
+      recommendation" but could not name the advisor or firm. Given
+      the customer's age (65) and the unusual urgency, this may indicate
+      elder financial exploitation. Adult Protective Services has been
+      notified per bank policy.
+    status: "filed"
+    analyst: "alicia-mendez"

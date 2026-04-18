@@ -1,60 +1,752 @@
-# Synthetic customer segment analytics for the Acme Fintech sales demo.
-# Marketing managers query this table in the "enterprise segment
-# performance" scenario. All numbers and names are fabricated.
-segments:
-  enterprise:
-    label: "Enterprise ($5M+ ACV potential)"
-    account_count: 412
-    net_revenue_retention: "118%"
-    avg_acv: "$42k"
-    avg_seats: 74
-    top_industries:
-      - "Fintech"
-      - "Healthcare"
-      - "Logistics"
-    churn_rate_ttm: "3.2%"
-    highlights:
-      - "412 active enterprise accounts across NA + EMEA + APAC"
-      - "Net revenue retention 118% (expansion running ahead of contraction)"
-      - "Average ACV $42k, average seat count 74"
-      - "TTM gross churn 3.2% — down from 4.8% a year ago"
-    notes: |
-      Enterprise is the healthiest segment on every metric we track.
-      The NRR lift came from the payments revamp rollout — customers
-      who adopted multi-currency settled 24% more volume through us.
-    summary: |
-      Enterprise segment: 412 accounts, NRR 118%, average ACV $42k,
-      TTM gross churn 3.2%. The segment is the healthiest on every
-      metric we track; the NRR lift came from customers adopting
-      the payments revamp and settling more volume through us.
+# Synthetic bank customers for the Meridian Regional Bank demo.
+# 50 representative customers; seed.go generates 450 more programmatically.
+customers:
+  - id: "CUST-00001"
+    name: "Margaret Chen"
+    ssn_last4: "4521"
+    dob: "1965-03-14"
+    address: "1247 Peachtree Rd NE, Atlanta, GA 30309"
+    phone: "(404) 555-0147"
+    email: "m.chen@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2012-06-15"
+    products: ["checking", "savings", "cd"]
+    total_relationship_value: 342000
+    assigned_banker: "lisa-park"
+    branch: "midtown-atlanta"
 
-  mid_market:
-    label: "Mid-market ($500k–$5M ACV potential)"
-    account_count: 1184
-    net_revenue_retention: "104%"
-    avg_acv: "$11k"
-    avg_seats: 22
-    churn_rate_ttm: "6.8%"
-    highlights:
-      - "1184 active mid-market accounts"
-      - "NRR 104% — flat expansion, some contraction risk"
-      - "Churn 6.8% trending flat"
-    summary: |
-      Mid-market segment: 1184 accounts, NRR 104%, average ACV $11k,
-      TTM churn 6.8%. Expansion is flat; contraction is the watch item.
+  - id: "CUST-00002"
+    name: "James Whitfield"
+    ssn_last4: "8903"
+    dob: "1958-11-22"
+    address: "3401 Piedmont Rd NE, Atlanta, GA 30305"
+    phone: "(404) 555-0234"
+    email: "j.whitfield@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2008-01-10"
+    products: ["checking", "savings", "mortgage", "wealth_mgmt"]
+    total_relationship_value: 1250000
+    assigned_banker: "charles-whitfield"
+    branch: "buckhead"
 
-  smb:
-    label: "SMB (<$500k ACV potential)"
-    account_count: 6312
-    net_revenue_retention: "91%"
-    avg_acv: "$1.9k"
-    avg_seats: 4
-    churn_rate_ttm: "14.1%"
-    highlights:
-      - "6312 active SMB accounts — by far the largest count"
-      - "NRR 91% (net contracting)"
-      - "Churn 14.1% — structurally high, as expected for SMB"
-    summary: |
-      SMB segment: 6312 accounts, NRR 91% (net contracting), average
-      ACV $1.9k, TTM churn 14.1%. High-volume, low-margin; the
-      self-serve funnel matters more here than high-touch CS.
+  - id: "CUST-00003"
+    name: "Patricia Washington"
+    ssn_last4: "6712"
+    dob: "1972-07-08"
+    address: "245 E Ponce de Leon Ave, Decatur, GA 30030"
+    phone: "(404) 555-0389"
+    email: "p.washington@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2015-03-20"
+    products: ["checking", "savings"]
+    total_relationship_value: 45000
+    assigned_banker: "anthony-russo"
+    branch: "decatur"
+
+  - id: "CUST-00004"
+    name: "Robert Kim"
+    ssn_last4: "2345"
+    dob: "1980-09-17"
+    address: "1100 Johnson Ferry Rd, Marietta, GA 30068"
+    phone: "(770) 555-0456"
+    email: "r.kim@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2010-11-05"
+    products: ["checking", "savings", "auto_loan", "credit_card"]
+    total_relationship_value: 187000
+    assigned_banker: "nicole-foster"
+    branch: "marietta"
+
+  - id: "CUST-00005"
+    name: "Sandra Morales"
+    ssn_last4: "5678"
+    dob: "1975-04-30"
+    address: "402 Bull St, Savannah, GA 31401"
+    phone: "(912) 555-0512"
+    email: "s.morales@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2018-07-12"
+    products: ["checking", "savings", "personal_loan"]
+    total_relationship_value: 67000
+    assigned_banker: "derek-chang"
+    branch: "savannah"
+
+  - id: "CUST-00006"
+    name: "William Brooks"
+    ssn_last4: "1234"
+    dob: "1969-12-03"
+    address: "890 Peachtree St NE, Atlanta, GA 30309"
+    phone: "(404) 555-0678"
+    email: "w.brooks@email.com"
+    kyc_status: "verified"
+    risk_rating: "high"
+    relationship_since: "2019-02-28"
+    products: ["checking", "wire_transfer"]
+    total_relationship_value: 2400000
+    assigned_banker: "charles-whitfield"
+    branch: "buckhead"
+
+  - id: "CUST-00007"
+    name: "Angela Davis-Thompson"
+    ssn_last4: "9012"
+    dob: "1984-06-21"
+    address: "512 Abernathy Rd NE, Atlanta, GA 30328"
+    phone: "(404) 555-0789"
+    email: "a.davis@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2014-09-15"
+    products: ["checking", "savings", "cd", "ira"]
+    total_relationship_value: 520000
+    assigned_banker: "helen-nakamura"
+    branch: "buckhead"
+
+  - id: "CUST-00008"
+    name: "Carlos Rivera"
+    ssn_last4: "3456"
+    dob: "1990-01-15"
+    address: "178 Mitchell St SW, Atlanta, GA 30303"
+    phone: "(404) 555-0890"
+    email: "c.rivera@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2020-05-10"
+    products: ["checking", "savings"]
+    total_relationship_value: 12000
+    assigned_banker: "lisa-park"
+    branch: "midtown-atlanta"
+
+  - id: "CUST-00009"
+    name: "Diane Foster"
+    ssn_last4: "7890"
+    dob: "1955-08-29"
+    address: "2200 Roswell Rd, Marietta, GA 30062"
+    phone: "(770) 555-0901"
+    email: "d.foster@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2005-04-01"
+    products: ["checking", "savings", "cd", "trust"]
+    total_relationship_value: 890000
+    assigned_banker: "gregory-simmons"
+    branch: "marietta"
+
+  - id: "CUST-00010"
+    name: "Franklin Hart"
+    ssn_last4: "4567"
+    dob: "1978-03-11"
+    address: "315 W Broughton St, Savannah, GA 31401"
+    phone: "(912) 555-1012"
+    email: "f.hart@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2016-01-22"
+    products: ["checking", "mortgage"]
+    total_relationship_value: 275000
+    assigned_banker: "derek-chang"
+    branch: "savannah"
+
+  - id: "CUST-00011"
+    name: "Grace Yamamoto"
+    ssn_last4: "8901"
+    dob: "1988-10-05"
+    address: "4400 Ashford Dunwoody Rd, Atlanta, GA 30346"
+    phone: "(404) 555-1123"
+    email: "g.yamamoto@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2017-08-14"
+    products: ["checking", "savings", "investment"]
+    total_relationship_value: 410000
+    assigned_banker: "helen-nakamura"
+    branch: "buckhead"
+
+  - id: "CUST-00012"
+    name: "Henry Okafor"
+    ssn_last4: "2345"
+    dob: "1963-05-18"
+    address: "1560 N Decatur Rd, Atlanta, GA 30307"
+    phone: "(404) 555-1234"
+    email: "h.okafor@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2011-12-01"
+    products: ["checking", "savings", "sba_loan"]
+    total_relationship_value: 380000
+    assigned_banker: "anthony-russo"
+    branch: "decatur"
+
+  - id: "CUST-00013"
+    name: "Irene Petrov"
+    ssn_last4: "6789"
+    dob: "1970-02-27"
+    address: "725 Ponce de Leon Ave NE, Atlanta, GA 30306"
+    phone: "(404) 555-1345"
+    email: "i.petrov@email.com"
+    kyc_status: "enhanced"
+    risk_rating: "high"
+    relationship_since: "2021-04-15"
+    products: ["checking", "wire_transfer"]
+    total_relationship_value: 1800000
+    assigned_banker: "charles-whitfield"
+    branch: "buckhead"
+
+  - id: "CUST-00014"
+    name: "Kenneth Marshall"
+    ssn_last4: "0123"
+    dob: "1982-11-09"
+    address: "900 Circle 75 Pkwy, Marietta, GA 30339"
+    phone: "(770) 555-1456"
+    email: "k.marshall@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2019-06-30"
+    products: ["checking", "savings", "auto_loan"]
+    total_relationship_value: 95000
+    assigned_banker: "nicole-foster"
+    branch: "marietta"
+
+  - id: "CUST-00015"
+    name: "Linda Nguyen"
+    ssn_last4: "4567"
+    dob: "1976-09-14"
+    address: "231 E Liberty St, Savannah, GA 31401"
+    phone: "(912) 555-1567"
+    email: "l.nguyen@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2013-10-20"
+    products: ["checking", "savings", "cd", "mortgage"]
+    total_relationship_value: 445000
+    assigned_banker: "derek-chang"
+    branch: "savannah"
+
+  - id: "CUST-00016"
+    name: "Marcus Johnson"
+    ssn_last4: "8901"
+    dob: "1993-04-02"
+    address: "285 Andrew Young Intl Blvd, Atlanta, GA 30303"
+    phone: "(404) 555-1678"
+    email: "m.johnson@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2022-01-15"
+    products: ["checking"]
+    total_relationship_value: 8500
+    assigned_banker: "lisa-park"
+    branch: "midtown-atlanta"
+
+  - id: "CUST-00017"
+    name: "Nancy Fitzgerald"
+    ssn_last4: "2345"
+    dob: "1960-07-25"
+    address: "3520 Lenox Rd NE, Atlanta, GA 30326"
+    phone: "(404) 555-1789"
+    email: "n.fitzgerald@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2006-03-10"
+    products: ["checking", "savings", "trust", "wealth_mgmt"]
+    total_relationship_value: 3200000
+    assigned_banker: "charles-whitfield"
+    branch: "buckhead"
+
+  - id: "CUST-00018"
+    name: "Oscar Mendez"
+    ssn_last4: "6789"
+    dob: "1985-12-18"
+    address: "420 Church St, Decatur, GA 30030"
+    phone: "(404) 555-1890"
+    email: "o.mendez@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2020-09-05"
+    products: ["checking", "savings", "personal_loan"]
+    total_relationship_value: 32000
+    assigned_banker: "anthony-russo"
+    branch: "decatur"
+
+  - id: "CUST-00019"
+    name: "Pamela Atkins"
+    ssn_last4: "0123"
+    dob: "1968-01-30"
+    address: "1450 Ernest W Barrett Pkwy, Marietta, GA 30066"
+    phone: "(770) 555-1901"
+    email: "p.atkins@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2009-07-15"
+    products: ["checking", "savings", "cd"]
+    total_relationship_value: 290000
+    assigned_banker: "nicole-foster"
+    branch: "marietta"
+
+  - id: "CUST-00020"
+    name: "Quincy Robinson"
+    ssn_last4: "4567"
+    dob: "1991-06-08"
+    address: "502 E Bay St, Savannah, GA 31401"
+    phone: "(912) 555-2012"
+    email: "q.robinson@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2021-11-20"
+    products: ["checking", "savings"]
+    total_relationship_value: 18000
+    assigned_banker: "derek-chang"
+    branch: "savannah"
+
+  - id: "CUST-00021"
+    name: "Rachel Simmons"
+    ssn_last4: "8901"
+    dob: "1974-08-12"
+    address: "2140 Peachtree Rd NW, Atlanta, GA 30309"
+    phone: "(404) 555-2123"
+    email: "r.simmons@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2011-04-01"
+    products: ["checking", "savings", "mortgage", "investment"]
+    total_relationship_value: 780000
+    assigned_banker: "helen-nakamura"
+    branch: "midtown-atlanta"
+
+  - id: "CUST-00022"
+    name: "Samuel Torres"
+    ssn_last4: "2345"
+    dob: "1987-02-19"
+    address: "3650 Roswell Rd, Atlanta, GA 30342"
+    phone: "(404) 555-2234"
+    email: "s.torres@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2018-10-15"
+    products: ["checking", "auto_loan"]
+    total_relationship_value: 42000
+    assigned_banker: "lisa-park"
+    branch: "buckhead"
+
+  - id: "CUST-00023"
+    name: "Theresa Hawkins"
+    ssn_last4: "6789"
+    dob: "1966-11-04"
+    address: "145 Sycamore St, Decatur, GA 30030"
+    phone: "(404) 555-2345"
+    email: "t.hawkins@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2007-06-20"
+    products: ["checking", "savings", "cd", "ira"]
+    total_relationship_value: 620000
+    assigned_banker: "anthony-russo"
+    branch: "decatur"
+
+  - id: "CUST-00024"
+    name: "Victor Patel"
+    ssn_last4: "0123"
+    dob: "1979-04-16"
+    address: "2800 Canton Rd, Marietta, GA 30066"
+    phone: "(770) 555-2456"
+    email: "v.patel@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2016-12-10"
+    products: ["checking", "savings", "sba_loan"]
+    total_relationship_value: 310000
+    assigned_banker: "nicole-foster"
+    branch: "marietta"
+
+  - id: "CUST-00025"
+    name: "Wendy Clarke"
+    ssn_last4: "4567"
+    dob: "1983-09-28"
+    address: "118 E Congress St, Savannah, GA 31401"
+    phone: "(912) 555-2567"
+    email: "w.clarke@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2014-05-08"
+    products: ["checking", "savings", "mortgage"]
+    total_relationship_value: 355000
+    assigned_banker: "derek-chang"
+    branch: "savannah"
+
+  - id: "CUST-00026"
+    name: "Xavier Grant"
+    ssn_last4: "8901"
+    dob: "1995-01-11"
+    address: "1000 Northside Dr NW, Atlanta, GA 30318"
+    phone: "(404) 555-2678"
+    email: "x.grant@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2023-03-01"
+    products: ["checking"]
+    total_relationship_value: 5200
+    assigned_banker: "lisa-park"
+    branch: "midtown-atlanta"
+
+  - id: "CUST-00027"
+    name: "Yvonne Baker"
+    ssn_last4: "2345"
+    dob: "1971-06-19"
+    address: "4200 Northside Pkwy NW, Atlanta, GA 30327"
+    phone: "(404) 555-2789"
+    email: "y.baker@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2010-08-25"
+    products: ["checking", "savings", "wealth_mgmt"]
+    total_relationship_value: 1650000
+    assigned_banker: "charles-whitfield"
+    branch: "buckhead"
+
+  - id: "CUST-00028"
+    name: "Andrew Douglas"
+    ssn_last4: "6789"
+    dob: "1989-03-07"
+    address: "350 Mead Rd, Decatur, GA 30030"
+    phone: "(404) 555-2890"
+    email: "a.douglas@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2019-11-15"
+    products: ["checking", "savings", "personal_loan"]
+    total_relationship_value: 28000
+    assigned_banker: "anthony-russo"
+    branch: "decatur"
+
+  - id: "CUST-00029"
+    name: "Beverly Holmes"
+    ssn_last4: "0123"
+    dob: "1962-10-22"
+    address: "550 Powder Springs St, Marietta, GA 30064"
+    phone: "(770) 555-2901"
+    email: "b.holmes@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2004-02-14"
+    products: ["checking", "savings", "cd", "trust"]
+    total_relationship_value: 1100000
+    assigned_banker: "gregory-simmons"
+    branch: "marietta"
+
+  - id: "CUST-00030"
+    name: "Christopher Lee"
+    ssn_last4: "4567"
+    dob: "1986-07-30"
+    address: "201 W Oglethorpe Ave, Savannah, GA 31401"
+    phone: "(912) 555-3012"
+    email: "c.lee@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2017-04-18"
+    products: ["checking", "savings", "auto_loan"]
+    total_relationship_value: 72000
+    assigned_banker: "derek-chang"
+    branch: "savannah"
+
+  - id: "CUST-00031"
+    name: "Deborah Palmer"
+    ssn_last4: "8901"
+    dob: "1973-12-09"
+    address: "1800 Howell Mill Rd NW, Atlanta, GA 30318"
+    phone: "(404) 555-3123"
+    email: "d.palmer@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2013-01-05"
+    products: ["checking", "savings", "cd"]
+    total_relationship_value: 215000
+    assigned_banker: "lisa-park"
+    branch: "midtown-atlanta"
+
+  - id: "CUST-00032"
+    name: "Edward Nakamura"
+    ssn_last4: "2345"
+    dob: "1981-05-14"
+    address: "3000 Peachtree Rd NW, Atlanta, GA 30305"
+    phone: "(404) 555-3234"
+    email: "e.nakamura@email.com"
+    kyc_status: "enhanced"
+    risk_rating: "elevated"
+    relationship_since: "2020-07-22"
+    products: ["checking", "wire_transfer", "commercial_loan"]
+    total_relationship_value: 4500000
+    assigned_banker: "charles-whitfield"
+    branch: "buckhead"
+
+  - id: "CUST-00033"
+    name: "Florence Adams"
+    ssn_last4: "6789"
+    dob: "1956-09-03"
+    address: "520 W College Ave, Decatur, GA 30030"
+    phone: "(404) 555-3345"
+    email: "f.adams@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2001-11-18"
+    products: ["checking", "savings", "cd", "ira", "trust"]
+    total_relationship_value: 1450000
+    assigned_banker: "gregory-simmons"
+    branch: "decatur"
+
+  - id: "CUST-00034"
+    name: "George Sullivan"
+    ssn_last4: "0123"
+    dob: "1977-02-25"
+    address: "1275 Powers Ferry Rd, Marietta, GA 30067"
+    phone: "(770) 555-3456"
+    email: "g.sullivan@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2015-08-30"
+    products: ["checking", "savings", "mortgage"]
+    total_relationship_value: 320000
+    assigned_banker: "nicole-foster"
+    branch: "marietta"
+
+  - id: "CUST-00035"
+    name: "Helen Price"
+    ssn_last4: "4567"
+    dob: "1992-11-17"
+    address: "310 W Broughton St, Savannah, GA 31401"
+    phone: "(912) 555-3567"
+    email: "h.price@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2022-06-10"
+    products: ["checking", "savings"]
+    total_relationship_value: 22000
+    assigned_banker: "derek-chang"
+    branch: "savannah"
+
+  - id: "CUST-00036"
+    name: "Ivan Kozlowski"
+    ssn_last4: "8901"
+    dob: "1964-04-08"
+    address: "955 Spring St NW, Atlanta, GA 30309"
+    phone: "(404) 555-3678"
+    email: "i.kozlowski@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2009-10-12"
+    products: ["checking", "savings", "investment", "cd"]
+    total_relationship_value: 560000
+    assigned_banker: "helen-nakamura"
+    branch: "midtown-atlanta"
+
+  - id: "CUST-00037"
+    name: "Janet Cooper"
+    ssn_last4: "2345"
+    dob: "1988-08-21"
+    address: "2500 Wieuca Rd NE, Atlanta, GA 30305"
+    phone: "(404) 555-3789"
+    email: "j.cooper@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2018-02-14"
+    products: ["checking", "savings", "auto_loan"]
+    total_relationship_value: 58000
+    assigned_banker: "anthony-russo"
+    branch: "buckhead"
+
+  - id: "CUST-00038"
+    name: "Lawrence Mitchell"
+    ssn_last4: "6789"
+    dob: "1970-06-12"
+    address: "145 Clairmont Ave, Decatur, GA 30030"
+    phone: "(404) 555-3890"
+    email: "l.mitchell@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2012-09-20"
+    products: ["checking", "savings", "commercial_loan"]
+    total_relationship_value: 890000
+    assigned_banker: "victoria-campbell"
+    branch: "decatur"
+
+  - id: "CUST-00039"
+    name: "Michelle Warren"
+    ssn_last4: "0123"
+    dob: "1983-01-06"
+    address: "800 Whitlock Ave, Marietta, GA 30064"
+    phone: "(770) 555-3901"
+    email: "m.warren@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2020-03-15"
+    products: ["checking", "savings"]
+    total_relationship_value: 35000
+    assigned_banker: "nicole-foster"
+    branch: "marietta"
+
+  - id: "CUST-00040"
+    name: "Nathan Bradley"
+    ssn_last4: "4567"
+    dob: "1994-10-29"
+    address: "440 MLK Jr Blvd, Savannah, GA 31401"
+    phone: "(912) 555-4012"
+    email: "n.bradley@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2023-01-08"
+    products: ["checking"]
+    total_relationship_value: 6800
+    assigned_banker: "derek-chang"
+    branch: "savannah"
+
+  - id: "CUST-00041"
+    name: "Olivia Zhang"
+    ssn_last4: "8901"
+    dob: "1976-05-23"
+    address: "1201 W Peachtree St NW, Atlanta, GA 30309"
+    phone: "(404) 555-4123"
+    email: "o.zhang@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2011-07-15"
+    products: ["checking", "savings", "cd", "mortgage"]
+    total_relationship_value: 490000
+    assigned_banker: "lisa-park"
+    branch: "midtown-atlanta"
+
+  - id: "CUST-00042"
+    name: "Peachtree Holdings LLC"
+    ssn_last4: ""
+    dob: ""
+    address: "3340 Peachtree Rd NE Ste 1800, Atlanta, GA 30326"
+    phone: "(404) 555-4234"
+    email: "finance@peachtreeholdings.com"
+    kyc_status: "verified"
+    risk_rating: "elevated"
+    relationship_since: "2015-09-01"
+    products: ["commercial_checking", "commercial_loan", "wire_transfer"]
+    total_relationship_value: 8200000
+    assigned_banker: "victoria-campbell"
+    branch: "buckhead"
+
+  - id: "CUST-00043"
+    name: "Southeast Medical Group"
+    ssn_last4: ""
+    dob: ""
+    address: "950 E Ponce de Leon Ave, Decatur, GA 30030"
+    phone: "(404) 555-4345"
+    email: "accounting@semg.org"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2017-03-10"
+    products: ["commercial_checking", "payroll", "commercial_loan"]
+    total_relationship_value: 3100000
+    assigned_banker: "richard-abrams"
+    branch: "decatur"
+
+  - id: "CUST-00044"
+    name: "Savannah Hospitality Group"
+    ssn_last4: ""
+    dob: ""
+    address: "100 E Bay St, Savannah, GA 31401"
+    phone: "(912) 555-4456"
+    email: "cfo@savannahhg.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2014-06-20"
+    products: ["commercial_checking", "line_of_credit", "merchant_services"]
+    total_relationship_value: 2400000
+    assigned_banker: "diane-morales"
+    branch: "savannah"
+
+  - id: "CUST-00045"
+    name: "Marietta Manufacturing Inc"
+    ssn_last4: ""
+    dob: ""
+    address: "2000 South Cobb Dr, Marietta, GA 30060"
+    phone: "(770) 555-4567"
+    email: "treasury@mariettamfg.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2010-01-15"
+    products: ["commercial_checking", "equipment_loan", "payroll"]
+    total_relationship_value: 5600000
+    assigned_banker: "jonathan-blake"
+    branch: "marietta"
+
+  - id: "CUST-00046"
+    name: "Dmitri Volkov"
+    ssn_last4: "3456"
+    dob: "1975-11-08"
+    address: "1600 Northside Dr NW, Atlanta, GA 30318"
+    phone: "(404) 555-4678"
+    email: "d.volkov@email.com"
+    kyc_status: "enhanced"
+    risk_rating: "high"
+    relationship_since: "2022-08-10"
+    products: ["checking", "wire_transfer"]
+    total_relationship_value: 950000
+    assigned_banker: "charles-whitfield"
+    branch: "buckhead"
+
+  - id: "CUST-00047"
+    name: "Ruby Jean Henderson"
+    ssn_last4: "7890"
+    dob: "1950-03-17"
+    address: "1800 Ponce de Leon Ave NE, Atlanta, GA 30307"
+    phone: "(404) 555-4789"
+    email: "rj.henderson@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "1998-06-01"
+    products: ["checking", "savings", "cd", "trust"]
+    total_relationship_value: 2100000
+    assigned_banker: "margaret-leung"
+    branch: "midtown-atlanta"
+
+  - id: "CUST-00048"
+    name: "Atlanta Dental Associates"
+    ssn_last4: ""
+    dob: ""
+    address: "2050 Lawrenceville Hwy, Decatur, GA 30033"
+    phone: "(404) 555-4890"
+    email: "office@atldental.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2019-04-15"
+    products: ["commercial_checking", "sba_loan", "payroll"]
+    total_relationship_value: 750000
+    assigned_banker: "richard-abrams"
+    branch: "decatur"
+
+  - id: "CUST-00049"
+    name: "Thomas Bennett"
+    ssn_last4: "1234"
+    dob: "1981-07-14"
+    address: "400 W Paces Ferry Rd NW, Atlanta, GA 30305"
+    phone: "(404) 555-4901"
+    email: "t.bennett@email.com"
+    kyc_status: "verified"
+    risk_rating: "low"
+    relationship_since: "2016-02-28"
+    products: ["checking", "savings", "investment", "mortgage"]
+    total_relationship_value: 920000
+    assigned_banker: "helen-nakamura"
+    branch: "buckhead"
+
+  - id: "CUST-00050"
+    name: "Sharon Williams"
+    ssn_last4: "5678"
+    dob: "1967-09-22"
+    address: "730 Whitehall St SW, Atlanta, GA 30310"
+    phone: "(404) 555-5012"
+    email: "s.williams@email.com"
+    kyc_status: "verified"
+    risk_rating: "standard"
+    relationship_since: "2013-11-10"
+    products: ["checking", "savings", "personal_loan"]
+    total_relationship_value: 55000
+    assigned_banker: "lisa-park"
+    branch: "midtown-atlanta"

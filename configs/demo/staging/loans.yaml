@@ -1,0 +1,674 @@
+# Synthetic loan portfolio for the Meridian Regional Bank demo.
+# 50 representative loans; seed.go generates 150 more programmatically.
+loans:
+  # --- Commercial loans (15) ---
+  - id: "LOAN-C-0001"
+    borrower_id: "CUST-00042"
+    type: "commercial"
+    original_amount: 2500000
+    current_balance: 2180000
+    rate: 6.75
+    term_months: 120
+    status: "current"
+    risk_grade: "B+"
+    officer: "victoria-campbell"
+    collateral: "Commercial real estate — 3340 Peachtree Rd NE"
+    next_payment: "2026-05-01"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0002"
+    borrower_id: "CUST-00043"
+    type: "commercial"
+    original_amount: 1800000
+    current_balance: 1540000
+    rate: 6.50
+    term_months: 84
+    status: "current"
+    risk_grade: "A"
+    officer: "richard-abrams"
+    collateral: "Medical equipment and accounts receivable"
+    next_payment: "2026-05-15"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0003"
+    borrower_id: "CUST-00044"
+    type: "commercial"
+    original_amount: 3200000
+    current_balance: 2950000
+    rate: 7.00
+    term_months: 60
+    status: "current"
+    risk_grade: "B"
+    officer: "diane-morales"
+    collateral: "Hotel property — 100 E Bay St, Savannah"
+    next_payment: "2026-05-01"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0004"
+    borrower_id: "CUST-00045"
+    type: "commercial"
+    original_amount: 4100000
+    current_balance: 3200000
+    rate: 6.25
+    term_months: 120
+    status: "current"
+    risk_grade: "A-"
+    officer: "jonathan-blake"
+    collateral: "Manufacturing equipment and inventory"
+    next_payment: "2026-05-01"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0005"
+    borrower_id: "CUST-00038"
+    type: "commercial"
+    original_amount: 950000
+    current_balance: 720000
+    rate: 7.25
+    term_months: 60
+    status: "current"
+    risk_grade: "B+"
+    officer: "victoria-campbell"
+    collateral: "Retail storefront and inventory"
+    next_payment: "2026-05-15"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0006"
+    borrower_id: "CUST-00032"
+    type: "commercial"
+    original_amount: 5000000
+    current_balance: 4800000
+    rate: 7.50
+    term_months: 84
+    status: "watchlist"
+    risk_grade: "C+"
+    officer: "richard-abrams"
+    collateral: "Mixed-use development — Decatur"
+    next_payment: "2026-05-01"
+    covenant_status: "breach_waived"
+
+  - id: "LOAN-C-0007"
+    borrower_id: "CUST-00042"
+    type: "commercial"
+    original_amount: 1200000
+    current_balance: 950000
+    rate: 6.50
+    term_months: 60
+    status: "current"
+    risk_grade: "B+"
+    officer: "diane-morales"
+    collateral: "Office equipment and tenant improvements"
+    next_payment: "2026-05-15"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0008"
+    borrower_id: "CUST-00048"
+    type: "commercial"
+    original_amount: 600000
+    current_balance: 480000
+    rate: 6.75
+    term_months: 84
+    status: "current"
+    risk_grade: "A-"
+    officer: "jonathan-blake"
+    collateral: "Dental equipment"
+    next_payment: "2026-05-01"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0009"
+    borrower_id: "CUST-00044"
+    type: "commercial"
+    original_amount: 800000
+    current_balance: 800000
+    rate: 7.25
+    term_months: 36
+    status: "current"
+    risk_grade: "B"
+    officer: "victoria-campbell"
+    collateral: "Renovation project — Savannah hotel"
+    next_payment: "2026-05-15"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0010"
+    borrower_id: "CUST-00045"
+    type: "commercial"
+    original_amount: 2200000
+    current_balance: 1800000
+    rate: 6.50
+    term_months: 120
+    status: "current"
+    risk_grade: "A-"
+    officer: "richard-abrams"
+    collateral: "Warehouse facility — Marietta"
+    next_payment: "2026-05-01"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0011"
+    borrower_id: "CUST-00013"
+    type: "commercial"
+    original_amount: 3500000
+    current_balance: 3500000
+    rate: 8.00
+    term_months: 60
+    status: "watchlist"
+    risk_grade: "C"
+    officer: "diane-morales"
+    collateral: "Import/export business assets"
+    next_payment: "2026-05-15"
+    covenant_status: "under_review"
+
+  - id: "LOAN-C-0012"
+    borrower_id: "CUST-00042"
+    type: "commercial"
+    original_amount: 1500000
+    current_balance: 1200000
+    rate: 6.75
+    term_months: 84
+    status: "current"
+    risk_grade: "B+"
+    officer: "jonathan-blake"
+    collateral: "Office condo — Buckhead"
+    next_payment: "2026-05-01"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0013"
+    borrower_id: "CUST-00043"
+    type: "commercial"
+    original_amount: 400000
+    current_balance: 320000
+    rate: 6.50
+    term_months: 48
+    status: "current"
+    risk_grade: "A"
+    officer: "victoria-campbell"
+    collateral: "Medical imaging equipment"
+    next_payment: "2026-05-15"
+    covenant_status: "compliant"
+
+  - id: "LOAN-C-0014"
+    borrower_id: "CUST-00006"
+    type: "commercial"
+    original_amount: 2000000
+    current_balance: 1950000
+    rate: 7.75
+    term_months: 60
+    status: "substandard"
+    risk_grade: "D"
+    officer: "richard-abrams"
+    collateral: "Personal guarantee only"
+    next_payment: "2026-04-15"
+    covenant_status: "breach"
+
+  - id: "LOAN-C-0015"
+    borrower_id: "CUST-00044"
+    type: "commercial"
+    original_amount: 1100000
+    current_balance: 900000
+    rate: 6.75
+    term_months: 60
+    status: "current"
+    risk_grade: "B"
+    officer: "diane-morales"
+    collateral: "Restaurant equipment and lease assignment"
+    next_payment: "2026-05-01"
+    covenant_status: "compliant"
+
+  # --- Mortgages (20) ---
+  - id: "LOAN-M-0001"
+    borrower_id: "CUST-00002"
+    type: "mortgage"
+    original_amount: 650000
+    current_balance: 420000
+    rate: 3.25
+    term_months: 360
+    status: "current"
+    risk_grade: "A+"
+    officer: "richard-abrams"
+    collateral: "3401 Piedmont Rd NE, Atlanta, GA 30305"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0002"
+    borrower_id: "CUST-00010"
+    type: "mortgage"
+    original_amount: 285000
+    current_balance: 248000
+    rate: 4.50
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "diane-morales"
+    collateral: "315 W Broughton St, Savannah, GA 31401"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0003"
+    borrower_id: "CUST-00015"
+    type: "mortgage"
+    original_amount: 380000
+    current_balance: 310000
+    rate: 3.75
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "jonathan-blake"
+    collateral: "231 E Liberty St, Savannah, GA 31401"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0004"
+    borrower_id: "CUST-00021"
+    type: "mortgage"
+    original_amount: 520000
+    current_balance: 385000
+    rate: 3.50
+    term_months: 360
+    status: "current"
+    risk_grade: "A+"
+    officer: "victoria-campbell"
+    collateral: "2140 Peachtree Rd NW, Atlanta, GA 30309"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0005"
+    borrower_id: "CUST-00025"
+    type: "mortgage"
+    original_amount: 310000
+    current_balance: 265000
+    rate: 4.25
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "richard-abrams"
+    collateral: "118 E Congress St, Savannah, GA 31401"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0006"
+    borrower_id: "CUST-00034"
+    type: "mortgage"
+    original_amount: 290000
+    current_balance: 240000
+    rate: 4.00
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "diane-morales"
+    collateral: "1275 Powers Ferry Rd, Marietta, GA 30067"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0007"
+    borrower_id: "CUST-00041"
+    type: "mortgage"
+    original_amount: 410000
+    current_balance: 340000
+    rate: 3.875
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "jonathan-blake"
+    collateral: "1201 W Peachtree St NW, Atlanta, GA 30309"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0008"
+    borrower_id: "CUST-00049"
+    type: "mortgage"
+    original_amount: 580000
+    current_balance: 495000
+    rate: 4.75
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "victoria-campbell"
+    collateral: "400 W Paces Ferry Rd NW, Atlanta, GA 30305"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0009"
+    borrower_id: "CUST-00001"
+    type: "mortgage"
+    original_amount: 275000
+    current_balance: 180000
+    rate: 3.25
+    term_months: 360
+    status: "current"
+    risk_grade: "A+"
+    officer: "richard-abrams"
+    collateral: "1247 Peachtree Rd NE, Atlanta, GA 30309"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0010"
+    borrower_id: "CUST-00007"
+    type: "mortgage"
+    original_amount: 450000
+    current_balance: 360000
+    rate: 3.50
+    term_months: 360
+    status: "current"
+    risk_grade: "A+"
+    officer: "diane-morales"
+    collateral: "512 Abernathy Rd NE, Atlanta, GA 30328"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0011"
+    borrower_id: "CUST-00009"
+    type: "mortgage"
+    original_amount: 340000
+    current_balance: 125000
+    rate: 3.125
+    term_months: 360
+    status: "current"
+    risk_grade: "A+"
+    officer: "jonathan-blake"
+    collateral: "2200 Roswell Rd, Marietta, GA 30062"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0012"
+    borrower_id: "CUST-00011"
+    type: "mortgage"
+    original_amount: 390000
+    current_balance: 320000
+    rate: 4.125
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "victoria-campbell"
+    collateral: "4400 Ashford Dunwoody Rd, Atlanta, GA 30346"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0013"
+    borrower_id: "CUST-00019"
+    type: "mortgage"
+    original_amount: 260000
+    current_balance: 170000
+    rate: 3.375
+    term_months: 360
+    status: "current"
+    risk_grade: "A+"
+    officer: "richard-abrams"
+    collateral: "1450 Ernest W Barrett Pkwy, Marietta, GA 30066"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0014"
+    borrower_id: "CUST-00023"
+    type: "mortgage"
+    original_amount: 420000
+    current_balance: 290000
+    rate: 3.25
+    term_months: 360
+    status: "current"
+    risk_grade: "A+"
+    officer: "diane-morales"
+    collateral: "145 Sycamore St, Decatur, GA 30030"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0015"
+    borrower_id: "CUST-00029"
+    type: "mortgage"
+    original_amount: 475000
+    current_balance: 210000
+    rate: 3.00
+    term_months: 360
+    status: "current"
+    risk_grade: "A+"
+    officer: "jonathan-blake"
+    collateral: "550 Powder Springs St, Marietta, GA 30064"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0016"
+    borrower_id: "CUST-00031"
+    type: "mortgage"
+    original_amount: 355000
+    current_balance: 285000
+    rate: 3.625
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "victoria-campbell"
+    collateral: "1800 Howell Mill Rd NW, Atlanta, GA 30318"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0017"
+    borrower_id: "CUST-00036"
+    type: "mortgage"
+    original_amount: 330000
+    current_balance: 240000
+    rate: 3.50
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "richard-abrams"
+    collateral: "955 Spring St NW, Atlanta, GA 30309"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0018"
+    borrower_id: "CUST-00050"
+    type: "mortgage"
+    original_amount: 195000
+    current_balance: 148000
+    rate: 4.25
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "diane-morales"
+    collateral: "730 Whitehall St SW, Atlanta, GA 30310"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0019"
+    borrower_id: "CUST-00003"
+    type: "mortgage"
+    original_amount: 225000
+    current_balance: 190000
+    rate: 4.50
+    term_months: 360
+    status: "current"
+    risk_grade: "A"
+    officer: "jonathan-blake"
+    collateral: "245 E Ponce de Leon Ave, Decatur, GA 30030"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-M-0020"
+    borrower_id: "CUST-00030"
+    type: "mortgage"
+    original_amount: 265000
+    current_balance: 235000
+    rate: 5.25
+    term_months: 360
+    status: "30_days_past_due"
+    risk_grade: "B-"
+    officer: "victoria-campbell"
+    collateral: "201 W Oglethorpe Ave, Savannah, GA 31401"
+    next_payment: "2026-04-01"
+
+  # --- Auto loans (10) ---
+  - id: "LOAN-A-0001"
+    borrower_id: "CUST-00004"
+    type: "auto"
+    original_amount: 42000
+    current_balance: 28000
+    rate: 5.25
+    term_months: 72
+    status: "current"
+    risk_grade: "A"
+    officer: "nathan-pierce"
+    collateral: "2023 Toyota Camry VIN:4T1BK3DB8PU"
+    next_payment: "2026-05-15"
+
+  - id: "LOAN-A-0002"
+    borrower_id: "CUST-00014"
+    type: "auto"
+    original_amount: 35000
+    current_balance: 22000
+    rate: 5.50
+    term_months: 60
+    status: "current"
+    risk_grade: "A"
+    officer: "nathan-pierce"
+    collateral: "2022 Honda Accord VIN:1HGCV2F3XN"
+    next_payment: "2026-05-15"
+
+  - id: "LOAN-A-0003"
+    borrower_id: "CUST-00022"
+    type: "auto"
+    original_amount: 38000
+    current_balance: 32000
+    rate: 5.75
+    term_months: 72
+    status: "current"
+    risk_grade: "A-"
+    officer: "nathan-pierce"
+    collateral: "2024 Ford F-150 VIN:1FTEW1EP5R"
+    next_payment: "2026-05-15"
+
+  - id: "LOAN-A-0004"
+    borrower_id: "CUST-00030"
+    type: "auto"
+    original_amount: 28000
+    current_balance: 24000
+    rate: 6.00
+    term_months: 60
+    status: "current"
+    risk_grade: "B+"
+    officer: "nathan-pierce"
+    collateral: "2023 Hyundai Tucson VIN:5NMS3DAJ9P"
+    next_payment: "2026-05-15"
+
+  - id: "LOAN-A-0005"
+    borrower_id: "CUST-00037"
+    type: "auto"
+    original_amount: 45000
+    current_balance: 40000
+    rate: 5.00
+    term_months: 72
+    status: "current"
+    risk_grade: "A"
+    officer: "nathan-pierce"
+    collateral: "2025 BMW X3 VIN:5UX53DP05R"
+    next_payment: "2026-05-15"
+
+  - id: "LOAN-A-0006"
+    borrower_id: "CUST-00008"
+    type: "auto"
+    original_amount: 25000
+    current_balance: 18000
+    rate: 6.25
+    term_months: 60
+    status: "current"
+    risk_grade: "B+"
+    officer: "nathan-pierce"
+    collateral: "2022 Nissan Altima VIN:1N4BL4CW4N"
+    next_payment: "2026-05-15"
+
+  - id: "LOAN-A-0007"
+    borrower_id: "CUST-00016"
+    type: "auto"
+    original_amount: 32000
+    current_balance: 30000
+    rate: 5.50
+    term_months: 72
+    status: "current"
+    risk_grade: "A-"
+    officer: "nathan-pierce"
+    collateral: "2025 Chevrolet Equinox VIN:3GNAXUEV5R"
+    next_payment: "2026-05-15"
+
+  - id: "LOAN-A-0008"
+    borrower_id: "CUST-00020"
+    type: "auto"
+    original_amount: 22000
+    current_balance: 20000
+    rate: 6.50
+    term_months: 60
+    status: "current"
+    risk_grade: "B"
+    officer: "nathan-pierce"
+    collateral: "2024 Kia Sportage VIN:KNDPM3AC5R"
+    next_payment: "2026-05-15"
+
+  - id: "LOAN-A-0009"
+    borrower_id: "CUST-00028"
+    type: "auto"
+    original_amount: 30000
+    current_balance: 26000
+    rate: 5.75
+    term_months: 72
+    status: "current"
+    risk_grade: "A-"
+    officer: "nathan-pierce"
+    collateral: "2024 Subaru Outback VIN:4S4BTAPC5R"
+    next_payment: "2026-05-15"
+
+  - id: "LOAN-A-0010"
+    borrower_id: "CUST-00040"
+    type: "auto"
+    original_amount: 26000
+    current_balance: 25000
+    rate: 6.75
+    term_months: 60
+    status: "current"
+    risk_grade: "B"
+    officer: "nathan-pierce"
+    collateral: "2025 Mazda CX-5 VIN:JM3KFADM5R"
+    next_payment: "2026-05-15"
+
+  # --- Personal loans (3) ---
+  - id: "LOAN-P-0001"
+    borrower_id: "CUST-00005"
+    type: "personal"
+    original_amount: 15000
+    current_balance: 9800
+    rate: 8.50
+    term_months: 48
+    status: "current"
+    risk_grade: "B+"
+    officer: "lisa-park"
+    collateral: "Unsecured"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-P-0002"
+    borrower_id: "CUST-00018"
+    type: "personal"
+    original_amount: 10000
+    current_balance: 7200
+    rate: 9.00
+    term_months: 36
+    status: "current"
+    risk_grade: "B"
+    officer: "anthony-russo"
+    collateral: "Unsecured"
+    next_payment: "2026-05-01"
+
+  - id: "LOAN-P-0003"
+    borrower_id: "CUST-00028"
+    type: "personal"
+    original_amount: 20000
+    current_balance: 16500
+    rate: 8.25
+    term_months: 60
+    status: "current"
+    risk_grade: "B+"
+    officer: "derek-chang"
+    collateral: "Unsecured"
+    next_payment: "2026-05-01"
+
+  # --- SBA loans (2) ---
+  - id: "LOAN-S-0001"
+    borrower_id: "CUST-00012"
+    type: "sba"
+    original_amount: 350000
+    current_balance: 280000
+    rate: 5.50
+    term_months: 120
+    status: "current"
+    risk_grade: "A-"
+    officer: "jonathan-blake"
+    collateral: "Business assets — Okafor Enterprises"
+    next_payment: "2026-05-01"
+    covenant_status: "compliant"
+
+  - id: "LOAN-S-0002"
+    borrower_id: "CUST-00048"
+    type: "sba"
+    original_amount: 500000
+    current_balance: 420000
+    rate: 5.75
+    term_months: 120
+    status: "current"
+    risk_grade: "A-"
+    officer: "richard-abrams"
+    collateral: "Dental practice assets and equipment"
+    next_payment: "2026-05-01"
+    covenant_status: "compliant"

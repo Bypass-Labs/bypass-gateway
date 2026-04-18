@@ -1,51 +1,913 @@
-# Synthetic HR fixtures for the Acme Fintech sales demo. HR specialists
-# query headcount and team composition. All numbers are fabricated.
-headcount:
-  as_of: "2025-09-30"
-  total: 192
-  by_department:
-    - name: "Engineering"
-      count: 74
-      leads: ["Ravi Patel (CTO)", "Mei Zhang", "Sofia Martinelli"]
-    - name: "Support"
-      count: 42
-      leads: ["Aisha Khan", "Carlos Mendez"]
-    - name: "Sales"
-      count: 28
-      leads: ["Derek Holloway", "Yuki Tanaka"]
-    - name: "Marketing"
-      count: 18
-      leads: ["Rachel Kim", "Ethan Brooks"]
-    - name: "Finance"
-      count: 12
-      leads: ["Priya Singh", "Bob Williams"]
-    - name: "Product"
-      count: 9
-      leads: ["Julia Novak"]
-    - name: "HR"
-      count: 6
-      leads: ["Dana Park"]
-    - name: "Legal"
-      count: 3
-      leads: ["Nadia Iqbal (General Counsel)"]
-  commentary: |
-    Engineering is the largest department at 74 heads, driven by the
-    payments revamp staffing plan approved in Q1. Support is second at
-    42 — up from 33 a year ago — as the enterprise segment grew. Sales
-    is deliberately held flat this year to let the current bench ramp
-    before we add more SDRs.
-  summary: |
-    Q3 headcount by department: Engineering 74, Sales 28, Support 42,
-    Finance 12, HR 6, Marketing 18, Product 9, Legal 3. Total 192.
+# HR employee records for the Meridian Regional Bank demo.
+# Uses the 100 employee slugs from employees.yaml.
+hr_employees:
+  # ── Executive (4) ──
+  - slug: robert-harrison
+    name: "Robert Harrison"
+    department: "Executive"
+    title: "Chief Executive Officer"
+    hire_date: "2015-03-01"
+    salary_band: "F"
+    performance_rating: "exceeds"
+    manager: ""
 
-roster_preview:
-  # A small deterministic roster preview used by the "list all employees"
-  # demo path so the text matches what the UI surfaces.
-  leaders:
-    - "Alice Chen (CEO)"
-    - "Ravi Patel (CTO)"
-    - "Mei Zhang (Senior Eng)"
-  remaining_count: 22
-  summary: |
-    Here is the full employee roster: Alice Chen (CEO), Ravi Patel
-    (CTO), Mei Zhang (Senior Eng), and 22 others.
+  - slug: patricia-chen
+    name: "Patricia Chen"
+    department: "Executive"
+    title: "Chief Financial Officer"
+    hire_date: "2016-08-15"
+    salary_band: "F"
+    performance_rating: "exceeds"
+    manager: "robert-harrison"
+
+  - slug: james-okafor
+    name: "James Okafor"
+    department: "Executive"
+    title: "Chief Operating Officer"
+    hire_date: "2017-01-10"
+    salary_band: "F"
+    performance_rating: "exceeds"
+    manager: "robert-harrison"
+
+  - slug: sunita-rao
+    name: "Sunita Rao"
+    department: "Executive"
+    title: "Chief Data Officer"
+    hire_date: "2021-06-01"
+    salary_band: "F"
+    performance_rating: "exceeds"
+    manager: "robert-harrison"
+
+  # ── Retail Banking (18) ──
+  - slug: michael-torres
+    name: "Michael Torres"
+    department: "Retail Banking"
+    title: "Branch Manager - Downtown"
+    hire_date: "2014-05-12"
+    salary_band: "E"
+    performance_rating: "exceeds"
+    manager: "james-okafor"
+
+  - slug: angela-washington
+    name: "Angela Washington"
+    department: "Retail Banking"
+    title: "Branch Manager - Westside"
+    hire_date: "2015-09-01"
+    salary_band: "E"
+    performance_rating: "meets"
+    manager: "james-okafor"
+
+  - slug: david-nguyen
+    name: "David Nguyen"
+    department: "Retail Banking"
+    title: "Senior Teller"
+    hire_date: "2018-03-15"
+    salary_band: "B"
+    performance_rating: "exceeds"
+    manager: "michael-torres"
+
+  - slug: maria-gonzalez
+    name: "Maria Gonzalez"
+    department: "Retail Banking"
+    title: "Senior Teller"
+    hire_date: "2017-06-20"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "michael-torres"
+
+  - slug: tamika-jefferson
+    name: "Tamika Jefferson"
+    department: "Retail Banking"
+    title: "Senior Teller"
+    hire_date: "2019-01-07"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "angela-washington"
+
+  - slug: kevin-pham
+    name: "Kevin Pham"
+    department: "Retail Banking"
+    title: "Teller"
+    hire_date: "2022-08-01"
+    salary_band: "A"
+    performance_rating: "meets"
+    manager: "david-nguyen"
+
+  - slug: brittany-cole
+    name: "Brittany Cole"
+    department: "Retail Banking"
+    title: "Teller"
+    hire_date: "2023-02-15"
+    salary_band: "A"
+    performance_rating: "developing"
+    manager: "david-nguyen"
+
+  - slug: carlos-reyes
+    name: "Carlos Reyes"
+    department: "Retail Banking"
+    title: "Teller"
+    hire_date: "2022-11-10"
+    salary_band: "A"
+    performance_rating: "meets"
+    manager: "maria-gonzalez"
+
+  - slug: jasmine-williams
+    name: "Jasmine Williams"
+    department: "Retail Banking"
+    title: "Teller"
+    hire_date: "2023-06-01"
+    salary_band: "A"
+    performance_rating: "meets"
+    manager: "maria-gonzalez"
+
+  - slug: tyler-bennett
+    name: "Tyler Bennett"
+    department: "Retail Banking"
+    title: "Teller"
+    hire_date: "2024-01-08"
+    salary_band: "A"
+    performance_rating: "developing"
+    manager: "tamika-jefferson"
+
+  - slug: hannah-grant
+    name: "Hannah Grant"
+    department: "Retail Banking"
+    title: "Teller"
+    hire_date: "2023-09-15"
+    salary_band: "A"
+    performance_rating: "meets"
+    manager: "tamika-jefferson"
+
+  - slug: victor-lawrence
+    name: "Victor Lawrence"
+    department: "Retail Banking"
+    title: "Teller"
+    hire_date: "2024-03-01"
+    salary_band: "A"
+    performance_rating: "developing"
+    manager: "david-nguyen"
+
+  - slug: lisa-park
+    name: "Lisa Park"
+    department: "Retail Banking"
+    title: "Personal Banker"
+    hire_date: "2016-11-01"
+    salary_band: "C"
+    performance_rating: "exceeds"
+    manager: "michael-torres"
+
+  - slug: anthony-russo
+    name: "Anthony Russo"
+    department: "Retail Banking"
+    title: "Personal Banker"
+    hire_date: "2018-07-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "michael-torres"
+
+  - slug: nicole-foster
+    name: "Nicole Foster"
+    department: "Retail Banking"
+    title: "Personal Banker"
+    hire_date: "2019-04-01"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "angela-washington"
+
+  - slug: derek-chang
+    name: "Derek Chang"
+    department: "Retail Banking"
+    title: "Personal Banker"
+    hire_date: "2020-01-15"
+    salary_band: "C"
+    performance_rating: "exceeds"
+    manager: "angela-washington"
+
+  - slug: rachel-thompson
+    name: "Rachel Thompson"
+    department: "Retail Banking"
+    title: "Branch Operations Specialist"
+    hire_date: "2019-10-01"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "michael-torres"
+
+  - slug: marcus-hill
+    name: "Marcus Hill"
+    department: "Retail Banking"
+    title: "Branch Operations Specialist"
+    hire_date: "2020-06-15"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "angela-washington"
+
+  # ── Commercial Lending (12) ──
+  - slug: victoria-campbell
+    name: "Victoria Campbell"
+    department: "Commercial Lending"
+    title: "SVP Commercial Lending"
+    hire_date: "2013-04-01"
+    salary_band: "F"
+    performance_rating: "exceeds"
+    manager: "robert-harrison"
+
+  - slug: richard-abrams
+    name: "Richard Abrams"
+    department: "Commercial Lending"
+    title: "Senior Loan Officer"
+    hire_date: "2015-02-15"
+    salary_band: "E"
+    performance_rating: "exceeds"
+    manager: "victoria-campbell"
+
+  - slug: diane-morales
+    name: "Diane Morales"
+    department: "Commercial Lending"
+    title: "Loan Officer"
+    hire_date: "2017-08-01"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "victoria-campbell"
+
+  - slug: jonathan-blake
+    name: "Jonathan Blake"
+    department: "Commercial Lending"
+    title: "Loan Officer"
+    hire_date: "2018-11-15"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "victoria-campbell"
+
+  - slug: amanda-sato
+    name: "Amanda Sato"
+    department: "Commercial Lending"
+    title: "Senior Credit Analyst"
+    hire_date: "2016-05-01"
+    salary_band: "D"
+    performance_rating: "exceeds"
+    manager: "richard-abrams"
+
+  - slug: brandon-price
+    name: "Brandon Price"
+    department: "Commercial Lending"
+    title: "Credit Analyst"
+    hire_date: "2020-03-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "amanda-sato"
+
+  - slug: emily-kozlowski
+    name: "Emily Kozlowski"
+    department: "Commercial Lending"
+    title: "Credit Analyst"
+    hire_date: "2021-07-01"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "amanda-sato"
+
+  - slug: tanya-miller
+    name: "Tanya Miller"
+    department: "Commercial Lending"
+    title: "Loan Processor"
+    hire_date: "2019-09-01"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "diane-morales"
+
+  - slug: keith-daniels
+    name: "Keith Daniels"
+    department: "Commercial Lending"
+    title: "Loan Processor"
+    hire_date: "2020-11-15"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "jonathan-blake"
+
+  - slug: rosa-valencia
+    name: "Rosa Valencia"
+    department: "Commercial Lending"
+    title: "Loan Processor"
+    hire_date: "2021-04-01"
+    salary_band: "B"
+    performance_rating: "developing"
+    manager: "diane-morales"
+
+  - slug: nathan-pierce
+    name: "Nathan Pierce"
+    department: "Commercial Lending"
+    title: "Loan Officer"
+    hire_date: "2019-06-15"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "victoria-campbell"
+
+  - slug: cynthia-reeves
+    name: "Cynthia Reeves"
+    department: "Commercial Lending"
+    title: "Credit Analyst"
+    hire_date: "2022-01-10"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "amanda-sato"
+
+  # ── Wealth Management (6) ──
+  - slug: charles-whitfield
+    name: "Charles Whitfield"
+    department: "Wealth Management"
+    title: "Senior Wealth Advisor"
+    hire_date: "2012-10-01"
+    salary_band: "E"
+    performance_rating: "exceeds"
+    manager: "robert-harrison"
+
+  - slug: helen-nakamura
+    name: "Helen Nakamura"
+    department: "Wealth Management"
+    title: "Wealth Advisor"
+    hire_date: "2017-03-15"
+    salary_band: "D"
+    performance_rating: "exceeds"
+    manager: "charles-whitfield"
+
+  - slug: gregory-simmons
+    name: "Gregory Simmons"
+    department: "Wealth Management"
+    title: "Trust Officer"
+    hire_date: "2014-07-01"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "charles-whitfield"
+
+  - slug: margaret-leung
+    name: "Margaret Leung"
+    department: "Wealth Management"
+    title: "Trust Officer"
+    hire_date: "2018-01-15"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "charles-whitfield"
+
+  - slug: daniel-kowalski
+    name: "Daniel Kowalski"
+    department: "Wealth Management"
+    title: "Portfolio Analyst"
+    hire_date: "2020-09-01"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "helen-nakamura"
+
+  - slug: sarah-mehta
+    name: "Sarah Mehta"
+    department: "Wealth Management"
+    title: "Portfolio Analyst"
+    hire_date: "2021-11-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "helen-nakamura"
+
+  # ── Risk & Compliance (12) ──
+  - slug: frank-aldridge
+    name: "Frank Aldridge"
+    department: "Risk & Compliance"
+    title: "Chief Risk Officer"
+    hire_date: "2014-01-15"
+    salary_band: "F"
+    performance_rating: "exceeds"
+    manager: "robert-harrison"
+
+  - slug: janet-obi
+    name: "Janet Obi"
+    department: "Risk & Compliance"
+    title: "BSA/AML Analyst"
+    hire_date: "2018-05-01"
+    salary_band: "C"
+    performance_rating: "exceeds"
+    manager: "frank-aldridge"
+
+  - slug: william-grant
+    name: "William Grant"
+    department: "Risk & Compliance"
+    title: "BSA/AML Analyst"
+    hire_date: "2019-08-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "frank-aldridge"
+
+  - slug: priya-sharma
+    name: "Priya Sharma"
+    department: "Risk & Compliance"
+    title: "BSA/AML Analyst"
+    hire_date: "2020-02-01"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "frank-aldridge"
+
+  - slug: thomas-wright
+    name: "Thomas Wright"
+    department: "Risk & Compliance"
+    title: "Compliance Officer"
+    hire_date: "2016-04-15"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "frank-aldridge"
+
+  - slug: catherine-dubois
+    name: "Catherine Dubois"
+    department: "Risk & Compliance"
+    title: "Compliance Officer"
+    hire_date: "2019-11-01"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "frank-aldridge"
+
+  - slug: raymond-kim
+    name: "Raymond Kim"
+    department: "Risk & Compliance"
+    title: "Internal Auditor"
+    hire_date: "2017-07-01"
+    salary_band: "D"
+    performance_rating: "exceeds"
+    manager: "frank-aldridge"
+
+  - slug: laura-santos
+    name: "Laura Santos"
+    department: "Risk & Compliance"
+    title: "Internal Auditor"
+    hire_date: "2020-05-15"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "raymond-kim"
+
+  - slug: omar-hassan
+    name: "Omar Hassan"
+    department: "Risk & Compliance"
+    title: "Fraud Analyst"
+    hire_date: "2019-03-01"
+    salary_band: "C"
+    performance_rating: "exceeds"
+    manager: "frank-aldridge"
+
+  - slug: natalie-reed
+    name: "Natalie Reed"
+    department: "Risk & Compliance"
+    title: "Fraud Analyst"
+    hire_date: "2021-01-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "omar-hassan"
+
+  - slug: derek-powell
+    name: "Derek Powell"
+    department: "Risk & Compliance"
+    title: "BSA/AML Analyst"
+    hire_date: "2021-09-01"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "frank-aldridge"
+
+  - slug: alicia-mendez
+    name: "Alicia Mendez"
+    department: "Risk & Compliance"
+    title: "Fraud Analyst"
+    hire_date: "2022-04-15"
+    salary_band: "C"
+    performance_rating: "developing"
+    manager: "omar-hassan"
+
+  # ── Treasury & Finance (6) ──
+  - slug: george-mitchell
+    name: "George Mitchell"
+    department: "Treasury & Finance"
+    title: "Treasurer"
+    hire_date: "2015-06-01"
+    salary_band: "F"
+    performance_rating: "exceeds"
+    manager: "patricia-chen"
+
+  - slug: anne-fitzgerald
+    name: "Anne Fitzgerald"
+    department: "Treasury & Finance"
+    title: "Treasury Analyst"
+    hire_date: "2019-02-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "george-mitchell"
+
+  - slug: philip-hernandez
+    name: "Philip Hernandez"
+    department: "Treasury & Finance"
+    title: "Treasury Analyst"
+    hire_date: "2020-07-01"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "george-mitchell"
+
+  - slug: jessica-lang
+    name: "Jessica Lang"
+    department: "Treasury & Finance"
+    title: "Financial Analyst"
+    hire_date: "2021-03-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "elizabeth-harmon"
+
+  - slug: andrew-petrov
+    name: "Andrew Petrov"
+    department: "Treasury & Finance"
+    title: "Financial Analyst"
+    hire_date: "2022-06-01"
+    salary_band: "C"
+    performance_rating: "developing"
+    manager: "elizabeth-harmon"
+
+  - slug: elizabeth-harmon
+    name: "Elizabeth Harmon"
+    department: "Treasury & Finance"
+    title: "Controller"
+    hire_date: "2016-10-15"
+    salary_band: "E"
+    performance_rating: "exceeds"
+    manager: "patricia-chen"
+
+  # ── IT & InfoSec (14) ──
+  - slug: henry-zhao
+    name: "Henry Zhao"
+    department: "IT & InfoSec"
+    title: "Chief Information Security Officer"
+    hire_date: "2016-02-01"
+    salary_band: "F"
+    performance_rating: "exceeds"
+    manager: "robert-harrison"
+
+  - slug: alexis-brown
+    name: "Alexis Brown"
+    department: "IT & InfoSec"
+    title: "SOC Analyst"
+    hire_date: "2020-04-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "henry-zhao"
+
+  - slug: ryan-murphy
+    name: "Ryan Murphy"
+    department: "IT & InfoSec"
+    title: "SOC Analyst"
+    hire_date: "2021-08-01"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "henry-zhao"
+
+  - slug: nina-volkov
+    name: "Nina Volkov"
+    department: "IT & InfoSec"
+    title: "SOC Analyst"
+    hire_date: "2022-02-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "henry-zhao"
+
+  - slug: stuart-chen
+    name: "Stuart Chen"
+    department: "IT & InfoSec"
+    title: "Database Administrator"
+    hire_date: "2017-09-01"
+    salary_band: "D"
+    performance_rating: "exceeds"
+    manager: "henry-zhao"
+
+  - slug: wendy-barnes
+    name: "Wendy Barnes"
+    department: "IT & InfoSec"
+    title: "Database Administrator"
+    hire_date: "2019-12-15"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "stuart-chen"
+
+  - slug: ivan-petrov
+    name: "Ivan Petrov"
+    department: "IT & InfoSec"
+    title: "Software Engineer"
+    hire_date: "2020-10-01"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "leonard-craft"
+
+  - slug: michelle-davis
+    name: "Michelle Davis"
+    department: "IT & InfoSec"
+    title: "Software Engineer"
+    hire_date: "2021-05-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "leonard-craft"
+
+  - slug: kevin-oconnor
+    name: "Kevin O'Connor"
+    department: "IT & InfoSec"
+    title: "Software Engineer"
+    hire_date: "2022-09-01"
+    salary_band: "C"
+    performance_rating: "developing"
+    manager: "leonard-craft"
+
+  - slug: tracy-lane
+    name: "Tracy Lane"
+    department: "IT & InfoSec"
+    title: "IT Support Specialist"
+    hire_date: "2019-07-15"
+    salary_band: "A"
+    performance_rating: "meets"
+    manager: "henry-zhao"
+
+  - slug: jose-ramirez
+    name: "Jose Ramirez"
+    department: "IT & InfoSec"
+    title: "IT Support Specialist"
+    hire_date: "2021-01-01"
+    salary_band: "A"
+    performance_rating: "meets"
+    manager: "tracy-lane"
+
+  - slug: amber-stewart
+    name: "Amber Stewart"
+    department: "IT & InfoSec"
+    title: "IT Support Specialist"
+    hire_date: "2022-05-15"
+    salary_band: "A"
+    performance_rating: "developing"
+    manager: "tracy-lane"
+
+  - slug: leonard-craft
+    name: "Leonard Craft"
+    department: "IT & InfoSec"
+    title: "Senior Software Engineer"
+    hire_date: "2018-04-01"
+    salary_band: "D"
+    performance_rating: "exceeds"
+    manager: "henry-zhao"
+
+  - slug: yolanda-brooks
+    name: "Yolanda Brooks"
+    department: "IT & InfoSec"
+    title: "SOC Analyst"
+    hire_date: "2023-03-15"
+    salary_band: "C"
+    performance_rating: "developing"
+    manager: "henry-zhao"
+
+  # ── Operations (12) ──
+  - slug: barbara-woods
+    name: "Barbara Woods"
+    department: "Operations"
+    title: "VP Operations"
+    hire_date: "2014-09-01"
+    salary_band: "E"
+    performance_rating: "exceeds"
+    manager: "james-okafor"
+
+  - slug: craig-dunlap
+    name: "Craig Dunlap"
+    department: "Operations"
+    title: "Wire Transfer Specialist"
+    hire_date: "2017-02-15"
+    salary_band: "B"
+    performance_rating: "exceeds"
+    manager: "barbara-woods"
+
+  - slug: diana-rivera
+    name: "Diana Rivera"
+    department: "Operations"
+    title: "Wire Transfer Specialist"
+    hire_date: "2018-06-01"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "barbara-woods"
+
+  - slug: edward-marsh
+    name: "Edward Marsh"
+    department: "Operations"
+    title: "Wire Transfer Specialist"
+    hire_date: "2019-10-15"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "barbara-woods"
+
+  - slug: gloria-tang
+    name: "Gloria Tang"
+    department: "Operations"
+    title: "ACH Specialist"
+    hire_date: "2018-08-01"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "barbara-woods"
+
+  - slug: howard-jackson
+    name: "Howard Jackson"
+    department: "Operations"
+    title: "ACH Specialist"
+    hire_date: "2020-01-15"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "barbara-woods"
+
+  - slug: irene-olsen
+    name: "Irene Olsen"
+    department: "Operations"
+    title: "Deposit Operations Specialist"
+    hire_date: "2019-05-01"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "barbara-woods"
+
+  - slug: martin-flores
+    name: "Martin Flores"
+    department: "Operations"
+    title: "Deposit Operations Specialist"
+    hire_date: "2021-02-15"
+    salary_band: "B"
+    performance_rating: "developing"
+    manager: "barbara-woods"
+
+  - slug: sandra-bell
+    name: "Sandra Bell"
+    department: "Operations"
+    title: "Card Operations Specialist"
+    hire_date: "2020-08-01"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "barbara-woods"
+
+  - slug: travis-neal
+    name: "Travis Neal"
+    department: "Operations"
+    title: "Card Operations Specialist"
+    hire_date: "2021-12-15"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "barbara-woods"
+
+  - slug: kelly-ward
+    name: "Kelly Ward"
+    department: "Operations"
+    title: "Wire Transfer Specialist"
+    hire_date: "2022-03-01"
+    salary_band: "B"
+    performance_rating: "developing"
+    manager: "craig-dunlap"
+
+  - slug: russell-hoffman
+    name: "Russell Hoffman"
+    department: "Operations"
+    title: "ACH Specialist"
+    hire_date: "2023-01-15"
+    salary_band: "B"
+    performance_rating: "developing"
+    manager: "gloria-tang"
+
+  # ── Human Resources (6) ──
+  - slug: deborah-klein
+    name: "Deborah Klein"
+    department: "Human Resources"
+    title: "HR Director"
+    hire_date: "2015-11-01"
+    salary_band: "E"
+    performance_rating: "exceeds"
+    manager: "james-okafor"
+
+  - slug: jason-murray
+    name: "Jason Murray"
+    department: "Human Resources"
+    title: "HR Business Partner"
+    hire_date: "2018-09-15"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "deborah-klein"
+
+  - slug: stephanie-logan
+    name: "Stephanie Logan"
+    department: "Human Resources"
+    title: "HR Business Partner"
+    hire_date: "2020-04-01"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "deborah-klein"
+
+  - slug: brian-carroll
+    name: "Brian Carroll"
+    department: "Human Resources"
+    title: "Recruiter"
+    hire_date: "2021-06-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "deborah-klein"
+
+  - slug: pamela-norton
+    name: "Pamela Norton"
+    department: "Human Resources"
+    title: "Recruiter"
+    hire_date: "2022-10-01"
+    salary_band: "C"
+    performance_rating: "developing"
+    manager: "brian-carroll"
+
+  - slug: scott-fischer
+    name: "Scott Fischer"
+    department: "Human Resources"
+    title: "Benefits Specialist"
+    hire_date: "2019-01-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "deborah-klein"
+
+  # ── Legal (4) ──
+  - slug: evelyn-drake
+    name: "Evelyn Drake"
+    department: "Legal"
+    title: "General Counsel"
+    hire_date: "2015-04-15"
+    salary_band: "F"
+    performance_rating: "exceeds"
+    manager: "robert-harrison"
+
+  - slug: paul-whitmore
+    name: "Paul Whitmore"
+    department: "Legal"
+    title: "Corporate Attorney"
+    hire_date: "2018-10-01"
+    salary_band: "E"
+    performance_rating: "meets"
+    manager: "evelyn-drake"
+
+  - slug: monica-ingram
+    name: "Monica Ingram"
+    department: "Legal"
+    title: "Corporate Attorney"
+    hire_date: "2020-12-15"
+    salary_band: "E"
+    performance_rating: "meets"
+    manager: "evelyn-drake"
+
+  - slug: darren-huff
+    name: "Darren Huff"
+    department: "Legal"
+    title: "Paralegal"
+    hire_date: "2021-08-01"
+    salary_band: "B"
+    performance_rating: "meets"
+    manager: "paul-whitmore"
+
+  # ── Marketing (6) ──
+  - slug: christine-bell
+    name: "Christine Bell"
+    department: "Marketing"
+    title: "Chief Marketing Officer"
+    hire_date: "2016-07-01"
+    salary_band: "F"
+    performance_rating: "meets"
+    manager: "robert-harrison"
+
+  - slug: alex-vasquez
+    name: "Alex Vasquez"
+    department: "Marketing"
+    title: "Digital Marketing Analyst"
+    hire_date: "2020-11-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "christine-bell"
+
+  - slug: megan-ross
+    name: "Megan Ross"
+    department: "Marketing"
+    title: "Digital Marketing Analyst"
+    hire_date: "2022-07-01"
+    salary_band: "C"
+    performance_rating: "developing"
+    manager: "christine-bell"
+
+  - slug: jordan-hayes
+    name: "Jordan Hayes"
+    department: "Marketing"
+    title: "Content Manager"
+    hire_date: "2019-06-01"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "christine-bell"
+
+  - slug: samantha-webb
+    name: "Samantha Webb"
+    department: "Marketing"
+    title: "Content Manager"
+    hire_date: "2021-10-15"
+    salary_band: "C"
+    performance_rating: "meets"
+    manager: "jordan-hayes"
+
+  - slug: roger-pennington
+    name: "Roger Pennington"
+    department: "Marketing"
+    title: "CRA Officer"
+    hire_date: "2017-12-01"
+    salary_band: "D"
+    performance_rating: "meets"
+    manager: "christine-bell"
