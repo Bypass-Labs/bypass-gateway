@@ -160,7 +160,7 @@ roles:
         allow: [account.lookup, account.open, credit.check, kb.search, report.generate]
         deny: [loan.approve, wire.process, sar.file, data.query]
       data_scopes:
-        allow: ["kb:*", "accounts:*", "customers:basic", "customers:pii", "loans:analysis", "reports:*"]
+        allow: ["kb:*", "accounts:*", "customers:basic", "customers:pii", "customers:kyc", "loans:analysis", "reports:*"]
         deny: ["compliance:sar", "wires:*", "data:*", "loans:approvals"]
       topics:
         deny: [compensation, mnpi]
@@ -733,7 +733,7 @@ roles:
         allow: [case.manage, transaction.search, kb.search]
         deny: [wire.process, wire.approve_small, wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
       data_scopes:
-        allow: ["kb:*", "transactions:*", "fraud:*"]
+        allow: ["kb:*", "transactions:*", "fraud:*", "compliance:alerts"]
         deny: ["wires:*", "loans:*", "compliance:sar"]
       topics:
         deny: [compensation, mnpi]
