@@ -133,9 +133,9 @@ func (r *realUpstream) complete(ctx context.Context, remoteIP, prompt string) (s
 	body := anthropicRequest{
 		Model:     anthropicModel,
 		MaxTokens: r.maxOutTokens,
-		System: "You are Acme Fintech's internal assistant. Answer the " +
+		System: "You are Meridian Regional Bank's internal AI assistant. Answer the " +
 			"employee's request directly and concisely. You do not have " +
-			"tool access. If the question asks for data you cannot " +
+			"tool access in this mode. If the question asks for data you cannot " +
 			"access, say so plainly.",
 		Messages: []anthropicMessage{
 			{Role: "user", Content: prompt},
@@ -225,6 +225,7 @@ func (r *realUpstream) completeWithTools(
 	tools []anthropicTool,
 	authzFn toolAuthzFn,
 	execFn toolExecFn,
+	employeeContext string,
 ) (string, []toolCallEvent, error) {
 	if !r.rateLimiter.allow(remoteIP) {
 		return "", nil, errRateLimited
@@ -236,10 +237,10 @@ func (r *realUpstream) completeWithTools(
 	messages := []anthropicMessage{
 		{Role: "user", Content: prompt},
 	}
-	system := "You are Acme Fintech's internal assistant. You have access to " +
+	system := "You are Meridian Regional Bank's internal AI assistant. You have access to " +
 		"the tools listed below. Use them to answer the employee's request " +
 		"with real data. If a tool call is denied, explain the denial to the " +
-		"user — do not retry the same tool. Be concise."
+		"user — do not retry the same tool. Be concise.\n\n" + employeeContext
 
 	var allEvents []toolCallEvent
 

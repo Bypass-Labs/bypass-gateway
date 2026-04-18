@@ -647,8 +647,12 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		// Build the Anthropic tools schema from the catalog.
 		tools := buildAnthropicTools(s.rt.cat)
 
+		empContext := fmt.Sprintf(
+			"The employee you are assisting is %s (%s) in the %s department. "+
+				"Their role is: %s. Address them by name when appropriate.",
+			emp.FullName, emp.Title, emp.Department, emp.Role)
 		txt, events, err := s.rt.realUp.completeWithTools(
-			ctx, remoteIP, prompt, tools, authzFn, execFn)
+			ctx, remoteIP, prompt, tools, authzFn, execFn, empContext)
 		if err != nil {
 			rc := "upstream_error"
 			switch {
