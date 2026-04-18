@@ -647,10 +647,28 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		// Build the Anthropic tools schema from the catalog.
 		tools := buildAnthropicTools(s.rt.cat)
 
+		// Build employee context with actual role permissions so Claude
+		// can accurately answer "Who am I?" and "What can I do?"
 		empContext := fmt.Sprintf(
 			"The employee you are assisting is %s (%s) in the %s department. "+
 				"Their role is: %s. Address them by name when appropriate.",
 			emp.FullName, emp.Title, emp.Department, emp.Role)
+		if s.rt.roleMgr != nil {
+			if role := s.rt.roleMgr.findRole(emp.Role); role != nil {
+				empContext += fmt.Sprintf("\n\nRole permissions for %s:\n"+
+					"Tools ALLOWED: %s\n"+
+					"Tools DENIED: %s\n"+
+					"Topics DENIED: %s\n"+
+					"PII policy: %s\n"+
+					"Daily token budget: %d",
+					emp.Role,
+					strings.Join(nonNilS(role.Perms.Tools.Allow), ", "),
+					strings.Join(nonNilS(role.Perms.Tools.Deny), ", "),
+					strings.Join(nonNilS(role.Perms.Topics.Deny), ", "),
+					string(role.Perms.PIIPolicy),
+					role.Perms.Budgets.TokensPerDay)
+			}
+		}
 		txt, events, err := s.rt.realUp.completeWithTools(
 			ctx, remoteIP, prompt, tools, authzFn, execFn, empContext)
 		if err != nil {
