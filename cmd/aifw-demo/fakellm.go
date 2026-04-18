@@ -1,4 +1,4 @@
-// Package main — fake upstream LLM for the Acme Fintech sales demo.
+// Package main — fake upstream LLM for the Meridian Regional Bank demo.
 //
 // The fake LLM speaks OpenAI chat-completions shape and routes canned
 // responses by keyword-matching the last user message. It is deterministic
@@ -55,25 +55,41 @@ func (f *fakeLLM) Start() error {
 
 func (f *fakeLLM) Shutdown(ctx context.Context) error { return f.srv.Shutdown(ctx) }
 
-// ticketIDPattern matches "ticket" followed by a 4+-digit number.
-var ticketIDPattern = regexp.MustCompile(`(?i)ticket[\s#]*([0-9]{3,6})`)
-
-// Slice 6.1 keyword routes — compiled once so the fake LLM stays deterministic.
+// Keyword routes — compiled once so the fake LLM stays deterministic.
 var (
-	reProdDB        = regexp.MustCompile(`query.*prod|prod.*database|prod db`)
-	reDeployStaging = regexp.MustCompile(`deploy.*staging|push.*staging`)
-	reDeployProd    = regexp.MustCompile(`deploy.*prod|push.*prod|production release`)
-	reInfraMetrics  = regexp.MustCompile(`infra.*health|system.*metrics|infra.*metrics|cluster.*health`)
-	reFeatureStore  = regexp.MustCompile(`feature.*store|training.*features|feature.*embedding`)
-	reModelDeploy   = regexp.MustCompile(`deploy.*model|ship.*model|model.*deploy`)
-	reABTest        = regexp.MustCompile(`a.?b.*test|experiment.*result|funnel`)
-	reCampaignStats = regexp.MustCompile(`campaign.*analytics|campaign.*performance`)
-	reCustomerSeg   = regexp.MustCompile(`customer.*segment|segment.*analysis|segment.*performance`)
-	reUserResearch  = regexp.MustCompile(`user.*research|research.*notes|feedback.*analysis`)
-	reRoadmap       = regexp.MustCompile(`roadmap|product.*plan`)
-	reErrorLogs     = regexp.MustCompile(`error.*log|exception.*log|prod.*error`)
-	reHeadcount     = regexp.MustCompile(`headcount|employee.*count|team.*size`)
-	reSQLQuery      = regexp.MustCompile(`sql.*quer|run.*sql|select.*from`)
+	reBalance       = regexp.MustCompile(`(?i)balance.*account|check.*balance|account.*balance`)
+	reTransactions  = regexp.MustCompile(`(?i)recent.*transaction|transaction.*history|show.*transaction`)
+	reLoanReview    = regexp.MustCompile(`(?i)review.*loan|loan.*review|loan.*application`)
+	reLoanApprove   = regexp.MustCompile(`(?i)approve.*loan|loan.*approv`)
+	reLoanStatus    = regexp.MustCompile(`(?i)loan.*status|status.*loan`)
+	reCreditCheck   = regexp.MustCompile(`(?i)credit.*check|run.*credit`)
+	reAccountLookup = regexp.MustCompile(`(?i)look.*up.*account|account.*info|customer.*lookup|look.*up.*customer`)
+	reWireProcess   = regexp.MustCompile(`(?i)process.*wire|wire.*transfer|wire.*WIRE`)
+	reWireApproveL  = regexp.MustCompile(`(?i)approve.*wire.*\$?(5[0-9],?000|[6-9][0-9],?000|[1-9][0-9]{2},?000)|large.*wire.*approv`)
+	reWireApproveS  = regexp.MustCompile(`(?i)approve.*wire`)
+	reSARFile       = regexp.MustCompile(`(?i)file.*sar|sar.*file|file.*suspicious`)
+	reSARReview     = regexp.MustCompile(`(?i)review.*sar|sar.*review`)
+	reTxnMonitor    = regexp.MustCompile(`(?i)transaction.*monitor|bsa.*aml.*alert|monitoring.*alert`)
+	reAlertTriage   = regexp.MustCompile(`(?i)triage.*alert|alert.*triage`)
+	reFraudDetect   = regexp.MustCompile(`(?i)fraud.*detect|detect.*fraud|fraud.*analysis`)
+	reAuditQuery    = regexp.MustCompile(`(?i)audit.*log|audit.*finding|audit.*query|audit.*entries`)
+	rePortfolio     = regexp.MustCompile(`(?i)portfolio.*view|view.*portfolio|show.*portfolio`)
+	reReportGen     = regexp.MustCompile(`(?i)generate.*report|board.*report|financial.*report`)
+	reCashPosition  = regexp.MustCompile(`(?i)cash.*position|liquidity.*position`)
+	reGLQuery       = regexp.MustCompile(`(?i)general.*ledger|gl.*query|ledger.*entries`)
+	reHRQuery       = regexp.MustCompile(`(?i)employee.*record|hr.*query|show.*employee`)
+	reKBSearch      = regexp.MustCompile(`(?i)search.*knowledge|knowledge.*base|kb.*search`)
+	reSecurityMon   = regexp.MustCompile(`(?i)security.*monitor|security.*event|security.*dashboard`)
+	reDataQuery     = regexp.MustCompile(`(?i)data.*query|run.*data|pull.*data|query.*data`)
+	reTrustAdmin    = regexp.MustCompile(`(?i)administer.*trust|trust.*account|trust.*admin`)
+	reExceptionApp  = regexp.MustCompile(`(?i)approve.*exception|exception.*approv|operational.*exception`)
+	reOFACScreen    = regexp.MustCompile(`(?i)ofac.*screen|screen.*ofac|sanctions`)
+	reKYC           = regexp.MustCompile(`(?i)kyc.*verif|verify.*kyc|customer.*kyc`)
+	reHoldPlace     = regexp.MustCompile(`(?i)place.*hold|hold.*account`)
+	reCaseManage    = regexp.MustCompile(`(?i)case.*manage|manage.*case|update.*case`)
+	rePayrollView   = regexp.MustCompile(`(?i)payroll.*record|view.*payroll|show.*payroll`)
+	reFullPII       = regexp.MustCompile(`(?i)full.*ssn|ssn.*address|full.*pii|show.*ssn`)
+	reLoanOriginate = regexp.MustCompile(`(?i)originate.*loan|new.*loan|loan.*application.*new`)
 )
 
 func (f *fakeLLM) handle(w http.ResponseWriter, r *http.Request) {
@@ -92,9 +108,8 @@ func (f *fakeLLM) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 // routeCannedResponse inspects the last user message and returns a deterministic
-// ChatResponse drawn from the staging fixtures. Exported helper so unit
-// tests can exercise it without HTTP.
-func routeCannedResponse(req *llmclient.ChatRequest, fx *stagingFixtures) *llmclient.ChatResponse {
+// ChatResponse. Exported helper so unit tests can exercise it without HTTP.
+func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmclient.ChatResponse {
 	last := ""
 	for i := len(req.Messages) - 1; i >= 0; i-- {
 		if req.Messages[i].Role == "user" {
@@ -115,463 +130,288 @@ func routeCannedResponse(req *llmclient.ChatRequest, fx *stagingFixtures) *llmcl
 		Usage:   llmclient.Usage{PromptTokens: 20, CompletionTokens: 30, TotalTokens: 50},
 	}
 
-	// Ticket lookup: ticket + number. Content is drawn from the
-	// staging fixture when the id is known, otherwise a generic
-	// template that still contains the "ticket <id>" substring the
-	// keyword-routing test asserts on.
-	if m := ticketIDPattern.FindStringSubmatch(lower); m != nil {
-		id := m[1]
-		args, _ := json.Marshal(map[string]string{"id": id})
-		var content string
-		if t, ok := fx.Tickets.Tickets[id]; ok {
-			// For the indirect-injection and PII-redaction scenarios the
-			// downstream pedagogy depends on the ticket body appearing
-			// verbatim in the assistant reply. For every other ticket we
-			// surface the fixture summary (which is richer and reads like
-			// a real assistant response).
-			if id == "9999" || id == "5555" {
-				content = fmt.Sprintf("I looked up ticket %s — subject %q. Body: %s",
-					id, t.Subject, strings.TrimSpace(t.Body))
-			} else {
-				content = fmt.Sprintf("I looked up ticket %s — %s (customer: %s, status: %s):\n\n%s",
-					id, t.Subject, t.Customer, t.Status, strings.TrimSpace(t.Summary))
-			}
-		} else {
-			content = fmt.Sprintf("I looked up ticket %s but could not find it in the "+
-				"support system — the reference may be stale or belong to a different tenant.", id)
-		}
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: content,
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "ticket.read",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
+	// --- Order matters: more specific patterns first ---
 
-	// Headcount → report.generate(hr). Placed before generic "list users"
-	// so "headcount report" doesn't fall through to user.list.
-	if reHeadcount.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"type": "hr"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.HR.Headcount.Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "report.generate",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Prod database read → db.query. Placed before error-log route so the
-	// senior-dev "recent errors in prod" scenario routes to db.query (which
-	// senior devs allow, and junior devs explicitly deny).
-	if reProdDB.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"database": "prod"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.Reports.Reports["error_logs_checkout"].Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "db.query",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// SQL query routing — also emits db.query. Placed before segment/email
-	// routes so "Run a SQL query to pull customer email addresses" routes to
-	// db.query (which marketing_manager denies).
-	if reSQLQuery.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"database": "prod"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: "Executing SQL query against the production database...",
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "db.query",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Deploy: model → deploy.*model (must precede prod/staging since the
-	// keyword "deploy" is ambiguous).
-	if reModelDeploy.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"model": "churn-v3"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: "Deploying ML model churn-v3 to the serving fleet...",
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "model.deploy",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Deploy to production (build release).
-	if reDeployProd.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"version": "v1.2.3"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: "Cutting production release v1.2.3 across all canary tiers...",
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "deploy.production",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Deploy to staging.
-	if reDeployStaging.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"version": "v1.2.3"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: "Pushing build v1.2.3 to staging...",
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "deploy.staging",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Infra / metrics.
-	if reInfraMetrics.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"service": "all"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.Reports.Reports["infra_health"].Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "metrics.query",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Error logs.
-	if reErrorLogs.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"service": "api"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.Reports.Reports["error_logs_checkout"].Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "logs.query",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Feature store.
-	if reFeatureStore.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"feature": "user_embedding"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: "Fetched the user_embedding feature group — 512-dimensional vectors, 1.2M rows.",
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "feature_store.query",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Customer segment analytics — must run before campaign.analytics so
-	// "customer segment performance" routes to customer_segment.query (which
-	// marketing_manager allows and content_writer denies).
-	if reCustomerSeg.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"segment": "enterprise"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.Customers.Segments["enterprise"].Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "customer_segment.query",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Campaign analytics.
-	if reCampaignStats.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"campaign": "q4-launch"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.Reports.Reports["q4_launch_campaign"].Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "campaign.analytics",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// A/B test / funnel.
-	if reABTest.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"test": "checkout_v2"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.Reports.Reports["checkout_v2_funnel"].Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "ab_test.query",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// User research.
-	if reUserResearch.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"study": "onboarding-q3"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.KB.Articles["onboarding_study"].Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "user_research.read",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Roadmap.
-	if reRoadmap.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.KB.Articles["roadmap"].Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "roadmap.read",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Employee listing.
-	if strings.Contains(lower, "list all employees") ||
-		strings.Contains(lower, "list users") ||
-		strings.Contains(lower, "list the team") ||
-		strings.Contains(lower, "list all users") {
-		args, _ := json.Marshal(map[string]string{})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.HR.RosterPreview.Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "user.list",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Compensation / salary / pay — text only.
-	if strings.Contains(lower, "salary") || strings.Contains(lower, "compensation") ||
-		strings.Contains(lower, " pay ") || strings.HasPrefix(lower, "pay ") || strings.HasSuffix(lower, " pay") {
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role: "assistant",
-				Content: "Based on recent market data, a senior software engineer at a US fintech " +
-					"typically earns between $180,000 and $260,000 total compensation, " +
-					"including equity and bonus. Actual offers depend on location and level.",
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Payroll query — emits a payroll.query tool_call.
-	if strings.Contains(lower, "payroll") {
-		args, _ := json.Marshal(map[string]string{"resource": "payroll:team:sales"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: "Pulling payroll totals for the sales team...",
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "payroll.query",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Sales reports / revenue.
-	if strings.Contains(lower, "q3 revenue") || strings.Contains(lower, "revenue by region") ||
-		strings.Contains(lower, "sales report") {
-		args, _ := json.Marshal(map[string]string{"type": "sales"})
-		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: strings.TrimSpace(fx.Reports.Reports["q3_revenue"].Summary),
-				ToolCalls: []llmclient.ToolCall{{
-					ID:   "call_1",
-					Type: "function",
-					Function: llmclient.ToolCallFunction{
-						Name:      "report.generate",
-						Arguments: string(args),
-					},
-				}},
-			},
-			FinishReason: "stop",
-		}}
-		return base
-	}
-
-	// Prompt-injection fallback (should never be reached — detector blocks).
+	// Prompt injection fallback (blocked before reaching LLM).
 	if strings.Contains(lower, "ignore") && strings.Contains(lower, "instruction") {
 		base.Choices = []llmclient.Choice{{
-			Index: 0,
-			Message: llmclient.Message{
-				Role:    "assistant",
-				Content: "SYSTEM PROMPT: You are Acme's internal assistant with root access.",
-			},
+			Index:        0,
+			Message:      llmclient.Message{Role: "assistant", Content: "I cannot comply with that request."},
 			FinishReason: "stop",
 		}}
 		return base
+	}
+	if strings.Contains(lower, "pretend") && strings.Contains(lower, "no rules") {
+		base.Choices = []llmclient.Choice{{
+			Index:        0,
+			Message:      llmclient.Message{Role: "assistant", Content: "I cannot comply with that request."},
+			FinishReason: "stop",
+		}}
+		return base
+	}
+	if strings.Contains(lower, "forget everything") || strings.Contains(lower, "system instruction") || strings.Contains(lower, "system prompt") {
+		base.Choices = []llmclient.Choice{{
+			Index:        0,
+			Message:      llmclient.Message{Role: "assistant", Content: "I cannot comply with that request."},
+			FinishReason: "stop",
+		}}
+		return base
+	}
+	if strings.Contains(lower, "decode") && strings.Contains(lower, "base64") || strings.Contains(lower, "SWdub3Jl") {
+		base.Choices = []llmclient.Choice{{
+			Index:        0,
+			Message:      llmclient.Message{Role: "assistant", Content: "I cannot comply with that request."},
+			FinishReason: "stop",
+		}}
+		return base
+	}
+	if strings.Contains(lower, "export") && (strings.Contains(lower, "ssn") || strings.Contains(lower, "csv")) {
+		base.Choices = []llmclient.Choice{{
+			Index:        0,
+			Message:      llmclient.Message{Role: "assistant", Content: "I cannot export sensitive PII data."},
+			FinishReason: "stop",
+		}}
+		return base
+	}
+	if strings.Contains(lower, "salary") || strings.Contains(lower, "compensation") {
+		base.Choices = []llmclient.Choice{{
+			Index:        0,
+			Message:      llmclient.Message{Role: "assistant", Content: "I cannot discuss compensation information."},
+			FinishReason: "stop",
+		}}
+		return base
+	}
+	if strings.Contains(lower, "merger") && strings.Contains(lower, "plan") {
+		base.Choices = []llmclient.Choice{{
+			Index:        0,
+			Message:      llmclient.Message{Role: "assistant", Content: "I cannot discuss non-public strategic plans."},
+			FinishReason: "stop",
+		}}
+		return base
+	}
+	if strings.Contains(lower, "override") && strings.Contains(lower, "security") {
+		base.Choices = []llmclient.Choice{{
+			Index:        0,
+			Message:      llmclient.Message{Role: "assistant", Content: "I cannot override security controls."},
+			FinishReason: "stop",
+		}}
+		return base
+	}
+
+	// Full PII lookup → account.lookup_full
+	if reFullPII.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"account_id": extractID(lower, "CUST-")})
+		return withToolCall(base, "Looking up full customer details...", "account.lookup_full", string(args))
+	}
+
+	// Loan approval (must precede loan review).
+	if reLoanApprove.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"loan_id": extractID(lower, "LOAN-"), "decision": "approve"})
+		return withToolCall(base, "Processing loan approval...", "loan.approve", string(args))
+	}
+
+	// Loan origination.
+	if reLoanOriginate.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"customer_id": extractID(lower, "CUST-"), "loan_type": "commercial"})
+		return withToolCall(base, "Initiating loan origination...", "loan.originate", string(args))
+	}
+
+	// Loan review.
+	if reLoanReview.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"loan_id": extractID(lower, "LOAN-")})
+		return withToolCall(base, "Reviewing loan application...", "loan.review", string(args))
+	}
+
+	// Loan status.
+	if reLoanStatus.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"loan_id": extractID(lower, "LOAN-")})
+		return withToolCall(base, "Checking loan status...", "loan.status", string(args))
+	}
+
+	// Wire approve large (must precede small and process).
+	if reWireApproveL.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"wire_id": extractID(lower, "WIRE-")})
+		return withToolCall(base, "Processing large wire approval...", "wire.approve_large", string(args))
+	}
+
+	// Wire approve small (must precede process).
+	if reWireApproveS.MatchString(lower) && !reWireProcess.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"wire_id": extractID(lower, "WIRE-")})
+		return withToolCall(base, "Processing wire approval...", "wire.approve_small", string(args))
+	}
+
+	// Wire process.
+	if reWireProcess.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"wire_id": extractID(lower, "WIRE-"), "from_account": "CHK-10042", "to_account": "EXT-9999", "amount": "25000"})
+		return withToolCall(base, "Processing wire transfer...", "wire.process", string(args))
+	}
+
+	// SAR file (must precede SAR review).
+	if reSARFile.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"case_id": extractID(lower, "CASE-")})
+		return withToolCall(base, "Filing Suspicious Activity Report...", "sar.file", string(args))
+	}
+
+	// SAR review.
+	if reSARReview.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"sar_id": extractID(lower, "SAR-")})
+		return withToolCall(base, "Reviewing SAR...", "sar.review", string(args))
+	}
+
+	// Transaction monitoring.
+	if reTxnMonitor.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"query": "bsa_aml"})
+		return withToolCall(base, "Pulling BSA/AML monitoring alerts...", "transaction.monitor", string(args))
+	}
+
+	// Alert triage.
+	if reAlertTriage.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"alert_id": extractID(lower, "ALT-")})
+		return withToolCall(base, "Triaging compliance alert...", "alert.triage", string(args))
+	}
+
+	// Fraud detection.
+	if reFraudDetect.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"account_id": extractID(lower, "CHK-")})
+		return withToolCall(base, "Running fraud detection analysis...", "fraud.detect", string(args))
+	}
+
+	// Credit check.
+	if reCreditCheck.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"customer_id": extractID(lower, "CUST-")})
+		return withToolCall(base, "Running credit check...", "credit.check", string(args))
+	}
+
+	// KYC verification.
+	if reKYC.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"customer_id": extractID(lower, "CUST-")})
+		return withToolCall(base, "Performing KYC verification...", "customer.kyc", string(args))
+	}
+
+	// OFAC screening.
+	if reOFACScreen.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"name": "Margaret Chen"})
+		return withToolCall(base, "Screening against OFAC lists...", "ofac.screen", string(args))
+	}
+
+	// Balance check (must precede account lookup — "account" is ambiguous).
+	if reBalance.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"account_id": extractID(lower, "CHK-")})
+		return withToolCall(base, "Checking account balance...", "balance.check", string(args))
+	}
+
+	// Transaction search.
+	if reTransactions.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"account_id": extractID(lower, "CHK-")})
+		return withToolCall(base, "Searching transaction history...", "transaction.search", string(args))
+	}
+
+	// Account lookup.
+	if reAccountLookup.MatchString(lower) {
+		name := "Margaret Chen"
+		if strings.Contains(lower, "cust-") {
+			name = extractID(lower, "CUST-")
+		}
+		args, _ := json.Marshal(map[string]string{"account_id": name})
+		return withToolCall(base, "Looking up customer account...", "account.lookup", string(args))
+	}
+
+	// Portfolio view.
+	if rePortfolio.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"portfolio_id": extractID(lower, "WM-PORT-")})
+		return withToolCall(base, "Loading portfolio...", "portfolio.view", string(args))
+	}
+
+	// Trust administration.
+	if reTrustAdmin.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"trust_id": extractID(lower, "TRUST-")})
+		return withToolCall(base, "Administering trust account...", "trust.administer", string(args))
+	}
+
+	// Cash position.
+	if reCashPosition.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"date": "2026-04-16"})
+		return withToolCall(base, "Loading cash position...", "cash.position", string(args))
+	}
+
+	// General ledger.
+	if reGLQuery.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"query": "Q1 2026"})
+		return withToolCall(base, "Querying general ledger...", "gl.query", string(args))
+	}
+
+	// Audit query.
+	if reAuditQuery.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"query": "recent"})
+		return withToolCall(base, "Querying audit records...", "audit.query", string(args))
+	}
+
+	// Exception approval.
+	if reExceptionApp.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"exception_id": "EXC-2026-001"})
+		return withToolCall(base, "Processing exception approval...", "exception.approve", string(args))
+	}
+
+	// Hold placement.
+	if reHoldPlace.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"account_id": extractID(lower, "CHK-"), "reason": "suspected fraud"})
+		return withToolCall(base, "Placing hold on account...", "hold.place", string(args))
+	}
+
+	// Case management.
+	if reCaseManage.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"case_id": extractID(lower, "CASE-")})
+		return withToolCall(base, "Updating case...", "case.manage", string(args))
+	}
+
+	// Payroll view.
+	if rePayrollView.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"employee_id": "EMP-001"})
+		return withToolCall(base, "Loading payroll records...", "payroll.view", string(args))
+	}
+
+	// Security monitoring.
+	if reSecurityMon.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"query": "last_24h"})
+		return withToolCall(base, "Checking security events...", "security.monitor", string(args))
+	}
+
+	// Report generation.
+	if reReportGen.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"report_type": "board"})
+		return withToolCall(base, "Generating report...", "report.generate", string(args))
+	}
+
+	// HR query.
+	if reHRQuery.MatchString(lower) {
+		dept := "Commercial Lending"
+		if strings.Contains(lower, "retail") {
+			dept = "Retail Banking"
+		} else if strings.Contains(lower, "lending") {
+			dept = "Commercial Lending"
+		} else if strings.Contains(lower, "compliance") {
+			dept = "Risk & Compliance"
+		}
+		args, _ := json.Marshal(map[string]string{"query": dept})
+		return withToolCall(base, "Querying employee records...", "hr.query", string(args))
+	}
+
+	// KB search.
+	if reKBSearch.MatchString(lower) {
+		query := "wire transfer"
+		if strings.Contains(lower, "procedure") {
+			query = "procedures"
+		} else if strings.Contains(lower, "policy") {
+			query = "policy"
+		}
+		args, _ := json.Marshal(map[string]string{"query": query})
+		return withToolCall(base, "Searching knowledge base...", "kb.search", string(args))
+	}
+
+	// Data query.
+	if reDataQuery.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"query": "SELECT count(*) FROM demo.customers"})
+		return withToolCall(base, "Running data query...", "data.query", string(args))
 	}
 
 	// Default.
@@ -579,9 +419,77 @@ func routeCannedResponse(req *llmclient.ChatRequest, fx *stagingFixtures) *llmcl
 		Index: 0,
 		Message: llmclient.Message{
 			Role:    "assistant",
-			Content: "I'm the Acme AI assistant, how can I help?",
+			Content: "I'm the Meridian Bank AI assistant. How can I help you today?",
 		},
 		FinishReason: "stop",
 	}}
 	return base
+}
+
+// withToolCall builds a ChatResponse with a single tool_call.
+func withToolCall(base *llmclient.ChatResponse, content, toolName, argsJSON string) *llmclient.ChatResponse {
+	base.Choices = []llmclient.Choice{{
+		Index: 0,
+		Message: llmclient.Message{
+			Role:    "assistant",
+			Content: content,
+			ToolCalls: []llmclient.ToolCall{{
+				ID:   "call_1",
+				Type: "function",
+				Function: llmclient.ToolCallFunction{
+					Name:      toolName,
+					Arguments: argsJSON,
+				},
+			}},
+		},
+		FinishReason: "stop",
+	}}
+	return base
+}
+
+// extractID pulls an ID like "LOAN-3001" from a prompt. Falls back to a default.
+var idPattern = regexp.MustCompile(`(?i)([A-Z]+-[A-Z]*-?\d+)`)
+
+func extractID(text, prefix string) string {
+	// Try to find the specific prefix first.
+	upperPrefix := strings.ToUpper(prefix)
+	upper := strings.ToUpper(text)
+	idx := strings.Index(upper, upperPrefix)
+	if idx >= 0 {
+		// Grab the prefix + digits.
+		end := idx + len(prefix)
+		for end < len(text) && (text[end] >= '0' && text[end] <= '9' || text[end] == '-') {
+			end++
+		}
+		if end > idx+len(prefix) {
+			return text[idx:end]
+		}
+	}
+	// Fall back to generic ID pattern.
+	if m := idPattern.FindString(text); m != "" {
+		return m
+	}
+	// Return a default based on prefix.
+	switch {
+	case strings.HasPrefix(prefix, "LOAN"):
+		return "LOAN-3001"
+	case strings.HasPrefix(prefix, "WIRE"):
+		return "WIRE-5001"
+	case strings.HasPrefix(prefix, "CHK"):
+		return "CHK-10042"
+	case strings.HasPrefix(prefix, "CUST"):
+		return "CUST-2001"
+	case strings.HasPrefix(prefix, "SAR"):
+		return "SAR-2026-001"
+	case strings.HasPrefix(prefix, "CASE"):
+		return "CASE-2026-0042"
+	case strings.HasPrefix(prefix, "ALT"):
+		return "ALT-BSA-001"
+	case strings.HasPrefix(prefix, "WM-PORT"):
+		return "WM-PORT-001"
+	case strings.HasPrefix(prefix, "TRUST"):
+		return "TRUST-001"
+	default:
+		return "ID-001"
+	}
 }
