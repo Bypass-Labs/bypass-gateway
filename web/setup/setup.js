@@ -164,11 +164,31 @@ function renderConfig(config) {
   var hasIdentity = identity.method && identity.method !== '';
 
   configTree.innerHTML = '';
-  configTree.appendChild(buildSection('Tools',    tools.length,  tools.map(function(t) { return { name: t.name, desc: t.description || '' }; })));
-  configTree.appendChild(buildSection('Scopes',   scopes.length, scopes.map(function(s) { return { name: s.pattern, desc: s.classification || '' }; })));
-  configTree.appendChild(buildSection('Roles',    roles.length,  roles.map(function(r) { return { name: r.name || r.role_name || '', desc: (r.tools_allow || []).length + ' tools allowed' }; })));
-  configTree.appendChild(buildSection('Topics',   topics.length, topics.map(function(t) { return { name: t.id || t.name || t, desc: t.description || '' }; })));
-  configTree.appendChild(buildSection('API Keys', apiKeys.length, apiKeys.map(function(k) { return { name: k.id || k.name || '', desc: k.sub || '' }; })));
+
+  // Show roles as the primary view — tools and scopes grouped under each role
+  if (roles.length > 0) {
+    configTree.appendChild(buildRolesWithDetails(roles, tools, scopes));
+  }
+
+  // Ungrouped tools (not assigned to any role yet)
+  var assignedTools = {};
+  roles.forEach(function(r) { (r.tools_allow || []).forEach(function(t) { assignedTools[t] = true; }); });
+  var unassignedTools = tools.filter(function(t) { return !assignedTools[t.name]; });
+  if (unassignedTools.length > 0) {
+    configTree.appendChild(buildSection('Unassigned Tools', unassignedTools.length,
+      unassignedTools.map(function(t) { return { name: t.name, desc: t.description || '' }; })));
+  } else if (roles.length === 0 && tools.length > 0) {
+    configTree.appendChild(buildSection('Tools', tools.length,
+      tools.map(function(t) { return { name: t.name, desc: t.description || '' }; })));
+  }
+
+  // Scopes not yet visible under roles
+  if (roles.length === 0 && scopes.length > 0) {
+    configTree.appendChild(buildSection('Scopes', scopes.length,
+      scopes.map(function(s) { return { name: s.pattern, desc: s.classification || '' }; })));
+  }
+
+  configTree.appendChild(buildSection('Topics', topics.length, topics.map(function(t) { return { name: t.id || t.name || t, desc: t.description || '' }; })));
   configTree.appendChild(buildIdentitySection(hasIdentity, identity));
 
   // Enable/disable action buttons
@@ -205,6 +225,7 @@ function buildSection(label, count, items) {
     var list = document.createElement('div');
     list.className = 'tree-items';
     items.forEach(function(item) {
+      if (!item.name || item.name.trim() === '') return; // skip empty entries
       var row = document.createElement('div');
       row.className = 'tree-item';
       var name = document.createElement('span');
@@ -221,6 +242,69 @@ function buildSection(label, count, items) {
     });
     section.appendChild(list);
   }
+
+  return section;
+}
+
+function buildRolesWithDetails(roles, tools, scopes) {
+  var section = document.createElement('div');
+  section.className = 'tree-section';
+
+  var header = document.createElement('div');
+  header.className = 'tree-section-header';
+  var icon = document.createElement('span');
+  icon.className = 'status-icon has-items';
+  icon.textContent = '✓';
+  var label = document.createElement('span');
+  label.textContent = 'Roles';
+  var countBadge = document.createElement('span');
+  countBadge.className = 'tree-count';
+  countBadge.textContent = roles.length;
+  header.appendChild(icon);
+  header.appendChild(label);
+  header.appendChild(countBadge);
+  section.appendChild(header);
+
+  roles.forEach(function(r) {
+    if (!r.name && !r.role_name) return;
+    var roleName = r.name || r.role_name;
+    var roleDiv = document.createElement('div');
+    roleDiv.className = 'tree-role';
+
+    var roleHeader = document.createElement('div');
+    roleHeader.className = 'tree-role-name';
+    roleHeader.textContent = roleName;
+    roleDiv.appendChild(roleHeader);
+
+    var allowed = r.tools_allow || [];
+    if (allowed.length > 0) {
+      var toolsRow = document.createElement('div');
+      toolsRow.className = 'tree-role-sub';
+      toolsRow.innerHTML = '<span class="tree-sub-label">Allow:</span> ' +
+        allowed.map(function(t) { return '<span class="tree-chip allow">' + t + '</span>'; }).join(' ');
+      roleDiv.appendChild(toolsRow);
+    }
+
+    var denied = r.tools_deny || [];
+    if (denied.length > 0) {
+      var denyRow = document.createElement('div');
+      denyRow.className = 'tree-role-sub';
+      denyRow.innerHTML = '<span class="tree-sub-label">Deny:</span> ' +
+        denied.map(function(t) { return '<span class="tree-chip deny">' + t + '</span>'; }).join(' ');
+      roleDiv.appendChild(denyRow);
+    }
+
+    var scopesAllow = r.scopes_allow || [];
+    if (scopesAllow.length > 0) {
+      var scopeRow = document.createElement('div');
+      scopeRow.className = 'tree-role-sub';
+      scopeRow.innerHTML = '<span class="tree-sub-label">Scopes:</span> ' +
+        scopesAllow.map(function(s) { return '<span class="tree-chip scope">' + s + '</span>'; }).join(' ');
+      roleDiv.appendChild(scopeRow);
+    }
+
+    section.appendChild(roleDiv);
+  });
 
   return section;
 }

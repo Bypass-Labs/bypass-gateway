@@ -2,6 +2,7 @@ package setup
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 )
 
@@ -83,6 +84,9 @@ func NewConfigBuilder(tenant string) *ConfigBuilder {
 }
 
 func (b *ConfigBuilder) AddTool(t ToolDef) error {
+	if strings.TrimSpace(t.Name) == "" {
+		return fmt.Errorf("tool name cannot be empty")
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, existing := range b.Tools {
