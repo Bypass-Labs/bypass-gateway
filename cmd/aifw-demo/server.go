@@ -5,7 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,6 +51,12 @@ var workspaceBootstrapJS []byte
 
 //go:embed webdemo/scene-script.json
 var sceneScriptJSON []byte
+
+// workspace ES module dependencies imported by workspace-bootstrap.js.
+// Served verbatim under /static/<name>.js.
+//
+//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js
+var workspaceModulesFS embed.FS
 
 //go:embed webdemo/admin.html
 var adminHTML []byte
@@ -161,6 +167,9 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
 	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
 	mux.HandleFunc("/static/scene-script.json", s.handleSceneScript)
+	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer"} {
+		mux.HandleFunc("/static/"+name+".js", s.handleWorkspaceModule)
+	}
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/api/employees", s.handleEmployees)
 	mux.HandleFunc("/api/scenarios", s.handleScenarios)
@@ -272,6 +281,17 @@ func (s *demoServer) handleWorkspaceBootstrap(w http.ResponseWriter, r *http.Req
 func (s *demoServer) handleSceneScript(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(sceneScriptJSON)
+}
+
+func (s *demoServer) handleWorkspaceModule(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/static/")
+	data, err := workspaceModulesFS.ReadFile("webdemo/" + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	_, _ = w.Write(data)
 }
 
 func (s *demoServer) handleAdminPage(w http.ResponseWriter, r *http.Request) {

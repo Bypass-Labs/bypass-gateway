@@ -7,9 +7,60 @@
   <link rel="stylesheet" href="/static/workspace.css" />
 </head>
 <body>
-  <div id="workspace-root">
-    <p style="color:#888; padding:40px; font-family:monospace">workspace.html — wiring in progress</p>
-  </div>
+  <header class="ws-topbar">
+    <div class="ws-brand">
+      <div class="ws-logo">M</div>
+      <div class="ws-brand-text">
+        <div class="org">Meridian Regional Bank</div>
+        <div class="product">AI Gateway · live demo</div>
+      </div>
+    </div>
+    <div class="ws-pulse" id="audit-pulse">
+      <span class="ws-pulse-dot"></span><span id="audit-count">…</span> audited · chain ✓
+    </div>
+    <div class="ws-actions">
+      <button class="ws-btn" id="btn-reset" type="button">↻ Reset</button>
+      <a class="ws-btn" href="https://github.com/drawrowfly/walter" target="_blank" rel="noopener">⌕ Docs</a>
+    </div>
+  </header>
+
+  <nav class="lens-bar" id="lens-bar" aria-label="Persona lens"></nav>
+
+  <main class="ws-main">
+    <section class="scene-stage" aria-label="Live scene">
+      <div class="stage-hint">
+        <span>● live · auto-playing</span>
+        <span id="stage-beat-label" style="margin-left:8px"></span>
+        <div class="beat-dots" id="beat-dots"></div>
+      </div>
+      <div id="scene-actor" class="actor-row"></div>
+      <div id="scene-chat" class="scene-chat"></div>
+      <div id="scene-pipeline" class="pipeline"></div>
+      <div id="narrator-mount"></div>
+      <div class="stage-cta-row">
+        <button class="cta-take" id="btn-explore" type="button">👥 Pick someone to chat as</button>
+        <button class="cta-tour" id="btn-tour" type="button">Watch the 5-minute deep tour →</button>
+      </div>
+      <div class="stage-controls">
+        <button id="btn-prev" type="button" title="Previous beat">⏮</button>
+        <button id="btn-pause" type="button" title="Pause">⏸</button>
+        <button id="btn-next" type="button" title="Next beat">⏭</button>
+      </div>
+    </section>
+    <aside class="rail" id="rail-mount" aria-label="Right rail"></aside>
+  </main>
+
+  <footer class="drawer-strip">
+    <span class="drawer-strip-label">DRAWERS:</span>
+    <button class="drawer-tab" data-drawer="dashboard">📊 Dashboard</button>
+    <button class="drawer-tab" data-drawer="admin">⚙️ Admin</button>
+    <button class="drawer-tab" data-drawer="setup">🪄 Setup</button>
+    <button class="drawer-tab" data-drawer="employees">👥 Employees</button>
+    <span class="drawer-strip-meta">live · Claude Sonnet 4.5</span>
+  </footer>
+
+  <div id="drawer-host" class="drawer-host"></div>
+
   <script type="module" src="/static/workspace-bootstrap.js"></script>
 </body>
 </html>
