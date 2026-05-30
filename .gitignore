@@ -39,3 +39,5 @@ coverage.html
 *.sqlite
 *.png
 node_modules/
+playwright-report/
+test-results/
