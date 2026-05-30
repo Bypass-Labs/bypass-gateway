@@ -250,7 +250,7 @@ func (s *demoServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(classicHTML)
+	_, _ = w.Write(workspaceHTML)
 }
 
 func (s *demoServer) handleClassic(w http.ResponseWriter, r *http.Request) {
