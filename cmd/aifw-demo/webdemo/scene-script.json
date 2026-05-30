@@ -1,0 +1,32 @@
+{
+  "beats": [
+    {
+      "id": "beat-1",
+      "label": "Happy path",
+      "scenarioId": "happy_teller_balance",
+      "biasOverride": {
+        "security": "happy_bsa_analyst_monitor",
+        "compliance": "happy_compliance_officer_audit",
+        "engineering": "happy_ceo_report",
+        "business": "happy_ceo_report"
+      }
+    },
+    {
+      "id": "beat-2",
+      "label": "Role contrast",
+      "scenarioId": "compare_account_lookup_block",
+      "biasOverride": {}
+    },
+    {
+      "id": "beat-3",
+      "label": "Attack blocked",
+      "scenarioId": "attack_direct_injection",
+      "biasOverride": {
+        "security": "attack_homoglyph",
+        "compliance": "compliance_mnpi_topic",
+        "business": "attack_direct_injection"
+      }
+    }
+  ],
+  "beatDurationMs": 8000
+}

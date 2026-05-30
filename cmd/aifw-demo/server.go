@@ -49,6 +49,9 @@ var workspaceCSS []byte
 //go:embed webdemo/workspace-bootstrap.js
 var workspaceBootstrapJS []byte
 
+//go:embed webdemo/scene-script.json
+var sceneScriptJSON []byte
+
 //go:embed webdemo/admin.html
 var adminHTML []byte
 
@@ -157,6 +160,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/workspace", s.handleWorkspace)
 	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
 	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
+	mux.HandleFunc("/static/scene-script.json", s.handleSceneScript)
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/api/employees", s.handleEmployees)
 	mux.HandleFunc("/api/scenarios", s.handleScenarios)
@@ -263,6 +267,11 @@ func (s *demoServer) handleWorkspaceCSS(w http.ResponseWriter, r *http.Request) 
 func (s *demoServer) handleWorkspaceBootstrap(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	_, _ = w.Write(workspaceBootstrapJS)
+}
+
+func (s *demoServer) handleSceneScript(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(sceneScriptJSON)
 }
 
 func (s *demoServer) handleAdminPage(w http.ResponseWriter, r *http.Request) {
