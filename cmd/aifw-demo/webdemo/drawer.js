@@ -5,7 +5,7 @@ const DRAWER_ROUTES = {
   dashboard: { url: '/dashboard',   title: '📊 Compliance dashboard' },
   admin:     { url: '/admin',       title: '⚙️ Roles & permissions' },
   setup:     { url: '/setup',       title: '🪄 AI-guided setup' },
-  employees: { url: null,           title: '👥 Employees' }, // local-only, no iframe
+  employees: { url: '/classic',     title: '👥 Chat as an employee · live console' },
 };
 
 export function drawerTransition(state, event) {

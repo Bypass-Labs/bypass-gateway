@@ -4,6 +4,25 @@
 // The backend REST contract is frozen (see cmd/aifw-demo/server.go); this
 // file is presentation-only.
 
+// ----- Embed-mode shim ------------------------------------------------------
+// When loaded inside the workspace "Chat as an employee" drawer (?embed=1),
+// hide this shell's own banner + header so it nests cleanly. ~10 lines.
+(function aifwEmbedShim() {
+  const params = new URLSearchParams(location.search);
+  if (params.get('embed') !== '1') return;
+  document.documentElement.classList.add('aifw-embed');
+  window.addEventListener('DOMContentLoaded', () => {
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'ready', route: 'classic' }, location.origin);
+    }
+  });
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin) return;
+    if (e.data?.type === 'lens') document.documentElement.dataset.lens = e.data.value;
+  });
+})();
+// ----------------------------------------------------------------------------
+
 /* ============================================================= STATE == */
 
 const state = {

@@ -1185,3 +1185,9 @@ body.mode-human     .hide-in-human     { display: none; }
     scroll-behavior: auto !important;
   }
 }
+
+/* Embed mode: when the classic console is loaded inside the workspace
+   "Chat as an employee" drawer (?embed=1), hide its banner + header so
+   it nests cleanly under the drawer chrome. */
+html.aifw-embed body > div[role="alert"],
+html.aifw-embed body > header { display: none !important; }
