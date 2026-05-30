@@ -98,4 +98,35 @@ test.describe('workspace · Phase 1 acceptance', () => {
     await page.goto('/dashboard/');
     await expect(page.locator('html')).not.toHaveClass(/aifw-embed/);
   });
+
+  for (const { lens, alias } of [
+    { lens: 'overview',    alias: '' },
+    { lens: 'security',    alias: 'ciso' },
+    { lens: 'compliance',  alias: 'grc' },
+    { lens: 'engineering', alias: 'eng' },
+    { lens: 'business',    alias: 'biz' },
+  ]) {
+    test(`visual: landing state — ${lens} lens`, async ({ page }) => {
+      const url = alias ? `/?lens=${alias}` : '/';
+      await page.goto(url);
+      // Wait for first beat to render, then pause the loop so the captured
+      // beat is deterministic (the loop otherwise advances every 8s).
+      await page.locator('.msg-user').first().waitFor({ timeout: 8000 });
+      await page.locator('#btn-pause').click();
+      await page.waitForTimeout(500);
+      // Mask the genuinely non-deterministic regions: the live audit count
+      // (ticks every request) and the security/overview attack count + feed
+      // (wall-clock timestamps). The shell, lens bar, rail structure and the
+      // user message remain deterministic.
+      await expect(page).toHaveScreenshot(`landing-${lens}.png`, {
+        fullPage: false,
+        mask: [
+          page.locator('#audit-pulse'),
+          page.locator('#sec-attacks'),
+          page.locator('#ov-attacks'),
+          page.locator('#sec-feed'),
+        ],
+      });
+    });
+  }
 });
