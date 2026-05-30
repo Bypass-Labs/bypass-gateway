@@ -55,7 +55,7 @@ var sceneScriptJSON []byte
 // workspace ES module dependencies imported by workspace-bootstrap.js.
 // Served verbatim under /static/<name>.js.
 //
-//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js
+//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js webdemo/console.js
 var workspaceModulesFS embed.FS
 
 //go:embed webdemo/admin.html
@@ -168,7 +168,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
 	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
 	mux.HandleFunc("/static/scene-script.json", s.handleSceneScript)
-	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer"} {
+	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer", "console"} {
 		mux.HandleFunc("/static/"+name+".js", s.handleWorkspaceModule)
 	}
 	mux.HandleFunc("/healthz", s.handleHealthz)

@@ -5,7 +5,7 @@ const DRAWER_ROUTES = {
   dashboard: { url: '/dashboard',   title: '📊 Compliance dashboard' },
   admin:     { url: '/admin',       title: '⚙️ Roles & permissions' },
   setup:     { url: '/setup',       title: '🪄 AI-guided setup' },
-  employees: { url: '/classic',     title: '👥 Chat as an employee · live console' },
+  employees: { url: null,           title: '👥 Chat as an employee' },
 };
 
 export function drawerTransition(state, event) {
@@ -34,7 +34,7 @@ export function embedURL(path) {
   return path + sep + 'embed=1';
 }
 
-export function mountDrawerHost(hostEl, { onClose, getLens } = {}) {
+export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) {
   let state = { status: 'closed' };
   let iframe = null;
 
@@ -94,8 +94,10 @@ export function mountDrawerHost(hostEl, { onClose, getLens } = {}) {
       });
       bodyEl.appendChild(iframe);
     } else {
-      bodyEl.innerHTML = '<div class="drawer-local"><p style="padding:20px;color:#94a3b8">(employees list — local UI)</p></div>';
-      // Treat local drawers as "loaded" immediately
+      // Local (non-iframe) drawer: hand the body to the bootstrap's render
+      // hook (e.g. the native employee console).
+      renderLocal?.(name, bodyEl);
+      // Treat local drawers as "loaded" immediately.
       setTimeout(() => { state = drawerTransition(state, { type: 'loaded' }); applyState(); }, 0);
     }
     applyState();
