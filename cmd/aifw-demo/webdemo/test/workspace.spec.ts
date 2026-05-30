@@ -55,9 +55,17 @@ test.describe('workspace · Phase 1 acceptance', () => {
     await expect(page.locator('.drawer-panel[data-status="closed"]')).toBeVisible({ timeout: 1000 });
   });
 
-  test('classic shell still works (regression)', async ({ page }) => {
+  test('/ now serves the workspace shell (post-cutover)', async ({ page }) => {
     await page.goto('/');
+    await expect(page.locator('.ws-topbar')).toBeVisible();
+    await expect(page.locator('.lens-bar')).toBeVisible();
+  });
+
+  test('/classic still serves the old shell (rollback escape hatch)', async ({ page }) => {
+    await page.goto('/classic');
     await expect(page).toHaveTitle(/AI Gateway/);
+    // Old shell does NOT have the new lens bar
+    await expect(page.locator('.lens-bar')).toHaveCount(0);
   });
 
   test('Dashboard drawer iframe loads /dashboard?embed=1', async ({ page }) => {
