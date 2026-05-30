@@ -644,3 +644,7 @@ textarea.input { font-family: var(--font-mono); font-size: 12px; resize: vertica
 .text-xs { font-size: 12px; }
 .font-bold { font-weight: 700; }
 .font-semibold { font-weight: 600; }
+
+/* ----- Embed-mode chrome hide (workspace drawer) ----- */
+.aifw-embed body > header { display: none !important; }
+.aifw-embed body { padding-top: 0 !important; }
