@@ -59,4 +59,35 @@ test.describe('workspace · Phase 1 acceptance', () => {
     await page.goto('/');
     await expect(page).toHaveTitle(/AI Gateway/);
   });
+
+  test('Dashboard drawer iframe loads /dashboard?embed=1', async ({ page }) => {
+    await page.goto('/workspace');
+    await page.locator('.drawer-tab[data-drawer="dashboard"]').click();
+    const iframe = page.locator('.drawer-body iframe');
+    await expect(iframe).toBeVisible({ timeout: 3000 });
+    await expect(iframe).toHaveAttribute('src', /\/dashboard\/?\?embed=1/);
+  });
+
+  test('Admin drawer iframe loads /admin?embed=1', async ({ page }) => {
+    await page.goto('/workspace');
+    await page.locator('.drawer-tab[data-drawer="admin"]').click();
+    const iframe = page.locator('.drawer-body iframe');
+    await expect(iframe).toBeVisible({ timeout: 3000 });
+    await expect(iframe).toHaveAttribute('src', /\/admin\?(.*&)?embed=1/);
+  });
+
+  test('embedded dashboard hides its own header', async ({ page }) => {
+    await page.goto('/dashboard/?embed=1');
+    await expect(page.locator('html')).toHaveClass(/aifw-embed/);
+    // The page's own header should be hidden by the .aifw-embed CSS rule
+    const header = page.locator('body > header').first();
+    if (await header.count() > 0) {
+      await expect(header).toBeHidden();
+    }
+  });
+
+  test('standalone /dashboard does NOT have embed class', async ({ page }) => {
+    await page.goto('/dashboard/');
+    await expect(page.locator('html')).not.toHaveClass(/aifw-embed/);
+  });
 });
