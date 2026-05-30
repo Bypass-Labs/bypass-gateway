@@ -31,14 +31,14 @@ import (
 // Embedded web assets. The files live under web/demo/ at the repo root and
 // are served as-is (no build step, no bundler).
 //
-//go:embed webdemo/index.html
-var indexHTML []byte
+//go:embed webdemo/classic.html
+var classicHTML []byte
 
-//go:embed webdemo/app.js
-var appJS []byte
+//go:embed webdemo/classic.js
+var classicJS []byte
 
-//go:embed webdemo/style.css
-var styleCSS []byte
+//go:embed webdemo/classic.css
+var classicCSS []byte
 
 //go:embed webdemo/workspace.html
 var workspaceHTML []byte
@@ -161,8 +161,9 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	s := &demoServer{rt: rt, lis: lis}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
-	mux.HandleFunc("/static/app.js", s.handleAppJS)
-	mux.HandleFunc("/static/style.css", s.handleStyleCSS)
+	mux.HandleFunc("/classic", s.handleClassic)
+	mux.HandleFunc("/static/classic.js", s.handleClassicJS)
+	mux.HandleFunc("/static/classic.css", s.handleClassicCSS)
 	mux.HandleFunc("/workspace", s.handleWorkspace)
 	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
 	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
@@ -249,17 +250,23 @@ func (s *demoServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(indexHTML)
+	_, _ = w.Write(classicHTML)
 }
 
-func (s *demoServer) handleAppJS(w http.ResponseWriter, r *http.Request) {
+func (s *demoServer) handleClassic(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(classicHTML)
+}
+
+func (s *demoServer) handleClassicJS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-	_, _ = w.Write(appJS)
+	_, _ = w.Write(classicJS)
 }
 
-func (s *demoServer) handleStyleCSS(w http.ResponseWriter, r *http.Request) {
+func (s *demoServer) handleClassicCSS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	_, _ = w.Write(styleCSS)
+	_, _ = w.Write(classicCSS)
 }
 
 func (s *demoServer) handleWorkspace(w http.ResponseWriter, r *http.Request) {
