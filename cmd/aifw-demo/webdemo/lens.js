@@ -1,0 +1,65 @@
+// lens.js — lens bar state machine + DOM binding.
+// Pure transition + color exports are testable; mountLensBar wires DOM.
+
+import { VALID_LENSES, persistLens } from './state.js';
+
+const ACCENT = {
+  overview:    '#6366f1',
+  security:    '#f87171',
+  compliance:  '#22c55e',
+  engineering: '#0ea5e9',
+  business:    '#a855f7',
+};
+
+const LENS_LABELS = [
+  { id: 'overview',    icon: '🔭', label: 'Overview',    sub: 'default' },
+  { id: 'security',    icon: '🛡️', label: 'Security',    sub: 'CISO' },
+  { id: 'compliance',  icon: '⚖️', label: 'Compliance',  sub: 'GRC' },
+  { id: 'engineering', icon: '⚙️', label: 'Engineering', sub: 'Eng' },
+  { id: 'business',    icon: '💼', label: 'Business',    sub: 'CFO' },
+];
+
+export function transitionLens(_from, to) {
+  if (!VALID_LENSES.has(to)) throw new Error(`transitionLens: unknown lens "${to}"`);
+  return to;
+}
+
+export function lensAccentColor(lens) {
+  return ACCENT[lens];
+}
+
+// Mount the lens bar into `containerEl`. `currentLens` is the initial
+// state. `onChange(newLens)` fires when user picks a chip.
+// Returns { setLens(lens) } so the caller can update from outside.
+export function mountLensBar(containerEl, currentLens, onChange) {
+  containerEl.innerHTML = LENS_LABELS.map(l => `
+    <button class="lens-chip" data-lens="${l.id}" type="button"
+            style="--accent:${ACCENT[l.id]}">
+      <span class="lens-ic">${l.icon}</span>
+      <span class="lens-lbl">${l.label}</span>
+      <span class="lens-sub">${l.sub}</span>
+    </button>
+  `).join('');
+
+  const apply = (lens) => {
+    containerEl.querySelectorAll('.lens-chip').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.lens === lens);
+    });
+  };
+  apply(currentLens);
+
+  containerEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.lens-chip');
+    if (!btn) return;
+    const next = transitionLens(currentLens, btn.dataset.lens);
+    if (next === currentLens) return;
+    currentLens = next;
+    apply(next);
+    const url = new URL(window.location.href);
+    persistLens(next, url, window.localStorage);
+    history.pushState({}, '', url);
+    onChange(next);
+  });
+
+  return { setLens: (lens) => { currentLens = lens; apply(lens); } };
+}

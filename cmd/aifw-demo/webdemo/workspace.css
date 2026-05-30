@@ -1,2 +1,9 @@
 /* workspace.css — populated in later tasks */
 body { background: #0b1220; color: #e2e8f0; margin: 0; font-family: -apple-system, system-ui, sans-serif; }
+
+.lens-bar { display: flex; gap: 8px; padding: 12px 18px; background: rgba(15,23,42,0.6); border-bottom: 1px solid rgba(255,255,255,0.04); }
+.lens-chip { padding: 8px 14px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 9px; font-size: 12px; color: rgb(203,213,225); cursor: pointer; display: flex; align-items: center; gap: 6px; font-family: inherit; }
+.lens-chip:hover { background: rgba(255,255,255,0.05); }
+.lens-chip.active { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 0 0 1px var(--accent), 0 6px 18px color-mix(in srgb, var(--accent) 22%, transparent); }
+.lens-chip .lens-ic { font-size: 14px; }
+.lens-chip .lens-sub { color: rgb(148,163,184); font-size: 10px; margin-left: 4px; }
