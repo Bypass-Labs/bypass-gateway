@@ -40,6 +40,15 @@ var appJS []byte
 //go:embed webdemo/style.css
 var styleCSS []byte
 
+//go:embed webdemo/workspace.html
+var workspaceHTML []byte
+
+//go:embed webdemo/workspace.css
+var workspaceCSS []byte
+
+//go:embed webdemo/workspace-bootstrap.js
+var workspaceBootstrapJS []byte
+
 //go:embed webdemo/admin.html
 var adminHTML []byte
 
@@ -145,6 +154,9 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/static/app.js", s.handleAppJS)
 	mux.HandleFunc("/static/style.css", s.handleStyleCSS)
+	mux.HandleFunc("/workspace", s.handleWorkspace)
+	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
+	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/api/employees", s.handleEmployees)
 	mux.HandleFunc("/api/scenarios", s.handleScenarios)
@@ -235,6 +247,22 @@ func (s *demoServer) handleAppJS(w http.ResponseWriter, r *http.Request) {
 func (s *demoServer) handleStyleCSS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	_, _ = w.Write(styleCSS)
+}
+
+func (s *demoServer) handleWorkspace(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(workspaceHTML)
+}
+
+func (s *demoServer) handleWorkspaceCSS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	_, _ = w.Write(workspaceCSS)
+}
+
+func (s *demoServer) handleWorkspaceBootstrap(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	_, _ = w.Write(workspaceBootstrapJS)
 }
 
 func (s *demoServer) handleAdminPage(w http.ResponseWriter, r *http.Request) {
