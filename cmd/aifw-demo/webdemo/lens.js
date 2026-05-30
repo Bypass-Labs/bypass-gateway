@@ -2,6 +2,7 @@
 // Pure transition + color exports are testable; mountLensBar wires DOM.
 
 import { VALID_LENSES, persistLens } from './state.js';
+import { t } from './i18n.js';
 
 const ACCENT = {
   overview:    '#6366f1',
@@ -12,11 +13,11 @@ const ACCENT = {
 };
 
 const LENS_LABELS = [
-  { id: 'overview',    icon: '🔭', label: 'Overview',    sub: 'default' },
-  { id: 'security',    icon: '🛡️', label: 'Security',    sub: 'CISO' },
-  { id: 'compliance',  icon: '⚖️', label: 'Compliance',  sub: 'GRC' },
-  { id: 'engineering', icon: '⚙️', label: 'Engineering', sub: 'Eng' },
-  { id: 'business',    icon: '💼', label: 'Business',    sub: 'CFO' },
+  { id: 'overview',    icon: '🔭', labelKey: 'lens_overview',    subKey: 'lens_sub_overview' },
+  { id: 'security',    icon: '🛡️', labelKey: 'lens_security',    subKey: 'lens_sub_security' },
+  { id: 'compliance',  icon: '⚖️', labelKey: 'lens_compliance',  subKey: 'lens_sub_compliance' },
+  { id: 'engineering', icon: '⚙️', labelKey: 'lens_engineering', subKey: 'lens_sub_engineering' },
+  { id: 'business',    icon: '💼', labelKey: 'lens_business',    subKey: 'lens_sub_business' },
 ];
 
 export function transitionLens(_from, to) {
@@ -36,8 +37,8 @@ export function mountLensBar(containerEl, currentLens, onChange) {
     <button class="lens-chip" data-lens="${l.id}" type="button"
             style="--accent:${ACCENT[l.id]}">
       <span class="lens-ic">${l.icon}</span>
-      <span class="lens-lbl">${l.label}</span>
-      <span class="lens-sub">${l.sub}</span>
+      <span class="lens-lbl">${t(l.labelKey)}</span>
+      <span class="lens-sub">${t(l.subKey)}</span>
     </button>
   `).join('');
 

@@ -2,6 +2,8 @@
 // mountConsole renders a two-column picker+chat UI into the employees drawer
 // body. No iframe, no classic shell — this is the demo's hands-on heart.
 
+import { t, tDept } from './i18n.js';
+
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,15 +35,15 @@ export function mountConsole(containerEl, { employees, scenarios, runScenario })
     <div class="console">
       <div class="con-picker">
         <div class="con-search-wrap">
-          <input class="con-search" type="text" placeholder="Search 100 employees…" aria-label="Search employees" />
+          <input class="con-search" type="text" placeholder="${esc(t('con_search_ph'))}" aria-label="Search employees" />
         </div>
         <div class="con-list" role="listbox" aria-label="Employees"></div>
       </div>
       <div class="con-chat">
         <div class="con-empty">
           <div class="con-empty-icon">👥</div>
-          <div class="con-empty-title">Pick someone to chat as</div>
-          <div class="con-empty-sub">Choose an employee on the left to send prompts through the AI Gateway with their role's permissions.</div>
+          <div class="con-empty-title">${esc(t('con_empty_title'))}</div>
+          <div class="con-empty-sub">${esc(t('con_empty_sub'))}</div>
         </div>
       </div>
     </div>
@@ -71,7 +73,7 @@ export function mountConsole(containerEl, { employees, scenarios, runScenario })
       (a, b) => DEPT_ORDER.indexOf(a) - DEPT_ORDER.indexOf(b));
 
     if (depts.length === 0) {
-      listEl.innerHTML = '<div class="con-noresult">No employees match.</div>';
+      listEl.innerHTML = `<div class="con-noresult">${esc(t('con_no_result'))}</div>`;
       return;
     }
 
@@ -89,7 +91,7 @@ export function mountConsole(containerEl, { employees, scenarios, runScenario })
         </button>
       `).join('');
       return `<div class="con-dept">
-        <div class="con-dept-label">${esc(dept)}</div>
+        <div class="con-dept-label">${esc(tDept(dept))}</div>
         ${rows}
       </div>`;
     }).join('');
@@ -125,15 +127,15 @@ export function mountConsole(containerEl, { employees, scenarios, runScenario })
           <span class="con-acting-name">${esc(emp.full_name)}</span>
           <span class="con-acting-title">${esc(emp.title || '')} · ${esc(emp.role || '')}</span>
         </span>
-        <button class="con-perms-toggle" type="button" aria-expanded="false">Permissions ▾</button>
+        <button class="con-perms-toggle" type="button" aria-expanded="false">${esc(t('con_perms_closed'))}</button>
       </div>
       <div class="con-perms" hidden></div>
       <div class="con-transcript" aria-live="polite"></div>
       <div class="con-compose">
-        <div class="con-chips" role="group" aria-label="Try a scenario">${chips || ''}</div>
+        <div class="con-chips" role="group" aria-label="${esc(t('con_try_scenario'))}">${chips || ''}</div>
         <div class="con-input-row">
-          <textarea class="con-textarea" rows="1" placeholder="Type a prompt as ${esc(emp.full_name)}…" aria-label="Prompt"></textarea>
-          <button class="con-send" type="button">Send</button>
+          <textarea class="con-textarea" rows="1" placeholder="${esc(t('con_compose_ph', { name: emp.full_name }))}" aria-label="Prompt"></textarea>
+          <button class="con-send" type="button">${esc(t('con_send'))}</button>
         </div>
       </div>
     `;
@@ -150,10 +152,10 @@ export function mountConsole(containerEl, { employees, scenarios, runScenario })
       const open = permsEl.hidden;
       permsEl.hidden = !open;
       toggleEl.setAttribute('aria-expanded', String(open));
-      toggleEl.textContent = open ? 'Permissions ▴' : 'Permissions ▾';
+      toggleEl.textContent = open ? t('con_perms_open') : t('con_perms_closed');
       if (open && permsEl.dataset.loaded !== '1') {
         permsEl.dataset.loaded = '1';
-        permsEl.innerHTML = '<div class="con-perms-loading">Loading role…</div>';
+        permsEl.innerHTML = `<div class="con-perms-loading">${esc(t('con_perms_loading'))}</div>`;
         fetchRole(emp.role).then((role) => renderPerms(permsEl, role));
       }
     });
@@ -231,15 +233,15 @@ function appendResponse(transcriptEl, resp) {
   let body;
   if (verdict === 'allow') {
     cls = 'msg-allow';
-    body = esc(resp.llm_response || '✓ Allowed');
+    body = esc(resp.llm_response || t('con_allowed'));
   } else if (verdict === 'allow_restricted') {
     cls = 'msg-restricted';
     const stripped = (resp.tools_stripped || []).length
-      ? `<div class="con-stripped">Tools stripped: ${(resp.tools_stripped || []).map(esc).join(', ')}</div>`
+      ? `<div class="con-stripped">${esc(t('con_tools_stripped', { tools: (resp.tools_stripped || []).join(', ') }))}</div>`
       : '';
-    body = esc(resp.llm_response || 'Restricted response') + stripped;
+    body = esc(resp.llm_response || t('con_restricted_default')) + stripped;
   } else {
-    body = `Blocked — ${esc(resp.reason_code || 'policy')}`;
+    body = esc(t('con_blocked', { reason: resp.reason_code || 'policy' }));
   }
 
   const pipes = (resp.stage_results || []).map((s) => {
@@ -261,26 +263,26 @@ function appendResponse(transcriptEl, resp) {
 function appendError(transcriptEl, err) {
   const turn = document.createElement('div');
   turn.className = 'con-turn';
-  turn.innerHTML = `<div class="msg-block">Request failed — ${esc(err?.message || err)}</div>`;
+  turn.innerHTML = `<div class="msg-block">${esc(t('con_request_failed', { error: err?.message || err }))}</div>`;
   transcriptEl.appendChild(turn);
   scrollEnd(transcriptEl);
 }
 
 function renderPerms(el, role) {
   if (!role) {
-    el.innerHTML = '<div class="con-perms-loading">Role details unavailable.</div>';
+    el.innerHTML = `<div class="con-perms-loading">${esc(t('con_perms_unavailable'))}</div>`;
     return;
   }
   const group = (label, items, kind) => {
     if (!items || !items.length) return '';
     const tags = items.map((i) => `<span class="con-tag ${kind}">${esc(i)}</span>`).join('');
-    return `<div class="con-perms-group"><span class="con-perms-label">${label}</span><div class="con-tags">${tags}</div></div>`;
+    return `<div class="con-perms-group"><span class="con-perms-label">${esc(label)}</span><div class="con-tags">${tags}</div></div>`;
   };
   el.innerHTML =
-    group('Allowed tools', role.tool_allow, 'ok') +
-    group('Denied tools', role.tool_deny, 'block') +
-    group('Denied topics', role.topic_deny, 'warn') ||
-    '<div class="con-perms-loading">No explicit permissions.</div>';
+    group(t('con_allowed_tools'), role.tool_allow, 'ok') +
+    group(t('con_denied_tools'), role.tool_deny, 'block') +
+    group(t('con_denied_topics'), role.topic_deny, 'warn') ||
+    `<div class="con-perms-loading">${esc(t('con_perms_none'))}</div>`;
 }
 
 function autosize(ta) {

@@ -61,11 +61,11 @@ test.describe('workspace · Phase 1 acceptance', () => {
     await expect(page.locator('.lens-bar')).toBeVisible();
   });
 
-  test('/classic still serves the old shell (rollback escape hatch)', async ({ page }) => {
-    await page.goto('/classic');
-    await expect(page).toHaveTitle(/AI Gateway/);
-    // Old shell does NOT have the new lens bar
-    await expect(page.locator('.lens-bar')).toHaveCount(0);
+  test('/classic is removed (returns 404)', async ({ page }) => {
+    // The classic shell was deleted; the workspace is the only shell and
+    // the native console replaced the old interactive surface.
+    const resp = await page.goto('/classic');
+    expect(resp?.status()).toBe(404);
   });
 
   test('Dashboard drawer iframe loads /dashboard?embed=1', async ({ page }) => {

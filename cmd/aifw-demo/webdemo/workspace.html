@@ -11,16 +11,20 @@
     <div class="ws-brand">
       <div class="ws-logo">M</div>
       <div class="ws-brand-text">
-        <div class="org">Meridian Regional Bank</div>
-        <div class="product">AI Gateway · live demo</div>
+        <div class="org" data-i18n="org">Meridian Regional Bank</div>
+        <div class="product" data-i18n="product">AI Gateway · live demo</div>
       </div>
     </div>
     <div class="ws-pulse" id="audit-pulse">
-      <span class="ws-pulse-dot"></span><span id="audit-count">…</span> audited · chain ✓
+      <span class="ws-pulse-dot"></span><span id="audit-count">…</span> <span data-i18n="audited_suffix">audited · chain ✓</span>
     </div>
     <div class="ws-actions">
-      <button class="ws-btn" id="btn-reset" type="button">↻ Reset</button>
-      <a class="ws-btn" href="https://github.com/drawrowfly/walter" target="_blank" rel="noopener">⌕ Docs</a>
+      <div class="ws-lang" id="lang-toggle" role="group" aria-label="Language">
+        <button class="ws-lang-btn" data-lang="en" type="button">EN</button>
+        <button class="ws-lang-btn" data-lang="ru" type="button">RU</button>
+      </div>
+      <button class="ws-btn" id="btn-reset" type="button" data-i18n="btn_reset">↻ Reset</button>
+      <a class="ws-btn" id="btn-docs" href="https://github.com/drawrowfly/walter" target="_blank" rel="noopener" data-i18n="btn_docs">⌕ Docs</a>
     </div>
   </header>
 
@@ -29,7 +33,7 @@
   <main class="ws-main">
     <section class="scene-stage" aria-label="Live scene">
       <div class="stage-hint">
-        <span>● live · auto-playing</span>
+        <span data-i18n="stage_live">● live · auto-playing</span>
         <span id="stage-beat-label" style="margin-left:8px"></span>
         <div class="beat-dots" id="beat-dots"></div>
       </div>
@@ -38,7 +42,7 @@
       <div id="scene-pipeline" class="pipeline"></div>
       <div id="narrator-mount"></div>
       <div class="stage-cta-row">
-        <button class="cta-take" id="btn-explore" type="button">👥 Pick someone to chat as</button>
+        <button class="cta-take" id="btn-explore" type="button" data-i18n="cta_pick">👥 Pick someone to chat as</button>
       </div>
       <div class="stage-controls">
         <button id="btn-prev" type="button" title="Previous beat">⏮</button>
@@ -50,12 +54,12 @@
   </main>
 
   <footer class="drawer-strip">
-    <span class="drawer-strip-label">DRAWERS:</span>
-    <button class="drawer-tab" data-drawer="dashboard">📊 Dashboard</button>
-    <button class="drawer-tab" data-drawer="admin">⚙️ Admin</button>
-    <button class="drawer-tab" data-drawer="setup">🪄 Setup</button>
-    <button class="drawer-tab" data-drawer="employees">👥 Employees</button>
-    <span class="drawer-strip-meta">live · Claude Sonnet 4.5</span>
+    <span class="drawer-strip-label" data-i18n="drawers_label">DRAWERS:</span>
+    <button class="drawer-tab" data-drawer="dashboard" data-i18n="drawer_tab_dashboard">📊 Dashboard</button>
+    <button class="drawer-tab" data-drawer="admin" data-i18n="drawer_tab_admin">⚙️ Admin</button>
+    <button class="drawer-tab" data-drawer="setup" data-i18n="drawer_tab_setup">🪄 Setup</button>
+    <button class="drawer-tab" data-drawer="employees" data-i18n="drawer_tab_employees">👥 Employees</button>
+    <span class="drawer-strip-meta" data-i18n="drawer_strip_meta">live · Claude Sonnet 4.5</span>
   </footer>
 
   <div id="drawer-host" class="drawer-host"></div>

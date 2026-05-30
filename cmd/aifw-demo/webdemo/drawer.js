@@ -1,11 +1,13 @@
 // drawer.js — drawer state machine + iframe lifecycle.
 // drawerTransition is the pure reducer; mountDrawerHost wires DOM + iframe.
 
+import { t } from './i18n.js';
+
 const DRAWER_ROUTES = {
-  dashboard: { url: '/dashboard',   title: '📊 Compliance dashboard' },
-  admin:     { url: '/admin',       title: '⚙️ Roles & permissions' },
-  setup:     { url: '/setup',       title: '🪄 AI-guided setup' },
-  employees: { url: null,           title: '👥 Chat as an employee' },
+  dashboard: { url: '/dashboard',   titleKey: 'drawer_title_dashboard' },
+  admin:     { url: '/admin',       titleKey: 'drawer_title_admin' },
+  setup:     { url: '/setup',       titleKey: 'drawer_title_setup' },
+  employees: { url: null,           titleKey: 'drawer_title_employees' },
 };
 
 export function drawerTransition(state, event) {
@@ -44,8 +46,8 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
       <div class="drawer-head">
         <span class="drawer-grip"></span>
         <span class="drawer-title">…</span>
-        <a class="drawer-link" target="_blank" rel="noopener">↗ Open standalone</a>
-        <button class="drawer-close" data-act="close" aria-label="Close drawer">✕</button>
+        <a class="drawer-link" target="_blank" rel="noopener">${t('drawer_open_standalone')}</a>
+        <button class="drawer-close" data-act="close" aria-label="${t('drawer_close')}">✕</button>
       </div>
       <div class="drawer-body"></div>
     </div>
@@ -67,7 +69,8 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
     state = drawerTransition(state, { type: 'open', name });
     const route = DRAWER_ROUTES[name];
     if (!route) return;
-    titleEl.textContent = route.title;
+    const title = t(route.titleKey);
+    titleEl.textContent = title;
     linkEl.href = route.url || '#';
     linkEl.style.display = route.url ? '' : 'none';
 
@@ -75,14 +78,14 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
     if (route.url) {
       iframe = document.createElement('iframe');
       iframe.src = embedURL(route.url);
-      iframe.title = route.title;
+      iframe.title = title;
       iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
       // Fallback: if the iframe never sends a `ready` postMessage within
       // 5s OR fires onerror, show an inline failure card linking to the
       // standalone URL. (Spec error-handling row 1.)
       const fallbackTimer = setTimeout(() => {
         if (state.status === 'opening') {
-          bodyEl.innerHTML = `<div class="drawer-error">Couldn't load ${route.title} in this drawer. <a href="${route.url}" target="_blank" rel="noopener">Open it in a new tab →</a></div>`;
+          bodyEl.innerHTML = `<div class="drawer-error">${t('drawer_load_fail', { title })} <a href="${route.url}" target="_blank" rel="noopener">${t('drawer_open_newtab')}</a></div>`;
           state = drawerTransition(state, { type: 'loaded' });
           applyState();
         }
@@ -90,7 +93,7 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
       iframe.addEventListener('load', () => clearTimeout(fallbackTimer));
       iframe.addEventListener('error', () => {
         clearTimeout(fallbackTimer);
-        bodyEl.innerHTML = `<div class="drawer-error">Failed to load ${route.title}. <a href="${route.url}" target="_blank" rel="noopener">Open in a new tab →</a></div>`;
+        bodyEl.innerHTML = `<div class="drawer-error">${t('drawer_load_fail2', { title })} <a href="${route.url}" target="_blank" rel="noopener">${t('drawer_open_newtab2')}</a></div>`;
       });
       bodyEl.appendChild(iframe);
     } else {
