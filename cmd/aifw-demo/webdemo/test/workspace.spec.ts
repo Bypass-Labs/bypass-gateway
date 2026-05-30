@@ -1,0 +1,62 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('workspace · Phase 1 acceptance', () => {
+
+  test('loads and renders core regions', async ({ page }) => {
+    await page.goto('/workspace');
+    await expect(page.locator('.ws-topbar')).toBeVisible();
+    await expect(page.locator('.lens-bar')).toBeVisible();
+    await expect(page.locator('.scene-stage')).toBeVisible();
+    await expect(page.locator('.rail')).toBeVisible();
+    await expect(page.locator('.drawer-strip')).toBeVisible();
+  });
+
+  test('lens bar has 5 chips, Overview is active by default', async ({ page }) => {
+    await page.goto('/workspace');
+    await expect(page.locator('.lens-chip')).toHaveCount(5);
+    await expect(page.locator('.lens-chip[data-lens="overview"]')).toHaveClass(/active/);
+  });
+
+  test('?lens=ciso activates security lens', async ({ page }) => {
+    await page.goto('/workspace?lens=ciso');
+    await expect(page.locator('.lens-chip[data-lens="security"]')).toHaveClass(/active/);
+    await expect(page.locator('.rail-header')).toContainText('Security');
+  });
+
+  test('clicking a lens chip swaps the rail', async ({ page }) => {
+    await page.goto('/workspace');
+    await page.locator('.lens-chip[data-lens="business"]').click();
+    await expect(page.locator('.rail-header')).toContainText('Business');
+    await expect(page.url()).toContain('lens=biz');
+  });
+
+  test('scene loop renders beat 1 within 8 seconds', async ({ page }) => {
+    await page.goto('/workspace');
+    await expect(page.locator('.msg-user')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('#stage-beat-label')).toContainText('Beat 1 of 3');
+  });
+
+  test('audit pulse hydrates with a number', async ({ page }) => {
+    await page.goto('/workspace');
+    await expect(page.locator('#audit-count')).not.toHaveText('…', { timeout: 8000 });
+  });
+
+  test('drawer opens and shows backdrop', async ({ page }) => {
+    await page.goto('/workspace');
+    await page.locator('.drawer-tab[data-drawer="dashboard"]').click();
+    await expect(page.locator('.drawer-panel[data-status="opening"], .drawer-panel[data-status="open"]')).toBeVisible();
+  });
+
+  test('Esc closes the drawer', async ({ page }) => {
+    await page.goto('/workspace');
+    await page.locator('.drawer-tab[data-drawer="employees"]').click();
+    await expect(page.locator('.drawer-panel[data-status="open"]')).toBeVisible({ timeout: 2000 });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.drawer-panel[data-status="closed"]')).toBeVisible({ timeout: 1000 });
+  });
+
+  test('classic shell still works (regression)', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveTitle(/AI Gateway/);
+  });
+});
