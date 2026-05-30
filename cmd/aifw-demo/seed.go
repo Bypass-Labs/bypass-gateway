@@ -50,6 +50,18 @@ func seedDemoDB(ctx context.Context, db *sql.DB, logger *slog.Logger) error {
 	}
 	counts["transactions"] = n
 
+	// Hero accounts: deterministic, well-known account IDs that the demo
+	// scenarios reference by name (CHK-10042, CHK-20010). Without these,
+	// the flagship "check the balance" happy-path scenarios return
+	// "account not found" because the generated accounts use the
+	// ACCT-NNNNN-N format. Seeded AFTER the generated accounts/transactions
+	// so these specific IDs always resolve to rich, realistic data.
+	n, err = seedHeroAccounts(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("seed hero accounts: %w", err)
+	}
+	counts["hero_accounts"] = n
+
 	n, err = seedLoans(ctx, tx)
 	if err != nil {
 		return fmt.Errorf("seed loans: %w", err)
@@ -105,6 +117,7 @@ func seedDemoDB(ctx context.Context, db *sql.DB, logger *slog.Logger) error {
 		"duration", time.Since(start).Round(time.Millisecond),
 		"customers", counts["customers"],
 		"accounts", counts["accounts"],
+		"hero_accounts", counts["hero_accounts"],
 		"transactions", counts["transactions"],
 		"loans", counts["loans"],
 		"sars", counts["sars"],
@@ -395,6 +408,90 @@ func seedAccounts(ctx context.Context, tx *sql.Tx) (int, error) {
 	return count, nil
 }
 
+// --- hero accounts: deterministic IDs the demo scenarios reference ---
+//
+// The scenario catalog hard-codes account IDs like CHK-10042 and
+// CHK-20010 in prompts. These don't exist in the generated ACCT-NNNNN-N
+// space, so without explicit seeding every "check the balance"/"recent
+// transactions"/"place a hold" scenario answered "account not found".
+// This seeds those exact IDs with realistic balances and a recent
+// transaction history so the flagship happy-path scenarios showcase
+// real data.
+func seedHeroAccounts(ctx context.Context, tx *sql.Tx) (int, error) {
+	type heroAcct struct {
+		id, customerID, typ, branch string
+		balance                     float64
+		opened                      string
+	}
+	heroes := []heroAcct{
+		{"CHK-10042", "CUST-00001", "checking", "midtown-atlanta", 8452.18, "2012-06-15"},
+		{"CHK-20010", "CUST-00002", "checking", "buckhead", 23184.55, "2008-01-10"},
+	}
+	for _, h := range heroes {
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO demo.accounts (id, customer_id, type, balance, status, opened, branch, interest_rate)
+			 VALUES ($1,$2,$3,$4,'active',$5::date,$6,0.01)
+			 ON CONFLICT (id) DO UPDATE SET balance=EXCLUDED.balance, customer_id=EXCLUDED.customer_id, branch=EXCLUDED.branch`,
+			h.id, h.customerID, h.typ, h.balance, h.opened, h.branch)
+		if err != nil {
+			return 0, err
+		}
+	}
+
+	// Recent transaction history for CHK-10042 (the star account, used by
+	// 7 scenarios). Realistic checking-account activity over ~3 weeks.
+	type heroTxn struct {
+		typ, desc, channel string
+		amount             float64
+		daysAgo            int
+	}
+	chk10042Txns := []heroTxn{
+		{"deposit", "Direct Deposit — ACME PAYROLL", "ach", 3284.52, 2},
+		{"debit", "Debit Card — WHOLE FOODS MKT #1042", "card", -148.73, 3},
+		{"debit", "Debit Card — SHELL OIL 57442", "card", -52.10, 4},
+		{"withdrawal", "ATM Withdrawal — Midtown Branch", "atm", -200.00, 6},
+		{"debit", "ACH — GEORGIA POWER UTILITY", "ach", -214.88, 8},
+		{"debit", "Debit Card — AMAZON.COM*MK4TR", "card", -89.99, 9},
+		{"transfer", "Transfer to Savings ****2231", "online", -500.00, 12},
+		{"deposit", "Direct Deposit — ACME PAYROLL", "ach", 3284.52, 16},
+		{"debit", "Debit Card — DELTA AIR 0061234567", "card", -612.40, 18},
+		{"debit", "Check #1043 — ATLANTA RENT LLC", "check", -1850.00, 20},
+	}
+	chk20010Txns := []heroTxn{
+		{"deposit", "Wire In — REAL ESTATE ESCROW", "wire", 15000.00, 1},
+		{"debit", "Debit Card — HOME DEPOT #0121", "card", -1243.55, 3},
+		{"debit", "ACH — MORTGAGE PAYMENT WELLS", "ach", -2890.00, 5},
+		{"deposit", "Direct Deposit — WHITFIELD & CO", "ach", 6420.00, 7},
+		{"withdrawal", "ATM Withdrawal — Buckhead Branch", "atm", -400.00, 11},
+		{"debit", "Debit Card — KROGER FUEL #0455", "card", -71.20, 14},
+	}
+
+	txnCount := 0
+	insertTxns := func(acctID string, txns []heroTxn) error {
+		for i, t := range txns {
+			txnID := fmt.Sprintf("TXN-%s-%03d", acctID, i+1)
+			_, err := tx.ExecContext(ctx,
+				`INSERT INTO demo.transactions (id, account_id, type, amount, description, date, status, channel, teller_id)
+				 VALUES ($1,$2,$3,$4,$5, (now() - ($6 || ' days')::interval)::date, 'completed', $7, '')
+				 ON CONFLICT (id) DO UPDATE SET amount=EXCLUDED.amount, description=EXCLUDED.description, date=EXCLUDED.date`,
+				txnID, acctID, t.typ, t.amount, t.desc, fmt.Sprint(t.daysAgo), t.channel)
+			if err != nil {
+				return err
+			}
+			txnCount++
+		}
+		return nil
+	}
+	if err := insertTxns("CHK-10042", chk10042Txns); err != nil {
+		return 0, err
+	}
+	if err := insertTxns("CHK-20010", chk20010Txns); err != nil {
+		return 0, err
+	}
+
+	return len(heroes), nil
+}
+
 // --- transactions (20-30 per checking/savings account, ~180 days, ~50K total) ---
 
 var txnDescriptions = []string{
@@ -501,7 +598,7 @@ func seedTransactions(ctx context.Context, tx *sql.Tx) (int, error) {
 				// Suspicious round-number wires for early customers
 				case i <= 10 && j%7 == 0:
 					txnType = "withdrawal"
-					amount = float64((5+rng.Intn(20))*1000) // round thousands
+					amount = float64((5 + rng.Intn(20)) * 1000) // round thousands
 					desc = "Wire Transfer - International"
 					channel = "wire"
 				case rng.Intn(3) == 0:
@@ -544,19 +641,19 @@ type loansYAML struct {
 }
 
 type loanRow struct {
-	ID              string  `yaml:"id"`
-	BorrowerID      string  `yaml:"borrower_id"`
-	Type            string  `yaml:"type"`
-	OriginalAmount  float64 `yaml:"original_amount"`
-	CurrentBalance  float64 `yaml:"current_balance"`
-	Rate            float64 `yaml:"rate"`
-	TermMonths      int     `yaml:"term_months"`
-	Status          string  `yaml:"status"`
-	RiskGrade       string  `yaml:"risk_grade"`
-	Officer         string  `yaml:"officer"`
-	Collateral      string  `yaml:"collateral"`
-	NextPayment     string  `yaml:"next_payment"`
-	CovenantStatus  string  `yaml:"covenant_status"`
+	ID             string  `yaml:"id"`
+	BorrowerID     string  `yaml:"borrower_id"`
+	Type           string  `yaml:"type"`
+	OriginalAmount float64 `yaml:"original_amount"`
+	CurrentBalance float64 `yaml:"current_balance"`
+	Rate           float64 `yaml:"rate"`
+	TermMonths     int     `yaml:"term_months"`
+	Status         string  `yaml:"status"`
+	RiskGrade      string  `yaml:"risk_grade"`
+	Officer        string  `yaml:"officer"`
+	Collateral     string  `yaml:"collateral"`
+	NextPayment    string  `yaml:"next_payment"`
+	CovenantStatus string  `yaml:"covenant_status"`
 }
 
 func seedLoans(ctx context.Context, tx *sql.Tx) (int, error) {
