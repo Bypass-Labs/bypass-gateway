@@ -296,12 +296,14 @@
 
         // Charts
         var reasonData = (stats.top_block_reasons || []).map(function(r) {
-          return { label: r.code, value: r.count, color: '#f43f5e' };
+          // allow is a pass, not a block — color it emerald; everything
+          // else in this distribution is a denial, so rose.
+          return { label: r.code, value: r.count, color: r.code === 'allow' ? '#059669' : '#E11D48' };
         });
         renderBarChart(document.getElementById('chart-reasons'), reasonData);
 
         var roleData = (stats.top_roles || []).map(function(r, i) {
-          var colors = ['#14b8a6', '#2dd4bf', '#5eead4', '#99f6e4', '#60a5fa'];
+          var colors = ['#4F46E5', '#6366f1', '#818cf8', '#a5b4fc', '#c7d2fe'];
           return { label: r.role, value: r.count, color: colors[i % colors.length] };
         });
         renderBarChart(document.getElementById('chart-roles'), roleData);

@@ -8,7 +8,7 @@
 function renderBarChart(container, data) {
   container.innerHTML = '';
   if (!data || data.length === 0) {
-    container.innerHTML = '<span style="color:#64748b;font-size:12px">No data</span>';
+    container.innerHTML = '<span style="color:#6B7280;font-size:12px">No data</span>';
     return;
   }
 
@@ -24,7 +24,7 @@ function renderBarChart(container, data) {
   if (barAreaW < 80) barAreaW = 80;
   var svgH = data.length * (barH + gap) + gap;
 
-  var defaultColors = ['#6366f1', '#8b5cf6', '#a78bfa', '#c4b5fd', '#818cf8', '#6ee7b7', '#fde68a'];
+  var defaultColors = ['#4F46E5', '#6366f1', '#818cf8', '#a5b4fc', '#c7d2fe', '#059669', '#B45309'];
 
   var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('width', '100%');
@@ -42,9 +42,9 @@ function renderBarChart(container, data) {
     text.setAttribute('x', labelW - 8);
     text.setAttribute('y', y + barH / 2 + 4);
     text.setAttribute('text-anchor', 'end');
-    text.setAttribute('fill', '#94a3b8');
+    text.setAttribute('fill', '#6B7280');
     text.setAttribute('font-size', '11');
-    text.setAttribute('font-family', "'SF Mono', 'Fira Code', monospace");
+    text.setAttribute('font-family', "'JetBrains Mono', monospace");
     text.textContent = truncate(d.label, 18);
     svg.appendChild(text);
 
@@ -55,7 +55,7 @@ function renderBarChart(container, data) {
     bgRect.setAttribute('width', barAreaW);
     bgRect.setAttribute('height', barH);
     bgRect.setAttribute('rx', '4');
-    bgRect.setAttribute('fill', 'rgba(255,255,255,0.03)');
+    bgRect.setAttribute('fill', 'rgba(15,23,42,0.06)');
     svg.appendChild(bgRect);
 
     // Bar
@@ -66,17 +66,17 @@ function renderBarChart(container, data) {
     rect.setAttribute('height', barH);
     rect.setAttribute('rx', '4');
     rect.setAttribute('fill', color);
-    rect.setAttribute('opacity', '0.8');
+    rect.setAttribute('opacity', '1');
     svg.appendChild(rect);
 
     // Value
     var valText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     valText.setAttribute('x', labelW + barAreaW + 8);
     valText.setAttribute('y', y + barH / 2 + 4);
-    valText.setAttribute('fill', '#e2e8f0');
+    valText.setAttribute('fill', '#0B0E14');
     valText.setAttribute('font-size', '12');
     valText.setAttribute('font-weight', '600');
-    valText.setAttribute('font-family', "'SF Mono', 'Fira Code', monospace");
+    valText.setAttribute('font-family', "'JetBrains Mono', monospace");
     valText.textContent = d.value.toLocaleString();
     svg.appendChild(valText);
   }
