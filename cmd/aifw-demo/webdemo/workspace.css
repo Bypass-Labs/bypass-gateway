@@ -12,3 +12,23 @@ body { background: #0b1220; color: #e2e8f0; margin: 0; font-family: -apple-syste
 .narrator-card.hidden { display: none; }
 .narrator-card[data-verdict="allow"] { border-color: rgb(34,197,94); background: linear-gradient(135deg, rgba(34,197,94,0.06), rgba(16,185,129,0.04)); color: rgb(187,247,208); }
 .narrator-card[data-verdict="block"] { border-color: rgb(248,113,113); background: linear-gradient(135deg, rgba(248,113,113,0.08), rgba(239,68,68,0.04)); color: rgb(254,202,202); }
+
+.rail { padding: 16px; background: rgba(15,23,42,0.5); border-left: 1px solid rgba(255,255,255,0.05); height: 100%; overflow-y: auto; }
+.rail-header { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: rgb(148,163,184); font-weight: 700; margin-bottom: 12px; }
+.tile { padding: 12px 14px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 9px; margin-bottom: 10px; cursor: pointer; }
+.tile:hover { border-color: rgba(99,102,241,0.4); background: rgba(99,102,241,0.04); }
+.tile-label { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(148,163,184); font-weight: 600; }
+.tile-value { font-size: 22px; font-weight: 800; color: #fff; margin-top: 4px; line-height: 1; }
+.tile-sub { font-size: 11px; color: rgb(148,163,184); margin-top: 4px; line-height: 1.4; }
+.tile-cta { font-size: 11px; color: rgb(165,180,252); margin-top: 6px; }
+.rail-section-title { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(165,180,252); font-weight: 700; margin: 12px 0 8px 0; }
+.rail-loading { font-size: 11px; color: rgb(100,116,139); padding: 6px 0; }
+.rail-error { color: rgb(248,113,113); font-size: 12px; }
+.rail-btn { width: 100%; padding: 9px 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); color: rgb(203,213,225); font-size: 12px; border-radius: 8px; cursor: pointer; font-family: inherit; }
+.rail-btn:hover { background: rgba(99,102,241,0.1); border-color: rgba(99,102,241,0.4); }
+.rail-btn-primary { background: linear-gradient(135deg, #a855f7, #7c3aed); color: white; border: none; box-shadow: 0 6px 16px rgba(168,85,247,0.3); }
+.rail-code { background: rgba(0,0,0,0.5); border: 1px solid rgba(99,102,241,0.2); border-radius: 6px; padding: 10px 12px; font-family: 'JetBrains Mono', monospace; font-size: 10px; line-height: 1.55; color: #e2e8f0; white-space: pre; overflow-x: auto; margin-bottom: 8px; }
+.rail-prose { font-size: 11px; color: rgb(216,180,254); line-height: 1.7; }
+.feed-item { display: flex; gap: 8px; padding: 6px 8px; background: rgba(0,0,0,0.25); border-radius: 5px; margin-bottom: 4px; font-size: 10px; color: rgb(203,213,225); font-family: 'JetBrains Mono', monospace; }
+.feed-time { color: rgb(100,116,139); }
+.feed-tag.block { background: rgba(248,113,113,0.18); color: rgb(252,165,165); padding: 1px 5px; border-radius: 3px; font-size: 9px; font-weight: 700; }
