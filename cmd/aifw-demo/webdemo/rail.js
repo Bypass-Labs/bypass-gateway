@@ -60,7 +60,7 @@ export function mountRail(containerEl, currentLens, callbacks) {
       const r = await fetch(`/api/dashboard/decisions?tenant=meridian&from=${today}&to=${now}&page=1&size=5&verdict=block`);
       const d = await r.json();
       el.innerHTML = (d.records || []).slice(0,5).map(rec => `
-        <div class="feed-item"><span class="feed-time">${(rec.ts||'').slice(11,16)}</span><span class="feed-tag block">${rec.reason_code}</span></div>
+        <div class="feed-item"><span class="feed-time">${(rec.ts||'').slice(11,16)}</span><span class="feed-tag block">${rec.verdict_reason_code}</span></div>
       `).join('') || '<div class="rail-loading">no recent attacks</div>';
     } catch (_) { el.innerHTML = '<div class="rail-loading">feed unavailable</div>'; }
   }
