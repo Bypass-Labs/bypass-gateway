@@ -74,7 +74,7 @@ func TestRealUpstream_Complete_HappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, err := up.complete(context.Background(), "1.2.3.4", "say hi")
+	text, err := up.complete(context.Background(), "1.2.3.4", "say hi", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,11 +104,11 @@ func TestRealUpstream_BudgetExhausted(t *testing.T) {
 	}
 	// First call should succeed (pre-call headroom check only looks at
 	// current balance; the big charge happens after the response lands).
-	if _, err := up.complete(context.Background(), "1.1.1.1", "first"); err != nil {
+	if _, err := up.complete(context.Background(), "1.1.1.1", "first", ""); err != nil {
 		t.Fatalf("first call: %v", err)
 	}
 	// Second call must now see no headroom.
-	_, err = up.complete(context.Background(), "1.1.1.1", "second")
+	_, err = up.complete(context.Background(), "1.1.1.1", "second", "")
 	if !errors.Is(err, errBudgetExhausted) {
 		t.Fatalf("want errBudgetExhausted, got %v", err)
 	}
@@ -125,18 +125,18 @@ func TestRealUpstream_RateLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if _, err := up.complete(ctx, "9.9.9.9", "a"); err != nil {
+	if _, err := up.complete(ctx, "9.9.9.9", "a", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := up.complete(ctx, "9.9.9.9", "b"); err != nil {
+	if _, err := up.complete(ctx, "9.9.9.9", "b", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, err = up.complete(ctx, "9.9.9.9", "c")
+	_, err = up.complete(ctx, "9.9.9.9", "c", "")
 	if !errors.Is(err, errRateLimited) {
 		t.Fatalf("want errRateLimited, got %v", err)
 	}
 	// A different IP must still be allowed.
-	if _, err := up.complete(ctx, "8.8.8.8", "a"); err != nil {
+	if _, err := up.complete(ctx, "8.8.8.8", "a", ""); err != nil {
 		t.Fatalf("other ip: %v", err)
 	}
 }
@@ -152,7 +152,7 @@ func TestRealUpstream_RequestShape(t *testing.T) {
 	}))
 	defer srv.Close()
 	up, _ := newRealUpstream(realUpstreamConfig{APIKey: "sk-abc", Endpoint: srv.URL})
-	_, err := up.complete(context.Background(), "1.1.1.1", "ping")
+	_, err := up.complete(context.Background(), "1.1.1.1", "ping", "")
 	if err != nil {
 		t.Fatal(err)
 	}

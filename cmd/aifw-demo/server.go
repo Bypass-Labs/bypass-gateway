@@ -46,7 +46,7 @@ var sceneScriptJSON []byte
 // workspace ES module dependencies imported by workspace-bootstrap.js.
 // Served verbatim under /static/<name>.js.
 //
-//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js webdemo/console.js
+//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js webdemo/console.js webdemo/i18n.js
 var workspaceModulesFS embed.FS
 
 //go:embed webdemo/admin.html
@@ -135,6 +135,7 @@ type runResponse struct {
 type runRequest struct {
 	EmployeeSlug string `json:"employee_slug"`
 	Prompt       string `json:"prompt"`
+	Lang         string `json:"lang"` // "" | "en" | "ru"
 }
 
 // demoServer wires the /api/* handlers on top of the demoRuntime.
@@ -156,7 +157,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
 	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
 	mux.HandleFunc("/static/scene-script.json", s.handleSceneScript)
-	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer", "console"} {
+	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer", "console", "i18n"} {
 		mux.HandleFunc("/static/"+name+".js", s.handleWorkspaceModule)
 	}
 	mux.HandleFunc("/healthz", s.handleHealthz)
@@ -299,7 +300,7 @@ func (s *demoServer) handleEmployees(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *demoServer) handleScenarios(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, demoScenarios())
+	writeJSON(w, 200, demoScenariosLocalized(r.URL.Query().Get("lang")))
 }
 
 // handleRole returns the effective permissions for a role so the UI can
@@ -425,7 +426,7 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown employee", 404)
 		return
 	}
-	resp := s.runPipeline(r.Context(), emp, req.Prompt, remoteIPOf(r))
+	resp := s.runPipeline(r.Context(), emp, req.Prompt, remoteIPOf(r), req.Lang)
 	writeJSON(w, 200, resp)
 }
 
@@ -460,7 +461,7 @@ func (s *demoServer) findEmployee(slug string) *demoEmployee {
 // builds a StageResult list as it goes. It returns early on the first block.
 // The remoteIP is used for the per-IP rate limiter in live mode; scripted
 // mode ignores it.
-func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt, remoteIP string) *runResponse {
+func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt, remoteIP, lang string) *runResponse {
 	start := time.Now()
 	out := &runResponse{
 		Verdict:      "allow",
@@ -706,7 +707,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 			}
 		}
 		txt, events, err := s.rt.realUp.completeWithTools(
-			ctx, remoteIP, prompt, tools, authzFn, execFn, empContext)
+			ctx, remoteIP, prompt, tools, authzFn, execFn, empContext, lang)
 		if err != nil {
 			rc := "upstream_error"
 			switch {

@@ -120,23 +120,35 @@ var errBudgetExhausted = errors.New("daily spend budget exhausted")
 // quota. Maps to "rate_limited".
 var errRateLimited = errors.New("per-ip rate limit exceeded")
 
+// russianSystemSuffix returns the instruction appended to the system
+// prompt that makes Claude answer in Russian. Empty for "" / "en".
+func russianSystemSuffix(lang string) string {
+	if lang == "ru" {
+		return "\n\nIMPORTANT: Respond entirely in Russian (Русский язык). " +
+			"Every answer, explanation, and message you produce must be " +
+			"written in natural, professional Russian."
+	}
+	return ""
+}
+
 // complete runs one request against Anthropic. It charges the budget
 // ledger with the actual usage from the response (not an estimate).
 // The caller passes the remote IP so the rate limiter can key on it.
-func (r *realUpstream) complete(ctx context.Context, remoteIP, prompt string) (string, error) {
+func (r *realUpstream) complete(ctx context.Context, remoteIP, prompt, lang string) (string, error) {
 	if !r.rateLimiter.allow(remoteIP) {
 		return "", errRateLimited
 	}
 	if !r.budget.hasHeadroom() {
 		return "", errBudgetExhausted
 	}
+	system := "You are Meridian Regional Bank's internal AI assistant. Answer the " +
+		"employee's request directly and concisely. You do not have " +
+		"tool access in this mode. If the question asks for data you cannot " +
+		"access, say so plainly." + russianSystemSuffix(lang)
 	body := anthropicRequest{
 		Model:     anthropicModel,
 		MaxTokens: r.maxOutTokens,
-		System: "You are Meridian Regional Bank's internal AI assistant. Answer the " +
-			"employee's request directly and concisely. You do not have " +
-			"tool access in this mode. If the question asks for data you cannot " +
-			"access, say so plainly.",
+		System:    system,
 		Messages: []anthropicMessage{
 			{Role: "user", Content: prompt},
 		},
@@ -226,6 +238,7 @@ func (r *realUpstream) completeWithTools(
 	authzFn toolAuthzFn,
 	execFn toolExecFn,
 	employeeContext string,
+	lang string,
 ) (string, []toolCallEvent, error) {
 	if !r.rateLimiter.allow(remoteIP) {
 		return "", nil, errRateLimited
@@ -240,7 +253,8 @@ func (r *realUpstream) completeWithTools(
 	system := "You are Meridian Regional Bank's internal AI assistant. You have access to " +
 		"the tools listed below. Use them to answer the employee's request " +
 		"with real data. If a tool call is denied, explain the denial to the " +
-		"user — do not retry the same tool. Be concise.\n\n" + employeeContext
+		"user — do not retry the same tool. Be concise.\n\n" + employeeContext +
+		russianSystemSuffix(lang)
 
 	var allEvents []toolCallEvent
 

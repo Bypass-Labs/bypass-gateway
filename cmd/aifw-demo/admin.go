@@ -403,7 +403,7 @@ Your job is to suggest a role configuration based on the user's description. Alw
 
 Be specific about WHY each tool is allowed or denied. Think about what data this role should and should NOT access. Default to least-privilege — deny unless there's a clear reason to allow.`, string(catJSON))
 
-	txt, err := s.rt.realUp.complete(r.Context(), remoteIPOf(r), req.Message)
+	txt, err := s.rt.realUp.complete(r.Context(), remoteIPOf(r), req.Message, "")
 	if err != nil {
 		http.Error(w, "AI error: "+err.Error(), 500)
 		return
@@ -476,7 +476,7 @@ USER REQUEST: %s`,
 		string(catJSON),
 		req.Message)
 
-	txt, err = s.rt.realUp.complete(r.Context(), remoteIPOf(r), contextedMessage)
+	txt, err = s.rt.realUp.complete(r.Context(), remoteIPOf(r), contextedMessage, "")
 	if err != nil {
 		http.Error(w, "AI error: "+err.Error(), 500)
 		return
