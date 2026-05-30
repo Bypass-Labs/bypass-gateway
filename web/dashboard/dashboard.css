@@ -533,3 +533,7 @@ tr:last-child td { border-bottom: none; }
   .header-inner { flex-wrap: wrap; }
   .tab-nav { width: 100%; justify-content: center; }
 }
+
+/* ----- Embed-mode chrome hide (workspace drawer) ----- */
+.aifw-embed body > header { display: none !important; }
+.aifw-embed body { padding-top: 0 !important; }

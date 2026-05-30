@@ -1,6 +1,27 @@
 // dashboard.js — Compliance Dashboard frontend logic.
 // No build step, no dependencies. Vanilla JS.
 
+// ----- Embed-mode shim ------------------------------------------------------
+// When loaded inside the workspace drawer (?embed=1), suppress our own page
+// chrome and announce readiness to the parent. ~10 lines.
+(function aifwEmbedShim() {
+  const params = new URLSearchParams(location.search);
+  if (params.get('embed') !== '1') return;
+  document.documentElement.classList.add('aifw-embed');
+  window.addEventListener('DOMContentLoaded', () => {
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'ready', route: 'dashboard' }, location.origin);
+    }
+  });
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin) return;
+    if (e.data?.type === 'lens') {
+      document.documentElement.dataset.lens = e.data.value;
+    }
+  });
+})();
+// ----------------------------------------------------------------------------
+
 (function() {
   'use strict';
 
