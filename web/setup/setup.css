@@ -564,3 +564,7 @@ main.split-panel {
   from { opacity: 0; transform: translateX(-50%) translateY(10px); }
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
+
+/* ----- Embed-mode chrome hide (workspace drawer) ----- */
+.aifw-embed body > header { display: none !important; }
+.aifw-embed body { padding-top: 0 !important; }

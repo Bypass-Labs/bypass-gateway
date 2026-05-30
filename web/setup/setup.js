@@ -1,5 +1,24 @@
 'use strict';
 
+// ----- Embed-mode shim ------------------------------------------------------
+(function aifwEmbedShim() {
+  const params = new URLSearchParams(location.search);
+  if (params.get('embed') !== '1') return;
+  document.documentElement.classList.add('aifw-embed');
+  window.addEventListener('DOMContentLoaded', () => {
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'ready', route: 'setup' }, location.origin);
+    }
+  });
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin) return;
+    if (e.data?.type === 'lens') {
+      document.documentElement.dataset.lens = e.data.value;
+    }
+  });
+})();
+// ----------------------------------------------------------------------------
+
 // --- Lightweight Markdown → HTML ---
 // Handles: **bold**, *italic*, `code`, ```code blocks```,
 // numbered lists, bullet lists (- and *), headings (#), paragraphs.
