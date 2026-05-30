@@ -7,3 +7,8 @@ body { background: #0b1220; color: #e2e8f0; margin: 0; font-family: -apple-syste
 .lens-chip.active { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 0 0 1px var(--accent), 0 6px 18px color-mix(in srgb, var(--accent) 22%, transparent); }
 .lens-chip .lens-ic { font-size: 14px; }
 .lens-chip .lens-sub { color: rgb(148,163,184); font-size: 10px; margin-left: 4px; }
+
+.narrator-card { padding: 12px 14px; background: linear-gradient(135deg, rgba(250,204,21,0.06), rgba(245,158,11,0.04)); border-left: 3px solid rgb(250,204,21); border-radius: 6px; font-size: 12px; line-height: 1.5; color: rgb(254,243,199); margin-top: 8px; }
+.narrator-card.hidden { display: none; }
+.narrator-card[data-verdict="allow"] { border-color: rgb(34,197,94); background: linear-gradient(135deg, rgba(34,197,94,0.06), rgba(16,185,129,0.04)); color: rgb(187,247,208); }
+.narrator-card[data-verdict="block"] { border-color: rgb(248,113,113); background: linear-gradient(135deg, rgba(248,113,113,0.08), rgba(239,68,68,0.04)); color: rgb(254,202,202); }
