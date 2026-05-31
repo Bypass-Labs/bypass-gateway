@@ -2,7 +2,7 @@
 // mountConsole renders a two-column picker+chat UI into the employees drawer
 // body. No iframe, no classic shell — this is the demo's hands-on heart.
 
-import { t, tDept } from './i18n.js';
+import { t, tDept, renderMarkdown } from './i18n.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -233,13 +233,13 @@ function appendResponse(transcriptEl, resp) {
   let body;
   if (verdict === 'allow') {
     cls = 'msg-allow';
-    body = esc(resp.llm_response || t('con_allowed'));
+    body = renderMarkdown(resp.llm_response || t('con_allowed'));
   } else if (verdict === 'allow_restricted') {
     cls = 'msg-restricted';
     const stripped = (resp.tools_stripped || []).length
       ? `<div class="con-stripped">${esc(t('con_tools_stripped', { tools: (resp.tools_stripped || []).join(', ') }))}</div>`
       : '';
-    body = esc(resp.llm_response || t('con_restricted_default')) + stripped;
+    body = renderMarkdown(resp.llm_response || t('con_restricted_default')) + stripped;
   } else {
     body = esc(t('con_blocked', { reason: resp.reason_code || 'policy' }));
   }

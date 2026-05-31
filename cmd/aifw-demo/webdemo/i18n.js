@@ -383,3 +383,33 @@ export const CATALOG = {
     'con_try_scenario': 'Попробовать сценарий',
   },
 };
+
+// --- minimal, safe markdown renderer for LLM responses ---------------------
+// Claude returns markdown (**bold**, lists, `code`, ### headings). The scene
+// and console render plain text, so it showed literal ** and -. This escapes
+// HTML first, then applies a small, safe subset. No raw HTML ever passes
+// through (the source is escaped before any tag is introduced).
+function mdEsc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+export function renderMarkdown(raw) {
+  let h = mdEsc(raw);
+  // fenced code blocks ```...```
+  h = h.replace(/```(?:\w+)?\n?([\s\S]*?)```/g, (_, c) => `<pre class="md-pre"><code>${c.replace(/\n$/, '')}</code></pre>`);
+  // headings ###/##/#  ->  bold line
+  h = h.replace(/^\s{0,3}#{1,6}\s+(.*)$/gm, '<strong>$1</strong>');
+  // bullet list items (-, *, •) -> • item
+  h = h.replace(/^\s*[-*•]\s+(.*)$/gm, '<span class="md-li">•&nbsp;$1</span>');
+  // numbered list items "1. text" -> keep number
+  h = h.replace(/^\s*(\d+)\.\s+(.*)$/gm, '<span class="md-li">$1.&nbsp;$2</span>');
+  // bold **x**
+  h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // inline code `x`
+  h = h.replace(/`([^`]+)`/g, '<code class="md-code">$1</code>');
+  // italic *x* (single asterisk, not part of **)
+  h = h.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+  // line breaks
+  h = h.replace(/\n/g, '<br>');
+  return h;
+}

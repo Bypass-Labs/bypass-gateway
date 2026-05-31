@@ -22,36 +22,47 @@ export function startSceneLoop({ script, getLens, getEmployees, getScenarios, ru
   let timer = null;
   let paused = false;
   let stopped = false;
+  // Generation guard: every fireBeat() bumps `gen` and supersedes any
+  // in-flight beat. A lens switch (loop.next()) mid-flight would otherwise
+  // overlap with the awaiting beat — spawning stacked schedule() timers and
+  // rendering a stale response into the new beat's chat, which left the
+  // typing indicator stuck. Stale beats (myGen !== gen) drop out silently.
+  let gen = 0;
 
   async function fireBeat() {
     if (stopped) return;
+    const myGen = ++gen;
+    if (timer) { clearTimeout(timer); timer = null; }
+
     const lens = getLens();
     const scnId = scenarioForBeat(script, beatIdx, lens);
     const scn = getScenarios().find(s => s.id === scnId);
     if (!scn) {
       callbacks.onError?.({ kind: 'missing_scenario', scenarioId: scnId, beatIdx });
-      schedule();
+      if (myGen === gen) schedule();
       return;
     }
     const emp = getEmployees().find(e => e.slug === scn.employee_slug);
     if (!emp) {
       callbacks.onError?.({ kind: 'missing_employee', slug: scn.employee_slug });
-      schedule();
+      if (myGen === gen) schedule();
       return;
     }
     callbacks.onBeatStart?.({ beatIdx, beat: script.beats[beatIdx], scenario: scn, employee: emp });
     try {
       const resp = await runScenario(emp, scn.prompt);
-      if (stopped) return;
+      if (stopped || myGen !== gen) return; // superseded by a newer beat
       callbacks.onResponse?.({ beatIdx, scenario: scn, employee: emp, response: resp });
     } catch (err) {
+      if (stopped || myGen !== gen) return;
       callbacks.onError?.({ kind: 'run_failed', error: err });
     }
-    schedule();
+    if (myGen === gen) schedule();
   }
 
   function schedule() {
     if (stopped || paused) return;
+    if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       beatIdx = advanceBeat(beatIdx, script);
       fireBeat();
@@ -63,9 +74,9 @@ export function startSceneLoop({ script, getLens, getEmployees, getScenarios, ru
   return {
     pause()  { paused = true; if (timer) clearTimeout(timer); },
     resume() { if (paused && !stopped) { paused = false; schedule(); } },
-    next()   { if (timer) clearTimeout(timer); beatIdx = advanceBeat(beatIdx, script); fireBeat(); },
-    prev()   { if (timer) clearTimeout(timer); beatIdx = (beatIdx - 1 + script.beats.length) % script.beats.length; fireBeat(); },
-    stop()   { stopped = true; if (timer) clearTimeout(timer); },
+    next()   { beatIdx = advanceBeat(beatIdx, script); fireBeat(); },
+    prev()   { beatIdx = (beatIdx - 1 + script.beats.length) % script.beats.length; fireBeat(); },
+    stop()   { stopped = true; gen++; if (timer) clearTimeout(timer); },
     getState() { return { beatIdx, paused, stopped }; },
   };
 }
