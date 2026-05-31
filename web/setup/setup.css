@@ -2,6 +2,7 @@
 /* Design: clean fintech light, indigo accent, split-panel chat + config preview */
 /* Design system: v3 "Clean Fintech Light" */
 
+/* Plus Jakarta Sans ships cyrillic + cyrillic-ext subsets — Russian text renders correctly. */
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap');
 

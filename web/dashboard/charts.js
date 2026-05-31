@@ -8,7 +8,7 @@
 function renderBarChart(container, data) {
   container.innerHTML = '';
   if (!data || data.length === 0) {
-    container.innerHTML = '<span style="color:#6B7280;font-size:12px">No data</span>';
+    container.innerHTML = '<span style="color:#6B7280;font-size:12px">' + noDataLabel() + '</span>';
     return;
   }
 
@@ -92,13 +92,13 @@ function renderBarChart(container, data) {
 function renderPieChart(container, data) {
   container.innerHTML = '';
   if (!data || data.length === 0) {
-    container.innerHTML = '<span style="color:#64748b;font-size:12px">No data</span>';
+    container.innerHTML = '<span style="color:#64748b;font-size:12px">' + noDataLabel() + '</span>';
     return;
   }
 
   var total = data.reduce(function(s, d) { return s + d.value; }, 0);
   if (total === 0) {
-    container.innerHTML = '<span style="color:#64748b;font-size:12px">No data</span>';
+    container.innerHTML = '<span style="color:#64748b;font-size:12px">' + noDataLabel() + '</span>';
     return;
   }
 
@@ -149,4 +149,10 @@ function renderPieChart(container, data) {
 function truncate(str, max) {
   if (!str) return '';
   return str.length > max ? str.substring(0, max - 1) + '\u2026' : str;
+}
+
+// Chrome label for empty charts. Routes through dashboard.js's t() if present
+// (loaded as a plain script), otherwise falls back to English.
+function noDataLabel() {
+  return (typeof window !== 'undefined' && window.aifwT) ? window.aifwT('no_data') : 'No data';
 }

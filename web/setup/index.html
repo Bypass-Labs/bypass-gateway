@@ -13,32 +13,32 @@
                 <span class="logo-text">AI Gateway</span>
             </div>
             <span class="header-sep">/</span>
-            <span class="header-title">Setup</span>
+            <span class="header-title" data-i18n="header.title">Setup</span>
         </div>
     </header>
     <main class="split-panel">
         <section class="chat-panel">
             <div class="messages" id="messages"></div>
             <div class="quick-starts" id="quickStarts">
-                <p class="quick-starts-label">Get started with a prompt:</p>
+                <p class="quick-starts-label" data-i18n="quickStarts.label">Get started with a prompt:</p>
                 <div class="quick-starts-chips">
-                    <button class="qs-chip">"We're a regional bank..."</button>
-                    <button class="qs-chip">"Set up a support team role"</button>
-                    <button class="qs-chip">"We need HIPAA compliance"</button>
+                    <button class="qs-chip" data-i18n="quickStarts.chip1">"We're a regional bank..."</button>
+                    <button class="qs-chip" data-i18n="quickStarts.chip2">"Set up a support team role"</button>
+                    <button class="qs-chip" data-i18n="quickStarts.chip3">"We need HIPAA compliance"</button>
                 </div>
             </div>
             <div class="input-bar">
-                <input type="text" id="userInput" placeholder="Describe your organization and how you use AI...">
-                <button id="sendBtn">Send</button>
+                <input type="text" id="userInput" data-i18n-placeholder="input.placeholder" placeholder="Describe your organization and how you use AI...">
+                <button id="sendBtn" data-i18n="input.send">Send</button>
             </div>
         </section>
         <section class="config-panel">
-            <h2>Configuration</h2>
+            <h2 data-i18n="config.header">Configuration</h2>
             <div id="configTree" class="config-tree"></div>
             <div class="action-bar">
-                <button id="validateBtn" disabled>Validate</button>
-                <button id="exportBtn" disabled>Export YAML</button>
-                <button id="applyBtn" class="danger" disabled>Apply to Gateway</button>
+                <button id="validateBtn" data-i18n="action.validate" disabled>Validate</button>
+                <button id="exportBtn" data-i18n="action.export" disabled>Export YAML</button>
+                <button id="applyBtn" class="danger" data-i18n="action.apply" disabled>Apply to Gateway</button>
             </div>
         </section>
     </main>

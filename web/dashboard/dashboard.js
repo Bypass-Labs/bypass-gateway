@@ -28,6 +28,240 @@
   var BASE = window.location.origin;
   var TENANT = document.body.getAttribute('data-tenant') || 'acme';
 
+  // =====================
+  // I18N (self-contained, EN/RU)
+  // =====================
+  // Shared lang contract with the workspace: URL ?lang → localStorage.aifw_lang
+  // → 'en'. Only CHROME/labels are translated; DATA (reason codes, role names,
+  // numbers, IDs, framework names, statuses) passes through untranslated.
+  var I18N = {
+    en: {
+      // header + tabs
+      header_title: 'Compliance Dashboard',
+      tab_feed: 'Live Feed',
+      tab_analytics: 'Analytics',
+      tab_compliance: 'Compliance',
+      // feed toolbar
+      filter_verdict: 'Verdict',
+      filter_role: 'Role',
+      filter_window: 'Window',
+      filter_all: 'All',
+      filter_allow: 'Allow',
+      filter_block: 'Block',
+      filter_restricted: 'Restricted',
+      window_1min: 'Last 1 min',
+      window_5min: 'Last 5 min',
+      window_15min: 'Last 15 min',
+      window_1hour: 'Last 1 hour',
+      feed_resume: 'Resume Auto-scroll',
+      feed_connecting: 'Connecting...',
+      feed_connected: 'Connected',
+      feed_disconnected: 'Disconnected — retrying...',
+      // feed table columns
+      col_time: 'Time',
+      col_identity: 'Identity',
+      col_role: 'Role',
+      col_verdict: 'Verdict',
+      col_reason: 'Reason',
+      col_model: 'Model',
+      col_tools: 'Tools',
+      col_latency: 'Latency',
+      // analytics
+      preset_today: 'Today',
+      preset_7days: '7 Days',
+      preset_30days: '30 Days',
+      preset_90days: '90 Days',
+      date_to: 'to',
+      btn_apply: 'Apply',
+      stat_total: 'Total Requests',
+      stat_block_rate: 'Block Rate',
+      stat_identities: 'Unique Identities',
+      stat_attacks: 'Attack Attempts',
+      chart_reasons: 'Verdicts by Reason Code',
+      chart_roles: 'Requests by Role',
+      no_data: 'No data',
+      // compliance
+      frameworks_label: 'Frameworks',
+      btn_load_controls: 'Load Controls',
+      col_framework: 'Framework',
+      col_control_id: 'Control ID',
+      col_title: 'Title',
+      col_status: 'Status',
+      col_evidence: 'Evidence Count',
+      compliance_empty: 'Select frameworks and click "Load Controls"',
+      compliance_loading: 'Loading...',
+      compliance_none: 'No controls found',
+      compliance_error: 'Error loading data',
+      report_title: 'Generate Report',
+      btn_generate_report: 'Generate Report',
+      report_generating: 'Generating...',
+      chain_title: 'Chain Integrity',
+      chain_not_checked: 'Not checked',
+      btn_verify_chain: 'Verify Chain',
+      chain_verified: 'Verified ✓ — {message}',
+      chain_broken: 'Broken ✗ — {message}',
+      gdpr_title: 'GDPR Data Erasure',
+      gdpr_desc: 'Permanently destroy the tenant HMAC salt, making re-identification of pseudonymised audit records impossible. This action cannot be undone.',
+      gdpr_erase_btn: 'Erase Tenant Data',
+      // confirm modal
+      confirm_title: 'Confirm',
+      confirm_cancel: 'Cancel',
+      confirm_ok: 'Confirm',
+      confirm_erase_title: 'Erase Tenant Data',
+      confirm_erase_msg: 'This will permanently destroy the HMAC salt for tenant "{tenant}". All pseudonymised audit records will become permanently non-identifiable. This action cannot be undone.',
+      // gdpr certificate
+      cert_heading: 'Erasure Certificate',
+      cert_id: 'ID',
+      cert_tenant: 'Tenant',
+      cert_erased_at: 'Erased At',
+      cert_records: 'Records Affected',
+      cert_salt: 'Salt Destroyed',
+      cert_hash: 'Certificate Hash',
+      // toasts
+      toast_select_framework: 'Select at least one framework',
+      toast_analytics_failed: 'Failed to load analytics: {error}',
+      toast_compliance_failed: 'Failed to load compliance data: {error}',
+      toast_report_ok: 'Report generated and downloading',
+      toast_report_failed: 'Report generation failed: {error}',
+      toast_chain_failed: 'Chain verification failed: {error}',
+      toast_erase_ok: 'Tenant data erased successfully',
+      toast_erase_failed: 'Erasure failed: {error}',
+    },
+    ru: {
+      // header + tabs
+      header_title: 'Панель комплаенса',
+      tab_feed: 'Живая лента',
+      tab_analytics: 'Аналитика',
+      tab_compliance: 'Комплаенс',
+      // feed toolbar
+      filter_verdict: 'Вердикт',
+      filter_role: 'Роль',
+      filter_window: 'Период',
+      filter_all: 'Все',
+      filter_allow: 'Разрешить',
+      filter_block: 'Блокировать',
+      filter_restricted: 'Ограничено',
+      window_1min: 'За 1 мин',
+      window_5min: 'За 5 мин',
+      window_15min: 'За 15 мин',
+      window_1hour: 'За 1 час',
+      feed_resume: 'Возобновить автопрокрутку',
+      feed_connecting: 'Подключение...',
+      feed_connected: 'Подключено',
+      feed_disconnected: 'Соединение разорвано — повтор...',
+      // feed table columns
+      col_time: 'Время',
+      col_identity: 'Идентификатор',
+      col_role: 'Роль',
+      col_verdict: 'Вердикт',
+      col_reason: 'Причина',
+      col_model: 'Модель',
+      col_tools: 'Инструменты',
+      col_latency: 'Задержка',
+      // analytics
+      preset_today: 'Сегодня',
+      preset_7days: '7 дней',
+      preset_30days: '30 дней',
+      preset_90days: '90 дней',
+      date_to: 'по',
+      btn_apply: 'Применить',
+      stat_total: 'Всего запросов',
+      stat_block_rate: 'Доля блокировок',
+      stat_identities: 'Уникальных идентификаторов',
+      stat_attacks: 'Попыток атак',
+      chart_reasons: 'Вердикты по кодам причин',
+      chart_roles: 'Запросы по ролям',
+      no_data: 'Нет данных',
+      // compliance
+      frameworks_label: 'Стандарты',
+      btn_load_controls: 'Загрузить контроли',
+      col_framework: 'Стандарт',
+      col_control_id: 'ID контроля',
+      col_title: 'Наименование',
+      col_status: 'Статус',
+      col_evidence: 'Кол-во доказательств',
+      compliance_empty: 'Выберите стандарты и нажмите «Загрузить контроли»',
+      compliance_loading: 'Загрузка...',
+      compliance_none: 'Контроли не найдены',
+      compliance_error: 'Ошибка загрузки данных',
+      report_title: 'Сформировать отчёт',
+      btn_generate_report: 'Сформировать отчёт',
+      report_generating: 'Формирование...',
+      chain_title: 'Целостность цепочки',
+      chain_not_checked: 'Не проверено',
+      btn_verify_chain: 'Проверить цепочку',
+      chain_verified: 'Подтверждено ✓ — {message}',
+      chain_broken: 'Нарушено ✗ — {message}',
+      gdpr_title: 'Удаление данных по GDPR',
+      gdpr_desc: 'Безвозвратно уничтожить HMAC-соль арендатора, сделав повторную идентификацию псевдонимизированных аудиторских записей невозможной. Это действие нельзя отменить.',
+      gdpr_erase_btn: 'Удалить данные арендатора',
+      // confirm modal
+      confirm_title: 'Подтверждение',
+      confirm_cancel: 'Отмена',
+      confirm_ok: 'Подтвердить',
+      confirm_erase_title: 'Удалить данные арендатора',
+      confirm_erase_msg: 'Это безвозвратно уничтожит HMAC-соль для арендатора «{tenant}». Все псевдонимизированные аудиторские записи станут навсегда неидентифицируемыми. Это действие нельзя отменить.',
+      // gdpr certificate
+      cert_heading: 'Сертификат удаления',
+      cert_id: 'ID',
+      cert_tenant: 'Арендатор',
+      cert_erased_at: 'Удалено',
+      cert_records: 'Затронуто записей',
+      cert_salt: 'Соль уничтожена',
+      cert_hash: 'Хеш сертификата',
+      // toasts
+      toast_select_framework: 'Выберите хотя бы один стандарт',
+      toast_analytics_failed: 'Не удалось загрузить аналитику: {error}',
+      toast_compliance_failed: 'Не удалось загрузить данные комплаенса: {error}',
+      toast_report_ok: 'Отчёт сформирован и загружается',
+      toast_report_failed: 'Не удалось сформировать отчёт: {error}',
+      toast_chain_failed: 'Не удалось проверить цепочку: {error}',
+      toast_erase_ok: 'Данные арендатора успешно удалены',
+      toast_erase_failed: 'Не удалось удалить данные: {error}',
+    },
+  };
+
+  function resolveLang() {
+    try {
+      var fromURL = new URLSearchParams(location.search).get('lang');
+      if (fromURL === 'en' || fromURL === 'ru') return fromURL;
+    } catch (e) { /* ignore */ }
+    try {
+      var fromStorage = localStorage.getItem('aifw_lang');
+      if (fromStorage === 'en' || fromStorage === 'ru') return fromStorage;
+    } catch (e) { /* ignore */ }
+    return 'en';
+  }
+
+  var LANG = resolveLang();
+
+  // Look up key for LANG → EN fallback → key. Supports {n} interpolation.
+  function t(key, vars) {
+    var catalog = I18N[LANG] || I18N.en;
+    var str = catalog[key];
+    if (str === undefined) str = I18N.en[key];
+    if (str === undefined) str = key;
+    if (vars) {
+      str = str.replace(/\{(\w+)\}/g, function(m, name) {
+        return (vars[name] !== undefined && vars[name] !== null) ? String(vars[name]) : m;
+      });
+    }
+    return str;
+  }
+
+  // Expose t() to charts.js (loaded as a plain script).
+  window.aifwT = t;
+
+  // Fill every [data-i18n] element with its translated textContent.
+  function applyI18n(root) {
+    (root || document).querySelectorAll('[data-i18n]').forEach(function(el) {
+      el.textContent = t(el.getAttribute('data-i18n'));
+    });
+  }
+
+  document.documentElement.lang = LANG;
+  applyI18n();
+
   // --- Tab switching ---
 
   var tabBtns = document.querySelectorAll('.tab-btn');
@@ -103,7 +337,7 @@
     evtSource = new EventSource(BASE + '/api/dashboard/feed');
 
     evtSource.onopen = function() {
-      feedStatus.textContent = 'Connected';
+      feedStatus.textContent = t('feed_connected');
       feedStatus.className = 'feed-status connected';
     };
 
@@ -119,7 +353,7 @@
     };
 
     evtSource.onerror = function() {
-      feedStatus.textContent = 'Disconnected — retrying...';
+      feedStatus.textContent = t('feed_disconnected');
       feedStatus.className = 'feed-status error';
     };
   }
@@ -309,7 +543,7 @@
         renderBarChart(document.getElementById('chart-roles'), roleData);
       })
       .catch(function(err) {
-        toast('Failed to load analytics: ' + err.message, 'error');
+        toast(t('toast_analytics_failed', { error: err.message }), 'error');
       });
   }
 
@@ -327,12 +561,12 @@
   function loadCompliance() {
     var frameworks = getSelectedFrameworks();
     if (frameworks.length === 0) {
-      toast('Select at least one framework', 'error');
+      toast(t('toast_select_framework'), 'error');
       return;
     }
 
     var tbody = document.getElementById('compliance-body');
-    tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">Loading...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">' + esc(t('compliance_loading')) + '</td></tr>';
 
     var from = currentFrom || new Date(Date.now() - 30 * 86400000);
     var to = currentTo || new Date();
@@ -366,12 +600,12 @@
           });
         });
         if (tbody.children.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">No controls found</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">' + esc(t('compliance_none')) + '</td></tr>';
         }
       })
       .catch(function(err) {
-        toast('Failed to load compliance data: ' + err.message, 'error');
-        tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">Error loading data</td></tr>';
+        toast(t('toast_compliance_failed', { error: err.message }), 'error');
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-msg">' + esc(t('compliance_error')) + '</td></tr>';
       });
   }
 
@@ -380,7 +614,7 @@
   document.getElementById('btn-generate-report').addEventListener('click', function() {
     var frameworks = getSelectedFrameworks();
     if (frameworks.length === 0) {
-      toast('Select at least one framework', 'error');
+      toast(t('toast_select_framework'), 'error');
       return;
     }
 
@@ -390,7 +624,7 @@
 
     var btn = document.getElementById('btn-generate-report');
     btn.disabled = true;
-    btn.textContent = 'Generating...';
+    btn.textContent = t('report_generating');
 
     fetch(BASE + '/api/dashboard/report/generate', {
       method: 'POST',
@@ -415,14 +649,14 @@
       document.body.appendChild(link);
       link.click();
       link.remove();
-      toast('Report generated and downloading', 'ok');
+      toast(t('toast_report_ok'), 'ok');
     })
     .catch(function(err) {
-      toast('Report generation failed: ' + err.message, 'error');
+      toast(t('toast_report_failed', { error: err.message }), 'error');
     })
     .finally(function() {
       btn.disabled = false;
-      btn.textContent = 'Generate Report';
+      btn.textContent = t('btn_generate_report');
     });
   });
 
@@ -444,13 +678,13 @@
       .then(function(res) {
         var el = document.getElementById('chain-status');
         if (res.verified) {
-          el.innerHTML = '<span class="chain-ok">Verified &#10003; &mdash; ' + esc(res.message) + '</span>';
+          el.innerHTML = '<span class="chain-ok">' + esc(t('chain_verified', { message: res.message })) + '</span>';
         } else {
-          el.innerHTML = '<span class="chain-broken">Broken &#10007; &mdash; ' + esc(res.message) + '</span>';
+          el.innerHTML = '<span class="chain-broken">' + esc(t('chain_broken', { message: res.message })) + '</span>';
         }
       })
       .catch(function(err) {
-        toast('Chain verification failed: ' + err.message, 'error');
+        toast(t('toast_chain_failed', { error: err.message }), 'error');
       });
   });
 
@@ -458,10 +692,8 @@
 
   document.getElementById('btn-gdpr-erase').addEventListener('click', function() {
     confirm(
-      'Erase Tenant Data',
-      'This will permanently destroy the HMAC salt for tenant "' + TENANT + '". ' +
-      'All pseudonymised audit records will become permanently non-identifiable. ' +
-      'This action cannot be undone.'
+      t('confirm_erase_title'),
+      t('confirm_erase_msg', { tenant: TENANT })
     ).then(function(ok) {
       if (!ok) return;
 
@@ -480,19 +712,20 @@
       .then(function(cert) {
         var el = document.getElementById('gdpr-result');
         el.classList.remove('hidden');
+        var heading = t('cert_heading');
         el.textContent =
-          'Erasure Certificate\n' +
-          '-------------------\n' +
-          'ID:               ' + cert.id + '\n' +
-          'Tenant:           ' + cert.tenant + '\n' +
-          'Erased At:        ' + cert.erased_at + '\n' +
-          'Records Affected: ' + cert.records_affected + '\n' +
-          'Salt Destroyed:   ' + cert.salt_destroyed + '\n' +
-          'Certificate Hash: ' + cert.certificate_hash;
-        toast('Tenant data erased successfully', 'ok');
+          heading + '\n' +
+          '-'.repeat(heading.length) + '\n' +
+          t('cert_id') + ': ' + cert.id + '\n' +
+          t('cert_tenant') + ': ' + cert.tenant + '\n' +
+          t('cert_erased_at') + ': ' + cert.erased_at + '\n' +
+          t('cert_records') + ': ' + cert.records_affected + '\n' +
+          t('cert_salt') + ': ' + cert.salt_destroyed + '\n' +
+          t('cert_hash') + ': ' + cert.certificate_hash;
+        toast(t('toast_erase_ok'), 'ok');
       })
       .catch(function(err) {
-        toast('Erasure failed: ' + err.message, 'error');
+        toast(t('toast_erase_failed', { error: err.message }), 'error');
       });
     });
   });

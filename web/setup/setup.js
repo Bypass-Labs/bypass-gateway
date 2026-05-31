@@ -1,5 +1,98 @@
 'use strict';
 
+// ----- i18n -----------------------------------------------------------------
+// Self-contained translations for the static chrome + seeded greeting.
+// Live AI replies are dynamic (English) unless the backend is told otherwise.
+var I18N = {
+  en: {
+    'header.title': 'Setup',
+    'greeting': "Hello! I'd love to help you set up your AI Gateway. What industry or sector does your organization operate in?",
+    'quickStarts.label': 'Get started with a prompt:',
+    'quickStarts.chip1': '"We\'re a regional bank..."',
+    'quickStarts.chip2': '"Set up a support team role"',
+    'quickStarts.chip3': '"We need HIPAA compliance"',
+    'input.placeholder': 'Describe your organization and how you use AI...',
+    'input.send': 'Send',
+    'config.header': 'Configuration',
+    'config.empty': 'Start a conversation to build your configuration.',
+    'action.validate': 'Validate',
+    'action.export': 'Export YAML',
+    'action.apply': 'Apply to Gateway',
+    'msg.noResponse': '(no response)',
+    'msg.error': 'Error: {msg}',
+    'msg.connectFail': 'Could not connect to setup service. Make sure the Anthropic API key is configured.',
+    'apply.confirm': 'Apply this configuration to the gateway? This will overwrite current settings.',
+    'notif.valid': 'Configuration is valid ✓',
+    'notif.validationIssues': 'Validation issues: {errs}',
+    'notif.validateFailed': 'Validate failed: {msg}',
+    'notif.exported': 'YAML files downloaded ✓',
+    'notif.exportFailed': 'Export failed: {msg}',
+    'notif.applied': 'Configuration applied to gateway ✓',
+    'notif.applyError': 'Apply: {msg}',
+    'notif.applyIncomplete': 'Apply did not complete. Check gateway logs.',
+    'notif.applyFailed': 'Apply failed: {msg}',
+  },
+  ru: {
+    'header.title': 'Настройка',
+    'greeting': 'Здравствуйте! Я помогу вам настроить ваш AI-шлюз. В какой отрасли или сфере работает ваша организация?',
+    'quickStarts.label': 'Начните с подсказки:',
+    'quickStarts.chip1': '«Мы — региональный банк...»',
+    'quickStarts.chip2': '«Настройте роль для службы поддержки»',
+    'quickStarts.chip3': '«Нам нужно соответствие HIPAA»',
+    'input.placeholder': 'Опишите вашу организацию и то, как вы используете ИИ...',
+    'input.send': 'Отправить',
+    'config.header': 'Конфигурация',
+    'config.empty': 'Начните диалог, чтобы построить конфигурацию.',
+    'action.validate': 'Проверить',
+    'action.export': 'Экспорт YAML',
+    'action.apply': 'Применить к шлюзу',
+    'msg.noResponse': '(нет ответа)',
+    'msg.error': 'Ошибка: {msg}',
+    'msg.connectFail': 'Не удалось подключиться к службе настройки. Убедитесь, что ключ API Anthropic настроен.',
+    'apply.confirm': 'Применить эту конфигурацию к шлюзу? Текущие настройки будут перезаписаны.',
+    'notif.valid': 'Конфигурация корректна ✓',
+    'notif.validationIssues': 'Проблемы проверки: {errs}',
+    'notif.validateFailed': 'Не удалось выполнить проверку: {msg}',
+    'notif.exported': 'Файлы YAML загружены ✓',
+    'notif.exportFailed': 'Не удалось выполнить экспорт: {msg}',
+    'notif.applied': 'Конфигурация применена к шлюзу ✓',
+    'notif.applyError': 'Применение: {msg}',
+    'notif.applyIncomplete': 'Применение не завершено. Проверьте журналы шлюза.',
+    'notif.applyFailed': 'Не удалось применить: {msg}',
+  },
+};
+
+// Resolve language: ?lang= → localStorage → 'en'. localStorage is authoritative.
+var LANG = (function resolveLang() {
+  var q = new URLSearchParams(location.search).get('lang');
+  var ls = null;
+  try { ls = localStorage.getItem('aifw_lang'); } catch (e) { /* storage blocked */ }
+  var lang = q || ls || 'en';
+  return I18N[lang] ? lang : 'en';
+})();
+
+function t(key, vars) {
+  var dict = I18N[LANG] || I18N.en;
+  var str = (key in dict) ? dict[key] : (key in I18N.en ? I18N.en[key] : key);
+  if (vars) {
+    str = str.replace(/\{(\w+)\}/g, function(_, name) {
+      return (name in vars) ? vars[name] : '{' + name + '}';
+    });
+  }
+  return str;
+}
+
+function applyI18n() {
+  document.documentElement.setAttribute('lang', LANG);
+  document.querySelectorAll('[data-i18n]').forEach(function(el) {
+    el.textContent = t(el.getAttribute('data-i18n'));
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(function(el) {
+    el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder')));
+  });
+}
+// ----------------------------------------------------------------------------
+
 // ----- Embed-mode shim ------------------------------------------------------
 (function aifwEmbedShim() {
   const params = new URLSearchParams(location.search);
@@ -169,7 +262,7 @@ function removeTyping() {
 // --- Config tree rendering ---
 function renderConfig(config) {
   if (!config) {
-    configTree.innerHTML = '<p class="config-empty">Start a conversation to build your configuration.</p>';
+    configTree.innerHTML = '<p class="config-empty">' + t('config.empty') + '</p>';
     return;
   }
 
@@ -411,14 +504,14 @@ async function handleSend(text) {
   try {
     var data = await sendMessageAPI(text);
     removeTyping();
-    appendMessage(data.response || '(no response)', 'ai');
+    appendMessage(data.response || t('msg.noResponse'), 'ai');
     if (data.config) {
       state.config = data.config;
       renderConfig(data.config);
     }
   } catch (err) {
     removeTyping();
-    appendMessage('Error: ' + err.message, 'ai');
+    appendMessage(t('msg.error', { msg: err.message }), 'ai');
   } finally {
     sendBtn.disabled = false;
     userInput.focus();
@@ -433,15 +526,15 @@ validateBtn.addEventListener('click', async function() {
     var res = await fetch('/api/setup/validate/' + state.conversationId, { method: 'POST' });
     var data = await res.json();
     if (data.valid) {
-      showNotif('Configuration is valid ✓', 'ok');
+      showNotif(t('notif.valid'), 'ok');
     } else {
       var errs = (data.errors || []).map(function(e) {
         return (e.field || '') + ': ' + (e.message || e);
       }).join('; ');
-      showNotif('Validation issues: ' + errs, 'error');
+      showNotif(t('notif.validationIssues', { errs: errs }), 'error');
     }
   } catch (err) {
-    showNotif('Validate failed: ' + err.message, 'error');
+    showNotif(t('notif.validateFailed', { msg: err.message }), 'error');
   } finally {
     validateBtn.disabled = false;
   }
@@ -457,9 +550,9 @@ exportBtn.addEventListener('click', async function() {
     if (data.catalog_yaml) downloadText('catalog.yaml', data.catalog_yaml);
     if (data.roles_yaml)   downloadText('roles.yaml',   data.roles_yaml);
     if (data.tenant_yaml)  downloadText('tenant.yaml',  data.tenant_yaml);
-    showNotif('YAML files downloaded ✓', 'ok');
+    showNotif(t('notif.exported'), 'ok');
   } catch (err) {
-    showNotif('Export failed: ' + err.message, 'error');
+    showNotif(t('notif.exportFailed', { msg: err.message }), 'error');
   } finally {
     exportBtn.disabled = false;
   }
@@ -478,20 +571,20 @@ function downloadText(filename, text) {
 // --- Apply ---
 applyBtn.addEventListener('click', async function() {
   if (!state.conversationId) return;
-  if (!confirm('Apply this configuration to the gateway? This will overwrite current settings.')) return;
+  if (!confirm(t('apply.confirm'))) return;
   applyBtn.disabled = true;
   try {
     var res = await fetch('/api/setup/apply/' + state.conversationId, { method: 'POST' });
     var data = await res.json();
     if (data.applied) {
-      showNotif('Configuration applied to gateway ✓', 'ok');
+      showNotif(t('notif.applied'), 'ok');
     } else if (data.error) {
-      showNotif('Apply: ' + data.error, 'error');
+      showNotif(t('notif.applyError', { msg: data.error }), 'error');
     } else {
-      showNotif('Apply did not complete. Check gateway logs.', 'error');
+      showNotif(t('notif.applyIncomplete'), 'error');
     }
   } catch (err) {
-    showNotif('Apply failed: ' + err.message, 'error');
+    showNotif(t('notif.applyFailed', { msg: err.message }), 'error');
   } finally {
     applyBtn.disabled = false;
   }
@@ -508,21 +601,26 @@ userInput.addEventListener('keydown', function(e) {
 
 document.querySelectorAll('.qs-chip').forEach(function(btn) {
   btn.addEventListener('click', function() {
-    var text = btn.textContent.replace(/^"|"$/g, '');
+    var text = btn.textContent.replace(/^["«]|["»]$/g, '');
     handleSend(text);
   });
 });
 
 // --- Init ---
 (async function init() {
+  applyI18n();
   renderConfig(null);
   try {
     var data = await startConversation();
     state.conversationId = data.conversation_id;
-    if (data.greeting) {
+    // The backend greeting is AI-generated (English). For non-English UI, show
+    // the localized seeded greeting so the opening message matches the chrome.
+    if (LANG !== 'en') {
+      appendMessage(t('greeting'), 'ai');
+    } else if (data.greeting) {
       appendMessage(data.greeting, 'ai');
     }
   } catch (err) {
-    appendMessage('Could not connect to setup service. Make sure the Anthropic API key is configured.', 'ai');
+    appendMessage(t('msg.connectFail'), 'ai');
   }
 })();

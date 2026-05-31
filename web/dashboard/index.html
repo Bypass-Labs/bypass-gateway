@@ -15,11 +15,11 @@
       <span class="logo-text">AI Gateway</span>
     </a>
     <span class="header-sep">/</span>
-    <span class="header-title">Compliance Dashboard</span>
+    <span class="header-title" data-i18n="header_title">Compliance Dashboard</span>
     <nav class="tab-nav">
-      <button class="tab-btn" data-tab="feed">Live Feed</button>
-      <button class="tab-btn tab-active" data-tab="analytics">Analytics</button>
-      <button class="tab-btn" data-tab="compliance">Compliance</button>
+      <button class="tab-btn" data-tab="feed" data-i18n="tab_feed">Live Feed</button>
+      <button class="tab-btn tab-active" data-tab="analytics" data-i18n="tab_analytics">Analytics</button>
+      <button class="tab-btn" data-tab="compliance" data-i18n="tab_compliance">Compliance</button>
     </nav>
   </div>
 </header>
@@ -30,45 +30,45 @@
   <section id="feed" class="tab-content">
     <div class="feed-toolbar">
       <div class="filter-group">
-        <label class="label">Verdict</label>
+        <label class="label" data-i18n="filter_verdict">Verdict</label>
         <select id="filter-verdict" class="input input-sm">
-          <option value="">All</option>
-          <option value="allow">Allow</option>
-          <option value="block">Block</option>
-          <option value="restricted">Restricted</option>
+          <option value="" data-i18n="filter_all">All</option>
+          <option value="allow" data-i18n="filter_allow">Allow</option>
+          <option value="block" data-i18n="filter_block">Block</option>
+          <option value="restricted" data-i18n="filter_restricted">Restricted</option>
         </select>
       </div>
       <div class="filter-group">
-        <label class="label">Role</label>
+        <label class="label" data-i18n="filter_role">Role</label>
         <select id="filter-role" class="input input-sm">
-          <option value="">All</option>
+          <option value="" data-i18n="filter_all">All</option>
         </select>
       </div>
       <div class="filter-group">
-        <label class="label">Window</label>
+        <label class="label" data-i18n="filter_window">Window</label>
         <select id="filter-window" class="input input-sm">
-          <option value="60">Last 1 min</option>
-          <option value="300">Last 5 min</option>
-          <option value="900" selected>Last 15 min</option>
-          <option value="3600">Last 1 hour</option>
-          <option value="0">All</option>
+          <option value="60" data-i18n="window_1min">Last 1 min</option>
+          <option value="300" data-i18n="window_5min">Last 5 min</option>
+          <option value="900" selected data-i18n="window_15min">Last 15 min</option>
+          <option value="3600" data-i18n="window_1hour">Last 1 hour</option>
+          <option value="0" data-i18n="filter_all">All</option>
         </select>
       </div>
-      <button id="feed-resume" class="btn btn-primary hidden">Resume Auto-scroll</button>
-      <span id="feed-status" class="feed-status">Connecting...</span>
+      <button id="feed-resume" class="btn btn-primary hidden" data-i18n="feed_resume">Resume Auto-scroll</button>
+      <span id="feed-status" class="feed-status" data-i18n="feed_connecting">Connecting...</span>
     </div>
     <div class="table-wrap">
       <table id="feed-table">
         <thead>
           <tr>
-            <th>Time</th>
-            <th>Identity</th>
-            <th>Role</th>
-            <th>Verdict</th>
-            <th>Reason</th>
-            <th>Model</th>
-            <th>Tools</th>
-            <th>Latency</th>
+            <th data-i18n="col_time">Time</th>
+            <th data-i18n="col_identity">Identity</th>
+            <th data-i18n="col_role">Role</th>
+            <th data-i18n="col_verdict">Verdict</th>
+            <th data-i18n="col_reason">Reason</th>
+            <th data-i18n="col_model">Model</th>
+            <th data-i18n="col_tools">Tools</th>
+            <th data-i18n="col_latency">Latency</th>
           </tr>
         </thead>
         <tbody id="feed-body"></tbody>
@@ -80,45 +80,45 @@
   <section id="analytics" class="tab-content active">
     <div class="analytics-toolbar">
       <div class="date-presets">
-        <button class="btn btn-secondary btn-sm date-preset" data-days="1">Today</button>
-        <button class="btn btn-secondary btn-sm date-preset active" data-days="7">7 Days</button>
-        <button class="btn btn-secondary btn-sm date-preset" data-days="30">30 Days</button>
-        <button class="btn btn-secondary btn-sm date-preset" data-days="90">90 Days</button>
+        <button class="btn btn-secondary btn-sm date-preset" data-days="1" data-i18n="preset_today">Today</button>
+        <button class="btn btn-secondary btn-sm date-preset active" data-days="7" data-i18n="preset_7days">7 Days</button>
+        <button class="btn btn-secondary btn-sm date-preset" data-days="30" data-i18n="preset_30days">30 Days</button>
+        <button class="btn btn-secondary btn-sm date-preset" data-days="90" data-i18n="preset_90days">90 Days</button>
       </div>
       <div class="date-custom">
         <input type="date" id="date-from" class="input input-sm">
-        <span class="text-slate-500">to</span>
+        <span class="text-slate-500" data-i18n="date_to">to</span>
         <input type="date" id="date-to" class="input input-sm">
-        <button class="btn btn-secondary btn-sm" id="date-apply">Apply</button>
+        <button class="btn btn-secondary btn-sm" id="date-apply" data-i18n="btn_apply">Apply</button>
       </div>
     </div>
 
     <div class="metric-cards">
       <div class="metric-card">
-        <div class="metric-label">Total Requests</div>
+        <div class="metric-label" data-i18n="stat_total">Total Requests</div>
         <div class="metric-value" id="stat-total">--</div>
       </div>
       <div class="metric-card">
-        <div class="metric-label">Block Rate</div>
+        <div class="metric-label" data-i18n="stat_block_rate">Block Rate</div>
         <div class="metric-value" id="stat-block-rate">--</div>
       </div>
       <div class="metric-card">
-        <div class="metric-label">Unique Identities</div>
+        <div class="metric-label" data-i18n="stat_identities">Unique Identities</div>
         <div class="metric-value" id="stat-identities">--</div>
       </div>
       <div class="metric-card">
-        <div class="metric-label">Attack Attempts</div>
+        <div class="metric-label" data-i18n="stat_attacks">Attack Attempts</div>
         <div class="metric-value" id="stat-attacks">--</div>
       </div>
     </div>
 
     <div class="charts-row">
       <div class="chart-card">
-        <h3 class="chart-title">Verdicts by Reason Code</h3>
+        <h3 class="chart-title" data-i18n="chart_reasons">Verdicts by Reason Code</h3>
         <div id="chart-reasons"></div>
       </div>
       <div class="chart-card">
-        <h3 class="chart-title">Requests by Role</h3>
+        <h3 class="chart-title" data-i18n="chart_roles">Requests by Role</h3>
         <div id="chart-roles"></div>
       </div>
     </div>
@@ -128,7 +128,7 @@
   <section id="compliance" class="tab-content">
     <div class="compliance-toolbar">
       <div class="framework-selector">
-        <span class="label">Frameworks</span>
+        <span class="label" data-i18n="frameworks_label">Frameworks</span>
         <div class="framework-checks">
           <label class="chip"><input type="checkbox" value="soc2" checked> SOC 2</label>
           <label class="chip"><input type="checkbox" value="iso27001"> ISO 27001</label>
@@ -139,50 +139,50 @@
           <label class="chip"><input type="checkbox" value="uae_ia"> UAE IA</label>
         </div>
       </div>
-      <button class="btn btn-primary" id="btn-load-compliance">Load Controls</button>
+      <button class="btn btn-primary" id="btn-load-compliance" data-i18n="btn_load_controls">Load Controls</button>
     </div>
 
     <div class="table-wrap">
       <table id="compliance-table">
         <thead>
           <tr>
-            <th>Framework</th>
-            <th>Control ID</th>
-            <th>Title</th>
-            <th>Status</th>
-            <th>Evidence Count</th>
+            <th data-i18n="col_framework">Framework</th>
+            <th data-i18n="col_control_id">Control ID</th>
+            <th data-i18n="col_title">Title</th>
+            <th data-i18n="col_status">Status</th>
+            <th data-i18n="col_evidence">Evidence Count</th>
           </tr>
         </thead>
         <tbody id="compliance-body">
-          <tr><td colspan="5" class="empty-msg">Select frameworks and click "Load Controls"</td></tr>
+          <tr><td colspan="5" class="empty-msg" data-i18n="compliance_empty">Select frameworks and click "Load Controls"</td></tr>
         </tbody>
       </table>
     </div>
 
     <div class="report-section">
-      <h3 class="section-title">Generate Report</h3>
+      <h3 class="section-title" data-i18n="report_title">Generate Report</h3>
       <div class="report-controls">
         <select id="report-format" class="input input-sm">
           <option value="json">JSON</option>
           <option value="pdf">PDF</option>
           <option value="oscal">OSCAL</option>
         </select>
-        <button class="btn btn-primary" id="btn-generate-report">Generate Report</button>
+        <button class="btn btn-primary" id="btn-generate-report" data-i18n="btn_generate_report">Generate Report</button>
       </div>
     </div>
 
     <div class="chain-section">
-      <h3 class="section-title">Chain Integrity</h3>
+      <h3 class="section-title" data-i18n="chain_title">Chain Integrity</h3>
       <div id="chain-status" class="chain-status">
-        <span class="text-slate-500">Not checked</span>
+        <span class="text-slate-500" data-i18n="chain_not_checked">Not checked</span>
       </div>
-      <button class="btn btn-secondary btn-sm" id="btn-check-chain">Verify Chain</button>
+      <button class="btn btn-secondary btn-sm" id="btn-check-chain" data-i18n="btn_verify_chain">Verify Chain</button>
     </div>
 
     <div class="gdpr-section">
-      <h3 class="section-title section-title-danger">GDPR Data Erasure</h3>
-      <p class="text-slate-400 text-sm">Permanently destroy the tenant HMAC salt, making re-identification of pseudonymised audit records impossible. This action cannot be undone.</p>
-      <button class="btn btn-danger" id="btn-gdpr-erase">Erase Tenant Data</button>
+      <h3 class="section-title section-title-danger" data-i18n="gdpr_title">GDPR Data Erasure</h3>
+      <p class="text-slate-400 text-sm" data-i18n="gdpr_desc">Permanently destroy the tenant HMAC salt, making re-identification of pseudonymised audit records impossible. This action cannot be undone.</p>
+      <button class="btn btn-danger" id="btn-gdpr-erase" data-i18n="gdpr_erase_btn">Erase Tenant Data</button>
       <div id="gdpr-result" class="hidden"></div>
     </div>
   </section>
@@ -193,11 +193,11 @@
 <div id="confirm-modal" class="modal hidden">
   <div class="modal-backdrop"></div>
   <div class="modal-content modal-sm">
-    <h3 class="text-lg font-bold" id="confirm-title">Confirm</h3>
+    <h3 class="text-lg font-bold" id="confirm-title" data-i18n="confirm_title">Confirm</h3>
     <p class="text-slate-400 text-sm mt-3" id="confirm-message"></p>
     <div class="modal-actions">
-      <button class="btn btn-secondary" id="confirm-cancel">Cancel</button>
-      <button class="btn btn-danger" id="confirm-ok">Confirm</button>
+      <button class="btn btn-secondary" id="confirm-cancel" data-i18n="confirm_cancel">Cancel</button>
+      <button class="btn btn-danger" id="confirm-ok" data-i18n="confirm_ok">Confirm</button>
     </div>
   </div>
 </div>

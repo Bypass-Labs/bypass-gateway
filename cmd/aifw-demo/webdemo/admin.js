@@ -20,6 +20,203 @@
 })();
 // ----------------------------------------------------------------------------
 
+// ----- i18n -----------------------------------------------------------------
+const I18N = {
+  en: {
+    "header.title": "Role Management",
+    "header.back": "← Back to demo",
+    "tab.roles": "Roles",
+    "tab.ai": "AI Role Assistant",
+    "tab.opa": "OPA Policy",
+    "roles.heading": "Configured Roles",
+    "roles.new": "+ New Role",
+    "roles.reset": "Reset to Defaults",
+    "roles.loading": "Loading roles...",
+    "roles.empty": "No roles configured.",
+    "card.toolsAllowed": "tools allowed",
+    "card.denied": "denied",
+    "card.scopes": "scopes",
+    "card.topicsDenied": "topics denied",
+    "card.tokensPerDay": "tokens/day",
+    "card.more": "+{n} more",
+    "badge.sensitive": "Sensitive",
+    "btn.edit": "Edit",
+    "btn.delete": "Delete",
+    "btn.cancel": "Cancel",
+    "btn.save": "Save & Apply",
+    "modal.createTitle": "Create Role",
+    "modal.createAiTitle": "Create Role (AI-suggested)",
+    "modal.editTitle": "Edit Role: {name}",
+    "field.name": "Role Name",
+    "field.sensitive": "Sensitive",
+    "field.toolsAllow": "Tools — Allow",
+    "field.toolsDeny": "Tools — Deny",
+    "field.scopesAllow": "Data Scopes — Allow",
+    "field.scopesAllowPh": "one pattern per line, e.g. kb:*",
+    "field.scopesDeny": "Data Scopes — Deny",
+    "field.scopesDenyPh": "one pattern per line, e.g. payroll:*",
+    "field.topicsDeny": "Topics — Deny",
+    "field.modelsAllow": "Models — Allow",
+    "field.pii": "PII Policy",
+    "field.tokens": "Tokens / Day",
+    "field.rpm": "Requests / Minute",
+    "opt.no": "No",
+    "opt.yes": "Yes",
+    "opt.redact": "Redact",
+    "opt.log": "Log",
+    "opt.block": "Block",
+    "ai.heroTitle": "Role Configuration Assistant",
+    "ai.heroSub": "Describe the role you need in plain English. I'll suggest a secure configuration based on your tool catalog, data scopes, and best practices.",
+    "ai.placeholder": "Describe the role you need...",
+    "ai.hint": "Press Enter to send",
+    "ai.send": "Send",
+    "ai.chip.dev": "New developer role",
+    "ai.chip.intern": "Marketing intern with limited access",
+    "ai.chip.auditor": "Read-only auditor",
+    "ai.chip.contractor": "Contractor with time-limited access",
+    "ai.chip.pii": "Restrict PII for compliance",
+    "ai.apply": "Apply this configuration",
+    "opa.heading": "OPA Policy Engine",
+    "opa.refresh": "Refresh",
+    "opa.intro": "This gateway uses <strong>Open Policy Agent (OPA)</strong> for authorization decisions. The Rego rules below are fixed and audited — only the role data document changes when you edit roles. This <em>data-driven policy pattern</em> eliminates policy injection by construction.",
+    "opa.regoLabel": "Rego Rules (fixed, audited)",
+    "opa.dataLabel": "Role Data Document (changes on edit)",
+    "opa.meta": "Engine: {engine} | Pattern: {pattern} | Roles: {count}",
+    "toast.loadFailed": "Failed to load: {msg}",
+    "toast.updated": "Role '{name}' updated. OPA policy reloaded.",
+    "toast.created": "Role '{name}' created. OPA policy reloaded.",
+    "toast.saveFailed": "Save failed: {msg}",
+    "toast.deleted": "Role '{name}' deleted.",
+    "toast.deleteFailed": "Delete failed: {msg}",
+    "toast.reset": "Roles reset to seed defaults.",
+    "toast.resetFailed": "Reset failed: {msg}",
+    "toast.aiNoBlock": "Could not find the JSON configuration block.",
+    "toast.aiLoaded": "AI suggestion loaded into the editor. Review and save.",
+    "toast.aiParseFailed": "Could not parse AI suggestion: {msg}",
+    "toast.opaFailed": "Failed to load OPA policy: {msg}",
+    "chat.error": "Error: {msg}",
+    "confirm.delete": "Delete role '{name}'? This takes effect immediately.",
+    "confirm.reset": "Reset all roles to seed defaults? All custom roles will be lost.",
+  },
+  ru: {
+    "header.title": "Управление ролями",
+    "header.back": "← Назад к демо",
+    "tab.roles": "Роли",
+    "tab.ai": "ИИ-ассистент по ролям",
+    "tab.opa": "Политика OPA",
+    "roles.heading": "Настроенные роли",
+    "roles.new": "+ Новая роль",
+    "roles.reset": "Сбросить к значениям по умолчанию",
+    "roles.loading": "Загрузка ролей...",
+    "roles.empty": "Роли не настроены.",
+    "card.toolsAllowed": "инструментов разрешено",
+    "card.denied": "запрещено",
+    "card.scopes": "областей данных",
+    "card.topicsDenied": "тем запрещено",
+    "card.tokensPerDay": "токенов/день",
+    "card.more": "+{n} ещё",
+    "badge.sensitive": "Чувствительная",
+    "btn.edit": "Изменить",
+    "btn.delete": "Удалить",
+    "btn.cancel": "Отмена",
+    "btn.save": "Сохранить и применить",
+    "modal.createTitle": "Создание роли",
+    "modal.createAiTitle": "Создание роли (предложено ИИ)",
+    "modal.editTitle": "Изменение роли: {name}",
+    "field.name": "Название роли",
+    "field.sensitive": "Чувствительная",
+    "field.toolsAllow": "Инструменты — разрешить",
+    "field.toolsDeny": "Инструменты — запретить",
+    "field.scopesAllow": "Области данных — разрешить",
+    "field.scopesAllowPh": "по одному шаблону в строке, напр. kb:*",
+    "field.scopesDeny": "Области данных — запретить",
+    "field.scopesDenyPh": "по одному шаблону в строке, напр. payroll:*",
+    "field.topicsDeny": "Темы — запретить",
+    "field.modelsAllow": "Модели — разрешить",
+    "field.pii": "Политика PII",
+    "field.tokens": "Токенов в день",
+    "field.rpm": "Запросов в минуту",
+    "opt.no": "Нет",
+    "opt.yes": "Да",
+    "opt.redact": "Маскировать",
+    "opt.log": "Журналировать",
+    "opt.block": "Блокировать",
+    "ai.heroTitle": "Ассистент настройки ролей",
+    "ai.heroSub": "Опишите нужную роль обычными словами. Я предложу безопасную конфигурацию на основе вашего каталога инструментов, областей данных и лучших практик.",
+    "ai.placeholder": "Опишите нужную роль...",
+    "ai.hint": "Нажмите Enter для отправки",
+    "ai.send": "Отправить",
+    "ai.chip.dev": "Новая роль разработчика",
+    "ai.chip.intern": "Стажёр отдела маркетинга с ограниченным доступом",
+    "ai.chip.auditor": "Аудитор только для чтения",
+    "ai.chip.contractor": "Подрядчик с доступом на ограниченный срок",
+    "ai.chip.pii": "Ограничить PII для соответствия требованиям",
+    "ai.apply": "Применить эту конфигурацию",
+    "opa.heading": "Движок политик OPA",
+    "opa.refresh": "Обновить",
+    "opa.intro": "Этот шлюз использует <strong>Open Policy Agent (OPA)</strong> для принятия решений об авторизации. Правила Rego ниже фиксированы и проверены — при изменении ролей меняется только документ с данными ролей. Этот <em>шаблон политики на основе данных</em> исключает инъекцию политик по своей конструкции.",
+    "opa.regoLabel": "Правила Rego (фиксированы, проверены)",
+    "opa.dataLabel": "Документ данных ролей (меняется при изменении)",
+    "opa.meta": "Движок: {engine} | Шаблон: {pattern} | Ролей: {count}",
+    "toast.loadFailed": "Не удалось загрузить: {msg}",
+    "toast.updated": "Роль «{name}» обновлена. Политика OPA перезагружена.",
+    "toast.created": "Роль «{name}» создана. Политика OPA перезагружена.",
+    "toast.saveFailed": "Не удалось сохранить: {msg}",
+    "toast.deleted": "Роль «{name}» удалена.",
+    "toast.deleteFailed": "Не удалось удалить: {msg}",
+    "toast.reset": "Роли сброшены к исходным значениям по умолчанию.",
+    "toast.resetFailed": "Не удалось сбросить: {msg}",
+    "toast.aiNoBlock": "Не удалось найти блок конфигурации JSON.",
+    "toast.aiLoaded": "Предложение ИИ загружено в редактор. Проверьте и сохраните.",
+    "toast.aiParseFailed": "Не удалось разобрать предложение ИИ: {msg}",
+    "toast.opaFailed": "Не удалось загрузить политику OPA: {msg}",
+    "chat.error": "Ошибка: {msg}",
+    "confirm.delete": "Удалить роль «{name}»? Изменение вступит в силу немедленно.",
+    "confirm.reset": "Сбросить все роли к исходным значениям по умолчанию? Все пользовательские роли будут потеряны.",
+  },
+};
+
+let LANG = "en";
+
+function resolveLang() {
+  try {
+    const q = new URLSearchParams(location.search).get("lang");
+    if (q === "en" || q === "ru") return q;
+    const ls = localStorage.getItem("aifw_lang");
+    if (ls === "en" || ls === "ru") return ls;
+  } catch (e) { /* localStorage may be unavailable */ }
+  return "en";
+}
+
+function t(key, vars) {
+  const dict = I18N[LANG] || I18N.en;
+  let s = dict[key];
+  if (s === undefined) s = I18N.en[key];
+  if (s === undefined) return key;
+  if (vars) {
+    for (const k in vars) {
+      s = s.replace(new RegExp("\\{" + k + "\\}", "g"), vars[k]);
+    }
+  }
+  return s;
+}
+
+function applyI18n() {
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    el.textContent = t(el.getAttribute("data-i18n"));
+  });
+  document.querySelectorAll("[data-i18n-html]").forEach(el => {
+    el.innerHTML = t(el.getAttribute("data-i18n-html"));
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+    el.setAttribute("placeholder", t(el.getAttribute("data-i18n-placeholder")));
+  });
+  document.querySelectorAll("[data-i18n-aria-label]").forEach(el => {
+    el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria-label")));
+  });
+}
+// ----------------------------------------------------------------------------
+
 let roles = [];
 let catalog = { tools: [], scopes: [], topics: [], models: [] };
 let editingRole = null; // null = create, string = edit
@@ -35,7 +232,7 @@ async function init() {
     catalog = c;
     renderRoles();
   } catch (e) {
-    showToast("Failed to load: " + e.message, "error");
+    showToast(t("toast.loadFailed", { msg: e.message }), "error");
   }
 }
 
@@ -63,7 +260,7 @@ function switchTab(tab) {
 function renderRoles() {
   const list = document.getElementById("role-list");
   if (roles.length === 0) {
-    list.innerHTML = '<div class="text-slate-500 text-sm py-8 text-center">No roles configured.</div>';
+    list.innerHTML = '<div class="text-slate-500 text-sm py-8 text-center">' + esc(t("roles.empty")) + '</div>';
     return;
   }
   list.innerHTML = roles.map(r => {
@@ -72,29 +269,29 @@ function renderRoles() {
     const scopeCount = (r.scopes_allow || []).length;
     const topicDenyCount = (r.topics_deny || []).length;
     const badges = [];
-    if (r.sensitive) badges.push('<span class="badge badge-sensitive">Sensitive</span>');
-    (r.tools_allow || []).slice(0, 4).forEach(t =>
-      badges.push('<span class="badge badge-allow">' + esc(t) + '</span>'));
-    if (allowCount > 4) badges.push('<span class="badge badge-allow">+' + (allowCount - 4) + ' more</span>');
-    (r.tools_deny || []).slice(0, 3).forEach(t =>
-      badges.push('<span class="badge badge-deny">&#10005; ' + esc(t) + '</span>'));
-    if (denyCount > 3) badges.push('<span class="badge badge-deny">+' + (denyCount - 3) + ' more</span>');
+    if (r.sensitive) badges.push('<span class="badge badge-sensitive">' + esc(t("badge.sensitive")) + '</span>');
+    (r.tools_allow || []).slice(0, 4).forEach(tn =>
+      badges.push('<span class="badge badge-allow">' + esc(tn) + '</span>'));
+    if (allowCount > 4) badges.push('<span class="badge badge-allow">' + esc(t("card.more", { n: allowCount - 4 })) + '</span>');
+    (r.tools_deny || []).slice(0, 3).forEach(tn =>
+      badges.push('<span class="badge badge-deny">&#10005; ' + esc(tn) + '</span>'));
+    if (denyCount > 3) badges.push('<span class="badge badge-deny">' + esc(t("card.more", { n: denyCount - 3 })) + '</span>');
 
     return `
       <div class="role-card" onclick="editRole('${esc(r.name)}')">
         <div class="flex items-center justify-between">
           <div class="role-name">${esc(r.name)}</div>
           <div class="flex gap-2">
-            <button class="btn btn-sm btn-secondary" onclick="event.stopPropagation(); editRole('${esc(r.name)}')">Edit</button>
-            <button class="btn btn-sm btn-danger" onclick="event.stopPropagation(); deleteRole('${esc(r.name)}')">Delete</button>
+            <button class="btn btn-sm btn-secondary" onclick="event.stopPropagation(); editRole('${esc(r.name)}')">${esc(t("btn.edit"))}</button>
+            <button class="btn btn-sm btn-danger" onclick="event.stopPropagation(); deleteRole('${esc(r.name)}')">${esc(t("btn.delete"))}</button>
           </div>
         </div>
         <div class="role-meta">
-          <span class="role-stat"><strong>${allowCount}</strong> tools allowed</span>
-          <span class="role-stat"><strong>${denyCount}</strong> denied</span>
-          <span class="role-stat"><strong>${scopeCount}</strong> scopes</span>
-          <span class="role-stat"><strong>${topicDenyCount}</strong> topics denied</span>
-          <span class="role-stat"><strong>${r.tokens_per_day?.toLocaleString() || 0}</strong> tokens/day</span>
+          <span class="role-stat"><strong>${allowCount}</strong> ${esc(t("card.toolsAllowed"))}</span>
+          <span class="role-stat"><strong>${denyCount}</strong> ${esc(t("card.denied"))}</span>
+          <span class="role-stat"><strong>${scopeCount}</strong> ${esc(t("card.scopes"))}</span>
+          <span class="role-stat"><strong>${topicDenyCount}</strong> ${esc(t("card.topicsDenied"))}</span>
+          <span class="role-stat"><strong>${r.tokens_per_day?.toLocaleString() || 0}</strong> ${esc(t("card.tokensPerDay"))}</span>
         </div>
         <div class="role-badges">${badges.join("")}</div>
       </div>`;
@@ -104,7 +301,7 @@ function renderRoles() {
 // --- CRUD ---
 function openCreateRole() {
   editingRole = null;
-  document.getElementById("modal-title").textContent = "Create Role";
+  document.getElementById("modal-title").textContent = t("modal.createTitle");
   document.getElementById("f-name").value = "";
   document.getElementById("f-name").disabled = false;
   document.getElementById("f-sensitive").value = "false";
@@ -124,7 +321,7 @@ function editRole(name) {
   const r = roles.find(x => x.name === name);
   if (!r) return;
   editingRole = name;
-  document.getElementById("modal-title").textContent = "Edit Role: " + name;
+  document.getElementById("modal-title").textContent = t("modal.editTitle", { name: name });
   document.getElementById("f-name").value = name;
   document.getElementById("f-name").disabled = true;
   document.getElementById("f-sensitive").value = String(r.sensitive);
@@ -168,44 +365,44 @@ async function saveRole(e) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(dto),
       });
-      showToast("Role '" + dto.name + "' updated. OPA policy reloaded.", "ok");
+      showToast(t("toast.updated", { name: dto.name }), "ok");
     } else {
       await fetchJSON("/api/admin/roles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(dto),
       });
-      showToast("Role '" + dto.name + "' created. OPA policy reloaded.", "ok");
+      showToast(t("toast.created", { name: dto.name }), "ok");
     }
     closeModal();
     roles = await fetchJSON("/api/admin/roles");
     renderRoles();
   } catch (e) {
-    showToast("Save failed: " + e.message, "error");
+    showToast(t("toast.saveFailed", { msg: e.message }), "error");
   }
 }
 
 async function deleteRole(name) {
-  if (!confirm("Delete role '" + name + "'? This takes effect immediately.")) return;
+  if (!confirm(t("confirm.delete", { name: name }))) return;
   try {
     await fetchJSON("/api/admin/roles/" + name, { method: "DELETE" });
-    showToast("Role '" + name + "' deleted.", "ok");
+    showToast(t("toast.deleted", { name: name }), "ok");
     roles = await fetchJSON("/api/admin/roles");
     renderRoles();
   } catch (e) {
-    showToast("Delete failed: " + e.message, "error");
+    showToast(t("toast.deleteFailed", { msg: e.message }), "error");
   }
 }
 
 async function resetRoles() {
-  if (!confirm("Reset all roles to seed defaults? All custom roles will be lost.")) return;
+  if (!confirm(t("confirm.reset"))) return;
   try {
     await fetchJSON("/api/admin/reset", { method: "POST" });
-    showToast("Roles reset to seed defaults.", "ok");
+    showToast(t("toast.reset"), "ok");
     roles = await fetchJSON("/api/admin/roles");
     renderRoles();
   } catch (e) {
-    showToast("Reset failed: " + e.message, "error");
+    showToast(t("toast.resetFailed", { msg: e.message }), "error");
   }
 }
 
@@ -271,7 +468,7 @@ async function sendAIMessage() {
     addChatMessage("assistant", data.suggestion);
   } catch (e) {
     typing.remove();
-    addChatMessage("assistant", "Error: " + e.message);
+    addChatMessage("assistant", t("chat.error", { msg: e.message }));
   }
 }
 
@@ -317,7 +514,7 @@ function addChatMessage(role, text) {
     codeBlocks.forEach((code, idx) => {
       html = html.replace("%%CODEBLOCK_" + idx + "%%",
         '<pre><code>' + esc(code) + '</code></pre>' +
-        '<button class="ai-apply-btn" onclick="applyAISuggestion(this)">Apply this configuration</button>');
+        '<button class="ai-apply-btn" onclick="applyAISuggestion(this)">' + esc(t("ai.apply")) + '</button>');
     });
     html = html
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
@@ -357,7 +554,7 @@ function applyAISuggestion(btn) {
     }
   }
   if (!codeText) {
-    showToast("Could not find the JSON configuration block.", "warn");
+    showToast(t("toast.aiNoBlock"), "warn");
     return;
   }
   try {
@@ -370,7 +567,7 @@ function applyAISuggestion(btn) {
     switchTab("roles");
     // Pre-fill the form.
     editingRole = null;
-    document.getElementById("modal-title").textContent = "Create Role (AI-suggested)";
+    document.getElementById("modal-title").textContent = t("modal.createAiTitle");
     document.getElementById("f-name").value = dto.name;
     document.getElementById("f-name").disabled = false;
     document.getElementById("f-sensitive").value = String(dto.sensitive || false);
@@ -384,9 +581,9 @@ function applyAISuggestion(btn) {
     renderChips("f-topics-deny", catalog.topics.map(t => t.id), dto.topics_deny || [], true);
     renderChips("f-models-allow", catalog.models, dto.models_allow || ["gpt-4o-mini"]);
     document.getElementById("role-modal").classList.remove("hidden");
-    showToast("AI suggestion loaded into the editor. Review and save.", "ok");
+    showToast(t("toast.aiLoaded"), "ok");
   } catch (e) {
-    showToast("Could not parse AI suggestion: " + e.message, "error");
+    showToast(t("toast.aiParseFailed", { msg: e.message }), "error");
   }
 }
 
@@ -446,11 +643,14 @@ async function loadOPAPolicy() {
     document.getElementById("opa-rego").textContent = data.rego_template;
     document.getElementById("opa-data").textContent = JSON.stringify(data.role_data, null, 2);
     document.getElementById("opa-meta").textContent =
-      "Engine: " + data.engine + " | Pattern: " + data.pattern + " | Roles: " + data.role_count;
+      t("opa.meta", { engine: data.engine, pattern: data.pattern, count: data.role_count });
   } catch (e) {
-    showToast("Failed to load OPA policy: " + e.message, "error");
+    showToast(t("toast.opaFailed", { msg: e.message }), "error");
   }
 }
 
 // --- Boot ---
+LANG = resolveLang();
+document.documentElement.lang = LANG;
+applyI18n();
 init();
