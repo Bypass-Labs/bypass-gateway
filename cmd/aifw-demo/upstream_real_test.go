@@ -169,7 +169,7 @@ func TestRealUpstream_RequestShape(t *testing.T) {
 	if parsed.Model != "claude-sonnet-4-5" {
 		t.Fatalf("model=%q", parsed.Model)
 	}
-	if !strings.Contains(parsed.System, "internal assistant") {
+	if !strings.Contains(parsed.System, "internal AI assistant") {
 		t.Fatalf("system prompt missing expected phrase: %q", parsed.System)
 	}
 	if len(parsed.Messages) != 1 || parsed.Messages[0].Role != "user" || parsed.Messages[0].Content != "ping" {

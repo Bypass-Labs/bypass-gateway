@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,19 @@ import (
 // shutdown function.
 func newTestHarness(t *testing.T) (string, func()) {
 	t.Helper()
+	// These are full integration tests: they boot the real runtime, which
+	// requires the Groq judge key, an Anthropic key, and a Postgres URL.
+	// Skip (don't fail) when the environment isn't provisioned — source
+	// .env.demo to run them.
+	for _, k := range []string{"AIFW_JUDGE_GROQ_KEY", "AIFW_DEMO_ANTHROPIC_KEY", "AIFW_DEMO_DATABASE_URL"} {
+		if os.Getenv(k) == "" {
+			t.Skipf("integration test: %s not set (source .env.demo to run)", k)
+		}
+	}
+	// demodb seeding resolves staging/*.yaml via AIFW_DEMO_CONFIGS_DIR
+	// (relative to the test cwd, cmd/aifw-demo). Point it at the same repo
+	// fixtures the rest of the harness loads.
+	t.Setenv("AIFW_DEMO_CONFIGS_DIR", "../../configs/demo")
 	ctx, cancel := context.WithCancel(context.Background())
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
@@ -44,6 +58,10 @@ func newTestHarness(t *testing.T) (string, func()) {
 		cancel()
 		t.Fatal(err)
 	}
+	// Force scripted mode so the in-process fake LLM drives deterministic
+	// tool calls. buildDemoRuntime boots live mode, but live Claude is
+	// non-deterministic for tool selection (and costs Anthropic spend).
+	rt.SetMode(modeScripted)
 	wg.Add(1)
 	go func() { defer wg.Done(); _ = rt.proxySrv.Start() }()
 	// Wait for proxy to bind.
@@ -150,8 +168,8 @@ func TestDemo_ListScenarios(t *testing.T) {
 	defer stop()
 	var scs []demoScenario
 	getJSON(t, url+"/api/scenarios", &scs)
-	if len(scs) != 50 {
-		t.Fatalf("want 50 scenarios, got %d", len(scs))
+	if len(scs) != 90 {
+		t.Fatalf("want 90 scenarios, got %d", len(scs))
 	}
 }
 

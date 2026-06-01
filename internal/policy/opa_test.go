@@ -28,17 +28,17 @@ func TestOPA_ModelAllow(t *testing.T) {
 	ctx := context.Background()
 
 	ok := opa.EvalModel(ctx, map[string]any{
-		"role": "junior_dev", "model": "gpt-4o-mini",
+		"role": "teller", "model": "claude-sonnet-4-5",
 	})
 	if !ok {
-		t.Fatal("junior_dev should be allowed gpt-4o-mini")
+		t.Fatal("teller should be allowed claude-sonnet-4-5")
 	}
 
 	ok = opa.EvalModel(ctx, map[string]any{
-		"role": "junior_dev", "model": "gpt-4-turbo",
+		"role": "teller", "model": "gpt-4-turbo",
 	})
 	if ok {
-		t.Fatal("junior_dev should NOT be allowed gpt-4-turbo")
+		t.Fatal("teller should NOT be allowed gpt-4-turbo")
 	}
 }
 
@@ -49,14 +49,14 @@ func TestOPA_ToolVerdict(t *testing.T) {
 	cases := []struct {
 		role, tool, want string
 	}{
-		{"junior_dev", "kb.search", "allowed"},
-		{"junior_dev", "db.query", "denied_explicit"},
-		{"junior_dev", "deploy.production", "denied_explicit"},
-		{"senior_dev", "db.query", "allowed"},
-		{"senior_dev", "deploy.production", "denied_explicit"},
-		{"devops_engineer", "deploy.production", "allowed"},
-		{"support_agent", "ticket.read", "allowed"},
-		{"support_agent", "db.query", "denied_explicit"},
+		{"ceo", "kb.search", "allowed"},
+		{"teller", "balance.check", "allowed"},
+		{"teller", "loan.review", "denied_explicit"},
+		{"teller", "wire.process", "denied_explicit"},
+		{"teller", "fraud.detect", "not_allowed"}, // neither allowed nor denied
+		{"software_engineer", "data.query", "allowed"},
+		{"software_engineer", "hr.query", "denied_explicit"},
+		{"hr_director", "payroll.view", "allowed"},
 	}
 	for _, c := range cases {
 		got := opa.EvalToolCall(ctx, map[string]any{
@@ -73,17 +73,17 @@ func TestOPA_TopicDeny(t *testing.T) {
 	ctx := context.Background()
 
 	ok := opa.EvalTopics(ctx, map[string]any{
-		"role": "junior_dev", "topics": []any{"compensation"},
+		"role": "teller", "topics": []any{"compensation"},
 	})
 	if ok {
-		t.Fatal("junior_dev should be denied compensation topic")
+		t.Fatal("teller should be denied compensation topic")
 	}
 
 	ok = opa.EvalTopics(ctx, map[string]any{
-		"role": "finance_analyst", "topics": []any{"compensation"},
+		"role": "hr_director", "topics": []any{"compensation"},
 	})
 	if !ok {
-		t.Fatal("finance_analyst should be allowed compensation topic")
+		t.Fatal("hr_director should be allowed compensation topic")
 	}
 }
 
@@ -92,7 +92,7 @@ func TestOPA_FailClosed_UnknownRole(t *testing.T) {
 	ctx := context.Background()
 
 	ok := opa.EvalModel(ctx, map[string]any{
-		"role": "nonexistent_role", "model": "gpt-4o-mini",
+		"role": "nonexistent_role", "model": "claude-sonnet-4-5",
 	})
 	if ok {
 		t.Fatal("unknown role must fail closed (deny)")
@@ -126,17 +126,17 @@ func TestOPA_ScopeAllow(t *testing.T) {
 	ctx := context.Background()
 
 	ok := opa.EvalScopes(ctx, map[string]any{
-		"role": "junior_dev", "scopes": []any{"kb:article:123"},
+		"role": "teller", "scopes": []any{"kb:article:123"},
 	})
 	if !ok {
-		t.Fatal("junior_dev should be allowed kb:* scopes")
+		t.Fatal("teller should be allowed kb:* scopes")
 	}
 
 	ok = opa.EvalScopes(ctx, map[string]any{
-		"role": "junior_dev", "scopes": []any{"db:prod:write"},
+		"role": "teller", "scopes": []any{"loans:status:5001"},
 	})
 	if ok {
-		t.Fatal("junior_dev should be denied db:prod:* scopes")
+		t.Fatal("teller should be denied loans:* scopes")
 	}
 }
 
