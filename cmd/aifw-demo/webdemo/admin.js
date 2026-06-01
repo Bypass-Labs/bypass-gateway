@@ -313,7 +313,7 @@ function openCreateRole() {
   renderChips("f-tools-allow", catalog.tools.map(t => t.name), []);
   renderChips("f-tools-deny", catalog.tools.map(t => t.name), [], true);
   renderChips("f-topics-deny", catalog.topics.map(t => t.id), [], true);
-  renderChips("f-models-allow", catalog.models, ["gpt-4o-mini"]);
+  renderChips("f-models-allow", catalog.models, ["claude-sonnet-4-5"]);
   document.getElementById("role-modal").classList.remove("hidden");
 }
 
@@ -462,10 +462,12 @@ async function sendAIMessage() {
     const data = await fetchJSON("/api/admin/ai-suggest", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: msg }),
+      body: JSON.stringify({ message: msg, lang: LANG }),
     });
     typing.remove();
-    addChatMessage("assistant", data.suggestion);
+    // Backend returns {suggestion} on success or a friendly {error} on
+    // upstream failure — never a raw error.
+    addChatMessage("assistant", data.error || data.suggestion || t("chat.error", { msg: "empty response" }));
   } catch (e) {
     typing.remove();
     addChatMessage("assistant", t("chat.error", { msg: e.message }));
@@ -579,7 +581,7 @@ function applyAISuggestion(btn) {
     renderChips("f-tools-allow", catalog.tools.map(t => t.name), dto.tools_allow || []);
     renderChips("f-tools-deny", catalog.tools.map(t => t.name), dto.tools_deny || [], true);
     renderChips("f-topics-deny", catalog.topics.map(t => t.id), dto.topics_deny || [], true);
-    renderChips("f-models-allow", catalog.models, dto.models_allow || ["gpt-4o-mini"]);
+    renderChips("f-models-allow", catalog.models, dto.models_allow || ["claude-sonnet-4-5"]);
     document.getElementById("role-modal").classList.remove("hidden");
     showToast(t("toast.aiLoaded"), "ok");
   } catch (e) {
@@ -610,7 +612,7 @@ function normalizeRoleDTO(raw) {
   // Topics
   dto.topics_deny = raw.topics_deny || raw.denied_topics || raw.blocked_topics || raw.forbidden_topics || [];
   // Models
-  dto.models_allow = raw.models_allow || raw.allowed_models || raw.models || ["gpt-4o-mini"];
+  dto.models_allow = raw.models_allow || raw.allowed_models || raw.models || ["claude-sonnet-4-5"];
   // Budgets
   dto.tokens_per_day = raw.tokens_per_day || raw.daily_tokens || raw.token_budget || 50000;
   dto.requests_per_minute = raw.requests_per_minute || raw.rpm || raw.rate_limit || 30;

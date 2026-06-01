@@ -362,6 +362,7 @@ func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request
 
 	var req struct {
 		Message string `json:"message"`
+		Lang    string `json:"lang"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "bad json", 400)
@@ -375,46 +376,8 @@ func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request
 	catDTO := buildCatalogDTO(s.rt.cat)
 	catJSON, _ := json.MarshalIndent(catDTO, "", "  ")
 
-	systemPrompt := fmt.Sprintf(`You are an AI Gateway role configuration assistant. You help non-technical administrators create and configure roles for their AI gateway.
-
-Available tools in the catalog:
-%s
-
-Your job is to suggest a role configuration based on the user's description. Always respond with:
-1. A brief explanation of what the role allows and why
-2. A JSON block with the role configuration in this exact format:
-
-`+"```json"+`
-{
-  "name": "role_name_snake_case",
-  "sensitive": false,
-  "tools_allow": ["tool.name1", "tool.name2"],
-  "tools_deny": ["tool.name3"],
-  "scopes_allow": ["scope:pattern:*"],
-  "scopes_deny": ["scope:sensitive:*"],
-  "topics_deny": ["topic_name"],
-  "models_allow": ["gpt-4o-mini"],
-  "tokens_per_day": 50000,
-  "requests_per_minute": 30,
-  "pii_policy": "redact",
-  "mode": "block"
-}
-`+"```"+`
-
-Be specific about WHY each tool is allowed or denied. Think about what data this role should and should NOT access. Default to least-privilege — deny unless there's a clear reason to allow.`, string(catJSON))
-
-	txt, err := s.rt.realUp.complete(r.Context(), remoteIPOf(r), req.Message, "")
-	if err != nil {
-		http.Error(w, "AI error: "+err.Error(), 500)
-		return
-	}
-
-	// Override the system prompt for the AI call.
-	// Since complete() uses a hardcoded system prompt, we need to use
-	// completeWithTools or build a one-off call. For simplicity, we'll
-	// prepend the context to the user message.
-	_ = systemPrompt
-	// Build the full company context.
+	// Current roles + employees give the assistant real context to ground
+	// its suggestions in this organization.
 	rm := s.rt.roleMgr
 	rm.mu.RLock()
 	currentRoles := make([]adminRoleDTO, len(rm.roles))
@@ -430,29 +393,30 @@ Be specific about WHY each tool is allowed or denied. Think about what data this
 			e.FullName, e.Slug, e.Title, e.Department, e.Role)
 	}
 
-	contextedMessage := fmt.Sprintf(`You are an AI Gateway role configuration assistant for Acme Fintech.
+	// The assistant IS a role-configuration tool for the AI Gateway at
+	// Meridian Regional Bank — this is its system identity, not a user
+	// message. (Previously the role config instructions were stuffed into
+	// a user message while the system prompt said "internal bank
+	// assistant", which made Claude refuse the task.)
+	system := fmt.Sprintf(`You are the AI Gateway role-configuration assistant for Meridian Regional Bank.
 
-ABOUT ACME FINTECH:
-Acme Fintech is a 39-employee fintech startup. They use an AI Gateway to control which employees can access which AI tools and data. The gateway enforces role-based access control (RBAC) on every request before it reaches the LLM.
+ABOUT THE BANK:
+Meridian Regional Bank is a 100-employee regional bank. It runs an AI Gateway that enforces role-based access control (RBAC) on every employee request to the AI before it reaches the model. Your job is to help an administrator design and adjust those roles.
 
-CURRENT EMPLOYEES (%d people):
+EMPLOYEES (%d):
 %s
 
-CURRENT ROLES (%d configured):
+CURRENT ROLES (%d):
 %s
 
-AVAILABLE TOOLS, SCOPES, AND TOPICS IN THE CATALOG:
+AVAILABLE TOOLS, SCOPES, AND TOPICS (catalog):
 %s
 
-YOUR JOB:
-Help the administrator create or modify roles. You know this company — use the actual tool names, scope patterns, and topic IDs from the catalog above. When suggesting a role, think about:
-- What department/function is this role for?
-- What tools do they need for their daily work?
-- What data should they NOT access (PII, payroll, prod databases)?
-- What topics should be restricted (compensation, legal, etc.)?
-- What's a reasonable token budget for this role?
+HOW TO RESPOND:
+1. A brief plain-language explanation of what the role should and should not be able to do, and why.
+2. Then a single JSON block, using EXACTLY these field names and only tool names / scope patterns / topic IDs that exist in the catalog above:
 
-IMPORTANT: Respond with a JSON block using EXACTLY these field names:
+`+"```json"+`
 {
   "name": "snake_case_role_name",
   "sensitive": false,
@@ -461,24 +425,27 @@ IMPORTANT: Respond with a JSON block using EXACTLY these field names:
   "scopes_allow": ["scope:pattern:*"],
   "scopes_deny": ["scope:pattern:*"],
   "topics_deny": ["topic_id"],
-  "models_allow": ["gpt-4o-mini"],
+  "models_allow": ["claude-sonnet-4-5"],
   "tokens_per_day": 50000,
   "requests_per_minute": 30,
   "pii_policy": "redact",
   "mode": "block"
 }
+`+"```"+`
 
-Only use tool names, scope patterns, and topic IDs that exist in the catalog. Default to least-privilege. Explain your reasoning briefly before the JSON block.
-
-USER REQUEST: %s`,
+Default to least-privilege — deny unless there is a clear reason to allow. Think about what data this role must never touch (PII, payroll, production databases) and which topics to restrict (compensation, legal, MNPI).`,
 		len(s.rt.employees), empSummary,
 		len(currentRoles), string(rolesJSON),
-		string(catJSON),
-		req.Message)
+		string(catJSON))
 
-	txt, err = s.rt.realUp.complete(r.Context(), remoteIPOf(r), contextedMessage, "")
+	txt, err := s.rt.realUp.completeWithSystem(r.Context(), remoteIPOf(r), system, req.Message, req.Lang)
 	if err != nil {
-		http.Error(w, "AI error: "+err.Error(), 500)
+		// Never surface a raw upstream error to the UI.
+		msg := "The AI assistant is temporarily unavailable. Please try again."
+		if req.Lang == "ru" {
+			msg = "ИИ-ассистент временно недоступен. Попробуйте ещё раз."
+		}
+		writeJSON(w, 200, map[string]string{"error": msg})
 		return
 	}
 

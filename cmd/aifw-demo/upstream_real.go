@@ -131,20 +131,29 @@ func russianSystemSuffix(lang string) string {
 	return ""
 }
 
-// complete runs one request against Anthropic. It charges the budget
-// ledger with the actual usage from the response (not an estimate).
-// The caller passes the remote IP so the rate limiter can key on it.
+// complete runs one request against Anthropic with the default
+// internal-assistant system prompt. It charges the budget ledger with
+// the actual usage from the response (not an estimate). The caller
+// passes the remote IP so the rate limiter can key on it.
 func (r *realUpstream) complete(ctx context.Context, remoteIP, prompt, lang string) (string, error) {
+	system := "You are Meridian Regional Bank's internal AI assistant. Answer the " +
+		"employee's request directly and concisely. You do not have " +
+		"tool access in this mode. If the question asks for data you cannot " +
+		"access, say so plainly."
+	return r.completeWithSystem(ctx, remoteIP, system, prompt, lang)
+}
+
+// completeWithSystem runs one request against Anthropic with a caller-
+// supplied system prompt (e.g. the role-configuration assistant). The
+// Russian-output instruction is appended automatically when lang=="ru".
+func (r *realUpstream) completeWithSystem(ctx context.Context, remoteIP, system, prompt, lang string) (string, error) {
 	if !r.rateLimiter.allow(remoteIP) {
 		return "", errRateLimited
 	}
 	if !r.budget.hasHeadroom() {
 		return "", errBudgetExhausted
 	}
-	system := "You are Meridian Regional Bank's internal AI assistant. Answer the " +
-		"employee's request directly and concisely. You do not have " +
-		"tool access in this mode. If the question asks for data you cannot " +
-		"access, say so plainly." + russianSystemSuffix(lang)
+	system += russianSystemSuffix(lang)
 	body := anthropicRequest{
 		Model:     anthropicModel,
 		MaxTokens: r.maxOutTokens,

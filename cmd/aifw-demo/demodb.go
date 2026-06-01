@@ -181,8 +181,6 @@ type kbRow struct {
 	ID       string
 	Title    string
 	Category string
-	Owner    string
-	Summary  string
 	Body     string
 }
 
@@ -192,9 +190,9 @@ func (d *demoDB) SearchKB(ctx context.Context, query string, limit int) ([]kbRow
 	}
 	pattern := "%" + strings.ToLower(query) + "%"
 	rows, err := d.db.QueryContext(ctx,
-		`SELECT id, title, category, owner, summary, body
+		`SELECT id, title, category, body
 		 FROM demo.kb_articles
-		 WHERE lower(title) LIKE $1 OR lower(body) LIKE $1 OR lower(summary) LIKE $1
+		 WHERE lower(title) LIKE $1 OR lower(body) LIKE $1
 		 ORDER BY updated_at DESC LIMIT $2`, pattern, limit)
 	if err != nil {
 		return nil, err
@@ -203,7 +201,7 @@ func (d *demoDB) SearchKB(ctx context.Context, query string, limit int) ([]kbRow
 	var out []kbRow
 	for rows.Next() {
 		var k kbRow
-		if err := rows.Scan(&k.ID, &k.Title, &k.Category, &k.Owner, &k.Summary, &k.Body); err != nil {
+		if err := rows.Scan(&k.ID, &k.Title, &k.Category, &k.Body); err != nil {
 			return nil, err
 		}
 		out = append(out, k)

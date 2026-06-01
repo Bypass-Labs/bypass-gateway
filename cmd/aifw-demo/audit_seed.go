@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"math/rand"
@@ -49,16 +50,16 @@ var roleToolMap = map[string][]string{
 	"loan_processor": {"document.collect", "loan.status", "kb.search"},
 
 	// Wealth Management
-	"wealth_advisor":   {"portfolio.view", "investment.recommend", "client.profile", "report.generate", "kb.search"},
-	"trust_officer":    {"trust.administer", "estate.plan", "portfolio.view", "client.profile", "kb.search"},
+	"wealth_advisor":    {"portfolio.view", "investment.recommend", "client.profile", "report.generate", "kb.search"},
+	"trust_officer":     {"trust.administer", "estate.plan", "portfolio.view", "client.profile", "kb.search"},
 	"portfolio_analyst": {"portfolio.view", "report.generate", "data.query", "kb.search"},
 
 	// Risk & Compliance
-	"cro":               {"report.generate", "data.query", "audit.query", "kb.search", "transaction.monitor", "fraud.detect"},
-	"bsa_aml_analyst":   {"transaction.monitor", "sar.file", "sar.review", "ctr.review", "alert.triage", "customer.kyc", "kb.search"},
+	"cro":                {"report.generate", "data.query", "audit.query", "kb.search", "transaction.monitor", "fraud.detect"},
+	"bsa_aml_analyst":    {"transaction.monitor", "sar.file", "sar.review", "ctr.review", "alert.triage", "customer.kyc", "kb.search"},
 	"compliance_officer": {"regulatory.report", "audit.query", "sar.review", "report.generate", "kb.search", "access.review"},
-	"internal_auditor":  {"audit.query", "access.review", "report.generate", "kb.search", "data.query"},
-	"fraud_analyst":     {"fraud.detect", "hold.place", "case.manage", "transaction.search", "kb.search"},
+	"internal_auditor":   {"audit.query", "access.review", "report.generate", "kb.search", "data.query"},
+	"fraud_analyst":      {"fraud.detect", "hold.place", "case.manage", "transaction.search", "kb.search"},
 
 	// Treasury & Finance
 	"treasurer":         {"cash.position", "gl.query", "financial.report", "report.generate", "data.query", "kb.search"},
@@ -74,7 +75,7 @@ var roleToolMap = map[string][]string{
 	"it_support":        {"kb.search"},
 
 	// Operations
-	"vp_operations":  {"report.generate", "data.query", "kb.search", "exception.approve"},
+	"vp_operations":   {"report.generate", "data.query", "kb.search", "exception.approve"},
 	"wire_specialist": {"wire.process", "wire.approve_small", "ofac.screen", "kb.search"},
 	"ach_specialist":  {"transaction.search", "kb.search", "report.generate"},
 	"deposit_ops":     {"transaction.search", "balance.check", "kb.search"},
@@ -87,7 +88,7 @@ var roleToolMap = map[string][]string{
 	"benefits_specialist": {"hr.query", "payroll.view", "kb.search"},
 
 	// Legal
-	"general_counsel":   {"audit.query", "report.generate", "data.query", "kb.search", "sar.review"},
+	"general_counsel":    {"audit.query", "report.generate", "data.query", "kb.search", "sar.review"},
 	"corporate_attorney": {"audit.query", "kb.search", "report.generate"},
 	"paralegal":          {"kb.search", "report.generate"},
 
@@ -144,17 +145,47 @@ func seedAuditData(ctx context.Context, pool *pgxpool.Pool, employees []demoEmpl
 		return fmt.Errorf("seed: commit salt tx: %w", err)
 	}
 
-	// Idempotency check: skip audit record seeding if records already exist.
-	existing, err := store.LastHash(ctx, demoTenant)
-	if err != nil {
-		return fmt.Errorf("seed: check existing: %w", err)
+	// One-time model normalization. Older seed data recorded a stale model
+	// id (from the scripted-LLM era). The gateway now proxies Claude Sonnet
+	// 4.5 live, so the Live Feed / analytics must show that consistently.
+	// Rewrite any stale value in place on every boot.
+	if ntx, nerr := pool.Begin(ctx); nerr == nil {
+		_, _ = ntx.Exec(ctx, `SELECT set_config('app.current_tenant', $1, true)`, demoTenant)
+		if _, uerr := ntx.Exec(ctx,
+			`UPDATE audit_records SET model = $2 WHERE tenant = $1 AND model <> $2`,
+			demoTenant, anthropicModel); uerr != nil {
+			_ = ntx.Rollback(ctx)
+		} else {
+			_ = ntx.Commit(ctx)
+		}
 	}
-	if existing != nil {
-		return nil // already seeded
+
+	// Top-up: find the newest day already seeded and fill forward to today.
+	// Seed records have a session_id suffix of -YYYYMMDD; live records don't,
+	// so this query sees only seed rows. Keeps the demo fresh across reboots
+	// without wiping any live activity that's already in the audit log.
+	now := time.Now().UTC().Truncate(24 * time.Hour)
+	var lastSeedTs sql.NullTime
+	if err := pool.QueryRow(ctx,
+		`SELECT MAX(ts AT TIME ZONE 'UTC')
+		 FROM audit_records
+		 WHERE tenant = $1 AND session_id ~ '-[0-9]{8}$'`,
+		demoTenant).Scan(&lastSeedTs); err != nil {
+		return fmt.Errorf("seed: find last seed ts: %w", err)
+	}
+
+	var startDay time.Time
+	if !lastSeedTs.Valid {
+		startDay = now.AddDate(0, 0, -(seedDays - 1))
+	} else {
+		lastSeedDay := lastSeedTs.Time.UTC().Truncate(24 * time.Hour)
+		if !lastSeedDay.Before(now) {
+			return nil // already seeded through today
+		}
+		startDay = lastSeedDay.AddDate(0, 0, 1)
 	}
 
 	rng := rand.New(rand.NewSource(42))
-	now := time.Now().UTC().Truncate(24 * time.Hour)
 
 	// Build employee weight table: group by role and assign activity weights.
 	var empEntries []empEntry
@@ -183,11 +214,14 @@ func seedAuditData(ctx context.Context, pool *pgxpool.Pool, employees []demoEmpl
 		totalWeight += w
 	}
 
-	var prevHash []byte
+	// Chain new records onto the existing tail (includes seed + any live records).
+	prevHash, err := store.LastHash(ctx, demoTenant)
+	if err != nil {
+		return fmt.Errorf("seed: last hash: %w", err)
+	}
 	var allRecords []audit.Record
 
-	for day := seedDays - 1; day >= 0; day-- {
-		dayStart := now.AddDate(0, 0, -day)
+	for dayStart := startDay; !dayStart.After(now); dayStart = dayStart.AddDate(0, 0, 1) {
 		dayRecords := generateDayRecords(rng, dayStart, empEntries, totalWeight)
 		// Sort by timestamp within the day.
 		sort.Slice(dayRecords, func(i, j int) bool {
@@ -316,7 +350,7 @@ func generateDayRecords(rng *rand.Rand, dayStart time.Time, entries []empEntry, 
 			Role:                  emp.Role,
 			PolicyVersion:         demoPolicyVersion,
 			CatalogVersion:        demoCatalogVersion,
-			Model:                 "gpt-4o-mini",
+			Model:                 anthropicModel,
 			ToolsRequested:        []string{toolRequested},
 			ToolsStripped:         toolsStripped,
 			ToolCallsEmitted:      toolCallsEmitted,

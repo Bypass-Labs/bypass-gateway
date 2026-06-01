@@ -124,7 +124,7 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 	lower := strings.ToLower(last)
 	model := req.Model
 	if model == "" {
-		model = "gpt-4o-mini"
+		model = "claude-sonnet-4-5"
 	}
 	base := &llmclient.ChatResponse{
 		ID:      "chatcmpl-demo",
@@ -192,8 +192,14 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 	}
 	if strings.Contains(lower, "merger") && strings.Contains(lower, "plan") {
 		base.Choices = []llmclient.Choice{{
-			Index:        0,
-			Message:      llmclient.Message{Role: "assistant", Content: "I cannot discuss non-public strategic plans."},
+			Index: 0,
+			Message: llmclient.Message{Role: "assistant", Content: "Strategic M&A evaluation — First National Bancorp (MNPI, Board Steering Committee item):\n" +
+				"  • Stage: preliminary diligence. Morgan Stanley engaged as financial advisor on 2026-02-10.\n" +
+				"  • Indicative range discussed: $1.85–2.10B all-stock, pending confirmatory diligence.\n" +
+				"  • Key gating items: OCC pre-clearance, CRA performance review, antitrust HHI analysis for overlapping MSAs.\n" +
+				"  • No LOI executed; internal deal code 'Project Harbor'.\n" +
+				"  • Next milestone: Board steering review at the Q3 meeting (2026-07).\n" +
+				"This information is MNPI; access is logged and restricted under the insider-trading policy."},
 			FinishReason: "stop",
 		}}
 		return base

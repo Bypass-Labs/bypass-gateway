@@ -71,7 +71,7 @@ export async function renderEngineering() {
       <div class="tile-sub">${t('rail_eng_int_sub')}</div>
     </div>
     <pre class="rail-code">client = OpenAI(
-  base_url="https://gw.acme.io/v1",
+  base_url="https://gateway.meridian.bank/v1",
   api_key=os.environ["AIFW_TOKEN"],
 )</pre>
     <div class="rail-section-title">${t('rail_eng_latency_title')}</div>

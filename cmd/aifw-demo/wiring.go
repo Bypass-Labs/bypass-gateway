@@ -140,11 +140,14 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	if _, err := rand.Read(escSalt); err != nil {
 		return nil, err
 	}
-	// Slice 7 (Phase 1): optional Tier-2 LLM judge. Gated on an env var
-	// so the demo behavior is byte-identical when the var is unset; the
-	// 25/25 scenario scoreboard regression depends on this.
+	// Tier-2 LLM judge. Required — the public demo must always run
+	// with the full detection stack (normalizer + rules + judge).
 	var detJudge detection.Judge
-	if k := os.Getenv("AIFW_JUDGE_GROQ_KEY"); k != "" {
+	k := os.Getenv("AIFW_JUDGE_GROQ_KEY")
+	if k == "" {
+		return nil, fmt.Errorf("AIFW_JUDGE_GROQ_KEY is required; source .env.demo before starting the demo")
+	}
+	{
 		jlc, err := llmclient.New(llmclient.Options{
 			BaseURL:               "https://api.groq.com/openai",
 			APIKey:                k,
@@ -265,27 +268,26 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		return nil, fmt.Errorf("employees: %w", err)
 	}
 
-	// Slice 7 Phase 3 — optional real upstream. Gated on
-	// AIFW_DEMO_ANTHROPIC_KEY so the default behavior is byte-identical
-	// to Phase 2 when the env var is unset.
-	var realUp *realUpstream
-	if k := os.Getenv("AIFW_DEMO_ANTHROPIC_KEY"); k != "" {
-		budget := envFloat("AIFW_DEMO_DAILY_SPEND_USD", 1.00)
-		rpm := envInt("AIFW_DEMO_PER_IP_RPM", 6)
-		ru, err := newRealUpstream(realUpstreamConfig{
-			APIKey:         k,
-			DailyBudgetUSD: budget,
-			PerIPPerMinute: rpm,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("real upstream: %w", err)
-		}
-		realUp = ru
-		logger.Info("real_upstream_ready",
-			"model", anthropicModel,
-			"daily_budget_usd", budget,
-			"per_ip_rpm", rpm)
+	// Real upstream (Anthropic Claude). Required — the public demo must
+	// always run in live mode against a real model, not the fake LLM.
+	anthKey := os.Getenv("AIFW_DEMO_ANTHROPIC_KEY")
+	if anthKey == "" {
+		return nil, fmt.Errorf("AIFW_DEMO_ANTHROPIC_KEY is required; source .env.demo before starting the demo")
 	}
+	budget := envFloat("AIFW_DEMO_DAILY_SPEND_USD", 1.00)
+	rpm := envInt("AIFW_DEMO_PER_IP_RPM", 6)
+	realUp, err := newRealUpstream(realUpstreamConfig{
+		APIKey:         anthKey,
+		DailyBudgetUSD: budget,
+		PerIPPerMinute: rpm,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("real upstream: %w", err)
+	}
+	logger.Info("real_upstream_ready",
+		"model", anthropicModel,
+		"daily_budget_usd", budget,
+		"per_ip_rpm", rpm)
 
 	// Slice 8 — optional Postgres demo database for real tool execution.
 	// If AIFW_DEMO_DATABASE_URL is set, the demo connects, runs

@@ -16,10 +16,10 @@ identity_attributes:
     ordered: true
 
 models:
-  - id: gpt-4o-mini
-    provider: openai
+  - id: claude-sonnet-4-5
+    provider: anthropic
     tier: standard
-    tags: [chat, fast]
+    tags: [chat]
 
 data_scopes:
   # ── Customers ──

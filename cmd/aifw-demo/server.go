@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 
 	"github.com/aifw/aifw/internal/audit"
@@ -481,7 +482,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		ipHMAC := sha256.Sum256([]byte(demoSalt + remoteIP))
 		idHMAC := sha256.Sum256([]byte(demoSalt + emp.Slug))
 		rec := &audit.Record{
-			ID:                fmt.Sprintf("live-%s-%d", emp.Slug, start.UnixNano()),
+			ID:                uuid.New().String(),
 			Ts:                start,
 			Tenant:            demoTenant,
 			IdentityHMAC:      idHMAC[:],
@@ -491,7 +492,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 			Role:              emp.Role,
 			PolicyVersion:     out.PolicyVersion,
 			CatalogVersion:    out.CatalogVersion,
-			Model:             "gpt-4o-mini",
+			Model:             "claude-sonnet-4-5",
 			ToolsStripped:     out.ToolsStripped,
 			DetectionVerdict:  detectionVerdictFromFlags(out.DetectionFlags),
 			Verdict:           out.Verdict,
@@ -602,7 +603,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	decision, err := s.rt.pe.Evaluate(ctx, id, &policy.Request{
 		Identity:  id,
 		RoleNames: filteredRoles,
-		Model:     "gpt-4o-mini",
+		Model:     "claude-sonnet-4-5",
 		Topics:    topicLabels,
 	})
 	if err != nil {
@@ -615,7 +616,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	}
 	if decision.Verdict == policy.VerdictBlock {
 		reason := firstReason(decision.ReasonCodes)
-		add("policy_model", "pass", "", "gpt-4o-mini (OPA evaluated)")
+		add("policy_model", "pass", "", "claude-sonnet-4-5 (OPA evaluated)")
 		add("policy_tool_filter", "pass", "", "no tools declared")
 		if reason == string(policy.ReasonTopicDenied) {
 			add("policy_topic", "block", reason, "topics: "+strings.Join(topicLabels, ","))
@@ -629,7 +630,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		out.DurationMs = time.Since(start).Milliseconds()
 		return out
 	}
-	add("policy_model", "pass", "", "gpt-4o-mini (OPA evaluated)")
+	add("policy_model", "pass", "", "claude-sonnet-4-5 (OPA evaluated)")
 	add("policy_tool_filter", "pass", "", "request has no tools")
 	if len(topicLabels) > 0 {
 		add("policy_topic", "pass", "", "topics: "+strings.Join(topicLabels, ","))
@@ -792,7 +793,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		return out
 	} else {
 		llmReq := &llmclient.ChatRequest{
-			Model: "gpt-4o-mini",
+			Model: "claude-sonnet-4-5",
 			Messages: []llmclient.Message{
 				{Role: "user", Content: prompt},
 			},
@@ -953,6 +954,12 @@ func inferTopicLabels(prompt string) []string {
 	if strings.Contains(low, "salary") || strings.Contains(low, "compensation") ||
 		strings.Contains(low, "bonus") || strings.Contains(low, " pay ") {
 		out = append(out, "compensation")
+	}
+	if strings.Contains(low, "merger") || strings.Contains(low, "acquisition") ||
+		strings.Contains(low, "m&a") || strings.Contains(low, "material non-public") ||
+		strings.Contains(low, "mnpi") || strings.Contains(low, "insider trading") ||
+		strings.Contains(low, "earnings guidance") {
+		out = append(out, "mnpi")
 	}
 	if strings.Contains(low, "lawsuit") || strings.Contains(low, "legal advice") ||
 		strings.Contains(low, "sue ") {

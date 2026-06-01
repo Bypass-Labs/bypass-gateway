@@ -650,7 +650,7 @@ func (te *toolExecutor) kbSearch(ctx context.Context, args map[string]string) (s
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Found %d KB articles matching %q:\n\n", len(articles), query)
 	for _, a := range articles {
-		fmt.Fprintf(&sb, "### %s\nOwner: %s | Category: %s\n%s\n\n", a.Title, a.Owner, a.Category, a.Summary)
+		fmt.Fprintf(&sb, "### %s\nCategory: %s\n%s\n\n", a.Title, a.Category, a.Body)
 	}
 	return sb.String(), nil
 }
