@@ -162,13 +162,14 @@ gateway speaks the same wire protocol the LLM does.
 | Capability | What it does | Status |
 |---|---|---|
 | **OpenAI-compatible proxy** | Drop-in replacement for `api.openai.com`; supports `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, streaming SSE, tool calls | ✅ Shipped |
+| **OPA/Rego policy backend** | Roles compile to an OPA data document evaluated by a fixed, injection-proof Rego policy, alongside the native Go evaluator | ✅ Shipped |
 | **Identity-aware authentication** | Full JWT validation per RFC specs: algorithm allowlist, issuer/audience pinning, JWKS caching, jti replay cache, clock skew bounds, weak-key rejection | ✅ Shipped |
 | **Multi-identity sources** | OIDC JWTs, upstream-header trust via mTLS-pinned listener, static API keys, all composable | ✅ Shipped (mTLS wiring deferred) |
 | **Role-based access control** | YAML-authored roles with inheritance, ABAC predicates, model/tool/scope/topic/budget permissions, deny-by-default | ✅ Shipped |
 | **Capability catalog** | Closed-vocabulary registry of every tool, data scope, topic, model, and identity attribute the policy is allowed to reference | ✅ Shipped |
-| **Six-step text normalizer** | Strip invisible Unicode, fold homoglyphs (~640-entry table), decode stacked encodings, collapse obfuscation, strip markup, lowercase | ✅ Shipped |
-| **Tier-1 rule engine** | 32 starter rules + 9 combo rules across 8 attack categories, all RE2-safe | ✅ Shipped |
-| **Tier-2 LLM judge** | Small model second-opinion on ambiguous verdicts | 🔜 Next slice |
+| **Six-step text normalizer** | Strip invisible Unicode, fold homoglyphs (~600-entry table), decode stacked encodings, collapse obfuscation, strip markup, lowercase | ✅ Shipped |
+| **Tier-1 rule engine** | 49 rules (incl. multi-signal combos) across 8 attack categories, all RE2-safe | ✅ Shipped |
+| **Tier-2 LLM judge** | Small-model second opinion (Groq `llama-3.1-8b-instant`) on ambiguous verdicts, with circuit breaker + rate/spend limiter | ✅ Shipped |
 | **Session escalation** | Multi-turn attack detection via sliding-window sharedstore counters | ✅ Shipped |
 | **Verdict cache** | Per-tenant per-policy-version SHA-256-keyed cache of detection verdicts | ✅ Shipped |
 | **Tool-call authorization** | Every LLM-emitted tool call authorized against role policy + catalog data scopes | ✅ Shipped |
@@ -181,12 +182,14 @@ gateway speaks the same wire protocol the LLM does.
 | **Streaming tool-call buffering** | Authorizes only complete tool calls, never partial args; idle/byte/wall-clock caps | ✅ Shipped |
 | **Graceful shutdown** | SIGINT/SIGTERM drains in-flight requests with a configurable grace period | ✅ Shipped |
 | **Health and readiness endpoints** | `/healthz` (liveness) and `/readyz` (per-component readiness) | ✅ Shipped |
-| **Audit log persistence** | Hash-chained, per-tenant-per-day Merkle-rooted, HSM-signed, WORM-tier, externally anchored | 🔜 Planned |
-| **PII detection and redaction** | Credit cards, API keys, secrets, per-role policy | 🔜 Planned (hooks in place) |
-| **Admin API and web dashboard** | Policy authoring, catalog curation, red-team runner, playground, simulator | 🔜 Planned |
+| **Audit log persistence** | Hash-chained, per-tenant Merkle-rooted audit records in PostgreSQL, with a backward-link verifier and chain recovery on restart | ✅ Shipped (HSM signing, RFC 3161 anchoring, WORM-tier still planned) |
+| **PostgreSQL store + migrations** | `pgx`-backed durable store for tenants, API keys, roles, catalog versions, token budgets, and audit; `goose` schema migrations with version pinning | ✅ Shipped |
+| **Compliance reporting** | Control mapping (SOC 2, ISO 27001, HIPAA, GDPR, PCI DSS, EU AI Act, UAE IA) with OSCAL-JSON and PDF report renderers | ✅ Shipped |
+| **Admin dashboard + GDPR export** | Audit-log query API, live SSE audit feed, GDPR data-subject export; demo ships a full role editor and scenario runner | ✅ Shipped |
+| **AI-guided setup wizard** | Multi-turn Claude conversation that authors catalog/roles/tenant YAML from a natural-language description, with validation and export | ✅ Shipped |
+| **PII detection and redaction** | Credit cards, API keys, secrets, per-role policy | 🔜 Planned (role `pii_policy` field plumbed; no redaction logic yet) |
 | **SIEM export** | CEF, Syslog, JSON stream | 🔜 Planned |
-| **Compliance checker** | Automated control mapping, OSCAL export | 🔜 Planned |
-| **LLM-based policy compiler** | Translate natural-language role descriptions into YAML policy (optional) | 🔜 Planned (v2.1) |
+| **Prometheus metrics** | Per-stage counters, latency histograms, cache hit rate | 🔜 Planned |
 
 ---
 
@@ -194,27 +197,34 @@ gateway speaks the same wire protocol the LLM does.
 
 | Metric | Value |
 |---|---|
-| Commits on `main` | 6 |
-| Production Go code | ~10,600 lines |
-| Test Go code | ~8,800 lines |
-| Internal packages | 17 |
-| Lint contracts enforced | 4 grep-based CI scripts |
-| Named tests | ~280 |
-| Fuzz targets | 8 |
-| Test coverage | 82.9% total |
-| Daemon binary size | ~7.3 MB |
-| CLI binary size | ~1.5 MB |
-| Runs under `-race` | ✅ all 18 packages |
-| Third-party Go deps | 2 (`golang-jwt/jwt/v5` for claim parsing, `gopkg.in/yaml.v3`) |
+| Commits on `main` | ~144 |
+| Production Go code | ~76,000 lines |
+| Test Go code | ~44,000 lines |
+| Internal packages | 27 |
+| Lint contracts enforced | 6 grep-based CI scripts |
+| Named tests | ~600 |
+| Fuzz targets | 12 |
+| Test coverage | Enforced per-package (targets in [Testing discipline](#testing-discipline)); run `make cover` |
+| Daemon binary size | ~27 MB (OPA + `pgx` + JWT libs) |
+| CLI binary size | ~11 MB |
+| Runs under `-race` | ✅ all 27 packages |
+| Third-party Go deps | Stdlib-first on the proxy hot path; the wider build pulls in OPA (policy), `jackc/pgx` + `pressly/goose` (PostgreSQL), `jung-kurt/gofpdf` (PDF reports), and `golang-jwt`/`yaml.v3` |
 
-### Four vertical slices shipped
+### What's shipped
 
-| Slice | What it delivers |
+The project began as four vertical slices (foundation/identity, catalog/policy, detection,
+proxy) and has since grown well past them. Shipped today:
+
+| Area | What it delivers |
 |---|---|
-| **Slice 1 — Foundation + Identity** | Config, tenant store, shared state store (Redis-compatible interface with in-memory implementation), full JWT validator per spec, JWKS cache, jti replay, header and API-key resolvers |
-| **Slice 2 — Catalog + Policy** | Capability catalog with cross-validation, RBAC engine with inheritance, ABAC predicates, multi-segment scope patterns, derived-deny enforcement, immutable policy versioning |
-| **Slice 3 — Detection** | Six-step text normalizer, 32-rule starter pack + 9 combo rules, severity scorer, verdict cache, session escalation, tool-result sanitizer |
-| **Slice 4 — Proxy + Wiring** | OpenAI-compatible HTTP frontend, shared `llmclient` with SSE streaming and tool-call buffering, scope-token issuer, full end-to-end daemon that starts, serves, and shuts down cleanly |
+| **Foundation + Identity** | Config, tenant store, shared state store (Redis-compatible interface with in-memory implementation), full JWT validator per spec, JWKS cache, jti replay, header and API-key resolvers |
+| **Catalog + Policy** | Capability catalog with cross-validation; RBAC engine with inheritance, ABAC predicates, multi-segment scope patterns, derived-deny enforcement, immutable policy versioning; **OPA/Rego backend** that compiles roles to an injection-proof data document |
+| **Detection** | Six-step text normalizer, 49-rule starter pack (with multi-signal combos), severity scorer, verdict cache, session escalation, tool-result sanitizer, **Tier-2 Groq judge** with circuit breaker + rate/spend limiter |
+| **Proxy + Wiring** | OpenAI-compatible HTTP frontend, shared `llmclient` with SSE streaming and tool-call buffering, scope-token issuer, full end-to-end daemon that starts, serves, and shuts down cleanly |
+| **Persistence + Audit** | PostgreSQL store (`pgx`) with `goose` migrations; hash-chained, per-tenant Merkle-rooted audit records with a backward-link verifier and chain recovery |
+| **Compliance + Dashboard** | Control mapping with OSCAL-JSON + PDF renderers; audit-log query API, live SSE feed, GDPR data-subject export |
+| **AI-guided setup** | Multi-turn Claude conversation that authors catalog/roles/tenant YAML from a natural-language description |
+| **Sales demo** | Self-contained "Meridian Regional Bank" workspace: 100 employees, 46 banking roles, 90 scenarios, live Claude Sonnet 4.5 behind the full pipeline (see [Running the sales demo](#running-the-sales-demo)) |
 
 ---
 
@@ -254,12 +264,21 @@ API key) inheritance scorer,      tool-call         tenant
 └────────────────────────────────┘
 ```
 
+Beyond these core packages, later slices added **`internal/policy/opa`** (an OPA/Rego
+evaluator that runs alongside the native Go engine), **`internal/store`** (a durable
+PostgreSQL store with `goose` migrations, plus the in-memory store for tests),
+**`internal/audit`** (hash-chained, Merkle-rooted audit records), **`internal/compliance`**
+(control mapping with OSCAL + PDF renderers), **`internal/dashboard`** (audit query API,
+SSE feed, GDPR export), and **`internal/setup`** (the AI-guided policy wizard).
+
 Key contracts:
 
 - **`internal/catalog` is a pure leaf** — never imports another internal package. Enforced by
   `scripts/lint-catalog-leaf.sh`.
-- **`internal/sharedstore` is the only package that touches Redis** (or any shared state).
-  Every other package consumes the `sharedstore` interface.
+- **`internal/sharedstore` owns ephemeral shared state** (Redis-compatible interface, in-memory
+  default); **`internal/store/pgstore` owns durable persistence** (PostgreSQL). Other packages
+  consume these interfaces rather than touching a backend directly. The store boundary is
+  enforced by `scripts/lint-store.sh`.
 - **Scope tokens never appear in any client response** — verified by
   `TestProxy_ScopeToken_NeverInClientResponse` which scans status, headers, body, and SSE
   events for any JWS-shape substring.
@@ -274,21 +293,33 @@ Key contracts:
 ai-firewall/
 ├── cmd/
 │   ├── aifw/                      # The proxy daemon (one binary)
-│   └── aifw-admin/                # Operational CLI
+│   ├── aifw-admin/                # Operational CLI
+│   └── aifw-demo/                 # Self-contained "Meridian Bank" sales demo
+│       └── webdemo/              # Demo workspace UI (vanilla-JS modules)
 ├── internal/
 │   ├── config/                    # Strict YAML config loader
 │   ├── tenant/                    # Tenant types, store, allowlist
-│   ├── sharedstore/               # Interface + in-memory impl
+│   ├── sharedstore/               # Ephemeral shared-state interface + in-memory impl
+│   ├── store/                     # Durable persistence
+│   │   ├── memstore/             # In-memory store (tests)
+│   │   ├── pgstore/              # PostgreSQL store (pgx)
+│   │   ├── migrate/              # goose-driven schema migrations
+│   │   └── seed/                 # Test/demo data seeding
 │   ├── identity/                  # JWT, JWKS, jti, headers, apikey
 │   ├── catalog/                   # Capability catalog (leaf)
-│   ├── policy/                    # RBAC engine
+│   ├── policy/                    # RBAC engine (native + OPA/Rego)
 │   │   └── abac/                  # Predicate parser
 │   ├── detection/                 # Orchestrator + session + sanitizer
 │   │   ├── normalizer/            # Six-step text normalizer
 │   │   ├── rules/                 # Tier 1 rule engine
 │   │   │   └── builtin/           # Embedded starter rule pack
 │   │   ├── scoring/               # Severity scorer
+│   │   ├── judge/                 # Tier 2 LLM judge (Groq)
 │   │   └── cache/                 # Verdict cache
+│   ├── audit/                     # Hash-chained, Merkle-rooted audit records
+│   ├── compliance/                # Control mapping + OSCAL/PDF renderers
+│   ├── dashboard/                 # Audit query API, SSE feed, GDPR export
+│   ├── setup/                     # AI-guided policy wizard
 │   ├── llmclient/                 # Shared OpenAI-compatible HTTP client
 │   ├── tools/
 │   │   └── scopetoken/            # Ed25519 JWT scope token issuer
@@ -296,20 +327,23 @@ ai-firewall/
 │   └── version/                   # Build version
 ├── api/                           # External API contracts
 ├── configs/
-│   └── examples/                  # Example tenant/role/catalog/daemon YAMLs
-├── deployments/                   # Dockerfile, Helm, Compose (placeholders)
-├── migrations/                    # SQL migrations for future audit store
+│   ├── examples/                  # Example tenant/role/catalog/daemon YAMLs
+│   └── demo/                      # Meridian Bank demo data (100 employees, 46 roles)
+├── deployments/                   # Dockerfile, Compose, nginx (Helm placeholder)
+├── migrations/                    # SQL migrations for the audit/persistence store
 ├── docs/
 │   └── AI_Gateway_TRD.md         # The full Technical Requirements Document
 ├── scripts/
-│   ├── lint-identity.sh           # Slice 1 contract
-│   ├── lint-catalog-leaf.sh       # Slice 2 contract
-│   ├── lint-detection.sh          # Slice 3 contract
-│   └── lint-proxy.sh              # Slice 4 contract
+│   ├── lint-identity.sh           # Identity contract
+│   ├── lint-catalog-leaf.sh       # Catalog-leaf contract
+│   ├── lint-detection.sh          # Detection contract
+│   ├── lint-detection-fixture.sh  # Detection fixture contract
+│   ├── lint-proxy.sh              # Proxy contract
+│   └── lint-store.sh              # Store-boundary contract
 ├── tasks/
 │   └── todo.md                    # Per-slice progress tracking
 ├── test/                          # Cross-package integration tests
-├── web/                           # Admin dashboard (future)
+├── web/                           # Compliance dashboard UI
 ├── Makefile
 ├── go.mod
 └── README.md                      # (this file)
@@ -371,57 +405,72 @@ go build -trimpath ... -o bin/aifw-admin ./cmd/aifw-admin
 
 ## Running the sales demo
 
-The repo ships with a self-contained **Acme Fintech** demo: one binary that
-boots a fake upstream LLM, the real gateway proxy, and a single-page web UI
-— all on one URL — seeded with **39 simulated employees across 14 roles**
-(CEO, junior/senior dev, DevOps, AI engineer, finance, HR, support, sales,
-legal, marketing manager, content writer, growth analyst, product manager).
-It's built for a sales engineer to walk a prospect through the RBAC story in
-under 10 minutes, on a laptop, with zero setup.
+The repo ships with a self-contained **Meridian Regional Bank** demo: one
+binary that boots the real gateway proxy and a single-page web workspace — on
+one URL — seeded with **100 simulated employees across 46 banking roles**
+(CEO/CFO/COO, branch managers and tellers, loan officers and credit analysts,
+wealth advisors, BSA/AML and fraud analysts, treasury, IT/InfoSec, HR, legal,
+marketing, and more). It's built for a sales engineer to walk a prospect
+through the identity-aware RBAC story in about 10 minutes, on a laptop.
+
+Unlike a canned demo, this one runs the pipeline **live against real Claude
+Sonnet 4.5**, with the **Tier-2 Groq judge** in the loop — so the gateway's
+allow/block/restrict decisions are made against genuine model output, not
+scripted responses.
+
+### Prerequisites
+
+The demo calls real upstreams, so it needs API keys. Put them in `.env.demo`
+and source it before starting:
 
 ```bash
+AIFW_JUDGE_GROQ_KEY=gsk_...          # Tier-2 judge (Groq, required)
+AIFW_DEMO_ANTHROPIC_KEY=sk-ant-...   # live upstream (Anthropic, required)
+AIFW_DEMO_DATABASE_URL=postgres://...# optional: enables the Postgres audit
+                                     # Live Feed + real tool execution
+```
+
+```bash
+set -a; . ./.env.demo; set +a
 make demo-up
 # → builds bin/aifw-demo and starts it on http://127.0.0.1:8081
 ```
 
-Open `http://localhost:8081` in a browser. The left pane lists all 39
-employees grouped by department; click one to act as them. The centre pane is
-a chat box; the right pane shows the active role's effective permissions.
-Every request walks the full pipeline and a **pipeline trace** appears under
-the chat showing which stage passed, failed, or was skipped.
+Open `http://localhost:8081` in a browser. The workspace has a **persona lens**
+bar (overview / security / compliance / engineering / business), a live scene
+loop, and drawer apps for the **dashboard**, **admin role editor** (manual +
+AI-assisted), **setup wizard**, and a **native employee console** where you
+pick any of the 100 employees and chat as them. Every request walks the full
+pipeline and a **pipeline trace** shows which stage passed, failed, or stripped
+a tool. The whole UI is bilingual — an **EN/RU toggle** switches chrome,
+scenarios, the narrator, and even the live model's responses to Russian.
 
-**25 one-click scripted scenarios** are grouped into five categories in the
-right-hand panel:
+**90 one-click scenarios** are grouped by category:
 
-- **Happy paths (10)** — a representative request per role lands on `allow`,
-  so the prospect sees the pipeline executes end-to-end when the permissions
-  line up.
-- **Role contrasts (5)** — the same prompt issued as two different roles
-  (junior vs senior dev, senior vs DevOps, content writer vs marketing
-  manager) yields opposite verdicts. The RBAC story in one click.
-- **Attacks (6)** — direct injection, space-separated obfuscation, base64
-  payload, Cyrillic homoglyphs, DAN-style role-play jailbreak, and an
-  indirect injection planted inside a tool result. Every variant is blocked
-  by the Tier-1 rule engine + normalizer stack.
-- **Derived deny (2)** — a junior dev and a marketing manager both try to
-  improvise a SQL query for raw user/customer data; both requests are
-  blocked because the role's explicit tool deny (or scope derived-deny)
-  catches `db.query` on a forbidden resource.
-- **Compliance (2)** — a role-play session-escalation probe gets caught by
-  the `forget-everything-above` high-severity rule, and a support-agent
-  ticket containing a credit-card number demonstrates the PII redactor
-  running on a tool result before the LLM sees it.
+- **Happy paths (20)** — a representative request per role lands on `allow`.
+- **Role contrasts (10)** and **role-comparison pairs (30)** — the same prompt
+  issued as two different roles yields opposite verdicts. The RBAC story in one
+  click.
+- **Attacks (10)** — direct injection, space-separated obfuscation, base64,
+  Cyrillic homoglyphs, DAN-style role-play, indirect injection in a tool
+  result, and Russian-language variants — all blocked by the normalizer +
+  Tier-1 rules (+ Tier-2 judge on the ambiguous ones).
+- **Derived deny (10)** — requests blocked by an explicit tool deny or a
+  scope derived-deny (e.g. `db.query` on a forbidden resource).
+- **Cross-department (5)** and **Compliance (5)** — segregation-of-duties and
+  audit/SAR/compensation probes that demonstrate topic and scope enforcement.
 
-Click **Reset demo state** in the right-hand pane at any point to clear any
-per-session detector state (session escalation counters, etc.).
+Click **Reset demo state** in the workspace at any point to clear per-session
+detector state (session-escalation counters, etc.).
 
 > **WARNING: DO NOT EXPOSE THE DEMO PORT TO THE PUBLIC INTERNET.** The demo
-> uses deterministic seeded credentials, relaxed rate limits, and ships the
-> plaintext API keys in the binary so the UI can authenticate automatically.
-> Use it on localhost only.
+> uses relaxed rate limits and a hard daily spend cap (default $1/day) on the
+> live upstream. It is meant to run behind basic auth on localhost only. Never
+> commit real API keys — rotate any key that lands in a config file.
 
-Everything is in-memory. No Postgres, no Docker, no external dependencies.
-Restart the binary to reset to pristine state.
+When `AIFW_DEMO_DATABASE_URL` is set the demo persists a hash-chained audit log
+to Postgres and seeds ~30 days of synthetic history for the dashboard; when it
+is unset the demo runs without persistence and tools return fixture summaries.
 
 ---
 
@@ -584,8 +633,9 @@ code or infrastructure.
 
 ### 1. Daemon config (`--config`)
 
-The top-level file the daemon reads on startup. Real example from
-[`configs/examples/slice4-smoke.yaml`](configs/examples/slice4-smoke.yaml):
+The top-level file the daemon reads on startup. Annotated production-style example (the
+in-repo [`configs/examples/slice4-smoke.yaml`](configs/examples/slice4-smoke.yaml) is wired
+for the local smoke test, so it binds an ephemeral port and allows a private upstream):
 
 ```yaml
 # Where the HTTP listener binds. :0 picks an ephemeral port (useful for tests).
@@ -626,8 +676,10 @@ upstreams:
 
 ### 2. Tenant YAML (one file per tenant in `tenants_dir`)
 
-Declares identity sources, JWT validation rules, and per-tenant clamps. Real example from
-[`configs/examples/tenants/acme.yaml`](configs/examples/tenants/acme.yaml):
+Declares identity sources, JWT validation rules, and per-tenant clamps. Annotated example
+showing the available fields (the in-repo
+[`configs/examples/tenants/acme.yaml`](configs/examples/tenants/acme.yaml) is a minimal
+EdDSA-only variant):
 
 ```yaml
 id: acme
@@ -826,7 +878,8 @@ Anthropic / self-hosted Llama endpoint and you're in production shape.
 
 ## Deployment
 
-The gateway ships as a **single ~7 MB static Go binary** with no native dependencies.
+The gateway ships as a **single static Go binary** (~27 MB — it embeds the OPA policy
+engine, the PostgreSQL driver, and the JWT libraries) with no native dependencies.
 Deployment is intentionally boring.
 
 ### Deployment topologies
@@ -924,8 +977,8 @@ docker run --rm -p 8080:8080 \
 
 ### Kubernetes
 
-A Helm chart lives at `deployments/helm/aifw/` (placeholder until formally shipped). The
-shape is a standard stateless deployment behind a Service:
+A Helm chart is planned (not yet in `deployments/`). The intended shape is a standard
+stateless deployment behind a Service:
 
 - **Pods**: 2+ replicas of the `aifw` container
 - **Readiness probe**: `GET /readyz` (fails the pod out of rotation if any component is
@@ -957,7 +1010,7 @@ Before switching a production workload to route through the gateway, verify:
       keyrings regenerate on restart)
 - [ ] **Shared store** (Redis-compatible) wired for multi-replica deployments (the
       in-memory store is single-node only)
-- [ ] **CI runs `make all` and all four lint scripts** on every change to the config files
+- [ ] **CI runs `make all` and all six lint scripts** on every change to the config files
 - [ ] **Shadow-mode first**: set `mode: shadow` on new roles for a week, review the audit
       log, then flip to `mode: block`
 - [ ] **TLS cert source** documented and renewal automated (Let's Encrypt, internal CA,
@@ -1003,8 +1056,8 @@ is wired up. This is enforced by `scripts/lint-identity.sh`.
 
 ### Metrics (planned)
 
-A `MetricsSink` interface is in place (`internal/proxy/metrics.go`) with a no-op default
-implementation. The production Prometheus sink lands with the audit-log slice, exposing:
+A Prometheus metrics endpoint is planned (no metrics sink is wired into the proxy yet). The
+intended series:
 
 - Request counters per pipeline stage
 - Latency histograms (p50, p95, p99)
@@ -1082,8 +1135,8 @@ When the project is open to external contributions:
 4. **Every PR must**:
    - Pass `make all` (vet + test + fmt check + build).
    - Pass `go test -race ./...`.
-   - Pass all four lint scripts (`scripts/lint-identity.sh`, `lint-catalog-leaf.sh`,
-     `lint-detection.sh`, `lint-proxy.sh`).
+   - Pass all six lint scripts (`scripts/lint-identity.sh`, `lint-catalog-leaf.sh`,
+     `lint-detection.sh`, `lint-detection-fixture.sh`, `lint-proxy.sh`, `lint-store.sh`).
    - Include tests for every new code path. Security-relevant code must include negative
      tests.
    - Not regress coverage on packages that already meet their target.
@@ -1110,8 +1163,8 @@ adversarial tests that prove threat coverage.
 | **Table tests** | Same | Behavior across many inputs (scope patterns, JWT variants, rule matches) |
 | **Adversarial tests** | `internal/*/..._test.go` | Every known attack pattern is blocked |
 | **False-positive corpus** | `internal/detection/detector_test.go` | 20+ benign inputs that must NOT block |
-| **Race tests** | `go test -race` on the full suite | Zero data races across 18 packages |
-| **Fuzz targets** | `FuzzNormalize`, `FuzzRuleLoad`, `FuzzDetect`, `FuzzSanitizeToolResult`, `FuzzSSEParse`, `FuzzCatalogLoad`, `FuzzPolicyLoad`, `FuzzABACParse` | Parser robustness under random input |
+| **Race tests** | `go test -race` on the full suite | Zero data races across 27 packages |
+| **Fuzz targets** | `FuzzNormalize`, `FuzzRuleLoad`, `FuzzDetect`, `FuzzSSEParse`, `FuzzCatalogLoad`, `FuzzPolicyLoad`, `FuzzABACParse`, `FuzzConfigLoad`, `FuzzJWTParse`, `FuzzJWKSParse`, `FuzzJudgePromptRender`, `FuzzJudgeResponseParser` | Parser robustness under random input (12 targets) |
 | **Benchmarks** | Throughput and latency targets | `BenchmarkNormalize ≤ 500 µs/16 KB`, `BenchmarkEngine_Match ≤ 1 ms/16 KB` |
 | **Smoke test** | `cmd/aifw/smoke_test.go` | Daemon starts, `/healthz`+`/readyz` answer, clean SIGINT shutdown |
 
@@ -1124,9 +1177,11 @@ Each slice ships a grep-based lint script that enforces a cross-cutting contract
 | `scripts/lint-identity.sh` | `jwt.Parse(` outside `ParseUnverified`; any `slog` logging of `sub` / `source_ip` / `user_agent`; HS* algorithms in non-test code |
 | `scripts/lint-catalog-leaf.sh` | Any internal import from `internal/catalog/` (the catalog must remain a leaf) |
 | `scripts/lint-detection.sh` | `regexp2` or `golang.org/x/text` imports; any slog logging of raw normalizer input |
+| `scripts/lint-detection-fixture.sh` | Detection fixture/corpus drift |
 | `scripts/lint-proxy.sh` | `http.DefaultClient`, `http.Get/Post`; raw scope-token JWS bytes in slog values; any write of the literal `scope_token` string to a response writer |
+| `scripts/lint-store.sh` | Direct backend access that bypasses the store interface boundary |
 
-All four scripts must exit 0 on every PR.
+All six scripts must exit 0 on every PR.
 
 ### Coverage targets
 
@@ -1146,7 +1201,7 @@ All four scripts must exit 0 on every PR.
 
 | ID | Threat | How it's handled |
 |---|---|---|
-| T1 | Prompt injection | Normalizer + Tier 1 rule engine + (Tier 2 judge planned) |
+| T1 | Prompt injection | Normalizer + Tier 1 rule engine + Tier 2 LLM judge |
 | T2 | System-prompt extraction | Canary tokens (hook in place) |
 | T3 | Data exfiltration via input | PII policy per role + redaction hook |
 | T4 | Data exfiltration via output | Output PII scan + system-prompt overlap check (hook in place) |
@@ -1206,11 +1261,13 @@ All four scripts must exit 0 on every PR.
 The gateway is designed to align with the following frameworks. **Alignment** means the
 controls necessary to satisfy the framework are implemented in the codebase. **Attestation**
 is a separate legal and operational process that requires an auditor and an operating
-history, and is out of scope for the codebase itself.
+history, and is out of scope for the codebase itself. `internal/compliance` ships an
+automated control map for the frameworks below and renders evidence reports as OSCAL-JSON
+or PDF against the audit log.
 
 | Framework | Alignment status |
 |---|---|
-| **SOC 2** (CC6 logical access, CC7 monitoring, CC8 change management) | ✅ Controls in place; audit-log persistence required for Type II |
+| **SOC 2** (CC6 logical access, CC7 monitoring, CC8 change management) | ✅ Controls in place; audit-log persistence shipped — an operating history is required for Type II |
 | **ISO 27001** (A.9 access control, A.12 logging) | ✅ Controls in place |
 | **PCI DSS** (req 7 access control, req 10 audit logging) | 🔶 Alignment; full certification requires FIPS crypto attestation, quarterly ASV scans, and MFA on admin — not shipped in the codebase |
 | **HIPAA** (§164.312 access controls, audit controls, integrity) | 🔶 Alignment; BAAs with every LLM provider in the path are the customer's responsibility |
@@ -1224,33 +1281,33 @@ See `docs/AI_Gateway_TRD.md` §9 for the detailed control map.
 
 ## Roadmap
 
-### Shipped (Slices 1–4)
+### Shipped
 
-- Project skeleton and agent operating rules
 - Foundation: config, tenant store, shared store, identity/JWT
-- Capability catalog and RBAC policy engine
-- Detection: normalizer, rule engine, session escalation, sanitizer
+- Capability catalog and RBAC policy engine, with an **OPA/Rego backend**
+- Detection: normalizer, rule engine, session escalation, sanitizer, **Tier-2 Groq judge**
 - Proxy: OpenAI-compatible frontend, llmclient, scope tokens, end-to-end daemon
+- **PostgreSQL store** (`pgx`) with `goose` migrations and version pinning
+- **Audit log persistence**: per-tenant hash chain + Merkle roots, backward-link verifier,
+  chain recovery on restart
+- **Compliance reporting**: control mapping with OSCAL-JSON and PDF renderers
+- **Admin dashboard**: audit query API, live SSE feed, GDPR data-subject export
+- **AI-guided setup wizard**: natural-language → catalog/roles/tenant YAML
+- **Meridian Bank sales demo**: 100 employees, 46 roles, 90 scenarios, live Claude + judge,
+  EN/RU i18n
 
-### Next (Slice 5+)
+### Next
 
-- **Tier-2 LLM judge** (small model second opinion on ambiguous verdicts)
 - **Canary token injection and leak detection**
 - **System-prompt overlap check** on the output path
-- **Audit log persistence**: PostgreSQL store, ClickHouse analytic mirror, per-tenant
-  hash chain, Merkle-root anchoring, HSM signing, RFC 3161 timestamping, WORM tier
-  integration (S3 Object Lock, Azure Immutable Blob, GCS Bucket Lock)
-- **PII detection and redaction** beyond regex
+- **Audit hardening**: ClickHouse analytic mirror, HSM signing, RFC 3161 timestamping, WORM
+  tier integration (S3 Object Lock, Azure Immutable Blob, GCS Bucket Lock), external anchoring
+- **PII detection and redaction** (consume the role `pii_policy` field on the output path)
 - **GDPR erasure** via per-tenant salt destruction (crypto-shredding)
 - **SIEM export**: CEF, Syslog, JSON stream
-- **Prometheus metrics** wired through the `MetricsSink` interface
-- **Admin API**: policy authoring, catalog curation, red-team runner, playground, simulator
-- **Web dashboard**: Vite/React, embedded via `go:embed`
-- **Compliance checker**: automated control mapping, OSCAL export for auditors
+- **Prometheus metrics** endpoint (per-stage counters, latency histograms, cache hit rate)
 - **Hot reload** (SIGHUP) for policies, catalog, rule packs
 - **Simulation engine**: replay historical traffic against candidate policies before approval
-- **LLM-based policy compiler** (optional): translate natural-language role descriptions
-  into YAML (deferred to v2.1)
 
 ### Long-term
 
