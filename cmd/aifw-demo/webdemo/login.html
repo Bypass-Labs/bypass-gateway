@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign in — WebCook Firewall</title>
+<style>
+  :root {
+    --bg: #faf9f5; --surface: #ffffff; --surface-2: #f5f4ef;
+    --text: #1a1a1a; --text-2: #5F5E5A; --text-3: #888780;
+    --border: rgba(0,0,0,0.06); --border-2: rgba(0,0,0,0.12);
+    --accent: #1a1a1a;
+    --info-bg: #E6F1FB; --info-fg: #0C447C;
+    --success-bg: #EAF3DE; --success-fg: #27500A;
+    --coral-bg: #FAECE7; --coral-fg: #712B13;
+    --purple-bg: #EEEDFE; --purple-fg: #3C3489;
+    --danger-bg: #FEE9E7; --danger-fg: #9E1C0E;
+    --radius-md: 10px; --radius-lg: 14px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.06), 0 2px 4px rgba(0,0,0,0.03);
+    --shadow-lg: 0 12px 40px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --surface: #1f1f1c; --surface-2: #2a2a27;
+      --text: #f5f4ef; --text-2: #b4b2a9; --text-3: #888780;
+      --border: rgba(255,255,255,0.06); --border-2: rgba(255,255,255,0.12);
+      --accent: #f5f4ef;
+      --info-bg: #0c2a4a; --info-fg: #B5D4F4;
+      --success-bg: #1a3309; --success-fg: #C0DD97;
+      --coral-bg: #3a1810; --coral-fg: #F5C4B3;
+      --purple-bg: #1a1838; --purple-fg: #CECBF6;
+      --danger-bg: #3a1210; --danger-fg: #F5B5B0;
+      --shadow-md: 0 4px 16px rgba(0,0,0,0.3); --shadow-lg: 0 12px 40px rgba(0,0,0,0.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+
+  .login-wrap { width: 100%; max-width: 420px; padding: 24px; }
+
+  .login-brand { display: flex; align-items: center; gap: 10px; justify-content: center; margin-bottom: 36px; }
+  .login-brand-logo { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); display: inline-flex; align-items: center; justify-content: center; }
+  .login-brand-logo svg { width: 16px; height: 16px; }
+  .login-brand-name { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+
+  .login-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 36px 32px; box-shadow: var(--shadow-lg); }
+
+  .login-title { font-size: 22px; font-weight: 500; margin: 0 0 6px; text-align: center; letter-spacing: -0.01em; }
+  .login-subtitle { font-size: 14px; color: var(--text-2); margin: 0 0 28px; text-align: center; }
+
+  .login-error { display: none; background: var(--danger-bg); color: var(--danger-fg); font-size: 13px; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
+  .login-error.show { display: block; }
+
+  .login-field { margin-bottom: 16px; }
+  .login-label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--text-2); }
+  .login-input { width: 100%; padding: 10px 14px; font-size: 14px; font-family: inherit; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px; color: var(--text); outline: none; transition: border-color .15s; }
+  .login-input:focus { border-color: var(--accent); }
+  .login-input::placeholder { color: var(--text-3); }
+
+  .login-btn { width: 100%; padding: 12px; font-size: 14px; font-weight: 500; font-family: inherit; border: none; border-radius: 8px; cursor: pointer; transition: opacity .15s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .login-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .login-btn-primary { background: var(--accent); color: var(--bg); }
+  .login-btn-primary:hover:not(:disabled) { opacity: 0.9; }
+
+  .login-btn-google { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-2); margin-bottom: 12px; }
+  .login-btn-google:hover:not(:disabled) { background: var(--surface); box-shadow: var(--shadow-md); }
+  .login-btn-google svg { width: 18px; height: 18px; }
+
+  .login-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0; }
+  .login-divider::before, .login-divider::after { content: ''; flex: 1; height: 1px; background: var(--border-2); }
+  .login-divider span { font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
+
+  .login-toggle { text-align: center; margin-top: 20px; font-size: 13px; color: var(--text-2); }
+  .login-toggle a { color: var(--text); font-weight: 500; cursor: pointer; text-decoration: underline; }
+
+  .login-demo { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); text-align: center; }
+  .login-demo-btn { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); background: transparent; border: 1px solid var(--border-2); border-radius: 8px; padding: 10px 20px; cursor: pointer; font-family: inherit; transition: all .15s; text-decoration: none; }
+  .login-demo-btn:hover { background: var(--surface-2); color: var(--text); }
+  .login-demo-btn svg { width: 16px; height: 16px; }
+  .login-demo-hint { font-size: 11px; color: var(--text-3); margin-top: 8px; }
+
+  .login-footer { text-align: center; margin-top: 24px; font-size: 12px; color: var(--text-3); }
+  .login-footer a { color: var(--text-2); text-decoration: none; }
+  .login-footer a:hover { color: var(--text); }
+
+  .login-lang { position: absolute; top: 20px; right: 24px; display: inline-flex; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-md); padding: 2px; gap: 2px; }
+  .login-lang button { font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; color: var(--text-2); border: none; background: transparent; font-family: inherit; transition: all .15s; }
+  .login-lang button.on { background: var(--surface-2); color: var(--text); font-weight: 500; }
+
+  .login-spinner { display: none; width: 16px; height: 16px; border: 2px solid var(--bg); border-top-color: transparent; border-radius: 50%; animation: spin .6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="login-lang" role="group" aria-label="Language">
+  <button class="lang-opt" data-lang="en">EN</button>
+  <button class="lang-opt" data-lang="ru">RU</button>
+</div>
+
+<div class="login-wrap">
+  <div class="login-brand">
+    <span class="login-brand-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+    </span>
+    <span class="login-brand-name">WebCook Firewall</span>
+  </div>
+
+  <div class="login-card">
+    <h1 class="login-title" id="loginTitle" data-i18n="login.title">Sign in to your account</h1>
+    <p class="login-subtitle" id="loginSubtitle" data-i18n="login.subtitle">Secure your AI workloads with WebCook Firewall</p>
+
+    <div class="login-error" id="loginError"></div>
+
+    <!-- Google sign-in -->
+    <button class="login-btn login-btn-google" id="btnGoogle" onclick="signInWithGoogle()">
+      <svg viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18A10.96 10.96 0 0 0 1 12c0 1.77.42 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+      <span data-i18n="login.google">Continue with Google</span>
+    </button>
+
+    <div class="login-divider"><span data-i18n="login.or">or</span></div>
+
+    <!-- Email/password form -->
+    <form id="loginForm" onsubmit="handleEmailAuth(event)">
+      <div class="login-field">
+        <label class="login-label" for="loginEmail" data-i18n="login.email">Email</label>
+        <input class="login-input" id="loginEmail" type="email" placeholder="you@company.com" required autocomplete="email">
+      </div>
+      <div class="login-field">
+        <label class="login-label" for="loginPassword" data-i18n="login.password">Password</label>
+        <input class="login-input" id="loginPassword" type="password" placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;" required autocomplete="current-password" minlength="6">
+      </div>
+      <button class="login-btn login-btn-primary" type="submit" id="btnSubmit">
+        <span id="btnSubmitText" data-i18n="login.signin">Sign in</span>
+        <div class="login-spinner" id="btnSpinner"></div>
+      </button>
+    </form>
+
+    <div class="login-toggle" id="loginToggle">
+      <span data-i18n="login.no_account">Don't have an account?</span>
+      <a onclick="toggleMode()" id="loginToggleLink" data-i18n="login.signup_link">Sign up</a>
+    </div>
+
+    <div class="login-demo">
+      <a class="login-demo-btn" href="/onboarding?mode=demo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"/></svg>
+        <span data-i18n="login.demo_btn">Demo Mode</span>
+      </a>
+      <div class="login-demo-hint" data-i18n="login.demo_hint">Explore with sample data — no account required</div>
+    </div>
+  </div>
+
+  <div class="login-footer">
+    <a href="/" data-i18n="login.back">&larr; Back to home</a>
+  </div>
+</div>
+
+<script type="module">
+// ─── Firebase SDK (loaded from CDN) ──────────────────────────────────
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js';
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged }
+  from 'https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js';
+
+// ─── Firebase config (loaded from server) ────────────────────────────
+let app, auth, googleProvider;
+let isSignUp = false;
+let firebaseReady = false;
+
+try {
+  const res = await fetch('/api/auth/config');
+  const firebaseConfig = await res.json();
+  if (!firebaseConfig.apiKey || firebaseConfig.apiKey === '') {
+    throw new Error('Firebase API key not configured on server');
+  }
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  googleProvider = new GoogleAuthProvider();
+  firebaseReady = true;
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      user.getIdToken().then(token => {
+        localStorage.setItem('wcf-auth-token', token);
+        localStorage.setItem('wcf-auth-email', user.email || '');
+        const params = new URLSearchParams(location.search);
+        const callback = params.get('callback');
+        if (callback) {
+          // Client auth flow — redirect back to client with token
+          location.href = callback + '?token=' + encodeURIComponent(token) + '&email=' + encodeURIComponent(user.email || '');
+        } else {
+          location.href = '/onboarding';
+        }
+      });
+    }
+  });
+} catch (e) {
+  console.warn('Firebase init failed:', e.message);
+}
+
+function showError(msg) {
+  const el = document.getElementById('loginError');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function hideError() {
+  document.getElementById('loginError').classList.remove('show');
+}
+function setLoading(on) {
+  document.getElementById('btnSubmit').disabled = on;
+  document.getElementById('btnGoogle').disabled = on;
+  document.getElementById('btnSpinner').style.display = on ? 'inline-block' : 'none';
+  document.getElementById('btnSubmitText').style.display = on ? 'none' : 'inline';
+}
+
+function firebaseErrorMessage(code) {
+  const map = {
+    'auth/user-not-found': 'No account found with this email',
+    'auth/wrong-password': 'Incorrect password',
+    'auth/invalid-credential': 'Invalid email or password',
+    'auth/email-already-in-use': 'An account with this email already exists',
+    'auth/weak-password': 'Password must be at least 6 characters',
+    'auth/invalid-email': 'Invalid email address',
+    'auth/too-many-requests': 'Too many attempts. Please try again later.',
+    'auth/popup-closed-by-user': 'Sign-in popup was closed',
+    'auth/network-request-failed': 'Network error. Check your connection.',
+  };
+  return map[code] || 'Authentication failed. Please try again.';
+}
+
+window.handleEmailAuth = async function(e) {
+  e.preventDefault();
+  if (!firebaseReady) { showError('Authentication service not configured. Contact your administrator.'); return; }
+  hideError();
+  setLoading(true);
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  try {
+    if (isSignUp) {
+      await createUserWithEmailAndPassword(auth, email, password);
+    } else {
+      await signInWithEmailAndPassword(auth, email, password);
+    }
+    // onAuthStateChanged handles redirect
+  } catch (err) {
+    showError(firebaseErrorMessage(err.code));
+    setLoading(false);
+  }
+};
+
+window.signInWithGoogle = async function() {
+  if (!firebaseReady) { showError('Authentication service not configured. Contact your administrator.'); return; }
+  hideError();
+  setLoading(true);
+  try {
+    await signInWithPopup(auth, googleProvider);
+    // onAuthStateChanged handles redirect
+  } catch (err) {
+    showError(firebaseErrorMessage(err.code));
+    setLoading(false);
+  }
+};
+
+window.toggleMode = function() {
+  isSignUp = !isSignUp;
+  const lang = getLang();
+  const t = i18n[lang] || i18n.en;
+  document.getElementById('loginTitle').innerHTML = isSignUp ? (t['login.title_signup'] || 'Create your account') : (t['login.title'] || 'Sign in to your account');
+  document.getElementById('btnSubmitText').innerHTML = isSignUp ? (t['login.signup'] || 'Create account') : (t['login.signin'] || 'Sign in');
+  document.getElementById('loginToggle').innerHTML = isSignUp
+    ? `<span>${t['login.have_account'] || 'Already have an account?'}</span> <a onclick="toggleMode()">${t['login.signin_link'] || 'Sign in'}</a>`
+    : `<span>${t['login.no_account'] || "Don't have an account?"}</span> <a onclick="toggleMode()">${t['login.signup_link'] || 'Sign up'}</a>`;
+  document.getElementById('loginPassword').setAttribute('autocomplete', isSignUp ? 'new-password' : 'current-password');
+};
+
+// ─── i18n ────────────────────────────────────────────────────────────
+const i18n = {
+  en: {
+    'login.title': 'Sign in to your account',
+    'login.title_signup': 'Create your account',
+    'login.subtitle': 'Secure your AI workloads with WebCook Firewall',
+    'login.google': 'Continue with Google',
+    'login.or': 'or',
+    'login.email': 'Email',
+    'login.password': 'Password',
+    'login.signin': 'Sign in',
+    'login.signup': 'Create account',
+    'login.no_account': "Don't have an account?",
+    'login.signup_link': 'Sign up',
+    'login.have_account': 'Already have an account?',
+    'login.signin_link': 'Sign in',
+    'login.demo_btn': 'Demo Mode',
+    'login.demo_hint': 'Explore with sample data — no account required',
+    'login.back': '\u2190 Back to home',
+  },
+  ru: {
+    'login.title': 'Войти в аккаунт',
+    'login.title_signup': 'Создать аккаунт',
+    'login.subtitle': 'Защитите ИИ-нагрузки с WebCook Firewall',
+    'login.google': 'Войти через Google',
+    'login.or': 'или',
+    'login.email': 'Email',
+    'login.password': 'Пароль',
+    'login.signin': 'Войти',
+    'login.signup': 'Создать аккаунт',
+    'login.no_account': 'Нет аккаунта?',
+    'login.signup_link': 'Зарегистрироваться',
+    'login.have_account': 'Уже есть аккаунт?',
+    'login.signin_link': 'Войти',
+    'login.demo_btn': 'Демо-режим',
+    'login.demo_hint': 'Попробуйте с демо-данными — без регистрации',
+    'login.back': '\u2190 На главную',
+  }
+};
+
+function getLang() {
+  const qp = new URLSearchParams(location.search).get('lang');
+  if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
+  try { const s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
+  return 'en';
+}
+function setLang(l) {
+  try { localStorage.setItem('wcf-lang', l); } catch(e){}
+  const url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
+}
+function applyI18n() {
+  const lang = getLang();
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
+  });
+  document.querySelectorAll('.lang-opt').forEach(b => {
+    b.classList.toggle('on', b.dataset.lang === lang);
+    b.onclick = () => setLang(b.dataset.lang);
+  });
+}
+applyI18n();
+
+// If already authenticated, redirect immediately
+if (localStorage.getItem('wcf-auth-token')) {
+  location.href = '/onboarding';
+}
+</script>
+</body>
+</html>

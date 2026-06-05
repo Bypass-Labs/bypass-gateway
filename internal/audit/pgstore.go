@@ -306,6 +306,40 @@ func (s *PGAuditStore) AggregateStats(ctx context.Context, tenant string, from, 
 	return &st, nil
 }
 
+// AggregateByRole returns per-role interaction stats for tenant over [from, to).
+func (s *PGAuditStore) AggregateByRole(ctx context.Context, tenant string, from, to time.Time) ([]RoleStats, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.readTimeout)
+	defer cancel()
+
+	rows, err := s.pool.Query(ctx, `
+		SELECT role,
+			COUNT(*)                                            AS interactions,
+			COUNT(DISTINCT identity_hmac)                       AS unique_users,
+			COUNT(*) FILTER (WHERE verdict='block')             AS blocked,
+			COUNT(*) FILTER (WHERE detection_verdict='attack')  AS attacks,
+			MIN(ts)                                             AS first_seen,
+			MAX(ts)                                             AS last_seen
+		FROM audit_records
+		WHERE tenant=$1 AND ts>=$2 AND ts<$3
+		GROUP BY role
+		ORDER BY interactions DESC`,
+		tenant, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("audit pgstore: aggregate by role: %w", err)
+	}
+	defer rows.Close()
+
+	var out []RoleStats
+	for rows.Next() {
+		var rs RoleStats
+		if err := rows.Scan(&rs.Role, &rs.Interactions, &rs.UniqueUsers, &rs.Blocked, &rs.Attacks, &rs.FirstSeen, &rs.LastSeen); err != nil {
+			return nil, fmt.Errorf("audit pgstore: scan role stats: %w", err)
+		}
+		out = append(out, rs)
+	}
+	return out, rows.Err()
+}
+
 // nilToEmpty ensures a nil string slice is sent as an empty array to Postgres
 // (NOT NULL columns with DEFAULT '{}' still reject explicit NULLs from pgx).
 func nilToEmpty(s []string) []string {

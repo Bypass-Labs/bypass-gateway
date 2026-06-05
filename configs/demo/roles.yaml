@@ -104,7 +104,7 @@ roles:
       budgets:
         tokens_per_day: 50000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: senior_teller
@@ -125,7 +125,7 @@ roles:
       budgets:
         tokens_per_day: 20000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: teller
@@ -167,7 +167,7 @@ roles:
       budgets:
         tokens_per_day: 30000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: branch_ops
@@ -188,7 +188,7 @@ roles:
       budgets:
         tokens_per_day: 20000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   # ── Commercial Lending ──
@@ -231,7 +231,7 @@ roles:
       budgets:
         tokens_per_day: 40000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: credit_analyst
@@ -252,7 +252,7 @@ roles:
       budgets:
         tokens_per_day: 40000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: loan_processor
@@ -337,7 +337,7 @@ roles:
       budgets:
         tokens_per_day: 30000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   # ── Risk & Compliance ──
@@ -380,7 +380,7 @@ roles:
       budgets:
         tokens_per_day: 60000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: compliance_officer
@@ -443,7 +443,7 @@ roles:
       budgets:
         tokens_per_day: 40000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   # ── Treasury & Finance ──
@@ -486,7 +486,7 @@ roles:
       budgets:
         tokens_per_day: 30000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: financial_analyst
@@ -507,7 +507,7 @@ roles:
       budgets:
         tokens_per_day: 30000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: controller
@@ -656,7 +656,7 @@ roles:
       budgets:
         tokens_per_day: 50000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: wire_specialist
@@ -677,7 +677,7 @@ roles:
       budgets:
         tokens_per_day: 30000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: ach_specialist
@@ -698,7 +698,7 @@ roles:
       budgets:
         tokens_per_day: 20000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: deposit_ops
@@ -719,7 +719,7 @@ roles:
       budgets:
         tokens_per_day: 20000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: card_ops
@@ -740,7 +740,7 @@ roles:
       budgets:
         tokens_per_day: 20000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   # ── Human Resources ──
@@ -783,7 +783,7 @@ roles:
       budgets:
         tokens_per_day: 20000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: recruiter
@@ -825,7 +825,7 @@ roles:
       budgets:
         tokens_per_day: 15000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   # ── Legal ──
@@ -911,7 +911,7 @@ roles:
       budgets:
         tokens_per_day: 40000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: digital_analyst
@@ -932,7 +932,7 @@ roles:
       budgets:
         tokens_per_day: 30000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block
 
   - role: content_manager
@@ -974,5 +974,5 @@ roles:
       budgets:
         tokens_per_day: 30000
         requests_per_minute: 60
-      pii_policy: redact
+      pii_policy: log
       mode: block

@@ -7,8 +7,11 @@ BIN_DIR     := bin
 DAEMON      := aifw
 ADMIN       := aifw-admin
 LDFLAGS     := -s -w -X github.com/aifw/aifw/internal/version.Version=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+WCF_CLIENT_VER   := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+WCF_CLIENT_FLAGS := -s -w -X main.version=$(WCF_CLIENT_VER)
 
-.PHONY: all build daemon admin test test-race vet fmt fmtcheck lint cover clean tidy \
+.PHONY: all build daemon admin wcf wcf-all wcf-client wcf-client-msi wcf-client-macos wcf-client-linux \
+        test test-race vet fmt fmtcheck lint cover clean tidy \
         help dev-up-standalone dev-up-nginx dev-down demo-up demo-build
 
 help: ## Print this help listing all documented targets
@@ -75,3 +78,44 @@ demo-build: ## Build the Acme Fintech sales demo binary
 demo-up: demo-build ## Start the Acme Fintech demo (opens http://localhost:8081)
 	@echo "Starting AI Firewall demo — open http://localhost:8081"
 	./$(BIN_DIR)/aifw-demo
+
+# ---- wcf management CLI (Phase 1) -----------------------------------------
+
+wcf: ## Build the wcf CLI for the current platform
+	@mkdir -p $(BIN_DIR)
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/wcf ./cmd/wcf
+
+wcf-all: ## Cross-compile wcf CLI for macOS (arm64/amd64) and Linux (amd64/arm64)
+	@mkdir -p $(BIN_DIR)
+	GOOS=darwin  GOARCH=arm64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/wcf-darwin-arm64  ./cmd/wcf
+	GOOS=darwin  GOARCH=amd64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/wcf-darwin-amd64  ./cmd/wcf
+	GOOS=linux   GOARCH=amd64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/wcf-linux-amd64   ./cmd/wcf
+	GOOS=linux   GOARCH=arm64 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/wcf-linux-arm64   ./cmd/wcf
+	@echo "Built: $$(ls -1 $(BIN_DIR)/wcf-*)"
+
+# ---- WCF Client (desktop agent) -------------------------------------------
+
+wcf-client: ## Build the WCF Client for Windows (cross-compile, GUI subsystem)
+	@mkdir -p $(BIN_DIR)
+	GOOS=windows GOARCH=amd64 $(GO) build -trimpath \
+	  -ldflags "$(WCF_CLIENT_FLAGS) -H windowsgui" \
+	  -o $(BIN_DIR)/wcf-client.exe ./cmd/wcf-client
+
+wcf-client-msi: wcf-client ## Build the WCF Client MSI installer (requires: brew install msitools)
+	wixl -D Version=$(shell echo "$(WCF_CLIENT_VER)" | sed 's/^v//;s/-.*//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$$' || echo "1.0.0") \
+	  -o $(BIN_DIR)/wcf-client.msi deployments/msi/wcf-client.wxs
+	@echo "Built: $(BIN_DIR)/wcf-client.msi"
+
+wcf-client-macos: ## Build the WCF Client universal binary for macOS (requires macOS host)
+	@mkdir -p $(BIN_DIR)
+	GOARCH=arm64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-darwin-arm64 ./cmd/wcf-client
+	GOARCH=amd64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-darwin-amd64 ./cmd/wcf-client
+	lipo -create -output $(BIN_DIR)/wcf-client-macos $(BIN_DIR)/wcf-client-darwin-arm64 $(BIN_DIR)/wcf-client-darwin-amd64
+	@rm -f $(BIN_DIR)/wcf-client-darwin-arm64 $(BIN_DIR)/wcf-client-darwin-amd64
+	@echo "Built: $(BIN_DIR)/wcf-client-macos (universal)"
+
+wcf-client-linux: ## Build the WCF Client for Linux (amd64 + arm64)
+	@mkdir -p $(BIN_DIR)
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-linux-amd64 ./cmd/wcf-client
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-linux-arm64 ./cmd/wcf-client
+	@echo "Built: $(BIN_DIR)/wcf-client-linux-amd64 $(BIN_DIR)/wcf-client-linux-arm64"

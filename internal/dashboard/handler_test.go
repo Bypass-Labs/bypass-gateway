@@ -16,9 +16,10 @@ import (
 
 // mockStore implements DashboardStore for testing.
 type mockStore struct {
-	stats   *audit.AuditStats
-	records []audit.Record
-	total   int
+	stats     *audit.AuditStats
+	records   []audit.Record
+	total     int
+	roleStats []audit.RoleStats
 }
 
 func (m *mockStore) AggregateStats(_ context.Context, _ string, _, _ time.Time) (*audit.AuditStats, error) {
@@ -27,6 +28,10 @@ func (m *mockStore) AggregateStats(_ context.Context, _ string, _, _ time.Time) 
 
 func (m *mockStore) QueryRecords(_ context.Context, _ audit.RecordQuery) ([]audit.Record, int, error) {
 	return m.records, m.total, nil
+}
+
+func (m *mockStore) AggregateByRole(_ context.Context, _ string, _, _ time.Time) ([]audit.RoleStats, error) {
+	return m.roleStats, nil
 }
 
 func newTestHandler(store DashboardStore) *Handler {

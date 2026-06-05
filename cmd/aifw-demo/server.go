@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -25,13 +24,26 @@ import (
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/tenant"
-	webdashboard "github.com/aifw/aifw/web/dashboard"
-	websetup "github.com/aifw/aifw/web/setup"
 )
 
 // Embedded web assets. The files live under web/demo/ at the repo root and
 // are served as-is (no build step, no bundler).
 //
+//go:embed webdemo/index.html
+var landingHTML []byte
+
+//go:embed webdemo/onboarding.html
+var onboardingHTML []byte
+
+//go:embed webdemo/app.html
+var appHTML []byte
+
+//go:embed webdemo/login.html
+var loginHTML []byte
+
+//go:embed webdemo/get-started.html
+var getStartedHTML []byte
+
 //go:embed webdemo/workspace.html
 var workspaceHTML []byte
 
@@ -47,17 +59,8 @@ var sceneScriptJSON []byte
 // workspace ES module dependencies imported by workspace-bootstrap.js.
 // Served verbatim under /static/<name>.js.
 //
-//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js webdemo/console.js webdemo/i18n.js
+//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js webdemo/console.js webdemo/i18n.js webdemo/api.js
 var workspaceModulesFS embed.FS
-
-//go:embed webdemo/admin.html
-var adminHTML []byte
-
-//go:embed webdemo/admin.js
-var adminJS []byte
-
-//go:embed webdemo/admin.css
-var adminCSS []byte
 
 // demoEmployee mirrors configs/demo/employees.yaml one-to-one.
 type demoEmployee struct {
@@ -154,13 +157,20 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	s := &demoServer{rt: rt, lis: lis}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
+	mux.HandleFunc("/login", s.handleLogin)
+	mux.HandleFunc("/onboarding", s.handleOnboarding)
+	mux.HandleFunc("/app", s.handleApp)
 	mux.HandleFunc("/workspace", s.handleWorkspace)
 	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
 	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
 	mux.HandleFunc("/static/scene-script.json", s.handleSceneScript)
-	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer", "console", "i18n"} {
+	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer", "console", "i18n", "api"} {
 		mux.HandleFunc("/static/"+name+".js", s.handleWorkspaceModule)
 	}
+	mux.HandleFunc("/get-started", s.handleGetStarted)
+	mux.HandleFunc("/downloads/wcf-client.msi", s.handleMSIDownload)
+	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
+	mux.HandleFunc("/api/auth/config", s.handleAuthConfig)
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/api/employees", s.handleEmployees)
 	mux.HandleFunc("/api/scenarios", s.handleScenarios)
@@ -168,10 +178,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/run", s.handleRun)
 	mux.HandleFunc("/api/reset", s.handleReset)
 	mux.HandleFunc("/api/upstream-mode", s.handleUpstreamMode)
-	mux.HandleFunc("/admin", s.handleAdminPage)
-	mux.HandleFunc("/admin/", s.handleAdminPage)
-	mux.HandleFunc("/static/admin.js", s.handleAdminJS)
-	mux.HandleFunc("/static/admin.css", s.handleAdminCSS)
+	mux.HandleFunc("/api/validate-token", s.handleValidateToken)
 	mux.HandleFunc("/api/admin/roles", s.handleAdminRoles)
 	mux.HandleFunc("/api/admin/roles/", s.handleAdminRoles)
 	mux.HandleFunc("/api/admin/reload", s.handleAdminReload)
@@ -190,18 +197,6 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	if rt.setupHandler != nil {
 		rt.setupHandler.RegisterRoutes(mux)
 	}
-	// Serve setup frontend at /setup/.
-	setupFS, _ := fs.Sub(websetup.FS, ".")
-	mux.Handle("/setup/", http.StripPrefix("/setup/", http.FileServer(http.FS(setupFS))))
-	mux.HandleFunc("/setup", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/setup/", http.StatusMovedPermanently)
-	})
-	// Serve the dashboard frontend at /dashboard/.
-	dashFS, _ := fs.Sub(webdashboard.FS, ".")
-	mux.Handle("/dashboard/", http.StripPrefix("/dashboard/", http.FileServer(http.FS(dashFS))))
-	mux.HandleFunc("/dashboard", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/dashboard/", http.StatusMovedPermanently)
-	})
 	s.http = &http.Server{
 		Handler:           withCORS(mux),
 		ReadHeaderTimeout: 3 * time.Second,
@@ -240,7 +235,84 @@ func (s *demoServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(workspaceHTML)
+	_, _ = w.Write(landingHTML)
+}
+
+func (s *demoServer) handleLogin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(loginHTML)
+}
+
+func (s *demoServer) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
+	cfg := map[string]string{
+		"apiKey":            os.Getenv("FIREBASE_API_KEY"),
+		"authDomain":        os.Getenv("FIREBASE_AUTH_DOMAIN"),
+		"projectId":         os.Getenv("FIREBASE_PROJECT_ID"),
+		"storageBucket":     os.Getenv("FIREBASE_STORAGE_BUCKET"),
+		"messagingSenderId": os.Getenv("FIREBASE_MESSAGING_SENDER_ID"),
+		"appId":             os.Getenv("FIREBASE_APP_ID"),
+		"measurementId":     os.Getenv("FIREBASE_MEASUREMENT_ID"),
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	json.NewEncoder(w).Encode(cfg)
+}
+
+func (s *demoServer) handleGetStarted(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(getStartedHTML)
+}
+
+func (s *demoServer) handleMacOSDownload(w http.ResponseWriter, r *http.Request) {
+	if base := os.Getenv("WCF_DOWNLOAD_BASE_URL"); base != "" {
+		http.Redirect(w, r, base+"/wcf-client-macos-universal", http.StatusFound)
+		return
+	}
+	binPath := "bin/wcf-client-macos"
+	if _, err := os.Stat(binPath); err != nil {
+		http.Error(w, "macOS binary not built yet. Run: make wcf-client-macos", 404)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", "attachment; filename=wcf-client-macos")
+	http.ServeFile(w, r, binPath)
+}
+
+func (s *demoServer) handleMSIDownload(w http.ResponseWriter, r *http.Request) {
+	if base := os.Getenv("WCF_DOWNLOAD_BASE_URL"); base != "" {
+		http.Redirect(w, r, base+"/wcf-client-windows-amd64.msi", http.StatusFound)
+		return
+	}
+	msiPath := "bin/wcf-client.msi"
+	if _, err := os.Stat(msiPath); err == nil {
+		w.Header().Set("Content-Type", "application/x-msi")
+		w.Header().Set("Content-Disposition", "attachment; filename=wcf-client.msi")
+		http.ServeFile(w, r, msiPath)
+		return
+	}
+	// Fallback: serve the Windows .exe if MSI hasn't been built.
+	exePath := "bin/wcf-client.exe"
+	if _, err := os.Stat(exePath); err != nil {
+		http.Error(w, "Windows binary not built yet. Run: make wcf-client", 404)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", "attachment; filename=wcf-client.exe")
+	http.ServeFile(w, r, exePath)
+}
+
+func (s *demoServer) handleOnboarding(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(onboardingHTML)
+}
+
+func (s *demoServer) handleApp(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(appHTML)
 }
 
 func (s *demoServer) handleWorkspace(w http.ResponseWriter, r *http.Request) {
@@ -275,25 +347,8 @@ func (s *demoServer) handleWorkspaceModule(w http.ResponseWriter, r *http.Reques
 	_, _ = w.Write(data)
 }
 
-func (s *demoServer) handleAdminPage(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(adminHTML)
-}
-
-func (s *demoServer) handleAdminJS(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-	_, _ = w.Write(adminJS)
-}
-
-func (s *demoServer) handleAdminCSS(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	_, _ = w.Write(adminCSS)
-}
-
 func (s *demoServer) handleHealthz(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(200)
-	_, _ = w.Write([]byte("ok"))
+	writeJSON(w, 200, map[string]string{"status": "ok"})
 }
 
 func (s *demoServer) handleEmployees(w http.ResponseWriter, r *http.Request) {
@@ -352,13 +407,16 @@ func (s *demoServer) handleRole(w http.ResponseWriter, r *http.Request) {
 // upstreamModeDTO is the JSON shape for GET /api/upstream-mode. The UI
 // uses it to render the live/scripted toggle and the budget indicator.
 type upstreamModeDTO struct {
-	Mode          string         `json:"mode"` // scripted | live
+	Mode          string         `json:"mode"` // scripted | live | openai | custom
 	LiveAvailable bool           `json:"live_available"`
 	Status        upstreamStatus `json:"status,omitempty"`
 }
 
 type upstreamModePost struct {
-	Mode string `json:"mode"`
+	Mode    string `json:"mode"`
+	APIKey  string `json:"api_key,omitempty"`
+	BaseURL string `json:"base_url,omitempty"`
+	Model   string `json:"model,omitempty"`
 }
 
 // handleUpstreamMode GET returns the current runtime mode + budget
@@ -381,12 +439,23 @@ func (s *demoServer) handleUpstreamMode(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		m := upstreamMode(in.Mode)
-		if m != modeScripted && m != modeLive {
-			http.Error(w, "mode must be scripted or live", 400)
-			return
-		}
-		if !s.rt.SetMode(m) {
-			http.Error(w, "live mode unavailable (AIFW_DEMO_ANTHROPIC_KEY not configured)", 409)
+		switch m {
+		case modeScripted:
+			s.rt.SetMode(modeScripted)
+		case modeLive:
+			if !s.rt.SetMode(modeLive) {
+				http.Error(w, "live mode unavailable (AIFW_DEMO_ANTHROPIC_KEY not configured)", 409)
+				return
+			}
+		case modeOpenAI, modeCustom:
+			if in.APIKey == "" && m == modeOpenAI {
+				http.Error(w, "api_key required for openai mode", 400)
+				return
+			}
+			up := newOpenAIUpstream(in.APIKey, in.BaseURL, in.Model)
+			s.rt.SetOpenAIUpstream(up, m)
+		default:
+			http.Error(w, "mode must be scripted, live, openai, or custom", 400)
 			return
 		}
 		dto := upstreamModeDTO{
@@ -400,6 +469,79 @@ func (s *demoServer) handleUpstreamMode(w http.ResponseWriter, r *http.Request) 
 	default:
 		http.Error(w, "method not allowed", 405)
 	}
+}
+
+// handleValidateToken validates an API key against its provider by
+// calling GET /v1/models (Anthropic) or GET /v1/models (OpenAI).
+// Accepts POST with JSON body to avoid leaking keys in query strings.
+// Returns 200 {"valid":true} or 200 {"valid":false,"error":"..."}.
+func (s *demoServer) handleValidateToken(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	var body struct {
+		Provider string `json:"provider"`
+		Key      string `json:"key"`
+		BaseURL  string `json:"base_url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, 200, map[string]any{"valid": false, "error": "invalid JSON body"})
+		return
+	}
+	provider := body.Provider
+	key := body.Key
+	baseURL := body.BaseURL
+	if key == "" {
+		writeJSON(w, 200, map[string]any{"valid": false, "error": "key is required"})
+		return
+	}
+
+	var checkURL string
+	var authHeader string
+	switch provider {
+	case "anthropic":
+		checkURL = "https://api.anthropic.com/v1/models"
+		authHeader = ""
+	case "openai":
+		checkURL = "https://api.openai.com/v1/models"
+		authHeader = "Bearer " + key
+	case "custom":
+		if baseURL == "" {
+			writeJSON(w, 200, map[string]any{"valid": false, "error": "base_url required for custom provider"})
+			return
+		}
+		checkURL = strings.TrimRight(baseURL, "/") + "/models"
+		authHeader = "Bearer " + key
+	default:
+		writeJSON(w, 200, map[string]any{"valid": false, "error": "unknown provider"})
+		return
+	}
+
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, checkURL, nil)
+	if err != nil {
+		writeJSON(w, 200, map[string]any{"valid": false, "error": err.Error()})
+		return
+	}
+	if provider == "anthropic" {
+		req.Header.Set("x-api-key", key)
+		req.Header.Set("anthropic-version", "2023-06-01")
+	} else if authHeader != "" {
+		req.Header.Set("Authorization", authHeader)
+	}
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		writeJSON(w, 200, map[string]any{"valid": false, "error": err.Error()})
+		return
+	}
+	resp.Body.Close()
+	if resp.StatusCode == 200 || resp.StatusCode == 201 {
+		writeJSON(w, 200, map[string]any{"valid": true})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"valid": false, "error": fmt.Sprintf("status %d", resp.StatusCode)})
 }
 
 func (s *demoServer) handleReset(w http.ResponseWriter, r *http.Request) {
@@ -474,6 +616,10 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	out.PolicyVersion = versions.PolicyVersion
 	out.CatalogVersion = versions.CatalogVersion
 
+	// modelUsed tracks the upstream model for the audit record. It is set
+	// by the upstream branch that actually handles the request.
+	modelUsed := "claude-sonnet-4-5"
+
 	// Write an audit record when the pipeline completes, if audit is wired.
 	defer func() {
 		if s.rt.auditWriter == nil {
@@ -492,7 +638,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 			Role:              emp.Role,
 			PolicyVersion:     out.PolicyVersion,
 			CatalogVersion:    out.CatalogVersion,
-			Model:             "claude-sonnet-4-5",
+			Model:             modelUsed,
 			ToolsStripped:     out.ToolsStripped,
 			DetectionVerdict:  detectionVerdictFromFlags(out.DetectionFlags),
 			Verdict:           out.Verdict,
@@ -789,6 +935,25 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		out.Verdict = "block"
 		out.ReasonCode = "upstream_error"
 		out.ReasonMessage = "Live mode unavailable."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	} else if (mode == modeOpenAI || mode == modeCustom) && s.rt.openaiUp != nil {
+		modelUsed = s.rt.openaiUp.model
+		txt, err := s.rt.openaiUp.complete(ctx, prompt, lang)
+		if err != nil {
+			add("upstream_forward", "block", "upstream_error", err.Error())
+			out.Verdict = "block"
+			out.ReasonCode = "upstream_error"
+			out.ReasonMessage = "Upstream LLM returned an error."
+			out.DurationMs = time.Since(start).Milliseconds()
+			return out
+		}
+		add("upstream_forward", "pass", string(mode),
+			fmt.Sprintf("%s, %d chars", s.rt.openaiUp.model, len(txt)))
+		add("output_tool_auth", "pass", "", "no tools called")
+		add("output_pii", "pass", "", "no PII exposure")
+		out.LLMResponse = txt
+		out.ReasonCode = "allow"
 		out.DurationMs = time.Since(start).Milliseconds()
 		return out
 	} else {

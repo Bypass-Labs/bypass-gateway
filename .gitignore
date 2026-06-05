@@ -4,6 +4,10 @@
 /aifw
 /aifw-admin
 /aifw-demo
+/wcf
+/wcf-client
+/wcf-client-macos
+/wcf-client-darwin-*
 *.exe
 *.test
 *.out

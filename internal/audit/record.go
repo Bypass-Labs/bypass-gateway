@@ -43,6 +43,18 @@ type ToolCallEntry struct {
 	Reason  string `json:"reason,omitempty"`
 }
 
+// RoleStats holds aggregated audit metrics for a single role, used by the
+// distillation personas view.
+type RoleStats struct {
+	Role         string    `json:"role"`
+	Interactions int       `json:"interactions"`
+	UniqueUsers  int       `json:"unique_users"`
+	Blocked      int       `json:"blocked"`
+	Attacks      int       `json:"attacks"`
+	FirstSeen    time.Time `json:"first_seen"`
+	LastSeen     time.Time `json:"last_seen"`
+}
+
 // canonicalForm is the private struct used for deterministic JSON serialisation.
 // Fields are in alphabetical order by JSON tag to guarantee field ordering.
 type canonicalForm struct {

@@ -49,9 +49,10 @@ type demoRuntime struct {
 	// The mode field is a global runtime toggle between scripted and
 	// live; it is written only via /api/upstream-mode and read on
 	// every /api/run call.
-	realUp *realUpstream
-	mode   upstreamMode
-	modeMu sync.RWMutex
+	realUp   *realUpstream
+	openaiUp *openAIUpstream // set dynamically via POST /api/upstream-mode
+	mode     upstreamMode
+	modeMu   sync.RWMutex
 
 	// Slice 8 — optional Postgres demo database. If nil, tools fall
 	// back to the Phase 2 fixture-only path (canned YAML summaries).
@@ -90,10 +91,23 @@ func (r *demoRuntime) SetMode(m upstreamMode) bool {
 	if m == modeLive && r.realUp == nil {
 		return false
 	}
+	// openai/custom modes are set dynamically via SetOpenAIUpstream first.
+	if (m == modeOpenAI || m == modeCustom) && r.openaiUp == nil {
+		return false
+	}
 	r.modeMu.Lock()
 	defer r.modeMu.Unlock()
 	r.mode = m
 	return true
+}
+
+// SetOpenAIUpstream installs a new OpenAI-compatible upstream and sets
+// the mode atomically. Called by POST /api/upstream-mode for openai/custom.
+func (r *demoRuntime) SetOpenAIUpstream(up *openAIUpstream, m upstreamMode) {
+	r.modeMu.Lock()
+	defer r.modeMu.Unlock()
+	r.openaiUp = up
+	r.mode = m
 }
 
 // buildDemoRuntime loads all demo configs, constructs the in-memory tenant
@@ -329,9 +343,6 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		auditWriter = audit.NewWriter(auditStore, audit.WriterConfig{
 			Logger: logger.With("component", "audit"),
 		})
-		if err := auditWriter.RecoverChainHead(ctx, "meridian"); err != nil {
-			logger.Warn("audit: recover chain head", "err", err)
-		}
 		auditWriter.Start()
 
 		// Seed 30 days of synthetic audit data (idempotent).
@@ -340,6 +351,12 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 			// Non-fatal: the demo works without seed data.
 		} else {
 			logger.Info("audit_seed_complete", "records", seedRecordCount())
+		}
+
+		// Recover chain head AFTER seeding so the writer's in-memory head
+		// reflects the seeded tail — live records will chain correctly.
+		if err := auditWriter.RecoverChainHead(ctx, "meridian"); err != nil {
+			logger.Warn("audit: recover chain head", "err", err)
 		}
 
 		// Dashboard + compliance reporter.

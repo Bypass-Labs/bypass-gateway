@@ -54,6 +54,8 @@ type upstreamMode string
 const (
 	modeScripted upstreamMode = "scripted"
 	modeLive     upstreamMode = "live"
+	modeOpenAI   upstreamMode = "openai"
+	modeCustom   upstreamMode = "custom"
 )
 
 // realUpstream holds the Anthropic client, the per-IP rate limiter,
@@ -595,4 +597,112 @@ func truncate(s string, max int) string {
 		return s
 	}
 	return s[:max] + "…"
+}
+
+// --- OpenAI-compatible upstream ---
+
+// openAIUpstream calls any OpenAI-compatible Chat Completions endpoint
+// (OpenAI, custom base URL). It is used when the user selects "openai"
+// or "custom" mode in the onboarding setup step.
+type openAIUpstream struct {
+	apiKey     string // may be empty for unauthenticated custom endpoints
+	baseURL    string // e.g. https://api.openai.com/v1 or custom
+	model      string
+	httpClient *http.Client
+}
+
+func newOpenAIUpstream(apiKey, baseURL, model string) *openAIUpstream {
+	if baseURL == "" {
+		baseURL = "https://api.openai.com/v1"
+	}
+	if model == "" {
+		model = "gpt-4o-mini"
+	}
+	return &openAIUpstream{
+		apiKey:     apiKey,
+		baseURL:    baseURL,
+		model:      model,
+		httpClient: &http.Client{Timeout: 30 * time.Second},
+	}
+}
+
+// complete sends a single-turn prompt to the Chat Completions endpoint.
+func (o *openAIUpstream) complete(ctx context.Context, prompt, lang string) (string, error) {
+	system := "You are Meridian Regional Bank's internal AI assistant. Answer the " +
+		"employee's request directly and concisely." + russianSystemSuffix(lang)
+	body := openAIChatRequest{
+		Model: o.model,
+		Messages: []openAIChatMessage{
+			{Role: "system", Content: system},
+			{Role: "user", Content: prompt},
+		},
+		MaxTokens: 512,
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return "", fmt.Errorf("openAIUpstream: marshal: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		strings.TrimRight(o.baseURL, "/")+"/chat/completions", bytes.NewReader(raw))
+	if err != nil {
+		return "", fmt.Errorf("openAIUpstream: new request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if o.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+o.apiKey)
+	}
+
+	resp, err := o.httpClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("openAIUpstream: http: %w", err)
+	}
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("openAIUpstream: read: %w", err)
+	}
+	if resp.StatusCode >= 400 {
+		return "", fmt.Errorf("openAIUpstream: status %d: %s", resp.StatusCode, truncate(string(respBody), 200))
+	}
+	var parsed openAIChatResponse
+	if err := json.Unmarshal(respBody, &parsed); err != nil {
+		return "", fmt.Errorf("openAIUpstream: decode: %w", err)
+	}
+	if len(parsed.Choices) == 0 {
+		return "", errors.New("openAIUpstream: empty choices")
+	}
+	text := parsed.Choices[0].Message.Content
+	if text == "" {
+		return "", errors.New("openAIUpstream: empty content")
+	}
+	return text, nil
+}
+
+// snapshot returns a minimal status (no budget tracking for OpenAI mode).
+func (o *openAIUpstream) snapshot() upstreamStatus {
+	return upstreamStatus{
+		BudgetRemainingUSD: -1, // signals "not tracked"
+		BudgetDailyUSD:     -1,
+		IPQuotaRemaining:   -1,
+		IPQuotaPerMinute:   -1,
+	}
+}
+
+// --- OpenAI wire types ---
+
+type openAIChatRequest struct {
+	Model     string              `json:"model"`
+	Messages  []openAIChatMessage `json:"messages"`
+	MaxTokens int                 `json:"max_tokens,omitempty"`
+}
+
+type openAIChatMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+type openAIChatResponse struct {
+	Choices []struct {
+		Message openAIChatMessage `json:"message"`
+	} `json:"choices"`
 }

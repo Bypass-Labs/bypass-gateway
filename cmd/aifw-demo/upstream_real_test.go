@@ -199,3 +199,125 @@ func TestUsageCostUSD(t *testing.T) {
 		t.Fatalf("cost=%.4f, want ~18.00", got)
 	}
 }
+
+// --- OpenAI upstream tests ---
+
+func newStubOpenAI(t *testing.T, text string, status int) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", 405)
+			return
+		}
+		if !strings.HasSuffix(r.URL.Path, "/chat/completions") {
+			http.Error(w, "wrong path", 404)
+			return
+		}
+		if status >= 400 {
+			http.Error(w, "upstream error", status)
+			return
+		}
+		resp := openAIChatResponse{
+			Choices: []struct {
+				Message openAIChatMessage `json:"message"`
+			}{
+				{Message: openAIChatMessage{Role: "assistant", Content: text}},
+			},
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestOpenAIUpstream_Complete_HappyPath(t *testing.T) {
+	srv := newStubOpenAI(t, "Hello from GPT", 200)
+	up := newOpenAIUpstream("test-key", srv.URL, "gpt-4o-mini")
+	text, err := up.complete(context.Background(), "say hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text != "Hello from GPT" {
+		t.Fatalf("text=%q", text)
+	}
+}
+
+func TestOpenAIUpstream_Complete_ErrorStatus(t *testing.T) {
+	srv := newStubOpenAI(t, "", 429)
+	up := newOpenAIUpstream("test-key", srv.URL, "gpt-4o-mini")
+	_, err := up.complete(context.Background(), "say hi", "")
+	if err == nil {
+		t.Fatal("expected error on 429")
+	}
+	if !strings.Contains(err.Error(), "status 429") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestOpenAIUpstream_Complete_EmptyChoices(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[]}`))
+	}))
+	defer srv.Close()
+	up := newOpenAIUpstream("key", srv.URL, "gpt-4o-mini")
+	_, err := up.complete(context.Background(), "hi", "")
+	if err == nil || !strings.Contains(err.Error(), "empty choices") {
+		t.Fatalf("want empty choices error, got %v", err)
+	}
+}
+
+func TestOpenAIUpstream_DefaultsApplied(t *testing.T) {
+	up := newOpenAIUpstream("", "", "")
+	if up.baseURL != "https://api.openai.com/v1" {
+		t.Fatalf("baseURL=%q", up.baseURL)
+	}
+	if up.model != "gpt-4o-mini" {
+		t.Fatalf("model=%q", up.model)
+	}
+}
+
+func TestOpenAIUpstream_RequestShape(t *testing.T) {
+	var gotBody []byte
+	var gotHeaders http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotBody, _ = io.ReadAll(r.Body)
+		gotHeaders = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"pong"}}]}`))
+	}))
+	defer srv.Close()
+	up := newOpenAIUpstream("sk-openai-test", srv.URL, "gpt-4o")
+	_, err := up.complete(context.Background(), "ping", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotHeaders.Get("Authorization") != "Bearer sk-openai-test" {
+		t.Fatalf("Authorization=%q", gotHeaders.Get("Authorization"))
+	}
+	var parsed openAIChatRequest
+	if err := json.Unmarshal(gotBody, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Model != "gpt-4o" {
+		t.Fatalf("model=%q", parsed.Model)
+	}
+	if len(parsed.Messages) != 2 {
+		t.Fatalf("messages count=%d, want 2 (system+user)", len(parsed.Messages))
+	}
+	if parsed.Messages[0].Role != "system" {
+		t.Fatalf("messages[0].role=%q", parsed.Messages[0].Role)
+	}
+	if parsed.Messages[1].Content != "ping" {
+		t.Fatalf("messages[1].content=%q", parsed.Messages[1].Content)
+	}
+}
+
+func TestOpenAIUpstream_Snapshot(t *testing.T) {
+	up := newOpenAIUpstream("key", "", "gpt-4o-mini")
+	s := up.snapshot()
+	if s.BudgetRemainingUSD != -1 || s.BudgetDailyUSD != -1 {
+		t.Fatalf("snapshot should signal not-tracked: %+v", s)
+	}
+}
