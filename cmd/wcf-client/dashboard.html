@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WCF Client Dashboard</title>
+<style>
+  :root {
+    --bg: #faf9f5; --surface: #ffffff; --surface-2: #f5f4ef; --surface-3: #edecea;
+    --text: #1a1a1a; --text-2: #5F5E5A; --text-3: #888780;
+    --border: rgba(0,0,0,0.06); --border-2: rgba(0,0,0,0.12);
+    --accent: #1a1a1a;
+    --info-bg: #E6F1FB; --info-fg: #0C447C;
+    --success-bg: #EAF3DE; --success-fg: #27500A; --success: #1D9E75;
+    --warning-bg: #FAEEDA; --warning-fg: #854F0B; --warning: #B87514;
+    --danger-bg: #FEE9E7; --danger-fg: #9E1C0E; --danger: #C9372C;
+    --purple-bg: #EEEDFE; --purple-fg: #3C3489;
+    --teal-bg: #E1F5EE; --teal-fg: #085041;
+    --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.04);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --surface: #1f1f1c; --surface-2: #2a2a27; --surface-3: #333330;
+      --text: #f5f4ef; --text-2: #b4b2a9; --text-3: #888780;
+      --border: rgba(255,255,255,0.06); --border-2: rgba(255,255,255,0.12);
+      --accent: #f5f4ef;
+      --info-bg: #0c2a4a; --info-fg: #B5D4F4;
+      --success-bg: #1a3309; --success-fg: #C0DD97;
+      --warning-bg: #3a2a0a; --warning-fg: #FAC775;
+      --danger-bg: #3a1210; --danger-fg: #F5B5B0;
+      --purple-bg: #1a1838; --purple-fg: #CECBF6;
+      --teal-bg: #04342C; --teal-fg: #9FE1CB;
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.2); --shadow-md: 0 4px 12px rgba(0,0,0,0.3);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; min-height: 100vh; }
+
+  /* Layout */
+  .wrap { max-width: 680px; margin: 0 auto; padding: 24px 20px; }
+
+  /* Header */
+  .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .header-left { display: flex; align-items: center; gap: 10px; }
+  .header-logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .header-logo svg { width: 14px; height: 14px; }
+  .header-title { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .header-meta { font-size: 11px; color: var(--text-3); }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+  .header-email { font-size: 12px; color: var(--text-2); }
+
+  /* Cards */
+  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow-sm); }
+  .card-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); margin-bottom: 10px; }
+  .card-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; }
+  .card-label { color: var(--text-2); font-size: 13px; }
+  .card-value { font-size: 13px; font-family: var(--mono); }
+
+  /* Dot indicators */
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+  .dot.ok { background: var(--success); }
+  .dot.warn { background: var(--warning); }
+  .dot.off { background: var(--text-3); }
+
+  /* Stats grid */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat { text-align: center; padding: 10px 8px; background: var(--surface-2); border-radius: var(--radius-md); }
+  .stat-n { font-size: 22px; font-weight: 600; font-family: var(--mono); line-height: 1.2; }
+  .stat-l { font-size: 10px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border: none; border-radius: var(--radius-md); cursor: pointer; font-size: 13px; font-weight: 500; font-family: var(--font); transition: opacity 0.15s; }
+  .btn:hover { opacity: 0.85; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: var(--bg); }
+  .btn-ghost { background: transparent; color: var(--text-2); border: 0.5px solid var(--border-2); }
+  .btn-danger { background: var(--danger-bg); color: var(--danger-fg); }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+
+  /* Inputs */
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: 4px; }
+  .field input { width: 100%; height: 36px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: 13px; font-family: var(--mono); outline: none; }
+  .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,0,0,0.05); }
+
+  /* Messages */
+  .msg { font-size: 12px; margin-top: 8px; padding: 8px 10px; border-radius: var(--radius-sm); }
+  .msg.err { background: var(--danger-bg); color: var(--danger-fg); }
+  .msg.ok { background: var(--success-bg); color: var(--success-fg); }
+  .msg.info { background: var(--info-bg); color: var(--info-fg); }
+
+  /* Mode picker */
+  .mode-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; gap: 24px; }
+  .mode-heading { text-align: center; }
+  .mode-heading h1 { font-size: 22px; font-weight: 500; margin-bottom: 4px; letter-spacing: -0.01em; }
+  .mode-heading p { font-size: 14px; color: var(--text-2); }
+  .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 520px; }
+  .mode-card { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 24px 20px; cursor: pointer; transition: all 0.15s; text-align: center; }
+  .mode-card:hover { border-color: var(--accent); box-shadow: var(--shadow-md); }
+  .mode-card-icon { width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+  .mode-card-icon svg { width: 20px; height: 20px; }
+  .mode-card h3 { font-size: 15px; font-weight: 500; margin-bottom: 4px; }
+  .mode-card p { font-size: 12px; color: var(--text-2); line-height: 1.4; }
+
+  /* Auth screen */
+  .auth-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; gap: 16px; }
+  .auth-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 32px 28px; max-width: 400px; width: 100%; text-align: center; box-shadow: var(--shadow-md); }
+  .auth-card h2 { font-size: 18px; font-weight: 500; margin-bottom: 6px; }
+  .auth-card p { font-size: 13px; color: var(--text-2); margin-bottom: 20px; }
+  .auth-back { font-size: 12px; color: var(--text-3); cursor: pointer; }
+  .auth-back:hover { color: var(--text); }
+
+  /* Request log table */
+  .req-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .req-table th { text-align: left; padding: 6px 8px; color: var(--text-3); font-weight: 500; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border); }
+  .req-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 11px; color: var(--text-2); }
+  .req-table tr:last-child td { border-bottom: none; }
+  .req-empty { text-align: center; padding: 20px; color: var(--text-3); font-size: 12px; }
+
+  /* Badge */
+  .badge { display: inline-block; font-size: 10px; font-weight: 500; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+  .badge-proxied { background: var(--info-bg); color: var(--info-fg); }
+  .badge-direct { background: var(--surface-2); color: var(--text-3); }
+  .badge-blocked { background: var(--danger-bg); color: var(--danger-fg); }
+  .badge-error { background: var(--warning-bg); color: var(--warning-fg); }
+
+  /* Setup guide */
+  .guide pre { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 12px; font-family: var(--mono); overflow-x: auto; margin: 6px 0 10px; color: var(--text); line-height: 1.6; }
+  .guide h4 { font-size: 12px; font-weight: 500; color: var(--text-2); margin-top: 12px; }
+
+  /* Section spacing */
+  .section { margin-bottom: 16px; }
+  .section:last-child { margin-bottom: 0; }
+
+  /* Hide utility */
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- ═══════ VIEW: Mode Selection ═══════ -->
+<div id="viewMode" class="wrap hidden">
+  <div class="mode-wrap">
+    <div class="mode-heading">
+      <h1>WebCook Firewall</h1>
+      <p>Choose how you'd like to get started</p>
+    </div>
+    <div class="mode-cards">
+      <div class="mode-card" onclick="selectMode('selfserve')">
+        <div class="mode-card-icon" style="background:var(--teal-bg);color:var(--teal-fg);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"/></svg>
+        </div>
+        <h3>Quick Start</h3>
+        <p>Sign in with Google or email. No organization needed &mdash; start exploring in seconds.</p>
+      </div>
+      <div class="mode-card" onclick="selectMode('org')">
+        <div class="mode-card-icon" style="background:var(--purple-bg);color:var(--purple-fg);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+        <h3>Join Organization</h3>
+        <p>Connect with your company's Tenant URL and App ID for managed policy enforcement.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ VIEW: Self-serve Login ═══════ -->
+<div id="viewSelfserveAuth" class="wrap hidden">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--text)" stroke-width="2" stroke-linecap="round" style="width:32px;height:32px;margin-bottom:12px;"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+      <h2>Sign in to get started</h2>
+      <p>Authenticate with your Google account or email to start using WCF Client.</p>
+      <button class="btn btn-primary" style="width:100%;" id="selfserveLoginBtn" onclick="doSelfServeLogin()">Sign in via browser</button>
+      <div id="selfserveMsg"></div>
+    </div>
+    <div class="auth-back" onclick="resetMode()">&larr; Back to mode selection</div>
+  </div>
+</div>
+
+<!-- ═══════ VIEW: Org Setup ═══════ -->
+<div id="viewOrgSetup" class="wrap hidden">
+  <div class="auth-wrap">
+    <div class="auth-card" style="text-align:left;">
+      <h2 style="text-align:center;">Join your organization</h2>
+      <p style="text-align:center;">Enter the details provided by your IT admin.</p>
+      <div class="field">
+        <label>Tenant URL</label>
+        <input type="text" id="orgTenantUrl" placeholder="https://wcf.company.com">
+      </div>
+      <div class="field">
+        <label>App ID</label>
+        <input type="text" id="orgAppId" placeholder="your-org-app-id">
+      </div>
+      <button class="btn btn-primary" style="width:100%;" id="orgEnrollBtn" onclick="doEnroll()">Connect</button>
+      <div id="orgSetupMsg"></div>
+    </div>
+    <div class="auth-back" onclick="resetMode()">&larr; Back to mode selection</div>
+  </div>
+</div>
+
+<!-- ═══════ VIEW: Org Sign-in ═══════ -->
+<div id="viewOrgAuth" class="wrap hidden">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <h2>Sign in to continue</h2>
+      <p>Your organization is connected. Sign in to activate the proxy.</p>
+      <button class="btn btn-primary" style="width:100%;" id="orgLoginBtn" onclick="doOrgLogin()">Sign in via browser</button>
+      <div id="orgAuthMsg"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ VIEW: Main Dashboard ═══════ -->
+<div id="viewDashboard" class="wrap hidden">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <div class="header-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+      </div>
+      <div>
+        <div class="header-title">WCF Client</div>
+        <div class="header-meta" id="headerMeta">Loading...</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="header-email" id="headerEmail"></span>
+      <button class="btn btn-ghost btn-sm" onclick="doLogout()">Sign out</button>
+    </div>
+  </div>
+
+  <!-- Account -->
+  <div class="card section">
+    <div class="card-title">Account</div>
+    <div class="card-row">
+      <span class="card-label">Email</span>
+      <span class="card-value" id="acctEmail">--</span>
+    </div>
+    <div class="card-row">
+      <span class="card-label">Mode</span>
+      <span class="card-value" id="acctMode">--</span>
+    </div>
+    <div class="card-row" id="acctGatewayRow">
+      <span class="card-label">Gateway</span>
+      <span class="card-value" id="acctGateway">--</span>
+    </div>
+    <div class="card-row" id="acctOrgRow" style="display:none;">
+      <span class="card-label">Organization</span>
+      <span class="card-value" id="acctOrg">--</span>
+    </div>
+  </div>
+
+  <!-- Proxy Status -->
+  <div class="card section">
+    <div class="card-title">Proxy</div>
+    <div class="card-row">
+      <span class="card-label">Status</span>
+      <span class="card-value" id="proxyStatus"></span>
+    </div>
+    <div class="card-row">
+      <span class="card-label">Listen address</span>
+      <span class="card-value" id="proxyAddr">--</span>
+    </div>
+    <div class="card-row">
+      <span class="card-label">Uptime</span>
+      <span class="card-value" id="proxyUptime">--</span>
+    </div>
+  </div>
+
+  <!-- Traffic Stats -->
+  <div class="card section">
+    <div class="card-title">Traffic</div>
+    <div class="stats">
+      <div class="stat"><div class="stat-n" id="sProxied">0</div><div class="stat-l">Proxied</div></div>
+      <div class="stat"><div class="stat-n" id="sDirect">0</div><div class="stat-l">Direct</div></div>
+      <div class="stat"><div class="stat-n" id="sBlocked">0</div><div class="stat-l">Blocked</div></div>
+      <div class="stat"><div class="stat-n" id="sErrors">0</div><div class="stat-l">Errors</div></div>
+    </div>
+  </div>
+
+  <!-- Recent Requests -->
+  <div class="card section">
+    <div class="card-title">Recent Requests</div>
+    <div id="reqLogContainer">
+      <div class="req-empty">No requests yet. Configure your applications to use the proxy.</div>
+    </div>
+  </div>
+
+  <!-- Setup Guide (self-serve) -->
+  <div class="card section" id="setupGuideCard">
+    <div class="card-title">Setup Guide</div>
+    <div class="guide">
+      <h4>Environment variable (recommended)</h4>
+      <pre id="guideEnvVar">export HTTPS_PROXY=http://localhost:8400
+export HTTP_PROXY=http://localhost:8400</pre>
+      <h4>Python (OpenAI / Anthropic SDK)</h4>
+      <pre id="guidePython">import os
+os.environ["HTTPS_PROXY"] = "http://localhost:8400"
+
+# Then use the SDK normally:
+from openai import OpenAI
+client = OpenAI()  # traffic routes through WCF</pre>
+      <h4>Node.js</h4>
+      <pre id="guideNode">// Set before importing SDKs
+process.env.HTTPS_PROXY = "http://localhost:8400";
+
+const OpenAI = require("openai");
+const client = new OpenAI(); // traffic routes through WCF</pre>
+      <h4>curl</h4>
+      <pre id="guideCurl">curl --proxy http://localhost:8400 \
+  https://api.openai.com/v1/models</pre>
+    </div>
+  </div>
+
+  <!-- Connect Gateway (self-serve, no gateway) -->
+  <div class="card section" id="connectGatewayCard">
+    <div class="card-title">Connect to Gateway (optional)</div>
+    <p style="font-size:12px;color:var(--text-2);margin-bottom:10px;">
+      Route AI traffic through a WCF gateway for policy enforcement.
+    </p>
+    <div class="field">
+      <label>Gateway URL</label>
+      <input type="text" id="gwUrl" placeholder="https://wcf.company.com">
+    </div>
+    <button class="btn btn-primary btn-sm" onclick="doConnectGateway()">Connect</button>
+    <div id="gwMsg"></div>
+  </div>
+</div>
+
+<script>
+let pollTimer;
+let currentState = {};
+
+// ─── API helpers ───
+async function api(path, opts) {
+  const resp = await fetch(path, opts);
+  return resp.json();
+}
+async function postJSON(path, body) {
+  return api(path, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+}
+
+// ─── View management ───
+function showOnly(id) {
+  ['viewMode','viewSelfserveAuth','viewOrgSetup','viewOrgAuth','viewDashboard'].forEach(v => {
+    document.getElementById(v).classList.toggle('hidden', v !== id);
+  });
+}
+
+function resolveView(s) {
+  if (!s.mode) return 'viewMode';
+  if (s.mode === 'selfserve' && !s.authenticated) return 'viewSelfserveAuth';
+  if (s.mode === 'org' && !s.enrolled && !s.authenticated) return 'viewOrgSetup';
+  if (s.mode === 'org' && s.enrolled && !s.authenticated) return 'viewOrgAuth';
+  if (s.authenticated) return 'viewDashboard';
+  return 'viewMode';
+}
+
+// ─── Status polling ───
+async function fetchStatus() {
+  try {
+    const s = await api('/api/status');
+    currentState = s;
+    const view = resolveView(s);
+    showOnly(view);
+    if (view === 'viewDashboard') renderDashboard(s);
+  } catch(e) {
+    // connection error — keep showing current view
+  }
+}
+
+function formatUptime(seconds) {
+  if (seconds < 60) return seconds + 's';
+  if (seconds < 3600) return Math.floor(seconds/60) + 'm ' + (seconds%60) + 's';
+  const h = Math.floor(seconds/3600);
+  const m = Math.floor((seconds%3600)/60);
+  return h + 'h ' + m + 'm';
+}
+
+function renderDashboard(s) {
+  document.getElementById('headerMeta').textContent = 'v' + s.version + ' \u00b7 ' + s.proxy_addr;
+  document.getElementById('headerEmail').textContent = s.email || '';
+  document.getElementById('acctEmail').textContent = s.email || '\u2014';
+  document.getElementById('acctMode').textContent = s.mode === 'selfserve' ? 'Self-serve' : 'Organization';
+  document.getElementById('proxyAddr').textContent = s.proxy_addr;
+  document.getElementById('proxyUptime').textContent = formatUptime(s.uptime_seconds);
+  document.getElementById('proxyStatus').innerHTML = '<span class="dot ok"></span>Active';
+
+  // Gateway / org info
+  if (s.mode === 'org') {
+    document.getElementById('acctGateway').textContent = s.tenant_url || '\u2014';
+    document.getElementById('acctOrgRow').style.display = '';
+    document.getElementById('acctOrg').textContent = s.app_id || '\u2014';
+    document.getElementById('setupGuideCard').classList.add('hidden');
+    document.getElementById('connectGatewayCard').classList.add('hidden');
+  } else {
+    document.getElementById('acctGateway').textContent = s.tenant_url || 'Not connected';
+    document.getElementById('acctOrgRow').style.display = 'none';
+    document.getElementById('setupGuideCard').classList.remove('hidden');
+    // Show connect-gateway card only if no tenant URL set
+    document.getElementById('connectGatewayCard').classList.toggle('hidden', !!s.tenant_url);
+  }
+
+  // Update proxy address in guide snippets
+  const addr = s.proxy_addr || 'localhost:8400';
+  document.getElementById('guideEnvVar').textContent =
+    'export HTTPS_PROXY=http://' + addr + '\nexport HTTP_PROXY=http://' + addr;
+  document.getElementById('guidePython').textContent =
+    'import os\nos.environ["HTTPS_PROXY"] = "http://' + addr + '"\n\n# Then use the SDK normally:\nfrom openai import OpenAI\nclient = OpenAI()  # traffic routes through WCF';
+  document.getElementById('guideNode').textContent =
+    '// Set before importing SDKs\nprocess.env.HTTPS_PROXY = "http://' + addr + '";\n\nconst OpenAI = require("openai");\nconst client = new OpenAI(); // traffic routes through WCF';
+  document.getElementById('guideCurl').textContent =
+    'curl --proxy http://' + addr + ' \\\n  https://api.openai.com/v1/models';
+
+  // Stats
+  document.getElementById('sProxied').textContent = s.stats.proxied;
+  document.getElementById('sDirect').textContent = s.stats.direct;
+  document.getElementById('sBlocked').textContent = s.stats.blocked;
+  document.getElementById('sErrors').textContent = s.stats.errors;
+
+  // Fetch recent requests
+  fetchRequests();
+}
+
+async function fetchRequests() {
+  try {
+    const entries = await api('/api/requests');
+    const container = document.getElementById('reqLogContainer');
+    if (!entries || entries.length === 0) {
+      container.innerHTML = '<div class="req-empty">No requests yet. Configure your applications to use the proxy.</div>';
+      return;
+    }
+    let html = '<table class="req-table"><thead><tr><th>Time</th><th>Host</th><th>Method</th><th>Action</th></tr></thead><tbody>';
+    entries.forEach(e => {
+      const t = new Date(e.timestamp);
+      const time = t.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+      const badgeClass = 'badge-' + e.action;
+      html += '<tr><td>' + time + '</td><td>' + esc(e.host) + '</td><td>' + esc(e.method) + '</td><td><span class="badge ' + badgeClass + '">' + esc(e.action) + '</span></td></tr>';
+    });
+    html += '</tbody></table>';
+    container.innerHTML = html;
+  } catch(e) { /* ignore */ }
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}
+
+// ─── Actions ───
+async function selectMode(mode) {
+  await postJSON('/api/mode', { mode });
+  fetchStatus();
+}
+
+async function resetMode() {
+  await postJSON('/api/logout', {});
+  fetchStatus();
+}
+
+async function doSelfServeLogin() {
+  const btn = document.getElementById('selfserveLoginBtn');
+  const msg = document.getElementById('selfserveMsg');
+  btn.disabled = true;
+  msg.innerHTML = '';
+  try {
+    const data = await postJSON('/api/selfserve-login', {});
+    if (data.ok) {
+      msg.innerHTML = '<div class="msg ok">Browser opened \u2014 complete sign-in there.</div>';
+      clearInterval(pollTimer);
+      pollTimer = setInterval(fetchStatus, 2000);
+      setTimeout(() => { clearInterval(pollTimer); pollTimer = setInterval(fetchStatus, 5000); }, 60000);
+    } else {
+      msg.innerHTML = '<div class="msg err">' + (data.error || 'Login failed') + '</div>';
+    }
+  } catch(e) {
+    msg.innerHTML = '<div class="msg err">Network error</div>';
+  }
+  btn.disabled = false;
+}
+
+async function doEnroll() {
+  const btn = document.getElementById('orgEnrollBtn');
+  const msg = document.getElementById('orgSetupMsg');
+  btn.disabled = true;
+  msg.innerHTML = '';
+  const tenantUrl = document.getElementById('orgTenantUrl').value.trim();
+  const appId = document.getElementById('orgAppId').value.trim();
+  if (!tenantUrl || !appId) {
+    msg.innerHTML = '<div class="msg err">Both fields are required.</div>';
+    btn.disabled = false;
+    return;
+  }
+  try {
+    const data = await postJSON('/api/enroll', { tenant_url: tenantUrl, app_id: appId });
+    if (data.ok) {
+      msg.innerHTML = '<div class="msg ok">Connected! Refreshing...</div>';
+      setTimeout(fetchStatus, 500);
+    } else {
+      msg.innerHTML = '<div class="msg err">' + (data.error || 'Enrollment failed') + '</div>';
+    }
+  } catch(e) {
+    msg.innerHTML = '<div class="msg err">Network error</div>';
+  }
+  btn.disabled = false;
+}
+
+async function doOrgLogin() {
+  const btn = document.getElementById('orgLoginBtn');
+  const msg = document.getElementById('orgAuthMsg');
+  btn.disabled = true;
+  msg.innerHTML = '';
+  try {
+    const data = await postJSON('/api/login', {});
+    if (data.ok) {
+      msg.innerHTML = '<div class="msg ok">Browser opened \u2014 complete sign-in there.</div>';
+      clearInterval(pollTimer);
+      pollTimer = setInterval(fetchStatus, 2000);
+      setTimeout(() => { clearInterval(pollTimer); pollTimer = setInterval(fetchStatus, 5000); }, 60000);
+    } else {
+      msg.innerHTML = '<div class="msg err">' + (data.error || 'Login failed') + '</div>';
+    }
+  } catch(e) {
+    msg.innerHTML = '<div class="msg err">Network error</div>';
+  }
+  btn.disabled = false;
+}
+
+async function doLogout() {
+  await postJSON('/api/logout', {});
+  fetchStatus();
+}
+
+async function doConnectGateway() {
+  const msg = document.getElementById('gwMsg');
+  msg.innerHTML = '';
+  const url = document.getElementById('gwUrl').value.trim();
+  if (!url) {
+    msg.innerHTML = '<div class="msg err">Gateway URL is required.</div>';
+    return;
+  }
+  try {
+    const data = await postJSON('/api/connect-gateway', { tenant_url: url });
+    if (data.ok) {
+      msg.innerHTML = '<div class="msg ok">Connected! AI traffic will route through the gateway.</div>';
+      setTimeout(fetchStatus, 500);
+    } else {
+      msg.innerHTML = '<div class="msg err">' + (data.error || 'Failed') + '</div>';
+    }
+  } catch(e) {
+    msg.innerHTML = '<div class="msg err">Network error</div>';
+  }
+}
+
+// ─── Init ───
+fetchStatus();
+pollTimer = setInterval(fetchStatus, 5000);
+</script>
+</body>
+</html>

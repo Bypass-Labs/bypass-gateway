@@ -1,0 +1,196 @@
+// main.go — WCF Client entry point.
+//
+// The WCF Client is a local proxy agent that routes AI API traffic through
+// the WCF Gateway for policy enforcement. It runs on end-user workstations
+// and is configured via App ID + Tenant URL (HYPR-style enrollment).
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+)
+
+var version = "dev"
+
+func main() {
+	mode := flag.String("mode", "", "Client mode: 'selfserve' or 'org'")
+	gatewayURL := flag.String("gateway-url", "", "WCF gateway URL for self-serve login (default http://localhost:8081)")
+	tenantURL := flag.String("tenant-url", "", "Organization gateway URL (e.g. https://wcf.company.com)")
+	appID := flag.String("app-id", "", "Organization App ID")
+	authToken := flag.String("auth-token", "", "Pre-provisioned auth token (optional)")
+	listen := flag.String("listen", "", "Local proxy address (default localhost:8400)")
+	dashboard := flag.String("dashboard", "", "Dashboard address (default localhost:8401)")
+	install := flag.Bool("install", false, "Install as Windows service")
+	remove := flag.Bool("remove", false, "Remove Windows service")
+	ver := flag.Bool("version", false, "Print version and exit")
+	flag.Parse()
+
+	if *ver {
+		fmt.Println("wcf-client", version)
+		return
+	}
+
+	// Set up logging: stderr + log file in config directory.
+	logWriter := setupLogFile()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logWriter, &slog.HandlerOptions{Level: slog.LevelInfo})))
+
+	slog.Info("wcf_client_starting", "version", version, "pid", os.Getpid())
+
+	// Load config from disk.
+	cfg, err := LoadConfig()
+	if err != nil {
+		slog.Error("config_load_failed", "err", err)
+		showFatalError("Failed to load configuration: " + err.Error())
+		os.Exit(1)
+	}
+	cfg.ApplyDefaults()
+
+	// CLI flags override config file values.
+	if *mode != "" {
+		cfg.Mode = *mode
+	}
+	if *gatewayURL != "" {
+		cfg.GatewayURL = *gatewayURL
+	}
+	if *tenantURL != "" {
+		cfg.TenantURL = *tenantURL
+	}
+	if *appID != "" {
+		cfg.AppID = *appID
+	}
+	if *authToken != "" {
+		cfg.AuthToken = *authToken
+	}
+	if *listen != "" {
+		cfg.ProxyAddr = *listen
+	}
+	if *dashboard != "" {
+		cfg.DashboardAddr = *dashboard
+	}
+
+	// Auto-detect org mode when tenant-url + app-id are provided.
+	if cfg.Mode == "" && cfg.TenantURL != "" && cfg.AppID != "" {
+		cfg.Mode = "org"
+	}
+
+	// Also read from Windows registry (admin-pushed values) if available.
+	applyRegistryConfig(cfg)
+
+	// Service management.
+	if *install {
+		if err := InstallService(cfg); err != nil {
+			slog.Error("service_install_failed", "err", err)
+			showFatalError("Failed to install service: " + err.Error())
+			os.Exit(1)
+		}
+		fmt.Println("WCF Client service installed successfully.")
+		return
+	}
+	if *remove {
+		if err := RemoveService(); err != nil {
+			slog.Error("service_remove_failed", "err", err)
+			showFatalError("Failed to remove service: " + err.Error())
+			os.Exit(1)
+		}
+		fmt.Println("WCF Client service removed successfully.")
+		return
+	}
+
+	// Persist any CLI-provided config values.
+	if err := cfg.Save(); err != nil {
+		slog.Warn("config_save_failed", "err", err)
+	}
+
+	// Start proxy and dashboard.
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
+	proxy := NewProxy(cfg)
+	dash := NewDashboard(cfg, proxy)
+
+	errCh := make(chan error, 2)
+	go func() {
+		if err := proxy.Start(); err != nil {
+			slog.Error("proxy_start_failed", "addr", cfg.ProxyAddr, "err", err)
+			errCh <- err
+		}
+	}()
+	go func() {
+		if err := dash.Start(); err != nil {
+			slog.Error("dashboard_start_failed", "addr", cfg.DashboardAddr, "err", err)
+			errCh <- err
+		}
+	}()
+
+	// Wait briefly for startup errors before opening the browser.
+	time.Sleep(300 * time.Millisecond)
+
+	// Check if either component failed immediately.
+	select {
+	case err := <-errCh:
+		msg := fmt.Sprintf("WCF Client failed to start:\n\n%s\n\nCheck if port %s or %s is already in use.\nLog file: %s",
+			err.Error(), cfg.ProxyAddr, cfg.DashboardAddr, logFilePath())
+		slog.Error("startup_failed", "err", err)
+		showFatalError(msg)
+		os.Exit(1)
+	default:
+		// No immediate error — startup OK.
+	}
+
+	slog.Info("wcf_client_up",
+		"proxy", cfg.ProxyAddr,
+		"dashboard", cfg.DashboardAddr,
+		"enrolled", cfg.Enrolled(),
+		"authenticated", cfg.Authenticated(),
+	)
+
+	// Auto-open browser.
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		if !cfg.Authenticated() && cfg.Mode == "" {
+			_ = openBrowser("http://" + cfg.DashboardAddr + "/setup")
+		} else {
+			_ = openBrowser("http://" + cfg.DashboardAddr)
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+		slog.Info("shutting_down")
+	case err := <-errCh:
+		if err != nil {
+			slog.Error("component_failed", "err", err)
+			showFatalError("WCF Client error: " + err.Error() + "\n\nLog file: " + logFilePath())
+		}
+	}
+
+	shutCtx, shutCancel := context.WithTimeout(context.Background(), 5_000_000_000) // 5s
+	defer shutCancel()
+	proxy.Shutdown(shutCtx)
+	dash.Shutdown(shutCtx)
+}
+
+// logFilePath returns the path to the log file.
+func logFilePath() string {
+	return filepath.Join(configDir(), "wcf-client.log")
+}
+
+// setupLogFile creates a log writer that writes to both stderr and a log file.
+func setupLogFile() io.Writer {
+	dir := configDir()
+	_ = os.MkdirAll(dir, 0o700)
+	logPath := filepath.Join(dir, "wcf-client.log")
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return os.Stderr
+	}
+	return io.MultiWriter(os.Stderr, f)
+}

@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebCook Firewall — Setup Wizard</title>
+<style>
+  :root {
+    --bg: #f0f0f0; --surface: #ffffff; --surface-2: #f7f7f7; --surface-3: #eaeaea;
+    --text: #1a1a1a; --text-2: #555; --text-3: #999;
+    --border: #d5d5d5; --border-2: #c0c0c0;
+    --accent: #0067c0; --accent-hover: #005ba1;
+    --success: #107c10; --success-bg: #dff6dd;
+    --danger: #d13438; --danger-bg: #fde7e9;
+    --font: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    --mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
+    --wizard-w: 640px; --wizard-h: 480px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1e; --surface: #2d2d2d; --surface-2: #333; --surface-3: #3a3a3a;
+      --text: #e0e0e0; --text-2: #aaa; --text-3: #777;
+      --border: #444; --border-2: #555;
+      --accent: #4cc2ff; --accent-hover: #3aafef;
+      --success: #6ccb5f; --success-bg: #1a3a1a;
+      --danger: #f87171; --danger-bg: #3a1a1a;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+
+  /* Wizard frame — mimics Windows installer */
+  .wizard { width: var(--wizard-w); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,0.12); overflow: hidden; }
+
+  /* Header bar */
+  .wizard-header { background: linear-gradient(135deg, #0067c0 0%, #0078d4 50%, #106ebe 100%); padding: 24px 32px; color: white; display: flex; align-items: center; gap: 14px; }
+  .wizard-header-icon { width: 40px; height: 40px; background: rgba(255,255,255,0.2); border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .wizard-header-icon svg { width: 22px; height: 22px; }
+  .wizard-header h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+  .wizard-header p { font-size: 12px; opacity: 0.85; margin-top: 2px; }
+
+  /* Step indicator */
+  .steps-bar { display: flex; padding: 16px 32px; background: var(--surface-2); border-bottom: 1px solid var(--border); gap: 0; }
+  .step-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); flex: 1; }
+  .step-item.active { color: var(--accent); font-weight: 600; }
+  .step-item.done { color: var(--success); }
+  .step-num { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .step-item.active .step-num { border-color: var(--accent); background: var(--accent); color: white; }
+  .step-item.done .step-num { border-color: var(--success); background: var(--success); color: white; }
+  .step-connector { flex: 1; height: 2px; background: var(--border); margin: 0 8px; }
+  .step-item.done + .step-connector, .step-connector.done { background: var(--success); }
+
+  /* Body */
+  .wizard-body { padding: 28px 32px; min-height: 260px; display: flex; flex-direction: column; }
+
+  /* Footer */
+  .wizard-footer { display: flex; justify-content: space-between; align-items: center; padding: 14px 32px; border-top: 1px solid var(--border); background: var(--surface-2); }
+  .footer-left { font-size: 12px; color: var(--text-3); }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 20px; border: 1px solid var(--border-2); border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 500; font-family: var(--font); background: var(--surface); color: var(--text); transition: all 0.1s; }
+  .btn:hover { background: var(--surface-2); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-success { background: var(--success); color: white; border-color: var(--success); }
+  .btn-lg { height: 42px; padding: 0 28px; font-size: 14px; border-radius: 6px; }
+  .btn-row { display: flex; gap: 8px; }
+
+  /* Mode cards */
+  .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+  .mode-opt { background: var(--surface-2); border: 2px solid var(--border); border-radius: 8px; padding: 20px 16px; cursor: pointer; text-align: center; transition: all 0.15s; }
+  .mode-opt:hover { border-color: var(--accent); background: var(--surface); }
+  .mode-opt.selected { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px rgba(0,103,192,0.15); }
+  .mode-opt-icon { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+  .mode-opt-icon svg { width: 22px; height: 22px; }
+  .mode-opt h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .mode-opt p { font-size: 12px; color: var(--text-2); line-height: 1.4; }
+
+  /* Fields */
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 4px; }
+  .field input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--border-2); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 13px; font-family: var(--mono); outline: none; }
+  .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,103,192,0.12); }
+  .field .hint { font-size: 11px; color: var(--text-3); margin-top: 4px; }
+
+  /* Auth section */
+  .auth-section { text-align: center; padding: 16px 0; }
+  .auth-section p { font-size: 13px; color: var(--text-2); margin-bottom: 16px; }
+  .auth-status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; padding: 10px 18px; border-radius: 6px; margin-top: 14px; }
+  .auth-status.waiting { background: var(--surface-2); color: var(--text-2); }
+  .auth-status.ok { background: var(--success-bg); color: var(--success); }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Success page */
+  .success-wrap { text-align: center; padding: 20px 0; }
+  .success-icon { width: 56px; height: 56px; border-radius: 50%; background: var(--success-bg); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+  .success-icon svg { width: 28px; height: 28px; color: var(--success); }
+  .success-wrap h2 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+  .success-wrap p { font-size: 13px; color: var(--text-2); max-width: 380px; margin: 0 auto 16px; }
+  .info-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 12px 16px; text-align: left; font-size: 12px; font-family: var(--mono); margin: 12px 0; line-height: 1.7; color: var(--text-2); }
+
+  /* Messages */
+  .msg { font-size: 12px; margin-top: 10px; padding: 8px 12px; border-radius: 4px; }
+  .msg.err { background: var(--danger-bg); color: var(--danger); }
+  .msg.ok { background: var(--success-bg); color: var(--success); }
+
+  .page { display: none; flex-direction: column; flex: 1; }
+  .page.active { display: flex; }
+  .page-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  .page-desc { font-size: 13px; color: var(--text-2); margin-bottom: 16px; }
+</style>
+</head>
+<body>
+
+<div class="wizard">
+  <!-- Header -->
+  <div class="wizard-header">
+    <div class="wizard-header-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+    </div>
+    <div>
+      <h1>WebCook Firewall Setup</h1>
+      <p>Configure your AI traffic protection</p>
+    </div>
+  </div>
+
+  <!-- Steps bar -->
+  <div class="steps-bar" id="stepsBar">
+    <div class="step-item active" data-step="0"><span class="step-num">1</span> Welcome</div>
+    <div class="step-connector"></div>
+    <div class="step-item" data-step="1"><span class="step-num">2</span> Mode</div>
+    <div class="step-connector"></div>
+    <div class="step-item" data-step="2"><span class="step-num">3</span> Account</div>
+    <div class="step-connector"></div>
+    <div class="step-item" data-step="3"><span class="step-num">4</span> Complete</div>
+  </div>
+
+  <!-- Body -->
+  <div class="wizard-body">
+
+    <!-- Step 0: Welcome -->
+    <div class="page active" id="page0">
+      <div class="page-title">Welcome to WebCook Firewall</div>
+      <div class="page-desc">This wizard will set up the WCF Client on your computer.</div>
+      <div style="flex:1;">
+        <p style="font-size:13px;color:var(--text-2);margin-bottom:12px;">The WCF Client is a local proxy that monitors and secures all AI API traffic from your machine. It provides:</p>
+        <ul style="font-size:13px;color:var(--text-2);padding-left:20px;line-height:1.8;">
+          <li>Real-time detection of prompt injection and data exfiltration</li>
+          <li>Policy enforcement (model access, topic restrictions, rate limits)</li>
+          <li>Full audit trail of every AI interaction</li>
+          <li>Local dashboard for monitoring at <strong>http://localhost:8401</strong></li>
+        </ul>
+      </div>
+      <p style="font-size:11px;color:var(--text-3);margin-top:12px;">Proxy address: localhost:8400 &middot; Dashboard: localhost:8401</p>
+    </div>
+
+    <!-- Step 1: Mode -->
+    <div class="page" id="page1">
+      <div class="page-title">Choose setup mode</div>
+      <div class="page-desc">How would you like to use WebCook Firewall?</div>
+      <div class="mode-grid">
+        <div class="mode-opt" id="modeSelfserve" onclick="pickMode('selfserve')">
+          <div class="mode-opt-icon" style="background:#e1f5ee;color:#085041;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"/></svg>
+          </div>
+          <h3>Individual</h3>
+          <p>Sign in with Google or email. Start exploring immediately — no organization needed.</p>
+        </div>
+        <div class="mode-opt" id="modeOrg" onclick="pickMode('org')">
+          <div class="mode-opt-icon" style="background:#eeedfe;color:#3c3489;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <h3>Organization</h3>
+          <p>Connect to your company's WCF Gateway with Tenant URL and App ID from your IT admin.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2a: Individual auth (server-based) -->
+    <div class="page" id="page2a">
+      <div class="page-title">Sign in to your account</div>
+      <div class="page-desc">Enter the WCF Server URL, then sign in with Google or email.</div>
+      <div class="field">
+        <label>WCF Server URL</label>
+        <input type="text" id="selfserveUrl" placeholder="https://your-wcf-server.com">
+        <div class="hint">This is the website where you downloaded the WCF Client installer.</div>
+      </div>
+      <div id="selfserveMsg"></div>
+      <div id="selfserveAuthSection" style="margin-top:12px;">
+        <button class="btn btn-primary btn-lg" id="selfserveAuthBtn" onclick="doSelfserveAuth()" style="width:100%;justify-content:center;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:16px;height:16px;"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+          Sign in via browser
+        </button>
+        <p style="font-size:11px;color:var(--text-3);margin-top:8px;text-align:center;">Opens the server's sign-in page in your browser.<br>Sign in with Google or email — you'll be redirected back automatically.</p>
+        <div id="selfserveAuthStatus"></div>
+      </div>
+    </div>
+
+    <!-- Step 2b: Org setup -->
+    <div class="page" id="page2b">
+      <div class="page-title">Connect to your organization</div>
+      <div class="page-desc">Enter the details provided by your IT administrator.</div>
+      <div class="field">
+        <label>Tenant URL</label>
+        <input type="text" id="orgUrl" placeholder="https://wcf.company.com">
+      </div>
+      <div class="field">
+        <label>App ID</label>
+        <input type="text" id="orgId" placeholder="your-org-app-id">
+      </div>
+      <div id="orgMsg"></div>
+      <div id="orgAuthSection" style="display:none;margin-top:16px;">
+        <div style="border-top:1px solid var(--border);padding-top:14px;">
+          <p style="font-size:13px;color:var(--text-2);margin-bottom:10px;">Organization connected. Now sign in:</p>
+          <button class="btn btn-primary" id="orgAuthBtn" onclick="doOrgAuth()">Sign in via browser</button>
+          <div id="orgAuthStatus"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: Complete -->
+    <div class="page" id="page3">
+      <div class="success-wrap">
+        <div class="success-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <h2>Setup complete!</h2>
+        <p>WebCook Firewall is active and protecting your AI traffic.</p>
+        <div class="info-box">
+          Proxy: http://localhost:8400<br>
+          Dashboard: http://localhost:8401<br><br>
+          To route traffic through WCF, set:<br>
+          <strong>HTTPS_PROXY=http://localhost:8400</strong>
+        </div>
+        <p style="font-size:12px;color:var(--text-3);">You can manage settings anytime from the dashboard.</p>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Footer -->
+  <div class="wizard-footer">
+    <div class="footer-left">WebCook Technologies &copy; 2026</div>
+    <div class="btn-row">
+      <button class="btn" id="btnBack" onclick="goBack()" style="display:none;">Back</button>
+      <button class="btn btn-primary" id="btnNext" onclick="goNext()">Next</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentStep = 0;
+let selectedMode = '';
+let enrolled = false;
+let authenticated = false;
+let pollTimer = null;
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}
+
+function updateSteps() {
+  const items = document.querySelectorAll('.step-item');
+  const connectors = document.querySelectorAll('.step-connector');
+  items.forEach((el, i) => {
+    el.classList.remove('active','done');
+    if (i < currentStep) el.classList.add('done');
+    else if (i === currentStep) el.classList.add('active');
+  });
+  connectors.forEach((el, i) => {
+    el.classList.toggle('done', i < currentStep);
+  });
+}
+
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function updateButtons() {
+  const back = document.getElementById('btnBack');
+  const next = document.getElementById('btnNext');
+  back.style.display = currentStep > 0 && currentStep < 3 ? '' : 'none';
+
+  if (currentStep === 0) {
+    next.textContent = 'Next';
+    next.disabled = false;
+    next.className = 'btn btn-primary';
+  } else if (currentStep === 1) {
+    next.textContent = 'Next';
+    next.disabled = !selectedMode;
+    next.className = 'btn btn-primary';
+  } else if (currentStep === 2) {
+    next.textContent = authenticated ? 'Next' : 'Waiting for sign-in...';
+    next.disabled = !authenticated;
+    next.className = 'btn btn-primary';
+  } else if (currentStep === 3) {
+    next.textContent = 'Open Dashboard';
+    next.disabled = false;
+    next.className = 'btn btn-success';
+  }
+}
+
+function render() {
+  updateSteps();
+  if (currentStep === 0) showPage('page0');
+  else if (currentStep === 1) showPage('page1');
+  else if (currentStep === 2) showPage(selectedMode === 'org' ? 'page2b' : 'page2a');
+  else if (currentStep === 3) showPage('page3');
+  updateButtons();
+}
+
+function pickMode(m) {
+  selectedMode = m;
+  document.getElementById('modeSelfserve').classList.toggle('selected', m === 'selfserve');
+  document.getElementById('modeOrg').classList.toggle('selected', m === 'org');
+  updateButtons();
+}
+
+async function goNext() {
+  if (currentStep === 0) {
+    currentStep = 1;
+  } else if (currentStep === 1 && selectedMode) {
+    await postJSON('/api/mode', { mode: selectedMode });
+    currentStep = 2;
+  } else if (currentStep === 2 && authenticated) {
+    currentStep = 3;
+    stopPoll();
+  } else if (currentStep === 3) {
+    window.location.href = '/';
+    return;
+  }
+  render();
+}
+
+function goBack() {
+  stopPoll();
+  if (currentStep === 2) {
+    selectedMode = '';
+    enrolled = false;
+    authenticated = false;
+    document.getElementById('modeSelfserve').classList.remove('selected');
+    document.getElementById('modeOrg').classList.remove('selected');
+    document.getElementById('selfserveMsg').innerHTML = '';
+    document.getElementById('selfserveAuthStatus').innerHTML = '';
+    document.getElementById('orgMsg').innerHTML = '';
+    document.getElementById('orgAuthSection').style.display = 'none';
+    document.getElementById('orgAuthStatus').innerHTML = '';
+    currentStep = 1;
+  } else if (currentStep > 0) {
+    currentStep--;
+  }
+  render();
+}
+
+// ─── API ───
+async function postJSON(path, body) {
+  const resp = await fetch(path, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  return resp.json();
+}
+
+async function getJSON(path) {
+  const resp = await fetch(path);
+  return resp.json();
+}
+
+// ─── Self-serve auth (server-based) ───
+async function doSelfserveAuth() {
+  const urlInput = document.getElementById('selfserveUrl');
+  const msg = document.getElementById('selfserveMsg');
+  const status = document.getElementById('selfserveAuthStatus');
+  const btn = document.getElementById('selfserveAuthBtn');
+  let serverUrl = urlInput.value.trim().replace(/\/+$/, '');
+
+  if (!serverUrl) {
+    msg.innerHTML = '<div class="msg err">Please enter the WCF Server URL.</div>';
+    return;
+  }
+  // Auto-add https:// if no protocol
+  if (!/^https?:\/\//.test(serverUrl)) {
+    serverUrl = 'https://' + serverUrl;
+    urlInput.value = serverUrl;
+  }
+
+  msg.innerHTML = '';
+  btn.disabled = true;
+
+  try {
+    // Save gateway URL to config
+    await postJSON('/api/gateway-url', { gateway_url: serverUrl });
+
+    // Open the server's login page in a new browser tab.
+    // The login page handles Firebase auth (Google + email/password).
+    // After auth, it redirects to our callback: localhost:8401/auth/callback?token=X&email=Y
+    const callbackUrl = 'http://' + location.host + '/auth/callback';
+    const loginUrl = serverUrl + '/login?callback=' + encodeURIComponent(callbackUrl);
+    window.open(loginUrl, '_blank');
+
+    status.innerHTML = '<div class="auth-status waiting"><span class="spinner"></span> Waiting for sign-in in browser...</div>';
+    startPoll();
+  } catch(e) {
+    msg.innerHTML = '<div class="msg err">Failed to connect. Check the URL and try again.</div>';
+    btn.disabled = false;
+  }
+}
+
+// ─── Org enrollment + auth ───
+async function doOrgEnroll() {
+  const url = document.getElementById('orgUrl').value.trim();
+  const id = document.getElementById('orgId').value.trim();
+  const msg = document.getElementById('orgMsg');
+  if (!url || !id) {
+    msg.innerHTML = '<div class="msg err">Both fields are required.</div>';
+    return false;
+  }
+  msg.innerHTML = '';
+  try {
+    const data = await postJSON('/api/enroll', { tenant_url: url, app_id: id });
+    if (data.ok) {
+      enrolled = true;
+      msg.innerHTML = '<div class="msg ok">Connected to organization.</div>';
+      document.getElementById('orgAuthSection').style.display = '';
+      return true;
+    } else {
+      msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Enrollment failed') + '</div>';
+      return false;
+    }
+  } catch(e) {
+    msg.innerHTML = '<div class="msg err">Connection error</div>';
+    return false;
+  }
+}
+
+async function doOrgAuth() {
+  if (!enrolled) {
+    const ok = await doOrgEnroll();
+    if (!ok) return;
+  }
+  const btn = document.getElementById('orgAuthBtn');
+  const status = document.getElementById('orgAuthStatus');
+  btn.disabled = true;
+  try {
+    const data = await postJSON('/api/login', {});
+    if (data.ok) {
+      status.innerHTML = '<div class="auth-status waiting"><span class="spinner"></span> Waiting for sign-in in browser...</div>';
+      startPoll();
+    } else {
+      status.innerHTML = '<div class="msg err">' + esc(data.error || 'Failed') + '</div>';
+      btn.disabled = false;
+    }
+  } catch(e) {
+    status.innerHTML = '<div class="msg err">Connection error</div>';
+    btn.disabled = false;
+  }
+}
+
+// ─── Polling ───
+function startPoll() {
+  stopPoll();
+  pollTimer = setInterval(checkAuth, 2000);
+}
+
+function stopPoll() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+
+async function checkAuth() {
+  try {
+    const s = await getJSON('/api/status');
+    if (s.authenticated) {
+      authenticated = true;
+      stopPoll();
+      const checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="width:16px;height:16px;"><polyline points="20 6 9 17 4 12"/></svg>';
+      if (selectedMode === 'selfserve') {
+        document.getElementById('selfserveAuthStatus').innerHTML =
+          '<div class="auth-status ok">' + checkSvg + ' Signed in as ' + esc(s.email) + '</div>';
+        document.getElementById('selfserveAuthBtn').style.display = 'none';
+      } else {
+        document.getElementById('orgAuthStatus').innerHTML =
+          '<div class="auth-status ok">' + checkSvg + ' Signed in as ' + esc(s.email) + '</div>';
+        document.getElementById('orgAuthBtn').style.display = 'none';
+      }
+      updateButtons();
+      setTimeout(() => { if (currentStep === 2) goNext(); }, 1500);
+    }
+  } catch(e) { /* retry */ }
+}
+
+// On load — check if already authenticated, pre-fill server URL
+(async function init() {
+  try {
+    const s = await getJSON('/api/status');
+    if (s.authenticated) {
+      window.location.href = '/';
+      return;
+    }
+    // Pre-fill the server URL if gateway is already configured (and not the default localhost)
+    if (s.gateway_url && s.gateway_url !== 'http://localhost:8081') {
+      document.getElementById('selfserveUrl').value = s.gateway_url;
+    }
+    if (s.mode) {
+      selectedMode = s.mode;
+      if (s.enrolled) enrolled = true;
+      currentStep = 2;
+    }
+  } catch(e) { /* first run — start at 0 */ }
+  render();
+})();
+</script>
+</body>
+</html>

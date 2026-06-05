@@ -1,0 +1,169 @@
+// auth.go — client authentication and enrollment.
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os/exec"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// enrollResponse is the gateway's response to POST /api/client/enroll.
+type enrollResponse struct {
+	OK        bool   `json:"ok"`
+	Error     string `json:"error,omitempty"`
+	ProjectID string `json:"project_id,omitempty"`
+	APIKey    string `json:"api_key,omitempty"`
+}
+
+// tokenResponse is the gateway's response to POST /api/client/token.
+type tokenResponse struct {
+	AuthToken    string `json:"auth_token"`
+	RefreshToken string `json:"refresh_token"`
+	Email        string `json:"email"`
+	Error        string `json:"error,omitempty"`
+}
+
+// Enroll validates the App ID against the gateway. Returns nil on success.
+func Enroll(cfg *Config) error {
+	url := strings.TrimRight(cfg.TenantURL, "/") + "/api/client/enroll"
+	body, _ := json.Marshal(map[string]string{"app_id": cfg.AppID})
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("enroll request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("enroll: gateway unreachable: %w", err)
+	}
+	defer resp.Body.Close()
+
+	data, _ := io.ReadAll(resp.Body)
+	var result enrollResponse
+	if err := json.Unmarshal(data, &result); err != nil {
+		return fmt.Errorf("enroll: bad response: %w", err)
+	}
+	if !result.OK {
+		return fmt.Errorf("enroll rejected: %s", result.Error)
+	}
+	slog.Info("enrolled", "tenant", cfg.TenantURL)
+	return nil
+}
+
+// LoginViaGateway opens the browser to the gateway's login page, which
+// will redirect back to the client's callback endpoint with a Firebase token.
+// Used for org mode (includes App ID in the URL).
+func LoginViaGateway(cfg *Config) error {
+	callbackURL := fmt.Sprintf("http://%s/auth/callback", cfg.DashboardAddr)
+	loginURL := fmt.Sprintf("%s/login?callback=%s&app_id=%s",
+		strings.TrimRight(cfg.TenantURL, "/"), callbackURL, cfg.AppID)
+
+	slog.Info("opening_browser", "url", loginURL)
+	return openBrowser(loginURL)
+}
+
+// LoginSelfServe opens the browser to the gateway's login page for
+// self-serve Firebase authentication. No App ID is required — the user
+// authenticates directly and the Firebase token is stored locally.
+func LoginSelfServe(cfg *Config) error {
+	callbackURL := fmt.Sprintf("http://%s/auth/callback", cfg.DashboardAddr)
+	gateway := strings.TrimRight(cfg.EffectiveGateway(), "/")
+	loginURL := fmt.Sprintf("%s/login?callback=%s", gateway, callbackURL)
+
+	slog.Info("opening_browser_selfserve", "url", loginURL)
+	return openBrowser(loginURL)
+}
+
+// ExchangeToken sends a Firebase ID token to the gateway and gets back
+// a WCF auth token for ongoing API use.
+func ExchangeToken(cfg *Config, firebaseToken string) error {
+	url := strings.TrimRight(cfg.TenantURL, "/") + "/api/client/token"
+	body, _ := json.Marshal(map[string]string{
+		"app_id":         cfg.AppID,
+		"firebase_token": firebaseToken,
+	})
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("token exchange: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("token exchange: %w", err)
+	}
+	defer resp.Body.Close()
+
+	data, _ := io.ReadAll(resp.Body)
+	var result tokenResponse
+	if err := json.Unmarshal(data, &result); err != nil {
+		return fmt.Errorf("token exchange: bad response: %w", err)
+	}
+	if result.Error != "" {
+		return fmt.Errorf("token exchange: %s", result.Error)
+	}
+
+	cfg.AuthToken = result.AuthToken
+	cfg.RefreshToken = result.RefreshToken
+	cfg.Email = result.Email
+	return cfg.Save()
+}
+
+// RefreshAuth refreshes the auth token using the refresh token.
+func RefreshAuth(cfg *Config) error {
+	if cfg.RefreshToken == "" {
+		return fmt.Errorf("no refresh token")
+	}
+	url := strings.TrimRight(cfg.TenantURL, "/") + "/api/client/refresh"
+	body, _ := json.Marshal(map[string]string{
+		"app_id":        cfg.AppID,
+		"refresh_token": cfg.RefreshToken,
+	})
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	data, _ := io.ReadAll(resp.Body)
+	var result tokenResponse
+	if err := json.Unmarshal(data, &result); err != nil {
+		return err
+	}
+	if result.Error != "" {
+		return fmt.Errorf("refresh: %s", result.Error)
+	}
+	cfg.AuthToken = result.AuthToken
+	if result.RefreshToken != "" {
+		cfg.RefreshToken = result.RefreshToken
+	}
+	return cfg.Save()
+}
+
+func openBrowser(url string) error {
+	switch runtime.GOOS {
+	case "windows":
+		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+	case "darwin":
+		return exec.Command("open", url).Start()
+	default:
+		return exec.Command("xdg-open", url).Start()
+	}
+}
