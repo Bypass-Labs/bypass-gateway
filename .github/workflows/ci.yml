@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['v*']
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Format check
+        run: |
+          out="$(gofmt -l $(find . -type f -name '*.go' -not -path './vendor/*'))"
+          if [ -n "$out" ]; then echo "gofmt issues:"; echo "$out"; exit 1; fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -short -count=1 -race ./...
+
+      - name: Build check — wcf-client (Windows)
+        run: GOOS=windows GOARCH=amd64 go build -trimpath ./cmd/wcf-client
+
+      - name: Build check — wcf-client (macOS arm64)
+        run: GOOS=darwin GOARCH=arm64 go build -trimpath ./cmd/wcf-client
+
+      - name: Build check — wcf-client (macOS amd64)
+        run: GOOS=darwin GOARCH=amd64 go build -trimpath ./cmd/wcf-client
+
+      - name: Build check — wcf-client (Linux amd64)
+        run: GOOS=linux GOARCH=amd64 go build -trimpath ./cmd/wcf-client
+
+      - name: Build check — wcf-client (Linux arm64)
+        run: GOOS=linux GOARCH=arm64 go build -trimpath ./cmd/wcf-client
