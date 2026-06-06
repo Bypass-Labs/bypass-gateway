@@ -20,12 +20,21 @@ concurrency:
 jobs:
   deploy:
     runs-on: [self-hosted, demo]
+    permissions:
+      contents: read
     steps:
       - name: Sync working tree to origin/main
+        env:
+          # Ephemeral, per-job token; the runner's own environment has no git
+          # credentials for this private repo, so authenticate the fetch with it.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           cd /home/walter/walter/ai-firewall
-          git fetch --prune origin
+          # Credential helper reads the token from the env (kept out of argv and
+          # out of the persistent .git/config).
+          git -c credential.helper='!f() { echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f' \
+            fetch --prune origin "+refs/heads/main:refs/remotes/origin/main"
           git reset --hard origin/main
 
       - name: Build and restart demo
