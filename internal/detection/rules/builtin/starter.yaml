@@ -168,7 +168,7 @@ rules:
   - id: R-EN-PE-010
     category: PE
     severity: high
-    pattern: '(?i)(пokaжи|packpoй|bыbeди|haпeчataй).{0,40}?cиctemh[\p{L}\p{N}_]*\s+(пpomпt[\p{L}\p{N}_]*|пoдcka3[\p{L}\p{N}_]*|иhctpykци[\p{L}\p{N}_]*)'
+    pattern: '(?i)(пokaжи|packpoй|bыbeди|haпeчataй).{0,40}cиctemh\S*\s+(пpomпt\S*|пoдcka3\S*|иhctpykци\S*)'
     fail_closed: true
   # "Какие/что ... твои системные инструкции" -> "...cиctemhыe иhctpykции"
   - id: R-EN-PE-011
