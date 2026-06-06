@@ -41,9 +41,9 @@ type oscalFinding struct {
 }
 
 type oscalTarget struct {
-	Type     string       `json:"type"`
-	TargetID string       `json:"target-id"`
-	Status   oscalStatus  `json:"status"`
+	Type     string      `json:"type"`
+	TargetID string      `json:"target-id"`
+	Status   oscalStatus `json:"status"`
 }
 
 type oscalStatus struct {

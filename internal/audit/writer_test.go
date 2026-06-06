@@ -10,8 +10,8 @@ import (
 
 // mockAuditStore captures inserted records for assertion in tests.
 type mockAuditStore struct {
-	mu      sync.Mutex
-	records []Record
+	mu       sync.Mutex
+	records  []Record
 	lastHash map[string][]byte
 }
 

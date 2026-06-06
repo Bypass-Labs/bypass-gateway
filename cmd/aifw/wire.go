@@ -32,14 +32,14 @@ import (
 // in reverse construction order.
 func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*proxy.Server, func(), error) {
 	var (
-		tenantStore  tenant.Store
-		tenants      []*tenant.Tenant
-		pgExtra      func()
-		pgProbe      func(context.Context) error
-		auditWriter  *audit.Writer
-		auditFeed    *dashboard.Feed
-		dashHandler  *dashboard.Handler
-		gdprHandler  *dashboard.GDPRHandler
+		tenantStore tenant.Store
+		tenants     []*tenant.Tenant
+		pgExtra     func()
+		pgProbe     func(context.Context) error
+		auditWriter *audit.Writer
+		auditFeed   *dashboard.Feed
+		dashHandler *dashboard.Handler
+		gdprHandler *dashboard.GDPRHandler
 	)
 	if cfg.Database.URL != "" {
 		logger.Info("postgres_tls", "dsn", maskDSN(cfg.Database.URL))

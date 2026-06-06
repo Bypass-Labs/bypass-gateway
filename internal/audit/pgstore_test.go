@@ -207,7 +207,7 @@ func TestPGAuditStore_AggregateStats(t *testing.T) {
 		{
 			ID: uuid.New().String(), Ts: now.Add(-3 * time.Second), Tenant: tenant,
 			IdentityHMAC: func() []byte { b := make([]byte, 32); _, _ = rand.Read(b); return b }(),
-			AuthMethod: "jwt", Role: "analyst",
+			AuthMethod:   "jwt", Role: "analyst",
 			PolicyVersion: "v1", CatalogVersion: "v1",
 			DetectionVerdict: "pass", Verdict: "restrict",
 			VerdictSource: "policy", VerdictReasonCode: "tool_not_allowed",
@@ -215,7 +215,7 @@ func TestPGAuditStore_AggregateStats(t *testing.T) {
 		{
 			ID: uuid.New().String(), Ts: now.Add(-2 * time.Second), Tenant: tenant,
 			IdentityHMAC: func() []byte { b := make([]byte, 32); _, _ = rand.Read(b); return b }(),
-			AuthMethod: "jwt", Role: "analyst",
+			AuthMethod:   "jwt", Role: "analyst",
 			PolicyVersion: "v1", CatalogVersion: "v1",
 			DetectionVerdict: "pass", Verdict: "allow",
 			VerdictSource: "policy", VerdictReasonCode: "",

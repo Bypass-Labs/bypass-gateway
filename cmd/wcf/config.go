@@ -11,7 +11,7 @@ import (
 // wcfConfig is the user-facing config written to ~/.wcf/config.yaml.
 // It uses a simplified subset of the daemon's full config.
 type wcfConfig struct {
-	ListenAddr  string `yaml:"listen_addr"`
+	ListenAddr   string `yaml:"listen_addr"`
 	AnthropicKey string `yaml:"anthropic_key,omitempty"`
 	GroqKey      string `yaml:"groq_key,omitempty"`
 	DatabaseURL  string `yaml:"database_url,omitempty"`

@@ -43,11 +43,11 @@ func newProdSetupLLM(apiKey string, logger *slog.Logger) *prodSetupLLM {
 // Anthropic wire types — minimal subset for setup only.
 
 type prodAnthropicRequest struct {
-	Model     string               `json:"model"`
-	MaxTokens int                  `json:"max_tokens"`
-	System    string               `json:"system,omitempty"`
-	Messages  []prodAnthropicMsg   `json:"messages"`
-	Tools     []prodAnthropicTool  `json:"tools,omitempty"`
+	Model     string              `json:"model"`
+	MaxTokens int                 `json:"max_tokens"`
+	System    string              `json:"system,omitempty"`
+	Messages  []prodAnthropicMsg  `json:"messages"`
+	Tools     []prodAnthropicTool `json:"tools,omitempty"`
 }
 
 type prodAnthropicMsg struct {

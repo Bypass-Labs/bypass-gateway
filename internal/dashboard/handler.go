@@ -383,18 +383,18 @@ func (h *Handler) handleChainStatus(w http.ResponseWriter, r *http.Request) {
 
 // personaDTO is the JSON shape returned by GET /api/dashboard/personas.
 type personaDTO struct {
-	Role         string  `json:"role"`
-	Name         string  `json:"name"`
-	Users        int     `json:"users"`
-	Interactions int     `json:"interactions"`
-	Quality      int     `json:"quality"`
-	Sensitivity  int     `json:"sensitivity"`
-	Spend        string  `json:"spend"`
-	Status       string  `json:"status"`
-	Blocked      int     `json:"blocked"`
-	Attacks      int     `json:"attacks"`
-	FirstSeen    string  `json:"first_seen"`
-	LastSeen     string  `json:"last_seen"`
+	Role         string `json:"role"`
+	Name         string `json:"name"`
+	Users        int    `json:"users"`
+	Interactions int    `json:"interactions"`
+	Quality      int    `json:"quality"`
+	Sensitivity  int    `json:"sensitivity"`
+	Spend        string `json:"spend"`
+	Status       string `json:"status"`
+	Blocked      int    `json:"blocked"`
+	Attacks      int    `json:"attacks"`
+	FirstSeen    string `json:"first_seen"`
+	LastSeen     string `json:"last_seen"`
 }
 
 func rolePrettyName(role string) string {
@@ -549,15 +549,15 @@ func (h *Handler) handleExport(w http.ResponseWriter, r *http.Request) {
 	enc := json.NewEncoder(w)
 	for _, rec := range records {
 		line := map[string]any{
-			"ts":               rec.Ts.Format(time.RFC3339),
-			"role":             rec.Role,
-			"model":            rec.Model,
-			"verdict":          rec.Verdict,
+			"ts":                rec.Ts.Format(time.RFC3339),
+			"role":              rec.Role,
+			"model":             rec.Model,
+			"verdict":           rec.Verdict,
 			"detection_verdict": rec.DetectionVerdict,
-			"reason_code":      rec.VerdictReasonCode,
-			"tools_requested":  rec.ToolsRequested,
-			"tools_stripped":   rec.ToolsStripped,
-			"latency_ms":       rec.LatencyMs,
+			"reason_code":       rec.VerdictReasonCode,
+			"tools_requested":   rec.ToolsRequested,
+			"tools_stripped":    rec.ToolsStripped,
+			"latency_ms":        rec.LatencyMs,
 		}
 		enc.Encode(line)
 	}
