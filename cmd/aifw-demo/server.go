@@ -1219,4 +1219,3 @@ func verdictSourceFromCode(code string) string {
 	}
 	return "policy"
 }
-

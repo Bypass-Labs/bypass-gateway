@@ -11,11 +11,11 @@ import (
 
 // Config holds the WCF client's persistent state.
 type Config struct {
-	Mode          string `json:"mode"`           // "selfserve" or "org" (empty = not chosen yet)
-	GatewayURL    string `json:"gateway_url"`    // WCF gateway for self-serve login page
-	TenantURL     string `json:"tenant_url"`     // org's gateway URL (org mode)
-	AppID         string `json:"app_id"`         // org's App ID (org mode)
-	AuthToken     string `json:"auth_token"`     // WCF auth token (org) or Firebase token (selfserve)
+	Mode          string `json:"mode"`        // "selfserve" or "org" (empty = not chosen yet)
+	GatewayURL    string `json:"gateway_url"` // WCF gateway for self-serve login page
+	TenantURL     string `json:"tenant_url"`  // org's gateway URL (org mode)
+	AppID         string `json:"app_id"`      // org's App ID (org mode)
+	AuthToken     string `json:"auth_token"`  // WCF auth token (org) or Firebase token (selfserve)
 	RefreshToken  string `json:"refresh_token"`
 	Email         string `json:"email"`
 	ProxyAddr     string `json:"proxy_addr"`

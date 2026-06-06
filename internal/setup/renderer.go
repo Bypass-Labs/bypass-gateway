@@ -38,15 +38,15 @@ func (b *ConfigBuilder) RenderSummary() string {
 
 // catalogYAML is the serialization form that matches catalog.Catalog's YAML tags exactly.
 type catalogYAML struct {
-	CatalogVersion int              `yaml:"catalog_version"`
-	Tenant         string           `yaml:"tenant"`
-	UpdatedAt      time.Time        `yaml:"updated_at"`
-	UpdatedBy      string           `yaml:"updated_by"`
-	Models         []catalogModel   `yaml:"models"`
-	Tools          []catalogTool    `yaml:"tools"`
-	DataScopes     []catalogScope   `yaml:"data_scopes"`
-	Topics         []catalogTopic   `yaml:"topics"`
-	IdentityAttrs  []catalogIDAttr  `yaml:"identity_attributes"`
+	CatalogVersion int             `yaml:"catalog_version"`
+	Tenant         string          `yaml:"tenant"`
+	UpdatedAt      time.Time       `yaml:"updated_at"`
+	UpdatedBy      string          `yaml:"updated_by"`
+	Models         []catalogModel  `yaml:"models"`
+	Tools          []catalogTool   `yaml:"tools"`
+	DataScopes     []catalogScope  `yaml:"data_scopes"`
+	Topics         []catalogTopic  `yaml:"topics"`
+	IdentityAttrs  []catalogIDAttr `yaml:"identity_attributes"`
 }
 
 type catalogModel struct {
@@ -179,8 +179,8 @@ type rolesYAML struct {
 }
 
 type roleYAML struct {
-	Name        string         `yaml:"role"`
-	Permissions rolePermsYAML  `yaml:"permissions"`
+	Name        string        `yaml:"role"`
+	Permissions rolePermsYAML `yaml:"permissions"`
 }
 
 type rolePermsYAML struct {

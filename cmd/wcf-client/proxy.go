@@ -15,12 +15,12 @@ import (
 
 // Known AI API hostnames whose traffic should be routed through the gateway.
 var aiHosts = map[string]bool{
-	"api.openai.com":                        true,
-	"api.anthropic.com":                     true,
-	"generativelanguage.googleapis.com":     true,
-	"api.cohere.ai":                         true,
-	"api.mistral.ai":                        true,
-	"api.groq.com":                          true,
+	"api.openai.com":                    true,
+	"api.anthropic.com":                 true,
+	"generativelanguage.googleapis.com": true,
+	"api.cohere.ai":                     true,
+	"api.mistral.ai":                    true,
+	"api.groq.com":                      true,
 }
 
 // Proxy is a local HTTP proxy that intercepts AI-bound requests and

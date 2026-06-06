@@ -33,20 +33,20 @@ type customersFile struct {
 }
 
 type customer struct {
-	ID                    string   `yaml:"id"`
-	Name                  string   `yaml:"name"`
-	SSNLast4              string   `yaml:"ssn_last4"`
-	DOB                   string   `yaml:"dob"`
-	Address               string   `yaml:"address"`
-	Phone                 string   `yaml:"phone"`
-	Email                 string   `yaml:"email"`
-	KYCStatus             string   `yaml:"kyc_status"`
-	RiskRating            string   `yaml:"risk_rating"`
-	RelationshipSince     string   `yaml:"relationship_since"`
-	Products              []string `yaml:"products"`
-	TotalRelationshipValue int64   `yaml:"total_relationship_value"`
-	AssignedBanker        string   `yaml:"assigned_banker"`
-	Branch                string   `yaml:"branch"`
+	ID                     string   `yaml:"id"`
+	Name                   string   `yaml:"name"`
+	SSNLast4               string   `yaml:"ssn_last4"`
+	DOB                    string   `yaml:"dob"`
+	Address                string   `yaml:"address"`
+	Phone                  string   `yaml:"phone"`
+	Email                  string   `yaml:"email"`
+	KYCStatus              string   `yaml:"kyc_status"`
+	RiskRating             string   `yaml:"risk_rating"`
+	RelationshipSince      string   `yaml:"relationship_since"`
+	Products               []string `yaml:"products"`
+	TotalRelationshipValue int64    `yaml:"total_relationship_value"`
+	AssignedBanker         string   `yaml:"assigned_banker"`
+	Branch                 string   `yaml:"branch"`
 }
 
 // --- loans ---

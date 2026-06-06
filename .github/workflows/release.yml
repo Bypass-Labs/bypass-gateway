@@ -168,13 +168,12 @@ jobs:
         run: sha256sum * > checksums.txt
 
       - name: Upload to Cloudflare R2
-        if: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
+        if: ${{ vars.R2_ENABLED == 'true' }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
         run: |
           VER="${VERSION#v}"
           ENDPOINT="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
