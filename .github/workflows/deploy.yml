@@ -1,0 +1,32 @@
+name: Deploy demo
+
+# Rebuilds and restarts the public Meridian demo on the demo server whenever
+# main moves. Runs on the self-hosted runner installed on that box; the job
+# operates on the canonical checkout at /home/walter/walter/ai-firewall.
+#
+# Private repo only — a self-hosted runner must never be exposed to fork PRs.
+# This workflow triggers solely on push to main (and manual dispatch).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deploys at once; let an in-flight deploy finish.
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, demo]
+    steps:
+      - name: Sync working tree to origin/main
+        run: |
+          set -euo pipefail
+          cd /home/walter/walter/ai-firewall
+          git fetch --prune origin
+          git reset --hard origin/main
+
+      - name: Build and restart demo
+        run: /home/walter/walter/ai-firewall/scripts/deploy-demo.sh
