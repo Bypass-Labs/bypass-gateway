@@ -43,9 +43,11 @@ jobs:
         run: |
           VER="${VERSION#v}"
           MSI_VER=$(echo "$VER" | grep -oP '^\d+\.\d+\.\d+' || echo "1.0.0")
-          choco install wixtoolset -y --no-progress
-          wix build -d Version="$MSI_VER" \
-            -o bin/wcf-client.msi deployments/msi/wcf-client.wxs
+          choco install wixtoolset3 -y --no-progress
+          export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
+          candle.exe -dVersion="$MSI_VER" \
+            -out bin/wcf-client.wixobj deployments/msi/wcf-client.wxs
+          light.exe -out bin/wcf-client.msi bin/wcf-client.wixobj
 
       - name: Sign with Azure Trusted Signing
         if: ${{ vars.AZURE_SIGNING_ENABLED == 'true' }}
@@ -166,7 +168,7 @@ jobs:
         run: sha256sum * > checksums.txt
 
       - name: Upload to Cloudflare R2
-        if: ${{ env.R2_ACCESS_KEY_ID != '' }}
+        if: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

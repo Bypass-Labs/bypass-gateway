@@ -155,7 +155,7 @@ func main() {
 	// Auto-open browser.
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		if !cfg.Authenticated() && cfg.Mode == "" {
+		if !cfg.Authenticated() && !cfg.IsGuest() && cfg.Mode == "" {
 			_ = openBrowser("http://" + cfg.DashboardAddr + "/setup")
 		} else {
 			_ = openBrowser("http://" + cfg.DashboardAddr)
