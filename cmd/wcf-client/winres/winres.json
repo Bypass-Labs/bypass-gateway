@@ -1,0 +1,39 @@
+{
+  "RT_MANIFEST": {
+    "#1": {
+      "0000": {
+        "identity": {
+          "name": "WebCook.WCF.Client",
+          "version": "0.0.0.0"
+        },
+        "description": "WCF Client",
+        "minimum-os": "win7",
+        "execution-level": "asInvoker",
+        "dpi-awareness": "system",
+        "use-common-controls-v6": true
+      }
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": {
+          "file_version": "0.0.0.0",
+          "product_version": "0.0.0.0"
+        },
+        "info": {
+          "0409": {
+            "CompanyName": "WebCook Technologies",
+            "FileDescription": "WCF Client - AI Traffic Proxy",
+            "FileVersion": "0.0.0",
+            "InternalName": "wcf-client",
+            "LegalCopyright": "Copyright WebCook Technologies",
+            "OriginalFilename": "wcf-client.exe",
+            "ProductName": "WebCook Firewall Client",
+            "ProductVersion": "0.0.0"
+          }
+        }
+      }
+    }
+  }
+}

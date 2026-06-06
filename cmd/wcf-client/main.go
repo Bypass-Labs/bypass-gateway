@@ -168,7 +168,9 @@ func main() {
 	case err := <-errCh:
 		if err != nil {
 			slog.Error("component_failed", "err", err)
-			showFatalError("WCF Client error: " + err.Error() + "\n\nLog file: " + logFilePath())
+			// Log only — don't show a blocking MessageBox for runtime errors
+			// (e.g. gateway unreachable). Fatal dialogs are reserved for
+			// startup failures above.
 		}
 	}
 
@@ -192,5 +194,8 @@ func setupLogFile() io.Writer {
 	if err != nil {
 		return os.Stderr
 	}
-	return io.MultiWriter(os.Stderr, f)
+	// File first: on Windows GUI subsystem (-H windowsgui), os.Stderr may
+	// be invalid/NUL.  io.MultiWriter stops on first error, so writing
+	// the file before stderr ensures logs are persisted.
+	return io.MultiWriter(f, os.Stderr)
 }

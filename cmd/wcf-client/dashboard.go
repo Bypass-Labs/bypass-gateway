@@ -31,6 +31,7 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", d.handleIndex)
 	mux.HandleFunc("/setup", d.handleSetup)
+	mux.HandleFunc("/api/health", d.handleHealth)
 	mux.HandleFunc("/api/status", d.handleStatus)
 	mux.HandleFunc("/api/mode", d.handleMode)
 	mux.HandleFunc("/api/enroll", d.handleEnroll)
@@ -75,6 +76,15 @@ func withDashCORS(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+func (d *Dashboard) handleHealth(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"status":  "ok",
+		"version": version,
+		"uptime":  int64(d.proxy.Uptime().Seconds()),
 	})
 }
 

@@ -29,6 +29,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Generate Windows version resource
+        shell: bash
+        run: |
+          VER="${VERSION#v}"
+          go install github.com/tc-hib/go-winres@latest
+          cd cmd/wcf-client
+          go-winres make --product-version="$VER" --file-version="$VER"
+
       - name: Build exe
         shell: bash
         run: |
@@ -46,8 +54,11 @@ jobs:
           choco install wixtoolset -y --no-progress
           export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
           candle.exe -dVersion="$MSI_VER" \
+            -ext WixUIExtension -ext WixUtilExtension \
             -out wcf-client.wixobj deployments/msi/wcf-client.wxs
-          light.exe -b deployments/msi -out bin/wcf-client.msi wcf-client.wixobj
+          light.exe -b deployments/msi \
+            -ext WixUIExtension -ext WixUtilExtension \
+            -out bin/wcf-client.msi wcf-client.wixobj
 
       - name: Sign with Azure Trusted Signing
         if: ${{ vars.AZURE_SIGNING_ENABLED == 'true' }}

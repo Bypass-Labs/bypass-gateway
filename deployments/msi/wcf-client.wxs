@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Build with: wixl -D Version=X.Y.Z -o wcf-client.msi wcf-client.wxs -->
-<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
 
   <Product Id="*"
            Name="WebCook Firewall Client"
@@ -12,16 +12,34 @@
     <Package InstallerVersion="200"
              Compressed="yes"
              InstallScope="perMachine"
+             Platform="x64"
              Description="WCF Client - local AI traffic proxy for policy enforcement"
-             Comments="Installs the WCF Client as a Windows service" />
+             Comments="Installs the WCF Client application" />
 
     <Media Id="1" Cabinet="wcf.cab" EmbedCab="yes" />
 
-    <!-- Install directory -->
+    <!-- Upgrade: removes older versions, blocks downgrades -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
+                  Schedule="afterInstallInitialize" />
+
+    <!-- Suppress reboot prompts -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+
+    <!-- Close running wcf-client.exe before install/upgrade/uninstall -->
+    <util:CloseApplication Id="CloseWCF"
+                           CloseMessage="yes"
+                           Target="wcf-client.exe"
+                           RebootPrompt="no" />
+
+    <!-- Installer UI (minimal dialog with license) -->
+    <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
+    <UIRef Id="WixUI_Minimal" />
+
+    <!-- Install directory: Program Files\WCF (64-bit) -->
     <Directory Id="TARGETDIR" Name="SourceDir">
-      <Directory Id="ProgramFilesFolder">
+      <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLDIR" Name="WCF">
-          <Component Id="MainExecutable" Guid="A1B2C3D4-E5F6-7890-ABCD-EF1234567890">
+          <Component Id="MainExecutable" Guid="A1B2C3D4-E5F6-7890-ABCD-EF1234567890" Win64="yes">
             <File Id="WCFClientExe"
                   Name="wcf-client.exe"
                   Source="../../bin/wcf-client.exe"
@@ -33,29 +51,24 @@
       <!-- Start Menu shortcuts -->
       <Directory Id="ProgramMenuFolder">
         <Directory Id="WCFMenuFolder" Name="WCF Client">
-          <Component Id="StartMenuShortcuts" Guid="F1E2D3C4-B5A6-9870-FEDC-BA0987654321">
+          <Component Id="StartMenuShortcuts" Guid="F1E2D3C4-B5A6-9870-FEDC-BA0987654321" Win64="yes">
             <Shortcut Id="DashboardShortcut"
                       Name="WCF Dashboard"
                       Description="Open WCF Client Dashboard"
                       Target="[INSTALLDIR]wcf-client.exe"
                       WorkingDirectory="INSTALLDIR" />
             <RemoveFolder Id="RemoveWCFMenuFolder" On="uninstall" />
-            <RegistryValue Root="HKCU" Key="Software\WCF" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+            <RegistryValue Root="HKCU" Key="Software\WCF" Name="installed"
+                           Type="integer" Value="1" KeyPath="yes" />
           </Component>
         </Directory>
       </Directory>
     </Directory>
 
-    <!-- Launch app after install -->
-    <CustomAction Id="LaunchApp"
-                  FileKey="WCFClientExe"
-                  ExeCommand=""
-                  Return="asyncNoWait" />
-    <InstallExecuteSequence>
-      <Custom Action="LaunchApp" After="InstallFinalize">NOT Installed OR REINSTALL</Custom>
-    </InstallExecuteSequence>
+    <!-- No auto-launch: Start Menu shortcut is sufficient.
+         The previous type-210 CustomAction ran under the elevated msiexec
+         context which caused UAC and session isolation issues. -->
 
-    <!-- Features -->
     <Feature Id="MainFeature" Title="WCF Client" Level="1">
       <ComponentRef Id="MainExecutable" />
       <ComponentRef Id="StartMenuShortcuts" />
