@@ -12,7 +12,7 @@
     <Package InstallerVersion="200"
              Compressed="yes"
              InstallScope="perMachine"
-             Description="WCF Client — local AI traffic proxy for policy enforcement"
+             Description="WCF Client - local AI traffic proxy for policy enforcement"
              Comments="Installs the WCF Client as a Windows service" />
 
     <Media Id="1" Cabinet="wcf.cab" EmbedCab="yes" />
