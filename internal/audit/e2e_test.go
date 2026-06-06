@@ -19,9 +19,12 @@ const (
 	e2eFallbackDSN = "postgres://aifw:09136a052558c85b18b27773b1ec080b@127.0.0.1:5432/aifw?sslmode=disable"
 )
 
-// e2ePool connects to real Postgres. Never skips.
+// e2ePool connects to real Postgres. Skips when -short is set.
 func e2ePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping e2e test in short mode")
+	}
 	dsn := os.Getenv("AIFW_TEST_DATABASE_URL")
 	if dsn == "" {
 		dsn = e2eFallbackDSN

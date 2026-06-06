@@ -46,8 +46,8 @@ jobs:
           choco install wixtoolset -y --no-progress
           export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
           candle.exe -dVersion="$MSI_VER" \
-            -out bin/wcf-client.wixobj deployments/msi/wcf-client.wxs
-          light.exe -out bin/wcf-client.msi bin/wcf-client.wixobj
+            -out wcf-client.wixobj deployments/msi/wcf-client.wxs
+          light.exe -b deployments/msi -out bin/wcf-client.msi wcf-client.wixobj
 
       - name: Sign with Azure Trusted Signing
         if: ${{ vars.AZURE_SIGNING_ENABLED == 'true' }}

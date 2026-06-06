@@ -30,6 +30,9 @@ const (
 
 func e2ePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping e2e test in short mode")
+	}
 	dsn := os.Getenv("AIFW_TEST_DATABASE_URL")
 	if dsn == "" {
 		dsn = e2eFallbackDSN
