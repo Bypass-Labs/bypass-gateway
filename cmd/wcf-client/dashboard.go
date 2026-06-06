@@ -81,8 +81,8 @@ func withDashCORS(next http.Handler) http.Handler {
 func (d *Dashboard) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	// First run: redirect to setup wizard.
-	if !d.cfg.Authenticated() && d.cfg.Mode == "" {
+	// First run: redirect to setup wizard (skip for guest mode).
+	if !d.cfg.Authenticated() && !d.cfg.IsGuest() && d.cfg.Mode == "" {
 		http.Redirect(w, r, "/setup", http.StatusFound)
 		return
 	}
@@ -143,8 +143,8 @@ func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad json")
 		return
 	}
-	if body.Mode != "selfserve" && body.Mode != "org" {
-		writeErr(w, 400, "mode must be 'selfserve' or 'org'")
+	if body.Mode != "selfserve" && body.Mode != "org" && body.Mode != "guest" {
+		writeErr(w, 400, "mode must be 'selfserve', 'org', or 'guest'")
 		return
 	}
 	d.cfg.Mode = body.Mode

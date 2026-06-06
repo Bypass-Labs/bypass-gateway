@@ -104,9 +104,14 @@ func (c *Config) IsOrg() bool {
 	return c.Mode == "org"
 }
 
+// IsGuest returns true when the client is in guest (no-account) mode.
+func (c *Config) IsGuest() bool {
+	return c.Mode == "guest"
+}
+
 // ModeChosen returns true when the user has selected a mode.
 func (c *Config) ModeChosen() bool {
-	return c.Mode == "selfserve" || c.Mode == "org"
+	return c.Mode == "selfserve" || c.Mode == "org" || c.Mode == "guest"
 }
 
 // EffectiveGateway returns the gateway URL to use for login.

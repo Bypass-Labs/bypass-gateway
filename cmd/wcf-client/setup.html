@@ -160,7 +160,14 @@
     <div class="page" id="page1">
       <div class="page-title">Choose setup mode</div>
       <div class="page-desc">How would you like to use WebCook Firewall?</div>
-      <div class="mode-grid">
+      <div class="mode-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <div class="mode-opt" id="modeGuest" onclick="pickMode('guest')">
+          <div class="mode-opt-icon" style="background:#fff3e0;color:#e65100;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+          </div>
+          <h3>Guest</h3>
+          <p>Start using the proxy right away. No account required — connect a server later.</p>
+        </div>
         <div class="mode-opt" id="modeSelfserve" onclick="pickMode('selfserve')">
           <div class="mode-opt-icon" style="background:#e1f5ee;color:#085041;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"/></svg>
@@ -227,14 +234,14 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
         <h2>Setup complete!</h2>
-        <p>WebCook Firewall is active and protecting your AI traffic.</p>
+        <p id="completeSummary">WebCook Firewall is active and protecting your AI traffic.</p>
         <div class="info-box">
           Proxy: http://localhost:8400<br>
           Dashboard: http://localhost:8401<br><br>
           To route traffic through WCF, set:<br>
           <strong>HTTPS_PROXY=http://localhost:8400</strong>
         </div>
-        <p style="font-size:12px;color:var(--text-3);">You can manage settings anytime from the dashboard.</p>
+        <p id="completeHint" style="font-size:12px;color:var(--text-3);">You can manage settings anytime from the dashboard.</p>
       </div>
     </div>
 
@@ -266,13 +273,20 @@ function esc(s) {
 function updateSteps() {
   const items = document.querySelectorAll('.step-item');
   const connectors = document.querySelectorAll('.step-connector');
+  const skipAccount = selectedMode === 'guest';
   items.forEach((el, i) => {
     el.classList.remove('active','done');
-    if (i < currentStep) el.classList.add('done');
-    else if (i === currentStep) el.classList.add('active');
+    if (skipAccount && i === 2) {
+      // Mark "Account" step as done (skipped) for guest mode.
+      el.classList.add('done');
+    } else if (i < currentStep) {
+      el.classList.add('done');
+    } else if (i === currentStep) {
+      el.classList.add('active');
+    }
   });
   connectors.forEach((el, i) => {
-    el.classList.toggle('done', i < currentStep);
+    el.classList.toggle('done', i < currentStep || (skipAccount && i === 1));
   });
 }
 
@@ -284,7 +298,7 @@ function showPage(id) {
 function updateButtons() {
   const back = document.getElementById('btnBack');
   const next = document.getElementById('btnNext');
-  back.style.display = currentStep > 0 && currentStep < 3 ? '' : 'none';
+  back.style.display = (currentStep > 0 && currentStep < 3) || (currentStep === 3 && selectedMode === 'guest') ? '' : 'none';
 
   if (currentStep === 0) {
     next.textContent = 'Next';
@@ -310,12 +324,22 @@ function render() {
   if (currentStep === 0) showPage('page0');
   else if (currentStep === 1) showPage('page1');
   else if (currentStep === 2) showPage(selectedMode === 'org' ? 'page2b' : 'page2a');
-  else if (currentStep === 3) showPage('page3');
+  else if (currentStep === 3) {
+    if (selectedMode === 'guest') {
+      document.getElementById('completeSummary').textContent = 'The proxy is running in guest mode. You can connect a server or sign in later from the dashboard.';
+      document.getElementById('completeHint').textContent = 'To enable policy enforcement, connect to a WCF server from the dashboard settings.';
+    } else {
+      document.getElementById('completeSummary').textContent = 'WebCook Firewall is active and protecting your AI traffic.';
+      document.getElementById('completeHint').textContent = 'You can manage settings anytime from the dashboard.';
+    }
+    showPage('page3');
+  }
   updateButtons();
 }
 
 function pickMode(m) {
   selectedMode = m;
+  document.getElementById('modeGuest').classList.toggle('selected', m === 'guest');
   document.getElementById('modeSelfserve').classList.toggle('selected', m === 'selfserve');
   document.getElementById('modeOrg').classList.toggle('selected', m === 'org');
   updateButtons();
@@ -326,7 +350,11 @@ async function goNext() {
     currentStep = 1;
   } else if (currentStep === 1 && selectedMode) {
     await postJSON('/api/mode', { mode: selectedMode });
-    currentStep = 2;
+    if (selectedMode === 'guest') {
+      currentStep = 3; // skip account step
+    } else {
+      currentStep = 2;
+    }
   } else if (currentStep === 2 && authenticated) {
     currentStep = 3;
     stopPoll();
@@ -339,22 +367,31 @@ async function goNext() {
 
 function goBack() {
   stopPoll();
-  if (currentStep === 2) {
-    selectedMode = '';
-    enrolled = false;
-    authenticated = false;
-    document.getElementById('modeSelfserve').classList.remove('selected');
-    document.getElementById('modeOrg').classList.remove('selected');
-    document.getElementById('selfserveMsg').innerHTML = '';
-    document.getElementById('selfserveAuthStatus').innerHTML = '';
-    document.getElementById('orgMsg').innerHTML = '';
-    document.getElementById('orgAuthSection').style.display = 'none';
-    document.getElementById('orgAuthStatus').innerHTML = '';
+  if (currentStep === 3 && selectedMode === 'guest') {
+    // Guest skipped step 2, go back to mode selection.
+    resetModeState();
+    currentStep = 1;
+  } else if (currentStep === 2) {
+    resetModeState();
     currentStep = 1;
   } else if (currentStep > 0) {
     currentStep--;
   }
   render();
+}
+
+function resetModeState() {
+  selectedMode = '';
+  enrolled = false;
+  authenticated = false;
+  document.getElementById('modeGuest').classList.remove('selected');
+  document.getElementById('modeSelfserve').classList.remove('selected');
+  document.getElementById('modeOrg').classList.remove('selected');
+  document.getElementById('selfserveMsg').innerHTML = '';
+  document.getElementById('selfserveAuthStatus').innerHTML = '';
+  document.getElementById('orgMsg').innerHTML = '';
+  document.getElementById('orgAuthSection').style.display = 'none';
+  document.getElementById('orgAuthStatus').innerHTML = '';
 }
 
 // ─── API ───
