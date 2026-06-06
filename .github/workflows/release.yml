@@ -157,8 +157,9 @@ jobs:
       - name: Flatten artifacts
         run: |
           mkdir -p release
-          cp artifacts/windows-artifacts/bin/wcf-client.exe release/wcf-client-windows-amd64.exe
-          cp artifacts/windows-artifacts/bin/wcf-client.msi release/wcf-client-windows-amd64.msi
+          # upload-artifact@v4 strips common path prefix, so bin/ is dropped
+          cp artifacts/windows-artifacts/wcf-client.exe release/wcf-client-windows-amd64.exe
+          cp artifacts/windows-artifacts/wcf-client.msi release/wcf-client-windows-amd64.msi
           cp artifacts/macos-artifacts/wcf-client-macos release/wcf-client-macos-universal
           cp artifacts/linux-artifacts/wcf-client-linux-amd64 release/wcf-client-linux-amd64
           cp artifacts/linux-artifacts/wcf-client-linux-arm64 release/wcf-client-linux-arm64
