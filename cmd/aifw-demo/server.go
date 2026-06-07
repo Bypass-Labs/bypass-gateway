@@ -265,42 +265,21 @@ func (s *demoServer) handleGetStarted(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(getStartedHTML)
 }
 
-func (s *demoServer) handleMacOSDownload(w http.ResponseWriter, r *http.Request) {
+// wcfDownloadBase returns the base URL for client downloads.
+// Prefers WCF_DOWNLOAD_BASE_URL env var; falls back to the public R2 bucket.
+func wcfDownloadBase() string {
 	if base := os.Getenv("WCF_DOWNLOAD_BASE_URL"); base != "" {
-		http.Redirect(w, r, base+"/wcf-client-macos-universal", http.StatusFound)
-		return
+		return base
 	}
-	binPath := "bin/wcf-client-macos"
-	if _, err := os.Stat(binPath); err != nil {
-		http.Error(w, "macOS binary not built yet. Run: make wcf-client-macos", 404)
-		return
-	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", "attachment; filename=wcf-client-macos")
-	http.ServeFile(w, r, binPath)
+	return "https://pub-c67920f619f145ac98ef05889207899d.r2.dev/latest"
+}
+
+func (s *demoServer) handleMacOSDownload(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, wcfDownloadBase()+"/wcf-client-macos-universal", http.StatusFound)
 }
 
 func (s *demoServer) handleMSIDownload(w http.ResponseWriter, r *http.Request) {
-	if base := os.Getenv("WCF_DOWNLOAD_BASE_URL"); base != "" {
-		http.Redirect(w, r, base+"/wcf-client-windows-amd64.msi", http.StatusFound)
-		return
-	}
-	msiPath := "bin/wcf-client.msi"
-	if _, err := os.Stat(msiPath); err == nil {
-		w.Header().Set("Content-Type", "application/x-msi")
-		w.Header().Set("Content-Disposition", "attachment; filename=wcf-client.msi")
-		http.ServeFile(w, r, msiPath)
-		return
-	}
-	// Fallback: serve the Windows .exe if MSI hasn't been built.
-	exePath := "bin/wcf-client.exe"
-	if _, err := os.Stat(exePath); err != nil {
-		http.Error(w, "Windows binary not built yet. Run: make wcf-client", 404)
-		return
-	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", "attachment; filename=wcf-client.exe")
-	http.ServeFile(w, r, exePath)
+	http.Redirect(w, r, wcfDownloadBase()+"/wcf-client-windows-amd64.msi", http.StatusFound)
 }
 
 func (s *demoServer) handleOnboarding(w http.ResponseWriter, r *http.Request) {
