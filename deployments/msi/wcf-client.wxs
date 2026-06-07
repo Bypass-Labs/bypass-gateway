@@ -22,14 +22,15 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
                   Schedule="afterInstallInitialize" />
 
-    <!-- Suppress reboot prompts -->
-    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
-
-    <!-- Close running wcf-client.exe before install/upgrade/uninstall -->
+    <!-- Close running wcf-client.exe before install/upgrade/uninstall.
+         The app is windowless (no top-level HWND), so CloseMessage alone
+         won't work. We first try /api/shutdown, then let Restart Manager
+         handle it, and TerminateProcess as the final fallback (5s). -->
     <util:CloseApplication Id="CloseWCF"
                            CloseMessage="yes"
                            Target="wcf-client.exe"
-                           RebootPrompt="no" />
+                           RebootPrompt="no"
+                           TerminateProcess="5000" />
 
     <!-- Installer UI (minimal dialog with license) -->
     <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />

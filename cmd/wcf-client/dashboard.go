@@ -20,18 +20,20 @@ var setupHTML []byte
 
 // Dashboard serves the client's local web UI on cfg.DashboardAddr.
 type Dashboard struct {
-	cfg    *Config
-	proxy  *Proxy
-	server *http.Server
+	cfg      *Config
+	proxy    *Proxy
+	server   *http.Server
+	shutdown chan struct{} // closed when /api/shutdown is called
 }
 
 // NewDashboard creates a new dashboard server.
 func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
-	d := &Dashboard{cfg: cfg, proxy: proxy}
+	d := &Dashboard{cfg: cfg, proxy: proxy, shutdown: make(chan struct{})}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", d.handleIndex)
 	mux.HandleFunc("/setup", d.handleSetup)
 	mux.HandleFunc("/api/health", d.handleHealth)
+	mux.HandleFunc("/api/shutdown", d.handleShutdown)
 	mux.HandleFunc("/api/status", d.handleStatus)
 	mux.HandleFunc("/api/mode", d.handleMode)
 	mux.HandleFunc("/api/enroll", d.handleEnroll)
@@ -77,6 +79,24 @@ func withDashCORS(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// ShutdownCh returns a channel that is closed when /api/shutdown is called.
+func (d *Dashboard) ShutdownCh() <-chan struct{} { return d.shutdown }
+
+func (d *Dashboard) handleShutdown(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	// Signal main goroutine to begin graceful shutdown.
+	select {
+	case <-d.shutdown:
+	default:
+		close(d.shutdown)
+	}
 }
 
 func (d *Dashboard) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -286,7 +306,7 @@ func (d *Dashboard) handleConnectGateway(w http.ResponseWriter, r *http.Request)
 // Tries to fetch from the configured gateway; falls back to empty.
 func (d *Dashboard) handleFirebaseConfig(w http.ResponseWriter, r *http.Request) {
 	gw := d.cfg.GatewayURL
-	if gw != "" && gw != "http://localhost:8081" {
+	if gw != "" {
 		// Try fetching from gateway.
 		client := &http.Client{Timeout: 5 * time.Second}
 		resp, err := client.Get(gw + "/api/auth/config")

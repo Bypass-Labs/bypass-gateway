@@ -144,11 +144,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // through the gateway; for others, it connects directly.
 func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
+	gwURL := p.cfg.ProxyTarget()
 
 	var targetAddr string
-	if aiHosts[host] && p.cfg.Enrolled() && p.cfg.TenantURL != "" {
+	if aiHosts[host] && gwURL != "" {
 		// Route through the gateway — strip scheme, use gateway host.
-		gwHost := hostOnly(strings.TrimPrefix(strings.TrimPrefix(p.cfg.TenantURL, "https://"), "http://"))
+		gwHost := hostOnly(strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://"))
 		port := portOf(r.Host, "443")
 		targetAddr = gwHost + ":" + port
 		p.stats.Proxied.Add(1)
@@ -193,10 +194,11 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 // it rewrites the destination and injects auth headers.
 func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
+	gwURL := p.cfg.ProxyTarget()
 
-	if aiHosts[host] && p.cfg.Enrolled() && p.cfg.TenantURL != "" {
+	if aiHosts[host] && gwURL != "" {
 		// Rewrite to gateway.
-		r.URL.Host = strings.TrimPrefix(strings.TrimPrefix(p.cfg.TenantURL, "https://"), "http://")
+		r.URL.Host = strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://")
 		r.URL.Scheme = "https"
 		r.Header.Set("X-WCF-App-ID", p.cfg.AppID)
 		if p.cfg.AuthToken != "" {

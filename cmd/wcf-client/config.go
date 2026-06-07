@@ -123,6 +123,20 @@ func (c *Config) EffectiveGateway() string {
 	return c.GatewayURL
 }
 
+// ProxyTarget returns the URL to route AI traffic through, or "" if
+// proxying is not active. In org mode this is TenantURL; in selfserve
+// mode it falls back to GatewayURL (the server the user authenticated
+// against). Guest mode returns "" until the user connects a server.
+func (c *Config) ProxyTarget() string {
+	if c.TenantURL != "" {
+		return c.TenantURL
+	}
+	if c.IsSelfServe() && c.Authenticated() {
+		return c.GatewayURL
+	}
+	return ""
+}
+
 // ApplyDefaults fills in zero-value fields with sensible defaults.
 func (c *Config) ApplyDefaults() {
 	if c.ProxyAddr == "" {
@@ -132,6 +146,6 @@ func (c *Config) ApplyDefaults() {
 		c.DashboardAddr = "localhost:8401"
 	}
 	if c.GatewayURL == "" {
-		c.GatewayURL = "http://localhost:8081"
+		c.GatewayURL = "https://gateway.webcook.app"
 	}
 }

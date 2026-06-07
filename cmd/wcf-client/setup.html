@@ -535,8 +535,8 @@ async function checkAuth() {
       window.location.href = '/';
       return;
     }
-    // Pre-fill the server URL if gateway is already configured (and not the default localhost)
-    if (s.gateway_url && s.gateway_url !== 'http://localhost:8081') {
+    // Pre-fill the server URL from current config.
+    if (s.gateway_url) {
       document.getElementById('selfserveUrl').value = s.gateway_url;
     }
     if (s.mode) {

@@ -165,12 +165,11 @@ func main() {
 	select {
 	case <-ctx.Done():
 		slog.Info("shutting_down")
+	case <-dash.ShutdownCh():
+		slog.Info("shutdown_requested_via_api")
 	case err := <-errCh:
 		if err != nil {
 			slog.Error("component_failed", "err", err)
-			// Log only — don't show a blocking MessageBox for runtime errors
-			// (e.g. gateway unreachable). Fatal dialogs are reserved for
-			// startup failures above.
 		}
 	}
 
