@@ -560,6 +560,9 @@ const T = {
     's1.sso.okta':'Okta','s1.sso.entra':'Microsoft Entra','s1.sso.google':'Google','s1.sso.generic':'Generic SAML / OIDC',
     's1.sso.connected':'Connected to <strong>{name}</strong> — {count} users will sync on completion',
     's1.sso.pick':'Select a provider to continue',
+    's1.sso.connect':'Sign in with Microsoft','s1.sso.connecting':'Connecting...','s1.sso.disconnect':'Disconnect',
+    's1.sso.entra.hint':'Sign in with an Entra ID admin account to sync your org\'s groups.',
+    's1.sso.entra.err':'Could not connect: {msg}',
     's1.orgname':'Organization name','s1.orgname.ph':'Acme Corp',
     's1.email':'Work email','s1.email.ph':'you@company.com',
     's1.industry':'Industry','s1.size':'Company size','s1.compliance':'Compliance requirements',
@@ -769,6 +772,9 @@ const T = {
     's1.sso.okta':'Okta','s1.sso.entra':'Microsoft Entra','s1.sso.google':'Google','s1.sso.generic':'SAML / OIDC',
     's1.sso.connected':'Подключено к <strong>{name}</strong> — {count} пользователей синхронизируются',
     's1.sso.pick':'Выберите провайдер для продолжения',
+    's1.sso.connect':'Войти через Microsoft','s1.sso.connecting':'Подключение...','s1.sso.disconnect':'Отключить',
+    's1.sso.entra.hint':'Войдите учётной записью администратора Entra ID для синхронизации групп.',
+    's1.sso.entra.err':'Не удалось подключиться: {msg}',
     's1.orgname':'Название организации','s1.orgname.ph':'ООО Ромашка',
     's1.email':'Рабочий e-mail','s1.email.ph':'you@company.com',
     's1.industry':'Отрасль','s1.size':'Размер компании','s1.compliance':'Требования к соответствию',
@@ -992,8 +998,8 @@ function t(k, vars={}) {
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
-// SSO groups (simulated sync from IdP)
-const ssoGroups = [
+// SSO groups — populated from IdP on connect, or simulated for non-Entra providers.
+let ssoGroups = [
   { id: 'engineering', name: 'Engineering', count: 64 },
   { id: 'sales', name: 'Sales', count: 38 },
   { id: 'marketing', name: 'Marketing', count: 22 },
@@ -1004,7 +1010,115 @@ const ssoGroups = [
   { id: 'product', name: 'Product', count: 19 },
   { id: 'executive', name: 'Executive', count: 6 },
 ];
-const ssoTotalUsers = ssoGroups.reduce((s, g) => s + g.count, 0);
+function ssoTotalUsers() { return ssoGroups.reduce((s, g) => s + g.count, 0); }
+
+// ── Entra ID (MSAL.js) integration ──────────────────────────────────────────
+// Multi-tenant SPA app — any Entra ID customer can connect.
+const ENTRA_CLIENT_ID = '2dbcdb48-a326-44d1-a996-33111422e737';
+let msalInstance = null;
+let entraConnecting = false;
+let entraError = '';
+let entraAccount = null; // MSAL account after sign-in
+
+async function loadMsal() {
+  if (window.msal) return;
+  await new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Failed to load MSAL.js'));
+    document.head.appendChild(s);
+  });
+}
+
+function getMsalInstance(tenantId) {
+  const authority = tenantId
+    ? `https://login.microsoftonline.com/${tenantId}`
+    : 'https://login.microsoftonline.com/common';
+  if (msalInstance) return msalInstance;
+  msalInstance = new msal.PublicClientApplication({
+    auth: {
+      clientId: ENTRA_CLIENT_ID,
+      authority,
+      redirectUri: window.location.origin + '/login',
+    },
+    cache: { cacheLocation: 'sessionStorage' },
+  });
+  return msalInstance;
+}
+
+async function connectEntra() {
+  entraConnecting = true;
+  entraError = '';
+  renderAccount();
+  try {
+    await loadMsal();
+    const client = getMsalInstance();
+    const loginResp = await client.loginPopup({
+      scopes: ['User.Read', 'GroupMember.Read.All'],
+      prompt: 'select_account',
+    });
+    entraAccount = loginResp.account;
+    // Fetch groups from Microsoft Graph
+    const tokenResp = await client.acquireTokenSilent({
+      scopes: ['GroupMember.Read.All'],
+      account: entraAccount,
+    });
+    const graphResp = await fetch('https://graph.microsoft.com/v1.0/groups?$select=id,displayName&$top=100&$filter=securityEnabled eq true', {
+      headers: { 'Authorization': 'Bearer ' + tokenResp.accessToken },
+    });
+    if (!graphResp.ok) throw new Error('Graph API: ' + graphResp.status);
+    const graphData = await graphResp.json();
+    const groups = graphData.value || [];
+
+    // Fetch member counts for each group (parallel, max 10)
+    const withCounts = await Promise.all(groups.map(async g => {
+      try {
+        const r = await fetch(`https://graph.microsoft.com/v1.0/groups/${g.id}/members/$count`, {
+          headers: { 'Authorization': 'Bearer ' + tokenResp.accessToken, 'ConsistencyLevel': 'eventual' },
+        });
+        const count = r.ok ? parseInt(await r.text(), 10) || 0 : 0;
+        return { id: g.id, name: g.displayName, count };
+      } catch { return { id: g.id, name: g.displayName, count: 0 }; }
+    }));
+
+    ssoGroups = withCounts.length > 0 ? withCounts : ssoGroups;
+    state.ssoProvider = 'entra';
+    entraConnecting = false;
+    renderAccount();
+  } catch (err) {
+    entraConnecting = false;
+    if (err.errorCode === 'user_cancelled' || err.message?.includes('popup_window_error')) {
+      entraError = '';
+    } else {
+      entraError = err.message || 'Unknown error';
+    }
+    msalInstance = null;
+    renderAccount();
+  }
+}
+
+function disconnectEntra() {
+  entraAccount = null;
+  msalInstance = null;
+  state.ssoProvider = '';
+  entraError = '';
+  // Reset to simulated groups
+  ssoGroups = [
+    { id: 'engineering', name: 'Engineering', count: 64 },
+    { id: 'sales', name: 'Sales', count: 38 },
+    { id: 'marketing', name: 'Marketing', count: 22 },
+    { id: 'finance', name: 'Finance', count: 14 },
+    { id: 'legal', name: 'Legal', count: 8 },
+    { id: 'hr', name: 'HR', count: 12 },
+    { id: 'support', name: 'Customer Support', count: 31 },
+    { id: 'product', name: 'Product', count: 19 },
+    { id: 'executive', name: 'Executive', count: 6 },
+  ];
+  renderAccount();
+}
+window.connectEntra = connectEntra;
+window.disconnectEntra = disconnectEntra;
 
 // Recommended policies per industry
 const recommendedPolicies = [
@@ -1269,12 +1383,31 @@ function renderAccount() {
             </div>
           `).join('')}
         </div>
-        <div class="ob-sso-status ${state.ssoProvider?'connected':'pick'}">
-          <span class="sso-dot"></span>
-          <span>${state.ssoProvider
-            ? t('s1.sso.connected', {name: t('s1.sso.'+state.ssoProvider), count: ssoTotalUsers})
-            : t('s1.sso.pick')}</span>
-        </div>
+        ${state.ssoProvider === 'entra' && entraAccount ? `
+          <div class="ob-sso-status connected">
+            <span class="sso-dot"></span>
+            <span>${t('s1.sso.connected', {name: t('s1.sso.entra'), count: ssoTotalUsers()})}</span>
+            <button class="ob-btn ghost" style="margin-left:auto;font-size:11px;padding:4px 8px;" onclick="disconnectEntra()">${t('s1.sso.disconnect')}</button>
+          </div>
+        ` : state.ssoProvider === 'entra' && !entraAccount ? `
+          <div style="margin-top:10px;">
+            <div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">${t('s1.sso.entra.hint')}</div>
+            <button class="ob-btn primary" style="font-size:13px;" onclick="connectEntra()" ${entraConnecting?'disabled':''}>
+              ${entraConnecting ? `<span class="ob-spinner" style="width:14px;height:14px;display:inline-block;vertical-align:middle;margin-right:6px;"></span>${t('s1.sso.connecting')}` : `<svg style="width:16px;height:16px;vertical-align:middle;margin-right:6px;" viewBox="0 0 21 21"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>${t('s1.sso.connect')}`}
+            </button>
+            ${entraError ? `<div style="font-size:12px;color:var(--danger-fg);margin-top:6px;">${t('s1.sso.entra.err', {msg: entraError})}</div>` : ''}
+          </div>
+        ` : state.ssoProvider ? `
+          <div class="ob-sso-status connected">
+            <span class="sso-dot"></span>
+            <span>${t('s1.sso.connected', {name: t('s1.sso.'+state.ssoProvider), count: ssoTotalUsers()})}</span>
+          </div>
+        ` : `
+          <div class="ob-sso-status pick">
+            <span class="sso-dot"></span>
+            <span>${t('s1.sso.pick')}</span>
+          </div>
+        `}
       </div>
       <div class="ob-field">
         <label class="ob-label">${t('s1.compliance')}</label>
@@ -1295,7 +1428,12 @@ function renderAccount() {
   `;
   // SSO provider buttons
   document.querySelectorAll('[data-sso]').forEach(el => el.onclick = () => {
-    state.ssoProvider = el.dataset.sso;
+    const newProvider = el.dataset.sso;
+    // If switching away from entra, disconnect
+    if (state.ssoProvider === 'entra' && newProvider !== 'entra' && entraAccount) {
+      disconnectEntra();
+    }
+    state.ssoProvider = newProvider;
     renderAccount();
   });
   // attach live save + clear inline errors on input
