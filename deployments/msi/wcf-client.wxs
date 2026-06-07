@@ -52,7 +52,7 @@
       <!-- Clean up leftover x86 install directory from old 0.1.0 builds -->
       <Directory Id="ProgramFilesFolder">
         <Directory Id="OLD_X86_DIR" Name="WCF">
-          <Component Id="CleanupOldX86" Guid="C7D8E9F0-1A2B-3C4D-5E6F-708192A3B4C5" Win64="yes">
+          <Component Id="CleanupOldX86" Guid="C7D8E9F0-1A2B-3C4D-5E6F-708192A3B4C5" Win64="no">
             <RemoveFolder Id="RemoveOldX86Dir" On="install" />
             <RegistryValue Root="HKLM" Key="Software\WCF" Name="x86cleanup"
                            Type="integer" Value="1" KeyPath="yes" />
