@@ -24,8 +24,8 @@
 
     <!-- Close running wcf-client.exe before install/upgrade/uninstall.
          The app is windowless (no top-level HWND), so CloseMessage alone
-         won't work. We first try /api/shutdown, then let Restart Manager
-         handle it, and TerminateProcess as the final fallback (5s). -->
+         won't work. Restart Manager handles it; TerminateProcess is the
+         final fallback (5s). -->
     <util:CloseApplication Id="CloseWCF"
                            CloseMessage="yes"
                            Target="wcf-client.exe"
@@ -49,6 +49,17 @@
         </Directory>
       </Directory>
 
+      <!-- Clean up leftover x86 install directory from old 0.1.0 builds -->
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="OLD_X86_DIR" Name="WCF">
+          <Component Id="CleanupOldX86" Guid="C7D8E9F0-1A2B-3C4D-5E6F-708192A3B4C5" Win64="yes">
+            <RemoveFolder Id="RemoveOldX86Dir" On="install" />
+            <RegistryValue Root="HKLM" Key="Software\WCF" Name="x86cleanup"
+                           Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+
       <!-- Start Menu shortcuts -->
       <Directory Id="ProgramMenuFolder">
         <Directory Id="WCFMenuFolder" Name="WCF Client">
@@ -66,13 +77,22 @@
       </Directory>
     </Directory>
 
-    <!-- No auto-launch: Start Menu shortcut is sufficient.
-         The previous type-210 CustomAction ran under the elevated msiexec
-         context which caused UAC and session isolation issues. -->
+    <!-- Relaunch the app after install/upgrade (impersonated = runs as
+         the logged-in user, not SYSTEM). WixShellExec calls ShellExecuteEx
+         so the process inherits the user's desktop session. -->
+    <Property Id="WixShellExecTarget" Value="[#WCFClientExe]" />
+    <CustomAction Id="LaunchApp"
+                  BinaryKey="WixCA"
+                  DllEntry="WixShellExec"
+                  Impersonate="yes" />
+    <InstallExecuteSequence>
+      <Custom Action="LaunchApp" After="InstallFinalize">NOT REMOVE~="ALL"</Custom>
+    </InstallExecuteSequence>
 
     <Feature Id="MainFeature" Title="WCF Client" Level="1">
       <ComponentRef Id="MainExecutable" />
       <ComponentRef Id="StartMenuShortcuts" />
+      <ComponentRef Id="CleanupOldX86" />
     </Feature>
 
   </Product>

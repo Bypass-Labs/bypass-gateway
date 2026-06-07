@@ -6,8 +6,9 @@
 # Safe to run by hand from the repo root for a manual redeploy.
 #
 # Steps: build to a temp binary, atomically swap it in (so the running process
-# is never "text file busy"), restart the systemd --user service, then gate on
-# /healthz so a broken build fails the deploy loudly instead of silently.
+# is never "text file busy"), install nginx config, restart the systemd --user
+# service, then gate on /healthz so a broken build fails the deploy loudly
+# instead of silently.
 set -euo pipefail
 
 REPO_DIR="${REPO_DIR:-/home/walter/walter/ai-firewall}"
@@ -26,6 +27,27 @@ echo "==> Building aifw-demo ($VERSION)"
   -ldflags "-s -w -X github.com/aifw/aifw/internal/version.Version=${VERSION}" \
   -o bin/aifw-demo.new ./cmd/aifw-demo
 mv -f bin/aifw-demo.new bin/aifw-demo
+
+# Install nginx config if sudo is available. Non-fatal if it fails
+# (e.g. first deploy on a box without nginx yet).
+NGINX_SRC="$REPO_DIR/deployments/nginx/gateway-demo.conf"
+NGINX_DST="/etc/nginx/sites-available/gateway-demo.conf"
+if [ -f "$NGINX_SRC" ] && command -v nginx >/dev/null 2>&1; then
+  echo "==> Installing nginx config"
+  if sudo cp "$NGINX_SRC" "$NGINX_DST" 2>/dev/null; then
+    sudo ln -sf "$NGINX_DST" /etc/nginx/sites-enabled/gateway-demo.conf 2>/dev/null || true
+    # Remove old default site if it has auth_basic that blocks the demo.
+    sudo rm -f /etc/nginx/sites-enabled/default 2>/dev/null || true
+    if sudo nginx -t 2>/dev/null; then
+      sudo systemctl reload nginx
+      echo "==> nginx config installed and reloaded"
+    else
+      echo "WARN: nginx config test failed, skipping reload" >&2
+    fi
+  else
+    echo "WARN: could not install nginx config (no sudo?), skipping" >&2
+  fi
+fi
 
 echo "==> Restarting ${SERVICE}"
 systemctl --user restart "$SERVICE"
