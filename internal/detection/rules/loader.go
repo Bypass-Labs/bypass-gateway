@@ -166,10 +166,10 @@ func parseSeverity(s string) (Severity, error) {
 
 // perfGuardBudget is the ceiling for a single FindIndex against a
 // pathological input. RE2 is guaranteed O(n) so the budget only exists
-// to catch pattern-length-sensitive regressions. We use 250ms so that
-// tests running under `-race` (which imposes a ~10x slowdown on regex
-// evaluation) do not false-positive the guard.
-const perfGuardBudget = 250 * time.Millisecond
+// to catch pattern-length-sensitive regressions. We use 500ms because
+// the race detector (~10x slowdown) on small CI runners can push
+// case-insensitive Unicode patterns past 250ms on 50k inputs.
+const perfGuardBudget = 500 * time.Millisecond
 
 // perfGuard runs the compiled regex against three pathological inputs
 // and fails if any FindIndex call exceeds perfGuardBudget.
