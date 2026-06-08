@@ -45,20 +45,25 @@ if [ -f "$NGINX_SRC" ] && command -v nginx >/dev/null 2>&1; then
   echo "==> Installing nginx config"
   if sudo cp "$NGINX_SRC" "$NGINX_DST" 2>/dev/null; then
     sudo ln -sf "$NGINX_DST" /etc/nginx/sites-enabled/gateway-demo.conf 2>/dev/null || true
-    # Remove any conflicting configs that could shadow our server block.
-    sudo rm -f /etc/nginx/sites-enabled/default 2>/dev/null || true
-    # Remove stale conf.d entries that may have their own server block
-    # for gateway.webcook.app (e.g. certbot auto-generated ones).
-    for f in /etc/nginx/conf.d/*gateway* /etc/nginx/sites-enabled/*gateway*; do
-      [ -f "$f" ] && [ "$f" != "/etc/nginx/sites-enabled/gateway-demo.conf" ] && sudo rm -f "$f" 2>/dev/null || true
+    # Remove ALL other enabled sites that could shadow our server block.
+    # Our config is the only one this server needs.
+    for f in /etc/nginx/sites-enabled/*; do
+      [ -f "$f" ] && [ "$(basename "$f")" != "gateway-demo.conf" ] && sudo rm -f "$f" 2>/dev/null && echo "   removed conflicting: $f" || true
     done
-    if sudo nginx -t 2>/dev/null; then
+    # Also clean up conf.d entries with server blocks (e.g. certbot auto-generated).
+    for f in /etc/nginx/conf.d/*.conf; do
+      if [ -f "$f" ] && sudo grep -q "server_name" "$f" 2>/dev/null; then
+        sudo rm -f "$f" 2>/dev/null && echo "   removed conflicting conf.d: $f" || true
+      fi
+    done
+    # Log what's left for debugging.
+    echo "   enabled sites: $(ls /etc/nginx/sites-enabled/ 2>/dev/null || echo none)"
+    echo "   conf.d: $(ls /etc/nginx/conf.d/ 2>/dev/null || echo none)"
+    if sudo nginx -t 2>&1; then
       sudo systemctl reload nginx
       echo "==> nginx config installed and reloaded"
     else
-      echo "WARN: nginx config test failed — dumping error:" >&2
-      sudo nginx -t 2>&1 || true
-      echo "WARN: skipping reload" >&2
+      echo "WARN: nginx config test failed, skipping reload" >&2
     fi
   else
     echo "WARN: could not install nginx config (no sudo?), skipping" >&2
