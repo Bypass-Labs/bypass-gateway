@@ -387,14 +387,13 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 		req.RequestURI = ""
 
-		// Capture request body (capped).
+		// Capture request body (read fully, store truncated).
 		var reqBodyStr, model string
 		if req.Body != nil && req.Method != http.MethodGet {
-			reqBytes, _ := io.ReadAll(io.LimitReader(req.Body, maxBodyCapture))
+			reqBytes, _ := io.ReadAll(req.Body)
 			req.Body.Close()
-			reqBodyStr = string(reqBytes)
+			reqBodyStr = truncateStr(string(reqBytes), maxBodyCapture)
 			req.Body = io.NopCloser(bytes.NewReader(reqBytes))
-			// Extract model from JSON.
 			model = extractModel(reqBytes)
 		}
 

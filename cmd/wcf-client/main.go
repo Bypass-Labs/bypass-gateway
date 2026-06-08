@@ -124,6 +124,19 @@ func main() {
 		}
 	}
 
+	// Auto-set system proxy so apps route through WCF.
+	if !isSystemProxySet(cfg.ProxyAddr) {
+		var caCertPath string
+		if ca != nil {
+			caCertPath = ca.CertPath()
+		}
+		if err := setSystemProxy(cfg.ProxyAddr, caCertPath); err != nil {
+			slog.Warn("auto_proxy_setup_failed", "err", err)
+		} else {
+			slog.Info("auto_proxy_enabled", "addr", cfg.ProxyAddr)
+		}
+	}
+
 	// Start proxy and dashboard.
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()

@@ -41,6 +41,15 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 		}
 	}
 
+	// Auto-set system proxy.
+	if !isSystemProxySet(cfg.ProxyAddr) {
+		var caCertPath string
+		if ca != nil {
+			caCertPath = ca.CertPath()
+		}
+		_ = setSystemProxy(cfg.ProxyAddr, caCertPath)
+	}
+
 	proxy := NewProxy(cfg, ca)
 	dash := NewDashboard(cfg, proxy)
 
