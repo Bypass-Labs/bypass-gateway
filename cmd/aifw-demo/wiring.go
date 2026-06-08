@@ -72,6 +72,11 @@ type demoRuntime struct {
 	// AI-guided setup — optional, requires Anthropic key.
 	setupMgr     *setup.ConversationManager
 	setupHandler *setup.Handler
+
+	// Org provisioning — dynamic tenant creation + client enrollment.
+	orgRegistry  *OrgRegistry
+	orgSigner    *OrgTokenSigner
+	refreshStore *RefreshStore
 }
 
 // Mode returns the current upstream mode (scripted | live). Safe for
@@ -405,6 +410,12 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		setupHandler = setup.NewHandler(setupMgr, applyFn, logger.With("component", "setup"))
 	}
 
+	// Org provisioning — token signer + registries.
+	orgSigner, err := NewOrgTokenSigner()
+	if err != nil {
+		return nil, fmt.Errorf("org token signer: %w", err)
+	}
+
 	return &demoRuntime{
 		cat:          cat,
 		pe:           pe,
@@ -428,6 +439,9 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		gdprHandler:  gdprH,
 		setupMgr:     setupMgr,
 		setupHandler: setupHandler,
+		orgRegistry:  NewOrgRegistry(),
+		orgSigner:    orgSigner,
+		refreshStore: NewRefreshStore(),
 	}, nil
 }
 

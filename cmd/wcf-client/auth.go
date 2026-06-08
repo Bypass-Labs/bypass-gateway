@@ -16,10 +16,13 @@ import (
 
 // enrollResponse is the gateway's response to POST /api/client/enroll.
 type enrollResponse struct {
-	OK        bool   `json:"ok"`
-	Error     string `json:"error,omitempty"`
-	ProjectID string `json:"project_id,omitempty"`
-	APIKey    string `json:"api_key,omitempty"`
+	OK           bool   `json:"ok"`
+	Error        string `json:"error,omitempty"`
+	ProjectID    string `json:"project_id,omitempty"`
+	APIKey       string `json:"api_key,omitempty"`
+	AuthToken    string `json:"auth_token,omitempty"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+	Email        string `json:"email,omitempty"`
 }
 
 // tokenResponse is the gateway's response to POST /api/client/token.
@@ -30,10 +33,31 @@ type tokenResponse struct {
 	Error        string `json:"error,omitempty"`
 }
 
-// Enroll validates the App ID against the gateway. Returns nil on success.
+// enrollRequest is the payload sent to POST /api/client/enroll.
+type enrollRequest struct {
+	AppID  string     `json:"app_id"`
+	Device DeviceInfo `json:"device"`
+}
+
+// Enroll validates the App ID against the gateway and receives auth tokens.
+// The App ID + device info IS the authentication — no separate browser
+// login is needed. The server derives the employee identity from device info.
 func Enroll(cfg *Config) error {
+	device := CollectDeviceInfo()
+	slog.Info("device_info",
+		"hostname", device.Hostname,
+		"os", device.OS,
+		"os_version", device.OSVersion,
+		"username", device.Username,
+		"domain", device.Domain,
+		"entra_joined", device.EntraJoined,
+		"upn", device.UPN)
+
 	url := strings.TrimRight(cfg.TenantURL, "/") + "/api/client/enroll"
-	body, _ := json.Marshal(map[string]string{"app_id": cfg.AppID})
+	body, _ := json.Marshal(enrollRequest{
+		AppID:  cfg.AppID,
+		Device: device,
+	})
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("enroll request: %w", err)
@@ -55,7 +79,18 @@ func Enroll(cfg *Config) error {
 	if !result.OK {
 		return fmt.Errorf("enroll rejected: %s", result.Error)
 	}
-	slog.Info("enrolled", "tenant", cfg.TenantURL)
+
+	// Store auth tokens from enrollment — no separate login step needed.
+	if result.AuthToken != "" {
+		cfg.AuthToken = result.AuthToken
+		cfg.RefreshToken = result.RefreshToken
+		cfg.Email = result.Email
+	}
+
+	slog.Info("enrolled",
+		"tenant", cfg.TenantURL,
+		"email", result.Email,
+		"authenticated", result.AuthToken != "")
 	return nil
 }
 

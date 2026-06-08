@@ -186,6 +186,13 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/admin/catalog", s.handleAdminCatalog)
 	mux.HandleFunc("/api/admin/ai-suggest", s.handleAdminAISuggest)
 	mux.HandleFunc("/api/admin/opa-policy", s.handleAdminOPAPolicy)
+	// Org provisioning + client enrollment routes.
+	mux.HandleFunc("/api/org/provision", s.handleOrgProvision)
+	mux.HandleFunc("/api/org/auth-method", s.handleOrgAuthMethod)
+	mux.HandleFunc("/api/org/jwks", s.handleOrgJWKS)
+	mux.HandleFunc("/api/client/enroll", s.handleClientEnroll)
+	mux.HandleFunc("/api/client/token", s.handleClientToken)
+	mux.HandleFunc("/api/client/refresh", s.handleClientRefresh)
 	// Compliance dashboard routes (nil-safe: only mounted when DB is available).
 	if rt.dashHandler != nil {
 		rt.dashHandler.RegisterRoutes(mux)

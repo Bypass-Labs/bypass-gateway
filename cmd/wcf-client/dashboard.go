@@ -207,6 +207,8 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	d.cfg.TenantURL = body.TenantURL
 	d.cfg.AppID = body.AppID
 
+	// Enroll gathers device info, sends it to the server, and receives
+	// auth + refresh tokens. No separate browser login step is needed.
 	if err := Enroll(d.cfg); err != nil {
 		writeErr(w, 502, err.Error())
 		return
@@ -216,7 +218,11 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	json.NewEncoder(w).Encode(map[string]any{
+		"ok":            true,
+		"authenticated": d.cfg.Authenticated(),
+		"email":         d.cfg.Email,
+	})
 }
 
 // handleLogin triggers org-mode login via the gateway.

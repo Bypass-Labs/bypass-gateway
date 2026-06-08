@@ -3,12 +3,14 @@ package tenant
 import (
 	"context"
 	"fmt"
+	"sync"
 )
 
-// MemoryStore is an immutable in-memory implementation of Store.
-// It is constructed once from a slice of tenants and is read-only thereafter
-// (cold load; hot reload is deferred to a later slice).
+// MemoryStore is a thread-safe in-memory implementation of Store.
+// It is constructed from a slice of tenants and supports dynamic
+// insertion/replacement via Upsert.
 type MemoryStore struct {
+	mu       sync.RWMutex
 	byID     map[string]*Tenant
 	byIssuer map[string][]*Tenant
 	all      []*Tenant
@@ -46,6 +48,8 @@ func (s *MemoryStore) Get(ctx context.Context, tenantID string) (*Tenant, error)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	t, ok := s.byID[tenantID]
 	if !ok {
 		return nil, ErrTenantNotFound
@@ -58,6 +62,8 @@ func (s *MemoryStore) List(ctx context.Context) ([]*Tenant, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	out := make([]*Tenant, len(s.all))
 	copy(out, s.all)
 	return out, nil
@@ -68,6 +74,8 @@ func (s *MemoryStore) ByIssuer(ctx context.Context, iss string) ([]*Tenant, erro
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	got := s.byIssuer[iss]
 	if len(got) == 0 {
 		return nil, nil
@@ -75,4 +83,55 @@ func (s *MemoryStore) ByIssuer(ctx context.Context, iss string) ([]*Tenant, erro
 	out := make([]*Tenant, len(got))
 	copy(out, got)
 	return out, nil
+}
+
+// Upsert validates the tenant and inserts or replaces it in the store.
+// If a tenant with the same ID already exists, its old issuer index
+// entries are removed before the new ones are added.
+func (s *MemoryStore) Upsert(t *Tenant) error {
+	if t == nil {
+		return fmt.Errorf("%w: nil tenant", ErrInvalidTenant)
+	}
+	if err := t.Validate(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Remove old issuer entries if replacing.
+	if old, exists := s.byID[t.ID]; exists {
+		for _, iss := range old.Issuers {
+			s.removeIssuerLocked(iss, old.ID)
+		}
+		// Replace in all slice.
+		for i, a := range s.all {
+			if a.ID == t.ID {
+				s.all[i] = t
+				break
+			}
+		}
+	} else {
+		s.all = append(s.all, t)
+	}
+
+	s.byID[t.ID] = t
+	for _, iss := range t.Issuers {
+		s.byIssuer[iss] = append(s.byIssuer[iss], t)
+	}
+	return nil
+}
+
+// removeIssuerLocked removes the tenant with the given ID from the issuer
+// index entry for iss. Must be called with s.mu held.
+func (s *MemoryStore) removeIssuerLocked(iss, tenantID string) {
+	ts := s.byIssuer[iss]
+	for i, t := range ts {
+		if t.ID == tenantID {
+			s.byIssuer[iss] = append(ts[:i], ts[i+1:]...)
+			break
+		}
+	}
+	if len(s.byIssuer[iss]) == 0 {
+		delete(s.byIssuer, iss)
+	}
 }

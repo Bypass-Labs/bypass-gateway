@@ -747,6 +747,17 @@ const T = {
     'claude.title':'Setup assistant','claude.switch':'Full chat mode',
     'claude.ph':'Ask about configuration…','claude.send':'Send','claude.fab':'Ask Claude',
     'claude.welcome':'Hi! I\'m your WebCook Firewall setup assistant. I can help you configure rules, write OPA policies, choose the right enforcement mode, and answer any questions about the gateway. What would you like to know?',
+    'prov.title':'Organization provisioned','prov.sub':'Your WebCook Firewall tenant is ready. Share the credentials below with your employees.',
+    'prov.tenantUrl':'Tenant URL','prov.appId':'App ID (secret)',
+    'prov.copy':'Copy','prov.copied':'Copied!',
+    'prov.instructions':'Your employees need to:',
+    'prov.step1':'Install the WCF Client from the Downloads page',
+    'prov.step2':'Open the WCF dashboard (localhost:8401)',
+    'prov.step3':'Select "Organization" mode, enter the Tenant URL and App ID above',
+    'prov.step4':'Sign in with their Microsoft account',
+    'prov.dashboard':'Go to dashboard',
+    'prov.error':'Failed to provision organization',
+    'prov.provisioning':'Setting up your organization...',
   },
   ru: {
     'nav.title':'Настройка WebCook Firewall','nav.exit':'Выйти',
@@ -959,6 +970,17 @@ const T = {
     'claude.title':'Ассистент по настройке','claude.switch':'Полный чат',
     'claude.ph':'Спросите о конфигурации…','claude.send':'Отправить','claude.fab':'Спросить Claude',
     'claude.welcome':'Привет! Я ваш ассистент по настройке WebCook Firewall. Помогу настроить правила, написать OPA-политики и ответить на вопросы о шлюзе. Чем могу помочь?',
+    'prov.title':'Организация создана','prov.sub':'Ваш тенант WebCook Firewall готов. Передайте учётные данные сотрудникам.',
+    'prov.tenantUrl':'URL тенанта','prov.appId':'App ID (секрет)',
+    'prov.copy':'Копировать','prov.copied':'Скопировано!',
+    'prov.instructions':'Сотрудники должны:',
+    'prov.step1':'Установить WCF Client со страницы загрузок',
+    'prov.step2':'Открыть панель WCF (localhost:8401)',
+    'prov.step3':'Выбрать режим «Организация», ввести URL тенанта и App ID',
+    'prov.step4':'Войти через учётную запись Microsoft',
+    'prov.dashboard':'Открыть панель',
+    'prov.error':'Не удалось создать организацию',
+    'prov.provisioning':'Настройка вашей организации...',
   }
 };
 
@@ -1120,6 +1142,93 @@ function disconnectEntra() {
 window.connectEntra = connectEntra;
 window.disconnectEntra = disconnectEntra;
 
+// Org provisioning for Entra ID
+async function provisionEntraOrg(tenantSlug) {
+  const body = document.getElementById('obBody');
+  body.innerHTML = `<div style="text-align:center;padding:40px 0;">
+    <span class="ob-spinner" style="width:32px;height:32px;display:inline-block;"></span>
+    <p style="margin-top:16px;color:var(--text-2);">${t('prov.provisioning')}</p>
+  </div>`;
+  document.getElementById('obNext').style.display = 'none';
+  document.getElementById('obBack').style.display = 'none';
+
+  try {
+    const res = await fetch('/api/org/provision', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        tenant_slug: tenantSlug,
+        admin_email: entraAccount.username || entraAccount.name || '',
+        sso_provider: 'entra',
+        entra_tenant_id: entraAccount.tenantId || '',
+        groups: ssoGroups.map(g => ({id: g.id, name: g.name, count: g.count})),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'Unknown error');
+    }
+    renderProvisionSuccess(data.tenant_url, data.app_id, tenantSlug);
+  } catch (err) {
+    body.innerHTML = `<div style="text-align:center;padding:40px 0;">
+      <div style="color:var(--danger-fg);font-size:14px;margin-bottom:12px;">${t('prov.error')}</div>
+      <div style="font-size:12px;color:var(--text-2);">${err.message}</div>
+    </div>`;
+    document.getElementById('obBack').style.display = '';
+  }
+}
+
+function renderProvisionSuccess(tenantUrl, appId, tenantSlug) {
+  const body = document.getElementById('obBody');
+  body.innerHTML = `
+    <div style="max-width:520px;margin:0 auto;">
+      <div style="text-align:center;margin-bottom:24px;">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--ok-fg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+        <h2 style="margin:12px 0 4px;font-size:20px;">${t('prov.title')}</h2>
+        <p style="color:var(--text-2);font-size:13px;">${t('prov.sub')}</p>
+      </div>
+
+      <div class="prov-cred" style="background:var(--bg-2);border-radius:8px;padding:16px;margin-bottom:12px;">
+        <div style="font-size:11px;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">${t('prov.tenantUrl')}</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <code style="flex:1;font-size:13px;word-break:break-all;">${tenantUrl}</code>
+          <button class="ob-btn ghost" style="font-size:11px;padding:4px 8px;white-space:nowrap;" onclick="copyProv(this,'${tenantUrl}')">${t('prov.copy')}</button>
+        </div>
+      </div>
+      <div class="prov-cred" style="background:var(--bg-2);border-radius:8px;padding:16px;margin-bottom:20px;">
+        <div style="font-size:11px;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">${t('prov.appId')}</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <code style="flex:1;font-size:13px;word-break:break-all;font-weight:600;">${appId}</code>
+          <button class="ob-btn ghost" style="font-size:11px;padding:4px 8px;white-space:nowrap;" onclick="copyProv(this,'${appId}')">${t('prov.copy')}</button>
+        </div>
+      </div>
+
+      <div style="font-size:13px;margin-bottom:16px;">
+        <div style="font-weight:600;margin-bottom:8px;">${t('prov.instructions')}</div>
+        <ol style="margin:0;padding-left:20px;color:var(--text-2);line-height:1.7;">
+          <li>${t('prov.step1')}</li>
+          <li>${t('prov.step2')}</li>
+          <li>${t('prov.step3')}</li>
+          <li>${t('prov.step4')}</li>
+        </ol>
+      </div>
+
+      <button class="ob-btn primary" style="width:100%;font-size:14px;padding:10px;" onclick="window.location.href='/app?tenant=${encodeURIComponent(tenantSlug)}&new=1'">${t('prov.dashboard')}</button>
+    </div>
+  `;
+}
+
+function copyProv(btn, text) {
+  navigator.clipboard.writeText(text).then(() => {
+    const orig = btn.textContent;
+    btn.textContent = t('prov.copied');
+    setTimeout(() => btn.textContent = orig, 1500);
+  });
+}
+window.copyProv = copyProv;
+
 // Recommended policies per industry
 const recommendedPolicies = [
   {
@@ -1272,6 +1381,13 @@ document.getElementById('obNext').onclick = async () => {
       try { await applySetup(state.setupConversationId); } catch(_) { /* best-effort */ }
     }
     const tenantSlug = (state.orgName || '').replace(/\s+/g, '-').toLowerCase() || 'new';
+
+    // For Entra ID orgs: provision tenant and show credentials
+    if (state.ssoProvider === 'entra' && entraAccount && !isDemo) {
+      await provisionEntraOrg(tenantSlug);
+      return;
+    }
+
     const dest = '/app?tenant=' + encodeURIComponent(tenantSlug) + '&new=1' + (isDemo ? '&mode=demo' : '');
     window.location.href = dest;
     return;
