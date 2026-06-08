@@ -13,10 +13,6 @@ concurrency:
 permissions:
   contents: write
 
-env:
-  # For tag pushes: "v1.0.5". For branch pushes: use short sha as version.
-  VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('0.0.0-dev+{0}', github.sha) }}
-
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -32,14 +28,29 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
+      - name: Compute version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            BUILD_NUM=$(git rev-list --count HEAD)
+            VER="0.1.${BUILD_NUM}"
+          fi
+          echo "VER=$VER" >> "$GITHUB_OUTPUT"
+          echo "Version: $VER"
+
       - name: Generate Windows version resource
         shell: bash
         run: |
-          VER="${VERSION#v}"
+          VER="${{ steps.ver.outputs.VER }}"
           go install github.com/tc-hib/go-winres@latest
           cd cmd/wcf-client
           go-winres make --product-version="$VER" --file-version="$VER"
@@ -47,7 +58,7 @@ jobs:
       - name: Build exe
         shell: bash
         run: |
-          VER="${VERSION#v}"
+          VER="${{ steps.ver.outputs.VER }}"
           mkdir -p bin
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
             -ldflags "-s -w -H windowsgui -X main.version=$VER" \
@@ -56,11 +67,10 @@ jobs:
       - name: Build MSI
         shell: bash
         run: |
-          VER="${VERSION#v}"
-          MSI_VER=$(echo "$VER" | grep -oP '^\d+\.\d+\.\d+' || echo "1.0.0")
+          VER="${{ steps.ver.outputs.VER }}"
           choco install wixtoolset -y --no-progress
           export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
-          candle.exe -dVersion="$MSI_VER" \
+          candle.exe -dVersion="$VER" \
             -ext WixUIExtension -ext WixUtilExtension \
             -out wcf-client.wixobj deployments/msi/wcf-client.wxs
           light.exe -b deployments/msi \
@@ -95,13 +105,27 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
+      - name: Compute version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            BUILD_NUM=$(git rev-list --count HEAD)
+            VER="0.1.${BUILD_NUM}"
+          fi
+          echo "VER=$VER" >> "$GITHUB_OUTPUT"
+          echo "Version: $VER"
+
       - name: Build universal binary
         run: |
-          VER="${VERSION#v}"
+          VER="${{ steps.ver.outputs.VER }}"
           GOARCH=arm64 go build -trimpath \
             -ldflags "-s -w -X main.version=$VER" \
             -o wcf-client-darwin-arm64 ./cmd/wcf-client
@@ -143,13 +167,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
+      - name: Compute version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            BUILD_NUM=$(git rev-list --count HEAD)
+            VER="0.1.${BUILD_NUM}"
+          fi
+          echo "VER=$VER" >> "$GITHUB_OUTPUT"
+          echo "Version: $VER"
+
       - name: Build
         run: |
-          VER="${VERSION#v}"
+          VER="${{ steps.ver.outputs.VER }}"
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
             -ldflags "-s -w -X main.version=$VER" \
             -o wcf-client-linux-amd64 ./cmd/wcf-client
@@ -168,6 +206,25 @@ jobs:
     runs-on: ubuntu-latest
     needs: [build-windows, build-macos, build-linux]
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            TAG="$GITHUB_REF_NAME"
+          else
+            BUILD_NUM=$(git rev-list --count HEAD)
+            VER="0.1.${BUILD_NUM}"
+            TAG=""
+          fi
+          echo "VER=$VER" >> "$GITHUB_OUTPUT"
+          echo "TAG=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Version: $VER (tag: ${TAG:-none})"
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -175,7 +232,6 @@ jobs:
       - name: Flatten artifacts
         run: |
           mkdir -p release
-          # upload-artifact@v4 strips common path prefix, so bin/ is dropped
           cp artifacts/windows-artifacts/wcf-client.exe release/wcf-client-windows-amd64.exe
           cp artifacts/windows-artifacts/wcf-client.msi release/wcf-client-windows-amd64.msi
           cp artifacts/macos-artifacts/wcf-client-macos release/wcf-client-macos-universal
@@ -194,19 +250,18 @@ jobs:
           AWS_DEFAULT_REGION: auto
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
         run: |
-          VER="${VERSION#v}"
+          VER="${{ steps.ver.outputs.VER }}"
+          TAG="${{ steps.ver.outputs.TAG }}"
           ENDPOINT="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
           BUCKET="wcf-releases"
           for file in release/*; do
             name=$(basename "$file")
-            # Always upload to latest/ so main-branch builds update the download links.
             aws s3 cp "$file" "s3://${BUCKET}/latest/${name}" --endpoint-url "$ENDPOINT"
           done
-          # Versioned copy only for tag releases.
-          if [[ "$VERSION" == v* ]]; then
+          if [[ -n "$TAG" ]]; then
             for file in release/*; do
               name=$(basename "$file")
-              aws s3 cp "$file" "s3://${BUCKET}/v${VER}/${name}" --endpoint-url "$ENDPOINT"
+              aws s3 cp "$file" "s3://${BUCKET}/${TAG}/${name}" --endpoint-url "$ENDPOINT"
             done
           fi
 
@@ -215,8 +270,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$VERSION" \
+          gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "$VERSION" \
+            --title "$GITHUB_REF_NAME" \
             --generate-notes \
             release/*
