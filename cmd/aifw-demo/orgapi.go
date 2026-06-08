@@ -399,7 +399,7 @@ func tenantURL(r *http.Request) string {
 
 // extractEmail gets the email from JWT claims, trying multiple claim names.
 func extractEmail(claims map[string]any) string {
-	for _, key := range []string{"preferred_username", "email", "upn"} {
+	for _, key := range []string{"preferred_username", "email", "upn", "sub"} {
 		if v, ok := claims[key].(string); ok && v != "" {
 			return v
 		}

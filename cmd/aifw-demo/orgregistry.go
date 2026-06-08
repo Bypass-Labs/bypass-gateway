@@ -154,6 +154,7 @@ func (s *OrgTokenSigner) Sign(sub, tenantID string, roles []string) (string, err
 	claims := jwtv5.MapClaims{
 		"iss":   "wcf-gateway",
 		"sub":   sub,
+		"email": sub,
 		"aud":   "aifw://" + tenantID,
 		"roles": roles,
 		"iat":   now.Unix(),
