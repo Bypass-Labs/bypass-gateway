@@ -41,20 +41,35 @@ func main() {
 	}
 }
 
-// loadEnvFile looks for .env.demo in the current directory or up to two
-// parent directories and sets any variables that aren't already in the
-// environment. This keeps the deploy simple — no wrapper script needed.
+// loadEnvFile looks for .env.demo relative to the binary location and
+// the current directory (up to two parent dirs each) and sets any
+// variables that aren't already in the environment.
 func loadEnvFile() {
 	name := ".env.demo"
-	dir, _ := os.Getwd()
+
+	// Build search roots: binary dir first, then cwd.
+	var roots []string
+	if exe, err := os.Executable(); err == nil {
+		roots = append(roots, filepath.Dir(exe))
+	}
+	if cwd, err := os.Getwd(); err == nil {
+		roots = append(roots, cwd)
+	}
+
 	var path string
-	for range 3 { // cwd, parent, grandparent
-		candidate := filepath.Join(dir, name)
-		if _, err := os.Stat(candidate); err == nil {
-			path = candidate
+	for _, root := range roots {
+		dir := root
+		for range 3 { // dir, parent, grandparent
+			candidate := filepath.Join(dir, name)
+			if _, err := os.Stat(candidate); err == nil {
+				path = candidate
+				break
+			}
+			dir = filepath.Dir(dir)
+		}
+		if path != "" {
 			break
 		}
-		dir = filepath.Dir(dir)
 	}
 	if path == "" {
 		return
