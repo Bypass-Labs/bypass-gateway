@@ -455,7 +455,7 @@ if (appId) {
 
         // Load MSAL.js
         const script = document.createElement('script');
-        script.src = 'https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js';
+        script.src = 'https://cdn.jsdelivr.net/npm/@azure/msal-browser@4.12.0/lib/msal-browser.min.js';
         script.onload = () => {
           window._msalConfig = {
             clientId: data.entra_client_id,
@@ -482,6 +482,7 @@ window.signInWithMsal = async function() {
     },
     cache: { cacheLocation: 'sessionStorage' },
   });
+  await msalApp.initialize();
 
   try {
     const loginResp = await msalApp.loginPopup({
