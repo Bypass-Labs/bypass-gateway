@@ -213,14 +213,20 @@ try {
 let app, auth, googleProvider;
 let isSignUp = false;
 let firebaseReady = false;
+let firebaseInitError = initializeApp ? null : 'Firebase SDK failed to load from CDN';
 
 if (initializeApp) {
   try {
     const res = await fetch('/api/auth/config');
-    if (!res.ok) throw new Error('auth/config returned HTTP ' + res.status);
+    if (!res.ok) throw new Error('/api/auth/config returned HTTP ' + res.status + ' — server may require authentication for this endpoint');
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      const body = await res.text();
+      throw new Error('/api/auth/config returned non-JSON (got ' + ct + '): ' + body.substring(0, 200));
+    }
     const firebaseConfig = await res.json();
     if (!firebaseConfig.apiKey || firebaseConfig.apiKey === '') {
-      throw new Error('Firebase API key not configured on server');
+      throw new Error('Firebase API key is empty — FIREBASE_API_KEY env var not set on server');
     }
     app = initializeApp(firebaseConfig);
     auth = getAuth(app);
@@ -244,10 +250,15 @@ if (initializeApp) {
       }
     });
   } catch (e) {
+    firebaseInitError = e.message;
     console.error('Firebase init failed:', e);
-    const el = document.getElementById('loginError');
-    if (el) { el.textContent = 'Auth init failed: ' + e.message; el.classList.add('show'); }
   }
+}
+
+// Show init error immediately on page load
+if (firebaseInitError) {
+  const el = document.getElementById('loginError');
+  if (el) { el.textContent = firebaseInitError; el.classList.add('show'); }
 }
 
 function showError(msg) {
@@ -282,7 +293,7 @@ function firebaseErrorMessage(code) {
 
 window.handleEmailAuth = async function(e) {
   e.preventDefault();
-  if (!firebaseReady) { showError('Firebase auth failed to initialize. Check browser console for details.'); return; }
+  if (!firebaseReady) { showError(firebaseInitError || 'Firebase auth not initialized'); return; }
   hideError();
   setLoading(true);
   const email = document.getElementById('loginEmail').value.trim();
@@ -301,7 +312,7 @@ window.handleEmailAuth = async function(e) {
 };
 
 window.signInWithGoogle = async function() {
-  if (!firebaseReady) { showError('Firebase auth failed to initialize. Check browser console for details.'); return; }
+  if (!firebaseReady) { showError(firebaseInitError || 'Firebase auth not initialized'); return; }
   hideError();
   setLoading(true);
   try {
