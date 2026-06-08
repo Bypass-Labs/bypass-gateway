@@ -100,6 +100,15 @@
   .success-wrap h2 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
   .success-wrap p { font-size: 13px; color: var(--text-2); max-width: 380px; margin: 0 auto 16px; }
   .info-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 12px 16px; text-align: left; font-size: 12px; font-family: var(--mono); margin: 12px 0; line-height: 1.7; color: var(--text-2); }
+  .next-steps { text-align: left; margin: 16px 0 0; }
+  .next-step { display: flex; gap: 12px; padding: 12px 0; border-bottom: 0.5px solid var(--border); }
+  .next-step:last-child { border-bottom: none; }
+  .next-step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); border: 0.5px solid var(--border-2); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--text-2); flex-shrink: 0; margin-top: 1px; }
+  .next-step-title { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .next-step-desc { font-size: 12px; color: var(--text-2); line-height: 1.5; }
+  .next-step-code { display: block; margin-top: 6px; padding: 8px 12px; background: var(--surface-2); border: 0.5px solid var(--border); border-radius: 6px; font-family: var(--mono); font-size: 12px; color: var(--text); cursor: pointer; user-select: all; transition: background .15s; }
+  .next-step-code:hover { background: var(--surface-3); }
+  .next-step-code.copied { background: var(--success-bg); }
 
   /* Messages */
   .msg { font-size: 12px; margin-top: 10px; padding: 8px 12px; border-radius: 4px; }
@@ -235,13 +244,31 @@
         </div>
         <h2>Setup complete!</h2>
         <p id="completeSummary">WebCook Firewall is active and protecting your AI traffic.</p>
-        <div class="info-box">
-          Proxy: http://localhost:8400<br>
-          Dashboard: http://localhost:8401<br><br>
-          To route traffic through WCF, set:<br>
-          <strong>HTTPS_PROXY=http://localhost:8400</strong>
+        <div class="next-steps">
+          <div class="next-step">
+            <div class="next-step-num">1</div>
+            <div class="next-step-body">
+              <div class="next-step-title">Route your AI traffic</div>
+              <div class="next-step-desc">Set the proxy in your terminal or app settings:</div>
+              <code class="next-step-code" onclick="copyCode(this)">HTTPS_PROXY=http://localhost:8400</code>
+            </div>
+          </div>
+          <div class="next-step">
+            <div class="next-step-num">2</div>
+            <div class="next-step-body">
+              <div class="next-step-title">Use AI tools normally</div>
+              <div class="next-step-desc">ChatGPT, Claude, Copilot, and other AI tools will work as usual — WCF monitors and enforces policies in the background.</div>
+            </div>
+          </div>
+          <div class="next-step">
+            <div class="next-step-num">3</div>
+            <div class="next-step-body">
+              <div class="next-step-title">Check your dashboard</div>
+              <div class="next-step-desc">View intercepted requests, blocked content, and policy violations at <a href="http://localhost:8401" style="color:var(--accent);">localhost:8401</a></div>
+            </div>
+          </div>
         </div>
-        <p id="completeHint" style="font-size:12px;color:var(--text-3);">You can manage settings anytime from the dashboard.</p>
+        <p id="completeHint" style="font-size:12px;color:var(--text-3);margin-top:16px;">You can manage settings anytime from the dashboard.</p>
       </div>
     </div>
 
@@ -268,6 +295,15 @@ function esc(s) {
   const d = document.createElement('div');
   d.textContent = s || '';
   return d.innerHTML;
+}
+
+function copyCode(el) {
+  navigator.clipboard.writeText(el.textContent.trim()).then(() => {
+    el.classList.add('copied');
+    const orig = el.textContent;
+    el.textContent = 'Copied!';
+    setTimeout(() => { el.textContent = orig; el.classList.remove('copied'); }, 1500);
+  });
 }
 
 function updateSteps() {
@@ -326,11 +362,11 @@ function render() {
   else if (currentStep === 2) showPage(selectedMode === 'org' ? 'page2b' : 'page2a');
   else if (currentStep === 3) {
     if (selectedMode === 'guest') {
-      document.getElementById('completeSummary').textContent = 'The proxy is running in guest mode. You can connect a server or sign in later from the dashboard.';
-      document.getElementById('completeHint').textContent = 'To enable policy enforcement, connect to a WCF server from the dashboard settings.';
+      document.getElementById('completeSummary').textContent = 'The proxy is running in guest mode. Connect to a server later to enable policy enforcement.';
+      document.getElementById('completeHint').textContent = 'You can sign in and connect to a WCF server anytime from the dashboard settings.';
     } else {
       document.getElementById('completeSummary').textContent = 'WebCook Firewall is active and protecting your AI traffic.';
-      document.getElementById('completeHint').textContent = 'You can manage settings anytime from the dashboard.';
+      document.getElementById('completeHint').textContent = '';
     }
     showPage('page3');
   }

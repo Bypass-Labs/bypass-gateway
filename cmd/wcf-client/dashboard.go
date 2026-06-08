@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"html/template"
 	"io"
 	"log/slog"
 	"net/http"
@@ -360,8 +361,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
 	email := r.URL.Query().Get("email")
 	if token == "" {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write([]byte(`<html><body><h3>Authentication failed</h3><p>No token received. Please try again.</p></body></html>`))
+		writeCallbackError(w, "No token received", "The sign-in didn't return a token. Please try again from the dashboard.", d.cfg.DashboardAddr)
 		return
 	}
 
@@ -371,8 +371,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		d.cfg.Email = email
 		if err := d.cfg.Save(); err != nil {
 			slog.Error("selfserve_auth_save_failed", "err", err)
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Write([]byte(`<html><body><h3>Failed to save credentials</h3><p>` + err.Error() + `</p></body></html>`))
+			writeCallbackError(w, "Failed to save credentials", err.Error(), d.cfg.DashboardAddr)
 			return
 		}
 		slog.Info("selfserve_authenticated", "email", email)
@@ -380,15 +379,84 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		// Org mode: exchange Firebase token for WCF auth token.
 		if err := ExchangeToken(d.cfg, token); err != nil {
 			slog.Error("token_exchange_failed", "err", err)
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Write([]byte(`<html><body><h3>Authentication failed</h3><p>` + err.Error() + `</p></body></html>`))
+			writeCallbackError(w, "Authentication failed", err.Error(), d.cfg.DashboardAddr)
 			return
 		}
 		slog.Info("org_authenticated", "email", d.cfg.Email)
 	}
 
+	dashURL := "http://" + d.cfg.DashboardAddr
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(`<html><body><script>window.close();</script><h3>Authenticated!</h3><p>You can close this window and return to the WCF Client dashboard.</p></body></html>`))
+	w.Write([]byte(`<!DOCTYPE html>
+<html><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Authenticated — WCF Client</title>
+<style>
+  :root { --bg: #faf9f5; --surface: #fff; --text: #1a1a1a; --text-2: #5F5E5A; --text-3: #888780; --border: rgba(0,0,0,0.06); --accent: #1a1a1a; --success: #1D9E75; --radius: 12px; --font: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#161614; --surface:#1f1f1c; --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780; --border:rgba(255,255,255,0.06); --accent:#f5f4ef; } }
+  * { box-sizing:border-box; margin:0; }
+  body { font-family:var(--font); background:var(--bg); color:var(--text); display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; }
+  .card { background:var(--surface); border:0.5px solid var(--border); border-radius:var(--radius); padding:40px; max-width:420px; width:100%; text-align:center; box-shadow:0 4px 12px rgba(0,0,0,0.06); }
+  .icon { width:56px; height:56px; border-radius:50%; background:var(--success); display:inline-flex; align-items:center; justify-content:center; margin-bottom:16px; }
+  .icon svg { width:28px; height:28px; color:#fff; }
+  h1 { font-size:20px; font-weight:600; margin-bottom:6px; }
+  .sub { font-size:14px; color:var(--text-2); margin-bottom:24px; line-height:1.5; }
+  .email { display:inline-block; font-size:13px; color:var(--text-3); background:var(--bg); border:0.5px solid var(--border); border-radius:6px; padding:4px 12px; margin-bottom:20px; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:44px; padding:0 24px; background:var(--accent); color:var(--bg); border:none; border-radius:8px; font-size:14px; font-weight:500; font-family:var(--font); cursor:pointer; text-decoration:none; transition:opacity .15s; width:100%; }
+  .btn:hover { opacity:0.85; }
+  .hint { font-size:12px; color:var(--text-3); margin-top:16px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+  <h1>You're signed in</h1>
+  <div class="sub">WebCook Firewall is ready to protect your AI traffic.</div>
+  <div class="email">` + template.HTMLEscapeString(email) + `</div>
+  <a class="btn" href="` + dashURL + `">Open Dashboard</a>
+  <div class="hint">This window will close automatically. If it doesn't, click the button above or return to the WCF Client.</div>
+</div>
+<script>
+  // Try to close after a short delay to let the user see the success state.
+  // If the window was opened by the setup wizard, it will close.
+  // If not (manual navigation), the button provides a fallback.
+  setTimeout(function() { try { window.close(); } catch(e) {} }, 2000);
+</script>
+</body></html>`))
+}
+
+func writeCallbackError(w http.ResponseWriter, title, detail, dashAddr string) {
+	dashURL := "http://" + dashAddr
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(`<!DOCTYPE html>
+<html><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Error — WCF Client</title>
+<style>
+  :root { --bg:#faf9f5; --surface:#fff; --text:#1a1a1a; --text-2:#5F5E5A; --text-3:#888780; --border:rgba(0,0,0,0.06); --accent:#1a1a1a; --danger:#C9372C; --radius:12px; --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#161614; --surface:#1f1f1c; --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780; --border:rgba(255,255,255,0.06); --accent:#f5f4ef; } }
+  * { box-sizing:border-box; margin:0; }
+  body { font-family:var(--font); background:var(--bg); color:var(--text); display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; }
+  .card { background:var(--surface); border:0.5px solid var(--border); border-radius:var(--radius); padding:40px; max-width:420px; width:100%; text-align:center; box-shadow:0 4px 12px rgba(0,0,0,0.06); }
+  .icon { width:56px; height:56px; border-radius:50%; background:var(--danger); display:inline-flex; align-items:center; justify-content:center; margin-bottom:16px; }
+  .icon svg { width:28px; height:28px; color:#fff; }
+  h1 { font-size:20px; font-weight:600; margin-bottom:6px; }
+  .sub { font-size:14px; color:var(--text-2); margin-bottom:24px; line-height:1.5; }
+  .detail { font-size:12px; color:var(--text-3); background:var(--bg); border:0.5px solid var(--border); border-radius:6px; padding:8px 12px; margin-bottom:20px; word-break:break-word; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; height:44px; padding:0 24px; background:var(--accent); color:var(--bg); border:none; border-radius:8px; font-size:14px; font-weight:500; font-family:var(--font); cursor:pointer; text-decoration:none; transition:opacity .15s; width:100%; }
+  .btn:hover { opacity:0.85; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>
+  <h1>` + template.HTMLEscapeString(title) + `</h1>
+  <div class="sub">Something went wrong during sign-in.</div>
+  <div class="detail">` + template.HTMLEscapeString(detail) + `</div>
+  <a class="btn" href="` + dashURL + `/setup">Try Again</a>
+</div>
+</body></html>`))
 }
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
