@@ -760,6 +760,7 @@ func decompressBody(data []byte, encoding string) []byte {
 func reassembleSSE(data []byte) string {
 	var sb strings.Builder
 	scanner := bufio.NewScanner(bytes.NewReader(data))
+	scanner.Buffer(make([]byte, 0, 256*1024), 256*1024) // SSE events can be large
 	for scanner.Scan() {
 		line := scanner.Text()
 		if !strings.HasPrefix(line, "data: ") {

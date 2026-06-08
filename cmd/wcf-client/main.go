@@ -187,11 +187,14 @@ func main() {
 	go func() {
 		time.Sleep(200 * time.Millisecond)
 		if cfg.Mode == "" && !cfg.IsGuest() {
+			slog.Info("browser_autolaunch", "target", "setup", "reason", "first_launch")
 			_ = openBrowser("http://" + cfg.DashboardAddr + "/setup")
 		} else if cfg.Authenticated() || cfg.IsGuest() {
+			slog.Info("browser_autolaunch", "target", "dashboard", "reason", "authenticated_or_guest")
 			_ = openBrowser("http://" + cfg.DashboardAddr)
+		} else {
+			slog.Info("browser_autolaunch_skipped", "mode", cfg.Mode, "reason", "not_authenticated")
 		}
-		// Otherwise: mode is set but not authenticated — don't auto-open.
 	}()
 
 	select {
