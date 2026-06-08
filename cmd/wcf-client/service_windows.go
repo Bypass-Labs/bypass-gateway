@@ -33,7 +33,15 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	cfg.ApplyDefaults()
 	applyRegistryConfig(cfg)
 
-	proxy := NewProxy(cfg)
+	var ca *WFCA
+	if wfca, err := LoadOrCreateCA(configDir()); err == nil {
+		ca = wfca
+		if !isCATrusted() {
+			_ = installCATrust(ca.CertPath())
+		}
+	}
+
+	proxy := NewProxy(cfg, ca)
 	dash := NewDashboard(cfg, proxy)
 
 	errCh := make(chan error, 2)
