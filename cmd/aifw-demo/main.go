@@ -8,12 +8,15 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"flag"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -28,8 +31,54 @@ func main() {
 	)
 	flag.Parse()
 
+	// Auto-load .env.demo from the repo root (two levels up from the binary,
+	// or next to go.mod) so operators don't have to remember `source .env.demo`.
+	// Already-set env vars take precedence — the file only fills in blanks.
+	loadEnvFile()
+
 	if code := run(*addr, *firewallAddr, *fakeLLMAddr, *configsDir); code != 0 {
 		os.Exit(code)
+	}
+}
+
+// loadEnvFile looks for .env.demo in the current directory or up to two
+// parent directories and sets any variables that aren't already in the
+// environment. This keeps the deploy simple — no wrapper script needed.
+func loadEnvFile() {
+	name := ".env.demo"
+	dir, _ := os.Getwd()
+	var path string
+	for range 3 { // cwd, parent, grandparent
+		candidate := filepath.Join(dir, name)
+		if _, err := os.Stat(candidate); err == nil {
+			path = candidate
+			break
+		}
+		dir = filepath.Dir(dir)
+	}
+	if path == "" {
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		v = strings.TrimSpace(v)
+		if os.Getenv(k) == "" {
+			os.Setenv(k, v)
+		}
 	}
 }
 
