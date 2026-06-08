@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -171,6 +172,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/downloads/wcf-client.msi", s.handleMSIDownload)
 	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
 	mux.HandleFunc("/api/auth/config", s.handleAuthConfig)
+	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/api/employees", s.handleEmployees)
 	mux.HandleFunc("/api/scenarios", s.handleScenarios)
@@ -264,6 +266,51 @@ func (s *demoServer) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	json.NewEncoder(w).Encode(cfg)
+}
+
+// handleAuthLogin authenticates the built-in admin account.
+// POST /api/auth/login  {"email":"…","password":"…"}
+func (s *demoServer) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	var req struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "bad json"})
+		return
+	}
+
+	wantEmail := os.Getenv("DEMO_ADMIN_EMAIL")
+	wantPass := os.Getenv("DEMO_ADMIN_PASSWORD")
+	if wantEmail == "" {
+		wantEmail = "walter@webcook.ai"
+	}
+	if wantPass == "" {
+		wantPass = "walter"
+	}
+
+	emailOK := subtle.ConstantTimeCompare([]byte(req.Email), []byte(wantEmail)) == 1
+	passOK := subtle.ConstantTimeCompare([]byte(req.Password), []byte(wantPass)) == 1
+	if !emailOK || !passOK {
+		writeJSON(w, 401, map[string]string{"error": "invalid credentials"})
+		return
+	}
+
+	token, err := s.rt.orgSigner.Sign(req.Email, "admin", []string{"admin"})
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "token signing failed"})
+		return
+	}
+
+	writeJSON(w, 200, map[string]any{
+		"ok":    true,
+		"token": token,
+		"email": req.Email,
+	})
 }
 
 func (s *demoServer) handleGetStarted(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,14 @@
+[Unit]
+Description=AI Firewall Demo (Acme Fintech)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/walter/walter/ai-firewall
+ExecStart=/home/walter/walter/ai-firewall/bin/aifw-demo -addr 127.0.0.1:48081 -configs configs/demo
+EnvironmentFile=/home/walter/walter/ai-firewall/.env.demo
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

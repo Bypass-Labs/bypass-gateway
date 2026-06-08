@@ -293,11 +293,38 @@ function firebaseErrorMessage(code) {
 
 window.handleEmailAuth = async function(e) {
   e.preventDefault();
-  if (!firebaseReady) { showError(firebaseInitError || 'Firebase auth not initialized'); return; }
   hideError();
   setLoading(true);
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
+
+  // Try server-side admin auth first (works even without Firebase).
+  if (!isSignUp) {
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        localStorage.setItem('wcf-auth-token', data.token);
+        localStorage.setItem('wcf-auth-email', data.email);
+        const params = new URLSearchParams(location.search);
+        const callback = params.get('callback');
+        if (callback) {
+          location.href = callback + '?token=' + encodeURIComponent(data.token) + '&email=' + encodeURIComponent(data.email);
+        } else {
+          location.href = '/onboarding';
+        }
+        return;
+      }
+      // 401 = wrong creds for admin, fall through to Firebase
+    } catch (_) { /* network error, fall through */ }
+  }
+
+  // Fall back to Firebase auth.
+  if (!firebaseReady) { showError(firebaseInitError || 'Firebase auth not initialized'); setLoading(false); return; }
   try {
     if (isSignUp) {
       await createUserWithEmailAndPassword(auth, email, password);

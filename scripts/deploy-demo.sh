@@ -21,6 +21,15 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
 cd "$REPO_DIR"
 
+# Ensure .env.demo exists — it holds Firebase keys and is not in git.
+ENV_FILE="$REPO_DIR/.env.demo"
+if [ ! -f "$ENV_FILE" ]; then
+  echo "ERROR: $ENV_FILE not found." >&2
+  echo "This file holds Firebase credentials and must be created manually on the server." >&2
+  echo "Copy it from a secure source or create it with the required FIREBASE_* variables." >&2
+  exit 1
+fi
+
 VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
 echo "==> Building aifw-demo ($VERSION)"
 "$GO" build -trimpath \
@@ -46,6 +55,19 @@ if [ -f "$NGINX_SRC" ] && command -v nginx >/dev/null 2>&1; then
     fi
   else
     echo "WARN: could not install nginx config (no sudo?), skipping" >&2
+  fi
+fi
+
+# Install systemd user unit if it has changed.
+UNIT_SRC="$REPO_DIR/deployments/systemd/aifw-demo.service"
+UNIT_DIR="${HOME}/.config/systemd/user"
+UNIT_DST="${UNIT_DIR}/aifw-demo.service"
+if [ -f "$UNIT_SRC" ]; then
+  mkdir -p "$UNIT_DIR"
+  if ! cmp -s "$UNIT_SRC" "$UNIT_DST" 2>/dev/null; then
+    cp "$UNIT_SRC" "$UNIT_DST"
+    systemctl --user daemon-reload
+    echo "==> systemd unit installed and reloaded"
   fi
 fi
 

@@ -37,5 +37,20 @@ jobs:
             fetch --prune origin "+refs/heads/main:refs/remotes/origin/main"
           git reset --hard origin/main
 
+      - name: Write .env.demo from secret
+        env:
+          ENV_DEMO: ${{ secrets.ENV_DEMO }}
+        run: |
+          set -euo pipefail
+          dest="/home/walter/walter/ai-firewall/.env.demo"
+          if [ -n "${ENV_DEMO:-}" ]; then
+            printf '%s\n' "$ENV_DEMO" > "$dest"
+            chmod 600 "$dest"
+            echo "==> .env.demo written from secret"
+          elif [ ! -f "$dest" ]; then
+            echo "ERROR: ENV_DEMO secret not set and $dest does not exist" >&2
+            exit 1
+          fi
+
       - name: Build and restart demo
         run: /home/walter/walter/ai-firewall/scripts/deploy-demo.sh
