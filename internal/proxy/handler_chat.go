@@ -143,6 +143,14 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Verdict headers for desktop client dashboard.
+	w.Header().Set("X-AIFW-Verdict", st.decision.Verdict.String())
+	w.Header().Set("X-AIFW-Detection", st.det.Verdict)
+	if len(st.det.MatchedRules) > 0 {
+		w.Header().Set("X-AIFW-Matched-Rules", strings.Join(st.det.MatchedRules, ","))
+	}
+	w.Header().Set("X-AIFW-Request-Id", st.requestID)
+
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(resp); err != nil {
 		s.cfg.Logger.Warn("response encode failed", "err", err)

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,14 +24,26 @@ var aiHosts = map[string]bool{
 	"api.groq.com":                      true,
 }
 
+// aiProviders maps AI hosts to display names for the dashboard.
+var aiProviders = map[string]string{
+	"api.openai.com":                    "OpenAI",
+	"api.anthropic.com":                 "Anthropic",
+	"generativelanguage.googleapis.com": "Google AI",
+	"api.cohere.ai":                     "Cohere",
+	"api.mistral.ai":                    "Mistral",
+	"api.groq.com":                      "Groq",
+}
+
 // Proxy is a local HTTP proxy that intercepts AI-bound requests and
 // rewrites them to go through the WCF gateway.
 type Proxy struct {
-	cfg     *Config
-	server  *http.Server
-	stats   ProxyStats
-	reqLog  RequestLog
-	started time.Time
+	cfg       *Config
+	server    *http.Server
+	stats     ProxyStats
+	reqLog    RequestLog
+	providers ProviderTracker
+	timeline  HourlyTimeline
+	started   time.Time
 }
 
 // ProxyStats tracks request counters.
@@ -60,14 +73,22 @@ func (s *ProxyStats) Snapshot() ProxySnapshot {
 
 // RequestEntry records a single proxied/direct request for the dashboard.
 type RequestEntry struct {
-	Timestamp time.Time `json:"timestamp"`
-	Host      string    `json:"host"`
-	Method    string    `json:"method"`
-	Path      string    `json:"path"`
-	Action    string    `json:"action"` // "proxied", "direct", "blocked", "error"
+	Timestamp    time.Time `json:"timestamp"`
+	Host         string    `json:"host"`
+	Method       string    `json:"method"`
+	Path         string    `json:"path"`
+	Action       string    `json:"action"` // "proxied", "direct", "blocked", "error"
+	Provider     string    `json:"provider,omitempty"`
+	StatusCode   int       `json:"status_code,omitempty"`
+	DurationMs   int64     `json:"duration_ms,omitempty"`
+	BytesIn      int64     `json:"bytes_in,omitempty"`
+	Verdict      string    `json:"verdict,omitempty"`
+	Detection    string    `json:"detection,omitempty"`
+	MatchedRules []string  `json:"matched_rules,omitempty"`
+	RequestID    string    `json:"request_id,omitempty"`
 }
 
-const maxRequestLog = 50
+const maxRequestLog = 200
 
 // RequestLog is a thread-safe ring buffer of recent requests.
 type RequestLog struct {
@@ -99,6 +120,118 @@ func (l *RequestLog) Recent(n int) []RequestEntry {
 	return out
 }
 
+// ProviderEntry tracks per-provider usage stats.
+type ProviderEntry struct {
+	Name     string    `json:"name"`
+	Host     string    `json:"host"`
+	Requests int64     `json:"requests"`
+	Errors   int64     `json:"errors"`
+	LastSeen time.Time `json:"last_seen"`
+}
+
+// ProviderTracker aggregates stats per AI provider.
+type ProviderTracker struct {
+	mu    sync.Mutex
+	stats map[string]*ProviderEntry
+}
+
+func (t *ProviderTracker) Track(host string, isError bool) {
+	name := aiProviders[host]
+	if name == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.stats == nil {
+		t.stats = make(map[string]*ProviderEntry)
+	}
+	e, ok := t.stats[host]
+	if !ok {
+		e = &ProviderEntry{Name: name, Host: host}
+		t.stats[host] = e
+	}
+	e.Requests++
+	e.LastSeen = time.Now()
+	if isError {
+		e.Errors++
+	}
+}
+
+func (t *ProviderTracker) Breakdown() []ProviderEntry {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]ProviderEntry, 0, len(t.stats))
+	for _, e := range t.stats {
+		out = append(out, *e)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Requests > out[j].Requests })
+	return out
+}
+
+// TimelineBucket is a single hour in the activity timeline.
+type TimelineBucket struct {
+	Hour  time.Time `json:"hour"`
+	Count int64     `json:"count"`
+}
+
+// HourlyTimeline tracks AI request volume per hour for the last 24 hours.
+type HourlyTimeline struct {
+	mu      sync.Mutex
+	buckets [24]int64
+	baseTs  time.Time // start of the hour for buckets[0]
+}
+
+func (h *HourlyTimeline) Record() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := time.Now().UTC()
+	currentHour := now.Truncate(time.Hour)
+
+	if h.baseTs.IsZero() {
+		h.baseTs = currentHour.Add(-23 * time.Hour)
+	}
+
+	// Advance the base if needed, zeroing expired buckets.
+	for currentHour.Sub(h.baseTs) >= 24*time.Hour {
+		// Shift: drop oldest bucket, add a new zero bucket.
+		copy(h.buckets[:], h.buckets[1:])
+		h.buckets[23] = 0
+		h.baseTs = h.baseTs.Add(time.Hour)
+	}
+
+	idx := int(currentHour.Sub(h.baseTs) / time.Hour)
+	if idx >= 0 && idx < 24 {
+		h.buckets[idx]++
+	}
+}
+
+func (h *HourlyTimeline) Buckets() []TimelineBucket {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := time.Now().UTC()
+	currentHour := now.Truncate(time.Hour)
+
+	if h.baseTs.IsZero() {
+		h.baseTs = currentHour.Add(-23 * time.Hour)
+	}
+
+	// Advance stale buckets.
+	for currentHour.Sub(h.baseTs) >= 24*time.Hour {
+		copy(h.buckets[:], h.buckets[1:])
+		h.buckets[23] = 0
+		h.baseTs = h.baseTs.Add(time.Hour)
+	}
+
+	out := make([]TimelineBucket, 24)
+	for i := 0; i < 24; i++ {
+		out[i] = TimelineBucket{
+			Hour:  h.baseTs.Add(time.Duration(i) * time.Hour),
+			Count: h.buckets[i],
+		}
+	}
+	return out
+}
+
 // NewProxy creates a new local proxy bound to cfg.ProxyAddr.
 func NewProxy(cfg *Config) *Proxy {
 	p := &Proxy{cfg: cfg, started: time.Now()}
@@ -115,6 +248,12 @@ func (p *Proxy) Uptime() time.Duration { return time.Since(p.started) }
 
 // RecentRequests returns up to n most recent request log entries.
 func (p *Proxy) RecentRequests(n int) []RequestEntry { return p.reqLog.Recent(n) }
+
+// ProviderBreakdown returns per-provider usage stats sorted by request count.
+func (p *Proxy) ProviderBreakdown() []ProviderEntry { return p.providers.Breakdown() }
+
+// TimelineBuckets returns 24 hourly buckets of AI request volume.
+func (p *Proxy) TimelineBuckets() []TimelineBucket { return p.timeline.Buckets() }
 
 // Start begins accepting connections. Blocks until the server is shut down.
 func (p *Proxy) Start() error {
@@ -145,16 +284,29 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	gwURL := p.cfg.ProxyTarget()
+	provider := aiProviders[host]
 
 	var targetAddr string
 	if aiHosts[host] && gwURL != "" {
-		// Route through the gateway — strip scheme, use gateway host.
 		gwHost := hostOnly(strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://"))
 		port := portOf(r.Host, "443")
 		targetAddr = gwHost + ":" + port
 		p.stats.Proxied.Add(1)
-		p.reqLog.Add(RequestEntry{Timestamp: time.Now(), Host: host, Method: "CONNECT", Action: "proxied"})
+		p.reqLog.Add(RequestEntry{Timestamp: time.Now(), Host: host, Method: "CONNECT", Action: "proxied", Provider: provider})
+		p.providers.Track(host, false)
+		p.timeline.Record()
 		slog.Debug("connect_proxied", "host", host, "via", targetAddr)
+	} else if aiHosts[host] {
+		// AI host but no gateway — still track as direct AI traffic.
+		targetAddr = r.Host
+		if !strings.Contains(targetAddr, ":") {
+			targetAddr += ":443"
+		}
+		p.stats.Direct.Add(1)
+		p.reqLog.Add(RequestEntry{Timestamp: time.Now(), Host: host, Method: "CONNECT", Action: "direct", Provider: provider})
+		p.providers.Track(host, false)
+		p.timeline.Record()
+		slog.Debug("connect_direct_ai", "host", host)
 	} else {
 		targetAddr = r.Host
 		if !strings.Contains(targetAddr, ":") {
@@ -168,6 +320,9 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	dest, err := net.DialTimeout("tcp", targetAddr, 10*time.Second)
 	if err != nil {
 		p.stats.Errors.Add(1)
+		if provider != "" {
+			p.providers.Track(host, true)
+		}
 		http.Error(w, "gateway unreachable", http.StatusBadGateway)
 		return
 	}
@@ -195,9 +350,11 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	gwURL := p.cfg.ProxyTarget()
+	provider := aiProviders[host]
+	isAI := aiHosts[host]
+	viaGateway := isAI && gwURL != ""
 
-	if aiHosts[host] && gwURL != "" {
-		// Rewrite to gateway.
+	if viaGateway {
 		r.URL.Host = strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://")
 		r.URL.Scheme = "https"
 		r.Header.Set("X-WCF-App-ID", p.cfg.AppID)
@@ -206,7 +363,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		r.Header.Set("X-WCF-Original-Host", host)
 		p.stats.Proxied.Add(1)
-		p.reqLog.Add(RequestEntry{Timestamp: time.Now(), Host: host, Method: r.Method, Path: r.URL.Path, Action: "proxied"})
 		slog.Debug("http_proxied", "host", host, "via", r.URL.Host)
 	} else {
 		if r.URL.Host == "" {
@@ -216,18 +372,73 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			r.URL.Scheme = "http"
 		}
 		p.stats.Direct.Add(1)
-		p.reqLog.Add(RequestEntry{Timestamp: time.Now(), Host: host, Method: r.Method, Path: r.URL.Path, Action: "direct"})
+	}
+
+	// Track provider + timeline for AI hosts.
+	if isAI {
+		p.providers.Track(host, false)
+		p.timeline.Record()
 	}
 
 	// Remove hop-by-hop headers.
 	r.RequestURI = ""
+	start := time.Now()
 	resp, err := http.DefaultTransport.RoundTrip(r)
 	if err != nil {
 		p.stats.Errors.Add(1)
+		if isAI {
+			p.providers.Track(host, true)
+		}
+		action := "direct"
+		if viaGateway {
+			action = "proxied"
+		}
+		p.reqLog.Add(RequestEntry{
+			Timestamp: time.Now(), Host: host, Method: r.Method,
+			Path: r.URL.Path, Action: action, Provider: provider,
+		})
 		http.Error(w, "upstream error: "+err.Error(), http.StatusBadGateway)
 		return
 	}
 	defer resp.Body.Close()
+	durationMs := time.Since(start).Milliseconds()
+
+	// Extract gateway verdict headers before forwarding.
+	var verdict, detection, requestID string
+	var matchedRules []string
+	if viaGateway {
+		verdict = resp.Header.Get("X-AIFW-Verdict")
+		detection = resp.Header.Get("X-AIFW-Detection")
+		requestID = resp.Header.Get("X-AIFW-Request-Id")
+		if mr := resp.Header.Get("X-AIFW-Matched-Rules"); mr != "" {
+			matchedRules = strings.Split(mr, ",")
+		}
+		// Strip internal headers before forwarding to client app.
+		resp.Header.Del("X-AIFW-Verdict")
+		resp.Header.Del("X-AIFW-Detection")
+		resp.Header.Del("X-AIFW-Matched-Rules")
+		resp.Header.Del("X-AIFW-Request-Id")
+	}
+
+	action := "direct"
+	if viaGateway {
+		action = "proxied"
+	}
+	p.reqLog.Add(RequestEntry{
+		Timestamp:    time.Now(),
+		Host:         host,
+		Method:       r.Method,
+		Path:         r.URL.Path,
+		Action:       action,
+		Provider:     provider,
+		StatusCode:   resp.StatusCode,
+		DurationMs:   durationMs,
+		BytesIn:      resp.ContentLength,
+		Verdict:      verdict,
+		Detection:    detection,
+		MatchedRules: matchedRules,
+		RequestID:    requestID,
+	})
 
 	for k, vs := range resp.Header {
 		for _, v := range vs {

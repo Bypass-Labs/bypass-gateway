@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/aifw/aifw/internal/llmclient"
@@ -31,6 +32,14 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
+	// Verdict headers for desktop client dashboard (input detection only;
+	// output detection runs per-chunk and can't be in headers).
+	w.Header().Set("X-AIFW-Verdict", st.decision.Verdict.String())
+	w.Header().Set("X-AIFW-Detection", st.det.Verdict)
+	if len(st.det.MatchedRules) > 0 {
+		w.Header().Set("X-AIFW-Matched-Rules", strings.Join(st.det.MatchedRules, ","))
+	}
+	w.Header().Set("X-AIFW-Request-Id", st.requestID)
 	w.WriteHeader(http.StatusOK)
 	flusher, _ := w.(http.Flusher)
 

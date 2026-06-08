@@ -42,6 +42,8 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux.HandleFunc("/api/selfserve-login", d.handleSelfServeLogin)
 	mux.HandleFunc("/api/logout", d.handleLogout)
 	mux.HandleFunc("/api/requests", d.handleRequests)
+	mux.HandleFunc("/api/stats/providers", d.handleProviderStats)
+	mux.HandleFunc("/api/stats/timeline", d.handleTimeline)
 	mux.HandleFunc("/api/connect-gateway", d.handleConnectGateway)
 	mux.HandleFunc("/api/gateway-url", d.handleGatewayURL)
 	mux.HandleFunc("/api/firebase-config", d.handleFirebaseConfig)
@@ -128,34 +130,36 @@ func (d *Dashboard) handleSetup(w http.ResponseWriter, r *http.Request) {
 
 // statusResponse is the JSON shape for GET /api/status.
 type statusResponse struct {
-	Mode          string        `json:"mode"`
-	Enrolled      bool          `json:"enrolled"`
-	Authenticated bool          `json:"authenticated"`
-	Email         string        `json:"email,omitempty"`
-	TenantURL     string        `json:"tenant_url,omitempty"`
-	GatewayURL    string        `json:"gateway_url,omitempty"`
-	AppID         string        `json:"app_id,omitempty"`
-	ProxyAddr     string        `json:"proxy_addr"`
-	ProxyActive   bool          `json:"proxy_active"`
-	UptimeSeconds int64         `json:"uptime_seconds"`
-	Stats         ProxySnapshot `json:"stats"`
-	Version       string        `json:"version"`
+	Mode             string        `json:"mode"`
+	Enrolled         bool          `json:"enrolled"`
+	Authenticated    bool          `json:"authenticated"`
+	Email            string        `json:"email,omitempty"`
+	TenantURL        string        `json:"tenant_url,omitempty"`
+	GatewayURL       string        `json:"gateway_url,omitempty"`
+	AppID            string        `json:"app_id,omitempty"`
+	ProxyAddr        string        `json:"proxy_addr"`
+	ProxyActive      bool          `json:"proxy_active"`
+	GatewayConnected bool          `json:"gateway_connected"`
+	UptimeSeconds    int64         `json:"uptime_seconds"`
+	Stats            ProxySnapshot `json:"stats"`
+	Version          string        `json:"version"`
 }
 
 func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 	resp := statusResponse{
-		Mode:          d.cfg.Mode,
-		Enrolled:      d.cfg.Enrolled(),
-		Authenticated: d.cfg.Authenticated(),
-		Email:         d.cfg.Email,
-		TenantURL:     d.cfg.TenantURL,
-		GatewayURL:    d.cfg.GatewayURL,
-		AppID:         d.cfg.AppID,
-		ProxyAddr:     d.cfg.ProxyAddr,
-		ProxyActive:   true,
-		UptimeSeconds: int64(d.proxy.Uptime().Seconds()),
-		Stats:         d.proxy.stats.Snapshot(),
-		Version:       version,
+		Mode:             d.cfg.Mode,
+		Enrolled:         d.cfg.Enrolled(),
+		Authenticated:    d.cfg.Authenticated(),
+		Email:            d.cfg.Email,
+		TenantURL:        d.cfg.TenantURL,
+		GatewayURL:       d.cfg.GatewayURL,
+		AppID:            d.cfg.AppID,
+		ProxyAddr:        d.cfg.ProxyAddr,
+		ProxyActive:      true,
+		GatewayConnected: d.cfg.ProxyTarget() != "",
+		UptimeSeconds:    int64(d.proxy.Uptime().Seconds()),
+		Stats:            d.proxy.stats.Snapshot(),
+		Version:          version,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
@@ -278,9 +282,21 @@ func (d *Dashboard) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 // handleRequests returns recent proxy request log entries.
 func (d *Dashboard) handleRequests(w http.ResponseWriter, r *http.Request) {
-	entries := d.proxy.RecentRequests(30)
+	entries := d.proxy.RecentRequests(100)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(entries)
+}
+
+// handleProviderStats returns per-provider usage breakdown.
+func (d *Dashboard) handleProviderStats(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(d.proxy.ProviderBreakdown())
+}
+
+// handleTimeline returns 24 hourly buckets of AI request volume.
+func (d *Dashboard) handleTimeline(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(d.proxy.TimelineBuckets())
 }
 
 // handleConnectGateway allows self-serve users to connect to a gateway.
