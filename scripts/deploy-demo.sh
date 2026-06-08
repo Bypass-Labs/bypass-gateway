@@ -45,13 +45,20 @@ if [ -f "$NGINX_SRC" ] && command -v nginx >/dev/null 2>&1; then
   echo "==> Installing nginx config"
   if sudo cp "$NGINX_SRC" "$NGINX_DST" 2>/dev/null; then
     sudo ln -sf "$NGINX_DST" /etc/nginx/sites-enabled/gateway-demo.conf 2>/dev/null || true
-    # Remove old default site if it has auth_basic that blocks the demo.
+    # Remove any conflicting configs that could shadow our server block.
     sudo rm -f /etc/nginx/sites-enabled/default 2>/dev/null || true
+    # Remove stale conf.d entries that may have their own server block
+    # for gateway.webcook.app (e.g. certbot auto-generated ones).
+    for f in /etc/nginx/conf.d/*gateway* /etc/nginx/sites-enabled/*gateway*; do
+      [ -f "$f" ] && [ "$f" != "/etc/nginx/sites-enabled/gateway-demo.conf" ] && sudo rm -f "$f" 2>/dev/null || true
+    done
     if sudo nginx -t 2>/dev/null; then
       sudo systemctl reload nginx
       echo "==> nginx config installed and reloaded"
     else
-      echo "WARN: nginx config test failed, skipping reload" >&2
+      echo "WARN: nginx config test failed — dumping error:" >&2
+      sudo nginx -t 2>&1 || true
+      echo "WARN: skipping reload" >&2
     fi
   else
     echo "WARN: could not install nginx config (no sudo?), skipping" >&2

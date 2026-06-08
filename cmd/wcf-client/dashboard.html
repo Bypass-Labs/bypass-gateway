@@ -149,8 +149,9 @@
   .req-host { color: var(--text-2); font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .req-method { color: var(--text-3); font-size: 10px; font-weight: 500; flex-shrink: 0; }
   .req-fill { flex: 1; }
-  .req-detail { display: none; padding: 8px 0 8px 16px; font-size: 11px; color: var(--text-2); line-height: 1.8; border-bottom: 1px solid var(--border); font-family: var(--mono); }
+  .req-detail { display: none; padding: 8px 0 8px 16px; font-size: 11px; color: var(--text-2); line-height: 1.8; border-bottom: 1px solid var(--border); font-family: var(--mono); max-height: 600px; overflow-y: auto; }
   .req-detail.open { display: block; }
+  .req-detail pre { font-family: var(--mono); font-size: 11px; }
   .req-detail span { color: var(--text-3); }
   .req-empty { text-align: center; padding: 20px; color: var(--text-3); font-size: 12px; }
 
@@ -382,6 +383,12 @@ const PROVIDER_COLORS = {
   'Cohere': '#6B5CE7',
   'Mistral': '#FF7000',
   'Groq': '#F55036',
+  'xAI': '#1DA1F2',
+  'Grok': '#1DA1F2',
+  'OpenRouter': '#8B5CF6',
+  'Perplexity': '#20808D',
+  'ChatGPT': '#10A37F',
+  'Claude': '#D4A574',
 };
 
 // ─── API helpers ───
@@ -504,7 +511,7 @@ function renderDashboard(s) {
   if (s.system_proxy_set) {
     document.getElementById('enableProxyBtn').textContent = 'System proxy active';
     document.getElementById('enableProxyBtn').disabled = true;
-    document.getElementById('proxyEnvStatus').textContent = '\u2714 HTTPS_PROXY is set for new processes';
+    document.getElementById('proxyEnvStatus').textContent = '\u2714 System proxy + CA trust active. Restart AI tools if they were already running.';
   } else {
     document.getElementById('enableProxyBtn').textContent = 'Enable system proxy';
     document.getElementById('enableProxyBtn').disabled = false;
@@ -668,10 +675,20 @@ function requestRow(e) {
 
   var details = [];
   if (e.path) details.push('<span>Path:</span> ' + esc(e.path));
+  if (e.model) details.push('<span>Model:</span> ' + esc(e.model));
   if (e.status_code) details.push('<span>Status:</span> ' + e.status_code);
   if (e.duration_ms) details.push('<span>Duration:</span> ' + e.duration_ms + 'ms');
+  if (e.streaming) details.push('<span>Streaming:</span> yes (SSE)');
   if (e.matched_rules && e.matched_rules.length) details.push('<span>Rules:</span> ' + e.matched_rules.map(esc).join(', '));
   if (e.request_id) details.push('<span>Request ID:</span> ' + esc(e.request_id));
+  if (e.request_body) {
+    var reqPreview = e.request_body.length > 2000 ? e.request_body.substring(0, 2000) + '...' : e.request_body;
+    details.push('<br><span>Request Body:</span><pre style="white-space:pre-wrap;word-break:break-all;max-height:200px;overflow:auto;background:var(--bg);padding:6px;border-radius:4px;margin:4px 0;">' + esc(reqPreview) + '</pre>');
+  }
+  if (e.response_body) {
+    var respPreview = e.response_body.length > 4000 ? e.response_body.substring(0, 4000) + '...' : e.response_body;
+    details.push('<span>Response' + (e.streaming ? ' (reassembled)' : '') + ':</span><pre style="white-space:pre-wrap;word-break:break-all;max-height:300px;overflow:auto;background:var(--bg);padding:6px;border-radius:4px;margin:4px 0;">' + esc(respPreview) + '</pre>');
+  }
 
   var detailHtml = details.length
     ? '<div class="req-detail">' + details.join('<br>') + '</div>'
@@ -793,7 +810,7 @@ async function doEnableProxy() {
   try {
     var data = await postJSON('/api/proxy-env', { enable: true });
     if (data.ok) {
-      status.textContent = '\u2714 Done! Restart your AI tools to route through WCF.';
+      status.textContent = '\u2714 System proxy + CA trust configured. Restart browsers and AI tools (Claude Code, Python, etc.) for changes to take effect.';
       btn.textContent = 'System proxy active';
       setTimeout(fetchStatus, 1000);
     } else {

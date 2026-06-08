@@ -3,8 +3,12 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"compress/flate"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
@@ -24,6 +28,12 @@ var aiHosts = map[string]bool{
 	"api.cohere.ai":                     true,
 	"api.mistral.ai":                    true,
 	"api.groq.com":                      true,
+	"api.x.ai":                          true,
+	"grok.com":                          true,
+	"openrouter.ai":                     true,
+	"api.perplexity.ai":                 true,
+	"chatgpt.com":                       true,
+	"claude.ai":                         true,
 }
 
 // aiProviders maps AI hosts to display names for the dashboard.
@@ -34,6 +44,12 @@ var aiProviders = map[string]string{
 	"api.cohere.ai":                     "Cohere",
 	"api.mistral.ai":                    "Mistral",
 	"api.groq.com":                      "Groq",
+	"api.x.ai":                          "xAI",
+	"grok.com":                          "Grok",
+	"openrouter.ai":                     "OpenRouter",
+	"api.perplexity.ai":                 "Perplexity",
+	"chatgpt.com":                       "ChatGPT",
+	"claude.ai":                         "Claude",
 }
 
 // Proxy is a local HTTP proxy that intercepts AI-bound requests and
@@ -89,7 +105,13 @@ type RequestEntry struct {
 	Detection    string    `json:"detection,omitempty"`
 	MatchedRules []string  `json:"matched_rules,omitempty"`
 	RequestID    string    `json:"request_id,omitempty"`
+	Model        string    `json:"model,omitempty"`
+	RequestBody  string    `json:"request_body,omitempty"`
+	ResponseBody string    `json:"response_body,omitempty"`
+	Streaming    bool      `json:"streaming,omitempty"`
 }
+
+const maxBodyCapture = 64 * 1024 // 64 KB per request/response body
 
 const maxRequestLog = 200
 
@@ -365,12 +387,22 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 		req.RequestURI = ""
 
+		// Capture request body (capped).
+		var reqBodyStr, model string
+		if req.Body != nil && req.Method != http.MethodGet {
+			reqBytes, _ := io.ReadAll(io.LimitReader(req.Body, maxBodyCapture))
+			req.Body.Close()
+			reqBodyStr = string(reqBytes)
+			req.Body = io.NopCloser(bytes.NewReader(reqBytes))
+			// Extract model from JSON.
+			model = extractModel(reqBytes)
+		}
+
 		start := time.Now()
 		resp, err := http.DefaultTransport.RoundTrip(req)
 		if err != nil {
 			p.stats.Errors.Add(1)
 			p.providers.Track(host, true)
-			// Write error back to decrypted stream.
 			tlsConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
 			break
 		}
@@ -392,6 +424,29 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			resp.Header.Del("X-AIFW-Request-Id")
 		}
 
+		// Capture response body: tee into a buffer while writing to client.
+		ct := resp.Header.Get("Content-Type")
+		isSSE := strings.HasPrefix(ct, "text/event-stream")
+
+		var respCapture bytes.Buffer
+		resp.Body = readCloser{
+			Reader: io.TeeReader(resp.Body, &limitWriter{w: &respCapture, n: maxBodyCapture}),
+			Closer: resp.Body,
+		}
+
+		// Write response back to decrypted client stream.
+		resp.Write(tlsConn)
+		resp.Body.Close()
+
+		// Decode captured response body.
+		respBody := decompressBody(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
+		var respBodyStr string
+		if isSSE {
+			respBodyStr = reassembleSSE(respBody)
+		} else {
+			respBodyStr = truncateStr(string(respBody), maxBodyCapture)
+		}
+
 		action := "direct"
 		if viaGateway {
 			action = "proxied"
@@ -409,18 +464,18 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			Provider:     provider,
 			StatusCode:   resp.StatusCode,
 			DurationMs:   durationMs,
-			BytesIn:      resp.ContentLength,
+			BytesIn:      int64(len(respBody)),
 			Verdict:      verdict,
 			Detection:    detection,
 			MatchedRules: matchedRules,
 			RequestID:    requestID,
+			Model:        model,
+			RequestBody:  reqBodyStr,
+			ResponseBody: respBodyStr,
+			Streaming:    isSSE,
 		})
 		p.providers.Track(host, false)
 		p.timeline.Record()
-
-		// Write response back to decrypted client stream.
-		resp.Write(tlsConn)
-		resp.Body.Close()
 	}
 }
 
@@ -521,7 +576,16 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		p.timeline.Record()
 	}
 
-	// Remove hop-by-hop headers.
+	// Capture request body for AI requests.
+	var reqBodyStr, model string
+	if isAI && r.Body != nil && r.Method != http.MethodGet {
+		reqBytes, _ := io.ReadAll(io.LimitReader(r.Body, maxBodyCapture))
+		r.Body.Close()
+		reqBodyStr = string(reqBytes)
+		r.Body = io.NopCloser(bytes.NewReader(reqBytes))
+		model = extractModel(reqBytes)
+	}
+
 	r.RequestURI = ""
 	start := time.Now()
 	resp, err := http.DefaultTransport.RoundTrip(r)
@@ -554,11 +618,38 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		if mr := resp.Header.Get("X-AIFW-Matched-Rules"); mr != "" {
 			matchedRules = strings.Split(mr, ",")
 		}
-		// Strip internal headers before forwarding to client app.
 		resp.Header.Del("X-AIFW-Verdict")
 		resp.Header.Del("X-AIFW-Detection")
 		resp.Header.Del("X-AIFW-Matched-Rules")
 		resp.Header.Del("X-AIFW-Request-Id")
+	}
+
+	// Capture response body for AI requests.
+	ct := resp.Header.Get("Content-Type")
+	isSSE := strings.HasPrefix(ct, "text/event-stream")
+	var respCapture bytes.Buffer
+	var bodyReader io.Reader = resp.Body
+	if isAI {
+		bodyReader = io.TeeReader(resp.Body, &limitWriter{w: &respCapture, n: maxBodyCapture})
+	}
+
+	for k, vs := range resp.Header {
+		for _, v := range vs {
+			w.Header().Add(k, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, bodyReader)
+
+	// Build response body string.
+	var respBodyStr string
+	if isAI {
+		respBody := decompressBody(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
+		if isSSE {
+			respBodyStr = reassembleSSE(respBody)
+		} else {
+			respBodyStr = truncateStr(string(respBody), maxBodyCapture)
+		}
 	}
 
 	action := "direct"
@@ -574,20 +665,16 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		Provider:     provider,
 		StatusCode:   resp.StatusCode,
 		DurationMs:   durationMs,
-		BytesIn:      resp.ContentLength,
+		BytesIn:      int64(respCapture.Len()),
 		Verdict:      verdict,
 		Detection:    detection,
 		MatchedRules: matchedRules,
 		RequestID:    requestID,
+		Model:        model,
+		RequestBody:  reqBodyStr,
+		ResponseBody: respBodyStr,
+		Streaming:    isSSE,
 	})
-
-	for k, vs := range resp.Header {
-		for _, v := range vs {
-			w.Header().Add(k, v)
-		}
-	}
-	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, resp.Body)
 }
 
 // transfer copies data between two connections and closes dst when done.
@@ -612,4 +699,108 @@ func portOf(addr, def string) string {
 		return def
 	}
 	return p
+}
+
+// readCloser wraps a Reader with a separate Closer.
+type readCloser struct {
+	io.Reader
+	io.Closer
+}
+
+// limitWriter writes up to n bytes, silently discarding the rest.
+type limitWriter struct {
+	w io.Writer
+	n int
+}
+
+func (lw *limitWriter) Write(p []byte) (int, error) {
+	if lw.n <= 0 {
+		return len(p), nil // discard
+	}
+	if len(p) > lw.n {
+		p = p[:lw.n]
+	}
+	n, err := lw.w.Write(p)
+	lw.n -= n
+	return n, err
+}
+
+// extractModel pulls the "model" field from a JSON request body.
+func extractModel(body []byte) string {
+	var m struct {
+		Model string `json:"model"`
+	}
+	if json.Unmarshal(body, &m) == nil {
+		return m.Model
+	}
+	return ""
+}
+
+// decompressBody handles gzip/deflate Content-Encoding.
+func decompressBody(data []byte, encoding string) []byte {
+	switch strings.ToLower(encoding) {
+	case "gzip":
+		r, err := gzip.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return data
+		}
+		defer r.Close()
+		out, _ := io.ReadAll(io.LimitReader(r, maxBodyCapture))
+		return out
+	case "deflate":
+		r := flate.NewReader(bytes.NewReader(data))
+		defer r.Close()
+		out, _ := io.ReadAll(io.LimitReader(r, maxBodyCapture))
+		return out
+	}
+	return data
+}
+
+// reassembleSSE extracts content text from Server-Sent Events (streaming
+// AI responses). It handles both OpenAI and Anthropic SSE formats.
+func reassembleSSE(data []byte) string {
+	var sb strings.Builder
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	for scanner.Scan() {
+		line := scanner.Text()
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
+		payload := line[6:]
+		if payload == "[DONE]" {
+			break
+		}
+		// Try OpenAI format: choices[0].delta.content
+		var oai struct {
+			Choices []struct {
+				Delta struct {
+					Content string `json:"content"`
+				} `json:"delta"`
+			} `json:"choices"`
+		}
+		if json.Unmarshal([]byte(payload), &oai) == nil && len(oai.Choices) > 0 {
+			sb.WriteString(oai.Choices[0].Delta.Content)
+			continue
+		}
+		// Try Anthropic format: content_block_delta.delta.text
+		var ant struct {
+			Type  string `json:"type"`
+			Delta struct {
+				Text string `json:"text"`
+			} `json:"delta"`
+		}
+		if json.Unmarshal([]byte(payload), &ant) == nil && ant.Type == "content_block_delta" {
+			sb.WriteString(ant.Delta.Text)
+			continue
+		}
+	}
+	return truncateStr(sb.String(), maxBodyCapture)
+}
+
+// truncateStr caps a string to n bytes.
+func truncateStr(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
 }

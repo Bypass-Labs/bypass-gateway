@@ -326,7 +326,11 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Enable {
-		if err := setSystemProxy(d.cfg.ProxyAddr); err != nil {
+		var caCertPath string
+		if d.proxy.TLSEnabled() {
+			caCertPath = d.proxy.ca.CertPath()
+		}
+		if err := setSystemProxy(d.cfg.ProxyAddr, caCertPath); err != nil {
 			writeErr(w, 500, "failed to set proxy: "+err.Error())
 			return
 		}
