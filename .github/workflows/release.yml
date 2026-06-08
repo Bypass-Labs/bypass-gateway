@@ -3,12 +3,19 @@ name: Release
 on:
   push:
     tags: ['v*']
+    branches: [main]
+
+# Don't run two builds at once; let the first finish.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 env:
-  VERSION: ${{ github.ref_name }}
+  # For tag pushes: "v1.0.5". For branch pushes: use short sha as version.
+  VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('0.0.0-dev+{0}', github.sha) }}
 
 jobs:
   test:
@@ -192,11 +199,19 @@ jobs:
           BUCKET="wcf-releases"
           for file in release/*; do
             name=$(basename "$file")
-            aws s3 cp "$file" "s3://${BUCKET}/v${VER}/${name}" --endpoint-url "$ENDPOINT"
+            # Always upload to latest/ so main-branch builds update the download links.
             aws s3 cp "$file" "s3://${BUCKET}/latest/${name}" --endpoint-url "$ENDPOINT"
           done
+          # Versioned copy only for tag releases.
+          if [[ "$VERSION" == v* ]]; then
+            for file in release/*; do
+              name=$(basename "$file")
+              aws s3 cp "$file" "s3://${BUCKET}/v${VER}/${name}" --endpoint-url "$ENDPOINT"
+            done
+          fi
 
       - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
