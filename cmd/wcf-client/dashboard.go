@@ -45,6 +45,8 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux.HandleFunc("/api/stats/providers", d.handleProviderStats)
 	mux.HandleFunc("/api/stats/timeline", d.handleTimeline)
 	mux.HandleFunc("/api/connect-gateway", d.handleConnectGateway)
+	mux.HandleFunc("/api/proxy-env", d.handleProxyEnv)
+	mux.HandleFunc("/api/tls-inspect", d.handleTLSInspect)
 	mux.HandleFunc("/api/gateway-url", d.handleGatewayURL)
 	mux.HandleFunc("/api/firebase-config", d.handleFirebaseConfig)
 	mux.HandleFunc("/auth/callback", d.handleAuthCallback)
@@ -140,6 +142,9 @@ type statusResponse struct {
 	ProxyAddr        string        `json:"proxy_addr"`
 	ProxyActive      bool          `json:"proxy_active"`
 	GatewayConnected bool          `json:"gateway_connected"`
+	SystemProxySet   bool          `json:"system_proxy_set"`
+	TLSInspect       bool          `json:"tls_inspect"`
+	TLSTrusted       bool          `json:"tls_trusted"`
 	UptimeSeconds    int64         `json:"uptime_seconds"`
 	Stats            ProxySnapshot `json:"stats"`
 	Version          string        `json:"version"`
@@ -157,6 +162,9 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		ProxyAddr:        d.cfg.ProxyAddr,
 		ProxyActive:      true,
 		GatewayConnected: d.cfg.ProxyTarget() != "",
+		SystemProxySet:   isSystemProxySet(d.cfg.ProxyAddr),
+		TLSInspect:       d.proxy.TLSEnabled(),
+		TLSTrusted:       isCATrusted(),
 		UptimeSeconds:    int64(d.proxy.Uptime().Seconds()),
 		Stats:            d.proxy.stats.Snapshot(),
 		Version:          version,
@@ -297,6 +305,84 @@ func (d *Dashboard) handleProviderStats(w http.ResponseWriter, r *http.Request) 
 func (d *Dashboard) handleTimeline(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(d.proxy.TimelineBuckets())
+}
+
+// handleProxyEnv enables or disables system-level HTTPS_PROXY env var.
+func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]bool{"enabled": isSystemProxySet(d.cfg.ProxyAddr)})
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	var body struct {
+		Enable bool `json:"enable"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, "bad json")
+		return
+	}
+	if body.Enable {
+		if err := setSystemProxy(d.cfg.ProxyAddr); err != nil {
+			writeErr(w, 500, "failed to set proxy: "+err.Error())
+			return
+		}
+	} else {
+		if err := clearSystemProxy(d.cfg.ProxyAddr); err != nil {
+			writeErr(w, 500, "failed to clear proxy: "+err.Error())
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"ok": true, "enabled": body.Enable})
+}
+
+// handleTLSInspect reports TLS inspection status. POST with {"action":"install"}
+// installs the CA into the user's trust store.
+func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"enabled": d.proxy.TLSEnabled(),
+			"trusted": isCATrusted(),
+		})
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	var body struct {
+		Action string `json:"action"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, "bad json")
+		return
+	}
+	switch body.Action {
+	case "install":
+		if !d.proxy.TLSEnabled() {
+			writeErr(w, 400, "TLS inspection CA not available")
+			return
+		}
+		if err := installCATrust(d.proxy.ca.CertPath()); err != nil {
+			writeErr(w, 500, "failed to install CA: "+err.Error())
+			return
+		}
+	case "remove":
+		if err := removeCATrust(); err != nil {
+			writeErr(w, 500, "failed to remove CA: "+err.Error())
+			return
+		}
+	default:
+		writeErr(w, 400, "action must be 'install' or 'remove'")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"ok": true, "trusted": isCATrusted()})
 }
 
 // handleConnectGateway allows self-serve users to connect to a gateway.

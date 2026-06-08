@@ -109,11 +109,26 @@ func main() {
 		slog.Warn("config_save_failed", "err", err)
 	}
 
+	// Load or generate the TLS inspection CA.
+	var ca *WFCA
+	wfca, err := LoadOrCreateCA(configDir())
+	if err != nil {
+		slog.Warn("tls_inspection_disabled", "err", err)
+	} else {
+		ca = wfca
+		// Auto-install CA into user trust store if not already trusted.
+		if !isCATrusted() {
+			if err := installCATrust(ca.CertPath()); err != nil {
+				slog.Warn("ca_trust_install_failed", "err", err)
+			}
+		}
+	}
+
 	// Start proxy and dashboard.
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	proxy := NewProxy(cfg)
+	proxy := NewProxy(cfg, ca)
 	dash := NewDashboard(cfg, proxy)
 
 	errCh := make(chan error, 2)

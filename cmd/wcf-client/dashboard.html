@@ -266,6 +266,21 @@
     </div>
   </div>
 
+  <!-- No-traffic warning banner -->
+  <div class="card section hidden" id="noTrafficBanner" style="background:var(--warning-bg);border-color:var(--warning);padding:12px 16px;">
+    <div style="display:flex;align-items:flex-start;gap:10px;">
+      <svg style="width:20px;height:20px;flex-shrink:0;margin-top:1px;color:var(--warning-fg);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <div>
+        <div style="font-size:13px;font-weight:500;color:var(--warning-fg);margin-bottom:4px;">No AI traffic detected</div>
+        <div style="font-size:12px;color:var(--warning-fg);opacity:0.85;margin-bottom:8px;">
+          Applications need to be configured to route traffic through the proxy. Click below to set it up automatically, or see the Setup Guide.
+        </div>
+        <button class="btn btn-sm" id="enableProxyBtn" style="background:var(--warning-fg);color:var(--warning-bg);" onclick="doEnableProxy()">Enable system proxy</button>
+        <span id="proxyEnvStatus" style="font-size:11px;color:var(--warning-fg);margin-left:8px;"></span>
+      </div>
+    </div>
+  </div>
+
   <!-- Stats row -->
   <div class="stats">
     <div class="stat"><div class="stat-n" id="sAIReqs">0</div><div class="stat-l">AI Requests</div></div>
@@ -327,6 +342,18 @@ const client = new OpenAI(); // traffic routes through WCF</pre>
   https://api.openai.com/v1/models</pre>
     </div>
   </details>
+
+  <!-- TLS Inspection Status -->
+  <div class="card section hidden" id="tlsCard" style="padding:12px 16px;">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <svg style="width:18px;height:18px;flex-shrink:0;color:var(--text-3);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+      <div style="flex:1;">
+        <div style="font-size:13px;font-weight:500;" id="tlsTitle">TLS Inspection</div>
+        <div style="font-size:11px;color:var(--text-3);" id="tlsDesc">Enables deep inspection of AI API request content.</div>
+      </div>
+      <span class="badge" id="tlsBadge" style="font-size:11px;">Off</span>
+    </div>
+  </div>
 
   <!-- Connect Gateway (self-serve, no gateway) -->
   <div class="card section hidden" id="connectGatewayCard">
@@ -466,6 +493,43 @@ function renderDashboard(s) {
     document.getElementById('connectGatewayCard').classList.add('hidden');
   } else {
     document.getElementById('connectGatewayCard').classList.toggle('hidden', !!s.gateway_connected || !!s.tenant_url);
+  }
+
+  // No-traffic warning: show when proxy is up > 2min but no AI requests
+  var totalAI = s.stats.proxied + s.stats.blocked;
+  var noTraffic = totalAI === 0 && s.uptime_seconds > 120 && !s.system_proxy_set;
+  document.getElementById('noTrafficBanner').classList.toggle('hidden', !noTraffic);
+
+  // Update proxy env button state
+  if (s.system_proxy_set) {
+    document.getElementById('enableProxyBtn').textContent = 'System proxy active';
+    document.getElementById('enableProxyBtn').disabled = true;
+    document.getElementById('proxyEnvStatus').textContent = '\u2714 HTTPS_PROXY is set for new processes';
+  } else {
+    document.getElementById('enableProxyBtn').textContent = 'Enable system proxy';
+    document.getElementById('enableProxyBtn').disabled = false;
+    document.getElementById('proxyEnvStatus').textContent = '';
+  }
+
+  // TLS inspection status
+  var tlsCard = document.getElementById('tlsCard');
+  tlsCard.classList.remove('hidden');
+  var tlsBadge = document.getElementById('tlsBadge');
+  if (s.tls_inspect && s.tls_trusted) {
+    tlsBadge.textContent = 'Active';
+    tlsBadge.style.background = 'var(--success)';
+    tlsBadge.style.color = '#fff';
+    document.getElementById('tlsDesc').textContent = 'AI API requests are being inspected for content analysis.';
+  } else if (s.tls_inspect && !s.tls_trusted) {
+    tlsBadge.textContent = 'CA Not Trusted';
+    tlsBadge.style.background = 'var(--warning)';
+    tlsBadge.style.color = 'var(--warning-fg)';
+    document.getElementById('tlsDesc').textContent = 'CA generated but not in trust store. Install it to enable deep inspection.';
+  } else {
+    tlsBadge.textContent = 'Off';
+    tlsBadge.style.background = 'var(--bg)';
+    tlsBadge.style.color = 'var(--text-3)';
+    document.getElementById('tlsDesc').textContent = 'TLS inspection is not available. AI traffic is tunneled opaquely.';
   }
 }
 
@@ -719,6 +783,29 @@ async function doOrgLogin() {
 async function doLogout() {
   await postJSON('/api/logout', {});
   fetchStatus();
+}
+
+async function doEnableProxy() {
+  var btn = document.getElementById('enableProxyBtn');
+  var status = document.getElementById('proxyEnvStatus');
+  btn.disabled = true;
+  btn.textContent = 'Setting up...';
+  try {
+    var data = await postJSON('/api/proxy-env', { enable: true });
+    if (data.ok) {
+      status.textContent = '\u2714 Done! Restart your AI tools to route through WCF.';
+      btn.textContent = 'System proxy active';
+      setTimeout(fetchStatus, 1000);
+    } else {
+      status.textContent = data.error || 'Failed';
+      btn.textContent = 'Enable system proxy';
+      btn.disabled = false;
+    }
+  } catch(e) {
+    status.textContent = 'Network error';
+    btn.textContent = 'Enable system proxy';
+    btn.disabled = false;
+  }
 }
 
 async function doConnectGateway() {

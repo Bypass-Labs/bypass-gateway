@@ -2,7 +2,9 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"crypto/tls"
 	"io"
 	"log/slog"
 	"net"
@@ -38,6 +40,7 @@ var aiProviders = map[string]string{
 // rewrites them to go through the WCF gateway.
 type Proxy struct {
 	cfg       *Config
+	ca        *WFCA // nil = TLS inspection disabled (opaque tunnels)
 	server    *http.Server
 	stats     ProxyStats
 	reqLog    RequestLog
@@ -233,8 +236,8 @@ func (h *HourlyTimeline) Buckets() []TimelineBucket {
 }
 
 // NewProxy creates a new local proxy bound to cfg.ProxyAddr.
-func NewProxy(cfg *Config) *Proxy {
-	p := &Proxy{cfg: cfg, started: time.Now()}
+func NewProxy(cfg *Config, ca *WFCA) *Proxy {
+	p := &Proxy{cfg: cfg, ca: ca, started: time.Now()}
 	p.server = &http.Server{
 		Addr:              cfg.ProxyAddr,
 		Handler:           p,
@@ -242,6 +245,9 @@ func NewProxy(cfg *Config) *Proxy {
 	}
 	return p
 }
+
+// TLSEnabled reports whether TLS interception is available.
+func (p *Proxy) TLSEnabled() bool { return p.ca != nil }
 
 // Uptime returns how long the proxy has been running.
 func (p *Proxy) Uptime() time.Duration { return time.Since(p.started) }
@@ -279,12 +285,148 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.handleHTTP(w, r)
 }
 
-// handleConnect handles HTTPS CONNECT tunnels. For AI hosts, it tunnels
-// through the gateway; for others, it connects directly.
+// handleConnect handles HTTPS CONNECT tunnels. For AI hosts with TLS
+// inspection enabled, it terminates TLS and inspects the request content.
+// For all other hosts (or when TLS inspection is off), it tunnels opaquely.
 func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
-	gwURL := p.cfg.ProxyTarget()
 	provider := aiProviders[host]
+
+	// Try TLS interception for AI hosts when CA is available.
+	if aiHosts[host] && p.ca != nil {
+		p.handleConnectMITM(w, r, host, provider)
+		return
+	}
+
+	// Opaque tunnel (no inspection).
+	p.handleConnectTunnel(w, r, host, provider)
+}
+
+// handleConnectMITM intercepts TLS for AI hosts: terminates TLS with the
+// client using a leaf cert from the WCF CA, reads the HTTP request in
+// cleartext, and forwards it to the upstream (or gateway).
+func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, provider string) {
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		http.Error(w, "hijack not supported", http.StatusInternalServerError)
+		return
+	}
+
+	// Tell the client the tunnel is established.
+	w.WriteHeader(http.StatusOK)
+	clientConn, _, err := hj.Hijack()
+	if err != nil {
+		return
+	}
+	defer clientConn.Close()
+
+	// Generate a leaf cert for this host and do the TLS handshake.
+	leafCert, err := p.ca.LeafCert(host)
+	if err != nil {
+		slog.Warn("mitm_leaf_cert_failed", "host", host, "err", err)
+		p.stats.Errors.Add(1)
+		return
+	}
+
+	tlsConn := tls.Server(clientConn, &tls.Config{
+		Certificates: []tls.Certificate{*leafCert},
+	})
+	if err := tlsConn.HandshakeContext(context.Background()); err != nil {
+		slog.Debug("mitm_handshake_failed", "host", host, "err", err)
+		p.stats.Errors.Add(1)
+		// Client doesn't trust WCF CA — fall back silently.
+		return
+	}
+	defer tlsConn.Close()
+
+	// Read decrypted HTTP requests from the client.
+	br := bufio.NewReader(tlsConn)
+	for {
+		req, err := http.ReadRequest(br)
+		if err != nil {
+			break // client closed or invalid
+		}
+
+		// Route through gateway or direct to upstream.
+		gwURL := p.cfg.ProxyTarget()
+		viaGateway := gwURL != ""
+
+		if viaGateway {
+			req.URL.Host = strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://")
+			req.URL.Scheme = "https"
+			req.Header.Set("X-WCF-App-ID", p.cfg.AppID)
+			if p.cfg.AuthToken != "" {
+				req.Header.Set("X-WCF-Auth-Token", p.cfg.AuthToken)
+			}
+			req.Header.Set("X-WCF-Original-Host", host)
+		} else {
+			req.URL.Host = host
+			req.URL.Scheme = "https"
+		}
+		req.RequestURI = ""
+
+		start := time.Now()
+		resp, err := http.DefaultTransport.RoundTrip(req)
+		if err != nil {
+			p.stats.Errors.Add(1)
+			p.providers.Track(host, true)
+			// Write error back to decrypted stream.
+			tlsConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
+			break
+		}
+		durationMs := time.Since(start).Milliseconds()
+
+		// Extract verdict headers if via gateway.
+		var verdict, detection, requestID string
+		var matchedRules []string
+		if viaGateway {
+			verdict = resp.Header.Get("X-AIFW-Verdict")
+			detection = resp.Header.Get("X-AIFW-Detection")
+			requestID = resp.Header.Get("X-AIFW-Request-Id")
+			if mr := resp.Header.Get("X-AIFW-Matched-Rules"); mr != "" {
+				matchedRules = strings.Split(mr, ",")
+			}
+			resp.Header.Del("X-AIFW-Verdict")
+			resp.Header.Del("X-AIFW-Detection")
+			resp.Header.Del("X-AIFW-Matched-Rules")
+			resp.Header.Del("X-AIFW-Request-Id")
+		}
+
+		action := "direct"
+		if viaGateway {
+			action = "proxied"
+			p.stats.Proxied.Add(1)
+		} else {
+			p.stats.Direct.Add(1)
+		}
+
+		p.reqLog.Add(RequestEntry{
+			Timestamp:    time.Now(),
+			Host:         host,
+			Method:       req.Method,
+			Path:         req.URL.Path,
+			Action:       action,
+			Provider:     provider,
+			StatusCode:   resp.StatusCode,
+			DurationMs:   durationMs,
+			BytesIn:      resp.ContentLength,
+			Verdict:      verdict,
+			Detection:    detection,
+			MatchedRules: matchedRules,
+			RequestID:    requestID,
+		})
+		p.providers.Track(host, false)
+		p.timeline.Record()
+
+		// Write response back to decrypted client stream.
+		resp.Write(tlsConn)
+		resp.Body.Close()
+	}
+}
+
+// handleConnectTunnel does a plain opaque TCP tunnel (no TLS inspection).
+func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host, provider string) {
+	gwURL := p.cfg.ProxyTarget()
 
 	var targetAddr string
 	if aiHosts[host] && gwURL != "" {
@@ -297,7 +439,6 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 		p.timeline.Record()
 		slog.Debug("connect_proxied", "host", host, "via", targetAddr)
 	} else if aiHosts[host] {
-		// AI host but no gateway — still track as direct AI traffic.
 		targetAddr = r.Host
 		if !strings.Contains(targetAddr, ":") {
 			targetAddr += ":443"
