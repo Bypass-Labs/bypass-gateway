@@ -192,44 +192,62 @@
 
 <script type="module">
 // ─── Firebase SDK (loaded from CDN) ──────────────────────────────────
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js';
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged }
-  from 'https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js';
+let initializeApp, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged;
+try {
+  const appMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js');
+  const authMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js');
+  initializeApp = appMod.initializeApp;
+  getAuth = authMod.getAuth;
+  signInWithEmailAndPassword = authMod.signInWithEmailAndPassword;
+  createUserWithEmailAndPassword = authMod.createUserWithEmailAndPassword;
+  signInWithPopup = authMod.signInWithPopup;
+  GoogleAuthProvider = authMod.GoogleAuthProvider;
+  onAuthStateChanged = authMod.onAuthStateChanged;
+} catch (e) {
+  console.error('Failed to load Firebase SDK:', e);
+  const el = document.getElementById('loginError');
+  if (el) { el.textContent = 'Failed to load authentication SDK. Check your network or ad-blocker.'; el.classList.add('show'); }
+}
 
 // ─── Firebase config (loaded from server) ────────────────────────────
 let app, auth, googleProvider;
 let isSignUp = false;
 let firebaseReady = false;
 
-try {
-  const res = await fetch('/api/auth/config');
-  const firebaseConfig = await res.json();
-  if (!firebaseConfig.apiKey || firebaseConfig.apiKey === '') {
-    throw new Error('Firebase API key not configured on server');
-  }
-  app = initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  googleProvider = new GoogleAuthProvider();
-  firebaseReady = true;
-
-  onAuthStateChanged(auth, (user) => {
-    if (user) {
-      user.getIdToken().then(token => {
-        localStorage.setItem('wcf-auth-token', token);
-        localStorage.setItem('wcf-auth-email', user.email || '');
-        const params = new URLSearchParams(location.search);
-        const callback = params.get('callback');
-        if (callback) {
-          // Client auth flow — redirect back to client with token
-          location.href = callback + '?token=' + encodeURIComponent(token) + '&email=' + encodeURIComponent(user.email || '');
-        } else {
-          location.href = '/onboarding';
-        }
-      });
+if (initializeApp) {
+  try {
+    const res = await fetch('/api/auth/config');
+    if (!res.ok) throw new Error('auth/config returned HTTP ' + res.status);
+    const firebaseConfig = await res.json();
+    if (!firebaseConfig.apiKey || firebaseConfig.apiKey === '') {
+      throw new Error('Firebase API key not configured on server');
     }
-  });
-} catch (e) {
-  console.warn('Firebase init failed:', e.message);
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    googleProvider = new GoogleAuthProvider();
+    firebaseReady = true;
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        user.getIdToken().then(token => {
+          localStorage.setItem('wcf-auth-token', token);
+          localStorage.setItem('wcf-auth-email', user.email || '');
+          const params = new URLSearchParams(location.search);
+          const callback = params.get('callback');
+          if (callback) {
+            // Client auth flow — redirect back to client with token
+            location.href = callback + '?token=' + encodeURIComponent(token) + '&email=' + encodeURIComponent(user.email || '');
+          } else {
+            location.href = '/onboarding';
+          }
+        });
+      }
+    });
+  } catch (e) {
+    console.error('Firebase init failed:', e);
+    const el = document.getElementById('loginError');
+    if (el) { el.textContent = 'Auth init failed: ' + e.message; el.classList.add('show'); }
+  }
 }
 
 function showError(msg) {
@@ -264,7 +282,7 @@ function firebaseErrorMessage(code) {
 
 window.handleEmailAuth = async function(e) {
   e.preventDefault();
-  if (!firebaseReady) { showError('Authentication service not configured. Contact your administrator.'); return; }
+  if (!firebaseReady) { showError('Firebase auth failed to initialize. Check browser console for details.'); return; }
   hideError();
   setLoading(true);
   const email = document.getElementById('loginEmail').value.trim();
@@ -283,7 +301,7 @@ window.handleEmailAuth = async function(e) {
 };
 
 window.signInWithGoogle = async function() {
-  if (!firebaseReady) { showError('Authentication service not configured. Contact your administrator.'); return; }
+  if (!firebaseReady) { showError('Firebase auth failed to initialize. Check browser console for details.'); return; }
   hideError();
   setLoading(true);
   try {
