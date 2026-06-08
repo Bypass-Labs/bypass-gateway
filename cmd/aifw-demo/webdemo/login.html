@@ -433,7 +433,15 @@ applyI18n();
 
 // If already authenticated, redirect immediately
 if (localStorage.getItem('wcf-auth-token')) {
-  location.href = '/onboarding';
+  const params = new URLSearchParams(location.search);
+  const callback = params.get('callback');
+  if (callback) {
+    const token = localStorage.getItem('wcf-auth-token');
+    const email = localStorage.getItem('wcf-auth-email') || '';
+    location.href = callback + '?token=' + encodeURIComponent(token) + '&email=' + encodeURIComponent(email);
+  } else {
+    location.href = '/onboarding';
+  }
 }
 
 // ─── MSAL / Entra ID flow (when app_id is present in URL) ───────────

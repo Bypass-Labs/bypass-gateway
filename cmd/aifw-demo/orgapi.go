@@ -247,9 +247,9 @@ func (s *demoServer) handleClientToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate issuer for Entra orgs.
+	// Validate issuer for Entra orgs (allow wcf-gateway for admin-issued tokens).
 	iss, _ := claims["iss"].(string)
-	if rec.SSOProvider == "entra" {
+	if rec.SSOProvider == "entra" && iss != "wcf-gateway" {
 		expectedIss := fmt.Sprintf("https://login.microsoftonline.com/%s/v2.0", rec.EntraTenant)
 		if iss != expectedIss {
 			writeJSON(w, 401, map[string]string{"error": fmt.Sprintf("token issuer mismatch: got %q", iss)})
