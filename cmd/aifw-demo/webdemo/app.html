@@ -6,10 +6,11 @@
 <title>WebCook Firewall — AI Security Dashboard</title>
 <style>
   :root {
-    --bg:#faf9f5; --surface:#fff; --surface-2:#f5f4ef; --surface-3:#eeece4;
-    --text:#1a1a1a; --text-2:#5F5E5A; --text-3:#888780;
-    --border:rgba(0,0,0,0.08); --border-2:rgba(0,0,0,0.14);
-    --accent:#1a1a1a;
+    --bg:#f0f4f8; --surface:#ffffff; --surface-2:#e8edf4; --surface-3:#dde3ec;
+    --text:#0f172a; --text-2:#475569; --text-3:#94a3b8;
+    --border:rgba(15,23,42,0.06); --border-2:rgba(15,23,42,0.10);
+    --accent:#6366f1;
+    --glow:0 0 20px rgba(99,102,241,0.15);
     --info-bg:#E6F1FB; --info-fg:#0C447C;
     --success-bg:#EAF3DE; --success-fg:#27500A;
     --warning-bg:#FAEEDA; --warning-fg:#854F0B;
@@ -19,15 +20,16 @@
     --coral-bg:#FAECE7; --coral-fg:#712B13;
     --pink-bg:#FBEAF0; --pink-fg:#72243E;
     --radius-md:8px; --radius-lg:12px;
-    --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    --font-sans:'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
     --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
   }
   @media (prefers-color-scheme:dark) {
     :root {
-      --bg:#161614; --surface:#1f1f1c; --surface-2:#2a2a27; --surface-3:#35352f;
-      --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780;
-      --border:rgba(255,255,255,0.08); --border-2:rgba(255,255,255,0.16);
-      --accent:#f5f4ef;
+      --bg:#050510; --surface:#0c0c1d; --surface-2:#131328; --surface-3:#1a1a35;
+      --text:#e2e8f0; --text-2:#94a3b8; --text-3:#64748b;
+      --border:rgba(148,163,184,0.08); --border-2:rgba(148,163,184,0.12);
+      --accent:#818cf8;
+      --glow:0 0 20px rgba(129,140,248,0.2);
       --info-bg:#0c2a4a; --info-fg:#B5D4F4;
       --success-bg:#1a3309; --success-fg:#C0DD97;
       --warning-bg:#3a2a0a; --warning-fg:#FAC775;
@@ -40,8 +42,10 @@
   }
   *{box-sizing:border-box;} a{color:inherit;text-decoration:none;} button{font-family:inherit;}
   body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text);font-size:14px;line-height:1.5;}
+  body::before{content:'';position:fixed;top:-40%;left:50%;transform:translateX(-50%);width:80vw;height:80vw;max-width:900px;max-height:900px;border-radius:50%;background:radial-gradient(ellipse,rgba(99,102,241,0.07) 0%,transparent 70%);pointer-events:none;z-index:0;}
+  @media (prefers-color-scheme:dark){body::before{background:radial-gradient(ellipse,rgba(129,140,248,0.10) 0%,transparent 70%);}}
 
-  .layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;}
+  .layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative;z-index:1;}
 
   /* Sidebar */
   .side{background:var(--surface);border-right:0.5px solid var(--border);padding:16px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow-y:auto;}
@@ -90,7 +94,7 @@
   .btn{font-size:12px;padding:7px 12px;border-radius:var(--radius-md);border:0.5px solid var(--border-2);background:var(--surface);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:inherit;}
   .btn:hover{background:var(--surface-2);}
   .btn svg{width:13px;height:13px;stroke-width:2;}
-  .btn.primary{background:var(--accent);color:var(--bg);border-color:var(--accent);}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),#a78bfa);color:#fff;border-color:transparent;}
   .btn.primary:hover{opacity:.88;}
 
   /* KPI row */
@@ -411,8 +415,74 @@
   .fv-modal p{font-size:14px;color:var(--text-2);margin:0 0 24px;line-height:1.6;}
 
   /* Responsive */
-  @media (max-width:1100px){.kpi-row{grid-template-columns:repeat(2,1fr);}.grid-2,.grid-2-wide{grid-template-columns:1fr;}.dst-hero{grid-template-columns:1fr;}}
-  @media (max-width:720px){.layout{grid-template-columns:1fr;}.side{display:none;}.kpi-row{grid-template-columns:1fr 1fr;}.emp-grid{grid-template-columns:1fr;}}
+  @media (max-width:1100px){
+    .kpi-row{grid-template-columns:repeat(2,1fr);}
+    .grid-2,.grid-2-wide{grid-template-columns:1fr;}
+    .dst-hero{grid-template-columns:1fr;}
+  }
+
+  /* 900px: sidebar collapses, main goes full width */
+  @media (max-width:900px){
+    .layout{grid-template-columns:1fr;}
+    .side{
+      display:none;
+      position:fixed;top:0;left:0;height:100vh;width:260px;
+      z-index:30;box-shadow:4px 0 24px rgba(0,0,0,.18);
+      transform:translateX(-100%);transition:transform .22s ease;
+    }
+    .side.mobile-open{display:flex;transform:translateX(0);}
+    .topbar{padding:0 14px;gap:8px;}
+    .mob-menu-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:0.5px solid var(--border-2);border-radius:var(--radius-md);background:transparent;cursor:pointer;color:var(--text-2);flex-shrink:0;}
+    .mob-menu-btn svg{width:16px;height:16px;stroke-width:1.8;}
+    .mob-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:29;}
+    .mob-overlay.open{display:block;}
+    .content{padding:16px 14px 60px;}
+    .kpi-row{grid-template-columns:repeat(2,1fr);}
+    .stat-row{grid-template-columns:repeat(2,1fr);}
+    .comp-grid{grid-template-columns:1fr 1fr;}
+    .emp-grid{grid-template-columns:1fr;}
+    .dst-hero{grid-template-columns:1fr;}
+  }
+
+  /* 600px: tighter layout, stacked panels */
+  @media (max-width:600px){
+    .topbar{height:50px;padding:0 12px;gap:6px;}
+    .search{display:none;}
+    .crumbs{font-size:12px;}
+    .content{padding:12px 10px 60px;}
+    .page-head h1{font-size:18px;}
+    .kpi-row{grid-template-columns:1fr 1fr;gap:8px;}
+    .stat-row{grid-template-columns:1fr 1fr;gap:8px;}
+    .grid-2,.grid-2-wide{grid-template-columns:1fr;gap:10px;}
+    .comp-grid{grid-template-columns:1fr;}
+    .emp-grid{grid-template-columns:1fr;}
+    .dst-personas{grid-template-columns:1fr;}
+    .page-tools{flex-wrap:wrap;gap:6px;}
+    .date-picker{flex-wrap:wrap;}
+    /* Tables scroll horizontally */
+    .dt{overflow-x:auto;}
+    /* Minimum touch targets */
+    .side-link{min-height:44px;padding:10px 8px;}
+    .btn{min-height:36px;}
+    .topbar-btn{width:36px;height:36px;}
+    .efilter{min-height:36px;padding:8px 10px;}
+    .date-opt{min-height:36px;padding:8px 10px;}
+    .sg-switch{width:38px;height:22px;}
+    .mode-actions{flex-direction:column;gap:6px;}
+    .mode-banner{flex-wrap:wrap;}
+    .rec-item{grid-template-columns:auto 1fr;gap:8px;}
+    .rec-item>:nth-child(3),.rec-item>:nth-child(4){grid-column:2;}
+    .drawer{width:100vw;}
+    .cop-panel{width:100vw;}
+    .dst-hero{padding:16px;}
+    .fv-modal{padding:20px;}
+  }
+
+  /* Hide mobile menu button on desktop */
+  @media (min-width:901px){
+    .mob-menu-btn{display:none;}
+    .mob-overlay{display:none!important;}
+  }
 </style>
 </head>
 <body>
@@ -495,6 +565,9 @@
 
   <main class="main">
     <div class="topbar">
+      <button class="mob-menu-btn" onclick="toggleMobileMenu()" aria-label="Open navigation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
       <div class="crumbs"><strong id="crumbsTitle">Overview</strong> · <span id="crumbsSub">last 7 days</span></div>
       <div class="search">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -520,6 +593,9 @@
     </div>
   </main>
 </div>
+
+<!-- Mobile sidebar overlay -->
+<div class="mob-overlay" id="mobOverlay" onclick="toggleMobileMenu()"></div>
 
 <!-- Drawer -->
 <div class="drawer-bg" id="drawerBg"></div>
@@ -581,6 +657,30 @@
   Configuration applied successfully. Your firewall is now active.
   <button class="btn" style="font-size:11px;padding:4px 10px;margin-left:auto;" onclick="this.parentElement.style.display='none'">Dismiss</button>
 </div>
+
+<script>
+function toggleMobileMenu() {
+  const side = document.querySelector('.side');
+  const overlay = document.getElementById('mobOverlay');
+  const isOpen = side.classList.toggle('mobile-open');
+  overlay.classList.toggle('open', isOpen);
+  document.body.style.overflow = isOpen ? 'hidden' : '';
+}
+// Close sidebar when a nav link is clicked on mobile
+document.addEventListener('DOMContentLoaded', function() {
+  document.querySelectorAll('.side-link').forEach(function(link) {
+    link.addEventListener('click', function() {
+      if (window.innerWidth <= 900) {
+        const side = document.querySelector('.side');
+        const overlay = document.getElementById('mobOverlay');
+        side.classList.remove('mobile-open');
+        overlay.classList.remove('open');
+        document.body.style.overflow = '';
+      }
+    });
+  });
+});
+</script>
 
 <script type="module">
 import {
