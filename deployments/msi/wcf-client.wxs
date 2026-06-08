@@ -49,6 +49,18 @@
         </Directory>
       </Directory>
 
+      <!-- Clean up legacy x86 install directory -->
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="LEGACYX86DIR" Name="WCF">
+          <Component Id="RemoveLegacyX86" Guid="C7A8B9D0-E1F2-3456-7890-ABCDEF123456" Win64="yes">
+            <RemoveFile Id="RemoveLegacyExe" Name="wcf-client.exe" On="install" />
+            <RemoveFolder Id="RemoveLegacyX86Dir" On="install" />
+            <RegistryValue Root="HKLM" Key="Software\WCF" Name="x86cleaned"
+                           Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+
       <!-- Start Menu shortcuts -->
       <Directory Id="ProgramMenuFolder">
         <Directory Id="WCFMenuFolder" Name="WCF Client">
@@ -81,6 +93,7 @@
     <Feature Id="MainFeature" Title="WCF Client" Level="1">
       <ComponentRef Id="MainExecutable" />
       <ComponentRef Id="StartMenuShortcuts" />
+      <ComponentRef Id="RemoveLegacyX86" />
     </Feature>
 
   </Product>

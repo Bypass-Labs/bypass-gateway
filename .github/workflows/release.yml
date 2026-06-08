@@ -42,7 +42,7 @@ jobs:
             VER="${GITHUB_REF_NAME#v}"
           else
             BUILD_NUM=$(git rev-list --count HEAD)
-            VER="0.1.${BUILD_NUM}"
+            VER="1.0.${BUILD_NUM}"
           fi
           echo "VER=$VER" >> "$GITHUB_OUTPUT"
           echo "Version: $VER"
@@ -118,7 +118,7 @@ jobs:
             VER="${GITHUB_REF_NAME#v}"
           else
             BUILD_NUM=$(git rev-list --count HEAD)
-            VER="0.1.${BUILD_NUM}"
+            VER="1.0.${BUILD_NUM}"
           fi
           echo "VER=$VER" >> "$GITHUB_OUTPUT"
           echo "Version: $VER"
@@ -180,7 +180,7 @@ jobs:
             VER="${GITHUB_REF_NAME#v}"
           else
             BUILD_NUM=$(git rev-list --count HEAD)
-            VER="0.1.${BUILD_NUM}"
+            VER="1.0.${BUILD_NUM}"
           fi
           echo "VER=$VER" >> "$GITHUB_OUTPUT"
           echo "Version: $VER"
@@ -218,7 +218,7 @@ jobs:
             TAG="$GITHUB_REF_NAME"
           else
             BUILD_NUM=$(git rev-list --count HEAD)
-            VER="0.1.${BUILD_NUM}"
+            VER="1.0.${BUILD_NUM}"
             TAG=""
           fi
           echo "VER=$VER" >> "$GITHUB_OUTPUT"

@@ -152,14 +152,18 @@ func main() {
 		"authenticated", cfg.Authenticated(),
 	)
 
-	// Auto-open browser.
+	// Auto-open browser only on first launch (no mode chosen yet) or
+	// when already authenticated. Unauthenticated users with a mode set
+	// should click Sign In from the dashboard — don't auto-open a
+	// browser tab that may land on a 401 gateway wall.
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		if !cfg.Authenticated() && !cfg.IsGuest() && cfg.Mode == "" {
+		if cfg.Mode == "" && !cfg.IsGuest() {
 			_ = openBrowser("http://" + cfg.DashboardAddr + "/setup")
-		} else {
+		} else if cfg.Authenticated() || cfg.IsGuest() {
 			_ = openBrowser("http://" + cfg.DashboardAddr)
 		}
+		// Otherwise: mode is set but not authenticated — don't auto-open.
 	}()
 
 	select {
