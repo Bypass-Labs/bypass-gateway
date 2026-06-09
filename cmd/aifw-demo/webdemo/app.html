@@ -2077,14 +2077,16 @@ window.fvRunAttack = async () => {
 async function renderDevices() {
   const c = document.getElementById('content');
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading fleet…</div>';
-  let fleet, devData;
+  let fleet, devData, roles;
   try {
-    const [fRes, dRes] = await Promise.all([
+    const [fRes, dRes, rRes] = await Promise.all([
       fetch('/api/admin/fleet').then(r=>r.json()),
-      fetch('/api/admin/devices').then(r=>r.json())
+      fetch('/api/admin/devices').then(r=>r.json()),
+      fetch('/api/admin/roles').then(r=>r.json())
     ]);
     fleet = fRes;
     devData = dRes;
+    roles = (rRes.roles||[]).map(function(r){return r.name;});
   } catch(e) {
     c.innerHTML = '<div class="empty-state"><p>Failed to load fleet data.</p></div>';
     return;
@@ -2120,12 +2122,17 @@ async function renderDevices() {
     ${devices.length === 0
       ? '<div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);"><p>No devices enrolled yet. Devices will appear here once WCF clients enroll and start reporting AI usage.</p></div>'
       : `<div class="table-wrap"><table class="tbl">
-      <thead><tr><th>Hostname</th><th>User</th><th>OS</th><th>Enrolled</th><th>Last Seen</th><th>Requests</th><th>Tokens In</th><th>Tokens Out</th></tr></thead>
+      <thead><tr><th>Hostname</th><th>User</th><th>Role</th><th>OS</th><th>Enrolled</th><th>Last Seen</th><th>Requests</th><th>Tokens In</th><th>Tokens Out</th></tr></thead>
       <tbody>${devices.map(d => {
         const online = (new Date() - new Date(d.last_seen_at)) < 5*60*1000;
+        const did = d.device_id;
+        const opts = ['<option value="">(all roles)</option>'].concat(roles.map(function(rn){
+          return '<option value="'+esc(rn)+'"'+(d.role===rn?' selected':'')+'>'+esc(rn)+'</option>';
+        })).join('');
         return `<tr>
           <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${online?'#1D9E75':'var(--text-3)'};margin-right:6px;"></span>${esc(d.hostname)}</td>
           <td>${esc(d.email||d.username)}</td>
+          <td><select onchange="assignDeviceRole('${esc(did)}',this.value)" style="font-size:11px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-1);color:var(--text-1);">${opts}</select></td>
           <td>${esc(d.os||'—')} ${esc(d.os_version||'')}</td>
           <td>${fmtTime(d.enrolled_at)}</td>
           <td>${fmtTime(d.last_seen_at)}</td>
@@ -2136,6 +2143,15 @@ async function renderDevices() {
       }).join('')}</tbody>
     </table></div>`}
   `;
+}
+async function assignDeviceRole(deviceId, role) {
+  try {
+    var resp = await fetch('/api/admin/device-role', {
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({device_id:deviceId, role:role})
+    });
+    if (!resp.ok) { var d=await resp.json(); alert(d.error||'Failed'); }
+  } catch(e) { alert('Error: '+e.message); }
 }
 
 function fmtTime(iso) {

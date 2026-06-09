@@ -26,6 +26,7 @@ type FleetDevice struct {
 	TotalTokensIn  int    `json:"total_tokens_in"`
 	TotalTokensOut int    `json:"total_tokens_out"`
 	Version        string `json:"version,omitempty"`
+	Role           string `json:"role,omitempty"` // assigned enforcement role name
 }
 
 // UsageEvent is a single AI usage report from a client.
@@ -259,6 +260,33 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 		"events": events,
 		"total":  len(events),
 	})
+}
+
+// PUT /api/admin/device-role — assign an enforcement role to a device.
+func (s *demoServer) handleAdminDeviceRole(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut {
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	var req struct {
+		DeviceID string `json:"device_id"`
+		Role     string `json:"role"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.DeviceID == "" {
+		writeJSON(w, 400, map[string]string{"error": "device_id required"})
+		return
+	}
+	s.rt.fleetStore.mu.Lock()
+	dev, ok := s.rt.fleetStore.devices[req.DeviceID]
+	if ok {
+		dev.Role = req.Role
+	}
+	s.rt.fleetStore.mu.Unlock()
+	if !ok {
+		writeJSON(w, 404, map[string]string{"error": "device not found"})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "device_id": req.DeviceID, "role": req.Role})
 }
 
 func parsePositiveInt(s string) (int, bool) {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -85,7 +86,14 @@ func (pe *PolicyEnforcer) syncOnce() {
 	if !pe.cfg.IsOrg() || pe.cfg.TenantURL == "" || pe.cfg.AppID == "" {
 		return
 	}
-	url := strings.TrimRight(pe.cfg.TenantURL, "/") + "/api/client/policies?app_id=" + pe.cfg.AppID
+	// Include device_id so the gateway can return only the assigned role.
+	hostname, _ := os.Hostname()
+	username := os.Getenv("USER")
+	if username == "" {
+		username = os.Getenv("USERNAME")
+	}
+	deviceID := hostname + "/" + username
+	url := strings.TrimRight(pe.cfg.TenantURL, "/") + "/api/client/policies?app_id=" + pe.cfg.AppID + "&device_id=" + deviceID
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)

@@ -33,7 +33,9 @@ func (s *demoServer) handleAdminPolicies(w http.ResponseWriter, r *http.Request)
 }
 
 // handleClientPolicies returns roles for client-side enforcement.
-// GET /api/client/policies?app_id=...
+// GET /api/client/policies?app_id=...&device_id=...
+// If device_id is provided and the device has an assigned role, only that
+// role is returned. Otherwise all roles are returned (backward compat).
 func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
@@ -49,6 +51,16 @@ func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	// Check if this device has an assigned role.
+	var assignedRole string
+	if deviceID := r.URL.Query().Get("device_id"); deviceID != "" {
+		s.rt.fleetStore.mu.RLock()
+		if dev, ok := s.rt.fleetStore.devices[deviceID]; ok {
+			assignedRole = dev.Role
+		}
+		s.rt.fleetStore.mu.RUnlock()
+	}
+
 	rm := s.rt.roleMgr
 	if rm == nil {
 		writeJSON(w, 200, map[string]any{"policies": []any{}})
@@ -57,9 +69,24 @@ func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()
 
-	dtos := make([]adminRoleDTO, len(rm.roles))
-	for i := range rm.roles {
-		dtos[i] = roleToDTO(&rm.roles[i])
+	var dtos []adminRoleDTO
+	if assignedRole != "" {
+		// Return only the assigned role.
+		for i := range rm.roles {
+			if rm.roles[i].Name == assignedRole {
+				dtos = append(dtos, roleToDTO(&rm.roles[i]))
+				break
+			}
+		}
+		if dtos == nil {
+			dtos = []adminRoleDTO{}
+		}
+	} else {
+		// No role assigned — return all (backward compat, most-restrictive wins).
+		dtos = make([]adminRoleDTO, len(rm.roles))
+		for i := range rm.roles {
+			dtos[i] = roleToDTO(&rm.roles[i])
+		}
 	}
-	writeJSON(w, 200, map[string]any{"policies": dtos})
+	writeJSON(w, 200, map[string]any{"policies": dtos, "assigned_role": assignedRole})
 }
