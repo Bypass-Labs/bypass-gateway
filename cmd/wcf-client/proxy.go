@@ -282,6 +282,14 @@ var directTransport = &http.Transport{
 	ResponseHeaderTimeout: 30 * time.Second,
 	MaxIdleConns:          100,
 	IdleConnTimeout:       90 * time.Second,
+	// DisableCompression prevents the Transport from transparently
+	// decompressing gzip/deflate responses. Without this, the HTTP/2
+	// transport may auto-decompress the body while leaving
+	// Content-Encoding: gzip in the headers — the client then tries
+	// to gunzip plaintext and gets InvalidHTTPResponse. By disabling
+	// it, we relay original upstream bytes unmodified (the capture
+	// code decompresses its own copy for logging).
+	DisableCompression: true,
 }
 
 // NewProxy creates a new local proxy bound to cfg.ProxyAddr.

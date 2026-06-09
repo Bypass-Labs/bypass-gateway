@@ -197,11 +197,18 @@
     <!-- Step 2a: Individual auth (server-based) -->
     <div class="page" id="page2a">
       <div class="page-title">Sign in to your account</div>
-      <div class="page-desc">Enter the WCF Server URL, then sign in with Google or email.</div>
+      <div class="page-desc">Choose your AI provider, then sign in with Google or email.</div>
       <div class="field">
-        <label>WCF Server URL</label>
+        <label>AI Provider</label>
+        <select id="selfserveProvider" onchange="onProviderChange()" style="width:100%;height:36px;padding:0 12px;border:1px solid var(--border-2);border-radius:4px;background:var(--surface);color:var(--text);font-size:13px;font-family:var(--font);outline:none;cursor:pointer;">
+          <option value="https://gateway.webcook.app" selected>WebCook AI</option>
+          <option value="custom">Custom Server</option>
+        </select>
+      </div>
+      <div class="field" id="customUrlField" style="display:none;">
+        <label>Server URL</label>
         <input type="text" id="selfserveUrl" placeholder="https://your-wcf-server.com">
-        <div class="hint">This is the website where you downloaded the WCF Client installer.</div>
+        <div class="hint">Enter the URL of your self-hosted WCF server.</div>
       </div>
       <div id="selfserveMsg"></div>
       <div id="selfserveAuthSection" style="margin-top:12px;">
@@ -209,7 +216,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:16px;height:16px;"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
           Sign in via browser
         </button>
-        <p style="font-size:11px;color:var(--text-3);margin-top:8px;text-align:center;">Opens the server's sign-in page in your browser.<br>Sign in with Google or email — you'll be redirected back automatically.</p>
+        <p style="font-size:11px;color:var(--text-3);margin-top:8px;text-align:center;">Opens the sign-in page in your browser.<br>Sign in with Google or email — you'll be redirected back automatically.</p>
         <div id="selfserveAuthStatus"></div>
       </div>
     </div>
@@ -441,22 +448,33 @@ async function getJSON(path) {
   return resp.json();
 }
 
+// ─── Provider selector ───
+function onProviderChange() {
+  var sel = document.getElementById('selfserveProvider');
+  document.getElementById('customUrlField').style.display = sel.value === 'custom' ? '' : 'none';
+}
+
 // ─── Self-serve auth (server-based) ───
 async function doSelfserveAuth() {
+  const sel = document.getElementById('selfserveProvider');
   const urlInput = document.getElementById('selfserveUrl');
   const msg = document.getElementById('selfserveMsg');
   const status = document.getElementById('selfserveAuthStatus');
   const btn = document.getElementById('selfserveAuthBtn');
-  let serverUrl = urlInput.value.trim().replace(/\/+$/, '');
 
-  if (!serverUrl) {
-    msg.innerHTML = '<div class="msg err">Please enter the WCF Server URL.</div>';
-    return;
-  }
-  // Auto-add https:// if no protocol
-  if (!/^https?:\/\//.test(serverUrl)) {
-    serverUrl = 'https://' + serverUrl;
-    urlInput.value = serverUrl;
+  let serverUrl;
+  if (sel.value === 'custom') {
+    serverUrl = urlInput.value.trim().replace(/\/+$/, '');
+    if (!serverUrl) {
+      msg.innerHTML = '<div class="msg err">Please enter the server URL.</div>';
+      return;
+    }
+    if (!/^https?:\/\//.test(serverUrl)) {
+      serverUrl = 'https://' + serverUrl;
+      urlInput.value = serverUrl;
+    }
+  } else {
+    serverUrl = sel.value;
   }
 
   msg.innerHTML = '';
@@ -571,9 +589,18 @@ async function checkAuth() {
       window.location.href = '/';
       return;
     }
-    // Pre-fill the server URL from current config.
+    // Pre-fill the provider selector from current config.
     if (s.gateway_url) {
-      document.getElementById('selfserveUrl').value = s.gateway_url;
+      var sel = document.getElementById('selfserveProvider');
+      var matched = false;
+      for (var i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].value === s.gateway_url) { sel.selectedIndex = i; matched = true; break; }
+      }
+      if (!matched) {
+        sel.value = 'custom';
+        document.getElementById('selfserveUrl').value = s.gateway_url;
+      }
+      onProviderChange();
     }
     if (s.mode) {
       selectedMode = s.mode;
