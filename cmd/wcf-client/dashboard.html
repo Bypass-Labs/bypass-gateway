@@ -171,6 +171,12 @@
   .conv-user .conv-label { color: var(--info-fg); opacity: 0.7; }
   .conv-ai { background: var(--surface-2); color: var(--text); }
   .conv-ai .conv-label { color: var(--text-3); }
+  .conv-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 10px; color: var(--text-3); margin-bottom: 10px; padding: 6px 8px; background: var(--surface-2); border-radius: 6px; }
+  .conv-meta b { color: var(--text-2); font-weight: 600; }
+  .conv-tokens { display: inline-flex; gap: 8px; }
+  .conv-tokens .tok-in { color: var(--info-fg, #1D7AFC); }
+  .conv-tokens .tok-out { color: var(--success, #1D9E75); }
+  .conv-tokens .tok-total { color: var(--text-2); font-weight: 600; }
   .json-key { color: #0550ae; } .json-str { color: #0a3069; } .json-num { color: #0550ae; } .json-bool { color: #cf222e; } .json-null { color: #6e7781; }
   @media (prefers-color-scheme: dark) { .json-key { color: #79c0ff; } .json-str { color: #a5d6ff; } .json-num { color: #79c0ff; } .json-bool { color: #ff7b72; } .json-null { color: #8b949e; } }
   .pager { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 0 4px; font-size: 12px; color: var(--text-2); }
@@ -948,7 +954,21 @@ function requestRow(e) {
   // Conversation tab
   if (hasConv) {
     detailHtml += '<div class="req-tab-content' + (defaultTab === 'conversation' ? ' active' : '') + '" data-tab="conversation">';
-    if (e.model) detailHtml += '<div style="font-size:10px;color:var(--text-3);margin-bottom:8px;">Model: ' + esc(e.model) + '</div>';
+    // Metadata bar: model, provider, tokens, duration, status
+    var metaParts = [];
+    if (e.provider) metaParts.push('<b>Provider:</b> ' + esc(e.provider));
+    if (e.model) metaParts.push('<b>Model:</b> ' + esc(e.model));
+    if (e.total_tokens) {
+      metaParts.push('<b>Tokens:</b> <span class="conv-tokens">' +
+        '<span class="tok-in">' + e.input_tokens.toLocaleString() + ' in</span>' +
+        '<span class="tok-out">' + e.output_tokens.toLocaleString() + ' out</span>' +
+        '<span class="tok-total">' + e.total_tokens.toLocaleString() + ' total</span></span>');
+    }
+    if (e.duration_ms) metaParts.push('<b>Duration:</b> ' + (e.duration_ms >= 1000 ? (e.duration_ms / 1000).toFixed(1) + 's' : e.duration_ms + 'ms'));
+    if (e.ttfb_ms) metaParts.push('<b>TTFB:</b> ' + e.ttfb_ms + 'ms');
+    if (e.status_code) metaParts.push('<b>Status:</b> ' + e.status_code);
+    if (e.streaming) metaParts.push('<b>Streaming:</b> yes');
+    if (metaParts.length) detailHtml += '<div class="conv-meta">' + metaParts.join(' &middot; ') + '</div>';
     if (e.user_prompt) {
       detailHtml += '<div class="conv-bubble conv-user"><div class="conv-label">User</div><div class="conv-text">' + esc(e.user_prompt) + '</div></div>';
     }

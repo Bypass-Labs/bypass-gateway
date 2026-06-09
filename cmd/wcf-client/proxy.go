@@ -117,6 +117,11 @@ type RequestEntry struct {
 	AIResponse     string `json:"ai_response,omitempty"`
 	IsConversation bool   `json:"is_conversation,omitempty"`
 
+	// Token usage from API response.
+	InputTokens  int `json:"input_tokens,omitempty"`
+	OutputTokens int `json:"output_tokens,omitempty"`
+	TotalTokens  int `json:"total_tokens,omitempty"`
+
 	// Full transaction detail (Charles Proxy parity).
 	FullURL         string            `json:"full_url,omitempty"`
 	QueryParams     map[string]string `json:"query_params,omitempty"`
@@ -558,6 +563,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			aiResponse = extractAIResponse([]byte(respBodyStr))
 		}
 		isConv := isConversationPath(req.URL.Path) && userPrompt != ""
+		inputTok, outputTok, totalTok := extractTokenUsage(respBody)
 
 		slog.Debug("mitm_capture", "host", host, "method", req.Method,
 			"status", resp.StatusCode, "reqBodyLen", len(reqBodyStr), "respBodyLen", len(respBodyStr))
@@ -584,6 +590,9 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			UserPrompt:      userPrompt,
 			AIResponse:      aiResponse,
 			IsConversation:  isConv,
+			InputTokens:     inputTok,
+			OutputTokens:    outputTok,
+			TotalTokens:     totalTok,
 			FullURL:         fullURL,
 			QueryParams:     qp,
 			RequestHeaders:  reqHeaders,
@@ -818,6 +827,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		aiResponse = extractAIResponse([]byte(respBodyStr))
 	}
 	isConv := isConversationPath(r.URL.Path) && userPrompt != ""
+	inputTok, outputTok, totalTok := extractTokenUsage([]byte(respBodyStr))
 
 	action := "direct"
 	if viaGateway {
@@ -845,6 +855,9 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		UserPrompt:      userPrompt,
 		AIResponse:      aiResponse,
 		IsConversation:  isConv,
+		InputTokens:     inputTok,
+		OutputTokens:    outputTok,
+		TotalTokens:     totalTok,
 		FullURL:         fullURL,
 		QueryParams:     qp,
 		RequestHeaders:  reqHeaders,
@@ -1035,6 +1048,77 @@ func extractAIResponse(body []byte) string {
 		}
 	}
 	return ""
+}
+
+// extractTokenUsage pulls token counts from an API response body.
+// Handles Anthropic (usage.input_tokens), OpenAI (usage.prompt_tokens),
+// and Gemini (usageMetadata.promptTokenCount) formats.
+// For SSE streams, scans individual data: lines for the usage event.
+func extractTokenUsage(body []byte) (input, output, total int) {
+	// Try parsing as a single JSON object first (non-streaming).
+	if in, out, tot := parseTokenUsageJSON(body); tot > 0 {
+		return in, out, tot
+	}
+	// For SSE streams, scan data: lines for usage (typically in the final events).
+	if bytes.Contains(body, []byte("data: ")) {
+		scanner := bufio.NewScanner(bytes.NewReader(body))
+		scanner.Buffer(make([]byte, 0, 64*1024), 256*1024)
+		for scanner.Scan() {
+			line := scanner.Text()
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			payload := []byte(line[6:])
+			if in, out, tot := parseTokenUsageJSON(payload); tot > 0 {
+				input, output, total = in, out, tot // keep last (final event has cumulative usage)
+			}
+		}
+	}
+	return input, output, total
+}
+
+func parseTokenUsageJSON(body []byte) (input, output, total int) {
+	// Anthropic: {usage: {input_tokens, output_tokens}}
+	var ant struct {
+		Usage struct {
+			InputTokens  int `json:"input_tokens"`
+			OutputTokens int `json:"output_tokens"`
+		} `json:"usage"`
+	}
+	if json.Unmarshal(body, &ant) == nil && (ant.Usage.InputTokens > 0 || ant.Usage.OutputTokens > 0) {
+		return ant.Usage.InputTokens, ant.Usage.OutputTokens, ant.Usage.InputTokens + ant.Usage.OutputTokens
+	}
+	// OpenAI/Grok/Mistral/OpenRouter: {usage: {prompt_tokens, completion_tokens, total_tokens}}
+	var oai struct {
+		Usage struct {
+			PromptTokens     int `json:"prompt_tokens"`
+			CompletionTokens int `json:"completion_tokens"`
+			TotalTokens      int `json:"total_tokens"`
+		} `json:"usage"`
+	}
+	if json.Unmarshal(body, &oai) == nil && (oai.Usage.PromptTokens > 0 || oai.Usage.CompletionTokens > 0) {
+		total = oai.Usage.TotalTokens
+		if total == 0 {
+			total = oai.Usage.PromptTokens + oai.Usage.CompletionTokens
+		}
+		return oai.Usage.PromptTokens, oai.Usage.CompletionTokens, total
+	}
+	// Gemini: {usageMetadata: {promptTokenCount, candidatesTokenCount, totalTokenCount}}
+	var gem struct {
+		UsageMetadata struct {
+			PromptTokenCount     int `json:"promptTokenCount"`
+			CandidatesTokenCount int `json:"candidatesTokenCount"`
+			TotalTokenCount      int `json:"totalTokenCount"`
+		} `json:"usageMetadata"`
+	}
+	if json.Unmarshal(body, &gem) == nil && (gem.UsageMetadata.PromptTokenCount > 0 || gem.UsageMetadata.CandidatesTokenCount > 0) {
+		total = gem.UsageMetadata.TotalTokenCount
+		if total == 0 {
+			total = gem.UsageMetadata.PromptTokenCount + gem.UsageMetadata.CandidatesTokenCount
+		}
+		return gem.UsageMetadata.PromptTokenCount, gem.UsageMetadata.CandidatesTokenCount, total
+	}
+	return 0, 0, 0
 }
 
 // isConversationPath returns true if the request path looks like a chat/completion endpoint.
