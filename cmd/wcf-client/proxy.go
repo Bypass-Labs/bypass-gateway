@@ -902,7 +902,7 @@ var sensitiveHeaders = map[string]bool{
 	"api-key":             true,
 	"cookie":              true,
 	"set-cookie":          true,
-	"x-wcf-auth-token":   true,
+	"x-wcf-auth-token":    true,
 	"proxy-authorization": true,
 }
 
