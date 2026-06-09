@@ -15,7 +15,7 @@ import (
 func installCATrust(certPath string) error {
 	// Try system keychain first (needs root/sudo).
 	cmd := exec.Command("security", "add-trusted-cert",
-		"-d",           // add to admin trust settings
+		"-d", // add to admin trust settings
 		"-r", "trustRoot",
 		"-k", "/Library/Keychains/System.keychain",
 		certPath)
