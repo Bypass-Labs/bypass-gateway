@@ -604,7 +604,7 @@ func (d *Dashboard) handlePolicies(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
-		"policies":      policies,
+		"policies":       policies,
 		"enforcement_on": d.proxy.enforcer != nil,
 	})
 }

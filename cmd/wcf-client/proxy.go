@@ -540,7 +540,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 					Timestamp: time.Now(), Host: host, Method: req.Method,
 					Path: req.URL.Path, Action: "blocked", Provider: provider,
 					Model: model, StatusCode: 403, Verdict: "block",
-					Detection: v.Label + " (" + v.Redact + ")",
+					Detection:    v.Label + " (" + v.Redact + ")",
 					MatchedRules: []string{v.Rule},
 					UserPrompt:   extractUserPrompt([]byte(reqBodyStr)),
 				})
