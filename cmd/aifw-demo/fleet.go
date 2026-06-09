@@ -22,10 +22,10 @@ type FleetDevice struct {
 	EnrolledAt time.Time `json:"enrolled_at"`
 	LastSeenAt time.Time `json:"last_seen_at"`
 	// Aggregated counters.
-	TotalRequests int   `json:"total_requests"`
-	TotalTokensIn int   `json:"total_tokens_in"`
-	TotalTokensOut int  `json:"total_tokens_out"`
-	Version       string `json:"version,omitempty"`
+	TotalRequests  int    `json:"total_requests"`
+	TotalTokensIn  int    `json:"total_tokens_in"`
+	TotalTokensOut int    `json:"total_tokens_out"`
+	Version        string `json:"version,omitempty"`
 }
 
 // UsageEvent is a single AI usage report from a client.
@@ -313,4 +313,3 @@ func (s *demoServer) handleAdminFleetSummary(w http.ResponseWriter, r *http.Requ
 		"providers":        providers,
 	})
 }
-
