@@ -550,6 +550,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
       <span>Activity</span>
     </a>
+    <a class="side-link" data-view="policies">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+      <span>Policies</span>
+    </a>
 
     <div class="side-cat">Demo</div>
     <a class="side-link" data-view="employees">
@@ -905,7 +909,7 @@ function renderStageTrace(stageResults) {
 
 // ── Navigation ─────────────────────────────────────────────────────────────────
 
-const crumbsMap = { overview:'Overview', events:'Events', apps:'Applications', rules:'Rules & policies', users:'Users & groups', roles:'Roles', compliance:'Compliance', chain:'Audit chain', devices:'Fleet Devices', activity:'Fleet Activity', employees:'Employees', demo:'Run scenario', distill:'Distill & deploy', tasks:'Tasks' };
+const crumbsMap = { overview:'Overview', events:'Events', apps:'Applications', rules:'Rules & policies', users:'Users & groups', roles:'Roles', compliance:'Compliance', chain:'Audit chain', devices:'Fleet Devices', activity:'Fleet Activity', policies:'Enforcement Policies', employees:'Employees', demo:'Run scenario', distill:'Distill & deploy', tasks:'Tasks' };
 
 window.nav = view => {
   // Clean up distill poll if leaving that view
@@ -913,7 +917,7 @@ window.nav = view => {
   currentView = view;
   document.querySelectorAll('.side-link').forEach(el => el.classList.toggle('on', el.dataset.view === view));
   document.getElementById('crumbsTitle').textContent = crumbsMap[view] || view;
-  const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:renderUsersView, roles:renderRoles, compliance:renderCompliance, chain:renderChain, devices:renderDevices, activity:renderActivity, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
+  const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:renderUsersView, roles:renderRoles, compliance:renderCompliance, chain:renderChain, devices:renderDevices, activity:renderActivity, policies:renderPolicies, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
   (views[view] || (() => { document.getElementById('content').innerHTML = `<div class="coming-soon"><div class="coming-soon-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></div><h2>Coming soon</h2><p>This feature is under development.</p></div>`; }))();
 };
 
@@ -2187,6 +2191,124 @@ async function renderActivity() {
       </tr>`).join('')}</tbody>
     </table></div>`}
   `;
+}
+
+// ── Fleet: Policies ────────────────────────────────────────────────────────────
+
+var _policyTenantId = '';
+
+async function renderPolicies() {
+  const c = document.getElementById('content');
+  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading policies…</div>';
+
+  // Determine tenant_id from provisioned orgs (use first one if available).
+  if (!_policyTenantId) {
+    try {
+      const fRes = await fetch('/api/admin/fleet').then(r=>r.json());
+      // Try to get tenant from devices.
+      const dRes = await fetch('/api/admin/devices').then(r=>r.json());
+      if (dRes.devices && dRes.devices.length > 0) _policyTenantId = dRes.devices[0].tenant_id;
+    } catch(_) {}
+  }
+
+  let policies = [];
+  try {
+    const data = await fetch('/api/admin/policies?tenant_id=' + encodeURIComponent(_policyTenantId)).then(r=>r.json());
+    policies = data.policies || [];
+  } catch(e) {}
+
+  const providerOptions = ['Anthropic','OpenAI','xAI','Google AI','Groq','Mistral','Cohere','Perplexity','OpenRouter'].map(p =>
+    `<option value="${p}">${p}</option>`
+  ).join('');
+
+  c.innerHTML = `
+    <div class="page-head">
+      <div><h1>Enforcement Policies</h1><p>Define rules to block providers or sensitive content. Enrolled clients enforce these locally.</p></div>
+    </div>
+
+    <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
+      <div style="background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);padding:16px;flex:1;min-width:280px;">
+        <div style="font-size:13px;font-weight:500;margin-bottom:10px;">Block Provider</div>
+        <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
+          <div><label style="font-size:11px;color:var(--text-2);display:block;margin-bottom:4px;">Provider</label>
+            <select id="polProvider" style="height:32px;padding:0 8px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:140px;">${providerOptions}</select></div>
+          <button class="btn primary" style="height:32px;padding:0 12px;font-size:12px;" onclick="addProviderPolicy()">Add block</button>
+        </div>
+      </div>
+      <div style="background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);padding:16px;flex:1;min-width:280px;">
+        <div style="font-size:13px;font-weight:500;margin-bottom:10px;">Block Content (DLP)</div>
+        <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
+          <div><label style="font-size:11px;color:var(--text-2);display:block;margin-bottom:4px;">Rule</label>
+            <select id="polContent" style="height:32px;padding:0 8px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:140px;">
+              <option value="ssn">SSN (Social Security Number)</option>
+              <option value="credit_card">Credit Card Number</option>
+              <option value="api_key">API Keys / Secrets</option>
+            </select></div>
+          <button class="btn primary" style="height:32px;padding:0 12px;font-size:12px;" onclick="addContentPolicy()">Add block</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-wrap"><table class="tbl" id="policyTable">
+      <thead><tr><th>Type</th><th>Target</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+      <tbody id="policyBody">${renderPolicyRows(policies)}</tbody>
+    </table></div>
+    ${policies.length === 0 ? '<div style="padding:20px;text-align:center;color:var(--text-2);font-size:13px;">No policies yet. Add a provider block or content rule above. Enrolled clients will enforce them within 60 seconds.</div>' : ''}
+  `;
+}
+
+function renderPolicyRows(policies) {
+  return policies.map(p => {
+    const target = p.type === 'block_provider'
+      ? (p.provider || p.host || p.model || '—')
+      : (p.label || p.content_rule || '—');
+    const typeLabel = p.type === 'block_provider' ? 'Provider Block' : 'Content DLP';
+    const typeBg = p.type === 'block_provider' ? 'var(--coral-bg)' : 'var(--purple-bg)';
+    const typeFg = p.type === 'block_provider' ? 'var(--coral-fg)' : 'var(--purple-fg)';
+    return `<tr>
+      <td><span class="tag" style="background:${typeBg};color:${typeFg};">${typeLabel}</span></td>
+      <td style="font-weight:500;">${esc(target)}</td>
+      <td><span class="tag" style="background:${p.enabled?'var(--success-bg)':'var(--surface-2)'};color:${p.enabled?'var(--success-fg)':'var(--text-3)'};">${p.enabled?'Active':'Disabled'}</span></td>
+      <td>${fmtTime(p.created_at)}</td>
+      <td style="display:flex;gap:6px;">
+        <button class="btn" style="font-size:11px;padding:3px 8px;" onclick="togglePolicy('${p.id}',${!p.enabled})">${p.enabled?'Disable':'Enable'}</button>
+        <button class="btn" style="font-size:11px;padding:3px 8px;color:var(--danger-fg);" onclick="deletePolicy('${p.id}')">Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function addProviderPolicy() {
+  const provider = document.getElementById('polProvider').value;
+  if (!provider) return;
+  await fetch('/api/admin/policies', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({tenant_id: _policyTenantId, type:'block_provider', provider: provider})
+  });
+  renderPolicies();
+}
+
+async function addContentPolicy() {
+  const rule = document.getElementById('polContent').value;
+  if (!rule) return;
+  await fetch('/api/admin/policies', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({tenant_id: _policyTenantId, type:'block_content', content_rule: rule})
+  });
+  renderPolicies();
+}
+
+async function togglePolicy(id, enabled) {
+  await fetch('/api/admin/policies?id=' + id, {
+    method:'PUT', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({enabled: enabled})
+  });
+  renderPolicies();
+}
+
+async function deletePolicy(id) {
+  await fetch('/api/admin/policies?id=' + id, {method:'DELETE'});
+  renderPolicies();
 }
 
 (async () => {

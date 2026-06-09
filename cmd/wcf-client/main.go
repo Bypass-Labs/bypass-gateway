@@ -142,6 +142,16 @@ func main() {
 	defer cancel()
 
 	proxy := NewProxy(cfg, ca)
+
+	// Start policy enforcer for org-mode clients.
+	if cfg.IsOrg() && cfg.Enrolled() {
+		enforcer := NewPolicyEnforcer(cfg)
+		proxy.enforcer = enforcer
+		enforcer.Start()
+		defer enforcer.Stop()
+		slog.Info("enforcement_enabled", "tenant", cfg.TenantURL)
+	}
+
 	dash := NewDashboard(cfg, proxy)
 
 	errCh := make(chan error, 2)

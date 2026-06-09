@@ -65,6 +65,7 @@ type Proxy struct {
 	providers ProviderTracker
 	timeline  HourlyTimeline
 	started   time.Time
+	enforcer  *PolicyEnforcer // nil when not in org mode
 }
 
 // ProxyStats tracks request counters.
@@ -498,6 +499,59 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			model = extractModel(reqBytes)
 		}
 
+		// --- Enforcement: evaluate policies before forwarding ---
+		if p.enforcer != nil {
+			// Check provider block.
+			if v := p.enforcer.EvaluateProvider(host, provider, model); v != nil {
+				p.stats.Blocked.Add(1)
+				blockedBody, _ := json.Marshal(map[string]string{
+					"error":  v.Reason,
+					"rule":   v.Rule,
+					"type":   "policy_block",
+					"detail": "Request blocked by WCF organization policy",
+				})
+				blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
+				tlsConn.Write([]byte(blockedResp))
+				p.reqLog.Add(RequestEntry{
+					Timestamp: time.Now(), Host: host, Method: req.Method,
+					Path: req.URL.Path, Action: "blocked", Provider: provider,
+					Model: model, StatusCode: 403, Verdict: "block",
+					Detection: v.Label, MatchedRules: []string{v.Rule},
+					UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+				})
+				p.reportUsageAsync(RequestEntry{
+					Host: host, Provider: provider, Model: model, Path: req.URL.Path,
+					StatusCode: 403, Verdict: "block", Detection: v.Label,
+				})
+				continue
+			}
+			// Check content DLP.
+			if v := p.enforcer.EvaluateContent(reqBodyStr); v != nil {
+				p.stats.Blocked.Add(1)
+				blockedBody, _ := json.Marshal(map[string]string{
+					"error":  v.Reason,
+					"rule":   v.Rule,
+					"type":   "content_block",
+					"detail": "Request blocked: sensitive content detected (" + v.Label + ")",
+				})
+				blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
+				tlsConn.Write([]byte(blockedResp))
+				p.reqLog.Add(RequestEntry{
+					Timestamp: time.Now(), Host: host, Method: req.Method,
+					Path: req.URL.Path, Action: "blocked", Provider: provider,
+					Model: model, StatusCode: 403, Verdict: "block",
+					Detection: v.Label + " (" + v.Redact + ")",
+					MatchedRules: []string{v.Rule},
+					UserPrompt:   extractUserPrompt([]byte(reqBodyStr)),
+				})
+				p.reportUsageAsync(RequestEntry{
+					Host: host, Provider: provider, Model: model, Path: req.URL.Path,
+					StatusCode: 403, Verdict: "block", Detection: v.Label,
+				})
+				continue
+			}
+		}
+
 		start := time.Now()
 		resp, err := directTransport.RoundTrip(req)
 		if err != nil {
@@ -749,6 +803,42 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			r.ContentLength = int64(len(reqBytes))
 			r.TransferEncoding = nil
 			model = extractModel(reqBytes)
+		}
+	}
+
+	// --- Enforcement: evaluate policies before forwarding ---
+	if isAI && p.enforcer != nil {
+		if v := p.enforcer.EvaluateProvider(host, provider, model); v != nil {
+			p.stats.Blocked.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-WCF-Blocked", "true")
+			w.WriteHeader(403)
+			json.NewEncoder(w).Encode(map[string]string{
+				"error": v.Reason, "rule": v.Rule, "type": "policy_block",
+			})
+			p.reqLog.Add(RequestEntry{
+				Timestamp: time.Now(), Host: host, Method: r.Method,
+				Path: r.URL.Path, Action: "blocked", Provider: provider,
+				Model: model, StatusCode: 403, Verdict: "block", Detection: v.Label,
+				MatchedRules: []string{v.Rule},
+			})
+			return
+		}
+		if v := p.enforcer.EvaluateContent(reqBodyStr); v != nil {
+			p.stats.Blocked.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-WCF-Blocked", "true")
+			w.WriteHeader(403)
+			json.NewEncoder(w).Encode(map[string]string{
+				"error": v.Reason, "rule": v.Rule, "type": "content_block",
+			})
+			p.reqLog.Add(RequestEntry{
+				Timestamp: time.Now(), Host: host, Method: r.Method,
+				Path: r.URL.Path, Action: "blocked", Provider: provider,
+				Model: model, StatusCode: 403, Verdict: "block",
+				Detection: v.Label + " (" + v.Redact + ")", MatchedRules: []string{v.Rule},
+			})
+			return
 		}
 	}
 

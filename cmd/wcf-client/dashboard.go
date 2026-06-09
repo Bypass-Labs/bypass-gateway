@@ -49,6 +49,7 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux.HandleFunc("/api/tls-inspect", d.handleTLSInspect)
 	mux.HandleFunc("/api/gateway-url", d.handleGatewayURL)
 	mux.HandleFunc("/api/firebase-config", d.handleFirebaseConfig)
+	mux.HandleFunc("/api/policies", d.handlePolicies)
 	mux.HandleFunc("/auth/callback", d.handleAuthCallback)
 	d.server = &http.Server{
 		Addr:              cfg.DashboardAddr,
@@ -148,6 +149,8 @@ type statusResponse struct {
 	UptimeSeconds    int64         `json:"uptime_seconds"`
 	Stats            ProxySnapshot `json:"stats"`
 	Version          string        `json:"version"`
+	EnforcementOn    bool          `json:"enforcement_on"`
+	ActivePolicies   int           `json:"active_policies"`
 }
 
 func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -168,6 +171,8 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		UptimeSeconds:    int64(d.proxy.Uptime().Seconds()),
 		Stats:            d.proxy.stats.Snapshot(),
 		Version:          version,
+		EnforcementOn:    d.proxy.enforcer != nil,
+		ActivePolicies:   countActivePolicies(d.proxy.enforcer),
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
@@ -233,6 +238,12 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	if err := d.cfg.Save(); err != nil {
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
+	}
+	// Start policy enforcer if not already running.
+	if d.proxy.enforcer == nil {
+		enforcer := NewPolicyEnforcer(d.cfg)
+		d.proxy.enforcer = enforcer
+		enforcer.Start()
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
@@ -573,4 +584,27 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+func countActivePolicies(e *PolicyEnforcer) int {
+	if e == nil {
+		return 0
+	}
+	return len(e.Policies())
+}
+
+// handlePolicies returns the currently active enforcement policies.
+func (d *Dashboard) handlePolicies(w http.ResponseWriter, r *http.Request) {
+	var policies []EnforcementPolicy
+	if d.proxy.enforcer != nil {
+		policies = d.proxy.enforcer.Policies()
+	}
+	if policies == nil {
+		policies = []EnforcementPolicy{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"policies":      policies,
+		"enforcement_on": d.proxy.enforcer != nil,
+	})
 }
