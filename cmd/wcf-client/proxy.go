@@ -515,7 +515,9 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			resp.ContentLength = int64(len(body))
 			resp.Header.Set("Content-Length", fmt.Sprintf("%d", len(body)))
 			resp.Body = io.NopCloser(bytes.NewReader(body))
-			// Re-wrap with TeeReader for capture.
+			// Reset capture buffer — the first TeeReader already wrote
+			// these bytes; re-wrapping would double them ("Paris.Paris.").
+			respCapture.Reset()
 			resp.Body = readCloser{
 				Reader: io.TeeReader(resp.Body, &limitWriter{w: &respCapture, n: maxBodyCapture}),
 				Closer: resp.Body,
