@@ -160,7 +160,20 @@
   .req-tab:hover { color: var(--text-2); }
   .req-tab-content { display: none; padding: 4px 0; }
   .req-tab-content.active { display: block; }
-  .req-body-pre { white-space: pre-wrap; word-break: break-all; max-height: 300px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px; margin: 4px 0; font-family: var(--mono); font-size: 11px; border: 0.5px solid var(--border); }
+  .req-body-pre { white-space: pre-wrap; word-break: break-all; max-height: 400px; overflow: auto; background: var(--bg); padding: 10px 12px; border-radius: 6px; margin: 4px 0; font-family: var(--mono); font-size: 11px; border: 0.5px solid var(--border); line-height: 1.6; }
+  .json-key { color: #0550ae; } .json-str { color: #0a3069; } .json-num { color: #0550ae; } .json-bool { color: #cf222e; } .json-null { color: #6e7781; }
+  @media (prefers-color-scheme: dark) { .json-key { color: #79c0ff; } .json-str { color: #a5d6ff; } .json-num { color: #79c0ff; } .json-bool { color: #ff7b72; } .json-null { color: #8b949e; } }
+  .pager { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 0 4px; font-size: 12px; color: var(--text-2); }
+  .pager button { height: 28px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 12px; font-family: var(--font); cursor: pointer; }
+  .pager button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .pager button:hover:not(:disabled) { background: var(--surface-2); }
+  .session-group { margin: 6px 0; border: 0.5px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+  .session-header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--surface-2); cursor: pointer; font-size: 11px; color: var(--text-2); }
+  .session-header:hover { background: var(--surface-3); }
+  .session-arrow { font-size: 10px; transition: transform 0.15s; }
+  .session-group.collapsed .session-body { display: none; }
+  .session-group.collapsed .session-arrow { transform: rotate(-90deg); }
+  .session-body { padding: 0 6px; }
 
   /* Setup guide (collapsible) */
   details.card summary { cursor: pointer; list-style: none; }
@@ -434,6 +447,9 @@ const client = new OpenAI(); // traffic routes through WCF</pre>
 let pollTimer;
 let currentState = {};
 let gatewayConnected = false;
+let openDetailId = null; // tracks which detail panel is open — skip re-render when set
+let currentPage = 0;
+var PAGE_SIZE = 25;
 
 const PROVIDER_COLORS = {
   'OpenAI': '#10A37F',
@@ -493,7 +509,8 @@ async function fetchStatus() {
       renderDashboard(s);
       fetchProviders();
       fetchTimeline();
-      fetchRequests();
+      // Don't re-render requests while user is inspecting a detail panel
+      if (!openDetailId) fetchRequests();
     }
   } catch(e) {
     // connection error — keep showing current view
@@ -681,7 +698,7 @@ async function fetchRequests() {
   try {
     allRequests = await api('/api/requests');
     populateProviderFilter(allRequests);
-    applyFilters();
+    applyFilters(false); // preserve current page on refresh
   } catch(e) { /* ignore */ }
 }
 
@@ -699,7 +716,8 @@ function populateProviderFilter(entries) {
   sel.value = cur;
 }
 
-function applyFilters() {
+function applyFilters(resetPage) {
+  if (resetPage !== false) currentPage = 0;
   var traffic = document.getElementById('filterTraffic').value;
   var search = (document.getElementById('reqSearch').value || '').toLowerCase();
   var provider = document.getElementById('filterProvider').value;
@@ -743,6 +761,24 @@ function applyFilters() {
   renderRequests(filtered);
 }
 
+function buildSessions(entries) {
+  // Group consecutive requests to the same provider within 60s into sessions
+  var sessions = [];
+  var cur = null;
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i];
+    var prov = e.provider || e.host;
+    if (cur && cur.provider === prov && Math.abs(new Date(e.timestamp) - new Date(cur.last)) < 60000) {
+      cur.items.push(e);
+      cur.last = e.timestamp;
+    } else {
+      cur = { provider: prov, providerName: e.provider || '', items: [e], first: e.timestamp, last: e.timestamp };
+      sessions.push(cur);
+    }
+  }
+  return sessions;
+}
+
 function renderRequests(entries) {
   var container = document.getElementById('reqLogContainer');
   if (!entries || entries.length === 0) {
@@ -750,33 +786,54 @@ function renderRequests(entries) {
     return;
   }
 
-  var now = Date.now();
-  var fiveMin = 5 * 60 * 1000;
-  var oneHour = 60 * 60 * 1000;
+  var totalPages = Math.ceil(entries.length / PAGE_SIZE);
+  if (currentPage >= totalPages) currentPage = totalPages - 1;
+  if (currentPage < 0) currentPage = 0;
+  var start = currentPage * PAGE_SIZE;
+  var page = entries.slice(start, start + PAGE_SIZE);
 
-  var recent = [], lastHour = [], earlier = [];
-  for (var i = 0; i < entries.length; i++) {
-    var age = now - new Date(entries[i].timestamp).getTime();
-    if (age < fiveMin) recent.push(entries[i]);
-    else if (age < oneHour) lastHour.push(entries[i]);
-    else earlier.push(entries[i]);
-  }
-
+  // Build sessions from current page
+  var sessions = buildSessions(page);
   var html = '';
-  if (recent.length) {
-    html += '<div class="req-group-header">Last 5 minutes (' + recent.length + ')</div>';
-    for (var i = 0; i < recent.length; i++) html += requestRow(recent[i]);
+
+  for (var s = 0; s < sessions.length; s++) {
+    var sess = sessions[s];
+    if (sess.items.length === 1) {
+      // Single request — no session wrapper
+      html += requestRow(sess.items[0]);
+    } else {
+      // Multi-request session — collapsible group
+      var color = PROVIDER_COLORS[sess.providerName] || 'var(--text-3)';
+      var t0 = new Date(sess.first).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+      var t1 = new Date(sess.last).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      html += '<div class="session-group">';
+      html += '<div class="session-header" onclick="this.parentElement.classList.toggle(\'collapsed\')">';
+      html += '<span class="session-arrow">&#9660;</span>';
+      if (sess.providerName) html += '<span class="badge" style="background:' + color + '33;color:' + color + '">' + esc(sess.providerName) + '</span>';
+      html += '<span>' + sess.items.length + ' requests</span>';
+      html += '<span style="color:var(--text-3);font-family:var(--mono);font-size:10px;">' + t0 + ' – ' + t1 + '</span>';
+      html += '</div>';
+      html += '<div class="session-body">';
+      for (var j = 0; j < sess.items.length; j++) html += requestRow(sess.items[j]);
+      html += '</div></div>';
+    }
   }
-  if (lastHour.length) {
-    html += '<div class="req-group-header">Last hour (' + lastHour.length + ')</div>';
-    for (var i = 0; i < lastHour.length; i++) html += requestRow(lastHour[i]);
-  }
-  if (earlier.length) {
-    html += '<div class="req-group-header">Earlier (' + earlier.length + ')</div>';
-    for (var i = 0; i < earlier.length; i++) html += requestRow(earlier[i]);
+
+  // Pagination controls
+  if (totalPages > 1) {
+    html += '<div class="pager">';
+    html += '<button onclick="goPage(-1)"' + (currentPage === 0 ? ' disabled' : '') + '>&larr; Prev</button>';
+    html += '<span>Page ' + (currentPage+1) + ' of ' + totalPages + ' (' + entries.length + ' total)</span>';
+    html += '<button onclick="goPage(1)"' + (currentPage >= totalPages-1 ? ' disabled' : '') + '>Next &rarr;</button>';
+    html += '</div>';
   }
 
   container.innerHTML = html;
+}
+
+function goPage(delta) {
+  currentPage += delta;
+  applyFilters(false);
 }
 
 function formatBytes(n) {
@@ -788,6 +845,29 @@ function formatBytes(n) {
 
 function prettyJSON(s) {
   try { return JSON.stringify(JSON.parse(s), null, 2); } catch(e) { return s; }
+}
+function syntaxHL(json) {
+  // Syntax-highlight a raw JSON string (not yet HTML-escaped).
+  // We escape each piece individually and wrap with spans.
+  return json.replace(/("(?:\\.|[^"\\])*")(\s*:)?|(\b\d+\.?\d*\b)|(\btrue\b|\bfalse\b)|(\bnull\b)|([^"0-9tfn]+)/g,
+    function(m, str, colon, num, bool, nul, other) {
+      if (str) {
+        if (colon) return '<span class="json-key">' + esc(str) + '</span>' + colon;
+        return '<span class="json-str">' + esc(str) + '</span>';
+      }
+      if (num) return '<span class="json-num">' + num + '</span>';
+      if (bool) return '<span class="json-bool">' + bool + '</span>';
+      if (nul) return '<span class="json-null">' + nul + '</span>';
+      return esc(other || m);
+    });
+}
+function formatBody(raw, limit) {
+  if (!raw) return '';
+  var pretty = prettyJSON(raw);
+  var isJSON = pretty !== raw;
+  var display = pretty.length > limit ? pretty.substring(0, limit) + '\n... truncated' : pretty;
+  if (isJSON) return syntaxHL(display);
+  return esc(display);
 }
 
 function headersTable(hdrs) {
@@ -873,11 +953,11 @@ function requestRow(e) {
   detailHtml += '<div class="req-tab-content" data-tab="body">';
   if (e.request_body) {
     detailHtml += '<div style="font-size:11px;font-weight:600;margin-bottom:4px;">Request Body</div>';
-    detailHtml += '<pre class="req-body-pre">' + esc(prettyJSON(e.request_body.length > 4000 ? e.request_body.substring(0,4000)+'...' : e.request_body)) + '</pre>';
+    detailHtml += '<pre class="req-body-pre">' + formatBody(e.request_body, 6000) + '</pre>';
   }
   if (e.response_body) {
     detailHtml += '<div style="font-size:11px;font-weight:600;margin:8px 0 4px;">Response' + (e.streaming ? ' (reassembled from SSE)' : '') + '</div>';
-    detailHtml += '<pre class="req-body-pre">' + esc(prettyJSON(e.response_body.length > 8000 ? e.response_body.substring(0,8000)+'...' : e.response_body)) + '</pre>';
+    detailHtml += '<pre class="req-body-pre">' + formatBody(e.response_body, 12000) + '</pre>';
   }
   if (!e.request_body && !e.response_body) detailHtml += '<div class="req-empty">No body captured</div>';
   detailHtml += '</div>';
@@ -899,7 +979,15 @@ function requestRow(e) {
 function toggleDetail(row) {
   var next = row.nextElementSibling;
   if (next && next.classList.contains('req-detail')) {
-    next.classList.toggle('open');
+    var wasOpen = next.classList.contains('open');
+    // Close all other open details first
+    document.querySelectorAll('.req-detail.open').forEach(function(d) { d.classList.remove('open'); });
+    if (!wasOpen) {
+      next.classList.add('open');
+      openDetailId = next.id;
+    } else {
+      openDetailId = null;
+    }
   }
 }
 
