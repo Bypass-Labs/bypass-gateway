@@ -939,16 +939,21 @@ func extractUserPrompt(body []byte) string {
 		// Try string first.
 		var s string
 		if json.Unmarshal(raw, &s) == nil {
-			return truncateStr(s, 2000)
+			if !strings.HasPrefix(strings.TrimSpace(s), "<system-reminder>") {
+				return truncateStr(s, 2000)
+			}
+			continue // skip system-reminder strings, try earlier user message
 		}
 		// Try content-array (Anthropic format: [{type:"text", text:"..."}]).
+		// Take the last text block that isn't a system-reminder preamble.
 		var parts []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		}
 		if json.Unmarshal(raw, &parts) == nil {
-			for _, p := range parts {
-				if p.Type == "text" && p.Text != "" {
+			for i := len(parts) - 1; i >= 0; i-- {
+				p := parts[i]
+				if p.Type == "text" && p.Text != "" && !strings.HasPrefix(strings.TrimSpace(p.Text), "<system-reminder>") {
 					return truncateStr(p.Text, 2000)
 				}
 			}
