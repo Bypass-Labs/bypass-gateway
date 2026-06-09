@@ -617,10 +617,10 @@ const T = {
     's1.single.desc':'Just you. Local auth, no directory sync. Great for evaluation or dev.',
     's1.org.title':'Organization',
     's1.org.desc':'SSO, user groups, per-team policies. Recommended for production.',
-    's1.sso':'Connect identity provider',
+    's1.sso':'Connect identity provider <span style="font-weight:400;color:var(--text-3);">(optional — you can link later)</span>',
     's1.sso.okta':'Okta','s1.sso.entra':'Microsoft Entra','s1.sso.google':'Google','s1.sso.generic':'Generic SAML / OIDC',
     's1.sso.connected':'Connected to <strong>{name}</strong> — {count} users will sync on completion',
-    's1.sso.pick':'Select a provider to continue',
+    's1.sso.pick':'No identity provider selected — you can connect one later from Settings',
     's1.sso.connect':'Sign in with Microsoft','s1.sso.connecting':'Connecting...','s1.sso.disconnect':'Disconnect',
     's1.sso.entra.hint':'Sign in with an Entra ID admin account to sync your org\'s groups.',
     's1.sso.entra.err':'Could not connect: {msg}',
@@ -840,10 +840,10 @@ const T = {
     's1.single.desc':'Только для вас. Локальная аутентификация, без синхронизации. Подходит для оценки.',
     's1.org.title':'Организация',
     's1.org.desc':'SSO, группы пользователей, политики по ролям. Для продакшена.',
-    's1.sso':'Подключить провайдер идентификации',
+    's1.sso':'Подключить провайдер идентификации <span style="font-weight:400;color:var(--text-3);">(необязательно — можно позже)</span>',
     's1.sso.okta':'Okta','s1.sso.entra':'Microsoft Entra','s1.sso.google':'Google','s1.sso.generic':'SAML / OIDC',
     's1.sso.connected':'Подключено к <strong>{name}</strong> — {count} пользователей синхронизируются',
-    's1.sso.pick':'Выберите провайдер для продолжения',
+    's1.sso.pick':'Провайдер не выбран — можно подключить позже в настройках',
     's1.sso.connect':'Войти через Microsoft','s1.sso.connecting':'Подключение...','s1.sso.disconnect':'Отключить',
     's1.sso.entra.hint':'Войдите учётной записью администратора Entra ID для синхронизации групп.',
     's1.sso.entra.err':'Не удалось подключиться: {msg}',
@@ -1204,8 +1204,10 @@ function disconnectEntra() {
 window.connectEntra = connectEntra;
 window.disconnectEntra = disconnectEntra;
 
-// Org provisioning for Entra ID
-async function provisionEntraOrg(tenantSlug) {
+// Org provisioning — works with or without SSO.
+// If SSO is configured (entra/okta/google/generic), sends those details.
+// Otherwise sends sso_provider:"none" — admin can link an IdP later.
+async function provisionOrg(tenantSlug) {
   const body = document.getElementById('obBody');
   body.innerHTML = `<div style="text-align:center;padding:40px 0;">
     <span class="ob-spinner" style="width:32px;height:32px;display:inline-block;"></span>
@@ -1214,17 +1216,23 @@ async function provisionEntraOrg(tenantSlug) {
   document.getElementById('obNext').style.display = 'none';
   document.getElementById('obBack').style.display = 'none';
 
+  // Build provisioning payload — SSO fields are optional.
+  var adminEmail = state.email || (entraAccount && (entraAccount.username || entraAccount.name)) || '';
+  var provPayload = {
+    tenant_slug: tenantSlug,
+    admin_email: adminEmail,
+    sso_provider: state.ssoProvider || 'none',
+  };
+  if (state.ssoProvider === 'entra' && entraAccount) {
+    provPayload.entra_tenant_id = entraAccount.tenantId || '';
+    provPayload.groups = ssoGroups.map(g => ({id: g.id, name: g.name, count: g.count}));
+  }
+
   try {
     const res = await fetch('/api/org/provision', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        tenant_slug: tenantSlug,
-        admin_email: entraAccount.username || entraAccount.name || '',
-        sso_provider: 'entra',
-        entra_tenant_id: entraAccount.tenantId || '',
-        groups: ssoGroups.map(g => ({id: g.id, name: g.name, count: g.count})),
-      }),
+      body: JSON.stringify(provPayload),
     });
     const data = await res.json();
     if (!res.ok || !data.ok) {
@@ -1444,9 +1452,10 @@ document.getElementById('obNext').onclick = async () => {
     }
     const tenantSlug = (state.orgName || '').replace(/\s+/g, '-').toLowerCase() || 'new';
 
-    // For Entra ID orgs: provision tenant and show credentials
-    if (state.ssoProvider === 'entra' && entraAccount && !isDemo) {
-      await provisionEntraOrg(tenantSlug);
+    // In production mode: always provision to get App ID + Tenant URL.
+    // SSO is optional — admin can link an IdP later from settings.
+    if (!isDemo) {
+      await provisionOrg(tenantSlug);
       return;
     }
 

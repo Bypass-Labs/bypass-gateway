@@ -44,9 +44,9 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 400, map[string]string{"error": "admin_email is required"})
 		return
 	}
+	// SSO is optional — admin can provision without it and link later.
 	if req.SSOProvider == "" {
-		writeJSON(w, 400, map[string]string{"error": "sso_provider is required"})
-		return
+		req.SSOProvider = "none"
 	}
 
 	// Build tenant config based on SSO provider.
@@ -60,6 +60,10 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 	}
 
 	switch req.SSOProvider {
+	case "none":
+		// No SSO — org uses WCF-issued tokens only. Admin can link an IdP later.
+		t.Issuers = nil
+		t.JWKSURLs = nil
 	case "entra":
 		if !validGUID.MatchString(req.EntraTenantID) {
 			writeJSON(w, 400, map[string]string{"error": "invalid entra_tenant_id: must be a valid GUID"})
@@ -77,7 +81,7 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		t.Issuers = []string{fmt.Sprintf("https://sso.%s.placeholder/%s", req.SSOProvider, slug)}
 		t.JWKSURLs = []string{fmt.Sprintf("https://sso.%s.placeholder/%s/.well-known/jwks.json", req.SSOProvider, slug)}
 	default:
-		writeJSON(w, 400, map[string]string{"error": "unsupported sso_provider"})
+		writeJSON(w, 400, map[string]string{"error": "unsupported sso_provider: use none, entra, okta, google, or generic"})
 		return
 	}
 
