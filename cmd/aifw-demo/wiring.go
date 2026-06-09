@@ -81,8 +81,8 @@ type demoRuntime struct {
 	// Fleet visibility — device registry + usage events.
 	fleetStore *FleetStore
 
-	// Enforcement — org policies (provider blocks, content DLP).
-	policyStore *PolicyStore
+	// Enforcement — roles ARE policies; no separate store needed.
+	// Role enforcement is served via roleMgr (see policy_store.go).
 }
 
 // Mode returns the current upstream mode (scripted | live). Safe for
@@ -449,7 +449,6 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		orgSigner:    orgSigner,
 		refreshStore: NewRefreshStore(),
 		fleetStore:   NewFleetStore(),
-		policyStore:  NewPolicyStore(),
 	}, nil
 }
 

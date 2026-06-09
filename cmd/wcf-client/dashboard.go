@@ -590,21 +590,27 @@ func countActivePolicies(e *PolicyEnforcer) int {
 	if e == nil {
 		return 0
 	}
-	return len(e.Policies())
+	count := 0
+	for _, r := range e.Policies() {
+		if r.Mode == "block" {
+			count++
+		}
+	}
+	return count
 }
 
-// handlePolicies returns the currently active enforcement policies.
+// handlePolicies returns the currently active enforcement policies (roles).
 func (d *Dashboard) handlePolicies(w http.ResponseWriter, r *http.Request) {
-	var policies []EnforcementPolicy
+	var roles []ClientRole
 	if d.proxy.enforcer != nil {
-		policies = d.proxy.enforcer.Policies()
+		roles = d.proxy.enforcer.Policies()
 	}
-	if policies == nil {
-		policies = []EnforcementPolicy{}
+	if roles == nil {
+		roles = []ClientRole{}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
-		"policies":       policies,
+		"policies":       roles,
 		"enforcement_on": d.proxy.enforcer != nil,
 	})
 }

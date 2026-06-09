@@ -1,4 +1,6 @@
-// enforce.go — client-side policy enforcement (provider blocks + content DLP).
+// enforce.go — client-side policy enforcement using the gateway's role-based
+// policy language. Roles ARE policies. The admin configures enforcement via
+// mode (block/monitor/shadow), models_allow, pii_policy, topics_deny, etc.
 package main
 
 import (
@@ -13,28 +15,32 @@ import (
 	"unicode"
 )
 
-// EnforcementPolicy mirrors the gateway's OrgPolicy for client-side use.
-type EnforcementPolicy struct {
-	ID          string `json:"id"`
-	Type        string `json:"type"` // "block_provider" or "block_content"
-	Enabled     bool   `json:"enabled"`
-	Provider    string `json:"provider,omitempty"`
-	Host        string `json:"host,omitempty"`
-	Model       string `json:"model,omitempty"`
-	ContentRule string `json:"content_rule,omitempty"`
-	Pattern     string `json:"pattern,omitempty"`
-	Label       string `json:"label,omitempty"`
+// ClientRole mirrors adminRoleDTO from the gateway — same policy language
+// the admin manages via the Roles & Policies views.
+type ClientRole struct {
+	Name        string   `json:"name"`
+	Sensitive   bool     `json:"sensitive"`
+	ToolsAllow  []string `json:"tools_allow"`
+	ToolsDeny   []string `json:"tools_deny"`
+	ScopesAllow []string `json:"scopes_allow"`
+	ScopesDeny  []string `json:"scopes_deny"`
+	TopicsDeny  []string `json:"topics_deny"`
+	ModelsAllow []string `json:"models_allow"`
+	TokensDay   int      `json:"tokens_per_day"`
+	RPM         int      `json:"requests_per_minute"`
+	PIIPolicy   string   `json:"pii_policy"` // block, redact, log, ""
+	Mode        string   `json:"mode"`       // block, monitor, shadow, ""
 }
 
-// PolicyEnforcer evaluates requests against org policies.
+// PolicyEnforcer evaluates requests against the org's role-based policies.
 type PolicyEnforcer struct {
-	mu       sync.RWMutex
-	policies []EnforcementPolicy
-	cfg      *Config
-	stopCh   chan struct{}
+	mu     sync.RWMutex
+	roles  []ClientRole
+	cfg    *Config
+	stopCh chan struct{}
 }
 
-// NewPolicyEnforcer creates an enforcer that syncs policies from the gateway.
+// NewPolicyEnforcer creates an enforcer that syncs roles from the gateway.
 func NewPolicyEnforcer(cfg *Config) *PolicyEnforcer {
 	return &PolicyEnforcer{
 		cfg:    cfg,
@@ -53,12 +59,12 @@ func (pe *PolicyEnforcer) Stop() {
 	close(pe.stopCh)
 }
 
-// Policies returns the current policy list (for the dashboard).
-func (pe *PolicyEnforcer) Policies() []EnforcementPolicy {
+// Policies returns the current role list (for the dashboard).
+func (pe *PolicyEnforcer) Policies() []ClientRole {
 	pe.mu.RLock()
 	defer pe.mu.RUnlock()
-	out := make([]EnforcementPolicy, len(pe.policies))
-	copy(out, pe.policies)
+	out := make([]ClientRole, len(pe.roles))
+	copy(out, pe.roles)
 	return out
 }
 
@@ -101,14 +107,14 @@ func (pe *PolicyEnforcer) syncOnce() {
 		return
 	}
 	var body struct {
-		Policies []EnforcementPolicy `json:"policies"`
+		Policies []ClientRole `json:"policies"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		slog.Debug("policy_sync_decode_error", "err", err)
 		return
 	}
 	pe.mu.Lock()
-	pe.policies = body.Policies
+	pe.roles = body.Policies
 	pe.mu.Unlock()
 	slog.Debug("policy_synced", "count", len(body.Policies))
 }
@@ -116,98 +122,86 @@ func (pe *PolicyEnforcer) syncOnce() {
 // BlockVerdict is returned when a request is blocked by a policy.
 type BlockVerdict struct {
 	Blocked bool   `json:"blocked"`
-	Rule    string `json:"rule"`   // policy ID
+	Rule    string `json:"rule"`   // role name
 	Reason  string `json:"reason"` // human-readable reason
-	Type    string `json:"type"`   // "provider" or "content"
-	Label   string `json:"label"`  // e.g. "Anthropic", "SSN"
-	Redact  string `json:"redact"` // redacted match for content DLP
+	Type    string `json:"type"`   // "model_denied", "pii_blocked"
+	Label   string `json:"label"`  // e.g. role name, "SSN"
+	Redact  string `json:"redact"` // redacted match for PII
 }
 
-// EvaluateProvider checks if a request to a given host/provider/model is blocked.
+// EvaluateProvider checks if a request to a given host/provider/model is blocked
+// by any role with mode=block that restricts models.
 func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model string) *BlockVerdict {
 	pe.mu.RLock()
 	defer pe.mu.RUnlock()
-	for _, p := range pe.policies {
-		if p.Type != "block_provider" || !p.Enabled {
+	for _, r := range pe.roles {
+		if r.Mode != "block" || len(r.ModelsAllow) == 0 {
 			continue
 		}
-		if p.Host != "" && !strings.EqualFold(p.Host, host) {
+		// If the role has an explicit models_allow list, the model must match.
+		if model == "" {
 			continue
 		}
-		if p.Provider != "" && !strings.EqualFold(p.Provider, provider) {
-			continue
+		allowed := false
+		for _, m := range r.ModelsAllow {
+			if matchModel(m, model) {
+				allowed = true
+				break
+			}
 		}
-		if p.Model != "" && !matchModel(p.Model, model) {
-			continue
-		}
-		// At least one field must match (not all empty).
-		if p.Host == "" && p.Provider == "" && p.Model == "" {
-			continue
-		}
-		return &BlockVerdict{
-			Blocked: true,
-			Rule:    p.ID,
-			Reason:  "Blocked by org policy: " + p.Provider + " " + p.Host,
-			Type:    "provider",
-			Label:   p.Provider,
+		if !allowed {
+			return &BlockVerdict{
+				Blocked: true,
+				Rule:    r.Name,
+				Reason:  "Model " + model + " not allowed by policy role: " + r.Name,
+				Type:    "model_denied",
+				Label:   r.Name,
+			}
 		}
 	}
 	return nil
 }
 
-// EvaluateContent checks if request body contains blocked content patterns.
+// EvaluateContent checks if request body contains PII or sensitive content,
+// based on roles with pii_policy=block.
 func (pe *PolicyEnforcer) EvaluateContent(body string) *BlockVerdict {
 	pe.mu.RLock()
 	defer pe.mu.RUnlock()
-	for _, p := range pe.policies {
-		if p.Type != "block_content" || !p.Enabled {
+	for _, r := range pe.roles {
+		if r.PIIPolicy != "block" {
 			continue
 		}
-		switch p.ContentRule {
-		case "ssn":
-			if m := findSSN(body); m != "" {
-				return &BlockVerdict{
-					Blocked: true, Rule: p.ID, Type: "content",
-					Reason: "Blocked: SSN detected in request",
-					Label:  "SSN", Redact: redactSSN(m),
-				}
-			}
-		case "credit_card":
-			if m := findCreditCard(body); m != "" {
-				return &BlockVerdict{
-					Blocked: true, Rule: p.ID, Type: "content",
-					Reason: "Blocked: credit card number detected",
-					Label:  "Credit Card", Redact: redactCard(m),
-				}
-			}
-		case "api_key":
-			if m := findAPIKey(body); m != "" {
-				return &BlockVerdict{
-					Blocked: true, Rule: p.ID, Type: "content",
-					Reason: "Blocked: API key or secret detected",
-					Label:  "API Key", Redact: redactKey(m),
-				}
-			}
-		case "custom":
-			if p.Pattern != "" {
-				re, err := regexp.Compile(p.Pattern)
-				if err != nil {
-					continue
-				}
-				if m := re.FindString(body); m != "" {
-					return &BlockVerdict{
-						Blocked: true, Rule: p.ID, Type: "content",
-						Reason: "Blocked: content matches custom rule",
-						Label:  p.Label, Redact: "***",
-					}
-				}
+		// PII detection: SSN
+		if m := findSSN(body); m != "" {
+			return &BlockVerdict{
+				Blocked: true, Rule: r.Name, Type: "pii_blocked",
+				Reason: "Blocked: SSN detected (pii_policy: block, role: " + r.Name + ")",
+				Label:  "SSN", Redact: redactSSN(m),
 			}
 		}
+		// PII detection: credit card
+		if m := findCreditCard(body); m != "" {
+			return &BlockVerdict{
+				Blocked: true, Rule: r.Name, Type: "pii_blocked",
+				Reason: "Blocked: credit card number detected (pii_policy: block, role: " + r.Name + ")",
+				Label:  "Credit Card", Redact: redactCard(m),
+			}
+		}
+		// PII detection: API keys / secrets
+		if m := findAPIKey(body); m != "" {
+			return &BlockVerdict{
+				Blocked: true, Rule: r.Name, Type: "pii_blocked",
+				Reason: "Blocked: API key or secret detected (pii_policy: block, role: " + r.Name + ")",
+				Label:  "API Key", Redact: redactKey(m),
+			}
+		}
+		// One role with pii_policy=block is enough to trigger scanning.
+		break
 	}
 	return nil
 }
 
-// --- Pattern matching ---
+// --- Pattern matching (PII detection, implements pii_policy: block) ---
 
 // SSN: 3-2-4 digits with dashes or spaces.
 var ssnPattern = regexp.MustCompile(`\b(\d{3}[-\s]\d{2}[-\s]\d{4})\b`)
@@ -217,7 +211,6 @@ func findSSN(text string) string {
 	if m == "" {
 		return ""
 	}
-	// Filter out obvious non-SSNs (all zeros, starts with 9xx, 000, etc.)
 	digits := extractDigits(m)
 	if len(digits) != 9 {
 		return ""

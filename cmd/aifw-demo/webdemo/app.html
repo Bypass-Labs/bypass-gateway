@@ -2193,123 +2193,82 @@ async function renderActivity() {
   `;
 }
 
-// ── Fleet: Policies ────────────────────────────────────────────────────────────
-
-var _policyTenantId = '';
+// ── Fleet: Policies (role-based enforcement) ──────────────────────────────────
 
 async function renderPolicies() {
   const c = document.getElementById('content');
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading policies…</div>';
 
-  // Determine tenant_id from provisioned orgs (use first one if available).
-  if (!_policyTenantId) {
-    try {
-      const fRes = await fetch('/api/admin/fleet').then(r=>r.json());
-      // Try to get tenant from devices.
-      const dRes = await fetch('/api/admin/devices').then(r=>r.json());
-      if (dRes.devices && dRes.devices.length > 0) _policyTenantId = dRes.devices[0].tenant_id;
-    } catch(_) {}
-  }
-
-  let policies = [];
+  let roles = [];
   try {
-    const data = await fetch('/api/admin/policies?tenant_id=' + encodeURIComponent(_policyTenantId)).then(r=>r.json());
-    policies = data.policies || [];
+    const data = await fetch('/api/admin/policies').then(r=>r.json());
+    roles = data.policies || [];
   } catch(e) {}
 
-  const providerOptions = ['Anthropic','OpenAI','xAI','Google AI','Groq','Mistral','Cohere','Perplexity','OpenRouter'].map(p =>
-    `<option value="${p}">${p}</option>`
-  ).join('');
+  const blockRoles = roles.filter(r => r.mode === 'block');
+  const monitorRoles = roles.filter(r => r.mode === 'monitor');
+  const otherRoles = roles.filter(r => r.mode !== 'block' && r.mode !== 'monitor');
+  const piiBlockCount = roles.filter(r => r.pii_policy === 'block').length;
+  const modelRestricted = roles.filter(r => r.models_allow && r.models_allow.length > 0).length;
 
   c.innerHTML = `
     <div class="page-head">
-      <div><h1>Enforcement Policies</h1><p>Define rules to block providers or sensitive content. Enrolled clients enforce these locally.</p></div>
+      <div><h1>Enforcement Policies</h1><p>Policies are defined by roles. Set a role's mode to <strong>block</strong> to enforce, <strong>monitor</strong> to log, or <strong>shadow</strong> to observe. Configure models, PII, and topics via the Roles view.</p></div>
+      <div class="page-tools"><button class="btn primary" onclick="nav('roles')">Manage Roles</button></div>
     </div>
 
     <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
-      <div style="background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);padding:16px;flex:1;min-width:280px;">
-        <div style="font-size:13px;font-weight:500;margin-bottom:10px;">Block Provider</div>
-        <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
-          <div><label style="font-size:11px;color:var(--text-2);display:block;margin-bottom:4px;">Provider</label>
-            <select id="polProvider" style="height:32px;padding:0 8px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:140px;">${providerOptions}</select></div>
-          <button class="btn primary" style="height:32px;padding:0 12px;font-size:12px;" onclick="addProviderPolicy()">Add block</button>
-        </div>
-      </div>
-      <div style="background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);padding:16px;flex:1;min-width:280px;">
-        <div style="font-size:13px;font-weight:500;margin-bottom:10px;">Block Content (DLP)</div>
-        <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
-          <div><label style="font-size:11px;color:var(--text-2);display:block;margin-bottom:4px;">Rule</label>
-            <select id="polContent" style="height:32px;padding:0 8px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:140px;">
-              <option value="ssn">SSN (Social Security Number)</option>
-              <option value="credit_card">Credit Card Number</option>
-              <option value="api_key">API Keys / Secrets</option>
-            </select></div>
-          <button class="btn primary" style="height:32px;padding:0 12px;font-size:12px;" onclick="addContentPolicy()">Add block</button>
-        </div>
-      </div>
+      <div class="stat-tile"><div class="stl">Enforcing</div><div class="stv">${blockRoles.length}</div><div class="stsub">roles in block mode</div></div>
+      <div class="stat-tile"><div class="stl">Monitoring</div><div class="stv">${monitorRoles.length}</div><div class="stsub">roles in monitor mode</div></div>
+      <div class="stat-tile"><div class="stl">PII Blocked</div><div class="stv">${piiBlockCount}</div><div class="stsub">roles with pii_policy: block</div></div>
+      <div class="stat-tile"><div class="stl">Model Restricted</div><div class="stv">${modelRestricted}</div><div class="stsub">roles with models_allow</div></div>
     </div>
 
-    <div class="table-wrap"><table class="tbl" id="policyTable">
-      <thead><tr><th>Type</th><th>Target</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
-      <tbody id="policyBody">${renderPolicyRows(policies)}</tbody>
-    </table></div>
-    ${policies.length === 0 ? '<div style="padding:20px;text-align:center;color:var(--text-2);font-size:13px;">No policies yet. Add a provider block or content rule above. Enrolled clients will enforce them within 60 seconds.</div>' : ''}
+    <div style="font-size:13px;font-weight:500;margin-bottom:10px;">Active Enforcement (mode: block)</div>
+    ${blockRoles.length === 0 ? '<div style="padding:16px;text-align:center;color:var(--text-2);font-size:13px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);margin-bottom:16px;">No roles in block mode. Set a role\'s mode to "block" to enforce policies on enrolled clients.</div>' : ''}
+    ${blockRoles.map(r => renderPolicyRoleCard(r, 'var(--danger-bg)', 'var(--danger-fg)')).join('')}
+
+    ${monitorRoles.length > 0 ? `<div style="font-size:13px;font-weight:500;margin:16px 0 10px;">Monitoring (mode: monitor)</div>
+    ${monitorRoles.map(r => renderPolicyRoleCard(r, 'var(--warning-bg)', 'var(--warning-fg)')).join('')}` : ''}
+
+    ${otherRoles.length > 0 ? `<div style="font-size:13px;font-weight:500;margin:16px 0 10px;">Other Roles (${otherRoles.length})</div>
+    <div style="padding:12px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;color:var(--text-2);">
+      ${otherRoles.map(r => `<span class="tag" style="margin:2px;">${esc(r.name)}</span>`).join(' ')}
+      <div style="margin-top:6px;">These roles have no enforcement mode set. Go to <a href="javascript:nav('roles')" style="color:var(--info-fg);">Roles</a> to configure.</div>
+    </div>` : ''}
+
+    <div style="margin-top:20px;padding:14px;background:var(--surface-2);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;color:var(--text-2);">
+      Enrolled clients sync policies every 60 seconds. Changes made in Roles take effect on the next sync cycle.
+    </div>
   `;
 }
 
-function renderPolicyRows(policies) {
-  return policies.map(p => {
-    const target = p.type === 'block_provider'
-      ? (p.provider || p.host || p.model || '—')
-      : (p.label || p.content_rule || '—');
-    const typeLabel = p.type === 'block_provider' ? 'Provider Block' : 'Content DLP';
-    const typeBg = p.type === 'block_provider' ? 'var(--coral-bg)' : 'var(--purple-bg)';
-    const typeFg = p.type === 'block_provider' ? 'var(--coral-fg)' : 'var(--purple-fg)';
-    return `<tr>
-      <td><span class="tag" style="background:${typeBg};color:${typeFg};">${typeLabel}</span></td>
-      <td style="font-weight:500;">${esc(target)}</td>
-      <td><span class="tag" style="background:${p.enabled?'var(--success-bg)':'var(--surface-2)'};color:${p.enabled?'var(--success-fg)':'var(--text-3)'};">${p.enabled?'Active':'Disabled'}</span></td>
-      <td>${fmtTime(p.created_at)}</td>
-      <td style="display:flex;gap:6px;">
-        <button class="btn" style="font-size:11px;padding:3px 8px;" onclick="togglePolicy('${p.id}',${!p.enabled})">${p.enabled?'Disable':'Enable'}</button>
-        <button class="btn" style="font-size:11px;padding:3px 8px;color:var(--danger-fg);" onclick="deletePolicy('${p.id}')">Delete</button>
-      </td>
-    </tr>`;
-  }).join('');
+function renderPolicyRoleCard(r, modeBg, modeFg) {
+  const name = (r.name||'').replace(/_/g,' ').replace(/\b\w/g,ch=>ch.toUpperCase());
+  const ma = Array.isArray(r.models_allow) ? r.models_allow : [];
+  const td = Array.isArray(r.tools_deny) ? r.tools_deny : [];
+  const topd = Array.isArray(r.topics_deny) ? r.topics_deny : [];
+  const pii = r.pii_policy || '';
+  const chips = (label, items, cls) => !items.length ? '' :
+    `<div style="margin-top:6px;"><span style="font-size:10px;text-transform:uppercase;color:var(--text-3);">${esc(label)}</span> ${items.map(t=>`<span class="badge ${cls}">${esc(t)}</span>`).join(' ')}</div>`;
+  return `<div class="pol-card" style="flex-direction:column;gap:8px;margin-bottom:8px;">
+    <div style="display:flex;align-items:center;gap:10px;width:100%;">
+      <span class="tag" style="background:${modeBg};color:${modeFg};font-weight:500;">${esc(r.mode)}</span>
+      <span style="font-size:14px;font-weight:500;flex:1;">${esc(name)}</span>
+      ${pii ? `<span class="badge ${pii==='block'?'danger':pii==='redact'?'warning':''}">PII: ${esc(pii)}</span>` : ''}
+      ${r.sensitive ? '<span class="badge warning">sensitive</span>' : ''}
+      <button class="btn" style="font-size:11px;padding:3px 8px;" onclick="polToggleDetail('${esc(r.name)}')">Details</button>
+    </div>
+    <div id="pol-det-${esc(r.name)}" style="display:none;border-top:.5px solid var(--border);padding-top:8px;width:100%;font-size:12px;">
+      ${ma.length ? chips('Models allowed', ma, 'success') : '<div style="margin-top:4px;color:var(--text-3);font-size:11px;">Models: all allowed (no restriction)</div>'}
+      ${chips('Tools denied', td, 'danger')}
+      ${chips('Topics denied', topd, 'warning')}
+      ${r.tokens_per_day ? `<div style="margin-top:6px;"><span style="font-size:10px;text-transform:uppercase;color:var(--text-3);">Budget</span> <span class="badge">${r.tokens_per_day.toLocaleString()} tokens/day</span>${r.requests_per_minute?` <span class="badge">${r.requests_per_minute} rpm</span>`:''}</div>` : ''}
+    </div>
+  </div>`;
 }
 
-async function addProviderPolicy() {
-  const provider = document.getElementById('polProvider').value;
-  if (!provider) return;
-  await fetch('/api/admin/policies', {
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({tenant_id: _policyTenantId, type:'block_provider', provider: provider})
-  });
-  renderPolicies();
-}
-
-async function addContentPolicy() {
-  const rule = document.getElementById('polContent').value;
-  if (!rule) return;
-  await fetch('/api/admin/policies', {
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({tenant_id: _policyTenantId, type:'block_content', content_rule: rule})
-  });
-  renderPolicies();
-}
-
-async function togglePolicy(id, enabled) {
-  await fetch('/api/admin/policies?id=' + id, {
-    method:'PUT', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({enabled: enabled})
-  });
-  renderPolicies();
-}
-
-async function deletePolicy(id) {
-  await fetch('/api/admin/policies?id=' + id, {method:'DELETE'});
-  renderPolicies();
-}
+window.polToggleDetail = name => { const d=document.getElementById('pol-det-'+name); if(d)d.style.display=d.style.display==='none'?'block':'none'; };
 
 (async () => {
   try { document.getElementById('liveLabel').textContent='Connected'; } catch(_){}
