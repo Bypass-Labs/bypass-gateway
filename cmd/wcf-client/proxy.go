@@ -436,13 +436,27 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		return
 	}
 
-	// Tell the client the tunnel is established.
-	w.WriteHeader(http.StatusOK)
-	clientConn, _, err := hj.Hijack()
+	// Hijack BEFORE WriteHeader to avoid Go injecting extra headers
+	// (Content-Type, Date) into the CONNECT response. Some HTTP clients
+	// misinterpret those as a response body and consume TLS bytes.
+	clientConn, bufrw, err := hj.Hijack()
 	if err != nil {
 		return
 	}
 	defer clientConn.Close()
+	bufrw.WriteString("HTTP/1.1 200 Connection Established\r\n\r\n")
+	if err := bufrw.Flush(); err != nil {
+		return
+	}
+
+	// Wrap the connection so any bytes already buffered in the reader
+	// (e.g. a pipelined TLS ClientHello) are drained before reading
+	// from the raw socket. Discarding the bufio.Reader loses those
+	// bytes and causes a TLS handshake deadlock for eager clients.
+	var tlsRaw net.Conn = clientConn
+	if bufrw.Reader.Buffered() > 0 {
+		tlsRaw = &peekedConn{Conn: clientConn, r: bufrw.Reader}
+	}
 
 	// Generate a leaf cert for this host and do the TLS handshake.
 	leafCert, err := p.ca.LeafCert(host)
@@ -452,8 +466,11 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		return
 	}
 
-	tlsConn := tls.Server(clientConn, &tls.Config{
+	tlsConn := tls.Server(tlsRaw, &tls.Config{
 		Certificates: []tls.Certificate{*leafCert},
+		// Force HTTP/1.1 via ALPN — without this, clients may negotiate
+		// h2 and send HTTP/2 frames that http.ReadRequest cannot parse.
+		NextProtos: []string{"http/1.1"},
 	})
 	if err := tlsConn.HandshakeContext(context.Background()); err != nil {
 		slog.Debug("mitm_handshake_failed", "host", host, "err", err)
@@ -496,6 +513,8 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			req.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			req.ContentLength = int64(len(reqBytes))
 			req.TransferEncoding = nil
+			req.Header.Del("Transfer-Encoding")
+			req.Header.Del("Expect")
 			model = extractModel(reqBytes)
 		}
 
@@ -802,6 +821,8 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			r.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			r.ContentLength = int64(len(reqBytes))
 			r.TransferEncoding = nil
+			r.Header.Del("Transfer-Encoding")
+			r.Header.Del("Expect")
 			model = extractModel(reqBytes)
 		}
 	}
@@ -984,6 +1005,19 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 func transfer(dst, src net.Conn) {
 	defer dst.Close()
 	io.Copy(dst, src)
+}
+
+// peekedConn wraps a net.Conn, draining buffered bytes from r before
+// reading from the underlying connection. Handles the case where
+// Hijack's bufio.Reader already consumed bytes from the socket
+// (e.g. a pipelined TLS ClientHello).
+type peekedConn struct {
+	net.Conn
+	r io.Reader
+}
+
+func (c *peekedConn) Read(b []byte) (int, error) {
+	return c.r.Read(b)
 }
 
 // hostOnly strips the port from a host:port string.
