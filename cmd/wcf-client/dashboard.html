@@ -161,6 +161,16 @@
   .req-tab-content { display: none; padding: 4px 0; }
   .req-tab-content.active { display: block; }
   .req-body-pre { white-space: pre-wrap; word-break: break-all; max-height: 400px; overflow: auto; background: var(--bg); padding: 10px 12px; border-radius: 6px; margin: 4px 0; font-family: var(--mono); font-size: 11px; border: 0.5px solid var(--border); line-height: 1.6; }
+
+  /* Conversation view */
+  .req-prompt-preview { width: 100%; font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; padding-left: 52px; }
+  .req-row-conv { flex-wrap: wrap; }
+  .conv-bubble { padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+  .conv-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .conv-user { background: var(--info-bg); color: var(--info-fg); }
+  .conv-user .conv-label { color: var(--info-fg); opacity: 0.7; }
+  .conv-ai { background: var(--surface-2); color: var(--text); }
+  .conv-ai .conv-label { color: var(--text-3); }
   .json-key { color: #0550ae; } .json-str { color: #0a3069; } .json-num { color: #0550ae; } .json-bool { color: #cf222e; } .json-null { color: #6e7781; }
   @media (prefers-color-scheme: dark) { .json-key { color: #79c0ff; } .json-str { color: #a5d6ff; } .json-num { color: #79c0ff; } .json-bool { color: #ff7b72; } .json-null { color: #8b949e; } }
   .pager { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 0 4px; font-size: 12px; color: var(--text-2); }
@@ -333,6 +343,7 @@
     <!-- Search + Filters -->
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
       <select id="filterTraffic" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+        <option value="conversations">Conversations</option>
         <option value="ai">AI Traffic</option>
         <option value="">All Traffic</option>
       </select>
@@ -727,6 +738,7 @@ function applyFilters(resetPage) {
   var sortBy = document.getElementById('sortBy').value;
 
   var filtered = allRequests.filter(function(e) {
+    if (traffic === 'conversations' && !e.is_conversation) return false;
     if (traffic === 'ai' && !e.provider) return false;
     if (provider && e.provider !== provider) return false;
     if (method && e.method !== method) return false;
@@ -734,7 +746,7 @@ function applyFilters(resetPage) {
     if (action && e.action !== action) return false;
     if (search) {
       var hay = [e.host, e.path, e.method, e.provider, e.model, e.action,
-        e.request_body, e.response_body, e.full_url,
+        e.user_prompt, e.ai_response, e.request_body, e.response_body, e.full_url,
         JSON.stringify(e.request_headers), JSON.stringify(e.response_headers)
       ].join(' ').toLowerCase();
       if (hay.indexOf(search) < 0) return false;
@@ -923,15 +935,33 @@ function requestRow(e) {
   if (e.request_id) overview.push('<b>Request ID:</b> ' + esc(e.request_id));
 
   var uid = 'rd' + Math.random().toString(36).substr(2,6);
+  var hasConv = e.user_prompt || e.ai_response;
+  var defaultTab = hasConv ? 'conversation' : 'overview';
   var detailHtml = '<div class="req-detail" id="' + uid + '">';
   detailHtml += '<div class="req-tabs">';
-  detailHtml += '<button class="req-tab active" onclick="switchTab(this,\'' + uid + '\',\'overview\')">Overview</button>';
+  if (hasConv) detailHtml += '<button class="req-tab' + (defaultTab === 'conversation' ? ' active' : '') + '" onclick="switchTab(this,\'' + uid + '\',\'conversation\')">Conversation</button>';
+  detailHtml += '<button class="req-tab' + (defaultTab === 'overview' ? ' active' : '') + '" onclick="switchTab(this,\'' + uid + '\',\'overview\')">Overview</button>';
   detailHtml += '<button class="req-tab" onclick="switchTab(this,\'' + uid + '\',\'headers\')">Headers</button>';
   detailHtml += '<button class="req-tab" onclick="switchTab(this,\'' + uid + '\',\'body\')">Body</button>';
   detailHtml += '</div>';
 
+  // Conversation tab
+  if (hasConv) {
+    detailHtml += '<div class="req-tab-content' + (defaultTab === 'conversation' ? ' active' : '') + '" data-tab="conversation">';
+    if (e.model) detailHtml += '<div style="font-size:10px;color:var(--text-3);margin-bottom:8px;">Model: ' + esc(e.model) + '</div>';
+    if (e.user_prompt) {
+      detailHtml += '<div class="conv-bubble conv-user"><div class="conv-label">User</div><div class="conv-text">' + esc(e.user_prompt) + '</div></div>';
+    }
+    if (e.ai_response) {
+      detailHtml += '<div class="conv-bubble conv-ai"><div class="conv-label">AI</div><div class="conv-text">' + esc(e.ai_response) + '</div></div>';
+    } else if (e.status_code && e.status_code >= 200 && e.status_code < 300) {
+      detailHtml += '<div style="font-size:11px;color:var(--text-3);margin-top:8px;">Response not yet parsed (streaming or pending).</div>';
+    }
+    detailHtml += '</div>';
+  }
+
   // Overview tab
-  detailHtml += '<div class="req-tab-content active" data-tab="overview">';
+  detailHtml += '<div class="req-tab-content' + (defaultTab === 'overview' ? ' active' : '') + '" data-tab="overview">';
   detailHtml += '<div style="font-size:11px;line-height:1.7;">' + overview.join('<br>') + '</div>';
   if (e.query_params && Object.keys(e.query_params).length) {
     detailHtml += '<div style="margin-top:6px;font-size:11px;"><b>Query params:</b></div>' + headersTable(e.query_params);
@@ -963,16 +993,23 @@ function requestRow(e) {
   detailHtml += '</div>';
   detailHtml += '</div>';
 
-  return '<div class="req-row" onclick="toggleDetail(this)">' +
+  var promptSnippet = '';
+  if (e.user_prompt) {
+    var snippet = e.user_prompt.length > 80 ? e.user_prompt.substring(0, 80) + '...' : e.user_prompt;
+    promptSnippet = '<div class="req-prompt-preview">' + esc(snippet) + '</div>';
+  }
+
+  return '<div class="req-row' + (e.is_conversation ? ' req-row-conv' : '') + '" onclick="toggleDetail(this)">' +
     '<span class="req-time">' + time + '</span>' +
     providerBadge +
-    '<span class="req-host">' + esc(e.host) + '</span>' +
-    '<span class="req-method">' + esc(e.method) + '</span>' +
+    (e.is_conversation ? '' : '<span class="req-host">' + esc(e.host) + '</span>') +
+    (e.is_conversation ? '' : '<span class="req-method">' + esc(e.method) + '</span>') +
     statusBadge +
     sizeBadge +
     '<span class="req-fill"></span>' +
     actionBadge +
     verdictBadge +
+    promptSnippet +
   '</div>' + detailHtml;
 }
 

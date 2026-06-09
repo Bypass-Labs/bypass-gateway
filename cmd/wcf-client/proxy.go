@@ -112,6 +112,11 @@ type RequestEntry struct {
 	ResponseBody string    `json:"response_body,omitempty"`
 	Streaming    bool      `json:"streaming,omitempty"`
 
+	// Parsed conversation fields.
+	UserPrompt     string `json:"user_prompt,omitempty"`
+	AIResponse     string `json:"ai_response,omitempty"`
+	IsConversation bool   `json:"is_conversation,omitempty"`
+
 	// Full transaction detail (Charles Proxy parity).
 	FullURL         string            `json:"full_url,omitempty"`
 	QueryParams     map[string]string `json:"query_params,omitempty"`
@@ -542,6 +547,16 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			p.stats.Direct.Add(1)
 		}
 
+		// Extract conversation fields.
+		userPrompt := extractUserPrompt([]byte(reqBodyStr))
+		var aiResponse string
+		if isSSE {
+			aiResponse = truncateStr(respBodyStr, 4000)
+		} else {
+			aiResponse = extractAIResponse([]byte(respBodyStr))
+		}
+		isConv := isConversationPath(req.URL.Path) && userPrompt != ""
+
 		slog.Debug("mitm_capture", "host", host, "method", req.Method,
 			"status", resp.StatusCode, "reqBodyLen", len(reqBodyStr), "respBodyLen", len(respBodyStr))
 
@@ -564,6 +579,9 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			RequestBody:     reqBodyStr,
 			ResponseBody:    respBodyStr,
 			Streaming:       isSSE,
+			UserPrompt:      userPrompt,
+			AIResponse:      aiResponse,
+			IsConversation:  isConv,
 			FullURL:         fullURL,
 			QueryParams:     qp,
 			RequestHeaders:  reqHeaders,
@@ -789,6 +807,16 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		tlsCipher = tls.CipherSuiteName(resp.TLS.CipherSuite)
 	}
 
+	// Extract conversation fields.
+	userPrompt := extractUserPrompt([]byte(reqBodyStr))
+	var aiResponse string
+	if isSSE {
+		aiResponse = truncateStr(respBodyStr, 4000)
+	} else {
+		aiResponse = extractAIResponse([]byte(respBodyStr))
+	}
+	isConv := isConversationPath(r.URL.Path) && userPrompt != ""
+
 	action := "direct"
 	if viaGateway {
 		action = "proxied"
@@ -812,6 +840,9 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		RequestBody:     reqBodyStr,
 		ResponseBody:    respBodyStr,
 		Streaming:       isSSE,
+		UserPrompt:      userPrompt,
+		AIResponse:      aiResponse,
+		IsConversation:  isConv,
 		FullURL:         fullURL,
 		QueryParams:     qp,
 		RequestHeaders:  reqHeaders,
@@ -883,6 +914,88 @@ func extractModel(body []byte) string {
 		return m.Model
 	}
 	return ""
+}
+
+// extractUserPrompt pulls the last user message from a chat-style request body.
+// Handles Anthropic/OpenAI/Grok/etc. messages array format.
+func extractUserPrompt(body []byte) string {
+	var req struct {
+		Messages []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+	}
+	if json.Unmarshal(body, &req) != nil || len(req.Messages) == 0 {
+		return ""
+	}
+	// Find last user message.
+	for i := len(req.Messages) - 1; i >= 0; i-- {
+		if req.Messages[i].Role != "user" {
+			continue
+		}
+		raw := req.Messages[i].Content
+		// Try string first.
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			return truncateStr(s, 2000)
+		}
+		// Try content-array (Anthropic format: [{type:"text", text:"..."}]).
+		var parts []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(raw, &parts) == nil {
+			for _, p := range parts {
+				if p.Type == "text" && p.Text != "" {
+					return truncateStr(p.Text, 2000)
+				}
+			}
+		}
+		return ""
+	}
+	return ""
+}
+
+// extractAIResponse pulls assistant text from a non-streaming response body.
+// Handles Anthropic (content[].text) and OpenAI (choices[].message.content) formats.
+func extractAIResponse(body []byte) string {
+	// Anthropic format: {content: [{type:"text", text:"..."}]}
+	var ant struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	if json.Unmarshal(body, &ant) == nil && len(ant.Content) > 0 {
+		var sb strings.Builder
+		for _, c := range ant.Content {
+			if c.Type == "text" {
+				sb.WriteString(c.Text)
+			}
+		}
+		if sb.Len() > 0 {
+			return truncateStr(sb.String(), 4000)
+		}
+	}
+	// OpenAI format: {choices: [{message: {content:"..."}}]}
+	var oai struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if json.Unmarshal(body, &oai) == nil && len(oai.Choices) > 0 && oai.Choices[0].Message.Content != "" {
+		return truncateStr(oai.Choices[0].Message.Content, 4000)
+	}
+	return ""
+}
+
+// isConversationPath returns true if the request path looks like a chat/completion endpoint.
+func isConversationPath(path string) bool {
+	return strings.Contains(path, "/messages") ||
+		strings.Contains(path, "/chat/completions") ||
+		strings.Contains(path, "/generate")
 }
 
 // decompressBody handles gzip/deflate Content-Encoding.
