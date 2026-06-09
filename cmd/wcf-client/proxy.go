@@ -417,23 +417,10 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			break // client closed or invalid
 		}
 
-		// Route through gateway only in org mode (policy enforcement).
-		// All other modes forward transparently to the real upstream.
-		gwURL := p.cfg.ProxyTarget()
-		viaGateway := gwURL != "" && p.cfg.Mode == "org"
-
-		if viaGateway {
-			req.URL.Host = strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://")
-			req.URL.Scheme = "https"
-			req.Header.Set("X-WCF-App-ID", p.cfg.AppID)
-			if p.cfg.AuthToken != "" {
-				req.Header.Set("X-WCF-Auth-Token", p.cfg.AuthToken)
-			}
-			req.Header.Set("X-WCF-Original-Host", host)
-		} else {
-			req.URL.Host = host
-			req.URL.Scheme = "https"
-		}
+		// Always forward directly to the real upstream (visibility mode).
+		// Usage is reported to the gateway asynchronously after capture.
+		req.URL.Host = host
+		req.URL.Scheme = "https"
 		req.RequestURI = ""
 
 		// Capture request headers + body (read fully, store truncated).
@@ -468,11 +455,12 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 		ttfbMs := time.Since(start).Milliseconds()
 
-		// Extract verdict headers if via gateway.
+		// Verdict headers are only present when enforcement mode routes
+		// through a gateway (future). Extract them if present.
 		var verdict, detection, requestID string
 		var matchedRules []string
-		if viaGateway {
-			verdict = resp.Header.Get("X-AIFW-Verdict")
+		if v := resp.Header.Get("X-AIFW-Verdict"); v != "" {
+			verdict = v
 			detection = resp.Header.Get("X-AIFW-Detection")
 			requestID = resp.Header.Get("X-AIFW-Request-Id")
 			if mr := resp.Header.Get("X-AIFW-Matched-Rules"); mr != "" {
@@ -547,12 +535,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 
 		action := "direct"
-		if viaGateway {
-			action = "proxied"
-			p.stats.Proxied.Add(1)
-		} else {
-			p.stats.Direct.Add(1)
-		}
+		p.stats.Direct.Add(1)
 
 		// Extract conversation fields.
 		userPrompt := extractUserPrompt([]byte(reqBodyStr))
@@ -613,19 +596,8 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 
 // handleConnectTunnel does a plain opaque TCP tunnel (no TLS inspection).
 func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host, provider string) {
-	gwURL := p.cfg.ProxyTarget()
-
 	var targetAddr string
-	if aiHosts[host] && gwURL != "" && p.cfg.Mode == "org" {
-		gwHost := hostOnly(strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://"))
-		port := portOf(r.Host, "443")
-		targetAddr = gwHost + ":" + port
-		p.stats.Proxied.Add(1)
-		p.reqLog.Add(RequestEntry{Timestamp: time.Now(), Host: host, Method: "CONNECT", Action: "proxied", Provider: provider})
-		p.providers.Track(host, false)
-		p.timeline.Record()
-		slog.Debug("connect_proxied", "host", host, "via", targetAddr)
-	} else if aiHosts[host] {
+	if aiHosts[host] {
 		targetAddr = r.Host
 		if !strings.Contains(targetAddr, ":") {
 			targetAddr += ":443"
@@ -677,30 +649,17 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 // it rewrites the destination and injects auth headers.
 func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
-	gwURL := p.cfg.ProxyTarget()
 	provider := aiProviders[host]
 	isAI := aiHosts[host]
-	viaGateway := isAI && gwURL != "" && p.cfg.Mode == "org"
 
-	if viaGateway {
-		r.URL.Host = strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://")
-		r.URL.Scheme = "https"
-		r.Header.Set("X-WCF-App-ID", p.cfg.AppID)
-		if p.cfg.AuthToken != "" {
-			r.Header.Set("X-WCF-Auth-Token", p.cfg.AuthToken)
-		}
-		r.Header.Set("X-WCF-Original-Host", host)
-		p.stats.Proxied.Add(1)
-		slog.Debug("http_proxied", "host", host, "via", r.URL.Host)
-	} else {
-		if r.URL.Host == "" {
-			r.URL.Host = r.Host
-		}
-		if r.URL.Scheme == "" {
-			r.URL.Scheme = "http"
-		}
-		p.stats.Direct.Add(1)
+	// Always forward directly to the real upstream (visibility mode).
+	if r.URL.Host == "" {
+		r.URL.Host = r.Host
 	}
+	if r.URL.Scheme == "" {
+		r.URL.Scheme = "http"
+	}
+	p.stats.Direct.Add(1)
 
 	// Track provider + timeline for AI hosts.
 	if isAI {
@@ -742,13 +701,9 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		if isAI {
 			p.providers.Track(host, true)
 		}
-		action := "direct"
-		if viaGateway {
-			action = "proxied"
-		}
 		p.reqLog.Add(RequestEntry{
 			Timestamp: time.Now(), Host: host, Method: r.Method,
-			Path: r.URL.Path, Action: action, Provider: provider,
+			Path: r.URL.Path, Action: "direct", Provider: provider,
 		})
 		http.Error(w, "upstream error: "+err.Error(), http.StatusBadGateway)
 		return
@@ -756,16 +711,15 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 	ttfbMs := time.Since(start).Milliseconds()
 
-	// Extract gateway verdict headers before forwarding.
-	var verdict, detection, requestID string
+	// Extract gateway verdict headers before forwarding (present when enforcement mode is active).
+	verdict := resp.Header.Get("X-AIFW-Verdict")
+	detection := resp.Header.Get("X-AIFW-Detection")
+	requestID := resp.Header.Get("X-AIFW-Request-Id")
 	var matchedRules []string
-	if viaGateway {
-		verdict = resp.Header.Get("X-AIFW-Verdict")
-		detection = resp.Header.Get("X-AIFW-Detection")
-		requestID = resp.Header.Get("X-AIFW-Request-Id")
-		if mr := resp.Header.Get("X-AIFW-Matched-Rules"); mr != "" {
-			matchedRules = strings.Split(mr, ",")
-		}
+	if mr := resp.Header.Get("X-AIFW-Matched-Rules"); mr != "" {
+		matchedRules = strings.Split(mr, ",")
+	}
+	if verdict != "" {
 		resp.Header.Del("X-AIFW-Verdict")
 		resp.Header.Del("X-AIFW-Detection")
 		resp.Header.Del("X-AIFW-Matched-Rules")
@@ -830,9 +784,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	inputTok, outputTok, totalTok := extractTokenUsage([]byte(respBodyStr))
 
 	action := "direct"
-	if viaGateway {
-		action = "proxied"
-	}
 	p.reqLog.Add(RequestEntry{
 		Timestamp:       time.Now(),
 		Host:            host,
