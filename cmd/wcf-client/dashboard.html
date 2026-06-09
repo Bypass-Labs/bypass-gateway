@@ -374,16 +374,19 @@ const client = new OpenAI(); // traffic routes through WCF</pre>
   <div class="card section hidden" id="connectOrgCard">
     <div class="card-title">Connect to Organization</div>
     <p style="font-size:12px;color:var(--text-2);margin-bottom:10px;">
-      Your IT admin can provide these details to connect this client to your organization's dashboard.
+      Enter the App ID from your IT admin to connect this client to your organization's dashboard.
     </p>
-    <div class="field">
-      <label>Tenant URL</label>
-      <input type="url" id="orgTenantUrl" placeholder="https://wcf.company.com">
-    </div>
     <div class="field">
       <label>App ID</label>
       <input type="text" id="orgAppId" placeholder="app-xxxxxxxx">
     </div>
+    <details style="margin-bottom:10px;">
+      <summary style="font-size:11px;color:var(--text-3);cursor:pointer;">Advanced: custom server URL</summary>
+      <div class="field" style="margin-top:8px;">
+        <label>Server URL</label>
+        <input type="url" id="orgTenantUrl" placeholder="https://gateway.webcook.app">
+      </div>
+    </details>
     <button class="btn btn-primary btn-sm" id="orgEnrollBtn" onclick="doOrgEnroll()">Connect</button>
     <div id="orgEnrollMsg"></div>
   </div>
@@ -872,10 +875,12 @@ async function doOrgEnroll() {
   var appId = document.getElementById('orgAppId').value.trim();
   var msg = document.getElementById('orgEnrollMsg');
   var btn = document.getElementById('orgEnrollBtn');
-  if (!url || !appId) {
-    msg.innerHTML = '<div class="msg err">Both Tenant URL and App ID are required.</div>';
+  if (!appId) {
+    msg.innerHTML = '<div class="msg err">App ID is required.</div>';
     return;
   }
+  // Default to the shared gateway when no custom URL is provided.
+  if (!url) url = currentState.gateway_url || 'https://gateway.webcook.app';
   btn.disabled = true; btn.textContent = 'Connecting...'; msg.innerHTML = '';
   try {
     var resp = await fetch('/api/enroll', {
