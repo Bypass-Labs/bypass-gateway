@@ -377,6 +377,9 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			"user_prompt":   truncateStr(e.UserPrompt, 500),
 			"ai_response":   truncateStr(e.AIResponse, 500),
 			"streaming":     e.Streaming,
+			"verdict":       e.Verdict,
+			"detection":     e.Detection,
+			"matched_rules": e.MatchedRules,
 		}
 		body, _ := json.Marshal(payload)
 		url := strings.TrimRight(p.cfg.TenantURL, "/") + "/api/client/usage"
@@ -503,6 +506,12 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		var reqBodyStr, model string
 		var reqBodySize int64
 		if req.Body != nil && req.Method != http.MethodGet {
+			// Handle Expect: 100-continue — the client won't send the body
+			// until it receives an interim 100 response. Without this,
+			// io.ReadAll blocks forever (client waits for 100, we wait for body).
+			if strings.EqualFold(req.Header.Get("Expect"), "100-continue") {
+				tlsConn.Write([]byte("HTTP/1.1 100 Continue\r\n\r\n"))
+			}
 			reqBytes, err := io.ReadAll(req.Body)
 			req.Body.Close()
 			if err != nil {
@@ -1134,6 +1143,27 @@ func extractUserPrompt(body []byte) string {
 		}
 	}
 
+	// xAI /v1/responses format: {input: "..." } or {input: [{role:"user", content:"..."}]}
+	var xaiStr struct {
+		Input string `json:"input"`
+	}
+	if json.Unmarshal(body, &xaiStr) == nil && xaiStr.Input != "" {
+		return truncateStr(xaiStr.Input, 2000)
+	}
+	var xaiArr struct {
+		Input []struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		} `json:"input"`
+	}
+	if json.Unmarshal(body, &xaiArr) == nil && len(xaiArr.Input) > 0 {
+		for i := len(xaiArr.Input) - 1; i >= 0; i-- {
+			if xaiArr.Input[i].Role == "user" && xaiArr.Input[i].Content != "" {
+				return truncateStr(xaiArr.Input[i].Content, 2000)
+			}
+		}
+	}
+
 	return ""
 }
 
@@ -1184,6 +1214,32 @@ func extractAIResponse(body []byte) string {
 		var sb strings.Builder
 		for _, p := range gem.Candidates[0].Content.Parts {
 			sb.WriteString(p.Text)
+		}
+		if sb.Len() > 0 {
+			return truncateStr(sb.String(), 4000)
+		}
+	}
+	// xAI /v1/responses format: {output: [{type:"message", content:[{type:"output_text", text:"..."}]}]}
+	var xai struct {
+		Output []struct {
+			Type    string `json:"type"`
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"output"`
+	}
+	if json.Unmarshal(body, &xai) == nil && len(xai.Output) > 0 {
+		var sb strings.Builder
+		for _, o := range xai.Output {
+			if o.Type != "message" {
+				continue
+			}
+			for _, c := range o.Content {
+				if c.Text != "" {
+					sb.WriteString(c.Text)
+				}
+			}
 		}
 		if sb.Len() > 0 {
 			return truncateStr(sb.String(), 4000)

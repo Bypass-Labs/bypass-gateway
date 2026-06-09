@@ -47,6 +47,9 @@ type UsageEvent struct {
 	UserPrompt   string    `json:"user_prompt,omitempty"`
 	AIResponse   string    `json:"ai_response,omitempty"`
 	Streaming    bool      `json:"streaming,omitempty"`
+	Verdict      string    `json:"verdict,omitempty"`
+	Detection    string    `json:"detection,omitempty"`
+	MatchedRules []string  `json:"matched_rules,omitempty"`
 }
 
 // FleetStore is a thread-safe in-memory store for fleet devices and usage.
@@ -143,23 +146,26 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		DeviceID     string `json:"device_id"`
-		Hostname     string `json:"hostname"`
-		Username     string `json:"username"`
-		AppID        string `json:"app_id"`
-		Version      string `json:"version,omitempty"`
-		Provider     string `json:"provider"`
-		Model        string `json:"model,omitempty"`
-		Host         string `json:"host"`
-		Path         string `json:"path"`
-		StatusCode   int    `json:"status_code"`
-		DurationMs   int64  `json:"duration_ms"`
-		InputTokens  int    `json:"input_tokens,omitempty"`
-		OutputTokens int    `json:"output_tokens,omitempty"`
-		TotalTokens  int    `json:"total_tokens,omitempty"`
-		UserPrompt   string `json:"user_prompt,omitempty"`
-		AIResponse   string `json:"ai_response,omitempty"`
-		Streaming    bool   `json:"streaming,omitempty"`
+		DeviceID     string   `json:"device_id"`
+		Hostname     string   `json:"hostname"`
+		Username     string   `json:"username"`
+		AppID        string   `json:"app_id"`
+		Version      string   `json:"version,omitempty"`
+		Provider     string   `json:"provider"`
+		Model        string   `json:"model,omitempty"`
+		Host         string   `json:"host"`
+		Path         string   `json:"path"`
+		StatusCode   int      `json:"status_code"`
+		DurationMs   int64    `json:"duration_ms"`
+		InputTokens  int      `json:"input_tokens,omitempty"`
+		OutputTokens int      `json:"output_tokens,omitempty"`
+		TotalTokens  int      `json:"total_tokens,omitempty"`
+		UserPrompt   string   `json:"user_prompt,omitempty"`
+		AIResponse   string   `json:"ai_response,omitempty"`
+		Streaming    bool     `json:"streaming,omitempty"`
+		Verdict      string   `json:"verdict,omitempty"`
+		Detection    string   `json:"detection,omitempty"`
+		MatchedRules []string `json:"matched_rules,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad json"})
@@ -204,6 +210,9 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		UserPrompt:   req.UserPrompt,
 		AIResponse:   req.AIResponse,
 		Streaming:    req.Streaming,
+		Verdict:      req.Verdict,
+		Detection:    req.Detection,
+		MatchedRules: req.MatchedRules,
 	}
 
 	s.rt.fleetStore.RecordUsage(ev)
