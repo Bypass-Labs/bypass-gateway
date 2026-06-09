@@ -272,6 +272,17 @@ func (h *HourlyTimeline) Buckets() []TimelineBucket {
 	return out
 }
 
+// directTransport is used for upstream forwarding. It MUST NOT use the
+// ambient proxy (HTTPS_PROXY) because WCF sets that to point at itself,
+// which would cause a self-loop. Proxy: nil means "connect directly."
+var directTransport = &http.Transport{
+	Proxy:                 nil,
+	TLSHandshakeTimeout:   10 * time.Second,
+	ResponseHeaderTimeout: 30 * time.Second,
+	MaxIdleConns:          100,
+	IdleConnTimeout:       90 * time.Second,
+}
+
 // NewProxy creates a new local proxy bound to cfg.ProxyAddr.
 func NewProxy(cfg *Config, ca *WFCA) *Proxy {
 	p := &Proxy{cfg: cfg, ca: ca, started: time.Now()}
@@ -421,7 +432,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 
 		start := time.Now()
-		resp, err := http.DefaultTransport.RoundTrip(req)
+		resp, err := directTransport.RoundTrip(req)
 		if err != nil {
 			p.stats.Errors.Add(1)
 			p.providers.Track(host, true)
@@ -651,7 +662,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 
 	r.RequestURI = ""
 	start := time.Now()
-	resp, err := http.DefaultTransport.RoundTrip(r)
+	resp, err := directTransport.RoundTrip(r)
 	if err != nil {
 		p.stats.Errors.Add(1)
 		if isAI {
