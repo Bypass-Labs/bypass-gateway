@@ -319,6 +319,10 @@
     <div class="card-title" style="margin-bottom:8px;">Recent Requests</div>
     <!-- Search + Filters -->
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <select id="filterTraffic" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+        <option value="ai">AI Traffic</option>
+        <option value="">All Traffic</option>
+      </select>
       <input type="text" id="reqSearch" placeholder="Search host, path, body, headers..." oninput="applyFilters()" style="flex:1;min-width:160px;height:30px;font-size:12px;padding:0 8px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);">
       <select id="filterProvider" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
         <option value="">All providers</option>
@@ -696,6 +700,7 @@ function populateProviderFilter(entries) {
 }
 
 function applyFilters() {
+  var traffic = document.getElementById('filterTraffic').value;
   var search = (document.getElementById('reqSearch').value || '').toLowerCase();
   var provider = document.getElementById('filterProvider').value;
   var method = document.getElementById('filterMethod').value;
@@ -704,6 +709,7 @@ function applyFilters() {
   var sortBy = document.getElementById('sortBy').value;
 
   var filtered = allRequests.filter(function(e) {
+    if (traffic === 'ai' && !e.provider) return false;
     if (provider && e.provider !== provider) return false;
     if (method && e.method !== method) return false;
     if (statusPfx && (!e.status_code || String(e.status_code)[0] !== statusPfx)) return false;
@@ -728,7 +734,7 @@ function applyFilters() {
   });
 
   var countEl = document.getElementById('reqFilterCount');
-  if (search || provider || method || statusPfx || action) {
+  if (search || provider || method || statusPfx || action || traffic === 'ai') {
     countEl.textContent = filtered.length + ' of ' + allRequests.length + ' requests';
   } else {
     countEl.textContent = '';
