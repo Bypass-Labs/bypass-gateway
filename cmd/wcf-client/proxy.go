@@ -127,7 +127,7 @@ type RequestEntry struct {
 	RespBodySize    int64             `json:"resp_body_size,omitempty"`
 }
 
-const maxBodyCapture = 64 * 1024 // 64 KB per request/response body
+const maxBodyCapture = 256 * 1024 // 256 KB per request/response body (capture only)
 
 const maxRequestLog = 200
 
@@ -435,11 +435,16 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		var reqBodyStr, model string
 		var reqBodySize int64
 		if req.Body != nil && req.Method != http.MethodGet {
-			reqBytes, _ := io.ReadAll(req.Body)
+			reqBytes, err := io.ReadAll(req.Body)
 			req.Body.Close()
+			if err != nil {
+				slog.Warn("mitm_read_body_error", "host", host, "err", err, "bytes_read", len(reqBytes))
+			}
 			reqBodySize = int64(len(reqBytes))
 			reqBodyStr = truncateStr(string(reqBytes), maxBodyCapture)
 			req.Body = io.NopCloser(bytes.NewReader(reqBytes))
+			req.ContentLength = int64(len(reqBytes))
+			req.TransferEncoding = nil
 			model = extractModel(reqBytes)
 		}
 
@@ -686,11 +691,16 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		reqHdrSize = headerSize(r.Header)
 		qp = parseQueryParams(r.URL.RequestURI())
 		if r.Body != nil && r.Method != http.MethodGet {
-			reqBytes, _ := io.ReadAll(r.Body)
+			reqBytes, err := io.ReadAll(r.Body)
 			r.Body.Close()
+			if err != nil {
+				slog.Warn("http_read_body_error", "host", host, "err", err, "bytes_read", len(reqBytes))
+			}
 			reqBodySize = int64(len(reqBytes))
 			reqBodyStr = truncateStr(string(reqBytes), maxBodyCapture)
 			r.Body = io.NopCloser(bytes.NewReader(reqBytes))
+			r.ContentLength = int64(len(reqBytes))
+			r.TransferEncoding = nil
 			model = extractModel(reqBytes)
 		}
 	}
