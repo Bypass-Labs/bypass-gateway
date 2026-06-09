@@ -149,11 +149,18 @@
   .req-host { color: var(--text-2); font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .req-method { color: var(--text-3); font-size: 10px; font-weight: 500; flex-shrink: 0; }
   .req-fill { flex: 1; }
-  .req-detail { display: none; padding: 8px 0 8px 16px; font-size: 11px; color: var(--text-2); line-height: 1.8; border-bottom: 1px solid var(--border); font-family: var(--mono); max-height: 600px; overflow-y: auto; }
+  .req-detail { display: none; padding: 8px 0 8px 0; font-size: 11px; color: var(--text-2); line-height: 1.6; border-bottom: 1px solid var(--border); max-height: 600px; overflow-y: auto; }
   .req-detail.open { display: block; }
   .req-detail pre { font-family: var(--mono); font-size: 11px; }
   .req-detail span { color: var(--text-3); }
   .req-empty { text-align: center; padding: 20px; color: var(--text-3); font-size: 12px; }
+  .req-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+  .req-tab { background: none; border: none; padding: 4px 12px; font-size: 11px; font-family: var(--font); color: var(--text-3); cursor: pointer; border-bottom: 2px solid transparent; }
+  .req-tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
+  .req-tab:hover { color: var(--text-2); }
+  .req-tab-content { display: none; padding: 4px 0; }
+  .req-tab-content.active { display: block; }
+  .req-body-pre { white-space: pre-wrap; word-break: break-all; max-height: 300px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px; margin: 4px 0; font-family: var(--mono); font-size: 11px; border: 0.5px solid var(--border); }
 
   /* Setup guide (collapsible) */
   details.card summary { cursor: pointer; list-style: none; }
@@ -309,7 +316,34 @@
 
   <!-- Requests -->
   <div class="card section">
-    <div class="card-title">Recent Requests</div>
+    <div class="card-title" style="margin-bottom:8px;">Recent Requests</div>
+    <!-- Search + Filters -->
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <input type="text" id="reqSearch" placeholder="Search host, path, body, headers..." oninput="applyFilters()" style="flex:1;min-width:160px;height:30px;font-size:12px;padding:0 8px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);">
+      <select id="filterProvider" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+        <option value="">All providers</option>
+      </select>
+      <select id="filterMethod" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+        <option value="">All methods</option>
+        <option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option><option>CONNECT</option>
+      </select>
+      <select id="filterStatus" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+        <option value="">All status</option>
+        <option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option>
+      </select>
+      <select id="filterAction" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+        <option value="">All actions</option>
+        <option>proxied</option><option>direct</option><option>blocked</option>
+      </select>
+      <select id="sortBy" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+        <option value="time">Sort: newest</option>
+        <option value="time-asc">Sort: oldest</option>
+        <option value="duration">Sort: slowest</option>
+        <option value="size">Sort: largest</option>
+        <option value="status">Sort: status</option>
+      </select>
+    </div>
+    <div id="reqFilterCount" style="font-size:11px;color:var(--text-3);margin-bottom:6px;"></div>
     <div id="reqLogContainer">
       <div class="req-empty">No requests yet. Configure your apps to use the proxy.</div>
     </div>
@@ -637,17 +671,76 @@ function renderTimeline(buckets) {
 }
 
 // ─── Requests ───
+var allRequests = [];
+
 async function fetchRequests() {
   try {
-    var entries = await api('/api/requests');
-    renderRequests(entries);
+    allRequests = await api('/api/requests');
+    populateProviderFilter(allRequests);
+    applyFilters();
   } catch(e) { /* ignore */ }
+}
+
+function populateProviderFilter(entries) {
+  var sel = document.getElementById('filterProvider');
+  var seen = {};
+  for (var i = 0; i < entries.length; i++) {
+    if (entries[i].provider && !seen[entries[i].provider]) seen[entries[i].provider] = true;
+  }
+  var cur = sel.value;
+  sel.innerHTML = '<option value="">All providers</option>';
+  Object.keys(seen).sort().forEach(function(p) {
+    sel.innerHTML += '<option>' + esc(p) + '</option>';
+  });
+  sel.value = cur;
+}
+
+function applyFilters() {
+  var search = (document.getElementById('reqSearch').value || '').toLowerCase();
+  var provider = document.getElementById('filterProvider').value;
+  var method = document.getElementById('filterMethod').value;
+  var statusPfx = document.getElementById('filterStatus').value;
+  var action = document.getElementById('filterAction').value;
+  var sortBy = document.getElementById('sortBy').value;
+
+  var filtered = allRequests.filter(function(e) {
+    if (provider && e.provider !== provider) return false;
+    if (method && e.method !== method) return false;
+    if (statusPfx && (!e.status_code || String(e.status_code)[0] !== statusPfx)) return false;
+    if (action && e.action !== action) return false;
+    if (search) {
+      var hay = [e.host, e.path, e.method, e.provider, e.model, e.action,
+        e.request_body, e.response_body, e.full_url,
+        JSON.stringify(e.request_headers), JSON.stringify(e.response_headers)
+      ].join(' ').toLowerCase();
+      if (hay.indexOf(search) < 0) return false;
+    }
+    return true;
+  });
+
+  // Sort.
+  filtered.sort(function(a, b) {
+    if (sortBy === 'time-asc') return new Date(a.timestamp) - new Date(b.timestamp);
+    if (sortBy === 'duration') return (b.duration_ms||0) - (a.duration_ms||0);
+    if (sortBy === 'size') return (b.bytes_in||0) - (a.bytes_in||0);
+    if (sortBy === 'status') return (a.status_code||0) - (b.status_code||0);
+    return new Date(b.timestamp) - new Date(a.timestamp); // default: newest
+  });
+
+  var countEl = document.getElementById('reqFilterCount');
+  if (search || provider || method || statusPfx || action) {
+    countEl.textContent = filtered.length + ' of ' + allRequests.length + ' requests';
+  } else {
+    countEl.textContent = '';
+  }
+
+  renderRequests(filtered);
 }
 
 function renderRequests(entries) {
   var container = document.getElementById('reqLogContainer');
   if (!entries || entries.length === 0) {
-    container.innerHTML = '<div class="req-empty">No requests yet. Configure your apps to use the proxy.</div>';
+    container.innerHTML = '<div class="req-empty">No matching requests.</div>';
     return;
   }
 
@@ -665,19 +758,39 @@ function renderRequests(entries) {
 
   var html = '';
   if (recent.length) {
-    html += '<div class="req-group-header">Last 5 minutes</div>';
+    html += '<div class="req-group-header">Last 5 minutes (' + recent.length + ')</div>';
     for (var i = 0; i < recent.length; i++) html += requestRow(recent[i]);
   }
   if (lastHour.length) {
-    html += '<div class="req-group-header">Last hour</div>';
+    html += '<div class="req-group-header">Last hour (' + lastHour.length + ')</div>';
     for (var i = 0; i < lastHour.length; i++) html += requestRow(lastHour[i]);
   }
   if (earlier.length) {
-    html += '<div class="req-group-header">Earlier</div>';
+    html += '<div class="req-group-header">Earlier (' + earlier.length + ')</div>';
     for (var i = 0; i < earlier.length; i++) html += requestRow(earlier[i]);
   }
 
   container.innerHTML = html;
+}
+
+function formatBytes(n) {
+  if (!n) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n/1024).toFixed(1) + ' KB';
+  return (n/1048576).toFixed(1) + ' MB';
+}
+
+function prettyJSON(s) {
+  try { return JSON.stringify(JSON.parse(s), null, 2); } catch(e) { return s; }
+}
+
+function headersTable(hdrs) {
+  if (!hdrs || !Object.keys(hdrs).length) return '';
+  var rows = '';
+  Object.keys(hdrs).sort().forEach(function(k) {
+    rows += '<tr><td style="font-weight:500;white-space:nowrap;padding:1px 8px 1px 0;vertical-align:top;color:var(--text-2)">' + esc(k) + '</td><td style="word-break:break-all;padding:1px 0;">' + esc(hdrs[k]) + '</td></tr>';
+  });
+  return '<table style="font-size:11px;border-collapse:collapse;width:100%;">' + rows + '</table>';
 }
 
 function requestRow(e) {
@@ -697,32 +810,80 @@ function requestRow(e) {
     verdictBadge = '<span class="badge ' + vClass + '">' + esc(e.verdict) + '</span>';
   }
 
-  var details = [];
-  if (e.path) details.push('<span>Path:</span> ' + esc(e.path));
-  if (e.model) details.push('<span>Model:</span> ' + esc(e.model));
-  if (e.status_code) details.push('<span>Status:</span> ' + e.status_code);
-  if (e.duration_ms) details.push('<span>Duration:</span> ' + e.duration_ms + 'ms');
-  if (e.streaming) details.push('<span>Streaming:</span> yes (SSE)');
-  if (e.matched_rules && e.matched_rules.length) details.push('<span>Rules:</span> ' + e.matched_rules.map(esc).join(', '));
-  if (e.request_id) details.push('<span>Request ID:</span> ' + esc(e.request_id));
-  if (e.request_body) {
-    var reqPreview = e.request_body.length > 2000 ? e.request_body.substring(0, 2000) + '...' : e.request_body;
-    details.push('<br><span>Request Body:</span><pre style="white-space:pre-wrap;word-break:break-all;max-height:200px;overflow:auto;background:var(--bg);padding:6px;border-radius:4px;margin:4px 0;">' + esc(reqPreview) + '</pre>');
-  }
-  if (e.response_body) {
-    var respPreview = e.response_body.length > 4000 ? e.response_body.substring(0, 4000) + '...' : e.response_body;
-    details.push('<span>Response' + (e.streaming ? ' (reassembled)' : '') + ':</span><pre style="white-space:pre-wrap;word-break:break-all;max-height:300px;overflow:auto;background:var(--bg);padding:6px;border-radius:4px;margin:4px 0;">' + esc(respPreview) + '</pre>');
+  var statusBadge = '';
+  if (e.status_code) {
+    var sc = e.status_code;
+    var sColor = sc < 300 ? 'var(--success,#1D9E75)' : sc < 400 ? 'var(--text-3)' : 'var(--danger,#C9372C)';
+    statusBadge = '<span class="badge" style="color:' + sColor + '">' + sc + '</span>';
   }
 
-  var detailHtml = details.length
-    ? '<div class="req-detail">' + details.join('<br>') + '</div>'
-    : '';
+  var sizeBadge = e.bytes_in ? '<span style="font-size:10px;color:var(--text-3)">' + formatBytes(e.bytes_in) + '</span>' : '';
+
+  // Build detail tabs: Overview | Headers | Body
+  var overview = [];
+  if (e.full_url) overview.push('<b>URL:</b> ' + esc(e.full_url));
+  if (e.method) overview.push('<b>Method:</b> ' + esc(e.method));
+  if (e.http_version) overview.push('<b>Protocol:</b> ' + esc(e.http_version));
+  if (e.status_code) overview.push('<b>Status:</b> ' + e.status_code);
+  if (e.model) overview.push('<b>Model:</b> ' + esc(e.model));
+  if (e.duration_ms) overview.push('<b>Duration:</b> ' + e.duration_ms + 'ms');
+  if (e.ttfb_ms) overview.push('<b>TTFB:</b> ' + e.ttfb_ms + 'ms');
+  if (e.streaming) overview.push('<b>Streaming:</b> SSE');
+  if (e.remote_addr) overview.push('<b>Remote:</b> ' + esc(e.remote_addr));
+  if (e.tls_version) overview.push('<b>TLS:</b> ' + esc(e.tls_version) + (e.tls_cipher ? ' / ' + esc(e.tls_cipher) : ''));
+  if (e.req_header_size || e.req_body_size) overview.push('<b>Request size:</b> ' + formatBytes(e.req_header_size) + ' headers + ' + formatBytes(e.req_body_size) + ' body');
+  if (e.resp_header_size || e.resp_body_size) overview.push('<b>Response size:</b> ' + formatBytes(e.resp_header_size) + ' headers + ' + formatBytes(e.resp_body_size) + ' body' + (e.bytes_in !== e.resp_body_size ? ' (' + formatBytes(e.bytes_in) + ' compressed)' : ''));
+  if (e.matched_rules && e.matched_rules.length) overview.push('<b>Rules:</b> ' + e.matched_rules.map(esc).join(', '));
+  if (e.request_id) overview.push('<b>Request ID:</b> ' + esc(e.request_id));
+
+  var uid = 'rd' + Math.random().toString(36).substr(2,6);
+  var detailHtml = '<div class="req-detail" id="' + uid + '">';
+  detailHtml += '<div class="req-tabs">';
+  detailHtml += '<button class="req-tab active" onclick="switchTab(this,\'' + uid + '\',\'overview\')">Overview</button>';
+  detailHtml += '<button class="req-tab" onclick="switchTab(this,\'' + uid + '\',\'headers\')">Headers</button>';
+  detailHtml += '<button class="req-tab" onclick="switchTab(this,\'' + uid + '\',\'body\')">Body</button>';
+  detailHtml += '</div>';
+
+  // Overview tab
+  detailHtml += '<div class="req-tab-content active" data-tab="overview">';
+  detailHtml += '<div style="font-size:11px;line-height:1.7;">' + overview.join('<br>') + '</div>';
+  if (e.query_params && Object.keys(e.query_params).length) {
+    detailHtml += '<div style="margin-top:6px;font-size:11px;"><b>Query params:</b></div>' + headersTable(e.query_params);
+  }
+  detailHtml += '</div>';
+
+  // Headers tab
+  detailHtml += '<div class="req-tab-content" data-tab="headers">';
+  if (e.request_headers && Object.keys(e.request_headers).length) {
+    detailHtml += '<div style="font-size:11px;font-weight:600;margin-bottom:4px;">Request Headers</div>' + headersTable(e.request_headers);
+  }
+  if (e.response_headers && Object.keys(e.response_headers).length) {
+    detailHtml += '<div style="font-size:11px;font-weight:600;margin:8px 0 4px;">Response Headers</div>' + headersTable(e.response_headers);
+  }
+  if (!e.request_headers && !e.response_headers) detailHtml += '<div class="req-empty">No headers captured (CONNECT tunnel)</div>';
+  detailHtml += '</div>';
+
+  // Body tab
+  detailHtml += '<div class="req-tab-content" data-tab="body">';
+  if (e.request_body) {
+    detailHtml += '<div style="font-size:11px;font-weight:600;margin-bottom:4px;">Request Body</div>';
+    detailHtml += '<pre class="req-body-pre">' + esc(prettyJSON(e.request_body.length > 4000 ? e.request_body.substring(0,4000)+'...' : e.request_body)) + '</pre>';
+  }
+  if (e.response_body) {
+    detailHtml += '<div style="font-size:11px;font-weight:600;margin:8px 0 4px;">Response' + (e.streaming ? ' (reassembled from SSE)' : '') + '</div>';
+    detailHtml += '<pre class="req-body-pre">' + esc(prettyJSON(e.response_body.length > 8000 ? e.response_body.substring(0,8000)+'...' : e.response_body)) + '</pre>';
+  }
+  if (!e.request_body && !e.response_body) detailHtml += '<div class="req-empty">No body captured</div>';
+  detailHtml += '</div>';
+  detailHtml += '</div>';
 
   return '<div class="req-row" onclick="toggleDetail(this)">' +
     '<span class="req-time">' + time + '</span>' +
     providerBadge +
     '<span class="req-host">' + esc(e.host) + '</span>' +
     '<span class="req-method">' + esc(e.method) + '</span>' +
+    statusBadge +
+    sizeBadge +
     '<span class="req-fill"></span>' +
     actionBadge +
     verdictBadge +
@@ -734,6 +895,14 @@ function toggleDetail(row) {
   if (next && next.classList.contains('req-detail')) {
     next.classList.toggle('open');
   }
+}
+
+function switchTab(btn, containerId, tabName) {
+  var container = document.getElementById(containerId);
+  container.querySelectorAll('.req-tab').forEach(function(t) { t.classList.remove('active'); });
+  container.querySelectorAll('.req-tab-content').forEach(function(c) { c.classList.remove('active'); });
+  btn.classList.add('active');
+  container.querySelector('[data-tab="' + tabName + '"]').classList.add('active');
 }
 
 function esc(s) {

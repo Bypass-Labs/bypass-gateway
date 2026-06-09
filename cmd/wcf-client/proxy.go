@@ -100,6 +100,7 @@ type RequestEntry struct {
 	Provider     string    `json:"provider,omitempty"`
 	StatusCode   int       `json:"status_code,omitempty"`
 	DurationMs   int64     `json:"duration_ms,omitempty"`
+	TTFBMs       int64     `json:"ttfb_ms,omitempty"`
 	BytesIn      int64     `json:"bytes_in,omitempty"`
 	Verdict      string    `json:"verdict,omitempty"`
 	Detection    string    `json:"detection,omitempty"`
@@ -109,6 +110,20 @@ type RequestEntry struct {
 	RequestBody  string    `json:"request_body,omitempty"`
 	ResponseBody string    `json:"response_body,omitempty"`
 	Streaming    bool      `json:"streaming,omitempty"`
+
+	// Full transaction detail (Charles Proxy parity).
+	FullURL         string            `json:"full_url,omitempty"`
+	QueryParams     map[string]string `json:"query_params,omitempty"`
+	RequestHeaders  map[string]string `json:"request_headers,omitempty"`
+	ResponseHeaders map[string]string `json:"response_headers,omitempty"`
+	HTTPVersion     string            `json:"http_version,omitempty"`
+	RemoteAddr      string            `json:"remote_addr,omitempty"`
+	TLSVersion      string            `json:"tls_version,omitempty"`
+	TLSCipher       string            `json:"tls_cipher,omitempty"`
+	ReqHeaderSize   int64             `json:"req_header_size,omitempty"`
+	ReqBodySize     int64             `json:"req_body_size,omitempty"`
+	RespHeaderSize  int64             `json:"resp_header_size,omitempty"`
+	RespBodySize    int64             `json:"resp_body_size,omitempty"`
 }
 
 const maxBodyCapture = 64 * 1024 // 64 KB per request/response body
@@ -387,11 +402,18 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 		req.RequestURI = ""
 
-		// Capture request body (read fully, store truncated).
+		// Capture request headers + body (read fully, store truncated).
+		reqHeaders := captureHeaders(req.Header)
+		reqHdrSize := headerSize(req.Header)
+		fullURL := "https://" + host + req.URL.RequestURI()
+		qp := parseQueryParams(req.URL.RequestURI())
+
 		var reqBodyStr, model string
+		var reqBodySize int64
 		if req.Body != nil && req.Method != http.MethodGet {
 			reqBytes, _ := io.ReadAll(req.Body)
 			req.Body.Close()
+			reqBodySize = int64(len(reqBytes))
 			reqBodyStr = truncateStr(string(reqBytes), maxBodyCapture)
 			req.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			model = extractModel(reqBytes)
@@ -405,7 +427,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			tlsConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
 			break
 		}
-		durationMs := time.Since(start).Milliseconds()
+		ttfbMs := time.Since(start).Milliseconds()
 
 		// Extract verdict headers if via gateway.
 		var verdict, detection, requestID string
@@ -423,6 +445,18 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			resp.Header.Del("X-AIFW-Request-Id")
 		}
 
+		// Capture response headers.
+		respHeaders := captureHeaders(resp.Header)
+		respHdrSize := headerSize(resp.Header)
+
+		// TLS info from upstream connection.
+		var tlsVer, tlsCipher, remoteAddr string
+		if resp.TLS != nil {
+			tlsVer = tlsVersionName(resp.TLS.Version)
+			tlsCipher = tls.CipherSuiteName(resp.TLS.CipherSuite)
+			remoteAddr = resp.TLS.ServerName
+		}
+
 		// Capture response body: tee into a buffer while writing to client.
 		ct := resp.Header.Get("Content-Type")
 		isSSE := strings.HasPrefix(ct, "text/event-stream")
@@ -436,8 +470,10 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		// Write response back to decrypted client stream.
 		resp.Write(tlsConn)
 		resp.Body.Close()
+		durationMs := time.Since(start).Milliseconds()
 
 		// Decode captured response body.
+		compressedSize := int64(respCapture.Len())
 		respBody := decompressBody(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
 		var respBodyStr string
 		if isSSE {
@@ -455,23 +491,36 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 
 		p.reqLog.Add(RequestEntry{
-			Timestamp:    time.Now(),
-			Host:         host,
-			Method:       req.Method,
-			Path:         req.URL.Path,
-			Action:       action,
-			Provider:     provider,
-			StatusCode:   resp.StatusCode,
-			DurationMs:   durationMs,
-			BytesIn:      int64(len(respBody)),
-			Verdict:      verdict,
-			Detection:    detection,
-			MatchedRules: matchedRules,
-			RequestID:    requestID,
-			Model:        model,
-			RequestBody:  reqBodyStr,
-			ResponseBody: respBodyStr,
-			Streaming:    isSSE,
+			Timestamp:       time.Now(),
+			Host:            host,
+			Method:          req.Method,
+			Path:            req.URL.Path,
+			Action:          action,
+			Provider:        provider,
+			StatusCode:      resp.StatusCode,
+			DurationMs:      durationMs,
+			TTFBMs:          ttfbMs,
+			BytesIn:         compressedSize,
+			Verdict:         verdict,
+			Detection:       detection,
+			MatchedRules:    matchedRules,
+			RequestID:       requestID,
+			Model:           model,
+			RequestBody:     reqBodyStr,
+			ResponseBody:    respBodyStr,
+			Streaming:       isSSE,
+			FullURL:         fullURL,
+			QueryParams:     qp,
+			RequestHeaders:  reqHeaders,
+			ResponseHeaders: respHeaders,
+			HTTPVersion:     resp.Proto,
+			RemoteAddr:      remoteAddr,
+			TLSVersion:      tlsVer,
+			TLSCipher:       tlsCipher,
+			ReqHeaderSize:   reqHdrSize,
+			ReqBodySize:     reqBodySize,
+			RespHeaderSize:  respHdrSize,
+			RespBodySize:    int64(len(respBody)),
 		})
 		p.providers.Track(host, false)
 		p.timeline.Record()
@@ -575,14 +624,25 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		p.timeline.Record()
 	}
 
-	// Capture request body for AI requests.
+	// Capture request headers + body for AI requests.
+	var reqHeaders map[string]string
+	var reqHdrSize, reqBodySize int64
 	var reqBodyStr, model string
-	if isAI && r.Body != nil && r.Method != http.MethodGet {
-		reqBytes, _ := io.ReadAll(io.LimitReader(r.Body, maxBodyCapture))
-		r.Body.Close()
-		reqBodyStr = string(reqBytes)
-		r.Body = io.NopCloser(bytes.NewReader(reqBytes))
-		model = extractModel(reqBytes)
+	var qp map[string]string
+	fullURL := r.URL.String()
+
+	if isAI {
+		reqHeaders = captureHeaders(r.Header)
+		reqHdrSize = headerSize(r.Header)
+		qp = parseQueryParams(r.URL.RequestURI())
+		if r.Body != nil && r.Method != http.MethodGet {
+			reqBytes, _ := io.ReadAll(r.Body)
+			r.Body.Close()
+			reqBodySize = int64(len(reqBytes))
+			reqBodyStr = truncateStr(string(reqBytes), maxBodyCapture)
+			r.Body = io.NopCloser(bytes.NewReader(reqBytes))
+			model = extractModel(reqBytes)
+		}
 	}
 
 	r.RequestURI = ""
@@ -605,7 +665,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
-	durationMs := time.Since(start).Milliseconds()
+	ttfbMs := time.Since(start).Milliseconds()
 
 	// Extract gateway verdict headers before forwarding.
 	var verdict, detection, requestID string
@@ -623,7 +683,14 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		resp.Header.Del("X-AIFW-Request-Id")
 	}
 
-	// Capture response body for AI requests.
+	// Capture response headers + body for AI requests.
+	var respHeaders map[string]string
+	var respHdrSize int64
+	if isAI {
+		respHeaders = captureHeaders(resp.Header)
+		respHdrSize = headerSize(resp.Header)
+	}
+
 	ct := resp.Header.Get("Content-Type")
 	isSSE := strings.HasPrefix(ct, "text/event-stream")
 	var respCapture bytes.Buffer
@@ -639,11 +706,15 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, bodyReader)
+	durationMs := time.Since(start).Milliseconds()
 
 	// Build response body string.
 	var respBodyStr string
+	var respBodySize int64
+	compressedSize := int64(respCapture.Len())
 	if isAI {
 		respBody := decompressBody(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
+		respBodySize = int64(len(respBody))
 		if isSSE {
 			respBodyStr = reassembleSSE(respBody)
 		} else {
@@ -651,28 +722,47 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// TLS info from upstream.
+	var tlsVer, tlsCipher string
+	if resp.TLS != nil {
+		tlsVer = tlsVersionName(resp.TLS.Version)
+		tlsCipher = tls.CipherSuiteName(resp.TLS.CipherSuite)
+	}
+
 	action := "direct"
 	if viaGateway {
 		action = "proxied"
 	}
 	p.reqLog.Add(RequestEntry{
-		Timestamp:    time.Now(),
-		Host:         host,
-		Method:       r.Method,
-		Path:         r.URL.Path,
-		Action:       action,
-		Provider:     provider,
-		StatusCode:   resp.StatusCode,
-		DurationMs:   durationMs,
-		BytesIn:      int64(respCapture.Len()),
-		Verdict:      verdict,
-		Detection:    detection,
-		MatchedRules: matchedRules,
-		RequestID:    requestID,
-		Model:        model,
-		RequestBody:  reqBodyStr,
-		ResponseBody: respBodyStr,
-		Streaming:    isSSE,
+		Timestamp:       time.Now(),
+		Host:            host,
+		Method:          r.Method,
+		Path:            r.URL.Path,
+		Action:          action,
+		Provider:        provider,
+		StatusCode:      resp.StatusCode,
+		DurationMs:      durationMs,
+		TTFBMs:          ttfbMs,
+		BytesIn:         compressedSize,
+		Verdict:         verdict,
+		Detection:       detection,
+		MatchedRules:    matchedRules,
+		RequestID:       requestID,
+		Model:           model,
+		RequestBody:     reqBodyStr,
+		ResponseBody:    respBodyStr,
+		Streaming:       isSSE,
+		FullURL:         fullURL,
+		QueryParams:     qp,
+		RequestHeaders:  reqHeaders,
+		ResponseHeaders: respHeaders,
+		HTTPVersion:     resp.Proto,
+		TLSVersion:      tlsVer,
+		TLSCipher:       tlsCipher,
+		ReqHeaderSize:   reqHdrSize,
+		ReqBodySize:     reqBodySize,
+		RespHeaderSize:  respHdrSize,
+		RespBodySize:    respBodySize,
 	})
 }
 
@@ -803,4 +893,74 @@ func truncateStr(s string, n int) string {
 		return s
 	}
 	return s[:n]
+}
+
+// sensitiveHeaders are masked to show presence without exposing values.
+var sensitiveHeaders = map[string]bool{
+	"authorization":       true,
+	"x-api-key":           true,
+	"api-key":             true,
+	"cookie":              true,
+	"set-cookie":          true,
+	"x-wcf-auth-token":   true,
+	"proxy-authorization": true,
+}
+
+// captureHeaders flattens http.Header into a map, masking sensitive values.
+func captureHeaders(h http.Header) map[string]string {
+	out := make(map[string]string, len(h))
+	for k, vs := range h {
+		val := strings.Join(vs, ", ")
+		if sensitiveHeaders[strings.ToLower(k)] {
+			if len(val) > 8 {
+				out[k] = val[:4] + "..." + strings.Repeat("*", 4)
+			} else {
+				out[k] = strings.Repeat("*", len(val))
+			}
+		} else {
+			out[k] = val
+		}
+	}
+	return out
+}
+
+// headerSize estimates the byte size of HTTP headers.
+func headerSize(h http.Header) int64 {
+	var n int64
+	for k, vs := range h {
+		for _, v := range vs {
+			n += int64(len(k) + len(v) + 4) // "Key: Value\r\n"
+		}
+	}
+	return n
+}
+
+// parseQueryParams extracts query parameters from a URL path.
+func parseQueryParams(rawURL string) map[string]string {
+	idx := strings.IndexByte(rawURL, '?')
+	if idx < 0 {
+		return nil
+	}
+	out := make(map[string]string)
+	for _, pair := range strings.Split(rawURL[idx+1:], "&") {
+		k, v, _ := strings.Cut(pair, "=")
+		out[k] = v
+	}
+	return out
+}
+
+// tlsVersionName returns a human-readable TLS version string.
+func tlsVersionName(v uint16) string {
+	switch v {
+	case 0x0301:
+		return "TLS 1.0"
+	case 0x0302:
+		return "TLS 1.1"
+	case 0x0303:
+		return "TLS 1.2"
+	case 0x0304:
+		return "TLS 1.3"
+	default:
+		return ""
+	}
 }
