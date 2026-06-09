@@ -226,6 +226,10 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 502, err.Error())
 		return
 	}
+	// Auto-upgrade guest → org on successful enrollment.
+	if d.cfg.Mode == "guest" || d.cfg.Mode == "" {
+		d.cfg.Mode = "org"
+	}
 	if err := d.cfg.Save(); err != nil {
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return

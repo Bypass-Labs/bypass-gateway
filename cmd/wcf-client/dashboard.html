@@ -369,6 +369,24 @@ const client = new OpenAI(); // traffic routes through WCF</pre>
     <button class="btn btn-primary btn-sm" onclick="doConnectGateway()">Connect</button>
     <div id="gwMsg"></div>
   </div>
+
+  <!-- Connect to Organization (guest mode) -->
+  <div class="card section hidden" id="connectOrgCard">
+    <div class="card-title">Connect to Organization</div>
+    <p style="font-size:12px;color:var(--text-2);margin-bottom:10px;">
+      Your IT admin can provide these details to connect this client to your organization's dashboard.
+    </p>
+    <div class="field">
+      <label>Tenant URL</label>
+      <input type="url" id="orgTenantUrl" placeholder="https://wcf.company.com">
+    </div>
+    <div class="field">
+      <label>App ID</label>
+      <input type="text" id="orgAppId" placeholder="app-xxxxxxxx">
+    </div>
+    <button class="btn btn-primary btn-sm" id="orgEnrollBtn" onclick="doOrgEnroll()">Connect</button>
+    <div id="orgEnrollMsg"></div>
+  </div>
 </div>
 
 <script>
@@ -501,6 +519,9 @@ function renderDashboard(s) {
   } else {
     document.getElementById('connectGatewayCard').classList.toggle('hidden', !!s.gateway_connected || !!s.tenant_url);
   }
+
+  // Show org-connect card only for guest users
+  document.getElementById('connectOrgCard').classList.toggle('hidden', s.mode !== 'guest');
 
   // No-traffic warning: show when proxy is up > 2min but no AI requests
   var totalAI = s.stats.proxied + s.stats.blocked;
@@ -843,6 +864,31 @@ async function doConnectGateway() {
     }
   } catch(e) {
     msg.innerHTML = '<div class="msg err">Network error</div>';
+  }
+}
+
+async function doOrgEnroll() {
+  var url = document.getElementById('orgTenantUrl').value.trim();
+  var appId = document.getElementById('orgAppId').value.trim();
+  var msg = document.getElementById('orgEnrollMsg');
+  var btn = document.getElementById('orgEnrollBtn');
+  if (!url || !appId) {
+    msg.innerHTML = '<div class="msg err">Both Tenant URL and App ID are required.</div>';
+    return;
+  }
+  btn.disabled = true; btn.textContent = 'Connecting...'; msg.innerHTML = '';
+  try {
+    var resp = await fetch('/api/enroll', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ tenant_url: url, app_id: appId })
+    });
+    var data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'Enrollment failed');
+    msg.innerHTML = '<div class="msg ok">Connected! Reloading...</div>';
+    setTimeout(function(){ location.reload(); }, 1000);
+  } catch(e) {
+    msg.innerHTML = '<div class="msg err">' + e.message + '</div>';
+    btn.disabled = false; btn.textContent = 'Connect';
   }
 }
 
