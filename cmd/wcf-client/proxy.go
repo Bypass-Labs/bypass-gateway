@@ -283,13 +283,16 @@ var directTransport = &http.Transport{
 	MaxIdleConns:          100,
 	IdleConnTimeout:       90 * time.Second,
 	// DisableCompression prevents the Transport from transparently
-	// decompressing gzip/deflate responses. Without this, the HTTP/2
-	// transport may auto-decompress the body while leaving
-	// Content-Encoding: gzip in the headers — the client then tries
-	// to gunzip plaintext and gets InvalidHTTPResponse. By disabling
-	// it, we relay original upstream bytes unmodified (the capture
-	// code decompresses its own copy for logging).
+	// decompressing gzip/deflate responses. Without this, the transport
+	// may auto-decompress the body while leaving Content-Encoding: gzip
+	// in the headers — the client then tries to gunzip plaintext.
 	DisableCompression: true,
+	// Force HTTP/1.1 to upstream — disable HTTP/2 negotiation. The MITM
+	// speaks HTTP/1.1 to the client, so relaying an HTTP/2 response
+	// requires h2→h1 framing conversion (Content-Length, Transfer-Encoding,
+	// etc.) which causes subtle mismatches. Using HTTP/1.1 end-to-end
+	// means the upstream response is already properly framed.
+	TLSNextProto: make(map[string]func(authority string, c *tls.Conn) http.RoundTripper),
 }
 
 // NewProxy creates a new local proxy bound to cfg.ProxyAddr.
