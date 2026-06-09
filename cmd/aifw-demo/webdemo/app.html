@@ -541,6 +541,16 @@
       <span>Audit chain</span>
     </a>
 
+    <div class="side-cat">Fleet</div>
+    <a class="side-link" data-view="devices">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      <span>Devices</span>
+    </a>
+    <a class="side-link" data-view="activity">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span>Activity</span>
+    </a>
+
     <div class="side-cat">Demo</div>
     <a class="side-link" data-view="employees">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -895,7 +905,7 @@ function renderStageTrace(stageResults) {
 
 // ── Navigation ─────────────────────────────────────────────────────────────────
 
-const crumbsMap = { overview:'Overview', events:'Events', apps:'Applications', rules:'Rules & policies', users:'Users & groups', roles:'Roles', compliance:'Compliance', chain:'Audit chain', employees:'Employees', demo:'Run scenario', distill:'Distill & deploy', tasks:'Tasks' };
+const crumbsMap = { overview:'Overview', events:'Events', apps:'Applications', rules:'Rules & policies', users:'Users & groups', roles:'Roles', compliance:'Compliance', chain:'Audit chain', devices:'Fleet Devices', activity:'Fleet Activity', employees:'Employees', demo:'Run scenario', distill:'Distill & deploy', tasks:'Tasks' };
 
 window.nav = view => {
   // Clean up distill poll if leaving that view
@@ -903,7 +913,7 @@ window.nav = view => {
   currentView = view;
   document.querySelectorAll('.side-link').forEach(el => el.classList.toggle('on', el.dataset.view === view));
   document.getElementById('crumbsTitle').textContent = crumbsMap[view] || view;
-  const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:renderUsersView, roles:renderRoles, compliance:renderCompliance, chain:renderChain, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
+  const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:renderUsersView, roles:renderRoles, compliance:renderCompliance, chain:renderChain, devices:renderDevices, activity:renderActivity, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
   (views[view] || (() => { document.getElementById('content').innerHTML = `<div class="coming-soon"><div class="coming-soon-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></div><h2>Coming soon</h2><p>This feature is under development.</p></div>`; }))();
 };
 
@@ -2057,6 +2067,127 @@ window.fvRunAttack = async () => {
 };
 
 // ── Boot ───────────────────────────────────────────────────────────────────────
+
+// ── Fleet: Devices ─────────────────────────────────────────────────────────────
+
+async function renderDevices() {
+  const c = document.getElementById('content');
+  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading fleet…</div>';
+  let fleet, devData;
+  try {
+    const [fRes, dRes] = await Promise.all([
+      fetch('/api/admin/fleet').then(r=>r.json()),
+      fetch('/api/admin/devices').then(r=>r.json())
+    ]);
+    fleet = fRes;
+    devData = dRes;
+  } catch(e) {
+    c.innerHTML = '<div class="empty-state"><p>Failed to load fleet data.</p></div>';
+    return;
+  }
+  const devices = devData.devices || [];
+
+  c.innerHTML = `
+    <div class="page-head">
+      <div><h1>Fleet Devices</h1><p>Connected WCF clients reporting AI usage to this gateway.</p></div>
+    </div>
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="kpi-label">Total Devices</div>
+        <div class="kpi-val">${fleet.total_devices||0}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Online (5m)</div>
+        <div class="kpi-val" style="color:#1D9E75;">${fleet.online_devices||0}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Total Requests</div>
+        <div class="kpi-val">${fmtNum(fleet.total_requests||0)}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Tokens In</div>
+        <div class="kpi-val">${fmtNum(fleet.total_tokens_in||0)}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Tokens Out</div>
+        <div class="kpi-val">${fmtNum(fleet.total_tokens_out||0)}</div>
+      </div>
+    </div>
+    ${devices.length === 0
+      ? '<div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);"><p>No devices enrolled yet. Devices will appear here once WCF clients enroll and start reporting AI usage.</p></div>'
+      : `<div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Hostname</th><th>User</th><th>OS</th><th>Enrolled</th><th>Last Seen</th><th>Requests</th><th>Tokens In</th><th>Tokens Out</th></tr></thead>
+      <tbody>${devices.map(d => {
+        const online = (new Date() - new Date(d.last_seen_at)) < 5*60*1000;
+        return `<tr>
+          <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${online?'#1D9E75':'var(--text-3)'};margin-right:6px;"></span>${esc(d.hostname)}</td>
+          <td>${esc(d.email||d.username)}</td>
+          <td>${esc(d.os||'—')} ${esc(d.os_version||'')}</td>
+          <td>${fmtTime(d.enrolled_at)}</td>
+          <td>${fmtTime(d.last_seen_at)}</td>
+          <td>${d.total_requests}</td>
+          <td>${fmtNum(d.total_tokens_in)}</td>
+          <td>${fmtNum(d.total_tokens_out)}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>`}
+  `;
+}
+
+function fmtTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  const now = new Date();
+  const diffMs = now - d;
+  if (diffMs < 60000) return 'just now';
+  if (diffMs < 3600000) return Math.floor(diffMs/60000) + 'm ago';
+  if (diffMs < 86400000) return Math.floor(diffMs/3600000) + 'h ago';
+  return d.toLocaleDateString();
+}
+
+function esc(s) {
+  if (!s) return '';
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// ── Fleet: Activity ────────────────────────────────────────────────────────────
+
+async function renderActivity() {
+  const c = document.getElementById('content');
+  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading activity…</div>';
+  let data;
+  try {
+    data = await fetch('/api/admin/activity?limit=100').then(r=>r.json());
+  } catch(e) {
+    c.innerHTML = '<div class="empty-state"><p>Failed to load activity data.</p></div>';
+    return;
+  }
+  const events = data.events || [];
+
+  c.innerHTML = `
+    <div class="page-head">
+      <div><h1>Fleet Activity</h1><p>Recent AI requests across all enrolled devices.</p></div>
+    </div>
+    ${events.length === 0
+      ? '<div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);"><p>No AI activity recorded yet. Activity will appear here as enrolled devices make AI requests.</p></div>'
+      : `<div class="table-wrap"><table class="tbl">
+      <thead><tr><th>Time</th><th>Device</th><th>User</th><th>Provider</th><th>Model</th><th>Status</th><th>Duration</th><th>Tokens</th><th>Prompt</th></tr></thead>
+      <tbody>${events.map(ev => `<tr>
+        <td style="white-space:nowrap;">${fmtTime(ev.timestamp)}</td>
+        <td>${esc(ev.hostname)}</td>
+        <td>${esc(ev.username)}</td>
+        <td><span class="tag" style="background:var(--info-bg);color:var(--info-fg);">${esc(ev.provider||ev.host)}</span></td>
+        <td style="font-family:var(--font-mono);font-size:11px;">${esc(ev.model||'—')}</td>
+        <td><span class="tag ${ev.status_code<400?'':'danger'}" style="${ev.status_code<400?'background:var(--success-bg);color:var(--success-fg)':'background:var(--danger-bg);color:var(--danger-fg)'}">${ev.status_code||'—'}</span></td>
+        <td>${ev.duration_ms?ev.duration_ms+'ms':'—'}</td>
+        <td>${ev.total_tokens?fmtNum(ev.total_tokens):'—'}</td>
+        <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc((ev.user_prompt||'').substring(0,120))}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>`}
+  `;
+}
 
 (async () => {
   try { document.getElementById('liveLabel').textContent='Connected'; } catch(_){}

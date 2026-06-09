@@ -195,6 +195,11 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/client/enroll", s.handleClientEnroll)
 	mux.HandleFunc("/api/client/token", s.handleClientToken)
 	mux.HandleFunc("/api/client/refresh", s.handleClientRefresh)
+	mux.HandleFunc("/api/client/usage", s.handleClientUsage)
+	// Fleet visibility admin endpoints.
+	mux.HandleFunc("/api/admin/devices", s.handleAdminDevices)
+	mux.HandleFunc("/api/admin/activity", s.handleAdminActivity)
+	mux.HandleFunc("/api/admin/fleet", s.handleAdminFleetSummary)
 	// Compliance dashboard routes (nil-safe: only mounted when DB is available).
 	if rt.dashHandler != nil {
 		rt.dashHandler.RegisterRoutes(mux)

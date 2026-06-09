@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -346,6 +347,58 @@ func (p *Proxy) Shutdown(ctx context.Context) error {
 	return p.server.Shutdown(ctx)
 }
 
+// reportUsageAsync sends a usage event to the gateway in the background.
+// Only fires in org mode when a TenantURL is configured.
+func (p *Proxy) reportUsageAsync(e RequestEntry) {
+	if !p.cfg.IsOrg() || p.cfg.TenantURL == "" || p.cfg.AppID == "" {
+		return
+	}
+	go func() {
+		hostname, _ := os.Hostname()
+		username := os.Getenv("USER")
+		if username == "" {
+			username = os.Getenv("USERNAME")
+		}
+		payload := map[string]any{
+			"device_id":     hostname + "/" + username,
+			"hostname":      hostname,
+			"username":      username,
+			"app_id":        p.cfg.AppID,
+			"provider":      e.Provider,
+			"model":         e.Model,
+			"host":          e.Host,
+			"path":          e.Path,
+			"status_code":   e.StatusCode,
+			"duration_ms":   e.DurationMs,
+			"input_tokens":  e.InputTokens,
+			"output_tokens": e.OutputTokens,
+			"total_tokens":  e.TotalTokens,
+			"user_prompt":   truncateStr(e.UserPrompt, 500),
+			"ai_response":   truncateStr(e.AIResponse, 500),
+			"streaming":     e.Streaming,
+		}
+		body, _ := json.Marshal(payload)
+		url := strings.TrimRight(p.cfg.TenantURL, "/") + "/api/client/usage"
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
+		if err != nil {
+			return
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if p.cfg.AuthToken != "" {
+			req.Header.Set("Authorization", "Bearer "+p.cfg.AuthToken)
+		}
+		resp, err := directTransport.RoundTrip(req)
+		if err != nil {
+			slog.Debug("usage_report_failed", "err", err)
+			return
+		}
+		resp.Body.Close()
+		slog.Debug("usage_reported", "status", resp.StatusCode, "host", e.Host)
+	}()
+}
+
 // ServeHTTP handles both CONNECT tunnels and plain HTTP requests.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodConnect {
@@ -591,6 +644,12 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		})
 		p.providers.Track(host, false)
 		p.timeline.Record()
+		p.reportUsageAsync(RequestEntry{
+			Host: host, Provider: provider, Model: model, Path: req.URL.Path,
+			StatusCode: resp.StatusCode, DurationMs: durationMs,
+			InputTokens: inputTok, OutputTokens: outputTok, TotalTokens: totalTok,
+			UserPrompt: userPrompt, AIResponse: aiResponse, Streaming: isSSE,
+		})
 	}
 }
 
@@ -821,6 +880,14 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		RespHeaderSize:  respHdrSize,
 		RespBodySize:    respBodySize,
 	})
+	if isAI {
+		p.reportUsageAsync(RequestEntry{
+			Host: host, Provider: provider, Model: model, Path: r.URL.Path,
+			StatusCode: resp.StatusCode, DurationMs: durationMs,
+			InputTokens: inputTok, OutputTokens: outputTok, TotalTokens: totalTok,
+			UserPrompt: userPrompt, AIResponse: aiResponse, Streaming: isSSE,
+		})
+	}
 }
 
 // transfer copies data between two connections and closes dst when done.

@@ -201,6 +201,29 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 	// Issue refresh token.
 	refreshToken := s.rt.refreshStore.Store(req.AppID, email, rec.TenantID, roles)
 
+	// Register device in fleet store.
+	deviceID := req.Device.Hostname + "/" + req.Device.Username
+	s.rt.fleetStore.mu.Lock()
+	if _, exists := s.rt.fleetStore.devices[deviceID]; !exists {
+		s.rt.fleetStore.devices[deviceID] = &FleetDevice{
+			DeviceID:   deviceID,
+			Hostname:   req.Device.Hostname,
+			OS:         req.Device.OS,
+			OSVersion:  req.Device.OSVersion,
+			Username:   req.Device.Username,
+			Email:      email,
+			TenantID:   rec.TenantID,
+			AppID:      req.AppID,
+			EnrolledAt: time.Now(),
+			LastSeenAt: time.Now(),
+		}
+	} else {
+		s.rt.fleetStore.devices[deviceID].LastSeenAt = time.Now()
+		s.rt.fleetStore.devices[deviceID].OS = req.Device.OS
+		s.rt.fleetStore.devices[deviceID].OSVersion = req.Device.OSVersion
+	}
+	s.rt.fleetStore.mu.Unlock()
+
 	s.rt.logger.Info("client_enrolled",
 		"tenant", rec.TenantID,
 		"email", email,

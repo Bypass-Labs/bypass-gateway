@@ -77,6 +77,9 @@ type demoRuntime struct {
 	orgRegistry  *OrgRegistry
 	orgSigner    *OrgTokenSigner
 	refreshStore *RefreshStore
+
+	// Fleet visibility — device registry + usage events.
+	fleetStore *FleetStore
 }
 
 // Mode returns the current upstream mode (scripted | live). Safe for
@@ -442,6 +445,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		orgRegistry:  NewOrgRegistry(),
 		orgSigner:    orgSigner,
 		refreshStore: NewRefreshStore(),
+		fleetStore:   NewFleetStore(),
 	}, nil
 }
 
