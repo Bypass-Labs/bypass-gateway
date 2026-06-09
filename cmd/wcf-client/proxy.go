@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -479,8 +480,31 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			Closer: resp.Body,
 		}
 
+		// Force HTTP/1.1 — the MITM speaks HTTP/1.1 with the client even
+		// if the upstream responded with HTTP/2.
+		resp.ProtoMajor = 1
+		resp.ProtoMinor = 1
+		resp.Proto = "HTTP/1.1"
+
+		// Ensure Content-Length is set so the client knows when the body ends.
+		// HTTP/2 responses may omit it (framing is built into h2).
+		if resp.ContentLength < 0 && resp.Header.Get("Transfer-Encoding") == "" {
+			body, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			resp.ContentLength = int64(len(body))
+			resp.Header.Set("Content-Length", fmt.Sprintf("%d", len(body)))
+			resp.Body = io.NopCloser(bytes.NewReader(body))
+			// Re-wrap with TeeReader for capture.
+			resp.Body = readCloser{
+				Reader: io.TeeReader(resp.Body, &limitWriter{w: &respCapture, n: maxBodyCapture}),
+				Closer: resp.Body,
+			}
+		}
+
 		// Write response back to decrypted client stream.
-		resp.Write(tlsConn)
+		if err := resp.Write(tlsConn); err != nil {
+			slog.Debug("mitm_write_failed", "host", host, "err", err)
+		}
 		resp.Body.Close()
 		durationMs := time.Since(start).Milliseconds()
 
