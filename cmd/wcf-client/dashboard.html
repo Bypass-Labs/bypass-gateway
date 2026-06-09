@@ -404,7 +404,7 @@ const client = new OpenAI(); // traffic routes through WCF</pre>
     <div id="gwMsg"></div>
   </div>
 
-  <!-- Connect to Organization (guest mode) -->
+  <!-- Connect to Organization (guest + selfserve modes) -->
   <div class="card section hidden" id="connectOrgCard">
     <div class="card-title">Connect to Organization</div>
     <p style="font-size:12px;color:var(--text-2);margin-bottom:10px;">
@@ -558,7 +558,7 @@ function renderDashboard(s) {
   }
 
   // Show org-connect card only for guest users
-  document.getElementById('connectOrgCard').classList.toggle('hidden', s.mode !== 'guest');
+  document.getElementById('connectOrgCard').classList.toggle('hidden', s.mode === 'org');
 
   // No-traffic warning: show when proxy is up > 2min but no AI requests
   var totalAI = s.stats.proxied + s.stats.blocked;
