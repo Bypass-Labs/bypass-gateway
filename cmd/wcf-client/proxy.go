@@ -384,9 +384,10 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			break // client closed or invalid
 		}
 
-		// Route through gateway or direct to upstream.
+		// Route through gateway only in org mode (policy enforcement).
+		// All other modes forward transparently to the real upstream.
 		gwURL := p.cfg.ProxyTarget()
-		viaGateway := gwURL != ""
+		viaGateway := gwURL != "" && p.cfg.Mode == "org"
 
 		if viaGateway {
 			req.URL.Host = strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://")
@@ -490,6 +491,9 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			p.stats.Direct.Add(1)
 		}
 
+		slog.Debug("mitm_capture", "host", host, "method", req.Method,
+			"status", resp.StatusCode, "reqBodyLen", len(reqBodyStr), "respBodyLen", len(respBodyStr))
+
 		p.reqLog.Add(RequestEntry{
 			Timestamp:       time.Now(),
 			Host:            host,
@@ -532,7 +536,7 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 	gwURL := p.cfg.ProxyTarget()
 
 	var targetAddr string
-	if aiHosts[host] && gwURL != "" {
+	if aiHosts[host] && gwURL != "" && p.cfg.Mode == "org" {
 		gwHost := hostOnly(strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://"))
 		port := portOf(r.Host, "443")
 		targetAddr = gwHost + ":" + port
@@ -596,7 +600,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	gwURL := p.cfg.ProxyTarget()
 	provider := aiProviders[host]
 	isAI := aiHosts[host]
-	viaGateway := isAI && gwURL != ""
+	viaGateway := isAI && gwURL != "" && p.cfg.Mode == "org"
 
 	if viaGateway {
 		r.URL.Host = strings.TrimPrefix(strings.TrimPrefix(gwURL, "https://"), "http://")
