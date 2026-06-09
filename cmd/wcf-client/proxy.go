@@ -919,52 +919,72 @@ func extractModel(body []byte) string {
 }
 
 // extractUserPrompt pulls the last user message from a chat-style request body.
-// Handles Anthropic/OpenAI/Grok/etc. messages array format.
+// Handles Anthropic/OpenAI/Grok messages[], and Gemini contents[].parts[] formats.
 func extractUserPrompt(body []byte) string {
+	// Try messages[] format (Anthropic, OpenAI, Grok, Mistral, OpenRouter, Perplexity).
 	var req struct {
 		Messages []struct {
 			Role    string          `json:"role"`
 			Content json.RawMessage `json:"content"`
 		} `json:"messages"`
 	}
-	if json.Unmarshal(body, &req) != nil || len(req.Messages) == 0 {
-		return ""
-	}
-	// Find last user message.
-	for i := len(req.Messages) - 1; i >= 0; i-- {
-		if req.Messages[i].Role != "user" {
-			continue
-		}
-		raw := req.Messages[i].Content
-		// Try string first.
-		var s string
-		if json.Unmarshal(raw, &s) == nil {
-			if !strings.HasPrefix(strings.TrimSpace(s), "<system-reminder>") {
-				return truncateStr(s, 2000)
+	if json.Unmarshal(body, &req) == nil && len(req.Messages) > 0 {
+		for i := len(req.Messages) - 1; i >= 0; i-- {
+			if req.Messages[i].Role != "user" {
+				continue
 			}
-			continue // skip system-reminder strings, try earlier user message
+			raw := req.Messages[i].Content
+			var s string
+			if json.Unmarshal(raw, &s) == nil {
+				if !strings.HasPrefix(strings.TrimSpace(s), "<system-reminder>") {
+					return truncateStr(s, 2000)
+				}
+				continue
+			}
+			var parts []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			}
+			if json.Unmarshal(raw, &parts) == nil {
+				for j := len(parts) - 1; j >= 0; j-- {
+					p := parts[j]
+					if p.Type == "text" && p.Text != "" && !strings.HasPrefix(strings.TrimSpace(p.Text), "<system-reminder>") {
+						return truncateStr(p.Text, 2000)
+					}
+				}
+			}
+			return ""
 		}
-		// Try content-array (Anthropic format: [{type:"text", text:"..."}]).
-		// Take the last text block that isn't a system-reminder preamble.
-		var parts []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		}
-		if json.Unmarshal(raw, &parts) == nil {
-			for i := len(parts) - 1; i >= 0; i-- {
-				p := parts[i]
-				if p.Type == "text" && p.Text != "" && !strings.HasPrefix(strings.TrimSpace(p.Text), "<system-reminder>") {
-					return truncateStr(p.Text, 2000)
+	}
+
+	// Try Gemini contents[] format: {contents: [{role:"user", parts:[{text:"..."}]}]}
+	var gem struct {
+		Contents []struct {
+			Role  string `json:"role"`
+			Parts []struct {
+				Text string `json:"text"`
+			} `json:"parts"`
+		} `json:"contents"`
+	}
+	if json.Unmarshal(body, &gem) == nil && len(gem.Contents) > 0 {
+		for i := len(gem.Contents) - 1; i >= 0; i-- {
+			if gem.Contents[i].Role != "user" {
+				continue
+			}
+			for j := len(gem.Contents[i].Parts) - 1; j >= 0; j-- {
+				if t := gem.Contents[i].Parts[j].Text; t != "" {
+					return truncateStr(t, 2000)
 				}
 			}
 		}
-		return ""
 	}
+
 	return ""
 }
 
 // extractAIResponse pulls assistant text from a non-streaming response body.
-// Handles Anthropic (content[].text) and OpenAI (choices[].message.content) formats.
+// Handles Anthropic (content[].text), OpenAI (choices[].message.content),
+// and Gemini (candidates[].content.parts[].text) formats.
 func extractAIResponse(body []byte) string {
 	// Anthropic format: {content: [{type:"text", text:"..."}]}
 	var ant struct {
@@ -994,6 +1014,25 @@ func extractAIResponse(body []byte) string {
 	}
 	if json.Unmarshal(body, &oai) == nil && len(oai.Choices) > 0 && oai.Choices[0].Message.Content != "" {
 		return truncateStr(oai.Choices[0].Message.Content, 4000)
+	}
+	// Gemini format: {candidates: [{content: {parts: [{text:"..."}]}}]}
+	var gem struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if json.Unmarshal(body, &gem) == nil && len(gem.Candidates) > 0 {
+		var sb strings.Builder
+		for _, p := range gem.Candidates[0].Content.Parts {
+			sb.WriteString(p.Text)
+		}
+		if sb.Len() > 0 {
+			return truncateStr(sb.String(), 4000)
+		}
 	}
 	return ""
 }
@@ -1061,6 +1100,22 @@ func reassembleSSE(data []byte) string {
 		}
 		if json.Unmarshal([]byte(payload), &ant) == nil && ant.Type == "content_block_delta" {
 			sb.WriteString(ant.Delta.Text)
+			continue
+		}
+		// Try Gemini format: candidates[0].content.parts[0].text
+		var gem struct {
+			Candidates []struct {
+				Content struct {
+					Parts []struct {
+						Text string `json:"text"`
+					} `json:"parts"`
+				} `json:"content"`
+			} `json:"candidates"`
+		}
+		if json.Unmarshal([]byte(payload), &gem) == nil && len(gem.Candidates) > 0 {
+			for _, p := range gem.Candidates[0].Content.Parts {
+				sb.WriteString(p.Text)
+			}
 			continue
 		}
 	}
