@@ -142,11 +142,18 @@
   .cta-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 
   /* Footer */
-  footer { max-width: 1200px; margin: 0 auto; padding: 28px 32px 48px; font-size: 12px; color: var(--text-3); display: flex; gap: 20px; align-items: center; border-top: 1px solid var(--border); flex-wrap: wrap; }
-  footer .brand-small { font-size: 13px; font-weight: 500; color: var(--text-2); margin-right: 8px; }
-  footer a { color: inherit; text-decoration: none; transition: color .15s; }
-  footer a:hover { color: var(--text); }
-  footer .spacer { flex: 1; }
+  .footer-wrap { background: var(--surface); border-top: 1px solid var(--border); padding: 56px 0 0; margin-top: 64px; }
+  .footer-grid { max-width: 1200px; margin: 0 auto; padding: 0 32px 40px; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 32px; }
+  .footer-brand { display: flex; flex-direction: column; gap: 10px; }
+  .footer-brand .brand-small { font-size: 14px; font-weight: 600; }
+  .footer-brand p { font-size: 13px; color: var(--text-3); margin: 0; line-height: 1.6; }
+  .footer-col { display: flex; flex-direction: column; gap: 8px; }
+  .footer-col h4 { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 14px; }
+  .footer-col a { display: block; color: var(--text-3); text-decoration: none; padding: 3px 0; font-size: 13px; transition: color .15s; }
+  .footer-col a:hover { color: var(--text); }
+  .footer-bottom { max-width: 1200px; margin: 0 auto; padding: 20px 32px 40px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
+  .footer-bottom a { color: inherit; text-decoration: none; transition: color .15s; }
+  .footer-bottom a:hover { color: var(--text); }
 
   @media (max-width: 900px) {
     .nav-toggle { display: block; }
@@ -174,8 +181,8 @@
     .compare-table { min-width: 480px; }
     .cta-btns { flex-direction: column; }
     .cta-btns .btn { width: 100%; justify-content: center; }
-    footer { flex-direction: column; text-align: center; }
-    footer .spacer { display: none; }
+    .footer-grid { grid-template-columns: 1fr; }
+    .footer-bottom { flex-direction: column; text-align: center; gap: 10px; padding: 16px 16px 32px; }
   }
 </style>
 </head>
@@ -194,13 +201,15 @@
     <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
   </button>
   <div class="nav-items">
-    <a class="nav-link" href="/app" data-i18n="nav.dashboard">Dashboard</a>
-    <a class="nav-link" href="/workspace" data-i18n="nav.demo">Demo</a>
+    <a class="nav-link" href="/platform" data-i18n="nav.platform">Platform</a>
+    <a class="nav-link" href="/security" data-i18n="nav.security">Security</a>
+    <a class="nav-link" href="/login" data-i18n="nav.signin">Sign in</a>
     <div class="lang-switch" role="group" aria-label="Language">
       <button class="lang-opt" data-lang="en">EN</button>
       <button class="lang-opt" data-lang="ru">RU</button>
     </div>
-    <a class="btn btn-sm primary" href="/login" data-i18n="nav.signin">Sign in</a>
+    <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
+    <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
   </div>
 </nav>
 
@@ -212,7 +221,7 @@
   </section>
 
   <!-- Downloads -->
-  <div class="downloads">
+  <div id="downloads" class="downloads">
     <div class="dl-card">
       <div class="dl-icon" style="background:var(--surface-2);color:var(--text)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>
@@ -230,17 +239,17 @@
       <p data-i18n="dl.mac.desc">Universal binary (Intel + Apple Silicon). Installs as a LaunchAgent for always-on protection.</p>
       <a class="btn primary" href="/downloads/wcf-client-macos" data-i18n="dl.mac.btn">Download for macOS</a>
       <p class="dl-reqs" data-i18n="dl.mac.reqs">macOS 12+ &middot; Universal (x64 / ARM64)</p>
-      <p class="dl-reqs" style="margin-top:6px" data-i18n="dl.mac.post">After download: <code>chmod +x wcf-client-macos</code> then right-click → Open to bypass Gatekeeper</p>
+      <p class="dl-reqs" style="margin-top:6px" data-i18n="dl.mac.post">Early access build — unsigned; intended for evaluation environments. After download: <code>chmod +x wcf-client-macos</code></p>
     </div>
     <div class="dl-card">
       <div class="dl-icon" style="background:var(--surface-2);color:var(--text)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8"/><circle cx="12" cy="10" r="3"/></svg>
       </div>
       <h3 data-i18n="dl.ext.title">Browser Sensor</h3>
-      <p data-i18n="dl.ext.desc">Chrome/Edge extension for shadow AI discovery and in-page DLP. Deploys via MDM or load unpacked for dev/testing.</p>
+      <p data-i18n="dl.ext.desc">Chrome/Edge extension for shadow AI discovery and in-page DLP. Deploy via MDM or install from the Chrome Web Store.</p>
       <a class="btn primary" href="/downloads/wcf-sensor-chrome.zip" data-i18n="dl.ext.btn">Download for Chrome / Edge</a>
       <p class="dl-reqs" data-i18n="dl.ext.reqs">Chrome 116+ &middot; Edge 116+ &middot; Chromium-based</p>
-      <p class="dl-reqs" style="margin-top:6px" data-i18n="dl.ext.post">Unzip, then chrome://extensions &rarr; Developer mode &rarr; Load unpacked</p>
+      <p class="dl-reqs" style="margin-top:6px" data-i18n="dl.ext.post">Chrome Web Store listing coming soon &mdash; contact us for early access.</p>
     </div>
   </div>
 
@@ -263,7 +272,7 @@
         </ol>
         <div class="mode-features">
           <div class="mode-feat" data-i18n="mode.ind.f1">No organization setup needed</div>
-          <div class="mode-feat" data-i18n="mode.ind.f2">Firebase authentication (Google / email)</div>
+          <div class="mode-feat" data-i18n="mode.ind.f2">Sign in with Google or email</div>
           <div class="mode-feat" data-i18n="mode.ind.f3">Local proxy with traffic monitoring dashboard</div>
           <div class="mode-feat" data-i18n="mode.ind.f4">Optional: connect to a WCF Gateway later</div>
         </div>
@@ -304,7 +313,7 @@
       <div class="setup-block">
         <h4><span class="step-num">1</span> <span data-i18n="setup.mac.1.title">Download the binary</span></h4>
         <p data-i18n="setup.mac.1.desc">Download the universal binary from the button above, or use curl:</p>
-        <pre class="code-block">curl -fsSL http://your-server/downloads/wcf-client-macos -o wcf-client
+        <pre class="code-block">curl -fsSL https://gateway.webcook.app/downloads/wcf-client-macos -o wcf-client
 chmod +x wcf-client</pre>
       </div>
       <div class="setup-block">
@@ -356,43 +365,39 @@ chmod +x wcf-client</pre>
 
     <!-- Proxy config panel -->
     <div class="setup-panel" id="panel-proxy">
-      <div class="setup-block">
-        <h4><span class="step-num">1</span> <span data-i18n="setup.proxy.1.title">Environment variable</span></h4>
-        <p data-i18n="setup.proxy.1.desc">Set HTTPS_PROXY to route all HTTPS traffic through the WCF Client:</p>
-        <pre class="code-block"># macOS / Linux (add to ~/.zshrc or ~/.bashrc):
-export HTTPS_PROXY=http://localhost:8400
-export HTTP_PROXY=http://localhost:8400
-
-# Windows PowerShell:
-$env:HTTPS_PROXY = "http://localhost:8400"
-$env:HTTP_PROXY = "http://localhost:8400"</pre>
-      </div>
-      <div class="setup-block">
-        <h4><span class="step-num">2</span> <span data-i18n="setup.proxy.2.title">Python (OpenAI SDK)</span></h4>
-        <p data-i18n="setup.proxy.2.desc">Point the OpenAI client at the local proxy:</p>
+      <div class="setup-block" style="border-left:3px solid var(--success-fg);padding-left:16px;">
+        <h4 data-i18n="setup.proxy.a.title">Mode A — SDK routing (recommended for developers, no certificate needed)</h4>
+        <p data-i18n="setup.proxy.a.desc">Point your SDK at the local proxy as an OpenAI-compatible base URL:</p>
         <pre class="code-block">import openai
 
 client = openai.OpenAI(
     base_url="http://localhost:8400/v1",
     api_key="your-api-key"
 )</pre>
-      </div>
-      <div class="setup-block">
-        <h4><span class="step-num">3</span> <span data-i18n="setup.proxy.3.title">Node.js (OpenAI SDK)</span></h4>
-        <p data-i18n="setup.proxy.3.desc">Same approach with the JavaScript SDK:</p>
         <pre class="code-block">import OpenAI from 'openai';
 
 const client = new OpenAI({
   baseURL: 'http://localhost:8400/v1',
   apiKey: 'your-api-key'
 });</pre>
-      </div>
-      <div class="setup-block">
-        <h4><span class="step-num">4</span> <span data-i18n="setup.proxy.4.title">curl</span></h4>
         <pre class="code-block">curl http://localhost:8400/v1/chat/completions \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{"model":"gpt-4o","messages":[{"role":"user","content":"Hello"}]}'</pre>
+      </div>
+      <div class="setup-block" style="border-left:3px solid var(--warning-fg);padding-left:16px;margin-top:24px;">
+        <h4 data-i18n="setup.proxy.b.title">Mode B — System-wide interception (managed devices)</h4>
+        <p data-i18n="setup.proxy.b.desc">Routes all AI-destination HTTPS traffic through the client. Requires the WCF root certificate:</p>
+        <pre class="code-block"># 1. Generate and install the local root CA:
+./wcf-client --install-cert
+
+# 2. Set the system proxy:
+export HTTPS_PROXY=http://localhost:8400
+export HTTP_PROXY=http://localhost:8400
+
+# 3. Verify:
+curl https://api.openai.com/v1/models -x http://localhost:8400</pre>
+        <p class="note" data-i18n="setup.proxy.b.note">Only AI destinations are intercepted; all other traffic passes through without decryption. Some certificate-pinned apps are automatically bypassed and appear in your dashboard as "uninspected".</p>
       </div>
     </div>
   </div>
@@ -458,34 +463,55 @@ const client = new OpenAI({
     <h2 data-i18n="cta.title">Ready to try it?</h2>
     <p data-i18n="cta.sub">Download the client, pick your mode, and have full AI traffic visibility in under 5 minutes.</p>
     <div class="cta-btns">
-      <a class="btn primary" href="#" onclick="document.querySelector('.downloads').scrollIntoView({behavior:'smooth'});return false;" data-i18n="cta.download">Download client</a>
-      <a class="btn" href="/app" data-i18n="cta.demo">Try the live demo first &rarr;</a>
+      <a class="btn primary" href="#downloads" data-i18n="cta.download">Get started</a>
+      <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
     </div>
   </div>
 </main>
 
-<footer>
-  <span class="brand-small">WebCook Gateway</span>
-  <span>&copy; 2026 WebCook Technologies LLC &middot; Security Division</span>
-  <div class="spacer"></div>
-  <a href="/">Home</a>
-  <a href="/app">Dashboard</a>
+<footer class="footer-wrap">
+  <div class="footer-grid">
+    <div class="footer-brand">
+      <span class="brand-small">WebCook Gateway</span>
+      <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.product">Product</h4>
+      <a href="/platform" data-i18n="foot.platform">Platform</a>
+      <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.resources">Resources</h4>
+      <a href="/demo" data-i18n="foot.demo">View demo</a>
+      <a href="/get-started" data-i18n="foot.getstarted">Get started</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 WebCook Technologies LLC</span>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+  </div>
 </footer>
 
 <script>
 const i18n = {
   en: {
-    'nav.dashboard': 'Dashboard', 'nav.demo': 'Demo', 'nav.signin': 'Sign in',
+    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
+    'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
+    'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
+    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
     'hero.title': 'Get started with <em>WebCook Gateway</em>',
     'hero.sub': 'Download the Browser Sensor or Endpoint Client for your platform, choose your setup mode, and start securing AI traffic in minutes.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'MSI installer. Runs as a Windows service or standalone. Supports system-wide proxy configuration.',
     'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Windows 10+ &middot; x64 &middot; MSI installer',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'Universal binary (Intel + Apple Silicon). Installs as a LaunchAgent for always-on protection.',
     'dl.mac.btn': 'Download for macOS', 'dl.mac.reqs': 'macOS 12+ &middot; Universal (x64 / ARM64)',
-    'dl.mac.post': 'After download: <code>chmod +x wcf-client-macos</code> then right-click &rarr; Open to bypass Gatekeeper',
-    'dl.ext.title': 'Browser Sensor', 'dl.ext.desc': 'Chrome/Edge extension for shadow AI discovery and in-page DLP. Deploys via MDM or load unpacked for dev/testing.',
+    'dl.mac.post': 'Early access build — unsigned; intended for evaluation environments. After download: <code>chmod +x wcf-client-macos</code>',
+    'dl.ext.title': 'Browser Sensor', 'dl.ext.desc': 'Chrome/Edge extension for shadow AI discovery and in-page DLP. Deploy via MDM or install from the Chrome Web Store.',
     'dl.ext.btn': 'Download for Chrome / Edge', 'dl.ext.reqs': 'Chrome 116+ &middot; Edge 116+ &middot; Chromium-based',
-    'dl.ext.post': 'Unzip, then chrome://extensions &rarr; Developer mode &rarr; Load unpacked',
+    'dl.ext.post': 'Chrome Web Store listing coming soon &mdash; contact us for early access.',
     'modes.title': 'Two ways to get started', 'modes.sub': 'Choose the mode that fits your situation. You can switch later.',
     'mode.ind.tag': 'INDIVIDUAL', 'mode.ind.title': 'Quick Start (Self-serve)',
     'mode.ind.desc': 'For individuals exploring WebCook Gateway. Sign in with your Google or email account and get a local dashboard immediately. No organization or App ID required.',
@@ -493,7 +519,7 @@ const i18n = {
     'mode.ind.s2': 'Open the local dashboard (http://localhost:8401)',
     'mode.ind.s3': 'Choose "Quick Start" and sign in with Google or email',
     'mode.ind.s4': 'Configure your apps to use the local proxy and start monitoring',
-    'mode.ind.f1': 'No organization setup needed', 'mode.ind.f2': 'Firebase authentication (Google / email)',
+    'mode.ind.f1': 'No organization setup needed', 'mode.ind.f2': 'Sign in with Google or email',
     'mode.ind.f3': 'Local proxy with traffic monitoring dashboard', 'mode.ind.f4': 'Optional: connect to a WCF Gateway later',
     'mode.org.tag': 'ORGANIZATION', 'mode.org.title': 'Join Organization',
     'mode.org.desc': 'For teams and enterprises. Your IT admin provides a Tenant URL and App ID. All AI traffic routes through your organization\'s WCF Gateway with centralized policies and audit.',
@@ -514,10 +540,11 @@ const i18n = {
     'setup.win.2.title': 'Install as a service (if using standalone exe)', 'setup.win.2.desc': 'If you downloaded the standalone binary instead of the MSI, register it as a service:',
     'setup.win.3.title': 'Run manually (alternative)', 'setup.win.3.desc': 'Or run the client directly in PowerShell:',
     'setup.win.4.title': 'Open the dashboard', 'setup.win.4.desc': 'Navigate to http://localhost:8401 in your browser to complete setup and monitor traffic.',
-    'setup.proxy.1.title': 'Environment variable', 'setup.proxy.1.desc': 'Set HTTPS_PROXY to route all HTTPS traffic through the WCF Client:',
-    'setup.proxy.2.title': 'Python (OpenAI SDK)', 'setup.proxy.2.desc': 'Point the OpenAI client at the local proxy:',
-    'setup.proxy.3.title': 'Node.js (OpenAI SDK)', 'setup.proxy.3.desc': 'Same approach with the JavaScript SDK:',
-    'setup.proxy.4.title': 'curl',
+    'setup.proxy.a.title': 'Mode A — SDK routing (recommended for developers, no certificate needed)',
+    'setup.proxy.a.desc': 'Point your SDK at the local proxy as an OpenAI-compatible base URL:',
+    'setup.proxy.b.title': 'Mode B — System-wide interception (managed devices)',
+    'setup.proxy.b.desc': 'Routes all AI-destination HTTPS traffic through the client. Requires the WCF root certificate:',
+    'setup.proxy.b.note': 'Only AI destinations are intercepted; all other traffic passes through without decryption. Some certificate-pinned apps are automatically bypassed and appear in your dashboard as "uninspected".',
     'cmp.title': 'Individual vs Organization',
     'cmp.feature': 'Feature', 'cmp.individual': 'Individual', 'cmp.organization': 'Organization',
     'cmp.r1': 'Sign-up', 'cmp.r1a': 'Google / email (instant)', 'cmp.r1b': 'Tenant URL + App ID from admin',
@@ -529,20 +556,23 @@ const i18n = {
     'cmp.r7': 'MDM / Group Policy', 'cmp.r7a': '-', 'cmp.r7b': 'Push config via registry/MDM',
     'cmp.r8': 'Upgrade path', 'cmp.r8a': 'Connect to a gateway anytime', 'cmp.r8b': 'Already connected',
     'cta.title': 'Ready to try it?', 'cta.sub': 'Download the client, pick your mode, and have full AI traffic visibility in under 5 minutes.',
-    'cta.download': 'Download client', 'cta.demo': 'Try the live demo first &rarr;',
+    'cta.download': 'Get started', 'cta.demo': 'View demo &rarr;',
   },
   ru: {
-    'nav.dashboard': 'Дашборд', 'nav.demo': 'Демо', 'nav.signin': 'Войти',
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
+    'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
+    'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
+    'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
     'hero.title': 'Начните работу с <em>WebCook Gateway</em>',
     'hero.sub': 'Скачайте браузерный сенсор или клиент для устройства, выберите режим настройки и начните защищать ИИ-трафик за минуты.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'MSI-установщик. Работает как служба Windows или автономно. Поддержка системной конфигурации прокси.',
     'dl.win.btn': 'Скачать для Windows', 'dl.win.reqs': 'Windows 10+ &middot; x64 &middot; MSI-установщик',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'Универсальный бинарник (Intel + Apple Silicon). Устанавливается как LaunchAgent для постоянной защиты.',
     'dl.mac.btn': 'Скачать для macOS', 'dl.mac.reqs': 'macOS 12+ &middot; Universal (x64 / ARM64)',
-    'dl.mac.post': 'После скачивания: <code>chmod +x wcf-client-macos</code>, затем правый клик &rarr; Открыть для обхода Gatekeeper',
-    'dl.ext.title': 'Браузерный сенсор', 'dl.ext.desc': 'Расширение Chrome/Edge для обнаружения теневого ИИ и DLP на странице. Установка через MDM или загрузка вручную.',
+    'dl.mac.post': 'Ранний доступ — без подписи; для тестовых сред. После скачивания: <code>chmod +x wcf-client-macos</code>',
+    'dl.ext.title': 'Браузерный сенсор', 'dl.ext.desc': 'Расширение Chrome/Edge для обнаружения теневого ИИ и DLP на странице. Установка через MDM или из Chrome Web Store.',
     'dl.ext.btn': 'Скачать для Chrome / Edge', 'dl.ext.reqs': 'Chrome 116+ &middot; Edge 116+ &middot; Chromium-браузеры',
-    'dl.ext.post': 'Распакуйте, затем chrome://extensions &rarr; Режим разработчика &rarr; Загрузить распакованное',
+    'dl.ext.post': 'Публикация в Chrome Web Store скоро &mdash; свяжитесь с нами для раннего доступа.',
     'modes.title': 'Два пути начать', 'modes.sub': 'Выберите подходящий режим. Переключиться можно позже.',
     'mode.ind.tag': 'ИНДИВИДУАЛЬНЫЙ', 'mode.ind.title': 'Быстрый старт (Self-serve)',
     'mode.ind.desc': 'Для индивидуального знакомства с WebCook Gateway. Войдите через Google или email и получите локальный дашборд мгновенно. Организация и App ID не требуются.',
@@ -550,7 +580,7 @@ const i18n = {
     'mode.ind.s2': 'Откройте локальный дашборд (http://localhost:8401)',
     'mode.ind.s3': 'Выберите «Быстрый старт» и войдите через Google или email',
     'mode.ind.s4': 'Настройте приложения на использование локального прокси',
-    'mode.ind.f1': 'Не нужна настройка организации', 'mode.ind.f2': 'Firebase-аутентификация (Google / email)',
+    'mode.ind.f1': 'Не нужна настройка организации', 'mode.ind.f2': 'Вход через Google или email',
     'mode.ind.f3': 'Локальный прокси с дашбордом мониторинга', 'mode.ind.f4': 'Опционально: подключить WCF Gateway позже',
     'mode.org.tag': 'ОРГАНИЗАЦИЯ', 'mode.org.title': 'Присоединиться к организации',
     'mode.org.desc': 'Для команд и предприятий. IT-администратор предоставляет Tenant URL и App ID. Весь ИИ-трафик маршрутизируется через шлюз организации с централизованными политиками и аудитом.',
@@ -571,10 +601,11 @@ const i18n = {
     'setup.win.2.title': 'Установить как службу (для автономного exe)', 'setup.win.2.desc': 'Если вы скачали автономный бинарник вместо MSI, зарегистрируйте его как службу:',
     'setup.win.3.title': 'Запустить вручную (альтернатива)', 'setup.win.3.desc': 'Или запустите клиент напрямую в PowerShell:',
     'setup.win.4.title': 'Откройте дашборд', 'setup.win.4.desc': 'Перейдите на http://localhost:8401 в браузере для завершения настройки и мониторинга трафика.',
-    'setup.proxy.1.title': 'Переменная окружения', 'setup.proxy.1.desc': 'Установите HTTPS_PROXY для маршрутизации HTTPS-трафика через WCF Client:',
-    'setup.proxy.2.title': 'Python (OpenAI SDK)', 'setup.proxy.2.desc': 'Направьте OpenAI-клиент на локальный прокси:',
-    'setup.proxy.3.title': 'Node.js (OpenAI SDK)', 'setup.proxy.3.desc': 'Аналогичный подход с JavaScript SDK:',
-    'setup.proxy.4.title': 'curl',
+    'setup.proxy.a.title': 'Режим A — маршрутизация SDK (рекомендуется для разработчиков, сертификат не нужен)',
+    'setup.proxy.a.desc': 'Направьте SDK на локальный прокси как OpenAI-совместимый base URL:',
+    'setup.proxy.b.title': 'Режим B — перехват всего трафика (управляемые устройства)',
+    'setup.proxy.b.desc': 'Маршрутизирует весь HTTPS-трафик к ИИ через клиент. Требуется корневой сертификат WCF:',
+    'setup.proxy.b.note': 'Перехватывается только трафик к ИИ; остальной проходит без дешифрования. Приложения с закреплёнными сертификатами обходятся автоматически и отображаются в панели как «не инспектировано».',
     'cmp.title': 'Индивидуальный vs Организация',
     'cmp.feature': 'Функция', 'cmp.individual': 'Индивидуальный', 'cmp.organization': 'Организация',
     'cmp.r1': 'Регистрация', 'cmp.r1a': 'Google / email (мгновенно)', 'cmp.r1b': 'Tenant URL + App ID от админа',
@@ -586,7 +617,7 @@ const i18n = {
     'cmp.r7': 'MDM / Group Policy', 'cmp.r7a': '-', 'cmp.r7b': 'Распространение конфигурации через реестр/MDM',
     'cmp.r8': 'Путь обновления', 'cmp.r8a': 'Подключить шлюз в любой момент', 'cmp.r8b': 'Уже подключён',
     'cta.title': 'Готовы попробовать?', 'cta.sub': 'Скачайте клиент, выберите режим и получите полную видимость ИИ-трафика за 5 минут.',
-    'cta.download': 'Скачать клиент', 'cta.demo': 'Сначала попробуйте демо &rarr;',
+    'cta.download': 'Начать', 'cta.demo': 'Демо &rarr;',
   }
 };
 

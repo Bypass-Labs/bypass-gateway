@@ -321,12 +321,12 @@
   <div class="nav-items">
     <a class="nav-link" href="/platform" data-i18n="nav.platform">Platform</a>
     <a class="nav-link" href="/security" data-i18n="nav.security">Security</a>
-    <a class="nav-link" href="/app?view=playground" data-i18n="nav.demo">Demo</a>
-    <a class="nav-link" href="/get-started" data-i18n="nav.setup">Setup</a>
+    <a class="nav-link" href="/login" data-i18n="nav.signin">Sign in</a>
     <div class="lang-switch" role="group" aria-label="Language">
       <button class="lang-opt" data-lang="en">EN</button>
       <button class="lang-opt" data-lang="ru">RU</button>
     </div>
+    <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
     <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
   </div>
 </nav>
@@ -372,9 +372,9 @@
     <p class="hero-sub" data-i18n="hero.sub">From sanctioned APIs to shadow browser usage to native apps and autonomous agents — one control plane, one audit chain, your choice of coverage depth.</p>
 
     <div class="path-cards">
-      <a class="path-card path-demo" href="/app">
+      <a class="path-card path-demo" href="/demo">
         <div class="path-card-tag">INTERACTIVE DEMO</div>
-        <div class="path-card-title" data-i18n="path.demo.title">Try Live Demo</div>
+        <div class="path-card-title" data-i18n="path.demo.title">View Demo</div>
         <div class="path-card-sub" data-i18n="path.demo.sub">See the full product in action — attack scenarios, pipeline traces, compliance dashboard, and audit chain. No signup required.</div>
         <ul class="path-card-bullets">
           <li data-i18n="path.demo.b1">Real-time pipeline trace for every request</li>
@@ -382,7 +382,7 @@
           <li data-i18n="path.demo.b3">Role-based access control across multiple personas</li>
           <li data-i18n="path.demo.b4">Hash-chained audit log with tamper detection</li>
         </ul>
-        <div class="path-card-cta" data-i18n="path.demo.cta">Launch demo &rarr;</div>
+        <div class="path-card-cta" data-i18n="path.demo.cta">View demo &rarr;</div>
       </a>
       <a class="path-card path-prod" href="/get-started">
         <div class="path-card-tag">PRODUCTION SETUP</div>
@@ -401,7 +401,7 @@
     <div class="hero-trust">
       <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.1">OpenAI-compatible drop-in</span></span>
       <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.2">Self-host in your network</span></span>
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.3">SOC 2 &middot; HIPAA &middot; GDPR ready</span></span>
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.3">SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready</span></span>
       <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.4">Browser sensor for shadow AI</span></span>
       <span id="status-badge" style="display:none"><span class="status-dot"></span><span data-i18n="hero.trust.live">Live instance running</span></span>
     </div>
@@ -662,8 +662,8 @@
       <h2 data-i18n="cta.title">Ready to secure your AI workloads?</h2>
       <p data-i18n="cta.sub">15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.</p>
       <div class="cta-band-btns">
-        <a class="btn primary" href="/app" data-i18n="cta.demo">See live demo &rarr;</a>
-        <a class="btn" href="/get-started" data-i18n="cta.button">Install</a>
+        <a class="btn primary" href="/get-started" data-i18n="cta.button">Get started</a>
+        <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
       </div>
     </div>
   </div>
@@ -673,22 +673,21 @@
   <div class="footer-grid">
     <div class="footer-brand">
       <span class="brand-small">WebCook Gateway</span>
-      <p data-i18n="foot.tagline">AI security gateway for workforce, consumer, and agentic workloads.</p>
+      <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
     </div>
     <div class="footer-col">
       <h4 data-i18n="foot.col.product">Product</h4>
-      <a href="/platform" data-i18n="nav.platform">Platform</a>
-      <a href="/security" data-i18n="nav.security">Security & Privacy</a>
-      <a href="/app" data-i18n="nav.dashboard">Dashboard</a>
+      <a href="/platform" data-i18n="foot.platform">Platform</a>
+      <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
     </div>
     <div class="footer-col">
       <h4 data-i18n="foot.col.resources">Resources</h4>
-      <a href="/app?view=playground" data-i18n="nav.demo">Demo</a>
-      <a href="/get-started" data-i18n="nav.setup">Setup</a>
+      <a href="/demo" data-i18n="foot.demo">View demo</a>
+      <a href="/get-started" data-i18n="foot.getstarted">Get started</a>
     </div>
   </div>
   <div class="footer-bottom">
-    <span>&copy; 2026 WebCook Gateway</span>
+    <span>&copy; 2026 WebCook Technologies LLC</span>
     <div class="lang-switch" role="group" aria-label="Language">
       <button class="lang-opt" data-lang="en">EN</button>
       <button class="lang-opt" data-lang="ru">RU</button>
@@ -699,16 +698,17 @@
 <script>
 const i18n = {
   en: {
-    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.dashboard': 'Dashboard', 'nav.demo': 'Demo', 'nav.setup': 'Setup', 'nav.getstarted': 'Get started',
+    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
+    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
     'hero.eyebrow': 'AI security gateway for workforce, consumer, and agentic workloads',
     'hero.title': 'Security, visibility, and control for <em>every AI workload</em> in your organization',
     'hero.sub': 'From sanctioned APIs to shadow browser usage to native apps and autonomous agents — one control plane, one audit chain, your choice of coverage depth.',
     'hero.trust.1': 'OpenAI-compatible drop-in', 'hero.trust.2': 'Self-host in your network',
-    'hero.trust.3': 'SOC 2 &middot; HIPAA &middot; GDPR ready', 'hero.trust.4': 'Browser sensor for shadow AI', 'hero.trust.live': 'Live instance running',
-    'path.demo.title': 'Try Live Demo', 'path.demo.sub': 'See the full product in action — attack scenarios, pipeline traces, compliance dashboard, and audit chain. No signup required.',
+    'hero.trust.3': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready', 'hero.trust.4': 'Browser sensor for shadow AI', 'hero.trust.live': 'Live instance running',
+    'path.demo.title': 'View Demo', 'path.demo.sub': 'See the full product in action — attack scenarios, pipeline traces, compliance dashboard, and audit chain. No signup required.',
     'path.demo.b1': 'Real-time pipeline trace for every request', 'path.demo.b2': 'Prompt injection and jailbreak detection in action',
     'path.demo.b3': 'Role-based access control across multiple personas', 'path.demo.b4': 'Hash-chained audit log with tamper detection',
-    'path.demo.cta': 'Launch demo &rarr;',
+    'path.demo.cta': 'View demo &rarr;',
     'path.prod.title': 'Get Started', 'path.prod.sub': 'Connect WebCook Gateway to your own LLM provider, define your access policies, and go live in minutes.',
     'path.prod.b1': 'Works with Anthropic, OpenAI, or any compatible endpoint', 'path.prod.b2': 'Configure roles, detection rules, and compliance frameworks',
     'path.prod.b3': 'Installs as a system service on macOS or Linux', 'path.prod.b4': 'Your data, your infrastructure, full audit trail from day one',
@@ -754,17 +754,18 @@ const i18n = {
     'install.gw.ttv': '~5 minutes to first event', 'install.sensor.ttv': '~10 minutes fleet-wide', 'install.client.ttv': '~30 minutes with cert setup',
     'cta.title': 'Ready to secure your AI workloads?',
     'cta.sub': '15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.',
-    'cta.button': 'Install', 'cta.demo': 'See live demo &rarr;',
-    'foot.tagline': 'AI security gateway for workforce, consumer, and agentic workloads.',
+    'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
+    'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
     'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
   },
   ru: {
-    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.dashboard': 'Дашборд', 'nav.demo': 'Демо', 'nav.setup': 'Установка', 'nav.getstarted': 'Начать',
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
+    'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
     'hero.eyebrow': 'AI-шлюз безопасности для рабочих инструментов, клиентского ИИ и агентов',
     'hero.title': 'Безопасность, видимость и контроль <em>всех ИИ-нагрузок</em> вашей организации',
     'hero.sub': 'От санкционированных API до теневого использования в браузере, нативных приложений и автономных агентов — единая панель управления, одна цепочка аудита, выбор глубины покрытия.',
     'hero.trust.1': 'Совместим с OpenAI API', 'hero.trust.2': 'Разворачивается в вашей сети',
-    'hero.trust.3': 'SOC 2 &middot; HIPAA &middot; GDPR', 'hero.trust.4': 'Браузерный сенсор для теневого ИИ', 'hero.trust.live': 'Инстанс запущен',
+    'hero.trust.3': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready', 'hero.trust.4': 'Браузерный сенсор для теневого ИИ', 'hero.trust.live': 'Инстанс запущен',
     'path.demo.title': 'Открыть демо', 'path.demo.sub': 'Посмотрите продукт в действии — атаки, трассировка пайплайна, комплаенс-дашборд, аудит-цепочка. Без регистрации.',
     'path.demo.b1': 'Трассировка пайплайна в реальном времени', 'path.demo.b2': 'Детекция промпт-инъекций и jailbreak',
     'path.demo.b3': 'Ролевой контроль для нескольких персон', 'path.demo.b4': 'Хеш-цепочка аудита с детекцией подделки',
@@ -814,8 +815,8 @@ const i18n = {
     'install.gw.ttv': '~5 минут до первого события', 'install.sensor.ttv': '~10 минут на весь флот', 'install.client.ttv': '~30 минут с настройкой сертификатов',
     'cta.title': 'Готовы защитить свои ИИ-нагрузки?',
     'cta.sub': '15 минут на настройку. Разверните шлюз, подключите провайдера идентичности — и к концу дня у вас полная видимость и контроль всех ИИ-взаимодействий.',
-    'cta.button': 'Установить', 'cta.demo': 'Открыть демо &rarr;',
-    'foot.tagline': 'ИИ-шлюз безопасности для рабочих инструментов, клиентского ИИ и агентов.',
+    'cta.button': 'Начать', 'cta.demo': 'Демо &rarr;',
+    'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
     'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
   }
 };

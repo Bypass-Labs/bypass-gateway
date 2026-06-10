@@ -68,6 +68,7 @@ body {
 .ws-pulse { display: flex; align-items: center; gap: 7px; padding: 5px 11px; background: var(--ok-soft); border: 0.5px solid rgba(39,80,10,0.22); border-radius: 999px; font-size: 11px; font-family: var(--mono); color: var(--ok); font-weight: 500; }
 .ws-pulse-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(39,80,10,0.15); animation: ws-pulse 1.6s infinite; }
 @keyframes ws-pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+.pulse-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); animation: ws-pulse 1.6s infinite; vertical-align: middle; margin-right: 2px; }
 .ws-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .ws-btn { padding: 7px 13px; background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--r-sm); font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; text-decoration: none; font-family: inherit; transition: all .15s; }
 .ws-btn:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }

@@ -224,12 +224,12 @@
   <div class="nav-items">
     <a class="nav-link" href="/platform" data-i18n="nav.platform">Platform</a>
     <a class="nav-link active" href="/security" data-i18n="nav.security">Security</a>
-    <a class="nav-link" href="/app?view=playground" data-i18n="nav.demo">Demo</a>
-    <a class="nav-link" href="/get-started" data-i18n="nav.setup">Setup</a>
+    <a class="nav-link" href="/login" data-i18n="nav.signin">Sign in</a>
     <div class="lang-switch" role="group" aria-label="Language">
       <button class="lang-opt" data-lang="en">EN</button>
       <button class="lang-opt" data-lang="ru">RU</button>
     </div>
+    <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
     <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
   </div>
 </nav>
@@ -274,7 +274,7 @@
         <div class="sec-bullets">
           <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.2.b1">E2E encryption — keys never leave your side</span></div>
           <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.2.b2">Your cloud and region — we never move your data</span></div>
-          <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.2.b3">SOC 2 Type II &middot; ISO 27001 &middot; HIPAA-ready &middot; GDPR-aligned</span></div>
+          <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.2.b3">SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready</span></div>
         </div>
         <div class="sec-foot" data-i18n-html="sec.2.clouds"><span>AWS</span><span>Azure</span><span>GCP</span></div>
       </div>
@@ -433,8 +433,8 @@
     <div class="compliance-grid">
       <div class="compliance-card">
         <span class="compliance-card-badge">SOC 2</span>
-        <h4 data-i18n="compliance.soc2.title">SOC 2 Type II</h4>
-        <p data-i18n="compliance.soc2.desc">Independently audited controls for security, availability, and confidentiality. Proves that your AI gateway operates under continuous, verifiable safeguards.</p>
+        <h4 data-i18n="compliance.soc2.title">SOC 2</h4>
+        <p data-i18n="compliance.soc2.desc">Controls for security, availability, and confidentiality. Audit-ready evidence out of the box; certification in progress.</p>
       </div>
       <div class="compliance-card">
         <span class="compliance-card-badge">ISO 27001</span>
@@ -470,8 +470,8 @@
       <h2 data-i18n="cta.title">Ready to secure your AI workloads?</h2>
       <p data-i18n="cta.sub">15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.</p>
       <div class="cta-band-btns">
-        <a class="btn primary" href="/app?view=playground" data-i18n="cta.demo">See live demo &rarr;</a>
-        <a class="btn" href="/get-started" data-i18n="cta.button">Install</a>
+        <a class="btn primary" href="/get-started" data-i18n="cta.button">Get started</a>
+        <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
       </div>
     </div>
   </div>
@@ -481,22 +481,21 @@
   <div class="footer-grid">
     <div class="footer-brand">
       <span class="brand-small">WebCook Gateway</span>
-      <p data-i18n="foot.tagline">AI security gateway for workforce, consumer, and agentic workloads.</p>
+      <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
     </div>
     <div class="footer-col">
       <h4 data-i18n="foot.col.product">Product</h4>
-      <a href="/platform" data-i18n="nav.platform">Platform</a>
-      <a href="/security" data-i18n="nav.security">Security & Privacy</a>
-      <a href="/app" data-i18n="nav.dashboard">Dashboard</a>
+      <a href="/platform" data-i18n="foot.platform">Platform</a>
+      <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
     </div>
     <div class="footer-col">
       <h4 data-i18n="foot.col.resources">Resources</h4>
-      <a href="/app?view=playground" data-i18n="nav.demo">Demo</a>
-      <a href="/get-started" data-i18n="nav.setup">Setup</a>
+      <a href="/demo" data-i18n="foot.demo">View demo</a>
+      <a href="/get-started" data-i18n="foot.getstarted">Get started</a>
     </div>
   </div>
   <div class="footer-bottom">
-    <span>&copy; 2026 WebCook Gateway</span>
+    <span>&copy; 2026 WebCook Technologies LLC</span>
     <div class="lang-switch" role="group" aria-label="Language">
       <button class="lang-opt" data-lang="en">EN</button>
       <button class="lang-opt" data-lang="ru">RU</button>
@@ -507,7 +506,8 @@
 <script>
 const i18n = {
   en: {
-    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.dashboard': 'Dashboard', 'nav.demo': 'Demo', 'nav.setup': 'Setup', 'nav.getstarted': 'Get started',
+    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
+    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
     'security.hero.eyebrow': 'Trust model &middot; Architecture &middot; Compliance',
     'security.hero.title': 'Security & <em>Privacy</em>',
     'security.hero.sub': 'How WebCook Gateway protects your data, where it lives, and what certifications back it up.',
@@ -522,7 +522,7 @@ const i18n = {
     'sec.2.t': 'Managed by us',
     'sec.2.lede': 'Single-tenant infrastructure in your chosen cloud and region. E2E encryption with keys you hold. We operate hardware but cannot read your data.',
     'sec.2.b1': 'E2E encryption — keys never leave your side', 'sec.2.b2': 'Your cloud and region — we never move your data',
-    'sec.2.b3': 'SOC 2 Type II &middot; ISO 27001 &middot; HIPAA-ready &middot; GDPR-aligned',
+    'sec.2.b3': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready',
     'sec.2.clouds': '<span>AWS</span><span>Azure</span><span>GCP</span>',
     'priv.eyebrow': 'Privacy by Design', 'priv.h': 'Scoped to AI, blind to everything else',
     'priv.lede': 'Both tiers activate only on known AI destinations. Banking, email, social media, and all other traffic is invisible to the system.',
@@ -543,8 +543,8 @@ const i18n = {
     'compliance.eyebrow': 'Compliance',
     'compliance.title': 'Compliance-ready from day one',
     'compliance.lede': 'WebCook Gateway is built to meet the most stringent regulatory frameworks. Here is what each certification means for your organization.',
-    'compliance.soc2.title': 'SOC 2 Type II',
-    'compliance.soc2.desc': 'Independently audited controls for security, availability, and confidentiality. Proves that your AI gateway operates under continuous, verifiable safeguards.',
+    'compliance.soc2.title': 'SOC 2',
+    'compliance.soc2.desc': 'Controls for security, availability, and confidentiality. Audit-ready evidence out of the box; certification in progress.',
     'compliance.iso.title': 'ISO 27001',
     'compliance.iso.desc': 'International standard for information security management systems. Demonstrates a systematic approach to managing sensitive data and mitigating risk.',
     'compliance.hipaa.title': 'HIPAA',
@@ -557,12 +557,13 @@ const i18n = {
     'compliance.euai.desc': 'European AI regulation for high-risk systems. Hash-chained audit trails, explainable decisions, and human oversight controls meet the Act\'s transparency requirements.',
     'cta.title': 'Ready to secure your AI workloads?',
     'cta.sub': '15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.',
-    'cta.button': 'Install', 'cta.demo': 'See live demo &rarr;',
-    'foot.tagline': 'AI security gateway for workforce, consumer, and agentic workloads.',
+    'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
+    'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
     'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
   },
   ru: {
-    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.dashboard': 'Дашборд', 'nav.demo': 'Демо', 'nav.setup': 'Установка', 'nav.getstarted': 'Начать',
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
+    'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
     'security.hero.eyebrow': 'Модель доверия &middot; Архитектура &middot; Комплаенс',
     'security.hero.title': 'Безопасность и <em>приватность</em>',
     'security.hero.sub': 'Как WebCook Gateway защищает ваши данные, где они хранятся и какие сертификации это подтверждают.',
@@ -578,7 +579,7 @@ const i18n = {
     'sec.2.lede': 'Single-tenant инфраструктура в вашем облаке и регионе. E2E-шифрование с ключами на вашей стороне. Мы управляем железом, но не читаем данные.',
     'sec.2.b1': 'E2E-шифрование — ключи никогда не покидают вашу сторону',
     'sec.2.b2': 'Ваш провайдер и регион — мы не перемещаем данные',
-    'sec.2.b3': 'SOC 2 Type II &middot; ISO 27001 &middot; HIPAA &middot; ФЗ-152 &middot; GDPR',
+    'sec.2.b3': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready',
     'sec.2.clouds': '<span>Yandex Cloud</span><span>VK Cloud</span><span>Selectel</span><span>AWS</span><span>Azure</span>',
     'priv.eyebrow': 'Приватность по умолчанию', 'priv.h': 'Только ИИ, всё остальное невидимо',
     'priv.lede': 'Оба уровня активируются только на известных ИИ-направлениях. Банкинг, почта, соцсети и весь остальной трафик невидимы для системы.',
@@ -599,8 +600,8 @@ const i18n = {
     'compliance.eyebrow': 'Комплаенс',
     'compliance.title': 'Готов к комплаенсу с первого дня',
     'compliance.lede': 'WebCook Gateway создан для соответствия самым строгим нормативным требованиям. Вот что каждая сертификация означает для вашей организации.',
-    'compliance.soc2.title': 'SOC 2 Type II',
-    'compliance.soc2.desc': 'Независимый аудит контролей безопасности, доступности и конфиденциальности. Доказывает, что ваш ИИ-шлюз работает под постоянными, верифицируемыми защитными мерами.',
+    'compliance.soc2.title': 'SOC 2',
+    'compliance.soc2.desc': 'Контроли безопасности, доступности и конфиденциальности. Готовые доказательства для аудита; сертификация в процессе.',
     'compliance.iso.title': 'ISO 27001',
     'compliance.iso.desc': 'Международный стандарт управления информационной безопасностью. Демонстрирует системный подход к управлению конфиденциальными данными и снижению рисков.',
     'compliance.hipaa.title': 'HIPAA',
@@ -613,8 +614,8 @@ const i18n = {
     'compliance.euai.desc': 'Европейский регламент ИИ для систем высокого риска. Хеш-цепочка аудита, объяснимые решения и контроль человеком соответствуют требованиям прозрачности Акта.',
     'cta.title': 'Готовы защитить свои ИИ-нагрузки?',
     'cta.sub': '15 минут на настройку. Разверните шлюз, подключите провайдера идентичности — и к концу дня у вас полная видимость и контроль всех ИИ-взаимодействий.',
-    'cta.button': 'Установить', 'cta.demo': 'Открыть демо &rarr;',
-    'foot.tagline': 'ИИ-шлюз безопасности для рабочих инструментов, клиентского ИИ и агентов.',
+    'cta.button': 'Начать', 'cta.demo': 'Демо &rarr;',
+    'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
     'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
   }
 };

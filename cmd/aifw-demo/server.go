@@ -167,7 +167,8 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/login", s.handleLogin)
 	mux.HandleFunc("/onboarding", s.handleOnboarding)
 	mux.HandleFunc("/app", s.handleApp)
-	mux.HandleFunc("/workspace", s.handleWorkspace)
+	mux.HandleFunc("/demo", s.handleDemo)
+	mux.HandleFunc("/workspace", s.handleWorkspaceRedirect)
 	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
 	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
 	mux.HandleFunc("/static/scene-script.json", s.handleSceneScript)
@@ -433,10 +434,14 @@ func (s *demoServer) handleApp(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(appHTML)
 }
 
-func (s *demoServer) handleWorkspace(w http.ResponseWriter, r *http.Request) {
+func (s *demoServer) handleDemo(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(workspaceHTML)
+}
+
+func (s *demoServer) handleWorkspaceRedirect(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/demo", http.StatusMovedPermanently)
 }
 
 func (s *demoServer) handleWorkspaceCSS(w http.ResponseWriter, r *http.Request) {

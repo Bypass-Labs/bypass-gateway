@@ -352,12 +352,12 @@
   <div class="nav-items">
     <a class="nav-link active" href="/platform" data-i18n="nav.platform">Platform</a>
     <a class="nav-link" href="/security" data-i18n="nav.security">Security</a>
-    <a class="nav-link" href="/app?view=playground" data-i18n="nav.demo">Demo</a>
-    <a class="nav-link" href="/get-started" data-i18n="nav.setup">Setup</a>
+    <a class="nav-link" href="/login" data-i18n="nav.signin">Sign in</a>
     <div class="lang-switch" role="group" aria-label="Language">
       <button class="lang-opt" data-lang="en">EN</button>
       <button class="lang-opt" data-lang="ru">RU</button>
     </div>
+    <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
     <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
   </div>
 </nav>
@@ -451,38 +451,40 @@
         </div>
         <p style="font-size:12.5px;color:var(--teal-fg);margin-top:14px;" data-i18n="uc.1.upsell">Need native apps, CLIs, and direct API calls too? <a href="/get-started" style="color:inherit;text-decoration:underline;">Add the Endpoint Client.</a></p>
       </div>
+      <!--email_off-->
       <div class="uc-detail-visual">
         <div class="uc-visual-row">
           <div class="uc-visual-dot" style="background:var(--info-fg)"></div>
-          <span class="uc-visual-label" data-i18n="uc.1.v1">engineering@company.com &rarr; GPT-4o</span>
+          <span class="uc-visual-label" data-i18n="uc.1.v1">sarah.chen<span aria-hidden="true">@</span>meridianbank.demo &rarr; GPT-4o</span>
           <span class="uc-visual-badge" style="background:var(--success-bg);color:var(--success-fg)" data-i18n="uc.1.v1b">allowed</span>
         </div>
         <div class="uc-visual-row">
           <div class="uc-visual-dot" style="background:var(--coral-fg)"></div>
-          <span class="uc-visual-label" data-i18n="uc.1.v2">finance@company.com &rarr; "Q3 revenue..."</span>
+          <span class="uc-visual-label" data-i18n="uc.1.v2">marcus.webb<span aria-hidden="true">@</span>meridianbank.demo &rarr; "Q3 revenue..."</span>
           <span class="uc-visual-badge" style="background:var(--danger-bg);color:var(--danger-fg)" data-i18n="uc.1.v2b">MNPI blocked</span>
         </div>
         <div class="uc-visual-row">
           <div class="uc-visual-dot" style="background:var(--purple-fg)"></div>
-          <span class="uc-visual-label" data-i18n="uc.1.v3">legal@company.com &rarr; Claude</span>
+          <span class="uc-visual-label" data-i18n="uc.1.v3">priya.nair<span aria-hidden="true">@</span>meridianbank.demo &rarr; Claude</span>
           <span class="uc-visual-badge" style="background:var(--success-bg);color:var(--success-fg)" data-i18n="uc.1.v3b">allowed</span>
         </div>
         <div class="uc-visual-row">
           <div class="uc-visual-dot" style="background:var(--warning-fg)"></div>
-          <span class="uc-visual-label" data-i18n="uc.1.v4">intern@company.com &rarr; "AWS_SECRET_KEY=..."</span>
+          <span class="uc-visual-label" data-i18n="uc.1.v4">tom.olsen<span aria-hidden="true">@</span>meridianbank.demo &rarr; "AWS_SECRET_KEY=..."</span>
           <span class="uc-visual-badge" style="background:var(--danger-bg);color:var(--danger-fg)" data-i18n="uc.1.v4b">secret blocked</span>
         </div>
         <div class="uc-visual-row">
           <div class="uc-visual-dot" style="background:var(--teal-fg)"></div>
-          <span class="uc-visual-label" data-i18n="uc.1.v5">sales@company.com &rarr; Copilot</span>
+          <span class="uc-visual-label" data-i18n="uc.1.v5">dana.kim<span aria-hidden="true">@</span>meridianbank.demo &rarr; Copilot</span>
           <span class="uc-visual-badge" style="background:var(--success-bg);color:var(--success-fg)" data-i18n="uc.1.v5b">allowed</span>
         </div>
         <div class="uc-visual-row">
           <div class="uc-visual-dot" style="background:var(--teal-fg)"></div>
-          <span class="uc-visual-label" data-i18n="uc.1.v6">marketing@company.com &rarr; Perplexity</span>
+          <span class="uc-visual-label" data-i18n="uc.1.v6">alex.ford<span aria-hidden="true">@</span>meridianbank.demo &rarr; Perplexity</span>
           <span class="uc-visual-badge" style="background:var(--warning-bg);color:var(--warning-fg)" data-i18n="uc.1.v6b">unsanctioned</span>
         </div>
       </div>
+      <!--email_on-->
     </div>
 
     <!-- Consumer AI -->
@@ -859,8 +861,8 @@
       <h2 data-i18n="cta.title">Ready to secure your AI workloads?</h2>
       <p data-i18n="cta.sub">15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.</p>
       <div class="cta-band-btns">
-        <a class="btn primary" href="/app" data-i18n="cta.demo">See live demo &rarr;</a>
-        <a class="btn" href="/get-started" data-i18n="cta.button">Install</a>
+        <a class="btn primary" href="/get-started" data-i18n="cta.button">Get started</a>
+        <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
       </div>
     </div>
   </div>
@@ -870,22 +872,21 @@
   <div class="footer-grid">
     <div class="footer-brand">
       <span class="brand-small">WebCook Gateway</span>
-      <p data-i18n="foot.tagline">AI security gateway for workforce, consumer, and agentic workloads.</p>
+      <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
     </div>
     <div class="footer-col">
       <h4 data-i18n="foot.col.product">Product</h4>
-      <a href="/platform" data-i18n="nav.platform">Platform</a>
-      <a href="/security" data-i18n="nav.security">Security & Privacy</a>
-      <a href="/app" data-i18n="nav.dashboard">Dashboard</a>
+      <a href="/platform" data-i18n="foot.platform">Platform</a>
+      <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
     </div>
     <div class="footer-col">
       <h4 data-i18n="foot.col.resources">Resources</h4>
-      <a href="/app?view=playground" data-i18n="nav.demo">Demo</a>
-      <a href="/get-started" data-i18n="nav.setup">Setup</a>
+      <a href="/demo" data-i18n="foot.demo">View demo</a>
+      <a href="/get-started" data-i18n="foot.getstarted">Get started</a>
     </div>
   </div>
   <div class="footer-bottom">
-    <span>&copy; 2026 WebCook Gateway</span>
+    <span>&copy; 2026 WebCook Technologies LLC</span>
     <div class="lang-switch" role="group" aria-label="Language">
       <button class="lang-opt" data-lang="en">EN</button>
       <button class="lang-opt" data-lang="ru">RU</button>
@@ -896,7 +897,8 @@
 <script>
 const i18n = {
   en: {
-    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.dashboard': 'Dashboard', 'nav.demo': 'Demo', 'nav.setup': 'Setup', 'nav.getstarted': 'Get started',
+    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
+    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
     'platform.hero.title': 'How WebCook Gateway Works',
     'platform.hero.sub': 'A deep dive into coverage tiers, the 6-stage security pipeline, role-based access control, tamper-evident audit chain, and model distillation.',
     'uc.eyebrow': 'Three AI workloads, one gateway',
@@ -909,12 +911,12 @@ const i18n = {
     'uc.1.f3.t': 'Team-level policies', 'uc.1.f3.d': 'Different rules for engineering, finance, legal — with OIDC/SAML group sync',
     'uc.1.f4.t': 'Shadow AI discovery', 'uc.1.f4.d': 'Browser sensor detects unsanctioned AI usage — personal ChatGPT, Perplexity, and others — without blocking the whole web',
     'uc.1.upsell': 'Need native apps, CLIs, and direct API calls too? <a href="/get-started" style="color:inherit;text-decoration:underline;">Add the Endpoint Client.</a>',
-    'uc.1.v1': 'engineering@company.com &rarr; GPT-4o', 'uc.1.v1b': 'allowed',
-    'uc.1.v2': 'finance@company.com &rarr; "Q3 revenue..."', 'uc.1.v2b': 'MNPI blocked',
-    'uc.1.v3': 'legal@company.com &rarr; Claude', 'uc.1.v3b': 'allowed',
-    'uc.1.v4': 'intern@company.com &rarr; "AWS_SECRET_KEY=..."', 'uc.1.v4b': 'secret blocked',
-    'uc.1.v5': 'sales@company.com &rarr; Copilot', 'uc.1.v5b': 'allowed',
-    'uc.1.v6': 'marketing@company.com &rarr; Perplexity', 'uc.1.v6b': 'unsanctioned',
+    'uc.1.v1': 'sarah.chen@meridianbank.demo &rarr; GPT-4o', 'uc.1.v1b': 'allowed',
+    'uc.1.v2': 'marcus.webb@meridianbank.demo &rarr; "Q3 revenue..."', 'uc.1.v2b': 'MNPI blocked',
+    'uc.1.v3': 'priya.nair@meridianbank.demo &rarr; Claude', 'uc.1.v3b': 'allowed',
+    'uc.1.v4': 'tom.olsen@meridianbank.demo &rarr; "AWS_SECRET_KEY=..."', 'uc.1.v4b': 'secret blocked',
+    'uc.1.v5': 'dana.kim@meridianbank.demo &rarr; Copilot', 'uc.1.v5b': 'allowed',
+    'uc.1.v6': 'alex.ford@meridianbank.demo &rarr; Perplexity', 'uc.1.v6b': 'unsanctioned',
     'uc.2.tag': 'CONSUMER AI', 'uc.2.t': 'Secure your customer-facing AI features',
     'uc.2.desc': 'Your chatbots, search features, and AI-powered products face adversarial inputs daily. WCF sits between your users and the model, blocking attacks before they reach the LLM — without adding latency your customers would notice.',
     'uc.2.f1.t': 'Prompt injection defense', 'uc.2.f1.d': '49 RE2 rules + LLM judge catch injection, jailbreak, and role override attempts',
@@ -999,12 +1001,13 @@ const i18n = {
     'dep.tag.airgap': 'Air-gap', 'dep.tag.us': 'US', 'dep.tag.eu': 'EU', 'dep.tag.uk': 'UK', 'dep.tag.apac': 'APAC',
     'cta.title': 'Ready to secure your AI workloads?',
     'cta.sub': '15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.',
-    'cta.button': 'Install', 'cta.demo': 'See live demo &rarr;',
-    'foot.tagline': 'AI security gateway for workforce, consumer, and agentic workloads.',
+    'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
+    'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
     'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
   },
   ru: {
-    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.dashboard': 'Дашборд', 'nav.demo': 'Демо', 'nav.setup': 'Установка', 'nav.getstarted': 'Начать',
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
+    'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
     'platform.hero.title': 'Как работает WebCook Gateway',
     'platform.hero.sub': 'Подробно о уровнях покрытия, 6-этапном конвейере безопасности, ролевом контроле доступа, защищённой от подделки цепочке аудита и дообучении моделей.',
     'uc.eyebrow': 'Три типа ИИ-нагрузок, один шлюз',
@@ -1017,12 +1020,12 @@ const i18n = {
     'uc.1.f3.t': 'Политики по командам', 'uc.1.f3.d': 'Разные правила для разработки, финансов, юристов — с OIDC/SAML синхронизацией групп',
     'uc.1.f4.t': 'Обнаружение теневого ИИ', 'uc.1.f4.d': 'Браузерный сенсор выявляет несанкционированное использование ИИ — личный ChatGPT, Perplexity и другие — без блокировки всего веба',
     'uc.1.upsell': 'Нужны нативные приложения, CLI и прямые API-вызовы? <a href="/get-started" style="color:inherit;text-decoration:underline;">Добавьте клиент устройства.</a>',
-    'uc.1.v1': 'engineering@company.com &rarr; GPT-4o', 'uc.1.v1b': 'разрешено',
-    'uc.1.v2': 'finance@company.com &rarr; "Выручка Q3..."', 'uc.1.v2b': 'MNPI блок',
-    'uc.1.v3': 'legal@company.com &rarr; Claude', 'uc.1.v3b': 'разрешено',
-    'uc.1.v4': 'intern@company.com &rarr; "AWS_SECRET_KEY=..."', 'uc.1.v4b': 'секрет блок',
-    'uc.1.v5': 'sales@company.com &rarr; Copilot', 'uc.1.v5b': 'разрешено',
-    'uc.1.v6': 'marketing@company.com &rarr; Perplexity', 'uc.1.v6b': 'несанкционировано',
+    'uc.1.v1': 'sarah.chen@meridianbank.demo &rarr; GPT-4o', 'uc.1.v1b': 'разрешено',
+    'uc.1.v2': 'marcus.webb@meridianbank.demo &rarr; "Выручка Q3..."', 'uc.1.v2b': 'MNPI блок',
+    'uc.1.v3': 'priya.nair@meridianbank.demo &rarr; Claude', 'uc.1.v3b': 'разрешено',
+    'uc.1.v4': 'tom.olsen@meridianbank.demo &rarr; "AWS_SECRET_KEY=..."', 'uc.1.v4b': 'секрет блок',
+    'uc.1.v5': 'dana.kim@meridianbank.demo &rarr; Copilot', 'uc.1.v5b': 'разрешено',
+    'uc.1.v6': 'alex.ford@meridianbank.demo &rarr; Perplexity', 'uc.1.v6b': 'несанкционировано',
     'uc.2.tag': 'КЛИЕНТСКИЙ ИИ', 'uc.2.t': 'Защитите клиентские ИИ-функции',
     'uc.2.desc': 'Ваши чатботы, поисковые функции и ИИ-продукты ежедневно подвергаются враждебным вводам. WCF стоит между пользователями и моделью, блокируя атаки до достижения LLM.',
     'uc.2.f1.t': 'Защита от инъекций', 'uc.2.f1.d': '49 RE2-правил + LLM-судья ловят инъекции, jailbreak и подмену ролей',
@@ -1107,8 +1110,8 @@ const i18n = {
     'dep.tag.airgap': 'Air-gap', 'dep.tag.us': 'США', 'dep.tag.eu': 'ЕС', 'dep.tag.uk': 'Великобритания', 'dep.tag.apac': 'Азия-ТО',
     'cta.title': 'Готовы защитить свои ИИ-нагрузки?',
     'cta.sub': '15 минут на настройку. Разверните шлюз, подключите провайдера идентичности — и к концу дня у вас полная видимость и контроль всех ИИ-взаимодействий.',
-    'cta.button': 'Установить', 'cta.demo': 'Открыть демо &rarr;',
-    'foot.tagline': 'ИИ-шлюз безопасности для рабочих инструментов, клиентского ИИ и агентов.',
+    'cta.button': 'Начать', 'cta.demo': 'Демо &rarr;',
+    'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
     'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
   }
 };

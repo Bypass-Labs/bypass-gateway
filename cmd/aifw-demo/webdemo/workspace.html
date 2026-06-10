@@ -24,7 +24,7 @@
         <button class="ws-lang-btn" data-lang="en" type="button">EN</button>
         <button class="ws-lang-btn" data-lang="ru" type="button">RU</button>
       </div>
-      <button class="ws-btn" id="btn-reset" type="button" data-i18n="btn_reset">↻ Reset</button>
+      <button class="ws-btn" id="btn-reset" type="button" aria-label="Reset scenario"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> <span data-i18n="btn_reset">Reset</span></button>
     </div>
   </header>
 
@@ -33,7 +33,7 @@
   <main class="ws-main">
     <section class="scene-stage" aria-label="Live scene">
       <div class="stage-hint">
-        <span data-i18n="stage_live">● live · auto-playing</span>
+        <span data-i18n="stage_live"><span class="pulse-dot" aria-hidden="true"></span> live · auto-playing</span>
         <span id="stage-beat-label" style="margin-left:8px"></span>
         <div class="beat-dots" id="beat-dots"></div>
       </div>
@@ -42,19 +42,19 @@
       <div id="scene-pipeline" class="pipeline"></div>
       <div id="narrator-mount"></div>
       <div class="stage-cta-row">
-        <button class="cta-take" id="btn-explore" type="button" data-i18n="cta_pick">👥 Pick someone to chat as</button>
+        <button class="cta-take" id="btn-explore" type="button" aria-label="Choose identity"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> <span data-i18n="cta_pick">Choose identity</span></button>
       </div>
       <div class="stage-controls">
-        <button id="btn-prev" type="button" title="Previous beat">⏮</button>
-        <button id="btn-pause" type="button" title="Pause">⏸</button>
-        <button id="btn-next" type="button" title="Next beat">⏭</button>
+        <button id="btn-prev" type="button" aria-label="Previous step"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
+        <button id="btn-pause" type="button" aria-label="Pause scenario"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></button>
+        <button id="btn-next" type="button" aria-label="Next step"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
       </div>
     </section>
     <aside class="rail" id="rail-mount" aria-label="Right rail"></aside>
   </main>
 
   <footer class="drawer-strip">
-    <button class="drawer-tab" data-drawer="employees" data-i18n="drawer_tab_employees">👥 Employees</button>
+    <button class="drawer-tab" data-drawer="employees" aria-label="Employees"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> <span data-i18n="drawer_tab_employees">Employees</span></button>
     <span class="drawer-strip-meta" data-i18n="drawer_strip_meta">live · Claude Sonnet 4.5</span>
   </footer>
 
