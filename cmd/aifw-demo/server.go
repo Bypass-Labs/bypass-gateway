@@ -173,6 +173,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
 	mux.HandleFunc("/api/auth/config", s.handleAuthConfig)
 	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("/api/auth/password-reset", s.handleAuthPasswordReset)
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/api/employees", s.handleEmployees)
 	mux.HandleFunc("/api/scenarios", s.handleScenarios)
@@ -320,6 +321,53 @@ func (s *demoServer) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		"token": token,
 		"email": req.Email,
 	})
+}
+
+// handleAuthPasswordReset sends a password reset email via Firebase Auth REST API.
+// POST /api/auth/password-reset  {"email":"…"}
+func (s *demoServer) handleAuthPasswordReset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	var req struct {
+		Email string `json:"email"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Email == "" {
+		writeJSON(w, 400, map[string]string{"error": "email is required"})
+		return
+	}
+	apiKey := os.Getenv("FIREBASE_API_KEY")
+	if apiKey == "" {
+		writeJSON(w, 503, map[string]string{"error": "Firebase not configured on this server"})
+		return
+	}
+	// Firebase Auth REST API: send password reset email
+	payload, _ := json.Marshal(map[string]string{
+		"requestType": "PASSWORD_RESET",
+		"email":       req.Email,
+	})
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	fbReq, err := http.NewRequestWithContext(ctx, "POST",
+		"https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key="+apiKey,
+		bytes.NewReader(payload))
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "failed to build request"})
+		return
+	}
+	fbReq.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(fbReq)
+	if err != nil {
+		writeJSON(w, 502, map[string]string{"error": "Firebase API unreachable"})
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		writeJSON(w, 422, map[string]string{"error": "Could not send reset email. Check that the email is registered."})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"ok": "true"})
 }
 
 func (s *demoServer) handleGetStarted(w http.ResponseWriter, r *http.Request) {

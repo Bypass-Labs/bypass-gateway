@@ -170,6 +170,11 @@
         </button>
       </form>
 
+      <div id="forgotLink" style="text-align:right;margin-top:8px;">
+        <a style="font-size:12px;color:var(--text-2);cursor:pointer;text-decoration:underline;" onclick="handleForgotPassword()" data-i18n="login.forgot">Forgot password?</a>
+      </div>
+      <div id="resetMsg" style="display:none;font-size:13px;padding:10px 14px;border-radius:8px;margin-top:12px;"></div>
+
       <div class="login-toggle" id="loginToggle">
         <span data-i18n="login.no_account">Don't have an account?</span>
         <a onclick="toggleMode()" id="loginToggleLink" data-i18n="login.signup_link">Sign up</a>
@@ -192,7 +197,7 @@
 
 <script type="module">
 // ─── Firebase SDK (loaded from CDN) ──────────────────────────────────
-let initializeApp, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged;
+let initializeApp, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail;
 try {
   const appMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js');
   const authMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js');
@@ -203,6 +208,7 @@ try {
   signInWithPopup = authMod.signInWithPopup;
   GoogleAuthProvider = authMod.GoogleAuthProvider;
   onAuthStateChanged = authMod.onAuthStateChanged;
+  sendPasswordResetEmail = authMod.sendPasswordResetEmail;
 } catch (e) {
   console.error('Failed to load Firebase SDK:', e);
   const el = document.getElementById('loginError');
@@ -351,6 +357,39 @@ window.signInWithGoogle = async function() {
   }
 };
 
+window.handleForgotPassword = async function() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const msgEl = document.getElementById('resetMsg');
+  if (!email) {
+    msgEl.style.display = 'block';
+    msgEl.style.background = 'var(--danger-bg)';
+    msgEl.style.color = 'var(--danger-fg)';
+    const lang = getLang();
+    msgEl.textContent = (i18n[lang] || i18n.en)['login.forgot_enter_email'] || 'Enter your email above first.';
+    return;
+  }
+  if (!firebaseReady) {
+    msgEl.style.display = 'block';
+    msgEl.style.background = 'var(--danger-bg)';
+    msgEl.style.color = 'var(--danger-fg)';
+    msgEl.textContent = firebaseInitError || 'Firebase auth not initialized';
+    return;
+  }
+  try {
+    await sendPasswordResetEmail(auth, email);
+    msgEl.style.display = 'block';
+    msgEl.style.background = 'var(--success-bg)';
+    msgEl.style.color = 'var(--success-fg)';
+    const lang = getLang();
+    msgEl.textContent = (i18n[lang] || i18n.en)['login.forgot_sent'] || 'Password reset email sent! Check your inbox.';
+  } catch (err) {
+    msgEl.style.display = 'block';
+    msgEl.style.background = 'var(--danger-bg)';
+    msgEl.style.color = 'var(--danger-fg)';
+    msgEl.textContent = firebaseErrorMessage(err.code);
+  }
+};
+
 window.toggleMode = function() {
   isSignUp = !isSignUp;
   const lang = getLang();
@@ -361,6 +400,8 @@ window.toggleMode = function() {
     ? `<span>${t['login.have_account'] || 'Already have an account?'}</span> <a onclick="toggleMode()">${t['login.signin_link'] || 'Sign in'}</a>`
     : `<span>${t['login.no_account'] || "Don't have an account?"}</span> <a onclick="toggleMode()">${t['login.signup_link'] || 'Sign up'}</a>`;
   document.getElementById('loginPassword').setAttribute('autocomplete', isSignUp ? 'new-password' : 'current-password');
+  document.getElementById('forgotLink').style.display = isSignUp ? 'none' : 'block';
+  document.getElementById('resetMsg').style.display = 'none';
 };
 
 // ─── i18n ────────────────────────────────────────────────────────────
@@ -379,6 +420,9 @@ const i18n = {
     'login.signup_link': 'Sign up',
     'login.have_account': 'Already have an account?',
     'login.signin_link': 'Sign in',
+    'login.forgot': 'Forgot password?',
+    'login.forgot_enter_email': 'Enter your email above first.',
+    'login.forgot_sent': 'Password reset email sent! Check your inbox.',
     'login.demo_btn': 'Demo Mode',
     'login.demo_hint': 'Explore with sample data — no account required',
     'login.back': '\u2190 Back to home',
@@ -399,6 +443,9 @@ const i18n = {
     'login.signup_link': 'Зарегистрироваться',
     'login.have_account': 'Уже есть аккаунт?',
     'login.signin_link': 'Войти',
+    'login.forgot': 'Забыли пароль?',
+    'login.forgot_enter_email': 'Сначала введите email выше.',
+    'login.forgot_sent': 'Письмо для сброса пароля отправлено! Проверьте почту.',
     'login.demo_btn': 'Демо-режим',
     'login.demo_hint': 'Попробуйте с демо-данными — без регистрации',
     'login.back': '\u2190 На главную',

@@ -403,6 +403,22 @@
   .badge.purple{background:var(--purple-bg);color:var(--purple-fg);}
   .badge.muted{background:var(--surface-2);color:var(--text-3);}
 
+  /* User menu dropdown */
+  .user-menu-wrap{position:relative;display:inline-flex;}
+  .user-menu-wrap .avatar{cursor:pointer;}
+  .user-menu{position:absolute;top:calc(100% + 6px);right:0;width:240px;background:var(--surface);border:0.5px solid var(--border-2);border-radius:var(--radius-lg);box-shadow:0 12px 32px rgba(0,0,0,.12);z-index:50;display:none;overflow:hidden;}
+  .user-menu.open{display:block;}
+  .user-menu-head{padding:12px 14px;border-bottom:0.5px solid var(--border);display:flex;align-items:center;gap:10px;}
+  .user-menu-head .avatar{cursor:default;}
+  .user-menu-email{font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;}
+  .user-menu-name{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .user-menu-item{display:flex;align-items:center;gap:10px;padding:9px 14px;font-size:13px;color:var(--text-2);cursor:pointer;border:none;background:none;width:100%;text-align:left;font-family:inherit;}
+  .user-menu-item:hover{background:var(--surface-2);color:var(--text);}
+  .user-menu-item svg{width:15px;height:15px;stroke-width:1.8;flex-shrink:0;}
+  .user-menu-divider{height:0.5px;background:var(--border);margin:2px 0;}
+  .user-menu-item.danger{color:var(--danger-fg);}
+  .user-menu-item.danger:hover{background:var(--danger-bg);}
+
   @keyframes flash-highlight{0%,100%{box-shadow:0 0 0 0 transparent}30%{box-shadow:0 0 0 4px rgba(55,138,221,.35)}}
   .sg-flash{animation:flash-highlight 1.4s ease-out 2;border-radius:var(--radius-lg);}
   @keyframes pulse{0%,100%{opacity:.4}50%{opacity:1}}
@@ -599,7 +615,27 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" width="13" height="13" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
         <span data-i18n="d.btn.newrule">New rule</span>
       </button>
-      <span class="avatar">MB</span>
+      <div class="user-menu-wrap">
+        <span class="avatar" id="userAvatar" onclick="toggleUserMenu()">MB</span>
+        <div class="user-menu" id="userMenu">
+          <div class="user-menu-head">
+            <span class="avatar" id="userMenuAvatar">MB</span>
+            <div style="flex:1;min-width:0;">
+              <div class="user-menu-name" id="userMenuName">Admin</div>
+              <div class="user-menu-email" id="userMenuEmail">—</div>
+            </div>
+          </div>
+          <button class="user-menu-item" onclick="changePassword()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Change password</span>
+          </button>
+          <div class="user-menu-divider"></div>
+          <button class="user-menu-item danger" onclick="doLogout()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+            <span>Sign out</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <div class="content" id="content">
@@ -2285,6 +2321,67 @@ function renderPolicyRoleCard(r, modeBg, modeFg) {
 }
 
 window.polToggleDetail = name => { const d=document.getElementById('pol-det-'+name); if(d)d.style.display=d.style.display==='none'?'block':'none'; };
+
+// ── User menu ──────────────────────────────────────────────────────────────────
+
+window.toggleUserMenu = function() {
+  const m = document.getElementById('userMenu');
+  m.classList.toggle('open');
+};
+
+// Close user menu when clicking outside
+document.addEventListener('click', function(e) {
+  const wrap = document.querySelector('.user-menu-wrap');
+  if (wrap && !wrap.contains(e.target)) {
+    document.getElementById('userMenu').classList.remove('open');
+  }
+});
+
+window.doLogout = function() {
+  try { localStorage.removeItem('wcf-auth-token'); } catch(_){}
+  try { localStorage.removeItem('wcf-auth-email'); } catch(_){}
+  try { localStorage.removeItem('wcf-visited'); } catch(_){}
+  location.href = '/login';
+};
+
+window.changePassword = async function() {
+  document.getElementById('userMenu').classList.remove('open');
+  const email = (document.getElementById('userMenuEmail').textContent || '').trim();
+  if (!email || email === '—') {
+    sgToast('Enter your email on the login page to request a password reset.');
+    return;
+  }
+  // Send password reset via Firebase
+  try {
+    const res = await fetch('/api/auth/password-reset', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({email: email})
+    });
+    if (res.ok) {
+      sgToast('Password reset email sent to ' + email);
+    } else {
+      const d = await res.json().catch(()=>({}));
+      sgToast(d.error || 'Failed to send reset email. Use the login page instead.');
+    }
+  } catch(_) {
+    sgToast('Failed to send reset email. Use "Forgot password?" on the login page.');
+  }
+};
+
+// Populate user menu with stored email
+(function initUserMenu() {
+  try {
+    const email = localStorage.getItem('wcf-auth-email') || '';
+    if (email) {
+      const initials = email.split('@')[0].substring(0,2).toUpperCase();
+      document.getElementById('userAvatar').textContent = initials;
+      document.getElementById('userMenuAvatar').textContent = initials;
+      document.getElementById('userMenuName').textContent = email.split('@')[0];
+      document.getElementById('userMenuEmail').textContent = email;
+    }
+  } catch(_){}
+})();
 
 (async () => {
   try { document.getElementById('liveLabel').textContent='Connected'; } catch(_){}
