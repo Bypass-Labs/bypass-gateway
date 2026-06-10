@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WebCook Firewall — AI security for workforce, consumer, and agentic workloads</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
+<title>WebCook Gateway — AI security for workforce, consumer, and agentic workloads</title>
 <style>
   :root {
     --bg: #f0f4f8; --surface: #ffffff; --surface-2: #e8edf4; --surface-3: #dde3ed;
@@ -49,15 +50,15 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; position: relative; overflow-x: hidden; }
-  body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse 90% 70% at 50% -10%, rgba(99,102,241,0.10) 0%, transparent 55%), radial-gradient(ellipse 60% 50% at 80% 40%, rgba(124,58,237,0.05) 0%, transparent 50%); pointer-events: none; z-index: 0; }
+  body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse 90% 70% at 50% -10%, rgba(99,102,241,0.10) 0%, transparent 55%), radial-gradient(ellipse 60% 50% at 80% 40%, rgba(124,58,237,0.05) 0%, transparent 50%), radial-gradient(ellipse 50% 40% at 10% 70%, rgba(8,145,178,0.06) 0%, transparent 50%), radial-gradient(ellipse 40% 30% at 90% 80%, rgba(220,38,38,0.04) 0%, transparent 50%); pointer-events: none; z-index: 0; }
   @media (prefers-color-scheme: dark) {
-    body::before { background: radial-gradient(ellipse 90% 70% at 50% -10%, rgba(129,140,248,0.14) 0%, transparent 55%), radial-gradient(ellipse 60% 50% at 80% 40%, rgba(124,58,237,0.08) 0%, transparent 50%); }
+    body::before { background: radial-gradient(ellipse 90% 70% at 50% -10%, rgba(129,140,248,0.14) 0%, transparent 55%), radial-gradient(ellipse 60% 50% at 80% 40%, rgba(124,58,237,0.08) 0%, transparent 50%), radial-gradient(ellipse 50% 40% at 10% 70%, rgba(34,211,238,0.08) 0%, transparent 50%), radial-gradient(ellipse 40% 30% at 90% 80%, rgba(248,113,113,0.05) 0%, transparent 50%); }
   }
 
   html { scroll-padding-top: 72px; }
 
   /* Nav */
-  .nav-wrap { position: sticky; top: 0; z-index: 100; background: rgba(240,244,248,0.8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .nav-wrap { position: sticky; top: 0; z-index: 100; background: rgba(240,244,248,0.8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); transform: translateZ(0); will-change: transform; }
   @media (prefers-color-scheme: dark) { .nav-wrap { background: rgba(5,5,16,0.75); } }
   #scrollProgress { height: 2px; width: 0; background: linear-gradient(90deg, var(--accent), #a78bfa, #22d3ee); }
   nav { display: flex; align-items: center; padding: 16px 32px; gap: 16px; max-width: 1200px; margin: 0 auto; position: relative; z-index: 10; }
@@ -171,7 +172,10 @@
   .diagram-label { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 500; }
 
   /* Use case detail sections */
-  .uc-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; margin-bottom: 80px; padding: 52px 44px; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-xl); box-shadow: var(--shadow-md); transition: box-shadow .3s, border-color .3s; position: relative; overflow: hidden; }
+  .uc-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; margin-bottom: 80px; padding: 52px 44px; background: var(--surface); border: 1px solid var(--border-2); border-top: 3px solid var(--border-2); border-radius: var(--radius-xl); box-shadow: var(--shadow-md); transition: box-shadow .3s, border-color .3s; position: relative; overflow: hidden; }
+  .uc-detail:nth-child(2) { border-top-color: var(--info-fg); }
+  .uc-detail:nth-child(3) { border-top-color: var(--coral-fg); }
+  .uc-detail:nth-child(4) { border-top-color: var(--purple-fg); }
   .uc-detail:hover { box-shadow: var(--shadow-lg); }
   .uc-detail:nth-child(even) .uc-detail-visual { order: -1; }
   .uc-detail-content { display: flex; flex-direction: column; gap: 16px; }
@@ -194,9 +198,11 @@
 
   /* Feature pillars */
   .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 120px; }
-  .feat { background: rgba(255,255,255,0.5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-lg); padding: 32px 28px; transition: transform .3s ease, box-shadow .3s, border-color .3s; position: relative; overflow: hidden; }
-  @media (prefers-color-scheme: dark) { .feat { background: rgba(30,32,34,0.6); } }
-  .feat:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: rgba(99,102,241,0.2); }
+  .feat { background: var(--surface); border: 1px solid var(--border-2); border-top: 3px solid var(--accent); border-radius: var(--radius-lg); padding: 32px 28px; transition: transform .3s ease, box-shadow .3s, border-color .3s; position: relative; overflow: hidden; }
+  .feat:nth-child(1) { border-top-color: var(--coral-fg); }
+  .feat:nth-child(2) { border-top-color: var(--info-fg); }
+  .feat:nth-child(3) { border-top-color: var(--purple-fg); }
+  .feat:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
   .feat-ic { width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px; }
   .feat-ic svg { width: 20px; height: 20px; stroke-width: 2; }
   .feat h3 { font-size: 17px; font-weight: 500; margin: 0 0 8px; }
@@ -327,8 +333,7 @@
   /* Security & privacy */
   .sec-band { margin-bottom: 96px; }
   .sec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-  .sec-card { background: rgba(255,255,255,0.5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius-lg); padding: 32px 30px; display: flex; flex-direction: column; transition: border-color .3s, box-shadow .3s, transform .3s ease; position: relative; overflow: hidden; }
-  @media (prefers-color-scheme: dark) { .sec-card { background: rgba(30,32,34,0.6); } }
+  .sec-card { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 32px 30px; display: flex; flex-direction: column; transition: border-color .3s, box-shadow .3s, transform .3s ease; position: relative; overflow: hidden; }
   .sec-card:hover { border-color: rgba(99,102,241,0.2); box-shadow: var(--shadow-lg); transform: translateY(-3px); }
   .sec-card-ic { width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px; }
   .sec-card-ic svg { width: 18px; height: 18px; }
@@ -349,20 +354,6 @@
   .install-cmd-copy { font-size: 12px; color: var(--text-3); cursor: pointer; border: 1px solid var(--border-2); background: var(--surface); padding: 5px 12px; border-radius: 6px; transition: all .15s; white-space: nowrap; flex-shrink: 0; }
   .install-cmd-copy:hover { color: var(--text); box-shadow: var(--glow); }
 
-  /* Social proof */
-  .social-proof { text-align: center; padding: 0 0 64px; }
-  .social-proof-label { font-size: 12px; font-weight: 500; color: var(--text-3); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 20px; }
-  .social-proof-logos { display: flex; justify-content: center; gap: 40px; flex-wrap: wrap; }
-  .social-proof-logos span { font-size: 15px; font-weight: 600; color: var(--text); opacity: 0.35; letter-spacing: -0.01em; transition: opacity .3s; }
-  .social-proof-logos span:hover { opacity: 0.6; }
-
-  /* Testimonial */
-  .testimonial { max-width: 720px; margin: 0 auto 64px; padding: 36px 40px; border-left: 3px solid var(--accent); position: relative; }
-  .testimonial-quote { font-size: 20px; font-style: italic; line-height: 1.6; color: var(--text); margin: 0 0 16px; font-weight: 400; }
-  .testimonial-quote::before { content: '\201C'; font-size: 48px; color: var(--accent); opacity: 0.4; line-height: 1; display: block; margin-bottom: -12px; font-style: normal; }
-  .testimonial-attr { font-size: 14px; color: var(--text-2); }
-  .testimonial-attr strong { font-weight: 600; color: var(--text); }
-
   /* CTA */
   .cta-wrap { position: relative; margin-bottom: 96px; border-radius: var(--radius-xl); padding: 2px; background: linear-gradient(135deg, var(--accent), #a78bfa, var(--teal-fg), var(--accent)); background-size: 300% 300%; animation: border-shift 4s ease-in-out infinite; }
   @keyframes border-shift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
@@ -374,7 +365,7 @@
 
   /* Footer */
   .footer-wrap { border-top: 1px solid var(--border-2); position: relative; z-index: 1; }
-  .footer-grid { max-width: 1200px; margin: 0 auto; padding: 48px 32px 32px; display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 40px; font-size: 13px; color: var(--text-3); }
+  .footer-grid { max-width: 1200px; margin: 0 auto; padding: 48px 32px 32px; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 40px; font-size: 13px; color: var(--text-3); }
   .footer-brand { display: flex; flex-direction: column; gap: 12px; }
   .footer-brand .brand-small { font-size: 15px; font-weight: 600; color: var(--text); }
   .footer-brand p { font-size: 13px; color: var(--text-2); margin: 0; line-height: 1.6; max-width: 260px; }
@@ -412,8 +403,6 @@
     .install-band { padding: 32px 24px; }
     .cta-band { padding: 44px 28px; }
     .sect { margin-bottom: 80px; }
-    .social-proof-logos { gap: 20px; }
-    .testimonial { padding: 28px 24px; }
     .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px; }
     .sect-title { font-size: 28px; }
     .proof-h { font-size: 24px; }
@@ -444,7 +433,7 @@
     .pl-step:last-child { border-radius: 0 0 var(--radius-md) var(--radius-md); }
     .pl-step:not(:first-child) { border-left: 1px solid var(--border); border-top: none; }
     .pl-arr { display: none; }
-    .footer-grid { grid-template-columns: 1fr 1fr; gap: 24px; padding: 32px 16px 24px; }
+    .footer-grid { grid-template-columns: 1fr; gap: 20px; padding: 32px 16px 24px; }
     .footer-bottom { flex-direction: column; text-align: center; gap: 10px; padding: 16px 16px 32px; }
     .hero-trust { flex-direction: column; gap: 8px; }
     .install-cmd { flex-direction: column; align-items: stretch; }
@@ -462,8 +451,7 @@
     <span class="brand-logo">
       <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
     </span>
-    WebCook Firewall
-    <span class="brand-sub">by WebCook Technologies</span>
+    WebCook Gateway
   </div>
   <div class="nav-spacer"></div>
   <button class="nav-toggle" onclick="document.querySelector('.nav-items').classList.toggle('open')" aria-label="Menu">
@@ -537,7 +525,7 @@
       <a class="path-card path-prod" href="/get-started">
         <div class="path-card-tag">PRODUCTION SETUP</div>
         <div class="path-card-title" data-i18n="path.prod.title">Get Started</div>
-        <div class="path-card-sub" data-i18n="path.prod.sub">Connect WebCook Firewall to your own LLM provider, define your access policies, and go live in minutes.</div>
+        <div class="path-card-sub" data-i18n="path.prod.sub">Connect WebCook Gateway to your own LLM provider, define your access policies, and go live in minutes.</div>
         <ul class="path-card-bullets">
           <li data-i18n="path.prod.b1">Works with Anthropic, OpenAI, or any compatible endpoint</li>
           <li data-i18n="path.prod.b2">Configure roles, detection rules, and compliance frameworks</li>
@@ -555,18 +543,6 @@
       <span id="status-badge" style="display:none"><span class="status-dot"></span><span data-i18n="hero.trust.live">Live instance running</span></span>
     </div>
   </section>
-
-  <!-- Social proof -->
-  <div class="social-proof reveal">
-    <div class="social-proof-label" data-i18n="social.label">Trusted by security-conscious teams</div>
-    <div class="social-proof-logos">
-      <span>Meridian Financial</span>
-      <span>Atlas Healthcare</span>
-      <span>Nova Energy</span>
-      <span>Sentinel Labs</span>
-      <span>Apex Dynamics</span>
-    </div>
-  </div>
 
   <!-- Stats band -->
   <div class="stats-band reveal">
@@ -1006,7 +982,7 @@
   <div class="train-band reveal">
     <div class="train-tag"><span class="dot"></span><span data-i18n="train.tag">Beyond security</span></div>
     <h2 class="train-h2" data-i18n="train.title">Every request your team sends is a training signal. <em>We help you own it.</em></h2>
-    <p class="train-sub" data-i18n="train.sub">Every clean prompt and response flowing through WebCook Firewall becomes part of a private corpus owned by your organization. Within weeks that's enough to distill a model that speaks your business language — and deploy it wherever only you control it.</p>
+    <p class="train-sub" data-i18n="train.sub">Every clean prompt and response flowing through WebCook Gateway becomes part of a private corpus owned by your organization. Within weeks that's enough to distill a model that speaks your business language — and deploy it wherever only you control it.</p>
     <div class="train-phases">
       <div class="train-phase">
         <div class="train-phase-step">
@@ -1120,7 +1096,7 @@
       <span data-i18n="sec.eyebrow">Security & privacy</span>
     </div>
     <h2 class="sect-title" data-i18n="sec.title">Your data stays exactly where you say it stays</h2>
-    <p class="sect-lede" data-i18n="sec.lede">Pick the deployment that matches your trust model. WebCook Firewall is architected so the most paranoid teams can use it without giving up anything — and nothing about that changes if you decide to let us run it.</p>
+    <p class="sect-lede" data-i18n="sec.lede">Pick the deployment that matches your trust model. WebCook Gateway is architected so the most paranoid teams can use it without giving up anything — and nothing about that changes if you decide to let us run it.</p>
     <div class="sec-grid">
       <div class="sec-card">
         <div class="sec-card-ic" style="background:var(--coral-bg);color:var(--coral-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
@@ -1158,12 +1134,6 @@
     <p style="font-size:12px;color:var(--text-3);margin:14px 0 0;" data-i18n="install.alt">Or <a href="/get-started" style="color:var(--text-2);text-decoration:underline">see the setup guide</a> for platform-specific instructions.</p>
   </div>
 
-  <!-- Testimonial -->
-  <div class="testimonial reveal">
-    <p class="testimonial-quote" data-i18n="testimonial.quote">Walter AI Firewall reduced our policy violations by 94% in the first month. We finally have visibility into every AI interaction across the organization.</p>
-    <div class="testimonial-attr"><strong>Maya Chen</strong>, CISO, Meridian Financial</div>
-  </div>
-
   <!-- CTA band -->
   <div class="cta-wrap reveal">
     <div class="cta-band">
@@ -1180,7 +1150,7 @@
 <footer class="footer-wrap">
   <div class="footer-grid">
     <div class="footer-brand">
-      <span class="brand-small">WebCook Firewall</span>
+      <span class="brand-small">WebCook Gateway</span>
       <p data-i18n="foot.tagline">AI security gateway for workforce, consumer, and agentic workloads.</p>
     </div>
     <div class="footer-col">
@@ -1191,21 +1161,14 @@
       <a href="/app" data-i18n="nav.dashboard">Dashboard</a>
     </div>
     <div class="footer-col">
-      <h4 data-i18n="foot.col.company">Company</h4>
-      <a href="#" data-i18n="foot.about">About</a>
-      <a href="#" data-i18n="foot.careers">Careers</a>
-      <a href="#" data-i18n="foot.blog">Blog</a>
-      <a href="#" data-i18n="foot.contact">Contact</a>
-    </div>
-    <div class="footer-col">
-      <h4 data-i18n="foot.col.legal">Legal</h4>
-      <a href="#" data-i18n="foot.privacy">Privacy</a>
-      <a href="#" data-i18n="foot.terms">Terms</a>
-      <a href="#" data-i18n="foot.security">Security</a>
+      <h4 data-i18n="foot.col.resources">Resources</h4>
+      <a href="/workspace" data-i18n="nav.demo">Demo</a>
+      <a href="/get-started" data-i18n="nav.setup">Setup</a>
+      <a href="/app" data-i18n="nav.dashboard">Dashboard</a>
     </div>
   </div>
   <div class="footer-bottom">
-    <span>&copy; 2026 WebCook Technologies LLC</span>
+    <span>&copy; 2026 WebCook Gateway</span>
     <div class="lang-switch" role="group" aria-label="Language">
       <button class="lang-opt" data-lang="en">EN</button>
       <button class="lang-opt" data-lang="ru">RU</button>
@@ -1226,7 +1189,7 @@ const i18n = {
     'path.demo.b1': 'Real-time pipeline trace for every request', 'path.demo.b2': 'Prompt injection and jailbreak detection in action',
     'path.demo.b3': 'Role-based access control across multiple personas', 'path.demo.b4': 'Hash-chained audit log with tamper detection',
     'path.demo.cta': 'Launch demo &rarr;',
-    'path.prod.title': 'Get Started', 'path.prod.sub': 'Connect WebCook Firewall to your own LLM provider, define your access policies, and go live in minutes.',
+    'path.prod.title': 'Get Started', 'path.prod.sub': 'Connect WebCook Gateway to your own LLM provider, define your access policies, and go live in minutes.',
     'path.prod.b1': 'Works with Anthropic, OpenAI, or any compatible endpoint', 'path.prod.b2': 'Configure roles, detection rules, and compliance frameworks',
     'path.prod.b3': 'Installs as a system service on macOS or Linux', 'path.prod.b4': 'Your data, your infrastructure, full audit trail from day one',
     'path.prod.cta': 'Get started &rarr;',
@@ -1298,7 +1261,7 @@ const i18n = {
     'integ.cat.llm': 'LLM Provider', 'integ.cat.idp': 'Identity Provider', 'integ.cat.store': 'Audit Store', 'integ.cat.deploy': 'Deployment',
     'train.tag': 'Beyond security',
     'train.title': 'Every request your team sends is a training signal. <em>We help you own it.</em>',
-    'train.sub': 'Every clean prompt and response flowing through WebCook Firewall becomes part of a private corpus owned by your organization. Within weeks that\'s enough to distill a model that speaks your business language.',
+    'train.sub': 'Every clean prompt and response flowing through WebCook Gateway becomes part of a private corpus owned by your organization. Within weeks that\'s enough to distill a model that speaks your business language.',
     'train.p1.when': 'Week 1', 'train.p1.t': 'Monitor',
     'train.p1.b': 'The gateway redacts PII and secrets in-flight. Cleaned interactions are written to your private audit store. Nothing leaves the perimeter.',
     'train.p1.m1': 'PII redaction', 'train.p1.m2': 'private logs',
@@ -1326,7 +1289,7 @@ const i18n = {
     'dep.tag.airgap': 'Air-gap', 'dep.tag.us': 'US', 'dep.tag.eu': 'EU', 'dep.tag.uk': 'UK', 'dep.tag.apac': 'APAC',
     'sec.eyebrow': 'Security & privacy',
     'sec.title': 'Your data stays exactly where you say it stays',
-    'sec.lede': 'Pick the deployment that matches your trust model. WebCook Firewall is architected so the most paranoid teams can use it without compromise.',
+    'sec.lede': 'Pick the deployment that matches your trust model. WebCook Gateway is architected so the most paranoid teams can use it without compromise.',
     'sec.1.t': 'Self-host everything',
     'sec.1.lede': 'Deploy the binary, Postgres, proxy, and workers entirely inside your environment. The only outbound is an optional licensing heartbeat.',
     'sec.1.b1': 'Air-gap capable — license checks cached offline', 'sec.1.b2': 'We have zero access to your data. Ever.',
@@ -1344,10 +1307,7 @@ const i18n = {
     'cta.button': 'Install', 'cta.demo': 'See live demo &rarr;',
     'foot.privacy': 'Privacy', 'foot.terms': 'Terms', 'foot.security': 'Security',
     'foot.tagline': 'AI security gateway for workforce, consumer, and agentic workloads.',
-    'foot.col.product': 'Product', 'foot.col.company': 'Company', 'foot.col.legal': 'Legal',
-    'foot.about': 'About', 'foot.careers': 'Careers', 'foot.blog': 'Blog', 'foot.contact': 'Contact',
-    'social.label': 'Trusted by security-conscious teams',
-    'testimonial.quote': 'Walter AI Firewall reduced our policy violations by 94% in the first month. We finally have visibility into every AI interaction across the organization.',
+    'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
   },
   ru: {
     'nav.dashboard': 'Дашборд', 'nav.demo': 'Демо', 'nav.setup': 'Установка', 'nav.getstarted': 'Начать',
@@ -1360,7 +1320,7 @@ const i18n = {
     'path.demo.b1': 'Трассировка пайплайна в реальном времени', 'path.demo.b2': 'Детекция промпт-инъекций и jailbreak',
     'path.demo.b3': 'Ролевой контроль для нескольких персон', 'path.demo.b4': 'Хеш-цепочка аудита с детекцией подделки',
     'path.demo.cta': 'Открыть демо &rarr;',
-    'path.prod.title': 'Начать', 'path.prod.sub': 'Подключите WebCook Firewall к вашему LLM-провайдеру, настройте политики доступа и запустите за минуты.',
+    'path.prod.title': 'Начать', 'path.prod.sub': 'Подключите WebCook Gateway к вашему LLM-провайдеру, настройте политики доступа и запустите за минуты.',
     'path.prod.b1': 'Работает с Anthropic, OpenAI или любым совместимым API', 'path.prod.b2': 'Настройка ролей, правил детекции и комплаенс-фреймворков',
     'path.prod.b3': 'Устанавливается как системный сервис на macOS или Linux', 'path.prod.b4': 'Ваши данные, ваша инфраструктура, полный аудит с первого дня',
     'path.prod.cta': 'Начать &rarr;',
@@ -1432,7 +1392,7 @@ const i18n = {
     'integ.cat.llm': 'LLM-провайдер', 'integ.cat.idp': 'Провайдер идентичности', 'integ.cat.store': 'Хранилище аудита', 'integ.cat.deploy': 'Развёртывание',
     'train.tag': 'Больше, чем безопасность',
     'train.title': 'Каждый запрос вашей команды — это обучающий сигнал. <em>Мы помогаем вам им владеть.</em>',
-    'train.sub': 'Каждый очищенный промпт и ответ, проходящий через WebCook Firewall, пополняет приватный корпус вашей организации. За несколько недель этого хватает для дообучения модели, которая говорит на языке вашего бизнеса.',
+    'train.sub': 'Каждый очищенный промпт и ответ, проходящий через WebCook Gateway, пополняет приватный корпус вашей организации. За несколько недель этого хватает для дообучения модели, которая говорит на языке вашего бизнеса.',
     'train.p1.when': 'Неделя 1', 'train.p1.t': 'Наблюдение',
     'train.p1.b': 'Шлюз маскирует ПДн и секреты на лету. Очищенные взаимодействия пишутся в ваше приватное хранилище. Ничего не покидает периметр.',
     'train.p1.m1': 'маскировка ПДн', 'train.p1.m2': 'приватные логи',
@@ -1460,7 +1420,7 @@ const i18n = {
     'dep.tag.airgap': 'Air-gap', 'dep.tag.us': 'США', 'dep.tag.eu': 'ЕС', 'dep.tag.uk': 'Великобритания', 'dep.tag.apac': 'Азия-ТО',
     'sec.eyebrow': 'Безопасность и приватность',
     'sec.title': 'Ваши данные живут ровно там, где вы сказали',
-    'sec.lede': 'Выберите вариант развёртывания по уровню доверия. WebCook Firewall спроектирован так, чтобы даже самые параноидальные команды могли им пользоваться без компромиссов.',
+    'sec.lede': 'Выберите вариант развёртывания по уровню доверия. WebCook Gateway спроектирован так, чтобы даже самые параноидальные команды могли им пользоваться без компромиссов.',
     'sec.1.t': 'Полный self-hosting',
     'sec.1.lede': 'Разверните бинарник, Postgres, прокси и воркеры внутри вашего окружения. Единственное наружу — опциональный пинг лицензионного сервера.',
     'sec.1.b1': 'Air-gap — лицензия кешируется для оффлайн', 'sec.1.b2': 'У нас нулевой доступ к вашим данным. Никогда.',
@@ -1479,10 +1439,7 @@ const i18n = {
     'cta.button': 'Установить', 'cta.demo': 'Открыть демо &rarr;',
     'foot.privacy': 'Конфиденциальность', 'foot.terms': 'Условия', 'foot.security': 'Безопасность',
     'foot.tagline': 'ИИ-шлюз безопасности для рабочих инструментов, клиентского ИИ и агентов.',
-    'foot.col.product': 'Продукт', 'foot.col.company': 'Компания', 'foot.col.legal': 'Юридическая информация',
-    'foot.about': 'О нас', 'foot.careers': 'Карьера', 'foot.blog': 'Блог', 'foot.contact': 'Контакты',
-    'social.label': 'Нам доверяют команды, заботящиеся о безопасности',
-    'testimonial.quote': 'Walter AI Firewall снизил нарушения политик на 94% в первый месяц. Мы наконец получили видимость каждого ИИ-взаимодействия в организации.',
+    'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
   }
 };
 

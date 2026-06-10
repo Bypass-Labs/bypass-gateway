@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WebCook Firewall — Setup</title>
+<title>WebCook Gateway — Setup</title>
 <style>
   :root {
     --bg: #f0f4f8; --surface: #ffffff; --surface-2: #e8edf4;
@@ -529,7 +529,7 @@
           <span class="ob-logo">
             <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
           </span>
-          <span id="topTitle">WebCook Firewall setup</span>
+          <span id="topTitle">WebCook Gateway setup</span>
         </div>
         <div class="ob-spacer"></div>
         <a class="ob-exit" href="/" id="exitLink">Exit setup</a>
@@ -598,7 +598,7 @@ import {
 
 const T = {
   en: {
-    'nav.title':'WebCook Firewall setup','nav.exit':'Exit setup',
+    'nav.title':'WebCook Gateway setup','nav.exit':'Exit setup',
     'btn.back':'Back','btn.continue':'Continue','btn.finish':'Go to dashboard','btn.skip':'Skip for now',
     'step.account':'Account','step.usecases':'Use Cases','step.install':'Install','step.security':'Security',
     'step.policies':'Policies','step.provider':'Provider','step.review':'Review',
@@ -611,7 +611,7 @@ const T = {
     'hint.review':'Review settings and run a test',
     'eyebrow':'Step {n} of {total}',
     's1.lang':'Language',
-    's1.title':'Get started with WebCook Firewall',
+    's1.title':'Get started with WebCook Gateway',
     's1.sub':'Choose your language and deployment type. You can change these later in settings.',
     's1.single.title':'Personal / Developer',
     's1.single.desc':'Just you. Local auth, no directory sync. Great for evaluation or dev.',
@@ -807,8 +807,8 @@ const T = {
     's6.finish':'Open dashboard',
     'claude.title':'Setup assistant','claude.switch':'Full chat mode',
     'claude.ph':'Ask about configuration…','claude.send':'Send','claude.fab':'Ask Claude',
-    'claude.welcome':'Hi! I\'m your WebCook Firewall setup assistant. I can help you configure rules, write OPA policies, choose the right enforcement mode, and answer any questions about the gateway. What would you like to know?',
-    'prov.title':'Organization provisioned','prov.sub':'Your WebCook Firewall tenant is ready. Share the credentials below with your employees.',
+    'claude.welcome':'Hi! I\'m your WebCook Gateway setup assistant. I can help you configure rules, write OPA policies, choose the right enforcement mode, and answer any questions about the gateway. What would you like to know?',
+    'prov.title':'Organization provisioned','prov.sub':'Your WebCook Gateway tenant is ready. Share the credentials below with your employees.',
     'prov.tenantUrl':'Tenant URL','prov.appId':'App ID (secret)',
     'prov.copy':'Copy','prov.copied':'Copied!',
     'prov.instructions':'Your employees need to:',
@@ -821,7 +821,7 @@ const T = {
     'prov.provisioning':'Setting up your organization...',
   },
   ru: {
-    'nav.title':'Настройка WebCook Firewall','nav.exit':'Выйти',
+    'nav.title':'Настройка WebCook Gateway','nav.exit':'Выйти',
     'btn.back':'Назад','btn.continue':'Продолжить','btn.finish':'Открыть панель','btn.skip':'Пропустить',
     'step.account':'Аккаунт','step.usecases':'Сценарии','step.install':'Установка','step.security':'Безопасность',
     'step.policies':'Политики','step.provider':'Провайдер','step.review':'Обзор',
@@ -834,7 +834,7 @@ const T = {
     'hint.review':'Проверьте настройки и запустите тест',
     'eyebrow':'Шаг {n} из {total}',
     's1.lang':'Язык',
-    's1.title':'Добро пожаловать в WebCook Firewall',
+    's1.title':'Добро пожаловать в WebCook Gateway',
     's1.sub':'Выберите язык и тип развёртывания. Изменить можно в любое время.',
     's1.single.title':'Персональный / Разработчик',
     's1.single.desc':'Только для вас. Локальная аутентификация, без синхронизации. Подходит для оценки.',
@@ -1030,8 +1030,8 @@ const T = {
     's6.finish':'Открыть панель',
     'claude.title':'Ассистент по настройке','claude.switch':'Полный чат',
     'claude.ph':'Спросите о конфигурации…','claude.send':'Отправить','claude.fab':'Спросить Claude',
-    'claude.welcome':'Привет! Я ваш ассистент по настройке WebCook Firewall. Помогу настроить правила, написать OPA-политики и ответить на вопросы о шлюзе. Чем могу помочь?',
-    'prov.title':'Организация создана','prov.sub':'Ваш тенант WebCook Firewall готов. Передайте учётные данные сотрудникам.',
+    'claude.welcome':'Привет! Я ваш ассистент по настройке WebCook Gateway. Помогу настроить правила, написать OPA-политики и ответить на вопросы о шлюзе. Чем могу помочь?',
+    'prov.title':'Организация создана','prov.sub':'Ваш тенант WebCook Gateway готов. Передайте учётные данные сотрудникам.',
     'prov.tenantUrl':'URL тенанта','prov.appId':'App ID (секрет)',
     'prov.copy':'Копировать','prov.copied':'Скопировано!',
     'prov.instructions':'Сотрудники должны:',

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Get Started — WebCook Firewall</title>
+<title>Get Started — WebCook Gateway</title>
 <style>
   :root {
     --bg: #f0f4f8; --surface: #ffffff; --surface-2: #e8edf4; --surface-3: #dde3ed;
@@ -186,8 +186,8 @@
     <span class="brand-logo">
       <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
     </span>
-    WebCook Firewall
-    <span class="brand-sub">by WebCook Technologies</span>
+    WebCook Gateway
+    <span class="brand-sub"></span>
   </a>
   <div class="nav-spacer"></div>
   <button class="nav-toggle" onclick="document.querySelector('.nav-items').classList.toggle('open')" aria-label="Menu">
@@ -207,7 +207,7 @@
 <main>
   <!-- Hero -->
   <section class="hero">
-    <h1 data-i18n="hero.title">Get started with <em>WebCook Firewall</em></h1>
+    <h1 data-i18n="hero.title">Get started with <em>WebCook Gateway</em></h1>
     <p class="hero-sub" data-i18n="hero.sub">Download the WCF Client for your platform, choose your setup mode, and start securing AI traffic in minutes.</p>
   </section>
 
@@ -244,7 +244,7 @@
       <div class="mode-card" style="border-color: var(--info-fg);">
         <div class="mode-tag" style="background:var(--info-bg);color:var(--info-fg)" data-i18n="mode.ind.tag">INDIVIDUAL</div>
         <h3 data-i18n="mode.ind.title">Quick Start (Self-serve)</h3>
-        <p data-i18n="mode.ind.desc">For individuals exploring WebCook Firewall. Sign in with your Google or email account and get a local dashboard immediately. No organization or App ID required.</p>
+        <p data-i18n="mode.ind.desc">For individuals exploring WebCook Gateway. Sign in with your Google or email account and get a local dashboard immediately. No organization or App ID required.</p>
         <ol class="mode-steps">
           <li><span class="step-num">1</span><span data-i18n="mode.ind.s1">Download and run the WCF Client for your platform</span></li>
           <li><span class="step-num">2</span><span data-i18n="mode.ind.s2">Open the local dashboard (http://localhost:8401)</span></li>
@@ -455,7 +455,7 @@ const client = new OpenAI({
 </main>
 
 <footer>
-  <span class="brand-small">WebCook Firewall</span>
+  <span class="brand-small">WebCook Gateway</span>
   <span>&copy; 2026 WebCook Technologies LLC &middot; Security Division</span>
   <div class="spacer"></div>
   <a href="/">Home</a>
@@ -466,7 +466,7 @@ const client = new OpenAI({
 const i18n = {
   en: {
     'nav.dashboard': 'Dashboard', 'nav.demo': 'Demo', 'nav.signin': 'Sign in',
-    'hero.title': 'Get started with <em>WebCook Firewall</em>',
+    'hero.title': 'Get started with <em>WebCook Gateway</em>',
     'hero.sub': 'Download the WCF Client for your platform, choose your setup mode, and start securing AI traffic in minutes.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'MSI installer. Runs as a Windows service or standalone. Supports system-wide proxy configuration.',
     'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Windows 10+ &middot; x64 &middot; MSI installer',
@@ -475,7 +475,7 @@ const i18n = {
     'dl.mac.post': 'After download: <code>chmod +x wcf-client-macos</code> then right-click &rarr; Open to bypass Gatekeeper',
     'modes.title': 'Two ways to get started', 'modes.sub': 'Choose the mode that fits your situation. You can switch later.',
     'mode.ind.tag': 'INDIVIDUAL', 'mode.ind.title': 'Quick Start (Self-serve)',
-    'mode.ind.desc': 'For individuals exploring WebCook Firewall. Sign in with your Google or email account and get a local dashboard immediately. No organization or App ID required.',
+    'mode.ind.desc': 'For individuals exploring WebCook Gateway. Sign in with your Google or email account and get a local dashboard immediately. No organization or App ID required.',
     'mode.ind.s1': 'Download and run the WCF Client for your platform',
     'mode.ind.s2': 'Open the local dashboard (http://localhost:8401)',
     'mode.ind.s3': 'Choose "Quick Start" and sign in with Google or email',
@@ -520,7 +520,7 @@ const i18n = {
   },
   ru: {
     'nav.dashboard': 'Дашборд', 'nav.demo': 'Демо', 'nav.signin': 'Войти',
-    'hero.title': 'Начните работу с <em>WebCook Firewall</em>',
+    'hero.title': 'Начните работу с <em>WebCook Gateway</em>',
     'hero.sub': 'Скачайте WCF Client для вашей платформы, выберите режим настройки и начните защищать ИИ-трафик за минуты.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'MSI-установщик. Работает как служба Windows или автономно. Поддержка системной конфигурации прокси.',
     'dl.win.btn': 'Скачать для Windows', 'dl.win.reqs': 'Windows 10+ &middot; x64 &middot; MSI-установщик',
@@ -529,7 +529,7 @@ const i18n = {
     'dl.mac.post': 'После скачивания: <code>chmod +x wcf-client-macos</code>, затем правый клик &rarr; Открыть для обхода Gatekeeper',
     'modes.title': 'Два пути начать', 'modes.sub': 'Выберите подходящий режим. Переключиться можно позже.',
     'mode.ind.tag': 'ИНДИВИДУАЛЬНЫЙ', 'mode.ind.title': 'Быстрый старт (Self-serve)',
-    'mode.ind.desc': 'Для индивидуального знакомства с WebCook Firewall. Войдите через Google или email и получите локальный дашборд мгновенно. Организация и App ID не требуются.',
+    'mode.ind.desc': 'Для индивидуального знакомства с WebCook Gateway. Войдите через Google или email и получите локальный дашборд мгновенно. Организация и App ID не требуются.',
     'mode.ind.s1': 'Скачайте и запустите WCF Client для вашей платформы',
     'mode.ind.s2': 'Откройте локальный дашборд (http://localhost:8401)',
     'mode.ind.s3': 'Выберите «Быстрый старт» и войдите через Google или email',
