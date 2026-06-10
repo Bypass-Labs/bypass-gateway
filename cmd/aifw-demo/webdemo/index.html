@@ -363,10 +363,47 @@
   .sec-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-3); display: flex; gap: 5px; flex-wrap: wrap; }
   .sec-foot span { padding: 3px 8px; background: var(--surface-2); border-radius: 4px; }
 
-  /* Install */
-  .install-band { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 40px 36px; margin-bottom: 96px; }
-  .install-band h3 { font-size: 20px; font-weight: 500; margin: 0 0 8px; }
-  .install-band > p { font-size: 14px; color: var(--text-2); margin: 0 0 20px; }
+  /* Privacy tier toggle */
+  .priv-toggle-wrap { display: inline-flex; gap: 4px; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 10px; padding: 4px; margin: 28px auto 0; }
+  .priv-toggle-btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; border: none; border-radius: 8px; background: transparent; color: var(--text-3); font-size: 13px; font-weight: 500; cursor: pointer; transition: all .2s; font-family: inherit; }
+  .priv-toggle-btn:hover { color: var(--text-2); }
+  .priv-toggle-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  .priv-toggle-btn svg { flex-shrink: 0; }
+  .priv-tier-content { display: none; max-width: 680px; margin: 28px auto 0; }
+  .priv-tier-content.active { display: block; }
+  .priv-features { display: flex; flex-direction: column; gap: 0; }
+  .priv-feat { display: flex; gap: 16px; align-items: flex-start; text-align: left; padding: 20px 0; border-bottom: 1px solid var(--border); }
+  .priv-feat:last-child { border-bottom: none; }
+  .priv-feat-ic { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .priv-feat-body strong { font-size: 14px; font-weight: 600; display: block; margin-bottom: 4px; }
+  .priv-feat-body p { font-size: 13px; color: var(--text-2); margin: 0; line-height: 1.55; }
+
+  /* Trust strip */
+  .trust-strip { display: flex; align-items: center; justify-content: center; gap: 24px; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 22px 32px; margin-bottom: 80px; flex-wrap: wrap; }
+  .trust-strip-item { display: flex; align-items: center; gap: 10px; }
+  .trust-strip-item svg { color: var(--text-3); flex-shrink: 0; }
+  .trust-strip-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); line-height: 1.3; }
+  .trust-strip-val { font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.3; }
+  .trust-strip-sep { width: 1px; height: 28px; background: var(--border-2); flex-shrink: 0; }
+
+  /* Deploy section */
+  .deploy-section { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 40px 36px; margin-bottom: 96px; position: relative; overflow: hidden; }
+  .deploy-section::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--accent), var(--teal-fg), var(--purple-fg)); }
+  .deploy-section-header { text-align: center; margin-bottom: 28px; }
+  .deploy-section-header h3 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+  .deploy-section-header p { font-size: 14px; color: var(--text-2); margin: 0; }
+  .deploy-paths { display: flex; flex-direction: column; gap: 0; max-width: 680px; margin: 0 auto; }
+  .deploy-path { display: flex; gap: 16px; align-items: flex-start; padding: 18px 0; border-bottom: 1px solid var(--border); }
+  .deploy-path:last-child { border-bottom: none; }
+  .deploy-path-num { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
+  .deploy-path-content { flex: 1; min-width: 0; }
+  .deploy-path-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .deploy-path-head svg { color: var(--text-3); flex-shrink: 0; }
+  .deploy-path-title { font-size: 14px; font-weight: 600; }
+  .deploy-path-ttv { font-size: 11px; color: var(--text-3); background: var(--surface-2); padding: 2px 8px; border-radius: 4px; margin-left: auto; }
+  .deploy-path-desc { font-size: 13px; color: var(--text-2); margin: 0; line-height: 1.5; }
+
+  /* Install cmd (shared) */
   .install-cmd { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px; padding: 14px 16px; font-family: var(--font-mono); font-size: 13px; flex-wrap: wrap; }
   .install-cmd code { flex: 1; color: var(--accent); min-width: 0; word-break: break-all; }
   .install-cmd-copy { font-size: 12px; color: var(--text-3); cursor: pointer; border: 1px solid var(--border-2); background: var(--surface); padding: 5px 12px; border-radius: 6px; transition: all .15s; white-space: nowrap; flex-shrink: 0; }
@@ -423,9 +460,10 @@
     .diagram { padding: 24px 20px 20px; }
     .compliance-band { flex-direction: column; text-align: center; gap: 12px; padding: 20px 22px; }
     .compliance-badges { justify-content: center; }
-    .install-band { padding: 32px 24px; }
-    .priv-grid { grid-template-columns: 1fr !important; }
-    .install-grid { grid-template-columns: 1fr !important; }
+    .deploy-section { padding: 32px 24px; }
+    .trust-strip { flex-direction: column; gap: 14px; padding: 20px 24px; }
+    .trust-strip-sep { width: 100%; height: 1px; }
+    .deploy-path-ttv { margin-left: 0; }
     .cta-band { padding: 44px 28px; }
     .sect { margin-bottom: 80px; }
     .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px; }
@@ -1225,109 +1263,189 @@
   <!-- Privacy as feature -->
   <div class="sect reveal" style="text-align:center;margin-bottom:80px;">
     <div class="sect-eyebrow" style="color:var(--teal-fg);background:var(--teal-bg)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="12" height="12"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="12" height="12"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
       <span data-i18n="priv.eyebrow">Privacy by Design</span>
     </div>
     <h2 class="sect-title" data-i18n="priv.h">Scoped to AI, blind to everything else</h2>
     <p class="sect-lede" data-i18n="priv.lede">Both tiers activate only on known AI destinations. Banking, email, social media, and all other traffic is invisible to the system.</p>
-    <div class="priv-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;max-width:900px;margin:32px auto 0;text-align:left;">
-      <div>
-        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--teal-fg);margin-bottom:12px;" data-i18n="priv.tier1.t">Tier 1 — Browser Sensor</div>
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-            <strong style="font-size:13.5px;" data-i18n="priv.b1">AI domains only</strong>
-            <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 0;line-height:1.5;">host_permissions limited to chatgpt.com, claude.ai, gemini.google.com, copilot.microsoft.com, perplexity.ai — not &lt;all_urls&gt;</p>
+
+    <!-- Tier toggle -->
+    <div class="priv-toggle-wrap">
+      <button class="priv-toggle-btn active" data-tier="sensor" onclick="switchPrivTier('sensor')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="14" height="14"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span data-i18n="priv.tier1.t">Tier 1 — Browser Sensor</span>
+      </button>
+      <button class="priv-toggle-btn" data-tier="client" onclick="switchPrivTier('client')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="14" height="14"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span data-i18n="priv.tier2.t">Tier 2 — Endpoint Client</span>
+      </button>
+    </div>
+
+    <!-- Tier 1 content -->
+    <div class="priv-tier-content active" id="priv-sensor">
+      <div class="priv-features">
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--teal-fg);background:var(--teal-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
           </div>
-          <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-            <strong style="font-size:13.5px;" data-i18n="priv.b2">Corp vs personal aware</strong>
-            <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 0;line-height:1.5;">Distinguishes managed (corporate SSO) accounts from personal ones. Policies apply to corp accounts only.</p>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.b1">AI domains only</strong>
+            <p>host_permissions limited to chatgpt.com, claude.ai, gemini.google.com, copilot.microsoft.com, perplexity.ai — not &lt;all_urls&gt;</p>
           </div>
-          <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-            <strong style="font-size:13.5px;" data-i18n="priv.b3">Content stays on-device</strong>
-            <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 0;line-height:1.5;">Detection rules run locally. Only verdicts and metadata flow to the gateway — never raw prompt text.</p>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--info-fg);background:var(--info-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </div>
-          <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-            <strong style="font-size:13.5px;" data-i18n="priv.b4">Client-side redaction</strong>
-            <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 0;line-height:1.5;">PII and secrets redacted in the browser before the event is queued — the gateway never sees the original.</p>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.b2">Corp vs personal aware</strong>
+            <p>Distinguishes managed (corporate SSO) accounts from personal ones. Policies apply to corp accounts only.</p>
+          </div>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--success-fg);background:var(--success-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.b3">Content stays on-device</strong>
+            <p>Detection rules run locally. Only verdicts and metadata flow to the gateway — never raw prompt text.</p>
+          </div>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--coral-fg);background:var(--coral-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.b4">Client-side redaction</strong>
+            <p>PII and secrets redacted in the browser before the event is queued — the gateway never sees the original.</p>
           </div>
         </div>
       </div>
-      <div>
-        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--purple-fg);margin-bottom:12px;" data-i18n="priv.tier2.t">Tier 2 — Endpoint Client</div>
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-            <strong style="font-size:13.5px;" data-i18n="priv.tier2.b1">AI destinations only</strong>
-            <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 0;line-height:1.5;" data-i18n="priv.tier2.b1d">TLS interception activates only for known AI endpoints. All other traffic passes through without decryption.</p>
+    </div>
+
+    <!-- Tier 2 content -->
+    <div class="priv-tier-content" id="priv-client">
+      <div class="priv-features">
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--purple-fg);background:var(--purple-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
-          <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-            <strong style="font-size:13.5px;" data-i18n="priv.tier2.b2">Same policy engine</strong>
-            <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 0;line-height:1.5;" data-i18n="priv.tier2.b2d">Identical rules and verdicts as the browser sensor — same bundle, same audit chain, same compliance guarantees.</p>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.tier2.b1">AI destinations only</strong>
+            <p data-i18n="priv.tier2.b1d">TLS interception activates only for known AI endpoints. All other traffic passes through without decryption.</p>
           </div>
-          <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-            <strong style="font-size:13.5px;" data-i18n="priv.tier2.b3">Cert-pinning transparent</strong>
-            <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 0;line-height:1.5;" data-i18n="priv.tier2.b3d">Apps that pin certificates are detected and inventoried as uninspected — flagged, never silently skipped.</p>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--info-fg);background:var(--info-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           </div>
-          <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-            <strong style="font-size:13.5px;" data-i18n="priv.tier2.b4">Local verdict, metadata out</strong>
-            <p style="font-size:12.5px;color:var(--text-2);margin:6px 0 0;line-height:1.5;" data-i18n="priv.tier2.b4d">Verdicts computed locally on the endpoint. Only metadata and audit records leave the machine.</p>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.tier2.b2">Same policy engine</strong>
+            <p data-i18n="priv.tier2.b2d">Identical rules and verdicts as the browser sensor — same bundle, same audit chain, same compliance guarantees.</p>
+          </div>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--warning-fg);background:var(--warning-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.tier2.b3">Cert-pinning transparent</strong>
+            <p data-i18n="priv.tier2.b3d">Apps that pin certificates are detected and inventoried as uninspected — flagged, never silently skipped.</p>
+          </div>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--success-fg);background:var(--success-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.tier2.b4">Local verdict, metadata out</strong>
+            <p data-i18n="priv.tier2.b4d">Verdicts computed locally on the endpoint. Only metadata and audit records leave the machine.</p>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Provenance / trust -->
-  <div class="sect reveal" style="text-align:center;margin-bottom:80px;">
-    <div class="sect-eyebrow" style="color:var(--success-fg);background:var(--success-bg)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="12" height="12"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-      <span data-i18n="trust.eyebrow">Provenance &amp; Trust</span>
+  <!-- Trust strip — compact horizontal -->
+  <div class="trust-strip reveal">
+    <div class="trust-strip-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      <div>
+        <div class="trust-strip-lbl" data-i18n="trust.entity_lbl">Entity</div>
+        <div class="trust-strip-val" data-i18n="trust.entity">WebCook Security Inc.</div>
+      </div>
     </div>
-    <h2 class="sect-title" data-i18n="trust.h">Who we are, where your data lives</h2>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;max-width:800px;margin:32px auto 0;text-align:left;">
-      <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:6px;" data-i18n="trust.entity_lbl">Entity</div>
-        <strong style="font-size:13.5px;" data-i18n="trust.entity">WebCook Security Inc.</strong>
+    <div class="trust-strip-sep"></div>
+    <div class="trust-strip-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+      <div>
+        <div class="trust-strip-lbl" data-i18n="trust.processing_lbl">Data Processing</div>
+        <div class="trust-strip-val" data-i18n="trust.processing">Self-hosted or your cloud region</div>
       </div>
-      <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:6px;" data-i18n="trust.processing_lbl">Data Processing</div>
-        <strong style="font-size:13.5px;" data-i18n="trust.processing">Self-hosted or your cloud region</strong>
+    </div>
+    <div class="trust-strip-sep"></div>
+    <div class="trust-strip-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <div>
+        <div class="trust-strip-lbl" data-i18n="trust.certs_lbl">Certifications</div>
+        <div class="trust-strip-val" data-i18n="trust.certs">SOC 2 &middot; ISO 27001 &middot; GDPR</div>
       </div>
-      <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:6px;" data-i18n="trust.certs_lbl">Certifications</div>
-        <strong style="font-size:13.5px;" data-i18n="trust.certs">SOC 2 &middot; ISO 27001 &middot; GDPR</strong>
-      </div>
-      <div style="background:var(--surface);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:18px 20px;">
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:6px;" data-i18n="trust.perms_lbl">Extension Permissions</div>
-        <strong style="font-size:13.5px;" data-i18n="trust.perms">storage, alarms — no &lt;all_urls&gt;</strong>
+    </div>
+    <div class="trust-strip-sep"></div>
+    <div class="trust-strip-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+      <div>
+        <div class="trust-strip-lbl" data-i18n="trust.perms_lbl">Extension Permissions</div>
+        <div class="trust-strip-val" data-i18n="trust.perms">storage, alarms — no &lt;all_urls&gt;</div>
       </div>
     </div>
   </div>
 
-  <!-- Install command -->
-  <div class="install-band reveal">
-    <h3 data-i18n="install.h">Self-host in 60 seconds</h3>
-    <p data-i18n="install.sub">One command for the gateway, MDM push for sensors — full coverage in under an hour.</p>
-    <div class="install-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px;max-width:900px;margin:24px auto 0;">
-      <div>
-        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);margin-bottom:8px;" data-i18n="install.path.gw">Gateway</div>
-        <div class="install-cmd">
-          <code id="install-cmd-text">curl -fsSL https://get.wcf.sh | sh</code>
-          <button class="install-cmd-copy" onclick="copyInstall()" data-i18n="install.copy">Copy</button>
+  <!-- Deploy section -->
+  <div class="deploy-section reveal">
+    <div class="deploy-section-header">
+      <h3 data-i18n="install.h">Deploy in minutes, not weeks</h3>
+      <p data-i18n="install.sub">One command for the gateway, MDM push for sensors — full coverage in under an hour.</p>
+    </div>
+    <div class="deploy-paths">
+      <div class="deploy-path">
+        <div class="deploy-path-num">1</div>
+        <div class="deploy-path-content">
+          <div class="deploy-path-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <span class="deploy-path-title" data-i18n="install.path.gw">Gateway</span>
+            <span class="deploy-path-ttv" data-i18n="install.gw.ttv">~5 minutes to first event</span>
+          </div>
+          <div class="install-cmd">
+            <code id="install-cmd-text">curl -fsSL https://get.wcf.sh | sh</code>
+            <button class="install-cmd-copy" onclick="copyInstall()" data-i18n="install.copy">Copy</button>
+          </div>
         </div>
-        <div style="font-size:11px;color:var(--text-3);margin-top:6px;" data-i18n="install.gw.ttv">~5 minutes to first event</div>
       </div>
-      <div>
-        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);margin-bottom:8px;" data-i18n="install.path.sensor">Browser Sensor</div>
-        <div class="install-cmd" style="background:var(--surface);border:1px solid var(--border-2);padding:14px 18px;border-radius:var(--radius-md);font-size:13px;color:var(--text-2);" data-i18n="install.sensor.desc">Deploy via Intune, Jamf, or Google Workspace admin</div>
-        <div style="font-size:11px;color:var(--text-3);margin-top:6px;" data-i18n="install.sensor.ttv">~10 minutes fleet-wide</div>
+      <div class="deploy-path">
+        <div class="deploy-path-num">2</div>
+        <div class="deploy-path-content">
+          <div class="deploy-path-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span class="deploy-path-title" data-i18n="install.path.sensor">Browser Sensor</span>
+            <span class="deploy-path-ttv" data-i18n="install.sensor.ttv">~10 minutes fleet-wide</span>
+          </div>
+          <p class="deploy-path-desc" data-i18n="install.sensor.desc">Deploy via Intune, Jamf, or Google Workspace admin</p>
+        </div>
       </div>
-      <div>
-        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);margin-bottom:8px;" data-i18n="install.path.client">Endpoint Client</div>
-        <div class="install-cmd" style="background:var(--surface);border:1px solid var(--border-2);padding:14px 18px;border-radius:var(--radius-md);font-size:13px;color:var(--text-2);" data-i18n="install.client.desc">MDM package + cert provisioning via Intune, Jamf, or GPO</div>
-        <div style="font-size:11px;color:var(--text-3);margin-top:6px;" data-i18n="install.client.ttv">~30 minutes with cert setup</div>
+      <div class="deploy-path">
+        <div class="deploy-path-num">3</div>
+        <div class="deploy-path-content">
+          <div class="deploy-path-head">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span class="deploy-path-title" data-i18n="install.path.client">Endpoint Client</span>
+            <span class="deploy-path-ttv" data-i18n="install.client.ttv">~30 minutes with cert setup</span>
+          </div>
+          <p class="deploy-path-desc" data-i18n="install.client.desc">MDM package + cert provisioning via Intune, Jamf, or GPO</p>
+        </div>
       </div>
     </div>
-    <p style="font-size:12px;color:var(--text-3);margin:14px 0 0;" data-i18n="install.alt">Or <a href="/get-started" style="color:var(--text-2);text-decoration:underline">see the setup guide</a> for platform-specific instructions.</p>
+    <p style="font-size:12px;color:var(--text-3);margin:18px 0 0;text-align:center;" data-i18n="install.alt">Or <a href="/get-started" style="color:var(--text-2);text-decoration:underline">see the setup guide</a> for platform-specific instructions.</p>
   </div>
 
   <!-- CTA band -->
@@ -1527,7 +1645,7 @@ const i18n = {
     'trust.processing_lbl': 'Data Processing', 'trust.processing': 'Self-hosted or your cloud region',
     'trust.certs_lbl': 'Certifications', 'trust.certs': 'SOC 2 &middot; ISO 27001 &middot; GDPR',
     'trust.perms_lbl': 'Extension Permissions', 'trust.perms': 'storage, alarms — no &lt;all_urls&gt;',
-    'install.h': 'Self-host in 60 seconds', 'install.sub': 'One command for the gateway, MDM push for sensors — full coverage in under an hour.',
+    'install.h': 'Deploy in minutes, not weeks', 'install.sub': 'One command for the gateway, MDM push for sensors — full coverage in under an hour.',
     'install.copy': 'Copy', 'install.alt': 'Or <a href="/get-started" style="color:var(--text-2);text-decoration:underline">see the setup guide</a> for platform-specific instructions.',
     'install.path.gw': 'Gateway', 'install.path.sensor': 'Browser Sensor', 'install.sensor.desc': 'Deploy via Intune, Jamf, or Google Workspace admin',
     'install.path.client': 'Endpoint Client', 'install.client.desc': 'MDM package + cert provisioning via Intune, Jamf, or GPO',
@@ -1693,7 +1811,7 @@ const i18n = {
     'trust.processing_lbl': 'Обработка данных', 'trust.processing': 'Self-hosted или ваш облачный регион',
     'trust.certs_lbl': 'Сертификации', 'trust.certs': 'SOC 2 &middot; ISO 27001 &middot; GDPR',
     'trust.perms_lbl': 'Разрешения расширения', 'trust.perms': 'storage, alarms — без &lt;all_urls&gt;',
-    'install.h': 'Self-host за 60 секунд', 'install.sub': 'Одна команда для шлюза, MDM-пуш для сенсоров — полное покрытие менее чем за час.',
+    'install.h': 'Развёртывание за минуты, не недели', 'install.sub': 'Одна команда для шлюза, MDM-пуш для сенсоров — полное покрытие менее чем за час.',
     'install.copy': 'Копировать', 'install.alt': 'Или <a href="/get-started" style="color:var(--text-2);text-decoration:underline">откройте инструкцию по установке</a> для пошаговой настройки.',
     'install.path.gw': 'Шлюз', 'install.path.sensor': 'Браузерный сенсор', 'install.sensor.desc': 'Развёртывание через Intune, Jamf или Google Workspace',
     'install.path.client': 'Эндпоинт-клиент', 'install.client.desc': 'MDM-пакет + провизия сертификатов через Intune, Jamf или GPO',
@@ -1738,6 +1856,12 @@ function applyI18n() {
   });
 }
 applyI18n();
+
+function switchPrivTier(tier) {
+  document.querySelectorAll('.priv-toggle-btn').forEach(b => b.classList.toggle('active', b.dataset.tier === tier));
+  document.querySelectorAll('.priv-tier-content').forEach(c => c.classList.remove('active'));
+  document.getElementById(tier === 'client' ? 'priv-client' : 'priv-sensor').classList.add('active');
+}
 
 function copyInstall() {
   navigator.clipboard.writeText(document.getElementById('install-cmd-text').textContent).catch(() => {});
