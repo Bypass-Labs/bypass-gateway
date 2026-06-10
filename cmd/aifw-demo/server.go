@@ -45,6 +45,12 @@ var loginHTML []byte
 //go:embed webdemo/get-started.html
 var getStartedHTML []byte
 
+//go:embed webdemo/platform.html
+var platformHTML []byte
+
+//go:embed webdemo/security.html
+var securityHTML []byte
+
 //go:embed webdemo/workspace.html
 var workspaceHTML []byte
 
@@ -169,6 +175,8 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 		mux.HandleFunc("/static/"+name+".js", s.handleWorkspaceModule)
 	}
 	mux.HandleFunc("/get-started", s.handleGetStarted)
+	mux.HandleFunc("/platform", s.handlePlatform)
+	mux.HandleFunc("/security", s.handleSecurity)
 	mux.HandleFunc("/downloads/wcf-client.msi", s.handleMSIDownload)
 	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
 	mux.HandleFunc("/downloads/wcf-sensor-chrome.zip", s.handleExtensionDownload)
@@ -378,6 +386,18 @@ func (s *demoServer) handleGetStarted(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(getStartedHTML)
+}
+
+func (s *demoServer) handlePlatform(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(platformHTML)
+}
+
+func (s *demoServer) handleSecurity(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(securityHTML)
 }
 
 // wcfDownloadBase returns the base URL for client downloads.

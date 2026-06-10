@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
+<title>Security & Privacy — WebCook Gateway</title>
+<style>
+  :root {
+    --bg: #f0f4f8; --surface: #ffffff; --surface-2: #e8edf4; --surface-3: #dde3ed;
+    --text: #0f172a; --text-2: #475569; --text-3: #94a3b8; --text-4: #c1cbda;
+    --border: rgba(15,23,42,0.06); --border-2: rgba(15,23,42,0.10);
+    --accent: #6366f1;
+    --info-bg: #eff6ff; --info-fg: #2563eb;
+    --success-bg: #ecfdf5; --success-fg: #059669;
+    --warning-bg: #fffbeb; --warning-fg: #d97706;
+    --coral-bg: #fef2f2; --coral-fg: #dc2626;
+    --purple-bg: #f5f3ff; --purple-fg: #7c3aed;
+    --teal-bg: #ecfeff; --teal-fg: #0891b2;
+    --danger-bg: #fef2f2; --danger-fg: #dc2626;
+    --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 20px;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.03), 0 1px 3px rgba(0,0,0,0.02);
+    --shadow-md: 0 1px 1px rgba(0,0,0,0.02), 0 2px 3px rgba(0,0,0,0.03), 0 4px 8px rgba(0,0,0,0.03), 0 8px 16px rgba(0,0,0,0.03);
+    --shadow-lg: 0 1px 1px rgba(0,0,0,0.02), 0 2px 4px rgba(0,0,0,0.02), 0 4px 8px rgba(0,0,0,0.03), 0 8px 16px rgba(0,0,0,0.03), 0 16px 32px rgba(0,0,0,0.04), 0 32px 64px rgba(0,0,0,0.04);
+    --glow: 0 0 20px rgba(99,102,241,0.15);
+    --glow-lg: 0 0 60px rgba(99,102,241,0.2), 0 0 120px rgba(99,102,241,0.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #050510; --surface: #0c0c1d; --surface-2: #131328; --surface-3: #1a1a35;
+      --text: #e2e8f0; --text-2: #94a3b8; --text-3: #64748b; --text-4: #3e4a5e;
+      --border: rgba(148,163,184,0.08); --border-2: rgba(148,163,184,0.12);
+      --accent: #818cf8;
+      --info-bg: rgba(37,99,235,0.12); --info-fg: #60a5fa;
+      --success-bg: rgba(5,150,105,0.12); --success-fg: #34d399;
+      --warning-bg: rgba(217,119,6,0.12); --warning-fg: #fbbf24;
+      --coral-bg: rgba(220,38,38,0.12); --coral-fg: #f87171;
+      --purple-bg: rgba(124,58,237,0.12); --purple-fg: #a78bfa;
+      --teal-bg: rgba(8,145,178,0.12); --teal-fg: #22d3ee;
+      --danger-bg: rgba(220,38,38,0.12); --danger-fg: #f87171;
+      --shadow-sm: 0 1px 2px rgba(0,0,0,0.2), 0 1px 3px rgba(0,0,0,0.15);
+      --shadow-md: 0 1px 1px rgba(0,0,0,0.15), 0 2px 3px rgba(0,0,0,0.15), 0 4px 8px rgba(0,0,0,0.15), 0 8px 16px rgba(0,0,0,0.15);
+      --shadow-lg: 0 1px 1px rgba(0,0,0,0.12), 0 2px 4px rgba(0,0,0,0.12), 0 4px 8px rgba(0,0,0,0.12), 0 8px 16px rgba(0,0,0,0.12), 0 16px 32px rgba(0,0,0,0.15), 0 32px 64px rgba(0,0,0,0.15);
+      --glow: 0 0 20px rgba(129,140,248,0.2);
+      --glow-lg: 0 0 60px rgba(129,140,248,0.15), 0 0 120px rgba(129,140,248,0.05);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; position: relative; overflow-x: hidden; }
+  body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse 90% 70% at 50% -10%, rgba(99,102,241,0.10) 0%, transparent 55%), radial-gradient(ellipse 60% 50% at 80% 40%, rgba(124,58,237,0.05) 0%, transparent 50%), radial-gradient(ellipse 50% 40% at 10% 70%, rgba(8,145,178,0.06) 0%, transparent 50%), radial-gradient(ellipse 40% 30% at 90% 80%, rgba(220,38,38,0.04) 0%, transparent 50%); pointer-events: none; z-index: 0; }
+  @media (prefers-color-scheme: dark) {
+    body::before { background: radial-gradient(ellipse 90% 70% at 50% -10%, rgba(129,140,248,0.14) 0%, transparent 55%), radial-gradient(ellipse 60% 50% at 80% 40%, rgba(124,58,237,0.08) 0%, transparent 50%), radial-gradient(ellipse 50% 40% at 10% 70%, rgba(34,211,238,0.08) 0%, transparent 50%), radial-gradient(ellipse 40% 30% at 90% 80%, rgba(248,113,113,0.05) 0%, transparent 50%); }
+  }
+
+  html { scroll-padding-top: 72px; }
+
+  /* Nav */
+  .nav-wrap { position: sticky; top: 0; z-index: 100; background: rgba(240,244,248,0.8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); transform: translateZ(0); will-change: transform; }
+  @media (prefers-color-scheme: dark) { .nav-wrap { background: rgba(5,5,16,0.75); } }
+  #scrollProgress { height: 2px; width: 0; background: linear-gradient(90deg, var(--accent), #a78bfa, #22d3ee); }
+  nav { display: flex; align-items: center; padding: 16px 32px; gap: 16px; max-width: 1200px; margin: 0 auto; position: relative; z-index: 10; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; color: var(--text); }
+  .brand-logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), #a78bfa); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 12px rgba(99,102,241,0.3); }
+  .brand-logo svg { width: 14px; height: 14px; }
+  .brand-sub { font-size: 11px; font-weight: 400; color: var(--text-3); margin-left: 2px; }
+  .nav-spacer { flex: 1; }
+  .nav-link { font-size: 13px; color: var(--text-2); cursor: pointer; padding: 6px 12px; border-radius: var(--radius-sm); text-decoration: none; transition: background .15s, color .15s; }
+  .nav-link:hover { background: var(--surface-2); color: var(--text); }
+  .nav-link.active { color: var(--text); font-weight: 500; }
+  .lang-switch { display: inline-flex; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-md); padding: 2px; gap: 2px; }
+  .lang-opt { font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; color: var(--text-2); border: none; background: transparent; font-family: inherit; transition: all .15s; }
+  .lang-opt.on { background: var(--surface-2); color: var(--text); font-weight: 500; }
+  .nav-toggle { display: none; background: none; border: 1px solid var(--border-2); border-radius: var(--radius-sm); padding: 6px 8px; cursor: pointer; color: var(--text); line-height: 0; }
+  .nav-toggle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+  .nav-items { display: contents; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 10px 20px; border-radius: var(--radius-md); border: 1px solid var(--border-2); background: var(--surface); color: var(--text); cursor: pointer; font-family: inherit; font-weight: 500; text-decoration: none; transition: all .2s; }
+  .btn:hover { background: var(--surface-2); box-shadow: var(--shadow-sm); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), #a78bfa); color: #fff; border-color: transparent; }
+  .btn.primary:hover { box-shadow: var(--glow), var(--shadow-md); transform: translateY(-1px); }
+  .btn-sm { padding: 7px 14px; font-size: 13px; }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 40px 32px 80px; position: relative; z-index: 1; }
+
+  /* Hero */
+  .hero { text-align: center; padding: 80px 0 96px; position: relative; }
+  .hero-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--accent); background: var(--surface); border: 1px solid var(--border-2); padding: 6px 14px; border-radius: 20px; margin-bottom: 32px; font-weight: 500; }
+  .hero-eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s ease-in-out infinite; }
+  .hero h1 { font-size: 64px; font-weight: 600; margin: 0 0 22px; line-height: 1.06; letter-spacing: -0.04em; max-width: 880px; margin-left: auto; margin-right: auto; text-wrap: balance; }
+  .hero h1 em { font-style: normal; background: linear-gradient(135deg, var(--accent), #a78bfa, #22d3ee); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; background-size: 200% 200%; animation: gradient-shift 6s ease-in-out infinite; }
+  .hero-sub { font-size: 17px; color: var(--text-2); max-width: 680px; margin: 0 auto; line-height: 1.7; text-wrap: pretty; }
+  @keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:1} }
+  @keyframes gradient-shift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+
+  /* Scroll reveal */
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity 0.6s ease-out, transform 0.6s ease-out; will-change: opacity, transform; }
+  .reveal.revealed { opacity: 1; transform: translateY(0); }
+  .reveal-delay-1 { transition-delay: 0.1s; }
+  .reveal-delay-2 { transition-delay: 0.2s; }
+  .reveal-delay-3 { transition-delay: 0.3s; }
+
+  /* Section headers */
+  .sect { margin-bottom: 120px; }
+  .sect-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; padding: 5px 14px; border-radius: 20px; margin-bottom: 20px; font-weight: 500; }
+  .sect-title { font-size: 36px; font-weight: 500; letter-spacing: -0.025em; max-width: 760px; margin: 0 0 14px; line-height: 1.18; text-wrap: balance; }
+  .sect-lede { font-size: 16px; color: var(--text-2); max-width: 720px; margin: 0 0 48px; line-height: 1.7; text-wrap: pretty; }
+
+  /* Security & privacy cards */
+  .sec-band { margin-bottom: 96px; }
+  .sec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .sec-card { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 32px 30px; display: flex; flex-direction: column; transition: border-color .3s, box-shadow .3s, transform .3s ease; position: relative; overflow: hidden; }
+  .sec-card:hover { border-color: rgba(99,102,241,0.2); box-shadow: var(--shadow-lg); transform: translateY(-3px); }
+  .sec-card-ic { width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px; }
+  .sec-card-ic svg { width: 18px; height: 18px; }
+  .sec-card h4 { font-size: 18px; font-weight: 500; margin: 0 0 8px; }
+  .sec-card-lede { font-size: 13px; color: var(--text-2); margin: 0 0 20px; line-height: 1.6; }
+  .sec-bullets { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
+  .sec-bullet { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.5; }
+  .sec-bullet-ic { width: 16px; height: 16px; color: var(--success-fg); flex-shrink: 0; margin-top: 2px; }
+  .sec-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-3); display: flex; gap: 5px; flex-wrap: wrap; }
+  .sec-foot span { padding: 3px 8px; background: var(--surface-2); border-radius: 4px; }
+
+  /* Privacy tier toggle */
+  .priv-toggle-wrap { display: inline-flex; gap: 4px; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 10px; padding: 4px; margin: 28px auto 0; }
+  .priv-toggle-btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; border: none; border-radius: 8px; background: transparent; color: var(--text-3); font-size: 13px; font-weight: 500; cursor: pointer; transition: all .2s; font-family: inherit; }
+  .priv-toggle-btn:hover { color: var(--text-2); }
+  .priv-toggle-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  .priv-toggle-btn svg { flex-shrink: 0; }
+  .priv-tier-content { display: none; max-width: 680px; margin: 28px auto 0; }
+  .priv-tier-content.active { display: block; }
+  .priv-features { display: flex; flex-direction: column; gap: 0; }
+  .priv-feat { display: flex; gap: 16px; align-items: flex-start; text-align: left; padding: 20px 0; border-bottom: 1px solid var(--border); }
+  .priv-feat:last-child { border-bottom: none; }
+  .priv-feat-ic { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .priv-feat-body strong { font-size: 14px; font-weight: 600; display: block; margin-bottom: 4px; }
+  .priv-feat-body p { font-size: 13px; color: var(--text-2); margin: 0; line-height: 1.55; }
+
+  /* Trust strip */
+  .trust-strip { display: flex; align-items: center; justify-content: center; gap: 24px; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 22px 32px; margin-bottom: 80px; flex-wrap: wrap; }
+  .trust-strip-item { display: flex; align-items: center; gap: 10px; }
+  .trust-strip-item svg { color: var(--text-3); flex-shrink: 0; }
+  .trust-strip-lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); line-height: 1.3; }
+  .trust-strip-val { font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.3; }
+  .trust-strip-sep { width: 1px; height: 28px; background: var(--border-2); flex-shrink: 0; }
+
+  /* Compliance cards */
+  .compliance-section { margin-bottom: 96px; }
+  .compliance-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .compliance-card { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 28px 24px; transition: transform .3s ease, box-shadow .3s, border-color .3s; position: relative; overflow: hidden; }
+  .compliance-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: rgba(99,102,241,0.2); }
+  .compliance-card-badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-2); background: var(--surface-2); color: var(--accent); font-family: var(--font-mono); margin-bottom: 14px; }
+  .compliance-card h4 { font-size: 16px; font-weight: 500; margin: 0 0 8px; }
+  .compliance-card p { font-size: 13px; color: var(--text-2); margin: 0; line-height: 1.6; }
+
+  /* CTA */
+  .cta-wrap { position: relative; margin-bottom: 96px; border-radius: var(--radius-xl); padding: 2px; background: linear-gradient(135deg, var(--accent), #a78bfa, var(--teal-fg), var(--accent)); background-size: 300% 300%; animation: border-shift 4s ease-in-out infinite; }
+  @keyframes border-shift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+  .cta-band { background: var(--surface); border: none; border-radius: calc(var(--radius-xl) - 2px); padding: 60px 48px; text-align: center; position: relative; overflow: hidden; }
+  .cta-band::before { content:''; position:absolute; inset:0; background: radial-gradient(ellipse at 50% 0%, rgba(99,102,241,0.1) 0%, transparent 50%), radial-gradient(ellipse at 50% 100%, rgba(124,58,237,0.08) 0%, transparent 50%); pointer-events:none; }
+  .cta-band h2 { font-size: 32px; font-weight: 600; margin: 0 0 12px; letter-spacing: -0.02em; position: relative; text-wrap: balance; }
+  .cta-band p { font-size: 15px; color: var(--text-2); margin: 0 0 32px; max-width: 600px; margin-left: auto; margin-right: auto; line-height: 1.65; position: relative; text-wrap: pretty; }
+  .cta-band-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; position: relative; }
+
+  /* Footer */
+  .footer-wrap { border-top: 1px solid var(--border-2); position: relative; z-index: 1; }
+  .footer-grid { max-width: 1200px; margin: 0 auto; padding: 48px 32px 32px; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 40px; font-size: 13px; color: var(--text-3); }
+  .footer-brand { display: flex; flex-direction: column; gap: 12px; }
+  .footer-brand .brand-small { font-size: 15px; font-weight: 600; color: var(--text); }
+  .footer-brand p { font-size: 13px; color: var(--text-2); margin: 0; line-height: 1.6; max-width: 260px; }
+  .footer-col h4 { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 14px; }
+  .footer-col a { display: block; color: var(--text-3); text-decoration: none; padding: 3px 0; font-size: 13px; transition: color .15s; }
+  .footer-col a:hover { color: var(--text); }
+  .footer-bottom { max-width: 1200px; margin: 0 auto; padding: 20px 32px 40px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
+  .footer-bottom a { color: inherit; text-decoration: none; transition: color .15s; }
+  .footer-bottom a:hover { color: var(--text); }
+
+  @media (max-width: 900px) {
+    .nav-toggle { display: block; }
+    .nav-items { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--surface); border-bottom: 1px solid var(--border-2); padding: 12px 24px 16px; flex-direction: column; gap: 8px; box-shadow: var(--shadow-md); z-index: 100; }
+    .nav-items.open { display: flex; }
+    .nav-items .btn { width: 100%; justify-content: center; }
+    .hero h1 { font-size: 38px; }
+    .hero-sub { font-size: 15px; }
+    .hero { padding: 56px 0 72px; }
+    .sec-grid { grid-template-columns: 1fr; }
+    .compliance-grid { grid-template-columns: 1fr 1fr; }
+    .trust-strip { flex-direction: column; gap: 14px; padding: 20px 24px; }
+    .trust-strip-sep { width: 100%; height: 1px; }
+    .cta-band { padding: 44px 28px; }
+    .sect { margin-bottom: 80px; }
+    .sect-title { font-size: 28px; }
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px; }
+  }
+  @media (max-width: 600px) {
+    main { padding: 24px 16px 60px; }
+    nav { padding: 12px 16px; }
+    .hero h1 { font-size: 30px; }
+    .hero { padding: 40px 0 56px; }
+    .compliance-grid { grid-template-columns: 1fr; }
+    .cta-band-btns { flex-direction: column; }
+    .cta-band-btns .btn { width: 100%; justify-content: center; }
+    .footer-grid { grid-template-columns: 1fr; gap: 20px; padding: 32px 16px 24px; }
+    .footer-bottom { flex-direction: column; text-align: center; gap: 10px; padding: 16px 16px 32px; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="nav-wrap">
+<nav>
+  <a class="brand" href="/">
+    <span class="brand-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+    </span>
+    WebCook Gateway
+  </a>
+  <div class="nav-spacer"></div>
+  <button class="nav-toggle" onclick="document.querySelector('.nav-items').classList.toggle('open')" aria-label="Menu">
+    <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="nav-items">
+    <a class="nav-link" href="/platform" data-i18n="nav.platform">Platform</a>
+    <a class="nav-link active" href="/security" data-i18n="nav.security">Security</a>
+    <a class="nav-link" href="/app?view=playground" data-i18n="nav.demo">Demo</a>
+    <a class="nav-link" href="/get-started" data-i18n="nav.setup">Setup</a>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+    <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
+  </div>
+</nav>
+<div id="scrollProgress"></div>
+</div>
+
+<main>
+  <!-- Hero -->
+  <section class="hero">
+    <div class="hero-eyebrow">
+      <span class="dot"></span>
+      <span data-i18n="security.hero.eyebrow">Trust model &middot; Architecture &middot; Compliance</span>
+    </div>
+    <h1 data-i18n="security.hero.title">Security & <em>Privacy</em></h1>
+    <p class="hero-sub" data-i18n="security.hero.sub">How WebCook Gateway protects your data, where it lives, and what certifications back it up.</p>
+  </section>
+
+  <!-- Security Architecture -->
+  <div id="architecture" class="sec-band sect reveal">
+    <div class="sect-eyebrow" style="color:var(--success-fg);background:var(--success-bg)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="12" height="12"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span data-i18n="sec.eyebrow">Security & privacy</span>
+    </div>
+    <h2 class="sect-title" data-i18n="sec.title">Your data stays exactly where you say it stays</h2>
+    <p class="sect-lede" data-i18n="sec.lede">Pick the deployment that matches your trust model. WebCook Gateway is architected so the most paranoid teams can use it without compromise.</p>
+    <div class="sec-grid">
+      <div class="sec-card">
+        <div class="sec-card-ic" style="background:var(--coral-bg);color:var(--coral-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+        <h4 data-i18n="sec.1.t">Self-host everything</h4>
+        <p class="sec-card-lede" data-i18n="sec.1.lede">Deploy the binary, Postgres, proxy, and workers entirely inside your environment. The only outbound is an optional licensing heartbeat.</p>
+        <div class="sec-bullets">
+          <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.1.b1">Air-gap capable — license checks cached offline</span></div>
+          <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.1.b2">We have zero access to your data. Ever.</span></div>
+          <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.1.b3">You own every byte — prompts, logs, audit chain, model weights</span></div>
+        </div>
+        <div class="sec-foot"><span data-i18n="sec.1.f1">Docker</span><span data-i18n="sec.1.f2">Kubernetes</span><span data-i18n="sec.1.f3">Bare metal</span><span data-i18n="sec.1.f4">Air-gap</span></div>
+      </div>
+      <div class="sec-card">
+        <div class="sec-card-ic" style="background:var(--info-bg);color:var(--info-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg></div>
+        <h4 data-i18n="sec.2.t">Managed by us</h4>
+        <p class="sec-card-lede" data-i18n="sec.2.lede">Single-tenant infrastructure in your chosen cloud and region. E2E encryption with keys you hold. We operate hardware but cannot read your data.</p>
+        <div class="sec-bullets">
+          <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.2.b1">E2E encryption — keys never leave your side</span></div>
+          <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.2.b2">Your cloud and region — we never move your data</span></div>
+          <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.2.b3">SOC 2 Type II &middot; ISO 27001 &middot; HIPAA-ready &middot; GDPR-aligned</span></div>
+        </div>
+        <div class="sec-foot" data-i18n-html="sec.2.clouds"><span>AWS</span><span>Azure</span><span>GCP</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Privacy by Design -->
+  <div id="privacy" class="sect reveal" style="text-align:center;margin-bottom:80px;">
+    <div class="sect-eyebrow" style="color:var(--teal-fg);background:var(--teal-bg)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="12" height="12"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span data-i18n="priv.eyebrow">Privacy by Design</span>
+    </div>
+    <h2 class="sect-title" data-i18n="priv.h">Scoped to AI, blind to everything else</h2>
+    <p class="sect-lede" data-i18n="priv.lede">Both tiers activate only on known AI destinations. Banking, email, social media, and all other traffic is invisible to the system.</p>
+
+    <!-- Tier toggle -->
+    <div class="priv-toggle-wrap">
+      <button class="priv-toggle-btn active" data-tier="sensor" onclick="switchPrivTier('sensor')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="14" height="14"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span data-i18n="priv.tier1.t">Tier 1 — Browser Sensor</span>
+      </button>
+      <button class="priv-toggle-btn" data-tier="client" onclick="switchPrivTier('client')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="14" height="14"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span data-i18n="priv.tier2.t">Tier 2 — Endpoint Client</span>
+      </button>
+    </div>
+
+    <!-- Tier 1 content -->
+    <div class="priv-tier-content active" id="priv-sensor">
+      <div class="priv-features">
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--teal-fg);background:var(--teal-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.b1">AI domains only</strong>
+            <p data-i18n="priv.sensor.b1d">host_permissions limited to chatgpt.com, claude.ai, gemini.google.com, copilot.microsoft.com, perplexity.ai — not &lt;all_urls&gt;</p>
+          </div>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--info-fg);background:var(--info-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.b2">Corp vs personal aware</strong>
+            <p data-i18n="priv.sensor.b2d">Distinguishes managed (corporate SSO) accounts from personal ones. Policies apply to corp accounts only.</p>
+          </div>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--success-fg);background:var(--success-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.b3">Content stays on-device</strong>
+            <p data-i18n="priv.sensor.b3d">Detection rules run locally. Only verdicts and metadata flow to the gateway — never raw prompt text.</p>
+          </div>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--coral-fg);background:var(--coral-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.b4">Client-side redaction</strong>
+            <p data-i18n="priv.sensor.b4d">PII and secrets redacted in the browser before the event is queued — the gateway never sees the original.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tier 2 content -->
+    <div class="priv-tier-content" id="priv-client">
+      <div class="priv-features">
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--purple-fg);background:var(--purple-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.tier2.b1">AI destinations only</strong>
+            <p data-i18n="priv.tier2.b1d">TLS interception activates only for known AI endpoints. All other traffic passes through without decryption.</p>
+          </div>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--info-fg);background:var(--info-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.tier2.b2">Same policy engine</strong>
+            <p data-i18n="priv.tier2.b2d">Identical rules and verdicts as the browser sensor — same bundle, same audit chain, same compliance guarantees.</p>
+          </div>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--warning-fg);background:var(--warning-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.tier2.b3">Cert-pinning transparent</strong>
+            <p data-i18n="priv.tier2.b3d">Apps that pin certificates are detected and inventoried as uninspected — flagged, never silently skipped.</p>
+          </div>
+        </div>
+        <div class="priv-feat">
+          <div class="priv-feat-ic" style="color:var(--success-fg);background:var(--success-bg)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          </div>
+          <div class="priv-feat-body">
+            <strong data-i18n="priv.tier2.b4">Local verdict, metadata out</strong>
+            <p data-i18n="priv.tier2.b4d">Verdicts computed locally on the endpoint. Only metadata and audit records leave the machine.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trust strip -->
+  <div id="trust" class="trust-strip reveal">
+    <div class="trust-strip-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      <div>
+        <div class="trust-strip-lbl" data-i18n="trust.entity_lbl">Entity</div>
+        <div class="trust-strip-val" data-i18n="trust.entity">WebCook Security Inc.</div>
+      </div>
+    </div>
+    <div class="trust-strip-sep"></div>
+    <div class="trust-strip-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+      <div>
+        <div class="trust-strip-lbl" data-i18n="trust.processing_lbl">Data Processing</div>
+        <div class="trust-strip-val" data-i18n="trust.processing">Self-hosted or your cloud region</div>
+      </div>
+    </div>
+    <div class="trust-strip-sep"></div>
+    <div class="trust-strip-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <div>
+        <div class="trust-strip-lbl" data-i18n="trust.certs_lbl">Certifications</div>
+        <div class="trust-strip-val" data-i18n="trust.certs">SOC 2 &middot; ISO 27001 &middot; GDPR</div>
+      </div>
+    </div>
+    <div class="trust-strip-sep"></div>
+    <div class="trust-strip-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+      <div>
+        <div class="trust-strip-lbl" data-i18n="trust.perms_lbl">Extension Permissions</div>
+        <div class="trust-strip-val" data-i18n="trust.perms">storage, alarms — no &lt;all_urls&gt;</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compliance deep-dive -->
+  <div id="compliance" class="compliance-section sect reveal">
+    <div class="sect-eyebrow" style="color:var(--purple-fg);background:var(--purple-bg)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="12" height="12"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span data-i18n="compliance.eyebrow">Compliance</span>
+    </div>
+    <h2 class="sect-title" data-i18n="compliance.title">Compliance-ready from day one</h2>
+    <p class="sect-lede" data-i18n="compliance.lede">WebCook Gateway is built to meet the most stringent regulatory frameworks. Here is what each certification means for your organization.</p>
+    <div class="compliance-grid">
+      <div class="compliance-card">
+        <span class="compliance-card-badge">SOC 2</span>
+        <h4 data-i18n="compliance.soc2.title">SOC 2 Type II</h4>
+        <p data-i18n="compliance.soc2.desc">Independently audited controls for security, availability, and confidentiality. Proves that your AI gateway operates under continuous, verifiable safeguards.</p>
+      </div>
+      <div class="compliance-card">
+        <span class="compliance-card-badge">ISO 27001</span>
+        <h4 data-i18n="compliance.iso.title">ISO 27001</h4>
+        <p data-i18n="compliance.iso.desc">International standard for information security management systems. Demonstrates a systematic approach to managing sensitive data and mitigating risk.</p>
+      </div>
+      <div class="compliance-card">
+        <span class="compliance-card-badge">HIPAA</span>
+        <h4 data-i18n="compliance.hipaa.title">HIPAA</h4>
+        <p data-i18n="compliance.hipaa.desc">Technical and administrative safeguards for protected health information. Enables healthcare organizations to use AI tools without violating patient privacy rules.</p>
+      </div>
+      <div class="compliance-card">
+        <span class="compliance-card-badge">GDPR</span>
+        <h4 data-i18n="compliance.gdpr.title">GDPR</h4>
+        <p data-i18n="compliance.gdpr.desc">EU data protection regulation compliance with data minimization, purpose limitation, and right to erasure. Your data stays in the region you choose.</p>
+      </div>
+      <div class="compliance-card">
+        <span class="compliance-card-badge">PCI DSS</span>
+        <h4 data-i18n="compliance.pci.title">PCI DSS</h4>
+        <p data-i18n="compliance.pci.desc">Payment card industry data security standard. Ensures that AI interactions involving cardholder data are encrypted, logged, and access-controlled.</p>
+      </div>
+      <div class="compliance-card">
+        <span class="compliance-card-badge">EU AI Act</span>
+        <h4 data-i18n="compliance.euai.title">EU AI Act</h4>
+        <p data-i18n="compliance.euai.desc">European AI regulation for high-risk systems. Hash-chained audit trails, explainable decisions, and human oversight controls meet the Act's transparency requirements.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- CTA band -->
+  <div class="cta-wrap reveal">
+    <div class="cta-band">
+      <h2 data-i18n="cta.title">Ready to secure your AI workloads?</h2>
+      <p data-i18n="cta.sub">15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.</p>
+      <div class="cta-band-btns">
+        <a class="btn primary" href="/app?view=playground" data-i18n="cta.demo">See live demo &rarr;</a>
+        <a class="btn" href="/get-started" data-i18n="cta.button">Install</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer-wrap">
+  <div class="footer-grid">
+    <div class="footer-brand">
+      <span class="brand-small">WebCook Gateway</span>
+      <p data-i18n="foot.tagline">AI security gateway for workforce, consumer, and agentic workloads.</p>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.product">Product</h4>
+      <a href="/platform" data-i18n="nav.platform">Platform</a>
+      <a href="/security" data-i18n="nav.security">Security & Privacy</a>
+      <a href="/app" data-i18n="nav.dashboard">Dashboard</a>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.resources">Resources</h4>
+      <a href="/app?view=playground" data-i18n="nav.demo">Demo</a>
+      <a href="/get-started" data-i18n="nav.setup">Setup</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 WebCook Gateway</span>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+const i18n = {
+  en: {
+    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.dashboard': 'Dashboard', 'nav.demo': 'Demo', 'nav.setup': 'Setup', 'nav.getstarted': 'Get started',
+    'security.hero.eyebrow': 'Trust model &middot; Architecture &middot; Compliance',
+    'security.hero.title': 'Security & <em>Privacy</em>',
+    'security.hero.sub': 'How WebCook Gateway protects your data, where it lives, and what certifications back it up.',
+    'sec.eyebrow': 'Security & privacy',
+    'sec.title': 'Your data stays exactly where you say it stays',
+    'sec.lede': 'Pick the deployment that matches your trust model. WebCook Gateway is architected so the most paranoid teams can use it without compromise.',
+    'sec.1.t': 'Self-host everything',
+    'sec.1.lede': 'Deploy the binary, Postgres, proxy, and workers entirely inside your environment. The only outbound is an optional licensing heartbeat.',
+    'sec.1.b1': 'Air-gap capable — license checks cached offline', 'sec.1.b2': 'We have zero access to your data. Ever.',
+    'sec.1.b3': 'You own every byte — prompts, logs, audit chain, model weights',
+    'sec.1.f1': 'Docker', 'sec.1.f2': 'Kubernetes', 'sec.1.f3': 'Bare metal', 'sec.1.f4': 'Air-gap',
+    'sec.2.t': 'Managed by us',
+    'sec.2.lede': 'Single-tenant infrastructure in your chosen cloud and region. E2E encryption with keys you hold. We operate hardware but cannot read your data.',
+    'sec.2.b1': 'E2E encryption — keys never leave your side', 'sec.2.b2': 'Your cloud and region — we never move your data',
+    'sec.2.b3': 'SOC 2 Type II &middot; ISO 27001 &middot; HIPAA-ready &middot; GDPR-aligned',
+    'sec.2.clouds': '<span>AWS</span><span>Azure</span><span>GCP</span>',
+    'priv.eyebrow': 'Privacy by Design', 'priv.h': 'Scoped to AI, blind to everything else',
+    'priv.lede': 'Both tiers activate only on known AI destinations. Banking, email, social media, and all other traffic is invisible to the system.',
+    'priv.b1': 'AI domains only', 'priv.b2': 'Corp vs personal aware', 'priv.b3': 'Content stays on-device', 'priv.b4': 'Client-side redaction',
+    'priv.sensor.b1d': 'host_permissions limited to chatgpt.com, claude.ai, gemini.google.com, copilot.microsoft.com, perplexity.ai — not &lt;all_urls&gt;',
+    'priv.sensor.b2d': 'Distinguishes managed (corporate SSO) accounts from personal ones. Policies apply to corp accounts only.',
+    'priv.sensor.b3d': 'Detection rules run locally. Only verdicts and metadata flow to the gateway — never raw prompt text.',
+    'priv.sensor.b4d': 'PII and secrets redacted in the browser before the event is queued — the gateway never sees the original.',
+    'priv.tier1.t': 'Tier 1 — Browser Sensor', 'priv.tier2.t': 'Tier 2 — Endpoint Client',
+    'priv.tier2.b1': 'AI destinations only', 'priv.tier2.b1d': 'TLS interception activates only for known AI endpoints. All other traffic passes through without decryption.',
+    'priv.tier2.b2': 'Same policy engine', 'priv.tier2.b2d': 'Identical rules and verdicts as the browser sensor — same bundle, same audit chain, same compliance guarantees.',
+    'priv.tier2.b3': 'Cert-pinning transparent', 'priv.tier2.b3d': 'Apps that pin certificates are detected and inventoried as uninspected — flagged, never silently skipped.',
+    'priv.tier2.b4': 'Local verdict, metadata out', 'priv.tier2.b4d': 'Verdicts computed locally on the endpoint. Only metadata and audit records leave the machine.',
+    'trust.entity_lbl': 'Entity', 'trust.entity': 'WebCook Security Inc.',
+    'trust.processing_lbl': 'Data Processing', 'trust.processing': 'Self-hosted or your cloud region',
+    'trust.certs_lbl': 'Certifications', 'trust.certs': 'SOC 2 &middot; ISO 27001 &middot; GDPR',
+    'trust.perms_lbl': 'Extension Permissions', 'trust.perms': 'storage, alarms — no &lt;all_urls&gt;',
+    'compliance.eyebrow': 'Compliance',
+    'compliance.title': 'Compliance-ready from day one',
+    'compliance.lede': 'WebCook Gateway is built to meet the most stringent regulatory frameworks. Here is what each certification means for your organization.',
+    'compliance.soc2.title': 'SOC 2 Type II',
+    'compliance.soc2.desc': 'Independently audited controls for security, availability, and confidentiality. Proves that your AI gateway operates under continuous, verifiable safeguards.',
+    'compliance.iso.title': 'ISO 27001',
+    'compliance.iso.desc': 'International standard for information security management systems. Demonstrates a systematic approach to managing sensitive data and mitigating risk.',
+    'compliance.hipaa.title': 'HIPAA',
+    'compliance.hipaa.desc': 'Technical and administrative safeguards for protected health information. Enables healthcare organizations to use AI tools without violating patient privacy rules.',
+    'compliance.gdpr.title': 'GDPR',
+    'compliance.gdpr.desc': 'EU data protection regulation compliance with data minimization, purpose limitation, and right to erasure. Your data stays in the region you choose.',
+    'compliance.pci.title': 'PCI DSS',
+    'compliance.pci.desc': 'Payment card industry data security standard. Ensures that AI interactions involving cardholder data are encrypted, logged, and access-controlled.',
+    'compliance.euai.title': 'EU AI Act',
+    'compliance.euai.desc': 'European AI regulation for high-risk systems. Hash-chained audit trails, explainable decisions, and human oversight controls meet the Act\'s transparency requirements.',
+    'cta.title': 'Ready to secure your AI workloads?',
+    'cta.sub': '15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.',
+    'cta.button': 'Install', 'cta.demo': 'See live demo &rarr;',
+    'foot.tagline': 'AI security gateway for workforce, consumer, and agentic workloads.',
+    'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
+  },
+  ru: {
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.dashboard': 'Дашборд', 'nav.demo': 'Демо', 'nav.setup': 'Установка', 'nav.getstarted': 'Начать',
+    'security.hero.eyebrow': 'Модель доверия &middot; Архитектура &middot; Комплаенс',
+    'security.hero.title': 'Безопасность и <em>приватность</em>',
+    'security.hero.sub': 'Как WebCook Gateway защищает ваши данные, где они хранятся и какие сертификации это подтверждают.',
+    'sec.eyebrow': 'Безопасность и приватность',
+    'sec.title': 'Ваши данные живут ровно там, где вы сказали',
+    'sec.lede': 'Выберите вариант развёртывания по уровню доверия. WebCook Gateway спроектирован так, чтобы даже самые параноидальные команды могли им пользоваться без компромиссов.',
+    'sec.1.t': 'Полный self-hosting',
+    'sec.1.lede': 'Разверните бинарник, Postgres, прокси и воркеры внутри вашего окружения. Единственное наружу — опциональный пинг лицензионного сервера.',
+    'sec.1.b1': 'Air-gap — лицензия кешируется для оффлайн', 'sec.1.b2': 'У нас нулевой доступ к вашим данным. Никогда.',
+    'sec.1.b3': 'Вы владеете каждым байтом — промпты, логи, аудит-цепочка, веса',
+    'sec.1.f1': 'Docker', 'sec.1.f2': 'Kubernetes', 'sec.1.f3': 'Bare metal', 'sec.1.f4': 'Air-gap',
+    'sec.2.t': 'Управляем мы',
+    'sec.2.lede': 'Single-tenant инфраструктура в вашем облаке и регионе. E2E-шифрование с ключами на вашей стороне. Мы управляем железом, но не читаем данные.',
+    'sec.2.b1': 'E2E-шифрование — ключи никогда не покидают вашу сторону',
+    'sec.2.b2': 'Ваш провайдер и регион — мы не перемещаем данные',
+    'sec.2.b3': 'SOC 2 Type II &middot; ISO 27001 &middot; HIPAA &middot; ФЗ-152 &middot; GDPR',
+    'sec.2.clouds': '<span>Yandex Cloud</span><span>VK Cloud</span><span>Selectel</span><span>AWS</span><span>Azure</span>',
+    'priv.eyebrow': 'Приватность по умолчанию', 'priv.h': 'Только ИИ, всё остальное невидимо',
+    'priv.lede': 'Оба уровня активируются только на известных ИИ-направлениях. Банкинг, почта, соцсети и весь остальной трафик невидимы для системы.',
+    'priv.b1': 'Только ИИ-домены', 'priv.b2': 'Различает корп и личные аккаунты', 'priv.b3': 'Контент остаётся на устройстве', 'priv.b4': 'Редакция на стороне клиента',
+    'priv.sensor.b1d': 'host_permissions ограничены: chatgpt.com, claude.ai, gemini.google.com, copilot.microsoft.com, perplexity.ai — без &lt;all_urls&gt;',
+    'priv.sensor.b2d': 'Различает управляемые (корп SSO) аккаунты от личных. Политики применяются только к корпоративным.',
+    'priv.sensor.b3d': 'Правила детекции работают локально. Только вердикты и метаданные отправляются на шлюз — никогда исходный текст промпта.',
+    'priv.sensor.b4d': 'ПДн и секреты маскируются в браузере до постановки в очередь — шлюз никогда не видит оригинал.',
+    'priv.tier1.t': 'Уровень 1 — Браузерный сенсор', 'priv.tier2.t': 'Уровень 2 — Эндпоинт-клиент',
+    'priv.tier2.b1': 'Только ИИ-направления', 'priv.tier2.b1d': 'TLS-перехват активируется только для известных ИИ-эндпоинтов. Весь остальной трафик проходит без расшифровки.',
+    'priv.tier2.b2': 'Единый движок политик', 'priv.tier2.b2d': 'Те же правила и вердикты, что у браузерного сенсора — один бандл, одна цепочка аудита, одни гарантии.',
+    'priv.tier2.b3': 'Прозрачность cert-pinning', 'priv.tier2.b3d': 'Приложения с фиксированными сертификатами обнаруживаются и помечаются как непроверенные — без тихих слепых зон.',
+    'priv.tier2.b4': 'Локальный вердикт', 'priv.tier2.b4d': 'Вердикты вычисляются локально на эндпоинте. Только метаданные и записи аудита покидают устройство.',
+    'trust.entity_lbl': 'Организация', 'trust.entity': 'WebCook Security Inc.',
+    'trust.processing_lbl': 'Обработка данных', 'trust.processing': 'Self-hosted или ваш облачный регион',
+    'trust.certs_lbl': 'Сертификации', 'trust.certs': 'SOC 2 &middot; ISO 27001 &middot; GDPR',
+    'trust.perms_lbl': 'Разрешения расширения', 'trust.perms': 'storage, alarms — без &lt;all_urls&gt;',
+    'compliance.eyebrow': 'Комплаенс',
+    'compliance.title': 'Готов к комплаенсу с первого дня',
+    'compliance.lede': 'WebCook Gateway создан для соответствия самым строгим нормативным требованиям. Вот что каждая сертификация означает для вашей организации.',
+    'compliance.soc2.title': 'SOC 2 Type II',
+    'compliance.soc2.desc': 'Независимый аудит контролей безопасности, доступности и конфиденциальности. Доказывает, что ваш ИИ-шлюз работает под постоянными, верифицируемыми защитными мерами.',
+    'compliance.iso.title': 'ISO 27001',
+    'compliance.iso.desc': 'Международный стандарт управления информационной безопасностью. Демонстрирует системный подход к управлению конфиденциальными данными и снижению рисков.',
+    'compliance.hipaa.title': 'HIPAA',
+    'compliance.hipaa.desc': 'Технические и административные меры защиты медицинской информации. Позволяет организациям здравоохранения использовать ИИ-инструменты без нарушения правил конфиденциальности пациентов.',
+    'compliance.gdpr.title': 'GDPR',
+    'compliance.gdpr.desc': 'Соответствие регламенту ЕС о защите данных: минимизация данных, ограничение целей, право на удаление. Ваши данные остаются в выбранном вами регионе.',
+    'compliance.pci.title': 'PCI DSS',
+    'compliance.pci.desc': 'Стандарт безопасности данных индустрии платёжных карт. Гарантирует, что ИИ-взаимодействия с данными карт шифруются, логируются и контролируются по доступу.',
+    'compliance.euai.title': 'EU AI Act',
+    'compliance.euai.desc': 'Европейский регламент ИИ для систем высокого риска. Хеш-цепочка аудита, объяснимые решения и контроль человеком соответствуют требованиям прозрачности Акта.',
+    'cta.title': 'Готовы защитить свои ИИ-нагрузки?',
+    'cta.sub': '15 минут на настройку. Разверните шлюз, подключите провайдера идентичности — и к концу дня у вас полная видимость и контроль всех ИИ-взаимодействий.',
+    'cta.button': 'Установить', 'cta.demo': 'Открыть демо &rarr;',
+    'foot.tagline': 'ИИ-шлюз безопасности для рабочих инструментов, клиентского ИИ и агентов.',
+    'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
+  }
+};
+
+function getLang() {
+  const qp = new URLSearchParams(location.search).get('lang');
+  if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
+  try { const s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
+  return 'en';
+}
+function setLang(l) {
+  try { localStorage.setItem('wcf-lang', l); } catch(e){}
+  const url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
+}
+function applyI18n() {
+  const lang = getLang();
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    if (i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
+  });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => {
+    const k = el.getAttribute('data-i18n-html');
+    if (i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
+  });
+  document.querySelectorAll('.lang-opt').forEach(b => {
+    b.classList.toggle('on', b.dataset.lang === lang);
+    b.onclick = () => setLang(b.dataset.lang);
+  });
+}
+applyI18n();
+
+function switchPrivTier(tier) {
+  document.querySelectorAll('.priv-toggle-btn').forEach(b => b.classList.toggle('active', b.dataset.tier === tier));
+  document.querySelectorAll('.priv-tier-content').forEach(c => c.classList.remove('active'));
+  document.getElementById(tier === 'client' ? 'priv-client' : 'priv-sensor').classList.add('active');
+}
+
+// Scroll progress bar
+window.addEventListener('scroll', function() {
+  var h = document.documentElement;
+  var pct = (h.scrollTop / (h.scrollHeight - h.clientHeight)) * 100;
+  document.getElementById('scrollProgress').style.width = pct + '%';
+}, { passive: true });
+
+// Scroll-reveal animations
+const revealObs = new IntersectionObserver((entries) => {
+  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('revealed'); revealObs.unobserve(e.target); } });
+}, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+document.querySelectorAll('.reveal').forEach(el => revealObs.observe(el));
+</script>
+</body>
+</html>
