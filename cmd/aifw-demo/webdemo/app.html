@@ -285,6 +285,9 @@
   .notif-ic svg{width:14px;height:14px;}
   .notifs-empty{padding:32px 16px;text-align:center;font-size:12px;color:var(--text-3);}
 
+  /* Playground iframe */
+  .playground-frame{width:100%;border:none;display:block;height:calc(100vh - 54px);}
+
   /* Coming soon */
   .coming-soon{background:var(--surface);border:0.5px solid var(--border);border-radius:var(--radius-lg);padding:60px 40px;text-align:center;}
   .coming-soon-ic{width:56px;height:56px;border-radius:14px;background:var(--surface-2);display:inline-flex;align-items:center;justify-content:center;margin-bottom:20px;color:var(--text-3);}
@@ -572,6 +575,10 @@
     </a>
 
     <div class="side-cat">Demo</div>
+    <a class="side-link" data-view="playground">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+      <span>Live Demo</span>
+    </a>
     <a class="side-link" data-view="employees">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       <span>Employees</span>
@@ -945,15 +952,18 @@ function renderStageTrace(stageResults) {
 
 // ── Navigation ─────────────────────────────────────────────────────────────────
 
-const crumbsMap = { overview:'Overview', events:'Events', apps:'Applications', rules:'Rules & policies', users:'Users & groups', roles:'Roles', compliance:'Compliance', chain:'Audit chain', devices:'Fleet Devices', activity:'Fleet Activity', policies:'Enforcement Policies', employees:'Employees', demo:'Run scenario', distill:'Distill & deploy', tasks:'Tasks' };
+const crumbsMap = { overview:'Overview', events:'Events', apps:'Applications', rules:'Rules & policies', users:'Users & groups', roles:'Roles', compliance:'Compliance', chain:'Audit chain', devices:'Fleet Devices', activity:'Fleet Activity', policies:'Enforcement Policies', playground:'Live Demo', employees:'Employees', demo:'Run scenario', distill:'Distill & deploy', tasks:'Tasks' };
 
 window.nav = view => {
   // Clean up distill poll if leaving that view
   if (currentView === 'distill' && view !== 'distill') _stopDistillPoll();
+  // Reset content styles (playground sets padding/maxWidth to 0/none)
+  const _c = document.getElementById('content');
+  _c.style.padding = ''; _c.style.maxWidth = '';
   currentView = view;
   document.querySelectorAll('.side-link').forEach(el => el.classList.toggle('on', el.dataset.view === view));
   document.getElementById('crumbsTitle').textContent = crumbsMap[view] || view;
-  const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:renderUsersView, roles:renderRoles, compliance:renderCompliance, chain:renderChain, devices:renderDevices, activity:renderActivity, policies:renderPolicies, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
+  const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:renderUsersView, roles:renderRoles, compliance:renderCompliance, chain:renderChain, devices:renderDevices, activity:renderActivity, policies:renderPolicies, playground:renderPlayground, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
   (views[view] || (() => { document.getElementById('content').innerHTML = `<div class="coming-soon"><div class="coming-soon-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></div><h2>Coming soon</h2><p>This feature is under development.</p></div>`; }))();
 };
 
@@ -1915,6 +1925,13 @@ async function renderEmployees() {
   } catch(e){c.innerHTML=`<div class="empty">Error: ${esc(String(e))}</div>`;}
 }
 
+function renderPlayground() {
+  const c = document.getElementById('content');
+  c.style.padding = '0';
+  c.style.maxWidth = 'none';
+  c.innerHTML = '<iframe class="playground-frame" src="/workspace?embed=1" allow="clipboard-write"></iframe>';
+}
+
 async function renderDemo() {
   const c=document.getElementById('content');
   c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading…</div>`;
@@ -2381,10 +2398,11 @@ window.changePassword = async function() {
 })();
 
 applyI18n();
-nav('overview');
+const qp=new URLSearchParams(location.search);
+const initView = qp.get('view');
+nav(initView && crumbsMap[initView] ? initView : 'overview');
 
 try { if(!localStorage.getItem('wcf-visited')){document.getElementById('fvOverlay').style.display='flex';} } catch(_){}
-const qp=new URLSearchParams(location.search);
 if(qp.get('new')==='1'){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}}}
 </script>
 </body>
