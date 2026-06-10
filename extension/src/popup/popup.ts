@@ -1,0 +1,69 @@
+// popup.ts — status display and enrollment form.
+
+import type { GetStatusResponse } from '../shared/types.js';
+
+const $ = (id: string) => document.getElementById(id)!;
+
+async function render(): Promise<void> {
+  const resp: GetStatusResponse = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
+
+  if (resp.enrolled) {
+    $('status-view').style.display = 'block';
+    $('enroll-view').style.display = 'none';
+    $('status-badge').innerHTML = '<span class="badge ok">Connected</span>';
+    $('last-sync').textContent = resp.last_sync
+      ? new Date(resp.last_sync).toLocaleTimeString()
+      : '—';
+    $('bundle-version').textContent = resp.version;
+  } else {
+    $('status-view').style.display = 'block';
+    $('enroll-view').style.display = 'block';
+    $('status-badge').innerHTML = '<span class="badge off">Not enrolled</span>';
+  }
+}
+
+$('btn-enroll').addEventListener('click', async () => {
+  const gwURL = ($('gw-url') as HTMLInputElement).value.trim().replace(/\/+$/, '');
+  const appID = ($('app-id') as HTMLInputElement).value.trim();
+  const errEl = $('error-msg');
+  errEl.style.display = 'none';
+
+  if (!gwURL || !appID) {
+    errEl.textContent = 'Both fields are required.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  try {
+    // Import enroll dynamically to avoid bundling background code into popup.
+    const resp = await fetch(`${gwURL}/api/client/enroll`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        app_id: appID,
+        device: { hostname: 'browser-extension', os: navigator.userAgent },
+      }),
+    });
+
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
+      throw new Error(body.error || `HTTP ${resp.status}`);
+    }
+
+    const data = await resp.json();
+    await chrome.storage.session.set({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      tenant_id: data.tenant_id,
+      app_id: appID,
+    });
+    await chrome.storage.local.set({ gateway_url: gwURL });
+
+    render();
+  } catch (err) {
+    errEl.textContent = `Enrollment failed: ${(err as Error).message}`;
+    errEl.style.display = 'block';
+  }
+});
+
+render();

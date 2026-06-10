@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=360">
+  <title>WCF Sensor</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 320px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #1e1e2e;
+      color: #cdd6f4;
+      padding: 20px;
+      font-size: 13px;
+    }
+    h1 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+    .status-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #313244; }
+    .status-row:last-child { border-bottom: none; }
+    .label { color: #a6adc8; }
+    .value { font-weight: 500; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+    .badge.ok { background: #a6e3a1; color: #1e1e2e; }
+    .badge.warn { background: #fab387; color: #1e1e2e; }
+    .badge.off { background: #585b70; color: #cdd6f4; }
+    .enroll-form { margin-top: 16px; }
+    .enroll-form input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #585b70;
+      border-radius: 6px;
+      background: #313244;
+      color: #cdd6f4;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .enroll-form button {
+      width: 100%;
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      background: #89b4fa;
+      color: #1e1e2e;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .enroll-form button:hover { background: #74c7ec; }
+    #error-msg { color: #f38ba8; font-size: 12px; margin-top: 8px; display: none; }
+  </style>
+</head>
+<body>
+  <h1>WCF Sensor</h1>
+  <div id="status-view">
+    <div class="status-row">
+      <span class="label">Status</span>
+      <span class="value" id="status-badge"></span>
+    </div>
+    <div class="status-row">
+      <span class="label">Last sync</span>
+      <span class="value" id="last-sync">—</span>
+    </div>
+    <div class="status-row">
+      <span class="label">Bundle</span>
+      <span class="value" id="bundle-version">—</span>
+    </div>
+  </div>
+  <div id="enroll-view" class="enroll-form" style="display:none;">
+    <input type="url" id="gw-url" placeholder="Gateway URL (e.g. https://gw.example.com)">
+    <input type="text" id="app-id" placeholder="App ID">
+    <button id="btn-enroll">Enroll</button>
+    <div id="error-msg"></div>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -171,6 +171,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/get-started", s.handleGetStarted)
 	mux.HandleFunc("/downloads/wcf-client.msi", s.handleMSIDownload)
 	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
+	mux.HandleFunc("/downloads/wcf-sensor-chrome.zip", s.handleExtensionDownload)
 	mux.HandleFunc("/api/auth/config", s.handleAuthConfig)
 	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("/api/auth/password-reset", s.handleAuthPasswordReset)
@@ -205,6 +206,9 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	// Enforcement policy endpoints.
 	mux.HandleFunc("/api/admin/policies", s.handleAdminPolicies)
 	mux.HandleFunc("/api/client/policies", s.handleClientPolicies)
+	// Browser sensor endpoints.
+	mux.HandleFunc("/v1/sensor/bundle", s.handleSensorBundle)
+	mux.HandleFunc("/v1/sensor/events", s.handleSensorEvents)
 	// Compliance dashboard routes (nil-safe: only mounted when DB is available).
 	if rt.dashHandler != nil {
 		rt.dashHandler.RegisterRoutes(mux)
@@ -391,6 +395,10 @@ func (s *demoServer) handleMacOSDownload(w http.ResponseWriter, r *http.Request)
 
 func (s *demoServer) handleMSIDownload(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, wcfDownloadBase()+"/wcf-client-windows-amd64.msi", http.StatusFound)
+}
+
+func (s *demoServer) handleExtensionDownload(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, wcfDownloadBase()+"/wcf-sensor-chrome.zip", http.StatusFound)
 }
 
 func (s *demoServer) handleOnboarding(w http.ResponseWriter, r *http.Request) {

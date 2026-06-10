@@ -167,6 +167,29 @@ func (s *OrgTokenSigner) Sign(sub, tenantID string, roles []string) (string, err
 	return tok.SignedString(s.priv)
 }
 
+// SignPayload signs arbitrary bytes with the Ed25519 private key.
+func (s *OrgTokenSigner) SignPayload(data []byte) []byte {
+	return ed25519.Sign(s.priv, data)
+}
+
+// VerifyJWT parses and verifies a JWT signed by this signer.
+func (s *OrgTokenSigner) VerifyJWT(raw string) (jwtv5.MapClaims, error) {
+	tok, err := jwtv5.Parse(raw, func(t *jwtv5.Token) (any, error) {
+		if _, ok := t.Method.(*jwtv5.SigningMethodEd25519); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
+		}
+		return s.pub, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	claims, ok := tok.Claims.(jwtv5.MapClaims)
+	if !ok || !tok.Valid {
+		return nil, errors.New("invalid token")
+	}
+	return claims, nil
+}
+
 // JWKS returns the public key in JWK Set format for verification.
 func (s *OrgTokenSigner) JWKS() map[string]any {
 	pubB64 := base64.RawURLEncoding.EncodeToString(s.pub)
