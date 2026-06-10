@@ -2170,8 +2170,8 @@ async function renderDevices() {
           <td>${esc(d.email||d.username)}</td>
           <td><select onchange="assignDeviceRole('${esc(did)}',this.value)" style="font-size:11px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-1);color:var(--text-1);">${opts}</select></td>
           <td>${esc(d.os||'—')} ${esc(d.os_version||'')}</td>
-          <td>${fmtTime(d.enrolled_at)}</td>
-          <td>${fmtTime(d.last_seen_at)}</td>
+          <td>${fmtTimeAgo(d.enrolled_at)}</td>
+          <td>${fmtTimeAgo(d.last_seen_at)}</td>
           <td>${d.total_requests}</td>
           <td>${fmtNum(d.total_tokens_in)}</td>
           <td>${fmtNum(d.total_tokens_out)}</td>
@@ -2190,7 +2190,7 @@ async function assignDeviceRole(deviceId, role) {
   } catch(e) { alert('Error: '+e.message); }
 }
 
-function fmtTime(iso) {
+function fmtTimeAgo(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   const now = new Date();
