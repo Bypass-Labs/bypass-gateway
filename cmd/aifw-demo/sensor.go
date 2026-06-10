@@ -22,11 +22,11 @@ import (
 // sensorBundleResp is returned by GET /v1/sensor/bundle.
 type sensorBundleResp struct {
 	Version    string           `json:"version"`
-	Rules      string           `json:"rules"`      // base64-encoded starter.yaml
+	Rules      string           `json:"rules"` // base64-encoded starter.yaml
 	Roles      []sensorRoleDTO  `json:"roles"`
 	Adapters   sensorAdapters   `json:"adapters"`
 	Normalizer sensorNormalizer `json:"normalizer"`
-	Signature  string           `json:"signature"`  // base64(ed25519(sha256(payload)))
+	Signature  string           `json:"signature"` // base64(ed25519(sha256(payload)))
 }
 
 type sensorRoleDTO struct {
@@ -49,15 +49,15 @@ type sensorEventsReq struct {
 }
 
 type sensorEvent struct {
-	Type      string `json:"type"`      // "discovery" | "block" | "allow"
-	Domain    string `json:"domain"`
-	Timestamp string `json:"timestamp"` // RFC3339
-	Tenant    string `json:"tenant"`
-	UserEmail string `json:"user_email,omitempty"`
-	Role      string `json:"role,omitempty"`
+	Type      string   `json:"type"` // "discovery" | "block" | "allow"
+	Domain    string   `json:"domain"`
+	Timestamp string   `json:"timestamp"` // RFC3339
+	Tenant    string   `json:"tenant"`
+	UserEmail string   `json:"user_email,omitempty"`
+	Role      string   `json:"role,omitempty"`
 	RuleIDs   []string `json:"rule_ids,omitempty"`
-	Verdict   string `json:"verdict,omitempty"` // "allow" | "block"
-	Model     string `json:"model,omitempty"`
+	Verdict   string   `json:"verdict,omitempty"` // "allow" | "block"
+	Model     string   `json:"model,omitempty"`
 }
 
 // ---------- hardcoded AI domain list ----------
