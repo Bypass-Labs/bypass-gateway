@@ -43,6 +43,7 @@ coverage.html
 *.sqlite
 *.png
 !cmd/aifw-demo/webdemo/test/**/*.png
+!extension/icons/*.png
 node_modules/
 playwright-report/
 test-results/
