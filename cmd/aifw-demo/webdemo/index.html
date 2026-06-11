@@ -117,11 +117,13 @@
   .compliance-row { display: flex; gap: 8px; flex-wrap: wrap; }
   .compliance-pill { font-size: var(--text-caption); padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--ink-secondary); font-family: var(--font-mono); }
 
-  /* Integrations */
-  .integ-groups { display: flex; flex-wrap: wrap; gap: 12px 32px; }
-  .integ-group { display: flex; align-items: baseline; gap: 8px; font-size: 0.9375rem; color: var(--ink-secondary); }
-  .integ-group-label { font-weight: 600; color: var(--ink); white-space: nowrap; }
-  .integ-dot { color: var(--ink-tertiary); margin: 0 2px; }
+  /* Integrations logo grid */
+  .integ-section { display: flex; flex-direction: column; gap: 1.5rem; }
+  .integ-cat-label { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; color: var(--ink-tertiary); text-align: center; margin: 0; }
+  .logo-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .logo-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 16px; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius); min-width: 88px; }
+  .logo-tile svg { width: 28px; height: 28px; color: var(--ink-secondary); }
+  .logo-tile span { font-size: 11px; color: var(--ink-tertiary); white-space: nowrap; }
 
   /* Split layout */
   .split { display: grid; grid-template-columns: 5fr 7fr; gap: 3rem; align-items: center; }
@@ -320,32 +322,36 @@
     </div>
   </section>
 
-  <!-- Three workloads -->
-  <section id="workloads" class="section section--band">
+  <!-- Journey: Visibility → Control → Improvement -->
+  <section id="journey" class="section section--band">
     <div class="container">
-      <p class="eyebrow" data-i18n="uc.eyebrow">Three AI workloads, one gateway</p>
-      <h2 data-i18n="uc.h">Protect every way your organization uses AI</h2>
-      <p class="lede" data-i18n="uc.lede">Whether your employees use AI tools, your products integrate AI services, or your agents operate autonomously &mdash; WCF gives you unified security, visibility, and control.</p>
+      <p class="eyebrow" data-i18n="journey.eyebrow">HOW IT WORKS</p>
+      <h2 data-i18n="journey.h">Visibility. Control. Improvement.</h2>
+      <p class="lede" data-i18n="journey.lede">A clear path from &ldquo;we don&rsquo;t know what AI our teams use&rdquo; to &ldquo;AI is our competitive advantage.&rdquo;</p>
       <div class="card-grid card-grid--3">
         <div class="card">
-          <span class="pill allow" data-i18n="uc.1.tag">WORKFORCE AI</span>
-          <h3 data-i18n="uc.1.t">See and control how your employees use AI tools</h3>
-          <p data-i18n="uc.1.card">Full visibility into who uses which AI models &mdash; with DLP, shadow AI discovery, and team-level policies enforced before data leaves your perimeter.</p>
-          <a class="link-arrow" href="/platform#workforce-ai" data-i18n="uc.1.more">Learn more &rarr;</a>
+          <span class="pill neutral" data-i18n="journey.1.tag">STEP 1</span>
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><path d="M12 5v2M12 17v2"/></svg>
+          <h3 data-i18n="journey.1.t">See everything</h3>
+          <p data-i18n="journey.1.p">Shadow AI discovery, usage analytics, who uses which model, when, and why. Full visibility before you write a single policy.</p>
+          <a class="link-arrow" href="/platform" data-i18n="journey.1.more">Explore visibility &rarr;</a>
         </div>
         <div class="card">
-          <span class="pill block" data-i18n="uc.2.tag">CONSUMER AI</span>
-          <h3 data-i18n="uc.2.t">Secure your customer-facing AI features</h3>
-          <p data-i18n="uc.2.card">Prompt injection defense, output safety enforcement, and rate limiting &mdash; blocking adversarial inputs before they reach the model.</p>
-          <a class="link-arrow" href="/platform#consumer-ai" data-i18n="uc.2.more">Learn more &rarr;</a>
+          <span class="pill allow" data-i18n="journey.2.tag">STEP 2</span>
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          <h3 data-i18n="journey.2.t">Enforce policy</h3>
+          <p data-i18n="journey.2.p">DLP rules, prompt injection defense, RBAC access controls, topic restrictions. Graduated enforcement: coach first, then block.</p>
+          <a class="link-arrow" href="/security" data-i18n="journey.2.more">See security controls &rarr;</a>
         </div>
         <div class="card">
-          <span class="pill escalate" data-i18n="uc.3.tag">AGENTIC SECURITY</span>
-          <h3 data-i18n="uc.3.t">Govern your autonomous AI agents</h3>
-          <p data-i18n="uc.3.card">Monitor agent-to-agent interactions, enforce capability boundaries via OPA/Rego, and create a hash-chained decision audit trail.</p>
-          <a class="link-arrow" href="/platform#agentic-ai" data-i18n="uc.3.more">Learn more &rarr;</a>
+          <span class="pill escalate" data-i18n="journey.3.tag">STEP 3</span>
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          <h3 data-i18n="journey.3.t">Get value back</h3>
+          <p data-i18n="journey.3.p">Build your own models from cleaned data, cut API costs 10&ndash;100&times;, boost team productivity, and automate compliance reporting.</p>
+          <a class="link-arrow" href="/productivity" data-i18n="journey.3.more">See productivity gains &rarr;</a>
         </div>
       </div>
+      <p style="font-size:var(--text-caption);color:var(--ink-tertiary);margin:2rem 0 0;text-align:center;"><a class="link-arrow" href="/platform" data-i18n="journey.workloads">All three workloads: workforce, consumer, agentic &rarr;</a></p>
     </div>
   </section>
 
@@ -388,18 +394,33 @@
       <p class="eyebrow" data-i18n="integ.eyebrow">Integrations</p>
       <h2 data-i18n="integ.h">Works with your existing stack</h2>
       <p class="lede" data-i18n="integ.lede">Drop-in compatible with any OpenAI-compatible SDK. Connect your identity provider. Route to any model. WCF integrates in minutes, not weeks.</p>
-      <div class="integ-groups">
-        <div class="integ-group">
-          <span class="integ-group-label" data-i18n="integ.g.models">Models:</span>
-          <span>OpenAI <span class="integ-dot">&middot;</span> Anthropic <span class="integ-dot">&middot;</span> Llama <span class="integ-dot">&middot;</span> Mistral</span>
+      <div class="integ-section">
+        <p class="integ-cat-label" data-i18n="integ.g.models">Models</p>
+        <div class="logo-row">
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="12" stroke="currentColor" stroke-width="1.2"/><path d="M9 14c0-2.8 2.2-5 5-5s5 2.2 5 5-2.2 5-5 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="14" cy="14" r="2" fill="currentColor"/></svg><span>OpenAI</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><path d="M14 4L6 8v5c0 5.5 3.4 10.3 8 12 4.6-1.7 8-6.5 8-12V8l-8-4z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 14h8M14 10v8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg><span>Anthropic</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><path d="M6 14c0-4.4 3.6-8 8-8s8 3.6 8 8-3.6 8-8 8-8-3.6-8-8z" stroke="currentColor" stroke-width="1.2"/><path d="M10 14h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M14 6c-2.2 2-3.5 5-3.5 8s1.3 6 3.5 8c2.2-2 3.5-5 3.5-8s-1.3-6-3.5-8z" stroke="currentColor" stroke-width="1.2"/></svg><span>Meta / Llama</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><rect x="5" y="7" width="18" height="3" rx="1" fill="currentColor" opacity="0.8"/><rect x="5" y="12.5" width="14" height="3" rx="1" fill="currentColor" opacity="0.55"/><rect x="5" y="18" width="10" height="3" rx="1" fill="currentColor" opacity="0.35"/></svg><span>Mistral</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><path d="M14 5l2.5 4.5L22 11l-4 3.5 1 5.5-5-3-5 3 1-5.5L6 11l5.5-1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg><span>Gemini</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.2"/><path d="M8 12c2 3 4 4 6 4s4-1 6-4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M8 16c2-3 4-4 6-4s4 1 6 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg><span>Cohere</span></div>
         </div>
-        <div class="integ-group">
-          <span class="integ-group-label" data-i18n="integ.g.identity">Identity:</span>
-          <span>Okta <span class="integ-dot">&middot;</span> Entra ID <span class="integ-dot">&middot;</span> Google</span>
+        <p class="integ-cat-label" data-i18n="integ.g.identity">Identity</p>
+        <div class="logo-row">
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.2"/><circle cx="14" cy="14" r="4" stroke="currentColor" stroke-width="1.2"/><circle cx="14" cy="14" r="1" fill="currentColor"/></svg><span>Okta</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><rect x="5" y="5" width="8" height="8" rx="1" fill="currentColor" opacity="0.7"/><rect x="15" y="5" width="8" height="8" rx="1" fill="currentColor" opacity="0.55"/><rect x="5" y="15" width="8" height="8" rx="1" fill="currentColor" opacity="0.4"/><rect x="15" y="15" width="8" height="8" rx="1" fill="currentColor" opacity="0.25"/></svg><span>Entra ID</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.2"/><path d="M14 8v4l3 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Google</span></div>
         </div>
-        <div class="integ-group">
-          <span class="integ-group-label" data-i18n="integ.g.infra">Infra:</span>
-          <span>PostgreSQL <span class="integ-dot">&middot;</span> Kubernetes <span class="integ-dot">&middot;</span> Docker</span>
+        <p class="integ-cat-label" data-i18n="integ.g.infra">Infra</p>
+        <div class="logo-row">
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><ellipse cx="14" cy="14" rx="10" ry="5" stroke="currentColor" stroke-width="1.2"/><path d="M4 14v4c0 2.8 4.5 5 10 5s10-2.2 10-5v-4" stroke="currentColor" stroke-width="1.2"/><path d="M4 10v4c0 2.8 4.5 5 10 5s10-2.2 10-5v-4" stroke="currentColor" stroke-width="1.2"/></svg><span>PostgreSQL</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.2"/><path d="M14 4v20M4 14h20M7.5 7.5l13 13M20.5 7.5l-13 13" stroke="currentColor" stroke-width="0.8" opacity="0.5"/><circle cx="14" cy="14" r="3.5" stroke="currentColor" stroke-width="1.2"/></svg><span>Kubernetes</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><path d="M4 17c0-3 2-5 4-5 1-3 4-5 7-5 4 0 7 3 7.5 6 2 .5 3.5 2.3 3.5 4.5 0 2.5-2 4.5-4.5 4.5H8c-2.8 0-4-2-4-5z" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="18" width="2.5" height="2" rx="0.5" fill="currentColor" opacity="0.5"/><rect x="13" y="18" width="2.5" height="2" rx="0.5" fill="currentColor" opacity="0.5"/><rect x="17" y="18" width="2.5" height="2" rx="0.5" fill="currentColor" opacity="0.5"/></svg><span>Docker</span></div>
+        </div>
+        <p class="integ-cat-label" data-i18n="integ.g.saas">SaaS</p>
+        <div class="logo-row">
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><rect x="5" y="5" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.6"/><rect x="16" y="5" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.6"/><rect x="5" y="16" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.6"/><circle cx="19.5" cy="19.5" r="4" fill="currentColor" opacity="0.4"/></svg><span>Slack</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><rect x="4" y="6" width="20" height="16" rx="2" stroke="currentColor" stroke-width="1.2"/><path d="M4 10h20" stroke="currentColor" stroke-width="1.2"/><path d="M10 10v12" stroke="currentColor" stroke-width="0.8" opacity="0.4"/></svg><span>Microsoft 365</span></div>
+          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><path d="M5 16c0-3 2.2-5 5-5h1c1-3.5 4-6 7.5-6C22 5 25 8 25 12c0 .5 0 1-.1 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M3 18c0-2 1.5-3.5 3.5-3.5h15c2 0 3.5 1.5 3.5 3.5s-1.5 3.5-3.5 3.5h-15C4.5 21.5 3 20 3 18z" stroke="currentColor" stroke-width="1.2"/></svg><span>Salesforce</span></div>
         </div>
       </div>
       <p style="font-size:var(--text-caption);color:var(--ink-tertiary);margin:1.5rem 0 0;text-align:center;" data-i18n="integ.mdm">Managed install via Intune / Jamf / Google Workspace admin console &middot; GPO for the Endpoint Client</p>
@@ -420,27 +441,36 @@
           <div class="exhibit__bar"><span class="exhibit__title" data-i18n="byom.bar">model pipeline</span></div>
           <div class="exhibit__body" style="padding:28px 24px;">
             <svg viewBox="0 0 520 120" preserveAspectRatio="xMidYMid meet" role="img" aria-label="BYOM pipeline: collect, distill, deploy">
-              <!-- Phase 1: Collect -->
+              <!-- Phase 1: Collect — stacked documents -->
               <rect x="0" y="10" width="148" height="100" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
-              <circle cx="74" cy="44" r="16" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity="0.7"/>
-              <path d="M66 44h16M74 36v16" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+              <rect x="58" y="30" width="18" height="24" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.2" opacity="0.35"/>
+              <rect x="64" y="34" width="18" height="24" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.2" opacity="0.55"/>
+              <rect x="70" y="38" width="18" height="24" rx="2" fill="#161B22" stroke="var(--accent)" stroke-width="1.2" opacity="0.8"/>
+              <path d="M74 45h10M74 49h7" stroke="var(--accent)" stroke-width="0.8" stroke-linecap="round" opacity="0.5"/>
               <text x="74" y="80" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500">Collect</text>
               <text x="74" y="95" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)">opt-in only</text>
               <!-- Arrow 1 -->
               <path d="M158 60 L176 60" stroke="var(--exhibit-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
-              <!-- Phase 2: Distill -->
+              <!-- Phase 2: Distill — flask/beaker -->
               <rect x="186" y="10" width="148" height="100" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
-              <path d="M252 32 L240 52 L264 52 Z" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round" opacity="0.7"/>
-              <circle cx="252" cy="46" r="4" fill="var(--accent)" opacity="0.5"/>
+              <path d="M252 28v8l10 18h-20l10-18v-8" fill="none" stroke="var(--accent)" stroke-width="1.2" stroke-linejoin="round" opacity="0.8"/>
+              <path d="M248 28h8" stroke="var(--accent)" stroke-width="1.2" stroke-linecap="round" opacity="0.8"/>
+              <path d="M244 50h16" stroke="var(--accent)" stroke-width="0.8" stroke-linecap="round" opacity="0.4"/>
+              <circle cx="250" cy="48" r="1.5" fill="var(--accent)" opacity="0.4"/>
+              <circle cx="255" cy="45" r="1" fill="var(--accent)" opacity="0.3"/>
               <text x="260" y="80" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500">Distill</text>
               <text x="260" y="95" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)">LoRA fine-tune</text>
               <!-- Arrow 2 -->
               <path d="M344 60 L362 60" stroke="var(--exhibit-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
-              <!-- Phase 3: Deploy -->
+              <!-- Phase 3: Deploy — server rack -->
               <rect x="372" y="10" width="148" height="100" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
-              <rect x="430" y="32" width="24" height="18" rx="3" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity="0.7"/>
-              <line x1="438" y1="50" x2="438" y2="56" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
-              <line x1="448" y1="50" x2="448" y2="56" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+              <rect x="428" y="28" width="36" height="10" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.0" opacity="0.7"/>
+              <rect x="428" y="40" width="36" height="10" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.0" opacity="0.7"/>
+              <rect x="428" y="52" width="36" height="10" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.0" opacity="0.7"/>
+              <circle cx="433" cy="33" r="1.5" fill="var(--accent)" opacity="0.6"/>
+              <circle cx="433" cy="45" r="1.5" fill="var(--accent)" opacity="0.6"/>
+              <circle cx="433" cy="57" r="1.5" fill="var(--accent)" opacity="0.6"/>
+              <path d="M439 33h8M439 45h8M439 57h8" stroke="var(--accent)" stroke-width="0.8" stroke-linecap="round" opacity="0.35"/>
               <text x="446" y="80" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500">Deploy</text>
               <text x="446" y="95" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)">your infra</text>
             </svg>
@@ -474,6 +504,8 @@
       <h4 data-i18n="foot.col.product">Product</h4>
       <a href="/platform" data-i18n="foot.platform">Platform</a>
       <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
+      <a href="/productivity" data-i18n="foot.productivity">Productivity</a>
+      <a href="/cost-savings" data-i18n="foot.costsavings">Cost savings</a>
     </div>
     <div class="footer-col">
       <h4 data-i18n="foot.col.resources">Resources</h4>
@@ -494,7 +526,7 @@
 const i18n = {
   en: {
     'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
-    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
+    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.productivity': 'Productivity', 'foot.costsavings': 'Cost savings', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
     'hero.eyebrow': 'AI security gateway &middot; self-host or cloud',
     'hero.title': 'Know exactly what AI does with <em>your data.</em>',
     'hero.sub': 'WebCook Gateway sits between your people and every LLM &mdash; inspecting, enforcing policy, and building a cryptographic audit trail. Self-host it, air-gap it, own it.',
@@ -510,18 +542,19 @@ const i18n = {
     'diag.wcf.1': 'Authenticate \u00B7 Authorize', 'diag.wcf.2': 'Detect \u00B7 Normalize', 'diag.wcf.3': 'Audit \u00B7 Stream',
     'diag.llms': 'LLM Providers',
     'diag.lbl.1': 'Your applications', 'diag.lbl.2': 'One gateway, all controls', 'diag.lbl.3': 'Any LLM provider',
-    'uc.eyebrow': 'Three AI workloads, one gateway',
-    'uc.h': 'Protect every way your organization uses AI',
-    'uc.lede': 'Whether your employees use AI tools, your products integrate AI services, or your agents operate autonomously &mdash; WCF gives you unified security, visibility, and control.',
-    'uc.1.tag': 'WORKFORCE AI', 'uc.1.t': 'See and control how your employees use AI tools',
-    'uc.1.card': 'Full visibility into who uses which AI models &mdash; with DLP, shadow AI discovery, and team-level policies enforced before data leaves your perimeter.',
-    'uc.1.more': 'Learn more &rarr;',
-    'uc.2.tag': 'CONSUMER AI', 'uc.2.t': 'Secure your customer-facing AI features',
-    'uc.2.card': 'Prompt injection defense, output safety enforcement, and rate limiting &mdash; blocking adversarial inputs before they reach the model.',
-    'uc.2.more': 'Learn more &rarr;',
-    'uc.3.tag': 'AGENTIC SECURITY', 'uc.3.t': 'Govern your autonomous AI agents',
-    'uc.3.card': 'Monitor agent-to-agent interactions, enforce capability boundaries via OPA/Rego, and create a hash-chained decision audit trail.',
-    'uc.3.more': 'Learn more &rarr;',
+    'journey.eyebrow': 'HOW IT WORKS',
+    'journey.h': 'Visibility. Control. Improvement.',
+    'journey.lede': 'A clear path from \u201Cwe don\u2019t know what AI our teams use\u201D to \u201CAI is our competitive advantage.\u201D',
+    'journey.1.tag': 'STEP 1', 'journey.1.t': 'See everything',
+    'journey.1.p': 'Shadow AI discovery, usage analytics, who uses which model, when, and why. Full visibility before you write a single policy.',
+    'journey.1.more': 'Explore visibility &rarr;',
+    'journey.2.tag': 'STEP 2', 'journey.2.t': 'Enforce policy',
+    'journey.2.p': 'DLP rules, prompt injection defense, RBAC access controls, topic restrictions. Graduated enforcement: coach first, then block.',
+    'journey.2.more': 'See security controls &rarr;',
+    'journey.3.tag': 'STEP 3', 'journey.3.t': 'Get value back',
+    'journey.3.p': 'Build your own models from cleaned data, cut API costs 10\u2013100\u00D7, boost team productivity, and automate compliance reporting.',
+    'journey.3.more': 'See productivity gains &rarr;',
+    'journey.workloads': 'All three workloads: workforce, consumer, agentic &rarr;',
     'cov.eyebrow': 'COVERAGE', 'cov.h': 'Four surfaces, one pipeline',
     'cov.lede': 'Every AI interaction feeds the same detection pipeline and audit chain.',
     'cov.s1.t': 'Browser Sensor', 'cov.s1.short': 'Shadow AI discovery in-browser',
@@ -532,7 +565,7 @@ const i18n = {
     'cov.more': 'See how it works &rarr;',
     'integ.eyebrow': 'Integrations', 'integ.h': 'Works with your existing stack',
     'integ.lede': 'Drop-in compatible with any OpenAI-compatible SDK. Connect your identity provider. Route to any model. WCF integrates in minutes, not weeks.',
-    'integ.g.models': 'Models:', 'integ.g.identity': 'Identity:', 'integ.g.infra': 'Infra:',
+    'integ.g.models': 'Models', 'integ.g.identity': 'Identity', 'integ.g.infra': 'Infra', 'integ.g.saas': 'SaaS',
     'integ.mdm': 'Managed install via Intune / Jamf / Google Workspace admin console &middot; GPO for the Endpoint Client',
     'byom.eyebrow': 'BEYOND SECURITY',
     'byom.h': 'Your AI usage can become your AI advantage',
@@ -546,7 +579,7 @@ const i18n = {
   },
   ru: {
     'nav.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'nav.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c', 'nav.signin': '\u0412\u043e\u0439\u0442\u0438', 'nav.viewdemo': '\u0414\u0435\u043c\u043e', 'nav.getstarted': '\u041d\u0430\u0447\u0430\u0442\u044c',
-    'foot.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'foot.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c', 'foot.demo': '\u0414\u0435\u043c\u043e', 'foot.getstarted': '\u041d\u0430\u0447\u0430\u0442\u044c',
+    'foot.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'foot.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c', 'foot.productivity': '\u041f\u0440\u043e\u0434\u0443\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u044c', 'foot.costsavings': '\u042d\u043a\u043e\u043d\u043e\u043c\u0438\u044f', 'foot.demo': '\u0414\u0435\u043c\u043e', 'foot.getstarted': '\u041d\u0430\u0447\u0430\u0442\u044c',
     'hero.eyebrow': 'AI-\u0448\u043b\u044e\u0437 \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438 &middot; on-premise \u0438\u043b\u0438 \u043e\u0431\u043b\u0430\u043a\u043e',
     'hero.title': '\u0422\u043e\u0447\u043d\u043e \u0437\u043d\u0430\u0439\u0442\u0435, \u0447\u0442\u043e \u0418\u0418 \u0434\u0435\u043b\u0430\u0435\u0442 \u0441 <em>\u0432\u0430\u0448\u0438\u043c\u0438 \u0434\u0430\u043d\u043d\u044b\u043c\u0438.</em>',
     'hero.sub': 'WebCook Gateway \u0441\u0442\u043e\u0438\u0442 \u043c\u0435\u0436\u0434\u0443 \u0432\u0430\u0448\u0438\u043c\u0438 \u043b\u044e\u0434\u044c\u043c\u0438 \u0438 \u043a\u0430\u0436\u0434\u043e\u0439 LLM &mdash; \u0438\u043d\u0441\u043f\u0435\u043a\u0442\u0438\u0440\u0443\u0435\u0442, \u043f\u0440\u0438\u043c\u0435\u043d\u044f\u0435\u0442 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0438 \u0438 \u0441\u0442\u0440\u043e\u0438\u0442 \u043a\u0440\u0438\u043f\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0447\u0435\u0441\u043a\u0443\u044e \u0446\u0435\u043f\u043e\u0447\u043a\u0443 \u0430\u0443\u0434\u0438\u0442\u0430. \u0420\u0430\u0437\u0432\u0435\u0440\u043d\u0438\u0442\u0435 \u0443 \u0441\u0435\u0431\u044f, \u0432 air-gap, \u0432\u043b\u0430\u0434\u0435\u0439\u0442\u0435 \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e.',
@@ -562,18 +595,19 @@ const i18n = {
     'diag.wcf.1': '\u0410\u0443\u0442\u0435\u043d\u0442\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044f \u00B7 \u0410\u0432\u0442\u043e\u0440\u0438\u0437\u0430\u0446\u0438\u044f', 'diag.wcf.2': '\u0414\u0435\u0442\u0435\u043a\u0446\u0438\u044f \u00B7 \u041d\u043e\u0440\u043c\u0430\u043b\u0438\u0437\u0430\u0446\u0438\u044f', 'diag.wcf.3': '\u0410\u0443\u0434\u0438\u0442 \u00B7 \u0421\u0442\u0440\u0438\u043c\u0438\u043d\u0433',
     'diag.llms': 'LLM-\u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u044b',
     'diag.lbl.1': '\u0412\u0430\u0448\u0438 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f', 'diag.lbl.2': '\u041e\u0434\u0438\u043d \u0448\u043b\u044e\u0437, \u0432\u0441\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u0430', 'diag.lbl.3': '\u041b\u044e\u0431\u043e\u0439 LLM-\u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440',
-    'uc.eyebrow': '\u0422\u0440\u0438 \u0442\u0438\u043f\u0430 \u0418\u0418-\u043d\u0430\u0433\u0440\u0443\u0437\u043e\u043a, \u043e\u0434\u0438\u043d \u0448\u043b\u044e\u0437',
-    'uc.h': '\u0417\u0430\u0449\u0438\u0442\u0438\u0442\u0435 \u043a\u0430\u0436\u0434\u044b\u0439 \u0441\u043f\u043e\u0441\u043e\u0431 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d\u0438\u044f \u0418\u0418 \u0432 \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0446\u0438\u0438',
-    'uc.lede': '\u0421\u043e\u0442\u0440\u0443\u0434\u043d\u0438\u043a\u0438 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u044e\u0442 \u0418\u0418-\u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b, \u043f\u0440\u043e\u0434\u0443\u043a\u0442\u044b \u0438\u043d\u0442\u0435\u0433\u0440\u0438\u0440\u0443\u044e\u0442 \u0418\u0418-\u0441\u0435\u0440\u0432\u0438\u0441\u044b, \u0430\u0433\u0435\u043d\u0442\u044b \u0440\u0430\u0431\u043e\u0442\u0430\u044e\u0442 \u0430\u0432\u0442\u043e\u043d\u043e\u043c\u043d\u043e &mdash; WCF \u0434\u0430\u0451\u0442 \u0435\u0434\u0438\u043d\u0443\u044e \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c, \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c \u0438 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c.',
-    'uc.1.tag': '\u0420\u0410\u0411\u041e\u0427\u0418\u0415 \u0418\u041d\u0421\u0422\u0420\u0423\u041c\u0415\u041d\u0422\u042b', 'uc.1.t': '\u0412\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c \u0438 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c \u0418\u0418-\u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u043e\u0432 \u0441\u043e\u0442\u0440\u0443\u0434\u043d\u0438\u043a\u043e\u0432',
-    'uc.1.card': '\u041f\u043e\u043b\u043d\u0430\u044f \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c: \u043a\u0442\u043e \u043a\u0430\u043a\u0438\u0435 \u0418\u0418-\u043c\u043e\u0434\u0435\u043b\u0438 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u0442 &mdash; \u0441 DLP, \u043e\u0431\u043d\u0430\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c \u0442\u0435\u043d\u0435\u0432\u043e\u0433\u043e \u0418\u0418 \u0438 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0430\u043c\u0438 \u043f\u043e \u043a\u043e\u043c\u0430\u043d\u0434\u0430\u043c \u0434\u043e \u0443\u0442\u0435\u0447\u043a\u0438 \u0434\u0430\u043d\u043d\u044b\u0445 \u0437\u0430 \u043f\u0435\u0440\u0438\u043c\u0435\u0442\u0440.',
-    'uc.1.more': '\u041f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435 &rarr;',
-    'uc.2.tag': '\u041a\u041b\u0418\u0415\u041d\u0422\u0421\u041a\u0418\u0419 \u0418\u0418', 'uc.2.t': '\u0417\u0430\u0449\u0438\u0442\u0438\u0442\u0435 \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0435 \u0418\u0418-\u0444\u0443\u043d\u043a\u0446\u0438\u0438',
-    'uc.2.card': '\u0417\u0430\u0449\u0438\u0442\u0430 \u043e\u0442 \u043f\u0440\u043e\u043c\u043f\u0442-\u0438\u043d\u044a\u0435\u043a\u0446\u0438\u0439, \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c \u0432\u044b\u0445\u043e\u0434\u043d\u044b\u0445 \u0434\u0430\u043d\u043d\u044b\u0445 \u0438 \u043b\u0438\u043c\u0438\u0442\u044b &mdash; \u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u043a\u0430 \u0432\u0440\u0430\u0436\u0434\u0435\u0431\u043d\u044b\u0445 \u0432\u0432\u043e\u0434\u043e\u0432 \u0434\u043e \u043c\u043e\u0434\u0435\u043b\u0438.',
-    'uc.2.more': '\u041f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435 &rarr;',
-    'uc.3.tag': '\u0410\u0413\u0415\u041d\u0422\u041d\u0410\u042f \u0411\u0415\u0417\u041e\u041f\u0410\u0421\u041d\u041e\u0421\u0422\u042c', 'uc.3.t': '\u0423\u043f\u0440\u0430\u0432\u043b\u044f\u0439\u0442\u0435 \u0430\u0432\u0442\u043e\u043d\u043e\u043c\u043d\u044b\u043c\u0438 \u0418\u0418-\u0430\u0433\u0435\u043d\u0442\u0430\u043c\u0438',
-    'uc.3.card': '\u041c\u043e\u043d\u0438\u0442\u043e\u0440\u0438\u043d\u0433 \u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439 \u0430\u0433\u0435\u043d\u0442\u043e\u0432, \u0433\u0440\u0430\u043d\u0438\u0446\u044b \u0432\u043e\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u0435\u0439 \u0447\u0435\u0440\u0435\u0437 OPA/Rego \u0438 \u0445\u0435\u0448-\u0446\u0435\u043f\u043e\u0447\u043a\u0430 \u0430\u0443\u0434\u0438\u0442\u0430 \u0440\u0435\u0448\u0435\u043d\u0438\u0439.',
-    'uc.3.more': '\u041f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435 &rarr;',
+    'journey.eyebrow': '\u041a\u0410\u041a \u042d\u0422\u041e \u0420\u0410\u0411\u041e\u0422\u0410\u0415\u0422',
+    'journey.h': '\u0412\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c. \u041a\u043e\u043d\u0442\u0440\u043e\u043b\u044c. \u0423\u043b\u0443\u0447\u0448\u0435\u043d\u0438\u0435.',
+    'journey.lede': '\u041f\u0443\u0442\u044c \u043e\u0442 \u00AB\u043c\u044b \u043d\u0435 \u0437\u043d\u0430\u0435\u043c, \u043a\u0430\u043a\u043e\u0439 \u0418\u0418 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u044e\u0442 \u043d\u0430\u0448\u0438 \u043a\u043e\u043c\u0430\u043d\u0434\u044b\u00BB \u0434\u043e \u00AB\u0418\u0418 \u2014 \u043d\u0430\u0448\u0435 \u043a\u043e\u043d\u043a\u0443\u0440\u0435\u043d\u0442\u043d\u043e\u0435 \u043f\u0440\u0435\u0438\u043c\u0443\u0449\u0435\u0441\u0442\u0432\u043e.\u00BB',
+    'journey.1.tag': '\u0428\u0410\u0413 1', 'journey.1.t': '\u0423\u0432\u0438\u0434\u044c\u0442\u0435 \u0432\u0441\u0451',
+    'journey.1.p': '\u041e\u0431\u043d\u0430\u0440\u0443\u0436\u0435\u043d\u0438\u0435 \u0442\u0435\u043d\u0435\u0432\u043e\u0433\u043e \u0418\u0418, \u0430\u043d\u0430\u043b\u0438\u0442\u0438\u043a\u0430 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d\u0438\u044f, \u043a\u0442\u043e \u043a\u0430\u043a\u0443\u044e \u043c\u043e\u0434\u0435\u043b\u044c \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u0442. \u041f\u043e\u043b\u043d\u0430\u044f \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c \u0434\u043e \u043d\u0430\u043f\u0438\u0441\u0430\u043d\u0438\u044f \u043f\u0435\u0440\u0432\u043e\u0439 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0438.',
+    'journey.1.more': '\u041f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435 \u043e \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u0438 &rarr;',
+    'journey.2.tag': '\u0428\u0410\u0413 2', 'journey.2.t': '\u041f\u0440\u0438\u043c\u0435\u043d\u044f\u0439\u0442\u0435 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0438',
+    'journey.2.p': 'DLP-\u043f\u0440\u0430\u0432\u0438\u043b\u0430, \u0437\u0430\u0449\u0438\u0442\u0430 \u043e\u0442 \u043f\u0440\u043e\u043c\u043f\u0442-\u0438\u043d\u044a\u0435\u043a\u0446\u0438\u0439, RBAC, \u0442\u0435\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0435\u043d\u0438\u044f. \u041f\u043e\u0441\u0442\u0435\u043f\u0435\u043d\u043d\u043e\u0435 \u043f\u0440\u0438\u043c\u0435\u043d\u0435\u043d\u0438\u0435: \u0441\u043d\u0430\u0447\u0430\u043b\u0430 \u043e\u0431\u0443\u0447\u0435\u043d\u0438\u0435, \u043f\u043e\u0442\u043e\u043c \u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u043a\u0430.',
+    'journey.2.more': '\u0421\u0440\u0435\u0434\u0441\u0442\u0432\u0430 \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438 &rarr;',
+    'journey.3.tag': '\u0428\u0410\u0413 3', 'journey.3.t': '\u041f\u043e\u043b\u0443\u0447\u0438\u0442\u0435 \u043e\u0442\u0434\u0430\u0447\u0443',
+    'journey.3.p': '\u0421\u043e\u0431\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0435 \u043c\u043e\u0434\u0435\u043b\u0438 \u0438\u0437 \u043e\u0447\u0438\u0449\u0435\u043d\u043d\u044b\u0445 \u0434\u0430\u043d\u043d\u044b\u0445, \u0441\u043d\u0438\u0436\u0435\u043d\u0438\u0435 \u0437\u0430\u0442\u0440\u0430\u0442 \u043d\u0430 API \u0432 10\u2013100\u00D7, \u0440\u043e\u0441\u0442 \u043f\u0440\u043e\u0434\u0443\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438 \u0438 \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u043e\u0442\u0447\u0451\u0442\u043d\u043e\u0441\u0442\u044c.',
+    'journey.3.more': '\u041f\u0440\u043e\u0434\u0443\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u044c &rarr;',
+    'journey.workloads': '\u0412\u0441\u0435 \u0442\u0440\u0438 \u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438: \u0440\u0430\u0431\u043e\u0447\u0438\u0435 \u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b, \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0439 \u0418\u0418, \u0430\u0433\u0435\u043d\u0442\u044b &rarr;',
     'cov.eyebrow': '\u041f\u041e\u041a\u0420\u042b\u0422\u0418\u0415', 'cov.h': '\u0427\u0435\u0442\u044b\u0440\u0435 \u043f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u0438, \u043e\u0434\u0438\u043d \u043a\u043e\u043d\u0432\u0435\u0439\u0435\u0440',
     'cov.lede': '\u041a\u0430\u0436\u0434\u043e\u0435 \u0418\u0418-\u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u0442 \u043e\u0434\u0438\u043d \u043a\u043e\u043d\u0432\u0435\u0439\u0435\u0440 \u0434\u0435\u0442\u0435\u043a\u0446\u0438\u0438 \u0438 \u0430\u0443\u0434\u0438\u0442-\u0446\u0435\u043f\u043e\u0447\u043a\u0443.',
     'cov.s1.t': '\u0411\u0440\u0430\u0443\u0437\u0435\u0440\u043d\u044b\u0439 \u0441\u0435\u043d\u0441\u043e\u0440', 'cov.s1.short': '\u041e\u0431\u043d\u0430\u0440\u0443\u0436\u0435\u043d\u0438\u0435 \u0442\u0435\u043d\u0435\u0432\u043e\u0433\u043e \u0418\u0418 \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435',
@@ -584,7 +618,7 @@ const i18n = {
     'cov.more': '\u041a\u0430\u043a \u044d\u0442\u043e \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 &rarr;',
     'integ.eyebrow': '\u0418\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u0438', 'integ.h': '\u0420\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0441 \u0432\u0430\u0448\u0438\u043c \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u043c \u0441\u0442\u0435\u043a\u043e\u043c',
     'integ.lede': 'Drop-in \u0441\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c\u043e\u0441\u0442\u044c \u0441 \u043b\u044e\u0431\u044b\u043c OpenAI-\u0441\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c\u044b\u043c SDK. \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438. \u041c\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0446\u0438\u044f \u043a \u043b\u044e\u0431\u043e\u0439 \u043c\u043e\u0434\u0435\u043b\u0438. WCF \u0438\u043d\u0442\u0435\u0433\u0440\u0438\u0440\u0443\u0435\u0442\u0441\u044f \u0437\u0430 \u043c\u0438\u043d\u0443\u0442\u044b.',
-    'integ.g.models': '\u041c\u043e\u0434\u0435\u043b\u0438:', 'integ.g.identity': '\u0418\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u044c:', 'integ.g.infra': '\u0418\u043d\u0444\u0440\u0430:',
+    'integ.g.models': '\u041c\u043e\u0434\u0435\u043b\u0438', 'integ.g.identity': '\u0418\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u044c', 'integ.g.infra': '\u0418\u043d\u0444\u0440\u0430', 'integ.g.saas': 'SaaS',
     'integ.mdm': '\u0423\u043f\u0440\u0430\u0432\u043b\u044f\u0435\u043c\u0430\u044f \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0430 \u0447\u0435\u0440\u0435\u0437 Intune / Jamf / Google Workspace &middot; GPO \u0434\u043b\u044f \u044d\u043d\u0434\u043f\u043e\u0438\u043d\u0442-\u043a\u043b\u0438\u0435\u043d\u0442\u0430',
     'byom.eyebrow': '\u0417\u0410 \u0420\u0410\u041c\u041a\u0410\u041c\u0418 \u0411\u0415\u0417\u041e\u041f\u0410\u0421\u041d\u041e\u0421\u0422\u0418',
     'byom.h': '\u0412\u0430\u0448\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d\u0438\u0435 \u0418\u0418 \u043c\u043e\u0436\u0435\u0442 \u0441\u0442\u0430\u0442\u044c \u0432\u0430\u0448\u0438\u043c \u043f\u0440\u0435\u0438\u043c\u0443\u0449\u0435\u0441\u0442\u0432\u043e\u043c',

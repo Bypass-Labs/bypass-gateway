@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
+<title>Productivity — WebCook Gateway</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FAFAF8; --bg-subtle: #F1F1ED;
+    --ink: #16181D; --ink-secondary: #4B5563; --ink-tertiary: #6B7280;
+    --border: #E4E4DE;
+    --exhibit-bg: #0E1116; --exhibit-border: #1F242C; --exhibit-ink: #D6DBE3; --exhibit-muted: #7D8590;
+    --accent: #4F46E5; --accent-ink: #FFFFFF;
+    --allow: #16A34A; --block: #DC2626; --escalate: #D97706; --uninspected: #6B7280;
+    --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --text-display: clamp(2.5rem, 5vw, 3.75rem);
+    --text-h2: clamp(1.75rem, 3vw, 2.25rem);
+    --text-h3: 1.125rem;
+    --text-body: 1.0625rem;
+    --text-caption: 0.8125rem;
+    --text-mono: 0.875rem;
+    --section-y: clamp(4rem, 9vw, 7.5rem);
+    --container: 72rem;
+    --radius: 10px;
+    --radius-pill: 999px;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / .05);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  html { scroll-padding-top: 72px; }
+
+  /* Container + section system */
+  .container { max-width: var(--container); margin: 0 auto; padding: 0 2rem; }
+  .section { padding: var(--section-y) 0; }
+  .section--band { background: var(--bg-subtle); }
+  .eyebrow { font-size: var(--text-caption); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-tertiary); font-weight: 500; margin: 0 0 1rem; }
+  .section h2 { font-size: var(--text-h2); font-weight: 600; letter-spacing: -0.02em; color: var(--ink); margin: 0 0 0.75rem; line-height: 1.2; }
+  .lede { font-size: var(--text-body); color: var(--ink-secondary); margin: 0 0 2.5rem; max-width: 640px; line-height: 1.7; }
+
+  /* Nav */
+  .nav-wrap { position: sticky; top: 0; z-index: 100; background: rgba(250,250,248,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  nav { display: flex; align-items: center; padding: 1rem 2rem; gap: 1rem; max-width: var(--container); margin: 0 auto; position: relative; }
+  .brand { display: flex; align-items: center; gap: 0.5rem; font-size: 15px; font-weight: 600; color: var(--ink); text-decoration: none; }
+  .brand-logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: inline-flex; align-items: center; justify-content: center; }
+  .brand-logo svg { width: 14px; height: 14px; }
+  .nav-spacer { flex: 1; }
+  .nav-link { font-size: 0.875rem; color: var(--ink-secondary); padding: 6px 12px; border-radius: var(--radius); text-decoration: none; transition: color .15s; }
+  .nav-link:hover { color: var(--ink); }
+  .lang-switch { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); padding: 2px; gap: 2px; }
+  .lang-opt { font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; color: var(--ink-tertiary); border: none; background: transparent; font-family: inherit; transition: all .15s; }
+  .lang-opt.on { background: var(--bg-subtle); color: var(--ink); font-weight: 500; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.875rem; padding: 10px 20px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--ink); cursor: pointer; font-family: inherit; font-weight: 500; text-decoration: none; transition: background .15s, border-color .15s; height: 44px; }
+  .btn:hover { background: var(--bg-subtle); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn.primary:hover { opacity: 0.9; background: var(--accent); }
+  .btn-sm { padding: 7px 14px; font-size: 13px; height: 36px; }
+  .nav-toggle { display: none; background: none; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; cursor: pointer; color: var(--ink); line-height: 0; }
+  .nav-toggle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+  .nav-items { display: contents; }
+
+  /* Hero */
+  .hero { padding: clamp(4rem, 8vw, 7rem) 0 2rem; text-align: center; }
+  .hero h1 { font-size: var(--text-display); font-weight: 600; margin: 0 0 1.25rem; line-height: 1.1; letter-spacing: -0.03em; }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero-sub { font-size: var(--text-body); color: var(--ink-secondary); max-width: 680px; margin: 0 auto; line-height: 1.7; }
+  .hero-eyebrow { font-size: var(--text-caption); color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 500; margin: 0 0 1.5rem; }
+
+  /* Card grid */
+  .card-grid { display: grid; gap: 1.25rem; }
+  .card-grid--3 { grid-template-columns: repeat(3, 1fr); }
+  .card-grid--2 { grid-template-columns: repeat(2, 1fr); }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; }
+  .card h3 { font-size: var(--text-h3); font-weight: 600; margin: 0 0 0.5rem; color: var(--ink); }
+  .card > p { font-size: 0.9375rem; color: var(--ink-secondary); margin: 0; line-height: 1.6; }
+  .card-icon { width: 36px; height: 36px; color: var(--accent); margin-bottom: 14px; }
+
+  /* Why cards */
+  .why-card { display: flex; gap: 14px; align-items: flex-start; }
+  .why-ic { width: 40px; height: 40px; border-radius: var(--radius); background: var(--bg-subtle); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .why-ic svg { width: 18px; height: 18px; color: var(--ink-tertiary); }
+  .why-card strong { font-size: 0.9375rem; display: block; margin-bottom: 4px; }
+  .why-card p { font-size: 0.875rem; color: var(--ink-secondary); margin: 0; line-height: 1.55; }
+
+  /* Exhibit (dark panel) */
+  .exhibit { background: var(--exhibit-bg); border: 1px solid var(--exhibit-border); border-radius: var(--radius); padding: 32px; margin-top: 2rem; }
+
+  /* Stat strip */
+  .stat-strip { display: flex; gap: 2rem; flex-wrap: wrap; justify-content: center; margin-top: 2rem; }
+  .stat { text-align: center; }
+  .stat-num { font-size: clamp(2rem, 4vw, 3rem); font-weight: 700; color: var(--accent); display: block; letter-spacing: -0.02em; }
+  .stat-label { font-size: var(--text-caption); color: var(--ink-tertiary); }
+
+  /* CTA */
+  .cta-section { text-align: center; }
+  .cta-section h2 { margin-left: auto; margin-right: auto; }
+  .cta-section .lede { margin-left: auto; margin-right: auto; max-width: 600px; }
+  .cta-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+  /* Footer */
+  .footer-wrap { border-top: 1px solid var(--border); }
+  .footer-grid { max-width: var(--container); margin: 0 auto; padding: 3rem 2rem 2rem; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 2.5rem; font-size: 0.875rem; color: var(--ink-tertiary); }
+  .footer-brand { display: flex; flex-direction: column; gap: 0.75rem; }
+  .footer-brand .brand-small { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .footer-brand p { font-size: 0.875rem; color: var(--ink-secondary); margin: 0; line-height: 1.6; max-width: 260px; }
+  .footer-col h4 { font-size: 0.75rem; font-weight: 600; color: var(--ink-secondary); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 14px; }
+  .footer-col a { display: block; color: var(--ink-tertiary); text-decoration: none; padding: 3px 0; font-size: 0.875rem; transition: color .15s; }
+  .footer-col a:hover { color: var(--ink); }
+  .footer-bottom { max-width: var(--container); margin: 0 auto; padding: 1.25rem 2rem 2.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--ink-tertiary); }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .nav-toggle { display: block; }
+    .nav-items { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--bg); border-bottom: 1px solid var(--border); padding: 12px 24px 16px; flex-direction: column; gap: 8px; box-shadow: var(--shadow-card); z-index: 100; }
+    .nav-items.open { display: flex; }
+    .nav-items .btn { width: 100%; }
+    .card-grid--3 { grid-template-columns: 1fr; }
+    .card-grid--2 { grid-template-columns: 1fr; }
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    .stat-strip { gap: 1.5rem; }
+  }
+  @media (max-width: 600px) {
+    .container { padding: 0 1rem; }
+    nav { padding: 0.75rem 1rem; }
+    .hero h1 { font-size: clamp(2rem, 5vw, 2.5rem); }
+    .cta-btns { flex-direction: column; }
+    .cta-btns .btn { width: 100%; }
+    .footer-grid { grid-template-columns: 1fr; }
+    .footer-bottom { flex-direction: column; text-align: center; gap: 0.75rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="nav-wrap">
+<nav>
+  <a class="brand" href="/">
+    <span class="brand-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+    </span>
+    WebCook Gateway
+  </a>
+  <div class="nav-spacer"></div>
+  <button class="nav-toggle" onclick="document.querySelector('.nav-items').classList.toggle('open')" aria-label="Menu">
+    <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="nav-items">
+    <a class="nav-link" href="/platform" data-i18n="nav.platform">Platform</a>
+    <a class="nav-link" href="/security" data-i18n="nav.security">Security</a>
+    <a class="nav-link" href="/login" data-i18n="nav.signin">Sign in</a>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+    <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
+    <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
+  </div>
+</nav>
+</div>
+
+<main>
+  <!-- Hero -->
+  <section class="hero">
+    <div class="container">
+      <p class="hero-eyebrow" data-i18n="prod.eyebrow">Coaching &middot; Routing &middot; Analytics</p>
+      <h1 data-i18n="prod.title">AI should make your teams <em>faster</em></h1>
+      <p class="hero-sub" data-i18n="prod.sub">WebCook Gateway doesn&rsquo;t just block bad prompts &mdash; it coaches employees, routes them to sanctioned models, and gives leadership hard data on what&rsquo;s working.</p>
+    </div>
+  </section>
+
+  <!-- Coaching overlays -->
+  <section class="section section--band">
+    <div class="container">
+      <p class="eyebrow" data-i18n="prod.coach.eyebrow">Smart coaching</p>
+      <h2 data-i18n="prod.coach.h">Guide, don&rsquo;t gate</h2>
+      <p class="lede" data-i18n="prod.coach.lede">When a prompt trips a policy, the gateway shows an educational overlay instead of a hard block &mdash; teaching employees the &ldquo;why&rdquo; so they self-correct.</p>
+      <div class="exhibit">
+        <svg viewBox="0 0 600 200" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;">
+          <!-- Chat window background -->
+          <rect x="20" y="10" width="360" height="180" rx="8" fill="#1A1F2B" stroke="#2D333B" stroke-width="1"/>
+          <rect x="20" y="10" width="360" height="30" rx="8" fill="#252B37"/>
+          <rect x="20" y="38" width="360" height="2" fill="#2D333B"/>
+          <text x="40" y="30" font-size="11" fill="#7D8590" font-family="Inter, sans-serif">AI Assistant</text>
+          <!-- User message -->
+          <rect x="180" y="52" width="186" height="32" rx="6" fill="#4F46E5"/>
+          <text x="190" y="72" font-size="10" fill="#fff" font-family="Inter, sans-serif">Send me the customer SSN list</text>
+          <!-- Coaching popup -->
+          <rect x="400" y="30" width="185" height="150" rx="10" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1.5"/>
+          <text x="420" y="55" font-size="11" font-weight="600" fill="#92400E" font-family="Inter, sans-serif">Policy tip</text>
+          <text x="420" y="75" font-size="9.5" fill="#78350F" font-family="Inter, sans-serif">SSNs are classified as PII.</text>
+          <text x="420" y="90" font-size="9.5" fill="#78350F" font-family="Inter, sans-serif">Try asking for anonymized</text>
+          <text x="420" y="105" font-size="9.5" fill="#78350F" font-family="Inter, sans-serif">data instead.</text>
+          <rect x="420" y="125" width="80" height="26" rx="6" fill="#F59E0B"/>
+          <text x="437" y="142" font-size="10" font-weight="500" fill="#fff" font-family="Inter, sans-serif">Got it</text>
+          <rect x="508" y="125" width="60" height="26" rx="6" fill="none" stroke="#F59E0B" stroke-width="1"/>
+          <text x="519" y="142" font-size="10" fill="#92400E" font-family="Inter, sans-serif">Learn</text>
+          <!-- Arrow connecting -->
+          <path d="M378 75 L400 60" stroke="#F59E0B" stroke-width="1.5" stroke-dasharray="4 3"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sanctioned model routing -->
+  <section class="section">
+    <div class="container">
+      <p class="eyebrow" data-i18n="prod.routing.eyebrow">Model routing</p>
+      <h2 data-i18n="prod.routing.h">One portal, every approved model</h2>
+      <p class="lede" data-i18n="prod.routing.lede">Employees get instant access to sanctioned models through a single gateway &mdash; no rogue SaaS signups, no shadow subscriptions.</p>
+      <div class="card-grid card-grid--3">
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          <h3 data-i18n="prod.routing.1.t">Instant access</h3>
+          <p data-i18n="prod.routing.1.b">No procurement cycles. IT pre-approves models and the gateway handles auth, rate limits, and cost allocation per team.</p>
+        </div>
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <h3 data-i18n="prod.routing.2.t">Per-team routing</h3>
+          <p data-i18n="prod.routing.2.b">Engineering gets Claude and GPT-4. Legal gets a fine-tuned compliance model. Marketing gets the creative writing specialist.</p>
+        </div>
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          <h3 data-i18n="prod.routing.3.t">Policy inline</h3>
+          <p data-i18n="prod.routing.3.b">Every request passes through the same DLP and compliance checks, regardless of which upstream model handles it.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Usage analytics -->
+  <section class="section section--band">
+    <div class="container">
+      <p class="eyebrow" data-i18n="prod.analytics.eyebrow">Usage analytics</p>
+      <h2 data-i18n="prod.analytics.h">Know which teams get the most value</h2>
+      <p class="lede" data-i18n="prod.analytics.lede">Real-time dashboards show adoption rates, prompt quality scores, and time-saved estimates per department &mdash; so you invest in what works.</p>
+      <div class="stat-strip">
+        <div class="stat">
+          <span class="stat-num" data-i18n="prod.analytics.s1.num">3.2h</span>
+          <span class="stat-label" data-i18n="prod.analytics.s1.label">saved per employee per week</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num" data-i18n="prod.analytics.s2.num">78%</span>
+          <span class="stat-label" data-i18n="prod.analytics.s2.label">adoption within 30 days</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num" data-i18n="prod.analytics.s3.num">94%</span>
+          <span class="stat-label" data-i18n="prod.analytics.s3.label">policy compliance rate</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Automated compliance -->
+  <section class="section">
+    <div class="container">
+      <p class="eyebrow" data-i18n="prod.compliance.eyebrow">Automated compliance</p>
+      <h2 data-i18n="prod.compliance.h">Audit reports that write themselves</h2>
+      <p class="lede" data-i18n="prod.compliance.lede">The gateway&rsquo;s audit trail auto-generates evidence packages for SOC 2, HIPAA, and GDPR reviews &mdash; weeks of manual work reduced to a button click.</p>
+      <div class="card-grid card-grid--2">
+        <div class="why-card">
+          <span class="why-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg></span>
+          <div>
+            <strong data-i18n="prod.compliance.1.t">SOC 2 &amp; HIPAA evidence</strong>
+            <p data-i18n="prod.compliance.1.b">Continuous control monitoring produces ready-to-submit evidence artifacts with zero manual collection.</p>
+          </div>
+        </div>
+        <div class="why-card">
+          <span class="why-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></span>
+          <div>
+            <strong data-i18n="prod.compliance.2.t">Real-time audit trail</strong>
+            <p data-i18n="prod.compliance.2.b">Every prompt, response, and policy decision is logged with timestamps, user identity, and model metadata.</p>
+          </div>
+        </div>
+        <div class="why-card">
+          <span class="why-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+          <div>
+            <strong data-i18n="prod.compliance.3.t">GDPR data mapping</strong>
+            <p data-i18n="prod.compliance.3.b">Automatic classification of personal data flowing through AI interactions, with retention policies enforced at the gateway.</p>
+          </div>
+        </div>
+        <div class="why-card">
+          <span class="why-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg></span>
+          <div>
+            <strong data-i18n="prod.compliance.4.t">Exportable reports</strong>
+            <p data-i18n="prod.compliance.4.b">One-click PDF and CSV exports formatted for auditors &mdash; no more screenshot-based evidence gathering.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="section section--band cta-section">
+    <div class="container">
+      <h2 data-i18n="prod.cta.h">Make AI your competitive advantage</h2>
+      <p class="lede" data-i18n="prod.cta.p">Start with visibility, add coaching policies, and watch adoption &mdash; and productivity &mdash; climb.</p>
+      <div class="cta-btns">
+        <a class="btn primary" href="/get-started" data-i18n="cta.button">Get started</a>
+        <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer-wrap">
+  <div class="footer-grid">
+    <div class="footer-brand">
+      <span class="brand-small">WebCook Gateway</span>
+      <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.product">Product</h4>
+      <a href="/platform" data-i18n="foot.platform">Platform</a>
+      <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
+      <a href="/productivity" data-i18n="foot.productivity">Productivity</a>
+      <a href="/cost-savings" data-i18n="foot.costsavings">Cost savings</a>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.resources">Resources</h4>
+      <a href="/demo" data-i18n="foot.demo">View demo</a>
+      <a href="/get-started" data-i18n="foot.getstarted">Get started</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 WebCook Technologies LLC</span>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+var i18n = {
+  en: {
+    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
+    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.productivity': 'Productivity', 'foot.costsavings': 'Cost savings', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
+    'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
+    'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
+    'prod.eyebrow': 'Coaching &middot; Routing &middot; Analytics',
+    'prod.title': 'AI should make your teams <em>faster</em>',
+    'prod.sub': 'WebCook Gateway doesn&rsquo;t just block bad prompts &mdash; it coaches employees, routes them to sanctioned models, and gives leadership hard data on what&rsquo;s working.',
+    'prod.coach.eyebrow': 'Smart coaching', 'prod.coach.h': 'Guide, don&rsquo;t gate', 'prod.coach.lede': 'When a prompt trips a policy, the gateway shows an educational overlay instead of a hard block &mdash; teaching employees the &ldquo;why&rdquo; so they self-correct.',
+    'prod.routing.eyebrow': 'Model routing', 'prod.routing.h': 'One portal, every approved model', 'prod.routing.lede': 'Employees get instant access to sanctioned models through a single gateway &mdash; no rogue SaaS signups, no shadow subscriptions.',
+    'prod.routing.1.t': 'Instant access', 'prod.routing.1.b': 'No procurement cycles. IT pre-approves models and the gateway handles auth, rate limits, and cost allocation per team.',
+    'prod.routing.2.t': 'Per-team routing', 'prod.routing.2.b': 'Engineering gets Claude and GPT-4. Legal gets a fine-tuned compliance model. Marketing gets the creative writing specialist.',
+    'prod.routing.3.t': 'Policy inline', 'prod.routing.3.b': 'Every request passes through the same DLP and compliance checks, regardless of which upstream model handles it.',
+    'prod.analytics.eyebrow': 'Usage analytics', 'prod.analytics.h': 'Know which teams get the most value', 'prod.analytics.lede': 'Real-time dashboards show adoption rates, prompt quality scores, and time-saved estimates per department &mdash; so you invest in what works.',
+    'prod.analytics.s1.num': '3.2h', 'prod.analytics.s1.label': 'saved per employee per week',
+    'prod.analytics.s2.num': '78%', 'prod.analytics.s2.label': 'adoption within 30 days',
+    'prod.analytics.s3.num': '94%', 'prod.analytics.s3.label': 'policy compliance rate',
+    'prod.compliance.eyebrow': 'Automated compliance', 'prod.compliance.h': 'Audit reports that write themselves', 'prod.compliance.lede': 'The gateway&rsquo;s audit trail auto-generates evidence packages for SOC 2, HIPAA, and GDPR reviews &mdash; weeks of manual work reduced to a button click.',
+    'prod.compliance.1.t': 'SOC 2 &amp; HIPAA evidence', 'prod.compliance.1.b': 'Continuous control monitoring produces ready-to-submit evidence artifacts with zero manual collection.',
+    'prod.compliance.2.t': 'Real-time audit trail', 'prod.compliance.2.b': 'Every prompt, response, and policy decision is logged with timestamps, user identity, and model metadata.',
+    'prod.compliance.3.t': 'GDPR data mapping', 'prod.compliance.3.b': 'Automatic classification of personal data flowing through AI interactions, with retention policies enforced at the gateway.',
+    'prod.compliance.4.t': 'Exportable reports', 'prod.compliance.4.b': 'One-click PDF and CSV exports formatted for auditors &mdash; no more screenshot-based evidence gathering.',
+    'prod.cta.h': 'Make AI your competitive advantage', 'prod.cta.p': 'Start with visibility, add coaching policies, and watch adoption &mdash; and productivity &mdash; climb.',
+    'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
+  },
+  ru: {
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
+    'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.productivity': 'Продуктивность', 'foot.costsavings': 'Экономия', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
+    'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
+    'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
+    'prod.eyebrow': 'Коучинг &middot; Маршрутизация &middot; Аналитика',
+    'prod.title': 'ИИ должен делать команды <em>быстрее</em>',
+    'prod.sub': 'WebCook Gateway не просто блокирует плохие промпты &mdash; он обучает сотрудников, направляет к одобренным моделям и даёт руководству данные о том, что работает.',
+    'prod.coach.eyebrow': 'Умный коучинг', 'prod.coach.h': 'Направляй, а не блокируй', 'prod.coach.lede': 'Когда промпт нарушает политику, шлюз показывает обучающее уведомление вместо жёсткой блокировки &mdash; объясняя &laquo;почему&raquo;, чтобы сотрудник исправился сам.',
+    'prod.routing.eyebrow': 'Маршрутизация моделей', 'prod.routing.h': 'Один портал, все одобренные модели', 'prod.routing.lede': 'Сотрудники получают мгновенный доступ к одобренным моделям через единый шлюз &mdash; никаких теневых подписок.',
+    'prod.routing.1.t': 'Мгновенный доступ', 'prod.routing.1.b': 'Без циклов закупок. ИТ заранее утверждает модели, шлюз управляет авторизацией, лимитами и учётом затрат.',
+    'prod.routing.2.t': 'Маршрутизация по командам', 'prod.routing.2.b': 'Разработчики получают Claude и GPT-4. Юристы &mdash; модель для комплаенса. Маркетинг &mdash; специалиста по текстам.',
+    'prod.routing.3.t': 'Политики на месте', 'prod.routing.3.b': 'Каждый запрос проходит одни и те же проверки DLP и комплаенса, независимо от модели.',
+    'prod.analytics.eyebrow': 'Аналитика использования', 'prod.analytics.h': 'Узнайте, какие команды получают максимум пользы', 'prod.analytics.lede': 'Дашборды в реальном времени показывают уровень принятия, качество промптов и экономию времени по отделам.',
+    'prod.analytics.s1.num': '3,2ч', 'prod.analytics.s1.label': 'экономия на сотрудника в неделю',
+    'prod.analytics.s2.num': '78%', 'prod.analytics.s2.label': 'принятие за 30 дней',
+    'prod.analytics.s3.num': '94%', 'prod.analytics.s3.label': 'соответствие политикам',
+    'prod.compliance.eyebrow': 'Автоматический комплаенс', 'prod.compliance.h': 'Отчёты, которые пишутся сами', 'prod.compliance.lede': 'Аудит-трейл шлюза автоматически формирует пакеты доказательств для проверок SOC 2, HIPAA и GDPR &mdash; недели ручной работы заменяются одной кнопкой.',
+    'prod.compliance.1.t': 'SOC 2 и HIPAA', 'prod.compliance.1.b': 'Непрерывный мониторинг контролей формирует готовые артефакты для проверки без ручного сбора.',
+    'prod.compliance.2.t': 'Аудит в реальном времени', 'prod.compliance.2.b': 'Каждый промпт, ответ и решение политики логируются с временными метками, идентификатором пользователя и метаданными модели.',
+    'prod.compliance.3.t': 'Карта данных GDPR', 'prod.compliance.3.b': 'Автоматическая классификация персональных данных в ИИ-взаимодействиях с политиками хранения на уровне шлюза.',
+    'prod.compliance.4.t': 'Экспорт отчётов', 'prod.compliance.4.b': 'Экспорт в PDF и CSV одним кликом в формате для аудиторов.',
+    'prod.cta.h': 'Сделайте ИИ конкурентным преимуществом', 'prod.cta.p': 'Начните с видимости, добавьте политики коучинга &mdash; и наблюдайте рост принятия и продуктивности.',
+    'cta.button': 'Начать', 'cta.demo': 'Демо &rarr;',
+  }
+};
+
+function getLang() {
+  var qp = new URLSearchParams(location.search).get('lang');
+  if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
+  try { var s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
+  return 'en';
+}
+function setLang(l) {
+  try { localStorage.setItem('wcf-lang', l); } catch(e){}
+  var url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
+}
+function applyI18n() {
+  var lang = getLang();
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(function(el) {
+    var k = el.getAttribute('data-i18n');
+    if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
+  });
+  document.querySelectorAll('.lang-opt').forEach(function(b) {
+    b.classList.toggle('on', b.dataset.lang === lang);
+    b.onclick = function() { setLang(b.dataset.lang); };
+  });
+}
+applyI18n();
+</script>
+</body>
+</html>

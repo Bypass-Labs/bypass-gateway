@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
+<title>Cost Savings — WebCook Gateway</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FAFAF8; --bg-subtle: #F1F1ED;
+    --ink: #16181D; --ink-secondary: #4B5563; --ink-tertiary: #6B7280;
+    --border: #E4E4DE;
+    --exhibit-bg: #0E1116; --exhibit-border: #1F242C; --exhibit-ink: #D6DBE3; --exhibit-muted: #7D8590;
+    --accent: #4F46E5; --accent-ink: #FFFFFF;
+    --allow: #16A34A; --block: #DC2626; --escalate: #D97706; --uninspected: #6B7280;
+    --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --text-display: clamp(2.5rem, 5vw, 3.75rem);
+    --text-h2: clamp(1.75rem, 3vw, 2.25rem);
+    --text-h3: 1.125rem;
+    --text-body: 1.0625rem;
+    --text-caption: 0.8125rem;
+    --text-mono: 0.875rem;
+    --section-y: clamp(4rem, 9vw, 7.5rem);
+    --container: 72rem;
+    --radius: 10px;
+    --radius-pill: 999px;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / .05);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  html { scroll-padding-top: 72px; }
+
+  .container { max-width: var(--container); margin: 0 auto; padding: 0 2rem; }
+  .section { padding: var(--section-y) 0; }
+  .section--band { background: var(--bg-subtle); }
+  .eyebrow { font-size: var(--text-caption); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-tertiary); font-weight: 500; margin: 0 0 1rem; }
+  .section h2 { font-size: var(--text-h2); font-weight: 600; letter-spacing: -0.02em; color: var(--ink); margin: 0 0 0.75rem; line-height: 1.2; }
+  .lede { font-size: var(--text-body); color: var(--ink-secondary); margin: 0 0 2.5rem; max-width: 640px; line-height: 1.7; }
+
+  /* Nav */
+  .nav-wrap { position: sticky; top: 0; z-index: 100; background: rgba(250,250,248,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  nav { display: flex; align-items: center; padding: 1rem 2rem; gap: 1rem; max-width: var(--container); margin: 0 auto; position: relative; }
+  .brand { display: flex; align-items: center; gap: 0.5rem; font-size: 15px; font-weight: 600; color: var(--ink); text-decoration: none; }
+  .brand-logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: inline-flex; align-items: center; justify-content: center; }
+  .brand-logo svg { width: 14px; height: 14px; }
+  .nav-spacer { flex: 1; }
+  .nav-link { font-size: 0.875rem; color: var(--ink-secondary); padding: 6px 12px; border-radius: var(--radius); text-decoration: none; transition: color .15s; }
+  .nav-link:hover { color: var(--ink); }
+  .lang-switch { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); padding: 2px; gap: 2px; }
+  .lang-opt { font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; color: var(--ink-tertiary); border: none; background: transparent; font-family: inherit; transition: all .15s; }
+  .lang-opt.on { background: var(--bg-subtle); color: var(--ink); font-weight: 500; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.875rem; padding: 10px 20px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--ink); cursor: pointer; font-family: inherit; font-weight: 500; text-decoration: none; transition: background .15s, border-color .15s; height: 44px; }
+  .btn:hover { background: var(--bg-subtle); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn.primary:hover { opacity: 0.9; background: var(--accent); }
+  .btn-sm { padding: 7px 14px; font-size: 13px; height: 36px; }
+  .nav-toggle { display: none; background: none; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; cursor: pointer; color: var(--ink); line-height: 0; }
+  .nav-toggle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+  .nav-items { display: contents; }
+
+  /* Hero */
+  .hero { padding: clamp(4rem, 8vw, 7rem) 0 2rem; text-align: center; }
+  .hero h1 { font-size: var(--text-display); font-weight: 600; margin: 0 0 1.25rem; line-height: 1.1; letter-spacing: -0.03em; }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero-sub { font-size: var(--text-body); color: var(--ink-secondary); max-width: 680px; margin: 0 auto; line-height: 1.7; }
+  .hero-eyebrow { font-size: var(--text-caption); color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 500; margin: 0 0 1.5rem; }
+
+  /* Card grid */
+  .card-grid { display: grid; gap: 1.25rem; }
+  .card-grid--3 { grid-template-columns: repeat(3, 1fr); }
+  .card-grid--2 { grid-template-columns: repeat(2, 1fr); }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; }
+  .card h3 { font-size: var(--text-h3); font-weight: 600; margin: 0 0 0.5rem; color: var(--ink); }
+  .card > p { font-size: 0.9375rem; color: var(--ink-secondary); margin: 0; line-height: 1.6; }
+  .card-icon { width: 36px; height: 36px; color: var(--accent); margin-bottom: 14px; }
+
+  /* Stat strip */
+  .stat-strip { display: flex; gap: 2rem; flex-wrap: wrap; justify-content: center; margin-top: 2rem; }
+  .stat { text-align: center; }
+  .stat-num { font-size: clamp(2rem, 4vw, 3rem); font-weight: 700; color: var(--accent); display: block; letter-spacing: -0.02em; }
+  .stat-label { font-size: var(--text-caption); color: var(--ink-tertiary); }
+
+  /* Comparison table */
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-top: 2rem; }
+  .compare-col { padding: 28px; }
+  .compare-col:first-child { background: var(--bg-subtle); border-right: 1px solid var(--border); }
+  .compare-col:last-child { background: #fff; }
+  .compare-col h3 { font-size: var(--text-h3); font-weight: 600; margin: 0 0 1rem; color: var(--ink); }
+  .compare-row { font-size: 0.9375rem; color: var(--ink-secondary); padding: 8px 0; border-bottom: 1px solid var(--border); line-height: 1.5; }
+  .compare-row:last-child { border-bottom: none; }
+  .compare-row strong { color: var(--ink); }
+  .compare-good { color: var(--allow); font-weight: 600; }
+  .compare-bad { color: var(--block); font-weight: 600; }
+
+  /* Why cards */
+  .why-card { display: flex; gap: 14px; align-items: flex-start; }
+  .why-ic { width: 40px; height: 40px; border-radius: var(--radius); background: var(--bg-subtle); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .why-ic svg { width: 18px; height: 18px; color: var(--ink-tertiary); }
+  .why-card strong { font-size: 0.9375rem; display: block; margin-bottom: 4px; }
+  .why-card p { font-size: 0.875rem; color: var(--ink-secondary); margin: 0; line-height: 1.55; }
+
+  /* CTA */
+  .cta-section { text-align: center; }
+  .cta-section h2 { margin-left: auto; margin-right: auto; }
+  .cta-section .lede { margin-left: auto; margin-right: auto; max-width: 600px; }
+  .cta-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+  /* Footer */
+  .footer-wrap { border-top: 1px solid var(--border); }
+  .footer-grid { max-width: var(--container); margin: 0 auto; padding: 3rem 2rem 2rem; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 2.5rem; font-size: 0.875rem; color: var(--ink-tertiary); }
+  .footer-brand { display: flex; flex-direction: column; gap: 0.75rem; }
+  .footer-brand .brand-small { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .footer-brand p { font-size: 0.875rem; color: var(--ink-secondary); margin: 0; line-height: 1.6; max-width: 260px; }
+  .footer-col h4 { font-size: 0.75rem; font-weight: 600; color: var(--ink-secondary); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 14px; }
+  .footer-col a { display: block; color: var(--ink-tertiary); text-decoration: none; padding: 3px 0; font-size: 0.875rem; transition: color .15s; }
+  .footer-col a:hover { color: var(--ink); }
+  .footer-bottom { max-width: var(--container); margin: 0 auto; padding: 1.25rem 2rem 2.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--ink-tertiary); }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .nav-toggle { display: block; }
+    .nav-items { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--bg); border-bottom: 1px solid var(--border); padding: 12px 24px 16px; flex-direction: column; gap: 8px; box-shadow: var(--shadow-card); z-index: 100; }
+    .nav-items.open { display: flex; }
+    .nav-items .btn { width: 100%; }
+    .card-grid--3 { grid-template-columns: 1fr; }
+    .card-grid--2 { grid-template-columns: 1fr; }
+    .compare { grid-template-columns: 1fr; }
+    .compare-col:first-child { border-right: none; border-bottom: 1px solid var(--border); }
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    .stat-strip { gap: 1.5rem; }
+  }
+  @media (max-width: 600px) {
+    .container { padding: 0 1rem; }
+    nav { padding: 0.75rem 1rem; }
+    .hero h1 { font-size: clamp(2rem, 5vw, 2.5rem); }
+    .cta-btns { flex-direction: column; }
+    .cta-btns .btn { width: 100%; }
+    .footer-grid { grid-template-columns: 1fr; }
+    .footer-bottom { flex-direction: column; text-align: center; gap: 0.75rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="nav-wrap">
+<nav>
+  <a class="brand" href="/">
+    <span class="brand-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+    </span>
+    WebCook Gateway
+  </a>
+  <div class="nav-spacer"></div>
+  <button class="nav-toggle" onclick="document.querySelector('.nav-items').classList.toggle('open')" aria-label="Menu">
+    <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="nav-items">
+    <a class="nav-link" href="/platform" data-i18n="nav.platform">Platform</a>
+    <a class="nav-link" href="/security" data-i18n="nav.security">Security</a>
+    <a class="nav-link" href="/login" data-i18n="nav.signin">Sign in</a>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+    <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
+    <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
+  </div>
+</nav>
+</div>
+
+<main>
+  <!-- Hero -->
+  <section class="hero">
+    <div class="container">
+      <p class="hero-eyebrow" data-i18n="cost.eyebrow">ROI &middot; Shadow AI &middot; Risk reduction</p>
+      <h1 data-i18n="cost.title">Security that <em>pays for itself</em></h1>
+      <p class="hero-sub" data-i18n="cost.sub">Between shadow AI subscriptions, breach risk, and overpriced API calls, unmanaged AI is expensive. WebCook Gateway cuts costs from day one.</p>
+    </div>
+  </section>
+
+  <!-- BYOM cost reduction -->
+  <section class="section section--band">
+    <div class="container">
+      <p class="eyebrow" data-i18n="cost.byom.eyebrow">Model distillation savings</p>
+      <h2 data-i18n="cost.byom.h">10-100x cheaper inference at scale</h2>
+      <p class="lede" data-i18n="cost.byom.lede">Once your distilled model handles routine tasks, per-token API costs plummet &mdash; and your data never leaves the perimeter.</p>
+      <div class="card-grid card-grid--3">
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          <h3 data-i18n="cost.byom.1.t">API cost per 1M tokens</h3>
+          <p data-i18n="cost.byom.1.b">Commercial APIs: $3-60. Your distilled model on your infra: $0.10-0.50. Same quality on your domain tasks.</p>
+        </div>
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a4 4 0 0 0-8 0v2"/><circle cx="12" cy="14" r="2"/></svg>
+          <h3 data-i18n="cost.byom.2.t">No vendor lock-in</h3>
+          <p data-i18n="cost.byom.2.b">Own the weights, deploy anywhere. Switch infra providers without retraining or renegotiating contracts.</p>
+        </div>
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          <h3 data-i18n="cost.byom.3.t">Lower latency</h3>
+          <p data-i18n="cost.byom.3.b">On-prem or VPC models respond in single-digit milliseconds, not the 200-800ms of cloud API round-trips.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Shadow AI consolidation -->
+  <section class="section">
+    <div class="container">
+      <p class="eyebrow" data-i18n="cost.shadow.eyebrow">Shadow AI consolidation</p>
+      <h2 data-i18n="cost.shadow.h">Find and eliminate redundant AI spend</h2>
+      <p class="lede" data-i18n="cost.shadow.lede">The average enterprise has 5-12 overlapping AI subscriptions across teams. The gateway discovers them all and consolidates to sanctioned tools.</p>
+      <div class="stat-strip">
+        <div class="stat">
+          <span class="stat-num" data-i18n="cost.shadow.s1.num">$340K</span>
+          <span class="stat-label" data-i18n="cost.shadow.s1.label">avg. annual shadow AI spend (1000 employees)</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num" data-i18n="cost.shadow.s2.num">62%</span>
+          <span class="stat-label" data-i18n="cost.shadow.s2.label">of subscriptions are redundant</span>
+        </div>
+        <div class="stat">
+          <span class="stat-num" data-i18n="cost.shadow.s3.num">90 days</span>
+          <span class="stat-label" data-i18n="cost.shadow.s3.label">to full consolidation</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Risk reduction -->
+  <section class="section section--band">
+    <div class="container">
+      <p class="eyebrow" data-i18n="cost.risk.eyebrow">Risk reduction</p>
+      <h2 data-i18n="cost.risk.h">The breach you prevent is the one that matters</h2>
+      <p class="lede" data-i18n="cost.risk.lede">AI-related data leaks are the fastest-growing category of insider incidents. The gateway catches them before they happen.</p>
+      <div class="card-grid card-grid--3">
+        <div class="why-card">
+          <span class="why-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+          <div>
+            <strong data-i18n="cost.risk.1.t">$4.88M avg. breach cost</strong>
+            <p data-i18n="cost.risk.1.b">IBM 2024 cost of a data breach. One prevented leak pays for years of gateway operation.</p>
+          </div>
+        </div>
+        <div class="why-card">
+          <span class="why-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+          <div>
+            <strong data-i18n="cost.risk.2.t">Regulatory fines avoided</strong>
+            <p data-i18n="cost.risk.2.b">GDPR fines up to 4% of revenue. HIPAA penalties up to $2M per violation category. The gateway keeps you compliant.</p>
+          </div>
+        </div>
+        <div class="why-card">
+          <span class="why-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></span>
+          <div>
+            <strong data-i18n="cost.risk.3.t">Faster incident response</strong>
+            <p data-i18n="cost.risk.3.b">Full audit trail means you know exactly what was sent, when, and by whom &mdash; cutting investigation time from weeks to hours.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ROI comparison -->
+  <section class="section">
+    <div class="container">
+      <p class="eyebrow" data-i18n="cost.roi.eyebrow">ROI snapshot</p>
+      <h2 data-i18n="cost.roi.h">With and without WebCook Gateway</h2>
+      <p class="lede" data-i18n="cost.roi.lede">A side-by-side comparison for a 1,000-employee organization over 12 months.</p>
+      <div class="compare">
+        <div class="compare-col">
+          <h3 data-i18n="cost.roi.without">Without WCF</h3>
+          <div class="compare-row"><strong data-i18n="cost.roi.w1.label">Shadow AI spend</strong><br><span class="compare-bad" data-i18n="cost.roi.w1.val">$340K/yr untracked</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.w2.label">API costs</strong><br><span class="compare-bad" data-i18n="cost.roi.w2.val">$600K/yr (commercial rates)</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.w3.label">Breach risk exposure</strong><br><span class="compare-bad" data-i18n="cost.roi.w3.val">$4.88M potential</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.w4.label">Compliance audit</strong><br><span class="compare-bad" data-i18n="cost.roi.w4.val">6-8 weeks manual</span></div>
+        </div>
+        <div class="compare-col">
+          <h3 data-i18n="cost.roi.with">With WCF</h3>
+          <div class="compare-row"><strong data-i18n="cost.roi.c1.label">Shadow AI spend</strong><br><span class="compare-good" data-i18n="cost.roi.c1.val">$0 — consolidated</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.c2.label">API costs</strong><br><span class="compare-good" data-i18n="cost.roi.c2.val">$60K/yr (distilled model)</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.c3.label">Breach risk exposure</strong><br><span class="compare-good" data-i18n="cost.roi.c3.val">DLP + PII redaction active</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.c4.label">Compliance audit</strong><br><span class="compare-good" data-i18n="cost.roi.c4.val">1-click export</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="section section--band cta-section">
+    <div class="container">
+      <h2 data-i18n="cost.cta.h">See your projected savings</h2>
+      <p class="lede" data-i18n="cost.cta.p">Schedule a 30-minute call and we&rsquo;ll model your ROI based on your team size and current AI spend.</p>
+      <div class="cta-btns">
+        <a class="btn primary" href="/get-started" data-i18n="cta.button">Get started</a>
+        <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer-wrap">
+  <div class="footer-grid">
+    <div class="footer-brand">
+      <span class="brand-small">WebCook Gateway</span>
+      <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.product">Product</h4>
+      <a href="/platform" data-i18n="foot.platform">Platform</a>
+      <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
+      <a href="/productivity" data-i18n="foot.productivity">Productivity</a>
+      <a href="/cost-savings" data-i18n="foot.costsavings">Cost savings</a>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.resources">Resources</h4>
+      <a href="/demo" data-i18n="foot.demo">View demo</a>
+      <a href="/get-started" data-i18n="foot.getstarted">Get started</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 WebCook Technologies LLC</span>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+var i18n = {
+  en: {
+    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
+    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.productivity': 'Productivity', 'foot.costsavings': 'Cost savings', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
+    'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
+    'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
+    'cost.eyebrow': 'ROI &middot; Shadow AI &middot; Risk reduction',
+    'cost.title': 'Security that <em>pays for itself</em>',
+    'cost.sub': 'Between shadow AI subscriptions, breach risk, and overpriced API calls, unmanaged AI is expensive. WebCook Gateway cuts costs from day one.',
+    'cost.byom.eyebrow': 'Model distillation savings', 'cost.byom.h': '10-100x cheaper inference at scale', 'cost.byom.lede': 'Once your distilled model handles routine tasks, per-token API costs plummet &mdash; and your data never leaves the perimeter.',
+    'cost.byom.1.t': 'API cost per 1M tokens', 'cost.byom.1.b': 'Commercial APIs: $3-60. Your distilled model on your infra: $0.10-0.50. Same quality on your domain tasks.',
+    'cost.byom.2.t': 'No vendor lock-in', 'cost.byom.2.b': 'Own the weights, deploy anywhere. Switch infra providers without retraining or renegotiating contracts.',
+    'cost.byom.3.t': 'Lower latency', 'cost.byom.3.b': 'On-prem or VPC models respond in single-digit milliseconds, not the 200-800ms of cloud API round-trips.',
+    'cost.shadow.eyebrow': 'Shadow AI consolidation', 'cost.shadow.h': 'Find and eliminate redundant AI spend', 'cost.shadow.lede': 'The average enterprise has 5-12 overlapping AI subscriptions across teams. The gateway discovers them all and consolidates to sanctioned tools.',
+    'cost.shadow.s1.num': '$340K', 'cost.shadow.s1.label': 'avg. annual shadow AI spend (1000 employees)',
+    'cost.shadow.s2.num': '62%', 'cost.shadow.s2.label': 'of subscriptions are redundant',
+    'cost.shadow.s3.num': '90 days', 'cost.shadow.s3.label': 'to full consolidation',
+    'cost.risk.eyebrow': 'Risk reduction', 'cost.risk.h': 'The breach you prevent is the one that matters', 'cost.risk.lede': 'AI-related data leaks are the fastest-growing category of insider incidents. The gateway catches them before they happen.',
+    'cost.risk.1.t': '$4.88M avg. breach cost', 'cost.risk.1.b': 'IBM 2024 cost of a data breach. One prevented leak pays for years of gateway operation.',
+    'cost.risk.2.t': 'Regulatory fines avoided', 'cost.risk.2.b': 'GDPR fines up to 4% of revenue. HIPAA penalties up to $2M per violation category. The gateway keeps you compliant.',
+    'cost.risk.3.t': 'Faster incident response', 'cost.risk.3.b': 'Full audit trail means you know exactly what was sent, when, and by whom &mdash; cutting investigation time from weeks to hours.',
+    'cost.roi.eyebrow': 'ROI snapshot', 'cost.roi.h': 'With and without WebCook Gateway', 'cost.roi.lede': 'A side-by-side comparison for a 1,000-employee organization over 12 months.',
+    'cost.roi.without': 'Without WCF', 'cost.roi.with': 'With WCF',
+    'cost.roi.w1.label': 'Shadow AI spend', 'cost.roi.w1.val': '$340K/yr untracked',
+    'cost.roi.w2.label': 'API costs', 'cost.roi.w2.val': '$600K/yr (commercial rates)',
+    'cost.roi.w3.label': 'Breach risk exposure', 'cost.roi.w3.val': '$4.88M potential',
+    'cost.roi.w4.label': 'Compliance audit', 'cost.roi.w4.val': '6-8 weeks manual',
+    'cost.roi.c1.label': 'Shadow AI spend', 'cost.roi.c1.val': '$0 — consolidated',
+    'cost.roi.c2.label': 'API costs', 'cost.roi.c2.val': '$60K/yr (distilled model)',
+    'cost.roi.c3.label': 'Breach risk exposure', 'cost.roi.c3.val': 'DLP + PII redaction active',
+    'cost.roi.c4.label': 'Compliance audit', 'cost.roi.c4.val': '1-click export',
+    'cost.cta.h': 'See your projected savings', 'cost.cta.p': 'Schedule a 30-minute call and we&rsquo;ll model your ROI based on your team size and current AI spend.',
+    'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
+  },
+  ru: {
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
+    'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.productivity': 'Продуктивность', 'foot.costsavings': 'Экономия', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
+    'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
+    'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
+    'cost.eyebrow': 'ROI &middot; Теневой ИИ &middot; Снижение рисков',
+    'cost.title': 'Безопасность, которая <em>окупается</em>',
+    'cost.sub': 'Теневые подписки на ИИ, риски утечек и дорогие API &mdash; неуправляемый ИИ обходится дорого. WebCook Gateway снижает расходы с первого дня.',
+    'cost.byom.eyebrow': 'Экономия на дистилляции', 'cost.byom.h': 'В 10-100 раз дешевле инференс', 'cost.byom.lede': 'Когда дистиллированная модель берёт на себя рутину, расходы на токены падают &mdash; а данные не покидают периметр.',
+    'cost.byom.1.t': 'Стоимость за 1М токенов', 'cost.byom.1.b': 'Коммерческие API: $3-60. Ваша модель на вашей инфраструктуре: $0.10-0.50. То же качество на ваших задачах.',
+    'cost.byom.2.t': 'Без привязки к вендору', 'cost.byom.2.b': 'Владейте весами, разворачивайте где угодно. Меняйте провайдеров без переобучения.',
+    'cost.byom.3.t': 'Ниже задержка', 'cost.byom.3.b': 'Модели on-prem или в VPC отвечают за миллисекунды, а не за 200-800 мс API-вызовов.',
+    'cost.shadow.eyebrow': 'Консолидация теневого ИИ', 'cost.shadow.h': 'Найдите и устраните дублирующие расходы', 'cost.shadow.lede': 'В среднем у компании 5-12 пересекающихся ИИ-подписок. Шлюз обнаруживает все и консолидирует к одобренным инструментам.',
+    'cost.shadow.s1.num': '$340K', 'cost.shadow.s1.label': 'ср. годовой расход на теневой ИИ (1000 чел.)',
+    'cost.shadow.s2.num': '62%', 'cost.shadow.s2.label': 'подписок дублируются',
+    'cost.shadow.s3.num': '90 дней', 'cost.shadow.s3.label': 'до полной консолидации',
+    'cost.risk.eyebrow': 'Снижение рисков', 'cost.risk.h': 'Предотвращённая утечка &mdash; главная', 'cost.risk.lede': 'ИИ-утечки данных &mdash; самая быстрорастущая категория инцидентов. Шлюз ловит их до того, как они произойдут.',
+    'cost.risk.1.t': '$4,88M ср. стоимость утечки', 'cost.risk.1.b': 'IBM 2024. Одна предотвращённая утечка окупает шлюз на годы.',
+    'cost.risk.2.t': 'Штрафы, которых не будет', 'cost.risk.2.b': 'Штрафы GDPR до 4% от выручки. HIPAA до $2M за категорию нарушения. Шлюз поддерживает соответствие.',
+    'cost.risk.3.t': 'Быстрая реакция на инциденты', 'cost.risk.3.b': 'Полный аудит-трейл: что, когда и кем было отправлено &mdash; расследование за часы, а не недели.',
+    'cost.roi.eyebrow': 'Снимок ROI', 'cost.roi.h': 'С WebCook Gateway и без', 'cost.roi.lede': 'Сравнение для организации на 1000 сотрудников за 12 месяцев.',
+    'cost.roi.without': 'Без WCF', 'cost.roi.with': 'С WCF',
+    'cost.roi.w1.label': 'Теневой ИИ', 'cost.roi.w1.val': '$340K/год без учёта',
+    'cost.roi.w2.label': 'Расходы на API', 'cost.roi.w2.val': '$600K/год (рыночные тарифы)',
+    'cost.roi.w3.label': 'Риск утечки', 'cost.roi.w3.val': '$4,88M потенциально',
+    'cost.roi.w4.label': 'Аудит комплаенса', 'cost.roi.w4.val': '6-8 недель вручную',
+    'cost.roi.c1.label': 'Теневой ИИ', 'cost.roi.c1.val': '$0 — консолидирован',
+    'cost.roi.c2.label': 'Расходы на API', 'cost.roi.c2.val': '$60K/год (своя модель)',
+    'cost.roi.c3.label': 'Риск утечки', 'cost.roi.c3.val': 'DLP + редакция PII активны',
+    'cost.roi.c4.label': 'Аудит комплаенса', 'cost.roi.c4.val': 'Экспорт одним кликом',
+    'cost.cta.h': 'Узнайте вашу экономию', 'cost.cta.p': 'Запишитесь на 30-минутный звонок &mdash; мы рассчитаем ROI на основе размера команды и текущих расходов.',
+    'cta.button': 'Начать', 'cta.demo': 'Демо &rarr;',
+  }
+};
+
+function getLang() {
+  var qp = new URLSearchParams(location.search).get('lang');
+  if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
+  try { var s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
+  return 'en';
+}
+function setLang(l) {
+  try { localStorage.setItem('wcf-lang', l); } catch(e){}
+  var url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
+}
+function applyI18n() {
+  var lang = getLang();
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(function(el) {
+    var k = el.getAttribute('data-i18n');
+    if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
+  });
+  document.querySelectorAll('.lang-opt').forEach(function(b) {
+    b.classList.toggle('on', b.dataset.lang === lang);
+    b.onclick = function() { setLang(b.dataset.lang); };
+  });
+}
+applyI18n();
+</script>
+</body>
+</html>

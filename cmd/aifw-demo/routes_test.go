@@ -67,6 +67,40 @@ func TestRoute_App_ReturnsHTML(t *testing.T) {
 	}
 }
 
+func TestRoute_Productivity_ReturnsHTML(t *testing.T) {
+	srv := newMinimalServer(t)
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/productivity", nil)
+	srv.handleProductivity(w, r)
+	if w.Code != 200 {
+		t.Fatalf("status=%d", w.Code)
+	}
+	ct := w.Header().Get("Content-Type")
+	if !strings.Contains(ct, "text/html") {
+		t.Fatalf("content-type=%q", ct)
+	}
+	if w.Body.Len() == 0 {
+		t.Fatal("empty body")
+	}
+}
+
+func TestRoute_CostSavings_ReturnsHTML(t *testing.T) {
+	srv := newMinimalServer(t)
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/cost-savings", nil)
+	srv.handleCostSavings(w, r)
+	if w.Code != 200 {
+		t.Fatalf("status=%d", w.Code)
+	}
+	ct := w.Header().Get("Content-Type")
+	if !strings.Contains(ct, "text/html") {
+		t.Fatalf("content-type=%q", ct)
+	}
+	if w.Body.Len() == 0 {
+		t.Fatal("empty body")
+	}
+}
+
 func TestRoute_ValidateToken_MethodNotAllowed(t *testing.T) {
 	srv := newMinimalServer(t)
 	w := httptest.NewRecorder()

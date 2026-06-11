@@ -54,6 +54,12 @@ var securityHTML []byte
 //go:embed webdemo/byom.html
 var byomHTML []byte
 
+//go:embed webdemo/productivity.html
+var productivityHTML []byte
+
+//go:embed webdemo/cost-savings.html
+var costSavingsHTML []byte
+
 //go:embed webdemo/pricing.html
 var pricingHTML []byte
 
@@ -188,6 +194,8 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/platform", s.handlePlatform)
 	mux.HandleFunc("/security", s.handleSecurity)
 	mux.HandleFunc("/byom", s.handleBYOM)
+	mux.HandleFunc("/productivity", s.handleProductivity)
+	mux.HandleFunc("/cost-savings", s.handleCostSavings)
 	mux.HandleFunc("/pricing", s.handlePricing)
 	mux.HandleFunc("/company", s.handleCompany)
 	mux.HandleFunc("/downloads/wcf-client.msi", s.handleMSIDownload)
@@ -417,6 +425,18 @@ func (s *demoServer) handleBYOM(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(byomHTML)
+}
+
+func (s *demoServer) handleProductivity(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(productivityHTML)
+}
+
+func (s *demoServer) handleCostSavings(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(costSavingsHTML)
 }
 
 func (s *demoServer) handlePricing(w http.ResponseWriter, r *http.Request) {
