@@ -1048,7 +1048,7 @@ const T = {
 let lang = localStorage.getItem('wcf-lang') || 'en';
 
 // Detect demo vs production mode from ?mode=demo in URL
-const isDemo = new URLSearchParams(location.search).get('mode') === 'demo';
+const isDemo = false; // demo mode removed — use /demo for demo experience
 
 // Auth gate: if not demo mode, require Firebase auth token
 if (!isDemo) {

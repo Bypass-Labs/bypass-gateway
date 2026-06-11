@@ -125,23 +125,10 @@
   .sg-scan-pulse { animation: pulse 2s ease-in-out infinite; }
 
   /* Path cards */
-  .path-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 40px auto 0; max-width: 880px; }
-  .path-card { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 32px; text-decoration: none; color: var(--text); display: block; transition: transform .3s ease, border-color .3s, box-shadow .3s; position: relative; overflow: hidden; }
-  .path-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+
   .path-demo:hover { border-color: var(--info-fg); }
   .path-prod { border-color: var(--accent); }
   .path-prod:hover { border-color: var(--accent); }
-  .path-card-tag { display: inline-block; font-size: 10px; font-weight: 600; letter-spacing: .08em; padding: 3px 9px; border-radius: 5px; margin-bottom: 14px; }
-  .path-demo .path-card-tag { background: var(--info-bg); color: var(--info-fg); }
-  .path-prod .path-card-tag { background: rgba(99,102,241,0.1); color: var(--accent); border: 1px solid rgba(99,102,241,0.2); }
-  .path-card-title { font-size: 22px; font-weight: 500; margin-bottom: 8px; letter-spacing: -0.01em; }
-  .path-card-sub { font-size: 13px; color: var(--text-2); margin-bottom: 18px; line-height: 1.6; }
-  .path-card-bullets { list-style: none; padding: 0; margin: 0 0 22px; display: flex; flex-direction: column; gap: 9px; }
-  .path-card-bullets li { font-size: 12.5px; color: var(--text-2); display: flex; align-items: flex-start; gap: 9px; line-height: 1.5; }
-  .path-card-bullets li::before { content: '\2713'; color: var(--success-fg); font-weight: 700; flex-shrink: 0; margin-top: 1px; font-size: 11px; }
-  .path-demo .path-card-bullets li::before { color: var(--info-fg); }
-  .path-card-cta { font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; padding: 9px 16px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--border-2); transition: all .2s; }
-  .path-prod .path-card-cta { background: linear-gradient(135deg, var(--accent), #a78bfa); color: #fff; border-color: transparent; }
 
   /* Stats band */
   .stats-band { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--border-2); border-radius: var(--radius-lg); margin-bottom: 96px; overflow: hidden; background: var(--surface); }
@@ -200,17 +187,21 @@
   .compliance-badge { font-size: 11px; font-weight: 500; padding: 5px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-2); background: var(--surface-2); color: var(--accent); font-family: var(--font-mono); transition: box-shadow .2s; }
   .compliance-badge:hover { box-shadow: var(--glow); }
 
-  /* Integrations carousel */
+  /* Integrations — static text list */
   .integrations-band { margin-bottom: 120px; }
-  .logo-track { overflow: hidden; position: relative; -webkit-mask-image: linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%); mask-image: linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%); }
-  .logo-track-inner { display: flex; gap: 16px; width: max-content; animation: scroll-logos 50s linear infinite; }
-  .logo-track:hover .logo-track-inner { animation-play-state: paused; }
-  @keyframes scroll-logos { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
-  .integ-card { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-md); padding: 16px 22px; display: flex; align-items: center; gap: 12px; transition: border-color .2s, box-shadow .2s, transform .3s cubic-bezier(.16,1,.3,1); flex-shrink: 0; min-width: 180px; }
-  .integ-card:hover { border-color: rgba(99,102,241,0.2); box-shadow: var(--shadow-md), var(--glow); transform: translateY(-2px); }
-  .integ-ic { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 16px; font-weight: 700; }
-  .integ-name { font-size: 13px; font-weight: 500; }
-  .integ-cat { font-size: 11px; color: var(--text-3); }
+  .integ-groups { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 32px; margin-top: 20px; }
+  .integ-group { display: flex; align-items: baseline; gap: 8px; font-size: 14px; color: var(--text-2); }
+  .integ-group-label { font-weight: 600; color: var(--text); white-space: nowrap; }
+  .integ-group-items { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+  .integ-group-items span { white-space: nowrap; }
+  .integ-dot { color: var(--text-3); margin: 0 2px; }
+
+  /* BYOM teaser */
+  .byom-teaser { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 32px 36px; margin-bottom: 96px; text-align: center; }
+  .byom-teaser h3 { font-size: 20px; font-weight: 600; margin: 0 0 10px; }
+  .byom-teaser p { font-size: 14px; color: var(--text-2); margin: 0 auto 16px; max-width: 600px; line-height: 1.6; }
+  .byom-teaser a { font-size: 13px; color: var(--accent); text-decoration: none; font-weight: 500; }
+  .byom-teaser a:hover { text-decoration: underline; }
 
   /* Deploy section */
   .deploy-section { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 40px 36px; margin-bottom: 96px; position: relative; overflow: hidden; }
@@ -266,7 +257,6 @@
     .hero-sub { font-size: 15px; }
     .hero { padding: 56px 0 72px; }
     .hero-grid svg { width: 400px; height: 200px; }
-    .path-cards { grid-template-columns: 1fr; max-width: 500px; }
     .stats-band { grid-template-columns: 1fr 1fr; margin-bottom: 72px; }
     .stat-item:nth-child(2)::after { display: none; }
     .uc-cards { grid-template-columns: 1fr; }
@@ -292,7 +282,6 @@
     .hero h1 { font-size: 30px; }
     .hero { padding: 40px 0 56px; }
     .hero-grid svg { width: 300px; height: 150px; }
-    .path-card { padding: 24px; }
     .cov-icons { flex-direction: column; align-items: center; gap: 20px; }
     .footer-grid { grid-template-columns: 1fr; gap: 20px; padding: 32px 16px 24px; }
     .footer-bottom { flex-direction: column; text-align: center; gap: 10px; padding: 16px 16px 32px; }
@@ -301,6 +290,11 @@
     .cta-band-btns { flex-direction: column; }
     .cta-band-btns .btn { width: 100%; justify-content: center; }
     .reveal { opacity: 1; transform: none; filter: none; transition: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1; transform: none; filter: none; transition: none; }
+    .flow-pkt-1, .flow-pkt-2, .flow-pkt-3, .flow-pkt-4, .sg-scan-pulse { animation: none !important; }
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 </style>
 </head>
@@ -366,43 +360,19 @@
     </div>
     <div class="hero-eyebrow">
       <span class="dot"></span>
-      <span data-i18n="hero.eyebrow">AI security gateway for workforce, consumer, and agentic workloads</span>
+      <span data-i18n="hero.eyebrow">AI security gateway &middot; self-host or cloud</span>
     </div>
-    <h1 data-i18n="hero.title">Security, visibility, and control for <em>every AI workload</em> in your organization</h1>
-    <p class="hero-sub" data-i18n="hero.sub">From sanctioned APIs to shadow browser usage to native apps and autonomous agents — one control plane, one audit chain, your choice of coverage depth.</p>
-
-    <div class="path-cards">
-      <a class="path-card path-demo" href="/demo">
-        <div class="path-card-tag">INTERACTIVE DEMO</div>
-        <div class="path-card-title" data-i18n="path.demo.title">View Demo</div>
-        <div class="path-card-sub" data-i18n="path.demo.sub">See the full product in action — attack scenarios, pipeline traces, compliance dashboard, and audit chain. No signup required.</div>
-        <ul class="path-card-bullets">
-          <li data-i18n="path.demo.b1">Real-time pipeline trace for every request</li>
-          <li data-i18n="path.demo.b2">Prompt injection and jailbreak detection in action</li>
-          <li data-i18n="path.demo.b3">Role-based access control across multiple personas</li>
-          <li data-i18n="path.demo.b4">Hash-chained audit log with tamper detection</li>
-        </ul>
-        <div class="path-card-cta" data-i18n="path.demo.cta">View demo &rarr;</div>
-      </a>
-      <a class="path-card path-prod" href="/get-started">
-        <div class="path-card-tag">PRODUCTION SETUP</div>
-        <div class="path-card-title" data-i18n="path.prod.title">Get Started</div>
-        <div class="path-card-sub" data-i18n="path.prod.sub">Connect WebCook Gateway to your own LLM provider, define your access policies, and go live in minutes.</div>
-        <ul class="path-card-bullets">
-          <li data-i18n="path.prod.b1">Works with Anthropic, OpenAI, or any compatible endpoint</li>
-          <li data-i18n="path.prod.b2">Configure roles, detection rules, and compliance frameworks</li>
-          <li data-i18n="path.prod.b3">Installs as a system service on macOS or Linux</li>
-          <li data-i18n="path.prod.b4">Your data, your infrastructure, full audit trail from day one</li>
-        </ul>
-        <div class="path-card-cta" data-i18n="path.prod.cta">Get started &rarr;</div>
-      </a>
+    <h1 data-i18n="hero.title">Every AI workload in your org. One gateway. <em>Provable control.</em></h1>
+    <p class="hero-sub" data-i18n="hero.sub">Employees on ChatGPT, customer-facing AI features, autonomous agents &mdash; WebCook Gateway secures all three with per-identity policy, in-flight data-leak prevention, and an audit chain a regulator can verify independently.</p>
+    <div class="hero-btns" style="display:flex;gap:12px;justify-content:center;margin-top:32px;flex-wrap:wrap;">
+      <a class="btn primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
+      <a class="btn" href="/demo" data-i18n="nav.viewdemo">View demo</a>
     </div>
 
     <div class="hero-trust">
       <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.1">OpenAI-compatible drop-in</span></span>
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.2">Self-host in your network</span></span>
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.2">Self-host / air-gap</span></span>
       <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.3">SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready</span></span>
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.4">Browser sensor for shadow AI</span></span>
       <span id="status-badge" style="display:none"><span class="status-dot"></span><span data-i18n="hero.trust.live">Live instance running</span></span>
     </div>
   </section>
@@ -410,27 +380,29 @@
   <!-- Stats band -->
   <div class="stats-band reveal">
     <div class="stat-item">
-      <div class="stat-num accent-coral" data-i18n="stat.1.num">49</div>
-      <div class="stat-label" data-i18n="stat.1.label">Detection rules (RE2 + LLM judge)</div>
+      <div class="stat-num accent-info" data-i18n="stat.1.num">&lt; 2ms</div>
+      <div class="stat-label" data-i18n="stat.1.label">Added latency, p95 &mdash; users never feel it</div>
     </div>
     <div class="stat-item">
-      <div class="stat-num accent-info" data-i18n="stat.2.num">&lt; 2ms</div>
-      <div class="stat-label" data-i18n="stat.2.label">Added latency (p95, tier-1 rules)</div>
+      <div class="stat-num accent-teal" data-i18n="stat.2.num">100%</div>
+      <div class="stat-label" data-i18n="stat.2.label">Of requests written to a tamper-evident audit chain</div>
     </div>
     <div class="stat-item">
-      <div class="stat-num accent-purple" data-i18n="stat.3.num">6-stage</div>
-      <div class="stat-label" data-i18n="stat.3.label">Security pipeline per request</div>
+      <div class="stat-num accent-coral" data-i18n="stat.3.num">60s</div>
+      <div class="stat-label" data-i18n="stat.3.label">From curl to a running self-hosted gateway</div>
     </div>
     <div class="stat-item">
-      <div class="stat-num accent-teal" data-i18n="stat.4.num">100%</div>
-      <div class="stat-label" data-i18n="stat.4.label">Tamper-evident audit coverage</div>
+      <div class="stat-num accent-purple" data-i18n="stat.4.num">3</div>
+      <div class="stat-label" data-i18n="stat.4.label">Workloads governed: workforce, consumer, agentic</div>
     </div>
   </div>
 
   <!-- Architecture diagram -->
   <div class="diagram reveal">
     <div class="diagram-inner">
-    <svg viewBox="0 0 800 160" style="width:100%;height:auto;display:block;" preserveAspectRatio="xMidYMid meet">
+    <svg viewBox="0 0 800 160" style="width:100%;height:auto;display:block;" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="diag-title diag-desc">
+      <title id="diag-title">WebCook Gateway architecture diagram</title>
+      <desc id="diag-desc">Your applications send prompts to the WCF Gateway, which authenticates, detects threats, and audits before forwarding sanitized requests to LLM providers. Responses return through the same pipeline.</desc>
       <defs>
         <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-3)"/></marker>
         <linearGradient id="wcf-grad" x1="0" y1="0" x2="0" y2="1">
@@ -571,42 +543,41 @@
     </div>
     <h2 class="sect-title" data-i18n="integ.h">Works with your existing stack</h2>
     <p class="sect-lede" data-i18n="integ.lede">Drop-in compatible with any OpenAI-compatible SDK. Connect your identity provider. Route to any model. WCF integrates in minutes, not weeks.</p>
-    <div class="logo-track">
-      <div class="logo-track-inner">
-        <div class="integ-card"><div class="integ-ic" style="background:var(--teal-bg);color:var(--teal-fg)">A</div><div><div class="integ-name">Anthropic</div><div class="integ-cat" data-i18n="integ.cat.llm">LLM Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--success-bg);color:var(--success-fg)">O</div><div><div class="integ-name">OpenAI</div><div class="integ-cat" data-i18n="integ.cat.llm">LLM Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--info-bg);color:var(--info-fg)">L</div><div><div class="integ-name">Llama</div><div class="integ-cat" data-i18n="integ.cat.llm">LLM Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--purple-bg);color:var(--purple-fg)">M</div><div><div class="integ-name">Mistral</div><div class="integ-cat" data-i18n="integ.cat.llm">LLM Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--coral-bg);color:var(--coral-fg)">Ok</div><div><div class="integ-name">Okta</div><div class="integ-cat" data-i18n="integ.cat.idp">Identity Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--info-bg);color:var(--info-fg)">En</div><div><div class="integ-name">Entra ID</div><div class="integ-cat" data-i18n="integ.cat.idp">Identity Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--warning-bg);color:var(--warning-fg)">G</div><div><div class="integ-name">Google</div><div class="integ-cat" data-i18n="integ.cat.idp">Identity Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--success-bg);color:var(--success-fg)">Pg</div><div><div class="integ-name">PostgreSQL</div><div class="integ-cat" data-i18n="integ.cat.store">Audit Store</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--purple-bg);color:var(--purple-fg)">K8</div><div><div class="integ-name">Kubernetes</div><div class="integ-cat" data-i18n="integ.cat.deploy">Deployment</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--teal-bg);color:var(--teal-fg)">D</div><div><div class="integ-name">Docker</div><div class="integ-cat" data-i18n="integ.cat.deploy">Deployment</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--info-bg);color:var(--info-fg)">Ch</div><div><div class="integ-name">Chrome</div><div class="integ-cat" data-i18n="integ.cat.browser">Browser</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--coral-bg);color:var(--coral-fg)">Ed</div><div><div class="integ-name">Edge</div><div class="integ-cat" data-i18n="integ.cat.browser">Browser</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--warning-bg);color:var(--warning-fg)">Fx</div><div><div class="integ-name">Firefox</div><div class="integ-cat" data-i18n="integ.cat.browser">Browser</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--info-bg);color:var(--info-fg)">Wi</div><div><div class="integ-name">Windows</div><div class="integ-cat" data-i18n="integ.cat.os">OS Platform</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--text-2);color:var(--bg)">Ma</div><div><div class="integ-name">macOS</div><div class="integ-cat" data-i18n="integ.cat.os">OS Platform</div></div></div>
-        <!-- Duplicate for seamless loop -->
-        <div class="integ-card"><div class="integ-ic" style="background:var(--teal-bg);color:var(--teal-fg)">A</div><div><div class="integ-name">Anthropic</div><div class="integ-cat">LLM Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--success-bg);color:var(--success-fg)">O</div><div><div class="integ-name">OpenAI</div><div class="integ-cat">LLM Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--info-bg);color:var(--info-fg)">L</div><div><div class="integ-name">Llama</div><div class="integ-cat">LLM Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--purple-bg);color:var(--purple-fg)">M</div><div><div class="integ-name">Mistral</div><div class="integ-cat">LLM Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--coral-bg);color:var(--coral-fg)">Ok</div><div><div class="integ-name">Okta</div><div class="integ-cat">Identity Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--info-bg);color:var(--info-fg)">En</div><div><div class="integ-name">Entra ID</div><div class="integ-cat">Identity Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--warning-bg);color:var(--warning-fg)">G</div><div><div class="integ-name">Google</div><div class="integ-cat">Identity Provider</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--success-bg);color:var(--success-fg)">Pg</div><div><div class="integ-name">PostgreSQL</div><div class="integ-cat">Audit Store</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--purple-bg);color:var(--purple-fg)">K8</div><div><div class="integ-name">Kubernetes</div><div class="integ-cat">Deployment</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--teal-bg);color:var(--teal-fg)">D</div><div><div class="integ-name">Docker</div><div class="integ-cat">Deployment</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--info-bg);color:var(--info-fg)">Ch</div><div><div class="integ-name">Chrome</div><div class="integ-cat">Browser</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--coral-bg);color:var(--coral-fg)">Ed</div><div><div class="integ-name">Edge</div><div class="integ-cat">Browser</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--warning-bg);color:var(--warning-fg)">Fx</div><div><div class="integ-name">Firefox</div><div class="integ-cat">Browser</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--info-bg);color:var(--info-fg)">Wi</div><div><div class="integ-name">Windows</div><div class="integ-cat">OS Platform</div></div></div>
-        <div class="integ-card"><div class="integ-ic" style="background:var(--text-2);color:var(--bg)">Ma</div><div><div class="integ-name">macOS</div><div class="integ-cat">OS Platform</div></div></div>
+    <div class="integ-groups">
+      <div class="integ-group">
+        <span class="integ-group-label" data-i18n="integ.g.models">Models:</span>
+        <span class="integ-group-items">
+          <span>OpenAI</span> <span class="integ-dot">&middot;</span>
+          <span>Anthropic</span> <span class="integ-dot">&middot;</span>
+          <span>Llama</span> <span class="integ-dot">&middot;</span>
+          <span>Mistral</span>
+        </span>
+      </div>
+      <div class="integ-group">
+        <span class="integ-group-label" data-i18n="integ.g.identity">Identity:</span>
+        <span class="integ-group-items">
+          <span>Okta</span> <span class="integ-dot">&middot;</span>
+          <span>Entra ID</span> <span class="integ-dot">&middot;</span>
+          <span>Google</span>
+        </span>
+      </div>
+      <div class="integ-group">
+        <span class="integ-group-label" data-i18n="integ.g.infra">Infra:</span>
+        <span class="integ-group-items">
+          <span>PostgreSQL</span> <span class="integ-dot">&middot;</span>
+          <span>Kubernetes</span> <span class="integ-dot">&middot;</span>
+          <span>Docker</span>
+        </span>
       </div>
     </div>
     <p style="font-size:12.5px;color:var(--text-3);margin:14px 0 0;text-align:center;" data-i18n="integ.mdm">Managed install via Intune / Jamf / Google Workspace admin console · GPO for the Endpoint Client</p>
+  </div>
+
+  <!-- BYOM teaser -->
+  <div class="byom-teaser reveal">
+    <h3 data-i18n="byom.h">Build Your Own Models</h3>
+    <p data-i18n="byom.p">WCF continuously learns from your traffic — with your explicit opt-in. Distill organization-specific safety models that you own, host, and control. No data leaves your perimeter unless you choose to export it.</p>
+    <a href="/byom" data-i18n="byom.link">Learn more about BYOM &rarr;</a>
   </div>
 
   <!-- Deploy steps -->
@@ -654,6 +625,7 @@
       </div>
     </div>
     <p style="font-size:12px;color:var(--text-3);margin:18px 0 0;text-align:center;" data-i18n="install.alt">Or <a href="/get-started" style="color:var(--text-2);text-decoration:underline">see the setup guide</a> for platform-specific instructions.</p>
+    <p style="font-size:11.5px;color:var(--text-3);margin:10px 0 0;text-align:center;max-width:520px;margin-left:auto;margin-right:auto;line-height:1.5;" data-i18n="install.honesty">Apps that pin their own certificates or bypass system proxy cannot be inspected at the network layer. The browser sensor and endpoint client cover these surfaces separately.</p>
   </div>
 
   <!-- CTA band -->
@@ -700,23 +672,15 @@ const i18n = {
   en: {
     'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
     'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
-    'hero.eyebrow': 'AI security gateway for workforce, consumer, and agentic workloads',
-    'hero.title': 'Security, visibility, and control for <em>every AI workload</em> in your organization',
-    'hero.sub': 'From sanctioned APIs to shadow browser usage to native apps and autonomous agents — one control plane, one audit chain, your choice of coverage depth.',
-    'hero.trust.1': 'OpenAI-compatible drop-in', 'hero.trust.2': 'Self-host in your network',
-    'hero.trust.3': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready', 'hero.trust.4': 'Browser sensor for shadow AI', 'hero.trust.live': 'Live instance running',
-    'path.demo.title': 'View Demo', 'path.demo.sub': 'See the full product in action — attack scenarios, pipeline traces, compliance dashboard, and audit chain. No signup required.',
-    'path.demo.b1': 'Real-time pipeline trace for every request', 'path.demo.b2': 'Prompt injection and jailbreak detection in action',
-    'path.demo.b3': 'Role-based access control across multiple personas', 'path.demo.b4': 'Hash-chained audit log with tamper detection',
-    'path.demo.cta': 'View demo &rarr;',
-    'path.prod.title': 'Get Started', 'path.prod.sub': 'Connect WebCook Gateway to your own LLM provider, define your access policies, and go live in minutes.',
-    'path.prod.b1': 'Works with Anthropic, OpenAI, or any compatible endpoint', 'path.prod.b2': 'Configure roles, detection rules, and compliance frameworks',
-    'path.prod.b3': 'Installs as a system service on macOS or Linux', 'path.prod.b4': 'Your data, your infrastructure, full audit trail from day one',
-    'path.prod.cta': 'Get started &rarr;',
-    'stat.1.num': '49', 'stat.1.label': 'Detection rules (RE2 + LLM judge)',
-    'stat.2.num': '&lt; 2ms', 'stat.2.label': 'Added latency (p95, tier-1 rules)',
-    'stat.3.num': '6-stage', 'stat.3.label': 'Security pipeline per request',
-    'stat.4.num': '100%', 'stat.4.label': 'Tamper-evident audit coverage',
+    'hero.eyebrow': 'AI security gateway &middot; self-host or cloud',
+    'hero.title': 'Every AI workload in your org. One gateway. <em>Provable control.</em>',
+    'hero.sub': 'Employees on ChatGPT, customer-facing AI features, autonomous agents &mdash; WebCook Gateway secures all three with per-identity policy, in-flight data-leak prevention, and an audit chain a regulator can verify independently.',
+    'hero.trust.1': 'OpenAI-compatible drop-in', 'hero.trust.2': 'Self-host / air-gap',
+    'hero.trust.3': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready', 'hero.trust.live': 'Live instance running',
+    'stat.1.num': '&lt; 2ms', 'stat.1.label': 'Added latency, p95 &mdash; users never feel it',
+    'stat.2.num': '100%', 'stat.2.label': 'Of requests written to a tamper-evident audit chain',
+    'stat.3.num': '60s', 'stat.3.label': 'From curl to a running self-hosted gateway',
+    'stat.4.num': '3', 'stat.4.label': 'Workloads governed: workforce, consumer, agentic',
     'diag.apps': 'Your apps', 'diag.apps.sub': 'Python &middot; Node &middot; curl', 'diag.apps.sub2': 'Any OpenAI SDK',
     'diag.arrow.1': 'prompt', 'diag.arrow.2': 'sanitized', 'diag.arrow.3': 'response', 'diag.arrow.4': 'audited',
     'diag.wcf.1': 'Authenticate &middot; Authorize', 'diag.wcf.2': 'Detect &middot; Normalize', 'diag.wcf.3': 'Audit &middot; Stream',
@@ -745,13 +709,15 @@ const i18n = {
     'compliance.label': 'Compliance-ready',
     'integ.eyebrow': 'Integrations', 'integ.h': 'Works with your existing stack',
     'integ.lede': 'Drop-in compatible with any OpenAI-compatible SDK. Connect your identity provider. Route to any model. WCF integrates in minutes, not weeks.',
-    'integ.cat.llm': 'LLM Provider', 'integ.cat.idp': 'Identity Provider', 'integ.cat.store': 'Audit Store', 'integ.cat.deploy': 'Deployment', 'integ.cat.browser': 'Browser', 'integ.cat.os': 'OS Platform',
+    'integ.g.models': 'Models:', 'integ.g.identity': 'Identity:', 'integ.g.infra': 'Infra:',
     'integ.mdm': 'Managed install via Intune / Jamf / Google Workspace admin console · GPO for the Endpoint Client',
-    'install.h': 'Deploy in minutes, not weeks', 'install.sub': 'One command for the gateway, MDM push for sensors — full coverage in under an hour.',
+    'byom.h': 'Build Your Own Models', 'byom.p': 'WCF continuously learns from your traffic &mdash; with your explicit opt-in. Distill organization-specific safety models that you own, host, and control. No data leaves your perimeter unless you choose to export it.', 'byom.link': 'Learn more about BYOM &rarr;',
+    'install.h': 'Deploy in minutes, not weeks', 'install.sub': 'One command for the gateway, MDM push for sensors &mdash; full coverage in under an hour.',
     'install.copy': 'Copy', 'install.alt': 'Or <a href="/get-started" style="color:var(--text-2);text-decoration:underline">see the setup guide</a> for platform-specific instructions.',
     'install.path.gw': 'Gateway', 'install.path.sensor': 'Browser Sensor', 'install.sensor.desc': 'Deploy via Intune, Jamf, or Google Workspace admin',
     'install.path.client': 'Endpoint Client', 'install.client.desc': 'MDM package + cert provisioning via Intune, Jamf, or GPO',
     'install.gw.ttv': '~5 minutes to first event', 'install.sensor.ttv': '~10 minutes fleet-wide', 'install.client.ttv': '~30 minutes with cert setup',
+    'install.honesty': 'Apps that pin their own certificates or bypass system proxy cannot be inspected at the network layer. The browser sensor and endpoint client cover these surfaces separately.',
     'cta.title': 'Ready to secure your AI workloads?',
     'cta.sub': '15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.',
     'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
@@ -761,23 +727,15 @@ const i18n = {
   ru: {
     'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
     'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
-    'hero.eyebrow': 'AI-шлюз безопасности для рабочих инструментов, клиентского ИИ и агентов',
-    'hero.title': 'Безопасность, видимость и контроль <em>всех ИИ-нагрузок</em> вашей организации',
-    'hero.sub': 'От санкционированных API до теневого использования в браузере, нативных приложений и автономных агентов — единая панель управления, одна цепочка аудита, выбор глубины покрытия.',
-    'hero.trust.1': 'Совместим с OpenAI API', 'hero.trust.2': 'Разворачивается в вашей сети',
-    'hero.trust.3': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready', 'hero.trust.4': 'Браузерный сенсор для теневого ИИ', 'hero.trust.live': 'Инстанс запущен',
-    'path.demo.title': 'Открыть демо', 'path.demo.sub': 'Посмотрите продукт в действии — атаки, трассировка пайплайна, комплаенс-дашборд, аудит-цепочка. Без регистрации.',
-    'path.demo.b1': 'Трассировка пайплайна в реальном времени', 'path.demo.b2': 'Детекция промпт-инъекций и jailbreak',
-    'path.demo.b3': 'Ролевой контроль для нескольких персон', 'path.demo.b4': 'Хеш-цепочка аудита с детекцией подделки',
-    'path.demo.cta': 'Открыть демо &rarr;',
-    'path.prod.title': 'Начать', 'path.prod.sub': 'Подключите WebCook Gateway к вашему LLM-провайдеру, настройте политики доступа и запустите за минуты.',
-    'path.prod.b1': 'Работает с Anthropic, OpenAI или любым совместимым API', 'path.prod.b2': 'Настройка ролей, правил детекции и комплаенс-фреймворков',
-    'path.prod.b3': 'Устанавливается как системный сервис на macOS или Linux', 'path.prod.b4': 'Ваши данные, ваша инфраструктура, полный аудит с первого дня',
-    'path.prod.cta': 'Начать &rarr;',
-    'stat.1.num': '49', 'stat.1.label': 'Правил детекции (RE2 + LLM-судья)',
-    'stat.2.num': '&lt; 2мс', 'stat.2.label': 'Добавленная задержка (p95, tier-1)',
-    'stat.3.num': '6 этапов', 'stat.3.label': 'Безопасности на каждый запрос',
-    'stat.4.num': '100%', 'stat.4.label': 'Покрытие аудита с защитой от подделки',
+    'hero.eyebrow': 'AI-шлюз безопасности &middot; on-premise или облако',
+    'hero.title': 'Все ИИ-нагрузки вашей организации. Один шлюз. <em>Доказуемый контроль.</em>',
+    'hero.sub': 'Сотрудники в ChatGPT, клиентские ИИ-функции, автономные агенты &mdash; WebCook Gateway защищает все три с политиками по идентичности, DLP на лету и цепочкой аудита, которую регулятор может проверить независимо.',
+    'hero.trust.1': 'Совместим с OpenAI API', 'hero.trust.2': 'On-premise / air-gap',
+    'hero.trust.3': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready', 'hero.trust.live': 'Инстанс запущен',
+    'stat.1.num': '&lt; 2мс', 'stat.1.label': 'Добавленная задержка p95 &mdash; пользователи не замечают',
+    'stat.2.num': '100%', 'stat.2.label': 'Запросов записывается в цепочку аудита',
+    'stat.3.num': '60с', 'stat.3.label': 'От curl до работающего self-hosted шлюза',
+    'stat.4.num': '3', 'stat.4.label': 'Нагрузки: рабочие инструменты, клиентский ИИ, агенты',
     'diag.apps': 'Ваши приложения', 'diag.apps.sub': 'Python &middot; Node &middot; curl', 'diag.apps.sub2': 'Любой OpenAI SDK',
     'diag.arrow.1': 'промпт', 'diag.arrow.2': 'очищено', 'diag.arrow.3': 'ответ', 'diag.arrow.4': 'проверено',
     'diag.wcf.1': 'Аутентификация &middot; Авторизация', 'diag.wcf.2': 'Детекция &middot; Нормализация', 'diag.wcf.3': 'Аудит &middot; Стриминг',
@@ -806,13 +764,15 @@ const i18n = {
     'compliance.label': 'Готов к аудиту',
     'integ.eyebrow': 'Интеграции', 'integ.h': 'Работает с вашим существующим стеком',
     'integ.lede': 'Drop-in совместимость с любым OpenAI-совместимым SDK. Подключите провайдера идентичности. Маршрутизация к любой модели. WCF интегрируется за минуты.',
-    'integ.cat.llm': 'LLM-провайдер', 'integ.cat.idp': 'Провайдер идентичности', 'integ.cat.store': 'Хранилище аудита', 'integ.cat.deploy': 'Развёртывание', 'integ.cat.browser': 'Браузер', 'integ.cat.os': 'ОС-платформа',
+    'integ.g.models': 'Модели:', 'integ.g.identity': 'Идентичность:', 'integ.g.infra': 'Инфра:',
     'integ.mdm': 'Управляемая установка через Intune / Jamf / Google Workspace · GPO для эндпоинт-клиента',
-    'install.h': 'Развёртывание за минуты, не недели', 'install.sub': 'Одна команда для шлюза, MDM-пуш для сенсоров — полное покрытие менее чем за час.',
+    'byom.h': 'Собственные модели', 'byom.p': 'WCF постоянно учится на вашем трафике &mdash; только с вашего явного согласия. Дистиллируйте модели безопасности, которые принадлежат вам, размещаются у вас и управляются вами. Данные не покидают ваш периметр, пока вы не решите экспортировать.', 'byom.link': 'Подробнее о BYOM &rarr;',
+    'install.h': 'Развёртывание за минуты, не недели', 'install.sub': 'Одна команда для шлюза, MDM-пуш для сенсоров &mdash; полное покрытие менее чем за час.',
     'install.copy': 'Копировать', 'install.alt': 'Или <a href="/get-started" style="color:var(--text-2);text-decoration:underline">откройте инструкцию по установке</a> для пошаговой настройки.',
     'install.path.gw': 'Шлюз', 'install.path.sensor': 'Браузерный сенсор', 'install.sensor.desc': 'Развёртывание через Intune, Jamf или Google Workspace',
     'install.path.client': 'Эндпоинт-клиент', 'install.client.desc': 'MDM-пакет + провизия сертификатов через Intune, Jamf или GPO',
     'install.gw.ttv': '~5 минут до первого события', 'install.sensor.ttv': '~10 минут на весь флот', 'install.client.ttv': '~30 минут с настройкой сертификатов',
+    'install.honesty': 'Приложения с пиннингом сертификатов или обходом системного прокси не могут быть проверены на сетевом уровне. Браузерный сенсор и эндпоинт-клиент покрывают эти поверхности отдельно.',
     'cta.title': 'Готовы защитить свои ИИ-нагрузки?',
     'cta.sub': '15 минут на настройку. Разверните шлюз, подключите провайдера идентичности — и к концу дня у вас полная видимость и контроль всех ИИ-взаимодействий.',
     'cta.button': 'Начать', 'cta.demo': 'Демо &rarr;',

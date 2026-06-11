@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
+<title>Build Your Own Models — WebCook Gateway</title>
+<style>
+  :root {
+    --bg: #f0f4f8; --surface: #ffffff; --surface-2: #e8edf4; --surface-3: #dde3ed;
+    --text: #0f172a; --text-2: #475569; --text-3: #94a3b8;
+    --border: rgba(15,23,42,0.06); --border-2: rgba(15,23,42,0.10);
+    --accent: #6366f1;
+    --info-bg: #eff6ff; --info-fg: #2563eb;
+    --success-bg: #ecfdf5; --success-fg: #059669;
+    --warning-bg: #fffbeb; --warning-fg: #d97706;
+    --purple-bg: #f5f3ff; --purple-fg: #7c3aed;
+    --teal-bg: #ecfeff; --teal-fg: #0891b2;
+    --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 20px;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.03), 0 1px 3px rgba(0,0,0,0.02);
+    --shadow-md: 0 1px 1px rgba(0,0,0,0.02), 0 2px 3px rgba(0,0,0,0.03), 0 4px 8px rgba(0,0,0,0.03), 0 8px 16px rgba(0,0,0,0.03);
+    --shadow-lg: 0 1px 1px rgba(0,0,0,0.02), 0 2px 4px rgba(0,0,0,0.02), 0 4px 8px rgba(0,0,0,0.03), 0 8px 16px rgba(0,0,0,0.03), 0 16px 32px rgba(0,0,0,0.04), 0 32px 64px rgba(0,0,0,0.04);
+    --glow: 0 0 20px rgba(99,102,241,0.15);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #050510; --surface: #0c0c1d; --surface-2: #131328; --surface-3: #1a1a35;
+      --text: #e2e8f0; --text-2: #94a3b8; --text-3: #64748b;
+      --border: rgba(148,163,184,0.08); --border-2: rgba(148,163,184,0.12);
+      --accent: #818cf8;
+      --info-bg: rgba(37,99,235,0.12); --info-fg: #60a5fa;
+      --success-bg: rgba(5,150,105,0.12); --success-fg: #34d399;
+      --warning-bg: rgba(217,119,6,0.12); --warning-fg: #fbbf24;
+      --purple-bg: rgba(124,58,237,0.12); --purple-fg: #a78bfa;
+      --teal-bg: rgba(8,145,178,0.12); --teal-fg: #22d3ee;
+      --shadow-md: 0 1px 1px rgba(0,0,0,0.15), 0 2px 3px rgba(0,0,0,0.15), 0 4px 8px rgba(0,0,0,0.15), 0 8px 16px rgba(0,0,0,0.15);
+      --shadow-lg: 0 1px 1px rgba(0,0,0,0.12), 0 2px 4px rgba(0,0,0,0.12), 0 4px 8px rgba(0,0,0,0.12), 0 8px 16px rgba(0,0,0,0.12), 0 16px 32px rgba(0,0,0,0.15), 0 32px 64px rgba(0,0,0,0.15);
+      --glow: 0 0 20px rgba(129,140,248,0.2);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse 90% 70% at 50% -10%, rgba(99,102,241,0.10) 0%, transparent 55%); pointer-events: none; z-index: 0; }
+  @media (prefers-color-scheme: dark) { body::before { background: radial-gradient(ellipse 90% 70% at 50% -10%, rgba(129,140,248,0.14) 0%, transparent 55%); } }
+
+  /* Nav */
+  .nav-wrap { position: sticky; top: 0; z-index: 100; background: rgba(240,244,248,0.8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  @media (prefers-color-scheme: dark) { .nav-wrap { background: rgba(5,5,16,0.75); } }
+  #scrollProgress { height: 2px; width: 0; background: linear-gradient(90deg, var(--accent), #a78bfa, #22d3ee); }
+  nav { display: flex; align-items: center; padding: 16px 32px; gap: 16px; max-width: 1200px; margin: 0 auto; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; color: var(--text); }
+  .brand-logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), #a78bfa); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 12px rgba(99,102,241,0.3); }
+  .brand-logo svg { width: 14px; height: 14px; }
+  .nav-spacer { flex: 1; }
+  .nav-link { font-size: 13px; color: var(--text-2); padding: 6px 12px; border-radius: var(--radius-sm); text-decoration: none; transition: background .15s, color .15s; }
+  .nav-link:hover { background: var(--surface-2); color: var(--text); }
+  .lang-switch { display: inline-flex; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-md); padding: 2px; gap: 2px; }
+  .lang-opt { font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; color: var(--text-2); border: none; background: transparent; font-family: inherit; transition: all .15s; }
+  .lang-opt.on { background: var(--surface-2); color: var(--text); font-weight: 500; }
+  .nav-toggle { display: none; background: none; border: 1px solid var(--border-2); border-radius: var(--radius-sm); padding: 6px 8px; cursor: pointer; color: var(--text); line-height: 0; }
+  .nav-toggle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+  .nav-items { display: contents; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 10px 20px; border-radius: var(--radius-md); border: 1px solid var(--border-2); background: var(--surface); color: var(--text); cursor: pointer; font-family: inherit; font-weight: 500; text-decoration: none; transition: all .2s; }
+  .btn:hover { background: var(--surface-2); box-shadow: var(--shadow-sm); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), #a78bfa); color: #fff; border-color: transparent; }
+  .btn.primary:hover { box-shadow: var(--glow), var(--shadow-md); transform: translateY(-1px); }
+  .btn-sm { padding: 7px 14px; font-size: 13px; }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 40px 32px 80px; position: relative; z-index: 1; }
+
+  /* Hero */
+  .hero { text-align: center; padding: 80px 0 96px; }
+  .hero-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--accent); background: var(--surface); border: 1px solid var(--border-2); padding: 6px 14px; border-radius: 20px; margin-bottom: 32px; font-weight: 500; }
+  .hero h1 { font-size: 56px; font-weight: 600; margin: 0 0 22px; line-height: 1.08; letter-spacing: -0.04em; text-wrap: balance; }
+  .hero h1 em { font-style: normal; background: linear-gradient(135deg, var(--accent), #a78bfa, #22d3ee); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .hero-sub { font-size: 17px; color: var(--text-2); max-width: 680px; margin: 0 auto; line-height: 1.7; text-wrap: pretty; }
+
+  /* Phases */
+  .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-bottom: 96px; }
+  .phase { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 32px 28px; position: relative; transition: transform .3s, box-shadow .3s; }
+  .phase:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+  .phase-num { position: absolute; top: 16px; right: 20px; font-size: 11px; font-family: var(--font-mono); color: var(--text-3); font-weight: 600; }
+  .phase-ic { width: 42px; height: 42px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px; }
+  .phase-ic svg { width: 20px; height: 20px; }
+  .phase h3 { font-size: 18px; font-weight: 500; margin: 0 0 6px; }
+  .phase-when { font-size: 12px; color: var(--accent); font-weight: 500; margin-bottom: 12px; display: block; }
+  .phase p { font-size: 13.5px; color: var(--text-2); margin: 0 0 16px; line-height: 1.6; }
+  .phase-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .phase-tag { font-size: 11px; padding: 3px 10px; background: var(--surface-2); border-radius: 4px; color: var(--text-3); font-weight: 500; }
+
+  /* Why section */
+  .why { margin-bottom: 96px; }
+  .why h2 { font-size: 30px; font-weight: 500; margin: 0 0 32px; letter-spacing: -0.02em; }
+  .why-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .why-card { display: flex; gap: 14px; align-items: flex-start; }
+  .why-ic { width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .why-ic svg { width: 18px; height: 18px; }
+  .why-card strong { font-size: 14px; display: block; margin-bottom: 4px; }
+  .why-card p { font-size: 13px; color: var(--text-2); margin: 0; line-height: 1.5; }
+
+  /* CTA */
+  .cta-wrap { margin-bottom: 64px; }
+  .cta-band { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-xl); padding: 48px; text-align: center; position: relative; overflow: hidden; }
+  .cta-band::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--accent), var(--teal-fg), var(--purple-fg)); }
+  .cta-band h2 { font-size: 26px; font-weight: 500; margin: 0 0 12px; }
+  .cta-band p { font-size: 15px; color: var(--text-2); margin: 0 0 24px; max-width: 600px; margin-left: auto; margin-right: auto; }
+  .cta-band-btns { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+
+  /* Footer */
+  .footer-wrap { background: var(--surface); border-top: 1px solid var(--border); position: relative; z-index: 1; }
+  .footer-grid { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 48px; padding: 48px 32px 32px; }
+  .footer-brand { }
+  .brand-small { font-size: 14px; font-weight: 600; }
+  .footer-brand p { font-size: 13px; color: var(--text-2); margin: 8px 0 0; }
+  .footer-col { display: flex; flex-direction: column; gap: 8px; }
+  .footer-col h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); margin: 0 0 4px; font-weight: 500; }
+  .footer-col a { font-size: 13px; color: var(--text-2); text-decoration: none; transition: color .15s; }
+  .footer-col a:hover { color: var(--text); }
+  .footer-bottom { max-width: 1200px; margin: 0 auto; padding: 16px 32px 32px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-3); }
+
+  /* Reveal */
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity 0.6s ease-out, transform 0.6s ease-out; }
+  .reveal.revealed { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 768px) {
+    .hero h1 { font-size: 36px; }
+    .phases { grid-template-columns: 1fr; }
+    .why-grid { grid-template-columns: 1fr; }
+    .footer-grid { grid-template-columns: 1fr; gap: 20px; }
+    .footer-bottom { flex-direction: column; gap: 10px; text-align: center; }
+    .nav-items { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--surface); border-bottom: 1px solid var(--border-2); padding: 16px; flex-direction: column; gap: 8px; box-shadow: var(--shadow-md); }
+    .nav-items.open { display: flex; }
+    .nav-toggle { display: block; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1; transform: none; transition: none; }
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="nav-wrap">
+<nav>
+  <a class="brand" href="/">
+    <span class="brand-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+    </span>
+    WebCook Gateway
+  </a>
+  <div class="nav-spacer"></div>
+  <button class="nav-toggle" onclick="document.querySelector('.nav-items').classList.toggle('open')" aria-label="Menu">
+    <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="nav-items">
+    <a class="nav-link" href="/platform" data-i18n="nav.platform">Platform</a>
+    <a class="nav-link" href="/security" data-i18n="nav.security">Security</a>
+    <a class="nav-link" href="/login" data-i18n="nav.signin">Sign in</a>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+    <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
+    <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
+  </div>
+</nav>
+<div id="scrollProgress"></div>
+</div>
+
+<main>
+  <section class="hero">
+    <div class="hero-eyebrow">
+      <span data-i18n="byom.eyebrow">Model distillation &middot; Opt-in &middot; You own it</span>
+    </div>
+    <h1 data-i18n="byom.title">Build Your Own <em>Models</em></h1>
+    <p class="hero-sub" data-i18n="byom.sub">Every clean prompt and response flowing through WebCook Gateway becomes a private training signal. Within weeks, distill a model that speaks your business language &mdash; deployed wherever only you control it.</p>
+  </section>
+
+  <div class="phases reveal">
+    <div class="phase">
+      <span class="phase-num">01</span>
+      <div class="phase-ic" style="background:var(--info-bg)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--info-fg)" stroke-width="2" stroke-linecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+      </div>
+      <h3 data-i18n="byom.p1.t">Monitor</h3>
+      <span class="phase-when" data-i18n="byom.p1.when">Week 1</span>
+      <p data-i18n="byom.p1.b">The gateway redacts PII and secrets in-flight. Cleaned interactions are written to your private audit store. Nothing leaves the perimeter.</p>
+      <div class="phase-tags"><span class="phase-tag" data-i18n="byom.p1.m1">PII redaction</span><span class="phase-tag" data-i18n="byom.p1.m2">private logs</span></div>
+    </div>
+    <div class="phase">
+      <span class="phase-num">02</span>
+      <div class="phase-ic" style="background:var(--purple-bg)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--purple-fg)" stroke-width="2" stroke-linecap="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+      </div>
+      <h3 data-i18n="byom.p2.t">Distill</h3>
+      <span class="phase-when" data-i18n="byom.p2.when">Weeks 2-4</span>
+      <p data-i18n="byom.p2.b">Once enough clean data accumulates, we fine-tune a base model (Qwen 2.5, Llama 3.3, Mistral) on your domain &mdash; training runs in your cloud or ours with LoRA adapters.</p>
+      <div class="phase-tags"><span class="phase-tag" data-i18n="byom.p2.m1">LoRA fine-tuning</span><span class="phase-tag" data-i18n="byom.p2.m2">shadow eval</span></div>
+    </div>
+    <div class="phase">
+      <span class="phase-num">03</span>
+      <div class="phase-ic" style="background:var(--success-bg)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--success-fg)" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      </div>
+      <h3 data-i18n="byom.p3.t">Deploy</h3>
+      <span class="phase-when" data-i18n="byom.p3.when">Week 6+</span>
+      <p data-i18n="byom.p3.b">Your model serves the team on-prem, in your VPC, or our dedicated single-tenant cloud. WCF routing and RBAC policies keep working exactly as before.</p>
+      <div class="phase-tags"><span class="phase-tag" data-i18n="byom.p3.m1">on-prem</span><span class="phase-tag" data-i18n="byom.p3.m2">air-gap capable</span></div>
+    </div>
+  </div>
+
+  <div class="why reveal">
+    <h2 data-i18n="byom.why.h">Why build your own?</h2>
+    <div class="why-grid">
+      <div class="why-card">
+        <span class="why-ic" style="background:var(--info-bg)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--info-fg)" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+        <div>
+          <strong data-i18n="byom.why.1.t">Data never leaves</strong>
+          <p data-i18n="byom.why.1.b">Training, checkpoints, and inference run under your keys. No vendor sees raw prompts.</p>
+        </div>
+      </div>
+      <div class="why-card">
+        <span class="why-ic" style="background:var(--success-bg)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--success-fg)" stroke-width="2" stroke-linecap="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
+        <div>
+          <strong data-i18n="byom.why.2.t">10-100x cheaper at scale</strong>
+          <p data-i18n="byom.why.2.b">Stop paying per-token API rates once your model reaches quality on routine tasks.</p>
+        </div>
+      </div>
+      <div class="why-card">
+        <span class="why-ic" style="background:var(--purple-bg)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--purple-fg)" stroke-width="2" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+        <div>
+          <strong data-i18n="byom.why.3.t">Speaks your language</strong>
+          <p data-i18n="byom.why.3.b">Learns your jargon, ticket formats, code style, and internal abbreviations from day one.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cta-wrap reveal">
+    <div class="cta-band">
+      <h2 data-i18n="byom.cta.h">Ready to distill your first model?</h2>
+      <p data-i18n="byom.cta.p">Start with the gateway. Once your traffic is flowing, the BYOM pipeline activates automatically.</p>
+      <div class="cta-band-btns">
+        <a class="btn primary" href="/get-started" data-i18n="cta.button">Get started</a>
+        <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer-wrap">
+  <div class="footer-grid">
+    <div class="footer-brand">
+      <span class="brand-small">WebCook Gateway</span>
+      <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.product">Product</h4>
+      <a href="/platform" data-i18n="foot.platform">Platform</a>
+      <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.resources">Resources</h4>
+      <a href="/demo" data-i18n="foot.demo">View demo</a>
+      <a href="/get-started" data-i18n="foot.getstarted">Get started</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 WebCook Technologies LLC</span>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+const i18n = {
+  en: {
+    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
+    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
+    'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
+    'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
+    'byom.eyebrow': 'Model distillation &middot; Opt-in &middot; You own it',
+    'byom.title': 'Build Your Own <em>Models</em>',
+    'byom.sub': 'Every clean prompt and response flowing through WebCook Gateway becomes a private training signal. Within weeks, distill a model that speaks your business language &mdash; deployed wherever only you control it.',
+    'byom.p1.t': 'Monitor', 'byom.p1.when': 'Week 1', 'byom.p1.b': 'The gateway redacts PII and secrets in-flight. Cleaned interactions are written to your private audit store. Nothing leaves the perimeter.', 'byom.p1.m1': 'PII redaction', 'byom.p1.m2': 'private logs',
+    'byom.p2.t': 'Distill', 'byom.p2.when': 'Weeks 2-4', 'byom.p2.b': 'Once enough clean data accumulates, we fine-tune a base model (Qwen 2.5, Llama 3.3, Mistral) on your domain &mdash; training runs in your cloud or ours with LoRA adapters.', 'byom.p2.m1': 'LoRA fine-tuning', 'byom.p2.m2': 'shadow eval',
+    'byom.p3.t': 'Deploy', 'byom.p3.when': 'Week 6+', 'byom.p3.b': 'Your model serves the team on-prem, in your VPC, or our dedicated single-tenant cloud. WCF routing and RBAC policies keep working exactly as before.', 'byom.p3.m1': 'on-prem', 'byom.p3.m2': 'air-gap capable',
+    'byom.why.h': 'Why build your own?',
+    'byom.why.1.t': 'Data never leaves', 'byom.why.1.b': 'Training, checkpoints, and inference run under your keys. No vendor sees raw prompts.',
+    'byom.why.2.t': '10-100x cheaper at scale', 'byom.why.2.b': 'Stop paying per-token API rates once your model reaches quality on routine tasks.',
+    'byom.why.3.t': 'Speaks your language', 'byom.why.3.b': 'Learns your jargon, ticket formats, code style, and internal abbreviations from day one.',
+    'byom.cta.h': 'Ready to distill your first model?', 'byom.cta.p': 'Start with the gateway. Once your traffic is flowing, the BYOM pipeline activates automatically.',
+    'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
+  },
+  ru: {
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
+    'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
+    'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
+    'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
+    'byom.eyebrow': 'Дистилляция моделей &middot; Opt-in &middot; Ваша собственность',
+    'byom.title': 'Собственные <em>модели</em>',
+    'byom.sub': 'Каждый чистый промпт и ответ через WebCook Gateway становится приватным обучающим сигналом. За недели дистиллируйте модель, которая говорит на языке вашего бизнеса &mdash; развёрнутую там, где управляете только вы.',
+    'byom.p1.t': 'Мониторинг', 'byom.p1.when': 'Неделя 1', 'byom.p1.b': 'Шлюз редактирует PII и секреты на лету. Очищенные взаимодействия записываются в приватное хранилище аудита. Ничего не покидает периметр.', 'byom.p1.m1': 'Редакция PII', 'byom.p1.m2': 'приватные логи',
+    'byom.p2.t': 'Дистилляция', 'byom.p2.when': 'Недели 2-4', 'byom.p2.b': 'Когда накопится достаточно данных, мы дообучаем базовую модель (Qwen 2.5, Llama 3.3, Mistral) на вашем домене &mdash; обучение в вашем облаке или нашем с LoRA-адаптерами.', 'byom.p2.m1': 'LoRA-дообучение', 'byom.p2.m2': 'теневая оценка',
+    'byom.p3.t': 'Развёртывание', 'byom.p3.when': 'Неделя 6+', 'byom.p3.b': 'Ваша модель обслуживает команду on-prem, в VPC или в выделенном облаке. Политики RBAC работают как прежде.', 'byom.p3.m1': 'on-prem', 'byom.p3.m2': 'air-gap',
+    'byom.why.h': 'Зачем строить свою?',
+    'byom.why.1.t': 'Данные не уходят', 'byom.why.1.b': 'Обучение, чекпоинты и инференс под вашими ключами. Поставщик не видит сырых промптов.',
+    'byom.why.2.t': 'В 10-100 раз дешевле', 'byom.why.2.b': 'Перестаньте платить за токены, когда модель достигнет качества на рутинных задачах.',
+    'byom.why.3.t': 'Говорит на вашем языке', 'byom.why.3.b': 'Учит жаргон, форматы тикетов, стиль кода и внутренние сокращения с первого дня.',
+    'byom.cta.h': 'Готовы дистиллировать первую модель?', 'byom.cta.p': 'Начните со шлюза. Когда трафик пойдёт, BYOM-пайплайн активируется автоматически.',
+    'cta.button': 'Начать', 'cta.demo': 'Демо &rarr;',
+  }
+};
+
+function getLang() {
+  const qp = new URLSearchParams(location.search).get('lang');
+  if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
+  try { const s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
+  return 'en';
+}
+function setLang(l) {
+  try { localStorage.setItem('wcf-lang', l); } catch(e){}
+  const url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
+}
+function applyI18n() {
+  const lang = getLang();
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    if (i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
+  });
+  document.querySelectorAll('.lang-opt').forEach(b => {
+    b.classList.toggle('on', b.dataset.lang === lang);
+    b.onclick = () => setLang(b.dataset.lang);
+  });
+}
+applyI18n();
+
+// Scroll progress bar
+window.addEventListener('scroll', function() {
+  var h = document.documentElement;
+  var pct = (h.scrollTop / (h.scrollHeight - h.clientHeight)) * 100;
+  document.getElementById('scrollProgress').style.width = pct + '%';
+}, { passive: true });
+
+// Scroll-reveal
+const revealObs = new IntersectionObserver((entries) => {
+  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('revealed'); revealObs.unobserve(e.target); } });
+}, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+document.querySelectorAll('.reveal').forEach(el => revealObs.observe(el));
+</script>
+</body>
+</html>

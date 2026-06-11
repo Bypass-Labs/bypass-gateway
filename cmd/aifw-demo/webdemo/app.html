@@ -512,7 +512,7 @@
       <span class="side-logo">
         <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
       </span>
-      WCF
+      <span>WCF</span> <span style="color:var(--text-3);font-weight:400;margin-left:2px;">|</span> <span style="font-weight:400;font-size:12px;color:var(--text-2);">WebCook Gateway</span>
     </div>
     <div class="side-org">
       <span class="side-org-ic">MB</span>
@@ -571,10 +571,10 @@
     </a>
     <a class="side-link" data-view="policies">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
-      <span>Policies</span>
+      <span>Device config</span>
     </a>
 
-    <div class="side-cat">Demo</div>
+    <div class="side-cat" style="border-top:1.5px solid var(--border-2);margin-top:8px;padding-top:14px;color:var(--accent);letter-spacing:.1em;">DEMO SCENARIOS</div>
     <a class="side-link" data-view="playground">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
       <span>Live Demo</span>
@@ -596,11 +596,17 @@
     <div class="side-bot">
       <span class="live-dot" id="liveDot"></span>
       <span id="liveLabel" style="font-size:11px;">Connecting…</span>
-      <span style="margin-left:auto;cursor:pointer;font-size:11px;" onclick="copOpen()">Copilot ↗</span>
+      <span style="margin-left:auto;cursor:pointer;font-size:11px;" onclick="copOpen()">Assistant ↗</span>
     </div>
   </aside>
 
   <main class="main">
+    <div id="demoBanner" style="display:flex;align-items:center;gap:12px;padding:10px 24px;background:var(--info-bg);color:var(--info-fg);font-size:13px;border-bottom:1px solid var(--border);">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:16px;height:16px;flex-shrink:0;"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+      <span style="flex:1;font-weight:500;">Demo workspace</span>
+      <a href="/" style="font-size:12px;color:var(--info-fg);text-decoration:underline;">Exit demo</a>
+      <a href="/get-started" style="font-size:12px;background:var(--accent);color:#fff;padding:4px 12px;border-radius:6px;text-decoration:none;font-weight:500;">Get started</a>
+    </div>
     <div class="topbar">
       <button class="mob-menu-btn" onclick="toggleMobileMenu()" aria-label="Open navigation">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -673,7 +679,7 @@
 <div class="cop-overlay" id="copOverlay" onclick="copClose()"></div>
 <div class="cop-panel" id="copPanel">
   <div class="cop-head">
-    <span style="font-size:14px;font-weight:500;">AI Copilot</span>
+    <span style="font-size:14px;font-weight:500;">WCF Assistant</span>
     <button class="btn" style="font-size:11px;padding:4px 10px;" onclick="copClose()">Close</button>
   </div>
   <div class="cop-body">
@@ -952,7 +958,7 @@ function renderStageTrace(stageResults) {
 
 // ── Navigation ─────────────────────────────────────────────────────────────────
 
-const crumbsMap = { overview:'Overview', events:'Events', apps:'Applications', rules:'Rules & policies', users:'Users & groups', roles:'Roles', compliance:'Compliance', chain:'Audit chain', devices:'Fleet Devices', activity:'Fleet Activity', policies:'Enforcement Policies', playground:'Live Demo', employees:'Employees', demo:'Run scenario', distill:'Distill & deploy', tasks:'Tasks' };
+const crumbsMap = { overview:'Overview', events:'Events', apps:'Applications', rules:'Rules & policies', users:'Users & groups', roles:'Roles', compliance:'Compliance', chain:'Audit chain', devices:'Fleet Devices', activity:'Fleet Activity', policies:'Device Config', playground:'Live Demo', employees:'Employees', demo:'Run scenario', distill:'Distill & deploy', tasks:'Tasks' };
 
 window.nav = view => {
   // Clean up distill poll if leaving that view
@@ -999,7 +1005,7 @@ async function renderOverview() {
           <span class="date-opt on" data-range="7d">7d</span>
           <span class="date-opt" data-range="30d">30d</span>
         </div>
-        <button class="btn" onclick="copOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Copilot</button>
+        <button class="btn" onclick="copOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Assistant</button>
       </div>
     </div>
 
@@ -1835,7 +1841,7 @@ async function renderRoles() {
   c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading roles…</div>`;
   let roles=[];
   try { const data=await getAdminRoles(); if(Array.isArray(data))roles=data; else if(data&&typeof data==='object')roles=Object.values(data); } catch(_){}
-  if(!roles.length){c.innerHTML=`<div class="empty">No roles configured. <a href="/onboarding" style="color:var(--info-fg);">Set up policies →</a></div>`;return;}
+  if(!roles.length){c.innerHTML=`<div class="empty">No roles configured. <button type="button" onclick="nav('rules')" style="color:var(--info-fg);background:none;border:none;font:inherit;cursor:pointer;text-decoration:underline;">Set up policies</button></div>`;return;}
   const chipRow=(label,items,color)=>!items.length?'':`<div style="margin-bottom:7px;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:4px;">${esc(label)}</div><div style="display:flex;flex-wrap:wrap;gap:5px;">${items.map(t=>`<span class="badge ${color}">${esc(t)}</span>`).join('')}</div></div>`;
   c.innerHTML=`
     <div style="display:flex;justify-content:space-between;margin-bottom:18px;gap:10px;flex-wrap:wrap;">
@@ -1918,7 +1924,7 @@ async function renderEmployees() {
             ${td.length?`<span class="badge danger" style="font-size:10px;">${td.length} denied</span>`:''}
           </div>
           <div style="display:flex;gap:6px;">
-            <button class="btn primary" style="font-size:11px;padding:5px 10px;" onclick="copOpen();setTimeout(()=>{const s=document.getElementById('copEmpSelect');if(s){s.value='${esc(e.slug||'')}';copOnEmployeeChange();}},300)">Copilot</button>
+            <button class="btn primary" style="font-size:11px;padding:5px 10px;" onclick="copOpen();setTimeout(()=>{const s=document.getElementById('copEmpSelect');if(s){s.value='${esc(e.slug||'')}';copOnEmployeeChange();}},300)">Assistant</button>
             <button class="btn" style="font-size:11px;padding:5px 10px;" onclick="nav('demo');requestAnimationFrame(()=>{const s=document.getElementById('demoEmployee');if(s)s.value='${esc(e.slug||'')}'})">Run scenario</button>
           </div>
         </div>`;}).join('')}</div>`;

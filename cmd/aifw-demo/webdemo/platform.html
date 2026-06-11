@@ -158,8 +158,18 @@
   .feat h3 { font-size: 17px; font-weight: 500; margin: 0 0 8px; }
   .feat p { font-size: 13.5px; color: var(--text-2); margin: 0; line-height: 1.6; }
 
+  /* How it works — tabbed proofs */
+  .hiw-band { margin-bottom: 96px; }
+  .hiw-tabs { display: flex; gap: 0; border-bottom: 2px solid var(--border-2); margin-bottom: 32px; }
+  .hiw-tab { padding: 10px 20px; font-size: 13px; font-weight: 500; color: var(--text-3); background: none; border: none; cursor: pointer; position: relative; transition: color .2s; }
+  .hiw-tab:hover { color: var(--text); }
+  .hiw-tab.active { color: var(--accent); }
+  .hiw-tab.active::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--accent); border-radius: 1px; }
+  .hiw-panel { display: none; }
+  .hiw-panel.active { display: block; }
+
   /* Pipeline proof */
-  .proof-band { margin-bottom: 96px; }
+  .proof-band { margin-bottom: 0; }
   .proof-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--coral-fg); background: var(--coral-bg); padding: 5px 14px; border-radius: 20px; margin-bottom: 20px; font-weight: 500; }
   .proof-h { font-size: 30px; font-weight: 500; letter-spacing: -0.02em; margin: 0 0 10px; text-wrap: balance; }
   .proof-sub { font-size: 14px; color: var(--text-2); margin: 0 0 32px; max-width: 700px; line-height: 1.65; text-wrap: pretty; }
@@ -181,7 +191,7 @@
   .pl-arr svg { width: 8px; height: 8px; }
 
   /* RBAC proof */
-  .rbac-band { margin-bottom: 96px; }
+  .rbac-band { margin-bottom: 0; }
   .rbac-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 24px; }
   .rbac-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 24px; }
   .rbac-role-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
@@ -197,7 +207,7 @@
   .rbac-policy code { font-family: var(--font-mono); background: var(--surface-2); padding: 1px 5px; border-radius: 3px; }
 
   /* Merkle chain */
-  .merkle-band { margin-bottom: 96px; }
+  .merkle-band { margin-bottom: 0; }
   .chain-visual { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 28px; margin-top: 24px; overflow-x: auto; }
   .chain-nodes { display: flex; align-items: center; gap: 0; }
   .chain-node { flex-shrink: 0; width: 160px; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 10px; padding: 14px; }
@@ -306,7 +316,7 @@
     .cta-band { padding: 44px 28px; }
     .sect { margin-bottom: 80px; }
     .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px; }
-    .proof-band, .rbac-band, .merkle-band { margin-bottom: 72px; }
+    .proof-band, .rbac-band, .merkle-band { margin-bottom: 0; }
     .train-h2 { font-size: 26px; }
     .page-hero { padding: 48px 0 56px; }
   }
@@ -332,6 +342,10 @@
     .cta-band-btns { flex-direction: column; }
     .cta-band-btns .btn { width: 100%; justify-content: center; }
     .reveal { opacity: 1; transform: none; transition: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1; transform: none; transition: none; }
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 </style>
 </head>
@@ -620,8 +634,21 @@
     </div>
   </div>
 
-  <!-- Pipeline proof -->
-  <div id="pipeline" class="proof-band reveal">
+  <!-- How it works — tabbed proofs -->
+  <div class="hiw-band reveal">
+    <div class="sect-eyebrow" style="color:var(--coral-fg);background:var(--coral-bg)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="12" height="12"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+      <span data-i18n="hiw.eyebrow">How it works</span>
+    </div>
+    <h2 class="proof-h" data-i18n="hiw.h">Three proofs, one platform</h2>
+    <p class="proof-sub" data-i18n="hiw.sub">Every prompt is processed through a 6-stage pipeline, evaluated against role-based policies, and written to a tamper-evident audit chain.</p>
+    <div class="hiw-tabs" role="tablist">
+      <button class="hiw-tab active" role="tab" aria-selected="true" data-panel="panel-pipeline" data-i18n="hiw.tab.pipeline">Pipeline</button>
+      <button class="hiw-tab" role="tab" aria-selected="false" data-panel="panel-rbac" data-i18n="hiw.tab.rbac">RBAC</button>
+      <button class="hiw-tab" role="tab" aria-selected="false" data-panel="panel-merkle" data-i18n="hiw.tab.merkle">Merkle Chain</button>
+    </div>
+    <div id="panel-pipeline" class="hiw-panel active">
+  <div id="pipeline" class="proof-band">
     <div class="proof-eyebrow" data-i18n="proof.pipeline.eyebrow">Pipeline proof</div>
     <h2 class="proof-h" data-i18n="proof.pipeline.h">Every prompt runs a 6-stage gauntlet before it reaches the model</h2>
     <p class="proof-sub" data-i18n="proof.pipeline.sub">Raw attacker input can't survive normalization. Homoglyphs, stacked encodings, and Unicode tricks all get unwound before rule matching even starts.</p>
@@ -664,8 +691,9 @@
     </div>
   </div>
 
-  <!-- RBAC proof -->
-  <div id="rbac" class="rbac-band reveal">
+    </div><!-- /panel-pipeline -->
+    <div id="panel-rbac" class="hiw-panel">
+  <div id="rbac" class="rbac-band">
     <div class="proof-eyebrow" style="background:var(--purple-bg);color:var(--purple-fg)" data-i18n="proof.rbac.eyebrow">RBAC proof</div>
     <h2 class="proof-h" data-i18n="proof.rbac.h">Same prompt. Two roles. Two verdicts.</h2>
     <p class="proof-sub" data-i18n="proof.rbac.sub">Policies are evaluated per-identity, not per-application. The same API endpoint gives completely different results depending on who is asking.</p>
@@ -697,8 +725,9 @@
     </div>
   </div>
 
-  <!-- Merkle chain proof -->
-  <div id="audit" class="merkle-band reveal">
+    </div><!-- /panel-rbac -->
+    <div id="panel-merkle" class="hiw-panel">
+  <div id="audit" class="merkle-band">
     <div class="proof-eyebrow" style="background:var(--success-bg);color:var(--success-fg)" data-i18n="proof.merkle.eyebrow">Merkle chain proof</div>
     <h2 class="proof-h" data-i18n="proof.merkle.h">This is how you prove your AI logs were never altered</h2>
     <p class="proof-sub" data-i18n="proof.merkle.sub">Each record's hash includes the previous record's hash. If any record is modified, every subsequent hash becomes invalid — making tampering mathematically detectable.</p>
@@ -739,8 +768,14 @@
       <div class="chain-explainer">
         <strong>SHA256(prev_hash || record_data)</strong> — Alter any past record and its hash changes. That breaks the next record's <code style="font-family:var(--font-mono);font-size:11px">prev</code> pointer, and every record after it fails verification. A regulator can verify the entire chain independently with a single command.
       </div>
+      <div style="margin-top:14px;font-size:12px;font-family:var(--font-mono);color:var(--text-2);background:var(--surface-2);padding:10px 14px;border-radius:6px;">
+        <span style="color:var(--text-3)">$</span> wcf audit verify --from 8291 --to 8294<br>
+        <span style="color:var(--success-fg)">OK</span> — 4 records verified, chain intact.
+      </div>
     </div>
   </div>
+    </div><!-- /panel-merkle -->
+  </div><!-- /hiw-band -->
 
   <!-- Training/distillation -->
   <div id="training" class="train-band reveal">
@@ -957,6 +992,8 @@ const i18n = {
     'feat.3.body': 'Every clean prompt and response flowing through the gateway becomes training data you own. Distill domain-specific models and deploy on your own infrastructure — cutting API costs by 10-100x at scale.',
     'feat.4.title': 'Browser Sensor',
     'feat.4.body': 'Lightweight MV3 extension discovers shadow AI usage across your workforce. In-page DLP coaching stops sensitive data before it leaves the browser — no traffic rerouting, no proxy required.',
+    'hiw.eyebrow': 'How it works', 'hiw.h': 'Three proofs, one platform', 'hiw.sub': 'Every prompt is processed through a 6-stage pipeline, evaluated against role-based policies, and written to a tamper-evident audit chain.',
+    'hiw.tab.pipeline': 'Pipeline', 'hiw.tab.rbac': 'RBAC', 'hiw.tab.merkle': 'Merkle Chain',
     'proof.pipeline.eyebrow': 'Pipeline proof',
     'proof.pipeline.h': 'Every prompt runs a 6-stage gauntlet before it reaches the model',
     'proof.pipeline.sub': 'Raw attacker input can\'t survive normalization. Homoglyphs, stacked encodings, and Unicode tricks all get unwound before rule matching even starts.',
@@ -1066,6 +1103,8 @@ const i18n = {
     'feat.3.body': 'Каждый очищенный промпт и ответ, проходящий через шлюз, становится данными для обучения. Дообучайте доменные модели и разворачивайте на своей инфраструктуре — снижая расходы на API в 10-100 раз.',
     'feat.4.title': 'Браузерный сенсор',
     'feat.4.body': 'Лёгкое MV3-расширение обнаруживает теневое использование ИИ. DLP-коучинг на странице останавливает утечку данных до выхода из браузера — без перенаправления трафика и прокси.',
+    'hiw.eyebrow': 'Как это работает', 'hiw.h': 'Три доказательства, одна платформа', 'hiw.sub': 'Каждый промпт проходит 6-этапный конвейер, оценивается по ролевым политикам и записывается в защищённую от подделки цепочку аудита.',
+    'hiw.tab.pipeline': 'Пайплайн', 'hiw.tab.rbac': 'RBAC', 'hiw.tab.merkle': 'Merkle-цепочка',
     'proof.pipeline.eyebrow': 'Доказательство пайплайна',
     'proof.pipeline.h': 'Каждый промпт проходит 6 этапов проверки до модели',
     'proof.pipeline.sub': 'Атакующий ввод не переживёт нормализацию. Гомоглифы, вложенные кодировки и Unicode-трюки развёртываются до начала матчинга правил.',
@@ -1156,6 +1195,17 @@ const revealObs = new IntersectionObserver((entries) => {
   entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('revealed'); revealObs.unobserve(e.target); } });
 }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
 document.querySelectorAll('.reveal').forEach(el => revealObs.observe(el));
+
+// How-it-works tabs
+document.querySelectorAll('.hiw-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.hiw-tab').forEach(t => { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
+    document.querySelectorAll('.hiw-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    tab.setAttribute('aria-selected', 'true');
+    document.getElementById(tab.dataset.panel).classList.add('active');
+  });
+});
 </script>
 </body>
 </html>

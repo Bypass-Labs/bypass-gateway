@@ -287,5 +287,10 @@ body {
   .con-transcript { padding: 12px 14px; }
 }
 
+/* ── Reduced motion ──────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
 /* ── Embedded mode (inside dashboard iframe) ──────────────────── */
 body.embedded .ws-topbar { display: none; }

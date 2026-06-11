@@ -205,6 +205,10 @@
     .footer-bottom { flex-direction: column; text-align: center; gap: 10px; padding: 16px 16px 32px; }
     .reveal { opacity: 1; transform: none; transition: none; }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1; transform: none; transition: none; }
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
 </style>
 </head>
 <body>
