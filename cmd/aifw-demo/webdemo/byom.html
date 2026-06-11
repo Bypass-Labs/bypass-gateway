@@ -92,6 +92,10 @@
   .why-card strong { font-size: 0.9375rem; display: block; margin-bottom: 4px; }
   .why-card p { font-size: 0.875rem; color: var(--ink-secondary); margin: 0; line-height: 1.55; }
 
+  /* Link arrow */
+  .link-arrow { font-size: var(--text-body); color: var(--accent); text-decoration: none; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; margin-top: 1.5rem; }
+  .link-arrow:hover { text-decoration: underline; }
+
   /* CTA */
   .cta-section { text-align: center; }
   .cta-section h2 { margin-left: auto; margin-right: auto; }
@@ -252,6 +256,10 @@
         <a class="btn primary" href="/get-started" data-i18n="cta.button">Get started</a>
         <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
       </div>
+      <div style="margin-top:1.5rem;display:flex;gap:2rem;justify-content:center;flex-wrap:wrap;">
+        <a class="link-arrow" href="/productivity" data-i18n="cta.productivity">Boost team productivity &rarr;</a>
+        <a class="link-arrow" href="/cost-savings" data-i18n="cta.costsavings">See the full ROI &rarr;</a>
+      </div>
     </div>
   </section>
 </main>
@@ -266,6 +274,8 @@
       <h4 data-i18n="foot.col.product">Product</h4>
       <a href="/platform" data-i18n="foot.platform">Platform</a>
       <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
+      <a href="/productivity" data-i18n="foot.productivity">Productivity</a>
+      <a href="/cost-savings" data-i18n="foot.costsavings">Cost Savings</a>
     </div>
     <div class="footer-col">
       <h4 data-i18n="foot.col.resources">Resources</h4>
@@ -302,6 +312,8 @@ var i18n = {
     'byom.why.3.t': 'Speaks your language', 'byom.why.3.b': 'Learns your jargon, ticket formats, code style, and internal abbreviations from day one.',
     'byom.cta.h': 'Ready to distill your first model?', 'byom.cta.p': 'Start with the gateway. Once your traffic is flowing, the BYOM pipeline activates automatically.',
     'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
+    'cta.productivity': 'Boost team productivity &rarr;', 'cta.costsavings': 'See the full ROI &rarr;',
+    'foot.productivity': 'Productivity', 'foot.costsavings': 'Cost Savings',
   },
   ru: {
     'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
@@ -321,6 +333,8 @@ var i18n = {
     'byom.why.3.t': 'Говорит на вашем языке', 'byom.why.3.b': 'Учит жаргон, форматы тикетов, стиль кода и внутренние сокращения с первого дня.',
     'byom.cta.h': 'Готовы дистиллировать первую модель?', 'byom.cta.p': 'Начните со шлюза. Когда трафик пойдёт, BYOM-пайплайн активируется автоматически.',
     'cta.button': 'Начать', 'cta.demo': 'Демо &rarr;',
+    'cta.productivity': 'Продуктивность команды &rarr;', 'cta.costsavings': 'Полный ROI &rarr;',
+    'foot.productivity': 'Продуктивность', 'foot.costsavings': 'Экономия',
   }
 };
 

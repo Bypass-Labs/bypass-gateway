@@ -281,6 +281,8 @@
   .cta-band-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; position: relative; }
 
   /* Footer */
+  .link-arrow { font-size: 15px; color: var(--accent); text-decoration: none; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; margin-top: 1.5rem; }
+  .link-arrow:hover { text-decoration: underline; }
   .footer-wrap { border-top: 1px solid var(--border-2); position: relative; z-index: 1; }
   .footer-grid { max-width: 1200px; margin: 0 auto; padding: 48px 32px 32px; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 40px; font-size: 13px; color: var(--text-3); }
   .footer-brand { display: flex; flex-direction: column; gap: 12px; }
@@ -899,6 +901,10 @@
         <a class="btn primary" href="/get-started" data-i18n="cta.button">Get started</a>
         <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
       </div>
+      <div style="margin-top:1.5rem;display:flex;gap:2rem;justify-content:center;flex-wrap:wrap;">
+        <a class="link-arrow" href="/productivity" data-i18n="cta.productivity">See how teams get productive &rarr;</a>
+        <a class="link-arrow" href="/cost-savings" data-i18n="cta.costsavings">See the cost savings &rarr;</a>
+      </div>
     </div>
   </div>
 </main>
@@ -913,6 +919,8 @@
       <h4 data-i18n="foot.col.product">Product</h4>
       <a href="/platform" data-i18n="foot.platform">Platform</a>
       <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
+      <a href="/productivity" data-i18n="foot.productivity">Productivity</a>
+      <a href="/cost-savings" data-i18n="foot.costsavings">Cost Savings</a>
     </div>
     <div class="footer-col">
       <h4 data-i18n="foot.col.resources">Resources</h4>
@@ -1039,8 +1047,10 @@ const i18n = {
     'cta.title': 'Ready to secure your AI workloads?',
     'cta.sub': '15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.',
     'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
+    'cta.productivity': 'See how teams get productive &rarr;', 'cta.costsavings': 'See the cost savings &rarr;',
     'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
     'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
+    'foot.productivity': 'Productivity', 'foot.costsavings': 'Cost Savings',
   },
   ru: {
     'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
@@ -1150,8 +1160,10 @@ const i18n = {
     'cta.title': 'Готовы защитить свои ИИ-нагрузки?',
     'cta.sub': '15 минут на настройку. Разверните шлюз, подключите провайдера идентичности — и к концу дня у вас полная видимость и контроль всех ИИ-взаимодействий.',
     'cta.button': 'Начать', 'cta.demo': 'Демо &rarr;',
+    'cta.productivity': 'Как команды становятся продуктивнее &rarr;', 'cta.costsavings': 'Экономия затрат &rarr;',
     'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
     'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
+    'foot.productivity': 'Продуктивность', 'foot.costsavings': 'Экономия',
   }
 };
 

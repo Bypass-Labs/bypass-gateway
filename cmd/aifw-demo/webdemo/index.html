@@ -117,17 +117,9 @@
   .compliance-row { display: flex; gap: 8px; flex-wrap: wrap; }
   .compliance-pill { font-size: var(--text-caption); padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--ink-secondary); font-family: var(--font-mono); }
 
-  /* Integrations logo grid */
-  .integ-section { display: flex; flex-direction: column; gap: 1.5rem; }
-  .integ-cat-label { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; color: var(--ink-tertiary); text-align: center; margin: 0; }
-  .logo-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-  .logo-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 16px; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius); min-width: 88px; }
-  .logo-tile svg { width: 28px; height: 28px; color: var(--ink-secondary); }
-  .logo-tile span { font-size: 11px; color: var(--ink-tertiary); white-space: nowrap; }
-
-  /* Split layout */
-  .split { display: grid; grid-template-columns: 5fr 7fr; gap: 3rem; align-items: center; }
-
+  /* Integrations compact grid */
+  .integ-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 800px; margin: 0 auto; }
+  .integ-chip { font-size: 0.8125rem; font-weight: 500; padding: 6px 14px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--ink-secondary); white-space: nowrap; }
 
   /* CTA */
   .cta-section { text-align: center; }
@@ -165,7 +157,6 @@
     .hero-split { grid-template-columns: 1fr; }
     .hero h1 { font-size: clamp(2rem, 5vw, 2.5rem); }
     .card-grid--3, .card-grid--4 { grid-template-columns: 1fr; }
-    .split { grid-template-columns: 1fr; }
     .stat-strip { flex-wrap: wrap; gap: 1.5rem 0; }
     .stat-strip__item:nth-child(2) { border-right: none; }
     .footer-grid { grid-template-columns: 1fr 1fr; gap: 1.5rem; }
@@ -394,34 +385,22 @@
       <p class="eyebrow" data-i18n="integ.eyebrow">Integrations</p>
       <h2 data-i18n="integ.h">Works with your existing stack</h2>
       <p class="lede" data-i18n="integ.lede">Drop-in compatible with any OpenAI-compatible SDK. Connect your identity provider. Route to any model. WCF integrates in minutes, not weeks.</p>
-      <div class="integ-section">
-        <p class="integ-cat-label" data-i18n="integ.g.models">Models</p>
-        <div class="logo-row">
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="12" stroke="currentColor" stroke-width="1.2"/><path d="M9 14c0-2.8 2.2-5 5-5s5 2.2 5 5-2.2 5-5 5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="14" cy="14" r="2" fill="currentColor"/></svg><span>OpenAI</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><path d="M14 4L6 8v5c0 5.5 3.4 10.3 8 12 4.6-1.7 8-6.5 8-12V8l-8-4z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 14h8M14 10v8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg><span>Anthropic</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><path d="M6 14c0-4.4 3.6-8 8-8s8 3.6 8 8-3.6 8-8 8-8-3.6-8-8z" stroke="currentColor" stroke-width="1.2"/><path d="M10 14h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M14 6c-2.2 2-3.5 5-3.5 8s1.3 6 3.5 8c2.2-2 3.5-5 3.5-8s-1.3-6-3.5-8z" stroke="currentColor" stroke-width="1.2"/></svg><span>Meta / Llama</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><rect x="5" y="7" width="18" height="3" rx="1" fill="currentColor" opacity="0.8"/><rect x="5" y="12.5" width="14" height="3" rx="1" fill="currentColor" opacity="0.55"/><rect x="5" y="18" width="10" height="3" rx="1" fill="currentColor" opacity="0.35"/></svg><span>Mistral</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><path d="M14 5l2.5 4.5L22 11l-4 3.5 1 5.5-5-3-5 3 1-5.5L6 11l5.5-1.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg><span>Gemini</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.2"/><path d="M8 12c2 3 4 4 6 4s4-1 6-4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M8 16c2-3 4-4 6-4s4 1 6 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg><span>Cohere</span></div>
-        </div>
-        <p class="integ-cat-label" data-i18n="integ.g.identity">Identity</p>
-        <div class="logo-row">
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.2"/><circle cx="14" cy="14" r="4" stroke="currentColor" stroke-width="1.2"/><circle cx="14" cy="14" r="1" fill="currentColor"/></svg><span>Okta</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><rect x="5" y="5" width="8" height="8" rx="1" fill="currentColor" opacity="0.7"/><rect x="15" y="5" width="8" height="8" rx="1" fill="currentColor" opacity="0.55"/><rect x="5" y="15" width="8" height="8" rx="1" fill="currentColor" opacity="0.4"/><rect x="15" y="15" width="8" height="8" rx="1" fill="currentColor" opacity="0.25"/></svg><span>Entra ID</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.2"/><path d="M14 8v4l3 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Google</span></div>
-        </div>
-        <p class="integ-cat-label" data-i18n="integ.g.infra">Infra</p>
-        <div class="logo-row">
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><ellipse cx="14" cy="14" rx="10" ry="5" stroke="currentColor" stroke-width="1.2"/><path d="M4 14v4c0 2.8 4.5 5 10 5s10-2.2 10-5v-4" stroke="currentColor" stroke-width="1.2"/><path d="M4 10v4c0 2.8 4.5 5 10 5s10-2.2 10-5v-4" stroke="currentColor" stroke-width="1.2"/></svg><span>PostgreSQL</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.2"/><path d="M14 4v20M4 14h20M7.5 7.5l13 13M20.5 7.5l-13 13" stroke="currentColor" stroke-width="0.8" opacity="0.5"/><circle cx="14" cy="14" r="3.5" stroke="currentColor" stroke-width="1.2"/></svg><span>Kubernetes</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><path d="M4 17c0-3 2-5 4-5 1-3 4-5 7-5 4 0 7 3 7.5 6 2 .5 3.5 2.3 3.5 4.5 0 2.5-2 4.5-4.5 4.5H8c-2.8 0-4-2-4-5z" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="18" width="2.5" height="2" rx="0.5" fill="currentColor" opacity="0.5"/><rect x="13" y="18" width="2.5" height="2" rx="0.5" fill="currentColor" opacity="0.5"/><rect x="17" y="18" width="2.5" height="2" rx="0.5" fill="currentColor" opacity="0.5"/></svg><span>Docker</span></div>
-        </div>
-        <p class="integ-cat-label" data-i18n="integ.g.saas">SaaS</p>
-        <div class="logo-row">
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><rect x="5" y="5" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.6"/><rect x="16" y="5" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.6"/><rect x="5" y="16" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.6"/><circle cx="19.5" cy="19.5" r="4" fill="currentColor" opacity="0.4"/></svg><span>Slack</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><rect x="4" y="6" width="20" height="16" rx="2" stroke="currentColor" stroke-width="1.2"/><path d="M4 10h20" stroke="currentColor" stroke-width="1.2"/><path d="M10 10v12" stroke="currentColor" stroke-width="0.8" opacity="0.4"/></svg><span>Microsoft 365</span></div>
-          <div class="logo-tile"><svg viewBox="0 0 28 28" fill="none"><path d="M5 16c0-3 2.2-5 5-5h1c1-3.5 4-6 7.5-6C22 5 25 8 25 12c0 .5 0 1-.1 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M3 18c0-2 1.5-3.5 3.5-3.5h15c2 0 3.5 1.5 3.5 3.5s-1.5 3.5-3.5 3.5h-15C4.5 21.5 3 20 3 18z" stroke="currentColor" stroke-width="1.2"/></svg><span>Salesforce</span></div>
-        </div>
+      <div class="integ-grid">
+        <span class="integ-chip">OpenAI</span>
+        <span class="integ-chip">Anthropic</span>
+        <span class="integ-chip">Meta / Llama</span>
+        <span class="integ-chip">Mistral</span>
+        <span class="integ-chip">Gemini</span>
+        <span class="integ-chip">Cohere</span>
+        <span class="integ-chip">Okta</span>
+        <span class="integ-chip">Entra ID</span>
+        <span class="integ-chip">Google Workspace</span>
+        <span class="integ-chip">PostgreSQL</span>
+        <span class="integ-chip">Kubernetes</span>
+        <span class="integ-chip">Docker</span>
+        <span class="integ-chip">Slack</span>
+        <span class="integ-chip">Microsoft 365</span>
+        <span class="integ-chip">Salesforce</span>
       </div>
       <p style="font-size:var(--text-caption);color:var(--ink-tertiary);margin:1.5rem 0 0;text-align:center;" data-i18n="integ.mdm">Managed install via Intune / Jamf / Google Workspace admin console &middot; GPO for the Endpoint Client</p>
     </div>
@@ -429,53 +408,13 @@
 
   <!-- BYOM teaser -->
   <section id="byom" class="section">
-    <div class="container">
-      <div class="split">
-        <div>
-          <p class="eyebrow" data-i18n="byom.eyebrow">BEYOND SECURITY</p>
-          <h2 data-i18n="byom.h">Your AI usage can become your AI advantage</h2>
-          <p class="lede" data-i18n="byom.lede">Opt-in only: the same gateway that redacts and protects your data can turn your own cleaned interactions into a private training corpus you fully own &mdash; distill a domain model, run it on your hardware, cut API costs 10&ndash;100&times;.</p>
-          <a class="link-arrow" href="/byom" data-i18n="byom.link">How Build-Your-Own-Models works &rarr;</a>
-        </div>
-        <div class="exhibit">
-          <div class="exhibit__bar"><span class="exhibit__title" data-i18n="byom.bar">model pipeline</span></div>
-          <div class="exhibit__body" style="padding:28px 24px;">
-            <svg viewBox="0 0 520 120" preserveAspectRatio="xMidYMid meet" role="img" aria-label="BYOM pipeline: collect, distill, deploy">
-              <!-- Phase 1: Collect — stacked documents -->
-              <rect x="0" y="10" width="148" height="100" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
-              <rect x="58" y="30" width="18" height="24" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.2" opacity="0.35"/>
-              <rect x="64" y="34" width="18" height="24" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.2" opacity="0.55"/>
-              <rect x="70" y="38" width="18" height="24" rx="2" fill="#161B22" stroke="var(--accent)" stroke-width="1.2" opacity="0.8"/>
-              <path d="M74 45h10M74 49h7" stroke="var(--accent)" stroke-width="0.8" stroke-linecap="round" opacity="0.5"/>
-              <text x="74" y="80" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500">Collect</text>
-              <text x="74" y="95" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)">opt-in only</text>
-              <!-- Arrow 1 -->
-              <path d="M158 60 L176 60" stroke="var(--exhibit-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
-              <!-- Phase 2: Distill — flask/beaker -->
-              <rect x="186" y="10" width="148" height="100" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
-              <path d="M252 28v8l10 18h-20l10-18v-8" fill="none" stroke="var(--accent)" stroke-width="1.2" stroke-linejoin="round" opacity="0.8"/>
-              <path d="M248 28h8" stroke="var(--accent)" stroke-width="1.2" stroke-linecap="round" opacity="0.8"/>
-              <path d="M244 50h16" stroke="var(--accent)" stroke-width="0.8" stroke-linecap="round" opacity="0.4"/>
-              <circle cx="250" cy="48" r="1.5" fill="var(--accent)" opacity="0.4"/>
-              <circle cx="255" cy="45" r="1" fill="var(--accent)" opacity="0.3"/>
-              <text x="260" y="80" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500">Distill</text>
-              <text x="260" y="95" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)">LoRA fine-tune</text>
-              <!-- Arrow 2 -->
-              <path d="M344 60 L362 60" stroke="var(--exhibit-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
-              <!-- Phase 3: Deploy — server rack -->
-              <rect x="372" y="10" width="148" height="100" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
-              <rect x="428" y="28" width="36" height="10" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.0" opacity="0.7"/>
-              <rect x="428" y="40" width="36" height="10" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.0" opacity="0.7"/>
-              <rect x="428" y="52" width="36" height="10" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.0" opacity="0.7"/>
-              <circle cx="433" cy="33" r="1.5" fill="var(--accent)" opacity="0.6"/>
-              <circle cx="433" cy="45" r="1.5" fill="var(--accent)" opacity="0.6"/>
-              <circle cx="433" cy="57" r="1.5" fill="var(--accent)" opacity="0.6"/>
-              <path d="M439 33h8M439 45h8M439 57h8" stroke="var(--accent)" stroke-width="0.8" stroke-linecap="round" opacity="0.35"/>
-              <text x="446" y="80" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500">Deploy</text>
-              <text x="446" y="95" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)">your infra</text>
-            </svg>
-          </div>
-        </div>
+    <div class="container" style="max-width:700px;text-align:center;">
+      <p class="eyebrow" data-i18n="byom.eyebrow">BEYOND SECURITY</p>
+      <h2 data-i18n="byom.h">Your AI usage can become your AI advantage</h2>
+      <p class="lede" style="margin-left:auto;margin-right:auto;" data-i18n="byom.lede">Opt-in only: the same gateway that redacts and protects your data can turn cleaned interactions into a private training corpus &mdash; distill a domain model, run it on your hardware, cut API costs 10&ndash;100&times;.</p>
+      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+        <a class="btn" href="/byom" data-i18n="byom.link">How BYOM works &rarr;</a>
+        <a class="btn" href="/cost-savings" data-i18n="byom.roi">See cost savings &rarr;</a>
       </div>
     </div>
   </section>
@@ -565,12 +504,12 @@ const i18n = {
     'cov.more': 'See how it works &rarr;',
     'integ.eyebrow': 'Integrations', 'integ.h': 'Works with your existing stack',
     'integ.lede': 'Drop-in compatible with any OpenAI-compatible SDK. Connect your identity provider. Route to any model. WCF integrates in minutes, not weeks.',
-    'integ.g.models': 'Models', 'integ.g.identity': 'Identity', 'integ.g.infra': 'Infra', 'integ.g.saas': 'SaaS',
     'integ.mdm': 'Managed install via Intune / Jamf / Google Workspace admin console &middot; GPO for the Endpoint Client',
     'byom.eyebrow': 'BEYOND SECURITY',
     'byom.h': 'Your AI usage can become your AI advantage',
-    'byom.lede': 'Opt-in only: the same gateway that redacts and protects your data can turn your own cleaned interactions into a private training corpus you fully own &mdash; distill a domain model, run it on your hardware, cut API costs 10&ndash;100&times;.',
-    'byom.link': 'How Build-Your-Own-Models works &rarr;',
+    'byom.lede': 'Opt-in only: the same gateway that redacts and protects your data can turn cleaned interactions into a private training corpus &mdash; distill a domain model, run it on your hardware, cut API costs 10&ndash;100&times;.',
+    'byom.link': 'How BYOM works &rarr;',
+    'byom.roi': 'See cost savings &rarr;',
     'cta.title': 'Ready to secure your AI workloads?',
     'cta.sub': '15 minutes to deploy. Drop in the gateway, connect your identity provider &mdash; and by end of day you have full visibility and control over every AI interaction in your org.',
     'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
@@ -618,12 +557,12 @@ const i18n = {
     'cov.more': '\u041a\u0430\u043a \u044d\u0442\u043e \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 &rarr;',
     'integ.eyebrow': '\u0418\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u0438', 'integ.h': '\u0420\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0441 \u0432\u0430\u0448\u0438\u043c \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u043c \u0441\u0442\u0435\u043a\u043e\u043c',
     'integ.lede': 'Drop-in \u0441\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c\u043e\u0441\u0442\u044c \u0441 \u043b\u044e\u0431\u044b\u043c OpenAI-\u0441\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c\u044b\u043c SDK. \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438. \u041c\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0446\u0438\u044f \u043a \u043b\u044e\u0431\u043e\u0439 \u043c\u043e\u0434\u0435\u043b\u0438. WCF \u0438\u043d\u0442\u0435\u0433\u0440\u0438\u0440\u0443\u0435\u0442\u0441\u044f \u0437\u0430 \u043c\u0438\u043d\u0443\u0442\u044b.',
-    'integ.g.models': '\u041c\u043e\u0434\u0435\u043b\u0438', 'integ.g.identity': '\u0418\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u044c', 'integ.g.infra': '\u0418\u043d\u0444\u0440\u0430', 'integ.g.saas': 'SaaS',
     'integ.mdm': '\u0423\u043f\u0440\u0430\u0432\u043b\u044f\u0435\u043c\u0430\u044f \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0430 \u0447\u0435\u0440\u0435\u0437 Intune / Jamf / Google Workspace &middot; GPO \u0434\u043b\u044f \u044d\u043d\u0434\u043f\u043e\u0438\u043d\u0442-\u043a\u043b\u0438\u0435\u043d\u0442\u0430',
     'byom.eyebrow': '\u0417\u0410 \u0420\u0410\u041c\u041a\u0410\u041c\u0418 \u0411\u0415\u0417\u041e\u041f\u0410\u0421\u041d\u041e\u0421\u0422\u0418',
     'byom.h': '\u0412\u0430\u0448\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d\u0438\u0435 \u0418\u0418 \u043c\u043e\u0436\u0435\u0442 \u0441\u0442\u0430\u0442\u044c \u0432\u0430\u0448\u0438\u043c \u043f\u0440\u0435\u0438\u043c\u0443\u0449\u0435\u0441\u0442\u0432\u043e\u043c',
-    'byom.lede': '\u0422\u043e\u043b\u044c\u043a\u043e \u0441 \u0432\u0430\u0448\u0435\u0433\u043e \u0441\u043e\u0433\u043b\u0430\u0441\u0438\u044f: \u0442\u043e\u0442 \u0436\u0435 \u0448\u043b\u044e\u0437, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0440\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u0443\u0435\u0442 \u0438 \u0437\u0430\u0449\u0438\u0449\u0430\u0435\u0442 \u0432\u0430\u0448\u0438 \u0434\u0430\u043d\u043d\u044b\u0435, \u043c\u043e\u0436\u0435\u0442 \u043f\u0440\u0435\u0432\u0440\u0430\u0442\u0438\u0442\u044c \u0432\u0430\u0448\u0438 \u043e\u0447\u0438\u0449\u0435\u043d\u043d\u044b\u0435 \u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0432 \u043f\u0440\u0438\u0432\u0430\u0442\u043d\u044b\u0439 \u043e\u0431\u0443\u0447\u0430\u044e\u0449\u0438\u0439 \u043a\u043e\u0440\u043f\u0443\u0441 &mdash; \u0434\u0438\u0441\u0442\u0438\u043b\u043b\u0438\u0440\u0443\u0439\u0442\u0435 \u043c\u043e\u0434\u0435\u043b\u044c, \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u0439\u0442\u0435 \u043d\u0430 \u0441\u0432\u043e\u0451\u043c \u043e\u0431\u043e\u0440\u0443\u0434\u043e\u0432\u0430\u043d\u0438\u0438, \u0441\u043d\u0438\u0436\u0430\u0439\u0442\u0435 \u0437\u0430\u0442\u0440\u0430\u0442\u044b \u0432 10&ndash;100&times;.',
-    'byom.link': '\u041a\u0430\u043a \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 Build-Your-Own-Models &rarr;',
+    'byom.lede': '\u0422\u043e\u043b\u044c\u043a\u043e \u0441 \u0432\u0430\u0448\u0435\u0433\u043e \u0441\u043e\u0433\u043b\u0430\u0441\u0438\u044f: \u0442\u043e\u0442 \u0436\u0435 \u0448\u043b\u044e\u0437 \u043c\u043e\u0436\u0435\u0442 \u043f\u0440\u0435\u0432\u0440\u0430\u0442\u0438\u0442\u044c \u043e\u0447\u0438\u0449\u0435\u043d\u043d\u044b\u0435 \u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0432 \u043e\u0431\u0443\u0447\u0430\u044e\u0449\u0438\u0439 \u043a\u043e\u0440\u043f\u0443\u0441 &mdash; \u0434\u0438\u0441\u0442\u0438\u043b\u043b\u0438\u0440\u0443\u0439\u0442\u0435 \u043c\u043e\u0434\u0435\u043b\u044c, \u0441\u043d\u0438\u0436\u0430\u0439\u0442\u0435 \u0437\u0430\u0442\u0440\u0430\u0442\u044b \u0432 10&ndash;100&times;.',
+    'byom.link': '\u041a\u0430\u043a \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 BYOM &rarr;',
+    'byom.roi': '\u042d\u043a\u043e\u043d\u043e\u043c\u0438\u044f &rarr;',
     'cta.title': '\u0413\u043e\u0442\u043e\u0432\u044b \u0437\u0430\u0449\u0438\u0442\u0438\u0442\u044c \u0441\u0432\u043e\u0438 \u0418\u0418-\u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438?',
     'cta.sub': '15 \u043c\u0438\u043d\u0443\u0442 \u043d\u0430 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0443. \u0420\u0430\u0437\u0432\u0435\u0440\u043d\u0438\u0442\u0435 \u0448\u043b\u044e\u0437, \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438 &mdash; \u0438 \u043a \u043a\u043e\u043d\u0446\u0443 \u0434\u043d\u044f \u0443 \u0432\u0430\u0441 \u043f\u043e\u043b\u043d\u0430\u044f \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c \u0438 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c \u0432\u0441\u0435\u0445 \u0418\u0418-\u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439.',
     'cta.button': '\u041d\u0430\u0447\u0430\u0442\u044c', 'cta.demo': '\u0414\u0435\u043c\u043e &rarr;',
