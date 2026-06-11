@@ -54,6 +54,12 @@ var securityHTML []byte
 //go:embed webdemo/byom.html
 var byomHTML []byte
 
+//go:embed webdemo/pricing.html
+var pricingHTML []byte
+
+//go:embed webdemo/company.html
+var companyHTML []byte
+
 //go:embed webdemo/workspace.html
 var workspaceHTML []byte
 
@@ -182,6 +188,8 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/platform", s.handlePlatform)
 	mux.HandleFunc("/security", s.handleSecurity)
 	mux.HandleFunc("/byom", s.handleBYOM)
+	mux.HandleFunc("/pricing", s.handlePricing)
+	mux.HandleFunc("/company", s.handleCompany)
 	mux.HandleFunc("/downloads/wcf-client.msi", s.handleMSIDownload)
 	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
 	mux.HandleFunc("/downloads/wcf-sensor-chrome.zip", s.handleExtensionDownload)
@@ -409,6 +417,18 @@ func (s *demoServer) handleBYOM(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(byomHTML)
+}
+
+func (s *demoServer) handlePricing(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(pricingHTML)
+}
+
+func (s *demoServer) handleCompany(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(companyHTML)
 }
 
 // wcfDownloadBase returns the base URL for client downloads.

@@ -3,297 +3,204 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
 <title>WebCook Gateway — AI security for workforce, consumer, and agentic workloads</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #f0f4f8; --surface: #ffffff; --surface-2: #e8edf4; --surface-3: #dde3ed;
-    --text: #0f172a; --text-2: #475569; --text-3: #94a3b8; --text-4: #c1cbda;
-    --border: rgba(15,23,42,0.06); --border-2: rgba(15,23,42,0.10);
-    --accent: #6366f1;
-    --info-bg: #eff6ff; --info-fg: #2563eb;
-    --success-bg: #ecfdf5; --success-fg: #059669;
-    --warning-bg: #fffbeb; --warning-fg: #d97706;
-    --coral-bg: #fef2f2; --coral-fg: #dc2626;
-    --purple-bg: #f5f3ff; --purple-fg: #7c3aed;
-    --teal-bg: #ecfeff; --teal-fg: #0891b2;
-    --danger-bg: #fef2f2; --danger-fg: #dc2626;
-    --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 20px;
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    --shadow-sm: 0 1px 2px rgba(0,0,0,0.03), 0 1px 3px rgba(0,0,0,0.02);
-    --shadow-md: 0 1px 1px rgba(0,0,0,0.02), 0 2px 3px rgba(0,0,0,0.03), 0 4px 8px rgba(0,0,0,0.03), 0 8px 16px rgba(0,0,0,0.03);
-    --shadow-lg: 0 1px 1px rgba(0,0,0,0.02), 0 2px 4px rgba(0,0,0,0.02), 0 4px 8px rgba(0,0,0,0.03), 0 8px 16px rgba(0,0,0,0.03), 0 16px 32px rgba(0,0,0,0.04), 0 32px 64px rgba(0,0,0,0.04);
-    --glow: 0 0 20px rgba(99,102,241,0.15);
-    --glow-lg: 0 0 60px rgba(99,102,241,0.2), 0 0 120px rgba(99,102,241,0.05);
+    --bg: #FAFAF8; --bg-subtle: #F1F1ED;
+    --ink: #16181D; --ink-secondary: #4B5563; --ink-tertiary: #6B7280;
+    --border: #E4E4DE;
+    --exhibit-bg: #0E1116; --exhibit-border: #1F242C; --exhibit-ink: #D6DBE3; --exhibit-muted: #7D8590;
+    --accent: #4F46E5; --accent-ink: #FFFFFF;
+    --allow: #16A34A; --block: #DC2626; --escalate: #D97706; --uninspected: #6B7280;
+    --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --text-display: clamp(2.5rem, 5vw, 3.75rem);
+    --text-h2: clamp(1.75rem, 3vw, 2.25rem);
+    --text-h3: 1.125rem;
+    --text-body: 1.0625rem;
+    --text-caption: 0.8125rem;
+    --text-mono: 0.875rem;
+    --section-y: clamp(4rem, 9vw, 7.5rem);
+    --container: 72rem;
+    --radius: 10px;
+    --radius-pill: 999px;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / .05);
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --bg: #050510; --surface: #0c0c1d; --surface-2: #131328; --surface-3: #1a1a35;
-      --text: #e2e8f0; --text-2: #94a3b8; --text-3: #64748b; --text-4: #3e4a5e;
-      --border: rgba(148,163,184,0.08); --border-2: rgba(148,163,184,0.12);
-      --accent: #818cf8;
-      --info-bg: rgba(37,99,235,0.12); --info-fg: #60a5fa;
-      --success-bg: rgba(5,150,105,0.12); --success-fg: #34d399;
-      --warning-bg: rgba(217,119,6,0.12); --warning-fg: #fbbf24;
-      --coral-bg: rgba(220,38,38,0.12); --coral-fg: #f87171;
-      --purple-bg: rgba(124,58,237,0.12); --purple-fg: #a78bfa;
-      --teal-bg: rgba(8,145,178,0.12); --teal-fg: #22d3ee;
-      --danger-bg: rgba(220,38,38,0.12); --danger-fg: #f87171;
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.2), 0 1px 3px rgba(0,0,0,0.15);
-      --shadow-md: 0 1px 1px rgba(0,0,0,0.15), 0 2px 3px rgba(0,0,0,0.15), 0 4px 8px rgba(0,0,0,0.15), 0 8px 16px rgba(0,0,0,0.15);
-      --shadow-lg: 0 1px 1px rgba(0,0,0,0.12), 0 2px 4px rgba(0,0,0,0.12), 0 4px 8px rgba(0,0,0,0.12), 0 8px 16px rgba(0,0,0,0.12), 0 16px 32px rgba(0,0,0,0.15), 0 32px 64px rgba(0,0,0,0.15);
-      --glow: 0 0 20px rgba(129,140,248,0.2);
-      --glow-lg: 0 0 60px rgba(129,140,248,0.15), 0 0 120px rgba(129,140,248,0.05);
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; position: relative; overflow-x: hidden; }
-  body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse 90% 70% at 50% -10%, rgba(99,102,241,0.10) 0%, transparent 55%), radial-gradient(ellipse 60% 50% at 80% 40%, rgba(124,58,237,0.05) 0%, transparent 50%), radial-gradient(ellipse 50% 40% at 10% 70%, rgba(8,145,178,0.06) 0%, transparent 50%), radial-gradient(ellipse 40% 30% at 90% 80%, rgba(220,38,38,0.04) 0%, transparent 50%); pointer-events: none; z-index: 0; }
-  @media (prefers-color-scheme: dark) {
-    body::before { background: radial-gradient(ellipse 90% 70% at 50% -10%, rgba(129,140,248,0.14) 0%, transparent 55%), radial-gradient(ellipse 60% 50% at 80% 40%, rgba(124,58,237,0.08) 0%, transparent 50%), radial-gradient(ellipse 50% 40% at 10% 70%, rgba(34,211,238,0.08) 0%, transparent 50%), radial-gradient(ellipse 40% 30% at 90% 80%, rgba(248,113,113,0.05) 0%, transparent 50%); }
-  }
-
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
   html { scroll-padding-top: 72px; }
 
+  /* Container + section system */
+  .container { max-width: var(--container); margin: 0 auto; padding: 0 2rem; }
+  .section { padding: var(--section-y) 0; }
+  .section--band { background: var(--bg-subtle); }
+  .eyebrow { font-size: var(--text-caption); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-tertiary); font-weight: 500; margin: 0 0 1rem; }
+  .section h2 { font-size: var(--text-h2); font-weight: 600; letter-spacing: -0.02em; color: var(--ink); margin: 0 0 0.75rem; line-height: 1.2; }
+  .lede { font-size: var(--text-body); color: var(--ink-secondary); margin: 0 0 2.5rem; max-width: 640px; line-height: 1.7; }
+  .link-arrow { font-size: var(--text-body); color: var(--accent); text-decoration: none; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; margin-top: 1.5rem; }
+  .link-arrow:hover { text-decoration: underline; }
+
   /* Nav */
-  .nav-wrap { position: sticky; top: 0; z-index: 100; background: rgba(240,244,248,0.8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); transform: translateZ(0); will-change: transform; }
-  @media (prefers-color-scheme: dark) { .nav-wrap { background: rgba(5,5,16,0.75); } }
-  #scrollProgress { height: 2px; width: 0; background: linear-gradient(90deg, var(--accent), #a78bfa, #22d3ee); }
-  nav { display: flex; align-items: center; padding: 16px 32px; gap: 16px; max-width: 1200px; margin: 0 auto; position: relative; z-index: 10; }
-  .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-  .brand-logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), #a78bfa); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 12px rgba(99,102,241,0.3); }
+  .nav-wrap { position: sticky; top: 0; z-index: 100; background: rgba(250,250,248,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  nav { display: flex; align-items: center; padding: 1rem 2rem; gap: 1rem; max-width: var(--container); margin: 0 auto; position: relative; }
+  .brand { display: flex; align-items: center; gap: 0.5rem; font-size: 15px; font-weight: 600; color: var(--ink); text-decoration: none; }
+  .brand-logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: inline-flex; align-items: center; justify-content: center; }
   .brand-logo svg { width: 14px; height: 14px; }
-  .brand-sub { font-size: 11px; font-weight: 400; color: var(--text-3); margin-left: 2px; }
   .nav-spacer { flex: 1; }
-  .nav-link { font-size: 13px; color: var(--text-2); cursor: pointer; padding: 6px 12px; border-radius: var(--radius-sm); text-decoration: none; transition: background .15s, color .15s; }
-  .nav-link:hover { background: var(--surface-2); color: var(--text); }
-  .nav-link.active { color: var(--text); font-weight: 500; }
-  .lang-switch { display: inline-flex; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-md); padding: 2px; gap: 2px; }
-  .lang-opt { font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; color: var(--text-2); border: none; background: transparent; font-family: inherit; transition: all .15s; }
-  .lang-opt.on { background: var(--surface-2); color: var(--text); font-weight: 500; }
-  .nav-toggle { display: none; background: none; border: 1px solid var(--border-2); border-radius: var(--radius-sm); padding: 6px 8px; cursor: pointer; color: var(--text); line-height: 0; }
+  .nav-link { font-size: 0.875rem; color: var(--ink-secondary); padding: 6px 12px; border-radius: var(--radius); text-decoration: none; transition: color .15s; }
+  .nav-link:hover { color: var(--ink); }
+  .lang-switch { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); padding: 2px; gap: 2px; }
+  .lang-opt { font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; color: var(--ink-tertiary); border: none; background: transparent; font-family: inherit; transition: all .15s; }
+  .lang-opt.on { background: var(--bg-subtle); color: var(--ink); font-weight: 500; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.875rem; padding: 10px 20px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--ink); cursor: pointer; font-family: inherit; font-weight: 500; text-decoration: none; transition: background .15s, border-color .15s; height: 44px; }
+  .btn:hover { background: var(--bg-subtle); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn.primary:hover { opacity: 0.9; background: var(--accent); }
+  .btn-sm { padding: 7px 14px; font-size: 13px; height: 36px; }
+  .nav-toggle { display: none; background: none; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; cursor: pointer; color: var(--ink); line-height: 0; }
   .nav-toggle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
   .nav-items { display: contents; }
-  .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 10px 20px; border-radius: var(--radius-md); border: 1px solid var(--border-2); background: var(--surface); color: var(--text); cursor: pointer; font-family: inherit; font-weight: 500; text-decoration: none; transition: all .2s; }
-  .btn:hover { background: var(--surface-2); box-shadow: var(--shadow-sm); }
-  .btn.primary { background: linear-gradient(135deg, var(--accent), #a78bfa); color: #fff; border-color: transparent; }
-  .btn.primary:hover { box-shadow: var(--glow), var(--shadow-md); transform: translateY(-1px); }
-  .btn-sm { padding: 7px 14px; font-size: 13px; }
-
-  main { max-width: 1200px; margin: 0 auto; padding: 40px 32px 80px; position: relative; z-index: 1; }
 
   /* Hero */
-  .hero { text-align: center; padding: 80px 0 96px; position: relative; }
-  .hero-grid { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; display: flex; align-items: center; justify-content: center; opacity: 0.35; }
-  @media (prefers-color-scheme: dark) { .hero-grid { opacity: 0.5; } }
-  .hero-grid svg { width: 600px; height: 300px; }
-  .hero > *:not(.hero-grid) { position: relative; z-index: 1; }
-  .hero-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--accent); background: var(--surface); border: 1px solid var(--border-2); padding: 6px 14px; border-radius: 20px; margin-bottom: 32px; font-weight: 500; }
-  .hero-eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s ease-in-out infinite; }
-  .hero h1 { font-size: 64px; font-weight: 600; margin: 0 0 22px; line-height: 1.06; letter-spacing: -0.04em; max-width: 880px; margin-left: auto; margin-right: auto; text-wrap: balance; }
-  .hero h1 em { font-style: normal; background: linear-gradient(135deg, var(--accent), #a78bfa, #22d3ee); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; background-size: 200% 200%; animation: gradient-shift 6s ease-in-out infinite; }
-  .hero-sub { font-size: 17px; color: var(--text-2); max-width: 680px; margin: 0 auto 40px; line-height: 1.7; text-wrap: pretty; }
-  .hero-trust { font-size: 12px; color: var(--text-3); display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
+  .hero { padding: clamp(4rem, 8vw, 7rem) 0 2rem; }
+  .hero-split { display: grid; grid-template-columns: 7fr 5fr; gap: 3rem; align-items: center; }
+  .hero-eyebrow { font-size: var(--text-caption); color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 500; margin: 0 0 1.5rem; }
+  .hero h1 { font-size: var(--text-display); font-weight: 600; margin: 0 0 1.25rem; line-height: 1.1; letter-spacing: -0.03em; color: var(--ink); }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero-sub { font-size: var(--text-body); color: var(--ink-secondary); margin: 0 0 2rem; line-height: 1.7; max-width: 560px; }
+  .hero-btns { display: flex; gap: 12px; margin-bottom: 2rem; flex-wrap: wrap; }
+  .hero-trust { display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: var(--text-caption); color: var(--ink-tertiary); }
   .hero-trust span { display: inline-flex; align-items: center; gap: 5px; }
-  .hero-trust svg { width: 12px; height: 12px; color: var(--success-fg); }
-  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success-fg); display: inline-block; margin-right: 4px; box-shadow: 0 0 8px rgba(5,150,105,0.5); }
-  /* Scroll reveal */
-  .reveal { opacity: 0; transform: translateY(24px); transition: opacity 0.6s ease-out, transform 0.6s ease-out; will-change: opacity, transform; }
-  .reveal.revealed { opacity: 1; transform: translateY(0); }
+  .hero-trust svg { width: 12px; height: 12px; color: var(--allow); }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--allow); display: inline-block; margin-right: 4px; }
 
-  /* Dot grid scanning animation */
-  @keyframes gd-0 { 0%,100%{opacity:.15} 10%,20%{opacity:.6} }
-  @keyframes gd-1 { 0%,100%{opacity:.15} 15%,25%{opacity:.6} }
-  @keyframes gd-2 { 0%,100%{opacity:.15} 20%,30%{opacity:.6} }
-  @keyframes gd-3 { 0%,100%{opacity:.15} 25%,35%{opacity:.6} }
-  @keyframes gd-4 { 0%,100%{opacity:.15} 30%,40%{opacity:.6} }
-  @keyframes gd-5 { 0%,100%{opacity:.15} 35%,45%{opacity:.6} }
-  @keyframes gd-6 { 0%,100%{opacity:.15} 40%,50%{opacity:.6} }
-  @keyframes gd-7 { 0%,100%{opacity:.15} 45%,55%{opacity:.6} }
-  @keyframes gd-8 { 0%,100%{opacity:.15} 50%,60%{opacity:.6} }
+  /* Exhibit panel */
+  .exhibit { background: var(--exhibit-bg); border: 1px solid var(--exhibit-border); border-radius: var(--radius); overflow: hidden; }
+  .exhibit__bar { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--exhibit-border); }
+  .exhibit__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .exhibit__dot.live { background: var(--allow); box-shadow: 0 0 6px var(--allow); }
+  .exhibit__title { font-family: var(--font-mono); font-size: var(--text-mono); color: var(--exhibit-muted); }
+  .exhibit__body { padding: 20px 16px; }
+  .exhibit__body svg { display: block; width: 100%; height: auto; }
+  .exhibit__labels { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; text-align: center; margin-top: 12px; font-size: 0.6875rem; color: var(--exhibit-muted); text-transform: uppercase; letter-spacing: 0.06em; }
 
-  @keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:1} }
-  @keyframes gradient-shift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+  /* Pill */
+  .pill { display: inline-flex; align-items: center; font-size: 0.75rem; font-family: var(--font-mono); padding: 3px 10px; border-radius: var(--radius-pill); font-weight: 500; }
+  .pill.allow { background: rgb(22 163 74 / 0.12); color: var(--allow); }
+  .pill.block { background: rgb(220 38 38 / 0.12); color: var(--block); }
+  .pill.escalate { background: rgb(217 119 6 / 0.12); color: var(--escalate); }
+  .pill.neutral { background: rgb(79 70 229 / 0.1); color: var(--accent); }
+
+  /* Stat strip */
+  .stat-strip { display: flex; justify-content: center; padding: 2.5rem 0 1rem; }
+  .stat-strip__item { padding: 0 2rem; text-align: center; }
+  .stat-strip__item:not(:last-child) { border-right: 1px solid var(--border); }
+  .stat-strip__num { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 600; color: var(--ink); display: block; letter-spacing: -0.02em; }
+  .stat-strip__label { font-size: var(--text-caption); color: var(--ink-tertiary); display: block; margin-top: 4px; max-width: 180px; }
+
+  /* Card grid */
+  .card-grid { display: grid; gap: 1.25rem; }
+  .card-grid--3 { grid-template-columns: repeat(3, 1fr); }
+  .card-grid--4 { grid-template-columns: repeat(4, 1fr); }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; }
+  .card h3 { font-size: var(--text-h3); font-weight: 600; margin: 0 0 0.5rem; color: var(--ink); }
+  .card > p { font-size: 0.9375rem; color: var(--ink-secondary); margin: 0; line-height: 1.6; flex: 1; }
+  .card .pill { margin-bottom: 1rem; }
+  .card .link-arrow { font-size: 0.875rem; margin-top: auto; padding-top: 1rem; }
+  .card-icon { width: 20px; height: 20px; color: var(--ink-tertiary); margin-bottom: 12px; stroke-width: 1.5; }
+
+  /* Compliance pills */
+  .compliance-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .compliance-pill { font-size: var(--text-caption); padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--ink-secondary); font-family: var(--font-mono); }
+
+  /* Integrations */
+  .integ-groups { display: flex; flex-wrap: wrap; gap: 12px 32px; }
+  .integ-group { display: flex; align-items: baseline; gap: 8px; font-size: 0.9375rem; color: var(--ink-secondary); }
+  .integ-group-label { font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .integ-dot { color: var(--ink-tertiary); margin: 0 2px; }
+
+  /* Split layout */
+  .split { display: grid; grid-template-columns: 5fr 7fr; gap: 3rem; align-items: center; }
+
+  /* Deploy paths */
+  .deploy-paths { display: flex; flex-direction: column; gap: 0; max-width: 680px; margin: 2rem auto 0; }
+  .deploy-path { display: flex; gap: 16px; align-items: flex-start; padding: 18px 0; border-bottom: 1px solid var(--border); }
+  .deploy-path:last-child { border-bottom: none; }
+  .deploy-path-num { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 0.8125rem; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .deploy-path-content { flex: 1; }
+  .deploy-path-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .deploy-path-title { font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+  .deploy-path-ttv { font-size: 0.75rem; color: var(--ink-tertiary); font-family: var(--font-mono); }
+  .deploy-path-desc { font-size: 0.875rem; color: var(--ink-secondary); margin: 6px 0 0; }
+
+  /* Install cmd inside exhibit */
+  .install-cmd { display: flex; align-items: center; gap: 10px; }
+  .install-cmd code { flex: 1; color: var(--accent); font-family: var(--font-mono); font-size: var(--text-mono); min-width: 0; word-break: break-all; }
+  .install-cmd-copy { font-size: 0.75rem; color: var(--exhibit-muted); cursor: pointer; border: 1px solid var(--exhibit-border); background: transparent; padding: 5px 12px; border-radius: var(--radius); transition: color .15s; font-family: inherit; flex-shrink: 0; }
+  .install-cmd-copy:hover { color: var(--exhibit-ink); }
+
+  /* CTA */
+  .cta-section { text-align: center; }
+  .cta-section h2 { margin-left: auto; margin-right: auto; }
+  .cta-section .lede { margin-left: auto; margin-right: auto; max-width: 600px; }
+  .cta-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+  /* Footer */
+  .footer-wrap { border-top: 1px solid var(--border); }
+  .footer-grid { max-width: var(--container); margin: 0 auto; padding: 3rem 2rem 2rem; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 2.5rem; font-size: 0.875rem; color: var(--ink-tertiary); }
+  .footer-brand { display: flex; flex-direction: column; gap: 0.75rem; }
+  .footer-brand .brand-small { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .footer-brand p { font-size: 0.875rem; color: var(--ink-secondary); margin: 0; line-height: 1.6; max-width: 260px; }
+  .footer-col h4 { font-size: 0.75rem; font-weight: 600; color: var(--ink-secondary); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 14px; }
+  .footer-col a { display: block; color: var(--ink-tertiary); text-decoration: none; padding: 3px 0; font-size: 0.875rem; transition: color .15s; }
+  .footer-col a:hover { color: var(--ink); }
+  .footer-bottom { max-width: var(--container); margin: 0 auto; padding: 1.25rem 2rem 2.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--ink-tertiary); }
+
+  /* Exhibit-internal animations (product-demonstrating only) */
   @keyframes data-flow-lr { 0%{offset-distance:0%;opacity:0} 8%{opacity:1} 92%{opacity:1} 100%{offset-distance:100%;opacity:0} }
   @keyframes data-flow-rl { 0%{offset-distance:0%;opacity:0} 8%{opacity:1} 92%{opacity:1} 100%{offset-distance:100%;opacity:0} }
+  @keyframes exhibit-pulse { 0%,100%{opacity:.15} 50%{opacity:.3} }
   .flow-pkt-1 { animation: data-flow-lr 3.2s cubic-bezier(.4,0,.6,1) infinite; offset-path: path("M 155 55 L 315 55"); }
   .flow-pkt-2 { animation: data-flow-lr 3.2s cubic-bezier(.4,0,.6,1) infinite 1.6s; offset-path: path("M 485 55 L 645 55"); }
   .flow-pkt-3 { animation: data-flow-rl 3.2s cubic-bezier(.4,0,.6,1) infinite 0.8s; offset-path: path("M 645 95 L 485 95"); }
   .flow-pkt-4 { animation: data-flow-rl 3.2s cubic-bezier(.4,0,.6,1) infinite 2.4s; offset-path: path("M 315 95 L 155 95"); }
-  .sg-scan-pulse { animation: pulse 2s ease-in-out infinite; }
+  .sg-scan-pulse { animation: exhibit-pulse 2s ease-in-out infinite; }
 
-  /* Path cards */
-
-  .path-demo:hover { border-color: var(--info-fg); }
-  .path-prod { border-color: var(--accent); }
-  .path-prod:hover { border-color: var(--accent); }
-
-  /* Stats band */
-  .stats-band { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--border-2); border-radius: var(--radius-lg); margin-bottom: 96px; overflow: hidden; background: var(--surface); }
-  .stat-item { padding: 32px 24px; text-align: center; position: relative; }
-  .stat-item:not(:last-child)::after { content: ''; position: absolute; right: 0; top: 20%; height: 60%; width: 1px; background: linear-gradient(to bottom, transparent, var(--border-2), transparent); }
-  .stat-num { font-size: 36px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 6px; line-height: 1.2; font-family: var(--font-mono); }
-  .stat-num.accent-info { color: var(--info-fg); text-shadow: 0 0 30px rgba(37,99,235,0.35); }
-  .stat-num.accent-coral { color: var(--coral-fg); text-shadow: 0 0 30px rgba(220,38,38,0.35); }
-  .stat-num.accent-purple { color: var(--purple-fg); text-shadow: 0 0 30px rgba(124,58,237,0.35); }
-  .stat-num.accent-teal { color: var(--teal-fg); text-shadow: 0 0 30px rgba(8,145,178,0.35); }
-  .stat-label { font-size: 13px; color: var(--text-2); }
-
-  /* Section headers */
-  .sect { margin-bottom: 120px; }
-  .sect-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; padding: 5px 14px; border-radius: 20px; margin-bottom: 20px; font-weight: 500; }
-  .sect-title { font-size: 36px; font-weight: 500; letter-spacing: -0.025em; max-width: 760px; margin: 0 0 14px; line-height: 1.18; text-wrap: balance; }
-  .sect-lede { font-size: 16px; color: var(--text-2); max-width: 720px; margin: 0 0 48px; line-height: 1.7; text-wrap: pretty; }
-
-  /* Architecture diagram */
-  .diagram { margin: 0 auto 96px; max-width: 900px; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-xl); padding: 36px 40px 30px; position: relative; overflow: hidden; box-shadow: var(--shadow-lg); }
-  .diagram::before { content:''; position:absolute; inset:0; background: radial-gradient(ellipse at 50% 0%, rgba(99,102,241,0.1) 0%, transparent 60%); pointer-events:none; }
-  .diagram-labels { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 32px; margin-top: 14px; text-align: center; }
-  .diagram-label { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 500; }
-
-  /* Use case compact cards */
-  .uc-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  .uc-card { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 32px 28px; display: flex; flex-direction: column; transition: transform .3s ease, box-shadow .3s, border-color .3s; position: relative; overflow: hidden; }
-  .uc-card:nth-child(1) { border-top: 3px solid var(--info-fg); }
-  .uc-card:nth-child(2) { border-top: 3px solid var(--coral-fg); }
-  .uc-card:nth-child(3) { border-top: 3px solid var(--purple-fg); }
-  .uc-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
-  .uc-card-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 4px 10px; border-radius: 6px; width: fit-content; margin-bottom: 16px; }
-  .uc-card h3 { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; margin: 0 0 10px; line-height: 1.25; }
-  .uc-card > p { font-size: 14px; color: var(--text-2); margin: 0 0 20px; line-height: 1.6; flex: 1; }
-  .uc-card-link { font-size: 13px; font-weight: 500; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; margin-top: auto; transition: gap .2s; }
-  .uc-card-link:hover { gap: 8px; }
-
-  /* Coverage strip */
-  .cov-strip { text-align: center; margin-bottom: 120px; }
-  .cov-strip .sect-eyebrow { margin-bottom: 8px; }
-  .cov-icons { display: flex; gap: 40px; justify-content: center; align-items: flex-start; margin: 40px auto 28px; max-width: 800px; flex-wrap: wrap; }
-  .cov-icon-item { display: flex; flex-direction: column; align-items: center; gap: 10px; flex: 1; min-width: 140px; }
-  .cov-icon-item .cov-ic { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
-  .cov-icon-item .cov-ic svg { width: 22px; height: 22px; stroke-width: 2; }
-  .cov-icon-item h4 { font-size: 14px; font-weight: 600; margin: 0; }
-  .cov-icon-item p { font-size: 12.5px; color: var(--text-2); margin: 0; line-height: 1.4; max-width: 160px; text-align: center; }
-  .cov-pipeline-line { font-size: 13.5px; color: var(--text-2); margin: 0 auto 16px; max-width: 700px; }
-  .cov-pipeline-line strong { color: var(--text); }
-  .cov-more { font-size: 13px; color: var(--accent); text-decoration: none; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
-  .cov-more:hover { text-decoration: underline; }
-
-  /* Compliance */
-  .compliance-band { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 24px 30px; margin-bottom: 96px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
-  .compliance-band-label { font-size: 12px; font-weight: 500; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
-  .compliance-badges { display: flex; gap: 8px; flex-wrap: wrap; }
-  .compliance-badge { font-size: 11px; font-weight: 500; padding: 5px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-2); background: var(--surface-2); color: var(--accent); font-family: var(--font-mono); transition: box-shadow .2s; }
-  .compliance-badge:hover { box-shadow: var(--glow); }
-
-  /* Integrations — static text list */
-  .integrations-band { margin-bottom: 120px; }
-  .integ-groups { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 32px; margin-top: 20px; }
-  .integ-group { display: flex; align-items: baseline; gap: 8px; font-size: 14px; color: var(--text-2); }
-  .integ-group-label { font-weight: 600; color: var(--text); white-space: nowrap; }
-  .integ-group-items { display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
-  .integ-group-items span { white-space: nowrap; }
-  .integ-dot { color: var(--text-3); margin: 0 2px; }
-
-  /* BYOM teaser */
-  .byom-teaser { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 32px 36px; margin-bottom: 96px; text-align: center; }
-  .byom-teaser h3 { font-size: 20px; font-weight: 600; margin: 0 0 10px; }
-  .byom-teaser p { font-size: 14px; color: var(--text-2); margin: 0 auto 16px; max-width: 600px; line-height: 1.6; }
-  .byom-teaser a { font-size: 13px; color: var(--accent); text-decoration: none; font-weight: 500; }
-  .byom-teaser a:hover { text-decoration: underline; }
-
-  /* Deploy section */
-  .deploy-section { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 40px 36px; margin-bottom: 96px; position: relative; overflow: hidden; }
-  .deploy-section::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--accent), var(--teal-fg), var(--purple-fg)); }
-  .deploy-section-header { text-align: center; margin-bottom: 28px; }
-  .deploy-section-header h3 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
-  .deploy-section-header p { font-size: 14px; color: var(--text-2); margin: 0; }
-  .deploy-paths { display: flex; flex-direction: column; gap: 0; max-width: 680px; margin: 0 auto; }
-  .deploy-path { display: flex; gap: 16px; align-items: flex-start; padding: 18px 0; border-bottom: 1px solid var(--border); }
-  .deploy-path:last-child { border-bottom: none; }
-  .deploy-path-num { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
-  .deploy-path-content { flex: 1; min-width: 0; }
-  .deploy-path-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-  .deploy-path-head svg { color: var(--text-3); flex-shrink: 0; }
-  .deploy-path-title { font-size: 14px; font-weight: 600; }
-  .deploy-path-ttv { font-size: 11px; color: var(--text-3); background: var(--surface-2); padding: 2px 8px; border-radius: 4px; margin-left: auto; }
-  .deploy-path-desc { font-size: 13px; color: var(--text-2); margin: 0; line-height: 1.5; }
-
-  /* Install cmd */
-  .install-cmd { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px; padding: 14px 16px; font-family: var(--font-mono); font-size: 13px; flex-wrap: wrap; }
-  .install-cmd code { flex: 1; color: var(--accent); min-width: 0; word-break: break-all; }
-  .install-cmd-copy { font-size: 12px; color: var(--text-3); cursor: pointer; border: 1px solid var(--border-2); background: var(--surface); padding: 5px 12px; border-radius: 6px; transition: all .15s; white-space: nowrap; flex-shrink: 0; }
-  .install-cmd-copy:hover { color: var(--text); box-shadow: var(--glow); }
-
-  /* CTA */
-  .cta-wrap { position: relative; margin-bottom: 96px; border-radius: var(--radius-xl); padding: 2px; background: linear-gradient(135deg, var(--accent), #a78bfa, var(--teal-fg), var(--accent)); background-size: 300% 300%; animation: border-shift 4s ease-in-out infinite; }
-  @keyframes border-shift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
-  .cta-band { background: var(--surface); border: none; border-radius: calc(var(--radius-xl) - 2px); padding: 60px 48px; text-align: center; position: relative; overflow: hidden; }
-  .cta-band::before { content:''; position:absolute; inset:0; background: radial-gradient(ellipse at 50% 0%, rgba(99,102,241,0.1) 0%, transparent 50%), radial-gradient(ellipse at 50% 100%, rgba(124,58,237,0.08) 0%, transparent 50%); pointer-events:none; }
-  .cta-band h2 { font-size: 32px; font-weight: 600; margin: 0 0 12px; letter-spacing: -0.02em; position: relative; text-wrap: balance; }
-  .cta-band p { font-size: 15px; color: var(--text-2); margin: 0 0 32px; max-width: 600px; margin-left: auto; margin-right: auto; line-height: 1.65; position: relative; text-wrap: pretty; }
-  .cta-band-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; position: relative; }
-
-  /* Footer */
-  .footer-wrap { border-top: 1px solid var(--border-2); position: relative; z-index: 1; }
-  .footer-grid { max-width: 1200px; margin: 0 auto; padding: 48px 32px 32px; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 40px; font-size: 13px; color: var(--text-3); }
-  .footer-brand { display: flex; flex-direction: column; gap: 12px; }
-  .footer-brand .brand-small { font-size: 15px; font-weight: 600; color: var(--text); }
-  .footer-brand p { font-size: 13px; color: var(--text-2); margin: 0; line-height: 1.6; max-width: 260px; }
-  .footer-col h4 { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 14px; }
-  .footer-col a { display: block; color: var(--text-3); text-decoration: none; padding: 3px 0; font-size: 13px; transition: color .15s; }
-  .footer-col a:hover { color: var(--text); }
-  .footer-bottom { max-width: 1200px; margin: 0 auto; padding: 20px 32px 40px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
-  .footer-bottom a { color: inherit; text-decoration: none; transition: color .15s; }
-  .footer-bottom a:hover { color: var(--text); }
-
+  /* Responsive */
   @media (max-width: 900px) {
     .nav-toggle { display: block; }
-    .nav-items { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--surface); border-bottom: 1px solid var(--border-2); padding: 12px 24px 16px; flex-direction: column; gap: 8px; box-shadow: var(--shadow-md); z-index: 100; }
+    .nav-items { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--bg); border-bottom: 1px solid var(--border); padding: 12px 24px 16px; flex-direction: column; gap: 8px; box-shadow: var(--shadow-card); z-index: 100; }
     .nav-items.open { display: flex; }
-    .nav-items .btn { width: 100%; justify-content: center; }
-    .hero h1 { font-size: 38px; }
-    .hero-sub { font-size: 15px; }
-    .hero { padding: 56px 0 72px; }
-    .hero-grid svg { width: 400px; height: 200px; }
-    .stats-band { grid-template-columns: 1fr 1fr; margin-bottom: 72px; }
-    .stat-item:nth-child(2)::after { display: none; }
-    .uc-cards { grid-template-columns: 1fr; }
-    .cov-icons { gap: 24px; }
-    .deploy-section { padding: 32px 24px; }
-    .deploy-path-ttv { margin-left: 0; }
-    .cta-band { padding: 44px 28px; }
-    .sect { margin-bottom: 80px; }
-    .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px; }
-    .sect-title { font-size: 28px; }
-    .diagram { padding: 24px 20px 20px; }
-    .compliance-band { flex-direction: column; text-align: center; gap: 12px; padding: 20px 22px; }
-    .compliance-badges { justify-content: center; }
+    .nav-items .btn { width: 100%; }
+    .hero-split { grid-template-columns: 1fr; }
+    .hero h1 { font-size: clamp(2rem, 5vw, 2.5rem); }
+    .card-grid--3, .card-grid--4 { grid-template-columns: 1fr; }
+    .split { grid-template-columns: 1fr; }
+    .stat-strip { flex-wrap: wrap; gap: 1.5rem 0; }
+    .stat-strip__item:nth-child(2) { border-right: none; }
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 1.5rem; }
   }
   @media (max-width: 600px) {
-    .stats-band { grid-template-columns: 1fr; }
-    .stat-item::after { display: none; }
-    .stat-item:not(:last-child)::after { display: none; }
-    .stat-item { border-bottom: 1px solid var(--border); }
-    .stat-item:last-child { border-bottom: none; }
-    main { padding: 24px 16px 60px; }
-    nav { padding: 12px 16px; }
-    .hero h1 { font-size: 30px; }
-    .hero { padding: 40px 0 56px; }
-    .hero-grid svg { width: 300px; height: 150px; }
-    .cov-icons { flex-direction: column; align-items: center; gap: 20px; }
-    .footer-grid { grid-template-columns: 1fr; gap: 20px; padding: 32px 16px 24px; }
-    .footer-bottom { flex-direction: column; text-align: center; gap: 10px; padding: 16px 16px 32px; }
-    .hero-trust { flex-direction: column; gap: 8px; }
+    .container { padding: 0 1rem; }
+    nav { padding: 0.75rem 1rem; }
+    .stat-strip { flex-direction: column; align-items: center; }
+    .stat-strip__item { border-right: none !important; padding: 0.75rem 0; }
+    .stat-strip__item:not(:last-child) { border-bottom: 1px solid var(--border); padding-bottom: 1.25rem; }
+    .hero-btns { flex-direction: column; }
+    .hero-btns .btn { width: 100%; }
+    .hero-trust { flex-direction: column; gap: 0.5rem; }
+    .footer-grid { grid-template-columns: 1fr; }
+    .footer-bottom { flex-direction: column; text-align: center; gap: 0.75rem; }
+    .cta-btns { flex-direction: column; }
+    .cta-btns .btn { width: 100%; }
     .install-cmd { flex-direction: column; align-items: stretch; }
-    .cta-band-btns { flex-direction: column; }
-    .cta-band-btns .btn { width: 100%; justify-content: center; }
-    .reveal { opacity: 1; transform: none; filter: none; transition: none; }
+    .compliance-row { justify-content: center; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .reveal { opacity: 1; transform: none; filter: none; transition: none; }
-    .flow-pkt-1, .flow-pkt-2, .flow-pkt-3, .flow-pkt-4, .sg-scan-pulse { animation: none !important; }
     * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 </style>
@@ -302,7 +209,7 @@
 
 <div class="nav-wrap">
 <nav>
-  <a class="brand" href="/" style="text-decoration:none;color:inherit">
+  <a class="brand" href="/">
     <span class="brand-logo">
       <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
     </span>
@@ -324,321 +231,284 @@
     <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
   </div>
 </nav>
-<div id="scrollProgress"></div>
 </div>
 
 <main>
   <!-- Hero -->
   <section class="hero">
-    <div class="hero-grid" aria-hidden="true">
-      <svg viewBox="0 0 240 120" fill="var(--accent)">
-        <circle cx="20" cy="20" r="1.5" opacity=".15" style="animation:gd-0 4s steps(1,end) infinite"/>
-        <circle cx="60" cy="20" r="1.5" opacity=".15" style="animation:gd-1 4s steps(1,end) infinite"/>
-        <circle cx="100" cy="20" r="1.5" opacity=".15" style="animation:gd-2 4s steps(1,end) infinite"/>
-        <circle cx="140" cy="20" r="1.5" opacity=".15" style="animation:gd-3 4s steps(1,end) infinite"/>
-        <circle cx="180" cy="20" r="1.5" opacity=".15" style="animation:gd-4 4s steps(1,end) infinite"/>
-        <circle cx="220" cy="20" r="1.5" opacity=".15" style="animation:gd-5 4s steps(1,end) infinite"/>
-        <circle cx="20" cy="50" r="1.5" opacity=".15" style="animation:gd-1 4s steps(1,end) infinite"/>
-        <circle cx="60" cy="50" r="1.5" opacity=".15" style="animation:gd-2 4s steps(1,end) infinite"/>
-        <circle cx="100" cy="50" r="1.5" opacity=".15" style="animation:gd-3 4s steps(1,end) infinite"/>
-        <circle cx="140" cy="50" r="1.5" opacity=".15" style="animation:gd-4 4s steps(1,end) infinite"/>
-        <circle cx="180" cy="50" r="1.5" opacity=".15" style="animation:gd-5 4s steps(1,end) infinite"/>
-        <circle cx="220" cy="50" r="1.5" opacity=".15" style="animation:gd-6 4s steps(1,end) infinite"/>
-        <circle cx="20" cy="80" r="1.5" opacity=".15" style="animation:gd-2 4s steps(1,end) infinite"/>
-        <circle cx="60" cy="80" r="1.5" opacity=".15" style="animation:gd-3 4s steps(1,end) infinite"/>
-        <circle cx="100" cy="80" r="1.5" opacity=".15" style="animation:gd-4 4s steps(1,end) infinite"/>
-        <circle cx="140" cy="80" r="1.5" opacity=".15" style="animation:gd-5 4s steps(1,end) infinite"/>
-        <circle cx="180" cy="80" r="1.5" opacity=".15" style="animation:gd-6 4s steps(1,end) infinite"/>
-        <circle cx="220" cy="80" r="1.5" opacity=".15" style="animation:gd-7 4s steps(1,end) infinite"/>
-        <circle cx="20" cy="110" r="1.5" opacity=".15" style="animation:gd-3 4s steps(1,end) infinite"/>
-        <circle cx="60" cy="110" r="1.5" opacity=".15" style="animation:gd-4 4s steps(1,end) infinite"/>
-        <circle cx="100" cy="110" r="1.5" opacity=".15" style="animation:gd-5 4s steps(1,end) infinite"/>
-        <circle cx="140" cy="110" r="1.5" opacity=".15" style="animation:gd-6 4s steps(1,end) infinite"/>
-        <circle cx="180" cy="110" r="1.5" opacity=".15" style="animation:gd-7 4s steps(1,end) infinite"/>
-        <circle cx="220" cy="110" r="1.5" opacity=".15" style="animation:gd-8 4s steps(1,end) infinite"/>
-      </svg>
-    </div>
-    <div class="hero-eyebrow">
-      <span class="dot"></span>
-      <span data-i18n="hero.eyebrow">AI security gateway &middot; self-host or cloud</span>
-    </div>
-    <h1 data-i18n="hero.title">Every AI workload in your org. One gateway. <em>Provable control.</em></h1>
-    <p class="hero-sub" data-i18n="hero.sub">Employees on ChatGPT, customer-facing AI features, autonomous agents &mdash; WebCook Gateway secures all three with per-identity policy, in-flight data-leak prevention, and an audit chain a regulator can verify independently.</p>
-    <div class="hero-btns" style="display:flex;gap:12px;justify-content:center;margin-top:32px;flex-wrap:wrap;">
-      <a class="btn primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
-      <a class="btn" href="/demo" data-i18n="nav.viewdemo">View demo</a>
-    </div>
+    <div class="container">
+      <div class="hero-split">
+        <div>
+          <p class="hero-eyebrow" data-i18n="hero.eyebrow">AI security gateway &middot; self-host or cloud</p>
+          <h1 data-i18n="hero.title">Every AI workload in your org. One gateway. <em>Provable control.</em></h1>
+          <p class="hero-sub" data-i18n="hero.sub">Employees on ChatGPT, customer-facing AI features, autonomous agents &mdash; WebCook Gateway secures all three with per-identity policy, in-flight data-leak prevention, and an audit chain a regulator can verify independently.</p>
+          <div class="hero-btns">
+            <a class="btn primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
+            <a class="btn" href="/demo" data-i18n="nav.viewdemo">View demo</a>
+          </div>
+          <div class="hero-trust">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.1">OpenAI-compatible drop-in</span></span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.2">Self-host / air-gap</span></span>
+            <span id="status-badge" style="display:none"><span class="status-dot"></span><span data-i18n="hero.trust.live">Live instance running</span></span>
+          </div>
+          <div class="compliance-row" style="margin-top:1rem;">
+            <span class="compliance-pill">SOC 2</span>
+            <span class="compliance-pill">ISO 27001</span>
+            <span class="compliance-pill">HIPAA</span>
+            <span class="compliance-pill">GDPR</span>
+          </div>
+        </div>
+        <div class="exhibit">
+          <div class="exhibit__bar">
+            <span class="exhibit__dot live"></span>
+            <span class="exhibit__title" data-i18n="diag.bar">request flow &mdash; live trace</span>
+          </div>
+          <div class="exhibit__body">
+            <svg viewBox="0 0 800 160" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="diag-title diag-desc">
+              <title id="diag-title">WebCook Gateway architecture diagram</title>
+              <desc id="diag-desc">Your applications send prompts to the WCF Gateway, which authenticates, detects threats, and audits before forwarding sanitized requests to LLM providers. Responses return through the same pipeline.</desc>
+              <defs>
+                <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--exhibit-muted)"/></marker>
+              </defs>
+              <path d="M 160 50 L 305 50" stroke="var(--exhibit-border)" stroke-width="1" stroke-dasharray="3 3" fill="none"/>
+              <path d="M 495 50 L 640 50" stroke="var(--exhibit-border)" stroke-width="1" stroke-dasharray="3 3" fill="none"/>
+              <path d="M 640 90 L 495 90" stroke="var(--exhibit-border)" stroke-width="1" stroke-dasharray="3 3" fill="none"/>
+              <path d="M 305 90 L 160 90" stroke="var(--exhibit-border)" stroke-width="1" stroke-dasharray="3 3" fill="none"/>
+              <path d="M 155 50 L 300 50" stroke="var(--exhibit-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
+              <path d="M 500 50 L 645 50" stroke="var(--exhibit-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
+              <path d="M 645 90 L 500 90" stroke="var(--exhibit-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
+              <path d="M 300 90 L 155 90" stroke="var(--exhibit-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
+              <text x="228" y="44" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)" style="font-family:ui-monospace,monospace" data-i18n-svg="diag.arrow.1">prompt</text>
+              <text x="572" y="44" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)" style="font-family:ui-monospace,monospace" data-i18n-svg="diag.arrow.2">sanitized</text>
+              <text x="572" y="104" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)" style="font-family:ui-monospace,monospace" data-i18n-svg="diag.arrow.3">response</text>
+              <text x="228" y="104" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)" style="font-family:ui-monospace,monospace" data-i18n-svg="diag.arrow.4">audited</text>
+              <rect x="20" y="28" width="136" height="84" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
+              <text x="88" y="58" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500" data-i18n-svg="diag.apps">Your apps</text>
+              <text x="88" y="74" text-anchor="middle" font-size="9.5" fill="var(--exhibit-muted)" data-i18n-svg="diag.apps.sub">Python &middot; Node &middot; curl</text>
+              <text x="88" y="89" text-anchor="middle" font-size="9.5" fill="var(--exhibit-muted)" data-i18n-svg="diag.apps.sub2">Any OpenAI SDK</text>
+              <rect x="28" y="96" width="120" height="10" rx="3" fill="#1A1F27" opacity="0.6"/>
+              <rect x="310" y="14" width="180" height="112" rx="10" fill="var(--accent)" opacity="0.95"/>
+              <rect x="310" y="14" width="180" height="112" rx="10" fill="url(#wcf-scan)" class="sg-scan-pulse" opacity="0.3"/>
+              <defs><linearGradient id="wcf-scan" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#C8C2EF" stop-opacity="0"/><stop offset="50%" stop-color="#C8C2EF" stop-opacity="0.6"/><stop offset="100%" stop-color="#C8C2EF" stop-opacity="0"/></linearGradient></defs>
+              <text x="400" y="42" text-anchor="middle" font-size="12" fill="#fff" font-weight="600">WCF Gateway</text>
+              <text x="400" y="59" text-anchor="middle" font-size="9" fill="#fff" opacity="0.8" style="font-family:ui-monospace,monospace" data-i18n-svg="diag.wcf.1">Authenticate &middot; Authorize</text>
+              <text x="400" y="74" text-anchor="middle" font-size="9" fill="#fff" opacity="0.8" style="font-family:ui-monospace,monospace" data-i18n-svg="diag.wcf.2">Detect &middot; Normalize</text>
+              <text x="400" y="89" text-anchor="middle" font-size="9" fill="#fff" opacity="0.8" style="font-family:ui-monospace,monospace" data-i18n-svg="diag.wcf.3">Audit &middot; Stream</text>
+              <rect x="322" y="99" width="156" height="18" rx="4" fill="#fff" opacity="0.12"/>
+              <text x="400" y="112" text-anchor="middle" font-size="8.5" fill="#fff" opacity="0.9" style="font-family:ui-monospace,monospace">OPA/Rego &middot; JWT &middot; RBAC</text>
+              <rect x="644" y="28" width="136" height="84" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
+              <text x="712" y="58" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500" data-i18n-svg="diag.llms">LLM Providers</text>
+              <text x="712" y="74" text-anchor="middle" font-size="9.5" fill="var(--exhibit-muted)">OpenAI &middot; Anthropic</text>
+              <text x="712" y="89" text-anchor="middle" font-size="9.5" fill="var(--exhibit-muted)">Llama &middot; Any model</text>
+              <rect x="652" y="96" width="120" height="10" rx="3" fill="#1A1F27" opacity="0.6"/>
+              <circle class="flow-pkt-1" r="4" fill="var(--accent)" opacity="0.9"/>
+              <circle class="flow-pkt-2" r="4" fill="var(--accent)" opacity="0.7"/>
+              <circle class="flow-pkt-3" r="4" fill="var(--accent)" opacity="0.7"/>
+              <circle class="flow-pkt-4" r="4" fill="var(--accent)" opacity="0.9"/>
+            </svg>
+            <div class="exhibit__labels">
+              <span data-i18n="diag.lbl.1">Your applications</span>
+              <span data-i18n="diag.lbl.2">One gateway, all controls</span>
+              <span data-i18n="diag.lbl.3">Any LLM provider</span>
+            </div>
+          </div>
+        </div>
+      </div>
 
-    <div class="hero-trust">
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.1">OpenAI-compatible drop-in</span></span>
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.2">Self-host / air-gap</span></span>
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="hero.trust.3">SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready</span></span>
-      <span id="status-badge" style="display:none"><span class="status-dot"></span><span data-i18n="hero.trust.live">Live instance running</span></span>
+      <!-- Stat strip -->
+      <div class="stat-strip">
+        <div class="stat-strip__item">
+          <span class="stat-strip__num" data-i18n="stat.1.num">&lt; 2ms</span>
+          <span class="stat-strip__label" data-i18n="stat.1.label">Added latency, p95 &mdash; users never feel it</span>
+        </div>
+        <div class="stat-strip__item">
+          <span class="stat-strip__num" data-i18n="stat.2.num">100%</span>
+          <span class="stat-strip__label" data-i18n="stat.2.label">Of requests written to a tamper-evident audit chain</span>
+        </div>
+        <div class="stat-strip__item">
+          <span class="stat-strip__num" data-i18n="stat.3.num">60s</span>
+          <span class="stat-strip__label" data-i18n="stat.3.label">From curl to a running self-hosted gateway</span>
+        </div>
+        <div class="stat-strip__item">
+          <span class="stat-strip__num" data-i18n="stat.4.num">3</span>
+          <span class="stat-strip__label" data-i18n="stat.4.label">Workloads governed: workforce, consumer, agentic</span>
+        </div>
+      </div>
     </div>
   </section>
 
-  <!-- Stats band -->
-  <div class="stats-band reveal">
-    <div class="stat-item">
-      <div class="stat-num accent-info" data-i18n="stat.1.num">&lt; 2ms</div>
-      <div class="stat-label" data-i18n="stat.1.label">Added latency, p95 &mdash; users never feel it</div>
-    </div>
-    <div class="stat-item">
-      <div class="stat-num accent-teal" data-i18n="stat.2.num">100%</div>
-      <div class="stat-label" data-i18n="stat.2.label">Of requests written to a tamper-evident audit chain</div>
-    </div>
-    <div class="stat-item">
-      <div class="stat-num accent-coral" data-i18n="stat.3.num">60s</div>
-      <div class="stat-label" data-i18n="stat.3.label">From curl to a running self-hosted gateway</div>
-    </div>
-    <div class="stat-item">
-      <div class="stat-num accent-purple" data-i18n="stat.4.num">3</div>
-      <div class="stat-label" data-i18n="stat.4.label">Workloads governed: workforce, consumer, agentic</div>
-    </div>
-  </div>
-
-  <!-- Architecture diagram -->
-  <div class="diagram reveal">
-    <div class="diagram-inner">
-    <svg viewBox="0 0 800 160" style="width:100%;height:auto;display:block;" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="diag-title diag-desc">
-      <title id="diag-title">WebCook Gateway architecture diagram</title>
-      <desc id="diag-desc">Your applications send prompts to the WCF Gateway, which authenticates, detects threats, and audits before forwarding sanitized requests to LLM providers. Responses return through the same pipeline.</desc>
-      <defs>
-        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-3)"/></marker>
-        <linearGradient id="wcf-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="var(--accent)"/>
-          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.85"/>
-        </linearGradient>
-        <linearGradient id="wcf-scan" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#C8C2EF" stop-opacity="0"/>
-          <stop offset="50%" stop-color="#C8C2EF" stop-opacity="0.6"/>
-          <stop offset="100%" stop-color="#C8C2EF" stop-opacity="0"/>
-        </linearGradient>
-      </defs>
-      <path d="M 160 50 L 305 50" stroke="var(--border-2)" stroke-width="1" stroke-dasharray="3 3" fill="none"/>
-      <path d="M 495 50 L 640 50" stroke="var(--border-2)" stroke-width="1" stroke-dasharray="3 3" fill="none"/>
-      <path d="M 640 90 L 495 90" stroke="var(--border-2)" stroke-width="1" stroke-dasharray="3 3" fill="none"/>
-      <path d="M 305 90 L 160 90" stroke="var(--border-2)" stroke-width="1" stroke-dasharray="3 3" fill="none"/>
-      <path d="M 155 50 L 300 50" stroke="var(--text-3)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
-      <path d="M 500 50 L 645 50" stroke="var(--text-3)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
-      <path d="M 645 90 L 500 90" stroke="var(--text-3)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
-      <path d="M 300 90 L 155 90" stroke="var(--text-3)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
-      <text x="228" y="44" text-anchor="middle" font-size="9" fill="var(--text-3)" font-family="ui-monospace,monospace" data-i18n-svg="diag.arrow.1">prompt</text>
-      <text x="572" y="44" text-anchor="middle" font-size="9" fill="var(--text-3)" font-family="ui-monospace,monospace" data-i18n-svg="diag.arrow.2">sanitized</text>
-      <text x="572" y="104" text-anchor="middle" font-size="9" fill="var(--text-3)" font-family="ui-monospace,monospace" data-i18n-svg="diag.arrow.3">response</text>
-      <text x="228" y="104" text-anchor="middle" font-size="9" fill="var(--text-3)" font-family="ui-monospace,monospace" data-i18n-svg="diag.arrow.4">audited</text>
-      <rect x="20" y="28" width="136" height="84" rx="10" fill="var(--surface)" stroke="var(--border-2)" stroke-width="0.8"/>
-      <text x="88" y="58" text-anchor="middle" font-size="11" fill="var(--text)" font-weight="500" font-family="inherit" data-i18n-svg="diag.apps">Your apps</text>
-      <text x="88" y="74" text-anchor="middle" font-size="9.5" fill="var(--text-3)" font-family="inherit" data-i18n-svg="diag.apps.sub">Python &middot; Node &middot; curl</text>
-      <text x="88" y="89" text-anchor="middle" font-size="9.5" fill="var(--text-3)" font-family="inherit" data-i18n-svg="diag.apps.sub2">Any OpenAI SDK</text>
-      <rect x="28" y="96" width="120" height="10" rx="3" fill="var(--surface-2)" opacity="0.6"/>
-      <rect x="310" y="14" width="180" height="112" rx="10" fill="url(#wcf-grad)" stroke="var(--accent)" stroke-width="1.5" opacity="0.95"/>
-      <rect x="310" y="14" width="180" height="112" rx="10" fill="url(#wcf-scan)" class="sg-scan-pulse" opacity="0.3"/>
-      <text x="400" y="42" text-anchor="middle" font-size="12" fill="var(--bg)" font-weight="600" font-family="inherit">WCF Gateway</text>
-      <text x="400" y="59" text-anchor="middle" font-size="9" fill="var(--bg)" opacity="0.8" font-family="ui-monospace,monospace" data-i18n-svg="diag.wcf.1">Authenticate &middot; Authorize</text>
-      <text x="400" y="74" text-anchor="middle" font-size="9" fill="var(--bg)" opacity="0.8" font-family="ui-monospace,monospace" data-i18n-svg="diag.wcf.2">Detect &middot; Normalize</text>
-      <text x="400" y="89" text-anchor="middle" font-size="9" fill="var(--bg)" opacity="0.8" font-family="ui-monospace,monospace" data-i18n-svg="diag.wcf.3">Audit &middot; Stream</text>
-      <rect x="322" y="99" width="156" height="18" rx="4" fill="var(--bg)" opacity="0.12"/>
-      <text x="400" y="112" text-anchor="middle" font-size="8.5" fill="var(--bg)" opacity="0.9" font-family="ui-monospace,monospace">OPA/Rego &middot; 49 rules &middot; JWT &middot; RBAC</text>
-      <rect x="644" y="28" width="136" height="84" rx="10" fill="var(--surface)" stroke="var(--border-2)" stroke-width="0.8"/>
-      <text x="712" y="58" text-anchor="middle" font-size="11" fill="var(--text)" font-weight="500" font-family="inherit" data-i18n-svg="diag.llms">LLM Providers</text>
-      <text x="712" y="74" text-anchor="middle" font-size="9.5" fill="var(--text-3)" font-family="inherit">OpenAI &middot; Anthropic</text>
-      <text x="712" y="89" text-anchor="middle" font-size="9.5" fill="var(--text-3)" font-family="inherit">Llama &middot; Any model</text>
-      <rect x="652" y="96" width="120" height="10" rx="3" fill="var(--surface-2)" opacity="0.6"/>
-      <circle class="flow-pkt-1" r="4" fill="var(--info-fg)" opacity="0.8"/>
-      <circle class="flow-pkt-2" r="4" fill="var(--success-fg)" opacity="0.8"/>
-      <circle class="flow-pkt-3" r="4" fill="var(--teal-fg)" opacity="0.8"/>
-      <circle class="flow-pkt-4" r="4" fill="var(--purple-fg)" opacity="0.8"/>
-    </svg>
-    </div>
-    <div class="diagram-labels">
-      <div class="diagram-label" data-i18n="diag.lbl.1">Your applications</div>
-      <div class="diagram-label" data-i18n="diag.lbl.2">One gateway, all controls</div>
-      <div class="diagram-label" data-i18n="diag.lbl.3">Any LLM provider</div>
-    </div>
-  </div>
-
-  <!-- Use cases — compact cards -->
-  <div class="sect reveal">
-    <div class="sect-eyebrow" style="color:var(--purple-fg);background:var(--purple-bg)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="12" height="12"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
-      <span data-i18n="uc.eyebrow">Three AI workloads, one gateway</span>
-    </div>
-    <h2 class="sect-title" data-i18n="uc.h">Protect every way your organization uses AI</h2>
-    <p class="sect-lede" data-i18n="uc.lede">Whether your employees use AI tools, your products integrate AI services, or your agents operate autonomously — WCF gives you unified security, visibility, and control.</p>
-
-    <div class="uc-cards">
-      <div class="uc-card">
-        <div class="uc-card-tag" style="background:var(--info-bg);color:var(--info-fg)" data-i18n="uc.1.tag">WORKFORCE AI</div>
-        <h3 data-i18n="uc.1.t">See and control how your employees use AI tools</h3>
-        <p data-i18n="uc.1.card">Full visibility into who uses which AI models — with DLP, shadow AI discovery, and team-level policies enforced before data leaves your perimeter.</p>
-        <a class="uc-card-link" href="/platform#workforce-ai" data-i18n="uc.1.more">Learn more &rarr;</a>
-      </div>
-      <div class="uc-card">
-        <div class="uc-card-tag" style="background:var(--coral-bg);color:var(--coral-fg)" data-i18n="uc.2.tag">CONSUMER AI</div>
-        <h3 data-i18n="uc.2.t">Secure your customer-facing AI features</h3>
-        <p data-i18n="uc.2.card">Prompt injection defense, output safety enforcement, and rate limiting — blocking adversarial inputs before they reach the model.</p>
-        <a class="uc-card-link" href="/platform#consumer-ai" data-i18n="uc.2.more">Learn more &rarr;</a>
-      </div>
-      <div class="uc-card">
-        <div class="uc-card-tag" style="background:var(--purple-bg);color:var(--purple-fg)" data-i18n="uc.3.tag">AGENTIC SECURITY</div>
-        <h3 data-i18n="uc.3.t">Govern your autonomous AI agents</h3>
-        <p data-i18n="uc.3.card">Monitor agent-to-agent interactions, enforce capability boundaries via OPA/Rego, and create a hash-chained decision audit trail.</p>
-        <a class="uc-card-link" href="/platform#agentic-ai" data-i18n="uc.3.more">Learn more &rarr;</a>
+  <!-- Three workloads -->
+  <section id="workloads" class="section section--band">
+    <div class="container">
+      <p class="eyebrow" data-i18n="uc.eyebrow">Three AI workloads, one gateway</p>
+      <h2 data-i18n="uc.h">Protect every way your organization uses AI</h2>
+      <p class="lede" data-i18n="uc.lede">Whether your employees use AI tools, your products integrate AI services, or your agents operate autonomously &mdash; WCF gives you unified security, visibility, and control.</p>
+      <div class="card-grid card-grid--3">
+        <div class="card">
+          <span class="pill allow" data-i18n="uc.1.tag">WORKFORCE AI</span>
+          <h3 data-i18n="uc.1.t">See and control how your employees use AI tools</h3>
+          <p data-i18n="uc.1.card">Full visibility into who uses which AI models &mdash; with DLP, shadow AI discovery, and team-level policies enforced before data leaves your perimeter.</p>
+          <a class="link-arrow" href="/platform#workforce-ai" data-i18n="uc.1.more">Learn more &rarr;</a>
+        </div>
+        <div class="card">
+          <span class="pill block" data-i18n="uc.2.tag">CONSUMER AI</span>
+          <h3 data-i18n="uc.2.t">Secure your customer-facing AI features</h3>
+          <p data-i18n="uc.2.card">Prompt injection defense, output safety enforcement, and rate limiting &mdash; blocking adversarial inputs before they reach the model.</p>
+          <a class="link-arrow" href="/platform#consumer-ai" data-i18n="uc.2.more">Learn more &rarr;</a>
+        </div>
+        <div class="card">
+          <span class="pill escalate" data-i18n="uc.3.tag">AGENTIC SECURITY</span>
+          <h3 data-i18n="uc.3.t">Govern your autonomous AI agents</h3>
+          <p data-i18n="uc.3.card">Monitor agent-to-agent interactions, enforce capability boundaries via OPA/Rego, and create a hash-chained decision audit trail.</p>
+          <a class="link-arrow" href="/platform#agentic-ai" data-i18n="uc.3.more">Learn more &rarr;</a>
+        </div>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- Coverage strip -->
-  <div class="cov-strip reveal">
-    <div class="sect-eyebrow" data-i18n="cov.eyebrow">COVERAGE</div>
-    <h2 class="sect-title" style="text-align:center;margin-left:auto;margin-right:auto" data-i18n="cov.h">Four surfaces, one pipeline</h2>
-    <p class="sect-lede" style="text-align:center;margin-left:auto;margin-right:auto" data-i18n="cov.lede">Every AI interaction feeds the same detection pipeline and audit chain.</p>
-
-    <div class="cov-icons">
-      <div class="cov-icon-item">
-        <div class="cov-ic" style="background:var(--teal-bg);color:var(--teal-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div>
-        <h4 data-i18n="cov.s1.t">Browser Sensor</h4>
-        <p data-i18n="cov.s1.short">Shadow AI discovery in-browser</p>
+  <!-- Coverage -->
+  <section id="coverage" class="section">
+    <div class="container">
+      <p class="eyebrow" data-i18n="cov.eyebrow">COVERAGE</p>
+      <h2 data-i18n="cov.h">Four surfaces, one pipeline</h2>
+      <p class="lede" data-i18n="cov.lede">Every AI interaction feeds the same detection pipeline and audit chain.</p>
+      <div class="card-grid card-grid--4">
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <h3 data-i18n="cov.s1.t">Browser Sensor</h3>
+          <p data-i18n="cov.s1.short">Shadow AI discovery in-browser</p>
+        </div>
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <h3 data-i18n="cov.s2.t">Endpoint Client</h3>
+          <p data-i18n="cov.s2.short">Native apps, CLIs, IDEs</p>
+        </div>
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <h3 data-i18n="cov.s3.t">API Gateway</h3>
+          <p data-i18n="cov.s3.short">Sanctioned API proxy</p>
+        </div>
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22 6 12 13 2 6"/></svg>
+          <h3 data-i18n="cov.s4.t">SaaS Integrations</h3>
+          <p data-i18n="cov.s4.short">M365, Slack, Salesforce</p>
+        </div>
       </div>
-      <div class="cov-icon-item">
-        <div class="cov-ic" style="background:var(--purple-bg);color:var(--purple-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
-        <h4 data-i18n="cov.s2.t">Endpoint Client</h4>
-        <p data-i18n="cov.s2.short">Native apps, CLIs, IDEs</p>
-      </div>
-      <div class="cov-icon-item">
-        <div class="cov-ic" style="background:var(--coral-bg);color:var(--coral-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
-        <h4 data-i18n="cov.s3.t">API Gateway</h4>
-        <p data-i18n="cov.s3.short">Sanctioned API proxy</p>
-      </div>
-      <div class="cov-icon-item">
-        <div class="cov-ic" style="background:var(--info-bg);color:var(--info-fg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22 6 12 13 2 6"/></svg></div>
-        <h4 data-i18n="cov.s4.t">SaaS Integrations</h4>
-        <p data-i18n="cov.s4.short">M365, Slack, Salesforce</p>
-      </div>
+      <p style="font-size:var(--text-caption);color:var(--ink-tertiary);margin:2rem 0 0;text-align:center;" data-i18n="cov.pipeline.short"><strong style="color:var(--ink)">All four &rarr; same pipeline &rarr; same audit chain.</strong></p>
+      <div style="text-align:center;"><a class="link-arrow" href="/platform#coverage" data-i18n="cov.more">See how it works &rarr;</a></div>
     </div>
-
-    <p class="cov-pipeline-line"><strong data-i18n="cov.pipeline.short">All four &rarr; same pipeline &rarr; same audit chain.</strong></p>
-    <a class="cov-more" href="/platform#coverage" data-i18n="cov.more">See how it works &rarr;</a>
-  </div>
-
-  <!-- Compliance -->
-  <div class="compliance-band reveal">
-    <span class="compliance-band-label" data-i18n="compliance.label">Compliance-ready</span>
-    <div class="compliance-badges">
-      <span class="compliance-badge">SOC 2</span>
-      <span class="compliance-badge">ISO 27001</span>
-      <span class="compliance-badge">HIPAA</span>
-      <span class="compliance-badge">GDPR</span>
-      <span class="compliance-badge">PCI DSS</span>
-      <span class="compliance-badge">EU AI Act</span>
-    </div>
-  </div>
+  </section>
 
   <!-- Integrations -->
-  <div class="integrations-band sect reveal">
-    <div class="sect-eyebrow" style="color:var(--teal-fg);background:var(--teal-bg)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="12" height="12"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-      <span data-i18n="integ.eyebrow">Integrations</span>
+  <section id="integrations" class="section section--band">
+    <div class="container">
+      <p class="eyebrow" data-i18n="integ.eyebrow">Integrations</p>
+      <h2 data-i18n="integ.h">Works with your existing stack</h2>
+      <p class="lede" data-i18n="integ.lede">Drop-in compatible with any OpenAI-compatible SDK. Connect your identity provider. Route to any model. WCF integrates in minutes, not weeks.</p>
+      <div class="integ-groups">
+        <div class="integ-group">
+          <span class="integ-group-label" data-i18n="integ.g.models">Models:</span>
+          <span>OpenAI <span class="integ-dot">&middot;</span> Anthropic <span class="integ-dot">&middot;</span> Llama <span class="integ-dot">&middot;</span> Mistral</span>
+        </div>
+        <div class="integ-group">
+          <span class="integ-group-label" data-i18n="integ.g.identity">Identity:</span>
+          <span>Okta <span class="integ-dot">&middot;</span> Entra ID <span class="integ-dot">&middot;</span> Google</span>
+        </div>
+        <div class="integ-group">
+          <span class="integ-group-label" data-i18n="integ.g.infra">Infra:</span>
+          <span>PostgreSQL <span class="integ-dot">&middot;</span> Kubernetes <span class="integ-dot">&middot;</span> Docker</span>
+        </div>
+      </div>
+      <p style="font-size:var(--text-caption);color:var(--ink-tertiary);margin:1.5rem 0 0;text-align:center;" data-i18n="integ.mdm">Managed install via Intune / Jamf / Google Workspace admin console &middot; GPO for the Endpoint Client</p>
     </div>
-    <h2 class="sect-title" data-i18n="integ.h">Works with your existing stack</h2>
-    <p class="sect-lede" data-i18n="integ.lede">Drop-in compatible with any OpenAI-compatible SDK. Connect your identity provider. Route to any model. WCF integrates in minutes, not weeks.</p>
-    <div class="integ-groups">
-      <div class="integ-group">
-        <span class="integ-group-label" data-i18n="integ.g.models">Models:</span>
-        <span class="integ-group-items">
-          <span>OpenAI</span> <span class="integ-dot">&middot;</span>
-          <span>Anthropic</span> <span class="integ-dot">&middot;</span>
-          <span>Llama</span> <span class="integ-dot">&middot;</span>
-          <span>Mistral</span>
-        </span>
-      </div>
-      <div class="integ-group">
-        <span class="integ-group-label" data-i18n="integ.g.identity">Identity:</span>
-        <span class="integ-group-items">
-          <span>Okta</span> <span class="integ-dot">&middot;</span>
-          <span>Entra ID</span> <span class="integ-dot">&middot;</span>
-          <span>Google</span>
-        </span>
-      </div>
-      <div class="integ-group">
-        <span class="integ-group-label" data-i18n="integ.g.infra">Infra:</span>
-        <span class="integ-group-items">
-          <span>PostgreSQL</span> <span class="integ-dot">&middot;</span>
-          <span>Kubernetes</span> <span class="integ-dot">&middot;</span>
-          <span>Docker</span>
-        </span>
-      </div>
-    </div>
-    <p style="font-size:12.5px;color:var(--text-3);margin:14px 0 0;text-align:center;" data-i18n="integ.mdm">Managed install via Intune / Jamf / Google Workspace admin console · GPO for the Endpoint Client</p>
-  </div>
+  </section>
 
   <!-- BYOM teaser -->
-  <div class="byom-teaser reveal">
-    <h3 data-i18n="byom.h">Build Your Own Models</h3>
-    <p data-i18n="byom.p">WCF continuously learns from your traffic — with your explicit opt-in. Distill organization-specific safety models that you own, host, and control. No data leaves your perimeter unless you choose to export it.</p>
-    <a href="/byom" data-i18n="byom.link">Learn more about BYOM &rarr;</a>
-  </div>
-
-  <!-- Deploy steps -->
-  <div class="deploy-section reveal">
-    <div class="deploy-section-header">
-      <h3 data-i18n="install.h">Deploy in minutes, not weeks</h3>
-      <p data-i18n="install.sub">One command for the gateway, MDM push for sensors — full coverage in under an hour.</p>
-    </div>
-    <div class="deploy-paths">
-      <div class="deploy-path">
-        <div class="deploy-path-num">1</div>
-        <div class="deploy-path-content">
-          <div class="deploy-path-head">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-            <span class="deploy-path-title" data-i18n="install.path.gw">Gateway</span>
-            <span class="deploy-path-ttv" data-i18n="install.gw.ttv">~5 minutes to first event</span>
-          </div>
-          <div class="install-cmd">
-            <code id="install-cmd-text">curl -fsSL https://get.wcf.sh | sh</code>
-            <button class="install-cmd-copy" onclick="copyInstall()" data-i18n="install.copy">Copy</button>
-          </div>
+  <section id="byom" class="section">
+    <div class="container">
+      <div class="split">
+        <div>
+          <p class="eyebrow" data-i18n="byom.eyebrow">BEYOND SECURITY</p>
+          <h2 data-i18n="byom.h">Your AI usage can become your AI advantage</h2>
+          <p class="lede" data-i18n="byom.lede">Opt-in only: the same gateway that redacts and protects your data can turn your own cleaned interactions into a private training corpus you fully own &mdash; distill a domain model, run it on your hardware, cut API costs 10&ndash;100&times;.</p>
+          <a class="link-arrow" href="/byom" data-i18n="byom.link">How Build-Your-Own-Models works &rarr;</a>
         </div>
-      </div>
-      <div class="deploy-path">
-        <div class="deploy-path-num">2</div>
-        <div class="deploy-path-content">
-          <div class="deploy-path-head">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            <span class="deploy-path-title" data-i18n="install.path.sensor">Browser Sensor</span>
-            <span class="deploy-path-ttv" data-i18n="install.sensor.ttv">~10 minutes fleet-wide</span>
+        <div class="exhibit">
+          <div class="exhibit__bar"><span class="exhibit__title">corpus &rarr; distill &rarr; deploy</span></div>
+          <div class="exhibit__body" style="display:flex;gap:8px;flex-wrap:wrap;padding:24px 16px;">
+            <span class="pill neutral">your keys</span>
+            <span class="pill neutral">opt-in</span>
+            <span class="pill neutral">on-prem / air-gap</span>
+            <span class="pill neutral">LoRA</span>
           </div>
-          <p class="deploy-path-desc" data-i18n="install.sensor.desc">Deploy via Intune, Jamf, or Google Workspace admin</p>
-        </div>
-      </div>
-      <div class="deploy-path">
-        <div class="deploy-path-num">3</div>
-        <div class="deploy-path-content">
-          <div class="deploy-path-head">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-            <span class="deploy-path-title" data-i18n="install.path.client">Endpoint Client</span>
-            <span class="deploy-path-ttv" data-i18n="install.client.ttv">~30 minutes with cert setup</span>
-          </div>
-          <p class="deploy-path-desc" data-i18n="install.client.desc">MDM package + cert provisioning via Intune, Jamf, or GPO</p>
         </div>
       </div>
     </div>
-    <p style="font-size:12px;color:var(--text-3);margin:18px 0 0;text-align:center;" data-i18n="install.alt">Or <a href="/get-started" style="color:var(--text-2);text-decoration:underline">see the setup guide</a> for platform-specific instructions.</p>
-    <p style="font-size:11.5px;color:var(--text-3);margin:10px 0 0;text-align:center;max-width:520px;margin-left:auto;margin-right:auto;line-height:1.5;" data-i18n="install.honesty">Apps that pin their own certificates or bypass system proxy cannot be inspected at the network layer. The browser sensor and endpoint client cover these surfaces separately.</p>
-  </div>
+  </section>
 
-  <!-- CTA band -->
-  <div class="cta-wrap reveal">
-    <div class="cta-band">
+  <!-- Deploy -->
+  <section id="deploy" class="section section--band">
+    <div class="container">
+      <p class="eyebrow" data-i18n="install.eyebrow">DEPLOY</p>
+      <h2 data-i18n="install.h">Deploy in minutes, not weeks</h2>
+      <p class="lede" data-i18n="install.sub">One command for the gateway, MDM push for sensors &mdash; full coverage in under an hour.</p>
+      <div class="exhibit" style="max-width:680px;">
+        <div class="exhibit__bar">
+          <span class="exhibit__dot live"></span>
+          <span class="exhibit__title">self-host install</span>
+        </div>
+        <div class="exhibit__body install-cmd">
+          <code id="install-cmd-text">curl -fsSL https://get.wcf.sh | sh</code>
+          <button class="install-cmd-copy" onclick="copyInstall()" data-i18n="install.copy">Copy</button>
+        </div>
+      </div>
+      <div class="deploy-paths">
+        <div class="deploy-path">
+          <div class="deploy-path-num">1</div>
+          <div class="deploy-path-content">
+            <div class="deploy-path-head">
+              <span class="deploy-path-title" data-i18n="install.path.gw">Gateway</span>
+              <span class="deploy-path-ttv" data-i18n="install.gw.ttv">~5 minutes to first event</span>
+            </div>
+          </div>
+        </div>
+        <div class="deploy-path">
+          <div class="deploy-path-num">2</div>
+          <div class="deploy-path-content">
+            <div class="deploy-path-head">
+              <span class="deploy-path-title" data-i18n="install.path.sensor">Browser Sensor</span>
+              <span class="deploy-path-ttv" data-i18n="install.sensor.ttv">~10 minutes fleet-wide</span>
+            </div>
+            <p class="deploy-path-desc" data-i18n="install.sensor.desc">Deploy via Intune, Jamf, or Google Workspace admin</p>
+          </div>
+        </div>
+        <div class="deploy-path">
+          <div class="deploy-path-num">3</div>
+          <div class="deploy-path-content">
+            <div class="deploy-path-head">
+              <span class="deploy-path-title" data-i18n="install.path.client">Endpoint Client</span>
+              <span class="deploy-path-ttv" data-i18n="install.client.ttv">~30 minutes with cert setup</span>
+            </div>
+            <p class="deploy-path-desc" data-i18n="install.client.desc">MDM package + cert provisioning via Intune, Jamf, or GPO</p>
+          </div>
+        </div>
+      </div>
+      <p style="font-size:var(--text-caption);color:var(--ink-tertiary);margin:1.5rem 0 0;text-align:center;" data-i18n="install.alt">Or <a href="/get-started" style="color:var(--ink-secondary);text-decoration:underline">see the setup guide</a> for platform-specific instructions.</p>
+      <p style="font-size:0.75rem;color:var(--ink-tertiary);margin:0.75rem auto 0;text-align:center;max-width:520px;line-height:1.5;" data-i18n="install.honesty">Apps that pin their own certificates or bypass system proxy cannot be inspected at the network layer. The browser sensor and endpoint client cover these surfaces separately.</p>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="section cta-section">
+    <div class="container">
       <h2 data-i18n="cta.title">Ready to secure your AI workloads?</h2>
-      <p data-i18n="cta.sub">15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.</p>
-      <div class="cta-band-btns">
+      <p class="lede" data-i18n="cta.sub">15 minutes to deploy. Drop in the gateway, connect your identity provider &mdash; and by end of day you have full visibility and control over every AI interaction in your org.</p>
+      <div class="cta-btns">
         <a class="btn primary" href="/get-started" data-i18n="cta.button">Get started</a>
         <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
       </div>
     </div>
-  </div>
+  </section>
 </main>
 
 <footer class="footer-wrap">
@@ -676,24 +546,25 @@ const i18n = {
     'hero.title': 'Every AI workload in your org. One gateway. <em>Provable control.</em>',
     'hero.sub': 'Employees on ChatGPT, customer-facing AI features, autonomous agents &mdash; WebCook Gateway secures all three with per-identity policy, in-flight data-leak prevention, and an audit chain a regulator can verify independently.',
     'hero.trust.1': 'OpenAI-compatible drop-in', 'hero.trust.2': 'Self-host / air-gap',
-    'hero.trust.3': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready', 'hero.trust.live': 'Live instance running',
+    'hero.trust.live': 'Live instance running',
     'stat.1.num': '&lt; 2ms', 'stat.1.label': 'Added latency, p95 &mdash; users never feel it',
     'stat.2.num': '100%', 'stat.2.label': 'Of requests written to a tamper-evident audit chain',
     'stat.3.num': '60s', 'stat.3.label': 'From curl to a running self-hosted gateway',
     'stat.4.num': '3', 'stat.4.label': 'Workloads governed: workforce, consumer, agentic',
-    'diag.apps': 'Your apps', 'diag.apps.sub': 'Python &middot; Node &middot; curl', 'diag.apps.sub2': 'Any OpenAI SDK',
+    'diag.bar': 'request flow &mdash; live trace',
+    'diag.apps': 'Your apps', 'diag.apps.sub': 'Python \u00B7 Node \u00B7 curl', 'diag.apps.sub2': 'Any OpenAI SDK',
     'diag.arrow.1': 'prompt', 'diag.arrow.2': 'sanitized', 'diag.arrow.3': 'response', 'diag.arrow.4': 'audited',
-    'diag.wcf.1': 'Authenticate &middot; Authorize', 'diag.wcf.2': 'Detect &middot; Normalize', 'diag.wcf.3': 'Audit &middot; Stream',
+    'diag.wcf.1': 'Authenticate \u00B7 Authorize', 'diag.wcf.2': 'Detect \u00B7 Normalize', 'diag.wcf.3': 'Audit \u00B7 Stream',
     'diag.llms': 'LLM Providers',
     'diag.lbl.1': 'Your applications', 'diag.lbl.2': 'One gateway, all controls', 'diag.lbl.3': 'Any LLM provider',
     'uc.eyebrow': 'Three AI workloads, one gateway',
     'uc.h': 'Protect every way your organization uses AI',
-    'uc.lede': 'Whether your employees use AI tools, your products integrate AI services, or your agents operate autonomously — WCF gives you unified security, visibility, and control.',
+    'uc.lede': 'Whether your employees use AI tools, your products integrate AI services, or your agents operate autonomously &mdash; WCF gives you unified security, visibility, and control.',
     'uc.1.tag': 'WORKFORCE AI', 'uc.1.t': 'See and control how your employees use AI tools',
-    'uc.1.card': 'Full visibility into who uses which AI models — with DLP, shadow AI discovery, and team-level policies enforced before data leaves your perimeter.',
+    'uc.1.card': 'Full visibility into who uses which AI models &mdash; with DLP, shadow AI discovery, and team-level policies enforced before data leaves your perimeter.',
     'uc.1.more': 'Learn more &rarr;',
     'uc.2.tag': 'CONSUMER AI', 'uc.2.t': 'Secure your customer-facing AI features',
-    'uc.2.card': 'Prompt injection defense, output safety enforcement, and rate limiting — blocking adversarial inputs before they reach the model.',
+    'uc.2.card': 'Prompt injection defense, output safety enforcement, and rate limiting &mdash; blocking adversarial inputs before they reach the model.',
     'uc.2.more': 'Learn more &rarr;',
     'uc.3.tag': 'AGENTIC SECURITY', 'uc.3.t': 'Govern your autonomous AI agents',
     'uc.3.card': 'Monitor agent-to-agent interactions, enforce capability boundaries via OPA/Rego, and create a hash-chained decision audit trail.',
@@ -704,166 +575,125 @@ const i18n = {
     'cov.s2.t': 'Endpoint Client', 'cov.s2.short': 'Native apps, CLIs, IDEs',
     'cov.s3.t': 'API Gateway', 'cov.s3.short': 'Sanctioned API proxy',
     'cov.s4.t': 'SaaS Integrations', 'cov.s4.short': 'M365, Slack, Salesforce',
-    'cov.pipeline.short': 'All four &rarr; same pipeline &rarr; same audit chain.',
+    'cov.pipeline.short': '<strong style="color:var(--ink)">All four &rarr; same pipeline &rarr; same audit chain.</strong>',
     'cov.more': 'See how it works &rarr;',
-    'compliance.label': 'Compliance-ready',
     'integ.eyebrow': 'Integrations', 'integ.h': 'Works with your existing stack',
     'integ.lede': 'Drop-in compatible with any OpenAI-compatible SDK. Connect your identity provider. Route to any model. WCF integrates in minutes, not weeks.',
     'integ.g.models': 'Models:', 'integ.g.identity': 'Identity:', 'integ.g.infra': 'Infra:',
-    'integ.mdm': 'Managed install via Intune / Jamf / Google Workspace admin console · GPO for the Endpoint Client',
-    'byom.h': 'Build Your Own Models', 'byom.p': 'WCF continuously learns from your traffic &mdash; with your explicit opt-in. Distill organization-specific safety models that you own, host, and control. No data leaves your perimeter unless you choose to export it.', 'byom.link': 'Learn more about BYOM &rarr;',
+    'integ.mdm': 'Managed install via Intune / Jamf / Google Workspace admin console &middot; GPO for the Endpoint Client',
+    'byom.eyebrow': 'BEYOND SECURITY',
+    'byom.h': 'Your AI usage can become your AI advantage',
+    'byom.lede': 'Opt-in only: the same gateway that redacts and protects your data can turn your own cleaned interactions into a private training corpus you fully own &mdash; distill a domain model, run it on your hardware, cut API costs 10&ndash;100&times;.',
+    'byom.link': 'How Build-Your-Own-Models works &rarr;',
+    'install.eyebrow': 'DEPLOY',
     'install.h': 'Deploy in minutes, not weeks', 'install.sub': 'One command for the gateway, MDM push for sensors &mdash; full coverage in under an hour.',
-    'install.copy': 'Copy', 'install.alt': 'Or <a href="/get-started" style="color:var(--text-2);text-decoration:underline">see the setup guide</a> for platform-specific instructions.',
+    'install.copy': 'Copy', 'install.alt': 'Or <a href="/get-started" style="color:var(--ink-secondary);text-decoration:underline">see the setup guide</a> for platform-specific instructions.',
     'install.path.gw': 'Gateway', 'install.path.sensor': 'Browser Sensor', 'install.sensor.desc': 'Deploy via Intune, Jamf, or Google Workspace admin',
     'install.path.client': 'Endpoint Client', 'install.client.desc': 'MDM package + cert provisioning via Intune, Jamf, or GPO',
     'install.gw.ttv': '~5 minutes to first event', 'install.sensor.ttv': '~10 minutes fleet-wide', 'install.client.ttv': '~30 minutes with cert setup',
     'install.honesty': 'Apps that pin their own certificates or bypass system proxy cannot be inspected at the network layer. The browser sensor and endpoint client cover these surfaces separately.',
     'cta.title': 'Ready to secure your AI workloads?',
-    'cta.sub': '15 minutes to deploy. Drop in the gateway, connect your identity provider — and by end of day you have full visibility and control over every AI interaction in your org.',
+    'cta.sub': '15 minutes to deploy. Drop in the gateway, connect your identity provider &mdash; and by end of day you have full visibility and control over every AI interaction in your org.',
     'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
     'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
     'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
   },
   ru: {
-    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
-    'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
-    'hero.eyebrow': 'AI-шлюз безопасности &middot; on-premise или облако',
-    'hero.title': 'Все ИИ-нагрузки вашей организации. Один шлюз. <em>Доказуемый контроль.</em>',
-    'hero.sub': 'Сотрудники в ChatGPT, клиентские ИИ-функции, автономные агенты &mdash; WebCook Gateway защищает все три с политиками по идентичности, DLP на лету и цепочкой аудита, которую регулятор может проверить независимо.',
-    'hero.trust.1': 'Совместим с OpenAI API', 'hero.trust.2': 'On-premise / air-gap',
-    'hero.trust.3': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &mdash; audit-ready', 'hero.trust.live': 'Инстанс запущен',
-    'stat.1.num': '&lt; 2мс', 'stat.1.label': 'Добавленная задержка p95 &mdash; пользователи не замечают',
-    'stat.2.num': '100%', 'stat.2.label': 'Запросов записывается в цепочку аудита',
-    'stat.3.num': '60с', 'stat.3.label': 'От curl до работающего self-hosted шлюза',
-    'stat.4.num': '3', 'stat.4.label': 'Нагрузки: рабочие инструменты, клиентский ИИ, агенты',
-    'diag.apps': 'Ваши приложения', 'diag.apps.sub': 'Python &middot; Node &middot; curl', 'diag.apps.sub2': 'Любой OpenAI SDK',
-    'diag.arrow.1': 'промпт', 'diag.arrow.2': 'очищено', 'diag.arrow.3': 'ответ', 'diag.arrow.4': 'проверено',
-    'diag.wcf.1': 'Аутентификация &middot; Авторизация', 'diag.wcf.2': 'Детекция &middot; Нормализация', 'diag.wcf.3': 'Аудит &middot; Стриминг',
-    'diag.llms': 'LLM-провайдеры',
-    'diag.lbl.1': 'Ваши приложения', 'diag.lbl.2': 'Один шлюз, все правила', 'diag.lbl.3': 'Любой LLM-провайдер',
-    'uc.eyebrow': 'Три типа ИИ-нагрузок, один шлюз',
-    'uc.h': 'Защитите каждый способ использования ИИ в организации',
-    'uc.lede': 'Сотрудники используют ИИ-инструменты, продукты интегрируют ИИ-сервисы, агенты работают автономно — WCF даёт единую безопасность, видимость и контроль.',
-    'uc.1.tag': 'РАБОЧИЕ ИНСТРУМЕНТЫ', 'uc.1.t': 'Видимость и контроль ИИ-инструментов сотрудников',
-    'uc.1.card': 'Полная видимость: кто какие ИИ-модели использует — с DLP, обнаружением теневого ИИ и политиками по командам до утечки данных за периметр.',
-    'uc.1.more': 'Подробнее &rarr;',
-    'uc.2.tag': 'КЛИЕНТСКИЙ ИИ', 'uc.2.t': 'Защитите клиентские ИИ-функции',
-    'uc.2.card': 'Защита от промпт-инъекций, контроль выходных данных и лимиты — блокировка враждебных вводов до модели.',
-    'uc.2.more': 'Подробнее &rarr;',
-    'uc.3.tag': 'АГЕНТНАЯ БЕЗОПАСНОСТЬ', 'uc.3.t': 'Управляйте автономными ИИ-агентами',
-    'uc.3.card': 'Мониторинг взаимодействий агентов, границы возможностей через OPA/Rego и хеш-цепочка аудита решений.',
-    'uc.3.more': 'Подробнее &rarr;',
-    'cov.eyebrow': 'ПОКРЫТИЕ', 'cov.h': 'Четыре поверхности, один конвейер',
-    'cov.lede': 'Каждое ИИ-взаимодействие проходит один конвейер детекции и аудит-цепочку.',
-    'cov.s1.t': 'Браузерный сенсор', 'cov.s1.short': 'Обнаружение теневого ИИ в браузере',
-    'cov.s2.t': 'Клиент устройства', 'cov.s2.short': 'Нативные приложения, CLI, IDE',
-    'cov.s3.t': 'API-шлюз', 'cov.s3.short': 'Прокси для санкционированных API',
-    'cov.s4.t': 'SaaS-интеграции', 'cov.s4.short': 'M365, Slack, Salesforce',
-    'cov.pipeline.short': 'Все четыре &rarr; один конвейер &rarr; одна цепочка аудита.',
-    'cov.more': 'Как это работает &rarr;',
-    'compliance.label': 'Готов к аудиту',
-    'integ.eyebrow': 'Интеграции', 'integ.h': 'Работает с вашим существующим стеком',
-    'integ.lede': 'Drop-in совместимость с любым OpenAI-совместимым SDK. Подключите провайдера идентичности. Маршрутизация к любой модели. WCF интегрируется за минуты.',
-    'integ.g.models': 'Модели:', 'integ.g.identity': 'Идентичность:', 'integ.g.infra': 'Инфра:',
-    'integ.mdm': 'Управляемая установка через Intune / Jamf / Google Workspace · GPO для эндпоинт-клиента',
-    'byom.h': 'Собственные модели', 'byom.p': 'WCF постоянно учится на вашем трафике &mdash; только с вашего явного согласия. Дистиллируйте модели безопасности, которые принадлежат вам, размещаются у вас и управляются вами. Данные не покидают ваш периметр, пока вы не решите экспортировать.', 'byom.link': 'Подробнее о BYOM &rarr;',
-    'install.h': 'Развёртывание за минуты, не недели', 'install.sub': 'Одна команда для шлюза, MDM-пуш для сенсоров &mdash; полное покрытие менее чем за час.',
-    'install.copy': 'Копировать', 'install.alt': 'Или <a href="/get-started" style="color:var(--text-2);text-decoration:underline">откройте инструкцию по установке</a> для пошаговой настройки.',
-    'install.path.gw': 'Шлюз', 'install.path.sensor': 'Браузерный сенсор', 'install.sensor.desc': 'Развёртывание через Intune, Jamf или Google Workspace',
-    'install.path.client': 'Эндпоинт-клиент', 'install.client.desc': 'MDM-пакет + провизия сертификатов через Intune, Jamf или GPO',
-    'install.gw.ttv': '~5 минут до первого события', 'install.sensor.ttv': '~10 минут на весь флот', 'install.client.ttv': '~30 минут с настройкой сертификатов',
-    'install.honesty': 'Приложения с пиннингом сертификатов или обходом системного прокси не могут быть проверены на сетевом уровне. Браузерный сенсор и эндпоинт-клиент покрывают эти поверхности отдельно.',
-    'cta.title': 'Готовы защитить свои ИИ-нагрузки?',
-    'cta.sub': '15 минут на настройку. Разверните шлюз, подключите провайдера идентичности — и к концу дня у вас полная видимость и контроль всех ИИ-взаимодействий.',
-    'cta.button': 'Начать', 'cta.demo': 'Демо &rarr;',
-    'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
-    'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
+    'nav.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'nav.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c', 'nav.signin': '\u0412\u043e\u0439\u0442\u0438', 'nav.viewdemo': '\u0414\u0435\u043c\u043e', 'nav.getstarted': '\u041d\u0430\u0447\u0430\u0442\u044c',
+    'foot.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'foot.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c', 'foot.demo': '\u0414\u0435\u043c\u043e', 'foot.getstarted': '\u041d\u0430\u0447\u0430\u0442\u044c',
+    'hero.eyebrow': 'AI-\u0448\u043b\u044e\u0437 \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438 &middot; on-premise \u0438\u043b\u0438 \u043e\u0431\u043b\u0430\u043a\u043e',
+    'hero.title': '\u0412\u0441\u0435 \u0418\u0418-\u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u0432\u0430\u0448\u0435\u0439 \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0446\u0438\u0438. \u041e\u0434\u0438\u043d \u0448\u043b\u044e\u0437. <em>\u0414\u043e\u043a\u0430\u0437\u0443\u0435\u043c\u044b\u0439 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c.</em>',
+    'hero.sub': '\u0421\u043e\u0442\u0440\u0443\u0434\u043d\u0438\u043a\u0438 \u0432 ChatGPT, \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0435 \u0418\u0418-\u0444\u0443\u043d\u043a\u0446\u0438\u0438, \u0430\u0432\u0442\u043e\u043d\u043e\u043c\u043d\u044b\u0435 \u0430\u0433\u0435\u043d\u0442\u044b &mdash; WebCook Gateway \u0437\u0430\u0449\u0438\u0449\u0430\u0435\u0442 \u0432\u0441\u0435 \u0442\u0440\u0438 \u0441 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0430\u043c\u0438 \u043f\u043e \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438, DLP \u043d\u0430 \u043b\u0435\u0442\u0443 \u0438 \u0446\u0435\u043f\u043e\u0447\u043a\u043e\u0439 \u0430\u0443\u0434\u0438\u0442\u0430, \u043a\u043e\u0442\u043e\u0440\u0443\u044e \u0440\u0435\u0433\u0443\u043b\u044f\u0442\u043e\u0440 \u043c\u043e\u0436\u0435\u0442 \u043f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e.',
+    'hero.trust.1': '\u0421\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c \u0441 OpenAI API', 'hero.trust.2': 'On-premise / air-gap',
+    'hero.trust.live': '\u0418\u043d\u0441\u0442\u0430\u043d\u0441 \u0437\u0430\u043f\u0443\u0449\u0435\u043d',
+    'stat.1.num': '&lt; 2\u043c\u0441', 'stat.1.label': '\u0414\u043e\u0431\u0430\u0432\u043b\u0435\u043d\u043d\u0430\u044f \u0437\u0430\u0434\u0435\u0440\u0436\u043a\u0430 p95 &mdash; \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0438 \u043d\u0435 \u0437\u0430\u043c\u0435\u0447\u0430\u044e\u0442',
+    'stat.2.num': '100%', 'stat.2.label': '\u0417\u0430\u043f\u0440\u043e\u0441\u043e\u0432 \u0437\u0430\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u0432 \u0446\u0435\u043f\u043e\u0447\u043a\u0443 \u0430\u0443\u0434\u0438\u0442\u0430',
+    'stat.3.num': '60\u0441', 'stat.3.label': '\u041e\u0442 curl \u0434\u043e \u0440\u0430\u0431\u043e\u0442\u0430\u044e\u0449\u0435\u0433\u043e self-hosted \u0448\u043b\u044e\u0437\u0430',
+    'stat.4.num': '3', 'stat.4.label': '\u041d\u0430\u0433\u0440\u0443\u0437\u043a\u0438: \u0440\u0430\u0431\u043e\u0447\u0438\u0435 \u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b, \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0439 \u0418\u0418, \u0430\u0433\u0435\u043d\u0442\u044b',
+    'diag.bar': '\u043f\u043e\u0442\u043e\u043a \u0437\u0430\u043f\u0440\u043e\u0441\u043e\u0432 &mdash; live',
+    'diag.apps': '\u0412\u0430\u0448\u0438 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f', 'diag.apps.sub': 'Python \u00B7 Node \u00B7 curl', 'diag.apps.sub2': '\u041b\u044e\u0431\u043e\u0439 OpenAI SDK',
+    'diag.arrow.1': '\u043f\u0440\u043e\u043c\u043f\u0442', 'diag.arrow.2': '\u043e\u0447\u0438\u0449\u0435\u043d\u043e', 'diag.arrow.3': '\u043e\u0442\u0432\u0435\u0442', 'diag.arrow.4': '\u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043e',
+    'diag.wcf.1': '\u0410\u0443\u0442\u0435\u043d\u0442\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044f \u00B7 \u0410\u0432\u0442\u043e\u0440\u0438\u0437\u0430\u0446\u0438\u044f', 'diag.wcf.2': '\u0414\u0435\u0442\u0435\u043a\u0446\u0438\u044f \u00B7 \u041d\u043e\u0440\u043c\u0430\u043b\u0438\u0437\u0430\u0446\u0438\u044f', 'diag.wcf.3': '\u0410\u0443\u0434\u0438\u0442 \u00B7 \u0421\u0442\u0440\u0438\u043c\u0438\u043d\u0433',
+    'diag.llms': 'LLM-\u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u044b',
+    'diag.lbl.1': '\u0412\u0430\u0448\u0438 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f', 'diag.lbl.2': '\u041e\u0434\u0438\u043d \u0448\u043b\u044e\u0437, \u0432\u0441\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u0430', 'diag.lbl.3': '\u041b\u044e\u0431\u043e\u0439 LLM-\u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440',
+    'uc.eyebrow': '\u0422\u0440\u0438 \u0442\u0438\u043f\u0430 \u0418\u0418-\u043d\u0430\u0433\u0440\u0443\u0437\u043e\u043a, \u043e\u0434\u0438\u043d \u0448\u043b\u044e\u0437',
+    'uc.h': '\u0417\u0430\u0449\u0438\u0442\u0438\u0442\u0435 \u043a\u0430\u0436\u0434\u044b\u0439 \u0441\u043f\u043e\u0441\u043e\u0431 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d\u0438\u044f \u0418\u0418 \u0432 \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0446\u0438\u0438',
+    'uc.lede': '\u0421\u043e\u0442\u0440\u0443\u0434\u043d\u0438\u043a\u0438 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u044e\u0442 \u0418\u0418-\u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b, \u043f\u0440\u043e\u0434\u0443\u043a\u0442\u044b \u0438\u043d\u0442\u0435\u0433\u0440\u0438\u0440\u0443\u044e\u0442 \u0418\u0418-\u0441\u0435\u0440\u0432\u0438\u0441\u044b, \u0430\u0433\u0435\u043d\u0442\u044b \u0440\u0430\u0431\u043e\u0442\u0430\u044e\u0442 \u0430\u0432\u0442\u043e\u043d\u043e\u043c\u043d\u043e &mdash; WCF \u0434\u0430\u0451\u0442 \u0435\u0434\u0438\u043d\u0443\u044e \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c, \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c \u0438 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c.',
+    'uc.1.tag': '\u0420\u0410\u0411\u041e\u0427\u0418\u0415 \u0418\u041d\u0421\u0422\u0420\u0423\u041c\u0415\u041d\u0422\u042b', 'uc.1.t': '\u0412\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c \u0438 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c \u0418\u0418-\u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u043e\u0432 \u0441\u043e\u0442\u0440\u0443\u0434\u043d\u0438\u043a\u043e\u0432',
+    'uc.1.card': '\u041f\u043e\u043b\u043d\u0430\u044f \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c: \u043a\u0442\u043e \u043a\u0430\u043a\u0438\u0435 \u0418\u0418-\u043c\u043e\u0434\u0435\u043b\u0438 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u0442 &mdash; \u0441 DLP, \u043e\u0431\u043d\u0430\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c \u0442\u0435\u043d\u0435\u0432\u043e\u0433\u043e \u0418\u0418 \u0438 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0430\u043c\u0438 \u043f\u043e \u043a\u043e\u043c\u0430\u043d\u0434\u0430\u043c \u0434\u043e \u0443\u0442\u0435\u0447\u043a\u0438 \u0434\u0430\u043d\u043d\u044b\u0445 \u0437\u0430 \u043f\u0435\u0440\u0438\u043c\u0435\u0442\u0440.',
+    'uc.1.more': '\u041f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435 &rarr;',
+    'uc.2.tag': '\u041a\u041b\u0418\u0415\u041d\u0422\u0421\u041a\u0418\u0419 \u0418\u0418', 'uc.2.t': '\u0417\u0430\u0449\u0438\u0442\u0438\u0442\u0435 \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0435 \u0418\u0418-\u0444\u0443\u043d\u043a\u0446\u0438\u0438',
+    'uc.2.card': '\u0417\u0430\u0449\u0438\u0442\u0430 \u043e\u0442 \u043f\u0440\u043e\u043c\u043f\u0442-\u0438\u043d\u044a\u0435\u043a\u0446\u0438\u0439, \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c \u0432\u044b\u0445\u043e\u0434\u043d\u044b\u0445 \u0434\u0430\u043d\u043d\u044b\u0445 \u0438 \u043b\u0438\u043c\u0438\u0442\u044b &mdash; \u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u043a\u0430 \u0432\u0440\u0430\u0436\u0434\u0435\u0431\u043d\u044b\u0445 \u0432\u0432\u043e\u0434\u043e\u0432 \u0434\u043e \u043c\u043e\u0434\u0435\u043b\u0438.',
+    'uc.2.more': '\u041f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435 &rarr;',
+    'uc.3.tag': '\u0410\u0413\u0415\u041d\u0422\u041d\u0410\u042f \u0411\u0415\u0417\u041e\u041f\u0410\u0421\u041d\u041e\u0421\u0422\u042c', 'uc.3.t': '\u0423\u043f\u0440\u0430\u0432\u043b\u044f\u0439\u0442\u0435 \u0430\u0432\u0442\u043e\u043d\u043e\u043c\u043d\u044b\u043c\u0438 \u0418\u0418-\u0430\u0433\u0435\u043d\u0442\u0430\u043c\u0438',
+    'uc.3.card': '\u041c\u043e\u043d\u0438\u0442\u043e\u0440\u0438\u043d\u0433 \u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439 \u0430\u0433\u0435\u043d\u0442\u043e\u0432, \u0433\u0440\u0430\u043d\u0438\u0446\u044b \u0432\u043e\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u0435\u0439 \u0447\u0435\u0440\u0435\u0437 OPA/Rego \u0438 \u0445\u0435\u0448-\u0446\u0435\u043f\u043e\u0447\u043a\u0430 \u0430\u0443\u0434\u0438\u0442\u0430 \u0440\u0435\u0448\u0435\u043d\u0438\u0439.',
+    'uc.3.more': '\u041f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435 &rarr;',
+    'cov.eyebrow': '\u041f\u041e\u041a\u0420\u042b\u0422\u0418\u0415', 'cov.h': '\u0427\u0435\u0442\u044b\u0440\u0435 \u043f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u0438, \u043e\u0434\u0438\u043d \u043a\u043e\u043d\u0432\u0435\u0439\u0435\u0440',
+    'cov.lede': '\u041a\u0430\u0436\u0434\u043e\u0435 \u0418\u0418-\u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u0442 \u043e\u0434\u0438\u043d \u043a\u043e\u043d\u0432\u0435\u0439\u0435\u0440 \u0434\u0435\u0442\u0435\u043a\u0446\u0438\u0438 \u0438 \u0430\u0443\u0434\u0438\u0442-\u0446\u0435\u043f\u043e\u0447\u043a\u0443.',
+    'cov.s1.t': '\u0411\u0440\u0430\u0443\u0437\u0435\u0440\u043d\u044b\u0439 \u0441\u0435\u043d\u0441\u043e\u0440', 'cov.s1.short': '\u041e\u0431\u043d\u0430\u0440\u0443\u0436\u0435\u043d\u0438\u0435 \u0442\u0435\u043d\u0435\u0432\u043e\u0433\u043e \u0418\u0418 \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435',
+    'cov.s2.t': '\u041a\u043b\u0438\u0435\u043d\u0442 \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u0430', 'cov.s2.short': '\u041d\u0430\u0442\u0438\u0432\u043d\u044b\u0435 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f, CLI, IDE',
+    'cov.s3.t': 'API-\u0448\u043b\u044e\u0437', 'cov.s3.short': '\u041f\u0440\u043e\u043a\u0441\u0438 \u0434\u043b\u044f \u0441\u0430\u043d\u043a\u0446\u0438\u043e\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0445 API',
+    'cov.s4.t': 'SaaS-\u0438\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u0438', 'cov.s4.short': 'M365, Slack, Salesforce',
+    'cov.pipeline.short': '<strong style="color:var(--ink)">\u0412\u0441\u0435 \u0447\u0435\u0442\u044b\u0440\u0435 &rarr; \u043e\u0434\u0438\u043d \u043a\u043e\u043d\u0432\u0435\u0439\u0435\u0440 &rarr; \u043e\u0434\u043d\u0430 \u0446\u0435\u043f\u043e\u0447\u043a\u0430 \u0430\u0443\u0434\u0438\u0442\u0430.</strong>',
+    'cov.more': '\u041a\u0430\u043a \u044d\u0442\u043e \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 &rarr;',
+    'integ.eyebrow': '\u0418\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u0438', 'integ.h': '\u0420\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0441 \u0432\u0430\u0448\u0438\u043c \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u043c \u0441\u0442\u0435\u043a\u043e\u043c',
+    'integ.lede': 'Drop-in \u0441\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c\u043e\u0441\u0442\u044c \u0441 \u043b\u044e\u0431\u044b\u043c OpenAI-\u0441\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c\u044b\u043c SDK. \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438. \u041c\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0446\u0438\u044f \u043a \u043b\u044e\u0431\u043e\u0439 \u043c\u043e\u0434\u0435\u043b\u0438. WCF \u0438\u043d\u0442\u0435\u0433\u0440\u0438\u0440\u0443\u0435\u0442\u0441\u044f \u0437\u0430 \u043c\u0438\u043d\u0443\u0442\u044b.',
+    'integ.g.models': '\u041c\u043e\u0434\u0435\u043b\u0438:', 'integ.g.identity': '\u0418\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u044c:', 'integ.g.infra': '\u0418\u043d\u0444\u0440\u0430:',
+    'integ.mdm': '\u0423\u043f\u0440\u0430\u0432\u043b\u044f\u0435\u043c\u0430\u044f \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0430 \u0447\u0435\u0440\u0435\u0437 Intune / Jamf / Google Workspace &middot; GPO \u0434\u043b\u044f \u044d\u043d\u0434\u043f\u043e\u0438\u043d\u0442-\u043a\u043b\u0438\u0435\u043d\u0442\u0430',
+    'byom.eyebrow': '\u0417\u0410 \u0420\u0410\u041c\u041a\u0410\u041c\u0418 \u0411\u0415\u0417\u041e\u041f\u0410\u0421\u041d\u041e\u0421\u0422\u0418',
+    'byom.h': '\u0412\u0430\u0448\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d\u0438\u0435 \u0418\u0418 \u043c\u043e\u0436\u0435\u0442 \u0441\u0442\u0430\u0442\u044c \u0432\u0430\u0448\u0438\u043c \u043f\u0440\u0435\u0438\u043c\u0443\u0449\u0435\u0441\u0442\u0432\u043e\u043c',
+    'byom.lede': '\u0422\u043e\u043b\u044c\u043a\u043e \u0441 \u0432\u0430\u0448\u0435\u0433\u043e \u0441\u043e\u0433\u043b\u0430\u0441\u0438\u044f: \u0442\u043e\u0442 \u0436\u0435 \u0448\u043b\u044e\u0437, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0440\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u0443\u0435\u0442 \u0438 \u0437\u0430\u0449\u0438\u0449\u0430\u0435\u0442 \u0432\u0430\u0448\u0438 \u0434\u0430\u043d\u043d\u044b\u0435, \u043c\u043e\u0436\u0435\u0442 \u043f\u0440\u0435\u0432\u0440\u0430\u0442\u0438\u0442\u044c \u0432\u0430\u0448\u0438 \u043e\u0447\u0438\u0449\u0435\u043d\u043d\u044b\u0435 \u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0432 \u043f\u0440\u0438\u0432\u0430\u0442\u043d\u044b\u0439 \u043e\u0431\u0443\u0447\u0430\u044e\u0449\u0438\u0439 \u043a\u043e\u0440\u043f\u0443\u0441 &mdash; \u0434\u0438\u0441\u0442\u0438\u043b\u043b\u0438\u0440\u0443\u0439\u0442\u0435 \u043c\u043e\u0434\u0435\u043b\u044c, \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u0439\u0442\u0435 \u043d\u0430 \u0441\u0432\u043e\u0451\u043c \u043e\u0431\u043e\u0440\u0443\u0434\u043e\u0432\u0430\u043d\u0438\u0438, \u0441\u043d\u0438\u0436\u0430\u0439\u0442\u0435 \u0437\u0430\u0442\u0440\u0430\u0442\u044b \u0432 10&ndash;100&times;.',
+    'byom.link': '\u041a\u0430\u043a \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 Build-Your-Own-Models &rarr;',
+    'install.eyebrow': '\u0420\u0410\u0417\u0412\u0401\u0420\u0422\u042b\u0412\u0410\u041d\u0418\u0415',
+    'install.h': '\u0420\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435 \u0437\u0430 \u043c\u0438\u043d\u0443\u0442\u044b, \u043d\u0435 \u043d\u0435\u0434\u0435\u043b\u0438', 'install.sub': '\u041e\u0434\u043d\u0430 \u043a\u043e\u043c\u0430\u043d\u0434\u0430 \u0434\u043b\u044f \u0448\u043b\u044e\u0437\u0430, MDM-\u043f\u0443\u0448 \u0434\u043b\u044f \u0441\u0435\u043d\u0441\u043e\u0440\u043e\u0432 &mdash; \u043f\u043e\u043b\u043d\u043e\u0435 \u043f\u043e\u043a\u0440\u044b\u0442\u0438\u0435 \u043c\u0435\u043d\u0435\u0435 \u0447\u0435\u043c \u0437\u0430 \u0447\u0430\u0441.',
+    'install.copy': '\u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c', 'install.alt': '\u0418\u043b\u0438 <a href="/get-started" style="color:var(--ink-secondary);text-decoration:underline">\u043e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044e \u043f\u043e \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0435</a> \u0434\u043b\u044f \u043f\u043e\u0448\u0430\u0433\u043e\u0432\u043e\u0439 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438.',
+    'install.path.gw': '\u0428\u043b\u044e\u0437', 'install.path.sensor': '\u0411\u0440\u0430\u0443\u0437\u0435\u0440\u043d\u044b\u0439 \u0441\u0435\u043d\u0441\u043e\u0440', 'install.sensor.desc': '\u0420\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435 \u0447\u0435\u0440\u0435\u0437 Intune, Jamf \u0438\u043b\u0438 Google Workspace',
+    'install.path.client': '\u042d\u043d\u0434\u043f\u043e\u0438\u043d\u0442-\u043a\u043b\u0438\u0435\u043d\u0442', 'install.client.desc': 'MDM-\u043f\u0430\u043a\u0435\u0442 + \u043f\u0440\u043e\u0432\u0438\u0437\u0438\u044f \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043a\u0430\u0442\u043e\u0432 \u0447\u0435\u0440\u0435\u0437 Intune, Jamf \u0438\u043b\u0438 GPO',
+    'install.gw.ttv': '~5 \u043c\u0438\u043d\u0443\u0442 \u0434\u043e \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u0441\u043e\u0431\u044b\u0442\u0438\u044f', 'install.sensor.ttv': '~10 \u043c\u0438\u043d\u0443\u0442 \u043d\u0430 \u0432\u0435\u0441\u044c \u0444\u043b\u043e\u0442', 'install.client.ttv': '~30 \u043c\u0438\u043d\u0443\u0442 \u0441 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u043e\u0439 \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043a\u0430\u0442\u043e\u0432',
+    'install.honesty': '\u041f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f \u0441 \u043f\u0438\u043d\u043d\u0438\u043d\u0433\u043e\u043c \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043a\u0430\u0442\u043e\u0432 \u0438\u043b\u0438 \u043e\u0431\u0445\u043e\u0434\u043e\u043c \u0441\u0438\u0441\u0442\u0435\u043c\u043d\u043e\u0433\u043e \u043f\u0440\u043e\u043a\u0441\u0438 \u043d\u0435 \u043c\u043e\u0433\u0443\u0442 \u0431\u044b\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u044b \u043d\u0430 \u0441\u0435\u0442\u0435\u0432\u043e\u043c \u0443\u0440\u043e\u0432\u043d\u0435. \u0411\u0440\u0430\u0443\u0437\u0435\u0440\u043d\u044b\u0439 \u0441\u0435\u043d\u0441\u043e\u0440 \u0438 \u044d\u043d\u0434\u043f\u043e\u0438\u043d\u0442-\u043a\u043b\u0438\u0435\u043d\u0442 \u043f\u043e\u043a\u0440\u044b\u0432\u0430\u044e\u0442 \u044d\u0442\u0438 \u043f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u0438 \u043e\u0442\u0434\u0435\u043b\u044c\u043d\u043e.',
+    'cta.title': '\u0413\u043e\u0442\u043e\u0432\u044b \u0437\u0430\u0449\u0438\u0442\u0438\u0442\u044c \u0441\u0432\u043e\u0438 \u0418\u0418-\u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438?',
+    'cta.sub': '15 \u043c\u0438\u043d\u0443\u0442 \u043d\u0430 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0443. \u0420\u0430\u0437\u0432\u0435\u0440\u043d\u0438\u0442\u0435 \u0448\u043b\u044e\u0437, \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438 &mdash; \u0438 \u043a \u043a\u043e\u043d\u0446\u0443 \u0434\u043d\u044f \u0443 \u0432\u0430\u0441 \u043f\u043e\u043b\u043d\u0430\u044f \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c \u0438 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c \u0432\u0441\u0435\u0445 \u0418\u0418-\u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439.',
+    'cta.button': '\u041d\u0430\u0447\u0430\u0442\u044c', 'cta.demo': '\u0414\u0435\u043c\u043e &rarr;',
+    'foot.tagline': '\u0418\u0418-\u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c \u0434\u043b\u044f \u0440\u0430\u0431\u043e\u0447\u0438\u0445 \u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u043e\u0432, \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u043e\u0433\u043e \u0418\u0418 \u0438 \u0430\u0433\u0435\u043d\u0442\u043e\u0432.',
+    'foot.col.product': '\u041f\u0440\u043e\u0434\u0443\u043a\u0442', 'foot.col.resources': '\u0420\u0435\u0441\u0443\u0440\u0441\u044b',
   }
 };
 
 function getLang() {
-  const qp = new URLSearchParams(location.search).get('lang');
+  var qp = new URLSearchParams(location.search).get('lang');
   if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
-  try { const s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
+  try { var s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
   return 'en';
 }
 function setLang(l) {
   try { localStorage.setItem('wcf-lang', l); } catch(e){}
-  const url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
+  var url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
 }
 function applyI18n() {
-  const lang = getLang();
+  var lang = getLang();
   document.documentElement.lang = lang;
-  document.querySelectorAll('[data-i18n]').forEach(el => {
-    const k = el.getAttribute('data-i18n');
-    if (i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
+  document.querySelectorAll('[data-i18n]').forEach(function(el) {
+    var k = el.getAttribute('data-i18n');
+    if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
   });
-  document.querySelectorAll('[data-i18n-svg]').forEach(el => {
-    const k = el.getAttribute('data-i18n-svg');
-    if (i18n[lang][k] !== undefined) el.textContent = i18n[lang][k];
+  document.querySelectorAll('[data-i18n-svg]').forEach(function(el) {
+    var k = el.getAttribute('data-i18n-svg');
+    if (i18n[lang] && i18n[lang][k] !== undefined) el.textContent = i18n[lang][k];
   });
-  document.querySelectorAll('.lang-opt').forEach(b => {
+  document.querySelectorAll('.lang-opt').forEach(function(b) {
     b.classList.toggle('on', b.dataset.lang === lang);
-    b.onclick = () => setLang(b.dataset.lang);
+    b.onclick = function() { setLang(b.dataset.lang); };
   });
 }
 applyI18n();
 
 function copyInstall() {
-  navigator.clipboard.writeText(document.getElementById('install-cmd-text').textContent).catch(() => {});
-  const btn = document.querySelector('.install-cmd-copy');
-  if (btn) { const orig = btn.textContent; btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = orig, 2000); }
+  navigator.clipboard.writeText(document.getElementById('install-cmd-text').textContent).catch(function(){});
+  var btn = document.querySelector('.install-cmd-copy');
+  if (btn) { var orig = btn.textContent; btn.textContent = 'Copied!'; setTimeout(function() { btn.textContent = orig; }, 2000); }
 }
 
-fetch('/healthz').then(r => r.ok && (document.getElementById('status-badge').style.display = 'inline-flex')).catch(()=>{});
-
-// Scroll progress bar
-window.addEventListener('scroll', function() {
-  var h = document.documentElement;
-  var pct = (h.scrollTop / (h.scrollHeight - h.clientHeight)) * 100;
-  document.getElementById('scrollProgress').style.width = pct + '%';
-}, { passive: true });
-
-// Scroll-reveal animations
-const revealObs = new IntersectionObserver((entries) => {
-  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('revealed'); revealObs.unobserve(e.target); } });
-}, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
-document.querySelectorAll('.reveal').forEach(el => revealObs.observe(el));
-
-// Animated stat counters
-(function() {
-  var statNums = document.querySelectorAll('.stat-num');
-  if (!statNums.length) return;
-  var animated = false;
-  var statObs = new IntersectionObserver(function(entries) {
-    entries.forEach(function(e) {
-      if (e.isIntersecting && !animated) {
-        animated = true;
-        statObs.disconnect();
-        statNums.forEach(function(el) {
-          var text = el.textContent;
-          var match = text.match(/(\d+)/);
-          if (!match) return;
-          var target = parseInt(match[1], 10);
-          var prefix = text.slice(0, text.indexOf(match[0]));
-          var suffix = text.slice(text.indexOf(match[0]) + match[0].length);
-          var start = performance.now();
-          var duration = 1500;
-          function tick(now) {
-            var t = Math.min((now - start) / duration, 1);
-            var ease = 1 - Math.pow(1 - t, 3);
-            var val = Math.round(target * ease);
-            el.textContent = prefix + val + suffix;
-            if (t < 1) requestAnimationFrame(tick);
-          }
-          el.textContent = prefix + '0' + suffix;
-          requestAnimationFrame(tick);
-        });
-      }
-    });
-  }, { threshold: 0.3 });
-  statObs.observe(document.querySelector('.stats-band'));
-})();
+fetch('/healthz').then(function(r) { return r.ok && (document.getElementById('status-badge').style.display = 'inline-flex'); }).catch(function(){});
 </script>
 </body>
 </html>

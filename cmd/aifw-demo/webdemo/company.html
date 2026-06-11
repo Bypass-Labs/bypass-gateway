@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
+<title>Company — WebCook Gateway</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FAFAF8; --bg-subtle: #F1F1ED;
+    --ink: #16181D; --ink-secondary: #4B5563; --ink-tertiary: #6B7280;
+    --border: #E4E4DE;
+    --accent: #4F46E5; --accent-ink: #FFFFFF;
+    --allow: #16A34A; --block: #DC2626; --escalate: #D97706; --uninspected: #6B7280;
+    --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --text-display: clamp(2.5rem, 5vw, 3.75rem);
+    --text-h2: clamp(1.75rem, 3vw, 2.25rem);
+    --text-h3: 1.125rem;
+    --text-body: 1.0625rem;
+    --text-caption: 0.8125rem;
+    --text-mono: 0.875rem;
+    --section-y: clamp(4rem, 9vw, 7.5rem);
+    --container: 72rem;
+    --radius: 10px;
+    --radius-pill: 999px;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / .05);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  html { scroll-padding-top: 72px; }
+  .container { max-width: var(--container); margin: 0 auto; padding: 0 2rem; }
+  .section { padding: var(--section-y) 0; }
+  .section--band { background: var(--bg-subtle); }
+  .eyebrow { font-size: var(--text-caption); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-tertiary); font-weight: 500; margin: 0 0 1rem; }
+  .section h2 { font-size: var(--text-h2); font-weight: 600; letter-spacing: -0.02em; color: var(--ink); margin: 0 0 0.75rem; line-height: 1.2; }
+  .lede { font-size: var(--text-body); color: var(--ink-secondary); margin: 0 0 2.5rem; max-width: 640px; line-height: 1.7; }
+
+  /* Nav */
+  .nav-wrap { position: sticky; top: 0; z-index: 100; background: rgba(250,250,248,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  nav { display: flex; align-items: center; padding: 1rem 2rem; gap: 1rem; max-width: var(--container); margin: 0 auto; position: relative; }
+  .brand { display: flex; align-items: center; gap: 0.5rem; font-size: 15px; font-weight: 600; color: var(--ink); text-decoration: none; }
+  .brand-logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: inline-flex; align-items: center; justify-content: center; }
+  .brand-logo svg { width: 14px; height: 14px; }
+  .nav-spacer { flex: 1; }
+  .nav-link { font-size: 0.875rem; color: var(--ink-secondary); padding: 6px 12px; border-radius: var(--radius); text-decoration: none; transition: color .15s; }
+  .nav-link:hover { color: var(--ink); }
+  .lang-switch { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); padding: 2px; gap: 2px; }
+  .lang-opt { font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; color: var(--ink-tertiary); border: none; background: transparent; font-family: inherit; transition: all .15s; }
+  .lang-opt.on { background: var(--bg-subtle); color: var(--ink); font-weight: 500; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.875rem; padding: 10px 20px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--ink); cursor: pointer; font-family: inherit; font-weight: 500; text-decoration: none; transition: background .15s, border-color .15s; height: 44px; }
+  .btn:hover { background: var(--bg-subtle); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn.primary:hover { opacity: 0.9; background: var(--accent); }
+  .btn-sm { padding: 7px 14px; font-size: 13px; height: 36px; }
+  .nav-toggle { display: none; background: none; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; cursor: pointer; color: var(--ink); line-height: 0; }
+  .nav-toggle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+  .nav-items { display: contents; }
+
+  /* Hero */
+  .hero { padding: clamp(4rem, 8vw, 7rem) 0 2rem; text-align: center; }
+  .hero h1 { font-size: var(--text-display); font-weight: 600; margin: 0 0 1.25rem; line-height: 1.1; letter-spacing: -0.03em; }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero-sub { font-size: var(--text-body); color: var(--ink-secondary); max-width: 640px; margin: 0 auto; line-height: 1.7; }
+
+  /* Content */
+  .content { max-width: 680px; margin: 0 auto; }
+  .content h3 { font-size: var(--text-h3); font-weight: 600; margin: 2rem 0 0.75rem; }
+  .content p { color: var(--ink-secondary); margin: 0 0 1rem; line-height: 1.7; }
+  .content a { color: var(--accent); text-decoration: none; font-weight: 500; }
+  .content a:hover { text-decoration: underline; }
+
+  /* Card grid */
+  .card-grid { display: grid; gap: 1.25rem; }
+  .card-grid--3 { grid-template-columns: repeat(3, 1fr); }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; box-shadow: var(--shadow-card); }
+  .card h3 { font-size: var(--text-h3); font-weight: 600; margin: 0 0 0.5rem; }
+  .card > p { font-size: 0.9375rem; color: var(--ink-secondary); margin: 0; line-height: 1.6; }
+  .card-icon { width: 20px; height: 20px; color: var(--ink-tertiary); margin-bottom: 12px; stroke-width: 1.5; }
+
+  /* CTA */
+  .cta-section { text-align: center; }
+  .cta-section h2 { margin-left: auto; margin-right: auto; }
+  .cta-section .lede { margin-left: auto; margin-right: auto; max-width: 600px; }
+  .cta-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+  /* Footer */
+  .footer-wrap { border-top: 1px solid var(--border); }
+  .footer-grid { max-width: var(--container); margin: 0 auto; padding: 3rem 2rem 2rem; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 2.5rem; font-size: 0.875rem; color: var(--ink-tertiary); }
+  .footer-brand { display: flex; flex-direction: column; gap: 0.75rem; }
+  .footer-brand .brand-small { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .footer-brand p { font-size: 0.875rem; color: var(--ink-secondary); margin: 0; line-height: 1.6; max-width: 260px; }
+  .footer-col h4 { font-size: 0.75rem; font-weight: 600; color: var(--ink-secondary); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 14px; }
+  .footer-col a { display: block; color: var(--ink-tertiary); text-decoration: none; padding: 3px 0; font-size: 0.875rem; transition: color .15s; }
+  .footer-col a:hover { color: var(--ink); }
+  .footer-bottom { max-width: var(--container); margin: 0 auto; padding: 1.25rem 2rem 2.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--ink-tertiary); }
+
+  @media (max-width: 900px) {
+    .nav-toggle { display: block; }
+    .nav-items { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--bg); border-bottom: 1px solid var(--border); padding: 12px 24px 16px; flex-direction: column; gap: 8px; box-shadow: var(--shadow-card); z-index: 100; }
+    .nav-items.open { display: flex; }
+    .nav-items .btn { width: 100%; }
+    .card-grid--3 { grid-template-columns: 1fr; }
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  }
+  @media (max-width: 600px) {
+    .container { padding: 0 1rem; }
+    nav { padding: 0.75rem 1rem; }
+    .hero h1 { font-size: clamp(2rem, 5vw, 2.5rem); }
+    .cta-btns { flex-direction: column; }
+    .cta-btns .btn { width: 100%; }
+    .footer-grid { grid-template-columns: 1fr; }
+    .footer-bottom { flex-direction: column; text-align: center; gap: 0.75rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="nav-wrap">
+<nav>
+  <a class="brand" href="/">
+    <span class="brand-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+    </span>
+    WebCook Gateway
+  </a>
+  <div class="nav-spacer"></div>
+  <button class="nav-toggle" onclick="document.querySelector('.nav-items').classList.toggle('open')" aria-label="Menu">
+    <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="nav-items">
+    <a class="nav-link" href="/platform" data-i18n="nav.platform">Platform</a>
+    <a class="nav-link" href="/security" data-i18n="nav.security">Security</a>
+    <a class="nav-link" href="/login" data-i18n="nav.signin">Sign in</a>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+    <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
+    <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
+  </div>
+</nav>
+</div>
+
+<main>
+  <!-- Hero -->
+  <section class="hero">
+    <div class="container">
+      <h1 data-i18n="company.title">Building the <em>trust layer</em> for AI</h1>
+      <p class="hero-sub" data-i18n="company.sub">WebCook Technologies builds infrastructure that gives organizations provable control over every AI interaction.</p>
+    </div>
+  </section>
+
+  <!-- Mission -->
+  <section class="section">
+    <div class="container">
+      <div class="content">
+        <p class="eyebrow" data-i18n="company.mission.eyebrow">Our mission</p>
+        <h3 data-i18n="company.mission.h">Make AI adoption safe by default</h3>
+        <p data-i18n="company.mission.p1">Every organization is adopting AI. Most have no visibility into what data leaves their perimeter, which models are being used, or what responses come back. WebCook Gateway sits between your people and AI providers, giving you full visibility and control without slowing anyone down.</p>
+        <p data-i18n="company.mission.p2">We believe security should be a feature of AI adoption, not a blocker. Our gateway inspects, enforces, and audits every AI interaction &mdash; so your teams can use AI confidently and your compliance team can prove it.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Values -->
+  <section class="section section--band">
+    <div class="container">
+      <p class="eyebrow" data-i18n="company.values.eyebrow">Values</p>
+      <h2 data-i18n="company.values.h">How we build</h2>
+      <p class="lede" data-i18n="company.values.lede">The principles behind every decision we make.</p>
+      <div class="card-grid card-grid--3">
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          <h3 data-i18n="company.v1.t">Transparency first</h3>
+          <p data-i18n="company.v1.p">We tell you exactly what we inspect, what we don't, and why. No hidden data collection, no silent upgrades to your trust boundary.</p>
+        </div>
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+          <h3 data-i18n="company.v2.t">Your data, your keys</h3>
+          <p data-i18n="company.v2.p">Self-host or use our cloud &mdash; either way, encryption keys stay under your control. We never see raw prompts in our managed service.</p>
+        </div>
+        <div class="card">
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          <h3 data-i18n="company.v3.t">Evidence over promises</h3>
+          <p data-i18n="company.v3.p">Hash-chained audit trails, not marketing claims. Every assertion we make about security is independently verifiable.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Contact -->
+  <section class="section">
+    <div class="container">
+      <div class="content">
+        <p class="eyebrow" data-i18n="company.contact.eyebrow">Contact</p>
+        <h3 data-i18n="company.contact.h">Get in touch</h3>
+        <p data-i18n="company.contact.p">For sales inquiries, partnership opportunities, or security disclosures, reach us at <a href="mailto:hello@webcook.app">hello@webcook.app</a>.</p>
+        <p data-i18n="company.contact.legal">WebCook Technologies LLC</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="section section--band cta-section">
+    <div class="container">
+      <h2 data-i18n="company.cta.h">Ready to see it in action?</h2>
+      <p class="lede" data-i18n="company.cta.p">Try the live demo or deploy the gateway in your environment today.</p>
+      <div class="cta-btns">
+        <a class="btn primary" href="/get-started" data-i18n="company.cta.btn">Get started</a>
+        <a class="btn" href="/demo" data-i18n="company.cta.demo">View demo &rarr;</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer-wrap">
+  <div class="footer-grid">
+    <div class="footer-brand">
+      <span class="brand-small">WebCook Gateway</span>
+      <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.product">Product</h4>
+      <a href="/platform" data-i18n="foot.platform">Platform</a>
+      <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.resources">Resources</h4>
+      <a href="/demo" data-i18n="foot.demo">View demo</a>
+      <a href="/get-started" data-i18n="foot.getstarted">Get started</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 WebCook Technologies LLC</span>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+var i18n = {
+  en: {
+    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
+    'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
+    'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
+    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
+    'company.title': 'Building the <em>trust layer</em> for AI',
+    'company.sub': 'WebCook Technologies builds infrastructure that gives organizations provable control over every AI interaction.',
+    'company.mission.eyebrow': 'Our mission', 'company.mission.h': 'Make AI adoption safe by default',
+    'company.mission.p1': 'Every organization is adopting AI. Most have no visibility into what data leaves their perimeter, which models are being used, or what responses come back. WebCook Gateway sits between your people and AI providers, giving you full visibility and control without slowing anyone down.',
+    'company.mission.p2': 'We believe security should be a feature of AI adoption, not a blocker. Our gateway inspects, enforces, and audits every AI interaction &mdash; so your teams can use AI confidently and your compliance team can prove it.',
+    'company.values.eyebrow': 'Values', 'company.values.h': 'How we build', 'company.values.lede': 'The principles behind every decision we make.',
+    'company.v1.t': 'Transparency first', 'company.v1.p': 'We tell you exactly what we inspect, what we don\'t, and why. No hidden data collection, no silent upgrades to your trust boundary.',
+    'company.v2.t': 'Your data, your keys', 'company.v2.p': 'Self-host or use our cloud &mdash; either way, encryption keys stay under your control. We never see raw prompts in our managed service.',
+    'company.v3.t': 'Evidence over promises', 'company.v3.p': 'Hash-chained audit trails, not marketing claims. Every assertion we make about security is independently verifiable.',
+    'company.contact.eyebrow': 'Contact', 'company.contact.h': 'Get in touch',
+    'company.contact.p': 'For sales inquiries, partnership opportunities, or security disclosures, reach us at <a href="mailto:hello@webcook.app">hello@webcook.app</a>.',
+    'company.contact.legal': 'WebCook Technologies LLC',
+    'company.cta.h': 'Ready to see it in action?', 'company.cta.p': 'Try the live demo or deploy the gateway in your environment today.',
+    'company.cta.btn': 'Get started', 'company.cta.demo': 'View demo &rarr;',
+  },
+  ru: {
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
+    'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
+    'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
+    'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
+    'company.title': 'Создаём <em>уровень доверия</em> для ИИ',
+    'company.sub': 'WebCook Technologies строит инфраструктуру, дающую организациям доказуемый контроль над каждым ИИ-взаимодействием.',
+    'company.mission.eyebrow': 'Наша миссия', 'company.mission.h': 'Сделать внедрение ИИ безопасным по умолчанию',
+    'company.mission.p1': 'Каждая организация внедряет ИИ. У большинства нет видимости того, какие данные покидают периметр, какие модели используются и что возвращается. WebCook Gateway стоит между вашими людьми и ИИ-провайдерами, обеспечивая полную видимость и контроль без замедления работы.',
+    'company.mission.p2': 'Мы верим, что безопасность должна быть свойством внедрения ИИ, а не блокером. Наш шлюз инспектирует, применяет политики и аудирует каждое ИИ-взаимодействие &mdash; ваши команды могут использовать ИИ уверенно, а комплаенс-отдел может это доказать.',
+    'company.values.eyebrow': 'Ценности', 'company.values.h': 'Как мы строим', 'company.values.lede': 'Принципы за каждым решением.',
+    'company.v1.t': 'Прозрачность прежде всего', 'company.v1.p': 'Мы точно говорим, что инспектируем, что нет и почему. Никакого скрытого сбора данных.',
+    'company.v2.t': 'Ваши данные, ваши ключи', 'company.v2.p': 'Self-host или наше облако &mdash; ключи шифрования остаются под вашим контролем. Мы не видим сырых промптов в управляемом сервисе.',
+    'company.v3.t': 'Доказательства, а не обещания', 'company.v3.p': 'Хеш-цепочки аудита, а не маркетинговые заявления. Каждое утверждение о безопасности проверяемо независимо.',
+    'company.contact.eyebrow': 'Контакты', 'company.contact.h': 'Свяжитесь с нами',
+    'company.contact.p': 'По вопросам продаж, партнёрства или раскрытия уязвимостей: <a href="mailto:hello@webcook.app">hello@webcook.app</a>.',
+    'company.contact.legal': 'WebCook Technologies LLC',
+    'company.cta.h': 'Готовы увидеть в действии?', 'company.cta.p': 'Попробуйте демо или разверните шлюз в своей среде уже сегодня.',
+    'company.cta.btn': 'Начать', 'company.cta.demo': 'Демо &rarr;',
+  }
+};
+
+function getLang() {
+  var qp = new URLSearchParams(location.search).get('lang');
+  if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
+  try { var s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
+  return 'en';
+}
+function setLang(l) {
+  try { localStorage.setItem('wcf-lang', l); } catch(e){}
+  var url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
+}
+function applyI18n() {
+  var lang = getLang();
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(function(el) {
+    var k = el.getAttribute('data-i18n');
+    if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
+  });
+  document.querySelectorAll('.lang-opt').forEach(function(b) {
+    b.classList.toggle('on', b.dataset.lang === lang);
+    b.onclick = function() { setLang(b.dataset.lang); };
+  });
+}
+applyI18n();
+</script>
+</body>
+</html>

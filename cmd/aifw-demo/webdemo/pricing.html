@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
+<title>Pricing — WebCook Gateway</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FAFAF8; --bg-subtle: #F1F1ED;
+    --ink: #16181D; --ink-secondary: #4B5563; --ink-tertiary: #6B7280;
+    --border: #E4E4DE;
+    --accent: #4F46E5; --accent-ink: #FFFFFF;
+    --allow: #16A34A; --block: #DC2626; --escalate: #D97706; --uninspected: #6B7280;
+    --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --text-display: clamp(2.5rem, 5vw, 3.75rem);
+    --text-h2: clamp(1.75rem, 3vw, 2.25rem);
+    --text-h3: 1.125rem;
+    --text-body: 1.0625rem;
+    --text-caption: 0.8125rem;
+    --text-mono: 0.875rem;
+    --section-y: clamp(4rem, 9vw, 7.5rem);
+    --container: 72rem;
+    --radius: 10px;
+    --radius-pill: 999px;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / .05);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  html { scroll-padding-top: 72px; }
+  .container { max-width: var(--container); margin: 0 auto; padding: 0 2rem; }
+  .section { padding: var(--section-y) 0; }
+  .section--band { background: var(--bg-subtle); }
+  .eyebrow { font-size: var(--text-caption); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-tertiary); font-weight: 500; margin: 0 0 1rem; }
+  .section h2 { font-size: var(--text-h2); font-weight: 600; letter-spacing: -0.02em; color: var(--ink); margin: 0 0 0.75rem; line-height: 1.2; }
+  .lede { font-size: var(--text-body); color: var(--ink-secondary); margin: 0 0 2.5rem; max-width: 640px; line-height: 1.7; }
+
+  /* Nav */
+  .nav-wrap { position: sticky; top: 0; z-index: 100; background: rgba(250,250,248,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  nav { display: flex; align-items: center; padding: 1rem 2rem; gap: 1rem; max-width: var(--container); margin: 0 auto; position: relative; }
+  .brand { display: flex; align-items: center; gap: 0.5rem; font-size: 15px; font-weight: 600; color: var(--ink); text-decoration: none; }
+  .brand-logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: inline-flex; align-items: center; justify-content: center; }
+  .brand-logo svg { width: 14px; height: 14px; }
+  .nav-spacer { flex: 1; }
+  .nav-link { font-size: 0.875rem; color: var(--ink-secondary); padding: 6px 12px; border-radius: var(--radius); text-decoration: none; transition: color .15s; }
+  .nav-link:hover { color: var(--ink); }
+  .lang-switch { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); padding: 2px; gap: 2px; }
+  .lang-opt { font-size: 12px; padding: 4px 10px; border-radius: 7px; cursor: pointer; color: var(--ink-tertiary); border: none; background: transparent; font-family: inherit; transition: all .15s; }
+  .lang-opt.on { background: var(--bg-subtle); color: var(--ink); font-weight: 500; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.875rem; padding: 10px 20px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--ink); cursor: pointer; font-family: inherit; font-weight: 500; text-decoration: none; transition: background .15s, border-color .15s; height: 44px; }
+  .btn:hover { background: var(--bg-subtle); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn.primary:hover { opacity: 0.9; background: var(--accent); }
+  .btn-sm { padding: 7px 14px; font-size: 13px; height: 36px; }
+  .nav-toggle { display: none; background: none; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; cursor: pointer; color: var(--ink); line-height: 0; }
+  .nav-toggle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+  .nav-items { display: contents; }
+
+  /* Hero */
+  .hero { padding: clamp(4rem, 8vw, 7rem) 0 2rem; text-align: center; }
+  .hero h1 { font-size: var(--text-display); font-weight: 600; margin: 0 0 1.25rem; line-height: 1.1; letter-spacing: -0.03em; }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero-sub { font-size: var(--text-body); color: var(--ink-secondary); max-width: 640px; margin: 0 auto; line-height: 1.7; }
+
+  /* Pricing cards */
+  .card-grid { display: grid; gap: 1.25rem; }
+  .card-grid--3 { grid-template-columns: repeat(3, 1fr); }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; }
+  .card.featured { border-color: var(--accent); }
+  .card h3 { font-size: var(--text-h3); font-weight: 600; margin: 0 0 0.5rem; }
+  .card .price { font-family: var(--font-mono); font-size: 2rem; font-weight: 600; color: var(--ink); margin: 0.5rem 0 0.25rem; letter-spacing: -0.02em; }
+  .card .price-sub { font-size: var(--text-caption); color: var(--ink-tertiary); margin: 0 0 1.5rem; }
+  .card > p { font-size: 0.9375rem; color: var(--ink-secondary); margin: 0 0 1.5rem; line-height: 1.6; flex: 1; }
+  .feature-list { list-style: none; padding: 0; margin: 0 0 1.5rem; display: flex; flex-direction: column; gap: 8px; }
+  .feature-list li { display: flex; align-items: flex-start; gap: 8px; font-size: 0.875rem; color: var(--ink-secondary); line-height: 1.5; }
+  .feature-list li::before { content: '\2713'; color: var(--allow); font-weight: 700; flex-shrink: 0; font-size: 0.75rem; margin-top: 2px; }
+  .card .btn { margin-top: auto; width: 100%; }
+
+  /* CTA */
+  .cta-section { text-align: center; }
+  .cta-section h2 { margin-left: auto; margin-right: auto; }
+  .cta-section .lede { margin-left: auto; margin-right: auto; max-width: 600px; }
+  .cta-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+  /* Footer */
+  .footer-wrap { border-top: 1px solid var(--border); }
+  .footer-grid { max-width: var(--container); margin: 0 auto; padding: 3rem 2rem 2rem; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 2.5rem; font-size: 0.875rem; color: var(--ink-tertiary); }
+  .footer-brand { display: flex; flex-direction: column; gap: 0.75rem; }
+  .footer-brand .brand-small { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .footer-brand p { font-size: 0.875rem; color: var(--ink-secondary); margin: 0; line-height: 1.6; max-width: 260px; }
+  .footer-col h4 { font-size: 0.75rem; font-weight: 600; color: var(--ink-secondary); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 14px; }
+  .footer-col a { display: block; color: var(--ink-tertiary); text-decoration: none; padding: 3px 0; font-size: 0.875rem; transition: color .15s; }
+  .footer-col a:hover { color: var(--ink); }
+  .footer-bottom { max-width: var(--container); margin: 0 auto; padding: 1.25rem 2rem 2.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--ink-tertiary); }
+
+  @media (max-width: 900px) {
+    .nav-toggle { display: block; }
+    .nav-items { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--bg); border-bottom: 1px solid var(--border); padding: 12px 24px 16px; flex-direction: column; gap: 8px; box-shadow: var(--shadow-card); z-index: 100; }
+    .nav-items.open { display: flex; }
+    .nav-items .btn { width: 100%; }
+    .card-grid--3 { grid-template-columns: 1fr; max-width: 420px; margin-left: auto; margin-right: auto; }
+    .footer-grid { grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  }
+  @media (max-width: 600px) {
+    .container { padding: 0 1rem; }
+    nav { padding: 0.75rem 1rem; }
+    .hero h1 { font-size: clamp(2rem, 5vw, 2.5rem); }
+    .cta-btns { flex-direction: column; }
+    .cta-btns .btn { width: 100%; }
+    .footer-grid { grid-template-columns: 1fr; }
+    .footer-bottom { flex-direction: column; text-align: center; gap: 0.75rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="nav-wrap">
+<nav>
+  <a class="brand" href="/">
+    <span class="brand-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+    </span>
+    WebCook Gateway
+  </a>
+  <div class="nav-spacer"></div>
+  <button class="nav-toggle" onclick="document.querySelector('.nav-items').classList.toggle('open')" aria-label="Menu">
+    <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="nav-items">
+    <a class="nav-link" href="/platform" data-i18n="nav.platform">Platform</a>
+    <a class="nav-link" href="/security" data-i18n="nav.security">Security</a>
+    <a class="nav-link" href="/login" data-i18n="nav.signin">Sign in</a>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+    <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
+    <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
+  </div>
+</nav>
+</div>
+
+<main>
+  <!-- Hero -->
+  <section class="hero">
+    <div class="container">
+      <h1 data-i18n="pricing.title">Simple, <em>transparent</em> pricing</h1>
+      <p class="hero-sub" data-i18n="pricing.sub">Start free with the gateway. Scale to enterprise with dedicated support, SLAs, and custom policies.</p>
+    </div>
+  </section>
+
+  <!-- Pricing cards -->
+  <section class="section">
+    <div class="container">
+      <div class="card-grid card-grid--3">
+        <div class="card">
+          <h3 data-i18n="pricing.free.t">Community</h3>
+          <div class="price" data-i18n="pricing.free.price">$0</div>
+          <p class="price-sub" data-i18n="pricing.free.period">Free forever</p>
+          <p data-i18n="pricing.free.desc">For individuals and small teams evaluating AI security. Full gateway with local audit.</p>
+          <ul class="feature-list">
+            <li data-i18n="pricing.free.f1">Self-hosted gateway</li>
+            <li data-i18n="pricing.free.f2">49 detection rules</li>
+            <li data-i18n="pricing.free.f3">Local audit trail</li>
+            <li data-i18n="pricing.free.f4">Browser sensor + endpoint client</li>
+            <li data-i18n="pricing.free.f5">Community support</li>
+          </ul>
+          <a class="btn" href="/get-started" data-i18n="pricing.free.btn">Get started</a>
+        </div>
+        <div class="card featured">
+          <h3 data-i18n="pricing.team.t">Team</h3>
+          <div class="price" data-i18n="pricing.team.price">Contact us</div>
+          <p class="price-sub" data-i18n="pricing.team.period">Per-seat pricing</p>
+          <p data-i18n="pricing.team.desc">For organizations that need centralized policies, RBAC, and compliance reporting across their AI workloads.</p>
+          <ul class="feature-list">
+            <li data-i18n="pricing.team.f1">Everything in Community</li>
+            <li data-i18n="pricing.team.f2">Centralized gateway with RBAC</li>
+            <li data-i18n="pricing.team.f3">Hash-chained audit trail</li>
+            <li data-i18n="pricing.team.f4">SSO (Okta, Entra ID, Google)</li>
+            <li data-i18n="pricing.team.f5">Compliance: SOC 2, HIPAA, GDPR</li>
+            <li data-i18n="pricing.team.f6">Email support with 24h SLA</li>
+          </ul>
+          <a class="btn primary" href="/get-started" data-i18n="pricing.team.btn">Contact sales</a>
+        </div>
+        <div class="card">
+          <h3 data-i18n="pricing.ent.t">Enterprise</h3>
+          <div class="price" data-i18n="pricing.ent.price">Custom</div>
+          <p class="price-sub" data-i18n="pricing.ent.period">Annual contract</p>
+          <p data-i18n="pricing.ent.desc">For regulated industries requiring air-gap deployment, custom detection rules, and dedicated BYOM infrastructure.</p>
+          <ul class="feature-list">
+            <li data-i18n="pricing.ent.f1">Everything in Team</li>
+            <li data-i18n="pricing.ent.f2">Air-gap / on-prem deployment</li>
+            <li data-i18n="pricing.ent.f3">Custom detection rules</li>
+            <li data-i18n="pricing.ent.f4">BYOM pipeline (model distillation)</li>
+            <li data-i18n="pricing.ent.f5">Dedicated success engineer</li>
+            <li data-i18n="pricing.ent.f6">BAA and custom DPA available</li>
+          </ul>
+          <a class="btn" href="/get-started" data-i18n="pricing.ent.btn">Contact sales</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="section section--band cta-section">
+    <div class="container">
+      <h2 data-i18n="pricing.cta.h">Not sure which plan?</h2>
+      <p class="lede" data-i18n="pricing.cta.p">Start with the free Community tier. Upgrade anytime as your team grows.</p>
+      <div class="cta-btns">
+        <a class="btn primary" href="/get-started" data-i18n="pricing.cta.btn">Get started free</a>
+        <a class="btn" href="/demo" data-i18n="pricing.cta.demo">View demo &rarr;</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer-wrap">
+  <div class="footer-grid">
+    <div class="footer-brand">
+      <span class="brand-small">WebCook Gateway</span>
+      <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.product">Product</h4>
+      <a href="/platform" data-i18n="foot.platform">Platform</a>
+      <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
+    </div>
+    <div class="footer-col">
+      <h4 data-i18n="foot.col.resources">Resources</h4>
+      <a href="/demo" data-i18n="foot.demo">View demo</a>
+      <a href="/get-started" data-i18n="foot.getstarted">Get started</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 WebCook Technologies LLC</span>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-opt" data-lang="en">EN</button>
+      <button class="lang-opt" data-lang="ru">RU</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+var i18n = {
+  en: {
+    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
+    'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
+    'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
+    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
+    'pricing.title': 'Simple, <em>transparent</em> pricing',
+    'pricing.sub': 'Start free with the gateway. Scale to enterprise with dedicated support, SLAs, and custom policies.',
+    'pricing.free.t': 'Community', 'pricing.free.price': '$0', 'pricing.free.period': 'Free forever',
+    'pricing.free.desc': 'For individuals and small teams evaluating AI security. Full gateway with local audit.',
+    'pricing.free.f1': 'Self-hosted gateway', 'pricing.free.f2': '49 detection rules', 'pricing.free.f3': 'Local audit trail',
+    'pricing.free.f4': 'Browser sensor + endpoint client', 'pricing.free.f5': 'Community support',
+    'pricing.free.btn': 'Get started',
+    'pricing.team.t': 'Team', 'pricing.team.price': 'Contact us', 'pricing.team.period': 'Per-seat pricing',
+    'pricing.team.desc': 'For organizations that need centralized policies, RBAC, and compliance reporting across their AI workloads.',
+    'pricing.team.f1': 'Everything in Community', 'pricing.team.f2': 'Centralized gateway with RBAC', 'pricing.team.f3': 'Hash-chained audit trail',
+    'pricing.team.f4': 'SSO (Okta, Entra ID, Google)', 'pricing.team.f5': 'Compliance: SOC 2, HIPAA, GDPR', 'pricing.team.f6': 'Email support with 24h SLA',
+    'pricing.team.btn': 'Contact sales',
+    'pricing.ent.t': 'Enterprise', 'pricing.ent.price': 'Custom', 'pricing.ent.period': 'Annual contract',
+    'pricing.ent.desc': 'For regulated industries requiring air-gap deployment, custom detection rules, and dedicated BYOM infrastructure.',
+    'pricing.ent.f1': 'Everything in Team', 'pricing.ent.f2': 'Air-gap / on-prem deployment', 'pricing.ent.f3': 'Custom detection rules',
+    'pricing.ent.f4': 'BYOM pipeline (model distillation)', 'pricing.ent.f5': 'Dedicated success engineer', 'pricing.ent.f6': 'BAA and custom DPA available',
+    'pricing.ent.btn': 'Contact sales',
+    'pricing.cta.h': 'Not sure which plan?', 'pricing.cta.p': 'Start with the free Community tier. Upgrade anytime as your team grows.',
+    'pricing.cta.btn': 'Get started free', 'pricing.cta.demo': 'View demo &rarr;',
+  },
+  ru: {
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
+    'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
+    'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
+    'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
+    'pricing.title': 'Простое и <em>прозрачное</em> ценообразование',
+    'pricing.sub': 'Начните бесплатно со шлюзом. Масштабируйте до корпоративного уровня с выделенной поддержкой, SLA и кастомными политиками.',
+    'pricing.free.t': 'Community', 'pricing.free.price': '$0', 'pricing.free.period': 'Бесплатно навсегда',
+    'pricing.free.desc': 'Для индивидуальных пользователей и небольших команд. Полный шлюз с локальным аудитом.',
+    'pricing.free.f1': 'Self-hosted шлюз', 'pricing.free.f2': '49 правил детекции', 'pricing.free.f3': 'Локальный аудит-трейл',
+    'pricing.free.f4': 'Браузерный сенсор + эндпоинт-клиент', 'pricing.free.f5': 'Поддержка сообщества',
+    'pricing.free.btn': 'Начать',
+    'pricing.team.t': 'Team', 'pricing.team.price': 'Свяжитесь с нами', 'pricing.team.period': 'Цена за пользователя',
+    'pricing.team.desc': 'Для организаций с централизованными политиками, RBAC и комплаенс-отчётностью.',
+    'pricing.team.f1': 'Всё из Community', 'pricing.team.f2': 'Централизованный шлюз с RBAC', 'pricing.team.f3': 'Хеш-цепочка аудита',
+    'pricing.team.f4': 'SSO (Okta, Entra ID, Google)', 'pricing.team.f5': 'Комплаенс: SOC 2, HIPAA, GDPR', 'pricing.team.f6': 'Email-поддержка с SLA 24ч',
+    'pricing.team.btn': 'Связаться с продажами',
+    'pricing.ent.t': 'Enterprise', 'pricing.ent.price': 'Индивидуально', 'pricing.ent.period': 'Годовой контракт',
+    'pricing.ent.desc': 'Для регулируемых отраслей: air-gap развёртывание, кастомные правила детекции, выделенная BYOM-инфраструктура.',
+    'pricing.ent.f1': 'Всё из Team', 'pricing.ent.f2': 'Air-gap / on-prem развёртывание', 'pricing.ent.f3': 'Кастомные правила детекции',
+    'pricing.ent.f4': 'BYOM-пайплайн (дистилляция моделей)', 'pricing.ent.f5': 'Выделенный инженер по успеху', 'pricing.ent.f6': 'BAA и кастомный DPA',
+    'pricing.ent.btn': 'Связаться с продажами',
+    'pricing.cta.h': 'Не уверены в выборе?', 'pricing.cta.p': 'Начните с бесплатного Community. Обновляйтесь по мере роста команды.',
+    'pricing.cta.btn': 'Начать бесплатно', 'pricing.cta.demo': 'Демо &rarr;',
+  }
+};
+
+function getLang() {
+  var qp = new URLSearchParams(location.search).get('lang');
+  if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
+  try { var s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
+  return 'en';
+}
+function setLang(l) {
+  try { localStorage.setItem('wcf-lang', l); } catch(e){}
+  var url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
+}
+function applyI18n() {
+  var lang = getLang();
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(function(el) {
+    var k = el.getAttribute('data-i18n');
+    if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
+  });
+  document.querySelectorAll('.lang-opt').forEach(function(b) {
+    b.classList.toggle('on', b.dataset.lang === lang);
+    b.onclick = function() { setLang(b.dataset.lang); };
+  });
+}
+applyI18n();
+</script>
+</body>
+</html>
