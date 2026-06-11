@@ -126,22 +126,6 @@
   /* Split layout */
   .split { display: grid; grid-template-columns: 5fr 7fr; gap: 3rem; align-items: center; }
 
-  /* Deploy paths */
-  .deploy-paths { display: flex; flex-direction: column; gap: 0; max-width: 680px; margin: 2rem auto 0; }
-  .deploy-path { display: flex; gap: 16px; align-items: flex-start; padding: 18px 0; border-bottom: 1px solid var(--border); }
-  .deploy-path:last-child { border-bottom: none; }
-  .deploy-path-num { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 0.8125rem; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .deploy-path-content { flex: 1; }
-  .deploy-path-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .deploy-path-title { font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
-  .deploy-path-ttv { font-size: 0.75rem; color: var(--ink-tertiary); font-family: var(--font-mono); }
-  .deploy-path-desc { font-size: 0.875rem; color: var(--ink-secondary); margin: 6px 0 0; }
-
-  /* Install cmd inside exhibit */
-  .install-cmd { display: flex; align-items: center; gap: 10px; }
-  .install-cmd code { flex: 1; color: var(--accent); font-family: var(--font-mono); font-size: var(--text-mono); min-width: 0; word-break: break-all; }
-  .install-cmd-copy { font-size: 0.75rem; color: var(--exhibit-muted); cursor: pointer; border: 1px solid var(--exhibit-border); background: transparent; padding: 5px 12px; border-radius: var(--radius); transition: color .15s; font-family: inherit; flex-shrink: 0; }
-  .install-cmd-copy:hover { color: var(--exhibit-ink); }
 
   /* CTA */
   .cta-section { text-align: center; }
@@ -197,7 +181,6 @@
     .footer-bottom { flex-direction: column; text-align: center; gap: 0.75rem; }
     .cta-btns { flex-direction: column; }
     .cta-btns .btn { width: 100%; }
-    .install-cmd { flex-direction: column; align-items: stretch; }
     .compliance-row { justify-content: center; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -240,8 +223,8 @@
       <div class="hero-split">
         <div>
           <p class="hero-eyebrow" data-i18n="hero.eyebrow">AI security gateway &middot; self-host or cloud</p>
-          <h1 data-i18n="hero.title">Every AI workload in your org. One gateway. <em>Provable control.</em></h1>
-          <p class="hero-sub" data-i18n="hero.sub">Employees on ChatGPT, customer-facing AI features, autonomous agents &mdash; WebCook Gateway secures all three with per-identity policy, in-flight data-leak prevention, and an audit chain a regulator can verify independently.</p>
+          <h1 data-i18n="hero.title">Know exactly what AI does with <em>your data.</em></h1>
+          <p class="hero-sub" data-i18n="hero.sub">WebCook Gateway sits between your people and every LLM &mdash; inspecting, enforcing policy, and building a cryptographic audit trail. Self-host it, air-gap it, own it.</p>
           <div class="hero-btns">
             <a class="btn primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
             <a class="btn" href="/demo" data-i18n="nav.viewdemo">View demo</a>
@@ -374,22 +357,22 @@
       <p class="lede" data-i18n="cov.lede">Every AI interaction feeds the same detection pipeline and audit chain.</p>
       <div class="card-grid card-grid--4">
         <div class="card">
-          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8"/><circle cx="12" cy="10" r="3"/><path d="M8.5 7.5 12 10l3.5-2.5"/></svg>
           <h3 data-i18n="cov.s1.t">Browser Sensor</h3>
           <p data-i18n="cov.s1.short">Shadow AI discovery in-browser</p>
         </div>
         <div class="card">
-          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8"/><path d="M7 8h3M7 11h5"/><circle cx="17" cy="9.5" r="2"/></svg>
           <h3 data-i18n="cov.s2.t">Endpoint Client</h3>
           <p data-i18n="cov.s2.short">Native apps, CLIs, IDEs</p>
         </div>
         <div class="card">
-          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4l2 2"/></svg>
           <h3 data-i18n="cov.s3.t">API Gateway</h3>
           <p data-i18n="cov.s3.short">Sanctioned API proxy</p>
         </div>
         <div class="card">
-          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22 6 12 13 2 6"/></svg>
+          <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><path d="M12 12v4M8 14v2M16 13v3"/></svg>
           <h3 data-i18n="cov.s4.t">SaaS Integrations</h3>
           <p data-i18n="cov.s4.short">M365, Slack, Salesforce</p>
         </div>
@@ -434,69 +417,39 @@
           <a class="link-arrow" href="/byom" data-i18n="byom.link">How Build-Your-Own-Models works &rarr;</a>
         </div>
         <div class="exhibit">
-          <div class="exhibit__bar"><span class="exhibit__title">corpus &rarr; distill &rarr; deploy</span></div>
-          <div class="exhibit__body" style="display:flex;gap:8px;flex-wrap:wrap;padding:24px 16px;">
-            <span class="pill neutral">your keys</span>
-            <span class="pill neutral">opt-in</span>
-            <span class="pill neutral">on-prem / air-gap</span>
-            <span class="pill neutral">LoRA</span>
+          <div class="exhibit__bar"><span class="exhibit__title" data-i18n="byom.bar">model pipeline</span></div>
+          <div class="exhibit__body" style="padding:28px 24px;">
+            <svg viewBox="0 0 520 120" preserveAspectRatio="xMidYMid meet" role="img" aria-label="BYOM pipeline: collect, distill, deploy">
+              <!-- Phase 1: Collect -->
+              <rect x="0" y="10" width="148" height="100" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
+              <circle cx="74" cy="44" r="16" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity="0.7"/>
+              <path d="M66 44h16M74 36v16" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+              <text x="74" y="80" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500">Collect</text>
+              <text x="74" y="95" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)">opt-in only</text>
+              <!-- Arrow 1 -->
+              <path d="M158 60 L176 60" stroke="var(--exhibit-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
+              <!-- Phase 2: Distill -->
+              <rect x="186" y="10" width="148" height="100" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
+              <path d="M252 32 L240 52 L264 52 Z" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round" opacity="0.7"/>
+              <circle cx="252" cy="46" r="4" fill="var(--accent)" opacity="0.5"/>
+              <text x="260" y="80" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500">Distill</text>
+              <text x="260" y="95" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)">LoRA fine-tune</text>
+              <!-- Arrow 2 -->
+              <path d="M344 60 L362 60" stroke="var(--exhibit-muted)" stroke-width="1.2" fill="none" marker-end="url(#arr)"/>
+              <!-- Phase 3: Deploy -->
+              <rect x="372" y="10" width="148" height="100" rx="10" fill="#161B22" stroke="var(--exhibit-border)" stroke-width="0.8"/>
+              <rect x="430" y="32" width="24" height="18" rx="3" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity="0.7"/>
+              <line x1="438" y1="50" x2="438" y2="56" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+              <line x1="448" y1="50" x2="448" y2="56" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+              <text x="446" y="80" text-anchor="middle" font-size="11" fill="var(--exhibit-ink)" font-weight="500">Deploy</text>
+              <text x="446" y="95" text-anchor="middle" font-size="9" fill="var(--exhibit-muted)">your infra</text>
+            </svg>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Deploy -->
-  <section id="deploy" class="section section--band">
-    <div class="container">
-      <p class="eyebrow" data-i18n="install.eyebrow">DEPLOY</p>
-      <h2 data-i18n="install.h">Deploy in minutes, not weeks</h2>
-      <p class="lede" data-i18n="install.sub">One command for the gateway, MDM push for sensors &mdash; full coverage in under an hour.</p>
-      <div class="exhibit" style="max-width:680px;">
-        <div class="exhibit__bar">
-          <span class="exhibit__dot live"></span>
-          <span class="exhibit__title">self-host install</span>
-        </div>
-        <div class="exhibit__body install-cmd">
-          <code id="install-cmd-text">curl -fsSL https://get.wcf.sh | sh</code>
-          <button class="install-cmd-copy" onclick="copyInstall()" data-i18n="install.copy">Copy</button>
-        </div>
-      </div>
-      <div class="deploy-paths">
-        <div class="deploy-path">
-          <div class="deploy-path-num">1</div>
-          <div class="deploy-path-content">
-            <div class="deploy-path-head">
-              <span class="deploy-path-title" data-i18n="install.path.gw">Gateway</span>
-              <span class="deploy-path-ttv" data-i18n="install.gw.ttv">~5 minutes to first event</span>
-            </div>
-          </div>
-        </div>
-        <div class="deploy-path">
-          <div class="deploy-path-num">2</div>
-          <div class="deploy-path-content">
-            <div class="deploy-path-head">
-              <span class="deploy-path-title" data-i18n="install.path.sensor">Browser Sensor</span>
-              <span class="deploy-path-ttv" data-i18n="install.sensor.ttv">~10 minutes fleet-wide</span>
-            </div>
-            <p class="deploy-path-desc" data-i18n="install.sensor.desc">Deploy via Intune, Jamf, or Google Workspace admin</p>
-          </div>
-        </div>
-        <div class="deploy-path">
-          <div class="deploy-path-num">3</div>
-          <div class="deploy-path-content">
-            <div class="deploy-path-head">
-              <span class="deploy-path-title" data-i18n="install.path.client">Endpoint Client</span>
-              <span class="deploy-path-ttv" data-i18n="install.client.ttv">~30 minutes with cert setup</span>
-            </div>
-            <p class="deploy-path-desc" data-i18n="install.client.desc">MDM package + cert provisioning via Intune, Jamf, or GPO</p>
-          </div>
-        </div>
-      </div>
-      <p style="font-size:var(--text-caption);color:var(--ink-tertiary);margin:1.5rem 0 0;text-align:center;" data-i18n="install.alt">Or <a href="/get-started" style="color:var(--ink-secondary);text-decoration:underline">see the setup guide</a> for platform-specific instructions.</p>
-      <p style="font-size:0.75rem;color:var(--ink-tertiary);margin:0.75rem auto 0;text-align:center;max-width:520px;line-height:1.5;" data-i18n="install.honesty">Apps that pin their own certificates or bypass system proxy cannot be inspected at the network layer. The browser sensor and endpoint client cover these surfaces separately.</p>
-    </div>
-  </section>
 
   <!-- CTA -->
   <section class="section cta-section">
@@ -543,8 +496,8 @@ const i18n = {
     'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.signin': 'Sign in', 'nav.viewdemo': 'View demo', 'nav.getstarted': 'Get started',
     'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
     'hero.eyebrow': 'AI security gateway &middot; self-host or cloud',
-    'hero.title': 'Every AI workload in your org. One gateway. <em>Provable control.</em>',
-    'hero.sub': 'Employees on ChatGPT, customer-facing AI features, autonomous agents &mdash; WebCook Gateway secures all three with per-identity policy, in-flight data-leak prevention, and an audit chain a regulator can verify independently.',
+    'hero.title': 'Know exactly what AI does with <em>your data.</em>',
+    'hero.sub': 'WebCook Gateway sits between your people and every LLM &mdash; inspecting, enforcing policy, and building a cryptographic audit trail. Self-host it, air-gap it, own it.',
     'hero.trust.1': 'OpenAI-compatible drop-in', 'hero.trust.2': 'Self-host / air-gap',
     'hero.trust.live': 'Live instance running',
     'stat.1.num': '&lt; 2ms', 'stat.1.label': 'Added latency, p95 &mdash; users never feel it',
@@ -585,13 +538,6 @@ const i18n = {
     'byom.h': 'Your AI usage can become your AI advantage',
     'byom.lede': 'Opt-in only: the same gateway that redacts and protects your data can turn your own cleaned interactions into a private training corpus you fully own &mdash; distill a domain model, run it on your hardware, cut API costs 10&ndash;100&times;.',
     'byom.link': 'How Build-Your-Own-Models works &rarr;',
-    'install.eyebrow': 'DEPLOY',
-    'install.h': 'Deploy in minutes, not weeks', 'install.sub': 'One command for the gateway, MDM push for sensors &mdash; full coverage in under an hour.',
-    'install.copy': 'Copy', 'install.alt': 'Or <a href="/get-started" style="color:var(--ink-secondary);text-decoration:underline">see the setup guide</a> for platform-specific instructions.',
-    'install.path.gw': 'Gateway', 'install.path.sensor': 'Browser Sensor', 'install.sensor.desc': 'Deploy via Intune, Jamf, or Google Workspace admin',
-    'install.path.client': 'Endpoint Client', 'install.client.desc': 'MDM package + cert provisioning via Intune, Jamf, or GPO',
-    'install.gw.ttv': '~5 minutes to first event', 'install.sensor.ttv': '~10 minutes fleet-wide', 'install.client.ttv': '~30 minutes with cert setup',
-    'install.honesty': 'Apps that pin their own certificates or bypass system proxy cannot be inspected at the network layer. The browser sensor and endpoint client cover these surfaces separately.',
     'cta.title': 'Ready to secure your AI workloads?',
     'cta.sub': '15 minutes to deploy. Drop in the gateway, connect your identity provider &mdash; and by end of day you have full visibility and control over every AI interaction in your org.',
     'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
@@ -602,8 +548,8 @@ const i18n = {
     'nav.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'nav.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c', 'nav.signin': '\u0412\u043e\u0439\u0442\u0438', 'nav.viewdemo': '\u0414\u0435\u043c\u043e', 'nav.getstarted': '\u041d\u0430\u0447\u0430\u0442\u044c',
     'foot.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'foot.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c', 'foot.demo': '\u0414\u0435\u043c\u043e', 'foot.getstarted': '\u041d\u0430\u0447\u0430\u0442\u044c',
     'hero.eyebrow': 'AI-\u0448\u043b\u044e\u0437 \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438 &middot; on-premise \u0438\u043b\u0438 \u043e\u0431\u043b\u0430\u043a\u043e',
-    'hero.title': '\u0412\u0441\u0435 \u0418\u0418-\u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u0432\u0430\u0448\u0435\u0439 \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0446\u0438\u0438. \u041e\u0434\u0438\u043d \u0448\u043b\u044e\u0437. <em>\u0414\u043e\u043a\u0430\u0437\u0443\u0435\u043c\u044b\u0439 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c.</em>',
-    'hero.sub': '\u0421\u043e\u0442\u0440\u0443\u0434\u043d\u0438\u043a\u0438 \u0432 ChatGPT, \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0435 \u0418\u0418-\u0444\u0443\u043d\u043a\u0446\u0438\u0438, \u0430\u0432\u0442\u043e\u043d\u043e\u043c\u043d\u044b\u0435 \u0430\u0433\u0435\u043d\u0442\u044b &mdash; WebCook Gateway \u0437\u0430\u0449\u0438\u0449\u0430\u0435\u0442 \u0432\u0441\u0435 \u0442\u0440\u0438 \u0441 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0430\u043c\u0438 \u043f\u043e \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438, DLP \u043d\u0430 \u043b\u0435\u0442\u0443 \u0438 \u0446\u0435\u043f\u043e\u0447\u043a\u043e\u0439 \u0430\u0443\u0434\u0438\u0442\u0430, \u043a\u043e\u0442\u043e\u0440\u0443\u044e \u0440\u0435\u0433\u0443\u043b\u044f\u0442\u043e\u0440 \u043c\u043e\u0436\u0435\u0442 \u043f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e.',
+    'hero.title': '\u0422\u043e\u0447\u043d\u043e \u0437\u043d\u0430\u0439\u0442\u0435, \u0447\u0442\u043e \u0418\u0418 \u0434\u0435\u043b\u0430\u0435\u0442 \u0441 <em>\u0432\u0430\u0448\u0438\u043c\u0438 \u0434\u0430\u043d\u043d\u044b\u043c\u0438.</em>',
+    'hero.sub': 'WebCook Gateway \u0441\u0442\u043e\u0438\u0442 \u043c\u0435\u0436\u0434\u0443 \u0432\u0430\u0448\u0438\u043c\u0438 \u043b\u044e\u0434\u044c\u043c\u0438 \u0438 \u043a\u0430\u0436\u0434\u043e\u0439 LLM &mdash; \u0438\u043d\u0441\u043f\u0435\u043a\u0442\u0438\u0440\u0443\u0435\u0442, \u043f\u0440\u0438\u043c\u0435\u043d\u044f\u0435\u0442 \u043f\u043e\u043b\u0438\u0442\u0438\u043a\u0438 \u0438 \u0441\u0442\u0440\u043e\u0438\u0442 \u043a\u0440\u0438\u043f\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0447\u0435\u0441\u043a\u0443\u044e \u0446\u0435\u043f\u043e\u0447\u043a\u0443 \u0430\u0443\u0434\u0438\u0442\u0430. \u0420\u0430\u0437\u0432\u0435\u0440\u043d\u0438\u0442\u0435 \u0443 \u0441\u0435\u0431\u044f, \u0432 air-gap, \u0432\u043b\u0430\u0434\u0435\u0439\u0442\u0435 \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e.',
     'hero.trust.1': '\u0421\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c \u0441 OpenAI API', 'hero.trust.2': 'On-premise / air-gap',
     'hero.trust.live': '\u0418\u043d\u0441\u0442\u0430\u043d\u0441 \u0437\u0430\u043f\u0443\u0449\u0435\u043d',
     'stat.1.num': '&lt; 2\u043c\u0441', 'stat.1.label': '\u0414\u043e\u0431\u0430\u0432\u043b\u0435\u043d\u043d\u0430\u044f \u0437\u0430\u0434\u0435\u0440\u0436\u043a\u0430 p95 &mdash; \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0438 \u043d\u0435 \u0437\u0430\u043c\u0435\u0447\u0430\u044e\u0442',
@@ -644,13 +590,6 @@ const i18n = {
     'byom.h': '\u0412\u0430\u0448\u0435 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d\u0438\u0435 \u0418\u0418 \u043c\u043e\u0436\u0435\u0442 \u0441\u0442\u0430\u0442\u044c \u0432\u0430\u0448\u0438\u043c \u043f\u0440\u0435\u0438\u043c\u0443\u0449\u0435\u0441\u0442\u0432\u043e\u043c',
     'byom.lede': '\u0422\u043e\u043b\u044c\u043a\u043e \u0441 \u0432\u0430\u0448\u0435\u0433\u043e \u0441\u043e\u0433\u043b\u0430\u0441\u0438\u044f: \u0442\u043e\u0442 \u0436\u0435 \u0448\u043b\u044e\u0437, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0440\u0435\u0434\u0430\u043a\u0442\u0438\u0440\u0443\u0435\u0442 \u0438 \u0437\u0430\u0449\u0438\u0449\u0430\u0435\u0442 \u0432\u0430\u0448\u0438 \u0434\u0430\u043d\u043d\u044b\u0435, \u043c\u043e\u0436\u0435\u0442 \u043f\u0440\u0435\u0432\u0440\u0430\u0442\u0438\u0442\u044c \u0432\u0430\u0448\u0438 \u043e\u0447\u0438\u0449\u0435\u043d\u043d\u044b\u0435 \u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044f \u0432 \u043f\u0440\u0438\u0432\u0430\u0442\u043d\u044b\u0439 \u043e\u0431\u0443\u0447\u0430\u044e\u0449\u0438\u0439 \u043a\u043e\u0440\u043f\u0443\u0441 &mdash; \u0434\u0438\u0441\u0442\u0438\u043b\u043b\u0438\u0440\u0443\u0439\u0442\u0435 \u043c\u043e\u0434\u0435\u043b\u044c, \u0437\u0430\u043f\u0443\u0441\u043a\u0430\u0439\u0442\u0435 \u043d\u0430 \u0441\u0432\u043e\u0451\u043c \u043e\u0431\u043e\u0440\u0443\u0434\u043e\u0432\u0430\u043d\u0438\u0438, \u0441\u043d\u0438\u0436\u0430\u0439\u0442\u0435 \u0437\u0430\u0442\u0440\u0430\u0442\u044b \u0432 10&ndash;100&times;.',
     'byom.link': '\u041a\u0430\u043a \u0440\u0430\u0431\u043e\u0442\u0430\u0435\u0442 Build-Your-Own-Models &rarr;',
-    'install.eyebrow': '\u0420\u0410\u0417\u0412\u0401\u0420\u0422\u042b\u0412\u0410\u041d\u0418\u0415',
-    'install.h': '\u0420\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435 \u0437\u0430 \u043c\u0438\u043d\u0443\u0442\u044b, \u043d\u0435 \u043d\u0435\u0434\u0435\u043b\u0438', 'install.sub': '\u041e\u0434\u043d\u0430 \u043a\u043e\u043c\u0430\u043d\u0434\u0430 \u0434\u043b\u044f \u0448\u043b\u044e\u0437\u0430, MDM-\u043f\u0443\u0448 \u0434\u043b\u044f \u0441\u0435\u043d\u0441\u043e\u0440\u043e\u0432 &mdash; \u043f\u043e\u043b\u043d\u043e\u0435 \u043f\u043e\u043a\u0440\u044b\u0442\u0438\u0435 \u043c\u0435\u043d\u0435\u0435 \u0447\u0435\u043c \u0437\u0430 \u0447\u0430\u0441.',
-    'install.copy': '\u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c', 'install.alt': '\u0418\u043b\u0438 <a href="/get-started" style="color:var(--ink-secondary);text-decoration:underline">\u043e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0446\u0438\u044e \u043f\u043e \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0435</a> \u0434\u043b\u044f \u043f\u043e\u0448\u0430\u0433\u043e\u0432\u043e\u0439 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438.',
-    'install.path.gw': '\u0428\u043b\u044e\u0437', 'install.path.sensor': '\u0411\u0440\u0430\u0443\u0437\u0435\u0440\u043d\u044b\u0439 \u0441\u0435\u043d\u0441\u043e\u0440', 'install.sensor.desc': '\u0420\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435 \u0447\u0435\u0440\u0435\u0437 Intune, Jamf \u0438\u043b\u0438 Google Workspace',
-    'install.path.client': '\u042d\u043d\u0434\u043f\u043e\u0438\u043d\u0442-\u043a\u043b\u0438\u0435\u043d\u0442', 'install.client.desc': 'MDM-\u043f\u0430\u043a\u0435\u0442 + \u043f\u0440\u043e\u0432\u0438\u0437\u0438\u044f \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043a\u0430\u0442\u043e\u0432 \u0447\u0435\u0440\u0435\u0437 Intune, Jamf \u0438\u043b\u0438 GPO',
-    'install.gw.ttv': '~5 \u043c\u0438\u043d\u0443\u0442 \u0434\u043e \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u0441\u043e\u0431\u044b\u0442\u0438\u044f', 'install.sensor.ttv': '~10 \u043c\u0438\u043d\u0443\u0442 \u043d\u0430 \u0432\u0435\u0441\u044c \u0444\u043b\u043e\u0442', 'install.client.ttv': '~30 \u043c\u0438\u043d\u0443\u0442 \u0441 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u043e\u0439 \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043a\u0430\u0442\u043e\u0432',
-    'install.honesty': '\u041f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u044f \u0441 \u043f\u0438\u043d\u043d\u0438\u043d\u0433\u043e\u043c \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u043a\u0430\u0442\u043e\u0432 \u0438\u043b\u0438 \u043e\u0431\u0445\u043e\u0434\u043e\u043c \u0441\u0438\u0441\u0442\u0435\u043c\u043d\u043e\u0433\u043e \u043f\u0440\u043e\u043a\u0441\u0438 \u043d\u0435 \u043c\u043e\u0433\u0443\u0442 \u0431\u044b\u0442\u044c \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u044b \u043d\u0430 \u0441\u0435\u0442\u0435\u0432\u043e\u043c \u0443\u0440\u043e\u0432\u043d\u0435. \u0411\u0440\u0430\u0443\u0437\u0435\u0440\u043d\u044b\u0439 \u0441\u0435\u043d\u0441\u043e\u0440 \u0438 \u044d\u043d\u0434\u043f\u043e\u0438\u043d\u0442-\u043a\u043b\u0438\u0435\u043d\u0442 \u043f\u043e\u043a\u0440\u044b\u0432\u0430\u044e\u0442 \u044d\u0442\u0438 \u043f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u0438 \u043e\u0442\u0434\u0435\u043b\u044c\u043d\u043e.',
     'cta.title': '\u0413\u043e\u0442\u043e\u0432\u044b \u0437\u0430\u0449\u0438\u0442\u0438\u0442\u044c \u0441\u0432\u043e\u0438 \u0418\u0418-\u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438?',
     'cta.sub': '15 \u043c\u0438\u043d\u0443\u0442 \u043d\u0430 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0443. \u0420\u0430\u0437\u0432\u0435\u0440\u043d\u0438\u0442\u0435 \u0448\u043b\u044e\u0437, \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u0430 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438 &mdash; \u0438 \u043a \u043a\u043e\u043d\u0446\u0443 \u0434\u043d\u044f \u0443 \u0432\u0430\u0441 \u043f\u043e\u043b\u043d\u0430\u044f \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c \u0438 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c \u0432\u0441\u0435\u0445 \u0418\u0418-\u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0439.',
     'cta.button': '\u041d\u0430\u0447\u0430\u0442\u044c', 'cta.demo': '\u0414\u0435\u043c\u043e &rarr;',
@@ -686,12 +625,6 @@ function applyI18n() {
   });
 }
 applyI18n();
-
-function copyInstall() {
-  navigator.clipboard.writeText(document.getElementById('install-cmd-text').textContent).catch(function(){});
-  var btn = document.querySelector('.install-cmd-copy');
-  if (btn) { var orig = btn.textContent; btn.textContent = 'Copied!'; setTimeout(function() { btn.textContent = orig; }, 2000); }
-}
 
 fetch('/healthz').then(function(r) { return r.ok && (document.getElementById('status-badge').style.display = 'inline-flex'); }).catch(function(){});
 </script>
