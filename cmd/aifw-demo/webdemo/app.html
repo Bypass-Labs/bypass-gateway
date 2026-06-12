@@ -516,9 +516,9 @@
       <span>WCF</span> <span style="color:var(--text-3);font-weight:400;margin-left:2px;">|</span> <span style="font-weight:400;font-size:12px;color:var(--text-2);">WebCook Gateway</span>
     </div>
     <div class="side-org">
-      <span class="side-org-ic">MB</span>
+      <span class="side-org-ic" id="sideOrgIc">MB</span>
       <div class="side-org-main">
-        <strong>Meridian Bank</strong>
+        <strong id="sideOrgName">Meridian Bank</strong>
         <span data-i18n="d.side.orgsub">100 employees</span>
       </div>
     </div>
@@ -630,10 +630,10 @@
         <span data-i18n="d.btn.newrule">New rule</span>
       </button>
       <div class="user-menu-wrap">
-        <span class="avatar" id="userAvatar" onclick="toggleUserMenu()">MB</span>
+        <span class="avatar" id="userAvatar" onclick="toggleUserMenu()"></span>
         <div class="user-menu" id="userMenu">
           <div class="user-menu-head">
-            <span class="avatar" id="userMenuAvatar">MB</span>
+            <span class="avatar" id="userMenuAvatar"></span>
             <div style="flex:1;min-width:0;">
               <div class="user-menu-name" id="userMenuName">Admin</div>
               <div class="user-menu-email" id="userMenuEmail">—</div>
@@ -764,6 +764,10 @@ import {
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
   aiSuggest, getOPAPolicy, TENANT
 } from '/static/api.js';
+
+const isRealOrg = TENANT !== 'meridian';
+const orgDisplayName = isRealOrg ? TENANT.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Meridian Bank';
+const orgInitials = orgDisplayName.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
 // ── i18n ───────────────────────────────────────────────────────────────────────
 
@@ -902,6 +906,25 @@ const sampleNotifications = [
   { id:4, icStyle:'background:var(--success-bg);color:var(--success-fg);', title:'Weekly digest ready', sub:'Yesterday · 892 threats across 184 users' },
 ];
 
+// ── Real-org init: clear demo data when viewing a provisioned tenant ─────────
+if (isRealOrg) {
+  sampleApps.length = 0;
+  sampleUsers.length = 0;
+  sampleEvents.length = 0;
+  sampleManagedRules.length = 0;
+  samplePolicies.length = 0;
+  sampleNotifications.length = 0;
+  tsData.requests = [0,0,0,0,0,0,0];
+  tsData.threats = [0,0,0,0,0,0,0];
+  tsData.blocked = [0,0,0,0,0,0,0];
+  donutSlices.length = 0;
+}
+// Set org name in sidebar and avatar
+document.getElementById('sideOrgIc').textContent = orgInitials;
+document.getElementById('sideOrgName').textContent = orgDisplayName;
+document.getElementById('userAvatar').textContent = orgInitials;
+document.getElementById('userMenuAvatar').textContent = orgInitials;
+
 // ── State ───────────────────────────────────────────────────────────────────────
 
 let currentView = 'overview';
@@ -953,8 +976,8 @@ function renderStageTrace(stageResults) {
 (async () => {
   try {
     const mode = await getUpstreamMode();
-    isScripted = mode.mode === 'scripted';
-  } catch(_) { isScripted = true; }
+    isScripted = isRealOrg ? false : mode.mode === 'scripted';
+  } catch(_) { isScripted = !isRealOrg; }
 })();
 
 // ── Navigation ─────────────────────────────────────────────────────────────────
@@ -983,22 +1006,23 @@ document.querySelectorAll('.side-link[data-view]').forEach(el => {
 async function renderOverview() {
   const c = document.getElementById('content');
   c.innerHTML = `<div class="loading"><div class="spinner"></div>Loading…</div>`;
-  let stats = { total_requests:42387, allow_count:41183, block_count:312, attack_attempts:892 };
+  const demoFallback = { total_requests:42387, allow_count:41183, block_count:312, attack_attempts:892 };
+  let stats = isRealOrg ? { total_requests:0, allow_count:0, block_count:0, attack_attempts:0 } : demoFallback;
   try {
     const apiStats = await getDashboardStats({ from:FROM, to:TO });
     if (apiStats) stats = apiStats;
   } catch(_) {}
   cache.stats = stats;
-  const total = stats.total_requests||42387;
-  const blocked = stats.block_count||312;
-  const attacks = stats.attack_attempts||892;
-  const allowed = stats.allow_count||(total-blocked);
+  const total = stats.total_requests || (isRealOrg ? 0 : 42387);
+  const blocked = stats.block_count || (isRealOrg ? 0 : 312);
+  const attacks = stats.attack_attempts || (isRealOrg ? 0 : 892);
+  const allowed = stats.allow_count || (isRealOrg ? 0 : (total-blocked));
 
   c.innerHTML = `
     <div class="page-head">
       <div>
         <h1>Welcome back</h1>
-        <p>WebCook Gateway has been screening Meridian Bank's AI traffic. Here's what we've seen.</p>
+        <p>${isRealOrg ? 'Your AI firewall is active. Connect clients to start seeing real traffic.' : "WebCook Gateway has been screening Meridian Bank's AI traffic. Here's what we've seen."}</p>
       </div>
       <div class="page-tools">
         <div class="date-picker">
@@ -1147,12 +1171,12 @@ async function renderOverview() {
 function renderTSChart() {
   const w=680, h=220, pad={t:12,r:12,b:26,l:36};
   const iw=w-pad.l-pad.r, ih=h-pad.t-pad.b;
-  const maxR=Math.max(...tsData.requests)*1.15;
+  const maxR=Math.max(...tsData.requests)*1.15||1;
   const xs=i=>pad.l+(i/(tsData.labels.length-1))*iw;
   const yR=v=>pad.t+ih-(v/maxR)*ih;
   const reqPath=tsData.requests.map((v,i)=>(i===0?'M':'L')+xs(i)+','+yR(v)).join(' ');
   const reqArea=reqPath+' L '+xs(tsData.requests.length-1)+','+(pad.t+ih)+' L '+xs(0)+','+(pad.t+ih)+' Z';
-  const maxT=Math.max(...tsData.threats)*1.2;
+  const maxT=Math.max(...tsData.threats)*1.2||1;
   const yT=v=>pad.t+ih-(v/maxT)*ih;
   const thrPath=tsData.threats.map((v,i)=>(i===0?'M':'L')+xs(i)+','+yT(v)).join(' ');
   const blkPath=tsData.blocked.map((v,i)=>(i===0?'M':'L')+xs(i)+','+yT(v)).join(' ');
@@ -1169,12 +1193,14 @@ function renderDonut() {
   const arcs=d.map(x=>{const len=(x.pct/100)*c;const arc=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${x.color}" stroke-width="${sw}" stroke-dasharray="${len} ${c-len}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})"/>`;offset+=len;return arc;}).join('');
   const legend=d.map(x=>`<div class="donut-row"><span class="donut-sw" style="background:${x.color};"></span><span class="donut-lbl">${x.label}</span><span class="donut-val">${x.val}</span></div>`).join('');
   const el=document.getElementById('donutWrap');
-  if (el) el.innerHTML=`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${arcs}<text x="${cx}" y="${cy-2}" font-size="20" font-weight="500" text-anchor="middle" fill="var(--text)">892</text><text x="${cx}" y="${cy+14}" font-size="10" text-anchor="middle" fill="var(--text-3)">threats</text></svg><div class="donut-legend">${legend}</div>`;
+  const donutTotal = d.reduce((s,x)=>s+x.val,0);
+  if (el) el.innerHTML = d.length ? `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${arcs}<text x="${cx}" y="${cy-2}" font-size="20" font-weight="500" text-anchor="middle" fill="var(--text)">${donutTotal}</text><text x="${cx}" y="${cy+14}" font-size="10" text-anchor="middle" fill="var(--text-3)">threats</text></svg><div class="donut-legend">${legend}</div>` : `<div style="text-align:center;padding:24px;color:var(--text-3);font-size:13px;">No threat data yet</div>`;
 }
 
 function renderAppListOverview() {
   const el = document.getElementById('appListOverview');
   if (!el) return;
+  if (!sampleApps.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">No AI applications detected yet. Install the browser extension or desktop client to start monitoring.</div>`; return; }
   el.innerHTML = sampleApps.slice(0,7).map(a => `
     <div class="app-row" onclick="nav('apps')">
       <span class="app-logo" style="background:${a.logoBg};">${a.logo}</span>
@@ -1187,6 +1213,7 @@ function renderAppListOverview() {
 function renderUserListOverview() {
   const el = document.getElementById('userListOverview');
   if (!el) return;
+  if (!sampleUsers.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">No user activity recorded yet.</div>`; return; }
   el.innerHTML = sampleUsers.map(u => `
     <div class="user-row" onclick="openUserDrawer('${esc(u.name)}')">
       <span class="user-av" style="background:${u.bg};color:${u.fg};">${u.initials}</span>
@@ -1212,7 +1239,7 @@ function renderSampleEvents(filter) {
   else if (filter === 'inject') evts = evts.filter(e => e.rule.toLowerCase().includes('inject'));
   const el = document.getElementById('eventsList');
   if (!el) return;
-  if (!evts.length) { el.innerHTML = `<div style="padding:40px 20px;text-align:center;color:var(--text-3);font-size:13px;">No events match this filter.</div>`; return; }
+  if (!evts.length) { el.innerHTML = `<div style="padding:40px 20px;text-align:center;color:var(--text-3);font-size:13px;">${isRealOrg && filter==='all' ? 'No events recorded yet. Connect a client to start monitoring.' : 'No events match this filter.'}</div>`; return; }
   el.innerHTML = evts.map((e,i) => {
     const vCls = {wouldblock:'verdict-wouldblock',allow:'verdict-allow',monitor:'verdict-monitor'}[e.verdict]||'verdict-monitor';
     const vLbl = {wouldblock:'Would block',allow:'Allowed',monitor:'Monitored'}[e.verdict]||e.verdict;
@@ -1326,8 +1353,8 @@ let evPage=1, evFilter={verdict:'',role:''};
 
 async function renderEventsView() {
   const c=document.getElementById('content');
-  const total=cache.stats?.total_requests||42387;
-  const blocked=cache.stats?.block_count||312;
+  const total=cache.stats?.total_requests||(isRealOrg?0:42387);
+  const blocked=cache.stats?.block_count||(isRealOrg?0:312);
   c.innerHTML=`
     <div class="page-head"><div><h1>${t('d.ev.title')}</h1><p>${t('d.ev.sub')}</p></div></div>
     <div class="stat-row">
@@ -1953,7 +1980,7 @@ async function renderDemo() {
         <div class="runner-row"><div class="field"><label>Prompt</label><input type="text" id="demoPrompt" value="${esc(defaultPrompt)}" placeholder="Enter a prompt…"></div><button class="btn primary" id="runBtn" onclick="runDemo()" style="flex-shrink:0;">Run</button></div>
         <div id="demoResult"></div>
       </div>
-      <div style="margin-top:16px;"><button class="btn" onclick="resetAndConfirm()" style="color:var(--danger-fg);border-color:var(--danger-fg);font-size:12px;">Reset demo data</button></div>`;
+      ${isRealOrg?'':`<div style="margin-top:16px;"><button class="btn" onclick="resetAndConfirm()" style="color:var(--danger-fg);border-color:var(--danger-fg);font-size:12px;">Reset demo data</button></div>`}`;
   } catch(e){c.innerHTML=`<div class="empty">Error: ${esc(String(e))}</div>`;}
 }
 
@@ -2409,7 +2436,7 @@ const qp=new URLSearchParams(location.search);
 const initView = qp.get('view');
 nav(initView && crumbsMap[initView] ? initView : 'overview');
 
-try { if(!localStorage.getItem('wcf-visited')){document.getElementById('fvOverlay').style.display='flex';} } catch(_){}
+try { if(!isRealOrg && !localStorage.getItem('wcf-visited')){document.getElementById('fvOverlay').style.display='flex';} } catch(_){}
 if(qp.get('new')==='1'){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}}}
 </script>
 </body>
