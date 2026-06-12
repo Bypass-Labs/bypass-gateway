@@ -50,46 +50,27 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		req.SSOProvider = "none"
 	}
 
-	// Build tenant config based on SSO provider.
-	t := &tenant.Tenant{
-		ID:             slug,
-		Audience:       "aifw://" + slug,
-		AllowedAlgs:    []string{"RS256"},
-		MaxJWTLifetime: 24 * time.Hour,
-		MaxClockSkew:   60 * time.Second,
-		Apps:           []tenant.App{{ID: "default", Mode: tenant.ModeMonitor}},
+	// Validate entra_tenant_id before proceeding.
+	if req.SSOProvider == "entra" && !validGUID.MatchString(req.EntraTenantID) {
+		writeJSON(w, 400, map[string]string{"error": "invalid entra_tenant_id: must be a valid GUID"})
+		return
 	}
-
 	switch req.SSOProvider {
-	case "none":
-		// No SSO — org uses WCF-issued tokens only. Admin can link an IdP later.
-		t.Issuers = nil
-		t.JWKSURLs = nil
-	case "entra":
-		if !validGUID.MatchString(req.EntraTenantID) {
-			writeJSON(w, 400, map[string]string{"error": "invalid entra_tenant_id: must be a valid GUID"})
-			return
-		}
-		t.Issuers = []string{
-			fmt.Sprintf("https://login.microsoftonline.com/%s/v2.0", req.EntraTenantID),
-		}
-		t.JWKSURLs = []string{
-			fmt.Sprintf("https://login.microsoftonline.com/%s/discovery/v2.0/keys", req.EntraTenantID),
-		}
-	case "okta", "google", "generic":
-		// For non-Entra providers, use a placeholder issuer.
-		// In production these would be configured per-provider.
-		t.Issuers = []string{fmt.Sprintf("https://sso.%s.placeholder/%s", req.SSOProvider, slug)}
-		t.JWKSURLs = []string{fmt.Sprintf("https://sso.%s.placeholder/%s/.well-known/jwks.json", req.SSOProvider, slug)}
+	case "none", "entra", "okta", "google", "generic":
+		// valid
 	default:
 		writeJSON(w, 400, map[string]string{"error": "unsupported sso_provider: use none, entra, okta, google, or generic"})
 		return
 	}
 
-	// Also register "wcf-gateway" as an issuer so tokens we sign are valid.
-	t.Issuers = append(t.Issuers, "wcf-gateway")
-	t.JWKSURLs = append(t.JWKSURLs, "local://wcf-gateway")
-	t.AllowedAlgs = append(t.AllowedAlgs, "EdDSA")
+	// Build and upsert tenant from a provisional OrgRecord.
+	preRec := &OrgRecord{
+		TenantID:    slug,
+		AdminEmail:  req.AdminEmail,
+		SSOProvider: req.SSOProvider,
+		EntraTenant: req.EntraTenantID,
+	}
+	t := buildTenantFromOrgRecord(preRec)
 
 	// Upsert tenant into the store.
 	if err := s.rt.tStore.Upsert(t); err != nil {
@@ -206,26 +187,18 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 
 	// Register device in fleet store.
 	deviceID := req.Device.Hostname + "/" + req.Device.Username
-	s.rt.fleetStore.mu.Lock()
-	if _, exists := s.rt.fleetStore.devices[deviceID]; !exists {
-		s.rt.fleetStore.devices[deviceID] = &FleetDevice{
-			DeviceID:   deviceID,
-			Hostname:   req.Device.Hostname,
-			OS:         req.Device.OS,
-			OSVersion:  req.Device.OSVersion,
-			Username:   req.Device.Username,
-			Email:      email,
-			TenantID:   rec.TenantID,
-			AppID:      req.AppID,
-			EnrolledAt: time.Now(),
-			LastSeenAt: time.Now(),
-		}
-	} else {
-		s.rt.fleetStore.devices[deviceID].LastSeenAt = time.Now()
-		s.rt.fleetStore.devices[deviceID].OS = req.Device.OS
-		s.rt.fleetStore.devices[deviceID].OSVersion = req.Device.OSVersion
-	}
-	s.rt.fleetStore.mu.Unlock()
+	s.rt.fleetStore.RegisterDevice(&FleetDevice{
+		DeviceID:   deviceID,
+		Hostname:   req.Device.Hostname,
+		OS:         req.Device.OS,
+		OSVersion:  req.Device.OSVersion,
+		Username:   req.Device.Username,
+		Email:      email,
+		TenantID:   rec.TenantID,
+		AppID:      req.AppID,
+		EnrolledAt: time.Now(),
+		LastSeenAt: time.Now(),
+	})
 
 	s.rt.logger.Info("client_enrolled",
 		"tenant", rec.TenantID,
@@ -451,6 +424,40 @@ func extractEmail(claims map[string]any) string {
 		}
 	}
 	return ""
+}
+
+// buildTenantFromOrgRecord constructs a tenant.Tenant from a provisioned org record.
+// Used both during provisioning and on startup when reloading persisted orgs.
+func buildTenantFromOrgRecord(rec *OrgRecord) *tenant.Tenant {
+	t := &tenant.Tenant{
+		ID:             rec.TenantID,
+		Audience:       "aifw://" + rec.TenantID,
+		AllowedAlgs:    []string{"RS256"},
+		MaxJWTLifetime: 24 * time.Hour,
+		MaxClockSkew:   60 * time.Second,
+		Apps:           []tenant.App{{ID: "default", Mode: tenant.ModeMonitor}},
+	}
+
+	switch rec.SSOProvider {
+	case "entra":
+		t.Issuers = []string{
+			fmt.Sprintf("https://login.microsoftonline.com/%s/v2.0", rec.EntraTenant),
+		}
+		t.JWKSURLs = []string{
+			fmt.Sprintf("https://login.microsoftonline.com/%s/discovery/v2.0/keys", rec.EntraTenant),
+		}
+	case "okta", "google", "generic":
+		t.Issuers = []string{fmt.Sprintf("https://sso.%s.placeholder/%s", rec.SSOProvider, rec.TenantID)}
+		t.JWKSURLs = []string{fmt.Sprintf("https://sso.%s.placeholder/%s/.well-known/jwks.json", rec.SSOProvider, rec.TenantID)}
+	default:
+		// "none" — no SSO issuers
+	}
+
+	// Always register "wcf-gateway" as issuer so our tokens are valid.
+	t.Issuers = append(t.Issuers, "wcf-gateway")
+	t.JWKSURLs = append(t.JWKSURLs, "local://wcf-gateway")
+	t.AllowedAlgs = append(t.AllowedAlgs, "EdDSA")
+	return t
 }
 
 // extractGroupClaims gets group IDs from JWT claims.

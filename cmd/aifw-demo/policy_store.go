@@ -54,11 +54,7 @@ func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request
 	// Check if this device has an assigned role.
 	var assignedRole string
 	if deviceID := r.URL.Query().Get("device_id"); deviceID != "" {
-		s.rt.fleetStore.mu.RLock()
-		if dev, ok := s.rt.fleetStore.devices[deviceID]; ok {
-			assignedRole = dev.Role
-		}
-		s.rt.fleetStore.mu.RUnlock()
+		assignedRole = s.rt.fleetStore.GetDeviceRole(deviceID)
 	}
 
 	rm := s.rt.roleMgr

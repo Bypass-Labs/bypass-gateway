@@ -1,14 +1,15 @@
-// orgregistry.go — in-memory registry for dynamically provisioned orgs.
+// orgregistry.go — PostgreSQL-backed registry for dynamically provisioned orgs,
+// refresh tokens, and Ed25519 signing keys. Falls back to in-memory when no DB.
 package main
 
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"sync"
 	"time"
 
@@ -34,77 +35,78 @@ type OrgRecord struct {
 	CreatedAt   time.Time  `json:"created_at"`
 }
 
-// OrgRegistry is a thread-safe in-memory registry of provisioned orgs.
-// When a persistence file is set, writes are flushed to disk so records
-// survive server restarts.
+// ---------------------------------------------------------------------------
+// OrgRegistry — PG-backed with in-memory fallback
+// ---------------------------------------------------------------------------
+
+// OrgRegistry stores provisioned org records. When backed by PostgreSQL,
+// records survive server restarts. Otherwise falls back to in-memory maps.
 type OrgRegistry struct {
+	db *sql.DB // nil = in-memory mode
+
+	// in-memory fallback (used when db is nil)
 	mu       sync.RWMutex
 	byAppID  map[string]*OrgRecord
 	byTenant map[string]*OrgRecord
-	filePath string // optional JSON file for persistence
 }
 
-// NewOrgRegistry creates a new empty registry.
-// If filePath is non-empty, existing records are loaded from disk.
-func NewOrgRegistry(filePath string) *OrgRegistry {
-	r := &OrgRegistry{
+// NewOrgRegistry creates an in-memory registry (legacy fallback).
+func NewOrgRegistry() *OrgRegistry {
+	return &OrgRegistry{
 		byAppID:  make(map[string]*OrgRecord),
 		byTenant: make(map[string]*OrgRecord),
-		filePath: filePath,
 	}
-	if filePath != "" {
-		r.loadFromFile()
-	}
-	return r
 }
 
-// Create adds or replaces an org record for the given tenant.
-// If the tenant already exists, the old App ID mapping is removed
-// and the new record takes over (upsert semantics).
+// NewPGOrgRegistry creates a PostgreSQL-backed registry.
+func NewPGOrgRegistry(db *sql.DB) *OrgRegistry {
+	return &OrgRegistry{db: db}
+}
+
+// Create adds or replaces an org record (upsert by tenant_id).
 func (r *OrgRegistry) Create(rec *OrgRecord) error {
+	if r.db != nil {
+		return r.createPG(rec)
+	}
+	return r.createMem(rec)
+}
+
+func (r *OrgRegistry) createPG(rec *OrgRecord) error {
+	groupsJSON, err := json.Marshal(rec.Groups)
+	if err != nil {
+		return fmt.Errorf("marshal groups: %w", err)
+	}
+	_, err = r.db.Exec(`
+		INSERT INTO demo.org_registry (tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (tenant_id) DO UPDATE SET
+			app_id = EXCLUDED.app_id,
+			admin_email = EXCLUDED.admin_email,
+			sso_provider = EXCLUDED.sso_provider,
+			entra_tenant = EXCLUDED.entra_tenant,
+			groups = EXCLUDED.groups`,
+		rec.TenantID, rec.AppID, rec.AdminEmail, rec.SSOProvider, rec.EntraTenant, groupsJSON, rec.CreatedAt)
+	return err
+}
+
+func (r *OrgRegistry) createMem(rec *OrgRecord) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if old, exists := r.byTenant[rec.TenantID]; exists {
-		delete(r.byAppID, old.AppID) // remove stale App ID mapping
+		delete(r.byAppID, old.AppID)
 	}
 	r.byAppID[rec.AppID] = rec
 	r.byTenant[rec.TenantID] = rec
-	r.saveToFile()
 	return nil
-}
-
-func (r *OrgRegistry) loadFromFile() {
-	data, err := os.ReadFile(r.filePath)
-	if err != nil {
-		return // file doesn't exist yet — that's fine
-	}
-	var records []*OrgRecord
-	if err := json.Unmarshal(data, &records); err != nil {
-		return
-	}
-	for _, rec := range records {
-		r.byAppID[rec.AppID] = rec
-		r.byTenant[rec.TenantID] = rec
-	}
-}
-
-func (r *OrgRegistry) saveToFile() {
-	if r.filePath == "" {
-		return
-	}
-	records := make([]*OrgRecord, 0, len(r.byTenant))
-	for _, rec := range r.byTenant {
-		records = append(records, rec)
-	}
-	data, err := json.MarshalIndent(records, "", "  ")
-	if err != nil {
-		return
-	}
-	_ = os.WriteFile(r.filePath, data, 0600)
 }
 
 // GetByAppID looks up an org by its App ID.
 func (r *OrgRegistry) GetByAppID(appID string) (*OrgRecord, bool) {
+	if r.db != nil {
+		rec, err := r.scanOne(`SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, created_at
+			FROM demo.org_registry WHERE app_id = $1`, appID)
+		return rec, err == nil && rec != nil
+	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	rec, ok := r.byAppID[appID]
@@ -113,11 +115,78 @@ func (r *OrgRegistry) GetByAppID(appID string) (*OrgRecord, bool) {
 
 // GetByTenant looks up an org by its tenant ID.
 func (r *OrgRegistry) GetByTenant(tenantID string) (*OrgRecord, bool) {
+	if r.db != nil {
+		rec, err := r.scanOne(`SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, created_at
+			FROM demo.org_registry WHERE tenant_id = $1`, tenantID)
+		return rec, err == nil && rec != nil
+	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	rec, ok := r.byTenant[tenantID]
 	return rec, ok
 }
+
+// ListAll returns all org records. Used on startup to reload tenants.
+func (r *OrgRegistry) ListAll() ([]*OrgRecord, error) {
+	if r.db != nil {
+		return r.listPG()
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*OrgRecord, 0, len(r.byTenant))
+	for _, rec := range r.byTenant {
+		out = append(out, rec)
+	}
+	return out, nil
+}
+
+func (r *OrgRegistry) listPG() ([]*OrgRecord, error) {
+	rows, err := r.db.Query(`SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, created_at
+		FROM demo.org_registry ORDER BY created_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*OrgRecord
+	for rows.Next() {
+		rec, err := scanOrgRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
+	}
+	return out, rows.Err()
+}
+
+func (r *OrgRegistry) scanOne(query string, args ...any) (*OrgRecord, error) {
+	row := r.db.QueryRow(query, args...)
+	return scanOrgRow(row)
+}
+
+// scanner abstracts *sql.Row and *sql.Rows for shared scanning.
+type scanner interface {
+	Scan(dest ...any) error
+}
+
+func scanOrgRow(s scanner) (*OrgRecord, error) {
+	var rec OrgRecord
+	var groupsJSON []byte
+	var entraTenant sql.NullString
+	err := s.Scan(&rec.TenantID, &rec.AppID, &rec.AdminEmail, &rec.SSOProvider,
+		&entraTenant, &groupsJSON, &rec.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	rec.EntraTenant = entraTenant.String
+	if len(groupsJSON) > 0 {
+		_ = json.Unmarshal(groupsJSON, &rec.Groups)
+	}
+	return &rec, nil
+}
+
+// ---------------------------------------------------------------------------
+// RefreshStore — PG-backed with in-memory fallback
+// ---------------------------------------------------------------------------
 
 // refreshEntry stores metadata for an issued refresh token.
 type refreshEntry struct {
@@ -128,20 +197,37 @@ type refreshEntry struct {
 	ExpiresAt time.Time
 }
 
-// RefreshStore is a thread-safe in-memory store for refresh tokens.
+// RefreshStore persists refresh tokens. PG-backed when db is non-nil.
 type RefreshStore struct {
+	db *sql.DB // nil = in-memory mode
+
 	mu      sync.RWMutex
-	entries map[string]*refreshEntry // token → entry
+	entries map[string]*refreshEntry
 }
 
-// NewRefreshStore creates a new empty refresh token store.
+// NewRefreshStore creates an in-memory refresh token store.
 func NewRefreshStore() *RefreshStore {
 	return &RefreshStore{entries: make(map[string]*refreshEntry)}
+}
+
+// NewPGRefreshStore creates a PostgreSQL-backed refresh token store.
+func NewPGRefreshStore(db *sql.DB) *RefreshStore {
+	return &RefreshStore{db: db}
 }
 
 // Store saves a refresh token entry and returns the token string.
 func (s *RefreshStore) Store(appID, email, tenantID string, roles []string) string {
 	token := uuid.New().String()
+	expiresAt := time.Now().Add(7 * 24 * time.Hour)
+
+	if s.db != nil {
+		rolesJSON, _ := json.Marshal(roles)
+		_, _ = s.db.Exec(`INSERT INTO demo.refresh_tokens (token, app_id, email, tenant_id, roles, expires_at)
+			VALUES ($1, $2, $3, $4, $5, $6)`,
+			token, appID, email, tenantID, rolesJSON, expiresAt)
+		return token
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.entries[token] = &refreshEntry{
@@ -149,14 +235,40 @@ func (s *RefreshStore) Store(appID, email, tenantID string, roles []string) stri
 		Email:     email,
 		Roles:     roles,
 		TenantID:  tenantID,
-		ExpiresAt: time.Now().Add(7 * 24 * time.Hour),
+		ExpiresAt: expiresAt,
 	}
 	return token
 }
 
 // Consume validates and removes a refresh token, returning its entry.
-// A new token should be issued after consumption (rotation).
 func (s *RefreshStore) Consume(token, appID string) (*refreshEntry, error) {
+	if s.db != nil {
+		return s.consumePG(token, appID)
+	}
+	return s.consumeMem(token, appID)
+}
+
+func (s *RefreshStore) consumePG(token, appID string) (*refreshEntry, error) {
+	var e refreshEntry
+	var rolesJSON []byte
+	err := s.db.QueryRow(`DELETE FROM demo.refresh_tokens
+		WHERE token = $1
+		RETURNING app_id, email, tenant_id, roles, expires_at`, token).
+		Scan(&e.AppID, &e.Email, &e.TenantID, &rolesJSON, &e.ExpiresAt)
+	if err != nil {
+		return nil, errors.New("invalid refresh token")
+	}
+	if e.AppID != appID {
+		return nil, errors.New("refresh token does not match app_id")
+	}
+	if time.Now().After(e.ExpiresAt) {
+		return nil, errors.New("refresh token expired")
+	}
+	_ = json.Unmarshal(rolesJSON, &e.Roles)
+	return &e, nil
+}
+
+func (s *RefreshStore) consumeMem(token, appID string) (*refreshEntry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e, ok := s.entries[token]
@@ -170,9 +282,13 @@ func (s *RefreshStore) Consume(token, appID string) (*refreshEntry, error) {
 		delete(s.entries, token)
 		return nil, errors.New("refresh token expired")
 	}
-	delete(s.entries, token) // rotation: old token is consumed
+	delete(s.entries, token)
 	return e, nil
 }
+
+// ---------------------------------------------------------------------------
+// OrgTokenSigner — Ed25519, PG-persisted keys
+// ---------------------------------------------------------------------------
 
 // OrgTokenSigner signs WCF auth tokens using Ed25519.
 type OrgTokenSigner struct {
@@ -181,13 +297,42 @@ type OrgTokenSigner struct {
 	kid  string
 }
 
-// NewOrgTokenSigner generates a new Ed25519 keypair for signing.
+// NewOrgTokenSigner generates a new Ed25519 keypair (ephemeral, no persistence).
 func NewOrgTokenSigner() (*OrgTokenSigner, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
 	}
 	kid := uuid.New().String()[:8]
+	return &OrgTokenSigner{priv: priv, pub: pub, kid: kid}, nil
+}
+
+// LoadOrCreateOrgTokenSigner loads the signing key from the database, or
+// generates a new one and persists it. Keys survive restarts so issued
+// JWTs remain valid.
+func LoadOrCreateOrgTokenSigner(db *sql.DB) (*OrgTokenSigner, error) {
+	var kid string
+	var seed, pubBytes []byte
+
+	err := db.QueryRow(`SELECT kid, priv_seed, pub_key FROM demo.signing_keys
+		ORDER BY created_at DESC LIMIT 1`).Scan(&kid, &seed, &pubBytes)
+	if err == nil && len(seed) == ed25519.SeedSize && len(pubBytes) == ed25519.PublicKeySize {
+		priv := ed25519.NewKeyFromSeed(seed)
+		pub := ed25519.PublicKey(pubBytes)
+		return &OrgTokenSigner{priv: priv, pub: pub, kid: kid}, nil
+	}
+
+	// Generate new keypair and persist.
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	kid = uuid.New().String()[:8]
+	_, err = db.Exec(`INSERT INTO demo.signing_keys (kid, priv_seed, pub_key) VALUES ($1, $2, $3)`,
+		kid, priv.Seed(), []byte(pub))
+	if err != nil {
+		return nil, fmt.Errorf("persist signing key: %w", err)
+	}
 	return &OrgTokenSigner{priv: priv, pub: pub, kid: kid}, nil
 }
 

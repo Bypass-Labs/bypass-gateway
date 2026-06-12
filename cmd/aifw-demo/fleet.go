@@ -1,12 +1,19 @@
-// fleet.go — in-memory device registry + usage store for admin fleet visibility.
+// fleet.go — device registry + usage store for admin fleet visibility.
+// Devices are persisted in PostgreSQL when available; usage events stay
+// in an in-memory ring buffer (ephemeral telemetry).
 package main
 
 import (
+	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/aifw/aifw/internal/audit"
+	"github.com/google/uuid"
 )
 
 // FleetDevice represents an enrolled client device.
@@ -53,10 +60,12 @@ type UsageEvent struct {
 	MatchedRules []string  `json:"matched_rules,omitempty"`
 }
 
-// FleetStore is a thread-safe in-memory store for fleet devices and usage.
+// FleetStore stores fleet devices (PG or in-memory) and usage events (always in-memory).
 type FleetStore struct {
+	db *sql.DB // nil = in-memory mode
+
 	mu      sync.RWMutex
-	devices map[string]*FleetDevice // deviceID → device
+	devices map[string]*FleetDevice // in-memory fallback
 	events  []UsageEvent            // ring buffer, newest last
 }
 
@@ -68,12 +77,76 @@ func NewFleetStore() *FleetStore {
 	}
 }
 
-// RecordUsage ingests a usage event and updates device metadata.
-func (fs *FleetStore) RecordUsage(ev UsageEvent) {
+// NewPGFleetStore creates a PostgreSQL-backed fleet store. Devices are persisted;
+// usage events remain in the in-memory ring buffer.
+func NewPGFleetStore(db *sql.DB) *FleetStore {
+	return &FleetStore{db: db}
+}
+
+// RegisterDevice upserts a device record. Used during enrollment.
+func (fs *FleetStore) RegisterDevice(dev *FleetDevice) {
+	if fs.db != nil {
+		fs.registerDevicePG(dev)
+		return
+	}
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
+	if existing, ok := fs.devices[dev.DeviceID]; ok {
+		existing.LastSeenAt = dev.LastSeenAt
+		existing.OS = dev.OS
+		existing.OSVersion = dev.OSVersion
+	} else {
+		fs.devices[dev.DeviceID] = dev
+	}
+}
 
-	// Upsert device.
+func (fs *FleetStore) registerDevicePG(dev *FleetDevice) {
+	_, _ = fs.db.Exec(`
+		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		ON CONFLICT (device_id) DO UPDATE SET
+			last_seen_at = EXCLUDED.last_seen_at,
+			os = EXCLUDED.os,
+			os_version = EXCLUDED.os_version`,
+		dev.DeviceID, dev.Hostname, dev.OS, dev.OSVersion, dev.Username, dev.Email,
+		dev.TenantID, dev.AppID, dev.EnrolledAt, dev.LastSeenAt)
+}
+
+// RecordUsage ingests a usage event and updates device metadata.
+func (fs *FleetStore) RecordUsage(ev UsageEvent) {
+	if fs.db != nil {
+		fs.recordUsagePG(ev)
+	} else {
+		fs.recordUsageMem(ev)
+	}
+
+	// Events always go to the in-memory ring buffer.
+	fs.mu.Lock()
+	if len(fs.events) >= maxFleetEvents {
+		fs.events = fs.events[1:]
+	}
+	fs.events = append(fs.events, ev)
+	fs.mu.Unlock()
+}
+
+func (fs *FleetStore) recordUsagePG(ev UsageEvent) {
+	_, _ = fs.db.Exec(`
+		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in, total_tokens_out)
+		VALUES ($1, $2, '', '', $3, $3, $4, '', $5, $5, 1, $6, $7)
+		ON CONFLICT (device_id) DO UPDATE SET
+			last_seen_at = $5,
+			total_requests = demo.fleet_devices.total_requests + 1,
+			total_tokens_in = demo.fleet_devices.total_tokens_in + $6,
+			total_tokens_out = demo.fleet_devices.total_tokens_out + $7,
+			hostname = CASE WHEN $2 != '' THEN $2 ELSE demo.fleet_devices.hostname END,
+			username = CASE WHEN $3 != '' THEN $3 ELSE demo.fleet_devices.username END,
+			email = CASE WHEN $3 != '' THEN $3 ELSE demo.fleet_devices.email END`,
+		ev.DeviceID, ev.Hostname, ev.Username, ev.TenantID, ev.Timestamp, ev.InputTokens, ev.OutputTokens)
+}
+
+func (fs *FleetStore) recordUsageMem(ev UsageEvent) {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
 	dev, ok := fs.devices[ev.DeviceID]
 	if !ok {
 		dev = &FleetDevice{
@@ -97,16 +170,13 @@ func (fs *FleetStore) RecordUsage(ev UsageEvent) {
 		dev.Username = ev.Username
 		dev.Email = ev.Username
 	}
-
-	// Append event to ring buffer.
-	if len(fs.events) >= maxFleetEvents {
-		fs.events = fs.events[1:]
-	}
-	fs.events = append(fs.events, ev)
 }
 
 // Devices returns all devices for a tenant, sorted by last_seen descending.
 func (fs *FleetStore) Devices(tenantID string) []FleetDevice {
+	if fs.db != nil {
+		return fs.devicesPG(tenantID)
+	}
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
 	var out []FleetDevice
@@ -121,12 +191,89 @@ func (fs *FleetStore) Devices(tenantID string) []FleetDevice {
 	return out
 }
 
+func (fs *FleetStore) devicesPG(tenantID string) []FleetDevice {
+	var rows *sql.Rows
+	var err error
+	if tenantID == "" {
+		rows, err = fs.db.Query(`SELECT device_id, hostname, os, os_version, username, email,
+			tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in,
+			total_tokens_out, COALESCE(version, ''), COALESCE(role, '')
+			FROM demo.fleet_devices ORDER BY last_seen_at DESC`)
+	} else {
+		rows, err = fs.db.Query(`SELECT device_id, hostname, os, os_version, username, email,
+			tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in,
+			total_tokens_out, COALESCE(version, ''), COALESCE(role, '')
+			FROM demo.fleet_devices WHERE tenant_id = $1 ORDER BY last_seen_at DESC`, tenantID)
+	}
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []FleetDevice
+	for rows.Next() {
+		var d FleetDevice
+		if err := rows.Scan(&d.DeviceID, &d.Hostname, &d.OS, &d.OSVersion, &d.Username, &d.Email,
+			&d.TenantID, &d.AppID, &d.EnrolledAt, &d.LastSeenAt, &d.TotalRequests, &d.TotalTokensIn,
+			&d.TotalTokensOut, &d.Version, &d.Role); err != nil {
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// SetDeviceVersion updates the version field on a device.
+func (fs *FleetStore) SetDeviceVersion(deviceID, version string) {
+	if fs.db != nil {
+		_, _ = fs.db.Exec(`UPDATE demo.fleet_devices SET version = $1 WHERE device_id = $2`, version, deviceID)
+		return
+	}
+	fs.mu.Lock()
+	if dev, ok := fs.devices[deviceID]; ok {
+		dev.Version = version
+	}
+	fs.mu.Unlock()
+}
+
+// SetDeviceRole updates the role field on a device.
+func (fs *FleetStore) SetDeviceRole(deviceID, role string) bool {
+	if fs.db != nil {
+		res, err := fs.db.Exec(`UPDATE demo.fleet_devices SET role = $1 WHERE device_id = $2`, role, deviceID)
+		if err != nil {
+			return false
+		}
+		n, _ := res.RowsAffected()
+		return n > 0
+	}
+	fs.mu.Lock()
+	dev, ok := fs.devices[deviceID]
+	if ok {
+		dev.Role = role
+	}
+	fs.mu.Unlock()
+	return ok
+}
+
+// GetDeviceRole returns the assigned enforcement role for a device, or "".
+func (fs *FleetStore) GetDeviceRole(deviceID string) string {
+	if fs.db != nil {
+		var role sql.NullString
+		_ = fs.db.QueryRow(`SELECT role FROM demo.fleet_devices WHERE device_id = $1`, deviceID).Scan(&role)
+		return role.String
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+	if dev, ok := fs.devices[deviceID]; ok {
+		return dev.Role
+	}
+	return ""
+}
+
 // RecentActivity returns the most recent n events for a tenant.
 func (fs *FleetStore) RecentActivity(tenantID string, n int) []UsageEvent {
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
 	var out []UsageEvent
-	// Walk backwards for newest first.
 	for i := len(fs.events) - 1; i >= 0 && len(out) < n; i-- {
 		ev := fs.events[i]
 		if tenantID == "" || ev.TenantID == tenantID {
@@ -186,11 +333,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 
 	// Update device version if provided.
 	if req.Version != "" {
-		s.rt.fleetStore.mu.Lock()
-		if dev, ok := s.rt.fleetStore.devices[req.DeviceID]; ok {
-			dev.Version = req.Version
-		}
-		s.rt.fleetStore.mu.Unlock()
+		s.rt.fleetStore.SetDeviceVersion(req.DeviceID, req.Version)
 	}
 
 	ev := UsageEvent{
@@ -217,7 +360,61 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.rt.fleetStore.RecordUsage(ev)
+
+	// Bridge: write audit record so the dashboard works for provisioned tenants.
+	if s.rt.auditWriter != nil {
+		s.writeUsageAuditRecord(ev, rec)
+	}
+
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// writeUsageAuditRecord bridges client usage events into the audit store so
+// the dashboard works for provisioned tenants (stats, decisions, etc.).
+func (s *demoServer) writeUsageAuditRecord(ev UsageEvent, rec *OrgRecord) {
+	verdict := ev.Verdict
+	if verdict == "" {
+		verdict = "allow"
+	}
+	reasonCode := "client_reported"
+	if ev.Detection != "" {
+		reasonCode = ev.Detection
+	}
+
+	// HMAC the identity for privacy (same approach as real audit records).
+	identHMAC := sha256.Sum256([]byte(ev.Username + "@" + rec.TenantID))
+
+	model := ev.Model
+	if model == "" {
+		model = ev.Provider
+	}
+
+	ar := &audit.Record{
+		ID:                    uuid.New().String(),
+		Ts:                    ev.Timestamp,
+		Tenant:                rec.TenantID,
+		IdentityHMAC:          identHMAC[:],
+		AuthMethod:            "app_id",
+		Role:                  "default",
+		PolicyVersion:         "client",
+		CatalogVersion:        "client",
+		Model:                 model,
+		ToolsRequested:        []string{},
+		ToolsStripped:         []string{},
+		ToolCallsEmitted:      []audit.ToolCallEntry{},
+		DetectionVerdict:      verdict,
+		DetectionRulesMatched: ev.MatchedRules,
+		Verdict:               verdict,
+		VerdictSource:         "client",
+		VerdictReasonCode:     reasonCode,
+		LatencyMs:             int(ev.DurationMs),
+	}
+	s.rt.auditWriter.Write(ar)
+
+	// Also push to the SSE feed if available.
+	if s.rt.auditFeed != nil {
+		s.rt.auditFeed.Notify(*ar)
+	}
 }
 
 // handleAdminDevices returns the list of enrolled devices.
@@ -276,13 +473,7 @@ func (s *demoServer) handleAdminDeviceRole(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, 400, map[string]string{"error": "device_id required"})
 		return
 	}
-	s.rt.fleetStore.mu.Lock()
-	dev, ok := s.rt.fleetStore.devices[req.DeviceID]
-	if ok {
-		dev.Role = req.Role
-	}
-	s.rt.fleetStore.mu.Unlock()
-	if !ok {
+	if !s.rt.fleetStore.SetDeviceRole(req.DeviceID, req.Role) {
 		writeJSON(w, 404, map[string]string{"error": "device not found"})
 		return
 	}

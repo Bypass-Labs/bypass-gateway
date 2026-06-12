@@ -417,9 +417,46 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	}
 
 	// Org provisioning — token signer + registries.
-	orgSigner, err := NewOrgTokenSigner()
-	if err != nil {
-		return nil, fmt.Errorf("org token signer: %w", err)
+	// When DB is available, use PG-backed stores that survive restarts.
+	// Otherwise fall back to in-memory stores.
+	var (
+		orgRegistry  *OrgRegistry
+		orgSigner    *OrgTokenSigner
+		refreshStore *RefreshStore
+		fleetStore   *FleetStore
+	)
+	if ddb != nil {
+		orgRegistry = NewPGOrgRegistry(ddb.db)
+		orgSigner, err = LoadOrCreateOrgTokenSigner(ddb.db)
+		if err != nil {
+			return nil, fmt.Errorf("org token signer: %w", err)
+		}
+		refreshStore = NewPGRefreshStore(ddb.db)
+		fleetStore = NewPGFleetStore(ddb.db)
+
+		// Reload provisioned orgs into the tenant store so they are
+		// available immediately after restart (identity resolution, etc.).
+		orgs, listErr := orgRegistry.ListAll()
+		if listErr != nil {
+			logger.Warn("org reload failed", "err", listErr)
+		}
+		for _, rec := range orgs {
+			t := buildTenantFromOrgRecord(rec)
+			if uErr := tStore.Upsert(t); uErr != nil {
+				logger.Warn("org reload upsert", "tenant", rec.TenantID, "err", uErr)
+			}
+		}
+		if len(orgs) > 0 {
+			logger.Info("org_registry_reloaded", "count", len(orgs))
+		}
+	} else {
+		orgSigner, err = NewOrgTokenSigner()
+		if err != nil {
+			return nil, fmt.Errorf("org token signer: %w", err)
+		}
+		orgRegistry = NewOrgRegistry()
+		refreshStore = NewRefreshStore()
+		fleetStore = NewFleetStore()
 	}
 
 	return &demoRuntime{
@@ -445,10 +482,10 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		gdprHandler:  gdprH,
 		setupMgr:     setupMgr,
 		setupHandler: setupHandler,
-		orgRegistry:  NewOrgRegistry("orgs.json"),
+		orgRegistry:  orgRegistry,
 		orgSigner:    orgSigner,
-		refreshStore: NewRefreshStore(),
-		fleetStore:   NewFleetStore(),
+		refreshStore: refreshStore,
+		fleetStore:   fleetStore,
 	}, nil
 }
 
