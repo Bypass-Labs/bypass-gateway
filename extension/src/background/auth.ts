@@ -26,13 +26,16 @@ export async function enroll(gatewayURL: string, appID: string): Promise<EnrollR
       },
     }),
   });
-  if (!resp.ok) throw new Error(`enroll failed: ${resp.status}`);
+  if (!resp.ok) {
+    const body = await resp.text().catch(() => '');
+    throw new Error(`enroll failed: ${resp.status} ${body}`);
+  }
   const data = await resp.json();
-  // Persist tokens in session storage (cleared on browser restart).
+  // Server returns auth_token/project_id — map to our field names.
   await chrome.storage.session.set({
-    access_token: data.access_token,
+    access_token: data.auth_token,
     refresh_token: data.refresh_token,
-    tenant_id: data.tenant_id,
+    tenant_id: data.project_id,
     app_id: appID,
   });
   await chrome.storage.local.set({ gateway_url: gatewayURL });
@@ -46,21 +49,22 @@ export async function getAccessToken(): Promise<string | null> {
 
 export async function refreshToken(): Promise<string> {
   const gw = await getGatewayURL();
-  const { refresh_token } = await chrome.storage.session.get('refresh_token');
+  const { refresh_token, app_id } = await chrome.storage.session.get(['refresh_token', 'app_id']);
   if (!gw || !refresh_token) throw new Error('not enrolled');
 
   const resp = await fetch(`${gw}${API_PATHS.REFRESH}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refresh_token }),
+    body: JSON.stringify({ app_id, refresh_token }),
   });
   if (!resp.ok) throw new Error(`refresh failed: ${resp.status}`);
   const data = await resp.json();
+  // Server returns auth_token — map to our field name.
   await chrome.storage.session.set({
-    access_token: data.access_token,
+    access_token: data.auth_token,
     refresh_token: data.refresh_token,
   });
-  return data.access_token;
+  return data.auth_token;
 }
 
 export async function isEnrolled(): Promise<boolean> {

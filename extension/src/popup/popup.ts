@@ -51,10 +51,11 @@ $('btn-enroll').addEventListener('click', async () => {
     }
 
     const data = await resp.json();
+    // Server returns auth_token/project_id — map to our field names.
     await chrome.storage.session.set({
-      access_token: data.access_token,
+      access_token: data.auth_token,
       refresh_token: data.refresh_token,
-      tenant_id: data.tenant_id,
+      tenant_id: data.project_id,
       app_id: appID,
     });
     await chrome.storage.local.set({ gateway_url: gwURL });
