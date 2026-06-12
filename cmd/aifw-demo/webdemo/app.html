@@ -763,7 +763,7 @@ import {
   runScenario, resetDemo, getUpstreamMode, setUpstreamMode,
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
   aiSuggest, getOPAPolicy, TENANT
-} from '/static/api.js';
+} from '/static/api.js?v=2';
 
 const isRealOrg = TENANT !== 'meridian';
 const orgDisplayName = isRealOrg ? TENANT.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Meridian Bank';

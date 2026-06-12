@@ -2,7 +2,7 @@
 // re-binds CTAs (lens switch, drawer open, external link).
 
 import { TEMPLATES } from './rail-templates.js';
-import { TENANT } from './api.js';
+import { TENANT } from './api.js?v=2';
 
 export function mountRail(containerEl, currentLens, callbacks) {
   // callbacks: { onLensChange(lens), onDrawerOpen(name), onExternal(name) }
