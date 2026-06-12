@@ -1,7 +1,7 @@
 // api.js — thin fetch wrapper for all WCF demo backend endpoints.
 // Imported as an ES module by index.html, onboarding.html, and app.html.
 
-export const TENANT = 'meridian';
+export const TENANT = new URLSearchParams(window.location.search).get('tenant') || 'meridian';
 
 function daysAgo(n) {
   const d = new Date();

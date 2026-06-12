@@ -2,6 +2,7 @@
 // re-binds CTAs (lens switch, drawer open, external link).
 
 import { TEMPLATES } from './rail-templates.js';
+import { TENANT } from './api.js';
 
 export function mountRail(containerEl, currentLens, callbacks) {
   // callbacks: { onLensChange(lens), onDrawerOpen(name), onExternal(name) }
@@ -35,7 +36,7 @@ export function mountRail(containerEl, currentLens, callbacks) {
     try {
       const today = new Date().toISOString().split('T')[0] + 'T00:00:00Z';
       const now = new Date().toISOString();
-      const r = await fetch(`/api/dashboard/stats?tenant=meridian&from=${today}&to=${now}`);
+      const r = await fetch(`/api/dashboard/stats?tenant=${TENANT}&from=${today}&to=${now}`);
       const d = await r.json();
       el.textContent = (d.top_block_reasons?.find(x => x.code === 'content_blocked')?.count) ?? d.attack_attempts ?? 0;
     } catch (_) { el.textContent = '—'; }
@@ -45,7 +46,7 @@ export function mountRail(containerEl, currentLens, callbacks) {
     const el = containerEl.querySelector('#comp-chain');
     if (!el) return;
     try {
-      const r = await fetch('/api/dashboard/chain/status?tenant=meridian');
+      const r = await fetch(`/api/dashboard/chain/status?tenant=${TENANT}`);
       const d = await r.json();
       el.textContent = `Merkle root anchored · ${d.records_total ?? 0} records · last verified ${(d.last_verified_at || 'now').slice(11,16)} UTC`;
     } catch (_) { el.textContent = 'chain status unavailable'; }
@@ -57,7 +58,7 @@ export function mountRail(containerEl, currentLens, callbacks) {
     try {
       const today = new Date().toISOString().split('T')[0] + 'T00:00:00Z';
       const now = new Date().toISOString();
-      const r = await fetch(`/api/dashboard/decisions?tenant=meridian&from=${today}&to=${now}&page=1&size=5&verdict=block`);
+      const r = await fetch(`/api/dashboard/decisions?tenant=${TENANT}&from=${today}&to=${now}&page=1&size=5&verdict=block`);
       const d = await r.json();
       el.innerHTML = (d.records || []).slice(0,5).map(rec => `
         <div class="feed-item"><span class="feed-time">${(rec.ts||'').slice(11,16)}</span><span class="feed-tag block">${rec.verdict_reason_code}</span></div>
