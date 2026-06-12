@@ -101,17 +101,18 @@ h2.sec-t em{font-style:normal}
 /* ---------- nav ---------- */
 nav{
   position:fixed;top:0;left:0;right:0;z-index:50;
-  background:rgba(255,255,255,.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border-bottom:1px solid var(--line-soft);
 }
-.nav-in{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:28px;padding:13px clamp(20px,5vw,72px)}
-.logo{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;font-size:16px;letter-spacing:-.01em}
-.logo .mark{width:26px;height:26px;flex:none}
-.nav-links{display:flex;gap:24px;font-size:13.5px;font-weight:500;color:var(--muted)}
-.nav-links a{transition:color .2s}
-.nav-links a:hover{color:var(--text)}
-.nav-cta{margin-left:auto;display:flex;align-items:center;gap:10px}
-.nav-cta .btn{padding:8px 16px;font-size:13.5px;white-space:nowrap}
+.nav-in{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:10px clamp(20px,5vw,72px)}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;font-size:15.5px;letter-spacing:-.01em;margin-right:20px}
+.logo .mark{width:28px;height:28px;flex:none;border-radius:8px;background:var(--accent);padding:6px;box-shadow:0 0 12px rgba(47,111,237,.25)}
+.nav-links{display:flex;gap:4px;font-size:13.5px;font-weight:500;color:var(--muted)}
+.nav-links a{padding:6px 12px;border-radius:7px;transition:color .15s,background .15s}
+.nav-links a:hover{color:var(--text);background:var(--bg-alt)}
+.nav-links a.act{color:var(--text);font-weight:600}
+.nav-cta{margin-left:auto;display:flex;align-items:center;gap:8px}
+.nav-cta .btn{padding:7px 14px;font-size:13px;white-space:nowrap}
 @media (max-width:560px){.nav-cta .btn-ghost{display:none}}
 .lang{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:7px;padding:2px}
 .lang button{font-size:11px;padding:3px 8px;border-radius:5px;cursor:pointer;color:var(--faint);border:none;background:transparent;font-family:inherit;font-weight:500;transition:all .15s}
@@ -197,10 +198,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
 <nav>
   <div class="nav-in">
     <a class="logo" href="/" aria-label="WebCook Gateway home">
-      <svg class="mark" viewBox="0 0 26 26" fill="none" aria-hidden="true">
-        <rect x="3" y="3" width="20" height="20" rx="6" stroke="#2F6FED" stroke-width="1.6"/>
-        <path d="M8 13.2 L11.4 16.6 L18 9.6" stroke="#149055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+      <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
       WebCook<span style="color:var(--faint);font-weight:500">&nbsp;Gateway</span>
     </a>
     <div class="nav-links">
@@ -324,10 +322,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
   <div class="ft-in">
     <div>
       <a class="logo" href="/">
-        <svg class="mark" viewBox="0 0 26 26" fill="none" aria-hidden="true">
-          <rect x="3" y="3" width="20" height="20" rx="6" stroke="#2F6FED" stroke-width="1.6"/>
-          <path d="M8 13.2 L11.4 16.6 L18 9.6" stroke="#149055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
         WebCook<span style="color:var(--faint);font-weight:500">&nbsp;Gateway</span>
       </a>
       <p data-i18n="foot.tagline">AI security gateway for workforce, consumer, and agentic workloads.</p>
