@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"time"
 
@@ -34,18 +35,27 @@ type OrgRecord struct {
 }
 
 // OrgRegistry is a thread-safe in-memory registry of provisioned orgs.
+// When a persistence file is set, writes are flushed to disk so records
+// survive server restarts.
 type OrgRegistry struct {
 	mu       sync.RWMutex
 	byAppID  map[string]*OrgRecord
 	byTenant map[string]*OrgRecord
+	filePath string // optional JSON file for persistence
 }
 
 // NewOrgRegistry creates a new empty registry.
-func NewOrgRegistry() *OrgRegistry {
-	return &OrgRegistry{
+// If filePath is non-empty, existing records are loaded from disk.
+func NewOrgRegistry(filePath string) *OrgRegistry {
+	r := &OrgRegistry{
 		byAppID:  make(map[string]*OrgRecord),
 		byTenant: make(map[string]*OrgRecord),
+		filePath: filePath,
 	}
+	if filePath != "" {
+		r.loadFromFile()
+	}
+	return r
 }
 
 // Create adds or replaces an org record for the given tenant.
@@ -59,7 +69,38 @@ func (r *OrgRegistry) Create(rec *OrgRecord) error {
 	}
 	r.byAppID[rec.AppID] = rec
 	r.byTenant[rec.TenantID] = rec
+	r.saveToFile()
 	return nil
+}
+
+func (r *OrgRegistry) loadFromFile() {
+	data, err := os.ReadFile(r.filePath)
+	if err != nil {
+		return // file doesn't exist yet — that's fine
+	}
+	var records []*OrgRecord
+	if err := json.Unmarshal(data, &records); err != nil {
+		return
+	}
+	for _, rec := range records {
+		r.byAppID[rec.AppID] = rec
+		r.byTenant[rec.TenantID] = rec
+	}
+}
+
+func (r *OrgRegistry) saveToFile() {
+	if r.filePath == "" {
+		return
+	}
+	records := make([]*OrgRecord, 0, len(r.byTenant))
+	for _, rec := range r.byTenant {
+		records = append(records, rec)
+	}
+	data, err := json.MarshalIndent(records, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(r.filePath, data, 0600)
 }
 
 // GetByAppID looks up an org by its App ID.

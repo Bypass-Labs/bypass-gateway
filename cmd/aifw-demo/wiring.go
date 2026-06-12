@@ -445,7 +445,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		gdprHandler:  gdprH,
 		setupMgr:     setupMgr,
 		setupHandler: setupHandler,
-		orgRegistry:  NewOrgRegistry(),
+		orgRegistry:  NewOrgRegistry("orgs.json"),
 		orgSigner:    orgSigner,
 		refreshStore: NewRefreshStore(),
 		fleetStore:   NewFleetStore(),
