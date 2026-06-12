@@ -48,12 +48,14 @@ func NewOrgRegistry() *OrgRegistry {
 	}
 }
 
-// Create adds a new org record. Returns error if tenant already exists.
+// Create adds or replaces an org record for the given tenant.
+// If the tenant already exists, the old App ID mapping is removed
+// and the new record takes over (upsert semantics).
 func (r *OrgRegistry) Create(rec *OrgRecord) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, exists := r.byTenant[rec.TenantID]; exists {
-		return fmt.Errorf("org already exists for tenant %q", rec.TenantID)
+	if old, exists := r.byTenant[rec.TenantID]; exists {
+		delete(r.byAppID, old.AppID) // remove stale App ID mapping
 	}
 	r.byAppID[rec.AppID] = rec
 	r.byTenant[rec.TenantID] = rec

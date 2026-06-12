@@ -508,11 +508,6 @@
     .ob-title { font-size: 15px; }
   }
 
-  /* Mode banner */
-  .ob-mode-banner { display: flex; align-items: center; gap: 8px; padding: 7px 16px; font-size: 12px; font-weight: 500; border-bottom: 0.5px solid var(--border); }
-  .ob-mode-banner.demo { background: var(--info-bg); color: var(--info-fg); }
-  .ob-mode-banner.prod { background: var(--warning-bg); color: var(--warning-fg); }
-  .ob-mode-banner svg { width: 13px; height: 13px; flex-shrink: 0; }
 
   /* Field validation errors */
   .ob-field-err input, .ob-field-err select { border-color: var(--danger-fg) !important; box-shadow: 0 0 0 2px rgba(121,31,31,0.12); }
@@ -536,7 +531,6 @@
         <a class="ob-exit" href="/" id="exitLink">Exit setup</a>
       </div>
 
-      <div id="obModeBanner" style="display:none"></div>
       <div class="ob-stepper" id="obStepper"></div>
       <div class="ob-body" id="obBody"></div>
 
@@ -786,6 +780,8 @@ const T = {
     's2r.downloadBtn':'Download',
     's2r.comingSoon':'Coming soon',
     's2r.step2':'Copy your enrollment credentials',
+    's2r.step2post':'Connect your client after setup',
+    's2r.credNote':'Your Tenant URL and App ID will be generated when you finish this setup. You can download the client now and connect it afterward.',
     's2r.tenantUrl':'Tenant URL',
     's2r.appId':'App ID',
     's2r.step3':'Open WCF Dashboard (localhost:8401) after install',
@@ -1009,6 +1005,8 @@ const T = {
     's2r.downloadBtn':'Скачать',
     's2r.comingSoon':'Скоро',
     's2r.step2':'Скопируйте учётные данные для подключения',
+    's2r.step2post':'Подключите клиент после настройки',
+    's2r.credNote':'URL тенанта и App ID будут сгенерированы после завершения настройки. Скачайте клиент сейчас и подключите его после.',
     's2r.tenantUrl':'URL тенанта',
     's2r.appId':'App ID',
     's2r.step3':'Откройте панель WCF (localhost:8401) после установки',
@@ -1060,19 +1058,6 @@ if (!isDemo) {
   }
 }
 
-function initModeBanner() {
-  const el = document.getElementById('obModeBanner');
-  if (!el) return;
-  if (isDemo) {
-    el.className = 'ob-mode-banner demo';
-    el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>SANDBOX — Sample Data &nbsp;·&nbsp; All employees and scenarios are fake. Nothing here is real.`;
-    el.style.display = 'flex';
-  } else {
-    el.className = 'ob-mode-banner prod';
-    el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>PRODUCTION SETUP &nbsp;·&nbsp; Real org, real API keys, zero mocked data.`;
-    el.style.display = 'flex';
-  }
-}
 
 function t(k, vars={}) {
   let s = (T[lang]||T.en)[k] || (T.en[k]) || k;
@@ -1334,7 +1319,7 @@ const defaultPolicyRego = `package wcf.policies.default\n\nimport future.keyword
 const state = {
   accountType: 'single', // 'single' | 'org'
   ssoProvider: '',       // '' | 'okta' | 'entra' | 'google' | 'generic'
-  orgName: '', email: '',
+  orgName: '', email: localStorage.getItem('wcf-auth-email') || '',
   industry: '', size: '', compliance: [],
   useCases: [],          // 'workforce' | 'consumer' | 'agentic'
   enforcementMode: 'blocklist', // 'monitor' | 'blocklist' | 'allowlist'
@@ -1451,7 +1436,13 @@ document.getElementById('obNext').onclick = async () => {
     if (state.setupConversationId && state.setupConversationId !== 'demo') {
       try { await applySetup(state.setupConversationId); } catch(_) { /* best-effort */ }
     }
-    const tenantSlug = (state.orgName || '').replace(/\s+/g, '-').toLowerCase() || 'new';
+    // Build a unique tenant slug from org name or email.
+    let tenantSlug = (state.orgName || '').replace(/\s+/g, '-').toLowerCase();
+    if (!tenantSlug) {
+      // For single-user accounts, derive slug from email (before @) + random suffix.
+      const emailLocal = (state.email || '').split('@')[0].replace(/[^a-z0-9]/gi, '-').toLowerCase();
+      tenantSlug = (emailLocal || 'user') + '-' + Math.random().toString(36).slice(2, 8);
+    }
 
     // In production mode: always provision to get App ID + Tenant URL.
     // SSO is optional — admin can link an IdP later from settings.
@@ -1486,9 +1477,22 @@ document.getElementById('obNext').onclick = async () => {
     try {
       if (state.mode === 'scripted') {
         await setUpstreamMode('scripted');
-      } else if (!state.modeKeyValid && (state.mode === 'live' || state.mode === 'openai')) {
-        // key not validated yet — still persist the mode choice
-        await setUpstreamMode(state.mode);
+      } else if (!state.modeKeyValid) {
+        // Key not validated via button — grab from input and persist with key
+        const keyEl = document.getElementById('modeApiKey');
+        const baseEl = document.getElementById('modeBaseURL');
+        const modelEl = document.getElementById('modeModel');
+        const key = keyEl ? keyEl.value.trim() : state.modeApiKey;
+        const baseURL = baseEl ? baseEl.value.trim() : state.modeBaseURL;
+        const model = modelEl ? modelEl.value.trim() : state.modeModel;
+        if (key) {
+          state.modeApiKey = key;
+          state.modeBaseURL = baseURL;
+          state.modeModel = model;
+          await setUpstreamModeWithKey(state.mode, key, baseURL || undefined, model || undefined);
+        } else {
+          await setUpstreamMode(state.mode);
+        }
       }
       // modes with validated keys are already persisted in validateModeKey
     } catch(_) {}
@@ -1895,11 +1899,10 @@ function renderInstallDemo() {
   `;
 }
 
-// Real-mode install step: download WCF client + enrollment credentials
+// Real-mode install step: download WCF client (credentials shown after provisioning)
 function renderInstallReal() {
   const installStepNum = steps().indexOf('install') + 1;
   const tenantUrl = location.origin;
-  const appId = state.tenantSlug || 'acme-fintech';
   const clientConnected = state.clientConnected || false;
   const connColor = clientConnected ? '#1D9E75' : '#888';
 
@@ -2002,50 +2005,17 @@ function renderInstallReal() {
       </div>
     </div>
 
-    <!-- Step 2: Enrollment credentials -->
+    <!-- Step 2: Note about enrollment credentials -->
     <div style="margin:20px 0 0;">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
         <span style="background:var(--info-bg);color:var(--info-fg);width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;flex-shrink:0;">2</span>
-        <span style="font-weight:600;">${t('s2r.step2')}</span>
+        <span style="font-weight:600;">${t('s2r.step2post')}</span>
       </div>
-      <div style="display:grid;gap:10px;">
-        <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--surface-2);border-radius:var(--radius-md);font-family:var(--font-mono);font-size:12px;">
-          <span style="color:var(--text-3);min-width:80px;">${t('s2r.tenantUrl')}</span>
-          <code id="enrollTenantUrl" style="flex:1;word-break:break-all;">${escHtml(tenantUrl)}</code>
-          <button class="ob-copy" onclick="copyField(this,'enrollTenantUrl')" style="position:static;font-size:11px;">${t('s2.copy')}</button>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--surface-2);border-radius:var(--radius-md);font-family:var(--font-mono);font-size:12px;">
-          <span style="color:var(--text-3);min-width:80px;">${t('s2r.appId')}</span>
-          <code id="enrollAppId" style="flex:1;word-break:break-all;">${escHtml(appId)}</code>
-          <button class="ob-copy" onclick="copyField(this,'enrollAppId')" style="position:static;font-size:11px;">${t('s2.copy')}</button>
-        </div>
+      <div style="padding:12px 16px;background:var(--info-bg);border-radius:var(--radius-md);font-size:13px;color:var(--info-fg);line-height:1.5;">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="vertical-align:-2px;margin-right:6px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        ${t('s2r.credNote')}
       </div>
     </div>
-
-    <!-- Step 3-5: Instructions -->
-    <div style="margin:20px 0 0;">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-        <span style="background:var(--info-bg);color:var(--info-fg);width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;flex-shrink:0;">3</span>
-        <span style="font-weight:600;">${t('s2r.step3')}</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-        <span style="background:var(--info-bg);color:var(--info-fg);width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;flex-shrink:0;">4</span>
-        <span style="font-weight:600;">${t('s2r.step4')}</span>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-        <span style="background:var(--info-bg);color:var(--info-fg);width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;flex-shrink:0;">5</span>
-        <span style="font-weight:600;">${t('s2r.step5')}</span>
-      </div>
-    </div>
-
-    <!-- Mass deployment -->
-    <details style="margin:20px 0 0;border:0.5px solid var(--border);border-radius:var(--radius-md);padding:0;">
-      <summary style="padding:10px 14px;cursor:pointer;font-size:13px;font-weight:600;color:var(--text-2);">${t('s2r.massDeploy')}</summary>
-      <div style="padding:4px 14px 14px;">
-        <div class="ob-code" id="msiDeployCode">msiexec /i wcf-client.msi /qn TENANT_URL=${escHtml(tenantUrl)} APP_ID=${escHtml(appId)}<button class="ob-copy" onclick="copyCode(this, 'msiDeployCode')" style="font-size:11px;">${t('s2.copy')}</button></div>
-        <p style="margin:8px 0 0;font-size:12px;color:var(--text-3);">${t('s2r.massDeployHint')}</p>
-      </div>
-    </details>
 
     <!-- Status + actions -->
     <div class="ob-status" id="clientStatus">
@@ -3357,7 +3327,6 @@ document.getElementById('cpInput').placeholder = t('claude.ph');
 document.getElementById('cpSend').textContent = t('claude.send');
 document.getElementById('fabLabel').textContent = t('claude.fab');
 
-initModeBanner();
 render();
 </script>
 </body>

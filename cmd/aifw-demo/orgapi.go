@@ -2,6 +2,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -101,8 +102,9 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Create org record with new App ID.
-	appID := uuid.New().String()
+	// Create org record with a cryptographically strong App ID.
+	// Format: wcf_ prefix + 40 chars of base62 (≈238 bits of entropy).
+	appID := generateAppID()
 	rec := &OrgRecord{
 		TenantID:    slug,
 		AppID:       appID,
@@ -113,7 +115,8 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		CreatedAt:   time.Now(),
 	}
 	if err := s.rt.orgRegistry.Create(rec); err != nil {
-		writeJSON(w, 409, map[string]string{"error": err.Error()})
+		s.rt.logger.Error("org provision: registry create", "err", err)
+		writeJSON(w, 500, map[string]string{"error": "failed to register org"})
 		return
 	}
 
@@ -393,6 +396,22 @@ func (s *demoServer) handleOrgJWKS(w http.ResponseWriter, r *http.Request) {
 }
 
 // --- helpers ---
+
+// generateAppID returns a cryptographically strong App ID like:
+// wcf_aB3kX9mQw2pR7vLzN4dF8hYjU6tG1cE5sI0oK
+func generateAppID() string {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	const length = 40
+	b := make([]byte, length)
+	if _, err := rand.Read(b); err != nil {
+		// Fallback to uuid if crypto/rand fails (should never happen).
+		return "wcf_" + uuid.New().String() + uuid.New().String()
+	}
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return "wcf_" + string(b)
+}
 
 func sanitizeSlug(raw string) string {
 	raw = strings.TrimSpace(raw)
