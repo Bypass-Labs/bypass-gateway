@@ -1,7 +1,7 @@
 // interceptor.ts — intercept submit/paste/drop on AI input elements.
 
 import type { CheckVerdictResponse } from '../shared/types.js';
-import { showOverlay, hideOverlay } from './overlay.js';
+import { showOverlay } from './overlay.js';
 
 export function interceptElement(el: HTMLElement): void {
   // Intercept Enter key (capture phase) to check verdict before submit.

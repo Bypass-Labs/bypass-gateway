@@ -5,7 +5,7 @@ import { syncBundle, getCachedBundle } from './bundle-sync.js';
 import { detect, loadRules } from './detector.js';
 import { enqueueEvent, startFlushTimer } from './event-queue.js';
 import { isEnrolled } from './auth.js';
-import { isAIDomain, detectAccountContext } from './inventory.js';
+import { detectAccountContext } from './inventory.js';
 import type { SensorMessage, CheckVerdictResponse, GetStatusResponse, Rule } from '../shared/types.js';
 
 // ---------- lifecycle ----------

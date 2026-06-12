@@ -42,3 +42,25 @@ jobs:
 
       - name: Build check — wcf-client (Linux arm64)
         run: GOOS=linux GOARCH=arm64 go build -trimpath ./cmd/wcf-client
+
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: extension/package-lock.json
+
+      - name: Install dependencies
+        working-directory: extension
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: extension
+        run: npm run typecheck
+
+      - name: Build
+        working-directory: extension
+        run: npm run build
