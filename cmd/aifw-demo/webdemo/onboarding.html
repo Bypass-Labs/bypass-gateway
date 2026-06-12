@@ -1224,6 +1224,7 @@ async function provisionOrg(tenantSlug) {
     if (!res.ok || !data.ok) {
       throw new Error(data.error || 'Unknown error');
     }
+    try { localStorage.setItem('wcf-tenant', tenantSlug); } catch(_) {}
     renderProvisionSuccess(data.tenant_url, data.app_id, tenantSlug);
   } catch (err) {
     body.innerHTML = `<div style="text-align:center;padding:40px 0;">

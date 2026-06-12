@@ -1,7 +1,10 @@
 // api.js — thin fetch wrapper for all WCF demo backend endpoints.
 // Imported as an ES module by index.html, onboarding.html, and app.html.
 
-export const TENANT = new URLSearchParams(window.location.search).get('tenant') || 'meridian';
+// Read tenant from URL param, localStorage, or fall back to demo org.
+const _qTenant = new URLSearchParams(window.location.search).get('tenant');
+if (_qTenant) try { localStorage.setItem('wcf-tenant', _qTenant); } catch(_) {}
+export const TENANT = _qTenant || (() => { try { return localStorage.getItem('wcf-tenant'); } catch(_) { return null; } })() || 'meridian';
 
 function daysAgo(n) {
   const d = new Date();
