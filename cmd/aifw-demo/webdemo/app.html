@@ -1033,6 +1033,9 @@ async function renderOverview() {
   const blocked = stats.block_count || (isRealOrg ? 0 : 312);
   const attacks = stats.attack_attempts || (isRealOrg ? 0 : 892);
   const allowed = stats.allow_count || (isRealOrg ? 0 : (total-blocked));
+  const uniqueUsers = stats.unique_identities || (isRealOrg ? 0 : 84);
+  const avgLatency = stats.avg_latency_ms || (isRealOrg ? 0 : 34);
+  const p95Latency = stats.p95_latency_ms || (isRealOrg ? 0 : 89);
 
   c.innerHTML = `
     <div class="page-head">
@@ -1050,7 +1053,7 @@ async function renderOverview() {
       </div>
     </div>
 
-    <div class="mode-banner" id="modeBanner">
+    <div class="mode-banner" id="modeBanner" ${isRealOrg ? 'style="display:none;"' : ''}>
       <span class="mode-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
       <div class="mode-text"><strong>Monitor mode active.</strong> The firewall is logging every match but not blocking traffic. Based on collected data, we've identified <strong>${fmtNum(blocked)} events we could have blocked</strong> with high confidence.</div>
       <div class="mode-actions">
@@ -1063,36 +1066,36 @@ async function renderOverview() {
       <div class="kpi">
         <div class="kpi-label">${t('d.kpi.req')}</div>
         <div class="kpi-val">${fmtNum(total)}</div>
-        <div class="kpi-meta"><span class="kpi-delta up">+18%</span> vs last week</div>
+        <div class="kpi-meta">${isRealOrg ? (total ? 'in selected period' : 'connect clients to start') : '<span class="kpi-delta up">+18%</span> vs last week'}</div>
         <svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="0,16 14,14 28,15 42,11 56,13 70,8 84,9 100,5" fill="none" stroke="#378ADD" stroke-width="1.5"/></svg>
       </div>
       <div class="kpi">
         <div class="kpi-label">${t('d.kpi.users')}</div>
-        <div class="kpi-val">84<span style="font-size:14px;color:var(--text-3);font-weight:400;"> / 100</span></div>
-        <div class="kpi-meta"><span class="kpi-delta up">+12</span> new this week</div>
+        <div class="kpi-val">${fmtNum(uniqueUsers)}</div>
+        <div class="kpi-meta">${isRealOrg ? 'unique identities' : '<span class="kpi-delta up">+12</span> new this week'}</div>
         <svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="0,18 14,17 28,15 42,14 56,12 70,10 84,8 100,7" fill="none" stroke="#378ADD" stroke-width="1.5"/></svg>
       </div>
       <div class="kpi">
         <div class="kpi-label">${t('d.kpi.threats')}</div>
         <div class="kpi-val">${fmtNum(attacks)}</div>
-        <div class="kpi-meta"><span class="kpi-delta up">+23%</span> vs last week</div>
+        <div class="kpi-meta">${isRealOrg ? 'detected threats' : '<span class="kpi-delta up">+23%</span> vs last week'}</div>
         <svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="0,18 14,16 28,17 42,13 56,15 70,10 84,7 100,4" fill="none" stroke="#D85A30" stroke-width="1.5"/></svg>
       </div>
       <div class="kpi">
         <div class="kpi-label">${t('d.kpi.wb')}</div>
         <div class="kpi-val" style="color:#D85A30;">${fmtNum(blocked)}</div>
-        <div class="kpi-meta">35% of threats · high confidence</div>
+        <div class="kpi-meta">${isRealOrg ? (attacks ? Math.round(blocked*100/(attacks||1))+'% of threats' : 'no blocks yet') : '35% of threats · high confidence'}</div>
         <svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="0,20 14,19 28,17 42,15 56,14 70,11 84,8 100,6" fill="none" stroke="#D85A30" stroke-width="1.5"/></svg>
       </div>
       <div class="kpi">
         <div class="kpi-label">${t('d.kpi.lat')}</div>
-        <div class="kpi-val">34<span style="font-size:14px;color:var(--text-3);font-weight:400;">ms</span></div>
-        <div class="kpi-meta"><span class="kpi-delta dn">-6ms</span> p95: 89ms</div>
+        <div class="kpi-val">${avgLatency}<span style="font-size:14px;color:var(--text-3);font-weight:400;">ms</span></div>
+        <div class="kpi-meta">${p95Latency ? 'p95: '+p95Latency+'ms' : (isRealOrg ? 'no latency data yet' : 'p95: 89ms')}</div>
         <svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="0,12 14,13 28,11 42,12 56,10 70,11 84,9 100,10" fill="none" stroke="#1D9E75" stroke-width="1.5"/></svg>
       </div>
     </div>
 
-    <div class="rec-card">
+    <div class="rec-card" ${isRealOrg ? 'style="display:none;"' : ''}>
       <div class="rec-head">
         <div class="rec-head-main">
           <span class="rec-head-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 2v7M12 22v-3M4.22 4.22l4.95 4.95M14.83 14.83l4.95 4.95M2 12h7M22 12h-3M4.22 19.78l4.95-4.95M14.83 9.17l4.95-4.95"/></svg></span>
@@ -2224,11 +2227,29 @@ async function renderDevices() {
         <div class="kpi-val">${fmtNum(fleet.total_tokens_out||0)}</div>
       </div>
     </div>
+    ${isRealOrg ? `<div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:240px;padding:14px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:6px;">App ID</div>
+        <code style="font-size:13px;font-weight:600;user-select:all;">${esc((() => { try { return localStorage.getItem('wcf-app-id') || TENANT; } catch(_) { return TENANT; } })())}</code>
+        <div style="margin-top:6px;color:var(--text-3);">Use this App ID when enrolling clients.</div>
+      </div>
+      <div style="flex:1;min-width:240px;padding:14px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:6px;">Download Clients</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a href="/get-started" class="btn" style="font-size:11px;padding:5px 12px;text-decoration:none;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:13px;height:13px;margin-right:4px;"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Desktop Client
+          </a>
+          <a href="/downloads/wcf-sensor-chrome.zip" class="btn" style="font-size:11px;padding:5px 12px;text-decoration:none;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:13px;height:13px;margin-right:4px;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>Chrome Extension
+          </a>
+        </div>
+      </div>
+    </div>` : ''}
     ${devices.length === 0
       ? `<div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:40px;height:40px;margin-bottom:12px;opacity:.4;"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
           <p style="margin:0 0 8px;font-weight:500;">No devices enrolled yet</p>
-          <p style="margin:0;font-size:12px;">Devices will appear here once WCF clients enroll and start reporting AI usage.</p>
+          <p style="margin:0;font-size:12px;">Install a client above and enroll with your App ID to start monitoring AI usage.</p>
         </div>`
       : `<div class="table-wrap"><table class="tbl">
       <thead><tr><th>Hostname</th><th>User</th><th>Role</th><th>OS</th><th>Version</th><th>Enrolled</th><th>Last Seen</th><th>Requests</th><th>Tokens In</th><th>Tokens Out</th></tr></thead>
