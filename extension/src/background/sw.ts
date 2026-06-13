@@ -129,6 +129,43 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
       return { ok: true };
     }
 
+    case 'REPORT_USAGE': {
+      const { app_id, wcf_device_id, gateway_url } = await chrome.storage.local.get(['app_id', 'wcf_device_id', 'gateway_url']);
+      if (!app_id || !gateway_url) return { ok: false, error: 'not enrolled' };
+
+      let host = msg.domain;
+      let path = '';
+      try { const u = new URL(msg.url || '', 'https://' + msg.domain); host = u.hostname; path = u.pathname; } catch {}
+
+      const payload = {
+        device_id: wcf_device_id || '',
+        hostname: '',
+        username: '',
+        app_id,
+        provider: msg.domain,
+        model: msg.model,
+        host,
+        path,
+        status_code: msg.status_code,
+        duration_ms: msg.duration_ms,
+        input_tokens: msg.input_tokens,
+        output_tokens: msg.output_tokens,
+        total_tokens: (msg.input_tokens || 0) + (msg.output_tokens || 0),
+        user_prompt: msg.user_prompt,
+        ai_response: msg.ai_response,
+        streaming: msg.streaming,
+        verdict: 'allow',
+      };
+
+      fetch(`${gateway_url}/api/client/usage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(e => console.warn('[wcf-sensor] usage POST failed:', e));
+
+      return { ok: true };
+    }
+
     case 'GET_STATUS': {
       const enrolled = await isEnrolled();
       const { last_sync } = await chrome.storage.local.get('last_sync');
