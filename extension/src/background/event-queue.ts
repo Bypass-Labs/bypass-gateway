@@ -1,15 +1,21 @@
 // event-queue.ts — batch sensor events and POST to /v1/sensor/events with retry.
+//
+// Uses chrome.alarms for the flush timer instead of setInterval,
+// because MV3 service workers are killed after ~30s of inactivity
+// and setInterval dies with them.
 
-import { API_PATHS, EVENT_BATCH_SIZE, EVENT_FLUSH_INTERVAL_MS, MAX_RETRY } from '../shared/constants.js';
+import { API_PATHS, EVENT_BATCH_SIZE, MAX_RETRY } from '../shared/constants.js';
 import { getAccessToken, getGatewayURL, refreshToken } from './auth.js';
 import type { SensorEvent } from '../shared/types.js';
 
 const QUEUE_KEY = 'event_queue';
+const FLUSH_ALARM = 'wcf-event-flush';
 
 export async function enqueueEvent(event: SensorEvent): Promise<void> {
   const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
   event_queue.push(event);
   await chrome.storage.local.set({ [QUEUE_KEY]: event_queue });
+  console.log('[wcf-sensor] event queued, queue size:', event_queue.length);
 
   if (event_queue.length >= EVENT_BATCH_SIZE) {
     await flush();
@@ -26,7 +32,7 @@ export async function flush(): Promise<void> {
 
   const gw = await getGatewayURL();
   if (!gw) {
-    // Re-enqueue on failure.
+    console.warn('[wcf-sensor] flush: no gateway URL, re-queuing', batch.length, 'events');
     await requeue(batch);
     return;
   }
@@ -34,11 +40,17 @@ export async function flush(): Promise<void> {
   for (let attempt = 0; attempt < MAX_RETRY; attempt++) {
     let token = await getAccessToken();
     if (!token) {
-      try { token = await refreshToken(); } catch { break; }
+      console.log('[wcf-sensor] flush: no access token, attempting refresh');
+      try { token = await refreshToken(); } catch (e) {
+        console.warn('[wcf-sensor] flush: refresh failed:', e);
+        break;
+      }
     }
 
     try {
-      const resp = await fetch(`${gw}${API_PATHS.EVENTS}`, {
+      const url = `${gw}${API_PATHS.EVENTS}`;
+      console.log('[wcf-sensor] flush: posting', batch.length, 'events to', url);
+      const resp = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -47,22 +59,30 @@ export async function flush(): Promise<void> {
         body: JSON.stringify({ events: batch }),
       });
 
-      if (resp.ok) return; // success
+      if (resp.ok) {
+        console.log('[wcf-sensor] flush: success, posted', batch.length, 'events');
+        return;
+      }
 
       if (resp.status === 401) {
-        // Token expired — refresh and retry.
-        try { await refreshToken(); } catch { break; }
+        console.log('[wcf-sensor] flush: 401, refreshing token');
+        try { await refreshToken(); } catch {
+          console.warn('[wcf-sensor] flush: refresh after 401 failed');
+          break;
+        }
         continue;
       }
 
-      // Server error — backoff and retry.
+      console.warn('[wcf-sensor] flush: server error', resp.status);
       await delay(1000 * Math.pow(2, attempt));
-    } catch {
+    } catch (e) {
+      console.warn('[wcf-sensor] flush: network error:', e);
       await delay(1000 * Math.pow(2, attempt));
     }
   }
 
   // All retries exhausted — re-enqueue.
+  console.warn('[wcf-sensor] flush: all retries failed, re-queuing', batch.length, 'events');
   await requeue(batch);
 }
 
@@ -75,6 +95,15 @@ function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+// Use chrome.alarms instead of setInterval — survives SW restarts.
 export function startFlushTimer(): void {
-  setInterval(() => flush(), EVENT_FLUSH_INTERVAL_MS);
+  chrome.alarms.create(FLUSH_ALARM, { periodInMinutes: 0.5 }); // 30 seconds
+  console.log('[wcf-sensor] flush alarm created');
 }
+
+// Register alarm handler at module scope for MV3.
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === FLUSH_ALARM) {
+    flush().catch(e => console.warn('[wcf-sensor] alarm flush error:', e));
+  }
+});

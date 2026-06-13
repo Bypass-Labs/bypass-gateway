@@ -18,6 +18,5 @@ export const API_PATHS = {
 } as const;
 
 export const BUNDLE_SYNC_INTERVAL_MIN = 5;
-export const EVENT_FLUSH_INTERVAL_MS = 10_000;
 export const EVENT_BATCH_SIZE = 20;
 export const MAX_RETRY = 3;
