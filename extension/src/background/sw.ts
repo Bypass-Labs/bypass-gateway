@@ -103,22 +103,26 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
 
     case 'REPORT_DISCOVERY': {
       const acct = detectAccountContext(msg.domain);
+      const { tenant_id: dTenant, wcf_device_id: dDevId } = await chrome.storage.local.get(['tenant_id', 'wcf_device_id']);
       await enqueueEvent({
         type: 'discovery',
         domain: msg.domain,
         timestamp: new Date().toISOString(),
-        tenant: '',
+        tenant: dTenant || '',
+        device_id: dDevId || '',
         verdict: 'allow',
       });
       return { ok: true, account_type: acct };
     }
 
     case 'REPORT_BLOCK': {
+      const { tenant_id: bTenant, wcf_device_id: bDevId } = await chrome.storage.local.get(['tenant_id', 'wcf_device_id']);
       await enqueueEvent({
         type: 'block',
         domain: msg.domain,
         timestamp: new Date().toISOString(),
-        tenant: '',
+        tenant: bTenant || '',
+        device_id: bDevId || '',
         verdict: 'block',
         rule_ids: msg.rule_ids ?? [],
       });

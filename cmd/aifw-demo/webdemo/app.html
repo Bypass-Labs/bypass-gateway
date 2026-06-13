@@ -2228,7 +2228,7 @@ async function renderDevices() {
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading fleet…</div>';
   let fleet, devData, roles;
   try {
-    const tq = isRealOrg ? '?tenant_id=' + encodeURIComponent(TENANT) : '';
+    const tq = '?tenant_id=' + encodeURIComponent(TENANT);
     const [fRes, dRes, rRes] = await Promise.all([
       fetch('/api/admin/fleet' + tq).then(r=>r.json()),
       fetch('/api/admin/devices' + tq).then(r=>r.json()),
@@ -2346,7 +2346,7 @@ async function renderActivity() {
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading activity…</div>';
   let data;
   try {
-    const aq = isRealOrg ? '&tenant_id=' + encodeURIComponent(TENANT) : '';
+    const aq = '&tenant_id=' + encodeURIComponent(TENANT);
     data = await fetch('/api/admin/activity?limit=100' + aq).then(r=>r.json());
   } catch(e) {
     c.innerHTML = '<div class="empty-state"><p>Failed to load activity data.</p></div>';

@@ -92,9 +92,14 @@ func (fs *FleetStore) RegisterDevice(dev *FleetDevice) {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
 	if existing, ok := fs.devices[dev.DeviceID]; ok {
-		existing.LastSeenAt = dev.LastSeenAt
+		existing.Hostname = dev.Hostname
 		existing.OS = dev.OS
 		existing.OSVersion = dev.OSVersion
+		existing.Username = dev.Username
+		existing.Email = dev.Email
+		existing.TenantID = dev.TenantID
+		existing.AppID = dev.AppID
+		existing.LastSeenAt = dev.LastSeenAt
 	} else {
 		fs.devices[dev.DeviceID] = dev
 	}
@@ -105,9 +110,14 @@ func (fs *FleetStore) registerDevicePG(dev *FleetDevice) {
 		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		ON CONFLICT (device_id) DO UPDATE SET
-			last_seen_at = EXCLUDED.last_seen_at,
+			hostname = EXCLUDED.hostname,
 			os = EXCLUDED.os,
-			os_version = EXCLUDED.os_version`,
+			os_version = EXCLUDED.os_version,
+			username = EXCLUDED.username,
+			email = EXCLUDED.email,
+			tenant_id = EXCLUDED.tenant_id,
+			app_id = EXCLUDED.app_id,
+			last_seen_at = EXCLUDED.last_seen_at`,
 		dev.DeviceID, dev.Hostname, dev.OS, dev.OSVersion, dev.Username, dev.Email,
 		dev.TenantID, dev.AppID, dev.EnrolledAt, dev.LastSeenAt)
 }
@@ -173,7 +183,11 @@ func (fs *FleetStore) recordUsageMem(ev UsageEvent) {
 }
 
 // Devices returns all devices for a tenant, sorted by last_seen descending.
+// Returns empty if tenantID is empty (never leak cross-tenant data).
 func (fs *FleetStore) Devices(tenantID string) []FleetDevice {
+	if tenantID == "" {
+		return nil
+	}
 	if fs.db != nil {
 		return fs.devicesPG(tenantID)
 	}
@@ -181,7 +195,7 @@ func (fs *FleetStore) Devices(tenantID string) []FleetDevice {
 	defer fs.mu.RUnlock()
 	var out []FleetDevice
 	for _, d := range fs.devices {
-		if tenantID == "" || d.TenantID == tenantID {
+		if d.TenantID == tenantID {
 			out = append(out, *d)
 		}
 	}
@@ -192,19 +206,10 @@ func (fs *FleetStore) Devices(tenantID string) []FleetDevice {
 }
 
 func (fs *FleetStore) devicesPG(tenantID string) []FleetDevice {
-	var rows *sql.Rows
-	var err error
-	if tenantID == "" {
-		rows, err = fs.db.Query(`SELECT device_id, hostname, os, os_version, username, email,
-			tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in,
-			total_tokens_out, COALESCE(version, ''), COALESCE(role, '')
-			FROM demo.fleet_devices ORDER BY last_seen_at DESC`)
-	} else {
-		rows, err = fs.db.Query(`SELECT device_id, hostname, os, os_version, username, email,
-			tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in,
-			total_tokens_out, COALESCE(version, ''), COALESCE(role, '')
-			FROM demo.fleet_devices WHERE tenant_id = $1 ORDER BY last_seen_at DESC`, tenantID)
-	}
+	rows, err := fs.db.Query(`SELECT device_id, hostname, os, os_version, username, email,
+		tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in,
+		total_tokens_out, COALESCE(version, ''), COALESCE(role, '')
+		FROM demo.fleet_devices WHERE tenant_id = $1 ORDER BY last_seen_at DESC`, tenantID)
 	if err != nil {
 		return nil
 	}
@@ -270,13 +275,17 @@ func (fs *FleetStore) GetDeviceRole(deviceID string) string {
 }
 
 // RecentActivity returns the most recent n events for a tenant.
+// Returns empty if tenantID is empty (never leak cross-tenant data).
 func (fs *FleetStore) RecentActivity(tenantID string, n int) []UsageEvent {
+	if tenantID == "" {
+		return nil
+	}
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
 	var out []UsageEvent
 	for i := len(fs.events) - 1; i >= 0 && len(out) < n; i-- {
 		ev := fs.events[i]
-		if tenantID == "" || ev.TenantID == tenantID {
+		if ev.TenantID == tenantID {
 			out = append(out, ev)
 		}
 	}
