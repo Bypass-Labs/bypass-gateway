@@ -23,6 +23,12 @@ export function interceptElement(el: HTMLElement): void {
       e.preventDefault();
       e.stopImmediatePropagation();
       showOverlay(resp.verdict.matched_rules);
+      // Report the block to the server.
+      chrome.runtime.sendMessage({
+        type: 'REPORT_BLOCK',
+        domain: window.location.hostname,
+        rule_ids: resp.verdict.matched_rules,
+      });
     }
   }, true); // capture phase
 
@@ -40,6 +46,11 @@ export function interceptElement(el: HTMLElement): void {
     if (resp.verdict.action === 'block') {
       e.preventDefault();
       showOverlay(resp.verdict.matched_rules);
+      chrome.runtime.sendMessage({
+        type: 'REPORT_BLOCK',
+        domain: window.location.hostname,
+        rule_ids: resp.verdict.matched_rules,
+      });
     }
   }, true);
 }

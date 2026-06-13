@@ -6,6 +6,7 @@ import { detect, loadRules } from './detector.js';
 import { enqueueEvent, startFlushTimer } from './event-queue.js';
 import { isEnrolled } from './auth.js';
 import { detectAccountContext } from './inventory.js';
+import { startWebRequestObserver } from './web-request.js';
 import type { SensorMessage, CheckVerdictResponse, GetStatusResponse, Rule } from '../shared/types.js';
 
 // ---------- lifecycle ----------
@@ -24,6 +25,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 // Initial sync on SW start.
 doSync();
 startFlushTimer();
+startWebRequestObserver();
 
 // ---------- bundle sync ----------
 
@@ -94,6 +96,18 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
         verdict: 'allow',
       });
       return { ok: true, account_type: acct };
+    }
+
+    case 'REPORT_BLOCK': {
+      await enqueueEvent({
+        type: 'block',
+        domain: msg.domain,
+        timestamp: new Date().toISOString(),
+        tenant: '',
+        verdict: 'block',
+        rule_ids: msg.rule_ids ?? [],
+      });
+      return { ok: true };
     }
 
     case 'GET_STATUS': {
