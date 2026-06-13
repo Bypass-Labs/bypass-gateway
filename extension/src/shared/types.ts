@@ -49,7 +49,7 @@ export interface Rule {
 }
 
 // Message types between content scripts and service worker.
-export type MessageType = 'CHECK_VERDICT' | 'REPORT_DISCOVERY' | 'REPORT_BLOCK' | 'GET_STATUS';
+export type MessageType = 'CHECK_VERDICT' | 'REPORT_DISCOVERY' | 'REPORT_BLOCK' | 'REPORT_USAGE' | 'GET_STATUS';
 
 export interface CheckVerdictRequest {
   type: 'CHECK_VERDICT';
@@ -73,6 +73,20 @@ export interface ReportBlockRequest {
   rule_ids: string[];
 }
 
+export interface ReportUsageRequest {
+  type: 'REPORT_USAGE';
+  domain: string;
+  url: string;
+  model: string;
+  user_prompt: string;
+  ai_response: string;
+  input_tokens: number;
+  output_tokens: number;
+  status_code: number;
+  duration_ms: number;
+  streaming: boolean;
+}
+
 export interface GetStatusRequest {
   type: 'GET_STATUS';
 }
@@ -87,4 +101,5 @@ export type SensorMessage =
   | CheckVerdictRequest
   | ReportDiscoveryRequest
   | ReportBlockRequest
+  | ReportUsageRequest
   | GetStatusRequest;
