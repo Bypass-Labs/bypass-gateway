@@ -551,16 +551,6 @@
       <span>Roles</span>
     </a>
 
-    <div class="side-cat">Compliance</div>
-    <a class="side-link" data-view="compliance">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
-      <span>Frameworks</span>
-    </a>
-    <a class="side-link" data-view="chain">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-      <span>Audit chain</span>
-    </a>
-
     <div class="side-cat">Fleet</div>
     <a class="side-link" data-view="devices">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
@@ -685,21 +675,27 @@
   </div>
   <div class="cop-body">
     <div class="cop-identity" style="padding:10px 16px;">
-      <label style="font-size:11px;color:var(--text-2);display:block;margin-bottom:5px;">Act as employee:</label>
-      <select id="copEmpSelect" onchange="copOnEmployeeChange()" style="width:100%;height:32px;padding:0 10px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;outline:none;font-family:inherit;">
-        <option value="">— Select an identity —</option>
-      </select>
-      <div id="copRoleCtx"></div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <button class="btn cop-mode-btn" id="copModeChat" onclick="setCopMode('chat')" style="font-size:11px;padding:4px 10px;">Ask anything</button>
+        <button class="btn cop-mode-btn" id="copModeSim" onclick="setCopMode('sim')" style="font-size:11px;padding:4px 10px;">Simulate policy</button>
+      </div>
+      <div id="copSimIdentity" style="display:none;">
+        <label style="font-size:11px;color:var(--text-2);display:block;margin-bottom:5px;">Act as employee:</label>
+        <select id="copEmpSelect" onchange="copOnEmployeeChange()" style="width:100%;height:32px;padding:0 10px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;outline:none;font-family:inherit;">
+          <option value="">— Select an identity —</option>
+        </select>
+        <div id="copRoleCtx"></div>
+      </div>
     </div>
     <div id="copQuickPrompts"></div>
     <div class="cop-msgs" id="copMsgs">
       <div class="cop-msg assistant">
-        <div class="cop-bubble">Choose an identity above. I'll enforce that person's actual role policy on every message.</div>
+        <div class="cop-bubble">Hi! I can help you with anything about WCF Gateway — setup, configuration, roles, policies, or troubleshooting. Switch to "Simulate policy" mode to test how rules apply to specific employees.</div>
       </div>
     </div>
   </div>
   <div class="cop-input-area">
-    <input class="cop-input" id="copInput" type="text" placeholder="Type a prompt…" onkeydown="if(event.key==='Enter')copSend()">
+    <input class="cop-input" id="copInput" type="text" placeholder="Ask about WCF, roles, setup…" onkeydown="if(event.key==='Enter')copSend()">
     <button class="cop-send" id="copSendBtn" onclick="copSend()">Send</button>
   </div>
 </div>
@@ -2107,7 +2103,15 @@ document.addEventListener('click',e=>{if(!notifsOpen)return;const p=document.get
 
 // ── Copilot ────────────────────────────────────────────────────────────────────
 
-let copEmployees=[], copScenarios=[];
+let copEmployees=[], copScenarios=[], copMode='chat';
+window.setCopMode = m => {
+  copMode = m;
+  document.getElementById('copModeChat').classList.toggle('primary', m==='chat');
+  document.getElementById('copModeSim').classList.toggle('primary', m==='sim');
+  document.getElementById('copSimIdentity').style.display = m==='sim' ? 'block' : 'none';
+  document.getElementById('copInput').placeholder = m==='chat' ? 'Ask about WCF, roles, setup…' : 'Type a prompt to simulate…';
+  if (m==='sim') copLoadEmployees();
+};
 async function copLoadEmployees() {
   if(copEmployees.length>0)return;
   try {
@@ -2130,14 +2134,33 @@ window.copOnEmployeeChange = async () => {
     if(roleCtx)roleCtx.innerHTML=`<div style="font-size:11px;font-weight:600;color:var(--text-2);margin-bottom:5px;">${esc((role?.name||emp.role||'').replace(/_/g,' '))}</div><div style="display:flex;gap:4px;flex-wrap:wrap;">${ta.slice(0,6).map(t=>`<span class="badge success" style="font-size:10px;padding:1px 6px;">${esc(t)}</span>`).join('')}${td.slice(0,3).map(t=>`<span class="badge danger" style="font-size:10px;padding:1px 6px;">✕ ${esc(t)}</span>`).join('')}</div>`;
   } catch(_){if(roleCtx)roleCtx.innerHTML=`<div style="font-size:11px;color:var(--text-3);">Role: ${esc(emp.role||'—')}</div>`;}
 };
-window.copOpen = () => { document.getElementById('copPanel').classList.add('open'); document.getElementById('copOverlay').classList.add('show'); copLoadEmployees(); setTimeout(()=>document.getElementById('copInput')?.focus(),280); };
+window.copOpen = () => { document.getElementById('copPanel').classList.add('open'); document.getElementById('copOverlay').classList.add('show'); setCopMode(copMode); setTimeout(()=>document.getElementById('copInput')?.focus(),280); };
 window.copClose = () => { document.getElementById('copPanel')?.classList.remove('open'); document.getElementById('copOverlay')?.classList.remove('show'); };
 window.copSend = async () => {
   const input=document.getElementById('copInput'),msgsEl=document.getElementById('copMsgs'),sendBtn=document.getElementById('copSendBtn');
   if(!input||!msgsEl)return;
   const text=input.value.trim(); if(!text)return;
+
+  if (copMode === 'chat') {
+    // General Q&A mode — use AI suggest endpoint
+    input.value='';sendBtn.disabled=true;
+    const userDiv=document.createElement('div');userDiv.className='cop-msg user';userDiv.innerHTML=`<div class="cop-bubble">${esc(text)}</div>`;msgsEl.appendChild(userDiv);
+    const typingDiv=document.createElement('div');typingDiv.className='cop-msg assistant';typingDiv.innerHTML='<div class="cop-typing"><span></span><span></span><span></span></div>';msgsEl.appendChild(typingDiv);msgsEl.scrollTop=msgsEl.scrollHeight;
+    try {
+      const data = await aiSuggest(text);
+      typingDiv.remove();
+      const reply = data.suggestion || data.error || 'No response.';
+      const replyDiv=document.createElement('div');replyDiv.className='cop-msg assistant';
+      replyDiv.innerHTML=`<div class="cop-bubble" style="white-space:pre-wrap;">${esc(reply)}</div>`;
+      msgsEl.appendChild(replyDiv);
+    } catch(e){typingDiv.remove();const errDiv=document.createElement('div');errDiv.className='cop-msg assistant';errDiv.innerHTML=`<div class="cop-bubble" style="color:var(--danger-fg);">${esc(String(e))}</div>`;msgsEl.appendChild(errDiv);}
+    finally{sendBtn.disabled=false;msgsEl.scrollTop=msgsEl.scrollHeight;}
+    return;
+  }
+
+  // Simulation mode — requires employee selection
   const empSlug=document.getElementById('copEmpSelect')?.value||'';
-  if(!empSlug){const errDiv=document.createElement('div');errDiv.className='cop-msg assistant';errDiv.innerHTML='<div class="cop-bubble" style="color:var(--danger-fg);">Select an employee first.</div>';msgsEl.appendChild(errDiv);msgsEl.scrollTop=msgsEl.scrollHeight;return;}
+  if(!empSlug){const errDiv=document.createElement('div');errDiv.className='cop-msg assistant';errDiv.innerHTML='<div class="cop-bubble" style="color:var(--danger-fg);">Select an employee first to simulate policy enforcement.</div>';msgsEl.appendChild(errDiv);msgsEl.scrollTop=msgsEl.scrollHeight;return;}
   input.value='';sendBtn.disabled=true;
   const userDiv=document.createElement('div');userDiv.className='cop-msg user';userDiv.innerHTML=`<div class="cop-bubble">${esc(text)}</div>`;msgsEl.appendChild(userDiv);
   const typingDiv=document.createElement('div');typingDiv.className='cop-msg assistant';typingDiv.innerHTML='<div class="cop-typing"><span></span><span></span><span></span></div>';msgsEl.appendChild(typingDiv);msgsEl.scrollTop=msgsEl.scrollHeight;

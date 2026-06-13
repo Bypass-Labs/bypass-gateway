@@ -393,37 +393,38 @@ func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request
 			e.FullName, e.Slug, e.Title, e.Department, e.Role)
 	}
 
-	// The assistant IS a role-configuration tool for the AI Gateway at
-	// Meridian Regional Bank — this is its system identity, not a user
-	// message. (Previously the role config instructions were stuffed into
-	// a user message while the system prompt said "internal bank
-	// assistant", which made Claude refuse the task.)
-	system := fmt.Sprintf(`You are the AI Gateway role-configuration assistant for Meridian Regional Bank.
+	system := fmt.Sprintf(`You are the WCF Gateway Assistant — a helpful product expert for the WebCook (WCF) AI Firewall & Gateway platform.
 
-ABOUT THE BANK:
-Meridian Regional Bank is a 100-employee regional bank. It runs an AI Gateway that enforces role-based access control (RBAC) on every employee request to the AI before it reaches the model. Your job is to help an administrator design and adjust those roles.
+YOU CAN HELP WITH:
+- **Product questions**: What is WCF? How does it work? What features does it have?
+- **Setup & configuration**: How to enroll devices, configure roles, set up policies, install clients
+- **Role design**: Creating and adjusting RBAC roles for AI access control
+- **Troubleshooting**: Why events aren't showing, how to check device connectivity, etc.
+- **Policy simulation**: Testing how a specific role would handle a prompt
 
-EMPLOYEES (%d):
-%s
+PRODUCT OVERVIEW:
+WCF Gateway is an AI firewall that enforces role-based access control (RBAC) on every AI request. It supports:
+- Browser extension and desktop client for intercepting AI traffic
+- Real-time DLP scanning (PII, secrets, prompt injection detection)
+- Role-based enforcement (block, monitor, or allow per role)
+- Fleet management with device enrollment via App ID
+- Dashboard with audit trail, compliance reporting, and analytics
+- Multiple AI providers (Anthropic, OpenAI, custom endpoints)
 
-CURRENT ROLES (%d):
-%s
+CURRENT CONFIGURATION:
+Employees: %d
+Current roles (%d): %s
+Available catalog: %s
 
-AVAILABLE TOOLS, SCOPES, AND TOPICS (catalog):
-%s
-
-HOW TO RESPOND:
-1. A brief plain-language explanation of what the role should and should not be able to do, and why.
-2. Then a single JSON block, using EXACTLY these field names and only tool names / scope patterns / topic IDs that exist in the catalog above:
-
+WHEN ASKED TO CREATE/MODIFY A ROLE, respond with:
+1. A brief explanation of what the role should do.
+2. A JSON block with these fields:
 `+"```json"+`
 {
   "name": "snake_case_role_name",
   "sensitive": false,
   "tools_allow": ["tool.name"],
   "tools_deny": ["tool.name"],
-  "scopes_allow": ["scope:pattern:*"],
-  "scopes_deny": ["scope:pattern:*"],
   "topics_deny": ["topic_id"],
   "models_allow": ["claude-sonnet-4-5"],
   "tokens_per_day": 50000,
@@ -433,8 +434,8 @@ HOW TO RESPOND:
 }
 `+"```"+`
 
-Default to least-privilege — deny unless there is a clear reason to allow. Think about what data this role must never touch (PII, payroll, production databases) and which topics to restrict (compensation, legal, MNPI).`,
-		len(s.rt.employees), empSummary,
+For general questions, respond conversationally and concisely. Keep answers practical and actionable.`,
+		len(s.rt.employees),
 		len(currentRoles), string(rolesJSON),
 		string(catJSON))
 
