@@ -2341,39 +2341,125 @@ function fmtTimeAgo(iso) {
 
 // ── Fleet: Activity ────────────────────────────────────────────────────────────
 
+let actPage = 0, actFilters = { provider:'', model:'', user:'', status:'' };
+const ACT_PAGE_SIZE = 25;
+
 async function renderActivity() {
   const c = document.getElementById('content');
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading activity…</div>';
   let data;
   try {
-    const aq = '&tenant_id=' + encodeURIComponent(TENANT);
-    data = await fetch('/api/admin/activity?limit=100' + aq).then(r=>r.json());
+    const params = new URLSearchParams({ tenant_id: TENANT, limit: String(ACT_PAGE_SIZE), offset: String(actPage * ACT_PAGE_SIZE) });
+    if (actFilters.provider) params.set('provider', actFilters.provider);
+    if (actFilters.model)    params.set('model', actFilters.model);
+    if (actFilters.user)     params.set('user', actFilters.user);
+    if (actFilters.status)   params.set('status', actFilters.status);
+    data = await fetch('/api/admin/activity?' + params).then(r=>r.json());
   } catch(e) {
     c.innerHTML = '<div class="empty-state"><p>Failed to load activity data.</p></div>';
     return;
   }
   const events = data.events || [];
+  const allTotal = data.all_total || 0;
+  const filters = data.filters || {};
+  const providers = filters.providers || [];
+  const models = filters.models || [];
+  const users = filters.users || [];
+  const hasFilters = actFilters.provider || actFilters.model || actFilters.user || actFilters.status;
+  const showing = events.length;
+  const fromIdx = actPage * ACT_PAGE_SIZE + 1;
+  const toIdx = actPage * ACT_PAGE_SIZE + showing;
+  const hasMore = showing === ACT_PAGE_SIZE;
 
   c.innerHTML = `
     <div class="page-head">
-      <div><h1>Fleet Activity</h1><p>Recent AI requests across all enrolled devices.</p></div>
+      <div><h1>Fleet Activity</h1><p>${allTotal ? fmtNum(allTotal)+' total events' : 'Recent AI requests across all enrolled devices.'}</p></div>
+      <div class="page-tools">
+        <button class="btn" onclick="actFilters={provider:'',model:'',user:'',status:''};actPage=0;renderActivity();" style="${hasFilters?'':'display:none;'}color:var(--danger-fg);border-color:var(--danger-fg);font-size:11px;">Clear filters</button>
+        <button class="btn" onclick="actPage=0;renderActivity();"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> Refresh</button>
+      </div>
     </div>
+
+    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
+      <select id="actFilterProvider" onchange="actFilters.provider=this.value;actPage=0;renderActivity();" style="padding:5px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:120px;">
+        <option value="">All providers</option>
+        ${providers.map(p => `<option value="${esc(p)}" ${actFilters.provider===p?'selected':''}>${esc(p)}</option>`).join('')}
+      </select>
+      <select id="actFilterModel" onchange="actFilters.model=this.value;actPage=0;renderActivity();" style="padding:5px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:120px;">
+        <option value="">All models</option>
+        ${models.map(m => `<option value="${esc(m)}" ${actFilters.model===m?'selected':''}>${esc(m)}</option>`).join('')}
+      </select>
+      <select id="actFilterUser" onchange="actFilters.user=this.value;actPage=0;renderActivity();" style="padding:5px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:120px;">
+        <option value="">All users</option>
+        ${users.map(u => `<option value="${esc(u)}" ${actFilters.user===u?'selected':''}>${esc(u)}</option>`).join('')}
+      </select>
+      <select id="actFilterStatus" onchange="actFilters.status=this.value;actPage=0;renderActivity();" style="padding:5px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:100px;">
+        <option value="" ${actFilters.status===''?'selected':''}>All statuses</option>
+        <option value="ok" ${actFilters.status==='ok'?'selected':''}>Success</option>
+        <option value="error" ${actFilters.status==='error'?'selected':''}>Error</option>
+      </select>
+      ${showing > 0 ? `<span style="margin-left:auto;font-size:12px;color:var(--text-3);">Showing ${fromIdx}–${toIdx}${hasFilters?' (filtered)':''}</span>` : ''}
+    </div>
+
     ${events.length === 0
-      ? '<div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);"><p>No AI activity recorded yet. Activity will appear here as enrolled devices make AI requests.</p></div>'
+      ? `<div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);">
+           <p>${hasFilters ? 'No events match the current filters.' : 'No AI activity recorded yet. Activity will appear here as enrolled devices make AI requests.'}</p>
+         </div>`
       : `<div class="table-wrap"><table class="tbl">
-      <thead><tr><th>Time</th><th>Device</th><th>User</th><th>Provider</th><th>Model</th><th>Status</th><th>Duration</th><th>Tokens</th><th>Prompt</th></tr></thead>
-      <tbody>${events.map(ev => `<tr>
-        <td style="white-space:nowrap;">${fmtTime(ev.timestamp)}</td>
-        <td>${esc(ev.hostname)}</td>
-        <td>${esc(ev.username)}</td>
-        <td><span class="tag" style="background:var(--info-bg);color:var(--info-fg);">${esc(ev.provider||ev.host)}</span></td>
+      <thead><tr>
+        <th style="width:40px;"></th>
+        <th>Time</th>
+        <th>User</th>
+        <th>Provider</th>
+        <th>Model</th>
+        <th>Status</th>
+        <th>Duration</th>
+        <th>Tokens</th>
+        <th>Streaming</th>
+        <th style="min-width:200px;">Prompt</th>
+      </tr></thead>
+      <tbody>${events.map((ev, idx) => {
+        const hasDetail = ev.user_prompt || ev.ai_response;
+        const rowId = 'act-detail-' + idx;
+        return `<tr style="cursor:${hasDetail?'pointer':'default'};" onclick="${hasDetail ? `document.getElementById('${rowId}').style.display=document.getElementById('${rowId}').style.display==='none'?'table-row':'none'` : ''}">
+        <td style="text-align:center;color:var(--text-3);">${hasDetail ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px;"><polyline points="6 9 12 15 18 9"/></svg>' : ''}</td>
+        <td style="white-space:nowrap;font-size:12px;">${fmtTime(ev.timestamp)}</td>
+        <td style="font-size:12px;">${esc(ev.username || ev.hostname || ev.device_id || '—')}</td>
+        <td><span class="tag" style="background:var(--info-bg);color:var(--info-fg);font-size:11px;">${esc(ev.provider||ev.host||'—')}</span></td>
         <td style="font-family:var(--font-mono);font-size:11px;">${esc(ev.model||'—')}</td>
-        <td><span class="tag ${ev.status_code<400?'':'danger'}" style="${ev.status_code<400?'background:var(--success-bg);color:var(--success-fg)':'background:var(--danger-bg);color:var(--danger-fg)'}">${ev.status_code||'—'}</span></td>
-        <td>${ev.duration_ms?ev.duration_ms+'ms':'—'}</td>
-        <td>${ev.total_tokens?fmtNum(ev.total_tokens):'—'}</td>
-        <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc((ev.user_prompt||'').substring(0,120))}</td>
-      </tr>`).join('')}</tbody>
-    </table></div>`}
+        <td>${ev.status_code ? `<span class="tag" style="${ev.status_code<400?'background:var(--success-bg);color:var(--success-fg)':'background:var(--danger-bg);color:var(--danger-fg)'};font-size:11px;">${ev.status_code}</span>` : '<span style="color:var(--text-3);">—</span>'}</td>
+        <td style="font-size:12px;font-family:var(--font-mono);">${ev.duration_ms ? ev.duration_ms+'ms' : '—'}</td>
+        <td style="font-size:12px;">${ev.total_tokens ? '<span title="In: '+(ev.input_tokens||0)+' / Out: '+(ev.output_tokens||0)+'">'+fmtNum(ev.total_tokens)+'</span>' : (ev.input_tokens||ev.output_tokens ? fmtNum((ev.input_tokens||0)+(ev.output_tokens||0)) : '—')}</td>
+        <td>${ev.streaming ? '<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);font-size:10px;">SSE</span>' : '<span style="color:var(--text-3);font-size:11px;">—</span>'}</td>
+        <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;">${esc((ev.user_prompt||'').substring(0,120))||'<span style="color:var(--text-3);">—</span>'}</td>
+      </tr>
+      ${hasDetail ? `<tr id="${rowId}" style="display:none;background:var(--surface-2);">
+        <td colspan="10" style="padding:12px 16px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            ${ev.user_prompt ? `<div>
+              <div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:4px;">User Prompt</div>
+              <div style="font-size:12px;line-height:1.5;background:var(--surface);padding:10px;border-radius:var(--radius-md);border:.5px solid var(--border);white-space:pre-wrap;word-break:break-word;max-height:200px;overflow-y:auto;">${esc(ev.user_prompt)}</div>
+            </div>` : ''}
+            ${ev.ai_response ? `<div>
+              <div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:4px;">AI Response</div>
+              <div style="font-size:12px;line-height:1.5;background:var(--surface);padding:10px;border-radius:var(--radius-md);border:.5px solid var(--border);white-space:pre-wrap;word-break:break-word;max-height:200px;overflow-y:auto;">${esc(ev.ai_response)}</div>
+            </div>` : ''}
+          </div>
+          <div style="display:flex;gap:16px;margin-top:8px;font-size:11px;color:var(--text-3);">
+            ${ev.device_id ? `<span>Device: <code>${esc(ev.device_id)}</code></span>` : ''}
+            ${ev.host ? `<span>Host: ${esc(ev.host)}</span>` : ''}
+            ${ev.path ? `<span>Path: <code>${esc(ev.path)}</code></span>` : ''}
+            ${ev.verdict ? `<span>Verdict: <span class="tag" style="font-size:10px;${ev.verdict==='block'?'background:var(--danger-bg);color:var(--danger-fg)':'background:var(--success-bg);color:var(--success-fg)'}">${esc(ev.verdict)}</span></span>` : ''}
+          </div>
+        </td>
+      </tr>` : ''}`}).join('')}</tbody>
+    </table></div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:0 4px;">
+      <button class="btn" onclick="actPage=Math.max(0,actPage-1);renderActivity();" style="font-size:12px;${actPage===0?'opacity:0.3;pointer-events:none;':''}">Previous</button>
+      <span style="font-size:12px;color:var(--text-3);">Page ${actPage+1}</span>
+      <button class="btn" onclick="actPage++;renderActivity();" style="font-size:12px;${!hasMore?'opacity:0.3;pointer-events:none;':''}">Next</button>
+    </div>`}
   `;
 }
 

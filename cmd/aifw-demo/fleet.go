@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -292,6 +293,47 @@ func (fs *FleetStore) RecentActivity(tenantID string, n int) []UsageEvent {
 	return out
 }
 
+// RecentActivityFiltered returns filtered and paginated events.
+func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int, provider, model, user, status string) []UsageEvent {
+	if tenantID == "" {
+		return nil
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+	var matched []UsageEvent
+	for i := len(fs.events) - 1; i >= 0; i-- {
+		ev := fs.events[i]
+		if ev.TenantID != tenantID {
+			continue
+		}
+		if provider != "" && !strings.EqualFold(ev.Provider, provider) {
+			continue
+		}
+		if model != "" && !strings.EqualFold(ev.Model, model) {
+			continue
+		}
+		if user != "" && !strings.EqualFold(ev.Username, user) {
+			continue
+		}
+		if status == "ok" && ev.StatusCode >= 400 {
+			continue
+		}
+		if status == "error" && (ev.StatusCode == 0 || ev.StatusCode < 400) {
+			continue
+		}
+		matched = append(matched, ev)
+	}
+	// Apply offset/limit.
+	if offset >= len(matched) {
+		return nil
+	}
+	end := offset + limit
+	if end > len(matched) {
+		end = len(matched)
+	}
+	return matched[offset:end]
+}
+
 // --- HTTP handlers ---
 
 // handleClientUsage ingests usage reports from WCF clients.
@@ -444,8 +486,8 @@ func (s *demoServer) handleAdminDevices(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// handleAdminActivity returns recent AI usage events.
-// GET /api/admin/activity?tenant_id=...&limit=50
+// handleAdminActivity returns recent AI usage events with optional filtering.
+// GET /api/admin/activity?tenant_id=...&limit=50&provider=...&model=...&user=...&status=...
 func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
@@ -458,14 +500,53 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 			limit = n
 		}
 	}
-	events := s.rt.fleetStore.RecentActivity(tenantID, limit)
+	offset := 0
+	if o := r.URL.Query().Get("offset"); o != "" {
+		if n, ok := parsePositiveInt(o); ok {
+			offset = n
+		}
+	}
+
+	filterProvider := r.URL.Query().Get("provider")
+	filterModel := r.URL.Query().Get("model")
+	filterUser := r.URL.Query().Get("user")
+	filterStatus := r.URL.Query().Get("status") // "ok" or "error"
+
+	events := s.rt.fleetStore.RecentActivityFiltered(tenantID, limit, offset, filterProvider, filterModel, filterUser, filterStatus)
 	if events == nil {
 		events = []UsageEvent{}
 	}
+
+	// Collect unique values for filter dropdowns.
+	allEvents := s.rt.fleetStore.RecentActivity(tenantID, 500)
+	providers := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Provider })
+	models := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Model })
+	users := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Username })
+	totalUnfiltered := len(allEvents)
+
 	writeJSON(w, 200, map[string]any{
-		"events": events,
-		"total":  len(events),
+		"events":    events,
+		"total":     len(events),
+		"all_total": totalUnfiltered,
+		"filters": map[string]any{
+			"providers": providers,
+			"models":    models,
+			"users":     users,
+		},
 	})
+}
+
+func uniqueStrings(events []UsageEvent, extract func(UsageEvent) string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, ev := range events {
+		v := extract(ev)
+		if v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // PUT /api/admin/device-role — assign an enforcement role to a device.
