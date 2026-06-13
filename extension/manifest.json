@@ -6,7 +6,9 @@
   "permissions": [
     "storage",
     "alarms",
-    "webRequest"
+    "webRequest",
+    "identity",
+    "identity.email"
   ],
   "host_permissions": [
     "https://chatgpt.com/*",

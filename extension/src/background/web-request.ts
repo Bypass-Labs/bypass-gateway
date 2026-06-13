@@ -1,27 +1,30 @@
-// web-request.ts — observe completed API requests to AI domains and enqueue usage events.
+// web-request.ts — observe API requests to AI domains and enqueue usage events.
+//
+// Uses chrome.webRequest.onBeforeRequest (non-blocking, MV3-compatible).
+// We use onBeforeRequest instead of onCompleted because AI streaming
+// responses can take minutes, and the tab/SW may close before completion.
+//
+// The listener is registered at module scope so Chrome can wake the SW
+// when matching events occur — this is required for MV3.
 
 import { AI_DOMAINS } from '../shared/constants.js';
 import { enqueueEvent } from './event-queue.js';
 
-// API path patterns that indicate actual AI completions (not static assets, auth, etc.).
+// API path patterns for actual AI completions (not auth, static assets, etc.).
 const API_PATTERNS: RegExp[] = [
-  /\/api\/.*\/(completion|chat|message)/i,   // Claude: /api/organizations/.../completion
+  /\/api\/.*\/(completion|chat|message)/i,   // Claude
   /\/backend-api\/conversation/i,            // ChatGPT
-  /\/v1\/chat\/completions/i,                // OpenAI-compatible APIs
+  /\/v1\/chat\/completions/i,                // OpenAI-compatible
   /\/v1beta.*:generate/i,                    // Gemini
-  /\/api\/chat/i,                            // Perplexity, generic chat
+  /\/api\/chat/i,                            // Perplexity, generic
   /\/v0\/chat\/completions/i,                // DeepSeek
 ];
 
-// Map a URL to a provider name.
 function urlToProvider(url: string): string | null {
   try {
-    const u = new URL(url);
-    const host = u.hostname.toLowerCase();
+    const host = new URL(url).hostname.toLowerCase();
     for (const d of AI_DOMAINS) {
-      if (host === d || host.endsWith('.' + d)) {
-        return d.split('.')[0]; // "claude", "chatgpt", "gemini", etc.
-      }
+      if (host === d || host.endsWith('.' + d)) return d.split('.')[0];
     }
   } catch { /* ignore */ }
   return null;
@@ -31,31 +34,33 @@ function isAPIRequest(url: string): boolean {
   return API_PATTERNS.some(p => p.test(url));
 }
 
+// Build URL filter at module level.
+const urlFilter = AI_DOMAINS.flatMap(d => [`https://${d}/*`, `https://*.${d}/*`]);
+
+// Register listener at module scope — critical for MV3 SW wake-up.
+chrome.webRequest.onBeforeRequest.addListener(
+  (details) => {
+    if (details.method !== 'POST') return;
+    if (!isAPIRequest(details.url)) return;
+
+    const provider = urlToProvider(details.url);
+    if (!provider) return;
+
+    console.log('[wcf-sensor] AI request:', provider, details.url.substring(0, 100));
+
+    enqueueEvent({
+      type: 'allow',
+      domain: provider,
+      timestamp: new Date().toISOString(),
+      tenant: '',
+      verdict: 'allow',
+      model: '',
+    });
+  },
+  { urls: urlFilter },
+);
+
+// No-op export for backward compat — listener is registered at import time.
 export function startWebRequestObserver(): void {
-  // Build URL filter from AI_DOMAINS.
-  const urls = AI_DOMAINS.flatMap(d => [`https://${d}/*`, `https://*.${d}/*`]);
-
-  chrome.webRequest.onCompleted.addListener(
-    (details) => {
-      // Only POST requests (API calls, not page loads).
-      if (details.method !== 'POST') return;
-      // Only main frame or XHR (not images, scripts, etc.).
-      if (details.type !== 'xmlhttprequest' && details.type !== 'other') return;
-      // Must match an API pattern.
-      if (!isAPIRequest(details.url)) return;
-
-      const provider = urlToProvider(details.url);
-      if (!provider) return;
-
-      enqueueEvent({
-        type: 'allow',
-        domain: provider,
-        timestamp: new Date().toISOString(),
-        tenant: '', // filled from JWT claims server-side
-        verdict: details.statusCode < 400 ? 'allow' : 'block',
-        model: '', // not available from webRequest API
-      });
-    },
-    { urls },
-  );
+  console.log('[wcf-sensor] webRequest observer active, watching', urlFilter.length, 'URL patterns');
 }

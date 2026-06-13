@@ -1,31 +1,46 @@
 // sw.ts — MV3 service worker: lifecycle, alarms, message router.
+//
+// IMPORTANT: All event listeners (webRequest, alarms, messages) must be
+// registered synchronously in the top-level module scope. Chrome will NOT
+// wake the SW for events whose listeners were registered asynchronously.
 
 import { BUNDLE_SYNC_INTERVAL_MIN } from '../shared/constants.js';
 import { syncBundle, getCachedBundle } from './bundle-sync.js';
 import { detect, loadRules } from './detector.js';
-import { enqueueEvent, startFlushTimer } from './event-queue.js';
+import { enqueueEvent, startFlushTimer, flush } from './event-queue.js';
 import { isEnrolled } from './auth.js';
 import { detectAccountContext } from './inventory.js';
+// Importing web-request registers the webRequest listener at module scope.
 import { startWebRequestObserver } from './web-request.js';
 import type { SensorMessage, CheckVerdictResponse, GetStatusResponse, Rule } from '../shared/types.js';
+
+console.log('[wcf-sensor] service worker starting');
 
 // ---------- lifecycle ----------
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create('bundle-sync', { periodInMinutes: BUNDLE_SYNC_INTERVAL_MIN });
-  console.log('[wcf-sensor] installed, alarm set');
+  console.log('[wcf-sensor] installed, bundle-sync alarm set');
 });
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === 'bundle-sync') {
     await doSync();
   }
+  // Note: 'wcf-event-flush' alarm is handled in event-queue.ts
 });
 
-// Initial sync on SW start.
-doSync();
+// Start flush timer (uses chrome.alarms, not setInterval).
 startFlushTimer();
+
+// Log that the observer is active.
 startWebRequestObserver();
+
+// Initial bundle sync — wrapped in try/catch so it never blocks the SW.
+doSync();
+
+// Also flush any queued events on SW startup.
+flush().catch(e => console.warn('[wcf-sensor] startup flush error:', e));
 
 // ---------- bundle sync ----------
 
@@ -33,18 +48,15 @@ async function doSync(): Promise<void> {
   try {
     const bundle = await syncBundle();
     if (bundle) {
-      // Parse base64-encoded YAML rules into Rule[].
-      // Phase 0: extract rule IDs and patterns from YAML via simple line parsing.
       const rules = parseRulesFromYAML(atob(bundle.rules));
       loadRules(rules);
+      console.log('[wcf-sensor] bundle synced, loaded', rules.length, 'rules');
     }
   } catch (err) {
     console.warn('[wcf-sensor] sync error:', err);
   }
 }
 
-// Phase 0: minimal YAML parser for starter rules.
-// Extracts id, pattern, severity, action from the YAML structure.
 function parseRulesFromYAML(yaml: string): Rule[] {
   const rules: Rule[] = [];
   let current: Partial<Rule> = {};
@@ -92,7 +104,7 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
         type: 'discovery',
         domain: msg.domain,
         timestamp: new Date().toISOString(),
-        tenant: '', // filled by event-queue from storage
+        tenant: '',
         verdict: 'allow',
       });
       return { ok: true, account_type: acct };

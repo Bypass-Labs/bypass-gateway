@@ -4,6 +4,15 @@ import type { GetStatusResponse } from '../shared/types.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 
+// Get the Chrome profile email (signed-in Google account).
+async function getChromeUserEmail(): Promise<string> {
+  try {
+    const info = await chrome.identity.getProfileUserInfo({ accountStatus: 'ANY' as chrome.identity.AccountStatus });
+    if (info.email) return info.email;
+  } catch { /* identity API may not be available */ }
+  return '';
+}
+
 async function render(): Promise<void> {
   const resp: GetStatusResponse = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
 
@@ -35,6 +44,9 @@ $('btn-enroll').addEventListener('click', async () => {
   }
 
   try {
+    // Get Chrome profile email for device identification.
+    const email = await getChromeUserEmail();
+
     // Generate a persistent device ID so each extension instance is unique.
     let { wcf_device_id } = await chrome.storage.local.get('wcf_device_id');
     if (!wcf_device_id) {
@@ -42,16 +54,21 @@ $('btn-enroll').addEventListener('click', async () => {
       await chrome.storage.local.set({ wcf_device_id });
     }
 
+    // Use email as username if available, otherwise fall back to device ID.
+    const username = email || wcf_device_id;
+    // Hostname: use a readable name based on platform.
+    const hostname = (email ? email.split('@')[0] : 'chrome') + '-extension';
+
     const resp = await fetch(`${gwURL}/api/client/enroll`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         app_id: appID,
         device: {
-          hostname: wcf_device_id,
+          hostname,
           os: navigator.platform || 'browser',
           os_version: navigator.userAgent,
-          username: wcf_device_id,
+          username,
         },
       }),
     });
