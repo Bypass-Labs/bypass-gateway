@@ -136,8 +136,9 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var req struct {
-		AppID  string     `json:"app_id"`
-		Device DeviceInfo `json:"device"`
+		AppID    string     `json:"app_id"`
+		DeviceID string     `json:"device_id"` // stable client-generated ID for dedup
+		Device   DeviceInfo `json:"device"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad json"})
@@ -185,8 +186,11 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 	// Issue refresh token.
 	refreshToken := s.rt.refreshStore.Store(req.AppID, email, rec.TenantID, roles)
 
-	// Register device in fleet store.
-	deviceID := req.Device.Hostname + "/" + req.Device.Username
+	// Use client-provided device_id if available (prevents duplicates on re-enrollment).
+	deviceID := req.DeviceID
+	if deviceID == "" {
+		deviceID = req.Device.Hostname + "/" + req.Device.Username
+	}
 	s.rt.fleetStore.RegisterDevice(&FleetDevice{
 		DeviceID:   deviceID,
 		Hostname:   req.Device.Hostname,

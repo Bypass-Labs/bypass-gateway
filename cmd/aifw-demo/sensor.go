@@ -53,6 +53,7 @@ type sensorEvent struct {
 	Domain    string   `json:"domain"`
 	Timestamp string   `json:"timestamp"` // RFC3339
 	Tenant    string   `json:"tenant"`
+	DeviceID  string   `json:"device_id,omitempty"`
 	UserEmail string   `json:"user_email,omitempty"`
 	Role      string   `json:"role,omitempty"`
 	RuleIDs   []string `json:"rule_ids,omitempty"`
@@ -158,6 +159,12 @@ func (s *demoServer) handleSensorEvents(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// Extract email from JWT claims for fleet attribution.
+	emailFromClaims := ""
+	if sub, ok := claims["sub"].(string); ok {
+		emailFromClaims = sub
+	}
+
 	accepted, rejected := 0, 0
 	for _, ev := range req.Events {
 		tenant := ev.Tenant
@@ -194,6 +201,20 @@ func (s *demoServer) handleSensorEvents(w http.ResponseWriter, r *http.Request) 
 		if s.rt.auditFeed != nil {
 			s.rt.auditFeed.Notify(rec)
 		}
+
+		// Update fleet device counters so the fleet page shows activity.
+		if ev.DeviceID != "" && s.rt.fleetStore != nil {
+			s.rt.fleetStore.RecordUsage(UsageEvent{
+				DeviceID:  ev.DeviceID,
+				Username:  emailFromClaims,
+				TenantID:  tenant,
+				Timestamp: time.Now(),
+				Provider:  ev.Domain,
+				Model:     ev.Model,
+				Verdict:   verdict,
+			})
+		}
+
 		accepted++
 	}
 

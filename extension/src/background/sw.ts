@@ -16,6 +16,9 @@ import type { SensorMessage, CheckVerdictResponse, GetStatusResponse, Rule } fro
 
 console.log('[wcf-sensor] service worker starting');
 
+// Allow popup and content scripts to access session storage (access_token).
+chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' });
+
 // ---------- lifecycle ----------
 
 chrome.runtime.onInstalled.addListener(() => {
