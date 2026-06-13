@@ -622,11 +622,15 @@ func (s *demoServer) handleUpstreamMode(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 		case modeOpenAI, modeCustom:
-			if in.APIKey == "" && m == modeOpenAI {
-				http.Error(w, "api_key required for openai mode", 400)
-				return
+			apiKey := in.APIKey
+			if apiKey == "" && m == modeOpenAI {
+				apiKey = defaultOpenAIKey
 			}
-			up := newOpenAIUpstream(in.APIKey, in.BaseURL, in.Model)
+			model := in.Model
+			if model == "" {
+				model = "gpt-4o-mini"
+			}
+			up := newOpenAIUpstream(apiKey, in.BaseURL, model)
 			s.rt.SetOpenAIUpstream(up, m)
 		default:
 			http.Error(w, "mode must be scripted, live, openai, or custom", 400)

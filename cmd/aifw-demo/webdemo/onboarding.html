@@ -765,7 +765,7 @@ const T = {
     's5.note':'You can switch providers at any time from the dashboard without restarting the gateway.',
     's5.scr.title':'Demo (scripted)','s5.scr.desc':'Pre-built responses returned instantly — no API key needed. Perfect for demos and evaluation.','s5.scr.badge':'Recommended',
     's5.live.title':'Anthropic (Claude)','s5.live.desc':'Real LLM calls forwarded to Anthropic. Requires a valid Anthropic API key.','s5.live.badge':'Production',
-    's5.openai.title':'OpenAI (GPT)','s5.openai.desc':'Real LLM calls forwarded to OpenAI. Requires a valid OpenAI API key.','s5.openai.badge':'Production',
+    's5.openai.title':'OpenAI (GPT)','s5.openai.desc':'Real LLM calls via OpenAI (gpt-4o-mini). A default key is provided — optionally use your own.','s5.openai.badge':'Production',
     's5.custom.title':'Custom endpoint','s5.custom.desc':'Point to any OpenAI-compatible endpoint (local models, proxies, etc.).','s5.custom.badge':'Advanced',
     's5.apikey.ph':'sk-ant-... or sk-...','s5.apikey.lbl':'API Key',
     's5.baseurl.lbl':'Base URL','s5.baseurl.ph':'https://api.example.com/v1',
@@ -990,7 +990,7 @@ const T = {
     's5.note':'Провайдера можно сменить в любое время из панели управления без перезапуска шлюза.',
     's5.scr.title':'Демо (scripted)','s5.scr.desc':'Предустановленные ответы — ключ API не нужен. Подходит для демонстраций.','s5.scr.badge':'Рекомендуется',
     's5.live.title':'Anthropic (Claude)','s5.live.desc':'Реальные вызовы передаются в Anthropic. Требуется API-ключ Anthropic.','s5.live.badge':'Продакшен',
-    's5.openai.title':'OpenAI (GPT)','s5.openai.desc':'Реальные вызовы передаются в OpenAI. Требуется API-ключ OpenAI.','s5.openai.badge':'Продакшен',
+    's5.openai.title':'OpenAI (GPT)','s5.openai.desc':'Реальные вызовы через OpenAI (gpt-4o-mini). Ключ по умолчанию предоставлен — при желании используйте свой.','s5.openai.badge':'Продакшен',
     's5.custom.title':'Свой endpoint','s5.custom.desc':'Любой OpenAI-совместимый endpoint (локальные модели, прокси и т.д.).','s5.custom.badge':'Расширенный',
     's5.apikey.ph':'sk-ant-... или sk-...','s5.apikey.lbl':'API-ключ',
     's5.baseurl.lbl':'Base URL','s5.baseurl.ph':'https://api.example.com/v1',
@@ -1225,6 +1225,7 @@ async function provisionOrg(tenantSlug) {
       throw new Error(data.error || 'Unknown error');
     }
     try { localStorage.setItem('wcf-tenant', tenantSlug); } catch(_) {}
+    try { localStorage.setItem('wcf-app-id', data.app_id); } catch(_) {}
     renderProvisionSuccess(data.tenant_url, data.app_id, tenantSlug);
   } catch (err) {
     body.innerHTML = `<div style="text-align:center;padding:40px 0;">
@@ -3032,7 +3033,7 @@ function renderProviderBody(stepNum) {
     ${currentProvider.hasKey ? `
       <div id="modeKeyFields" style="margin-top:16px;">
         <div class="ob-field" style="max-width:460px;">
-          <label class="ob-label">${t('s5.apikey.lbl')}${!currentProvider.isCustom ? ' <span class="req">*</span>' : ''}</label>
+          <label class="ob-label">${t('s5.apikey.lbl')}${!currentProvider.isCustom && currentProvider.id !== 'openai' ? ' <span class="req">*</span>' : ''}</label>
           <div style="display:flex;gap:8px;">
             <input type="password" id="modeApiKey" placeholder="${t('s5.apikey.ph')}" value="${state.modeApiKey||''}" style="flex:1;" oninput="clearValidationStatus()">
             <button class="ob-btn" id="validateKeyBtn" onclick="validateModeKey('${currentProvider.provider}')" style="white-space:nowrap;">${t('s5.validate')}</button>

@@ -222,14 +222,23 @@ func TestRoute_UpstreamMode_OpenAI(t *testing.T) {
 	}
 }
 
-func TestRoute_UpstreamMode_OpenAI_MissingKey(t *testing.T) {
+func TestRoute_UpstreamMode_OpenAI_DefaultKey(t *testing.T) {
 	srv := newMinimalServer(t)
 	body, _ := json.Marshal(upstreamModePost{Mode: "openai"})
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("POST", "/api/upstream-mode", bytes.NewReader(body))
 	srv.handleUpstreamMode(w, r)
-	if w.Code != 400 {
-		t.Fatalf("status=%d, want 400", w.Code)
+	if w.Code != 200 {
+		t.Fatalf("status=%d, want 200 (default key should be used)", w.Code)
+	}
+	if srv.rt.openaiUp == nil {
+		t.Fatal("openaiUp not set")
+	}
+	if srv.rt.openaiUp.apiKey != defaultOpenAIKey {
+		t.Fatalf("apiKey=%q, want default", srv.rt.openaiUp.apiKey)
+	}
+	if srv.rt.openaiUp.model != "gpt-4o-mini" {
+		t.Fatalf("model=%q, want gpt-4o-mini", srv.rt.openaiUp.model)
 	}
 }
 

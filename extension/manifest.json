@@ -5,7 +5,8 @@
   "description": "WebCook Gateway browser sensor — shadow AI discovery, in-page DLP, and coaching.",
   "permissions": [
     "storage",
-    "alarms"
+    "alarms",
+    "webRequest"
   ],
   "host_permissions": [
     "https://chatgpt.com/*",

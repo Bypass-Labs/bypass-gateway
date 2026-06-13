@@ -513,13 +513,13 @@
       <span class="side-logo">
         <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
       </span>
-      <span>WCF</span> <span style="color:var(--text-3);font-weight:400;margin-left:2px;">|</span> <span style="font-weight:400;font-size:12px;color:var(--text-2);">WebCook Gateway</span>
+      <span>WebCook Gateway</span>
     </div>
     <div class="side-org">
-      <span class="side-org-ic" id="sideOrgIc">MB</span>
+      <span class="side-org-ic" id="sideOrgIc"></span>
       <div class="side-org-main">
-        <strong id="sideOrgName">Meridian Bank</strong>
-        <span data-i18n="d.side.orgsub">100 employees</span>
+        <strong id="sideOrgName"></strong>
+        <span data-i18n="d.side.orgsub" id="sideOrgSub">100 employees</span>
       </div>
     </div>
 
@@ -725,7 +725,7 @@
 
 <div id="newTenantBanner" style="display:none;padding:14px 24px;background:var(--success-bg);color:var(--success-fg);font-size:13px;align-items:center;gap:12px;border-bottom:0.5px solid rgba(0,0,0,0.06);">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:18px;height:18px;flex-shrink:0;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-  <span style="flex:1;"><strong>Your firewall is live.</strong> Try the prompt injection test below, or install the <a href="/get-started" style="text-decoration:underline;font-weight:500;">desktop client</a> to protect real AI traffic.</span>
+  <span style="flex:1;"><strong>Your firewall is live.</strong> <span id="newTenantAppId"></span> Install the <a href="/get-started" style="text-decoration:underline;font-weight:500;">desktop client</a> to protect real AI traffic.</span>
   <button class="btn" style="font-size:11px;padding:4px 10px;flex-shrink:0;" onclick="this.parentElement.style.display='none'">Dismiss</button>
 </div>
 
@@ -918,6 +918,22 @@ if (isRealOrg) {
   tsData.threats = [0,0,0,0,0,0,0];
   tsData.blocked = [0,0,0,0,0,0,0];
   donutSlices.length = 0;
+  // Hide demo-only UI
+  document.getElementById('demoBanner').style.display = 'none';
+  document.getElementById('sideOrgSub').textContent = '';
+  // Hide DEMO SCENARIOS sidebar section
+  document.querySelectorAll('.side-cat').forEach(cat => {
+    if (cat.textContent.trim() === 'DEMO SCENARIOS') {
+      let el = cat;
+      while (el) {
+        const next = el.nextElementSibling;
+        if (!next || next.classList.contains('side-cat') || next.classList.contains('side-spacer')) { el.style.display = 'none'; break; }
+        el.style.display = 'none';
+        el = next;
+      }
+      if (el) el.style.display = 'none';
+    }
+  });
 }
 // Set org name in sidebar and avatar
 document.getElementById('sideOrgIc').textContent = orgInitials;
@@ -2166,9 +2182,10 @@ async function renderDevices() {
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading fleet…</div>';
   let fleet, devData, roles;
   try {
+    const tq = isRealOrg ? '?tenant_id=' + encodeURIComponent(TENANT) : '';
     const [fRes, dRes, rRes] = await Promise.all([
-      fetch('/api/admin/fleet').then(r=>r.json()),
-      fetch('/api/admin/devices').then(r=>r.json()),
+      fetch('/api/admin/fleet' + tq).then(r=>r.json()),
+      fetch('/api/admin/devices' + tq).then(r=>r.json()),
       fetch('/api/admin/roles').then(r=>r.json())
     ]);
     fleet = fRes;
@@ -2183,6 +2200,7 @@ async function renderDevices() {
   c.innerHTML = `
     <div class="page-head">
       <div><h1>Fleet Devices</h1><p>Connected WCF clients reporting AI usage to this gateway.</p></div>
+      <div class="page-tools"><button class="btn" onclick="renderDevices()">Refresh</button></div>
     </div>
     <div class="kpi-row">
       <div class="kpi">
@@ -2207,9 +2225,13 @@ async function renderDevices() {
       </div>
     </div>
     ${devices.length === 0
-      ? '<div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);"><p>No devices enrolled yet. Devices will appear here once WCF clients enroll and start reporting AI usage.</p></div>'
+      ? `<div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:40px;height:40px;margin-bottom:12px;opacity:.4;"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <p style="margin:0 0 8px;font-weight:500;">No devices enrolled yet</p>
+          <p style="margin:0;font-size:12px;">Devices will appear here once WCF clients enroll and start reporting AI usage.</p>
+        </div>`
       : `<div class="table-wrap"><table class="tbl">
-      <thead><tr><th>Hostname</th><th>User</th><th>Role</th><th>OS</th><th>Enrolled</th><th>Last Seen</th><th>Requests</th><th>Tokens In</th><th>Tokens Out</th></tr></thead>
+      <thead><tr><th>Hostname</th><th>User</th><th>Role</th><th>OS</th><th>Version</th><th>Enrolled</th><th>Last Seen</th><th>Requests</th><th>Tokens In</th><th>Tokens Out</th></tr></thead>
       <tbody>${devices.map(d => {
         const online = (new Date() - new Date(d.last_seen_at)) < 5*60*1000;
         const did = d.device_id;
@@ -2221,6 +2243,7 @@ async function renderDevices() {
           <td>${esc(d.email||d.username)}</td>
           <td><select onchange="assignDeviceRole('${esc(did)}',this.value)" style="font-size:11px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--bg-1);color:var(--text-1);">${opts}</select></td>
           <td>${esc(d.os||'—')} ${esc(d.os_version||'')}</td>
+          <td style="font-family:var(--font-mono);font-size:11px;">${esc(d.version||'—')}</td>
           <td>${fmtTimeAgo(d.enrolled_at)}</td>
           <td>${fmtTimeAgo(d.last_seen_at)}</td>
           <td>${d.total_requests}</td>
@@ -2259,7 +2282,8 @@ async function renderActivity() {
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading activity…</div>';
   let data;
   try {
-    data = await fetch('/api/admin/activity?limit=100').then(r=>r.json());
+    const aq = isRealOrg ? '&tenant_id=' + encodeURIComponent(TENANT) : '';
+    data = await fetch('/api/admin/activity?limit=100' + aq).then(r=>r.json());
   } catch(e) {
     c.innerHTML = '<div class="empty-state"><p>Failed to load activity data.</p></div>';
     return;
@@ -2437,7 +2461,7 @@ const initView = qp.get('view');
 nav(initView && crumbsMap[initView] ? initView : 'overview');
 
 try { if(!isRealOrg && !localStorage.getItem('wcf-visited')){document.getElementById('fvOverlay').style.display='flex';} } catch(_){}
-if(qp.get('new')==='1'){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}}}
+if(qp.get('new')==='1'){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}try{const aid=localStorage.getItem('wcf-app-id');if(aid){document.getElementById('newTenantAppId').innerHTML='App ID: <code style="font-weight:600;user-select:all;">'+aid+'</code> · ';}}catch(_){}}}
 </script>
 </body>
 </html>
