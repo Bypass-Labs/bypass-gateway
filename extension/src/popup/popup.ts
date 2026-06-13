@@ -31,22 +31,25 @@ async function render(): Promise<void> {
   }
 }
 
+// Pre-fill email field from Chrome identity on popup open.
+getChromeUserEmail().then(email => {
+  if (email) ($('user-email') as HTMLInputElement).value = email;
+});
+
 $('btn-enroll').addEventListener('click', async () => {
   const gwURL = ($('gw-url') as HTMLInputElement).value.trim().replace(/\/+$/, '');
   const appID = ($('app-id') as HTMLInputElement).value.trim();
+  const userEmail = ($('user-email') as HTMLInputElement).value.trim();
   const errEl = $('error-msg');
   errEl.style.display = 'none';
 
   if (!gwURL || !appID) {
-    errEl.textContent = 'Both fields are required.';
+    errEl.textContent = 'Gateway URL and App ID are required.';
     errEl.style.display = 'block';
     return;
   }
 
   try {
-    // Get Chrome profile email for device identification.
-    const email = await getChromeUserEmail();
-
     // Generate a persistent device ID so each extension instance is unique.
     let { wcf_device_id } = await chrome.storage.local.get('wcf_device_id');
     if (!wcf_device_id) {
@@ -54,9 +57,9 @@ $('btn-enroll').addEventListener('click', async () => {
       await chrome.storage.local.set({ wcf_device_id });
     }
 
-    // Use email as username if available, otherwise fall back to device ID.
+    // Use provided email if available, else Chrome identity, else device ID.
+    const email = userEmail || await getChromeUserEmail();
     const username = email || wcf_device_id;
-    // Hostname: use a readable name based on platform.
     const hostname = (email ? email.split('@')[0] : 'chrome') + '-extension';
 
     const resp = await fetch(`${gwURL}/api/client/enroll`, {
@@ -64,6 +67,7 @@ $('btn-enroll').addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         app_id: appID,
+        device_id: wcf_device_id,
         device: {
           hostname,
           os: navigator.platform || 'browser',

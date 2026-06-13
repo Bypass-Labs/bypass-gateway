@@ -20,6 +20,7 @@ export interface SensorEvent {
   domain: string;
   timestamp: string;
   tenant: string;
+  device_id?: string;
   user_email?: string;
   role?: string;
   rule_ids?: string[];

@@ -48,13 +48,17 @@ chrome.webRequest.onBeforeRequest.addListener(
 
     console.log('[wcf-sensor] AI request:', provider, details.url.substring(0, 100));
 
-    enqueueEvent({
-      type: 'allow',
-      domain: provider,
-      timestamp: new Date().toISOString(),
-      tenant: '',
-      verdict: 'allow',
-      model: '',
+    // Read tenant and device identity from local storage for event attribution.
+    chrome.storage.local.get(['tenant_id', 'wcf_device_id']).then(({ tenant_id, wcf_device_id }) => {
+      enqueueEvent({
+        type: 'allow',
+        domain: provider,
+        timestamp: new Date().toISOString(),
+        tenant: tenant_id || '',
+        device_id: wcf_device_id || '',
+        verdict: 'allow',
+        model: '',
+      });
     });
   },
   { urls: urlFilter },
