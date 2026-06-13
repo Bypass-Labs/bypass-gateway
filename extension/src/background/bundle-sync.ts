@@ -6,7 +6,7 @@ import type { SensorBundle } from '../shared/types.js';
 
 export async function syncBundle(): Promise<SensorBundle | null> {
   const gw = await getGatewayURL();
-  const { app_id } = await chrome.storage.session.get('app_id');
+  const { app_id } = await chrome.storage.local.get('app_id');
   if (!gw || !app_id) return null;
 
   const { bundle_etag } = await chrome.storage.local.get('bundle_etag');

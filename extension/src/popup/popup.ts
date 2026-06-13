@@ -35,13 +35,24 @@ $('btn-enroll').addEventListener('click', async () => {
   }
 
   try {
-    // Import enroll dynamically to avoid bundling background code into popup.
+    // Generate a persistent device ID so each extension instance is unique.
+    let { wcf_device_id } = await chrome.storage.local.get('wcf_device_id');
+    if (!wcf_device_id) {
+      wcf_device_id = 'ext-' + crypto.randomUUID();
+      await chrome.storage.local.set({ wcf_device_id });
+    }
+
     const resp = await fetch(`${gwURL}/api/client/enroll`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         app_id: appID,
-        device: { hostname: 'browser-extension', os: navigator.userAgent },
+        device: {
+          hostname: wcf_device_id,
+          os: navigator.platform || 'browser',
+          os_version: navigator.userAgent,
+          username: wcf_device_id,
+        },
       }),
     });
 
@@ -51,14 +62,16 @@ $('btn-enroll').addEventListener('click', async () => {
     }
 
     const data = await resp.json();
-    // Server returns auth_token/project_id — map to our field names.
+    // Short-lived access token in session; persistent credentials in local.
     await chrome.storage.session.set({
       access_token: data.auth_token,
+    });
+    await chrome.storage.local.set({
+      gateway_url: gwURL,
       refresh_token: data.refresh_token,
       tenant_id: data.project_id,
       app_id: appID,
     });
-    await chrome.storage.local.set({ gateway_url: gwURL });
 
     render();
   } catch (err) {
