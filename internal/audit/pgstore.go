@@ -212,6 +212,8 @@ type AuditStats struct {
 	RestrictedCount  int           `json:"restricted_count"`
 	UniqueIdentities int           `json:"unique_identities"`
 	AttackAttempts   int           `json:"attack_attempts"`
+	AvgLatencyMs     int           `json:"avg_latency_ms"`
+	P95LatencyMs     int           `json:"p95_latency_ms"`
 	TopBlockReasons  []ReasonCount `json:"top_block_reasons"`
 	TopRoles         []RoleCount   `json:"top_roles"`
 }
@@ -241,13 +243,16 @@ func (s *PGAuditStore) AggregateStats(ctx context.Context, tenant string, from, 
 			COUNT(*) FILTER (WHERE verdict='block')                    AS block_count,
 			COUNT(*) FILTER (WHERE verdict='restrict')                 AS restricted_count,
 			COUNT(DISTINCT identity_hmac)                              AS unique_identities,
-			COUNT(*) FILTER (WHERE detection_verdict='attack')         AS attack_attempts
+			COUNT(*) FILTER (WHERE detection_verdict='attack')         AS attack_attempts,
+			COALESCE(AVG(latency_ms) FILTER (WHERE latency_ms > 0), 0)::int AS avg_latency,
+			COALESCE(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE latency_ms > 0), 0)::int AS p95_latency
 		FROM audit_records
 		WHERE tenant=$1 AND ts>=$2 AND ts<$3`,
 		tenant, from, to,
 	).Scan(
 		&st.TotalRequests, &st.AllowCount, &st.BlockCount,
 		&st.RestrictedCount, &st.UniqueIdentities, &st.AttackAttempts,
+		&st.AvgLatencyMs, &st.P95LatencyMs,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("audit pgstore: aggregate stats: %w", err)
