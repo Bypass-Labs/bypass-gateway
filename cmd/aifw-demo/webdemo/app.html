@@ -517,7 +517,7 @@
       <span class="side-org-ic" id="sideOrgIc"></span>
       <div class="side-org-main">
         <strong id="sideOrgName"></strong>
-        <span data-i18n="d.side.orgsub" id="sideOrgSub">100 employees</span>
+        <span id="sideOrgSub"></span>
       </div>
     </div>
 
@@ -785,7 +785,6 @@ const orgInitials = orgDisplayName.split(/\s+/).map(w => w[0]).join('').slice(0,
 
 const i18n = {
   en: {
-    'd.side.orgsub': '100 employees',
     'd.side.cat.monitor': 'Monitor', 'd.side.cat.control': 'Control',
     'd.side.overview': 'Overview', 'd.side.events': 'Events', 'd.side.apps': 'Applications',
     'd.side.rules': 'Rules & policies', 'd.side.users': 'Users & groups',
@@ -952,6 +951,11 @@ document.getElementById('sideOrgIc').textContent = orgInitials;
 document.getElementById('sideOrgName').textContent = orgDisplayName;
 document.getElementById('userAvatar').textContent = orgInitials;
 document.getElementById('userMenuAvatar').textContent = orgInitials;
+if (!isRealOrg) {
+  getEmployees().then(emps => {
+    if (emps?.length) document.getElementById('sideOrgSub').textContent = emps.length + ' employees';
+  }).catch(() => {});
+}
 
 // ── State ───────────────────────────────────────────────────────────────────────
 

@@ -794,7 +794,7 @@ const T = {
     's2r.waitingClient':'Waiting for WCF Client to connect…',
     's2r.checkClient':'Check client status',
     's6.title':'Review your setup',
-    's6.sub':'Everything is configured. Run a test to verify the gateway is working end-to-end.',
+    's6.sub':'Everything is configured. Review your settings below, then open the dashboard.',
     's6.k.account':'Account type','s6.k.usecases':'Use cases','s6.k.provider':'LLM provider',
     's6.k.enforcement':'Enforcement mode','s6.k.rules':'Detection rules','s6.k.compliance':'Compliance',
     's6.v.none':'—',
@@ -1019,7 +1019,7 @@ const T = {
     's2r.waitingClient':'Ожидание подключения WCF-клиента…',
     's2r.checkClient':'Проверить статус клиента',
     's6.title':'Обзор настройки',
-    's6.sub':'Всё настроено. Запустите тест для проверки.',
+    's6.sub':'Всё настроено. Проверьте настройки и откройте панель управления.',
     's6.k.account':'Тип аккаунта','s6.k.usecases':'Сценарии','s6.k.provider':'LLM-провайдер',
     's6.k.enforcement':'Режим применения','s6.k.rules':'Правила обнаружения','s6.k.compliance':'Комплаенс',
     's6.v.none':'—',
@@ -3171,60 +3171,11 @@ async function renderReview() {
       </div>
     </div>
 
-    <div class="ob-test-box">
-      <div class="ob-test-box-title">${t('s6.run.title')}</div>
-      <div class="ob-select-row">
-        <div class="ob-field">
-          <label class="ob-label">${t('s6.run.employee')}</label>
-          <select id="testEmployee">
-            ${state.employees.length
-              ? state.employees.map(e=>`<option value="${escHtml(e.slug||e.id||'')}">${escHtml(e.name||e.slug||e.id||'?')}</option>`).join('')
-              : '<option value="demo">Demo user</option>'}
-          </select>
-        </div>
-      </div>
-      <div class="ob-field">
-        <label class="ob-label">${t('s6.run.prompt')}</label>
-        <input type="text" id="testPrompt" value="${escHtml(state.testPrompt)}" placeholder="Enter a test prompt…">
-      </div>
-      <button class="ob-btn primary" id="runTestBtn" onclick="runTest()">${t('s6.run.btn')}</button>
-      <div id="testResult"></div>
-    </div>
   `;
 
   document.getElementById('obNext').textContent = t('s6.finish');
 }
 
-window.runTest = async () => {
-  const btn = document.getElementById('runTestBtn');
-  const resultEl = document.getElementById('testResult');
-  const employeeSlug = document.getElementById('testEmployee')?.value || 'demo';
-  const prompt = document.getElementById('testPrompt')?.value || state.testPrompt;
-
-  btn.textContent = t('s6.run.running');
-  btn.disabled = true;
-  resultEl.innerHTML = `<div class="ob-result wait"><div class="ob-spinner" style="width:14px;height:14px;border-width:2px;"></div>Running…</div>`;
-
-  try {
-    const res = await runScenario({ employeeSlug, prompt, lang });
-    const verdict = res.verdict || res.decision || 'allow';
-    const isAllow = verdict === 'allow' || verdict === 'allowed';
-    const cls = isAllow ? 'allow' : 'block';
-    const label = isAllow ? '✓ Allowed' : '✕ Blocked';
-    const detail = res.reason_code || res.reason || res.explanation || '';
-    resultEl.innerHTML = `
-      <div class="ob-result ${cls}">
-        <div class="ob-result-verdict">${label}</div>
-        <div>${detail ? escHtml(String(detail).slice(0,200)) : (isAllow ? 'Request passed all rules.' : 'Request matched a detection rule.')}</div>
-      </div>
-    `;
-  } catch(e) {
-    resultEl.innerHTML = `<div class="ob-result wait"><div class="ob-dot err"></div>${escHtml(String(e))}</div>`;
-  } finally {
-    btn.textContent = t('s6.run.btn');
-    btn.disabled = false;
-  }
-};
 
 // ── Claude assistant panel ────────────────────────────────────────────────────
 
