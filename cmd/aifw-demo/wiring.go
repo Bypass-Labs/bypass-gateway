@@ -26,6 +26,7 @@ import (
 	"github.com/aifw/aifw/internal/proxy"
 	"github.com/aifw/aifw/internal/setup"
 	"github.com/aifw/aifw/internal/sharedstore"
+	"github.com/aifw/aifw/internal/store/migrate"
 	"github.com/aifw/aifw/internal/tenant"
 	"github.com/aifw/aifw/internal/tools/scopetoken"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -325,6 +326,11 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		ddb, err2 = openDemoDB(dbURL)
 		if err2 != nil {
 			return nil, fmt.Errorf("demodb: %w", err2)
+		}
+		// Run pending goose migrations (creates demo.* tables if needed).
+		if err2 = migrate.Up(ctx, ddb.db, logger); err2 != nil {
+			logger.Warn("migrate up", "err", err2)
+			// Non-fatal: tables may already exist from a prior migration run.
 		}
 		if err2 = seedDemoDB(ctx, ddb.db, logger); err2 != nil {
 			ddb.Close()
