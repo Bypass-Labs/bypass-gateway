@@ -1236,14 +1236,35 @@ function renderDonut() {
   if (el) el.innerHTML = d.length ? `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${arcs}<text x="${cx}" y="${cy-2}" font-size="20" font-weight="500" text-anchor="middle" fill="var(--text)">${donutTotal}</text><text x="${cx}" y="${cy+14}" font-size="10" text-anchor="middle" fill="var(--text-3)">threats</text></svg><div class="donut-legend">${legend}</div>` : `<div style="text-align:center;padding:24px;color:var(--text-3);font-size:13px;">No threat data yet</div>`;
 }
 
-function renderAppListOverview() {
+async function renderAppListOverview() {
   const el = document.getElementById('appListOverview');
   if (!el) return;
+  // For real orgs, load apps from activity if sampleApps is empty.
+  if (isRealOrg && !sampleApps.length) {
+    try {
+      const data = await fetch('/api/admin/activity?limit=500&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
+      const events = data.events || [];
+      const byP = {};
+      for (const ev of events) {
+        const p = ev.provider || ev.host || 'unknown';
+        if (!byP[p]) byP[p] = { reqs:0 };
+        byP[p].reqs++;
+      }
+      const maxR = Math.max(...Object.values(byP).map(v=>v.reqs), 1);
+      for (const [name, v] of Object.entries(byP)) {
+        sampleApps.push({ id:name, name, logo:appLogo(name), logoBg:appColor(name), tagCls:'', tag:'Detected', reqs:v.reqs, barPct:Math.round(v.reqs*100/maxR), barColor:'var(--accent)', status:'detected', threats:0, wb:0 });
+      }
+      sampleApps.sort((a,b)=>b.reqs-a.reqs);
+    } catch(_) {}
+    // Update the count in the header.
+    const hdr = el.closest('.card')?.querySelector('.card-sub');
+    if (hdr) hdr.textContent = sampleApps.length + ' detected';
+  }
   if (!sampleApps.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">No AI applications detected yet. Install the browser extension or desktop client to start monitoring.</div>`; return; }
   el.innerHTML = sampleApps.slice(0,7).map(a => `
     <div class="app-row" onclick="nav('apps')">
       <span class="app-logo" style="background:${a.logoBg};">${a.logo}</span>
-      <div><div class="app-name">${a.name} <span class="app-tag ${a.tagCls}">${a.tag}</span></div></div>
+      <div><div class="app-name">${esc(a.name)} <span class="app-tag ${a.tagCls}">${a.tag}</span></div></div>
       <div class="app-bar"><div class="app-bar-fill" style="width:${a.barPct}%;background:${a.barColor};"></div></div>
       <span class="app-num">${a.reqs.toLocaleString()}</span>
     </div>`).join('');
@@ -1473,29 +1494,95 @@ window.toggleEvDetail = i => { const d=document.getElementById(`evd-${i}`); if(d
 
 // ── Applications View ──────────────────────────────────────────────────────────
 
-function renderAppsView() {
+const APP_COLORS = { 'chatgpt.com':'#10a37f', 'claude.ai':'#cc785c', 'gemini.google.com':'#4285f4', 'chat.mistral.ai':'#ff7000', 'perplexity.ai':'#20808d', 'copilot.microsoft.com':'#000', 'groq.com':'#f55036' };
+function appLogo(name) { return (name||'?').split('.')[0].slice(0,2).toUpperCase(); }
+function appColor(name) { return APP_COLORS[name] || '#6366f1'; }
+
+async function renderAppsView() {
   const c=document.getElementById('content');
-  const total=sampleApps.length, sanct=sampleApps.filter(a=>a.status==='sanctioned').length;
-  c.innerHTML=`
-    <div class="page-head"><div><h1>${t('d.ap.title')}</h1><p>${t('d.ap.sub')}</p></div></div>
-    <div class="stat-row">
-      <div class="stat-tile"><div class="stl">Total apps</div><div class="stv">${total}</div><div class="stsub">detected this month</div></div>
-      <div class="stat-tile"><div class="stl">Sanctioned</div><div class="stv" style="color:var(--success-fg);">${sanct}</div><div class="stsub">approved & routed</div></div>
-      <div class="stat-tile"><div class="stl">Unsanctioned</div><div class="stv" style="color:var(--warning-fg);">${sampleApps.filter(a=>a.status==='unsanctioned').length}</div><div class="stsub">in review</div></div>
-      <div class="stat-tile"><div class="stl">Shadow</div><div class="stv" style="color:var(--danger-fg);">${sampleApps.filter(a=>a.status==='shadow').length}</div><div class="stsub">personal accounts</div></div>
-    </div>
-    <div class="dt">
-      <div class="dt-row head" style="grid-template-columns:32px 1fr 110px 90px 90px;">
-        <span></span><span>Application</span><span>Status</span><span>Requests</span><span>Threats</span>
+  if (!isRealOrg) {
+    // Demo mode — use sampleApps as before.
+    const total=sampleApps.length, sanct=sampleApps.filter(a=>a.status==='sanctioned').length;
+    c.innerHTML=`
+      <div class="page-head"><div><h1>${t('d.ap.title')}</h1><p>${t('d.ap.sub')}</p></div></div>
+      <div class="stat-row">
+        <div class="stat-tile"><div class="stl">Total apps</div><div class="stv">${total}</div><div class="stsub">detected this month</div></div>
+        <div class="stat-tile"><div class="stl">Sanctioned</div><div class="stv" style="color:var(--success-fg);">${sanct}</div><div class="stsub">approved & routed</div></div>
+        <div class="stat-tile"><div class="stl">Unsanctioned</div><div class="stv" style="color:var(--warning-fg);">${sampleApps.filter(a=>a.status==='unsanctioned').length}</div><div class="stsub">in review</div></div>
+        <div class="stat-tile"><div class="stl">Shadow</div><div class="stv" style="color:var(--danger-fg);">${sampleApps.filter(a=>a.status==='shadow').length}</div><div class="stsub">personal accounts</div></div>
       </div>
-      ${sampleApps.map(a=>`<div class="dt-row data" style="grid-template-columns:32px 1fr 110px 90px 90px;" onclick="openAppDrawer('${a.id}')">
-        <span class="app-logo" style="background:${a.logoBg};width:28px;height:28px;font-size:10px;">${a.logo}</span>
-        <span style="font-weight:500;">${a.name}</span>
-        <span><span class="app-tag ${a.tagCls}">${a.tag}</span></span>
-        <span style="font-family:var(--font-mono);font-size:12px;">${a.reqs.toLocaleString()}</span>
-        <span style="font-family:var(--font-mono);font-size:12px;color:${a.threats>0?'var(--danger-fg)':'var(--text-3)'};">${a.threats}</span>
-      </div>`).join('')}
-    </div>`;
+      <div class="dt">
+        <div class="dt-row head" style="grid-template-columns:32px 1fr 110px 90px 90px;">
+          <span></span><span>Application</span><span>Status</span><span>Requests</span><span>Threats</span>
+        </div>
+        ${sampleApps.map(a=>`<div class="dt-row data" style="grid-template-columns:32px 1fr 110px 90px 90px;" onclick="openAppDrawer('${a.id}')">
+          <span class="app-logo" style="background:${a.logoBg};width:28px;height:28px;font-size:10px;">${a.logo}</span>
+          <span style="font-weight:500;">${a.name}</span>
+          <span><span class="app-tag ${a.tagCls}">${a.tag}</span></span>
+          <span style="font-family:var(--font-mono);font-size:12px;">${a.reqs.toLocaleString()}</span>
+          <span style="font-family:var(--font-mono);font-size:12px;color:${a.threats>0?'var(--danger-fg)':'var(--text-3)'};">${a.threats}</span>
+        </div>`).join('')}
+      </div>`;
+    return;
+  }
+
+  // Real org — derive apps from fleet activity.
+  c.innerHTML='<div class="loading"><div class="spinner"></div>Loading applications…</div>';
+  let events = [];
+  try {
+    const data = await fetch('/api/admin/activity?limit=500&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
+    events = data.events || [];
+  } catch(_) {}
+
+  // Aggregate by provider.
+  const byProvider = {};
+  for (const ev of events) {
+    const p = ev.provider || ev.host || 'unknown';
+    if (!byProvider[p]) byProvider[p] = { name:p, reqs:0, models:new Set(), users:new Set(), tokens:0, blocked:0 };
+    byProvider[p].reqs++;
+    if (ev.model) byProvider[p].models.add(ev.model);
+    if (ev.username) byProvider[p].users.add(ev.username);
+    byProvider[p].tokens += (ev.total_tokens||0);
+    if (ev.verdict === 'block') byProvider[p].blocked++;
+  }
+  const apps = Object.values(byProvider).sort((a,b) => b.reqs - a.reqs);
+
+  if (!apps.length) {
+    c.innerHTML=`
+      <div class="page-head"><div><h1>${t('d.ap.title')}</h1><p>${t('d.ap.sub')}</p></div></div>
+      <div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);">
+        <p>No AI applications detected yet. Install the browser extension or desktop client to start monitoring.</p>
+      </div>`;
+    return;
+  }
+
+  // Also populate sampleApps for the overview widget.
+  sampleApps.length = 0;
+  const maxReqs = apps[0]?.reqs || 1;
+  for (const a of apps) {
+    sampleApps.push({ id:a.name, name:a.name, logo:appLogo(a.name), logoBg:appColor(a.name), tagCls:'', tag:'Detected', reqs:a.reqs, barPct:Math.round(a.reqs*100/maxReqs), barColor:'var(--accent)', status:'detected', threats:a.blocked, wb:a.blocked });
+  }
+
+  c.innerHTML=`
+    <div class="page-head"><div><h1>AI Applications</h1><p>Applications detected from enrolled devices.</p></div></div>
+    <div class="stat-row">
+      <div class="stat-tile"><div class="stl">Applications</div><div class="stv">${apps.length}</div><div class="stsub">detected</div></div>
+      <div class="stat-tile"><div class="stl">Total Requests</div><div class="stv">${fmtNum(events.length)}</div><div class="stsub">across all apps</div></div>
+      <div class="stat-tile"><div class="stl">Unique Users</div><div class="stv">${new Set(events.map(e=>e.username).filter(Boolean)).size}</div><div class="stsub">active identities</div></div>
+      <div class="stat-tile"><div class="stl">Models Seen</div><div class="stv">${new Set(events.map(e=>e.model).filter(Boolean)).size}</div><div class="stsub">distinct models</div></div>
+    </div>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th style="width:40px;"></th><th>Application</th><th>Requests</th><th>Models</th><th>Users</th><th>Tokens</th><th>Blocked</th></tr></thead>
+      <tbody>${apps.map(a => `<tr>
+        <td><span class="app-logo" style="background:${appColor(a.name)};width:28px;height:28px;font-size:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:#fff;">${appLogo(a.name)}</span></td>
+        <td style="font-weight:500;">${esc(a.name)}</td>
+        <td style="font-family:var(--font-mono);font-size:12px;">${fmtNum(a.reqs)}</td>
+        <td style="font-size:11px;">${Array.from(a.models).map(m=>'<span class="badge" style="font-size:10px;margin:1px;">'+esc(m)+'</span>').join(' ')||'<span style="color:var(--text-3);">—</span>'}</td>
+        <td style="font-family:var(--font-mono);font-size:12px;">${a.users.size}</td>
+        <td style="font-family:var(--font-mono);font-size:12px;">${a.tokens?fmtNum(a.tokens):'—'}</td>
+        <td style="font-family:var(--font-mono);font-size:12px;${a.blocked?'color:var(--danger-fg);':''}">${a.blocked||'—'}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>`;
 }
 
 window.openAppDrawer = id => {
