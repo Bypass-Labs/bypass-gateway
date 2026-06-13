@@ -2518,8 +2518,35 @@ function fmtTimeAgo(iso) {
 
 // ── Fleet: Activity ────────────────────────────────────────────────────────────
 
-let actPage = 0, actFilters = { provider:'', model:'', user:'', status:'' };
+let actPage = 0, actFilters = { provider:'', model:'', user:'', status:'', verdict:'', search:'' };
 const ACT_PAGE_SIZE = 25;
+let actSearchTimer = null;
+let actLastEvents = []; // stored for CSV export
+
+function actSearch(val) {
+  clearTimeout(actSearchTimer);
+  actSearchTimer = setTimeout(() => { actFilters.search = val; actPage = 0; renderActivity(); }, 300);
+}
+
+function actVerdictBadge(v) {
+  if (!v) return '<span style="color:var(--text-3);font-size:11px;">—</span>';
+  const m = { allow:['var(--success-bg)','var(--success-fg)','Allowed'], block:['var(--danger-bg)','var(--danger-fg)','Blocked'], monitor:['var(--warning-bg)','var(--warning-fg)','Monitored'] };
+  const [bg,fg,lbl] = m[v] || ['var(--surface-2)','var(--text-2)',v];
+  return `<span class="tag" style="background:${bg};color:${fg};font-size:10px;">${lbl}</span>`;
+}
+
+function actExportCSV(events) {
+  const hdr = ['Time','User','Provider','Model','Status','Duration (ms)','Tokens In','Tokens Out','Verdict','Streaming','Prompt','Response'];
+  const rows = events.map(ev => [
+    ev.timestamp, ev.username||ev.hostname||'', ev.provider||'', ev.model||'',
+    ev.status_code||'', ev.duration_ms||'', ev.input_tokens||'', ev.output_tokens||'',
+    ev.verdict||'', ev.streaming?'yes':'no', (ev.user_prompt||'').replace(/[\r\n]+/g,' ').substring(0,500), (ev.ai_response||'').replace(/[\r\n]+/g,' ').substring(0,500)
+  ]);
+  const csv = [hdr,...rows].map(r => r.map(c => '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'fleet-activity-'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
+}
 
 async function renderActivity() {
   const c = document.getElementById('content');
@@ -2531,51 +2558,70 @@ async function renderActivity() {
     if (actFilters.model)    params.set('model', actFilters.model);
     if (actFilters.user)     params.set('user', actFilters.user);
     if (actFilters.status)   params.set('status', actFilters.status);
+    if (actFilters.verdict)  params.set('verdict', actFilters.verdict);
+    if (actFilters.search)   params.set('search', actFilters.search);
     data = await fetch('/api/admin/activity?' + params).then(r=>r.json());
   } catch(e) {
     c.innerHTML = '<div class="empty-state"><p>Failed to load activity data.</p></div>';
     return;
   }
   const events = data.events || [];
+  actLastEvents = events;
   const allTotal = data.all_total || 0;
+  const matchedTotal = data.matched_total || events.length;
   const filters = data.filters || {};
   const providers = filters.providers || [];
   const models = filters.models || [];
   const users = filters.users || [];
-  const hasFilters = actFilters.provider || actFilters.model || actFilters.user || actFilters.status;
+  const verdicts = filters.verdicts || [];
+  const hasFilters = actFilters.provider || actFilters.model || actFilters.user || actFilters.status || actFilters.verdict || actFilters.search;
   const showing = events.length;
   const fromIdx = actPage * ACT_PAGE_SIZE + 1;
   const toIdx = actPage * ACT_PAGE_SIZE + showing;
+  const totalPages = Math.max(1, Math.ceil(matchedTotal / ACT_PAGE_SIZE));
   const hasMore = showing === ACT_PAGE_SIZE;
+
+  const fsel = 'padding:5px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:100px;height:32px;';
 
   c.innerHTML = `
     <div class="page-head">
       <div><h1>Fleet Activity</h1><p>${allTotal ? fmtNum(allTotal)+' total events' : 'Recent AI requests across all enrolled devices.'}</p></div>
       <div class="page-tools">
-        <button class="btn" onclick="actFilters={provider:'',model:'',user:'',status:''};actPage=0;renderActivity();" style="${hasFilters?'':'display:none;'}color:var(--danger-fg);border-color:var(--danger-fg);font-size:11px;">Clear filters</button>
+        <button class="btn" onclick="actExportCSV(actLastEvents)" style="font-size:11px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:13px;height:13px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg> Export</button>
+        <button class="btn" onclick="actFilters={provider:'',model:'',user:'',status:'',verdict:'',search:''};actPage=0;renderActivity();" style="${hasFilters?'':'display:none;'}color:var(--danger-fg);border-color:var(--danger-fg);font-size:11px;">Clear</button>
         <button class="btn" onclick="actPage=0;renderActivity();"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> Refresh</button>
       </div>
     </div>
 
+    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center;">
+      <div style="position:relative;flex:1;min-width:200px;max-width:360px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" style="width:14px;height:14px;position:absolute;left:10px;top:9px;pointer-events:none;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="actSearchInput" type="text" placeholder="Search prompts, models, users…" value="${esc(actFilters.search)}" oninput="actSearch(this.value)" style="${fsel}width:100%;padding-left:30px;">
+      </div>
+    </div>
     <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
-      <select id="actFilterProvider" onchange="actFilters.provider=this.value;actPage=0;renderActivity();" style="padding:5px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:120px;">
+      <select onchange="actFilters.provider=this.value;actPage=0;renderActivity();" style="${fsel}">
         <option value="">All providers</option>
         ${providers.map(p => `<option value="${esc(p)}" ${actFilters.provider===p?'selected':''}>${esc(p)}</option>`).join('')}
       </select>
-      <select id="actFilterModel" onchange="actFilters.model=this.value;actPage=0;renderActivity();" style="padding:5px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:120px;">
+      <select onchange="actFilters.model=this.value;actPage=0;renderActivity();" style="${fsel}">
         <option value="">All models</option>
         ${models.map(m => `<option value="${esc(m)}" ${actFilters.model===m?'selected':''}>${esc(m)}</option>`).join('')}
       </select>
-      <select id="actFilterUser" onchange="actFilters.user=this.value;actPage=0;renderActivity();" style="padding:5px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:120px;">
+      <select onchange="actFilters.user=this.value;actPage=0;renderActivity();" style="${fsel}">
         <option value="">All users</option>
         ${users.map(u => `<option value="${esc(u)}" ${actFilters.user===u?'selected':''}>${esc(u)}</option>`).join('')}
       </select>
-      <select id="actFilterStatus" onchange="actFilters.status=this.value;actPage=0;renderActivity();" style="padding:5px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;min-width:100px;">
+      <select onchange="actFilters.status=this.value;actPage=0;renderActivity();" style="${fsel}">
         <option value="" ${actFilters.status===''?'selected':''}>All statuses</option>
-        <option value="ok" ${actFilters.status==='ok'?'selected':''}>Success</option>
-        <option value="error" ${actFilters.status==='error'?'selected':''}>Error</option>
+        <option value="ok" ${actFilters.status==='ok'?'selected':''}>Success (2xx/3xx)</option>
+        <option value="error" ${actFilters.status==='error'?'selected':''}>Error (4xx/5xx)</option>
       </select>
-      ${showing > 0 ? `<span style="margin-left:auto;font-size:12px;color:var(--text-3);">Showing ${fromIdx}–${toIdx}${hasFilters?' (filtered)':''}</span>` : ''}
+      <select onchange="actFilters.verdict=this.value;actPage=0;renderActivity();" style="${fsel}">
+        <option value="" ${actFilters.verdict===''?'selected':''}>All verdicts</option>
+        ${verdicts.map(v => `<option value="${esc(v)}" ${actFilters.verdict===v?'selected':''}>${esc(v.charAt(0).toUpperCase()+v.slice(1))}</option>`).join('')}
+      </select>
+      ${showing > 0 ? `<span style="margin-left:auto;font-size:12px;color:var(--text-3);">Showing ${fromIdx}–${toIdx} of ${fmtNum(matchedTotal)}${hasFilters?' (filtered)':''}</span>` : ''}
     </div>
 
     ${events.length === 0
@@ -2584,31 +2630,33 @@ async function renderActivity() {
          </div>`
       : `<div class="table-wrap"><table class="tbl">
       <thead><tr>
-        <th style="width:40px;"></th>
+        <th style="width:32px;"></th>
         <th>Time</th>
         <th>User</th>
         <th>Provider</th>
         <th>Model</th>
+        <th>Verdict</th>
         <th>Status</th>
         <th>Duration</th>
         <th>Tokens</th>
-        <th>Streaming</th>
-        <th style="min-width:200px;">Prompt</th>
+        <th style="min-width:180px;">Prompt</th>
       </tr></thead>
       <tbody>${events.map((ev, idx) => {
         const hasDetail = ev.user_prompt || ev.ai_response;
         const rowId = 'act-detail-' + idx;
+        const tokIn = ev.input_tokens||0, tokOut = ev.output_tokens||0;
+        const tokTotal = ev.total_tokens || (tokIn+tokOut);
         return `<tr style="cursor:${hasDetail?'pointer':'default'};" onclick="${hasDetail ? `document.getElementById('${rowId}').style.display=document.getElementById('${rowId}').style.display==='none'?'table-row':'none'` : ''}">
         <td style="text-align:center;color:var(--text-3);">${hasDetail ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px;"><polyline points="6 9 12 15 18 9"/></svg>' : ''}</td>
         <td style="white-space:nowrap;font-size:12px;">${fmtTime(ev.timestamp)}</td>
-        <td style="font-size:12px;">${esc(ev.username || ev.hostname || ev.device_id || '—')}</td>
+        <td style="font-size:12px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(ev.username || ev.hostname || ev.device_id || '—')}</td>
         <td><span class="tag" style="background:var(--info-bg);color:var(--info-fg);font-size:11px;">${esc(ev.provider||ev.host||'—')}</span></td>
-        <td style="font-family:var(--font-mono);font-size:11px;">${esc(ev.model||'—')}</td>
-        <td>${ev.status_code ? `<span class="tag" style="${ev.status_code<400?'background:var(--success-bg);color:var(--success-fg)':'background:var(--danger-bg);color:var(--danger-fg)'};font-size:11px;">${ev.status_code}</span>` : '<span style="color:var(--text-3);">—</span>'}</td>
-        <td style="font-size:12px;font-family:var(--font-mono);">${ev.duration_ms ? ev.duration_ms+'ms' : '—'}</td>
-        <td style="font-size:12px;">${ev.total_tokens ? '<span title="In: '+(ev.input_tokens||0)+' / Out: '+(ev.output_tokens||0)+'">'+fmtNum(ev.total_tokens)+'</span>' : (ev.input_tokens||ev.output_tokens ? fmtNum((ev.input_tokens||0)+(ev.output_tokens||0)) : '—')}</td>
-        <td>${ev.streaming ? '<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);font-size:10px;">SSE</span>' : '<span style="color:var(--text-3);font-size:11px;">—</span>'}</td>
-        <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;">${esc((ev.user_prompt||'').substring(0,120))||'<span style="color:var(--text-3);">—</span>'}</td>
+        <td style="font-family:var(--font-mono);font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(ev.model||'')}">${esc(ev.model||'—')}</td>
+        <td>${actVerdictBadge(ev.verdict)}</td>
+        <td>${ev.status_code ? `<span class="tag" style="${ev.status_code<400?'background:var(--success-bg);color:var(--success-fg)':'background:var(--danger-bg);color:var(--danger-fg)'};font-size:11px;">${ev.status_code}</span>` : '<span style="color:var(--text-3);font-size:11px;">—</span>'}</td>
+        <td style="font-size:12px;font-family:var(--font-mono);white-space:nowrap;">${ev.duration_ms ? ev.duration_ms+'ms' : '—'}</td>
+        <td style="font-size:12px;white-space:nowrap;">${tokTotal ? `<span title="In: ${fmtNum(tokIn)} / Out: ${fmtNum(tokOut)}" style="font-family:var(--font-mono);">${fmtNum(tokTotal)}</span>${ev.streaming?'<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);font-size:9px;margin-left:4px;padding:1px 4px;">SSE</span>':''}` : '<span style="color:var(--text-3);font-size:11px;">—</span>'}</td>
+        <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;">${esc((ev.user_prompt||'').substring(0,120))||'<span style="color:var(--text-3);">—</span>'}</td>
       </tr>
       ${hasDetail ? `<tr id="${rowId}" style="display:none;background:var(--surface-2);">
         <td colspan="10" style="padding:12px 16px;">
@@ -2622,22 +2670,28 @@ async function renderActivity() {
               <div style="font-size:12px;line-height:1.5;background:var(--surface);padding:10px;border-radius:var(--radius-md);border:.5px solid var(--border);white-space:pre-wrap;word-break:break-word;max-height:200px;overflow-y:auto;">${esc(ev.ai_response)}</div>
             </div>` : ''}
           </div>
-          <div style="display:flex;gap:16px;margin-top:8px;font-size:11px;color:var(--text-3);">
-            ${ev.device_id ? `<span>Device: <code>${esc(ev.device_id)}</code></span>` : ''}
-            ${ev.host ? `<span>Host: ${esc(ev.host)}</span>` : ''}
+          <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--text-3);">
+            ${ev.device_id ? `<span>Device: <code>${esc(ev.device_id.substring(0,12))}…</code></span>` : ''}
+            ${ev.host ? `<span>Host: <code>${esc(ev.host)}</code></span>` : ''}
             ${ev.path ? `<span>Path: <code>${esc(ev.path)}</code></span>` : ''}
-            ${ev.verdict ? `<span>Verdict: <span class="tag" style="font-size:10px;${ev.verdict==='block'?'background:var(--danger-bg);color:var(--danger-fg)':'background:var(--success-bg);color:var(--success-fg)'}">${esc(ev.verdict)}</span></span>` : ''}
+            ${ev.streaming ? '<span>Streaming: yes</span>' : ''}
+            ${ev.matched_rules?.length ? `<span>Rules: ${ev.matched_rules.map(r=>'<code>'+esc(r)+'</code>').join(', ')}</span>` : ''}
           </div>
         </td>
       </tr>` : ''}`}).join('')}</tbody>
     </table></div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:0 4px;">
-      <button class="btn" onclick="actPage=Math.max(0,actPage-1);renderActivity();" style="font-size:12px;${actPage===0?'opacity:0.3;pointer-events:none;':''}">Previous</button>
-      <span style="font-size:12px;color:var(--text-3);">Page ${actPage+1}</span>
-      <button class="btn" onclick="actPage++;renderActivity();" style="font-size:12px;${!hasMore?'opacity:0.3;pointer-events:none;':''}">Next</button>
+      <button class="btn" onclick="actPage=Math.max(0,actPage-1);renderActivity();" style="font-size:12px;${actPage===0?'opacity:0.3;pointer-events:none;':''}">← Previous</button>
+      <span style="font-size:12px;color:var(--text-3);">Page ${actPage+1} of ${totalPages}</span>
+      <button class="btn" onclick="actPage++;renderActivity();" style="font-size:12px;${!hasMore?'opacity:0.3;pointer-events:none;':''}">Next →</button>
     </div>`}
   `;
+  // Re-focus search input if user was typing.
+  if (actFilters.search) {
+    const si = document.getElementById('actSearchInput');
+    if (si) { si.focus(); si.setSelectionRange(si.value.length, si.value.length); }
+  }
 }
 
 // ── Fleet: Policies (role-based enforcement) ──────────────────────────────────

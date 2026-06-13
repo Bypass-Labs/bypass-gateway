@@ -294,10 +294,12 @@ func (fs *FleetStore) RecentActivity(tenantID string, n int) []UsageEvent {
 }
 
 // RecentActivityFiltered returns filtered and paginated events.
-func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int, provider, model, user, status string) []UsageEvent {
+// Also returns the total count of matching events (before offset/limit).
+func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int, provider, model, user, status, verdict, search string) ([]UsageEvent, int) {
 	if tenantID == "" {
-		return nil
+		return nil, 0
 	}
+	searchLower := strings.ToLower(search)
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
 	var matched []UsageEvent
@@ -321,17 +323,26 @@ func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int,
 		if status == "error" && (ev.StatusCode == 0 || ev.StatusCode < 400) {
 			continue
 		}
+		if verdict != "" && !strings.EqualFold(ev.Verdict, verdict) {
+			continue
+		}
+		if searchLower != "" {
+			hay := strings.ToLower(ev.Provider + " " + ev.Model + " " + ev.Username + " " + ev.Host + " " + ev.Path + " " + ev.UserPrompt + " " + ev.AIResponse + " " + ev.Verdict)
+			if !strings.Contains(hay, searchLower) {
+				continue
+			}
+		}
 		matched = append(matched, ev)
 	}
-	// Apply offset/limit.
-	if offset >= len(matched) {
-		return nil
+	total := len(matched)
+	if offset >= total {
+		return nil, total
 	}
 	end := offset + limit
-	if end > len(matched) {
-		end = len(matched)
+	if end > total {
+		end = total
 	}
-	return matched[offset:end]
+	return matched[offset:end], total
 }
 
 // --- HTTP handlers ---
@@ -510,9 +521,11 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	filterProvider := r.URL.Query().Get("provider")
 	filterModel := r.URL.Query().Get("model")
 	filterUser := r.URL.Query().Get("user")
-	filterStatus := r.URL.Query().Get("status") // "ok" or "error"
+	filterStatus := r.URL.Query().Get("status")  // "ok" or "error"
+	filterVerdict := r.URL.Query().Get("verdict") // "allow", "block", etc.
+	filterSearch := r.URL.Query().Get("search")
 
-	events := s.rt.fleetStore.RecentActivityFiltered(tenantID, limit, offset, filterProvider, filterModel, filterUser, filterStatus)
+	events, matchedTotal := s.rt.fleetStore.RecentActivityFiltered(tenantID, limit, offset, filterProvider, filterModel, filterUser, filterStatus, filterVerdict, filterSearch)
 	if events == nil {
 		events = []UsageEvent{}
 	}
@@ -522,16 +535,19 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	providers := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Provider })
 	models := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Model })
 	users := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Username })
+	verdicts := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Verdict })
 	totalUnfiltered := len(allEvents)
 
 	writeJSON(w, 200, map[string]any{
-		"events":    events,
-		"total":     len(events),
-		"all_total": totalUnfiltered,
+		"events":        events,
+		"total":         len(events),
+		"matched_total": matchedTotal,
+		"all_total":     totalUnfiltered,
 		"filters": map[string]any{
 			"providers": providers,
 			"models":    models,
 			"users":     users,
+			"verdicts":  verdicts,
 		},
 	})
 }
