@@ -1198,7 +1198,11 @@ async function renderOverview() {
   renderDonut();
   renderAppListOverview();
   renderUserListOverview();
-  renderSampleEvents('all');
+  if (isRealOrg) {
+    loadRealEvents().then(() => renderSampleEvents('all'));
+  } else {
+    renderSampleEvents('all');
+  }
   startFeed();
   loadRecentDecisions();
 }
@@ -1259,6 +1263,7 @@ function renderUserListOverview() {
 }
 
 let eventFilter = 'all';
+let realEvents = [];
 window.filterEvents = (f, el) => {
   eventFilter = f;
   document.querySelectorAll('.efilter').forEach(x => x.classList.remove('on'));
@@ -1266,12 +1271,36 @@ window.filterEvents = (f, el) => {
   renderSampleEvents(f);
 };
 
+async function loadRealEvents() {
+  if (!isRealOrg) return;
+  try {
+    const data = await getDashboardDecisions({ page:1, size:20 });
+    if (data && data.records) {
+      realEvents = data.records.map(rec => {
+        const v = rec.verdict === 'block' ? 'wouldblock' : (rec.verdict === 'allow' ? 'allow' : 'monitor');
+        const mins = Math.round((Date.now() - new Date(rec.ts).getTime()) / 60000);
+        const user = rec.role || rec.verdict_source || '?';
+        const initials = user.split(/[\s_]+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase()||'?';
+        return {
+          tMin: mins, verdict: v,
+          rule: rec.verdict_reason_code || rec.detection_verdict || 'unknown',
+          prompt: rec.model || rec.verdict_source || '',
+          user, av: initials,
+          avBg: v==='wouldblock'?'var(--danger-bg)':v==='allow'?'var(--success-bg)':'var(--warning-bg)',
+          avFg: v==='wouldblock'?'var(--danger-fg)':v==='allow'?'var(--success-fg)':'var(--warning-fg)',
+        };
+      });
+      sampleEvents.push(...realEvents);
+    }
+  } catch(_) {}
+}
+
 function renderSampleEvents(filter) {
   let evts = sampleEvents;
   if (filter === 'wb') evts = evts.filter(e => e.verdict === 'wouldblock');
-  else if (filter === 'secrets') evts = evts.filter(e => e.rule.toLowerCase().includes('secret'));
-  else if (filter === 'pii') evts = evts.filter(e => e.rule.toLowerCase().includes('pii'));
-  else if (filter === 'inject') evts = evts.filter(e => e.rule.toLowerCase().includes('inject'));
+  else if (filter === 'secrets') evts = evts.filter(e => (e.rule||'').toLowerCase().includes('secret'));
+  else if (filter === 'pii') evts = evts.filter(e => (e.rule||'').toLowerCase().includes('pii'));
+  else if (filter === 'inject') evts = evts.filter(e => (e.rule||'').toLowerCase().includes('inject'));
   const el = document.getElementById('eventsList');
   if (!el) return;
   if (!evts.length) { el.innerHTML = `<div style="padding:40px 20px;text-align:center;color:var(--text-3);font-size:13px;">${isRealOrg && filter==='all' ? 'No events recorded yet. Connect a client to start monitoring.' : 'No events match this filter.'}</div>`; return; }
@@ -1280,9 +1309,9 @@ function renderSampleEvents(filter) {
     const vLbl = {wouldblock:'Would block',allow:'Allowed',monitor:'Monitored'}[e.verdict]||e.verdict;
     return `<div class="event" onclick="openEventDrawer(${sampleEvents.indexOf(e)})">
       <span class="event-verdict ${vCls}">${vLbl}</span>
-      <div class="event-snippet"><span class="event-rule">${e.rule}</span><span class="event-prompt">${esc(e.prompt)}</span></div>
-      <div class="event-user"><span class="user-av" style="background:${e.avBg};color:${e.avFg};">${e.av}</span>${e.user}</div>
-      <span class="event-time">${e.tMin}m ago</span>
+      <div class="event-snippet"><span class="event-rule">${esc(e.rule||'')}</span><span class="event-prompt">${esc(e.prompt||'')}</span></div>
+      <div class="event-user"><span class="user-av" style="background:${e.avBg};color:${e.avFg};">${e.av}</span>${esc(e.user||'')}</div>
+      <span class="event-time">${e.tMin<60?e.tMin+'m ago':Math.round(e.tMin/60)+'h ago'}</span>
     </div>`;
   }).join('');
 }
@@ -1906,6 +1935,7 @@ async function renderRoles() {
   try { const data=await getAdminRoles(); if(Array.isArray(data))roles=data; else if(data&&typeof data==='object')roles=Object.values(data); } catch(_){}
   if(!roles.length){c.innerHTML=`<div class="empty">No roles configured. <button type="button" onclick="nav('rules')" style="color:var(--info-fg);background:none;border:none;font:inherit;cursor:pointer;text-decoration:underline;">Set up policies</button></div>`;return;}
   const chipRow=(label,items,color)=>!items.length?'':`<div style="margin-bottom:7px;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:4px;">${esc(label)}</div><div style="display:flex;flex-wrap:wrap;gap:5px;">${items.map(t=>`<span class="badge ${color}">${esc(t)}</span>`).join('')}</div></div>`;
+  const modeBadge=(m)=>({block:'<span class="tag" style="background:var(--danger-bg);color:var(--danger-fg);font-size:10px;">Block</span>',monitor:'<span class="tag" style="background:var(--warning-bg);color:var(--warning-fg);font-size:10px;">Monitor</span>',shadow:'<span class="tag" style="background:var(--surface-3);color:var(--text-2);font-size:10px;">Shadow</span>'}[m]||'<span class="tag" style="background:var(--surface-3);color:var(--text-3);font-size:10px;">None</span>');
   c.innerHTML=`
     <div style="display:flex;justify-content:space-between;margin-bottom:18px;gap:10px;flex-wrap:wrap;">
       <div><div style="font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">Role-based access control</div><div style="font-size:16px;font-weight:500;">${roles.length} roles configured</div></div>
@@ -1918,20 +1948,67 @@ async function renderRoles() {
       <div style="display:flex;gap:6px;"><button class="btn primary" style="font-size:12px;" id="saveNewRoleBtn" onclick="saveNewRole()">Create role</button><button class="btn" style="font-size:12px;" onclick="closeCreateRole()">Cancel</button></div>
     </div>
     ${roles.map((r,i)=>{
-      const name=(r.name||r.id||'Role').replace(/_/g,' ').replace(/\b\w/g,ch=>ch.toUpperCase());
+      const rn=r.name||r.id||'';
+      const name=rn.replace(/_/g,' ').replace(/\b\w/g,ch=>ch.toUpperCase());
       const ta=Array.isArray(r.tools_allow)?r.tools_allow:[];
       const td=Array.isArray(r.tools_deny)?r.tools_deny:[];
       const topd=Array.isArray(r.topics_deny)?r.topics_deny:[];
+      const ma=Array.isArray(r.models_allow)?r.models_allow:[];
+      const pii=r.pii_policy||'';
       return `<div class="pol-card" style="flex-direction:column;gap:12px;">
         <div style="display:flex;align-items:center;gap:12px;width:100%;">
           <span class="pol-ic" style="background:${RULE_COLORS[i%6]};color:${RULE_FG[i%6]};"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></span>
           <div style="flex:1;"><div style="font-size:14px;font-weight:500;margin-bottom:4px;">${esc(name)}</div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">${ta.length?`<span class="badge success">${ta.length} allowed</span>`:''}${td.length?`<span class="badge danger">${td.length} denied</span>`:''}${topd.length?`<span class="badge warning">${topd.length} topics</span>`:''}</div></div>
-          <button class="btn" style="font-size:11px;padding:4px 10px;" onclick="toggleRoleDetail(${i})">Details ▾</button>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+            ${modeBadge(r.mode)}
+            ${ma.length?`<span class="badge" style="background:var(--purple-bg);color:var(--purple-fg);">${ma.length} model${ma.length>1?'s':''}</span>`:'<span class="badge">All models</span>'}
+            ${pii?`<span class="badge ${pii==='block'?'danger':pii==='redact'?'warning':''}">${esc('PII: '+pii)}</span>`:''}
+            ${r.sensitive?'<span class="badge warning">sensitive</span>':''}
+            ${r.tokens_per_day?`<span class="badge">${fmtNum(r.tokens_per_day)} tok/day</span>`:''}
+            ${ta.length?`<span class="badge success">${ta.length} tools</span>`:''}${td.length?`<span class="badge danger">${td.length} denied</span>`:''}
+          </div></div>
+          <button class="btn" style="font-size:11px;padding:4px 10px;" onclick="toggleRoleDetail(${i})">Edit ▾</button>
         </div>
         <div id="role-detail-${i}" style="display:none;border-top:.5px solid var(--border);padding-top:12px;width:100%;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+            <div>
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">Enforcement Mode</label>
+              <select id="role-mode-${i}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
+                <option value="" ${!r.mode?'selected':''}>None</option>
+                <option value="monitor" ${r.mode==='monitor'?'selected':''}>Monitor (log only)</option>
+                <option value="block" ${r.mode==='block'?'selected':''}>Block (enforce)</option>
+                <option value="shadow" ${r.mode==='shadow'?'selected':''}>Shadow (observe)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">PII Policy</label>
+              <select id="role-pii-${i}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
+                <option value="" ${!pii?'selected':''}>None</option>
+                <option value="log" ${pii==='log'?'selected':''}>Log</option>
+                <option value="redact" ${pii==='redact'?'selected':''}>Redact</option>
+                <option value="block" ${pii==='block'?'selected':''}>Block</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-bottom:12px;">
+            <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">Allowed Models <span style="font-weight:400;color:var(--text-3);">(comma-separated, empty = all allowed, supports trailing * wildcards)</span></label>
+            <input id="role-models-${i}" type="text" value="${esc(ma.join(', '))}" placeholder="e.g. claude-sonnet-4-5, gpt-4o*, gemini-*" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+            <div>
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">Tokens per day</label>
+              <input id="role-tokday-${i}" type="number" value="${r.tokens_per_day||''}" placeholder="0 = unlimited" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
+            </div>
+            <div>
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">Requests per minute</label>
+              <input id="role-rpm-${i}" type="number" value="${r.requests_per_minute||''}" placeholder="0 = unlimited" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
+            </div>
+          </div>
           ${chipRow('Tools allowed',ta,'success')}${chipRow('Tools denied',td,'danger')}${chipRow('Topics blocked',topd,'warning')}
-          <div style="margin-top:10px;padding-top:10px;border-top:.5px solid var(--border);"><button class="btn" style="font-size:11px;padding:4px 10px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="deleteRole('${esc(r.name||r.id||'')}')">Delete role</button></div>
+          <div style="display:flex;gap:8px;margin-top:12px;padding-top:10px;border-top:.5px solid var(--border);">
+            <button class="btn primary" style="font-size:11px;padding:4px 12px;" onclick="saveRoleEdit(${i},'${esc(rn)}')">Save Changes</button>
+            <button class="btn" style="font-size:11px;padding:4px 10px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="deleteRole('${esc(rn)}')">Delete</button>
+          </div>
         </div>
       </div>`;}).join('')}`;
 }
@@ -1939,6 +2016,19 @@ async function renderRoles() {
 window.toggleRoleDetail = i => { const d=document.getElementById(`role-detail-${i}`); if(d)d.style.display=d.style.display==='none'?'block':'none'; };
 window.deleteRole = async name => { if(!confirm(`Delete role "${name}"?`))return; try{await deleteAdminRole(name);renderRoles();}catch(e){alert('Delete failed: '+e);} };
 window.resetRolesToDefaults = async () => { if(!confirm('Reset all roles to defaults?'))return; try{await resetAdminRoles();renderRoles();}catch(e){alert('Reset failed: '+e);} };
+window.saveRoleEdit = async (idx, name) => {
+  const mode = document.getElementById('role-mode-'+idx)?.value || '';
+  const pii = document.getElementById('role-pii-'+idx)?.value || '';
+  const modelsRaw = document.getElementById('role-models-'+idx)?.value || '';
+  const tokDay = parseInt(document.getElementById('role-tokday-'+idx)?.value) || 0;
+  const rpm = parseInt(document.getElementById('role-rpm-'+idx)?.value) || 0;
+  const models = modelsRaw.split(',').map(s=>s.trim()).filter(Boolean);
+  try {
+    await updateAdminRole(name, { mode, pii_policy: pii, models_allow: models, tokens_per_day: tokDay, requests_per_minute: rpm });
+    showToast('Role "'+name+'" updated');
+    renderRoles();
+  } catch(e) { alert('Save failed: '+e); }
+};
 let pendingNewRole=null;
 window.openCreateRole = () => { pendingNewRole=null; const p=document.getElementById('createRolePanel'); if(p){p.style.display='block';document.getElementById('newRolePrompt')?.focus();} };
 window.closeCreateRole = () => { pendingNewRole=null; const p=document.getElementById('createRolePanel'); if(p)p.style.display='none'; };

@@ -35,7 +35,9 @@ func (s *demoServer) handleAdminPolicies(w http.ResponseWriter, r *http.Request)
 // handleClientPolicies returns roles for client-side enforcement.
 // GET /api/client/policies?app_id=...&device_id=...
 // If device_id is provided and the device has an assigned role, only that
-// role is returned. Otherwise all roles are returned (backward compat).
+// role is returned. For provisioned tenants with no assigned role, return a
+// default permissive policy (monitor-only). Demo tenant ("meridian") returns
+// all roles for backward compat.
 func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
@@ -46,7 +48,8 @@ func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request
 		writeJSON(w, 400, map[string]string{"error": "app_id query param required"})
 		return
 	}
-	if _, ok := s.rt.orgRegistry.GetByAppID(appID); !ok {
+	rec, ok := s.rt.orgRegistry.GetByAppID(appID)
+	if !ok {
 		writeJSON(w, 401, map[string]string{"error": "invalid app_id"})
 		return
 	}
@@ -77,12 +80,26 @@ func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request
 		if dtos == nil {
 			dtos = []adminRoleDTO{}
 		}
-	} else {
-		// No role assigned — return all (backward compat, most-restrictive wins).
+	} else if rec.TenantID == "meridian" {
+		// Demo tenant — return all roles (backward compat).
 		dtos = make([]adminRoleDTO, len(rm.roles))
 		for i := range rm.roles {
 			dtos[i] = roleToDTO(&rm.roles[i])
 		}
+	} else {
+		// Provisioned tenant, no role assigned — return default monitor policy.
+		// This prevents demo roles (ceo, cfo, etc.) from leaking to real tenants
+		// and accidentally blocking models.
+		dtos = []adminRoleDTO{{
+			Name:        "default",
+			Mode:        "monitor",
+			ModelsAllow: []string{},
+			ToolsAllow:  []string{},
+			ToolsDeny:   []string{},
+			ScopesAllow: []string{},
+			ScopesDeny:  []string{},
+			TopicsDeny:  []string{},
+		}}
 	}
 	writeJSON(w, 200, map[string]any{"policies": dtos, "assigned_role": assignedRole})
 }
