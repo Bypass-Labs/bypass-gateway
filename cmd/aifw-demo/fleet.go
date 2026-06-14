@@ -521,7 +521,7 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	filterProvider := r.URL.Query().Get("provider")
 	filterModel := r.URL.Query().Get("model")
 	filterUser := r.URL.Query().Get("user")
-	filterStatus := r.URL.Query().Get("status")  // "ok" or "error"
+	filterStatus := r.URL.Query().Get("status")   // "ok" or "error"
 	filterVerdict := r.URL.Query().Get("verdict") // "allow", "block", etc.
 	filterSearch := r.URL.Query().Get("search")
 
