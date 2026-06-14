@@ -180,7 +180,7 @@ export const CATALOG = {
     'rail_eng_int_sub': 'drop-in · OpenAI/Anthropic-compatible',
     'rail_eng_latency_title': 'Latency',
     'rail_eng_p95_label': 'p95',
-    'rail_eng_p95_sub': 'placeholder · real metrics ship next',
+    'rail_eng_p95_sub': 'end-to-end · including detection',
 
     'rail_biz_header': '💼 Business',
     'rail_biz_cost_label': 'Cost · per audited request',
@@ -310,7 +310,7 @@ export const CATALOG = {
 
     'rail_sec_header': '🛡️ Безопасность',
     'rail_sec_tile_label': 'Атак заблокировано · сегодня',
-    'rail_sec_tile_sub': '0 дошли до модели · 100% до LLM',
+    'rail_sec_tile_sub': '0 дошли до модели · 100% перехвачено до LLM',
     'rail_sec_feed_title': 'Лента атак в реальном времени',
     'rail_loading': 'загрузка…',
 
@@ -326,7 +326,7 @@ export const CATALOG = {
     'rail_eng_int_sub': 'без переписывания · совместимо с OpenAI/Anthropic',
     'rail_eng_latency_title': 'Задержка',
     'rail_eng_p95_label': 'p95',
-    'rail_eng_p95_sub': 'предв. значение · реальные метрики скоро',
+    'rail_eng_p95_sub': 'сквозная · включая детектирование',
 
     'rail_biz_header': '💼 Бизнес',
     'rail_biz_cost_label': 'Стоимость · за проверенный запрос',
