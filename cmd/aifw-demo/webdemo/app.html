@@ -857,8 +857,44 @@ const i18n = {
     'd.btn.clear': 'Clear filters', 'd.btn.manage_roles': 'Manage Roles',
     'd.kpi.req': 'AI requests', 'd.kpi.users': 'Active users', 'd.kpi.threats': 'Threats detected',
     'd.kpi.wb': 'Blocked', 'd.kpi.lat': 'Avg latency',
+    'd.kpi.in_period': 'in selected period', 'd.kpi.connect_start': 'connect clients to start',
+    'd.kpi.unique_ids': 'unique identities', 'd.kpi.detected': 'detected threats',
+    'd.kpi.pct_threats': '{p}% of threats', 'd.kpi.no_blocks': 'no blocks yet',
+    'd.kpi.no_latency': 'no latency data yet',
     'd.notifs.title': 'Notifications', 'd.notifs.clear': 'Clear all',
     'd.notifs.empty': 'All caught up — no new alerts',
+    // Overview
+    'd.ov.welcome': 'Welcome back',
+    'd.ov.sub_real': 'Your AI firewall is active. Connect clients to start seeing real traffic.',
+    'd.ov.traffic_title': 'AI traffic & threats', 'd.ov.traffic_sub': 'Requests and threats, last 30 days',
+    'd.ov.detect_title': 'Detection breakdown', 'd.ov.detect_sub': 'By rule category · {n} total',
+    'd.ov.threats': 'threats', 'd.ov.no_threats': 'No threat data yet',
+    'd.ov.apps_title': 'AI applications in use', 'd.ov.apps_sub': '{n} detected',
+    'd.ov.apps_empty': 'No AI applications detected yet. Install the browser extension or desktop client to start monitoring.',
+    'd.ov.users_title': 'Users at highest risk', 'd.ov.users_sub': 'Ranked by threats triggered',
+    'd.ov.users_empty': 'No user activity recorded yet.',
+    'd.ov.users_all': 'All users →', 'd.ov.users_by_vol': 'By request volume',
+    'd.ov.feed_title': 'Live event feed', 'd.ov.feed_sub': 'Latest events · click to inspect',
+    'd.ov.feed_live': 'Live traffic feed', 'd.ov.feed_connecting': 'connecting…',
+    'd.ov.feed_waiting': 'Waiting for events…',
+    'd.ov.feed_no_events': 'No events recorded yet. Connect a client to start monitoring.',
+    'd.ov.feed_no_match': 'No events match this filter.',
+    'd.ov.legend_req': 'Requests', 'd.ov.legend_threats': 'Threats', 'd.ov.legend_blocked': 'Blocked',
+    'd.ov.filter_all': 'All', 'd.ov.filter_wb': 'Would-block', 'd.ov.filter_secrets': 'Secrets',
+    'd.ov.filter_pii': 'PII', 'd.ov.filter_inject': 'Injection',
+    'd.ov.verdict_wb': 'Would block', 'd.ov.verdict_allow': 'Allowed', 'd.ov.verdict_monitor': 'Monitored',
+    'd.ov.m_ago': '{n}m ago', 'd.ov.h_ago': '{n}h ago',
+    'd.ov.requests': 'requests',
+    // Users view
+    'd.us.loading': 'Loading users…', 'd.us.title_real': 'Users',
+    'd.us.sub_real': 'Employees with AI activity across enrolled devices.',
+    'd.us.empty': 'No user activity recorded yet. Activity will appear here as enrolled devices make AI requests.',
+    'd.us.total': 'Total users', 'd.us.with_ai': 'with AI activity',
+    'd.us.active_24h': 'Active (24h)', 'd.us.last_24h': 'last 24 hours',
+    'd.us.blocked_ev': 'Blocked events', 'd.us.across_all': 'across all users',
+    'd.us.total_req': 'Total requests', 'd.us.last_30d': 'last 30 days',
+    'd.us.th_user': 'User', 'd.us.th_req': 'Requests', 'd.us.th_blocked': 'Blocked',
+    'd.us.th_providers': 'Providers', 'd.us.th_models': 'Models', 'd.us.th_last': 'Last Seen',
     'd.ev.title': 'Events', 'd.ev.sub': 'Every prompt that passed through the firewall. Click to inspect.',
     'd.ap.title': 'Applications', 'd.ap.sub': 'AI services detected in your traffic.',
     'd.rp.title': 'Rules & policies', 'd.rp.sub': 'Managed rules scan every prompt. Policies bind rules to roles via OPA.',
@@ -986,12 +1022,48 @@ const i18n = {
     'd.btn.clear': 'Сбросить фильтры', 'd.btn.manage_roles': 'Управление ролями',
     'd.kpi.req': 'Запросов к ИИ', 'd.kpi.users': 'Активных', 'd.kpi.threats': 'Угроз',
     'd.kpi.wb': 'Заблокировано', 'd.kpi.lat': 'Задержка',
+    'd.kpi.in_period': 'за выбранный период', 'd.kpi.connect_start': 'подключите клиентов',
+    'd.kpi.unique_ids': 'уникальных', 'd.kpi.detected': 'обнаружено угроз',
+    'd.kpi.pct_threats': '{p}% угроз', 'd.kpi.no_blocks': 'нет блокировок',
+    'd.kpi.no_latency': 'нет данных о задержке',
     'd.notifs.title': 'Уведомления', 'd.notifs.clear': 'Очистить',
     'd.notifs.empty': 'Нет новых уведомлений',
+    // Overview
+    'd.ov.welcome': 'Добро пожаловать',
+    'd.ov.sub_real': 'Ваш ИИ-файервол активен. Подключите клиентов для мониторинга трафика.',
+    'd.ov.traffic_title': 'ИИ-трафик и угрозы', 'd.ov.traffic_sub': 'Запросы и угрозы за 30 дней',
+    'd.ov.detect_title': 'Разбор обнаружений', 'd.ov.detect_sub': 'По категориям · {n} всего',
+    'd.ov.threats': 'угроз', 'd.ov.no_threats': 'Нет данных об угрозах',
+    'd.ov.apps_title': 'Используемые ИИ-приложения', 'd.ov.apps_sub': '{n} обнаружено',
+    'd.ov.apps_empty': 'ИИ-приложения ещё не обнаружены. Установите расширение или десктоп-клиент для мониторинга.',
+    'd.ov.users_title': 'Пользователи с наибольшим риском', 'd.ov.users_sub': 'По количеству угроз',
+    'd.ov.users_empty': 'Нет данных об активности пользователей.',
+    'd.ov.users_all': 'Все пользователи →', 'd.ov.users_by_vol': 'По объёму запросов',
+    'd.ov.feed_title': 'Лента событий', 'd.ov.feed_sub': 'Последние события · нажмите для деталей',
+    'd.ov.feed_live': 'Прямая трансляция', 'd.ov.feed_connecting': 'подключение…',
+    'd.ov.feed_waiting': 'Ожидание событий…',
+    'd.ov.feed_no_events': 'Нет записанных событий. Подключите клиент для мониторинга.',
+    'd.ov.feed_no_match': 'Нет событий, соответствующих фильтру.',
+    'd.ov.legend_req': 'Запросы', 'd.ov.legend_threats': 'Угрозы', 'd.ov.legend_blocked': 'Заблокировано',
+    'd.ov.filter_all': 'Все', 'd.ov.filter_wb': 'Блокируемые', 'd.ov.filter_secrets': 'Секреты',
+    'd.ov.filter_pii': 'ПДн', 'd.ov.filter_inject': 'Инъекции',
+    'd.ov.verdict_wb': 'Блокировать', 'd.ov.verdict_allow': 'Разрешено', 'd.ov.verdict_monitor': 'Мониторинг',
+    'd.ov.m_ago': '{n}м назад', 'd.ov.h_ago': '{n}ч назад',
+    'd.ov.requests': 'запросов',
     'd.ev.title': 'События', 'd.ev.sub': 'Каждый промпт через файервол. Нажмите для деталей.',
     'd.ap.title': 'Приложения', 'd.ap.sub': 'AI-сервисы в вашем трафике.',
     'd.rp.title': 'Правила и политики', 'd.rp.sub': 'Правила проверяют каждый промпт. Политики связывают правила с ролями через OPA.',
     'd.us.title': 'Пользователи', 'd.us.sub': 'Сотрудники с AI-активностью по уровню риска.',
+    // Users view
+    'd.us.loading': 'Загрузка пользователей…', 'd.us.title_real': 'Пользователи',
+    'd.us.sub_real': 'Сотрудники с ИИ-активностью на подключённых устройствах.',
+    'd.us.empty': 'Нет данных об активности. Данные появятся по мере использования ИИ на подключённых устройствах.',
+    'd.us.total': 'Всего', 'd.us.with_ai': 'с ИИ-активностью',
+    'd.us.active_24h': 'Активны (24ч)', 'd.us.last_24h': 'за 24 часа',
+    'd.us.blocked_ev': 'Заблокировано', 'd.us.across_all': 'по всем пользователям',
+    'd.us.total_req': 'Всего запросов', 'd.us.last_30d': 'за 30 дней',
+    'd.us.th_user': 'Пользователь', 'd.us.th_req': 'Запросы', 'd.us.th_blocked': 'Заблокировано',
+    'd.us.th_providers': 'Провайдеры', 'd.us.th_models': 'Модели', 'd.us.th_last': 'Последняя активность',
     // Fleet: Devices
     'd.fd.title': 'Устройства', 'd.fd.enrolled': '{n} клиент(ов) передают данные об использовании ИИ.',
     'd.fd.enroll_cta': 'Подключите клиенты для мониторинга использования ИИ.',
@@ -1342,8 +1414,8 @@ async function renderOverview() {
   c.innerHTML = `
     <div class="page-head">
       <div>
-        <h1>Welcome back</h1>
-        <p>${isRealOrg ? 'Your AI firewall is active. Connect clients to start seeing real traffic.' : "WebCook Gateway has been screening Meridian Bank's AI traffic. Here's what we've seen."}</p>
+        <h1>${t('d.ov.welcome')}</h1>
+        <p>${isRealOrg ? t('d.ov.sub_real') : "WebCook Gateway has been screening Meridian Bank's AI traffic. Here's what we've seen."}</p>
       </div>
       <div class="page-tools">
         <div class="date-picker">
@@ -1351,7 +1423,7 @@ async function renderOverview() {
           <span class="date-opt" data-range="7d">7d</span>
           <span class="date-opt on" data-range="30d">30d</span>
         </div>
-        <button class="btn" onclick="copOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Assistant</button>
+        <button class="btn" onclick="copOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>${t('d.assistant')}</button>
       </div>
     </div>
 
@@ -1368,31 +1440,31 @@ async function renderOverview() {
       <div class="kpi">
         <div class="kpi-label">${t('d.kpi.req')}</div>
         <div class="kpi-val">${fmtNum(total)}</div>
-        <div class="kpi-meta">${isRealOrg ? (total ? 'in selected period' : 'connect clients to start') : '<span class="kpi-delta up">+18%</span> vs last week'}</div>
+        <div class="kpi-meta">${isRealOrg ? (total ? t('d.kpi.in_period') : t('d.kpi.connect_start')) : '<span class="kpi-delta up">+18%</span> vs last week'}</div>
         <svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="0,16 14,14 28,15 42,11 56,13 70,8 84,9 100,5" fill="none" stroke="#378ADD" stroke-width="1.5"/></svg>
       </div>
       <div class="kpi">
         <div class="kpi-label">${t('d.kpi.users')}</div>
         <div class="kpi-val">${fmtNum(uniqueUsers)}</div>
-        <div class="kpi-meta">${isRealOrg ? 'unique identities' : '<span class="kpi-delta up">+12</span> new this week'}</div>
+        <div class="kpi-meta">${isRealOrg ? t('d.kpi.unique_ids') : '<span class="kpi-delta up">+12</span> new this week'}</div>
         <svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="0,18 14,17 28,15 42,14 56,12 70,10 84,8 100,7" fill="none" stroke="#378ADD" stroke-width="1.5"/></svg>
       </div>
       <div class="kpi">
         <div class="kpi-label">${t('d.kpi.threats')}</div>
         <div class="kpi-val">${fmtNum(attacks)}</div>
-        <div class="kpi-meta">${isRealOrg ? 'detected threats' : '<span class="kpi-delta up">+23%</span> vs last week'}</div>
+        <div class="kpi-meta">${isRealOrg ? t('d.kpi.detected') : '<span class="kpi-delta up">+23%</span> vs last week'}</div>
         <svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="0,18 14,16 28,17 42,13 56,15 70,10 84,7 100,4" fill="none" stroke="#D85A30" stroke-width="1.5"/></svg>
       </div>
       <div class="kpi">
         <div class="kpi-label">${t('d.kpi.wb')}</div>
         <div class="kpi-val" style="color:#D85A30;">${fmtNum(blocked)}</div>
-        <div class="kpi-meta">${isRealOrg ? (attacks ? Math.round(blocked*100/(attacks||1))+'% of threats' : 'no blocks yet') : '35% of threats · high confidence'}</div>
+        <div class="kpi-meta">${isRealOrg ? (attacks ? t('d.kpi.pct_threats',{p:Math.round(blocked*100/(attacks||1))}) : t('d.kpi.no_blocks')) : '35% of threats · high confidence'}</div>
         <svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="0,20 14,19 28,17 42,15 56,14 70,11 84,8 100,6" fill="none" stroke="#D85A30" stroke-width="1.5"/></svg>
       </div>
       <div class="kpi">
         <div class="kpi-label">${t('d.kpi.lat')}</div>
         <div class="kpi-val">${avgLatency}<span style="font-size:14px;color:var(--text-3);font-weight:400;">ms</span></div>
-        <div class="kpi-meta">${p95Latency ? 'p95: '+p95Latency+'ms' : (isRealOrg ? 'no latency data yet' : 'p95: 89ms')}</div>
+        <div class="kpi-meta">${p95Latency ? 'p95: '+p95Latency+'ms' : (isRealOrg ? t('d.kpi.no_latency') : 'p95: 89ms')}</div>
         <svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="0,12 14,13 28,11 42,12 56,10 70,11 84,9 100,10" fill="none" stroke="#1D9E75" stroke-width="1.5"/></svg>
       </div>
     </div>
@@ -1432,36 +1504,36 @@ async function renderOverview() {
 
     <div class="grid-2">
       <div class="card">
-        <div class="card-head"><div><h3 class="card-title">AI traffic & threats</h3><div class="card-sub">Requests and threats, last 30 days</div></div></div>
+        <div class="card-head"><div><h3 class="card-title">${t('d.ov.traffic_title')}</h3><div class="card-sub">${t('d.ov.traffic_sub')}</div></div></div>
         <div class="chart-wrap" id="tsChart"></div>
-        <div class="chart-legend"><span><i style="background:#378ADD;"></i>Requests</span><span><i style="background:#D85A30;"></i>Threats</span><span><i style="background:#D85A30;opacity:.35;"></i>Blocked</span></div>
+        <div class="chart-legend"><span><i style="background:#378ADD;"></i>${t('d.ov.legend_req')}</span><span><i style="background:#D85A30;"></i>${t('d.ov.legend_threats')}</span><span><i style="background:#D85A30;opacity:.35;"></i>${t('d.ov.legend_blocked')}</span></div>
       </div>
       <div class="card">
-        <div class="card-head"><div><h3 class="card-title">Detection breakdown</h3><div class="card-sub">By rule category · ${fmtNum(attacks)} total</div></div></div>
+        <div class="card-head"><div><h3 class="card-title">${t('d.ov.detect_title')}</h3><div class="card-sub">${t('d.ov.detect_sub',{n:fmtNum(attacks)})}</div></div></div>
         <div class="donut-wrap" id="donutWrap"></div>
       </div>
     </div>
 
     <div class="grid-2-wide">
       <div class="card">
-        <div class="card-head"><div><h3 class="card-title">AI applications in use</h3><div class="card-sub">${sampleApps.length} detected</div></div></div>
+        <div class="card-head"><div><h3 class="card-title">${t('d.ov.apps_title')}</h3><div class="card-sub">${t('d.ov.apps_sub',{n:sampleApps.length})}</div></div></div>
         <div class="app-list" id="appListOverview"></div>
       </div>
       <div class="card">
-        <div class="card-head"><div><h3 class="card-title">Users at highest risk</h3><div class="card-sub">Ranked by threats triggered</div></div><span style="font-size:12px;color:var(--text-2);cursor:pointer;" onclick="nav('users')">All users →</span></div>
+        <div class="card-head"><div><h3 class="card-title">${t('d.ov.users_title')}</h3><div class="card-sub">${t('d.ov.users_sub')}</div></div><span style="font-size:12px;color:var(--text-2);cursor:pointer;" onclick="nav('users')">${t('d.ov.users_all')}</span></div>
         <div class="user-list" id="userListOverview"></div>
       </div>
     </div>
 
     <div class="events-card">
       <div class="events-head">
-        <div><h3 class="card-title">Live event feed</h3><div class="card-sub">Latest events · click to inspect</div></div>
+        <div><h3 class="card-title">${t('d.ov.feed_title')}</h3><div class="card-sub">${t('d.ov.feed_sub')}</div></div>
         <div class="events-filters">
-          <span class="efilter on" data-filter="all" onclick="filterEvents('all',this)">All</span>
-          <span class="efilter" data-filter="wb" onclick="filterEvents('wb',this)">Would-block</span>
-          <span class="efilter" data-filter="secrets" onclick="filterEvents('secrets',this)">Secrets</span>
-          <span class="efilter" data-filter="pii" onclick="filterEvents('pii',this)">PII</span>
-          <span class="efilter" data-filter="inject" onclick="filterEvents('inject',this)">Injection</span>
+          <span class="efilter on" data-filter="all" onclick="filterEvents('all',this)">${t('d.ov.filter_all')}</span>
+          <span class="efilter" data-filter="wb" onclick="filterEvents('wb',this)">${t('d.ov.filter_wb')}</span>
+          <span class="efilter" data-filter="secrets" onclick="filterEvents('secrets',this)">${t('d.ov.filter_secrets')}</span>
+          <span class="efilter" data-filter="pii" onclick="filterEvents('pii',this)">${t('d.ov.filter_pii')}</span>
+          <span class="efilter" data-filter="inject" onclick="filterEvents('inject',this)">${t('d.ov.filter_inject')}</span>
         </div>
       </div>
       <div class="events-list" id="eventsList"></div>
@@ -1470,11 +1542,11 @@ async function renderOverview() {
     <div style="margin-top:20px;">
       <div class="panel" style="background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;">
         <div style="padding:14px 16px;border-bottom:.5px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
-          <span style="font-size:13px;font-weight:500;">Live traffic feed</span>
-          <span class="badge info" id="feedStatus">connecting…</span>
+          <span style="font-size:13px;font-weight:500;">${t('d.ov.feed_live')}</span>
+          <span class="badge info" id="feedStatus">${t('d.ov.feed_connecting')}</span>
         </div>
         <div id="feedList" style="overflow-y:auto;max-height:200px;">
-          <div class="empty" style="padding:16px;">Waiting for events…</div>
+          <div class="empty" style="padding:16px;">${t('d.ov.feed_waiting')}</div>
         </div>
       </div>
     </div>
@@ -1519,7 +1591,7 @@ function renderDonut() {
   const legend=d.map(x=>`<div class="donut-row"><span class="donut-sw" style="background:${x.color};"></span><span class="donut-lbl">${x.label}</span><span class="donut-val">${x.val}</span></div>`).join('');
   const el=document.getElementById('donutWrap');
   const donutTotal = d.reduce((s,x)=>s+x.val,0);
-  if (el) el.innerHTML = d.length ? `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${arcs}<text x="${cx}" y="${cy-2}" font-size="20" font-weight="500" text-anchor="middle" fill="var(--text)">${donutTotal}</text><text x="${cx}" y="${cy+14}" font-size="10" text-anchor="middle" fill="var(--text-3)">threats</text></svg><div class="donut-legend">${legend}</div>` : `<div style="text-align:center;padding:24px;color:var(--text-3);font-size:13px;">No threat data yet</div>`;
+  if (el) el.innerHTML = d.length ? `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${arcs}<text x="${cx}" y="${cy-2}" font-size="20" font-weight="500" text-anchor="middle" fill="var(--text)">${donutTotal}</text><text x="${cx}" y="${cy+14}" font-size="10" text-anchor="middle" fill="var(--text-3)">${t('d.ov.threats')}</text></svg><div class="donut-legend">${legend}</div>` : `<div style="text-align:center;padding:24px;color:var(--text-3);font-size:13px;">${t('d.ov.no_threats')}</div>`;
 }
 
 async function renderAppListOverview() {
@@ -1544,9 +1616,9 @@ async function renderAppListOverview() {
     } catch(_) {}
     // Update the count in the header.
     const hdr = el.closest('.card')?.querySelector('.card-sub');
-    if (hdr) hdr.textContent = sampleApps.length + ' detected';
+    if (hdr) hdr.textContent = t('d.ov.apps_sub',{n:sampleApps.length});
   }
-  if (!sampleApps.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">No AI applications detected yet. Install the browser extension or desktop client to start monitoring.</div>`; return; }
+  if (!sampleApps.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">${t('d.ov.apps_empty')}</div>`; return; }
   el.innerHTML = sampleApps.slice(0,7).map(a => `
     <div class="app-row" onclick="nav('apps')">
       <span class="app-logo" style="background:${a.logoBg};">${a.logo}</span>
@@ -1577,16 +1649,16 @@ async function renderUserListOverview() {
           return `<div class="user-row" onclick="nav('users')">
             <span class="user-av" style="background:var(--info-bg);color:var(--info-fg);">${initials}</span>
             <div><div class="user-name">${esc(u.name)}</div></div>
-            <span style="font-size:11px;color:var(--text-3);font-family:var(--font-mono);">${u.requests} requests</span>
+            <span style="font-size:11px;color:var(--text-3);font-family:var(--font-mono);">${u.requests} ${t('d.ov.requests')}</span>
           </div>`;
         }).join('');
         const hdr = el.closest('.card')?.querySelector('.card-sub');
-        if (hdr) hdr.textContent = 'By request volume';
+        if (hdr) hdr.textContent = t('d.ov.users_by_vol');
         return;
       }
     } catch(_) {}
   }
-  if (!sampleUsers.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">No user activity recorded yet.</div>`; return; }
+  if (!sampleUsers.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">${t('d.ov.users_empty')}</div>`; return; }
   el.innerHTML = sampleUsers.map(u => `
     <div class="user-row" onclick="openUserDrawer('${esc(u.name)}')">
       <span class="user-av" style="background:${u.bg};color:${u.fg};">${u.initials}</span>
@@ -1637,15 +1709,15 @@ function renderSampleEvents(filter) {
   else if (filter === 'inject') evts = evts.filter(e => (e.rule||'').toLowerCase().includes('inject'));
   const el = document.getElementById('eventsList');
   if (!el) return;
-  if (!evts.length) { el.innerHTML = `<div style="padding:40px 20px;text-align:center;color:var(--text-3);font-size:13px;">${isRealOrg && filter==='all' ? 'No events recorded yet. Connect a client to start monitoring.' : 'No events match this filter.'}</div>`; return; }
+  if (!evts.length) { el.innerHTML = `<div style="padding:40px 20px;text-align:center;color:var(--text-3);font-size:13px;">${isRealOrg && filter==='all' ? t('d.ov.feed_no_events') : t('d.ov.feed_no_match')}</div>`; return; }
   el.innerHTML = evts.map((e,i) => {
     const vCls = {wouldblock:'verdict-wouldblock',allow:'verdict-allow',monitor:'verdict-monitor'}[e.verdict]||'verdict-monitor';
-    const vLbl = {wouldblock:'Would block',allow:'Allowed',monitor:'Monitored'}[e.verdict]||e.verdict;
+    const vLbl = {wouldblock:t('d.ov.verdict_wb'),allow:t('d.ov.verdict_allow'),monitor:t('d.ov.verdict_monitor')}[e.verdict]||e.verdict;
     return `<div class="event" onclick="openEventDrawer(${sampleEvents.indexOf(e)})">
       <span class="event-verdict ${vCls}">${vLbl}</span>
       <div class="event-snippet"><span class="event-rule">${esc(e.rule||'')}</span><span class="event-prompt">${esc(e.prompt||'')}</span></div>
       <div class="event-user"><span class="user-av" style="background:${e.avBg};color:${e.avFg};">${e.av}</span>${esc(e.user||'')}</div>
-      <span class="event-time">${e.tMin<60?e.tMin+'m ago':Math.round(e.tMin/60)+'h ago'}</span>
+      <span class="event-time">${e.tMin<60?t('d.ov.m_ago',{n:e.tMin}):t('d.ov.h_ago',{n:Math.round(e.tMin/60)})}</span>
     </div>`;
   }).join('');
 }
@@ -2414,7 +2486,7 @@ window.verifyChain = async () => {
 
 async function renderUsersViewReal() {
   const c=document.getElementById('content');
-  c.innerHTML='<div class="loading"><div class="spinner"></div>Loading users…</div>';
+  c.innerHTML='<div class="loading"><div class="spinner"></div>'+t('d.us.loading')+'</div>';
   let events = [];
   try {
     const data = await fetch('/api/admin/activity?limit=1000&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
@@ -2436,9 +2508,9 @@ async function renderUsersViewReal() {
 
   if (!users.length) {
     c.innerHTML=`
-      <div class="page-head"><div><h1>Users</h1><p>Employees with AI activity.</p></div></div>
+      <div class="page-head"><div><h1>${t('d.us.title_real')}</h1><p>${t('d.us.sub_real')}</p></div></div>
       <div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);">
-        <p>No user activity recorded yet. Activity will appear here as enrolled devices make AI requests.</p>
+        <p>${t('d.us.empty')}</p>
       </div>`;
     return;
   }
@@ -2448,15 +2520,15 @@ async function renderUsersViewReal() {
   const totalBlocked = users.reduce((s,u) => s+u.blocked, 0);
 
   c.innerHTML=`
-    <div class="page-head"><div><h1>Users</h1><p>Employees with AI activity across enrolled devices.</p></div></div>
+    <div class="page-head"><div><h1>${t('d.us.title_real')}</h1><p>${t('d.us.sub_real')}</p></div></div>
     <div class="stat-row">
-      <div class="stat-tile"><div class="stl">Total users</div><div class="stv">${totalUsers}</div><div class="stsub">with AI activity</div></div>
-      <div class="stat-tile"><div class="stl">Active (24h)</div><div class="stv" style="color:var(--success-fg);">${activeUsers}</div><div class="stsub">last 24 hours</div></div>
-      <div class="stat-tile"><div class="stl">Blocked events</div><div class="stv" style="color:var(--danger-fg);">${totalBlocked}</div><div class="stsub">across all users</div></div>
-      <div class="stat-tile"><div class="stl">Total requests</div><div class="stv">${fmtNum(events.length)}</div><div class="stsub">last 30 days</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.us.total')}</div><div class="stv">${totalUsers}</div><div class="stsub">${t('d.us.with_ai')}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.us.active_24h')}</div><div class="stv" style="color:var(--success-fg);">${activeUsers}</div><div class="stsub">${t('d.us.last_24h')}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.us.blocked_ev')}</div><div class="stv" style="color:var(--danger-fg);">${totalBlocked}</div><div class="stsub">${t('d.us.across_all')}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.us.total_req')}</div><div class="stv">${fmtNum(events.length)}</div><div class="stsub">${t('d.us.last_30d')}</div></div>
     </div>
     <div class="table-wrap"><table class="tbl">
-      <thead><tr><th>User</th><th>Requests</th><th>Blocked</th><th>Providers</th><th>Models</th><th>Last Seen</th></tr></thead>
+      <thead><tr><th>${t('d.us.th_user')}</th><th>${t('d.us.th_req')}</th><th>${t('d.us.th_blocked')}</th><th>${t('d.us.th_providers')}</th><th>${t('d.us.th_models')}</th><th>${t('d.us.th_last')}</th></tr></thead>
       <tbody>${users.map(u => `<tr>
         <td style="font-weight:500;">${esc(u.name)}</td>
         <td style="font-family:var(--font-mono);font-size:12px;">${fmtNum(u.requests)}</td>
@@ -3367,7 +3439,7 @@ window.changePassword = async function() {
 })();
 
 (async () => {
-  try { document.getElementById('liveLabel').textContent='Connected'; } catch(_){}
+  try { document.getElementById('liveLabel').textContent=t('d.connecting'); } catch(_){}
 })();
 
 applyI18n();
