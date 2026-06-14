@@ -130,7 +130,7 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
     }
 
     case 'REPORT_USAGE': {
-      const { app_id, wcf_device_id, gateway_url } = await chrome.storage.local.get(['app_id', 'wcf_device_id', 'gateway_url']);
+      const { app_id, wcf_device_id, gateway_url, wcf_username, wcf_hostname } = await chrome.storage.local.get(['app_id', 'wcf_device_id', 'gateway_url', 'wcf_username', 'wcf_hostname']);
       if (!app_id || !gateway_url) return { ok: false, error: 'not enrolled' };
 
       let host = msg.domain;
@@ -139,8 +139,8 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
 
       const payload = {
         device_id: wcf_device_id || '',
-        hostname: '',
-        username: '',
+        hostname: wcf_hostname || '',
+        username: wcf_username || '',
         app_id,
         provider: msg.domain,
         model: msg.model,

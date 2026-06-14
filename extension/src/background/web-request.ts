@@ -1,14 +1,15 @@
-// web-request.ts — observe API requests to AI domains and enqueue usage events.
+// web-request.ts — observe API requests to AI domains for debugging/logging.
 //
 // Uses chrome.webRequest.onBeforeRequest (non-blocking, MV3-compatible).
-// We use onBeforeRequest instead of onCompleted because AI streaming
-// responses can take minutes, and the tab/SW may close before completion.
-//
 // The listener is registered at module scope so Chrome can wake the SW
 // when matching events occur — this is required for MV3.
+//
+// Usage events with full data (model, tokens, prompt, response) are captured
+// by the fetch interceptor in bootstrap.ts → REPORT_USAGE → /api/client/usage.
+// This listener only logs for debugging — no events are enqueued to avoid
+// duplicating the richer data from the fetch interceptor.
 
 import { AI_DOMAINS } from '../shared/constants.js';
-import { enqueueEvent } from './event-queue.js';
 
 // API path patterns for actual AI completions (not auth, static assets, etc.).
 const API_PATTERNS: RegExp[] = [
@@ -41,6 +42,10 @@ function isAPIRequest(url: string): boolean {
 const urlFilter = AI_DOMAINS.flatMap(d => [`https://${d}/*`, `https://*.${d}/*`]);
 
 // Register listener at module scope — critical for MV3 SW wake-up.
+// NOTE: This listener is for logging/debugging only. Actual usage events with
+// full data (model, tokens, prompt, response) are captured by the fetch
+// interceptor in bootstrap.ts → REPORT_USAGE → /api/client/usage.
+// We do NOT enqueue sensor events here to avoid duplicate sparse events.
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => {
     if (details.method !== 'POST') return;
@@ -49,20 +54,7 @@ chrome.webRequest.onBeforeRequest.addListener(
     const provider = urlToProvider(details.url);
     if (!provider) return;
 
-    console.log('[wcf-sensor] AI request:', provider, details.url.substring(0, 100));
-
-    // Read tenant and device identity from local storage for event attribution.
-    chrome.storage.local.get(['tenant_id', 'wcf_device_id']).then(({ tenant_id, wcf_device_id }) => {
-      enqueueEvent({
-        type: 'allow',
-        domain: provider,
-        timestamp: new Date().toISOString(),
-        tenant: tenant_id || '',
-        device_id: wcf_device_id || '',
-        verdict: 'allow',
-        model: '',
-      });
-    });
+    console.log('[wcf-sensor] AI request detected:', provider, details.url.substring(0, 100));
   },
   { urls: urlFilter },
 );

@@ -92,6 +92,8 @@ $('btn-enroll').addEventListener('click', async () => {
       refresh_token: data.refresh_token,
       tenant_id: data.project_id,
       app_id: appID,
+      wcf_username: username,
+      wcf_hostname: hostname,
     });
 
     render();
