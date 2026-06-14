@@ -22,12 +22,14 @@ func (s *demoServer) handleAdminPolicies(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, 200, map[string]any{"policies": []any{}})
 		return
 	}
+	tenantID := r.URL.Query().Get("tenant_id")
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()
 
-	dtos := make([]adminRoleDTO, len(rm.roles))
-	for i := range rm.roles {
-		dtos[i] = roleToDTO(&rm.roles[i])
+	roles := rm.getRolesForTenant(tenantID)
+	dtos := make([]adminRoleDTO, len(roles))
+	for i := range roles {
+		dtos[i] = roleToDTO(&roles[i])
 	}
 	writeJSON(w, 200, map[string]any{"policies": dtos})
 }

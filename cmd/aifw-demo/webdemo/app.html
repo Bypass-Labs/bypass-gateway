@@ -2491,11 +2491,11 @@ async function renderDevices() {
     const [fRes, dRes, rRes] = await Promise.all([
       fetch('/api/admin/fleet' + tq).then(r=>r.json()),
       fetch('/api/admin/devices' + tq).then(r=>r.json()),
-      fetch('/api/admin/roles').then(r=>r.json())
+      fetch('/api/admin/roles' + tq).then(r=>r.json())
     ]);
     fleet = fRes;
     devData = dRes;
-    roles = (rRes.roles||[]).map(function(r){return r.name;});
+    roles = (Array.isArray(rRes)?rRes:(rRes.roles||[])).map(function(r){return r.name;});
   } catch(e) {
     c.innerHTML = '<div class="empty-state"><p>Failed to load fleet data.</p></div>';
     return;
