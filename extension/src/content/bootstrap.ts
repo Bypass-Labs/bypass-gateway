@@ -56,12 +56,15 @@ function injectFetchHook(): void {
 const FETCH_HOOK_CODE = `(function() {
   const _fetch = window.fetch;
   const AI_RE = [
-    /\\/backend-api\\/conversation/i,
-    /\\/api\\/.*\\/(completion|chat|message)/i,
-    /\\/v1\\/chat\\/completions/i,
-    /\\/v1beta.*:generate/i,
-    /\\/api\\/chat/i,
-    /\\/v0\\/chat\\/completions/i,
+    /\\/backend-api\\/conversation/i,          // ChatGPT web
+    /\\/api\\/.*\\/(completion|chat|message)/i, // Claude, generic
+    /\\/v1\\/chat\\/completions/i,             // OpenAI API, Groq, Mistral
+    /\\/v1beta.*:generate/i,                   // Gemini
+    /\\/api\\/chat/i,                          // Perplexity, generic
+    /\\/v0\\/chat\\/completions/i,             // DeepSeek
+    /\\/v1\\/responses/i,                      // xAI/Grok API
+    /\\/rest\\/api\\/.*\\/conversation/i,      // Grok web
+    /\\/api\\/search/i,                        // You.com
   ];
   function isAI(u) { return AI_RE.some(function(r){return r.test(u)}); }
 
@@ -76,11 +79,22 @@ const FETCH_HOOK_CODE = `(function() {
         for (var i = j.messages.length - 1; i >= 0; i--) {
           if (j.messages[i].role === 'user') {
             var c = j.messages[i].content;
-            return (typeof c === 'string' ? c : JSON.stringify(c)).slice(0, 500);
+            if (typeof c === 'string') return c.slice(0, 500);
+            // ChatGPT web: {content_type:"text", parts:["msg"]}
+            if (c && c.parts && Array.isArray(c.parts)) return c.parts.join('').slice(0, 500);
+            return JSON.stringify(c).slice(0, 500);
           }
         }
       }
       if (j.prompt) return String(j.prompt).slice(0, 500);
+      // Gemini: {contents:[{role:"user",parts:[{text:"..."}]}]}
+      if (j.contents && Array.isArray(j.contents)) {
+        for (var i = j.contents.length - 1; i >= 0; i--) {
+          if (j.contents[i].role === 'user' && j.contents[i].parts) {
+            return j.contents[i].parts.filter(function(p){return p.text}).map(function(p){return p.text}).join('').slice(0, 500);
+          }
+        }
+      }
       return '';
     } catch(e) { return ''; }
   }
@@ -88,6 +102,7 @@ const FETCH_HOOK_CODE = `(function() {
   function getResponse(t) {
     if (t.indexOf('data: ') !== -1) {
       var parts = [];
+      var lastChatGPTMsg = '';
       var lines = t.split('\\n');
       for (var i = 0; i < lines.length; i++) {
         if (lines[i].indexOf('data: ') !== 0) continue;
@@ -95,21 +110,36 @@ const FETCH_HOOK_CODE = `(function() {
         if (d === '[DONE]') break;
         try {
           var j = JSON.parse(d);
+          // OpenAI API streaming format
           if (j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content)
             parts.push(j.choices[0].delta.content);
+          // Claude streaming format
           if (j.type === 'content_block_delta' && j.delta && j.delta.text)
             parts.push(j.delta.text);
+          // ChatGPT web: message.content.parts contains full text (updated each chunk)
+          if (j.message && j.message.content && j.message.content.parts) {
+            lastChatGPTMsg = j.message.content.parts.join('');
+          }
         } catch(e) {}
       }
-      return parts.join('').slice(0, 500);
+      // For ChatGPT web, the last message contains the full response
+      var streaming = parts.join('');
+      return (streaming || lastChatGPTMsg).slice(0, 500);
     }
     try {
       var j = JSON.parse(t);
       if (j.choices && j.choices[0] && j.choices[0].message)
         return String(j.choices[0].message.content || '').slice(0, 500);
+      // Claude non-streaming
       if (j.content && Array.isArray(j.content)) {
         return j.content.filter(function(b){return b.type==='text'}).map(function(b){return b.text}).join('').slice(0, 500);
       }
+      // ChatGPT web non-streaming (rare)
+      if (j.message && j.message.content && j.message.content.parts)
+        return j.message.content.parts.join('').slice(0, 500);
+      // Gemini: {candidates:[{content:{parts:[{text:"..."}]}}]}
+      if (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts)
+        return j.candidates[0].content.parts.filter(function(p){return p.text}).map(function(p){return p.text}).join('').slice(0, 500);
     } catch(e) {}
     return '';
   }
@@ -125,8 +155,11 @@ const FETCH_HOOK_CODE = `(function() {
     for (var i = 0; i < sources.length; i++) {
       try {
         var j = JSON.parse(sources[i]);
-        var u = j.usage || (j.x_groq && j.x_groq.usage);
-        if (u) return { input: u.prompt_tokens || u.input_tokens || 0, output: u.completion_tokens || u.output_tokens || 0 };
+        var u = j.usage || j.usageMetadata || (j.x_groq && j.x_groq.usage);
+        if (u) return {
+          input: u.prompt_tokens || u.input_tokens || u.promptTokenCount || 0,
+          output: u.completion_tokens || u.output_tokens || u.candidatesTokenCount || 0
+        };
       } catch(e) {}
     }
     return { input: 0, output: 0 };
