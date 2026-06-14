@@ -82,6 +82,9 @@ type demoRuntime struct {
 	// Fleet visibility — device registry + usage events.
 	fleetStore *FleetStore
 
+	// Monitored AI tools per tenant.
+	toolsStore *ToolsStore
+
 	// Enforcement — roles ARE policies; no separate store needed.
 	// Role enforcement is served via roleMgr (see policy_store.go).
 }
@@ -492,6 +495,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		orgSigner:    orgSigner,
 		refreshStore: refreshStore,
 		fleetStore:   fleetStore,
+		toolsStore:   NewToolsStore(),
 	}, nil
 }
 

@@ -597,6 +597,154 @@ func parsePositiveInt(s string) (int, bool) {
 	return n, n > 0
 }
 
+// MonitoredTool represents a custom AI tool/domain added by an admin.
+type MonitoredTool struct {
+	ID        string    `json:"id"`
+	Domain    string    `json:"domain"`
+	Name      string    `json:"name"`
+	Category  string    `json:"category"` // "sanctioned", "unsanctioned", "blocked"
+	AddedBy   string    `json:"added_by,omitempty"`
+	AddedAt   time.Time `json:"added_at"`
+	TenantID  string    `json:"tenant_id"`
+	IsBuiltin bool      `json:"is_builtin"`
+}
+
+// builtinTools are the default AI services we monitor out of the box.
+var builtinTools = []MonitoredTool{
+	{ID: "chatgpt", Domain: "chatgpt.com", Name: "ChatGPT", Category: "sanctioned", IsBuiltin: true},
+	{ID: "claude", Domain: "claude.ai", Name: "Claude", Category: "sanctioned", IsBuiltin: true},
+	{ID: "gemini", Domain: "gemini.google.com", Name: "Gemini", Category: "sanctioned", IsBuiltin: true},
+	{ID: "copilot", Domain: "copilot.microsoft.com", Name: "Microsoft Copilot", Category: "sanctioned", IsBuiltin: true},
+	{ID: "perplexity", Domain: "perplexity.ai", Name: "Perplexity", Category: "sanctioned", IsBuiltin: true},
+	{ID: "deepseek", Domain: "chat.deepseek.com", Name: "DeepSeek", Category: "unsanctioned", IsBuiltin: true},
+	{ID: "grok", Domain: "grok.com", Name: "Grok", Category: "sanctioned", IsBuiltin: true},
+	{ID: "groq", Domain: "groq.com", Name: "Groq", Category: "sanctioned", IsBuiltin: true},
+	{ID: "mistral", Domain: "chat.mistral.ai", Name: "Mistral", Category: "sanctioned", IsBuiltin: true},
+	{ID: "poe", Domain: "poe.com", Name: "Poe", Category: "unsanctioned", IsBuiltin: true},
+	{ID: "you", Domain: "you.com", Name: "You.com", Category: "unsanctioned", IsBuiltin: true},
+	{ID: "aistudio", Domain: "aistudio.google.com", Name: "AI Studio", Category: "sanctioned", IsBuiltin: true},
+}
+
+// ToolsStore manages monitored AI tools per tenant (in-memory).
+type ToolsStore struct {
+	mu    sync.RWMutex
+	tools map[string][]MonitoredTool // tenantID → custom tools
+}
+
+func NewToolsStore() *ToolsStore {
+	return &ToolsStore{tools: make(map[string][]MonitoredTool)}
+}
+
+func (ts *ToolsStore) List(tenantID string) []MonitoredTool {
+	ts.mu.RLock()
+	custom := ts.tools[tenantID]
+	ts.mu.RUnlock()
+	out := make([]MonitoredTool, 0, len(builtinTools)+len(custom))
+	for _, b := range builtinTools {
+		t := b
+		t.TenantID = tenantID
+		out = append(out, t)
+	}
+	out = append(out, custom...)
+	return out
+}
+
+func (ts *ToolsStore) Add(tenantID string, tool MonitoredTool) MonitoredTool {
+	tool.ID = uuid.New().String()[:8]
+	tool.TenantID = tenantID
+	tool.AddedAt = time.Now()
+	tool.IsBuiltin = false
+	ts.mu.Lock()
+	ts.tools[tenantID] = append(ts.tools[tenantID], tool)
+	ts.mu.Unlock()
+	return tool
+}
+
+func (ts *ToolsStore) Remove(tenantID, toolID string) bool {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	list := ts.tools[tenantID]
+	for i, t := range list {
+		if t.ID == toolID {
+			ts.tools[tenantID] = append(list[:i], list[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+func (ts *ToolsStore) UpdateCategory(tenantID, toolID, category string) bool {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	// Check custom tools first.
+	for i, t := range ts.tools[tenantID] {
+		if t.ID == toolID {
+			ts.tools[tenantID][i].Category = category
+			return true
+		}
+	}
+	return false
+}
+
+// handleAdminTools manages the list of monitored AI tools.
+// GET    /api/admin/tools?tenant_id=...
+// POST   /api/admin/tools  {"domain":"...", "name":"...", "category":"..."}
+// DELETE /api/admin/tools?tenant_id=...&id=...
+func (s *demoServer) handleAdminTools(w http.ResponseWriter, r *http.Request) {
+	tenantID := r.URL.Query().Get("tenant_id")
+	if tenantID == "" {
+		writeJSON(w, 400, map[string]string{"error": "tenant_id required"})
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		tools := s.rt.toolsStore.List(tenantID)
+		writeJSON(w, 200, map[string]any{"tools": tools, "total": len(tools)})
+
+	case http.MethodPost:
+		var req struct {
+			Domain   string `json:"domain"`
+			Name     string `json:"name"`
+			Category string `json:"category"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, 400, map[string]string{"error": "bad json"})
+			return
+		}
+		if req.Domain == "" {
+			writeJSON(w, 400, map[string]string{"error": "domain is required"})
+			return
+		}
+		if req.Name == "" {
+			req.Name = req.Domain
+		}
+		if req.Category == "" {
+			req.Category = "unsanctioned"
+		}
+		tool := s.rt.toolsStore.Add(tenantID, MonitoredTool{
+			Domain:   req.Domain,
+			Name:     req.Name,
+			Category: req.Category,
+		})
+		writeJSON(w, 201, tool)
+
+	case http.MethodDelete:
+		toolID := r.URL.Query().Get("id")
+		if toolID == "" {
+			writeJSON(w, 400, map[string]string{"error": "id required"})
+			return
+		}
+		if !s.rt.toolsStore.Remove(tenantID, toolID) {
+			writeJSON(w, 404, map[string]string{"error": "tool not found or is built-in"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+
+	default:
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+	}
+}
+
 // handleAdminFleetSummary returns aggregated fleet stats.
 // GET /api/admin/fleet?tenant_id=...
 func (s *demoServer) handleAdminFleetSummary(w http.ResponseWriter, r *http.Request) {
