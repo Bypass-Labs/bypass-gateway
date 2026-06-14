@@ -4,10 +4,16 @@ export const AI_DOMAINS = [
   'chatgpt.com',
   'claude.ai',
   'gemini.google.com',
+  'aistudio.google.com',
   'copilot.microsoft.com',
   'perplexity.ai',
   'chat.deepseek.com',
   'poe.com',
+  'grok.com',
+  'x.ai',
+  'groq.com',
+  'chat.mistral.ai',
+  'you.com',
 ] as const;
 
 export const API_PATHS = {
