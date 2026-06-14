@@ -33,13 +33,13 @@ import (
 // roleManager holds the mutable role state and the OPA evaluator.
 // It wraps the immutable policy.Engine with a reload capability.
 type roleManager struct {
-	mu       sync.RWMutex
-	roles    []policy.Role             // demo tenant ("meridian") roles
+	mu          sync.RWMutex
+	roles       []policy.Role            // demo tenant ("meridian") roles
 	tenantRoles map[string][]policy.Role // per-tenant roles for provisioned orgs
-	pe       *policy.Engine
-	opa      *policy.OPAEvaluator
-	cat      *catalog.Catalog
-	seedYAML []byte // original roles.yaml for reset
+	pe          *policy.Engine
+	opa         *policy.OPAEvaluator
+	cat         *catalog.Catalog
+	seedYAML    []byte // original roles.yaml for reset
 }
 
 // defaultTenantRoles returns a sensible set of high-level department roles
@@ -47,76 +47,76 @@ type roleManager struct {
 func defaultTenantRoles() []policy.Role {
 	return []policy.Role{
 		{Name: "engineering", Perms: policy.Permissions{
-			Models: policy.ListRule{Allow: []string{}},
-			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			Models:     policy.ListRule{Allow: []string{}},
+			Tools:      policy.ListRule{Allow: []string{}, Deny: []string{}},
 			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
-			Topics: policy.TopicRule{Deny: []string{}},
-			Budgets: policy.Budgets{TokensPerDay: 100000, RequestsPerMinute: 60},
-			PIIPolicy: "redact", Mode: "monitor",
+			Topics:     policy.TopicRule{Deny: []string{}},
+			Budgets:    policy.Budgets{TokensPerDay: 100000, RequestsPerMinute: 60},
+			PIIPolicy:  "redact", Mode: "monitor",
 		}},
 		{Name: "customer_support", Perms: policy.Permissions{
-			Models: policy.ListRule{Allow: []string{}},
-			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			Models:     policy.ListRule{Allow: []string{}},
+			Tools:      policy.ListRule{Allow: []string{}, Deny: []string{}},
 			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
-			Topics: policy.TopicRule{Deny: []string{"mnpi", "legal_advice"}},
-			Budgets: policy.Budgets{TokensPerDay: 50000, RequestsPerMinute: 30},
-			PIIPolicy: "redact", Mode: "monitor",
+			Topics:     policy.TopicRule{Deny: []string{"mnpi", "legal_advice"}},
+			Budgets:    policy.Budgets{TokensPerDay: 50000, RequestsPerMinute: 30},
+			PIIPolicy:  "redact", Mode: "monitor",
 		}},
 		{Name: "it", Perms: policy.Permissions{
-			Models: policy.ListRule{Allow: []string{}},
-			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			Models:     policy.ListRule{Allow: []string{}},
+			Tools:      policy.ListRule{Allow: []string{}, Deny: []string{}},
 			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
-			Topics: policy.TopicRule{Deny: []string{}},
-			Budgets: policy.Budgets{TokensPerDay: 80000, RequestsPerMinute: 60},
-			PIIPolicy: "log", Mode: "monitor",
+			Topics:     policy.TopicRule{Deny: []string{}},
+			Budgets:    policy.Budgets{TokensPerDay: 80000, RequestsPerMinute: 60},
+			PIIPolicy:  "log", Mode: "monitor",
 		}},
 		{Name: "executive", Sensitive: true, Perms: policy.Permissions{
-			Models: policy.ListRule{Allow: []string{}},
-			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			Models:     policy.ListRule{Allow: []string{}},
+			Tools:      policy.ListRule{Allow: []string{}, Deny: []string{}},
 			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
-			Topics: policy.TopicRule{Deny: []string{}},
-			Budgets: policy.Budgets{TokensPerDay: 200000, RequestsPerMinute: 120},
-			PIIPolicy: "log", Mode: "monitor",
+			Topics:     policy.TopicRule{Deny: []string{}},
+			Budgets:    policy.Budgets{TokensPerDay: 200000, RequestsPerMinute: 120},
+			PIIPolicy:  "log", Mode: "monitor",
 		}},
 		{Name: "sales", Perms: policy.Permissions{
-			Models: policy.ListRule{Allow: []string{}},
-			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			Models:     policy.ListRule{Allow: []string{}},
+			Tools:      policy.ListRule{Allow: []string{}, Deny: []string{}},
 			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
-			Topics: policy.TopicRule{Deny: []string{"mnpi"}},
-			Budgets: policy.Budgets{TokensPerDay: 50000, RequestsPerMinute: 30},
-			PIIPolicy: "redact", Mode: "monitor",
+			Topics:     policy.TopicRule{Deny: []string{"mnpi"}},
+			Budgets:    policy.Budgets{TokensPerDay: 50000, RequestsPerMinute: 30},
+			PIIPolicy:  "redact", Mode: "monitor",
 		}},
 		{Name: "hr", Perms: policy.Permissions{
-			Models: policy.ListRule{Allow: []string{}},
-			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			Models:     policy.ListRule{Allow: []string{}},
+			Tools:      policy.ListRule{Allow: []string{}, Deny: []string{}},
 			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
-			Topics: policy.TopicRule{Deny: []string{"mnpi", "competitor_intel"}},
-			Budgets: policy.Budgets{TokensPerDay: 30000, RequestsPerMinute: 20},
-			PIIPolicy: "block", Mode: "monitor",
+			Topics:     policy.TopicRule{Deny: []string{"mnpi", "competitor_intel"}},
+			Budgets:    policy.Budgets{TokensPerDay: 30000, RequestsPerMinute: 20},
+			PIIPolicy:  "block", Mode: "monitor",
 		}},
 		{Name: "finance", Perms: policy.Permissions{
-			Models: policy.ListRule{Allow: []string{}},
-			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			Models:     policy.ListRule{Allow: []string{}},
+			Tools:      policy.ListRule{Allow: []string{}, Deny: []string{}},
 			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
-			Topics: policy.TopicRule{Deny: []string{}},
-			Budgets: policy.Budgets{TokensPerDay: 60000, RequestsPerMinute: 30},
-			PIIPolicy: "redact", Mode: "monitor",
+			Topics:     policy.TopicRule{Deny: []string{}},
+			Budgets:    policy.Budgets{TokensPerDay: 60000, RequestsPerMinute: 30},
+			PIIPolicy:  "redact", Mode: "monitor",
 		}},
 		{Name: "legal", Perms: policy.Permissions{
-			Models: policy.ListRule{Allow: []string{}},
-			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			Models:     policy.ListRule{Allow: []string{}},
+			Tools:      policy.ListRule{Allow: []string{}, Deny: []string{}},
 			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
-			Topics: policy.TopicRule{Deny: []string{}},
-			Budgets: policy.Budgets{TokensPerDay: 40000, RequestsPerMinute: 20},
-			PIIPolicy: "block", Mode: "monitor",
+			Topics:     policy.TopicRule{Deny: []string{}},
+			Budgets:    policy.Budgets{TokensPerDay: 40000, RequestsPerMinute: 20},
+			PIIPolicy:  "block", Mode: "monitor",
 		}},
 		{Name: "marketing", Perms: policy.Permissions{
-			Models: policy.ListRule{Allow: []string{}},
-			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			Models:     policy.ListRule{Allow: []string{}},
+			Tools:      policy.ListRule{Allow: []string{}, Deny: []string{}},
 			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
-			Topics: policy.TopicRule{Deny: []string{"mnpi"}},
-			Budgets: policy.Budgets{TokensPerDay: 50000, RequestsPerMinute: 30},
-			PIIPolicy: "redact", Mode: "monitor",
+			Topics:     policy.TopicRule{Deny: []string{"mnpi"}},
+			Budgets:    policy.Budgets{TokensPerDay: 50000, RequestsPerMinute: 30},
+			PIIPolicy:  "redact", Mode: "monitor",
 		}},
 	}
 }
