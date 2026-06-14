@@ -80,7 +80,16 @@
   .lang-switch{display:inline-flex;background:var(--surface-2);border-radius:var(--radius-md);padding:2px;}
   .lang-switch button{background:transparent;border:none;padding:4px 9px;font-size:11px;border-radius:6px;cursor:pointer;color:var(--text-2);font-family:inherit;}
   .lang-switch button.on{background:var(--surface);color:var(--text);font-weight:500;}
-  .content{padding:20px 24px 60px;max-width:1280px;width:100%;flex:1;}
+  .content{padding:20px 24px 60px;width:100%;flex:1;}
+
+  /* Tables */
+  .table-wrap{overflow-x:auto;border:.5px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);margin-bottom:16px;}
+  .tbl{width:100%;border-collapse:collapse;font-size:13px;}
+  .tbl thead{background:var(--surface-2);}
+  .tbl th{text-align:left;padding:10px 14px;font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);border-bottom:.5px solid var(--border);white-space:nowrap;}
+  .tbl td{padding:10px 14px;border-bottom:.5px solid var(--border);vertical-align:middle;}
+  .tbl tbody tr:last-child td{border-bottom:none;}
+  .tbl tbody tr:hover{background:var(--surface-2);}
 
   /* Page header */
   .page-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;gap:16px;flex-wrap:wrap;}
@@ -596,35 +605,35 @@
     </a>
     <a class="side-link" data-view="roles">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-      <span>Roles</span>
+      <span data-i18n="d.side.roles">Roles</span>
     </a>
 
-    <div class="side-cat">Fleet</div>
+    <div class="side-cat" data-i18n="d.side.cat.fleet">Fleet</div>
     <a class="side-link" data-view="devices">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-      <span>Devices</span>
+      <span data-i18n="d.side.devices">Devices</span>
     </a>
     <a class="side-link" data-view="activity">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      <span>Activity</span>
+      <span data-i18n="d.side.activity">Activity</span>
     </a>
     <a class="side-link" data-view="policies">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
-      <span>Device config</span>
+      <span data-i18n="d.side.policies">Device config</span>
     </a>
 
-    <div class="side-cat" style="border-top:1.5px solid var(--border-2);margin-top:8px;padding-top:14px;color:var(--accent);letter-spacing:.1em;">DEMO SCENARIOS</div>
+    <div class="side-cat" data-i18n="d.side.cat.demo" style="border-top:1.5px solid var(--border-2);margin-top:8px;padding-top:14px;color:var(--accent);letter-spacing:.1em;">DEMO SCENARIOS</div>
     <a class="side-link" data-view="playground">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
-      <span>Live Demo</span>
+      <span data-i18n="d.side.playground">Live Demo</span>
     </a>
     <a class="side-link" data-view="employees">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <span>Employees</span>
+      <span data-i18n="d.side.employees">Employees</span>
     </a>
     <a class="side-link" data-view="demo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-      <span>Run scenario</span>
+      <span data-i18n="d.side.demo">Run scenario</span>
     </a>
     <a class="side-link" data-view="distill">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M9 3 5 9l7 13 7-13-4-6z"/><path d="M5 9h14"/></svg>
@@ -836,11 +845,16 @@ const orgInitials = orgDisplayName.split(/\s+/).map(w => w[0]).join('').slice(0,
 const i18n = {
   en: {
     'd.side.cat.monitor': 'Monitor', 'd.side.cat.control': 'Control',
+    'd.side.cat.fleet': 'Fleet', 'd.side.cat.demo': 'DEMO SCENARIOS',
     'd.side.overview': 'Overview', 'd.side.events': 'Events', 'd.side.apps': 'Applications',
     'd.side.rules': 'Rules & policies', 'd.side.users': 'Users & groups',
+    'd.side.roles': 'Roles', 'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
+    'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
+    'd.side.employees': 'Employees', 'd.side.demo': 'Run scenario',
     'd.side.distill': 'Distill & deploy',
     'd.search': 'Search events, users, rules…',
-    'd.btn.newrule': 'New rule',
+    'd.btn.newrule': 'New rule', 'd.btn.refresh': 'Refresh', 'd.btn.export': 'Export',
+    'd.btn.clear': 'Clear filters', 'd.btn.manage_roles': 'Manage Roles',
     'd.kpi.req': 'AI requests', 'd.kpi.users': 'Active users', 'd.kpi.threats': 'Threats detected',
     'd.kpi.wb': 'Blocked', 'd.kpi.lat': 'Avg latency',
     'd.notifs.title': 'Notifications', 'd.notifs.clear': 'Clear all',
@@ -849,15 +863,127 @@ const i18n = {
     'd.ap.title': 'Applications', 'd.ap.sub': 'AI services detected in your traffic.',
     'd.rp.title': 'Rules & policies', 'd.rp.sub': 'Managed rules scan every prompt. Policies bind rules to roles via OPA.',
     'd.us.title': 'Users & groups', 'd.us.sub': 'Employees with AI activity, ranked by risk.',
+    // Fleet: Devices
+    'd.fd.title': 'Fleet Devices', 'd.fd.enrolled': '{n} enrolled client(s) reporting AI usage.',
+    'd.fd.enroll_cta': 'Enroll clients to start monitoring AI usage.',
+    'd.fd.total': 'Total Devices', 'd.fd.online': 'Online', 'd.fd.offline': 'Offline',
+    'd.fd.requests': 'Requests', 'd.fd.tokens_in': 'Tokens In', 'd.fd.tokens_out': 'Tokens Out',
+    'd.fd.active_5m': 'active in last 5 min', 'd.fd.across_all': 'across all devices',
+    'd.fd.app_id': 'App ID', 'd.fd.app_id_hint': 'Use this App ID when enrolling clients.',
+    'd.fd.download': 'Download Clients', 'd.fd.desktop': 'Desktop Client', 'd.fd.chrome': 'Chrome Extension',
+    'd.fd.no_devices': 'No devices enrolled yet',
+    'd.fd.no_devices_hint': 'Install the desktop client or browser extension, then enroll with your App ID to start monitoring AI usage across your organization.',
+    'd.fd.role': 'Role:', 'd.fd.no_role': '(no role)',
+    'd.fd.enrolled_at': 'Enrolled', 'd.fd.active_now': 'Active now',
+    'd.fd.last_seen': 'Last seen', 'd.fd.no_token_data': 'No token data',
+    // Fleet: Activity
+    'd.fa.title': 'Fleet Activity', 'd.fa.recorded': '{n} AI requests recorded',
+    'd.fa.empty_hint': 'AI requests from enrolled devices will appear here.',
+    'd.fa.active_users': 'Active Users', 'd.fa.unique': 'unique identities',
+    'd.fa.avg_latency': 'Avg Latency', 'd.fa.measured': '{n} measured',
+    'd.fa.error_rate': 'Error Rate', 'd.fa.errors_of': '{e} of {t} requests',
+    'd.fa.total_recorded': 'total recorded', 'd.fa.matched': '{n} matched',
+    'd.fa.tokens': 'Tokens', 'd.fa.tokens_io': '{i} in / {o} out',
+    'd.fa.search': 'Search users, providers, models…',
+    'd.fa.all_providers': 'All providers', 'd.fa.all_models': 'All models',
+    'd.fa.all_users': 'All users', 'd.fa.all_statuses': 'All statuses',
+    'd.fa.all_verdicts': 'All verdicts', 'd.fa.success': 'Success (2xx)', 'd.fa.errors': 'Errors (4xx/5xx)',
+    'd.fa.events': '{n} events', 'd.fa.filtered': '(filtered)',
+    'd.fa.no_match': 'No events match the current filters',
+    'd.fa.no_activity': 'No AI activity recorded yet',
+    'd.fa.no_match_hint': 'Try adjusting your filters or clear them to see all events.',
+    'd.fa.no_activity_hint': 'Install the browser extension or desktop client and enroll devices to start monitoring AI usage.',
+    'd.fa.req': 'req', 'd.fa.err': 'err', 'd.fa.prev': '← Previous', 'd.fa.next': 'Next →',
+    'd.fa.page': 'Page {p} of {t}',
+    // Fleet: Policies
+    'd.fp.title': 'Enforcement Policies',
+    'd.fp.sub': 'Policies are defined by roles. Set a role\'s mode to <strong>block</strong> to enforce, <strong>monitor</strong> to log, or <strong>shadow</strong> to observe.',
+    'd.fp.enforcing': 'Enforcing', 'd.fp.monitoring': 'Monitoring',
+    'd.fp.pii_blocked': 'PII Blocked', 'd.fp.model_restricted': 'Model Restricted',
+    'd.fp.block_roles': 'roles in block mode', 'd.fp.monitor_roles': 'roles in monitor mode',
+    'd.fp.pii_block': 'roles with pii_policy: block', 'd.fp.models_allow': 'roles with models_allow',
+    'd.fp.active_enforcement': 'Active Enforcement (mode: block)',
+    'd.fp.no_block': 'No roles in block mode. Set a role\'s mode to "block" to enforce policies on enrolled clients.',
+    'd.fp.monitoring_section': 'Monitoring (mode: monitor)',
+    'd.fp.other_roles': 'Other Roles ({n})', 'd.fp.other_no_mode': 'These roles have no enforcement mode set. Go to {link} to configure.',
+    'd.fp.sync_note': 'Enrolled clients sync policies every 60 seconds. Changes made in Roles take effect on the next sync cycle.',
+    'd.fp.manage_roles': 'Manage Roles', 'd.fp.details': 'Details',
+    'd.fp.models_allowed': 'Models allowed', 'd.fp.models_all': 'Models: all allowed (no restriction)',
+    'd.fp.tools_denied': 'Tools denied', 'd.fp.topics_denied': 'Topics denied', 'd.fp.budget': 'Budget',
+    'd.fp.loading': 'Loading policies…',
+    // Activity detail labels
+    'd.fa.device_id': 'Device ID', 'd.fa.model': 'Model', 'd.fa.host': 'Host',
+    'd.fa.endpoint': 'Endpoint', 'd.fa.status': 'Status', 'd.fa.duration': 'Duration',
+    'd.fa.tokens_detail': 'Tokens', 'd.fa.streaming_lbl': 'Streaming', 'd.fa.streaming_yes': 'Yes (SSE)',
+    'd.fa.matched_rules': 'Matched Rules', 'd.fa.user_prompt': 'User Prompt', 'd.fa.ai_response': 'AI Response',
+    // Roles view
+    'd.ro.loading': 'Loading roles…', 'd.ro.empty': 'No roles configured.',
+    'd.ro.setup': 'Set up policies', 'd.ro.rbac': 'Role-based access control',
+    'd.ro.configured': '{n} roles configured', 'd.ro.new': '+ New role', 'd.ro.reset': 'Reset to defaults',
+    'd.ro.new_desc': 'New role — describe for AI or fill manually',
+    'd.ro.prompt_ph': 'e.g. "Read-only auditor"', 'd.ro.ask_ai': 'Ask AI', 'd.ro.thinking': 'Thinking…',
+    'd.ro.create': 'Create role', 'd.ro.creating': 'Creating…', 'd.ro.cancel': 'Cancel',
+    'd.ro.mode': 'Enforcement Mode', 'd.ro.pii': 'PII Policy',
+    'd.ro.mode_none': 'None', 'd.ro.mode_monitor': 'Monitor (log only)',
+    'd.ro.mode_block': 'Block (enforce)', 'd.ro.mode_shadow': 'Shadow (observe)',
+    'd.ro.pii_none': 'None', 'd.ro.pii_log': 'Log', 'd.ro.pii_redact': 'Redact', 'd.ro.pii_block': 'Block',
+    'd.ro.models_allow': 'Allowed Models', 'd.ro.models_hint': '(comma-separated, empty = all allowed, supports trailing * wildcards)',
+    'd.ro.models_ph': 'e.g. claude-sonnet-4-5, gpt-4o*, gemini-*',
+    'd.ro.tok_day': 'Tokens per day', 'd.ro.rpm': 'Requests per minute',
+    'd.ro.unlimited': '0 = unlimited',
+    'd.ro.save': 'Save Changes', 'd.ro.delete': 'Delete',
+    'd.ro.edit': 'Edit ▾', 'd.ro.close': 'Close ▴',
+    'd.ro.tools_allow': 'Tools allowed', 'd.ro.tools_deny': 'Tools denied', 'd.ro.topics_deny': 'Topics blocked',
+    'd.ro.all_models': 'All models',
+    'd.ro.confirm_delete': 'Delete role "{name}"?', 'd.ro.confirm_reset': 'Reset all roles to defaults?',
+    'd.ro.updated': 'Role "{name}" updated', 'd.ro.delete_fail': 'Delete failed: ',
+    'd.ro.reset_fail': 'Reset failed: ', 'd.ro.save_fail': 'Save failed: ', 'd.ro.create_fail': 'Failed: ',
+    'd.ro.enter_desc': 'Enter a description first.',
+    // Breadcrumbs
+    'd.crumb.overview': 'Overview', 'd.crumb.events': 'Events', 'd.crumb.apps': 'Applications',
+    'd.crumb.rules': 'Rules & policies', 'd.crumb.users': 'Users & groups', 'd.crumb.roles': 'Roles',
+    'd.crumb.compliance': 'Compliance', 'd.crumb.chain': 'Audit chain',
+    'd.crumb.devices': 'Fleet Devices', 'd.crumb.activity': 'Fleet Activity',
+    'd.crumb.policies': 'Device Config', 'd.crumb.playground': 'Live Demo',
+    'd.crumb.employees': 'Employees', 'd.crumb.demo': 'Run scenario',
+    'd.crumb.distill': 'Distill & deploy', 'd.crumb.tasks': 'Tasks',
+    // Applications view
+    'd.apps.title': 'AI Applications', 'd.apps.sub': 'Applications detected from enrolled devices.',
+    'd.apps.loading': 'Loading applications…',
+    'd.apps.empty': 'No AI applications detected yet. Install the browser extension or desktop client to start monitoring.',
+    'd.apps.total': 'Applications', 'd.apps.detected': 'detected',
+    'd.apps.total_req': 'Total Requests', 'd.apps.across': 'across all apps',
+    'd.apps.unique_users': 'Unique Users', 'd.apps.active_ids': 'active identities',
+    'd.apps.models_seen': 'Models Seen', 'd.apps.distinct': 'distinct models',
+    'd.apps.th_app': 'Application', 'd.apps.th_req': 'Requests', 'd.apps.th_models': 'Models',
+    'd.apps.th_users': 'Users', 'd.apps.th_tokens': 'Tokens', 'd.apps.th_blocked': 'Blocked',
+    'd.apps.tools_title': 'Monitored Tools',
+    'd.apps.tools_sub': 'AI services your organization monitors. Add custom domains to extend coverage.',
+    'd.apps.add_tool': '+ Add tool', 'd.apps.domain': 'Domain', 'd.apps.display_name': 'Display name',
+    'd.apps.category': 'Category', 'd.apps.sanctioned': 'Sanctioned', 'd.apps.unsanctioned': 'Unsanctioned',
+    'd.apps.blocked': 'Blocked', 'd.apps.add': 'Add', 'd.apps.cancel': 'Cancel',
+    'd.apps.th_tool': 'Tool', 'd.apps.th_domain': 'Domain', 'd.apps.th_category': 'Category',
+    'd.apps.th_source': 'Source', 'd.apps.builtin': 'Built-in', 'd.apps.custom': 'Custom',
+    'd.apps.remove': 'Remove', 'd.apps.remove_confirm': 'Remove this tool from monitoring?',
+    'd.apps.removed': 'Tool removed', 'd.apps.added': '{name} added to monitored tools',
+    'd.apps.domain_req': 'Domain is required',
+    // Common
+    'd.connecting': 'Connecting…', 'd.assistant': 'Assistant',
+    'd.last_30d': 'last 30 days',
   },
   ru: {
     'd.side.orgsub': '100 сотрудников',
     'd.side.cat.monitor': 'Наблюдение', 'd.side.cat.control': 'Управление',
+    'd.side.cat.fleet': 'Парк устройств', 'd.side.cat.demo': 'ДЕМО-СЦЕНАРИИ',
     'd.side.overview': 'Обзор', 'd.side.events': 'События', 'd.side.apps': 'Приложения',
     'd.side.rules': 'Правила и политики', 'd.side.users': 'Пользователи',
+    'd.side.roles': 'Роли', 'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
+    'd.side.policies': 'Конфигурация', 'd.side.playground': 'Демо',
+    'd.side.employees': 'Сотрудники', 'd.side.demo': 'Запуск сценария',
     'd.side.distill': 'Дистилляция',
     'd.search': 'Поиск событий, пользователей, правил…',
-    'd.btn.newrule': 'Новое правило',
+    'd.btn.newrule': 'Новое правило', 'd.btn.refresh': 'Обновить', 'd.btn.export': 'Экспорт',
+    'd.btn.clear': 'Сбросить фильтры', 'd.btn.manage_roles': 'Управление ролями',
     'd.kpi.req': 'Запросов к ИИ', 'd.kpi.users': 'Активных', 'd.kpi.threats': 'Угроз',
     'd.kpi.wb': 'Заблокировано', 'd.kpi.lat': 'Задержка',
     'd.notifs.title': 'Уведомления', 'd.notifs.clear': 'Очистить',
@@ -866,6 +992,113 @@ const i18n = {
     'd.ap.title': 'Приложения', 'd.ap.sub': 'AI-сервисы в вашем трафике.',
     'd.rp.title': 'Правила и политики', 'd.rp.sub': 'Правила проверяют каждый промпт. Политики связывают правила с ролями через OPA.',
     'd.us.title': 'Пользователи', 'd.us.sub': 'Сотрудники с AI-активностью по уровню риска.',
+    // Fleet: Devices
+    'd.fd.title': 'Устройства', 'd.fd.enrolled': '{n} клиент(ов) передают данные об использовании ИИ.',
+    'd.fd.enroll_cta': 'Подключите клиенты для мониторинга использования ИИ.',
+    'd.fd.total': 'Всего устройств', 'd.fd.online': 'Онлайн', 'd.fd.offline': 'Офлайн',
+    'd.fd.requests': 'Запросы', 'd.fd.tokens_in': 'Токены (вх.)', 'd.fd.tokens_out': 'Токены (исх.)',
+    'd.fd.active_5m': 'активны за 5 мин', 'd.fd.across_all': 'со всех устройств',
+    'd.fd.app_id': 'App ID', 'd.fd.app_id_hint': 'Используйте этот App ID при подключении клиентов.',
+    'd.fd.download': 'Скачать клиенты', 'd.fd.desktop': 'Десктоп-клиент', 'd.fd.chrome': 'Chrome-расширение',
+    'd.fd.no_devices': 'Нет подключённых устройств',
+    'd.fd.no_devices_hint': 'Установите десктоп-клиент или браузерное расширение и подключитесь с вашим App ID для мониторинга использования ИИ.',
+    'd.fd.role': 'Роль:', 'd.fd.no_role': '(без роли)',
+    'd.fd.enrolled_at': 'Подключено', 'd.fd.active_now': 'Активен',
+    'd.fd.last_seen': 'Последняя активность', 'd.fd.no_token_data': 'Нет данных о токенах',
+    // Fleet: Activity
+    'd.fa.title': 'Активность', 'd.fa.recorded': '{n} ИИ-запросов записано',
+    'd.fa.empty_hint': 'Запросы к ИИ с подключённых устройств появятся здесь.',
+    'd.fa.active_users': 'Пользователи', 'd.fa.unique': 'уникальных',
+    'd.fa.avg_latency': 'Ср. задержка', 'd.fa.measured': '{n} измерено',
+    'd.fa.error_rate': 'Ошибки', 'd.fa.errors_of': '{e} из {t} запросов',
+    'd.fa.total_recorded': 'всего записано', 'd.fa.matched': '{n} совпадений',
+    'd.fa.tokens': 'Токены', 'd.fa.tokens_io': '{i} вх. / {o} исх.',
+    'd.fa.search': 'Поиск пользователей, провайдеров, моделей…',
+    'd.fa.all_providers': 'Все провайдеры', 'd.fa.all_models': 'Все модели',
+    'd.fa.all_users': 'Все пользователи', 'd.fa.all_statuses': 'Все статусы',
+    'd.fa.all_verdicts': 'Все вердикты', 'd.fa.success': 'Успешные (2xx)', 'd.fa.errors': 'Ошибки (4xx/5xx)',
+    'd.fa.events': '{n} событий', 'd.fa.filtered': '(отфильтровано)',
+    'd.fa.no_match': 'Нет событий, соответствующих фильтрам',
+    'd.fa.no_activity': 'Нет записанной активности ИИ',
+    'd.fa.no_match_hint': 'Попробуйте изменить фильтры или сбросьте их.',
+    'd.fa.no_activity_hint': 'Установите браузерное расширение или десктоп-клиент и подключите устройства для мониторинга.',
+    'd.fa.req': 'запр.', 'd.fa.err': 'ош.', 'd.fa.prev': '← Назад', 'd.fa.next': 'Далее →',
+    'd.fa.page': 'Стр. {p} из {t}',
+    // Fleet: Policies
+    'd.fp.title': 'Политики применения',
+    'd.fp.sub': 'Политики определяются ролями. Установите режим роли: <strong>block</strong> — блокировка, <strong>monitor</strong> — логирование, <strong>shadow</strong> — наблюдение.',
+    'd.fp.enforcing': 'Блокировка', 'd.fp.monitoring': 'Мониторинг',
+    'd.fp.pii_blocked': 'PII заблок.', 'd.fp.model_restricted': 'Модели огранич.',
+    'd.fp.block_roles': 'ролей в режиме блокировки', 'd.fp.monitor_roles': 'ролей в режиме мониторинга',
+    'd.fp.pii_block': 'ролей с pii_policy: block', 'd.fp.models_allow': 'ролей с models_allow',
+    'd.fp.active_enforcement': 'Активная блокировка (mode: block)',
+    'd.fp.no_block': 'Нет ролей в режиме блокировки. Установите режим «block» для применения политик на устройствах.',
+    'd.fp.monitoring_section': 'Мониторинг (mode: monitor)',
+    'd.fp.other_roles': 'Другие роли ({n})', 'd.fp.other_no_mode': 'Для этих ролей не задан режим. Перейдите в {link} для настройки.',
+    'd.fp.sync_note': 'Клиенты синхронизируют политики каждые 60 секунд. Изменения в ролях применяются при следующей синхронизации.',
+    'd.fp.manage_roles': 'Управление ролями', 'd.fp.details': 'Подробнее',
+    'd.fp.models_allowed': 'Разрешённые модели', 'd.fp.models_all': 'Модели: все разрешены (без ограничений)',
+    'd.fp.tools_denied': 'Запрещённые инструменты', 'd.fp.topics_denied': 'Запрещённые темы', 'd.fp.budget': 'Бюджет',
+    'd.fp.loading': 'Загрузка политик…',
+    // Activity detail labels
+    'd.fa.device_id': 'ID устройства', 'd.fa.model': 'Модель', 'd.fa.host': 'Хост',
+    'd.fa.endpoint': 'Эндпоинт', 'd.fa.status': 'Статус', 'd.fa.duration': 'Длительность',
+    'd.fa.tokens_detail': 'Токены', 'd.fa.streaming_lbl': 'Потоковый', 'd.fa.streaming_yes': 'Да (SSE)',
+    'd.fa.matched_rules': 'Сработавшие правила', 'd.fa.user_prompt': 'Промпт пользователя', 'd.fa.ai_response': 'Ответ ИИ',
+    // Roles view
+    'd.ro.loading': 'Загрузка ролей…', 'd.ro.empty': 'Роли не настроены.',
+    'd.ro.setup': 'Настроить политики', 'd.ro.rbac': 'Управление доступом на основе ролей',
+    'd.ro.configured': '{n} ролей настроено', 'd.ro.new': '+ Новая роль', 'd.ro.reset': 'Сбросить',
+    'd.ro.new_desc': 'Новая роль — опишите для ИИ или заполните вручную',
+    'd.ro.prompt_ph': 'напр. «Аудитор только для чтения»', 'd.ro.ask_ai': 'Спросить ИИ', 'd.ro.thinking': 'Думаю…',
+    'd.ro.create': 'Создать роль', 'd.ro.creating': 'Создание…', 'd.ro.cancel': 'Отмена',
+    'd.ro.mode': 'Режим', 'd.ro.pii': 'Политика PII',
+    'd.ro.mode_none': 'Нет', 'd.ro.mode_monitor': 'Мониторинг (только лог)',
+    'd.ro.mode_block': 'Блокировка', 'd.ro.mode_shadow': 'Теневой (наблюдение)',
+    'd.ro.pii_none': 'Нет', 'd.ro.pii_log': 'Лог', 'd.ro.pii_redact': 'Редактирование', 'd.ro.pii_block': 'Блокировка',
+    'd.ro.models_allow': 'Разрешённые модели', 'd.ro.models_hint': '(через запятую, пусто = все, поддержка * в конце)',
+    'd.ro.models_ph': 'напр. claude-sonnet-4-5, gpt-4o*, gemini-*',
+    'd.ro.tok_day': 'Токенов в день', 'd.ro.rpm': 'Запросов в минуту',
+    'd.ro.unlimited': '0 = без ограничений',
+    'd.ro.save': 'Сохранить', 'd.ro.delete': 'Удалить',
+    'd.ro.edit': 'Ред. ▾', 'd.ro.close': 'Закрыть ▴',
+    'd.ro.tools_allow': 'Разрешённые инструменты', 'd.ro.tools_deny': 'Запрещённые инструменты', 'd.ro.topics_deny': 'Запрещённые темы',
+    'd.ro.all_models': 'Все модели',
+    'd.ro.confirm_delete': 'Удалить роль «{name}»?', 'd.ro.confirm_reset': 'Сбросить все роли к стандартным?',
+    'd.ro.updated': 'Роль «{name}» обновлена', 'd.ro.delete_fail': 'Ошибка удаления: ',
+    'd.ro.reset_fail': 'Ошибка сброса: ', 'd.ro.save_fail': 'Ошибка сохранения: ', 'd.ro.create_fail': 'Ошибка: ',
+    'd.ro.enter_desc': 'Сначала введите описание.',
+    // Breadcrumbs
+    'd.crumb.overview': 'Обзор', 'd.crumb.events': 'События', 'd.crumb.apps': 'Приложения',
+    'd.crumb.rules': 'Правила и политики', 'd.crumb.users': 'Пользователи', 'd.crumb.roles': 'Роли',
+    'd.crumb.compliance': 'Соответствие', 'd.crumb.chain': 'Аудит-цепочка',
+    'd.crumb.devices': 'Устройства', 'd.crumb.activity': 'Активность',
+    'd.crumb.policies': 'Конфигурация', 'd.crumb.playground': 'Демо',
+    'd.crumb.employees': 'Сотрудники', 'd.crumb.demo': 'Запуск сценария',
+    'd.crumb.distill': 'Дистилляция', 'd.crumb.tasks': 'Задачи',
+    // Applications view
+    'd.apps.title': 'Приложения ИИ', 'd.apps.sub': 'Приложения, обнаруженные на подключённых устройствах.',
+    'd.apps.loading': 'Загрузка приложений…',
+    'd.apps.empty': 'ИИ-приложения ещё не обнаружены. Установите расширение или десктоп-клиент для мониторинга.',
+    'd.apps.total': 'Приложения', 'd.apps.detected': 'обнаружено',
+    'd.apps.total_req': 'Всего запросов', 'd.apps.across': 'по всем приложениям',
+    'd.apps.unique_users': 'Пользователи', 'd.apps.active_ids': 'уникальных',
+    'd.apps.models_seen': 'Модели', 'd.apps.distinct': 'различных моделей',
+    'd.apps.th_app': 'Приложение', 'd.apps.th_req': 'Запросы', 'd.apps.th_models': 'Модели',
+    'd.apps.th_users': 'Пользователи', 'd.apps.th_tokens': 'Токены', 'd.apps.th_blocked': 'Заблокировано',
+    'd.apps.tools_title': 'Мониторинг инструментов',
+    'd.apps.tools_sub': 'ИИ-сервисы, которые мониторит ваша организация. Добавляйте домены для расширения покрытия.',
+    'd.apps.add_tool': '+ Добавить', 'd.apps.domain': 'Домен', 'd.apps.display_name': 'Название',
+    'd.apps.category': 'Категория', 'd.apps.sanctioned': 'Разрешённый', 'd.apps.unsanctioned': 'Неразрешённый',
+    'd.apps.blocked': 'Заблокирован', 'd.apps.add': 'Добавить', 'd.apps.cancel': 'Отмена',
+    'd.apps.th_tool': 'Инструмент', 'd.apps.th_domain': 'Домен', 'd.apps.th_category': 'Категория',
+    'd.apps.th_source': 'Источник', 'd.apps.builtin': 'Встроенный', 'd.apps.custom': 'Свой',
+    'd.apps.remove': 'Удалить', 'd.apps.remove_confirm': 'Удалить из мониторинга?',
+    'd.apps.removed': 'Инструмент удалён', 'd.apps.added': '{name} добавлен в мониторинг',
+    'd.apps.domain_req': 'Домен обязателен',
+    // Common
+    'd.connecting': 'Подключение…', 'd.assistant': 'Ассистент',
+    'd.last_30d': 'за 30 дней',
   }
 };
 
@@ -1064,7 +1297,10 @@ function renderStageTrace(stageResults) {
 
 // ── Navigation ─────────────────────────────────────────────────────────────────
 
-const crumbsMap = { overview:'Overview', events:'Events', apps:'Applications', rules:'Rules & policies', users:'Users & groups', roles:'Roles', compliance:'Compliance', chain:'Audit chain', devices:'Fleet Devices', activity:'Fleet Activity', policies:'Device Config', playground:'Live Demo', employees:'Employees', demo:'Run scenario', distill:'Distill & deploy', tasks:'Tasks' };
+function crumbLabel(view) {
+  return t('d.crumb.' + view) || view;
+}
+const crumbsMap = null; // replaced by crumbLabel()
 
 window.nav = view => {
   // Clean up distill poll if leaving that view
@@ -1074,7 +1310,7 @@ window.nav = view => {
   _c.style.padding = ''; _c.style.maxWidth = '';
   currentView = view;
   document.querySelectorAll('.side-link').forEach(el => el.classList.toggle('on', el.dataset.view === view));
-  document.getElementById('crumbsTitle').textContent = crumbsMap[view] || view;
+  document.getElementById('crumbsTitle').textContent = crumbLabel(view);
   const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:isRealOrg?renderUsersViewReal:renderUsersView, roles:renderRoles, compliance:renderCompliance, chain:renderChain, devices:renderDevices, activity:renderActivity, policies:renderPolicies, playground:renderPlayground, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
   (views[view] || (() => { document.getElementById('content').innerHTML = `<div class="coming-soon"><div class="coming-soon-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></div><h2>Coming soon</h2><p>This feature is under development.</p></div>`; }))();
 };
@@ -1606,7 +1842,7 @@ async function renderAppsView() {
   }
 
   // Real org — derive apps from fleet activity.
-  c.innerHTML='<div class="loading"><div class="spinner"></div>Loading applications…</div>';
+  c.innerHTML='<div class="loading"><div class="spinner"></div>'+t('d.apps.loading')+'</div>';
   let events = [];
   try {
     const data = await fetch('/api/admin/activity?limit=500&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
@@ -1628,9 +1864,9 @@ async function renderAppsView() {
 
   if (!apps.length) {
     c.innerHTML=`
-      <div class="page-head"><div><h1>${t('d.ap.title')}</h1><p>${t('d.ap.sub')}</p></div></div>
+      <div class="page-head"><div><h1>${t('d.apps.title')}</h1><p>${t('d.apps.sub')}</p></div></div>
       <div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);">
-        <p>No AI applications detected yet. Install the browser extension or desktop client to start monitoring.</p>
+        <p>${t('d.apps.empty')}</p>
       </div>`;
     return;
   }
@@ -1656,15 +1892,15 @@ async function renderAppsView() {
   };
 
   c.innerHTML=`
-    <div class="page-head"><div><h1>AI Applications</h1><p>Applications detected from enrolled devices.</p></div></div>
+    <div class="page-head"><div><h1>${t('d.apps.title')}</h1><p>${t('d.apps.sub')}</p></div></div>
     <div class="stat-row">
-      <div class="stat-tile"><div class="stl">Applications</div><div class="stv">${apps.length}</div><div class="stsub">detected</div></div>
-      <div class="stat-tile"><div class="stl">Total Requests</div><div class="stv">${fmtNum(events.length)}</div><div class="stsub">across all apps</div></div>
-      <div class="stat-tile"><div class="stl">Unique Users</div><div class="stv">${new Set(events.map(e=>e.username).filter(Boolean)).size}</div><div class="stsub">active identities</div></div>
-      <div class="stat-tile"><div class="stl">Models Seen</div><div class="stv">${new Set(events.map(e=>e.model).filter(Boolean)).size}</div><div class="stsub">distinct models</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.apps.total')}</div><div class="stv">${apps.length}</div><div class="stsub">${t('d.apps.detected')}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.apps.total_req')}</div><div class="stv">${fmtNum(events.length)}</div><div class="stsub">${t('d.apps.across')}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.apps.unique_users')}</div><div class="stv">${new Set(events.map(e=>e.username).filter(Boolean)).size}</div><div class="stsub">${t('d.apps.active_ids')}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.apps.models_seen')}</div><div class="stv">${new Set(events.map(e=>e.model).filter(Boolean)).size}</div><div class="stsub">${t('d.apps.distinct')}</div></div>
     </div>
     ${apps.length ? `<div class="table-wrap"><table class="tbl">
-      <thead><tr><th style="width:40px;"></th><th>Application</th><th>Requests</th><th>Models</th><th>Users</th><th>Tokens</th><th>Blocked</th></tr></thead>
+      <thead><tr><th style="width:40px;"></th><th>${t('d.apps.th_app')}</th><th>${t('d.apps.th_req')}</th><th>${t('d.apps.th_models')}</th><th>${t('d.apps.th_users')}</th><th>${t('d.apps.th_tokens')}</th><th>${t('d.apps.th_blocked')}</th></tr></thead>
       <tbody>${apps.map(a => `<tr>
         <td><span class="app-logo" style="background:${appColor(a.name)};width:28px;height:28px;font-size:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:#fff;">${appLogo(a.name)}</span></td>
         <td style="font-weight:500;">${esc(a.name)}</td>
@@ -1677,40 +1913,40 @@ async function renderAppsView() {
     </table></div>` : ''}
 
     <div style="margin-top:32px;">
-      <div class="page-head"><div><h2 style="font-size:16px;font-weight:600;">Monitored Tools</h2><p style="font-size:13px;color:var(--text-3);">AI services your organization monitors. Add custom domains to extend coverage.</p></div>
-        <div class="page-tools"><button class="btn primary" onclick="openAddToolForm()">+ Add tool</button></div>
+      <div class="page-head"><div><h2 style="font-size:16px;font-weight:600;">${t('d.apps.tools_title')}</h2><p style="font-size:13px;color:var(--text-3);">${t('d.apps.tools_sub')}</p></div>
+        <div class="page-tools"><button class="btn primary" onclick="openAddToolForm()">${t('d.apps.add_tool')}</button></div>
       </div>
       <div id="addToolForm" style="display:none;margin-bottom:16px;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--bg-1);">
         <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
           <div style="flex:1;min-width:160px;">
-            <label style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">Domain</label>
+            <label style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.domain')}</label>
             <input id="toolDomain" class="input" placeholder="e.g. chat.example.com" style="width:100%;">
           </div>
           <div style="flex:1;min-width:160px;">
-            <label style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">Display name</label>
+            <label style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.display_name')}</label>
             <input id="toolName" class="input" placeholder="e.g. Example AI" style="width:100%;">
           </div>
           <div style="min-width:140px;">
-            <label style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">Category</label>
+            <label style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.category')}</label>
             <select id="toolCategory" class="input" style="width:100%;">
-              <option value="sanctioned">Sanctioned</option>
-              <option value="unsanctioned" selected>Unsanctioned</option>
-              <option value="blocked">Blocked</option>
+              <option value="sanctioned">${t('d.apps.sanctioned')}</option>
+              <option value="unsanctioned" selected>${t('d.apps.unsanctioned')}</option>
+              <option value="blocked">${t('d.apps.blocked')}</option>
             </select>
           </div>
-          <button class="btn primary" onclick="submitAddTool()">Add</button>
-          <button class="btn" onclick="document.getElementById('addToolForm').style.display='none'">Cancel</button>
+          <button class="btn primary" onclick="submitAddTool()">${t('d.apps.add')}</button>
+          <button class="btn" onclick="document.getElementById('addToolForm').style.display='none'">${t('d.apps.cancel')}</button>
         </div>
       </div>
       <div class="table-wrap"><table class="tbl">
-        <thead><tr><th style="width:40px;"></th><th>Tool</th><th>Domain</th><th>Category</th><th>Source</th><th style="width:60px;"></th></tr></thead>
-        <tbody>${monTools.map(t => `<tr>
-          <td><span class="app-logo" style="background:${appColor(t.domain)};width:28px;height:28px;font-size:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:#fff;">${appLogo(t.domain)}</span></td>
-          <td style="font-weight:500;">${esc(t.name)}</td>
-          <td style="font-family:var(--font-mono);font-size:12px;color:var(--text-2);">${esc(t.domain)}</td>
-          <td>${catBadge(t.category)}</td>
-          <td style="font-size:11px;color:var(--text-3);">${t.is_builtin?'Built-in':'Custom'}</td>
-          <td>${t.is_builtin?'':'<button class="btn" style="padding:2px 8px;font-size:11px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="removeTool(\''+t.id+'\')">Remove</button>'}</td>
+        <thead><tr><th style="width:40px;"></th><th>${t('d.apps.th_tool')}</th><th>${t('d.apps.th_domain')}</th><th>${t('d.apps.th_category')}</th><th>${t('d.apps.th_source')}</th><th style="width:60px;"></th></tr></thead>
+        <tbody>${monTools.map(mt => `<tr>
+          <td><span class="app-logo" style="background:${appColor(mt.domain)};width:28px;height:28px;font-size:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:#fff;">${appLogo(mt.domain)}</span></td>
+          <td style="font-weight:500;">${esc(mt.name)}</td>
+          <td style="font-family:var(--font-mono);font-size:12px;color:var(--text-2);">${esc(mt.domain)}</td>
+          <td>${catBadge(mt.category)}</td>
+          <td style="font-size:11px;color:var(--text-3);">${mt.is_builtin?t('d.apps.builtin'):t('d.apps.custom')}</td>
+          <td>${mt.is_builtin?'':'<button class="btn" style="padding:2px 8px;font-size:11px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="removeTool(\''+mt.id+'\')">${t('d.apps.remove')}</button>'}</td>
         </tr>`).join('')}</tbody>
       </table></div>
     </div>`;
@@ -1744,24 +1980,24 @@ window.submitAddTool = async () => {
   const domain = document.getElementById('toolDomain').value.trim();
   const name = document.getElementById('toolName').value.trim();
   const category = document.getElementById('toolCategory').value;
-  if (!domain) { showToast('Domain is required'); return; }
+  if (!domain) { showToast(t('d.apps.domain_req')); return; }
   try {
     const res = await fetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT), {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ domain, name: name || domain, category })
     });
     if (!res.ok) { const e = await res.json(); showToast(e.error || 'Failed'); return; }
-    showToast(`${name || domain} added to monitored tools`);
+    showToast(t('d.apps.added',{name: name || domain}));
     renderAppsView();
   } catch(e) { showToast('Network error'); }
 };
 
 window.removeTool = async (id) => {
-  if (!confirm('Remove this tool from monitoring?')) return;
+  if (!confirm(t('d.apps.remove_confirm'))) return;
   try {
     const res = await fetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT)+'&id='+encodeURIComponent(id), { method:'DELETE' });
     if (!res.ok) { const e = await res.json(); showToast(e.error || 'Failed'); return; }
-    showToast('Tool removed');
+    showToast(t('d.apps.removed'));
     renderAppsView();
   } catch(e) { showToast('Network error'); }
 };
@@ -2237,22 +2473,22 @@ const RULE_FG=['var(--info-fg)','var(--warning-fg)','var(--danger-fg)','var(--su
 
 async function renderRoles() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading roles…</div>`;
+  c.innerHTML=`<div class="loading"><div class="spinner"></div>${t('d.ro.loading')}</div>`;
   let roles=[];
   try { const data=await getAdminRoles(); if(Array.isArray(data))roles=data; else if(data&&typeof data==='object')roles=Object.values(data); } catch(_){}
-  if(!roles.length){c.innerHTML=`<div class="empty">No roles configured. <button type="button" onclick="nav('rules')" style="color:var(--info-fg);background:none;border:none;font:inherit;cursor:pointer;text-decoration:underline;">Set up policies</button></div>`;return;}
+  if(!roles.length){c.innerHTML=`<div class="empty">${t('d.ro.empty')} <button type="button" onclick="nav('rules')" style="color:var(--info-fg);background:none;border:none;font:inherit;cursor:pointer;text-decoration:underline;">${t('d.ro.setup')}</button></div>`;return;}
   const chipRow=(label,items,color)=>!items.length?'':`<div style="margin-bottom:7px;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:4px;">${esc(label)}</div><div style="display:flex;flex-wrap:wrap;gap:5px;">${items.map(t=>`<span class="badge ${color}">${esc(t)}</span>`).join('')}</div></div>`;
-  const modeBadge=(m)=>({block:'<span class="tag" style="background:var(--danger-bg);color:var(--danger-fg);font-size:10px;">Block</span>',monitor:'<span class="tag" style="background:var(--warning-bg);color:var(--warning-fg);font-size:10px;">Monitor</span>',shadow:'<span class="tag" style="background:var(--surface-3);color:var(--text-2);font-size:10px;">Shadow</span>'}[m]||'<span class="tag" style="background:var(--surface-3);color:var(--text-3);font-size:10px;">None</span>');
+  const modeBadge=(m)=>({block:`<span class="tag" style="background:var(--danger-bg);color:var(--danger-fg);font-size:10px;">${t('d.ro.mode_block')}</span>`,monitor:`<span class="tag" style="background:var(--warning-bg);color:var(--warning-fg);font-size:10px;">${t('d.ro.mode_monitor')}</span>`,shadow:`<span class="tag" style="background:var(--surface-3);color:var(--text-2);font-size:10px;">${t('d.ro.mode_shadow')}</span>`}[m]||`<span class="tag" style="background:var(--surface-3);color:var(--text-3);font-size:10px;">${t('d.ro.mode_none')}</span>`);
   c.innerHTML=`
     <div style="display:flex;justify-content:space-between;margin-bottom:18px;gap:10px;flex-wrap:wrap;">
-      <div><div style="font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">Role-based access control</div><div style="font-size:16px;font-weight:500;">${roles.length} roles configured</div></div>
-      <div style="display:flex;gap:8px;"><button class="btn primary" style="font-size:12px;" onclick="openCreateRole()">+ New role</button><button class="btn" style="font-size:12px;color:var(--warning-fg);border-color:var(--warning-fg);" onclick="resetRolesToDefaults()">Reset to defaults</button></div>
+      <div><div style="font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">${t('d.ro.rbac')}</div><div style="font-size:16px;font-weight:500;">${t('d.ro.configured',{n:roles.length})}</div></div>
+      <div style="display:flex;gap:8px;"><button class="btn primary" style="font-size:12px;" onclick="openCreateRole()">${t('d.ro.new')}</button><button class="btn" style="font-size:12px;color:var(--warning-fg);border-color:var(--warning-fg);" onclick="resetRolesToDefaults()">${t('d.ro.reset')}</button></div>
     </div>
     <div id="createRolePanel" style="display:none;background:var(--surface-2);border:.5px solid var(--border);border-radius:var(--radius-lg);padding:16px;margin-bottom:16px;">
-      <div style="font-size:13px;font-weight:500;margin-bottom:10px;">New role — describe for AI or fill manually</div>
-      <div style="display:flex;gap:8px;margin-bottom:10px;"><input id="newRolePrompt" type="text" placeholder='e.g. "Read-only auditor"' style="flex:1;height:34px;padding:0 10px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:13px;outline:none;font-family:inherit;"><button class="btn primary" style="font-size:12px;" id="aiRoleBtn" onclick="aiSuggestRole()">Ask AI</button></div>
+      <div style="font-size:13px;font-weight:500;margin-bottom:10px;">${t('d.ro.new_desc')}</div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;"><input id="newRolePrompt" type="text" placeholder='${t('d.ro.prompt_ph')}' style="flex:1;height:34px;padding:0 10px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:13px;outline:none;font-family:inherit;"><button class="btn primary" style="font-size:12px;" id="aiRoleBtn" onclick="aiSuggestRole()">${t('d.ro.ask_ai')}</button></div>
       <div id="aiRoleResult" style="display:none;margin-bottom:10px;font-size:12px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-md);padding:10px;"></div>
-      <div style="display:flex;gap:6px;"><button class="btn primary" style="font-size:12px;" id="saveNewRoleBtn" onclick="saveNewRole()">Create role</button><button class="btn" style="font-size:12px;" onclick="closeCreateRole()">Cancel</button></div>
+      <div style="display:flex;gap:6px;"><button class="btn primary" style="font-size:12px;" id="saveNewRoleBtn" onclick="saveNewRole()">${t('d.ro.create')}</button><button class="btn" style="font-size:12px;" onclick="closeCreateRole()">${t('d.ro.cancel')}</button></div>
     </div>
     ${roles.map((r,i)=>{
       const rn=r.name||r.id||'';
@@ -2268,61 +2504,74 @@ async function renderRoles() {
           <div style="flex:1;"><div style="font-size:14px;font-weight:500;margin-bottom:4px;">${esc(name)}</div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
             ${modeBadge(r.mode)}
-            ${ma.length?`<span class="badge" style="background:var(--purple-bg);color:var(--purple-fg);">${ma.length} model${ma.length>1?'s':''}</span>`:'<span class="badge">All models</span>'}
+            ${ma.length?`<span class="badge" style="background:var(--purple-bg);color:var(--purple-fg);">${ma.length} model${ma.length>1?'s':''}</span>`:`<span class="badge">${t('d.ro.all_models')}</span>`}
             ${pii?`<span class="badge ${pii==='block'?'danger':pii==='redact'?'warning':''}">${esc('PII: '+pii)}</span>`:''}
             ${r.sensitive?'<span class="badge warning">sensitive</span>':''}
             ${r.tokens_per_day?`<span class="badge">${fmtNum(r.tokens_per_day)} tok/day</span>`:''}
             ${ta.length?`<span class="badge success">${ta.length} tools</span>`:''}${td.length?`<span class="badge danger">${td.length} denied</span>`:''}
           </div></div>
-          <button class="btn" style="font-size:11px;padding:4px 10px;" onclick="toggleRoleDetail(${i})">Edit ▾</button>
+          <button class="btn" style="font-size:11px;padding:4px 10px;" onclick="toggleRoleDetail(${i})">${t('d.ro.edit')}</button>
         </div>
         <div id="role-detail-${i}" style="display:none;border-top:.5px solid var(--border);padding-top:12px;width:100%;">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
             <div>
-              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">Enforcement Mode</label>
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.mode')}</label>
               <select id="role-mode-${i}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
-                <option value="" ${!r.mode?'selected':''}>None</option>
-                <option value="monitor" ${r.mode==='monitor'?'selected':''}>Monitor (log only)</option>
-                <option value="block" ${r.mode==='block'?'selected':''}>Block (enforce)</option>
-                <option value="shadow" ${r.mode==='shadow'?'selected':''}>Shadow (observe)</option>
+                <option value="" ${!r.mode?'selected':''}>${t('d.ro.mode_none')}</option>
+                <option value="monitor" ${r.mode==='monitor'?'selected':''}>${t('d.ro.mode_monitor')}</option>
+                <option value="block" ${r.mode==='block'?'selected':''}>${t('d.ro.mode_block')}</option>
+                <option value="shadow" ${r.mode==='shadow'?'selected':''}>${t('d.ro.mode_shadow')}</option>
               </select>
             </div>
             <div>
-              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">PII Policy</label>
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.pii')}</label>
               <select id="role-pii-${i}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
-                <option value="" ${!pii?'selected':''}>None</option>
-                <option value="log" ${pii==='log'?'selected':''}>Log</option>
-                <option value="redact" ${pii==='redact'?'selected':''}>Redact</option>
-                <option value="block" ${pii==='block'?'selected':''}>Block</option>
+                <option value="" ${!pii?'selected':''}>${t('d.ro.pii_none')}</option>
+                <option value="log" ${pii==='log'?'selected':''}>${t('d.ro.pii_log')}</option>
+                <option value="redact" ${pii==='redact'?'selected':''}>${t('d.ro.pii_redact')}</option>
+                <option value="block" ${pii==='block'?'selected':''}>${t('d.ro.pii_block')}</option>
               </select>
             </div>
           </div>
           <div style="margin-bottom:12px;">
-            <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">Allowed Models <span style="font-weight:400;color:var(--text-3);">(comma-separated, empty = all allowed, supports trailing * wildcards)</span></label>
-            <input id="role-models-${i}" type="text" value="${esc(ma.join(', '))}" placeholder="e.g. claude-sonnet-4-5, gpt-4o*, gemini-*" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
+            <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.models_allow')} <span style="font-weight:400;color:var(--text-3);">${t('d.ro.models_hint')}</span></label>
+            <input id="role-models-${i}" type="text" value="${esc(ma.join(', '))}" placeholder="${t('d.ro.models_ph')}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
             <div>
-              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">Tokens per day</label>
-              <input id="role-tokday-${i}" type="number" value="${r.tokens_per_day||''}" placeholder="0 = unlimited" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.tok_day')}</label>
+              <input id="role-tokday-${i}" type="number" value="${r.tokens_per_day||''}" placeholder="${t('d.ro.unlimited')}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
             </div>
             <div>
-              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">Requests per minute</label>
-              <input id="role-rpm-${i}" type="number" value="${r.requests_per_minute||''}" placeholder="0 = unlimited" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.rpm')}</label>
+              <input id="role-rpm-${i}" type="number" value="${r.requests_per_minute||''}" placeholder="${t('d.ro.unlimited')}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
             </div>
           </div>
-          ${chipRow('Tools allowed',ta,'success')}${chipRow('Tools denied',td,'danger')}${chipRow('Topics blocked',topd,'warning')}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+            <div>
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.tools_allow')} <span style="font-weight:400;color:var(--text-3);">(comma-separated)</span></label>
+              <input id="role-ta-${i}" type="text" value="${esc(ta.join(', '))}" placeholder="e.g. chatgpt.com, claude.ai" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
+            </div>
+            <div>
+              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.tools_deny')} <span style="font-weight:400;color:var(--text-3);">(comma-separated)</span></label>
+              <input id="role-td-${i}" type="text" value="${esc(td.join(', '))}" placeholder="e.g. chat.deepseek.com, poe.com" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
+            </div>
+          </div>
+          <div style="margin-bottom:12px;">
+            <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.topics_deny')} <span style="font-weight:400;color:var(--text-3);">(comma-separated)</span></label>
+            <input id="role-topd-${i}" type="text" value="${esc(topd.join(', '))}" placeholder="e.g. source_code, medical, legal" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
+          </div>
           <div style="display:flex;gap:8px;margin-top:12px;padding-top:10px;border-top:.5px solid var(--border);">
-            <button class="btn primary" style="font-size:11px;padding:4px 12px;" onclick="saveRoleEdit(${i},'${esc(rn)}')">Save Changes</button>
-            <button class="btn" style="font-size:11px;padding:4px 10px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="deleteRole('${esc(rn)}')">Delete</button>
+            <button class="btn primary" style="font-size:11px;padding:4px 12px;" onclick="saveRoleEdit(${i},'${esc(rn)}')">${t('d.ro.save')}</button>
+            <button class="btn" style="font-size:11px;padding:4px 10px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="deleteRole('${esc(rn)}')">${t('d.ro.delete')}</button>
           </div>
         </div>
       </div>`;}).join('')}`;
 }
 
-window.toggleRoleDetail = i => { const d=document.getElementById(`role-detail-${i}`); if(!d)return; const open=d.style.display==='none'; d.style.display=open?'block':'none'; const btn=d.previousElementSibling?.querySelector('button'); if(btn)btn.textContent=open?'Close ▴':'Edit ▾'; };
-window.deleteRole = async name => { if(!confirm(`Delete role "${name}"?`))return; try{await deleteAdminRole(name);renderRoles();}catch(e){alert('Delete failed: '+e);} };
-window.resetRolesToDefaults = async () => { if(!confirm('Reset all roles to defaults?'))return; try{await resetAdminRoles();renderRoles();}catch(e){alert('Reset failed: '+e);} };
+window.toggleRoleDetail = i => { const d=document.getElementById(`role-detail-${i}`); if(!d)return; const open=d.style.display==='none'; d.style.display=open?'block':'none'; const btn=d.previousElementSibling?.querySelector('button'); if(btn)btn.textContent=open?t('d.ro.close'):t('d.ro.edit'); };
+window.deleteRole = async name => { if(!confirm(t('d.ro.confirm_delete',{name})))return; try{await deleteAdminRole(name);renderRoles();}catch(e){alert(t('d.ro.delete_fail')+e);} };
+window.resetRolesToDefaults = async () => { if(!confirm(t('d.ro.confirm_reset')))return; try{await resetAdminRoles();renderRoles();}catch(e){alert(t('d.ro.reset_fail')+e);} };
 window.saveRoleEdit = async (idx, name) => {
   const mode = document.getElementById('role-mode-'+idx)?.value || '';
   const pii = document.getElementById('role-pii-'+idx)?.value || '';
@@ -2330,11 +2579,14 @@ window.saveRoleEdit = async (idx, name) => {
   const tokDay = parseInt(document.getElementById('role-tokday-'+idx)?.value) || 0;
   const rpm = parseInt(document.getElementById('role-rpm-'+idx)?.value) || 0;
   const models = modelsRaw.split(',').map(s=>s.trim()).filter(Boolean);
+  const toolsAllow = (document.getElementById('role-ta-'+idx)?.value||'').split(',').map(s=>s.trim()).filter(Boolean);
+  const toolsDeny = (document.getElementById('role-td-'+idx)?.value||'').split(',').map(s=>s.trim()).filter(Boolean);
+  const topicsDeny = (document.getElementById('role-topd-'+idx)?.value||'').split(',').map(s=>s.trim()).filter(Boolean);
   try {
-    await updateAdminRole(name, { mode, pii_policy: pii, models_allow: models, tokens_per_day: tokDay, requests_per_minute: rpm });
-    showToast('Role "'+name+'" updated');
+    await updateAdminRole(name, { mode, pii_policy: pii, models_allow: models, tokens_per_day: tokDay, requests_per_minute: rpm, tools_allow: toolsAllow, tools_deny: toolsDeny, topics_deny: topicsDeny });
+    showToast(t('d.ro.updated',{name}));
     renderRoles();
-  } catch(e) { alert('Save failed: '+e); }
+  } catch(e) { alert(t('d.ro.save_fail')+e); }
 };
 let pendingNewRole=null;
 window.openCreateRole = () => { pendingNewRole=null; const p=document.getElementById('createRolePanel'); if(p){p.style.display='block';document.getElementById('newRolePrompt')?.focus();} };
@@ -2342,7 +2594,7 @@ window.closeCreateRole = () => { pendingNewRole=null; const p=document.getElemen
 window.aiSuggestRole = async () => {
   const prompt=document.getElementById('newRolePrompt')?.value?.trim(); if(!prompt)return;
   const btn=document.getElementById('aiRoleBtn'), res=document.getElementById('aiRoleResult');
-  btn.disabled=true;btn.textContent='Thinking…';res.style.display='none';
+  btn.disabled=true;btn.textContent=t('d.ro.thinking');res.style.display='none';
   try {
     const data=await aiSuggest(prompt);
     const text=data.suggestion||data.error||'';
@@ -2350,13 +2602,13 @@ window.aiSuggestRole = async () => {
     if(jsonMatch){try{pendingNewRole=JSON.parse(jsonMatch[1]);res.style.display='block';res.innerHTML=`<strong>${esc(pendingNewRole.name||'?')}</strong><div style="margin-top:4px;color:var(--text-3);white-space:pre-wrap;">${esc(text.slice(0,400))}</div>`;}catch(_){res.style.display='block';res.textContent=text.slice(0,600);}}
     else{res.style.display='block';res.innerHTML=`<div style="white-space:pre-wrap;color:var(--text-2);">${esc(text.slice(0,600))}</div>`;}
   } catch(e){res.style.display='block';res.innerHTML=`<span style="color:var(--danger-fg);">${esc(String(e))}</span>`;}
-  finally{btn.disabled=false;btn.textContent='Ask AI';}
+  finally{btn.disabled=false;btn.textContent=t('d.ro.ask_ai');}
 };
 window.saveNewRole = async () => {
-  if(!pendingNewRole&&!document.getElementById('newRolePrompt')?.value?.trim()){alert('Enter a description first.');return;}
-  const btn=document.getElementById('saveNewRoleBtn'); btn.disabled=true;btn.textContent='Creating…';
+  if(!pendingNewRole&&!document.getElementById('newRolePrompt')?.value?.trim()){alert(t('d.ro.enter_desc'));return;}
+  const btn=document.getElementById('saveNewRoleBtn'); btn.disabled=true;btn.textContent=t('d.ro.creating');
   try { const dto=pendingNewRole||{name:document.getElementById('newRolePrompt').value.trim().replace(/\s+/g,'_').toLowerCase()}; await createAdminRole(dto); closeCreateRole(); renderRoles(); }
-  catch(e){btn.disabled=false;btn.textContent='Create role';alert('Failed: '+e);}
+  catch(e){btn.disabled=false;btn.textContent=t('d.ro.create');alert(t('d.ro.create_fail')+e);}
 };
 
 async function renderEmployees() {
@@ -2647,34 +2899,34 @@ async function renderDevices() {
 
   c.innerHTML = `
     <div class="page-head">
-      <div><h1>Fleet Devices</h1><p>${devices.length ? devices.length + ' enrolled client' + (devices.length>1?'s':'') + ' reporting AI usage.' : 'Enroll clients to start monitoring AI usage.'}</p></div>
-      <div class="page-tools"><button class="btn" onclick="renderDevices()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> Refresh</button></div>
+      <div><h1>${t('d.fd.title')}</h1><p>${devices.length ? t('d.fd.enrolled',{n:devices.length}) : t('d.fd.enroll_cta')}</p></div>
+      <div class="page-tools"><button class="btn" onclick="renderDevices()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> ${t('d.btn.refresh')}</button></div>
     </div>
 
     <div class="stat-row" style="grid-template-columns:repeat(${totalTokIn||totalTokOut ? 5 : 3},1fr);">
-      <div class="stat-tile"><div class="stl">Total Devices</div><div class="stv">${devices.length}</div></div>
-      <div class="stat-tile"><div class="stl">Online</div><div class="stv" style="color:#1D9E75;">${onlineCount}</div><div class="stsub">active in last 5 min</div></div>
-      <div class="stat-tile"><div class="stl">Total Requests</div><div class="stv">${fmtNum(totalReqs)}</div><div class="stsub">across all devices</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.fd.total')}</div><div class="stv">${devices.length}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.fd.online')}</div><div class="stv" style="color:#1D9E75;">${onlineCount}</div><div class="stsub">${t('d.fd.active_5m')}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.fd.requests')}</div><div class="stv">${fmtNum(totalReqs)}</div><div class="stsub">${t('d.fd.across_all')}</div></div>
       ${totalTokIn||totalTokOut ? `
-        <div class="stat-tile"><div class="stl">Tokens In</div><div class="stv">${fmtNum(totalTokIn)}</div></div>
-        <div class="stat-tile"><div class="stl">Tokens Out</div><div class="stv">${fmtNum(totalTokOut)}</div></div>
+        <div class="stat-tile"><div class="stl">${t('d.fd.tokens_in')}</div><div class="stv">${fmtNum(totalTokIn)}</div></div>
+        <div class="stat-tile"><div class="stl">${t('d.fd.tokens_out')}</div><div class="stv">${fmtNum(totalTokOut)}</div></div>
       ` : ''}
     </div>
 
     ${isRealOrg ? `<div style="display:flex;gap:12px;margin-bottom:18px;flex-wrap:wrap;">
       <div style="flex:1;min-width:240px;padding:14px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;">
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:6px;">App ID</div>
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:6px;">${t('d.fd.app_id')}</div>
         <code style="font-size:13px;font-weight:600;user-select:all;">${esc((() => { try { return localStorage.getItem('wcf-app-id') || TENANT; } catch(_) { return TENANT; } })())}</code>
-        <div style="margin-top:6px;color:var(--text-3);">Use this App ID when enrolling clients.</div>
+        <div style="margin-top:6px;color:var(--text-3);">${t('d.fd.app_id_hint')}</div>
       </div>
       <div style="flex:1;min-width:240px;padding:14px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;">
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:6px;">Download Clients</div>
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:6px;">${t('d.fd.download')}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <a href="/get-started" class="btn" style="font-size:11px;padding:5px 12px;text-decoration:none;">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:13px;height:13px;margin-right:4px;"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Desktop Client
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:13px;height:13px;margin-right:4px;"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>${t('d.fd.desktop')}
           </a>
           <a href="/downloads/wcf-sensor-chrome.zip" class="btn" style="font-size:11px;padding:5px 12px;text-decoration:none;">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:13px;height:13px;margin-right:4px;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>Chrome Extension
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:13px;height:13px;margin-right:4px;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>${t('d.fd.chrome')}
           </a>
         </div>
       </div>
@@ -2683,13 +2935,13 @@ async function renderDevices() {
     ${devices.length === 0
       ? `<div class="empty-state" style="padding:48px;text-align:center;color:var(--text-2);">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:44px;height:44px;margin-bottom:14px;opacity:.35;"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-          <p style="margin:0 0 8px;font-weight:500;font-size:15px;">No devices enrolled yet</p>
-          <p style="margin:0;font-size:13px;max-width:400px;display:inline-block;line-height:1.6;">Install the desktop client or browser extension, then enroll with your App ID to start monitoring AI usage across your organization.</p>
+          <p style="margin:0 0 8px;font-weight:500;font-size:15px;">${t('d.fd.no_devices')}</p>
+          <p style="margin:0;font-size:13px;max-width:400px;display:inline-block;line-height:1.6;">${t('d.fd.no_devices_hint')}</p>
         </div>`
       : `<div class="dev-grid">${devices.map(d => {
         const online = (new Date() - new Date(d.last_seen_at)) < 5*60*1000;
         const did = d.device_id;
-        const opts = ['<option value="">(no role)</option>'].concat(roles.map(function(rn){
+        const opts = ['<option value="">'+t('d.fd.no_role')+'</option>'].concat(roles.map(function(rn){
           return '<option value="'+esc(rn)+'"'+(d.role===rn?' selected':'')+'>'+esc(rn)+'</option>';
         })).join('');
         const hasTokens = (d.total_tokens_in||0) > 0 || (d.total_tokens_out||0) > 0;
@@ -2697,7 +2949,7 @@ async function renderDevices() {
           <div class="dev-card-head">
             <span class="dev-card-dot ${online?'on':'off'}" title="${online?'Online':'Offline — last seen '+fmtTimeAgo(d.last_seen_at)}"></span>
             <span class="dev-card-name" title="${esc(d.hostname)}">${esc(d.hostname||d.device_id.substring(0,12))}</span>
-            <span class="tag" style="background:${online?'var(--success-bg)':'var(--surface-2)'};color:${online?'var(--success-fg)':'var(--text-3)'};font-size:10px;padding:2px 6px;">${online?'Online':'Offline'}</span>
+            <span class="tag" style="background:${online?'var(--success-bg)':'var(--surface-2)'};color:${online?'var(--success-fg)':'var(--text-3)'};font-size:10px;padding:2px 6px;">${online?t('d.fd.online'):t('d.fd.offline')}</span>
           </div>
           <div class="dev-card-user">${esc(d.email||d.username||'—')}</div>
           <div class="dev-card-meta">
@@ -2705,33 +2957,33 @@ async function renderDevices() {
             ${d.version ? `<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);font-size:10px;">v${esc(d.version)}</span>` : ''}
           </div>
           <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
-            <span style="color:var(--text-3);font-size:11px;">Role:</span>
+            <span style="color:var(--text-3);font-size:11px;">${t('d.fd.role')}</span>
             <select onchange="assignDeviceRole('${esc(did)}',this.value)" style="flex:1;font-size:11px;padding:4px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);cursor:pointer;">${opts}</select>
           </div>
           <div class="dev-card-stats">
             <div class="dev-card-stat">
               <div class="dev-card-stat-val">${fmtNum(d.total_requests||0)}</div>
-              <div class="dev-card-stat-lbl">Requests</div>
+              <div class="dev-card-stat-lbl">${t('d.fd.requests')}</div>
             </div>
             ${hasTokens ? `
               <div class="dev-card-stat">
                 <div class="dev-card-stat-val">${fmtNum(d.total_tokens_in||0)}</div>
-                <div class="dev-card-stat-lbl">Tokens In</div>
+                <div class="dev-card-stat-lbl">${t('d.fd.tokens_in')}</div>
               </div>
               <div class="dev-card-stat">
                 <div class="dev-card-stat-val">${fmtNum(d.total_tokens_out||0)}</div>
-                <div class="dev-card-stat-lbl">Tokens Out</div>
+                <div class="dev-card-stat-lbl">${t('d.fd.tokens_out')}</div>
               </div>
             ` : `
               <div class="dev-card-stat" style="grid-column:span 2;">
                 <div class="dev-card-stat-val" style="font-size:12px;color:var(--text-3);font-weight:400;">—</div>
-                <div class="dev-card-stat-lbl">No token data</div>
+                <div class="dev-card-stat-lbl">${t('d.fd.no_token_data')}</div>
               </div>
             `}
           </div>
           <div class="dev-card-foot">
-            <span>Enrolled ${fmtTimeAgo(d.enrolled_at)}</span>
-            <span>${online ? '<span class="live-dot"></span>Active now' : 'Last seen '+fmtTimeAgo(d.last_seen_at)}</span>
+            <span>${t('d.fd.enrolled_at')} ${fmtTimeAgo(d.enrolled_at)}</span>
+            <span>${online ? '<span class="live-dot"></span>'+t('d.fd.active_now') : t('d.fd.last_seen')+' '+fmtTimeAgo(d.last_seen_at)}</span>
           </div>
         </div>`;
       }).join('')}</div>`}
@@ -2846,21 +3098,21 @@ async function renderActivity() {
 
   c.innerHTML = `
     <div class="page-head">
-      <div><h1>Fleet Activity</h1><p>${allTotal ? fmtNum(allTotal)+' AI requests recorded' : 'AI requests from enrolled devices will appear here.'}</p></div>
+      <div><h1>${t('d.fa.title')}</h1><p>${allTotal ? t('d.fa.recorded',{n:fmtNum(allTotal)}) : t('d.fa.empty_hint')}</p></div>
       <div class="page-tools">
-        <button class="btn" onclick="actExportCSV(actLastEvents)" style="font-size:11px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:13px;height:13px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg> Export</button>
-        <button class="btn" onclick="actFilters={provider:'',model:'',user:'',status:'',verdict:'',search:''};actPage=0;renderActivity();" style="${hasFilters?'':'display:none;'}color:var(--danger-fg);border-color:var(--danger-fg);font-size:11px;">Clear filters</button>
-        <button class="btn" onclick="actPage=0;renderActivity();"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> Refresh</button>
+        <button class="btn" onclick="actExportCSV(actLastEvents)" style="font-size:11px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:13px;height:13px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg> ${t('d.btn.export')}</button>
+        <button class="btn" onclick="actFilters={provider:'',model:'',user:'',status:'',verdict:'',search:''};actPage=0;renderActivity();" style="${hasFilters?'':'display:none;'}color:var(--danger-fg);border-color:var(--danger-fg);font-size:11px;">${t('d.btn.clear')}</button>
+        <button class="btn" onclick="actPage=0;renderActivity();"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> ${t('d.btn.refresh')}</button>
       </div>
     </div>
 
     ${events.length > 0 ? `
       <div class="stat-row" style="grid-template-columns:repeat(${totalTokens ? 5 : 4},1fr);">
-        <div class="stat-tile"><div class="stl">Requests</div><div class="stv">${fmtNum(allTotal||events.length)}</div><div class="stsub">${hasFilters ? fmtNum(matchedTotal)+' matched' : 'total recorded'}</div></div>
-        <div class="stat-tile"><div class="stl">Active Users</div><div class="stv">${uniqueUsers.size}</div><div class="stsub">unique identities</div></div>
-        <div class="stat-tile"><div class="stl">Avg Latency</div><div class="stv">${avgLatency ? (avgLatency>=1000 ? (avgLatency/1000).toFixed(1)+'s' : avgLatency+'ms') : '—'}</div><div class="stsub">${durationCount} measured</div></div>
-        <div class="stat-tile"><div class="stl">Error Rate</div><div class="stv" style="${errorRate>10?'color:var(--danger-fg);':''}">${errorRate}%</div><div class="stsub">${errorCount} of ${events.length} requests</div></div>
-        ${totalTokens ? `<div class="stat-tile"><div class="stl">Tokens</div><div class="stv">${fmtNum(totalTokens)}</div><div class="stsub">${fmtNum(totalTokIn)} in / ${fmtNum(totalTokOut)} out</div></div>` : ''}
+        <div class="stat-tile"><div class="stl">${t('d.fd.requests')}</div><div class="stv">${fmtNum(allTotal||events.length)}</div><div class="stsub">${hasFilters ? t('d.fa.matched',{n:fmtNum(matchedTotal)}) : t('d.fa.total_recorded')}</div></div>
+        <div class="stat-tile"><div class="stl">${t('d.fa.active_users')}</div><div class="stv">${uniqueUsers.size}</div><div class="stsub">${t('d.fa.unique')}</div></div>
+        <div class="stat-tile"><div class="stl">${t('d.fa.avg_latency')}</div><div class="stv">${avgLatency ? (avgLatency>=1000 ? (avgLatency/1000).toFixed(1)+'s' : avgLatency+'ms') : '—'}</div><div class="stsub">${t('d.fa.measured',{n:durationCount})}</div></div>
+        <div class="stat-tile"><div class="stl">${t('d.fa.error_rate')}</div><div class="stv" style="${errorRate>10?'color:var(--danger-fg);':''}">${errorRate}%</div><div class="stsub">${t('d.fa.errors_of',{e:errorCount,t:events.length})}</div></div>
+        ${totalTokens ? `<div class="stat-tile"><div class="stl">${t('d.fa.tokens')}</div><div class="stv">${fmtNum(totalTokens)}</div><div class="stsub">${t('d.fa.tokens_io',{i:fmtNum(totalTokIn),o:fmtNum(totalTokOut)})}</div></div>` : ''}
       </div>
     ` : ''}
 
@@ -2883,37 +3135,37 @@ async function renderActivity() {
     <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
       <div style="position:relative;flex:1;min-width:200px;max-width:320px;">
         <svg viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" style="width:14px;height:14px;position:absolute;left:10px;top:9px;pointer-events:none;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="actSearchInput" type="text" placeholder="Search users, providers, models…" value="${esc(actFilters.search)}" oninput="actSearch(this.value)" style="${fsel}width:100%;padding-left:30px;">
+        <input id="actSearchInput" type="text" placeholder="${t('d.fa.search')}" value="${esc(actFilters.search)}" oninput="actSearch(this.value)" style="${fsel}width:100%;padding-left:30px;">
       </div>
       ${providers.length ? `<select onchange="actFilters.provider=this.value;actPage=0;renderActivity();" style="${fsel}">
-        <option value="">All providers</option>
+        <option value="">${t('d.fa.all_providers')}</option>
         ${providers.map(p => `<option value="${esc(p)}" ${actFilters.provider===p?'selected':''}>${esc(p)}</option>`).join('')}
       </select>` : ''}
       ${models.length > 1 ? `<select onchange="actFilters.model=this.value;actPage=0;renderActivity();" style="${fsel}">
-        <option value="">All models</option>
+        <option value="">${t('d.fa.all_models')}</option>
         ${models.map(m => `<option value="${esc(m)}" ${actFilters.model===m?'selected':''}>${esc(m)}</option>`).join('')}
       </select>` : ''}
       ${users.length > 1 ? `<select onchange="actFilters.user=this.value;actPage=0;renderActivity();" style="${fsel}">
-        <option value="">All users</option>
+        <option value="">${t('d.fa.all_users')}</option>
         ${users.map(u => `<option value="${esc(u)}" ${actFilters.user===u?'selected':''}>${esc(u)}</option>`).join('')}
       </select>` : ''}
       <select onchange="actFilters.status=this.value;actPage=0;renderActivity();" style="${fsel}">
-        <option value="">All statuses</option>
-        <option value="ok" ${actFilters.status==='ok'?'selected':''}>Success (2xx)</option>
-        <option value="error" ${actFilters.status==='error'?'selected':''}>Errors (4xx/5xx)</option>
+        <option value="">${t('d.fa.all_statuses')}</option>
+        <option value="ok" ${actFilters.status==='ok'?'selected':''}>${t('d.fa.success')}</option>
+        <option value="error" ${actFilters.status==='error'?'selected':''}>${t('d.fa.errors')}</option>
       </select>
       ${verdicts.length ? `<select onchange="actFilters.verdict=this.value;actPage=0;renderActivity();" style="${fsel}">
-        <option value="">All verdicts</option>
+        <option value="">${t('d.fa.all_verdicts')}</option>
         ${verdicts.map(v => `<option value="${esc(v)}" ${actFilters.verdict===v?'selected':''}>${esc(v.charAt(0).toUpperCase()+v.slice(1))}</option>`).join('')}
       </select>` : ''}
-      ${showing > 0 ? `<span style="margin-left:auto;font-size:12px;color:var(--text-3);">${fmtNum(matchedTotal)} events${hasFilters?' (filtered)':''}</span>` : ''}
+      ${showing > 0 ? `<span style="margin-left:auto;font-size:12px;color:var(--text-3);">${t('d.fa.events',{n:fmtNum(matchedTotal)})}${hasFilters?' '+t('d.fa.filtered'):''}</span>` : ''}
     </div>
 
     ${events.length === 0
       ? `<div class="empty-state" style="padding:48px;text-align:center;color:var(--text-2);">
            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:44px;height:44px;margin-bottom:14px;opacity:.35;"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-           <p style="margin:0 0 6px;font-weight:500;font-size:15px;">${hasFilters ? 'No events match the current filters' : 'No AI activity recorded yet'}</p>
-           <p style="margin:0;font-size:13px;max-width:400px;display:inline-block;line-height:1.6;">${hasFilters ? 'Try adjusting your filters or clear them to see all events.' : 'Install the browser extension or desktop client and enroll devices to start monitoring AI usage.'}</p>
+           <p style="margin:0 0 6px;font-weight:500;font-size:15px;">${hasFilters ? t('d.fa.no_match') : t('d.fa.no_activity')}</p>
+           <p style="margin:0;font-size:13px;max-width:400px;display:inline-block;line-height:1.6;">${hasFilters ? t('d.fa.no_match_hint') : t('d.fa.no_activity_hint')}</p>
          </div>`
       : `<div class="act-list">${events.map((ev, idx) => {
         const hasDetail = ev.user_prompt || ev.ai_response || ev.device_id || ev.host || ev.path || ev.matched_rules?.length;
@@ -2947,27 +3199,27 @@ async function renderActivity() {
         </div>
         ${hasDetail ? `<div class="act-ev-detail" id="${detId}">
           <div class="act-ev-detail-grid">
-            ${ev.device_id ? `<div class="act-ev-detail-item"><span class="lbl">Device ID</span><code>${esc(ev.device_id)}</code></div>` : ''}
-            ${ev.model ? `<div class="act-ev-detail-item"><span class="lbl">Model</span><code>${esc(ev.model)}</code></div>` : ''}
-            ${ev.host ? `<div class="act-ev-detail-item"><span class="lbl">Host</span><code>${esc(ev.host)}</code></div>` : ''}
-            ${ev.path ? `<div class="act-ev-detail-item"><span class="lbl">Endpoint</span><code>${esc(ev.path)}</code></div>` : ''}
-            ${ev.status_code ? `<div class="act-ev-detail-item"><span class="lbl">Status</span><span>${ev.status_code}</span></div>` : ''}
-            ${ev.duration_ms ? `<div class="act-ev-detail-item"><span class="lbl">Duration</span><span>${ev.duration_ms}ms</span></div>` : ''}
-            ${tokTotal ? `<div class="act-ev-detail-item"><span class="lbl">Tokens</span><span>${fmtNum(tokIn)} in / ${fmtNum(tokOut)} out</span></div>` : ''}
-            ${ev.streaming ? `<div class="act-ev-detail-item"><span class="lbl">Streaming</span><span>Yes (SSE)</span></div>` : ''}
-            ${ev.matched_rules?.length ? `<div class="act-ev-detail-item"><span class="lbl">Matched Rules</span><span>${ev.matched_rules.map(r=>esc(r)).join(', ')}</span></div>` : ''}
+            ${ev.device_id ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.device_id')}</span><code>${esc(ev.device_id)}</code></div>` : ''}
+            ${ev.model ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.model')}</span><code>${esc(ev.model)}</code></div>` : ''}
+            ${ev.host ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.host')}</span><code>${esc(ev.host)}</code></div>` : ''}
+            ${ev.path ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.endpoint')}</span><code>${esc(ev.path)}</code></div>` : ''}
+            ${ev.status_code ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.status')}</span><span>${ev.status_code}</span></div>` : ''}
+            ${ev.duration_ms ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.duration')}</span><span>${ev.duration_ms}ms</span></div>` : ''}
+            ${tokTotal ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.tokens_detail')}</span><span>${fmtNum(tokIn)} in / ${fmtNum(tokOut)} out</span></div>` : ''}
+            ${ev.streaming ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.streaming_lbl')}</span><span>${t('d.fa.streaming_yes')}</span></div>` : ''}
+            ${ev.matched_rules?.length ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.matched_rules')}</span><span>${ev.matched_rules.map(r=>esc(r)).join(', ')}</span></div>` : ''}
           </div>
           ${ev.user_prompt || ev.ai_response ? `<div class="act-ev-payload">
-            ${ev.user_prompt ? `<div><div class="act-ev-payload-lbl">User Prompt</div><div class="act-ev-payload-box">${esc(ev.user_prompt)}</div></div>` : ''}
-            ${ev.ai_response ? `<div><div class="act-ev-payload-lbl">AI Response</div><div class="act-ev-payload-box">${esc(ev.ai_response)}</div></div>` : ''}
+            ${ev.user_prompt ? `<div><div class="act-ev-payload-lbl">${t('d.fa.user_prompt')}</div><div class="act-ev-payload-box">${esc(ev.user_prompt)}</div></div>` : ''}
+            ${ev.ai_response ? `<div><div class="act-ev-payload-lbl">${t('d.fa.ai_response')}</div><div class="act-ev-payload-box">${esc(ev.ai_response)}</div></div>` : ''}
           </div>` : ''}
         </div>` : ''}`;
       }).join('')}</div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:0 4px;">
-      <button class="btn" onclick="actPage=Math.max(0,actPage-1);renderActivity();" style="font-size:12px;${actPage===0?'opacity:0.3;pointer-events:none;':''}">← Previous</button>
-      <span style="font-size:12px;color:var(--text-3);">Page ${actPage+1} of ${totalPages}</span>
-      <button class="btn" onclick="actPage++;renderActivity();" style="font-size:12px;${!hasMore?'opacity:0.3;pointer-events:none;':''}">Next →</button>
+      <button class="btn" onclick="actPage=Math.max(0,actPage-1);renderActivity();" style="font-size:12px;${actPage===0?'opacity:0.3;pointer-events:none;':''}">${t('d.fa.prev')}</button>
+      <span style="font-size:12px;color:var(--text-3);">${t('d.fa.page',{p:actPage+1,t:totalPages})}</span>
+      <button class="btn" onclick="actPage++;renderActivity();" style="font-size:12px;${!hasMore?'opacity:0.3;pointer-events:none;':''}">${t('d.fa.next')}</button>
     </div>`}
   `;
   if (actFilters.search) {
@@ -2980,7 +3232,7 @@ async function renderActivity() {
 
 async function renderPolicies() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading policies…</div>';
+  c.innerHTML = '<div class="loading"><div class="spinner"></div>'+t('d.fp.loading')+'</div>';
 
   let roles = [];
   try {
@@ -2996,32 +3248,32 @@ async function renderPolicies() {
 
   c.innerHTML = `
     <div class="page-head">
-      <div><h1>Enforcement Policies</h1><p>Policies are defined by roles. Set a role's mode to <strong>block</strong> to enforce, <strong>monitor</strong> to log, or <strong>shadow</strong> to observe. Configure models, PII, and topics via the Roles view.</p></div>
-      <div class="page-tools"><button class="btn primary" onclick="nav('roles')">Manage Roles</button></div>
+      <div><h1>${t('d.fp.title')}</h1><p>${t('d.fp.sub')}</p></div>
+      <div class="page-tools"><button class="btn primary" onclick="nav('roles')">${t('d.fp.manage_roles')}</button></div>
     </div>
 
     <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
-      <div class="stat-tile"><div class="stl">Enforcing</div><div class="stv">${blockRoles.length}</div><div class="stsub">roles in block mode</div></div>
-      <div class="stat-tile"><div class="stl">Monitoring</div><div class="stv">${monitorRoles.length}</div><div class="stsub">roles in monitor mode</div></div>
-      <div class="stat-tile"><div class="stl">PII Blocked</div><div class="stv">${piiBlockCount}</div><div class="stsub">roles with pii_policy: block</div></div>
-      <div class="stat-tile"><div class="stl">Model Restricted</div><div class="stv">${modelRestricted}</div><div class="stsub">roles with models_allow</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.fp.enforcing')}</div><div class="stv">${blockRoles.length}</div><div class="stsub">${t('d.fp.block_roles')}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.fp.monitoring')}</div><div class="stv">${monitorRoles.length}</div><div class="stsub">${t('d.fp.monitor_roles')}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.fp.pii_blocked')}</div><div class="stv">${piiBlockCount}</div><div class="stsub">${t('d.fp.pii_block')}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.fp.model_restricted')}</div><div class="stv">${modelRestricted}</div><div class="stsub">${t('d.fp.models_allow')}</div></div>
     </div>
 
-    <div style="font-size:13px;font-weight:500;margin-bottom:10px;">Active Enforcement (mode: block)</div>
-    ${blockRoles.length === 0 ? '<div style="padding:16px;text-align:center;color:var(--text-2);font-size:13px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);margin-bottom:16px;">No roles in block mode. Set a role\'s mode to "block" to enforce policies on enrolled clients.</div>' : ''}
+    <div style="font-size:13px;font-weight:500;margin-bottom:10px;">${t('d.fp.active_enforcement')}</div>
+    ${blockRoles.length === 0 ? '<div style="padding:16px;text-align:center;color:var(--text-2);font-size:13px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);margin-bottom:16px;">'+t('d.fp.no_block')+'</div>' : ''}
     ${blockRoles.map(r => renderPolicyRoleCard(r, 'var(--danger-bg)', 'var(--danger-fg)')).join('')}
 
-    ${monitorRoles.length > 0 ? `<div style="font-size:13px;font-weight:500;margin:16px 0 10px;">Monitoring (mode: monitor)</div>
+    ${monitorRoles.length > 0 ? `<div style="font-size:13px;font-weight:500;margin:16px 0 10px;">${t('d.fp.monitoring_section')}</div>
     ${monitorRoles.map(r => renderPolicyRoleCard(r, 'var(--warning-bg)', 'var(--warning-fg)')).join('')}` : ''}
 
-    ${otherRoles.length > 0 ? `<div style="font-size:13px;font-weight:500;margin:16px 0 10px;">Other Roles (${otherRoles.length})</div>
+    ${otherRoles.length > 0 ? `<div style="font-size:13px;font-weight:500;margin:16px 0 10px;">${t('d.fp.other_roles',{n:otherRoles.length})}</div>
     <div style="padding:12px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;color:var(--text-2);">
       ${otherRoles.map(r => `<span class="tag" style="margin:2px;">${esc(r.name)}</span>`).join(' ')}
-      <div style="margin-top:6px;">These roles have no enforcement mode set. Go to <a href="javascript:nav('roles')" style="color:var(--info-fg);">Roles</a> to configure.</div>
+      <div style="margin-top:6px;">${t('d.fp.other_no_mode',{link:'<a href="javascript:nav(\'roles\')" style="color:var(--info-fg);">'+t('d.crumb.roles')+'</a>'})}</div>
     </div>` : ''}
 
     <div style="margin-top:20px;padding:14px;background:var(--surface-2);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;color:var(--text-2);">
-      Enrolled clients sync policies every 60 seconds. Changes made in Roles take effect on the next sync cycle.
+      ${t('d.fp.sync_note')}
     </div>
   `;
 }
@@ -3040,13 +3292,13 @@ function renderPolicyRoleCard(r, modeBg, modeFg) {
       <span style="font-size:14px;font-weight:500;flex:1;">${esc(name)}</span>
       ${pii ? `<span class="badge ${pii==='block'?'danger':pii==='redact'?'warning':''}">PII: ${esc(pii)}</span>` : ''}
       ${r.sensitive ? '<span class="badge warning">sensitive</span>' : ''}
-      <button class="btn" style="font-size:11px;padding:3px 8px;" onclick="polToggleDetail('${esc(r.name)}')">Details</button>
+      <button class="btn" style="font-size:11px;padding:3px 8px;" onclick="polToggleDetail('${esc(r.name)}')">${t('d.fp.details')}</button>
     </div>
     <div id="pol-det-${esc(r.name)}" style="display:none;border-top:.5px solid var(--border);padding-top:8px;width:100%;font-size:12px;">
-      ${ma.length ? chips('Models allowed', ma, 'success') : '<div style="margin-top:4px;color:var(--text-3);font-size:11px;">Models: all allowed (no restriction)</div>'}
-      ${chips('Tools denied', td, 'danger')}
-      ${chips('Topics denied', topd, 'warning')}
-      ${r.tokens_per_day ? `<div style="margin-top:6px;"><span style="font-size:10px;text-transform:uppercase;color:var(--text-3);">Budget</span> <span class="badge">${r.tokens_per_day.toLocaleString()} tokens/day</span>${r.requests_per_minute?` <span class="badge">${r.requests_per_minute} rpm</span>`:''}</div>` : ''}
+      ${ma.length ? chips(t('d.fp.models_allowed'), ma, 'success') : '<div style="margin-top:4px;color:var(--text-3);font-size:11px;">'+t('d.fp.models_all')+'</div>'}
+      ${chips(t('d.fp.tools_denied'), td, 'danger')}
+      ${chips(t('d.fp.topics_denied'), topd, 'warning')}
+      ${r.tokens_per_day ? `<div style="margin-top:6px;"><span style="font-size:10px;text-transform:uppercase;color:var(--text-3);">${t('d.fp.budget')}</span> <span class="badge">${r.tokens_per_day.toLocaleString()} tokens/day</span>${r.requests_per_minute?` <span class="badge">${r.requests_per_minute} rpm</span>`:''}</div>` : ''}
     </div>
   </div>`;
 }
@@ -3121,7 +3373,7 @@ window.changePassword = async function() {
 applyI18n();
 const qp=new URLSearchParams(location.search);
 const initView = qp.get('view');
-nav(initView && crumbsMap[initView] ? initView : 'overview');
+nav(initView && crumbLabel(initView) ? initView : 'overview');
 
 try { if(!isRealOrg && !localStorage.getItem('wcf-visited')){document.getElementById('fvOverlay').style.display='flex';} } catch(_){}
 if(qp.get('new')==='1'){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}try{const aid=localStorage.getItem('wcf-app-id');if(aid){document.getElementById('newTenantAppId').innerHTML='App ID: <code style="font-weight:600;user-select:all;">'+aid+'</code> · ';}}catch(_){}}}

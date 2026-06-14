@@ -202,8 +202,11 @@ func (s *demoServer) handleSensorEvents(w http.ResponseWriter, r *http.Request) 
 			s.rt.auditFeed.Notify(rec)
 		}
 
-		// Update fleet device counters so the fleet page shows activity.
-		if ev.DeviceID != "" && s.rt.fleetStore != nil {
+		// Update fleet device counters for block/allow events only.
+		// Discovery events ("visited an AI domain") should not create
+		// fleet usage records — those come from REPORT_USAGE via
+		// /api/client/usage with full data (model, tokens, prompt, etc.).
+		if ev.Type != "discovery" && ev.DeviceID != "" && s.rt.fleetStore != nil {
 			s.rt.fleetStore.RecordUsage(UsageEvent{
 				DeviceID:  ev.DeviceID,
 				Username:  emailFromClaims,
