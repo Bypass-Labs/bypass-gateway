@@ -121,6 +121,26 @@ func defaultTenantRoles() []policy.Role {
 	}
 }
 
+// initTenantRoles creates default roles for a tenant with the enforcement mode
+// chosen during onboarding. Must be called under mu.Lock.
+func (rm *roleManager) initTenantRoles(tenantID, enforcementMode string) {
+	// Map onboarding enforcement mode to role mode.
+	var roleMode tenant.Mode
+	switch enforcementMode {
+	case "blocklist":
+		roleMode = "block"
+	case "allowlist":
+		roleMode = "block"
+	default:
+		roleMode = "monitor"
+	}
+	roles := defaultTenantRoles()
+	for i := range roles {
+		roles[i].Perms.Mode = roleMode
+	}
+	rm.setRolesForTenant(tenantID, roles)
+}
+
 // getRolesForTenant returns the role list for the given tenant.
 // Demo tenant uses the shared demo roles; provisioned tenants get per-tenant roles.
 func (rm *roleManager) getRolesForTenant(tenantID string) []policy.Role {
