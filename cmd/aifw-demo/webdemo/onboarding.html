@@ -1208,6 +1208,7 @@ async function provisionOrg(tenantSlug) {
     tenant_slug: tenantSlug,
     admin_email: adminEmail,
     sso_provider: state.ssoProvider || 'none',
+    enforcement_mode: state.enforcementMode || 'monitor',
   };
   if (state.ssoProvider === 'entra' && entraAccount) {
     provPayload.entra_tenant_id = entraAccount.tenantId || '';

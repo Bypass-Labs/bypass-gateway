@@ -24,11 +24,12 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var req struct {
-		TenantSlug    string     `json:"tenant_slug"`
-		AdminEmail    string     `json:"admin_email"`
-		SSOProvider   string     `json:"sso_provider"`
-		EntraTenantID string     `json:"entra_tenant_id"`
-		Groups        []OrgGroup `json:"groups"`
+		TenantSlug      string     `json:"tenant_slug"`
+		AdminEmail      string     `json:"admin_email"`
+		SSOProvider     string     `json:"sso_provider"`
+		EntraTenantID   string     `json:"entra_tenant_id"`
+		Groups          []OrgGroup `json:"groups"`
+		EnforcementMode string     `json:"enforcement_mode"` // "monitor" | "blocklist" | "allowlist"
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad json"})
@@ -101,9 +102,21 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// Initialize tenant roles with the enforcement mode chosen during onboarding.
+	if s.rt.roleMgr != nil {
+		enfMode := req.EnforcementMode
+		if enfMode == "" {
+			enfMode = "monitor"
+		}
+		s.rt.roleMgr.mu.Lock()
+		s.rt.roleMgr.initTenantRoles(slug, enfMode)
+		s.rt.roleMgr.mu.Unlock()
+	}
+
 	s.rt.logger.Info("org_provisioned",
 		"tenant", slug,
 		"sso", req.SSOProvider,
+		"enforcement", req.EnforcementMode,
 		"groups", len(req.Groups),
 		"admin", req.AdminEmail)
 

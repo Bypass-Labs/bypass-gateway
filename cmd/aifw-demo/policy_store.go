@@ -71,37 +71,24 @@ func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request
 	defer rm.mu.RUnlock()
 
 	var dtos []adminRoleDTO
+	tenantRoles := rm.getRolesForTenant(rec.TenantID)
 	if assignedRole != "" {
-		// Return only the assigned role.
-		for i := range rm.roles {
-			if rm.roles[i].Name == assignedRole {
-				dtos = append(dtos, roleToDTO(&rm.roles[i]))
+		// Return only the assigned role from the tenant's role list.
+		for i := range tenantRoles {
+			if tenantRoles[i].Name == assignedRole {
+				dtos = append(dtos, roleToDTO(&tenantRoles[i]))
 				break
 			}
 		}
 		if dtos == nil {
 			dtos = []adminRoleDTO{}
 		}
-	} else if rec.TenantID == "meridian" {
-		// Demo tenant — return all roles (backward compat).
-		dtos = make([]adminRoleDTO, len(rm.roles))
-		for i := range rm.roles {
-			dtos[i] = roleToDTO(&rm.roles[i])
-		}
 	} else {
-		// Provisioned tenant, no role assigned — return default monitor policy.
-		// This prevents demo roles (ceo, cfo, etc.) from leaking to real tenants
-		// and accidentally blocking models.
-		dtos = []adminRoleDTO{{
-			Name:        "default",
-			Mode:        "monitor",
-			ModelsAllow: []string{},
-			ToolsAllow:  []string{},
-			ToolsDeny:   []string{},
-			ScopesAllow: []string{},
-			ScopesDeny:  []string{},
-			TopicsDeny:  []string{},
-		}}
+		// No specific role assigned — return all of the tenant's roles.
+		dtos = make([]adminRoleDTO, len(tenantRoles))
+		for i := range tenantRoles {
+			dtos[i] = roleToDTO(&tenantRoles[i])
+		}
 	}
 	writeJSON(w, 200, map[string]any{"policies": dtos, "assigned_role": assignedRole})
 }
