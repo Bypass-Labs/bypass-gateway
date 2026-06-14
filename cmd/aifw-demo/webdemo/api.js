@@ -165,12 +165,12 @@ export async function setUpstreamMode(mode) {
 // ── Admin ────────────────────────────────────────────────────────────────────
 
 export async function getAdminRoles() {
-  const res = await apiFetch('/api/admin/roles');
+  const res = await apiFetch('/api/admin/roles?tenant_id=' + encodeURIComponent(TENANT));
   return res.json();
 }
 
 export async function updateAdminRole(name, roleDTO) {
-  const res = await apiFetch(`/api/admin/roles/${encodeURIComponent(name)}`, {
+  const res = await apiFetch(`/api/admin/roles/${encodeURIComponent(name)}?tenant_id=${encodeURIComponent(TENANT)}`, {
     method: 'PUT',
     body: JSON.stringify(roleDTO),
   });
@@ -226,7 +226,7 @@ export async function generateOPAPolicy(prompt) {
 }
 
 export async function createAdminRole(roleDTO) {
-  const res = await apiFetch('/api/admin/roles', {
+  const res = await apiFetch('/api/admin/roles?tenant_id=' + encodeURIComponent(TENANT), {
     method: 'POST',
     body: JSON.stringify(roleDTO),
   });
@@ -234,14 +234,14 @@ export async function createAdminRole(roleDTO) {
 }
 
 export async function deleteAdminRole(name) {
-  const res = await apiFetch(`/api/admin/roles/${encodeURIComponent(name)}`, {
+  const res = await apiFetch(`/api/admin/roles/${encodeURIComponent(name)}?tenant_id=${encodeURIComponent(TENANT)}`, {
     method: 'DELETE',
   });
   return res.json();
 }
 
 export async function resetAdminRoles() {
-  const res = await apiFetch('/api/admin/reset', { method: 'POST', body: '{}' });
+  const res = await apiFetch('/api/admin/reset?tenant_id=' + encodeURIComponent(TENANT), { method: 'POST', body: '{}' });
   return res.json();
 }
 

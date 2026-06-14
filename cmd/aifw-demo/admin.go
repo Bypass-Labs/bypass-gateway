@@ -34,11 +34,127 @@ import (
 // It wraps the immutable policy.Engine with a reload capability.
 type roleManager struct {
 	mu       sync.RWMutex
-	roles    []policy.Role
+	roles    []policy.Role             // demo tenant ("meridian") roles
+	tenantRoles map[string][]policy.Role // per-tenant roles for provisioned orgs
 	pe       *policy.Engine
 	opa      *policy.OPAEvaluator
 	cat      *catalog.Catalog
 	seedYAML []byte // original roles.yaml for reset
+}
+
+// defaultTenantRoles returns a sensible set of high-level department roles
+// for newly provisioned tenants.
+func defaultTenantRoles() []policy.Role {
+	return []policy.Role{
+		{Name: "engineering", Perms: policy.Permissions{
+			Models: policy.ListRule{Allow: []string{}},
+			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
+			Topics: policy.TopicRule{Deny: []string{}},
+			Budgets: policy.Budgets{TokensPerDay: 100000, RequestsPerMinute: 60},
+			PIIPolicy: "redact", Mode: "monitor",
+		}},
+		{Name: "customer_support", Perms: policy.Permissions{
+			Models: policy.ListRule{Allow: []string{}},
+			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
+			Topics: policy.TopicRule{Deny: []string{"mnpi", "legal_advice"}},
+			Budgets: policy.Budgets{TokensPerDay: 50000, RequestsPerMinute: 30},
+			PIIPolicy: "redact", Mode: "monitor",
+		}},
+		{Name: "it", Perms: policy.Permissions{
+			Models: policy.ListRule{Allow: []string{}},
+			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
+			Topics: policy.TopicRule{Deny: []string{}},
+			Budgets: policy.Budgets{TokensPerDay: 80000, RequestsPerMinute: 60},
+			PIIPolicy: "log", Mode: "monitor",
+		}},
+		{Name: "executive", Sensitive: true, Perms: policy.Permissions{
+			Models: policy.ListRule{Allow: []string{}},
+			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
+			Topics: policy.TopicRule{Deny: []string{}},
+			Budgets: policy.Budgets{TokensPerDay: 200000, RequestsPerMinute: 120},
+			PIIPolicy: "log", Mode: "monitor",
+		}},
+		{Name: "sales", Perms: policy.Permissions{
+			Models: policy.ListRule{Allow: []string{}},
+			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
+			Topics: policy.TopicRule{Deny: []string{"mnpi"}},
+			Budgets: policy.Budgets{TokensPerDay: 50000, RequestsPerMinute: 30},
+			PIIPolicy: "redact", Mode: "monitor",
+		}},
+		{Name: "hr", Perms: policy.Permissions{
+			Models: policy.ListRule{Allow: []string{}},
+			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
+			Topics: policy.TopicRule{Deny: []string{"mnpi", "competitor_intel"}},
+			Budgets: policy.Budgets{TokensPerDay: 30000, RequestsPerMinute: 20},
+			PIIPolicy: "block", Mode: "monitor",
+		}},
+		{Name: "finance", Perms: policy.Permissions{
+			Models: policy.ListRule{Allow: []string{}},
+			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
+			Topics: policy.TopicRule{Deny: []string{}},
+			Budgets: policy.Budgets{TokensPerDay: 60000, RequestsPerMinute: 30},
+			PIIPolicy: "redact", Mode: "monitor",
+		}},
+		{Name: "legal", Perms: policy.Permissions{
+			Models: policy.ListRule{Allow: []string{}},
+			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
+			Topics: policy.TopicRule{Deny: []string{}},
+			Budgets: policy.Budgets{TokensPerDay: 40000, RequestsPerMinute: 20},
+			PIIPolicy: "block", Mode: "monitor",
+		}},
+		{Name: "marketing", Perms: policy.Permissions{
+			Models: policy.ListRule{Allow: []string{}},
+			Tools: policy.ListRule{Allow: []string{}, Deny: []string{}},
+			DataScopes: policy.ScopeRule{Allow: []string{}, Deny: []string{}},
+			Topics: policy.TopicRule{Deny: []string{"mnpi"}},
+			Budgets: policy.Budgets{TokensPerDay: 50000, RequestsPerMinute: 30},
+			PIIPolicy: "redact", Mode: "monitor",
+		}},
+	}
+}
+
+// getRolesForTenant returns the role list for the given tenant.
+// Demo tenant uses the shared demo roles; provisioned tenants get per-tenant roles.
+func (rm *roleManager) getRolesForTenant(tenantID string) []policy.Role {
+	if tenantID == "" || tenantID == "meridian" {
+		return rm.roles
+	}
+	roles, ok := rm.tenantRoles[tenantID]
+	if !ok {
+		roles = defaultTenantRoles()
+		if rm.tenantRoles == nil {
+			rm.tenantRoles = make(map[string][]policy.Role)
+		}
+		rm.tenantRoles[tenantID] = roles
+	}
+	return roles
+}
+
+// setRolesForTenant stores the role list for a provisioned tenant.
+func (rm *roleManager) setRolesForTenant(tenantID string, roles []policy.Role) {
+	if rm.tenantRoles == nil {
+		rm.tenantRoles = make(map[string][]policy.Role)
+	}
+	rm.tenantRoles[tenantID] = roles
+}
+
+// findTenantRole finds a role by name within a tenant's role list.
+func (rm *roleManager) findTenantRole(tenantID, name string) *policy.Role {
+	roles := rm.getRolesForTenant(tenantID)
+	for i := range roles {
+		if roles[i].Name == name {
+			return &roles[i]
+		}
+	}
+	return nil
 }
 
 type adminRoleDTO struct {
@@ -170,29 +286,41 @@ func (s *demoServer) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *demoServer) handleListRoles(w http.ResponseWriter, _ *http.Request) {
+// tenantFromRolesRequest extracts the tenant_id from query params.
+// Falls back to "meridian" (demo tenant) if not provided.
+func tenantFromRolesRequest(r *http.Request) string {
+	if t := r.URL.Query().Get("tenant_id"); t != "" {
+		return t
+	}
+	return "meridian"
+}
+
+func (s *demoServer) handleListRoles(w http.ResponseWriter, r *http.Request) {
 	rm := s.rt.roleMgr
+	tenantID := tenantFromRolesRequest(r)
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()
 
-	dtos := make([]adminRoleDTO, len(rm.roles))
-	for i := range rm.roles {
-		dtos[i] = roleToDTO(&rm.roles[i])
+	roles := rm.getRolesForTenant(tenantID)
+	dtos := make([]adminRoleDTO, len(roles))
+	for i := range roles {
+		dtos[i] = roleToDTO(&roles[i])
 	}
 	writeJSON(w, 200, dtos)
 }
 
-func (s *demoServer) handleGetRole(w http.ResponseWriter, _ *http.Request, name string) {
+func (s *demoServer) handleGetRole(w http.ResponseWriter, r *http.Request, name string) {
 	rm := s.rt.roleMgr
+	tenantID := tenantFromRolesRequest(r)
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()
 
-	r := rm.findRole(name)
-	if r == nil {
+	role := rm.findTenantRole(tenantID, name)
+	if role == nil {
 		http.Error(w, "role not found", 404)
 		return
 	}
-	writeJSON(w, 200, roleToDTO(r))
+	writeJSON(w, 200, roleToDTO(role))
 }
 
 func (s *demoServer) handleCreateRole(w http.ResponseWriter, r *http.Request) {
@@ -207,22 +335,29 @@ func (s *demoServer) handleCreateRole(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rm := s.rt.roleMgr
+	tenantID := tenantFromRolesRequest(r)
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
 
-	if rm.findRole(dto.Name) != nil {
+	if rm.findTenantRole(tenantID, dto.Name) != nil {
 		http.Error(w, "role already exists", 409)
 		return
 	}
 
 	role := dtoToRole(dto)
-	rm.roles = append(rm.roles, role)
-
-	if err := rm.reloadOPA(r.Context()); err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+	if tenantID == "" || tenantID == "meridian" {
+		rm.roles = append(rm.roles, role)
+		if err := rm.reloadOPA(r.Context()); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		writeJSON(w, 201, roleToDTO(&rm.roles[len(rm.roles)-1]))
+	} else {
+		roles := rm.getRolesForTenant(tenantID)
+		roles = append(roles, role)
+		rm.setRolesForTenant(tenantID, roles)
+		writeJSON(w, 201, roleToDTO(&roles[len(roles)-1]))
 	}
-	writeJSON(w, 201, roleToDTO(&rm.roles[len(rm.roles)-1]))
 }
 
 func (s *demoServer) handleUpdateRole(w http.ResponseWriter, r *http.Request, name string) {
@@ -233,10 +368,11 @@ func (s *demoServer) handleUpdateRole(w http.ResponseWriter, r *http.Request, na
 	}
 
 	rm := s.rt.roleMgr
+	tenantID := tenantFromRolesRequest(r)
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
 
-	existing := rm.findRole(name)
+	existing := rm.findTenantRole(tenantID, name)
 	if existing == nil {
 		http.Error(w, "role not found", 404)
 		return
@@ -246,21 +382,25 @@ func (s *demoServer) handleUpdateRole(w http.ResponseWriter, r *http.Request, na
 	updated.Name = name
 	*existing = updated
 
-	if err := rm.reloadOPA(r.Context()); err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+	if tenantID == "" || tenantID == "meridian" {
+		if err := rm.reloadOPA(r.Context()); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
 	}
 	writeJSON(w, 200, roleToDTO(existing))
 }
 
 func (s *demoServer) handleDeleteRole(w http.ResponseWriter, r *http.Request, name string) {
 	rm := s.rt.roleMgr
+	tenantID := tenantFromRolesRequest(r)
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
 
+	roles := rm.getRolesForTenant(tenantID)
 	idx := -1
-	for i := range rm.roles {
-		if rm.roles[i].Name == name {
+	for i := range roles {
+		if roles[i].Name == name {
 			idx = i
 			break
 		}
@@ -270,11 +410,15 @@ func (s *demoServer) handleDeleteRole(w http.ResponseWriter, r *http.Request, na
 		return
 	}
 
-	rm.roles = append(rm.roles[:idx], rm.roles[idx+1:]...)
-
-	if err := rm.reloadOPA(r.Context()); err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+	roles = append(roles[:idx], roles[idx+1:]...)
+	if tenantID == "" || tenantID == "meridian" {
+		rm.roles = roles
+		if err := rm.reloadOPA(r.Context()); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+	} else {
+		rm.setRolesForTenant(tenantID, roles)
 	}
 	writeJSON(w, 200, map[string]string{"status": "deleted"})
 }
@@ -301,9 +445,18 @@ func (s *demoServer) handleAdminReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rm := s.rt.roleMgr
+	tenantID := tenantFromRolesRequest(r)
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
 
+	if tenantID != "" && tenantID != "meridian" {
+		// Provisioned tenant — reset to default department roles.
+		rm.setRolesForTenant(tenantID, defaultTenantRoles())
+		writeJSON(w, 200, map[string]string{"status": "reset to defaults"})
+		return
+	}
+
+	// Demo tenant — reset from seed YAML.
 	rs, err := policy.LoadRoleSet(r.Context(), bytes.NewReader(rm.seedYAML))
 	if err != nil {
 		http.Error(w, "reset failed: "+err.Error(), 500)
