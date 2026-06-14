@@ -600,8 +600,8 @@
       <button class="mob-menu-btn" onclick="toggleMobileMenu()" aria-label="Open navigation">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
-      <div class="crumbs"><strong id="crumbsTitle">Overview</strong> · <span id="crumbsSub">last 7 days</span></div>
-      <div class="search">
+      <div class="crumbs"><strong id="crumbsTitle">Overview</strong> · <span id="crumbsSub">last 30 days</span></div>
+      <div class="search" style="cursor:pointer;" onclick="nav('events');setTimeout(()=>{const s=document.getElementById('evSearch');if(s)s.focus();},200);">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <span data-i18n="d.search">Search events, users, rules…</span>
       </div>
@@ -1025,7 +1025,7 @@ window.nav = view => {
   currentView = view;
   document.querySelectorAll('.side-link').forEach(el => el.classList.toggle('on', el.dataset.view === view));
   document.getElementById('crumbsTitle').textContent = crumbsMap[view] || view;
-  const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:renderUsersView, roles:renderRoles, compliance:renderCompliance, chain:renderChain, devices:renderDevices, activity:renderActivity, policies:renderPolicies, playground:renderPlayground, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
+  const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:isRealOrg?renderUsersViewReal:renderUsersView, roles:renderRoles, compliance:renderCompliance, chain:renderChain, devices:renderDevices, activity:renderActivity, policies:renderPolicies, playground:renderPlayground, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
   (views[view] || (() => { document.getElementById('content').innerHTML = `<div class="coming-soon"><div class="coming-soon-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></div><h2>Coming soon</h2><p>This feature is under development.</p></div>`; }))();
 };
 
@@ -1062,8 +1062,8 @@ async function renderOverview() {
       <div class="page-tools">
         <div class="date-picker">
           <span class="date-opt" data-range="24h">24h</span>
-          <span class="date-opt on" data-range="7d">7d</span>
-          <span class="date-opt" data-range="30d">30d</span>
+          <span class="date-opt" data-range="7d">7d</span>
+          <span class="date-opt on" data-range="30d">30d</span>
         </div>
         <button class="btn" onclick="copOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Assistant</button>
       </div>
@@ -1146,7 +1146,7 @@ async function renderOverview() {
 
     <div class="grid-2">
       <div class="card">
-        <div class="card-head"><div><h3 class="card-title">AI traffic & threats</h3><div class="card-sub">Requests and threats, last 7 days</div></div></div>
+        <div class="card-head"><div><h3 class="card-title">AI traffic & threats</h3><div class="card-sub">Requests and threats, last 30 days</div></div></div>
         <div class="chart-wrap" id="tsChart"></div>
         <div class="chart-legend"><span><i style="background:#378ADD;"></i>Requests</span><span><i style="background:#D85A30;"></i>Threats</span><span><i style="background:#D85A30;opacity:.35;"></i>Blocked</span></div>
       </div>
@@ -1270,9 +1270,36 @@ async function renderAppListOverview() {
     </div>`).join('');
 }
 
-function renderUserListOverview() {
+async function renderUserListOverview() {
   const el = document.getElementById('userListOverview');
   if (!el) return;
+  if (isRealOrg && !sampleUsers.length) {
+    try {
+      const data = await fetch('/api/admin/activity?limit=500&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
+      const events = data.events || [];
+      const byUser = {};
+      for (const ev of events) {
+        const name = ev.username || ev.email || ev.hostname || '';
+        if (!name) continue;
+        if (!byUser[name]) byUser[name] = { name, requests:0 };
+        byUser[name].requests++;
+      }
+      const topUsers = Object.values(byUser).sort((a,b)=>b.requests-a.requests).slice(0,7);
+      if (topUsers.length) {
+        el.innerHTML = topUsers.map(u => {
+          const initials = u.name.split(/[\s@.]+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'?';
+          return `<div class="user-row" onclick="nav('users')">
+            <span class="user-av" style="background:var(--info-bg);color:var(--info-fg);">${initials}</span>
+            <div><div class="user-name">${esc(u.name)}</div></div>
+            <span style="font-size:11px;color:var(--text-3);font-family:var(--font-mono);">${u.requests} requests</span>
+          </div>`;
+        }).join('');
+        const hdr = el.closest('.card')?.querySelector('.card-sub');
+        if (hdr) hdr.textContent = 'By request volume';
+        return;
+      }
+    } catch(_) {}
+  }
   if (!sampleUsers.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">No user activity recorded yet.</div>`; return; }
   el.innerHTML = sampleUsers.map(u => `
     <div class="user-row" onclick="openUserDrawer('${esc(u.name)}')">
@@ -1440,13 +1467,15 @@ async function renderEventsView() {
   const c=document.getElementById('content');
   const total=cache.stats?.total_requests||(isRealOrg?0:42387);
   const blocked=cache.stats?.block_count||(isRealOrg?0:312);
+  const monitored=cache.stats?.monitor_count||(isRealOrg?0:Math.round(total*.021));
+  const allowed=total-blocked-monitored;
   c.innerHTML=`
     <div class="page-head"><div><h1>${t('d.ev.title')}</h1><p>${t('d.ev.sub')}</p></div></div>
     <div class="stat-row">
       <div class="stat-tile"><div class="stl">Total events</div><div class="stv">${fmtNum(total)}</div><div class="stsub">last 30 days</div></div>
-      <div class="stat-tile"><div class="stl">Would-blocked</div><div class="stv" style="color:var(--danger-fg);">${fmtNum(blocked)}</div><div class="stsub">${total>0?((blocked/total)*100).toFixed(1):0}% of total</div></div>
-      <div class="stat-tile"><div class="stl">Monitored</div><div class="stv" style="color:var(--warning-fg);">${fmtNum(Math.round(total*.021))}</div><div class="stsub">logged for review</div></div>
-      <div class="stat-tile"><div class="stl">Allowed</div><div class="stv" style="color:var(--success-fg);">${fmtNum(total-blocked-Math.round(total*.021))}</div><div class="stsub">passed clean</div></div>
+      <div class="stat-tile"><div class="stl">Blocked</div><div class="stv" style="color:var(--danger-fg);">${fmtNum(blocked)}</div><div class="stsub">${total>0?((blocked/total)*100).toFixed(1):0}% of total</div></div>
+      <div class="stat-tile"><div class="stl">Monitored</div><div class="stv" style="color:var(--warning-fg);">${fmtNum(monitored)}</div><div class="stsub">logged for review</div></div>
+      <div class="stat-tile"><div class="stl">Allowed</div><div class="stv" style="color:var(--success-fg);">${fmtNum(allowed>0?allowed:0)}</div><div class="stsub">passed clean</div></div>
     </div>
     <div class="fbar">
       <div class="fbar-input"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input placeholder="Search prompts, users…" id="evSearch" oninput="evPage=1;loadEvTable()"/></div>
@@ -1678,6 +1707,7 @@ window.submitAddTool = async () => {
 };
 
 window.removeTool = async (id) => {
+  if (!confirm('Remove this tool from monitoring?')) return;
   try {
     const res = await fetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT)+'&id='+encodeURIComponent(id), { method:'DELETE' });
     if (!res.ok) { const e = await res.json(); showToast(e.error || 'Failed'); return; }
@@ -1691,8 +1721,8 @@ window.removeTool = async (id) => {
 async function renderRulesView() {
   const c=document.getElementById('content');
   c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading…</div>`;
-  let rules=sampleManagedRules;
-  try { const cat=await getAdminCatalog(); if(Array.isArray(cat)&&cat.length)rules=cat.map((r,i)=>({...sampleManagedRules[i%sampleManagedRules.length],...r})); } catch(_){}
+  let rules=sampleManagedRules.length?sampleManagedRules:[];
+  try { const cat=await getAdminCatalog(); if(Array.isArray(cat)&&cat.length){rules=cat.map((r,i)=>{const defaults=sampleManagedRules.length?sampleManagedRules[i%sampleManagedRules.length]:{hits:0,precision:95,enabled:true,severity:'med'};return{...defaults,...r};});}} catch(_){}
   let policies=samplePolicies;
   try { const p=await getOPAPolicy(); if(p?.policy)policies=[...samplePolicies]; } catch(_){}
   const totalHits=rules.reduce((s,r)=>s+(r.hits||0),0);
@@ -2094,6 +2124,64 @@ window.verifyChain = async () => {
   finally{if(btn){btn.disabled=false;btn.textContent='Re-verify';}}
 };
 
+// ── Users View (real org) ──────────────────────────────────────────────────────
+
+async function renderUsersViewReal() {
+  const c=document.getElementById('content');
+  c.innerHTML='<div class="loading"><div class="spinner"></div>Loading users…</div>';
+  let events = [];
+  try {
+    const data = await fetch('/api/admin/activity?limit=1000&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
+    events = data.events || [];
+  } catch(_) {}
+
+  const byUser = {};
+  for (const ev of events) {
+    const name = ev.username || ev.email || ev.hostname || '';
+    if (!name) continue;
+    if (!byUser[name]) byUser[name] = { name, email: ev.email||name, requests:0, blocked:0, models:new Set(), providers:new Set(), lastSeen:ev.timestamp };
+    byUser[name].requests++;
+    if (ev.verdict === 'block') byUser[name].blocked++;
+    if (ev.model) byUser[name].models.add(ev.model);
+    if (ev.provider) byUser[name].providers.add(ev.provider);
+    if (ev.timestamp > byUser[name].lastSeen) byUser[name].lastSeen = ev.timestamp;
+  }
+  const users = Object.values(byUser).sort((a,b) => b.requests - a.requests);
+
+  if (!users.length) {
+    c.innerHTML=`
+      <div class="page-head"><div><h1>Users</h1><p>Employees with AI activity.</p></div></div>
+      <div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);">
+        <p>No user activity recorded yet. Activity will appear here as enrolled devices make AI requests.</p>
+      </div>`;
+    return;
+  }
+
+  const totalUsers = users.length;
+  const activeUsers = users.filter(u => (new Date() - new Date(u.lastSeen)) < 24*60*60*1000).length;
+  const totalBlocked = users.reduce((s,u) => s+u.blocked, 0);
+
+  c.innerHTML=`
+    <div class="page-head"><div><h1>Users</h1><p>Employees with AI activity across enrolled devices.</p></div></div>
+    <div class="stat-row">
+      <div class="stat-tile"><div class="stl">Total users</div><div class="stv">${totalUsers}</div><div class="stsub">with AI activity</div></div>
+      <div class="stat-tile"><div class="stl">Active (24h)</div><div class="stv" style="color:var(--success-fg);">${activeUsers}</div><div class="stsub">last 24 hours</div></div>
+      <div class="stat-tile"><div class="stl">Blocked events</div><div class="stv" style="color:var(--danger-fg);">${totalBlocked}</div><div class="stsub">across all users</div></div>
+      <div class="stat-tile"><div class="stl">Total requests</div><div class="stv">${fmtNum(events.length)}</div><div class="stsub">last 30 days</div></div>
+    </div>
+    <div class="table-wrap"><table class="tbl">
+      <thead><tr><th>User</th><th>Requests</th><th>Blocked</th><th>Providers</th><th>Models</th><th>Last Seen</th></tr></thead>
+      <tbody>${users.map(u => `<tr>
+        <td style="font-weight:500;">${esc(u.name)}</td>
+        <td style="font-family:var(--font-mono);font-size:12px;">${fmtNum(u.requests)}</td>
+        <td style="font-family:var(--font-mono);font-size:12px;${u.blocked?'color:var(--danger-fg);':''}">${u.blocked||'—'}</td>
+        <td style="font-size:11px;">${Array.from(u.providers).map(p=>'<span class="badge" style="font-size:10px;margin:1px;">'+esc(p)+'</span>').join(' ')||'—'}</td>
+        <td style="font-size:11px;">${Array.from(u.models).slice(0,3).map(m=>'<span class="badge" style="font-size:10px;margin:1px;">'+esc(m)+'</span>').join(' ')+(u.models.size>3?' <span style="color:var(--text-3);font-size:10px;">+'+(u.models.size-3)+'</span>':'') ||'—'}</td>
+        <td style="font-size:12px;color:var(--text-2);">${fmtTimeAgo(u.lastSeen)}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>`;
+}
+
 const RULE_COLORS=['var(--info-bg)','var(--warning-bg)','var(--danger-bg)','var(--success-bg)','var(--purple-bg)','var(--teal-bg)'];
 const RULE_FG=['var(--info-fg)','var(--warning-fg)','var(--danger-fg)','var(--success-fg)','var(--purple-fg)','var(--teal-fg)'];
 
@@ -2182,7 +2270,7 @@ async function renderRoles() {
       </div>`;}).join('')}`;
 }
 
-window.toggleRoleDetail = i => { const d=document.getElementById(`role-detail-${i}`); if(d)d.style.display=d.style.display==='none'?'block':'none'; };
+window.toggleRoleDetail = i => { const d=document.getElementById(`role-detail-${i}`); if(!d)return; const open=d.style.display==='none'; d.style.display=open?'block':'none'; const btn=d.previousElementSibling?.querySelector('button'); if(btn)btn.textContent=open?'Close ▴':'Edit ▾'; };
 window.deleteRole = async name => { if(!confirm(`Delete role "${name}"?`))return; try{await deleteAdminRole(name);renderRoles();}catch(e){alert('Delete failed: '+e);} };
 window.resetRolesToDefaults = async () => { if(!confirm('Reset all roles to defaults?'))return; try{await resetAdminRoles();renderRoles();}catch(e){alert('Reset failed: '+e);} };
 window.saveRoleEdit = async (idx, name) => {
@@ -2784,7 +2872,7 @@ async function renderPolicies() {
 
   let roles = [];
   try {
-    const data = await fetch('/api/admin/policies').then(r=>r.json());
+    const data = await fetch('/api/admin/policies?tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
     roles = data.policies || [];
   } catch(e) {}
 
@@ -2879,7 +2967,7 @@ window.changePassword = async function() {
   document.getElementById('userMenu').classList.remove('open');
   const email = (document.getElementById('userMenuEmail').textContent || '').trim();
   if (!email || email === '—') {
-    sgToast('Enter your email on the login page to request a password reset.');
+    showToast('Enter your email on the login page to request a password reset.');
     return;
   }
   // Send password reset via Firebase
@@ -2890,13 +2978,13 @@ window.changePassword = async function() {
       body: JSON.stringify({email: email})
     });
     if (res.ok) {
-      sgToast('Password reset email sent to ' + email);
+      showToast('Password reset email sent to ' + email);
     } else {
       const d = await res.json().catch(()=>({}));
-      sgToast(d.error || 'Failed to send reset email. Use the login page instead.');
+      showToast(d.error || 'Failed to send reset email. Use the login page instead.');
     }
   } catch(_) {
-    sgToast('Failed to send reset email. Use "Forgot password?" on the login page.');
+    showToast('Failed to send reset email. Use "Forgot password?" on the login page.');
   }
 };
 
