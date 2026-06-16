@@ -612,6 +612,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
       <span data-i18n="d.side.roles">Roles</span>
     </a>
+    <a class="side-link" data-view="integrations">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+      <span data-i18n="d.side.integrations">Integrations</span>
+    </a>
 
     <div class="side-cat" data-i18n="d.side.cat.fleet">Fleet</div>
     <a class="side-link" data-view="devices">
@@ -839,7 +843,8 @@ const i18n = {
     'd.side.cat.fleet': 'Fleet', 'd.side.cat.demo': 'DEMO SCENARIOS',
     'd.side.overview': 'Overview', 'd.side.events': 'Events', 'd.side.apps': 'Applications',
     'd.side.rules': 'Rules & policies', 'd.side.users': 'Users & groups',
-    'd.side.roles': 'Roles', 'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
+    'd.side.roles': 'Roles', 'd.side.integrations': 'Integrations',
+    'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
     'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
     'd.side.employees': 'Employees', 'd.side.demo': 'Run scenario',
     'd.side.distill': 'Distill & deploy',
@@ -990,10 +995,54 @@ const i18n = {
     'd.crumb.overview': 'Overview', 'd.crumb.events': 'Events', 'd.crumb.apps': 'Applications',
     'd.crumb.rules': 'Rules & policies', 'd.crumb.users': 'Users & groups', 'd.crumb.roles': 'Roles',
     'd.crumb.compliance': 'Compliance', 'd.crumb.chain': 'Audit chain',
+    'd.crumb.integrations': 'Integrations',
     'd.crumb.devices': 'Fleet Devices', 'd.crumb.activity': 'Fleet Activity',
     'd.crumb.policies': 'Device Config', 'd.crumb.playground': 'Live Demo',
     'd.crumb.employees': 'Employees', 'd.crumb.demo': 'Run scenario',
     'd.crumb.distill': 'Distill & deploy', 'd.crumb.tasks': 'Tasks',
+    // Integrations view
+    'd.int.title': 'Integrations',
+    'd.int.sub': 'Connect your identity, security, and productivity tools to WebCook Gateway.',
+    'd.int.cat.identity': 'Identity & Access',
+    'd.int.cat.siem': 'SIEM & Log Management',
+    'd.int.cat.productivity': 'Productivity & Collaboration',
+    'd.int.status.connected': 'Connected',
+    'd.int.status.available': 'Available',
+    'd.int.btn.configure': 'Configure',
+    'd.int.btn.connect': 'Connect',
+    'd.int.btn.coming': 'Coming soon',
+    'd.int.entra.name': 'Microsoft Entra ID',
+    'd.int.entra.desc': 'SSO via OIDC, directory sync, and conditional access policies. Automatically provision users and groups from your Azure AD tenant.',
+    'd.int.okta.name': 'Okta',
+    'd.int.okta.desc': 'SAML/OIDC single sign-on with Okta Universal Directory. Sync users, groups, and app assignments automatically.',
+    'd.int.gw.name': 'Google Workspace',
+    'd.int.gw.desc': 'OIDC-based SSO with Google Workspace directory. Import users and org units for role assignment.',
+    'd.int.oidc.name': 'Custom OIDC Provider',
+    'd.int.oidc.desc': 'Connect any OpenID Connect-compliant identity provider. Configure issuer URL, client ID, and claim mapping.',
+    'd.int.scim.name': 'SCIM Provisioning',
+    'd.int.scim.desc': 'Automatic user and group provisioning via SCIM 2.0 endpoint. Works with any compliant identity provider.',
+    'd.int.splunk.name': 'Splunk',
+    'd.int.splunk.desc': 'Stream audit logs, policy decisions, and threat events to Splunk via HEC. Pre-built dashboard included.',
+    'd.int.datadog.name': 'Datadog',
+    'd.int.datadog.desc': 'Forward logs and metrics to Datadog. Includes pre-configured facets for verdict, provider, model, and user dimensions.',
+    'd.int.sentinel.name': 'Microsoft Sentinel',
+    'd.int.sentinel.desc': 'Export security events to Microsoft Sentinel for SOAR playbooks and cross-signal correlation.',
+    'd.int.elastic.name': 'Elastic / ELK Stack',
+    'd.int.elastic.desc': 'Ship structured JSON logs to Elasticsearch. Compatible with Logstash, Filebeat, and Elastic Agent.',
+    'd.int.syslog.name': 'Syslog / CEF',
+    'd.int.syslog.desc': 'Forward events via syslog (RFC 5424) or CEF format to any SIEM that accepts syslog input.',
+    'd.int.slack.name': 'Slack',
+    'd.int.slack.desc': 'Real-time alerts for blocked requests, policy violations, and threat detections. Configurable channels per severity.',
+    'd.int.teams.name': 'Microsoft Teams',
+    'd.int.teams.desc': 'Push notifications to Teams channels via webhook. Alert on high-severity events and daily digest summaries.',
+    'd.int.outlook.name': 'Outlook / Exchange',
+    'd.int.outlook.desc': 'Email alerts and scheduled compliance reports delivered to distribution lists or shared mailboxes.',
+    'd.int.gmail.name': 'Gmail / Google Chat',
+    'd.int.gmail.desc': 'Notifications via Google Chat spaces and email alerts to Gmail inboxes for policy events.',
+    'd.int.jira.name': 'Jira',
+    'd.int.jira.desc': 'Automatically create Jira tickets for policy violations, security incidents, or compliance review tasks.',
+    'd.int.webhook.name': 'Custom Webhook',
+    'd.int.webhook.desc': 'Send JSON payloads to any HTTP endpoint. Configure URL, headers, event filters, and retry policy.',
     // Applications view
     'd.apps.title': 'AI Applications', 'd.apps.sub': 'Applications detected from enrolled devices.',
     'd.apps.loading': 'Loading applications…',
@@ -1024,7 +1073,8 @@ const i18n = {
     'd.side.cat.fleet': 'Парк устройств', 'd.side.cat.demo': 'ДЕМО-СЦЕНАРИИ',
     'd.side.overview': 'Обзор', 'd.side.events': 'События', 'd.side.apps': 'Приложения',
     'd.side.rules': 'Правила и политики', 'd.side.users': 'Пользователи',
-    'd.side.roles': 'Роли', 'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
+    'd.side.roles': 'Роли', 'd.side.integrations': 'Интеграции',
+    'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
     'd.side.policies': 'Конфигурация', 'd.side.playground': 'Демо',
     'd.side.employees': 'Сотрудники', 'd.side.demo': 'Запуск сценария',
     'd.side.distill': 'Дистилляция',
@@ -1175,10 +1225,54 @@ const i18n = {
     'd.crumb.overview': 'Обзор', 'd.crumb.events': 'События', 'd.crumb.apps': 'Приложения',
     'd.crumb.rules': 'Правила и политики', 'd.crumb.users': 'Пользователи', 'd.crumb.roles': 'Роли',
     'd.crumb.compliance': 'Соответствие', 'd.crumb.chain': 'Аудит-цепочка',
+    'd.crumb.integrations': 'Интеграции',
     'd.crumb.devices': 'Устройства', 'd.crumb.activity': 'Активность',
     'd.crumb.policies': 'Конфигурация', 'd.crumb.playground': 'Демо',
     'd.crumb.employees': 'Сотрудники', 'd.crumb.demo': 'Запуск сценария',
     'd.crumb.distill': 'Дистилляция', 'd.crumb.tasks': 'Задачи',
+    // Integrations view
+    'd.int.title': 'Интеграции',
+    'd.int.sub': 'Подключите инструменты идентификации, безопасности и продуктивности к WebCook Gateway.',
+    'd.int.cat.identity': 'Идентификация и доступ',
+    'd.int.cat.siem': 'SIEM и управление логами',
+    'd.int.cat.productivity': 'Продуктивность и коммуникации',
+    'd.int.status.connected': 'Подключено',
+    'd.int.status.available': 'Доступно',
+    'd.int.btn.configure': 'Настроить',
+    'd.int.btn.connect': 'Подключить',
+    'd.int.btn.coming': 'Скоро',
+    'd.int.entra.name': 'Microsoft Entra ID',
+    'd.int.entra.desc': 'SSO через OIDC, синхронизация каталога и политики условного доступа. Автоматическое создание пользователей и групп из Azure AD.',
+    'd.int.okta.name': 'Okta',
+    'd.int.okta.desc': 'SAML/OIDC единый вход с Okta Universal Directory. Синхронизация пользователей, групп и назначений приложений.',
+    'd.int.gw.name': 'Google Workspace',
+    'd.int.gw.desc': 'SSO на основе OIDC с каталогом Google Workspace. Импорт пользователей и орг. подразделений.',
+    'd.int.oidc.name': 'Произвольный OIDC-провайдер',
+    'd.int.oidc.desc': 'Подключение любого провайдера идентичности, совместимого с OpenID Connect. Настройка URL, client ID и маппинга клеймов.',
+    'd.int.scim.name': 'SCIM-провизионирование',
+    'd.int.scim.desc': 'Автоматическое создание пользователей и групп через SCIM 2.0. Работает с любым совместимым провайдером.',
+    'd.int.splunk.name': 'Splunk',
+    'd.int.splunk.desc': 'Передача аудит-логов, решений политик и событий угроз в Splunk через HEC. Готовый дашборд в комплекте.',
+    'd.int.datadog.name': 'Datadog',
+    'd.int.datadog.desc': 'Пересылка логов и метрик в Datadog с фасетами по вердикту, провайдеру, модели и пользователю.',
+    'd.int.sentinel.name': 'Microsoft Sentinel',
+    'd.int.sentinel.desc': 'Экспорт событий безопасности в Microsoft Sentinel для SOAR и кросс-сигнальной корреляции.',
+    'd.int.elastic.name': 'Elastic / ELK Stack',
+    'd.int.elastic.desc': 'Отправка структурированных JSON-логов в Elasticsearch. Совместимо с Logstash, Filebeat и Elastic Agent.',
+    'd.int.syslog.name': 'Syslog / CEF',
+    'd.int.syslog.desc': 'Пересылка событий через syslog (RFC 5424) или CEF в любой SIEM с поддержкой syslog.',
+    'd.int.slack.name': 'Slack',
+    'd.int.slack.desc': 'Оповещения в реальном времени о заблокированных запросах и угрозах. Настраиваемые каналы по критичности.',
+    'd.int.teams.name': 'Microsoft Teams',
+    'd.int.teams.desc': 'Уведомления в каналы Teams через webhook. Оповещения о критических событиях и ежедневные сводки.',
+    'd.int.outlook.name': 'Outlook / Exchange',
+    'd.int.outlook.desc': 'Email-оповещения и плановые отчёты комплаенса на списки рассылки или общие почтовые ящики.',
+    'd.int.gmail.name': 'Gmail / Google Chat',
+    'd.int.gmail.desc': 'Уведомления через Google Chat и email-оповещения в Gmail о событиях политик.',
+    'd.int.jira.name': 'Jira',
+    'd.int.jira.desc': 'Автоматическое создание задач Jira при нарушениях политик, инцидентах безопасности или проверках комплаенса.',
+    'd.int.webhook.name': 'Произвольный Webhook',
+    'd.int.webhook.desc': 'Отправка JSON на любой HTTP-эндпоинт. Настройка URL, заголовков, фильтров событий и политики повторов.',
     // Applications view
     'd.apps.title': 'Приложения ИИ', 'd.apps.sub': 'Приложения, обнаруженные на подключённых устройствах.',
     'd.apps.loading': 'Загрузка приложений…',
@@ -1414,7 +1508,7 @@ window.nav = view => {
   currentView = view;
   document.querySelectorAll('.side-link').forEach(el => el.classList.toggle('on', el.dataset.view === view));
   document.getElementById('crumbsTitle').textContent = crumbLabel(view);
-  const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:isRealOrg?renderUsersViewReal:renderUsersView, roles:renderRoles, compliance:renderCompliance, chain:renderChain, devices:renderDevices, activity:renderActivity, policies:renderPolicies, playground:renderPlayground, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
+  const views = { overview:renderOverview, events:renderEventsView, apps:renderAppsView, rules:renderRulesView, users:isRealOrg?renderUsersViewReal:renderUsersView, roles:renderRoles, integrations:renderIntegrations, compliance:renderCompliance, chain:renderChain, devices:renderDevices, activity:renderActivity, policies:renderPolicies, playground:renderPlayground, employees:renderEmployees, demo:renderDemo, distill:renderDistillView, tasks:renderTasks };
   (views[view] || (() => { document.getElementById('content').innerHTML = `<div class="coming-soon"><div class="coming-soon-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></div><h2>Coming soon</h2><p>This feature is under development.</p></div>`; }))();
 };
 
@@ -3058,6 +3152,109 @@ window.fvRunAttack = async () => {
     </div>`;
   } catch(e){res.innerHTML=`<div class="run-result wait" style="margin-top:16px;color:var(--danger-fg);">Error: ${esc(String(e))}</div>`;btn.disabled=false;btn.textContent='Retry';}
 };
+
+// ── Integrations ──────────────────────────────────────────────────────────────
+
+async function renderIntegrations() {
+  const c = document.getElementById('content');
+  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading…</div>';
+
+  // Detect SSO provider from org config
+  let ssoProvider = 'none';
+  try {
+    const appId = localStorage.getItem('wcf-app-id') || '';
+    if (appId) {
+      const r = await fetch('/api/org/auth-method?app_id=' + encodeURIComponent(appId));
+      if (r.ok) { const d = await r.json(); ssoProvider = d.method || 'none'; }
+    }
+  } catch(_) {}
+
+  const isConnected = p => (p === 'entra' && ssoProvider === 'entra') || (p === 'okta' && ssoProvider === 'okta') || (p === 'google' && ssoProvider === 'google') || (p === 'generic' && ssoProvider === 'generic');
+
+  function intCard(key, provider, opts) {
+    const connected = isConnected(provider);
+    const demo = opts?.demo;
+    const statusText = connected ? t('d.int.status.connected') : t('d.int.status.available');
+    const statusColor = connected ? 'var(--success-fg)' : 'var(--text-3)';
+    const statusDot = connected ? '#1D9E75' : 'var(--border-2)';
+    const btnText = connected ? t('d.int.btn.configure') : (demo ? t('d.int.btn.coming') : t('d.int.btn.connect'));
+    const btnStyle = connected ? 'border-color:var(--success-fg);color:var(--success-fg);' : (demo ? 'opacity:.5;cursor:default;' : '');
+    const iconHtml = opts?.icon || '';
+    return `<div style="display:flex;gap:14px;padding:16px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);align-items:flex-start;">
+      <div style="width:40px;height:40px;border-radius:10px;background:${opts?.bg || 'var(--surface-2)'};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${iconHtml}</div>
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+          <span style="font-size:14px;font-weight:500;">${t('d.int.'+key+'.name')}</span>
+          <span style="display:flex;align-items:center;gap:4px;font-size:11px;color:${statusColor};"><span style="width:6px;height:6px;border-radius:50%;background:${statusDot};display:inline-block;"></span>${statusText}</span>
+        </div>
+        <p style="font-size:12px;color:var(--text-2);margin:0 0 10px;line-height:1.5;">${t('d.int.'+key+'.desc')}</p>
+        <button class="btn" style="font-size:11px;padding:4px 12px;${btnStyle}" ${demo && !connected ? 'disabled' : ''}>${btnText}</button>
+      </div>
+    </div>`;
+  }
+
+  // SVG icons for each integration
+  const ic = {
+    entra: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0078d4" stroke-width="2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>',
+    okta: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#007dc1" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>',
+    google: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4285f4" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+    oidc: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+    scim: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    splunk: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#65a637" stroke-width="2" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+    datadog: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#632ca6" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>',
+    sentinel: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0078d4" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4M12 16h.01"/></svg>',
+    elastic: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f0be3c" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+    syslog: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M4 12.5A2.5 2.5 0 0 1 6.5 10H20"/><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20"/></svg>',
+    slack: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e01e5a" stroke-width="2" stroke-linecap="round"><path d="M14.5 10c-.83 0-1.5-.67-1.5-1.5v-5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5z"/><path d="M20.5 10H19V8.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>',
+    teams: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6264a7" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    outlook: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0078d4" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>',
+    gmail: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ea4335" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>',
+    jira: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0052cc" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M2 12h20"/><circle cx="12" cy="12" r="3"/></svg>',
+    webhook: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+  };
+
+  const bgFor = k => ({entra:'rgba(0,120,212,.1)',okta:'rgba(0,125,193,.1)',google:'rgba(66,133,244,.1)',oidc:'rgba(99,102,241,.1)',scim:'rgba(139,92,246,.1)',splunk:'rgba(101,166,55,.1)',datadog:'rgba(99,44,166,.1)',sentinel:'rgba(0,120,212,.1)',elastic:'rgba(240,190,60,.1)',syslog:'rgba(100,116,139,.1)',slack:'rgba(224,30,90,.1)',teams:'rgba(98,100,167,.1)',outlook:'rgba(0,120,212,.1)',gmail:'rgba(234,67,53,.1)',jira:'rgba(0,82,204,.1)',webhook:'rgba(100,116,139,.1)'})[k] || 'var(--surface-2)';
+
+  c.innerHTML = `
+    <div class="page-head">
+      <div><h1>${t('d.int.title')}</h1><p>${t('d.int.sub')}</p></div>
+    </div>
+
+    <div style="margin-bottom:28px;">
+      <div style="font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:12px;">${t('d.int.cat.identity')}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;">
+        ${intCard('entra','entra',{icon:ic.entra,bg:bgFor('entra')})}
+        ${intCard('okta','okta',{icon:ic.okta,bg:bgFor('okta')})}
+        ${intCard('gw','google',{icon:ic.google,bg:bgFor('google')})}
+        ${intCard('oidc','generic',{icon:ic.oidc,bg:bgFor('oidc')})}
+        ${intCard('scim',null,{icon:ic.scim,bg:bgFor('scim'),demo:true})}
+      </div>
+    </div>
+
+    <div style="margin-bottom:28px;">
+      <div style="font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:12px;">${t('d.int.cat.siem')}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;">
+        ${intCard('splunk',null,{icon:ic.splunk,bg:bgFor('splunk'),demo:true})}
+        ${intCard('datadog',null,{icon:ic.datadog,bg:bgFor('datadog'),demo:true})}
+        ${intCard('sentinel',null,{icon:ic.sentinel,bg:bgFor('sentinel'),demo:true})}
+        ${intCard('elastic',null,{icon:ic.elastic,bg:bgFor('elastic'),demo:true})}
+        ${intCard('syslog',null,{icon:ic.syslog,bg:bgFor('syslog'),demo:true})}
+      </div>
+    </div>
+
+    <div style="margin-bottom:28px;">
+      <div style="font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:12px;">${t('d.int.cat.productivity')}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;">
+        ${intCard('slack',null,{icon:ic.slack,bg:bgFor('slack'),demo:true})}
+        ${intCard('teams',null,{icon:ic.teams,bg:bgFor('teams'),demo:true})}
+        ${intCard('outlook',null,{icon:ic.outlook,bg:bgFor('outlook'),demo:true})}
+        ${intCard('gmail',null,{icon:ic.gmail,bg:bgFor('gmail'),demo:true})}
+        ${intCard('jira',null,{icon:ic.jira,bg:bgFor('jira'),demo:true})}
+        ${intCard('webhook',null,{icon:ic.webhook,bg:bgFor('webhook'),demo:true})}
+      </div>
+    </div>
+  `;
+}
 
 // ── Boot ───────────────────────────────────────────────────────────────────────
 
