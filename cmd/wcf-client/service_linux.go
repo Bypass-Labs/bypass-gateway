@@ -86,3 +86,7 @@ func RemoveService() error {
 
 // applyRegistryConfig is a no-op on Linux (no registry).
 func applyRegistryConfig(_ *Config) {}
+
+// RunAsService is Windows-only; on Linux the binary runs in the foreground
+// under systemd, so this is a no-op.
+func RunAsService() bool { return false }

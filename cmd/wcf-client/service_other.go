@@ -16,3 +16,6 @@ func RemoveService() error {
 
 // applyRegistryConfig is a no-op on unsupported platforms.
 func applyRegistryConfig(_ *Config) {}
+
+// RunAsService is not supported on this platform.
+func RunAsService() bool { return false }
