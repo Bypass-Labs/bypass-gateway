@@ -234,6 +234,10 @@
         <input type="text" id="orgId" placeholder="your-org-app-id">
       </div>
       <div id="orgMsg"></div>
+      <div id="orgConnectSection" style="margin-top:8px;">
+        <button class="btn btn-primary btn-lg" id="orgConnectBtn" onclick="doOrgConnect()" style="width:100%;justify-content:center;">Connect to organization</button>
+        <p style="font-size:11px;color:var(--text-3);margin-top:8px;text-align:center;">Verifies this device with your organization's gateway.</p>
+      </div>
       <div id="orgAuthSection" style="display:none;margin-top:16px;">
         <div style="border-top:1px solid var(--border);padding-top:14px;">
           <p style="font-size:13px;color:var(--text-2);margin-bottom:10px;">Organization connected. Now sign in:</p>
@@ -433,6 +437,10 @@ function resetModeState() {
   document.getElementById('selfserveMsg').innerHTML = '';
   document.getElementById('selfserveAuthStatus').innerHTML = '';
   document.getElementById('orgMsg').innerHTML = '';
+  document.getElementById('orgConnectSection').style.display = '';
+  const ocb = document.getElementById('orgConnectBtn');
+  ocb.disabled = false;
+  ocb.textContent = 'Connect to organization';
   document.getElementById('orgAuthSection').style.display = 'none';
   document.getElementById('orgAuthStatus').innerHTML = '';
 }
@@ -500,6 +508,21 @@ async function doSelfserveAuth() {
 }
 
 // ─── Org enrollment + auth ───
+// Triggered by the "Connect to organization" button. Enrolls the device with
+// the gateway; on success either advances (device-based auth) or reveals the
+// browser sign-in fallback.
+async function doOrgConnect() {
+  const btn = document.getElementById('orgConnectBtn');
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Connecting...';
+  const ok = await doOrgEnroll();
+  if (!ok) {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+}
+
 async function doOrgEnroll() {
   const url = document.getElementById('orgUrl').value.trim();
   const id = document.getElementById('orgId').value.trim();
@@ -513,8 +536,21 @@ async function doOrgEnroll() {
     const data = await postJSON('/api/enroll', { tenant_url: url, app_id: id });
     if (data.ok) {
       enrolled = true;
-      msg.innerHTML = '<div class="msg ok">Connected to organization.</div>';
-      document.getElementById('orgAuthSection').style.display = '';
+      document.getElementById('orgConnectSection').style.display = 'none';
+      if (data.authenticated) {
+        // Device-based enrollment already authenticated us — the App ID + device
+        // info IS the credential, so no separate browser sign-in is needed.
+        authenticated = true;
+        const who = data.email ? ' as ' + esc(data.email) : '';
+        msg.innerHTML = '<div class="msg ok">Connected and signed in' + who + '.</div>';
+        document.getElementById('orgAuthSection').style.display = 'none';
+        updateButtons();
+        setTimeout(() => { if (currentStep === 2) goNext(); }, 1200);
+      } else {
+        // Gateway requires an interactive browser sign-in as a second step.
+        msg.innerHTML = '<div class="msg ok">Connected to organization.</div>';
+        document.getElementById('orgAuthSection').style.display = '';
+      }
       return true;
     } else {
       msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Enrollment failed') + '</div>';
@@ -602,6 +638,9 @@ async function checkAuth() {
       }
       onProviderChange();
     }
+    // Pre-fill org fields so a returning user can re-connect without retyping.
+    if (s.tenant_url) document.getElementById('orgUrl').value = s.tenant_url;
+    if (s.app_id) document.getElementById('orgId').value = s.app_id;
     if (s.mode) {
       selectedMode = s.mode;
       if (s.enrolled) enrolled = true;
