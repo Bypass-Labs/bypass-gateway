@@ -960,9 +960,9 @@ function requestRow(e) {
     if (e.model) metaParts.push('<b>Model:</b> ' + esc(e.model));
     if (e.total_tokens) {
       metaParts.push('<b>Tokens:</b> <span class="conv-tokens">' +
-        '<span class="tok-in">' + e.input_tokens.toLocaleString() + ' in</span>' +
-        '<span class="tok-out">' + e.output_tokens.toLocaleString() + ' out</span>' +
-        '<span class="tok-total">' + e.total_tokens.toLocaleString() + ' total</span></span>');
+        '<span class="tok-in">' + (e.input_tokens||0).toLocaleString() + ' in</span>' +
+        '<span class="tok-out">' + (e.output_tokens||0).toLocaleString() + ' out</span>' +
+        '<span class="tok-total">' + (e.total_tokens||0).toLocaleString() + ' total</span></span>');
     }
     if (e.duration_ms) metaParts.push('<b>Duration:</b> ' + (e.duration_ms >= 1000 ? (e.duration_ms / 1000).toFixed(1) + 's' : e.duration_ms + 'ms'));
     if (e.ttfb_ms) metaParts.push('<b>TTFB:</b> ' + e.ttfb_ms + 'ms');

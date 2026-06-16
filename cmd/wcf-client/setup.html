@@ -641,7 +641,11 @@ async function checkAuth() {
     // Pre-fill org fields so a returning user can re-connect without retyping.
     if (s.tenant_url) document.getElementById('orgUrl').value = s.tenant_url;
     if (s.app_id) document.getElementById('orgId').value = s.app_id;
-    if (s.mode) {
+    if (s.mode === 'guest') {
+      // Guest has no account step — land on the final "complete" page.
+      selectedMode = 'guest';
+      currentStep = 3;
+    } else if (s.mode) {
       selectedMode = s.mode;
       if (s.enrolled) enrolled = true;
       currentStep = 2;
