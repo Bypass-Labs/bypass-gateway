@@ -65,8 +65,14 @@ type Proxy struct {
 	providers ProviderTracker
 	timeline  HourlyTimeline
 	started   time.Time
-	enforcer  *PolicyEnforcer // nil when not in org mode
+	enforcer  atomic.Pointer[PolicyEnforcer] // nil when not in org mode; published/read concurrently
 }
+
+// Enforcer returns the active policy enforcer, or nil. Safe for concurrent use.
+func (p *Proxy) Enforcer() *PolicyEnforcer { return p.enforcer.Load() }
+
+// SetEnforcer publishes the policy enforcer for concurrent readers.
+func (p *Proxy) SetEnforcer(e *PolicyEnforcer) { p.enforcer.Store(e) }
 
 // ProxyStats tracks request counters.
 type ProxyStats struct {
@@ -503,7 +509,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		fullURL := "https://" + host + req.URL.RequestURI()
 		qp := parseQueryParams(req.URL.RequestURI())
 
-		var reqBodyStr, model string
+		var reqBodyStr, reqBodyFull, model string
 		var reqBodySize int64
 		if req.Body != nil && req.Method != http.MethodGet {
 			// Handle Expect: 100-continue — the client won't send the body
@@ -519,6 +525,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			}
 			reqBodySize = int64(len(reqBytes))
 			reqBodyStr = truncateStr(string(reqBytes), maxBodyCapture)
+			reqBodyFull = string(reqBytes) // full body for DLP — display uses the truncated copy
 			req.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			req.ContentLength = int64(len(reqBytes))
 			req.TransferEncoding = nil
@@ -528,9 +535,9 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 
 		// --- Enforcement: evaluate policies before forwarding ---
-		if p.enforcer != nil {
+		if enf := p.enforcer.Load(); enf != nil {
 			// Check provider block.
-			if v := p.enforcer.EvaluateProvider(host, provider, model); v != nil {
+			if v := enf.EvaluateProvider(host, provider, model); v != nil {
 				p.stats.Blocked.Add(1)
 				blockedBody, _ := json.Marshal(map[string]string{
 					"error":  v.Reason,
@@ -553,8 +560,8 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				})
 				continue
 			}
-			// Check content DLP.
-			if v := p.enforcer.EvaluateContent(reqBodyStr); v != nil {
+			// Check content DLP against the FULL body (not the truncated capture).
+			if v := enf.EvaluateContent(reqBodyFull); v != nil {
 				p.stats.Blocked.Add(1)
 				blockedBody, _ := json.Marshal(map[string]string{
 					"error":  v.Reason,
@@ -823,7 +830,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	// Capture request headers + body for AI requests.
 	var reqHeaders map[string]string
 	var reqHdrSize, reqBodySize int64
-	var reqBodyStr, model string
+	var reqBodyStr, reqBodyFull, model string
 	var qp map[string]string
 	fullURL := r.URL.String()
 
@@ -839,6 +846,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			reqBodySize = int64(len(reqBytes))
 			reqBodyStr = truncateStr(string(reqBytes), maxBodyCapture)
+			reqBodyFull = string(reqBytes) // full body for DLP — display uses the truncated copy
 			r.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			r.ContentLength = int64(len(reqBytes))
 			r.TransferEncoding = nil
@@ -849,8 +857,8 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// --- Enforcement: evaluate policies before forwarding ---
-	if isAI && p.enforcer != nil {
-		if v := p.enforcer.EvaluateProvider(host, provider, model); v != nil {
+	if enf := p.enforcer.Load(); isAI && enf != nil {
+		if v := enf.EvaluateProvider(host, provider, model); v != nil {
 			p.stats.Blocked.Add(1)
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-WCF-Blocked", "true")
@@ -866,7 +874,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		if v := p.enforcer.EvaluateContent(reqBodyStr); v != nil {
+		if v := enf.EvaluateContent(reqBodyFull); v != nil {
 			p.stats.Blocked.Add(1)
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-WCF-Blocked", "true")
@@ -945,14 +953,15 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	// Build response body string.
 	var respBodyStr string
 	var respBodySize int64
+	var respBodyRaw []byte // decompressed body with SSE framing intact (for token usage)
 	compressedSize := int64(respCapture.Len())
 	if isAI {
-		respBody := decompressBody(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
-		respBodySize = int64(len(respBody))
+		respBodyRaw = decompressBody(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
+		respBodySize = int64(len(respBodyRaw))
 		if isSSE {
-			respBodyStr = reassembleSSE(respBody)
+			respBodyStr = reassembleSSE(respBodyRaw)
 		} else {
-			respBodyStr = truncateStr(string(respBody), maxBodyCapture)
+			respBodyStr = truncateStr(string(respBodyRaw), maxBodyCapture)
 		}
 	}
 
@@ -972,7 +981,8 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		aiResponse = extractAIResponse([]byte(respBodyStr))
 	}
 	isConv := isConversationPath(r.URL.Path) && userPrompt != ""
-	inputTok, outputTok, totalTok := extractTokenUsage([]byte(respBodyStr))
+	// Use the raw body (SSE framing intact); respBodyStr has had "data:" lines stripped.
+	inputTok, outputTok, totalTok := extractTokenUsage(respBodyRaw)
 
 	action := "direct"
 	p.reqLog.Add(RequestEntry{
