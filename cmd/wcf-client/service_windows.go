@@ -37,8 +37,14 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	if wfca, err := LoadOrCreateCA(configDir()); err == nil {
 		ca = wfca
 		if !isCATrusted() {
-			_ = installCATrust(ca.CertPath())
+			if err := installCATrust(ca.CertPath()); err != nil {
+				slog.Warn("service_ca_trust_install_failed", "err", err)
+			}
 		}
+	} else {
+		// Without a CA, HTTPS runs as plain CONNECT passthrough with no
+		// inspection — surface it instead of silently degrading.
+		slog.Error("service_ca_load_failed", "err", err)
 	}
 
 	// Auto-set system proxy.
@@ -71,6 +77,11 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 				proxy.Shutdown(ctx)
 				dash.Shutdown(ctx)
 				cancel()
+				// Restore networking: clear the system proxy if we set it
+				// (mirrors the foreground shutdown path in main.go).
+				if isSystemProxySet(cfg.ProxyAddr) {
+					_ = clearSystemProxy(cfg.ProxyAddr)
+				}
 				return false, 0
 			}
 		case err := <-errCh:
@@ -95,13 +106,26 @@ func InstallService(cfg *Config) error {
 	}
 	defer m.Disconnect()
 
-	// Build service args with baked-in config.
+	// Build service args with baked-in config (match darwin/linux: persist the
+	// full effective config, not just tenant/app, so service restarts honor it).
 	var args []string
+	if cfg.Mode != "" {
+		args = append(args, "--mode", cfg.Mode)
+	}
+	if cfg.GatewayURL != "" {
+		args = append(args, "--gateway-url", cfg.GatewayURL)
+	}
 	if cfg.TenantURL != "" {
 		args = append(args, "--tenant-url", cfg.TenantURL)
 	}
 	if cfg.AppID != "" {
 		args = append(args, "--app-id", cfg.AppID)
+	}
+	if cfg.ProxyAddr != "" {
+		args = append(args, "--listen", cfg.ProxyAddr)
+	}
+	if cfg.DashboardAddr != "" {
+		args = append(args, "--dashboard", cfg.DashboardAddr)
 	}
 
 	s, err := m.CreateService(serviceName, exePath, mgr.Config{
