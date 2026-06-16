@@ -84,7 +84,9 @@ func netGetJoinInfo(username string) (domain, cleanUser string) {
 // dsregStatus runs dsregcmd /status and parses the output for Azure AD
 // join info and the user's UPN.
 func dsregStatus() (entraJoined bool, upn string) {
-	out, err := exec.Command("dsregcmd", "/status").Output()
+	cmd := exec.Command("dsregcmd", "/status")
+	hideConsole(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		slog.Debug("dsregcmd failed", "err", err)
 		return false, ""
