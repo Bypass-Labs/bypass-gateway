@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -35,10 +36,11 @@ type ClientRole struct {
 
 // PolicyEnforcer evaluates requests against the org's role-based policies.
 type PolicyEnforcer struct {
-	mu     sync.RWMutex
-	roles  []ClientRole
-	cfg    *Config
-	stopCh chan struct{}
+	mu       sync.RWMutex
+	roles    []ClientRole
+	cfg      *Config
+	stopCh   chan struct{}
+	stopOnce sync.Once
 }
 
 // NewPolicyEnforcer creates an enforcer that syncs roles from the gateway.
@@ -57,7 +59,7 @@ func (pe *PolicyEnforcer) Start() {
 
 // Stop halts the sync loop.
 func (pe *PolicyEnforcer) Stop() {
-	close(pe.stopCh)
+	pe.stopOnce.Do(func() { close(pe.stopCh) })
 }
 
 // Policies returns the current role list (for the dashboard).
@@ -93,7 +95,12 @@ func (pe *PolicyEnforcer) syncOnce() {
 		username = os.Getenv("USERNAME")
 	}
 	deviceID := hostname + "/" + username
-	url := strings.TrimRight(pe.cfg.TenantURL, "/") + "/api/client/policies?app_id=" + pe.cfg.AppID + "&device_id=" + deviceID
+	// Escape query values — a space in a Windows username or an '&' would
+	// otherwise corrupt the URL and make policy sync silently fail.
+	q := neturl.Values{}
+	q.Set("app_id", pe.cfg.AppID)
+	q.Set("device_id", deviceID)
+	url := strings.TrimRight(pe.cfg.TenantURL, "/") + "/api/client/policies?" + q.Encode()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
@@ -234,7 +241,7 @@ func redactSSN(ssn string) string {
 	if len(digits) < 4 {
 		return "***-**-****"
 	}
-	return "***-**-" + digits[5:]
+	return "***-**-" + digits[len(digits)-4:]
 }
 
 // Credit card: 13-19 digit sequences that pass Luhn.

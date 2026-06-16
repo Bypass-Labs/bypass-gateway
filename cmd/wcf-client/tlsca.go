@@ -95,7 +95,10 @@ func (w *WFCA) generate(certPath, keyPath string) error {
 		return fmt.Errorf("generate ca key: %w", err)
 	}
 
-	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return fmt.Errorf("generate ca serial: %w", err)
+	}
 	template := &x509.Certificate{
 		SerialNumber: serial,
 		Subject: pkix.Name{
@@ -164,14 +167,18 @@ func (w *WFCA) LeafCert(host string) (*tls.Certificate, error) {
 		return nil, err
 	}
 
-	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, err
+	}
 	template := &x509.Certificate{
-		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: host},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		SerialNumber:          serial,
+		Subject:               pkix.Name{CommonName: host},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
 	}
 
 	// Add host as SAN.
@@ -192,6 +199,13 @@ func (w *WFCA) LeafCert(host string) (*tls.Certificate, error) {
 	}
 
 	w.mu.Lock()
+	// Re-check: another goroutine may have minted a cert for this host while
+	// we were generating ours (browsers open many parallel TLS connections to
+	// the same host). Return the existing one so all connections agree.
+	if c, ok := w.cache[host]; ok {
+		w.mu.Unlock()
+		return c, nil
+	}
 	w.cache[host] = tlsCert
 	w.mu.Unlock()
 
