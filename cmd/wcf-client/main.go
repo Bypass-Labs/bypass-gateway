@@ -46,6 +46,12 @@ func main() {
 
 	slog.Info("wcf_client_starting", "version", version, "pid", os.Getpid())
 
+	// If launched by the Windows Service Control Manager, run under the
+	// service control loop and return when it stops. No-op on other platforms.
+	if RunAsService() {
+		return
+	}
+
 	// Load config from disk.
 	cfg, err := LoadConfig()
 	if err != nil {
@@ -185,6 +191,11 @@ func main() {
 	// Check if either component failed immediately.
 	select {
 	case err := <-errCh:
+		// We may have already pointed the system proxy at ourselves above;
+		// undo that so a failed start doesn't break the user's networking.
+		if isSystemProxySet(cfg.ProxyAddr) {
+			_ = clearSystemProxy(cfg.ProxyAddr)
+		}
 		msg := fmt.Sprintf("WCF Client failed to start:\n\n%s\n\nCheck if port %s or %s is already in use.\nLog file: %s",
 			err.Error(), cfg.ProxyAddr, cfg.DashboardAddr, logFilePath())
 		slog.Error("startup_failed", "err", err)
@@ -233,6 +244,16 @@ func main() {
 	defer shutCancel()
 	proxy.Shutdown(shutCtx)
 	dash.Shutdown(shutCtx)
+
+	// Restore the user's networking: clear the system proxy if we set it.
+	// Leaving it pointed at a now-dead localhost proxy would break all apps.
+	if isSystemProxySet(cfg.ProxyAddr) {
+		if err := clearSystemProxy(cfg.ProxyAddr); err != nil {
+			slog.Warn("system_proxy_clear_failed", "err", err)
+		} else {
+			slog.Info("system_proxy_cleared")
+		}
+	}
 }
 
 // anotherInstanceRunning reports whether a WCF Client is already serving on

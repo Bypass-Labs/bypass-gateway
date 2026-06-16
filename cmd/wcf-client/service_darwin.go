@@ -108,3 +108,7 @@ func RemoveService() error {
 
 // applyRegistryConfig is a no-op on macOS (no registry).
 func applyRegistryConfig(_ *Config) {}
+
+// RunAsService is Windows-only; on macOS the binary runs in the foreground
+// under launchd, so this is a no-op.
+func RunAsService() bool { return false }
