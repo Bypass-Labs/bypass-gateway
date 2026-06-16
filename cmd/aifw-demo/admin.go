@@ -502,6 +502,55 @@ func (s *demoServer) handleAdminCatalog(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, 200, buildCatalogDTO(s.rt.cat))
 }
 
+// GET/PUT /api/admin/enforcement-mode?tenant_id=... — get or set the enforcement mode for all tenant roles.
+func (s *demoServer) handleAdminEnforcementMode(w http.ResponseWriter, r *http.Request) {
+	tenantID := r.URL.Query().Get("tenant_id")
+	if tenantID == "" {
+		tenantID = "meridian"
+	}
+	rm := s.rt.roleMgr
+
+	if r.Method == http.MethodGet {
+		rm.mu.RLock()
+		roles := rm.getRolesForTenant(tenantID)
+		mode := "monitor"
+		for _, rl := range roles {
+			if string(rl.Perms.Mode) == "block" {
+				mode = "block"
+				break
+			}
+		}
+		rm.mu.RUnlock()
+		writeJSON(w, 200, map[string]string{"mode": mode})
+		return
+	}
+
+	if r.Method == http.MethodPut {
+		var req struct {
+			Mode string `json:"mode"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "bad json", 400)
+			return
+		}
+		if req.Mode != "monitor" && req.Mode != "block" {
+			http.Error(w, "mode must be monitor or block", 400)
+			return
+		}
+		rm.mu.Lock()
+		roles := rm.getRolesForTenant(tenantID)
+		for i := range roles {
+			roles[i].Perms.Mode = tenant.Mode(req.Mode)
+		}
+		rm.setRolesForTenant(tenantID, roles)
+		rm.mu.Unlock()
+		writeJSON(w, 200, map[string]string{"status": "ok", "mode": req.Mode})
+		return
+	}
+
+	http.Error(w, "method not allowed", 405)
+}
+
 // GET /api/admin/managed-rules — returns the built-in detection rules for the rules dashboard.
 func (s *demoServer) handleAdminManagedRules(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
