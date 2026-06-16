@@ -54,20 +54,20 @@ func isCATrusted() bool {
 	return cmd2.Run() == nil
 }
 
-// removeCATrust removes the WCF CA from keychains.
+// removeCATrust removes the WCF CA from keychains. installCATrust may have
+// placed it in EITHER the System or the login keychain (and both can end up
+// populated over the app's lifetime), so delete from both independently rather
+// than stopping at the first success — otherwise isCATrusted would still report
+// trusted via the remaining copy.
 func removeCATrust() error {
-	// Try system keychain.
-	cmd := exec.Command("security", "delete-certificate",
-		"-c", "WebCook Firewall CA",
-		"/Library/Keychains/System.keychain")
-	if err := cmd.Run(); err != nil {
-		// Try login keychain.
-		cmd2 := exec.Command("security", "delete-certificate",
-			"-c", "WebCook Firewall CA",
-			userLoginKeychain())
-		if err2 := cmd2.Run(); err2 != nil {
-			return fmt.Errorf("delete-certificate: %w", err2)
+	keychains := []string{"/Library/Keychains/System.keychain", userLoginKeychain()}
+	for _, kc := range keychains {
+		// Repeat until no more matches: delete-certificate removes one cert per call.
+		for exec.Command("security", "delete-certificate", "-c", "WebCook Firewall CA", kc).Run() == nil {
 		}
+	}
+	if isCATrusted() {
+		return fmt.Errorf("delete-certificate: WCF CA still present after removal")
 	}
 	slog.Info("ca_trust_removed")
 	return nil
