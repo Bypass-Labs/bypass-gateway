@@ -285,7 +285,8 @@ func redactCard(card string) string {
 
 // API keys: common patterns.
 var apiKeyPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`sk-[a-zA-Z0-9]{20,}`),                     // OpenAI / Anthropic
+	regexp.MustCompile(`sk-ant-[a-zA-Z0-9_-]{20,}`),               // Anthropic (sk-ant-...; dashes/underscores)
+	regexp.MustCompile(`sk-[a-zA-Z0-9]{20,}`),                     // OpenAI (classic sk-...)
 	regexp.MustCompile(`AKIA[0-9A-Z]{16}`),                        // AWS access key
 	regexp.MustCompile(`ghp_[a-zA-Z0-9]{36}`),                     // GitHub PAT
 	regexp.MustCompile(`gho_[a-zA-Z0-9]{36}`),                     // GitHub OAuth
