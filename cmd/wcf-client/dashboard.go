@@ -438,11 +438,13 @@ func (d *Dashboard) handleFirebaseConfig(w http.ResponseWriter, r *http.Request)
 		// Try fetching from gateway.
 		client := &http.Client{Timeout: 5 * time.Second}
 		resp, err := client.Get(gw + "/api/auth/config")
-		if err == nil && resp.StatusCode == 200 {
+		if err == nil {
 			defer resp.Body.Close()
-			w.Header().Set("Content-Type", "application/json")
-			io.Copy(w, resp.Body)
-			return
+			if resp.StatusCode == 200 {
+				w.Header().Set("Content-Type", "application/json")
+				io.Copy(w, resp.Body)
+				return
+			}
 		}
 	}
 	// Serve empty — wizard will show an error if no config available.
