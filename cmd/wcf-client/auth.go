@@ -195,7 +195,9 @@ func RefreshAuth(cfg *Config) error {
 func openBrowser(url string) error {
 	switch runtime.GOOS {
 	case "windows":
-		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+		cmd := exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		hideConsole(cmd)
+		return cmd.Start()
 	case "darwin":
 		return exec.Command("open", url).Start()
 	default:
