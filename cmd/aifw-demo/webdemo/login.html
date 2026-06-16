@@ -410,6 +410,7 @@ window.toggleMode = function() {
   const lang = getLang();
   const t = i18n[lang] || i18n.en;
   document.getElementById('loginTitle').innerHTML = isSignUp ? (t['login.title_signup'] || 'Create your account') : (t['login.title'] || 'Sign in to your account');
+  document.getElementById('loginSubtitle').innerHTML = isSignUp ? (t['login.subtitle_signup'] || '30-day free trial — no credit card required') : (t['login.subtitle'] || 'Secure your AI workloads with WebCook Gateway');
   document.getElementById('btnSubmitText').innerHTML = isSignUp ? (t['login.signup'] || 'Create account') : (t['login.signin'] || 'Sign in');
   document.getElementById('loginToggle').innerHTML = isSignUp
     ? `<span>${t['login.have_account'] || 'Already have an account?'}</span> <a onclick="toggleMode()">${t['login.signin_link'] || 'Sign in'}</a>`
@@ -425,6 +426,7 @@ const i18n = {
     'login.title': 'Sign in to your account',
     'login.title_signup': 'Create your account',
     'login.subtitle': 'Secure your AI workloads with WebCook Gateway',
+    'login.subtitle_signup': '30-day free trial — no credit card required',
     'login.google': 'Continue with Google',
     'login.or': 'or',
     'login.email': 'Email',
@@ -448,6 +450,7 @@ const i18n = {
     'login.title': 'Войти в аккаунт',
     'login.title_signup': 'Создать аккаунт',
     'login.subtitle': 'Защитите ИИ-нагрузки с WebCook Gateway',
+    'login.subtitle_signup': '30 дней бесплатно — без банковской карты',
     'login.google': 'Войти через Google',
     'login.or': 'или',
     'login.email': 'Email',
@@ -492,6 +495,11 @@ function applyI18n() {
   });
 }
 applyI18n();
+
+// Auto-open sign-up mode if ?signup=1
+if (new URLSearchParams(location.search).get('signup') === '1' && !isSignUp) {
+  toggleMode();
+}
 
 // If already authenticated, redirect immediately
 if (localStorage.getItem('wcf-auth-token')) {
