@@ -1292,7 +1292,47 @@ const recommendedPolicies = [
 ];
 
 // Default system policy Rego
-const defaultPolicyRego = `package wcf.policies.default\n\nimport future.keywords.if\nimport future.keywords.in\n\n# Catch-all: every user, every request, every enabled rule.\n# Mode is taken from the global enforcement setting.\n\ndeny[msg] {\n  rule := input.matched_rules[_]\n  rule.enabled\n  msg := sprintf("rule %s matched", [rule.id])\n}\n\n# Always log, regardless of mode\nlog := true`;
+function buildDefaultPolicyRego() {
+  const mode = state.enforcementMode || 'monitor';
+  const enabled = (state.rules || []).filter(r => r.enabled);
+  const modeLabel = mode === 'blocklist' ? 'block' : mode === 'allowlist' ? 'allow-only' : 'monitor';
+  const ruleList = enabled.length
+    ? enabled.map(r => `#   - ${r.name}`).join('\n')
+    : '#   (none configured yet)';
+  const ruleIds = enabled.length
+    ? enabled.map(r => `"${r.id}"`).join(', ')
+    : '';
+
+  return `package wcf.policies.default
+
+import future.keywords.if
+import future.keywords.in
+
+# Default policy — applies to ALL users in your organization.
+# Enforcement: ${modeLabel}
+# Enabled detection rules (${enabled.length}):
+${ruleList}
+
+# Mode determines what happens when a rule fires.
+default mode := "${modeLabel}"
+${ruleIds ? `
+# Active rules — deny when any enabled rule matches.
+active_rules := {${ruleIds}}
+
+deny[msg] {
+  rule := input.matched_rules[_]
+  active_rules[rule.id]
+  msg := sprintf("${modeLabel}: %s detected", [rule.id])
+}` : `
+# No rules enabled yet — add detection rules in the Security step.
+deny[msg] {
+  false
+  msg := "no rules active"
+}`}
+
+# All requests are logged regardless of mode.
+log := true`;
+}
 
 const state = {
   accountType: 'single', // 'single' | 'org'
@@ -2452,17 +2492,22 @@ async function applyRulesToRoles() {
 }
 
 function highlightRego(code) {
-  return escHtml(code)
-    .replace(/\b(package|import|default|allow|deny|input|data|true|false|not|if|else|with|every|some|in)\b/g, '<span class="kw">$1</span>')
-    .replace(/"([^"]*)"/g, '<span class="str">"$1"</span>')
-    .replace(/(#[^\n]*)/g, '<span class="cm">$1</span>');
+  // Escape &, <, > but NOT " — quotes are safe in innerHTML and needed for string matching
+  let s = String(code).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  // Order matters: comments first, then strings, then keywords last
+  // (so the keyword regex never sees class="kw" from its own output)
+  s = s.replace(/(#[^\n]*)/g, '<span class="cm">$1</span>');
+  s = s.replace(/"([^"]*)"/g, '<span class="str">"$1"</span>');
+  s = s.replace(/\b(package|import|default|allow|deny|input|data|true|false|not|if|else|with|every|some|in)\b/g, '<span class="kw">$1</span>');
+  return s;
 }
 
 function highlightJSON(code) {
-  return escHtml(code)
-    .replace(/"([^"]+)":/g, '<span class="jk">"$1"</span>:')
-    .replace(/: "([^"]*)"/g, ': <span class="jv">"$1"</span>')
-    .replace(/: (\d+)/g, ': <span class="jn">$1</span>');
+  let s = String(code).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  s = s.replace(/"([^"]+)":/g, '<span class="jk">"$1"</span>:');
+  s = s.replace(/: "([^"]*)"/g, ': <span class="jv">"$1"</span>');
+  s = s.replace(/: (\d+)/g, ': <span class="jn">$1</span>');
+  return s;
 }
 
 // ── Step: Policies (org accounts only) ───────────────────────────────────────
@@ -2618,7 +2663,7 @@ async function loadOPAViewer() {
     `;
   } catch(_) {
     // Show local policies as Rego
-    const allRego = [defaultPolicyRego, ...state.policies.map(p => p.rego)].join('\n\n');
+    const allRego = [buildDefaultPolicyRego(), ...state.policies.map(p => p.rego)].join('\n\n');
     el.innerHTML = `<div class="ob-rego">${highlightRego(allRego)}</div>`;
   }
 }
@@ -2652,7 +2697,7 @@ window.viewDefaultPolicy = () => {
     </div>
     <div class="ob-ds">
       <h4>${t('pol.drawer.rego')}</h4>
-      <div class="ob-rego-display">${highlightRego(defaultPolicyRego)}</div>
+      <div class="ob-rego-display">${highlightRego(buildDefaultPolicyRego())}</div>
     </div>
   `;
   document.getElementById('obDrawerFoot').innerHTML = `
