@@ -204,6 +204,11 @@ export async function getAdminCatalog() {
   return res.json();
 }
 
+export async function getManagedRules() {
+  const res = await apiFetch('/api/admin/managed-rules');
+  return res.json();
+}
+
 export async function getOPAPolicy() {
   const res = await apiFetch('/api/admin/opa-policy');
   return res.json();

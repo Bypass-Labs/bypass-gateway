@@ -6,10 +6,18 @@ import type { DetectionVerdict, Rule, Redaction } from '../shared/types.js';
 let compiledRules: { rule: Rule; re: RegExp }[] = [];
 
 export function loadRules(rules: Rule[]): void {
-  compiledRules = rules.map(rule => ({
-    rule,
-    re: new RegExp(rule.pattern, 'gi'),
-  }));
+  compiledRules = [];
+  for (const rule of rules) {
+    // Strip (?i) inline flag — JS doesn't support it; the 'i' flag covers it.
+    const pattern = rule.pattern.replace(/\(\?[imsx]+\)/g, '');
+    // Use 'u' flag when pattern uses Unicode property escapes (\p{...}).
+    const flags = pattern.includes('\\p{') ? 'giu' : 'gi';
+    try {
+      compiledRules.push({ rule, re: new RegExp(pattern, flags) });
+    } catch (_) {
+      // Skip rules with syntax JS can't handle (e.g. RE2-only features).
+    }
+  }
 }
 
 function normalize(text: string, lowercase: boolean): string {

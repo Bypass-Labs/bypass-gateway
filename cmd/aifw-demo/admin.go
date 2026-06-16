@@ -26,6 +26,8 @@ import (
 	"sync"
 
 	"github.com/aifw/aifw/internal/catalog"
+	"github.com/aifw/aifw/internal/detection/rules"
+	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/tenant"
 )
@@ -498,6 +500,45 @@ func (s *demoServer) handleAdminCatalog(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, 200, buildCatalogDTO(s.rt.cat))
+}
+
+// GET /api/admin/managed-rules — returns the built-in detection rules for the rules dashboard.
+func (s *demoServer) handleAdminManagedRules(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	rs := builtin.MustLoad()
+	type ruleDTO struct {
+		ID       string `json:"id"`
+		Category string `json:"category"`
+		Severity string `json:"severity"`
+		Pattern  string `json:"pattern"`
+	}
+	sevName := func(s rules.Severity) string {
+		switch s {
+		case rules.SevLow:
+			return "low"
+		case rules.SevMedium:
+			return "med"
+		case rules.SevHigh:
+			return "high"
+		case rules.SevCritical:
+			return "critical"
+		default:
+			return "med"
+		}
+	}
+	out := make([]ruleDTO, len(rs.Rules))
+	for i, r := range rs.Rules {
+		out[i] = ruleDTO{
+			ID:       r.ID,
+			Category: string(r.Category),
+			Severity: sevName(r.Severity),
+			Pattern:  r.Pattern,
+		}
+	}
+	writeJSON(w, 200, out)
 }
 
 func (s *demoServer) handleAdminOPAPolicy(w http.ResponseWriter, r *http.Request) {
