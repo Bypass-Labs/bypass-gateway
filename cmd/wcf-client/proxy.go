@@ -775,9 +775,21 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 		return
 	}
 
-	w.WriteHeader(http.StatusOK)
-	client, _, err := hj.Hijack()
+	// Hijack BEFORE writing the response so Go doesn't inject extra headers
+	// (Date, Content-Length) into the CONNECT reply — some clients misread
+	// those as body and corrupt the tunnel. Mirrors handleConnectMITM.
+	client, bufrw, err := hj.Hijack()
 	if err != nil {
+		dest.Close()
+		return
+	}
+	if _, err := bufrw.WriteString("HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
+		client.Close()
+		dest.Close()
+		return
+	}
+	if err := bufrw.Flush(); err != nil {
+		client.Close()
 		dest.Close()
 		return
 	}
@@ -1060,15 +1072,21 @@ type limitWriter struct {
 }
 
 func (lw *limitWriter) Write(p []byte) (int, error) {
+	total := len(p)
 	if lw.n <= 0 {
-		return len(p), nil // discard
+		return total, nil // discard
 	}
 	if len(p) > lw.n {
 		p = p[:lw.n]
 	}
 	n, err := lw.w.Write(p)
 	lw.n -= n
-	return n, err
+	if err != nil {
+		return n, err
+	}
+	// Report the full input length: overflow is intentionally discarded, and
+	// io.Writer requires n == len(p) on success (else callers see ErrShortWrite).
+	return total, nil
 }
 
 // extractModel pulls the "model" field from a JSON request body.
