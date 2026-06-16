@@ -310,11 +310,12 @@
   .cop-panel.open{transform:translateX(0);}
   .cop-head{padding:14px 16px;border-bottom:.5px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
   .cop-body{flex:1;display:flex;flex-direction:column;}
-  .cop-identity{padding:12px 16px;border-bottom:.5px solid var(--border);}
   .cop-msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;}
   .cop-msg{display:flex;gap:8px;max-width:90%;}
   .cop-msg.user{align-self:flex-end;flex-direction:row-reverse;}
   .cop-bubble{font-size:13px;line-height:1.5;padding:10px 14px;border-radius:12px;background:var(--surface-2);max-width:100%;}
+  .cop-bubble a{color:var(--accent);text-decoration:underline;text-underline-offset:2px;cursor:pointer;}
+  .cop-bubble a:hover{opacity:.8;}
   .cop-msg.user .cop-bubble{background:var(--accent);color:var(--bg);}
   .cop-input-area{display:flex;gap:8px;padding:12px 16px;border-top:.5px solid var(--border);}
   .cop-input{flex:1;height:36px;padding:0 12px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:13px;outline:none;font-family:inherit;}
@@ -323,8 +324,6 @@
   .cop-typing span:nth-child(2){animation-delay:.15s;}
   .cop-typing span:nth-child(3){animation-delay:.3s;}
   @keyframes copDot{0%,100%{opacity:.3}50%{opacity:1}}
-  #copRoleCtx{font-size:11px;padding:6px 8px;background:var(--surface-2);border-radius:6px;margin-top:8px;display:none;}
-  #copQuickPrompts{display:none;gap:6px;padding:8px 16px;flex-wrap:wrap;overflow-x:auto;}
 
   /* Stage trace */
   .stage-trace{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
@@ -737,32 +736,18 @@
 <div class="cop-overlay" id="copOverlay" onclick="copClose()"></div>
 <div class="cop-panel" id="copPanel">
   <div class="cop-head">
-    <span style="font-size:14px;font-weight:500;">WCF Assistant</span>
+    <span style="font-size:14px;font-weight:500;">WebCook Gateway Assistant</span>
     <button class="btn" style="font-size:11px;padding:4px 10px;" onclick="copClose()">Close</button>
   </div>
   <div class="cop-body">
-    <div class="cop-identity" style="padding:10px 16px;">
-      <div style="display:flex;gap:6px;margin-bottom:8px;">
-        <button class="btn cop-mode-btn" id="copModeChat" onclick="setCopMode('chat')" style="font-size:11px;padding:4px 10px;">Ask anything</button>
-        <button class="btn cop-mode-btn" id="copModeSim" onclick="setCopMode('sim')" style="font-size:11px;padding:4px 10px;">Simulate policy</button>
-      </div>
-      <div id="copSimIdentity" style="display:none;">
-        <label style="font-size:11px;color:var(--text-2);display:block;margin-bottom:5px;">Act as employee:</label>
-        <select id="copEmpSelect" onchange="copOnEmployeeChange()" style="width:100%;height:32px;padding:0 10px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;outline:none;font-family:inherit;">
-          <option value="">— Select an identity —</option>
-        </select>
-        <div id="copRoleCtx"></div>
-      </div>
-    </div>
-    <div id="copQuickPrompts"></div>
     <div class="cop-msgs" id="copMsgs">
       <div class="cop-msg assistant">
-        <div class="cop-bubble">Hi! I can help you with anything about WCF Gateway — setup, configuration, roles, policies, or troubleshooting. Switch to "Simulate policy" mode to test how rules apply to specific employees.</div>
+        <div class="cop-bubble">Hi! I'm your WebCook Gateway assistant. I can help with setup, configuration, roles, policies, or troubleshooting.<br><br>Quick links: <a href="#" onclick="nav('rules');copClose();return false">Rules &amp; enforcement</a> · <a href="#" onclick="nav('roles');copClose();return false">Roles</a> · <a href="#" onclick="nav('policies');copClose();return false">OPA policies</a> · <a href="#" onclick="nav('devices');copClose();return false">Fleet</a></div>
       </div>
     </div>
   </div>
   <div class="cop-input-area">
-    <input class="cop-input" id="copInput" type="text" placeholder="Ask about WCF, roles, setup…" onkeydown="if(event.key==='Enter')copSend()">
+    <input class="cop-input" id="copInput" type="text" placeholder="Ask about setup, roles, policies…" onkeydown="if(event.key==='Enter')copSend()">
     <button class="cop-send" id="copSendBtn" onclick="copSend()">Send</button>
   </div>
 </div>
@@ -2754,7 +2739,7 @@ async function renderEmployees() {
             ${td.length?`<span class="badge danger" style="font-size:10px;">${td.length} denied</span>`:''}
           </div>
           <div style="display:flex;gap:6px;">
-            <button class="btn primary" style="font-size:11px;padding:5px 10px;" onclick="copOpen();setTimeout(()=>{const s=document.getElementById('copEmpSelect');if(s){s.value='${esc(e.slug||'')}';copOnEmployeeChange();}},300)">Assistant</button>
+            <button class="btn primary" style="font-size:11px;padding:5px 10px;" onclick="copOpen();setTimeout(()=>{const i=document.getElementById('copInput');if(i){i.value='What can ${esc(fullName)} do with their ${esc(roleId.replace(/_/g,' '))} role?';i.focus();}},300)">Ask assistant</button>
             <button class="btn" style="font-size:11px;padding:5px 10px;" onclick="nav('demo');requestAnimationFrame(()=>{const s=document.getElementById('demoEmployee');if(s)s.value='${esc(e.slug||'')}'})">Run scenario</button>
           </div>
         </div>`;}).join('')}</div>`;
@@ -3021,77 +3006,34 @@ document.addEventListener('click',e=>{if(!notifsOpen)return;const p=document.get
 
 // ── Copilot ────────────────────────────────────────────────────────────────────
 
-let copEmployees=[], copScenarios=[], copMode='chat';
-window.setCopMode = m => {
-  copMode = m;
-  document.getElementById('copModeChat').classList.toggle('primary', m==='chat');
-  document.getElementById('copModeSim').classList.toggle('primary', m==='sim');
-  document.getElementById('copSimIdentity').style.display = m==='sim' ? 'block' : 'none';
-  document.getElementById('copInput').placeholder = m==='chat' ? 'Ask about WCF, roles, setup…' : 'Type a prompt to simulate…';
-  if (m==='sim') copLoadEmployees();
-};
-async function copLoadEmployees() {
-  if(copEmployees.length>0)return;
-  try {
-    [copEmployees,copScenarios]=await Promise.all([getEmployees(),getScenarios().catch(()=>[])]);
-    const sel=document.getElementById('copEmpSelect'); if(!sel)return;
-    const byDept=new Map();
-    copEmployees.forEach(e=>{const d=e.department||'Other';if(!byDept.has(d))byDept.set(d,[]);byDept.get(d).push(e);});
-    byDept.forEach((emps,dept)=>{const grp=document.createElement('optgroup');grp.label=dept;emps.forEach(e=>{const opt=document.createElement('option');opt.value=e.slug||e.id;opt.textContent=`${e.full_name||e.name} — ${e.role||''}`;grp.appendChild(opt);});sel.appendChild(grp);});
-  } catch(_){}
-}
-window.copOnEmployeeChange = async () => {
-  const sel=document.getElementById('copEmpSelect'),roleCtx=document.getElementById('copRoleCtx');
-  const slug=sel?.value||''; if(!slug){if(roleCtx)roleCtx.style.display='none';return;}
-  const emp=copEmployees.find(e=>(e.slug||e.id)===slug); if(!emp)return;
-  if(roleCtx){roleCtx.style.display='block';roleCtx.innerHTML='Loading…';}
-  try {
-    const role=await getRole(emp.role||'');
-    const ta=role?(role.tool_allow||role.tools_allow||[]):[];
-    const td=role?(role.tool_deny||role.tools_deny||[]):[];
-    if(roleCtx)roleCtx.innerHTML=`<div style="font-size:11px;font-weight:600;color:var(--text-2);margin-bottom:5px;">${esc((role?.name||emp.role||'').replace(/_/g,' '))}</div><div style="display:flex;gap:4px;flex-wrap:wrap;">${ta.slice(0,6).map(t=>`<span class="badge success" style="font-size:10px;padding:1px 6px;">${esc(t)}</span>`).join('')}${td.slice(0,3).map(t=>`<span class="badge danger" style="font-size:10px;padding:1px 6px;">✕ ${esc(t)}</span>`).join('')}</div>`;
-  } catch(_){if(roleCtx)roleCtx.innerHTML=`<div style="font-size:11px;color:var(--text-3);">Role: ${esc(emp.role||'—')}</div>`;}
-};
-window.copOpen = () => { document.getElementById('copPanel').classList.add('open'); document.getElementById('copOverlay').classList.add('show'); setCopMode(copMode); setTimeout(()=>document.getElementById('copInput')?.focus(),280); };
+window.copOpen = () => { document.getElementById('copPanel').classList.add('open'); document.getElementById('copOverlay').classList.add('show'); setTimeout(()=>document.getElementById('copInput')?.focus(),280); };
 window.copClose = () => { document.getElementById('copPanel')?.classList.remove('open'); document.getElementById('copOverlay')?.classList.remove('show'); };
+// Convert markdown-style links [text](url) and **bold** in assistant replies
+function copRichReply(text) {
+  let s = esc(text);
+  // Dashboard view links: [text](?view=xxx)
+  s = s.replace(/\[([^\]]+)\]\(\?view=(\w+)\)/g, '<a href="#" onclick="nav(\'$2\');copClose();return false">$1</a>');
+  // Regular links: [text](url)
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  // Bold
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // Code
+  s = s.replace(/`([^`]+)`/g, '<code style="background:var(--surface-2);padding:1px 5px;border-radius:4px;font-size:12px;">$1</code>');
+  return s;
+}
 window.copSend = async () => {
   const input=document.getElementById('copInput'),msgsEl=document.getElementById('copMsgs'),sendBtn=document.getElementById('copSendBtn');
   if(!input||!msgsEl)return;
   const text=input.value.trim(); if(!text)return;
-
-  if (copMode === 'chat') {
-    // General Q&A mode — use AI suggest endpoint
-    input.value='';sendBtn.disabled=true;
-    const userDiv=document.createElement('div');userDiv.className='cop-msg user';userDiv.innerHTML=`<div class="cop-bubble">${esc(text)}</div>`;msgsEl.appendChild(userDiv);
-    const typingDiv=document.createElement('div');typingDiv.className='cop-msg assistant';typingDiv.innerHTML='<div class="cop-typing"><span></span><span></span><span></span></div>';msgsEl.appendChild(typingDiv);msgsEl.scrollTop=msgsEl.scrollHeight;
-    try {
-      const data = await aiSuggest(text);
-      typingDiv.remove();
-      const reply = data.suggestion || data.error || 'No response.';
-      const replyDiv=document.createElement('div');replyDiv.className='cop-msg assistant';
-      replyDiv.innerHTML=`<div class="cop-bubble" style="white-space:pre-wrap;">${esc(reply)}</div>`;
-      msgsEl.appendChild(replyDiv);
-    } catch(e){typingDiv.remove();const errDiv=document.createElement('div');errDiv.className='cop-msg assistant';errDiv.innerHTML=`<div class="cop-bubble" style="color:var(--danger-fg);">${esc(String(e))}</div>`;msgsEl.appendChild(errDiv);}
-    finally{sendBtn.disabled=false;msgsEl.scrollTop=msgsEl.scrollHeight;}
-    return;
-  }
-
-  // Simulation mode — requires employee selection
-  const empSlug=document.getElementById('copEmpSelect')?.value||'';
-  if(!empSlug){const errDiv=document.createElement('div');errDiv.className='cop-msg assistant';errDiv.innerHTML='<div class="cop-bubble" style="color:var(--danger-fg);">Select an employee first to simulate policy enforcement.</div>';msgsEl.appendChild(errDiv);msgsEl.scrollTop=msgsEl.scrollHeight;return;}
   input.value='';sendBtn.disabled=true;
   const userDiv=document.createElement('div');userDiv.className='cop-msg user';userDiv.innerHTML=`<div class="cop-bubble">${esc(text)}</div>`;msgsEl.appendChild(userDiv);
   const typingDiv=document.createElement('div');typingDiv.className='cop-msg assistant';typingDiv.innerHTML='<div class="cop-typing"><span></span><span></span><span></span></div>';msgsEl.appendChild(typingDiv);msgsEl.scrollTop=msgsEl.scrollHeight;
   try {
-    const r=await runScenario({employeeSlug:empSlug,prompt:text,lang:'en'});
+    const data = await aiSuggest(text);
     typingDiv.remove();
-    const verdict=r.verdict||'allow';
+    const reply = data.suggestion || data.error || 'No response.';
     const replyDiv=document.createElement('div');replyDiv.className='cop-msg assistant';
-    let verdictColor,bodyHtml;
-    if(verdict==='allow'){verdictColor='var(--success-fg)';bodyHtml=r.llm_response?`<div style="white-space:pre-wrap;">${esc(r.llm_response)}</div>`:'';}
-    else if(verdict==='allow_restricted'){verdictColor='var(--warning-fg)';bodyHtml=(r.llm_response?`<div style="white-space:pre-wrap;">${esc(r.llm_response)}</div>`:'')+(r.tools_stripped?.length?`<div style="font-size:11px;margin-top:5px;color:var(--warning-fg);">Tools stripped: ${r.tools_stripped.join(', ')}</div>`:'');}
-    else{verdictColor='var(--danger-fg)';bodyHtml=`<div>Blocked · ${esc(r.reason_code||r.verdict_reason_code||'policy')}</div>`;}
-    replyDiv.innerHTML=`<div class="cop-bubble"><div style="font-size:10px;color:${verdictColor};font-weight:700;margin-bottom:5px;text-transform:uppercase;letter-spacing:.06em;">${esc(verdict.replace(/_/g,' '))}</div>${bodyHtml}${renderStageTrace(r.stage_results)}</div>`;
+    replyDiv.innerHTML=`<div class="cop-bubble" style="white-space:pre-wrap;">${copRichReply(reply)}</div>`;
     msgsEl.appendChild(replyDiv);
   } catch(e){typingDiv.remove();const errDiv=document.createElement('div');errDiv.className='cop-msg assistant';errDiv.innerHTML=`<div class="cop-bubble" style="color:var(--danger-fg);">${esc(String(e))}</div>`;msgsEl.appendChild(errDiv);}
   finally{sendBtn.disabled=false;msgsEl.scrollTop=msgsEl.scrollHeight;}

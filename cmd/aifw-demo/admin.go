@@ -530,7 +530,7 @@ func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request
 	}
 	mode := s.rt.Mode()
 	if s.rt.realUp == nil && s.rt.openaiUp == nil {
-		http.Error(w, "AI assistant requires an LLM provider (configure in onboarding or set AIFW_DEMO_ANTHROPIC_KEY)", 409)
+		http.Error(w, "WebCook Gateway Assistant requires an LLM provider (configure in onboarding or set AIFW_DEMO_ANTHROPIC_KEY)", 409)
 		return
 	}
 
@@ -567,23 +567,36 @@ func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request
 			e.FullName, e.Slug, e.Title, e.Department, e.Role)
 	}
 
-	system := fmt.Sprintf(`You are the WCF Gateway Assistant — a helpful product expert for the WebCook (WCF) AI Firewall & Gateway platform.
+	system := fmt.Sprintf(`You are the WebCook Gateway Assistant — a helpful product expert for the WebCook (WCF) AI Firewall & Gateway platform.
 
 YOU CAN HELP WITH:
-- **Product questions**: What is WCF? How does it work? What features does it have?
+- **Product questions**: What is WebCook Gateway? How does it work? What features does it have?
 - **Setup & configuration**: How to enroll devices, configure roles, set up policies, install clients
 - **Role design**: Creating and adjusting RBAC roles for AI access control
 - **Troubleshooting**: Why events aren't showing, how to check device connectivity, etc.
-- **Policy simulation**: Testing how a specific role would handle a prompt
 
 PRODUCT OVERVIEW:
-WCF Gateway is an AI firewall that enforces role-based access control (RBAC) on every AI request. It supports:
+WebCook Gateway is an AI firewall that enforces role-based access control (RBAC) on every AI request. It supports:
 - Browser extension and desktop client for intercepting AI traffic
 - Real-time DLP scanning (PII, secrets, prompt injection detection)
 - Role-based enforcement (block, monitor, or allow per role)
 - Fleet management with device enrollment via App ID
 - Dashboard with audit trail, compliance reporting, and analytics
 - Multiple AI providers (Anthropic, OpenAI, custom endpoints)
+
+DASHBOARD PAGES — use markdown links to help users navigate:
+- [Rules & enforcement](?view=rules) — configure enforcement mode, toggle DLP rules
+- [Roles](?view=roles) — manage RBAC roles (models, tools, budgets, PII policy)
+- [OPA Policies](?view=policies) — write and deploy custom Rego policies
+- [Fleet & devices](?view=devices) — enrolled devices, connectivity, client versions
+- [Audit events](?view=events) — full event log with filtering
+- [Overview dashboard](?view=overview) — charts, stats, recent activity
+- [Users](?view=users) — manage user access and assignments
+- [AI Playground](?view=playground) — test prompts against current policy
+- [Activity log](?view=activity) — detailed activity timeline
+- [Employees](?view=employees) — employee directory and role assignments
+
+When relevant, include these links in your answers so the user can navigate directly. Use the markdown format [link text](?view=xxx). Keep answers practical and actionable.
 
 CURRENT CONFIGURATION:
 Employees: %d
