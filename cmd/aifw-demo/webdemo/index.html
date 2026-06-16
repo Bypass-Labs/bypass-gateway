@@ -488,7 +488,11 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       <span class="logo-text">WebCook Gateway</span>
     </a>
     <span class="nav-sep" aria-hidden="true"></span>
-    <div class="nav-links"></div>
+    <div class="nav-links">
+      <a href="/platform" data-i18n="nav.platform">Platform</a>
+      <a href="/security" data-i18n="nav.security">Security</a>
+      <a href="/pricing" data-i18n="nav.pricing">Pricing</a>
+    </div>
     <div class="nav-cta">
       <div class="lang" role="group" aria-label="Language">
         <button data-lang="en">EN</button>
@@ -513,7 +517,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       <p class="lt-sub lead" data-i18n="hero.sub">Your employees, your products, and your AI agents talk to AI every day. WebCook checks every one of those conversations &mdash; watch it happen live below.</p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="/demo" data-i18n="hero.cta1">Try the live demo <span class="arr">&rarr;</span></a>
-        <a class="btn btn-ghost" href="/login" data-i18n="hero.cta2">Create free account</a>
+        <a class="btn btn-ghost" href="/login?signup=1" data-i18n="hero.cta2">Create free account</a>
       </div>
       <div class="hero-trust">
         <span data-i18n="hero.t1">OpenAI-compatible drop-in</span>
@@ -924,20 +928,26 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
     <div>
       <span class="eyebrow" style="--ey:var(--c-ok)" data-i18n="cta.eyebrow">ready when you are</span>
       <h2 style="margin-top:14px" data-i18n="cta.title">By the end of the day, you'll see every AI interaction in your org.</h2>
-      <p class="lead" data-i18n="cta.lead">15 minutes to deploy. Drop in the gateway, connect your identity provider &mdash; full visibility and control from the first request.</p>
+      <p class="lead" data-i18n="cta.lead">Start your 30-day free trial &mdash; no credit card needed. Connect your identity provider for full visibility and control from the first request.</p>
       <div class="cta-btns">
-        <a class="btn btn-primary" href="/login" data-i18n="cta.btn1">Get started free <span class="arr">&rarr;</span></a>
+        <a class="btn btn-primary" href="/login?signup=1" data-i18n="cta.btn1">Start free trial <span class="arr">&rarr;</span></a>
         <a class="btn btn-ghost" href="/demo" data-i18n="cta.btn2">See the live demo</a>
       </div>
     </div>
     <div>
-      <div class="term-card">
-        <div class="term-head" data-i18n="cta.term">self-host in 60 seconds</div>
-        <div class="term-body">
-          <code><span class="dl">$</span> curl -fsSL https://get.wcf.sh | sh</code>
-          <button class="copy-btn" id="copyCmd" type="button" data-cmd="curl -fsSL https://get.wcf.sh | sh" data-i18n="cta.copy">Copy</button>
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.08);border-radius:10px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <span style="font-size:14px;" data-i18n="cta.check1">30-day free trial, full features</span>
         </div>
-        <p class="term-note"><span data-i18n="cta.note">One command installs the gateway, sets up a system service, and opens the setup wizard.</span> <a href="/get-started" data-i18n="cta.guide">Platform-specific instructions &rarr;</a></p>
+        <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.08);border-radius:10px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <span style="font-size:14px;" data-i18n="cta.check2">No credit card required</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.08);border-radius:10px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <span style="font-size:14px;" data-i18n="cta.check3">Set up in under 15 minutes</span>
+        </div>
       </div>
     </div>
   </div>
@@ -1336,11 +1346,12 @@ const i18n = {
     'om.title': '\u041a\u0430\u0436\u0434\u044b\u0439 \u0437\u0430\u043f\u0440\u043e\u0441 \u2014 \u044d\u0442\u043e \u043e\u0431\u0443\u0447\u0430\u044e\u0449\u0438\u0439 \u0441\u0438\u0433\u043d\u0430\u043b. <em style="color:var(--c-ok)">\u041c\u044b \u043f\u043e\u043c\u043e\u0436\u0435\u043c \u0435\u0433\u043e \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c.</em>',
     'cta.eyebrow': '\u0433\u043e\u0442\u043e\u0432\u044b \u043a\u043e\u0433\u0434\u0430 \u0432\u044b \u0433\u043e\u0442\u043e\u0432\u044b',
     'cta.title': '\u041a \u043a\u043e\u043d\u0446\u0443 \u0434\u043d\u044f \u0432\u044b \u0443\u0432\u0438\u0434\u0438\u0442\u0435 \u043a\u0430\u0436\u0434\u043e\u0435 \u0418\u0418-\u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u0432 \u0432\u0430\u0448\u0435\u0439 \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0446\u0438\u0438.',
-    'cta.lead': '15 \u043c\u0438\u043d\u0443\u0442 \u043d\u0430 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435. \u0428\u043b\u044e\u0437, \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438 &mdash; \u043f\u043e\u043b\u043d\u0430\u044f \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c \u0441 \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u0437\u0430\u043f\u0440\u043e\u0441\u0430.',
-    'cta.btn1': '\u041d\u0430\u0447\u0430\u0442\u044c \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e <span class="arr">&rarr;</span>',
+    'cta.lead': '30 \u0434\u043d\u0435\u0439 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e &mdash; \u0431\u0435\u0437 \u0431\u0430\u043d\u043a\u043e\u0432\u0441\u043a\u043e\u0439 \u043a\u0430\u0440\u0442\u044b. \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438 \u0434\u043b\u044f \u043f\u043e\u043b\u043d\u043e\u0439 \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u0438 \u0441 \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u0437\u0430\u043f\u0440\u043e\u0441\u0430.',
+    'cta.btn1': '\u041d\u0430\u0447\u0430\u0442\u044c \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 <span class="arr">&rarr;</span>',
     'cta.btn2': '\u041f\u043e\u043f\u0440\u043e\u0431\u043e\u0432\u0430\u0442\u044c \u0434\u0435\u043c\u043e',
-    'cta.term': '\u0440\u0430\u0437\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u0437\u0430 60 \u0441\u0435\u043a\u0443\u043d\u0434',
-    'cta.copy': '\u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c',
+    'cta.check1': '30 \u0434\u043d\u0435\u0439 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e, \u0432\u0441\u0435 \u0444\u0443\u043d\u043a\u0446\u0438\u0438',
+    'cta.check2': '\u0411\u0435\u0437 \u0431\u0430\u043d\u043a\u043e\u0432\u0441\u043a\u043e\u0439 \u043a\u0430\u0440\u0442\u044b',
+    'cta.check3': '\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430 \u0437\u0430 15 \u043c\u0438\u043d\u0443\u0442',
     'foot.tagline': '\u0418\u0418-\u0448\u043b\u044e\u0437 \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438 \u0434\u043b\u044f \u0440\u0430\u0431\u043e\u0447\u0438\u0445, \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0445 \u0438 \u0430\u0433\u0435\u043d\u0442\u043d\u044b\u0445 \u043d\u0430\u0433\u0440\u0443\u0437\u043e\u043a.',
     'foot.product': '\u041f\u0440\u043e\u0434\u0443\u043a\u0442', 'foot.resources': '\u0420\u0435\u0441\u0443\u0440\u0441\u044b',
     'foot.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'foot.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c',
