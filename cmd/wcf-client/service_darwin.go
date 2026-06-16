@@ -3,11 +3,13 @@
 package main
 
 import (
+	"encoding/xml"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"text/template"
 )
 
@@ -18,37 +20,49 @@ func launchAgentPath() string {
 	return filepath.Join(home, "Library", "LaunchAgents", launchAgentLabel+".plist")
 }
 
-var clientPlistTmpl = template.Must(template.New("plist").Parse(`<?xml version="1.0" encoding="UTF-8"?>
+// xmlEscape escapes a value for safe inclusion in plist XML <string> elements.
+// text/template does no escaping, so a path or URL containing &, <, or > would
+// otherwise produce an unparseable plist.
+func xmlEscape(s string) string {
+	var b strings.Builder
+	_ = xml.EscapeText(&b, []byte(s))
+	return b.String()
+}
+
+var clientPlistTmpl = template.Must(template.New("plist").Funcs(template.FuncMap{
+	"x": xmlEscape,
+}).Parse(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key>             <string>{{.Label}}</string>
+  <key>Label</key>             <string>{{x .Label}}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>{{.Binary}}</string>
+    <string>{{x .Binary}}</string>
     {{- if .TenantURL}}
-    <string>--tenant-url</string> <string>{{.TenantURL}}</string>
+    <string>--tenant-url</string> <string>{{x .TenantURL}}</string>
     {{- end}}
     {{- if .AppID}}
-    <string>--app-id</string>     <string>{{.AppID}}</string>
+    <string>--app-id</string>     <string>{{x .AppID}}</string>
     {{- end}}
     {{- if .Mode}}
-    <string>--mode</string>       <string>{{.Mode}}</string>
+    <string>--mode</string>       <string>{{x .Mode}}</string>
     {{- end}}
     {{- if .GatewayURL}}
-    <string>--gateway-url</string><string>{{.GatewayURL}}</string>
+    <string>--gateway-url</string><string>{{x .GatewayURL}}</string>
     {{- end}}
     {{- if .Listen}}
-    <string>--listen</string>     <string>{{.Listen}}</string>
+    <string>--listen</string>     <string>{{x .Listen}}</string>
     {{- end}}
     {{- if .Dashboard}}
-    <string>--dashboard</string>  <string>{{.Dashboard}}</string>
+    <string>--dashboard</string>  <string>{{x .Dashboard}}</string>
     {{- end}}
   </array>
   <key>RunAtLoad</key>          <true/>
   <key>KeepAlive</key>          <true/>
-  <key>StandardOutPath</key>    <string>{{.LogDir}}/wcf-client.log</string>
-  <key>StandardErrorPath</key>  <string>{{.LogDir}}/wcf-client.err</string>
+  <key>ThrottleInterval</key>   <integer>30</integer>
+  <key>StandardOutPath</key>    <string>{{x .LogDir}}/wcf-client.log</string>
+  <key>StandardErrorPath</key>  <string>{{x .LogDir}}/wcf-client.err</string>
 </dict>
 </plist>
 `))
@@ -90,6 +104,15 @@ func InstallService(cfg *Config) error {
 	}
 	if err := clientPlistTmpl.Execute(f, data); err != nil {
 		return fmt.Errorf("write plist: %w", err)
+	}
+	f.Close() // flush before launchctl reads it
+
+	// Load the agent into the current GUI session so --install starts it now;
+	// otherwise it would only run after the next login (RunAtLoad). Unload
+	// first so re-install is idempotent.
+	_ = exec.Command("launchctl", "unload", plistPath).Run()
+	if err := exec.Command("launchctl", "load", "-w", plistPath).Run(); err != nil {
+		slog.Warn("service_launchctl_load_failed", "plist", plistPath, "err", err)
 	}
 
 	slog.Info("service_installed", "label", launchAgentLabel, "plist", plistPath)
