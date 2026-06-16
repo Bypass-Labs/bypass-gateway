@@ -7,10 +7,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -101,6 +103,15 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("WCF Client service removed successfully.")
+		return
+	}
+
+	// Single-instance guard: if a WCF Client is already running on this
+	// dashboard address, don't start a second one (which would fail to bind
+	// the ports and show a scary error). Just open the existing dashboard.
+	if anotherInstanceRunning(cfg.DashboardAddr) {
+		slog.Info("already_running", "dashboard", cfg.DashboardAddr)
+		_ = openBrowser("http://" + cfg.DashboardAddr)
 		return
 	}
 
@@ -222,6 +233,30 @@ func main() {
 	defer shutCancel()
 	proxy.Shutdown(shutCtx)
 	dash.Shutdown(shutCtx)
+}
+
+// anotherInstanceRunning reports whether a WCF Client is already serving on
+// the given dashboard address. It probes the local health endpoint; a valid
+// WCF health response means an instance is up. A port held by some unrelated
+// service won't answer with WCF's health JSON, so genuine port conflicts still
+// surface as a normal startup error.
+func anotherInstanceRunning(dashboardAddr string) bool {
+	client := &http.Client{Timeout: 500 * time.Millisecond}
+	resp, err := client.Get("http://" + dashboardAddr + "/api/health")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var h struct {
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&h); err != nil {
+		return false
+	}
+	return h.Status == "ok"
 }
 
 // logFilePath returns the path to the log file.
