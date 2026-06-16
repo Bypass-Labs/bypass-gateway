@@ -281,6 +281,7 @@
       <button class="btn btn-primary" style="width:100%;" id="orgLoginBtn" onclick="doOrgLogin()">Sign in via browser</button>
       <div id="orgAuthMsg"></div>
     </div>
+    <div class="auth-back" onclick="resetMode()">&larr; Back to mode selection</div>
   </div>
 </div>
 
@@ -598,8 +599,10 @@ function renderDashboard(s) {
   // Show org-connect card only for guest users
   document.getElementById('connectOrgCard').classList.toggle('hidden', s.mode === 'org');
 
-  // No-traffic warning: show when proxy is up > 2min but no AI requests
-  var totalAI = s.stats.proxied + s.stats.blocked;
+  // No-traffic warning: show when proxy is up > 2min but no AI requests.
+  // Direct (TLS-inspected, forwarded) traffic counts too — the common
+  // self-serve case increments stats.direct, not proxied/blocked.
+  var totalAI = s.stats.proxied + s.stats.blocked + s.stats.direct;
   var noTraffic = totalAI === 0 && s.uptime_seconds > 120 && !s.system_proxy_set;
   document.getElementById('noTrafficBanner').classList.toggle('hidden', !noTraffic);
 
