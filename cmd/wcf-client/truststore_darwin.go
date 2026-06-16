@@ -62,8 +62,12 @@ func isCATrusted() bool {
 func removeCATrust() error {
 	keychains := []string{"/Library/Keychains/System.keychain", userLoginKeychain()}
 	for _, kc := range keychains {
-		// Repeat until no more matches: delete-certificate removes one cert per call.
-		for exec.Command("security", "delete-certificate", "-c", "WebCook Firewall CA", kc).Run() == nil {
+		// Repeat until no more matches: delete-certificate removes one cert per
+		// call. Cap iterations so a misbehaving tool can't spin forever.
+		for i := 0; i < 100; i++ {
+			if exec.Command("security", "delete-certificate", "-c", "WebCook Firewall CA", kc).Run() != nil {
+				break
+			}
 		}
 	}
 	if isCATrusted() {

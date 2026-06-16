@@ -193,9 +193,9 @@ func main() {
 	case err := <-errCh:
 		// We may have already pointed the system proxy at ourselves above;
 		// undo that so a failed start doesn't break the user's networking.
-		if isSystemProxySet(cfg.ProxyAddr) {
-			_ = clearSystemProxy(cfg.ProxyAddr)
-		}
+		// clearSystemProxy only touches settings that point at THIS proxy, so
+		// it's safe to call unconditionally.
+		_ = clearSystemProxy(cfg.ProxyAddr)
 		msg := fmt.Sprintf("WCF Client failed to start:\n\n%s\n\nCheck if port %s or %s is already in use.\nLog file: %s",
 			err.Error(), cfg.ProxyAddr, cfg.DashboardAddr, logFilePath())
 		slog.Error("startup_failed", "err", err)
@@ -245,14 +245,16 @@ func main() {
 	proxy.Shutdown(shutCtx)
 	dash.Shutdown(shutCtx)
 
-	// Restore the user's networking: clear the system proxy if we set it.
-	// Leaving it pointed at a now-dead localhost proxy would break all apps.
-	if isSystemProxySet(cfg.ProxyAddr) {
-		if err := clearSystemProxy(cfg.ProxyAddr); err != nil {
-			slog.Warn("system_proxy_clear_failed", "err", err)
-		} else {
-			slog.Info("system_proxy_cleared")
-		}
+	// Restore the user's networking: clear the system proxy. clearSystemProxy
+	// only clears settings that point at THIS proxy (and our own env vars), so
+	// it is safe to call unconditionally — and unlike a gate on isSystemProxySet,
+	// it still clears a dangling HTTPS_PROXY env var when the networksetup proxy
+	// was turned off independently. Leaving it pointed at a dead localhost proxy
+	// would break all apps.
+	if err := clearSystemProxy(cfg.ProxyAddr); err != nil {
+		slog.Warn("system_proxy_clear_failed", "err", err)
+	} else {
+		slog.Info("system_proxy_cleared")
 	}
 }
 

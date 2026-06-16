@@ -112,12 +112,6 @@ func isSystemProxySet(proxyAddr string) bool {
 			return true
 		}
 	}
-	// Also report set if our launchctl env var still points here, so the
-	// shutdown teardown fires even when the networksetup proxy was turned off
-	// independently — otherwise HTTPS_PROXY would dangle after exit.
-	if strings.EqualFold(launchctlGetenv("HTTPS_PROXY"), "http://"+proxyAddr) {
-		return true
-	}
 	return false
 }
 
