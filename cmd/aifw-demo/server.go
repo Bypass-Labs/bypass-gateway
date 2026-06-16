@@ -218,6 +218,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/admin/reset", s.handleAdminReset)
 	mux.HandleFunc("/api/admin/catalog", s.handleAdminCatalog)
 	mux.HandleFunc("/api/admin/managed-rules", s.handleAdminManagedRules)
+	mux.HandleFunc("/api/admin/enforcement-mode", s.handleAdminEnforcementMode)
 	mux.HandleFunc("/api/admin/ai-suggest", s.handleAdminAISuggest)
 	mux.HandleFunc("/api/admin/opa-policy", s.handleAdminOPAPolicy)
 	// Org provisioning + client enrollment routes.

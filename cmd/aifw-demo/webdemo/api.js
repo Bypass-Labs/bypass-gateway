@@ -204,6 +204,19 @@ export async function getAdminCatalog() {
   return res.json();
 }
 
+export async function getEnforcementMode() {
+  const res = await apiFetch('/api/admin/enforcement-mode?tenant_id=' + encodeURIComponent(TENANT));
+  return res.json();
+}
+
+export async function setEnforcementMode(mode) {
+  const res = await apiFetch('/api/admin/enforcement-mode?tenant_id=' + encodeURIComponent(TENANT), {
+    method: 'PUT',
+    body: JSON.stringify({ mode }),
+  });
+  return res.json();
+}
+
 export async function getManagedRules() {
   const res = await apiFetch('/api/admin/managed-rules');
   return res.json();

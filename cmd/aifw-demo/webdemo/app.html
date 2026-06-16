@@ -254,6 +254,12 @@
   .sg-switch.on::after{transform:translateX(14px);background:#fff;border-color:#fff;}
 
   /* Rules section */
+  .enf-card{flex:1;min-width:200px;padding:14px 16px;border:.5px solid var(--border);border-radius:var(--radius-lg);cursor:pointer;transition:border-color .15s,background .15s;}
+  .enf-card:hover{border-color:var(--accent);}
+  .enf-card.sel{border-color:var(--accent);background:rgba(99,102,241,.06);}
+  .enf-radio{width:16px;height:16px;border-radius:50%;border:2px solid var(--border-2);flex-shrink:0;position:relative;}
+  .enf-radio.on{border-color:var(--accent);}
+  .enf-radio.on::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--accent);}
   .rules-section{margin-bottom:32px;}
   .rules-grid{grid-template-columns:32px 1fr 110px 120px 80px;}
 
@@ -828,7 +834,7 @@ import {
   getAdminCatalog, getAdminRoles, getRole, getEmployees, getScenarios,
   runScenario, resetDemo, getUpstreamMode, setUpstreamMode,
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
-  aiSuggest, getOPAPolicy, getManagedRules, TENANT
+  aiSuggest, getOPAPolicy, getManagedRules, getEnforcementMode, setEnforcementMode, TENANT
 } from '/static/api.js?v=2';
 
 const isRealOrg = TENANT !== 'meridian';
@@ -914,6 +920,12 @@ const i18n = {
     'd.ev.title': 'Events', 'd.ev.sub': 'Every prompt that passed through the firewall. Click to inspect.',
     'd.ap.title': 'Applications', 'd.ap.sub': 'AI services detected in your traffic.',
     'd.rp.title': 'Rules & policies', 'd.rp.sub': 'Managed rules scan every prompt. Policies bind rules to roles via OPA.',
+    'd.rp.enf': 'Enforcement mode',
+    'd.rp.enf.monitor': 'Monitor',
+    'd.rp.enf.monitor.desc': 'Log all requests, block nothing. Good for initial rollout and visibility.',
+    'd.rp.enf.block': 'Enforce',
+    'd.rp.enf.block.desc': 'Block requests that match detection rules. Safe requests pass through.',
+    'd.rp.enf.saved': 'Enforcement mode updated',
     'd.us.title': 'Users & groups', 'd.us.sub': 'Employees with AI activity, ranked by risk.',
     // Fleet: Devices
     'd.fd.title': 'Fleet Devices', 'd.fd.enrolled': '{n} enrolled client(s) reporting AI usage.',
@@ -1134,6 +1146,12 @@ const i18n = {
     'd.ev.title': 'События', 'd.ev.sub': 'Каждый промпт через файервол. Нажмите для деталей.',
     'd.ap.title': 'Приложения', 'd.ap.sub': 'AI-сервисы в вашем трафике.',
     'd.rp.title': 'Правила и политики', 'd.rp.sub': 'Правила проверяют каждый промпт. Политики связывают правила с ролями через OPA.',
+    'd.rp.enf': 'Режим применения',
+    'd.rp.enf.monitor': 'Мониторинг',
+    'd.rp.enf.monitor.desc': 'Логировать все запросы, ничего не блокировать. Для начального развёртывания.',
+    'd.rp.enf.block': 'Блокировка',
+    'd.rp.enf.block.desc': 'Блокировать запросы, совпавшие с правилами. Безопасные проходят.',
+    'd.rp.enf.saved': 'Режим применения обновлён',
     'd.us.title': 'Пользователи', 'd.us.sub': 'Сотрудники с AI-активностью по уровню риска.',
     // Users view
     'd.us.loading': 'Загрузка пользователей…', 'd.us.title_real': 'Пользователи',
@@ -2222,11 +2240,34 @@ async function renderRulesView() {
   } catch(_){}
   let policies=samplePolicies;
   try { const p=await getOPAPolicy(); if(p?.policy)policies=[...samplePolicies]; } catch(_){}
+  let enfMode = 'monitor';
+  try { const em = await getEnforcementMode(); enfMode = em.mode || 'monitor'; } catch(_){}
   const totalHits=rules.reduce((s,r)=>s+(r.hits||0),0);
   c.innerHTML=`
     <div class="page-head"><div><h1>${t('d.rp.title')}</h1><p>${t('d.rp.sub')}</p></div>
       <div class="page-tools"><button class="btn primary" onclick="openNewRuleDrawer()">+ New rule</button><button class="btn" onclick="showToast('New policy editor — would open Rego authoring drawer')">+ New policy</button></div>
     </div>
+
+    <div style="margin-bottom:20px;padding:16px 18px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);">
+      <div style="font-size:13px;font-weight:600;margin-bottom:12px;">${t('d.rp.enf')}</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;" id="enfModeCards">
+        <div class="enf-card ${enfMode==='monitor'?'sel':''}" data-mode="monitor" onclick="switchEnfMode('monitor')">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+            <span class="enf-radio ${enfMode==='monitor'?'on':''}"></span>
+            <span style="font-size:14px;font-weight:500;">${t('d.rp.enf.monitor')}</span>
+          </div>
+          <p style="font-size:12px;color:var(--text-2);margin:0;line-height:1.4;">${t('d.rp.enf.monitor.desc')}</p>
+        </div>
+        <div class="enf-card ${enfMode==='block'?'sel':''}" data-mode="block" onclick="switchEnfMode('block')">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+            <span class="enf-radio ${enfMode==='block'?'on':''}"></span>
+            <span style="font-size:14px;font-weight:500;">${t('d.rp.enf.block')}</span>
+          </div>
+          <p style="font-size:12px;color:var(--text-2);margin:0;line-height:1.4;">${t('d.rp.enf.block.desc')}</p>
+        </div>
+      </div>
+    </div>
+
     <div class="stat-row">
       <div class="stat-tile"><div class="stl">Managed</div><div class="stv">${rules.filter(r=>r.enabled!==false).length}</div><div class="stsub">enabled</div></div>
       <div class="stat-tile"><div class="stl">Custom</div><div class="stv">0</div><div class="stsub">your rules</div></div>
@@ -3048,6 +3089,20 @@ window.closeDrawer = () => {
 };
 document.getElementById('drawerBg').onclick = closeDrawer;
 document.addEventListener('keydown', e => { if(e.key==='Escape')closeDrawer(); });
+
+// ── Enforcement mode switcher ─────────────────────────────────────────────────
+
+window.switchEnfMode = async (mode) => {
+  try {
+    await setEnforcementMode(mode);
+    document.querySelectorAll('.enf-card').forEach(c => {
+      const m = c.dataset.mode;
+      c.classList.toggle('sel', m === mode);
+      c.querySelector('.enf-radio').classList.toggle('on', m === mode);
+    });
+    showToast(t('d.rp.enf.saved'));
+  } catch(e) { showToast('Error: ' + e.message); }
+};
 
 // ── New rule drawer ────────────────────────────────────────────────────────────
 
