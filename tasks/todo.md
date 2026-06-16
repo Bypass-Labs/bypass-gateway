@@ -62,3 +62,34 @@ Still NOT auto-fixed (architectural / design — recommend dedicated pass):
 - Security-lens coverage: 8 security finders + completeness critic were refused by
   AUP safeguards; the logic/concurrency/errors finders still surfaced the key
   security bugs (DLP fail-open, key-regex fail-open, races, cred-wipe).
+
+## macOS audit (ultracode) — branch fix/wcf-client-macos-audit
+Workflow: 13 finders x macOS lenses -> 3-skeptic refutation -> completeness critic
+-> gap pass. 163 sub-agents, only ~3 AUP refusals (defensive framing worked).
+10 findings confirmed; fixed the 6 contained ones (3 commits e67239d..a2727b7):
+- service_darwin.go: --install never launchctl-loaded the plist (started only at
+  next login); plist values not XML-escaped (a & in a path/URL breaks it);
+  KeepAlive with no ThrottleInterval hot-loops on a bind failure. -> load -w on
+  install, xml.EscapeText all values, ThrottleInterval=30.
+- proxyenv_darwin.go: clearSystemProxy matched host only (could disable an
+  unrelated same-host proxy); isSystemProxySet ignored the launchctl env vars it
+  sets (HTTPS_PROXY dangled after exit). -> host+port match, env-aware gate, plus
+  a warning when an active PAC/auto-proxy could bypass interception.
+- truststore_darwin.go: removeCATrust stopped at first keychain, leaving a copy
+  (isCATrusted still true). -> delete from both keychains, verify removal.
+Verified: GOOS=darwin vet clean, arm64+amd64 build, win/linux unaffected, tests
+pass. NOT behaviorally tested (needs a real Mac — shells out to networksetup/
+security/launchctl).
+
+Remaining macOS items (feature-scope / risk — deferred, need a decision):
+- setSystemProxy overwrites a pre-existing per-service proxy without saving it;
+  clear only turns it off rather than restoring the user's prior proxy. Needs
+  save/restore of prior state (persist per network service).
+- PAC/auto-proxy is only WARNED about, not disabled+restored (auto-disabling
+  enterprise PAC is risky without restore).
+- Network services that appear AFTER startup (VPN utun*, USB/Thunderbolt) never
+  get the proxy -> traffic bypasses WCF. Needs event-driven/periodic re-apply.
+- isCATrusted uses `security find-certificate` (presence), not trust state — a
+  present-but-untrusted CA reads as trusted (carried, lower priority).
+- macOS binary is UNSIGNED / un-notarized -> Gatekeeper blocks it on download.
+  Needs Developer ID signing + notarization in the build (only Windows is signed).
