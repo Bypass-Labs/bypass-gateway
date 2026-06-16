@@ -22,6 +22,13 @@ func setSystemProxy(proxyAddr, caCertPath string) error {
 
 	// 1. System proxy via networksetup (affects browsers, system apps).
 	for _, svc := range activeNetworkServices() {
+		if autoProxyEnabled(svc) {
+			// A PAC/auto-proxy (common on managed Macs) takes precedence over
+			// the manual proxy in CFNetwork apps, so AI traffic on this service
+			// may bypass inspection. Surface it instead of silently failing.
+			slog.Warn("auto_proxy_active", "service", svc,
+				"detail", "PAC/auto-proxy configured; AI traffic on this service may bypass WCF inspection")
+		}
 		_ = exec.Command("networksetup", "-setsecurewebproxy", svc, host, port).Run()
 		_ = exec.Command("networksetup", "-setwebproxy", svc, host, port).Run()
 		slog.Info("system_proxy_set", "service", svc, "host", host, "port", port)
@@ -53,11 +60,16 @@ func setSystemProxy(proxyAddr, caCertPath string) error {
 func clearSystemProxy(proxyAddr string) error {
 	parts := strings.SplitN(proxyAddr, ":", 2)
 	host := parts[0]
+	port := "8400"
+	if len(parts) == 2 {
+		port = parts[1]
+	}
 
-	// 1. Disable system proxy on all active services.
+	// 1. Disable system proxy only on services whose HTTPS proxy actually
+	//    points at THIS host:port — matching isSystemProxySet, so we never
+	//    clobber an unrelated proxy a user has on the same host, other port.
 	for _, svc := range activeNetworkServices() {
-		cur := getSecureProxyHost(svc)
-		if cur == host {
+		if h, p, enabled := getSecureProxy(svc); enabled && h == host && p == port {
 			_ = exec.Command("networksetup", "-setsecurewebproxystate", svc, "off").Run()
 			_ = exec.Command("networksetup", "-setwebproxystate", svc, "off").Run()
 			slog.Info("system_proxy_cleared", "service", svc)
@@ -99,6 +111,12 @@ func isSystemProxySet(proxyAddr string) bool {
 		if enabled && h == host && p == port {
 			return true
 		}
+	}
+	// Also report set if our launchctl env var still points here, so the
+	// shutdown teardown fires even when the networksetup proxy was turned off
+	// independently — otherwise HTTPS_PROXY would dangle after exit.
+	if strings.EqualFold(launchctlGetenv("HTTPS_PROXY"), "http://"+proxyAddr) {
+		return true
 	}
 	return false
 }
@@ -143,9 +161,19 @@ func getSecureProxy(service string) (host, port string, enabled bool) {
 	return host, port, enabled
 }
 
-func getSecureProxyHost(service string) string {
-	h, _, _ := getSecureProxy(service)
-	return h
+// autoProxyEnabled reports whether a PAC/auto-proxy URL is active on the service.
+func autoProxyEnabled(service string) bool {
+	out, err := exec.Command("networksetup", "-getautoproxyurl", service).Output()
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "Enabled:") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "Enabled:")) == "Yes"
+		}
+	}
+	return false
 }
 
 func launchctlGetenv(name string) string {
