@@ -16,6 +16,30 @@ import (
 
 var validGUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
+// handleOrgLookup checks if an email has an existing org.
+// GET /api/org/lookup?email=user@example.com
+func (s *demoServer) handleOrgLookup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	email := strings.TrimSpace(r.URL.Query().Get("email"))
+	if email == "" {
+		writeJSON(w, 400, map[string]string{"error": "email query param required"})
+		return
+	}
+	rec, ok := s.rt.orgRegistry.GetByEmail(email)
+	if !ok {
+		writeJSON(w, 200, map[string]any{"found": false})
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"found":     true,
+		"tenant_id": rec.TenantID,
+		"app_id":    rec.AppID,
+	})
+}
+
 // handleOrgProvision creates a new tenant + org from the onboarding wizard.
 // POST /api/org/provision
 func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) {

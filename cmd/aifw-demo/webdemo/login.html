@@ -242,7 +242,7 @@ if (initializeApp) {
 
     onAuthStateChanged(auth, (user) => {
       if (user) {
-        user.getIdToken().then(token => {
+        user.getIdToken().then(async (token) => {
           localStorage.setItem('wcf-auth-token', token);
           localStorage.setItem('wcf-auth-email', user.email || '');
           const params = new URLSearchParams(location.search);
@@ -251,7 +251,7 @@ if (initializeApp) {
             // Client auth flow — redirect back to client with token
             location.href = callback + '?token=' + encodeURIComponent(token) + '&email=' + encodeURIComponent(user.email || '');
           } else {
-            location.href = '/onboarding';
+            await redirectAfterAuth(user.email || '');
           }
         });
       }
@@ -266,6 +266,20 @@ if (initializeApp) {
 if (firebaseInitError) {
   const el = document.getElementById('loginError');
   if (el) { el.textContent = firebaseInitError; el.classList.add('show'); }
+}
+
+// Check if user already has an org — redirect to dashboard if so, otherwise onboarding.
+async function redirectAfterAuth(email) {
+  try {
+    const res = await fetch('/api/org/lookup?email=' + encodeURIComponent(email || ''));
+    const data = await res.json();
+    if (data.found && data.tenant_id) {
+      localStorage.setItem('wcf-tenant', data.tenant_id);
+      location.href = '/app?tenant=' + encodeURIComponent(data.tenant_id);
+      return;
+    }
+  } catch (_) {}
+  location.href = '/onboarding';
 }
 
 function showError(msg) {
@@ -322,7 +336,7 @@ window.handleEmailAuth = async function(e) {
         if (callback) {
           location.href = callback + '?token=' + encodeURIComponent(data.token) + '&email=' + encodeURIComponent(data.email);
         } else {
-          location.href = '/onboarding';
+          await redirectAfterAuth(data.email);
         }
         return;
       }
@@ -488,7 +502,7 @@ if (localStorage.getItem('wcf-auth-token')) {
     const email = localStorage.getItem('wcf-auth-email') || '';
     location.href = callback + '?token=' + encodeURIComponent(token) + '&email=' + encodeURIComponent(email);
   } else {
-    location.href = '/onboarding';
+    redirectAfterAuth(localStorage.getItem('wcf-auth-email') || '');
   }
 }
 
@@ -556,7 +570,7 @@ window.signInWithMsal = async function() {
       // Direct browser flow — store token and redirect
       localStorage.setItem('wcf-auth-token', idToken);
       localStorage.setItem('wcf-auth-email', email);
-      location.href = '/onboarding';
+      await redirectAfterAuth(email);
     }
   } catch (err) {
     if (err.errorCode === 'user_cancelled' || err.message?.includes('popup_window_error')) return;

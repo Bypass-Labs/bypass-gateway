@@ -126,6 +126,23 @@ func (r *OrgRegistry) GetByTenant(tenantID string) (*OrgRecord, bool) {
 	return rec, ok
 }
 
+// GetByEmail looks up an org by admin email address.
+func (r *OrgRegistry) GetByEmail(email string) (*OrgRecord, bool) {
+	if r.db != nil {
+		rec, err := r.scanOne(`SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, created_at
+			FROM demo.org_registry WHERE admin_email = $1 LIMIT 1`, email)
+		return rec, err == nil && rec != nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, rec := range r.byTenant {
+		if rec.AdminEmail == email {
+			return rec, true
+		}
+	}
+	return nil, false
+}
+
 // ListAll returns all org records. Used on startup to reload tenants.
 func (r *OrgRegistry) ListAll() ([]*OrgRecord, error) {
 	if r.db != nil {

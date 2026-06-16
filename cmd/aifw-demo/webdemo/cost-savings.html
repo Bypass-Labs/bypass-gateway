@@ -100,19 +100,22 @@ h2.sec-t em{font-style:normal}
 
 /* ---------- nav ---------- */
 nav{
-  position:fixed;top:0;left:0;right:0;z-index:50;
-  background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  position:fixed;top:0;left:0;right:0;z-index:50;height:56px;
+  background:rgba(255,255,255,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   border-bottom:1px solid var(--line-soft);
 }
-.nav-in{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:10px clamp(20px,5vw,72px)}
-.logo{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;font-size:15.5px;letter-spacing:-.01em;margin-right:20px}
-.logo .mark{width:28px;height:28px;flex:none;border-radius:8px;background:var(--accent);padding:6px;box-shadow:0 0 12px rgba(47,111,237,.25)}
-.nav-links{display:flex;gap:4px;font-size:13.5px;font-weight:500;color:var(--muted)}
+.nav-in{max-width:1200px;margin:0 auto;display:flex;align-items:center;height:100%;padding:0 clamp(20px,5vw,72px)}
+.logo{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:700;font-size:15.5px;letter-spacing:-.02em;flex-shrink:0}
+.logo-text{background:linear-gradient(135deg,var(--text) 40%,var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.logo .mark{width:28px;height:28px;flex:none;border-radius:8px;background:linear-gradient(135deg,#3B7BF7,#2156C4);padding:5.5px}
+.nav-sep{width:1px;height:20px;background:var(--line);margin:0 20px 0 24px;flex-shrink:0}
+.nav-links{display:flex;align-items:center;gap:2px;font-size:13.5px;font-weight:500;color:var(--muted)}
 .nav-links a{padding:6px 12px;border-radius:7px;transition:color .15s,background .15s}
-.nav-links a:hover{color:var(--text);background:var(--bg-alt)}
-.nav-links a.act{color:var(--text);font-weight:600}
+.nav-links a:hover{color:var(--text);background:rgba(0,0,0,.04)}
+.nav-links a.act,.nav-links a.active{color:var(--text);font-weight:600}
 .nav-cta{margin-left:auto;display:flex;align-items:center;gap:8px}
-.nav-cta .btn{padding:7px 14px;font-size:13px;white-space:nowrap}
+.nav-cta .btn{padding:7px 14px;font-size:13px;white-space:nowrap;border-radius:8px}
+.nav-cta .btn-primary{padding:7px 16px}
 @media (max-width:560px){.nav-cta .btn-ghost{display:none}}
 .lang{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:7px;padding:2px}
 .lang button{font-size:11px;padding:3px 8px;border-radius:5px;cursor:pointer;color:var(--faint);border:none;background:transparent;font-family:inherit;font-weight:500;transition:all .15s}
@@ -230,11 +233,13 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
   <div class="nav-in">
     <a class="logo" href="/" aria-label="WebCook Gateway home">
       <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
-      WebCook<span style="color:var(--faint);font-weight:500">&nbsp;Gateway</span>
+      <span class="logo-text">WebCook Gateway</span>
     </a>
+    <span class="nav-sep" aria-hidden="true"></span>
     <div class="nav-links">
       <a href="/platform" data-i18n="nav.platform">Platform</a>
       <a href="/security" data-i18n="nav.security">Security</a>
+      <a href="/pricing" data-i18n="nav.pricing">Pricing</a>
     </div>
     <div class="nav-cta">
       <div class="lang" role="group" aria-label="Language">
@@ -395,9 +400,10 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
     <div>
       <a class="logo" href="/">
         <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
-        WebCook<span style="color:var(--faint);font-weight:500">&nbsp;Gateway</span>
+        <span class="logo-text">WebCook Gateway</span>
       </a>
       <p data-i18n="foot.tagline">AI security gateway for workforce, consumer, and agentic workloads.</p>
+      <p style="margin-top:4px;font-size:13px;color:var(--muted)"><a href="mailto:info@webcook.ai" style="color:var(--muted);text-decoration:none">info@webcook.ai</a></p>
     </div>
     <div class="ft-col">
       <h4 data-i18n="foot.col.product">Product</h4>
@@ -441,7 +447,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
 var i18n = {
   en: {},
   ru: {
-    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать <span class="arr">&rarr;</span>',
+    'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.pricing': 'Цены', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать <span class="arr">&rarr;</span>',
     'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.productivity': 'Продуктивность', 'foot.costsavings': 'Экономия', 'foot.byom': 'BYOM', 'foot.demo': 'Демо', 'foot.getstarted': 'Инструкция',
     'foot.tagline': 'ИИ-шлюз безопасности для рабочих, клиентских и агентских нагрузок.',
     'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',

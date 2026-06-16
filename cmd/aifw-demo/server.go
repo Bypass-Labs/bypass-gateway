@@ -221,6 +221,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/admin/opa-policy", s.handleAdminOPAPolicy)
 	// Org provisioning + client enrollment routes.
 	mux.HandleFunc("/api/org/provision", s.handleOrgProvision)
+	mux.HandleFunc("/api/org/lookup", s.handleOrgLookup)
 	mux.HandleFunc("/api/org/auth-method", s.handleOrgAuthMethod)
 	mux.HandleFunc("/api/org/jwks", s.handleOrgJWKS)
 	mux.HandleFunc("/api/client/enroll", s.handleClientEnroll)

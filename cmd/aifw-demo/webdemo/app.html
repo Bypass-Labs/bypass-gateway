@@ -580,6 +580,12 @@
       </div>
     </div>
 
+    <a class="side-link" data-view="tasks" id="sideTasksLink" style="display:none;margin-bottom:8px;background:linear-gradient(135deg,rgba(99,102,241,0.08),rgba(167,139,250,0.08));border:0.5px solid rgba(99,102,241,0.18);">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span data-i18n="d.side.tasks">Get started</span>
+      <span class="count" id="obProgressBadge" style="background:linear-gradient(135deg,var(--accent),#a78bfa);color:#fff;font-weight:600;">0%</span>
+    </a>
+
     <div class="side-cat" data-i18n="d.side.cat.monitor">Monitor</div>
     <a class="side-link on" data-view="overview">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
@@ -852,6 +858,26 @@ const i18n = {
     'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
     'd.side.employees': 'Employees', 'd.side.demo': 'Run scenario',
     'd.side.distill': 'Distill & deploy',
+    'd.side.tasks': 'Get started',
+    'd.tasks.title': 'Onboarding', 'd.tasks.sub': 'Complete these steps to get the most out of your firewall.',
+    'd.tasks.share_creds': 'Share credentials with your team',
+    'd.tasks.share_creds_desc': 'Your employees need the Tenant URL and App ID to connect their devices.',
+    'd.tasks.connect_user': 'Connect first user',
+    'd.tasks.connect_user_desc': 'At least one team member should install the WCF Client and connect to your tenant.',
+    'd.tasks.configure_sso': 'Configure SSO',
+    'd.tasks.configure_sso_desc': 'Link your identity provider (Microsoft Entra, Okta, Google) for group-based policies.',
+    'd.tasks.complete': 'Onboarding complete',
+    'd.tasks.complete_desc': 'Your firewall is fully configured and protecting AI traffic.',
+    'd.tasks.dismiss': 'Dismiss', 'd.tasks.done': 'Done',
+    'd.tasks.tenant_url': 'Tenant URL', 'd.tasks.app_id': 'App ID (Secret)',
+    'd.tasks.copy': 'Copy', 'd.tasks.copied': 'Copied!',
+    'd.tasks.install_steps': 'Your employees need to:',
+    'd.tasks.install_s1': 'Install the WCF Client from the Downloads page',
+    'd.tasks.install_s2': 'Open the WCF dashboard (localhost:8401)',
+    'd.tasks.install_s3': 'Select "Organization" mode, enter the Tenant URL and App ID',
+    'd.tasks.install_s4': 'Sign in with their corporate account',
+    'd.tasks.progress': '{p}% complete',
+    'd.tasks.mark_done': 'Mark as done', 'd.tasks.reopen': 'Reopen',
     'd.search': 'Search events, users, rules…',
     'd.btn.newrule': 'New rule', 'd.btn.refresh': 'Refresh', 'd.btn.export': 'Export',
     'd.btn.clear': 'Clear filters', 'd.btn.manage_roles': 'Manage Roles',
@@ -1017,6 +1043,26 @@ const i18n = {
     'd.side.policies': 'Конфигурация', 'd.side.playground': 'Демо',
     'd.side.employees': 'Сотрудники', 'd.side.demo': 'Запуск сценария',
     'd.side.distill': 'Дистилляция',
+    'd.side.tasks': 'Начало работы',
+    'd.tasks.title': 'Настройка', 'd.tasks.sub': 'Выполните эти шаги для полноценной защиты ИИ-трафика.',
+    'd.tasks.share_creds': 'Поделитесь данными доступа с командой',
+    'd.tasks.share_creds_desc': 'Сотрудникам нужен URL тенанта и App ID для подключения устройств.',
+    'd.tasks.connect_user': 'Подключите первого пользователя',
+    'd.tasks.connect_user_desc': 'Хотя бы один сотрудник должен установить WCF Client и подключиться к тенанту.',
+    'd.tasks.configure_sso': 'Настройте SSO',
+    'd.tasks.configure_sso_desc': 'Подключите провайдер идентификации (Microsoft Entra, Okta, Google) для политик по группам.',
+    'd.tasks.complete': 'Настройка завершена',
+    'd.tasks.complete_desc': 'Ваш файервол полностью настроен и защищает ИИ-трафик.',
+    'd.tasks.dismiss': 'Отложить', 'd.tasks.done': 'Готово',
+    'd.tasks.tenant_url': 'URL тенанта', 'd.tasks.app_id': 'App ID (секрет)',
+    'd.tasks.copy': 'Копировать', 'd.tasks.copied': 'Скопировано!',
+    'd.tasks.install_steps': 'Вашим сотрудникам нужно:',
+    'd.tasks.install_s1': 'Установить WCF Client со страницы загрузок',
+    'd.tasks.install_s2': 'Открыть дашборд WCF (localhost:8401)',
+    'd.tasks.install_s3': 'Выбрать режим «Организация», ввести URL тенанта и App ID',
+    'd.tasks.install_s4': 'Войти с корпоративным аккаунтом',
+    'd.tasks.progress': '{p}% выполнено',
+    'd.tasks.mark_done': 'Отметить готовым', 'd.tasks.reopen': 'Вернуть',
     'd.search': 'Поиск событий, пользователей, правил…',
     'd.btn.newrule': 'Новое правило', 'd.btn.refresh': 'Обновить', 'd.btn.export': 'Экспорт',
     'd.btn.clear': 'Сбросить фильтры', 'd.btn.manage_roles': 'Управление ролями',
@@ -2756,17 +2802,148 @@ window.runDemo = async () => {
 };
 window.resetAndConfirm = async () => { if(!confirm('Reset all demo data?'))return; try{await resetDemo();nav(currentView);}catch(e){alert('Reset failed: '+e);} };
 
-function renderTasks() {
-  const c=document.getElementById('content');
-  let tasks=[]; try{tasks=JSON.parse(localStorage.getItem('wcf-tasks')||'[]');}catch(_){}
-  if(!tasks.length){c.innerHTML=`<div class="empty" style="padding:48px 24px;">No pending tasks</div>`;return;}
-  c.innerHTML=`<h2 style="font-size:15px;font-weight:500;margin:0 0 16px;">Pending tasks (${tasks.length})</h2>${tasks.map((task,i)=>`<div style="display:flex;gap:12px;padding:12px;border:.5px solid var(--border);border-radius:var(--radius-md);margin-bottom:8px;background:var(--surface);"><div style="flex:1;"><div style="font-size:13px;font-weight:500;">${esc(task.title)}</div><div style="font-size:11px;color:var(--text-3);">Pending</div></div><button class="btn" style="font-size:11px;padding:4px 10px;" onclick="dismissTask('${esc(task.id)}')">Dismiss</button></div>`).join('')}`;
+function getOnboardingTasks() {
+  try { return JSON.parse(localStorage.getItem('wcf-onboarding')||'[]'); } catch(_) { return []; }
 }
-window.dismissTask = id => {
-  let tasks=[]; try{tasks=JSON.parse(localStorage.getItem('wcf-tasks')||'[]');}catch(_){}
-  tasks=tasks.filter(t=>t.id!==id);
-  try{localStorage.setItem('wcf-tasks',JSON.stringify(tasks));}catch(_){}
+function saveOnboardingTasks(tasks) {
+  try { localStorage.setItem('wcf-onboarding', JSON.stringify(tasks)); } catch(_) {}
+  updateObProgress();
+}
+function obProgress() {
+  const tasks = getOnboardingTasks();
+  if (!tasks.length) return 100;
+  const done = tasks.filter(t => t.done).length;
+  return Math.round((done / tasks.length) * 100);
+}
+function updateObProgress() {
+  const pct = obProgress();
+  const badge = document.getElementById('obProgressBadge');
+  const link = document.getElementById('sideTasksLink');
+  if (badge) badge.textContent = pct + '%';
+  if (link) {
+    link.style.display = getOnboardingTasks().length ? '' : 'none';
+    if (pct === 100) {
+      link.style.background = 'var(--success-bg)';
+      link.style.borderColor = 'rgba(39,80,10,0.2)';
+    }
+  }
+}
+
+function renderTasks() {
+  const c = document.getElementById('content');
+  let tasks = getOnboardingTasks();
+  if (!tasks.length) {
+    c.innerHTML = `<div style="text-align:center;padding:80px 24px;">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.5" stroke-linecap="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      <h2 style="font-size:18px;font-weight:500;margin:16px 0 6px;color:var(--text);">No onboarding tasks</h2>
+      <p style="font-size:13px;color:var(--text-2);">Provision an organization to see setup tasks here.</p>
+    </div>`;
+    return;
+  }
+
+  const pct = obProgress();
+  const tenantUrl = localStorage.getItem('wcf-ob-tenant-url') || '';
+  const appId = localStorage.getItem('wcf-ob-app-id') || '';
+
+  const taskDefs = {
+    'share-creds': { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>', color: 'var(--info-bg)', fg: 'var(--info-fg)' },
+    'connect-user': { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>', color: 'var(--purple-bg)', fg: 'var(--purple-fg)' },
+    'configure-sso': { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>', color: 'var(--teal-bg)', fg: 'var(--teal-fg)' },
+  };
+
+  const progressBar = `<div style="display:flex;align-items:center;gap:14px;margin-bottom:28px;">
+    <div style="flex:1;height:8px;background:var(--surface-2);border-radius:4px;overflow:hidden;">
+      <div style="width:${pct}%;height:100%;background:${pct===100?'var(--success-fg)':'linear-gradient(90deg,var(--accent),#a78bfa)'};border-radius:4px;transition:width .4s ease;"></div>
+    </div>
+    <span style="font-size:13px;font-weight:600;color:${pct===100?'var(--success-fg)':'var(--accent)'};">${pct}%</span>
+  </div>`;
+
+  let taskCards = '';
+  tasks.forEach((task, i) => {
+    const def = taskDefs[task.id] || taskDefs['share-creds'];
+    const title = t('d.tasks.' + task.id.replace(/-/g, '_')) || task.id;
+    const desc = t('d.tasks.' + task.id.replace(/-/g, '_') + '_desc') || '';
+    const isDone = task.done;
+
+    let expandContent = '';
+    if (task.id === 'share-creds' && !isDone) {
+      expandContent = `
+        <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px;">
+          <div style="background:var(--surface-2);border-radius:var(--radius-md);padding:12px 14px;">
+            <div style="font-size:10px;color:var(--text-3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">${t('d.tasks.tenant_url')}</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <code style="flex:1;font-size:12px;word-break:break-all;user-select:all;">${esc(tenantUrl)}</code>
+              <button class="btn" style="font-size:11px;padding:3px 8px;" onclick="obCopy(this,'${esc(tenantUrl)}')">${t('d.tasks.copy')}</button>
+            </div>
+          </div>
+          <div style="background:var(--surface-2);border-radius:var(--radius-md);padding:12px 14px;">
+            <div style="font-size:10px;color:var(--text-3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">${t('d.tasks.app_id')}</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <code style="flex:1;font-size:12px;word-break:break-all;font-weight:600;user-select:all;">${esc(appId)}</code>
+              <button class="btn" style="font-size:11px;padding:3px 8px;" onclick="obCopy(this,'${esc(appId)}')">${t('d.tasks.copy')}</button>
+            </div>
+          </div>
+          <div style="font-size:12px;margin-top:4px;">
+            <div style="font-weight:500;margin-bottom:6px;">${t('d.tasks.install_steps')}</div>
+            <ol style="margin:0;padding-left:18px;color:var(--text-2);line-height:1.8;">
+              <li>${t('d.tasks.install_s1')}</li>
+              <li>${t('d.tasks.install_s2')}</li>
+              <li>${t('d.tasks.install_s3')}</li>
+              <li>${t('d.tasks.install_s4')}</li>
+            </ol>
+          </div>
+        </div>`;
+    }
+
+    taskCards += `<div class="ob-task-card" style="background:var(--surface);border:0.5px solid ${isDone?'var(--success-fg)':'var(--border)'};border-radius:var(--radius-lg);padding:18px 20px;margin-bottom:12px;${isDone?'opacity:0.7;':''}">
+      <div style="display:flex;align-items:center;gap:14px;">
+        <div style="width:36px;height:36px;border-radius:9px;background:${isDone?'var(--success-bg)':def.color};color:${isDone?'var(--success-fg)':def.fg};display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+          ${isDone ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" width="18" height="18"><path d="M20 6 9 17l-5-5"/></svg>' : def.icon}
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:14px;font-weight:500;${isDone?'text-decoration:line-through;color:var(--text-2);':''}">${title}</div>
+          <div style="font-size:12px;color:var(--text-2);margin-top:2px;">${desc}</div>
+        </div>
+        <button class="btn" style="font-size:11px;padding:5px 12px;flex-shrink:0;" onclick="obToggleTask(${i})">
+          ${isDone ? t('d.tasks.reopen') : t('d.tasks.mark_done')}
+        </button>
+      </div>
+      ${expandContent}
+    </div>`;
+  });
+
+  const completeMsg = pct === 100 ? `<div style="background:var(--success-bg);border-radius:var(--radius-lg);padding:16px 20px;margin-bottom:20px;display:flex;align-items:center;gap:12px;">
+    <svg viewBox="0 0 24 24" fill="none" stroke="var(--success-fg)" stroke-width="2" stroke-linecap="round" width="20" height="20"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+    <div style="flex:1;">
+      <div style="font-size:14px;font-weight:500;color:var(--success-fg);">${t('d.tasks.complete')}</div>
+      <div style="font-size:12px;color:var(--success-fg);opacity:0.8;">${t('d.tasks.complete_desc')}</div>
+    </div>
+  </div>` : '';
+
+  c.innerHTML = `
+    <div class="page-head">
+      <div>
+        <h1>${t('d.tasks.title')}</h1>
+        <p>${t('d.tasks.sub')}</p>
+      </div>
+    </div>
+    ${completeMsg}
+    ${progressBar}
+    ${taskCards}`;
+}
+
+window.obToggleTask = idx => {
+  const tasks = getOnboardingTasks();
+  if (tasks[idx]) { tasks[idx].done = !tasks[idx].done; }
+  saveOnboardingTasks(tasks);
   renderTasks();
+};
+window.obCopy = (btn, text) => {
+  navigator.clipboard.writeText(text).then(() => {
+    const orig = btn.textContent;
+    btn.textContent = t('d.tasks.copied');
+    setTimeout(() => btn.textContent = orig, 1500);
+  });
 };
 
 // ── Drawer infrastructure ──────────────────────────────────────────────────────
@@ -3443,6 +3620,7 @@ window.changePassword = async function() {
 })();
 
 applyI18n();
+updateObProgress();
 const qp=new URLSearchParams(location.search);
 const initView = qp.get('view');
 nav(initView && crumbLabel(initView) ? initView : 'overview');

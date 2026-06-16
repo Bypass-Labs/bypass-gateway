@@ -628,10 +628,20 @@ func newOpenAIUpstream(apiKey, baseURL, model string) *openAIUpstream {
 	}
 }
 
+// completeWithSystem sends a single-turn prompt with a caller-supplied system prompt.
+func (o *openAIUpstream) completeWithSystem(ctx context.Context, system, prompt, lang string) (string, error) {
+	system += russianSystemSuffix(lang)
+	return o.doComplete(ctx, system, prompt)
+}
+
 // complete sends a single-turn prompt to the Chat Completions endpoint.
 func (o *openAIUpstream) complete(ctx context.Context, prompt, lang string) (string, error) {
 	system := "You are Meridian Regional Bank's internal AI assistant. Answer the " +
 		"employee's request directly and concisely." + russianSystemSuffix(lang)
+	return o.doComplete(ctx, system, prompt)
+}
+
+func (o *openAIUpstream) doComplete(ctx context.Context, system, prompt string) (string, error) {
 	body := openAIChatRequest{
 		Model: o.model,
 		Messages: []openAIChatMessage{
