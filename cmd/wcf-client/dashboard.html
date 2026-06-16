@@ -446,16 +446,16 @@ const client = new OpenAI(); // traffic routes through WCF</pre>
     </p>
     <div class="field">
       <label>App ID</label>
-      <input type="text" id="orgAppId" placeholder="app-xxxxxxxx">
+      <input type="text" id="connectOrgAppId" placeholder="app-xxxxxxxx">
     </div>
     <details style="margin-bottom:10px;">
       <summary style="font-size:11px;color:var(--text-3);cursor:pointer;">Advanced: custom server URL</summary>
       <div class="field" style="margin-top:8px;">
         <label>Server URL</label>
-        <input type="url" id="orgTenantUrl" placeholder="https://gateway.webcook.app">
+        <input type="url" id="connectOrgTenantUrl" placeholder="https://gateway.webcook.app">
       </div>
     </details>
-    <button class="btn btn-primary btn-sm" id="orgEnrollBtn" onclick="doOrgEnroll()">Connect</button>
+    <button class="btn btn-primary btn-sm" id="connectOrgEnrollBtn" onclick="doOrgEnroll()">Connect</button>
     <div id="orgEnrollMsg"></div>
   </div>
 </div>
@@ -1191,10 +1191,10 @@ async function doConnectGateway() {
 }
 
 async function doOrgEnroll() {
-  var url = document.getElementById('orgTenantUrl').value.trim();
-  var appId = document.getElementById('orgAppId').value.trim();
+  var url = document.getElementById('connectOrgTenantUrl').value.trim();
+  var appId = document.getElementById('connectOrgAppId').value.trim();
   var msg = document.getElementById('orgEnrollMsg');
-  var btn = document.getElementById('orgEnrollBtn');
+  var btn = document.getElementById('connectOrgEnrollBtn');
   if (!appId) {
     msg.innerHTML = '<div class="msg err">App ID is required.</div>';
     return;
