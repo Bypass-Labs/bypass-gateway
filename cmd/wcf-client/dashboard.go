@@ -171,8 +171,8 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		UptimeSeconds:    int64(d.proxy.Uptime().Seconds()),
 		Stats:            d.proxy.stats.Snapshot(),
 		Version:          version,
-		EnforcementOn:    d.proxy.enforcer != nil,
-		ActivePolicies:   countActivePolicies(d.proxy.enforcer),
+		EnforcementOn:    d.proxy.Enforcer() != nil,
+		ActivePolicies:   countActivePolicies(d.proxy.Enforcer()),
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
@@ -240,9 +240,9 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Start policy enforcer if not already running.
-	if d.proxy.enforcer == nil {
+	if d.proxy.Enforcer() == nil {
 		enforcer := NewPolicyEnforcer(d.cfg)
-		d.proxy.enforcer = enforcer
+		d.proxy.SetEnforcer(enforcer)
 		enforcer.Start()
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -604,8 +604,9 @@ func countActivePolicies(e *PolicyEnforcer) int {
 // handlePolicies returns the currently active enforcement policies (roles).
 func (d *Dashboard) handlePolicies(w http.ResponseWriter, r *http.Request) {
 	var roles []ClientRole
-	if d.proxy.enforcer != nil {
-		roles = d.proxy.enforcer.Policies()
+	enf := d.proxy.Enforcer()
+	if enf != nil {
+		roles = enf.Policies()
 	}
 	if roles == nil {
 		roles = []ClientRole{}
@@ -613,6 +614,6 @@ func (d *Dashboard) handlePolicies(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"policies":       roles,
-		"enforcement_on": d.proxy.enforcer != nil,
+		"enforcement_on": enf != nil,
 	})
 }

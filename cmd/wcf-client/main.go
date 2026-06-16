@@ -163,7 +163,7 @@ func main() {
 	// Start policy enforcer for org-mode clients.
 	if cfg.IsOrg() && cfg.Enrolled() {
 		enforcer := NewPolicyEnforcer(cfg)
-		proxy.enforcer = enforcer
+		proxy.SetEnforcer(enforcer)
 		enforcer.Start()
 		defer enforcer.Stop()
 		slog.Info("enforcement_enabled", "tenant", cfg.TenantURL)
