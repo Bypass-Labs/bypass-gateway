@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	neturl "net/url"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -99,8 +100,10 @@ func Enroll(cfg *Config) error {
 // Used for org mode (includes App ID in the URL).
 func LoginViaGateway(cfg *Config) error {
 	callbackURL := fmt.Sprintf("http://%s/auth/callback", cfg.DashboardAddr)
-	loginURL := fmt.Sprintf("%s/login?callback=%s&app_id=%s",
-		strings.TrimRight(cfg.TenantURL, "/"), callbackURL, cfg.AppID)
+	q := neturl.Values{}
+	q.Set("callback", callbackURL)
+	q.Set("app_id", cfg.AppID)
+	loginURL := strings.TrimRight(cfg.TenantURL, "/") + "/login?" + q.Encode()
 
 	slog.Info("opening_browser", "url", loginURL)
 	return openBrowser(loginURL)
@@ -112,7 +115,9 @@ func LoginViaGateway(cfg *Config) error {
 func LoginSelfServe(cfg *Config) error {
 	callbackURL := fmt.Sprintf("http://%s/auth/callback", cfg.DashboardAddr)
 	gateway := strings.TrimRight(cfg.EffectiveGateway(), "/")
-	loginURL := fmt.Sprintf("%s/login?callback=%s", gateway, callbackURL)
+	q := neturl.Values{}
+	q.Set("callback", callbackURL)
+	loginURL := gateway + "/login?" + q.Encode()
 
 	slog.Info("opening_browser_selfserve", "url", loginURL)
 	return openBrowser(loginURL)
@@ -140,12 +145,18 @@ func ExchangeToken(cfg *Config, firebaseToken string) error {
 	defer resp.Body.Close()
 
 	data, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("token exchange: gateway returned %s", resp.Status)
+	}
 	var result tokenResponse
 	if err := json.Unmarshal(data, &result); err != nil {
 		return fmt.Errorf("token exchange: bad response: %w", err)
 	}
 	if result.Error != "" {
 		return fmt.Errorf("token exchange: %s", result.Error)
+	}
+	if result.AuthToken == "" {
+		return fmt.Errorf("token exchange: gateway returned no auth token")
 	}
 
 	cfg.AuthToken = result.AuthToken
@@ -178,12 +189,18 @@ func RefreshAuth(cfg *Config) error {
 	defer resp.Body.Close()
 
 	data, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("refresh: gateway returned %s", resp.Status)
+	}
 	var result tokenResponse
 	if err := json.Unmarshal(data, &result); err != nil {
 		return err
 	}
 	if result.Error != "" {
 		return fmt.Errorf("refresh: %s", result.Error)
+	}
+	if result.AuthToken == "" {
+		return fmt.Errorf("refresh: gateway returned no auth token")
 	}
 	cfg.AuthToken = result.AuthToken
 	if result.RefreshToken != "" {
