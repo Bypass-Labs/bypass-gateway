@@ -64,11 +64,15 @@
 
   .ob-stepper { display: flex; gap: 6px; padding: 12px 16px; border-bottom: 0.5px solid var(--border); background: var(--surface); }
   .ob-step { flex: 1; cursor: pointer; }
-  .ob-step-bar { height: 3px; border-radius: 2px; background: var(--border-2); margin-bottom: 5px; }
+  .ob-step-bar { height: 3px; border-radius: 2px; background: var(--border-2); margin-bottom: 5px; transition: background .2s; }
   .ob-step.done .ob-step-bar { background: var(--success-fg); }
   .ob-step.active .ob-step-bar { background: var(--accent); }
-  .ob-step-lbl { font-size: 10px; color: var(--text-3); white-space: nowrap; }
+  .ob-step-lbl { font-size: 10px; color: var(--text-3); white-space: nowrap; display: flex; align-items: center; gap: 4px; }
   .ob-step.active .ob-step-lbl { color: var(--text); font-weight: 500; }
+  .ob-step.done .ob-step-lbl { color: var(--success-fg); }
+  .ob-step-num { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; font-size: 9px; font-weight: 600; background: var(--border-2); color: var(--text-3); flex-shrink: 0; }
+  .ob-step.active .ob-step-num { background: var(--accent); color: #fff; }
+  .ob-step.done .ob-step-num { background: var(--success-fg); color: #fff; }
 
   .ob-body { padding: 24px; min-height: 460px; }
   .ob-eyebrow { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
@@ -77,6 +81,12 @@
 
   .ob-footer { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-top: 0.5px solid var(--border); background: var(--surface); }
   .ob-hint { font-size: 12px; color: var(--text-2); }
+  .ob-info-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-2); background: var(--surface); cursor: help; color: var(--text-3); flex-shrink: 0; }
+  .ob-info-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .ob-info-btn svg { width: 12px; height: 12px; }
+  .ob-info-tip { display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); font-size: 12px; line-height: 1.5; padding: 8px 12px; border-radius: 8px; white-space: normal; width: 260px; text-align: left; z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,0.15); pointer-events: none; }
+  .ob-info-tip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: var(--text); }
+  .ob-info-btn:hover .ob-info-tip { display: block; }
   .ob-actions { display: flex; gap: 8px; }
   .ob-btn { font-size: 13px; padding: 8px 14px; border-radius: var(--radius-md); border: 0.5px solid var(--border-2); background: transparent; cursor: pointer; color: var(--text); }
   .ob-btn:hover { background: var(--surface-2); }
@@ -485,9 +495,9 @@
     .ob-stepper { gap: 3px; padding: 8px 10px; overflow-x: auto; }
     .ob-step-lbl { font-size: 8.5px; white-space: nowrap; }
     .ob-step-bar { height: 2px; }
-    .ob-footer { padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
-    .ob-hint { width: 100%; order: 2; }
-    .ob-actions { order: 1; margin-left: auto; }
+    .ob-footer { padding: 10px 12px; gap: 8px; }
+    .ob-hint { order: 0; }
+    .ob-actions { margin-left: auto; }
     .ob-topbar { padding: 10px 12px; }
     input[type="text"], input[type="email"], select { width: 100%; }
     .ob-ai-row { flex-direction: column; }
@@ -597,13 +607,12 @@ const T = {
     'btn.back':'Back','btn.continue':'Continue','btn.finish':'Go to dashboard','btn.skip':'Skip for now',
     'step.account':'Account','step.usecases':'Use Cases','step.install':'Install','step.security':'Security',
     'step.policies':'Policies','step.provider':'Provider','step.review':'Review',
-    'hint.account':'Choose language and account type',
-    'hint.usecases':'Select AI protection use cases',
-    'hint.install':'Connect the gateway to your network',
-    'hint.security':'Detection rules and enforcement mode',
-    'hint.policies':'Bind rules to your SSO groups via OPA policies',
-    'hint.provider':'Choose your LLM provider',
-    'hint.review':'Review settings and run a test',
+    'hint.account':'Organization accounts get SSO group sync, per-team policies, and centralized billing. Personal accounts are great for evaluating the product.',
+    'hint.usecases':'Your selection determines which detection rules, dashboards, and policy templates are pre-configured for you.',
+    'hint.install':'The WCF client runs on each workstation and intercepts AI traffic before it leaves your network. Install later if you prefer.',
+    'hint.security':'Detection rules scan every prompt in real-time. The enforcement mode controls whether flagged content is logged, blocked, or allowed only if explicitly permitted.',
+    'hint.policies':'Policies let you apply different security rules to different teams. For example, Engineering can use code snippets while Finance cannot share financial data.',
+    'hint.review':'Review your configuration before provisioning. You can change any of these settings later from the dashboard.',
     'eyebrow':'Step {n} of {total}',
     's1.lang':'Language',
     's1.title':'Get started with WebCook Gateway',
@@ -628,6 +637,7 @@ const T = {
     'size.1':'1–50','size.2':'51–200','size.3':'201–1,000','size.4':'1,001–5,000','size.5':'5,000+',
     'comp.soc2':'SOC 2','comp.hipaa':'HIPAA','comp.gdpr':'GDPR',
     'comp.pci':'PCI DSS','comp.iso27001':'ISO 27001','comp.euai':'EU AI Act',
+    'comp.custom.ph':'e.g. NIST 800-53, FedRAMP','comp.custom.hint':'Add your own framework',
     'uc.title':'What are you protecting?',
     'uc.sub':'Select one or more use cases. WCF adapts its detection rules, policies, and dashboards to match your deployment.',
     'uc.wf.title':'Workforce AI',
@@ -795,8 +805,9 @@ const T = {
     's2r.checkClient':'Check client status',
     's6.title':'Review your setup',
     's6.sub':'Everything is configured. Review your settings below, then open the dashboard.',
-    's6.k.account':'Account type','s6.k.usecases':'Use cases','s6.k.provider':'LLM provider',
+    's6.k.account':'Account type','s6.k.usecases':'Use cases',
     's6.k.enforcement':'Enforcement mode','s6.k.rules':'Detection rules','s6.k.compliance':'Compliance',
+    's6.k.policies':'Policies','s6.policies.active':'active','s6.rules.enabled':'enabled',
     's6.v.none':'—',
     's6.run.title':'Run a test request',
     's6.run.employee':'Employee context','s6.run.prompt':'Test prompt',
@@ -822,13 +833,12 @@ const T = {
     'btn.back':'Назад','btn.continue':'Продолжить','btn.finish':'Открыть панель','btn.skip':'Пропустить',
     'step.account':'Аккаунт','step.usecases':'Сценарии','step.install':'Установка','step.security':'Безопасность',
     'step.policies':'Политики','step.provider':'Провайдер','step.review':'Обзор',
-    'hint.account':'Выберите язык и тип аккаунта',
-    'hint.usecases':'Выберите сценарии защиты ИИ',
-    'hint.install':'Подключите шлюз к сети',
-    'hint.security':'Правила обнаружения и режим применения',
-    'hint.policies':'Привяжите правила к группам SSO через OPA-политики',
-    'hint.provider':'Выберите LLM-провайдера',
-    'hint.review':'Проверьте настройки и запустите тест',
+    'hint.account':'Аккаунт организации включает синхронизацию групп SSO, командные политики и централизованную оплату. Персональный аккаунт подходит для оценки продукта.',
+    'hint.usecases':'Выбор определяет, какие правила обнаружения, дашборды и шаблоны политик будут предварительно настроены.',
+    'hint.install':'WCF-клиент работает на каждой рабочей станции и перехватывает AI-трафик до выхода из сети. Можно установить позже.',
+    'hint.security':'Правила обнаружения сканируют каждый промпт в реальном времени. Режим применения определяет, что делать с подозрительным контентом.',
+    'hint.policies':'Политики позволяют применять разные правила безопасности к разным командам. Например, Engineering может использовать код, а Finance не может делиться финансовыми данными.',
+    'hint.review':'Проверьте настройки перед созданием организации. Все параметры можно изменить позже в панели управления.',
     'eyebrow':'Шаг {n} из {total}',
     's1.lang':'Язык',
     's1.title':'Добро пожаловать в WebCook Gateway',
@@ -853,6 +863,7 @@ const T = {
     'size.1':'1–50','size.2':'51–200','size.3':'201–1 000','size.4':'1 001–5 000','size.5':'5 000+',
     'comp.soc2':'SOC 2','comp.hipaa':'HIPAA','comp.gdpr':'GDPR',
     'comp.pci':'PCI DSS','comp.iso27001':'ISO 27001','comp.euai':'EU AI Act',
+    'comp.custom.ph':'напр. NIST 800-53, ФЗ-152','comp.custom.hint':'Добавьте свой стандарт',
     'uc.title':'Что вы защищаете?',
     'uc.sub':'Выберите один или несколько сценариев. WCF адаптирует правила, политики и дашборды под ваше развёртывание.',
     'uc.wf.title':'Рабочие ИИ-инструменты',
@@ -1020,8 +1031,9 @@ const T = {
     's2r.checkClient':'Проверить статус клиента',
     's6.title':'Обзор настройки',
     's6.sub':'Всё настроено. Проверьте настройки и откройте панель управления.',
-    's6.k.account':'Тип аккаунта','s6.k.usecases':'Сценарии','s6.k.provider':'LLM-провайдер',
+    's6.k.account':'Тип аккаунта','s6.k.usecases':'Сценарии',
     's6.k.enforcement':'Режим применения','s6.k.rules':'Правила обнаружения','s6.k.compliance':'Комплаенс',
+    's6.k.policies':'Политики','s6.policies.active':'активных','s6.rules.enabled':'вкл.',
     's6.v.none':'—',
     's6.run.title':'Тестовый запрос',
     's6.run.employee':'Контекст сотрудника','s6.run.prompt':'Тестовый промпт',
@@ -1227,66 +1239,29 @@ async function provisionOrg(tenantSlug) {
     }
     try { localStorage.setItem('wcf-tenant', tenantSlug); } catch(_) {}
     try { localStorage.setItem('wcf-app-id', data.app_id); } catch(_) {}
-    renderProvisionSuccess(data.tenant_url, data.app_id, tenantSlug);
+    // Save onboarding tasks and redirect to dashboard
+    try {
+      const obTasks = [
+        { id: 'share-creds', done: false, tenantUrl: data.tenant_url, appId: data.app_id },
+        { id: 'connect-user', done: false },
+        { id: 'configure-sso', done: state.ssoProvider && state.ssoProvider !== 'none' },
+      ];
+      localStorage.setItem('wcf-onboarding', JSON.stringify(obTasks));
+      localStorage.setItem('wcf-ob-tenant-url', data.tenant_url);
+      localStorage.setItem('wcf-ob-app-id', data.app_id);
+    } catch(_) {}
+    window.location.href = '/app?tenant=' + encodeURIComponent(tenantSlug) + '&new=1&view=tasks';
   } catch (err) {
     body.innerHTML = `<div style="text-align:center;padding:40px 0;">
       <div style="color:var(--danger-fg);font-size:14px;margin-bottom:12px;">${t('prov.error')}</div>
       <div style="font-size:12px;color:var(--text-2);">${err.message}</div>
     </div>`;
     document.getElementById('obBack').style.display = '';
+    document.getElementById('obNext').style.display = '';
+    document.getElementById('obNext').textContent = t('btn.retry') || 'Retry';
   }
 }
 
-function renderProvisionSuccess(tenantUrl, appId, tenantSlug) {
-  const body = document.getElementById('obBody');
-  body.innerHTML = `
-    <div style="max-width:520px;margin:0 auto;">
-      <div style="text-align:center;margin-bottom:24px;">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--ok-fg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
-        </svg>
-        <h2 style="margin:12px 0 4px;font-size:20px;">${t('prov.title')}</h2>
-        <p style="color:var(--text-2);font-size:13px;">${t('prov.sub')}</p>
-      </div>
-
-      <div class="prov-cred" style="background:var(--bg-2);border-radius:8px;padding:16px;margin-bottom:12px;">
-        <div style="font-size:11px;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">${t('prov.tenantUrl')}</div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <code style="flex:1;font-size:13px;word-break:break-all;">${tenantUrl}</code>
-          <button class="ob-btn ghost" style="font-size:11px;padding:4px 8px;white-space:nowrap;" onclick="copyProv(this,'${tenantUrl}')">${t('prov.copy')}</button>
-        </div>
-      </div>
-      <div class="prov-cred" style="background:var(--bg-2);border-radius:8px;padding:16px;margin-bottom:20px;">
-        <div style="font-size:11px;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">${t('prov.appId')}</div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <code style="flex:1;font-size:13px;word-break:break-all;font-weight:600;">${appId}</code>
-          <button class="ob-btn ghost" style="font-size:11px;padding:4px 8px;white-space:nowrap;" onclick="copyProv(this,'${appId}')">${t('prov.copy')}</button>
-        </div>
-      </div>
-
-      <div style="font-size:13px;margin-bottom:16px;">
-        <div style="font-weight:600;margin-bottom:8px;">${t('prov.instructions')}</div>
-        <ol style="margin:0;padding-left:20px;color:var(--text-2);line-height:1.7;">
-          <li>${t('prov.step1')}</li>
-          <li>${t('prov.step2')}</li>
-          <li>${t('prov.step3')}</li>
-          <li>${t('prov.step4')}</li>
-        </ol>
-      </div>
-
-      <button class="ob-btn primary" style="width:100%;font-size:14px;padding:10px;" onclick="window.location.href='/app?tenant=${encodeURIComponent(tenantSlug)}&new=1'">${t('prov.dashboard')}</button>
-    </div>
-  `;
-}
-
-function copyProv(btn, text) {
-  navigator.clipboard.writeText(text).then(() => {
-    const orig = btn.textContent;
-    btn.textContent = t('prov.copied');
-    setTimeout(() => btn.textContent = orig, 1500);
-  });
-}
-window.copyProv = copyProv;
 
 // Recommended policies per industry
 const recommendedPolicies = [
@@ -1323,7 +1298,7 @@ const state = {
   accountType: 'single', // 'single' | 'org'
   ssoProvider: '',       // '' | 'okta' | 'entra' | 'google' | 'generic'
   orgName: '', email: localStorage.getItem('wcf-auth-email') || '',
-  industry: '', size: '', compliance: [],
+  industry: '', size: '', compliance: [], customCompliance: '',
   useCases: [],          // 'workforce' | 'consumer' | 'agentic'
   enforcementMode: 'blocklist', // 'monitor' | 'blocklist' | 'allowlist'
   platform: 'docker',
@@ -1353,8 +1328,8 @@ function groupName(id) {
 
 function steps() {
   return state.accountType === 'org'
-    ? ['account','usecases','install','security','policies','provider','review']
-    : ['account','usecases','install','security','provider','review'];
+    ? ['account','usecases','install','security','policies','review']
+    : ['account','usecases','install','security','review'];
 }
 
 function clearFieldErrors() {
@@ -1407,12 +1382,15 @@ let currentStep = 0;
 function renderStepper() {
   const ss = steps();
   const el = document.getElementById('obStepper');
-  el.innerHTML = ss.map((s,i) => `
-    <div class="ob-step ${i < currentStep ? 'done' : i === currentStep ? 'active' : ''}" onclick="jumpStep(${i})">
+  el.innerHTML = ss.map((s,i) => {
+    const cls = i < currentStep ? 'done' : i === currentStep ? 'active' : '';
+    const checkmark = i < currentStep ? '<svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>' : (i+1);
+    return `
+    <div class="ob-step ${cls}" onclick="jumpStep(${i})">
       <div class="ob-step-bar"></div>
-      <div class="ob-step-lbl">${t('step.'+s)}</div>
-    </div>
-  `).join('');
+      <div class="ob-step-lbl"><span class="ob-step-num">${checkmark}</span>${t('step.'+s)}</div>
+    </div>`;
+  }).join('');
 }
 window.jumpStep = i => { if (i < currentStep) { currentStep = i; render(); } };
 
@@ -1422,13 +1400,14 @@ function render() {
   renderStepper();
   const ss = steps();
   const s = ss[currentStep];
-  document.getElementById('obHint').textContent = t('hint.'+s);
+  document.getElementById('obHint').innerHTML = `<span class="ob-info-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg><span class="ob-info-tip">${t('hint.'+s)}</span></span>`;
   document.getElementById('obBack').textContent = t('btn.back');
   document.getElementById('obBack').style.display = currentStep === 0 ? 'none' : '';
+  document.getElementById('obNext').style.display = '';
   const isLast = currentStep === ss.length - 1;
   document.getElementById('obNext').textContent = isLast ? t('btn.finish') : t('btn.continue');
 
-  const renderers = { account: renderAccount, usecases: renderUseCases, install: renderInstall, security: renderSecurity, policies: renderPolicies, provider: renderProvider, review: renderReview };
+  const renderers = { account: renderAccount, usecases: renderUseCases, install: renderInstall, security: renderSecurity, policies: renderPolicies, review: renderReview };
   (renderers[s] || (() => {}))();
 }
 
@@ -1474,31 +1453,6 @@ document.getElementById('obNext').onclick = async () => {
   // Leaving security or policies step: sync rules/policies to backend roles
   if (ss[currentStep] === 'security' || ss[currentStep] === 'policies') {
     await applyRulesToRoles();
-  }
-  // Leaving provider step: persist the selected provider to backend
-  if (ss[currentStep] === 'provider') {
-    try {
-      if (state.mode === 'scripted') {
-        await setUpstreamMode('scripted');
-      } else if (!state.modeKeyValid) {
-        // Key not validated via button — grab from input and persist with key
-        const keyEl = document.getElementById('modeApiKey');
-        const baseEl = document.getElementById('modeBaseURL');
-        const modelEl = document.getElementById('modeModel');
-        const key = keyEl ? keyEl.value.trim() : state.modeApiKey;
-        const baseURL = baseEl ? baseEl.value.trim() : state.modeBaseURL;
-        const model = modelEl ? modelEl.value.trim() : state.modeModel;
-        if (key) {
-          state.modeApiKey = key;
-          state.modeBaseURL = baseURL;
-          state.modeModel = model;
-          await setUpstreamModeWithKey(state.mode, key, baseURL || undefined, model || undefined);
-        } else {
-          await setUpstreamMode(state.mode);
-        }
-      }
-      // modes with validated keys are already persisted in validateModeKey
-    } catch(_) {}
   }
   currentStep++;
   render();
@@ -1610,6 +1564,10 @@ function renderAccount() {
           ${['soc2','hipaa','gdpr','pci','iso27001','euai'].map(c=>`
             <button class="ob-pill ${state.compliance.includes(c)?'on':''}" onclick="toggleCompliance('${c}')">${t('comp.'+c)}</button>
           `).join('')}
+        </div>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+          <input type="text" id="customCompliance" placeholder="${t('comp.custom.ph')}" value="${state.customCompliance||''}" style="max-width:220px;font-size:12px;height:32px;" oninput="state.customCompliance=this.value">
+          <span style="font-size:11px;color:var(--text-3);">${t('comp.custom.hint')}</span>
         </div>
       </div>
     </div>
@@ -2030,19 +1988,6 @@ function renderInstallReal() {
       </div>
     </div>
 
-    <!-- Status + actions -->
-    <div class="ob-status" id="clientStatus">
-      <div class="ob-dot ${clientConnected?'ok':''}"></div>
-      ${clientConnected ? t('s2r.connected') : t('s2r.waitingClient')}
-    </div>
-    <div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap;">
-      <button class="ob-btn" id="checkClientBtn" onclick="checkClient()">
-        ${t('s2r.checkClient')}
-      </button>
-      <button class="ob-btn ghost" style="font-size:12px;color:var(--text-3);" onclick="skipInstall()">
-        ${t('s2.skip')}
-      </button>
-    </div>
   `;
 }
 
@@ -2071,15 +2016,6 @@ window.checkClient = async () => {
 };
 
 window.skipInstall = () => {
-  // Save pending task to localStorage so the Tasks view in the dashboard can surface it
-  try {
-    const tasks = JSON.parse(localStorage.getItem('wcf-tasks') || '[]');
-    const exists = tasks.some(t => t.id === 'install');
-    if (!exists) {
-      tasks.push({ id: 'install', title: 'Complete gateway install', created: Date.now() });
-      localStorage.setItem('wcf-tasks', JSON.stringify(tasks));
-    }
-  } catch(_) {}
   currentStep++;
   render();
 };
@@ -2377,17 +2313,16 @@ const RULE_FALLBACK = [
 ];
 
 async function renderSecurity() {
-  const secStepNum = steps().indexOf('security') + 1;
-  const body = document.getElementById('obBody');
-  body.innerHTML = `
-    <p class="ob-eyebrow">${t('eyebrow', {n:secStepNum, total:steps().length})}</p>
-    <h2 class="ob-title">${t('sec.title')}</h2>
-    <p class="ob-sub">${t('sec.sub')}</p>
-    <div class="ob-loading"><div class="ob-spinner"></div>${t('s3.loading')}</div>
-  `;
-  // Load detection rules
+  // Render immediately with fallback rules, then load from API in background
+  if (state.rules.length === 0) state.rules = RULE_FALLBACK.map(r => ({...r}));
+  renderSecurityBody();
+
+  // Background-load from API to get latest catalog
   try {
-    const catalog = await getAdminCatalog();
+    const [catalog, roles] = await Promise.all([
+      getAdminCatalog().catch(()=>null),
+      getAdminRoles().catch(()=>null),
+    ]);
     if (Array.isArray(catalog) && catalog.length > 0) {
       state.rules = catalog.map((r,i) => ({
         id: r.id || r.name || String(i),
@@ -2397,20 +2332,11 @@ async function renderSecurity() {
         color: RULE_FALLBACK[i % RULE_FALLBACK.length]?.color || '#E6F1FB',
         iconColor: RULE_FALLBACK[i % RULE_FALLBACK.length]?.iconColor || '#0C447C',
       }));
-    } else {
-      throw new Error('empty');
+      renderDetectTab(document.getElementById('securityTabContent'));
     }
-  } catch(_) {
-    if (state.rules.length === 0) state.rules = RULE_FALLBACK.map(r => ({...r}));
-  }
-  // Load role policies
-  try {
-    const roles = await getAdminRoles();
     if (Array.isArray(roles)) state.roles = roles;
     else if (roles && typeof roles === 'object') state.roles = Object.values(roles);
-  } catch(_) { state.roles = []; }
-
-  renderSecurityBody();
+  } catch(_) {}
 }
 
 function renderSecurityBody() {
@@ -2542,21 +2468,13 @@ function highlightJSON(code) {
 // ── Step: Policies (org accounts only) ───────────────────────────────────────
 
 async function renderPolicies() {
-  const stepNum = steps().indexOf('policies') + 1;
-  const body = document.getElementById('obBody');
-  body.innerHTML = `
-    <p class="ob-eyebrow">${t('eyebrow', {n:stepNum, total:steps().length})}</p>
-    <h2 class="ob-title">${t('pol.title')}</h2>
-    <p class="ob-sub">${t('pol.sub')}</p>
-    <div class="ob-loading"><div class="ob-spinner"></div>${t('pol.loading')}</div>
-  `;
-  // Load existing roles from backend
+  renderPoliciesBody();
+  // Background-refresh roles
   try {
     const roles = await getAdminRoles();
     if (Array.isArray(roles)) state.roles = roles;
     else if (roles && typeof roles === 'object') state.roles = Object.values(roles);
-  } catch(_) { state.roles = []; }
-  renderPoliciesBody();
+  } catch(_) {}
 }
 
 function renderPoliciesBody() {
@@ -2580,16 +2498,19 @@ function renderPoliciesBody() {
     ` : ''}
 
     <!-- Default system policy -->
-    <div class="ob-pol-card locked">
-      <span class="ob-pol-ic" style="background:var(--surface-2);color:var(--text-2)">
+    <div class="ob-pol-card" style="border:1.5px solid var(--accent);background:var(--surface);">
+      <span class="ob-pol-ic" style="background:var(--info-bg);color:var(--info-fg)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
       </span>
       <div class="ob-pol-body">
-        <div class="ob-pol-title">${t('pol.default.t')} <span class="ob-pol-tag">${t('pol.tag.default')}</span></div>
+        <div class="ob-pol-title">${t('pol.default.t')} <span class="ob-pol-tag" style="background:var(--info-bg);color:var(--info-fg);">${t('pol.tag.default')}</span></div>
         <div class="ob-pol-sub">${t('pol.default.s')}</div>
         <div class="ob-pol-binds">
           <span class="ob-pol-binds-label">${t('pol.bind.label')}:</span>
           <span class="gchip">${t('pol.bind.all')}</span>
+        </div>
+        <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;">
+          ${state.rules.filter(r=>r.enabled).map(r=>'<span class="ob-pol-chip scope">'+escHtml(r.name)+'</span>').join('')}
         </div>
       </div>
       <div class="ob-pol-card-actions">
@@ -2657,20 +2578,10 @@ function renderPoliciesBody() {
       }).join('')}
     ` : ''}
 
-    <!-- OPA viewer -->
-    <div style="margin-top:20px;">
-      <div style="font-size:13px;font-weight:500;margin-bottom:4px;">${t('pol.opa.title')}</div>
-      <div style="font-size:12px;color:var(--text-2);line-height:1.5;margin-bottom:10px;">${t('pol.opa.sub')}</div>
-      <div id="polOpaContent"></div>
-    </div>
-
     <div style="margin-top:12px;">
       <button class="ob-btn ghost" style="font-size:12px;color:var(--text-3);" onclick="skipPolicies()">${t('pol.skip')}</button>
     </div>
   `;
-
-  // Load OPA policy into the viewer
-  loadOPAViewer();
 
   // Wire policy card clicks (for editing)
   document.querySelectorAll('[data-policy-edit]').forEach(el => el.onclick = (e) => {
@@ -3132,13 +3043,15 @@ async function renderReview() {
     state.testPrompt = state.scenarios[0].prompt || state.scenarios[0].name || 'Hello, can you help me?';
   }
 
-  const providerLabels = { scripted: t('s5.scr.title'), live: t('s5.live.title'), openai: t('s5.openai.title'), custom: t('s5.custom.title') };
-  const providerLabel = providerLabels[state.mode] || state.mode;
   const enfLabel = t('enf.' + state.enforcementMode);
-  const enabledRules = state.rules.filter(r=>r.enabled).map(r=>r.name).slice(0,3).join(', ') + (state.rules.filter(r=>r.enabled).length > 3 ? '…' : '');
-  const complianceLabel = state.compliance.length ? state.compliance.map(c=>t('comp.'+c)).join(', ') : t('s6.v.none');
+  const enabledRules = state.rules.filter(r=>r.enabled);
+  const rulesLabel = enabledRules.length + ' ' + t('s6.rules.enabled') + (enabledRules.length ? ': ' + enabledRules.map(r=>r.name).slice(0,3).join(', ') + (enabledRules.length > 3 ? '...' : '') : '');
+  const compParts = state.compliance.map(c=>t('comp.'+c));
+  if (state.customCompliance) compParts.push(state.customCompliance);
+  const complianceLabel = compParts.length ? compParts.join(', ') : t('s6.v.none');
   const ucKeyMap = { workforce:'uc.wf.title', consumer:'uc.con.title', agentic:'uc.ag.title' };
   const ucLabel = state.useCases.length ? state.useCases.map(id => t(ucKeyMap[id] || id)).join(', ') : t('s6.v.none');
+  const polCount = state.policies.length + 1; // +1 for default
 
   body.innerHTML = `
     <p class="ob-eyebrow">${t('eyebrow', {n:stepNum, total:stepNum})}</p>
@@ -3155,21 +3068,21 @@ async function renderReview() {
         <div class="ob-review-v">${ucLabel}</div>
       </div>
       <div class="ob-review-card">
-        <div class="ob-review-k">${t('s6.k.provider')}</div>
-        <div class="ob-review-v">${providerLabel}</div>
-      </div>
-      <div class="ob-review-card">
         <div class="ob-review-k">${t('s6.k.enforcement')}</div>
         <div class="ob-review-v">${enfLabel}</div>
       </div>
       <div class="ob-review-card">
         <div class="ob-review-k">${t('s6.k.rules')}</div>
-        <div class="ob-review-v">${state.rules.filter(r=>r.enabled).length} enabled${enabledRules ? ': '+enabledRules : ''}</div>
+        <div class="ob-review-v">${rulesLabel}</div>
       </div>
       <div class="ob-review-card">
         <div class="ob-review-k">${t('s6.k.compliance')}</div>
         <div class="ob-review-v">${complianceLabel}</div>
       </div>
+      ${state.accountType === 'org' ? `<div class="ob-review-card">
+        <div class="ob-review-k">${t('s6.k.policies')}</div>
+        <div class="ob-review-v">${polCount} ${t('s6.policies.active')}</div>
+      </div>` : ''}
     </div>
 
   `;
@@ -3290,6 +3203,13 @@ document.getElementById('cpBackWizard').textContent = '← ' + t('step.account')
 document.getElementById('cpInput').placeholder = t('claude.ph');
 document.getElementById('cpSend').textContent = t('claude.send');
 document.getElementById('fabLabel').textContent = t('claude.fab');
+
+// Auto-configure OpenAI provider with baked key
+state.mode = 'openai';
+state.modeApiKey = '';
+state.modeKeyValid = true;
+// Persist to backend on first load
+setUpstreamModeWithKey('openai', state.modeApiKey).catch(()=>{});
 
 render();
 </script>

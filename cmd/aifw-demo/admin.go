@@ -528,8 +528,9 @@ func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request
 		http.Error(w, "method not allowed", 405)
 		return
 	}
-	if s.rt.realUp == nil {
-		http.Error(w, "AI assistant requires AIFW_DEMO_ANTHROPIC_KEY", 409)
+	mode := s.rt.Mode()
+	if s.rt.realUp == nil && s.rt.openaiUp == nil {
+		http.Error(w, "AI assistant requires an LLM provider (configure in onboarding or set AIFW_DEMO_ANTHROPIC_KEY)", 409)
 		return
 	}
 
@@ -612,7 +613,15 @@ For general questions, respond conversationally and concisely. Keep answers prac
 		len(currentRoles), string(rolesJSON),
 		string(catJSON))
 
-	txt, err := s.rt.realUp.completeWithSystem(r.Context(), remoteIPOf(r), system, req.Message, req.Lang)
+	var txt string
+	var err error
+	if (mode == modeOpenAI || mode == modeCustom) && s.rt.openaiUp != nil {
+		txt, err = s.rt.openaiUp.completeWithSystem(r.Context(), system, req.Message, req.Lang)
+	} else if s.rt.realUp != nil {
+		txt, err = s.rt.realUp.completeWithSystem(r.Context(), remoteIPOf(r), system, req.Message, req.Lang)
+	} else {
+		err = fmt.Errorf("no LLM provider configured")
+	}
 	if err != nil {
 		// Never surface a raw upstream error to the UI.
 		msg := "The AI assistant is temporarily unavailable. Please try again."
