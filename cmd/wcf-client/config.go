@@ -11,15 +11,18 @@ import (
 
 // Config holds the WCF client's persistent state.
 type Config struct {
-	Mode          string `json:"mode"`        // "selfserve" or "org" (empty = not chosen yet)
-	GatewayURL    string `json:"gateway_url"` // WCF gateway for self-serve login page
-	TenantURL     string `json:"tenant_url"`  // org's gateway URL (org mode)
-	AppID         string `json:"app_id"`      // org's App ID (org mode)
-	AuthToken     string `json:"auth_token"`  // WCF auth token (org) or Firebase token (selfserve)
-	RefreshToken  string `json:"refresh_token"`
-	Email         string `json:"email"`
-	ProxyAddr     string `json:"proxy_addr"`
-	DashboardAddr string `json:"dashboard_addr"`
+	Mode             string `json:"mode"`        // "selfserve" or "org" (empty = not chosen yet)
+	GatewayURL       string `json:"gateway_url"` // WCF gateway for self-serve login page
+	TenantURL        string `json:"tenant_url"`  // org's gateway URL (org mode)
+	AppID            string `json:"app_id"`      // org's App ID (org mode)
+	AuthToken        string `json:"auth_token"`  // WCF auth token (org) or Firebase token (selfserve)
+	RefreshToken     string `json:"refresh_token"`
+	Email            string `json:"email"`
+	DismissedVersion string `json:"dismissed_version"`
+	// UpdateCheckDisabled is derived at runtime from env/registry, not persisted.
+	UpdateCheckDisabled bool   `json:"-"`
+	ProxyAddr           string `json:"proxy_addr"`
+	DashboardAddr       string `json:"dashboard_addr"`
 
 	mu   sync.Mutex `json:"-"`
 	path string     `json:"-"`
@@ -135,6 +138,21 @@ func (c *Config) ProxyTarget() string {
 		return c.GatewayURL
 	}
 	return ""
+}
+
+// DismissedVer returns the last update version the user dismissed. Guarded by mu
+// so the 5s status poll and the dismiss handler don't race on this field.
+func (c *Config) DismissedVer() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.DismissedVersion
+}
+
+// SetDismissedVer records the dismissed version. Caller persists via Save().
+func (c *Config) SetDismissedVer(v string) {
+	c.mu.Lock()
+	c.DismissedVersion = v
+	c.mu.Unlock()
 }
 
 // ApplyDefaults fills in zero-value fields with sensible defaults.
