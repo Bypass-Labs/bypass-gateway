@@ -1,7 +1,9 @@
 # WCF Client — Update Notifications
 
 - **Date:** 2026-06-16
-- **Status:** Approved (design); pending implementation plan
+- **Status:** Approved (design); revised after deep correctness/degradation/optimization
+  audit (directTransport, Windows-service path, tag-gated manifest, macOS installer);
+  pending implementation plan
 - **Scope:** `cmd/wcf-client` (Windows + macOS + Linux binary), `cmd/aifw-demo` download infra, `.github/workflows/release.yml`
 
 ## 1. Summary
@@ -123,14 +125,30 @@ func updateCheckDisabled(cfg *Config) bool
 func CheckForUpdate(cfg *Config) *UpdateInfo
 ```
 - `defaultDownloadBase` constant mirrors `cmd/aifw-demo/server.go`'s default.
-- HTTP client: 5s timeout, no redirects beyond the same host needed; ignore body > a
-  small cap (e.g. 64KB) to avoid abuse.
+- **The fetch MUST bypass the ambient proxy.** The client points `HTTPS_PROXY` at
+  itself (and persists it to the registry/launchctl env, which a relaunched process
+  inherits), so a default `http.Client`/`http.DefaultTransport` would route the
+  `version.json` GET back through the client's own `localhost:8400` listener — the
+  self-loop `directTransport` exists to prevent (`proxy.go:294`, used by `enforce.go`).
+  `fetchLatestManifest` MUST use a transport with `Proxy: nil` — reuse the existing
+  `directTransport`, or a small dedicated `http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 5s}`.
+- 5s timeout; cap the response body read (e.g. 64KB) to avoid abuse.
 
-### 5.3 Background checker — `main.go`
+### 5.3 Background checker — `main.go` **and the Windows service path**
 - After successful startup, if `!updateCheckDisabled(cfg)` and the build is not `dev`:
   launch a goroutine that calls `CheckForUpdate` ~10s after start, then on a 24h
   `time.Ticker`, storing the result in `proxy.update` (`atomic.Pointer[UpdateInfo]`).
 - The goroutine exits on the same shutdown signal as the rest of `main`.
+- **CRITICAL — the Windows service path must run it too.** `main.go:51`
+  `if RunAsService() { return }` returns before `main`'s startup body, and the actual
+  service run loop lives in `wcfService.Execute` (`service_windows.go`), which builds
+  its *own* `NewProxy`/`NewDashboard`. If the goroutine is only in `main()`, the
+  feature is dead for Windows **service** installs — the primary IT-managed org
+  deployment (`InstallService` registers `mgr.StartAutomatic`), the very audience the
+  opt-out (§5.5) is for. Factor the proxy+dashboard+checker startup into a shared
+  helper called by both `main()` and `Execute`, or launch the same checker goroutine
+  inside `Execute` wired to the service stop path. (macOS/Linux run in the foreground
+  via `main()`, so they are unaffected.)
 
 ### 5.4 Dashboard API — `dashboard.go`
 - Extend `statusResponse` with:
@@ -143,6 +161,11 @@ func CheckForUpdate(cfg *Config) *UpdateInfo
   Populated from `proxy.update.Load()`, gated by `Available && Latest != cfg.DismissedVersion`.
 - New `POST /api/update-dismiss` with body `{ "version": "1.3.0" }`: sets
   `cfg.DismissedVersion` and `cfg.Save()`. Method-checked, JSON, mirrors existing handlers.
+- **Concurrency note:** `handleStatus` reads `cfg.DismissedVersion` on the 5s poll while
+  this handler writes it — this joins the **known unlocked Config data race** (deferred
+  from the round-2 audit). Low-stakes (a rare string write), but the implementation
+  should either route both through the eventual config lock or, minimally, store the
+  dismissed version in an `atomic.Value`/guarded field rather than a bare struct field.
 
 ### 5.5 Config — `config.go`
 - Add `DismissedVersion string \`json:"dismissed_version"\``.
@@ -197,24 +220,53 @@ func CheckForUpdate(cfg *Config) *UpdateInfo
 - No regression to existing `go test -race ./cmd/wcf-client` and win/mac/linux builds.
 
 ## 10. Infra / ops changes (call out in plan & commits)
-- `release.yml`: write `/latest/version.json` to R2 after binary upload.
+- `release.yml`: generate `release/version.json` **right after the Flatten step and
+  before the existing `Checksums` + R2 upload loop**, so the existing
+  `for file in release/*` loop uploads it (to both `latest/` and `TAG/`) and includes
+  it in `checksums.txt`. Do NOT add a separate post-upload `aws s3 cp`.
+- **The manifest write MUST be tag-gated.** `release.yml` triggers on `push: branches:[main]`
+  too, and non-tag builds compute a synthetic `VER=1.0.<commit-count>` (e.g. `1.0.347`)
+  which `compareVersions` parses as a real release — every `main` push would otherwise
+  overwrite `/latest/version.json` and prompt real users to "update" to a dev build.
+  Generate/publish `version.json` only when `startsWith(github.ref, 'refs/tags/')`
+  (mirroring the GitHub Release step). The client treats a missing manifest as
+  "no update", so gating is safe.
 - New env var `WCF_DISABLE_UPDATE_CHECK` and Windows registry value
   `HKLM\SOFTWARE\WCF\UpdateCheck` (0 = disabled) — document.
-- **Prerequisite (separate work):** macOS Developer ID signing + notarization so the
-  **Update** download installs without a Gatekeeper block. This feature makes the gap
-  more visible; it is not part of this spec.
+- **macOS install reality (must fix for the Mac path to work, not just "future"):**
+  the macOS release artifact `wcf-client-macos-universal` is an **unsigned,
+  un-notarized raw `lipo` binary** (the codesign/notarytool steps in `release.yml` are
+  commented out) — there is **no `.pkg`/`.dmg` installer**. Opening it in a browser
+  downloads a quarantined, non-installer executable that Gatekeeper blocks, so the
+  **Update** button does not deliver a usable update on macOS today. Either (a) add a
+  signed+notarized `.pkg`/`.dmg` to the release and point the macOS download at it, or
+  (b) point the macOS **Update** button at an install/instructions page instead of the
+  raw binary. This is a prerequisite for the macOS half of the feature, tracked
+  alongside (see OQ-3).
 
-## 11. Open questions
+## 11. Open questions & risks
 - **OQ-1:** For non-Windows/non-macOS (Linux) clients, should **Update** link to a
   generic downloads page, the linux artifact, or hide the button? Default: hide the
   button (still show the "update available" text). Low priority.
 - **OQ-2:** Should `notes` support a short URL to a full changelog? Default: plain text
   only for v1.
+- **OQ-3 (blocking for macOS):** macOS has no signed installer — does the macOS
+  **Update** button link to a real signed `.pkg`/`.dmg` (requires adding it to the
+  release) or to an install/instructions page? Must be resolved before the macOS half
+  ships (see §10). Windows can ship first.
+- **RISK-1 (verify during implementation):** Windows MSI is a `MajorUpgrade` with
+  `RemoveExistingProducts` (`deployments/msi/wcf-client.wxs`). Confirm that an org
+  client reinstalling the **public** `.msi` retains its tenant/app config — config in
+  `%APPDATA%\WCF\client-config.json` should persist (MSI doesn't manage user AppData),
+  but verify any registry-sourced config under `HKLM\SOFTWARE\WCF` is not removed by
+  the upgrade. If config can be lost, default org to suppress or document the caveat.
 
 ## 12. File-by-file change list
 - `cmd/wcf-client/update.go` — new: manifest fetch, compare, URL, opt-out, `CheckForUpdate`.
 - `cmd/wcf-client/update_test.go` — new: unit tests.
 - `cmd/wcf-client/main.go` — background checker goroutine; skip on dev/disabled.
+- `cmd/wcf-client/service_windows.go` — run the same checker inside `wcfService.Execute`
+  (or via the shared startup helper) so Windows **service** installs get it too.
 - `cmd/wcf-client/proxy.go` — add `update atomic.Pointer[UpdateInfo]` + `Update()/SetUpdate()` accessors (same pattern as the `enforcer` field).
 - `cmd/wcf-client/dashboard.go` — `statusResponse` fields; `handleUpdateDismiss`; route.
 - `cmd/wcf-client/config.go` — `DismissedVersion`, `UpdateCheckDisabled` fields.
