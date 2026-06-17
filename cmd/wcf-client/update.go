@@ -4,9 +4,15 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // UpdateInfo is the result of an update check, surfaced via /api/status.
@@ -75,6 +81,89 @@ func downloadURLFor(base, goos string) string {
 }
 
 func downloadURL(base string) string { return downloadURLFor(base, runtime.GOOS) }
+
+// defaultDownloadBase mirrors cmd/aifw-demo/server.go's WCF_DOWNLOAD_BASE_URL default.
+const defaultDownloadBase = "https://pub-c67920f619f145ac98ef05889207899d.r2.dev/latest"
+
+func downloadBase() string {
+	if b := os.Getenv("WCF_DOWNLOAD_BASE_URL"); b != "" {
+		return strings.TrimRight(b, "/")
+	}
+	return defaultDownloadBase
+}
+
+// fetchLatestManifest GETs {base}/version.json. It uses directTransport (Proxy: nil)
+// so the request is NOT routed through the client's own system proxy (HTTPS_PROXY
+// points at us) — the same reason enforce.go uses directTransport.
+func fetchLatestManifest(base string) (version, notes string, err error) {
+	client := &http.Client{Transport: directTransport, Timeout: 5 * time.Second}
+	resp, err := client.Get(strings.TrimRight(base, "/") + "/version.json")
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", "", fmt.Errorf("manifest status %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if err != nil {
+		return "", "", err
+	}
+	return parseManifest(data)
+}
+
+// updateCheckDisabled reports whether the user/IT opted out of update checks.
+func updateCheckDisabled(cfg *Config) bool {
+	if os.Getenv("WCF_DISABLE_UPDATE_CHECK") != "" {
+		return true
+	}
+	return cfg.UpdateCheckDisabled
+}
+
+// CheckForUpdate performs one check. It never errors to the caller — failures and
+// the disabled/dev cases return an UpdateInfo with Available=false.
+func CheckForUpdate(cfg *Config) *UpdateInfo {
+	info := &UpdateInfo{Current: version}
+	if updateCheckDisabled(cfg) || version == "dev" {
+		return info
+	}
+	base := downloadBase()
+	latest, notes, err := fetchLatestManifest(base)
+	if err != nil {
+		slog.Debug("update_check_failed", "err", err)
+		return info
+	}
+	info.Latest = latest
+	info.Notes = notes
+	info.Available = compareVersions(version, latest)
+	if info.Available {
+		info.DownloadURL = downloadURL(base)
+	}
+	return info
+}
+
+// startUpdateChecker launches the background checker: first run ~10s after start,
+// then every 24h, storing the result on the proxy. No-op for dev builds or when
+// opted out. The goroutine exits when stop is closed.
+func startUpdateChecker(cfg *Config, p *Proxy, stop <-chan struct{}) {
+	if version == "dev" || updateCheckDisabled(cfg) {
+		slog.Info("update_check_disabled")
+		return
+	}
+	go func() {
+		t := time.NewTimer(10 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				p.SetUpdate(CheckForUpdate(cfg))
+				t.Reset(24 * time.Hour)
+			}
+		}
+	}()
+}
 
 // parseManifest parses the version.json body. Missing fields yield empty strings
 // (treated as "no update"); invalid JSON yields an error.

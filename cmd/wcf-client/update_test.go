@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
 
 func TestParseSemver(t *testing.T) {
 	cases := []struct {
@@ -75,5 +79,41 @@ func TestParseManifest(t *testing.T) {
 	v2, _, err := parseManifest([]byte(`{}`))
 	if err != nil || v2 != "" {
 		t.Fatalf("missing fields: v=%q err=%v", v2, err)
+	}
+}
+
+func TestFetchLatestManifest(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/version.json" {
+			_, _ = w.Write([]byte(`{"version":"9.9.9","notes":"new"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	v, n, err := fetchLatestManifest(srv.URL)
+	if err != nil || v != "9.9.9" || n != "new" {
+		t.Fatalf("v=%q n=%q err=%v", v, n, err)
+	}
+
+	if _, _, err := fetchLatestManifest(srv.URL + "/missing-base"); err == nil {
+		t.Fatal("non-200 should error")
+	}
+}
+
+func TestUpdateCheckDisabled(t *testing.T) {
+	cfg := &Config{}
+	if updateCheckDisabled(cfg) {
+		t.Fatal("default should be enabled")
+	}
+	cfg.UpdateCheckDisabled = true
+	if !updateCheckDisabled(cfg) {
+		t.Fatal("cfg flag should disable")
+	}
+	cfg.UpdateCheckDisabled = false
+	t.Setenv("WCF_DISABLE_UPDATE_CHECK", "1")
+	if !updateCheckDisabled(cfg) {
+		t.Fatal("env should disable")
 	}
 }
