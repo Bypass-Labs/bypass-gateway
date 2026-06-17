@@ -59,6 +59,11 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	proxy := NewProxy(cfg, ca)
 	dash := NewDashboard(cfg, proxy)
 
+	// Update checker, tied to service stop.
+	updStop := make(chan struct{})
+	defer close(updStop)
+	startUpdateChecker(cfg, proxy, updStop)
+
 	errCh := make(chan error, 2)
 	go func() { errCh <- proxy.Start() }()
 	go func() { errCh <- dash.Start() }()
@@ -186,6 +191,9 @@ func applyRegistryConfig(cfg *Config) {
 	}
 	if v, _, err := k.GetStringValue("AppID"); err == nil && v != "" && cfg.AppID == "" {
 		cfg.AppID = v
+	}
+	if v, _, err := k.GetIntegerValue("UpdateCheck"); err == nil && v == 0 {
+		cfg.UpdateCheckDisabled = true
 	}
 }
 

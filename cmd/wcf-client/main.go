@@ -229,6 +229,9 @@ func main() {
 		}
 	}()
 
+	// Background update check (no-op for dev builds / when opted out).
+	startUpdateChecker(cfg, proxy, ctx.Done())
+
 	select {
 	case <-ctx.Done():
 		slog.Info("shutting_down")
