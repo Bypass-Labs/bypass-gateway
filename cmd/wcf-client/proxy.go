@@ -66,6 +66,7 @@ type Proxy struct {
 	timeline  HourlyTimeline
 	started   time.Time
 	enforcer  atomic.Pointer[PolicyEnforcer] // nil when not in org mode; published/read concurrently
+	update    atomic.Pointer[UpdateInfo]     // latest update-check result; nil until first check
 }
 
 // Enforcer returns the active policy enforcer, or nil. Safe for concurrent use.
@@ -73,6 +74,12 @@ func (p *Proxy) Enforcer() *PolicyEnforcer { return p.enforcer.Load() }
 
 // SetEnforcer publishes the policy enforcer for concurrent readers.
 func (p *Proxy) SetEnforcer(e *PolicyEnforcer) { p.enforcer.Store(e) }
+
+// Update returns the latest update-check result, or nil. Safe for concurrent use.
+func (p *Proxy) Update() *UpdateInfo { return p.update.Load() }
+
+// SetUpdate publishes the latest update-check result for concurrent readers.
+func (p *Proxy) SetUpdate(u *UpdateInfo) { p.update.Store(u) }
 
 // ProxyStats tracks request counters.
 type ProxyStats struct {
