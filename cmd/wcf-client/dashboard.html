@@ -287,6 +287,13 @@
 
 <!-- ═══════ VIEW: Main Dashboard ═══════ -->
 <div id="viewDashboard" class="wrap hidden">
+  <div id="updateBanner" class="card section hidden" style="border-left:3px solid var(--accent);display:flex;align-items:center;gap:12px;justify-content:space-between;">
+    <span id="updateText" style="font-size:13px;"></span>
+    <span style="display:flex;gap:8px;flex-shrink:0;">
+      <button class="btn btn-primary btn-sm" id="updateBtn" onclick="doUpdate()">Update</button>
+      <button class="btn btn-sm" onclick="dismissUpdate()">Not now</button>
+    </span>
+  </div>
   <!-- Header -->
   <div class="header">
     <div class="header-left">
@@ -520,6 +527,7 @@ async function fetchStatus() {
   try {
     var s = await api('/api/status');
     currentState = s;
+    updateUpdateBanner(s);
     gatewayConnected = s.gateway_connected;
     var view = resolveView(s);
     showOnly(view);
@@ -1218,6 +1226,28 @@ async function doOrgEnroll() {
     msg.innerHTML = '<div class="msg err">' + e.message + '</div>';
     btn.disabled = false; btn.textContent = 'Connect';
   }
+}
+
+// ─── Update banner ───
+function updateUpdateBanner(s) {
+  var b = document.getElementById('updateBanner');
+  if (!s.update_available) { b.classList.add('hidden'); return; }
+  document.getElementById('updateText').textContent =
+    'Update available — ' + s.version + ' → ' + s.latest_version +
+    (s.update_notes ? ' · ' + s.update_notes : '');
+  b.dataset.url = s.update_url || '';
+  b.dataset.version = s.latest_version || '';
+  document.getElementById('updateBtn').style.display = s.update_url ? '' : 'none';
+  b.classList.remove('hidden');
+}
+function doUpdate() {
+  var url = document.getElementById('updateBanner').dataset.url;
+  if (url) window.open(url, '_blank');
+}
+async function dismissUpdate() {
+  var b = document.getElementById('updateBanner');
+  await postJSON('/api/update-dismiss', { version: b.dataset.version });
+  b.classList.add('hidden');
 }
 
 // ─── Init ───
