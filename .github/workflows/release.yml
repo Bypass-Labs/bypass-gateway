@@ -267,6 +267,19 @@ jobs:
           cp artifacts/linux-artifacts/wcf-client-linux-arm64 release/wcf-client-linux-arm64
           cp artifacts/extension-artifacts/wcf-sensor-chrome.zip release/wcf-sensor-chrome.zip
 
+      - name: Write version manifest (tagged releases only)
+        if: startsWith(github.ref, 'refs/tags/')
+        working-directory: release
+        run: |
+          python3 - "${{ steps.ver.outputs.VER }}" > version.json <<'PY'
+          import datetime, json, sys
+          print(json.dumps({
+              "version": sys.argv[1],
+              "notes": "See the release notes for details.",
+              "published": datetime.date.today().isoformat(),
+          }))
+          PY
+
       - name: Checksums
         working-directory: release
         run: sha256sum * > checksums.txt
