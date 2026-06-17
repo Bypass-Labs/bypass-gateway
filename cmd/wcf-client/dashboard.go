@@ -50,6 +50,7 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux.HandleFunc("/api/gateway-url", d.handleGatewayURL)
 	mux.HandleFunc("/api/firebase-config", d.handleFirebaseConfig)
 	mux.HandleFunc("/api/policies", d.handlePolicies)
+	mux.HandleFunc("/api/update-dismiss", d.handleUpdateDismiss)
 	mux.HandleFunc("/auth/callback", d.handleAuthCallback)
 	d.server = &http.Server{
 		Addr:              cfg.DashboardAddr,
@@ -151,6 +152,10 @@ type statusResponse struct {
 	Version          string        `json:"version"`
 	EnforcementOn    bool          `json:"enforcement_on"`
 	ActivePolicies   int           `json:"active_policies"`
+	UpdateAvailable  bool          `json:"update_available"`
+	LatestVersion    string        `json:"latest_version,omitempty"`
+	UpdateNotes      string        `json:"update_notes,omitempty"`
+	UpdateURL        string        `json:"update_url,omitempty"`
 }
 
 func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -173,6 +178,12 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Version:          version,
 		EnforcementOn:    d.proxy.Enforcer() != nil,
 		ActivePolicies:   countActivePolicies(d.proxy.Enforcer()),
+	}
+	if u := d.proxy.Update(); u != nil && u.Available && u.Latest != d.cfg.DismissedVer() {
+		resp.UpdateAvailable = true
+		resp.LatestVersion = u.Latest
+		resp.UpdateNotes = u.Notes
+		resp.UpdateURL = u.DownloadURL
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
@@ -580,6 +591,29 @@ func writeCallbackError(w http.ResponseWriter, title, detail, dashAddr string) {
   <a class="btn" href="` + dashURL + `/setup">Try Again</a>
 </div>
 </body></html>`))
+}
+
+// handleUpdateDismiss records the update version the user dismissed so the banner
+// stops showing until a newer version is published.
+func (d *Dashboard) handleUpdateDismiss(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	var body struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, "bad json")
+		return
+	}
+	d.cfg.SetDismissedVer(body.Version)
+	if err := d.cfg.Save(); err != nil {
+		writeErr(w, 500, "failed to save config: "+err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
