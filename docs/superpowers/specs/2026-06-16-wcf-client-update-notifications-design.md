@@ -84,8 +84,9 @@ wcf-client process
   { "version": "1.3.0", "notes": "short human-readable summary", "published": "2026-06-16" }
   ```
   `notes` is plain text (rendered escaped). `published` is informational only.
-- Produced by `.github/workflows/release.yml` after the binaries are uploaded to R2,
-  in the same job, from the release tag and (optionally) the tag message / changelog.
+- Produced by `.github/workflows/release.yml` **only on tagged releases** — generated
+  into the `release/` dir **before** the existing checksum + R2 upload loop (see §10),
+  from the release tag and (optionally) the tag message / changelog.
   **Infra change — must be documented in the plan and commit.**
 
 ### 5.2 Client check — `cmd/wcf-client/update.go` (new)
