@@ -1,0 +1,79 @@
+package main
+
+import "testing"
+
+func TestParseSemver(t *testing.T) {
+	cases := []struct {
+		in            string
+		maj, min, pat int
+		ok            bool
+	}{
+		{"v1.2.3", 1, 2, 3, true},
+		{"1.2.3", 1, 2, 3, true},
+		{"v1.0.5-131-gabc123", 1, 0, 5, true},
+		{"1.2.3+build", 1, 2, 3, true},
+		{"dev", 0, 0, 0, false},
+		{"375adea", 0, 0, 0, false},
+		{"1.2", 0, 0, 0, false},
+		{"", 0, 0, 0, false},
+	}
+	for _, c := range cases {
+		maj, min, pat, ok := parseSemver(c.in)
+		if ok != c.ok || (ok && (maj != c.maj || min != c.min || pat != c.pat)) {
+			t.Errorf("parseSemver(%q) = %d.%d.%d ok=%v, want %d.%d.%d ok=%v",
+				c.in, maj, min, pat, ok, c.maj, c.min, c.pat, c.ok)
+		}
+	}
+}
+
+func TestCompareVersions(t *testing.T) {
+	cases := []struct {
+		current, latest string
+		newer           bool
+	}{
+		{"v1.2.3", "1.2.4", true},
+		{"1.2.3", "1.3.0", true},
+		{"1.2.3", "2.0.0", true},
+		{"1.2.3", "1.2.3", false},
+		{"1.3.0", "1.2.9", false},
+		{"v1.0.5-131-gabc", "1.0.5", false},
+		{"v1.0.5-131-gabc", "1.0.6", true},
+		{"dev", "1.2.3", false},
+		{"1.2.3", "garbage", false},
+	}
+	for _, c := range cases {
+		if got := compareVersions(c.current, c.latest); got != c.newer {
+			t.Errorf("compareVersions(%q,%q)=%v want %v", c.current, c.latest, got, c.newer)
+		}
+	}
+}
+
+func TestDownloadURLFor(t *testing.T) {
+	base := "https://r2.example/latest"
+	if got := downloadURLFor(base, "windows"); got != base+"/wcf-client-windows-amd64.msi" {
+		t.Errorf("windows: %q", got)
+	}
+	if got := downloadURLFor(base, "darwin"); got != base+"/wcf-client-macos-universal" {
+		t.Errorf("darwin: %q", got)
+	}
+	if got := downloadURLFor(base+"/", "windows"); got != base+"/wcf-client-windows-amd64.msi" {
+		t.Errorf("trailing slash not trimmed: %q", got)
+	}
+	if got := downloadURLFor(base, "linux"); got != "" {
+		t.Errorf("linux should be empty, got %q", got)
+	}
+}
+
+func TestParseManifest(t *testing.T) {
+	v, n, err := parseManifest([]byte(`{"version":"1.3.0","notes":"hi"}`))
+	if err != nil || v != "1.3.0" || n != "hi" {
+		t.Fatalf("valid: v=%q n=%q err=%v", v, n, err)
+	}
+	if _, _, err := parseManifest([]byte(`not json`)); err == nil {
+		t.Fatal("garbage should error")
+	}
+	v2, _, err := parseManifest([]byte(`{}`))
+	if err != nil || v2 != "" {
+		t.Fatalf("missing fields: v=%q err=%v", v2, err)
+	}
+}
