@@ -305,9 +305,12 @@ func (h *Handler) handleReportDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.mu.RLock()
+	h.mu.Lock()
 	rpt, ok := h.reports[id]
-	h.mu.RUnlock()
+	if ok {
+		delete(h.reports, id) // evict after download to bound map growth
+	}
+	h.mu.Unlock()
 
 	if !ok {
 		http.Error(w, "report not found", http.StatusNotFound)
@@ -319,7 +322,7 @@ func (h *Handler) handleReportDownload(w http.ResponseWriter, r *http.Request) {
 	case "pdf":
 		ct = "application/pdf"
 	case "oscal":
-		ct = "application/xml"
+		ct = "application/json" // OSCAL output is JSON, not XML
 	default:
 		ct = "application/json"
 	}
@@ -348,11 +351,12 @@ func (h *Handler) handleChainStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	records, _, err := h.store.QueryRecords(r.Context(), audit.RecordQuery{
+	const chainLimit = 100000
+	records, total, err := h.store.QueryRecords(r.Context(), audit.RecordQuery{
 		Tenant: tenant,
 		From:   from,
 		To:     to,
-		Limit:  100000,
+		Limit:  chainLimit,
 	})
 	if err != nil {
 		h.logger.Error("chain status query failed", "error", err)
@@ -368,9 +372,14 @@ func (h *Handler) handleChainStatus(w http.ResponseWriter, r *http.Request) {
 	v := audit.Verifier{}
 	vr := v.Verify(records)
 
-	msg := fmt.Sprintf("All %d records verified", len(records))
-	if !vr.OK {
+	var msg string
+	switch {
+	case !vr.OK:
 		msg = fmt.Sprintf("Chain broken at record %s", vr.BrokenAtID)
+	case total > chainLimit:
+		msg = fmt.Sprintf("verified most recent %d of %d records", chainLimit, total)
+	default:
+		msg = fmt.Sprintf("All %d records verified", len(records))
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -567,9 +576,10 @@ func (h *Handler) handleDistill(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		h.mu.RLock()
-		runs := make([]*DistillRun, 0, len(h.distills))
+		// Snapshot values (not pointers) so the marshaler doesn't race with simulateDistill writes.
+		runs := make([]DistillRun, 0, len(h.distills))
 		for _, dr := range h.distills {
-			runs = append(runs, dr)
+			runs = append(runs, *dr)
 		}
 		h.mu.RUnlock()
 		writeJSON(w, http.StatusOK, runs)
@@ -604,12 +614,27 @@ func (h *Handler) handleDistill(w http.ResponseWriter, r *http.Request) {
 
 		h.mu.Lock()
 		h.distills[run.ID] = run
+		// Evict oldest distill entries when the map exceeds 200 to bound growth.
+		if len(h.distills) > 200 {
+			var oldestID string
+			var oldestTime time.Time
+			for id, dr := range h.distills {
+				if oldestID == "" || dr.StartedAt.Before(oldestTime) {
+					oldestID = id
+					oldestTime = dr.StartedAt
+				}
+			}
+			delete(h.distills, oldestID)
+		}
+		// Snapshot the initial state under the lock for the response; the goroutine
+		// will mutate run concurrently and its writes are also protected by h.mu.
+		snapshot := *run
 		h.mu.Unlock()
 
 		// Simulate training progress in background.
 		go h.simulateDistill(run)
 
-		writeJSON(w, http.StatusOK, run)
+		writeJSON(w, http.StatusOK, snapshot)
 
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
