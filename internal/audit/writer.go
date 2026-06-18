@@ -3,6 +3,7 @@ package audit
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"time"
 )
 
@@ -39,11 +40,12 @@ func (c *WriterConfig) applyDefaults() {
 // batch-inserts them into the store. A single background goroutine owns
 // the hash chain state, so no external locking is needed on the chain.
 type Writer struct {
-	store AuditStore
-	cfg   WriterConfig
-	ch    chan *Record
-	stop  chan struct{}
-	done  chan struct{}
+	store   AuditStore
+	cfg     WriterConfig
+	ch      chan *Record
+	stop    chan struct{}
+	done    chan struct{}
+	dropped atomic.Uint64
 	// per-tenant chain heads; only accessed from the background goroutine
 	heads map[string][]byte
 }
@@ -80,8 +82,14 @@ func (w *Writer) Write(r *Record) {
 	select {
 	case w.ch <- r:
 	default:
+		w.dropped.Add(1)
 		w.cfg.Logger.Warn("audit writer buffer full, dropping record", "record_id", r.ID)
 	}
+}
+
+// Dropped returns the total number of records dropped due to a full buffer.
+func (w *Writer) Dropped() uint64 {
+	return w.dropped.Load()
 }
 
 // Start launches the background flush goroutine.
@@ -136,18 +144,27 @@ func (w *Writer) run() {
 }
 
 // computeAndInsert assigns PrevHash/ThisHash to each record in order,
-// updates per-tenant chain heads, then calls store.InsertBatch.
+// then calls store.InsertBatch. The per-tenant chain heads in w.heads are
+// only updated after a successful insert; on failure they are left unchanged
+// so the next attempt can re-chain from the correct head.
 func (w *Writer) computeAndInsert(records []*Record) {
+	// Build hashes using a local snapshot of heads so w.heads is not mutated
+	// until we know the batch was persisted successfully.
+	newHeads := make(map[string][]byte, len(w.heads))
+	for k, v := range w.heads {
+		newHeads[k] = v
+	}
+
 	out := make([]Record, 0, len(records))
 	for _, r := range records {
-		r.PrevHash = w.heads[r.Tenant]
+		r.PrevHash = newHeads[r.Tenant]
 		h, err := r.ComputeHash()
 		if err != nil {
 			w.cfg.Logger.Error("audit writer: ComputeHash failed", "record_id", r.ID, "err", err)
 			continue
 		}
 		r.ThisHash = h
-		w.heads[r.Tenant] = h
+		newHeads[r.Tenant] = h
 		out = append(out, *r)
 	}
 	if len(out) == 0 {
@@ -155,5 +172,10 @@ func (w *Writer) computeAndInsert(records []*Record) {
 	}
 	if err := w.store.InsertBatch(context.Background(), out); err != nil {
 		w.cfg.Logger.Error("audit writer: InsertBatch failed", "err", err)
+		return // leave w.heads unchanged; next flush will retry from the correct head
+	}
+	// Persist succeeded — advance the authoritative chain heads.
+	for k, v := range newHeads {
+		w.heads[k] = v
 	}
 }
