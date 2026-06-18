@@ -119,8 +119,26 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 			}
 		}
 		if hasContent || (chunk.Choices != nil && !hasToolCallDelta) {
-			// forward content/finish chunks verbatim
-			b, _ := json.Marshal(chunk)
+			// Forward content/finish chunks. If the chunk also carries tool_call
+			// deltas (mixed chunk), strip them from each choice's delta before
+			// forwarding so that tool_call content only ever reaches the client
+			// via the coalesced flushBufferedToolCalls path (invariant).
+			toForward := chunk
+			if hasToolCallDelta && hasContent {
+				sanitized := make([]llmclient.ChunkChoice, len(chunk.Choices))
+				for i, c := range chunk.Choices {
+					sanitized[i] = c
+					sanitized[i].Delta.ToolCalls = nil
+				}
+				toForward = &llmclient.ChatChunk{
+					ID:      chunk.ID,
+					Object:  chunk.Object,
+					Created: chunk.Created,
+					Model:   chunk.Model,
+					Choices: sanitized,
+				}
+			}
+			b, _ := json.Marshal(toForward)
 			out := []byte("data: " + string(b) + "\n\n")
 			bytesOut += int64(len(out))
 			if bytesOut > s.cfg.Limits.MaxStreamBytes {
@@ -138,12 +156,18 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 }
 
 // flushBufferedToolCalls authorizes and emits a coalesced tool_call delta.
+// It iterates only choice indices actually present in the buffer (fixing the
+// silent-drop of indices >= 16), and consumes each bucket after emitting so
+// a subsequent call (e.g. the EOF-path flush after a finish_reason flush) is
+// a no-op (fixing the double-emit defect).
 func (s *Server) flushBufferedToolCalls(ctx context.Context, st *pipelineState, buf *llmclient.ToolCallBuffer, w http.ResponseWriter, flusher http.Flusher) *proxyError {
-	for ci := 0; ci < 16; ci++ {
+	for _, ci := range buf.ChoiceIndices() {
 		calls, err := buf.Finalize(ci)
 		if err != nil {
 			return errUpstream(err)
 		}
+		// Consume the bucket now so a later flush call is idempotent.
+		buf.Consume(ci)
 		if len(calls) == 0 {
 			continue
 		}
