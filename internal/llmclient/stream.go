@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 )
 
@@ -191,6 +192,24 @@ func (b *ToolCallBuffer) Apply(c ChunkChoice) error {
 		}
 	}
 	return nil
+}
+
+// ChoiceIndices returns the sorted list of choice indices currently in the buffer.
+func (b *ToolCallBuffer) ChoiceIndices() []int {
+	out := make([]int, 0, len(b.choices))
+	for ci := range b.choices {
+		out = append(out, ci)
+	}
+	sort.Ints(out)
+	return out
+}
+
+// Consume removes the choice bucket for choiceIndex, making a subsequent
+// Finalize(choiceIndex) return nothing. This makes flushBufferedToolCalls
+// idempotent: the finish_reason flush consumes each bucket; the EOF-path
+// flush then finds nothing to re-emit.
+func (b *ToolCallBuffer) Consume(choiceIndex int) {
+	delete(b.choices, choiceIndex)
 }
 
 // Finalize returns the assembled ToolCalls for the given choice index.

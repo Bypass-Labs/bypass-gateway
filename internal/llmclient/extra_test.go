@@ -225,3 +225,26 @@ func TestClient_CleansPathConcat(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestToolCallBuffer_ChoiceIndices verifies that ChoiceIndices returns all
+// stored choice indices (including high-numbered ones that the old 0..15 loop
+// would miss — defect 2).
+func TestToolCallBuffer_ChoiceIndices(t *testing.T) {
+	buf := NewToolCallBuffer()
+	_ = buf.Apply(ChunkChoice{Index: 0, Delta: ChunkDelta{ToolCalls: []ToolCallDelta{{Index: 0, ID: "c0", Function: ToolCallDeltaFn{Name: "f0", Arguments: "{}"}}}}})
+	_ = buf.Apply(ChunkChoice{Index: 17, Delta: ChunkDelta{ToolCalls: []ToolCallDelta{{Index: 0, ID: "c17", Function: ToolCallDeltaFn{Name: "f17", Arguments: "{}"}}}}})
+	indices := buf.ChoiceIndices()
+	if len(indices) != 2 {
+		t.Fatalf("expected 2 indices, got %v", indices)
+	}
+	// Must be sorted.
+	if indices[0] != 0 || indices[1] != 17 {
+		t.Fatalf("expected [0 17], got %v", indices)
+	}
+	// After Consume(0), only index 17 should remain.
+	buf.Consume(0)
+	indices = buf.ChoiceIndices()
+	if len(indices) != 1 || indices[0] != 17 {
+		t.Fatalf("expected [17] after Consume(0), got %v", indices)
+	}
+}

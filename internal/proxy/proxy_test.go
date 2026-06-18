@@ -471,6 +471,93 @@ func TestProxy_ChatCompletions_StreamingPartialToolCallBuffered(t *testing.T) {
 	scanForJWS(t, raw)
 }
 
+// TestProxy_ChatCompletions_StreamingToolCallExactlyOnce asserts that when the
+// upstream sends a finish_reason="tool_calls" chunk followed by [DONE], the
+// coalesced tool_calls chunk appears exactly once in the proxy response (defect 1).
+func TestProxy_ChatCompletions_StreamingToolCallExactlyOnce(t *testing.T) {
+	r := newRig(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fl, _ := w.(http.Flusher)
+		// delta 1: id + name
+		_, _ = w.Write([]byte(`data: {"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"kb.search"}}]}}]}` + "\n\n"))
+		fl.Flush()
+		// delta 2: args fragment
+		_, _ = w.Write([]byte(`data: {"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"query\":\"hi\"}"}}]},"finish_reason":"tool_calls"}]}` + "\n\n"))
+		fl.Flush()
+		// [DONE] — the EOF path must NOT re-emit tool_calls
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+		fl.Flush()
+	})
+	body := `{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"search"}],"tools":[{"type":"function","function":{"name":"kb.search","parameters":{}}}]}`
+	resp := r.post("/v1/chat/completions", body, authHeaders())
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("status=%d body=%s", resp.StatusCode, raw)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	// Count SSE data lines that carry a tool_calls JSON array (the coalesced
+	// emit). Match on "tool_calls":[ to avoid matching finish_reason:"tool_calls".
+	count := 0
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(line, "data:") && strings.Contains(line, `"tool_calls":[`) {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("expected exactly 1 SSE line with tool_calls array, got %d\nraw: %s", count, raw)
+	}
+}
+
+// TestProxy_ChatCompletions_StreamingMixedContentAndToolCall asserts that a
+// chunk carrying both content and tool_call deltas forwards ONLY the content
+// inline and does NOT leak the tool_call delta in the forwarded chunk (defect 3).
+func TestProxy_ChatCompletions_StreamingMixedContentAndToolCall(t *testing.T) {
+	r := newRig(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fl, _ := w.(http.Flusher)
+		// One chunk carrying both a content fragment AND a tool_call delta.
+		_, _ = w.Write([]byte(`data: {"id":"x","choices":[{"index":0,"delta":{"content":"hello","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"kb.search","arguments":"{\"q\":\"x\"}"}}]}}]}` + "\n\n"))
+		fl.Flush()
+		// finish_reason chunk to coalesce and emit tool_calls properly
+		_, _ = w.Write([]byte(`data: {"id":"x","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}` + "\n\n"))
+		fl.Flush()
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+		fl.Flush()
+	})
+	body := `{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"kb.search","parameters":{}}}]}`
+	resp := r.post("/v1/chat/completions", body, authHeaders())
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("status=%d body=%s", resp.StatusCode, raw)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	lines := strings.Split(string(raw), "\n")
+
+	// The forwarded chunk for the mixed line must contain "hello" but must NOT
+	// contain an inline tool_calls array in the SAME data line that also has content.
+	for _, line := range lines {
+		if strings.HasPrefix(line, "data:") && strings.Contains(line, `"hello"`) {
+			if strings.Contains(line, `"tool_calls"`) {
+				t.Fatalf("mixed chunk leaked tool_call delta inline with content:\n%s", line)
+			}
+		}
+	}
+	// The coalesced tool_calls chunk must still appear exactly once.
+	// We match on "tool_calls":[ to distinguish the JSON key from the
+	// finish_reason value string "tool_calls".
+	toolCount := 0
+	for _, line := range lines {
+		if strings.HasPrefix(line, "data:") && strings.Contains(line, `"tool_calls":[`) {
+			toolCount++
+		}
+	}
+	if toolCount != 1 {
+		t.Fatalf("expected exactly 1 tool_calls SSE line, got %d\nraw: %s", toolCount, raw)
+	}
+}
+
 func TestProxy_ChatCompletions_StreamingMalformedSSEAborted(t *testing.T) {
 	r := newRig(t, func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
