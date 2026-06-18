@@ -228,3 +228,66 @@ func TestHandler_ChainStatus(t *testing.T) {
 		t.Error("expected verified=true for empty chain")
 	}
 }
+
+func TestHandler_ChainStatus_Truncated(t *testing.T) {
+	// total > limit: message must mention truncation, not claim all records verified.
+	store := &mockStore{records: []audit.Record{}, total: 200000}
+	h := newTestHandler(store)
+
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/dashboard/chain/status?tenant=acme&from=2026-01-01T00:00:00Z&to=2026-12-31T23:59:59Z", nil)
+	rec := httptest.NewRecorder()
+
+	h.handleChainStatus(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var got struct {
+		Verified bool   `json:"verified"`
+		Message  string `json:"message"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if strings.Contains(got.Message, "All") {
+		t.Errorf("truncated chain must not say 'All records verified', got: %q", got.Message)
+	}
+	if !strings.Contains(got.Message, "200000") {
+		t.Errorf("truncated message should mention total count 200000, got: %q", got.Message)
+	}
+}
+
+// TestDistillRace exercises POST distill + concurrent GET distill under -race
+// to confirm there is no data race on DistillRun fields.
+func TestDistillRace(t *testing.T) {
+	h := newTestHandler(&mockStore{stats: &audit.AuditStats{}})
+
+	// POST: start a distill run.
+	postBody := `{"role":"analyst","samples":100,"base_model":"llama-3.1-8b"}`
+	postReq := httptest.NewRequest(http.MethodPost, "/api/dashboard/distill", strings.NewReader(postBody))
+	postRec := httptest.NewRecorder()
+	h.handleDistill(postRec, postReq)
+	if postRec.Code != http.StatusOK {
+		t.Fatalf("POST distill: expected 200, got %d: %s", postRec.Code, postRec.Body.String())
+	}
+
+	// Concurrently issue many GET requests while simulateDistill runs in the background.
+	// The race detector will catch any unsynchronised access.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 50; i++ {
+			getReq := httptest.NewRequest(http.MethodGet, "/api/dashboard/distill", nil)
+			getRec := httptest.NewRecorder()
+			h.handleDistill(getRec, getReq)
+			if getRec.Code != http.StatusOK {
+				t.Errorf("GET distill: expected 200, got %d", getRec.Code)
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	<-done
+}
