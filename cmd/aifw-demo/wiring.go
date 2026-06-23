@@ -275,7 +275,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	if err != nil {
 		return nil, fmt.Errorf("roles read: %w", err)
 	}
-	opaData, err := policy.GenerateOPADataFromRoleSet(rs)
+	opaData, err := policy.GenerateOPADataFromRoleSet(rs, cat)
 	if err != nil {
 		return nil, fmt.Errorf("opa gen: %w", err)
 	}

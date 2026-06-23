@@ -272,7 +272,10 @@ func (e *Engine) effectiveRole(id *identity.Identity, roleNames []string, applie
 	synth.modelDeny = copySet(active[0].modelDeny)
 	synth.toolDeny = copySet(active[0].toolDeny)
 	synth.topicDeny = copySet(active[0].topicDeny)
-	synth.scopeAllow = append([]*ScopePattern(nil), active[0].scopeAllow...)
+	// Scope allows are INTERSECTED across roles (most-restrictive): keep one
+	// group per active role rather than flattening into a single union list.
+	synth.scopeAllowGroups = make([][]*ScopePattern, 0, len(active))
+	synth.scopeAllowGroups = append(synth.scopeAllowGroups, active[0].scopeAllow)
 	synth.scopeDeny = append([]*ScopePattern(nil), active[0].scopeDeny...)
 	for k := range active[0].derivedDeny {
 		synth.derivedDeny[k] = struct{}{}
@@ -297,7 +300,7 @@ func (e *Engine) effectiveRole(id *identity.Identity, roleNames []string, applie
 		for k := range r.derivedDeny {
 			synth.derivedDeny[k] = struct{}{}
 		}
-		synth.scopeAllow = append(synth.scopeAllow, r.scopeAllow...)
+		synth.scopeAllowGroups = append(synth.scopeAllowGroups, r.scopeAllow)
 		synth.scopeDeny = append(synth.scopeDeny, r.scopeDeny...)
 		synth.budgets = budgetMin(synth.budgets, r.budgets)
 		synth.effectivePII = piiMax(synth.effectivePII, r.effectivePII)
@@ -479,7 +482,27 @@ func checkScopeAccess(segs []string, id *identity.Identity, role *Role, cat *cat
 			return false
 		}
 	}
-	// Require at least one allow.
+	// Require an allow match. For synthetic multi-role composites, the
+	// resource must match at least one allow pattern in EVERY group (AND
+	// across roles, OR within a role) — the most-restrictive rule. Single
+	// (non-composite) roles use the flat scopeAllow list unchanged.
+	if role.scopeAllowGroups != nil {
+		for _, group := range role.scopeAllowGroups {
+			matched := false
+			for _, ap := range group {
+				if ap.Match(segs, id, cat) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				d.Verdict = VerdictBlock
+				d.ReasonCodes = append(d.ReasonCodes, ReasonScopeNoAllowMatch)
+				return false
+			}
+		}
+		return true
+	}
 	for _, ap := range role.scopeAllow {
 		if ap.Match(segs, id, cat) {
 			return true

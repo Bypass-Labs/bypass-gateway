@@ -158,6 +158,30 @@ func authorizeScopeAccess(segs []string, id *identity.Identity, role *Role, cat 
 			return false
 		}
 	}
+	// Synthetic multi-role composites must match an allow pattern in EVERY
+	// group (AND across roles, OR within a role) — most-restrictive. Single
+	// (non-composite) roles use the flat scopeAllow list unchanged.
+	if role.scopeAllowGroups != nil {
+		var matchedRaws []string
+		for _, group := range role.scopeAllowGroups {
+			matched := false
+			for _, ap := range group {
+				if ap.Match(segs, id, cat) {
+					matchedRaws = append(matchedRaws, ap.Raw)
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				d.Verdict = VerdictBlock
+				d.ReasonCodes = append(d.ReasonCodes, ReasonScopeNoAllowMatch)
+				d.MissingScopes = append(d.MissingScopes, label)
+				return false
+			}
+		}
+		d.MatchedScopes = append(d.MatchedScopes, matchedRaws...)
+		return true
+	}
 	for _, ap := range role.scopeAllow {
 		if ap.Match(segs, id, cat) {
 			d.MatchedScopes = append(d.MatchedScopes, ap.Raw)
@@ -179,6 +203,23 @@ func roleCoversCatalogPattern(role *Role, catPat string) bool {
 		if patternCoversPattern(dp, abs) {
 			return false
 		}
+	}
+	// Synthetic multi-role composites: every group must cover the pattern
+	// (AND across roles) — most-restrictive. Single roles use scopeAllow.
+	if role.scopeAllowGroups != nil {
+		for _, group := range role.scopeAllowGroups {
+			covered := false
+			for _, ap := range group {
+				if patternCoversPattern(ap, abs) {
+					covered = true
+					break
+				}
+			}
+			if !covered {
+				return false
+			}
+		}
+		return true
 	}
 	for _, ap := range role.scopeAllow {
 		if patternCoversPattern(ap, abs) {

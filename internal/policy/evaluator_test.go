@@ -159,3 +159,137 @@ roles:
 		t.Fatalf("want explicit deny via multi-role, got %+v", d)
 	}
 }
+
+// TestEvaluate_MultiRole_ScopeAllowIntersect is the defect-1 regression:
+// multi-role scope allows must INTERSECT (most-restrictive), not union. A
+// resource allowed by only ONE of two active roles must be DENIED; a resource
+// allowed by BOTH must be ALLOWED. Single-role behavior must be unchanged.
+func TestEvaluate_MultiRole_ScopeAllowIntersect(t *testing.T) {
+	// Role a allows kb:internal:* and tickets:*; role b allows finance:* and
+	// tickets:*. Their scope-allow overlap is tickets:* only.
+	y := `
+tenant: acme
+roles:
+  - role: a
+    permissions:
+      tools: {}
+      data_scopes: {allow: ["kb:internal:*", "tickets:*"]}
+      topics: {}
+      models: {allow: [gpt-4o-mini]}
+      pii_policy: block
+      mode: block
+  - role: b
+    permissions:
+      tools: {}
+      data_scopes: {allow: ["finance:*", "tickets:*"]}
+      topics: {}
+      models: {allow: [gpt-4o-mini]}
+      pii_policy: block
+      mode: block
+`
+	eng, err := loadRolesAgainstAcme(t, y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := newIdentity("alice", "acme", nil)
+	ctx := context.Background()
+
+	check := func(t *testing.T, roles []string, resource string, wantAllow bool) {
+		t.Helper()
+		d, err := eng.Evaluate(ctx, id, &Request{
+			Identity: id, RoleNames: roles,
+			ScopeAccesses: []ScopeAccess{{Tool: "kb.search", Scopes: []string{resource}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotAllow := d.Verdict == VerdictAllow
+		if gotAllow != wantAllow {
+			t.Fatalf("roles=%v resource=%q: verdict=%v reasons=%v, wantAllow=%v",
+				roles, resource, d.Verdict, d.ReasonCodes, wantAllow)
+		}
+	}
+
+	// Combined (intersect): allowed by only one role => DENIED.
+	check(t, []string{"a", "b"}, "kb:internal:doc1", false) // a only
+	check(t, []string{"a", "b"}, "finance:q1", false)       // b only
+	// Combined: allowed by BOTH roles => ALLOWED.
+	check(t, []string{"a", "b"}, "tickets:t1", true)
+
+	// Single-role behavior UNCHANGED: role a alone still allows its own scope.
+	check(t, []string{"a"}, "kb:internal:doc1", true)
+	check(t, []string{"a"}, "finance:q1", false) // a never allowed finance
+	check(t, []string{"b"}, "finance:q1", true)
+}
+
+// TestAuthorizeToolCall_MultiRole_ScopeIntersect mirrors the defect-1
+// regression on the response-phase path (AuthorizeToolCall), which uses
+// authorizeScopeAccess. ticket.read touches tickets:* (allowed by BOTH roles)
+// so the tool's touches-scope check passes for the combined role; the
+// per-resource argument check is then what the intersection rule gates.
+func TestAuthorizeToolCall_MultiRole_ScopeIntersect(t *testing.T) {
+	// Role a additionally allows kb:internal:*; role b additionally allows
+	// finance:*. Their overlap is tickets:*.
+	y := `
+tenant: acme
+roles:
+  - role: a
+    permissions:
+      tools: {allow: [ticket.read]}
+      data_scopes: {allow: ["kb:internal:*", "tickets:*"]}
+      topics: {}
+      models: {allow: [gpt-4o-mini]}
+      pii_policy: block
+      mode: block
+  - role: b
+    permissions:
+      tools: {allow: [ticket.read]}
+      data_scopes: {allow: ["finance:*", "tickets:*"]}
+      topics: {}
+      models: {allow: [gpt-4o-mini]}
+      pii_policy: block
+      mode: block
+`
+	eng, err := loadRolesAgainstAcme(t, y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := newIdentity("alice", "acme", nil)
+	ctx := context.Background()
+
+	// Resource allowed by only role a (kb:internal) => DENIED under intersection.
+	d, err := eng.AuthorizeToolCall(ctx, &ToolCallRequest{
+		Identity: id, RoleNames: []string{"a", "b"},
+		Tool: "ticket.read", Resources: []string{"kb:internal:doc1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Verdict != VerdictBlock || !contains(d.ReasonCodes, ReasonScopeNoAllowMatch) {
+		t.Fatalf("expected scope-no-allow block under intersection, got %+v", d)
+	}
+
+	// Resource in the intersection (tickets:*) => ALLOWED.
+	d, err = eng.AuthorizeToolCall(ctx, &ToolCallRequest{
+		Identity: id, RoleNames: []string{"a", "b"},
+		Tool: "ticket.read", Resources: []string{"tickets:t1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Verdict != VerdictAllow {
+		t.Fatalf("expected allow for intersected scope, got %+v", d)
+	}
+
+	// Single-role unchanged: role a alone allows kb:internal as a resource.
+	d, err = eng.AuthorizeToolCall(ctx, &ToolCallRequest{
+		Identity: id, RoleNames: []string{"a"},
+		Tool: "ticket.read", Resources: []string{"kb:internal:doc1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Verdict != VerdictAllow {
+		t.Fatalf("single-role behavior changed: expected allow, got %+v", d)
+	}
+}
