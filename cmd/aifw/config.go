@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"time"
@@ -28,9 +29,11 @@ type daemonConfig struct {
 }
 
 // auditConfig controls the audit writer. The writer is only created when
-// a database is configured AND Enabled is true (both default to true).
+// a database is configured AND Enabled is true (default: on).
+// Enabled is a pointer so that an explicit "enabled: false" can be
+// distinguished from an absent audit block (nil → default on).
 type auditConfig struct {
-	Enabled       bool          `yaml:"enabled"`
+	Enabled       *bool         `yaml:"enabled"`
 	FlushInterval time.Duration `yaml:"flush_interval"`
 	FlushSize     int           `yaml:"flush_size"`
 	BufferSize    int           `yaml:"buffer_size"`
@@ -88,7 +91,9 @@ func loadDaemonConfig(path string) (*daemonConfig, error) {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
 	var c daemonConfig
-	if err := yaml.Unmarshal(raw, &c); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&c); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", path, err)
 	}
 	if c.ListenAddr == "" {
@@ -97,10 +102,12 @@ func loadDaemonConfig(path string) (*daemonConfig, error) {
 	if c.ShutdownGrace == 0 {
 		c.ShutdownGrace = 30 * time.Second
 	}
-	// Audit defaults — enabled by default when database is present.
-	if !c.Audit.Enabled && c.Audit.FlushInterval == 0 && c.Audit.FlushSize == 0 && c.Audit.BufferSize == 0 {
-		// Zero-value struct means not explicitly configured; default to enabled.
-		c.Audit.Enabled = true
+	// Audit defaults — enabled by default when not explicitly set.
+	// A nil Enabled means the field was absent from the config; default to on.
+	// An explicit "enabled: false" is respected (Enabled points to false).
+	if c.Audit.Enabled == nil {
+		on := true
+		c.Audit.Enabled = &on
 	}
 	if c.Audit.FlushInterval == 0 {
 		c.Audit.FlushInterval = 100 * time.Millisecond

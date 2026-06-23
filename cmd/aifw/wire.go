@@ -103,7 +103,7 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		}
 
 		// Audit writer + dashboard (only when database is available).
-		if cfg.Audit.Enabled {
+		if cfg.Audit.Enabled != nil && *cfg.Audit.Enabled {
 			auditStore := audit.NewPGAuditStore(pg.Pool())
 			auditWriter = audit.NewWriter(auditStore, audit.WriterConfig{
 				FlushInterval: cfg.Audit.FlushInterval,
@@ -235,6 +235,9 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 	headerRes := identity.NewHeaderResolver(tenantStore)
 	resolver := identity.NewMultiResolver(jwtRes, apiKeyRes, headerRes)
 
+	if cfg.AllowPrivateUpstream {
+		logger.Warn("SECURITY WARNING: allow_private_upstream is enabled — SSRF protection for upstream connections is disabled; do not use in production")
+	}
 	upstreams := map[string]*llmclient.Client{}
 	for tid, u := range cfg.Upstreams {
 		if u.URL == "" {
