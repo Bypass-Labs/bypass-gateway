@@ -123,6 +123,9 @@ func Load(data []byte) (*RuleSet, error) {
 		}
 		lower := make([]string, len(c.All))
 		for j, s := range c.All {
+			if s == "" {
+				return nil, fmt.Errorf("%w: combo[%s] member[%d] is empty string", ErrEmptyCombo, c.ID, j)
+			}
 			lower[j] = strings.ToLower(s)
 		}
 		rs.Combos = append(rs.Combos, ComboRule{

@@ -105,6 +105,32 @@ func TestMemStore_RoleVersioning(t *testing.T) {
 	}
 }
 
+func TestMemStore_GetTenantReturnsCopy(t *testing.T) {
+	ctx := context.Background()
+	ms := memstore.New(nil)
+	orig := newTenant("acme")
+	if err := ms.UpsertTenant(ctx, orig, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ms.GetTenant(ctx, "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Mutating the returned copy must not affect a subsequent Get.
+	got.ID = "tampered"
+	got.Issuers = append(got.Issuers, "https://evil.example")
+	got2, err := ms.GetTenant(ctx, "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got2.ID != "acme" {
+		t.Fatalf("ID was mutated: %q", got2.ID)
+	}
+	if len(got2.Issuers) != 1 {
+		t.Fatalf("Issuers slice was shared: %v", got2.Issuers)
+	}
+}
+
 func TestMemStore_Shred(t *testing.T) {
 	ctx := context.Background()
 	ms := memstore.New(nil)

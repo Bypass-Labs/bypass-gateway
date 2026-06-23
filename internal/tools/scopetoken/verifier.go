@@ -13,6 +13,7 @@ import (
 // VerifyParams binds a verify call to its expected envelope. All fields
 // are required; an empty value is treated as a verify failure.
 type VerifyParams struct {
+	Issuer   string
 	Audience string
 	Method   string
 	URL      string
@@ -63,6 +64,9 @@ func Verify(token string, kr *Keyring, params VerifyParams, now time.Time) (*Cla
 	var c Claims
 	if err := json.Unmarshal(pb, &c); err != nil {
 		return nil, ErrInvalidToken
+	}
+	if subtle.ConstantTimeCompare([]byte(c.Iss), []byte(params.Issuer)) != 1 {
+		return nil, ErrIssuerMismatch
 	}
 	if subtle.ConstantTimeCompare([]byte(c.Aud), []byte(params.Audience)) != 1 {
 		return nil, ErrAudienceMismatch

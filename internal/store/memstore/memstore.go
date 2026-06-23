@@ -62,7 +62,18 @@ func (m *MemStore) GetTenant(ctx context.Context, id string) (*tenant.Tenant, er
 	if !ok {
 		return nil, store.ErrNotFound
 	}
-	return t, nil
+	// Return a deep copy so callers cannot mutate shared state and so
+	// they get a stable snapshot (fields like APIKeys are slices that
+	// are mutated under the write lock by CreateAPIKey/RevokeAPIKey).
+	c := *t
+	c.Issuers = append([]string(nil), t.Issuers...)
+	c.RoleAllowlist = append([]string(nil), t.RoleAllowlist...)
+	c.AllowedAlgs = append([]string(nil), t.AllowedAlgs...)
+	c.JWKSURLs = append([]string(nil), t.JWKSURLs...)
+	c.JWKSPins = append([]tenant.JWKSPin(nil), t.JWKSPins...)
+	c.Apps = append([]tenant.App(nil), t.Apps...)
+	c.APIKeys = append([]tenant.APIKey(nil), t.APIKeys...)
+	return &c, nil
 }
 
 func (m *MemStore) ListTenants(ctx context.Context) ([]*tenant.Tenant, error) {

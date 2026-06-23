@@ -80,7 +80,7 @@ func TestVerify_BadSignature(t *testing.T) {
 	parts[2] = base64.RawURLEncoding.EncodeToString([]byte("not-the-signature"))
 	bad := strings.Join(parts, ".")
 	argHash, _ := ArgHash(map[string]string{"q": "hello"})
-	_, err := Verify(bad, kr, VerifyParams{Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash}, time.Now())
+	_, err := Verify(bad, kr, VerifyParams{Issuer: "aifw://acme", Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash}, time.Now())
 	if !errors.Is(err, ErrInvalidToken) {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestVerify_UnknownKID(t *testing.T) {
 	jws, _, _ := iss.Mint(context.Background(), mintInput())
 	// Build a fresh keyring that doesn't know this kid.
 	other, _ := NewKeyringFromEntropy()
-	_, err := Verify(jws, other, VerifyParams{Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: "x"}, time.Now())
+	_, err := Verify(jws, other, VerifyParams{Issuer: "aifw://acme", Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: "x"}, time.Now())
 	if !errors.Is(err, ErrUnknownKID) {
 		t.Fatal(err)
 	}
@@ -101,10 +101,10 @@ func TestVerify_HtmHtuMismatch(t *testing.T) {
 	iss, kr, _ := newIssuer(t)
 	jws, _, _ := iss.Mint(context.Background(), mintInput())
 	argHash, _ := ArgHash(map[string]string{"q": "hello"})
-	if _, err := Verify(jws, kr, VerifyParams{Audience: "aifw://tool/search", Method: "GET", URL: "aifw://tool/search", ArgHash: argHash}, time.Now()); !errors.Is(err, ErrHtmHtuMismatch) {
+	if _, err := Verify(jws, kr, VerifyParams{Issuer: "aifw://acme", Audience: "aifw://tool/search", Method: "GET", URL: "aifw://tool/search", ArgHash: argHash}, time.Now()); !errors.Is(err, ErrHtmHtuMismatch) {
 		t.Fatal(err)
 	}
-	if _, err := Verify(jws, kr, VerifyParams{Audience: "aifw://tool/search", Method: "POST", URL: "different", ArgHash: argHash}, time.Now()); !errors.Is(err, ErrHtmHtuMismatch) {
+	if _, err := Verify(jws, kr, VerifyParams{Issuer: "aifw://acme", Audience: "aifw://tool/search", Method: "POST", URL: "different", ArgHash: argHash}, time.Now()); !errors.Is(err, ErrHtmHtuMismatch) {
 		t.Fatal(err)
 	}
 }
@@ -181,4 +181,33 @@ func TestKeyringEntropySource(t *testing.T) {
 	}
 	// Identity is unused but referenced by issuer tests.
 	_ = identity.Identity{Sub: "x", Tenant: "y"}
+}
+
+func TestVerify_IssuerMismatch(t *testing.T) {
+	iss, kr, _ := newIssuer(t)
+	jws, _, err := iss.Mint(context.Background(), mintInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	argHash, _ := ArgHash(map[string]string{"q": "hello"})
+	// Wrong issuer must be rejected.
+	_, err = Verify(jws, kr, VerifyParams{
+		Issuer: "aifw://wrong-tenant", Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash,
+	}, time.Now())
+	if !errors.Is(err, ErrIssuerMismatch) {
+		t.Fatalf("want ErrIssuerMismatch, got %v", err)
+	}
+	// Empty issuer also rejected.
+	_, err = Verify(jws, kr, VerifyParams{
+		Issuer: "", Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash,
+	}, time.Now())
+	if !errors.Is(err, ErrIssuerMismatch) {
+		t.Fatalf("want ErrIssuerMismatch for empty issuer, got %v", err)
+	}
+	// Correct issuer is accepted.
+	if _, err = Verify(jws, kr, VerifyParams{
+		Issuer: "aifw://acme", Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash,
+	}, time.Now()); err != nil {
+		t.Fatalf("correct issuer rejected: %v", err)
+	}
 }
