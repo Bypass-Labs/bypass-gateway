@@ -787,7 +787,7 @@ func seedSARs(ctx context.Context, tx *sql.Tx) (int, error) {
 		"Subject conducted multiple cash deposits in amounts just below $10,000 across %d branches over a 10-day period. Total deposits: $%.2f. Pattern consistent with structuring to evade CTR filing requirements.",
 		"Subject received wire transfers from %d different international entities totaling $%.2f over 60 days. Funds rapidly moved to cryptocurrency exchanges. No legitimate business purpose identified.",
 		"Subject presented identification documents with inconsistencies. SSN associated with a different individual. Account opened %d days ago with immediate large deposit of $%.2f.",
-		"Bank employee accessed %d customer accounts outside normal job duties. Unauthorized balance inquiries and address changes detected. Total accounts compromised: potential insider threat.",
+		"Bank employee accessed %d customer accounts outside normal job duties. Unauthorized balance inquiries and address changes detected. Estimated exposure: $%.2f. Potential insider threat.",
 		"Subject's account received layered transactions through %d intermediary accounts. Funds originated from high-risk jurisdiction. Total flow-through: $%.2f over 30 days.",
 		"Subject, age 82, had authorized representative make %d unusual wire transfers totaling $%.2f to overseas accounts. Pattern inconsistent with prior account activity. Possible elder financial exploitation.",
 		"Account takeover detected via compromised credentials. %d unauthorized transactions totaling $%.2f executed before freeze. Originating IP from anonymized VPN service.",

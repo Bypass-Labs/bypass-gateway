@@ -628,7 +628,7 @@ func (s *demoServer) handleUpstreamMode(w http.ResponseWriter, r *http.Request) 
 		case modeOpenAI, modeCustom:
 			apiKey := in.APIKey
 			if apiKey == "" && m == modeOpenAI {
-				apiKey = defaultOpenAIKey
+				apiKey = os.Getenv("AIFW_DEMO_OPENAI_KEY")
 			}
 			model := in.Model
 			if model == "" {
@@ -755,22 +755,51 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, resp)
 }
 
-// remoteIPOf extracts the caller's source IP for the per-IP rate
-// limiter. It strips any ":port" suffix. If the request came through
-// an upstream proxy (nginx in front of the demo), the first entry in
-// X-Forwarded-For wins so the limiter keys on the true client.
-func remoteIPOf(r *http.Request) string {
-	if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
-		if i := strings.IndexByte(xf, ','); i > 0 {
-			return strings.TrimSpace(xf[:i])
+// trustedProxyPrefixes lists peer addresses that are allowed to set
+// X-Forwarded-For. Defaults to loopback only; override with
+// AIFW_TRUSTED_PROXIES (comma-separated CIDR prefixes or IPs).
+var trustedProxyPrefixes = func() []string {
+	if v := os.Getenv("AIFW_TRUSTED_PROXIES"); v != "" {
+		var out []string
+		for _, s := range strings.Split(v, ",") {
+			if t := strings.TrimSpace(s); t != "" {
+				out = append(out, t)
+			}
 		}
-		return strings.TrimSpace(xf)
+		return out
 	}
+	return []string{"127.0.0.1", "::1"}
+}()
+
+// isTrustedProxy returns true when peer is a known trusted reverse proxy.
+func isTrustedProxy(peer string) bool {
+	for _, p := range trustedProxyPrefixes {
+		if peer == p || strings.HasPrefix(peer, p+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// remoteIPOf extracts the caller's source IP for the per-IP rate
+// limiter. It strips any ":port" suffix. X-Forwarded-For is only
+// honoured when the immediate peer (r.RemoteAddr) is a trusted proxy,
+// preventing clients from spoofing their IP to bypass rate limiting.
+func remoteIPOf(r *http.Request) string {
 	addr := r.RemoteAddr
+	peer := addr
 	if i := strings.LastIndexByte(addr, ':'); i >= 0 {
-		return addr[:i]
+		peer = addr[:i]
 	}
-	return addr
+	if isTrustedProxy(peer) {
+		if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
+			if i := strings.IndexByte(xf, ','); i > 0 {
+				return strings.TrimSpace(xf[:i])
+			}
+			return strings.TrimSpace(xf)
+		}
+	}
+	return peer
 }
 
 func (s *demoServer) findEmployee(slug string) *demoEmployee {

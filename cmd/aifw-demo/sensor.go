@@ -167,14 +167,16 @@ func (s *demoServer) handleSensorEvents(w http.ResponseWriter, r *http.Request) 
 
 	accepted, rejected := 0, 0
 	for _, ev := range req.Events {
-		tenant := ev.Tenant
-		if tenant == "" {
-			tenant = tenantFromClaims
-		}
-		if tenant == "" {
+		// JWT tenant is authoritative. Reject events that claim a different tenant.
+		if tenantFromClaims == "" {
 			rejected++
 			continue
 		}
+		if ev.Tenant != "" && ev.Tenant != tenantFromClaims {
+			rejected++
+			continue
+		}
+		tenant := tenantFromClaims
 
 		verdict := ev.Verdict
 		if verdict == "" {

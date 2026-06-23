@@ -56,8 +56,6 @@ const (
 	modeLive     upstreamMode = "live"
 	modeOpenAI   upstreamMode = "openai"
 	modeCustom   upstreamMode = "custom"
-
-	defaultOpenAIKey = "wcf_0FEtJ0aCTQcBlajquYAn5AW3XXdayWSNrNBED6qt"
 )
 
 // realUpstream holds the Anthropic client, the per-IP rate limiter,

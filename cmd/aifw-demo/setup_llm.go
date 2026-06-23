@@ -27,6 +27,14 @@ type setupLLMAdapter struct {
 }
 
 func (a *setupLLMAdapter) Complete(ctx context.Context, system string, messages []setup.Message, tools []setup.SetupTool) (*setup.LLMResponse, error) {
+	// Guard: check rate limit and budget before issuing any request (fail-closed).
+	if !a.up.rateLimiter.allow(a.remoteIP) {
+		return nil, errRateLimited
+	}
+	if !a.up.budget.hasHeadroom() {
+		return nil, errBudgetExhausted
+	}
+
 	// Convert setup messages → Anthropic wire messages.
 	var msgs []anthropicMessage
 	for _, m := range messages {
