@@ -15,18 +15,24 @@ type Role struct {
 	Perms     Permissions `yaml:"permissions"`
 
 	// Compiled once; read-only thereafter. Populated by Engine.New.
-	whenPred      *abac.Node
-	modelAllow    map[string]struct{}
-	modelDeny     map[string]struct{}
-	toolAllow     map[string]struct{}
-	toolDeny      map[string]struct{}
-	derivedDeny   map[string]struct{}
-	topicDeny     map[string]struct{}
-	scopeAllow    []*ScopePattern
-	scopeDeny     []*ScopePattern
-	effectiveMode tenant.Mode
-	effectivePII  tenant.PIIPolicy
-	budgets       Budgets
+	whenPred    *abac.Node
+	modelAllow  map[string]struct{}
+	modelDeny   map[string]struct{}
+	toolAllow   map[string]struct{}
+	toolDeny    map[string]struct{}
+	derivedDeny map[string]struct{}
+	topicDeny   map[string]struct{}
+	scopeAllow  []*ScopePattern
+	scopeDeny   []*ScopePattern
+	// scopeAllowGroups is set ONLY on synthetic multi-role composites. Each
+	// group is one active role's scopeAllow list. A resource is allowed only
+	// if it matches at least one pattern in EVERY group (AND across roles, OR
+	// within a role) — the documented most-restrictive / intersect-allows
+	// rule. nil for single (non-composite) roles, which use scopeAllow.
+	scopeAllowGroups [][]*ScopePattern
+	effectiveMode    tenant.Mode
+	effectivePII     tenant.PIIPolicy
+	budgets          Budgets
 }
 
 // Permissions is the YAML permissions stanza.

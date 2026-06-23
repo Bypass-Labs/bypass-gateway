@@ -260,7 +260,7 @@ func buildCatalogDTO(cat *catalog.Catalog) catalogDTO {
 // reloadOPA regenerates the OPA data document from current roles and
 // recompiles the evaluator. Must be called under mu.Lock.
 func (rm *roleManager) reloadOPA(ctx context.Context) error {
-	data, err := policy.GenerateOPAData(rm.roles)
+	data, err := policy.GenerateOPAData(rm.roles, rm.cat)
 	if err != nil {
 		return fmt.Errorf("admin: generate opa data: %w", err)
 	}
@@ -603,7 +603,7 @@ func (s *demoServer) handleAdminOPAPolicy(w http.ResponseWriter, r *http.Request
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()
 
-	data, err := policy.GenerateOPAData(rm.roles)
+	data, err := policy.GenerateOPAData(rm.roles, rm.cat)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
