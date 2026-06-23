@@ -17,6 +17,7 @@ var (
 	ErrInvalidToken     = errors.New("scopetoken: invalid token")
 	ErrAlgConfusion     = errors.New("scopetoken: alg confusion rejected")
 	ErrAudienceMismatch = errors.New("scopetoken: audience mismatch")
+	ErrIssuerMismatch   = errors.New("scopetoken: issuer mismatch")
 	ErrHtmHtuMismatch   = errors.New("scopetoken: htm/htu mismatch")
 	ErrArgHashMismatch  = errors.New("scopetoken: arg_hash mismatch")
 	ErrTokenExpired     = errors.New("scopetoken: token expired")

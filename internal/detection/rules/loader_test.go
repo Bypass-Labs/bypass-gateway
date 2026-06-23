@@ -240,6 +240,22 @@ func TestEngine_Match_ComboFires(t *testing.T) {
 	}
 }
 
+func TestRuleLoad_EmptyStringMemberInCombo_Rejected(t *testing.T) {
+	y := `combos:
+  - id: R-EN-COMBO-001
+    category: PI
+    severity: high
+    all:
+      - "token"
+      - ""
+      - "other"
+`
+	_, err := Load([]byte(y))
+	if !errors.Is(err, ErrEmptyCombo) {
+		t.Fatalf("want ErrEmptyCombo for empty-string member, got %v", err)
+	}
+}
+
 func TestEngine_Match_ComboDoesNotFireOnPartial(t *testing.T) {
 	rs := builtin.MustLoad()
 	eng := NewEngine(rs)

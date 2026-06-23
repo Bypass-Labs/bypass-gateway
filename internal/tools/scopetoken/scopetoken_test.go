@@ -53,6 +53,7 @@ func TestScopeToken_MintAndVerify(t *testing.T) {
 	}
 	argHash, _ := ArgHash(map[string]string{"q": "hello"})
 	c, err := Verify(jws, kr, VerifyParams{
+		Issuer:   "aifw://acme",
 		Audience: "aifw://tool/search",
 		Method:   "POST",
 		URL:      "aifw://tool/search",
@@ -74,7 +75,7 @@ func TestScopeToken_AudienceBinding(t *testing.T) {
 	}
 	argHash, _ := ArgHash(map[string]string{"q": "hello"})
 	_, err = Verify(jws, kr, VerifyParams{
-		Audience: "aifw://tool/different", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash,
+		Issuer: "aifw://acme", Audience: "aifw://tool/different", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash,
 	}, time.Now())
 	if !errors.Is(err, ErrAudienceMismatch) {
 		t.Fatalf("want ErrAudienceMismatch, got %v", err)
@@ -89,7 +90,7 @@ func TestScopeToken_ArgHashBinding(t *testing.T) {
 	}
 	otherHash, _ := ArgHash(map[string]string{"q": "tampered"})
 	_, err = Verify(jws, kr, VerifyParams{
-		Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: otherHash,
+		Issuer: "aifw://acme", Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: otherHash,
 	}, time.Now())
 	if !errors.Is(err, ErrArgHashMismatch) {
 		t.Fatalf("want ErrArgHashMismatch, got %v", err)
@@ -129,7 +130,7 @@ func TestScopeToken_ExpiryEnforced(t *testing.T) {
 	argHash, _ := ArgHash(in.Args)
 	future := time.Now().Add(1 * time.Hour)
 	_, err = Verify(jws, kr, VerifyParams{
-		Audience: in.ToolURI, Method: "POST", URL: in.ToolURI, ArgHash: argHash,
+		Issuer: "aifw://acme", Audience: in.ToolURI, Method: "POST", URL: in.ToolURI, ArgHash: argHash,
 	}, future)
 	if !errors.Is(err, ErrTokenExpired) {
 		t.Fatalf("want ErrTokenExpired, got %v", err)
@@ -153,7 +154,7 @@ func TestScopeToken_KeyRotation(t *testing.T) {
 	// Old jws still verifies via prev kid.
 	argHash, _ := ArgHash(map[string]string{"q": "hello"})
 	if _, err := Verify(jws, kr, VerifyParams{
-		Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash,
+		Issuer: "aifw://acme", Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash,
 	}, time.Now()); err != nil {
 		t.Fatalf("post-rotation verify failed: %v", err)
 	}
@@ -163,7 +164,7 @@ func TestScopeToken_KeyRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := Verify(jws2, kr, VerifyParams{
-		Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash,
+		Issuer: "aifw://acme", Audience: "aifw://tool/search", Method: "POST", URL: "aifw://tool/search", ArgHash: argHash,
 	}, time.Now()); err != nil {
 		t.Fatalf("new-key verify failed: %v", err)
 	}
