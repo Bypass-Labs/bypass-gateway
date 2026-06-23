@@ -145,17 +145,18 @@ func (rm *roleManager) initTenantRoles(tenantID, enforcementMode string) {
 
 // getRolesForTenant returns the role list for the given tenant.
 // Demo tenant uses the shared demo roles; provisioned tenants get per-tenant roles.
+// Must be called while holding at least rm.mu.RLock (for reads) or rm.mu.Lock (for writes).
+// This method is read-only: it does NOT write to rm.tenantRoles; callers that need to
+// initialise a new tenant's roles must do so under Lock via setRolesForTenant.
 func (rm *roleManager) getRolesForTenant(tenantID string) []policy.Role {
 	if tenantID == "" || tenantID == "meridian" {
 		return rm.roles
 	}
 	roles, ok := rm.tenantRoles[tenantID]
 	if !ok {
-		roles = defaultTenantRoles()
-		if rm.tenantRoles == nil {
-			rm.tenantRoles = make(map[string][]policy.Role)
-		}
-		rm.tenantRoles[tenantID] = roles
+		// Return defaults without caching; callers that hold a write lock may
+		// persist via setRolesForTenant if they need to.
+		return defaultTenantRoles()
 	}
 	return roles
 }
@@ -272,9 +273,12 @@ func (rm *roleManager) reloadOPA(ctx context.Context) error {
 }
 
 func (rm *roleManager) findRole(name string) *policy.Role {
+	rm.mu.RLock()
+	defer rm.mu.RUnlock()
 	for i := range rm.roles {
 		if rm.roles[i].Name == name {
-			return &rm.roles[i]
+			cp := rm.roles[i]
+			return &cp
 		}
 	}
 	return nil

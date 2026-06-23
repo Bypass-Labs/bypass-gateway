@@ -143,15 +143,14 @@ func (fs *FleetStore) RecordUsage(ev UsageEvent) {
 func (fs *FleetStore) recordUsagePG(ev UsageEvent) {
 	_, _ = fs.db.Exec(`
 		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in, total_tokens_out)
-		VALUES ($1, $2, '', '', $3, $3, $4, '', $5, $5, 1, $6, $7)
+		VALUES ($1, $2, '', '', $3, '', $4, '', $5, $5, 1, $6, $7)
 		ON CONFLICT (device_id) DO UPDATE SET
 			last_seen_at = $5,
 			total_requests = demo.fleet_devices.total_requests + 1,
 			total_tokens_in = demo.fleet_devices.total_tokens_in + $6,
 			total_tokens_out = demo.fleet_devices.total_tokens_out + $7,
 			hostname = CASE WHEN $2 != '' THEN $2 ELSE demo.fleet_devices.hostname END,
-			username = CASE WHEN $3 != '' THEN $3 ELSE demo.fleet_devices.username END,
-			email = CASE WHEN $3 != '' THEN $3 ELSE demo.fleet_devices.email END`,
+			username = CASE WHEN $3 != '' THEN $3 ELSE demo.fleet_devices.username END`,
 		ev.DeviceID, ev.Hostname, ev.Username, ev.TenantID, ev.Timestamp, ev.InputTokens, ev.OutputTokens)
 }
 
@@ -164,7 +163,6 @@ func (fs *FleetStore) recordUsageMem(ev UsageEvent) {
 			DeviceID:   ev.DeviceID,
 			Hostname:   ev.Hostname,
 			Username:   ev.Username,
-			Email:      ev.Username,
 			TenantID:   ev.TenantID,
 			EnrolledAt: ev.Timestamp,
 		}
@@ -179,7 +177,8 @@ func (fs *FleetStore) recordUsageMem(ev UsageEvent) {
 	}
 	if ev.Username != "" {
 		dev.Username = ev.Username
-		dev.Email = ev.Username
+		// Email is set only during enrollment (RegisterDevice); don't overwrite
+		// it with the raw username from usage events.
 	}
 }
 

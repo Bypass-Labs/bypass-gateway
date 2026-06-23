@@ -223,6 +223,8 @@ func TestRoute_UpstreamMode_OpenAI(t *testing.T) {
 }
 
 func TestRoute_UpstreamMode_OpenAI_DefaultKey(t *testing.T) {
+	const testKey = "test-openai-key-from-env"
+	t.Setenv("AIFW_DEMO_OPENAI_KEY", testKey)
 	srv := newMinimalServer(t)
 	body, _ := json.Marshal(upstreamModePost{Mode: "openai"})
 	w := httptest.NewRecorder()
@@ -234,8 +236,8 @@ func TestRoute_UpstreamMode_OpenAI_DefaultKey(t *testing.T) {
 	if srv.rt.openaiUp == nil {
 		t.Fatal("openaiUp not set")
 	}
-	if srv.rt.openaiUp.apiKey != defaultOpenAIKey {
-		t.Fatalf("apiKey=%q, want default", srv.rt.openaiUp.apiKey)
+	if srv.rt.openaiUp.apiKey != testKey {
+		t.Fatalf("apiKey=%q, want %q (from AIFW_DEMO_OPENAI_KEY)", srv.rt.openaiUp.apiKey, testKey)
 	}
 	if srv.rt.openaiUp.model != "gpt-4o-mini" {
 		t.Fatalf("model=%q, want gpt-4o-mini", srv.rt.openaiUp.model)
