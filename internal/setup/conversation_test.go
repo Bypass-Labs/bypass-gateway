@@ -3,6 +3,7 @@ package setup
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"testing"
 )
 
@@ -229,4 +230,32 @@ func TestExecuteSetupTool_AllTools(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for unknown tool")
 	}
+}
+
+// TestConversation_ConcurrentSendMessage verifies there is no data race when
+// multiple goroutines call SendMessage on the same conversation_id concurrently.
+// Run with: go test -race ./internal/setup/
+func TestConversation_ConcurrentSendMessage(t *testing.T) {
+	mock := &mockLLM{textResponse: "ok"}
+	mgr := NewConversationManager(mock, slog.Default())
+
+	convID, _, err := mgr.Start(context.Background(), "acme")
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+
+	const goroutines = 10
+	var wg sync.WaitGroup
+	wg.Add(goroutines)
+	for i := range goroutines {
+		_ = i
+		go func() {
+			defer wg.Done()
+			_, _, err := mgr.SendMessage(context.Background(), convID, "hello")
+			if err != nil {
+				t.Errorf("SendMessage: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
 }
