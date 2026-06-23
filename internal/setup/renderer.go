@@ -301,14 +301,14 @@ func (b *ConfigBuilder) RenderTenantYAML() ([]byte, error) {
 
 	apiKeys := make([]tenantAPIKey, 0, len(b.APIKeys))
 	for _, k := range b.APIKeys {
-		// Pad hash to 64 hex chars for validation.
-		h := k.ID
-		if len(h) < 64 {
-			h = strings.Repeat("a", 64)
-		}
+		// The setup wizard collects API key IDs but never handles the raw secret
+		// material, so a real SHA-256 hash cannot be computed here.  Emit a
+		// clearly-marked placeholder that operators must replace before the
+		// rendered YAML can pass tenant.Validate().  The placeholder is
+		// intentionally not 64 hex chars so it cannot be mistaken for a real hash.
 		apiKeys = append(apiKeys, tenantAPIKey{
 			ID:         k.ID,
-			HashSHA256: h,
+			HashSHA256: "<replace-with-sha256-hex-of-api-key-" + k.ID + ">",
 			Sub:        k.Sub,
 			Roles:      k.Roles,
 			Attributes: map[string]string{},

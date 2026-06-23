@@ -46,6 +46,7 @@ type LLMResponse struct {
 
 // Conversation holds the state for a single setup conversation.
 type Conversation struct {
+	mu        sync.Mutex
 	ID        string
 	Tenant    string
 	Builder   *ConfigBuilder
@@ -106,6 +107,11 @@ func (m *ConversationManager) SendMessage(ctx context.Context, convID, userMessa
 	if !ok {
 		return "", BuilderSnapshot{}, fmt.Errorf("conversation %q not found", convID)
 	}
+
+	// Hold the per-conversation lock for the duration of the request so that
+	// concurrent HTTP requests for the same conversation_id cannot race on Messages.
+	conv.mu.Lock()
+	defer conv.mu.Unlock()
 
 	conv.Messages = append(conv.Messages, Message{Role: "user", Content: userMessage})
 
