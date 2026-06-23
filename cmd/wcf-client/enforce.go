@@ -85,7 +85,8 @@ func (pe *PolicyEnforcer) syncLoop() {
 }
 
 func (pe *PolicyEnforcer) syncOnce() {
-	if !pe.cfg.IsOrg() || pe.cfg.TenantURL == "" || pe.cfg.AppID == "" {
+	snap := pe.cfg.Snapshot()
+	if snap.Mode != "org" || snap.TenantURL == "" || snap.AppID == "" {
 		return
 	}
 	// Include device_id so the gateway can return only the assigned role.
@@ -98,9 +99,9 @@ func (pe *PolicyEnforcer) syncOnce() {
 	// Escape query values — a space in a Windows username or an '&' would
 	// otherwise corrupt the URL and make policy sync silently fail.
 	q := neturl.Values{}
-	q.Set("app_id", pe.cfg.AppID)
+	q.Set("app_id", snap.AppID)
 	q.Set("device_id", deviceID)
-	url := strings.TrimRight(pe.cfg.TenantURL, "/") + "/api/client/policies?" + q.Encode()
+	url := strings.TrimRight(snap.TenantURL, "/") + "/api/client/policies?" + q.Encode()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
@@ -108,8 +109,8 @@ func (pe *PolicyEnforcer) syncOnce() {
 		slog.Debug("policy_sync_error", "err", err)
 		return
 	}
-	if pe.cfg.AuthToken != "" {
-		req.Header.Set("Authorization", "Bearer "+pe.cfg.AuthToken)
+	if snap.AuthToken != "" {
+		req.Header.Set("Authorization", "Bearer "+snap.AuthToken)
 	}
 	resp, err := directTransport.RoundTrip(req)
 	if err != nil {
@@ -154,8 +155,17 @@ func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model string) *BlockV
 			continue
 		}
 		// If the role has an explicit models_allow list, the model must match.
+		// Fail-closed: an undetermined/empty model is treated as not-allowed —
+		// consistent with deny-by-default and prevents bypass via modelless requests.
 		if model == "" {
-			continue
+			slog.Debug("policy_block_undetermined_model", "role", r.Name)
+			return &BlockVerdict{
+				Blocked: true,
+				Rule:    r.Name,
+				Reason:  "Model not allowed by policy role: " + r.Name + " (model undetermined — fail-closed)",
+				Type:    "model_denied",
+				Label:   r.Name,
+			}
 		}
 		allowed := false
 		for _, m := range r.ModelsAllow {

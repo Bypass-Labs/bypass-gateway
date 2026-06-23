@@ -119,7 +119,7 @@ func (d *Dashboard) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	// First run: redirect to setup wizard (skip for guest mode).
-	if !d.cfg.Authenticated() && !d.cfg.IsGuest() && d.cfg.Mode == "" {
+	if !d.cfg.Authenticated() && !d.cfg.IsGuest() && d.cfg.GetMode() == "" {
 		http.Redirect(w, r, "/setup", http.StatusFound)
 		return
 	}
@@ -159,14 +159,15 @@ type statusResponse struct {
 }
 
 func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
+	snap := d.cfg.Snapshot()
 	resp := statusResponse{
-		Mode:             d.cfg.Mode,
+		Mode:             snap.Mode,
 		Enrolled:         d.cfg.Enrolled(),
-		Authenticated:    d.cfg.Authenticated(),
-		Email:            d.cfg.Email,
-		TenantURL:        d.cfg.TenantURL,
-		GatewayURL:       d.cfg.GatewayURL,
-		AppID:            d.cfg.AppID,
+		Authenticated:    snap.AuthToken != "",
+		Email:            snap.Email,
+		TenantURL:        snap.TenantURL,
+		GatewayURL:       snap.GatewayURL,
+		AppID:            snap.AppID,
 		ProxyAddr:        d.cfg.ProxyAddr,
 		ProxyActive:      true,
 		GatewayConnected: d.cfg.ProxyTarget() != "",
@@ -206,7 +207,7 @@ func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "mode must be 'selfserve', 'org', or 'guest'")
 		return
 	}
-	d.cfg.Mode = body.Mode
+	d.cfg.SetMode(body.Mode)
 	if err := d.cfg.Save(); err != nil {
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
@@ -233,8 +234,7 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	d.cfg.TenantURL = body.TenantURL
-	d.cfg.AppID = body.AppID
+	d.cfg.SetEnrollment(body.TenantURL, body.AppID)
 
 	// Enroll gathers device info, sends it to the server, and receives
 	// auth + refresh tokens. No separate browser login step is needed.
@@ -243,8 +243,8 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Auto-upgrade to org on successful enrollment.
-	if d.cfg.Mode != "org" {
-		d.cfg.Mode = "org"
+	if d.cfg.GetMode() != "org" {
+		d.cfg.SetMode("org")
 	}
 	if err := d.cfg.Save(); err != nil {
 		writeErr(w, 500, "failed to save config: "+err.Error())
@@ -260,7 +260,7 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{
 		"ok":            true,
 		"authenticated": d.cfg.Authenticated(),
-		"email":         d.cfg.Email,
+		"email":         d.cfg.GetEmail(),
 	})
 }
 
@@ -302,10 +302,7 @@ func (d *Dashboard) handleLogout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", 405)
 		return
 	}
-	d.cfg.AuthToken = ""
-	d.cfg.RefreshToken = ""
-	d.cfg.Email = ""
-	d.cfg.Mode = ""
+	d.cfg.ClearSession()
 	if err := d.cfg.Save(); err != nil {
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
@@ -432,7 +429,7 @@ func (d *Dashboard) handleConnectGateway(w http.ResponseWriter, r *http.Request)
 		writeErr(w, 400, "tenant_url is required")
 		return
 	}
-	d.cfg.TenantURL = strings.TrimRight(body.TenantURL, "/")
+	d.cfg.SetTenantURL(strings.TrimRight(body.TenantURL, "/"))
 	if err := d.cfg.Save(); err != nil {
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
@@ -444,7 +441,7 @@ func (d *Dashboard) handleConnectGateway(w http.ResponseWriter, r *http.Request)
 // handleFirebaseConfig serves Firebase config for inline auth.
 // Tries to fetch from the configured gateway; falls back to empty.
 func (d *Dashboard) handleFirebaseConfig(w http.ResponseWriter, r *http.Request) {
-	gw := d.cfg.GatewayURL
+	gw := d.cfg.GetGatewayURL()
 	if gw != "" {
 		// Try fetching from gateway.
 		client := &http.Client{Timeout: 5 * time.Second}
@@ -480,7 +477,7 @@ func (d *Dashboard) handleGatewayURL(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "gateway_url is required")
 		return
 	}
-	d.cfg.GatewayURL = strings.TrimRight(body.GatewayURL, "/")
+	d.cfg.SetGatewayURL(strings.TrimRight(body.GatewayURL, "/"))
 	if err := d.cfg.Save(); err != nil {
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
@@ -501,8 +498,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 
 	if d.cfg.IsSelfServe() {
 		// Self-serve: store Firebase token + email directly.
-		d.cfg.AuthToken = token
-		d.cfg.Email = email
+		d.cfg.SetAuth(token, "", email)
 		if err := d.cfg.Save(); err != nil {
 			slog.Error("selfserve_auth_save_failed", "err", err)
 			writeCallbackError(w, "Failed to save credentials", err.Error(), d.cfg.DashboardAddr)
@@ -516,7 +512,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 			writeCallbackError(w, "Authentication failed", err.Error(), d.cfg.DashboardAddr)
 			return
 		}
-		slog.Info("org_authenticated", "email", d.cfg.Email)
+		slog.Info("org_authenticated", "email", d.cfg.GetEmail())
 	}
 
 	dashURL := "http://" + d.cfg.DashboardAddr
