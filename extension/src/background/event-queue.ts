@@ -11,24 +11,57 @@ import type { SensorEvent } from '../shared/types.js';
 const QUEUE_KEY = 'event_queue';
 const FLUSH_ALARM = 'wcf-event-flush';
 
-export async function enqueueEvent(event: SensorEvent): Promise<void> {
-  const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
-  event_queue.push(event);
-  await chrome.storage.local.set({ [QUEUE_KEY]: event_queue });
-  console.log('[wcf-sensor] event queued, queue size:', event_queue.length);
+// Module-level promise chain used as a mutex so all read-modify-write
+// operations on the queue storage run strictly one at a time.
+let queueLock: Promise<void> = Promise.resolve();
 
-  if (event_queue.length >= EVENT_BATCH_SIZE) {
-    await flush();
-  }
+// In-flight flush guard: if a flush is already running, subsequent callers
+// await the same promise instead of starting a second concurrent flush.
+let flushInFlight: Promise<void> | null = null;
+
+export async function enqueueEvent(event: SensorEvent): Promise<void> {
+  queueLock = queueLock.then(async () => {
+    const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
+    event_queue.push(event);
+    await chrome.storage.local.set({ [QUEUE_KEY]: event_queue });
+    console.log('[wcf-sensor] event queued, queue size:', event_queue.length);
+
+    if (event_queue.length >= EVENT_BATCH_SIZE) {
+      // Trigger flush outside the lock so the lock is released first,
+      // allowing flush to acquire it for the splice/persist step.
+      // We intentionally don't await here — the flush runs independently.
+      flush().catch(e => console.warn('[wcf-sensor] enqueue-triggered flush error:', e));
+    }
+  });
+  await queueLock;
 }
 
 export async function flush(): Promise<void> {
-  const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
-  if (event_queue.length === 0) return;
+  // If a flush is already in flight, await it and return — don't start another.
+  if (flushInFlight) {
+    await flushInFlight;
+    return;
+  }
 
-  const batch: SensorEvent[] = event_queue.splice(0, EVENT_BATCH_SIZE);
-  // Persist remaining immediately so SW restart doesn't lose them.
-  await chrome.storage.local.set({ [QUEUE_KEY]: event_queue });
+  flushInFlight = _doFlush().finally(() => {
+    flushInFlight = null;
+  });
+  await flushInFlight;
+}
+
+async function _doFlush(): Promise<void> {
+  // Splice the batch out of storage under the queue lock.
+  let batch: SensorEvent[] = [];
+  queueLock = queueLock.then(async () => {
+    const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
+    if (event_queue.length === 0) return;
+    batch = event_queue.splice(0, EVENT_BATCH_SIZE);
+    // Persist remaining immediately so SW restart doesn't lose them.
+    await chrome.storage.local.set({ [QUEUE_KEY]: event_queue });
+  });
+  await queueLock;
+
+  if (batch.length === 0) return;
 
   const gw = await getGatewayURL();
   if (!gw) {
@@ -87,8 +120,11 @@ export async function flush(): Promise<void> {
 }
 
 async function requeue(events: SensorEvent[]): Promise<void> {
-  const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
-  await chrome.storage.local.set({ [QUEUE_KEY]: [...events, ...event_queue] });
+  queueLock = queueLock.then(async () => {
+    const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
+    await chrome.storage.local.set({ [QUEUE_KEY]: [...events, ...event_queue] });
+  });
+  await queueLock;
 }
 
 function delay(ms: number): Promise<void> {

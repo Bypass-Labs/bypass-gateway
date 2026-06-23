@@ -65,6 +65,32 @@
       "run_at": "document_idle"
     }
   ],
+  "web_accessible_resources": [
+    {
+      "resources": ["dist/content/fetch-hook.js"],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://*.chatgpt.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://aistudio.google.com/*",
+        "https://copilot.microsoft.com/*",
+        "https://perplexity.ai/*",
+        "https://*.perplexity.ai/*",
+        "https://chat.deepseek.com/*",
+        "https://poe.com/*",
+        "https://grok.com/*",
+        "https://*.grok.com/*",
+        "https://x.ai/*",
+        "https://*.x.ai/*",
+        "https://groq.com/*",
+        "https://*.groq.com/*",
+        "https://chat.mistral.ai/*",
+        "https://you.com/*",
+        "https://*.you.com/*"
+      ]
+    }
+  ],
   "action": {
     "default_popup": "dist/popup/popup.html",
     "default_title": "WCF Sensor"

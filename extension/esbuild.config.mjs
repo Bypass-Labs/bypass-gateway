@@ -30,5 +30,7 @@ if (watch) {
   // Copy static assets to dist.
   mkdirSync('dist/popup', { recursive: true });
   copyFileSync('src/popup/popup.html', 'dist/popup/popup.html');
+  mkdirSync('dist/content', { recursive: true });
+  copyFileSync('src/content/fetch-hook.js', 'dist/content/fetch-hook.js');
   console.log('[esbuild] done');
 }
