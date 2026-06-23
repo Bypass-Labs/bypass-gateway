@@ -166,7 +166,7 @@ func main() {
 		proxy.SetEnforcer(enforcer)
 		enforcer.Start()
 		defer enforcer.Stop()
-		slog.Info("enforcement_enabled", "tenant", cfg.TenantURL)
+		slog.Info("enforcement_enabled", "tenant", cfg.GetTenantURL())
 	}
 
 	dash := NewDashboard(cfg, proxy)
@@ -218,14 +218,14 @@ func main() {
 	// browser tab that may land on a 401 gateway wall.
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		if cfg.Mode == "" && !cfg.IsGuest() {
+		if cfg.GetMode() == "" && !cfg.IsGuest() {
 			slog.Info("browser_autolaunch", "target", "setup", "reason", "first_launch")
 			_ = openBrowser("http://" + cfg.DashboardAddr + "/setup")
 		} else if cfg.Authenticated() || cfg.IsGuest() {
 			slog.Info("browser_autolaunch", "target", "dashboard", "reason", "authenticated_or_guest")
 			_ = openBrowser("http://" + cfg.DashboardAddr)
 		} else {
-			slog.Info("browser_autolaunch_skipped", "mode", cfg.Mode, "reason", "not_authenticated")
+			slog.Info("browser_autolaunch_skipped", "mode", cfg.GetMode(), "reason", "not_authenticated")
 		}
 	}()
 

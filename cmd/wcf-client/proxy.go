@@ -364,7 +364,8 @@ func (p *Proxy) Shutdown(ctx context.Context) error {
 // reportUsageAsync sends a usage event to the gateway in the background.
 // Only fires in org mode when a TenantURL is configured.
 func (p *Proxy) reportUsageAsync(e RequestEntry) {
-	if !p.cfg.IsOrg() || p.cfg.TenantURL == "" || p.cfg.AppID == "" {
+	snap := p.cfg.Snapshot()
+	if snap.Mode != "org" || snap.TenantURL == "" || snap.AppID == "" {
 		return
 	}
 	go func() {
@@ -377,7 +378,7 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			"device_id":     hostname + "/" + username,
 			"hostname":      hostname,
 			"username":      username,
-			"app_id":        p.cfg.AppID,
+			"app_id":        snap.AppID,
 			"provider":      e.Provider,
 			"model":         e.Model,
 			"host":          e.Host,
@@ -395,7 +396,7 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			"matched_rules": e.MatchedRules,
 		}
 		body, _ := json.Marshal(payload)
-		url := strings.TrimRight(p.cfg.TenantURL, "/") + "/api/client/usage"
+		url := strings.TrimRight(snap.TenantURL, "/") + "/api/client/usage"
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
@@ -403,8 +404,8 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			return
 		}
 		req.Header.Set("Content-Type", "application/json")
-		if p.cfg.AuthToken != "" {
-			req.Header.Set("Authorization", "Bearer "+p.cfg.AuthToken)
+		if snap.AuthToken != "" {
+			req.Header.Set("Authorization", "Bearer "+snap.AuthToken)
 		}
 		resp, err := directTransport.RoundTrip(req)
 		if err != nil {
@@ -651,8 +652,10 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 
 		// Ensure Content-Length is set so the client knows when the body ends.
 		// HTTP/2 responses may omit it (framing is built into h2).
+		// LimitReader bounds memory use for large/streaming responses that omit
+		// Content-Length — anything beyond maxBodyCapture is dropped cleanly.
 		if resp.ContentLength < 0 && resp.Header.Get("Transfer-Encoding") == "" {
-			body, _ := io.ReadAll(resp.Body)
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, maxBodyCapture))
 			resp.Body.Close()
 			resp.ContentLength = int64(len(body))
 			resp.Header.Set("Content-Length", fmt.Sprintf("%d", len(body)))

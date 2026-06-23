@@ -54,9 +54,9 @@ func Enroll(cfg *Config) error {
 		"entra_joined", device.EntraJoined,
 		"upn", device.UPN)
 
-	url := strings.TrimRight(cfg.TenantURL, "/") + "/api/client/enroll"
+	url := strings.TrimRight(cfg.GetTenantURL(), "/") + "/api/client/enroll"
 	body, _ := json.Marshal(enrollRequest{
-		AppID:  cfg.AppID,
+		AppID:  cfg.GetAppID(),
 		Device: device,
 	})
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
@@ -83,13 +83,11 @@ func Enroll(cfg *Config) error {
 
 	// Store auth tokens from enrollment — no separate login step needed.
 	if result.AuthToken != "" {
-		cfg.AuthToken = result.AuthToken
-		cfg.RefreshToken = result.RefreshToken
-		cfg.Email = result.Email
+		cfg.SetAuth(result.AuthToken, result.RefreshToken, result.Email)
 	}
 
 	slog.Info("enrolled",
-		"tenant", cfg.TenantURL,
+		"tenant", cfg.GetTenantURL(),
 		"email", result.Email,
 		"authenticated", result.AuthToken != "")
 	return nil
@@ -102,8 +100,8 @@ func LoginViaGateway(cfg *Config) error {
 	callbackURL := fmt.Sprintf("http://%s/auth/callback", cfg.DashboardAddr)
 	q := neturl.Values{}
 	q.Set("callback", callbackURL)
-	q.Set("app_id", cfg.AppID)
-	loginURL := strings.TrimRight(cfg.TenantURL, "/") + "/login?" + q.Encode()
+	q.Set("app_id", cfg.GetAppID())
+	loginURL := strings.TrimRight(cfg.GetTenantURL(), "/") + "/login?" + q.Encode()
 
 	slog.Info("opening_browser", "url", loginURL)
 	return openBrowser(loginURL)
@@ -126,9 +124,9 @@ func LoginSelfServe(cfg *Config) error {
 // ExchangeToken sends a Firebase ID token to the gateway and gets back
 // a WCF auth token for ongoing API use.
 func ExchangeToken(cfg *Config, firebaseToken string) error {
-	url := strings.TrimRight(cfg.TenantURL, "/") + "/api/client/token"
+	url := strings.TrimRight(cfg.GetTenantURL(), "/") + "/api/client/token"
 	body, _ := json.Marshal(map[string]string{
-		"app_id":         cfg.AppID,
+		"app_id":         cfg.GetAppID(),
 		"firebase_token": firebaseToken,
 	})
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
@@ -159,21 +157,19 @@ func ExchangeToken(cfg *Config, firebaseToken string) error {
 		return fmt.Errorf("token exchange: gateway returned no auth token")
 	}
 
-	cfg.AuthToken = result.AuthToken
-	cfg.RefreshToken = result.RefreshToken
-	cfg.Email = result.Email
+	cfg.SetAuth(result.AuthToken, result.RefreshToken, result.Email)
 	return cfg.Save()
 }
 
 // RefreshAuth refreshes the auth token using the refresh token.
 func RefreshAuth(cfg *Config) error {
-	if cfg.RefreshToken == "" {
+	if cfg.GetRefreshToken() == "" {
 		return fmt.Errorf("no refresh token")
 	}
-	url := strings.TrimRight(cfg.TenantURL, "/") + "/api/client/refresh"
+	url := strings.TrimRight(cfg.GetTenantURL(), "/") + "/api/client/refresh"
 	body, _ := json.Marshal(map[string]string{
-		"app_id":        cfg.AppID,
-		"refresh_token": cfg.RefreshToken,
+		"app_id":        cfg.GetAppID(),
+		"refresh_token": cfg.GetRefreshToken(),
 	})
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
@@ -202,10 +198,11 @@ func RefreshAuth(cfg *Config) error {
 	if result.AuthToken == "" {
 		return fmt.Errorf("refresh: gateway returned no auth token")
 	}
-	cfg.AuthToken = result.AuthToken
-	if result.RefreshToken != "" {
-		cfg.RefreshToken = result.RefreshToken
+	newRefresh := result.RefreshToken
+	if newRefresh == "" {
+		newRefresh = cfg.GetRefreshToken()
 	}
+	cfg.SetAuth(result.AuthToken, newRefresh, cfg.GetEmail())
 	return cfg.Save()
 }
 

@@ -86,44 +86,47 @@ func (c *Config) Save() error {
 // Self-serve mode is "enrolled" once authenticated (no App ID needed).
 // Org mode requires TenantURL + AppID.
 func (c *Config) Enrolled() bool {
-	if c.Mode == "selfserve" {
-		return c.Authenticated()
+	snap := c.Snapshot()
+	if snap.Mode == "selfserve" {
+		return snap.AuthToken != ""
 	}
-	return c.TenantURL != "" && c.AppID != ""
+	return snap.TenantURL != "" && snap.AppID != ""
 }
 
 // Authenticated returns true when an auth token is present.
 func (c *Config) Authenticated() bool {
-	return c.AuthToken != ""
+	return c.GetAuthToken() != ""
 }
 
 // IsSelfServe returns true when the client is in self-serve mode.
 func (c *Config) IsSelfServe() bool {
-	return c.Mode == "selfserve"
+	return c.GetMode() == "selfserve"
 }
 
 // IsOrg returns true when the client is in org mode.
 func (c *Config) IsOrg() bool {
-	return c.Mode == "org"
+	return c.GetMode() == "org"
 }
 
 // IsGuest returns true when the client is in guest (no-account) mode.
 func (c *Config) IsGuest() bool {
-	return c.Mode == "guest"
+	return c.GetMode() == "guest"
 }
 
 // ModeChosen returns true when the user has selected a mode.
 func (c *Config) ModeChosen() bool {
-	return c.Mode == "selfserve" || c.Mode == "org" || c.Mode == "guest"
+	m := c.GetMode()
+	return m == "selfserve" || m == "org" || m == "guest"
 }
 
 // EffectiveGateway returns the gateway URL to use for login.
 // Org mode uses TenantURL; self-serve uses GatewayURL.
 func (c *Config) EffectiveGateway() string {
-	if c.IsOrg() && c.TenantURL != "" {
-		return c.TenantURL
+	snap := c.Snapshot()
+	if snap.Mode == "org" && snap.TenantURL != "" {
+		return snap.TenantURL
 	}
-	return c.GatewayURL
+	return snap.GatewayURL
 }
 
 // ProxyTarget returns the URL to route AI traffic through, or "" if
@@ -131,11 +134,12 @@ func (c *Config) EffectiveGateway() string {
 // mode it falls back to GatewayURL (the server the user authenticated
 // against). Guest mode returns "" until the user connects a server.
 func (c *Config) ProxyTarget() string {
-	if c.TenantURL != "" {
-		return c.TenantURL
+	snap := c.Snapshot()
+	if snap.TenantURL != "" {
+		return snap.TenantURL
 	}
-	if c.IsSelfServe() && c.Authenticated() {
-		return c.GatewayURL
+	if snap.Mode == "selfserve" && snap.AuthToken != "" {
+		return snap.GatewayURL
 	}
 	return ""
 }
@@ -153,6 +157,140 @@ func (c *Config) SetDismissedVer(v string) {
 	c.mu.Lock()
 	c.DismissedVersion = v
 	c.mu.Unlock()
+}
+
+// ---- Locked accessors for concurrently-mutated runtime fields ----
+// All HTTP handlers and background goroutines (enforce.syncOnce, status poll,
+// usage-reporting) MUST read/write these fields through these methods.
+// Save() locks cfg.mu internally; callers must NOT hold cfg.mu when calling
+// Save() — setters unlock before returning so Save() can acquire the lock.
+
+// GetMode returns Mode under the lock.
+func (c *Config) GetMode() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Mode
+}
+
+// SetMode sets Mode under the lock. Caller persists via Save().
+func (c *Config) SetMode(m string) {
+	c.mu.Lock()
+	c.Mode = m
+	c.mu.Unlock()
+}
+
+// GetTenantURL returns TenantURL under the lock.
+func (c *Config) GetTenantURL() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.TenantURL
+}
+
+// GetAppID returns AppID under the lock.
+func (c *Config) GetAppID() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.AppID
+}
+
+// SetEnrollment atomically sets TenantURL and AppID. Caller persists via Save().
+func (c *Config) SetEnrollment(tenantURL, appID string) {
+	c.mu.Lock()
+	c.TenantURL = tenantURL
+	c.AppID = appID
+	c.mu.Unlock()
+}
+
+// GetAuthToken returns AuthToken under the lock.
+func (c *Config) GetAuthToken() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.AuthToken
+}
+
+// GetEmail returns Email under the lock.
+func (c *Config) GetEmail() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Email
+}
+
+// SetAuth atomically sets AuthToken, RefreshToken, and Email. Caller persists via Save().
+func (c *Config) SetAuth(token, refresh, email string) {
+	c.mu.Lock()
+	c.AuthToken = token
+	c.RefreshToken = refresh
+	c.Email = email
+	c.mu.Unlock()
+}
+
+// GetRefreshToken returns RefreshToken under the lock.
+func (c *Config) GetRefreshToken() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.RefreshToken
+}
+
+// SetRefreshToken sets only the refresh token under the lock, leaving other auth fields unchanged.
+func (c *Config) SetRefreshToken(r string) {
+	c.mu.Lock()
+	c.RefreshToken = r
+	c.mu.Unlock()
+}
+
+// GetGatewayURL returns GatewayURL under the lock.
+func (c *Config) GetGatewayURL() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.GatewayURL
+}
+
+// SetGatewayURL sets GatewayURL under the lock. Caller persists via Save().
+func (c *Config) SetGatewayURL(u string) {
+	c.mu.Lock()
+	c.GatewayURL = u
+	c.mu.Unlock()
+}
+
+// SetTenantURL sets only TenantURL under the lock. Caller persists via Save().
+func (c *Config) SetTenantURL(u string) {
+	c.mu.Lock()
+	c.TenantURL = u
+	c.mu.Unlock()
+}
+
+// ClearSession zeroes all auth fields and Mode atomically. Caller persists via Save().
+func (c *Config) ClearSession() {
+	c.mu.Lock()
+	c.AuthToken = ""
+	c.RefreshToken = ""
+	c.Email = ""
+	c.Mode = ""
+	c.mu.Unlock()
+}
+
+// Snapshot returns a consistent copy of all status fields in a single lock acquisition.
+// Used by handleStatus to avoid holding the lock across JSON encoding.
+type ConfigSnapshot struct {
+	Mode       string
+	TenantURL  string
+	GatewayURL string
+	AppID      string
+	AuthToken  string
+	Email      string
+}
+
+func (c *Config) Snapshot() ConfigSnapshot {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return ConfigSnapshot{
+		Mode:       c.Mode,
+		TenantURL:  c.TenantURL,
+		GatewayURL: c.GatewayURL,
+		AppID:      c.AppID,
+		AuthToken:  c.AuthToken,
+		Email:      c.Email,
+	}
 }
 
 // ApplyDefaults fills in zero-value fields with sensible defaults.
