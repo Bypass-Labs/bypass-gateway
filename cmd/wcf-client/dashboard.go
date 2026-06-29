@@ -33,6 +33,7 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", d.handleIndex)
 	mux.HandleFunc("/setup", d.handleSetup)
+	mux.HandleFunc("/proxy.pac", d.handlePAC)
 	mux.HandleFunc("/api/health", d.handleHealth)
 	mux.HandleFunc("/api/shutdown", d.handleShutdown)
 	mux.HandleFunc("/api/status", d.handleStatus)
@@ -353,7 +354,7 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 		if d.proxy.TLSEnabled() {
 			caCertPath = d.proxy.ca.CertPath()
 		}
-		if err := setSystemProxy(d.cfg.ProxyAddr, caCertPath); err != nil {
+		if err := setSystemProxy(d.cfg.ProxyAddr, d.cfg.DashboardAddr, caCertPath); err != nil {
 			writeErr(w, 500, "failed to set proxy: "+err.Error())
 			return
 		}
@@ -365,6 +366,16 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]bool{"ok": true, "enabled": body.Enable})
+}
+
+// handlePAC serves the proxy auto-config that routes ONLY AI hosts through the
+// local proxy and sends everything else DIRECT. WinINET fetches this from the
+// AutoConfigURL set by setSystemProxy. It is intentionally unauthenticated and
+// contains no secrets — the OS must be able to fetch it without a session.
+func (d *Dashboard) handlePAC(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/x-ns-proxy-autoconfig")
+	w.Header().Set("Cache-Control", "no-store")
+	io.WriteString(w, pacScript(d.cfg.ProxyAddr))
 }
 
 // handleTLSInspect reports TLS inspection status. POST with {"action":"install"}

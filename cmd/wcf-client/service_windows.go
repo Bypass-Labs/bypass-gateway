@@ -53,7 +53,7 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 		if ca != nil {
 			caCertPath = ca.CertPath()
 		}
-		_ = setSystemProxy(cfg.ProxyAddr, caCertPath)
+		_ = setSystemProxy(cfg.ProxyAddr, cfg.DashboardAddr, caCertPath)
 	}
 
 	proxy := NewProxy(cfg, ca)
@@ -92,6 +92,12 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 		case err := <-errCh:
 			if err != nil {
 				slog.Error("service_component_failed", "err", err)
+				// Restore networking before exiting. setSystemProxy ran at
+				// startup (line ~51), so without this the system proxy is left
+				// pointing at a now-dead localhost:8400 and the machine loses
+				// all internet. clearSystemProxy only reverts settings that
+				// point at this proxy, so it is safe to call unconditionally.
+				_ = clearSystemProxy(cfg.ProxyAddr)
 				return true, 1
 			}
 		}

@@ -86,7 +86,21 @@
                   BinaryKey="WixCA"
                   DllEntry="WixShellExec"
                   Impersonate="yes" />
+
+    <!-- On uninstall, revert the system proxy this client set BEFORE the .exe
+         is removed. Without this the machine is left pointing at a dead
+         localhost:8400 proxy with no internet. Impersonate=yes + immediate so
+         it runs as the logged-in user (the proxy lives in that user's HKCU, not
+         SYSTEM's). Return=ignore so a cleanup hiccup never blocks uninstall. -->
+    <CustomAction Id="ClearProxy"
+                  FileKey="WCFClientExe"
+                  ExeCommand="--clear-proxy"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="ignore" />
+
     <InstallExecuteSequence>
+      <Custom Action="ClearProxy" Before="RemoveFiles">REMOVE~="ALL"</Custom>
       <Custom Action="LaunchApp" After="InstallFinalize">NOT REMOVE~="ALL"</Custom>
     </InstallExecuteSequence>
 

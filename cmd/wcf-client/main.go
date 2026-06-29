@@ -32,6 +32,7 @@ func main() {
 	dashboard := flag.String("dashboard", "", "Dashboard address (default localhost:8401)")
 	install := flag.Bool("install", false, "Install as Windows service")
 	remove := flag.Bool("remove", false, "Remove Windows service")
+	clearProxy := flag.Bool("clear-proxy", false, "Undo any system proxy this client set, then exit (used by the uninstaller)")
 	ver := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
 
@@ -45,6 +46,27 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(logWriter, &slog.HandlerOptions{Level: slog.LevelInfo})))
 
 	slog.Info("wcf_client_starting", "version", version, "pid", os.Getpid())
+
+	// --clear-proxy: revert any system proxy this client configured, then exit.
+	// The MSI uninstaller runs this (impersonated, as the logged-in user) before
+	// removing the binary — otherwise uninstalling leaves the OS pointed at a
+	// dead localhost proxy and the machine loses all internet. Handled before
+	// RunAsService / proxy startup since it neither runs as a service nor binds.
+	if *clearProxy {
+		cfg, err := LoadConfig()
+		if err != nil {
+			slog.Warn("clear_proxy_config_load_failed", "err", err)
+			cfg = &Config{}
+		}
+		cfg.ApplyDefaults()
+		applyRegistryConfig(cfg)
+		if err := clearSystemProxy(cfg.ProxyAddr); err != nil {
+			slog.Error("clear_proxy_failed", "err", err)
+			os.Exit(1)
+		}
+		slog.Info("system_proxy_cleared_via_flag", "addr", cfg.ProxyAddr)
+		return
+	}
 
 	// If launched by the Windows Service Control Manager, run under the
 	// service control loop and return when it stops. No-op on other platforms.
@@ -147,7 +169,7 @@ func main() {
 		if ca != nil {
 			caCertPath = ca.CertPath()
 		}
-		if err := setSystemProxy(cfg.ProxyAddr, caCertPath); err != nil {
+		if err := setSystemProxy(cfg.ProxyAddr, cfg.DashboardAddr, caCertPath); err != nil {
 			slog.Warn("auto_proxy_setup_failed", "err", err)
 		} else {
 			slog.Info("auto_proxy_enabled", "addr", cfg.ProxyAddr)

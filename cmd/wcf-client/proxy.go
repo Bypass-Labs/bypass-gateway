@@ -54,6 +54,38 @@ var aiProviders = map[string]string{
 	"claude.ai":                         "Claude",
 }
 
+// pacScript builds a proxy auto-config (PAC) that routes ONLY the known AI
+// hosts through proxyAddr and sends everything else DIRECT. WinINET fetches
+// this from AutoConfigURL. This bounds the blast radius: if the WCF proxy
+// stops, general browsing stays DIRECT and keeps working — instead of the
+// whole machine losing internet because the OS was pointed at a dead proxy.
+// AI hosts are intentionally fail-closed (no "; DIRECT" fallback) so AI
+// traffic cannot silently bypass inspection while the proxy is down.
+func pacScript(proxyAddr string) string {
+	hosts := make([]string, 0, len(aiHosts))
+	for h := range aiHosts {
+		hosts = append(hosts, h)
+	}
+	sort.Strings(hosts) // deterministic output
+
+	var conds strings.Builder
+	for i, h := range hosts {
+		if i > 0 {
+			conds.WriteString(" ||\n      ")
+		}
+		conds.WriteString(`host == "` + h + `"`)
+	}
+
+	return `function FindProxyForURL(url, host) {
+  host = host.toLowerCase();
+  if (` + conds.String() + `) {
+    return "PROXY ` + proxyAddr + `";
+  }
+  return "DIRECT";
+}
+`
+}
+
 // Proxy is a local HTTP proxy that intercepts AI-bound requests and
 // rewrites them to go through the WCF gateway.
 type Proxy struct {
@@ -361,6 +393,22 @@ func (p *Proxy) Shutdown(ctx context.Context) error {
 	return p.server.Shutdown(ctx)
 }
 
+// goSafe runs fn in a goroutine with panic recovery. Background goroutines run
+// OUTSIDE net/http's per-request recover boundary, so an unhandled panic in one
+// would crash the whole process — which leaves the system proxy pointed at a
+// now-dead localhost port and cuts all internet on the machine. Recovering here
+// keeps a background failure from becoming a machine-wide outage.
+func goSafe(task string, fn func()) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("goroutine_panic_recovered", "task", task, "panic", r)
+			}
+		}()
+		fn()
+	}()
+}
+
 // reportUsageAsync sends a usage event to the gateway in the background.
 // Only fires in org mode when a TenantURL is configured.
 func (p *Proxy) reportUsageAsync(e RequestEntry) {
@@ -368,7 +416,7 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 	if snap.Mode != "org" || snap.TenantURL == "" || snap.AppID == "" {
 		return
 	}
-	go func() {
+	goSafe("usage_report", func() {
 		hostname, _ := os.Hostname()
 		username := os.Getenv("USER")
 		if username == "" {
@@ -414,7 +462,7 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 		}
 		resp.Body.Close()
 		slog.Debug("usage_reported", "status", resp.StatusCode, "host", e.Host)
-	}()
+	})
 }
 
 // ServeHTTP handles both CONNECT tunnels and plain HTTP requests.
