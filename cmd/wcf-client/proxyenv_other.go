@@ -4,7 +4,7 @@ package main
 
 // setSystemProxy is not yet implemented on this platform.
 // Users should set HTTPS_PROXY/HTTP_PROXY manually (see dashboard Setup Guide).
-func setSystemProxy(_, _ string) error { return nil }
+func setSystemProxy(_, _, _ string) error { return nil }
 
 // clearSystemProxy is a no-op on this platform.
 func clearSystemProxy(_ string) error { return nil }

@@ -54,7 +54,7 @@ func NewPolicyEnforcer(cfg *Config) *PolicyEnforcer {
 // Start begins periodic policy sync. Call after enrollment.
 func (pe *PolicyEnforcer) Start() {
 	pe.syncOnce()
-	go pe.syncLoop()
+	goSafe("policy_sync", pe.syncLoop)
 }
 
 // Stop halts the sync loop.

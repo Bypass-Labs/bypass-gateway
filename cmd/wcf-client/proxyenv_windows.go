@@ -12,11 +12,14 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// setSystemProxy configures the machine so all new processes route through WCF:
+// setSystemProxy configures the machine so new processes route AI traffic
+// through WCF:
 //  1. User-level HTTPS_PROXY / HTTP_PROXY env vars (Node, Python, curl, Go)
-//  2. WinINET system proxy (Chrome, Edge, IE, most Windows apps)
+//  2. WinINET via a PAC (Chrome, Edge, IE, most Windows apps) — ONLY AI hosts
+//     go through the proxy; everything else is DIRECT, so if WCF stops, general
+//     browsing keeps working instead of the whole machine losing internet.
 //  3. CA trust env vars so Node/Python accept the MITM cert
-func setSystemProxy(proxyAddr, caCertPath string) error {
+func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 	proxyURL := "http://" + proxyAddr
 
 	// --- 1. Environment variables ---
@@ -42,7 +45,11 @@ func setSystemProxy(proxyAddr, caCertPath string) error {
 		slog.Info("proxy_env_set", "var", name, "value", val)
 	}
 
-	// --- 2. WinINET system proxy (browsers, WinHTTP-based apps) ---
+	// --- 2. WinINET via PAC (browsers, WinHTTP-based apps) ---
+	// Use a PAC instead of a machine-wide manual proxy so ONLY AI hosts route
+	// through WCF and everything else stays DIRECT. This bounds the blast
+	// radius: if WCF stops, the OS can't reach the PAC/proxy and falls back to
+	// DIRECT, so general browsing survives instead of dying on a dead port.
 	inetKey, err := registry.OpenKey(registry.CURRENT_USER,
 		`Software\Microsoft\Windows\CurrentVersion\Internet Settings`,
 		registry.SET_VALUE)
@@ -50,11 +57,14 @@ func setSystemProxy(proxyAddr, caCertPath string) error {
 		slog.Warn("wininet_proxy_skip", "err", err)
 	} else {
 		defer inetKey.Close()
-		_ = inetKey.SetDWordValue("ProxyEnable", 1)
-		_ = inetKey.SetStringValue("ProxyServer", proxyAddr)
-		// Bypass local addresses and the dashboard itself.
-		_ = inetKey.SetStringValue("ProxyOverride", "localhost;127.0.0.1;<local>")
-		slog.Info("wininet_proxy_set", "server", proxyAddr)
+		pacURL := "http://" + dashboardAddr + "/proxy.pac"
+		_ = inetKey.SetStringValue("AutoConfigURL", pacURL)
+		// Disable any manual proxy so the PAC is the only thing steering
+		// routing (and so an older version's machine-wide proxy is undone).
+		_ = inetKey.SetDWordValue("ProxyEnable", 0)
+		_ = inetKey.DeleteValue("ProxyServer")
+		_ = inetKey.DeleteValue("ProxyOverride")
+		slog.Info("wininet_pac_set", "pac", pacURL)
 	}
 
 	broadcastSettingChange()
@@ -101,9 +111,15 @@ func clearSystemProxy(proxyAddr string) error {
 		registry.SET_VALUE|registry.QUERY_VALUE)
 	if err == nil {
 		defer inetKey.Close()
-		// Only disable if currently pointing to us.
-		val, _, err := inetKey.GetStringValue("ProxyServer")
-		if err == nil && strings.EqualFold(val, proxyAddr) {
+		// Clear the PAC if it is ours (points at /proxy.pac).
+		if val, _, err := inetKey.GetStringValue("AutoConfigURL"); err == nil &&
+			strings.Contains(strings.ToLower(val), "/proxy.pac") {
+			_ = inetKey.DeleteValue("AutoConfigURL")
+			slog.Info("wininet_pac_cleared")
+		}
+		// Disable a legacy machine-wide manual proxy if it still points to us
+		// (older versions set ProxyServer instead of a PAC).
+		if val, _, err := inetKey.GetStringValue("ProxyServer"); err == nil && strings.EqualFold(val, proxyAddr) {
 			_ = inetKey.SetDWordValue("ProxyEnable", 0)
 			_ = inetKey.DeleteValue("ProxyServer")
 			_ = inetKey.DeleteValue("ProxyOverride")

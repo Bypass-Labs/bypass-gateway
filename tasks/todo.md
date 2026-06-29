@@ -93,3 +93,100 @@ Remaining macOS items (feature-scope / risk — deferred, need a decision):
   present-but-untrusted CA reads as trusted (carried, lower priority).
 - macOS binary is UNSIGNED / un-notarized -> Gatekeeper blocks it on download.
   Needs Developer ID signing + notarization in the build (only Windows is signed).
+
+---
+
+## Task: Fix two policy defects (audit remediation, fix/audit-remediation)
+Files: internal/policy/role.go, evaluator.go, tool_authorize.go, opa_gen.go, cmd/aifw-demo/{wiring,admin}.go, + new tests
+
+### Defect 1: multi-role scope allow UNION -> INTERSECT (most-restrictive)
+- [ ] Add scopeAllowGroups [][]*ScopePattern to Role
+- [ ] effectiveRole multi-role: one group per active role (no flatten)
+- [ ] checkScopeAccess + authorizeScopeAccess: match in EVERY group (AND across roles, OR within); single-role unchanged
+- [ ] Regression test: disjoint scopeAllow -> one-only DENIED, both ALLOWED; single-role unchanged
+
+### Defect 2: GenerateOPAData reads never-populated derivedDeny
+- [ ] Thread catalog into GenerateOPAData/FromRoleSet; compute derived deny at gen time
+- [ ] Update 3 callers (cat in scope) + 2 test callers
+- [ ] Test: scopeDeny implying derived tool-deny appears in tools_deny
+
+### Verify: go test -race / vet / build ./... / gofmt -l
+
+## Results (policy defects)
+Defect 1: role.go +scopeAllowGroups field; evaluator.go effectiveRole builds per-role groups (no flatten) + checkScopeAccess group-AND; tool_authorize.go authorizeScopeAccess + roleCoversCatalogPattern group-AND. Single-role path unchanged.
+Defect 2: opa_gen.go GenerateOPAData/FromRoleSet take *catalog.Catalog and compute derived tool-deny at gen time via computeDerivedToolDeny; 3 demo callers + 2 test callers updated.
+Tests: +TestEvaluate_MultiRole_ScopeAllowIntersect, +TestAuthorizeToolCall_MultiRole_ScopeIntersect, +TestOPA_GenerateData_IncludesDerivedToolDeny. Full -race suite green; vet/build/gofmt clean.
+
+---
+
+## Task: Fix "no internet after install/test" outage in WCF Windows client
+
+Root cause (verified by 23-agent audit, 13 confirmed total-outage paths): the
+client points the OS system proxy at localhost:8400 for ALL traffic and only
+reverts it on a graceful exit. Any abnormal exit (crash, panic, taskkill,
+logoff/reboot for the interactive .exe, MSI uninstall) leaves ProxyEnable=1 →
+dead localhost:8400 → machine-wide outage. Routing is also over-broad: only 12
+AI hosts are inspected, but 100% of traffic is forced through the proxy.
+
+Goal (user): BOTH — shrink blast radius (PAC) + make cleanup fail-safe.
+Build constraint: binary is `-H windowsgui` (windowless) → SetConsoleCtrlHandler
+won't fire; catching logoff/shutdown needs a hidden message window (can't
+runtime-verify here). PAC (Phase 2) is the structural fix for that class.
+Verify = `go test ./cmd/wcf-client/` (linux) + `GOOS=windows go build`.
+
+### Phase 1 — Fail-safe cleanup (verifiable, low risk)
+Files: cmd/wcf-client/{main.go, service_windows.go, proxy.go, enforce.go}, deployments/msi/wcf-client.wxs
+
+- [v] main.go: `--clear-proxy` flag — load config, clearSystemProxy, exit (handled before RunAsService)
+- [v] wcf-client.wxs: impersonated immediate CustomAction `wcf-client.exe --clear-proxy` Before RemoveFiles on uninstall (REMOVE~="ALL"), Return=ignore — XML well-formed; MSI BUILD needs release host (wixl not on this box)
+- [v] service_windows.go: clear system proxy on errCh component-failure path before `return true,1`
+- [v] proxy.go: `goSafe()` recover-wrapper; use for reportUsageAsync goroutine
+- [v] enforce.go: launch syncLoop via goSafe (2nd consumer)
+- [v] Test: TestGoSafe_RecoversPanic — panic inside a goSafe task does not crash the process
+- [v] Verify: go test -race green + windows/darwin/linux cross-compile clean
+
+### Phase 2 — Shrink blast radius (PAC selective routing)
+Files: cmd/wcf-client/{proxy.go, dashboard.go, proxyenv_windows.go, proxyenv_darwin.go, proxyenv_other.go, main.go, service_windows.go}, tests
+
+- [v] proxy.go pacScript() + dashboard /proxy.pac: PROXY <proxyAddr> for the 12 AI hosts (fail-closed), DIRECT otherwise
+- [v] proxyenv_windows.go: WinINET AutoConfigURL=PAC, ProxyEnable=0, ProxyServer removed; clearSystemProxy clears AutoConfigURL + legacy manual proxy
+- [v] setSystemProxy signature +dashboardAddr — all 3 callers + darwin/other stubs updated (contract traced)
+- [v] Keep HTTPS_PROXY/HTTP_PROXY for CLI AI interception (env can't allowlist) — documented tradeoff, covered by Phase-1 fail-safes
+- [v] Tests: TestPACScript_RoutesOnlyAIHosts / _HonorsProxyAddr; suite + cross-compile green
+- [v] macOS PAC parity (proxyenv_darwin.go): setSystemProxy uses networksetup
+      -setautoproxyurl → /proxy.pac (selective AI-only routing), SKIPS services
+      with a foreign/enterprise PAC (never clobbers managed config), undoes
+      legacy manual proxy; clearSystemProxy turns off only OUR PAC; isSystemProxySet
+      detects our PAC; getAutoProxyURL replaces autoProxyEnabled. GOOS=darwin vet
+      + arm64/amd64 build green; NOT runtime-verified (needs a real Mac).
+
+## Results (no-internet outage)
+Root cause: client set WinINET to route ALL traffic through localhost:8400 and
+only reverted on graceful exit → any abnormal exit orphaned the proxy → total
+outage. Over-broad too: 100% routed, only 12 AI hosts inspected.
+
+Phase 1 (fail-safe): `--clear-proxy` flag (main.go) now invoked by the MSI on
+uninstall (impersonated, before RemoveFiles) so uninstall can't brick the box;
+service errCh failure path clears the proxy before exit; goSafe() recover-wrapper
+stops a background-goroutine panic from crashing the process and orphaning the
+proxy (reportUsageAsync + enforce syncLoop).
+
+Phase 2 (blast radius): Windows now uses a PAC (served at dashboard /proxy.pac)
+that sends ONLY the 12 AI hosts to the proxy and everything else DIRECT. If WCF
+stops, general browsing falls back to DIRECT and keeps working — the dead-proxy
+blast radius shrinks from "whole machine" to "AI tools only". clearSystemProxy
+also undoes a legacy manual proxy from older versions (auto-heals upgraded boxes).
+
+Files: 8 in cmd/wcf-client + deployments/msi/wcf-client.wxs. Verified: go vet
+clean, `go test -race ./cmd/wcf-client/` green (incl. 3 new tests), windows+
+darwin+linux cross-compile clean. Linux ./... tests pass.
+
+NOT verifiable on this Linux box (need a real Windows host / release toolchain):
+- WinINET AutoConfigURL/PAC runtime behavior (selective routing + fail-open when
+  proxy down). Code compiles for windows; PAC content is unit-tested.
+- MSI build + the uninstall custom action firing (wixl not installed here;
+  FileKey+ExeCommand+Impersonate immediate action is standard but unbuilt).
+Out of scope / pre-existing (untouched): cmd/wcf (gateway CLI) has no
+service_windows.go → its windows build was already broken before this change.
+CLI HTTPS_PROXY/HTTP_PROXY stays all-traffic (env vars can't host-allowlist) —
+covered by the Phase-1 fail-safes, documented tradeoff.
