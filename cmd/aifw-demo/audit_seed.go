@@ -2,10 +2,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"sort"
@@ -13,6 +16,7 @@ import (
 
 	"github.com/aifw/aifw/internal/audit"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -145,26 +149,23 @@ func seedAuditData(ctx context.Context, pool *pgxpool.Pool, employees []demoEmpl
 		return fmt.Errorf("seed: commit salt tx: %w", err)
 	}
 
-	// One-time model normalization. Older seed data recorded a stale model
-	// id (from the scripted-LLM era). The gateway now proxies Claude Sonnet
-	// 4.5 live, so the Live Feed / analytics must show that consistently.
-	// Rewrite any stale value in place on every boot.
-	if ntx, nerr := pool.Begin(ctx); nerr == nil {
-		_, _ = ntx.Exec(ctx, `SELECT set_config('app.current_tenant', $1, true)`, demoTenant)
-		if _, uerr := ntx.Exec(ctx,
-			`UPDATE audit_records SET model = $2 WHERE tenant = $1 AND model <> $2`,
-			demoTenant, anthropicModel); uerr != nil {
-			_ = ntx.Rollback(ctx)
-		} else {
-			_ = ntx.Commit(ctx)
-		}
+	seedNow := time.Now().UTC()
+	if err := pruneFutureDemoSeedRecords(ctx, pool, demoTenant, seedNow); err != nil {
+		return fmt.Errorf("seed: prune future audit records: %w", err)
+	}
+
+	// Earlier demo builds rewrote hashed audit fields in place during startup,
+	// which invalidated the tamper-evident chain. Repair only the chain fields
+	// against the records as stored so existing demo environments recover.
+	if err := repairDemoAuditChain(ctx, pool, demoTenant); err != nil {
+		return fmt.Errorf("seed: repair audit chain: %w", err)
 	}
 
 	// Top-up: find the newest day already seeded and fill forward to today.
 	// Seed records have a session_id suffix of -YYYYMMDD; live records don't,
 	// so this query sees only seed rows. Keeps the demo fresh across reboots
 	// without wiping any live activity that's already in the audit log.
-	now := time.Now().UTC().Truncate(24 * time.Hour)
+	now := seedNow.Truncate(24 * time.Hour)
 	var lastSeedTs sql.NullTime
 	if err := pool.QueryRow(ctx,
 		`SELECT MAX(ts AT TIME ZONE 'UTC')
@@ -223,8 +224,17 @@ func seedAuditData(ctx context.Context, pool *pgxpool.Pool, employees []demoEmpl
 
 	for dayStart := startDay; !dayStart.After(now); dayStart = dayStart.AddDate(0, 0, 1) {
 		dayRecords := generateDayRecords(rng, dayStart, empEntries, totalWeight)
+		if dayStart.Equal(now) {
+			dayRecords = keepRecordsThrough(dayRecords, seedNow)
+		}
+		if len(dayRecords) == 0 {
+			continue
+		}
 		// Sort by timestamp within the day.
 		sort.Slice(dayRecords, func(i, j int) bool {
+			if dayRecords[i].Ts.Equal(dayRecords[j].Ts) {
+				return dayRecords[i].ID < dayRecords[j].ID
+			}
 			return dayRecords[i].Ts.Before(dayRecords[j].Ts)
 		})
 
@@ -254,12 +264,168 @@ func seedAuditData(ctx context.Context, pool *pgxpool.Pool, employees []demoEmpl
 		}
 	}
 
-	// Compute and store daily Merkle roots.
-	if err := storeMerkleRoots(ctx, pool, allRecords); err != nil {
-		return fmt.Errorf("seed: merkle roots: %w", err)
+	// Refresh full demo-chain metadata after top-up so daily roots include both
+	// seeded and live demo records for the tenant.
+	if err := repairDemoAuditChain(ctx, pool, demoTenant); err != nil {
+		return fmt.Errorf("seed: refresh audit chain: %w", err)
 	}
 
 	return nil
+}
+
+func pruneFutureDemoSeedRecords(ctx context.Context, pool *pgxpool.Pool, tenant string, now time.Time) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin prune tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_tenant', $1, true)`, tenant); err != nil {
+		return fmt.Errorf("set tenant for prune: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM audit_records
+		WHERE tenant = $1
+		  AND session_id ~ '-[0-9]{8}$'
+		  AND ts > $2`, tenant, now); err != nil {
+		return fmt.Errorf("delete future seed records: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit prune tx: %w", err)
+	}
+	return nil
+}
+
+func repairDemoAuditChain(ctx context.Context, pool *pgxpool.Pool, tenant string) error {
+	rows, err := pool.Query(ctx, `
+		SELECT id, ts, tenant, identity_hmac, auth_method, source_ip_hmac,
+		       session_id, role, policy_version, catalog_version, model,
+		       tools_requested, tools_stripped, tool_calls_emitted,
+		       detection_verdict, detection_rules_matched,
+		       verdict, verdict_source, verdict_reason_code,
+		       latency_ms, prev_hash, this_hash
+		FROM audit_records
+		WHERE tenant = $1
+		ORDER BY ts ASC, id ASC`, tenant)
+	if err != nil {
+		return fmt.Errorf("query records: %w", err)
+	}
+	defer rows.Close()
+
+	records := make([]audit.Record, 0, seedRecordCount())
+	needsRepair := false
+	var prevHash []byte
+	for rows.Next() {
+		var r audit.Record
+		var toolCallsJSON []byte
+		if err := rows.Scan(
+			&r.ID, &r.Ts, &r.Tenant, &r.IdentityHMAC, &r.AuthMethod, &r.SourceIPHMAC,
+			&r.SessionID, &r.Role, &r.PolicyVersion, &r.CatalogVersion, &r.Model,
+			&r.ToolsRequested, &r.ToolsStripped, &toolCallsJSON,
+			&r.DetectionVerdict, &r.DetectionRulesMatched,
+			&r.Verdict, &r.VerdictSource, &r.VerdictReasonCode,
+			&r.LatencyMs, &r.PrevHash, &r.ThisHash,
+		); err != nil {
+			return fmt.Errorf("scan record: %w", err)
+		}
+		if err := json.Unmarshal(toolCallsJSON, &r.ToolCallsEmitted); err != nil {
+			return fmt.Errorf("decode tool calls for %s: %w", r.ID, err)
+		}
+
+		storedPrev := append([]byte(nil), r.PrevHash...)
+		storedThis := append([]byte(nil), r.ThisHash...)
+		r.PrevHash = prevHash
+		thisHash, err := r.ComputeHash()
+		if err != nil {
+			return fmt.Errorf("compute hash for %s: %w", r.ID, err)
+		}
+		r.ThisHash = thisHash
+		if !bytes.Equal(storedPrev, r.PrevHash) || !bytes.Equal(storedThis, r.ThisHash) {
+			needsRepair = true
+		}
+		prevHash = thisHash
+		records = append(records, r)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read records: %w", err)
+	}
+	if len(records) == 0 {
+		return nil
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin repair tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.current_tenant', $1, true)`, tenant); err != nil {
+		return fmt.Errorf("set tenant for repair: %w", err)
+	}
+
+	if needsRepair {
+		for _, r := range records {
+			if _, err := tx.Exec(ctx,
+				`UPDATE audit_records SET prev_hash = $2, this_hash = $3 WHERE id = $1`,
+				r.ID, r.PrevHash, r.ThisHash); err != nil {
+				return fmt.Errorf("update hash for %s: %w", r.ID, err)
+			}
+		}
+	}
+
+	if err := refreshDemoMerkleRoots(ctx, tx, tenant, records); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit repair tx: %w", err)
+	}
+	return nil
+}
+
+func refreshDemoMerkleRoots(ctx context.Context, tx pgx.Tx, tenant string, records []audit.Record) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM audit_merkle_roots WHERE tenant = $1`, tenant); err != nil {
+		return fmt.Errorf("delete merkle roots: %w", err)
+	}
+
+	dayMap := make(map[string][]audit.Record)
+	for _, r := range records {
+		key := r.Ts.UTC().Format("2006-01-02")
+		dayMap[key] = append(dayMap[key], r)
+	}
+	days := make([]string, 0, len(dayMap))
+	for day := range dayMap {
+		days = append(days, day)
+	}
+	sort.Strings(days)
+
+	for _, day := range days {
+		dayRecords := dayMap[day]
+		root := audit.ComputeMerkleRoot(dayRecords)
+		if root == nil {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO audit_merkle_roots (tenant, day, root_hash, record_count, first_record_id, last_record_id)
+			VALUES ($1, $2, $3, $4, $5, $6)`,
+			tenant,
+			day,
+			root,
+			len(dayRecords),
+			dayRecords[0].ID,
+			dayRecords[len(dayRecords)-1].ID,
+		); err != nil {
+			return fmt.Errorf("insert merkle root for %s: %w", day, err)
+		}
+	}
+	return nil
+}
+
+func keepRecordsThrough(records []audit.Record, through time.Time) []audit.Record {
+	out := records[:0]
+	for _, r := range records {
+		if !r.Ts.After(through) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 type empEntry struct {
@@ -379,8 +545,9 @@ func businessHourWeighted(rng *rand.Rand) int {
 }
 
 func computeDemoHMAC(input string) []byte {
-	h := sha256.Sum256([]byte(demoSalt + input))
-	return h[:]
+	mac := hmac.New(sha256.New, []byte(demoSalt))
+	_, _ = mac.Write([]byte(input))
+	return mac.Sum(nil)
 }
 
 // storeMerkleRoots groups records by day and inserts Merkle roots.

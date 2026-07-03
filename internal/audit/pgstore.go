@@ -45,7 +45,25 @@ func (s *PGAuditStore) InsertBatch(ctx context.Context, records []Record) error 
 	}
 	defer tx.Rollback(context.Background())
 
+	heads := make(map[string][]byte)
 	for _, r := range records {
+		r.Ts = r.Ts.UTC().Truncate(time.Microsecond)
+		r.ToolsRequested = nilToEmpty(r.ToolsRequested)
+		r.ToolsStripped = nilToEmpty(r.ToolsStripped)
+		r.DetectionRulesMatched = nilToEmpty(r.DetectionRulesMatched)
+		if r.ToolCallsEmitted == nil {
+			r.ToolCallsEmitted = []ToolCallEntry{}
+		}
+		if head, ok := heads[r.Tenant]; ok {
+			r.PrevHash = head
+		}
+		hash, err := r.ComputeHash()
+		if err != nil {
+			return fmt.Errorf("audit pgstore: compute hash %s: %w", r.ID, err)
+		}
+		r.ThisHash = hash
+		heads[r.Tenant] = hash
+
 		toolCalls, err := json.Marshal(r.ToolCallsEmitted)
 		if err != nil {
 			return fmt.Errorf("audit pgstore: marshal tool_calls_emitted: %w", err)
@@ -68,8 +86,8 @@ func (s *PGAuditStore) InsertBatch(ctx context.Context, records []Record) error 
 			)`,
 			r.ID, r.Ts, r.Tenant, r.IdentityHMAC, r.AuthMethod, r.SourceIPHMAC,
 			r.SessionID, r.Role, r.PolicyVersion, r.CatalogVersion, r.Model,
-			nilToEmpty(r.ToolsRequested), nilToEmpty(r.ToolsStripped), toolCalls,
-			r.DetectionVerdict, nilToEmpty(r.DetectionRulesMatched),
+			r.ToolsRequested, r.ToolsStripped, toolCalls,
+			r.DetectionVerdict, r.DetectionRulesMatched,
 			r.Verdict, r.VerdictSource, r.VerdictReasonCode,
 			r.LatencyMs, r.PrevHash, r.ThisHash,
 		)
@@ -91,9 +109,15 @@ func (s *PGAuditStore) LastHash(ctx context.Context, tenant string) ([]byte, err
 
 	var hash []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT this_hash FROM audit_records
-		WHERE tenant=$1
-		ORDER BY ts DESC LIMIT 1`, tenant).Scan(&hash)
+		SELECT a.this_hash
+		FROM audit_records a
+		WHERE a.tenant=$1
+		  AND NOT EXISTS (
+		    SELECT 1 FROM audit_records b
+		    WHERE b.tenant = a.tenant AND b.prev_hash = a.this_hash
+		  )
+		ORDER BY a.ts DESC, a.id DESC
+		LIMIT 1`, tenant).Scan(&hash)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -173,7 +197,7 @@ func (s *PGAuditStore) QueryRecords(ctx context.Context, q RecordQuery) ([]Recor
 		       latency_ms, prev_hash, this_hash
 		FROM audit_records
 		`+where+`
-		ORDER BY ts DESC
+		ORDER BY ts DESC, id DESC
 		LIMIT $`+fmt.Sprintf("%d", n)+` OFFSET $`+fmt.Sprintf("%d", n+1),
 		pageArgs...)
 	if err != nil {

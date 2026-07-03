@@ -41,6 +41,24 @@ func TestVerifier_ValidChain(t *testing.T) {
 	}
 }
 
+func TestOrderRecordsByChain_ReconstructsAppendOrder(t *testing.T) {
+	records := buildChain(5, "acme")
+	shuffled := []Record{records[3], records[1], records[4], records[0], records[2]}
+
+	ordered, ok := OrderRecordsByChain(shuffled)
+	if !ok {
+		t.Fatal("expected chain order reconstruction to succeed")
+	}
+	for i := range records {
+		if ordered[i].ID != records[i].ID {
+			t.Fatalf("ordered[%d]: got %q, want %q", i, ordered[i].ID, records[i].ID)
+		}
+	}
+	if result := (&Verifier{}).Verify(ordered); !result.OK {
+		t.Fatalf("expected reconstructed chain to verify, broken at %q", result.BrokenAtID)
+	}
+}
+
 func TestVerifier_TamperedRecord(t *testing.T) {
 	records := buildChain(5, "acme")
 	// Tamper record[2] verdict without recomputing hash
