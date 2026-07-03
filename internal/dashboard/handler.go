@@ -17,6 +17,7 @@ import (
 
 	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/compliance"
+	"github.com/aifw/aifw/internal/controlplane"
 )
 
 // DashboardStore is the read interface the dashboard needs from the audit store.
@@ -29,6 +30,7 @@ type DashboardStore interface {
 // DistillRun tracks a model distillation run.
 type DistillRun struct {
 	ID        string          `json:"id"`
+	Tenant    string          `json:"tenant,omitempty"`
 	Role      string          `json:"role"`
 	Samples   int             `json:"samples"`
 	BaseModel string          `json:"base_model"`
@@ -61,6 +63,7 @@ type generatedReport struct {
 	Data     []byte
 	Format   string
 	Filename string
+	Tenant   string
 }
 
 // NewHandler returns a Handler wired to the given store, reporter, feed, and logger.
@@ -100,6 +103,9 @@ func (h *Handler) handleStats(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "tenant required", http.StatusBadRequest)
 		return
 	}
+	if !authorizeDashboardTenant(w, r, tenant) {
+		return
+	}
 
 	from, to, err := parseTimeRange(r)
 	if err != nil {
@@ -126,6 +132,9 @@ func (h *Handler) handleDecisions(w http.ResponseWriter, r *http.Request) {
 	tenant := r.URL.Query().Get("tenant")
 	if tenant == "" {
 		http.Error(w, "tenant required", http.StatusBadRequest)
+		return
+	}
+	if !authorizeDashboardTenant(w, r, tenant) {
 		return
 	}
 
@@ -183,6 +192,9 @@ func (h *Handler) handleCompliance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "tenant required", http.StatusBadRequest)
 		return
 	}
+	if !authorizeDashboardTenant(w, r, tenant) {
+		return
+	}
 
 	from, to, err := parseTimeRange(r)
 	if err != nil {
@@ -232,6 +244,9 @@ func (h *Handler) handleReportGenerate(w http.ResponseWriter, r *http.Request) {
 
 	if req.Tenant == "" || len(req.Frameworks) == 0 {
 		http.Error(w, "tenant and frameworks required", http.StatusBadRequest)
+		return
+	}
+	if !authorizeDashboardTenant(w, r, req.Tenant) {
 		return
 	}
 
@@ -287,7 +302,7 @@ func (h *Handler) handleReportGenerate(w http.ResponseWriter, r *http.Request) {
 
 	id := randomID()
 	h.mu.Lock()
-	h.reports[id] = generatedReport{Data: data, Format: format, Filename: filename}
+	h.reports[id] = generatedReport{Data: data, Format: format, Filename: filename, Tenant: req.Tenant}
 	h.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, map[string]string{"report_id": id})
@@ -307,6 +322,11 @@ func (h *Handler) handleReportDownload(w http.ResponseWriter, r *http.Request) {
 
 	h.mu.Lock()
 	rpt, ok := h.reports[id]
+	if ok && !controlplane.AuthorizeTenant(r.Context(), rpt.Tenant) {
+		h.mu.Unlock()
+		http.Error(w, "tenant forbidden", http.StatusForbidden)
+		return
+	}
 	if ok {
 		delete(h.reports, id) // evict after download to bound map growth
 	}
@@ -344,6 +364,9 @@ func (h *Handler) handleChainStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "tenant required", http.StatusBadRequest)
 		return
 	}
+	if !authorizeDashboardTenant(w, r, tenant) {
+		return
+	}
 
 	from, to, err := parseTimeRange(r)
 	if err != nil {
@@ -364,13 +387,17 @@ func (h *Handler) handleChainStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Records come back DESC from the store; reverse to ASC for chain verification.
-	for i, j := 0, len(records)-1; i < j; i, j = i+1, j-1 {
-		records[i], records[j] = records[j], records[i]
+	ordered, ok := audit.OrderRecordsByChain(records)
+	if !ok {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"verified": false,
+			"message":  "Chain links are branched or incomplete",
+		})
+		return
 	}
 
 	v := audit.Verifier{}
-	vr := v.Verify(records)
+	vr := v.Verify(ordered)
 
 	var msg string
 	switch {
@@ -379,7 +406,7 @@ func (h *Handler) handleChainStatus(w http.ResponseWriter, r *http.Request) {
 	case total > chainLimit:
 		msg = fmt.Sprintf("verified most recent %d of %d records", chainLimit, total)
 	default:
-		msg = fmt.Sprintf("All %d records verified", len(records))
+		msg = fmt.Sprintf("All %d records verified", len(ordered))
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -423,6 +450,9 @@ func (h *Handler) handlePersonas(w http.ResponseWriter, r *http.Request) {
 	tenant := r.URL.Query().Get("tenant")
 	if tenant == "" {
 		http.Error(w, "tenant required", http.StatusBadRequest)
+		return
+	}
+	if !authorizeDashboardTenant(w, r, tenant) {
 		return
 	}
 
@@ -513,6 +543,9 @@ func (h *Handler) handleExport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "tenant required", http.StatusBadRequest)
 		return
 	}
+	if !authorizeDashboardTenant(w, r, req.Tenant) {
+		return
+	}
 
 	var from, to time.Time
 	var err error
@@ -575,10 +608,23 @@ func (h *Handler) handleExport(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handleDistill(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		tenant := r.URL.Query().Get("tenant")
+		if _, ok := controlplane.PrincipalFromContext(r.Context()); ok {
+			if tenant == "" {
+				http.Error(w, "tenant required", http.StatusBadRequest)
+				return
+			}
+			if !authorizeDashboardTenant(w, r, tenant) {
+				return
+			}
+		}
 		h.mu.RLock()
 		// Snapshot values (not pointers) so the marshaler doesn't race with simulateDistill writes.
 		runs := make([]DistillRun, 0, len(h.distills))
 		for _, dr := range h.distills {
+			if tenant != "" && dr.Tenant != tenant {
+				continue
+			}
 			runs = append(runs, *dr)
 		}
 		h.mu.RUnlock()
@@ -586,6 +632,7 @@ func (h *Handler) handleDistill(w http.ResponseWriter, r *http.Request) {
 
 	case http.MethodPost:
 		var req struct {
+			Tenant    string `json:"tenant"`
 			Role      string `json:"role"`
 			Samples   int    `json:"samples"`
 			BaseModel string `json:"base_model"`
@@ -593,6 +640,15 @@ func (h *Handler) handleDistill(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
+		}
+		if _, ok := controlplane.PrincipalFromContext(r.Context()); ok {
+			if req.Tenant == "" {
+				http.Error(w, "tenant required", http.StatusBadRequest)
+				return
+			}
+			if !authorizeDashboardTenant(w, r, req.Tenant) {
+				return
+			}
 		}
 		if req.Role == "" {
 			http.Error(w, "role required", http.StatusBadRequest)
@@ -604,6 +660,7 @@ func (h *Handler) handleDistill(w http.ResponseWriter, r *http.Request) {
 
 		run := &DistillRun{
 			ID:        randomID(),
+			Tenant:    req.Tenant,
 			Role:      req.Role,
 			Samples:   req.Samples,
 			BaseModel: req.BaseModel,
@@ -661,6 +718,14 @@ func (h *Handler) simulateDistill(run *DistillRun) {
 }
 
 // --- helpers ---
+
+func authorizeDashboardTenant(w http.ResponseWriter, r *http.Request, tenant string) bool {
+	if controlplane.AuthorizeTenant(r.Context(), tenant) {
+		return true
+	}
+	http.Error(w, "tenant forbidden", http.StatusForbidden)
+	return false
+}
 
 func parseTimeRange(r *http.Request) (from, to time.Time, err error) {
 	if s := r.URL.Query().Get("from"); s != "" {

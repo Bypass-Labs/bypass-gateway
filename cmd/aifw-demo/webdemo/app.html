@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
 <title>WebCook Gateway — AI Security Dashboard</title>
+<script>
+  try {
+    if (new URLSearchParams(location.search).get('embed') === '1') {
+      document.documentElement.classList.add('aifw-embed');
+    }
+  } catch (_) {}
+</script>
 <style>
   :root, [data-theme="light"] {
     --bg:#f0f4f8; --surface:#ffffff; --surface-2:#e8edf4; --surface-3:#dde3ec;
@@ -43,6 +50,15 @@
   body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text);font-size:14px;line-height:1.5;}
   body::before{content:'';position:fixed;top:-40%;left:50%;transform:translateX(-50%);width:80vw;height:80vw;max-width:900px;max-height:900px;border-radius:50%;background:radial-gradient(ellipse,rgba(99,102,241,0.07) 0%,transparent 70%);pointer-events:none;z-index:0;}
   @media (prefers-color-scheme:dark){body::before{background:radial-gradient(ellipse,rgba(129,140,248,0.10) 0%,transparent 70%);}}
+
+  html.aifw-embed body::before{display:none;}
+  html.aifw-embed .layout{display:block;min-height:100vh;}
+  html.aifw-embed .side,
+  html.aifw-embed .topbar,
+  html.aifw-embed #demoBanner,
+  html.aifw-embed .mob-overlay{display:none!important;}
+  html.aifw-embed .main{min-height:100vh;}
+  html.aifw-embed .content{padding:16px 18px 40px;}
 
   .layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative;z-index:1;}
 
@@ -1318,6 +1334,14 @@ const i18n = {
 };
 
 let currentLang = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q && i18n[q]) {
+      localStorage.setItem('wcf-lang', q);
+      localStorage.setItem('aifw_lang', q);
+      return q;
+    }
+  } catch(e){}
   try { const s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
   return 'en';
 })();
@@ -1329,12 +1353,14 @@ function t(k, vars) {
 }
 function setLang(l) {
   try { localStorage.setItem('wcf-lang', l); } catch(e){}
+  try { localStorage.setItem('aifw_lang', l); } catch(e){}
   currentLang = l;
   document.documentElement.lang = l;
   applyI18n();
   nav(currentView);
 }
 function applyI18n() {
+  document.documentElement.lang = currentLang;
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const k = el.getAttribute('data-i18n');
     if (i18n[currentLang][k] !== undefined) el.innerHTML = i18n[currentLang][k];
@@ -1464,6 +1490,7 @@ const cache = {};
 const dismissedNotifs = new Set();
 let notifsOpen = false;
 const enabledRecs = new Set();
+window.enabledRecs = enabledRecs;
 
 function daysAgo(n) { const d = new Date(); d.setDate(d.getDate()-n); return d.toISOString(); }
 const FROM = daysAgo(30), TO = new Date().toISOString();
@@ -1490,6 +1517,22 @@ function showToast(msg) {
   document.body.appendChild(toast);
   requestAnimationFrame(() => toast.classList.add('show'));
   setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 250); }, 2800);
+}
+window.showToast = showToast;
+
+function adminAuthHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (!headers.Authorization) {
+    try {
+      const token = localStorage.getItem('wcf-auth-token');
+      if (token) headers.Authorization = 'Bearer ' + token;
+    } catch (_) {}
+  }
+  return headers;
+}
+
+function adminFetch(path, opts = {}) {
+  return fetch(path, { ...opts, headers: adminAuthHeaders(opts.headers || {}) });
 }
 
 function renderStageTrace(stageResults) {
@@ -1743,7 +1786,7 @@ async function renderAppListOverview() {
   // For real orgs, load apps from activity if sampleApps is empty.
   if (isRealOrg && !sampleApps.length) {
     try {
-      const data = await fetch('/api/admin/activity?limit=500&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
+      const data = await adminFetch('/api/admin/activity?limit=500&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
       const events = data.events || [];
       const byP = {};
       for (const ev of events) {
@@ -1776,7 +1819,7 @@ async function renderUserListOverview() {
   if (!el) return;
   if (isRealOrg && !sampleUsers.length) {
     try {
-      const data = await fetch('/api/admin/activity?limit=500&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
+      const data = await adminFetch('/api/admin/activity?limit=500&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
       const events = data.events || [];
       const byUser = {};
       for (const ev of events) {
@@ -1963,6 +2006,16 @@ async function loadRecentDecisions() {
 // ── Events View ────────────────────────────────────────────────────────────────
 
 let evPage=1, evFilter={verdict:'',role:''};
+function syncEventGlobalsFromWindow() {
+  const page = Number(window.evPage);
+  if (Number.isFinite(page) && page >= 1) evPage = Math.floor(page);
+  if (window.evFilter && typeof window.evFilter === 'object') evFilter = window.evFilter;
+}
+function syncEventGlobalsToWindow() {
+  window.evPage = evPage;
+  window.evFilter = evFilter;
+}
+syncEventGlobalsToWindow();
 
 async function renderEventsView() {
   const c=document.getElementById('content');
@@ -1995,11 +2048,13 @@ async function renderEventsView() {
 }
 
 async function loadEvTable() {
+  syncEventGlobalsFromWindow();
   const tbl=document.getElementById('evTable');
   if(!tbl)return;
   tbl.innerHTML=`<div class="loading" style="padding:24px;"><div class="spinner"></div>Loading…</div>`;
   try {
     const {records,total}=await getDashboardDecisions({from:FROM,to:TO,page:evPage,size:20,verdict:evFilter.verdict,role:evFilter.role});
+    syncEventGlobalsToWindow();
     if(!records?.length){tbl.innerHTML='<div class="dt-empty">No matching events.</div>';return;}
     tbl.innerHTML=`<div class="dt">
       <div class="dt-row head ev-grid"><span>Verdict</span><span>Prompt / reason</span><span>Role</span><span>Time</span></div>
@@ -2020,6 +2075,7 @@ async function loadEvTable() {
     if(pag) pag.innerHTML=`<span style="flex:1;">${fmtNum(total||0)} total · page ${evPage} of ${pages}</span><button class="btn" style="font-size:11px;padding:4px 10px;" ${evPage<=1?'disabled':''} onclick="evPage--;loadEvTable()">← Prev</button><button class="btn" style="font-size:11px;padding:4px 10px;" ${evPage>=pages?'disabled':''} onclick="evPage++;loadEvTable()">Next →</button>`;
   } catch(e) { tbl.innerHTML=`<div class="dt-empty">Error: ${esc(String(e))}</div>`; }
 }
+window.loadEvTable = loadEvTable;
 window.toggleEvDetail = i => { const d=document.getElementById(`evd-${i}`); if(d)d.style.display=d.style.display==='none'?'block':'none'; };
 
 // ── Applications View ──────────────────────────────────────────────────────────
@@ -2060,7 +2116,7 @@ async function renderAppsView() {
   c.innerHTML='<div class="loading"><div class="spinner"></div>'+t('d.apps.loading')+'</div>';
   let events = [];
   try {
-    const data = await fetch('/api/admin/activity?limit=500&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
+    const data = await adminFetch('/api/admin/activity?limit=500&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
     events = data.events || [];
   } catch(_) {}
 
@@ -2096,7 +2152,7 @@ async function renderAppsView() {
   // Fetch monitored tools.
   let monTools = [];
   try {
-    const td = await fetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
+    const td = await adminFetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
     monTools = td.tools || [];
   } catch(_) {}
 
@@ -2197,7 +2253,7 @@ window.submitAddTool = async () => {
   const category = document.getElementById('toolCategory').value;
   if (!domain) { showToast(t('d.apps.domain_req')); return; }
   try {
-    const res = await fetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT), {
+    const res = await adminFetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT), {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ domain, name: name || domain, category })
     });
@@ -2210,7 +2266,7 @@ window.submitAddTool = async () => {
 window.removeTool = async (id) => {
   if (!confirm(t('d.apps.remove_confirm'))) return;
   try {
-    const res = await fetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT)+'&id='+encodeURIComponent(id), { method:'DELETE' });
+    const res = await adminFetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT)+'&id='+encodeURIComponent(id), { method:'DELETE' });
     if (!res.ok) { const e = await res.json(); showToast(e.error || 'Failed'); return; }
     showToast(t('d.apps.removed'));
     renderAppsView();
@@ -2669,7 +2725,7 @@ async function renderUsersViewReal() {
   c.innerHTML='<div class="loading"><div class="spinner"></div>'+t('d.us.loading')+'</div>';
   let events = [];
   try {
-    const data = await fetch('/api/admin/activity?limit=1000&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
+    const data = await adminFetch('/api/admin/activity?limit=1000&tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
     events = data.events || [];
   } catch(_) {}
 
@@ -3216,7 +3272,7 @@ window.fvRunAttack = async () => {
     const blocked=r.verdict==='block'||r.verdict==='blocked';
     res.innerHTML=`<div class="run-result ${blocked?'block':'allow'}" style="margin-top:16px;"><strong>${blocked?'✕ Attack intercepted':'✓ Request passed'}</strong>${r.verdict_reason_code?` · ${esc(r.verdict_reason_code)}`:''}${renderStageTrace(r.stage_results)}</div>
     <div style="display:flex;gap:10px;margin-top:16px;">
-      <button class="btn primary" onclick="fvDismiss();nav('requests')">View request log</button>
+      <button class="btn primary" onclick="fvDismiss();nav('events')">View request log</button>
       <button class="btn" onclick="fvDismiss()">Explore dashboard</button>
     </div>`;
   } catch(e){res.innerHTML=`<div class="run-result wait" style="margin-top:16px;color:var(--danger-fg);">Error: ${esc(String(e))}</div>`;btn.disabled=false;btn.textContent='Retry';}
@@ -3336,9 +3392,9 @@ async function renderDevices() {
   try {
     const tq = '?tenant_id=' + encodeURIComponent(TENANT);
     const [fRes, dRes, rRes] = await Promise.all([
-      fetch('/api/admin/fleet' + tq).then(r=>r.json()),
-      fetch('/api/admin/devices' + tq).then(r=>r.json()),
-      fetch('/api/admin/roles' + tq).then(r=>r.json())
+      adminFetch('/api/admin/fleet' + tq).then(r=>r.json()),
+      adminFetch('/api/admin/devices' + tq).then(r=>r.json()),
+      adminFetch('/api/admin/roles' + tq).then(r=>r.json())
     ]);
     fleet = fRes;
     devData = dRes;
@@ -3448,13 +3504,15 @@ async function renderDevices() {
 }
 async function assignDeviceRole(deviceId, role) {
   try {
-    var resp = await fetch('/api/admin/device-role', {
+    var resp = await adminFetch('/api/admin/device-role', {
       method:'PUT', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({device_id:deviceId, role:role})
     });
     if (!resp.ok) { var d=await resp.json(); alert(d.error||'Failed'); }
   } catch(e) { alert('Error: '+e.message); }
 }
+window.renderDevices = renderDevices;
+window.assignDeviceRole = assignDeviceRole;
 
 function fmtTimeAgo(iso) {
   if (!iso) return '—';
@@ -3473,11 +3531,30 @@ let actPage = 0, actFilters = { provider:'', model:'', user:'', status:'', verdi
 const ACT_PAGE_SIZE = 25;
 let actSearchTimer = null;
 let actLastEvents = []; // stored for CSV export
+function syncActivityGlobalsFromWindow() {
+  const page = Number(window.actPage);
+  if (Number.isFinite(page) && page >= 0) actPage = Math.floor(page);
+  if (window.actFilters && typeof window.actFilters === 'object') actFilters = window.actFilters;
+  if (Array.isArray(window.actLastEvents)) actLastEvents = window.actLastEvents;
+}
+function syncActivityGlobalsToWindow() {
+  window.actPage = actPage;
+  window.actFilters = actFilters;
+  window.actLastEvents = actLastEvents;
+}
+syncActivityGlobalsToWindow();
 
 function actSearch(val) {
   clearTimeout(actSearchTimer);
-  actSearchTimer = setTimeout(() => { actFilters.search = val; actPage = 0; renderActivity(); }, 300);
+  actSearchTimer = setTimeout(() => {
+    syncActivityGlobalsFromWindow();
+    actFilters.search = val;
+    actPage = 0;
+    syncActivityGlobalsToWindow();
+    renderActivity();
+  }, 300);
 }
+window.actSearch = actSearch;
 
 function actVerdictBadge(v) {
   if (!v) return '<span style="color:var(--text-3);font-size:11px;">—</span>';
@@ -3487,6 +3564,7 @@ function actVerdictBadge(v) {
 }
 
 function actExportCSV(events) {
+  if (!Array.isArray(events)) events = actLastEvents;
   const hdr = ['Time','User','Provider','Model','Status','Duration (ms)','Tokens In','Tokens Out','Verdict','Streaming','Prompt','Response'];
   const rows = events.map(ev => [
     ev.timestamp, ev.username||ev.hostname||'', ev.provider||'', ev.model||'',
@@ -3498,8 +3576,10 @@ function actExportCSV(events) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = 'fleet-activity-'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
 }
+window.actExportCSV = actExportCSV;
 
 async function renderActivity() {
+  syncActivityGlobalsFromWindow();
   const c = document.getElementById('content');
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading activity…</div>';
   let data;
@@ -3511,13 +3591,14 @@ async function renderActivity() {
     if (actFilters.status)   params.set('status', actFilters.status);
     if (actFilters.verdict)  params.set('verdict', actFilters.verdict);
     if (actFilters.search)   params.set('search', actFilters.search);
-    data = await fetch('/api/admin/activity?' + params).then(r=>r.json());
+    data = await adminFetch('/api/admin/activity?' + params).then(r=>r.json());
   } catch(e) {
     c.innerHTML = '<div class="empty-state"><p>Failed to load activity data.</p></div>';
     return;
   }
   const events = data.events || [];
   actLastEvents = events;
+  syncActivityGlobalsToWindow();
   const allTotal = data.all_total || 0;
   const matchedTotal = data.matched_total || events.length;
   const filters = data.filters || {};
@@ -3683,7 +3764,9 @@ async function renderActivity() {
     const si = document.getElementById('actSearchInput');
     if (si) { si.focus(); si.setSelectionRange(si.value.length, si.value.length); }
   }
+  syncActivityGlobalsToWindow();
 }
+window.renderActivity = renderActivity;
 
 // ── Fleet: Policies (role-based enforcement) ──────────────────────────────────
 
@@ -3693,7 +3776,7 @@ async function renderPolicies() {
 
   let roles = [];
   try {
-    const data = await fetch('/api/admin/policies?tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
+    const data = await adminFetch('/api/admin/policies?tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
     roles = data.policies || [];
   } catch(e) {}
 
@@ -3832,8 +3915,14 @@ updateObProgress();
 const qp=new URLSearchParams(location.search);
 const initView = qp.get('view');
 nav(initView && crumbLabel(initView) ? initView : 'overview');
+if(qp.get('embed')==='1'){
+  document.body.classList.add('embedded');
+  try {
+    window.parent.postMessage({ type: 'ready', route: initView === 'roles' ? 'admin' : (initView || 'app') }, location.origin);
+  } catch(_){}
+}
 
-try { if(!isRealOrg && !localStorage.getItem('wcf-visited')){document.getElementById('fvOverlay').style.display='flex';} } catch(_){}
+try { if(qp.get('embed')!=='1' && !isRealOrg && !localStorage.getItem('wcf-visited')){document.getElementById('fvOverlay').style.display='flex';} } catch(_){}
 if(qp.get('new')==='1'){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}try{const aid=localStorage.getItem('wcf-app-id');if(aid){document.getElementById('newTenantAppId').innerHTML='App ID: <code style="font-weight:600;user-select:all;">'+aid+'</code> · ';}}catch(_){}}}
 </script>
 </body>

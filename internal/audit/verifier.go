@@ -13,6 +13,62 @@ type VerifyResult struct {
 // Verifier checks hash-chain integrity for a slice of Records.
 type Verifier struct{}
 
+// OrderRecordsByChain reconstructs append order from PrevHash/ThisHash links.
+// It accepts contiguous chain slices as well as time-window slices whose first
+// record points to a previous record outside the slice.
+func OrderRecordsByChain(records []Record) ([]Record, bool) {
+	if len(records) <= 1 {
+		return records, true
+	}
+
+	byThis := make(map[string]int, len(records))
+	byPrev := make(map[string][]int, len(records))
+	for i, r := range records {
+		byThis[string(r.ThisHash)] = i
+		byPrev[string(r.PrevHash)] = append(byPrev[string(r.PrevHash)], i)
+	}
+
+	starts := make([]int, 0, 1)
+	for i, r := range records {
+		if _, ok := byThis[string(r.PrevHash)]; !ok {
+			starts = append(starts, i)
+		}
+	}
+	if len(starts) != 1 {
+		return records, false
+	}
+
+	ordered := make([]Record, 0, len(records))
+	seen := make(map[int]bool, len(records))
+	cur := starts[0]
+	for {
+		if seen[cur] {
+			return records, false
+		}
+		seen[cur] = true
+		ordered = append(ordered, records[cur])
+
+		next := -1
+		for _, idx := range byPrev[string(records[cur].ThisHash)] {
+			if seen[idx] {
+				continue
+			}
+			if next != -1 {
+				return records, false
+			}
+			next = idx
+		}
+		if next == -1 {
+			break
+		}
+		cur = next
+	}
+	if len(ordered) != len(records) {
+		return records, false
+	}
+	return ordered, true
+}
+
 // Verify walks records in order and checks two invariants for each record i>0:
 //  1. record[i].PrevHash == record[i-1].ThisHash
 //  2. ComputeHash(record[i]) == record[i].ThisHash

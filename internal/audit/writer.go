@@ -157,6 +157,13 @@ func (w *Writer) computeAndInsert(records []*Record) {
 
 	out := make([]Record, 0, len(records))
 	for _, r := range records {
+		r.Ts = r.Ts.UTC().Truncate(time.Microsecond)
+		r.ToolsRequested = nilToEmpty(r.ToolsRequested)
+		r.ToolsStripped = nilToEmpty(r.ToolsStripped)
+		r.DetectionRulesMatched = nilToEmpty(r.DetectionRulesMatched)
+		if r.ToolCallsEmitted == nil {
+			r.ToolCallsEmitted = []ToolCallEntry{}
+		}
 		r.PrevHash = newHeads[r.Tenant]
 		h, err := r.ComputeHash()
 		if err != nil {

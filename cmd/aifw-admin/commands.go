@@ -605,8 +605,14 @@ func runReportVerifyChain(ctx context.Context, logger *slog.Logger, gf globalFla
 		return 1
 	}
 
+	ordered, ok := audit.OrderRecordsByChain(records)
+	if !ok {
+		fmt.Println("BROKEN: chain links are branched or incomplete")
+		return 1
+	}
+
 	v := audit.Verifier{}
-	result := v.Verify(records)
+	result := v.Verify(ordered)
 	if result.OK {
 		fmt.Printf("OK — %d of %d records verified\n", len(records), total)
 		return 0
