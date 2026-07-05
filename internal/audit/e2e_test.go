@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -297,8 +298,8 @@ func TestE2E_FullPipeline(t *testing.T) {
 		t.Error("OSCAL missing 'assessment-results' key")
 	}
 
-	// Write PDF to /tmp for manual inspection.
-	pdfPath := "/tmp/e2e_test_report.pdf"
+	// Write PDF to a test-owned temp directory so repeated runs do not share state.
+	pdfPath := filepath.Join(t.TempDir(), "e2e_test_report.pdf")
 	if err := os.WriteFile(pdfPath, pdfBytes, 0644); err != nil {
 		t.Fatalf("Write PDF to %s: %v", pdfPath, err)
 	}
