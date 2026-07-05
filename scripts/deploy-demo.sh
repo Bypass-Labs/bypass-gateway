@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # deploy-demo.sh — rebuild the Meridian demo binary and restart its service.
 #
-# Assumes the working tree is already at the revision you want to ship (the
-# deploy workflow does `git fetch && git reset --hard origin/main` first).
+# Assumes HEAD is already at the revision you want to ship (the deploy workflow
+# does `git fetch && git reset --hard origin/main` first). The build itself is
+# performed from a clean archive of HEAD so untracked files in the self-hosted
+# runner checkout cannot leak into the demo binary.
 # Safe to run by hand from the repo root for a manual redeploy.
 #
 # Steps: build to a temp binary, atomically swap it in (so the running process
@@ -21,6 +23,12 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
 cd "$REPO_DIR"
 
+BUILD_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/aifw-demo-build.XXXXXX")"
+cleanup() {
+  rm -rf "$BUILD_ROOT"
+}
+trap cleanup EXIT
+
 # Ensure .env.demo exists — it holds Firebase keys and is not in git.
 ENV_FILE="$REPO_DIR/.env.demo"
 if [ ! -f "$ENV_FILE" ]; then
@@ -32,10 +40,15 @@ fi
 
 VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
 echo "==> Building aifw-demo ($VERSION)"
-"$GO" build -trimpath \
-  -ldflags "-s -w -X github.com/aifw/aifw/internal/version.Version=${VERSION}" \
-  -o bin/aifw-demo.new ./cmd/aifw-demo
-mv -f bin/aifw-demo.new bin/aifw-demo
+git archive --format=tar HEAD | tar -x -C "$BUILD_ROOT"
+mkdir -p "$REPO_DIR/bin"
+(
+  cd "$BUILD_ROOT"
+  "$GO" build -trimpath \
+    -ldflags "-s -w -X github.com/aifw/aifw/internal/version.Version=${VERSION}" \
+    -o "$REPO_DIR/bin/aifw-demo.new" ./cmd/aifw-demo
+)
+mv -f "$REPO_DIR/bin/aifw-demo.new" "$REPO_DIR/bin/aifw-demo"
 
 # Install nginx config if sudo is available. Non-fatal if it fails
 # (e.g. first deploy on a box without nginx yet).
