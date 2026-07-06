@@ -4,6 +4,20 @@ Method: 31-unit multi-agent review (one reviewer per package; big packages split
 by file), each critical/high finding adversarially verified. 0 false positives
 among verified findings.
 
+## Remediation status (updated)
+- CRITICAL 1–3: FIXED (sharedstore race, migration pin, extension DLP).
+- HIGH 4–13: FIXED. #6 (Windows PAC) was fixed with the criticals; the rest —
+  role-update persist (#4), EvaluateProvider path-gating + global-allowlist doc
+  (#5), multi-role Decision.Roles round-trip (#7), JWKS singleflight ordering
+  (#8), setup touches_scopes validation (#9), audit Writer record-copy (#10),
+  gdpr-erase confirm gate (#11), verify-chain fail-closed on truncation (#12),
+  compliance OrderRecordsByChain (#13) — all fixed with regression tests.
+  NOTE: #2 was a false positive from an untracked migration; resolved by
+  committing migration 0018.
+- Still open: the ~15 AUP-skipped packages were never reviewed (incl. the core
+  gateway internal/proxy, pgstore, scopetoken); the medium/low findings below;
+  and the two live paths needing a browser/gateway smoke test.
+
 ## ⚠️ Coverage caveat — HALF the codebase was NOT reviewed
 15 of 31 reviewers (+3 verifiers) were refused by Anthropic AUP cyber-safeguards
 (security-framed prompts). **Not covered this pass** — need a re-run with

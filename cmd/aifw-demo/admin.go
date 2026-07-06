@@ -398,23 +398,38 @@ func (s *demoServer) handleUpdateRole(w http.ResponseWriter, r *http.Request, na
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
 
-	existing := rm.findTenantRole(tenantID, name)
-	if existing == nil {
+	updated := dtoToRole(dto)
+	updated.Name = name
+
+	// Replace by name in the tenant's list. findTenantRole (used before) could
+	// return a pointer into an UNCACHED defaults slice for a provisioned tenant,
+	// so mutating through that pointer alone was silently discarded. Fetch,
+	// replace, and (for provisioned tenants) persist via setRolesForTenant.
+	roles := rm.getRolesForTenant(tenantID)
+	idx := -1
+	for i := range roles {
+		if roles[i].Name == name {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
 		http.Error(w, "role not found", 404)
 		return
 	}
-
-	updated := dtoToRole(dto)
-	updated.Name = name
-	*existing = updated
+	roles[idx] = updated
 
 	if tenantID == "" || tenantID == "meridian" {
+		// getRolesForTenant returned the live rm.roles slice, so the assignment
+		// above already persisted; reload OPA for the enforced tenant.
 		if err := rm.reloadOPA(r.Context()); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
+	} else {
+		rm.setRolesForTenant(tenantID, roles)
 	}
-	writeJSON(w, 200, roleToDTO(existing))
+	writeJSON(w, 200, roleToDTO(&updated))
 }
 
 func (s *demoServer) handleDeleteRole(w http.ResponseWriter, r *http.Request, name string) {

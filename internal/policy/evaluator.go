@@ -243,7 +243,12 @@ func (e *Engine) Versions() SessionPin {
 
 // effectiveRole composes active roles for a single request under the
 // most-restrictive rule. Returns nil if no active role remains.
-func (e *Engine) effectiveRole(id *identity.Identity, roleNames []string, applied *[]string) (*Role, string) {
+// effectiveRole resolves the composed role plus a display name and the list of
+// real active role names. The display name may be a non-resolvable "synthetic:"
+// label for multi-role composition, so callers that re-authorize later (the
+// response phase) MUST pass the returned active names — not the display name —
+// back as RoleNames.
+func (e *Engine) effectiveRole(id *identity.Identity, roleNames []string, applied *[]string) (*Role, string, []string) {
 	oracle := identityOracle{id: id, cat: e.cat}
 	active := make([]*Role, 0, len(roleNames))
 	for _, name := range roleNames {
@@ -259,10 +264,10 @@ func (e *Engine) effectiveRole(id *identity.Identity, roleNames []string, applie
 		active = append(active, r)
 	}
 	if len(active) == 0 {
-		return nil, ""
+		return nil, "", nil
 	}
 	if len(active) == 1 {
-		return active[0], active[0].Name
+		return active[0], active[0].Name, []string{active[0].Name}
 	}
 	// Multi-role composition.
 	synth := &Role{Name: "", derivedDeny: map[string]struct{}{}}
@@ -317,7 +322,7 @@ func (e *Engine) effectiveRole(id *identity.Identity, roleNames []string, applie
 	for k := range synth.toolDeny {
 		delete(synth.toolAllow, k)
 	}
-	return synth, "synthetic:" + strings.Join(names, ",")
+	return synth, "synthetic:" + strings.Join(names, ","), names
 }
 
 func copySet(in map[string]struct{}) map[string]struct{} {
@@ -359,13 +364,14 @@ func (e *Engine) Evaluate(ctx context.Context, id *identity.Identity, req *Reque
 		VerdictSource:  "policy.v1",
 	}
 
-	role, roleName := e.effectiveRole(id, req.RoleNames, &d.AppliedRules)
+	role, roleName, roleList := e.effectiveRole(id, req.RoleNames, &d.AppliedRules)
 	if role == nil {
 		d.Verdict = VerdictBlock
 		d.ReasonCodes = append(d.ReasonCodes, ReasonRoleNoActive)
 		return d, nil
 	}
 	d.Role = roleName
+	d.Roles = roleList
 	d.Budgets = role.budgets
 	d.Mode = role.effectiveMode
 

@@ -360,6 +360,8 @@ func runGDPRErase(ctx context.Context, logger *slog.Logger, gf globalFlags, args
 	fs := flag.NewFlagSet("gdpr erase", flag.ContinueOnError)
 	tenantID := fs.String("tenant", "", "")
 	reason := fs.String("reason", "", "")
+	confirm := fs.String("confirm", "", "")
+	yes := fs.Bool("yes", false, "")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -369,6 +371,12 @@ func runGDPRErase(ctx context.Context, logger *slog.Logger, gf globalFlags, args
 	}
 	if *reason == "" {
 		fmt.Fprintln(os.Stderr, "--reason required")
+		return 2
+	}
+	// gdpr erase is irreversible crypto-erasure (destroys the tenant salt) — gate
+	// it like every other destructive command so a typo can't wipe the wrong tenant.
+	if *confirm != "ERASE" || !*yes {
+		fmt.Fprintln(os.Stderr, "refusing irreversible erase without --confirm=ERASE --yes")
 		return 2
 	}
 
@@ -602,6 +610,12 @@ func runReportVerifyChain(ctx context.Context, logger *slog.Logger, gf globalFla
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "query records:", err)
+		return 1
+	}
+	// Fail closed if the query was truncated: verifying only the newest 100000
+	// and printing "OK" would leave tampering in older records undetected.
+	if len(records) < total {
+		fmt.Fprintf(os.Stderr, "BROKEN: only %d of %d records fetched (limit exceeded); cannot verify the full chain\n", len(records), total)
 		return 1
 	}
 

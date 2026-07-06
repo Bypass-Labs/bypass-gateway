@@ -146,8 +146,12 @@ type BlockVerdict struct {
 }
 
 // EvaluateProvider checks if a request to a given host/provider/model is blocked
-// by any role with mode=block that restricts models.
-func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model string) *BlockVerdict {
+// by any role with mode=block that restricts models. models_allow is a GLOBAL
+// allowlist — ClientRole carries no per-provider field, so a role that lists
+// models permits only those models regardless of which AI host is targeted.
+// path is the request path, used to avoid blocking non-chat endpoints that
+// legitimately carry no model.
+func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *BlockVerdict {
 	pe.mu.RLock()
 	defer pe.mu.RUnlock()
 	for _, r := range pe.roles {
@@ -155,9 +159,15 @@ func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model string) *BlockV
 			continue
 		}
 		// If the role has an explicit models_allow list, the model must match.
-		// Fail-closed: an undetermined/empty model is treated as not-allowed —
-		// consistent with deny-by-default and prevents bypass via modelless requests.
 		if model == "" {
+			// A model allowlist can only apply to requests that carry a model.
+			// Non-conversation endpoints (model listing, embeddings, file/audio
+			// uploads) legitimately have no top-level model, so don't 403 them.
+			// A chat/completion request whose model can't be parsed is
+			// suspicious, so fail closed only there.
+			if !isConversationPath(path) {
+				continue
+			}
 			slog.Debug("policy_block_undetermined_model", "role", r.Name)
 			return &BlockVerdict{
 				Blocked: true,

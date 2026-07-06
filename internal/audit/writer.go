@@ -79,8 +79,13 @@ func (w *Writer) RecoverChainHead(ctx context.Context, tenant string) error {
 // Write enqueues r for processing. Non-blocking: drops the record if the
 // buffer is full and logs a warning.
 func (w *Writer) Write(r *Record) {
+	// Copy the record so the background goroutine (which assigns Ts/PrevHash/
+	// ThisHash in computeAndInsert) never mutates memory the caller still owns.
+	// Callers pass the same record by value to AuditFeed.Notify concurrently,
+	// so mutating *r here would be a data race / torn audit data.
+	c := *r
 	select {
-	case w.ch <- r:
+	case w.ch <- &c:
 	default:
 		w.dropped.Add(1)
 		w.cfg.Logger.Warn("audit writer buffer full, dropping record", "record_id", r.ID)

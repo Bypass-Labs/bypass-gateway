@@ -107,24 +107,37 @@ func (c *JWKSCache) Lookup(ctx context.Context, t *tenant.Tenant, iss, kid strin
 	}
 	entry.mu.Unlock()
 
-	// Need to refresh. Enforce per-issuer rate limit (≤1/min).
+	// Need to refresh.
 	entry.mu.Lock()
-	if !entry.lastRefr.IsZero() && c.now().Sub(entry.lastRefr) < time.Minute {
-		// Rate-limited: can still serve stale cached entries if unexpired,
-		// but if the kid is unknown we have to fail.
+
+	// Singleflight FIRST: if another goroutine is already fetching, wait for it
+	// and re-read the (possibly now-populated) keys. This MUST precede the
+	// rate-limit gate below — the fetcher sets lastRefr at the same moment it
+	// sets fetching, so on a cold/just-expired kid concurrent callers would
+	// otherwise hit the rate-limit branch and bail with ErrKeyNotFound (401 on
+	// valid tokens under load) instead of waiting for the in-flight fetch.
+	if entry.fetching {
+		for entry.fetching {
+			entry.fetchInFly.Wait()
+		}
 		if v, ok := entry.keys[kid]; ok && c.now().Before(entry.expireAt) {
 			entry.mu.Unlock()
 			return v, nil
+		}
+		// Surface the fetch's real error (network / TLS pin / parse) rather than
+		// a misleading ErrKeyNotFound.
+		if entry.err != nil {
+			err := entry.err
+			entry.mu.Unlock()
+			return nil, err
 		}
 		entry.mu.Unlock()
 		return nil, ErrKeyNotFound
 	}
 
-	// Singleflight: if another goroutine is already fetching, wait.
-	if entry.fetching {
-		for entry.fetching {
-			entry.fetchInFly.Wait()
-		}
+	// Enforce the per-issuer rate limit (≤1/min) for callers that would start a
+	// new fetch. Can still serve a stale-but-unexpired cached key.
+	if !entry.lastRefr.IsZero() && c.now().Sub(entry.lastRefr) < time.Minute {
 		if v, ok := entry.keys[kid]; ok && c.now().Before(entry.expireAt) {
 			entry.mu.Unlock()
 			return v, nil

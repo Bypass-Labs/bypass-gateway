@@ -61,10 +61,11 @@ func TestEvaluateProviderFailClosedOnEmptyModel(t *testing.T) {
 		},
 	}
 
-	// Empty model should be blocked (fail-closed).
-	verdict := pe.EvaluateProvider("api.openai.com", "OpenAI", "")
+	// Empty model on a CHAT path fails closed (a completion request should carry
+	// a model; an unparseable one is suspicious).
+	verdict := pe.EvaluateProvider("api.openai.com", "OpenAI", "", "/v1/chat/completions")
 	if verdict == nil {
-		t.Fatal("expected block verdict for empty model under models_allow, got nil")
+		t.Fatal("expected block verdict for empty model on a chat path under models_allow, got nil")
 	}
 	if !verdict.Blocked {
 		t.Fatalf("expected verdict.Blocked=true, got false; reason=%q", verdict.Reason)
@@ -73,8 +74,14 @@ func TestEvaluateProviderFailClosedOnEmptyModel(t *testing.T) {
 		t.Fatalf("expected verdict.Type=model_denied, got %q", verdict.Type)
 	}
 
+	// Empty model on a NON-chat path (model listing, embeddings, uploads) is NOT
+	// blocked — those endpoints legitimately carry no model.
+	if v := pe.EvaluateProvider("api.openai.com", "OpenAI", "", "/v1/models"); v != nil {
+		t.Fatalf("expected nil verdict for empty model on a non-chat path, got blocked: %q", v.Reason)
+	}
+
 	// A known-allowed model should pass.
-	verdict2 := pe.EvaluateProvider("api.openai.com", "OpenAI", "gpt-4")
+	verdict2 := pe.EvaluateProvider("api.openai.com", "OpenAI", "gpt-4", "/v1/chat/completions")
 	if verdict2 != nil {
 		t.Fatalf("expected nil verdict for allowed model, got blocked: %q", verdict2.Reason)
 	}
@@ -85,7 +92,7 @@ func TestEvaluateProviderFailClosedOnEmptyModel(t *testing.T) {
 			{Name: "open-policy", Mode: "block", ModelsAllow: nil},
 		},
 	}
-	verdict3 := pe2.EvaluateProvider("api.openai.com", "OpenAI", "")
+	verdict3 := pe2.EvaluateProvider("api.openai.com", "OpenAI", "", "/v1/chat/completions")
 	if verdict3 != nil {
 		t.Fatalf("expected nil verdict for role with no models_allow, got: %q", verdict3.Reason)
 	}
