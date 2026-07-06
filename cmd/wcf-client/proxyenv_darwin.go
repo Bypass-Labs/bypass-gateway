@@ -30,7 +30,10 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 		// the PAC, but it keeps working and the CLI env vars below still cover
 		// terminal tools. Restoring an overwritten enterprise PAC is fragile,
 		// so we simply never overwrite one.
-		if url, enabled := getAutoProxyURL(svc); enabled && url != "" && !strings.Contains(url, "/proxy.pac") {
+		// Preserve a foreign PAC even when it is currently disabled — a managed
+		// Mac often stages a corporate PAC toggled off; overwriting its URL
+		// would still lose the original.
+		if url, _ := getAutoProxyURL(svc); url != "" && !strings.Contains(url, "/proxy.pac") {
 			slog.Warn("auto_proxy_foreign", "service", svc, "url", url,
 				"detail", "existing PAC left intact; WCF will not intercept browser AI traffic on this service")
 			continue

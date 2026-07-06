@@ -5,4 +5,7 @@ package migrate
 // added to the embed tree. At startup the daemon refuses to run
 // against a DB whose applied version exceeds this constant
 // (store.ErrSchemaTooNew).
-const MaxKnownVersion = 17
+//
+// TestMaxKnownVersionMatchesEmbeddedMigrations enforces that this equals the
+// highest embedded migration, so a new migration without a bump fails CI.
+const MaxKnownVersion = 18

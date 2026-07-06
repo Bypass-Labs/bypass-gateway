@@ -397,16 +397,19 @@ func (s *MemoryStore) Close() error {
 		close(s.stop)
 		<-s.done
 
+		// Close subscriber channels while holding psMu so they cannot race a
+		// concurrent Publish send (which also runs under psMu) — otherwise the
+		// send panics with "send on closed channel".
 		s.psMu.Lock()
 		s.psOpen = false
 		subs := s.psSubs
 		s.psSubs = make(map[string]map[*memSub]struct{})
-		s.psMu.Unlock()
 		for _, chMap := range subs {
 			for sub := range chMap {
 				sub.closeOnce.Do(func() { close(sub.ch) })
 			}
 		}
+		s.psMu.Unlock()
 	})
 	return closeErr
 }

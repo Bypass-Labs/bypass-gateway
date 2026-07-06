@@ -52,19 +52,29 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 	// DIRECT, so general browsing survives instead of dying on a dead port.
 	inetKey, err := registry.OpenKey(registry.CURRENT_USER,
 		`Software\Microsoft\Windows\CurrentVersion\Internet Settings`,
-		registry.SET_VALUE)
+		registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
 		slog.Warn("wininet_proxy_skip", "err", err)
 	} else {
 		defer inetKey.Close()
-		pacURL := "http://" + dashboardAddr + "/proxy.pac"
-		_ = inetKey.SetStringValue("AutoConfigURL", pacURL)
-		// Disable any manual proxy so the PAC is the only thing steering
-		// routing (and so an older version's machine-wide proxy is undone).
-		_ = inetKey.SetDWordValue("ProxyEnable", 0)
-		_ = inetKey.DeleteValue("ProxyServer")
-		_ = inetKey.DeleteValue("ProxyOverride")
-		slog.Info("wininet_pac_set", "pac", pacURL)
+		// Don't clobber a pre-existing enterprise PAC (mirrors the darwin guard).
+		// There's no reliable way to restore an overwritten corporate
+		// AutoConfigURL, so leave it intact — WCF just won't intercept browser
+		// AI traffic on this machine (the CLI env vars still cover terminals).
+		existing, _, _ := inetKey.GetStringValue("AutoConfigURL")
+		if existing != "" && !strings.Contains(strings.ToLower(existing), "/proxy.pac") {
+			slog.Warn("wininet_foreign_pac", "url", existing,
+				"detail", "existing PAC left intact; WCF will not intercept browser AI traffic on this machine")
+		} else {
+			pacURL := "http://" + dashboardAddr + "/proxy.pac"
+			_ = inetKey.SetStringValue("AutoConfigURL", pacURL)
+			// Disable any manual proxy so the PAC is the only thing steering
+			// routing (and so an older version's machine-wide proxy is undone).
+			_ = inetKey.SetDWordValue("ProxyEnable", 0)
+			_ = inetKey.DeleteValue("ProxyServer")
+			_ = inetKey.DeleteValue("ProxyOverride")
+			slog.Info("wininet_pac_set", "pac", pacURL)
+		}
 	}
 
 	broadcastSettingChange()

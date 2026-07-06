@@ -27,8 +27,11 @@ func (m *memSub) Close() error {
 			delete(m.store.psSubs, m.channel)
 		}
 	}
-	m.store.psMu.Unlock()
+	// Close the channel while still holding psMu so it cannot race a concurrent
+	// Publish send (which also runs under psMu). Otherwise the send panics with
+	// "send on closed channel" and crashes the process.
 	m.closeOnce.Do(func() { close(m.ch) })
+	m.store.psMu.Unlock()
 	return nil
 }
 
@@ -43,20 +46,18 @@ func (s *MemoryStore) Publish(ctx context.Context, channel string, payload []byt
 	if err := s.checkClosed(); err != nil {
 		return err
 	}
+	// Hold psMu across the delivery loop. The sends are non-blocking (select
+	// with a default), so the critical section is bounded, and holding the lock
+	// makes each send mutually exclusive with Close's close(ch) — closing the
+	// "send on closed channel" crash window without a per-subscriber mutex.
 	s.psMu.Lock()
+	defer s.psMu.Unlock()
 	subs := s.psSubs[channel]
 	if len(subs) == 0 {
-		s.psMu.Unlock()
 		return nil
 	}
-	// Snapshot subscribers under the lock so publish doesn't hold it.
-	targets := make([]*memSub, 0, len(subs))
-	for sub := range subs {
-		targets = append(targets, sub)
-	}
-	s.psMu.Unlock()
 
-	for _, sub := range targets {
+	for sub := range subs {
 		msg := Message{Channel: channel, Payload: append([]byte(nil), payload...)}
 		select {
 		case sub.ch <- msg:
