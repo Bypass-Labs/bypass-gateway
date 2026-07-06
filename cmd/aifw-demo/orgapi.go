@@ -47,6 +47,11 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 		return
 	}
+	// Provisioning a tenant requires a gateway-signed admin token.
+	if err := s.authOrgAdmin(r); err != nil {
+		writeJSON(w, 401, map[string]string{"error": "admin authorization required"})
+		return
+	}
 	var req struct {
 		TenantSlug      string     `json:"tenant_slug"`
 		AdminEmail      string     `json:"admin_email"`
@@ -188,6 +193,11 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 
 	rec, ok := s.rt.orgRegistry.GetByAppID(req.AppID)
 	if !ok {
+		// Rate-limit invalid App-ID attempts per IP to blunt App-ID guessing.
+		if s.rt.enrollLimiter != nil && !s.rt.enrollLimiter.allow(remoteIPOf(r)) {
+			writeJSON(w, 429, map[string]any{"ok": false, "error": "too many enrollment attempts"})
+			return
+		}
 		writeJSON(w, 401, map[string]any{"ok": false, "error": "invalid app_id"})
 		return
 	}
@@ -284,27 +294,13 @@ func (s *demoServer) handleClientToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Decode and minimally validate the IdP token.
-	claims, err := decodeJWTClaims(req.FirebaseToken)
+	// Verify the IdP token: signature + issuer + audience/tenant scope. This
+	// rejects unsigned or wrong-tenant tokens (the previous unverified decode
+	// accepted them). Handles the gateway (admin-issued), Entra, and Firebase
+	// paths per the org's SSO provider.
+	claims, err := s.verifyClientIdentityToken(r.Context(), rec, req.FirebaseToken)
 	if err != nil {
-		writeJSON(w, 400, map[string]string{"error": "invalid token: " + err.Error()})
-		return
-	}
-
-	// Validate issuer for Entra orgs (allow wcf-gateway for admin-issued tokens).
-	iss, _ := claims["iss"].(string)
-	if rec.SSOProvider == "entra" && iss != "wcf-gateway" {
-		expectedIss := fmt.Sprintf("https://login.microsoftonline.com/%s/v2.0", rec.EntraTenant)
-		if iss != expectedIss {
-			writeJSON(w, 401, map[string]string{"error": fmt.Sprintf("token issuer mismatch: got %q", iss)})
-			return
-		}
-	}
-
-	// Check expiry.
-	exp, _ := claims["exp"].(float64)
-	if exp > 0 && time.Now().Unix() > int64(exp) {
-		writeJSON(w, 401, map[string]string{"error": "token expired"})
+		writeJSON(w, 401, map[string]string{"error": "invalid token"})
 		return
 	}
 

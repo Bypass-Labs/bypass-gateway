@@ -74,6 +74,9 @@ type ServerConfig struct {
 	AuditWriter *audit.Writer
 	// AuditFeed, when non-nil, broadcasts audit records to SSE clients.
 	AuditFeed *dashboard.Feed
+	// AuditSaltProvider supplies the per-tenant HMAC salt used to
+	// pseudonymize sensitive fields in audit records (see loadAuditSalt).
+	AuditSaltProvider AuditSaltProvider
 	// ExtraRoutes, when non-nil, is called during mux construction to
 	// register additional endpoints (dashboard, GDPR, etc.).
 	ExtraRoutes func(mux *http.ServeMux)

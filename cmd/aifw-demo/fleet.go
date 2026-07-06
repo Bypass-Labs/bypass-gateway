@@ -391,6 +391,11 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 401, map[string]string{"error": "invalid app_id"})
 		return
 	}
+	// Require a bearer token scoped to this tenant.
+	if err := s.authClientTenant(r, rec); err != nil {
+		writeJSON(w, 401, map[string]string{"error": "unauthorized"})
+		return
+	}
 
 	// Update device version if provided.
 	if req.Version != "" {

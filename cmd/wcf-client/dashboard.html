@@ -469,6 +469,26 @@ const client = new OpenAI(); // traffic routes through WCF</pre>
 </div>
 
 <script>
+// Attach the double-submit CSRF token to same-origin /api/ requests. The
+// dashboard server seeds the wcf_csrf cookie on page load; we echo it as a
+// header so the local-dashboard security middleware accepts the request.
+(function () {
+  const _fetch = window.fetch;
+  function csrfToken() {
+    const m = document.cookie.match(/(?:^|;\s*)wcf_csrf=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  window.fetch = function (input, init) {
+    init = init || {};
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (typeof url === 'string' && url.indexOf('/api/') === 0) {
+      const t = csrfToken();
+      if (t) init.headers = Object.assign({}, init.headers, { 'X-WCF-CSRF': t });
+    }
+    return _fetch(input, init);
+  };
+})();
+
 let pollTimer;
 let currentState = {};
 let gatewayConnected = false;

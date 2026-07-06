@@ -95,9 +95,10 @@ func Enroll(cfg *Config) error {
 
 // LoginViaGateway opens the browser to the gateway's login page, which
 // will redirect back to the client's callback endpoint with a Firebase token.
-// Used for org mode (includes App ID in the URL).
-func LoginViaGateway(cfg *Config) error {
-	callbackURL := fmt.Sprintf("http://%s/auth/callback", cfg.DashboardAddr)
+// Used for org mode (includes App ID in the URL). state is a single-use token
+// embedded in the callback URL so handleAuthCallback can reject CSRF/replay.
+func LoginViaGateway(cfg *Config, state string) error {
+	callbackURL := fmt.Sprintf("http://%s/auth/callback?state=%s", cfg.DashboardAddr, neturl.QueryEscape(state))
 	q := neturl.Values{}
 	q.Set("callback", callbackURL)
 	q.Set("app_id", cfg.GetAppID())
@@ -109,9 +110,10 @@ func LoginViaGateway(cfg *Config) error {
 
 // LoginSelfServe opens the browser to the gateway's login page for
 // self-serve Firebase authentication. No App ID is required — the user
-// authenticates directly and the Firebase token is stored locally.
-func LoginSelfServe(cfg *Config) error {
-	callbackURL := fmt.Sprintf("http://%s/auth/callback", cfg.DashboardAddr)
+// authenticates directly and the Firebase token is stored locally. state is a
+// single-use token embedded in the callback URL (see LoginViaGateway).
+func LoginSelfServe(cfg *Config, state string) error {
+	callbackURL := fmt.Sprintf("http://%s/auth/callback?state=%s", cfg.DashboardAddr, neturl.QueryEscape(state))
 	gateway := strings.TrimRight(cfg.EffectiveGateway(), "/")
 	q := neturl.Values{}
 	q.Set("callback", callbackURL)

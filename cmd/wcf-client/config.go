@@ -299,7 +299,9 @@ func (c *Config) ApplyDefaults() {
 		c.ProxyAddr = "localhost:8400"
 	}
 	if c.DashboardAddr == "" {
-		c.DashboardAddr = "localhost:8401"
+		// Loopback IP (not "localhost") so the dashboard never binds a public
+		// interface even if name resolution is unusual.
+		c.DashboardAddr = "127.0.0.1:8401"
 	}
 	if c.GatewayURL == "" {
 		c.GatewayURL = "https://gateway.webcook.app"

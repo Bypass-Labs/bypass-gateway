@@ -85,19 +85,27 @@ func (s *demoServer) handleSensorBundle(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 400, map[string]string{"error": "app_id query param required"})
 		return
 	}
-	if _, ok := s.rt.orgRegistry.GetByAppID(appID); !ok {
+	rec, ok := s.rt.orgRegistry.GetByAppID(appID)
+	if !ok {
 		writeJSON(w, 401, map[string]string{"error": "invalid app_id"})
 		return
 	}
-
-	// Build role DTOs.
-	rm := s.rt.roleMgr
-	rm.mu.RLock()
-	roles := make([]sensorRoleDTO, len(rm.roles))
-	for i, r := range rm.roles {
-		roles[i] = sensorRoleDTO{Name: r.Name, Sensitive: r.Sensitive, When: r.When}
+	// Require a bearer token scoped to this tenant (before touching roleMgr).
+	if err := s.authClientTenant(r, rec); err != nil {
+		writeJSON(w, 401, map[string]string{"error": "unauthorized"})
+		return
 	}
-	rm.mu.RUnlock()
+
+	// Build role DTOs (roleMgr may be nil when no admin UI is wired).
+	var roles []sensorRoleDTO
+	if rm := s.rt.roleMgr; rm != nil {
+		rm.mu.RLock()
+		roles = make([]sensorRoleDTO, len(rm.roles))
+		for i, r := range rm.roles {
+			roles[i] = sensorRoleDTO{Name: r.Name, Sensitive: r.Sensitive, When: r.When}
+		}
+		rm.mu.RUnlock()
+	}
 
 	bundle := sensorBundleResp{
 		Version:    time.Now().UTC().Format("20060102T150405Z"),
