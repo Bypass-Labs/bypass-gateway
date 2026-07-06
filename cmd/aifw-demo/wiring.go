@@ -45,6 +45,10 @@ type demoRuntime struct {
 	logger    *slog.Logger
 	fakeAddr  string
 
+	// enrollLimiter rate-limits per-IP client-enroll attempts with an invalid
+	// App ID, to blunt App-ID guessing. Nil disables enroll rate limiting.
+	enrollLimiter *ipRateLimiter
+
 	// Slice 7 Phase 3 — optional real upstream (Anthropic Sonnet).
 	// If nil, live mode is unavailable and the UI toggle is disabled.
 	// The mode field is a global runtime toggle between scripted and
@@ -469,33 +473,34 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	}
 
 	return &demoRuntime{
-		cat:          cat,
-		pe:           pe,
-		det:          det,
-		tStore:       tStore,
-		llmc:         llmc,
-		employees:    emps,
-		proxySrv:     srv,
-		ssStore:      ssStore,
-		logger:       logger,
-		fakeAddr:     fakeLLMAddr,
-		realUp:       realUp,
-		mode:         modeLive,
-		demoDB:       ddb,
-		roleMgr:      roleMgr,
-		auditPool:    auditPool,
-		auditStore:   auditStore,
-		auditWriter:  auditWriter,
-		auditFeed:    auditFeed,
-		dashHandler:  dashHandler,
-		gdprHandler:  gdprH,
-		setupMgr:     setupMgr,
-		setupHandler: setupHandler,
-		orgRegistry:  orgRegistry,
-		orgSigner:    orgSigner,
-		refreshStore: refreshStore,
-		fleetStore:   fleetStore,
-		toolsStore:   NewToolsStore(),
+		cat:           cat,
+		pe:            pe,
+		det:           det,
+		tStore:        tStore,
+		llmc:          llmc,
+		employees:     emps,
+		proxySrv:      srv,
+		ssStore:       ssStore,
+		logger:        logger,
+		fakeAddr:      fakeLLMAddr,
+		enrollLimiter: newIPRateLimiter(10, time.Now),
+		realUp:        realUp,
+		mode:          modeLive,
+		demoDB:        ddb,
+		roleMgr:       roleMgr,
+		auditPool:     auditPool,
+		auditStore:    auditStore,
+		auditWriter:   auditWriter,
+		auditFeed:     auditFeed,
+		dashHandler:   dashHandler,
+		gdprHandler:   gdprH,
+		setupMgr:      setupMgr,
+		setupHandler:  setupHandler,
+		orgRegistry:   orgRegistry,
+		orgSigner:     orgSigner,
+		refreshStore:  refreshStore,
+		fleetStore:    fleetStore,
+		toolsStore:    NewToolsStore(),
 	}, nil
 }
 

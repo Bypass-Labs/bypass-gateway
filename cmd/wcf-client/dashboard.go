@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -25,11 +26,15 @@ type Dashboard struct {
 	proxy    *Proxy
 	server   *http.Server
 	shutdown chan struct{} // closed when /api/shutdown is called
+
+	csrfToken  string              // per-process double-submit CSRF token
+	stateMu    sync.Mutex          // guards authStates
+	authStates map[string]struct{} // outstanding single-use login states
 }
 
 // NewDashboard creates a new dashboard server.
 func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
-	d := &Dashboard{cfg: cfg, proxy: proxy, shutdown: make(chan struct{})}
+	d := &Dashboard{cfg: cfg, proxy: proxy, shutdown: make(chan struct{}), csrfToken: newCSRFToken()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", d.handleIndex)
 	mux.HandleFunc("/setup", d.handleSetup)
@@ -54,8 +59,8 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux.HandleFunc("/api/update-dismiss", d.handleUpdateDismiss)
 	mux.HandleFunc("/auth/callback", d.handleAuthCallback)
 	d.server = &http.Server{
-		Addr:              cfg.DashboardAddr,
-		Handler:           withDashCORS(mux),
+		Addr:              safeDashboardListenAddr(cfg.DashboardAddr),
+		Handler:           d.withLocalDashboardSecurity(withDashCORS(mux)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	return d
@@ -275,7 +280,7 @@ func (d *Dashboard) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "not enrolled — configure Tenant URL and App ID first")
 		return
 	}
-	if err := LoginViaGateway(d.cfg); err != nil {
+	if err := LoginViaGateway(d.cfg, d.issueAuthState()); err != nil {
 		writeErr(w, 500, "failed to open browser: "+err.Error())
 		return
 	}
@@ -289,7 +294,7 @@ func (d *Dashboard) handleSelfServeLogin(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "method not allowed", 405)
 		return
 	}
-	if err := LoginSelfServe(d.cfg); err != nil {
+	if err := LoginSelfServe(d.cfg, d.issueAuthState()); err != nil {
 		writeErr(w, 500, "failed to open browser: "+err.Error())
 		return
 	}
@@ -500,6 +505,13 @@ func (d *Dashboard) handleGatewayURL(w http.ResponseWriter, r *http.Request) {
 // handleAuthCallback receives the redirect from the gateway after Firebase
 // login. The gateway appends ?token=<firebase_id_token>&email=<email> to the callback URL.
 func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
+	// Single-use state guards the callback against CSRF/replay: only a state
+	// this dashboard issued (via the login redirect) and has not yet consumed
+	// is accepted.
+	if !d.consumeAuthState(r.URL.Query().Get("state")) {
+		http.Error(w, "invalid or missing state", http.StatusBadRequest)
+		return
+	}
 	token := r.URL.Query().Get("token")
 	email := r.URL.Query().Get("email")
 	if token == "" {
