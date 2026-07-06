@@ -180,7 +180,7 @@ func (s *Server) flushBufferedToolCalls(ctx context.Context, st *pipelineState, 
 			}
 			authDec, err := s.cfg.Policy.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
 				Identity:  st.identity,
-				RoleNames: []string{st.decision.Role},
+				RoleNames: st.decision.Roles,
 				Tool:      tc.Function.Name,
 				Args:      argsMap,
 			})

@@ -83,5 +83,19 @@ func (b *ConfigBuilder) Validate() []ValidationError {
 		}
 	}
 
+	// A tool that touches an undeclared scope passes here but fails catalog.Load
+	// at apply/export time (ErrCatalogToolTouchesUnknown) — surface it now so
+	// "valid" and "apply" agree instead of a later opaque 500.
+	for _, t := range b.Tools {
+		for _, s := range t.TouchesScopes {
+			if _, ok := scopeSet[s]; !ok {
+				errs = append(errs, ValidationError{
+					Field:   fmt.Sprintf("tools[%s].touches_scopes", t.Name),
+					Message: fmt.Sprintf("scope %q not defined", s),
+				})
+			}
+		}
+	}
+
 	return errs
 }

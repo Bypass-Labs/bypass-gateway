@@ -31,7 +31,8 @@ func (v Verdict) String() string {
 type Decision struct {
 	Verdict        Verdict
 	ReasonCodes    []ReasonCode
-	Role           string
+	Role           string   // display name; may be a non-resolvable "synthetic:..." label
+	Roles          []string // real active role names — pass THESE to AuthorizeToolCall
 	PolicyVersion  string
 	CatalogVersion string
 	VerdictSource  string

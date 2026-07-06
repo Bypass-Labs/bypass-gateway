@@ -100,19 +100,24 @@ func (r *Reporter) Generate(ctx context.Context, req ReportRequest) (*Report, er
 		return nil, fmt.Errorf("query records: %w", err)
 	}
 
-	// Records come back DESC from the store; reverse to ASC for chain verification.
-	for i, j := 0, len(records)-1; i < j; i, j = i+1, j-1 {
-		records[i], records[j] = records[j], records[i]
-	}
-
-	// Verify chain integrity.
-	v := audit.Verifier{}
-	vr := v.Verify(records)
-	chain := ChainStatus{Verified: vr.OK}
-	if vr.OK {
-		chain.Message = fmt.Sprintf("All %d records verified", len(records))
+	// Reconstruct append order from the hash links (PrevHash/ThisHash) rather
+	// than sorting by timestamp — records in the same truncated-microsecond
+	// tick with random UUID ids do not sort into chain order, which produced
+	// false "chain broken" results. This matches the dashboard and CLI verifiers.
+	ordered, ok := audit.OrderRecordsByChain(records)
+	var chain ChainStatus
+	if !ok {
+		chain = ChainStatus{Verified: false, Message: "Chain links are branched or incomplete"}
 	} else {
-		chain.Message = fmt.Sprintf("Chain broken at record %s", vr.BrokenAtID)
+		records = ordered // use canonical order for downstream evidence counting too
+		v := audit.Verifier{}
+		vr := v.Verify(records)
+		chain = ChainStatus{Verified: vr.OK}
+		if vr.OK {
+			chain.Message = fmt.Sprintf("All %d records verified", len(records))
+		} else {
+			chain.Message = fmt.Sprintf("Chain broken at record %s", vr.BrokenAtID)
+		}
 	}
 
 	// Build framework reports.

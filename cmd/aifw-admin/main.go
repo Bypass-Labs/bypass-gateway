@@ -107,7 +107,7 @@ Subcommands:
                                        make a role version live
   gdpr shred --tenant ID --confirm=SHRED --yes
                                        zero the tenant salt
-  gdpr erase --tenant ID --reason R   GDPR crypto-erase (delete salt + certificate)
+  gdpr erase --tenant ID --reason R --confirm=ERASE --yes   GDPR crypto-erase (delete salt + certificate)
   report generate --tenant T --framework F[,F] --from DATE --to DATE
           --format pdf|json|oscal --output FILE
                                        generate compliance report

@@ -32,7 +32,7 @@ func (e *Engine) AuthorizeToolCall(ctx context.Context, req *ToolCallRequest) (*
 		VerdictSource:  "policy.v1",
 	}
 	var applied []string
-	role, roleName := e.effectiveRole(req.Identity, req.RoleNames, &applied)
+	role, roleName, _ := e.effectiveRole(req.Identity, req.RoleNames, &applied)
 	if role == nil {
 		d.Verdict = VerdictBlock
 		d.ReasonCodes = append(d.ReasonCodes, ReasonRoleNoActive)

@@ -291,7 +291,7 @@ func (s *Server) runOutputPipeline(ctx context.Context, st *pipelineState, resp 
 				}
 				authDec, err := s.cfg.Policy.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
 					Identity:  st.identity,
-					RoleNames: []string{st.decision.Role},
+					RoleNames: st.decision.Roles,
 					Tool:      tc.Function.Name,
 					Args:      argsMap,
 				})

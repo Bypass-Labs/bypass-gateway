@@ -593,7 +593,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		// --- Enforcement: evaluate policies before forwarding ---
 		if enf := p.enforcer.Load(); enf != nil {
 			// Check provider block.
-			if v := enf.EvaluateProvider(host, provider, model); v != nil {
+			if v := enf.EvaluateProvider(host, provider, model, req.URL.Path); v != nil {
 				p.stats.Blocked.Add(1)
 				blockedBody, _ := json.Marshal(map[string]string{
 					"error":  v.Reason,
@@ -916,7 +916,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// --- Enforcement: evaluate policies before forwarding ---
 	if enf := p.enforcer.Load(); isAI && enf != nil {
-		if v := enf.EvaluateProvider(host, provider, model); v != nil {
+		if v := enf.EvaluateProvider(host, provider, model, r.URL.Path); v != nil {
 			p.stats.Blocked.Add(1)
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-WCF-Blocked", "true")
