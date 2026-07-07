@@ -155,9 +155,14 @@ func cmdStart() {
 	mustHaveConfig()
 	cfg := mustLoadConfig()
 	svc := newServicer()
-	binary, _ := findBinary()
+	binary, err := findBinary()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warning: could not locate binary (%v); starting the existing unit if present\n", err)
+	}
 	if binary != "" {
-		_ = svc.Install(binary, cfg)
+		if err := svc.Install(binary, cfg); err != nil {
+			fatal("install: %v", err)
+		}
 	}
 	if err := svc.Start(); err != nil {
 		fatal("start: %v", err)

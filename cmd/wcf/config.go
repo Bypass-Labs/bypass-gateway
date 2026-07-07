@@ -20,7 +20,10 @@ type wcfConfig struct {
 func configPath() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return ".wcf/config.yaml"
+		// Do NOT silently fall back to a CWD-relative path: saveConfig writes
+		// API keys and a DB URL, and a relative path would drop secrets into
+		// whatever directory the CLI happened to run from. Fail closed.
+		fatal("cannot determine home directory: %v", err)
 	}
 	return filepath.Join(home, ".wcf", "config.yaml")
 }
