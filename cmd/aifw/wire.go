@@ -292,10 +292,16 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		logger.Info("setup_handler_ready", "note", "AI-guided setup available at /api/setup/*")
 	}
 
-	// Build extra routes callback for dashboard/GDPR/setup when available.
+	// Build extra routes callback for dashboard/GDPR/setup when available. These
+	// are operator-only, security-sensitive endpoints (audit export, GDPR
+	// crypto-erase, LLM setup) mounted on the SAME public listener as
+	// /v1/chat/completions, so they MUST be wrapped by the operator-auth guard.
+	// protectedExtraRoutes fails closed: if these routes exist but no operator
+	// credential is configured, newOperatorAuthenticator errors and the daemon
+	// refuses to start rather than exposing them unauthenticated.
 	var extraRoutes func(mux *http.ServeMux)
 	if dashHandler != nil || gdprHandler != nil || setupH != nil {
-		extraRoutes = func(mux *http.ServeMux) {
+		register := func(mux *http.ServeMux) {
 			if dashHandler != nil {
 				dashHandler.RegisterRoutes(mux)
 			}
@@ -305,6 +311,11 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 			if setupH != nil {
 				setupH.RegisterRoutes(mux)
 			}
+		}
+		extraRoutes, err = protectedExtraRoutes(cfg.OperatorAuth, logger, register,
+			"/api/dashboard/", "/api/setup/")
+		if err != nil {
+			return nil, nil, fmt.Errorf("operator auth for dashboard/GDPR/setup routes: %w", err)
 		}
 	}
 

@@ -26,6 +26,10 @@ type daemonConfig struct {
 	Database             databaseConfig            `yaml:"database"`
 	Judge                judgeConfig               `yaml:"judge"`
 	Audit                auditConfig               `yaml:"audit"`
+	// OperatorAuth gates the dashboard/GDPR/setup routes. A bearer token (or
+	// AIFW_OPERATOR_TOKEN / AIFW_OPERATOR_TOKEN_SHA256) MUST be configured when
+	// those routes are exposed — the daemon fails closed to start otherwise.
+	OperatorAuth operatorAuthConfig `yaml:"operator_auth"`
 }
 
 // auditConfig controls the audit writer. The writer is only created when
