@@ -195,6 +195,13 @@ func (d *Detector) Detect(ctx context.Context, in DetectInput) (*DetectResult, e
 		}
 	} else {
 		matches = d.engine.Match(ctx, normText)
+		// engine.Match returns []Match with no error, so a mid-scan cancellation
+		// yields an empty slice indistinguishable from "no rules matched" — which
+		// the scorer turns into a fail-open Allow. Re-check ctx and surface the
+		// cancellation so the caller can fail closed instead.
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		sort.SliceStable(matches, func(i, j int) bool { return matches[i].RuleID < matches[j].RuleID })
 	}
 
