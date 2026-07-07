@@ -37,6 +37,13 @@ func (c *Catalog) validate() error {
 		if a.Key == "" {
 			return fmt.Errorf("%w: identity_attributes[%d] empty key", ErrInvalidCatalog, i)
 		}
+		// The ABAC when-clause parser can only reference keys matching
+		// [A-Za-z_][A-Za-z0-9_]*. Reject anything else here with a clear error
+		// rather than letting the operator define a key (e.g. "cost-center")
+		// that the policy engine then refuses to parse with an opaque error.
+		if !isValidAttrKey(a.Key) {
+			return fmt.Errorf("%w: identity_attribute key %q must match [A-Za-z_][A-Za-z0-9_]* (referenceable in when-clauses)", ErrInvalidCatalog, a.Key)
+		}
 		if _, dup := attrKeys[a.Key]; dup {
 			return fmt.Errorf("%w: identity_attribute %q", ErrDuplicateID, a.Key)
 		}
@@ -157,6 +164,20 @@ func (c *Catalog) validate() error {
 	}
 
 	return nil
+}
+
+// isValidAttrKey reports whether key matches the ABAC identifier grammar
+// [A-Za-z_][A-Za-z0-9_]* — the only keys a when-clause can reference.
+func isValidAttrKey(key string) bool {
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' ||
+			(i > 0 && c >= '0' && c <= '9')
+		if !ok {
+			return false
+		}
+	}
+	return len(key) > 0
 }
 
 // validateASCIINoSpace rejects empty strings and any byte that is whitespace
