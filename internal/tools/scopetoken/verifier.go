@@ -130,5 +130,11 @@ func SelfVerify(token string, kr *Keyring) (*Claims, error) {
 	if c.Iss == "" {
 		return nil, fmt.Errorf("%w: empty iss", ErrInvalidToken)
 	}
+	// Enforce expiry — SelfVerify relaxes aud/htm/htu/arg_hash but must not
+	// accept an expired token, or the short TTL is defeated and stale tokens
+	// replay. Mirrors Verify's exp check.
+	if time.Now().After(time.Unix(c.Exp, 0).Add(MaxClockSkew)) {
+		return nil, ErrTokenExpired
+	}
 	return &c, nil
 }
