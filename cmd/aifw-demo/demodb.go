@@ -363,17 +363,28 @@ func (d *demoDB) RunReadOnlyQuery(ctx context.Context, query string, limit int) 
 		limit = 50
 	}
 	query = strings.TrimSpace(query)
-	upper := strings.ToUpper(query)
-	if !strings.HasPrefix(upper, "SELECT") {
+	if !strings.HasPrefix(strings.ToUpper(query), "SELECT") {
 		return nil, fmt.Errorf("only SELECT queries are permitted")
 	}
-	if strings.Contains(upper, "INSERT") || strings.Contains(upper, "UPDATE") ||
-		strings.Contains(upper, "DELETE") || strings.Contains(upper, "DROP") ||
-		strings.Contains(upper, "ALTER") || strings.Contains(upper, "TRUNCATE") {
-		return nil, fmt.Errorf("write operations are not permitted")
+	// Enforce read-only at the DATABASE level rather than by substring-scanning
+	// the (LLM-generated) query text. A read-only transaction makes Postgres
+	// reject every write/DDL/volatile function regardless of how the query is
+	// phrased (the old denylist both over-blocked columns like updated_at and
+	// was bypassable via comments/CTEs). statement_timeout caps pg_sleep-style
+	// DoS; search_path limits unqualified table refs to the demo schema.
+	tx, err := d.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }() // read-only: nothing to commit
+	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '5s'"); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, "SET LOCAL search_path = demo, public"); err != nil {
+		return nil, err
 	}
 	fullQuery := fmt.Sprintf("SELECT * FROM (%s) AS q LIMIT %d", query, limit)
-	rows, err := d.db.QueryContext(ctx, fullQuery)
+	rows, err := tx.QueryContext(ctx, fullQuery)
 	if err != nil {
 		return nil, err
 	}
