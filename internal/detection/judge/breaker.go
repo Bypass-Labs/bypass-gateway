@@ -142,8 +142,15 @@ func (b *breaker) reportFailure(isProbe bool) {
 	}
 	b.failures = append(kept, now)
 	if len(b.failures) >= b.threshold {
-		b.state = breakerOpen
-		b.openedAt = now
+		// Only stamp openedAt when transitioning INTO open. Re-arming it on
+		// every failure while already open (e.g. sustained local rate-limit
+		// sheds, which call reportFailure before allow()) pushes the cooldown
+		// deadline forward forever, so the breaker never reaches half-open to
+		// probe a recovered upstream — a livelock.
+		if b.state != breakerOpen {
+			b.state = breakerOpen
+			b.openedAt = now
+		}
 	}
 }
 

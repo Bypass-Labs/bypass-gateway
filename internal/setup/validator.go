@@ -97,5 +97,26 @@ func (b *ConfigBuilder) Validate() []ValidationError {
 		}
 	}
 
+	// Enum fields: an empty value is fine (the renderer substitutes a default),
+	// but a non-empty out-of-enum value passes here and then fails catalog.Load
+	// with ErrInvalidEnum — the same "valid then apply fails" gap. Validate the
+	// enums now against the sets catalog.Load enforces.
+	sideEffects := map[string]struct{}{"read": {}, "write": {}, "external": {}, "dangerous": {}}
+	risks := map[string]struct{}{"low": {}, "medium": {}, "high": {}, "critical": {}}
+	classes := map[string]struct{}{"public": {}, "internal": {}, "confidential": {}, "restricted": {}}
+	for _, t := range b.Tools {
+		if _, ok := sideEffects[t.SideEffect]; t.SideEffect != "" && !ok {
+			errs = append(errs, ValidationError{Field: fmt.Sprintf("tools[%s].side_effect", t.Name), Message: fmt.Sprintf("invalid side_effect %q", t.SideEffect)})
+		}
+		if _, ok := risks[t.Risk]; t.Risk != "" && !ok {
+			errs = append(errs, ValidationError{Field: fmt.Sprintf("tools[%s].risk", t.Name), Message: fmt.Sprintf("invalid risk %q", t.Risk)})
+		}
+	}
+	for _, s := range b.Scopes {
+		if _, ok := classes[s.Classification]; s.Classification != "" && !ok {
+			errs = append(errs, ValidationError{Field: fmt.Sprintf("scopes[%s].classification", s.Pattern), Message: fmt.Sprintf("invalid classification %q", s.Classification)})
+		}
+	}
+
 	return errs
 }
