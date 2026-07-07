@@ -228,6 +228,21 @@ func (j *JWTResolver) Resolve(ctx context.Context, r *http.Request) (id *Identit
 	}
 	resolvedTenantID = t.ID
 
+	// Step 4b (deferred until the tenant is known): header.alg must be in this
+	// tenant's AllowedAlgs, not merely the package-wide supported set. Without
+	// this a tenant that restricts itself to e.g. EdDSA would still accept RS256
+	// tokens. AllowedAlgs is guaranteed non-empty by tenant.Validate.
+	algAllowed := false
+	for _, a := range t.AllowedAlgs {
+		if a == alg {
+			algAllowed = true
+			break
+		}
+	}
+	if !algAllowed {
+		return nil, ErrAlgorithmNotAllowed
+	}
+
 	// Require jti if tenant mandates it (part of step 5, but needs tenant).
 	if t.RequireJTI && jti == "" {
 		return nil, fmt.Errorf("%w: jti", ErrMissingClaim)
