@@ -62,9 +62,13 @@ func (m *MemStore) GetTenant(ctx context.Context, id string) (*tenant.Tenant, er
 	if !ok {
 		return nil, store.ErrNotFound
 	}
-	// Return a deep copy so callers cannot mutate shared state and so
-	// they get a stable snapshot (fields like APIKeys are slices that
-	// are mutated under the write lock by CreateAPIKey/RevokeAPIKey).
+	return copyTenant(t), nil
+}
+
+// copyTenant returns a deep copy so callers cannot mutate shared state and get a
+// stable snapshot — fields like APIKeys are slices mutated under the write lock
+// by CreateAPIKey/RevokeAPIKey, so leaking the live pointer is a data race.
+func copyTenant(t *tenant.Tenant) *tenant.Tenant {
 	c := *t
 	c.Issuers = append([]string(nil), t.Issuers...)
 	c.RoleAllowlist = append([]string(nil), t.RoleAllowlist...)
@@ -73,7 +77,7 @@ func (m *MemStore) GetTenant(ctx context.Context, id string) (*tenant.Tenant, er
 	c.JWKSPins = append([]tenant.JWKSPin(nil), t.JWKSPins...)
 	c.Apps = append([]tenant.App(nil), t.Apps...)
 	c.APIKeys = append([]tenant.APIKey(nil), t.APIKeys...)
-	return &c, nil
+	return &c
 }
 
 func (m *MemStore) ListTenants(ctx context.Context) ([]*tenant.Tenant, error) {
@@ -84,7 +88,7 @@ func (m *MemStore) ListTenants(ctx context.Context) ([]*tenant.Tenant, error) {
 	defer m.mu.RUnlock()
 	out := make([]*tenant.Tenant, 0, len(m.tenants))
 	for _, t := range m.tenants {
-		out = append(out, t)
+		out = append(out, copyTenant(t)) // deep-copy: never leak live pointers
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
@@ -100,7 +104,7 @@ func (m *MemStore) TenantsByIssuer(ctx context.Context, iss string) ([]*tenant.T
 	for _, t := range m.tenants {
 		for _, i := range t.Issuers {
 			if i == iss {
-				out = append(out, t)
+				out = append(out, copyTenant(t)) // deep-copy: never leak live pointers
 				break
 			}
 		}
