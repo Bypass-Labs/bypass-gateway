@@ -156,47 +156,54 @@ type BlockVerdict struct {
 func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *BlockVerdict {
 	pe.mu.RLock()
 	defer pe.mu.RUnlock()
+	// Union-of-allows across all applicable roles: a model permitted by ANY
+	// model-restricting role is allowed. The previous per-role short-circuit
+	// blocked on the FIRST role that didn't list the model, making the verdict
+	// order-dependent when a device carried more than one such role.
+	haveModelRule := false
+	firstRuleName := ""
 	for _, r := range pe.roles {
 		if r.Mode != "block" || len(r.ModelsAllow) == 0 {
 			continue
 		}
-		// If the role has an explicit models_allow list, the model must match.
-		if model == "" {
-			// A model allowlist can only apply to requests that carry a model.
-			// Non-conversation endpoints (model listing, embeddings, file/audio
-			// uploads) legitimately have no top-level model, so don't 403 them.
-			// A chat/completion request whose model can't be parsed is
-			// suspicious, so fail closed only there.
-			if !isConversationPath(path) {
-				continue
-			}
-			slog.Debug("policy_block_undetermined_model", "role", r.Name)
-			return &BlockVerdict{
-				Blocked: true,
-				Rule:    r.Name,
-				Reason:  "Model not allowed by policy role: " + r.Name + " (model undetermined — fail-closed)",
-				Type:    "model_denied",
-				Label:   r.Name,
-			}
+		if !haveModelRule {
+			firstRuleName = r.Name
 		}
-		allowed := false
+		haveModelRule = true
+
+		if model == "" {
+			// Non-conversation endpoints (model listing, embeddings, file/audio
+			// uploads) legitimately carry no model — never block those. Empty
+			// model on a chat path can't match any allowlist, so it stays blocked.
+			continue
+		}
 		for _, m := range r.ModelsAllow {
 			if matchModel(m, model) {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
-			return &BlockVerdict{
-				Blocked: true,
-				Rule:    r.Name,
-				Reason:  "Model " + model + " not allowed by policy role: " + r.Name,
-				Type:    "model_denied",
-				Label:   r.Name,
+				return nil // allowed by at least one role
 			}
 		}
 	}
-	return nil
+
+	if !haveModelRule {
+		return nil // no model-restricting role applies
+	}
+	// A model rule exists but nothing allowed this model.
+	if model == "" {
+		if !isConversationPath(path) {
+			return nil // non-chat endpoint without a model — not subject to the allowlist
+		}
+		slog.Debug("policy_block_undetermined_model", "role", firstRuleName)
+		return &BlockVerdict{
+			Blocked: true, Rule: firstRuleName,
+			Reason: "Model not allowed by policy (model undetermined — fail-closed)",
+			Type:   "model_denied", Label: firstRuleName,
+		}
+	}
+	return &BlockVerdict{
+		Blocked: true, Rule: firstRuleName,
+		Reason: "Model " + model + " not allowed by any policy role",
+		Type:   "model_denied", Label: firstRuleName,
+	}
 }
 
 // EvaluateContent checks if request body contains PII or sensitive content,
