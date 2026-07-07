@@ -81,7 +81,13 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 		chunk, recvErr := recvWithCtx(recvCtx, stream)
 		cancel()
 		if errors.Is(recvErr, io.EOF) {
-			s.flushBufferedToolCalls(ctx, st, buf, w, flusher)
+			// Flush any tool calls buffered at end-of-stream; a flush error
+			// (auth/mint/parse) must surface as an SSE error, not be swallowed
+			// while [DONE] is still written as if the stream succeeded.
+			if perr := s.flushBufferedToolCalls(ctx, st, buf, w, flusher); perr != nil {
+				emitErr(perr.code, perr.message)
+				return
+			}
 			_, _ = w.Write([]byte("data: [DONE]\n\n"))
 			if flusher != nil {
 				flusher.Flush()
@@ -114,6 +120,10 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 			}
 			if c.FinishReason == "tool_calls" {
 				if perr := s.flushBufferedToolCalls(ctx, st, buf, w, flusher); perr != nil {
+					// Surface the failure as an in-band SSE error + [DONE] instead
+					// of closing the stream silently (the client can't otherwise
+					// tell a failed stream from a completed one).
+					emitErr(perr.code, perr.message)
 					return
 				}
 			}

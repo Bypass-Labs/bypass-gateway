@@ -171,10 +171,10 @@ func (s *Server) writeAuditRecord(st *pipelineState, id *identity.Identity, req 
 	idHash := sha256.Sum256([]byte(id.Sub + id.Tenant))
 	ipHash := sha256.Sum256([]byte(id.SourceIP + id.Tenant))
 
-	toolsReq := make([]string, 0, len(req.Tools))
-	for _, t := range req.Tools {
-		toolsReq = append(toolsReq, t.Function.Name)
-	}
+	// Record what the client REQUESTED (captured before the allow-filter), not
+	// the post-filter subset still in req.Tools. Stripped tools are recorded
+	// separately as ToolsStripped.
+	toolsReq := st.requestedTools
 
 	var reasonCode string
 	if len(st.decision.ReasonCodes) > 0 {
@@ -218,6 +218,10 @@ type pipelineState struct {
 	det       *detection.DetectResult
 	startedAt time.Time
 	requestID string
+	// requestedTools is the tool set the client asked for, captured BEFORE the
+	// allow-filter mutates req.Tools — so the audit records what was requested,
+	// not the post-filter subset.
+	requestedTools []string
 }
 
 // runInputPipeline runs TRD §5.1 steps 5–8 against the parsed request.
@@ -238,8 +242,10 @@ func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, re
 		return nil, errContentBlocked()
 	}
 	toolRefs := make([]policy.ToolRef, 0, len(req.Tools))
+	requestedTools := make([]string, 0, len(req.Tools))
 	for _, t := range req.Tools {
 		toolRefs = append(toolRefs, policy.ToolRef{Name: t.Function.Name})
+		requestedTools = append(requestedTools, t.Function.Name) // captured before the allow-filter below
 	}
 	decision, err := s.cfg.Policy.Evaluate(ctx, id, &policy.Request{
 		Identity:  id,
@@ -268,11 +274,12 @@ func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, re
 		req.Tools = filtered
 	}
 	return &pipelineState{
-		identity:  id,
-		decision:  decision,
-		det:       det,
-		startedAt: s.cfg.NowFn(),
-		requestID: RequestIDFromContext(ctx),
+		identity:       id,
+		decision:       decision,
+		det:            det,
+		startedAt:      s.cfg.NowFn(),
+		requestID:      RequestIDFromContext(ctx),
+		requestedTools: requestedTools,
 	}, nil
 }
 
