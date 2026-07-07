@@ -160,7 +160,14 @@ func decodeOnePass(in []byte) ([]byte, int, bool) {
 	if reHTMLEnt.Match(out) {
 		dec := html.UnescapeString(string(out))
 		if dec != string(out) {
-			produced += len(dec)
+			// Count only the NET bytes this decode produced, not the whole
+			// buffer length. HTML unescaping shrinks text (&amp; -> &), so it
+			// adds no expansion toward the decode-bomb cap; the old
+			// `produced += len(dec)` inflated the running total by ~the buffer
+			// size and could wrongly trip ErrDecodeBomb on small legit inputs.
+			if d := len(dec) - len(out); d > 0 {
+				produced += d
+			}
 			out = []byte(dec)
 			changed = true
 		}

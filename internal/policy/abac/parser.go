@@ -3,6 +3,7 @@ package abac
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // maxDepth is the recursion depth cap for parsing and evaluation.
@@ -267,11 +268,22 @@ func (p *parser) parseStringLit() (*Node, error) {
 			p.pos += 2
 			continue
 		}
-		if c < 0x20 || c == 0x7F || c > 0x7F {
-			return nil, p.err("invalid string byte")
+		if c < 0x20 || c == 0x7F {
+			return nil, p.err("invalid control char in string literal")
 		}
-		sb.WriteByte(c)
-		p.pos++
+		if c < 0x80 {
+			sb.WriteByte(c)
+			p.pos++
+			continue
+		}
+		// Multi-byte UTF-8: accept a valid rune (region/tenant/department values
+		// are legitimately non-ASCII); reject only an invalid sequence.
+		r, size := utf8.DecodeRuneInString(p.src[p.pos:])
+		if r == utf8.RuneError && size <= 1 {
+			return nil, p.err("invalid utf-8 in string literal")
+		}
+		sb.WriteString(p.src[p.pos : p.pos+size])
+		p.pos += size
 	}
 	return nil, p.err("unclosed string literal")
 }
