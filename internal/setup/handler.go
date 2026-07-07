@@ -158,6 +158,17 @@ func (h *Handler) handleApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Validate before applying so an incomplete config (e.g. no roles defined,
+	// an unknown touched scope, a bad enum) returns a clear, actionable 400 with
+	// the specific problems — instead of a generic 500 from catalog/role loading.
+	if errs := builder.Validate(); len(errs) > 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error":             "configuration is incomplete",
+			"validation_errors": errs,
+		})
+		return
+	}
+
 	catYAML, err := builder.RenderCatalogYAML()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to render catalog"})

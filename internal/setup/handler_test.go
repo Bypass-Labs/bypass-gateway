@@ -203,6 +203,21 @@ func TestHandler_Export(t *testing.T) {
 func TestHandler_Apply(t *testing.T) {
 	h, convID := setupHandler(t)
 
+	// apply now validates first, so give the conversation a minimal VALID config.
+	b, err := h.mgr.GetBuilder(convID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SetIdentity(IdentityDef{Method: "jwt"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.AddTool(ToolDef{Name: "t1", SideEffect: "read", Risk: "low"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.AddRole(RoleDef{Name: "r1", ToolsAllow: []string{"t1"}}); err != nil {
+		t.Fatal(err)
+	}
+
 	mux := http.NewServeMux()
 	h.RegisterRoutes(mux)
 
@@ -239,5 +254,25 @@ func TestHandler_Apply_NotSupported(t *testing.T) {
 
 	if w.Code != http.StatusNotImplemented {
 		t.Fatalf("expected 501, got %d", w.Code)
+	}
+}
+
+// TestHandler_Apply_IncompleteConfigReturns400 verifies an incomplete config
+// (no roles/tools/identity) returns an actionable 400 with validation errors,
+// not a generic 500.
+func TestHandler_Apply_IncompleteConfigReturns400(t *testing.T) {
+	h, convID := setupHandler(t) // fresh conversation: empty builder
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+
+	req := httptest.NewRequest("POST", "/api/setup/apply/"+convID, nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for incomplete config, got %d: %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "validation_errors") {
+		t.Fatalf("expected validation_errors in body, got %s", w.Body.String())
 	}
 }
