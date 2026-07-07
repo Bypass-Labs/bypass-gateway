@@ -19,6 +19,21 @@ func maskDSN(dsn string) string {
 		if u.User != nil {
 			u.User = url.UserPassword(u.User.Username(), "REDACTED")
 		}
+		// Postgres also accepts the password in the query string
+		// (?password=... / ?sslpassword=...); redact those too or the
+		// credential leaks to logs despite the userinfo being masked.
+		if q := u.Query(); len(q) > 0 {
+			changed := false
+			for _, k := range []string{"password", "sslpassword"} {
+				if q.Has(k) {
+					q.Set(k, "REDACTED")
+					changed = true
+				}
+			}
+			if changed {
+				u.RawQuery = q.Encode()
+			}
+		}
 		return u.String()
 	}
 	// key=value pair form

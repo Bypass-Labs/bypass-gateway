@@ -219,7 +219,14 @@ func (s *PGAuditStore) QueryRecords(ctx context.Context, q RecordQuery) ([]Recor
 		); err != nil {
 			return nil, 0, fmt.Errorf("audit pgstore: scan: %w", err)
 		}
-		_ = json.Unmarshal(toolCallsJSON, &r.ToolCallsEmitted)
+		// tool_calls_emitted is part of the canonical audit hash — a decode
+		// failure means the row is corrupt/tampered and must surface loudly,
+		// not silently render as an empty list.
+		if len(toolCallsJSON) > 0 {
+			if err := json.Unmarshal(toolCallsJSON, &r.ToolCallsEmitted); err != nil {
+				return nil, 0, fmt.Errorf("audit pgstore: unmarshal tool_calls_emitted for %s: %w", r.ID, err)
+			}
+		}
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
