@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math/rand"
 	"sort"
 	"time"
@@ -313,6 +314,7 @@ func repairDemoAuditChain(ctx context.Context, pool *pgxpool.Pool, tenant string
 
 	records := make([]audit.Record, 0, seedRecordCount())
 	needsRepair := false
+	mismatches := 0
 	var prevHash []byte
 	for rows.Next() {
 		var r audit.Record
@@ -341,6 +343,7 @@ func repairDemoAuditChain(ctx context.Context, pool *pgxpool.Pool, tenant string
 		r.ThisHash = thisHash
 		if !bytes.Equal(storedPrev, r.PrevHash) || !bytes.Equal(storedThis, r.ThisHash) {
 			needsRepair = true
+			mismatches++
 		}
 		prevHash = thisHash
 		records = append(records, r)
@@ -362,6 +365,12 @@ func repairDemoAuditChain(ctx context.Context, pool *pgxpool.Pool, tenant string
 	}
 
 	if needsRepair {
+		// Re-hashing overwrites the stored chain, which also masks any tampering
+		// of record content. That's acceptable for demo SEED data, but log it
+		// loudly so a mismatch is visible rather than silently laundered.
+		slog.Warn("demo audit chain rehashed on boot",
+			"tenant", tenant, "mismatched_records", mismatches, "total", len(records),
+			"note", "re-hash establishes the seed chain; a mismatch on non-seed data would be hidden")
 		for _, r := range records {
 			if _, err := tx.Exec(ctx,
 				`UPDATE audit_records SET prev_hash = $2, this_hash = $3 WHERE id = $1`,

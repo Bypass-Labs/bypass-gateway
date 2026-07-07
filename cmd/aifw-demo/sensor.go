@@ -108,19 +108,20 @@ func (s *demoServer) handleSensorBundle(w http.ResponseWriter, r *http.Request) 
 	}
 
 	bundle := sensorBundleResp{
-		Version:    time.Now().UTC().Format("20060102T150405Z"),
 		Rules:      base64.StdEncoding.EncodeToString(builtin.RawYAML()),
 		Roles:      roles,
 		Adapters:   sensorAdapters{AIDomains: aiDomains},
 		Normalizer: sensorNormalizer{Lowercase: true},
 	}
 
-	// Serialize payload (without signature) for hashing.
+	// Hash the CONTENT (Version still empty) so the ETag/version is stable across
+	// requests when nothing changed — a wall-clock Version made the ETag change
+	// every second, so If-None-Match caching never hit. Version is derived from
+	// the same content hash so it too is stable and changes only with content.
 	payload, _ := json.Marshal(bundle)
-
-	// ETag = hex(sha256(payload)).
 	h := sha256.Sum256(payload)
 	etag := `"` + hex.EncodeToString(h[:]) + `"`
+	bundle.Version = hex.EncodeToString(h[:])[:16]
 
 	if r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(304)

@@ -268,15 +268,15 @@ func (s *RefreshStore) Consume(token, appID string) (*refreshEntry, error) {
 func (s *RefreshStore) consumePG(token, appID string) (*refreshEntry, error) {
 	var e refreshEntry
 	var rolesJSON []byte
+	// Scope the DELETE to both token AND app_id so presenting a valid token with
+	// the wrong app_id neither consumes (burns) the row nor diverges from the
+	// in-memory path — a mismatch simply reads as "invalid" and the row survives.
 	err := s.db.QueryRow(`DELETE FROM demo.refresh_tokens
-		WHERE token = $1
-		RETURNING app_id, email, tenant_id, roles, expires_at`, token).
+		WHERE token = $1 AND app_id = $2
+		RETURNING app_id, email, tenant_id, roles, expires_at`, token, appID).
 		Scan(&e.AppID, &e.Email, &e.TenantID, &rolesJSON, &e.ExpiresAt)
 	if err != nil {
 		return nil, errors.New("invalid refresh token")
-	}
-	if e.AppID != appID {
-		return nil, errors.New("refresh token does not match app_id")
 	}
 	if time.Now().After(e.ExpiresAt) {
 		return nil, errors.New("refresh token expired")
