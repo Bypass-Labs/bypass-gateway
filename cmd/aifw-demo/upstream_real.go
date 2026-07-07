@@ -258,6 +258,14 @@ func (r *realUpstream) completeWithTools(
 		return "", nil, errBudgetExhausted
 	}
 
+	// Reverse map: Anthropic tool name -> catalog name. A true inverse of the
+	// '.'->'_' forward map; a blanket '_'->'.' replace would corrupt catalog
+	// names whose base segment contains an underscore (e.g. wire.approve_small).
+	catalogNameByAnthropic := make(map[string]string, len(tools))
+	for _, t := range tools {
+		catalogNameByAnthropic[t.Name] = t.CatalogName
+	}
+
 	messages := []anthropicMessage{
 		{Role: "user", Content: prompt},
 	}
@@ -335,7 +343,10 @@ func (r *realUpstream) completeWithTools(
 		// the catalog's dot form (ticket.read) for policy evaluation.
 		var toolResults []anthropicContentBlock
 		for _, tu := range toolUses {
-			catalogName := anthropicNameToToolName(tu.Name)
+			catalogName := catalogNameByAnthropic[tu.Name]
+			if catalogName == "" {
+				catalogName = anthropicNameToToolName(tu.Name) // fallback for unknown names
+			}
 			argsJSON, _ := json.Marshal(tu.Input)
 			authz := authzFn(catalogName, tu.Input)
 			evt := toolCallEvent{ToolName: catalogName, Allowed: authz.Allowed, ReasonCode: authz.ReasonCode}
@@ -419,6 +430,10 @@ type anthropicTool struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	InputSchema map[string]any `json:"input_schema"`
+	// CatalogName is the original catalog tool name (with dots); not sent to
+	// Anthropic. Used to reverse-map tool_use names without corrupting names
+	// whose base segment already contains an underscore (e.g. wire.approve_small).
+	CatalogName string `json:"-"`
 }
 
 // anthropicContentBlock is a union type for response content blocks

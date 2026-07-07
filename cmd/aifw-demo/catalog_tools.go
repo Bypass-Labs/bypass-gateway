@@ -44,6 +44,7 @@ func buildAnthropicTools(cat *catalog.Catalog) []anthropicTool {
 			Name:        toolNameToAnthropicName(t.Name),
 			Description: desc,
 			InputSchema: schema,
+			CatalogName: t.Name,
 		})
 	}
 	return tools

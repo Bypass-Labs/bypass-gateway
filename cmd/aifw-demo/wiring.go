@@ -104,18 +104,27 @@ func (r *demoRuntime) Mode() upstreamMode {
 	return r.mode
 }
 
+// OpenAIUpstream returns the current OpenAI-compatible upstream under the lock.
+// Callers must snapshot it once rather than re-reading r.openaiUp, which is
+// mutated concurrently by SetOpenAIUpstream.
+func (r *demoRuntime) OpenAIUpstream() *openAIUpstream {
+	r.modeMu.RLock()
+	defer r.modeMu.RUnlock()
+	return r.openaiUp
+}
+
 // SetMode switches the runtime mode. Returns false if the caller asked
 // for live mode but no real upstream is configured.
 func (r *demoRuntime) SetMode(m upstreamMode) bool {
 	if m == modeLive && r.realUp == nil {
 		return false
 	}
+	r.modeMu.Lock()
+	defer r.modeMu.Unlock()
 	// openai/custom modes are set dynamically via SetOpenAIUpstream first.
 	if (m == modeOpenAI || m == modeCustom) && r.openaiUp == nil {
 		return false
 	}
-	r.modeMu.Lock()
-	defer r.modeMu.Unlock()
 	r.mode = m
 	return true
 }
