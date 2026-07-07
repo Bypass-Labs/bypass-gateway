@@ -94,7 +94,7 @@ func (p *parser) parseOr(depth int) (*Node, error) {
 	if depth > maxDepth {
 		return nil, ErrTooDeep
 	}
-	lhs, err := p.parseAnd(depth + 1)
+	lhs, err := p.parseAnd(depth)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func (p *parser) parseOr(depth int) (*Node, error) {
 			break
 		}
 		p.pos += 2
-		rhs, err := p.parseAnd(depth + 1)
+		rhs, err := p.parseAnd(depth)
 		if err != nil {
 			return nil, err
 		}
@@ -117,7 +117,7 @@ func (p *parser) parseAnd(depth int) (*Node, error) {
 	if depth > maxDepth {
 		return nil, ErrTooDeep
 	}
-	lhs, err := p.parseUnary(depth + 1)
+	lhs, err := p.parseUnary(depth)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +127,7 @@ func (p *parser) parseAnd(depth int) (*Node, error) {
 			break
 		}
 		p.pos += 2
-		rhs, err := p.parseUnary(depth + 1)
+		rhs, err := p.parseUnary(depth)
 		if err != nil {
 			return nil, err
 		}
@@ -144,7 +144,7 @@ func (p *parser) parseUnary(depth int) (*Node, error) {
 	if p.pos < len(p.src) && p.src[p.pos] == '!' {
 		// NOT, unless '!=' (comparison).
 		if p.pos+1 < len(p.src) && p.src[p.pos+1] == '=' {
-			return p.parsePrimary(depth + 1)
+			return p.parsePrimary(depth)
 		}
 		p.pos++
 		child, err := p.parseUnary(depth + 1)
@@ -153,7 +153,7 @@ func (p *parser) parseUnary(depth int) (*Node, error) {
 		}
 		return &Node{Kind: KindNot, Child: child}, nil
 	}
-	return p.parsePrimary(depth + 1)
+	return p.parsePrimary(depth)
 }
 
 func (p *parser) parsePrimary(depth int) (*Node, error) {
@@ -177,7 +177,7 @@ func (p *parser) parsePrimary(depth int) (*Node, error) {
 		p.pos++
 		return n, nil
 	}
-	return p.parseComparison(depth + 1)
+	return p.parseComparison(depth)
 }
 
 func (p *parser) parseComparison(depth int) (*Node, error) {
