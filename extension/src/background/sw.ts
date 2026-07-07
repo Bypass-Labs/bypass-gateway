@@ -88,7 +88,12 @@ function parseRulesFromYAML(yaml: string): Rule[] {
 
 chrome.runtime.onMessage.addListener(
   (msg: SensorMessage, _sender, sendResponse: (resp: unknown) => void) => {
-    handleMessage(msg).then(sendResponse);
+    // Always send a response, even on rejection — otherwise the message port
+    // closes with no reply and the content script's awaited verdict resolves to
+    // undefined and throws (and, for block-critical checks, fails open).
+    handleMessage(msg)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ error: String(err) }));
     return true; // async response
   },
 );

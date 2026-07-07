@@ -74,8 +74,12 @@ func (s *linuxService) Stop() error {
 
 func (s *linuxService) Status() (string, error) {
 	out, err := exec.Command("systemctl", "status", systemdUnit).CombinedOutput()
-	if err != nil {
-		return strings.TrimSpace(string(out)), nil
+	// A non-zero exit WITH output is a normal "unit inactive/failed" state.
+	// A non-zero exit with NO output means systemctl could not be invoked at all
+	// (absent / permission denied) — surface that instead of printing an empty
+	// line and pretending the status was queried.
+	if err != nil && len(out) == 0 {
+		return "", fmt.Errorf("query status: %w", err)
 	}
 	return strings.TrimSpace(string(out)), nil
 }
