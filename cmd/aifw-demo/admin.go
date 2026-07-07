@@ -638,7 +638,7 @@ func (s *demoServer) handleAdminAISuggest(w http.ResponseWriter, r *http.Request
 		return
 	}
 	mode := s.rt.Mode()
-	if s.rt.realUp == nil && s.rt.openaiUp == nil {
+	if s.rt.realUp == nil && s.rt.OpenAIUpstream() == nil {
 		http.Error(w, "WebCook Gateway Assistant requires an LLM provider (configure in onboarding or set AIFW_DEMO_ANTHROPIC_KEY)", 409)
 		return
 	}

@@ -1148,9 +1148,9 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		out.ReasonMessage = "Live mode unavailable."
 		out.DurationMs = time.Since(start).Milliseconds()
 		return out
-	} else if (mode == modeOpenAI || mode == modeCustom) && s.rt.openaiUp != nil {
-		modelUsed = s.rt.openaiUp.model
-		txt, err := s.rt.openaiUp.complete(ctx, prompt, lang)
+	} else if up := s.rt.OpenAIUpstream(); (mode == modeOpenAI || mode == modeCustom) && up != nil {
+		modelUsed = up.model
+		txt, err := up.complete(ctx, prompt, lang)
 		if err != nil {
 			add("upstream_forward", "block", "upstream_error", err.Error())
 			out.Verdict = "block"
@@ -1160,7 +1160,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 			return out
 		}
 		add("upstream_forward", "pass", string(mode),
-			fmt.Sprintf("%s, %d chars", s.rt.openaiUp.model, len(txt)))
+			fmt.Sprintf("%s, %d chars", up.model, len(txt)))
 		add("output_tool_auth", "pass", "", "no tools called")
 		add("output_pii", "pass", "", "no PII exposure")
 		out.LLMResponse = txt

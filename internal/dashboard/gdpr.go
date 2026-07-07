@@ -61,6 +61,13 @@ func (g *GDPRHandler) handleErase(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "tenant and reason required", http.StatusBadRequest)
 		return
 	}
+	// Defense-in-depth tenant scope check: the operator-auth middleware only
+	// reads the tenant from the URL query, but this endpoint carries the target
+	// tenant in the body — so without this an operator scoped to one tenant could
+	// crypto-erase another. Mirrors handleReportGenerate.
+	if !authorizeDashboardTenant(w, r, req.Tenant) {
+		return
+	}
 
 	cert, err := g.performErasure(r.Context(), req.Tenant, req.Reason)
 	if err != nil {
