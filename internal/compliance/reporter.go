@@ -90,11 +90,12 @@ func (r *Reporter) Generate(ctx context.Context, req ReportRequest) (*Report, er
 	}
 
 	// Get all records for chain verification and evidence counting.
-	records, _, err := r.store.QueryRecords(ctx, audit.RecordQuery{
+	const chainVerifyLimit = 100000
+	records, total, err := r.store.QueryRecords(ctx, audit.RecordQuery{
 		Tenant: req.Tenant,
 		From:   req.From,
 		To:     req.To,
-		Limit:  100000, // unbounded for reporting; TODO: paginate for very large tenants
+		Limit:  chainVerifyLimit, // TODO: paginate for very large tenants
 	})
 	if err != nil {
 		return nil, fmt.Errorf("query records: %w", err)
@@ -106,7 +107,12 @@ func (r *Reporter) Generate(ctx context.Context, req ReportRequest) (*Report, er
 	// false "chain broken" results. This matches the dashboard and CLI verifiers.
 	ordered, ok := audit.OrderRecordsByChain(records)
 	var chain ChainStatus
-	if !ok {
+	if len(records) < total {
+		// The window was truncated past the cap: verifying only the newest
+		// chainVerifyLimit and claiming "all verified" would hide tampering in
+		// older records. Report unverified rather than overstate coverage.
+		chain = ChainStatus{Verified: false, Message: fmt.Sprintf("Only %d of %d records verified (window truncated at %d)", len(records), total, chainVerifyLimit)}
+	} else if !ok {
 		chain = ChainStatus{Verified: false, Message: "Chain links are branched or incomplete"}
 	} else {
 		records = ordered // use canonical order for downstream evidence counting too
