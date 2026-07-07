@@ -1,0 +1,52 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+)
+
+// TestPolicySyncRefreshesExpiredToken is the regression for the "policy sync
+// silently freezes after the hourly token expires" bug: syncOnce must refresh
+// the auth token on a 401 and retry, so admin policy changes keep propagating.
+func TestPolicySyncRefreshesExpiredToken(t *testing.T) {
+	var policiesHits, refreshHits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/client/refresh":
+			refreshHits.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"auth_token":"new-token","refresh_token":"refresh-2"}`))
+		case "/api/client/policies":
+			policiesHits.Add(1)
+			if r.Header.Get("Authorization") != "Bearer new-token" {
+				w.WriteHeader(http.StatusUnauthorized) // stale token
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"policies":[{"name":"analyst","mode":"block"}]}`))
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	cfg := testAuthConfig(t, srv.URL) // Mode=org, AuthToken=old-token, RefreshToken=refresh-1
+	pe := &PolicyEnforcer{cfg: cfg}
+
+	pe.syncOnce()
+
+	if got := len(pe.Policies()); got != 1 {
+		t.Fatalf("policies after sync = %d, want 1 (refresh+retry should have succeeded)", got)
+	}
+	if got := cfg.GetAuthToken(); got != "new-token" {
+		t.Fatalf("auth token = %q, want new-token (should have refreshed)", got)
+	}
+	if refreshHits.Load() != 1 {
+		t.Fatalf("refresh calls = %d, want 1", refreshHits.Load())
+	}
+	if policiesHits.Load() != 2 {
+		t.Fatalf("policies calls = %d, want 2 (401 then retry)", policiesHits.Load())
+	}
+}
