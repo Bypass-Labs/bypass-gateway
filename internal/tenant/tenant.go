@@ -136,6 +136,7 @@ func (t *Tenant) Validate() error {
 	if len(t.Issuers) == 0 {
 		return fmt.Errorf("%w: issuers empty", ErrInvalidTenant)
 	}
+	seenIss := make(map[string]struct{}, len(t.Issuers))
 	for _, iss := range t.Issuers {
 		if strings.TrimSpace(iss) == "" {
 			return fmt.Errorf("%w: empty issuer", ErrInvalidTenant)
@@ -145,6 +146,14 @@ func (t *Tenant) Validate() error {
 				return fmt.Errorf("%w: control char in issuer", ErrInvalidTenant)
 			}
 		}
+		// Reject duplicate issuers within a tenant: the byIssuer index appends
+		// one entry per occurrence, so a repeat makes ByIssuer return the same
+		// tenant twice, which the identity layer reads as ErrAmbiguousIssuer —
+		// a false lockout of a validly-configured tenant.
+		if _, dup := seenIss[iss]; dup {
+			return fmt.Errorf("%w: duplicate issuer %q", ErrInvalidTenant, iss)
+		}
+		seenIss[iss] = struct{}{}
 	}
 	wantAud := "aifw://" + t.ID
 	if t.Audience != wantAud {

@@ -757,7 +757,13 @@ func intParam(r *http.Request, name string, def int) int {
 
 func randomID() string {
 	b := make([]byte, 16)
-	rand.Read(b)
+	// This ID is the sole bearer capability guarding report downloads, so a
+	// degenerate (all-zero, predictable) ID must never be issued. A crypto/rand
+	// failure is catastrophic and unrecoverable — fail closed by panicking (the
+	// recovery middleware turns it into a 500) rather than returning a guessable ID.
+	if _, err := rand.Read(b); err != nil {
+		panic("dashboard: crypto/rand failed: " + err.Error())
+	}
 	return hex.EncodeToString(b)
 }
 
