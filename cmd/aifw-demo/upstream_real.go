@@ -374,6 +374,9 @@ func (r *realUpstream) completeWithTools(
 				Type:      "tool_result",
 				ToolUseID: tu.ID,
 				Content:   result,
+				// Mark execution failures as errors so Claude doesn't treat a
+				// failed tool call as a successful result.
+				IsError: execErr != nil,
 			})
 		}
 
