@@ -71,8 +71,13 @@ func (pe *PolicyEnforcer) Policies() []ClientRole {
 	return out
 }
 
+// policySyncInterval is how often the client polls the gateway for policy
+// changes. Kept short so an admin's rule/mode change propagates to agents
+// within seconds rather than up to a minute.
+const policySyncInterval = 15 * time.Second
+
 func (pe *PolicyEnforcer) syncLoop() {
-	ticker := time.NewTicker(60 * time.Second)
+	ticker := time.NewTicker(policySyncInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -104,22 +109,19 @@ func (pe *PolicyEnforcer) syncOnce() {
 	url := strings.TrimRight(snap.TenantURL, "/") + "/api/client/policies?" + q.Encode()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	// Use the refresh-aware client: org auth tokens expire hourly, so a bare
+	// request would 401 and — without a refresh — policy sync would silently
+	// freeze, leaving the agent on stale policy that never updates. On 401 this
+	// refreshes the token and retries. Failures are logged at Warn so a broken
+	// sync is visible, not swallowed.
+	resp, err := doClientRequestWithRefresh(ctx, pe.cfg, http.MethodGet, url, nil, "")
 	if err != nil {
-		slog.Debug("policy_sync_error", "err", err)
-		return
-	}
-	if snap.AuthToken != "" {
-		req.Header.Set("Authorization", "Bearer "+snap.AuthToken)
-	}
-	resp, err := directTransport.RoundTrip(req)
-	if err != nil {
-		slog.Debug("policy_sync_error", "err", err)
+		slog.Warn("policy_sync_error", "err", err)
 		return
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		slog.Debug("policy_sync_status", "status", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		slog.Warn("policy_sync_status", "status", resp.StatusCode)
 		return
 	}
 	var body struct {
