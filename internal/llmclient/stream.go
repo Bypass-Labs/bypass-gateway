@@ -8,6 +8,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"sync/atomic"
 )
 
 // MaxSSELineBytes caps a single SSE line at 1 MiB.
@@ -55,9 +56,11 @@ type ToolCallDeltaFn struct {
 
 // Stream is a forward-only SSE reader.
 type Stream struct {
-	body     io.ReadCloser
-	br       *bufio.Reader
-	done     bool
+	body io.ReadCloser
+	br   *bufio.Reader
+	// done is atomic because Close() may be called from a canceller goroutine
+	// concurrently with an in-flight Recv() (see proxy recvWithCtx).
+	done     atomic.Bool
 	badLines int
 }
 
@@ -67,20 +70,20 @@ func newStream(body io.ReadCloser) *Stream {
 
 // Close releases the underlying body.
 func (s *Stream) Close() error {
-	s.done = true
+	s.done.Store(true)
 	return s.body.Close()
 }
 
 // Recv reads one chunk. Returns io.EOF when the stream's terminal
 // "data: [DONE]" sentinel arrives. Malformed events tear the stream down.
 func (s *Stream) Recv() (*ChatChunk, error) {
-	if s.done {
+	if s.done.Load() {
 		return nil, io.EOF
 	}
 	for {
 		line, err := s.readLine()
 		if err != nil {
-			s.done = true
+			s.done.Store(true)
 			if errors.Is(err, io.EOF) {
 				return nil, io.EOF
 			}
@@ -94,17 +97,23 @@ func (s *Stream) Recv() (*ChatChunk, error) {
 		if strings.HasPrefix(line, ":") {
 			continue
 		}
+		// Standard SSE control fields (event:, id:, retry:) are valid and must
+		// be skipped, not counted as malformed — otherwise a compliant provider
+		// that emits them tears the stream down after MaxBadSSELines.
+		if strings.HasPrefix(line, "event:") || strings.HasPrefix(line, "id:") || strings.HasPrefix(line, "retry:") {
+			continue
+		}
 		if !strings.HasPrefix(line, "data:") {
 			s.badLines++
 			if s.badLines > MaxBadSSELines {
-				s.done = true
+				s.done.Store(true)
 				return nil, fmt.Errorf("%w: too many malformed sse lines", ErrUpstreamInvalidResponse)
 			}
 			continue
 		}
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if payload == "[DONE]" {
-			s.done = true
+			s.done.Store(true)
 			return nil, io.EOF
 		}
 		if payload == "" {
@@ -112,7 +121,7 @@ func (s *Stream) Recv() (*ChatChunk, error) {
 		}
 		var chunk ChatChunk
 		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
-			s.done = true
+			s.done.Store(true)
 			return nil, fmt.Errorf("%w: chunk decode: %v", ErrUpstreamInvalidResponse, err)
 		}
 		return &chunk, nil
