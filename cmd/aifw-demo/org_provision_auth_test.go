@@ -49,7 +49,25 @@ func TestOrgProvisionRequiresAuthorization(t *testing.T) {
 	}
 }
 
-func TestOrgProvisionRejectsNonAdminGatewayToken(t *testing.T) {
+func TestOrgProvisionRejectsInvalidToken(t *testing.T) {
+	s := newOrgProvisionAuthTestServer(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/org/provision", strings.NewReader(orgProvisionBody()))
+	req.Header.Set("Authorization", "Bearer not-a-real-token")
+	res := httptest.NewRecorder()
+
+	s.handleOrgProvision(res, req)
+
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusUnauthorized, res.Body.String())
+	}
+	if _, ok := s.rt.orgRegistry.GetByTenant("acme-bank"); ok {
+		t.Fatal("tenant was provisioned with an invalid token")
+	}
+}
+
+// Self-service onboarding: any user with a valid login (here a non-admin
+// gateway token, as the Gmail/Firebase path would be) may create an org.
+func TestOrgProvisionAcceptsAuthenticatedUser(t *testing.T) {
 	s := newOrgProvisionAuthTestServer(t)
 	token, err := s.rt.orgSigner.Sign("user@example.com", "tenant-a", []string{"user"})
 	if err != nil {
@@ -61,11 +79,11 @@ func TestOrgProvisionRejectsNonAdminGatewayToken(t *testing.T) {
 
 	s.handleOrgProvision(res, req)
 
-	if res.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusUnauthorized, res.Body.String())
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusOK, res.Body.String())
 	}
-	if _, ok := s.rt.orgRegistry.GetByTenant("acme-bank"); ok {
-		t.Fatal("tenant was provisioned with a non-admin token")
+	if _, ok := s.rt.orgRegistry.GetByTenant("acme-bank"); !ok {
+		t.Fatal("tenant should be provisioned by an authenticated user")
 	}
 }
 

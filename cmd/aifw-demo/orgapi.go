@@ -47,9 +47,11 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 		return
 	}
-	// Provisioning a tenant requires a gateway-signed admin token.
-	if err := s.authOrgAdmin(r); err != nil {
-		writeJSON(w, 401, map[string]string{"error": "admin authorization required"})
+	// Self-service onboarding: any authenticated user (built-in admin token or a
+	// Gmail/Firebase login) may create an org and becomes its admin. Do NOT
+	// require a pre-existing admin token — the org doesn't exist yet.
+	if err := s.authOnboardingUser(r); err != nil {
+		writeJSON(w, 401, map[string]string{"error": "login required to create an organization"})
 		return
 	}
 	var req struct {
