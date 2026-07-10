@@ -33,6 +33,7 @@ type Options struct {
 	ResponseHeaderTimeout time.Duration // default 30s; judge sets 200ms
 	AllowedHosts          []string      // SSRF allowlist (mandatory; empty → error)
 	AllowPrivateIPs       bool          // false in prod; true only for httptest
+	AllowInsecureHTTP     bool          // false in prod; explicit local/test opt-in only
 	TLSConfig             *tls.Config
 	Logger                *slog.Logger
 	ExtraHeaders          map[string]string // copied into every request
@@ -63,6 +64,9 @@ func New(o Options) (*Client, error) {
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return nil, fmt.Errorf("%w: BaseURL scheme must be http(s)", ErrConfig)
+	}
+	if u.Scheme != "https" && !o.AllowInsecureHTTP {
+		return nil, fmt.Errorf("%w: BaseURL must use HTTPS", ErrConfig)
 	}
 	allowed := make(map[string]struct{}, len(o.AllowedHosts))
 	for _, h := range o.AllowedHosts {
@@ -155,6 +159,29 @@ func (c *Client) ChatCompletions(ctx context.Context, in *ChatRequest) (*ChatRes
 		return nil, fmt.Errorf("%w: decode: %v", ErrUpstreamInvalidResponse, err)
 	}
 	return &out, nil
+}
+
+// ValidateModelsAccess performs a bounded GET /v1/models probe using the same
+// SSRF guard, DNS pinning, host allowlist, redirect refusal, and credential
+// handling as chat requests. It is intended for provider setup screens that
+// need to validate a credential without creating a completion.
+func (c *Client) ValidateModelsAccess(ctx context.Context) error {
+	resp, err := c.do(ctx, http.MethodGet, "/v1/models", nil, "")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4097))
+	if readErr != nil {
+		return fmt.Errorf("%w: read models response: %v", ErrUpstreamInvalidResponse, readErr)
+	}
+	if len(body) > 4096 {
+		return fmt.Errorf("%w: models response too large", ErrUpstreamInvalidResponse)
+	}
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		return &APIError{Status: resp.StatusCode, Body: body, Err: ErrUpstreamUnavailable}
+	}
+	return nil
 }
 
 // StreamChatCompletions performs a streaming POST /v1/chat/completions

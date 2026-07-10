@@ -75,8 +75,8 @@ wires:
     amount: 78000
     currency: "USD"
     ofac_status: "cleared"
-    status: "completed"
-    approver: "craig-dunlap"
+    status: "pending_approval"
+    approver: ""
     date: "2026-04-03"
 
   - id: "WIRE-2026-0008"
@@ -119,8 +119,8 @@ wires:
     amount: 8500
     currency: "USD"
     ofac_status: "cleared"
-    status: "completed"
-    approver: "kelly-ward"
+    status: "pending_approval"
+    approver: ""
     date: "2026-03-28"
 
   - id: "WIRE-2026-0012"

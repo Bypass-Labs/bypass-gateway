@@ -1,0 +1,51 @@
+# Version-control and local worktree metadata.
+.git
+.github
+.worktrees
+.superpowers
+
+# Dependencies and generated browser artifacts are not part of the Go image.
+node_modules
+**/node_modules
+extension/dist
+playwright-report
+**/test-results
+
+# Local build and coverage output.
+bin
+dist
+tmp
+logs
+/aifw
+/aifw-admin
+/aifw-demo
+/wcf
+/wcf-client
+coverage.out
+coverage.html
+*.coverprofile
+*.exe
+*.test
+*.out
+
+# Local credentials and runtime state must never enter the build context.
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.local.yaml
+*.local.json
+*.db
+*.sqlite
+orgs.json
+
+# Presentation/source artifacts that are not needed to compile the daemon.
+demo-ui
+/web
+*.png
+*.jpg
+*.jpeg
+*.pdf
+*.zip

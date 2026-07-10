@@ -25,7 +25,7 @@ func TestClientTokenRejectsUnsignedGatewayJWT(t *testing.T) {
 		"exp": time.Now().Add(time.Hour).Unix(),
 	})
 
-	req := httptest.NewRequest(http.MethodPost, "/api/client/token", strings.NewReader(`{"app_id":"app-a","firebase_token":"`+unsigned+`"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/client/token", strings.NewReader(`{"app_id":"app-a","device_id":"device-123","firebase_token":"`+unsigned+`"}`))
 	res := httptest.NewRecorder()
 	s.handleClientToken(res, req)
 
@@ -34,35 +34,93 @@ func TestClientTokenRejectsUnsignedGatewayJWT(t *testing.T) {
 	}
 }
 
-func TestClientTokenAcceptsGatewaySignedJWT(t *testing.T) {
+func TestClientTokenRejectsOrdinaryGatewayAccessToken(t *testing.T) {
 	s, rec := newClientUsageAuthTestServer(t)
 	token, err := s.rt.orgSigner.Sign("user@example.com", rec.TenantID, []string{"analyst"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/api/client/token", strings.NewReader(`{"app_id":"app-a","firebase_token":"`+token+`"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/client/token", strings.NewReader(`{"app_id":"app-a","device_id":"device-123","firebase_token":"`+token+`"}`))
+	res := httptest.NewRecorder()
+	s.handleClientToken(res, req)
+
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusUnauthorized, res.Body.String())
+	}
+}
+
+func TestClientTokenAcceptsScopedGatewayExchangeToken(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	registerTokenTestDevice(t, s, rec, "device-123")
+	token, err := s.rt.orgSigner.SignClientExchange("user@example.com", rec.TenantID, []string{"analyst"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/client/token", strings.NewReader(`{"app_id":"app-a","device_id":"device-123","firebase_token":"`+token+`"}`))
 	res := httptest.NewRecorder()
 	s.handleClientToken(res, req)
 
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusOK, res.Body.String())
 	}
+	var response struct {
+		AuthToken    string `json:"auth_token"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	claims, err := s.rt.orgSigner.VerifyJWT(response.AuthToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims["token_use"] != tokenUseAccess || claims["device_id"] != "device-123" {
+		t.Fatalf("access token scope = token_use:%v device_id:%v", claims["token_use"], claims["device_id"])
+	}
 }
 
 func TestClientTokenRejectsWrongTenantGatewayJWT(t *testing.T) {
 	s, _ := newClientUsageAuthTestServer(t)
-	token, err := s.rt.orgSigner.Sign("user@example.com", "tenant-b", []string{"analyst"})
+	token, err := s.rt.orgSigner.SignClientExchange("user@example.com", "tenant-b", []string{"analyst"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/api/client/token", strings.NewReader(`{"app_id":"app-a","firebase_token":"`+token+`"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/client/token", strings.NewReader(`{"app_id":"app-a","device_id":"device-123","firebase_token":"`+token+`"}`))
 	res := httptest.NewRecorder()
 	s.handleClientToken(res, req)
 
 	if res.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", res.Code, http.StatusUnauthorized)
+	}
+}
+
+func TestClientExchangeTokenCannotAuthorizeClientAccess(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	token, err := s.rt.orgSigner.SignClientExchange("user@example.com", rec.TenantID, []string{"analyst"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(
+		`{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200}`,
+	))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	s.handleClientUsage(res, req)
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusUnauthorized, res.Body.String())
+	}
+}
+
+func registerTokenTestDevice(t *testing.T, s *demoServer, rec *OrgRecord, deviceID string) {
+	t.Helper()
+	if err := s.rt.fleetStore.RegisterDevice(&FleetDevice{
+		TenantID: rec.TenantID, AppID: rec.AppID, DeviceID: deviceID,
+		Hostname: "test-device", EnrolledAt: time.Now(), LastSeenAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

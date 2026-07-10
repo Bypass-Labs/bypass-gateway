@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/aifw/aifw/internal/store/pgstore"
@@ -24,6 +25,10 @@ type globalFlags struct {
 }
 
 func main() {
+	os.Exit(runCLI(os.Args[1:]))
+}
+
+func runCLI(args []string) int {
 	flag.Usage = usage
 	// Pre-parse --database-url so it can appear before or after the
 	// subcommand. Any unknown flag triggers usage.
@@ -31,20 +36,24 @@ func main() {
 		databaseURL: os.Getenv("DATABASE_URL"),
 		devMode:     os.Getenv("AIFW_DEV") == "1",
 	}
-	if gf.databaseURL == "" {
-		gf.databaseURL = os.Getenv("TEST_DATABASE_URL")
-	}
 
-	args := os.Args[1:]
 	rest := []string{}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "--database-url" && i+1 < len(args):
+		case a == "--database-url":
+			if i+1 >= len(args) || args[i+1] == "" {
+				fmt.Fprintln(os.Stderr, "aifw-admin: --database-url requires a value")
+				return 2
+			}
 			gf.databaseURL = args[i+1]
 			i++
-		case len(a) > 15 && a[:15] == "--database-url=":
-			gf.databaseURL = a[15:]
+		case strings.HasPrefix(a, "--database-url="):
+			gf.databaseURL = strings.TrimPrefix(a, "--database-url=")
+			if gf.databaseURL == "" {
+				fmt.Fprintln(os.Stderr, "aifw-admin: --database-url requires a value")
+				return 2
+			}
 		case a == "--dev":
 			gf.devMode = true
 		default:
@@ -53,7 +62,7 @@ func main() {
 	}
 	if len(rest) == 0 {
 		usage()
-		os.Exit(2)
+		return 2
 	}
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -64,8 +73,20 @@ func main() {
 
 	var exit int
 	switch cmd {
+	case "help", "--help", "-h":
+		if len(cargs) != 0 {
+			fmt.Fprintln(os.Stderr, "aifw-admin: help does not accept arguments")
+			exit = 2
+			break
+		}
+		usage()
 	case "version":
-		fmt.Printf("aifw-admin %s\n", version.Version)
+		if len(cargs) != 0 {
+			fmt.Fprintln(os.Stderr, "aifw-admin: version does not accept arguments")
+			exit = 2
+		} else {
+			fmt.Printf("aifw-admin %s\n", version.Version)
+		}
 	case "migrate":
 		exit = runMigrate(ctx, logger, gf, cargs)
 	case "seed":
@@ -85,7 +106,7 @@ func main() {
 		usage()
 		exit = 2
 	}
-	os.Exit(exit)
+	return exit
 }
 
 func usage() {
@@ -115,13 +136,13 @@ Subcommands:
                                        verify audit hash chain
 
 Global:
-  --database-url DSN                   or $DATABASE_URL / $TEST_DATABASE_URL
+	  --database-url DSN                 or $DATABASE_URL
   --dev                                allow sslmode=disable / require`)
 }
 
 // openStore is the common pgstore open path for every subcommand.
 func openStore(ctx context.Context, gf globalFlags, logger *slog.Logger) (*pgstore.PG, error) {
-	if gf.databaseURL == "" {
+	if strings.TrimSpace(gf.databaseURL) == "" {
 		return nil, fmt.Errorf("aifw-admin: --database-url or $DATABASE_URL required")
 	}
 	return pgstore.Open(ctx, pgstore.Options{

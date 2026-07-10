@@ -7,16 +7,15 @@
 # runner checkout cannot leak into the demo binary.
 # Safe to run by hand from the repo root for a manual redeploy.
 #
-# Steps: build to a temp binary, atomically swap it in (so the running process
-# is never "text file busy"), install nginx config, restart the systemd --user
-# service, then gate on /healthz so a broken build fails the deploy loudly
-# instead of silently.
+# Steps: build to a temp binary, retain the previous executable for rollback,
+# atomically swap the new build in, install the owned nginx site, restart the
+# systemd --user service, then gate on dependency-aware readiness.
 set -euo pipefail
 
 REPO_DIR="${REPO_DIR:-/home/walter/walter/ai-firewall}"
 GO="${GO:-/home/walter/.local/go/bin/go}"
 SERVICE="${SERVICE:-aifw-demo}"
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:48081/healthz}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:48081/readyz}"
 
 # systemctl --user needs these when invoked from a non-login context (CI runner).
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -25,61 +24,121 @@ cd "$REPO_DIR"
 
 BUILD_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/aifw-demo-build.XXXXXX")"
 cleanup() {
+  # Invoked by the EXIT trap.
+  # shellcheck disable=SC2317
   rm -rf "$BUILD_ROOT"
 }
 trap cleanup EXIT
 
-# Ensure .env.demo exists — it holds Firebase keys and is not in git.
+# Ensure .env.demo exists. It holds runtime credentials and is not in git.
 ENV_FILE="$REPO_DIR/.env.demo"
 if [ ! -f "$ENV_FILE" ]; then
   echo "ERROR: $ENV_FILE not found." >&2
-  echo "This file holds Firebase credentials and must be created manually on the server." >&2
-  echo "Copy it from a secure source or create it with the required FIREBASE_* variables." >&2
+  echo "Copy the demo runtime credentials from a secure source before deploying." >&2
   exit 1
+fi
+chmod 600 "$ENV_FILE"
+
+# A durable audit database requires a stable pseudonym key across deploys.
+# Check presence without sourcing the secret file as executable shell code.
+if grep -Eq '^AIFW_DEMO_DATABASE_URL=.+$' "$ENV_FILE"; then
+  direct_key=0
+  file_key=0
+  grep -Eq '^AIFW_DEMO_AUDIT_HMAC_KEY=.+$' "$ENV_FILE" && direct_key=1
+  grep -Eq '^AIFW_DEMO_AUDIT_HMAC_KEY_FILE=.+$' "$ENV_FILE" && file_key=1
+  if [ "$direct_key" -eq "$file_key" ]; then
+    echo "ERROR: database-backed demo requires exactly one audit HMAC key source." >&2
+    echo "Set AIFW_DEMO_AUDIT_HMAC_KEY or AIFW_DEMO_AUDIT_HMAC_KEY_FILE in $ENV_FILE." >&2
+    exit 1
+  fi
 fi
 
 VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
 echo "==> Building aifw-demo ($VERSION)"
 git archive --format=tar HEAD | tar -x -C "$BUILD_ROOT"
-mkdir -p "$REPO_DIR/bin"
+BIN_DIR="$REPO_DIR/bin"
+CURRENT_BIN="$BIN_DIR/aifw-demo"
+PREVIOUS_BIN="$BIN_DIR/aifw-demo.previous"
+mkdir -p "$BIN_DIR"
 (
   cd "$BUILD_ROOT"
   "$GO" build -trimpath \
     -ldflags "-s -w -X github.com/aifw/aifw/internal/version.Version=${VERSION}" \
-    -o "$REPO_DIR/bin/aifw-demo.new" ./cmd/aifw-demo
+    -o "$CURRENT_BIN.new" ./cmd/aifw-demo
 )
-mv -f "$REPO_DIR/bin/aifw-demo.new" "$REPO_DIR/bin/aifw-demo"
+if [ -f "$CURRENT_BIN" ]; then
+  cp -p "$CURRENT_BIN" "$PREVIOUS_BIN.new"
+  mv -f "$PREVIOUS_BIN.new" "$PREVIOUS_BIN"
+fi
+mv -f "$CURRENT_BIN.new" "$CURRENT_BIN"
+restore_previous_binary() {
+  if [ -f "$PREVIOUS_BIN" ]; then
+    mv -f "$PREVIOUS_BIN" "$CURRENT_BIN"
+  else
+    rm -f "$CURRENT_BIN"
+  fi
+}
 
-# Install nginx config if sudo is available. Non-fatal if it fails
-# (e.g. first deploy on a box without nginx yet).
+# Install the owned nginx site when nginx and sudo are available. Once managed,
+# validation or reload failures abort and restore the previous site.
 NGINX_SRC="$REPO_DIR/deployments/nginx/gateway-demo.conf"
 NGINX_DST="/etc/nginx/sites-available/gateway-demo.conf"
-if [ -f "$NGINX_SRC" ] && command -v nginx >/dev/null 2>&1; then
+NGINX_BACKUP="${NGINX_DST}.aifw-backup"
+NGINX_APPLIED=0
+rollback_nginx() {
+  if [ "$NGINX_APPLIED" -eq 1 ]; then
+    restore_nginx_site
+    if sudo nginx -t >/dev/null 2>&1; then
+      sudo systemctl reload nginx || true
+    fi
+    NGINX_APPLIED=0
+  fi
+}
+if [ -f "$NGINX_SRC" ] && command -v nginx >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
   echo "==> Installing nginx config"
-  if sudo cp "$NGINX_SRC" "$NGINX_DST" 2>/dev/null; then
-    sudo ln -sf "$NGINX_DST" /etc/nginx/sites-enabled/gateway-demo.conf 2>/dev/null || true
-    # Remove ALL other enabled sites that could shadow our server block.
-    # Our config is the only one this server needs.
-    for f in /etc/nginx/sites-enabled/*; do
-      [ -f "$f" ] && [ "$(basename "$f")" != "gateway-demo.conf" ] && sudo rm -f "$f" 2>/dev/null && echo "   removed conflicting: $f" || true
-    done
-    # Also clean up conf.d entries with server blocks (e.g. certbot auto-generated).
-    for f in /etc/nginx/conf.d/*.conf; do
-      if [ -f "$f" ] && sudo grep -q "server_name" "$f" 2>/dev/null; then
-        sudo rm -f "$f" 2>/dev/null && echo "   removed conflicting conf.d: $f" || true
-      fi
-    done
-    # Log what's left for debugging.
-    echo "   enabled sites: $(ls /etc/nginx/sites-enabled/ 2>/dev/null || echo none)"
-    echo "   conf.d: $(ls /etc/nginx/conf.d/ 2>/dev/null || echo none)"
-    if sudo nginx -t 2>&1; then
-      sudo systemctl reload nginx
-      echo "==> nginx config installed and reloaded"
+  if sudo test -f "$NGINX_DST"; then
+    sudo cp "$NGINX_DST" "$NGINX_BACKUP"
+  else
+    sudo rm -f "$NGINX_BACKUP"
+  fi
+  restore_nginx_site() {
+    if sudo test -f "$NGINX_BACKUP"; then
+      sudo mv -f "$NGINX_BACKUP" "$NGINX_DST"
     else
-      echo "WARN: nginx config test failed, skipping reload" >&2
+      sudo rm -f "$NGINX_DST" /etc/nginx/sites-enabled/gateway-demo.conf
+    fi
+  }
+  if sudo install -m 0644 "$NGINX_SRC" "$NGINX_DST" 2>/dev/null; then
+    if ! sudo ln -sf "$NGINX_DST" /etc/nginx/sites-enabled/gateway-demo.conf 2>/dev/null; then
+      echo "ERROR: could not enable the owned nginx site" >&2
+      restore_nginx_site
+      restore_previous_binary
+      exit 1
+    fi
+    if sudo nginx -t 2>&1; then
+      if sudo systemctl reload nginx; then
+        NGINX_APPLIED=1
+        echo "==> nginx config installed and reloaded"
+      else
+        echo "ERROR: nginx reload failed; restoring the previous owned site" >&2
+        restore_nginx_site
+        if sudo nginx -t >/dev/null 2>&1; then
+          sudo systemctl reload nginx || true
+        fi
+        restore_previous_binary
+        exit 1
+      fi
+    else
+      echo "ERROR: nginx config test failed; restoring the previous owned site" >&2
+      restore_nginx_site
+      restore_previous_binary
+      exit 1
     fi
   else
-    echo "WARN: could not install nginx config (no sudo?), skipping" >&2
+    echo "ERROR: could not install the owned nginx config" >&2
+    restore_nginx_site
+    restore_previous_binary
+    exit 1
   fi
 fi
 
@@ -97,11 +156,25 @@ if [ -f "$UNIT_SRC" ]; then
 fi
 
 echo "==> Restarting ${SERVICE}"
-systemctl --user restart "$SERVICE"
+if ! systemctl --user restart "$SERVICE"; then
+  echo "ERROR: failed to restart ${SERVICE}" >&2
+  rollback_nginx
+  if [ -f "$PREVIOUS_BIN" ]; then
+    restore_previous_binary
+    systemctl --user restart "$SERVICE" || true
+    echo "==> Restored the previous demo binary" >&2
+  else
+    restore_previous_binary
+  fi
+  exit 1
+fi
 
 echo "==> Waiting for health"
 for i in $(seq 1 30); do
   if curl -fsS -o /dev/null "$HEALTH_URL"; then
+    if [ "$NGINX_APPLIED" -eq 1 ]; then
+      sudo rm -f "$NGINX_BACKUP" || true
+    fi
     echo "==> Healthy after ${i}s — deploy OK ($VERSION)"
     exit 0
   fi
@@ -110,4 +183,22 @@ done
 
 echo "ERROR: ${SERVICE} did not pass health check at ${HEALTH_URL}" >&2
 journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true
+rollback_nginx
+if [ -f "$PREVIOUS_BIN" ]; then
+  echo "==> Rolling back to the previous demo binary" >&2
+  restore_previous_binary
+  systemctl --user restart "$SERVICE"
+  for i in $(seq 1 15); do
+    if curl -fsS -o /dev/null "$HEALTH_URL"; then
+      echo "==> Rollback healthy after ${i}s" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  echo "ERROR: rollback also failed its health check" >&2
+  journalctl --user -u "$SERVICE" -n 40 --no-pager >&2 || true
+else
+  restore_previous_binary
+  systemctl --user stop "$SERVICE" || true
+fi
 exit 1

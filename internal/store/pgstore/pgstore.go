@@ -159,9 +159,6 @@ func enforceTLSPolicy(cfg *pgxpool.Config, opts Options) error {
 		mode = "disable"
 	} else if cfg.ConnConfig.TLSConfig.InsecureSkipVerify {
 		mode = "require"
-	} else if cfg.ConnConfig.TLSConfig.VerifyPeerCertificate == nil && !cfg.ConnConfig.TLSConfig.InsecureSkipVerify {
-		// pgx sets ServerName for verify-ca/verify-full; we can't tell
-		// them apart without the raw DSN, so treat both as verify-full.
 	}
 	host := cfg.ConnConfig.Host
 	isLocal := host == "" || host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasPrefix(host, "/")

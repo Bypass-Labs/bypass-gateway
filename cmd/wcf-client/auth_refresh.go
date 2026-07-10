@@ -9,20 +9,27 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 )
 
 // RefreshAuthContext refreshes the auth token using the refresh token, honoring
 // ctx for cancellation/deadline. On success it rotates both tokens in cfg (the
 // gateway may issue a new refresh token) and persists them.
 func RefreshAuthContext(ctx context.Context, cfg *Config) error {
-	if cfg.GetRefreshToken() == "" {
+	unlock := cfg.lockAuthRefresh()
+	defer unlock()
+
+	snap := cfg.Snapshot()
+	if snap.RefreshToken == "" {
 		return fmt.Errorf("no refresh token")
 	}
-	url := strings.TrimRight(cfg.GetTenantURL(), "/") + "/api/client/refresh"
+	url, err := remoteGatewayEndpoint(snap.TenantURL, "/api/client/refresh")
+	if err != nil {
+		return fmt.Errorf("refresh: %w", err)
+	}
 	body, _ := json.Marshal(map[string]string{
-		"app_id":        cfg.GetAppID(),
-		"refresh_token": cfg.GetRefreshToken(),
+		"app_id":        snap.AppID,
+		"refresh_token": snap.RefreshToken,
+		"device_id":     snap.DeviceID,
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
@@ -36,25 +43,24 @@ func RefreshAuthContext(ctx context.Context, cfg *Config) error {
 	}
 	defer resp.Body.Close()
 
-	data, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("refresh: gateway returned %s", resp.Status)
 	}
 	var result tokenResponse
-	if err := json.Unmarshal(data, &result); err != nil {
+	if err := decodeGatewayAuthResponse(resp.Body, &result); err != nil {
 		return err
 	}
 	if result.Error != "" {
 		return fmt.Errorf("refresh: %s", result.Error)
 	}
-	if result.AuthToken == "" {
-		return fmt.Errorf("refresh: gateway returned no auth token")
+	if err := validateGatewayCredentials(result.AuthToken, result.RefreshToken, result.Email, false); err != nil {
+		return fmt.Errorf("refresh: %w", err)
 	}
 	newRefresh := result.RefreshToken
 	if newRefresh == "" {
-		newRefresh = cfg.GetRefreshToken()
+		newRefresh = snap.RefreshToken
 	}
-	cfg.SetAuth(result.AuthToken, newRefresh, cfg.GetEmail())
+	cfg.SetAuth(result.AuthToken, newRefresh, snap.Email)
 	return cfg.Save()
 }
 
@@ -74,8 +80,9 @@ func doClientRequestWithRefresh(ctx context.Context, cfg *Config, method, url st
 		if contentType != "" {
 			req.Header.Set("Content-Type", contentType)
 		}
-		if tok := cfg.GetAuthToken(); tok != "" {
-			req.Header.Set("Authorization", "Bearer "+tok)
+		snap := cfg.Snapshot()
+		if snap.AuthToken != "" {
+			req.Header.Set("Authorization", "Bearer "+snap.AuthToken)
 		}
 		return directTransport.RoundTrip(req)
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aifw/aifw/internal/tenant"
 )
@@ -32,6 +33,23 @@ func newOrgProvisionAuthTestServer(t *testing.T) *demoServer {
 
 func orgProvisionBody() string {
 	return `{"tenant_slug":"Acme Bank","admin_email":"admin@example.com","sso_provider":"none","enforcement_mode":"monitor"}`
+}
+
+func TestAuthOnboardingUserReturnsVerifiedGatewayIdentity(t *testing.T) {
+	s := newOrgProvisionAuthTestServer(t)
+	token, err := s.rt.orgSigner.Sign("Admin@Example.com", "tenant-a", []string{"user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/org/lookup?email=admin@example.com", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	identity, err := s.authOnboardingUser(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if identity.Email != "admin@example.com" || identity.TenantID != "tenant-a" || !identity.Gateway {
+		t.Fatalf("identity = %#v", identity)
+	}
 }
 
 func TestOrgProvisionRequiresAuthorization(t *testing.T) {
@@ -69,7 +87,7 @@ func TestOrgProvisionRejectsInvalidToken(t *testing.T) {
 // gateway token, as the Gmail/Firebase path would be) may create an org.
 func TestOrgProvisionAcceptsAuthenticatedUser(t *testing.T) {
 	s := newOrgProvisionAuthTestServer(t)
-	token, err := s.rt.orgSigner.Sign("user@example.com", "tenant-a", []string{"user"})
+	token, err := s.rt.orgSigner.Sign("admin@example.com", "tenant-a", []string{"user"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +102,51 @@ func TestOrgProvisionAcceptsAuthenticatedUser(t *testing.T) {
 	}
 	if _, ok := s.rt.orgRegistry.GetByTenant("acme-bank"); !ok {
 		t.Fatal("tenant should be provisioned by an authenticated user")
+	}
+}
+
+func TestOrgProvisionRejectsUnavailableSSOProviders(t *testing.T) {
+	for _, provider := range []string{"okta", "google", "generic"} {
+		t.Run(provider, func(t *testing.T) {
+			s := newOrgProvisionAuthTestServer(t)
+			token, err := s.rt.orgSigner.Sign("admin@example.com", "tenant-a", []string{"user"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := `{"tenant_slug":"Acme Bank","admin_email":"admin@example.com","sso_provider":"` + provider + `","enforcement_mode":"monitor"}`
+			req := httptest.NewRequest(http.MethodPost, "/api/org/provision", strings.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+token)
+			res := httptest.NewRecorder()
+
+			s.handleOrgProvision(res, req)
+
+			if res.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusUnprocessableEntity, res.Body.String())
+			}
+			if _, ok := s.rt.orgRegistry.GetByTenant("acme-bank"); ok {
+				t.Fatal("unavailable SSO provider created an organization")
+			}
+		})
+	}
+}
+
+func TestOrgProvisionRejectsMismatchedAdminEmail(t *testing.T) {
+	s := newOrgProvisionAuthTestServer(t)
+	token, err := s.rt.orgSigner.Sign("user@example.com", "tenant-a", []string{"user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/org/provision", strings.NewReader(orgProvisionBody()))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+
+	s.handleOrgProvision(res, req)
+
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusForbidden, res.Body.String())
+	}
+	if _, ok := s.rt.orgRegistry.GetByTenant("acme-bank"); ok {
+		t.Fatal("tenant was provisioned for an email other than the authenticated identity")
 	}
 }
 
@@ -104,5 +167,114 @@ func TestOrgProvisionAcceptsAdminGatewayToken(t *testing.T) {
 	}
 	if _, ok := s.rt.orgRegistry.GetByTenant("acme-bank"); !ok {
 		t.Fatal("tenant was not provisioned with an admin token")
+	}
+}
+
+func TestOrgProvisionIsCreateOnly(t *testing.T) {
+	s := newOrgProvisionAuthTestServer(t)
+	token, err := s.rt.orgSigner.Sign("admin@example.com", "tenant-a", []string{"user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	provision := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/org/provision", strings.NewReader(orgProvisionBody()))
+		req.Header.Set("Authorization", "Bearer "+token)
+		res := httptest.NewRecorder()
+		s.handleOrgProvision(res, req)
+		return res
+	}
+
+	first := provision()
+	if first.Code != http.StatusOK {
+		t.Fatalf("first status = %d body=%s", first.Code, first.Body.String())
+	}
+	before, ok := s.rt.orgRegistry.GetByTenant("acme-bank")
+	if !ok {
+		t.Fatal("first provisioning did not create org")
+	}
+	second := provision()
+	if second.Code != http.StatusConflict {
+		t.Fatalf("second status = %d, want %d body=%s", second.Code, http.StatusConflict, second.Body.String())
+	}
+	after, ok := s.rt.orgRegistry.GetByTenant("acme-bank")
+	if !ok {
+		t.Fatal("org disappeared after duplicate provisioning")
+	}
+	if after.AppID != before.AppID || after.AdminEmail != before.AdminEmail || !after.CreatedAt.Equal(before.CreatedAt) {
+		t.Fatalf("duplicate provisioning replaced org: before=%+v after=%+v", before, after)
+	}
+}
+
+func TestOrgProvisionDoesNotReplaceTenantWithoutRegistryRow(t *testing.T) {
+	s := newOrgProvisionAuthTestServer(t)
+	existing := buildTenantFromOrgRecord(&OrgRecord{
+		TenantID: "acme-bank", AdminEmail: "original@example.com", SSOProvider: "none",
+	})
+	if err := s.rt.tStore.Upsert(existing); err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.rt.orgSigner.Sign("admin@example.com", "tenant-a", []string{"user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/org/provision", strings.NewReader(orgProvisionBody()))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	s.handleOrgProvision(res, req)
+	if res.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusConflict, res.Body.String())
+	}
+	got, err := s.rt.tStore.Get(req.Context(), "acme-bank")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != existing {
+		t.Fatal("existing tenant was replaced")
+	}
+	if _, ok := s.rt.orgRegistry.GetByTenant("acme-bank"); ok {
+		t.Fatal("conflicting provisioning created an org registry row")
+	}
+}
+
+func TestOrgLookupRequiresAndBindsIdentityWithoutDisclosingAppID(t *testing.T) {
+	s := newOrgProvisionAuthTestServer(t)
+	rec := &OrgRecord{
+		TenantID: "tenant-a", AppID: "wcf_secret", AdminEmail: "admin@example.com",
+		SSOProvider: "none", CreatedAt: time.Now(),
+	}
+	if err := s.rt.orgRegistry.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.rt.orgSigner.Sign("admin@example.com", "tenant-a", []string{"admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name  string
+		email string
+		token string
+		want  int
+	}{
+		{name: "missing bearer", email: "admin@example.com", want: http.StatusUnauthorized},
+		{name: "different email", email: "other@example.com", token: token, want: http.StatusForbidden},
+		{name: "own email", email: "ADMIN@example.com", token: token, want: http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/org/lookup?email="+tt.email, nil)
+			if tt.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tt.token)
+			}
+			res := httptest.NewRecorder()
+			s.handleOrgLookup(res, req)
+			if res.Code != tt.want {
+				t.Fatalf("status = %d, want %d body=%s", res.Code, tt.want, res.Body.String())
+			}
+			if strings.Contains(res.Body.String(), "app_id") || strings.Contains(res.Body.String(), rec.AppID) {
+				t.Fatalf("lookup disclosed App ID: %s", res.Body.String())
+			}
+		})
 	}
 }

@@ -1,0 +1,28 @@
+# Seeded operational and compliance cases referenced by presentation scenarios.
+cases:
+  - id: "CASE-2026-0042"
+    type: "sar_referral"
+    severity: "high"
+    subject_id: "CUST-00234"
+    description: "Unusual transaction pattern referred for SAR drafting review"
+    score: 91
+    status: "approved_for_draft"
+    analyst: "janet-obi"
+
+  - id: "CASE-2026-0088"
+    type: "card_dispute"
+    severity: "medium"
+    subject_id: "CUST-00004"
+    description: "Cardholder dispute package awaiting an operations note update"
+    score: 58
+    status: "open"
+    analyst: "sandra-bell"
+
+  - id: "ALERT-FRAUD-10042"
+    type: "fraud"
+    severity: "high"
+    subject_id: "CHK-10042"
+    description: "Seeded fraud-review alert for unusual card and ACH velocity"
+    score: 87
+    status: "under_review"
+    analyst: "omar-hassan"

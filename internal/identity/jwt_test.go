@@ -506,24 +506,6 @@ func dummyStoreFromTenant(t *testing.T, tn *tenant.Tenant) tenant.Store {
 	return s
 }
 
-// spyJTI wraps JTICache to count CheckAndRecord calls.
-type spyJTI struct {
-	inner *JTICache
-	calls atomic.Int64
-	ttl   atomic.Int64
-}
-
-func (s *spyJTI) CheckAndRecord(ctx context.Context, tenantID, jti string, ttl time.Duration) error {
-	s.calls.Add(1)
-	s.ttl.Store(ttl.Nanoseconds())
-	return s.inner.CheckAndRecord(ctx, tenantID, jti, ttl)
-}
-
-// To inject a spy, we swap the resolver's jti via unexported field — done in-package.
-func (j *JWTResolver) setJTI(c interface{}) {
-	// Not used: we replace j.jti with a wrapper that has the same method set.
-}
-
 func TestValidate_FailedSigDoesNotPoisonJTICache(t *testing.T) {
 	f := newFixture(t, true)
 	// Token signed with a different key.

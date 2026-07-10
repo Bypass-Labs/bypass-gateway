@@ -5,6 +5,8 @@
 # See plan §9.5.
 
 set -euo pipefail
+ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$ROOT_DIR"
 
 DIR="internal/identity"
 

@@ -3,6 +3,7 @@
 // body. No iframe, no classic shell — this is the demo's hands-on heart.
 
 import { t, tDept, renderMarkdown } from './i18n.js';
+import { stagePresentation, verdictKind } from './scene-loop.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -228,26 +229,32 @@ function appendTyping(transcriptEl) {
 }
 
 function appendResponse(transcriptEl, resp) {
-  const verdict = resp.verdict || 'block';
+  const kind = verdictKind(resp);
   let cls = 'msg-block';
   let body;
-  if (verdict === 'allow') {
+  if (kind === 'allow') {
     cls = 'msg-allow';
     body = renderMarkdown(resp.llm_response || t('con_allowed'));
-  } else if (verdict === 'allow_restricted') {
+  } else if (kind === 'restricted') {
     cls = 'msg-restricted';
     const stripped = (resp.tools_stripped || []).length
       ? `<div class="con-stripped">${esc(t('con_tools_stripped', { tools: (resp.tools_stripped || []).join(', ') }))}</div>`
       : '';
     body = renderMarkdown(resp.llm_response || t('con_restricted_default')) + stripped;
+  } else if (kind === 'observed') {
+    cls = 'msg-observed';
+    const wouldStrip = (resp.tools_would_strip || []).length
+      ? `<div class="con-observed-note">${esc(t('con_tools_would_strip', { tools: resp.tools_would_strip.join(', ') }))}</div>`
+      : `<div class="con-observed-note">${esc(t('con_observed_note', { reason: resp.observed_reason || resp.reason_code || 'policy' }))}</div>`;
+    body = renderMarkdown(resp.llm_response || t('con_observed_default')) + wouldStrip;
   } else {
     body = esc(t('con_blocked', { reason: resp.reason_code || 'policy' }));
   }
 
   const pipes = (resp.stage_results || []).map((s) => {
-    const failed = s.status === 'block' || s.status === 'fail';
+    const state = stagePresentation(s.status);
     const title = s.detail ? ` title="${esc(s.detail)}"` : '';
-    return `<span class="pipe ${failed ? 'fail' : ''}"${title}>${esc(s.stage)} ${failed ? '✕' : '✓'}</span>`;
+    return `<span class="pipe ${state.kind}" data-status="${state.kind}"${title}>${esc(s.stage)} ${state.glyph}</span>`;
   }).join('');
 
   const turn = document.createElement('div');

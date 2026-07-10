@@ -164,6 +164,19 @@ func (m *ConversationManager) GetConfig(convID string) (BuilderSnapshot, error) 
 	return conv.Builder.GetConfig(), nil
 }
 
+// GetTenant returns the immutable tenant bound to a conversation. HTTP
+// handlers use it to authorize every conversation-ID lookup before exposing
+// or mutating setup state.
+func (m *ConversationManager) GetTenant(convID string) (string, error) {
+	m.mu.Lock()
+	conv, ok := m.conversations[convID]
+	m.mu.Unlock()
+	if !ok {
+		return "", fmt.Errorf("conversation %q not found", convID)
+	}
+	return conv.Tenant, nil
+}
+
 // GetBuilder returns the config builder for a conversation.
 func (m *ConversationManager) GetBuilder(convID string) (*ConfigBuilder, error) {
 	m.mu.Lock()

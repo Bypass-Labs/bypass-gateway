@@ -2,7 +2,10 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,6 +18,7 @@ type Config struct {
 	GatewayURL       string `json:"gateway_url"` // WCF gateway for self-serve login page
 	TenantURL        string `json:"tenant_url"`  // org's gateway URL (org mode)
 	AppID            string `json:"app_id"`      // org's App ID (org mode)
+	DeviceID         string `json:"device_id"`   // stable random enrollment identity
 	AuthToken        string `json:"auth_token"`  // WCF auth token (org) or Firebase token (selfserve)
 	RefreshToken     string `json:"refresh_token"`
 	Email            string `json:"email"`
@@ -24,8 +28,10 @@ type Config struct {
 	ProxyAddr           string `json:"proxy_addr"`
 	DashboardAddr       string `json:"dashboard_addr"`
 
-	mu   sync.Mutex `json:"-"`
-	path string     `json:"-"`
+	mu            sync.RWMutex `json:"-"`
+	saveMu        sync.Mutex   `json:"-"`
+	authRefreshMu sync.Mutex   `json:"-"`
+	path          string       `json:"-"`
 }
 
 // configDir returns the platform-specific config directory.
@@ -66,31 +72,36 @@ func LoadConfig() (*Config, error) {
 
 // Save persists the config to disk atomically.
 func (c *Config) Save() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(c.path), 0o700); err != nil {
+	// Serialize saves separately from in-memory access. This prevents two HTTP
+	// handlers from racing through the shared .tmp path while keeping slow disk
+	// I/O from blocking status and enforcement reads.
+	c.saveMu.Lock()
+	defer c.saveMu.Unlock()
+
+	c.mu.RLock()
+	path := c.path
+	snapshot := c.snapshotLocked()
+	c.mu.RUnlock()
+
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(c, "", "  ")
+	data, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := c.path + ".tmp"
+	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, c.path)
+	return os.Rename(tmp, path)
 }
 
 // Enrolled returns true when enrollment is complete.
 // Self-serve mode is "enrolled" once authenticated (no App ID needed).
 // Org mode requires TenantURL + AppID.
 func (c *Config) Enrolled() bool {
-	snap := c.Snapshot()
-	if snap.Mode == "selfserve" {
-		return snap.AuthToken != ""
-	}
-	return snap.TenantURL != "" && snap.AppID != ""
+	return c.Snapshot().Enrolled()
 }
 
 // Authenticated returns true when an auth token is present.
@@ -122,11 +133,7 @@ func (c *Config) ModeChosen() bool {
 // EffectiveGateway returns the gateway URL to use for login.
 // Org mode uses TenantURL; self-serve uses GatewayURL.
 func (c *Config) EffectiveGateway() string {
-	snap := c.Snapshot()
-	if snap.Mode == "org" && snap.TenantURL != "" {
-		return snap.TenantURL
-	}
-	return snap.GatewayURL
+	return c.Snapshot().EffectiveGateway()
 }
 
 // ProxyTarget returns the URL to route AI traffic through, or "" if
@@ -134,21 +141,14 @@ func (c *Config) EffectiveGateway() string {
 // mode it falls back to GatewayURL (the server the user authenticated
 // against). Guest mode returns "" until the user connects a server.
 func (c *Config) ProxyTarget() string {
-	snap := c.Snapshot()
-	if snap.TenantURL != "" {
-		return snap.TenantURL
-	}
-	if snap.Mode == "selfserve" && snap.AuthToken != "" {
-		return snap.GatewayURL
-	}
-	return ""
+	return c.Snapshot().ProxyTarget()
 }
 
 // DismissedVer returns the last update version the user dismissed. Guarded by mu
 // so the 5s status poll and the dismiss handler don't race on this field.
 func (c *Config) DismissedVer() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.DismissedVersion
 }
 
@@ -162,13 +162,13 @@ func (c *Config) SetDismissedVer(v string) {
 // ---- Locked accessors for concurrently-mutated runtime fields ----
 // All HTTP handlers and background goroutines (enforce.syncOnce, status poll,
 // usage-reporting) MUST read/write these fields through these methods.
-// Save() locks cfg.mu internally; callers must NOT hold cfg.mu when calling
-// Save() — setters unlock before returning so Save() can acquire the lock.
+// Save() takes its own coherent snapshot; setters unlock before returning so
+// callers can persist without holding the state lock across disk I/O.
 
 // GetMode returns Mode under the lock.
 func (c *Config) GetMode() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.Mode
 }
 
@@ -181,15 +181,15 @@ func (c *Config) SetMode(m string) {
 
 // GetTenantURL returns TenantURL under the lock.
 func (c *Config) GetTenantURL() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.TenantURL
 }
 
 // GetAppID returns AppID under the lock.
 func (c *Config) GetAppID() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.AppID
 }
 
@@ -201,17 +201,30 @@ func (c *Config) SetEnrollment(tenantURL, appID string) {
 	c.mu.Unlock()
 }
 
+// CompleteOrgEnrollment atomically switches the active organization target and
+// credentials after the remote enrollment response has been fully validated.
+func (c *Config) CompleteOrgEnrollment(tenantURL, appID, authToken, refreshToken, email string) {
+	c.mu.Lock()
+	c.Mode = "org"
+	c.TenantURL = tenantURL
+	c.AppID = appID
+	c.AuthToken = authToken
+	c.RefreshToken = refreshToken
+	c.Email = email
+	c.mu.Unlock()
+}
+
 // GetAuthToken returns AuthToken under the lock.
 func (c *Config) GetAuthToken() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.AuthToken
 }
 
 // GetEmail returns Email under the lock.
 func (c *Config) GetEmail() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.Email
 }
 
@@ -226,8 +239,8 @@ func (c *Config) SetAuth(token, refresh, email string) {
 
 // GetRefreshToken returns RefreshToken under the lock.
 func (c *Config) GetRefreshToken() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.RefreshToken
 }
 
@@ -240,8 +253,8 @@ func (c *Config) SetRefreshToken(r string) {
 
 // GetGatewayURL returns GatewayURL under the lock.
 func (c *Config) GetGatewayURL() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.GatewayURL
 }
 
@@ -259,6 +272,70 @@ func (c *Config) SetTenantURL(u string) {
 	c.mu.Unlock()
 }
 
+// SetAppID sets only the organization application ID. Caller persists via Save().
+func (c *Config) SetAppID(appID string) {
+	c.mu.Lock()
+	c.AppID = appID
+	c.mu.Unlock()
+}
+
+// SetAuthToken replaces only the access token. Caller persists via Save().
+func (c *Config) SetAuthToken(token string) {
+	c.mu.Lock()
+	c.AuthToken = token
+	c.mu.Unlock()
+}
+
+// GetProxyAddr returns the immutable-at-runtime proxy listen address.
+func (c *Config) GetProxyAddr() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.ProxyAddr
+}
+
+// SetProxyAddr sets the proxy listen address during startup configuration.
+func (c *Config) SetProxyAddr(addr string) {
+	c.mu.Lock()
+	c.ProxyAddr = addr
+	c.mu.Unlock()
+}
+
+// GetDashboardAddr returns the immutable-at-runtime dashboard listen address.
+func (c *Config) GetDashboardAddr() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.DashboardAddr
+}
+
+// SetDashboardAddr sets the dashboard listen address during startup configuration.
+func (c *Config) SetDashboardAddr(addr string) {
+	c.mu.Lock()
+	c.DashboardAddr = addr
+	c.mu.Unlock()
+}
+
+// UpdateChecksDisabled reports the runtime update-check override.
+func (c *Config) UpdateChecksDisabled() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.UpdateCheckDisabled
+}
+
+// SetUpdateChecksDisabled updates the runtime-only update-check override.
+func (c *Config) SetUpdateChecksDisabled(disabled bool) {
+	c.mu.Lock()
+	c.UpdateCheckDisabled = disabled
+	c.mu.Unlock()
+}
+
+// lockAuthRefresh serializes refresh-token rotation. Gateway refresh tokens can
+// be one-time credentials, so parallel 401 retries must not consume the same
+// token concurrently and race to publish different replacements.
+func (c *Config) lockAuthRefresh() func() {
+	c.authRefreshMu.Lock()
+	return c.authRefreshMu.Unlock
+}
+
 // ClearSession zeroes all auth fields and Mode atomically. Caller persists via Save().
 func (c *Config) ClearSession() {
 	c.mu.Lock()
@@ -269,32 +346,102 @@ func (c *Config) ClearSession() {
 	c.mu.Unlock()
 }
 
-// Snapshot returns a consistent copy of all status fields in a single lock acquisition.
-// Used by handleStatus to avoid holding the lock across JSON encoding.
+// ConfigSnapshot is a coherent copy of every persisted or runtime config value.
+// Multi-field operations use it to avoid combining values from different updates.
 type ConfigSnapshot struct {
-	Mode       string
-	TenantURL  string
-	GatewayURL string
-	AppID      string
-	AuthToken  string
-	Email      string
+	Mode                string `json:"mode"`
+	GatewayURL          string `json:"gateway_url"`
+	TenantURL           string `json:"tenant_url"`
+	AppID               string `json:"app_id"`
+	DeviceID            string `json:"device_id"`
+	AuthToken           string `json:"auth_token"`
+	RefreshToken        string `json:"refresh_token"`
+	Email               string `json:"email"`
+	DismissedVersion    string `json:"dismissed_version"`
+	UpdateCheckDisabled bool   `json:"-"`
+	ProxyAddr           string `json:"proxy_addr"`
+	DashboardAddr       string `json:"dashboard_addr"`
+}
+
+// Enrolled derives enrollment from one coherent configuration version.
+func (s ConfigSnapshot) Enrolled() bool {
+	if s.Mode == "selfserve" {
+		return s.AuthToken != ""
+	}
+	return s.TenantURL != "" && s.AppID != ""
+}
+
+// EffectiveGateway derives the authentication gateway from one snapshot.
+func (s ConfigSnapshot) EffectiveGateway() string {
+	if s.Mode == "org" && s.TenantURL != "" {
+		return s.TenantURL
+	}
+	return s.GatewayURL
+}
+
+// ProxyTarget derives the upstream proxy target from one snapshot.
+func (s ConfigSnapshot) ProxyTarget() string {
+	if s.TenantURL != "" {
+		return s.TenantURL
+	}
+	if s.Mode == "selfserve" && s.AuthToken != "" {
+		return s.GatewayURL
+	}
+	return ""
 }
 
 func (c *Config) Snapshot() ConfigSnapshot {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.snapshotLocked()
+}
+
+func (c *Config) snapshotLocked() ConfigSnapshot {
 	return ConfigSnapshot{
-		Mode:       c.Mode,
-		TenantURL:  c.TenantURL,
-		GatewayURL: c.GatewayURL,
-		AppID:      c.AppID,
-		AuthToken:  c.AuthToken,
-		Email:      c.Email,
+		Mode:                c.Mode,
+		GatewayURL:          c.GatewayURL,
+		TenantURL:           c.TenantURL,
+		AppID:               c.AppID,
+		DeviceID:            c.DeviceID,
+		AuthToken:           c.AuthToken,
+		RefreshToken:        c.RefreshToken,
+		Email:               c.Email,
+		DismissedVersion:    c.DismissedVersion,
+		UpdateCheckDisabled: c.UpdateCheckDisabled,
+		ProxyAddr:           c.ProxyAddr,
+		DashboardAddr:       c.DashboardAddr,
 	}
+}
+
+// EnsureDeviceID returns a stable random identifier used to bind gateway
+// enrollment to this client installation.
+func (c *Config) EnsureDeviceID() (string, error) {
+	c.mu.RLock()
+	existing := c.DeviceID
+	c.mu.RUnlock()
+	if existing != "" {
+		return existing, nil
+	}
+
+	random := make([]byte, 24)
+	if _, err := rand.Read(random); err != nil {
+		return "", fmt.Errorf("generate device id: %w", err)
+	}
+	candidate := "wcf_" + base64.RawURLEncoding.EncodeToString(random)
+
+	c.mu.Lock()
+	if c.DeviceID == "" {
+		c.DeviceID = candidate
+	}
+	existing = c.DeviceID
+	c.mu.Unlock()
+	return existing, nil
 }
 
 // ApplyDefaults fills in zero-value fields with sensible defaults.
 func (c *Config) ApplyDefaults() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.ProxyAddr == "" {
 		c.ProxyAddr = "localhost:8400"
 	}

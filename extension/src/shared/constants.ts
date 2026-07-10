@@ -19,6 +19,7 @@ export const AI_DOMAINS = [
 export const API_PATHS = {
   ENROLL:  '/api/client/enroll',
   REFRESH: '/api/client/refresh',
+  USAGE:   '/api/client/usage',
   BUNDLE:  '/v1/sensor/bundle',
   EVENTS:  '/v1/sensor/events',
 } as const;

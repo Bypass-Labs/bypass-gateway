@@ -21,7 +21,7 @@ func TestFeed_ClientReceivesNotification(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"?tenant=acme", nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
@@ -58,6 +58,40 @@ func TestFeed_ClientReceivesNotification(t *testing.T) {
 	}
 	if !strings.Contains(got, "test-001") {
 		t.Errorf("expected record ID in SSE data, got: %q", got)
+	}
+}
+
+func TestFeed_OnlyDeliversMatchingTenant(t *testing.T) {
+	feed := NewFeed()
+	acme := make(chan []byte, 1)
+	globex := make(chan []byte, 1)
+	feed.clients[acme] = "acme"
+	feed.clients[globex] = "globex"
+
+	feed.Notify(audit.Record{ID: "globex-001", Tenant: "globex"})
+
+	select {
+	case got := <-globex:
+		if !strings.Contains(string(got), "globex-001") {
+			t.Fatalf("globex event = %q", got)
+		}
+	default:
+		t.Fatal("matching tenant did not receive notification")
+	}
+	select {
+	case got := <-acme:
+		t.Fatalf("other tenant received notification: %q", got)
+	default:
+	}
+}
+
+func TestFeed_RequiresTenant(t *testing.T) {
+	feed := NewFeed()
+	req := httptest.NewRequest(http.MethodGet, "/api/dashboard/feed", nil)
+	res := httptest.NewRecorder()
+	feed.ServeHTTP(res, req)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", res.Code, http.StatusBadRequest)
 	}
 }
 

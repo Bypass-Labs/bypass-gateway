@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -20,6 +21,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Known AI API hostnames whose traffic should be routed through the gateway.
@@ -185,6 +188,13 @@ type RequestEntry struct {
 }
 
 const maxBodyCapture = 256 * 1024 // 256 KB per request/response body (capture only)
+
+// maxInspectedRequestBody bounds the body that the local proxy buffers for
+// model extraction and DLP. The forwarding path must never allocate based on
+// an untrusted Content-Length or an unbounded chunked request.
+const maxInspectedRequestBody int64 = 4 * 1024 * 1024
+
+var errRequestBodyTooLarge = errors.New("request body too large")
 
 const maxRequestLog = 200
 
@@ -354,9 +364,10 @@ var directTransport = &http.Transport{
 
 // NewProxy creates a new local proxy bound to cfg.ProxyAddr.
 func NewProxy(cfg *Config, ca *WFCA) *Proxy {
+	snap := cfg.Snapshot()
 	p := &Proxy{cfg: cfg, ca: ca, started: time.Now()}
 	p.server = &http.Server{
-		Addr:              cfg.ProxyAddr,
+		Addr:              snap.ProxyAddr,
 		Handler:           p,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -380,7 +391,7 @@ func (p *Proxy) TimelineBuckets() []TimelineBucket { return p.timeline.Buckets()
 
 // Start begins accepting connections. Blocks until the server is shut down.
 func (p *Proxy) Start() error {
-	slog.Info("proxy_listening", "addr", p.cfg.ProxyAddr)
+	slog.Info("proxy_listening", "addr", p.server.Addr)
 	err := p.server.ListenAndServe()
 	if err == http.ErrServerClosed {
 		return nil
@@ -413,7 +424,7 @@ func goSafe(task string, fn func()) {
 // Only fires in org mode when a TenantURL is configured.
 func (p *Proxy) reportUsageAsync(e RequestEntry) {
 	snap := p.cfg.Snapshot()
-	if snap.Mode != "org" || snap.TenantURL == "" || snap.AppID == "" {
+	if snap.Mode != "org" || snap.TenantURL == "" || snap.AppID == "" || snap.DeviceID == "" {
 		return
 	}
 	goSafe("usage_report", func() {
@@ -422,11 +433,14 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 		if username == "" {
 			username = os.Getenv("USERNAME")
 		}
+		requestID := normalizedUsageRequestID(e.RequestID)
 		payload := map[string]any{
-			"device_id":     hostname + "/" + username,
+			"request_id":    requestID,
+			"device_id":     snap.DeviceID,
 			"hostname":      hostname,
 			"username":      username,
 			"app_id":        snap.AppID,
+			"version":       version,
 			"provider":      e.Provider,
 			"model":         e.Model,
 			"host":          e.Host,
@@ -444,25 +458,61 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			"matched_rules": e.MatchedRules,
 		}
 		body, _ := json.Marshal(payload)
-		url := strings.TrimRight(snap.TenantURL, "/") + "/api/client/usage"
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
+		url, err := remoteGatewayEndpoint(snap.TenantURL, "/api/client/usage")
 		if err != nil {
+			slog.Warn("usage_report_gateway_url", "err", err)
 			return
 		}
-		req.Header.Set("Content-Type", "application/json")
-		if snap.AuthToken != "" {
-			req.Header.Set("Authorization", "Bearer "+snap.AuthToken)
-		}
-		resp, err := directTransport.RoundTrip(req)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		resp, err := doClientRequestWithRefresh(ctx, p.cfg, http.MethodPost, url, body, "application/json")
 		if err != nil {
 			slog.Debug("usage_report_failed", "err", err)
 			return
 		}
 		resp.Body.Close()
-		slog.Debug("usage_reported", "status", resp.StatusCode, "host", e.Host)
+		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+			slog.Warn("usage_report_rejected", "status", resp.StatusCode, "host", e.Host, "request_id", requestID)
+			return
+		}
+		slog.Debug("usage_reported", "status", resp.StatusCode, "host", e.Host, "request_id", requestID)
 	})
+}
+
+func normalizedUsageRequestID(raw string) string {
+	id, err := uuid.Parse(strings.TrimSpace(raw))
+	if err == nil && id != uuid.Nil {
+		return id.String()
+	}
+	return uuid.NewString()
+}
+
+func recordObservedPolicy(v *BlockVerdict, verdict, detection *string, matchedRules *[]string) {
+	if v == nil || v.Blocked {
+		return
+	}
+	nextVerdict := "would_block"
+	if v.Mode == "shadow" {
+		nextVerdict = "observe"
+	}
+	// A monitor finding is stronger than a shadow observation when both match.
+	if *verdict == "" || (*verdict == "observe" && nextVerdict == "would_block") {
+		*verdict = nextVerdict
+	}
+	if *detection == "" {
+		*detection = v.Label
+		if v.Redact != "" {
+			*detection += " (" + v.Redact + ")"
+		}
+	}
+	for _, rule := range *matchedRules {
+		if rule == v.Rule {
+			return
+		}
+	}
+	if v.Rule != "" {
+		*matchedRules = append(*matchedRules, v.Rule)
+	}
 }
 
 // ServeHTTP handles both CONNECT tunnels and plain HTTP requests.
@@ -559,7 +609,8 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		req.URL.Scheme = "https"
 		req.RequestURI = ""
 
-		// Capture request headers + body (read fully, store truncated).
+		// Capture request headers + body. Inspection is bounded independently
+		// from the smaller dashboard capture retained after the request.
 		reqHeaders := captureHeaders(req.Header)
 		reqHdrSize := headerSize(req.Header)
 		fullURL := "https://" + host + req.URL.RequestURI()
@@ -567,20 +618,28 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 
 		var reqBodyStr, reqBodyFull, model string
 		var reqBodySize int64
-		if req.Body != nil && req.Method != http.MethodGet {
+		if req.Body != nil && req.Body != http.NoBody {
 			// Handle Expect: 100-continue — the client won't send the body
 			// until it receives an interim 100 response. Without this,
 			// io.ReadAll blocks forever (client waits for 100, we wait for body).
-			if strings.EqualFold(req.Header.Get("Expect"), "100-continue") {
+			if strings.EqualFold(req.Header.Get("Expect"), "100-continue") &&
+				req.ContentLength <= maxInspectedRequestBody {
 				tlsConn.Write([]byte("HTTP/1.1 100 Continue\r\n\r\n"))
 			}
-			reqBytes, err := io.ReadAll(req.Body)
-			req.Body.Close()
+			reqBytes, err := readInspectedRequestBody(req.Body, req.ContentLength)
 			if err != nil {
-				slog.Warn("mitm_read_body_error", "host", host, "err", err, "bytes_read", len(reqBytes))
+				status := http.StatusBadRequest
+				message := "failed to read request body"
+				if errors.Is(err, errRequestBodyTooLarge) {
+					status = http.StatusRequestEntityTooLarge
+					message = errRequestBodyTooLarge.Error()
+				}
+				slog.Warn("mitm_read_body_rejected", "host", host, "status", status, "err", err)
+				writeMITMError(tlsConn, status, message)
+				return
 			}
 			reqBodySize = int64(len(reqBytes))
-			reqBodyStr = truncateStr(string(reqBytes), maxBodyCapture)
+			reqBodyStr = capturedBodyString(reqBytes)
 			reqBodyFull = string(reqBytes) // full body for DLP — display uses the truncated copy
 			req.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			req.ContentLength = int64(len(reqBytes))
@@ -591,55 +650,63 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 
 		// --- Enforcement: evaluate policies before forwarding ---
+		var localVerdict, localDetection string
+		var localMatchedRules []string
 		if enf := p.enforcer.Load(); enf != nil {
 			// Check provider block.
 			if v := enf.EvaluateProvider(host, provider, model, req.URL.Path); v != nil {
-				p.stats.Blocked.Add(1)
-				blockedBody, _ := json.Marshal(map[string]string{
-					"error":  v.Reason,
-					"rule":   v.Rule,
-					"type":   "policy_block",
-					"detail": "Request blocked by WCF organization policy",
-				})
-				blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
-				tlsConn.Write([]byte(blockedResp))
-				p.reqLog.Add(RequestEntry{
-					Timestamp: time.Now(), Host: host, Method: req.Method,
-					Path: req.URL.Path, Action: "blocked", Provider: provider,
-					Model: model, StatusCode: 403, Verdict: "block",
-					Detection: v.Label, MatchedRules: []string{v.Rule},
-					UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
-				})
-				p.reportUsageAsync(RequestEntry{
-					Host: host, Provider: provider, Model: model, Path: req.URL.Path,
-					StatusCode: 403, Verdict: "block", Detection: v.Label,
-				})
-				continue
+				if !v.Blocked {
+					recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
+				} else {
+					p.stats.Blocked.Add(1)
+					blockedBody, _ := json.Marshal(map[string]string{
+						"error":  v.Reason,
+						"rule":   v.Rule,
+						"type":   "policy_block",
+						"detail": "Request blocked by WCF organization policy",
+					})
+					blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
+					tlsConn.Write([]byte(blockedResp))
+					entry := RequestEntry{
+						Timestamp: time.Now(), Host: host, Method: req.Method,
+						Path: req.URL.Path, Action: "blocked", Provider: provider,
+						Model: model, StatusCode: 403, Verdict: "block",
+						Detection: v.Label, MatchedRules: []string{v.Rule},
+						RequestID:  uuid.NewString(),
+						UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+					}
+					p.reqLog.Add(entry)
+					p.reportUsageAsync(entry)
+					continue
+				}
 			}
 			// Check content DLP against the FULL body (not the truncated capture).
 			if v := enf.EvaluateContent(reqBodyFull); v != nil {
-				p.stats.Blocked.Add(1)
-				blockedBody, _ := json.Marshal(map[string]string{
-					"error":  v.Reason,
-					"rule":   v.Rule,
-					"type":   "content_block",
-					"detail": "Request blocked: sensitive content detected (" + v.Label + ")",
-				})
-				blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
-				tlsConn.Write([]byte(blockedResp))
-				p.reqLog.Add(RequestEntry{
-					Timestamp: time.Now(), Host: host, Method: req.Method,
-					Path: req.URL.Path, Action: "blocked", Provider: provider,
-					Model: model, StatusCode: 403, Verdict: "block",
-					Detection:    v.Label + " (" + v.Redact + ")",
-					MatchedRules: []string{v.Rule},
-					UserPrompt:   extractUserPrompt([]byte(reqBodyStr)),
-				})
-				p.reportUsageAsync(RequestEntry{
-					Host: host, Provider: provider, Model: model, Path: req.URL.Path,
-					StatusCode: 403, Verdict: "block", Detection: v.Label,
-				})
-				continue
+				if !v.Blocked {
+					recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
+				} else {
+					p.stats.Blocked.Add(1)
+					blockedBody, _ := json.Marshal(map[string]string{
+						"error":  v.Reason,
+						"rule":   v.Rule,
+						"type":   "content_block",
+						"detail": "Request blocked: sensitive content detected (" + v.Label + ")",
+					})
+					blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
+					tlsConn.Write([]byte(blockedResp))
+					entry := RequestEntry{
+						Timestamp: time.Now(), Host: host, Method: req.Method,
+						Path: req.URL.Path, Action: "blocked", Provider: provider,
+						Model: model, StatusCode: 403, Verdict: "block",
+						Detection:    v.Label + " (" + v.Redact + ")",
+						MatchedRules: []string{v.Rule},
+						RequestID:    uuid.NewString(),
+						UserPrompt:   extractUserPrompt([]byte(reqBodyStr)),
+					}
+					p.reqLog.Add(entry)
+					p.reportUsageAsync(entry)
+					continue
+				}
 			}
 		}
 
@@ -648,27 +715,38 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		if err != nil {
 			p.stats.Errors.Add(1)
 			p.providers.Track(host, true)
+			entry := RequestEntry{
+				Timestamp: time.Now(), Host: host, Method: req.Method, Path: req.URL.Path,
+				Action: "error", Provider: provider, Model: model, StatusCode: http.StatusBadGateway,
+				DurationMs: time.Since(start).Milliseconds(), RequestID: uuid.NewString(),
+				UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+			}
+			p.reqLog.Add(entry)
+			p.reportUsageAsync(entry)
 			tlsConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
 			break
 		}
 		ttfbMs := time.Since(start).Milliseconds()
 
-		// Verdict headers are only present when enforcement mode routes
-		// through a gateway (future). Extract them if present.
-		var verdict, detection, requestID string
+		// Verdict headers are internal gateway metadata. Capture them for the
+		// local log and telemetry, then remove them before relaying the response.
+		verdict := resp.Header.Get("X-AIFW-Verdict")
+		detection := resp.Header.Get("X-AIFW-Detection")
+		requestID := resp.Header.Get("X-AIFW-Request-Id")
 		var matchedRules []string
-		if v := resp.Header.Get("X-AIFW-Verdict"); v != "" {
-			verdict = v
-			detection = resp.Header.Get("X-AIFW-Detection")
-			requestID = resp.Header.Get("X-AIFW-Request-Id")
-			if mr := resp.Header.Get("X-AIFW-Matched-Rules"); mr != "" {
-				matchedRules = strings.Split(mr, ",")
-			}
-			resp.Header.Del("X-AIFW-Verdict")
-			resp.Header.Del("X-AIFW-Detection")
-			resp.Header.Del("X-AIFW-Matched-Rules")
-			resp.Header.Del("X-AIFW-Request-Id")
+		if mr := resp.Header.Get("X-AIFW-Matched-Rules"); mr != "" {
+			matchedRules = strings.Split(mr, ",")
 		}
+		resp.Header.Del("X-AIFW-Verdict")
+		resp.Header.Del("X-AIFW-Detection")
+		resp.Header.Del("X-AIFW-Matched-Rules")
+		resp.Header.Del("X-AIFW-Request-Id")
+		if verdict == "" {
+			verdict = localVerdict
+			detection = localDetection
+			matchedRules = localMatchedRules
+		}
+		requestID = normalizedUsageRequestID(requestID)
 
 		// Capture response headers.
 		respHeaders := captureHeaders(resp.Header)
@@ -686,11 +764,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		ct := resp.Header.Get("Content-Type")
 		isSSE := strings.HasPrefix(ct, "text/event-stream")
 
-		var respCapture bytes.Buffer
-		resp.Body = readCloser{
-			Reader: io.TeeReader(resp.Body, &limitWriter{w: &respCapture, n: maxBodyCapture}),
-			Closer: resp.Body,
-		}
+		respCapture := newCaptureWriter(maxBodyCapture)
 
 		// Force HTTP/1.1 — the MITM speaks HTTP/1.1 with the client even
 		// if the upstream responded with HTTP/2.
@@ -698,34 +772,18 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		resp.ProtoMinor = 1
 		resp.Proto = "HTTP/1.1"
 
-		// Ensure Content-Length is set so the client knows when the body ends.
-		// HTTP/2 responses may omit it (framing is built into h2).
-		// LimitReader bounds memory use for large/streaming responses that omit
-		// Content-Length — anything beyond maxBodyCapture is dropped cleanly.
-		if resp.ContentLength < 0 && resp.Header.Get("Transfer-Encoding") == "" {
-			body, _ := io.ReadAll(io.LimitReader(resp.Body, maxBodyCapture))
-			resp.Body.Close()
-			resp.ContentLength = int64(len(body))
-			resp.Header.Set("Content-Length", fmt.Sprintf("%d", len(body)))
-			resp.Body = io.NopCloser(bytes.NewReader(body))
-			// Reset capture buffer — the first TeeReader already wrote
-			// these bytes; re-wrapping would double them ("Paris.Paris.").
-			respCapture.Reset()
-			resp.Body = readCloser{
-				Reader: io.TeeReader(resp.Body, &limitWriter{w: &respCapture, n: maxBodyCapture}),
-				Closer: resp.Body,
-			}
-		}
-
-		// Write response back to decrypted client stream.
-		if err := resp.Write(tlsConn); err != nil {
+		// Write the complete response back to the decrypted client stream.
+		// Unknown-length bodies are converted to HTTP/1.1 chunked framing. The
+		// capture writer retains only a bounded prefix without changing or
+		// pre-reading the relayed body.
+		if err := writeCapturedHTTPResponse(tlsConn, resp, respCapture); err != nil {
 			slog.Debug("mitm_write_failed", "host", host, "err", err)
 		}
 		resp.Body.Close()
 		durationMs := time.Since(start).Milliseconds()
 
 		// Decode captured response body.
-		compressedSize := int64(respCapture.Len())
+		compressedSize := respCapture.Total()
 		respBody := decompressBody(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
 		var respBodyStr string
 		if isSSE {
@@ -751,7 +809,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		slog.Debug("mitm_capture", "host", host, "method", req.Method,
 			"status", resp.StatusCode, "reqBodyLen", len(reqBodyStr), "respBodyLen", len(respBodyStr))
 
-		p.reqLog.Add(RequestEntry{
+		entry := RequestEntry{
 			Timestamp:       time.Now(),
 			Host:            host,
 			Method:          req.Method,
@@ -787,16 +845,12 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			ReqHeaderSize:   reqHdrSize,
 			ReqBodySize:     reqBodySize,
 			RespHeaderSize:  respHdrSize,
-			RespBodySize:    int64(len(respBody)),
-		})
+			RespBodySize:    compressedSize,
+		}
+		p.reqLog.Add(entry)
 		p.providers.Track(host, false)
 		p.timeline.Record()
-		p.reportUsageAsync(RequestEntry{
-			Host: host, Provider: provider, Model: model, Path: req.URL.Path,
-			StatusCode: resp.StatusCode, DurationMs: durationMs,
-			InputTokens: inputTok, OutputTokens: outputTok, TotalTokens: totalTok,
-			UserPrompt: userPrompt, AIResponse: aiResponse, Streaming: isSSE,
-		})
+		p.reportUsageAsync(entry)
 	}
 }
 
@@ -896,14 +950,22 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		reqHeaders = captureHeaders(r.Header)
 		reqHdrSize = headerSize(r.Header)
 		qp = parseQueryParams(r.URL.RequestURI())
-		if r.Body != nil && r.Method != http.MethodGet {
-			reqBytes, err := io.ReadAll(r.Body)
-			r.Body.Close()
+		if r.Body != nil && r.Body != http.NoBody {
+			reqBytes, err := readInspectedRequestBody(r.Body, r.ContentLength)
 			if err != nil {
-				slog.Warn("http_read_body_error", "host", host, "err", err, "bytes_read", len(reqBytes))
+				status := http.StatusBadRequest
+				message := "failed to read request body"
+				if errors.Is(err, errRequestBodyTooLarge) {
+					status = http.StatusRequestEntityTooLarge
+					message = errRequestBodyTooLarge.Error()
+				}
+				slog.Warn("http_read_body_rejected", "host", host, "status", status, "err", err)
+				w.Header().Set("Connection", "close")
+				http.Error(w, message, status)
+				return
 			}
 			reqBodySize = int64(len(reqBytes))
-			reqBodyStr = truncateStr(string(reqBytes), maxBodyCapture)
+			reqBodyStr = capturedBodyString(reqBytes)
 			reqBodyFull = string(reqBytes) // full body for DLP — display uses the truncated copy
 			r.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			r.ContentLength = int64(len(reqBytes))
@@ -915,38 +977,53 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// --- Enforcement: evaluate policies before forwarding ---
+	var localVerdict, localDetection string
+	var localMatchedRules []string
 	if enf := p.enforcer.Load(); isAI && enf != nil {
 		if v := enf.EvaluateProvider(host, provider, model, r.URL.Path); v != nil {
-			p.stats.Blocked.Add(1)
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("X-WCF-Blocked", "true")
-			w.WriteHeader(403)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": v.Reason, "rule": v.Rule, "type": "policy_block",
-			})
-			p.reqLog.Add(RequestEntry{
-				Timestamp: time.Now(), Host: host, Method: r.Method,
-				Path: r.URL.Path, Action: "blocked", Provider: provider,
-				Model: model, StatusCode: 403, Verdict: "block", Detection: v.Label,
-				MatchedRules: []string{v.Rule},
-			})
-			return
+			if !v.Blocked {
+				recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
+			} else {
+				p.stats.Blocked.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("X-WCF-Blocked", "true")
+				w.WriteHeader(403)
+				json.NewEncoder(w).Encode(map[string]string{
+					"error": v.Reason, "rule": v.Rule, "type": "policy_block",
+				})
+				entry := RequestEntry{
+					Timestamp: time.Now(), Host: host, Method: r.Method,
+					Path: r.URL.Path, Action: "blocked", Provider: provider,
+					Model: model, StatusCode: 403, Verdict: "block", Detection: v.Label,
+					MatchedRules: []string{v.Rule}, RequestID: uuid.NewString(),
+				}
+				p.reqLog.Add(entry)
+				p.reportUsageAsync(entry)
+				return
+			}
 		}
 		if v := enf.EvaluateContent(reqBodyFull); v != nil {
-			p.stats.Blocked.Add(1)
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("X-WCF-Blocked", "true")
-			w.WriteHeader(403)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": v.Reason, "rule": v.Rule, "type": "content_block",
-			})
-			p.reqLog.Add(RequestEntry{
-				Timestamp: time.Now(), Host: host, Method: r.Method,
-				Path: r.URL.Path, Action: "blocked", Provider: provider,
-				Model: model, StatusCode: 403, Verdict: "block",
-				Detection: v.Label + " (" + v.Redact + ")", MatchedRules: []string{v.Rule},
-			})
-			return
+			if !v.Blocked {
+				recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
+			} else {
+				p.stats.Blocked.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("X-WCF-Blocked", "true")
+				w.WriteHeader(403)
+				json.NewEncoder(w).Encode(map[string]string{
+					"error": v.Reason, "rule": v.Rule, "type": "content_block",
+				})
+				entry := RequestEntry{
+					Timestamp: time.Now(), Host: host, Method: r.Method,
+					Path: r.URL.Path, Action: "blocked", Provider: provider,
+					Model: model, StatusCode: 403, Verdict: "block",
+					Detection: v.Label + " (" + v.Redact + ")", MatchedRules: []string{v.Rule}, RequestID: uuid.NewString(),
+					UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+				}
+				p.reqLog.Add(entry)
+				p.reportUsageAsync(entry)
+				return
+			}
 		}
 	}
 
@@ -958,10 +1035,16 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		if isAI {
 			p.providers.Track(host, true)
 		}
-		p.reqLog.Add(RequestEntry{
+		entry := RequestEntry{
 			Timestamp: time.Now(), Host: host, Method: r.Method,
-			Path: r.URL.Path, Action: "direct", Provider: provider,
-		})
+			Path: r.URL.Path, Action: "error", Provider: provider, Model: model,
+			StatusCode: http.StatusBadGateway, DurationMs: time.Since(start).Milliseconds(), RequestID: uuid.NewString(),
+			UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+		}
+		p.reqLog.Add(entry)
+		if isAI {
+			p.reportUsageAsync(entry)
+		}
 		http.Error(w, "upstream error: "+err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -976,12 +1059,16 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	if mr := resp.Header.Get("X-AIFW-Matched-Rules"); mr != "" {
 		matchedRules = strings.Split(mr, ",")
 	}
-	if verdict != "" {
-		resp.Header.Del("X-AIFW-Verdict")
-		resp.Header.Del("X-AIFW-Detection")
-		resp.Header.Del("X-AIFW-Matched-Rules")
-		resp.Header.Del("X-AIFW-Request-Id")
+	resp.Header.Del("X-AIFW-Verdict")
+	resp.Header.Del("X-AIFW-Detection")
+	resp.Header.Del("X-AIFW-Matched-Rules")
+	resp.Header.Del("X-AIFW-Request-Id")
+	if verdict == "" {
+		verdict = localVerdict
+		detection = localDetection
+		matchedRules = localMatchedRules
 	}
+	requestID = normalizedUsageRequestID(requestID)
 
 	// Capture response headers + body for AI requests.
 	var respHeaders map[string]string
@@ -993,10 +1080,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 
 	ct := resp.Header.Get("Content-Type")
 	isSSE := strings.HasPrefix(ct, "text/event-stream")
-	var respCapture bytes.Buffer
+	respCapture := newCaptureWriter(maxBodyCapture)
 	var bodyReader io.Reader = resp.Body
 	if isAI {
-		bodyReader = io.TeeReader(resp.Body, &limitWriter{w: &respCapture, n: maxBodyCapture})
+		bodyReader = io.TeeReader(resp.Body, respCapture)
 	}
 
 	for k, vs := range resp.Header {
@@ -1012,10 +1099,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	var respBodyStr string
 	var respBodySize int64
 	var respBodyRaw []byte // decompressed body with SSE framing intact (for token usage)
-	compressedSize := int64(respCapture.Len())
+	compressedSize := respCapture.Total()
 	if isAI {
 		respBodyRaw = decompressBody(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
-		respBodySize = int64(len(respBodyRaw))
+		respBodySize = compressedSize
 		if isSSE {
 			respBodyStr = reassembleSSE(respBodyRaw)
 		} else {
@@ -1043,7 +1130,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	inputTok, outputTok, totalTok := extractTokenUsage(respBodyRaw)
 
 	action := "direct"
-	p.reqLog.Add(RequestEntry{
+	entry := RequestEntry{
 		Timestamp:       time.Now(),
 		Host:            host,
 		Method:          r.Method,
@@ -1079,14 +1166,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		ReqBodySize:     reqBodySize,
 		RespHeaderSize:  respHdrSize,
 		RespBodySize:    respBodySize,
-	})
+	}
+	p.reqLog.Add(entry)
 	if isAI {
-		p.reportUsageAsync(RequestEntry{
-			Host: host, Provider: provider, Model: model, Path: r.URL.Path,
-			StatusCode: resp.StatusCode, DurationMs: durationMs,
-			InputTokens: inputTok, OutputTokens: outputTok, TotalTokens: totalTok,
-			UserPrompt: userPrompt, AIResponse: aiResponse, Streaming: isSSE,
-		})
+		p.reportUsageAsync(entry)
 	}
 }
 
@@ -1118,43 +1201,99 @@ func hostOnly(addr string) string {
 	return h
 }
 
-// portOf extracts the port from a host:port, returning def if none.
-func portOf(addr, def string) string {
-	_, p, err := net.SplitHostPort(addr)
-	if err != nil || p == "" {
-		return def
-	}
-	return p
-}
-
 // readCloser wraps a Reader with a separate Closer.
 type readCloser struct {
 	io.Reader
 	io.Closer
 }
 
-// limitWriter writes up to n bytes, silently discarding the rest.
-type limitWriter struct {
-	w io.Writer
-	n int
+// captureWriter retains a bounded prefix while counting every byte written.
+// Reporting the full write length keeps the tee transparent to the relay.
+type captureWriter struct {
+	buf   bytes.Buffer
+	limit int
+	total int64
 }
 
-func (lw *limitWriter) Write(p []byte) (int, error) {
-	total := len(p)
-	if lw.n <= 0 {
-		return total, nil // discard
+func newCaptureWriter(limit int) *captureWriter {
+	if limit < 0 {
+		limit = 0
 	}
-	if len(p) > lw.n {
-		p = p[:lw.n]
+	return &captureWriter{limit: limit}
+}
+
+func (cw *captureWriter) Write(p []byte) (int, error) {
+	written := len(p)
+	cw.total += int64(written)
+	if remaining := cw.limit - cw.buf.Len(); remaining > 0 {
+		if len(p) > remaining {
+			p = p[:remaining]
+		}
+		_, _ = cw.buf.Write(p)
 	}
-	n, err := lw.w.Write(p)
-	lw.n -= n
+	return written, nil
+}
+
+func (cw *captureWriter) Bytes() []byte { return cw.buf.Bytes() }
+func (cw *captureWriter) Total() int64  { return cw.total }
+
+// readInspectedRequestBody bounds both known-length and chunked request bodies.
+func readInspectedRequestBody(body io.ReadCloser, contentLength int64) ([]byte, error) {
+	defer body.Close()
+	if contentLength > maxInspectedRequestBody {
+		return nil, errRequestBodyTooLarge
+	}
+
+	data, err := io.ReadAll(io.LimitReader(body, maxInspectedRequestBody+1))
 	if err != nil {
-		return n, err
+		return nil, err
 	}
-	// Report the full input length: overflow is intentionally discarded, and
-	// io.Writer requires n == len(p) on success (else callers see ErrShortWrite).
-	return total, nil
+	if int64(len(data)) > maxInspectedRequestBody {
+		return nil, errRequestBodyTooLarge
+	}
+	return data, nil
+}
+
+func capturedBodyString(body []byte) string {
+	if len(body) > maxBodyCapture {
+		body = body[:maxBodyCapture]
+	}
+	return string(body)
+}
+
+// writeCapturedHTTPResponse relays the entire response while retaining only a
+// bounded capture. Unknown-length bodies are explicitly chunked so the client
+// can distinguish the body boundary without waiting for the connection close.
+func writeCapturedHTTPResponse(dst io.Writer, resp *http.Response, capture *captureWriter) error {
+	body := resp.Body
+	resp.Body = readCloser{
+		Reader: io.TeeReader(body, capture),
+		Closer: body,
+	}
+	if resp.ContentLength < 0 && responseBodyAllowedForRelay(resp) {
+		resp.TransferEncoding = []string{"chunked"}
+		resp.Close = false
+		resp.Header.Del("Content-Length")
+	}
+	return resp.Write(dst)
+}
+
+func responseBodyAllowedForRelay(resp *http.Response) bool {
+	if resp.Request != nil && resp.Request.Method == http.MethodHead {
+		return false
+	}
+	return resp.StatusCode >= 200 && resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusNotModified
+}
+
+func writeMITMError(dst io.Writer, status int, message string) {
+	body, _ := json.Marshal(map[string]string{"error": message})
+	statusText := http.StatusText(status)
+	if statusText == "" {
+		statusText = "Error"
+	}
+	_, _ = fmt.Fprintf(dst,
+		"HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
+		status, statusText, len(body), body)
 }
 
 // extractModel pulls the "model" field from a JSON request body.

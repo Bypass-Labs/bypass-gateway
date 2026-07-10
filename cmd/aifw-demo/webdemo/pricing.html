@@ -142,7 +142,7 @@
       <button class="lang-opt" data-lang="ru">RU</button>
     </div>
     <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
-    <a class="btn btn-sm primary" href="/login" data-i18n="nav.getstarted">Get started</a>
+    <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
   </div>
 </nav>
 </div>
@@ -151,8 +151,8 @@
   <!-- Hero -->
   <section class="hero">
     <div class="container">
-      <h1 data-i18n="pricing.title">Simple, <em>transparent</em> pricing</h1>
-      <p class="hero-sub" data-i18n="pricing.sub">Start free with the gateway. Scale to enterprise with dedicated support, SLAs, and custom policies.</p>
+      <h1 data-i18n="pricing.title">Evaluation and <em>deployment options</em></h1>
+      <p class="hero-sub" data-i18n="pricing.sub">The options below describe packaging, not a binding commercial offer. Production scope, support, and service levels are agreed per engagement.</p>
     </div>
   </section>
 
@@ -161,31 +161,31 @@
     <div class="container">
       <div class="card-grid card-grid--3">
         <div class="card">
-          <h3 data-i18n="pricing.free.t">Community</h3>
+          <h3 data-i18n="pricing.free.t">Evaluation</h3>
           <div class="price" data-i18n="pricing.free.price">$0</div>
-          <p class="price-sub" data-i18n="pricing.free.period">Free forever</p>
-          <p data-i18n="pricing.free.desc">For individuals and small teams evaluating AI security. Full gateway with local audit.</p>
+          <p class="price-sub" data-i18n="pricing.free.period">Local evaluation</p>
+          <p data-i18n="pricing.free.desc">For validating the scripted demo and early-access client builds in a non-production environment.</p>
           <ul class="feature-list">
             <li data-i18n="pricing.free.f1">Self-hosted gateway</li>
             <li data-i18n="pricing.free.f2">49 detection rules</li>
             <li data-i18n="pricing.free.f3">Local audit trail</li>
             <li data-i18n="pricing.free.f4">Browser sensor + endpoint client</li>
-            <li data-i18n="pricing.free.f5">Community support</li>
+            <li data-i18n="pricing.free.f5">Best-effort evaluation support</li>
           </ul>
-          <a class="btn" href="/login" data-i18n="pricing.free.btn">Get started</a>
+          <a class="btn" href="/get-started" data-i18n="pricing.free.btn">Open setup guide</a>
         </div>
         <div class="card featured">
-          <h3 data-i18n="pricing.team.t">Team</h3>
+          <h3 data-i18n="pricing.team.t">Pilot</h3>
           <div class="price" data-i18n="pricing.team.price">Contact us</div>
-          <p class="price-sub" data-i18n="pricing.team.period">Per-seat pricing</p>
+          <p class="price-sub" data-i18n="pricing.team.period">Scoped engagement</p>
           <p data-i18n="pricing.team.desc">For organizations that need centralized policies, RBAC, and compliance reporting across their AI workloads.</p>
           <ul class="feature-list">
-            <li data-i18n="pricing.team.f1">Everything in Community</li>
+            <li data-i18n="pricing.team.f1">Evaluation plus deployment scoping</li>
             <li data-i18n="pricing.team.f2">Centralized gateway with RBAC</li>
             <li data-i18n="pricing.team.f3">Hash-chained audit trail</li>
-            <li data-i18n="pricing.team.f4">SSO (Okta, Entra ID, Google)</li>
-            <li data-i18n="pricing.team.f5">Compliance: SOC 2, HIPAA, GDPR</li>
-            <li data-i18n="pricing.team.f6">Email support with 24h SLA</li>
+            <li data-i18n="pricing.team.f4">OIDC / Entra ID integration; live IdP validation required</li>
+            <li data-i18n="pricing.team.f5">Evidence mappings for selected frameworks</li>
+            <li data-i18n="pricing.team.f6">Support terms agreed for the pilot</li>
           </ul>
           <a class="btn primary" href="/get-started" data-i18n="pricing.team.btn">Contact sales</a>
         </div>
@@ -193,14 +193,14 @@
           <h3 data-i18n="pricing.ent.t">Enterprise</h3>
           <div class="price" data-i18n="pricing.ent.price">Custom</div>
           <p class="price-sub" data-i18n="pricing.ent.period">Annual contract</p>
-          <p data-i18n="pricing.ent.desc">For regulated industries requiring air-gap deployment, custom detection rules, and dedicated BYOM infrastructure.</p>
+          <p data-i18n="pricing.ent.desc">For organizations that need a reviewed self-hosted architecture, custom policy configuration, and contractual operating terms.</p>
           <ul class="feature-list">
             <li data-i18n="pricing.ent.f1">Everything in Team</li>
-            <li data-i18n="pricing.ent.f2">Air-gap / on-prem deployment</li>
-            <li data-i18n="pricing.ent.f3">Custom detection rules</li>
-            <li data-i18n="pricing.ent.f4">BYOM pipeline (model distillation)</li>
-            <li data-i18n="pricing.ent.f5">Dedicated support engineer</li>
-            <li data-i18n="pricing.ent.f6">BAA and custom DPA available</li>
+            <li data-i18n="pricing.ent.f2">Self-hosted architecture review</li>
+            <li data-i18n="pricing.ent.f3">Custom policy and catalog configuration</li>
+            <li data-i18n="pricing.ent.f4">Optional BYOM design study; no bundled training runtime</li>
+            <li data-i18n="pricing.ent.f5">Support model defined by contract</li>
+            <li data-i18n="pricing.ent.f6">DPA / BAA requirements reviewed separately</li>
           </ul>
           <a class="btn" href="/get-started" data-i18n="pricing.ent.btn">Contact sales</a>
         </div>
@@ -212,9 +212,9 @@
   <section class="section section--band cta-section">
     <div class="container">
       <h2 data-i18n="pricing.cta.h">Not sure which plan?</h2>
-      <p class="lede" data-i18n="pricing.cta.p">Start with the free Community tier. Upgrade anytime as your team grows.</p>
+      <p class="lede" data-i18n="pricing.cta.p">Start with the local evaluation, then contact us to scope a production pilot.</p>
       <div class="cta-btns">
-        <a class="btn primary" href="/login" data-i18n="pricing.cta.btn">Get started free</a>
+        <a class="btn primary" href="/get-started" data-i18n="pricing.cta.btn">Open setup guide</a>
         <a class="btn" href="/demo" data-i18n="pricing.cta.demo">View demo &rarr;</a>
       </div>
     </div>
@@ -254,50 +254,50 @@ var i18n = {
     'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
     'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
     'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
-    'pricing.title': 'Simple, <em>transparent</em> pricing',
-    'pricing.sub': 'Start free with the gateway. Scale to enterprise with dedicated support, SLAs, and custom policies.',
-    'pricing.free.t': 'Community', 'pricing.free.price': '$0', 'pricing.free.period': 'Free forever',
-    'pricing.free.desc': 'For individuals and small teams evaluating AI security. Full gateway with local audit.',
+    'pricing.title': 'Evaluation and <em>deployment options</em>',
+    'pricing.sub': 'The options below describe packaging, not a binding commercial offer. Production scope, support, and service levels are agreed per engagement.',
+    'pricing.free.t': 'Evaluation', 'pricing.free.price': '$0', 'pricing.free.period': 'Local evaluation',
+    'pricing.free.desc': 'For validating the scripted demo and early-access client builds in a non-production environment.',
     'pricing.free.f1': 'Self-hosted gateway', 'pricing.free.f2': '49 detection rules', 'pricing.free.f3': 'Local audit trail',
-    'pricing.free.f4': 'Browser sensor + endpoint client', 'pricing.free.f5': 'Community support',
-    'pricing.free.btn': 'Get started',
-    'pricing.team.t': 'Team', 'pricing.team.price': 'Contact us', 'pricing.team.period': 'Per-seat pricing',
+    'pricing.free.f4': 'Browser sensor + endpoint client', 'pricing.free.f5': 'Best-effort evaluation support',
+    'pricing.free.btn': 'Open setup guide',
+    'pricing.team.t': 'Pilot', 'pricing.team.price': 'Contact us', 'pricing.team.period': 'Scoped engagement',
     'pricing.team.desc': 'For organizations that need centralized policies, RBAC, and compliance reporting across their AI workloads.',
-    'pricing.team.f1': 'Everything in Community', 'pricing.team.f2': 'Centralized gateway with RBAC', 'pricing.team.f3': 'Hash-chained audit trail',
-    'pricing.team.f4': 'SSO (Okta, Entra ID, Google)', 'pricing.team.f5': 'Compliance: SOC 2, HIPAA, GDPR', 'pricing.team.f6': 'Email support with 24h SLA',
+    'pricing.team.f1': 'Evaluation plus deployment scoping', 'pricing.team.f2': 'Centralized gateway with RBAC', 'pricing.team.f3': 'Hash-chained audit trail',
+    'pricing.team.f4': 'OIDC / Entra ID integration; live IdP validation required', 'pricing.team.f5': 'Evidence mappings for selected frameworks', 'pricing.team.f6': 'Support terms agreed for the pilot',
     'pricing.team.btn': 'Contact sales',
     'pricing.ent.t': 'Enterprise', 'pricing.ent.price': 'Custom', 'pricing.ent.period': 'Annual contract',
-    'pricing.ent.desc': 'For regulated industries requiring air-gap deployment, custom detection rules, and dedicated BYOM infrastructure.',
-    'pricing.ent.f1': 'Everything in Team', 'pricing.ent.f2': 'Air-gap / on-prem deployment', 'pricing.ent.f3': 'Custom detection rules',
-    'pricing.ent.f4': 'BYOM pipeline (model distillation)', 'pricing.ent.f5': 'Dedicated support engineer', 'pricing.ent.f6': 'BAA and custom DPA available',
+    'pricing.ent.desc': 'For organizations that need a reviewed self-hosted architecture, custom policy configuration, and contractual operating terms.',
+    'pricing.ent.f1': 'Everything in Pilot', 'pricing.ent.f2': 'Self-hosted architecture review', 'pricing.ent.f3': 'Custom policy and catalog configuration',
+    'pricing.ent.f4': 'Optional BYOM design study; no bundled training runtime', 'pricing.ent.f5': 'Support model defined by contract', 'pricing.ent.f6': 'DPA / BAA requirements reviewed separately',
     'pricing.ent.btn': 'Contact sales',
-    'pricing.cta.h': 'Not sure which plan?', 'pricing.cta.p': 'Start with the free Community tier. Upgrade anytime as your team grows.',
-    'pricing.cta.btn': 'Get started free', 'pricing.cta.demo': 'View demo &rarr;',
+    'pricing.cta.h': 'Not sure which option?', 'pricing.cta.p': 'Start with the local evaluation, then contact us to scope a production pilot.',
+    'pricing.cta.btn': 'Open setup guide', 'pricing.cta.demo': 'View demo &rarr;',
   },
   ru: {
     'nav.platform': 'Платформа', 'nav.security': 'Безопасность', 'nav.signin': 'Войти', 'nav.viewdemo': 'Демо', 'nav.getstarted': 'Начать',
     'foot.tagline': 'ИИ-безопасность для рабочих инструментов, клиентского ИИ и агентов.',
     'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
     'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
-    'pricing.title': 'Простое и <em>прозрачное</em> ценообразование',
-    'pricing.sub': 'Начните бесплатно со шлюзом. Масштабируйтесь до корпоративного уровня с выделенной поддержкой, SLA и индивидуальными политиками.',
-    'pricing.free.t': 'Community', 'pricing.free.price': '$0', 'pricing.free.period': 'Бесплатно навсегда',
-    'pricing.free.desc': 'Для индивидуальных пользователей и небольших команд. Полный шлюз с локальным аудитом.',
+    'pricing.title': 'Оценка и <em>варианты развёртывания</em>',
+    'pricing.sub': 'Ниже описаны варианты комплектации, а не обязательная коммерческая оферта. Производственный объём, поддержка и SLA согласуются отдельно.',
+    'pricing.free.t': 'Оценка', 'pricing.free.price': '$0', 'pricing.free.period': 'Локальная оценка',
+    'pricing.free.desc': 'Для проверки сценарного демо и сборок раннего доступа в непроизводственной среде.',
     'pricing.free.f1': 'Шлюз на вашей инфраструктуре', 'pricing.free.f2': '49 правил детекции', 'pricing.free.f3': 'Локальный журнал аудита',
-    'pricing.free.f4': 'Браузерное расширение + клиент устройства', 'pricing.free.f5': 'Поддержка сообщества',
-    'pricing.free.btn': 'Начать',
-    'pricing.team.t': 'Team', 'pricing.team.price': 'Свяжитесь с нами', 'pricing.team.period': 'Цена за пользователя',
+    'pricing.free.f4': 'Браузерное расширение + клиент устройства', 'pricing.free.f5': 'Поддержка оценки по возможности',
+    'pricing.free.btn': 'Открыть руководство',
+    'pricing.team.t': 'Пилот', 'pricing.team.price': 'Свяжитесь с нами', 'pricing.team.period': 'Согласованный объём',
     'pricing.team.desc': 'Для организаций с централизованными политиками, RBAC и комплаенс-отчётностью.',
-    'pricing.team.f1': 'Всё из Community', 'pricing.team.f2': 'Централизованный шлюз с RBAC', 'pricing.team.f3': 'Хеш-цепочка аудита',
-    'pricing.team.f4': 'SSO (Okta, Entra ID, Google)', 'pricing.team.f5': 'Комплаенс: SOC 2, HIPAA, GDPR', 'pricing.team.f6': 'Email-поддержка с SLA 24ч',
+    'pricing.team.f1': 'Оценка и проектирование развёртывания', 'pricing.team.f2': 'Централизованный шлюз с RBAC', 'pricing.team.f3': 'Хеш-цепочка аудита',
+    'pricing.team.f4': 'OIDC / Entra ID; требуется проверка с реальным IdP', 'pricing.team.f5': 'Сопоставления выбранных стандартов', 'pricing.team.f6': 'Условия поддержки согласуются для пилота',
     'pricing.team.btn': 'Связаться с отделом продаж',
     'pricing.ent.t': 'Enterprise', 'pricing.ent.price': 'Индивидуально', 'pricing.ent.period': 'Годовой контракт',
-    'pricing.ent.desc': 'Для регулируемых отраслей: air-gap развёртывание, кастомные правила детекции, выделенная BYOM-инфраструктура.',
-    'pricing.ent.f1': 'Всё из Team', 'pricing.ent.f2': 'Air-gap / on-prem развёртывание', 'pricing.ent.f3': 'Кастомные правила детекции',
-    'pricing.ent.f4': 'BYOM-пайплайн (дистилляция моделей)', 'pricing.ent.f5': 'Выделенный инженер поддержки', 'pricing.ent.f6': 'BAA и индивидуальный DPA',
+    'pricing.ent.desc': 'Для организаций, которым нужна проверенная self-hosted архитектура, индивидуальная настройка политик и договорные условия эксплуатации.',
+    'pricing.ent.f1': 'Всё из пилота', 'pricing.ent.f2': 'Архитектурная проверка self-hosted', 'pricing.ent.f3': 'Настройка политик и каталога',
+    'pricing.ent.f4': 'Отдельное BYOM-исследование; обучение не входит', 'pricing.ent.f5': 'Модель поддержки определяется договором', 'pricing.ent.f6': 'Требования DPA / BAA рассматриваются отдельно',
     'pricing.ent.btn': 'Связаться с отделом продаж',
-    'pricing.cta.h': 'Не уверены в выборе?', 'pricing.cta.p': 'Начните с бесплатного Community. Обновляйтесь по мере роста команды.',
-    'pricing.cta.btn': 'Начать бесплатно', 'pricing.cta.demo': 'Демо &rarr;',
+    'pricing.cta.h': 'Не уверены в выборе?', 'pricing.cta.p': 'Начните с локальной оценки, затем согласуйте производственный пилот.',
+    'pricing.cta.btn': 'Открыть руководство', 'pricing.cta.demo': 'Демо &rarr;',
   }
 };
 

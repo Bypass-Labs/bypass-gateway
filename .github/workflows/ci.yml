@@ -7,23 +7,55 @@ on:
   pull_request:
     branches: [main, develop]
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
 
+      - name: Current-tree secret scan
+        run: ./scripts/scan-release-secrets.sh
+
       - name: Format check
         run: |
-          out="$(gofmt -l $(find . -type f -name '*.go' -not -path './vendor/*'))"
+          out="$(git ls-files -z '*.go' | xargs -0 -r gofmt -l)"
           if [ -n "$out" ]; then echo "gofmt issues:"; echo "$out"; exit 1; fi
+          go mod tidy -diff
+
+      - name: Architecture and security lints
+        run: |
+          ./scripts/lint-identity.sh
+          ./scripts/lint-catalog-leaf.sh
+          ./scripts/lint-detection.sh
+          ./scripts/lint-detection-fixture.sh
+          ./scripts/lint-proxy.sh
+          ./scripts/lint-store.sh
+
+      - name: Legacy UI isolation
+        run: |
+          if go list -deps ./cmd/aifw ./cmd/aifw-demo | grep -Eq '^github.com/aifw/aifw/web/(dashboard|setup)$'; then
+            echo "legacy web/dashboard or web/setup package entered a runtime binary" >&2
+            exit 1
+          fi
 
       - name: Vet
         run: go vet ./...
+
+      - name: Static analysis
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...
+
+      - name: Go vulnerability scan
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
 
       - name: Test
         run: go test -short -count=1 -race ./...
@@ -43,11 +75,50 @@ jobs:
       - name: Build check — wcf-client (Linux arm64)
         run: GOOS=linux GOARCH=arm64 go build -trimpath ./cmd/wcf-client
 
+  webdemo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Presentation browser tests
+        env:
+          PLAYWRIGHT_START_SERVER: '1'
+          DEMO_URL: http://127.0.0.1:48082
+          DEMO_ADMIN_EMAIL: presentation@example.test
+          DEMO_ADMIN_PASSWORD: Presentation-Test-Only-2026!
+        run: npm run test:e2e:release
+
   extension:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '20'
           cache: 'npm'
@@ -56,6 +127,14 @@ jobs:
       - name: Install dependencies
         working-directory: extension
         run: npm ci
+
+      - name: Dependency audit
+        working-directory: extension
+        run: npm audit --audit-level=high
+
+      - name: Unit tests
+        working-directory: extension
+        run: npm test
 
       - name: Typecheck
         working-directory: extension

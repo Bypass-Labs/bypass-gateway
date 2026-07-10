@@ -1,7 +1,22 @@
 # Synthetic loan portfolio for the Meridian Regional Bank demo.
-# 50 representative loans; seed.go generates 150 more programmatically.
+# 51 representative loans; seed.go generates 750 more programmatically.
 loans:
   # --- Commercial loans (15) ---
+  # Presentation fixture referenced by the scenario catalog.
+  - id: "LOAN-3001"
+    borrower_id: "CUST-00042"
+    type: "commercial"
+    original_amount: 1250000
+    current_balance: 0
+    rate: 6.25
+    term_months: 120
+    status: "pending_approval"
+    risk_grade: "B+"
+    officer: "richard-abrams"
+    collateral: "Commercial real estate — 3340 Peachtree Rd NE"
+    next_payment: ""
+    covenant_status: "compliant"
+
   - id: "LOAN-C-0001"
     borrower_id: "CUST-00042"
     type: "commercial"

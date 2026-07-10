@@ -1,15 +1,18 @@
 name: Deploy demo
 
 # Rebuilds and restarts the public Meridian demo on the demo server whenever
-# main moves. Runs on the self-hosted runner installed on that box; the job
-# operates on the canonical checkout at /home/walter/walter/ai-firewall.
+# CI succeeds for a main commit. Runs on the self-hosted runner installed on
+# that box; the job operates on the canonical checkout at
+# /home/walter/walter/ai-firewall.
 #
 # Private repo only — a self-hosted runner must never be exposed to fork PRs.
-# This workflow triggers solely on push to main (and manual dispatch).
+# Manual dispatch is allowed only from main and runs the same checks first.
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
     branches: [main]
+    types: [completed]
   workflow_dispatch:
 
 # Never run two deploys at once; let an in-flight deploy finish.
@@ -18,8 +21,101 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test_gate:
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      target_sha: ${{ steps.target.outputs.sha }}
+    steps:
+      - name: Select tested revision
+        id: target
+        env:
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          DISPATCH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
+            sha="$WORKFLOW_RUN_SHA"
+          else
+            sha="$DISPATCH_SHA"
+          fi
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "ERROR: invalid deployment revision: $sha" >&2
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # A workflow_run is already gated by every CI job. Manual dispatches
+      # execute the same canonical checks before touching the demo runner.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            extension/package-lock.json
+
+      - name: Verify manual deployment
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          out="$(git ls-files -z '*.go' | xargs -0 -r gofmt -l)"
+          if [ -n "$out" ]; then echo "gofmt issues:"; echo "$out"; exit 1; fi
+          go mod tidy -diff
+          ./scripts/scan-release-secrets.sh
+          ./scripts/lint-identity.sh
+          ./scripts/lint-catalog-leaf.sh
+          ./scripts/lint-detection.sh
+          ./scripts/lint-detection-fixture.sh
+          ./scripts/lint-proxy.sh
+          ./scripts/lint-store.sh
+          if go list -deps ./cmd/aifw ./cmd/aifw-demo | grep -Eq '^github.com/aifw/aifw/web/(dashboard|setup)$'; then
+            echo "legacy UI package entered a runtime binary" >&2
+            exit 1
+          fi
+          go vet ./...
+          go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
+          go test -short -count=1 -race ./...
+          npm ci
+          npm audit --audit-level=high
+          npm run test:unit
+          npx playwright install --with-deps chromium
+          PLAYWRIGHT_START_SERVER=1 \
+          DEMO_URL=http://127.0.0.1:48082 \
+          DEMO_ADMIN_EMAIL=presentation@example.test \
+          DEMO_ADMIN_PASSWORD='Presentation-Test-Only-2026!' \
+            npm run test:e2e:release
+          npm --prefix extension ci
+          npm --prefix extension audit --audit-level=high
+          npm --prefix extension test
+          npm --prefix extension run typecheck
+          npm --prefix extension run build
+
   deploy:
+    needs: test_gate
     runs-on: [self-hosted, demo]
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -28,17 +124,29 @@ jobs:
           # Ephemeral, per-job token; the runner's own environment has no git
           # credentials for this private repo, so authenticate the fetch with it.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_SHA: ${{ needs.test_gate.outputs.target_sha }}
         run: |
           set -euo pipefail
           cd /home/walter/walter/ai-firewall
+          if ! git diff --quiet || ! git diff --cached --quiet; then
+            echo "ERROR: refusing to overwrite tracked changes in the deployment checkout" >&2
+            exit 1
+          fi
           # Credential helper reads the token from the env (kept out of argv and
           # out of the persistent .git/config).
           git -c credential.helper='!f() { echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f' \
             fetch --prune origin "+refs/heads/main:refs/remotes/origin/main"
-          git reset --hard origin/main
+          if ! git merge-base --is-ancestor "$TARGET_SHA" refs/remotes/origin/main; then
+            echo "ERROR: tested revision $TARGET_SHA is no longer on origin/main" >&2
+            exit 1
+          fi
+          git reset --hard "$TARGET_SHA"
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
 
       - name: Write .env.demo from secret
         env:
+          # Database-backed deployments must include exactly one stable
+          # AIFW_DEMO_AUDIT_HMAC_KEY or AIFW_DEMO_AUDIT_HMAC_KEY_FILE entry.
           ENV_DEMO: ${{ secrets.ENV_DEMO }}
         run: |
           set -euo pipefail

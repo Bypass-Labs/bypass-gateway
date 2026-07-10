@@ -1,0 +1,32 @@
+title = "AI Firewall secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Documented local-only placeholder bearer tokens"
+condition = "AND"
+targetRules = ["curl-auth-header"]
+paths = [
+  '''^README\.md$''',
+  '''^cmd/aifw-demo/webdemo/get-started\.html$''',
+]
+regexTarget = "match"
+regexes = [
+  '''Authorization:\s*Bearer\s+(smoke-secret|your-api-key)''',
+]
+
+[[allowlists]]
+description = "Synthetic DLP examples that must resemble credentials"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^cmd/aifw-demo/webdemo/app\.html$''',
+  '''^cmd/wcf-client/audit_round2_test\.go$''',
+]
+regexTarget = "line"
+regexes = [
+  '''whsec_live_51KxyZ\.\.\.''',
+  '''sk-ant-api03-AbCd0123456789AbCd0123456789xyz''',
+  '''sk-AbCd0123456789AbCd0123456789''',
+]

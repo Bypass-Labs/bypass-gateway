@@ -4,11 +4,13 @@
 import { t } from './i18n.js';
 
 const DRAWER_ROUTES = {
-  dashboard: { url: '/dashboard',   titleKey: 'drawer_title_dashboard' },
-  admin:     { url: '/admin',       titleKey: 'drawer_title_admin' },
-  setup:     { url: '/setup',       titleKey: 'drawer_title_setup' },
-  employees: { url: null,           titleKey: 'drawer_title_employees' },
+  compliance: { url: '/app?view=compliance', titleKey: 'drawer_title_dashboard' },
+  employees:  { url: null,                   titleKey: 'drawer_title_employees' },
 };
+
+export function drawerRoute(name) {
+  return DRAWER_ROUTES[name] || null;
+}
 
 export function drawerTransition(state, event) {
   switch (event.type) {
@@ -39,6 +41,14 @@ export function embedURL(path) {
 export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) {
   let state = { status: 'closed' };
   let iframe = null;
+  let fallbackTimer = null;
+
+  function clearFallbackTimer() {
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+  }
 
   hostEl.innerHTML = `
     <div class="drawer-backdrop" data-act="close"></div>
@@ -61,14 +71,18 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
     panel.dataset.status = state.status;
     panel.setAttribute('aria-hidden', state.status === 'closed' ? 'true' : 'false');
     if (state.status === 'closed') {
+      clearFallbackTimer();
       bodyEl.innerHTML = ''; iframe = null;
     }
   }
 
   function open(name) {
-    state = drawerTransition(state, { type: 'open', name });
-    const route = DRAWER_ROUTES[name];
+    const route = drawerRoute(name);
     if (!route) return;
+    const nextState = drawerTransition(state, { type: 'open', name });
+    if (nextState === state) return;
+    state = nextState;
+    clearFallbackTimer();
     const title = t(route.titleKey);
     titleEl.textContent = title;
     linkEl.href = route.url || '#';
@@ -80,22 +94,28 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
       iframe.src = embedURL(route.url);
       iframe.title = title;
       iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
+      const activeIframe = iframe;
       // Fallback: if the iframe never sends a `ready` postMessage within
-      // 5s OR fires onerror, show an inline failure card linking to the
-      // standalone URL. (Spec error-handling row 1.)
-      const fallbackTimer = setTimeout(() => {
-        if (state.status === 'opening') {
+      // 5s, show an inline failure card. A same-origin 404 still fires the
+      // load event, so only the explicit readiness handshake cancels this.
+      fallbackTimer = setTimeout(() => {
+        fallbackTimer = null;
+        if (iframe === activeIframe && state.status === 'opening') {
+          iframe = null;
           bodyEl.innerHTML = `<div class="drawer-error">${t('drawer_load_fail', { title })} <a href="${route.url}" target="_blank" rel="noopener">${t('drawer_open_newtab')}</a></div>`;
           state = drawerTransition(state, { type: 'loaded' });
           applyState();
         }
       }, 5000);
-      iframe.addEventListener('load', () => clearTimeout(fallbackTimer));
-      iframe.addEventListener('error', () => {
-        clearTimeout(fallbackTimer);
+      activeIframe.addEventListener('error', () => {
+        if (iframe !== activeIframe) return;
+        clearFallbackTimer();
+        iframe = null;
         bodyEl.innerHTML = `<div class="drawer-error">${t('drawer_load_fail2', { title })} <a href="${route.url}" target="_blank" rel="noopener">${t('drawer_open_newtab2')}</a></div>`;
+        state = drawerTransition(state, { type: 'loaded' });
+        applyState();
       });
-      bodyEl.appendChild(iframe);
+      bodyEl.appendChild(activeIframe);
     } else {
       // Local (non-iframe) drawer: hand the body to the bootstrap's render
       // hook (e.g. the native employee console).
@@ -107,6 +127,7 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
   }
 
   function close() {
+    clearFallbackTimer();
     state = drawerTransition(state, { type: 'close' });
     applyState();
     setTimeout(() => {
@@ -126,8 +147,10 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
 
   window.addEventListener('message', (e) => {
     if (e.origin !== window.location.origin) return;
+    if (!iframe || e.source !== iframe.contentWindow) return;
     if (!e.data || typeof e.data !== 'object') return;
     if (e.data.type === 'ready' && state.status === 'opening') {
+      clearFallbackTimer();
       state = drawerTransition(state, { type: 'loaded' });
       applyState();
       // Forward current lens

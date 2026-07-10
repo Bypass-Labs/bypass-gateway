@@ -9,7 +9,6 @@ import (
 
 	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/catalog"
-	"github.com/aifw/aifw/internal/dashboard"
 	"github.com/aifw/aifw/internal/detection"
 	"github.com/aifw/aifw/internal/identity"
 	"github.com/aifw/aifw/internal/llmclient"
@@ -72,8 +71,6 @@ type ServerConfig struct {
 	// AuditWriter, when non-nil, receives audit records after each
 	// request completes. Nil when no database is configured.
 	AuditWriter *audit.Writer
-	// AuditFeed, when non-nil, broadcasts audit records to SSE clients.
-	AuditFeed *dashboard.Feed
 	// AuditSaltProvider supplies the per-tenant HMAC salt used to
 	// pseudonymize sensitive fields in audit records (see loadAuditSalt).
 	AuditSaltProvider AuditSaltProvider
@@ -101,6 +98,12 @@ func (c *ServerConfig) defaultsAndValidate() error {
 	}
 	if c.Detector == nil {
 		return fmt.Errorf("proxy: Detector required")
+	}
+	if c.Sanitizer == nil {
+		return fmt.Errorf("proxy: Sanitizer required")
+	}
+	if c.AuditWriter != nil && c.AuditSaltProvider == nil {
+		return fmt.Errorf("proxy: AuditSaltProvider required when AuditWriter is configured")
 	}
 	if c.Store == nil {
 		return fmt.Errorf("proxy: Store required")

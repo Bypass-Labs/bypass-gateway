@@ -1,5 +1,5 @@
 [Unit]
-Description=AI Firewall Demo (Acme Fintech)
+Description=AI Firewall Demo (Meridian Regional Bank)
 After=network.target
 
 [Service]
@@ -7,8 +7,12 @@ Type=simple
 WorkingDirectory=/home/walter/walter/ai-firewall
 ExecStart=/home/walter/walter/ai-firewall/bin/aifw-demo -addr 127.0.0.1:48081 -configs configs/demo
 EnvironmentFile=/home/walter/walter/ai-firewall/.env.demo
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
 Restart=on-failure
 RestartSec=3
+TimeoutStopSec=35
 
 [Install]
 WantedBy=default.target

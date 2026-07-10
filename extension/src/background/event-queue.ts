@@ -22,7 +22,7 @@ let flushInFlight: Promise<void> | null = null;
 export async function enqueueEvent(event: SensorEvent): Promise<void> {
   queueLock = queueLock.then(async () => {
     const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
-    event_queue.push(event);
+    event_queue.push({ ...event, id: event.id || crypto.randomUUID() });
     await chrome.storage.local.set({ [QUEUE_KEY]: event_queue });
     console.log('[wcf-sensor] event queued, queue size:', event_queue.length);
 
@@ -85,6 +85,7 @@ async function _doFlush(): Promise<void> {
       console.log('[wcf-sensor] flush: posting', batch.length, 'events to', url);
       const resp = await fetch(url, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,

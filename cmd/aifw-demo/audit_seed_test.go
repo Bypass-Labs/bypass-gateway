@@ -75,6 +75,71 @@ func TestSeedAuditData_ChainValid(t *testing.T) {
 	}
 }
 
+func TestValidateDemoAuditChainOrdersLinksWithoutRewriting(t *testing.T) {
+	records := chainedSeedRecords(t, 8)
+	scrambled := []audit.Record{
+		records[5], records[1], records[7], records[0],
+		records[3], records[6], records[2], records[4],
+	}
+
+	ordered, err := validateDemoAuditChain(scrambled)
+	if err != nil {
+		t.Fatalf("validateDemoAuditChain: %v", err)
+	}
+	for i := range records {
+		if ordered[i].ID != records[i].ID {
+			t.Fatalf("record %d: got %s, want %s", i, ordered[i].ID, records[i].ID)
+		}
+	}
+}
+
+func TestValidateDemoAuditChainRejectsContentTampering(t *testing.T) {
+	records := chainedSeedRecords(t, 8)
+	records[3].Role = "tampered-role"
+
+	if _, err := validateDemoAuditChain(records); err == nil {
+		t.Fatal("validateDemoAuditChain accepted a record whose hashed content changed")
+	}
+}
+
+func TestValidateDemoAuditChainRejectsMissingGenesis(t *testing.T) {
+	records := chainedSeedRecords(t, 8)[1:]
+
+	if _, err := validateDemoAuditChain(records); err == nil {
+		t.Fatal("validateDemoAuditChain accepted a chain with a missing genesis record")
+	}
+}
+
+func chainedSeedRecords(t *testing.T, count int) []audit.Record {
+	t.Helper()
+	employees := testEmployees()
+	entries, totalWeight := buildEmpEntries(employees)
+	records := generateDayRecords(
+		rand.New(rand.NewSource(42)),
+		time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC),
+		entries,
+		totalWeight,
+	)
+	sort.Slice(records, func(i, j int) bool {
+		if records[i].Ts.Equal(records[j].Ts) {
+			return records[i].ID < records[j].ID
+		}
+		return records[i].Ts.Before(records[j].Ts)
+	})
+	records = records[:count]
+	var previous []byte
+	for i := range records {
+		records[i].PrevHash = previous
+		hash, err := records[i].ComputeHash()
+		if err != nil {
+			t.Fatalf("ComputeHash record %d: %v", i, err)
+		}
+		records[i].ThisHash = hash
+		previous = hash
+	}
+	return records
+}
+
 func TestSeedAuditData_VerdictDistribution(t *testing.T) {
 	// Verify the approximate verdict distribution over a full day.
 	employees := testEmployees()

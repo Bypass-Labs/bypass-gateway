@@ -1,5 +1,12 @@
-import { test, expect, describe } from 'vitest';
-import { advanceBeat, scenarioForBeat } from '../scene-loop.js';
+import { test, expect, describe, vi } from 'vitest';
+import {
+  advanceBeat,
+  scenarioForBeat,
+  stagePresentation,
+  startSceneLoop,
+  unwrapScenarioResult,
+  verdictKind,
+} from '../scene-loop.js';
 
 const script = {
   beats: [
@@ -35,5 +42,83 @@ describe('scenarioForBeat', () => {
 
   test('falls back to base when lens override map is empty', () => {
     expect(scenarioForBeat(script, 1, 'compliance')).toBe('s2');
+  });
+});
+
+describe('unwrapScenarioResult', () => {
+  test('preserves gateway and replay provenance', () => {
+    const response = { verdict: 'allow' };
+    expect(unwrapScenarioResult({ response, source: 'replay' })).toEqual({ response, source: 'replay' });
+    expect(unwrapScenarioResult({ response, source: 'gateway' })).toEqual({ response, source: 'gateway' });
+  });
+
+  test('keeps compatibility with unwrapped runners', () => {
+    const response = { verdict: 'block' };
+    expect(unwrapScenarioResult(response)).toEqual({ response, source: 'gateway' });
+  });
+});
+
+describe('presentation classifiers', () => {
+  test('distinguishes restricted and observed responses from allow and block', () => {
+    expect(verdictKind({ verdict: 'allow' })).toBe('allow');
+    expect(verdictKind({ verdict: 'allow_restricted' })).toBe('restricted');
+    expect(verdictKind({ verdict: 'allow', observed: true })).toBe('observed');
+    expect(verdictKind({ verdict: 'would_block' })).toBe('observed');
+    expect(verdictKind({ verdict: 'block' })).toBe('block');
+  });
+
+  test('renders skipped and observed stages without success checkmarks', () => {
+    expect(stagePresentation('pass')).toEqual({ kind: 'pass', glyph: '✓' });
+    expect(stagePresentation('block')).toEqual({ kind: 'fail', glyph: '✕' });
+    expect(stagePresentation('skipped')).toEqual({ kind: 'skipped', glyph: '—' });
+    expect(stagePresentation('n/a')).toEqual({ kind: 'skipped', glyph: '—' });
+    expect(stagePresentation('observe')).toEqual({ kind: 'observed', glyph: '!' });
+    expect(stagePresentation('restricted')).toEqual({ kind: 'restricted', glyph: '!' });
+  });
+});
+
+describe('startSceneLoop recovery', () => {
+  test('aborts a timed-out scenario, pauses, and retries immediately on resume', async () => {
+    vi.useFakeTimers();
+    try {
+      let calls = 0;
+      let firstSignal;
+      const errors = [];
+      const responses = [];
+      const loop = startSceneLoop({
+        script,
+        getLens: () => 'overview',
+        getEmployees: () => [{ slug: 'employee-1' }],
+        getScenarios: () => [{ id: 's1', employee_slug: 'employee-1', prompt: 'hello' }],
+        scenarioTimeoutMs: 50,
+        runScenario: (_employee, _prompt, { signal }) => {
+          calls++;
+          if (calls > 1) return Promise.resolve({ verdict: 'allow' });
+          firstSignal = signal;
+          return new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+          });
+        },
+        callbacks: {
+          onError: error => errors.push(error),
+          onResponse: response => responses.push(response),
+        },
+      });
+
+      await vi.advanceTimersByTimeAsync(51);
+      expect(firstSignal.aborted).toBe(true);
+      expect(errors).toMatchObject([{ kind: 'run_timeout', timeoutMs: 50 }]);
+      expect(loop.getState()).toMatchObject({ paused: true, awaitingRetry: true, stopped: false });
+
+      loop.resume();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(calls).toBe(2);
+      expect(responses).toHaveLength(1);
+      expect(loop.getState()).toMatchObject({ paused: false, awaitingRetry: false, stopped: false });
+      loop.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

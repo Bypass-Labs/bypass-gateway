@@ -91,16 +91,17 @@ func InstallService(cfg *Config) error {
 	}
 	defer f.Close()
 
+	snap := cfg.Snapshot()
 	data := map[string]string{
 		"Label":      launchAgentLabel,
 		"Binary":     exePath,
 		"LogDir":     logDir,
-		"Mode":       cfg.Mode,
-		"GatewayURL": cfg.GatewayURL,
-		"TenantURL":  cfg.TenantURL,
-		"AppID":      cfg.AppID,
-		"Listen":     cfg.ProxyAddr,
-		"Dashboard":  cfg.DashboardAddr,
+		"Mode":       snap.Mode,
+		"GatewayURL": snap.GatewayURL,
+		"TenantURL":  snap.TenantURL,
+		"AppID":      snap.AppID,
+		"Listen":     snap.ProxyAddr,
+		"Dashboard":  snap.DashboardAddr,
 	}
 	if err := clientPlistTmpl.Execute(f, data); err != nil {
 		return fmt.Errorf("write plist: %w", err)

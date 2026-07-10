@@ -1,0 +1,186 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestFleetStore_SameDeviceIDIsIsolatedByTenant(t *testing.T) {
+	store := NewFleetStore()
+	now := time.Now()
+	store.RegisterDevice(&FleetDevice{
+		DeviceID: "shared-device", TenantID: "tenant-a", Hostname: "a-host",
+		EnrolledAt: now, LastSeenAt: now,
+	})
+	store.RegisterDevice(&FleetDevice{
+		DeviceID: "shared-device", TenantID: "tenant-b", Hostname: "b-host",
+		EnrolledAt: now, LastSeenAt: now,
+	})
+
+	if !store.SetDeviceRole("tenant-a", "shared-device", "analyst") {
+		t.Fatal("failed to set tenant-a role")
+	}
+	if got := store.GetDeviceRole("tenant-a", "shared-device"); got != "analyst" {
+		t.Fatalf("tenant-a role = %q", got)
+	}
+	if got := store.GetDeviceRole("tenant-b", "shared-device"); got != "" {
+		t.Fatalf("tenant-b inherited tenant-a role %q", got)
+	}
+
+	store.SetDeviceVersion("tenant-a", "shared-device", "1.2.3")
+	store.RecordUsage(UsageEvent{
+		DeviceID: "shared-device", TenantID: "tenant-b", Hostname: "b-new",
+		Timestamp: now.Add(time.Minute), InputTokens: 4, OutputTokens: 5,
+	})
+
+	a := store.Devices("tenant-a")
+	b := store.Devices("tenant-b")
+	if len(a) != 1 || len(b) != 1 {
+		t.Fatalf("device counts: tenant-a=%d tenant-b=%d", len(a), len(b))
+	}
+	if a[0].Hostname != "a-host" || a[0].Version != "1.2.3" || a[0].TotalRequests != 0 {
+		t.Fatalf("tenant-a device was mutated by tenant-b: %+v", a[0])
+	}
+	if b[0].Hostname != "b-new" || b[0].Version != "" || b[0].TotalRequests != 1 {
+		t.Fatalf("tenant-b device mismatch: %+v", b[0])
+	}
+}
+
+func TestFleetStore_RevokeDeviceIsTenantScopedAndDurable(t *testing.T) {
+	store := NewFleetStore()
+	now := time.Now()
+	for _, tenantID := range []string{"tenant-a", "tenant-b"} {
+		if err := store.RegisterDevice(&FleetDevice{
+			DeviceID: "shared-device", TenantID: tenantID, AppID: "app-" + tenantID,
+			Hostname: tenantID + "-host", EnrolledAt: now, LastSeenAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	revoked, err := store.RevokeDevice(context.Background(), "tenant-a", "shared-device")
+	if err != nil || !revoked {
+		t.Fatalf("revoke tenant-a device: revoked=%v err=%v", revoked, err)
+	}
+	if store.HasDevice("tenant-a", "shared-device") {
+		t.Fatal("revoked tenant-a device is still active")
+	}
+	if !store.HasDevice("tenant-b", "shared-device") {
+		t.Fatal("tenant-b device was revoked through tenant-a")
+	}
+	if got := store.Devices("tenant-a"); len(got) != 0 {
+		t.Fatalf("revoked device remains in active fleet: %+v", got)
+	}
+	if got := store.Devices("tenant-b"); len(got) != 1 {
+		t.Fatalf("tenant-b active devices = %d, want 1", len(got))
+	}
+
+	if err := store.RegisterDevice(&FleetDevice{
+		DeviceID: "shared-device", TenantID: "tenant-a", AppID: "app-tenant-a",
+		Hostname: "re-enrolled", EnrolledAt: now, LastSeenAt: now,
+	}); !errors.Is(err, errDeviceRevoked) {
+		t.Fatalf("re-enrollment error = %v, want %v", err, errDeviceRevoked)
+	}
+	store.RecordUsage(UsageEvent{
+		DeviceID: "shared-device", TenantID: "tenant-a", Hostname: "telemetry-revive",
+		Timestamp: now.Add(time.Minute), InputTokens: 1,
+	})
+	if store.HasDevice("tenant-a", "shared-device") {
+		t.Fatal("usage telemetry revived revoked device")
+	}
+	if events := store.RecentActivity("tenant-a", 10); len(events) != 0 {
+		t.Fatalf("revoked device telemetry was accepted: %+v", events)
+	}
+	if store.SetDeviceRole("tenant-a", "shared-device", "admin") {
+		t.Fatal("role assignment succeeded for revoked device")
+	}
+	if again, err := store.RevokeDevice(context.Background(), "tenant-a", "shared-device"); err != nil || again {
+		t.Fatalf("second revoke = %v, err=%v; want false, nil", again, err)
+	}
+}
+
+func TestAdminActivityReportsEntireProcessBufferAndRetentionBoundary(t *testing.T) {
+	store := NewFleetStore()
+	for i := 0; i < 600; i++ {
+		store.RecordUsage(UsageEvent{
+			DeviceID: "device-buffer", TenantID: "tenant-buffer",
+			Timestamp: time.Unix(int64(i+1), 0).UTC(), Provider: "provider",
+		})
+	}
+	server := &demoServer{rt: &demoRuntime{fleetStore: store}}
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/activity?tenant_id=tenant-buffer&limit=25", nil)
+	response := httptest.NewRecorder()
+	server.handleAdminActivity(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", response.Code, response.Body.String())
+	}
+	var body struct {
+		AllTotal     int    `json:"all_total"`
+		MatchedTotal int    `json:"matched_total"`
+		HistoryScope string `json:"history_scope"`
+		BufferLimit  int    `json:"buffer_limit"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.AllTotal != 600 || body.MatchedTotal != 600 {
+		t.Fatalf("activity totals = %d/%d, want 600/600", body.AllTotal, body.MatchedTotal)
+	}
+	if body.HistoryScope != "current_gateway_process" || body.BufferLimit != maxFleetEvents {
+		t.Fatalf("retention boundary = %q/%d", body.HistoryScope, body.BufferLimit)
+	}
+}
+
+func TestPGFleetErrorsAreNotPresentedAsEmptyOrMissingState(t *testing.T) {
+	db, err := sql.Open("pgx", "postgres://unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store := NewPGFleetStore(db)
+	ctx := context.Background()
+	if _, err := store.DevicesContext(ctx, "tenant-a"); err == nil {
+		t.Fatal("closed database was presented as an empty device list")
+	}
+	if _, err := store.HasDeviceContext(ctx, "tenant-a", "device-123"); err == nil {
+		t.Fatal("closed database was presented as a missing device")
+	}
+	if _, err := store.GetDeviceRoleContext(ctx, "tenant-a", "device-123"); err == nil {
+		t.Fatal("closed database was presented as an unassigned role")
+	}
+	if _, err := store.SetDeviceRoleContext(ctx, "tenant-a", "device-123", "engineering"); err == nil {
+		t.Fatal("closed database role mutation was presented as not found")
+	}
+
+	server := &demoServer{rt: &demoRuntime{
+		fleetStore: store,
+		roleMgr:    &roleManager{roles: defaultTenantRoles()},
+		logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}}
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/devices?tenant_id=tenant-a", nil)
+	response := httptest.NewRecorder()
+	server.handleAdminDevices(response, request)
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("device list status = %d, want 503: %s", response.Code, response.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodPut, "/api/admin/device-role", strings.NewReader(
+		`{"tenant_id":"tenant-a","device_id":"device-123","role":"engineering"}`,
+	))
+	response = httptest.NewRecorder()
+	server.handleAdminDeviceRole(response, request)
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("device role status = %d, want 503: %s", response.Code, response.Body.String())
+	}
+}

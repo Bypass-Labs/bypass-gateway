@@ -1,8 +1,8 @@
 {
   "name": "ai-firewall",
   "version": "1.0.0",
-  "description": "**Identity-aware, rule-based, hybrid-detection security proxy for LLM applications.**",
-  "main": "index.js",
+  "private": true,
+  "description": "Identity-aware, rule-based, hybrid-detection security proxy for LLM applications.",
   "directories": {
     "doc": "docs",
     "test": "tests"
@@ -10,6 +10,9 @@
   "scripts": {
     "test:unit": "vitest run cmd/aifw-demo/webdemo/test/*.spec.js",
     "test:e2e": "playwright test cmd/aifw-demo/webdemo/test/*.spec.ts",
+    "test:e2e:controls": "playwright test cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts",
+    "test:e2e:presentation": "playwright test cmd/aifw-demo/webdemo/test/presentation.spec.ts",
+    "test:e2e:release": "npm run test:e2e --",
     "test:e2e:update": "playwright test --update-snapshots"
   },
   "repository": {
@@ -18,13 +21,16 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "bugs": {
     "url": "https://github.com/drawrowfly/walter/issues"
   },
   "homepage": "https://github.com/drawrowfly/walter#readme",
+  "engines": {
+    "node": ">=18"
+  },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
-    "vitest": "^1.6.1"
+    "vitest": "^3.2.7"
   }
 }

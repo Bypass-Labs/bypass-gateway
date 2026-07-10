@@ -1,12 +1,43 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/aifw/aifw/internal/audit"
+	"github.com/google/uuid"
 )
+
+type clientUsageAuditStore struct {
+	mu      sync.Mutex
+	records []audit.Record
+}
+
+func (s *clientUsageAuditStore) InsertBatch(_ context.Context, records []audit.Record) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.records = append(s.records, records...)
+	return nil
+}
+
+func (s *clientUsageAuditStore) LastHash(context.Context, string) ([]byte, error) {
+	return nil, nil
+}
+
+func (s *clientUsageAuditStore) Records() []audit.Record {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]audit.Record(nil), s.records...)
+}
 
 func newClientUsageAuthTestServer(t *testing.T) (*demoServer, *OrgRecord) {
 	t.Helper()
@@ -21,6 +52,7 @@ func newClientUsageAuthTestServer(t *testing.T) (*demoServer, *OrgRecord) {
 		AdminEmail:  "admin@example.com",
 		SSOProvider: "none",
 		CreatedAt:   time.Now(),
+		Groups:      []OrgGroup{{ID: "admin"}, {ID: "finance-privileged"}},
 	}
 	if err := reg.Create(rec); err != nil {
 		t.Fatal(err)
@@ -30,12 +62,14 @@ func newClientUsageAuthTestServer(t *testing.T) (*demoServer, *OrgRecord) {
 		orgSigner:    signer,
 		refreshStore: NewRefreshStore(),
 		fleetStore:   NewFleetStore(),
+		roleMgr:      &roleManager{roles: defaultTenantRoles()},
+		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}}, rec
 }
 
 func TestClientUsageRequiresBearerToken(t *testing.T) {
 	s, _ := newClientUsageAuthTestServer(t)
-	body := `{"app_id":"app-a","device_id":"dev-1","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200}`
+	body := `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200}`
 
 	req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -48,11 +82,11 @@ func TestClientUsageRequiresBearerToken(t *testing.T) {
 
 func TestClientUsageRejectsWrongTenantBearerToken(t *testing.T) {
 	s, _ := newClientUsageAuthTestServer(t)
-	token, err := s.rt.orgSigner.Sign("user@example.com", "tenant-b", []string{"user"})
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", "tenant-b", []string{"user"}, "device-123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := `{"app_id":"app-a","device_id":"dev-1","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200}`
+	body := `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200}`
 
 	req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -66,11 +100,12 @@ func TestClientUsageRejectsWrongTenantBearerToken(t *testing.T) {
 
 func TestClientUsageAcceptsTenantBearerToken(t *testing.T) {
 	s, rec := newClientUsageAuthTestServer(t)
-	token, err := s.rt.orgSigner.Sign("user@example.com", rec.TenantID, []string{"user"})
+	registerTokenTestDevice(t, s, rec, "device-123")
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", rec.TenantID, []string{"user"}, "device-123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := `{"app_id":"app-a","device_id":"dev-1","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200}`
+	body := `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200}`
 
 	req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -80,16 +115,191 @@ func TestClientUsageAcceptsTenantBearerToken(t *testing.T) {
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusOK, res.Body.String())
 	}
+	var response struct {
+		RequestID      string `json:"request_id"`
+		AuditPersisted bool   `json:"audit_persisted"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uuid.Parse(response.RequestID); err != nil || response.AuditPersisted {
+		t.Fatalf("response persistence metadata = %+v, parse error=%v", response, err)
+	}
 	events := s.rt.fleetStore.RecentActivity(rec.TenantID, 10)
 	if len(events) != 1 {
 		t.Fatalf("events = %d, want 1", len(events))
 	}
 }
 
+func TestClientUsageIsIdempotentAndRejectsRequestIDConflict(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	registerTokenTestDevice(t, s, rec, "device-123")
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", rec.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const requestID = "de305d54-75b4-431b-adb2-eb6b9e546014"
+	body := `{"request_id":"` + requestID + `","app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200,"input_tokens":7}`
+	post := func(payload string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(payload))
+		req.Header.Set("Authorization", "Bearer "+token)
+		res := httptest.NewRecorder()
+		s.handleClientUsage(res, req)
+		return res
+	}
+	if res := post(body); res.Code != http.StatusOK {
+		t.Fatalf("first status = %d: %s", res.Code, res.Body.String())
+	}
+	if res := post(body); res.Code != http.StatusOK {
+		t.Fatalf("retry status = %d: %s", res.Code, res.Body.String())
+	}
+	if events := s.rt.fleetStore.RecentActivity(rec.TenantID, 10); len(events) != 1 {
+		t.Fatalf("events after retry = %d, want 1", len(events))
+	}
+	devices := s.rt.fleetStore.Devices(rec.TenantID)
+	if len(devices) != 1 || devices[0].TotalRequests != 1 || devices[0].TotalTokensIn != 7 {
+		t.Fatalf("device counters after retry = %+v", devices)
+	}
+
+	conflict := strings.Replace(body, `"input_tokens":7`, `"input_tokens":8`, 1)
+	if res := post(conflict); res.Code != http.StatusConflict {
+		t.Fatalf("conflict status = %d, want 409: %s", res.Code, res.Body.String())
+	}
+	devices = s.rt.fleetStore.Devices(rec.TenantID)
+	if devices[0].TotalRequests != 1 || devices[0].TotalTokensIn != 7 {
+		t.Fatalf("conflicting retry changed counters: %+v", devices[0])
+	}
+}
+
+func TestClientUsageDurablyCommitsUnverifiedAuditObservation(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	registerTokenTestDevice(t, s, rec, "device-123")
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", rec.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &clientUsageAuditStore{}
+	writer := audit.NewWriter(store, audit.WriterConfig{FlushSize: 1, FlushInterval: time.Millisecond})
+	writer.Start()
+	t.Cleanup(func() {
+		if err := writer.Stop(); err != nil {
+			t.Errorf("stop writer: %v", err)
+		}
+	})
+	s.rt.auditWriter = writer
+	s.rt.auditHMACKey = bytes.Repeat([]byte{0x5a}, 32)
+	const requestID = "c56a4180-65aa-42ec-a945-5fd21dec0538"
+	body := `{"request_id":"` + requestID + `","app_id":"app-a","device_id":"device-123","username":"self-reported@example.com","provider":"OpenAI","model":"gpt-test","host":"api.openai.com","path":"/v1/chat/completions","status_code":403,"duration_ms":17,"verdict":"block","matched_rules":["self-reported-rule"]}`
+	req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	s.handleClientUsage(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", res.Code, res.Body.String())
+	}
+	var response struct {
+		AuditPersisted bool `json:"audit_persisted"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&response); err != nil || !response.AuditPersisted {
+		t.Fatalf("audit response = %+v, err=%v", response, err)
+	}
+	records := store.Records()
+	if len(records) != 1 {
+		t.Fatalf("audit records = %d, want 1", len(records))
+	}
+	got := records[0]
+	if got.SessionID != requestID || got.Verdict != "observe" || got.DetectionVerdict != "unverified" ||
+		got.VerdictSource != "client_unverified" || got.Role != "device" || len(got.DetectionRulesMatched) != 0 {
+		t.Fatalf("audit trust labels = %+v", got)
+	}
+	wantIdentity := demoAuditPseudonym(s.rt.auditHMACKey, rec.TenantID, "identity", "device-123")
+	if !bytes.Equal(got.IdentityHMAC, wantIdentity) {
+		t.Fatal("audit identity did not use the authenticated device id")
+	}
+}
+
+func TestClientUsageFailsClosedWhenAuditWriterIsUnavailable(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	registerTokenTestDevice(t, s, rec, "device-123")
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", rec.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := audit.NewWriter(&clientUsageAuditStore{}, audit.WriterConfig{})
+	writer.Start()
+	if err := writer.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	s.rt.auditWriter = writer
+	s.rt.auditHMACKey = bytes.Repeat([]byte{0x6b}, 32)
+	body := `{"request_id":"4f1b975a-90a7-4d6f-a7d1-fd12de8b8954","app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","status_code":200}`
+	req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	s.handleClientUsage(res, req)
+	if res.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503: %s", res.Code, res.Body.String())
+	}
+	if events := s.rt.fleetStore.RecentActivity(rec.TenantID, 10); len(events) != 0 {
+		t.Fatalf("fleet mutated after audit failure: %+v", events)
+	}
+}
+
+func TestClientUsageRejectsMalformedAndOversizedPayloads(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	registerTokenTestDevice(t, s, rec, "device-123")
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", rec.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		body string
+		want int
+	}{
+		{name: "invalid request id", body: `{"request_id":"not-a-uuid","app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com"}`, want: http.StatusBadRequest},
+		{name: "unknown field", body: `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","typo":true}`, want: http.StatusBadRequest},
+		{name: "trailing json", body: `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com"}{}`, want: http.StatusBadRequest},
+		{name: "invalid host", body: `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"https://api.openai.com"}`, want: http.StatusBadRequest},
+		{name: "oversized", body: `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","user_prompt":"` + strings.Repeat("x", maxClientUsageBodyBytes) + `"}`, want: http.StatusRequestEntityTooLarge},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(tc.body))
+			req.Header.Set("Authorization", "Bearer "+token)
+			res := httptest.NewRecorder()
+			s.handleClientUsage(res, req)
+			if res.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", res.Code, tc.want, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestClientUsageRejectsCrossDeviceBearerToken(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", rec.TenantID, []string{"device"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"app_id":"app-a","device_id":"device-456","provider":"OpenAI","host":"api.openai.com","path":"/v1/chat/completions","status_code":200}`
+	req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	s.handleClientUsage(res, req)
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusUnauthorized, res.Body.String())
+	}
+	if events := s.rt.fleetStore.RecentActivity(rec.TenantID, 10); len(events) != 0 {
+		t.Fatalf("cross-device telemetry was recorded: %+v", events)
+	}
+}
+
 func TestClientEnrollRateLimitsAppIDGuessing(t *testing.T) {
 	s, _ := newClientUsageAuthTestServer(t)
 	s.rt.enrollLimiter = newIPRateLimiter(1, time.Now)
-	body := `{"app_id":"wrong-app","device":{"hostname":"h","os":"linux","username":"u"}}`
+	body := `{"app_id":"wrong-app","device_id":"device-123","device":{"hostname":"h","os":"linux","username":"u"}}`
 
 	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(body))
 	req.RemoteAddr = "203.0.113.10:12345"
@@ -108,9 +318,124 @@ func TestClientEnrollRateLimitsAppIDGuessing(t *testing.T) {
 	}
 }
 
+func TestClientEnrollIssuesOnlyOpaqueLeastPrivilegeDeviceIdentity(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	body := `{"app_id":"app-a","device_id":"device-123","device":{"hostname":"laptop","username":"admin","upn":"victim@example.com"}}`
+	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(body))
+	res := httptest.NewRecorder()
+	s.handleClientEnroll(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", res.Code, res.Body.String())
+	}
+	var response struct {
+		AuthToken string `json:"auth_token"`
+		Email     string `json:"email"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	claims, err := s.rt.orgSigner.VerifyJWT(response.AuthToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSubject := deviceSubject(rec.TenantID, "device-123")
+	if claims["sub"] != wantSubject || response.Email != wantSubject {
+		t.Fatalf("device subject mismatch: claims=%v response=%q want=%q", claims["sub"], response.Email, wantSubject)
+	}
+	if claims["sub"] == "victim@example.com" {
+		t.Fatal("self-reported UPN became authenticated identity")
+	}
+	if claims["device_id"] != "device-123" || claims["token_use"] != tokenUseAccess {
+		t.Fatalf("device token scope mismatch: device_id=%v token_use=%v", claims["device_id"], claims["token_use"])
+	}
+	roles := claimRoles(claims["roles"])
+	if len(roles) != 1 || roles[0] != "device" {
+		t.Fatalf("enrollment roles = %v, want only device", roles)
+	}
+	devices := s.rt.fleetStore.Devices(rec.TenantID)
+	if len(devices) != 1 || devices[0].Email != "" {
+		t.Fatalf("unverified email was persisted: %+v", devices)
+	}
+}
+
+func TestClientEnrollRequiresStableDeviceID(t *testing.T) {
+	s, _ := newClientUsageAuthTestServer(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(
+		`{"app_id":"app-a","device":{"hostname":"laptop"}}`,
+	))
+	res := httptest.NewRecorder()
+	s.handleClientEnroll(res, req)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", res.Code, res.Body.String())
+	}
+}
+
+func TestClientRefreshRejectsCrossDeviceWithoutConsumingToken(t *testing.T) {
+	s, _ := newClientUsageAuthTestServer(t)
+	enrollReq := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(
+		`{"app_id":"app-a","device_id":"device-123","device":{"hostname":"laptop"}}`,
+	))
+	enrollRes := httptest.NewRecorder()
+	s.handleClientEnroll(enrollRes, enrollReq)
+	if enrollRes.Code != http.StatusOK {
+		t.Fatalf("enroll status = %d: %s", enrollRes.Code, enrollRes.Body.String())
+	}
+	var enrolled struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(enrollRes.Body).Decode(&enrolled); err != nil {
+		t.Fatal(err)
+	}
+
+	wrongReq := httptest.NewRequest(http.MethodPost, "/api/client/refresh", strings.NewReader(
+		`{"app_id":"app-a","device_id":"device-456","refresh_token":"`+enrolled.RefreshToken+`"}`,
+	))
+	wrongRes := httptest.NewRecorder()
+	s.handleClientRefresh(wrongRes, wrongReq)
+	if wrongRes.Code != http.StatusUnauthorized {
+		t.Fatalf("cross-device status = %d, want %d: %s", wrongRes.Code, http.StatusUnauthorized, wrongRes.Body.String())
+	}
+
+	rightReq := httptest.NewRequest(http.MethodPost, "/api/client/refresh", strings.NewReader(
+		`{"app_id":"app-a","device_id":"device-123","refresh_token":"`+enrolled.RefreshToken+`"}`,
+	))
+	rightRes := httptest.NewRecorder()
+	s.handleClientRefresh(rightRes, rightReq)
+	if rightRes.Code != http.StatusOK {
+		t.Fatalf("right-device status = %d, want %d: %s", rightRes.Code, http.StatusOK, rightRes.Body.String())
+	}
+	var rotated struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(rightRes.Body).Decode(&rotated); err != nil {
+		t.Fatal(err)
+	}
+	if rotated.RefreshToken == "" || rotated.RefreshToken == enrolled.RefreshToken {
+		t.Fatal("refresh did not return a distinct replacement token")
+	}
+
+	replayReq := httptest.NewRequest(http.MethodPost, "/api/client/refresh", strings.NewReader(
+		`{"app_id":"app-a","device_id":"device-123","refresh_token":"`+enrolled.RefreshToken+`"}`,
+	))
+	replayRes := httptest.NewRecorder()
+	s.handleClientRefresh(replayRes, replayReq)
+	if replayRes.Code != http.StatusUnauthorized {
+		t.Fatalf("replay status = %d, want %d: %s", replayRes.Code, http.StatusUnauthorized, replayRes.Body.String())
+	}
+
+	replacementReq := httptest.NewRequest(http.MethodPost, "/api/client/refresh", strings.NewReader(
+		`{"app_id":"app-a","device_id":"device-123","refresh_token":"`+rotated.RefreshToken+`"}`,
+	))
+	replacementRes := httptest.NewRecorder()
+	s.handleClientRefresh(replacementRes, replacementReq)
+	if replacementRes.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked replacement status = %d, want %d: %s", replacementRes.Code, http.StatusUnauthorized, replacementRes.Body.String())
+	}
+}
+
 func TestClientPoliciesRequiresBearerToken(t *testing.T) {
 	s, _ := newClientUsageAuthTestServer(t)
-	req := httptest.NewRequest(http.MethodGet, "/api/client/policies?app_id=app-a", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/client/policies?app_id=app-a&device_id=device-123", nil)
 	res := httptest.NewRecorder()
 	s.handleClientPolicies(res, req)
 
@@ -121,11 +446,11 @@ func TestClientPoliciesRequiresBearerToken(t *testing.T) {
 
 func TestClientPoliciesRejectsWrongTenantBearerToken(t *testing.T) {
 	s, _ := newClientUsageAuthTestServer(t)
-	token, err := s.rt.orgSigner.Sign("user@example.com", "tenant-b", []string{"user"})
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", "tenant-b", []string{"user"}, "device-123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest(http.MethodGet, "/api/client/policies?app_id=app-a", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/client/policies?app_id=app-a&device_id=device-123", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res := httptest.NewRecorder()
 	s.handleClientPolicies(res, req)
@@ -137,11 +462,12 @@ func TestClientPoliciesRejectsWrongTenantBearerToken(t *testing.T) {
 
 func TestClientPoliciesAcceptsTenantBearerToken(t *testing.T) {
 	s, rec := newClientUsageAuthTestServer(t)
-	token, err := s.rt.orgSigner.Sign("user@example.com", rec.TenantID, []string{"user"})
+	registerTokenTestDevice(t, s, rec, "device-123")
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", rec.TenantID, []string{"user"}, "device-123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest(http.MethodGet, "/api/client/policies?app_id=app-a", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/client/policies?app_id=app-a&device_id=device-123", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res := httptest.NewRecorder()
 	s.handleClientPolicies(res, req)

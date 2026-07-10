@@ -1941,7 +1941,12 @@ ai-firewall/
 
 **`internal/llmclient/` is shared infrastructure.** The proxy uses it to talk to the upstream LLM, the judge uses it to talk to the small judge model, the compiler uses it to talk to the large compiler model. All three are the same wire protocol (OpenAI-compatible HTTP), so one client implementation serves all of them — and crucially, the streaming + tool-call buffering logic lives in one place.
 
-**`web/` is a Vite/React build embedded via `go:embed`.** This ships a single binary that includes the dashboard. The frontend is developed independently in `web/ui/` and the build pipeline drops the bundle into `web/dist/` which is embedded at compile time. No separate UI server, no Nginx in front.
+**The current binaries do not import the legacy `web/` prototypes.**
+`web/dashboard` and `web/setup` retain standalone `go:embed` packages from an
+earlier design, but neither is mounted by `cmd/aifw` or `cmd/aifw-demo` and
+`web/dist` is not embedded. The canonical presentation frontend is embedded
+from `cmd/aifw-demo/webdemo`; the production daemon currently exposes the
+authenticated dashboard/setup APIs without a bundled static operator UI.
 
 **Unit tests live next to the code they test (Go convention); `test/` is for cross-package integration and e2e.** `test/redteam/` is special — it holds the 97-attack and 65-benign corpora referenced in §13.1, reused by the red-team tool, the simulation engine's red-team replay, and CI regression tests.
 

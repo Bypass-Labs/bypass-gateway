@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232F6FED' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
-<title>Cost Savings — WebCook Gateway</title>
+<title>Cost Modeling — WebCook Gateway</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;650;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -247,7 +247,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
         <button data-lang="ru">RU</button>
       </div>
       <a class="btn btn-ghost" href="/demo" data-i18n="nav.viewdemo">Live demo</a>
-      <a class="btn btn-primary" href="/login" data-i18n="nav.getstarted">Get started <span class="arr">&rarr;</span></a>
+      <a class="btn btn-primary" href="/get-started" data-i18n="nav.getstarted">Get started <span class="arr">&rarr;</span></a>
     </div>
   </div>
 </nav>
@@ -257,8 +257,8 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
   <section class="hero">
     <div class="hero-in">
       <span class="hero-eyebrow rv" data-i18n="cost.eyebrow">ROI &middot; Shadow AI &middot; Risk reduction</span>
-      <h1 class="rv rv-d1" data-i18n="cost.title">Security that <em>pays for itself</em></h1>
-      <p class="hero-sub rv rv-d2" data-i18n="cost.sub">Between shadow AI subscriptions, breach risk, and overpriced API calls, unmanaged AI is expensive. WebCook Gateway reduces ongoing costs once deployed.</p>
+      <h1 class="rv rv-d1" data-i18n="cost.title">Build an <em>evidence-based</em> AI cost case</h1>
+      <p class="hero-sub rv rv-d2" data-i18n="cost.sub">WebCook Gateway records usage and policy evidence that can inform a cost model. Savings depend on your traffic, contracts, controls, and deployment choices.</p>
     </div>
   </section>
 
@@ -266,28 +266,28 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
   <section class="sec" style="background:var(--bg-alt)">
     <div class="sec-in">
       <span class="eyebrow rv" data-i18n="cost.byom.eyebrow">Model distillation savings</span>
-      <h2 class="sec-t rv rv-d1" data-i18n="cost.byom.h">10–50x cheaper inference at scale</h2>
-      <p class="lead rv rv-d2" data-i18n="cost.byom.lede">Once your distilled model handles routine tasks, per-token API costs drop significantly &mdash; and your data never leaves the perimeter.</p>
+      <h2 class="sec-t rv rv-d1" data-i18n="cost.byom.h">Compare inference options with your workload</h2>
+      <p class="lead rv rv-d2" data-i18n="cost.byom.lede">The current build does not include model distillation. A separate BYOM study can compare hosted and self-managed inference after quality and utilization testing.</p>
       <div class="card-grid card-grid--3">
         <div class="card rv">
           <div class="card-content">
             <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-            <h3 data-i18n="cost.byom.1.t">API cost per 1M tokens</h3>
-            <p data-i18n="cost.byom.1.b">Commercial APIs: $3-60. Your distilled model on your infra: $0.10-0.50. Same quality on your domain tasks.</p>
+            <h3 data-i18n="cost.byom.1.t">Measure token demand</h3>
+            <p data-i18n="cost.byom.1.b">Use reported token counts and your provider contracts to model cost. No universal savings or quality equivalence is assumed.</p>
           </div>
         </div>
         <div class="card rv rv-d1">
           <div class="card-content">
             <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a4 4 0 0 0-8 0v2"/><circle cx="12" cy="14" r="2"/></svg>
-            <h3 data-i18n="cost.byom.2.t">No vendor lock-in</h3>
-            <p data-i18n="cost.byom.2.b">Own the weights, deploy anywhere. Switch infra providers without retraining or renegotiating contracts.</p>
+            <h3 data-i18n="cost.byom.2.t">Evaluate portability</h3>
+            <p data-i18n="cost.byom.2.b">Model licenses, runtimes, hardware, and provider services determine whether weights and workloads can move without retraining or contract changes.</p>
           </div>
         </div>
         <div class="card rv rv-d2">
           <div class="card-content">
             <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
             <h3 data-i18n="cost.byom.3.t">Lower latency</h3>
-            <p data-i18n="cost.byom.3.b">On-prem or VPC models respond in single-digit milliseconds, not the 200-800ms of cloud API round-trips.</p>
+            <p data-i18n="cost.byom.3.b">Use recorded duration and time-to-first-byte data to compare validated endpoints. Latency depends on model, hardware, load, and network path.</p>
           </div>
         </div>
       </div>
@@ -298,20 +298,20 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
   <section class="sec">
     <div class="sec-in">
       <span class="eyebrow rv" data-i18n="cost.shadow.eyebrow">Shadow AI consolidation</span>
-      <h2 class="sec-t rv rv-d1" data-i18n="cost.shadow.h">Find and eliminate redundant AI spend</h2>
-      <p class="lead rv rv-d2" data-i18n="cost.shadow.lede">The average enterprise has 5-12 overlapping AI subscriptions across teams. The gateway discovers them all and consolidates to sanctioned tools.</p>
+      <h2 class="sec-t rv rv-d1" data-i18n="cost.shadow.h">Measure activity before consolidation</h2>
+      <p class="lead rv rv-d2" data-i18n="cost.shadow.lede">The browser sensor and endpoint client report activity for configured AI destinations. They do not discover billing amounts or cancel subscriptions.</p>
       <div class="stat-strip rv rv-d3">
         <div class="stat">
-          <span class="stat-num" data-i18n="cost.shadow.s1.num">$340K</span>
-          <span class="stat-label" data-i18n="cost.shadow.s1.label">avg. annual shadow AI spend (1000 employees)</span>
+          <span class="stat-num" data-i18n="cost.shadow.s1.num">Usage</span>
+          <span class="stat-label" data-i18n="cost.shadow.s1.label">observed requests by provider</span>
         </div>
         <div class="stat">
-          <span class="stat-num" data-i18n="cost.shadow.s2.num">62%</span>
-          <span class="stat-label" data-i18n="cost.shadow.s2.label">of subscriptions are redundant</span>
+          <span class="stat-num" data-i18n="cost.shadow.s2.num">Tokens</span>
+          <span class="stat-label" data-i18n="cost.shadow.s2.label">captured when providers report usage</span>
         </div>
         <div class="stat">
-          <span class="stat-num" data-i18n="cost.shadow.s3.num">90 days</span>
-          <span class="stat-label" data-i18n="cost.shadow.s3.label">to full consolidation</span>
+          <span class="stat-num" data-i18n="cost.shadow.s3.num">Devices</span>
+          <span class="stat-label" data-i18n="cost.shadow.s3.label">authenticated fleet activity</span>
         </div>
       </div>
     </div>
@@ -321,15 +321,15 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
   <section class="sec" style="background:var(--bg-alt)">
     <div class="sec-in">
       <span class="eyebrow rv" data-i18n="cost.risk.eyebrow">Risk reduction</span>
-      <h2 class="sec-t rv rv-d1" data-i18n="cost.risk.h">Prevent the costliest category of data breaches</h2>
-      <p class="lead rv rv-d2" data-i18n="cost.risk.lede">AI-related data leaks are the fastest-growing category of insider incidents. The gateway catches them before they happen.</p>
+      <h2 class="sec-t rv rv-d1" data-i18n="cost.risk.h">Reduce exposure and improve evidence</h2>
+      <p class="lead rv rv-d2" data-i18n="cost.risk.lede">Configured policy and detection rules can block covered request classes and improve investigations. They cannot guarantee that every leak is prevented.</p>
       <div class="card-grid card-grid--3">
         <div class="card rv">
           <div class="why-card">
             <span class="why-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
             <div>
-              <strong data-i18n="cost.risk.1.t">$4.88M avg. breach cost</strong>
-              <p data-i18n="cost.risk.1.b">IBM 2024 cost of a data breach. One prevented leak pays for years of gateway operation.</p>
+              <strong data-i18n="cost.risk.1.t">Fewer unreviewed paths</strong>
+              <p data-i18n="cost.risk.1.b">Identity, role, model, topic, tool, and detection checks reduce exposure for traffic that is routed through the gateway.</p>
             </div>
           </div>
         </div>
@@ -337,8 +337,8 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
           <div class="why-card">
             <span class="why-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
             <div>
-              <strong data-i18n="cost.risk.2.t">Regulatory fines avoided</strong>
-              <p data-i18n="cost.risk.2.b">GDPR fines up to 4% of revenue. HIPAA penalties up to $2M per violation category. The gateway helps meet compliance requirements.</p>
+              <strong data-i18n="cost.risk.2.t">Evidence, not a compliance guarantee</strong>
+              <p data-i18n="cost.risk.2.b">Control mappings and reports can support an audit. Legal applicability, operating controls, and certification remain customer responsibilities.</p>
             </div>
           </div>
         </div>
@@ -347,7 +347,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
             <span class="why-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></span>
             <div>
               <strong data-i18n="cost.risk.3.t">Faster incident response</strong>
-              <p data-i18n="cost.risk.3.b">Full audit trail means you know exactly what was sent, when, and by whom &mdash; cutting investigation time from weeks to hours.</p>
+              <p data-i18n="cost.risk.3.b">Structured records provide timestamps, pseudonymized identity, model, policy version, verdict, and reason. Production audit records omit raw prompt text.</p>
             </div>
           </div>
         </div>
@@ -360,21 +360,21 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
     <div class="sec-in">
       <span class="eyebrow rv" data-i18n="cost.roi.eyebrow">ROI snapshot</span>
       <h2 class="sec-t rv rv-d1" data-i18n="cost.roi.h">With and without WebCook Gateway</h2>
-      <p class="lead rv rv-d2" data-i18n="cost.roi.lede">A side-by-side comparison for a 1,000-employee organization over 12 months.</p>
+      <p class="lead rv rv-d2" data-i18n="cost.roi.lede">Use your own baseline and contract data. The product does not ship a universal savings estimate.</p>
       <div class="compare rv rv-d3">
         <div class="compare-col">
           <h3 data-i18n="cost.roi.without">Without WCF</h3>
-          <div class="compare-row"><strong data-i18n="cost.roi.w1.label">Shadow AI spend</strong><br><span class="compare-bad" data-i18n="cost.roi.w1.val">$340K/yr untracked</span></div>
-          <div class="compare-row"><strong data-i18n="cost.roi.w2.label">API costs</strong><br><span class="compare-bad" data-i18n="cost.roi.w2.val">$600K/yr (commercial rates)</span></div>
-          <div class="compare-row"><strong data-i18n="cost.roi.w3.label">Breach risk exposure</strong><br><span class="compare-bad" data-i18n="cost.roi.w3.val">$4.88M potential</span></div>
-          <div class="compare-row"><strong data-i18n="cost.roi.w4.label">Compliance audit</strong><br><span class="compare-bad" data-i18n="cost.roi.w4.val">6-8 weeks manual</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.w1.label">AI usage</strong><br><span class="compare-bad" data-i18n="cost.roi.w1.val">Provider activity not centrally observed</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.w2.label">API costs</strong><br><span class="compare-bad" data-i18n="cost.roi.w2.val">Token demand spread across contracts</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.w3.label">Policy evidence</strong><br><span class="compare-bad" data-i18n="cost.roi.w3.val">Decisions recorded inconsistently</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.w4.label">Compliance review</strong><br><span class="compare-bad" data-i18n="cost.roi.w4.val">Evidence assembled from separate systems</span></div>
         </div>
         <div class="compare-col">
           <h3 data-i18n="cost.roi.with">With WCF</h3>
-          <div class="compare-row"><strong data-i18n="cost.roi.c1.label">Shadow AI spend</strong><br><span class="compare-good" data-i18n="cost.roi.c1.val">Near-zero — consolidated</span></div>
-          <div class="compare-row"><strong data-i18n="cost.roi.c2.label">API costs</strong><br><span class="compare-good" data-i18n="cost.roi.c2.val">$60K/yr (distilled model)</span></div>
-          <div class="compare-row"><strong data-i18n="cost.roi.c3.label">Breach risk exposure</strong><br><span class="compare-good" data-i18n="cost.roi.c3.val">DLP + PII redaction active</span></div>
-          <div class="compare-row"><strong data-i18n="cost.roi.c4.label">Compliance audit</strong><br><span class="compare-good" data-i18n="cost.roi.c4.val">1-click export</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.c1.label">AI usage</strong><br><span class="compare-good" data-i18n="cost.roi.c1.val">Observed requests grouped by provider</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.c2.label">API costs</strong><br><span class="compare-good" data-i18n="cost.roi.c2.val">Recorded token counts support modeling</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.c3.label">Policy evidence</strong><br><span class="compare-good" data-i18n="cost.roi.c3.val">Versioned verdicts and reasons</span></div>
+          <div class="compare-row"><strong data-i18n="cost.roi.c4.label">Compliance review</strong><br><span class="compare-good" data-i18n="cost.roi.c4.val">JSON, PDF, and OSCAL evidence exports</span></div>
         </div>
       </div>
     </div>
@@ -383,11 +383,11 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
   <!-- CTA -->
   <section class="sec">
     <div class="cta-band rv">
-      <span class="eyebrow" style="--ey:var(--c-ok)" data-i18n="cost.cta.eyebrow">projected savings</span>
-      <h2 style="margin-top:14px" data-i18n="cost.cta.h">See your projected savings</h2>
-      <p class="lead" data-i18n="cost.cta.p">Schedule a 30-minute call and we&rsquo;ll model your ROI based on your team size and current AI spend.</p>
+      <span class="eyebrow" style="--ey:var(--c-ok)" data-i18n="cost.cta.eyebrow">customer inputs required</span>
+      <h2 style="margin-top:14px" data-i18n="cost.cta.h">Build your AI cost model</h2>
+      <p class="lead" data-i18n="cost.cta.p">Use the demo to validate the available measurements, then build an ROI model from your own team size, usage, and contracts.</p>
       <div class="cta-btns">
-        <a class="btn btn-primary" href="/login" data-i18n="cta.button">Get started <span class="arr">&rarr;</span></a>
+        <a class="btn btn-primary" href="/get-started" data-i18n="cta.button">Get started <span class="arr">&rarr;</span></a>
         <a class="btn btn-ghost" href="/demo" data-i18n="cta.demo">View demo <span class="arr">&rarr;</span></a>
       </div>
     </div>
@@ -452,32 +452,32 @@ var i18n = {
     'foot.tagline': 'ИИ-шлюз безопасности для рабочих, клиентских и агентских нагрузок.',
     'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
     'cost.eyebrow': 'ROI &middot; Теневой ИИ &middot; Снижение рисков',
-    'cost.title': 'Безопасность, которая <em>окупается</em>',
-    'cost.sub': 'Теневые подписки на ИИ, риски утечек и дорогие API &mdash; неуправляемый ИИ обходится дорого. WebCook Gateway снижает текущие расходы после развёртывания.',
-    'cost.byom.eyebrow': 'Экономия на дистилляции', 'cost.byom.h': 'В 10–50 раз дешевле инференс', 'cost.byom.lede': 'Когда дистиллированная модель берёт на себя рутину, расходы на токены существенно снижаются &mdash; а данные не покидают периметр.',
-    'cost.byom.1.t': 'Стоимость за 1М токенов', 'cost.byom.1.b': 'Коммерческие API: $3-60. Ваша модель на вашей инфраструктуре: $0.10-0.50. То же качество на ваших задачах.',
-    'cost.byom.2.t': 'Без привязки к вендору', 'cost.byom.2.b': 'Владейте весами, разворачивайте где угодно. Меняйте провайдеров без переобучения.',
-    'cost.byom.3.t': 'Ниже задержка', 'cost.byom.3.b': 'Модели on-prem или в VPC отвечают за миллисекунды, а не за 200-800 мс API-вызовов.',
-    'cost.shadow.eyebrow': 'Консолидация теневого ИИ', 'cost.shadow.h': 'Найдите и устраните дублирующие расходы', 'cost.shadow.lede': 'В среднем у компании 5-12 пересекающихся ИИ-подписок. Шлюз обнаруживает все и консолидирует к одобренным инструментам.',
-    'cost.shadow.s1.num': '$340K', 'cost.shadow.s1.label': 'ср. годовой расход на теневой ИИ (1000 чел.)',
-    'cost.shadow.s2.num': '62%', 'cost.shadow.s2.label': 'подписок дублируются',
-    'cost.shadow.s3.num': '90 дней', 'cost.shadow.s3.label': 'до полной консолидации',
-    'cost.risk.eyebrow': 'Снижение рисков', 'cost.risk.h': 'Предотвращайте самые дорогие утечки данных', 'cost.risk.lede': 'ИИ-утечки данных &mdash; самая быстрорастущая категория инсайдерских инцидентов. Шлюз перехватывает их до отправки.',
-    'cost.risk.1.t': '$4,88M ср. стоимость утечки', 'cost.risk.1.b': 'IBM 2024. Одна предотвращённая утечка окупает шлюз на годы.',
-    'cost.risk.2.t': 'Штрафы, которых не будет', 'cost.risk.2.b': 'Штрафы GDPR до 4% от выручки. HIPAA до $2M за категорию нарушения. Шлюз помогает соответствовать требованиям.',
-    'cost.risk.3.t': 'Быстрая реакция на инциденты', 'cost.risk.3.b': 'Полный аудит-трейл: что, когда и кем было отправлено &mdash; расследование за часы, а не недели.',
-    'cost.roi.eyebrow': 'Снимок ROI', 'cost.roi.h': 'С WebCook Gateway и без', 'cost.roi.lede': 'Сравнение для организации на 1000 сотрудников за 12 месяцев.',
+    'cost.title': 'Постройте <em>доказательную</em> модель затрат на ИИ',
+    'cost.sub': 'WebCook Gateway записывает сведения об использовании и политиках, которые могут лечь в основу модели затрат. Экономия зависит от трафика, контрактов, контролей и варианта развёртывания.',
+    'cost.byom.eyebrow': 'Оценка затрат BYOM', 'cost.byom.h': 'Сравните варианты инференса на своей нагрузке', 'cost.byom.lede': 'Текущая сборка не включает дистилляцию моделей. Отдельное исследование BYOM может сравнить размещённый и самостоятельно управляемый инференс после проверки качества и загрузки.',
+    'cost.byom.1.t': 'Измерьте спрос на токены', 'cost.byom.1.b': 'Используйте отчётные токены и свои договоры с провайдерами для расчёта затрат. Универсальная экономия или равенство качества не предполагаются.',
+    'cost.byom.2.t': 'Оцените переносимость', 'cost.byom.2.b': 'Лицензии, рантаймы, оборудование и сервисы провайдеров определяют, можно ли переносить веса и нагрузки без переобучения или изменения договоров.',
+    'cost.byom.3.t': 'Сравните задержку', 'cost.byom.3.b': 'Используйте записанные длительность и время до первого байта для сравнения проверенных эндпоинтов. Задержка зависит от модели, оборудования, нагрузки и сети.',
+    'cost.shadow.eyebrow': 'Консолидация теневого ИИ', 'cost.shadow.h': 'Измерьте активность до консолидации', 'cost.shadow.lede': 'Браузерный сенсор и клиент устройства сообщают об активности на настроенных ИИ-направлениях. Они не находят суммы счетов и не отменяют подписки.',
+    'cost.shadow.s1.num': 'Запросы', 'cost.shadow.s1.label': 'наблюдаемая активность по провайдерам',
+    'cost.shadow.s2.num': 'Токены', 'cost.shadow.s2.label': 'фиксируются, когда провайдер сообщает usage',
+    'cost.shadow.s3.num': 'Устройства', 'cost.shadow.s3.label': 'активность аутентифицированного парка',
+    'cost.risk.eyebrow': 'Снижение рисков', 'cost.risk.h': 'Снизьте экспозицию и улучшите доказательства', 'cost.risk.lede': 'Настроенные политики и правила детекции могут блокировать охваченные классы запросов и помогать расследованиям. Они не гарантируют предотвращение каждой утечки.',
+    'cost.risk.1.t': 'Меньше непроверенных путей', 'cost.risk.1.b': 'Проверки идентичности, роли, модели, темы, инструментов и детекции снижают экспозицию трафика, направленного через шлюз.',
+    'cost.risk.2.t': 'Доказательства, а не гарантия комплаенса', 'cost.risk.2.b': 'Сопоставления контролей и отчёты могут помочь аудиту. Применимость закона, операционные контроли и сертификация остаются ответственностью заказчика.',
+    'cost.risk.3.t': 'Быстрее реагировать на инциденты', 'cost.risk.3.b': 'Структурированные записи содержат время, псевдонимизированную идентичность, модель, версию политики, вердикт и причину. Производственный аудит не хранит исходный текст промпта.',
+    'cost.roi.eyebrow': 'Модель ROI', 'cost.roi.h': 'С WebCook Gateway и без', 'cost.roi.lede': 'Используйте собственные исходные данные и договоры. Продукт не содержит универсальной оценки экономии.',
     'cost.roi.without': 'Без WCF', 'cost.roi.with': 'С WCF',
-    'cost.roi.w1.label': 'Теневой ИИ', 'cost.roi.w1.val': '$340K/год без учёта',
-    'cost.roi.w2.label': 'Расходы на API', 'cost.roi.w2.val': '$600K/год (рыночные тарифы)',
-    'cost.roi.w3.label': 'Риск утечки', 'cost.roi.w3.val': '$4,88M потенциально',
-    'cost.roi.w4.label': 'Аудит комплаенса', 'cost.roi.w4.val': '6-8 недель вручную',
-    'cost.roi.c1.label': 'Теневой ИИ', 'cost.roi.c1.val': 'Почти ноль — консолидирован',
-    'cost.roi.c2.label': 'Расходы на API', 'cost.roi.c2.val': '$60K/год (своя модель)',
-    'cost.roi.c3.label': 'Риск утечки', 'cost.roi.c3.val': 'DLP + маскирование PII активны',
-    'cost.roi.c4.label': 'Аудит комплаенса', 'cost.roi.c4.val': 'Экспорт одним кликом',
-    'cost.cta.eyebrow': 'расчёт экономии',
-    'cost.cta.h': 'Узнайте вашу экономию', 'cost.cta.p': 'Запишитесь на 30-минутный звонок &mdash; мы рассчитаем ROI на основе размера команды и текущих расходов.',
+    'cost.roi.w1.label': 'Использование ИИ', 'cost.roi.w1.val': 'Активность провайдеров не наблюдается централизованно',
+    'cost.roi.w2.label': 'Расходы на API', 'cost.roi.w2.val': 'Спрос на токены распределён по договорам',
+    'cost.roi.w3.label': 'Сведения о политиках', 'cost.roi.w3.val': 'Решения записываются непоследовательно',
+    'cost.roi.w4.label': 'Проверка комплаенса', 'cost.roi.w4.val': 'Доказательства собираются из разных систем',
+    'cost.roi.c1.label': 'Использование ИИ', 'cost.roi.c1.val': 'Наблюдаемые запросы сгруппированы по провайдерам',
+    'cost.roi.c2.label': 'Расходы на API', 'cost.roi.c2.val': 'Записанные токены помогают моделированию',
+    'cost.roi.c3.label': 'Сведения о политиках', 'cost.roi.c3.val': 'Версионированные вердикты и причины',
+    'cost.roi.c4.label': 'Проверка комплаенса', 'cost.roi.c4.val': 'Экспорт сведений в JSON, PDF и OSCAL',
+    'cost.cta.eyebrow': 'нужны данные заказчика',
+    'cost.cta.h': 'Постройте свою модель затрат на ИИ', 'cost.cta.p': 'Проверьте доступные измерения в демо, затем постройте ROI-модель на основе размера команды, использования и договоров.',
     'cta.button': 'Начать <span class="arr">&rarr;</span>', 'cta.demo': 'Демо <span class="arr">&rarr;</span>',
   }
 };

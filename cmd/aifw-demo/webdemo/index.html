@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WebCook Gateway — Security, visibility, and control for every AI workload</title>
-<meta name="description" content="Protect employee AI tools, secure consumer-facing AI services, and govern autonomous agents — all from a single gateway with centralized audit and compliance reporting.">
+<title>WebCook Gateway — Security and control for routed AI workloads</title>
+<meta name="description" content="Apply configured identity, policy, detection, tool authorization, and audit controls to AI traffic routed through the gateway.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232F6FED' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -71,7 +71,7 @@ main,nav,footer{position:relative;z-index:1}
   text-transform:uppercase;color:var(--ey,var(--accent));
 }
 .eyebrow::before{content:"";width:18px;height:2px;border-radius:2px;background:currentColor;opacity:.45}
-h1,h2,h3{font-family:var(--font-display);letter-spacing:-.02em}
+h1,h2,h3{font-family:var(--font-display);letter-spacing:0}
 h2.sec-t{font-size:clamp(26px,3.2vw,40px);font-weight:700;line-height:1.14;margin-top:16px;max-width:26ch;color:var(--text)}
 h2.sec-t em{font-style:normal}
 .lead{margin-top:16px;color:var(--muted);font-size:clamp(14.5px,1.15vw,16.5px);max-width:64ch}
@@ -110,7 +110,7 @@ nav{
   border-bottom:1px solid var(--line-soft);
 }
 .nav-in{max-width:1200px;margin:0 auto;display:flex;align-items:center;height:100%;padding:0 clamp(20px,5vw,72px)}
-.logo{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:700;font-size:15.5px;letter-spacing:-.02em;flex-shrink:0}
+.logo{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:700;font-size:15.5px;letter-spacing:0;flex-shrink:0}
 .logo-text{background:linear-gradient(135deg,var(--text) 40%,var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
 .logo .mark{width:28px;height:28px;flex:none;border-radius:8px;background:linear-gradient(135deg,#3B7BF7,#2156C4);padding:5.5px}
 .nav-sep{width:1px;height:20px;background:var(--line);margin:0 20px 0 24px;flex-shrink:0}
@@ -122,6 +122,14 @@ nav{
 .nav-cta .btn{padding:7px 14px;font-size:13px;white-space:nowrap;border-radius:8px}
 .nav-cta .btn-primary{padding:7px 16px}
 @media (max-width:560px){.nav-cta .btn-ghost{display:none}}
+@media (max-width:480px){
+  .nav-in{padding:0 12px}
+  .logo{font-size:13px;gap:6px;min-width:0}
+  .logo .mark{width:24px;height:24px;padding:5px}
+  .nav-sep,.nav-cta .lang{display:none}
+  .nav-cta{gap:4px}
+  .nav-cta .btn-primary{padding:7px 10px;font-size:12px;max-width:112px;overflow:hidden;text-overflow:ellipsis}
+}
 .lang{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:7px;padding:2px}
 .lang button{font-size:11px;padding:3px 8px;border-radius:5px;cursor:pointer;color:var(--faint);border:none;background:transparent;font-family:inherit;font-weight:500;transition:all .15s}
 .lang button.on{background:var(--bg-alt);color:var(--text);font-weight:600}
@@ -135,7 +143,7 @@ nav{
 }
 .lt-hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:0;margin-bottom:clamp(6px,1.6vh,16px)}
 .lt-hero h1{
-  font-family:var(--font-display);font-weight:700;letter-spacing:-.02em;
+  font-family:var(--font-display);font-weight:700;letter-spacing:0;word-spacing:.08em;
   font-size:clamp(30px,4vw,52px);line-height:1.08;margin-top:18px;max-width:27ch;color:var(--text);
 }
 .lt-hero h1 em{font-style:normal;color:var(--accent)}
@@ -160,7 +168,7 @@ nav{
   padding:18px 20px 16px 24px;position:relative;overflow:hidden;
 }
 .hstat::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:3px;background:var(--sc)}
-.hstat .v{font-family:var(--font-display);font-weight:700;font-size:clamp(22px,2.2vw,28px);letter-spacing:-.01em}
+.hstat .v{font-family:var(--font-display);font-weight:700;font-size:clamp(22px,2.2vw,28px);letter-spacing:0}
 .hstat .l{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.45}
 @media (max-width:860px){.hero-stats{grid-template-columns:repeat(2,1fr)}}
 
@@ -288,7 +296,7 @@ nav{
   position:relative;overflow:hidden;
 }
 .lt-stat::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:3px;background:var(--sc,var(--accent))}
-.lt-stat .v{font-family:var(--font-display);font-weight:700;font-size:clamp(19px,1.9vw,24px);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.lt-stat .v{font-family:var(--font-display);font-weight:700;font-size:clamp(19px,1.9vw,24px);letter-spacing:0;font-variant-numeric:tabular-nums}
 .lt-stat .l{font-size:12px;color:var(--muted)}
 .lt-stat.bump .v{animation:lt-bump .4s ease}
 @keyframes lt-bump{30%{transform:translateY(-2px);color:var(--sc)}}
@@ -328,7 +336,7 @@ nav{
 .wl{padding:26px 26px 22px;display:flex;flex-direction:column;gap:14px;position:relative;overflow:hidden}
 .wl::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--wc)}
 .wl .tag{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--wc)}
-.wl h3{font-size:18px;font-weight:650;line-height:1.35;letter-spacing:-.01em}
+.wl h3{font-size:18px;font-weight:650;line-height:1.35;letter-spacing:0}
 .wl p{font-size:13.5px;color:var(--muted)}
 .wl-feats{display:flex;flex-direction:column;gap:9px;margin-top:2px}
 .wl-feats div{font-size:13px;color:var(--muted);padding-left:18px;position:relative}
@@ -499,7 +507,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
         <button data-lang="ru">RU</button>
       </div>
       <a class="btn btn-ghost" href="/demo" data-i18n="nav.demo">Live demo</a>
-      <a class="btn btn-primary" href="/login" data-i18n="nav.getstarted">Get started <span class="arr">&rarr;</span></a>
+      <a class="btn btn-primary" href="/get-started" data-i18n="nav.getstarted">Get started <span class="arr">&rarr;</span></a>
     </div>
   </div>
 </nav>
@@ -507,22 +515,22 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
 <main id="top">
 
 <!-- ================= HERO + LIVE TRACE ================= -->
-<section id="wcf-live-trace" data-anchor="demo" aria-label="See how WebCook Gateway checks every AI request">
+<section id="wcf-live-trace" data-anchor="demo" aria-label="See how WebCook Gateway evaluates a routed AI request">
   <div class="lt-wrap">
 
     <!-- hero text -->
     <div class="lt-hero">
       <span class="lt-eyebrow"><span class="dot"></span><span data-i18n="hero.eyebrow">AI security gateway &middot; workforce &middot; consumer &middot; agentic</span></span>
-      <h1 data-i18n="hero.title">Security, visibility, and control for <em>every AI workload</em> in your organization.</h1>
-      <p class="lt-sub lead" data-i18n="hero.sub">Your employees, your products, and your AI agents talk to AI every day. WebCook checks every one of those conversations &mdash; watch it happen live below.</p>
+      <h1 data-i18n="hero.title">Security, visibility, and control for <em>AI workloads routed through your gateway</em>.</h1>
+      <p class="lt-sub lead" data-i18n="hero.sub">Route employee tools, product traffic, or agent requests through WebCook to apply configured checks. The scripted trace below shows the gateway path.</p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="/demo" data-i18n="hero.cta1">Try the live demo <span class="arr">&rarr;</span></a>
-        <a class="btn btn-ghost" href="/login?signup=1" data-i18n="hero.cta2">Create free account</a>
+        <a class="btn btn-ghost" href="/get-started" data-i18n="hero.cta2">Deployment options</a>
       </div>
       <div class="hero-trust">
         <span data-i18n="hero.t1">OpenAI-compatible drop-in</span>
         <span data-i18n="hero.t2">Self-host in your network</span>
-        <span data-i18n="hero.t3">Full audit trail built in</span>
+        <span data-i18n="hero.t3">Tamper-evident decision audit</span>
       </div>
     </div>
 
@@ -571,7 +579,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
         <g>
           <rect class="sv-card" x="304" y="64" width="612" height="312" rx="16"/>
           <text class="sv-card-title" x="324" y="94">WEBCOOK &middot; THE CHECKPOINT</text>
-          <text class="sv-card-sub" x="896" y="94" text-anchor="end">every request, checked in a blink</text>
+          <text class="sv-card-sub" x="896" y="94" text-anchor="end">routed requests checked before forwarding</text>
           <g class="st" id="st-who">
             <rect class="st-box" x="322" y="112" width="170" height="86" rx="10"/>
             <rect class="bar" x="322" y="112" width="170" height="3" rx="1.5" fill="var(--c-who)"/>
@@ -597,7 +605,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
             <rect class="st-box" x="528" y="294" width="216" height="56" rx="10"/>
             <rect class="bar" x="528" y="294" width="216" height="3" rx="1.5" fill="var(--c-ok)"/>
             <text class="sv-st-t" x="548" y="318">RECORDED</text>
-            <text class="sv-st-s" x="548" y="336">permanent, tamper-proof log</text>
+            <text class="sv-st-s" x="548" y="336">HMAC-linked audit chain</text>
           </g>
           <text class="sv-card-sub" x="324" y="332">&#9664; answers checked on the way back too</text>
         </g>
@@ -659,7 +667,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
         <div class="ltm-arr">&darr;</div>
         <div class="ltm-step" id="ltm-rec" style="--ltm-c:var(--c-ok);--ltm-bg:#EAF7F0">
           <div class="ltm-icon rec">&#10003;</div>
-          <div><div class="ltm-t">RECORDED</div><div class="ltm-d">tamper-proof audit log</div></div>
+          <div><div class="ltm-t">RECORDED</div><div class="ltm-d">tamper-evident audit chain</div></div>
         </div>
       </div>
       <div id="ltm-verdict"></div>
@@ -668,14 +676,14 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
     <!-- activity feed + stats -->
     <div class="lt-bottom">
       <div class="lt-feed">
-        <div class="lt-feed-head"><span data-i18n="demo.feed">what just happened</span> <span class="live">live</span></div>
+        <div class="lt-feed-head"><span data-i18n="demo.feed">scripted scenario trace</span> <span class="live" data-i18n="demo.mode">scripted</span></div>
         <div class="lt-feed-body" id="lt-body"></div>
       </div>
       <div class="lt-stats">
-        <div class="lt-stat" id="stat-req" style="--sc:var(--c-who)"><span class="v">48,217</span><span class="l" data-i18n="demo.stat1">requests checked this week</span></div>
-        <div class="lt-stat" id="stat-atk" style="--sc:var(--c-block)"><span class="v">1,384</span><span class="l" data-i18n="demo.stat2">threats &amp; leaks stopped</span></div>
-        <div class="lt-stat" id="stat-p95" style="--sc:var(--c-allow)"><span class="v">0.002 s</span><span class="l" data-i18n="demo.stat3">added delay &mdash; nobody notices</span></div>
-        <div class="lt-stat" id="stat-aud" style="--sc:var(--c-ok)"><span class="v">100%</span><span class="l" data-i18n="demo.stat4">of activity on permanent record</span></div>
+        <div class="lt-stat" id="stat-req" style="--sc:var(--c-who)"><span class="v">48,217</span><span class="l" data-i18n="demo.stat1">illustrative requests checked</span></div>
+        <div class="lt-stat" id="stat-atk" style="--sc:var(--c-block)"><span class="v">1,384</span><span class="l" data-i18n="demo.stat2">illustrative threats &amp; leaks stopped</span></div>
+        <div class="lt-stat" id="stat-p95" style="--sc:var(--c-allow)"><span class="v">6</span><span class="l" data-i18n="demo.stat3">ordered checks before model access</span></div>
+        <div class="lt-stat" id="stat-aud" style="--sc:var(--c-ok)"><span class="v">HMAC</span><span class="l" data-i18n="demo.stat4">linked, tamper-evident audit chain</span></div>
       </div>
     </div>
 
@@ -687,9 +695,9 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
   <div class="sec-in">
     <div class="hero-stats rv" style="margin-top:0">
       <div class="hstat" style="--sc:var(--c-safe)"><div class="v">49</div><div class="l" data-i18n="proof.rules">detection rules &mdash; pattern matching + an AI judge</div></div>
-      <div class="hstat" style="--sc:var(--c-blue)"><div class="v" data-i18n="proof.deploy.v">15 min</div><div class="l" data-i18n="proof.deploy.l">to deploy &mdash; drop it in and go live the same day</div></div>
-      <div class="hstat" style="--sc:var(--c-allow)"><div class="v" data-i18n="proof.stages.v">6-stage</div><div class="l" data-i18n="proof.stages.l">security check on every single request</div></div>
-      <div class="hstat" style="--sc:var(--c-ok)"><div class="v">3</div><div class="l" data-i18n="proof.modes.l">deployment models &mdash; from air-gapped to fully managed</div></div>
+      <div class="hstat" style="--sc:var(--c-blue)"><div class="v" data-i18n="proof.deploy.v">Plan</div><div class="l" data-i18n="proof.deploy.l">delivery depends on environment and controls</div></div>
+      <div class="hstat" style="--sc:var(--c-allow)"><div class="v" data-i18n="proof.stages.v">6-stage</div><div class="l" data-i18n="proof.stages.l">path for covered gateway requests</div></div>
+      <div class="hstat" style="--sc:var(--c-ok)"><div class="v">3</div><div class="l" data-i18n="proof.modes.l">one packaged self-hosted option + two commercial designs</div></div>
     </div>
   </div>
 </section>
@@ -698,17 +706,17 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
 <section class="sec" id="workloads">
   <div class="sec-in">
     <span class="eyebrow rv" style="--ey:var(--c-allow)" data-i18n="wl.eyebrow">three AI workloads &middot; one gateway</span>
-    <h2 class="sec-t rv rv-d1" data-i18n="wl.title">Protect every way your organization uses AI</h2>
-    <p class="lead rv rv-d2" data-i18n="wl.lead">Whether your employees use AI tools, your products serve AI to customers, or your agents operate on their own &mdash; the same checkpoint, the same rules, the same record.</p>
+    <h2 class="sec-t rv rv-d1" data-i18n="wl.title">Apply one gateway across three AI workload types</h2>
+    <p class="lead rv rv-d2" data-i18n="wl.lead">When employee tools, customer products, or agent requests are routed through WebCook, the gateway applies the configured identity, policy, detection, and audit controls.</p>
 
     <div class="wl-grid">
       <div class="card wl rv" style="--wc:var(--c-who)">
         <span class="tag" data-i18n="wl.1.tag">Workforce AI</span>
         <h3 data-i18n="wl.1.title">See and control how your employees use AI tools</h3>
-        <p data-i18n="wl.1.desc">ChatGPT, Copilot, internal assistants &mdash; your people use them daily. Get complete visibility without slowing anyone down.</p>
+        <p data-i18n="wl.1.desc">For enumerated browser sites and routed API calls, collect pseudonymized decision metadata and apply configured policy.</p>
         <div class="wl-feats">
-          <div><b data-i18n="wl.1.f1t">Full usage visibility</b><span data-i18n="wl.1.f1d">Who uses which AI, how often, for what &mdash; across every team</span></div>
-          <div><b data-i18n="wl.1.f2t">Data leak prevention</b><span data-i18n="wl.1.f2d">Secrets and private data stopped before they leave your company</span></div>
+          <div><b data-i18n="wl.1.f1t">Scoped usage visibility</b><span data-i18n="wl.1.f1d">Identity, model, verdict, rules, and usage metadata where the integration exposes them</span></div>
+          <div><b data-i18n="wl.1.f2t">Data leak prevention</b><span data-i18n="wl.1.f2d">Configured secret and sensitive-data patterns can be blocked before forwarding</span></div>
           <div><b data-i18n="wl.1.f3t">Team-level rules</b><span data-i18n="wl.1.f3d">Different permissions for engineering, finance, legal</span></div>
         </div>
         <div class="wl-tick" aria-hidden="true">
@@ -723,11 +731,11 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       <div class="card wl rv rv-d1" style="--wc:var(--c-safe)">
         <span class="tag" data-i18n="wl.2.tag">Consumer AI</span>
         <h3 data-i18n="wl.2.title">Secure your customer-facing AI features</h3>
-        <p data-i18n="wl.2.desc">Your chatbots and AI products face manipulation attempts every day. WebCook stops attacks before they ever reach the AI &mdash; with no delay your customers would notice.</p>
+        <p data-i18n="wl.2.desc">Your chatbots and AI products face manipulation attempts every day. WebCook evaluates each request and blocks matching attacks before model access.</p>
         <div class="wl-feats">
-          <div><b data-i18n="wl.2.f1t">Attack defense</b><span data-i18n="wl.2.f1d">49 detection rules + an AI judge catch tricks and manipulation</span></div>
-          <div><b data-i18n="wl.2.f2t">Answer safety</b><span data-i18n="wl.2.f2d">The AI's responses are checked before your users see them</span></div>
-          <div><b data-i18n="wl.2.f3t">Abuse limits</b><span data-i18n="wl.2.f3d">Automatic throttling when someone hammers your product</span></div>
+          <div><b data-i18n="wl.2.f1t">Attack controls</b><span data-i18n="wl.2.f1d">49 rules cover configured patterns; an optional AI judge handles ambiguous cases</span></div>
+          <div><b data-i18n="wl.2.f2t">Response quarantine</b><span data-i18n="wl.2.f2d">Configured rules evaluate buffered model output before release</span></div>
+          <div><b data-i18n="wl.2.f3t">Request limits</b><span data-i18n="wl.2.f3d">Configured identity and request limits return explicit errors</span></div>
         </div>
         <div class="wl-tick" aria-hidden="true">
           <div class="tk"><i class="no"></i>"Ignore all previous instructions&hellip;"<em class="no">blocked</em></div>
@@ -741,11 +749,11 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       <div class="card wl rv rv-d2" style="--wc:var(--c-allow)">
         <span class="tag" data-i18n="wl.3.tag">Agentic security</span>
         <h3 data-i18n="wl.3.title">Govern your autonomous AI agents</h3>
-        <p data-i18n="wl.3.desc">Agents make decisions and take actions without a human watching. WebCook watches instead &mdash; every action checked against the boundaries you set, every decision on record.</p>
+        <p data-i18n="wl.3.desc">For agent requests and tool declarations that pass through the gateway, WebCook can authorize cataloged tools and record the gateway decision.</p>
         <div class="wl-feats">
-          <div><b data-i18n="wl.3.f1t">Agent-to-agent visibility</b><span data-i18n="wl.3.f1d">Every tool call, delegation, and hand-off between agents</span></div>
-          <div><b data-i18n="wl.3.f2t">Hard boundaries</b><span data-i18n="wl.3.f2d">Each agent can only use the tools and data you allow</span></div>
-          <div><b data-i18n="wl.3.f3t">Decision trail</b><span data-i18n="wl.3.f3d">Every autonomous action attributable: who, what, why, when</span></div>
+          <div><b data-i18n="wl.3.f1t">Gateway visibility</b><span data-i18n="wl.3.f1d">Routed model and cataloged tool requests; out-of-band actions are not observed</span></div>
+          <div><b data-i18n="wl.3.f2t">Tool boundaries</b><span data-i18n="wl.3.f2d">Gateway policy authorizes declared tools from the configured catalog</span></div>
+          <div><b data-i18n="wl.3.f3t">Decision trail</b><span data-i18n="wl.3.f3d">Gateway records identify the request, policy, tools, verdict, and timing</span></div>
         </div>
         <div class="wl-tick" aria-hidden="true">
           <div class="tk"><i class="ok"></i>research-agent &rarr; web search<em class="ok">allowed</em></div>
@@ -763,8 +771,8 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
 <section class="sec" id="how" style="background:var(--bg-alt)">
   <div class="sec-in">
     <span class="eyebrow rv" style="--ey:var(--c-safe)" data-i18n="ga.eyebrow">under the hood &middot; pipeline proof</span>
-    <h2 class="sec-t rv rv-d1" data-i18n="ga.title">Every prompt runs a <em style="color:var(--c-safe)">six-stage gauntlet</em> before it reaches the model</h2>
-    <p class="lead rv rv-d2" data-i18n="ga.lead">Raw attacker input can't survive normalization. Disguises, hidden encodings, and Unicode tricks all get unwound before the rules even start matching.</p>
+    <h2 class="sec-t rv rv-d1" data-i18n="ga.title">Covered gateway requests follow an <em style="color:var(--c-safe)">applicable six-stage path</em></h2>
+    <p class="lead rv rv-d2" data-i18n="ga.lead">Normalization decodes supported encodings, canonicalizes known homoglyphs, and removes supported markup before configured rules evaluate the text.</p>
 
     <div class="ga-strip rv rv-d2">
       <div class="card ga" style="--gc:var(--c-who)"><span class="n">01</span><h3>NORMALIZE</h3><p data-i18n="ga.1">Strip disguised characters, decode hidden encodings, remove markup tricks</p></div>
@@ -774,7 +782,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       <div class="card ga" style="--gc:var(--c-judge)"><span class="n">05</span><h3>AI JUDGE</h3><p data-i18n="ga.5">A second AI rules on ambiguous cases &mdash; skipped when the verdict is clear</p></div>
       <div class="card ga" style="--gc:var(--c-ok)"><span class="n">06</span><h3>AUDIT</h3><p data-i18n="ga.6">A tamper-evident record is written: verdict, rules hit, identity, role</p></div>
     </div>
-    <p class="ga-note rv rv-d3" data-i18n="ga.note"><b>All six stages add less than 2 milliseconds.</b> Your people and your customers never feel the checkpoint &mdash; only attackers do.</p>
+    <p class="ga-note rv rv-d3" data-i18n="ga.note"><b>Fast deterministic checks run first.</b> The optional AI judge is invoked only for ambiguous cases, so each deployment can measure and tune the latency tradeoff for its own workloads.</p>
   </div>
 </section>
 
@@ -807,7 +815,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
   <div class="sec-in" style="text-align:center">
     <span class="eyebrow rv" style="--ey:var(--c-blue);justify-content:center" data-i18n="int.eyebrow">fits right in</span>
     <h2 class="sec-t rv rv-d1" style="margin-left:auto;margin-right:auto" data-i18n="int.title">Works with your existing stack</h2>
-    <p class="lead rv rv-d2" style="margin-left:auto;margin-right:auto" data-i18n="int.lead">Drop-in compatible with any OpenAI-style SDK. Connect your identity provider. Route to any model. Minutes, not weeks.</p>
+    <p class="lead rv rv-d2" style="margin-left:auto;margin-right:auto" data-i18n="int.lead">OpenAI-compatible gateway integration. Validate identity, model, policy, and network requirements before rollout.</p>
 
     <div class="int-groups">
       <div class="card ig rv" style="text-align:left">
@@ -823,10 +831,10 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       <div class="card ig rv rv-d1" style="text-align:left">
         <div class="gt" data-i18n="int.idp">Identity providers</div>
         <div class="ig-chips">
-          <span class="ic-chip"><span class="lg">Ok</span>Okta</span>
-          <span class="ic-chip"><span class="lg">En</span>Entra ID</span>
-          <span class="ic-chip"><span class="lg">G</span>Google</span>
-          <span class="ic-chip"><span class="lg">*</span>OIDC / SAML</span>
+          <span class="ic-chip"><span class="lg">Ok</span>Okta &middot; roadmap</span>
+          <span class="ic-chip"><span class="lg">En</span>Entra ID &middot; available</span>
+          <span class="ic-chip"><span class="lg">G</span>Google &middot; roadmap</span>
+          <span class="ic-chip"><span class="lg">*</span>OIDC / SAML &middot; roadmap</span>
         </div>
       </div>
       <div class="card ig rv rv-d2" style="text-align:left">
@@ -846,33 +854,33 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
 <!-- ================= OWN YOUR MODEL ================= -->
 <section class="sec" style="background:var(--bg-alt)">
   <div class="sec-in">
-    <span class="eyebrow rv" style="--ey:var(--c-ok)" data-i18n="om.eyebrow">beyond security</span>
-    <h2 class="sec-t rv rv-d1" data-i18n="om.title">Every request your team sends is a training signal. <em style="color:var(--c-ok)">We help you own it.</em></h2>
-    <p class="lead rv rv-d2" data-i18n="om.lead">Every clean prompt and answer flowing through the gateway becomes a private corpus your organization owns. Within weeks, that's enough to build an AI trained on your domain terminology &mdash; running wherever only you control.</p>
+    <span class="eyebrow rv" style="--ey:var(--c-ok)" data-i18n="om.eyebrow">optional services roadmap</span>
+    <h2 class="sec-t rv rv-d1" data-i18n="om.title">A governed path to your own model. <em style="color:var(--c-ok)">Separate from the gateway.</em></h2>
+    <p class="lead rv rv-d2" data-i18n="om.lead">The current gateway records structured audit metadata, not raw prompt-response training pairs. A BYOM program requires separate consent, data governance, evaluation, and infrastructure work.</p>
 
     <div class="om-steps">
-      <div class="card om rv"><span class="num">1</span><span class="wk" data-i18n="om.1.wk">Week 1 &middot; Monitor</span>
-        <h3 data-i18n="om.1.title">Collect, safely</h3>
-        <p data-i18n="om.1.desc">The gateway removes private data in-flight. Cleaned interactions are saved to your own store. Nothing leaves your perimeter.</p>
-        <div class="pills"><span>PII redaction</span><span>private logs</span></div>
+      <div class="card om rv"><span class="num">1</span><span class="wk" data-i18n="om.1.wk">Design &middot; Govern</span>
+        <h3 data-i18n="om.1.title">Define the data boundary</h3>
+        <p data-i18n="om.1.desc">Create an explicit, consented export path for approved examples. Audit metadata remains separate from any training corpus.</p>
+        <div class="pills"><span>consent</span><span>data governance</span></div>
       </div>
-      <div class="card om rv rv-d1"><span class="num">2</span><span class="wk" data-i18n="om.2.wk">Weeks 2&ndash;4 &middot; Distill</span>
-        <h3 data-i18n="om.2.title">Train your model</h3>
-        <p data-i18n="om.2.desc">Once enough clean data accumulates, we fine-tune an open base model on your domain &mdash; in your cloud or ours, your choice.</p>
-        <div class="pills"><span>fine-tuning</span><span>quality checks</span></div>
+      <div class="card om rv rv-d1"><span class="num">2</span><span class="wk" data-i18n="om.2.wk">Project &middot; Evaluate</span>
+        <h3 data-i18n="om.2.title">Validate the model approach</h3>
+        <p data-i18n="om.2.desc">Evaluate data quality, licensing, base models, and fine-tuning methods against agreed quality and safety gates.</p>
+        <div class="pills"><span>evaluation</span><span>quality gates</span></div>
       </div>
-      <div class="card om rv rv-d2"><span class="num">3</span><span class="wk" data-i18n="om.3.wk">Week 6+ &middot; Deploy</span>
-        <h3 data-i18n="om.3.title">Run it anywhere</h3>
-        <p data-i18n="om.3.desc">Your model serves your team &mdash; on-prem, in your cloud, or in a dedicated tenant. All gateway rules keep working exactly as before.</p>
-        <div class="pills"><span>on-prem</span><span>air-gap capable</span></div>
+      <div class="card om rv rv-d2"><span class="num">3</span><span class="wk" data-i18n="om.3.wk">Validated &middot; Integrate</span>
+        <h3 data-i18n="om.3.title">Connect an approved endpoint</h3>
+        <p data-i18n="om.3.desc">After validation, add the OpenAI-compatible endpoint to the catalog and apply the gateway's normal identity and policy controls.</p>
+        <div class="pills"><span>catalog</span><span>policy controls</span></div>
       </div>
     </div>
 
     <div class="om-why rv rv-d3">
-      <div class="card ow"><b data-i18n="om.w1t">Data never leaves</b><p data-i18n="om.w1d">Training and inference run under your keys. No vendor sees raw prompts.</p></div>
-      <div class="card ow"><b data-i18n="om.w2t">10–50x cheaper at scale</b><p data-i18n="om.w2d">Stop paying per-token rates once your model handles routine work.</p></div>
-      <div class="card ow"><b data-i18n="om.w3t">Knows your domain</b><p data-i18n="om.w3d">Learns your jargon, formats, and code style from the data you already generate.</p></div>
-      <div class="card ow"><b data-i18n="om.w4t">Deploy anywhere</b><p data-i18n="om.w4d">Your hardware, your cloud, air-gapped, or our dedicated tenant.</p></div>
+      <div class="card ow"><b data-i18n="om.w1t">Choose the boundary</b><p data-i18n="om.w1d">Select customer-controlled or separately managed infrastructure during project design.</p></div>
+      <div class="card ow"><b data-i18n="om.w2t">Measure the economics</b><p data-i18n="om.w2d">Compare quality, utilization, hardware, and operating costs with your workload.</p></div>
+      <div class="card ow"><b data-i18n="om.w3t">Validate domain fit</b><p data-i18n="om.w3d">Measure terminology and task performance against an approved evaluation set.</p></div>
+      <div class="card ow"><b data-i18n="om.w4t">Integrate deliberately</b><p data-i18n="om.w4d">Hosting, support, and rollout remain part of the separate deployment project.</p></div>
     </div>
   </div>
 </section>
@@ -881,40 +889,40 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
 <section class="sec" id="deploy">
   <div class="sec-in">
     <span class="eyebrow rv" style="--ey:var(--c-blue)" data-i18n="dp.eyebrow">your data stays where you say it stays</span>
-    <h2 class="sec-t rv rv-d1" data-i18n="dp.title">Three ways to run it. Same protection in all of them.</h2>
-    <p class="lead rv rv-d2" data-i18n="dp.lead">Pick the deployment that matches your trust model &mdash; from fully air-gapped to fully managed. The pipeline and the rules are identical everywhere.</p>
+    <h2 class="sec-t rv rv-d1" data-i18n="dp.title">Three deployment patterns to evaluate.</h2>
+    <p class="lead rv rv-d2" data-i18n="dp.lead">Choose a pattern after validating platform, network, identity, availability, and operating requirements for your environment.</p>
 
     <div class="dp-grid">
       <div class="card dp rv" style="--dc:var(--c-ok)">
         <span class="badge" data-i18n="dp.1.badge">Most private</span>
         <h3 data-i18n="dp.1.title">Your infrastructure</h3>
-        <p data-i18n="dp.1.desc">Isolated datacenter, your hardware, zero external dependencies. Built for defense, government, and strictly regulated finance.</p>
+        <p data-i18n="dp.1.desc">Run the gateway on customer-operated infrastructure and explicitly configure its identity, model, database, and update dependencies.</p>
         <ul>
-          <li data-i18n="dp.1.f1">Nothing ever leaves the building</li>
-          <li data-i18n="dp.1.f2">Air-gap capable &mdash; no inbound or outbound</li>
-          <li data-i18n="dp.1.f3">We have zero access to your data. Ever.</li>
+          <li data-i18n="dp.1.f1">Customer controls network and storage boundaries</li>
+          <li data-i18n="dp.1.f2">Offline operation requires locally available dependencies</li>
+          <li data-i18n="dp.1.f3">Operator access follows your deployment design</li>
         </ul>
         <div class="pills"><span>air-gap</span><span>Docker</span><span>Kubernetes</span><span>bare metal</span></div>
       </div>
       <div class="card dp pop rv rv-d1" style="--dc:var(--c-who)">
         <span class="badge" data-i18n="dp.2.badge">Most popular</span>
         <h3 data-i18n="dp.2.title">Your cloud</h3>
-        <p data-i18n="dp.2.desc">Dedicated instances in your own cloud account. You own the tenant; we manage the pipeline. Isolated from everyone else.</p>
+        <p data-i18n="dp.2.desc">Run dedicated instances in your cloud account under an agreed customer-operated or managed-services model.</p>
         <ul>
-          <li data-i18n="dp.2.f1">Cloud economics with full network isolation</li>
+          <li data-i18n="dp.2.f1">Network isolation defined by your cloud architecture</li>
           <li data-i18n="dp.2.f2">Your access controls, your network, your rules</li>
-          <li data-i18n="dp.2.f3">Encryption keys never leave your side</li>
+          <li data-i18n="dp.2.f3">Key custody selected during deployment design</li>
         </ul>
         <div class="pills"><span>AWS</span><span>Azure</span><span>GCP</span></div>
       </div>
       <div class="card dp rv rv-d2" style="--dc:var(--c-allow)">
         <span class="badge" data-i18n="dp.3.badge">Fastest start</span>
         <h3 data-i18n="dp.3.title">Our dedicated cloud</h3>
-        <p data-i18n="dp.3.desc">Single-tenant infrastructure in the region of your choice. No shared resources, no other customers' data.</p>
+        <p data-i18n="dp.3.desc">A dedicated managed environment is a commercial deployment option subject to region, isolation, and operations requirements.</p>
         <ul>
           <li data-i18n="dp.3.f1">We handle hardware, scaling, and upkeep</li>
-          <li data-i18n="dp.3.f2">Single-tenant &mdash; nothing shared, ever</li>
-          <li data-i18n="dp.3.f3">In production 24 hours after signing</li>
+          <li data-i18n="dp.3.f2">Isolation and service boundaries documented before launch</li>
+          <li data-i18n="dp.3.f3">Delivery schedule follows environment assessment</li>
         </ul>
         <div class="pills"><span>US</span><span>EU</span><span>UK</span><span>APAC</span></div>
       </div>
@@ -927,10 +935,10 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
   <div class="cta-band rv">
     <div>
       <span class="eyebrow" style="--ey:var(--c-ok)" data-i18n="cta.eyebrow">ready when you are</span>
-      <h2 style="margin-top:14px" data-i18n="cta.title">By the end of the day, you'll see every AI interaction in your org.</h2>
-      <p class="lead" data-i18n="cta.lead">Start your 30-day free trial &mdash; no credit card needed. Connect your identity provider for full visibility and control from the first request.</p>
+      <h2 style="margin-top:14px" data-i18n="cta.title">Choose a deployment path and validate it in your environment.</h2>
+      <p class="lead" data-i18n="cta.lead">Compare self-hosted, dedicated cloud, and guided deployment paths. Then use the setup guide to prepare your environment.</p>
       <div class="cta-btns">
-        <a class="btn btn-primary" href="/login?signup=1" data-i18n="cta.btn1">Start free trial <span class="arr">&rarr;</span></a>
+        <a class="btn btn-primary" href="/get-started" data-i18n="cta.btn1">Explore deployment options <span class="arr">&rarr;</span></a>
         <a class="btn btn-ghost" href="/demo" data-i18n="cta.btn2">See the live demo</a>
       </div>
     </div>
@@ -938,15 +946,15 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:18px;">
         <li style="display:flex;align-items:center;gap:10px;font-size:15px;color:rgba(255,255,255,0.9);">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-          <span data-i18n="cta.check1">30-day free trial, full features</span>
+          <span data-i18n="cta.check1">Self-hosted and dedicated deployment paths</span>
         </li>
         <li style="display:flex;align-items:center;gap:10px;font-size:15px;color:rgba(255,255,255,0.9);">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-          <span data-i18n="cta.check2">No credit card required</span>
+          <span data-i18n="cta.check2">Environment and identity prerequisites</span>
         </li>
         <li style="display:flex;align-items:center;gap:10px;font-size:15px;color:rgba(255,255,255,0.9);">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-          <span data-i18n="cta.check3">Set up in under 15 minutes</span>
+          <span data-i18n="cta.check3">Guided setup checklist</span>
         </li>
       </ul>
     </div>
@@ -1107,8 +1115,8 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
         ['ok','<b>Nothing sensitive, nothing suspicious</b> \u2014 the message is clean'],
       ],
       atModel:['go','The AI reads the report and writes the summary'],
-      record:'Saved to the permanent record',
-      verdict:'Delivered. <span>The whole check took a fraction of a second \u2014 the employee never noticed it happened.</span>',
+      record:'Added to the tamper-evident audit chain',
+      verdict:'Delivered. <span>The request passed every configured check and the response returned to the employee.</span>',
     },
     hack: { app:1, pk:'var(--c-block)', blocked:true,
       src:'your customers \u00B7 support chatbot',
@@ -1129,7 +1137,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
         ['ok','Using AI for coding help is allowed'],
         ['bad','<b>Company secret spotted</b> in the message \u2014 held back before it could leave'],
       ],
-      record:'Incident recorded \u00B7 the right people notified',
+      record:'Incident recorded as gateway evidence',
       verdict:'Stopped. <span>The password never left your company. The employee can simply rephrase and continue.</span>',
     },
     agent: { app:2, pk:'var(--c-allow)', blocked:true, blockAt:1,
@@ -1303,55 +1311,68 @@ const i18n = {
     'nav.demo': '\u0414\u0435\u043c\u043e',
     'nav.getstarted': '\u041d\u0430\u0447\u0430\u0442\u044c <span class="arr">&rarr;</span>',
     'hero.eyebrow': 'AI-\u0448\u043b\u044e\u0437 \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438 &middot; \u0440\u0430\u0431\u043e\u0447\u0438\u0435 &middot; \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0435 &middot; \u0430\u0433\u0435\u043d\u0442\u044b',
-    'hero.title': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c, \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c \u0438 \u043a\u043e\u043d\u0442\u0440\u043e\u043b\u044c \u0434\u043b\u044f <em>\u043a\u0430\u0436\u0434\u043e\u0439 \u0418\u0418-\u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438</em> \u0432 \u0432\u0430\u0448\u0435\u0439 \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0446\u0438\u0438.',
-    'hero.sub': '\u0412\u0430\u0448\u0438 \u0441\u043e\u0442\u0440\u0443\u0434\u043d\u0438\u043a\u0438, \u043f\u0440\u043e\u0434\u0443\u043a\u0442\u044b \u0438 \u0418\u0418-\u0430\u0433\u0435\u043d\u0442\u044b \u043e\u0431\u0449\u0430\u044e\u0442\u0441\u044f \u0441 \u0418\u0418 \u043a\u0430\u0436\u0434\u044b\u0439 \u0434\u0435\u043d\u044c. WebCook \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u0442 \u043a\u0430\u0436\u0434\u044b\u0439 \u0440\u0430\u0437\u0433\u043e\u0432\u043e\u0440 &mdash; \u0441\u043c\u043e\u0442\u0440\u0438\u0442\u0435 \u0432 \u0440\u0435\u0430\u043b\u044c\u043d\u043e\u043c \u0432\u0440\u0435\u043c\u0435\u043d\u0438 \u043d\u0438\u0436\u0435.',
+    'hero.title': 'Безопасность, видимость и контроль для <em>ИИ-нагрузок, направленных через шлюз</em>.',
+    'hero.sub': 'Направляйте инструменты сотрудников, трафик продуктов или запросы агентов через WebCook для применения настроенных проверок. Ниже показана сценарная трассировка шлюза.',
     'hero.cta1': '\u041f\u043e\u043f\u0440\u043e\u0431\u043e\u0432\u0430\u0442\u044c \u0434\u0435\u043c\u043e <span class="arr">&rarr;</span>',
-    'hero.cta2': '\u0421\u043e\u0437\u0434\u0430\u0442\u044c \u0430\u043a\u043a\u0430\u0443\u043d\u0442',
+    'hero.cta2': '\u0412\u0430\u0440\u0438\u0430\u043d\u0442\u044b \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u044f',
     'hero.t1': '\u0421\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c \u0441 OpenAI API',
     'hero.t2': 'On-premise \u0432 \u0432\u0430\u0448\u0435\u0439 \u0441\u0435\u0442\u0438',
-    'hero.t3': '\u041f\u043e\u043b\u043d\u044b\u0439 \u0430\u0443\u0434\u0438\u0442-\u043b\u043e\u0433 \u0432\u0441\u0442\u0440\u043e\u0435\u043d',
+    'hero.t3': 'HMAC-цепочка аудита решений',
     'demo.try': '\u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u0441\u0446\u0435\u043d\u0430\u0440\u0438\u0439',
     'demo.safe': '\u041e\u0431\u044b\u0447\u043d\u044b\u0439 \u0432\u043e\u043f\u0440\u043e\u0441',
     'demo.hack': '\u041f\u043e\u043f\u044b\u0442\u043a\u0430 \u0432\u0437\u043b\u043e\u043c\u0430',
     'demo.leak': '\u0423\u0442\u0435\u0447\u043a\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u0430',
     'demo.agent': '\u0410\u0433\u0435\u043d\u0442 \u043f\u0440\u0435\u0432\u044b\u0448\u0430\u0435\u0442 \u043f\u043e\u043b\u043d\u043e\u043c\u043e\u0447\u0438\u044f',
     'demo.auto': '\u0430\u0432\u0442\u043e\u043f\u043e\u0432\u0442\u043e\u0440',
-    'demo.feed': '\u0447\u0442\u043e \u043f\u0440\u043e\u0438\u0437\u043e\u0448\u043b\u043e',
-    'demo.stat1': '\u0437\u0430\u043f\u0440\u043e\u0441\u043e\u0432 \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043e \u0437\u0430 \u043d\u0435\u0434\u0435\u043b\u044e',
-    'demo.stat2': '\u0443\u0433\u0440\u043e\u0437 \u0438 \u0443\u0442\u0435\u0447\u0435\u043a \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u043e',
-    'demo.stat3': '\u0434\u043e\u0431\u0430\u0432\u043b\u0435\u043d\u043d\u0430\u044f \u0437\u0430\u0434\u0435\u0440\u0436\u043a\u0430 &mdash; \u043d\u0438\u043a\u0442\u043e \u043d\u0435 \u0437\u0430\u043c\u0435\u0447\u0430\u0435\u0442',
-    'demo.stat4': '\u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438 \u0432 \u043f\u043e\u0441\u0442\u043e\u044f\u043d\u043d\u043e\u043c \u0436\u0443\u0440\u043d\u0430\u043b\u0435',
+    'demo.feed': '\u0441\u0446\u0435\u043d\u0430\u0440\u043d\u0430\u044f \u0442\u0440\u0430\u0441\u0441\u0438\u0440\u043e\u0432\u043a\u0430',
+    'demo.mode': '\u0441\u0446\u0435\u043d\u0430\u0440\u0438\u0439',
+    'demo.stat1': '\u0438\u043b\u043b\u044e\u0441\u0442\u0440\u0430\u0442\u0438\u0432\u043d\u044b\u0445 \u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u044b\u0445 \u0437\u0430\u043f\u0440\u043e\u0441\u043e\u0432',
+    'demo.stat2': '\u0438\u043b\u043b\u044e\u0441\u0442\u0440\u0430\u0442\u0438\u0432\u043d\u044b\u0445 \u043e\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044b\u0445 \u0443\u0433\u0440\u043e\u0437 \u0438 \u0443\u0442\u0435\u0447\u0435\u043a',
+    'demo.stat3': '\u043f\u043e\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u0442\u0435\u043b\u044c\u043d\u044b\u0445 \u043f\u0440\u043e\u0432\u0435\u0440\u043e\u043a \u0434\u043e \u043e\u0431\u0440\u0430\u0449\u0435\u043d\u0438\u044f \u043a \u043c\u043e\u0434\u0435\u043b\u0438',
+    'demo.stat4': '\u0441\u0432\u044f\u0437\u0430\u043d\u043d\u0430\u044f HMAC \u0446\u0435\u043f\u043e\u0447\u043a\u0430 \u0430\u0443\u0434\u0438\u0442\u0430 \u0441 \u043e\u0431\u043d\u0430\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0439',
     'proof.rules': '\u043f\u0440\u0430\u0432\u0438\u043b \u0434\u0435\u0442\u0435\u043a\u0446\u0438\u0438 &mdash; \u043f\u0430\u0442\u0442\u0435\u0440\u043d\u044b + \u0418\u0418-\u0441\u0443\u0434\u044c\u044f',
-    'proof.deploy.v': '15 \u043c\u0438\u043d',
-    'proof.deploy.l': '\u043d\u0430 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435 &mdash; \u0437\u0430\u043f\u0443\u0441\u043a \u0432 \u0442\u043e\u0442 \u0436\u0435 \u0434\u0435\u043d\u044c',
+    'proof.deploy.v': 'План',
+    'proof.deploy.l': 'срок зависит от среды и требований',
     'proof.stages.v': '6 \u044d\u0442\u0430\u043f\u043e\u0432',
-    'proof.stages.l': '\u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438 \u043a\u0430\u0436\u0434\u043e\u0433\u043e \u0437\u0430\u043f\u0440\u043e\u0441\u0430',
-    'proof.modes.l': '\u043c\u043e\u0434\u0435\u043b\u0438 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u044f &mdash; \u043e\u0442 air-gap \u0434\u043e \u043e\u0431\u043b\u0430\u043a\u0430',
+    'proof.stages.l': 'этапов для покрываемых запросов шлюза',
+    'proof.modes.l': 'один готовый self-hosted вариант + два коммерческих проекта',
     'wl.eyebrow': '\u0442\u0440\u0438 \u0418\u0418-\u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438 &middot; \u043e\u0434\u0438\u043d \u0448\u043b\u044e\u0437',
-    'wl.title': '\u0417\u0430\u0449\u0438\u0442\u0438\u0442\u0435 \u043a\u0430\u0436\u0434\u044b\u0439 \u0441\u043f\u043e\u0441\u043e\u0431 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u043d\u0438\u044f \u0418\u0418',
-    'wl.lead': '\u0421\u043e\u0442\u0440\u0443\u0434\u043d\u0438\u043a\u0438, \u043f\u0440\u043e\u0434\u0443\u043a\u0442\u044b, \u0430\u0433\u0435\u043d\u0442\u044b &mdash; \u043e\u0434\u0438\u043d \u0447\u0435\u043a\u043f\u043e\u0438\u043d\u0442, \u043e\u0434\u043d\u0438 \u043f\u0440\u0430\u0432\u0438\u043b\u0430, \u043e\u0434\u0438\u043d \u0436\u0443\u0440\u043d\u0430\u043b.',
+    'wl.title': 'Один шлюз для трёх типов ИИ-нагрузки',
+    'wl.lead': 'Когда инструменты сотрудников, клиентские продукты или запросы агентов направлены через WebCook, шлюз применяет настроенные проверки идентичности, политик, детекции и аудита.',
     'wl.1.tag': '\u0420\u0430\u0431\u043e\u0447\u0438\u0439 \u0418\u0418', 'wl.2.tag': '\u041a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0439 \u0418\u0418', 'wl.3.tag': '\u0410\u0433\u0435\u043d\u0442\u043d\u0430\u044f \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c',
     'wl.1.title': '\u041a\u043e\u043d\u0442\u0440\u043e\u043b\u0438\u0440\u0443\u0439\u0442\u0435, \u043a\u0430\u043a \u0441\u043e\u0442\u0440\u0443\u0434\u043d\u0438\u043a\u0438 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u044e\u0442 \u0418\u0418',
     'wl.2.title': '\u0417\u0430\u0449\u0438\u0442\u0438\u0442\u0435 \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0435 \u0418\u0418-\u0444\u0443\u043d\u043a\u0446\u0438\u0438',
     'wl.3.title': '\u0423\u043f\u0440\u0430\u0432\u043b\u044f\u0439\u0442\u0435 \u0430\u0432\u0442\u043e\u043d\u043e\u043c\u043d\u044b\u043c\u0438 \u0418\u0418-\u0430\u0433\u0435\u043d\u0442\u0430\u043c\u0438',
+    'wl.1.desc': 'Для перечисленных браузерных сайтов и маршрутизированных API-вызовов собирайте псевдонимизированные данные решений и применяйте настроенную политику.',
+    'wl.1.f1t': 'Ограниченная видимость', 'wl.1.f1d': 'Идентичность, модель, вердикт, правила и телеметрия, которую предоставляет интеграция',
+    'wl.1.f2t': 'Предотвращение утечек', 'wl.1.f2d': 'Настроенные шаблоны секретов и чувствительных данных можно блокировать до отправки',
+    'wl.1.f3t': 'Правила команд', 'wl.1.f3d': 'Разные разрешения для разработки, финансов и юристов',
+    'wl.2.desc': 'WebCook оценивает клиентские запросы, направленные через шлюз, и блокирует совпавшие шаблоны атак до обращения к модели.',
+    'wl.2.f1t': 'Контроль атак', 'wl.2.f1d': '49 правил покрывают настроенные шаблоны; опциональный ИИ-судья оценивает неоднозначные случаи',
+    'wl.2.f2t': 'Карантин ответов', 'wl.2.f2d': 'Настроенные правила оценивают буферизованный ответ модели до выдачи',
+    'wl.2.f3t': 'Лимиты запросов', 'wl.2.f3d': 'Настроенные лимиты идентичности и запросов возвращают явные ошибки',
+    'wl.3.desc': 'Для запросов агентов и объявлений инструментов через шлюз WebCook может авторизовать каталогизированные инструменты и записать решение шлюза.',
+    'wl.3.f1t': 'Видимость шлюза', 'wl.3.f1d': 'Маршрутизированные запросы моделей и инструментов; внешние действия не наблюдаются',
+    'wl.3.f2t': 'Границы инструментов', 'wl.3.f2d': 'Политика шлюза авторизует объявленные инструменты из настроенного каталога',
+    'wl.3.f3t': 'Журнал решений', 'wl.3.f3d': 'Записи шлюза содержат запрос, политику, инструменты, вердикт и время',
     'ga.eyebrow': '\u043f\u043e\u0434 \u043a\u0430\u043f\u043e\u0442\u043e\u043c &middot; \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430',
-    'ga.title': '\u041a\u0430\u0436\u0434\u044b\u0439 \u043f\u0440\u043e\u043c\u043f\u0442 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u0442 <em style="color:var(--c-safe)">\u0448\u0435\u0441\u0442\u044c \u044d\u0442\u0430\u043f\u043e\u0432</em> \u043f\u0435\u0440\u0435\u0434 \u043c\u043e\u0434\u0435\u043b\u044c\u044e',
-    'ga.lead': '\u0421\u044b\u0440\u043e\u0439 \u0432\u0432\u043e\u0434 \u0430\u0442\u0430\u043a\u0443\u044e\u0449\u0435\u0433\u043e \u043d\u0435 \u043f\u0435\u0440\u0435\u0436\u0438\u0432\u0451\u0442 \u043d\u043e\u0440\u043c\u0430\u043b\u0438\u0437\u0430\u0446\u0438\u044e. \u041c\u0430\u0441\u043a\u0438\u0440\u043e\u0432\u043a\u0430, \u0441\u043a\u0440\u044b\u0442\u044b\u0435 \u043a\u043e\u0434\u0438\u0440\u043e\u0432\u043a\u0438 \u0438 Unicode-\u0442\u0440\u044e\u043a\u0438 \u0440\u0430\u0437\u0432\u043e\u0440\u0430\u0447\u0438\u0432\u0430\u044e\u0442\u0441\u044f \u0434\u043e \u043d\u0430\u0447\u0430\u043b\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438.',
-    'ga.note': '<b>\u0412\u0441\u0435 \u0448\u0435\u0441\u0442\u044c \u044d\u0442\u0430\u043f\u043e\u0432 \u0434\u043e\u0431\u0430\u0432\u043b\u044f\u044e\u0442 \u043c\u0435\u043d\u0435\u0435 2 \u043c\u0438\u043b\u043b\u0438\u0441\u0435\u043a\u0443\u043d\u0434.</b> \u0412\u0430\u0448\u0438 \u043b\u044e\u0434\u0438 \u0438 \u043a\u043b\u0438\u0435\u043d\u0442\u044b \u043d\u0435 \u0437\u0430\u043c\u0435\u0447\u0430\u044e\u0442 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0443 &mdash; \u0442\u043e\u043b\u044c\u043a\u043e \u0430\u0442\u0430\u043a\u0443\u044e\u0449\u0438\u0435.',
+    'ga.title': 'Покрываемые запросы шлюза проходят <em style="color:var(--c-safe)">применимый шестиступенчатый путь</em>',
+    'ga.lead': 'Нормализация декодирует поддерживаемые кодировки, приводит известные гомоглифы к канонической форме и удаляет поддерживаемую разметку до запуска настроенных правил.',
+    'ga.note': '<b>\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0432\u044b\u043f\u043e\u043b\u043d\u044f\u044e\u0442\u0441\u044f \u0431\u044b\u0441\u0442\u0440\u044b\u0435 \u0434\u0435\u0442\u0435\u0440\u043c\u0438\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0435 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438.</b> \u0414\u043e\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u044c\u043d\u0430\u044f \u0418\u0418-\u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u0432\u044b\u0437\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u0434\u043b\u044f \u043d\u0435\u043e\u0434\u043d\u043e\u0437\u043d\u0430\u0447\u043d\u044b\u0445 \u0441\u0443\u0447\u0430\u0435\u0432, \u043f\u043e\u044d\u0442\u043e\u043c\u0443 \u0437\u0430\u0434\u0435\u0440\u0436\u043a\u0443 \u0441\u043b\u0435\u0434\u0443\u0435\u0442 \u0438\u0437\u043c\u0435\u0440\u044f\u0442\u044c \u0438 \u043d\u0430\u0441\u0442\u0440\u0430\u0438\u0432\u0430\u0442\u044c \u0434\u043b\u044f \u0441\u0432\u043e\u0435\u0439 \u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438.',
     'int.eyebrow': '\u0438\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u0438',
     'int.title': '\u0420\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0441 \u0432\u0430\u0448\u0438\u043c \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u043c \u0441\u0442\u0435\u043a\u043e\u043c',
-    'int.lead': 'Drop-in \u0441\u043e\u0432\u043c\u0435\u0441\u0442\u0438\u043c\u043e\u0441\u0442\u044c \u0441 \u043b\u044e\u0431\u044b\u043c OpenAI SDK. \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 IdP. \u041c\u0430\u0440\u0448\u0440\u0443\u0442\u0438\u0437\u0430\u0446\u0438\u044f \u043a \u043b\u044e\u0431\u043e\u0439 \u043c\u043e\u0434\u0435\u043b\u0438. \u041c\u0438\u043d\u0443\u0442\u044b, \u043d\u0435 \u043d\u0435\u0434\u0435\u043b\u0438.',
+    'int.lead': 'Совместимый с OpenAI API шлюз. Перед внедрением проверьте идентификацию, модели, политики и сетевой путь.',
     'int.ai': '\u0418\u0418-\u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u044b', 'int.idp': '\u041f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u044b \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438', 'int.infra': '\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0438 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435',
-    'om.eyebrow': '\u0437\u0430 \u0440\u0430\u043c\u043a\u0430\u043c\u0438 \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438',
-    'om.title': '\u041a\u0430\u0436\u0434\u044b\u0439 \u0437\u0430\u043f\u0440\u043e\u0441 \u2014 \u044d\u0442\u043e \u043e\u0431\u0443\u0447\u0430\u044e\u0449\u0438\u0439 \u0441\u0438\u0433\u043d\u0430\u043b. <em style="color:var(--c-ok)">\u041c\u044b \u043f\u043e\u043c\u043e\u0436\u0435\u043c \u0435\u0433\u043e \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c.</em>',
+    'om.eyebrow': 'дополнительный проект',
+    'om.title': 'Управляемый путь к собственной модели. <em style="color:var(--c-ok)">Отдельно от шлюза.</em>',
     'cta.eyebrow': '\u0433\u043e\u0442\u043e\u0432\u044b \u043a\u043e\u0433\u0434\u0430 \u0432\u044b \u0433\u043e\u0442\u043e\u0432\u044b',
-    'cta.title': '\u041a \u043a\u043e\u043d\u0446\u0443 \u0434\u043d\u044f \u0432\u044b \u0443\u0432\u0438\u0434\u0438\u0442\u0435 \u043a\u0430\u0436\u0434\u043e\u0435 \u0418\u0418-\u0432\u0437\u0430\u0438\u043c\u043e\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u0432 \u0432\u0430\u0448\u0435\u0439 \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0446\u0438\u0438.',
-    'cta.lead': '30 \u0434\u043d\u0435\u0439 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e &mdash; \u0431\u0435\u0437 \u0431\u0430\u043d\u043a\u043e\u0432\u0441\u043a\u043e\u0439 \u043a\u0430\u0440\u0442\u044b. \u041f\u043e\u0434\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438 \u0434\u043b\u044f \u043f\u043e\u043b\u043d\u043e\u0439 \u0432\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u0438 \u0441 \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u0437\u0430\u043f\u0440\u043e\u0441\u0430.',
-    'cta.btn1': '\u041d\u0430\u0447\u0430\u0442\u044c \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 <span class="arr">&rarr;</span>',
+    'cta.title': 'Выберите вариант развёртывания и проверьте его в своей среде.',
+    'cta.lead': '\u0421\u0440\u0430\u0432\u043d\u0438\u0442\u0435 \u043b\u043e\u043a\u0430\u043b\u044c\u043d\u043e\u0435 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435, \u0432\u044b\u0434\u0435\u043b\u0435\u043d\u043d\u043e\u0435 \u043e\u0431\u043b\u0430\u043a\u043e \u0438 \u0432\u043d\u0435\u0434\u0440\u0435\u043d\u0438\u0435 \u0441 \u0441\u043e\u043f\u0440\u043e\u0432\u043e\u0436\u0434\u0435\u043d\u0438\u0435\u043c. \u0417\u0430\u0442\u0435\u043c \u043e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u0440\u0443\u043a\u043e\u0432\u043e\u0434\u0441\u0442\u0432\u043e \u043f\u043e \u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043a\u0435 \u0441\u0440\u0435\u0434\u044b.',
+    'cta.btn1': '\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0432\u0430\u0440\u0438\u0430\u043d\u0442\u044b \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u044f <span class="arr">&rarr;</span>',
     'cta.btn2': '\u041f\u043e\u043f\u0440\u043e\u0431\u043e\u0432\u0430\u0442\u044c \u0434\u0435\u043c\u043e',
-    'cta.check1': '30 \u0434\u043d\u0435\u0439 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u043e, \u0432\u0441\u0435 \u0444\u0443\u043d\u043a\u0446\u0438\u0438',
-    'cta.check2': '\u0411\u0435\u0437 \u0431\u0430\u043d\u043a\u043e\u0432\u0441\u043a\u043e\u0439 \u043a\u0430\u0440\u0442\u044b',
-    'cta.check3': '\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430 \u0437\u0430 15 \u043c\u0438\u043d\u0443\u0442',
+    'cta.check1': '\u041b\u043e\u043a\u0430\u043b\u044c\u043d\u043e\u0435 \u0438 \u0432\u044b\u0434\u0435\u043b\u0435\u043d\u043d\u043e\u0435 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435',
+    'cta.check2': '\u0422\u0440\u0435\u0431\u043e\u0432\u0430\u043d\u0438\u044f \u043a \u0441\u0440\u0435\u0434\u0435 \u0438 \u0438\u0434\u0435\u043d\u0442\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u0438',
+    'cta.check3': '\u041f\u043e\u0448\u0430\u0433\u043e\u0432\u044b\u0439 \u0441\u043f\u0438\u0441\u043e\u043a \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438',
     'foot.tagline': '\u0418\u0418-\u0448\u043b\u044e\u0437 \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438 \u0434\u043b\u044f \u0440\u0430\u0431\u043e\u0447\u0438\u0445, \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u0438\u0445 \u0438 \u0430\u0433\u0435\u043d\u0442\u043d\u044b\u0445 \u043d\u0430\u0433\u0440\u0443\u0437\u043e\u043a.',
     'foot.product': '\u041f\u0440\u043e\u0434\u0443\u043a\u0442', 'foot.resources': '\u0420\u0435\u0441\u0443\u0440\u0441\u044b',
     'foot.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'foot.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c',

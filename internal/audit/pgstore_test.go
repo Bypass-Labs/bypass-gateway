@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -89,6 +90,7 @@ func TestPGAuditStore_InsertAndQuery(t *testing.T) {
 		makeTestRecord(tenant, "allow", now.Add(-1*time.Second)),
 		makeTestRecord(tenant, "block", now),
 	}
+	raw[2].VerdictReasonCode = "prompt_injection"
 	chained := chainRecords(t, raw)
 
 	if err := s.InsertBatch(ctx, chained); err != nil {
@@ -138,6 +140,18 @@ func TestPGAuditStore_InsertAndQuery(t *testing.T) {
 	if len(blocked) != 2 {
 		t.Errorf("block records: got %d, want 2", len(blocked))
 	}
+
+	matched, cnt, err := s.QueryRecords(ctx, RecordQuery{
+		Tenant: tenant,
+		Search: "PROMPT_injection",
+		Limit:  100,
+	})
+	if err != nil {
+		t.Fatalf("QueryRecords search: %v", err)
+	}
+	if cnt != 1 || len(matched) != 1 || matched[0].ID != chained[2].ID {
+		t.Fatalf("search results = %d/%d, want record %s", len(matched), cnt, chained[2].ID)
+	}
 }
 
 func TestPGAuditStore_LastHash(t *testing.T) {
@@ -174,6 +188,61 @@ func TestPGAuditStore_LastHash(t *testing.T) {
 	want := chained[2].ThisHash
 	if !bytes.Equal(got, want) {
 		t.Errorf("LastHash mismatch: got %x, want %x", got, want)
+	}
+}
+
+func TestPGAuditStore_InsertBatchIsIdempotentByRecordID(t *testing.T) {
+	pool := testPool(t)
+	s := NewPGAuditStore(pool)
+	ctx := context.Background()
+	tenant := "idempotent-tenant"
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	first := chainRecords(t, []Record{makeTestRecord(tenant, "allow", now)})
+	if err := s.InsertBatch(ctx, first); err != nil {
+		t.Fatalf("first InsertBatch: %v", err)
+	}
+	if err := s.InsertBatch(ctx, first); err != nil {
+		t.Fatalf("replayed InsertBatch: %v", err)
+	}
+	retry := first[0]
+	retry.Ts = retry.Ts.Add(time.Hour)
+	retry.SourceIPHMAC = bytes.Repeat([]byte{0x9a}, 32)
+	if err := s.InsertBatch(ctx, []Record{retry}); err != nil {
+		t.Fatalf("replayed InsertBatch with new transport metadata: %v", err)
+	}
+	if err := s.InsertBatch(ctx, []Record{makeTestRecord(tenant, "block", now.Add(time.Second))}); err != nil {
+		t.Fatalf("following InsertBatch: %v", err)
+	}
+
+	records, total, err := s.QueryRecords(ctx, RecordQuery{Tenant: tenant, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(records) != 2 {
+		t.Fatalf("records after replay = %d/%d, want 2/2", len(records), total)
+	}
+	records[0], records[1] = records[1], records[0]
+	if result := (&Verifier{}).Verify(records); !result.OK {
+		t.Fatalf("chain after replay is broken at %s", result.BrokenAtID)
+	}
+}
+
+func TestPGAuditStore_RejectsConflictingRecordIDReplay(t *testing.T) {
+	pool := testPool(t)
+	s := NewPGAuditStore(pool)
+	ctx := context.Background()
+	tenant := "conflicting-replay-tenant"
+	record := makeTestRecord(tenant, "allow", time.Now().UTC().Truncate(time.Millisecond))
+	if err := s.InsertBatch(ctx, []Record{record}); err != nil {
+		t.Fatalf("first InsertBatch: %v", err)
+	}
+
+	conflict := record
+	conflict.Verdict = "block"
+	conflict.VerdictReasonCode = "different_event"
+	if err := s.InsertBatch(ctx, []Record{conflict}); !errors.Is(err, ErrInvalidRecord) {
+		t.Fatalf("conflicting replay error = %v, want ErrInvalidRecord", err)
 	}
 }
 
@@ -220,6 +289,14 @@ func TestPGAuditStore_AggregateStats(t *testing.T) {
 			DetectionVerdict: "pass", Verdict: "allow",
 			VerdictSource: "policy", VerdictReasonCode: "",
 		},
+		{
+			ID: uuid.New().String(), Ts: now.Add(-time.Second), Tenant: tenant,
+			IdentityHMAC: func() []byte { b := make([]byte, 32); _, _ = rand.Read(b); return b }(),
+			AuthMethod:   "jwt", Role: "analyst",
+			PolicyVersion: "v1", CatalogVersion: "v1",
+			DetectionVerdict: "block", Verdict: "would_block",
+			VerdictSource: "detection", VerdictReasonCode: "prompt_injection",
+		},
 	}
 	chained := chainRecords(t, raw)
 	if err := s.InsertBatch(ctx, chained); err != nil {
@@ -234,8 +311,8 @@ func TestPGAuditStore_AggregateStats(t *testing.T) {
 		t.Fatalf("AggregateStats: %v", err)
 	}
 
-	if stats.TotalRequests != 4 {
-		t.Errorf("TotalRequests: got %d, want 4", stats.TotalRequests)
+	if stats.TotalRequests != 5 {
+		t.Errorf("TotalRequests: got %d, want 5", stats.TotalRequests)
 	}
 	if stats.AllowCount != 2 {
 		t.Errorf("AllowCount: got %d, want 2", stats.AllowCount)
@@ -246,8 +323,11 @@ func TestPGAuditStore_AggregateStats(t *testing.T) {
 	if stats.RestrictedCount != 1 {
 		t.Errorf("RestrictedCount: got %d, want 1", stats.RestrictedCount)
 	}
-	if stats.UniqueIdentities != 3 {
-		t.Errorf("UniqueIdentities: got %d, want 3", stats.UniqueIdentities)
+	if stats.MonitorCount != 1 {
+		t.Errorf("MonitorCount: got %d, want 1", stats.MonitorCount)
+	}
+	if stats.UniqueIdentities != 4 {
+		t.Errorf("UniqueIdentities: got %d, want 4", stats.UniqueIdentities)
 	}
 	if stats.AttackAttempts != 1 {
 		t.Errorf("AttackAttempts: got %d, want 1", stats.AttackAttempts)

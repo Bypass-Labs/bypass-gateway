@@ -25,6 +25,17 @@ func TestNew_RejectsEmptyAllowedHosts(t *testing.T) {
 	}
 }
 
+func TestNew_RejectsHTTPWithoutExplicitDevelopmentOptIn(t *testing.T) {
+	if _, err := New(Options{BaseURL: "http://api.example", AllowedHosts: []string{"api.example"}}); !errors.Is(err, ErrConfig) {
+		t.Fatalf("expected ErrConfig for insecure HTTP, got %v", err)
+	}
+	if _, err := New(Options{
+		BaseURL: "http://api.example", AllowedHosts: []string{"api.example"}, AllowInsecureHTTP: true,
+	}); err != nil {
+		t.Fatalf("explicit insecure HTTP opt-in rejected: %v", err)
+	}
+}
+
 func TestNew_RejectsBadScheme(t *testing.T) {
 	if _, err := New(Options{BaseURL: "ftp://x", AllowedHosts: []string{"x"}}); !errors.Is(err, ErrConfig) {
 		t.Fatal(err)
@@ -178,7 +189,7 @@ func TestStream_BadLineCountThenAbort(t *testing.T) {
 
 func TestSSRFGuard_BlocksLiteralPrivateIP(t *testing.T) {
 	c, err := New(Options{
-		BaseURL: "http://10.0.0.1:80/", AllowedHosts: []string{"10.0.0.1"},
+		BaseURL: "http://10.0.0.1:80/", AllowedHosts: []string{"10.0.0.1"}, AllowInsecureHTTP: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +227,7 @@ func TestClient_CleansPathConcat(t *testing.T) {
 	}))
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL + "/")
-	c, err := New(Options{BaseURL: u.String(), AllowedHosts: []string{u.Hostname()}, AllowPrivateIPs: true})
+	c, err := New(Options{BaseURL: u.String(), AllowedHosts: []string{u.Hostname()}, AllowPrivateIPs: true, AllowInsecureHTTP: true})
 	if err != nil {
 		t.Fatal(err)
 	}

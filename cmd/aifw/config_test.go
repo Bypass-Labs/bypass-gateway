@@ -1,10 +1,31 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestRunRejectsUnexpectedArguments(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if got := run([]string{"--version", "ignored"}, &stdout, &stderr); got != 2 {
+		t.Fatalf("run exit = %d, want 2", got)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty", stdout.String())
+	}
+}
+
+func TestRunVersion(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if got := run([]string{"--version"}, &stdout, &stderr); got != 0 {
+		t.Fatalf("run exit = %d, want 0; stderr=%q", got, stderr.String())
+	}
+	if stdout.Len() == 0 {
+		t.Fatal("version output is empty")
+	}
+}
 
 // writeConfig writes content to a temp file and returns the path.
 func writeConfig(t *testing.T, content string) string {
@@ -32,6 +53,43 @@ typo_unknown_key: should-cause-error
 	_, err := loadDaemonConfig(path)
 	if err == nil {
 		t.Fatal("expected error for unknown YAML key, got nil")
+	}
+}
+
+func TestLoadDaemonConfig_RejectsTrailingDocument(t *testing.T) {
+	path := writeConfig(t, "listen_addr: ':8080'\n---\nlisten_addr: ':9090'\n")
+	if _, err := loadDaemonConfig(path); err == nil {
+		t.Fatal("expected multiple-document error")
+	}
+}
+
+func TestLoadDaemonConfig_RejectsInvalidOperationalLimits(t *testing.T) {
+	t.Setenv("AIFW_JUDGE_GROQ_KEY", "")
+	tests := []string{
+		"shutdown_grace: -1s\n",
+		"audit:\n  buffer_size: -1\n",
+		"database:\n  min_conns: 3\n  max_conns: 2\n",
+		"database:\n  max_conns: 1\n",
+		"judge:\n  enabled: true\n  max_rps: -1\n",
+		"judge:\n  enabled: true\n  max_daily_spend_usd: .nan\n",
+		"judge:\n  enabled: true\n  price_per_call_usd: .inf\n",
+		"judge:\n  enabled: true\n",
+	}
+	for _, content := range tests {
+		path := writeConfig(t, content)
+		if _, err := loadDaemonConfig(path); err == nil {
+			t.Errorf("loadDaemonConfig(%q) unexpectedly succeeded", content)
+		}
+	}
+}
+
+func TestLoadDaemonConfig_DefaultsToStableLoopbackAddress(t *testing.T) {
+	cfg, err := loadDaemonConfig(writeConfig(t, "{}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ListenAddr != "127.0.0.1:8080" {
+		t.Fatalf("listen_addr = %q", cfg.ListenAddr)
 	}
 }
 

@@ -1,13 +1,16 @@
 package audit
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -33,20 +36,109 @@ func NewPGAuditStore(pool *pgxpool.Pool) *PGAuditStore {
 // InsertBatch inserts records in a single transaction.
 // Implements AuditStore.
 func (s *PGAuditStore) InsertBatch(ctx context.Context, records []Record) error {
+	_, err := s.insertCanonicalBatch(ctx, records)
+	return err
+}
+
+// insertCanonicalBatch returns the exact newly inserted records and final
+// tenant heads computed while the database locks are held. Existing identical
+// IDs are successful replays but are deliberately omitted from inserted.
+func (s *PGAuditStore) insertCanonicalBatch(ctx context.Context, records []Record) (canonicalBatchResult, error) {
+	var result canonicalBatchResult
 	if len(records) == 0 {
-		return nil
+		return result, nil
+	}
+	for i := range records {
+		if err := ValidateRecord(&records[i]); err != nil {
+			return result, fmt.Errorf("audit pgstore: %w", err)
+		}
+		if _, err := uuid.Parse(records[i].ID); err != nil {
+			return result, fmt.Errorf("audit pgstore: %w: record id %q is not a UUID", ErrInvalidRecord, records[i].ID)
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.writeTimeout)
 	defer cancel()
 
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
-		return fmt.Errorf("audit pgstore: begin tx: %w", err)
+		return result, fmt.Errorf("audit pgstore: begin tx: %w", err)
 	}
 	defer tx.Rollback(context.Background())
 
-	heads := make(map[string][]byte)
+	// Serialize writers by tenant inside the same transaction that inserts the
+	// records. This prevents two gateway processes from reading the same chain
+	// head and creating sibling branches. Locks are acquired in sorted order to
+	// avoid deadlocks for batches containing multiple tenants.
+	tenantSet := make(map[string]struct{})
 	for _, r := range records {
+		tenantSet[r.Tenant] = struct{}{}
+	}
+	tenants := make([]string, 0, len(tenantSet))
+	for tenant := range tenantSet {
+		tenants = append(tenants, tenant)
+	}
+	sort.Strings(tenants)
+
+	heads := make(map[string][]byte, len(tenants))
+	for _, tenant := range tenants {
+		lockKey := "aifw:audit:" + tenant
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, lockKey); err != nil {
+			return result, fmt.Errorf("audit pgstore: lock tenant %s: %w", tenant, err)
+		}
+
+		var head []byte
+		err := tx.QueryRow(ctx, `
+			SELECT a.this_hash
+			FROM audit_records a
+			WHERE a.tenant=$1
+			  AND NOT EXISTS (
+			    SELECT 1 FROM audit_records b
+			    WHERE b.tenant = a.tenant AND b.prev_hash = a.this_hash
+			  )
+			ORDER BY a.ts DESC, a.id DESC
+			LIMIT 1`, tenant).Scan(&head)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return result, fmt.Errorf("audit pgstore: load locked chain head for %s: %w", tenant, err)
+		}
+		if err == nil {
+			heads[tenant] = head
+		}
+	}
+
+	insertedByID := make(map[string]Record, len(records))
+	inserted := make([]Record, 0, len(records))
+	for _, r := range records {
+		if prior, duplicate := insertedByID[r.ID]; duplicate {
+			if prior.Tenant != r.Tenant {
+				return result, fmt.Errorf("audit pgstore: %w: duplicate record id %s spans tenants", ErrInvalidRecord, r.ID)
+			}
+			if !recordMatchesCanonicalReplay(r, prior.Ts, prior.SourceIPHMAC, prior.PrevHash, prior.ThisHash) {
+				return result, fmt.Errorf("audit pgstore: %w: duplicate record id %s has conflicting content", ErrInvalidRecord, r.ID)
+			}
+			continue
+		}
+
+		// Stable record IDs make client retries idempotent. This also resolves an
+		// ambiguous commit: if the prior commit succeeded but its acknowledgement
+		// was lost, retrying the batch observes the durable row and succeeds.
+		var existingTenant string
+		var existingTs time.Time
+		var existingSourceIP, existingPrev, existingHash []byte
+		err := tx.QueryRow(ctx, `SELECT tenant, ts, source_ip_hmac, prev_hash, this_hash FROM audit_records WHERE id=$1`, r.ID).
+			Scan(&existingTenant, &existingTs, &existingSourceIP, &existingPrev, &existingHash)
+		if err == nil {
+			if existingTenant != r.Tenant {
+				return result, fmt.Errorf("audit pgstore: record %s already belongs to tenant %s", r.ID, existingTenant)
+			}
+			if !recordMatchesCanonicalReplay(r, existingTs, existingSourceIP, existingPrev, existingHash) {
+				return result, fmt.Errorf("audit pgstore: %w: replayed record id %s has conflicting content", ErrInvalidRecord, r.ID)
+			}
+			continue
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return result, fmt.Errorf("audit pgstore: check existing record %s: %w", r.ID, err)
+		}
+
 		r.Ts = r.Ts.UTC().Truncate(time.Microsecond)
 		r.ToolsRequested = nilToEmpty(r.ToolsRequested)
 		r.ToolsStripped = nilToEmpty(r.ToolsStripped)
@@ -54,21 +146,22 @@ func (s *PGAuditStore) InsertBatch(ctx context.Context, records []Record) error 
 		if r.ToolCallsEmitted == nil {
 			r.ToolCallsEmitted = []ToolCallEntry{}
 		}
-		if head, ok := heads[r.Tenant]; ok {
-			r.PrevHash = head
-		}
+		// The database head is authoritative. Incoming hashes may have been
+		// computed by another process against a stale snapshot.
+		r.PrevHash = heads[r.Tenant]
 		hash, err := r.ComputeHash()
 		if err != nil {
-			return fmt.Errorf("audit pgstore: compute hash %s: %w", r.ID, err)
+			return result, fmt.Errorf("audit pgstore: compute hash %s: %w", r.ID, err)
 		}
 		r.ThisHash = hash
 		heads[r.Tenant] = hash
+		insertedByID[r.ID] = r
 
 		toolCalls, err := json.Marshal(r.ToolCallsEmitted)
 		if err != nil {
-			return fmt.Errorf("audit pgstore: marshal tool_calls_emitted: %w", err)
+			return result, fmt.Errorf("audit pgstore: marshal tool_calls_emitted: %w", err)
 		}
-		_, err = tx.Exec(ctx, `
+		tag, err := tx.Exec(ctx, `
 			INSERT INTO audit_records (
 				id, ts, tenant, identity_hmac, auth_method, source_ip_hmac,
 				session_id, role, policy_version, catalog_version, model,
@@ -92,13 +185,44 @@ func (s *PGAuditStore) InsertBatch(ctx context.Context, records []Record) error 
 			r.LatencyMs, r.PrevHash, r.ThisHash,
 		)
 		if err != nil {
-			return fmt.Errorf("audit pgstore: insert record %s: %w", r.ID, err)
+			return result, fmt.Errorf("audit pgstore: insert record %s: %w", r.ID, err)
 		}
+		if tag.RowsAffected() != 1 {
+			return result, fmt.Errorf("audit pgstore: insert record %s affected %d rows", r.ID, tag.RowsAffected())
+		}
+		inserted = append(inserted, r)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("audit pgstore: commit: %w", err)
+		return result, fmt.Errorf("audit pgstore: commit: %w", err)
 	}
-	return nil
+	result.inserted = inserted
+	result.heads = cloneChainHeads(heads)
+	return result, nil
+}
+
+func recordMatchesCanonicalReplay(record Record, ts time.Time, sourceIP, prevHash, thisHash []byte) bool {
+	// Timestamp and source IP describe the first accepted transport, not the
+	// logical event. Keep those canonical values when an acknowledgement is lost
+	// and the same stable event ID is retried over a later connection.
+	record.Ts = ts.UTC().Truncate(time.Microsecond)
+	record.SourceIPHMAC = append([]byte(nil), sourceIP...)
+	record.ToolsRequested = nilToEmpty(record.ToolsRequested)
+	record.ToolsStripped = nilToEmpty(record.ToolsStripped)
+	record.DetectionRulesMatched = nilToEmpty(record.DetectionRulesMatched)
+	if record.ToolCallsEmitted == nil {
+		record.ToolCallsEmitted = []ToolCallEntry{}
+	}
+	record.PrevHash = prevHash
+	hash, err := record.ComputeHash()
+	return err == nil && bytes.Equal(hash, thisHash)
+}
+
+func cloneChainHeads(heads map[string][]byte) map[string][]byte {
+	out := make(map[string][]byte, len(heads))
+	for tenant, hash := range heads {
+		out[tenant] = append([]byte(nil), hash...)
+	}
+	return out
 }
 
 // LastHash returns the most recent this_hash for tenant, or nil if no records
@@ -134,6 +258,7 @@ type RecordQuery struct {
 	To      time.Time
 	Verdict string // optional
 	Role    string // optional
+	Search  string // optional metadata search
 	Limit   int
 	Offset  int
 }
@@ -142,6 +267,18 @@ type RecordQuery struct {
 func (s *PGAuditStore) QueryRecords(ctx context.Context, q RecordQuery) ([]Record, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.readTimeout)
 	defer cancel()
+	return queryRecords(ctx, s.pool, q)
+}
+
+type recordQueryExecutor interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+// queryRecords runs one page against either the pool or a caller-owned
+// transaction. The latter lets a full chain scan share one repeatable-read
+// snapshot while audit writers continue appending records.
+func queryRecords(ctx context.Context, db recordQueryExecutor, q RecordQuery) ([]Record, int, error) {
 
 	// Build WHERE clause dynamically.
 	var conds []string
@@ -163,13 +300,29 @@ func (s *PGAuditStore) QueryRecords(ctx context.Context, q RecordQuery) ([]Recor
 		n++
 	}
 	if q.Verdict != "" {
-		conds = append(conds, fmt.Sprintf("verdict=$%d", n))
-		args = append(args, q.Verdict)
-		n++
+		if q.Verdict == "monitor" {
+			conds = append(conds, "verdict IN ('would_block', 'observe', 'monitor')")
+		} else {
+			conds = append(conds, fmt.Sprintf("verdict=$%d", n))
+			args = append(args, q.Verdict)
+			n++
+		}
 	}
 	if q.Role != "" {
 		conds = append(conds, fmt.Sprintf("role=$%d", n))
 		args = append(args, q.Role)
+		n++
+	}
+	if q.Search != "" {
+		conds = append(conds, fmt.Sprintf(`(
+			POSITION(LOWER($%[1]d) IN LOWER(verdict_reason_code)) > 0
+			OR POSITION(LOWER($%[1]d) IN LOWER(role)) > 0
+			OR POSITION(LOWER($%[1]d) IN LOWER(COALESCE(model, ''))) > 0
+			OR POSITION(LOWER($%[1]d) IN LOWER(verdict_source)) > 0
+			OR POSITION(LOWER($%[1]d) IN LOWER(auth_method)) > 0
+			OR POSITION(LOWER($%[1]d) IN LOWER(array_to_string(detection_rules_matched, ' '))) > 0
+		)`, n))
+		args = append(args, q.Search)
 		n++
 	}
 
@@ -177,7 +330,7 @@ func (s *PGAuditStore) QueryRecords(ctx context.Context, q RecordQuery) ([]Recor
 
 	// Count total.
 	var total int
-	if err := s.pool.QueryRow(ctx,
+	if err := db.QueryRow(ctx,
 		"SELECT COUNT(*) FROM audit_records "+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("audit pgstore: count: %w", err)
 	}
@@ -188,7 +341,7 @@ func (s *PGAuditStore) QueryRecords(ctx context.Context, q RecordQuery) ([]Recor
 		limit = 100
 	}
 	pageArgs := append(args, limit, q.Offset)
-	rows, err := s.pool.Query(ctx, `
+	rows, err := db.Query(ctx, `
 		SELECT id, ts, tenant, identity_hmac, auth_method, source_ip_hmac,
 		       session_id, role, policy_version, catalog_version, model,
 		       tools_requested, tools_stripped, tool_calls_emitted,
@@ -235,12 +388,53 @@ func (s *PGAuditStore) QueryRecords(ctx context.Context, q RecordQuery) ([]Recor
 	return out, total, nil
 }
 
+type transactionRecordQuerier struct {
+	tx pgx.Tx
+}
+
+func (q transactionRecordQuerier) QueryRecords(ctx context.Context, query RecordQuery) ([]Record, int, error) {
+	return queryRecords(ctx, q.tx, query)
+}
+
+// ScanChain verifies a stable database snapshot. QueryRecords intentionally
+// remains a lightweight page API for dashboard tables, while chain scans need
+// all count and page reads to observe the same committed record set.
+func (s *PGAuditStore) ScanChain(
+	ctx context.Context,
+	q RecordQuery,
+	pageSize int,
+	visit func(Record),
+) (ChainScanResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	})
+	if err != nil {
+		return ChainScanResult{}, fmt.Errorf("audit pgstore: begin chain snapshot: %w", err)
+	}
+	defer tx.Rollback(context.Background())
+
+	result, err := ScanChain(ctx, transactionRecordQuerier{tx: tx}, q, pageSize, visit)
+	if err != nil {
+		return ChainScanResult{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return ChainScanResult{}, fmt.Errorf("audit pgstore: commit chain snapshot: %w", err)
+	}
+	return result, nil
+}
+
 // AuditStats holds aggregate counts for a tenant time window.
 type AuditStats struct {
 	TotalRequests    int           `json:"total_requests"`
 	AllowCount       int           `json:"allow_count"`
 	BlockCount       int           `json:"block_count"`
+	MonitorCount     int           `json:"monitor_count"`
 	RestrictedCount  int           `json:"restricted_count"`
+	ErrorCount       int           `json:"error_count"`
 	UniqueIdentities int           `json:"unique_identities"`
 	AttackAttempts   int           `json:"attack_attempts"`
 	AvgLatencyMs     int           `json:"avg_latency_ms"`
@@ -272,7 +466,9 @@ func (s *PGAuditStore) AggregateStats(ctx context.Context, tenant string, from, 
 			COUNT(*)                                                   AS total,
 			COUNT(*) FILTER (WHERE verdict='allow')                    AS allow_count,
 			COUNT(*) FILTER (WHERE verdict='block')                    AS block_count,
+			COUNT(*) FILTER (WHERE verdict IN ('would_block', 'observe', 'monitor')) AS monitor_count,
 			COUNT(*) FILTER (WHERE verdict='restrict')                 AS restricted_count,
+			COUNT(*) FILTER (WHERE verdict='error')                    AS error_count,
 			COUNT(DISTINCT identity_hmac)                              AS unique_identities,
 			COUNT(*) FILTER (WHERE detection_verdict='attack')         AS attack_attempts,
 			COALESCE(AVG(latency_ms) FILTER (WHERE latency_ms > 0), 0)::int AS avg_latency,
@@ -281,8 +477,8 @@ func (s *PGAuditStore) AggregateStats(ctx context.Context, tenant string, from, 
 		WHERE tenant=$1 AND ts>=$2 AND ts<$3`,
 		tenant, from, to,
 	).Scan(
-		&st.TotalRequests, &st.AllowCount, &st.BlockCount,
-		&st.RestrictedCount, &st.UniqueIdentities, &st.AttackAttempts,
+		&st.TotalRequests, &st.AllowCount, &st.BlockCount, &st.MonitorCount,
+		&st.RestrictedCount, &st.ErrorCount, &st.UniqueIdentities, &st.AttackAttempts,
 		&st.AvgLatencyMs, &st.P95LatencyMs,
 	)
 	if err != nil {

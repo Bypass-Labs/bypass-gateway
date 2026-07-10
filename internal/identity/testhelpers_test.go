@@ -2,7 +2,6 @@ package identity
 
 import (
 	"crypto/ecdsa"
-	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
@@ -79,16 +78,6 @@ func newRSA1024(t *testing.T) *rsa.PrivateKey {
 		t.Fatal(err)
 	}
 	return k
-}
-
-// newEd25519 returns a fresh Ed25519 keypair.
-func newEd25519(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {
-	t.Helper()
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return pub, priv
 }
 
 // rsaJWK returns a JWK dict for pub under the given kid.

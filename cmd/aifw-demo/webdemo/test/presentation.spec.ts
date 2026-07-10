@@ -1,0 +1,384 @@
+import { expect, Page, test } from '@playwright/test';
+
+const adminEmail = process.env.DEMO_ADMIN_EMAIL;
+const adminPassword = process.env.DEMO_ADMIN_PASSWORD;
+const demoOrigin = new URL(process.env.DEMO_URL || 'http://127.0.0.1:48081').origin;
+
+type BrowserFailures = {
+  consoleErrors: string[];
+  pageErrors: string[];
+  failedRequests: string[];
+  badResponses: string[];
+};
+
+function observeBrowser(page: Page): BrowserFailures {
+  const failures: BrowserFailures = {
+    consoleErrors: [],
+    pageErrors: [],
+    failedRequests: [],
+    badResponses: [],
+  };
+  page.on('console', message => {
+    if (message.type() === 'error') failures.consoleErrors.push(message.text());
+  });
+  page.on('pageerror', error => failures.pageErrors.push(error.message));
+  page.on('requestfailed', request => {
+    failures.failedRequests.push(`${request.method()} ${request.url()} (${request.failure()?.errorText || 'failed'})`);
+  });
+  page.on('response', response => {
+    if (response.url().startsWith(`${demoOrigin}/`) && response.status() >= 400) {
+      failures.badResponses.push(`${response.status()} ${response.request().method()} ${response.url()}`);
+    }
+  });
+  return failures;
+}
+
+async function expectNoHorizontalOverflow(page: Page, label: string) {
+  const dimensions = await page.evaluate(() => ({
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+    offenders: [...document.querySelectorAll('body *')]
+      .map(element => ({
+        element: element.id ? `#${element.id}` : `${element.tagName.toLowerCase()}.${[...element.classList].slice(0, 2).join('.')}`,
+        left: Math.round(element.getBoundingClientRect().left),
+        right: Math.round(element.getBoundingClientRect().right),
+      }))
+      .filter(item => item.left < -1 || item.right > document.documentElement.clientWidth + 1)
+      .slice(0, 8),
+  }));
+  expect(dimensions.scrollWidth, `${label} overflows horizontally: ${JSON.stringify(dimensions.offenders)}`)
+    .toBeLessThanOrEqual(dimensions.clientWidth + 1);
+}
+
+async function expectSoundDocumentStructure(page: Page, label: string) {
+  const structure = await page.evaluate(() => {
+    const ids = new Map<string, number>();
+    document.querySelectorAll('[id]').forEach(element => ids.set(element.id, (ids.get(element.id) || 0) + 1));
+    const duplicateIds = [...ids.entries()].filter(([, count]) => count > 1).map(([id]) => id);
+    const unlabeledButtons = [...document.querySelectorAll('button')]
+      .filter(button => {
+        const style = getComputedStyle(button);
+        const visible = style.display !== 'none' && style.visibility !== 'hidden';
+        return visible && !(button.textContent || '').trim() && !button.getAttribute('aria-label') && !button.getAttribute('title');
+      })
+      .map(button => button.id || button.className || button.outerHTML.slice(0, 120));
+    return { duplicateIds, unlabeledButtons };
+  });
+  expect(structure.duplicateIds, `${label} has duplicate element IDs`).toEqual([]);
+  expect(structure.unlabeledButtons, `${label} has unlabeled buttons`).toEqual([]);
+}
+
+async function expectControlsInsideViewport(page: Page, label: string) {
+  const clipped = await page.evaluate(() => {
+    const hasHorizontalScroller = (element: Element) => {
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (/(auto|scroll)/.test(style.overflowX) && parent.scrollWidth > parent.clientWidth + 1) return true;
+      }
+      return false;
+    };
+    return [...document.querySelectorAll('a, button, input, select, textarea')]
+      .filter(element => {
+        if (element.closest('.drawer:not(.open), .cop-panel:not(.open)')) return false;
+        if (window.innerWidth <= 900 && element.closest('.side:not(.mobile-open)')) return false;
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        if (!rect.width || !rect.height || style.display === 'none' || style.visibility === 'hidden') return false;
+        return (rect.left < -1 || rect.right > window.innerWidth + 1) && !hasHorizontalScroller(element);
+      })
+      .map(element => ({
+        control: element.getAttribute('aria-label') || (element.textContent || '').trim() || element.id || element.tagName,
+        left: Math.round(element.getBoundingClientRect().left),
+        right: Math.round(element.getBoundingClientRect().right),
+      }));
+  });
+  expect(clipped, `${label} has controls clipped outside the viewport`).toEqual([]);
+}
+
+function expectCleanBrowser(
+  failures: BrowserFailures,
+  allowedBadResponses: RegExp[] = [],
+  allowedFailedRequests: RegExp[] = [
+    /GET .*\/api\/dashboard\/(?:feed|chain\/status)\?.*\(net::ERR_ABORTED\)/,
+    /POST .*\/api\/reset \(net::ERR_ABORTED\)/,
+  ],
+) {
+  const unexpectedResponses = failures.badResponses.filter(item => !allowedBadResponses.some(pattern => pattern.test(item)));
+  const unexpectedRequestFailures = failures.failedRequests.filter(item => !allowedFailedRequests.some(pattern => pattern.test(item)));
+  expect.soft(failures.consoleErrors, 'browser console errors').toEqual([]);
+  expect.soft(failures.pageErrors, 'uncaught page errors').toEqual([]);
+  expect.soft(unexpectedRequestFailures, 'failed browser requests').toEqual([]);
+  expect.soft(unexpectedResponses, 'unexpected same-origin HTTP failures').toEqual([]);
+}
+
+async function issueAdminToken(page: Page): Promise<string> {
+  expect(adminEmail, 'DEMO_ADMIN_EMAIL is required for presentation QA').toBeTruthy();
+  expect(adminPassword, 'DEMO_ADMIN_PASSWORD is required for presentation QA').toBeTruthy();
+  const response = await page.request.post('/api/auth/login', {
+    data: { email: adminEmail, password: adminPassword },
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()).token;
+}
+
+test.describe('presentation readiness', () => {
+  test('route headers, security policy, and control-plane auth gates are enforced', async ({ request }) => {
+    const root = await request.get('/');
+    expect(root.status()).toBe(200);
+    expect(root.headers()['content-type']).toContain('text/html');
+    expect(root.headers()['cache-control']).toBe('no-store');
+    expect(root.headers()['x-content-type-options']).toBe('nosniff');
+    expect(root.headers()['referrer-policy']).toBe('no-referrer');
+    expect(root.headers()['x-frame-options']).toBe('SAMEORIGIN');
+    expect(root.headers()['content-security-policy']).toContain("frame-ancestors 'self'");
+    expect(root.headers()['content-security-policy']).toContain("object-src 'none'");
+    expect(root.headers()['permissions-policy']).toContain('camera=()');
+
+    const config = await request.get('/api/auth/config');
+    expect(config.status()).toBe(200);
+    expect(config.headers()['content-type']).toContain('application/json');
+    expect(config.headers()['cache-control']).toBe('public, max-age=3600');
+
+    const admin = await request.get('/api/admin/roles');
+    expect(admin.status()).toBe(401);
+    expect(admin.headers()['www-authenticate']).toContain('Bearer');
+    const foreignDashboard = await request.get('/api/dashboard/stats?tenant=foreign-tenant');
+    expect(foreignDashboard.status()).toBe(401);
+  });
+
+  test('public pages and internal links render without browser failures', async ({ page, request }) => {
+    const failures = observeBrowser(page);
+    const routes = [
+      '/', '/platform', '/security', '/byom', '/productivity', '/cost-savings',
+      '/pricing', '/company', '/get-started', '/demo', '/login',
+    ];
+
+    const internalLinks = new Set<string>();
+    for (const route of routes) {
+      const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
+      expect(response?.status(), route).toBe(200);
+      await expect(page.locator('body'), route).toBeVisible();
+      if (route === '/login') await page.waitForTimeout(1_000);
+      if (route === '/demo') await expect(page.locator('.scene-stage')).toBeVisible();
+      else await expect(page.locator('h1').first(), `${route} should have a primary heading`).toBeVisible();
+      await expectNoHorizontalOverflow(page, route);
+      await expectSoundDocumentStructure(page, route);
+      await expectControlsInsideViewport(page, route);
+      for (const href of await page.locator('a[href]').evaluateAll(anchors => anchors.map(anchor => anchor.getAttribute('href') || ''))) {
+        if (href.startsWith('/') && !href.startsWith('/downloads/')) internalLinks.add(href.split('#')[0]);
+      }
+    }
+
+    for (const href of internalLinks) {
+      const response = await request.get(href, { maxRedirects: 0 });
+      expect(response.status(), `internal link ${href}`).toBeLessThan(400);
+    }
+    expectCleanBrowser(failures);
+  });
+
+  test('landing-page simulator exercises every scenario and language control', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const failures = observeBrowser(page);
+    await page.goto('/');
+    await page.locator('label.lt-auto').click();
+    await expect(page.locator('#lt-auto')).not.toBeChecked();
+    for (const scenario of ['safe', 'hack', 'leak', 'agent']) {
+      const button = page.locator(`.lt-btn[data-s="${scenario}"]`);
+      await button.click();
+      await expect(button).not.toHaveClass(/busy/, { timeout: 5_000 });
+      await expect(page.locator('.lt-verdict').last()).toBeVisible();
+    }
+    await page.locator('.lang button[data-lang="ru"]').first().click();
+    await expect(page).toHaveURL(/[?&]lang=ru/);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await page.locator('.lang button[data-lang="en"]').first().click();
+    await expect(page).toHaveURL(/[?&]lang=en/);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expectNoHorizontalOverflow(page, 'landing simulator');
+    await page.screenshot({ path: '/tmp/aifw-presentation-landing-desktop.png', fullPage: false });
+    expectCleanBrowser(failures);
+  });
+
+  test('desktop demo lenses, playback, language, and employee drawer work', async ({ page }) => {
+    const failures = observeBrowser(page);
+    const firstScenario = page.waitForResponse(response =>
+      response.url().startsWith(`${demoOrigin}/api/run`) && response.request().method() === 'POST',
+    );
+    await page.goto('/demo');
+    await expect(page.locator('.msg-user').first()).toBeVisible({ timeout: 10_000 });
+    const scenarioResponse = await firstScenario;
+    expect(scenarioResponse.status()).toBe(200);
+    expect((await scenarioResponse.json()).verdict).toMatch(/^(allow|block)$/);
+
+    for (const lens of ['overview', 'security', 'compliance', 'engineering', 'business']) {
+      const chip = page.locator(`.lens-chip[data-lens="${lens}"]`);
+      await chip.click();
+      await expect(chip).toHaveClass(/active/);
+      await expect(page.locator('.rail-header')).toBeVisible();
+    }
+
+    const deploymentCTA = page.locator('.rail-btn[data-cta="navigate:get-started"]');
+    await expect(deploymentCTA).toContainText('Explore deployment options');
+    await Promise.all([
+      page.waitForURL(/\/get-started$/),
+      deploymentCTA.click(),
+    ]);
+    await page.goto('/demo');
+    await expect(page.locator('.msg-user').first()).toBeVisible({ timeout: 10_000 });
+
+    await page.locator('#btn-pause').click();
+    await page.locator('#btn-next').click();
+    await page.locator('#btn-prev').click();
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+      page.locator('#btn-reset').click(),
+    ]);
+    await expect(page.locator('.msg-user').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#stage-beat-label')).toContainText(/Beat 1 of 3/);
+
+    await page.locator('.ws-lang-btn[data-lang="ru"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await page.locator('.ws-lang-btn[data-lang="en"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+    await page.locator('.drawer-tab[data-drawer="employees"]').click();
+    await expect(page.locator('.drawer-panel[data-status="open"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.drawer-panel[data-status="closed"]')).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'desktop demo');
+    await page.screenshot({ path: '/tmp/aifw-presentation-demo-desktop.png', fullPage: false });
+    expectCleanBrowser(failures);
+  });
+
+  test('built-in login rejects bad credentials and opens the authenticated app', async ({ page }) => {
+    expect(adminEmail, 'DEMO_ADMIN_EMAIL is required for presentation QA').toBeTruthy();
+    expect(adminPassword, 'DEMO_ADMIN_PASSWORD is required for presentation QA').toBeTruthy();
+    await page.addInitScript(() => localStorage.setItem('wcf-visited', '1'));
+    const failures = observeBrowser(page);
+    await page.goto('/login?return_to=%2Fapp');
+    await page.locator('#loginEmail').fill(adminEmail!);
+    await page.locator('#loginPassword').fill(`${adminPassword!}-wrong`);
+    await page.locator('#loginForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
+    await expect(page.locator('#loginError')).toContainText('Invalid email or password');
+    failures.consoleErrors.length = 0;
+    failures.badResponses.length = 0;
+    failures.failedRequests.length = 0;
+
+    await page.locator('#loginPassword').fill(adminPassword!);
+    await page.locator('#loginForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
+    await expect(page).toHaveURL(/\/app(?:$|\?)/, { timeout: 10_000 });
+    await expect(page.locator('.side-link[data-view="overview"]')).toBeVisible();
+    await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
+    await expectNoHorizontalOverflow(page, 'authenticated app');
+    expectCleanBrowser(failures, [], [
+      /GET .*\/api\/dashboard\/feed\?.*\(net::ERR_ABORTED\)/,
+      /POST .*\/api\/auth\/login \(net::ERR_ABORTED\)/,
+    ]);
+  });
+
+  test('authenticated desktop app renders every navigation view and core controls', async ({ page }) => {
+    const token = await issueAdminToken(page);
+    await page.addInitScript(({ token }) => {
+      localStorage.setItem('wcf-auth-token', token);
+      localStorage.setItem('wcf-auth-email', 'presentation-admin');
+      localStorage.setItem('wcf-visited', '1');
+    }, { token });
+    const failures = observeBrowser(page);
+    await page.goto('/app');
+    await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
+
+    const views = [
+      'overview', 'events', 'apps', 'rules', 'users', 'roles', 'integrations',
+      'devices', 'activity', 'policies', 'playground', 'employees', 'demo', 'distill',
+    ];
+    for (const view of views) {
+      const link = page.locator(`.side-link[data-view="${view}"]`);
+      await link.click();
+      await expect(link).toHaveClass(/on/);
+      await expect(page.locator('#crumbsTitle')).not.toHaveText('');
+      await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
+      expect(await page.locator('#content > *').count(), `${view} should render content`).toBeGreaterThan(0);
+      await expectNoHorizontalOverflow(page, `app view ${view}`);
+    }
+
+    await page.locator('#themeToggle').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.locator('#themeToggle').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.locator('#notifsBell').click();
+    await expect(page.locator('#notifsPanel')).toHaveClass(/open/);
+    await page.locator('#notifsBell').click();
+
+    const unlabeledButtons = await page.locator('button:visible').evaluateAll(buttons => buttons
+      .filter(button => !(button.textContent || '').trim() && !button.getAttribute('aria-label') && !button.getAttribute('title'))
+      .map(button => button.id || button.className || button.outerHTML.slice(0, 120)));
+    await page.screenshot({ path: '/tmp/aifw-presentation-app-desktop.png', fullPage: false });
+    expectCleanBrowser(failures);
+    expect(unlabeledButtons, 'visible icon buttons need an accessible label').toEqual([]);
+  });
+
+  test('mobile demo and authenticated app have usable navigation and no page overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const failures = observeBrowser(page);
+    await page.goto('/');
+    await expect(page.locator('#wcf-live-trace')).toBeVisible();
+    await expectNoHorizontalOverflow(page, 'mobile landing');
+    await expectControlsInsideViewport(page, 'mobile landing');
+    await page.screenshot({ path: '/tmp/aifw-presentation-landing-mobile.png', fullPage: false });
+    await page.goto('/demo');
+    await expect(page.locator('.scene-stage')).toBeVisible();
+    await page.locator('.lens-chip[data-lens="security"]').click();
+    await expect(page.locator('.lens-chip[data-lens="security"]')).toHaveClass(/active/);
+    await expectNoHorizontalOverflow(page, 'mobile demo');
+    await expectControlsInsideViewport(page, 'mobile demo');
+    await page.screenshot({ path: '/tmp/aifw-presentation-demo-mobile.png', fullPage: false });
+
+    const token = await issueAdminToken(page);
+    await page.evaluate(({ token }) => {
+      localStorage.setItem('wcf-auth-token', token);
+      localStorage.setItem('wcf-auth-email', 'presentation-admin');
+      localStorage.setItem('wcf-visited', '1');
+    }, { token });
+    await page.goto('/app');
+    await expect(page.locator('.mob-menu-btn')).toBeVisible();
+    await page.locator('.mob-menu-btn').click();
+    await expect(page.locator('.side')).toHaveClass(/mobile-open/);
+    await page.locator('.side-link[data-view="roles"]').click();
+    await expect(page.locator('#crumbsTitle')).not.toHaveText('');
+    await expect(page.locator('.side')).not.toHaveClass(/mobile-open/);
+    await expectNoHorizontalOverflow(page, 'mobile app roles');
+    await page.screenshot({ path: '/tmp/aifw-presentation-app-mobile.png', fullPage: false });
+    expectCleanBrowser(failures);
+  });
+
+  test('landing, demo, and app remain contained across presentation viewports', async ({ page }) => {
+    const token = await issueAdminToken(page);
+    await page.addInitScript(({ token }) => {
+      localStorage.setItem('wcf-auth-token', token);
+      localStorage.setItem('wcf-auth-email', 'presentation-admin');
+      localStorage.setItem('wcf-visited', '1');
+    }, { token });
+    const failures = observeBrowser(page);
+    const viewports = [
+      { width: 1920, height: 1080 },
+      { width: 1366, height: 768 },
+      { width: 768, height: 1024 },
+      { width: 360, height: 640 },
+    ];
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      for (const route of ['/', '/demo', '/app?view=overview']) {
+        await page.goto(route, { waitUntil: 'domcontentloaded' });
+        await expect(page.locator('body')).toBeVisible();
+        if (route === '/demo') await expect(page.locator('.msg-user').first()).toBeVisible({ timeout: 10_000 });
+        if (route.startsWith('/app')) await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
+        await expectNoHorizontalOverflow(page, `${route} at ${viewport.width}x${viewport.height}`);
+        await expectControlsInsideViewport(page, `${route} at ${viewport.width}x${viewport.height}`);
+        if (viewport.width === 360 && route.startsWith('/app')) {
+          await page.screenshot({ path: '/tmp/aifw-presentation-app-360.png', fullPage: false });
+        }
+      }
+    }
+    expectCleanBrowser(failures);
+  });
+});

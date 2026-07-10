@@ -17,11 +17,10 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"sync/atomic"
 	"time"
 
-	"github.com/open-policy-agent/opa/rego"
-	"github.com/open-policy-agent/opa/storage/inmem"
+	"github.com/open-policy-agent/opa/v1/rego"
+	"github.com/open-policy-agent/opa/v1/storage/inmem"
 )
 
 //go:embed opa.rego
@@ -37,19 +36,6 @@ type OPAEvaluator struct {
 	toolQuery  rego.PreparedEvalQuery
 	topicQuery rego.PreparedEvalQuery
 	scopeQuery rego.PreparedEvalQuery
-}
-
-// opaHolder is an atomic pointer for lock-free hot-reload.
-type opaHolder struct {
-	ptr atomic.Pointer[OPAEvaluator]
-}
-
-func (h *opaHolder) load() *OPAEvaluator {
-	return h.ptr.Load()
-}
-
-func (h *opaHolder) store(e *OPAEvaluator) {
-	h.ptr.Store(e)
 }
 
 // CompileOPA builds an OPAEvaluator from the fixed Rego template and

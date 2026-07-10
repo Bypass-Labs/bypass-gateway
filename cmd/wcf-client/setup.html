@@ -296,6 +296,40 @@
 </div>
 
 <script>
+// Echo the dashboard's double-submit token on local API requests. The server
+// seeds this cookie when it serves the setup page.
+(function () {
+  const nativeFetch = window.fetch.bind(window);
+
+  function csrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)wcf_csrf=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  }
+
+  function isLocalAPI(input) {
+    const rawURL = typeof input === 'string' ? input : (input && (input.url || input.href)) || '';
+    if (!rawURL) return false;
+    try {
+      const url = new URL(rawURL, window.location.href);
+      return url.origin === window.location.origin && url.pathname.indexOf('/api/') === 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  window.fetch = function (input, init) {
+    if (!isLocalAPI(input)) return nativeFetch(input, init);
+
+    const options = Object.assign({}, init || {});
+    const requestHeaders = input instanceof Request ? input.headers : undefined;
+    const headers = new Headers(options.headers || requestHeaders);
+    const token = csrfToken();
+    if (token) headers.set('X-WCF-CSRF', token);
+    options.headers = headers;
+    return nativeFetch(input, options);
+  };
+})();
+
 let currentStep = 0;
 let selectedMode = '';
 let enrolled = false;
@@ -490,14 +524,13 @@ async function doSelfserveAuth() {
 
   try {
     // Save gateway URL to config
-    await postJSON('/api/gateway-url', { gateway_url: serverUrl });
+    const gatewayResult = await postJSON('/api/gateway-url', { gateway_url: serverUrl });
+    if (!gatewayResult.ok) throw new Error(gatewayResult.error || 'Failed to save server URL');
 
-    // Open the server's login page in a new browser tab.
-    // The login page handles Firebase auth (Google + email/password).
-    // After auth, it redirects to our callback: localhost:8401/auth/callback?token=X&email=Y
-    const callbackUrl = 'http://' + location.host + '/auth/callback';
-    const loginUrl = serverUrl + '/login?callback=' + encodeURIComponent(callbackUrl);
-    window.open(loginUrl, '_blank');
+    // Let the dashboard issue a single-use callback state and open the
+    // gateway login page. The callback rejects missing or replayed states.
+    const loginResult = await postJSON('/api/selfserve-login', {});
+    if (!loginResult.ok) throw new Error(loginResult.error || 'Failed to open sign-in');
 
     status.innerHTML = '<div class="auth-status waiting"><span class="spinner"></span> Waiting for sign-in in browser...</div>';
     startPoll();

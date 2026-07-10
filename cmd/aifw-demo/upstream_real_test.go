@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/aifw/aifw/internal/llmclient"
 )
 
 // newStubAnthropic returns a fake Anthropic Messages endpoint that
@@ -22,11 +25,11 @@ func newStubAnthropic(t *testing.T, inTokens, outTokens int, text string) (*http
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		if r.Method != http.MethodPost {
-			http.Error(w, "method", 405)
+			http.Error(w, "method", http.StatusMethodNotAllowed)
 			return
 		}
 		if r.Header.Get("x-api-key") == "" {
-			http.Error(w, "missing x-api-key", 401)
+			http.Error(w, "missing x-api-key", http.StatusUnauthorized)
 			return
 		}
 		if r.Header.Get("anthropic-version") == "" {
@@ -177,6 +180,36 @@ func TestRealUpstream_RequestShape(t *testing.T) {
 	}
 }
 
+func TestRealUpstream_CompleteWithToolsPropagatesAuthorizationError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"x","type":"message","role":"assistant","model":"claude-sonnet-4-5","content":[{"type":"tool_use","id":"call_1","name":"loan_review","input":{"loan_id":"LOAN-3001"}}],"stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}}`))
+	}))
+	defer srv.Close()
+	up, err := newRealUpstream(realUpstreamConfig{APIKey: "test-key", Endpoint: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var executed bool
+	_, _, err = up.completeWithTools(
+		context.Background(), "1.1.1.1", "review loan", []anthropicTool{{Name: "loan_review", CatalogName: "loan.review"}},
+		func(string, map[string]any) toolAuthzResult {
+			return toolAuthzResult{Err: fmt.Errorf("%w: evaluator unavailable", errDemoPolicyInternal)}
+		},
+		func(context.Context, string, string) (string, error) {
+			executed = true
+			return "", nil
+		},
+		"employee", "",
+	)
+	if !errors.Is(err, errDemoPolicyInternal) {
+		t.Fatalf("authorization error = %v, want errDemoPolicyInternal", err)
+	}
+	if executed {
+		t.Fatal("tool executed after an authorization subsystem error")
+	}
+}
+
 func TestSpendLedger_MidnightReset(t *testing.T) {
 	fakeNow := time.Date(2026, 4, 15, 23, 59, 59, 0, time.UTC)
 	clock := func() time.Time { return fakeNow }
@@ -204,9 +237,10 @@ func TestUsageCostUSD(t *testing.T) {
 
 func newStubOpenAI(t *testing.T, text string, status int) *httptest.Server {
 	t.Helper()
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "1")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			http.Error(w, "method", 405)
+			http.Error(w, "method", http.StatusMethodNotAllowed)
 			return
 		}
 		if !strings.HasSuffix(r.URL.Path, "/chat/completions") {
@@ -256,6 +290,7 @@ func TestOpenAIUpstream_Complete_ErrorStatus(t *testing.T) {
 }
 
 func TestOpenAIUpstream_Complete_EmptyChoices(t *testing.T) {
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "1")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"choices":[]}`))
@@ -279,6 +314,7 @@ func TestOpenAIUpstream_DefaultsApplied(t *testing.T) {
 }
 
 func TestOpenAIUpstream_RequestShape(t *testing.T) {
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "1")
 	var gotBody []byte
 	var gotHeaders http.Header
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -311,6 +347,48 @@ func TestOpenAIUpstream_RequestShape(t *testing.T) {
 	}
 	if parsed.Messages[1].Content != "ping" {
 		t.Fatalf("messages[1].content=%q", parsed.Messages[1].Content)
+	}
+}
+
+func TestOpenAIUpstream_BlocksPrivateEndpointByDefault(t *testing.T) {
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatal("private upstream should not be reached")
+	}))
+	defer srv.Close()
+
+	up := newOpenAIUpstream("secret", srv.URL, "gpt-4o-mini")
+	_, err := up.complete(context.Background(), "hello", "")
+	if !errors.Is(err, llmclient.ErrConfig) {
+		t.Fatalf("expected insecure/private endpoint configuration block, got %v", err)
+	}
+}
+
+func TestOpenAIUpstream_RefusesRedirectWithoutForwardingCredential(t *testing.T) {
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "1")
+	var targetCalls atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetCalls.Add(1)
+	}))
+	defer target.Close()
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer source.Close()
+
+	up := newOpenAIUpstream("secret", source.URL, "gpt-4o-mini")
+	if _, err := up.complete(context.Background(), "hello", ""); err == nil {
+		t.Fatal("expected redirect refusal")
+	}
+	if targetCalls.Load() != 0 {
+		t.Fatal("credential-bearing request followed the redirect")
+	}
+}
+
+func TestOpenAIUpstream_RejectsCredentialsInBaseURL(t *testing.T) {
+	up := newOpenAIUpstream("secret", "https://user:pass@example.com/v1", "gpt-4o-mini")
+	if _, err := up.complete(context.Background(), "hello", ""); err == nil {
+		t.Fatal("expected base URL validation error")
 	}
 }
 

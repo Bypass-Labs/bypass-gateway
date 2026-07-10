@@ -143,7 +143,7 @@
       <button class="lang-opt" data-lang="ru">RU</button>
     </div>
     <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
-    <a class="btn btn-sm primary" href="/login" data-i18n="nav.getstarted">Get started</a>
+    <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
   </div>
 </nav>
 </div>
@@ -153,7 +153,7 @@
   <section class="hero">
     <div class="container">
       <h1 data-i18n="company.title">Building the <em>trust layer</em> for AI</h1>
-      <p class="hero-sub" data-i18n="company.sub">WebCook Technologies builds infrastructure that gives organizations provable control over every AI interaction.</p>
+      <p class="hero-sub" data-i18n="company.sub">WebCook Technologies builds infrastructure for policy and evidence on AI traffic routed through the gateway and configured clients.</p>
     </div>
   </section>
 
@@ -163,8 +163,8 @@
       <div class="content">
         <p class="eyebrow" data-i18n="company.mission.eyebrow">Our mission</p>
         <h3 data-i18n="company.mission.h">Make AI adoption safe by default</h3>
-        <p data-i18n="company.mission.p1">Every organization is adopting AI. Most have no visibility into what data leaves their perimeter, which models are being used, or what responses come back. WebCook Gateway sits between your people and AI providers, giving you full visibility and control without slowing anyone down.</p>
-        <p data-i18n="company.mission.p2">We believe security should be a feature of AI adoption, not a blocker. Our gateway inspects, enforces, and audits every AI interaction &mdash; so your teams can use AI confidently and your compliance team can prove it.</p>
+        <p data-i18n="company.mission.p1">Organizations need clearer evidence about sanctioned AI use. WebCook Gateway provides visibility and policy for requests and destinations that are explicitly routed or configured.</p>
+        <p data-i18n="company.mission.p2">We believe security should support AI adoption. The gateway authenticates, enforces, detects, and audits covered requests so teams can review concrete decisions.</p>
       </div>
     </div>
   </section>
@@ -184,12 +184,12 @@
         <div class="card">
           <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/><circle cx="12" cy="11" r="1.5"/><path d="M12 12.5v2.5"/></svg>
           <h3 data-i18n="company.v2.t">Your data, your keys</h3>
-          <p data-i18n="company.v2.p">Self-host or use our cloud &mdash; either way, encryption keys stay under your control. We never see raw prompts in our managed service.</p>
+          <p data-i18n="company.v2.p">Self-hosted deployment keeps the gateway database and audit store under customer operation. Prompts still reach configured LLM providers, and optional client telemetry must be treated as sensitive.</p>
         </div>
         <div class="card">
           <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/><circle cx="13.5" cy="15.5" r="1.5" fill="currentColor" stroke="none"/></svg>
           <h3 data-i18n="company.v3.t">Evidence over promises</h3>
-          <p data-i18n="company.v3.p">Hash-chained audit trails, not marketing claims. Every assertion we make about security is independently verifiable.</p>
+          <p data-i18n="company.v3.p">Core policy, detection, and audit behavior is test-covered. Deployment and compliance outcomes still depend on configuration and operating controls.</p>
         </div>
       </div>
     </div>
@@ -201,7 +201,7 @@
       <div class="content">
         <p class="eyebrow" data-i18n="company.contact.eyebrow">Contact</p>
         <h3 data-i18n="company.contact.h">Get in touch</h3>
-        <p data-i18n="company.contact.p">For sales inquiries, partnership opportunities, or security disclosures, reach us at <a href="mailto:hello@webcook.app">hello@webcook.app</a>.</p>
+        <p data-i18n="company.contact.p">For sales inquiries, partnership opportunities, or security disclosures, reach us at <a href="mailto:info@webcook.ai">info@webcook.ai</a>.</p>
         <p data-i18n="company.contact.legal">WebCook Technologies LLC</p>
       </div>
     </div>
@@ -211,9 +211,9 @@
   <section class="section section--band cta-section">
     <div class="container">
       <h2 data-i18n="company.cta.h">Ready to see it in action?</h2>
-      <p class="lede" data-i18n="company.cta.p">Try the live demo or deploy the gateway in your environment today.</p>
+      <p class="lede" data-i18n="company.cta.p">Try the live demo or review the deployment guide for environment and identity prerequisites.</p>
       <div class="cta-btns">
-        <a class="btn primary" href="/login" data-i18n="company.cta.btn">Get started</a>
+        <a class="btn primary" href="/get-started" data-i18n="company.cta.btn">Get started</a>
         <a class="btn" href="/demo" data-i18n="company.cta.demo">View demo &rarr;</a>
       </div>
     </div>
@@ -254,18 +254,18 @@ var i18n = {
     'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
     'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
     'company.title': 'Building the <em>trust layer</em> for AI',
-    'company.sub': 'WebCook Technologies builds infrastructure that gives organizations provable control over every AI interaction.',
+    'company.sub': 'WebCook Technologies builds infrastructure for policy and evidence on AI traffic routed through the gateway and configured clients.',
     'company.mission.eyebrow': 'Our mission', 'company.mission.h': 'Make AI adoption safe by default',
-    'company.mission.p1': 'Every organization is adopting AI. Most have no visibility into what data leaves their perimeter, which models are being used, or what responses come back. WebCook Gateway sits between your people and AI providers, giving you full visibility and control without slowing anyone down.',
-    'company.mission.p2': 'We believe security should be a feature of AI adoption, not a blocker. Our gateway inspects, enforces, and audits every AI interaction &mdash; so your teams can use AI confidently and your compliance team can prove it.',
+    'company.mission.p1': 'Organizations need clearer evidence about sanctioned AI use. WebCook Gateway provides visibility and policy for requests and destinations that are explicitly routed or configured.',
+    'company.mission.p2': 'We believe security should support AI adoption. The gateway authenticates, enforces, detects, and audits covered requests so teams can review concrete decisions.',
     'company.values.eyebrow': 'Values', 'company.values.h': 'How we build', 'company.values.lede': 'The principles behind every decision we make.',
     'company.v1.t': 'Transparency first', 'company.v1.p': 'We tell you exactly what we inspect, what we don\'t, and why. No hidden data collection, no silent upgrades to your trust boundary.',
-    'company.v2.t': 'Your data, your keys', 'company.v2.p': 'Self-host or use our cloud &mdash; either way, encryption keys stay under your control. We never see raw prompts in our managed service.',
-    'company.v3.t': 'Evidence over promises', 'company.v3.p': 'Hash-chained audit trails, not marketing claims. Every assertion we make about security is independently verifiable.',
+    'company.v2.t': 'Your deployment boundary', 'company.v2.p': 'Self-hosted deployment keeps the gateway database and audit store under customer operation. Prompts still reach configured LLM providers, and optional client telemetry must be treated as sensitive.',
+    'company.v3.t': 'Evidence over promises', 'company.v3.p': 'Core policy, detection, and audit behavior is test-covered. Deployment and compliance outcomes still depend on configuration and operating controls.',
     'company.contact.eyebrow': 'Contact', 'company.contact.h': 'Get in touch',
-    'company.contact.p': 'For sales inquiries, partnership opportunities, or security disclosures, reach us at <a href="mailto:hello@webcook.app">hello@webcook.app</a>.',
+    'company.contact.p': 'For sales inquiries, partnership opportunities, or security disclosures, reach us at <a href="mailto:info@webcook.ai">info@webcook.ai</a>.',
     'company.contact.legal': 'WebCook Technologies LLC',
-    'company.cta.h': 'Ready to see it in action?', 'company.cta.p': 'Try the live demo or deploy the gateway in your environment today.',
+    'company.cta.h': 'Ready to see it in action?', 'company.cta.p': 'Try the live demo or review the deployment guide for environment and identity prerequisites.',
     'company.cta.btn': 'Get started', 'company.cta.demo': 'View demo &rarr;',
   },
   ru: {
@@ -274,18 +274,18 @@ var i18n = {
     'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
     'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
     'company.title': 'Создаём <em>уровень доверия</em> для ИИ',
-    'company.sub': 'WebCook Technologies строит инфраструктуру, дающую организациям доказуемый контроль над каждым ИИ-взаимодействием.',
+    'company.sub': 'WebCook Technologies создаёт инфраструктуру политик и доказательств для ИИ-трафика, направленного через шлюз и настроенные клиенты.',
     'company.mission.eyebrow': 'Наша миссия', 'company.mission.h': 'Сделать внедрение ИИ безопасным по умолчанию',
-    'company.mission.p1': 'Каждая организация внедряет ИИ. Большинство не видят, какие данные покидают периметр, какие модели используются и какие ответы приходят. WebCook Gateway стоит между вашими людьми и ИИ-провайдерами, обеспечивая полную видимость и контроль без замедления работы.',
-    'company.mission.p2': 'Мы верим, что безопасность должна быть свойством внедрения ИИ, а не препятствием. Наш шлюз проверяет, применяет политики и ведёт аудит каждого ИИ-взаимодействия &mdash; ваши команды могут использовать ИИ уверенно, а комплаенс-отдел может это доказать.',
+    'company.mission.p1': 'Организациям нужны проверяемые данные о санкционированном использовании ИИ. WebCook Gateway даёт видимость и политики для явно маршрутизированных запросов и настроенных направлений.',
+    'company.mission.p2': 'Шлюз аутентифицирует, применяет политики, выполняет детекцию и аудит покрываемых запросов, чтобы команды могли проверять конкретные решения.',
     'company.values.eyebrow': 'Ценности', 'company.values.h': 'Как мы строим', 'company.values.lede': 'Принципы за каждым решением.',
     'company.v1.t': 'Прозрачность прежде всего', 'company.v1.p': 'Мы точно говорим, что инспектируем, что нет и почему. Никакого скрытого сбора данных.',
-    'company.v2.t': 'Ваши данные, ваши ключи', 'company.v2.p': 'Self-host или наше облако &mdash; ключи шифрования остаются под вашим контролем. Мы не видим сырых промптов в управляемом сервисе.',
-    'company.v3.t': 'Доказательства, а не обещания', 'company.v3.p': 'Хеш-цепочки аудита, а не маркетинговые заявления. Каждое утверждение о безопасности проверяемо независимо.',
+    'company.v2.t': 'Граница вашего развёртывания', 'company.v2.p': 'При self-hosted развёртывании заказчик управляет базой и аудитом. Промпты всё равно поступают настроенным LLM-провайдерам, а телеметрию клиентов нужно считать чувствительной.',
+    'company.v3.t': 'Доказательства, а не обещания', 'company.v3.p': 'Основные функции политик, детекции и аудита покрыты тестами. Результат развёртывания и комплаенса зависит от конфигурации и операционных контролей.',
     'company.contact.eyebrow': 'Контакты', 'company.contact.h': 'Свяжитесь с нами',
-    'company.contact.p': 'По вопросам продаж, партнёрства или раскрытия уязвимостей: <a href="mailto:hello@webcook.app">hello@webcook.app</a>.',
+    'company.contact.p': 'По вопросам продаж, партнёрства или раскрытия уязвимостей: <a href="mailto:info@webcook.ai">info@webcook.ai</a>.',
     'company.contact.legal': 'WebCook Technologies LLC',
-    'company.cta.h': 'Готовы увидеть в действии?', 'company.cta.p': 'Попробуйте демо или разверните шлюз в своей среде уже сегодня.',
+    'company.cta.h': 'Готовы увидеть в действии?', 'company.cta.p': 'Попробуйте демо или изучите требования к среде и идентификации в руководстве по развёртыванию.',
     'company.cta.btn': 'Начать', 'company.cta.demo': 'Демо &rarr;',
   }
 };

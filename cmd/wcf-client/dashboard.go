@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 )
@@ -34,6 +33,7 @@ type Dashboard struct {
 
 // NewDashboard creates a new dashboard server.
 func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
+	snap := cfg.Snapshot()
 	d := &Dashboard{cfg: cfg, proxy: proxy, shutdown: make(chan struct{}), csrfToken: newCSRFToken()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", d.handleIndex)
@@ -59,16 +59,45 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux.HandleFunc("/api/update-dismiss", d.handleUpdateDismiss)
 	mux.HandleFunc("/auth/callback", d.handleAuthCallback)
 	d.server = &http.Server{
-		Addr:              safeDashboardListenAddr(cfg.DashboardAddr),
-		Handler:           d.withLocalDashboardSecurity(withDashCORS(mux)),
+		Addr:              safeDashboardListenAddr(snap.DashboardAddr),
+		Handler:           withDashboardRequestLimits(d.withLocalDashboardSecurity(withDashCORS(mux))),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 	return d
 }
 
+const maxDashboardRequestBodyBytes int64 = 64 << 10
+
+func withDashboardRequestLimits(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil && r.Body != http.NoBody {
+			r.Body = http.MaxBytesReader(w, r.Body, maxDashboardRequestBodyBytes)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func decodeDashboardJSON(r *http.Request, dst any) error {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return err
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		if err == nil {
+			return io.ErrUnexpectedEOF
+		}
+		return err
+	}
+	return nil
+}
+
 // Start begins serving. Blocks until shut down.
 func (d *Dashboard) Start() error {
-	slog.Info("dashboard_listening", "addr", d.cfg.DashboardAddr)
+	slog.Info("dashboard_listening", "addr", d.server.Addr)
 	err := d.server.ListenAndServe()
 	if err == http.ErrServerClosed {
 		return nil
@@ -99,7 +128,7 @@ func (d *Dashboard) ShutdownCh() <-chan struct{} { return d.shutdown }
 
 func (d *Dashboard) handleShutdown(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -125,7 +154,8 @@ func (d *Dashboard) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	// First run: redirect to setup wizard (skip for guest mode).
-	if !d.cfg.Authenticated() && !d.cfg.IsGuest() && d.cfg.GetMode() == "" {
+	snap := d.cfg.Snapshot()
+	if snap.AuthToken == "" && snap.Mode == "" {
 		http.Redirect(w, r, "/setup", http.StatusFound)
 		return
 	}
@@ -168,16 +198,16 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 	snap := d.cfg.Snapshot()
 	resp := statusResponse{
 		Mode:             snap.Mode,
-		Enrolled:         d.cfg.Enrolled(),
+		Enrolled:         snap.Enrolled(),
 		Authenticated:    snap.AuthToken != "",
 		Email:            snap.Email,
 		TenantURL:        snap.TenantURL,
 		GatewayURL:       snap.GatewayURL,
 		AppID:            snap.AppID,
-		ProxyAddr:        d.cfg.ProxyAddr,
+		ProxyAddr:        snap.ProxyAddr,
 		ProxyActive:      true,
-		GatewayConnected: d.cfg.ProxyTarget() != "",
-		SystemProxySet:   isSystemProxySet(d.cfg.ProxyAddr),
+		GatewayConnected: snap.ProxyTarget() != "",
+		SystemProxySet:   isSystemProxySet(snap.ProxyAddr),
 		TLSInspect:       d.proxy.TLSEnabled(),
 		TLSTrusted:       isCATrusted(),
 		UptimeSeconds:    int64(d.proxy.Uptime().Seconds()),
@@ -186,7 +216,7 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		EnforcementOn:    d.proxy.Enforcer() != nil,
 		ActivePolicies:   countActivePolicies(d.proxy.Enforcer()),
 	}
-	if u := d.proxy.Update(); u != nil && u.Available && u.Latest != d.cfg.DismissedVer() {
+	if u := d.proxy.Update(); u != nil && u.Available && u.Latest != snap.DismissedVersion {
 		resp.UpdateAvailable = true
 		resp.LatestVersion = u.Latest
 		resp.UpdateNotes = u.Notes
@@ -199,13 +229,13 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 // handleMode sets the client mode: "selfserve" or "org".
 func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var body struct {
 		Mode string `json:"mode"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeDashboardJSON(r, &body); err != nil {
 		writeErr(w, 400, "bad json")
 		return
 	}
@@ -224,14 +254,14 @@ func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 
 func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var body struct {
 		TenantURL string `json:"tenant_url"`
 		AppID     string `json:"app_id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeDashboardJSON(r, &body); err != nil {
 		writeErr(w, 400, "bad json")
 		return
 	}
@@ -239,19 +269,20 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "tenant_url and app_id are required")
 		return
 	}
-
-	d.cfg.SetEnrollment(body.TenantURL, body.AppID)
+	tenantURL, err := normalizeRemoteGatewayURL(body.TenantURL)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
 
 	// Enroll gathers device info, sends it to the server, and receives
 	// auth + refresh tokens. No separate browser login step is needed.
-	if err := Enroll(d.cfg); err != nil {
+	result, err := requestEnrollment(d.cfg, tenantURL, body.AppID)
+	if err != nil {
 		writeErr(w, 502, err.Error())
 		return
 	}
-	// Auto-upgrade to org on successful enrollment.
-	if d.cfg.GetMode() != "org" {
-		d.cfg.SetMode("org")
-	}
+	d.cfg.CompleteOrgEnrollment(tenantURL, body.AppID, result.AuthToken, result.RefreshToken, result.Email)
 	if err := d.cfg.Save(); err != nil {
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
@@ -262,18 +293,19 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		d.proxy.SetEnforcer(enforcer)
 		enforcer.Start()
 	}
+	snap := d.cfg.Snapshot()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"ok":            true,
-		"authenticated": d.cfg.Authenticated(),
-		"email":         d.cfg.GetEmail(),
+		"authenticated": snap.AuthToken != "",
+		"email":         snap.Email,
 	})
 }
 
 // handleLogin triggers org-mode login via the gateway.
 func (d *Dashboard) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	if !d.cfg.Enrolled() {
@@ -291,7 +323,7 @@ func (d *Dashboard) handleLogin(w http.ResponseWriter, r *http.Request) {
 // handleSelfServeLogin triggers self-serve Firebase login.
 func (d *Dashboard) handleSelfServeLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	if err := LoginSelfServe(d.cfg, d.issueAuthState()); err != nil {
@@ -305,7 +337,7 @@ func (d *Dashboard) handleSelfServeLogin(w http.ResponseWriter, r *http.Request)
 // handleLogout clears auth state and resets to mode selection.
 func (d *Dashboard) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	d.cfg.ClearSession()
@@ -338,19 +370,20 @@ func (d *Dashboard) handleTimeline(w http.ResponseWriter, r *http.Request) {
 
 // handleProxyEnv enables or disables system-level HTTPS_PROXY env var.
 func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
+	snap := d.cfg.Snapshot()
 	if r.Method == http.MethodGet {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]bool{"enabled": isSystemProxySet(d.cfg.ProxyAddr)})
+		json.NewEncoder(w).Encode(map[string]bool{"enabled": isSystemProxySet(snap.ProxyAddr)})
 		return
 	}
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var body struct {
 		Enable bool `json:"enable"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeDashboardJSON(r, &body); err != nil {
 		writeErr(w, 400, "bad json")
 		return
 	}
@@ -359,12 +392,12 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 		if d.proxy.TLSEnabled() {
 			caCertPath = d.proxy.ca.CertPath()
 		}
-		if err := setSystemProxy(d.cfg.ProxyAddr, d.cfg.DashboardAddr, caCertPath); err != nil {
+		if err := setSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath); err != nil {
 			writeErr(w, 500, "failed to set proxy: "+err.Error())
 			return
 		}
 	} else {
-		if err := clearSystemProxy(d.cfg.ProxyAddr); err != nil {
+		if err := clearSystemProxy(snap.ProxyAddr); err != nil {
 			writeErr(w, 500, "failed to clear proxy: "+err.Error())
 			return
 		}
@@ -380,7 +413,7 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 func (d *Dashboard) handlePAC(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-ns-proxy-autoconfig")
 	w.Header().Set("Cache-Control", "no-store")
-	io.WriteString(w, pacScript(d.cfg.ProxyAddr))
+	io.WriteString(w, pacScript(d.cfg.GetProxyAddr()))
 }
 
 // handleTLSInspect reports TLS inspection status. POST with {"action":"install"}
@@ -395,13 +428,13 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var body struct {
 		Action string `json:"action"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeDashboardJSON(r, &body); err != nil {
 		writeErr(w, 400, "bad json")
 		return
 	}
@@ -431,13 +464,13 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 // handleConnectGateway allows self-serve users to connect to a gateway.
 func (d *Dashboard) handleConnectGateway(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var body struct {
 		TenantURL string `json:"tenant_url"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeDashboardJSON(r, &body); err != nil {
 		writeErr(w, 400, "bad json")
 		return
 	}
@@ -445,7 +478,12 @@ func (d *Dashboard) handleConnectGateway(w http.ResponseWriter, r *http.Request)
 		writeErr(w, 400, "tenant_url is required")
 		return
 	}
-	d.cfg.SetTenantURL(strings.TrimRight(body.TenantURL, "/"))
+	tenantURL, err := normalizeRemoteGatewayURL(body.TenantURL)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	d.cfg.SetTenantURL(tenantURL)
 	if err := d.cfg.Save(); err != nil {
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
@@ -459,9 +497,14 @@ func (d *Dashboard) handleConnectGateway(w http.ResponseWriter, r *http.Request)
 func (d *Dashboard) handleFirebaseConfig(w http.ResponseWriter, r *http.Request) {
 	gw := d.cfg.GetGatewayURL()
 	if gw != "" {
+		validated, validateErr := normalizeRemoteGatewayURL(gw)
+		if validateErr != nil {
+			writeErr(w, http.StatusBadGateway, validateErr.Error())
+			return
+		}
 		// Try fetching from gateway.
-		client := &http.Client{Timeout: 5 * time.Second}
-		resp, err := client.Get(gw + "/api/auth/config")
+		client := remoteGatewayHTTPClient(5 * time.Second)
+		resp, err := client.Get(validated + "/api/auth/config")
 		if err == nil {
 			defer resp.Body.Close()
 			if resp.StatusCode == 200 {
@@ -479,13 +522,13 @@ func (d *Dashboard) handleFirebaseConfig(w http.ResponseWriter, r *http.Request)
 // handleGatewayURL sets the gateway URL for self-serve mode auth.
 func (d *Dashboard) handleGatewayURL(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var body struct {
 		GatewayURL string `json:"gateway_url"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeDashboardJSON(r, &body); err != nil {
 		writeErr(w, 400, "bad json")
 		return
 	}
@@ -493,7 +536,12 @@ func (d *Dashboard) handleGatewayURL(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "gateway_url is required")
 		return
 	}
-	d.cfg.SetGatewayURL(strings.TrimRight(body.GatewayURL, "/"))
+	gatewayURL, err := normalizeRemoteGatewayURL(body.GatewayURL)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	d.cfg.SetGatewayURL(gatewayURL)
 	if err := d.cfg.Save(); err != nil {
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
@@ -514,17 +562,22 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	token := r.URL.Query().Get("token")
 	email := r.URL.Query().Get("email")
+	snap := d.cfg.Snapshot()
 	if token == "" {
-		writeCallbackError(w, "No token received", "The sign-in didn't return a token. Please try again from the dashboard.", d.cfg.DashboardAddr)
+		writeCallbackError(w, "No token received", "The sign-in didn't return a token. Please try again from the dashboard.", snap.DashboardAddr)
 		return
 	}
 
-	if d.cfg.IsSelfServe() {
+	if snap.Mode == "selfserve" {
+		if err := validateGatewayCredentials(token, "", email, false); err != nil {
+			writeCallbackError(w, "Invalid credentials", err.Error(), snap.DashboardAddr)
+			return
+		}
 		// Self-serve: store Firebase token + email directly.
 		d.cfg.SetAuth(token, "", email)
 		if err := d.cfg.Save(); err != nil {
 			slog.Error("selfserve_auth_save_failed", "err", err)
-			writeCallbackError(w, "Failed to save credentials", err.Error(), d.cfg.DashboardAddr)
+			writeCallbackError(w, "Failed to save credentials", err.Error(), snap.DashboardAddr)
 			return
 		}
 		slog.Info("selfserve_authenticated", "email", email)
@@ -532,13 +585,13 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		// Org mode: exchange Firebase token for WCF auth token.
 		if err := ExchangeToken(d.cfg, token); err != nil {
 			slog.Error("token_exchange_failed", "err", err)
-			writeCallbackError(w, "Authentication failed", err.Error(), d.cfg.DashboardAddr)
+			writeCallbackError(w, "Authentication failed", err.Error(), snap.DashboardAddr)
 			return
 		}
 		slog.Info("org_authenticated", "email", d.cfg.GetEmail())
 	}
 
-	dashURL := "http://" + d.cfg.DashboardAddr
+	dashURL := "http://" + snap.DashboardAddr
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(`<!DOCTYPE html>
@@ -616,13 +669,13 @@ func writeCallbackError(w http.ResponseWriter, title, detail, dashAddr string) {
 // stops showing until a newer version is published.
 func (d *Dashboard) handleUpdateDismiss(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var body struct {
 		Version string `json:"version"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := decodeDashboardJSON(r, &body); err != nil {
 		writeErr(w, 400, "bad json")
 		return
 	}

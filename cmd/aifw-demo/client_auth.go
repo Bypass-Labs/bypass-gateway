@@ -1,89 +1,455 @@
-// client_auth.go — bearer-token authorization for the client-facing and
-// org-provisioning endpoints. Tokens are gateway-signed (Ed25519) JWTs whose
-// audience ("aifw://<tenant>") scopes them to a tenant and whose "roles" claim
-// carries operator roles.
+// client_auth.go -- bearer-token authorization for client, onboarding, and
+// demo control-plane endpoints.
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"strings"
+
+	"github.com/aifw/aifw/internal/controlplane"
 )
 
-// requestBearer returns the Bearer token from the Authorization header, or "".
+type verifiedIdentity struct {
+	Email    string
+	TenantID string
+	Roles    []string
+	Gateway  bool
+}
+
+var (
+	errClientAuthUnavailable   = errors.New("client authentication unavailable")
+	errControlPlaneUnavailable = errors.New("control-plane authentication unavailable")
+)
+
+// requestBearer returns a single Bearer credential. It rejects token suffixes,
+// embedded whitespace, and malformed schemes instead of passing ambiguous
+// credentials to a verifier.
 func requestBearer(r *http.Request) string {
-	auth := r.Header.Get("Authorization")
-	if !strings.HasPrefix(auth, "Bearer ") {
+	values := r.Header.Values("Authorization")
+	if len(values) != 1 {
 		return ""
 	}
-	return strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
+	parts := strings.Fields(strings.TrimSpace(values[0]))
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+		return ""
+	}
+	return parts[1]
 }
 
 // authClientTenant verifies the request's Bearer token is a valid identity
-// token scoped to rec's tenant (signature + audience). The returned error is
-// mapped to 401 by callers; it is intentionally not surfaced to the client.
+// token scoped to rec's tenant (signature + audience).
 func (s *demoServer) authClientTenant(r *http.Request, rec *OrgRecord) error {
+	if s == nil || s.rt == nil || rec == nil || s.rt.orgSigner == nil {
+		return errClientAuthUnavailable
+	}
 	token := requestBearer(r)
 	if token == "" {
 		return errors.New("missing bearer token")
 	}
-	_, err := s.verifyClientIdentityToken(r.Context(), rec, token)
-	return err
-}
-
-// authOrgAdmin verifies the request carries a gateway-signed token bearing the
-// "admin" role. Used to gate tenant provisioning.
-func (s *demoServer) authOrgAdmin(r *http.Request) error {
-	token := requestBearer(r)
-	if token == "" {
-		return errors.New("missing bearer token")
-	}
-	claims, err := s.rt.orgSigner.VerifyJWT(token)
+	claims, err := s.verifyClientIdentityToken(r.Context(), rec, token)
 	if err != nil {
 		return err
 	}
-	if !claimRolesContains(claims["roles"], "admin") {
-		return errors.New("admin role required")
+	if deviceID, _ := claims["device_id"].(string); deviceID != "" {
+		if !validDeviceID.MatchString(deviceID) {
+			return errors.New("device is not active")
+		}
+		if s.rt.fleetStore == nil {
+			return errClientAuthUnavailable
+		}
+		active, lookupErr := s.rt.fleetStore.HasDeviceContext(r.Context(), rec.TenantID, deviceID)
+		if lookupErr != nil {
+			return fmt.Errorf("%w: %v", errClientAuthUnavailable, lookupErr)
+		}
+		if !active {
+			return errors.New("device is not active")
+		}
 	}
 	return nil
 }
 
-// authOnboardingUser authorizes SELF-SERVICE org provisioning: the caller must
-// be an authenticated user by any supported login — the built-in admin's
-// gateway-signed token, or a Google/Firebase ID token from the Gmail login. It
-// must NOT require a pre-existing admin token for a specific org, because the
-// org doesn't exist yet (chicken-and-egg); whoever provisions becomes its admin.
-func (s *demoServer) authOnboardingUser(r *http.Request) error {
+// authClientDevice verifies a normal client access token and binds the request
+// to the stable device_id carried in its signed claims.
+func (s *demoServer) authClientDevice(r *http.Request, rec *OrgRecord, deviceID string) error {
+	if !validDeviceID.MatchString(deviceID) {
+		return errors.New("invalid device scope")
+	}
+	if s == nil || s.rt == nil || rec == nil || s.rt.orgSigner == nil || s.rt.fleetStore == nil {
+		return errClientAuthUnavailable
+	}
 	token := requestBearer(r)
 	if token == "" {
-		return errors.New("login required")
+		return errors.New("missing bearer token")
 	}
-	// Built-in admin login (handleAuthLogin) issues a gateway-signed token.
-	if _, err := s.rt.orgSigner.VerifyJWT(token); err == nil {
-		return nil
+	claims, err := s.verifyClientIdentityToken(r.Context(), rec, token)
+	if err != nil {
+		return err
 	}
-	// Gmail / Google login issues a Firebase ID token.
-	if _, err := verifyFirebaseToken(r.Context(), token); err == nil {
-		return nil
+	claimDeviceID, _ := claims["device_id"].(string)
+	if claimDeviceID == "" || claimDeviceID != deviceID {
+		return errors.New("device scope mismatch")
 	}
-	return errors.New("invalid or unrecognized login token")
+	active, lookupErr := s.rt.fleetStore.HasDeviceContext(r.Context(), rec.TenantID, deviceID)
+	if lookupErr != nil {
+		return fmt.Errorf("%w: %v", errClientAuthUnavailable, lookupErr)
+	}
+	if !active {
+		return errors.New("device is not active")
+	}
+	return nil
 }
 
-// claimRolesContains reports whether a JWT "roles" claim (string array, decoded
-// as []string or []any) contains want.
-func claimRolesContains(roles any, want string) bool {
-	switch v := roles.(type) {
+// authOnboardingUser verifies the login token and returns the identity that was
+// actually signed by the gateway or Firebase. Callers must bind user-supplied
+// email fields to Email rather than trusting the request body/query string.
+func (s *demoServer) authOnboardingUser(r *http.Request) (verifiedIdentity, error) {
+	token := requestBearer(r)
+	if token == "" {
+		return verifiedIdentity{}, errors.New("login required")
+	}
+
+	if s.rt != nil && s.rt.orgSigner != nil {
+		if claims, err := s.rt.orgSigner.VerifyJWT(token); err == nil {
+			if use, _ := claims["token_use"].(string); use != "" && use != tokenUseAccess {
+				return verifiedIdentity{}, errors.New("gateway token scope is not valid for onboarding")
+			}
+			email := normalizeIdentityEmail(extractEmail(claims))
+			if email == "" {
+				return verifiedIdentity{}, errors.New("gateway token missing email")
+			}
+			tenantID, err := claimTenantID(claims["aud"])
+			if err != nil {
+				return verifiedIdentity{}, err
+			}
+			return verifiedIdentity{
+				Email: email, TenantID: tenantID, Roles: claimRoles(claims["roles"]), Gateway: true,
+			}, nil
+		}
+	}
+
+	claims, err := verifyFirebaseToken(r.Context(), token)
+	if err != nil {
+		return verifiedIdentity{}, errors.New("invalid or unrecognized login token")
+	}
+	if verified, ok := claims["email_verified"].(bool); !ok || !verified {
+		return verifiedIdentity{}, errors.New("login email is not verified")
+	}
+	email := normalizeIdentityEmail(extractEmail(claims))
+	if email == "" {
+		return verifiedIdentity{}, errors.New("login token missing email")
+	}
+	return verifiedIdentity{Email: email}, nil
+}
+
+func normalizeIdentityEmail(email string) string {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if len(email) > 320 {
+		return ""
+	}
+	at := strings.LastIndexByte(email, '@')
+	if at <= 0 || at > 64 || at == len(email)-1 || len(email)-at-1 > 255 || strings.Contains(email[:at], "@") {
+		return ""
+	}
+	for _, char := range email {
+		if char <= 0x20 || char == 0x7f {
+			return ""
+		}
+	}
+	return email
+}
+
+func claimTenantID(aud any) (string, error) {
+	var audiences []string
+	switch v := aud.(type) {
+	case string:
+		audiences = []string{v}
 	case []string:
-		for _, s := range v {
-			if s == want {
-				return true
+		audiences = v
+	case []any:
+		for _, item := range v {
+			if value, ok := item.(string); ok {
+				audiences = append(audiences, value)
 			}
 		}
+	}
+
+	var tenantID string
+	for _, audience := range audiences {
+		if !strings.HasPrefix(audience, "aifw://") {
+			continue
+		}
+		candidate := strings.TrimSpace(strings.TrimPrefix(audience, "aifw://"))
+		if candidate == "" || strings.ContainsAny(candidate, "/?#") {
+			return "", errors.New("invalid gateway token audience")
+		}
+		if tenantID != "" && !strings.EqualFold(tenantID, candidate) {
+			return "", errors.New("ambiguous gateway token audience")
+		}
+		tenantID = candidate
+	}
+	if tenantID == "" {
+		return "", errors.New("gateway token missing tenant audience")
+	}
+	return tenantID, nil
+}
+
+func claimRoles(roles any) []string {
+	var out []string
+	switch v := roles.(type) {
+	case []string:
+		out = append(out, v...)
 	case []any:
-		for _, x := range v {
-			if s, ok := x.(string); ok && s == want {
-				return true
+		for _, item := range v {
+			if role, ok := item.(string); ok {
+				out = append(out, role)
 			}
+		}
+	}
+	return out
+}
+
+// authenticateControlPlane converts a verified login into the shared
+// controlplane.Principal used by dashboard handlers for defense-in-depth tenant
+// checks. Gateway identities take their scope from aud; Firebase identities are
+// mapped only through an org record whose admin email matches the token.
+func (s *demoServer) authenticateControlPlane(r *http.Request) (controlplane.Principal, error) {
+	id, err := s.authOnboardingUser(r)
+	if err != nil {
+		return controlplane.Principal{}, err
+	}
+
+	if id.Gateway {
+		tenantID := id.TenantID
+		// Tokens issued by older demo builds used aifw://admin. Bind those to
+		// the registered org when possible and otherwise to the Meridian demo.
+		if strings.EqualFold(tenantID, "admin") {
+			tenantID = "meridian"
+			if s.rt.orgRegistry != nil {
+				rec, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), id.Email)
+				switch {
+				case lookupErr == nil:
+					tenantID = rec.TenantID
+				case errors.Is(lookupErr, ErrOrgNotFound):
+					// Legacy unregistered admin tokens remain Meridian-scoped.
+				default:
+					return controlplane.Principal{}, fmt.Errorf("%w: %v", errControlPlaneUnavailable, lookupErr)
+				}
+			}
+		}
+		roles := id.Roles
+		if claimRolesContains(roles, "admin") {
+			rec, registered := (*OrgRecord)(nil), false
+			if s.rt.orgRegistry != nil {
+				var lookupErr error
+				rec, lookupErr = s.rt.orgRegistry.LookupByTenant(r.Context(), tenantID)
+				switch {
+				case lookupErr == nil:
+					registered = true
+				case errors.Is(lookupErr, ErrOrgNotFound):
+					// Handled as an unregistered tenant below.
+				default:
+					return controlplane.Principal{}, fmt.Errorf("%w: %v", errControlPlaneUnavailable, lookupErr)
+				}
+			}
+			if (!registered && !strings.EqualFold(tenantID, "meridian")) ||
+				(registered && !strings.EqualFold(normalizeIdentityEmail(rec.AdminEmail), id.Email)) {
+				// An IdP/client role named "admin" is not enough to become the
+				// org control-plane administrator. Bind that privilege to the
+				// verified email recorded at provisioning time.
+				roles = nil
+			}
+		}
+		return controlplane.Principal{
+			Subject: id.Email,
+			Roles:   roles,
+			Tenants: []string{tenantID},
+		}, nil
+	}
+
+	if s.rt == nil || s.rt.orgRegistry == nil {
+		return controlplane.Principal{}, errors.New("organization registry unavailable")
+	}
+	rec, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), id.Email)
+	if lookupErr != nil {
+		if errors.Is(lookupErr, ErrOrgNotFound) {
+			return controlplane.Principal{}, errors.New("authenticated user is not an organization admin")
+		}
+		return controlplane.Principal{}, fmt.Errorf("%w: %v", errControlPlaneUnavailable, lookupErr)
+	}
+	if !strings.EqualFold(normalizeIdentityEmail(rec.AdminEmail), id.Email) {
+		return controlplane.Principal{}, errors.New("authenticated user is not an organization admin")
+	}
+	return controlplane.Principal{
+		Subject: id.Email,
+		Roles:   []string{"admin"},
+		Tenants: []string{rec.TenantID},
+	}, nil
+}
+
+func (s *demoServer) withControlPlaneAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !requiresControlPlaneAuth(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		principal, err := s.authenticateControlPlane(r)
+		if err != nil {
+			if errors.Is(err, errControlPlaneUnavailable) {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "authentication service unavailable"})
+				return
+			}
+			writeDemoAuthError(w)
+			return
+		}
+		if !principal.HasAnyRole("admin") {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin role required"})
+			return
+		}
+		for _, tenantID := range s.controlPlaneRequestTenants(r) {
+			if !principal.AllowsTenant(tenantID) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "tenant forbidden"})
+				return
+			}
+		}
+
+		ctx := controlplane.WithPrincipal(r.Context(), principal)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func writeDemoAuthError(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", `Bearer realm="aifw-demo-control-plane"`)
+	writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+}
+
+func requiresControlPlaneAuth(r *http.Request) bool {
+	path := r.URL.Path
+	switch {
+	case strings.HasPrefix(path, "/api/admin/"):
+		return true
+	case strings.HasPrefix(path, "/api/setup/"):
+		return true
+	case path == "/api/validate-token":
+		return true
+	case path == "/api/upstream-mode" && r.Method == http.MethodPost:
+		return true
+	case strings.HasPrefix(path, "/api/dashboard/"):
+		return !isPublicMeridianDashboardRead(r)
+	default:
+		return false
+	}
+}
+
+// These are the only dashboard API reads intentionally exposed to /demo.
+// Reports, distillation state, exports, and every GDPR route remain protected.
+func isPublicMeridianDashboardRead(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	path := r.URL.Path
+	allowedPath := path == "/api/dashboard/stats" ||
+		path == "/api/dashboard/decisions" ||
+		path == "/api/dashboard/chain/status" ||
+		path == "/api/dashboard/personas" ||
+		path == "/api/dashboard/feed" ||
+		(strings.HasPrefix(path, "/api/dashboard/compliance/") && path != "/api/dashboard/compliance/")
+	if !allowedPath {
+		return false
+	}
+	values := r.URL.Query()["tenant"]
+	return len(values) == 1 && strings.EqualFold(strings.TrimSpace(values[0]), "meridian") &&
+		len(r.URL.Query()["tenant_id"]) == 0
+}
+
+func (s *demoServer) controlPlaneRequestTenants(r *http.Request) []string {
+	seen := make(map[string]struct{})
+	var tenants []string
+	add := func(value string) {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			return
+		}
+		key := strings.ToLower(value)
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		tenants = append(tenants, value)
+	}
+	for _, key := range []string{"tenant", "tenant_id"} {
+		for _, value := range r.URL.Query()[key] {
+			add(value)
+		}
+	}
+
+	body := requestJSONFields(r)
+	if value, ok := body["tenant"].(string); ok {
+		add(value)
+	}
+	if value, ok := body["tenant_id"].(string); ok {
+		add(value)
+	}
+
+	if strings.HasPrefix(r.URL.Path, "/api/setup/") && s.rt.setupMgr != nil {
+		conversationID := ""
+		if value, ok := body["conversation_id"].(string); ok {
+			conversationID = value
+		}
+		if conversationID == "" && r.URL.Path != "/api/setup/start" && r.URL.Path != "/api/setup/message" {
+			conversationID = strings.TrimSpace(r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:])
+		}
+		if conversationID != "" {
+			if snap, err := s.rt.setupMgr.GetConfig(conversationID); err == nil {
+				add(snap.Tenant)
+			}
+		}
+	}
+
+	path := r.URL.Path
+	// These mutate Meridian-global process state. Irrelevant query parameters
+	// must not let a differently scoped principal relabel the target tenant.
+	if path == "/api/admin/reload" || (path == "/api/upstream-mode" && r.Method == http.MethodPost) {
+		add("meridian")
+	}
+	if (strings.HasPrefix(path, "/api/admin/roles") || path == "/api/admin/policies" || path == "/api/admin/reset" ||
+		path == "/api/admin/enforcement-mode") && strings.TrimSpace(r.URL.Query().Get("tenant_id")) == "" {
+		add("meridian")
+	}
+	return tenants
+}
+
+func requestJSONFields(r *http.Request) map[string]any {
+	if r.Body == nil || r.Body == http.NoBody {
+		return nil
+	}
+	original := r.Body
+	body, err := io.ReadAll(io.LimitReader(original, maxDemoRequestBodyBytes+1))
+	_ = original.Close()
+	if err != nil {
+		return nil
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	if len(body) == 0 || int64(len(body)) > maxDemoRequestBodyBytes {
+		return nil
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil
+	}
+	return fields
+}
+
+// claimRolesContains reports whether a JWT roles claim contains want.
+func claimRolesContains(roles any, want string) bool {
+	for _, role := range claimRoles(roles) {
+		if strings.EqualFold(role, want) {
+			return true
 		}
 	}
 	return false

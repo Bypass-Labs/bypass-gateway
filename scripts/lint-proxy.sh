@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
+ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$ROOT_DIR"
+TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/aifw-lint-proxy.XXXXXX")
+trap 'rm -rf "$TMP_DIR"' EXIT
+OUT="$TMP_DIR/output"
 fail=0
 check() {
   local name="$1"
   local pattern="$2"
   local target="$3"
-  if grep -RIn --include='*.go' --exclude='*_test.go' "$pattern" "$target" > /tmp/lint-proxy.out 2>&1; then
-    if [ -s /tmp/lint-proxy.out ]; then
+  if grep -RIn --include='*.go' --exclude='*_test.go' "$pattern" "$target" > "$OUT" 2>&1; then
+    if [ -s "$OUT" ]; then
       echo "lint-proxy: forbidden pattern found ($name in $target):"
-      cat /tmp/lint-proxy.out
+      cat "$OUT"
       fail=1
     fi
   fi
@@ -26,10 +31,10 @@ for tgt in internal/proxy internal/llmclient; do
 done
 
 # scope_token literal must NEVER be written to a ResponseWriter in proxy/llmclient
-if grep -RIn --include='*.go' --exclude='*_test.go' 'w\.Write.*scope_token\|Write.*scope_token' internal/proxy internal/llmclient > /tmp/lint-proxy.out 2>&1; then
-  if [ -s /tmp/lint-proxy.out ]; then
+if grep -RIn --include='*.go' --exclude='*_test.go' 'w\.Write.*scope_token\|Write.*scope_token' internal/proxy internal/llmclient > "$OUT" 2>&1; then
+  if [ -s "$OUT" ]; then
     echo "lint-proxy: scope_token written to ResponseWriter:"
-    cat /tmp/lint-proxy.out
+    cat "$OUT"
     fail=1
   fi
 fi

@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/aifw/aifw/internal/controlplane"
 )
 
 func setupHandler(t *testing.T) (*Handler, string) {
@@ -73,6 +75,37 @@ func TestHandler_Start_MissingTenant(t *testing.T) {
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", w.Code)
+	}
+}
+
+func TestHandler_RejectsCrossTenantConversationAccess(t *testing.T) {
+	h, convID := setupHandler(t)
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+
+	principal := controlplane.Principal{Subject: "operator", Roles: []string{"setup"}, Tenants: []string{"other"}}
+	tests := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPost, "/api/setup/start", `{"tenant":"acme"}`},
+		{http.MethodPost, "/api/setup/message", `{"conversation_id":"` + convID + `","message":"change policy"}`},
+		{http.MethodGet, "/api/setup/config/" + convID, ""},
+		{http.MethodPost, "/api/setup/validate/" + convID, ""},
+		{http.MethodPost, "/api/setup/export/" + convID, ""},
+		{http.MethodPost, "/api/setup/apply/" + convID, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req = req.WithContext(controlplane.WithPrincipal(req.Context(), principal))
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+			if w.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403: %s", w.Code, w.Body.String())
+			}
+		})
 	}
 }
 

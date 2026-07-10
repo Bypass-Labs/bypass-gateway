@@ -224,7 +224,7 @@ proxy) and has since grown well past them. Shipped today:
 | **Persistence + Audit** | PostgreSQL store (`pgx`) with `goose` migrations; hash-chained, per-tenant Merkle-rooted audit records with a backward-link verifier and chain recovery |
 | **Compliance + Dashboard** | Control mapping with OSCAL-JSON + PDF renderers; audit-log query API, live SSE feed, GDPR data-subject export |
 | **AI-guided setup** | Multi-turn Claude conversation that authors catalog/roles/tenant YAML from a natural-language description |
-| **Sales demo** | Self-contained "Meridian Regional Bank" workspace: 100 employees, 46 banking roles, 90 scenarios, live Claude Sonnet 4.5 behind the full pipeline (see [Running the sales demo](#running-the-sales-demo)) |
+| **Sales demo** | Self-contained "Meridian Regional Bank" workspace: 100 employees, 46 banking roles, 90 scenarios, deterministic scripted mode plus optional configured live upstreams (see [Running the sales demo](#running-the-sales-demo)) |
 
 ---
 
@@ -413,24 +413,30 @@ wealth advisors, BSA/AML and fraud analysts, treasury, IT/InfoSec, HR, legal,
 marketing, and more). It's built for a sales engineer to walk a prospect
 through the identity-aware RBAC story in about 10 minutes, on a laptop.
 
-Unlike a canned demo, this one runs the pipeline **live against real Claude
-Sonnet 4.5**, with the **Tier-2 Groq judge** in the loop — so the gateway's
-allow/block/restrict decisions are made against genuine model output, not
-scripted responses.
+The same pipeline supports two explicit modes. `AIFW_DEMO_SCRIPTED_ONLY=1`
+uses deterministic local responses for rehearsals and CI. When provider keys
+are configured, live mode can call the configured Anthropic model and optional
+Tier-2 Groq judge; provider availability is then part of the demo risk.
 
 ### Prerequisites
 
-The demo calls real upstreams, so it needs API keys. Put them in `.env.demo`
-and source it before starting:
+Scripted-only mode needs no provider key. For live mode or durable Postgres
+evidence, put the relevant values in `.env.demo`:
 
 ```bash
-AIFW_JUDGE_GROQ_KEY=gsk_...          # Tier-2 judge (Groq, required)
-AIFW_DEMO_ANTHROPIC_KEY=sk-ant-...   # live upstream (Anthropic, required)
-AIFW_DEMO_DATABASE_URL=postgres://...# optional: enables the Postgres audit
-                                     # Live Feed + real tool execution
+AIFW_JUDGE_GROQ_KEY=gsk_...             # required for live mode
+AIFW_DEMO_ANTHROPIC_KEY=sk-ant-...      # required only for live upstream mode
+AIFW_DEMO_DATABASE_URL=postgres://...   # optional durable audit/tool database
+AIFW_DEMO_AUDIT_HMAC_KEY=<64 hex chars> # required with the database URL
 ```
 
+Generate the HMAC key with `openssl rand -hex 32`. Instead of the direct value,
+you may set only `AIFW_DEMO_AUDIT_HMAC_KEY_FILE`; that file must contain a
+32-byte hex/base64 key and use mode `0400` or `0600` on Unix. Reusing the same
+key across restarts keeps audit pseudonyms and idempotent retries stable.
+
 ```bash
+chmod 600 .env.demo
 set -a; . ./.env.demo; set +a
 make demo-up
 # → builds bin/aifw-demo and starts it on http://127.0.0.1:8081
@@ -468,9 +474,11 @@ detector state (session-escalation counters, etc.).
 > live upstream. It is meant to run behind basic auth on localhost only. Never
 > commit real API keys — rotate any key that lands in a config file.
 
-When `AIFW_DEMO_DATABASE_URL` is set the demo persists a hash-chained audit log
-to Postgres and seeds ~30 days of synthetic history for the dashboard; when it
-is unset the demo runs without persistence and tools return fixture summaries.
+When `AIFW_DEMO_DATABASE_URL` and a stable audit HMAC key are set, the demo
+persists a hash-chained audit log to Postgres and seeds about 30 days of
+synthetic history for the dashboard. Missing or invalid key material fails a
+database-backed startup; without the database the demo uses ephemeral
+pseudonyms and fixture-backed tools.
 
 ---
 
@@ -872,7 +880,8 @@ kill -INT $AIFW_PID $FAKE_PID
 
 You now have a working gateway with identity, RBAC, detection, rate limiting, and
 streaming, running against a mock upstream. Swap the upstream URL for a real OpenAI /
-Anthropic / self-hosted Llama endpoint and you're in production shape.
+Anthropic / self-hosted Llama endpoint, then complete the production checklist
+and validate the deployment against your threat model before carrying real traffic.
 
 ---
 
@@ -892,6 +901,11 @@ Three are pre-packaged.
 | **Standalone** | Small teams, dev, no existing edge | Nothing — aifw listens directly on `:8080` | Yes — `deployments/compose/standalone/` |
 | **Behind nginx** | Enterprises on nginx, customers needing TLS / HTTP/2 / edge hardening | nginx terminates TLS, `proxy_pass` to aifw | Yes — `deployments/compose/with-nginx/` + `deployments/nginx/aifw.conf` |
 | **Behind any other edge** (Envoy, Traefik, Caddy, HAProxy, ALB, GCP LB, Istio) | Customers already running a proxy | Same pattern — upstream points at aifw | Documented pointers below, no pre-packaged stack |
+
+The checked-in Compose files are development/evaluation templates: they set
+`AIFW_DEV=1` and use cleartext Postgres on a private bridge. The distroless
+image can be used in a hardened deployment, but the Compose defaults must not
+be presented as production configuration.
 
 #### Standalone (one line)
 
@@ -947,33 +961,23 @@ GOOS=darwin  GOARCH=arm64 make daemon
 
 ### Docker
 
-A minimal production Dockerfile lives at `deployments/docker/Dockerfile` (placeholder
-until formally shipped):
-
-```dockerfile
-# Builder
-FROM golang:1.23-alpine AS build
-WORKDIR /src
-COPY . .
-RUN go build -trimpath -ldflags "-s -w" -o /out/aifw ./cmd/aifw
-
-# Runtime (distroless — no shell, no package manager, no extra libs)
-FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/aifw /usr/local/bin/aifw
-USER nonroot:nonroot
-EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/aifw"]
-CMD ["--config", "/etc/aifw/daemon.yaml"]
-```
+The production multi-stage Dockerfiles live at `deployments/docker/Dockerfile`
+and `deployments/docker/Dockerfile.admin`. They pin builder/runtime image
+digests, produce static trimmed binaries, and run on the distroless non-root
+runtime.
 
 Build and run:
 
 ```bash
 docker build -t aifw:dev -f deployments/docker/Dockerfile .
 docker run --rm -p 8080:8080 \
-  -v $(pwd)/configs/examples:/etc/aifw:ro \
-  aifw:dev --config /etc/aifw/slice4-smoke.yaml
+  -v $(pwd)/deployments/compose/standalone/config:/etc/aifw:ro \
+  aifw:dev --config /etc/aifw/daemon.yaml
 ```
+
+Prepare the container-specific configuration first; the required path and
+database edits are documented in
+`deployments/compose/standalone/config/README.md`.
 
 ### Kubernetes
 
@@ -1349,8 +1353,9 @@ This project is in active development. For questions, bug reports, or collaborat
 
 - **Issues**: file in the repository's issue tracker. Link the TRD section or the failing
   test when possible.
-- **Security reports**: do **not** file public issues for security concerns. Use the
-  dedicated security contact channel documented in `SECURITY.md` (to be added).
+- **Security reports**: do **not** file public issues for security concerns. Until a
+  formal `SECURITY.md` contact is published, report them privately to the repository
+  owner.
 - **Sales and evaluation**: contact the project's commercial team for pilot deployments,
   custom integrations, and enterprise support.
 

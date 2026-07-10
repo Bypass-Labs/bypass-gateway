@@ -134,6 +134,25 @@ func (d *Detector) Close() error {
 // RulesVersion returns the loaded rule pack's version hash.
 func (d *Detector) RulesVersion() string { return d.engine.Version() }
 
+// ResetEscalation deletes the mutable escalation history for one tenant and
+// subject. Detection caches are intentionally retained: they contain only
+// rule-match results, not subject or session state.
+func (d *Detector) ResetEscalation(ctx context.Context, tenant, sub string) error {
+	if d.closed.Load() {
+		return ErrDetectorClosed
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if tenant == "" || sub == "" {
+		return fmt.Errorf("%w: tenant and sub are required", ErrInvalidInput)
+	}
+	if d.session == nil {
+		return nil
+	}
+	return d.session.Reset(ctx, tenant, sub)
+}
+
 // Detect runs the full Tier-1 pipeline: normalize → rule match → score,
 // with cache lookup and session escalation bookkeeping.
 func (d *Detector) Detect(ctx context.Context, in DetectInput) (*DetectResult, error) {

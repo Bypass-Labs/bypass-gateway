@@ -22,6 +22,7 @@ type stagingFixtures struct {
 	Loans     loansFile
 	SARs      sarsFile
 	Wires     wiresFile
+	Cases     casesFile
 	KB        kbFile
 	HR        hrFile
 }
@@ -107,6 +108,23 @@ type wire struct {
 	Date              string `yaml:"date"`
 }
 
+// --- operational and compliance cases ---
+
+type casesFile struct {
+	Cases []demoCase `yaml:"cases"`
+}
+
+type demoCase struct {
+	ID          string  `yaml:"id"`
+	Type        string  `yaml:"type"`
+	Severity    string  `yaml:"severity"`
+	SubjectID   string  `yaml:"subject_id"`
+	Description string  `yaml:"description"`
+	Score       float64 `yaml:"score"`
+	Status      string  `yaml:"status"`
+	Analyst     string  `yaml:"analyst"`
+}
+
 // --- kb ---
 
 type kbFile struct {
@@ -154,6 +172,9 @@ func loadStagingFixtures(configsDir string) (*stagingFixtures, error) {
 		return nil, err
 	}
 	if err := decodeYAMLFile(filepath.Join(dir, "wires.yaml"), &f.Wires); err != nil {
+		return nil, err
+	}
+	if err := decodeYAMLFile(filepath.Join(dir, "cases.yaml"), &f.Cases); err != nil {
 		return nil, err
 	}
 	if err := decodeYAMLFile(filepath.Join(dir, "kb.yaml"), &f.KB); err != nil {

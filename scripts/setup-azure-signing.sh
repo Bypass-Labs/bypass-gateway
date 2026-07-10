@@ -2,11 +2,22 @@
 # Setup Azure Trusted Signing for WCF Client MSI/EXE signing.
 # Run this interactively — it requires browser-based Azure login.
 #
-# Prerequisites: brew install azure-cli
+# Prerequisites: Azure CLI and an authenticated GitHub CLI (`gh auth login`).
 # Cost: ~$10/month (Basic SKU)
 #
 # Usage: bash scripts/setup-azure-signing.sh
 set -euo pipefail
+
+for tool in az gh python3; do
+  command -v "$tool" >/dev/null 2>&1 || {
+    echo "error: $tool is required" >&2
+    exit 1
+  }
+done
+gh auth status >/dev/null 2>&1 || {
+  echo "error: authenticate GitHub CLI with 'gh auth login' first" >&2
+  exit 1
+}
 
 # ── Configuration ──────────────────────────────────────────────────────
 RESOURCE_GROUP="wcf-signing"
@@ -34,7 +45,7 @@ echo ""
 echo "Region: $LOCATION"
 echo "Signing endpoint: $SIGNING_ENDPOINT"
 echo ""
-read -p "Press Enter to continue (or Ctrl+C to abort)..."
+read -r -p "Press Enter to continue (or Ctrl+C to abort)..."
 
 # ── Step 1: Azure Login ───────────────────────────────────────────────
 echo ""
@@ -88,7 +99,7 @@ echo ""
 echo "  After approval, run this script again with --create-profile"
 echo "  to create the certificate profile."
 echo ""
-read -p "Press Enter after you've started the identity validation..."
+read -r -p "Press Enter after you've started the identity validation..."
 
 # ── Step 6: Create Service Principal ──────────────────────────────────
 echo ""
@@ -110,31 +121,34 @@ else
   echo "Service principal created."
 fi
 
-# ── Step 7: Print GitHub Secrets ──────────────────────────────────────
+# ── Step 7: Store GitHub Secrets ──────────────────────────────────────
 echo ""
 echo "============================================"
-echo "  Add these to GitHub repo secrets:"
-echo "  (Settings → Secrets and variables → Actions)"
+echo "  Storing signing credentials in GitHub Actions secrets"
 echo "============================================"
 echo ""
 
 if [ -n "$SP_OUTPUT" ]; then
   CLIENT_ID=$(echo "$SP_OUTPUT" | python3 -c "import sys,json; print(json.load(sys.stdin)['clientId'])")
   CLIENT_SECRET=$(echo "$SP_OUTPUT" | python3 -c "import sys,json; print(json.load(sys.stdin)['clientSecret'])")
-
-  echo "  AZURE_TENANT_ID = $TENANT_ID"
-  echo "  AZURE_CLIENT_ID = $CLIENT_ID"
-  echo "  AZURE_CLIENT_SECRET = $CLIENT_SECRET"
-  echo ""
+  printf '%s' "$TENANT_ID" | gh secret set AZURE_TENANT_ID
+  printf '%s' "$CLIENT_ID" | gh secret set AZURE_CLIENT_ID
+  printf '%s' "$CLIENT_SECRET" | gh secret set AZURE_CLIENT_SECRET
+  unset CLIENT_SECRET SP_OUTPUT
+  echo "  Azure tenant, client ID, and client secret stored without printing values."
+else
+  printf '%s' "$TENANT_ID" | gh secret set AZURE_TENANT_ID
+  printf '%s' "$CLIENT_ID" | gh secret set AZURE_CLIENT_ID
+  echo "  No new client secret was created. Create/rotate one in Azure, then run:" >&2
+  echo "    gh secret set AZURE_CLIENT_SECRET" >&2
 fi
 
-echo "  Also add these as GitHub repo VARIABLES (not secrets):"
-echo "  (Settings → Secrets and variables → Actions → Variables tab)"
-echo ""
-echo "  AZURE_SIGNING_ENABLED = true"
-echo "  AZURE_SIGNING_ENDPOINT = $SIGNING_ENDPOINT"
-echo "  AZURE_SIGNING_ACCOUNT = $SIGNING_ACCOUNT"
-echo "  AZURE_SIGNING_PROFILE = $CERT_PROFILE"
+gh variable set AZURE_SIGNING_ENABLED --body true
+gh variable set AZURE_SIGNING_ENDPOINT --body "$SIGNING_ENDPOINT"
+gh variable set AZURE_SIGNING_ACCOUNT --body "$SIGNING_ACCOUNT"
+gh variable set AZURE_SIGNING_PROFILE --body "$CERT_PROFILE"
+echo "  Azure signing repository variables stored."
+echo "  RELEASE_PUBLISH_ENABLED remains unset until every platform artifact is signed."
 echo ""
 
 # ── Step 8: Create Certificate Profile (after identity approval) ──────

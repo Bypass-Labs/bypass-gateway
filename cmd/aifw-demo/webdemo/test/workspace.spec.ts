@@ -1,9 +1,23 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('workspace · Phase 1 acceptance', () => {
+test.describe('demo workspace', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('wcf-auth-token', 'workspace-browser-test');
+      localStorage.setItem('wcf-auth-email', 'workspace-test@example.com');
+      localStorage.setItem('wcf-visited', '1');
+    });
+  });
 
-  test('loads and renders core regions', async ({ page }) => {
-    await page.goto('/workspace');
+  test('/ serves the marketing site', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('h1')).toContainText('Security, visibility, and control');
+    await expect(page.locator('a[href="/demo"]').first()).toBeVisible();
+    await expect(page.locator('.ws-topbar')).toHaveCount(0);
+  });
+
+  test('/demo loads and renders the workspace regions', async ({ page }) => {
+    await page.goto('/demo');
     await expect(page.locator('.ws-topbar')).toBeVisible();
     await expect(page.locator('.lens-bar')).toBeVisible();
     await expect(page.locator('.scene-stage')).toBeVisible();
@@ -11,92 +25,90 @@ test.describe('workspace · Phase 1 acceptance', () => {
     await expect(page.locator('.drawer-strip')).toBeVisible();
   });
 
-  test('lens bar has 5 chips, Overview is active by default', async ({ page }) => {
-    await page.goto('/workspace');
+  test('/workspace redirects to /demo and preserves its query', async ({ request }) => {
+    const response = await request.get('/workspace?lens=ciso&lang=ru&embed=1', {
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(301);
+    expect(response.headers().location).toBe('/demo?lens=ciso&lang=ru&embed=1');
+  });
+
+  test('lens bar has 5 chips and Overview is active by default', async ({ page }) => {
+    await page.goto('/demo');
     await expect(page.locator('.lens-chip')).toHaveCount(5);
     await expect(page.locator('.lens-chip[data-lens="overview"]')).toHaveClass(/active/);
   });
 
-  test('?lens=ciso activates security lens', async ({ page }) => {
-    await page.goto('/workspace?lens=ciso');
+  test('?lens=ciso activates the security lens', async ({ page }) => {
+    await page.goto('/demo?lens=ciso');
     await expect(page.locator('.lens-chip[data-lens="security"]')).toHaveClass(/active/);
     await expect(page.locator('.rail-header')).toContainText('Security');
   });
 
-  test('clicking a lens chip swaps the rail', async ({ page }) => {
-    await page.goto('/workspace');
+  test('clicking a lens chip swaps the rail and updates the URL', async ({ page }) => {
+    await page.goto('/demo');
     await page.locator('.lens-chip[data-lens="business"]').click();
     await expect(page.locator('.rail-header')).toContainText('Business');
-    await expect(page.url()).toContain('lens=biz');
+    await expect(page).toHaveURL(/\/demo\?lens=biz/);
   });
 
   test('scene loop renders beat 1 within 8 seconds', async ({ page }) => {
-    await page.goto('/workspace');
+    await page.goto('/demo');
     await expect(page.locator('.msg-user')).toBeVisible({ timeout: 8000 });
     await expect(page.locator('#stage-beat-label')).toContainText('Beat 1 of 3');
   });
 
   test('audit pulse hydrates with a number', async ({ page }) => {
-    await page.goto('/workspace');
+    await page.goto('/demo');
     await expect(page.locator('#audit-count')).not.toHaveText('…', { timeout: 8000 });
   });
 
-  test('drawer opens and shows backdrop', async ({ page }) => {
-    await page.goto('/workspace');
-    await page.locator('.drawer-tab[data-drawer="dashboard"]').click();
-    await expect(page.locator('.drawer-panel[data-status="opening"], .drawer-panel[data-status="open"]')).toBeVisible();
+  test('only the Employees drawer is exposed in the footer', async ({ page }) => {
+    await page.goto('/demo');
+    const tabs = page.locator('.drawer-strip .drawer-tab');
+    await expect(tabs).toHaveCount(1);
+    await expect(tabs.first()).toHaveAttribute('data-drawer', 'employees');
+    await expect(page.locator('.drawer-tab[data-drawer="dashboard"], .drawer-tab[data-drawer="admin"], .drawer-tab[data-drawer="setup"]')).toHaveCount(0);
   });
 
-  test('Esc closes the drawer', async ({ page }) => {
-    await page.goto('/workspace');
+  test('Employees drawer opens and Escape closes it', async ({ page }) => {
+    await page.goto('/demo');
     await page.locator('.drawer-tab[data-drawer="employees"]').click();
     await expect(page.locator('.drawer-panel[data-status="open"]')).toBeVisible({ timeout: 2000 });
     await page.keyboard.press('Escape');
     await expect(page.locator('.drawer-panel[data-status="closed"]')).toBeVisible({ timeout: 1000 });
   });
 
-  test('/ now serves the workspace shell (post-cutover)', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.ws-topbar')).toBeVisible();
-    await expect(page.locator('.lens-bar')).toBeVisible();
+  test('compliance rail CTA routes through sign-in to the consolidated compliance view', async ({ page }) => {
+    await page.goto('/demo?lens=grc');
+    const cta = page.locator('[data-cta="navigate:compliance-dashboard"]');
+    await expect(cta).toBeVisible();
+    await Promise.all([
+      page.waitForURL(/\/login\?return_to=%2Fapp%3Fview%3Dcompliance$/),
+      cta.click(),
+    ]);
   });
 
-  test('/classic is removed (returns 404)', async ({ page }) => {
-    // The classic shell was deleted; the workspace is the only shell and
-    // the native console replaced the old interactive surface.
-    const resp = await page.goto('/classic');
-    expect(resp?.status()).toBe(404);
-  });
-
-  test('Dashboard drawer iframe loads /dashboard?embed=1', async ({ page }) => {
-    await page.goto('/workspace');
-    await page.locator('.drawer-tab[data-drawer="dashboard"]').click();
-    const iframe = page.locator('.drawer-body iframe');
-    await expect(iframe).toBeVisible({ timeout: 3000 });
-    await expect(iframe).toHaveAttribute('src', /\/dashboard\/?\?embed=1/);
-  });
-
-  test('Admin drawer iframe loads /admin?embed=1', async ({ page }) => {
-    await page.goto('/workspace');
-    await page.locator('.drawer-tab[data-drawer="admin"]').click();
-    const iframe = page.locator('.drawer-body iframe');
-    await expect(iframe).toBeVisible({ timeout: 3000 });
-    await expect(iframe).toHaveAttribute('src', /\/admin\?(.*&)?embed=1/);
-  });
-
-  test('embedded dashboard hides its own header', async ({ page }) => {
-    await page.goto('/dashboard/?embed=1');
+  test('embedded compliance app hides its own navigation chrome', async ({ page }) => {
+    await page.goto('/app?view=compliance&embed=1');
     await expect(page.locator('html')).toHaveClass(/aifw-embed/);
-    // The page's own header should be hidden by the .aifw-embed CSS rule
-    const header = page.locator('body > header').first();
-    if (await header.count() > 0) {
-      await expect(header).toBeHidden();
-    }
+    await expect(page.locator('.side')).toBeHidden();
+    await expect(page.locator('.topbar')).toBeHidden();
   });
 
-  test('standalone /dashboard does NOT have embed class', async ({ page }) => {
-    await page.goto('/dashboard/');
+  test('standalone compliance app is not embedded', async ({ page }) => {
+    await page.goto('/app?view=compliance');
     await expect(page.locator('html')).not.toHaveClass(/aifw-embed/);
+  });
+
+  test('consolidated app playground embeds the canonical /demo route', async ({ page }) => {
+    await page.goto('/app?view=playground');
+    await expect(page.locator('iframe.playground-frame')).toHaveAttribute('src', '/demo?embed=1');
+  });
+
+  test('/classic remains removed', async ({ page }) => {
+    const response = await page.goto('/classic');
+    expect(response?.status()).toBe(404);
   });
 
   for (const { lens, alias } of [
@@ -106,18 +118,12 @@ test.describe('workspace · Phase 1 acceptance', () => {
     { lens: 'engineering', alias: 'eng' },
     { lens: 'business',    alias: 'biz' },
   ]) {
-    test(`visual: landing state — ${lens} lens`, async ({ page }) => {
-      const url = alias ? `/?lens=${alias}` : '/';
+    test(`visual: demo state - ${lens} lens`, async ({ page }) => {
+      const url = alias ? `/demo?lens=${alias}` : '/demo';
       await page.goto(url);
-      // Wait for first beat to render, then pause the loop so the captured
-      // beat is deterministic (the loop otherwise advances every 8s).
       await page.locator('.msg-user').first().waitFor({ timeout: 8000 });
       await page.locator('#btn-pause').click();
       await page.waitForTimeout(500);
-      // Mask the genuinely non-deterministic regions: the live audit count
-      // (ticks every request) and the security/overview attack count + feed
-      // (wall-clock timestamps). The shell, lens bar, rail structure and the
-      // user message remain deterministic.
       await expect(page).toHaveScreenshot(`landing-${lens}.png`, {
         fullPage: false,
         mask: [
@@ -125,6 +131,8 @@ test.describe('workspace · Phase 1 acceptance', () => {
           page.locator('#sec-attacks'),
           page.locator('#ov-attacks'),
           page.locator('#sec-feed'),
+          page.locator('#comp-chain-value'),
+          page.locator('#comp-chain'),
         ],
       });
     });

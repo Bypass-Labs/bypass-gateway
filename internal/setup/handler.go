@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
+
+	"github.com/aifw/aifw/internal/controlplane"
 )
 
 // ApplyFunc applies generated YAML configuration to the system.
@@ -40,8 +43,13 @@ func (h *Handler) handleStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		return
 	}
+	req.Tenant = strings.TrimSpace(req.Tenant)
 	if req.Tenant == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tenant is required"})
+		return
+	}
+	if !controlplane.AuthorizeTenant(r.Context(), req.Tenant) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "tenant forbidden"})
 		return
 	}
 
@@ -71,6 +79,9 @@ func (h *Handler) handleMessage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "conversation_id and message are required"})
 		return
 	}
+	if !h.authorizeConversation(w, r, req.ConversationID) {
+		return
+	}
 
 	resp, config, err := h.mgr.SendMessage(r.Context(), req.ConversationID, req.Message)
 	if err != nil {
@@ -87,6 +98,9 @@ func (h *Handler) handleMessage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleConfig(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !h.authorizeConversation(w, r, id) {
+		return
+	}
 	snap, err := h.mgr.GetConfig(id)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "conversation not found"})
@@ -97,6 +111,9 @@ func (h *Handler) handleConfig(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleValidate(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !h.authorizeConversation(w, r, id) {
+		return
+	}
 	builder, err := h.mgr.GetBuilder(id)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "conversation not found"})
@@ -113,6 +130,9 @@ func (h *Handler) handleValidate(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleExport(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !h.authorizeConversation(w, r, id) {
+		return
+	}
 	builder, err := h.mgr.GetBuilder(id)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "conversation not found"})
@@ -152,6 +172,9 @@ func (h *Handler) handleApply(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := r.PathValue("id")
+	if !h.authorizeConversation(w, r, id) {
+		return
+	}
 	builder, err := h.mgr.GetBuilder(id)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "conversation not found"})
@@ -192,6 +215,19 @@ func (h *Handler) handleApply(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]bool{"applied": true})
+}
+
+func (h *Handler) authorizeConversation(w http.ResponseWriter, r *http.Request, id string) bool {
+	tenant, err := h.mgr.GetTenant(id)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "conversation not found"})
+		return false
+	}
+	if !controlplane.AuthorizeTenant(r.Context(), tenant) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "tenant forbidden"})
+		return false
+	}
+	return true
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

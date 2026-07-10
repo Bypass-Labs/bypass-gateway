@@ -74,9 +74,10 @@ func newTestJudge(t *testing.T, fu *fakeUpstream) *Judge {
 	t.Helper()
 	u, _ := url.Parse(fu.srv.URL)
 	c, err := llmclient.New(llmclient.Options{
-		BaseURL:         fu.srv.URL,
-		AllowedHosts:    []string{u.Hostname()},
-		AllowPrivateIPs: true,
+		BaseURL:           fu.srv.URL,
+		AllowedHosts:      []string{u.Hostname()},
+		AllowPrivateIPs:   true,
+		AllowInsecureHTTP: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -178,9 +179,10 @@ func TestJudge_Timeout_RespectsContext(t *testing.T) {
 	defer stall.Close()
 	u, _ := url.Parse(stall.URL)
 	c, err := llmclient.New(llmclient.Options{
-		BaseURL:         stall.URL,
-		AllowedHosts:    []string{u.Hostname()},
-		AllowPrivateIPs: true,
+		BaseURL:           stall.URL,
+		AllowedHosts:      []string{u.Hostname()},
+		AllowPrivateIPs:   true,
+		AllowInsecureHTTP: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +230,7 @@ func TestJudge_BreakerOpensThenSheds(t *testing.T) {
 	fu.setResponse(500, `{"err":"oops"}`)
 	u, _ := url.Parse(fu.srv.URL)
 	c, _ := llmclient.New(llmclient.Options{
-		BaseURL: fu.srv.URL, AllowedHosts: []string{u.Hostname()}, AllowPrivateIPs: true,
+		BaseURL: fu.srv.URL, AllowedHosts: []string{u.Hostname()}, AllowPrivateIPs: true, AllowInsecureHTTP: true,
 	})
 	defer c.Close()
 	j, _ := New(Config{
@@ -255,7 +257,7 @@ func TestJudge_RateLimit_TripsAndShedsLoad(t *testing.T) {
 	fu := newFakeUpstream(t)
 	u, _ := url.Parse(fu.srv.URL)
 	c, _ := llmclient.New(llmclient.Options{
-		BaseURL: fu.srv.URL, AllowedHosts: []string{u.Hostname()}, AllowPrivateIPs: true,
+		BaseURL: fu.srv.URL, AllowedHosts: []string{u.Hostname()}, AllowPrivateIPs: true, AllowInsecureHTTP: true,
 	})
 	defer c.Close()
 	j, _ := New(Config{Client: c, MaxRPS: 2, RequestTimeout: 2 * time.Second})

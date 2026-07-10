@@ -4,31 +4,42 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/aifw/aifw/internal/audit"
+	"github.com/aifw/aifw/internal/controlplane"
 	"github.com/google/uuid"
 )
 
 // FleetDevice represents an enrolled client device.
 type FleetDevice struct {
-	DeviceID   string    `json:"device_id"`
-	Hostname   string    `json:"hostname"`
-	OS         string    `json:"os"`
-	OSVersion  string    `json:"os_version"`
-	Username   string    `json:"username"`
-	Email      string    `json:"email"`
-	TenantID   string    `json:"tenant_id"`
-	AppID      string    `json:"app_id"`
-	EnrolledAt time.Time `json:"enrolled_at"`
-	LastSeenAt time.Time `json:"last_seen_at"`
+	DeviceID   string     `json:"device_id"`
+	Hostname   string     `json:"hostname"`
+	OS         string     `json:"os"`
+	OSVersion  string     `json:"os_version"`
+	Username   string     `json:"username"`
+	Email      string     `json:"email"`
+	TenantID   string     `json:"tenant_id"`
+	AppID      string     `json:"app_id"`
+	EnrolledAt time.Time  `json:"enrolled_at"`
+	LastSeenAt time.Time  `json:"last_seen_at"`
+	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
 	// Aggregated counters.
 	TotalRequests  int    `json:"total_requests"`
 	TotalTokensIn  int    `json:"total_tokens_in"`
@@ -39,11 +50,13 @@ type FleetDevice struct {
 
 // UsageEvent is a single AI usage report from a client.
 type UsageEvent struct {
+	RequestID    string    `json:"request_id"`
 	DeviceID     string    `json:"device_id"`
 	Hostname     string    `json:"hostname"`
 	Username     string    `json:"username"`
 	TenantID     string    `json:"tenant_id"`
 	Timestamp    time.Time `json:"timestamp"`
+	Version      string    `json:"version,omitempty"`
 	Provider     string    `json:"provider"`
 	Model        string    `json:"model,omitempty"`
 	Host         string    `json:"host"`
@@ -68,13 +81,36 @@ type FleetStore struct {
 	mu      sync.RWMutex
 	devices map[string]*FleetDevice // in-memory fallback
 	events  []UsageEvent            // ring buffer, newest last
+	// seenUsage provides bounded idempotency in the in-memory fallback. The
+	// PostgreSQL store uses durable demo.fleet_usage_receipts instead.
+	seenUsage      map[string][sha256.Size]byte
+	seenUsageOrder []string
+}
+
+var (
+	errDeviceRevoked = errors.New("device enrollment revoked")
+	errUsageConflict = errors.New("usage request_id was reused with different data")
+)
+
+type sqlContextExecer interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }
 
 const maxFleetEvents = 1000
 
+const maxMemoryUsageReceipts = 4096
+
+const maxUsageContentRunes = 4096
+
+const (
+	maxClientUsageBodyBytes = 128 << 10
+	clientUsageAuditTimeout = 2 * time.Second
+)
+
 func NewFleetStore() *FleetStore {
 	return &FleetStore{
-		devices: make(map[string]*FleetDevice),
+		devices:   make(map[string]*FleetDevice),
+		seenUsage: make(map[string][sha256.Size]byte),
 	}
 }
 
@@ -84,15 +120,22 @@ func NewPGFleetStore(db *sql.DB) *FleetStore {
 	return &FleetStore{db: db}
 }
 
+func fleetDeviceKey(tenantID, deviceID string) string {
+	return tenantID + "\x00" + deviceID
+}
+
 // RegisterDevice upserts a device record. Used during enrollment.
-func (fs *FleetStore) RegisterDevice(dev *FleetDevice) {
+func (fs *FleetStore) RegisterDevice(dev *FleetDevice) error {
 	if fs.db != nil {
-		fs.registerDevicePG(dev)
-		return
+		return fs.registerDevicePG(dev)
 	}
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
-	if existing, ok := fs.devices[dev.DeviceID]; ok {
+	key := fleetDeviceKey(dev.TenantID, dev.DeviceID)
+	if existing, ok := fs.devices[key]; ok {
+		if existing.RevokedAt != nil {
+			return errDeviceRevoked
+		}
 		existing.Hostname = dev.Hostname
 		existing.OS = dev.OS
 		existing.OSVersion = dev.OSVersion
@@ -102,15 +145,16 @@ func (fs *FleetStore) RegisterDevice(dev *FleetDevice) {
 		existing.AppID = dev.AppID
 		existing.LastSeenAt = dev.LastSeenAt
 	} else {
-		fs.devices[dev.DeviceID] = dev
+		fs.devices[key] = dev
 	}
+	return nil
 }
 
-func (fs *FleetStore) registerDevicePG(dev *FleetDevice) {
-	_, _ = fs.db.Exec(`
+func (fs *FleetStore) registerDevicePG(dev *FleetDevice) error {
+	result, err := fs.db.Exec(`
 		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		ON CONFLICT (device_id) DO UPDATE SET
+		ON CONFLICT (tenant_id, device_id) DO UPDATE SET
 			hostname = EXCLUDED.hostname,
 			os = EXCLUDED.os,
 			os_version = EXCLUDED.os_version,
@@ -118,17 +162,44 @@ func (fs *FleetStore) registerDevicePG(dev *FleetDevice) {
 			email = EXCLUDED.email,
 			tenant_id = EXCLUDED.tenant_id,
 			app_id = EXCLUDED.app_id,
-			last_seen_at = EXCLUDED.last_seen_at`,
+			last_seen_at = EXCLUDED.last_seen_at
+		WHERE demo.fleet_devices.revoked_at IS NULL`,
 		dev.DeviceID, dev.Hostname, dev.OS, dev.OSVersion, dev.Username, dev.Email,
 		dev.TenantID, dev.AppID, dev.EnrolledAt, dev.LastSeenAt)
+	if err != nil {
+		return fmt.Errorf("register fleet device: %w", err)
+	}
+	if updated, err := result.RowsAffected(); err != nil {
+		return fmt.Errorf("register fleet device result: %w", err)
+	} else if updated != 1 {
+		return errDeviceRevoked
+	}
+	return nil
 }
 
 // RecordUsage ingests a usage event and updates device metadata.
-func (fs *FleetStore) RecordUsage(ev UsageEvent) {
+func (fs *FleetStore) RecordUsage(ev UsageEvent) error {
+	return fs.RecordUsageContext(context.Background(), ev)
+}
+
+// RecordUsageContext is the cancellable form of RecordUsage. A repeated
+// RequestID with identical data is a successful no-op; reuse with different
+// data is rejected so counters cannot silently diverge from the audit record.
+func (fs *FleetStore) RecordUsageContext(ctx context.Context, ev UsageEvent) error {
+	var (
+		accepted bool
+		err      error
+	)
 	if fs.db != nil {
-		fs.recordUsagePG(ev)
+		accepted, err = fs.recordUsagePG(ctx, ev)
 	} else {
-		fs.recordUsageMem(ev)
+		accepted, err = fs.recordUsageMem(ev)
+	}
+	if err != nil {
+		return err
+	}
+	if !accepted {
+		return nil
 	}
 
 	// Events always go to the in-memory ring buffer.
@@ -138,26 +209,98 @@ func (fs *FleetStore) RecordUsage(ev UsageEvent) {
 	}
 	fs.events = append(fs.events, ev)
 	fs.mu.Unlock()
+	return nil
 }
 
-func (fs *FleetStore) recordUsagePG(ev UsageEvent) {
-	_, _ = fs.db.Exec(`
-		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in, total_tokens_out)
-		VALUES ($1, $2, '', '', $3, '', $4, '', $5, $5, 1, $6, $7)
-		ON CONFLICT (device_id) DO UPDATE SET
+func (fs *FleetStore) recordUsagePG(ctx context.Context, ev UsageEvent) (bool, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tx, err := fs.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin fleet usage transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if ev.RequestID != "" {
+		fingerprint := usageFingerprint(ev)
+		result, err := tx.ExecContext(ctx, `
+			INSERT INTO demo.fleet_usage_receipts (tenant_id, request_id, device_id, payload_hash, recorded_at)
+			VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (tenant_id, request_id) DO NOTHING`,
+			ev.TenantID, ev.RequestID, ev.DeviceID, fingerprint[:], ev.Timestamp)
+		if err != nil {
+			return false, fmt.Errorf("insert fleet usage receipt: %w", err)
+		}
+		inserted, err := result.RowsAffected()
+		if err != nil {
+			return false, fmt.Errorf("inspect fleet usage receipt: %w", err)
+		}
+		if inserted == 0 {
+			var existing []byte
+			if err := tx.QueryRowContext(ctx, `
+				SELECT payload_hash FROM demo.fleet_usage_receipts
+				WHERE tenant_id = $1 AND request_id = $2`, ev.TenantID, ev.RequestID).Scan(&existing); err != nil {
+				return false, fmt.Errorf("read fleet usage receipt: %w", err)
+			}
+			if !bytes.Equal(existing, fingerprint[:]) {
+				return false, errUsageConflict
+			}
+			if err := tx.Commit(); err != nil {
+				return false, fmt.Errorf("commit duplicate fleet usage: %w", err)
+			}
+			return false, nil
+		}
+	}
+
+	result, err := tx.ExecContext(ctx, `
+		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in, total_tokens_out, version)
+		VALUES ($1, $2, '', '', $3, '', $4, '', $5, $5, 1, $6, $7, $8)
+		ON CONFLICT (tenant_id, device_id) DO UPDATE SET
 			last_seen_at = $5,
 			total_requests = demo.fleet_devices.total_requests + 1,
 			total_tokens_in = demo.fleet_devices.total_tokens_in + $6,
 			total_tokens_out = demo.fleet_devices.total_tokens_out + $7,
 			hostname = CASE WHEN $2 != '' THEN $2 ELSE demo.fleet_devices.hostname END,
-			username = CASE WHEN $3 != '' THEN $3 ELSE demo.fleet_devices.username END`,
-		ev.DeviceID, ev.Hostname, ev.Username, ev.TenantID, ev.Timestamp, ev.InputTokens, ev.OutputTokens)
+			username = CASE WHEN $3 != '' THEN $3 ELSE demo.fleet_devices.username END,
+			version = CASE WHEN $8 != '' THEN $8 ELSE demo.fleet_devices.version END
+		WHERE demo.fleet_devices.revoked_at IS NULL`,
+		ev.DeviceID, ev.Hostname, ev.Username, ev.TenantID, ev.Timestamp, ev.InputTokens, ev.OutputTokens, ev.Version)
+	if err != nil {
+		return false, fmt.Errorf("record fleet usage: %w", err)
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("inspect fleet usage result: %w", err)
+	}
+	if updated != 1 {
+		return false, errDeviceRevoked
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit fleet usage: %w", err)
+	}
+	return true, nil
 }
 
-func (fs *FleetStore) recordUsageMem(ev UsageEvent) {
+func (fs *FleetStore) recordUsageMem(ev UsageEvent) (bool, error) {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
-	dev, ok := fs.devices[ev.DeviceID]
+	var (
+		receiptKey  string
+		fingerprint [sha256.Size]byte
+	)
+	if ev.RequestID != "" {
+		receiptKey = fleetDeviceKey(ev.TenantID, ev.RequestID)
+		fingerprint = usageFingerprint(ev)
+		if existing, ok := fs.seenUsage[receiptKey]; ok {
+			if existing != fingerprint {
+				return false, errUsageConflict
+			}
+			return false, nil
+		}
+	}
+	key := fleetDeviceKey(ev.TenantID, ev.DeviceID)
+	dev, ok := fs.devices[key]
 	if !ok {
 		dev = &FleetDevice{
 			DeviceID:   ev.DeviceID,
@@ -166,7 +309,10 @@ func (fs *FleetStore) recordUsageMem(ev UsageEvent) {
 			TenantID:   ev.TenantID,
 			EnrolledAt: ev.Timestamp,
 		}
-		fs.devices[ev.DeviceID] = dev
+		fs.devices[key] = dev
+	}
+	if dev.RevokedAt != nil {
+		return false, errDeviceRevoked
 	}
 	dev.LastSeenAt = ev.Timestamp
 	dev.TotalRequests++
@@ -180,38 +326,72 @@ func (fs *FleetStore) recordUsageMem(ev UsageEvent) {
 		// Email is set only during enrollment (RegisterDevice); don't overwrite
 		// it with the raw username from usage events.
 	}
+	if ev.Version != "" {
+		dev.Version = ev.Version
+	}
+	if receiptKey != "" {
+		if fs.seenUsage == nil {
+			fs.seenUsage = make(map[string][sha256.Size]byte)
+		}
+		fs.seenUsage[receiptKey] = fingerprint
+		fs.seenUsageOrder = append(fs.seenUsageOrder, receiptKey)
+		if len(fs.seenUsageOrder) > maxMemoryUsageReceipts {
+			oldest := fs.seenUsageOrder[0]
+			fs.seenUsageOrder = fs.seenUsageOrder[1:]
+			delete(fs.seenUsage, oldest)
+		}
+	}
+	return true, nil
+}
+
+func usageFingerprint(ev UsageEvent) [sha256.Size]byte {
+	// Timestamp is assigned by the gateway and may change when an admitted
+	// request is retried. Everything reported by the client remains covered.
+	ev.Timestamp = time.Time{}
+	payload, _ := json.Marshal(ev)
+	return sha256.Sum256(payload)
 }
 
 // Devices returns all devices for a tenant, sorted by last_seen descending.
 // Returns empty if tenantID is empty (never leak cross-tenant data).
 func (fs *FleetStore) Devices(tenantID string) []FleetDevice {
+	devices, _ := fs.DevicesContext(context.Background(), tenantID)
+	return devices
+}
+
+// DevicesContext returns active tenant devices and surfaces persistence errors
+// so HTTP handlers never present a database outage as an empty fleet.
+func (fs *FleetStore) DevicesContext(ctx context.Context, tenantID string) ([]FleetDevice, error) {
 	if tenantID == "" {
-		return nil
+		return nil, nil
 	}
 	if fs.db != nil {
-		return fs.devicesPG(tenantID)
+		return fs.devicesPG(ctx, tenantID)
 	}
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
 	var out []FleetDevice
 	for _, d := range fs.devices {
-		if d.TenantID == tenantID {
+		if d.TenantID == tenantID && d.RevokedAt == nil {
 			out = append(out, *d)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].LastSeenAt.After(out[j].LastSeenAt)
 	})
-	return out
+	return out, nil
 }
 
-func (fs *FleetStore) devicesPG(tenantID string) []FleetDevice {
-	rows, err := fs.db.Query(`SELECT device_id, hostname, os, os_version, username, email,
-		tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in,
-		total_tokens_out, COALESCE(version, ''), COALESCE(role, '')
-		FROM demo.fleet_devices WHERE tenant_id = $1 ORDER BY last_seen_at DESC`, tenantID)
+func (fs *FleetStore) devicesPG(ctx context.Context, tenantID string) ([]FleetDevice, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	rows, err := fs.db.QueryContext(ctx, `SELECT device_id, hostname, os, os_version, username, email,
+			tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in,
+			total_tokens_out, COALESCE(version, ''), COALESCE(role, '')
+			FROM demo.fleet_devices WHERE tenant_id = $1 AND revoked_at IS NULL ORDER BY last_seen_at DESC`, tenantID)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("list fleet devices: %w", err)
 	}
 	defer rows.Close()
 	var out []FleetDevice
@@ -220,58 +400,218 @@ func (fs *FleetStore) devicesPG(tenantID string) []FleetDevice {
 		if err := rows.Scan(&d.DeviceID, &d.Hostname, &d.OS, &d.OSVersion, &d.Username, &d.Email,
 			&d.TenantID, &d.AppID, &d.EnrolledAt, &d.LastSeenAt, &d.TotalRequests, &d.TotalTokensIn,
 			&d.TotalTokensOut, &d.Version, &d.Role); err != nil {
-			continue
+			return nil, fmt.Errorf("scan fleet device: %w", err)
 		}
 		out = append(out, d)
 	}
-	return out
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate fleet devices: %w", err)
+	}
+	return out, nil
 }
 
 // SetDeviceVersion updates the version field on a device.
-func (fs *FleetStore) SetDeviceVersion(deviceID, version string) {
+func (fs *FleetStore) SetDeviceVersion(tenantID, deviceID, version string) {
+	_, _ = fs.SetDeviceVersionContext(context.Background(), tenantID, deviceID, version)
+}
+
+func (fs *FleetStore) SetDeviceVersionContext(ctx context.Context, tenantID, deviceID, version string) (bool, error) {
+	if tenantID == "" {
+		return false, nil
+	}
 	if fs.db != nil {
-		_, _ = fs.db.Exec(`UPDATE demo.fleet_devices SET version = $1 WHERE device_id = $2`, version, deviceID)
-		return
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		res, err := fs.db.ExecContext(ctx, `UPDATE demo.fleet_devices SET version = $1 WHERE tenant_id = $2 AND device_id = $3 AND revoked_at IS NULL`, version, tenantID, deviceID)
+		if err != nil {
+			return false, fmt.Errorf("set fleet device version: %w", err)
+		}
+		updated, err := res.RowsAffected()
+		if err != nil {
+			return false, fmt.Errorf("inspect fleet device version update: %w", err)
+		}
+		return updated == 1, nil
 	}
 	fs.mu.Lock()
-	if dev, ok := fs.devices[deviceID]; ok {
+	dev, ok := fs.devices[fleetDeviceKey(tenantID, deviceID)]
+	active := ok && dev.RevokedAt == nil
+	if active {
 		dev.Version = version
 	}
 	fs.mu.Unlock()
+	return active, nil
 }
 
 // SetDeviceRole updates the role field on a device.
-func (fs *FleetStore) SetDeviceRole(deviceID, role string) bool {
+func (fs *FleetStore) SetDeviceRole(tenantID, deviceID, role string) bool {
+	updated, _ := fs.SetDeviceRoleContext(context.Background(), tenantID, deviceID, role)
+	return updated
+}
+
+func (fs *FleetStore) SetDeviceRoleContext(ctx context.Context, tenantID, deviceID, role string) (bool, error) {
+	if tenantID == "" {
+		return false, nil
+	}
 	if fs.db != nil {
-		res, err := fs.db.Exec(`UPDATE demo.fleet_devices SET role = $1 WHERE device_id = $2`, role, deviceID)
-		if err != nil {
-			return false
+		if ctx == nil {
+			ctx = context.Background()
 		}
-		n, _ := res.RowsAffected()
-		return n > 0
+		res, err := fs.db.ExecContext(ctx, `UPDATE demo.fleet_devices SET role = $1 WHERE tenant_id = $2 AND device_id = $3 AND revoked_at IS NULL`, role, tenantID, deviceID)
+		if err != nil {
+			return false, fmt.Errorf("set fleet device role: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return false, fmt.Errorf("inspect fleet device role update: %w", err)
+		}
+		return n > 0, nil
 	}
 	fs.mu.Lock()
-	dev, ok := fs.devices[deviceID]
-	if ok {
+	dev, ok := fs.devices[fleetDeviceKey(tenantID, deviceID)]
+	active := ok && dev.RevokedAt == nil
+	if active {
 		dev.Role = role
 	}
 	fs.mu.Unlock()
-	return ok
+	return active, nil
 }
 
 // GetDeviceRole returns the assigned enforcement role for a device, or "".
-func (fs *FleetStore) GetDeviceRole(deviceID string) string {
+func (fs *FleetStore) GetDeviceRole(tenantID, deviceID string) string {
+	role, _ := fs.GetDeviceRoleContext(context.Background(), tenantID, deviceID)
+	return role
+}
+
+func (fs *FleetStore) GetDeviceRoleContext(ctx context.Context, tenantID, deviceID string) (string, error) {
+	if tenantID == "" {
+		return "", nil
+	}
 	if fs.db != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
 		var role sql.NullString
-		_ = fs.db.QueryRow(`SELECT role FROM demo.fleet_devices WHERE device_id = $1`, deviceID).Scan(&role)
-		return role.String
+		err := fs.db.QueryRowContext(ctx, `SELECT role FROM demo.fleet_devices WHERE tenant_id = $1 AND device_id = $2 AND revoked_at IS NULL`, tenantID, deviceID).Scan(&role)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("get fleet device role: %w", err)
+		}
+		return role.String, nil
 	}
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
-	if dev, ok := fs.devices[deviceID]; ok {
-		return dev.Role
+	if dev, ok := fs.devices[fleetDeviceKey(tenantID, deviceID)]; ok && dev.RevokedAt == nil {
+		return dev.Role, nil
 	}
-	return ""
+	return "", nil
+}
+
+// HasDevice reports whether a stable device is enrolled in the tenant.
+func (fs *FleetStore) HasDevice(tenantID, deviceID string) bool {
+	exists, _ := fs.HasDeviceContext(context.Background(), tenantID, deviceID)
+	return exists
+}
+
+func (fs *FleetStore) HasDeviceContext(ctx context.Context, tenantID, deviceID string) (bool, error) {
+	if tenantID == "" || !validDeviceID.MatchString(deviceID) {
+		return false, nil
+	}
+	if fs.db != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		var exists bool
+		if err := fs.db.QueryRowContext(ctx, `SELECT EXISTS (
+				SELECT 1 FROM demo.fleet_devices WHERE tenant_id = $1 AND device_id = $2 AND revoked_at IS NULL
+			)`, tenantID, deviceID).Scan(&exists); err != nil {
+			return false, fmt.Errorf("check fleet device: %w", err)
+		}
+		return exists, nil
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+	dev, ok := fs.devices[fleetDeviceKey(tenantID, deviceID)]
+	return ok && dev.RevokedAt == nil, nil
+}
+
+// RevokeDevice durably disables one tenant-scoped device. The tombstone is
+// retained so enrollment cannot recreate the device and revive old JWTs.
+func (fs *FleetStore) RevokeDevice(ctx context.Context, tenantID, deviceID string) (bool, error) {
+	if tenantID == "" || !validDeviceID.MatchString(deviceID) {
+		return false, errors.New("invalid device scope")
+	}
+	if fs.db != nil {
+		return revokeFleetDevicePG(ctx, fs.db, tenantID, deviceID, time.Now())
+	}
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	dev, ok := fs.devices[fleetDeviceKey(tenantID, deviceID)]
+	if !ok || dev.RevokedAt != nil {
+		return false, nil
+	}
+	now := time.Now()
+	dev.RevokedAt = &now
+	return true, nil
+}
+
+func revokeFleetDevicePG(ctx context.Context, exec sqlContextExecer, tenantID, deviceID string, now time.Time) (bool, error) {
+	result, err := exec.ExecContext(ctx, `UPDATE demo.fleet_devices
+		SET revoked_at = $1
+		WHERE tenant_id = $2 AND device_id = $3 AND revoked_at IS NULL`, now, tenantID, deviceID)
+	if err != nil {
+		return false, fmt.Errorf("revoke fleet device: %w", err)
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("revoke fleet device result: %w", err)
+	}
+	return updated == 1, nil
+}
+
+func (s *demoServer) revokeClientDevice(ctx context.Context, tenantID, deviceID string) (bool, error) {
+	if tenantID == "" || !validDeviceID.MatchString(deviceID) {
+		return false, errors.New("invalid device scope")
+	}
+	if s.rt == nil || s.rt.fleetStore == nil || s.rt.refreshStore == nil {
+		return false, errors.New("device revocation stores unavailable")
+	}
+	s.deviceAuthMu.Lock()
+	defer s.deviceAuthMu.Unlock()
+	fleetStore, refreshStore := s.rt.fleetStore, s.rt.refreshStore
+	if fleetStore.db != nil || refreshStore.db != nil {
+		if fleetStore.db == nil || refreshStore.db == nil || fleetStore.db != refreshStore.db {
+			return false, errors.New("device revocation stores do not share a database")
+		}
+		tx, err := fleetStore.db.BeginTx(ctx, nil)
+		if err != nil {
+			return false, fmt.Errorf("begin device revocation: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		now := time.Now()
+		found, err := revokeFleetDevicePG(ctx, tx, tenantID, deviceID, now)
+		if err != nil || !found {
+			return found, err
+		}
+		if err := revokeRefreshDevicePG(ctx, tx, tenantID, deviceID, now); err != nil {
+			return false, err
+		}
+		if err := tx.Commit(); err != nil {
+			return false, fmt.Errorf("commit device revocation: %w", err)
+		}
+		return true, nil
+	}
+
+	found, err := fleetStore.RevokeDevice(ctx, tenantID, deviceID)
+	if err != nil || !found {
+		return found, err
+	}
+	if err := refreshStore.RevokeDevice(ctx, tenantID, deviceID); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // RecentActivity returns the most recent n events for a tenant.
@@ -326,7 +666,9 @@ func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int,
 			continue
 		}
 		if searchLower != "" {
-			hay := strings.ToLower(ev.Provider + " " + ev.Model + " " + ev.Username + " " + ev.Host + " " + ev.Path + " " + ev.UserPrompt + " " + ev.AIResponse + " " + ev.Verdict)
+			hay := strings.ToLower(ev.RequestID + " " + ev.DeviceID + " " + ev.Provider + " " + ev.Model + " " + ev.Username + " " +
+				ev.Host + " " + ev.Path + " " + ev.UserPrompt + " " + ev.AIResponse + " " + ev.Verdict + " " + ev.Detection + " " +
+				strings.Join(ev.MatchedRules, " "))
 			if !strings.Contains(hay, searchLower) {
 				continue
 			}
@@ -355,6 +697,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
+		RequestID    string   `json:"request_id,omitempty"`
 		DeviceID     string   `json:"device_id"`
 		Hostname     string   `json:"hostname"`
 		Username     string   `json:"username"`
@@ -376,38 +719,113 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		Detection    string   `json:"detection,omitempty"`
 		MatchedRules []string `json:"matched_rules,omitempty"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, 400, map[string]string{"error": "bad json"})
+	r.Body = http.MaxBytesReader(w, r.Body, maxClientUsageBodyBytes)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "usage payload too large"})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad json"})
 		return
 	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one json object"})
+		return
+	}
+	req.AppID = strings.TrimSpace(req.AppID)
+	req.DeviceID = strings.TrimSpace(req.DeviceID)
 	if req.AppID == "" {
 		writeJSON(w, 400, map[string]string{"error": "app_id is required"})
 		return
 	}
+	if !validDeviceID.MatchString(req.DeviceID) {
+		writeJSON(w, 400, map[string]string{"error": "valid device_id is required"})
+		return
+	}
+	req.Provider = strings.TrimSpace(req.Provider)
+	req.Model = strings.TrimSpace(req.Model)
+	req.Hostname = strings.TrimSpace(req.Hostname)
+	req.Username = strings.TrimSpace(req.Username)
+	req.Version = strings.TrimSpace(req.Version)
+	req.Detection = strings.TrimSpace(req.Detection)
+	if req.Provider == "" || len(req.Provider) > 64 || len(req.Model) > 128 || len(req.Path) > 2048 ||
+		len(req.Hostname) > 255 || len(req.Username) > 320 || len(req.Version) > 64 || len(req.Detection) > 512 {
+		writeJSON(w, 400, map[string]string{"error": "usage field too long"})
+		return
+	}
+	normalizedHost, err := normalizeToolDomain(req.Host)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid host is required"})
+		return
+	}
+	req.Host = normalizedHost
+	if req.Path != "" && (!strings.HasPrefix(req.Path, "/") || containsControlRune(req.Path)) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid usage path"})
+		return
+	}
+	req.Verdict = strings.ToLower(strings.TrimSpace(req.Verdict))
+	if !validReportedUsageVerdict(req.Verdict) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid reported verdict"})
+		return
+	}
+	matchedRules, err := normalizeUsageRules(req.MatchedRules)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	req.MatchedRules = matchedRules
+	if req.InputTokens < 0 || req.OutputTokens < 0 || req.TotalTokens < 0 ||
+		req.InputTokens > 100_000_000 || req.OutputTokens > 100_000_000 || req.TotalTokens > 200_000_000 ||
+		req.DurationMs < 0 || req.DurationMs > int64((24*time.Hour)/time.Millisecond) ||
+		req.StatusCode < 0 || req.StatusCode > 599 {
+		writeJSON(w, 400, map[string]string{"error": "invalid usage metrics"})
+		return
+	}
+	if req.TotalTokens == 0 && (req.InputTokens != 0 || req.OutputTokens != 0) {
+		req.TotalTokens = req.InputTokens + req.OutputTokens
+	}
 
 	// Resolve tenant from app_id.
-	rec, ok := s.rt.orgRegistry.GetByAppID(req.AppID)
-	if !ok {
+	rec, err := s.rt.orgRegistry.LookupByAppID(r.Context(), req.AppID)
+	if errors.Is(err, ErrOrgNotFound) {
 		writeJSON(w, 401, map[string]string{"error": "invalid app_id"})
 		return
 	}
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization registry unavailable"})
+		return
+	}
 	// Require a bearer token scoped to this tenant.
-	if err := s.authClientTenant(r, rec); err != nil {
+	if err := s.authClientDevice(r, rec, req.DeviceID); err != nil {
+		if errors.Is(err, errClientAuthUnavailable) {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "client authentication unavailable"})
+			return
+		}
 		writeJSON(w, 401, map[string]string{"error": "unauthorized"})
 		return
 	}
-
-	// Update device version if provided.
-	if req.Version != "" {
-		s.rt.fleetStore.SetDeviceVersion(req.DeviceID, req.Version)
+	requestID, err := normalizeUsageRequestID(req.RequestID)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request_id must be a non-zero UUID"})
+		return
 	}
 
+	userPrompt, aiResponse := "", ""
+	if os.Getenv("AIFW_DEMO_CAPTURE_CONTENT") == "1" {
+		userPrompt = truncateUsageContent(req.UserPrompt)
+		aiResponse = truncateUsageContent(req.AIResponse)
+	}
 	ev := UsageEvent{
+		RequestID:    requestID,
 		DeviceID:     req.DeviceID,
 		Hostname:     req.Hostname,
 		Username:     req.Username,
 		TenantID:     rec.TenantID,
 		Timestamp:    time.Now(),
+		Version:      req.Version,
 		Provider:     req.Provider,
 		Model:        req.Model,
 		Host:         req.Host,
@@ -417,38 +835,127 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		InputTokens:  req.InputTokens,
 		OutputTokens: req.OutputTokens,
 		TotalTokens:  req.TotalTokens,
-		UserPrompt:   req.UserPrompt,
-		AIResponse:   req.AIResponse,
+		UserPrompt:   userPrompt,
+		AIResponse:   aiResponse,
 		Streaming:    req.Streaming,
 		Verdict:      req.Verdict,
 		Detection:    req.Detection,
 		MatchedRules: req.MatchedRules,
 	}
 
-	s.rt.fleetStore.RecordUsage(ev)
-
-	// Bridge: write audit record so the dashboard works for provisioned tenants.
+	// Commit the append-only observation first. If fleet persistence then fails,
+	// an identical retry reuses the canonical audit row and can finish the fleet
+	// transaction without duplicating either side.
+	auditPersisted := false
 	if s.rt.auditWriter != nil {
-		s.writeUsageAuditRecord(ev, rec)
+		if err := s.writeUsageAuditRecord(r.Context(), ev, rec); err != nil {
+			logger := s.rt.logger
+			if logger == nil {
+				logger = slog.Default()
+			}
+			logger.Error("usage audit persistence failed", "tenant", rec.TenantID, "request_id", ev.RequestID, "err", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "audit persistence unavailable"})
+			return
+		}
+		auditPersisted = true
 	}
 
-	writeJSON(w, 200, map[string]any{"ok": true})
+	if err := s.rt.fleetStore.RecordUsageContext(r.Context(), ev); err != nil {
+		switch {
+		case errors.Is(err, errDeviceRevoked):
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "device enrollment revoked"})
+		case errors.Is(err, errUsageConflict):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "request_id already used for different usage data"})
+		default:
+			logger := s.rt.logger
+			if logger == nil {
+				logger = slog.Default()
+			}
+			logger.Error("fleet usage persistence failed", "tenant", rec.TenantID, "request_id", ev.RequestID, "err", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "usage persistence unavailable"})
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":              true,
+		"request_id":      ev.RequestID,
+		"audit_persisted": auditPersisted,
+	})
+}
+
+func normalizeUsageRequestID(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return uuid.NewString(), nil
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil || id == uuid.Nil {
+		return "", errors.New("invalid usage request id")
+	}
+	return id.String(), nil
+}
+
+func validReportedUsageVerdict(verdict string) bool {
+	switch verdict {
+	case "", "allow", "allow_restricted", "block", "would_block", "observe", "monitor", "error":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeUsageRules(rules []string) ([]string, error) {
+	if len(rules) > 64 {
+		return nil, errors.New("too many matched_rules")
+	}
+	seen := make(map[string]struct{}, len(rules))
+	out := make([]string, 0, len(rules))
+	for _, raw := range rules {
+		rule := strings.TrimSpace(raw)
+		if rule == "" || len([]rune(rule)) > 128 || containsControlRune(rule) {
+			return nil, errors.New("invalid matched_rules")
+		}
+		if _, exists := seen[rule]; exists {
+			continue
+		}
+		seen[rule] = struct{}{}
+		out = append(out, rule)
+	}
+	return out, nil
+}
+
+func containsControlRune(value string) bool {
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func truncateUsageContent(value string) string {
+	runes := []rune(value)
+	if len(runes) <= maxUsageContentRunes {
+		return value
+	}
+	return string(runes[:maxUsageContentRunes])
 }
 
 // writeUsageAuditRecord bridges client usage events into the audit store so
 // the dashboard works for provisioned tenants (stats, decisions, etc.).
-func (s *demoServer) writeUsageAuditRecord(ev UsageEvent, rec *OrgRecord) {
-	verdict := ev.Verdict
-	if verdict == "" {
-		verdict = "allow"
+func (s *demoServer) writeUsageAuditRecord(ctx context.Context, ev UsageEvent, rec *OrgRecord) error {
+	// Client verdict/detection fields are useful telemetry but are not trusted
+	// enforcement evidence. Store the bridge record as an observation so a
+	// modified client cannot fabricate blocks or compliance satisfaction.
+	const (
+		verdict    = "observe"
+		reasonCode = "client_telemetry_unverified"
+	)
+	identHMAC := demoAuditPseudonym(s.rt.auditHMACKey, rec.TenantID, "identity", ev.DeviceID)
+	if len(identHMAC) == 0 {
+		return errors.New("usage audit pseudonym key unavailable")
 	}
-	reasonCode := "client_reported"
-	if ev.Detection != "" {
-		reasonCode = ev.Detection
-	}
-
-	// HMAC the identity for privacy (same approach as real audit records).
-	identHMAC := sha256.Sum256([]byte(ev.Username + "@" + rec.TenantID))
 
 	model := ev.Model
 	if model == "" {
@@ -456,42 +963,89 @@ func (s *demoServer) writeUsageAuditRecord(ev UsageEvent, rec *OrgRecord) {
 	}
 
 	ar := &audit.Record{
-		ID:                    uuid.New().String(),
+		ID:                    uuid.NewSHA1(uuid.NameSpaceURL, []byte("aifw://client-usage/"+rec.TenantID+"/"+ev.RequestID)).String(),
 		Ts:                    ev.Timestamp,
 		Tenant:                rec.TenantID,
-		IdentityHMAC:          identHMAC[:],
-		AuthMethod:            "app_id",
-		Role:                  "default",
+		IdentityHMAC:          identHMAC,
+		AuthMethod:            "client_token",
+		SessionID:             ev.RequestID,
+		Role:                  "device",
 		PolicyVersion:         "client",
 		CatalogVersion:        "client",
 		Model:                 model,
 		ToolsRequested:        []string{},
 		ToolsStripped:         []string{},
 		ToolCallsEmitted:      []audit.ToolCallEntry{},
-		DetectionVerdict:      verdict,
-		DetectionRulesMatched: ev.MatchedRules,
+		DetectionVerdict:      "unverified",
+		DetectionRulesMatched: []string{},
 		Verdict:               verdict,
-		VerdictSource:         "client",
+		VerdictSource:         "client_unverified",
 		VerdictReasonCode:     reasonCode,
 		LatencyMs:             int(ev.DurationMs),
 	}
-	s.rt.auditWriter.Write(ar)
-
-	// Also push to the SSE feed if available.
-	if s.rt.auditFeed != nil {
-		s.rt.auditFeed.Notify(*ar)
+	enqueueCtx, cancel := context.WithTimeout(ctx, clientUsageAuditTimeout)
+	defer cancel()
+	if err := s.rt.auditWriter.EnqueueDurable(enqueueCtx, ar); err != nil {
+		return fmt.Errorf("persist client usage audit: %w", err)
 	}
+	return nil
 }
 
-// handleAdminDevices returns the list of enrolled devices.
+// handleAdminDevices lists active devices or revokes one tenant-scoped device.
 // GET /api/admin/devices?tenant_id=...
+// DELETE /api/admin/devices?tenant_id=...&device_id=...
 func (s *demoServer) handleAdminDevices(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		tenantID := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
+		deviceID := strings.TrimSpace(r.URL.Query().Get("device_id"))
+		if tenantID == "" || !validDeviceID.MatchString(deviceID) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tenant_id and valid device_id are required"})
+			return
+		}
+		if !controlplane.AuthorizeTenant(r.Context(), tenantID) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "tenant forbidden"})
+			return
+		}
+		revoked, err := s.revokeClientDevice(r.Context(), tenantID, deviceID)
+		if err != nil {
+			s.rt.logger.Error("revoke client device", "tenant", tenantID, "device_id", deviceID, "err", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to revoke device"})
+			return
+		}
+		if !revoked {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "device not found"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "tenant_id": tenantID, "device_id": deviceID})
+		return
+	}
 	if r.Method != http.MethodGet {
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 		return
 	}
-	tenantID := r.URL.Query().Get("tenant_id")
-	devices := s.rt.fleetStore.Devices(tenantID)
+	tenantID := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
+	if tenantID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tenant_id is required"})
+		return
+	}
+	if !controlplane.AuthorizeTenant(r.Context(), tenantID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "tenant forbidden"})
+		return
+	}
+	if s.rt.fleetStore == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "fleet persistence unavailable"})
+		return
+	}
+	devices, err := s.rt.fleetStore.DevicesContext(r.Context(), tenantID)
+	if err != nil {
+		logger := s.rt.logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.Error("list fleet devices", "tenant", tenantID, "err", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "fleet persistence unavailable"})
+		return
+	}
 	if devices == nil {
 		devices = []FleetDevice{}
 	}
@@ -508,26 +1062,57 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 		return
 	}
-	tenantID := r.URL.Query().Get("tenant_id")
+	tenantID := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
+	if tenantID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tenant_id is required"})
+		return
+	}
+	if !controlplane.AuthorizeTenant(r.Context(), tenantID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "tenant forbidden"})
+		return
+	}
+	if s.rt.fleetStore == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "activity buffer unavailable"})
+		return
+	}
 	limit := 50
 	if l := r.URL.Query().Get("limit"); l != "" {
-		if n, ok := parsePositiveInt(l); ok && n <= 500 {
-			limit = n
+		n, ok := parsePositiveInt(l)
+		if !ok || n > 500 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "limit must be between 1 and 500"})
+			return
 		}
+		limit = n
 	}
 	offset := 0
 	if o := r.URL.Query().Get("offset"); o != "" {
-		if n, ok := parsePositiveInt(o); ok {
-			offset = n
+		n, ok := parseNonNegativeInt(o)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "offset must be a non-negative integer"})
+			return
 		}
+		offset = n
 	}
 
-	filterProvider := r.URL.Query().Get("provider")
-	filterModel := r.URL.Query().Get("model")
-	filterUser := r.URL.Query().Get("user")
-	filterStatus := r.URL.Query().Get("status")   // "ok" or "error"
-	filterVerdict := r.URL.Query().Get("verdict") // "allow", "block", etc.
-	filterSearch := r.URL.Query().Get("search")
+	filterProvider := strings.TrimSpace(r.URL.Query().Get("provider"))
+	filterModel := strings.TrimSpace(r.URL.Query().Get("model"))
+	filterUser := strings.TrimSpace(r.URL.Query().Get("user"))
+	filterStatus := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))   // "ok" or "error"
+	filterVerdict := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("verdict"))) // "allow", "block", etc.
+	filterSearch := strings.TrimSpace(r.URL.Query().Get("search"))
+	if len(filterProvider) > 64 || len(filterModel) > 128 || len(filterUser) > 320 || len(filterSearch) > 256 ||
+		containsControlRune(filterProvider+filterModel+filterUser+filterSearch) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid activity filter"})
+		return
+	}
+	if filterStatus != "" && filterStatus != "ok" && filterStatus != "error" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "status must be ok or error"})
+		return
+	}
+	if !validReportedUsageVerdict(filterVerdict) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid verdict filter"})
+		return
+	}
 
 	events, matchedTotal := s.rt.fleetStore.RecentActivityFiltered(tenantID, limit, offset, filterProvider, filterModel, filterUser, filterStatus, filterVerdict, filterSearch)
 	if events == nil {
@@ -535,7 +1120,7 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Collect unique values for filter dropdowns.
-	allEvents := s.rt.fleetStore.RecentActivity(tenantID, 500)
+	allEvents := s.rt.fleetStore.RecentActivity(tenantID, maxFleetEvents)
 	providers := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Provider })
 	models := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Model })
 	users := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Username })
@@ -547,6 +1132,8 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 		"total":         len(events),
 		"matched_total": matchedTotal,
 		"all_total":     totalUnfiltered,
+		"history_scope": "current_gateway_process",
+		"buffer_limit":  maxFleetEvents,
 		"filters": map[string]any{
 			"providers": providers,
 			"models":    models,
@@ -577,13 +1164,80 @@ func (s *demoServer) handleAdminDeviceRole(w http.ResponseWriter, r *http.Reques
 	}
 	var req struct {
 		DeviceID string `json:"device_id"`
+		TenantID string `json:"tenant_id"`
 		Role     string `json:"role"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.DeviceID == "" {
-		writeJSON(w, 400, map[string]string{"error": "device_id required"})
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "request body too large"})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		return
 	}
-	if !s.rt.fleetStore.SetDeviceRole(req.DeviceID, req.Role) {
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one json object"})
+		return
+	}
+	req.DeviceID = strings.TrimSpace(req.DeviceID)
+	req.TenantID = strings.TrimSpace(req.TenantID)
+	req.Role = strings.TrimSpace(req.Role)
+	if !validDeviceID.MatchString(req.DeviceID) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid device_id required"})
+		return
+	}
+	if req.TenantID == "" {
+		writeJSON(w, 400, map[string]string{"error": "tenant_id required"})
+		return
+	}
+	if !controlplane.AuthorizeTenant(r.Context(), req.TenantID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "tenant forbidden"})
+		return
+	}
+	if len([]rune(req.Role)) > 128 || containsControlRune(req.Role) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid role"})
+		return
+	}
+	if req.Role != "" {
+		rm := s.rt.roleMgr
+		if rm == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "policy persistence unavailable"})
+			return
+		}
+		rm.mu.RLock()
+		roles := rm.getRolesForTenant(req.TenantID)
+		roleExists := false
+		for i := range roles {
+			if roles[i].Name == req.Role {
+				roleExists = true
+				break
+			}
+		}
+		rm.mu.RUnlock()
+		if !roleExists {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role does not exist for tenant"})
+			return
+		}
+	}
+	if s.rt.fleetStore == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "fleet persistence unavailable"})
+		return
+	}
+	updated, err := s.rt.fleetStore.SetDeviceRoleContext(r.Context(), req.TenantID, req.DeviceID, req.Role)
+	if err != nil {
+		logger := s.rt.logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.Error("set fleet device role", "tenant", req.TenantID, "device_id", req.DeviceID, "err", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "fleet persistence unavailable"})
+		return
+	}
+	if !updated {
 		writeJSON(w, 404, map[string]string{"error": "device not found"})
 		return
 	}
@@ -591,14 +1245,25 @@ func (s *demoServer) handleAdminDeviceRole(w http.ResponseWriter, r *http.Reques
 }
 
 func parsePositiveInt(s string) (int, bool) {
+	n, ok := parseNonNegativeInt(s)
+	return n, ok && n > 0
+}
+
+func parseNonNegativeInt(s string) (int, bool) {
+	if s == "" {
+		return 0, false
+	}
 	n := 0
 	for _, c := range s {
 		if c < '0' || c > '9' {
 			return 0, false
 		}
+		if n > (int(^uint(0)>>1)-int(c-'0'))/10 {
+			return 0, false
+		}
 		n = n*10 + int(c-'0')
 	}
-	return n, n > 0
+	return n, true
 }
 
 // MonitoredTool represents a custom AI tool/domain added by an admin.
@@ -629,8 +1294,16 @@ var builtinTools = []MonitoredTool{
 	{ID: "aistudio", Domain: "aistudio.google.com", Name: "AI Studio", Category: "sanctioned", IsBuiltin: true},
 }
 
-// ToolsStore manages monitored AI tools per tenant (in-memory).
+var (
+	errInvalidMonitoredTool = errors.New("invalid monitored tool")
+	errToolDomainExists     = errors.New("monitored tool domain already exists")
+)
+
+// ToolsStore manages tenant-scoped monitored AI tools. Built-ins remain
+// code-defined; only custom tools enter either persistence backend.
 type ToolsStore struct {
+	db *sql.DB // nil = in-memory mode
+
 	mu    sync.RWMutex
 	tools map[string][]MonitoredTool // tenantID → custom tools
 }
@@ -639,51 +1312,288 @@ func NewToolsStore() *ToolsStore {
 	return &ToolsStore{tools: make(map[string][]MonitoredTool)}
 }
 
-func (ts *ToolsStore) List(tenantID string) []MonitoredTool {
-	ts.mu.RLock()
-	custom := ts.tools[tenantID]
-	ts.mu.RUnlock()
+func NewPGToolsStore(db *sql.DB) *ToolsStore {
+	return &ToolsStore{db: db, tools: make(map[string][]MonitoredTool)}
+}
+
+func (ts *ToolsStore) List(ctx context.Context, tenantID string) ([]MonitoredTool, error) {
+	tenantID, err := normalizeToolTenant(tenantID)
+	if err != nil {
+		return nil, err
+	}
+	var custom []MonitoredTool
+	if ts.db != nil {
+		custom, err = ts.listPG(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		ts.mu.RLock()
+		custom = append([]MonitoredTool(nil), ts.tools[tenantID]...)
+		ts.mu.RUnlock()
+	}
+
 	out := make([]MonitoredTool, 0, len(builtinTools)+len(custom))
-	for _, b := range builtinTools {
-		t := b
-		t.TenantID = tenantID
-		out = append(out, t)
+	for _, builtin := range builtinTools {
+		tool := builtin
+		tool.TenantID = tenantID
+		out = append(out, tool)
 	}
 	out = append(out, custom...)
-	return out
+	return out, nil
 }
 
-func (ts *ToolsStore) Add(tenantID string, tool MonitoredTool) MonitoredTool {
-	tool.ID = uuid.New().String()[:8]
+func (ts *ToolsStore) listPG(ctx context.Context, tenantID string) ([]MonitoredTool, error) {
+	rows, err := ts.db.QueryContext(ctx, `SELECT id, domain, name, category, added_by, added_at
+		FROM demo.monitored_tools WHERE tenant_id = $1 ORDER BY added_at, id`, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("list monitored tools: %w", err)
+	}
+	defer rows.Close()
+	var custom []MonitoredTool
+	for rows.Next() {
+		var tool MonitoredTool
+		if err := rows.Scan(&tool.ID, &tool.Domain, &tool.Name, &tool.Category, &tool.AddedBy, &tool.AddedAt); err != nil {
+			return nil, fmt.Errorf("scan monitored tool: %w", err)
+		}
+		tool.TenantID = tenantID
+		custom = append(custom, tool)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list monitored tools rows: %w", err)
+	}
+	return custom, nil
+}
+
+func (ts *ToolsStore) Add(ctx context.Context, tenantID string, tool MonitoredTool) (MonitoredTool, error) {
+	var err error
+	tenantID, err = normalizeToolTenant(tenantID)
+	if err != nil {
+		return MonitoredTool{}, err
+	}
+	tool, err = normalizeMonitoredTool(tool)
+	if err != nil {
+		return MonitoredTool{}, err
+	}
+	if isBuiltinToolDomain(tool.Domain) {
+		return MonitoredTool{}, fmt.Errorf("%w: %s", errToolDomainExists, tool.Domain)
+	}
+	tool.ID = uuid.NewString()
 	tool.TenantID = tenantID
-	tool.AddedAt = time.Now()
+	tool.AddedAt = time.Now().UTC()
 	tool.IsBuiltin = false
+
+	if ts.db != nil {
+		err := ts.db.QueryRowContext(ctx, `INSERT INTO demo.monitored_tools
+			(tenant_id, id, domain, name, category, added_by, added_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			ON CONFLICT (tenant_id, domain) DO NOTHING
+			RETURNING added_at`,
+			tool.TenantID, tool.ID, tool.Domain, tool.Name, tool.Category, tool.AddedBy, tool.AddedAt).
+			Scan(&tool.AddedAt)
+		if errors.Is(err, sql.ErrNoRows) {
+			return MonitoredTool{}, fmt.Errorf("%w: %s", errToolDomainExists, tool.Domain)
+		}
+		if err != nil {
+			return MonitoredTool{}, fmt.Errorf("add monitored tool: %w", err)
+		}
+		return tool, nil
+	}
+
 	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	for _, existing := range ts.tools[tenantID] {
+		if existing.Domain == tool.Domain {
+			return MonitoredTool{}, fmt.Errorf("%w: %s", errToolDomainExists, tool.Domain)
+		}
+	}
 	ts.tools[tenantID] = append(ts.tools[tenantID], tool)
-	ts.mu.Unlock()
-	return tool
+	return tool, nil
 }
 
-func (ts *ToolsStore) Remove(tenantID, toolID string) bool {
+func (ts *ToolsStore) Remove(ctx context.Context, tenantID, toolID string) (bool, error) {
+	var err error
+	tenantID, err = normalizeToolTenant(tenantID)
+	if err != nil {
+		return false, err
+	}
+	toolID, err = normalizeToolID(toolID)
+	if err != nil {
+		return false, err
+	}
+	if isBuiltinToolID(toolID) {
+		return false, nil
+	}
+	if ts.db != nil {
+		result, err := ts.db.ExecContext(ctx, `DELETE FROM demo.monitored_tools WHERE tenant_id = $1 AND id = $2`, tenantID, toolID)
+		if err != nil {
+			return false, fmt.Errorf("remove monitored tool: %w", err)
+		}
+		removed, err := result.RowsAffected()
+		if err != nil {
+			return false, fmt.Errorf("remove monitored tool result: %w", err)
+		}
+		return removed == 1, nil
+	}
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	list := ts.tools[tenantID]
-	for i, t := range list {
-		if t.ID == toolID {
+	for i, tool := range list {
+		if tool.ID == toolID {
 			ts.tools[tenantID] = append(list[:i], list[i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (ts *ToolsStore) UpdateCategory(ctx context.Context, tenantID, toolID, category string) (bool, error) {
+	var err error
+	tenantID, err = normalizeToolTenant(tenantID)
+	if err != nil {
+		return false, err
+	}
+	toolID, err = normalizeToolID(toolID)
+	if err != nil {
+		return false, err
+	}
+	category, err = normalizeToolCategory(category)
+	if err != nil {
+		return false, err
+	}
+	if isBuiltinToolID(toolID) {
+		return false, nil
+	}
+	if ts.db != nil {
+		result, err := ts.db.ExecContext(ctx, `UPDATE demo.monitored_tools SET category = $1
+			WHERE tenant_id = $2 AND id = $3`, category, tenantID, toolID)
+		if err != nil {
+			return false, fmt.Errorf("update monitored tool category: %w", err)
+		}
+		updated, err := result.RowsAffected()
+		if err != nil {
+			return false, fmt.Errorf("update monitored tool category result: %w", err)
+		}
+		return updated == 1, nil
+	}
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	for i, tool := range ts.tools[tenantID] {
+		if tool.ID == toolID {
+			ts.tools[tenantID][i].Category = category
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func normalizeMonitoredTool(tool MonitoredTool) (MonitoredTool, error) {
+	domain, err := normalizeToolDomain(tool.Domain)
+	if err != nil {
+		return MonitoredTool{}, err
+	}
+	name := strings.Join(strings.Fields(tool.Name), " ")
+	if name == "" {
+		name = domain
+	}
+	if len([]rune(name)) > 128 {
+		return MonitoredTool{}, fmt.Errorf("%w: name is too long", errInvalidMonitoredTool)
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return MonitoredTool{}, fmt.Errorf("%w: name contains control characters", errInvalidMonitoredTool)
+		}
+	}
+	category, err := normalizeToolCategory(tool.Category)
+	if err != nil {
+		return MonitoredTool{}, err
+	}
+	addedBy := strings.TrimSpace(tool.AddedBy)
+	if len([]rune(addedBy)) > 320 {
+		return MonitoredTool{}, fmt.Errorf("%w: added_by is too long", errInvalidMonitoredTool)
+	}
+	for _, r := range addedBy {
+		if unicode.IsControl(r) {
+			return MonitoredTool{}, fmt.Errorf("%w: added_by contains control characters", errInvalidMonitoredTool)
+		}
+	}
+	return MonitoredTool{Domain: domain, Name: name, Category: category, AddedBy: addedBy}, nil
+}
+
+func normalizeToolDomain(raw string) (string, error) {
+	domain := strings.ToLower(strings.TrimSpace(raw))
+	domain = strings.TrimSuffix(domain, ".")
+	if len(domain) == 0 || len(domain) > 253 || net.ParseIP(domain) != nil || strings.ContainsAny(domain, "/:@?#[]") {
+		return "", fmt.Errorf("%w: invalid domain", errInvalidMonitoredTool)
+	}
+	labels := strings.Split(domain, ".")
+	if len(labels) < 2 {
+		return "", fmt.Errorf("%w: domain must be a hostname", errInvalidMonitoredTool)
+	}
+	for _, label := range labels {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return "", fmt.Errorf("%w: invalid domain label", errInvalidMonitoredTool)
+		}
+		for _, c := range label {
+			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+				return "", fmt.Errorf("%w: invalid domain character", errInvalidMonitoredTool)
+			}
+		}
+	}
+	return domain, nil
+}
+
+func normalizeToolCategory(raw string) (string, error) {
+	category := strings.ToLower(strings.TrimSpace(raw))
+	if category == "" {
+		category = "unsanctioned"
+	}
+	switch category {
+	case "sanctioned", "unsanctioned", "blocked":
+		return category, nil
+	default:
+		return "", fmt.Errorf("%w: unsupported category", errInvalidMonitoredTool)
+	}
+}
+
+func normalizeToolTenant(raw string) (string, error) {
+	tenantID := strings.ToLower(strings.TrimSpace(raw))
+	if tenantID == "" || len(tenantID) > 128 {
+		return "", fmt.Errorf("%w: invalid tenant", errInvalidMonitoredTool)
+	}
+	for _, r := range tenantID {
+		if unicode.IsControl(r) {
+			return "", fmt.Errorf("%w: invalid tenant", errInvalidMonitoredTool)
+		}
+	}
+	return tenantID, nil
+}
+
+func normalizeToolID(raw string) (string, error) {
+	toolID := strings.TrimSpace(raw)
+	if toolID == "" || len(toolID) > 64 {
+		return "", fmt.Errorf("%w: invalid tool id", errInvalidMonitoredTool)
+	}
+	for _, r := range toolID {
+		if unicode.IsControl(r) {
+			return "", fmt.Errorf("%w: invalid tool id", errInvalidMonitoredTool)
+		}
+	}
+	return toolID, nil
+}
+
+func isBuiltinToolID(toolID string) bool {
+	for _, tool := range builtinTools {
+		if tool.ID == toolID {
 			return true
 		}
 	}
 	return false
 }
 
-func (ts *ToolsStore) UpdateCategory(tenantID, toolID, category string) bool {
-	ts.mu.Lock()
-	defer ts.mu.Unlock()
-	// Check custom tools first.
-	for i, t := range ts.tools[tenantID] {
-		if t.ID == toolID {
-			ts.tools[tenantID][i].Category = category
+func isBuiltinToolDomain(domain string) bool {
+	for _, tool := range builtinTools {
+		if tool.Domain == domain {
 			return true
 		}
 	}
@@ -693,16 +1603,30 @@ func (ts *ToolsStore) UpdateCategory(tenantID, toolID, category string) bool {
 // handleAdminTools manages the list of monitored AI tools.
 // GET    /api/admin/tools?tenant_id=...
 // POST   /api/admin/tools  {"domain":"...", "name":"...", "category":"..."}
+// PUT    /api/admin/tools  {"id":"...", "category":"..."}
 // DELETE /api/admin/tools?tenant_id=...&id=...
 func (s *demoServer) handleAdminTools(w http.ResponseWriter, r *http.Request) {
-	tenantID := r.URL.Query().Get("tenant_id")
+	tenantID := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
 	if tenantID == "" {
 		writeJSON(w, 400, map[string]string{"error": "tenant_id required"})
 		return
 	}
+	if !controlplane.AuthorizeTenant(r.Context(), tenantID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "tenant forbidden"})
+		return
+	}
+	if s.rt.toolsStore == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "monitored tools unavailable"})
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
-		tools := s.rt.toolsStore.List(tenantID)
+		tools, err := s.rt.toolsStore.List(r.Context(), tenantID)
+		if err != nil {
+			s.logToolsStoreError("list", tenantID, err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load monitored tools"})
+			return
+		}
 		writeJSON(w, 200, map[string]any{"tools": tools, "total": len(tools)})
 
 	case http.MethodPost:
@@ -715,37 +1639,94 @@ func (s *demoServer) handleAdminTools(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "bad json"})
 			return
 		}
-		if req.Domain == "" {
-			writeJSON(w, 400, map[string]string{"error": "domain is required"})
-			return
+		addedBy := ""
+		if principal, ok := controlplane.PrincipalFromContext(r.Context()); ok {
+			addedBy = principal.Subject
 		}
-		if req.Name == "" {
-			req.Name = req.Domain
-		}
-		if req.Category == "" {
-			req.Category = "unsanctioned"
-		}
-		tool := s.rt.toolsStore.Add(tenantID, MonitoredTool{
+		tool, err := s.rt.toolsStore.Add(r.Context(), tenantID, MonitoredTool{
 			Domain:   req.Domain,
 			Name:     req.Name,
 			Category: req.Category,
+			AddedBy:  addedBy,
 		})
+		if errors.Is(err, errInvalidMonitoredTool) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if errors.Is(err, errToolDomainExists) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "domain is already monitored"})
+			return
+		}
+		if err != nil {
+			s.logToolsStoreError("add", tenantID, err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to add monitored tool"})
+			return
+		}
 		writeJSON(w, 201, tool)
 
+	case http.MethodPut:
+		var req struct {
+			ID       string `json:"id"`
+			Category string `json:"category"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad json"})
+			return
+		}
+		if isBuiltinToolID(strings.TrimSpace(req.ID)) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "built-in tools are immutable"})
+			return
+		}
+		updated, err := s.rt.toolsStore.UpdateCategory(r.Context(), tenantID, req.ID, req.Category)
+		if errors.Is(err, errInvalidMonitoredTool) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err != nil {
+			s.logToolsStoreError("update", tenantID, err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update monitored tool"})
+			return
+		}
+		if !updated {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "tool not found"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": strings.TrimSpace(req.ID)})
+
 	case http.MethodDelete:
-		toolID := r.URL.Query().Get("id")
+		toolID := strings.TrimSpace(r.URL.Query().Get("id"))
 		if toolID == "" {
 			writeJSON(w, 400, map[string]string{"error": "id required"})
 			return
 		}
-		if !s.rt.toolsStore.Remove(tenantID, toolID) {
-			writeJSON(w, 404, map[string]string{"error": "tool not found or is built-in"})
+		if isBuiltinToolID(toolID) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "built-in tools are immutable"})
+			return
+		}
+		removed, err := s.rt.toolsStore.Remove(r.Context(), tenantID, toolID)
+		if errors.Is(err, errInvalidMonitoredTool) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err != nil {
+			s.logToolsStoreError("remove", tenantID, err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to remove monitored tool"})
+			return
+		}
+		if !removed {
+			writeJSON(w, 404, map[string]string{"error": "tool not found"})
 			return
 		}
 		writeJSON(w, 200, map[string]any{"ok": true})
 
 	default:
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+	}
+}
+
+func (s *demoServer) logToolsStoreError(operation, tenantID string, err error) {
+	if s.rt != nil && s.rt.logger != nil {
+		s.rt.logger.Error("monitored tools store", "operation", operation, "tenant", tenantID, "err", err)
 	}
 }
 

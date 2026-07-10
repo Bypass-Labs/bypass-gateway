@@ -16,6 +16,7 @@ export interface SensorRole {
 }
 
 export interface SensorEvent {
+  id?: string;
   type: 'discovery' | 'block' | 'allow';
   domain: string;
   timestamp: string;

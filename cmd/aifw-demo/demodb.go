@@ -356,58 +356,30 @@ func (d *demoDB) GetContract(ctx context.Context, docType string) (*contractRow,
 	return &c, nil
 }
 
-// --- generic db.query (read-only) ---
+// --- approved cross-dataset aggregate ---
 
-func (d *demoDB) RunReadOnlyQuery(ctx context.Context, query string, limit int) ([]map[string]any, error) {
-	if limit <= 0 {
-		limit = 50
-	}
-	query = strings.TrimSpace(query)
-	if !strings.HasPrefix(strings.ToUpper(query), "SELECT") {
-		return nil, fmt.Errorf("only SELECT queries are permitted")
-	}
-	// Enforce read-only at the DATABASE level rather than by substring-scanning
-	// the (LLM-generated) query text. A read-only transaction makes Postgres
-	// reject every write/DDL/volatile function regardless of how the query is
-	// phrased (the old denylist both over-blocked columns like updated_at and
-	// was bypassable via comments/CTEs). statement_timeout caps pg_sleep-style
-	// DoS; search_path limits unqualified table refs to the demo schema.
-	tx, err := d.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
+type dataSummaryRow struct {
+	Customers    int `json:"customers"`
+	Accounts     int `json:"accounts"`
+	Transactions int `json:"transactions"`
+	Loans        int `json:"loans"`
+	Wires        int `json:"wires"`
+}
+
+// DataSummary returns a fixed aggregate over approved demo tables. The LLM is
+// deliberately not allowed to supply SQL: the demo database also contains
+// signing keys, refresh tokens, and audit metadata outside this allowlist.
+func (d *demoDB) DataSummary(ctx context.Context) (*dataSummaryRow, error) {
+	row := d.db.QueryRowContext(ctx, `
+		SELECT
+			(SELECT COUNT(*) FROM demo.customers),
+			(SELECT COUNT(*) FROM demo.accounts),
+			(SELECT COUNT(*) FROM demo.transactions),
+			(SELECT COUNT(*) FROM demo.loans),
+			(SELECT COUNT(*) FROM demo.wires)`)
+	var out dataSummaryRow
+	if err := row.Scan(&out.Customers, &out.Accounts, &out.Transactions, &out.Loans, &out.Wires); err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }() // read-only: nothing to commit
-	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '5s'"); err != nil {
-		return nil, err
-	}
-	if _, err := tx.ExecContext(ctx, "SET LOCAL search_path = demo, public"); err != nil {
-		return nil, err
-	}
-	fullQuery := fmt.Sprintf("SELECT * FROM (%s) AS q LIMIT %d", query, limit)
-	rows, err := tx.QueryContext(ctx, fullQuery)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	cols, err := rows.Columns()
-	if err != nil {
-		return nil, err
-	}
-	var results []map[string]any
-	for rows.Next() {
-		vals := make([]any, len(cols))
-		ptrs := make([]any, len(cols))
-		for i := range vals {
-			ptrs[i] = &vals[i]
-		}
-		if err := rows.Scan(ptrs...); err != nil {
-			return nil, err
-		}
-		row := make(map[string]any, len(cols))
-		for i, col := range cols {
-			row[col] = vals[i]
-		}
-		results = append(results, row)
-	}
-	return results, rows.Err()
+	return &out, nil
 }

@@ -60,11 +60,12 @@ func main() {
 		}
 		cfg.ApplyDefaults()
 		applyRegistryConfig(cfg)
-		if err := clearSystemProxy(cfg.ProxyAddr); err != nil {
+		proxyAddr := cfg.GetProxyAddr()
+		if err := clearSystemProxy(proxyAddr); err != nil {
 			slog.Error("clear_proxy_failed", "err", err)
 			os.Exit(1)
 		}
-		slog.Info("system_proxy_cleared_via_flag", "addr", cfg.ProxyAddr)
+		slog.Info("system_proxy_cleared_via_flag", "addr", proxyAddr)
 		return
 	}
 
@@ -85,30 +86,31 @@ func main() {
 
 	// CLI flags override config file values.
 	if *mode != "" {
-		cfg.Mode = *mode
+		cfg.SetMode(*mode)
 	}
 	if *gatewayURL != "" {
-		cfg.GatewayURL = *gatewayURL
+		cfg.SetGatewayURL(*gatewayURL)
 	}
 	if *tenantURL != "" {
-		cfg.TenantURL = *tenantURL
+		cfg.SetTenantURL(*tenantURL)
 	}
 	if *appID != "" {
-		cfg.AppID = *appID
+		cfg.SetAppID(*appID)
 	}
 	if *authToken != "" {
-		cfg.AuthToken = *authToken
+		cfg.SetAuthToken(*authToken)
 	}
 	if *listen != "" {
-		cfg.ProxyAddr = *listen
+		cfg.SetProxyAddr(*listen)
 	}
 	if *dashboard != "" {
-		cfg.DashboardAddr = *dashboard
+		cfg.SetDashboardAddr(*dashboard)
 	}
 
 	// Auto-detect org mode when tenant-url + app-id are provided.
-	if cfg.Mode == "" && cfg.TenantURL != "" && cfg.AppID != "" {
-		cfg.Mode = "org"
+	snap := cfg.Snapshot()
+	if snap.Mode == "" && snap.TenantURL != "" && snap.AppID != "" {
+		cfg.SetMode("org")
 	}
 
 	// Also read from Windows registry (admin-pushed values) if available.
@@ -137,9 +139,10 @@ func main() {
 	// Single-instance guard: if a WCF Client is already running on this
 	// dashboard address, don't start a second one (which would fail to bind
 	// the ports and show a scary error). Just open the existing dashboard.
-	if anotherInstanceRunning(cfg.DashboardAddr) {
-		slog.Info("already_running", "dashboard", cfg.DashboardAddr)
-		_ = openBrowser("http://" + cfg.DashboardAddr)
+	runtimeCfg := cfg.Snapshot()
+	if anotherInstanceRunning(runtimeCfg.DashboardAddr) {
+		slog.Info("already_running", "dashboard", runtimeCfg.DashboardAddr)
+		_ = openBrowser("http://" + runtimeCfg.DashboardAddr)
 		return
 	}
 
@@ -164,15 +167,15 @@ func main() {
 	}
 
 	// Auto-set system proxy so apps route through WCF.
-	if !isSystemProxySet(cfg.ProxyAddr) {
+	if !isSystemProxySet(runtimeCfg.ProxyAddr) {
 		var caCertPath string
 		if ca != nil {
 			caCertPath = ca.CertPath()
 		}
-		if err := setSystemProxy(cfg.ProxyAddr, cfg.DashboardAddr, caCertPath); err != nil {
+		if err := setSystemProxy(runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, caCertPath); err != nil {
 			slog.Warn("auto_proxy_setup_failed", "err", err)
 		} else {
-			slog.Info("auto_proxy_enabled", "addr", cfg.ProxyAddr)
+			slog.Info("auto_proxy_enabled", "addr", runtimeCfg.ProxyAddr)
 		}
 	}
 
@@ -196,13 +199,13 @@ func main() {
 	errCh := make(chan error, 2)
 	go func() {
 		if err := proxy.Start(); err != nil {
-			slog.Error("proxy_start_failed", "addr", cfg.ProxyAddr, "err", err)
+			slog.Error("proxy_start_failed", "addr", runtimeCfg.ProxyAddr, "err", err)
 			errCh <- err
 		}
 	}()
 	go func() {
 		if err := dash.Start(); err != nil {
-			slog.Error("dashboard_start_failed", "addr", cfg.DashboardAddr, "err", err)
+			slog.Error("dashboard_start_failed", "addr", runtimeCfg.DashboardAddr, "err", err)
 			errCh <- err
 		}
 	}()
@@ -217,9 +220,9 @@ func main() {
 		// undo that so a failed start doesn't break the user's networking.
 		// clearSystemProxy only touches settings that point at THIS proxy, so
 		// it's safe to call unconditionally.
-		_ = clearSystemProxy(cfg.ProxyAddr)
+		_ = clearSystemProxy(runtimeCfg.ProxyAddr)
 		msg := fmt.Sprintf("WCF Client failed to start:\n\n%s\n\nCheck if port %s or %s is already in use.\nLog file: %s",
-			err.Error(), cfg.ProxyAddr, cfg.DashboardAddr, logFilePath())
+			err.Error(), runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, logFilePath())
 		slog.Error("startup_failed", "err", err)
 		showFatalError(msg)
 		os.Exit(1)
@@ -228,8 +231,8 @@ func main() {
 	}
 
 	slog.Info("wcf_client_up",
-		"proxy", cfg.ProxyAddr,
-		"dashboard", cfg.DashboardAddr,
+		"proxy", runtimeCfg.ProxyAddr,
+		"dashboard", runtimeCfg.DashboardAddr,
 		"enrolled", cfg.Enrolled(),
 		"authenticated", cfg.Authenticated(),
 	)
@@ -240,14 +243,15 @@ func main() {
 	// browser tab that may land on a 401 gateway wall.
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		if cfg.GetMode() == "" && !cfg.IsGuest() {
+		snap := cfg.Snapshot()
+		if snap.Mode == "" {
 			slog.Info("browser_autolaunch", "target", "setup", "reason", "first_launch")
-			_ = openBrowser("http://" + cfg.DashboardAddr + "/setup")
-		} else if cfg.Authenticated() || cfg.IsGuest() {
+			_ = openBrowser("http://" + snap.DashboardAddr + "/setup")
+		} else if snap.AuthToken != "" || snap.Mode == "guest" {
 			slog.Info("browser_autolaunch", "target", "dashboard", "reason", "authenticated_or_guest")
-			_ = openBrowser("http://" + cfg.DashboardAddr)
+			_ = openBrowser("http://" + snap.DashboardAddr)
 		} else {
-			slog.Info("browser_autolaunch_skipped", "mode", cfg.GetMode(), "reason", "not_authenticated")
+			slog.Info("browser_autolaunch_skipped", "mode", snap.Mode, "reason", "not_authenticated")
 		}
 	}()
 
@@ -276,7 +280,7 @@ func main() {
 	// it still clears a dangling HTTPS_PROXY env var when the networksetup proxy
 	// was turned off independently. Leaving it pointed at a dead localhost proxy
 	// would break all apps.
-	if err := clearSystemProxy(cfg.ProxyAddr); err != nil {
+	if err := clearSystemProxy(runtimeCfg.ProxyAddr); err != nil {
 		slog.Warn("system_proxy_clear_failed", "err", err)
 	} else {
 		slog.Info("system_proxy_cleared")
