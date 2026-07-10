@@ -1,7 +1,7 @@
 // bundle-sync.ts — periodically fetches /v1/sensor/bundle and caches in storage.
 
 import { API_PATHS } from '../shared/constants.js';
-import { getGatewayURL } from './auth.js';
+import { authenticatedFetch, getGatewayURL } from './auth.js';
 import type { SensorBundle } from '../shared/types.js';
 
 export async function syncBundle(): Promise<SensorBundle | null> {
@@ -14,7 +14,7 @@ export async function syncBundle(): Promise<SensorBundle | null> {
   const headers: Record<string, string> = {};
   if (bundle_etag) headers['If-None-Match'] = bundle_etag;
 
-  const resp = await fetch(`${gw}${API_PATHS.BUNDLE}?app_id=${encodeURIComponent(app_id)}`, { headers });
+  const resp = await authenticatedFetch(`${gw}${API_PATHS.BUNDLE}?app_id=${encodeURIComponent(app_id)}`, { headers });
 
   if (resp.status === 304) {
     // Not modified — return cached.

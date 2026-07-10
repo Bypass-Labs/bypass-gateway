@@ -112,9 +112,10 @@ func newRig(t *testing.T, upstreamHandler http.HandlerFunc) *rig {
 	upstream := httptest.NewServer(upstreamHandler)
 	uURL, _ := url.Parse(upstream.URL)
 	llmc, err := llmclient.New(llmclient.Options{
-		BaseURL:         upstream.URL,
-		AllowedHosts:    []string{uURL.Hostname()},
-		AllowPrivateIPs: true,
+		BaseURL:           upstream.URL,
+		AllowedHosts:      []string{uURL.Hostname()},
+		AllowPrivateIPs:   true,
+		AllowInsecureHTTP: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +337,7 @@ func newRigLowRL(t *testing.T, h http.HandlerFunc) *rig {
 	resolver := identity.NewMultiResolver(apiKeyRes)
 	upstream := httptest.NewServer(h)
 	uURL, _ := url.Parse(upstream.URL)
-	llmc, _ := llmclient.New(llmclient.Options{BaseURL: upstream.URL, AllowedHosts: []string{uURL.Hostname()}, AllowPrivateIPs: true})
+	llmc, _ := llmclient.New(llmclient.Options{BaseURL: upstream.URL, AllowedHosts: []string{uURL.Hostname()}, AllowPrivateIPs: true, AllowInsecureHTTP: true})
 	kr, _ := scopetoken.NewKeyringFromEntropy()
 	iss, _ := scopetoken.NewIssuer("acme", kr, store)
 	srv, err := NewServer(ServerConfig{

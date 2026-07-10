@@ -20,6 +20,9 @@ func TestPolicySyncRefreshesExpiredToken(t *testing.T) {
 			_, _ = w.Write([]byte(`{"auth_token":"new-token","refresh_token":"refresh-2"}`))
 		case "/api/client/policies":
 			policiesHits.Add(1)
+			if got := r.URL.Query().Get("device_id"); got != "device-123" {
+				t.Errorf("policy device_id = %q, want enrolled stable id", got)
+			}
 			if r.Header.Get("Authorization") != "Bearer new-token" {
 				w.WriteHeader(http.StatusUnauthorized) // stale token
 				return
@@ -48,5 +51,37 @@ func TestPolicySyncRefreshesExpiredToken(t *testing.T) {
 	}
 	if policiesHits.Load() != 2 {
 		t.Fatalf("policies calls = %d, want 2 (401 then retry)", policiesHits.Load())
+	}
+}
+
+func TestPolicyEnforcerFailsClosedUntilFirstSuccessfulSync(t *testing.T) {
+	var serverStatus atomic.Int64
+	serverStatus.Store(http.StatusServiceUnavailable)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/client/policies" {
+			http.NotFound(w, r)
+			return
+		}
+		status := int(serverStatus.Load())
+		if status != http.StatusOK {
+			w.WriteHeader(status)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"policies":[]}`))
+	}))
+	defer srv.Close()
+
+	cfg := testAuthConfig(t, srv.URL)
+	pe := NewPolicyEnforcer(cfg)
+	pe.syncOnce()
+	if got := pe.EvaluateProvider("api.openai.com", "OpenAI", "gpt-4", "/v1/chat/completions"); got == nil || !got.Blocked || got.Type != "policy_unavailable" {
+		t.Fatalf("failed initial sync verdict = %+v", got)
+	}
+
+	serverStatus.Store(http.StatusOK)
+	pe.syncOnce()
+	if got := pe.EvaluateProvider("api.openai.com", "OpenAI", "gpt-4", "/v1/chat/completions"); got != nil {
+		t.Fatalf("successful empty-policy sync remained blocked: %+v", got)
 	}
 }

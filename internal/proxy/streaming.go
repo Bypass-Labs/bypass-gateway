@@ -6,52 +6,52 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/aifw/aifw/internal/detection"
+	"github.com/aifw/aifw/internal/enforcement"
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
 )
 
 // serveStreaming runs the SSE pump for a streaming chat request.
 //
-// Tool_call deltas are buffered and ONLY forwarded to the client after the
-// upstream emits finish_reason="tool_calls" (or stream end), at which point
-// each complete tool_call is authorized via policy.AuthorizeToolCall. If
-// authorized, a scope token is minted + staged in the mailbox; the JWS is
-// NEVER injected into the SSE stream.
+// All assistant content and tool-call deltas are quarantined until the
+// upstream stream completes. The complete assistant text is then inspected
+// before any bytes are released to the client or any scope token is staged.
 func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipelineState, upstream *llmclient.Client, req *llmclient.ChatRequest) {
 	ctx := r.Context()
 	stream, err := upstream.StreamChatCompletions(ctx, req)
 	if err != nil {
-		writeError(w, errUpstream(err))
+		perr := errUpstream(err)
+		st.markAuditProxyError(perr)
+		writeError(w, perr)
 		return
 	}
 	defer stream.Close()
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Accel-Buffering", "no")
-	// Verdict headers for desktop client dashboard (input detection only;
-	// output detection runs per-chunk and can't be in headers).
-	w.Header().Set("X-AIFW-Verdict", st.decision.Verdict.String())
-	w.Header().Set("X-AIFW-Detection", st.det.Verdict)
-	if len(st.det.MatchedRules) > 0 {
-		w.Header().Set("X-AIFW-Matched-Rules", strings.Join(st.det.MatchedRules, ","))
-	}
-	w.Header().Set("X-AIFW-Request-Id", st.requestID)
-	w.WriteHeader(http.StatusOK)
 	flusher, _ := w.(http.Flusher)
 
 	deadline := time.Now().Add(s.cfg.Limits.StreamWallClock)
+	streamCtx, streamCancel := context.WithDeadline(ctx, deadline)
+	defer streamCancel()
 	idleDeadline := time.Now().Add(s.cfg.Limits.StreamIdleTimeout)
 
-	buf := llmclient.NewToolCallBuffer()
-	var bytesOut int64
+	toolBuf := llmclient.NewToolCallBuffer()
+	quarantine := newStreamQuarantine(s.cfg.Limits.MaxStreamBytes)
+	var bytesReceived int64
 
-	emitErr := func(code, msg string) {
+	emitErr := func(perr *proxyError) {
+		st.markAuditProxyError(perr)
+		st.writeVerdictHeaders(w.Header())
 		ev, _ := json.Marshal(map[string]any{
-			"error": map[string]any{"code": code, "message": msg},
+			"error": map[string]any{"code": perr.code, "message": perr.message},
 		})
 		_, _ = w.Write([]byte("data: " + string(ev) + "\n\n"))
 		_, _ = w.Write([]byte("data: [DONE]\n\n"))
@@ -63,11 +63,11 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 	for {
 		now := time.Now()
 		if now.After(deadline) {
-			emitErr("stream_aborted", "Streaming response aborted.")
+			emitErr(errStreamAborted(context.DeadlineExceeded))
 			return
 		}
 		if now.After(idleDeadline) {
-			emitErr("stream_aborted", "Streaming response aborted.")
+			emitErr(errStreamAborted(context.DeadlineExceeded))
 			return
 		}
 		// Drive recv on a child ctx with the smaller of (idle, wall) remaining.
@@ -77,18 +77,48 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 		if remWall < rem {
 			rem = remWall
 		}
-		recvCtx, cancel := context.WithTimeout(ctx, rem)
+		recvCtx, cancel := context.WithTimeout(streamCtx, rem)
 		chunk, recvErr := recvWithCtx(recvCtx, stream)
 		cancel()
 		if errors.Is(recvErr, io.EOF) {
-			// Flush any tool calls buffered at end-of-stream; a flush error
-			// (auth/mint/parse) must surface as an SSE error, not be swallowed
-			// while [DONE] is still written as if the stream succeeded.
-			if perr := s.flushBufferedToolCalls(ctx, st, buf, w, flusher); perr != nil {
-				emitErr(perr.code, perr.message)
+			if perr := quarantine.captureRemainingToolCalls(toolBuf); perr != nil {
+				emitErr(perr)
 				return
 			}
-			_, _ = w.Write([]byte("data: [DONE]\n\n"))
+			if perr := s.inspectStreamContent(streamCtx, st, quarantine); perr != nil {
+				if errors.Is(perr, context.DeadlineExceeded) {
+					perr = errStreamAborted(perr)
+				}
+				emitErr(perr)
+				return
+			}
+			frames, perr := s.materializeStream(streamCtx, st, quarantine)
+			if perr != nil {
+				if errors.Is(perr, context.DeadlineExceeded) {
+					perr = errStreamAborted(perr)
+				}
+				emitErr(perr)
+				return
+			}
+			if err := streamCtx.Err(); err != nil {
+				emitErr(errStreamAborted(err))
+				return
+			}
+			st.writeVerdictHeaders(w.Header())
+			w.WriteHeader(http.StatusOK)
+			for _, frame := range frames {
+				if _, err := w.Write(frame); err != nil {
+					st.setAuditOutcome("error", "transport", "client_disconnected")
+					return
+				}
+				if flusher != nil {
+					flusher.Flush()
+				}
+			}
+			if _, err := w.Write([]byte("data: [DONE]\n\n")); err != nil {
+				st.setAuditOutcome("error", "transport", "client_disconnected")
+				return
+			}
 			if flusher != nil {
 				flusher.Flush()
 			}
@@ -96,34 +126,50 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 		}
 		if recvErr != nil {
 			if errors.Is(recvErr, context.DeadlineExceeded) {
-				emitErr("stream_aborted", "Streaming response aborted.")
+				emitErr(errStreamAborted(recvErr))
 				return
 			}
-			emitErr("upstream_error", "Upstream model unavailable.")
+			emitErr(errUpstream(recvErr))
 			return
 		}
 		idleDeadline = time.Now().Add(s.cfg.Limits.StreamIdleTimeout)
+		chunkJSON, err := json.Marshal(chunk)
+		if err != nil {
+			emitErr(errUpstream(err))
+			return
+		}
+		bytesReceived += int64(len(chunkJSON) + len("data: \n\n"))
+		if bytesReceived > s.cfg.Limits.MaxStreamBytes {
+			emitErr(errStreamAborted(nil))
+			return
+		}
 
-		// Buffer tool_call deltas; do NOT emit them inline.
+		// Buffer tool_call deltas and reconstruct content by choice. Nothing is
+		// emitted until the complete response has passed output detection.
 		hasToolCallDelta := false
 		hasContent := false
 		for _, c := range chunk.Choices {
+			if c.Index < 0 || c.Index > 65535 {
+				emitErr(errUpstream(errors.New("choice index out of bounds")))
+				return
+			}
 			if len(c.Delta.ToolCalls) > 0 {
 				hasToolCallDelta = true
-				if err := buf.Apply(c); err != nil {
-					emitErr("upstream_error", "Upstream invalid response.")
+				if err := toolBuf.Apply(c); err != nil {
+					emitErr(errUpstream(err))
 					return
 				}
 			}
 			if c.Delta.Content != "" {
 				hasContent = true
+				if perr := quarantine.appendContent(c.Index, c.Delta.Content); perr != nil {
+					emitErr(perr)
+					return
+				}
 			}
 			if c.FinishReason == "tool_calls" {
-				if perr := s.flushBufferedToolCalls(ctx, st, buf, w, flusher); perr != nil {
-					// Surface the failure as an in-band SSE error + [DONE] instead
-					// of closing the stream silently (the client can't otherwise
-					// tell a failed stream from a completed one).
-					emitErr(perr.code, perr.message)
+				if perr := quarantine.captureToolCalls(toolBuf, c.Index); perr != nil {
+					emitErr(perr)
 					return
 				}
 			}
@@ -132,7 +178,7 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 			// Forward content/finish chunks. If the chunk also carries tool_call
 			// deltas (mixed chunk), strip them from each choice's delta before
 			// forwarding so that tool_call content only ever reaches the client
-			// via the coalesced flushBufferedToolCalls path (invariant).
+			// via the quarantined coalesced authorization path (invariant).
 			toForward := chunk
 			if hasToolCallDelta && hasContent {
 				sanitized := make([]llmclient.ChunkChoice, len(chunk.Choices))
@@ -148,45 +194,156 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 					Choices: sanitized,
 				}
 			}
-			b, _ := json.Marshal(toForward)
-			out := []byte("data: " + string(b) + "\n\n")
-			bytesOut += int64(len(out))
-			if bytesOut > s.cfg.Limits.MaxStreamBytes {
-				emitErr("stream_aborted", "Streaming response aborted.")
+			if perr := quarantine.appendChunk(toForward); perr != nil {
+				emitErr(perr)
 				return
-			}
-			if _, err := w.Write(out); err != nil {
-				return
-			}
-			if flusher != nil {
-				flusher.Flush()
 			}
 		}
 	}
 }
 
-// flushBufferedToolCalls authorizes and emits a coalesced tool_call delta.
-// It iterates only choice indices actually present in the buffer (fixing the
-// silent-drop of indices >= 16), and consumes each bucket after emitting so
-// a subsequent call (e.g. the EOF-path flush after a finish_reason flush) is
-// a no-op (fixing the double-emit defect).
-func (s *Server) flushBufferedToolCalls(ctx context.Context, st *pipelineState, buf *llmclient.ToolCallBuffer, w http.ResponseWriter, flusher http.Flusher) *proxyError {
-	for _, ci := range buf.ChoiceIndices() {
-		calls, err := buf.Finalize(ci)
-		if err != nil {
-			return errUpstream(err)
+type streamQuarantineItem struct {
+	frame []byte
+	tools *pendingToolCalls
+}
+
+type pendingToolCalls struct {
+	choiceIndex int
+	calls       []llmclient.ToolCall
+}
+
+// streamQuarantine bounds every in-memory representation by MaxStreamBytes.
+// Content is retained separately from frames so split-token attacks can be
+// inspected as one logical assistant response per choice.
+type streamQuarantine struct {
+	items        []streamQuarantineItem
+	content      map[int]*strings.Builder
+	contentBytes int64
+	frameBytes   int64
+	maxBytes     int64
+}
+
+func newStreamQuarantine(maxBytes int64) *streamQuarantine {
+	return &streamQuarantine{
+		content:  make(map[int]*strings.Builder),
+		maxBytes: maxBytes,
+	}
+}
+
+func (q *streamQuarantine) appendContent(choiceIndex int, content string) *proxyError {
+	q.contentBytes += int64(len(content))
+	if q.contentBytes > q.maxBytes {
+		return errStreamAborted(nil)
+	}
+	b := q.content[choiceIndex]
+	if b == nil {
+		b = &strings.Builder{}
+		q.content[choiceIndex] = b
+	}
+	b.WriteString(content)
+	return nil
+}
+
+func (q *streamQuarantine) appendChunk(chunk *llmclient.ChatChunk) *proxyError {
+	b, err := json.Marshal(chunk)
+	if err != nil {
+		return errUpstream(err)
+	}
+	frame := []byte("data: " + string(b) + "\n\n")
+	q.frameBytes += int64(len(frame))
+	if q.frameBytes > q.maxBytes {
+		return errStreamAborted(nil)
+	}
+	q.items = append(q.items, streamQuarantineItem{frame: frame})
+	return nil
+}
+
+func (q *streamQuarantine) captureToolCalls(buf *llmclient.ToolCallBuffer, choiceIndex int) *proxyError {
+	calls, err := buf.Finalize(choiceIndex)
+	if err != nil {
+		return errUpstream(err)
+	}
+	buf.Consume(choiceIndex)
+	if len(calls) > 0 {
+		q.items = append(q.items, streamQuarantineItem{tools: &pendingToolCalls{
+			choiceIndex: choiceIndex,
+			calls:       calls,
+		}})
+	}
+	return nil
+}
+
+func (q *streamQuarantine) captureRemainingToolCalls(buf *llmclient.ToolCallBuffer) *proxyError {
+	for _, choiceIndex := range buf.ChoiceIndices() {
+		if perr := q.captureToolCalls(buf, choiceIndex); perr != nil {
+			return perr
 		}
-		// Consume the bucket now so a later flush call is idempotent.
-		buf.Consume(ci)
-		if len(calls) == 0 {
+	}
+	return nil
+}
+
+func (s *Server) inspectStreamContent(ctx context.Context, st *pipelineState, q *streamQuarantine) *proxyError {
+	choiceIndices := make([]int, 0, len(q.content))
+	for choiceIndex := range q.content {
+		choiceIndices = append(choiceIndices, choiceIndex)
+	}
+	sort.Ints(choiceIndices)
+	for _, choiceIndex := range choiceIndices {
+		content := q.content[choiceIndex].String()
+		if content == "" {
 			continue
 		}
-		authedCalls := calls[:0]
-		for i := range calls {
-			tc := calls[i]
+		det, err := s.cfg.Detector.Detect(ctx, detection.DetectInput{
+			Tenant:         st.identity.Tenant,
+			RoleID:         strings.Join(st.decision.Roles, ","),
+			PolicyVersion:  st.decision.PolicyVersion,
+			CatalogVersion: st.decision.CatalogVersion,
+			Text:           content,
+			Sub:            st.identity.Sub,
+			SessionID:      st.identity.SessionID,
+		})
+		if err != nil {
+			return errInternal(err)
+		}
+		if det.Verdict == "block" {
+			st.recordDetection(det)
+			if enforcement.Adapt(st.mode, true) == enforcement.Deny {
+				return errContentBlocked()
+			}
+			st.observe("detection", det.ReasonCode)
+		}
+	}
+	return nil
+}
+
+// materializeStream authorizes quarantined tool calls and renders their
+// coalesced SSE frames only after assistant content has passed inspection.
+func (s *Server) materializeStream(ctx context.Context, st *pipelineState, q *streamQuarantine) ([][]byte, *proxyError) {
+	frames := make([][]byte, 0, len(q.items))
+	var bytesOut int64
+	appendFrame := func(frame []byte) *proxyError {
+		bytesOut += int64(len(frame))
+		if bytesOut > q.maxBytes {
+			return errStreamAborted(nil)
+		}
+		frames = append(frames, frame)
+		return nil
+	}
+
+	for _, item := range q.items {
+		if item.tools == nil {
+			if perr := appendFrame(item.frame); perr != nil {
+				return nil, perr
+			}
+			continue
+		}
+
+		authedCalls := make([]llmclient.ToolCall, 0, len(item.tools.calls))
+		for i := range item.tools.calls {
+			tc := item.tools.calls[i]
 			argsMap, err := parseToolCallArgs(tc.Function.Arguments)
 			if err != nil {
-				return errUpstream(err)
+				return nil, errUpstream(err)
 			}
 			authDec, err := s.cfg.Policy.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
 				Identity:  st.identity,
@@ -195,37 +352,48 @@ func (s *Server) flushBufferedToolCalls(ctx context.Context, st *pipelineState, 
 				Args:      argsMap,
 			})
 			if err != nil {
-				return errInternal(err)
+				return nil, errInternal(err)
 			}
 			if authDec.Verdict == policy.VerdictBlock {
+				reason := "tool_call_denied"
+				if len(authDec.ReasonCodes) > 0 {
+					reason = string(authDec.ReasonCodes[0])
+				}
+				if enforcement.Adapt(st.mode, true) == enforcement.Observe {
+					st.observe(authDec.VerdictSource, reason)
+					authedCalls = append(authedCalls, tc)
+					continue
+				}
+				st.decision.StrippedTools = append(st.decision.StrippedTools, tc.Function.Name)
 				continue
 			}
 			if err := s.mintAndStage(ctx, st, &tc, argsMap, authDec); err != nil {
-				return errInternal(err)
+				return nil, errInternal(err)
 			}
 			authedCalls = append(authedCalls, tc)
 		}
 		if len(authedCalls) == 0 {
 			continue
 		}
-		// Emit a coalesced chunk with the complete tool_calls.
-		out := llmclient.ChatChunk{
+		chunk := llmclient.ChatChunk{
 			Object: "chat.completion.chunk",
 			Choices: []llmclient.ChunkChoice{{
-				Index: ci,
+				Index: item.tools.choiceIndex,
 				Delta: llmclient.ChunkDelta{
 					ToolCalls: convertToDeltas(authedCalls),
 				},
 				FinishReason: "tool_calls",
 			}},
 		}
-		b, _ := json.Marshal(out)
-		_, _ = w.Write([]byte("data: " + string(b) + "\n\n"))
-		if flusher != nil {
-			flusher.Flush()
+		b, err := json.Marshal(chunk)
+		if err != nil {
+			return nil, errInternal(err)
+		}
+		if perr := appendFrame([]byte("data: " + string(b) + "\n\n")); perr != nil {
+			return nil, perr
 		}
 	}
-	return nil
+	return frames, nil
 }
 
 func convertToDeltas(calls []llmclient.ToolCall) []llmclient.ToolCallDelta {

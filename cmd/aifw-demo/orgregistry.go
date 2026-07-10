@@ -3,16 +3,20 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/aifw/aifw/internal/policy"
 	jwtv5 "github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
@@ -26,14 +30,24 @@ type OrgGroup struct {
 
 // OrgRecord holds metadata for a dynamically provisioned org.
 type OrgRecord struct {
-	TenantID    string     `json:"tenant_id"`
-	AppID       string     `json:"app_id"`
-	AdminEmail  string     `json:"admin_email"`
-	SSOProvider string     `json:"sso_provider"` // entra, okta, google, generic
-	EntraTenant string     `json:"entra_tenant,omitempty"`
-	Groups      []OrgGroup `json:"groups"`
-	CreatedAt   time.Time  `json:"created_at"`
+	TenantID    string        `json:"tenant_id"`
+	AppID       string        `json:"app_id"`
+	AdminEmail  string        `json:"admin_email"`
+	SSOProvider string        `json:"sso_provider"` // entra, okta, google, generic
+	EntraTenant string        `json:"entra_tenant,omitempty"`
+	Groups      []OrgGroup    `json:"groups"`
+	PolicyRoles []policy.Role `json:"-"`
+	CreatedAt   time.Time     `json:"created_at"`
 }
+
+var (
+	ErrOrgAlreadyExists = errors.New("organization already exists")
+	ErrOrgNotFound      = errors.New("organization not found")
+)
+
+var errInvalidRefreshToken = errors.New("invalid refresh token")
+var errRefreshTokenExpired = errors.New("refresh token expired")
+var errRefreshTokenReplay = errors.New("refresh token replay detected")
 
 // ---------------------------------------------------------------------------
 // OrgRegistry — PG-backed with in-memory fallback
@@ -48,6 +62,7 @@ type OrgRegistry struct {
 	mu       sync.RWMutex
 	byAppID  map[string]*OrgRecord
 	byTenant map[string]*OrgRecord
+	byEmail  map[string]*OrgRecord
 }
 
 // NewOrgRegistry creates an in-memory registry (legacy fallback).
@@ -55,92 +70,195 @@ func NewOrgRegistry() *OrgRegistry {
 	return &OrgRegistry{
 		byAppID:  make(map[string]*OrgRecord),
 		byTenant: make(map[string]*OrgRecord),
+		byEmail:  make(map[string]*OrgRecord),
 	}
 }
 
 // NewPGOrgRegistry creates a PostgreSQL-backed registry.
 func NewPGOrgRegistry(db *sql.DB) *OrgRegistry {
+	if db == nil {
+		return NewOrgRegistry()
+	}
 	return &OrgRegistry{db: db}
 }
 
-// Create adds or replaces an org record (upsert by tenant_id).
+// Create adds a new org record. Provisioning is deliberately create-only: an
+// onboarding request must never rotate an existing tenant's App ID or replace
+// its administrator and SSO configuration.
 func (r *OrgRegistry) Create(rec *OrgRecord) error {
-	if r.db != nil {
-		return r.createPG(rec)
-	}
-	return r.createMem(rec)
+	return r.CreateContext(context.Background(), rec)
 }
 
-func (r *OrgRegistry) createPG(rec *OrgRecord) error {
+// CreateContext adds a new organization while honoring request cancellation.
+func (r *OrgRegistry) CreateContext(ctx context.Context, rec *OrgRecord) error {
+	if r == nil {
+		return errors.New("organization registry is unavailable")
+	}
+	if rec == nil {
+		return errors.New("organization record is required")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	var policyYAML []byte
+	if len(rec.PolicyRoles) > 0 {
+		var err error
+		policyYAML, err = encodePolicyRoles(rec.TenantID, rec.PolicyRoles)
+		if err != nil {
+			return err
+		}
+		rec.PolicyRoles, err = decodePolicyRoles(ctx, rec.TenantID, policyYAML)
+		if err != nil {
+			return err
+		}
+	}
+	if r.db != nil {
+		return r.createPG(ctx, rec, policyYAML)
+	}
+	return r.createMem(ctx, rec)
+}
+
+func (r *OrgRegistry) createPG(ctx context.Context, rec *OrgRecord, policyYAML []byte) error {
 	groupsJSON, err := json.Marshal(rec.Groups)
 	if err != nil {
 		return fmt.Errorf("marshal groups: %w", err)
 	}
-	_, err = r.db.Exec(`
-		INSERT INTO demo.org_registry (tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (tenant_id) DO UPDATE SET
-			app_id = EXCLUDED.app_id,
-			admin_email = EXCLUDED.admin_email,
-			sso_provider = EXCLUDED.sso_provider,
-			entra_tenant = EXCLUDED.entra_tenant,
-			groups = EXCLUDED.groups`,
-		rec.TenantID, rec.AppID, rec.AdminEmail, rec.SSOProvider, rec.EntraTenant, groupsJSON, rec.CreatedAt)
-	return err
+	result, err := r.db.ExecContext(ctx, `
+		INSERT INTO demo.org_registry (tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, policy_roles, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT DO NOTHING`,
+		rec.TenantID, rec.AppID, rec.AdminEmail, rec.SSOProvider, rec.EntraTenant, groupsJSON, policyYAML, rec.CreatedAt)
+	if err != nil {
+		return err
+	}
+	created, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if created != 1 {
+		return ErrOrgAlreadyExists
+	}
+	return nil
 }
 
-func (r *OrgRegistry) createMem(rec *OrgRecord) error {
+func (r *OrgRegistry) createMem(ctx context.Context, rec *OrgRecord) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if old, exists := r.byTenant[rec.TenantID]; exists {
-		delete(r.byAppID, old.AppID)
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	r.byAppID[rec.AppID] = rec
-	r.byTenant[rec.TenantID] = rec
+	if r.byAppID == nil {
+		r.byAppID = make(map[string]*OrgRecord)
+	}
+	if r.byTenant == nil {
+		r.byTenant = make(map[string]*OrgRecord)
+	}
+	if r.byEmail == nil {
+		r.byEmail = make(map[string]*OrgRecord)
+	}
+	if _, exists := r.byTenant[rec.TenantID]; exists {
+		return ErrOrgAlreadyExists
+	}
+	if _, exists := r.byAppID[rec.AppID]; exists {
+		return ErrOrgAlreadyExists
+	}
+	email := normalizeIdentityEmail(rec.AdminEmail)
+	if email == "" {
+		return errors.New("invalid organization admin email")
+	}
+	if _, exists := r.byEmail[email]; exists {
+		return ErrOrgAlreadyExists
+	}
+	stored := cloneOrgRecord(rec)
+	r.byAppID[rec.AppID] = stored
+	r.byTenant[rec.TenantID] = stored
+	r.byEmail[email] = stored
 	return nil
 }
 
 // GetByAppID looks up an org by its App ID.
 func (r *OrgRegistry) GetByAppID(appID string) (*OrgRecord, bool) {
-	if r.db != nil {
-		rec, err := r.scanOne(`SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, created_at
-			FROM demo.org_registry WHERE app_id = $1`, appID)
-		return rec, err == nil && rec != nil
-	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	rec, ok := r.byAppID[appID]
-	return rec, ok
+	rec, err := r.LookupByAppID(context.Background(), appID)
+	return rec, err == nil
 }
 
 // GetByTenant looks up an org by its tenant ID.
 func (r *OrgRegistry) GetByTenant(tenantID string) (*OrgRecord, bool) {
-	if r.db != nil {
-		rec, err := r.scanOne(`SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, created_at
-			FROM demo.org_registry WHERE tenant_id = $1`, tenantID)
-		return rec, err == nil && rec != nil
-	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	rec, ok := r.byTenant[tenantID]
-	return rec, ok
+	rec, err := r.LookupByTenant(context.Background(), tenantID)
+	return rec, err == nil
 }
 
 // GetByEmail looks up an org by admin email address.
 func (r *OrgRegistry) GetByEmail(email string) (*OrgRecord, bool) {
+	rec, err := r.LookupByEmail(context.Background(), email)
+	return rec, err == nil
+}
+
+// LookupByAppID distinguishes an unknown credential from a registry outage.
+func (r *OrgRegistry) LookupByAppID(ctx context.Context, appID string) (*OrgRecord, error) {
+	if r == nil {
+		return nil, errors.New("organization registry is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if r.db != nil {
-		rec, err := r.scanOne(`SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, created_at
-			FROM demo.org_registry WHERE admin_email = $1 LIMIT 1`, email)
-		return rec, err == nil && rec != nil
+		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, policy_roles, created_at
+			FROM demo.org_registry WHERE app_id = $1`, appID)
 	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	for _, rec := range r.byTenant {
-		if rec.AdminEmail == email {
-			return rec, true
-		}
+	rec, ok := r.byAppID[appID]
+	if !ok {
+		return nil, ErrOrgNotFound
 	}
-	return nil, false
+	return cloneOrgRecord(rec), nil
+}
+
+// LookupByTenant distinguishes a missing tenant from a registry outage.
+func (r *OrgRegistry) LookupByTenant(ctx context.Context, tenantID string) (*OrgRecord, error) {
+	if r == nil {
+		return nil, errors.New("organization registry is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if r.db != nil {
+		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, policy_roles, created_at
+			FROM demo.org_registry WHERE tenant_id = $1`, tenantID)
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	rec, ok := r.byTenant[tenantID]
+	if !ok {
+		return nil, ErrOrgNotFound
+	}
+	return cloneOrgRecord(rec), nil
+}
+
+// LookupByEmail distinguishes an unknown administrator from a registry outage.
+func (r *OrgRegistry) LookupByEmail(ctx context.Context, email string) (*OrgRecord, error) {
+	if r == nil {
+		return nil, errors.New("organization registry is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	email = normalizeIdentityEmail(email)
+	if email == "" {
+		return nil, ErrOrgNotFound
+	}
+	if r.db != nil {
+		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, policy_roles, created_at
+			FROM demo.org_registry WHERE LOWER(admin_email) = LOWER($1) LIMIT 1`, email)
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	rec, ok := r.byEmail[email]
+	if !ok {
+		return nil, ErrOrgNotFound
+	}
+	return cloneOrgRecord(rec), nil
 }
 
 // ListAll returns all org records. Used on startup to reload tenants.
@@ -152,13 +270,13 @@ func (r *OrgRegistry) ListAll() ([]*OrgRecord, error) {
 	defer r.mu.RUnlock()
 	out := make([]*OrgRecord, 0, len(r.byTenant))
 	for _, rec := range r.byTenant {
-		out = append(out, rec)
+		out = append(out, cloneOrgRecord(rec))
 	}
 	return out, nil
 }
 
 func (r *OrgRegistry) listPG() ([]*OrgRecord, error) {
-	rows, err := r.db.Query(`SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, created_at
+	rows, err := r.db.Query(`SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, policy_roles, created_at
 		FROM demo.org_registry ORDER BY created_at`)
 	if err != nil {
 		return nil, err
@@ -175,9 +293,13 @@ func (r *OrgRegistry) listPG() ([]*OrgRecord, error) {
 	return out, rows.Err()
 }
 
-func (r *OrgRegistry) scanOne(query string, args ...any) (*OrgRecord, error) {
-	row := r.db.QueryRow(query, args...)
-	return scanOrgRow(row)
+func (r *OrgRegistry) scanLookup(ctx context.Context, query string, args ...any) (*OrgRecord, error) {
+	row := r.db.QueryRowContext(ctx, query, args...)
+	rec, err := scanOrgRow(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrOrgNotFound
+	}
+	return rec, err
 }
 
 // scanner abstracts *sql.Row and *sql.Rows for shared scanning.
@@ -188,17 +310,75 @@ type scanner interface {
 func scanOrgRow(s scanner) (*OrgRecord, error) {
 	var rec OrgRecord
 	var groupsJSON []byte
+	var policyYAML []byte
 	var entraTenant sql.NullString
 	err := s.Scan(&rec.TenantID, &rec.AppID, &rec.AdminEmail, &rec.SSOProvider,
-		&entraTenant, &groupsJSON, &rec.CreatedAt)
+		&entraTenant, &groupsJSON, &policyYAML, &rec.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	rec.EntraTenant = entraTenant.String
 	if len(groupsJSON) > 0 {
-		_ = json.Unmarshal(groupsJSON, &rec.Groups)
+		if err := json.Unmarshal(groupsJSON, &rec.Groups); err != nil {
+			return nil, fmt.Errorf("decode organization groups: %w", err)
+		}
+	}
+	if len(policyYAML) > 0 {
+		roles, err := decodePolicyRoles(context.Background(), rec.TenantID, policyYAML)
+		if err != nil {
+			return nil, err
+		}
+		rec.PolicyRoles = roles
 	}
 	return &rec, nil
+}
+
+func cloneOrgRecord(rec *OrgRecord) *OrgRecord {
+	if rec == nil {
+		return nil
+	}
+	cp := *rec
+	cp.Groups = append([]OrgGroup(nil), rec.Groups...)
+	cp.PolicyRoles = clonePolicyRoles(rec.PolicyRoles)
+	return &cp
+}
+
+// UpdatePolicyRoles replaces the durable role state for one provisioned org.
+// The caller compiles the candidate before invoking this method.
+func (r *OrgRegistry) UpdatePolicyRoles(ctx context.Context, tenantID string, roles []policy.Role) error {
+	policyYAML, err := encodePolicyRoles(tenantID, roles)
+	if err != nil {
+		return err
+	}
+	normalized, err := decodePolicyRoles(ctx, tenantID, policyYAML)
+	if err != nil {
+		return err
+	}
+	if r.db != nil {
+		result, err := r.db.ExecContext(ctx,
+			`UPDATE demo.org_registry SET policy_roles = $1 WHERE tenant_id = $2`,
+			policyYAML, tenantID)
+		if err != nil {
+			return err
+		}
+		updated, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if updated != 1 {
+			return fmt.Errorf("organization %q not found", tenantID)
+		}
+		return nil
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rec, ok := r.byTenant[tenantID]
+	if !ok {
+		return fmt.Errorf("organization %q not found", tenantID)
+	}
+	rec.PolicyRoles = normalized
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -207,11 +387,16 @@ func scanOrgRow(s scanner) (*OrgRecord, error) {
 
 // refreshEntry stores metadata for an issued refresh token.
 type refreshEntry struct {
-	AppID     string
-	Email     string
-	Roles     []string
-	TenantID  string
-	ExpiresAt time.Time
+	AppID      string
+	Email      string
+	Roles      []string
+	TenantID   string
+	DeviceID   string
+	FamilyID   string
+	Generation int64
+	ConsumedAt *time.Time
+	RevokedAt  *time.Time
+	ExpiresAt  time.Time
 }
 
 // RefreshStore persists refresh tokens. PG-backed when db is non-nil.
@@ -229,78 +414,457 @@ func NewRefreshStore() *RefreshStore {
 
 // NewPGRefreshStore creates a PostgreSQL-backed refresh token store.
 func NewPGRefreshStore(db *sql.DB) *RefreshStore {
+	if db == nil {
+		return NewRefreshStore()
+	}
 	return &RefreshStore{db: db}
 }
 
-// Store saves a refresh token entry and returns the token string.
-func (s *RefreshStore) Store(appID, email, tenantID string, roles []string) string {
-	token := uuid.New().String()
+// Store saves a refresh-token digest and returns the bearer credential. Raw
+// refresh tokens never enter persistent storage or the in-memory lookup map.
+func (s *RefreshStore) Store(appID, email, tenantID, deviceID string, roles []string) (string, error) {
+	return s.StoreContext(context.Background(), appID, email, tenantID, deviceID, roles)
+}
+
+// StoreContext issues a refresh credential while honoring request cancellation.
+func (s *RefreshStore) StoreContext(ctx context.Context, appID, email, tenantID, deviceID string, roles []string) (string, error) {
+	if s == nil {
+		return "", errors.New("refresh token store is unavailable")
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if appID == "" || tenantID == "" || !validDeviceID.MatchString(deviceID) {
+		return "", errors.New("invalid refresh token scope")
+	}
+	token, digest, err := newRefreshToken()
+	if err != nil {
+		return "", err
+	}
+	familyID := uuid.NewString()
 	expiresAt := time.Now().Add(7 * 24 * time.Hour)
 
 	if s.db != nil {
-		rolesJSON, _ := json.Marshal(roles)
-		_, _ = s.db.Exec(`INSERT INTO demo.refresh_tokens (token, app_id, email, tenant_id, roles, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6)`,
-			token, appID, email, tenantID, rolesJSON, expiresAt)
-		return token
+		rolesJSON, err := json.Marshal(roles)
+		if err != nil {
+			return "", fmt.Errorf("marshal refresh token roles: %w", err)
+		}
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return "", fmt.Errorf("store refresh token: begin: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := lockActiveFleetDevice(ctx, tx, tenantID, deviceID); err != nil {
+			return "", err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO demo.refresh_tokens
+			(token, app_id, email, tenant_id, device_id, family_id, generation, roles, expires_at)
+			VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8)`,
+			digest, appID, email, tenantID, deviceID, familyID, rolesJSON, expiresAt); err != nil {
+			return "", fmt.Errorf("store refresh token: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return "", fmt.Errorf("store refresh token: commit: %w", err)
+		}
+		return token, nil
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.entries[token] = &refreshEntry{
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if s.entries == nil {
+		s.entries = make(map[string]*refreshEntry)
+	}
+	s.entries[digest] = &refreshEntry{
 		AppID:     appID,
 		Email:     email,
-		Roles:     roles,
+		Roles:     append([]string(nil), roles...),
 		TenantID:  tenantID,
+		DeviceID:  deviceID,
+		FamilyID:  familyID,
 		ExpiresAt: expiresAt,
 	}
-	return token
+	return token, nil
 }
 
-// Consume validates and removes a refresh token, returning its entry.
-func (s *RefreshStore) Consume(token, appID string) (*refreshEntry, error) {
-	if s.db != nil {
-		return s.consumePG(token, appID)
+// Rotate validates a refresh token and atomically replaces it with the next
+// generation. Consumed rows remain as replay markers until they expire.
+func (s *RefreshStore) Rotate(ctx context.Context, token, appID, deviceID string) (*refreshEntry, string, error) {
+	if s == nil {
+		return nil, "", errors.New("refresh token store is unavailable")
 	}
-	return s.consumeMem(token, appID)
+	if ctx == nil {
+		return nil, "", errors.New("refresh token context is required")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+	if token == "" || len(token) > 512 || appID == "" || !validDeviceID.MatchString(deviceID) {
+		return nil, "", errInvalidRefreshToken
+	}
+	if s.db != nil {
+		return s.rotatePG(ctx, token, appID, deviceID)
+	}
+	return s.rotateMem(ctx, token, appID, deviceID)
 }
 
-func (s *RefreshStore) consumePG(token, appID string) (*refreshEntry, error) {
+// RevokeDevice disables every refresh-token family belonging to one enrolled
+// device. Legacy family-less enrollment rows are matched by their opaque device
+// subject; legacy human sessions remain unbound and are not guessed.
+func (s *RefreshStore) RevokeDevice(ctx context.Context, tenantID, deviceID string) error {
+	if s == nil {
+		return errors.New("refresh token store is unavailable")
+	}
+	if ctx == nil {
+		return errors.New("refresh token context is required")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if tenantID == "" || !validDeviceID.MatchString(deviceID) {
+		return errors.New("invalid refresh token device scope")
+	}
+	now := time.Now()
+	if s.db != nil {
+		return revokeRefreshDevicePG(ctx, s.db, tenantID, deviceID, now)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	families := make(map[string]struct{})
+	for _, entry := range s.entries {
+		if refreshEntryBelongsToDevice(entry, tenantID, deviceID) && entry.FamilyID != "" {
+			families[entry.FamilyID] = struct{}{}
+		}
+	}
+	for _, entry := range s.entries {
+		_, familyMatch := families[entry.FamilyID]
+		if entry.TenantID == tenantID && (refreshEntryBelongsToDevice(entry, tenantID, deviceID) || familyMatch) && entry.RevokedAt == nil {
+			revokedAt := now
+			entry.RevokedAt = &revokedAt
+		}
+	}
+	return nil
+}
+
+func revokeRefreshDevicePG(ctx context.Context, exec sqlContextExecer, tenantID, deviceID string, now time.Time) error {
+	legacySubject := deviceSubject(tenantID, deviceID)
+	_, err := exec.ExecContext(ctx, `WITH target_families AS (
+		SELECT DISTINCT family_id FROM demo.refresh_tokens
+		WHERE tenant_id = $2
+		  AND (device_id = $3 OR (device_id IS NULL AND email = $4))
+		  AND family_id IS NOT NULL
+	)
+	UPDATE demo.refresh_tokens AS token
+	SET revoked_at = COALESCE(token.revoked_at, $1)
+	WHERE token.tenant_id = $2
+	  AND (token.device_id = $3
+	       OR (token.device_id IS NULL AND token.email = $4)
+	       OR token.family_id IN (SELECT family_id FROM target_families))`,
+		now, tenantID, deviceID, legacySubject)
+	if err != nil {
+		return fmt.Errorf("revoke device refresh families: %w", err)
+	}
+	return nil
+}
+
+func (s *RefreshStore) rotatePG(ctx context.Context, token, appID, deviceID string) (*refreshEntry, string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("rotate refresh token: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Read once without a row lock to discover the immutable family. The
+	// transaction-level advisory lock makes rotations and replay revocations for
+	// that family serialize before we lock and re-read the presented row.
+	preview, storedToken, err := findPGRefreshToken(ctx, tx, token, appID, deviceID, false)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, "", errInvalidRefreshToken
+		}
+		return nil, "", fmt.Errorf("rotate refresh token: lookup: %w", err)
+	}
+	if err := lockActiveFleetDevice(ctx, tx, preview.TenantID, deviceID); err != nil {
+		if errors.Is(err, errDeviceRevoked) {
+			return nil, "", errInvalidRefreshToken
+		}
+		return nil, "", fmt.Errorf("rotate refresh token: active device lock: %w", err)
+	}
+	if preview.FamilyID != "" {
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, preview.FamilyID); err != nil {
+			return nil, "", fmt.Errorf("rotate refresh token: family lock: %w", err)
+		}
+	}
+
+	e, err := readPGRefreshToken(ctx, tx, storedToken, appID, deviceID, true)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, "", errInvalidRefreshToken
+		}
+		return nil, "", fmt.Errorf("rotate refresh token: lock: %w", err)
+	}
+	now := time.Now()
+	if !e.ExpiresAt.After(now) {
+		return nil, "", errRefreshTokenExpired
+	}
+	if !refreshEntryMatchesDevice(e, deviceID) {
+		return nil, "", errInvalidRefreshToken
+	}
+	if e.RevokedAt != nil {
+		return nil, "", errInvalidRefreshToken
+	}
+	if e.ConsumedAt != nil {
+		if err := revokePGRefreshFamily(ctx, tx, e, storedToken, now); err != nil {
+			return nil, "", fmt.Errorf("rotate refresh token: revoke replayed family: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, "", fmt.Errorf("rotate refresh token: commit replay revocation: %w", err)
+		}
+		return nil, "", errRefreshTokenReplay
+	}
+
+	replacement, replacementDigest, err := newRefreshToken()
+	if err != nil {
+		return nil, "", err
+	}
+	familyID := e.FamilyID
+	if familyID == "" {
+		familyID = uuid.NewString()
+	}
+	replacementExpiry := now.Add(7 * 24 * time.Hour)
+	rolesJSON, err := json.Marshal(e.Roles)
+	if err != nil {
+		return nil, "", fmt.Errorf("rotate refresh token: marshal roles: %w", err)
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE demo.refresh_tokens
+		SET family_id = $1, consumed_at = $2
+		WHERE token = $3 AND consumed_at IS NULL AND revoked_at IS NULL`, familyID, now, storedToken)
+	if err != nil {
+		return nil, "", fmt.Errorf("rotate refresh token: consume: %w", err)
+	}
+	if affected, err := result.RowsAffected(); err != nil || affected != 1 {
+		if err != nil {
+			return nil, "", fmt.Errorf("rotate refresh token: consume result: %w", err)
+		}
+		return nil, "", errInvalidRefreshToken
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO demo.refresh_tokens
+		(token, app_id, email, tenant_id, device_id, family_id, generation, roles, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		replacementDigest, e.AppID, e.Email, e.TenantID, deviceID, familyID, e.Generation+1, rolesJSON, replacementExpiry); err != nil {
+		return nil, "", fmt.Errorf("rotate refresh token: issue replacement: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, "", fmt.Errorf("rotate refresh token: commit: %w", err)
+	}
+	e.FamilyID = familyID
+	e.DeviceID = deviceID
+	e.ConsumedAt = &now
+	return cloneRefreshEntry(e), replacement, nil
+}
+
+func lockActiveFleetDevice(ctx context.Context, tx *sql.Tx, tenantID, deviceID string) error {
+	var revokedAt sql.NullTime
+	err := tx.QueryRowContext(ctx, `SELECT revoked_at FROM demo.fleet_devices
+		WHERE tenant_id = $1 AND device_id = $2
+		FOR SHARE`, tenantID, deviceID).Scan(&revokedAt)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && revokedAt.Valid) {
+		return errDeviceRevoked
+	}
+	if err != nil {
+		return fmt.Errorf("lock active fleet device: %w", err)
+	}
+	return nil
+}
+
+func findPGRefreshToken(ctx context.Context, tx *sql.Tx, token, appID, deviceID string, forUpdate bool) (*refreshEntry, string, error) {
+	digest := refreshTokenDigest(token)
+	e, err := readPGRefreshToken(ctx, tx, digest, appID, deviceID, forUpdate)
+	if err == nil {
+		return e, digest, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, "", err
+	}
+	// Builds before digest storage persisted the raw UUID. Rotate those rows once
+	// so an upgrade does not log out every enrolled client.
+	e, err = readPGRefreshToken(ctx, tx, token, appID, deviceID, forUpdate)
+	if err != nil {
+		return nil, "", err
+	}
+	return e, token, nil
+}
+
+func readPGRefreshToken(ctx context.Context, tx *sql.Tx, storedToken, appID, deviceID string, forUpdate bool) (*refreshEntry, error) {
 	var e refreshEntry
 	var rolesJSON []byte
-	// Scope the DELETE to both token AND app_id so presenting a valid token with
-	// the wrong app_id neither consumes (burns) the row nor diverges from the
-	// in-memory path — a mismatch simply reads as "invalid" and the row survives.
-	err := s.db.QueryRow(`DELETE FROM demo.refresh_tokens
-		WHERE token = $1 AND app_id = $2
-		RETURNING app_id, email, tenant_id, roles, expires_at`, token, appID).
-		Scan(&e.AppID, &e.Email, &e.TenantID, &rolesJSON, &e.ExpiresAt)
+	var consumedAt, revokedAt sql.NullTime
+	query := `SELECT app_id, email, tenant_id, COALESCE(device_id, ''),
+		COALESCE(family_id, ''), generation, consumed_at, revoked_at, roles, expires_at
+		FROM demo.refresh_tokens
+		WHERE token = $1 AND app_id = $2 AND (device_id = $3 OR device_id IS NULL)
+		`
+	if forUpdate {
+		query += `FOR UPDATE`
+	}
+	err := tx.QueryRowContext(ctx, query, storedToken, appID, deviceID).Scan(
+		&e.AppID, &e.Email, &e.TenantID, &e.DeviceID, &e.FamilyID, &e.Generation,
+		&consumedAt, &revokedAt, &rolesJSON, &e.ExpiresAt,
+	)
 	if err != nil {
-		return nil, errors.New("invalid refresh token")
+		return nil, err
 	}
-	if time.Now().After(e.ExpiresAt) {
-		return nil, errors.New("refresh token expired")
+	if consumedAt.Valid {
+		e.ConsumedAt = &consumedAt.Time
 	}
-	_ = json.Unmarshal(rolesJSON, &e.Roles)
+	if revokedAt.Valid {
+		e.RevokedAt = &revokedAt.Time
+	}
+	if err := json.Unmarshal(rolesJSON, &e.Roles); err != nil {
+		return nil, fmt.Errorf("decode refresh token roles: %w", err)
+	}
 	return &e, nil
 }
 
-func (s *RefreshStore) consumeMem(token, appID string) (*refreshEntry, error) {
+func revokePGRefreshFamily(ctx context.Context, tx *sql.Tx, e *refreshEntry, storedToken string, now time.Time) error {
+	if e.FamilyID == "" {
+		e.FamilyID = uuid.NewString()
+		_, err := tx.ExecContext(ctx, `UPDATE demo.refresh_tokens
+			SET family_id = $1, revoked_at = $2 WHERE token = $3`, e.FamilyID, now, storedToken)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE demo.refresh_tokens
+		SET revoked_at = COALESCE(revoked_at, $1) WHERE family_id = $2`, now, e.FamilyID)
+	return err
+}
+
+func (s *RefreshStore) rotateMem(ctx context.Context, token, appID, deviceID string) (*refreshEntry, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e, ok := s.entries[token]
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+	digest := refreshTokenDigest(token)
+	e, ok := s.entries[digest]
 	if !ok {
-		return nil, errors.New("invalid refresh token")
+		// Preserve one-time compatibility with an in-memory store populated by an
+		// older build during a rolling code update.
+		e, ok = s.entries[token]
+		digest = token
+	}
+	if !ok {
+		return nil, "", errInvalidRefreshToken
 	}
 	if e.AppID != appID {
-		return nil, errors.New("refresh token does not match app_id")
+		return nil, "", errInvalidRefreshToken
 	}
-	if time.Now().After(e.ExpiresAt) {
-		delete(s.entries, token)
-		return nil, errors.New("refresh token expired")
+	if !refreshEntryMatchesDevice(e, deviceID) {
+		return nil, "", errInvalidRefreshToken
 	}
-	delete(s.entries, token)
-	return e, nil
+	now := time.Now()
+	if !e.ExpiresAt.After(now) {
+		delete(s.entries, digest)
+		return nil, "", errRefreshTokenExpired
+	}
+	if e.RevokedAt != nil {
+		return nil, "", errInvalidRefreshToken
+	}
+	if e.ConsumedAt != nil {
+		if e.FamilyID == "" {
+			e.FamilyID = uuid.NewString()
+		}
+		revokeRefreshFamilyMem(s.entries, e.FamilyID, now)
+		return nil, "", errRefreshTokenReplay
+	}
+
+	replacement, replacementDigest, err := newRefreshToken()
+	if err != nil {
+		return nil, "", err
+	}
+	if e.FamilyID == "" {
+		e.FamilyID = uuid.NewString()
+	}
+	e.ConsumedAt = &now
+	s.entries[replacementDigest] = &refreshEntry{
+		AppID:      e.AppID,
+		Email:      e.Email,
+		Roles:      append([]string(nil), e.Roles...),
+		TenantID:   e.TenantID,
+		DeviceID:   deviceID,
+		FamilyID:   e.FamilyID,
+		Generation: e.Generation + 1,
+		ExpiresAt:  now.Add(7 * 24 * time.Hour),
+	}
+	return cloneRefreshEntry(e), replacement, nil
+}
+
+func revokeRefreshFamilyMem(entries map[string]*refreshEntry, familyID string, now time.Time) {
+	for _, candidate := range entries {
+		if candidate.FamilyID == familyID && candidate.RevokedAt == nil {
+			revokedAt := now
+			candidate.RevokedAt = &revokedAt
+		}
+	}
+}
+
+func newRefreshToken() (string, string, error) {
+	tokenBytes := make([]byte, 32)
+	if _, err := rand.Read(tokenBytes); err != nil {
+		return "", "", fmt.Errorf("generate refresh token: %w", err)
+	}
+	token := base64.RawURLEncoding.EncodeToString(tokenBytes)
+	return token, refreshTokenDigest(token), nil
+}
+
+func cloneRefreshEntry(entry *refreshEntry) *refreshEntry {
+	if entry == nil {
+		return nil
+	}
+	cloned := *entry
+	cloned.Roles = append([]string(nil), entry.Roles...)
+	if entry.ConsumedAt != nil {
+		consumedAt := *entry.ConsumedAt
+		cloned.ConsumedAt = &consumedAt
+	}
+	if entry.RevokedAt != nil {
+		revokedAt := *entry.RevokedAt
+		cloned.RevokedAt = &revokedAt
+	}
+	return &cloned
+}
+
+func refreshEntryBelongsToDevice(entry *refreshEntry, tenantID, deviceID string) bool {
+	if entry == nil || entry.TenantID != tenantID {
+		return false
+	}
+	if entry.DeviceID != "" {
+		return entry.DeviceID == deviceID
+	}
+	return entry.Email == deviceSubject(tenantID, deviceID)
+}
+
+func refreshEntryMatchesDevice(e *refreshEntry, deviceID string) bool {
+	if e == nil || !validDeviceID.MatchString(deviceID) {
+		return false
+	}
+	if e.DeviceID != "" {
+		return e.DeviceID == deviceID
+	}
+	// Upgrade compatibility for refresh rows issued before device_id was
+	// persisted. Only opaque enrollment subjects can be rebound safely; legacy
+	// human sessions must authenticate again instead of choosing a device.
+	return strings.HasPrefix(e.Email, "device:") && e.Email == deviceSubject(e.TenantID, deviceID)
+}
+
+func refreshTokenDigest(token string) string {
+	digest := sha256.Sum256([]byte(token))
+	return "sha256:" + base64.RawURLEncoding.EncodeToString(digest[:])
 }
 
 // ---------------------------------------------------------------------------
@@ -354,18 +918,45 @@ func LoadOrCreateOrgTokenSigner(db *sql.DB) (*OrgTokenSigner, error) {
 }
 
 // Sign creates a signed JWT with the given claims.
+const (
+	tokenUseAccess         = "access"
+	tokenUseClientExchange = "client_exchange"
+)
+
 func (s *OrgTokenSigner) Sign(sub, tenantID string, roles []string) (string, error) {
+	return s.sign(sub, tenantID, roles, tokenUseAccess, "", time.Hour)
+}
+
+// SignDevice creates an access token bound to one enrolled client device.
+func (s *OrgTokenSigner) SignDevice(sub, tenantID string, roles []string, deviceID string) (string, error) {
+	if !validDeviceID.MatchString(deviceID) {
+		return "", errors.New("invalid device token scope")
+	}
+	return s.sign(sub, tenantID, roles, tokenUseAccess, deviceID, time.Hour)
+}
+
+// SignClientExchange creates a short-lived token that can be exchanged for a
+// device-bound client session but cannot authorize normal client/admin APIs.
+func (s *OrgTokenSigner) SignClientExchange(sub, tenantID string, roles []string) (string, error) {
+	return s.sign(sub, tenantID, roles, tokenUseClientExchange, "", 5*time.Minute)
+}
+
+func (s *OrgTokenSigner) sign(sub, tenantID string, roles []string, tokenUse, deviceID string, lifetime time.Duration) (string, error) {
 	now := time.Now()
 	claims := jwtv5.MapClaims{
-		"iss":   "wcf-gateway",
-		"sub":   sub,
-		"email": sub,
-		"aud":   "aifw://" + tenantID,
-		"roles": roles,
-		"iat":   now.Unix(),
-		"nbf":   now.Unix(),
-		"exp":   now.Add(1 * time.Hour).Unix(),
-		"jti":   uuid.New().String(),
+		"iss":       "wcf-gateway",
+		"sub":       sub,
+		"email":     sub,
+		"aud":       "aifw://" + tenantID,
+		"roles":     roles,
+		"token_use": tokenUse,
+		"iat":       now.Unix(),
+		"nbf":       now.Unix(),
+		"exp":       now.Add(lifetime).Unix(),
+		"jti":       uuid.New().String(),
+	}
+	if deviceID != "" {
+		claims["device_id"] = deviceID
 	}
 	tok := jwtv5.NewWithClaims(jwtv5.SigningMethodEdDSA, claims)
 	tok.Header["kid"] = s.kid

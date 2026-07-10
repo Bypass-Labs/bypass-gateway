@@ -41,6 +41,37 @@ func (s *demoServer) verifyClientIdentityToken(ctx context.Context, rec *OrgReco
 		if !claimAudienceContains(claims["aud"], "aifw://"+rec.TenantID) {
 			return nil, errors.New("gateway token audience mismatch")
 		}
+		if use, _ := claims["token_use"].(string); use != "" && use != tokenUseAccess {
+			return nil, errors.New("gateway token scope mismatch")
+		}
+		return claims, nil
+	}
+
+	if rec.SSOProvider == "entra" {
+		return verifyEntraToken(ctx, rec, raw)
+	}
+	return verifyFirebaseToken(ctx, raw)
+}
+
+// verifyClientExchangeToken accepts external IdP credentials or a gateway token
+// explicitly minted for the short-lived client-exchange flow. Ordinary WCF
+// access tokens must never be promotable into new refresh credentials.
+func (s *demoServer) verifyClientExchangeToken(ctx context.Context, rec *OrgRecord, raw string) (jwtv5.MapClaims, error) {
+	unverified, err := decodeJWTClaims(raw)
+	if err != nil {
+		return nil, err
+	}
+	if iss, _ := unverified["iss"].(string); iss == "wcf-gateway" {
+		claims, err := s.rt.orgSigner.VerifyJWT(raw)
+		if err != nil {
+			return nil, err
+		}
+		if !claimAudienceContains(claims["aud"], "aifw://"+rec.TenantID) {
+			return nil, errors.New("gateway token audience mismatch")
+		}
+		if use, _ := claims["token_use"].(string); use != tokenUseClientExchange {
+			return nil, errors.New("gateway token is not scoped for client exchange")
+		}
 		return claims, nil
 	}
 

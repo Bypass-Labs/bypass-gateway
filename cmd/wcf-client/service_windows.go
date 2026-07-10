@@ -32,6 +32,7 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	}
 	cfg.ApplyDefaults()
 	applyRegistryConfig(cfg)
+	snap := cfg.Snapshot()
 
 	var ca *WFCA
 	if wfca, err := LoadOrCreateCA(configDir()); err == nil {
@@ -48,12 +49,12 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	}
 
 	// Auto-set system proxy.
-	if !isSystemProxySet(cfg.ProxyAddr) {
+	if !isSystemProxySet(snap.ProxyAddr) {
 		var caCertPath string
 		if ca != nil {
 			caCertPath = ca.CertPath()
 		}
-		_ = setSystemProxy(cfg.ProxyAddr, cfg.DashboardAddr, caCertPath)
+		_ = setSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath)
 	}
 
 	proxy := NewProxy(cfg, ca)
@@ -69,7 +70,7 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	go func() { errCh <- dash.Start() }()
 
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
-	slog.Info("service_running", "proxy", cfg.ProxyAddr, "dashboard", cfg.DashboardAddr)
+	slog.Info("service_running", "proxy", snap.ProxyAddr, "dashboard", snap.DashboardAddr)
 
 	for {
 		select {
@@ -84,8 +85,8 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 				cancel()
 				// Restore networking: clear the system proxy if we set it
 				// (mirrors the foreground shutdown path in main.go).
-				if isSystemProxySet(cfg.ProxyAddr) {
-					_ = clearSystemProxy(cfg.ProxyAddr)
+				if isSystemProxySet(snap.ProxyAddr) {
+					_ = clearSystemProxy(snap.ProxyAddr)
 				}
 				return false, 0
 			}
@@ -97,7 +98,7 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 				// pointing at a now-dead localhost:8400 and the machine loses
 				// all internet. clearSystemProxy only reverts settings that
 				// point at this proxy, so it is safe to call unconditionally.
-				_ = clearSystemProxy(cfg.ProxyAddr)
+				_ = clearSystemProxy(snap.ProxyAddr)
 				return true, 1
 			}
 		}
@@ -119,24 +120,25 @@ func InstallService(cfg *Config) error {
 
 	// Build service args with baked-in config (match darwin/linux: persist the
 	// full effective config, not just tenant/app, so service restarts honor it).
+	snap := cfg.Snapshot()
 	var args []string
-	if cfg.Mode != "" {
-		args = append(args, "--mode", cfg.Mode)
+	if snap.Mode != "" {
+		args = append(args, "--mode", snap.Mode)
 	}
-	if cfg.GatewayURL != "" {
-		args = append(args, "--gateway-url", cfg.GatewayURL)
+	if snap.GatewayURL != "" {
+		args = append(args, "--gateway-url", snap.GatewayURL)
 	}
-	if cfg.TenantURL != "" {
-		args = append(args, "--tenant-url", cfg.TenantURL)
+	if snap.TenantURL != "" {
+		args = append(args, "--tenant-url", snap.TenantURL)
 	}
-	if cfg.AppID != "" {
-		args = append(args, "--app-id", cfg.AppID)
+	if snap.AppID != "" {
+		args = append(args, "--app-id", snap.AppID)
 	}
-	if cfg.ProxyAddr != "" {
-		args = append(args, "--listen", cfg.ProxyAddr)
+	if snap.ProxyAddr != "" {
+		args = append(args, "--listen", snap.ProxyAddr)
 	}
-	if cfg.DashboardAddr != "" {
-		args = append(args, "--dashboard", cfg.DashboardAddr)
+	if snap.DashboardAddr != "" {
+		args = append(args, "--dashboard", snap.DashboardAddr)
 	}
 
 	s, err := m.CreateService(serviceName, exePath, mgr.Config{
@@ -151,7 +153,7 @@ func InstallService(cfg *Config) error {
 	defer s.Close()
 
 	// Write config to registry so it persists across service restarts.
-	if cfg.TenantURL != "" || cfg.AppID != "" {
+	if snap.TenantURL != "" || snap.AppID != "" {
 		writeRegistryConfig(cfg)
 	}
 
@@ -192,14 +194,17 @@ func applyRegistryConfig(cfg *Config) {
 	}
 	defer k.Close()
 
-	if v, _, err := k.GetStringValue("TenantURL"); err == nil && v != "" && cfg.TenantURL == "" {
-		cfg.TenantURL = v
+	snap := cfg.Snapshot()
+	tenantURL, appID := snap.TenantURL, snap.AppID
+	if v, _, err := k.GetStringValue("TenantURL"); err == nil && v != "" && tenantURL == "" {
+		tenantURL = v
 	}
-	if v, _, err := k.GetStringValue("AppID"); err == nil && v != "" && cfg.AppID == "" {
-		cfg.AppID = v
+	if v, _, err := k.GetStringValue("AppID"); err == nil && v != "" && appID == "" {
+		appID = v
 	}
+	cfg.SetEnrollment(tenantURL, appID)
 	if v, _, err := k.GetIntegerValue("UpdateCheck"); err == nil && v == 0 {
-		cfg.UpdateCheckDisabled = true
+		cfg.SetUpdateChecksDisabled(true)
 	}
 }
 
@@ -210,11 +215,12 @@ func writeRegistryConfig(cfg *Config) {
 		return
 	}
 	defer k.Close()
-	if cfg.TenantURL != "" {
-		k.SetStringValue("TenantURL", cfg.TenantURL)
+	snap := cfg.Snapshot()
+	if snap.TenantURL != "" {
+		k.SetStringValue("TenantURL", snap.TenantURL)
 	}
-	if cfg.AppID != "" {
-		k.SetStringValue("AppID", cfg.AppID)
+	if snap.AppID != "" {
+		k.SetStringValue("AppID", snap.AppID)
 	}
 }
 
@@ -262,12 +268,13 @@ func installDir() string {
 
 // buildServiceArgs joins tenant-url and app-id flags for the service command line.
 func buildServiceArgs(cfg *Config) string {
+	snap := cfg.Snapshot()
 	var parts []string
-	if cfg.TenantURL != "" {
-		parts = append(parts, "--tenant-url", cfg.TenantURL)
+	if snap.TenantURL != "" {
+		parts = append(parts, "--tenant-url", snap.TenantURL)
 	}
-	if cfg.AppID != "" {
-		parts = append(parts, "--app-id", cfg.AppID)
+	if snap.AppID != "" {
+		parts = append(parts, "--app-id", snap.AppID)
 	}
 	return strings.Join(parts, " ")
 }

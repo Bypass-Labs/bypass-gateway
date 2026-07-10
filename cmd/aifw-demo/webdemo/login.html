@@ -153,7 +153,7 @@
         <span data-i18n="login.google">Continue with Google</span>
       </button>
 
-      <div class="login-divider"><span data-i18n="login.or">or</span></div>
+      <div class="login-divider" id="firebaseDivider"><span data-i18n="login.or">or</span></div>
 
       <!-- Email/password form -->
       <form id="loginForm" onsubmit="handleEmailAuth(event)">
@@ -197,44 +197,54 @@
 </div>
 
 <script type="module">
-// ─── Firebase SDK (loaded from CDN) ──────────────────────────────────
-let initializeApp, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail;
-try {
-  const appMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js');
-  const authMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js');
-  initializeApp = appMod.initializeApp;
-  getAuth = authMod.getAuth;
-  signInWithEmailAndPassword = authMod.signInWithEmailAndPassword;
-  createUserWithEmailAndPassword = authMod.createUserWithEmailAndPassword;
-  signInWithPopup = authMod.signInWithPopup;
-  GoogleAuthProvider = authMod.GoogleAuthProvider;
-  onAuthStateChanged = authMod.onAuthStateChanged;
-  sendPasswordResetEmail = authMod.sendPasswordResetEmail;
-} catch (e) {
-  console.error('Failed to load Firebase SDK:', e);
-  const el = document.getElementById('loginError');
-  if (el) { el.textContent = 'Failed to load authentication SDK. Check your network or ad-blocker.'; el.classList.add('show'); }
+import { buildClientCallback } from '/static/auth-callback.js';
+
+function redirectToClient(callback, token, email) {
+  const target = buildClientCallback(callback, token, email);
+  if (!target) {
+    showError('Invalid desktop client callback. Start sign-in from the WCF Client and try again.');
+    setLoading(false);
+    return false;
+  }
+  location.replace(target);
+  return true;
 }
 
-// ─── Firebase config (loaded from server) ────────────────────────────
+function validatedReturnTo() {
+  const raw = new URLSearchParams(location.search).get('return_to') || '';
+  if (!raw.startsWith('/') || raw.startsWith('//')) return '';
+  try {
+    const target = new URL(raw, location.origin);
+    if (target.origin !== location.origin) return '';
+    return target.pathname + target.search + target.hash;
+  } catch (_) { return ''; }
+}
+
+// ─── Optional Firebase auth ──────────────────────────────────────────
+let initializeApp, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail;
 let app, auth, googleProvider;
 let isSignUp = false;
 let firebaseReady = false;
-let firebaseInitError = initializeApp ? null : 'Firebase SDK failed to load from CDN';
+let firebaseConfigured = false;
+let firebaseInitError = null;
 
-if (initializeApp) {
-  try {
-    const res = await fetch('/api/auth/config');
-    if (!res.ok) throw new Error('/api/auth/config returned HTTP ' + res.status + ' — server may require authentication for this endpoint');
-    const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) {
-      const body = await res.text();
-      throw new Error('/api/auth/config returned non-JSON (got ' + ct + '): ' + body.substring(0, 200));
-    }
+try {
+  const res = await fetch('/api/auth/config');
+  if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
     const firebaseConfig = await res.json();
-    if (!firebaseConfig.apiKey || firebaseConfig.apiKey === '') {
-      throw new Error('Firebase API key is empty — FIREBASE_API_KEY env var not set on server');
-    }
+    firebaseConfigured = Boolean(firebaseConfig && firebaseConfig.apiKey);
+    if (firebaseConfigured) {
+      const appMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js');
+      const authMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js');
+      initializeApp = appMod.initializeApp;
+      getAuth = authMod.getAuth;
+      signInWithEmailAndPassword = authMod.signInWithEmailAndPassword;
+      createUserWithEmailAndPassword = authMod.createUserWithEmailAndPassword;
+      signInWithPopup = authMod.signInWithPopup;
+      GoogleAuthProvider = authMod.GoogleAuthProvider;
+      onAuthStateChanged = authMod.onAuthStateChanged;
+      sendPasswordResetEmail = authMod.sendPasswordResetEmail;
+
     app = initializeApp(firebaseConfig);
     auth = getAuth(app);
     googleProvider = new GoogleAuthProvider();
@@ -245,33 +255,49 @@ if (initializeApp) {
         user.getIdToken().then(async (token) => {
           localStorage.setItem('wcf-auth-token', token);
           localStorage.setItem('wcf-auth-email', user.email || '');
+          localStorage.setItem('wcf-auth-source', 'firebase');
           const params = new URLSearchParams(location.search);
           const callback = params.get('callback');
           if (callback) {
-            // Client auth flow — redirect back to client with token
-            location.href = callback + '?token=' + encodeURIComponent(token) + '&email=' + encodeURIComponent(user.email || '');
+            // Client auth flow — redirect only to the local WCF callback.
+            redirectToClient(callback, token, user.email || '');
           } else {
             await redirectAfterAuth(user.email || '');
           }
         });
       }
     });
-  } catch (e) {
-    firebaseInitError = e.message;
-    console.error('Firebase init failed:', e);
+    }
   }
+} catch (e) {
+  firebaseInitError = e?.message || 'Firebase authentication failed to initialize';
+  if (firebaseConfigured) console.error('Firebase init failed:', e);
 }
 
-// Show init error immediately on page load
-if (firebaseInitError) {
-  const el = document.getElementById('loginError');
-  if (el) { el.textContent = firebaseInitError; el.classList.add('show'); }
+if (!firebaseConfigured) {
+  document.getElementById('btnGoogle').style.display = 'none';
+  document.getElementById('firebaseDivider').style.display = 'none';
+  document.getElementById('forgotLink').style.display = 'none';
+  document.getElementById('loginToggle').style.display = 'none';
+} else if (firebaseInitError) {
+  showError(firebaseInitError);
 }
 
 // Check if user already has an org — redirect to dashboard if so, otherwise onboarding.
 async function redirectAfterAuth(email) {
   try {
-    const res = await fetch('/api/org/lookup?email=' + encodeURIComponent(email || ''));
+    const token = localStorage.getItem('wcf-auth-token') || '';
+    const res = await fetch('/api/org/lookup?email=' + encodeURIComponent(email || ''), {
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    });
+    if (res.status === 401) {
+      localStorage.removeItem('wcf-auth-token');
+      localStorage.removeItem('wcf-auth-email');
+      localStorage.removeItem('wcf-auth-source');
+      showError('Your login session could not be verified. Please sign in again.');
+      return;
+    }
+    if (!res.ok) throw new Error('Organization lookup returned HTTP ' + res.status);
     const data = await res.json();
     if (data.found && data.tenant_id) {
       localStorage.setItem('wcf-tenant', data.tenant_id);
@@ -322,21 +348,27 @@ window.handleEmailAuth = async function(e) {
   // Try server-side admin auth first (works even without Firebase).
   if (!isSignUp) {
     try {
+      const params = new URLSearchParams(location.search);
+      const callback = params.get('callback');
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          ...(callback ? { purpose: 'client_exchange' } : {}),
+        }),
       });
       if (res.ok) {
         const data = await res.json();
         localStorage.setItem('wcf-auth-token', data.token);
         localStorage.setItem('wcf-auth-email', data.email);
-        const params = new URLSearchParams(location.search);
-        const callback = params.get('callback');
+        localStorage.setItem('wcf-auth-source', 'builtin');
         if (callback) {
-          location.href = callback + '?token=' + encodeURIComponent(data.token) + '&email=' + encodeURIComponent(data.email);
+          if (!data.exchange_token) throw new Error('Client exchange token was not returned');
+          redirectToClient(callback, data.exchange_token, data.email);
         } else {
-          await redirectAfterAuth(data.email);
+          location.replace(validatedReturnTo() || '/app');
         }
         return;
       }
@@ -344,8 +376,12 @@ window.handleEmailAuth = async function(e) {
     } catch (_) { /* network error, fall through */ }
   }
 
-  // Fall back to Firebase auth.
-  if (!firebaseReady) { showError(firebaseInitError || 'Firebase auth not initialized'); setLoading(false); return; }
+  // Fall back to Firebase only when this deployment configured it.
+  if (!firebaseReady) {
+    showError(firebaseConfigured ? (firebaseInitError || 'Firebase authentication is temporarily unavailable') : 'Invalid email or password');
+    setLoading(false);
+    return;
+  }
   try {
     if (isSignUp) {
       await createUserWithEmailAndPassword(auth, email, password);
@@ -360,7 +396,7 @@ window.handleEmailAuth = async function(e) {
 };
 
 window.signInWithGoogle = async function() {
-  if (!firebaseReady) { showError(firebaseInitError || 'Firebase auth not initialized'); return; }
+  if (!firebaseReady) { showError(firebaseInitError || 'Google sign-in is not configured'); return; }
   hideError();
   setLoading(true);
   try {
@@ -387,7 +423,7 @@ window.handleForgotPassword = async function() {
     msgEl.style.display = 'block';
     msgEl.style.background = 'var(--danger-bg)';
     msgEl.style.color = 'var(--danger-fg)';
-    msgEl.textContent = firebaseInitError || 'Firebase auth not initialized';
+    msgEl.textContent = firebaseInitError || 'Password reset is not configured';
     return;
   }
   try {
@@ -497,7 +533,7 @@ function applyI18n() {
 applyI18n();
 
 // Auto-open sign-up mode if ?signup=1
-if (new URLSearchParams(location.search).get('signup') === '1' && !isSignUp) {
+if (firebaseReady && new URLSearchParams(location.search).get('signup') === '1' && !isSignUp) {
   toggleMode();
 }
 
@@ -505,11 +541,14 @@ if (new URLSearchParams(location.search).get('signup') === '1' && !isSignUp) {
 if (localStorage.getItem('wcf-auth-token')) {
   const params = new URLSearchParams(location.search);
   const callback = params.get('callback');
-  if (callback) {
+  const authSource = localStorage.getItem('wcf-auth-source') || '';
+  if (callback && authSource !== 'builtin') {
     const token = localStorage.getItem('wcf-auth-token');
     const email = localStorage.getItem('wcf-auth-email') || '';
-    location.href = callback + '?token=' + encodeURIComponent(token) + '&email=' + encodeURIComponent(email);
-  } else {
+    redirectToClient(callback, token, email);
+  } else if (!callback && authSource === 'builtin') {
+    location.replace(validatedReturnTo() || '/app');
+  } else if (!callback) {
     redirectAfterAuth(localStorage.getItem('wcf-auth-email') || '');
   }
 }
@@ -573,11 +612,12 @@ window.signInWithMsal = async function() {
 
     if (callbackUrl) {
       // WCF Client flow — redirect back with the Entra ID token
-      location.href = callbackUrl + '?token=' + encodeURIComponent(idToken) + '&email=' + encodeURIComponent(email);
+      redirectToClient(callbackUrl, idToken, email);
     } else {
       // Direct browser flow — store token and redirect
       localStorage.setItem('wcf-auth-token', idToken);
       localStorage.setItem('wcf-auth-email', email);
+      localStorage.setItem('wcf-auth-source', 'msal');
       await redirectAfterAuth(email);
     }
   } catch (err) {

@@ -85,19 +85,24 @@ func downloadURL(base string) string { return downloadURLFor(base, runtime.GOOS)
 // defaultDownloadBase mirrors cmd/aifw-demo/server.go's WCF_DOWNLOAD_BASE_URL default.
 const defaultDownloadBase = "https://pub-c67920f619f145ac98ef05889207899d.r2.dev/latest"
 
-func downloadBase() string {
+func downloadBase() (string, error) {
 	if b := os.Getenv("WCF_DOWNLOAD_BASE_URL"); b != "" {
-		return strings.TrimRight(b, "/")
+		return normalizeRemoteDownloadBase(b)
 	}
-	return defaultDownloadBase
+	return normalizeRemoteDownloadBase(defaultDownloadBase)
 }
 
 // fetchLatestManifest GETs {base}/version.json. It uses directTransport (Proxy: nil)
 // so the request is NOT routed through the client's own system proxy (HTTPS_PROXY
 // points at us) — the same reason enforce.go uses directTransport.
 func fetchLatestManifest(base string) (version, notes string, err error) {
-	client := &http.Client{Transport: directTransport, Timeout: 5 * time.Second}
-	resp, err := client.Get(strings.TrimRight(base, "/") + "/version.json")
+	base, err = normalizeRemoteDownloadBase(base)
+	if err != nil {
+		return "", "", err
+	}
+	client := remoteGatewayHTTPClient(5 * time.Second)
+	client.Transport = directTransport
+	resp, err := client.Get(base + "/version.json")
 	if err != nil {
 		return "", "", err
 	}
@@ -117,7 +122,7 @@ func updateCheckDisabled(cfg *Config) bool {
 	if os.Getenv("WCF_DISABLE_UPDATE_CHECK") != "" {
 		return true
 	}
-	return cfg.UpdateCheckDisabled
+	return cfg.UpdateChecksDisabled()
 }
 
 // CheckForUpdate performs one check. It never errors to the caller — failures and
@@ -127,7 +132,11 @@ func CheckForUpdate(cfg *Config) *UpdateInfo {
 	if updateCheckDisabled(cfg) || version == "dev" {
 		return info
 	}
-	base := downloadBase()
+	base, err := downloadBase()
+	if err != nil {
+		slog.Warn("update_check_invalid_download_base", "err", err)
+		return info
+	}
 	latest, notes, err := fetchLatestManifest(base)
 	if err != nil {
 		slog.Debug("update_check_failed", "err", err)

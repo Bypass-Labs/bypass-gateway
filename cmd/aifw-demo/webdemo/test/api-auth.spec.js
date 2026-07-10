@@ -1,0 +1,81 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+function memoryStorage(entries = {}) {
+  const values = new Map(Object.entries(entries));
+  return {
+    getItem: vi.fn(key => values.get(key) ?? null),
+    setItem: vi.fn((key, value) => values.set(key, String(value))),
+    removeItem: vi.fn(key => values.delete(key)),
+  };
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.stubGlobal('sessionStorage', memoryStorage());
+  vi.stubGlobal('crypto', { randomUUID: vi.fn(() => '00000000-0000-4000-8000-000000000001') });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+test('API calls attach the stored bearer token', async () => {
+  const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
+  const location = { pathname: '/app', search: '?tenant=acme', hash: '', replace: vi.fn() };
+  const fetchMock = vi.fn(async () => new Response('{}', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  }));
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('fetch', fetchMock);
+
+  const api = await import('../api.js');
+  await api.getAdminRoles();
+
+  const [, options] = fetchMock.mock.calls[0];
+  expect(options.headers.get('Authorization')).toBe('Bearer signed-token');
+});
+
+test('a 401 clears the stale session and redirects to login', async () => {
+  const storage = memoryStorage({
+    'wcf-auth-token': 'expired-token',
+    'wcf-auth-email': 'admin@example.com',
+  });
+  const location = { pathname: '/app', search: '?tenant=acme', hash: '#roles', replace: vi.fn() };
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('expired', { status: 401 })));
+
+  const api = await import('../api.js');
+  await expect(api.getAdminRoles()).rejects.toMatchObject({ status: 401 });
+
+  expect(storage.removeItem).toHaveBeenCalledWith('wcf-auth-token');
+  expect(storage.removeItem).toHaveBeenCalledWith('wcf-auth-email');
+  expect(location.replace).toHaveBeenCalledWith(
+    '/login?return_to=' + encodeURIComponent('/app?tenant=acme#roles'),
+  );
+});
+
+test('admin OPA and AI calls carry the authorized tenant', async () => {
+  const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
+  const location = { pathname: '/app', search: '?tenant=acme%2Fwest', hash: '', replace: vi.fn() };
+  const fetchMock = vi.fn(async () => new Response('{}', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  }));
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('fetch', fetchMock);
+
+  const api = await import('../api.js');
+  await api.getOPAPolicy();
+  await api.aiSuggest('Draft a policy');
+
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/admin/opa-policy?tenant_id=acme%2Fwest');
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/admin/ai-suggest?tenant_id=acme%2Fwest');
+});

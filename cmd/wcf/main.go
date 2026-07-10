@@ -16,22 +16,36 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
+
+	"github.com/aifw/aifw/internal/version"
 )
 
 func main() {
 	if len(os.Args) < 2 {
 		printUsage()
-		os.Exit(1)
+		os.Exit(2)
 	}
 
 	cmd := os.Args[1]
+	if len(os.Args) != 2 {
+		fmt.Fprintf(os.Stderr, "%s does not accept arguments\n", cmd)
+		os.Exit(2)
+	}
 	switch cmd {
+	case "help", "--help", "-h":
+		printUsage()
+	case "version", "--version":
+		fmt.Printf("wcf %s\n", version.Version)
 	case "install":
 		cmdInstall()
 	case "demo":
@@ -53,7 +67,7 @@ func main() {
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n", cmd)
 		printUsage()
-		os.Exit(1)
+		os.Exit(2)
 	}
 }
 
@@ -63,6 +77,8 @@ func printUsage() {
 Usage: wcf <command>
 
 Commands:
+  version     Print build version
+  help        Show this help
   install     Interactive setup + register system service + open browser
   demo        Start in demo mode (no config required)
   setup       Re-run interactive setup wizard
@@ -93,13 +109,14 @@ func cmdInstall() {
 	// Find the binary (look for aifw-demo next to ourselves first)
 	binaryPath, err := findBinary()
 	if err != nil {
-		fmt.Printf("⚠ Could not locate gateway binary: %v\n", err)
-		fmt.Println("  Install the binary to /usr/local/bin/aifw-demo and run `wcf start`.")
-		return
+		fatal("gateway binary not found: %v", err)
 	}
 
 	// Install service
 	svc := newServicer()
+	if _, err := stopServiceIfRunning(svc); err != nil {
+		fatal("inspect existing service: %v", err)
+	}
 	if err := svc.Install(binaryPath, cfg); err != nil {
 		fatal("install service: %v", err)
 	}
@@ -107,9 +124,10 @@ func cmdInstall() {
 
 	// Start service
 	if err := svc.Start(); err != nil {
-		fmt.Printf("⚠ Could not start service: %v\n", err)
-		fmt.Println("  Run `wcf start` manually.")
-		return
+		fatal("start service: %v", err)
+	}
+	if err := confirmServiceStarted(svc, cfg); err != nil {
+		fatal("service did not stay running: %v", err)
 	}
 	fmt.Println("✓ Service started")
 
@@ -122,7 +140,9 @@ func cmdInstall() {
 	}
 	url := addr + "/onboarding"
 	fmt.Printf("→ Opening browser: %s\n", url)
-	openBrowser(url)
+	if err := openBrowser(url); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: could not open the browser: %v\n", err)
+	}
 }
 
 func cmdDemo() {
@@ -131,8 +151,13 @@ func cmdDemo() {
 		fatal("gateway binary not found: %v\n  Install aifw-demo to /usr/local/bin/ and retry.", err)
 	}
 	addr := "127.0.0.1:8081"
+	configsDir, err := findConfigsDir(binary)
+	if err != nil {
+		fatal("demo configs not found: %v", err)
+	}
 	fmt.Printf("Starting demo on %s (Ctrl+C to stop)\n", addr)
-	cmd := exec.Command(binary, "--addr", addr)
+	cmd := exec.Command(binary, "--addr", addr, "--configs", configsDir)
+	cmd.Env = deterministicDemoEnv(os.Environ())
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
@@ -157,32 +182,80 @@ func cmdStart() {
 	svc := newServicer()
 	binary, err := findBinary()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: could not locate binary (%v); starting the existing unit if present\n", err)
-	}
-	if binary != "" {
-		if err := svc.Install(binary, cfg); err != nil {
-			fatal("install: %v", err)
+		fmt.Fprintf(os.Stderr, "warning: could not locate binary (%v); existing unit will not be updated\n", err)
+		_, statusErr := svc.Status()
+		switch {
+		case statusErr == nil:
+			if err := confirmServiceStarted(svc, cfg); err != nil {
+				fatal("existing service is not ready: %v", err)
+			}
+			fmt.Println("✓ Existing service is already running")
+			return
+		case !errors.Is(statusErr, errServiceInactive):
+			fatal("inspect existing service: %v", statusErr)
 		}
+		if err := svc.Start(); err != nil {
+			fatal("start existing service: %v", err)
+		}
+		if err := confirmServiceStarted(svc, cfg); err != nil {
+			fatal("existing service did not stay running: %v", err)
+		}
+		fmt.Println("✓ Existing service started")
+		return
+	}
+
+	wasRunning, err := stopServiceIfRunning(svc)
+	if err != nil {
+		fatal("inspect existing service: %v", err)
+	}
+	if err := svc.Install(binary, cfg); err != nil {
+		fatal("install: %v", err)
 	}
 	if err := svc.Start(); err != nil {
 		fatal("start: %v", err)
 	}
-	fmt.Println("✓ Service started")
+	if err := confirmServiceStarted(svc, cfg); err != nil {
+		fatal("service did not stay running: %v", err)
+	}
+	if wasRunning {
+		fmt.Println("✓ Service restarted with current configuration")
+	} else {
+		fmt.Println("✓ Service started")
+	}
 }
 
 func cmdStop() {
 	svc := newServicer()
-	if err := svc.Stop(); err != nil {
+	wasRunning, err := stopServiceIfRunning(svc)
+	if err != nil {
 		fatal("stop: %v", err)
 	}
-	fmt.Println("✓ Service stopped")
+	if wasRunning {
+		fmt.Println("✓ Service stopped")
+	} else {
+		fmt.Println("Service is already stopped")
+	}
 }
 
 func cmdRestart() {
+	mustHaveConfig()
+	cfg := mustLoadConfig()
 	svc := newServicer()
-	_ = svc.Stop()
+	binary, err := findBinary()
+	if err != nil {
+		fatal("gateway binary not found: %v", err)
+	}
+	if _, err := stopServiceIfRunning(svc); err != nil {
+		fatal("restart (stop): %v", err)
+	}
+	if err := svc.Install(binary, cfg); err != nil {
+		fatal("install updated service config: %v", err)
+	}
 	if err := svc.Start(); err != nil {
 		fatal("restart: %v", err)
+	}
+	if err := confirmServiceStarted(svc, cfg); err != nil {
+		fatal("service did not stay running: %v", err)
 	}
 	fmt.Println("✓ Service restarted")
 }
@@ -190,6 +263,10 @@ func cmdRestart() {
 func cmdStatus() {
 	svc := newServicer()
 	status, err := svc.Status()
+	if errors.Is(err, errServiceInactive) {
+		fmt.Println(status)
+		os.Exit(3)
+	}
 	if err != nil {
 		fatal("status: %v", err)
 	}
@@ -198,24 +275,29 @@ func cmdStatus() {
 
 func cmdLogs() {
 	svc := newServicer()
-	if err := svc.Logs(); err != nil && err.Error() != "exit status 130" {
-		fatal("logs: %v", err)
+	if err := svc.Logs(); err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 130 {
+			fatal("logs: %v", err)
+		}
 	}
 }
 
 func cmdUninstall() {
 	svc := newServicer()
 	if err := svc.Uninstall(); err != nil {
-		fmt.Printf("⚠ Uninstall: %v\n", err)
-	} else {
-		fmt.Println("✓ Service removed")
+		fatal("uninstall: %v", err)
 	}
+	fmt.Println("✓ Service removed")
 
 	fmt.Print("Remove config and data at ~/.wcf? [y/N] ")
 	var ans string
 	fmt.Scanln(&ans)
 	if strings.ToLower(strings.TrimSpace(ans)) == "y" {
-		home, _ := os.UserHomeDir()
+		home, err := os.UserHomeDir()
+		if err != nil {
+			fatal("cannot determine home directory: %v", err)
+		}
 		dir := filepath.Join(home, ".wcf")
 		if err := os.RemoveAll(dir); err != nil {
 			fmt.Printf("⚠ Remove %s: %v\n", dir, err)
@@ -242,13 +324,126 @@ func findBinary() (string, error) {
 	}
 
 	// 3. ~/.wcf/bin/aifw-demo
-	home, _ := os.UserHomeDir()
-	candidate := filepath.Join(home, ".wcf", "bin", "aifw-demo")
-	if _, err := os.Stat(candidate); err == nil {
-		return candidate, nil
+	if home, err := os.UserHomeDir(); err == nil {
+		candidate := filepath.Join(home, ".wcf", "bin", "aifw-demo")
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate, nil
+		}
 	}
 
 	return "", fmt.Errorf("aifw-demo not found in PATH or ~/.wcf/bin/ (OS: %s)", runtime.GOOS)
+}
+
+func findConfigsDir(binary string) (string, error) {
+	var roots []string
+	if cwd, err := os.Getwd(); err == nil {
+		roots = append(roots, cwd)
+	}
+	if binary != "" {
+		roots = append(roots, filepath.Dir(binary))
+	}
+	if self, err := os.Executable(); err == nil {
+		roots = append(roots, filepath.Dir(self))
+	}
+	seen := map[string]bool{}
+	for _, root := range roots {
+		for range 4 {
+			candidate := filepath.Join(root, "configs", "demo")
+			abs, _ := filepath.Abs(candidate)
+			if !seen[abs] {
+				seen[abs] = true
+				if info, err := os.Stat(filepath.Join(abs, "tenant.yaml")); err == nil && info.Mode().IsRegular() {
+					return abs, nil
+				}
+			}
+			parent := filepath.Dir(root)
+			if parent == root {
+				break
+			}
+			root = parent
+		}
+	}
+	return "", fmt.Errorf("configs/demo not found near the working directory or installed binaries")
+}
+
+func deterministicDemoEnv(env []string) []string {
+	out := make([]string, 0, len(env)+2)
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		blocked := strings.HasPrefix(key, "AIFW_DEMO_") ||
+			strings.HasPrefix(key, "AIFW_JUDGE_") ||
+			strings.HasPrefix(key, "DEMO_ADMIN_") ||
+			strings.HasPrefix(key, "FIREBASE_") ||
+			key == "AIFW_TRUSTED_PROXIES" || key == "WCF_DOWNLOAD_BASE_URL"
+		if !blocked {
+			out = append(out, entry)
+		}
+	}
+	return append(out, "AIFW_DEMO_SCRIPTED_ONLY=1", "AIFW_DEMO_IGNORE_ENV_FILE=1")
+}
+
+func confirmServiceStarted(svc servicer, cfg *wcfConfig) error {
+	return confirmServiceStartedWithin(svc, cfg, 10*time.Second, 200*time.Millisecond)
+}
+
+func confirmServiceStartedWithin(svc servicer, cfg *wcfConfig, timeout, pollInterval time.Duration) error {
+	client := &http.Client{
+		Timeout: 500 * time.Millisecond,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	healthURL := "http://" + cfg.ListenAddr + "/readyz"
+	deadline := time.Now().Add(timeout)
+	var lastStatusErr, lastHealthErr error
+	for {
+		_, statusErr := svc.Status()
+		if statusErr != nil && !errors.Is(statusErr, errServiceInactive) {
+			return fmt.Errorf("service status: %w", statusErr)
+		}
+		lastStatusErr = statusErr
+
+		resp, err := client.Get(healthURL)
+		if err == nil {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				lastHealthErr = nil
+			} else {
+				lastHealthErr = fmt.Errorf("health endpoint returned %s", resp.Status)
+			}
+		} else {
+			lastHealthErr = err
+		}
+		if statusErr == nil && lastHealthErr == nil {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			break
+		}
+		if pollInterval > 0 {
+			time.Sleep(pollInterval)
+		}
+	}
+	if lastStatusErr != nil {
+		return fmt.Errorf("service did not become active: %v (health %s: %v)", lastStatusErr, healthURL, lastHealthErr)
+	}
+	return fmt.Errorf("service is active but health check %s failed: %v", healthURL, lastHealthErr)
+}
+
+func stopServiceIfRunning(svc servicer) (bool, error) {
+	_, err := svc.Status()
+	switch {
+	case err == nil:
+		if err := svc.Stop(); err != nil {
+			return true, err
+		}
+		return true, nil
+	case errors.Is(err, errServiceInactive):
+		return false, nil
+	default:
+		return false, err
+	}
 }
 
 func mustLoadConfig() *wcfConfig {

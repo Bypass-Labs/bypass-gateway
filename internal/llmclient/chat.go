@@ -18,6 +18,7 @@ type ChatRequest struct {
 	Temperature    *float64        `json:"temperature,omitempty"`
 	Seed           *int64          `json:"seed,omitempty"`
 	ResponseFormat json.RawMessage `json:"response_format,omitempty"`
+	MaxTokens      int             `json:"max_tokens,omitempty"`
 }
 
 // Message is one chat message.

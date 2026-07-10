@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
@@ -99,6 +100,27 @@ func TestFetchLatestManifest(t *testing.T) {
 
 	if _, _, err := fetchLatestManifest(srv.URL + "/missing-base"); err == nil {
 		t.Fatal("non-200 should error")
+	}
+}
+
+func TestFetchLatestManifestRefusesRedirect(t *testing.T) {
+	var targetCalls atomic.Int64
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		targetCalls.Add(1)
+		_, _ = w.Write([]byte(`{"version":"9.9.9"}`))
+	}))
+	defer target.Close()
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", target.URL+"/version.json")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	}))
+	defer source.Close()
+
+	if _, _, err := fetchLatestManifest(source.URL); err == nil {
+		t.Fatal("redirecting manifest should fail")
+	}
+	if targetCalls.Load() != 0 {
+		t.Fatalf("redirect target calls = %d, want 0", targetCalls.Load())
 	}
 }
 

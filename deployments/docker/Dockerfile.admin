@@ -18,11 +18,9 @@
 #     -f deployments/docker/Dockerfile.admin .
 
 # ---------- Builder stage ----------------------------------------------------
-FROM golang:1.23-alpine AS build
+FROM golang:1.25-alpine@sha256:56961d79ea8129efddcc0b8643fd8a5416b4e6228cfd477e3fd61deb2672c587 AS build
 
 ARG VERSION=dev
-
-RUN apk add --no-cache git ca-certificates
 
 WORKDIR /src
 
@@ -38,10 +36,10 @@ RUN go build -trimpath \
       -o /out/aifw-admin ./cmd/aifw-admin
 
 # ---------- Runtime stage ----------------------------------------------------
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:b7bb25d9f7c31d2bdd1982feb4dafcaf137703c7075dbe2febb41c24212b946f
 
 LABEL org.opencontainers.image.title="aifw-admin" \
-      org.opencontainers.image.source="https://github.com/aifw/aifw"
+      org.opencontainers.image.source="https://github.com/drawrowfly/walter"
 
 COPY --from=build /out/aifw-admin /usr/local/bin/aifw-admin
 

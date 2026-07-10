@@ -18,14 +18,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const defaultTestDSN = "postgres://aifw:aifw@127.0.0.1:5432/aifw?sslmode=disable"
-
 func testDSN(t *testing.T) string {
 	t.Helper()
 	if v := os.Getenv("TEST_DATABASE_URL"); v != "" {
 		return v
 	}
-	return defaultTestDSN
+	t.Skip("TEST_DATABASE_URL is required for pgstore integration tests")
+	return ""
 }
 
 // freshSchema creates a unique per-test Postgres schema, points the

@@ -1,0 +1,32 @@
+package audit
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// ErrInvalidRecord identifies an audit record that cannot satisfy the durable
+// store's invariants. Rejecting it before batching prevents one malformed
+// record from blocking every later record in the writer queue.
+var ErrInvalidRecord = errors.New("invalid audit record")
+
+// ValidateRecord checks invariants shared by every durable audit store.
+func ValidateRecord(r *Record) error {
+	if r == nil {
+		return fmt.Errorf("%w: nil record", ErrInvalidRecord)
+	}
+	if strings.TrimSpace(r.ID) == "" {
+		return fmt.Errorf("%w: missing id", ErrInvalidRecord)
+	}
+	if strings.TrimSpace(r.Tenant) == "" {
+		return fmt.Errorf("%w: record %s has empty tenant", ErrInvalidRecord, r.ID)
+	}
+	if len(r.IdentityHMAC) != 32 {
+		return fmt.Errorf("%w: record %s identity_hmac must be 32 bytes", ErrInvalidRecord, r.ID)
+	}
+	if len(r.SourceIPHMAC) != 0 && len(r.SourceIPHMAC) != 32 {
+		return fmt.Errorf("%w: record %s source_ip_hmac must be empty or 32 bytes", ErrInvalidRecord, r.ID)
+	}
+	return nil
+}

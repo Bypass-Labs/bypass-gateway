@@ -39,6 +39,15 @@ func TestRoute_Index_ReturnsHTML(t *testing.T) {
 	}
 }
 
+func TestRoute_ReadinessFailsWithoutFirewall(t *testing.T) {
+	srv := newMinimalServer(t)
+	w := httptest.NewRecorder()
+	srv.handleReadyz(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+}
+
 func TestRoute_Onboarding_ReturnsHTML(t *testing.T) {
 	srv := newMinimalServer(t)
 	w := httptest.NewRecorder()
@@ -64,6 +73,19 @@ func TestRoute_App_ReturnsHTML(t *testing.T) {
 	ct := w.Header().Get("Content-Type")
 	if !strings.Contains(ct, "text/html") {
 		t.Fatalf("content-type=%q", ct)
+	}
+}
+
+func TestRoute_WorkspaceRedirect_PreservesQuery(t *testing.T) {
+	srv := newMinimalServer(t)
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/workspace?lens=ciso&lang=ru&embed=1", nil)
+	srv.handleWorkspaceRedirect(w, r)
+	if w.Code != http.StatusMovedPermanently {
+		t.Fatalf("status=%d, want %d", w.Code, http.StatusMovedPermanently)
+	}
+	if got, want := w.Header().Get("Location"), "/demo?lens=ciso&lang=ru&embed=1"; got != want {
+		t.Fatalf("location=%q, want %q", got, want)
 	}
 }
 
@@ -127,6 +149,33 @@ func TestRoute_ValidateToken_MissingKey(t *testing.T) {
 	}
 }
 
+func TestRoute_ScriptedOnlyRejectsProviderValidationWithoutNetworkCall(t *testing.T) {
+	requests := 0
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer mock.Close()
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "1")
+
+	srv := newMinimalServer(t)
+	srv.rt.scriptedOnly = true
+	body, _ := json.Marshal(map[string]string{
+		"provider": "custom",
+		"key":      "must-not-be-sent",
+		"base_url": mock.URL,
+	})
+	w := httptest.NewRecorder()
+	srv.handleValidateToken(w, httptest.NewRequest(http.MethodPost, "/api/validate-token", bytes.NewReader(body)))
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if requests != 0 {
+		t.Fatalf("scripted-only validation made %d network requests", requests)
+	}
+}
+
 func TestRoute_ValidateToken_UnknownProvider(t *testing.T) {
 	srv := newMinimalServer(t)
 	body, _ := json.Marshal(map[string]string{"provider": "xyz", "key": "abc"})
@@ -144,10 +193,11 @@ func TestRoute_ValidateToken_UnknownProvider(t *testing.T) {
 }
 
 func TestRoute_ValidateToken_OpenAI_Success(t *testing.T) {
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "1")
 	// Mock OpenAI /v1/models endpoint
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test-key" {
-			http.Error(w, "unauthorized", 401)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		w.WriteHeader(200)
@@ -174,8 +224,9 @@ func TestRoute_ValidateToken_OpenAI_Success(t *testing.T) {
 }
 
 func TestRoute_ValidateToken_Custom_Failure(t *testing.T) {
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "1")
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "bad key", 401)
+		http.Error(w, "bad key", http.StatusUnauthorized)
 	}))
 	defer mock.Close()
 
@@ -195,12 +246,33 @@ func TestRoute_ValidateToken_Custom_Failure(t *testing.T) {
 	}
 }
 
+func TestRoute_ValidateToken_CustomPrivateAddressBlockedByDefault(t *testing.T) {
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "")
+	srv := newMinimalServer(t)
+	body, _ := json.Marshal(map[string]string{
+		"provider": "custom",
+		"key":      "must-not-be-forwarded",
+		"base_url": "http://127.0.0.1:1/v1",
+	})
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/api/validate-token", bytes.NewReader(body))
+	srv.handleValidateToken(w, r)
+	var out map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out["valid"] != false || out["error"] != "base_url is not allowed" {
+		t.Fatalf("unexpected response: %v", out)
+	}
+}
+
 func TestRoute_UpstreamMode_OpenAI(t *testing.T) {
 	srv := newMinimalServer(t)
 	body, _ := json.Marshal(upstreamModePost{
-		Mode:   "openai",
-		APIKey: "sk-test",
-		Model:  "gpt-4o",
+		Mode:    "openai",
+		APIKey:  "sk-test",
+		BaseURL: "http://127.0.0.1:1/v1",
+		Model:   "gpt-4o",
 	})
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("POST", "/api/upstream-mode", bytes.NewReader(body))
@@ -219,6 +291,29 @@ func TestRoute_UpstreamMode_OpenAI(t *testing.T) {
 	}
 	if srv.rt.openaiUp.model != "gpt-4o" {
 		t.Fatalf("model=%q", srv.rt.openaiUp.model)
+	}
+	if srv.rt.openaiUp.baseURL != "https://api.openai.com/v1" {
+		t.Fatalf("OpenAI mode accepted caller base URL %q", srv.rt.openaiUp.baseURL)
+	}
+}
+
+func TestRoute_ScriptedOnlyRejectsRemoteUpstreamModes(t *testing.T) {
+	for _, mode := range []string{"live", "openai", "custom"} {
+		t.Run(mode, func(t *testing.T) {
+			srv := newMinimalServer(t)
+			srv.rt.scriptedOnly = true
+			body, _ := json.Marshal(upstreamModePost{
+				Mode: mode, APIKey: "must-not-be-stored", BaseURL: "https://example.com/v1",
+			})
+			w := httptest.NewRecorder()
+			srv.handleUpstreamMode(w, httptest.NewRequest(http.MethodPost, "/api/upstream-mode", bytes.NewReader(body)))
+			if w.Code != http.StatusConflict {
+				t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+			}
+			if srv.rt.Mode() != modeScripted || srv.rt.openaiUp != nil {
+				t.Fatalf("mode=%q upstream=%v", srv.rt.Mode(), srv.rt.openaiUp)
+			}
+		})
 	}
 }
 
@@ -246,6 +341,7 @@ func TestRoute_UpstreamMode_OpenAI_DefaultKey(t *testing.T) {
 
 func TestRoute_UpstreamMode_Custom_NoKey(t *testing.T) {
 	// Custom mode allows empty API key (unauthenticated endpoints)
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "1")
 	srv := newMinimalServer(t)
 	body, _ := json.Marshal(upstreamModePost{
 		Mode:    "custom",
@@ -262,5 +358,21 @@ func TestRoute_UpstreamMode_Custom_NoKey(t *testing.T) {
 	json.Unmarshal(w.Body.Bytes(), &dto)
 	if dto.Mode != "custom" {
 		t.Fatalf("mode=%q, want custom", dto.Mode)
+	}
+}
+
+func TestRoute_UpstreamMode_RejectsInvalidCustomBaseURL(t *testing.T) {
+	srv := newMinimalServer(t)
+	body, _ := json.Marshal(upstreamModePost{
+		Mode: "custom", BaseURL: "file:///etc/passwd", Model: "local",
+	})
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/api/upstream-mode", bytes.NewReader(body))
+	srv.handleUpstreamMode(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if srv.rt.Mode() != modeScripted {
+		t.Fatalf("invalid custom upstream changed mode to %q", srv.rt.Mode())
 	}
 }

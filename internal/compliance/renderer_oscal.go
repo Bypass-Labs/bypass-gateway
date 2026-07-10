@@ -2,6 +2,7 @@ package compliance
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -59,10 +60,14 @@ func RenderOSCAL(report *Report) ([]byte, error) {
 			if ctrl.Status == "satisfied" {
 				state = "satisfied"
 			}
+			evidenceCount := 0
+			for _, evidence := range ctrl.EvidenceItems {
+				evidenceCount += evidence.Count
+			}
 			findings = append(findings, oscalFinding{
 				UUID:        uuid.New().String(),
 				Title:       ctrl.Title,
-				Description: ctrl.Description,
+				Description: fmt.Sprintf("%s Evidence assessment: %s (%d predicate matches).", ctrl.Description, ctrl.Status, evidenceCount),
 				Target: oscalTarget{
 					Type:     "objective-id",
 					TargetID: ctrl.ID,

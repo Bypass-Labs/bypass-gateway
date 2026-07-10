@@ -1,13 +1,28 @@
 import { defineConfig } from '@playwright/test';
 
+const startServer = process.env.PLAYWRIGHT_START_SERVER === '1';
+const managedServerURL = 'http://127.0.0.1:48082';
+const baseURL = process.env.DEMO_URL || (startServer ? managedServerURL : 'http://127.0.0.1:48081');
+const goBinary = JSON.stringify(process.env.AIFW_GO_BINARY || 'go');
+
+if (startServer && new URL(baseURL).origin !== managedServerURL) {
+  throw new Error(`PLAYWRIGHT_START_SERVER requires DEMO_URL=${managedServerURL}`);
+}
+
 export default defineConfig({
   testDir: './cmd/aifw-demo/webdemo/test',
   testMatch: /.*\.spec\.ts/,
   use: {
-    baseURL: 'http://127.0.0.1:48081',
+    baseURL,
     viewport: { width: 1440, height: 900 },
   },
   expect: {
     toHaveScreenshot: { maxDiffPixels: 200 },
   },
+  webServer: startServer ? {
+    command: `AIFW_DEMO_IGNORE_ENV_FILE=1 AIFW_DEMO_SCRIPTED_ONLY=1 ${goBinary} run ./cmd/aifw-demo -addr 127.0.0.1:48082 -configs configs/demo`,
+    url: `${baseURL}/readyz`,
+    timeout: 120_000,
+    reuseExistingServer: false,
+  } : undefined,
 });

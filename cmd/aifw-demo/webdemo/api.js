@@ -5,6 +5,18 @@
 const _qTenant = new URLSearchParams(window.location.search).get('tenant');
 if (_qTenant) try { localStorage.setItem('wcf-tenant', _qTenant); } catch(_) {}
 export const TENANT = _qTenant || (() => { try { return localStorage.getItem('wcf-tenant'); } catch(_) { return null; } })() || 'meridian';
+const DEMO_SESSION_ID = (() => {
+  try {
+    let value = sessionStorage.getItem('wcf-demo-session');
+    if (!value) {
+      value = crypto.randomUUID();
+      sessionStorage.setItem('wcf-demo-session', value);
+    }
+    return value;
+  } catch (_) {
+    return crypto.randomUUID();
+  }
+})();
 
 function daysAgo(n) {
   const d = new Date();
@@ -12,8 +24,34 @@ function daysAgo(n) {
   return d.toISOString();
 }
 
+function storedBearer() {
+  try { return localStorage.getItem('wcf-auth-token') || ''; } catch (_) { return ''; }
+}
+
+function apiHeaders(extra = {}, json = true) {
+  const headers = new Headers(extra);
+  if (json && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const token = storedBearer();
+  if (token && !headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + token);
+  return headers;
+}
+
+function handleUnauthorized() {
+  try {
+    localStorage.removeItem('wcf-auth-token');
+    localStorage.removeItem('wcf-auth-email');
+    localStorage.removeItem('wcf-auth-source');
+  } catch (_) {}
+  if (location.pathname !== '/login') {
+    const returnTo = location.pathname + location.search + location.hash;
+    location.replace('/login?return_to=' + encodeURIComponent(returnTo));
+  }
+}
+
 async function apiFetch(path, opts = {}) {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const headers = apiHeaders(opts.headers || {}, opts.body !== undefined);
+  const res = await fetch(path, { ...opts, headers });
+  if (res.status === 401) handleUnauthorized();
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw Object.assign(new Error(text || res.statusText), { status: res.status });
@@ -39,7 +77,7 @@ export async function getDashboardStats({ from, to } = {}) {
   return res.json();
 }
 
-export async function getDashboardDecisions({ from, to, verdict, role, page = 1, size = 50 } = {}) {
+export async function getDashboardDecisions({ from, to, verdict, role, search, page = 1, size = 50 } = {}) {
   const f = from || daysAgo(30);
   const t = to   || new Date().toISOString();
   const params = new URLSearchParams({
@@ -50,12 +88,68 @@ export async function getDashboardDecisions({ from, to, verdict, role, page = 1,
   });
   if (verdict) params.set('verdict', verdict);
   if (role)    params.set('role', role);
+  if (search)  params.set('search', search);
   const res = await apiFetch(`/api/dashboard/decisions?${params}`);
   return res.json();
 }
 
 export function openDashboardFeed() {
-  return new EventSource(`/api/dashboard/feed?tenant=${TENANT}`);
+  let closed = false;
+  let controller = null;
+  let retryTimer = null;
+  const stream = {
+    onopen: null,
+    onerror: null,
+    onmessage: null,
+    close() {
+      closed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      if (controller) controller.abort();
+    },
+  };
+
+  const connect = async () => {
+    controller = new AbortController();
+    try {
+      const res = await fetch(`/api/dashboard/feed?tenant=${encodeURIComponent(TENANT)}`, {
+        headers: apiHeaders({ Accept: 'text/event-stream' }, false),
+        signal: controller.signal,
+      });
+      if (res.status === 401) {
+        closed = true;
+        handleUnauthorized();
+        return;
+      }
+      if (!res.ok || !res.body) throw new Error('feed returned HTTP ' + res.status);
+      if (stream.onopen) stream.onopen();
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = '';
+      while (!closed) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        pending += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+        let boundary;
+        while ((boundary = pending.indexOf('\n\n')) >= 0) {
+          const event = pending.slice(0, boundary);
+          pending = pending.slice(boundary + 2);
+          const data = event.split('\n')
+            .filter(line => line.startsWith('data:'))
+            .map(line => line.slice(5).trimStart())
+            .join('\n');
+          if (data && stream.onmessage) stream.onmessage({ data });
+        }
+      }
+      if (!closed) throw new Error('feed disconnected');
+    } catch (err) {
+      if (closed || err?.name === 'AbortError') return;
+      if (stream.onerror) stream.onerror(err);
+      retryTimer = setTimeout(connect, 1500);
+    }
+  };
+  connect();
+  return stream;
 }
 
 export async function getDashboardCompliance(framework) {
@@ -83,9 +177,9 @@ export async function downloadReport(id) {
   return res.blob();
 }
 
-// ── Distill & deploy ─────────────────────────────────────────────────────────
+// ── Role-level audit evidence ────────────────────────────────────────────────
 
-export async function getDashboardPersonas({ from, to } = {}) {
+export async function getDashboardRoleEvidence({ from, to } = {}) {
   const f = from || daysAgo(30);
   const t = to   || new Date().toISOString();
   const res = await apiFetch(
@@ -94,7 +188,7 @@ export async function getDashboardPersonas({ from, to } = {}) {
   return res.json();
 }
 
-export async function exportTrainingData({ role, from, to } = {}) {
+export async function exportAuditMetadata({ role, from, to } = {}) {
   const body = { tenant: TENANT };
   if (role) body.role = role;
   if (from) body.from = from;
@@ -104,19 +198,6 @@ export async function exportTrainingData({ role, from, to } = {}) {
     body: JSON.stringify(body),
   });
   return res.blob();
-}
-
-export async function startDistill({ role, samples, baseModel } = {}) {
-  const res = await apiFetch('/api/dashboard/distill', {
-    method: 'POST',
-    body: JSON.stringify({ role, samples, base_model: baseModel }),
-  });
-  return res.json();
-}
-
-export async function getDistillRuns() {
-  const res = await apiFetch('/api/dashboard/distill');
-  return res.json();
 }
 
 // ── Demo employees & scenarios ───────────────────────────────────────────────
@@ -139,13 +220,16 @@ export async function getRole(id) {
 export async function runScenario({ employeeSlug, prompt, lang = 'en' }) {
   const res = await apiFetch('/api/run', {
     method: 'POST',
-    body: JSON.stringify({ employee_slug: employeeSlug, prompt, lang }),
+    body: JSON.stringify({ employee_slug: employeeSlug, prompt, lang, session_id: DEMO_SESSION_ID }),
   });
   return res.json();
 }
 
 export async function resetDemo() {
-  const res = await apiFetch('/api/reset', { method: 'POST', body: '{}' });
+  const res = await apiFetch('/api/reset', {
+    method: 'POST',
+    body: JSON.stringify({ session_id: DEMO_SESSION_ID }),
+  });
   return res.json();
 }
 
@@ -223,13 +307,13 @@ export async function getManagedRules() {
 }
 
 export async function getOPAPolicy() {
-  const res = await apiFetch('/api/admin/opa-policy');
+  const res = await apiFetch('/api/admin/opa-policy?tenant_id=' + encodeURIComponent(TENANT));
   return res.json();
 }
 
 export async function aiSuggest(prompt) {
   // Backend expects {message, lang}, not {prompt}
-  const res = await apiFetch('/api/admin/ai-suggest', {
+  const res = await apiFetch('/api/admin/ai-suggest?tenant_id=' + encodeURIComponent(TENANT), {
     method: 'POST',
     body: JSON.stringify({ message: prompt, lang: 'en' }),
   });

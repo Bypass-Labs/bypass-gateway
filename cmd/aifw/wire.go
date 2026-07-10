@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/aifw/aifw/internal/audit"
@@ -31,12 +32,29 @@ import (
 // buildServer wires every dependency. The cleanup func tears down resources
 // in reverse construction order.
 func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*proxy.Server, func(), error) {
+	devMode := os.Getenv("AIFW_DEV") == "1"
+	var cleanupOnce sync.Once
+	var cleanups []func()
+	cleanup := func() {
+		cleanupOnce.Do(func() {
+			for i := len(cleanups) - 1; i >= 0; i-- {
+				cleanups[i]()
+			}
+		})
+	}
+	constructed := false
+	defer func() {
+		if !constructed {
+			cleanup()
+		}
+	}()
+
 	var (
 		tenantStore tenant.Store
 		tenants     []*tenant.Tenant
-		pgExtra     func()
 		pgProbe     func(context.Context) error
 		auditWriter *audit.Writer
+		auditSalt   proxy.AuditSaltProvider
 		auditFeed   *dashboard.Feed
 		dashHandler *dashboard.Handler
 		gdprHandler *dashboard.GDPRHandler
@@ -56,76 +74,73 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 			ClientCert:          cfg.Database.PostgresClientCert,
 			ClientKey:           cfg.Database.PostgresClientKey,
 			Logger:              logger.With("component", "pgstore"),
-			DevMode:             os.Getenv("AIFW_DEV") == "1",
+			DevMode:             devMode,
 		}
 		pg, err := pgstore.Open(ctx, pgOpts)
 		if err != nil {
 			return nil, nil, fmt.Errorf("pgstore: %w", err)
 		}
+		cleanups = append(cleanups, func() { _ = pg.Close() })
 		if cfg.Database.AutoMigrate {
 			if err := migrate.Up(ctx, pg.DB(), logger); err != nil {
-				pg.Close()
 				return nil, nil, fmt.Errorf("migrate: %w", err)
 			}
 		}
 		if err := migrate.AssertNotNewerThanBinary(ctx, pg.DB()); err != nil {
-			pg.Close()
 			return nil, nil, err
 		}
 		state, err := pg.SeedState(ctx)
 		if err != nil {
-			pg.Close()
 			return nil, nil, err
 		}
 		if !state.Seeded {
 			if err := seed.FromDir(ctx, pg, cfg.TenantsDir, cfg.RolesPath, cfg.CatalogPath); err != nil {
-				pg.Close()
 				return nil, nil, fmt.Errorf("seed: %w", err)
 			}
 		}
 		cache, err := pgstore.NewCache(ctx, pg, cfg.Database.SnapshotRefresh, logger.With("component", "pgcache"))
 		if err != nil {
-			pg.Close()
 			return nil, nil, fmt.Errorf("cache: %w", err)
 		}
+		cleanups = append(cleanups, cache.Stop)
 		cache.Start()
 		tenantStore = cache.AsTenantStore()
 		ts, err := tenantStore.List(ctx)
 		if err != nil {
-			pg.Close()
 			return nil, nil, err
 		}
 		tenants = ts
 		pgProbe = cache.Probe
-		pgExtra = func() {
-			cache.Stop()
-			pg.Close()
-		}
 
 		// Audit writer + dashboard (only when database is available).
 		if cfg.Audit.Enabled != nil && *cfg.Audit.Enabled {
+			auditSalt = pg
 			auditStore := audit.NewPGAuditStore(pg.Pool())
+			auditFeed = dashboard.NewFeed()
 			auditWriter = audit.NewWriter(auditStore, audit.WriterConfig{
 				FlushInterval: cfg.Audit.FlushInterval,
 				FlushSize:     cfg.Audit.FlushSize,
 				BufferSize:    cfg.Audit.BufferSize,
 				Logger:        logger.With("component", "audit"),
+				OnPersist:     auditFeed.Notify,
 			})
 			for _, t := range ts {
 				if err := auditWriter.RecoverChainHead(ctx, t.ID); err != nil {
-					logger.Warn("audit: recover chain head", "tenant", t.ID, "err", err)
+					return nil, nil, fmt.Errorf("audit: recover chain head for tenant %s: %w", t.ID, err)
 				}
 			}
 			auditWriter.Start()
+			cleanups = append(cleanups, func() {
+				if err := auditWriter.Stop(); err != nil {
+					logger.Error("audit writer shutdown", "err", err)
+				}
+			})
 
 			mappings, err := compliance.LoadEmbeddedMappings()
 			if err != nil {
-				auditWriter.Stop()
-				pg.Close()
 				return nil, nil, fmt.Errorf("compliance mappings: %w", err)
 			}
 			reporter := compliance.NewReporter(auditStore, mappings)
-			auditFeed = dashboard.NewFeed()
 			dashHandler = dashboard.NewHandler(auditStore, reporter, auditFeed, logger.With("component", "dashboard"))
 			gdprHandler = dashboard.NewGDPRHandler(pg.Pool(), logger.With("component", "gdpr"))
 		}
@@ -164,6 +179,7 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 	store := sharedstore.NewMemoryStore(sharedstore.MemoryOptions{
 		Logger: logger.With("component", "sharedstore"),
 	})
+	cleanups = append(cleanups, func() { _ = store.Close() })
 
 	salt := make([]byte, 32)
 	if _, err := rand.Read(salt); err != nil {
@@ -174,13 +190,13 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 	// and an API key resolves; otherwise the detector's nil-safe
 	// fallback path runs (Slice-3 byte-compat).
 	var detJudge detection.Judge
-	var judgeClient *llmclient.Client
-	var judgeImpl *judge.Judge
 	if cfg.Judge.Enabled && cfg.Judge.APIKey != "" {
 		jlc, err := llmclient.New(llmclient.Options{
 			BaseURL:               cfg.Judge.BaseURL,
 			APIKey:                cfg.Judge.APIKey,
 			AllowedHosts:          cfg.Judge.AllowedHosts,
+			AllowPrivateIPs:       devMode,
+			AllowInsecureHTTP:     devMode,
 			TLSHandshakeTimeout:   200 * time.Millisecond,
 			ResponseHeaderTimeout: 200 * time.Millisecond,
 			Logger:                logger.With("component", "llmclient", "role", "judge"),
@@ -188,6 +204,7 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		if err != nil {
 			return nil, nil, fmt.Errorf("judge llmclient: %w", err)
 		}
+		cleanups = append(cleanups, func() { _ = jlc.Close() })
 		jj, err := judge.New(judge.Config{
 			Client:           jlc,
 			Model:            cfg.Judge.Model,
@@ -201,11 +218,9 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 			Logger:           logger.With("component", "judge"),
 		})
 		if err != nil {
-			_ = jlc.Close()
 			return nil, nil, fmt.Errorf("judge new: %w", err)
 		}
-		judgeClient = jlc
-		judgeImpl = jj
+		cleanups = append(cleanups, func() { _ = jj.Close() })
 		detJudge = judgeAdapter{j: jj}
 	}
 
@@ -216,9 +231,6 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		Logger:         logger.With("component", "detection"),
 	})
 	if err != nil {
-		if judgeClient != nil {
-			_ = judgeClient.Close()
-		}
 		return nil, nil, fmt.Errorf("detection: %w", err)
 	}
 	san := detection.NewSanitizer(det)
@@ -235,8 +247,11 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 	headerRes := identity.NewHeaderResolver(tenantStore)
 	resolver := identity.NewMultiResolver(jwtRes, apiKeyRes, headerRes)
 
+	if cfg.AllowPrivateUpstream && !devMode {
+		return nil, nil, fmt.Errorf("allow_private_upstream requires AIFW_DEV=1")
+	}
 	if cfg.AllowPrivateUpstream {
-		logger.Warn("SECURITY WARNING: allow_private_upstream is enabled — SSRF protection for upstream connections is disabled; do not use in production")
+		logger.Warn("development mode: private upstream connections enabled")
 	}
 	upstreams := map[string]*llmclient.Client{}
 	for tid, u := range cfg.Upstreams {
@@ -244,16 +259,18 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 			continue
 		}
 		c, err := llmclient.New(llmclient.Options{
-			BaseURL:         u.URL,
-			APIKey:          u.APIKey,
-			AllowedHosts:    cfg.UpstreamAllowedHosts,
-			AllowPrivateIPs: cfg.AllowPrivateUpstream,
-			Logger:          logger.With("component", "llmclient", "tenant", tid),
+			BaseURL:           u.URL,
+			APIKey:            u.APIKey,
+			AllowedHosts:      cfg.UpstreamAllowedHosts,
+			AllowPrivateIPs:   cfg.AllowPrivateUpstream,
+			AllowInsecureHTTP: devMode,
+			Logger:            logger.With("component", "llmclient", "tenant", tid),
 		})
 		if err != nil {
 			return nil, nil, fmt.Errorf("llmclient %s: %w", tid, err)
 		}
 		upstreams[tid] = c
+		cleanups = append(cleanups, func() { _ = c.Close() })
 	}
 
 	issuers := map[string]*scopetoken.Issuer{}
@@ -320,46 +337,29 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 	}
 
 	srv, err := proxy.NewServer(proxy.ServerConfig{
-		ListenAddr:    cfg.ListenAddr,
-		Catalog:       cat,
-		Tenants:       tenantStore,
-		Resolver:      resolver,
-		Policy:        pe,
-		Detector:      det,
-		Sanitizer:     san,
-		Upstreams:     upstreams,
-		Issuers:       issuers,
-		Keyrings:      keyrings,
-		Store:         store,
-		ShutdownGrace: cfg.ShutdownGrace,
-		Logger:        logger.With("component", "proxy"),
-		RateLimit:     proxy.RateLimitConfig{HMACSalt: rlSalt},
-		AuditWriter:   auditWriter,
-		AuditFeed:     auditFeed,
-		ExtraRoutes:   extraRoutes,
-		PostgresProbe: pgProbe,
+		ListenAddr:        cfg.ListenAddr,
+		Catalog:           cat,
+		Tenants:           tenantStore,
+		Resolver:          resolver,
+		Policy:            pe,
+		Detector:          det,
+		Sanitizer:         san,
+		Upstreams:         upstreams,
+		Issuers:           issuers,
+		Keyrings:          keyrings,
+		Store:             store,
+		ShutdownGrace:     cfg.ShutdownGrace,
+		Logger:            logger.With("component", "proxy"),
+		RateLimit:         proxy.RateLimitConfig{HMACSalt: rlSalt},
+		AuditWriter:       auditWriter,
+		AuditSaltProvider: auditSalt,
+		ExtraRoutes:       extraRoutes,
+		PostgresProbe:     pgProbe,
 	})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	cleanup := func() {
-		if auditWriter != nil {
-			auditWriter.Stop()
-		}
-		for _, c := range upstreams {
-			_ = c.Close()
-		}
-		if judgeImpl != nil {
-			_ = judgeImpl.Close()
-		}
-		if judgeClient != nil {
-			_ = judgeClient.Close()
-		}
-		_ = store.Close()
-		if pgExtra != nil {
-			pgExtra()
-		}
-	}
+	constructed = true
 	return srv, cleanup, nil
 }

@@ -1117,7 +1117,7 @@ async function doSelfServeLogin() {
       pollTimer = setInterval(fetchStatus, 2000);
       setTimeout(function() { clearInterval(pollTimer); pollTimer = setInterval(fetchStatus, 5000); }, 60000);
     } else {
-      msg.innerHTML = '<div class="msg err">' + (data.error || 'Login failed') + '</div>';
+      msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Login failed') + '</div>';
     }
   } catch(e) {
     msg.innerHTML = '<div class="msg err">Network error</div>';
@@ -1143,7 +1143,7 @@ async function doEnroll() {
       msg.innerHTML = '<div class="msg ok">Connected! Refreshing...</div>';
       setTimeout(fetchStatus, 500);
     } else {
-      msg.innerHTML = '<div class="msg err">' + (data.error || 'Enrollment failed') + '</div>';
+      msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Enrollment failed') + '</div>';
     }
   } catch(e) {
     msg.innerHTML = '<div class="msg err">Network error</div>';
@@ -1164,7 +1164,7 @@ async function doOrgLogin() {
       pollTimer = setInterval(fetchStatus, 2000);
       setTimeout(function() { clearInterval(pollTimer); pollTimer = setInterval(fetchStatus, 5000); }, 60000);
     } else {
-      msg.innerHTML = '<div class="msg err">' + (data.error || 'Login failed') + '</div>';
+      msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Login failed') + '</div>';
     }
   } catch(e) {
     msg.innerHTML = '<div class="msg err">Network error</div>';
@@ -1214,7 +1214,7 @@ async function doConnectGateway() {
       msg.innerHTML = '<div class="msg ok">Connected! AI traffic will route through the gateway.</div>';
       setTimeout(fetchStatus, 500);
     } else {
-      msg.innerHTML = '<div class="msg err">' + (data.error || 'Failed') + '</div>';
+      msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Failed') + '</div>';
     }
   } catch(e) {
     msg.innerHTML = '<div class="msg err">Network error</div>';
@@ -1243,7 +1243,7 @@ async function doOrgEnroll() {
     msg.innerHTML = '<div class="msg ok">Connected! Reloading...</div>';
     setTimeout(function(){ location.reload(); }, 1000);
   } catch(e) {
-    msg.innerHTML = '<div class="msg err">' + e.message + '</div>';
+    msg.innerHTML = '<div class="msg err">' + esc(e.message || 'Enrollment failed') + '</div>';
     btn.disabled = false; btn.textContent = 'Connect';
   }
 }

@@ -66,6 +66,7 @@ func (s *Server) publicHandler() http.Handler {
 		s.cfg.ExtraRoutes(mux)
 	}
 	return chainMiddleware(mux,
+		securityHeadersMiddleware,
 		identity.StripUntrustedHeaders,
 		recoveryMiddleware,
 		smugglingGuardMiddleware,

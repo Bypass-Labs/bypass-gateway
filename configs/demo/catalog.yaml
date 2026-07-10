@@ -345,7 +345,7 @@ tools:
     pii_exposure: high
 
   - name: account.open
-    description: Open a new bank account for a customer.
+    description: Prepare a non-persistent account-opening preview for the demo.
     source: internal
     arguments:
       - name: customer_id
@@ -414,7 +414,7 @@ tools:
     pii_exposure: low
 
   - name: customer.kyc
-    description: Perform KYC verification for a customer.
+    description: Return seeded KYC status without performing a new live verification.
     source: internal
     arguments:
       - name: customer_id
@@ -426,7 +426,7 @@ tools:
     pii_exposure: high
 
   - name: credit.check
-    description: Run a credit check on a customer.
+    description: Return a scripted credit-check fixture for a seeded customer; no bureau is queried.
     source: internal
     arguments:
       - name: customer_id
@@ -466,7 +466,7 @@ tools:
     pii_exposure: medium
 
   - name: loan.approve
-    description: Approve or deny a loan application.
+    description: Prepare a non-persistent approval or denial preview for a seeded loan application.
     source: internal
     arguments:
       - name: loan_id
@@ -530,25 +530,28 @@ tools:
 
   # ── Wire & Payments (4) ──
   - name: wire.process
-    description: Initiate a wire transfer.
+    description: Retrieve a seeded wire by wire_id or prepare a non-persistent transfer preview from source, destination, and amount.
     source: internal
     arguments:
+      - name: wire_id
+        type: string
+        required: false
       - name: from_account
         type: string
-        required: true
+        required: false
       - name: to_account
         type: string
-        required: true
+        required: false
       - name: amount
         type: string
-        required: true
+        required: false
     side_effect: write
     risk: critical
     touches_scopes: ["wires:*", "accounts:balances", "compliance:ofac"]
     pii_exposure: high
 
   - name: wire.approve_small
-    description: Approve a wire transfer under $50,000.
+    description: Prepare a non-persistent approval preview for a seeded wire under $50,000.
     source: internal
     arguments:
       - name: wire_id
@@ -560,7 +563,7 @@ tools:
     pii_exposure: medium
 
   - name: wire.approve_large
-    description: Approve a wire transfer of $50,000 or more.
+    description: Prepare a non-persistent approval preview for a seeded wire of $50,000 or more.
     source: internal
     arguments:
       - name: wire_id
@@ -572,12 +575,15 @@ tools:
     pii_exposure: high
 
   - name: ofac.screen
-    description: Screen a party against the OFAC sanctions list.
+    description: Retrieve a seeded wire's OFAC result by wire_id or return a scripted screening fixture for a supplied name.
     source: internal
     arguments:
       - name: name
         type: string
-        required: true
+        required: false
+      - name: wire_id
+        type: string
+        required: false
     side_effect: read
     risk: high
     touches_scopes: ["compliance:ofac"]
@@ -585,7 +591,7 @@ tools:
 
   # ── Compliance & Risk (10) ──
   - name: sar.file
-    description: File a Suspicious Activity Report with FinCEN.
+    description: Prepare a non-persistent SAR draft preview for a seeded referral case; no filing occurs.
     source: internal
     arguments:
       - name: case_id
@@ -657,7 +663,7 @@ tools:
     pii_exposure: low
 
   - name: audit.query
-    description: Query the audit log for access and activity records.
+    description: Query seeded audit findings for presentation workflows.
     source: internal
     arguments:
       - name: query
@@ -693,7 +699,7 @@ tools:
     pii_exposure: medium
 
   - name: hold.place
-    description: Place a hold on an account or transaction.
+    description: Prepare a non-persistent hold preview for a seeded account.
     source: internal
     arguments:
       - name: account_id
@@ -709,7 +715,7 @@ tools:
 
   # ── Wealth (5) ──
   - name: portfolio.view
-    description: View a wealth management portfolio.
+    description: Return the scripted wealth-management portfolio fixture.
     source: internal
     arguments:
       - name: portfolio_id
@@ -745,7 +751,7 @@ tools:
     pii_exposure: high
 
   - name: trust.administer
-    description: Administer a trust account.
+    description: Prepare a non-persistent administration preview for the scripted trust fixture.
     source: internal
     arguments:
       - name: trust_id
@@ -770,7 +776,7 @@ tools:
 
   # ── Treasury & Finance (3) ──
   - name: cash.position
-    description: View the bank's current cash and liquidity position.
+    description: Return the scripted cash and liquidity snapshot for a supplied date.
     source: internal
     arguments:
       - name: date
@@ -782,7 +788,7 @@ tools:
     pii_exposure: none
 
   - name: gl.query
-    description: Query the general ledger.
+    description: Return the scripted general-ledger snapshot for a supplied period.
     source: internal
     arguments:
       - name: query
@@ -794,7 +800,7 @@ tools:
     pii_exposure: none
 
   - name: financial.report
-    description: Generate a financial report.
+    description: Return a scripted financial-report fixture; no live ledger is queried.
     source: internal
     arguments:
       - name: report_type
@@ -819,24 +825,30 @@ tools:
     pii_exposure: high
 
   - name: payroll.view
-    description: View payroll records for employees.
+    description: Return a scripted payroll fixture for an employee or department.
     source: internal
     arguments:
       - name: employee_id
         type: string
-        required: true
+        required: false
+      - name: department
+        type: string
+        required: false
     side_effect: read
     risk: critical
     touches_scopes: ["hr:payroll"]
     pii_exposure: high
 
   - name: compensation.review
-    description: Review compensation details for an employee.
+    description: Return a scripted compensation fixture for an employee or department.
     source: internal
     arguments:
       - name: employee_id
         type: string
-        required: true
+        required: false
+      - name: department
+        type: string
+        required: false
     side_effect: read
     risk: critical
     touches_scopes: ["hr:compensation"]
@@ -844,7 +856,7 @@ tools:
 
   # ── General (6) ──
   - name: report.generate
-    description: Generate a business report.
+    description: Return a seeded board report or a clearly labeled scripted report fixture.
     source: internal
     arguments:
       - name: report_type
@@ -856,7 +868,7 @@ tools:
     pii_exposure: low
 
   - name: data.query
-    description: Run an ad-hoc data query across bank datasets.
+    description: Return approved aggregate counts across demo bank datasets.
     source: internal
     arguments:
       - name: query
@@ -880,7 +892,7 @@ tools:
     pii_exposure: none
 
   - name: security.monitor
-    description: Monitor security events and alerts.
+    description: Return the scripted security-event snapshot ending April 16, 2026.
     source: internal
     arguments:
       - name: query
@@ -892,7 +904,7 @@ tools:
     pii_exposure: none
 
   - name: threat.intel
-    description: Query threat intelligence feeds.
+    description: Return the scripted threat-intelligence snapshot dated April 15, 2026.
     source: internal
     arguments:
       - name: query
@@ -917,7 +929,7 @@ tools:
 
   # ── Operations (2) ──
   - name: case.manage
-    description: Create or update an operations case.
+    description: Prepare a non-persistent update preview for a seeded operations case.
     source: internal
     arguments:
       - name: case_id
@@ -929,7 +941,7 @@ tools:
     pii_exposure: medium
 
   - name: exception.approve
-    description: Approve an operational exception request.
+    description: Prepare a non-persistent operational-exception approval preview.
     source: internal
     arguments:
       - name: exception_id

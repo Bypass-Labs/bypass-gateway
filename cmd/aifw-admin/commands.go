@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -26,15 +27,17 @@ func runMigrate(ctx context.Context, logger *slog.Logger, gf globalFlags, args [
 		fmt.Fprintln(os.Stderr, "usage: aifw-admin migrate up|down|status|verify")
 		return 2
 	}
-	pg, err := openStore(ctx, gf, logger)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer pg.Close()
-
 	switch args[0] {
 	case "up":
+		if len(args) != 1 {
+			return unexpectedArgs("migrate up", args[1:])
+		}
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer pg.Close()
 		if err := migrate.Up(ctx, pg.DB(), logger); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
@@ -45,11 +48,29 @@ func runMigrate(ctx context.Context, logger *slog.Logger, gf globalFlags, args [
 		}
 		fmt.Println("migrations applied")
 	case "status":
+		if len(args) != 1 {
+			return unexpectedArgs("migrate status", args[1:])
+		}
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer pg.Close()
 		if err := migrate.Status(ctx, pg.DB()); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 	case "verify":
+		if len(args) != 1 {
+			return unexpectedArgs("migrate verify", args[1:])
+		}
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer pg.Close()
 		if err := migrate.Verify(ctx, pg.DB()); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 3
@@ -64,10 +85,23 @@ func runMigrate(ctx context.Context, logger *slog.Logger, gf globalFlags, args [
 		if err := fs.Parse(args[1:]); err != nil {
 			return 2
 		}
+		if fs.NArg() != 0 {
+			return unexpectedArgs("migrate down", fs.Args())
+		}
+		if !hasFlag(args[1:], "to") || to < 0 {
+			fmt.Fprintln(os.Stderr, "migrate down requires an explicit non-negative --to version")
+			return 2
+		}
 		if *confirm != "DOWN" || !*yes {
 			fmt.Fprintln(os.Stderr, "refusing destructive migrate down without --confirm=DOWN --yes")
 			return 2
 		}
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer pg.Close()
 		if err := migrate.Down(ctx, pg.DB(), to); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
@@ -90,6 +124,12 @@ func runSeed(ctx context.Context, logger *slog.Logger, gf globalFlags, args []st
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if fs.NArg() != 0 {
+		return unexpectedArgs("seed", fs.Args())
+	}
+	*tenantsDir = strings.TrimSpace(*tenantsDir)
+	*rolesPath = strings.TrimSpace(*rolesPath)
+	*catalogPath = strings.TrimSpace(*catalogPath)
 	if *tenantsDir == "" {
 		fmt.Fprintln(os.Stderr, "usage: aifw-admin seed --tenants-dir D [--roles R] [--catalog C]")
 		return 2
@@ -115,14 +155,17 @@ func runTenant(ctx context.Context, logger *slog.Logger, gf globalFlags, args []
 		fmt.Fprintln(os.Stderr, "usage: aifw-admin tenant list|get ID")
 		return 2
 	}
-	pg, err := openStore(ctx, gf, logger)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer pg.Close()
 	switch args[0] {
 	case "list":
+		if len(args) != 1 {
+			return unexpectedArgs("tenant list", args[1:])
+		}
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer pg.Close()
 		ts, err := pg.ListTenants(ctx)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -132,11 +175,17 @@ func runTenant(ctx context.Context, logger *slog.Logger, gf globalFlags, args []
 			fmt.Println(t.ID)
 		}
 	case "get":
-		if len(args) < 2 {
+		if len(args) != 2 || strings.TrimSpace(args[1]) == "" {
 			fmt.Fprintln(os.Stderr, "tenant get <id>")
 			return 2
 		}
-		t, err := pg.GetTenant(ctx, args[1])
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer pg.Close()
+		t, err := pg.GetTenant(ctx, strings.TrimSpace(args[1]))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
@@ -157,19 +206,13 @@ func runAPIKey(ctx context.Context, logger *slog.Logger, gf globalFlags, args []
 		fmt.Fprintln(os.Stderr, "usage: aifw-admin apikey create|list|revoke ...")
 		return 2
 	}
-	pg, err := openStore(ctx, gf, logger)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer pg.Close()
 	switch args[0] {
 	case "create":
-		if len(args) < 2 {
+		if len(args) < 2 || strings.TrimSpace(args[1]) == "" {
 			fmt.Fprintln(os.Stderr, "apikey create <tenant>")
 			return 2
 		}
-		tenantID := args[1]
+		tenantID := strings.TrimSpace(args[1])
 		fs := flag.NewFlagSet("apikey create", flag.ContinueOnError)
 		sub := fs.String("sub", "", "")
 		var roles rolesFlag
@@ -177,10 +220,31 @@ func runAPIKey(ctx context.Context, logger *slog.Logger, gf globalFlags, args []
 		if err := fs.Parse(args[2:]); err != nil {
 			return 2
 		}
+		if fs.NArg() != 0 {
+			return unexpectedArgs("apikey create", fs.Args())
+		}
+		*sub = strings.TrimSpace(*sub)
 		if *sub == "" {
 			fmt.Fprintln(os.Stderr, "--sub required")
 			return 2
 		}
+		if len(roles) == 0 {
+			fmt.Fprintln(os.Stderr, "at least one --role is required")
+			return 2
+		}
+		for i, role := range roles {
+			roles[i] = strings.TrimSpace(role)
+			if roles[i] == "" {
+				fmt.Fprintln(os.Stderr, "--role must not be empty")
+				return 2
+			}
+		}
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer pg.Close()
 		res, err := pg.CreateAPIKey(ctx, store.CreateAPIKeyInput{
 			TenantID: tenantID,
 			Sub:      *sub,
@@ -195,11 +259,17 @@ func runAPIKey(ctx context.Context, logger *slog.Logger, gf globalFlags, args []
 			res.Plaintext[i] = 0
 		}
 	case "list":
-		if len(args) < 2 {
+		if len(args) != 2 || strings.TrimSpace(args[1]) == "" {
 			fmt.Fprintln(os.Stderr, "apikey list <tenant>")
 			return 2
 		}
-		keys, err := pg.ListAPIKeys(ctx, args[1])
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer pg.Close()
+		keys, err := pg.ListAPIKeys(ctx, strings.TrimSpace(args[1]))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
@@ -212,7 +282,7 @@ func runAPIKey(ctx context.Context, logger *slog.Logger, gf globalFlags, args []
 			fmt.Printf("%s %s sub=%s%s\n", k.Key.ID, k.Prefix, k.Key.Sub, rv)
 		}
 	case "revoke":
-		if len(args) < 3 {
+		if len(args) < 3 || strings.TrimSpace(args[1]) == "" || strings.TrimSpace(args[2]) == "" {
 			fmt.Fprintln(os.Stderr, "apikey revoke <tenant> <id>")
 			return 2
 		}
@@ -223,18 +293,37 @@ func runAPIKey(ctx context.Context, logger *slog.Logger, gf globalFlags, args []
 		if err := fs.Parse(args[3:]); err != nil {
 			return 2
 		}
+		if fs.NArg() != 0 {
+			return unexpectedArgs("apikey revoke", fs.Args())
+		}
+		*reason = strings.TrimSpace(*reason)
+		if *reason == "" {
+			fmt.Fprintln(os.Stderr, "--reason required")
+			return 2
+		}
 		if *confirm != "REVOKE" || !*yes {
 			fmt.Fprintln(os.Stderr, "refusing without --confirm=REVOKE --yes")
 			return 2
 		}
-		if err := pg.RevokeAPIKey(ctx, args[1], args[2], *reason, nil); err != nil {
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		_ = pg.WriteAdminAudit(ctx, store.AdminAuditEvent{
-			Action: "apikey.revoke", Target: args[2],
-			TenantID: strPtr(args[1]), Reason: reason, Outcome: "ok",
-		})
+		defer pg.Close()
+		tenantID := strings.TrimSpace(args[1])
+		keyID := strings.TrimSpace(args[2])
+		if err := pg.RevokeAPIKey(ctx, tenantID, keyID, *reason, nil); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := pg.WriteAdminAudit(ctx, store.AdminAuditEvent{
+			Action: "apikey.revoke", Target: keyID,
+			TenantID: &tenantID, Reason: reason, Outcome: "ok",
+		}); err != nil {
+			fmt.Fprintln(os.Stderr, "API key was revoked, but the admin audit write failed:", err)
+			return 1
+		}
 		fmt.Println("revoked")
 	default:
 		fmt.Fprintln(os.Stderr, "unknown apikey subcommand")
@@ -250,12 +339,6 @@ func runRole(ctx context.Context, logger *slog.Logger, gf globalFlags, args []st
 		fmt.Fprintln(os.Stderr, "usage: aifw-admin role create-version|promote ...")
 		return 2
 	}
-	pg, err := openStore(ctx, gf, logger)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer pg.Close()
 	switch args[0] {
 	case "create-version":
 		fs := flag.NewFlagSet("role create-version", flag.ContinueOnError)
@@ -263,10 +346,20 @@ func runRole(ctx context.Context, logger *slog.Logger, gf globalFlags, args []st
 		if err := fs.Parse(args[1:]); err != nil {
 			return 2
 		}
+		if fs.NArg() != 0 {
+			return unexpectedArgs("role create-version", fs.Args())
+		}
+		*path = strings.TrimSpace(*path)
 		if *path == "" {
 			fmt.Fprintln(os.Stderr, "--from-file required")
 			return 2
 		}
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer pg.Close()
 		raw, err := os.ReadFile(*path)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -281,7 +374,7 @@ func runRole(ctx context.Context, logger *slog.Logger, gf globalFlags, args []st
 		}
 		fmt.Println(id)
 	case "promote":
-		if len(args) < 2 {
+		if len(args) < 2 || strings.TrimSpace(args[1]) == "" {
 			fmt.Fprintln(os.Stderr, "role promote <versionID>")
 			return 2
 		}
@@ -291,12 +384,28 @@ func runRole(ctx context.Context, logger *slog.Logger, gf globalFlags, args []st
 		if err := fs.Parse(args[2:]); err != nil {
 			return 2
 		}
+		if fs.NArg() != 0 {
+			return unexpectedArgs("role promote", fs.Args())
+		}
 		if *confirm != "PROMOTE" || !*yes {
 			fmt.Fprintln(os.Stderr, "refusing without --confirm=PROMOTE --yes")
 			return 2
 		}
-		if err := pg.PromoteRoleVersion(ctx, args[1], nil); err != nil {
+		pg, err := openStore(ctx, gf, logger)
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer pg.Close()
+		versionID := strings.TrimSpace(args[1])
+		if err := pg.PromoteRoleVersion(ctx, versionID, nil); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err := pg.WriteAdminAudit(ctx, store.AdminAuditEvent{
+			Action: "role.promote", Target: versionID, VersionTo: &versionID, Outcome: "ok",
+		}); err != nil {
+			fmt.Fprintln(os.Stderr, "role was promoted, but the admin audit write failed:", err)
 			return 1
 		}
 		fmt.Println("promoted")
@@ -328,6 +437,10 @@ func runGDPR(ctx context.Context, logger *slog.Logger, gf globalFlags, args []st
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
+	if fs.NArg() != 0 {
+		return unexpectedArgs("gdpr shred", fs.Args())
+	}
+	*tenantID = strings.TrimSpace(*tenantID)
 	if *tenantID == "" {
 		fmt.Fprintln(os.Stderr, "--tenant required")
 		return 2
@@ -346,10 +459,13 @@ func runGDPR(ctx context.Context, logger *slog.Logger, gf globalFlags, args []st
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	_ = pg.WriteAdminAudit(ctx, store.AdminAuditEvent{
+	if err := pg.WriteAdminAudit(ctx, store.AdminAuditEvent{
 		Action: "gdpr.shred", Target: *tenantID,
 		TenantID: tenantID, Outcome: "ok",
-	})
+	}); err != nil {
+		fmt.Fprintln(os.Stderr, "tenant salt was shredded, but the admin audit write failed:", err)
+		return 1
+	}
 	fmt.Println("shredded")
 	return 0
 }
@@ -365,6 +481,11 @@ func runGDPRErase(ctx context.Context, logger *slog.Logger, gf globalFlags, args
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if fs.NArg() != 0 {
+		return unexpectedArgs("gdpr erase", fs.Args())
+	}
+	*tenantID = strings.TrimSpace(*tenantID)
+	*reason = strings.TrimSpace(*reason)
 	if *tenantID == "" {
 		fmt.Fprintln(os.Stderr, "--tenant required")
 		return 2
@@ -402,6 +523,11 @@ func runGDPRErase(ctx context.Context, logger *slog.Logger, gf globalFlags, args
 		fmt.Fprintln(os.Stderr, "read salt:", err)
 		return 1
 	}
+	defer func() {
+		for i := range salt {
+			salt[i] = 0
+		}
+	}()
 
 	// Count affected audit records.
 	var count int
@@ -454,6 +580,12 @@ func runGDPRErase(ctx context.Context, logger *slog.Logger, gf globalFlags, args
 		fmt.Fprintln(os.Stderr, "insert certificate:", err)
 		return 1
 	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_admin (tenant_id, actor_hmac, action, target, reason, outcome)
+		VALUES ($1, $2, 'gdpr.erase', $1, $3, 'ok')`, *tenantID, []byte{}, *reason); err != nil {
+		fmt.Fprintln(os.Stderr, "insert admin audit:", err)
+		return 1
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "commit:", err)
@@ -494,6 +626,12 @@ func runReportGenerate(ctx context.Context, logger *slog.Logger, gf globalFlags,
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if fs.NArg() != 0 {
+		return unexpectedArgs("report generate", fs.Args())
+	}
+	*tenantID = strings.TrimSpace(*tenantID)
+	*frameworksRaw = strings.TrimSpace(*frameworksRaw)
+	*output = strings.TrimSpace(*output)
 	if *tenantID == "" || *frameworksRaw == "" || *fromStr == "" || *toStr == "" || *output == "" {
 		fmt.Fprintln(os.Stderr, "usage: aifw-admin report generate --tenant T --framework F[,F] --from DATE --to DATE --format pdf|json|oscal --output FILE")
 		return 2
@@ -509,8 +647,25 @@ func runReportGenerate(ctx context.Context, logger *slog.Logger, gf globalFlags,
 		fmt.Fprintln(os.Stderr, "--to:", err)
 		return 2
 	}
+	if !from.Before(to) {
+		fmt.Fprintln(os.Stderr, "--from must be before --to")
+		return 2
+	}
 
 	frameworks := strings.Split(*frameworksRaw, ",")
+	for i := range frameworks {
+		frameworks[i] = strings.TrimSpace(frameworks[i])
+		if frameworks[i] == "" {
+			fmt.Fprintln(os.Stderr, "--framework must not contain empty values")
+			return 2
+		}
+	}
+	switch *format {
+	case "json", "pdf", "oscal":
+	default:
+		fmt.Fprintf(os.Stderr, "unknown format %q — use pdf, json, or oscal\n", *format)
+		return 2
+	}
 
 	pg, err := openStore(ctx, gf, logger)
 	if err != nil {
@@ -547,16 +702,13 @@ func runReportGenerate(ctx context.Context, logger *slog.Logger, gf globalFlags,
 		data, err = compliance.RenderPDF(report)
 	case "oscal":
 		data, err = compliance.RenderOSCAL(report)
-	default:
-		fmt.Fprintf(os.Stderr, "unknown format %q — use pdf, json, or oscal\n", *format)
-		return 2
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "render:", err)
 		return 1
 	}
 
-	if err := os.WriteFile(*output, data, 0o644); err != nil {
+	if err := writePrivateFileAtomic(*output, data); err != nil {
 		fmt.Fprintln(os.Stderr, "write output:", err)
 		return 1
 	}
@@ -572,6 +724,10 @@ func runReportVerifyChain(ctx context.Context, logger *slog.Logger, gf globalFla
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if fs.NArg() != 0 {
+		return unexpectedArgs("report verify-chain", fs.Args())
+	}
+	*tenantID = strings.TrimSpace(*tenantID)
 	if *tenantID == "" {
 		fmt.Fprintln(os.Stderr, "--tenant required")
 		return 2
@@ -593,6 +749,10 @@ func runReportVerifyChain(ctx context.Context, logger *slog.Logger, gf globalFla
 			return 2
 		}
 	}
+	if !from.IsZero() && !to.IsZero() && !from.Before(to) {
+		fmt.Fprintln(os.Stderr, "--from must be before --to")
+		return 2
+	}
 
 	pg, err := openStore(ctx, gf, logger)
 	if err != nil {
@@ -602,36 +762,24 @@ func runReportVerifyChain(ctx context.Context, logger *slog.Logger, gf globalFla
 	defer pg.Close()
 
 	auditStore := audit.NewPGAuditStore(pg.Pool())
-	records, total, err := auditStore.QueryRecords(ctx, audit.RecordQuery{
+	scan, err := auditStore.ScanChain(ctx, audit.RecordQuery{
 		Tenant: *tenantID,
 		From:   from,
 		To:     to,
-		Limit:  100000, // fetch all for chain verification
-	})
+	}, audit.DefaultChainScanPageSize, nil)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "query records:", err)
+		fmt.Fprintln(os.Stderr, "scan records:", err)
 		return 1
 	}
-	// Fail closed if the query was truncated: verifying only the newest 100000
-	// and printing "OK" would leave tampering in older records undetected.
-	if len(records) < total {
-		fmt.Fprintf(os.Stderr, "BROKEN: only %d of %d records fetched (limit exceeded); cannot verify the full chain\n", len(records), total)
-		return 1
-	}
-
-	ordered, ok := audit.OrderRecordsByChain(records)
-	if !ok {
-		fmt.Println("BROKEN: chain links are branched or incomplete")
-		return 1
-	}
-
-	v := audit.Verifier{}
-	result := v.Verify(ordered)
-	if result.OK {
-		fmt.Printf("OK — %d of %d records verified\n", len(records), total)
+	if scan.OK {
+		fmt.Printf("OK — %d of %d records verified\n", scan.Scanned, scan.Total)
 		return 0
 	}
-	fmt.Fprintf(os.Stderr, "BROKEN at record %s\n", result.BrokenAtID)
+	if scan.BrokenAtID != "" {
+		fmt.Fprintf(os.Stderr, "BROKEN at record %s: %s\n", scan.BrokenAtID, scan.Message)
+	} else {
+		fmt.Fprintln(os.Stderr, "BROKEN:", scan.Message)
+	}
 	return 1
 }
 
@@ -642,4 +790,54 @@ type rolesFlag []string
 func (r *rolesFlag) String() string     { return strings.Join(*r, ",") }
 func (r *rolesFlag) Set(s string) error { *r = append(*r, s); return nil }
 
-func strPtr(s string) *string { return &s }
+func unexpectedArgs(command string, args []string) int {
+	if len(args) == 0 {
+		return 0
+	}
+	fmt.Fprintf(os.Stderr, "%s: unexpected argument %q\n", command, args[0])
+	return 2
+}
+
+func hasFlag(args []string, name string) bool {
+	prefix := "--" + name
+	for _, arg := range args {
+		if arg == prefix || strings.HasPrefix(arg, prefix+"=") {
+			return true
+		}
+	}
+	return false
+}
+
+func writePrivateFileAtomic(path string, data []byte) (retErr error) {
+	if strings.TrimSpace(path) == "" {
+		return fmt.Errorf("output path is empty")
+	}
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".aifw-report-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	defer func() {
+		_ = tmp.Close()
+		if retErr != nil {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := tmp.Chmod(0o600); err != nil {
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return err
+	}
+	return nil
+}

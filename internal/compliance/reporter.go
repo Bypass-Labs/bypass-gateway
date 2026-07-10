@@ -2,11 +2,41 @@ package compliance
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/aifw/aifw/internal/audit"
+)
+
+// ErrUnknownFramework is returned when a report requests a framework that is
+// not present in the reporter's mappings.
+var ErrUnknownFramework = errors.New("unknown framework")
+
+const (
+	// AssessmentUnknown means there were no audit records in the requested
+	// window, so the control could not be assessed.
+	AssessmentUnknown = "unknown"
+	// AssessmentNotEvidenced means records existed, but none matched the
+	// control's declared evidence requirements.
+	AssessmentNotEvidenced = "not_evidenced"
+	// AssessmentPartial means only some of the declared evidence requirements
+	// were observed.
+	AssessmentPartial = "partial"
+	// AssessmentUnverified means evidence was observed but its audit chain could
+	// not be completely verified.
+	AssessmentUnverified = "unverified"
+	// AssessmentSatisfied means every declared evidence requirement was observed
+	// in a completely verified audit chain.
+	AssessmentSatisfied = "satisfied"
+	// AssessmentPlanned means the mapping declares the control as not yet
+	// implemented, so matching records cannot promote it to satisfied.
+	AssessmentPlanned = "planned"
+
+	ChainVerified   = "verified"
+	ChainUnknown    = "unknown"
+	ChainUnverified = "unverified"
 )
 
 // ReportDataSource is the read interface for generating compliance reports.
@@ -49,6 +79,7 @@ type Report struct {
 type FrameworkReport struct {
 	Framework string          `json:"framework"`
 	Version   string          `json:"version"`
+	Status    string          `json:"status"`
 	Controls  []ControlReport `json:"controls"`
 }
 
@@ -71,64 +102,87 @@ type EvidenceReport struct {
 // ChainStatus reports hash-chain integrity.
 type ChainStatus struct {
 	Verified bool   `json:"verified"`
+	Status   string `json:"status"`
 	Message  string `json:"message"`
 }
 
 // Generate produces a compliance report for the given request.
 func (r *Reporter) Generate(ctx context.Context, req ReportRequest) (*Report, error) {
-	// Validate requested frameworks exist.
-	for _, fw := range req.Frameworks {
+	// Canonicalise aliases used by older clients before validating. De-duplicate
+	// aliases so a request such as ["pci", "pcidss"] produces one assessment.
+	frameworkNames := make([]string, 0, len(req.Frameworks))
+	seenFrameworks := make(map[string]struct{}, len(req.Frameworks))
+	for _, requested := range req.Frameworks {
+		fw := canonicalFrameworkID(requested)
 		if _, ok := r.mappings[fw]; !ok {
-			return nil, fmt.Errorf("unknown framework: %q", fw)
+			return nil, fmt.Errorf("%w: %q", ErrUnknownFramework, requested)
 		}
+		if _, seen := seenFrameworks[fw]; seen {
+			continue
+		}
+		seenFrameworks[fw] = struct{}{}
+		frameworkNames = append(frameworkNames, fw)
+	}
+
+	// Freeze open-ended report windows so aggregate and paginated chain reads
+	// observe the same immutable timestamp boundary.
+	effectiveTo := req.To
+	if effectiveTo.IsZero() {
+		effectiveTo = time.Now().UTC()
 	}
 
 	// Get aggregate stats.
-	stats, err := r.store.AggregateStats(ctx, req.Tenant, req.From, req.To)
+	stats, err := r.store.AggregateStats(ctx, req.Tenant, req.From, effectiveTo)
 	if err != nil {
 		return nil, fmt.Errorf("aggregate stats: %w", err)
 	}
 
-	// Get all records for chain verification and evidence counting.
-	const chainVerifyLimit = 100000
-	records, total, err := r.store.QueryRecords(ctx, audit.RecordQuery{
+	// Parse each distinct evidence predicate once, then accumulate matches while
+	// ScanChain verifies every paginated record. Full record bodies are never
+	// retained solely for reporting.
+	evidencePredicates := make(map[string]predicateFunc)
+	for _, fwName := range frameworkNames {
+		for _, ctrl := range r.mappings[fwName].Controls {
+			for _, evidence := range ctrl.SatisfiedBy {
+				if _, exists := evidencePredicates[evidence.EvidenceQuery]; exists {
+					continue
+				}
+				predicate := parsePredicate(evidence.EvidenceQuery)
+				if predicate == nil {
+					return nil, fmt.Errorf("invalid evidence query for %s/%s: %q", fwName, ctrl.ID, evidence.EvidenceQuery)
+				}
+				evidencePredicates[evidence.EvidenceQuery] = predicate
+			}
+		}
+	}
+	evidenceCounts := make(map[string]int, len(evidencePredicates))
+	scan, err := audit.ScanChain(ctx, r.store, audit.RecordQuery{
 		Tenant: req.Tenant,
 		From:   req.From,
-		To:     req.To,
-		Limit:  chainVerifyLimit, // TODO: paginate for very large tenants
+		To:     effectiveTo,
+	}, audit.DefaultChainScanPageSize, func(record audit.Record) {
+		for query, predicate := range evidencePredicates {
+			if predicate(&record) {
+				evidenceCounts[query]++
+			}
+		}
 	})
 	if err != nil {
-		return nil, fmt.Errorf("query records: %w", err)
+		return nil, fmt.Errorf("scan audit chain: %w", err)
 	}
 
-	// Reconstruct append order from the hash links (PrevHash/ThisHash) rather
-	// than sorting by timestamp — records in the same truncated-microsecond
-	// tick with random UUID ids do not sort into chain order, which produced
-	// false "chain broken" results. This matches the dashboard and CLI verifiers.
-	ordered, ok := audit.OrderRecordsByChain(records)
 	var chain ChainStatus
-	if len(records) < total {
-		// The window was truncated past the cap: verifying only the newest
-		// chainVerifyLimit and claiming "all verified" would hide tampering in
-		// older records. Report unverified rather than overstate coverage.
-		chain = ChainStatus{Verified: false, Message: fmt.Sprintf("Only %d of %d records verified (window truncated at %d)", len(records), total, chainVerifyLimit)}
-	} else if !ok {
-		chain = ChainStatus{Verified: false, Message: "Chain links are branched or incomplete"}
+	if scan.Total == 0 {
+		chain = ChainStatus{Verified: false, Status: ChainUnknown, Message: "No audit records available for chain verification"}
+	} else if !scan.OK {
+		chain = ChainStatus{Verified: false, Status: ChainUnverified, Message: scan.Message}
 	} else {
-		records = ordered // use canonical order for downstream evidence counting too
-		v := audit.Verifier{}
-		vr := v.Verify(records)
-		chain = ChainStatus{Verified: vr.OK}
-		if vr.OK {
-			chain.Message = fmt.Sprintf("All %d records verified", len(records))
-		} else {
-			chain.Message = fmt.Sprintf("Chain broken at record %s", vr.BrokenAtID)
-		}
+		chain = ChainStatus{Verified: true, Status: ChainVerified, Message: scan.Message}
 	}
 
 	// Build framework reports.
 	var frameworks []FrameworkReport
-	for _, fwName := range req.Frameworks {
+	for _, fwName := range frameworkNames {
 		m := r.mappings[fwName]
 		fr := FrameworkReport{
 			Framework: m.Framework,
@@ -139,18 +193,26 @@ func (r *Reporter) Generate(ctx context.Context, req ReportRequest) (*Report, er
 				ID:          ctrl.ID,
 				Title:       ctrl.Title,
 				Description: ctrl.Description,
-				Status:      ctrl.Status,
 			}
+			matchedEvidence := 0
 			for _, ev := range ctrl.SatisfiedBy {
-				count := countEvidence(records, ev.EvidenceQuery)
+				count := evidenceCounts[ev.EvidenceQuery]
+				if count > 0 {
+					matchedEvidence++
+				}
 				cr.EvidenceItems = append(cr.EvidenceItems, EvidenceReport{
 					Capability: ev.Capability,
 					Label:      ev.EvidenceLabel,
 					Count:      count,
 				})
 			}
+			cr.Status = constrainAssessment(
+				assessControl(scan.Total, len(ctrl.SatisfiedBy), matchedEvidence, chain.Verified),
+				ctrl.Status,
+			)
 			fr.Controls = append(fr.Controls, cr)
 		}
+		fr.Status = assessFramework(fr.Controls)
 		frameworks = append(frameworks, fr)
 	}
 
@@ -164,26 +226,102 @@ func (r *Reporter) Generate(ctx context.Context, req ReportRequest) (*Report, er
 	}, nil
 }
 
-// countEvidence evaluates a simple predicate against each record and returns the
-// number of matches. Supported patterns:
+// canonicalFrameworkID maps legacy and display-oriented identifiers to the
+// canonical keys used by the embedded mappings.
+func canonicalFrameworkID(id string) string {
+	switch strings.ToLower(strings.TrimSpace(id)) {
+	case "pci", "pci-dss", "pci_dss":
+		return "pcidss"
+	case "euai", "eu-ai-act", "eu_ai_act":
+		return "euaiact"
+	default:
+		return strings.ToLower(strings.TrimSpace(id))
+	}
+}
+
+func assessControl(recordCount, requirementCount, matchedCount int, chainVerified bool) string {
+	if recordCount == 0 {
+		return AssessmentUnknown
+	}
+	if requirementCount == 0 || matchedCount == 0 {
+		return AssessmentNotEvidenced
+	}
+	if !chainVerified {
+		return AssessmentUnverified
+	}
+	if matchedCount == requirementCount {
+		return AssessmentSatisfied
+	}
+	return AssessmentPartial
+}
+
+func constrainAssessment(assessment, mappingStatus string) string {
+	if assessment == AssessmentUnknown || assessment == AssessmentUnverified {
+		return assessment
+	}
+	switch mappingStatus {
+	case AssessmentPlanned:
+		return AssessmentPlanned
+	case AssessmentPartial:
+		if assessment == AssessmentSatisfied {
+			return AssessmentPartial
+		}
+	}
+	return assessment
+}
+
+func assessFramework(controls []ControlReport) string {
+	if len(controls) == 0 {
+		return AssessmentUnknown
+	}
+
+	satisfied := 0
+	planned := 0
+	hasPartial := false
+	hasUnverified := false
+	allUnknown := true
+	for _, ctrl := range controls {
+		switch ctrl.Status {
+		case AssessmentSatisfied:
+			satisfied++
+			allUnknown = false
+		case AssessmentPartial:
+			hasPartial = true
+			allUnknown = false
+		case AssessmentUnverified:
+			hasUnverified = true
+			allUnknown = false
+		case AssessmentNotEvidenced:
+			allUnknown = false
+		case AssessmentPlanned:
+			planned++
+			allUnknown = false
+		}
+	}
+
+	if satisfied == len(controls) {
+		return AssessmentSatisfied
+	}
+	if allUnknown {
+		return AssessmentUnknown
+	}
+	if hasUnverified {
+		return AssessmentUnverified
+	}
+	if planned == len(controls) {
+		return AssessmentPlanned
+	}
+	if satisfied > 0 || hasPartial || planned > 0 {
+		return AssessmentPartial
+	}
+	return AssessmentNotEvidenced
+}
+
+// parsePredicate evaluates these supported evidence patterns:
 //   - "field = 'value'"        — field equals value
 //   - "field != 'value'"       — field not equals value
 //   - "field IS NOT NULL"      — field is not empty/nil
 //   - "field != '{}'"          — array field is not empty
-func countEvidence(records []audit.Record, predicate string) int {
-	pred := parsePredicate(predicate)
-	if pred == nil {
-		return 0
-	}
-	count := 0
-	for i := range records {
-		if pred(&records[i]) {
-			count++
-		}
-	}
-	return count
-}
-
 type predicateFunc func(*audit.Record) bool
 
 func parsePredicate(s string) predicateFunc {
@@ -192,6 +330,9 @@ func parsePredicate(s string) predicateFunc {
 	// "field IS NOT NULL"
 	if strings.HasSuffix(strings.ToUpper(s), " IS NOT NULL") {
 		field := strings.TrimSpace(s[:len(s)-len(" IS NOT NULL")])
+		if !supportedEvidenceField(field) {
+			return nil
+		}
 		return func(r *audit.Record) bool {
 			v := fieldValue(r, field)
 			return v != "" && v != "<nil>"
@@ -201,20 +342,38 @@ func parsePredicate(s string) predicateFunc {
 	// "field != 'value'"
 	if parts := splitOp(s, "!="); parts != nil {
 		field, val := parts[0], parts[1]
+		if !supportedEvidenceField(field) || val == "" {
+			return nil
+		}
 		return func(r *audit.Record) bool {
-			return fieldValue(r, field) != val
+			actual := fieldValue(r, field)
+			return actual != "" && actual != "<nil>" && actual != val
 		}
 	}
 
 	// "field = 'value'"
 	if parts := splitOp(s, "="); parts != nil {
 		field, val := parts[0], parts[1]
+		if !supportedEvidenceField(field) || val == "" {
+			return nil
+		}
 		return func(r *audit.Record) bool {
 			return fieldValue(r, field) == val
 		}
 	}
 
 	return nil
+}
+
+func supportedEvidenceField(field string) bool {
+	switch strings.ToLower(strings.TrimSpace(field)) {
+	case "verdict_source", "auth_method", "detection_verdict", "identity_hmac",
+		"this_hash", "policy_version", "catalog_version", "tools_stripped",
+		"detection_rules_matched", "verdict", "model", "role":
+		return true
+	default:
+		return false
+	}
 }
 
 // splitOp splits "field op 'value'" into [field, value]. Returns nil if no match.
@@ -243,12 +402,12 @@ func fieldValue(r *audit.Record, field string) string {
 	case "detection_verdict":
 		return r.DetectionVerdict
 	case "identity_hmac":
-		if r.IdentityHMAC == nil {
+		if len(r.IdentityHMAC) == 0 {
 			return "<nil>"
 		}
 		return "present"
 	case "this_hash":
-		if r.ThisHash == nil {
+		if len(r.ThisHash) == 0 {
 			return "<nil>"
 		}
 		return "present"

@@ -3,7 +3,10 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -15,42 +18,67 @@ import (
 )
 
 var validGUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+var validDeviceID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`)
+var validAppID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$`)
 
 // handleOrgLookup checks if an email has an existing org.
 // GET /api/org/lookup?email=user@example.com
 func (s *demoServer) handleOrgLookup(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodGet {
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 		return
 	}
-	email := strings.TrimSpace(r.URL.Query().Get("email"))
+	if s.rt == nil || s.rt.orgRegistry == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization service unavailable"})
+		return
+	}
+	identity, err := s.authOnboardingUser(r)
+	if err != nil {
+		writeDemoAuthError(w)
+		return
+	}
+	email := normalizeIdentityEmail(r.URL.Query().Get("email"))
 	if email == "" {
 		writeJSON(w, 400, map[string]string{"error": "email query param required"})
 		return
 	}
-	rec, ok := s.rt.orgRegistry.GetByEmail(email)
-	if !ok {
+	if !strings.EqualFold(email, identity.Email) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "email does not match authenticated user"})
+		return
+	}
+	rec, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), email)
+	if errors.Is(lookupErr, ErrOrgNotFound) {
 		writeJSON(w, 200, map[string]any{"found": false})
+		return
+	}
+	if lookupErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization lookup unavailable"})
 		return
 	}
 	writeJSON(w, 200, map[string]any{
 		"found":     true,
 		"tenant_id": rec.TenantID,
-		"app_id":    rec.AppID,
 	})
 }
 
 // handleOrgProvision creates a new tenant + org from the onboarding wizard.
 // POST /api/org/provision
 func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	if s.rt == nil || s.rt.orgRegistry == nil || s.rt.tStore == nil || s.rt.orgSigner == nil || s.rt.roleMgr == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization service unavailable"})
 		return
 	}
 	// Self-service onboarding: any authenticated user (built-in admin token or a
 	// Gmail/Firebase login) may create an org and becomes its admin. Do NOT
 	// require a pre-existing admin token — the org doesn't exist yet.
-	if err := s.authOnboardingUser(r); err != nil {
+	identity, err := s.authOnboardingUser(r)
+	if err != nil {
 		writeJSON(w, 401, map[string]string{"error": "login required to create an organization"})
 		return
 	}
@@ -62,7 +90,7 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		Groups          []OrgGroup `json:"groups"`
 		EnforcementMode string     `json:"enforcement_mode"` // "monitor" | "blocklist" | "allowlist"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeRequestJSON(r, &req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad json"})
 		return
 	}
@@ -73,13 +101,30 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 400, map[string]string{"error": "tenant_slug is required"})
 		return
 	}
+	req.AdminEmail = normalizeIdentityEmail(req.AdminEmail)
 	if req.AdminEmail == "" {
 		writeJSON(w, 400, map[string]string{"error": "admin_email is required"})
 		return
 	}
+	if !strings.EqualFold(req.AdminEmail, identity.Email) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin_email must match authenticated user"})
+		return
+	}
+	// Store the canonical, verified value rather than the request spelling.
+	req.AdminEmail = identity.Email
 	// SSO is optional — admin can provision without it and link later.
 	if req.SSOProvider == "" {
 		req.SSOProvider = "none"
+	}
+	if req.EnforcementMode == "" {
+		req.EnforcementMode = "monitor"
+	}
+	switch req.EnforcementMode {
+	case "monitor", "blocklist", "allowlist":
+		// Supported onboarding modes.
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "enforcement_mode must be monitor, blocklist, or allowlist"})
+		return
 	}
 
 	// Validate entra_tenant_id before proceeding.
@@ -88,59 +133,106 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	switch req.SSOProvider {
-	case "none", "entra", "okta", "google", "generic":
-		// valid
-	default:
-		writeJSON(w, 400, map[string]string{"error": "unsupported sso_provider: use none, entra, okta, google, or generic"})
-		return
-	}
-
-	// Build and upsert tenant from a provisional OrgRecord.
-	preRec := &OrgRecord{
-		TenantID:    slug,
-		AdminEmail:  req.AdminEmail,
-		SSOProvider: req.SSOProvider,
-		EntraTenant: req.EntraTenantID,
-	}
-	t := buildTenantFromOrgRecord(preRec)
-
-	// Upsert tenant into the store.
-	if err := s.rt.tStore.Upsert(t); err != nil {
-		if strings.Contains(err.Error(), "duplicate") {
-			writeJSON(w, 409, map[string]string{"error": "tenant already exists"})
+	case "none":
+		if req.EntraTenantID != "" || len(req.Groups) != 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "entra_tenant_id and groups require entra SSO"})
 			return
 		}
-		s.rt.logger.Error("org provision: tenant upsert", "err", err)
-		writeJSON(w, 500, map[string]string{"error": "failed to create tenant"})
+	case "entra":
+		if err := validateOrgGroups(req.Groups); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	case "okta", "google", "generic":
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "sso_provider is not available; use none or entra"})
+		return
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported sso_provider: use none or entra"})
 		return
 	}
 
-	// Create org record with a cryptographically strong App ID.
-	// Format: wcf_ prefix + 40 chars of base62 (≈238 bits of entropy).
-	appID := generateAppID()
+	s.provisionMu.Lock()
+	defer s.provisionMu.Unlock()
+
+	if _, lookupErr := s.rt.orgRegistry.LookupByTenant(r.Context(), slug); lookupErr == nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "tenant already exists"})
+		return
+	} else if !errors.Is(lookupErr, ErrOrgNotFound) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization lookup unavailable"})
+		return
+	}
+	if _, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), identity.Email); lookupErr == nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "authenticated user already has an organization"})
+		return
+	} else if !errors.Is(lookupErr, ErrOrgNotFound) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization lookup unavailable"})
+		return
+	}
+	if _, err := s.rt.tStore.Get(r.Context(), slug); err == nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "tenant already exists"})
+		return
+	} else if !errors.Is(err, tenant.ErrTenantNotFound) {
+		s.rt.logger.Error("org provision: tenant lookup", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to check tenant"})
+		return
+	}
+
+	// Construct and validate all state before reserving the create-only org row.
 	rec := &OrgRecord{
 		TenantID:    slug,
-		AppID:       appID,
+		AppID:       generateAppID(),
 		AdminEmail:  req.AdminEmail,
 		SSOProvider: req.SSOProvider,
 		EntraTenant: req.EntraTenantID,
 		Groups:      req.Groups,
 		CreatedAt:   time.Now(),
 	}
-	if err := s.rt.orgRegistry.Create(rec); err != nil {
+	if s.rt.roleMgr != nil {
+		roles := tenantRolesForEnforcementMode(req.EnforcementMode)
+		s.rt.roleMgr.mu.Lock()
+		prepared, prepErr := s.rt.roleMgr.prepareTenantRolesLocked(r.Context(), slug, roles)
+		s.rt.roleMgr.mu.Unlock()
+		if prepErr != nil {
+			s.rt.logger.Error("org provision: policy validate", "err", prepErr)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to prepare tenant policy"})
+			return
+		}
+		rec.PolicyRoles = prepared
+	}
+	t := buildTenantFromOrgRecord(rec)
+	if err := t.Validate(); err != nil {
+		s.rt.logger.Error("org provision: tenant validate", "err", err)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid tenant configuration"})
+		return
+	}
+	adminToken, err := s.rt.orgSigner.Sign(identity.Email, slug, []string{"admin"})
+	if err != nil {
+		s.rt.logger.Error("org provision: token sign", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create admin session"})
+		return
+	}
+	if err := s.rt.orgRegistry.CreateContext(r.Context(), rec); err != nil {
+		if errors.Is(err, ErrOrgAlreadyExists) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "tenant already exists"})
+			return
+		}
 		s.rt.logger.Error("org provision: registry create", "err", err)
 		writeJSON(w, 500, map[string]string{"error": "failed to register org"})
 		return
 	}
+	// The registry reservation happens first, so a concurrent duplicate can
+	// never reach this Upsert and replace an existing tenant.
+	if err := s.rt.tStore.Upsert(t); err != nil {
+		s.rt.logger.Error("org provision: tenant insert", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create tenant"})
+		return
+	}
 
-	// Initialize tenant roles with the enforcement mode chosen during onboarding.
+	// The org insert above persisted the initial roles atomically with the org.
+	// Publish the same validated snapshot for immediate client policy sync.
 	if s.rt.roleMgr != nil {
-		enfMode := req.EnforcementMode
-		if enfMode == "" {
-			enfMode = "monitor"
-		}
 		s.rt.roleMgr.mu.Lock()
-		s.rt.roleMgr.initTenantRoles(slug, enfMode)
+		s.rt.roleMgr.setRolesForTenant(slug, rec.PolicyRoles)
 		s.rt.roleMgr.mu.Unlock()
 	}
 
@@ -153,10 +245,62 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 
 	writeJSON(w, 200, map[string]any{
 		"ok":         true,
-		"app_id":     appID,
+		"app_id":     rec.AppID,
 		"tenant_id":  slug,
 		"tenant_url": tenantURL(r),
+		"token":      adminToken,
+		"email":      identity.Email,
 	})
+}
+
+func validateOrgGroups(groups []OrgGroup) error {
+	if len(groups) > 500 {
+		return errors.New("groups exceeds the 500-group limit")
+	}
+	seen := make(map[string]struct{}, len(groups))
+	for i := range groups {
+		groups[i].ID = strings.TrimSpace(groups[i].ID)
+		groups[i].Name = strings.TrimSpace(groups[i].Name)
+		if groups[i].ID == "" || len(groups[i].ID) > 255 {
+			return fmt.Errorf("groups[%d].id is invalid", i)
+		}
+		if groups[i].Name == "" || len(groups[i].Name) > 255 {
+			return fmt.Errorf("groups[%d].name is invalid", i)
+		}
+		if groups[i].Count < 0 {
+			return fmt.Errorf("groups[%d].count cannot be negative", i)
+		}
+		if _, duplicate := seen[groups[i].ID]; duplicate {
+			return fmt.Errorf("groups[%d].id is duplicated", i)
+		}
+		seen[groups[i].ID] = struct{}{}
+	}
+	return nil
+}
+
+func normalizeClientRoles(roles []string) ([]string, error) {
+	if len(roles) > 256 {
+		return nil, errors.New("token contains too many role claims")
+	}
+	out := make([]string, 0, len(roles))
+	seen := make(map[string]struct{}, len(roles))
+	for _, raw := range roles {
+		role := strings.TrimSpace(raw)
+		if role == "" || len(role) > 255 {
+			return nil, errors.New("token contains an invalid role claim")
+		}
+		for _, char := range role {
+			if char < 0x20 || char == 0x7f {
+				return nil, errors.New("token contains an invalid role claim")
+			}
+		}
+		if _, duplicate := seen[role]; duplicate {
+			continue
+		}
+		seen[role] = struct{}{}
+		out = append(out, role)
+	}
+	return out, nil
 }
 
 // DeviceInfo is machine metadata sent by the WCF Client during enrollment.
@@ -170,13 +314,17 @@ type DeviceInfo struct {
 	UPN         string `json:"upn,omitempty"` // User Principal Name from domain
 }
 
-// handleClientEnroll validates an App ID, registers the device, and issues
-// auth + refresh tokens. The App ID IS the credential — no separate browser
-// login is needed. The employee identity is derived from the device info.
+// handleClientEnroll validates the org enrollment credential, registers a
+// stable device, and issues a least-privilege device session. Human identity
+// and group roles are granted only by handleClientToken after IdP verification.
 // POST /api/client/enroll
 func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+		return
+	}
+	if s.rt == nil || s.rt.orgRegistry == nil || s.rt.fleetStore == nil || s.rt.orgSigner == nil || s.rt.refreshStore == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "enrollment service unavailable"})
 		return
 	}
 	var req struct {
@@ -184,17 +332,21 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 		DeviceID string     `json:"device_id"` // stable client-generated ID for dedup
 		Device   DeviceInfo `json:"device"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeRequestJSON(r, &req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad json"})
 		return
 	}
-	if req.AppID == "" {
-		writeJSON(w, 400, map[string]string{"error": "app_id is required"})
+	if !validAppID.MatchString(req.AppID) {
+		writeJSON(w, 400, map[string]string{"error": "a valid app_id is required"})
+		return
+	}
+	if !validDeviceID.MatchString(req.DeviceID) {
+		writeJSON(w, 400, map[string]string{"error": "a valid device_id is required"})
 		return
 	}
 
-	rec, ok := s.rt.orgRegistry.GetByAppID(req.AppID)
-	if !ok {
+	rec, lookupErr := s.rt.orgRegistry.LookupByAppID(r.Context(), req.AppID)
+	if errors.Is(lookupErr, ErrOrgNotFound) {
 		// Rate-limit invalid App-ID attempts per IP to blunt App-ID guessing.
 		if s.rt.enrollLimiter != nil && !s.rt.enrollLimiter.allow(remoteIPOf(r)) {
 			writeJSON(w, 429, map[string]any{"ok": false, "error": "too many enrollment attempts"})
@@ -203,29 +355,39 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 401, map[string]any{"ok": false, "error": "invalid app_id"})
 		return
 	}
+	if lookupErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "enrollment service unavailable"})
+		return
+	}
+	s.deviceAuthMu.Lock()
+	defer s.deviceAuthMu.Unlock()
 
-	// Derive employee identity from device info.
-	// Priority: UPN (domain) > Username@Hostname > "unknown"
-	email := req.Device.UPN
-	if email == "" && req.Device.Username != "" {
-		if req.Device.Domain != "" {
-			email = req.Device.Username + "@" + req.Device.Domain
-		} else {
-			email = req.Device.Username + "@" + req.Device.Hostname
+	subject := deviceSubject(rec.TenantID, req.DeviceID)
+	roles := []string{"device"}
+
+	if err := s.rt.fleetStore.RegisterDevice(&FleetDevice{
+		DeviceID:   req.DeviceID,
+		Hostname:   boundedMetadata(req.Device.Hostname),
+		OS:         boundedMetadata(req.Device.OS),
+		OSVersion:  boundedMetadata(req.Device.OSVersion),
+		Username:   boundedMetadata(req.Device.Username),
+		Email:      "",
+		TenantID:   rec.TenantID,
+		AppID:      req.AppID,
+		EnrolledAt: time.Now(),
+		LastSeenAt: time.Now(),
+	}); err != nil {
+		if errors.Is(err, errDeviceRevoked) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "device enrollment has been revoked"})
+			return
 		}
-	}
-	if email == "" {
-		email = "unknown@" + req.Device.Hostname
-	}
-
-	// Build roles from the org's groups (all employees get all group IDs).
-	var roles []string
-	for _, g := range rec.Groups {
-		roles = append(roles, g.ID)
+		s.rt.logger.Error("register enrolled device", "err", err)
+		writeJSON(w, 500, map[string]string{"error": "failed to register device"})
+		return
 	}
 
 	// Sign auth token.
-	authToken, err := s.rt.orgSigner.Sign(email, rec.TenantID, roles)
+	authToken, err := s.rt.orgSigner.SignDevice(subject, rec.TenantID, roles, req.DeviceID)
 	if err != nil {
 		s.rt.logger.Error("enroll token sign", "err", err)
 		writeJSON(w, 500, map[string]string{"error": "failed to sign token"})
@@ -233,32 +395,23 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// Issue refresh token.
-	refreshToken := s.rt.refreshStore.Store(req.AppID, email, rec.TenantID, roles)
-
-	// Use client-provided device_id if available (prevents duplicates on re-enrollment).
-	deviceID := req.DeviceID
-	if deviceID == "" {
-		deviceID = req.Device.Hostname + "/" + req.Device.Username
+	refreshToken, err := s.rt.refreshStore.StoreContext(r.Context(), req.AppID, subject, rec.TenantID, req.DeviceID, roles)
+	if err != nil {
+		if errors.Is(err, errDeviceRevoked) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "device enrollment has been revoked"})
+			return
+		}
+		s.rt.logger.Error("refresh token issue", "err", err)
+		writeJSON(w, 500, map[string]string{"error": "failed to issue refresh token"})
+		return
 	}
-	s.rt.fleetStore.RegisterDevice(&FleetDevice{
-		DeviceID:   deviceID,
-		Hostname:   req.Device.Hostname,
-		OS:         req.Device.OS,
-		OSVersion:  req.Device.OSVersion,
-		Username:   req.Device.Username,
-		Email:      email,
-		TenantID:   rec.TenantID,
-		AppID:      req.AppID,
-		EnrolledAt: time.Now(),
-		LastSeenAt: time.Now(),
-	})
 
 	s.rt.logger.Info("client_enrolled",
 		"tenant", rec.TenantID,
-		"email", email,
-		"hostname", req.Device.Hostname,
-		"os", req.Device.OS,
-		"domain", req.Device.Domain,
+		"device_id", req.DeviceID,
+		"hostname", boundedMetadata(req.Device.Hostname),
+		"os", boundedMetadata(req.Device.OS),
+		"domain", boundedMetadata(req.Device.Domain),
 		"entra_joined", req.Device.EntraJoined)
 
 	writeJSON(w, 200, map[string]any{
@@ -266,8 +419,22 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 		"project_id":    rec.TenantID,
 		"auth_token":    authToken,
 		"refresh_token": refreshToken,
-		"email":         email,
+		"email":         subject,
 	})
+}
+
+func deviceSubject(tenantID, deviceID string) string {
+	digest := sha256.Sum256([]byte("aifw-device\x00" + tenantID + "\x00" + deviceID))
+	return "device:" + base64.RawURLEncoding.EncodeToString(digest[:18])
+}
+
+func boundedMetadata(value string) string {
+	value = strings.TrimSpace(value)
+	runes := []rune(value)
+	if len(runes) > 255 {
+		return string(runes[:255])
+	}
+	return value
 }
 
 // handleClientToken exchanges an IdP token for a WCF auth token.
@@ -277,22 +444,31 @@ func (s *demoServer) handleClientToken(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 		return
 	}
+	if s.rt == nil || s.rt.orgRegistry == nil || s.rt.fleetStore == nil || s.rt.orgSigner == nil || s.rt.refreshStore == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "token service unavailable"})
+		return
+	}
 	var req struct {
 		AppID         string `json:"app_id"`
 		FirebaseToken string `json:"firebase_token"`
+		DeviceID      string `json:"device_id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeRequestJSON(r, &req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad json"})
 		return
 	}
-	if req.AppID == "" || req.FirebaseToken == "" {
-		writeJSON(w, 400, map[string]string{"error": "app_id and firebase_token are required"})
+	if !validAppID.MatchString(req.AppID) || req.FirebaseToken == "" || len(req.FirebaseToken) > 128<<10 || !validDeviceID.MatchString(req.DeviceID) {
+		writeJSON(w, 400, map[string]string{"error": "app_id, firebase_token, and valid device_id are required"})
 		return
 	}
 
-	rec, ok := s.rt.orgRegistry.GetByAppID(req.AppID)
-	if !ok {
+	rec, lookupErr := s.rt.orgRegistry.LookupByAppID(r.Context(), req.AppID)
+	if errors.Is(lookupErr, ErrOrgNotFound) {
 		writeJSON(w, 401, map[string]string{"error": "invalid app_id"})
+		return
+	}
+	if lookupErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "token service unavailable"})
 		return
 	}
 
@@ -300,22 +476,37 @@ func (s *demoServer) handleClientToken(w http.ResponseWriter, r *http.Request) {
 	// rejects unsigned or wrong-tenant tokens (the previous unverified decode
 	// accepted them). Handles the gateway (admin-issued), Entra, and Firebase
 	// paths per the org's SSO provider.
-	claims, err := s.verifyClientIdentityToken(r.Context(), rec, req.FirebaseToken)
+	claims, err := s.verifyClientExchangeToken(r.Context(), rec, req.FirebaseToken)
 	if err != nil {
 		writeJSON(w, 401, map[string]string{"error": "invalid token"})
 		return
 	}
-
-	// Extract email and groups.
-	email := extractEmail(claims)
-	if email == "" {
-		writeJSON(w, 400, map[string]string{"error": "token missing email claim"})
+	s.deviceAuthMu.Lock()
+	defer s.deviceAuthMu.Unlock()
+	active, deviceErr := s.rt.fleetStore.HasDeviceContext(r.Context(), rec.TenantID, req.DeviceID)
+	if deviceErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "token service unavailable"})
 		return
 	}
-	roles := extractGroupClaims(claims)
+	if !active {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "device is not enrolled"})
+		return
+	}
+
+	// Extract email and groups.
+	email := normalizeIdentityEmail(extractEmail(claims))
+	if email == "" {
+		writeJSON(w, 400, map[string]string{"error": "token missing valid email claim"})
+		return
+	}
+	roles, err := normalizeClientRoles(extractGroupClaims(claims))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "token contains invalid role claims"})
+		return
+	}
 
 	// Sign a WCF auth token.
-	authToken, err := s.rt.orgSigner.Sign(email, rec.TenantID, roles)
+	authToken, err := s.rt.orgSigner.SignDevice(email, rec.TenantID, roles, req.DeviceID)
 	if err != nil {
 		s.rt.logger.Error("org token sign", "err", err)
 		writeJSON(w, 500, map[string]string{"error": "failed to sign token"})
@@ -323,7 +514,16 @@ func (s *demoServer) handleClientToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Issue refresh token.
-	refreshToken := s.rt.refreshStore.Store(req.AppID, email, rec.TenantID, roles)
+	refreshToken, err := s.rt.refreshStore.StoreContext(r.Context(), req.AppID, email, rec.TenantID, req.DeviceID, roles)
+	if err != nil {
+		if errors.Is(err, errDeviceRevoked) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "device is not enrolled"})
+			return
+		}
+		s.rt.logger.Error("refresh token issue", "err", err)
+		writeJSON(w, 500, map[string]string{"error": "failed to issue refresh token"})
+		return
+	}
 
 	writeJSON(w, 200, map[string]any{
 		"auth_token":    authToken,
@@ -339,35 +539,68 @@ func (s *demoServer) handleClientRefresh(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 		return
 	}
+	if s.rt == nil || s.rt.orgRegistry == nil || s.rt.fleetStore == nil || s.rt.orgSigner == nil || s.rt.refreshStore == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "token service unavailable"})
+		return
+	}
 	var req struct {
 		AppID        string `json:"app_id"`
 		RefreshToken string `json:"refresh_token"`
+		DeviceID     string `json:"device_id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeRequestJSON(r, &req); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "bad json"})
 		return
 	}
-	if req.AppID == "" || req.RefreshToken == "" {
-		writeJSON(w, 400, map[string]string{"error": "app_id and refresh_token are required"})
+	if !validAppID.MatchString(req.AppID) || req.RefreshToken == "" || len(req.RefreshToken) > 512 || !validDeviceID.MatchString(req.DeviceID) {
+		writeJSON(w, 400, map[string]string{"error": "app_id, refresh_token, and valid device_id are required"})
+		return
+	}
+	s.deviceAuthMu.Lock()
+	defer s.deviceAuthMu.Unlock()
+
+	rec, lookupErr := s.rt.orgRegistry.LookupByAppID(r.Context(), req.AppID)
+	if errors.Is(lookupErr, ErrOrgNotFound) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid refresh token"})
+		return
+	}
+	if lookupErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "token service unavailable"})
+		return
+	}
+	active, deviceErr := s.rt.fleetStore.HasDeviceContext(r.Context(), rec.TenantID, req.DeviceID)
+	if deviceErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "token service unavailable"})
+		return
+	}
+	if !active {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid refresh token"})
 		return
 	}
 
-	entry, err := s.rt.refreshStore.Consume(req.RefreshToken, req.AppID)
+	entry, newRefresh, err := s.rt.refreshStore.Rotate(r.Context(), req.RefreshToken, req.AppID, req.DeviceID)
 	if err != nil {
-		writeJSON(w, 401, map[string]string{"error": err.Error()})
+		if errors.Is(err, errInvalidRefreshToken) || errors.Is(err, errRefreshTokenExpired) || errors.Is(err, errRefreshTokenReplay) {
+			if errors.Is(err, errRefreshTokenReplay) && s.rt.logger != nil {
+				s.rt.logger.Warn("refresh_token_replay", "app_id", req.AppID, "device_id", req.DeviceID)
+			}
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid refresh token"})
+			return
+		}
+		if s.rt.logger != nil {
+			s.rt.logger.Error("refresh token rotation unavailable", "err", err)
+		}
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "token service unavailable"})
 		return
 	}
 
 	// Sign new auth token.
-	authToken, err := s.rt.orgSigner.Sign(entry.Email, entry.TenantID, entry.Roles)
+	authToken, err := s.rt.orgSigner.SignDevice(entry.Email, entry.TenantID, entry.Roles, req.DeviceID)
 	if err != nil {
 		s.rt.logger.Error("org token refresh sign", "err", err)
 		writeJSON(w, 500, map[string]string{"error": "failed to sign token"})
 		return
 	}
-
-	// Issue new refresh token (rotation).
-	newRefresh := s.rt.refreshStore.Store(req.AppID, entry.Email, entry.TenantID, entry.Roles)
 
 	writeJSON(w, 200, map[string]any{
 		"auth_token":    authToken,
@@ -379,15 +612,27 @@ func (s *demoServer) handleClientRefresh(w http.ResponseWriter, r *http.Request)
 // handleOrgAuthMethod returns the auth method for a given App ID.
 // GET /api/org/auth-method?app_id=...
 func (s *demoServer) handleOrgAuthMethod(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	if s.rt == nil || s.rt.orgRegistry == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization service unavailable"})
+		return
+	}
 	appID := r.URL.Query().Get("app_id")
-	if appID == "" {
-		writeJSON(w, 400, map[string]string{"error": "app_id query param required"})
+	if !validAppID.MatchString(appID) {
+		writeJSON(w, 400, map[string]string{"error": "valid app_id query param required"})
 		return
 	}
 
-	rec, ok := s.rt.orgRegistry.GetByAppID(appID)
-	if !ok {
+	rec, lookupErr := s.rt.orgRegistry.LookupByAppID(r.Context(), appID)
+	if errors.Is(lookupErr, ErrOrgNotFound) {
 		writeJSON(w, 404, map[string]string{"error": "unknown app_id"})
+		return
+	}
+	if lookupErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization lookup unavailable"})
 		return
 	}
 
@@ -402,6 +647,14 @@ func (s *demoServer) handleOrgAuthMethod(w http.ResponseWriter, r *http.Request)
 // handleOrgJWKS serves the public key for verifying WCF-issued auth tokens.
 // GET /api/org/jwks
 func (s *demoServer) handleOrgJWKS(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	if s.rt == nil || s.rt.orgSigner == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signing service unavailable"})
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	json.NewEncoder(w).Encode(s.rt.orgSigner.JWKS())
@@ -444,13 +697,11 @@ func sanitizeSlug(raw string) string {
 }
 
 func tenantURL(r *http.Request) string {
-	scheme := "https"
-	if r.TLS == nil {
-		if fwd := r.Header.Get("X-Forwarded-Proto"); fwd != "" {
-			scheme = fwd
-		} else {
-			scheme = "http"
-		}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	} else if fwd := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto"))); fwd == "http" || fwd == "https" {
+		scheme = fwd
 	}
 	return scheme + "://" + r.Host
 }
@@ -485,11 +736,8 @@ func buildTenantFromOrgRecord(rec *OrgRecord) *tenant.Tenant {
 		t.JWKSURLs = []string{
 			fmt.Sprintf("https://login.microsoftonline.com/%s/discovery/v2.0/keys", rec.EntraTenant),
 		}
-	case "okta", "google", "generic":
-		t.Issuers = []string{fmt.Sprintf("https://sso.%s.placeholder/%s", rec.SSOProvider, rec.TenantID)}
-		t.JWKSURLs = []string{fmt.Sprintf("https://sso.%s.placeholder/%s/.well-known/jwks.json", rec.SSOProvider, rec.TenantID)}
 	default:
-		// "none" — no SSO issuers
+		// "none" and legacy unsupported values have no external SSO issuers.
 	}
 
 	// Always register "wcf-gateway" as issuer so our tokens are valid.

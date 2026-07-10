@@ -3,6 +3,9 @@
 // and relay them to the content script via window.postMessage.
 (function() {
   const _fetch = window.fetch;
+  var currentScript = document.currentScript;
+  var nonce = currentScript && currentScript.dataset ? currentScript.dataset.wcfNonce || '' : '';
+  var targetOrigin = window.location.origin;
   const AI_RE = [
     /\/backend-api\/conversation/i,          // ChatGPT web
     /\/api\/.*\/(completion|chat|message)/i, // Claude, generic
@@ -113,53 +116,106 @@
     return { input: 0, output: 0 };
   }
 
+  function bodyValueToText(value) {
+    if (typeof value === 'string') return Promise.resolve(value);
+    if (value == null) return Promise.resolve('');
+
+    try {
+      // Reading a caller-owned stream would lock or consume it. Request bodies
+      // are handled from a clone below; standalone streams are not captured.
+      if (typeof value.getReader === 'function') return Promise.resolve('');
+      if (typeof URLSearchParams !== 'undefined' && value instanceof URLSearchParams)
+        return Promise.resolve(value.toString());
+      if (typeof ArrayBuffer !== 'undefined' && value instanceof ArrayBuffer)
+        return Promise.resolve(new TextDecoder().decode(new Uint8Array(value)));
+      if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(value))
+        return Promise.resolve(new TextDecoder().decode(
+          new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+        ));
+      if (typeof Blob !== 'undefined' && value instanceof Blob)
+        return value.text().catch(function() { return ''; });
+    } catch(e) {}
+
+    return Promise.resolve('');
+  }
+
+  function captureRequestBody(input, init) {
+    try {
+      if (init && Object.prototype.hasOwnProperty.call(init, 'body'))
+        return bodyValueToText(init.body);
+
+      // Clone before the original fetch consumes the Request body. This keeps
+      // interception observational and leaves the page's Request untouched.
+      if (input && typeof input.clone === 'function') {
+        var clone = input.clone();
+        if (clone && typeof clone.text === 'function')
+          return clone.text().catch(function() { return ''; });
+      }
+    } catch(e) {}
+    return Promise.resolve('');
+  }
+
+  function postTelemetry(data) {
+    data.type = 'WCF_AI_REQUEST';
+    data.nonce = nonce;
+    window.postMessage(data, targetOrigin);
+  }
+
+  function readResponse(resp, duration, url, body) {
+    var ct = resp.headers.get('content-type') || '';
+    var isStream = ct.indexOf('text/event-stream') !== -1;
+    var reader = resp.body ? resp.body.getReader() : null;
+    if (!reader) {
+      postTelemetry({ url:url, status:resp.status, duration:duration,
+        model:getModel(body), prompt:getPrompt(body), response:'', streaming:isStream,
+        tokens:{input:0,output:0} });
+      return;
+    }
+
+    var chunks = [], size = 0, dec = new TextDecoder();
+    var deadline = Date.now() + 8000;
+    function pump() {
+      if (size > 32768 || Date.now() > deadline) {
+        reader.cancel().catch(function() {});
+        return finish();
+      }
+      return reader.read().then(function(r) {
+        if (r.done) return finish();
+        chunks.push(dec.decode(r.value, {stream:true}));
+        size += r.value.length;
+        return pump();
+      }).catch(function() { return finish(); });
+    }
+    function finish() {
+      chunks.push(dec.decode());
+      var text = chunks.join('');
+      postTelemetry({ url:url, status:resp.status, duration:duration,
+        model:getModel(body), prompt:getPrompt(body), response:getResponse(text),
+        streaming:isStream, tokens:getTokens(text) });
+    }
+    pump();
+  }
+
   window.fetch = function() {
     var args = arguments;
     var input = args[0];
     var init = args[1] || {};
-    var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-    var method = (init.method || 'GET').toUpperCase();
+    var url = typeof input === 'string' ? input : (input && input.url ? input.url : String(input || ''));
+    var method = (init.method || (input && input.method) || 'GET').toUpperCase();
 
     if (method !== 'POST' || !isAI(url)) return _fetch.apply(this, args);
 
-    var body = '';
-    if (init.body && typeof init.body === 'string') body = init.body;
-
+    var bodyPromise = captureRequestBody(input, init);
     var t0 = Date.now();
     return _fetch.apply(this, args).then(function(resp) {
       var dur = Date.now() - t0;
-      var clone = resp.clone();
-      var ct = resp.headers.get('content-type') || '';
-      var isStream = ct.indexOf('text/event-stream') !== -1;
-
-      var reader = clone.body ? clone.body.getReader() : null;
-      if (!reader) {
-        window.postMessage({ type:'WCF_AI_REQUEST', url:url, status:resp.status, duration:dur,
-          model:getModel(body), prompt:getPrompt(body), response:'', streaming:isStream, tokens:{input:0,output:0} }, '*');
-        return resp;
-      }
-
-      var chunks = [], size = 0, dec = new TextDecoder();
-      var deadline = Date.now() + 8000;
-      function pump() {
-        if (size > 32768 || Date.now() > deadline) {
-          reader.cancel();
-          return finish();
-        }
-        return reader.read().then(function(r) {
-          if (r.done) return finish();
-          chunks.push(dec.decode(r.value, {stream:true}));
-          size += r.value.length;
-          return pump();
-        }).catch(function() { return finish(); });
-      }
-      function finish() {
-        var text = chunks.join('');
-        window.postMessage({ type:'WCF_AI_REQUEST', url:url, status:resp.status, duration:dur,
-          model:getModel(body), prompt:getPrompt(body), response:getResponse(text),
-          streaming:isStream, tokens:getTokens(text) }, '*');
-      }
-      pump();
+      var clone;
+      try { clone = resp.clone(); } catch(e) { return resp; }
+      bodyPromise.then(function(body) {
+        readResponse(clone, dur, url, body);
+      }).catch(function() {
+        readResponse(clone, dur, url, '');
+      });
       return resp;
     });
   };

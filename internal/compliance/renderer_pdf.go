@@ -3,6 +3,7 @@ package compliance
 import (
 	"bytes"
 	"fmt"
+	"strings"
 
 	"github.com/jung-kurt/gofpdf"
 )
@@ -55,6 +56,8 @@ func RenderPDF(report *Report) ([]byte, error) {
 		pdf.AddPage()
 		pdf.SetFont("Helvetica", "B", 16)
 		pdf.CellFormat(0, 12, fmt.Sprintf("%s (%s)", fw.Framework, fw.Version), "", 1, "L", false, 0, "")
+		pdf.SetFont("Helvetica", "", 10)
+		pdf.CellFormat(0, 8, fmt.Sprintf("Evidence assessment: %s", fw.Status), "", 1, "L", false, 0, "")
 		pdf.Ln(3)
 
 		// Table header.
@@ -92,9 +95,12 @@ func RenderPDF(report *Report) ([]byte, error) {
 	pdf.CellFormat(0, 12, "Chain Integrity", "", 1, "L", false, 0, "")
 	pdf.Ln(3)
 	pdf.SetFont("Helvetica", "", 12)
-	status := "VERIFIED"
-	if !report.ChainIntegrity.Verified {
-		status = "BROKEN"
+	status := strings.ToUpper(report.ChainIntegrity.Status)
+	if status == "" {
+		status = "UNVERIFIED"
+		if report.ChainIntegrity.Verified {
+			status = "VERIFIED"
+		}
 	}
 	pdf.CellFormat(0, 8, fmt.Sprintf("Status: %s", status), "", 1, "L", false, 0, "")
 	pdf.CellFormat(0, 8, report.ChainIntegrity.Message, "", 1, "L", false, 0, "")

@@ -15,6 +15,7 @@ func testReport() *compliance.Report {
 			{
 				Framework: "soc2",
 				Version:   "2024",
+				Status:    compliance.AssessmentSatisfied,
 				Controls: []compliance.ControlReport{
 					{
 						ID:          "CC6.1",
@@ -40,6 +41,7 @@ func testReport() *compliance.Report {
 			{
 				Framework: "gdpr",
 				Version:   "2024",
+				Status:    compliance.AssessmentSatisfied,
 				Controls: []compliance.ControlReport{
 					{
 						ID:          "GDPR-25",
@@ -71,6 +73,7 @@ func testReport() *compliance.Report {
 		},
 		ChainIntegrity: compliance.ChainStatus{
 			Verified: true,
+			Status:   compliance.ChainVerified,
 			Message:  "All 200 records verified",
 		},
 		GeneratedAt:    time.Date(2026, 4, 16, 10, 0, 0, 0, time.UTC),

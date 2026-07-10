@@ -34,4 +34,10 @@ func TestRenderJSON(t *testing.T) {
 	if len(rt.Frameworks) != len(report.Frameworks) {
 		t.Errorf("frameworks = %d, want %d", len(rt.Frameworks), len(report.Frameworks))
 	}
+	if rt.Frameworks[0].Status != compliance.AssessmentSatisfied {
+		t.Errorf("framework status = %q, want %q", rt.Frameworks[0].Status, compliance.AssessmentSatisfied)
+	}
+	if rt.ChainIntegrity.Status != compliance.ChainVerified {
+		t.Errorf("chain status = %q, want %q", rt.ChainIntegrity.Status, compliance.ChainVerified)
+	}
 }

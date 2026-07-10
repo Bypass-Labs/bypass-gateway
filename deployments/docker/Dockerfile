@@ -24,19 +24,14 @@
 #     aifw:dev --config /etc/aifw/slice5-local.yaml
 
 # ---------- Builder stage ----------------------------------------------------
-# Pin to Go 1.23 to match the `go 1.23` directive in go.mod. Alpine keeps
-# the builder small and avoids pulling a full glibc toolchain we don't need.
-FROM golang:1.23-alpine AS build
+# Pin both the toolchain version and image digest. Dependabot should update the
+# tag and digest together after CI passes.
+FROM golang:1.25-alpine@sha256:56961d79ea8129efddcc0b8643fd8a5416b4e6228cfd477e3fd61deb2672c587 AS build
 
 # VERSION is injected at build time and stamped into the binary via -ldflags.
 # CI should pass `--build-arg VERSION=<git-describe>` so the daemon's
 # /healthz and `aifw-admin version` report something meaningful.
 ARG VERSION=dev
-
-# Build dependencies: only `git` (for any VCS stamp fallbacks) and
-# `ca-certificates` (copied into the final image below so TLS to IdPs and
-# upstream LLMs works out of the box).
-RUN apk add --no-cache git ca-certificates
 
 WORKDIR /src
 
@@ -68,11 +63,11 @@ RUN go build -trimpath \
 # NO HEALTHCHECK directive: container orchestrators (Kubernetes, Compose)
 # drive readiness/liveness through /readyz and /healthz — baking a HEALTHCHECK
 # here duplicates that responsibility and hides failures from the orchestrator.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:b7bb25d9f7c31d2bdd1982feb4dafcaf137703c7075dbe2febb41c24212b946f
 
 # OCI metadata — only the two labels container registries actually index on.
 LABEL org.opencontainers.image.title="aifw" \
-      org.opencontainers.image.source="https://github.com/aifw/aifw"
+      org.opencontainers.image.source="https://github.com/drawrowfly/walter"
 
 # Both binaries live on PATH. `aifw-admin` is included so operators can
 # `docker exec` / `kubectl exec` into the pod and run migrations, seed, or

@@ -4,11 +4,11 @@
 // registered synchronously in the top-level module scope. Chrome will NOT
 // wake the SW for events whose listeners were registered asynchronously.
 
-import { BUNDLE_SYNC_INTERVAL_MIN } from '../shared/constants.js';
+import { API_PATHS, BUNDLE_SYNC_INTERVAL_MIN } from '../shared/constants.js';
 import { syncBundle, getCachedBundle } from './bundle-sync.js';
 import { detect, loadRules } from './detector.js';
 import { enqueueEvent, startFlushTimer, flush } from './event-queue.js';
-import { isEnrolled } from './auth.js';
+import { authenticatedFetch, isEnrolled } from './auth.js';
 import { detectAccountContext } from './inventory.js';
 // Importing web-request registers the webRequest listener at module scope.
 import { startWebRequestObserver } from './web-request.js';
@@ -143,10 +143,12 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
       try { const u = new URL(msg.url || '', 'https://' + msg.domain); host = u.hostname; path = u.pathname; } catch {}
 
       const payload = {
+        request_id: crypto.randomUUID(),
         device_id: wcf_device_id || '',
         hostname: wcf_hostname || '',
         username: wcf_username || '',
         app_id,
+        version: chrome.runtime.getManifest().version,
         provider: msg.domain,
         model: msg.model,
         host,
@@ -162,11 +164,16 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
         verdict: 'allow',
       };
 
-      fetch(`${gateway_url}/api/client/usage`, {
+      const usageResp = await authenticatedFetch(`${gateway_url}${API_PATHS.USAGE}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
-      }).catch(e => console.warn('[wcf-sensor] usage POST failed:', e));
+      });
+      if (!usageResp.ok) {
+        const responseBody = await usageResp.text().catch(() => '');
+        const detail = responseBody ? ` ${responseBody.slice(0, 200)}` : '';
+        throw new Error(`usage POST failed: ${usageResp.status}${detail}`);
+      }
 
       return { ok: true };
     }

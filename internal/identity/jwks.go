@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -409,31 +410,50 @@ func selectVerifier(k jwk) (verifier, error) {
 		return &rsaVerifier{pub: pub, alg: alg, hash: h}, nil
 	case "EC":
 		var curve elliptic.Curve
+		var validationCurve ecdh.Curve
+		var coordinateSize int
 		var alg string
 		switch k.Crv {
 		case "P-256":
 			curve = elliptic.P256()
+			validationCurve = ecdh.P256()
+			coordinateSize = 32
 			alg = "ES256"
 		case "P-384":
 			curve = elliptic.P384()
+			validationCurve = ecdh.P384()
+			coordinateSize = 48
 			alg = "ES384"
 		case "P-521":
 			curve = elliptic.P521()
+			validationCurve = ecdh.P521()
+			coordinateSize = 66
 			alg = "ES512"
 		default:
 			return nil, ErrWeakKey
 		}
-		x, err := b64uBigInt(k.X)
+		xBytes, err := b64uBytes(k.X)
 		if err != nil {
 			return nil, err
 		}
-		y, err := b64uBigInt(k.Y)
+		yBytes, err := b64uBytes(k.Y)
 		if err != nil {
 			return nil, err
 		}
-		pub := &ecdsa.PublicKey{Curve: curve, X: x, Y: y}
-		if !curve.IsOnCurve(pub.X, pub.Y) {
+		if len(xBytes) != coordinateSize || len(yBytes) != coordinateSize {
 			return nil, ErrWeakKey
+		}
+		encodedPoint := make([]byte, 1+2*coordinateSize)
+		encodedPoint[0] = 4 // SEC 1 uncompressed point
+		copy(encodedPoint[1:1+coordinateSize], xBytes)
+		copy(encodedPoint[1+coordinateSize:], yBytes)
+		if _, err := validationCurve.NewPublicKey(encodedPoint); err != nil {
+			return nil, ErrWeakKey
+		}
+		pub := &ecdsa.PublicKey{
+			Curve: curve,
+			X:     new(big.Int).SetBytes(xBytes),
+			Y:     new(big.Int).SetBytes(yBytes),
 		}
 		if k.Alg != "" && k.Alg != alg {
 			return nil, ErrAlgorithmMismatch

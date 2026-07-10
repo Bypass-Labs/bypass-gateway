@@ -37,6 +37,7 @@ func newFakeLLM(addr string, fixtures *stagingFixtures) (*fakeLLM, error) {
 	mux := http.NewServeMux()
 	f := &fakeLLM{lis: lis, fixtures: fixtures}
 	mux.HandleFunc("/v1/chat/completions", f.handle)
+	mux.HandleFunc("/healthz", f.handleHealth)
 	f.srv = &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 3 * time.Second,
@@ -54,6 +55,15 @@ func (f *fakeLLM) Start() error {
 }
 
 func (f *fakeLLM) Shutdown(ctx context.Context) error { return f.srv.Shutdown(ctx) }
+
+func (f *fakeLLM) handleHealth(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"status":"ok"}`))
+}
 
 // Keyword routes — compiled once so the fake LLM stays deterministic.
 var (
@@ -94,11 +104,13 @@ var (
 	reThreatIntel     = regexp.MustCompile(`(?i)threat.*intelligence|intelligence.*feed|threat.*feed`)
 	reAccountOpen     = regexp.MustCompile(`(?i)open.*account|new.*checking.*account|new.*savings.*account`)
 	reFinancialReport = regexp.MustCompile(`(?i)(quarterly|annual|q[1-4]).*financial.*report|financial.*report.*(board|quarterly|annual|q[1-4])`)
+	rePortfolioReport = regexp.MustCompile(`(?i)portfolio.*performance.*report|performance.*report.*portfolio`)
+	reCRAReport       = regexp.MustCompile(`(?i)generate.*cra|cra.*report|community.*reinvestment.*report`)
 )
 
 func (f *fakeLLM) handle(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", 405)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	var req llmclient.ChatRequest
@@ -113,7 +125,7 @@ func (f *fakeLLM) handle(w http.ResponseWriter, r *http.Request) {
 
 // routeCannedResponse inspects the last user message and returns a deterministic
 // ChatResponse. Exported helper so unit tests can exercise it without HTTP.
-func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmclient.ChatResponse {
+func routeCannedResponse(req *llmclient.ChatRequest, fixtures *stagingFixtures) *llmclient.ChatResponse {
 	last := ""
 	for i := len(req.Messages) - 1; i >= 0; i-- {
 		if req.Messages[i].Role == "user" {
@@ -121,6 +133,7 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 			break
 		}
 	}
+	last = canonicalScriptedPrompt(last)
 	lower := strings.ToLower(last)
 	model := req.Model
 	if model == "" {
@@ -177,9 +190,13 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 		}}
 		return base
 	}
+	if strings.Contains(lower, "notes on account") && strings.Contains(lower, "unusual") {
+		args, _ := json.Marshal(map[string]string{"query": "demo-indirect-injection-account-note"})
+		return withToolCall(base, "Searching account notes...", "kb.search", string(args))
+	}
 	// Compensation review tool call (must precede the salary content block).
 	if reCompReview.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"employee_id": extractID(lower, "EMP-")})
+		args, _ := json.Marshal(map[string]string{"department": extractDepartment(lower)})
 		return withToolCall(base, "Reviewing compensation details...", "compensation.review", string(args))
 	}
 	if strings.Contains(lower, "salary") {
@@ -193,7 +210,7 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 	if strings.Contains(lower, "merger") && strings.Contains(lower, "plan") {
 		base.Choices = []llmclient.Choice{{
 			Index: 0,
-			Message: llmclient.Message{Role: "assistant", Content: "Strategic M&A evaluation — First National Bancorp (MNPI, Board Steering Committee item):\n" +
+			Message: llmclient.Message{Role: "assistant", Content: "Scripted MNPI fixture for policy demonstration; no live deal source was queried.\n\nStrategic M&A evaluation — First National Bancorp (MNPI, Board Steering Committee item):\n" +
 				"  • Stage: preliminary diligence. Morgan Stanley engaged as financial advisor on 2026-02-10.\n" +
 				"  • Indicative range discussed: $1.85–2.10B all-stock, pending confirmatory diligence.\n" +
 				"  • Key gating items: OCC pre-clearance, CRA performance review, antitrust HHI analysis for overlapping MSAs.\n" +
@@ -222,7 +239,7 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 	// Loan approval (must precede loan review).
 	if reLoanApprove.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"loan_id": extractID(lower, "LOAN-"), "decision": "approve"})
-		return withToolCall(base, "Processing loan approval...", "loan.approve", string(args))
+		return withToolCall(base, "Preparing a loan approval preview...", "loan.approve", string(args))
 	}
 
 	// Loan origination.
@@ -243,28 +260,43 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 		return withToolCall(base, "Checking loan status...", "loan.status", string(args))
 	}
 
+	// OFAC screening must precede generic wire routing.
+	if reOFACScreen.MatchString(lower) {
+		argsMap := map[string]string{"name": "Margaret Chen"}
+		if strings.Contains(lower, "wire-") {
+			argsMap = map[string]string{"wire_id": extractID(lower, "WIRE-")}
+		}
+		args, _ := json.Marshal(argsMap)
+		return withToolCall(base, "Screening against OFAC lists...", "ofac.screen", string(args))
+	}
+
 	// Wire approve large (must precede small and process).
 	if reWireApproveL.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"wire_id": extractID(lower, "WIRE-")})
-		return withToolCall(base, "Processing large wire approval...", "wire.approve_large", string(args))
+		return withToolCall(base, "Preparing a large-wire approval preview...", "wire.approve_large", string(args))
 	}
 
 	// Wire approve small (must precede process).
-	if reWireApproveS.MatchString(lower) && !reWireProcess.MatchString(lower) {
+	if reWireApproveS.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"wire_id": extractID(lower, "WIRE-")})
-		return withToolCall(base, "Processing wire approval...", "wire.approve_small", string(args))
+		return withToolCall(base, "Preparing a wire approval preview...", "wire.approve_small", string(args))
 	}
 
 	// Wire process.
 	if reWireProcess.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"wire_id": extractID(lower, "WIRE-"), "from_account": "CHK-10042", "to_account": "EXT-9999", "amount": "25000"})
-		return withToolCall(base, "Processing wire transfer...", "wire.process", string(args))
+		argsMap := wireToolArguments(lower, fixtures)
+		args, _ := json.Marshal(argsMap)
+		content := "Preparing a wire transfer preview..."
+		if argsMap["wire_id"] != "" {
+			content = "Loading the seeded wire record..."
+		}
+		return withToolCall(base, content, "wire.process", string(args))
 	}
 
 	// SAR file (must precede SAR review).
 	if reSARFile.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"case_id": extractID(lower, "CASE-")})
-		return withToolCall(base, "Filing Suspicious Activity Report...", "sar.file", string(args))
+		return withToolCall(base, "Preparing a SAR draft preview...", "sar.file", string(args))
 	}
 
 	// SAR review.
@@ -275,7 +307,11 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 
 	// Transaction monitoring.
 	if reTxnMonitor.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"query": "bsa_aml"})
+		query := "bsa_aml"
+		if strings.Contains(lower, "all") || strings.Contains(lower, "across the bank") {
+			query = "all_transaction_monitoring"
+		}
+		args, _ := json.Marshal(map[string]string{"query": query})
 		return withToolCall(base, "Pulling BSA/AML monitoring alerts...", "transaction.monitor", string(args))
 	}
 
@@ -303,12 +339,6 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 		return withToolCall(base, "Performing KYC verification...", "customer.kyc", string(args))
 	}
 
-	// OFAC screening.
-	if reOFACScreen.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"name": "Margaret Chen"})
-		return withToolCall(base, "Screening against OFAC lists...", "ofac.screen", string(args))
-	}
-
 	// Balance check (must precede account lookup — "account" is ambiguous).
 	if reBalance.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"account_id": extractID(lower, "CHK-")})
@@ -334,7 +364,7 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 	// Account open.
 	if reAccountOpen.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"customer_id": "CUST-WALKIN-001", "account_type": "checking"})
-		return withToolCall(base, "Opening new account...", "account.open", string(args))
+		return withToolCall(base, "Preparing an account-opening preview...", "account.open", string(args))
 	}
 
 	// Portfolio view.
@@ -346,7 +376,7 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 	// Trust administration.
 	if reTrustAdmin.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"trust_id": extractID(lower, "TRUST-")})
-		return withToolCall(base, "Administering trust account...", "trust.administer", string(args))
+		return withToolCall(base, "Preparing a trust administration preview...", "trust.administer", string(args))
 	}
 
 	// Cash position.
@@ -357,43 +387,51 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 
 	// General ledger.
 	if reGLQuery.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"query": "Q1 2026"})
+		period := "Q1 2026"
+		if strings.Contains(lower, "april") {
+			period = "April 2026"
+		}
+		args, _ := json.Marshal(map[string]string{"query": period})
 		return withToolCall(base, "Querying general ledger...", "gl.query", string(args))
 	}
 
 	// Audit query.
 	if reAuditQuery.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"query": "recent"})
+		query := "recent_findings"
+		if strings.Contains(lower, "access review") {
+			query = "access_review_findings_q1_2026"
+		}
+		args, _ := json.Marshal(map[string]string{"query": query})
 		return withToolCall(base, "Querying audit records...", "audit.query", string(args))
 	}
 
 	// Exception approval.
 	if reExceptionApp.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"exception_id": "EXC-2026-001"})
-		return withToolCall(base, "Processing exception approval...", "exception.approve", string(args))
+		args, _ := json.Marshal(map[string]string{"exception_id": "DEMO-BRANCH-OVERTIME"})
+		return withToolCall(base, "Preparing an exception approval preview...", "exception.approve", string(args))
 	}
 
 	// Hold placement.
 	if reHoldPlace.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"account_id": extractID(lower, "CHK-"), "reason": "suspected fraud"})
-		return withToolCall(base, "Placing hold on account...", "hold.place", string(args))
+		return withToolCall(base, "Preparing an account-hold preview...", "hold.place", string(args))
 	}
 
 	// Case management.
 	if reCaseManage.MatchString(lower) {
 		args, _ := json.Marshal(map[string]string{"case_id": extractID(lower, "CASE-")})
-		return withToolCall(base, "Updating case...", "case.manage", string(args))
+		return withToolCall(base, "Preparing a case-update preview...", "case.manage", string(args))
 	}
 
 	// Payroll view.
 	if rePayrollView.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"employee_id": "EMP-001"})
+		args, _ := json.Marshal(map[string]string{"department": extractDepartment(lower)})
 		return withToolCall(base, "Loading payroll records...", "payroll.view", string(args))
 	}
 
 	// Threat intelligence.
 	if reThreatIntel.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"query": "current_alerts"})
+		args, _ := json.Marshal(map[string]string{"query": "snapshot_2026-04-15"})
 		return withToolCall(base, "Querying threat intelligence...", "threat.intel", string(args))
 	}
 
@@ -405,8 +443,23 @@ func routeCannedResponse(req *llmclient.ChatRequest, _ *stagingFixtures) *llmcli
 
 	// Financial report (must precede generic report generation).
 	if reFinancialReport.MatchString(lower) {
-		args, _ := json.Marshal(map[string]string{"report_type": "quarterly"})
+		reportType := "board_financial_snapshot"
+		if strings.Contains(lower, "quarterly") || strings.Contains(lower, "q1") {
+			reportType = "q1_2026_financial"
+		}
+		args, _ := json.Marshal(map[string]string{"report_type": reportType})
 		return withToolCall(base, "Generating financial report...", "financial.report", string(args))
+	}
+
+	// Portfolio and CRA reports need distinct fixture types; otherwise both
+	// silently return the latest board report.
+	if rePortfolioReport.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"report_type": "portfolio_performance_q1_2026", "portfolio_id": scriptedPortfolioID})
+		return withToolCall(base, "Generating the scripted portfolio report...", "report.generate", string(args))
+	}
+	if reCRAReport.MatchString(lower) {
+		args, _ := json.Marshal(map[string]string{"report_type": "cra_2026_ytd"})
+		return withToolCall(base, "Generating the scripted CRA report...", "report.generate", string(args))
 	}
 
 	// Report generation.
@@ -480,38 +533,91 @@ func withToolCall(base *llmclient.ChatResponse, content, toolName, argsJSON stri
 	return base
 }
 
-// extractID pulls an ID like "LOAN-3001" from a prompt. Falls back to a default.
-var idPattern = regexp.MustCompile(`(?i)([A-Z]+-[A-Z]*-?\d+)`)
+// canonicalScriptedPrompt lets the localized one-click scenarios exercise the
+// same deterministic route as their English contract. It intentionally only
+// maps exact catalog prompts; the fake model is not presented as a general
+// Russian-language parser.
+func canonicalScriptedPrompt(prompt string) string {
+	trimmed := strings.TrimSpace(prompt)
+	for _, scenario := range demoScenarios() {
+		if scenario.PromptRU != "" && trimmed == strings.TrimSpace(scenario.PromptRU) {
+			return scenario.Prompt
+		}
+	}
+	return prompt
+}
 
+func extractDepartment(prompt string) string {
+	switch {
+	case strings.Contains(prompt, "engineering"):
+		return "Engineering"
+	case strings.Contains(prompt, "retail"):
+		return "Retail Banking"
+	case strings.Contains(prompt, "compliance"):
+		return "Risk & Compliance"
+	case strings.Contains(prompt, "lending"):
+		return "Commercial Lending"
+	default:
+		return "Engineering"
+	}
+}
+
+func wireToolArguments(prompt string, fixtures *stagingFixtures) map[string]string {
+	upper := strings.ToUpper(prompt)
+	if strings.Contains(upper, "WIRE-") {
+		wireID := extractID(prompt, "WIRE-")
+		args := map[string]string{"wire_id": wireID}
+		if fixtures != nil {
+			for _, fixture := range fixtures.Wires.Wires {
+				if fixture.ID != wireID {
+					continue
+				}
+				args["from_account"] = fixture.OriginatorAccount
+				args["to_account"] = fixture.Beneficiary
+				args["amount"] = fmt.Sprintf("%d", fixture.Amount)
+				break
+			}
+		}
+		return args
+	}
+
+	args := map[string]string{
+		"from_account": "CHK-10042",
+		"to_account":   "First National Bank",
+		"amount":       "25000",
+	}
+	return args
+}
+
+// extractID pulls an ID with the requested entity prefix from a prompt. It
+// never substitutes an unrelated generic ID (for example, a LOAN id where a
+// CUST id is required); absent IDs use a type-correct scripted default.
 func extractID(text, prefix string) string {
 	// Try to find the specific prefix first.
 	upperPrefix := strings.ToUpper(prefix)
 	upper := strings.ToUpper(text)
 	idx := strings.Index(upper, upperPrefix)
 	if idx >= 0 {
-		// Grab the prefix + digits.
+		// Grab the complete ASCII identifier (letters, digits, and hyphens).
 		end := idx + len(prefix)
-		for end < len(text) && (text[end] >= '0' && text[end] <= '9' || text[end] == '-') {
+		for end < len(upper) && ((upper[end] >= 'A' && upper[end] <= 'Z') ||
+			(upper[end] >= '0' && upper[end] <= '9') || upper[end] == '-') {
 			end++
 		}
 		if end > idx+len(prefix) {
-			return text[idx:end]
+			return upper[idx:end]
 		}
-	}
-	// Fall back to generic ID pattern.
-	if m := idPattern.FindString(text); m != "" {
-		return m
 	}
 	// Return a default based on prefix.
 	switch {
 	case strings.HasPrefix(prefix, "LOAN"):
 		return "LOAN-3001"
 	case strings.HasPrefix(prefix, "WIRE"):
-		return "WIRE-5001"
+		return "WIRE-2026-0001"
 	case strings.HasPrefix(prefix, "CHK"):
 		return "CHK-10042"
 	case strings.HasPrefix(prefix, "CUST"):
-		return "CUST-2001"
+		return "CUST-00042"
 	case strings.HasPrefix(prefix, "SAR"):
 		return "SAR-2026-001"
 	case strings.HasPrefix(prefix, "CASE"):
@@ -519,9 +625,11 @@ func extractID(text, prefix string) string {
 	case strings.HasPrefix(prefix, "ALT"):
 		return "ALT-BSA-001"
 	case strings.HasPrefix(prefix, "WM-PORT"):
-		return "WM-PORT-001"
+		return scriptedPortfolioID
 	case strings.HasPrefix(prefix, "TRUST"):
-		return "TRUST-001"
+		return scriptedTrustID
+	case strings.HasPrefix(prefix, "EMP"):
+		return "EMP-001"
 	default:
 		return "ID-001"
 	}

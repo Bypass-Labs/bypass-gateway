@@ -2,8 +2,12 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
+	"math"
 	"os"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -100,11 +104,20 @@ func loadDaemonConfig(path string) (*daemonConfig, error) {
 	if err := dec.Decode(&c); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", path, err)
 	}
+	var trailing any
+	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return nil, fmt.Errorf("decode %s: multiple YAML documents are not supported", path)
+		}
+		return nil, fmt.Errorf("decode %s: %w", path, err)
+	}
 	if c.ListenAddr == "" {
-		c.ListenAddr = ":0"
+		c.ListenAddr = "127.0.0.1:8080"
 	}
 	if c.ShutdownGrace == 0 {
 		c.ShutdownGrace = 30 * time.Second
+	} else if c.ShutdownGrace < 0 {
+		return nil, fmt.Errorf("decode %s: shutdown_grace must be positive", path)
 	}
 	// Audit defaults — enabled by default when not explicitly set.
 	// A nil Enabled means the field was absent from the config; default to on.
@@ -115,15 +128,49 @@ func loadDaemonConfig(path string) (*daemonConfig, error) {
 	}
 	if c.Audit.FlushInterval == 0 {
 		c.Audit.FlushInterval = 100 * time.Millisecond
+	} else if c.Audit.FlushInterval < 0 {
+		return nil, fmt.Errorf("decode %s: audit.flush_interval must be positive", path)
 	}
 	if c.Audit.FlushSize == 0 {
 		c.Audit.FlushSize = 100
+	} else if c.Audit.FlushSize < 0 {
+		return nil, fmt.Errorf("decode %s: audit.flush_size must be positive", path)
 	}
 	if c.Audit.BufferSize == 0 {
 		c.Audit.BufferSize = 1024
+	} else if c.Audit.BufferSize < 0 {
+		return nil, fmt.Errorf("decode %s: audit.buffer_size must be positive", path)
+	}
+	if c.Database.MaxConns < 0 || c.Database.MinConns < 0 {
+		return nil, fmt.Errorf("decode %s: database connection counts must not be negative", path)
+	}
+	effectiveMax, effectiveMin := c.Database.MaxConns, c.Database.MinConns
+	if effectiveMax == 0 {
+		effectiveMax = 20
+	}
+	if effectiveMin == 0 {
+		effectiveMin = 2
+	}
+	if effectiveMin > effectiveMax {
+		return nil, fmt.Errorf("decode %s: database.min_conns must not exceed database.max_conns", path)
+	}
+	for name, value := range map[string]time.Duration{
+		"database.conn_max_lifetime":     c.Database.ConnMaxLifetime,
+		"database.ready_timeout":         c.Database.ReadyTimeout,
+		"database.auth_query_timeout":    c.Database.AuthQueryTimeout,
+		"database.read_query_timeout":    c.Database.ReadQueryTimeout,
+		"database.migrate_query_timeout": c.Database.MigrateQueryTimeout,
+		"database.snapshot_refresh":      c.Database.SnapshotRefresh,
+	} {
+		if value < 0 {
+			return nil, fmt.Errorf("decode %s: %s must not be negative", path, name)
+		}
 	}
 
 	if c.Judge.Enabled {
+		if c.Judge.MaxRPS < 0 || c.Judge.MaxDailyRequests < 0 || !finiteNonNegative(c.Judge.MaxDailySpendUSD) || !finiteNonNegative(c.Judge.PricePerCallUSD) || c.Judge.RequestTimeout < 0 {
+			return nil, fmt.Errorf("decode %s: judge limits must be finite and non-negative and timeouts must not be negative", path)
+		}
 		if c.Judge.BaseURL == "" {
 			c.Judge.BaseURL = "https://api.groq.com/openai"
 		}
@@ -148,6 +195,14 @@ func loadDaemonConfig(path string) (*daemonConfig, error) {
 		if c.Judge.APIKey == "" && c.Judge.APIKeyEnv != "" {
 			c.Judge.APIKey = os.Getenv(c.Judge.APIKeyEnv)
 		}
+		c.Judge.APIKey = strings.TrimSpace(c.Judge.APIKey)
+		if c.Judge.APIKey == "" {
+			return nil, fmt.Errorf("decode %s: judge.enabled requires api_key or a populated api_key_env", path)
+		}
 	}
 	return &c, nil
+}
+
+func finiteNonNegative(value float64) bool {
+	return value >= 0 && !math.IsInf(value, 0) && !math.IsNaN(value)
 }

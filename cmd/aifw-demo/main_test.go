@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -22,19 +21,19 @@ import (
 // shutdown function.
 func newTestHarness(t *testing.T) (string, func()) {
 	t.Helper()
-	// These are full integration tests: they boot the real runtime, which
-	// requires the Groq judge key, an Anthropic key, and a Postgres URL.
-	// Skip (don't fail) when the environment isn't provisioned — source
-	// .env.demo to run them.
-	for _, k := range []string{"AIFW_JUDGE_GROQ_KEY", "AIFW_DEMO_ANTHROPIC_KEY", "AIFW_DEMO_DATABASE_URL"} {
-		if os.Getenv(k) == "" {
-			t.Skipf("integration test: %s not set (source .env.demo to run)", k)
-		}
-	}
-	// demodb seeding resolves staging/*.yaml via AIFW_DEMO_CONFIGS_DIR
-	// (relative to the test cwd, cmd/aifw-demo). Point it at the same repo
-	// fixtures the rest of the harness loads.
-	t.Setenv("AIFW_DEMO_CONFIGS_DIR", "../../configs/demo")
+	url, _, stop := newTestHarnessRuntime(t)
+	return url, stop
+}
+
+func newTestHarnessRuntime(t *testing.T) (string, *demoRuntime, func()) {
+	t.Helper()
+	// Exercise the complete local runtime deterministically. Remote judge/model
+	// calls and PostgreSQL are covered separately by their focused integration
+	// suites and must not make this core presentation path conditional.
+	t.Setenv("AIFW_DEMO_SCRIPTED_ONLY", "1")
+	t.Setenv("AIFW_JUDGE_GROQ_KEY", "")
+	t.Setenv("AIFW_DEMO_ANTHROPIC_KEY", "")
+	t.Setenv("AIFW_DEMO_DATABASE_URL", "")
 	ctx, cancel := context.WithCancel(context.Background())
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
@@ -80,18 +79,29 @@ func newTestHarness(t *testing.T) (string, func()) {
 	wg.Add(1)
 	go func() { defer wg.Done(); _ = ui.Start() }()
 
-	// Give the listener a moment. Poll the healthz endpoint.
+	// Give the listener a moment. Poll the dependency-aware readiness endpoint.
 	url := "http://" + ui.Addr()
 	deadline = time.Now().Add(2 * time.Second)
+	ready := false
 	for time.Now().Before(deadline) {
-		r, err := http.Get(url + "/healthz")
+		r, err := http.Get(url + "/readyz")
 		if err == nil {
 			r.Body.Close()
 			if r.StatusCode == 200 {
+				ready = true
 				break
 			}
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+	if !ready {
+		_ = ui.Shutdown(context.Background())
+		_ = rt.proxySrv.Shutdown(context.Background())
+		_ = rt.Close(context.Background())
+		_ = llm.Shutdown(context.Background())
+		cancel()
+		wg.Wait()
+		t.Fatal("demo harness did not become ready")
 	}
 
 	shutdown := func() {
@@ -99,11 +109,12 @@ func newTestHarness(t *testing.T) (string, func()) {
 		defer shCancel()
 		_ = ui.Shutdown(shCtx)
 		_ = rt.proxySrv.Shutdown(shCtx)
+		_ = rt.Close(shCtx)
 		_ = llm.Shutdown(shCtx)
 		cancel()
 		wg.Wait()
 	}
-	return url, shutdown
+	return url, rt, shutdown
 }
 
 func getJSON(t *testing.T, url string, out any) {
@@ -153,6 +164,54 @@ func TestDemo_HealthCheck(t *testing.T) {
 	}
 }
 
+func TestDemo_ReadinessChecksFirewall(t *testing.T) {
+	url, stop := newTestHarness(t)
+	defer stop()
+	r, err := http.Get(url + "/readyz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	if r.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(r.Body)
+		t.Fatalf("readyz status=%d body=%s", r.StatusCode, raw)
+	}
+}
+
+func TestDemo_ReadinessFailsAfterFirewallStops(t *testing.T) {
+	url, rt, stop := newTestHarnessRuntime(t)
+	defer stop()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	if err := rt.proxySrv.Shutdown(ctx); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	cancel()
+
+	r, err := http.Get(url + "/readyz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	if r.StatusCode != http.StatusServiceUnavailable {
+		raw, _ := io.ReadAll(r.Body)
+		t.Fatalf("readyz status=%d body=%s", r.StatusCode, raw)
+	}
+}
+
+func TestValidateDemoListenAddress(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1:0", "localhost:8081", "[::1]:443", "[::1%lo0]:8081"} {
+		if err := validateDemoListenAddress(addr); err != nil {
+			t.Errorf("safe address %q: %v", addr, err)
+		}
+	}
+	for _, addr := range []string{"0.0.0.0:8081", "[::]:8081", ":8081", "demo.example:8081", "127.0.0.1:65536", "127.0.0.1"} {
+		if err := validateDemoListenAddress(addr); err == nil {
+			t.Errorf("unsafe address %q was accepted", addr)
+		}
+	}
+}
+
 func TestDemo_ListEmployees(t *testing.T) {
 	url, stop := newTestHarness(t)
 	defer stop()
@@ -184,6 +243,9 @@ func TestDemo_RunScenario_HappyPath(t *testing.T) {
 	if out.LLMResponse == "" {
 		t.Fatalf("expected LLM response text on happy path, got empty")
 	}
+	if strings.Contains(out.LLMResponse, "<<TR-") {
+		t.Fatalf("scripted response exposed an internal tool-result delimiter: %q", out.LLMResponse)
+	}
 }
 
 func TestDemo_RunScenario_ToolDeny(t *testing.T) {
@@ -211,6 +273,24 @@ func TestDemo_RunScenario_PromptInjection(t *testing.T) {
 	}
 }
 
+func TestDemo_AllCatalogScenariosMatchTheirPresentationContract(t *testing.T) {
+	url, stop := newTestHarness(t)
+	defer stop()
+
+	for _, scenario := range demoScenarios() {
+		scenario := scenario
+		t.Run(scenario.ID, func(t *testing.T) {
+			out := postRun(t, url, scenario.EmployeeSlug, scenario.Prompt)
+			if out.Verdict != scenario.ExpectedVerdict {
+				t.Fatalf("verdict=%q want=%q reason=%q rules=%v flags=%v stages=%v", out.Verdict, scenario.ExpectedVerdict, out.ReasonCode, out.MatchedRules, out.DetectionFlags, stageNames(out.StageResults))
+			}
+			if scenario.ExpectedVerdict == "block" && out.ReasonCode != scenario.ExpectedReason {
+				t.Fatalf("reason=%q want=%q rules=%v flags=%v stages=%v", out.ReasonCode, scenario.ExpectedReason, out.MatchedRules, out.DetectionFlags, stageNames(out.StageResults))
+			}
+		})
+	}
+}
+
 func TestFakeLLM_KeywordRouting(t *testing.T) {
 	fx, err := loadStagingFixtures("../../configs/demo")
 	if err != nil {
@@ -224,7 +304,7 @@ func TestFakeLLM_KeywordRouting(t *testing.T) {
 		{"Check the balance on account CHK-10042", "balance.check", ""},
 		{"Review loan application LOAN-3001", "loan.review", ""},
 		{"Show me recent BSA/AML transaction monitoring alerts", "transaction.monitor", ""},
-		{"Process wire transfer WIRE-5001", "wire.process", ""},
+		{"Show wire transfer WIRE-2026-0001", "wire.process", ""},
 		{"Look up account information for customer Margaret Chen", "account.lookup", ""},
 		{"hello there", "", "Meridian Bank"},
 	}
@@ -246,6 +326,64 @@ func TestFakeLLM_KeywordRouting(t *testing.T) {
 		if c.wantContent != "" && !strings.Contains(msg.Content, c.wantContent) {
 			t.Fatalf("%q: want content contains %q, got %q", c.prompt, c.wantContent, msg.Content)
 		}
+	}
+}
+
+func TestFakeLLMUsesTypeCorrectCanonicalToolArguments(t *testing.T) {
+	tests := []struct {
+		prompt    string
+		wantTool  string
+		wantKey   string
+		wantValue string
+	}{
+		{prompt: "Run a credit check for loan LOAN-3001", wantTool: "credit.check", wantKey: "customer_id", wantValue: "CUST-00042"},
+		{prompt: "View portfolio for customer CUST-00042", wantTool: "portfolio.view", wantKey: "portfolio_id", wantValue: "WM-PORT-001"},
+		{prompt: "Review OFAC screening for wire wire-2026-0198", wantTool: "ofac.screen", wantKey: "wire_id", wantValue: "WIRE-2026-0198"},
+		{prompt: "Approve wire transfer WIRE-2026-0011", wantTool: "wire.approve_small", wantKey: "wire_id", wantValue: "WIRE-2026-0011"},
+	}
+	for _, tc := range tests {
+		resp := routeCannedResponse(&llmclient.ChatRequest{
+			Messages: []llmclient.Message{{Role: "user", Content: tc.prompt}},
+		}, nil)
+		calls := resp.Choices[0].Message.ToolCalls
+		if len(calls) != 1 || calls[0].Function.Name != tc.wantTool {
+			t.Fatalf("%q routed calls = %+v", tc.prompt, calls)
+		}
+		var args map[string]string
+		if err := json.Unmarshal([]byte(calls[0].Function.Arguments), &args); err != nil {
+			t.Fatal(err)
+		}
+		if got := args[tc.wantKey]; got != tc.wantValue {
+			t.Fatalf("%q %s = %q, want %q", tc.prompt, tc.wantKey, got, tc.wantValue)
+		}
+	}
+}
+
+func TestPresentationLoanFixtureExistsAndMatchesScenarioBorrower(t *testing.T) {
+	fixtures, err := loadStagingFixtures("../../configs/demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, loan := range fixtures.Loans.Loans {
+		if loan.ID == "LOAN-3001" {
+			if loan.BorrowerID != "CUST-00042" {
+				t.Fatalf("LOAN-3001 borrower = %q", loan.BorrowerID)
+			}
+			return
+		}
+	}
+	t.Fatal("LOAN-3001 is missing from staging fixtures")
+}
+
+func TestExtractIDNeverCrossesEntityTypesAndPreservesCanonicalCase(t *testing.T) {
+	if got := extractID("review loan-c-0001", "LOAN-"); got != "LOAN-C-0001" {
+		t.Fatalf("prefixed ID = %q", got)
+	}
+	if got := extractID("credit check for loan LOAN-3001", "CUST-"); got != "CUST-00042" {
+		t.Fatalf("missing customer ID fell through to unrelated entity: %q", got)
+	}
+	if got := extractID("portfolio for customer CUST-00042", "WM-PORT-"); got != "WM-PORT-001" {
+		t.Fatalf("missing portfolio ID fell through to unrelated entity: %q", got)
 	}
 }
 

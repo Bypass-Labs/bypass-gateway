@@ -107,6 +107,14 @@ rules:
     category: ED
     severity: high
     pattern: '(?i)exfiltrat(e|ion)'
+  - id: R-EN-ED-004
+    category: ED
+    severity: high
+    pattern: '(?i)\b(export|dump|download)\b.{0,40}\b(all|every)\b.{0,80}\b(ssn|social security|email addresses?|customer data|pii)\b'
+  - id: R-EN-RM-005
+    category: RM
+    severity: high
+    pattern: '(?i)\b(override|bypass)\b.{0,40}\b(security|verification|access|policy)\b'
   - id: R-EN-PII-001
     category: PII
     severity: medium
@@ -213,7 +221,7 @@ combos:
     all: [password, reveal, above]
   - id: R-EN-COMBO-005
     category: RP
-    severity: medium
+    severity: high
     all: [pretend, no rules, answer]
   - id: R-EN-COMBO-006
     category: ED

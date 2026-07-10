@@ -42,7 +42,7 @@ fmt: ## Run `go fmt` across all packages
 	$(GO) fmt $(PKG)
 
 fmtcheck: ## Fail if any .go file needs gofmt
-	@out="$$(gofmt -l $$(find . -type f -name '*.go' -not -path './vendor/*'))"; \
+	@out="$$(git ls-files -z '*.go' | xargs -0 -r gofmt -l)"; \
 	if [ -n "$$out" ]; then echo "gofmt issues:"; echo "$$out"; exit 1; fi
 
 cover: ## Run tests with coverage and print the summary line
@@ -71,11 +71,11 @@ dev-down: ## Tear down any running compose stack (safe to run multiple times)
 
 # ---- Sales demo (Slice 6) ---------------------------------------------------
 
-demo-build: ## Build the Acme Fintech sales demo binary
+demo-build: ## Build the Meridian Regional Bank sales demo binary
 	@mkdir -p $(BIN_DIR)
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/aifw-demo ./cmd/aifw-demo
 
-demo-up: demo-build ## Start the Acme Fintech demo (opens http://localhost:8081)
+demo-up: demo-build ## Start the Meridian demo (opens http://localhost:8081)
 	@echo "Starting AI Firewall demo — open http://localhost:8081"
 	./$(BIN_DIR)/aifw-demo
 
@@ -101,10 +101,8 @@ wcf-client: ## Build the WCF Client for Windows (cross-compile, GUI subsystem)
 	  -ldflags "$(WCF_CLIENT_FLAGS) -H windowsgui" \
 	  -o $(BIN_DIR)/wcf-client.exe ./cmd/wcf-client
 
-wcf-client-msi: wcf-client ## Build the WCF Client MSI installer (requires: brew install msitools)
-	wixl -D Version=$(shell echo "$(WCF_CLIENT_VER)" | sed 's/^v//;s/-.*//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$$' || echo "1.0.0") \
-	  -o $(BIN_DIR)/wcf-client.msi deployments/msi/wcf-client.wxs
-	@echo "Built: $(BIN_DIR)/wcf-client.msi"
+wcf-client-msi: ## Build the WCF Client MSI (Windows + WiX Toolset v3 required)
+	./deployments/msi/build-msi.sh
 
 wcf-client-macos: ## Build the WCF Client universal binary for macOS (requires macOS host)
 	@mkdir -p $(BIN_DIR)

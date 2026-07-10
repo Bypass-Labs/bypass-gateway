@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$ROOT_DIR"
+TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/aifw-lint-detection.XXXXXX")
+trap 'rm -rf "$TMP_DIR"' EXIT
+OUT="$TMP_DIR/output"
 fail=0
 # LINT_FIXTURE_INCLUDE=1 disables the fixture exclude so the
 # lint-detection-fixture.sh script can run the same lint script and
@@ -14,10 +19,10 @@ check() {
   local name="$1"
   local pattern="$2"
   local scope="${3:-internal/detection/}"
-  if grep -RInE --include='*.go' "${fixture_excludes[@]}" "$pattern" "$scope" > /tmp/lint-detection.out 2>&1; then
-    if [ -s /tmp/lint-detection.out ]; then
+  if grep -RInE --include='*.go' "${fixture_excludes[@]}" "$pattern" "$scope" > "$OUT" 2>&1; then
+    if [ -s "$OUT" ]; then
       echo "lint-detection: forbidden pattern found ($name):"
-      cat /tmp/lint-detection.out
+      cat "$OUT"
       fail=1
     fi
   fi

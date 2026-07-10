@@ -21,7 +21,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func seedDemoDB(ctx context.Context, db *sql.DB, logger *slog.Logger) error {
+func seedDemoDB(ctx context.Context, db *sql.DB, configsDir string, logger *slog.Logger) error {
 	start := time.Now()
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -32,7 +32,7 @@ func seedDemoDB(ctx context.Context, db *sql.DB, logger *slog.Logger) error {
 	counts := make(map[string]int)
 	var n int
 
-	n, err = seedCustomers(ctx, tx)
+	n, err = seedCustomers(ctx, tx, configsDir)
 	if err != nil {
 		return fmt.Errorf("seed customers: %w", err)
 	}
@@ -62,25 +62,25 @@ func seedDemoDB(ctx context.Context, db *sql.DB, logger *slog.Logger) error {
 	}
 	counts["hero_accounts"] = n
 
-	n, err = seedLoans(ctx, tx)
+	n, err = seedLoans(ctx, tx, configsDir)
 	if err != nil {
 		return fmt.Errorf("seed loans: %w", err)
 	}
 	counts["loans"] = n
 
-	n, err = seedSARs(ctx, tx)
+	n, err = seedSARs(ctx, tx, configsDir)
 	if err != nil {
 		return fmt.Errorf("seed sars: %w", err)
 	}
 	counts["sars"] = n
 
-	n, err = seedWires(ctx, tx)
+	n, err = seedWires(ctx, tx, configsDir)
 	if err != nil {
 		return fmt.Errorf("seed wires: %w", err)
 	}
 	counts["wires"] = n
 
-	n, err = seedComplianceAlerts(ctx, tx)
+	n, err = seedComplianceAlerts(ctx, tx, configsDir)
 	if err != nil {
 		return fmt.Errorf("seed compliance_alerts: %w", err)
 	}
@@ -92,13 +92,13 @@ func seedDemoDB(ctx context.Context, db *sql.DB, logger *slog.Logger) error {
 	}
 	counts["audit_findings"] = n
 
-	n, err = seedKBArticles(ctx, tx)
+	n, err = seedKBArticles(ctx, tx, configsDir)
 	if err != nil {
 		return fmt.Errorf("seed kb: %w", err)
 	}
 	counts["kb_articles"] = n
 
-	n, err = seedHR(ctx, tx)
+	n, err = seedHR(ctx, tx, configsDir)
 	if err != nil {
 		return fmt.Errorf("seed hr: %w", err)
 	}
@@ -138,12 +138,8 @@ func upsertExec(ctx context.Context, tx *sql.Tx, query string, args ...any) erro
 	return err
 }
 
-func stagingPath(name string) string {
-	dir := os.Getenv("AIFW_DEMO_CONFIGS_DIR")
-	if dir == "" {
-		dir = "configs/demo"
-	}
-	return filepath.Join(dir, "staging", name)
+func stagingPath(configsDir, name string) string {
+	return filepath.Join(configsDir, "staging", name)
 }
 
 func loadYAMLFile(path string, out any) error {
@@ -159,6 +155,13 @@ func loadYAMLFile(path string, out any) error {
 }
 
 // --- customers (2,000) ---
+
+const (
+	firstGeneratedCustomerNumber = 51
+	lastGeneratedCustomerNumber  = 2000
+	firstGeneratedWireNumber     = 31
+	lastGeneratedWireNumber      = 1500
+)
 
 type customersYAML struct {
 	Customers []seedCustomerRow `yaml:"customers"`
@@ -231,9 +234,9 @@ var genBranches = []string{
 	"alpharetta", "sandy-springs", "dunwoody",
 }
 
-func seedCustomers(ctx context.Context, tx *sql.Tx) (int, error) {
+func seedCustomers(ctx context.Context, tx *sql.Tx, configsDir string) (int, error) {
 	var file customersYAML
-	if err := loadYAMLFile(stagingPath("customers.yaml"), &file); err != nil {
+	if err := loadYAMLFile(stagingPath(configsDir, "customers.yaml"), &file); err != nil {
 		return 0, err
 	}
 	count := 0
@@ -277,7 +280,7 @@ func seedCustomers(ctx context.Context, tx *sql.Tx) (int, error) {
 	var custValues []string
 	var custArgs []any
 
-	for i := 51; i <= 2000; i++ {
+	for i := firstGeneratedCustomerNumber; i <= lastGeneratedCustomerNumber; i++ {
 		id := fmt.Sprintf("CUST-%05d", i)
 		first := genFirstNames[rng.Intn(len(genFirstNames))]
 		last := genLastNames[rng.Intn(len(genLastNames))]
@@ -656,9 +659,9 @@ type loanRow struct {
 	CovenantStatus string  `yaml:"covenant_status"`
 }
 
-func seedLoans(ctx context.Context, tx *sql.Tx) (int, error) {
+func seedLoans(ctx context.Context, tx *sql.Tx, configsDir string) (int, error) {
 	var file loansYAML
-	if err := loadYAMLFile(stagingPath("loans.yaml"), &file); err != nil {
+	if err := loadYAMLFile(stagingPath(configsDir, "loans.yaml"), &file); err != nil {
 		return 0, err
 	}
 	count := 0
@@ -669,9 +672,13 @@ func seedLoans(ctx context.Context, tx *sql.Tx) (int, error) {
 		}
 		err := upsertExec(ctx, tx,
 			`INSERT INTO demo.loans (id, borrower_id, type, original_amount, current_balance,
-			 rate, term_months, status, risk_grade, officer, collateral, next_payment, covenant_status)
-			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12,'')::date,$13)
-			 ON CONFLICT (id) DO UPDATE SET current_balance=EXCLUDED.current_balance, status=EXCLUDED.status`,
+				 rate, term_months, status, risk_grade, officer, collateral, next_payment, covenant_status)
+				 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULLIF($12,'')::date,$13)
+				 ON CONFLICT (id) DO UPDATE SET borrower_id=EXCLUDED.borrower_id, type=EXCLUDED.type,
+				 original_amount=EXCLUDED.original_amount, current_balance=EXCLUDED.current_balance,
+				 rate=EXCLUDED.rate, term_months=EXCLUDED.term_months, status=EXCLUDED.status,
+				 risk_grade=EXCLUDED.risk_grade, officer=EXCLUDED.officer, collateral=EXCLUDED.collateral,
+				 next_payment=EXCLUDED.next_payment, covenant_status=EXCLUDED.covenant_status`,
 			l.ID, l.BorrowerID, l.Type, l.OriginalAmount, l.CurrentBalance,
 			l.Rate, l.TermMonths, l.Status, l.RiskGrade, l.Officer, l.Collateral,
 			l.NextPayment, covenant)
@@ -755,9 +762,9 @@ type sarRow struct {
 	Analyst        string  `yaml:"analyst"`
 }
 
-func seedSARs(ctx context.Context, tx *sql.Tx) (int, error) {
+func seedSARs(ctx context.Context, tx *sql.Tx, configsDir string) (int, error) {
 	var file sarsYAML
-	if err := loadYAMLFile(stagingPath("sars.yaml"), &file); err != nil {
+	if err := loadYAMLFile(stagingPath(configsDir, "sars.yaml"), &file); err != nil {
 		return 0, err
 	}
 	count := 0
@@ -840,18 +847,22 @@ type wireRow struct {
 	Date              string  `yaml:"date"`
 }
 
-func seedWires(ctx context.Context, tx *sql.Tx) (int, error) {
+func seedWires(ctx context.Context, tx *sql.Tx, configsDir string) (int, error) {
 	var file wiresYAML
-	if err := loadYAMLFile(stagingPath("wires.yaml"), &file); err != nil {
+	if err := loadYAMLFile(stagingPath(configsDir, "wires.yaml"), &file); err != nil {
 		return 0, err
 	}
 	count := 0
 	for _, w := range file.Wires {
 		err := upsertExec(ctx, tx,
 			`INSERT INTO demo.wires (id, originator_account, beneficiary, beneficiary_bank,
-			 amount, currency, ofac_status, status, approver, date)
-			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''),$10::date)
-			 ON CONFLICT (id) DO UPDATE SET status=EXCLUDED.status, ofac_status=EXCLUDED.ofac_status`,
+				 amount, currency, ofac_status, status, approver, date)
+				 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''),$10::date)
+				 ON CONFLICT (id) DO UPDATE SET originator_account=EXCLUDED.originator_account,
+				 beneficiary=EXCLUDED.beneficiary, beneficiary_bank=EXCLUDED.beneficiary_bank,
+				 amount=EXCLUDED.amount, currency=EXCLUDED.currency,
+				 ofac_status=EXCLUDED.ofac_status, status=EXCLUDED.status,
+				 approver=EXCLUDED.approver, date=EXCLUDED.date`,
 			w.ID, w.OriginatorAccount, w.Beneficiary, w.BeneficiaryBank,
 			w.Amount, w.Currency, w.OFACStatus, w.Status, w.Approver, w.Date)
 		if err != nil {
@@ -900,7 +911,7 @@ func seedWires(ctx context.Context, tx *sql.Tx) (int, error) {
 	var wireValues []string
 	var wireArgs []any
 
-	for i := 31; i <= 1500; i++ {
+	for i := firstGeneratedWireNumber; i <= lastGeneratedWireNumber; i++ {
 		id := fmt.Sprintf("WIRE-2026-%04d", i)
 		custID := fmt.Sprintf("CUST-%05d", 1+rng.Intn(500))
 		ben := benefNames[rng.Intn(len(benefNames))]
@@ -956,7 +967,29 @@ func seedWires(ctx context.Context, tx *sql.Tx) (int, error) {
 
 // --- compliance alerts (500) ---
 
-func seedComplianceAlerts(ctx context.Context, tx *sql.Tx) (int, error) {
+func seedComplianceAlerts(ctx context.Context, tx *sql.Tx, configsDir string) (int, error) {
+	var scripted casesFile
+	if err := loadYAMLFile(stagingPath(configsDir, "cases.yaml"), &scripted); err != nil {
+		return 0, err
+	}
+	if len(scripted.Cases) > 500 {
+		return 0, fmt.Errorf("seed compliance alerts: %d scripted cases exceed 500-row target", len(scripted.Cases))
+	}
+
+	count := 0
+	for _, c := range scripted.Cases {
+		if err := upsertExec(ctx, tx,
+			`INSERT INTO demo.compliance_alerts (id, type, severity, subject_id, description, score, status, analyst)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			 ON CONFLICT (id) DO UPDATE SET type=EXCLUDED.type, severity=EXCLUDED.severity,
+			 subject_id=EXCLUDED.subject_id, description=EXCLUDED.description,
+			 score=EXCLUDED.score, status=EXCLUDED.status, analyst=EXCLUDED.analyst`,
+			c.ID, c.Type, c.Severity, c.SubjectID, c.Description, c.Score, c.Status, c.Analyst); err != nil {
+			return 0, err
+		}
+		count++
+	}
+
 	rng := rand.New(rand.NewSource(47))
 	alertTypes := []string{
 		"bsa_aml", "fraud", "kyc_refresh", "sanctions", "velocity",
@@ -996,12 +1029,11 @@ func seedComplianceAlerts(ctx context.Context, tx *sql.Tx) (int, error) {
 		"Cross-border ACH origination to sanctioned country detected",
 	}
 
-	count := 0
 	const alertBatchSize = 100
 	var alertValues []string
 	var alertArgs []any
 
-	for i := 1; i <= 500; i++ {
+	for i := 1; i <= 500-len(scripted.Cases); i++ {
 		id := fmt.Sprintf("ALERT-%04d", i)
 		aType := alertTypes[rng.Intn(len(alertTypes))]
 		severity := severities[rng.Intn(len(severities))]
@@ -1139,9 +1171,9 @@ type kbArticleRow struct {
 	UpdatedAt string `yaml:"updated_at"`
 }
 
-func seedKBArticles(ctx context.Context, tx *sql.Tx) (int, error) {
+func seedKBArticles(ctx context.Context, tx *sql.Tx, configsDir string) (int, error) {
 	var file kbArticlesYAML
-	if err := loadYAMLFile(stagingPath("kb.yaml"), &file); err != nil {
+	if err := loadYAMLFile(stagingPath(configsDir, "kb.yaml"), &file); err != nil {
 		return 0, err
 	}
 	count := 0
@@ -1243,9 +1275,9 @@ type seedHRRow struct {
 	Manager           string `yaml:"manager"`
 }
 
-func seedHR(ctx context.Context, tx *sql.Tx) (int, error) {
+func seedHR(ctx context.Context, tx *sql.Tx, configsDir string) (int, error) {
 	var file hrYAML
-	if err := loadYAMLFile(stagingPath("hr.yaml"), &file); err != nil {
+	if err := loadYAMLFile(stagingPath(configsDir, "hr.yaml"), &file); err != nil {
 		return 0, err
 	}
 	count := 0

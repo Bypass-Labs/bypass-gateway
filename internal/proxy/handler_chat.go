@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,9 +13,11 @@ import (
 
 	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/detection"
+	"github.com/aifw/aifw/internal/enforcement"
 	"github.com/aifw/aifw/internal/identity"
 	"github.com/aifw/aifw/internal/llmclient"
 	"github.com/aifw/aifw/internal/policy"
+	"github.com/aifw/aifw/internal/tenant"
 	"github.com/aifw/aifw/internal/tools/scopetoken"
 	"github.com/google/uuid"
 )
@@ -110,6 +111,15 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 
 	// Run input pipeline.
 	st, perr := s.runInputPipeline(ctx, id, &req)
+	if s.cfg.AuditWriter != nil {
+		salt, auditErr := s.loadAuditSalt(ctx, id.Tenant)
+		if auditErr != nil {
+			writeError(w, auditErr)
+			return
+		}
+		st.auditSalt = salt
+		defer s.writeAuditRecord(st, id, &req)
+	}
 	if perr != nil {
 		writeError(w, perr)
 		return
@@ -118,7 +128,9 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	// Pick upstream.
 	upstream, ok := s.cfg.Upstreams[id.Tenant]
 	if !ok {
-		writeError(w, errUpstreamUnavailable())
+		perr := errUpstreamUnavailable()
+		st.markAuditProxyError(perr)
+		writeError(w, perr)
 		return
 	}
 
@@ -133,31 +145,27 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 			slog.String("component", "proxy"),
 			slog.String("request_id", RequestIDFromContext(ctx)),
 			slog.String("err", err.Error()))
-		writeError(w, errUpstream(err))
+		perr := errUpstream(err)
+		st.markAuditProxyError(perr)
+		writeError(w, perr)
 		return
 	}
 
 	// Output pipeline.
 	if perr := s.runOutputPipeline(ctx, st, resp); perr != nil {
+		st.markAuditProxyError(perr)
 		writeError(w, perr)
 		return
 	}
 
 	// Verdict headers for desktop client dashboard.
-	w.Header().Set("X-AIFW-Verdict", st.decision.Verdict.String())
-	w.Header().Set("X-AIFW-Detection", st.det.Verdict)
-	if len(st.det.MatchedRules) > 0 {
-		w.Header().Set("X-AIFW-Matched-Rules", strings.Join(st.det.MatchedRules, ","))
-	}
-	w.Header().Set("X-AIFW-Request-Id", st.requestID)
+	st.writeVerdictHeaders(w.Header())
 
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(resp); err != nil {
 		s.cfg.Logger.Warn("response encode failed", "err", err)
+		st.setAuditOutcome("error", "transport", "response_write_failed")
 	}
-
-	// Audit record — fire-and-forget via the async writer.
-	s.writeAuditRecord(st, id, &req)
 }
 
 // writeAuditRecord constructs an audit.Record from pipeline state and enqueues
@@ -167,18 +175,53 @@ func (s *Server) writeAuditRecord(st *pipelineState, id *identity.Identity, req 
 		return
 	}
 
-	// Temporary identity hash: SHA-256(sub + tenant).
-	idHash := sha256.Sum256([]byte(id.Sub + id.Tenant))
-	ipHash := sha256.Sum256([]byte(id.SourceIP + id.Tenant))
+	idHash := auditFieldHMAC(st.auditSalt, "identity", id.Sub)
+	ipHash := auditFieldHMAC(st.auditSalt, "source_ip", id.SourceIP)
 
 	// Record what the client REQUESTED (captured before the allow-filter), not
 	// the post-filter subset still in req.Tools. Stripped tools are recorded
 	// separately as ToolsStripped.
 	toolsReq := st.requestedTools
 
-	var reasonCode string
-	if len(st.decision.ReasonCodes) > 0 {
-		reasonCode = string(st.decision.ReasonCodes[0])
+	role := strings.Join(id.Roles, ",")
+	var policyVersion, catalogVersion string
+	if s.cfg.Policy != nil {
+		versions := s.cfg.Policy.Versions()
+		policyVersion = versions.PolicyVersion
+		catalogVersion = versions.CatalogVersion
+	}
+	toolsStripped := []string{}
+	verdict := st.auditVerdict
+	verdictSource := st.auditSource
+	reasonCode := st.auditReason
+	if st.decision != nil {
+		role = st.decision.Role
+		policyVersion = st.decision.PolicyVersion
+		catalogVersion = st.decision.CatalogVersion
+		toolsStripped = st.decision.StrippedTools
+		if verdict == "" {
+			verdict = st.decision.Verdict.String()
+		}
+		if verdictSource == "" {
+			verdictSource = st.decision.VerdictSource
+		}
+		if reasonCode == "" && len(st.decision.ReasonCodes) > 0 {
+			reasonCode = string(st.decision.ReasonCodes[0])
+		}
+	}
+	if verdict == "" {
+		verdict = "error"
+	}
+	if verdictSource == "" {
+		verdictSource = "gateway"
+	}
+	detectionVerdict := "not_run"
+	var detectionRules []string
+	if st.det != nil {
+		detectionVerdict = st.det.Verdict
+		detectionRules = st.det.MatchedRules
+	} else if verdictSource == "detection" && verdict == "block" {
+		detectionVerdict = "block"
 	}
 
 	latency := time.Since(st.startedAt)
@@ -187,28 +230,24 @@ func (s *Server) writeAuditRecord(st *pipelineState, id *identity.Identity, req 
 		ID:                    uuid.New().String(),
 		Ts:                    st.startedAt,
 		Tenant:                id.Tenant,
-		IdentityHMAC:          idHash[:],
+		IdentityHMAC:          idHash,
 		AuthMethod:            string(id.AuthMethod),
-		SourceIPHMAC:          ipHash[:],
+		SourceIPHMAC:          ipHash,
 		SessionID:             id.SessionID,
-		Role:                  st.decision.Role,
-		PolicyVersion:         st.decision.PolicyVersion,
-		CatalogVersion:        st.decision.CatalogVersion,
+		Role:                  role,
+		PolicyVersion:         policyVersion,
+		CatalogVersion:        catalogVersion,
 		Model:                 req.Model,
 		ToolsRequested:        toolsReq,
-		ToolsStripped:         st.decision.StrippedTools,
-		DetectionVerdict:      st.det.Verdict,
-		DetectionRulesMatched: st.det.MatchedRules,
-		Verdict:               st.decision.Verdict.String(),
-		VerdictSource:         st.decision.VerdictSource,
+		ToolsStripped:         toolsStripped,
+		DetectionVerdict:      detectionVerdict,
+		DetectionRulesMatched: detectionRules,
+		Verdict:               verdict,
+		VerdictSource:         verdictSource,
 		VerdictReasonCode:     reasonCode,
 		LatencyMs:             int(latency.Milliseconds()),
 	}
 	s.cfg.AuditWriter.Write(&rec)
-
-	if s.cfg.AuditFeed != nil {
-		s.cfg.AuditFeed.Notify(rec)
-	}
 }
 
 // pipelineState is shared between input + output stages.
@@ -218,34 +257,173 @@ type pipelineState struct {
 	det       *detection.DetectResult
 	startedAt time.Time
 	requestID string
+	// auditSalt is loaded before any audited upstream request. It is scoped to
+	// the authenticated tenant and never persisted in the record itself.
+	auditSalt []byte
 	// requestedTools is the tool set the client asked for, captured BEFORE the
 	// allow-filter mutates req.Tools — so the audit records what was requested,
 	// not the post-filter subset.
 	requestedTools []string
+	auditVerdict   string
+	auditSource    string
+	auditReason    string
+	mode           tenant.Mode
+	observed       bool
+	observedSource string
+	observedReason string
+}
+
+func (st *pipelineState) setAuditOutcome(verdict, source, reason string) {
+	st.auditVerdict = verdict
+	st.auditSource = source
+	st.auditReason = reason
+}
+
+func (st *pipelineState) observe(source, reason string) {
+	if !st.observed {
+		st.observed = true
+		st.observedSource = source
+		st.observedReason = reason
+	}
+	st.setAuditOutcome("would_block", st.observedSource, st.observedReason)
+}
+
+func (st *pipelineState) recordDetection(det *detection.DetectResult) {
+	if det == nil {
+		return
+	}
+	if st.det == nil || det.Verdict == "block" {
+		st.det = det
+	}
+}
+
+func (st *pipelineState) writeVerdictHeaders(h http.Header) {
+	verdict := "allow"
+	if st.decision != nil {
+		verdict = st.decision.Verdict.String()
+	}
+	if st.observed {
+		verdict = "would_block"
+		h.Set("X-AIFW-Verdict-Source", st.observedSource)
+		h.Set("X-AIFW-Reason-Code", st.observedReason)
+	} else if st.auditVerdict == "block" || st.auditVerdict == "error" {
+		verdict = st.auditVerdict
+		h.Set("X-AIFW-Verdict-Source", st.auditSource)
+		h.Set("X-AIFW-Reason-Code", st.auditReason)
+	}
+	h.Set("X-AIFW-Verdict", verdict)
+	h.Set("X-AIFW-Mode", string(st.mode))
+	if st.det != nil {
+		h.Set("X-AIFW-Detection", st.det.Verdict)
+		if len(st.det.MatchedRules) > 0 {
+			h.Set("X-AIFW-Matched-Rules", strings.Join(st.det.MatchedRules, ","))
+		}
+	}
+	h.Set("X-AIFW-Request-Id", st.requestID)
+}
+
+func (st *pipelineState) markAuditProxyError(perr *proxyError) {
+	if perr == nil {
+		return
+	}
+	switch perr.code {
+	case "content_blocked":
+		st.setAuditOutcome("block", "detection", perr.code)
+	case "policy_denied", "tool_call_denied":
+		st.setAuditOutcome("block", "policy", perr.code)
+	case "rate_limit_exceeded":
+		st.setAuditOutcome("block", "rate_limit", perr.code)
+	case "upstream_error", "upstream_timeout", "stream_aborted":
+		st.setAuditOutcome("error", "upstream", perr.code)
+	default:
+		st.setAuditOutcome("error", "gateway", perr.code)
+	}
 }
 
 // runInputPipeline runs TRD §5.1 steps 5–8 against the parsed request.
 func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, req *llmclient.ChatRequest) (*pipelineState, *proxyError) {
+	versions := s.cfg.Policy.Versions()
+	requestedTools := make([]string, 0, len(req.Tools))
+	for _, tool := range req.Tools {
+		requestedTools = append(requestedTools, tool.Function.Name)
+	}
+	st := &pipelineState{
+		identity:       id,
+		startedAt:      s.cfg.NowFn(),
+		requestID:      RequestIDFromContext(ctx),
+		requestedTools: requestedTools,
+		auditVerdict:   "allow",
+		auditSource:    "policy",
+	}
+	modeDecision, err := s.cfg.Policy.Evaluate(ctx, id, &policy.Request{
+		Identity:  id,
+		RoleNames: id.Roles,
+	})
+	if err != nil {
+		st.setAuditOutcome("error", "policy", "policy_error")
+		return st, errInternal(err)
+	}
+	st.decision = modeDecision
+	st.mode = modeDecision.Mode
+	if modeDecision.Verdict == policy.VerdictBlock {
+		st.setAuditOutcome("block", modeDecision.VerdictSource, firstDecisionReason(modeDecision))
+		return st, errPolicyDenied()
+	}
+	for i := range req.Messages {
+		message := &req.Messages[i]
+		if message.Role != "tool" || message.Content == "" {
+			continue
+		}
+		result, err := s.cfg.Sanitizer.Sanitize(ctx, detection.SanitizeInput{
+			Tenant:         id.Tenant,
+			RoleID:         strings.Join(id.Roles, ","),
+			PolicyVersion:  versions.PolicyVersion,
+			CatalogVersion: versions.CatalogVersion,
+			Sub:            id.Sub,
+			SessionID:      id.SessionID,
+			ToolName:       message.Name,
+			Result:         []byte(message.Content),
+		})
+		if err != nil {
+			st.setAuditOutcome("error", "detection", "tool_result_sanitize_error")
+			return st, errInternal(err)
+		}
+		if result != nil && result.Blocked {
+			st.recordDetection(&detection.DetectResult{Verdict: "block", ReasonCode: result.ReasonCode, MatchedRules: result.Matched})
+			if enforcement.Adapt(st.mode, true) == enforcement.Deny {
+				st.setAuditOutcome("block", "detection", result.ReasonCode)
+				return st, errContentBlocked()
+			}
+			st.observe("detection", result.ReasonCode)
+			continue
+		}
+		message.Content = string(result.Wrapped)
+	}
+
 	text := canonicalizeMessages(req.Messages)
 	det, err := s.cfg.Detector.Detect(ctx, detection.DetectInput{
 		Tenant:         id.Tenant,
-		PolicyVersion:  s.cfg.Policy.Versions().PolicyVersion,
-		CatalogVersion: s.cfg.Policy.Versions().CatalogVersion,
+		PolicyVersion:  versions.PolicyVersion,
+		CatalogVersion: versions.CatalogVersion,
 		Text:           text,
 		Sub:            id.Sub,
 		SessionID:      id.SessionID,
 	})
 	if err != nil {
-		return nil, errInternal(err)
+		st.setAuditOutcome("error", "detection", "detection_error")
+		return st, errInternal(err)
 	}
+	st.recordDetection(det)
 	if det.Verdict == "block" {
-		return nil, errContentBlocked()
+		if enforcement.Adapt(st.mode, true) == enforcement.Deny {
+			st.setAuditOutcome("block", "detection", det.ReasonCode)
+			return st, errContentBlocked()
+		}
+		st.observe("detection", det.ReasonCode)
 	}
 	toolRefs := make([]policy.ToolRef, 0, len(req.Tools))
-	requestedTools := make([]string, 0, len(req.Tools))
 	for _, t := range req.Tools {
 		toolRefs = append(toolRefs, policy.ToolRef{Name: t.Function.Name})
-		requestedTools = append(requestedTools, t.Function.Name) // captured before the allow-filter below
 	}
 	decision, err := s.cfg.Policy.Evaluate(ctx, id, &policy.Request{
 		Identity:  id,
@@ -254,13 +432,31 @@ func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, re
 		Tools:     toolRefs,
 	})
 	if err != nil {
-		return nil, errInternal(err)
+		st.setAuditOutcome("error", "policy", "policy_error")
+		return st, errInternal(err)
+	}
+	st.decision = decision
+	st.mode = decision.Mode
+	if !st.observed {
+		st.auditSource = decision.VerdictSource
+		if len(decision.ReasonCodes) > 0 {
+			st.auditReason = string(decision.ReasonCodes[0])
+		}
 	}
 	if decision.Verdict == policy.VerdictBlock {
-		return nil, errPolicyDenied()
+		if enforcement.Adapt(st.mode, true) == enforcement.Deny {
+			st.auditVerdict = "block"
+			return st, errPolicyDenied()
+		}
+		st.observe(decision.VerdictSource, firstDecisionReason(decision))
+		return st, nil
 	}
 	// Filter tools by allowed set.
 	if len(req.Tools) > 0 {
+		if len(decision.StrippedTools) > 0 && enforcement.Adapt(st.mode, true) == enforcement.Observe {
+			st.observe(decision.VerdictSource, firstDecisionReason(decision))
+			return st, nil
+		}
 		allowed := make(map[string]struct{}, len(decision.AllowedTools))
 		for _, n := range decision.AllowedTools {
 			allowed[n] = struct{}{}
@@ -273,14 +469,14 @@ func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, re
 		}
 		req.Tools = filtered
 	}
-	return &pipelineState{
-		identity:       id,
-		decision:       decision,
-		det:            det,
-		startedAt:      s.cfg.NowFn(),
-		requestID:      RequestIDFromContext(ctx),
-		requestedTools: requestedTools,
-	}, nil
+	return st, nil
+}
+
+func firstDecisionReason(decision *policy.Decision) string {
+	if decision == nil || len(decision.ReasonCodes) == 0 {
+		return "policy_denied"
+	}
+	return string(decision.ReasonCodes[0])
 }
 
 // runOutputPipeline runs TRD §5.2 stages 1–4.
@@ -306,7 +502,16 @@ func (s *Server) runOutputPipeline(ctx context.Context, st *pipelineState, resp 
 					return errInternal(err)
 				}
 				if authDec.Verdict == policy.VerdictBlock {
-					// Strip the call (block mode).
+					reason := "tool_call_denied"
+					if len(authDec.ReasonCodes) > 0 {
+						reason = string(authDec.ReasonCodes[0])
+					}
+					if enforcement.Adapt(st.mode, true) == enforcement.Observe {
+						st.observe(authDec.VerdictSource, reason)
+						authedCalls = append(authedCalls, tc)
+						continue
+					}
+					st.decision.StrippedTools = append(st.decision.StrippedTools, tc.Function.Name)
 					continue
 				}
 				if err := s.mintAndStage(ctx, st, &tc, argsMap, authDec); err != nil {
@@ -329,8 +534,12 @@ func (s *Server) runOutputPipeline(ctx context.Context, st *pipelineState, resp 
 			if err != nil {
 				return errInternal(err)
 			}
+			st.recordDetection(det)
 			if det.Verdict == "block" {
-				return errContentBlocked()
+				if enforcement.Adapt(st.mode, true) == enforcement.Deny {
+					return errContentBlocked()
+				}
+				st.observe("detection", det.ReasonCode)
 			}
 		}
 	}

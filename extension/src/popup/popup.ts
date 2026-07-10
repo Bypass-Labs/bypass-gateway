@@ -1,6 +1,7 @@
 // popup.ts — status display and enrollment form.
 
 import type { GetStatusResponse } from '../shared/types.js';
+import { normalizeGatewayURL } from '../shared/gateway-url.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -37,7 +38,7 @@ getChromeUserEmail().then(email => {
 });
 
 $('btn-enroll').addEventListener('click', async () => {
-  const gwURL = ($('gw-url') as HTMLInputElement).value.trim().replace(/\/+$/, '');
+  const gwURL = ($('gw-url') as HTMLInputElement).value.trim();
   const appID = ($('app-id') as HTMLInputElement).value.trim();
   const userEmail = ($('user-email') as HTMLInputElement).value.trim();
   const errEl = $('error-msg');
@@ -50,6 +51,7 @@ $('btn-enroll').addEventListener('click', async () => {
   }
 
   try {
+    const gatewayURL = normalizeGatewayURL(gwURL);
     // Generate a persistent device ID so each extension instance is unique.
     let { wcf_device_id } = await chrome.storage.local.get('wcf_device_id');
     if (!wcf_device_id) {
@@ -62,8 +64,9 @@ $('btn-enroll').addEventListener('click', async () => {
     const username = email || wcf_device_id;
     const hostname = (email ? email.split('@')[0] : 'chrome') + '-extension';
 
-    const resp = await fetch(`${gwURL}/api/client/enroll`, {
+    const resp = await fetch(`${gatewayURL}/api/client/enroll`, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         app_id: appID,
@@ -83,14 +86,18 @@ $('btn-enroll').addEventListener('click', async () => {
     }
 
     const data = await resp.json();
+    const tenantID = data.tenant_id || data.project_id;
+    if (!data.auth_token || !data.refresh_token || !tenantID) {
+      throw new Error('Gateway returned an invalid enrollment response.');
+    }
     // Short-lived access token in session; persistent credentials in local.
     await chrome.storage.session.set({
       access_token: data.auth_token,
     });
     await chrome.storage.local.set({
-      gateway_url: gwURL,
+      gateway_url: gatewayURL,
       refresh_token: data.refresh_token,
-      tenant_id: data.project_id,
+      tenant_id: tenantID,
       app_id: appID,
       wcf_username: username,
       wcf_hostname: hostname,

@@ -16,6 +16,7 @@ func testAuthConfig(t *testing.T, tenantURL string) *Config {
 		Mode:         "org",
 		TenantURL:    tenantURL,
 		AppID:        "app-1",
+		DeviceID:     "device-123",
 		AuthToken:    "old-token",
 		RefreshToken: "refresh-1",
 		Email:        "user@example.com",
@@ -34,7 +35,7 @@ func TestRefreshAuthContextRotatesTokens(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Fatalf("decode request: %v", err)
 		}
-		if req["app_id"] != "app-1" || req["refresh_token"] != "refresh-1" {
+		if req["app_id"] != "app-1" || req["refresh_token"] != "refresh-1" || req["device_id"] != "device-123" {
 			t.Fatalf("unexpected refresh payload: %#v", req)
 		}
 		w.Header().Set("Content-Type", "application/json")

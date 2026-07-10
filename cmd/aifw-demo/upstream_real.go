@@ -1,4 +1,4 @@
-// upstream_real.go — optional live upstream for the Acme Fintech demo.
+// upstream_real.go — optional live upstream for the Meridian Regional Bank demo.
 //
 // When AIFW_DEMO_ANTHROPIC_KEY is set at boot, the demo can answer
 // approved prompts by calling Anthropic's Messages API for real. Every
@@ -27,9 +27,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/aifw/aifw/internal/llmclient"
 )
 
 // anthropicModel is the Claude Sonnet family model the demo uses.
@@ -214,6 +218,7 @@ type toolAuthzResult struct {
 	Allowed    bool
 	ReasonCode string
 	ToolName   string
+	Err        error
 }
 
 // toolAuthzFn is called for each tool_use block in the response. It
@@ -349,6 +354,9 @@ func (r *realUpstream) completeWithTools(
 			}
 			argsJSON, _ := json.Marshal(tu.Input)
 			authz := authzFn(catalogName, tu.Input)
+			if authz.Err != nil {
+				return "", allEvents, fmt.Errorf("tool authorization: %w", authz.Err)
+			}
 			evt := toolCallEvent{ToolName: catalogName, Allowed: authz.Allowed, ReasonCode: authz.ReasonCode}
 
 			if !authz.Allowed {
@@ -623,10 +631,11 @@ func truncate(s string, max int) string {
 // (OpenAI, custom base URL). It is used when the user selects "openai"
 // or "custom" mode in the onboarding setup step.
 type openAIUpstream struct {
-	apiKey     string // may be empty for unauthenticated custom endpoints
-	baseURL    string // e.g. https://api.openai.com/v1 or custom
-	model      string
-	httpClient *http.Client
+	apiKey  string // may be empty for unauthenticated custom endpoints
+	baseURL string // e.g. https://api.openai.com/v1 or custom
+	model   string
+	client  *llmclient.Client
+	initErr error
 }
 
 func newOpenAIUpstream(apiKey, baseURL, model string) *openAIUpstream {
@@ -636,12 +645,35 @@ func newOpenAIUpstream(apiKey, baseURL, model string) *openAIUpstream {
 	if model == "" {
 		model = "gpt-4o-mini"
 	}
-	return &openAIUpstream{
-		apiKey:     apiKey,
-		baseURL:    baseURL,
-		model:      model,
-		httpClient: &http.Client{Timeout: 30 * time.Second},
+	up := &openAIUpstream{apiKey: apiKey, baseURL: baseURL, model: model}
+	parsed, err := validateOpenAIBaseURL(baseURL)
+	if err != nil {
+		up.initErr = err
+		return up
 	}
+	up.client, up.initErr = llmclient.New(llmclient.Options{
+		BaseURL:           parsed.String(),
+		APIKey:            apiKey,
+		AllowedHosts:      []string{parsed.Hostname()},
+		AllowPrivateIPs:   os.Getenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS") == "1",
+		AllowInsecureHTTP: os.Getenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS") == "1",
+		Timeout:           30 * time.Second,
+	})
+	return up
+}
+
+func validateOpenAIBaseURL(raw string) (*url.URL, error) {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("openAIUpstream: invalid base URL: %w", err)
+	}
+	if (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+		return nil, errors.New("openAIUpstream: base URL must be an absolute HTTP(S) URL")
+	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return nil, errors.New("openAIUpstream: base URL must not contain credentials, a query, or a fragment")
+	}
+	return parsed, nil
 }
 
 // completeWithSystem sends a single-turn prompt with a caller-supplied system prompt.
@@ -658,48 +690,35 @@ func (o *openAIUpstream) complete(ctx context.Context, prompt, lang string) (str
 }
 
 func (o *openAIUpstream) doComplete(ctx context.Context, system, prompt string) (string, error) {
-	body := openAIChatRequest{
+	if o.initErr != nil {
+		return "", o.initErr
+	}
+	if o.client == nil {
+		return "", errors.New("openAIUpstream: client unavailable")
+	}
+	body := llmclient.ChatRequest{
 		Model: o.model,
-		Messages: []openAIChatMessage{
+		Messages: []llmclient.Message{
 			{Role: "system", Content: system},
 			{Role: "user", Content: prompt},
 		},
 		MaxTokens: 512,
 	}
-	raw, err := json.Marshal(body)
+	resp, err := o.client.ChatCompletions(ctx, &body)
 	if err != nil {
-		return "", fmt.Errorf("openAIUpstream: marshal: %w", err)
+		if errors.Is(err, llmclient.ErrUpstreamRateLimited) {
+			return "", errors.New("openAIUpstream: status 429")
+		}
+		var apiErr *llmclient.APIError
+		if errors.As(err, &apiErr) {
+			return "", fmt.Errorf("openAIUpstream: status %d", apiErr.Status)
+		}
+		return "", fmt.Errorf("openAIUpstream: request: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		strings.TrimRight(o.baseURL, "/")+"/chat/completions", bytes.NewReader(raw))
-	if err != nil {
-		return "", fmt.Errorf("openAIUpstream: new request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if o.apiKey != "" {
-		req.Header.Set("Authorization", "Bearer "+o.apiKey)
-	}
-
-	resp, err := o.httpClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("openAIUpstream: http: %w", err)
-	}
-	defer resp.Body.Close()
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", fmt.Errorf("openAIUpstream: read: %w", err)
-	}
-	if resp.StatusCode >= 400 {
-		return "", fmt.Errorf("openAIUpstream: status %d: %s", resp.StatusCode, truncate(string(respBody), 200))
-	}
-	var parsed openAIChatResponse
-	if err := json.Unmarshal(respBody, &parsed); err != nil {
-		return "", fmt.Errorf("openAIUpstream: decode: %w", err)
-	}
-	if len(parsed.Choices) == 0 {
+	if len(resp.Choices) == 0 {
 		return "", errors.New("openAIUpstream: empty choices")
 	}
-	text := parsed.Choices[0].Message.Content
+	text := resp.Choices[0].Message.Content
 	if text == "" {
 		return "", errors.New("openAIUpstream: empty content")
 	}

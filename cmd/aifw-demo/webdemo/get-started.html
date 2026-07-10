@@ -197,7 +197,7 @@
       <button class="lang-opt" data-lang="ru">RU</button>
     </div>
     <a class="btn btn-sm" href="/demo" data-i18n="nav.viewdemo">View demo</a>
-    <a class="btn btn-sm primary" href="/login" data-i18n="nav.getstarted">Get started</a>
+    <a class="btn btn-sm primary" href="/get-started" data-i18n="nav.getstarted">Get started</a>
   </div>
 </nav>
 </div>
@@ -207,7 +207,7 @@
   <section class="hero">
     <div class="container">
       <h1 data-i18n="hero.title">Get started with <em>WebCook Gateway</em></h1>
-      <p class="hero-sub" data-i18n="hero.sub">Download the Browser Sensor or Endpoint Client for your platform, choose your setup mode, and start securing AI traffic in minutes.</p>
+      <p class="hero-sub" data-i18n="hero.sub">Download an evaluation Browser Sensor or Endpoint Client, choose a setup mode, and validate configured-destination routing and policy behavior.</p>
     </div>
   </section>
 
@@ -223,16 +223,17 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5l7.5-1v7H3z"/><path d="M12.5 4.2L21 3v8.5h-8.5z"/><path d="M3 13.5h7.5v7L3 19.5z"/><path d="M12.5 13.5H21V22l-8.5-1.2z"/></svg>
           </div>
           <h3 data-i18n="dl.win.title">Windows</h3>
-          <p data-i18n="dl.win.desc">MSI installer. Runs as a Windows service or standalone. Supports system-wide proxy configuration.</p>
+          <p data-i18n="dl.win.desc">Early-access MSI for evaluation. Installs the client and shortcut; service registration is a separate elevated step.</p>
           <a class="btn primary" href="/downloads/wcf-client.msi" data-i18n="dl.win.btn">Download for Windows</a>
           <p class="dl-reqs" data-i18n="dl.win.reqs">Windows 10+ &middot; x64 &middot; MSI installer</p>
+          <p class="dl-reqs" style="margin-top:6px" data-i18n="dl.win.post">Production code signing and native Windows policy validation remain pending.</p>
         </div>
         <div class="dl-card">
           <div class="dl-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7.5 7.5 0 0 0-2.1 5.2c1.6.2 3.2-.3 4.3-1.4A7 7 0 0 0 16 2c-1.3 0-2.7.4-4 0z"/><path d="M16.5 8c-1.5 0-2.8.7-3.6.7-.9 0-2.2-.7-3.6-.7C6.6 8 4 10.4 4 14.5 4 18.6 7.2 22 9 22c1.2 0 1.7-.8 3-.8s1.8.8 3 .8c1.9 0 5-3.4 5-7.5 0-3-2-4.5-3.5-4.5z"/></svg>
           </div>
           <h3 data-i18n="dl.mac.title">macOS</h3>
-          <p data-i18n="dl.mac.desc">Universal binary (Intel + Apple Silicon). Installs as a LaunchAgent for always-on protection.</p>
+          <p data-i18n="dl.mac.desc">Universal binary (Intel + Apple Silicon). Installs as a LaunchAgent and routes configured AI destinations through the local proxy.</p>
           <a class="btn primary" href="/downloads/wcf-client-macos" data-i18n="dl.mac.btn">Download for macOS</a>
           <p class="dl-reqs" data-i18n="dl.mac.reqs">macOS 12+ &middot; Universal (x64 / ARM64)</p>
           <p class="dl-reqs" style="margin-top:6px" data-i18n="dl.mac.post">Early access build — unsigned; intended for evaluation environments. After download: <code>chmod +x wcf-client-macos</code></p>
@@ -242,7 +243,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg>
           </div>
           <h3 data-i18n="dl.ext.title">Browser Sensor</h3>
-          <p data-i18n="dl.ext.desc">Chrome/Edge extension for shadow AI discovery and in-page DLP. Deploy via MDM or install from the Chrome Web Store.</p>
+          <p data-i18n="dl.ext.desc">Chrome/Edge evaluation extension for shadow AI discovery and in-page DLP. Load the packaged ZIP in a test profile.</p>
           <a class="btn primary" href="/downloads/wcf-sensor-chrome.zip" data-i18n="dl.ext.btn">Download for Chrome / Edge</a>
           <p class="dl-reqs" data-i18n="dl.ext.reqs">Chrome 116+ &middot; Edge 116+ &middot; Chromium-based</p>
           <p class="dl-reqs" style="margin-top:6px" data-i18n="dl.ext.post">Chrome Web Store listing coming soon &mdash; contact us for early access.</p>
@@ -261,7 +262,7 @@
         <div class="mode-card highlighted">
           <div class="mode-tag" style="background:rgb(79 70 229 / 0.1);color:var(--accent)" data-i18n="mode.ind.tag">INDIVIDUAL</div>
           <h3 data-i18n="mode.ind.title">Quick Start (Self-serve)</h3>
-          <p data-i18n="mode.ind.desc">For individuals exploring WebCook Gateway. Sign in with your Google or email account and get a local dashboard immediately. No organization or App ID required.</p>
+          <p data-i18n="mode.ind.desc">For individual evaluation. Run the local dashboard without an organization or App ID; external Google or email sign-in depends on a configured identity service.</p>
           <ol class="mode-steps">
             <li><span class="step-num">1</span><span data-i18n="mode.ind.s1">Download and run the WCF Client for your platform</span></li>
             <li><span class="step-num">2</span><span data-i18n="mode.ind.s2">Open the local dashboard (http://localhost:8401)</span></li>
@@ -270,7 +271,7 @@
           </ol>
           <div class="mode-features">
             <div class="mode-feat" data-i18n="mode.ind.f1">No organization setup needed</div>
-            <div class="mode-feat" data-i18n="mode.ind.f2">Sign in with Google or email</div>
+            <div class="mode-feat" data-i18n="mode.ind.f2">External sign-in requires a configured provider</div>
             <div class="mode-feat" data-i18n="mode.ind.f3">Local proxy with traffic monitoring dashboard</div>
             <div class="mode-feat" data-i18n="mode.ind.f4">Optional: connect to a WCF Gateway later</div>
           </div>
@@ -278,7 +279,7 @@
         <div class="mode-card">
           <div class="mode-tag" style="background:var(--bg-subtle);color:var(--ink-tertiary)" data-i18n="mode.org.tag">ORGANIZATION</div>
           <h3 data-i18n="mode.org.title">Join Organization</h3>
-          <p data-i18n="mode.org.desc">For teams and enterprises. Your IT admin provides a Tenant URL and App ID. All AI traffic routes through your organization's WCF Gateway with centralized policies and audit.</p>
+          <p data-i18n="mode.org.desc">For teams and enterprises. Your IT admin provides a Tenant URL and App ID. The client applies downloaded policy locally and reports authenticated telemetry while provider traffic stays endpoint-side.</p>
           <ol class="mode-steps">
             <li><span class="step-num">1</span><span data-i18n="mode.org.s1">Get your Tenant URL and App ID from your IT administrator</span></li>
             <li><span class="step-num">2</span><span data-i18n="mode.org.s2">Download and install the WCF Client</span></li>
@@ -286,10 +287,10 @@
             <li><span class="step-num">4</span><span data-i18n="mode.org.s4">Sign in through your organization's identity provider</span></li>
           </ol>
           <div class="mode-features">
-            <div class="mode-feat" data-i18n="mode.org.f1">Centralized policy enforcement via WCF Gateway</div>
+            <div class="mode-feat" data-i18n="mode.org.f1">Downloaded tenant policy applied by the endpoint client</div>
             <div class="mode-feat" data-i18n="mode.org.f2">RBAC with roles, scopes, topic and model restrictions</div>
-            <div class="mode-feat" data-i18n="mode.org.f3">Hash-chained audit trail for compliance</div>
-            <div class="mode-feat" data-i18n="mode.org.f4">IT admin can push config via MDM or Group Policy</div>
+            <div class="mode-feat" data-i18n="mode.org.f3">Authenticated endpoint telemetry plus hash-chained central gateway audit records</div>
+            <div class="mode-feat" data-i18n="mode.org.f4">Command-line and Windows registry configuration; MDM packaging is customer-managed</div>
           </div>
         </div>
       </div>
@@ -351,7 +352,7 @@ chmod +x wcf-client</pre></div>
       <div class="setup-panel" id="panel-windows">
         <div class="setup-block">
           <h4><span class="step-num">1</span> <span data-i18n="setup.win.1.title">Run the MSI installer</span></h4>
-          <p data-i18n="setup.win.1.desc">Download the .msi file from the button above and double-click to install. This places wcf-client.exe in Program Files and registers it as a Windows service.</p>
+          <p data-i18n="setup.win.1.desc">Download the MSI and validate it on a test device. It installs wcf-client.exe and a shortcut; use the elevated service step below if required.</p>
         </div>
         <div class="setup-block">
           <h4><span class="step-num">2</span> <span data-i18n="setup.win.2.title">Install as a service (if using standalone exe)</span></h4>
@@ -412,11 +413,13 @@ const client = new OpenAI({
         </div>
         <div class="setup-block proxy-mode-b" style="margin-top:24px;">
           <h4 data-i18n="setup.proxy.b.title">Mode B — System-wide interception (managed devices)</h4>
-          <p data-i18n="setup.proxy.b.desc">Routes all AI-destination HTTPS traffic through the client. Requires the WCF root certificate:</p>
+          <p data-i18n="setup.proxy.b.desc">Routes configured AI-destination HTTPS traffic through the client. TLS inspection requires the locally generated WCF root certificate:</p>
           <div class="exhibit">
             <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
-            <div class="exhibit__body"><pre><span class="comment"># 1. Generate and install the local root CA:</span>
-./wcf-client --install-cert
+            <div class="exhibit__body"><pre><span class="comment"># 1. Start the client, open http://localhost:8401,
+#    enable TLS Inspection, and follow the dashboard instructions
+#    to install the locally generated CA:</span>
+./wcf-client
 
 <span class="comment"># 2. Set the system proxy:</span>
 export HTTPS_PROXY=http://localhost:8400
@@ -425,7 +428,7 @@ export HTTP_PROXY=http://localhost:8400
 <span class="comment"># 3. Verify:</span>
 curl https://api.openai.com/v1/models -x http://localhost:8400</pre></div>
           </div>
-          <p class="note" data-i18n="setup.proxy.b.note">Only AI destinations are intercepted; all other traffic passes through without decryption. Some certificate-pinned apps are automatically bypassed and appear in your dashboard as "uninspected".</p>
+          <p class="note" data-i18n="setup.proxy.b.note">The PAC targets known AI destinations. Certificate-pinned apps may reject the generated CA and require an explicit exception; automatic inventory is not implemented.</p>
         </div>
       </div>
     </div>
@@ -447,12 +450,12 @@ curl https://api.openai.com/v1/models -x http://localhost:8400</pre></div>
           </thead>
           <tbody>
             <tr><td data-i18n="cmp.r1">Sign-up</td><td data-i18n="cmp.r1a">Google / email (instant)</td><td data-i18n="cmp.r1b">Tenant URL + App ID from admin</td></tr>
-            <tr><td data-i18n="cmp.r2">Gateway routing</td><td data-i18n="cmp.r2a">Optional (local proxy only by default)</td><td data-i18n="cmp.r2b">All traffic via org gateway</td></tr>
+            <tr><td data-i18n="cmp.r2">Gateway routing</td><td data-i18n="cmp.r2a">Local proxy for configured AI hosts</td><td data-i18n="cmp.r2b">Central policy and telemetry; provider routing remains endpoint-side</td></tr>
             <tr><td data-i18n="cmp.r3">RBAC policies</td><td class="cross" data-i18n="cmp.r3a">-</td><td class="check" data-i18n="cmp.r3b">Full RBAC (roles, scopes, topics)</td></tr>
             <tr><td data-i18n="cmp.r4">Audit trail</td><td data-i18n="cmp.r4a">Local request log</td><td data-i18n="cmp.r4b">Hash-chained, centralized audit</td></tr>
-            <tr><td data-i18n="cmp.r5">Compliance reporting</td><td class="cross" data-i18n="cmp.r5a">-</td><td class="check" data-i18n="cmp.r5b">SOC 2, HIPAA, GDPR, EU AI Act</td></tr>
-            <tr><td data-i18n="cmp.r6">Detection rules</td><td class="check" data-i18n="cmp.r6a">49 rules (local)</td><td class="check" data-i18n="cmp.r6b">49 rules + custom org rules</td></tr>
-            <tr><td data-i18n="cmp.r7">MDM / Group Policy</td><td class="cross" data-i18n="cmp.r7a">-</td><td class="check" data-i18n="cmp.r7b">Push config via registry/MDM</td></tr>
+            <tr><td data-i18n="cmp.r5">Compliance evidence</td><td class="cross" data-i18n="cmp.r5a">-</td><td class="check" data-i18n="cmp.r5b">Mappings for selected framework controls; not certifications</td></tr>
+            <tr><td data-i18n="cmp.r6">Detection rules</td><td class="check" data-i18n="cmp.r6a">49 rules (local)</td><td class="check" data-i18n="cmp.r6b">Managed bundle rules; dashboard custom rules remain drafts</td></tr>
+            <tr><td data-i18n="cmp.r7">Managed configuration</td><td class="cross" data-i18n="cmp.r7a">-</td><td class="check" data-i18n="cmp.r7b">CLI and registry settings; customer packages MDM deployment</td></tr>
             <tr><td data-i18n="cmp.r8">Upgrade path</td><td data-i18n="cmp.r8a">Connect to a gateway anytime</td><td data-i18n="cmp.r8b">Already connected</td></tr>
           </tbody>
         </table>
@@ -464,7 +467,7 @@ curl https://api.openai.com/v1/models -x http://localhost:8400</pre></div>
   <section class="section cta-section">
     <div class="container">
       <h2 data-i18n="cta.title">Ready to try it?</h2>
-      <p class="lede" data-i18n="cta.sub">Download the client, pick your mode, and have full AI traffic visibility in under 5 minutes.</p>
+      <p class="lede" data-i18n="cta.sub">Download an evaluation build, choose a mode, and validate routing, certificate trust, and policy behavior on a test device.</p>
       <div class="cta-btns">
         <a class="btn primary" href="#downloads" data-i18n="cta.download">Get started</a>
         <a class="btn" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
@@ -507,33 +510,33 @@ var i18n = {
     'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
     'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'View demo', 'foot.getstarted': 'Get started',
     'hero.title': 'Get started with <em>WebCook Gateway</em>',
-    'hero.sub': 'Download the Browser Sensor or Endpoint Client for your platform, choose your setup mode, and start securing AI traffic in minutes.',
+    'hero.sub': 'Download an evaluation Browser Sensor or Endpoint Client, choose a setup mode, and validate configured-destination routing and policy behavior.',
     'dl.eyebrow': 'Downloads', 'dl.h': 'Choose your platform', 'dl.lede': 'Install the endpoint client or browser sensor for your platform.',
-    'dl.win.title': 'Windows', 'dl.win.desc': 'MSI installer. Runs as a Windows service or standalone. Supports system-wide proxy configuration.',
-    'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Windows 10+ &middot; x64 &middot; MSI installer',
-    'dl.mac.title': 'macOS', 'dl.mac.desc': 'Universal binary (Intel + Apple Silicon). Installs as a LaunchAgent for always-on protection.',
+    'dl.win.title': 'Windows', 'dl.win.desc': 'Early-access MSI for evaluation. Installs the client and shortcut; service registration is a separate elevated step.',
+    'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Windows 10+ &middot; x64 &middot; MSI installer', 'dl.win.post': 'Production code signing and native Windows policy validation remain pending.',
+    'dl.mac.title': 'macOS', 'dl.mac.desc': 'Universal binary (Intel + Apple Silicon). Installs as a LaunchAgent and routes configured AI destinations through the local proxy.',
     'dl.mac.btn': 'Download for macOS', 'dl.mac.reqs': 'macOS 12+ &middot; Universal (x64 / ARM64)',
     'dl.mac.post': 'Early access build — unsigned; intended for evaluation environments. After download: <code>chmod +x wcf-client-macos</code>',
-    'dl.ext.title': 'Browser Sensor', 'dl.ext.desc': 'Chrome/Edge extension for shadow AI discovery and in-page DLP. Deploy via MDM or install from the Chrome Web Store.',
+    'dl.ext.title': 'Browser Sensor', 'dl.ext.desc': 'Chrome/Edge evaluation extension for shadow AI discovery and in-page DLP. Load the packaged ZIP in a test profile.',
     'dl.ext.btn': 'Download for Chrome / Edge', 'dl.ext.reqs': 'Chrome 116+ &middot; Edge 116+ &middot; Chromium-based',
     'dl.ext.post': 'Chrome Web Store listing coming soon &mdash; contact us for early access.',
     'modes.eyebrow': 'Setup modes', 'modes.title': 'Two ways to get started', 'modes.sub': 'Choose the mode that fits your situation. You can switch later.',
     'mode.ind.tag': 'INDIVIDUAL', 'mode.ind.title': 'Quick Start (Self-serve)',
-    'mode.ind.desc': 'For individuals exploring WebCook Gateway. Sign in with your Google or email account and get a local dashboard immediately. No organization or App ID required.',
+    'mode.ind.desc': 'For individual evaluation. Run the local dashboard without an organization or App ID; external Google or email sign-in depends on a configured identity service.',
     'mode.ind.s1': 'Download and run the WCF Client for your platform',
     'mode.ind.s2': 'Open the local dashboard (http://localhost:8401)',
     'mode.ind.s3': 'Choose "Quick Start" and sign in with Google or email',
     'mode.ind.s4': 'Configure your apps to use the local proxy and start monitoring',
-    'mode.ind.f1': 'No organization setup needed', 'mode.ind.f2': 'Sign in with Google or email',
+    'mode.ind.f1': 'No organization setup needed', 'mode.ind.f2': 'External sign-in requires a configured provider',
     'mode.ind.f3': 'Local proxy with traffic monitoring dashboard', 'mode.ind.f4': 'Optional: connect to a WCF Gateway later',
     'mode.org.tag': 'ORGANIZATION', 'mode.org.title': 'Join Organization',
-    'mode.org.desc': 'For teams and enterprises. Your IT admin provides a Tenant URL and App ID. All AI traffic routes through your organization\'s WCF Gateway with centralized policies and audit.',
+    'mode.org.desc': 'For teams and enterprises. Your IT admin provides a Tenant URL and App ID. The client applies downloaded policy locally and reports authenticated telemetry while provider traffic stays endpoint-side.',
     'mode.org.s1': 'Get your Tenant URL and App ID from your IT administrator',
     'mode.org.s2': 'Download and install the WCF Client',
     'mode.org.s3': 'Open the dashboard and enter your Tenant URL + App ID',
     'mode.org.s4': 'Sign in through your organization\'s identity provider',
-    'mode.org.f1': 'Centralized policy enforcement via WCF Gateway', 'mode.org.f2': 'RBAC with roles, scopes, topic and model restrictions',
-    'mode.org.f3': 'Hash-chained audit trail for compliance', 'mode.org.f4': 'IT admin can push config via MDM or Group Policy',
+    'mode.org.f1': 'Downloaded tenant policy applied by the endpoint client', 'mode.org.f2': 'RBAC with roles, scopes, topic and model restrictions',
+    'mode.org.f3': 'Authenticated endpoint telemetry plus hash-chained central gateway audit records', 'mode.org.f4': 'Command-line and Windows registry configuration; MDM packaging is customer-managed',
     'setup.eyebrow': 'Installation', 'setup.title': 'Setup instructions', 'setup.sub': 'Platform-specific steps to install and configure the WCF Client.',
     'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.proxy': 'Proxy config',
     'setup.mac.1.title': 'Download the binary', 'setup.mac.1.desc': 'Download the universal binary from the button above, or use curl:',
@@ -541,26 +544,26 @@ var i18n = {
     'setup.mac.2.note': 'This creates ~/Library/LaunchAgents/ai.webcook.wcf-client.plist with RunAtLoad + KeepAlive.',
     'setup.mac.3.title': 'Run manually (alternative)', 'setup.mac.3.desc': 'Or run the client directly in your terminal:',
     'setup.mac.4.title': 'Open the dashboard', 'setup.mac.4.desc': 'Navigate to http://localhost:8401 in your browser to complete setup and monitor traffic.',
-    'setup.win.1.title': 'Run the MSI installer', 'setup.win.1.desc': 'Download the .msi file from the button above and double-click to install. This places wcf-client.exe in Program Files and registers it as a Windows service.',
+    'setup.win.1.title': 'Run the MSI installer', 'setup.win.1.desc': 'Download the MSI and validate it on a test device. It installs wcf-client.exe and a shortcut; use the elevated service step below if required.',
     'setup.win.2.title': 'Install as a service (if using standalone exe)', 'setup.win.2.desc': 'If you downloaded the standalone binary instead of the MSI, register it as a service:',
     'setup.win.3.title': 'Run manually (alternative)', 'setup.win.3.desc': 'Or run the client directly in PowerShell:',
     'setup.win.4.title': 'Open the dashboard', 'setup.win.4.desc': 'Navigate to http://localhost:8401 in your browser to complete setup and monitor traffic.',
     'setup.proxy.a.title': 'Mode A — SDK routing (recommended for developers, no certificate needed)',
     'setup.proxy.a.desc': 'Point your SDK at the local proxy as an OpenAI-compatible base URL:',
     'setup.proxy.b.title': 'Mode B — System-wide interception (managed devices)',
-    'setup.proxy.b.desc': 'Routes all AI-destination HTTPS traffic through the client. Requires the WCF root certificate:',
-    'setup.proxy.b.note': 'Only AI destinations are intercepted; all other traffic passes through without decryption. Some certificate-pinned apps are automatically bypassed and appear in your dashboard as "uninspected".',
+    'setup.proxy.b.desc': 'Routes configured AI-destination HTTPS traffic through the client. TLS inspection requires the locally generated WCF root certificate:',
+    'setup.proxy.b.note': 'The PAC targets known AI destinations. Certificate-pinned apps may reject the generated CA and require an explicit exception; automatic inventory is not implemented.',
     'cmp.eyebrow': 'Comparison', 'cmp.title': 'Individual vs Organization',
     'cmp.feature': 'Feature', 'cmp.individual': 'Individual', 'cmp.organization': 'Organization',
     'cmp.r1': 'Sign-up', 'cmp.r1a': 'Google / email (instant)', 'cmp.r1b': 'Tenant URL + App ID from admin',
-    'cmp.r2': 'Gateway routing', 'cmp.r2a': 'Optional (local proxy only by default)', 'cmp.r2b': 'All traffic via org gateway',
+    'cmp.r2': 'Gateway routing', 'cmp.r2a': 'Local proxy for configured AI hosts', 'cmp.r2b': 'Central policy and telemetry; provider routing remains endpoint-side',
     'cmp.r3': 'RBAC policies', 'cmp.r3a': '-', 'cmp.r3b': 'Full RBAC (roles, scopes, topics)',
     'cmp.r4': 'Audit trail', 'cmp.r4a': 'Local request log', 'cmp.r4b': 'Hash-chained, centralized audit',
-    'cmp.r5': 'Compliance reporting', 'cmp.r5a': '-', 'cmp.r5b': 'SOC 2, HIPAA, GDPR, EU AI Act',
-    'cmp.r6': 'Detection rules', 'cmp.r6a': '49 rules (local)', 'cmp.r6b': '49 rules + custom org rules',
-    'cmp.r7': 'MDM / Group Policy', 'cmp.r7a': '-', 'cmp.r7b': 'Push config via registry/MDM',
+    'cmp.r5': 'Compliance evidence', 'cmp.r5a': '-', 'cmp.r5b': 'Mappings for selected framework controls; not certifications',
+    'cmp.r6': 'Detection rules', 'cmp.r6a': '49 rules (local)', 'cmp.r6b': 'Managed bundle rules; dashboard custom rules remain drafts',
+    'cmp.r7': 'Managed configuration', 'cmp.r7a': '-', 'cmp.r7b': 'CLI and registry settings; customer packages MDM deployment',
     'cmp.r8': 'Upgrade path', 'cmp.r8a': 'Connect to a gateway anytime', 'cmp.r8b': 'Already connected',
-    'cta.title': 'Ready to try it?', 'cta.sub': 'Download the client, pick your mode, and have full AI traffic visibility in under 5 minutes.',
+    'cta.title': 'Ready to try it?', 'cta.sub': 'Download an evaluation build, choose a mode, and validate routing, certificate trust, and policy behavior on a test device.',
     'cta.download': 'Get started', 'cta.demo': 'View demo &rarr;',
   },
   ru: {
@@ -569,33 +572,33 @@ var i18n = {
     'foot.col.product': 'Продукт', 'foot.col.resources': 'Ресурсы',
     'foot.platform': 'Платформа', 'foot.security': 'Безопасность', 'foot.demo': 'Демо', 'foot.getstarted': 'Начать',
     'hero.title': 'Начните работу с <em>WebCook Gateway</em>',
-    'hero.sub': 'Скачайте браузерный сенсор или клиент для устройства, выберите режим настройки и начните защищать ИИ-трафик за минуты.',
+    'hero.sub': 'Скачайте оценочный браузерный сенсор или клиент, выберите режим и проверьте маршрутизацию настроенных направлений и поведение политик.',
     'dl.eyebrow': 'Загрузки', 'dl.h': 'Выберите платформу', 'dl.lede': 'Установите клиент для устройства или браузерный сенсор.',
-    'dl.win.title': 'Windows', 'dl.win.desc': 'MSI-установщик. Работает как служба Windows или автономно. Поддержка системной конфигурации прокси.',
-    'dl.win.btn': 'Скачать для Windows', 'dl.win.reqs': 'Windows 10+ &middot; x64 &middot; MSI-установщик',
-    'dl.mac.title': 'macOS', 'dl.mac.desc': 'Универсальный бинарник (Intel + Apple Silicon). Устанавливается как LaunchAgent для постоянной защиты.',
+    'dl.win.title': 'Windows', 'dl.win.desc': 'MSI раннего доступа для оценки. Устанавливает клиент и ярлык; регистрация службы выполняется отдельно с повышенными правами.',
+    'dl.win.btn': 'Скачать для Windows', 'dl.win.reqs': 'Windows 10+ &middot; x64 &middot; MSI-установщик', 'dl.win.post': 'Подписание релиза и нативная проверка политик Windows ещё не завершены.',
+    'dl.mac.title': 'macOS', 'dl.mac.desc': 'Универсальный бинарник (Intel + Apple Silicon). LaunchAgent направляет настроенные ИИ-направления через локальный прокси.',
     'dl.mac.btn': 'Скачать для macOS', 'dl.mac.reqs': 'macOS 12+ &middot; Universal (x64 / ARM64)',
     'dl.mac.post': 'Ранний доступ — без подписи; для тестовых сред. После скачивания: <code>chmod +x wcf-client-macos</code>',
-    'dl.ext.title': 'Браузерный сенсор', 'dl.ext.desc': 'Расширение Chrome/Edge для обнаружения теневого ИИ и DLP на странице. Установка через MDM или из Chrome Web Store.',
+    'dl.ext.title': 'Браузерный сенсор', 'dl.ext.desc': 'Оценочное расширение Chrome/Edge для перечисленных ИИ-сайтов и DLP на странице. Загружайте ZIP в тестовый профиль.',
     'dl.ext.btn': 'Скачать для Chrome / Edge', 'dl.ext.reqs': 'Chrome 116+ &middot; Edge 116+ &middot; Chromium-браузеры',
     'dl.ext.post': 'Публикация в Chrome Web Store скоро &mdash; свяжитесь с нами для раннего доступа.',
     'modes.eyebrow': 'Режимы настройки', 'modes.title': 'Два пути начать', 'modes.sub': 'Выберите подходящий режим. Переключиться можно позже.',
     'mode.ind.tag': 'ИНДИВИДУАЛЬНЫЙ', 'mode.ind.title': 'Быстрый старт (самообслуживание)',
-    'mode.ind.desc': 'Для индивидуального знакомства с WebCook Gateway. Войдите через Google или email и получите локальный дашборд мгновенно. Организация и App ID не требуются.',
+    'mode.ind.desc': 'Для индивидуальной оценки. Локальный дашборд работает без организации и App ID; внешний вход через Google или email требует настроенного сервиса идентификации.',
     'mode.ind.s1': 'Скачайте и запустите WCF Client для вашей платформы',
     'mode.ind.s2': 'Откройте локальный дашборд (http://localhost:8401)',
     'mode.ind.s3': 'Выберите «Быстрый старт» и войдите через Google или email',
     'mode.ind.s4': 'Настройте приложения на использование локального прокси',
-    'mode.ind.f1': 'Не нужна настройка организации', 'mode.ind.f2': 'Вход через Google или email',
+    'mode.ind.f1': 'Не нужна настройка организации', 'mode.ind.f2': 'Внешний вход требует настроенного провайдера',
     'mode.ind.f3': 'Локальный прокси с дашбордом мониторинга', 'mode.ind.f4': 'Опционально: подключить WCF Gateway позже',
     'mode.org.tag': 'ОРГАНИЗАЦИЯ', 'mode.org.title': 'Присоединиться к организации',
-    'mode.org.desc': 'Для команд и предприятий. IT-администратор предоставляет Tenant URL и App ID. Весь ИИ-трафик маршрутизируется через шлюз организации с централизованными политиками и аудитом.',
+    'mode.org.desc': 'Для команд и предприятий. IT-администратор предоставляет Tenant URL и App ID. Клиент применяет загруженную политику локально и отправляет аутентифицированную телеметрию; трафик провайдера остаётся на endpoint.',
     'mode.org.s1': 'Получите Tenant URL и App ID от IT-администратора',
     'mode.org.s2': 'Скачайте и установите WCF Client',
     'mode.org.s3': 'Откройте дашборд и введите Tenant URL + App ID',
     'mode.org.s4': 'Войдите через провайдера идентичности вашей организации',
-    'mode.org.f1': 'Централизованное применение политик через WCF Gateway', 'mode.org.f2': 'RBAC с ролями, скоупами, ограничениями по темам и моделям',
-    'mode.org.f3': 'Хеш-цепочка аудита для комплаенса', 'mode.org.f4': 'IT-админ может распространять конфигурацию через MDM или Group Policy',
+    'mode.org.f1': 'Политика тенанта загружается и применяется endpoint-клиентом', 'mode.org.f2': 'RBAC с ролями, скоупами, ограничениями по темам и моделям',
+    'mode.org.f3': 'Аутентифицированная endpoint-телеметрия и HMAC-цепочка записей центрального шлюза', 'mode.org.f4': 'CLI и реестр Windows; MDM-пакет и развёртывание готовит заказчик',
     'setup.eyebrow': 'Установка', 'setup.title': 'Инструкция по установке', 'setup.sub': 'Шаги установки и настройки WCF Client для каждой платформы.',
     'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.proxy': 'Настройка прокси',
     'setup.mac.1.title': 'Скачайте бинарник', 'setup.mac.1.desc': 'Скачайте универсальный бинарник кнопкой выше или через curl:',
@@ -603,26 +606,26 @@ var i18n = {
     'setup.mac.2.note': 'Создаёт ~/Library/LaunchAgents/ai.webcook.wcf-client.plist с RunAtLoad + KeepAlive.',
     'setup.mac.3.title': 'Запустить вручную (альтернатива)', 'setup.mac.3.desc': 'Или запустите клиент напрямую в терминале:',
     'setup.mac.4.title': 'Откройте дашборд', 'setup.mac.4.desc': 'Перейдите на http://localhost:8401 в браузере для завершения настройки и мониторинга трафика.',
-    'setup.win.1.title': 'Запустите MSI-установщик', 'setup.win.1.desc': 'Скачайте .msi-файл кнопкой выше и запустите для установки. wcf-client.exe будет размещён в Program Files и зарегистрирован как служба Windows.',
+    'setup.win.1.title': 'Запустите MSI-установщик', 'setup.win.1.desc': 'Скачайте MSI и проверьте его на тестовом устройстве. Он устанавливает клиент и ярлык; при необходимости службу зарегистрируйте отдельно с повышенными правами.',
     'setup.win.2.title': 'Установить как службу (для автономного exe)', 'setup.win.2.desc': 'Если вы скачали автономный бинарник вместо MSI, зарегистрируйте его как службу:',
     'setup.win.3.title': 'Запустить вручную (альтернатива)', 'setup.win.3.desc': 'Или запустите клиент напрямую в PowerShell:',
     'setup.win.4.title': 'Откройте дашборд', 'setup.win.4.desc': 'Перейдите на http://localhost:8401 в браузере для завершения настройки и мониторинга трафика.',
     'setup.proxy.a.title': 'Режим A — маршрутизация SDK (рекомендуется для разработчиков, сертификат не нужен)',
     'setup.proxy.a.desc': 'Направьте SDK на локальный прокси как OpenAI-совместимый base URL:',
-    'setup.proxy.b.title': 'Режим B — перехват всего трафика (управляемые устройства)',
-    'setup.proxy.b.desc': 'Маршрутизирует весь HTTPS-трафик к ИИ через клиент. Требуется корневой сертификат WCF:',
-    'setup.proxy.b.note': 'Перехватывается только трафик к ИИ; остальной проходит без дешифрования. Приложения с закреплёнными сертификатами обходятся автоматически и отображаются в панели как «не инспектировано».',
+    'setup.proxy.b.title': 'Режим B — выборочный перехват (управляемые устройства)',
+    'setup.proxy.b.desc': 'Направляет HTTPS-трафик настроенных ИИ-направлений через клиент. Для TLS-инспекции нужен локально созданный корневой сертификат WCF:',
+    'setup.proxy.b.note': 'PAC охватывает известные ИИ-направления. Приложения с cert-pinning могут отклонить созданный CA и потребовать явного исключения; автоматический инвентарь не реализован.',
     'cmp.eyebrow': 'Сравнение', 'cmp.title': 'Индивидуальный vs Организация',
     'cmp.feature': 'Функция', 'cmp.individual': 'Индивидуальный', 'cmp.organization': 'Организация',
     'cmp.r1': 'Регистрация', 'cmp.r1a': 'Google / email (мгновенно)', 'cmp.r1b': 'Tenant URL + App ID от админа',
-    'cmp.r2': 'Маршрутизация', 'cmp.r2a': 'Опционально (только локальный прокси)', 'cmp.r2b': 'Весь трафик через шлюз организации',
+    'cmp.r2': 'Маршрутизация', 'cmp.r2a': 'Локальный прокси для настроенных ИИ-хостов', 'cmp.r2b': 'Центральные политики и телеметрия; трафик провайдера остаётся endpoint-side',
     'cmp.r3': 'RBAC-политики', 'cmp.r3a': '-', 'cmp.r3b': 'Полный RBAC (роли, скоупы, темы)',
     'cmp.r4': 'Аудит-трейл', 'cmp.r4a': 'Локальный лог запросов', 'cmp.r4b': 'Хеш-цепочка, централизованный аудит',
-    'cmp.r5': 'Комплаенс-отчёты', 'cmp.r5a': '-', 'cmp.r5b': 'SOC 2, HIPAA, GDPR, EU AI Act',
-    'cmp.r6': 'Правила детекции', 'cmp.r6a': '49 правил (локально)', 'cmp.r6b': '49 правил + кастомные правила организации',
-    'cmp.r7': 'MDM / Group Policy', 'cmp.r7a': '-', 'cmp.r7b': 'Распространение конфигурации через реестр/MDM',
+    'cmp.r5': 'Комплаенс-доказательства', 'cmp.r5a': '-', 'cmp.r5b': 'Маппинги отдельных требований; не сертификаты',
+    'cmp.r6': 'Правила детекции', 'cmp.r6a': '49 правил (локально)', 'cmp.r6b': 'Управляемые bundle-правила; кастомные правила дашборда остаются черновиками',
+    'cmp.r7': 'Управляемая конфигурация', 'cmp.r7a': '-', 'cmp.r7b': 'CLI и реестр; MDM-развёртывание готовит заказчик',
     'cmp.r8': 'Путь обновления', 'cmp.r8a': 'Подключить шлюз в любой момент', 'cmp.r8b': 'Уже подключён',
-    'cta.title': 'Готовы попробовать?', 'cta.sub': 'Скачайте клиент, выберите режим и получите полную видимость ИИ-трафика за 5 минут.',
+    'cta.title': 'Готовы попробовать?', 'cta.sub': 'Скачайте оценочную сборку и проверьте маршрутизацию, доверие сертификату и поведение политик на тестовом устройстве.',
     'cta.download': 'Начать', 'cta.demo': 'Демо &rarr;',
   }
 };

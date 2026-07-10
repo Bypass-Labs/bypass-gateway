@@ -3,8 +3,8 @@
 
 import { t } from './i18n.js';
 
-const PLACEHOLDER_COST_PER_REQ = '$0.04';
-const PLACEHOLDER_LATENCY_P95 = '24ms';
+const ILLUSTRATIVE_COST_PER_REQ = '$0.04';
+const ILLUSTRATIVE_LATENCY_P95 = '24ms';
 
 export async function renderOverview() {
   return `
@@ -15,9 +15,9 @@ export async function renderOverview() {
       <div class="tile-sub">${t('rail_ov_sec_sub')}</div>
       <div class="tile-cta">${t('rail_ov_sec_cta')}</div>
     </div>
-    <div class="tile" data-cta="drawer:dashboard">
+    <div class="tile" data-cta="lens:compliance">
       <div class="tile-label">${t('rail_ov_comp_label')}</div>
-      <div class="tile-value">100%</div>
+      <div class="tile-value" style="font-size:16px">${t('rail_ov_comp_value')}</div>
       <div class="tile-sub">${t('rail_ov_comp_sub')}</div>
       <div class="tile-cta">${t('rail_ov_comp_cta')}</div>
     </div>
@@ -29,7 +29,7 @@ export async function renderOverview() {
     </div>
     <div class="tile" data-cta="lens:business">
       <div class="tile-label">${t('rail_ov_biz_label')}</div>
-      <div class="tile-value">~${PLACEHOLDER_COST_PER_REQ}</div>
+      <div class="tile-value">~${ILLUSTRATIVE_COST_PER_REQ}</div>
       <div class="tile-sub">${t('rail_ov_biz_sub')}</div>
       <div class="tile-cta">${t('rail_ov_biz_cta')}</div>
     </div>
@@ -54,11 +54,11 @@ export async function renderCompliance() {
     <div class="rail-header">${t('rail_comp_header')}</div>
     <div class="tile">
       <div class="tile-label">${t('rail_comp_chain_label')}</div>
-      <div class="tile-value" style="color:rgb(134,239,172); font-size:14px">${t('rail_comp_chain_value')}</div>
+      <div class="tile-value" id="comp-chain-value" style="font-size:14px">${t('rail_loading')}</div>
       <div class="tile-sub" id="comp-chain">…</div>
     </div>
     <div class="rail-section-title">${t('rail_comp_actions_title')}</div>
-    <button class="rail-btn" data-cta="drawer:dashboard">${t('rail_comp_open_dashboard')}</button>
+    <button class="rail-btn" data-cta="navigate:compliance-dashboard">${t('rail_comp_open_dashboard')}</button>
   `;
 }
 
@@ -75,7 +75,7 @@ export async function renderEngineering() {
   api_key=os.environ["AIFW_TOKEN"],
 )</pre>
     <div class="rail-section-title">${t('rail_eng_latency_title')}</div>
-    <div class="tile"><div class="tile-label">${t('rail_eng_p95_label')}</div><div class="tile-value" style="font-size:18px">${PLACEHOLDER_LATENCY_P95}</div><div class="tile-sub">${t('rail_eng_p95_sub')}</div></div>
+    <div class="tile"><div class="tile-label">${t('rail_eng_p95_label')}</div><div class="tile-value" style="font-size:18px">${ILLUSTRATIVE_LATENCY_P95}</div><div class="tile-sub">${t('rail_eng_p95_sub')}</div></div>
   `;
 }
 
@@ -84,13 +84,13 @@ export async function renderBusiness() {
     <div class="rail-header">${t('rail_biz_header')}</div>
     <div class="tile">
       <div class="tile-label">${t('rail_biz_cost_label')}</div>
-      <div class="tile-value">~${PLACEHOLDER_COST_PER_REQ}</div>
+      <div class="tile-value">~${ILLUSTRATIVE_COST_PER_REQ}</div>
       <div class="tile-sub">${t('rail_biz_cost_sub')}</div>
     </div>
     <div class="rail-section-title">${t('rail_biz_frameworks_title')}</div>
     <div class="rail-prose">${t('rail_biz_frameworks')}</div>
     <div class="rail-section-title">${t('rail_biz_next_title')}</div>
-    <button class="rail-btn rail-btn-primary" data-cta="external:book">${t('rail_biz_book')}</button>
+    <button class="rail-btn rail-btn-primary" data-cta="navigate:get-started">${t('rail_biz_book')}</button>
   `;
 }
 

@@ -44,7 +44,7 @@ type ToolCallEntry struct {
 }
 
 // RoleStats holds aggregated audit metrics for a single role, used by the
-// distillation personas view.
+// interaction evidence view.
 type RoleStats struct {
 	Role         string    `json:"role"`
 	Interactions int       `json:"interactions"`

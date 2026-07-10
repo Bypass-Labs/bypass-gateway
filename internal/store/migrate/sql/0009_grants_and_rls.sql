@@ -70,23 +70,39 @@ ALTER TABLE tenant_salts   FORCE  ROW LEVEL SECURITY;
 -- +goose StatementBegin
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'api_keys_tenant_isolation') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = current_schema() AND tablename = 'api_keys'
+      AND policyname = 'api_keys_tenant_isolation'
+  ) THEN
     CREATE POLICY api_keys_tenant_isolation ON api_keys
       USING (tenant_id = current_setting('app.current_tenant', true))
       WITH CHECK (tenant_id = current_setting('app.current_tenant', true));
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'tenant_issuers_tenant_isolation') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = current_schema() AND tablename = 'tenant_issuers'
+      AND policyname = 'tenant_issuers_tenant_isolation'
+  ) THEN
     CREATE POLICY tenant_issuers_tenant_isolation ON tenant_issuers
       USING (tenant_id = current_setting('app.current_tenant', true))
       WITH CHECK (tenant_id = current_setting('app.current_tenant', true));
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'tenant_salts_tenant_isolation') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = current_schema() AND tablename = 'tenant_salts'
+      AND policyname = 'tenant_salts_tenant_isolation'
+  ) THEN
     CREATE POLICY tenant_salts_tenant_isolation ON tenant_salts
       USING (tenant_id = current_setting('app.current_tenant', true))
       WITH CHECK (tenant_id = current_setting('app.current_tenant', true));
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aifw_runtime_role') THEN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'api_keys_runtime_refresh') THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_policies
+      WHERE schemaname = current_schema() AND tablename = 'api_keys'
+        AND policyname = 'api_keys_runtime_refresh'
+    ) THEN
       CREATE POLICY api_keys_runtime_refresh ON api_keys
         FOR SELECT
         TO aifw_runtime_role

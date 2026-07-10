@@ -1,9 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -167,5 +170,160 @@ func TestDashboardAuthCallbackConsumesStateOnce(t *testing.T) {
 	}
 	if got := cfg.GetAuthToken(); got != "tok" {
 		t.Fatalf("auth token after replay = %q, want tok", got)
+	}
+}
+
+func TestSelfServeLoginEndpointIssuesCallbackState(t *testing.T) {
+	var opener string
+	switch runtime.GOOS {
+	case "darwin":
+		opener = "open"
+	case "linux":
+		opener = "xdg-open"
+	default:
+		t.Skip("temporary desktop opener is only configured for Unix test hosts")
+	}
+
+	binDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(binDir, opener), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatalf("write fake browser opener: %v", err)
+	}
+	t.Setenv("PATH", binDir)
+
+	cfg := &Config{
+		Mode:          "selfserve",
+		GatewayURL:    "https://gateway.example",
+		DashboardAddr: "127.0.0.1:8401",
+	}
+	d := &Dashboard{cfg: cfg}
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8401/api/selfserve-login", strings.NewReader(`{}`))
+	rec := httptest.NewRecorder()
+
+	d.handleSelfServeLogin(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	d.stateMu.Lock()
+	defer d.stateMu.Unlock()
+	if len(d.authStates) != 1 {
+		t.Fatalf("issued auth states = %d, want 1", len(d.authStates))
+	}
+	for state := range d.authStates {
+		if len(state) != 32 {
+			t.Fatalf("issued state length = %d, want 32", len(state))
+		}
+	}
+}
+
+func TestSetupHTMLAttachesCSRFTokenToLocalAPIRequests(t *testing.T) {
+	html := string(setupHTML)
+	for _, want := range []string{
+		"wcf_csrf=([^;]+)",
+		"url.origin === window.location.origin",
+		"url.pathname.indexOf('/api/') === 0",
+		"headers.set('X-WCF-CSRF', token)",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("setup HTML does not contain CSRF request guard %q", want)
+		}
+	}
+}
+
+func TestSetupSelfServeAuthUsesStateIssuingAPI(t *testing.T) {
+	html := string(setupHTML)
+	start := strings.Index(html, "async function doSelfserveAuth()")
+	if start < 0 {
+		t.Fatal("could not locate setup self-serve auth function")
+	}
+	end := strings.Index(html[start:], "async function doOrgConnect()")
+	if end < 0 {
+		t.Fatal("could not locate end of setup self-serve auth function")
+	}
+	selfServeAuth := html[start : start+end]
+
+	if !strings.Contains(selfServeAuth, "postJSON('/api/selfserve-login', {})") {
+		t.Fatal("setup self-serve auth does not delegate login to the state-issuing API")
+	}
+	for _, forbidden := range []string{"/auth/callback", "window.open("} {
+		if strings.Contains(selfServeAuth, forbidden) {
+			t.Errorf("setup self-serve auth still constructs a state-less browser flow: contains %q", forbidden)
+		}
+	}
+}
+
+func TestFailedDashboardEnrollmentDoesNotReplaceActiveTarget(t *testing.T) {
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "rejected", http.StatusForbidden)
+	}))
+	defer gateway.Close()
+
+	cfg := &Config{
+		Mode:         "org",
+		TenantURL:    "https://active.example",
+		AppID:        "active-app",
+		AuthToken:    "active-access-token",
+		RefreshToken: "active-refresh-token",
+		Email:        "active@example.com",
+		path:         filepath.Join(t.TempDir(), "client-config.json"),
+	}
+	d := &Dashboard{cfg: cfg}
+	body := fmt.Sprintf(`{"tenant_url":%q,"app_id":"candidate-app"}`, gateway.URL)
+	req := httptest.NewRequest(http.MethodPost, "/api/enroll", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+
+	d.handleEnroll(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want %d body=%s", rec.Code, http.StatusBadGateway, rec.Body.String())
+	}
+	snap := cfg.Snapshot()
+	if snap.TenantURL != "https://active.example" || snap.AppID != "active-app" {
+		t.Fatalf("failed enrollment replaced active target: tenant=%q app=%q", snap.TenantURL, snap.AppID)
+	}
+	if snap.AuthToken != "active-access-token" || snap.RefreshToken != "active-refresh-token" || snap.Email != "active@example.com" {
+		t.Fatalf("failed enrollment replaced active credentials: %+v", snap)
+	}
+}
+
+func TestDashboardJSONRejectsUnknownTrailingAndOversizedBodies(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "unknown field", body: `{"mode":"guest","extra":true}`},
+		{name: "trailing object", body: `{"mode":"guest"}{}`},
+		{name: "oversized", body: `{"mode":"guest","padding":"` + strings.Repeat("x", int(maxDashboardRequestBodyBytes)) + `"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &Config{path: filepath.Join(t.TempDir(), "client-config.json")}
+			d := &Dashboard{cfg: cfg}
+			handler := withDashboardRequestLimits(http.HandlerFunc(d.handleMode))
+			req := httptest.NewRequest(http.MethodPost, "/api/mode", strings.NewReader(tc.body))
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want %d body=%s", rec.Code, http.StatusBadRequest, rec.Body.String())
+			}
+			if cfg.GetMode() != "" {
+				t.Fatalf("invalid request changed mode to %q", cfg.GetMode())
+			}
+		})
+	}
+}
+
+func TestDashboardEscapesRemoteErrorsBeforeRenderingHTML(t *testing.T) {
+	html := string(dashboardHTML)
+	for _, want := range []string{
+		"esc(data.error || 'Login failed')",
+		"esc(data.error || 'Enrollment failed')",
+		"esc(data.error || 'Failed')",
+		"esc(e.message || 'Enrollment failed')",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("dashboard HTML does not escape dynamic error expression %q", want)
+		}
 	}
 }

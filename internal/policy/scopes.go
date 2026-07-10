@@ -421,10 +421,7 @@ func isValidInterpValue(v string) bool {
 			return false
 		}
 	}
-	if strings.Contains(v, "..") {
-		return false
-	}
-	return true
+	return !strings.Contains(v, "..")
 }
 
 // matchSeg checks whether a request segment matches a parsed pattern segment

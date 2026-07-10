@@ -190,3 +190,41 @@ Out of scope / pre-existing (untouched): cmd/wcf (gateway CLI) has no
 service_windows.go → its windows build was already broken before this change.
 CLI HTTPS_PROXY/HTTP_PROXY stays all-traffic (env vars can't host-allowlist) —
 covered by the Phase-1 fail-safes, documented tradeoff.
+
+---
+
+## Task: Presentation-readiness hardening (2026-07-09)
+
+Scope: full first-party repository, demo website/dashboard, gateway, desktop
+client, browser extension, API surface, CI/release, and presentation workflows.
+Existing untracked audit artifacts and tests are user-owned and must be preserved.
+
+### Audit and baseline
+- [v] Inventory tracked/untracked source, runtime processes, routes, packages, and UI surfaces
+- [v] Run baseline Go tests/vet/format, web unit tests, extension typecheck/build
+- [v] Complete backend/security, frontend/control, and test/deployment audits
+- [v] Build a canonical feature/control/API matrix with expected states
+
+### Presentation blockers
+- [v] Remove committed provider credential and automatic onboarding provider mutation
+- [v] Gate admin, tenant dashboard, setup, and destructive APIs with tenant-scoped auth
+- [v] Bind onboarding and org lookup to the authenticated identity; never disclose App IDs
+- [v] Enforce tenant isolation on dashboard SSE and all body/query/path tenant inputs
+- [v] Wire per-tenant audit HMAC salts and audit denied, failed, and streaming requests
+- [v] Inspect streaming output before release and preserve tool-call authorization
+- [v] Fix WCF setup CSRF, onboarding client detection/rule application, and retired UI routes
+- [v] Restrict CORS, request sizes/methods, SSRF paths, and login/provisioning abuse
+
+### Quality gates
+- [v] Replace stale/fragmented browser suites with one current deterministic suite
+- [v] Cover every current page, navigation item, button, form, modal, API, and failure state
+- [v] Add desktop/mobile visual, overflow, console-error, accessibility, and broken-link checks
+- [v] Upgrade vulnerable root test dependencies and add missing CI/release/deploy gates
+- [v] Run unit, race, vet, build, lint, dependency, integration, browser, and regression checks
+- [v] Document residual platform-only checks and presentation runbook
+
+### Initial files
+`cmd/aifw-demo/**`, `cmd/wcf-client/**`, `internal/proxy/**`,
+`internal/dashboard/**`, `web/**`, `extension/**`, `test/e2e/**`,
+`tests/e2e/**`, `package*.json`, `playwright.config.ts`, `Makefile`,
+`.github/workflows/**`, `README.md`, and focused tests alongside changed code.

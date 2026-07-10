@@ -26,6 +26,7 @@ func findRepoRoot(t *testing.T) string {
 }
 
 func TestCmd_Aifw_StartsAndShutsDown(t *testing.T) {
+	t.Setenv("AIFW_DEV", "1")
 	root := findRepoRoot(t)
 	cfg, err := loadDaemonConfig(filepath.Join(root, "configs/examples/slice4-smoke.yaml"))
 	if err != nil {

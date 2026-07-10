@@ -19,9 +19,10 @@ func newTestClient(t *testing.T, srv *httptest.Server) *Client {
 		t.Fatal(err)
 	}
 	c, err := New(Options{
-		BaseURL:         srv.URL,
-		AllowedHosts:    []string{u.Hostname()},
-		AllowPrivateIPs: true,
+		BaseURL:           srv.URL,
+		AllowedHosts:      []string{u.Hostname()},
+		AllowPrivateIPs:   true,
+		AllowInsecureHTTP: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -223,16 +224,18 @@ func TestLLMClient_UpstreamRedirect_NotFollowed(t *testing.T) {
 
 func TestLLMClient_SSRFDialer_RejectsPrivateIP(t *testing.T) {
 	_, err := New(Options{
-		BaseURL:      "http://127.0.0.1:1/",
-		AllowedHosts: []string{"127.0.0.1"},
+		BaseURL:           "http://127.0.0.1:1/",
+		AllowedHosts:      []string{"127.0.0.1"},
+		AllowInsecureHTTP: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Now actually attempt a request with AllowPrivateIPs=false:
 	c, err := New(Options{
-		BaseURL:      "http://127.0.0.1:1/",
-		AllowedHosts: []string{"127.0.0.1"},
+		BaseURL:           "http://127.0.0.1:1/",
+		AllowedHosts:      []string{"127.0.0.1"},
+		AllowInsecureHTTP: true,
 	})
 	if err != nil {
 		t.Fatal(err)

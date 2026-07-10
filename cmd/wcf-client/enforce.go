@@ -4,12 +4,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	neturl "net/url"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -38,6 +40,7 @@ type ClientRole struct {
 type PolicyEnforcer struct {
 	mu       sync.RWMutex
 	roles    []ClientRole
+	synced   bool
 	cfg      *Config
 	stopCh   chan struct{}
 	stopOnce sync.Once
@@ -76,6 +79,8 @@ func (pe *PolicyEnforcer) Policies() []ClientRole {
 // within seconds rather than up to a minute.
 const policySyncInterval = 15 * time.Second
 
+const maxPolicyResponseBytes = 1 << 20
+
 func (pe *PolicyEnforcer) syncLoop() {
 	ticker := time.NewTicker(policySyncInterval)
 	defer ticker.Stop()
@@ -91,22 +96,21 @@ func (pe *PolicyEnforcer) syncLoop() {
 
 func (pe *PolicyEnforcer) syncOnce() {
 	snap := pe.cfg.Snapshot()
-	if snap.Mode != "org" || snap.TenantURL == "" || snap.AppID == "" {
+	if snap.Mode != "org" || snap.TenantURL == "" || snap.AppID == "" || snap.DeviceID == "" {
 		return
 	}
 	// Include device_id so the gateway can return only the assigned role.
-	hostname, _ := os.Hostname()
-	username := os.Getenv("USER")
-	if username == "" {
-		username = os.Getenv("USERNAME")
-	}
-	deviceID := hostname + "/" + username
 	// Escape query values — a space in a Windows username or an '&' would
 	// otherwise corrupt the URL and make policy sync silently fail.
 	q := neturl.Values{}
 	q.Set("app_id", snap.AppID)
-	q.Set("device_id", deviceID)
-	url := strings.TrimRight(snap.TenantURL, "/") + "/api/client/policies?" + q.Encode()
+	q.Set("device_id", snap.DeviceID)
+	baseURL, err := normalizeRemoteGatewayURL(snap.TenantURL)
+	if err != nil {
+		slog.Warn("policy_sync_gateway_url", "err", err)
+		return
+	}
+	url := baseURL + "/api/client/policies?" + q.Encode()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	// Use the refresh-aware client: org auth tokens expire hourly, so a bare
@@ -124,22 +128,107 @@ func (pe *PolicyEnforcer) syncOnce() {
 		slog.Warn("policy_sync_status", "status", resp.StatusCode)
 		return
 	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxPolicyResponseBytes+1))
+	if err != nil {
+		slog.Warn("policy_sync_read_error", "err", err)
+		return
+	}
+	if len(raw) > maxPolicyResponseBytes {
+		slog.Warn("policy_sync_response_too_large", "bytes", len(raw))
+		return
+	}
 	var body struct {
 		Policies []ClientRole `json:"policies"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		slog.Debug("policy_sync_decode_error", "err", err)
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		slog.Warn("policy_sync_decode_error", "err", err)
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		slog.Warn("policy_sync_trailing_data", "err", err)
+		return
+	}
+	if err := validateClientRoles(body.Policies); err != nil {
+		slog.Warn("policy_sync_invalid", "err", err)
 		return
 	}
 	pe.mu.Lock()
 	pe.roles = body.Policies
+	pe.synced = true
 	pe.mu.Unlock()
 	slog.Debug("policy_synced", "count", len(body.Policies))
+}
+
+func validateClientRoles(roles []ClientRole) error {
+	if len(roles) > 256 {
+		return fmt.Errorf("too many policies: %d", len(roles))
+	}
+	seen := make(map[string]struct{}, len(roles))
+	for i := range roles {
+		role := &roles[i]
+		role.Name = strings.TrimSpace(role.Name)
+		if role.Name == "" || len([]rune(role.Name)) > 128 || containsControl(role.Name) {
+			return fmt.Errorf("policy %d has an invalid name", i)
+		}
+		if _, duplicate := seen[role.Name]; duplicate {
+			return fmt.Errorf("duplicate policy name %q", role.Name)
+		}
+		seen[role.Name] = struct{}{}
+		switch role.Mode {
+		case "", "block", "monitor", "shadow":
+		default:
+			return fmt.Errorf("policy %q has invalid mode %q", role.Name, role.Mode)
+		}
+		switch role.PIIPolicy {
+		case "", "block", "redact", "log":
+		default:
+			return fmt.Errorf("policy %q has invalid pii_policy %q", role.Name, role.PIIPolicy)
+		}
+		if role.TokensDay < 0 || role.TokensDay > 1_000_000_000 || role.RPM < 0 || role.RPM > 10_000_000 {
+			return fmt.Errorf("policy %q has invalid budget", role.Name)
+		}
+		for _, list := range []struct {
+			name   string
+			values []string
+		}{
+			{name: "tools_allow", values: role.ToolsAllow},
+			{name: "tools_deny", values: role.ToolsDeny},
+			{name: "scopes_allow", values: role.ScopesAllow},
+			{name: "scopes_deny", values: role.ScopesDeny},
+			{name: "topics_deny", values: role.TopicsDeny},
+			{name: "models_allow", values: role.ModelsAllow},
+		} {
+			if len(list.values) > 256 {
+				return fmt.Errorf("policy %q has too many %s entries", role.Name, list.name)
+			}
+			for _, value := range list.values {
+				if strings.TrimSpace(value) == "" || len([]rune(value)) > 256 || containsControl(value) {
+					return fmt.Errorf("policy %q has an invalid %s entry", role.Name, list.name)
+				}
+				if list.name == "models_allow" && strings.Contains(strings.TrimSuffix(value, "*"), "*") {
+					return fmt.Errorf("policy %q has an invalid model pattern", role.Name)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func containsControl(value string) bool {
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // BlockVerdict is returned when a request is blocked by a policy.
 type BlockVerdict struct {
 	Blocked bool   `json:"blocked"`
+	Mode    string `json:"mode"`   // block, monitor, shadow
 	Rule    string `json:"rule"`   // role name
 	Reason  string `json:"reason"` // human-readable reason
 	Type    string `json:"type"`   // "model_denied", "pii_blocked"
@@ -156,18 +245,36 @@ type BlockVerdict struct {
 func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *BlockVerdict {
 	pe.mu.RLock()
 	defer pe.mu.RUnlock()
+	if pe.cfg != nil && !pe.synced {
+		return policySyncUnavailableVerdict()
+	}
+	// Enforcing roles take precedence. Empty/unknown modes fail closed, matching
+	// the gateway's enforcement adapter; monitor and shadow only observe.
+	if verdict := evaluateProviderRoles(pe.roles, func(mode string) bool {
+		return mode != "monitor" && mode != "shadow"
+	}, model, path, true); verdict != nil {
+		return verdict
+	}
+	if verdict := evaluateProviderRoles(pe.roles, func(mode string) bool { return mode == "monitor" }, model, path, false); verdict != nil {
+		return verdict
+	}
+	return evaluateProviderRoles(pe.roles, func(mode string) bool { return mode == "shadow" }, model, path, false)
+}
+
+func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model, path string, blocked bool) *BlockVerdict {
 	// Union-of-allows across all applicable roles: a model permitted by ANY
 	// model-restricting role is allowed. The previous per-role short-circuit
 	// blocked on the FIRST role that didn't list the model, making the verdict
 	// order-dependent when a device carried more than one such role.
 	haveModelRule := false
-	firstRuleName := ""
-	for _, r := range pe.roles {
-		if r.Mode != "block" || len(r.ModelsAllow) == 0 {
+	firstRuleName, firstMode := "", ""
+	for _, r := range roles {
+		if !include(r.Mode) || len(r.ModelsAllow) == 0 {
 			continue
 		}
 		if !haveModelRule {
 			firstRuleName = r.Name
+			firstMode = r.Mode
 		}
 		haveModelRule = true
 
@@ -194,13 +301,13 @@ func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *
 		}
 		slog.Debug("policy_block_undetermined_model", "role", firstRuleName)
 		return &BlockVerdict{
-			Blocked: true, Rule: firstRuleName,
+			Blocked: blocked, Mode: normalizedClientPolicyMode(firstMode), Rule: firstRuleName,
 			Reason: "Model not allowed by policy (model undetermined — fail-closed)",
 			Type:   "model_denied", Label: firstRuleName,
 		}
 	}
 	return &BlockVerdict{
-		Blocked: true, Rule: firstRuleName,
+		Blocked: blocked, Mode: normalizedClientPolicyMode(firstMode), Rule: firstRuleName,
 		Reason: "Model " + model + " not allowed by any policy role",
 		Type:   "model_denied", Label: firstRuleName,
 	}
@@ -211,38 +318,84 @@ func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *
 func (pe *PolicyEnforcer) EvaluateContent(body string) *BlockVerdict {
 	pe.mu.RLock()
 	defer pe.mu.RUnlock()
-	for _, r := range pe.roles {
-		if r.PIIPolicy != "block" {
-			continue
-		}
-		// PII detection: SSN
-		if m := findSSN(body); m != "" {
-			return &BlockVerdict{
-				Blocked: true, Rule: r.Name, Type: "pii_blocked",
-				Reason: "Blocked: SSN detected (pii_policy: block, role: " + r.Name + ")",
-				Label:  "SSN", Redact: redactSSN(m),
-			}
-		}
-		// PII detection: credit card
-		if m := findCreditCard(body); m != "" {
-			return &BlockVerdict{
-				Blocked: true, Rule: r.Name, Type: "pii_blocked",
-				Reason: "Blocked: credit card number detected (pii_policy: block, role: " + r.Name + ")",
-				Label:  "Credit Card", Redact: redactCard(m),
-			}
-		}
-		// PII detection: API keys / secrets
-		if m := findAPIKey(body); m != "" {
-			return &BlockVerdict{
-				Blocked: true, Rule: r.Name, Type: "pii_blocked",
-				Reason: "Blocked: API key or secret detected (pii_policy: block, role: " + r.Name + ")",
-				Label:  "API Key", Redact: redactKey(m),
-			}
-		}
-		// One role with pii_policy=block is enough to trigger scanning.
-		break
+	if pe.cfg != nil && !pe.synced {
+		return policySyncUnavailableVerdict()
+	}
+	detection := detectClientPII(body)
+	if detection == nil {
+		return nil
+	}
+	if role := firstClientPIIRole(pe.roles, func(mode string) bool { return mode != "monitor" && mode != "shadow" }); role != nil {
+		return clientPIIVerdict(*role, detection, true)
+	}
+	if role := firstClientPIIRole(pe.roles, func(mode string) bool { return mode == "monitor" }); role != nil {
+		return clientPIIVerdict(*role, detection, false)
+	}
+	if role := firstClientPIIRole(pe.roles, func(mode string) bool { return mode == "shadow" }); role != nil {
+		return clientPIIVerdict(*role, detection, false)
 	}
 	return nil
+}
+
+type clientPIIDetection struct {
+	label  string
+	redact string
+}
+
+func detectClientPII(body string) *clientPIIDetection {
+	if match := findSSN(body); match != "" {
+		return &clientPIIDetection{label: "SSN", redact: redactSSN(match)}
+	}
+	if match := findCreditCard(body); match != "" {
+		return &clientPIIDetection{label: "Credit Card", redact: redactCard(match)}
+	}
+	if match := findAPIKey(body); match != "" {
+		return &clientPIIDetection{label: "API Key", redact: redactKey(match)}
+	}
+	return nil
+}
+
+func firstClientPIIRole(roles []ClientRole, include func(string) bool) *ClientRole {
+	for i := range roles {
+		if roles[i].PIIPolicy == "block" && include(roles[i].Mode) {
+			return &roles[i]
+		}
+	}
+	return nil
+}
+
+func clientPIIVerdict(role ClientRole, detection *clientPIIDetection, blocked bool) *BlockVerdict {
+	action := "Observed"
+	if blocked {
+		action = "Blocked"
+	}
+	return &BlockVerdict{
+		Blocked: blocked,
+		Mode:    normalizedClientPolicyMode(role.Mode),
+		Rule:    role.Name,
+		Type:    "pii_blocked",
+		Reason:  action + ": " + detection.label + " detected (pii_policy: block, role: " + role.Name + ")",
+		Label:   detection.label,
+		Redact:  detection.redact,
+	}
+}
+
+func normalizedClientPolicyMode(mode string) string {
+	if mode == "monitor" || mode == "shadow" {
+		return mode
+	}
+	return "block"
+}
+
+func policySyncUnavailableVerdict() *BlockVerdict {
+	return &BlockVerdict{
+		Blocked: true,
+		Mode:    "block",
+		Rule:    "policy-sync",
+		Type:    "policy_unavailable",
+		Label:   "Policy unavailable",
+		Reason:  "Organization policy has not been synchronized; request denied to prevent an uninspected bypass",
+	}
 }
 
 // --- Pattern matching (PII detection, implements pii_policy: block) ---

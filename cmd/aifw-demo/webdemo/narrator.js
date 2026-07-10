@@ -2,6 +2,7 @@
 // Lens-aware framing prefix prepended to the recap.
 
 import { t } from './i18n.js';
+import { verdictKind } from './scene-loop.js';
 
 const LENS_PREFIX_KEY = {
   overview:    null,
@@ -33,15 +34,19 @@ const REASON_KEY = {
 };
 
 // Pulled from app.js plainEnglishRecap, adapted.
-function recapBody(verdict, reasonCode, employee, roleName) {
+function recapBody(verdict, observed, reasonCode, employee, roleName) {
   const first = employee ? employee.full_name.split(/\s+/)[0] : t('narr_the_user');
   const rname = humanRoleName(roleName);
   const who = t('narr_who', { first, role: rname });
 
-  if (verdict === 'allow') {
+  const kind = verdictKind({ verdict, observed });
+  if (kind === 'observed') {
+    return t('narr_observed', { who, reason: reasonCode || 'policy' });
+  }
+  if (kind === 'allow') {
     return t('narr_allow', { who });
   }
-  if (verdict === 'allow_restricted') {
+  if (kind === 'restricted') {
     return t('narr_allow_restricted', { who });
   }
   const key = REASON_KEY[reasonCode] || 'narr_default';
@@ -52,12 +57,15 @@ export function mountNarrator(containerEl) {
   containerEl.innerHTML = `<div class="narrator-card hidden" role="status"></div>`;
   const card = containerEl.querySelector('.narrator-card');
 
-  function show({ verdict, reasonCode, employee, roleName, lens }) {
+  function show({ verdict, observed, reasonCode, employee, roleName, lens }) {
     const prefixKey = LENS_PREFIX_KEY[lens];
     const prefix = prefixKey ? t(prefixKey) : '';
-    const body = recapBody(verdict, reasonCode, employee, roleName);
+    const body = recapBody(verdict, observed, reasonCode, employee, roleName);
     card.textContent = prefix + body;
-    card.dataset.verdict = verdict || 'unknown';
+    const kind = verdictKind({ verdict, observed });
+    card.dataset.verdict = kind === 'observed'
+      ? 'would_block'
+      : kind === 'restricted' ? 'allow_restricted' : (verdict || 'unknown');
     card.classList.remove('hidden');
   }
   function hide() { card.classList.add('hidden'); }
