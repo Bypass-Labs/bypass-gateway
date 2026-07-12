@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand"
 	"sort"
@@ -252,7 +253,7 @@ func seedAuditData(ctx context.Context, pool *pgxpool.Pool, employees []demoEmpl
 		if end > len(allRecords) {
 			end = len(allRecords)
 		}
-		if err := store.InsertBatch(ctx, allRecords[i:end]); err != nil {
+		if err := insertAuditSeedBatch(ctx, store, allRecords[i:end]); err != nil {
 			return fmt.Errorf("seed: insert batch at %d: %w", i, err)
 		}
 	}
@@ -262,6 +263,34 @@ func seedAuditData(ctx context.Context, pool *pgxpool.Pool, employees []demoEmpl
 		return fmt.Errorf("seed: refresh audit chain: %w", err)
 	}
 
+	return nil
+}
+
+type auditSeedBatchInserter interface {
+	InsertBatch(context.Context, []audit.Record) error
+}
+
+// insertAuditSeedBatch preserves the normal 500-record fast path. If the
+// store's bounded write context expires under load, smaller idempotent batches
+// are retried in order until they fit within the same runtime write limit.
+func insertAuditSeedBatch(ctx context.Context, store auditSeedBatchInserter, records []audit.Record) error {
+	if len(records) == 0 {
+		return nil
+	}
+	if err := store.InsertBatch(ctx, records); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		if !errors.Is(err, context.DeadlineExceeded) || len(records) == 1 {
+			return err
+		}
+
+		middle := len(records) / 2
+		if err := insertAuditSeedBatch(ctx, store, records[:middle]); err != nil {
+			return err
+		}
+		return insertAuditSeedBatch(ctx, store, records[middle:])
+	}
 	return nil
 }
 
