@@ -30,6 +30,20 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+        env:
+          POSTGRES_DB: aifw_ci
+          POSTGRES_USER: aifw
+          POSTGRES_PASSWORD: aifw-ci-only
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U aifw -d aifw_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     permissions:
       contents: read
     outputs:
@@ -101,6 +115,8 @@ jobs:
           npm audit --audit-level=high
           npm run test:unit
           npx playwright install --with-deps chromium
+          AIFW_DEMO_DATABASE_URL='postgres://aifw:aifw-ci-only@127.0.0.1:5432/aifw_ci?sslmode=disable' \
+          AIFW_DEMO_AUDIT_HMAC_KEY='0000000000000000000000000000000000000000000000000000000000000000' \
           PLAYWRIGHT_START_SERVER=1 \
           DEMO_URL=http://127.0.0.1:48082 \
           DEMO_ADMIN_EMAIL=presentation@example.test \
