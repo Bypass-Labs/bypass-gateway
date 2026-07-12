@@ -108,7 +108,7 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
 
     case 'REPORT_DISCOVERY': {
       const acct = detectAccountContext(msg.domain);
-      const { tenant_id: dTenant, wcf_device_id: dDevId } = await chrome.storage.local.get(['tenant_id', 'wcf_device_id']);
+      const { tenant_id: dTenant, wcf_device_id: dDevId } = await chrome.storage.local.get(['tenant_id', 'wcf_device_id']) as { tenant_id?: string; wcf_device_id?: string };
       await enqueueEvent({
         type: 'discovery',
         domain: msg.domain,
@@ -121,7 +121,7 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
     }
 
     case 'REPORT_BLOCK': {
-      const { tenant_id: bTenant, wcf_device_id: bDevId } = await chrome.storage.local.get(['tenant_id', 'wcf_device_id']);
+      const { tenant_id: bTenant, wcf_device_id: bDevId } = await chrome.storage.local.get(['tenant_id', 'wcf_device_id']) as { tenant_id?: string; wcf_device_id?: string };
       await enqueueEvent({
         type: 'block',
         domain: msg.domain,
@@ -135,7 +135,7 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
     }
 
     case 'REPORT_USAGE': {
-      const { app_id, wcf_device_id, gateway_url, wcf_username, wcf_hostname } = await chrome.storage.local.get(['app_id', 'wcf_device_id', 'gateway_url', 'wcf_username', 'wcf_hostname']);
+      const { app_id, wcf_device_id, gateway_url, wcf_username, wcf_hostname } = await chrome.storage.local.get(['app_id', 'wcf_device_id', 'gateway_url', 'wcf_username', 'wcf_hostname']) as { app_id?: string; wcf_device_id?: string; gateway_url?: string; wcf_username?: string; wcf_hostname?: string };
       if (!app_id || !gateway_url) return { ok: false, error: 'not enrolled' };
 
       let host = msg.domain;
@@ -180,7 +180,7 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
 
     case 'GET_STATUS': {
       const enrolled = await isEnrolled();
-      const { last_sync } = await chrome.storage.local.get('last_sync');
+      const { last_sync } = await chrome.storage.local.get('last_sync') as { last_sync?: string };
       const bundle = await getCachedBundle();
       const resp: GetStatusResponse = {
         enrolled,

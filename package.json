@@ -30,7 +30,7 @@
     "node": ">=18"
   },
   "devDependencies": {
-    "@playwright/test": "^1.60.0",
-    "vitest": "^3.2.7"
+    "@playwright/test": "^1.61.1",
+    "vitest": "^4.1.10"
   }
 }
