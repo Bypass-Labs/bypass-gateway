@@ -16,6 +16,7 @@ REPO_DIR="${REPO_DIR:-/home/walter/walter/ai-firewall}"
 GO="${GO:-/home/walter/.local/go/bin/go}"
 SERVICE="${SERVICE:-aifw-demo}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:48081/readyz}"
+ROLLBACK_HEALTH_URL="${ROLLBACK_HEALTH_URL:-http://127.0.0.1:48081/healthz}"
 
 # systemctl --user needs these when invoked from a non-login context (CI runner).
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -32,9 +33,9 @@ trap cleanup EXIT
 
 # Ensure .env.demo exists. It holds runtime credentials and is not in git.
 ENV_FILE="$REPO_DIR/.env.demo"
-if [ ! -f "$ENV_FILE" ]; then
-  echo "ERROR: $ENV_FILE not found." >&2
-  echo "Copy the demo runtime credentials from a secure source before deploying." >&2
+if [ ! -f "$ENV_FILE" ] || [ -L "$ENV_FILE" ]; then
+  echo "ERROR: $ENV_FILE is missing or is not a regular file." >&2
+  echo "Install the demo runtime credentials as a private regular file before deploying." >&2
   exit 1
 fi
 chmod 600 "$ENV_FILE"
@@ -42,14 +43,34 @@ chmod 600 "$ENV_FILE"
 # A durable audit database requires a stable pseudonym key across deploys.
 # Check presence without sourcing the secret file as executable shell code.
 if grep -Eq '^AIFW_DEMO_DATABASE_URL=.+$' "$ENV_FILE"; then
-  direct_key=0
-  file_key=0
-  grep -Eq '^AIFW_DEMO_AUDIT_HMAC_KEY=.+$' "$ENV_FILE" && direct_key=1
-  grep -Eq '^AIFW_DEMO_AUDIT_HMAC_KEY_FILE=.+$' "$ENV_FILE" && file_key=1
-  if [ "$direct_key" -eq "$file_key" ]; then
+  direct_key_count="$(grep -Ec '^AIFW_DEMO_AUDIT_HMAC_KEY=.+$' "$ENV_FILE" || true)"
+  file_key_count="$(grep -Ec '^AIFW_DEMO_AUDIT_HMAC_KEY_FILE=.+$' "$ENV_FILE" || true)"
+  if [ "$((direct_key_count + file_key_count))" -ne 1 ]; then
     echo "ERROR: database-backed demo requires exactly one audit HMAC key source." >&2
     echo "Set AIFW_DEMO_AUDIT_HMAC_KEY or AIFW_DEMO_AUDIT_HMAC_KEY_FILE in $ENV_FILE." >&2
     exit 1
+  fi
+  if [ "$file_key_count" -eq 1 ]; then
+    audit_key_ref="$(awk -F= '
+      $1 == "AIFW_DEMO_AUDIT_HMAC_KEY_FILE" {
+        value = substr($0, index($0, "=") + 1)
+        sub(/^[[:space:]]+/, "", value)
+        sub(/[[:space:]]+$/, "", value)
+        print value
+      }
+    ' "$ENV_FILE")"
+    case "$audit_key_ref" in
+      /*) audit_key_path="$audit_key_ref" ;;
+      *) audit_key_path="$REPO_DIR/$audit_key_ref" ;;
+    esac
+    if [ ! -f "$audit_key_path" ] || [ -L "$audit_key_path" ] || [ ! -r "$audit_key_path" ]; then
+      echo "ERROR: configured audit HMAC key file must be a readable regular file." >&2
+      exit 1
+    fi
+    if [ "$(stat -c '%s' "$audit_key_path")" -gt 4096 ] || [ -n "$(find "$audit_key_path" -prune -perm /077 -print -quit)" ]; then
+      echo "ERROR: configured audit HMAC key file must be at most 4096 bytes and inaccessible to group/other users." >&2
+      exit 1
+    fi
   fi
 fi
 
@@ -189,7 +210,7 @@ if [ -f "$PREVIOUS_BIN" ]; then
   restore_previous_binary
   systemctl --user restart "$SERVICE"
   for i in $(seq 1 15); do
-    if curl -fsS -o /dev/null "$HEALTH_URL"; then
+    if curl -fsS -o /dev/null "$ROLLBACK_HEALTH_URL"; then
       echo "==> Rollback healthy after ${i}s" >&2
       exit 1
     fi
