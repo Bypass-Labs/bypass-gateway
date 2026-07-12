@@ -12,8 +12,8 @@
     "test": "node --test"
   },
   "devDependencies": {
-    "@types/chrome": "^0.0.287",
-    "esbuild": "^0.25.0",
-    "typescript": "^5.7.0"
+    "@types/chrome": "^0.2.2",
+    "esbuild": "^0.28.1",
+    "typescript": "^7.0.2"
   }
 }

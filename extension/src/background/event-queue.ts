@@ -21,7 +21,7 @@ let flushInFlight: Promise<void> | null = null;
 
 export async function enqueueEvent(event: SensorEvent): Promise<void> {
   queueLock = queueLock.then(async () => {
-    const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
+    const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY) as { event_queue?: SensorEvent[] };
     event_queue.push({ ...event, id: event.id || crypto.randomUUID() });
     await chrome.storage.local.set({ [QUEUE_KEY]: event_queue });
     console.log('[wcf-sensor] event queued, queue size:', event_queue.length);
@@ -53,7 +53,7 @@ async function _doFlush(): Promise<void> {
   // Splice the batch out of storage under the queue lock.
   let batch: SensorEvent[] = [];
   queueLock = queueLock.then(async () => {
-    const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
+    const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY) as { event_queue?: SensorEvent[] };
     if (event_queue.length === 0) return;
     batch = event_queue.splice(0, EVENT_BATCH_SIZE);
     // Persist remaining immediately so SW restart doesn't lose them.
@@ -122,7 +122,7 @@ async function _doFlush(): Promise<void> {
 
 async function requeue(events: SensorEvent[]): Promise<void> {
   queueLock = queueLock.then(async () => {
-    const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY);
+    const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY) as { event_queue?: SensorEvent[] };
     await chrome.storage.local.set({ [QUEUE_KEY]: [...events, ...event_queue] });
   });
   await queueLock;
