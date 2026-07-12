@@ -198,6 +198,10 @@
 
 <script type="module">
 import { buildClientCallback } from '/static/auth-callback.js';
+import { clearAuthCredentials, clearAuthSession, finishLogoutRequest, isLogoutRequest } from '/static/auth-session.js?v=1';
+
+const logoutRequested = isLogoutRequest();
+if (logoutRequested) clearAuthSession();
 
 function redirectToClient(callback, token, email) {
   const target = buildClientCallback(callback, token, email);
@@ -221,7 +225,7 @@ function validatedReturnTo() {
 }
 
 // ─── Optional Firebase auth ──────────────────────────────────────────
-let initializeApp, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail;
+let initializeApp, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail, signOut;
 let app, auth, googleProvider;
 let isSignUp = false;
 let firebaseReady = false;
@@ -230,7 +234,11 @@ let firebaseInitError = null;
 
 try {
   const res = await fetch('/api/auth/config');
-  if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+  const hasJSON = (res.headers.get('content-type') || '').includes('application/json');
+  if (logoutRequested && (!res.ok || !hasJSON)) {
+    throw new Error('Authentication configuration is unavailable');
+  }
+  if (res.ok && hasJSON) {
     const firebaseConfig = await res.json();
     firebaseConfigured = Boolean(firebaseConfig && firebaseConfig.apiKey);
     if (firebaseConfigured) {
@@ -244,43 +252,59 @@ try {
       GoogleAuthProvider = authMod.GoogleAuthProvider;
       onAuthStateChanged = authMod.onAuthStateChanged;
       sendPasswordResetEmail = authMod.sendPasswordResetEmail;
+      signOut = authMod.signOut;
 
-    app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    googleProvider = new GoogleAuthProvider();
-    firebaseReady = true;
+      app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      googleProvider = new GoogleAuthProvider();
 
-    onAuthStateChanged(auth, (user) => {
-      if (user) {
-        user.getIdToken().then(async (token) => {
-          localStorage.setItem('wcf-auth-token', token);
-          localStorage.setItem('wcf-auth-email', user.email || '');
-          localStorage.setItem('wcf-auth-source', 'firebase');
-          const params = new URLSearchParams(location.search);
-          const callback = params.get('callback');
-          if (callback) {
-            // Client auth flow — redirect only to the local WCF callback.
-            redirectToClient(callback, token, user.email || '');
-          } else {
-            await redirectAfterAuth(user.email || '');
+      if (logoutRequested) {
+        await signOut(auth);
+        const target = finishLogoutRequest();
+        location.replace(target);
+      } else {
+        firebaseReady = true;
+        onAuthStateChanged(auth, async (user) => {
+          if (!user) return;
+          try {
+            const token = await user.getIdToken();
+            const providerData = Array.isArray(user.providerData) ? user.providerData : [];
+            const source = providerData.some(provider => provider?.providerId === 'google.com') ? 'google' : 'firebase';
+            localStorage.setItem('wcf-auth-token', token);
+            localStorage.setItem('wcf-auth-email', user.email || '');
+            localStorage.setItem('wcf-auth-source', source);
+            const params = new URLSearchParams(location.search);
+            const callback = params.get('callback');
+            if (callback) {
+              // Client auth flow — redirect only to the local WCF callback.
+              redirectToClient(callback, token, user.email || '');
+            } else {
+              await redirectAfterAuth(user.email || '');
+            }
+          } catch (_) {
+            clearAuthCredentials();
+            showError('Your login session could not be verified. Please sign in again.');
+            setLoading(false);
           }
         });
       }
-    });
+    } else if (logoutRequested) {
+      const target = finishLogoutRequest();
+      location.replace(target);
     }
   }
 } catch (e) {
-  firebaseInitError = e?.message || 'Firebase authentication failed to initialize';
-  if (firebaseConfigured) console.error('Firebase init failed:', e);
+  firebaseInitError = logoutRequested
+    ? 'Your dashboard session was cleared, but Google sign-out could not be completed. Reload this page to retry.'
+    : (e?.message || 'Firebase authentication failed to initialize');
 }
 
+if (firebaseInitError) showError(firebaseInitError);
 if (!firebaseConfigured) {
   document.getElementById('btnGoogle').style.display = 'none';
   document.getElementById('firebaseDivider').style.display = 'none';
   document.getElementById('forgotLink').style.display = 'none';
   document.getElementById('loginToggle').style.display = 'none';
-} else if (firebaseInitError) {
-  showError(firebaseInitError);
 }
 
 // Check if user already has an org — redirect to dashboard if so, otherwise onboarding.
@@ -291,9 +315,7 @@ async function redirectAfterAuth(email) {
       headers: token ? { Authorization: 'Bearer ' + token } : {},
     });
     if (res.status === 401) {
-      localStorage.removeItem('wcf-auth-token');
-      localStorage.removeItem('wcf-auth-email');
-      localStorage.removeItem('wcf-auth-source');
+      clearAuthCredentials();
       showError('Your login session could not be verified. Please sign in again.');
       return;
     }
@@ -538,7 +560,7 @@ if (firebaseReady && new URLSearchParams(location.search).get('signup') === '1' 
 }
 
 // If already authenticated, redirect immediately
-if (localStorage.getItem('wcf-auth-token')) {
+if (!logoutRequested && localStorage.getItem('wcf-auth-token')) {
   const params = new URLSearchParams(location.search);
   const callback = params.get('callback');
   const authSource = localStorage.getItem('wcf-auth-source') || '';

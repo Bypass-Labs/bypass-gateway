@@ -85,7 +85,7 @@ var sceneScriptJSON []byte
 // workspace ES module dependencies imported by workspace-bootstrap.js.
 // Served verbatim under /static/<name>.js.
 //
-//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js webdemo/console.js webdemo/i18n.js webdemo/api.js webdemo/auth-callback.js webdemo/safe-html.js
+//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js webdemo/console.js webdemo/i18n.js webdemo/api.js webdemo/auth-callback.js webdemo/auth-session.js webdemo/safe-html.js
 var workspaceModulesFS embed.FS
 
 // demoEmployee mirrors configs/demo/employees.yaml one-to-one.
@@ -231,7 +231,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
 	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
 	mux.HandleFunc("/static/scene-script.json", s.handleSceneScript)
-	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer", "console", "i18n", "api", "auth-callback", "safe-html"} {
+	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer", "console", "i18n", "api", "auth-callback", "auth-session", "safe-html"} {
 		mux.HandleFunc("/static/"+name+".js", s.handleWorkspaceModule)
 	}
 	mux.HandleFunc("/get-started", s.handleGetStarted)

@@ -7,16 +7,17 @@ async function serveCurrentDashboard(page: Page) {
     '/': 'index.html',
     '/app': 'app.html',
     '/demo': 'workspace.html',
+    '/login': 'login.html',
     '/onboarding': 'onboarding.html',
     '/get-started': 'get-started.html',
   };
   const staticFiles = new Set([
-    'api.js', 'auth-callback.js', 'console.js', 'drawer.js', 'i18n.js', 'lens.js',
+    'api.js', 'auth-callback.js', 'auth-session.js', 'console.js', 'drawer.js', 'i18n.js', 'lens.js',
     'narrator.js', 'rail.js', 'rail-templates.js', 'safe-html.js', 'scene-loop.js',
     'scene-script.json', 'state.js', 'workspace-bootstrap.js', 'workspace.css',
   ]);
 
-  await page.route(/\/(?:app|demo|onboarding|get-started)?(?:\?.*)?$/, route => {
+  await page.route(/\/(?:app|demo|login|onboarding|get-started)?(?:\?.*)?$/, route => {
     const file = pages[new URL(route.request().url()).pathname];
     if (!file) return route.fallback();
     return route.fulfill({ status: 200, contentType: 'text/html', path: join(root, file) });
@@ -33,6 +34,8 @@ async function serveCurrentDashboard(page: Page) {
 
 async function seedSession(page: Page) {
   await page.addInitScript(() => {
+    if (sessionStorage.getItem('wcf-presentation-seeded') === '1') return;
+    sessionStorage.setItem('wcf-presentation-seeded', '1');
     localStorage.setItem('wcf-auth-token', 'presentation-test-token');
     localStorage.setItem('wcf-auth-email', 'admin@example.com');
     localStorage.setItem('wcf-visited', '1');
@@ -104,11 +107,373 @@ async function mockWorkspaceCatalog(page: Page, runStatus = 200) {
   } : { error: 'scenario unavailable' }, runStatus));
 }
 
+async function mockFirebaseModules(page: Page, rejectSignOut = false) {
+  await page.route('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js', route => route.fulfill({
+    status: 200,
+    contentType: 'text/javascript',
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    body: 'export function initializeApp(config) { return { config }; }',
+  }));
+  await page.route('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js', route => route.fulfill({
+    status: 200,
+    contentType: 'text/javascript',
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    body: `
+      const record = value => {
+        const sequence = JSON.parse(sessionStorage.getItem('firebase-sequence') || '[]');
+        sequence.push(value);
+        sessionStorage.setItem('firebase-sequence', JSON.stringify(sequence));
+      };
+      const user = {
+        email: 'gmail-user@example.com',
+        providerData: [{ providerId: 'google.com' }],
+        getIdToken: async () => { record('getIdToken'); return 'reissued-token'; },
+      };
+      export class GoogleAuthProvider {}
+      export function getAuth() {
+        return { currentUser: sessionStorage.getItem('firebase-persisted') === '1' ? user : null };
+      }
+      export async function signOut(auth) {
+        record('signOut:start');
+        await new Promise(resolve => setTimeout(resolve, 20));
+        ${rejectSignOut ? "record('signOut:error'); throw new Error('provider unavailable');" : `
+          sessionStorage.setItem('firebase-persisted', '0');
+          auth.currentUser = null;
+          record('signOut:end');
+        `}
+      }
+      export function onAuthStateChanged(auth, callback) {
+        record('observer');
+        queueMicrotask(() => callback(auth.currentUser));
+        return () => {};
+      }
+      export async function signInWithPopup(auth) { auth.currentUser = user; return { user }; }
+      export async function signInWithEmailAndPassword(auth) { auth.currentUser = user; return { user }; }
+      export async function createUserWithEmailAndPassword(auth) { auth.currentUser = user; return { user }; }
+      export async function sendPasswordResetEmail() {}
+    `,
+  }));
+}
+
 test.describe('presentation-safe controls', () => {
   test.beforeEach(async ({ page }) => {
     await seedSession(page);
     await serveCurrentDashboard(page);
     await mockAPIs(page);
+  });
+
+  test('Gmail logout clears Firebase persistence before the login observer can reauthenticate', async ({ page }) => {
+    let organizationLookups = 0;
+    await mockFirebaseModules(page);
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ apiKey: 'test-key', projectId: 'test-project' }),
+    }));
+    await page.route('**/api/org/lookup*', route => {
+      organizationLookups++;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.goto('/app?tenant=acme');
+    await page.evaluate(() => {
+      localStorage.setItem('wcf-auth-source', 'google');
+      localStorage.setItem('wcf-tenant', 'acme');
+      localStorage.setItem('wcf-app-id:acme', 'account-secret');
+      localStorage.setItem('wcf-theme', 'dark');
+      localStorage.setItem('wcf-lang', 'ru');
+      localStorage.setItem('wcf-visited', '1');
+      sessionStorage.setItem('firebase-persisted', '1');
+    });
+    await page.reload();
+
+    await page.locator('#userAvatar').click();
+    await expect(page.locator('#userAvatar')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#logoutMenuItem')).toBeFocused();
+    await page.locator('#logoutMenuItem').click();
+
+    await expect(page).toHaveURL(/\/login$/, { timeout: 10_000 });
+    await expect(page.locator('#loginForm')).toBeVisible();
+    const state = await page.evaluate(() => ({
+      sequence: JSON.parse(sessionStorage.getItem('firebase-sequence') || '[]'),
+      providerPersisted: sessionStorage.getItem('firebase-persisted'),
+      token: localStorage.getItem('wcf-auth-token'),
+      source: localStorage.getItem('wcf-auth-source'),
+      tenant: localStorage.getItem('wcf-tenant'),
+      appId: localStorage.getItem('wcf-app-id:acme'),
+      theme: localStorage.getItem('wcf-theme'),
+      lang: localStorage.getItem('wcf-lang'),
+      visited: localStorage.getItem('wcf-visited'),
+    }));
+    expect(state.sequence).toEqual(['signOut:start', 'signOut:end', 'observer']);
+    expect(state.sequence).not.toContain('getIdToken');
+    expect(state.providerPersisted).toBe('0');
+    expect(state).toMatchObject({ token: null, source: null, tenant: null, appId: 'account-secret' });
+    expect(state).toMatchObject({ theme: 'dark', lang: 'ru', visited: '1' });
+    expect(organizationLookups).toBe(0);
+  });
+
+  test('failed provider logout stays signed out locally and does not register the Firebase observer', async ({ page }) => {
+    await mockFirebaseModules(page, true);
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ apiKey: 'test-key', projectId: 'test-project' }),
+    }));
+    await page.goto('/app?tenant=acme');
+    await page.evaluate(() => {
+      localStorage.setItem('wcf-auth-source', 'google');
+      sessionStorage.setItem('firebase-persisted', '1');
+    });
+    await page.locator('#userAvatar').click();
+    await page.locator('#logoutMenuItem').click();
+
+    await expect(page).toHaveURL(/[?&]logout=1/);
+    await expect(page.locator('#loginError')).toContainText('Google sign-out could not be completed');
+    const state = await page.evaluate(() => ({
+      sequence: JSON.parse(sessionStorage.getItem('firebase-sequence') || '[]'),
+      token: localStorage.getItem('wcf-auth-token'),
+    }));
+    expect(state.sequence).toEqual(['signOut:start', 'signOut:error']);
+    expect(state.token).toBeNull();
+  });
+
+  test('a Firebase-backed API 401 signs out provider persistence instead of bouncing back', async ({ page }) => {
+    await mockFirebaseModules(page);
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ apiKey: 'test-key', projectId: 'test-project' }),
+    }));
+    await page.goto('/app?view=roles');
+    await page.evaluate(() => {
+      localStorage.setItem('wcf-auth-source', 'google');
+      sessionStorage.setItem('firebase-persisted', '1');
+    });
+    await page.reload();
+    await page.route('**/api/dashboard/stats*', route => route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'session revoked' }),
+    }));
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('overview'));
+    await expect(page).toHaveURL(/\/login\?return_to=/, { timeout: 10_000 });
+    await expect(page.locator('#loginForm')).toBeVisible();
+    const sequence = await page.evaluate(() => JSON.parse(sessionStorage.getItem('firebase-sequence') || '[]'));
+    expect(sequence).toEqual(['signOut:start', 'signOut:end', 'observer']);
+    expect(sequence).not.toContain('getIdToken');
+    expect(await page.evaluate(() => sessionStorage.getItem('firebase-persisted'))).toBe('0');
+  });
+
+  test('account and mobile navigation controls expose and restore keyboard focus', async ({ page }) => {
+    await page.goto('/app');
+    await page.evaluate(() => localStorage.setItem('wcf-auth-source', 'builtin'));
+    await page.reload();
+
+    await page.locator('#userAvatar').click();
+    await expect(page.locator('#userAvatar')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#logoutMenuItem')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#userMenu')).not.toHaveClass(/open/);
+    await expect(page.locator('#userAvatar')).toBeFocused();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('#mobileMenuButton').click();
+    await expect(page.locator('#mobileMenuButton')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.side-link[data-view="overview"]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.side')).not.toHaveClass(/mobile-open/);
+    await expect(page.locator('#mobileMenuButton')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#mobileMenuButton')).toBeFocused();
+    await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden');
+
+    await page.locator('#userAvatar').click();
+    await page.locator('#logoutMenuItem').click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.locator('#loginForm')).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBeNull();
+  });
+
+  test('dashboard dialogs isolate focus, close with Escape, and restore their trigger', async ({ page }) => {
+    await page.goto('/app?view=rules');
+    const newRule = page.getByRole('button', { name: '+ New rule draft' });
+    await newRule.click();
+    await expect(page.locator('#drawer')).toHaveRole('dialog');
+    await expect(page.locator('#drawer .drawer-close')).toBeFocused();
+    expect(await page.locator('.layout').evaluate(element => (element as HTMLElement).inert)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+    await expect(newRule).toBeFocused();
+
+    const assistant = page.getByRole('button', { name: /Assistant/ });
+    await assistant.click();
+    await expect(page.locator('#copPanel')).toHaveRole('dialog');
+    await expect(page.locator('#copInput')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#copPanel')).not.toHaveClass(/open/);
+    await expect(assistant).toBeFocused();
+
+    await page.evaluate(() => localStorage.removeItem('wcf-visited'));
+    await page.reload();
+    await expect(page.locator('#fvOverlay .fv-modal')).toHaveRole('dialog');
+    await expect(page.locator('#fvRunBtn')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#fvOverlay')).toBeHidden();
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('distill'));
+    const evidence = page.locator('.dst-persona').first();
+    await evidence.click();
+    await expect(page.locator('.dst-drawer')).toHaveRole('dialog');
+    await expect(page.locator('.dst-drawer-close')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.dst-drawer-overlay')).toHaveCount(0);
+    await expect(evidence).toBeFocused();
+    expect(await page.locator('.layout').evaluate(element => (element as HTMLElement).inert)).toBe(false);
+  });
+
+  test('384px dashboard header and event columns remain usable without overlap', async ({ page }) => {
+    await page.setViewportSize({ width: 384, height: 824 });
+    await page.route('**/api/dashboard/decisions*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        records: [{
+          id: 'event-1', verdict: 'block', verdict_reason_code: 'tool_not_allowed', role: 'security_analyst',
+          ts: '2026-07-10T08:00:00Z', detection_rules_matched: ['rule-1'],
+        }],
+        total: 1,
+      }),
+    }));
+    await page.route('**/api/dashboard/compliance/*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        status: 'partial',
+        controls: [{
+          id: 'CC-1', title: 'Access control evidence', status: 'partial',
+          description: 'A complete control description that must remain visible on a phone.',
+          evidence_items: [{ count: 3 }],
+        }],
+      }),
+    }));
+    await page.goto('/app?view=events');
+    await expect(page.locator('#evTable .dt-row.data')).toBeVisible();
+
+    const bounds = await page.evaluate(() => {
+      const topbar = document.querySelector('.topbar')!.getBoundingClientRect();
+      const crumbs = document.querySelector('.crumbs')!.getBoundingClientRect();
+      const headerReason = document.querySelector('#evTable .dt-row.head span:nth-child(2)')!.getBoundingClientRect();
+      const rowReason = document.querySelector('#evTable .dt-row.data span:nth-child(2)')!.getBoundingClientRect();
+      return {
+        top: { top: topbar.top, bottom: topbar.bottom },
+        crumbs: { top: crumbs.top, bottom: crumbs.bottom },
+        headerReason: { left: headerReason.left, width: headerReason.width },
+        rowReason: { left: rowReason.left, width: rowReason.width },
+      };
+    });
+    expect(bounds.crumbs.top).toBeGreaterThanOrEqual(bounds.top.top);
+    expect(bounds.crumbs.bottom).toBeLessThanOrEqual(bounds.top.bottom);
+    expect(bounds.rowReason.width).toBeGreaterThanOrEqual(180);
+    expect(Math.abs(bounds.rowReason.left - bounds.headerReason.left)).toBeLessThanOrEqual(1);
+    await expect(page.locator('.topbar .lang-switch')).toBeHidden();
+    await expect(page.locator('.topbar > .btn')).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    for (const selector of ['#mobileMenuButton', '#themeToggle', '#notifsBell', '#userAvatar']) {
+      const box = await page.locator(selector).boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('compliance'));
+    await expect(page.getByRole('heading', { name: 'Compliance' })).toBeVisible();
+    await expect(page.getByText('A complete control description that must remain visible on a phone.')).toBeVisible();
+    const description = page.locator('.compliance-table td[data-label="Description"]');
+    await description.scrollIntoViewIfNeeded();
+    await expect(description).toBeVisible();
+    const descriptionBox = await description.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right };
+    });
+    expect(descriptionBox.left).toBeGreaterThanOrEqual(0);
+    expect(descriptionBox.right).toBeLessThanOrEqual(384);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('roles'));
+    await expect(page.getByRole('heading', { name: 'Roles' })).toBeVisible();
+  });
+
+  test('notification state is accurate, keyboard dismissible, and persists per tenant', async ({ page }) => {
+    await page.goto('/app');
+    await page.locator('#notifsBell').click();
+    await expect(page.locator('#notifsBell')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('button', { name: 'Clear all' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#notifsPanel')).not.toHaveClass(/open/);
+    await expect(page.locator('#notifsBell')).toBeFocused();
+
+    await page.locator('#notifsBell').click();
+    await page.getByRole('button', { name: 'Clear all' }).click();
+    await expect(page.locator('.bell-dot')).toBeHidden();
+    await page.reload();
+    await expect(page.locator('.bell-dot')).toBeHidden();
+    await page.locator('#notifsBell').click();
+    await expect(page.locator('#notifsPanel')).toContainText('All caught up');
+
+    await page.goto('/app?tenant=acme');
+    await expect(page.locator('.bell-dot')).toBeHidden();
+    await page.locator('#notifsBell').click();
+    await expect(page.locator('#notifsPanel')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#notifsPanel')).not.toHaveClass(/open/);
+    await expect(page.locator('#notifsBell')).toBeFocused();
+  });
+
+  test('managed rules and roles fail closed when their source state is unavailable', async ({ page }) => {
+    await page.route('**/api/admin/managed-rules*', route => route.fulfill({
+      status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'catalog unavailable' }),
+    }));
+    await page.goto('/app?view=rules');
+    await expect(page.locator('[data-admin-error="managed-rules"]')).toContainText('catalog unavailable (HTTP 503)');
+    await expect(page.getByText('catalog unavailable', { exact: true })).toBeVisible();
+
+    await page.route('**/api/admin/roles*', route => route.fulfill({
+      status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'roles unavailable' }),
+    }));
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('roles'));
+    await expect(page.locator('[data-admin-error="roles"]')).toContainText('roles unavailable (HTTP 503)');
+    await expect(page.locator('#newRoleButton')).toBeDisabled();
+    await expect(page.locator('#resetRolesButton')).toBeDisabled();
+  });
+
+  test('activity pagination uses native disabled controls at the result boundary', async ({ page }) => {
+    let activityRequests = 0;
+    await page.route('**/api/admin/activity*', route => {
+      activityRequests++;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          events: [{ timestamp: '2026-07-10T08:00:00Z', username: 'user@example.com', provider: 'openai' }],
+          all_total: 1, matched_total: 1,
+          filters: { providers: ['openai'], models: [], users: ['user@example.com'], verdicts: [] },
+        }),
+      });
+    });
+    await page.goto('/app?tenant=acme&view=activity');
+    await expect(page.locator('.act-ev')).not.toHaveAttribute('role', 'button');
+    await expect(page.locator('.act-ev')).not.toHaveAttribute('aria-controls', /.+/);
+    const next = page.getByRole('button', { name: 'Next' });
+    await expect(next).toBeDisabled();
+    await expect(page.getByText('Page 1 of 1')).toBeVisible();
+    const requestsAtBoundary = activityRequests;
+    await next.evaluate(element => {
+      element.focus();
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+    });
+    expect(activityRequests).toBe(requestsAtBoundary);
+    await expect(page.getByText('Page 1 of 1')).toBeVisible();
   });
 
   test('custom rules are persistent local drafts, not claimed enforcement', async ({ page }) => {
@@ -453,10 +818,17 @@ test.describe('presentation-safe controls', () => {
     await page.evaluate(() => localStorage.setItem('wcf-auth-source', 'builtin'));
     await page.reload();
     await expect(page.locator('#changePasswordMenuItem')).toHaveAttribute('hidden', '');
+    await expect(page.locator('#changePasswordMenuItem')).toBeHidden();
 
     await page.evaluate(() => localStorage.setItem('wcf-auth-source', 'msal'));
     await page.reload();
     await expect(page.locator('#changePasswordMenuItem')).toHaveAttribute('hidden', '');
+    await expect(page.locator('#changePasswordMenuItem')).toBeHidden();
+
+    await page.evaluate(() => localStorage.setItem('wcf-auth-source', 'google'));
+    await page.reload();
+    await expect(page.locator('#changePasswordMenuItem')).toHaveAttribute('hidden', '');
+    await expect(page.locator('#changePasswordMenuItem')).toBeHidden();
 
     await page.evaluate(() => localStorage.setItem('wcf-auth-source', 'firebase'));
     await page.reload();
