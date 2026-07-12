@@ -155,6 +155,22 @@ async function mockFirebaseModules(page: Page, rejectSignOut = false) {
   }));
 }
 
+async function waitForFirebaseObserver(page: Page) {
+  await expect.poll(async () => {
+    try {
+      return await page.evaluate(() =>
+        JSON.parse(sessionStorage.getItem('firebase-sequence') || '[]') as string[]
+      );
+    } catch (_) {
+      // The logout document can be replaced while this poll is evaluating.
+      return [];
+    }
+  }, {
+    message: 'waiting for the clean login page to initialize Firebase auth',
+    timeout: 10_000,
+  }).toContain('observer');
+}
+
 test.describe('presentation-safe controls', () => {
   test.beforeEach(async ({ page }) => {
     await seedSession(page);
@@ -194,6 +210,7 @@ test.describe('presentation-safe controls', () => {
 
     await expect(page).toHaveURL(/\/login$/, { timeout: 10_000 });
     await expect(page.locator('#loginForm')).toBeVisible();
+    await waitForFirebaseObserver(page);
     const state = await page.evaluate(() => ({
       sequence: JSON.parse(sessionStorage.getItem('firebase-sequence') || '[]'),
       providerPersisted: sessionStorage.getItem('firebase-persisted'),
@@ -260,6 +277,7 @@ test.describe('presentation-safe controls', () => {
     await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('overview'));
     await expect(page).toHaveURL(/\/login\?return_to=/, { timeout: 10_000 });
     await expect(page.locator('#loginForm')).toBeVisible();
+    await waitForFirebaseObserver(page);
     const sequence = await page.evaluate(() => JSON.parse(sessionStorage.getItem('firebase-sequence') || '[]'));
     expect(sequence).toEqual(['signOut:start', 'signOut:end', 'observer']);
     expect(sequence).not.toContain('getIdToken');

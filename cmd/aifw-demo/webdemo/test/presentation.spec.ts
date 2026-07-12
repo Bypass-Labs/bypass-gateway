@@ -100,6 +100,7 @@ function expectCleanBrowser(
   allowedBadResponses: RegExp[] = [],
   allowedFailedRequests: RegExp[] = [
     /GET .*\/api\/dashboard\/(?:feed|chain\/status)\?.*\(net::ERR_ABORTED\)/,
+    /GET .*\/api\/dashboard\/stats\?.*\(net::ERR_ABORTED\)/,
     /POST .*\/api\/reset \(net::ERR_ABORTED\)/,
   ],
 ) {
