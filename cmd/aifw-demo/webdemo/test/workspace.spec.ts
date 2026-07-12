@@ -122,8 +122,13 @@ test.describe('demo workspace', () => {
       const url = alias ? `/demo?lens=${alias}` : '/demo';
       await page.goto(url);
       await page.locator('.msg-user').first().waitFor({ timeout: 8000 });
+      await expect(page.locator('#scene-typing')).toHaveCount(0);
+      await expect(page.locator(
+        '#scene-chat :is(.msg-allow,.msg-block,.msg-restricted,.msg-observed)'
+      )).toBeVisible();
       await page.locator('#btn-pause').click();
-      await page.waitForTimeout(500);
+      // Keep the masked audit pill's bounds stable as the live count grows.
+      await page.locator('#audit-count').evaluate(element => { element.textContent = '000'; });
       await expect(page).toHaveScreenshot(`landing-${lens}.png`, {
         fullPage: false,
         mask: [

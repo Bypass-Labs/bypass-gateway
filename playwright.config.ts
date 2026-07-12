@@ -20,7 +20,7 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
   },
   expect: {
-    toHaveScreenshot: { maxDiffPixels: 500 },
+    toHaveScreenshot: { maxDiffPixels: 200 },
   },
   webServer: startServer ? {
     command: `AIFW_DEMO_IGNORE_ENV_FILE=1 AIFW_DEMO_SCRIPTED_ONLY=1 ${goBinary} run ./cmd/aifw-demo -addr 127.0.0.1:48082 -configs configs/demo`,
