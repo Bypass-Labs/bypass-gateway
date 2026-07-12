@@ -12,6 +12,9 @@ if (startServer && new URL(baseURL).origin !== managedServerURL) {
 export default defineConfig({
   testDir: './cmd/aifw-demo/webdemo/test',
   testMatch: /.*\.spec\.ts/,
+  // The browser suites mutate one shared scripted demo server; serialize files
+  // so screenshots and reset/run flows cannot race each other.
+  workers: 1,
   use: {
     baseURL,
     viewport: { width: 1440, height: 900 },

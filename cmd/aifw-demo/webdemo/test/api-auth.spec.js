@@ -60,6 +60,29 @@ test('a 401 clears the stale session and redirects to login', async () => {
   );
 });
 
+test('a Firebase-backed 401 carries a validated provider logout intent', async () => {
+  const storage = memoryStorage({
+    'wcf-auth-token': 'revoked-token',
+    'wcf-auth-email': 'admin@example.com',
+    'wcf-auth-source': 'google',
+  });
+  const location = { pathname: '/app', search: '?tenant=acme', hash: '#roles', replace: vi.fn() };
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('expired', { status: 401 })));
+
+  const api = await import('../api.js');
+  await expect(api.getAdminRoles()).rejects.toMatchObject({ status: 401 });
+
+  expect(location.replace).toHaveBeenCalledWith(
+    '/login?logout=1&nonce=00000000-0000-4000-8000-000000000001&return_to=' +
+      encodeURIComponent('/app?tenant=acme#roles'),
+  );
+  expect(storage.getItem('wcf-auth-token')).toBeNull();
+  expect(storage.getItem('wcf-auth-source')).toBeNull();
+});
+
 test('admin OPA and AI calls carry the authorized tenant', async () => {
   const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
   const location = { pathname: '/app', search: '?tenant=acme%2Fwest', hash: '', replace: vi.fn() };

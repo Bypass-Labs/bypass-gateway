@@ -55,6 +55,7 @@
     --teal-bg:#04342C; --teal-fg:#9FE1CB;
   }
   *{box-sizing:border-box;} a{color:inherit;text-decoration:none;} button{font-family:inherit;}
+  :focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px!important;}
   body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text);font-size:14px;line-height:1.5;}
   body::before{content:'';position:fixed;top:-40%;left:50%;transform:translateX(-50%);width:80vw;height:80vw;max-width:900px;max-height:900px;border-radius:50%;background:radial-gradient(ellipse,rgba(99,102,241,0.07) 0%,transparent 70%);pointer-events:none;z-index:0;}
   @media (prefers-color-scheme:dark){body::before{background:radial-gradient(ellipse,rgba(129,140,248,0.10) 0%,transparent 70%);}}
@@ -274,6 +275,7 @@
   .sev-bar.lo i:nth-child(1){background:#1D9E75;}
   .sev-bar.med i:nth-child(1),.sev-bar.med i:nth-child(2){background:#BA7517;}
   .sev-bar.hi i{background:#D85A30;}
+  .sev-bar.critical i{background:var(--danger-fg);}
   .sg-switch{width:32px;height:18px;border-radius:9px;background:var(--surface-2);border:0.5px solid var(--border-2);position:relative;cursor:pointer;transition:background .15s;flex-shrink:0;}
   .sg-switch::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:0.5px solid var(--border-2);transition:transform .15s;}
   .sg-switch.on{background:#1D9E75;border-color:#1D9E75;}
@@ -284,9 +286,10 @@
   .draft-note{padding:12px 14px;border:.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface-2);font-size:12px;color:var(--text-2);line-height:1.5;overflow-wrap:anywhere;}
 
   /* Rules section */
-  .enf-card{flex:1;min-width:200px;padding:14px 16px;border:.5px solid var(--border);border-radius:var(--radius-lg);cursor:pointer;transition:border-color .15s,background .15s;}
+  .enf-card{flex:1;min-width:200px;padding:14px 16px;border:.5px solid var(--border);border-radius:var(--radius-lg);cursor:pointer;transition:border-color .15s,background .15s;background:var(--surface);color:var(--text);font:inherit;text-align:left;}
   .enf-card:hover{border-color:var(--accent);}
   .enf-card.sel{border-color:var(--accent);background:rgba(99,102,241,.06);}
+  .enf-card:disabled{cursor:not-allowed;opacity:.55;}
   .enf-radio{width:16px;height:16px;border-radius:50%;border:2px solid var(--border-2);flex-shrink:0;position:relative;}
   .enf-radio.on{border-color:var(--accent);}
   .enf-radio.on::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--accent);}
@@ -296,8 +299,8 @@
   /* Drawer */
   .drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:none;}
   .drawer-bg.open{display:block;}
-  .drawer{position:fixed;top:0;right:0;height:100vh;width:520px;max-width:100vw;background:var(--surface);border-left:0.5px solid var(--border);z-index:21;transform:translateX(100%);transition:transform .2s ease;overflow-y:auto;}
-  .drawer.open{transform:translateX(0);}
+  .drawer{position:fixed;top:0;right:0;height:100vh;width:520px;max-width:100vw;background:var(--surface);border-left:0.5px solid var(--border);z-index:21;overflow-y:auto;display:none;}
+  .drawer.open{display:block;}
   .drawer-head{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:0.5px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:2;}
   .drawer-close{border:none;background:transparent;color:var(--text-2);font-size:20px;cursor:pointer;width:28px;height:28px;border-radius:6px;}
   .drawer-close:hover{background:var(--surface-2);}
@@ -323,7 +326,7 @@
   .notifs-head{padding:12px 16px;border-bottom:0.5px solid var(--border);font-size:13px;font-weight:500;display:flex;justify-content:space-between;align-items:center;}
   .notifs-head button{background:transparent;border:none;font-size:11px;color:var(--text-2);cursor:pointer;font-family:inherit;}
   .notifs-body{max-height:440px;overflow-y:auto;}
-  .notif{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:12px 16px;border-bottom:0.5px solid var(--border);cursor:pointer;}
+  .notif{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:12px 16px;border:0;border-bottom:0.5px solid var(--border);cursor:pointer;width:100%;text-align:left;background:transparent;color:inherit;font:inherit;}
   .notif:hover{background:var(--surface-2);}
   .notif:last-child{border-bottom:none;}
   .notif-ic{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
@@ -343,8 +346,8 @@
   /* Copilot panel */
   .cop-overlay{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:40;opacity:0;pointer-events:none;transition:opacity .2s;}
   .cop-overlay.show{opacity:1;pointer-events:auto;}
-  .cop-panel{position:fixed;top:0;right:0;bottom:0;width:420px;max-width:100vw;background:var(--surface);border-left:0.5px solid var(--border);z-index:41;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s ease;}
-  .cop-panel.open{transform:translateX(0);}
+  .cop-panel{position:fixed;top:0;right:0;bottom:0;width:420px;max-width:100vw;background:var(--surface);border-left:0.5px solid var(--border);z-index:41;display:none;flex-direction:column;}
+  .cop-panel.open{display:flex;}
   .cop-head{padding:14px 16px;border-bottom:.5px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
   .cop-body{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;}
   .cop-msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;}
@@ -458,6 +461,7 @@
   .user-menu-divider{height:0.5px;background:var(--border);margin:2px 0;}
   .user-menu-item.danger{color:var(--danger-fg);}
   .user-menu-item.danger:hover{background:var(--danger-bg);}
+  .user-menu-item[hidden]{display:none!important;}
 
   @keyframes flash-highlight{0%,100%{box-shadow:0 0 0 0 transparent}30%{box-shadow:0 0 0 4px rgba(55,138,221,.35)}}
   .sg-flash{animation:flash-highlight 1.4s ease-out 2;border-radius:var(--radius-lg);}
@@ -484,9 +488,10 @@
 
   /* Activity event cards */
   .act-list{display:flex;flex-direction:column;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;}
-  .act-ev{padding:14px 18px;border-bottom:.5px solid var(--border);cursor:pointer;transition:background .1s;}
+  .act-ev{padding:14px 18px;border-bottom:.5px solid var(--border);transition:background .1s;}
   .act-ev:last-child{border-bottom:none;}
-  .act-ev:hover{background:var(--surface-2);}
+  .act-ev.has-detail{cursor:pointer;}
+  .act-ev.has-detail:hover{background:var(--surface-2);}
   .act-ev-row1{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
   .act-ev-time{font-size:11px;color:var(--text-3);font-family:var(--font-mono);min-width:60px;}
   .act-ev-user{font-size:13px;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;}
@@ -506,6 +511,7 @@
 
   .integration-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px;}
   .role-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+  .input{height:36px;padding:0 10px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;}
   .role-create-row{display:flex;gap:8px;margin-bottom:10px;}
   .tenant-ready-banner{display:none;padding:12px 24px;background:var(--info-bg);color:var(--info-fg);font-size:13px;align-items:center;gap:12px;border-bottom:0.5px solid var(--border);overflow-wrap:anywhere;}
 
@@ -545,7 +551,7 @@
     .topbar{padding:0 14px;gap:8px;}
     .mob-menu-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:0.5px solid var(--border-2);border-radius:var(--radius-md);background:transparent;cursor:pointer;color:var(--text-2);flex-shrink:0;}
     .mob-menu-btn svg{width:16px;height:16px;stroke-width:1.8;}
-    .mob-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:29;}
+    .mob-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:29;border:0;padding:0;border-radius:0;}
     .mob-overlay.open{display:block;}
     .content{padding:16px 14px 60px;}
     .kpi-row{grid-template-columns:repeat(2,1fr);}
@@ -557,11 +563,13 @@
 
   /* 600px: tighter layout, stacked panels */
   @media (max-width:600px){
-    .topbar{height:50px;padding:0 12px;gap:6px;}
+    .topbar{height:60px;padding:0 12px;gap:6px;}
     .search{display:none;}
     .crumbs{font-size:12px;}
+    .topbar .lang-switch,.topbar>.btn,#crumbsMeta{display:none;}
     .content{padding:12px 10px 60px;}
     .page-head h1{font-size:18px;}
+    .card{min-width:0;}
     .kpi-row{grid-template-columns:1fr 1fr;gap:8px;}
     .content .stat-row{grid-template-columns:1fr 1fr!important;gap:8px;}
     .grid-2,.grid-2-wide{grid-template-columns:1fr;gap:10px;}
@@ -574,10 +582,11 @@
     .dt{overflow-x:auto;}
     /* Minimum touch targets */
     .side-link{min-height:44px;padding:10px 8px;}
-    .btn{min-height:36px;}
-    .topbar-btn{width:36px;height:36px;}
-    .efilter{min-height:36px;padding:8px 10px;}
-    .date-opt{min-height:36px;padding:8px 10px;}
+    .btn,.mode-btn,.rec-btn,.user-menu-item{min-height:44px;}
+    .fbar-input input,.fbar select,.input{height:44px;}
+    .mob-menu-btn,.topbar-btn,.user-menu-wrap>.avatar{width:44px;height:44px;}
+    .efilter{min-height:44px;padding:8px 10px;}
+    .date-opt{min-height:44px;padding:8px 10px;}
     .sg-switch{width:38px;height:22px;}
     .mode-banner{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:start;}
     .mode-text{grid-column:2;min-width:0;}
@@ -619,10 +628,17 @@
     .dev-card-stats{grid-template-columns:1fr 1fr;}
     .drawer-kv{grid-template-columns:1fr;gap:2px;}
     .drawer-v{margin-bottom:8px;overflow-wrap:anywhere;}
+    #evTable>.dt{overflow-x:auto;}
+    #evTable .ev-grid{grid-template-columns:90px minmax(180px,1fr) 120px 90px;min-width:520px;}
+    .compliance-table,.compliance-table table,.compliance-table tbody{display:block;overflow:visible;}
+    .compliance-table thead{display:none;}
+    .compliance-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px;margin-bottom:10px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-md);}
+    .compliance-table td{display:block!important;padding:0!important;border:0!important;max-width:none!important;min-width:0;overflow-wrap:anywhere;}
+    .compliance-table td::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:10px;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;font-family:var(--font-sans);font-weight:500;}
+    .compliance-table td:nth-child(2),.compliance-table td:nth-child(4),.compliance-table td:nth-child(5){grid-column:1/-1;}
   }
 
   @media (max-width:380px){
-    .topbar .lang-switch,.topbar>.btn,#crumbsMeta{display:none;}
     .crumbs{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     .card{min-width:0;}
     .app-row{grid-template-columns:28px minmax(0,1fr) auto;}
@@ -644,7 +660,7 @@
 <body>
 
 <div class="layout">
-  <aside class="side">
+  <aside class="side" id="sideNav" aria-label="Dashboard navigation">
     <div class="side-brand">
       <span class="side-logo">
         <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
@@ -677,6 +693,14 @@
     <a class="side-link" data-view="apps">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
       <span data-i18n="d.side.apps">Applications</span>
+    </a>
+    <a class="side-link" data-view="compliance">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span data-i18n="d.side.compliance">Compliance</span>
+    </a>
+    <a class="side-link" data-view="chain">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.07.07l2-2a5 5 0 0 0-7.07-7.07l-1.15 1.15"/><path d="M14 11a5 5 0 0 0-7.07-.07l-2 2A5 5 0 0 0 12 20l1.15-1.15"/></svg>
+      <span data-i18n="d.side.chain">Audit chain</span>
     </a>
 
     <div class="side-cat" data-i18n="d.side.cat.control">Control</div>
@@ -745,7 +769,7 @@
       <a href="/get-started" style="font-size:12px;background:var(--accent);color:#fff;padding:4px 12px;border-radius:6px;text-decoration:none;font-weight:500;">Setup guide</a>
     </div>
     <div class="topbar">
-      <button class="mob-menu-btn" onclick="toggleMobileMenu()" aria-label="Open navigation">
+      <button class="mob-menu-btn" id="mobileMenuButton" onclick="toggleMobileMenu()" aria-label="Open navigation" aria-controls="sideNav" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
       <div class="crumbs"><strong id="crumbsTitle">Overview</strong><span id="crumbsMeta"> · <span id="crumbsSub">last 30 days</span></span></div>
@@ -761,18 +785,18 @@
         <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="display:none"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
         <svg id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
-      <button class="topbar-btn" id="notifsBell" onclick="toggleNotifs()" aria-label="Open notifications">
+      <button class="topbar-btn" id="notifsBell" onclick="toggleNotifs()" aria-label="Open notifications" aria-controls="notifsPanel" aria-expanded="false" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg>
         <span class="bell-dot"></span>
       </button>
-      <div class="notifs" id="notifsPanel"></div>
+      <div class="notifs" id="notifsPanel" role="dialog" aria-label="Notifications" aria-modal="false" tabindex="-1"></div>
       <button class="btn" style="padding:6px 10px;" onclick="openNewRuleDrawer()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" width="13" height="13" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
         <span data-i18n="d.btn.newrule">New rule</span>
       </button>
       <div class="user-menu-wrap">
-        <button type="button" class="avatar" id="userAvatar" onclick="toggleUserMenu()" aria-label="Open account menu"></button>
-        <div class="user-menu" id="userMenu">
+        <button type="button" class="avatar" id="userAvatar" onclick="toggleUserMenu()" aria-label="Open account menu" aria-controls="userMenu" aria-expanded="false" aria-haspopup="menu"></button>
+        <div class="user-menu" id="userMenu" role="menu" aria-label="Account">
           <div class="user-menu-head">
             <span class="avatar" id="userMenuAvatar"></span>
             <div style="flex:1;min-width:0;">
@@ -780,12 +804,12 @@
               <div class="user-menu-email" id="userMenuEmail">—</div>
             </div>
           </div>
-          <button class="user-menu-item" id="changePasswordMenuItem" onclick="changePassword()">
+          <button class="user-menu-item" id="changePasswordMenuItem" role="menuitem" onclick="changePassword()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
             <span>Change password</span>
           </button>
           <div class="user-menu-divider"></div>
-          <button class="user-menu-item danger" onclick="doLogout()">
+          <button class="user-menu-item danger" id="logoutMenuItem" role="menuitem" onclick="doLogout()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
             <span>Sign out</span>
           </button>
@@ -806,11 +830,11 @@
 </div>
 
 <!-- Mobile sidebar overlay -->
-<div class="mob-overlay" id="mobOverlay" onclick="toggleMobileMenu()"></div>
+<button type="button" class="mob-overlay" id="mobOverlay" onclick="closeMobileMenu(true)" aria-label="Close navigation" tabindex="-1"></button>
 
 <!-- Drawer -->
-<div class="drawer-bg" id="drawerBg"></div>
-<div class="drawer" id="drawer">
+<div class="drawer-bg" id="drawerBg" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">
   <div class="drawer-head">
     <div>
       <div style="font-size:15px;font-weight:500;" id="drawerTitle">Details</div>
@@ -824,9 +848,9 @@
 
 <!-- Copilot panel -->
 <div class="cop-overlay" id="copOverlay" onclick="copClose()"></div>
-<div class="cop-panel" id="copPanel">
+<div class="cop-panel" id="copPanel" role="dialog" aria-modal="true" aria-labelledby="copTitle" tabindex="-1">
   <div class="cop-head">
-    <span style="font-size:14px;font-weight:500;">WebCook Gateway Assistant</span>
+    <span style="font-size:14px;font-weight:500;" id="copTitle">WebCook Gateway Assistant</span>
     <button class="btn" style="font-size:11px;padding:4px 10px;" onclick="copClose()">Close</button>
   </div>
   <div class="cop-body">
@@ -837,18 +861,18 @@
     </div>
   </div>
   <div class="cop-input-area">
-    <input class="cop-input" id="copInput" type="text" placeholder="Ask about setup, roles, policies…" onkeydown="if(event.key==='Enter')copSend()">
+    <input class="cop-input" id="copInput" type="text" aria-label="Message the setup assistant" placeholder="Ask about setup, roles, policies…" onkeydown="if(event.key==='Enter')copSend()">
     <button class="cop-send" id="copSendBtn" onclick="copSend()">Send</button>
   </div>
 </div>
 
 <!-- First-visit modal -->
 <div class="fv-overlay" id="fvOverlay">
-  <div class="fv-modal">
+  <div class="fv-modal" role="dialog" aria-modal="true" aria-labelledby="fvTitle" tabindex="-1">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
       <div style="width:36px;height:36px;border-radius:9px;background:var(--accent);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:18px;height:18px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
       <div>
-        <h2 style="margin:0;font-size:20px;">Gateway demo is ready</h2>
+        <h2 style="margin:0;font-size:20px;" id="fvTitle">Gateway demo is ready</h2>
         <div style="font-size:12px;color:var(--text-3);">Exercise the active managed detection rules</div>
       </div>
     </div>
@@ -862,12 +886,38 @@
 </div>
 
 <script>
-function toggleMobileMenu() {
+function setMobileMenuOpen(open, restoreFocus) {
   const side = document.querySelector('.side');
   const overlay = document.getElementById('mobOverlay');
-  const isOpen = side.classList.toggle('mobile-open');
+  const trigger = document.getElementById('mobileMenuButton');
+  const main = document.querySelector('.main');
+  const isMobile = window.innerWidth <= 900;
+  const isOpen = Boolean(open && isMobile);
+  side.classList.toggle('mobile-open', isOpen);
   overlay.classList.toggle('open', isOpen);
+  trigger.setAttribute('aria-expanded', String(isOpen));
+  trigger.setAttribute('aria-label', isOpen ? 'Close navigation' : 'Open navigation');
+  if (isMobile) side.setAttribute('aria-hidden', String(!isOpen));
+  else side.removeAttribute('aria-hidden');
+  if (main) main.inert = isOpen;
   document.body.style.overflow = isOpen ? 'hidden' : '';
+  if (isOpen) {
+    requestAnimationFrame(() => {
+      const target = side.querySelector('[aria-current="page"]') ||
+        [...side.querySelectorAll('.side-link')].find(link => getComputedStyle(link).display !== 'none');
+      target?.focus({ preventScroll: true });
+    });
+  } else if (restoreFocus) {
+    trigger.focus();
+  }
+}
+
+function toggleMobileMenu() {
+  setMobileMenuOpen(!document.querySelector('.side').classList.contains('mobile-open'), false);
+}
+
+function closeMobileMenu(restoreFocus = false) {
+  setMobileMenuOpen(false, restoreFocus);
 }
 
 // ── Theme toggle ──────────────────────────────────────────────────────────────
@@ -888,14 +938,29 @@ document.addEventListener('DOMContentLoaded', function() {
   document.querySelectorAll('.side-link').forEach(function(link) {
     link.addEventListener('click', function() {
       if (window.innerWidth <= 900) {
-        const side = document.querySelector('.side');
-        const overlay = document.getElementById('mobOverlay');
-        side.classList.remove('mobile-open');
-        overlay.classList.remove('open');
-        document.body.style.overflow = '';
+        closeMobileMenu(false);
+        requestAnimationFrame(() => {
+          const heading = document.querySelector('#content h1');
+          if (heading) {
+            heading.setAttribute('tabindex', '-1');
+            heading.focus({ preventScroll: true });
+          }
+        });
       }
     });
   });
+  setMobileMenuOpen(false, false);
+});
+
+document.addEventListener('keydown', function(event) {
+  if (event.key === 'Escape' && document.querySelector('.side')?.classList.contains('mobile-open')) {
+    event.preventDefault();
+    closeMobileMenu(true);
+  }
+});
+window.addEventListener('resize', function() {
+  if (window.innerWidth > 900 && document.querySelector('.side')?.classList.contains('mobile-open')) closeMobileMenu(false);
+  else if (window.innerWidth > 900) document.querySelector('.side')?.removeAttribute('aria-hidden');
 });
 </script>
 
@@ -910,6 +975,7 @@ import {
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
   aiSuggest, getOPAPolicy, getManagedRules, getEnforcementMode, setEnforcementMode, TENANT
 } from '/static/api.js?v=2';
+import { clearAuthCredentials, clearAuthSession, createProviderLogoutPath, getAuthSource, needsProviderSignOut } from '/static/auth-session.js?v=1';
 
 const isRealOrg = TENANT !== 'meridian';
 const orgDisplayName = isRealOrg ? TENANT.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Meridian Bank';
@@ -928,6 +994,7 @@ const i18n = {
     'd.side.cat.monitor': 'Monitor', 'd.side.cat.control': 'Control',
     'd.side.cat.fleet': 'Fleet', 'd.side.cat.demo': 'DEMO SCENARIOS',
     'd.side.overview': 'Overview', 'd.side.events': 'Events', 'd.side.apps': 'Applications',
+    'd.side.compliance': 'Compliance', 'd.side.chain': 'Audit chain',
     'd.side.rules': 'Rules & policies', 'd.side.users': 'Users & groups',
     'd.side.roles': 'Roles', 'd.side.integrations': 'Integrations',
     'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
@@ -1214,6 +1281,7 @@ const i18n = {
     'd.side.cat.monitor': 'Наблюдение', 'd.side.cat.control': 'Управление',
     'd.side.cat.fleet': 'Парк устройств', 'd.side.cat.demo': 'ДЕМО-СЦЕНАРИИ',
     'd.side.overview': 'Обзор', 'd.side.events': 'События', 'd.side.apps': 'Приложения',
+    'd.side.compliance': 'Соответствие', 'd.side.chain': 'Аудит-цепочка',
     'd.side.rules': 'Правила и политики', 'd.side.users': 'Пользователи',
     'd.side.roles': 'Роли', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
@@ -1648,8 +1716,19 @@ let currentView = 'overview';
 let feedEs = null;
 let isScripted = true;
 const cache = {};
-const dismissedNotifs = new Set();
+const DISMISSED_NOTIFICATIONS_KEY = 'wcf-dismissed-notifications:' + TENANT;
+const dismissedNotifs = (() => {
+  try {
+    const ids = JSON.parse(localStorage.getItem(DISMISSED_NOTIFICATIONS_KEY) || '[]');
+    return new Set(Array.isArray(ids) ? ids : []);
+  } catch (_) { return new Set(); }
+})();
 let notifsOpen = false;
+
+function persistDismissedNotifications() {
+  try { localStorage.setItem(DISMISSED_NOTIFICATIONS_KEY, JSON.stringify([...dismissedNotifs])); }
+  catch (_) {}
+}
 const DASH_RULE_DRAFTS_KEY = 'wcf-dashboard-rule-drafts:' + TENANT;
 let dashboardRuleDrafts = (() => {
   try {
@@ -1730,6 +1809,19 @@ function showToast(msg, kind = 'success') {
   setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 250); }, 2800);
 }
 window.showToast = showToast;
+window.activateOnKeyboard = event => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    event.currentTarget.click();
+  }
+};
+window.toggleDisclosure = (trigger, id) => {
+  const detail = document.getElementById(id);
+  if (!detail) return;
+  const open = getComputedStyle(detail).display === 'none';
+  detail.style.display = open ? 'block' : 'none';
+  trigger?.setAttribute('aria-expanded', String(open));
+};
 
 function adminErrorText(error, fallback) {
   const detail = error instanceof Error ? error.message : String(error || '');
@@ -1754,13 +1846,15 @@ function adminAuthHeaders(extra = {}) {
 async function adminFetch(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: adminAuthHeaders(opts.headers || {}) });
   if (res.status === 401) {
-    try {
-      localStorage.removeItem('wcf-auth-token');
-      localStorage.removeItem('wcf-auth-email');
-      localStorage.removeItem('wcf-auth-source');
-    } catch (_) {}
+    const source = getAuthSource();
     const returnTo = location.pathname + location.search + location.hash;
-    location.replace('/login?return_to=' + encodeURIComponent(returnTo));
+    let target = '/login?return_to=' + encodeURIComponent(returnTo);
+    if (needsProviderSignOut(source)) {
+      try { target = createProviderLogoutPath(sessionStorage, crypto, Date.now(), returnTo); }
+      catch (_) {}
+    }
+    clearAuthCredentials();
+    location.replace(target);
   }
   if (!res.ok) {
     let detail = '';
@@ -1937,7 +2031,12 @@ window.nav = (requestedView, options = {}) => {
   if (feedEs && view !== 'overview') { feedEs.close(); feedEs = null; }
   const target = replaceContentRenderTarget();
   currentView = view;
-  document.querySelectorAll('.side-link').forEach(el => el.classList.toggle('on', el.dataset.view === view));
+  document.querySelectorAll('.side-link').forEach(el => {
+    const active = el.dataset.view === view;
+    el.classList.toggle('on', active);
+    if (active) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
+  });
   document.getElementById('crumbsTitle').textContent = crumbLabel(view);
   const url = dashboardURLForView(view);
   if (historyMode === 'replace') history.replaceState({ ...(history.state||{}), aifwView:view }, '', url);
@@ -2226,7 +2325,7 @@ async function renderAppListOverview(activityPromise = null, root = document) {
   }
   if (!overviewApps.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">${t('d.ov.apps_empty')}</div>`; return; }
   el.innerHTML = overviewApps.slice(0,7).map(a => `
-    <div class="app-row" onclick="nav('apps')">
+    <div class="app-row" role="button" tabindex="0" onkeydown="activateOnKeyboard(event)" onclick="nav('apps')">
       <span class="app-logo" style="background:${a.logoBg};">${a.logo}</span>
       <div><div class="app-name">${esc(a.name)} <span class="app-tag ${a.tagCls}">${a.tag}</span></div></div>
       <div class="app-bar"><div class="app-bar-fill" style="width:${a.barPct}%;background:${a.barColor};"></div></div>
@@ -2252,7 +2351,7 @@ async function renderUserListOverview(activityPromise = null, root = document) {
       if (topUsers.length) {
         el.innerHTML = topUsers.map(u => {
           const initials = u.name.split(/[\s@.]+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'?';
-          return `<div class="user-row" onclick="nav('users')">
+          return `<div class="user-row" role="button" tabindex="0" onkeydown="activateOnKeyboard(event)" onclick="nav('users')">
             <span class="user-av" style="background:var(--info-bg);color:var(--info-fg);">${initials}</span>
             <div><div class="user-name">${esc(u.name)}</div></div>
             <span style="font-size:11px;color:var(--text-3);font-family:var(--font-mono);">${u.requests} ${t('d.ov.requests')}</span>
@@ -2269,7 +2368,7 @@ async function renderUserListOverview(activityPromise = null, root = document) {
   }
   if (!sampleUsers.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">${t('d.ov.users_empty')}</div>`; return; }
   el.innerHTML = sampleUsers.map(u => `
-    <div class="user-row" onclick="openUserDrawer('${esc(u.name)}')">
+    <div class="user-row" role="button" tabindex="0" onkeydown="activateOnKeyboard(event)" onclick="openUserDrawer('${esc(u.name)}')">
       <span class="user-av" style="background:${u.bg};color:${u.fg};">${u.initials}</span>
       <div><div class="user-name">${u.name}</div><div class="user-dept">${u.dept}</div></div>
       <span class="risk-pill ${u.cls}">${u.risk}</span>
@@ -2338,7 +2437,7 @@ function renderSampleEvents(filter, root = document) {
     const eventTime = Number.isFinite(e.tMin)
       ? (e.tMin<60?t('d.ov.m_ago',{n:e.tMin}):t('d.ov.h_ago',{n:Math.round(e.tMin/60)}))
       : fmtTime(e.ts);
-    return `<div class="event" data-audit-event-id="${esc(e.id || '')}" data-audit-verdict="${esc(e.verdict || '')}" onclick="openEventDrawer(${sourceIndex})">
+    return `<div class="event" role="button" tabindex="0" onkeydown="activateOnKeyboard(event)" data-audit-event-id="${esc(e.id || '')}" data-audit-verdict="${esc(e.verdict || '')}" onclick="openEventDrawer(${sourceIndex})">
       <span class="event-verdict ${vCls}">${esc(verdictLabel(e.verdict))}</span>
       <div class="event-snippet"><span class="event-rule">${esc(e.rule||'')}</span><span class="event-prompt">${esc(eventSummary||'')}</span></div>
       <div class="event-user"><span class="user-av" style="background:${e.avBg};color:${e.avFg};">${e.av}</span>${esc(e.user||'')}</div>
@@ -2383,8 +2482,7 @@ window.openEventDrawer = i => {
       <button class="btn primary" onclick="closeDrawer();nav('rules')">Review enforcement</button>
       <button class="btn" onclick="closeDrawer()">Close</button>
     </div>`;
-  document.getElementById('drawer').classList.add('open');
-  document.getElementById('drawerBg').classList.add('open');
+  openDrawerShell();
 };
 
 window.openUserDrawer = name => {
@@ -2414,8 +2512,7 @@ window.openUserDrawer = name => {
         <span style="color:var(--text-3);font-size:11px;">${e.tMin}m ago</span></div>`;}).join('')}</div>`
     :`<div style="padding:20px;text-align:center;color:var(--text-3);font-size:13px;background:var(--surface-2);border-radius:var(--radius-md);">No events for this user</div>`}
     </div>`;
-  document.getElementById('drawer').classList.add('open');
-  document.getElementById('drawerBg').classList.add('open');
+  openDrawerShell();
 };
 
 function startFeed(root = document) {
@@ -2426,7 +2523,12 @@ function startFeed(root = document) {
   try {
     feedEs = openDashboardFeed();
     feedEs.onopen = () => { if (status) status.textContent='live'; document.getElementById('liveDot')?.style.setProperty('background','var(--success-fg)'); document.getElementById('liveLabel').textContent='Live'; };
-    feedEs.onerror = () => { if (status) status.textContent='reconnecting'; };
+    feedEs.onerror = () => {
+      if (status) status.textContent='reconnecting';
+      document.getElementById('liveDot')?.style.setProperty('background','var(--warning-fg)');
+      const liveLabel = document.getElementById('liveLabel');
+      if (liveLabel) liveLabel.textContent='Reconnecting…';
+    };
     feedEs.onmessage = e => {
       let ev; try { ev=JSON.parse(e.data); } catch(_){return;}
       const el2=root.querySelector('#feedList'); if (!el2 || !el2.isConnected){feedEs.close();feedEs=null;return;}
@@ -2441,13 +2543,17 @@ function startFeed(root = document) {
 }
 
 async function loadRecentDecisions(root = document) {
+  const cnt = document.getElementById('eventsCount');
   try {
-    const {records} = await getDashboardDecisions({from:FROM,to:TO,page:1,size:8});
-    if (records?.length && (root === document || isActiveRenderTarget(root))) {
-      const cnt = document.getElementById('eventsCount');
-      if (cnt) cnt.textContent = String(records.length);
+    const {records, total} = await getDashboardDecisions({from:FROM,to:TO,page:1,size:8});
+    if (root === document || isActiveRenderTarget(root)) {
+      const count = Number.isFinite(Number(total)) ? Math.max(0, Number(total)) : (Array.isArray(records) ? records.length : 0);
+      if (cnt) {
+        cnt.textContent = fmtNum(count);
+        cnt.removeAttribute('title');
+      }
     }
-  } catch(_){}
+  } catch(_){ if (cnt) { cnt.textContent='—'; cnt.title='Event count unavailable'; } }
 }
 
 // ── Events View ────────────────────────────────────────────────────────────────
@@ -2511,9 +2617,9 @@ async function renderEventsView() {
     <div class="page-head"><div><h1>${t('d.ev.title')}</h1><p>${t('d.ev.sub')}</p></div></div>
     ${statsMarkup}
     <div class="fbar">
-      <div class="fbar-input"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input placeholder="Search reason, role, model, rule…" id="evSearch" value="${esc(evFilter.search)}" oninput="scheduleEventSearch(this.value)"/></div>
-      <select id="evFilterVerdict" onchange="evFilter.verdict=this.value;evPage=1;loadEvTable()"><option value="" ${evFilter.verdict?'':'selected'}>All verdicts</option><option value="allow" ${evFilter.verdict==='allow'?'selected':''}>Allow</option><option value="block" ${evFilter.verdict==='block'?'selected':''}>Block</option><option value="monitor" ${evFilter.verdict==='monitor'?'selected':''}>Monitor</option></select>
-      <select id="evFilterRole" onchange="evFilter.role=this.value;evPage=1;loadEvTable()"><option value="">All roles</option></select>
+      <div class="fbar-input"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input aria-label="Search events" placeholder="Search reason, role, model, rule…" id="evSearch" value="${esc(evFilter.search)}" oninput="scheduleEventSearch(this.value)"/></div>
+      <select id="evFilterVerdict" aria-label="Filter events by verdict" onchange="evFilter.verdict=this.value;evPage=1;loadEvTable()"><option value="" ${evFilter.verdict?'':'selected'}>All verdicts</option><option value="allow" ${evFilter.verdict==='allow'?'selected':''}>Allow</option><option value="block" ${evFilter.verdict==='block'?'selected':''}>Block</option><option value="monitor" ${evFilter.verdict==='monitor'?'selected':''}>Monitor</option></select>
+      <select id="evFilterRole" aria-label="Filter events by role" onchange="evFilter.role=this.value;evPage=1;loadEvTable()"><option value="">All roles</option></select>
     </div>
     <div id="evFilterStatus"></div>
     <div id="evTable"><div class="loading" style="padding:24px;"><div class="spinner"></div>Loading…</div></div>
@@ -2567,7 +2673,7 @@ async function loadEvTable(root = document.getElementById('content')) {
     }
     tbl.innerHTML=`<div class="dt">
       <div class="dt-row head ev-grid"><span>Verdict</span><span>Reason / source</span><span>Role</span><span>Time</span></div>
-      ${records.map((r,i)=>`<div class="dt-row data ev-grid" onclick="toggleEvDetail(${i})">
+      ${records.map((r,i)=>`<div class="dt-row data ev-grid" role="button" tabindex="0" aria-expanded="false" aria-controls="evd-${i}" onkeydown="activateOnKeyboard(event)" onclick="toggleEvDetail(${i},this)">
         <span>${verdictBadge(r.verdict||r.decision)}</span>
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.verdict_reason_code||r.role||'—')}</span>
         <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-2);">${esc(r.role||r.employee_id||'—')}</span>
@@ -2583,7 +2689,7 @@ async function loadEvTable(root = document.getElementById('content')) {
   } catch(e) { if (isActiveRenderTarget(root)) tbl.innerHTML=adminErrorMarkup('events', e, t('d.error.events')); }
 }
 window.loadEvTable = () => loadEvTable(document.getElementById('content'));
-window.toggleEvDetail = i => { const d=document.getElementById(`evd-${i}`); if(d)d.style.display=d.style.display==='none'?'block':'none'; };
+window.toggleEvDetail = (i, trigger) => toggleDisclosure(trigger, `evd-${i}`);
 
 // ── Applications View ──────────────────────────────────────────────────────────
 
@@ -2608,7 +2714,7 @@ async function renderAppsView() {
         <div class="dt-row head" style="grid-template-columns:32px 1fr 110px 90px 90px;">
           <span></span><span>Application</span><span>Status</span><span>Requests</span><span>Threats</span>
         </div>
-        ${sampleApps.map(a=>`<div class="dt-row data" style="grid-template-columns:32px 1fr 110px 90px 90px;" onclick="openAppDrawer('${a.id}')">
+        ${sampleApps.map(a=>`<div class="dt-row data" role="button" tabindex="0" onkeydown="activateOnKeyboard(event)" style="grid-template-columns:32px 1fr 110px 90px 90px;" onclick="openAppDrawer('${a.id}')">
           <span class="app-logo" style="background:${a.logoBg};width:28px;height:28px;font-size:10px;">${a.logo}</span>
           <span style="font-weight:500;">${a.name}</span>
           <span><span class="app-tag ${a.tagCls}">${a.tag}</span></span>
@@ -2695,18 +2801,18 @@ async function renderAppsView() {
         <div class="page-tools"><button class="btn primary" onclick="openAddToolForm()">${t('d.apps.add_tool')}</button></div>
       </div>
       <div class="readonly-note" style="margin:-8px 0 16px;">${t('d.apps.metadata_note')}</div>
-      <div id="addToolForm" style="display:none;margin-bottom:16px;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--bg-1);">
+      <div id="addToolForm" style="display:none;margin-bottom:16px;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);">
         <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
           <div style="flex:1;min-width:160px;">
-            <label style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.domain')}</label>
+            <label for="toolDomain" style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.domain')}</label>
             <input id="toolDomain" class="input" placeholder="e.g. chat.example.com" style="width:100%;">
           </div>
           <div style="flex:1;min-width:160px;">
-            <label style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.display_name')}</label>
+            <label for="toolName" style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.display_name')}</label>
             <input id="toolName" class="input" placeholder="e.g. Example AI" style="width:100%;">
           </div>
           <div style="min-width:140px;">
-            <label style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.category')}</label>
+            <label for="toolCategory" style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.category')}</label>
             <select id="toolCategory" class="input" style="width:100%;">
               <option value="sanctioned">${t('d.apps.sanctioned')}</option>
               <option value="unsanctioned" selected>${t('d.apps.unsanctioned')}</option>
@@ -2744,8 +2850,7 @@ window.openAppDrawer = id => {
     </div>
     <div class="readonly-note" style="margin-top:20px;">This presentation record is read-only. Tenant application classifications are managed in the monitored-tools inventory below.</div>
     <div style="display:flex;gap:8px;margin-top:16px;"><button class="btn" onclick="closeDrawer()">Close</button></div>`;
-  document.getElementById('drawer').classList.add('open');
-  document.getElementById('drawerBg').classList.add('open');
+  openDrawerShell();
 };
 
 window.openAddToolForm = () => {
@@ -2784,9 +2889,10 @@ async function renderRulesView() {
   c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading…</div>`;
   const telemetryAvailable = !isRealOrg;
   let rules=sampleManagedRules.length?[...sampleManagedRules]:[];
+  let managedRulesError = null;
   try {
     const managed = await getManagedRules();
-    if (Array.isArray(managed) && managed.length) {
+    if (Array.isArray(managed)) {
       const catNames = { PI:'Prompt injection', PE:'Prompt extraction', RP:'Role-play jailbreak', OM:'Obfuscation', RM:'Refusal manipulation', ED:'Exfiltration', PII:'PII detection', JI:'Jailbreak / harmful' };
       rules = managed.map((r,i) => ({
         id: r.id,
@@ -2798,7 +2904,7 @@ async function renderRulesView() {
         enabled: true,
       }));
     }
-  } catch(_){}
+  } catch(error){ managedRulesError = error; rules = []; }
   const policies=[...samplePolicies];
   let enfResponse = null;
   let enfModeError = null;
@@ -2824,26 +2930,26 @@ async function renderRulesView() {
     <div style="margin-bottom:20px;padding:16px 18px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);">
       <div style="font-size:13px;font-weight:600;margin-bottom:12px;">${t('d.rp.enf')}</div>
       ${enfStateMarkup}
-      <div style="display:flex;gap:12px;flex-wrap:wrap;" id="enfModeCards">
-        <div class="enf-card ${enfMode==='monitor'?'sel':''}" data-mode="monitor" onclick="switchEnfMode('monitor')">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;" id="enfModeCards" role="radiogroup" aria-label="Enforcement mode">
+        <button type="button" class="enf-card ${enfMode==='monitor'?'sel':''}" data-mode="monitor" role="radio" aria-checked="${enfMode==='monitor'}" ${enfModeError?'disabled':''} onclick="switchEnfMode('monitor')">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
             <span class="enf-radio ${enfMode==='monitor'?'on':''}"></span>
             <span style="font-size:14px;font-weight:500;">${t('d.rp.enf.monitor')}</span>
           </div>
           <p style="font-size:12px;color:var(--text-2);margin:0;line-height:1.4;">${t('d.rp.enf.monitor.desc')}</p>
-        </div>
-        <div class="enf-card ${enfMode==='block'?'sel':''}" data-mode="block" onclick="switchEnfMode('block')">
+        </button>
+        <button type="button" class="enf-card ${enfMode==='block'?'sel':''}" data-mode="block" role="radio" aria-checked="${enfMode==='block'}" ${enfModeError?'disabled':''} onclick="switchEnfMode('block')">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
             <span class="enf-radio ${enfMode==='block'?'on':''}"></span>
             <span style="font-size:14px;font-weight:500;">${t('d.rp.enf.block')}</span>
           </div>
           <p style="font-size:12px;color:var(--text-2);margin:0;line-height:1.4;">${t('d.rp.enf.block.desc')}</p>
-        </div>
+        </button>
       </div>
     </div>
 
     <div class="stat-row">
-      <div class="stat-tile"><div class="stl">Managed</div><div class="stv">${rules.length}</div><div class="stsub">catalog detectors</div></div>
+      <div class="stat-tile"><div class="stl">Managed</div><div class="stv">${managedRulesError?'—':rules.length}</div><div class="stsub">${managedRulesError?'catalog unavailable':'catalog detectors'}</div></div>
       <div class="stat-tile"><div class="stl">Custom drafts</div><div class="stv">${dashboardRuleDrafts.length}</div><div class="stsub">saved in this browser</div></div>
       <div class="stat-tile"><div class="stl">Policy examples</div><div class="stv">${policies.length}</div><div class="stsub">read-only references</div></div>
       <div class="stat-tile"><div class="stl">${telemetryAvailable ? 'Hits (7d)' : t('d.rp.telemetry')}</div><div class="stv" data-rule-telemetry-summary>${telemetryAvailable ? fmtNum(totalHits) : t('d.rp.telemetry_unavailable')}</div></div>
@@ -2852,18 +2958,20 @@ async function renderRulesView() {
       <h3 style="font-size:14px;font-weight:500;margin:0 0 6px;">Managed rules</h3>
       <p style="font-size:12px;color:var(--text-2);margin:0 0 12px;">Detector catalog status is read-only on this page. Tenant-wide monitor or enforce mode is persisted above.</p>
       ${telemetryAvailable ? '' : `<div class="readonly-note" style="margin:0 0 12px;">${t('d.rp.telemetry_note')}</div>`}
-      <div class="dt">
+      ${managedRulesError ? adminErrorMarkup('managed-rules', managedRulesError, 'Could not load the managed detector catalog') : `<div class="dt">
         <div class="dt-row head rules-grid"><span></span><span>Rule</span><span>${telemetryAvailable ? 'Hits (7d)' : t('d.rp.telemetry')}</span><span>Severity</span><span>Status</span></div>
         ${rules.map((r,i)=>{
-          const sev=r.severity||'med';
+          const rawSeverity=String(r.severity||'med').toLowerCase();
+          const sev=({low:'lo',lo:'lo',medium:'med',med:'med',high:'hi',hi:'hi',critical:'critical'})[rawSeverity]||'med';
+          const severityLabel=({lo:'Low',med:'Medium',hi:'High',critical:'Critical'})[sev];
           return `<div class="dt-row rules-grid">
             <span style="display:inline-flex;width:28px;height:28px;border-radius:7px;background:var(--info-bg);color:var(--info-fg);align-items:center;justify-content:center;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="14" height="14"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg></span>
             <div><div style="font-weight:500;font-size:13px;">${esc(r.name||r.id)}</div><div style="font-size:11px;color:var(--text-2);">${esc(r.desc||r.description||'')}</div></div>
             <span data-rule-telemetry="${esc(r.id||'')}" style="font-family:var(--font-mono);font-size:12px;">${telemetryAvailable ? `${fmtNum(r.hits||0)} <span style="color:var(--text-3);font-size:10px;">${r.precision||95}% prec</span>` : t('d.rp.telemetry_unavailable')}</span>
-            <span><span class="sev-bar ${sev}"><i></i><i></i><i></i></span></span>
+            <span><span class="sev-bar ${sev}" role="img" aria-label="${severityLabel} severity" title="${severityLabel} severity"><i></i><i></i><i></i></span><span style="font-size:10px;color:var(--text-2);margin-left:6px;">${severityLabel}</span></span>
             <span><span class="mini-tag managed">Read-only</span></span>
           </div>`;}).join('')}
-      </div>
+      </div>`}
     </div>
     <div class="rules-section">
       <h3 style="font-size:14px;font-weight:500;margin:0 0 6px;">Custom rule drafts</h3>
@@ -2908,13 +3016,13 @@ function renderUsersView() {
       <div class="stat-tile"><div class="stl">Low risk</div><div class="stv" style="color:var(--success-fg);">${lo}</div><div class="stsub">score below 40</div></div>
     </div>
     <div class="fbar">
-      <div class="fbar-input"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input placeholder="Search by name or email…" id="usSearch" oninput="filterUsersTable()"/></div>
-      <select id="usDept" onchange="filterUsersTable()"><option value="">All departments</option>${[...new Set(sampleUsers.map(u=>u.dept))].map(d=>`<option value="${d}">${d}</option>`).join('')}</select>
-      <select id="usRisk" onchange="filterUsersTable()"><option value="">All risk levels</option><option value="hi">High</option><option value="med">Medium</option><option value="lo">Low</option></select>
+      <div class="fbar-input"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input aria-label="Search users" placeholder="Search by name or email…" id="usSearch" oninput="filterUsersTable()"/></div>
+      <select id="usDept" aria-label="Filter users by department" onchange="filterUsersTable()"><option value="">All departments</option>${[...new Set(sampleUsers.map(u=>u.dept))].map(d=>`<option value="${d}">${d}</option>`).join('')}</select>
+      <select id="usRisk" aria-label="Filter users by risk" onchange="filterUsersTable()"><option value="">All risk levels</option><option value="hi">High</option><option value="med">Medium</option><option value="lo">Low</option></select>
     </div>
     <div class="dt" id="usersTable">
       <div class="dt-row head" style="grid-template-columns:32px 1fr 120px 90px 80px;"><span></span><span>User</span><span>Department</span><span>Risk</span><span>Hits</span></div>
-      ${sampleUsers.map(u=>`<div class="dt-row data" style="grid-template-columns:32px 1fr 120px 90px 80px;" onclick="openUserDrawer('${esc(u.name)}')">
+      ${sampleUsers.map(u=>`<div class="dt-row data" role="button" tabindex="0" onkeydown="activateOnKeyboard(event)" style="grid-template-columns:32px 1fr 120px 90px 80px;" onclick="openUserDrawer('${esc(u.name)}')">
         <span class="user-av" style="background:${u.bg};color:${u.fg};width:28px;height:28px;font-size:10px;">${u.initials}</span>
         <div><div style="font-weight:500;">${u.name}</div><div style="font-size:11px;color:var(--text-3);">${u.email}</div></div>
         <span style="font-size:12px;">${u.dept}</span>
@@ -3002,19 +3110,20 @@ window.openInteractionEvidence = function(idx) {
   const role = _interactionEvidence[idx];
   if (!role) return;
   document.querySelectorAll('.dst-drawer-overlay').forEach(el=>el.remove());
+  interactionEvidenceReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const notBlocked = Math.max(role.interactions-role.blocked,0);
 
   const overlay = document.createElement('div');
   overlay.className='dst-drawer-overlay';
-  overlay.onclick = e => { if(e.target===overlay) overlay.remove(); };
-  overlay.innerHTML=`<div class="dst-drawer" style="position:relative;">
-    <button type="button" class="dst-drawer-close" aria-label="Close interaction evidence" onclick="this.closest('.dst-drawer-overlay').remove()">&times;</button>
+  overlay.onclick = e => { if(e.target===overlay) closeInteractionEvidence(); };
+  overlay.innerHTML=`<div class="dst-drawer" role="dialog" aria-modal="true" aria-labelledby="interactionEvidenceTitle" tabindex="-1" style="position:relative;">
+    <button type="button" class="dst-drawer-close" aria-label="Close interaction evidence" onclick="closeInteractionEvidence()">&times;</button>
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
       <span class="dst-persona-ic" style="background:var(--info-bg);color:var(--info-fg);width:42px;height:42px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="20" height="20"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
       </span>
       <div>
-        <h2>${esc(role.name)}</h2>
+        <h2 id="interactionEvidenceTitle">${esc(role.name)}</h2>
         <div style="font-size:12px;color:var(--text-2);">Role: <code>${esc(role.role)}</code></div>
       </div>
     </div>
@@ -3049,6 +3158,15 @@ window.openInteractionEvidence = function(idx) {
     </div>
   </div>`;
   document.body.appendChild(overlay);
+  syncModalInertState();
+  requestAnimationFrame(() => overlay.querySelector('.dst-drawer-close')?.focus());
+};
+
+window.closeInteractionEvidence = function() {
+  document.querySelectorAll('.dst-drawer-overlay').forEach(element => element.remove());
+  syncModalInertState();
+  if (interactionEvidenceReturnFocus?.isConnected) interactionEvidenceReturnFocus.focus();
+  interactionEvidenceReturnFocus = null;
 };
 
 window.handleExportAuditMetadata = async function(idx) {
@@ -3094,7 +3212,7 @@ async function renderCompliance() {
     if(!Object.keys(compData).length)throw new Error('No compliance framework data was returned');
     activeFw=Object.keys(compData)[0]||'soc2';
     renderComplianceView(c);
-  } catch(e){c.innerHTML=`<div class="empty">Failed: ${esc(String(e))}</div>`;}
+  } catch(e){c.innerHTML=`<div class="page-head"><div><h1>${t('d.crumb.compliance')}</h1><p>Framework controls and verified audit evidence.</p></div></div>${adminErrorMarkup('compliance', e, 'Could not load compliance evidence')}`;}
 }
 
 function renderComplianceView(c) {
@@ -3104,6 +3222,7 @@ function renderComplianceView(c) {
   const frameworkStatus=COMP_STATUS[d.status]||{label:'Unknown assessment',cls:'muted'};
   const statusBadge=status=>{const meta=COMP_STATUS[status]||{label:'Unknown assessment',cls:'muted'};return `<span class="badge ${meta.cls}">${meta.label}</span>`;};
   c.innerHTML=`
+    <div class="page-head"><div><h1>${t('d.crumb.compliance')}</h1><p>Framework controls and verified audit evidence.</p></div></div>
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
       ${Object.keys(compData).map(fw=>`<button class="btn${fw===activeFw?' primary':''}" style="font-size:12px;padding:6px 12px;" onclick="selectFw('${fw}')">${esc(FW_LABELS[fw]||fw.toUpperCase())}</button>`).join('')}
     </div>
@@ -3112,9 +3231,9 @@ function renderComplianceView(c) {
       <div style="display:flex;gap:8px;"><button class="btn primary" style="font-size:12px;" onclick="generateReport('${activeFw}')">Evidence package (PDF)</button><button class="btn" style="font-size:12px;" onclick="generateReport('${activeFw}','oscal')">OSCAL</button></div>
     </div>
     ${compFailures.length?`<div class="empty" style="margin-bottom:12px;">Unavailable frameworks: ${compFailures.map(fw=>esc(FW_LABELS[fw]||fw)).join(', ')}</div>`:''}
-    ${controls.length?`<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+    ${controls.length?`<div class="compliance-table" style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">
       <thead><tr><th style="text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);font-weight:500;padding:8px 12px;border-bottom:.5px solid var(--border);">ID</th><th style="text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);font-weight:500;padding:8px 12px;border-bottom:.5px solid var(--border);">Control</th><th style="text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);font-weight:500;padding:8px 12px;border-bottom:.5px solid var(--border);">Status</th><th style="text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);font-weight:500;padding:8px 12px;border-bottom:.5px solid var(--border);">Evidence</th><th style="text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);font-weight:500;padding:8px 12px;border-bottom:.5px solid var(--border);">Description</th></tr></thead>
-      <tbody>${controls.map(ctrl=>{const evidence=Array.isArray(ctrl.evidence_items)?ctrl.evidence_items:[];const count=evidence.reduce((sum,item)=>sum+(Number(item.count)||0),0);return `<tr><td style="padding:9px 12px;border-bottom:.5px solid var(--border);font-family:var(--font-mono);font-size:11px;">${esc(ctrl.id||'')}</td><td style="padding:9px 12px;border-bottom:.5px solid var(--border);font-weight:500;">${esc(ctrl.title||'')}</td><td style="padding:9px 12px;border-bottom:.5px solid var(--border);">${statusBadge(ctrl.status)}</td><td style="padding:9px 12px;border-bottom:.5px solid var(--border);font-family:var(--font-mono);font-size:11px;">${count} predicate matches</td><td style="padding:9px 12px;border-bottom:.5px solid var(--border);font-size:12px;color:var(--text-2);max-width:360px;">${esc((ctrl.description||'').slice(0,160))}</td></tr>`;}).join('')}</tbody></table></div>`:'<div class="empty">No controls data.</div>'}
+      <tbody>${controls.map(ctrl=>{const evidence=Array.isArray(ctrl.evidence_items)?ctrl.evidence_items:[];const count=evidence.reduce((sum,item)=>sum+(Number(item.count)||0),0);return `<tr><td data-label="ID" style="padding:9px 12px;border-bottom:.5px solid var(--border);font-family:var(--font-mono);font-size:11px;">${esc(ctrl.id||'')}</td><td data-label="Control" style="padding:9px 12px;border-bottom:.5px solid var(--border);font-weight:500;">${esc(ctrl.title||'')}</td><td data-label="Status" style="padding:9px 12px;border-bottom:.5px solid var(--border);">${statusBadge(ctrl.status)}</td><td data-label="Evidence" style="padding:9px 12px;border-bottom:.5px solid var(--border);font-family:var(--font-mono);font-size:11px;">${count} predicate matches</td><td data-label="Description" style="padding:9px 12px;border-bottom:.5px solid var(--border);font-size:12px;color:var(--text-2);max-width:360px;">${esc((ctrl.description||'').slice(0,160))}</td></tr>`;}).join('')}</tbody></table></div>`:'<div class="empty">No controls data.</div>'}
     <div id="reportStatus" style="margin-top:16px;"></div>`;
 }
 
@@ -3255,13 +3374,13 @@ async function renderRoles() {
   const chipRow=(label,items,color)=>!items.length?'':`<div style="margin-bottom:7px;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:4px;">${esc(label)}</div><div style="display:flex;flex-wrap:wrap;gap:5px;">${items.map(t=>`<span class="badge ${color}">${esc(t)}</span>`).join('')}</div></div>`;
   const modeBadge=(m)=>({block:`<span class="tag" style="background:var(--danger-bg);color:var(--danger-fg);font-size:10px;">${t('d.ro.mode_block')}</span>`,monitor:`<span class="tag" style="background:var(--warning-bg);color:var(--warning-fg);font-size:10px;">${t('d.ro.mode_monitor')}</span>`,shadow:`<span class="tag" style="background:var(--surface-3);color:var(--text-2);font-size:10px;">${t('d.ro.mode_shadow')}</span>`}[m]||`<span class="tag" style="background:var(--surface-3);color:var(--text-3);font-size:10px;">${t('d.ro.mode_none')}</span>`);
   c.innerHTML=`
-    <div style="display:flex;justify-content:space-between;margin-bottom:18px;gap:10px;flex-wrap:wrap;">
-      <div><div style="font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">${t('d.ro.rbac')}</div><div style="font-size:16px;font-weight:500;">${rolesError?t('d.ro.load_unavailable'):t('d.ro.configured',{n:roles.length})}</div></div>
-      <div style="display:flex;gap:8px;"><button class="btn primary" style="font-size:12px;" onclick="openCreateRole()">${t('d.ro.new')}</button><button class="btn" style="font-size:12px;color:var(--warning-fg);border-color:var(--warning-fg);" onclick="resetRolesToDefaults()">${t('d.ro.reset')}</button></div>
+    <div class="page-head">
+      <div><h1>${t('d.crumb.roles')}</h1><p>${rolesError?t('d.ro.load_unavailable'):t('d.ro.configured',{n:roles.length})}</p></div>
+      <div style="display:flex;gap:8px;"><button class="btn primary" id="newRoleButton" style="font-size:12px;" ${rolesError?'disabled title="Roles must load before creating a role"':''} onclick="openCreateRole()">${t('d.ro.new')}</button><button class="btn" id="resetRolesButton" style="font-size:12px;color:var(--warning-fg);border-color:var(--warning-fg);" ${rolesError?'disabled title="Roles must load before resetting defaults"':''} onclick="resetRolesToDefaults()">${t('d.ro.reset')}</button></div>
     </div>
     <div id="createRolePanel" style="display:none;background:var(--surface-2);border:.5px solid var(--border);border-radius:var(--radius-lg);padding:16px;margin-bottom:16px;">
       <div style="font-size:13px;font-weight:500;margin-bottom:10px;">${t('d.ro.new_desc')}</div>
-      <div class="role-create-row"><input id="newRolePrompt" type="text" placeholder='${t('d.ro.prompt_ph')}' oninput="rolePromptChanged()" style="flex:1;min-width:0;height:34px;padding:0 10px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:13px;outline:none;font-family:inherit;"><button class="btn primary" style="font-size:12px;" id="aiRoleBtn" onclick="aiSuggestRole()">${t('d.ro.ask_ai')}</button></div>
+      <div class="role-create-row"><input id="newRolePrompt" type="text" aria-label="Role description" placeholder='${t('d.ro.prompt_ph')}' oninput="rolePromptChanged()" style="flex:1;min-width:0;height:34px;padding:0 10px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:13px;outline:none;font-family:inherit;"><button class="btn primary" style="font-size:12px;" id="aiRoleBtn" onclick="aiSuggestRole()">${t('d.ro.ask_ai')}</button></div>
       <div id="aiRoleResult" style="display:none;margin-bottom:10px;font-size:12px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-md);padding:10px;"></div>
       <div style="display:flex;gap:6px;"><button class="btn primary" style="font-size:12px;" id="saveNewRoleBtn" onclick="saveNewRole()">${t('d.ro.create')}</button><button class="btn" style="font-size:12px;" onclick="closeCreateRole()">${t('d.ro.cancel')}</button></div>
     </div>
@@ -3291,7 +3410,7 @@ async function renderRoles() {
         <div id="role-detail-${i}" style="display:none;border-top:.5px solid var(--border);padding-top:12px;width:100%;">
           <div class="role-edit-grid">
             <div>
-              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.mode')}</label>
+              <label for="role-mode-${i}" style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.mode')}</label>
               <select id="role-mode-${i}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
                 <option value="" ${!r.mode?'selected':''}>${t('d.ro.mode_none')}</option>
                 <option value="monitor" ${r.mode==='monitor'?'selected':''}>${t('d.ro.mode_monitor')}</option>
@@ -3300,7 +3419,7 @@ async function renderRoles() {
               </select>
             </div>
             <div>
-              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.pii')}</label>
+              <label for="role-pii-${i}" style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.pii')}</label>
               <select id="role-pii-${i}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
                 <option value="" ${!pii?'selected':''}>${t('d.ro.pii_none')}</option>
                 <option value="log" ${pii==='log'?'selected':''}>${t('d.ro.pii_log')}</option>
@@ -3310,31 +3429,31 @@ async function renderRoles() {
             </div>
           </div>
           <div style="margin-bottom:12px;">
-            <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.models_allow')} <span style="font-weight:400;color:var(--text-3);">${t('d.ro.models_hint')}</span></label>
+            <label for="role-models-${i}" style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.models_allow')} <span style="font-weight:400;color:var(--text-3);">${t('d.ro.models_hint')}</span></label>
             <input id="role-models-${i}" type="text" value="${esc(ma.join(', '))}" placeholder="${t('d.ro.models_ph')}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
           </div>
           <div class="role-edit-grid">
             <div>
-              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.tok_day')}</label>
+              <label for="role-tokday-${i}" style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.tok_day')}</label>
               <input id="role-tokday-${i}" type="number" value="${r.tokens_per_day||''}" placeholder="${t('d.ro.unlimited')}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
             </div>
             <div>
-              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.rpm')}</label>
+              <label for="role-rpm-${i}" style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.rpm')}</label>
               <input id="role-rpm-${i}" type="number" value="${r.requests_per_minute||''}" placeholder="${t('d.ro.unlimited')}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
             </div>
           </div>
           <div class="role-edit-grid">
             <div>
-              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.tools_allow')} <span style="font-weight:400;color:var(--text-3);">(comma-separated)</span></label>
+              <label for="role-ta-${i}" style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.tools_allow')} <span style="font-weight:400;color:var(--text-3);">(comma-separated)</span></label>
               <input id="role-ta-${i}" type="text" value="${esc(ta.join(', '))}" placeholder="e.g. chatgpt.com, claude.ai" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
             </div>
             <div>
-              <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.tools_deny')} <span style="font-weight:400;color:var(--text-3);">(comma-separated)</span></label>
+              <label for="role-td-${i}" style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.tools_deny')} <span style="font-weight:400;color:var(--text-3);">(comma-separated)</span></label>
               <input id="role-td-${i}" type="text" value="${esc(td.join(', '))}" placeholder="e.g. chat.deepseek.com, poe.com" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
             </div>
           </div>
           <div style="margin-bottom:12px;">
-            <label style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.topics_deny')} <span style="font-weight:400;color:var(--text-3);">(comma-separated)</span></label>
+            <label for="role-topd-${i}" style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.topics_deny')} <span style="font-weight:400;color:var(--text-3);">(comma-separated)</span></label>
             <input id="role-topd-${i}" type="text" value="${esc(topd.join(', '))}" placeholder="e.g. source_code, medical, legal" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
           </div>
           <div style="display:flex;gap:8px;margin-top:12px;padding-top:10px;border-top:.5px solid var(--border);">
@@ -3463,8 +3582,8 @@ async function renderDemo() {
     c.innerHTML=`
       <div style="margin-bottom:18px;"><div style="font-size:16px;font-weight:500;">Run a scenario through the gateway</div></div>
       <div class="runner-box">
-        <div class="runner-row"><div class="field"><label>Employee</label><select id="demoEmployee">${cache.employees.map(e=>`<option value="${esc(e.slug||e.id||'')}">${esc(e.full_name||e.name||e.slug||'?')} ${e.role?'('+e.role+')':''}</option>`).join('')}${!cache.employees.length?'<option value="demo">Demo user</option>':''}</select></div><div class="field"><label>Scenario</label><select id="demoScenario" onchange="loadScenarioPrompt()"><option value="">Custom prompt</option>${cache.scenarios.map((s,i)=>`<option value="${i}">${esc(s.name||s.title||s.prompt?.slice(0,50)||'Scenario '+(i+1))}</option>`).join('')}</select></div></div>
-        <div class="runner-row"><div class="field"><label>Prompt</label><input type="text" id="demoPrompt" value="${esc(defaultPrompt)}" placeholder="Enter a prompt…"></div><button class="btn primary" id="runBtn" onclick="runDemo()" style="flex-shrink:0;">Run</button></div>
+        <div class="runner-row"><div class="field"><label for="demoEmployee">Employee</label><select id="demoEmployee">${cache.employees.map(e=>`<option value="${esc(e.slug||e.id||'')}">${esc(e.full_name||e.name||e.slug||'?')} ${e.role?'('+e.role+')':''}</option>`).join('')}${!cache.employees.length?'<option value="demo">Demo user</option>':''}</select></div><div class="field"><label for="demoScenario">Scenario</label><select id="demoScenario" onchange="loadScenarioPrompt()"><option value="">Custom prompt</option>${cache.scenarios.map((s,i)=>`<option value="${i}">${esc(s.name||s.title||s.prompt?.slice(0,50)||'Scenario '+(i+1))}</option>`).join('')}</select></div></div>
+        <div class="runner-row"><div class="field"><label for="demoPrompt">Prompt</label><input type="text" id="demoPrompt" value="${esc(defaultPrompt)}" placeholder="Enter a prompt…"></div><button class="btn primary" id="runBtn" onclick="runDemo()" style="flex-shrink:0;">Run</button></div>
         <div id="demoResult"></div>
       </div>
       ${isRealOrg?'':`<div style="margin-top:16px;"><button class="btn" onclick="resetAndConfirm()" style="color:var(--danger-fg);border-color:var(--danger-fg);font-size:12px;">Reset demo session</button></div>`}`;
@@ -3647,22 +3766,73 @@ window.obCopy = (btn, text) => {
 
 // ── Drawer infrastructure ──────────────────────────────────────────────────────
 
+let drawerReturnFocus = null;
+let copReturnFocus = null;
+let interactionEvidenceReturnFocus = null;
+
+function focusableElements(container) {
+  return [...container.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')]
+    .filter(element => !element.hidden && element.getClientRects().length > 0);
+}
+
+function trapModalFocus(event, modal) {
+  if (event.key !== 'Tab') return;
+  const items = focusableElements(modal);
+  if (!items.length) {
+    event.preventDefault();
+    modal.focus();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function syncModalInertState() {
+  const hasModal = document.getElementById('drawer').classList.contains('open') ||
+    document.getElementById('copPanel').classList.contains('open') ||
+    document.getElementById('fvOverlay').style.display === 'flex' ||
+    Boolean(document.querySelector('.dst-drawer-overlay'));
+  document.querySelector('.layout').inert = hasModal;
+}
+
+function openDrawerShell() {
+  drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('drawerBg').classList.add('open');
+  syncModalInertState();
+  requestAnimationFrame(() => document.querySelector('#drawer .drawer-close')?.focus());
+}
+
 window.closeDrawer = () => {
   document.getElementById('drawer').classList.remove('open');
   document.getElementById('drawerBg').classList.remove('open');
   const foot=document.getElementById('drawerFoot'); if(foot)foot.innerHTML='';
+  syncModalInertState();
+  if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();
+  drawerReturnFocus = null;
 };
 document.getElementById('drawerBg').onclick = closeDrawer;
-document.addEventListener('keydown', e => { if(e.key==='Escape')closeDrawer(); });
 
 // ── Enforcement mode switcher ─────────────────────────────────────────────────
 
 window.switchEnfMode = async (mode) => {
+  const controls = [...document.querySelectorAll('#enfModeCards .enf-card')];
+  controls.forEach(control => { control.disabled = true; control.setAttribute('aria-busy', 'true'); });
   try {
     await setEnforcementMode(mode);
     showToast(t('d.rp.enf.saved'));
     refreshCurrentView('rules');
-  } catch(e) { showToast('Error: ' + e.message); }
+  } catch(e) {
+    controls.forEach(control => { control.disabled = false; control.removeAttribute('aria-busy'); });
+    showToast('Error: ' + e.message, 'error');
+  }
 };
 
 // ── New rule drawer ────────────────────────────────────────────────────────────
@@ -3673,7 +3843,7 @@ window.openNewRuleDrawer = () => {
   document.getElementById('drawerSubtitle').textContent='Local preview only · not enforced by the gateway';
   document.getElementById('drawerBody').innerHTML=`
     <div class="draft-note" style="margin-bottom:18px;">This draft is stored in this browser for review. Saving it does not change live detection or enforcement.</div>
-    <div class="drawer-section"><h4>Rule name</h4><input type="text" id="nr_name" placeholder="e.g. Internal project codenames" style="width:100%;height:36px;padding:0 12px;border:.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:14px;font-family:inherit;outline:none;"/></div>
+    <div class="drawer-section"><h4>Rule name</h4><input type="text" id="nr_name" aria-label="Rule name" placeholder="e.g. Internal project codenames" style="width:100%;height:36px;padding:0 12px;border:.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:14px;font-family:inherit;outline:none;"/></div>
     <div class="drawer-section"><h4>Detection method</h4>
       <div id="nr_methods" style="display:flex;gap:4px;background:var(--surface-2);padding:3px;border-radius:var(--radius-md);">
         <button data-nrm="regex" class="on" style="flex:1;background:var(--surface);border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text);font-weight:500;font-family:inherit;">Regex</button>
@@ -3681,7 +3851,7 @@ window.openNewRuleDrawer = () => {
         <button data-nrm="semantic" disabled title="Semantic draft preview is not available" style="flex:1;background:transparent;border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:not-allowed;color:var(--text-2);font-family:inherit;opacity:.45;">Semantic</button>
       </div>
     </div>
-    <div class="drawer-section"><h4>Pattern</h4><textarea id="nr_pat" placeholder="(atlas|horizon|falcon)" style="width:100%;min-height:70px;padding:8px 10px;font-family:var(--font-mono);font-size:12px;border:.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);outline:none;resize:vertical;"></textarea></div>
+    <div class="drawer-section"><h4>Pattern</h4><textarea id="nr_pat" aria-label="Detection pattern" placeholder="(atlas|horizon|falcon)" style="width:100%;min-height:70px;padding:8px 10px;font-family:var(--font-mono);font-size:12px;border:.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);outline:none;resize:vertical;"></textarea></div>
     <div class="drawer-section"><h4>Action</h4>
       <div style="display:flex;gap:4px;background:var(--surface-2);padding:3px;border-radius:var(--radius-md);">
         <button data-nra="monitor" class="on" style="flex:1;background:var(--surface);border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text);font-weight:500;font-family:inherit;">Monitor</button>
@@ -3689,12 +3859,11 @@ window.openNewRuleDrawer = () => {
         <button data-nra="redact" style="flex:1;background:transparent;border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text-2);font-family:inherit;">Redact</button>
       </div>
     </div>
-    <div class="drawer-section"><h4>Test your pattern</h4><textarea id="nr_test" placeholder="Paste text to test…" style="width:100%;min-height:60px;padding:8px 10px;font-family:var(--font-mono);font-size:12px;border:.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);outline:none;resize:vertical;"></textarea>
+    <div class="drawer-section"><h4>Test your pattern</h4><textarea id="nr_test" aria-label="Pattern test text" placeholder="Paste text to test…" style="width:100%;min-height:60px;padding:8px 10px;font-family:var(--font-mono);font-size:12px;border:.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);outline:none;resize:vertical;"></textarea>
       <div id="nr_test_res" style="margin-top:8px;font-size:12px;padding:8px 10px;border-radius:var(--radius-md);background:var(--surface-2);color:var(--text-2);">Enter a pattern and test text to see matches</div>
     </div>
     <div style="display:flex;gap:8px;margin-top:24px;justify-content:flex-end;"><button class="btn" onclick="closeDrawer()">Cancel</button><button class="btn primary" onclick="saveNewDashRule()">Save local draft</button></div>`;
-  document.getElementById('drawer').classList.add('open');
-  document.getElementById('drawerBg').classList.add('open');
+  openDrawerShell();
 
   const patI=document.getElementById('nr_pat'),testI=document.getElementById('nr_test'),testR=document.getElementById('nr_test_res');
   function runTest(){const text=testI.value,pat=patI.value;draft.pattern=pat;if(!text.trim()||!pat.trim()){testR.style.background='var(--surface-2)';testR.style.color='var(--text-2)';testR.textContent='Enter a pattern and test text';return;}try{let count=0;if(draft.method==='keyword'){const terms=pat.split(/[,\n]+/).map(v=>v.trim().toLowerCase()).filter(Boolean);count=terms.reduce((n,term)=>n+(text.toLowerCase().includes(term)?1:0),0);}else{const m=text.match(new RegExp(pat,'gi'));count=m?m.length:0;}if(count){testR.style.background='var(--danger-bg)';testR.style.color='var(--danger-fg)';testR.textContent=count+' match(es) found';}else{testR.style.background='var(--success-bg)';testR.style.color='var(--success-fg)';testR.textContent='No match';}}catch(e){testR.style.background='var(--surface-2)';testR.style.color='var(--text-2)';testR.textContent='Pattern error: '+e.message;}}
@@ -3729,29 +3898,79 @@ window.deleteDashboardRuleDraft = id => {
 
 // ── Notifications ──────────────────────────────────────────────────────────────
 
-window.toggleNotifs = () => {
-  notifsOpen=!notifsOpen;
-  const panel=document.getElementById('notifsPanel');
-  if(notifsOpen){renderNotifsPanel();panel.classList.add('open');}else{panel.classList.remove('open');}
-};
+function setNotificationsOpen(open, restoreFocus = false) {
+  notifsOpen = open;
+  const panel = document.getElementById('notifsPanel');
+  const bell = document.getElementById('notifsBell');
+  if (open) {
+    setUserMenuOpen(false);
+    renderNotifsPanel();
+  }
+  panel.classList.toggle('open', open);
+  bell.setAttribute('aria-expanded', String(open));
+  bell.setAttribute('aria-label', open ? 'Close notifications' : 'Open notifications');
+  if (open) requestAnimationFrame(() => (panel.querySelector('button') || panel).focus());
+  else if (restoreFocus) bell.focus();
+}
+
+window.toggleNotifs = () => setNotificationsOpen(!notifsOpen);
 function renderNotifsPanel() {
   const panel=document.getElementById('notifsPanel');
   const live=sampleNotifications.filter(n=>!dismissedNotifs.has(n.id));
   const icons='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="m10.29 3.86-8.18 14.14a2 2 0 0 0 1.71 3h16.36a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>';
   panel.innerHTML=`
     <div class="notifs-head"><span>${t('d.notifs.title')} ${live.length?'<span style="color:var(--text-3);font-weight:400;">· '+live.length+'</span>':''}</span>${live.length?`<button onclick="clearAllNotifs()">${t('d.notifs.clear')}</button>`:''}</div>
-    <div class="notifs-body">${live.length===0?`<div class="notifs-empty">${t('d.notifs.empty')}</div>`:live.map(n=>`<div class="notif" onclick="dismissNotif(${n.id})"><span class="notif-ic" style="${n.icStyle}">${icons}</span><div><div style="font-size:13px;line-height:1.35;">${n.title}</div><div style="font-size:11px;color:var(--text-2);margin-top:3px;">${n.sub}</div></div></div>`).join('')}</div>`;
+    <div class="notifs-body">${live.length===0?`<div class="notifs-empty">${t('d.notifs.empty')}</div>`:live.map(n=>`<button type="button" class="notif" onclick="dismissNotif(${n.id})"><span class="notif-ic" style="${n.icStyle}">${icons}</span><span><span style="font-size:13px;line-height:1.35;display:block;">${n.title}</span><span style="font-size:11px;color:var(--text-2);margin-top:3px;display:block;">${n.sub}</span></span></button>`).join('')}</div>`;
   const bellDot=document.querySelector('.bell-dot');
   if(bellDot)bellDot.style.display=live.length>0?'block':'none';
 }
-window.dismissNotif = id => { dismissedNotifs.add(id); renderNotifsPanel(); };
-window.clearAllNotifs = () => { sampleNotifications.forEach(n=>dismissedNotifs.add(n.id)); renderNotifsPanel(); setTimeout(()=>{notifsOpen=false;document.getElementById('notifsPanel').classList.remove('open');},150); };
-document.addEventListener('click',e=>{if(!notifsOpen)return;const p=document.getElementById('notifsPanel'),b=document.getElementById('notifsBell');if(p&&!p.contains(e.target)&&b&&!b.contains(e.target)){notifsOpen=false;p.classList.remove('open');}});
+window.dismissNotif = id => { dismissedNotifs.add(id); persistDismissedNotifications(); renderNotifsPanel(); };
+window.clearAllNotifs = () => { sampleNotifications.forEach(n=>dismissedNotifs.add(n.id)); persistDismissedNotifications(); renderNotifsPanel(); setTimeout(()=>setNotificationsOpen(false, true),150); };
+document.addEventListener('click',e=>{if(!notifsOpen)return;const p=document.getElementById('notifsPanel'),b=document.getElementById('notifsBell');if(p&&!p.contains(e.target)&&b&&!b.contains(e.target))setNotificationsOpen(false);});
+document.getElementById('notifsPanel').addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    setNotificationsOpen(false, true);
+  }
+});
+renderNotifsPanel();
 
 // ── Copilot ────────────────────────────────────────────────────────────────────
 
-window.copOpen = () => { document.getElementById('copPanel').classList.add('open'); document.getElementById('copOverlay').classList.add('show'); setTimeout(()=>document.getElementById('copInput')?.focus(),280); };
-window.copClose = () => { document.getElementById('copPanel')?.classList.remove('open'); document.getElementById('copOverlay')?.classList.remove('show'); };
+window.copOpen = () => {
+  copReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  document.getElementById('copPanel').classList.add('open');
+  document.getElementById('copOverlay').classList.add('show');
+  syncModalInertState();
+  setTimeout(()=>document.getElementById('copInput')?.focus(),280);
+};
+window.copClose = () => {
+  document.getElementById('copPanel')?.classList.remove('open');
+  document.getElementById('copOverlay')?.classList.remove('show');
+  syncModalInertState();
+  if (copReturnFocus?.isConnected) copReturnFocus.focus();
+  copReturnFocus = null;
+};
+document.addEventListener('keydown', event => {
+  const interactionDialog = document.querySelector('.dst-drawer-overlay .dst-drawer');
+  const firstVisitDialog = document.getElementById('fvOverlay').style.display === 'flex'
+    ? document.querySelector('#fvOverlay .fv-modal') : null;
+  const copilotDialog = document.getElementById('copPanel').classList.contains('open')
+    ? document.getElementById('copPanel') : null;
+  const drawerDialog = document.getElementById('drawer').classList.contains('open')
+    ? document.getElementById('drawer') : null;
+  const modal = interactionDialog || firstVisitDialog || copilotDialog || drawerDialog;
+  if (!modal) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    if (interactionDialog) closeInteractionEvidence();
+    else if (firstVisitDialog) fvDismiss();
+    else if (copilotDialog) copClose();
+    else closeDrawer();
+    return;
+  }
+  trapModalFocus(event, modal);
+});
 // Convert markdown-style links [text](url) and **bold** in assistant replies
 function copRichReply(text) {
   let s = esc(text);
@@ -3785,7 +4004,17 @@ window.copSend = async () => {
 
 // ── First visit ────────────────────────────────────────────────────────────────
 
-window.fvDismiss = () => { document.getElementById('fvOverlay').style.display='none'; try{localStorage.setItem('wcf-visited','1');}catch(_){} };
+function openFirstVisitModal() {
+  const overlay = document.getElementById('fvOverlay');
+  overlay.style.display = 'flex';
+  syncModalInertState();
+  requestAnimationFrame(() => document.getElementById('fvRunBtn')?.focus());
+}
+window.fvDismiss = () => {
+  document.getElementById('fvOverlay').style.display='none';
+  try{localStorage.setItem('wcf-visited','1');}catch(_){}
+  syncModalInertState();
+};
 window.fvRunAttack = async () => {
   const btn=document.getElementById('fvRunBtn'),res=document.getElementById('fvResult');
   btn.disabled=true;btn.textContent='Running…';
@@ -4018,7 +4247,7 @@ async function renderDevices() {
           </div>
           <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
             <span style="color:var(--text-3);font-size:11px;">${t('d.fd.role')}</span>
-            <select data-device-id="${esc(did)}" data-current-role="${esc(d.role||'')}" onchange="assignDeviceRole('${esc(did)}',this.value,this)" ${rolesError?'disabled aria-disabled="true" title="'+esc(t('d.error.device_roles'))+'"':''} style="flex:1;font-size:11px;padding:4px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);cursor:${rolesError?'not-allowed':'pointer'};">${opts}</select>
+            <select data-device-id="${esc(did)}" data-current-role="${esc(d.role||'')}" aria-label="Role for ${esc(d.hostname||did)}" onchange="assignDeviceRole('${esc(did)}',this.value,this)" ${rolesError?'disabled aria-disabled="true" title="'+esc(t('d.error.device_roles'))+'"':''} style="flex:1;font-size:11px;padding:4px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);cursor:${rolesError?'not-allowed':'pointer'};">${opts}</select>
           </div>
           <div class="dev-card-stats">
             <div class="dev-card-stat">
@@ -4282,7 +4511,7 @@ async function renderActivity() {
       <div class="prov-cards">
         ${provEntries.map(([p, s]) => {
           const avg = s.durCount ? Math.round(s.totalDur / s.durCount) : 0;
-          return `<div class="prov-card${actFilters.provider===p?' active':''}" onclick="actFilters.provider='${esc(p)}';actPage=0;renderActivity();">
+          return `<div class="prov-card${actFilters.provider===p?' active':''}" role="button" tabindex="0" aria-pressed="${actFilters.provider===p}" onkeydown="activateOnKeyboard(event)" onclick="actFilters.provider='${esc(p)}';actPage=0;renderActivity();">
             <div class="prov-card-name"><span class="prov-card-dot" style="background:${appColor(p)};"></span>${esc(p)}</div>
             <div class="prov-card-stats">
               <span><strong>${s.count}</strong> req</span>
@@ -4297,26 +4526,26 @@ async function renderActivity() {
     <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
       <div style="position:relative;flex:1;min-width:200px;max-width:320px;">
         <svg viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" style="width:14px;height:14px;position:absolute;left:10px;top:9px;pointer-events:none;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="actSearchInput" type="text" placeholder="${t('d.fa.search')}" value="${esc(actFilters.search)}" oninput="actSearch(this.value)" style="${fsel}width:100%;padding-left:30px;">
+        <input id="actSearchInput" type="text" aria-label="Search activity" placeholder="${t('d.fa.search')}" value="${esc(actFilters.search)}" oninput="actSearch(this.value)" style="${fsel}width:100%;padding-left:30px;">
       </div>
-      ${providers.length ? `<select data-activity-filter="provider" onchange="actFilters.provider=this.value;actPage=0;renderActivity();" style="${fsel}">
+      ${providers.length ? `<select data-activity-filter="provider" aria-label="Filter activity by provider" onchange="actFilters.provider=this.value;actPage=0;renderActivity();" style="${fsel}">
         <option value="">${t('d.fa.all_providers')}</option>
         ${providers.map(p => `<option value="${esc(p)}" ${actFilters.provider===p?'selected':''}>${esc(p)}</option>`).join('')}
       </select>` : ''}
-      ${models.length > 1 ? `<select data-activity-filter="model" onchange="actFilters.model=this.value;actPage=0;renderActivity();" style="${fsel}">
+      ${models.length > 1 ? `<select data-activity-filter="model" aria-label="Filter activity by model" onchange="actFilters.model=this.value;actPage=0;renderActivity();" style="${fsel}">
         <option value="">${t('d.fa.all_models')}</option>
         ${models.map(m => `<option value="${esc(m)}" ${actFilters.model===m?'selected':''}>${esc(m)}</option>`).join('')}
       </select>` : ''}
-      ${users.length > 1 ? `<select data-activity-filter="user" onchange="actFilters.user=this.value;actPage=0;renderActivity();" style="${fsel}">
+      ${users.length > 1 ? `<select data-activity-filter="user" aria-label="Filter activity by user" onchange="actFilters.user=this.value;actPage=0;renderActivity();" style="${fsel}">
         <option value="">${t('d.fa.all_users')}</option>
         ${users.map(u => `<option value="${esc(u)}" ${actFilters.user===u?'selected':''}>${esc(u)}</option>`).join('')}
       </select>` : ''}
-      <select data-activity-filter="status" onchange="actFilters.status=this.value;actPage=0;renderActivity();" style="${fsel}">
+      <select data-activity-filter="status" aria-label="Filter activity by status" onchange="actFilters.status=this.value;actPage=0;renderActivity();" style="${fsel}">
         <option value="">${t('d.fa.all_statuses')}</option>
         <option value="ok" ${actFilters.status==='ok'?'selected':''}>${t('d.fa.success')}</option>
         <option value="error" ${actFilters.status==='error'?'selected':''}>${t('d.fa.errors')}</option>
       </select>
-      ${verdicts.length ? `<select data-activity-filter="verdict" onchange="actFilters.verdict=this.value;actPage=0;renderActivity();" style="${fsel}">
+      ${verdicts.length ? `<select data-activity-filter="verdict" aria-label="Filter activity by verdict" onchange="actFilters.verdict=this.value;actPage=0;renderActivity();" style="${fsel}">
         <option value="">${t('d.fa.all_verdicts')}</option>
         ${verdicts.map(v => `<option value="${esc(v)}" ${actFilters.verdict===v?'selected':''}>${esc(v.charAt(0).toUpperCase()+v.slice(1))}</option>`).join('')}
       </select>` : ''}
@@ -4337,7 +4566,8 @@ async function renderActivity() {
         const statusOk = !ev.status_code || ev.status_code < 400;
         const latPct = ev.duration_ms ? Math.min(100, Math.round(ev.duration_ms / maxLatency * 100)) : 0;
         const latColor = !ev.duration_ms ? '' : ev.duration_ms < 1000 ? 'var(--success-fg)' : ev.duration_ms < 3000 ? 'var(--warning-fg)' : 'var(--danger-fg)';
-        return `<div class="act-ev" onclick="const d=document.getElementById('${detId}');if(d)d.style.display=getComputedStyle(d).display==='none'?'block':'none';">
+        const detailAttrs = hasDetail ? ` role="button" tabindex="0" aria-expanded="false" aria-controls="${detId}" onkeydown="activateOnKeyboard(event)" onclick="toggleDisclosure(this,'${detId}')"` : '';
+        return `<div class="act-ev${hasDetail?' has-detail':''}"${detailAttrs}>
           <div class="act-ev-row1">
             <span class="act-ev-time" title="${ev.timestamp}">${fmtTimeAgo(ev.timestamp)}</span>
             <span class="act-ev-user">${esc(ev.username || ev.hostname || ev.device_id?.substring(0,12) || '—')}</span>
@@ -4379,9 +4609,9 @@ async function renderActivity() {
       }).join('')}</div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:0 4px;">
-      <button class="btn" onclick="actPage=Math.max(0,actPage-1);renderActivity();" style="font-size:12px;${actPage===0?'opacity:0.3;pointer-events:none;':''}">${t('d.fa.prev')}</button>
+      <button class="btn" ${actPage===0?'disabled':''} onclick="actPage=Math.max(0,actPage-1);renderActivity();" style="font-size:12px;">${t('d.fa.prev')}</button>
       <span style="font-size:12px;color:var(--text-3);">${t('d.fa.page',{p:actPage+1,t:totalPages})}</span>
-      <button class="btn" onclick="actPage++;renderActivity();" style="font-size:12px;${!hasMore?'opacity:0.3;pointer-events:none;':''}">${t('d.fa.next')}</button>
+      <button class="btn" ${!hasMore?'disabled':''} onclick="actPage++;renderActivity();" style="font-size:12px;">${t('d.fa.next')}</button>
     </div>`}
   `;
   if (actFilters.search) {
@@ -4474,38 +4704,71 @@ window.polToggleDetail = name => { const d=document.getElementById('pol-det-'+na
 
 // ── User menu ──────────────────────────────────────────────────────────────────
 
+function setUserMenuOpen(open, { focusFirst = false, restoreFocus = false } = {}) {
+  const menu = document.getElementById('userMenu');
+  const trigger = document.getElementById('userAvatar');
+  menu.classList.toggle('open', open);
+  trigger.setAttribute('aria-expanded', String(open));
+  if (open && focusFirst) {
+    requestAnimationFrame(() => menu.querySelector('[role="menuitem"]:not([hidden]):not(:disabled)')?.focus());
+  } else if (!open && restoreFocus) {
+    trigger.focus();
+  }
+}
+
 window.toggleUserMenu = function() {
-  const m = document.getElementById('userMenu');
-  m.classList.toggle('open');
+  const open = !document.getElementById('userMenu').classList.contains('open');
+  if (open) setNotificationsOpen(false);
+  setUserMenuOpen(open, { focusFirst: open });
 };
 
 // Close user menu when clicking outside
 document.addEventListener('click', function(e) {
   const wrap = document.querySelector('.user-menu-wrap');
   if (wrap && !wrap.contains(e.target)) {
-    document.getElementById('userMenu').classList.remove('open');
+    setUserMenuOpen(false);
   }
 });
 
 window.doLogout = function() {
-  try { localStorage.removeItem('wcf-auth-token'); } catch(_){}
-  try { localStorage.removeItem('wcf-auth-email'); } catch(_){}
-  try { localStorage.removeItem('wcf-auth-source'); } catch(_){}
-  try { localStorage.removeItem('wcf-visited'); } catch(_){}
-  location.href = '/login';
+  const source = getAuthSource();
+  const button = document.getElementById('logoutMenuItem');
+  if (button) {
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    const label = button.querySelector('span');
+    if (label) label.textContent = 'Signing out...';
+  }
+  let target = '/login';
+  if (needsProviderSignOut(source)) {
+    try { target = createProviderLogoutPath(); }
+    catch (_) { target = '/login'; }
+  }
+  clearAuthSession();
+  location.replace(target);
 };
+
+window.addEventListener('storage', event => {
+  if (event.key === 'wcf-auth-token' && event.oldValue && !event.newValue) {
+    setTimeout(() => {
+      try {
+        if (!localStorage.getItem('wcf-auth-token')) location.replace('/login');
+      } catch (_) { location.replace('/login'); }
+    }, 500);
+  }
+});
 
 function passwordResetSupported() {
   try {
     const source = (localStorage.getItem('wcf-auth-source') || '').toLowerCase();
-    return source !== 'builtin' && source !== 'msal';
+    return source !== 'builtin' && source !== 'msal' && source !== 'google';
   } catch (_) {
     return true;
   }
 }
 
 window.changePassword = async function() {
-  document.getElementById('userMenu').classList.remove('open');
+  setUserMenuOpen(false);
   if (!passwordResetSupported()) return;
   const email = (document.getElementById('userMenuEmail').textContent || '').trim();
   if (!email || email === '—') {
@@ -4529,6 +4792,27 @@ window.changePassword = async function() {
     showToast('Failed to send reset email. Use "Forgot password?" on the login page.');
   }
 };
+
+document.getElementById('userMenu').addEventListener('keydown', function(event) {
+  const items = [...this.querySelectorAll('[role="menuitem"]:not([hidden]):not(:disabled)')];
+  const index = items.indexOf(document.activeElement);
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    setUserMenuOpen(false, { restoreFocus: true });
+  } else if (event.key === 'ArrowDown' && items.length) {
+    event.preventDefault();
+    items[(index + 1 + items.length) % items.length].focus();
+  } else if (event.key === 'ArrowUp' && items.length) {
+    event.preventDefault();
+    items[(index - 1 + items.length) % items.length].focus();
+  } else if (event.key === 'Home' && items.length) {
+    event.preventDefault();
+    items[0].focus();
+  } else if (event.key === 'End' && items.length) {
+    event.preventDefault();
+    items[items.length - 1].focus();
+  }
+});
 
 // Populate user menu with stored email
 (function initUserMenu() {
@@ -4562,7 +4846,7 @@ if(qp.get('embed')==='1'){
   } catch(_){}
 }
 
-try { if(qp.get('embed')!=='1' && !isRealOrg && !localStorage.getItem('wcf-visited')){document.getElementById('fvOverlay').style.display='flex';} } catch(_){}
+try { if(qp.get('embed')!=='1' && !isRealOrg && !localStorage.getItem('wcf-visited')) openFirstVisitModal(); } catch(_){}
 if(qp.get('new')==='1'){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}try{const aid=localStorage.getItem(TENANT_STORAGE_KEYS.appId);if(aid){document.getElementById('newTenantAppId').innerHTML='App ID: <code style="font-weight:600;user-select:all;">'+esc(aid)+'</code>. ';}}catch(_){}}}
 </script>
 </body>

@@ -289,7 +289,7 @@ test.describe('presentation readiness', () => {
 
     const views = [
       'overview', 'events', 'apps', 'rules', 'users', 'roles', 'integrations',
-      'devices', 'activity', 'policies', 'playground', 'employees', 'demo', 'distill',
+      'compliance', 'chain', 'devices', 'activity', 'policies', 'playground', 'employees', 'demo', 'distill',
     ];
     for (const view of views) {
       const link = page.locator(`.side-link[data-view="${view}"]`);
@@ -363,6 +363,7 @@ test.describe('presentation readiness', () => {
       { width: 1920, height: 1080 },
       { width: 1366, height: 768 },
       { width: 768, height: 1024 },
+      { width: 384, height: 824 },
       { width: 360, height: 640 },
     ];
     for (const viewport of viewports) {

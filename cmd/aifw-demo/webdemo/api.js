@@ -1,6 +1,13 @@
 // api.js — thin fetch wrapper for all WCF demo backend endpoints.
 // Imported as an ES module by index.html, onboarding.html, and app.html.
 
+import {
+  clearAuthCredentials,
+  createProviderLogoutPath,
+  getAuthSource,
+  needsProviderSignOut,
+} from './auth-session.js';
+
 // Read tenant from URL param, localStorage, or fall back to demo org.
 const _qTenant = new URLSearchParams(window.location.search).get('tenant');
 if (_qTenant) try { localStorage.setItem('wcf-tenant', _qTenant); } catch(_) {}
@@ -37,14 +44,16 @@ function apiHeaders(extra = {}, json = true) {
 }
 
 function handleUnauthorized() {
-  try {
-    localStorage.removeItem('wcf-auth-token');
-    localStorage.removeItem('wcf-auth-email');
-    localStorage.removeItem('wcf-auth-source');
-  } catch (_) {}
+  const source = getAuthSource();
+  const returnTo = location.pathname + location.search + location.hash;
+  let target = '/login?return_to=' + encodeURIComponent(returnTo);
+  if (needsProviderSignOut(source)) {
+    try { target = createProviderLogoutPath(sessionStorage, crypto, Date.now(), returnTo); }
+    catch (_) {}
+  }
+  clearAuthCredentials();
   if (location.pathname !== '/login') {
-    const returnTo = location.pathname + location.search + location.hash;
-    location.replace('/login?return_to=' + encodeURIComponent(returnTo));
+    location.replace(target);
   }
 }
 
@@ -53,8 +62,15 @@ async function apiFetch(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers });
   if (res.status === 401) handleUnauthorized();
   if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw Object.assign(new Error(text || res.statusText), { status: res.status });
+    let detail = '';
+    try {
+      const body = await res.clone().json();
+      detail = typeof body?.error === 'string' ? body.error : (typeof body?.message === 'string' ? body.message : '');
+    } catch (_) {
+      detail = (await res.text().catch(() => '')).trim();
+    }
+    const status = 'HTTP ' + res.status;
+    throw Object.assign(new Error(detail ? detail + ' (' + status + ')' : status), { status: res.status });
   }
   return res;
 }
