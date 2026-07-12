@@ -102,6 +102,11 @@ function expectCleanBrowser(
     /GET .*\/api\/dashboard\/(?:feed|chain\/status)\?.*\(net::ERR_ABORTED\)/,
     /GET .*\/api\/dashboard\/stats\?.*\(net::ERR_ABORTED\)/,
     /POST .*\/api\/reset \(net::ERR_ABORTED\)/,
+    // Third-party webfonts (Google Fonts) are aborted when the suite navigates
+    // between routes before an in-flight .woff2 finishes downloading. These are
+    // benign external cancellations, not app failures — same-origin responses,
+    // console errors, and page errors below are still asserted.
+    /GET https:\/\/fonts\.g(?:static|oogleapis)\.com\/\S* \(net::ERR_ABORTED\)/,
   ],
 ) {
   const unexpectedResponses = failures.badResponses.filter(item => !allowedBadResponses.some(pattern => pattern.test(item)));
