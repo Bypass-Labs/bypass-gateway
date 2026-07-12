@@ -5,7 +5,13 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { build } from 'esbuild';
 
-globalThis.crypto = webcrypto;
+if (typeof globalThis.crypto === 'undefined') {
+  Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
+}
+Object.defineProperty(globalThis, 'navigator', {
+  value: { userAgent: 'test-browser' },
+  configurable: true,
+});
 
 const result = await build({
   entryPoints: [fileURLToPath(new URL('../src/background/auth.ts', import.meta.url))],
@@ -46,7 +52,6 @@ function installChrome({ accessToken = 'access-old', deviceID = 'device-test-123
 
 test('normalizes the enrollment project_id response to tenant_id storage', async () => {
   const { session, local } = installChrome({ accessToken: '', deviceID: '' });
-  globalThis.navigator = { userAgent: 'test-browser' };
   let enrollBody;
   globalThis.fetch = async (_url, init) => {
     enrollBody = JSON.parse(init.body);
@@ -68,7 +73,6 @@ test('normalizes the enrollment project_id response to tenant_id storage', async
 
 test('requires HTTPS for remote enrollment gateways but allows loopback HTTP', async () => {
   installChrome({ accessToken: '', deviceID: 'device-test-123' });
-  globalThis.navigator = { userAgent: 'test-browser' };
   let calls = 0;
   globalThis.fetch = async () => {
     calls++;
