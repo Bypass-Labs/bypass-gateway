@@ -318,7 +318,7 @@
   .sg-toast.show{opacity:1;transform:translateY(0);}
 
   /* Notifications panel */
-  .notifs{position:fixed;top:60px;right:24px;width:340px;background:var(--surface);border:0.5px solid var(--border-2);border-radius:var(--radius-lg);box-shadow:0 12px 32px rgba(0,0,0,.12);z-index:50;display:none;overflow:hidden;}
+  .notifs{position:absolute;top:calc(100% + 6px);right:24px;width:min(340px,calc(100vw - 48px));background:var(--surface);border:0.5px solid var(--border-2);border-radius:var(--radius-lg);box-shadow:0 12px 32px rgba(0,0,0,.12);z-index:50;display:none;overflow:hidden;}
   .notifs.open{display:block;}
   .notifs-head{padding:12px 16px;border-bottom:0.5px solid var(--border);font-size:13px;font-weight:500;display:flex;justify-content:space-between;align-items:center;}
   .notifs-head button{background:transparent;border:none;font-size:11px;color:var(--text-2);cursor:pointer;font-family:inherit;}
@@ -765,6 +765,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg>
         <span class="bell-dot"></span>
       </button>
+      <div class="notifs" id="notifsPanel"></div>
       <button class="btn" style="padding:6px 10px;" onclick="openNewRuleDrawer()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" width="13" height="13" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
         <span data-i18n="d.btn.newrule">New rule</span>
@@ -809,7 +810,6 @@
 
 <!-- Drawer -->
 <div class="drawer-bg" id="drawerBg"></div>
-<div class="notifs" id="notifsPanel"></div>
 <div class="drawer" id="drawer">
   <div class="drawer-head">
     <div>
