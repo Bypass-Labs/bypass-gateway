@@ -150,7 +150,9 @@ jobs:
           fi
           # Credential helper reads the token from the env (kept out of argv and
           # out of the persistent .git/config).
-          git -c credential.helper='!f() { echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f' \
+          GIT_TERMINAL_PROMPT=0 git \
+            -c credential.helper= \
+            -c 'credential.helper=!f() { [ "$1" = get ] || exit 0; printf "%s\n" "username=x-access-token" "password=$GH_TOKEN"; }; f' \
             fetch --prune origin "+refs/heads/main:refs/remotes/origin/main"
           if ! git merge-base --is-ancestor "$TARGET_SHA" refs/remotes/origin/main; then
             echo "ERROR: tested revision $TARGET_SHA is no longer on origin/main" >&2

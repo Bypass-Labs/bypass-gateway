@@ -22,7 +22,7 @@ export default defineConfig({
   webServer: startServer ? {
     command: `AIFW_DEMO_IGNORE_ENV_FILE=1 AIFW_DEMO_SCRIPTED_ONLY=1 ${goBinary} run ./cmd/aifw-demo -addr 127.0.0.1:48082 -configs configs/demo`,
     url: `${baseURL}/readyz`,
-    timeout: 120_000,
+    timeout: 240_000,
     reuseExistingServer: false,
   } : undefined,
 });

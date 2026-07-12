@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math/rand"
 	"sort"
 	"testing"
@@ -9,6 +11,75 @@ import (
 
 	"github.com/aifw/aifw/internal/audit"
 )
+
+type seedBatchTestStore struct {
+	maxBatch int
+	forced   error
+	calls    []int
+	inserted []string
+}
+
+func (s *seedBatchTestStore) InsertBatch(_ context.Context, records []audit.Record) error {
+	s.calls = append(s.calls, len(records))
+	if s.forced != nil {
+		return s.forced
+	}
+	if len(records) > s.maxBatch {
+		return fmt.Errorf("batch too large: %w", context.DeadlineExceeded)
+	}
+	for _, record := range records {
+		s.inserted = append(s.inserted, record.ID)
+	}
+	return nil
+}
+
+func TestInsertAuditSeedBatchSplitsDeadlineFailures(t *testing.T) {
+	records := make([]audit.Record, 7)
+	for i := range records {
+		records[i].ID = fmt.Sprintf("record-%d", i)
+	}
+	store := &seedBatchTestStore{maxBatch: 2}
+
+	if err := insertAuditSeedBatch(context.Background(), store, records); err != nil {
+		t.Fatalf("insertAuditSeedBatch: %v", err)
+	}
+	if len(store.inserted) != len(records) {
+		t.Fatalf("inserted %d records, want %d", len(store.inserted), len(records))
+	}
+	for i := range records {
+		if store.inserted[i] != records[i].ID {
+			t.Fatalf("inserted record %d = %q, want %q", i, store.inserted[i], records[i].ID)
+		}
+	}
+	if len(store.calls) < 2 || store.calls[0] != len(records) {
+		t.Fatalf("batch calls = %v, want an initial full-batch attempt followed by splits", store.calls)
+	}
+}
+
+func TestInsertAuditSeedBatchDoesNotSplitOtherFailures(t *testing.T) {
+	sentinel := errors.New("database rejected batch")
+	store := &seedBatchTestStore{maxBatch: 10, forced: sentinel}
+	err := insertAuditSeedBatch(context.Background(), store, []audit.Record{{ID: "record-0"}, {ID: "record-1"}})
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("insertAuditSeedBatch error = %v, want %v", err, sentinel)
+	}
+	if len(store.calls) != 1 {
+		t.Fatalf("non-deadline failure made %d calls, want 1", len(store.calls))
+	}
+}
+
+func TestInsertAuditSeedBatchHonorsParentCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	store := &seedBatchTestStore{maxBatch: 0}
+	err := insertAuditSeedBatch(ctx, store, []audit.Record{{ID: "record-0"}, {ID: "record-1"}})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("insertAuditSeedBatch error = %v, want context cancellation", err)
+	}
+	if len(store.calls) != 1 {
+		t.Fatalf("cancelled parent made %d calls, want 1", len(store.calls))
+	}
+}
 
 func TestSeedAuditData_Deterministic(t *testing.T) {
 	// Verify that two runs with the same seed produce the same records.
