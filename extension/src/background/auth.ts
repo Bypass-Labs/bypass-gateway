@@ -26,14 +26,14 @@ export interface EnrollResult extends EnrollResponse {
 let refreshInFlight: Promise<string> | null = null;
 
 export async function getGatewayURL(): Promise<string | null> {
-  const { gateway_url } = await chrome.storage.local.get('gateway_url');
+  const { gateway_url } = await chrome.storage.local.get('gateway_url') as { gateway_url?: string };
   if (!gateway_url) return null;
   try { return normalizeGatewayURL(gateway_url); } catch { return null; }
 }
 
 export async function enroll(gatewayURL: string, appID: string): Promise<EnrollResult> {
   const gateway = normalizeGatewayURL(gatewayURL);
-  let { wcf_device_id } = await chrome.storage.local.get('wcf_device_id');
+  let { wcf_device_id } = await chrome.storage.local.get('wcf_device_id') as { wcf_device_id?: string };
   if (!wcf_device_id) {
     wcf_device_id = `ext-${crypto.randomUUID()}`;
     await chrome.storage.local.set({ wcf_device_id });
@@ -74,7 +74,7 @@ export async function enroll(gatewayURL: string, appID: string): Promise<EnrollR
 }
 
 export async function getAccessToken(): Promise<string | null> {
-  const { access_token } = await chrome.storage.session.get('access_token');
+  const { access_token } = await chrome.storage.session.get('access_token') as { access_token?: string };
   return access_token ?? null;
 }
 
@@ -90,7 +90,7 @@ export async function refreshToken(): Promise<string> {
 async function performRefresh(): Promise<string> {
   const gw = await getGatewayURL();
   // refresh_token and app_id are in local storage (persistent).
-  const { refresh_token, app_id, wcf_device_id } = await chrome.storage.local.get(['refresh_token', 'app_id', 'wcf_device_id']);
+  const { refresh_token, app_id, wcf_device_id } = await chrome.storage.local.get(['refresh_token', 'app_id', 'wcf_device_id']) as { refresh_token?: string; app_id?: string; wcf_device_id?: string };
   if (!gw || !refresh_token || !app_id || !wcf_device_id) throw new Error('not enrolled');
 
   const resp = await fetch(`${gw}${API_PATHS.REFRESH}`, {
@@ -140,6 +140,6 @@ function fetchWithToken(url: string, init: RequestInit, token: string): Promise<
 
 export async function isEnrolled(): Promise<boolean> {
   // Check persistent storage — even if access_token expired, we can refresh.
-  const { app_id, refresh_token } = await chrome.storage.local.get(['app_id', 'refresh_token']);
+  const { app_id, refresh_token } = await chrome.storage.local.get(['app_id', 'refresh_token']) as { app_id?: string; refresh_token?: string };
   return !!(app_id && refresh_token);
 }
