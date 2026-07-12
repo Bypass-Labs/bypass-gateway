@@ -6,10 +6,10 @@ import type { SensorBundle } from '../shared/types.js';
 
 export async function syncBundle(): Promise<SensorBundle | null> {
   const gw = await getGatewayURL();
-  const { app_id } = await chrome.storage.local.get('app_id');
+  const { app_id } = await chrome.storage.local.get('app_id') as { app_id?: string };
   if (!gw || !app_id) return null;
 
-  const { bundle_etag } = await chrome.storage.local.get('bundle_etag');
+  const { bundle_etag } = await chrome.storage.local.get('bundle_etag') as { bundle_etag?: string };
 
   const headers: Record<string, string> = {};
   if (bundle_etag) headers['If-None-Match'] = bundle_etag;
@@ -18,7 +18,7 @@ export async function syncBundle(): Promise<SensorBundle | null> {
 
   if (resp.status === 304) {
     // Not modified — return cached.
-    const { sensor_bundle } = await chrome.storage.local.get('sensor_bundle');
+    const { sensor_bundle } = await chrome.storage.local.get('sensor_bundle') as { sensor_bundle?: SensorBundle };
     return sensor_bundle ?? null;
   }
 
@@ -40,6 +40,6 @@ export async function syncBundle(): Promise<SensorBundle | null> {
 }
 
 export async function getCachedBundle(): Promise<SensorBundle | null> {
-  const { sensor_bundle } = await chrome.storage.local.get('sensor_bundle');
+  const { sensor_bundle } = await chrome.storage.local.get('sensor_bundle') as { sensor_bundle?: SensorBundle };
   return sensor_bundle ?? null;
 }
