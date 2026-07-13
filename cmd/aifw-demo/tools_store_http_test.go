@@ -93,6 +93,8 @@ func TestAdminToolsAuthorizationValidationAndMutations(t *testing.T) {
 		{name: "built-in duplicate", body: `{"domain":"chatgpt.com","name":"shadow"}`, want: http.StatusConflict},
 		{name: "url not domain", body: `{"domain":"https://new.example/path"}`, want: http.StatusBadRequest},
 		{name: "invalid category", body: `{"domain":"new.example","category":"trusted"}`, want: http.StatusBadRequest},
+		{name: "unknown field", body: `{"domain":"new.example","typo":true}`, want: http.StatusBadRequest},
+		{name: "trailing json", body: `{"domain":"new.example"}{"domain":"other.example"}`, want: http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			res := serveAdminTools(srv, http.MethodPost, "/api/admin/tools?tenant_id=acme", tc.body, admin)
@@ -102,27 +104,106 @@ func TestAdminToolsAuthorizationValidationAndMutations(t *testing.T) {
 		})
 	}
 
-	patchBuiltin := serveAdminTools(srv, http.MethodPut, "/api/admin/tools?tenant_id=acme",
+	overrideBuiltin := serveAdminTools(srv, http.MethodPut, "/api/admin/tools?tenant_id=acme",
 		`{"id":"chatgpt","category":"blocked"}`, admin)
-	if patchBuiltin.Code != http.StatusConflict {
-		t.Fatalf("patch built-in status = %d: %s", patchBuiltin.Code, patchBuiltin.Body.String())
+	if overrideBuiltin.Code != http.StatusOK {
+		t.Fatalf("override built-in status = %d: %s", overrideBuiltin.Code, overrideBuiltin.Body.String())
+	}
+	var overridden MonitoredTool
+	if err := json.NewDecoder(overrideBuiltin.Body).Decode(&overridden); err != nil {
+		t.Fatal(err)
+	}
+	if overridden.ID != "chatgpt" || overridden.Domain != "chatgpt.com" || overridden.Name != "ChatGPT" ||
+		overridden.Category != "blocked" || overridden.DefaultCategory != "sanctioned" || !overridden.IsOverridden {
+		t.Fatalf("overridden built-in response = %+v", overridden)
+	}
+	otherTenant, err := srv.rt.toolsStore.List(t.Context(), "globex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if otherTenant[0].Category != "sanctioned" || otherTenant[0].IsOverridden {
+		t.Fatalf("built-in override leaked into globex: %+v", otherTenant[0])
+	}
+	immutableBuiltin := serveAdminTools(srv, http.MethodPut, "/api/admin/tools?tenant_id=acme",
+		`{"id":"chatgpt","name":"Renamed"}`, admin)
+	if immutableBuiltin.Code != http.StatusConflict {
+		t.Fatalf("rename built-in status = %d: %s", immutableBuiltin.Code, immutableBuiltin.Body.String())
 	}
 	deleteBuiltin := serveAdminTools(srv, http.MethodDelete, "/api/admin/tools?tenant_id=acme&id=chatgpt", "", admin)
 	if deleteBuiltin.Code != http.StatusConflict {
 		t.Fatalf("delete built-in status = %d: %s", deleteBuiltin.Code, deleteBuiltin.Body.String())
 	}
 
+	categoryOnly := serveAdminTools(srv, http.MethodPut, "/api/admin/tools?tenant_id=acme",
+		`{"id":"`+created.ID+`","category":"unsanctioned"}`, admin)
+	if categoryOnly.Code != http.StatusOK {
+		t.Fatalf("category-only patch status = %d: %s", categoryOnly.Code, categoryOnly.Body.String())
+	}
+	var categoryPatched MonitoredTool
+	if err := json.NewDecoder(categoryOnly.Body).Decode(&categoryPatched); err != nil {
+		t.Fatal(err)
+	}
+	if categoryPatched.Domain != created.Domain || categoryPatched.Name != created.Name || categoryPatched.Category != "unsanctioned" {
+		t.Fatalf("category-only patch changed unrelated fields: %+v", categoryPatched)
+	}
+
 	patch := serveAdminTools(srv, http.MethodPut, "/api/admin/tools?tenant_id=acme",
-		`{"id":"`+created.ID+`","category":"blocked"}`, admin)
+		`{"id":"`+created.ID+`","domain":" Updated.Example. ","name":" Updated   Assistant ","category":"blocked"}`, admin)
 	if patch.Code != http.StatusOK {
 		t.Fatalf("patch status = %d: %s", patch.Code, patch.Body.String())
 	}
-	otherTenant, err := srv.rt.toolsStore.List(t.Context(), "globex")
+	var patched MonitoredTool
+	if err := json.NewDecoder(patch.Body).Decode(&patched); err != nil {
+		t.Fatal(err)
+	}
+	if patched.ID != created.ID || patched.Domain != "updated.example" || patched.Name != "Updated Assistant" ||
+		patched.Category != "blocked" || patched.AddedBy != created.AddedBy || !patched.AddedAt.Equal(created.AddedAt) {
+		t.Fatalf("patched tool = %+v", patched)
+	}
+	otherTenant, err = srv.rt.toolsStore.List(t.Context(), "globex")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(otherTenant) != len(builtinTools) {
 		t.Fatalf("acme custom tool leaked into globex: %+v", otherTenant)
+	}
+
+	occupied := serveAdminTools(srv, http.MethodPost, "/api/admin/tools?tenant_id=acme",
+		`{"domain":"occupied.example","name":"Occupied"}`, admin)
+	if occupied.Code != http.StatusCreated {
+		t.Fatalf("create occupied status = %d: %s", occupied.Code, occupied.Body.String())
+	}
+	conflict := serveAdminTools(srv, http.MethodPut, "/api/admin/tools?tenant_id=acme",
+		`{"id":"`+created.ID+`","domain":"OCCUPIED.EXAMPLE"}`, admin)
+	if conflict.Code != http.StatusConflict {
+		t.Fatalf("conflicting patch status = %d: %s", conflict.Code, conflict.Body.String())
+	}
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "empty update", body: `{"id":"` + created.ID + `"}`},
+		{name: "unknown update field", body: `{"id":"` + created.ID + `","typo":"blocked"}`},
+		{name: "trailing update json", body: `{"id":"` + created.ID + `","category":"blocked"}{}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := serveAdminTools(srv, http.MethodPut, "/api/admin/tools?tenant_id=acme", tc.body, admin)
+			if res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want %d: %s", res.Code, http.StatusBadRequest, res.Body.String())
+			}
+		})
+	}
+	resetBuiltin := serveAdminTools(srv, http.MethodPut, "/api/admin/tools?tenant_id=acme",
+		`{"id":"chatgpt","category":"sanctioned"}`, admin)
+	if resetBuiltin.Code != http.StatusOK {
+		t.Fatalf("reset built-in status = %d: %s", resetBuiltin.Code, resetBuiltin.Body.String())
+	}
+	var reset MonitoredTool
+	if err := json.NewDecoder(resetBuiltin.Body).Decode(&reset); err != nil {
+		t.Fatal(err)
+	}
+	if reset.Category != "sanctioned" || reset.IsOverridden {
+		t.Fatalf("reset built-in response = %+v", reset)
 	}
 
 	remove := serveAdminTools(srv, http.MethodDelete,
