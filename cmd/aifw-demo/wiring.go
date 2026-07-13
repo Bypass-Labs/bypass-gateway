@@ -91,6 +91,9 @@ type demoRuntime struct {
 	orgSigner    *OrgTokenSigner
 	refreshStore *RefreshStore
 
+	// Native (non-Firebase) self-serve accounts. Nil disables native signup.
+	accounts *AccountStore
+
 	// Fleet visibility — device registry + usage events.
 	fleetStore *FleetStore
 
@@ -529,8 +532,10 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		refreshStore *RefreshStore
 		fleetStore   *FleetStore
 		toolsStore   *ToolsStore
+		accounts     *AccountStore
 	)
 	if ddb != nil {
+		accounts = NewPGAccountStore(ddb.db)
 		orgRegistry = NewPGOrgRegistry(ddb.db)
 		roleMgr.stateStore = &orgRegistryRoleStateStore{registry: orgRegistry}
 		orgSigner, err = LoadOrCreateOrgTokenSigner(ddb.db)
@@ -569,6 +574,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		refreshStore = NewRefreshStore()
 		fleetStore = NewFleetStore()
 		toolsStore = NewToolsStore()
+		accounts = NewAccountStore()
 	}
 
 	initialMode := modeLive
@@ -607,6 +613,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		orgRegistry:   orgRegistry,
 		orgSigner:     orgSigner,
 		refreshStore:  refreshStore,
+		accounts:      accounts,
 		fleetStore:    fleetStore,
 		toolsStore:    toolsStore,
 	}, nil

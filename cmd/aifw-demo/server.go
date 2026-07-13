@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 
 	"github.com/aifw/aifw/internal/audit"
@@ -247,6 +248,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/downloads/wcf-sensor-chrome.zip", s.handleExtensionDownload)
 	mux.HandleFunc("/api/auth/config", s.handleAuthConfig)
 	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("/api/auth/register", s.handleAuthRegister)
 	mux.HandleFunc("/api/auth/password-reset", s.handleAuthPasswordReset)
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/readyz", s.handleReadyz)
@@ -346,7 +348,14 @@ func withCORS(next http.Handler) http.Handler {
 		if origin != "" {
 			canonical := canonicalOrigin(origin)
 			_, explicitlyAllowed := configured[canonical]
-			if canonical == "" || (!sameRequestOrigin(canonical, r) && !explicitlyAllowed) {
+			// Browser extensions have per-install, unpredictable IDs, so they can
+			// never be pre-listed. Allow any well-formed chrome-extension origin to
+			// reach ONLY the client API — those paths are authenticated by the
+			// per-org app_id secret / device token, not by origin, and an extension
+			// service worker is not a cookie-bearing, CSRF-able web page.
+			extensionClientCall := strings.HasPrefix(canonical, "chrome-extension://") &&
+				strings.HasPrefix(r.URL.Path, "/api/client/")
+			if canonical == "" || (!sameRequestOrigin(canonical, r) && !explicitlyAllowed && !extensionClientCall) {
 				if r.Method == http.MethodOptions {
 					writeJSON(w, http.StatusForbidden, map[string]string{"error": "origin not allowed"})
 					return
@@ -461,13 +470,98 @@ func (s *demoServer) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
 		"appId":             os.Getenv("FIREBASE_APP_ID"),
 		"measurementId":     os.Getenv("FIREBASE_MEASUREMENT_ID"),
 		"setupAssistant":    s.rt != nil && s.rt.setupHandler != nil,
+		"nativeSignup":      s.rt != nil && s.rt.accounts != nil,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	json.NewEncoder(w).Encode(cfg)
 }
 
-// handleAuthLogin authenticates the built-in admin account.
+// unassignedTenant is the reserved, non-routable tenant for a signed-in user who
+// has not yet provisioned an org. sanitizeSlug can never emit a leading
+// underscore, so no real org can collide with it, and an admin token scoped to
+// it is inert against every /api/admin/* path — authenticateControlPlane nulls
+// roles for an unregistered, non-Meridian tenant.
+const unassignedTenant = "_unassigned"
+
+var errUnsupportedLoginPurpose = errors.New("unsupported login purpose")
+
+// dummyBcryptHash lets native login run a constant-time bcrypt comparison even
+// when no account exists, so response time never reveals account existence.
+var dummyBcryptHash, _ = bcrypt.GenerateFromPassword([]byte("aifw-native-login-timing-guard"), bcrypt.DefaultCost)
+
+// issueNativeSession resolves the caller's tenant and mints their session
+// token(s). isBuiltinAdmin distinguishes the env presentation admin (which keeps
+// the Meridian default) from a native account (which lands on the reserved
+// unassigned tenant and must onboard). Returns errUnsupportedLoginPurpose for a
+// bad purpose so the caller can map it to 400.
+func (s *demoServer) issueNativeSession(ctx context.Context, email, purpose string, isBuiltinAdmin bool) (token, exchangeToken, tenantID string, needsOnboarding bool, err error) {
+	if s.rt == nil || s.rt.orgSigner == nil {
+		return "", "", "", false, errors.New("login service unavailable")
+	}
+	if isBuiltinAdmin {
+		tenantID, needsOnboarding = "meridian", false
+	} else {
+		tenantID, needsOnboarding = unassignedTenant, true
+	}
+	if s.rt.orgRegistry != nil {
+		rec, lookupErr := s.rt.orgRegistry.LookupByEmail(ctx, email)
+		switch {
+		case lookupErr == nil:
+			tenantID, needsOnboarding = rec.TenantID, false
+		case errors.Is(lookupErr, ErrOrgNotFound):
+			// Keep the default set above.
+		default:
+			return "", "", "", false, lookupErr
+		}
+	}
+	token, err = s.rt.orgSigner.Sign(email, tenantID, []string{"admin"})
+	if err != nil {
+		return "", "", "", false, err
+	}
+	if purpose != "" {
+		if purpose != tokenUseClientExchange {
+			return "", "", "", false, errUnsupportedLoginPurpose
+		}
+		exchangeToken, err = s.rt.orgSigner.SignClientExchange(email, tenantID, []string{"admin"})
+		if err != nil {
+			return "", "", "", false, err
+		}
+	}
+	return token, exchangeToken, tenantID, needsOnboarding, nil
+}
+
+// authenticateNativeAccount reports whether email+password matches a stored
+// native account, always running a bcrypt compare (dummy hash when absent).
+func (s *demoServer) authenticateNativeAccount(ctx context.Context, email, password string) bool {
+	if s.rt == nil || s.rt.accounts == nil {
+		return false
+	}
+	acct, err := s.rt.accounts.GetByEmail(ctx, email)
+	if err != nil {
+		_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(password))
+		return false
+	}
+	return bcrypt.CompareHashAndPassword(acct.PasswordHash, []byte(password)) == nil
+}
+
+// writeSession renders a successful login/register response.
+func writeSession(w http.ResponseWriter, status int, email, token, exchangeToken, tenantID string, needsOnboarding bool) {
+	respTenant := tenantID
+	if needsOnboarding {
+		respTenant = "" // don't hand the frontend a non-routable tenant
+	}
+	writeJSON(w, status, map[string]any{
+		"ok":               true,
+		"token":            token,
+		"exchange_token":   exchangeToken,
+		"email":            email,
+		"tenant_id":        respTenant,
+		"needs_onboarding": needsOnboarding,
+	})
+}
+
+// handleAuthLogin authenticates the built-in env admin OR a native account.
 // POST /api/auth/login  {"email":"…","password":"…"}
 func (s *demoServer) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -481,7 +575,9 @@ func (s *demoServer) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	wantEmail := normalizeIdentityEmail(os.Getenv("DEMO_ADMIN_EMAIL"))
 	wantPass := os.Getenv("DEMO_ADMIN_PASSWORD")
-	if wantEmail == "" || wantPass == "" {
+	adminConfigured := wantEmail != "" && wantPass != ""
+	accountsAvailable := s.rt != nil && s.rt.accounts != nil
+	if !adminConfigured && !accountsAvailable {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "built-in admin login is not configured"})
 		return
 	}
@@ -499,58 +595,121 @@ func (s *demoServer) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	emailOK := subtle.ConstantTimeCompare([]byte(normalizeIdentityEmail(req.Email)), []byte(wantEmail)) == 1
-	passOK := subtle.ConstantTimeCompare([]byte(req.Password), []byte(wantPass)) == 1
-	if !emailOK || !passOK {
+	reqEmail := normalizeIdentityEmail(req.Email)
+	authed, isBuiltinAdmin := false, false
+	if adminConfigured {
+		emailOK := subtle.ConstantTimeCompare([]byte(reqEmail), []byte(wantEmail)) == 1
+		passOK := subtle.ConstantTimeCompare([]byte(req.Password), []byte(wantPass)) == 1
+		if emailOK && passOK {
+			authed, isBuiltinAdmin = true, true
+		}
+	}
+	if !authed && accountsAvailable && s.authenticateNativeAccount(r.Context(), reqEmail, req.Password) {
+		authed = true
+	}
+	if !authed {
 		writeJSON(w, 401, map[string]string{"error": "invalid credentials"})
 		return
 	}
-	if s.rt == nil || s.rt.orgSigner == nil {
+
+	sessionEmail := reqEmail
+	if isBuiltinAdmin {
+		sessionEmail = wantEmail
+	}
+	token, exchangeToken, tenantID, needsOnboarding, err := s.issueNativeSession(r.Context(), sessionEmail, req.Purpose, isBuiltinAdmin)
+	if errors.Is(err, errUnsupportedLoginPurpose) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported login purpose"})
+		return
+	}
+	if err != nil {
+		if s.rt.logger != nil {
+			s.rt.logger.Error("login session issue", "err", err)
+		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "login service unavailable"})
 		return
 	}
+	writeSession(w, 200, sessionEmail, token, exchangeToken, tenantID, needsOnboarding)
+}
 
-	tenantID := "meridian"
-	if s.rt.orgRegistry != nil {
-		rec, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), wantEmail)
-		switch {
-		case lookupErr == nil:
-			tenantID = rec.TenantID
-		case errors.Is(lookupErr, ErrOrgNotFound):
-			// The built-in presentation administrator defaults to Meridian.
-		default:
-			if s.rt.logger != nil {
-				s.rt.logger.Error("admin login organization lookup", "err", lookupErr)
-			}
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "login service unavailable"})
-			return
-		}
-	}
-	token, err := s.rt.orgSigner.Sign(wantEmail, tenantID, []string{"admin"})
-	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": "token signing failed"})
+// handleAuthRegister creates a native (non-Firebase) account and auto-logs in.
+// POST /api/auth/register  {"email":"…","password":"…"}
+func (s *demoServer) handleAuthRegister(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost {
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 		return
 	}
-	var exchangeToken string
-	if req.Purpose != "" {
-		if req.Purpose != tokenUseClientExchange {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported login purpose"})
+	if s.rt == nil || s.rt.accounts == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup is not available"})
+		return
+	}
+	if s.rt.loginLimiter != nil && !s.rt.loginLimiter.allow(remoteIPOf(r)) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts"})
+		return
+	}
+	var req struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if err := decodeRequestJSON(r, &req); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "bad json"})
+		return
+	}
+	email := normalizeIdentityEmail(req.Email)
+	if email == "" || len(req.Email) > 320 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a valid email is required"})
+		return
+	}
+	// bcrypt silently truncates at 72 bytes; reject longer so two distinct long
+	// passwords can never authenticate interchangeably.
+	if len(req.Password) < 8 || len(req.Password) > 72 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "password must be 8–72 characters"})
+		return
+	}
+	// Don't let a native account shadow the env admin.
+	if adminEmail := normalizeIdentityEmail(os.Getenv("DEMO_ADMIN_EMAIL")); adminEmail != "" && subtle.ConstantTimeCompare([]byte(email), []byte(adminEmail)) == 1 {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "account already exists"})
+		return
+	}
+	// Don't let native registration take over an already-provisioned org.
+	if s.rt.orgRegistry != nil {
+		_, lookupErr := s.rt.orgRegistry.LookupByEmail(r.Context(), email)
+		switch {
+		case lookupErr == nil:
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "account already exists"})
 			return
-		}
-		exchangeToken, err = s.rt.orgSigner.SignClientExchange(wantEmail, tenantID, []string{"admin"})
-		if err != nil {
-			writeJSON(w, 500, map[string]string{"error": "exchange token signing failed"})
+		case errors.Is(lookupErr, ErrOrgNotFound):
+			// ok to register
+		default:
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
 			return
 		}
 	}
-
-	writeJSON(w, 200, map[string]any{
-		"ok":             true,
-		"token":          token,
-		"exchange_token": exchangeToken,
-		"email":          wantEmail,
-		"tenant_id":      tenantID,
-	})
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not create account"})
+		return
+	}
+	if err := s.rt.accounts.Create(r.Context(), email, hash); err != nil {
+		if errors.Is(err, ErrAccountExists) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "account already exists"})
+			return
+		}
+		if s.rt.logger != nil {
+			s.rt.logger.Error("account create", "err", err)
+		}
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
+		return
+	}
+	token, exchangeToken, tenantID, needsOnboarding, err := s.issueNativeSession(r.Context(), email, "", false)
+	if err != nil {
+		if s.rt.logger != nil {
+			s.rt.logger.Error("register session issue", "err", err)
+		}
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
+		return
+	}
+	writeSession(w, http.StatusCreated, email, token, exchangeToken, tenantID, needsOnboarding)
 }
 
 // handleAuthPasswordReset sends a password reset email via Firebase Auth REST API.

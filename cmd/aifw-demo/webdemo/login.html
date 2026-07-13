@@ -236,6 +236,7 @@ let app, auth, googleProvider;
 let isSignUp = false;
 let firebaseReady = false;
 let firebaseConfigured = false;
+let nativeSignup = false;
 let firebaseInitError = null;
 
 async function clearRejectedAuthSession(source = getAuthSource()) {
@@ -258,6 +259,7 @@ try {
   if (res.ok && hasJSON) {
     const firebaseConfig = await res.json();
     firebaseConfigured = Boolean(firebaseConfig && firebaseConfig.apiKey);
+    nativeSignup = Boolean(firebaseConfig && firebaseConfig.nativeSignup);
     if (firebaseConfigured) {
       const appMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js');
       const authMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js');
@@ -323,7 +325,8 @@ if (!firebaseConfigured) {
   document.getElementById('btnGoogle').style.display = 'none';
   document.getElementById('firebaseDivider').style.display = 'none';
   document.getElementById('forgotLink').style.display = 'none';
-  document.getElementById('loginToggle').style.display = 'none';
+  // Keep the Sign up toggle when native (non-Firebase) accounts are enabled.
+  if (!nativeSignup) document.getElementById('loginToggle').style.display = 'none';
 }
 
 // Check if user already has an org — redirect to dashboard if so, otherwise onboarding.
@@ -433,7 +436,49 @@ window.handleEmailAuth = async function(e) {
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
 
-  // Try server-side admin auth first (works even without Firebase).
+  // Native (non-Firebase) signup — create the account and auto-log in.
+  if (isSignUp && nativeSignup) {
+    let res;
+    try {
+      res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+    } catch (_) {
+      showError('Signup service is temporarily unavailable. Check your connection and try again.');
+      setLoading(false);
+      return;
+    }
+    if (res.ok) {
+      let data;
+      try { data = await res.json(); }
+      catch (_) { showError('Signup returned an invalid response. Please try again.'); setLoading(false); return; }
+      const responseToken = typeof data.token === 'string' ? data.token.trim() : '';
+      const responseEmail = typeof data.email === 'string' ? data.email.trim() : '';
+      if (!responseToken || !responseEmail) { showError('Signup returned an incomplete response. Please try again.'); setLoading(false); return; }
+      localStorage.setItem('wcf-auth-token', responseToken);
+      localStorage.setItem('wcf-auth-email', responseEmail);
+      localStorage.setItem('wcf-auth-source', 'builtin');
+      if (data.needs_onboarding) { location.replace('/onboarding'); return; }
+      const tenantID = normalizeTenantID(data.tenant_id);
+      location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding');
+      return;
+    }
+    if (res.status === 409) { showError('An account with this email already exists. Please sign in.'); setLoading(false); return; }
+    if (res.status === 400) {
+      let msg = 'Enter a valid email and a password of 8–72 characters.';
+      try { const d = await res.json(); if (d && typeof d.error === 'string') msg = d.error; } catch (_) {}
+      showError(msg); setLoading(false); return;
+    }
+    showError(res.status === 429
+      ? 'Too many attempts. Please wait and try again.'
+      : 'Signup service is temporarily unavailable (HTTP ' + res.status + '). Please try again.');
+    setLoading(false);
+    return;
+  }
+
+  // Try server-side admin/native login first (works even without Firebase).
   if (!isSignUp) {
     let res;
     try {
@@ -454,9 +499,12 @@ window.handleEmailAuth = async function(e) {
         catch (_) { throw new Error('invalid authentication response'); }
         const responseToken = typeof data.token === 'string' ? data.token.trim() : '';
         const responseEmail = typeof data.email === 'string' ? data.email.trim() : '';
-        const tenantID = normalizeTenantID(data.tenant_id);
         const exchangeToken = typeof data.exchange_token === 'string' ? data.exchange_token.trim() : '';
-        if (!responseToken || !responseEmail || !tenantID || (callback && !exchangeToken)) {
+        const onboarding = data.needs_onboarding === true;
+        const tenantID = onboarding ? '' : normalizeTenantID(data.tenant_id);
+        // Validate the full response BEFORE persisting anything, so an
+        // incomplete response never leaves a partial identity behind.
+        if (!responseToken || !responseEmail || (callback && !exchangeToken) || (!onboarding && !tenantID)) {
           throw new Error('incomplete authentication response');
         }
         localStorage.setItem('wcf-auth-token', responseToken);
@@ -464,6 +512,9 @@ window.handleEmailAuth = async function(e) {
         localStorage.setItem('wcf-auth-source', 'builtin');
         if (callback) {
           redirectToClient(callback, exchangeToken, responseEmail);
+        } else if (onboarding) {
+          // A native account with no org yet — send them to onboarding.
+          location.replace('/onboarding');
         } else {
           location.replace(tenantDashboardTarget(tenantID));
         }
@@ -647,7 +698,7 @@ function applyI18n() {
 applyI18n();
 
 // Auto-open sign-up mode if ?signup=1
-if (firebaseReady && new URLSearchParams(location.search).get('signup') === '1' && !isSignUp) {
+if ((firebaseReady || nativeSignup) && new URLSearchParams(location.search).get('signup') === '1' && !isSignUp) {
   toggleMode();
 }
 
