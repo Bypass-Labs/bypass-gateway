@@ -302,3 +302,61 @@ test.describe('login failure and redirect boundaries', () => {
     expect(loginStorage?.localStorage.find(item => item.name === 'wcf-auth-source')).toBeUndefined();
   });
 });
+
+test.describe('native (non-Firebase) signup', () => {
+  test.beforeEach(async ({ page }) => serveLogin(page));
+
+  test('signup is available without Firebase and creates a native account', async ({ page }) => {
+    // Firebase off, native accounts on.
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ nativeSignup: true }),
+    }));
+    let registered: Record<string, unknown> | null = null;
+    await page.route('**/api/auth/register', async route => {
+      registered = route.request().postDataJSON();
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, token: 'native-token', email: 'new@acme.io', tenant_id: '', needs_onboarding: true }),
+      });
+    });
+
+    // ?signup=1 auto-opens the sign-up form even with Firebase disabled.
+    await page.goto('/login?signup=1');
+    await expect(page.locator('#loginToggle')).toBeVisible();
+    await expect(page.locator('#btnSubmitText')).toHaveText(/create account/i);
+
+    await page.fill('#loginEmail', 'new@acme.io');
+    await page.fill('#loginPassword', 'hunter2hunter');
+    await page.click('#btnSubmit');
+
+    // New account with no org → routed to onboarding, session stored.
+    await expect(page).toHaveURL(/\/onboarding$/);
+    expect(registered).toEqual({ email: 'new@acme.io', password: 'hunter2hunter' });
+    expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBe('native-token');
+    expect(await page.evaluate(() => localStorage.getItem('wcf-auth-source'))).toBe('builtin');
+  });
+
+  test('duplicate native signup surfaces a clear message and stays on login', async ({ page }) => {
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ nativeSignup: true }),
+    }));
+    await page.route('**/api/auth/register', route => route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'account already exists' }),
+    }));
+
+    await page.goto('/login?signup=1');
+    await page.fill('#loginEmail', 'taken@acme.io');
+    await page.fill('#loginPassword', 'hunter2hunter');
+    await page.click('#btnSubmit');
+
+    await expect(page.locator('#loginError')).toContainText('already exists');
+    await expect(page).toHaveURL(/\/login/);
+  });
+});
