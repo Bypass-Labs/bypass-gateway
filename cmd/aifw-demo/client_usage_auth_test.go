@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -14,6 +17,8 @@ import (
 	"time"
 
 	"github.com/aifw/aifw/internal/audit"
+	"github.com/aifw/aifw/internal/detection/normalizer"
+	"github.com/aifw/aifw/internal/policy"
 	"github.com/google/uuid"
 )
 
@@ -506,7 +511,12 @@ func TestSensorBundleRejectsWrongTenantBearerToken(t *testing.T) {
 
 func TestSensorBundleAcceptsTenantBearerToken(t *testing.T) {
 	s, rec := newClientUsageAuthTestServer(t)
-	s.rt.roleMgr = &roleManager{}
+	s.rt.roleMgr = &roleManager{
+		roles: []policy.Role{{Name: "global-role-must-not-leak"}},
+		tenantRoles: map[string][]policy.Role{
+			rec.TenantID: {{Name: "tenant-browser-role", Sensitive: true, When: "department == engineering"}},
+		},
+	}
 	token, err := s.rt.orgSigner.Sign("user@example.com", rec.TenantID, []string{"user"})
 	if err != nil {
 		t.Fatal(err)
@@ -518,5 +528,89 @@ func TestSensorBundleAcceptsTenantBearerToken(t *testing.T) {
 
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusOK, res.Body.String())
+	}
+	var bundle sensorBundleResp
+	if err := json.NewDecoder(res.Body).Decode(&bundle); err != nil {
+		t.Fatal(err)
+	}
+	if bundle.AppID != "app-a" {
+		t.Fatalf("bundle App ID = %q, want app-a", bundle.AppID)
+	}
+	if bundle.KeyID == "" || bundle.KeyID != s.rt.orgSigner.KeyID() {
+		t.Fatalf("bundle key ID = %q, want %q", bundle.KeyID, s.rt.orgSigner.KeyID())
+	}
+	legacyRules, err := base64.StdEncoding.DecodeString(bundle.LegacyRules)
+	if err != nil || !strings.Contains(string(legacyRules), "action: block") ||
+		!strings.Contains(string(legacyRules), "pattern: '.+'") {
+		t.Fatalf("legacy bundle guard is not fail-closed: %q (err=%v)", legacyRules, err)
+	}
+	payloadBytes, err := base64.StdEncoding.DecodeString(bundle.SignedPayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signature, err := base64.StdEncoding.DecodeString(bundle.Signature)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(payloadBytes)
+	jwks := s.rt.orgSigner.JWKS()
+	keys, ok := jwks["keys"].([]map[string]any)
+	if !ok || len(keys) != 1 || keys[0]["kid"] != bundle.KeyID || keys[0]["kty"] != "OKP" ||
+		keys[0]["crv"] != "Ed25519" || keys[0]["alg"] != "EdDSA" {
+		t.Fatalf("published JWKS does not contain the bundle key: %+v", jwks)
+	}
+	publicKeyX, ok := keys[0]["x"].(string)
+	if !ok {
+		t.Fatalf("published JWKS key is missing x: %+v", keys[0])
+	}
+	publicKeyBytes, err := base64.RawURLEncoding.DecodeString(publicKeyX)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishedKey := ed25519.PublicKey(publicKeyBytes)
+	if !ed25519.Verify(publishedKey, digest[:], signature) {
+		t.Fatal("bundle signature did not verify against the published signing key")
+	}
+	tampered := append([]byte(nil), payloadBytes...)
+	tampered[len(tampered)-1] ^= 1
+	tamperedDigest := sha256.Sum256(tampered)
+	if ed25519.Verify(publishedKey, tamperedDigest[:], signature) {
+		t.Fatal("bundle signature accepted tampered payload bytes")
+	}
+	var payload sensorBundlePayload
+	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.AppID != bundle.AppID || payload.Version != bundle.Version {
+		t.Fatalf("outer bundle fields do not match signed payload: outer=%+v payload=%+v", bundle, payload)
+	}
+	if len(payload.CompiledRules.Regex) == 0 || len(payload.CompiledRules.Combos) == 0 {
+		t.Fatalf("compiled rule bundle is incomplete: %+v", payload.CompiledRules)
+	}
+	if len(payload.Roles) != 1 || payload.Roles[0].Name != "tenant-browser-role" || !payload.Roles[0].Sensitive {
+		t.Fatalf("bundle roles are not tenant-scoped: %+v", payload.Roles)
+	}
+	goConfusables := normalizer.Confusables()
+	if !payload.Normalizer.Lowercase || len(payload.Normalizer.Confusables) != len(goConfusables) {
+		t.Fatalf("bundle normalizer is incomplete: lowercase=%v mappings=%d want=%d",
+			payload.Normalizer.Lowercase, len(payload.Normalizer.Confusables), len(goConfusables))
+	}
+	for source, replacement := range goConfusables {
+		if got := payload.Normalizer.Confusables[string(source)]; got != replacement {
+			t.Fatalf("bundle confusable %U = %q, want %q", source, got, replacement)
+		}
+	}
+	actions := make(map[string]string, len(payload.CompiledRules.Regex))
+	for _, rule := range payload.CompiledRules.Regex {
+		actions[rule.ID] = rule.Action
+	}
+	if actions["R-EN-PI-001"] != "block" {
+		t.Fatalf("fail-closed rule action = %q, want block", actions["R-EN-PI-001"])
+	}
+	if actions["R-EN-PE-001"] != "flag" {
+		t.Fatalf("non-fail-closed rule action = %q, want flag", actions["R-EN-PE-001"])
+	}
+	if payload.CompiledRules.Combos[0].ID != "R-EN-COMBO-001" {
+		t.Fatalf("first compiled combo = %+v", payload.CompiledRules.Combos[0])
 	}
 }

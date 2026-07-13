@@ -100,6 +100,7 @@
   .ob-choice { border: 0.5px solid var(--border-2); border-radius: var(--radius-lg); padding: 16px; cursor: pointer; background: var(--surface); transition: border-color .15s; }
   .ob-choice:hover { border-color: var(--accent); background: var(--surface-2); box-shadow: var(--glow); }
   .ob-choice.sel { border: 2px solid var(--info-border); padding: 15px; }
+  .ob-choice:focus-visible, .ob-uc-card:focus-visible, .ob-enf-card:focus-visible, .ob-sso-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .ob-choice-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .ob-ic { width: 28px; height: 28px; border-radius: 7px; background: var(--surface-2); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .ob-ic svg { width: 15px; height: 15px; }
@@ -554,7 +555,7 @@
 
 <!-- Rule / custom rule drawer -->
 <div class="ob-overlay-bg" id="obOverlayBg"></div>
-<div class="ob-drawer" id="obDrawer">
+<div class="ob-drawer" id="obDrawer" role="dialog" aria-modal="true" aria-labelledby="obDrawerTitle" aria-hidden="true" tabindex="-1" inert>
   <div class="ob-drawer-head">
     <div>
       <div class="eyebrow" id="obDrawerEyebrow"><span class="dot"></span><span></span></div>
@@ -595,13 +596,14 @@ import {
   getScenarios, getEmployees, runScenario,
   startSetup, sendSetupMessage
 } from '/static/api.js?v=2';
+import { redirectAfterUnauthorized } from '/static/auth-session.js?v=1';
 
 // ── i18n ─────────────────────────────────────────────────────────────────────
 
 const T = {
   en: {
     'nav.title':'WebCook Gateway setup','nav.exit':'Exit setup',
-    'btn.back':'Back','btn.continue':'Continue','btn.finish':'Go to dashboard','btn.skip':'Skip for now',
+    'btn.back':'Back','btn.continue':'Continue','btn.finish':'Go to dashboard','btn.skip':'Skip for now','btn.retry':'Retry',
     'step.account':'Account','step.usecases':'Use Cases','step.install':'Install','step.security':'Security',
     'step.policies':'Policies','step.provider':'Provider','step.review':'Review',
     'hint.account':'Organization accounts get SSO group sync, per-team policies, and centralized billing. Personal accounts are great for evaluating the product.',
@@ -836,7 +838,7 @@ const T = {
   },
   ru: {
     'nav.title':'Настройка WebCook Gateway','nav.exit':'Выйти',
-    'btn.back':'Назад','btn.continue':'Продолжить','btn.finish':'Открыть панель','btn.skip':'Пропустить',
+    'btn.back':'Назад','btn.continue':'Продолжить','btn.finish':'Открыть панель','btn.skip':'Пропустить','btn.retry':'Повторить',
     'step.account':'Аккаунт','step.usecases':'Сценарии','step.install':'Установка','step.security':'Безопасность',
     'step.policies':'Политики','step.provider':'Провайдер','step.review':'Обзор',
     'hint.account':'Аккаунт организации включает синхронизацию групп SSO, командные политики и централизованную оплату. Персональный аккаунт подходит для оценки продукта.',
@@ -1081,17 +1083,80 @@ const isDemo = false; // demo mode removed — use /demo for demo experience
 if (!isDemo) {
   const authToken = localStorage.getItem('wcf-auth-token');
   if (!authToken) {
-    location.href = '/login';
+    const returnTo = location.pathname + location.search + location.hash;
+    location.replace('/login?return_to=' + encodeURIComponent(returnTo));
     throw new Error('not authenticated');
   }
 }
 
+let onboardingOrgStatusPromise = null;
+
+function onboardingHTTPError(message, status = 0) {
+  return Object.assign(new Error(message), { status });
+}
+
+async function getOnboardingOrgStatus() {
+  if (onboardingOrgStatusPromise) return onboardingOrgStatusPromise;
+
+  onboardingOrgStatusPromise = (async () => {
+    const token = localStorage.getItem('wcf-auth-token') || '';
+    const email = (localStorage.getItem('wcf-auth-email') || '').trim().toLowerCase();
+    if (!token || !email) throw onboardingHTTPError('Onboarding session is incomplete');
+
+    const response = await fetch('/api/org/lookup?email=' + encodeURIComponent(email), {
+      headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+      cache: 'no-store',
+    });
+    if (response.status === 401) {
+      redirectAfterUnauthorized();
+      throw onboardingHTTPError('Onboarding session is no longer authorized', 401);
+    }
+    if (!response.ok) {
+      throw onboardingHTTPError('Organization lookup returned HTTP ' + response.status, response.status);
+    }
+
+    const data = await response.json().catch(() => null);
+    if (data?.found === false) return { provisioned: false, tenantId: '' };
+    const tenantId = String(data?.tenant_id || '').trim();
+    if (data?.found === true && /^[a-z0-9](?:[a-z0-9-]{0,62})$/.test(tenantId)) {
+      return { provisioned: true, tenantId };
+    }
+    throw onboardingHTTPError('Organization lookup returned an incomplete response');
+  })();
+
+  return onboardingOrgStatusPromise;
+}
+
+async function loadOnboardingAdminResource(path, loadProvisionedResource) {
+  const orgStatus = await getOnboardingOrgStatus();
+  if (orgStatus.provisioned) return loadProvisionedResource();
+
+  const token = localStorage.getItem('wcf-auth-token') || '';
+  const response = await fetch(path, {
+    headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+    cache: 'no-store',
+  });
+  // A verified Firebase user has no control-plane principal until provisioning
+  // creates the organization. These reads are optional onboarding enrichment.
+  if (response.status === 401) return null;
+  if (!response.ok) {
+    throw onboardingHTTPError('Onboarding resource returned HTTP ' + response.status, response.status);
+  }
+  return response.json();
+}
 
 function t(k, vars={}) {
   let s = (T[lang]||T.en)[k] || (T.en[k]) || k;
   for (const [k2,v] of Object.entries(vars)) s = s.replace(`{${k2}}`, v);
   return s;
 }
+
+window.activateChoice = event => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    event.currentTarget.click();
+  }
+};
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
@@ -1243,13 +1308,17 @@ function saveProvisionedTenantState(data, connectedSSOProvider) {
   const tenantId = normalizeProvisionTenantId(data?.tenant_id);
   const tenantUrl = String(data?.tenant_url || '').trim();
   const appId = String(data?.app_id || '').trim();
+  const ownerEmail = String(data?.email || localStorage.getItem('wcf-auth-email') || '').trim().toLowerCase();
   if (!tenantUrl || !appId) {
     throw new Error('Provisioning response did not include tenant enrollment credentials');
+  }
+  if (!ownerEmail) {
+    throw new Error('Provisioning response could not be linked to the signed-in account');
   }
 
   const localProgress = { completion_scope: 'local_setup_progress', evidence: false };
   const onboardingTasks = [
-    { id: 'share-creds', done: false, tenantUrl, appId, ...localProgress },
+    { id: 'share-creds', done: false, ...localProgress },
     { id: 'connect-user', done: false, ...localProgress },
     { id: 'configure-sso', done: connectedSSOProvider !== 'none', ...localProgress },
   ];
@@ -1258,6 +1327,7 @@ function saveProvisionedTenantState(data, connectedSSOProvider) {
   localStorage.setItem(provisionStorageKey('wcf-onboarding', tenantId), JSON.stringify(onboardingTasks));
   localStorage.setItem(provisionStorageKey('wcf-ob-tenant-url', tenantId), tenantUrl);
   localStorage.setItem(provisionStorageKey('wcf-ob-app-id', tenantId), appId);
+  localStorage.setItem(provisionStorageKey('wcf-ob-owner', tenantId), ownerEmail);
 
   // Global legacy credential/checklist keys cannot be attributed safely to a tenant.
   for (const key of legacyProvisionStorageKeys) localStorage.removeItem(key);
@@ -1302,7 +1372,11 @@ async function provisionOrg(tenantSlug) {
       headers,
       body: JSON.stringify(provPayload),
     });
-    const data = await res.json();
+    if (res.status === 401) {
+      redirectAfterUnauthorized();
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
       throw new Error(data.error || 'Unknown error');
     }
@@ -1329,7 +1403,7 @@ async function provisionOrg(tenantSlug) {
     </div>`;
     document.getElementById('obBack').style.display = '';
     document.getElementById('obNext').style.display = '';
-    document.getElementById('obNext').textContent = t('btn.retry') || 'Retry';
+    document.getElementById('obNext').textContent = t('btn.retry');
   }
 }
 
@@ -1663,21 +1737,21 @@ function renderAccount() {
 
     <div style="margin-bottom:20px;">
       <div class="ob-label">${t('s1.lang')}</div>
-      <div class="ob-lang-pills">
-        <button class="ob-lang-pill ${lang==='en'?'on':''}" onclick="setLang('en')">🌐 English</button>
-        <button class="ob-lang-pill ${lang==='ru'?'on':''}" onclick="setLang('ru')">🇷🇺 Русский</button>
+      <div class="ob-lang-pills" role="group" aria-label="${t('s1.lang')}">
+        <button type="button" class="ob-lang-pill ${lang==='en'?'on':''}" onclick="setLang('en')">🌐 English</button>
+        <button type="button" class="ob-lang-pill ${lang==='ru'?'on':''}" onclick="setLang('ru')">🇷🇺 Русский</button>
       </div>
     </div>
 
-    <div class="ob-grid-2" style="margin-bottom:20px;">
-      <div class="ob-choice ${state.accountType==='single'?'sel':''}" onclick="setAccountType('single')">
+    <div class="ob-grid-2" style="margin-bottom:20px;" role="radiogroup" aria-label="${t('s1.title')}">
+      <div class="ob-choice ${state.accountType==='single'?'sel':''}" role="radio" tabindex="0" aria-checked="${state.accountType==='single'}" onclick="setAccountType('single')" onkeydown="activateChoice(event)">
         <div class="ob-choice-head">
           <span class="ob-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg></span>
           <span class="ob-choice-title">${t('s1.single.title')}</span>
         </div>
         <div class="ob-choice-desc">${t('s1.single.desc')}</div>
       </div>
-      <div class="ob-choice ${state.accountType==='org'?'sel':''}" onclick="setAccountType('org')">
+      <div class="ob-choice ${state.accountType==='org'?'sel':''}" role="radio" tabindex="0" aria-checked="${state.accountType==='org'}" onclick="setAccountType('org')" onkeydown="activateChoice(event)">
         <div class="ob-choice-head">
           <span class="ob-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/><line x1="12" y1="13" x2="12" y2="16"/></svg></span>
           <span class="ob-choice-title">${t('s1.org.title')}</span>
@@ -1689,22 +1763,22 @@ function renderAccount() {
     <div id="orgFields" style="display:${state.accountType==='org'?'block':'none'}">
       <div class="ob-grid-2">
         <div class="ob-field">
-          <label class="ob-label">${t('s1.orgname')}${!isDemo ? '<span class="req">*</span>' : ''}</label>
+          <label class="ob-label" for="orgName">${t('s1.orgname')}${!isDemo ? '<span class="req">*</span>' : ''}</label>
           <input type="text" id="orgName" placeholder="${t('s1.orgname.ph')}" value="${escHtml(state.orgName)}">
         </div>
         <div class="ob-field">
-          <label class="ob-label">${t('s1.email')}${!isDemo ? '<span class="req">*</span>' : ''}</label>
+          <label class="ob-label" for="orgEmail">${t('s1.email')}${!isDemo ? '<span class="req">*</span>' : ''}</label>
           <input type="email" id="orgEmail" placeholder="${t('s1.email.ph')}" value="${escHtml(state.email)}">
         </div>
         <div class="ob-field">
-          <label class="ob-label">${t('s1.industry')}</label>
+          <label class="ob-label" for="orgIndustry">${t('s1.industry')}</label>
           <select id="orgIndustry">
             <option value="">—</option>
             ${['tech','fin','health','legal','retail','gov','edu','other'].map(v=>`<option value="${v}" ${state.industry===v?'selected':''}>${t('ind.'+v)}</option>`).join('')}
           </select>
         </div>
         <div class="ob-field">
-          <label class="ob-label">${t('s1.size')}</label>
+          <label class="ob-label" for="orgSize">${t('s1.size')}</label>
           <select id="orgSize">
             <option value="">—</option>
             ${[1,2,3,4,5].map(v=>`<option value="${v}" ${state.size==v?'selected':''}>${t('size.'+v)}</option>`).join('')}
@@ -1718,7 +1792,7 @@ function renderAccount() {
             {id:'okta',color:'#007dc1',available:false},{id:'entra',color:'#0078d4',available:true},
             {id:'google',color:'#ea4335',available:false},{id:'generic',color:'#5F5E5A',available:false}
           ].map(p => `
-            <div class="ob-sso-btn ${state.ssoProvider===p.id?'sel':''} ${p.available?'':'disabled'}" data-sso="${p.id}" aria-disabled="${p.available?'false':'true'}" title="${p.available?'':t('s1.sso.unavailable')}">
+            <div class="ob-sso-btn ${state.ssoProvider===p.id?'sel':''} ${p.available?'':'disabled'}" data-sso="${p.id}" role="button" tabindex="${p.available?'0':'-1'}" aria-disabled="${p.available?'false':'true'}" title="${p.available?'':t('s1.sso.unavailable')}" onkeydown="activateChoice(event)">
               <span class="ob-sso-dot" style="background:${p.color}"></span>${t('s1.sso.'+p.id)}${p.available?'':` <span style="margin-left:auto;font-size:10px;color:var(--text-3);">${t('s1.sso.soon')}</span>`}
             </div>
           `).join('')}
@@ -1760,7 +1834,7 @@ function renderAccount() {
 
     <div id="singleFields" style="display:${state.accountType==='single'?'block':'none'}">
       <div class="ob-field" style="max-width:340px;">
-        <label class="ob-label">${t('s1.email')}${!isDemo ? '<span class="req">*</span>' : ''}</label>
+        <label class="ob-label" for="singleEmail">${t('s1.email')}${!isDemo ? '<span class="req">*</span>' : ''}</label>
         <input type="email" id="singleEmail" placeholder="${t('s1.email.ph')}" value="${escHtml(state.email)}">
       </div>
     </div>
@@ -1856,12 +1930,12 @@ function renderUseCases() {
     <h2 class="ob-title">${t('uc.title')}</h2>
     <p class="ob-sub">${t('uc.sub')}</p>
 
-    <div class="ob-uc-grid">
+    <div class="ob-uc-grid" role="group" aria-label="${t('uc.title')}">
       ${cases.map(c => {
         const k = keyMap[c.id];
         const sel = state.useCases.includes(c.id);
         return `
-        <div class="ob-uc-card ${sel?'sel':''}" onclick="toggleUseCase('${c.id}')">
+        <div class="ob-uc-card ${sel?'sel':''}" role="checkbox" tabindex="0" aria-checked="${sel}" onclick="toggleUseCase('${c.id}')" onkeydown="activateChoice(event)">
           <div class="ob-uc-check">${sel?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>':''}</div>
           <div class="ob-uc-ic ${c.color}">${c.icon}</div>
           <h3 class="ob-uc-title">${t('uc.'+k+'.title')}</h3>
@@ -2257,13 +2331,62 @@ window.checkGateway = async () => {
 
 // ── Drawer ─────────────────────────────────────────────────────────────────────
 
+let drawerReturnFocus = null;
+
+function drawerFocusable() {
+  return [...document.querySelectorAll('#obDrawer button:not(:disabled), #obDrawer input:not(:disabled), #obDrawer select:not(:disabled), #obDrawer textarea:not(:disabled), #obDrawer [href], #obDrawer [tabindex]:not([tabindex="-1"])')]
+    .filter(element => element.getClientRects().length > 0);
+}
+
+function openDrawer() {
+  drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  document.querySelector('.ob-wrap').inert = true;
+  document.getElementById('obOverlayBg').classList.add('open');
+  const drawer = document.getElementById('obDrawer');
+  drawer.inert = false;
+  drawer.classList.add('open');
+  drawer.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => (drawerFocusable()[0] || drawer).focus());
+}
+
 function closeDrawer() {
-  document.getElementById('obDrawer').classList.remove('open');
+  const drawer = document.getElementById('obDrawer');
+  if (!drawer.classList.contains('open')) return;
+  drawer.classList.remove('open');
+  drawer.setAttribute('aria-hidden', 'true');
+  drawer.inert = true;
   document.getElementById('obOverlayBg').classList.remove('open');
+  document.querySelector('.ob-wrap').inert = false;
+  if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();
+  drawerReturnFocus = null;
 }
 window.closeDrawer = closeDrawer;
 document.getElementById('obOverlayBg').onclick = closeDrawer;
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+document.addEventListener('keydown', event => {
+  const drawer = document.getElementById('obDrawer');
+  if (!drawer.classList.contains('open')) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeDrawer();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const focusable = drawerFocusable();
+  if (!focusable.length) {
+    event.preventDefault();
+    drawer.focus();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
 
 // ── Rule detail data ─────────────────────────────────────────────────────────
 
@@ -2353,8 +2476,7 @@ function openRuleDetail(id) {
     <button class="ob-btn" onclick="closeDrawer()">${t('s3.drawer.close')}</button>
     <button class="ob-btn primary" onclick="toggleRuleFromDrawer('${id}')">${isEnabled ? t('s3.drawer.disable') : t('s3.drawer.enable')}</button>
   `;
-  document.getElementById('obDrawer').classList.add('open');
-  document.getElementById('obOverlayBg').classList.add('open');
+  openDrawer();
 
   const testInput = document.getElementById('obTestInput');
   const testRes = document.getElementById('obTestRes');
@@ -2435,8 +2557,7 @@ function openCustomRuleEditor(idx) {
     <button class="ob-btn" onclick="closeDrawer()">${t('s3.custom.cancel')}</button>
     <button class="ob-btn primary" onclick="saveCustomRule()">${saveLbl}</button>
   `;
-  document.getElementById('obDrawer').classList.add('open');
-  document.getElementById('obOverlayBg').classList.add('open');
+  openDrawer();
 
   const draft = { name: cur.name||'', desc: cur.desc||'', method: method, pattern: cur.pattern||'', action: cur.action||'monitor', severity: cur.severity||'med' };
   window._crDraft = draft;
@@ -2529,8 +2650,8 @@ async function renderSecurity() {
   // Background-load from API to get latest catalog
   try {
     const [catalog, roles] = await Promise.all([
-      getAdminCatalog().catch(()=>null),
-      getAdminRoles().catch(()=>null),
+      loadOnboardingAdminResource('/api/admin/catalog', getAdminCatalog).catch(()=>null),
+      loadOnboardingAdminResource('/api/admin/roles', getAdminRoles).catch(()=>null),
     ]);
     if (Array.isArray(catalog) && catalog.length > 0) {
       const existingRules = state.rules;
@@ -2574,9 +2695,9 @@ function renderSecurityBody() {
     <div class="ob-section">
       <div class="ob-section-title">${t('enf.title')}</div>
       <p style="font-size:12px;color:var(--text-2);margin:0 0 10px;">${t('enf.sub')}</p>
-      <div class="ob-enf-grid">
+      <div class="ob-enf-grid" role="radiogroup" aria-label="${t('enf.title')}">
         ${['monitor','blocklist'].map(m => `
-          <div class="ob-enf-card ${state.enforcementMode===m?'sel':''}" onclick="setEnforcementMode('${m}')">
+          <div class="ob-enf-card ${state.enforcementMode===m?'sel':''}" role="radio" tabindex="0" aria-checked="${state.enforcementMode===m}" onclick="setEnforcementMode('${m}')" onkeydown="activateChoice(event)">
             <div class="ob-enf-radio ${state.enforcementMode===m?'on':''}"></div>
             <div class="ob-enf-name">${t('enf.'+m)}</div>
             <div class="ob-enf-desc">${t('enf.'+m+'.desc')}</div>
@@ -2667,7 +2788,7 @@ async function renderPolicies() {
   renderPoliciesBody();
   // Background-refresh roles
   try {
-    const roles = await getAdminRoles();
+    const roles = await loadOnboardingAdminResource('/api/admin/roles', getAdminRoles);
     if (Array.isArray(roles)) state.roles = roles;
     else if (roles && typeof roles === 'object') state.roles = Object.values(roles);
   } catch(_) {}
@@ -2834,7 +2955,7 @@ window.viewDefaultPolicy = () => {
   headEl.innerHTML = `
     <div>
       <div class="eyebrow"><span class="dot"></span>${t('pol.tag.default')}</div>
-      <h3>${t('pol.default.t')}</h3>
+      <h3 id="obDrawerTitle">${t('pol.default.t')}</h3>
     </div>
     <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
   `;
@@ -2856,8 +2977,7 @@ window.viewDefaultPolicy = () => {
   document.getElementById('obDrawerFoot').innerHTML = `
     <button class="ob-btn" onclick="closeDrawer()">${t('s3.drawer.close')}</button>
   `;
-  document.getElementById('obOverlayBg').classList.add('open');
-  document.getElementById('obDrawer').classList.add('open');
+  openDrawer();
 };
 
 // Add a recommended policy
@@ -2900,14 +3020,13 @@ window.openPolicyAIDrawer = () => {
   headEl.innerHTML = `
     <div>
       <div class="eyebrow">${t('pol.ai.eyebrow')}</div>
-      <h3>${t('pol.ai.title')}</h3>
+      <h3 id="obDrawerTitle">${t('pol.ai.title')}</h3>
     </div>
     <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
   `;
   renderAIDrawerBody();
   document.getElementById('obDrawerFoot').innerHTML = '';
-  document.getElementById('obOverlayBg').classList.add('open');
-  document.getElementById('obDrawer').classList.add('open');
+  openDrawer();
 };
 
 function renderAIDrawerBody() {
@@ -3020,7 +3139,7 @@ window.openPolicyManualEditor = (idx) => {
   headEl.innerHTML = `
     <div>
       <div class="eyebrow">${isEdit ? t('pol.man.edit_eyebrow') : t('pol.man.new_eyebrow')}</div>
-      <h3>${isEdit ? escHtml(cur.name) : t('pol.man.new_title')}</h3>
+      <h3 id="obDrawerTitle">${isEdit ? escHtml(cur.name) : t('pol.man.new_title')}</h3>
     </div>
     <button class="ob-drawer-close" onclick="closeDrawer()" aria-label="Close">×</button>
   `;
@@ -3072,8 +3191,7 @@ window.openPolicyManualEditor = (idx) => {
   // Store draft reference for save
   window._pmDraft = draft;
 
-  document.getElementById('obOverlayBg').classList.add('open');
-  document.getElementById('obDrawer').classList.add('open');
+  openDrawer();
 };
 
 window.saveManualPolicy = () => {

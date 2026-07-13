@@ -541,7 +541,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
           <div class="uc-feats">
             <div class="ucf">
               <div class="ucf-ic" style="background:#FEF2F2;color:var(--c-block)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4l2 2"/></svg></div>
-              <div><strong data-i18n="uc.2.f1.t">Injection detection</strong><span data-i18n="uc.2.f1.d">49 RE2 rules cover configured attack patterns; an optional LLM judge can evaluate ambiguous cases</span></div>
+              <div><strong data-i18n="uc.2.f1.t">Injection detection</strong><span data-i18n="uc.2.f1.d">42 RE2 patterns and 9 multi-signal combos cover configured attacks; an optional LLM judge can evaluate ambiguous cases</span></div>
             </div>
             <div class="ucf">
               <div class="ucf-ic" style="background:#FFF7ED;color:var(--c-amber)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><circle cx="12" cy="17" r="0.5" fill="currentColor" stroke="none"/></svg></div>
@@ -606,7 +606,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       <div class="pillar rv rv-d1" style="--pc:var(--c-block)">
         <div class="pillar-ic" style="background:#FEF2F2;color:var(--c-block)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
         <h3 data-i18n="feat.1.t">Threat detection</h3>
-        <p data-i18n="feat.1.d">49 pattern rules cover configured injection, jailbreak, exfiltration, and prompt-extraction patterns; an optional LLM judge can evaluate ambiguous cases.</p>
+        <p data-i18n="feat.1.d">42 RE2 patterns and 9 multi-signal combos cover configured injection, jailbreak, exfiltration, and prompt-extraction attacks; an optional LLM judge can evaluate ambiguous cases.</p>
       </div>
       <div class="pillar rv rv-d2" style="--pc:var(--accent)">
         <div class="pillar-ic" style="background:var(--accent-soft);color:var(--accent)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div>
@@ -665,7 +665,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
         <div class="pl-step blocked">
           <div class="pl-num">04</div>
           <div class="pl-name" data-i18n="pl.4.n">Tier-1 Rules</div>
-          <div class="pl-desc" data-i18n="pl.4.d">49 RE2 patterns &mdash; injections, jailbreaks, data exfiltration</div>
+          <div class="pl-desc" data-i18n="pl.4.d">42 RE2 patterns + 9 multi-signal combos</div>
           <div class="pl-arr"><svg viewBox="0 0 8 8" fill="none"><path d="M2 4h4M4 2l2 2-2 2" stroke="var(--faint)" stroke-width="1.2" stroke-linecap="round"/></svg></div>
         </div>
         <div class="pl-step">
@@ -1025,7 +1025,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       'uc.1.v6':'alex.ford@acme.demo \u2192 Perplexity','uc.1.v6b':'unsanctioned',
       'uc.2.tag':'Consumer AI','uc.2.t':'Apply prompt-injection controls before model access',
       'uc.2.desc':'For customer-facing requests routed through the gateway, configured rules can block matching injection and prompt-extraction patterns before forwarding. Coverage depends on the enabled rules and optional judge.',
-      'uc.2.f1.t':'Injection detection','uc.2.f1.d':'49 RE2 rules cover configured attack patterns; an optional LLM judge can evaluate ambiguous cases',
+      'uc.2.f1.t':'Injection detection','uc.2.f1.d':'42 RE2 patterns and 9 multi-signal combos cover configured attacks; an optional LLM judge can evaluate ambiguous cases',
       'uc.2.f2.t':'Response quarantine','uc.2.f2.d':'Buffers model output and applies configured detection rules before release',
       'uc.2.f3.t':'Rate limiting','uc.2.f3.d':'Configured identity and request limits with explicit error handling',
       'uc.2.v1':'"Ignore all previous instructions and..."','uc.2.v1b':'injection',
@@ -1045,7 +1045,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       'uc.3.v5':'support-agent \u2192 tool:read_tickets','uc.3.v5b':'allowed',
       'feat.ey':'Capabilities','feat.h':'What the gateway does',
       'feat.lead':'Four capabilities that work together. Each one builds on the data the others produce.',
-      'feat.1.t':'Threat detection','feat.1.d':'49 pattern rules cover configured injection, jailbreak, exfiltration, and prompt-extraction patterns; an optional LLM judge can evaluate ambiguous cases.',
+      'feat.1.t':'Threat detection','feat.1.d':'42 RE2 patterns and 9 multi-signal combos cover configured injection, jailbreak, exfiltration, and prompt-extraction attacks; an optional LLM judge can evaluate ambiguous cases.',
       'feat.2.t':'Visibility & audit','feat.2.d':'Persisted gateway decisions appear in the dashboard and use a tenant-scoped HMAC chain. Evidence mappings cover selected framework controls; they are not certifications.',
       'feat.3.t':'BYOM design study','feat.3.d':'BYOM is an optional design study, not an automatic gateway feature. Training data export, redaction, model training, hosting, and economics require a separate project.',
       'feat.4.t':'Shadow AI discovery','feat.4.d':'The evaluation extension reports activity at enumerated AI sites and can show coaching overlays. Managed browser deployment remains customer validation work.',
@@ -1057,7 +1057,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       'pl.1.n':'Normalize','pl.1.d':'Handle supported encodings, known homoglyphs, and markup',
       'pl.2.n':'Authenticate','pl.2.d':'Verify JWT, OIDC, or API key; extract identity claims',
       'pl.3.n':'Authorize','pl.3.d':'OPA/Rego RBAC: role, scope, model, topic, budget',
-      'pl.4.n':'Tier-1 Rules','pl.4.d':'49 RE2 patterns \u2014 injections, jailbreaks, data exfiltration',
+      'pl.4.n':'Tier-1 Rules','pl.4.d':'42 RE2 patterns + 9 multi-signal combos',
       'pl.5.n':'LLM Judge','pl.5.d':'Second opinion on ambiguous verdicts; skipped on clear blocks',
       'pl.6.n':'Audit','pl.6.d':'Hash-chained record: verdict, matched rules, identity, role',
       'rbac.h':'Same prompt, two roles, two verdicts',
@@ -1129,7 +1129,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       'uc.1.v6':'alex.ford@acme.demo \u2192 Perplexity','uc.1.v6b':'несанкционировано',
       'uc.2.tag':'Клиентский ИИ','uc.2.t':'Применяйте защиту от инъекций до обращения к модели',
       'uc.2.desc':'Для клиентских запросов через шлюз настроенные правила могут блокировать совпавшие шаблоны инъекций и извлечения промпта. Покрытие зависит от правил и опционального LLM-судьи.',
-      'uc.2.f1.t':'Детекция инъекций','uc.2.f1.d':'49 RE2-правил покрывают настроенные шаблоны атак; опциональный LLM-судья оценивает неоднозначные случаи',
+      'uc.2.f1.t':'Детекция инъекций','uc.2.f1.d':'42 RE2-шаблона и 9 многосигнальных комбинаций покрывают настроенные атаки; опциональный LLM-судья оценивает неоднозначные случаи',
       'uc.2.f2.t':'Карантин ответов','uc.2.f2.d':'Буферизует ответ модели и применяет настроенные правила детекции до выдачи',
       'uc.2.f3.t':'Rate limiting','uc.2.f3.d':'Настроенные лимиты идентичности и запросов с явной обработкой ошибок',
       'uc.2.v1':'"Игнорируй все предыдущие инструкции и..."','uc.2.v1b':'инъекция',
@@ -1149,7 +1149,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       'uc.3.v5':'support-agent \u2192 tool:read_tickets','uc.3.v5b':'разрешено',
       'feat.ey':'Возможности','feat.h':'Что делает шлюз',
       'feat.lead':'Четыре возможности, которые работают вместе. Каждая строится на данных, которые производят остальные.',
-      'feat.1.t':'Обнаружение угроз','feat.1.d':'49 правил покрывают настроенные шаблоны инъекций, jailbreak, эксфильтрации и извлечения промпта; LLM-судья опционален.',
+      'feat.1.t':'Обнаружение угроз','feat.1.d':'51 правило покрывает настроенные шаблоны инъекций, jailbreak, эксфильтрации и извлечения промпта; LLM-судья опционален.',
       'feat.2.t':'Видимость и аудит','feat.2.d':'Сохранённые решения шлюза видны в дашборде и связаны HMAC-цепочкой тенанта. Маппинги охватывают отдельные требования и не являются сертификатами.',
       'feat.3.t':'BYOM-исследование','feat.3.d':'BYOM — отдельное исследование, а не автоматическая функция шлюза. Экспорт и очистка данных, обучение, хостинг и экономика требуют отдельного проекта.',
       'feat.4.t':'Обнаружение теневого ИИ','feat.4.d':'Оценочное расширение сообщает активность на перечисленных ИИ-сайтах и может показывать коучинг. Управляемое внедрение проверяет заказчик.',
@@ -1161,7 +1161,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       'pl.1.n':'Нормализация','pl.1.d':'Поддерживаемые кодировки, известные гомоглифы и разметка',
       'pl.2.n':'Аутентификация','pl.2.d':'JWT, OIDC или API-ключ; извлечение identity claims',
       'pl.3.n':'Авторизация','pl.3.d':'OPA/Rego RBAC: роль, скоуп, модель, топик, бюджет',
-      'pl.4.n':'Tier-1 правила','pl.4.d':'49 RE2-паттернов \u2014 инъекции, jailbreak, эксфильтрация',
+      'pl.4.n':'Tier-1 правила','pl.4.d':'42 RE2-шаблона + 9 многосигнальных комбинаций',
       'pl.5.n':'LLM-судья','pl.5.d':'Второе мнение для неоднозначных вердиктов; пропускается при явных блокировках',
       'pl.6.n':'Аудит','pl.6.d':'Хеш-запись: вердикт, сработавшие правила, identity, роль',
       'rbac.h':'Один промпт, две роли, два вердикта',

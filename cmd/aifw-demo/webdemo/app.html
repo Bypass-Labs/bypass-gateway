@@ -108,6 +108,18 @@
   .content{padding:20px 24px 60px;width:100%;min-width:0;flex:1;}
   .content>*{min-width:0;}
 
+  /* Bounded collection controls */
+  .collection-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
+  .collection-search{position:relative;flex:1;min-width:220px;max-width:380px;}
+  .collection-search svg{width:14px;height:14px;position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none;}
+  .collection-search input{width:100%;height:36px;padding:0 12px 0 32px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;font-size:12px;outline:none;}
+  .collection-search input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(99,102,241,.12);}
+  .collection-meta{margin-left:auto;color:var(--text-3);font-size:12px;}
+  .collection-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:14px;}
+  .collection-page{min-width:90px;text-align:center;color:var(--text-3);font-size:12px;}
+  .collection-empty{grid-column:1/-1;padding:32px 20px;text-align:center;color:var(--text-3);font-size:13px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-md);}
+  [data-collection-item][hidden],.collection-empty[hidden]{display:none!important;}
+
   /* Tables */
   .table-wrap{overflow-x:auto;border:.5px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);margin-bottom:16px;}
   .tbl{width:100%;border-collapse:collapse;font-size:13px;}
@@ -561,6 +573,15 @@
     .dst-hero{grid-template-columns:1fr;}
   }
 
+  /* Tablet topbar: keep all visible controls inside a single stable row. */
+  @media (min-width:601px) and (max-width:900px){
+    .topbar{height:60px;padding:0 12px;gap:8px;}
+    .topbar .search,.topbar .lang-switch,.topbar>.btn,#crumbsMeta{display:none;}
+    .crumbs{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .mob-menu-btn,.topbar-btn,.user-menu-wrap>.avatar{width:40px;height:40px;}
+    .notifs{right:12px;width:min(340px,calc(100vw - 24px));}
+  }
+
   /* 600px: tighter layout, stacked panels */
   @media (max-width:600px){
     .topbar{height:60px;padding:0 12px;gap:6px;}
@@ -610,6 +631,9 @@
     .role-edit-grid{grid-template-columns:1fr;}
     .role-create-row{align-items:stretch;flex-direction:column;}
     .role-create-row .btn{align-self:flex-start;}
+    .collection-search{min-width:100%;max-width:none;}
+    .collection-meta{margin-left:0;width:100%;}
+    .collection-pager{justify-content:space-between;}
     .tenant-ready-banner{padding:12px;align-items:flex-start;flex-wrap:wrap;}
     .tenant-ready-banner .btn{margin-left:30px;}
     .act-ev{padding:12px;}
@@ -772,14 +796,14 @@
       <button class="mob-menu-btn" id="mobileMenuButton" onclick="toggleMobileMenu()" aria-label="Open navigation" aria-controls="sideNav" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
-      <div class="crumbs"><strong id="crumbsTitle">Overview</strong><span id="crumbsMeta"> · <span id="crumbsSub">last 30 days</span></span></div>
+      <div class="crumbs"><strong id="crumbsTitle">Overview</strong><span id="crumbsMeta"> · <span id="crumbsSub" data-i18n="d.range.30d">last 30 days</span></span></div>
       <button type="button" class="search" style="cursor:pointer;" aria-label="Search events" onclick="nav('events');setTimeout(()=>{const s=document.getElementById('evSearch');if(s)s.focus();},200);">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <span data-i18n="d.search">Search events, users, rules…</span>
       </button>
-      <div class="lang-switch">
-        <button data-lang="en">EN</button>
-        <button data-lang="ru">RU</button>
+      <div class="lang-switch" role="group" aria-label="Dashboard language">
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+        <button type="button" data-lang="ru" aria-pressed="false">RU</button>
       </div>
       <button class="topbar-btn" id="themeToggle" onclick="toggleTheme()" title="Toggle dark/light mode">
         <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="display:none"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
@@ -975,7 +999,7 @@ import {
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
   aiSuggest, getOPAPolicy, getManagedRules, getEnforcementMode, setEnforcementMode, TENANT
 } from '/static/api.js?v=2';
-import { clearAuthCredentials, clearAuthSession, createProviderLogoutPath, getAuthSource, needsProviderSignOut } from '/static/auth-session.js?v=1';
+import { clearAuthSession, createProviderLogoutPath, getAuthSource, needsProviderSignOut, redirectAfterUnauthorized } from '/static/auth-session.js?v=1';
 
 const isRealOrg = TENANT !== 'meridian';
 const orgDisplayName = isRealOrg ? TENANT.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Meridian Bank';
@@ -985,7 +1009,57 @@ const TENANT_STORAGE_KEYS = Object.freeze({
   onboarding: `wcf-onboarding:${TENANT}`,
   tenantUrl: `wcf-ob-tenant-url:${TENANT}`,
   onboardingAppId: `wcf-ob-app-id:${TENANT}`,
+  owner: `wcf-ob-owner:${TENANT}`,
 });
+
+function tenantHandoffOwnedByCurrentUser() {
+  try {
+    const currentEmail = String(localStorage.getItem('wcf-auth-email') || '').trim().toLowerCase();
+    const ownerEmail = String(localStorage.getItem(TENANT_STORAGE_KEYS.owner) || '').trim().toLowerCase();
+    return Boolean(currentEmail && ownerEmail && currentEmail === ownerEmail);
+  } catch (_) { return false; }
+}
+
+function readTenantHandoffValue(key) {
+  if (!tenantHandoffOwnedByCurrentUser()) return '';
+  try { return localStorage.getItem(key) || ''; }
+  catch (_) { return ''; }
+}
+
+async function migrateTenantHandoffOwner() {
+  try {
+    if (tenantHandoffOwnedByCurrentUser() || localStorage.getItem(TENANT_STORAGE_KEYS.owner)) return false;
+    const handoffKeys = [
+      TENANT_STORAGE_KEYS.appId,
+      TENANT_STORAGE_KEYS.onboarding,
+      TENANT_STORAGE_KEYS.tenantUrl,
+      TENANT_STORAGE_KEYS.onboardingAppId,
+    ];
+    if (!handoffKeys.some(key => localStorage.getItem(key))) return false;
+    const email = String(localStorage.getItem('wcf-auth-email') || '').trim().toLowerCase();
+    const token = localStorage.getItem('wcf-auth-token') || '';
+    if (!email || !token) return false;
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    let response;
+    try {
+      response = await fetch('/api/org/lookup?email=' + encodeURIComponent(email), {
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (!response.ok) return false;
+    const data = await response.json().catch(() => null);
+    if (data?.found !== true || String(data.tenant_id || '').trim() !== TENANT) return false;
+    localStorage.setItem(TENANT_STORAGE_KEYS.owner, email);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 // ── i18n ───────────────────────────────────────────────────────────────────────
 
@@ -1024,6 +1098,16 @@ const i18n = {
     'd.search': 'Search events, users, rules…',
     'd.btn.newrule': 'New rule', 'd.btn.refresh': 'Refresh', 'd.btn.export': 'Export',
     'd.btn.clear': 'Clear filters', 'd.btn.manage_roles': 'Manage Roles',
+    'd.collection.previous': 'Previous', 'd.collection.next': 'Next',
+    'd.collection.page': 'Page {p} of {t}', 'd.collection.range': '{first}-{last} of {total}',
+    'd.collection.matches': '{first}-{last} of {total} matches',
+    'd.collection.evidence.label': 'Search interaction evidence', 'd.collection.evidence.placeholder': 'Search roles…',
+    'd.collection.roles.label': 'Search roles', 'd.collection.roles.placeholder': 'Search role or policy…',
+    'd.collection.employees.label': 'Search employees', 'd.collection.employees.placeholder': 'Search name, department, or role…',
+    'd.collection.policies.label': 'Search enforcement policies', 'd.collection.policies.placeholder': 'Search role, mode, model, or restriction…',
+    'd.collection.empty.roles': 'No roles match this search.',
+    'd.collection.empty.employees': 'No employees match this search.',
+    'd.collection.empty.policies': 'No policies match this search.',
     'd.kpi.req': 'AI requests', 'd.kpi.users': 'Active users', 'd.kpi.threats': 'Threats detected',
     'd.kpi.wb': 'Blocked', 'd.kpi.lat': 'Avg latency',
     'd.kpi.in_period': 'in selected period', 'd.kpi.connect_start': 'connect clients to start',
@@ -1311,6 +1395,16 @@ const i18n = {
     'd.search': 'Поиск событий, пользователей, правил…',
     'd.btn.newrule': 'Новое правило', 'd.btn.refresh': 'Обновить', 'd.btn.export': 'Экспорт',
     'd.btn.clear': 'Сбросить фильтры', 'd.btn.manage_roles': 'Управление ролями',
+    'd.collection.previous': 'Назад', 'd.collection.next': 'Далее',
+    'd.collection.page': 'Страница {p} из {t}', 'd.collection.range': '{first}-{last} из {total}',
+    'd.collection.matches': '{first}-{last} из {total} совпадений',
+    'd.collection.evidence.label': 'Поиск аудита взаимодействий', 'd.collection.evidence.placeholder': 'Поиск ролей…',
+    'd.collection.roles.label': 'Поиск ролей', 'd.collection.roles.placeholder': 'Поиск роли или политики…',
+    'd.collection.employees.label': 'Поиск сотрудников', 'd.collection.employees.placeholder': 'Поиск по имени, отделу или роли…',
+    'd.collection.policies.label': 'Поиск политик применения', 'd.collection.policies.placeholder': 'Поиск по роли, режиму, модели или ограничению…',
+    'd.collection.empty.roles': 'Нет ролей, соответствующих поиску.',
+    'd.collection.empty.employees': 'Нет сотрудников, соответствующих поиску.',
+    'd.collection.empty.policies': 'Нет политик, соответствующих поиску.',
     'd.kpi.req': 'Запросов к ИИ', 'd.kpi.users': 'Активных', 'd.kpi.threats': 'Угроз',
     'd.kpi.wb': 'Заблокировано', 'd.kpi.lat': 'Задержка',
     'd.kpi.in_period': 'за выбранный период', 'd.kpi.connect_start': 'подключите клиентов',
@@ -1598,7 +1692,9 @@ function applyI18n() {
     if (i18n[currentLang][k] !== undefined) el.innerHTML = i18n[currentLang][k];
   });
   document.querySelectorAll('.lang-switch button').forEach(b => {
-    b.classList.toggle('on', b.dataset.lang === currentLang);
+    const selected = b.dataset.lang === currentLang;
+    b.classList.toggle('on', selected);
+    b.setAttribute('aria-pressed', String(selected));
     b.onclick = () => setLang(b.dataset.lang);
   });
 }
@@ -1752,7 +1848,7 @@ window.setDashboardRange = range => {
   FROM = daysAgo(days);
   TO = new Date().toISOString();
   const sub = document.getElementById('crumbsSub');
-  if (sub) sub.textContent = range === '24h' ? 'last 24 hours' : `last ${days} days`;
+  if (sub) sub.textContent = dashboardRangeLabel();
   if (currentView === 'overview' || currentView === 'events') nav(currentView, { history:'none' });
 };
 
@@ -1823,6 +1919,76 @@ window.toggleDisclosure = (trigger, id) => {
   trigger?.setAttribute('aria-expanded', String(open));
 };
 
+const COLLECTION_STATES = Object.create(null);
+function collectionState(key) {
+  if (!COLLECTION_STATES[key]) COLLECTION_STATES[key] = { query:'', page:1 };
+  return COLLECTION_STATES[key];
+}
+function collectionToolbarMarkup(key, label, placeholder) {
+  const state = collectionState(key);
+  return `<div class="collection-toolbar">
+    <div class="collection-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="search" data-collection-key="${esc(key)}" aria-label="${esc(label)}" placeholder="${esc(placeholder)}" value="${esc(state.query)}" oninput="filterCollection(this.dataset.collectionKey,this.value)">
+    </div>
+    <span class="collection-meta" data-collection-meta="${esc(key)}" aria-live="polite"></span>
+  </div>`;
+}
+function collectionPagerMarkup(key) {
+  return `<div class="collection-pager" data-collection-pager="${esc(key)}">
+    <button type="button" class="btn" data-collection-key="${esc(key)}" data-collection-prev onclick="changeCollectionPage(this.dataset.collectionKey,-1)">${t('d.collection.previous')}</button>
+    <span class="collection-page" data-collection-page="${esc(key)}"></span>
+    <button type="button" class="btn" data-collection-key="${esc(key)}" data-collection-next onclick="changeCollectionPage(this.dataset.collectionKey,1)">${t('d.collection.next')}</button>
+  </div>`;
+}
+function applyCollectionState(key) {
+  const container = document.querySelector(`[data-collection="${key}"]`);
+  if (!container) return;
+  const state = collectionState(key);
+  const pageSize = Math.max(1, Number(container.dataset.pageSize) || 8);
+  const items = [...container.querySelectorAll(`[data-collection-item="${key}"]`)];
+  const query = state.query.trim().toLowerCase();
+  const matches = items.filter(item => !query || (item.dataset.collectionSearch || '').includes(query));
+  const pages = Math.max(1, Math.ceil(matches.length / pageSize));
+  state.page = Math.min(Math.max(1, state.page), pages);
+  const start = (state.page - 1) * pageSize;
+  const visible = new Set(matches.slice(start, start + pageSize));
+  items.forEach(item => { item.hidden = !visible.has(item); });
+  const empty = container.querySelector(`[data-collection-empty="${key}"]`);
+  if (empty) empty.hidden = matches.length !== 0;
+  const meta = document.querySelector(`[data-collection-meta="${key}"]`);
+  if (meta) {
+    const first = matches.length ? start + 1 : 0;
+    const last = Math.min(start + pageSize, matches.length);
+    meta.textContent = t(query ? 'd.collection.matches' : 'd.collection.range', { first, last, total:matches.length });
+  }
+  const pager = document.querySelector(`[data-collection-pager="${key}"]`);
+  if (pager) {
+    pager.hidden = pages <= 1;
+    const previous = pager.querySelector('[data-collection-prev]');
+    const next = pager.querySelector('[data-collection-next]');
+    if (previous) previous.disabled = state.page <= 1;
+    if (next) next.disabled = state.page >= pages;
+  }
+  const page = document.querySelector(`[data-collection-page="${key}"]`);
+  if (page) page.textContent = t('d.collection.page', { p:state.page, t:pages });
+}
+window.filterCollection = (key, value) => {
+  const state = collectionState(key);
+  state.query = String(value || '');
+  state.page = 1;
+  applyCollectionState(key);
+};
+window.changeCollectionPage = (key, delta) => {
+  const state = collectionState(key);
+  state.page = Math.max(1, state.page + Number(delta || 0));
+  applyCollectionState(key);
+  const pager = document.querySelector(`[data-collection-pager="${key}"]`);
+  const activated = pager?.querySelector(Number(delta) < 0 ? '[data-collection-prev]' : '[data-collection-next]');
+  if (activated?.disabled) pager?.querySelector(Number(delta) < 0 ? '[data-collection-next]' : '[data-collection-prev]')?.focus();
+  document.querySelector(`[data-collection="${key}"]`)?.scrollIntoView({behavior:'smooth',block:'start'});
+};
+
 function adminErrorText(error, fallback) {
   const detail = error instanceof Error ? error.message : String(error || '');
   return detail && detail !== '[object Object]' ? fallback + ': ' + detail : fallback;
@@ -1846,15 +2012,7 @@ function adminAuthHeaders(extra = {}) {
 async function adminFetch(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: adminAuthHeaders(opts.headers || {}) });
   if (res.status === 401) {
-    const source = getAuthSource();
-    const returnTo = location.pathname + location.search + location.hash;
-    let target = '/login?return_to=' + encodeURIComponent(returnTo);
-    if (needsProviderSignOut(source)) {
-      try { target = createProviderLogoutPath(sessionStorage, crypto, Date.now(), returnTo); }
-      catch (_) {}
-    }
-    clearAuthCredentials();
-    location.replace(target);
+    redirectAfterUnauthorized();
   }
   if (!res.ok) {
     let detail = '';
@@ -2103,8 +2261,8 @@ async function renderOverview() {
         <p>${isRealOrg ? t('d.ov.sub_real') : "WebCook Gateway has been screening Meridian Bank's AI traffic. Here's what we've seen."}</p>
       </div>
       <div class="page-tools">
-        ${isRealOrg ? `<div class="date-picker" aria-label="Dashboard date range">
-          ${['24h','7d','30d'].map(range=>`<button type="button" class="date-opt ${activeDashboardRange===range?'on':''}" data-range="${range}" onclick="setDashboardRange('${range}')">${range}</button>`).join('')}
+        ${isRealOrg ? `<div class="date-picker" role="group" aria-label="Dashboard date range">
+          ${['24h','7d','30d'].map(range=>`<button type="button" class="date-opt ${activeDashboardRange===range?'on':''}" data-range="${range}" aria-pressed="${activeDashboardRange===range}" onclick="setDashboardRange('${range}')">${range}</button>`).join('')}
         </div>` : ''}
         <button class="btn" onclick="copOpen()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>${t('d.assistant')}</button>
       </div>
@@ -2213,12 +2371,12 @@ async function renderOverview() {
     <div class="events-card">
       <div class="events-head">
         <div><h3 class="card-title">${t('d.ov.feed_title')}</h3><div class="card-sub">${t('d.ov.feed_sub')}</div></div>
-        <div class="events-filters">
-          <button type="button" class="efilter on" data-filter="all" onclick="filterEvents('all',this)">${t('d.ov.filter_all')}</button>
-          <button type="button" class="efilter" data-filter="wb" onclick="filterEvents('wb',this)">${isRealOrg ? t('d.ov.filter_blocked') : t('d.ov.filter_wb')}</button>
-          <button type="button" class="efilter" data-filter="secrets" onclick="filterEvents('secrets',this)">${t('d.ov.filter_secrets')}</button>
-          <button type="button" class="efilter" data-filter="pii" onclick="filterEvents('pii',this)">${t('d.ov.filter_pii')}</button>
-          <button type="button" class="efilter" data-filter="inject" onclick="filterEvents('inject',this)">${t('d.ov.filter_inject')}</button>
+        <div class="events-filters" role="group" aria-label="Recent event category">
+          <button type="button" class="efilter on" data-filter="all" aria-pressed="true" onclick="filterEvents('all',this)">${t('d.ov.filter_all')}</button>
+          <button type="button" class="efilter" data-filter="wb" aria-pressed="false" onclick="filterEvents('wb',this)">${isRealOrg ? t('d.ov.filter_blocked') : t('d.ov.filter_wb')}</button>
+          <button type="button" class="efilter" data-filter="secrets" aria-pressed="false" onclick="filterEvents('secrets',this)">${t('d.ov.filter_secrets')}</button>
+          <button type="button" class="efilter" data-filter="pii" aria-pressed="false" onclick="filterEvents('pii',this)">${t('d.ov.filter_pii')}</button>
+          <button type="button" class="efilter" data-filter="inject" aria-pressed="false" onclick="filterEvents('inject',this)">${t('d.ov.filter_inject')}</button>
         </div>
       </div>
       <div class="events-list" id="eventsList"></div>
@@ -2352,7 +2510,7 @@ async function renderUserListOverview(activityPromise = null, root = document) {
         el.innerHTML = topUsers.map(u => {
           const initials = u.name.split(/[\s@.]+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'?';
           return `<div class="user-row" role="button" tabindex="0" onkeydown="activateOnKeyboard(event)" onclick="nav('users')">
-            <span class="user-av" style="background:var(--info-bg);color:var(--info-fg);">${initials}</span>
+            <span class="user-av" style="background:var(--info-bg);color:var(--info-fg);">${esc(initials)}</span>
             <div><div class="user-name">${esc(u.name)}</div></div>
             <span style="font-size:11px;color:var(--text-3);font-family:var(--font-mono);">${u.requests} ${t('d.ov.requests')}</span>
           </div>`;
@@ -2368,10 +2526,10 @@ async function renderUserListOverview(activityPromise = null, root = document) {
   }
   if (!sampleUsers.length) { el.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;">${t('d.ov.users_empty')}</div>`; return; }
   el.innerHTML = sampleUsers.map(u => `
-    <div class="user-row" role="button" tabindex="0" onkeydown="activateOnKeyboard(event)" onclick="openUserDrawer('${esc(u.name)}')">
-      <span class="user-av" style="background:${u.bg};color:${u.fg};">${u.initials}</span>
-      <div><div class="user-name">${u.name}</div><div class="user-dept">${u.dept}</div></div>
-      <span class="risk-pill ${u.cls}">${u.risk}</span>
+    <div class="user-row" role="button" tabindex="0" data-user-name="${esc(u.name)}" onkeydown="activateOnKeyboard(event)" onclick="openUserDrawer(this.dataset.userName)">
+      <span class="user-av" style="background:${u.bg};color:${u.fg};">${esc(u.initials)}</span>
+      <div><div class="user-name">${esc(u.name)}</div><div class="user-dept">${esc(u.dept)}</div></div>
+      <span class="risk-pill ${u.cls}">${esc(u.risk)}</span>
       <span style="font-size:11px;color:var(--text-3);font-family:var(--font-mono);">${u.hits} hits</span>
     </div>`).join('');
 }
@@ -2380,8 +2538,11 @@ let eventFilter = 'all';
 let realEvents = [];
 window.filterEvents = (f, el) => {
   eventFilter = f;
-  document.querySelectorAll('.efilter').forEach(x => x.classList.remove('on'));
-  if (el) el.classList.add('on');
+  document.querySelectorAll('.efilter').forEach(x => {
+    const selected = x === el;
+    x.classList.toggle('on', selected);
+    x.setAttribute('aria-pressed', String(selected));
+  });
   renderSampleEvents(f);
 };
 
@@ -2831,7 +2992,7 @@ async function renderAppsView() {
           <td style="font-family:var(--font-mono);font-size:12px;color:var(--text-2);">${esc(mt.domain)}</td>
           <td>${catBadge(mt.category)}</td>
           <td style="font-size:11px;color:var(--text-3);">${mt.is_builtin?t('d.apps.builtin'):t('d.apps.custom')}</td>
-          <td>${mt.is_builtin?'':'<button class="btn" style="padding:2px 8px;font-size:11px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="removeTool(\''+mt.id+'\')">' + t('d.apps.remove') + '</button>'}</td>
+          <td>${mt.is_builtin?'':`<button type="button" class="btn" style="padding:2px 8px;font-size:11px;color:var(--danger-fg);border-color:var(--danger-fg);" data-tool-id="${esc(mt.id)}" onclick="removeTool(this.dataset.toolId)">${t('d.apps.remove')}</button>`}</td>
         </tr>`).join('') : `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-3);">${t('d.apps.tools_empty')}</td></tr>`}</tbody>
       </table></div>`}
     </div>`;
@@ -2931,14 +3092,14 @@ async function renderRulesView() {
       <div style="font-size:13px;font-weight:600;margin-bottom:12px;">${t('d.rp.enf')}</div>
       ${enfStateMarkup}
       <div style="display:flex;gap:12px;flex-wrap:wrap;" id="enfModeCards" role="radiogroup" aria-label="Enforcement mode">
-        <button type="button" class="enf-card ${enfMode==='monitor'?'sel':''}" data-mode="monitor" role="radio" aria-checked="${enfMode==='monitor'}" ${enfModeError?'disabled':''} onclick="switchEnfMode('monitor')">
+        <button type="button" class="enf-card ${enfMode==='monitor'?'sel':''}" data-mode="monitor" role="radio" aria-checked="${enfMode==='monitor'}" tabindex="${enfMode==='block'?'-1':'0'}" ${enfModeError?'disabled':''} onkeydown="handleEnforcementKey(event)" onclick="switchEnfMode('monitor')">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
             <span class="enf-radio ${enfMode==='monitor'?'on':''}"></span>
             <span style="font-size:14px;font-weight:500;">${t('d.rp.enf.monitor')}</span>
           </div>
           <p style="font-size:12px;color:var(--text-2);margin:0;line-height:1.4;">${t('d.rp.enf.monitor.desc')}</p>
         </button>
-        <button type="button" class="enf-card ${enfMode==='block'?'sel':''}" data-mode="block" role="radio" aria-checked="${enfMode==='block'}" ${enfModeError?'disabled':''} onclick="switchEnfMode('block')">
+        <button type="button" class="enf-card ${enfMode==='block'?'sel':''}" data-mode="block" role="radio" aria-checked="${enfMode==='block'}" tabindex="${enfMode==='block'?'0':'-1'}" ${enfModeError?'disabled':''} onkeydown="handleEnforcementKey(event)" onclick="switchEnfMode('block')">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
             <span class="enf-radio ${enfMode==='block'?'on':''}"></span>
             <span style="font-size:14px;font-weight:500;">${t('d.rp.enf.block')}</span>
@@ -2981,7 +3142,7 @@ async function renderRulesView() {
         ${dashboardRuleDrafts.map(d=>`<div class="dt-row" style="grid-template-columns:1fr 110px 120px 90px;">
           <div><div style="font-size:13px;font-weight:500;overflow-wrap:anywhere;">${esc(d.name)}</div><div style="font-size:11px;color:var(--text-3);font-family:var(--font-mono);overflow-wrap:anywhere;">${esc(d.pattern)}</div></div>
           <span>${esc(d.method)}</span><span>${esc(d.action)} (draft)</span>
-          <button class="btn" style="font-size:11px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="deleteDashboardRuleDraft('${esc(d.id)}')">Delete</button>
+          <button class="btn" style="font-size:11px;color:var(--danger-fg);border-color:var(--danger-fg);" data-draft-id="${esc(d.id)}" onclick="deleteDashboardRuleDraft(this.dataset.draftId)">Delete</button>
         </div>`).join('')}
       </div>` : `<div style="padding:28px;text-align:center;color:var(--text-3);font-size:13px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);">
         No local drafts yet. <button type="button" style="color:var(--info-fg);background:none;border:none;cursor:pointer;font:inherit;padding:0;text-decoration:underline;" onclick="openNewRuleDrawer()">Create a draft</button> for later deployment.
@@ -3022,7 +3183,7 @@ function renderUsersView() {
     </div>
     <div class="dt" id="usersTable">
       <div class="dt-row head" style="grid-template-columns:32px 1fr 120px 90px 80px;"><span></span><span>User</span><span>Department</span><span>Risk</span><span>Hits</span></div>
-      ${sampleUsers.map(u=>`<div class="dt-row data" role="button" tabindex="0" onkeydown="activateOnKeyboard(event)" style="grid-template-columns:32px 1fr 120px 90px 80px;" onclick="openUserDrawer('${esc(u.name)}')">
+      ${sampleUsers.map(u=>`<div class="dt-row data" role="button" tabindex="0" data-user-name="${esc(u.name)}" onkeydown="activateOnKeyboard(event)" style="grid-template-columns:32px 1fr 120px 90px 80px;" onclick="openUserDrawer(this.dataset.userName)">
         <span class="user-av" style="background:${u.bg};color:${u.fg};width:28px;height:28px;font-size:10px;">${u.initials}</span>
         <div><div style="font-weight:500;">${u.name}</div><div style="font-size:11px;color:var(--text-3);">${u.email}</div></div>
         <span style="font-size:12px;">${u.dept}</span>
@@ -3086,8 +3247,8 @@ function _renderInteractionEvidence(c) {
       <div class="stat-tile"><div class="stl">Blocked decisions</div><div class="stv" style="color:var(--danger-fg);">${fmtNum(totalBlocked)}</div><div class="stsub">gateway verdicts</div></div>
       <div class="stat-tile"><div class="stl">Attack detections</div><div class="stv" style="color:var(--warning-fg);">${fmtNum(totalAttacks)}</div><div class="stsub">detection signal</div></div>
     </div>
-    ${roles.length?`<div class="dst-personas">
-      ${roles.map((role,i)=>`<button type="button" class="dst-persona" onclick="openInteractionEvidence(${i})" aria-label="View audit metadata for ${esc(role.name)}">
+    ${roles.length?`${collectionToolbarMarkup('evidence',t('d.collection.evidence.label'),t('d.collection.evidence.placeholder'))}<div class="dst-personas" data-collection="evidence" data-page-size="8">
+      ${roles.map((role,i)=>`<button type="button" class="dst-persona" data-collection-item="evidence" data-collection-search="${esc(`${role.name||''} ${role.role||''}`.toLowerCase())}" onclick="openInteractionEvidence(${i})" aria-label="View audit metadata for ${esc(role.name)}">
         <div class="dst-persona-head">
           <span class="dst-persona-ic" style="background:var(--info-bg);color:var(--info-fg);">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
@@ -3103,7 +3264,9 @@ function _renderInteractionEvidence(c) {
           <div class="dst-persona-stat">Attacks<strong>${fmtNum(role.attacks)}</strong></div>
         </div>
       </button>`).join('')}
-    </div>`:`<div class="empty">No role-level audit metadata was recorded in this time window.</div>`}`;
+      <div class="collection-empty" data-collection-empty="evidence" hidden>${t('d.collection.empty.roles')}</div>
+    </div>${collectionPagerMarkup('evidence')}`:`<div class="empty">No role-level audit metadata was recorded in this time window.</div>`}`;
+  applyCollectionState('evidence');
 }
 
 window.openInteractionEvidence = function(idx) {
@@ -3223,8 +3386,8 @@ function renderComplianceView(c) {
   const statusBadge=status=>{const meta=COMP_STATUS[status]||{label:'Unknown assessment',cls:'muted'};return `<span class="badge ${meta.cls}">${meta.label}</span>`;};
   c.innerHTML=`
     <div class="page-head"><div><h1>${t('d.crumb.compliance')}</h1><p>Framework controls and verified audit evidence.</p></div></div>
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
-      ${Object.keys(compData).map(fw=>`<button class="btn${fw===activeFw?' primary':''}" style="font-size:12px;padding:6px 12px;" onclick="selectFw('${fw}')">${esc(FW_LABELS[fw]||fw.toUpperCase())}</button>`).join('')}
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:20px;flex-wrap:wrap;" role="group" aria-label="Compliance framework">
+      ${Object.keys(compData).map(fw=>`<button type="button" class="btn${fw===activeFw?' primary':''}" data-framework="${esc(fw)}" aria-pressed="${fw===activeFw}" style="font-size:12px;padding:6px 12px;" onclick="selectFw(this.dataset.framework)">${esc(FW_LABELS[fw]||fw.toUpperCase())}</button>`).join('')}
     </div>
     <div style="display:flex;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
       <div><div style="font-size:18px;font-weight:500;">${passing} of ${controls.length} controls have complete verified evidence</div><div style="font-size:12px;color:var(--text-3);">${esc(FW_LABELS[activeFw]||activeFw)} · Evidence assessment: ${frameworkStatus.label}</div></div>
@@ -3385,7 +3548,7 @@ async function renderRoles() {
       <div style="display:flex;gap:6px;"><button class="btn primary" style="font-size:12px;" id="saveNewRoleBtn" onclick="saveNewRole()">${t('d.ro.create')}</button><button class="btn" style="font-size:12px;" onclick="closeCreateRole()">${t('d.ro.cancel')}</button></div>
     </div>
     ${rolesError ? adminErrorMarkup('roles', rolesError, t('d.error.roles')) : !roles.length ? `<div class="empty">${t('d.ro.empty')} <button type="button" onclick="openCreateRole()" style="color:var(--info-fg);background:none;border:none;font:inherit;cursor:pointer;text-decoration:underline;">${t('d.ro.new')}</button></div>` : ''}
-    ${rolesError ? '' : roles.map((r,i)=>{
+    ${rolesError || !roles.length ? '' : `${collectionToolbarMarkup('roles',t('d.collection.roles.label'),t('d.collection.roles.placeholder'))}<div data-collection="roles" data-page-size="8">${roles.map((r,i)=>{
       const rn=r.name||r.id||'';
       const name=rn.replace(/_/g,' ').replace(/\b\w/g,ch=>ch.toUpperCase());
       const ta=Array.isArray(r.tools_allow)?r.tools_allow:[];
@@ -3393,7 +3556,7 @@ async function renderRoles() {
       const topd=Array.isArray(r.topics_deny)?r.topics_deny:[];
       const ma=Array.isArray(r.models_allow)?r.models_allow:[];
       const pii=r.pii_policy||'';
-      return `<div class="pol-card" style="flex-direction:column;gap:12px;">
+      return `<div class="pol-card" data-collection-item="roles" data-collection-search="${esc(`${rn} ${r.mode||''} ${pii} ${ma.join(' ')} ${ta.join(' ')} ${td.join(' ')} ${topd.join(' ')}`.toLowerCase())}" style="flex-direction:column;gap:12px;">
         <div style="display:flex;align-items:center;gap:12px;width:100%;">
           <span class="pol-ic" style="background:${RULE_COLORS[i%6]};color:${RULE_FG[i%6]};"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></span>
           <div style="flex:1;"><div style="font-size:14px;font-weight:500;margin-bottom:4px;">${esc(name)}</div>
@@ -3405,7 +3568,7 @@ async function renderRoles() {
             ${r.tokens_per_day?`<span class="badge">${fmtNum(r.tokens_per_day)} tok/day</span>`:''}
             ${ta.length?`<span class="badge success">${ta.length} tools</span>`:''}${td.length?`<span class="badge danger">${td.length} denied</span>`:''}
           </div></div>
-          <button class="btn" style="font-size:11px;padding:4px 10px;" onclick="toggleRoleDetail(${i})">${t('d.ro.edit')}</button>
+          <button type="button" class="btn" style="font-size:11px;padding:4px 10px;" aria-expanded="false" aria-controls="role-detail-${i}" onclick="toggleRoleDetail(${i},this)">${t('d.ro.edit')}</button>
         </div>
         <div id="role-detail-${i}" style="display:none;border-top:.5px solid var(--border);padding-top:12px;width:100%;">
           <div class="role-edit-grid">
@@ -3457,14 +3620,15 @@ async function renderRoles() {
             <input id="role-topd-${i}" type="text" value="${esc(topd.join(', '))}" placeholder="e.g. source_code, medical, legal" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;font-family:var(--font-mono);">
           </div>
           <div style="display:flex;gap:8px;margin-top:12px;padding-top:10px;border-top:.5px solid var(--border);">
-            <button class="btn primary" style="font-size:11px;padding:4px 12px;" onclick="saveRoleEdit(${i},'${esc(rn)}')">${t('d.ro.save')}</button>
-            <button class="btn" style="font-size:11px;padding:4px 10px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="deleteRole('${esc(rn)}')">${t('d.ro.delete')}</button>
+            <button class="btn primary" style="font-size:11px;padding:4px 12px;" data-role-index="${i}" data-role-name="${esc(rn)}" onclick="saveRoleEdit(Number(this.dataset.roleIndex),this.dataset.roleName)">${t('d.ro.save')}</button>
+            <button class="btn" style="font-size:11px;padding:4px 10px;color:var(--danger-fg);border-color:var(--danger-fg);" data-role-name="${esc(rn)}" onclick="deleteRole(this.dataset.roleName)">${t('d.ro.delete')}</button>
           </div>
         </div>
-      </div>`;}).join('')}`;
+      </div>`;}).join('')}<div class="collection-empty" data-collection-empty="roles" hidden>${t('d.collection.empty.roles')}</div></div>${collectionPagerMarkup('roles')}`}`;
+  applyCollectionState('roles');
 }
 
-window.toggleRoleDetail = i => { const d=document.getElementById(`role-detail-${i}`); if(!d)return; const open=d.style.display==='none'; d.style.display=open?'block':'none'; const btn=d.previousElementSibling?.querySelector('button'); if(btn)btn.textContent=open?t('d.ro.close'):t('d.ro.edit'); };
+window.toggleRoleDetail = (i, trigger) => { const d=document.getElementById(`role-detail-${i}`); if(!d)return; const open=d.style.display==='none'; d.style.display=open?'block':'none'; const btn=trigger||d.previousElementSibling?.querySelector('button'); if(btn){btn.textContent=open?t('d.ro.close'):t('d.ro.edit');btn.setAttribute('aria-expanded',String(open));} };
 window.deleteRole = async name => { if(!confirm(t('d.ro.confirm_delete',{name})))return; try{await deleteAdminRole(name);refreshCurrentView('roles');}catch(e){alert(t('d.ro.delete_fail')+e);} };
 window.resetRolesToDefaults = async () => { if(!confirm(t('d.ro.confirm_reset')))return; try{await resetAdminRoles();refreshCurrentView('roles');}catch(e){alert(t('d.ro.reset_fail')+e);} };
 window.saveRoleEdit = async (idx, name) => {
@@ -3524,19 +3688,20 @@ async function renderEmployees() {
   try {
     const [employees,rolesData]=await Promise.all([getEmployees(),getAdminRoles().catch(()=>[])]);
     if (!isActiveRenderTarget(c)) return;
-    if(!employees?.length){c.innerHTML='<div class="empty">No employees found.</div>';return;}
+    if(!employees?.length){c.innerHTML='<div class="page-head"><div><h1>Employees</h1><p>Demo identities and their assigned gateway roles.</p></div></div><div class="empty">No employees found.</div>';return;}
     const roleMap={}; (Array.isArray(rolesData)?rolesData:Object.values(rolesData||{})).forEach(r=>{roleMap[r.name||r.id]=r;});
     cache.employees=employees;
     c.innerHTML=`
-      <div style="margin-bottom:18px;"><div style="font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">Demo organization</div><div style="font-size:16px;font-weight:500;">${employees.length} employees</div></div>
-      <div class="emp-grid">${employees.map((e,i)=>{
+      <div class="page-head"><div><h1>Employees</h1><p>${employees.length} demo identities and their assigned gateway roles.</p></div></div>
+      ${collectionToolbarMarkup('employees',t('d.collection.employees.label'),t('d.collection.employees.placeholder'))}
+      <div class="emp-grid" data-collection="employees" data-page-size="8">${employees.map((e,i)=>{
         const fullName=e.full_name||e.name||e.slug||'Employee';
         const initial=fullName[0].toUpperCase();
         const roleId=e.role||'';
         const rd=roleMap[roleId]||null;
         const ta=rd?(rd.tools_allow||rd.tool_allow||[]):[];
         const td=rd?(rd.tools_deny||rd.tool_deny||[]):[];
-        return `<div class="emp-card">
+        return `<div class="emp-card" data-collection-item="employees" data-collection-search="${esc(`${fullName} ${e.title||''} ${e.department||''} ${roleId}`.toLowerCase())}">
           <div class="emp-head"><span class="emp-av">${esc(initial)}</span><div style="flex:1;"><div style="font-size:13px;font-weight:500;">${esc(fullName)}</div><div style="font-size:11px;color:var(--text-3);">${esc([e.title,e.department].filter(Boolean).join(' · ')||roleId)}</div></div></div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">
             ${roleId?`<span class="badge info" style="font-size:10px;">${esc(roleId.replace(/_/g,' '))}</span>`:''}
@@ -3547,7 +3712,9 @@ async function renderEmployees() {
             <button class="btn primary" style="font-size:11px;padding:5px 10px;" data-employee-name="${esc(fullName)}" data-employee-role="${esc(roleId.replace(/_/g,' '))}" onclick="askAboutEmployee(this.dataset.employeeName,this.dataset.employeeRole)">Ask assistant</button>
             <button class="btn" style="font-size:11px;padding:5px 10px;" data-employee-slug="${esc(e.slug||e.id||'')}" onclick="openEmployeeScenario(this.dataset.employeeSlug)">Run scenario</button>
           </div>
-        </div>`;}).join('')}</div>`;
+        </div>`;}).join('')}<div class="collection-empty" data-collection-empty="employees" hidden>${t('d.collection.empty.employees')}</div></div>
+      ${collectionPagerMarkup('employees')}`;
+    applyCollectionState('employees');
   } catch(e){if(isActiveRenderTarget(c))c.innerHTML=`<div class="empty">Error: ${esc(String(e))}</div>`;}
 }
 
@@ -3568,7 +3735,7 @@ function renderPlayground() {
   const c = document.getElementById('content');
   c.style.padding = '0';
   c.style.maxWidth = 'none';
-  c.innerHTML = '<iframe class="playground-frame" src="/demo?embed=1" allow="clipboard-write"></iframe>';
+  c.innerHTML = '<iframe class="playground-frame" title="WebCook Gateway live demo" src="/demo?embed=1" allow="clipboard-write"></iframe>';
 }
 
 async function renderDemo() {
@@ -3580,9 +3747,9 @@ async function renderDemo() {
     cache.employees=employees||[];cache.scenarios=scenarios||[];
     const defaultPrompt=scenarios?.[0]?.prompt||'What is our Q3 revenue forecast?';
     c.innerHTML=`
-      <div style="margin-bottom:18px;"><div style="font-size:16px;font-weight:500;">Run a scenario through the gateway</div></div>
+      <div class="page-head"><div><h1>Run scenario</h1><p>Exercise a scripted employee request through the gateway.</p></div></div>
       <div class="runner-box">
-        <div class="runner-row"><div class="field"><label for="demoEmployee">Employee</label><select id="demoEmployee">${cache.employees.map(e=>`<option value="${esc(e.slug||e.id||'')}">${esc(e.full_name||e.name||e.slug||'?')} ${e.role?'('+e.role+')':''}</option>`).join('')}${!cache.employees.length?'<option value="demo">Demo user</option>':''}</select></div><div class="field"><label for="demoScenario">Scenario</label><select id="demoScenario" onchange="loadScenarioPrompt()"><option value="">Custom prompt</option>${cache.scenarios.map((s,i)=>`<option value="${i}">${esc(s.name||s.title||s.prompt?.slice(0,50)||'Scenario '+(i+1))}</option>`).join('')}</select></div></div>
+        <div class="runner-row"><div class="field"><label for="demoEmployee">Employee</label><select id="demoEmployee">${cache.employees.map(e=>`<option value="${esc(e.slug||e.id||'')}">${esc(e.full_name||e.name||e.slug||'?')}${e.role?' '+esc('('+e.role+')'):''}</option>`).join('')}${!cache.employees.length?'<option value="demo">Demo user</option>':''}</select></div><div class="field"><label for="demoScenario">Scenario</label><select id="demoScenario" onchange="loadScenarioPrompt()"><option value="">Custom prompt</option>${cache.scenarios.map((s,i)=>`<option value="${i}">${esc(s.name||s.title||s.prompt?.slice(0,50)||'Scenario '+(i+1))}</option>`).join('')}</select></div></div>
         <div class="runner-row"><div class="field"><label for="demoPrompt">Prompt</label><input type="text" id="demoPrompt" value="${esc(defaultPrompt)}" placeholder="Enter a prompt…"></div><button class="btn primary" id="runBtn" onclick="runDemo()" style="flex-shrink:0;">Run</button></div>
         <div id="demoResult"></div>
       </div>
@@ -3615,11 +3782,12 @@ window.resetAndConfirm = async () => { if(!confirm('Reset this demo session?'))r
 
 function getOnboardingTasks() {
   try {
-    const tasks=JSON.parse(localStorage.getItem(TENANT_STORAGE_KEYS.onboarding)||'[]');
+    const tasks=JSON.parse(readTenantHandoffValue(TENANT_STORAGE_KEYS.onboarding)||'[]');
     return Array.isArray(tasks) ? tasks : [];
   } catch(_) { return []; }
 }
 function saveOnboardingTasks(tasks) {
+  if (!tenantHandoffOwnedByCurrentUser()) return;
   try { localStorage.setItem(TENANT_STORAGE_KEYS.onboarding, JSON.stringify(tasks)); } catch(_) {}
   updateObProgress();
 }
@@ -3656,11 +3824,8 @@ function renderTasks() {
   }
 
   const pct = obProgress();
-  let tenantUrl='', appId='';
-  try {
-    tenantUrl = localStorage.getItem(TENANT_STORAGE_KEYS.tenantUrl) || '';
-    appId = localStorage.getItem(TENANT_STORAGE_KEYS.onboardingAppId) || '';
-  } catch(_) {}
+  const tenantUrl = readTenantHandoffValue(TENANT_STORAGE_KEYS.tenantUrl);
+  const appId = readTenantHandoffValue(TENANT_STORAGE_KEYS.onboardingAppId);
 
   const taskDefs = {
     'share-creds': { icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>', color: 'var(--info-bg)', fg: 'var(--info-fg)' },
@@ -3769,6 +3934,7 @@ window.obCopy = (btn, text) => {
 let drawerReturnFocus = null;
 let copReturnFocus = null;
 let interactionEvidenceReturnFocus = null;
+let firstVisitReturnFocus = null;
 
 function focusableElements(container) {
   return [...container.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')]
@@ -3834,6 +4000,20 @@ window.switchEnfMode = async (mode) => {
     showToast('Error: ' + e.message, 'error');
   }
 };
+window.handleEnforcementKey = event => {
+  if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
+  const controls = [...document.querySelectorAll('#enfModeCards .enf-card:not(:disabled)')];
+  if (!controls.length) return;
+  event.preventDefault();
+  const current = Math.max(0, controls.indexOf(event.currentTarget));
+  let next = current;
+  if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = controls.length - 1;
+  else next = (current + (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1) + controls.length) % controls.length;
+  controls.forEach((control, index) => { control.tabIndex = index === next ? 0 : -1; });
+  controls[next].focus();
+  controls[next].click();
+};
 
 // ── New rule drawer ────────────────────────────────────────────────────────────
 
@@ -3845,18 +4025,18 @@ window.openNewRuleDrawer = () => {
     <div class="draft-note" style="margin-bottom:18px;">This draft is stored in this browser for review. Saving it does not change live detection or enforcement.</div>
     <div class="drawer-section"><h4>Rule name</h4><input type="text" id="nr_name" aria-label="Rule name" placeholder="e.g. Internal project codenames" style="width:100%;height:36px;padding:0 12px;border:.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:14px;font-family:inherit;outline:none;"/></div>
     <div class="drawer-section"><h4>Detection method</h4>
-      <div id="nr_methods" style="display:flex;gap:4px;background:var(--surface-2);padding:3px;border-radius:var(--radius-md);">
-        <button data-nrm="regex" class="on" style="flex:1;background:var(--surface);border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text);font-weight:500;font-family:inherit;">Regex</button>
-        <button data-nrm="keyword" style="flex:1;background:transparent;border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text-2);font-family:inherit;">Keywords</button>
-        <button data-nrm="semantic" disabled title="Semantic draft preview is not available" style="flex:1;background:transparent;border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:not-allowed;color:var(--text-2);font-family:inherit;opacity:.45;">Semantic</button>
+      <div id="nr_methods" role="group" aria-label="Detection method" style="display:flex;gap:4px;background:var(--surface-2);padding:3px;border-radius:var(--radius-md);">
+        <button type="button" data-nrm="regex" class="on" aria-pressed="true" style="flex:1;background:var(--surface);border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text);font-weight:500;font-family:inherit;">Regex</button>
+        <button type="button" data-nrm="keyword" aria-pressed="false" style="flex:1;background:transparent;border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text-2);font-family:inherit;">Keywords</button>
+        <button type="button" data-nrm="semantic" aria-pressed="false" disabled title="Semantic draft preview is not available" style="flex:1;background:transparent;border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:not-allowed;color:var(--text-2);font-family:inherit;opacity:.45;">Semantic</button>
       </div>
     </div>
     <div class="drawer-section"><h4>Pattern</h4><textarea id="nr_pat" aria-label="Detection pattern" placeholder="(atlas|horizon|falcon)" style="width:100%;min-height:70px;padding:8px 10px;font-family:var(--font-mono);font-size:12px;border:.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);outline:none;resize:vertical;"></textarea></div>
     <div class="drawer-section"><h4>Action</h4>
-      <div style="display:flex;gap:4px;background:var(--surface-2);padding:3px;border-radius:var(--radius-md);">
-        <button data-nra="monitor" class="on" style="flex:1;background:var(--surface);border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text);font-weight:500;font-family:inherit;">Monitor</button>
-        <button data-nra="block" style="flex:1;background:transparent;border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text-2);font-family:inherit;">Block</button>
-        <button data-nra="redact" style="flex:1;background:transparent;border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text-2);font-family:inherit;">Redact</button>
+      <div role="group" aria-label="Action intent" style="display:flex;gap:4px;background:var(--surface-2);padding:3px;border-radius:var(--radius-md);">
+        <button type="button" data-nra="monitor" class="on" aria-pressed="true" style="flex:1;background:var(--surface);border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text);font-weight:500;font-family:inherit;">Monitor</button>
+        <button type="button" data-nra="block" aria-pressed="false" style="flex:1;background:transparent;border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text-2);font-family:inherit;">Block</button>
+        <button type="button" data-nra="redact" aria-pressed="false" style="flex:1;background:transparent;border:none;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer;color:var(--text-2);font-family:inherit;">Redact</button>
       </div>
     </div>
     <div class="drawer-section"><h4>Test your pattern</h4><textarea id="nr_test" aria-label="Pattern test text" placeholder="Paste text to test…" style="width:100%;min-height:60px;padding:8px 10px;font-family:var(--font-mono);font-size:12px;border:.5px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);outline:none;resize:vertical;"></textarea>
@@ -3868,8 +4048,8 @@ window.openNewRuleDrawer = () => {
   const patI=document.getElementById('nr_pat'),testI=document.getElementById('nr_test'),testR=document.getElementById('nr_test_res');
   function runTest(){const text=testI.value,pat=patI.value;draft.pattern=pat;if(!text.trim()||!pat.trim()){testR.style.background='var(--surface-2)';testR.style.color='var(--text-2)';testR.textContent='Enter a pattern and test text';return;}try{let count=0;if(draft.method==='keyword'){const terms=pat.split(/[,\n]+/).map(v=>v.trim().toLowerCase()).filter(Boolean);count=terms.reduce((n,term)=>n+(text.toLowerCase().includes(term)?1:0),0);}else{const m=text.match(new RegExp(pat,'gi'));count=m?m.length:0;}if(count){testR.style.background='var(--danger-bg)';testR.style.color='var(--danger-fg)';testR.textContent=count+' match(es) found';}else{testR.style.background='var(--success-bg)';testR.style.color='var(--success-fg)';testR.textContent='No match';}}catch(e){testR.style.background='var(--surface-2)';testR.style.color='var(--text-2)';testR.textContent='Pattern error: '+e.message;}}
   patI.oninput=runTest;testI.oninput=runTest;
-  document.querySelectorAll('[data-nrm]:not(:disabled)').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-nrm]:not(:disabled)').forEach(x=>{x.classList.remove('on');x.style.background='transparent';x.style.color='var(--text-2)';x.style.fontWeight='400';});b.classList.add('on');b.style.background='var(--surface)';b.style.color='var(--text)';b.style.fontWeight='500';draft.method=b.dataset.nrm;runTest();});
-  document.querySelectorAll('[data-nra]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-nra]').forEach(x=>{x.classList.remove('on');x.style.background='transparent';x.style.color='var(--text-2)';x.style.fontWeight='400';});b.classList.add('on');b.style.background='var(--surface)';b.style.color='var(--text)';b.style.fontWeight='500';draft.action=b.dataset.nra;});
+  document.querySelectorAll('[data-nrm]:not(:disabled)').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-nrm]').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false');x.style.background='transparent';x.style.color='var(--text-2)';x.style.fontWeight='400';});b.classList.add('on');b.setAttribute('aria-pressed','true');b.style.background='var(--surface)';b.style.color='var(--text)';b.style.fontWeight='500';draft.method=b.dataset.nrm;runTest();});
+  document.querySelectorAll('[data-nra]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-nra]').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false');x.style.background='transparent';x.style.color='var(--text-2)';x.style.fontWeight='400';});b.classList.add('on');b.setAttribute('aria-pressed','true');b.style.background='var(--surface)';b.style.color='var(--text)';b.style.fontWeight='500';draft.action=b.dataset.nra;});
   window._dashRuleDraft=draft;
 };
 window.saveNewDashRule = () => {
@@ -3919,14 +4099,22 @@ function renderNotifsPanel() {
   const live=sampleNotifications.filter(n=>!dismissedNotifs.has(n.id));
   const icons='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="m10.29 3.86-8.18 14.14a2 2 0 0 0 1.71 3h16.36a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>';
   panel.innerHTML=`
-    <div class="notifs-head"><span>${t('d.notifs.title')} ${live.length?'<span style="color:var(--text-3);font-weight:400;">· '+live.length+'</span>':''}</span>${live.length?`<button onclick="clearAllNotifs()">${t('d.notifs.clear')}</button>`:''}</div>
-    <div class="notifs-body">${live.length===0?`<div class="notifs-empty">${t('d.notifs.empty')}</div>`:live.map(n=>`<button type="button" class="notif" onclick="dismissNotif(${n.id})"><span class="notif-ic" style="${n.icStyle}">${icons}</span><span><span style="font-size:13px;line-height:1.35;display:block;">${n.title}</span><span style="font-size:11px;color:var(--text-2);margin-top:3px;display:block;">${n.sub}</span></span></button>`).join('')}</div>`;
+    <div class="notifs-head"><span>${t('d.notifs.title')} ${live.length?'<span style="color:var(--text-3);font-weight:400;">· '+live.length+'</span>':''}</span>${live.length?`<button type="button" onclick="clearAllNotifs()">${t('d.notifs.clear')}</button>`:''}</div>
+    <div class="notifs-body">${live.length===0?`<div class="notifs-empty">${t('d.notifs.empty')}</div>`:live.map(n=>`<button type="button" class="notif" data-notif-id="${n.id}" aria-label="Dismiss notification: ${esc(n.title)}" onclick="dismissNotif(${n.id})"><span class="notif-ic" style="${n.icStyle}">${icons}</span><span><span style="font-size:13px;line-height:1.35;display:block;">${esc(n.title)}</span><span style="font-size:11px;color:var(--text-2);margin-top:3px;display:block;">${esc(n.sub)}</span></span></button>`).join('')}</div>`;
   const bellDot=document.querySelector('.bell-dot');
   if(bellDot)bellDot.style.display=live.length>0?'block':'none';
 }
-window.dismissNotif = id => { dismissedNotifs.add(id); persistDismissedNotifications(); renderNotifsPanel(); };
+window.dismissNotif = id => {
+  const live = sampleNotifications.filter(notification => !dismissedNotifs.has(notification.id));
+  const dismissedIndex = Math.max(0, live.findIndex(notification => notification.id === id));
+  dismissedNotifs.add(id);
+  persistDismissedNotifications();
+  renderNotifsPanel();
+  const remaining = [...document.querySelectorAll('#notifsPanel [data-notif-id]')];
+  (remaining[Math.min(dismissedIndex, remaining.length - 1)] || document.getElementById('notifsPanel'))?.focus();
+};
 window.clearAllNotifs = () => { sampleNotifications.forEach(n=>dismissedNotifs.add(n.id)); persistDismissedNotifications(); renderNotifsPanel(); setTimeout(()=>setNotificationsOpen(false, true),150); };
-document.addEventListener('click',e=>{if(!notifsOpen)return;const p=document.getElementById('notifsPanel'),b=document.getElementById('notifsBell');if(p&&!p.contains(e.target)&&b&&!b.contains(e.target))setNotificationsOpen(false);});
+document.addEventListener('click',e=>{if(!notifsOpen)return;const p=document.getElementById('notifsPanel'),b=document.getElementById('notifsBell'),path=e.composedPath();if(p&&!path.includes(p)&&b&&!path.includes(b))setNotificationsOpen(false);});
 document.getElementById('notifsPanel').addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     event.preventDefault();
@@ -4006,6 +4194,8 @@ window.copSend = async () => {
 
 function openFirstVisitModal() {
   const overlay = document.getElementById('fvOverlay');
+  const active = document.activeElement;
+  firstVisitReturnFocus = active instanceof HTMLElement && active !== document.body && active !== document.documentElement ? active : null;
   overlay.style.display = 'flex';
   syncModalInertState();
   requestAnimationFrame(() => document.getElementById('fvRunBtn')?.focus());
@@ -4014,6 +4204,9 @@ window.fvDismiss = () => {
   document.getElementById('fvOverlay').style.display='none';
   try{localStorage.setItem('wcf-visited','1');}catch(_){}
   syncModalInertState();
+  const returnTarget = firstVisitReturnFocus?.isConnected ? firstVisitReturnFocus : document.getElementById('userAvatar');
+  firstVisitReturnFocus = null;
+  requestAnimationFrame(() => returnTarget?.focus());
 };
 window.fvRunAttack = async () => {
   const btn=document.getElementById('fvRunBtn'),res=document.getElementById('fvResult');
@@ -4044,7 +4237,7 @@ async function renderIntegrations() {
   let authStatusError = null;
   let appId = '';
   try {
-    appId = localStorage.getItem(TENANT_STORAGE_KEYS.appId) || '';
+    appId = readTenantHandoffValue(TENANT_STORAGE_KEYS.appId);
     if (appId) {
       const response = await adminFetch('/api/org/auth-method?app_id=' + encodeURIComponent(appId));
       const data = await response.json();
@@ -4179,8 +4372,7 @@ async function renderDevices() {
   const totalTokIn = devices.reduce((s,d) => s + (d.total_tokens_in||0), 0);
   const totalTokOut = devices.reduce((s,d) => s + (d.total_tokens_out||0), 0);
   const totalReqs = devices.reduce((s,d) => s + (d.total_requests||0), 0);
-  let storedAppID = '';
-  try { storedAppID = localStorage.getItem(TENANT_STORAGE_KEYS.appId) || ''; } catch (_) {}
+  const storedAppID = readTenantHandoffValue(TENANT_STORAGE_KEYS.appId);
 
   c.innerHTML = `
     <div class="page-head">
@@ -4247,7 +4439,7 @@ async function renderDevices() {
           </div>
           <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
             <span style="color:var(--text-3);font-size:11px;">${t('d.fd.role')}</span>
-            <select data-device-id="${esc(did)}" data-current-role="${esc(d.role||'')}" aria-label="Role for ${esc(d.hostname||did)}" onchange="assignDeviceRole('${esc(did)}',this.value,this)" ${rolesError?'disabled aria-disabled="true" title="'+esc(t('d.error.device_roles'))+'"':''} style="flex:1;font-size:11px;padding:4px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);cursor:${rolesError?'not-allowed':'pointer'};">${opts}</select>
+            <select data-device-id="${esc(did)}" data-current-role="${esc(d.role||'')}" aria-label="Role for ${esc(d.hostname||did)}" onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)" ${rolesError?'disabled aria-disabled="true" title="'+esc(t('d.error.device_roles'))+'"':''} style="flex:1;font-size:11px;padding:4px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);cursor:${rolesError?'not-allowed':'pointer'};">${opts}</select>
           </div>
           <div class="dev-card-stats">
             <div class="dev-card-stat">
@@ -4508,10 +4700,10 @@ async function renderActivity() {
 
     ${provEntries.length > 1 && !hasFilters ? `
       <div data-provider-summary-scope="current-page" style="font-size:11px;color:var(--text-3);margin:0 0 8px;">${t('d.fa.provider_page')}</div>
-      <div class="prov-cards">
+      <div class="prov-cards" role="group" aria-label="Activity provider">
         ${provEntries.map(([p, s]) => {
           const avg = s.durCount ? Math.round(s.totalDur / s.durCount) : 0;
-          return `<div class="prov-card${actFilters.provider===p?' active':''}" role="button" tabindex="0" aria-pressed="${actFilters.provider===p}" onkeydown="activateOnKeyboard(event)" onclick="actFilters.provider='${esc(p)}';actPage=0;renderActivity();">
+          return `<div class="prov-card${actFilters.provider===p?' active':''}" role="button" tabindex="0" data-provider="${esc(p)}" aria-pressed="${actFilters.provider===p}" onkeydown="activateOnKeyboard(event)" onclick="actFilters.provider=this.dataset.provider;actPage=0;renderActivity();">
             <div class="prov-card-name"><span class="prov-card-dot" style="background:${appColor(p)};"></span>${esc(p)}</div>
             <div class="prov-card-stats">
               <span><strong>${s.count}</strong> req</span>
@@ -4658,40 +4850,42 @@ async function renderPolicies() {
 
     <div style="font-size:13px;font-weight:500;margin-bottom:10px;">${t('d.fp.active_enforcement')}</div>
     ${blockRoles.length === 0 ? '<div style="padding:16px;text-align:center;color:var(--text-2);font-size:13px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);margin-bottom:16px;">'+t('d.fp.no_block')+'</div>' : ''}
-    ${blockRoles.map(r => renderPolicyRoleCard(r, 'var(--danger-bg)', 'var(--danger-fg)')).join('')}
-
-    ${monitorRoles.length > 0 ? `<div style="font-size:13px;font-weight:500;margin:16px 0 10px;">${t('d.fp.monitoring_section')}</div>
-    ${monitorRoles.map(r => renderPolicyRoleCard(r, 'var(--warning-bg)', 'var(--warning-fg)')).join('')}` : ''}
-
-    ${otherRoles.length > 0 ? `<div style="font-size:13px;font-weight:500;margin:16px 0 10px;">${t('d.fp.other_roles',{n:otherRoles.length})}</div>
-    <div style="padding:12px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;color:var(--text-2);">
-      ${otherRoles.map(r => `<span class="tag" style="margin:2px;">${esc(r.name)}</span>`).join(' ')}
-      <div style="margin-top:6px;">${t('d.fp.other_no_mode',{link:'<a href="javascript:nav(\'roles\')" style="color:var(--info-fg);">'+t('d.crumb.roles')+'</a>'})}</div>
-    </div>` : ''}
+    ${roles.length ? `${collectionToolbarMarkup('policies',t('d.collection.policies.label'),t('d.collection.policies.placeholder'))}
+      <div data-collection="policies" data-page-size="10">
+        ${roles.map((role,index) => renderPolicyRoleCard(role,index)).join('')}
+        <div class="collection-empty" data-collection-empty="policies" hidden>${t('d.collection.empty.policies')}</div>
+      </div>
+      ${collectionPagerMarkup('policies')}` : '<div class="empty">No role policies are configured.</div>'}
+    ${otherRoles.length > 0 ? `<div class="readonly-note" style="margin-top:12px;">${t('d.fp.other_no_mode',{link:'<a href="javascript:nav(\'roles\')" style="color:var(--info-fg);">'+t('d.crumb.roles')+'</a>'})}</div>` : ''}
 
     <div style="margin-top:20px;padding:14px;background:var(--surface-2);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;color:var(--text-2);">
       ${t('d.fp.sync_note')}
     </div>
   `;
+  applyCollectionState('policies');
 }
 
-function renderPolicyRoleCard(r, modeBg, modeFg) {
+function renderPolicyRoleCard(r, index) {
   const name = (r.name||'').replace(/_/g,' ').replace(/\b\w/g,ch=>ch.toUpperCase());
   const ma = Array.isArray(r.models_allow) ? r.models_allow : [];
   const td = Array.isArray(r.tools_deny) ? r.tools_deny : [];
   const topd = Array.isArray(r.topics_deny) ? r.topics_deny : [];
   const pii = r.pii_policy || '';
+  const modeBg = r.mode === 'block' ? 'var(--danger-bg)' : r.mode === 'monitor' ? 'var(--warning-bg)' : 'var(--surface-3)';
+  const modeFg = r.mode === 'block' ? 'var(--danger-fg)' : r.mode === 'monitor' ? 'var(--warning-fg)' : 'var(--text-2)';
+  const detailId = `pol-det-${index}`;
+  const search = `${r.name||''} ${r.mode||''} ${pii} ${ma.join(' ')} ${td.join(' ')} ${topd.join(' ')}`.toLowerCase();
   const chips = (label, items, cls) => !items.length ? '' :
     `<div style="margin-top:6px;"><span style="font-size:10px;text-transform:uppercase;color:var(--text-3);">${esc(label)}</span> ${items.map(t=>`<span class="badge ${cls}">${esc(t)}</span>`).join(' ')}</div>`;
-  return `<div class="pol-card" style="flex-direction:column;gap:8px;margin-bottom:8px;">
+  return `<div class="pol-card" data-collection-item="policies" data-collection-search="${esc(search)}" style="flex-direction:column;gap:8px;margin-bottom:8px;">
     <div style="display:flex;align-items:center;gap:10px;width:100%;">
-      <span class="tag" style="background:${modeBg};color:${modeFg};font-weight:500;">${esc(r.mode)}</span>
+      <span class="tag" style="background:${modeBg};color:${modeFg};font-weight:500;">${esc(r.mode || t('d.ro.mode_none'))}</span>
       <span style="font-size:14px;font-weight:500;flex:1;">${esc(name)}</span>
       ${pii ? `<span class="badge ${pii==='block'?'danger':pii==='redact'?'warning':''}">PII: ${esc(pii)}</span>` : ''}
       ${r.sensitive ? '<span class="badge warning">sensitive</span>' : ''}
-      <button class="btn" style="font-size:11px;padding:3px 8px;" onclick="polToggleDetail('${esc(r.name)}')">${t('d.fp.details')}</button>
+      <button type="button" class="btn" style="font-size:11px;padding:3px 8px;" aria-expanded="false" aria-controls="${detailId}" onclick="toggleDisclosure(this,'${detailId}')">${t('d.fp.details')}</button>
     </div>
-    <div id="pol-det-${esc(r.name)}" style="display:none;border-top:.5px solid var(--border);padding-top:8px;width:100%;font-size:12px;">
+    <div id="${detailId}" style="display:none;border-top:.5px solid var(--border);padding-top:8px;width:100%;font-size:12px;">
       ${ma.length ? chips(t('d.fp.models_allowed'), ma, 'success') : '<div style="margin-top:4px;color:var(--text-3);font-size:11px;">'+t('d.fp.models_all')+'</div>'}
       ${chips(t('d.fp.tools_denied'), td, 'danger')}
       ${chips(t('d.fp.topics_denied'), topd, 'warning')}
@@ -4699,8 +4893,6 @@ function renderPolicyRoleCard(r, modeBg, modeFg) {
     </div>
   </div>`;
 }
-
-window.polToggleDetail = name => { const d=document.getElementById('pol-det-'+name); if(d)d.style.display=d.style.display==='none'?'block':'none'; };
 
 // ── User menu ──────────────────────────────────────────────────────────────────
 
@@ -4741,7 +4933,7 @@ window.doLogout = function() {
   }
   let target = '/login';
   if (needsProviderSignOut(source)) {
-    try { target = createProviderLogoutPath(); }
+    try { target = createProviderLogoutPath(sessionStorage, crypto, Date.now(), '', source); }
     catch (_) { target = '/login'; }
   }
   clearAuthSession();
@@ -4772,7 +4964,7 @@ window.changePassword = async function() {
   if (!passwordResetSupported()) return;
   const email = (document.getElementById('userMenuEmail').textContent || '').trim();
   if (!email || email === '—') {
-    showToast('Enter your email on the login page to request a password reset.');
+    showToast('Enter your email on the login page to request a password reset.', 'error');
     return;
   }
   // Send password reset via Firebase
@@ -4786,10 +4978,10 @@ window.changePassword = async function() {
       showToast('Password reset email sent to ' + email);
     } else {
       const d = await res.json().catch(()=>({}));
-      showToast(d.error || 'Failed to send reset email. Use the login page instead.');
+      showToast(d.error || 'Failed to send reset email. Use the login page instead.', 'error');
     }
   } catch(_) {
-    showToast('Failed to send reset email. Use "Forgot password?" on the login page.');
+    showToast('Failed to send reset email. Use "Forgot password?" on the login page.', 'error');
   }
 };
 
@@ -4835,6 +5027,7 @@ document.getElementById('userMenu').addEventListener('keydown', function(event) 
 })();
 
 applyI18n();
+await migrateTenantHandoffOwner();
 updateObProgress();
 const qp=new URLSearchParams(location.search);
 const initView = validatedView(qp.get('view'));
@@ -4847,7 +5040,7 @@ if(qp.get('embed')==='1'){
 }
 
 try { if(qp.get('embed')!=='1' && !isRealOrg && !localStorage.getItem('wcf-visited')) openFirstVisitModal(); } catch(_){}
-if(qp.get('new')==='1'){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}try{const aid=localStorage.getItem(TENANT_STORAGE_KEYS.appId);if(aid){document.getElementById('newTenantAppId').innerHTML='App ID: <code style="font-weight:600;user-select:all;">'+esc(aid)+'</code>. ';}}catch(_){}}}
+if(qp.get('new')==='1' && tenantHandoffOwnedByCurrentUser()){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}const aid=readTenantHandoffValue(TENANT_STORAGE_KEYS.appId);if(aid){document.getElementById('newTenantAppId').innerHTML='App ID: <code style="font-weight:600;user-select:all;">'+esc(aid)+'</code>. ';}}}
 </script>
 </body>
 </html>

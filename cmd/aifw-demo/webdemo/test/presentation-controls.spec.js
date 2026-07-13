@@ -11,8 +11,17 @@ const sceneLoop = readFileSync(new URL('../scene-loop.js', import.meta.url), 'ut
 const rail = readFileSync(new URL('../rail.js', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const landingI18nKeys = [...landing.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
 
 describe('presentation control contracts', () => {
+  test('the Russian landing catalog covers every visible translation key', () => {
+    const catalogStart = landing.indexOf('ru: {', landing.indexOf('const i18n ='));
+    const catalogEnd = landing.indexOf('\n  }\n};', catalogStart);
+    const russianCatalog = landing.slice(catalogStart, catalogEnd);
+    for (const key of new Set(landingI18nKeys)) {
+      expect(russianCatalog, key).toContain(`'${key}':`);
+    }
+  });
   test('dashboard does not claim unsupported mutations', () => {
     for (const lie of [
       'Marked as false positive',
@@ -43,13 +52,16 @@ describe('presentation control contracts', () => {
     expect(app).toContain("adminErrorMarkup('applications'");
     expect(app).toContain('const telemetryAvailable = !isRealOrg');
     expect(app).toContain('data-rule-telemetry-summary');
-    expect(app).toContain("assignDeviceRole('${esc(did)}',this.value,this)");
+    expect(app).toContain('onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)"');
     expect(app).toContain("await refreshCurrentView('devices');");
     expect(app).toContain("source !== 'builtin' && source !== 'msal'");
     expect(app).toContain('id="changePasswordMenuItem"');
     expect(app).toContain('data-app-id-value');
     expect(app).not.toContain("localStorage.getItem('wcf-app-id') || TENANT");
     expect(app).not.toContain('catch(_) { return TENANT; }');
+    expect(api).toContain("normalizeTenantID(new URLSearchParams(window.location.search).get('tenant'))");
+    expect(api).toContain("return /^[a-z0-9](?:[a-z0-9-]{0,62})$/.test(tenantID) ? tenantID : ''");
+    expect(api).toContain("if (_qTenant) try { localStorage.setItem('wcf-tenant', _qTenant); }");
   });
 
   test('activity export paginates active filters and labels page-scoped summaries', () => {
@@ -99,6 +111,13 @@ describe('presentation control contracts', () => {
     expect(app).not.toContain("t('d.int.btn.configure')");
   });
 
+  test('Microsoft sign-in never persists a raw Entra token as a dashboard session', () => {
+    expect(login).toContain('id="entraSetupLink" href="/onboarding"');
+    expect(login).toContain("if (!clientCallbackSupported)");
+    expect(login).toContain('redirectToClient(callbackUrl, idToken, email)');
+    expect(login).not.toContain("localStorage.setItem('wcf-auth-source', 'msal')");
+  });
+
   test('mobile navigation is not trapped under the overlay stacking context', () => {
     expect(app).toContain('.layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative;}');
     expect(app).not.toContain('.layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative;z-index:1;}');
@@ -129,9 +148,44 @@ describe('presentation control contracts', () => {
     expect(app).toContain('onboarding: `wcf-onboarding:${TENANT}`');
     expect(app).toContain('tenantUrl: `wcf-ob-tenant-url:${TENANT}`');
     expect(app).toContain('onboardingAppId: `wcf-ob-app-id:${TENANT}`');
+    expect(app).toContain('owner: `wcf-ob-owner:${TENANT}`');
+    expect(app).toContain('tenantHandoffOwnedByCurrentUser()');
+    expect(app).toContain('readTenantHandoffValue(TENANT_STORAGE_KEYS.appId)');
+    expect(app).toContain("fetch('/api/org/lookup?email=' + encodeURIComponent(email)");
+    expect(app).toContain("data?.found !== true || String(data.tenant_id || '').trim() !== TENANT");
+    expect(app).toContain('await migrateTenantHandoffOwner();');
     expect(app).toContain('<strong>Organization provisioned.</strong>');
     expect(app).toContain('Protection begins after a device enrolls and reports healthy traffic.');
     expect(app).not.toContain('Your firewall is live.');
+  });
+
+  test('dashboard collections and selection controls expose bounded, accessible state', () => {
+    for (const key of ['employees', 'roles', 'policies', 'evidence']) {
+      expect(app).toContain(`data-collection="${key}"`);
+      expect(app).toContain(`data-collection-item="${key}"`);
+    }
+    expect(app).toContain("window.handleEnforcementKey = event =>");
+    expect(app).toContain('role="radiogroup" aria-label="Enforcement mode"');
+    expect(app).toContain('role="group" aria-label="Recent event category"');
+    expect(app).toContain('title="WebCook Gateway live demo"');
+    expect(app).toContain("'d.collection.previous': 'Назад'");
+    expect(app).toContain("'d.collection.matches': '{first}-{last} из {total} совпадений'");
+    expect(app).toContain("collectionToolbarMarkup('employees',t('d.collection.employees.label'),t('d.collection.employees.placeholder'))");
+    expect(app).toContain("t(query ? 'd.collection.matches' : 'd.collection.range'");
+    expect(app).toContain('id="crumbsSub" data-i18n="d.range.30d"');
+    expect(app).toContain('if (sub) sub.textContent = dashboardRangeLabel();');
+    expect(app).not.toContain('>Previous</button>');
+    expect(app).not.toContain('No employees match this search.</div>');
+  });
+
+  test('backend identifiers are passed through data attributes instead of executable strings', () => {
+    expect(app).toContain('data-role-name="${esc(rn)}" onclick="saveRoleEdit(Number(this.dataset.roleIndex),this.dataset.roleName)"');
+    expect(app).toContain('data-tool-id="${esc(mt.id)}" onclick="removeTool(this.dataset.toolId)"');
+    expect(app).toContain('data-device-id="${esc(did)}"');
+    expect(app).toContain('onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)"');
+    expect(app).toContain('data-provider="${esc(p)}"');
+    expect(app).toContain('onclick="actFilters.provider=this.dataset.provider;actPage=0;renderActivity();"');
+    expect(app).not.toContain("onclick=\"removeTool(\\''+mt.id+'\\')\"");
   });
 
   test('scenario results preserve restricted, observed, would-block, and skipped semantics', () => {
@@ -194,7 +248,8 @@ describe('presentation control contracts', () => {
     expect(login).toContain("document.getElementById('btnGoogle').style.display = 'none'");
     expect(login).toContain("firebaseConfigured ? (firebaseInitError || 'Firebase authentication is temporarily unavailable') : 'Invalid email or password'");
     expect(login).toContain("if (!raw.startsWith('/') || raw.startsWith('//')) return ''");
-    expect(login).toContain("location.replace(validatedReturnTo() || '/app')");
+    expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/app')");
+    expect(login).toContain("return '/app?tenant=' + encodeURIComponent(tenantID)");
   });
 
   test('workspace chrome renders translations as text and makes no live-model claim', () => {

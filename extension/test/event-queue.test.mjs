@@ -23,7 +23,10 @@ function storageArea(initial = {}) {
   };
 }
 
-const local = storageArea({ gateway_url: 'https://gateway.example' });
+const local = storageArea({
+  gateway_url: 'https://gateway.example',
+  app_id: 'app-current',
+});
 const session = storageArea({ access_token: 'access-token' });
 globalThis.chrome = {
   storage: { local, session },
@@ -46,8 +49,10 @@ const queueModule = await import(
 
 test('assigns one stable event id and preserves it in the posted batch', async () => {
   let posted;
+  let requestSignal;
   globalThis.fetch = async (_url, init) => {
     posted = JSON.parse(init.body);
+    requestSignal = init.signal;
     return new Response(null, { status: 204 });
   };
 
@@ -69,5 +74,68 @@ test('assigns one stable event id and preserves it in the posted batch', async (
 
   assert.equal(posted.events.length, 1);
   assert.equal(posted.events[0].id, eventID);
+  assert.ok(requestSignal instanceof AbortSignal);
+  assert.deepEqual(local.values.event_queue, []);
+});
+
+test('recovers the queue mutex after a transient storage failure', async () => {
+  const originalSet = local.set;
+  let failNext = true;
+  local.set = async update => {
+    if (failNext) {
+      failNext = false;
+      throw new Error('storage unavailable');
+    }
+    return originalSet.call(local, update);
+  };
+
+  await assert.rejects(queueModule.enqueueEvent({
+    type: 'discovery', domain: 'claude.ai', timestamp: new Date().toISOString(), tenant: 'tenant-a',
+  }), /storage unavailable/);
+  await queueModule.enqueueEvent({
+    type: 'discovery', domain: 'gemini.google.com', timestamp: new Date().toISOString(), tenant: 'tenant-a',
+  });
+
+  local.set = originalSet;
+  assert.equal(local.values.event_queue.at(-1).domain, 'gemini.google.com');
+});
+
+test('bounds persistent telemetry while retaining the newest events', () => {
+  const events = Array.from({ length: 510 }, (_, index) => ({ id: String(index) }));
+  const bounded = queueModule.boundEventQueue(events);
+  assert.equal(bounded.length, 500);
+  assert.equal(bounded[0].id, '10');
+  assert.equal(bounded.at(-1).id, '509');
+});
+
+test('drops an extracted old-identity batch instead of sending it to a new gateway', async () => {
+  local.values.gateway_url = 'https://gateway-old.example';
+  local.values.app_id = 'app-current';
+  local.values.event_queue = [{
+    id: 'old-event',
+    type: 'block',
+    domain: 'chatgpt.com',
+    timestamp: new Date().toISOString(),
+    tenant: 'tenant-old',
+  }];
+  const originalGet = local.get;
+  let identityReads = 0;
+  local.get = async keys => {
+    if (Array.isArray(keys) && keys.includes('gateway_url')) {
+      identityReads++;
+      if (identityReads === 2) local.values.gateway_url = 'https://gateway-new.example';
+    }
+    return originalGet.call(local, keys);
+  };
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    return new Response(null, { status: 204 });
+  };
+
+  await queueModule.flush();
+
+  local.get = originalGet;
+  assert.equal(requests, 0);
   assert.deepEqual(local.values.event_queue, []);
 });

@@ -968,6 +968,11 @@ func (s *OrgTokenSigner) SignPayload(data []byte) []byte {
 	return ed25519.Sign(s.priv, data)
 }
 
+// KeyID identifies the active Ed25519 signing key published by JWKS.
+func (s *OrgTokenSigner) KeyID() string {
+	return s.kid
+}
+
 // VerifyJWT parses and verifies a JWT signed by this signer.
 func (s *OrgTokenSigner) VerifyJWT(raw string) (jwtv5.MapClaims, error) {
 	tok, err := jwtv5.Parse(raw, func(t *jwtv5.Token) (any, error) {
@@ -994,6 +999,7 @@ func (s *OrgTokenSigner) JWKS() map[string]any {
 			{
 				"kty": "OKP",
 				"crv": "Ed25519",
+				"alg": "EdDSA",
 				"use": "sig",
 				"kid": s.kid,
 				"x":   pubB64,

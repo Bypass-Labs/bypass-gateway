@@ -6,9 +6,25 @@ const CREDENTIAL_KEYS = Object.freeze([
 
 const ACCOUNT_KEYS = Object.freeze([
   'wcf-tenant',
+  // Pre-tenant-scoping builds stored enrollment handoff data globally. These
+  // values cannot be attributed safely after an account boundary changes.
+  'wcf-app-id',
+  'wcf-ob-app-id',
+  'wcf-ob-tenant-url',
+  'wcf-ob-owner',
+  'wcf-onboarding',
+]);
+
+const SENSITIVE_ACCOUNT_KEY_PREFIXES = Object.freeze([
+  'wcf-app-id:',
+  'wcf-ob-app-id:',
+  'wcf-ob-tenant-url:',
+  'wcf-ob-owner:',
 ]);
 
 const LOGOUT_INTENT_KEY = 'wcf-provider-logout-intent';
+const LOGOUT_INTENT_TTL_MS = 10 * 60 * 1000;
+const AUTH_REDIRECT_STATE = Symbol.for('webcook.authRedirectState');
 
 export function getAuthSource(storage = globalThis.localStorage) {
   try { return (storage.getItem('wcf-auth-source') || '').toLowerCase(); }
@@ -31,6 +47,41 @@ export function clearAuthSession(storage = globalThis.localStorage) {
   for (const key of ACCOUNT_KEYS) {
     try { storage.removeItem(key); } catch (_) {}
   }
+
+  try {
+    const keys = [];
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index);
+      if (key && SENSITIVE_ACCOUNT_KEY_PREFIXES.some(prefix => key.startsWith(prefix))) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  } catch (_) {}
+
+  // Older onboarding builds duplicated enrollment credentials inside the
+  // checklist record. Preserve progress flags, but never preserve secrets.
+  try {
+    const keys = [];
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index);
+      if (key?.startsWith('wcf-onboarding:')) keys.push(key);
+    }
+    for (const key of keys) {
+      try {
+        const tasks = JSON.parse(storage.getItem(key) || 'null');
+        if (!Array.isArray(tasks)) throw new Error('invalid checklist');
+        const sanitized = tasks.flatMap(task => {
+          if (!task || typeof task !== 'object' || Array.isArray(task) || typeof task.id !== 'string') return [];
+          const safeTask = { id: task.id, done: task.done === true };
+          if (task.completion_scope === 'local_setup_progress') safeTask.completion_scope = task.completion_scope;
+          if (typeof task.evidence === 'boolean') safeTask.evidence = task.evidence;
+          return [safeTask];
+        });
+        storage.setItem(key, JSON.stringify(sanitized));
+      } catch (_) {
+        storage.removeItem(key);
+      }
+    }
+  } catch (_) {}
 }
 
 export function needsProviderSignOut(source) {
@@ -42,25 +93,94 @@ export function createProviderLogoutPath(
   cryptoObject = globalThis.crypto,
   now = Date.now(),
   returnTo = '',
+  source = '',
 ) {
-  const nonce = cryptoObject.randomUUID();
-  storage.setItem(LOGOUT_INTENT_KEY, JSON.stringify({ nonce, createdAt: now }));
-  const params = new URLSearchParams({ logout: '1', nonce });
+  const normalizedSource = String(source || '').toLowerCase();
+  let intent = readStoredLogoutIntent(storage, now);
+  if (!intent) {
+    intent = { nonce: cryptoObject.randomUUID(), createdAt: now };
+  }
+  if (needsProviderSignOut(normalizedSource) && !needsProviderSignOut(String(intent.source || '').toLowerCase())) {
+    intent.source = normalizedSource;
+  }
+  storage.setItem(LOGOUT_INTENT_KEY, JSON.stringify(intent));
+  const params = new URLSearchParams({ logout: '1', nonce: intent.nonce });
   if (returnTo.startsWith('/') && !returnTo.startsWith('//')) params.set('return_to', returnTo);
   return '/login?' + params.toString();
+}
+
+export function redirectAfterUnauthorized({
+  credentialStorage = globalThis.localStorage,
+  intentStorage = globalThis.sessionStorage,
+  cryptoObject = globalThis.crypto,
+  locationObject = globalThis.location,
+  stateObject = globalThis,
+  now = Date.now(),
+} = {}) {
+  const activeRedirect = stateObject?.[AUTH_REDIRECT_STATE];
+  if (activeRedirect?.locationObject === locationObject) return activeRedirect.target;
+
+  const source = getAuthSource(credentialStorage);
+  const returnTo = (locationObject?.pathname || '/') +
+    (locationObject?.search || '') + (locationObject?.hash || '');
+  let target = '/login?return_to=' + encodeURIComponent(returnTo);
+  if (needsProviderSignOut(source)) {
+    try {
+      target = createProviderLogoutPath(intentStorage, cryptoObject, now, returnTo, source);
+    } catch (_) {}
+  }
+
+  try { stateObject[AUTH_REDIRECT_STATE] = { locationObject, target }; } catch (_) {}
+  clearAuthCredentials(credentialStorage);
+  if (locationObject?.pathname !== '/login') locationObject?.replace?.(target);
+  return target;
 }
 
 export function isLogoutRequest(
   search = globalThis.location?.search || '',
   storage = globalThis.sessionStorage,
+  now = Date.now(),
 ) {
+  return Boolean(readLogoutIntent(search, storage, now));
+}
+
+export function getLogoutRequestSource(
+  search = globalThis.location?.search || '',
+  storage = globalThis.sessionStorage,
+  now = Date.now(),
+) {
+  const source = String(readLogoutIntent(search, storage, now)?.source || '').toLowerCase();
+  return needsProviderSignOut(source) ? source : '';
+}
+
+function readLogoutIntent(search, storage, now) {
   try {
     const params = new URLSearchParams(search);
     if (params.get('logout') !== '1') return false;
     const nonce = params.get('nonce');
+    const intent = readStoredLogoutIntent(storage, now);
+    if (!nonce || intent?.nonce !== nonce) {
+      storage.removeItem(LOGOUT_INTENT_KEY);
+      return null;
+    }
+    return intent;
+  } catch (_) { return null; }
+}
+
+function readStoredLogoutIntent(storage, now) {
+  try {
     const intent = JSON.parse(storage.getItem(LOGOUT_INTENT_KEY) || 'null');
-    return Boolean(nonce && intent?.nonce === nonce && Number.isFinite(intent.createdAt));
-  } catch (_) { return false; }
+    const age = now - intent?.createdAt;
+    const valid = Boolean(
+      typeof intent?.nonce === 'string' && intent.nonce && Number.isFinite(intent.createdAt) &&
+      Number.isFinite(age) && age >= 0 && age <= LOGOUT_INTENT_TTL_MS
+    );
+    if (!valid) storage.removeItem(LOGOUT_INTENT_KEY);
+    return valid ? intent : null;
+  } catch (_) {
+    try { storage.removeItem(LOGOUT_INTENT_KEY); } catch (_) {}
+    return null;
+  }
 }
 
 export function finishLogoutRequest(

@@ -79,7 +79,8 @@
   .login-divider span { font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
 
   .login-toggle { text-align: center; margin-top: 20px; font-size: 13px; color: var(--text-2); }
-  .login-toggle a { color: var(--text); font-weight: 500; cursor: pointer; text-decoration: underline; }
+  .login-link-button { color: var(--text); font: inherit; font-weight: 500; cursor: pointer; text-decoration: underline; background: none; border: 0; padding: 2px; }
+  .login-link-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .login-demo { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); text-align: center; }
   .login-demo-btn { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); background: transparent; border: 1px solid var(--border-2); border-radius: 8px; padding: 10px 20px; cursor: pointer; font-family: inherit; transition: all .15s; text-decoration: none; }
@@ -105,7 +106,7 @@
   .login-spinner { display: none; width: 16px; height: 16px; border: 2px solid var(--bg); border-top-color: transparent; border-radius: 50%; animation: spin .6s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  .login-btn-ms { background: #0078d4; color: #fff; border: none; margin-bottom: 12px; }
+  .login-btn-ms { background: #0078d4; color: #fff; border: none; margin-bottom: 12px; text-decoration: none; }
   .login-btn-ms:hover:not(:disabled) { background: #106ebe; }
   .login-btn-ms svg { width: 18px; height: 18px; }
 
@@ -134,21 +135,22 @@
     <h1 class="login-title" id="loginTitle" data-i18n="login.title">Sign in to your account</h1>
     <p class="login-subtitle" id="loginSubtitle" data-i18n="login.subtitle">Secure your AI workloads with WebCook Gateway</p>
 
-    <div class="login-error" id="loginError"></div>
+    <div class="login-error" id="loginError" role="alert" aria-live="assertive"></div>
 
     <!-- MSAL / Entra ID section (shown for org employees) -->
     <div id="msalSection">
       <div class="login-org-info" id="msalOrgInfo" data-i18n="login.ms_org_info">Sign in with your organization's Microsoft account</div>
-      <button class="login-btn login-btn-ms" id="btnMsal" onclick="signInWithMsal()">
+      <button type="button" class="login-btn login-btn-ms" id="btnMsal" onclick="signInWithMsal()">
         <svg viewBox="0 0 21 21"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
         <span data-i18n="login.ms_signin">Sign in with Microsoft</span>
       </button>
+      <a class="login-btn login-btn-ms" id="entraSetupLink" href="/onboarding" style="display:none;" data-i18n="login.ms_setup">Open guided Entra setup</a>
     </div>
 
     <!-- Firebase section (default) -->
     <div id="firebaseSection">
       <!-- Google sign-in -->
-      <button class="login-btn login-btn-google" id="btnGoogle" onclick="signInWithGoogle()">
+      <button type="button" class="login-btn login-btn-google" id="btnGoogle" onclick="signInWithGoogle()">
         <svg viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18A10.96 10.96 0 0 0 1 12c0 1.77.42 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
         <span data-i18n="login.google">Continue with Google</span>
       </button>
@@ -172,13 +174,13 @@
       </form>
 
       <div id="forgotLink" style="text-align:right;margin-top:8px;">
-        <a style="font-size:12px;color:var(--text-2);cursor:pointer;text-decoration:underline;" onclick="handleForgotPassword()" data-i18n="login.forgot">Forgot password?</a>
+        <button type="button" class="login-link-button" style="font-size:12px;color:var(--text-2);" onclick="handleForgotPassword()" data-i18n="login.forgot">Forgot password?</button>
       </div>
       <div id="resetMsg" style="display:none;font-size:13px;padding:10px 14px;border-radius:8px;margin-top:12px;"></div>
 
       <div class="login-toggle" id="loginToggle">
         <span data-i18n="login.no_account">Don't have an account?</span>
-        <a onclick="toggleMode()" id="loginToggleLink" data-i18n="login.signup_link">Sign up</a>
+        <button type="button" class="login-link-button" onclick="toggleMode()" id="loginToggleLink" data-i18n="login.signup_link">Sign up</button>
       </div>
     </div>
 
@@ -198,9 +200,10 @@
 
 <script type="module">
 import { buildClientCallback } from '/static/auth-callback.js';
-import { clearAuthCredentials, clearAuthSession, finishLogoutRequest, isLogoutRequest } from '/static/auth-session.js?v=1';
+import { clearAuthCredentials, clearAuthSession, finishLogoutRequest, getAuthSource, getLogoutRequestSource, isLogoutRequest, needsProviderSignOut } from '/static/auth-session.js?v=1';
 
 const logoutRequested = isLogoutRequest();
+const logoutSource = getLogoutRequestSource() || getAuthSource();
 if (logoutRequested) clearAuthSession();
 
 function redirectToClient(callback, token, email) {
@@ -220,6 +223,9 @@ function validatedReturnTo() {
   try {
     const target = new URL(raw, location.origin);
     if (target.origin !== location.origin) return '';
+    // Existing tenants may resume only inside the authenticated dashboard.
+    // Setup and public routes have separate entry-state rules.
+    if (target.pathname !== '/app') return '';
     return target.pathname + target.search + target.hash;
   } catch (_) { return ''; }
 }
@@ -231,6 +237,17 @@ let isSignUp = false;
 let firebaseReady = false;
 let firebaseConfigured = false;
 let firebaseInitError = null;
+
+async function clearRejectedAuthSession(source = getAuthSource()) {
+  clearAuthCredentials();
+  if (!needsProviderSignOut(source) || !auth || !signOut) return true;
+  try {
+    await signOut(auth);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 try {
   const res = await fetch('/api/auth/config');
@@ -266,10 +283,10 @@ try {
         firebaseReady = true;
         onAuthStateChanged(auth, async (user) => {
           if (!user) return;
+          const providerData = Array.isArray(user.providerData) ? user.providerData : [];
+          const source = providerData.some(provider => provider?.providerId === 'google.com') ? 'google' : 'firebase';
           try {
             const token = await user.getIdToken();
-            const providerData = Array.isArray(user.providerData) ? user.providerData : [];
-            const source = providerData.some(provider => provider?.providerId === 'google.com') ? 'google' : 'firebase';
             localStorage.setItem('wcf-auth-token', token);
             localStorage.setItem('wcf-auth-email', user.email || '');
             localStorage.setItem('wcf-auth-source', source);
@@ -282,15 +299,17 @@ try {
               await redirectAfterAuth(user.email || '');
             }
           } catch (_) {
-            clearAuthCredentials();
+            await clearRejectedAuthSession(source);
             showError('Your login session could not be verified. Please sign in again.');
             setLoading(false);
           }
         });
       }
     } else if (logoutRequested) {
-      const target = finishLogoutRequest();
-      location.replace(target);
+      if (needsProviderSignOut(logoutSource)) {
+        throw new Error('Provider authentication configuration is unavailable');
+      }
+      location.replace(finishLogoutRequest());
     }
   }
 } catch (e) {
@@ -309,25 +328,72 @@ if (!firebaseConfigured) {
 
 // Check if user already has an org — redirect to dashboard if so, otherwise onboarding.
 async function redirectAfterAuth(email) {
+  const token = localStorage.getItem('wcf-auth-token') || '';
+  let res;
   try {
-    const token = localStorage.getItem('wcf-auth-token') || '';
-    const res = await fetch('/api/org/lookup?email=' + encodeURIComponent(email || ''), {
+    res = await fetch('/api/org/lookup?email=' + encodeURIComponent(email || ''), {
       headers: token ? { Authorization: 'Bearer ' + token } : {},
     });
-    if (res.status === 401) {
-      clearAuthCredentials();
-      showError('Your login session could not be verified. Please sign in again.');
-      return;
+  } catch (_) {
+    showError('Organization lookup is temporarily unavailable. Check your connection and try again.');
+    setLoading(false);
+    return;
+  }
+  if (res.status === 401) {
+    const providerCleared = await clearRejectedAuthSession();
+    showError(providerCleared
+      ? 'Your login session could not be verified. Please sign in again.'
+      : 'Your login session expired, but provider sign-out failed. Reload this page to retry.');
+    setLoading(false);
+    return;
+  }
+  if (!res.ok) {
+    showError('Organization lookup is temporarily unavailable (HTTP ' + res.status + '). Please try again.');
+    setLoading(false);
+    return;
+  }
+  let data;
+  try { data = await res.json(); }
+  catch (_) {
+    showError('Organization lookup returned an invalid response. Please try again.');
+    setLoading(false);
+    return;
+  }
+  if (data?.found === false) {
+    location.replace('/onboarding');
+    return;
+  }
+  if (!data?.found || !data.tenant_id) {
+    showError('Organization lookup returned an incomplete response. Please try again.');
+    setLoading(false);
+    return;
+  }
+
+  const tenantID = normalizeTenantID(data.tenant_id);
+  if (!tenantID) {
+    showError('Organization lookup returned an invalid tenant. Please try again.');
+    setLoading(false);
+    return;
+  }
+  location.replace(tenantDashboardTarget(tenantID));
+}
+
+function normalizeTenantID(value) {
+  const tenantID = String(value || '').trim();
+  return /^[a-z0-9](?:[a-z0-9-]{0,62})$/.test(tenantID) ? tenantID : '';
+}
+
+function tenantDashboardTarget(tenantID) {
+  localStorage.setItem('wcf-tenant', tenantID);
+  const returnTo = validatedReturnTo();
+  if (returnTo) {
+    const target = new URL(returnTo, location.origin);
+    const targetTenant = target.searchParams.get('tenant');
+    if (!targetTenant || targetTenant === tenantID) {
+      return returnTo;
     }
-    if (!res.ok) throw new Error('Organization lookup returned HTTP ' + res.status);
-    const data = await res.json();
-    if (data.found && data.tenant_id) {
-      localStorage.setItem('wcf-tenant', data.tenant_id);
-      location.href = '/app?tenant=' + encodeURIComponent(data.tenant_id);
-      return;
-    }
-  } catch (_) {}
-  location.href = '/onboarding';
+  }
+  return '/app?tenant=' + encodeURIComponent(tenantID);
 }
 
 function showError(msg) {
@@ -369,10 +435,11 @@ window.handleEmailAuth = async function(e) {
 
   // Try server-side admin auth first (works even without Firebase).
   if (!isSignUp) {
+    let res;
     try {
       const params = new URLSearchParams(location.search);
       const callback = params.get('callback');
-      const res = await fetch('/api/auth/login', {
+      res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -382,20 +449,39 @@ window.handleEmailAuth = async function(e) {
         }),
       });
       if (res.ok) {
-        const data = await res.json();
-        localStorage.setItem('wcf-auth-token', data.token);
-        localStorage.setItem('wcf-auth-email', data.email);
+        let data;
+        try { data = await res.json(); }
+        catch (_) { throw new Error('invalid authentication response'); }
+        const responseToken = typeof data.token === 'string' ? data.token.trim() : '';
+        const responseEmail = typeof data.email === 'string' ? data.email.trim() : '';
+        const tenantID = normalizeTenantID(data.tenant_id);
+        const exchangeToken = typeof data.exchange_token === 'string' ? data.exchange_token.trim() : '';
+        if (!responseToken || !responseEmail || !tenantID || (callback && !exchangeToken)) {
+          throw new Error('incomplete authentication response');
+        }
+        localStorage.setItem('wcf-auth-token', responseToken);
+        localStorage.setItem('wcf-auth-email', responseEmail);
         localStorage.setItem('wcf-auth-source', 'builtin');
         if (callback) {
-          if (!data.exchange_token) throw new Error('Client exchange token was not returned');
-          redirectToClient(callback, data.exchange_token, data.email);
+          redirectToClient(callback, exchangeToken, responseEmail);
         } else {
-          location.replace(validatedReturnTo() || '/app');
+          location.replace(tenantDashboardTarget(tenantID));
         }
         return;
       }
-      // 401 = wrong creds for admin, fall through to Firebase
-    } catch (_) { /* network error, fall through */ }
+    } catch (_) {
+      showError('Authentication service is temporarily unavailable. Check your connection and try again.');
+      setLoading(false);
+      return;
+    }
+
+    if (res.status !== 401 && res.status !== 403) {
+      showError(res.status === 429
+        ? 'Too many sign-in attempts. Please wait and try again.'
+        : 'Authentication service is temporarily unavailable (HTTP ' + res.status + '). Please try again.');
+      setLoading(false);
+      return;
+    }
   }
 
   // Fall back to Firebase only when this deployment configured it.
@@ -471,8 +557,8 @@ window.toggleMode = function() {
   document.getElementById('loginSubtitle').innerHTML = isSignUp ? (t['login.subtitle_signup'] || '30-day free trial — no credit card required') : (t['login.subtitle'] || 'Secure your AI workloads with WebCook Gateway');
   document.getElementById('btnSubmitText').innerHTML = isSignUp ? (t['login.signup'] || 'Create account') : (t['login.signin'] || 'Sign in');
   document.getElementById('loginToggle').innerHTML = isSignUp
-    ? `<span>${t['login.have_account'] || 'Already have an account?'}</span> <a onclick="toggleMode()">${t['login.signin_link'] || 'Sign in'}</a>`
-    : `<span>${t['login.no_account'] || "Don't have an account?"}</span> <a onclick="toggleMode()">${t['login.signup_link'] || 'Sign up'}</a>`;
+    ? `<span>${t['login.have_account'] || 'Already have an account?'}</span> <button type="button" class="login-link-button" onclick="toggleMode()">${t['login.signin_link'] || 'Sign in'}</button>`
+    : `<span>${t['login.no_account'] || "Don't have an account?"}</span> <button type="button" class="login-link-button" onclick="toggleMode()">${t['login.signup_link'] || 'Sign up'}</button>`;
   document.getElementById('loginPassword').setAttribute('autocomplete', isSignUp ? 'new-password' : 'current-password');
   document.getElementById('forgotLink').style.display = isSignUp ? 'none' : 'block';
   document.getElementById('resetMsg').style.display = 'none';
@@ -503,6 +589,9 @@ const i18n = {
     'login.back': '\u2190 Back to home',
     'login.ms_signin': 'Sign in with Microsoft',
     'login.ms_org_info': 'Sign in with your organization\'s Microsoft account',
+    'login.ms_setup': 'Open guided Entra setup',
+    'login.ms_setup_info': 'Connect Microsoft Entra from guided organization setup. Dashboard sign-in is not available from this link.',
+    'login.ms_invalid_client': 'This desktop sign-in link is invalid. Start sign-in again from the WCF Client.',
   },
   ru: {
     'login.title': 'Войти в аккаунт',
@@ -527,6 +616,9 @@ const i18n = {
     'login.back': '\u2190 На главную',
     'login.ms_signin': 'Войти через Microsoft',
     'login.ms_org_info': 'Войдите с учётной записью Microsoft вашей организации',
+    'login.ms_setup': 'Открыть мастер настройки Entra',
+    'login.ms_setup_info': 'Подключите Microsoft Entra через мастер настройки организации. Вход в панель управления по этой ссылке недоступен.',
+    'login.ms_invalid_client': 'Эта ссылка для входа с настольного клиента недействительна. Запустите вход повторно из WCF Client.',
   }
 };
 
@@ -569,7 +661,8 @@ if (!logoutRequested && localStorage.getItem('wcf-auth-token')) {
     const email = localStorage.getItem('wcf-auth-email') || '';
     redirectToClient(callback, token, email);
   } else if (!callback && authSource === 'builtin') {
-    location.replace(validatedReturnTo() || '/app');
+    const tenantID = normalizeTenantID(localStorage.getItem('wcf-tenant'));
+    location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/app');
   } else if (!callback) {
     redirectAfterAuth(localStorage.getItem('wcf-auth-email') || '');
   }
@@ -579,18 +672,37 @@ if (!logoutRequested && localStorage.getItem('wcf-auth-token')) {
 const urlParams = new URLSearchParams(location.search);
 const appId = urlParams.get('app_id');
 const callbackUrl = urlParams.get('callback');
+const clientCallbackSupported = Boolean(callbackUrl && buildClientCallback(callbackUrl, 'validation-probe', ''));
 
 if (appId) {
   // Detect auth method for this org
   (async function detectAuthMethod() {
+    const msalSection = document.getElementById('msalSection');
+    const firebaseSection = document.getElementById('firebaseSection');
+    const msalButton = document.getElementById('btnMsal');
+    const setupLink = document.getElementById('entraSetupLink');
+    msalSection.style.display = 'block';
+    firebaseSection.style.display = 'none';
+    msalButton.disabled = true;
+    document.getElementById('msalOrgInfo').textContent = 'Checking your organization sign-in method…';
+    if (callbackUrl && !clientCallbackSupported) {
+      document.getElementById('msalOrgInfo').textContent = i18n[getLang()]['login.ms_invalid_client'];
+      showError(i18n[getLang()]['login.ms_invalid_client']);
+      return;
+    }
     try {
       const res = await fetch('/api/org/auth-method?app_id=' + encodeURIComponent(appId));
-      if (!res.ok) return; // fall through to Firebase
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       if (data.method === 'entra') {
-        // Show MSAL section, hide Firebase section
-        document.getElementById('msalSection').style.display = 'block';
-        document.getElementById('firebaseSection').style.display = 'none';
+        if (!data.entra_client_id || !data.entra_tenant_id) throw new Error('incomplete Microsoft configuration');
+        if (!callbackUrl) {
+          document.getElementById('msalOrgInfo').textContent = i18n[getLang()]['login.ms_setup_info'];
+          msalButton.style.display = 'none';
+          setupLink.style.display = 'flex';
+          return;
+        }
+        document.getElementById('msalOrgInfo').textContent = i18n[getLang()]['login.ms_org_info'];
 
         // Load MSAL.js
         const script = document.createElement('script');
@@ -600,16 +712,34 @@ if (appId) {
             clientId: data.entra_client_id,
             tenantId: data.entra_tenant_id,
           };
+          msalButton.disabled = false;
+        };
+        script.onerror = () => {
+          showError('Microsoft sign-in could not be loaded. Check your connection and retry this page.');
+          msalButton.disabled = true;
         };
         document.head.appendChild(script);
+      } else if (typeof data.method === 'string' && data.method) {
+        msalSection.style.display = 'none';
+        firebaseSection.style.display = 'block';
+      } else {
+        throw new Error('invalid authentication method response');
       }
     } catch (e) {
       console.warn('Auth method detection failed:', e);
+      showError('Your organization sign-in method is temporarily unavailable. Retry this page in a moment.');
+      msalButton.disabled = true;
     }
   })();
 }
 
 window.signInWithMsal = async function() {
+  if (!clientCallbackSupported) {
+    showError(callbackUrl
+      ? i18n[getLang()]['login.ms_invalid_client']
+      : i18n[getLang()]['login.ms_setup_info']);
+    return;
+  }
   const cfg = window._msalConfig;
   if (!cfg) { showError('Microsoft authentication not ready. Please wait.'); return; }
 
@@ -632,16 +762,9 @@ window.signInWithMsal = async function() {
     const idToken = loginResp.idToken;
     const email = account.username || account.name || '';
 
-    if (callbackUrl) {
-      // WCF Client flow — redirect back with the Entra ID token
-      redirectToClient(callbackUrl, idToken, email);
-    } else {
-      // Direct browser flow — store token and redirect
-      localStorage.setItem('wcf-auth-token', idToken);
-      localStorage.setItem('wcf-auth-email', email);
-      localStorage.setItem('wcf-auth-source', 'msal');
-      await redirectAfterAuth(email);
-    }
+    // The desktop client exchanges this verified-by-the-gateway credential for
+    // a device-bound WCF token. Raw Entra tokens are not dashboard sessions.
+    redirectToClient(callbackUrl, idToken, email);
   } catch (err) {
     if (err.errorCode === 'user_cancelled' || err.message?.includes('popup_window_error')) return;
     showError(err.message || 'Microsoft sign-in failed');

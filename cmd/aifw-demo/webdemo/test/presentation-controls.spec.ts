@@ -196,6 +196,7 @@ test.describe('presentation-safe controls', () => {
       localStorage.setItem('wcf-auth-source', 'google');
       localStorage.setItem('wcf-tenant', 'acme');
       localStorage.setItem('wcf-app-id:acme', 'account-secret');
+      localStorage.setItem('wcf-ob-owner:acme', 'admin@example.com');
       localStorage.setItem('wcf-theme', 'dark');
       localStorage.setItem('wcf-lang', 'ru');
       localStorage.setItem('wcf-visited', '1');
@@ -225,7 +226,7 @@ test.describe('presentation-safe controls', () => {
     expect(state.sequence).toEqual(['signOut:start', 'signOut:end', 'observer']);
     expect(state.sequence).not.toContain('getIdToken');
     expect(state.providerPersisted).toBe('0');
-    expect(state).toMatchObject({ token: null, source: null, tenant: null, appId: 'account-secret' });
+    expect(state).toMatchObject({ token: null, source: null, tenant: null, appId: null });
     expect(state).toMatchObject({ theme: 'dark', lang: 'ru', visited: '1' });
     expect(organizationLookups).toBe(0);
   });
@@ -284,6 +285,67 @@ test.describe('presentation-safe controls', () => {
     expect(await page.evaluate(() => sessionStorage.getItem('firebase-persisted'))).toBe('0');
   });
 
+  test('empty Firebase configuration leaves a Google logout pending instead of claiming provider sign-out', async ({ page }) => {
+    const nonce = '22222222-2222-4222-8222-222222222222';
+    await page.addInitScript(value => {
+      localStorage.setItem('wcf-auth-token', 'provider-token');
+      localStorage.setItem('wcf-auth-email', 'provider@example.com');
+      localStorage.setItem('wcf-auth-source', 'google');
+      sessionStorage.setItem('wcf-provider-logout-intent', JSON.stringify({ nonce: value, createdAt: Date.now(), source: 'google' }));
+    }, nonce);
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{}',
+    }));
+
+    await page.goto(`/login?logout=1&nonce=${nonce}`);
+    await expect(page.locator('#loginError')).toContainText('Google sign-out could not be completed');
+    await expect(page).toHaveURL(new RegExp(`/login\\?logout=1&nonce=${nonce}$`));
+    const state = await page.evaluate(() => ({
+      token: localStorage.getItem('wcf-auth-token'),
+      source: localStorage.getItem('wcf-auth-source'),
+      intent: sessionStorage.getItem('wcf-provider-logout-intent'),
+    }));
+    expect(state.token).toBeNull();
+    expect(state.source).toBeNull();
+    expect(state.intent).not.toBeNull();
+  });
+
+  test('built-in login routes a non-default tenant to its canonical dashboard', async ({ page }) => {
+    await page.route('**/api/auth/login', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ token: 'builtin-token', email: 'admin@northwind.test', tenant_id: 'northwind' }),
+    }));
+    await page.goto('/login');
+    await page.locator('#loginEmail').fill('admin@northwind.test');
+    await page.locator('#loginPassword').fill('correct-password');
+    await page.locator('#loginForm').getByRole('button', { name: 'Sign in' }).click();
+
+    await expect(page).toHaveURL(/\/app\?tenant=northwind$/);
+    expect(await page.evaluate(() => localStorage.getItem('wcf-tenant'))).toBe('northwind');
+  });
+
+  test('built-in non-default tenant login honors only a compatible return target', async ({ page }) => {
+    await page.route('**/api/auth/login', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ token: 'builtin-token', email: 'admin@northwind.test', tenant_id: 'northwind' }),
+    }));
+    await page.goto('/login?return_to=%2Fapp%3Fview%3Droles');
+    await page.locator('#loginEmail').fill('admin@northwind.test');
+    await page.locator('#loginPassword').fill('correct-password');
+    await page.locator('#loginForm').getByRole('button', { name: 'Sign in' }).click();
+
+    await expect(page).toHaveURL(/\/app\?view=roles$/);
+    await expect(page.getByRole('heading', { name: 'Roles' })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('wcf-tenant'))).toBe('northwind');
+
+    await page.goto('/login?return_to=%2Fapp%3Ftenant%3Dforeign%26view%3Droles');
+    await expect(page).toHaveURL(/\/app\?tenant=northwind$/);
+  });
+
   test('account and mobile navigation controls expose and restore keyboard focus', async ({ page }) => {
     await page.goto('/app');
     await page.evaluate(() => localStorage.setItem('wcf-auth-source', 'builtin'));
@@ -338,6 +400,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#fvRunBtn')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('#fvOverlay')).toBeHidden();
+    await expect(page.locator('#userAvatar')).toBeFocused();
 
     await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('distill'));
     const evidence = page.locator('.dst-persona').first();
@@ -421,6 +484,141 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('heading', { name: 'Roles' })).toBeVisible();
   });
 
+  test('tablet topbar keeps its visible controls inside one usable row', async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 900 });
+    await page.goto('/app?view=overview');
+
+    await expect(page.locator('.topbar .search')).toBeHidden();
+    await expect(page.locator('.topbar .lang-switch')).toBeHidden();
+    await expect(page.locator('.topbar > .btn')).toBeHidden();
+    const bounds = await page.evaluate(() => {
+      const topbar = document.querySelector('.topbar')!.getBoundingClientRect();
+      const controls = [...document.querySelectorAll('.topbar > *')]
+        .filter(element => getComputedStyle(element).display !== 'none')
+        .map(element => {
+          const rect = element.getBoundingClientRect();
+          return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+        });
+      return { topbar: { left: topbar.left, right: topbar.right, top: topbar.top, bottom: topbar.bottom }, controls };
+    });
+    for (const control of bounds.controls) {
+      expect(control.left).toBeGreaterThanOrEqual(bounds.topbar.left);
+      expect(control.right).toBeLessThanOrEqual(bounds.topbar.right);
+      expect(control.top).toBeGreaterThanOrEqual(bounds.topbar.top);
+      expect(control.bottom).toBeLessThanOrEqual(bounds.topbar.bottom);
+    }
+    for (const selector of ['#mobileMenuButton', '#themeToggle', '#notifsBell', '#userAvatar']) {
+      const box = await page.locator(selector).boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(40);
+      expect(box?.height).toBeGreaterThanOrEqual(40);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+    for (const probe of [{ width: 800, view: 'distill', heading: 'Interaction evidence' }, { width: 900, view: 'integrations', heading: 'Integrations' }]) {
+      await page.setViewportSize({ width: probe.width, height: 900 });
+      await page.evaluate(view => (window as typeof window & { nav: (next: string) => void }).nav(view), probe.view);
+      await expect(page.getByRole('heading', { name: probe.heading })).toBeVisible();
+      await expect(page.locator('.topbar .search')).toBeHidden();
+      await expect(page.locator('.topbar .lang-switch')).toBeHidden();
+      const contained = await page.evaluate(() => {
+        const topbar = document.querySelector('.topbar')!.getBoundingClientRect();
+        return [...document.querySelectorAll('.topbar > *')]
+          .filter(element => getComputedStyle(element).display !== 'none')
+          .every(element => {
+            const rect = element.getBoundingClientRect();
+            return rect.left >= topbar.left && rect.right <= topbar.right && rect.top >= topbar.top && rect.bottom <= topbar.bottom;
+          });
+      });
+      expect(contained).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('selection groups expose their active state and labels', async ({ page }) => {
+    await page.goto('/app?view=overview');
+    const eventFilters = page.getByRole('group', { name: 'Recent event category' });
+    await expect(eventFilters.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    await eventFilters.getByRole('button', { name: 'Secrets' }).click();
+    await expect(eventFilters.getByRole('button', { name: 'Secrets' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(eventFilters.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('group', { name: 'Dashboard language' }).getByRole('button', { name: 'EN' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goto('/app?tenant=acme&view=overview');
+    await expect(page.getByRole('group', { name: 'Dashboard date range' }).getByRole('button', { name: '30d' })).toHaveAttribute('aria-pressed', 'true');
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('rules'));
+    await page.getByRole('button', { name: '+ New rule draft' }).click();
+    await expect(page.getByRole('group', { name: 'Detection method' }).getByRole('button', { name: 'Regex' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('group', { name: 'Action intent' }).getByRole('button', { name: 'Block' }).click();
+    await expect(page.getByRole('group', { name: 'Action intent' }).getByRole('button', { name: 'Block' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('large employee, role, policy, and evidence collections stay searchable and paginated', async ({ page }) => {
+    const roles = Array.from({ length: 13 }, (_, index) => ({
+      name: `role_${String(index + 1).padStart(2, '0')}`,
+      mode: index % 2 ? 'monitor' : 'block',
+      pii_policy: index % 3 ? 'log' : 'block',
+      models_allow: [`model-${index + 1}`],
+      tools_deny: [`tool-${index + 1}.example`],
+      topics_deny: [`topic-${index + 1}`],
+    }));
+    const employees = roles.map((role, index) => ({
+      slug: `employee-${index + 1}`,
+      full_name: `Employee ${String(index + 1).padStart(2, '0')}`,
+      department: index % 2 ? 'Audit' : 'Security',
+      role: role.name,
+    }));
+    const evidence = roles.map((role, index) => ({
+      role: role.name,
+      name: `Evidence role ${String(index + 1).padStart(2, '0')}`,
+      users: index + 1,
+      interactions: 100 + index,
+      blocked: index,
+      attacks: index,
+    }));
+    await page.route('**/api/employees*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(employees) }));
+    await page.route('**/api/admin/roles*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(roles) }));
+    await page.route('**/api/admin/policies*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ policies: roles }) }));
+    await page.route('**/api/dashboard/personas*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(evidence) }));
+
+    await page.goto('/app?view=employees');
+    await expect(page.getByRole('heading', { name: 'Employees' })).toBeVisible();
+    await expect(page.locator('[data-collection-item="employees"]:visible')).toHaveCount(8);
+    await page.locator('[data-collection-pager="employees"]').getByRole('button', { name: 'Next' }).click();
+    await expect(page.locator('[data-collection-item="employees"]:visible')).toHaveCount(5);
+    await expect(page.locator('[data-collection-pager="employees"]').getByRole('button', { name: 'Previous' })).toBeFocused();
+    const employeeSearch = page.getByRole('searchbox', { name: 'Search employees' });
+    await employeeSearch.fill('Employee 13');
+    await expect(employeeSearch).toBeFocused();
+    await expect(page.locator('[data-collection-item="employees"]:visible')).toHaveCount(1);
+    await expect(page.locator('[data-collection-meta="employees"]')).toHaveText('1-1 of 1 matches');
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('roles'));
+    await expect(page.locator('[data-collection-item="roles"]:visible')).toHaveCount(8);
+    await page.getByRole('searchbox', { name: 'Search roles' }).fill('role_13');
+    const roleEdit = page.locator('[data-collection-item="roles"]:visible button[aria-controls]');
+    await expect(roleEdit).toHaveAttribute('aria-expanded', 'false');
+    await roleEdit.click();
+    await expect(roleEdit).toHaveAttribute('aria-expanded', 'true');
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('policies'));
+    await expect(page.locator('[data-collection-item="policies"]:visible')).toHaveCount(10);
+    await page.getByRole('searchbox', { name: 'Search enforcement policies' }).fill('role_13');
+    const policyDetails = page.locator('[data-collection-item="policies"]:visible').getByRole('button', { name: 'Details' });
+    await expect(policyDetails).toHaveAttribute('aria-expanded', 'false');
+    await policyDetails.click();
+    await expect(policyDetails).toHaveAttribute('aria-expanded', 'true');
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('distill'));
+    await expect(page.locator('[data-collection-item="evidence"]:visible')).toHaveCount(8);
+    await page.getByRole('searchbox', { name: 'Search interaction evidence' }).fill('Evidence role 13');
+    await expect(page.locator('[data-collection-item="evidence"]:visible')).toHaveCount(1);
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('demo'));
+    await expect(page.getByRole('heading', { name: 'Run scenario' })).toBeVisible();
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('playground'));
+    await expect(page.getByTitle('WebCook Gateway live demo')).toBeVisible();
+  });
+
   test('notification state is accurate, keyboard dismissible, and persists per tenant', async ({ page }) => {
     await page.goto('/app');
     await page.locator('#notifsBell').click();
@@ -431,6 +629,8 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#notifsBell')).toBeFocused();
 
     await page.locator('#notifsBell').click();
+    await page.getByRole('button', { name: /Dismiss notification: Sarah Chen/ }).click();
+    await expect(page.getByRole('button', { name: /Dismiss notification: 4 new users/ })).toBeFocused();
     await page.getByRole('button', { name: 'Clear all' }).click();
     await expect(page.locator('.bell-dot')).toBeHidden();
     await page.reload();
@@ -699,7 +899,12 @@ test.describe('presentation-safe controls', () => {
       }
     });
     await page.goto('/app?view=rules');
-    await page.locator('.enf-card[data-mode="block"]').click();
+    const monitor = page.locator('.enf-card[data-mode="monitor"]');
+    await expect(monitor).toHaveAttribute('role', 'radio');
+    await expect(monitor).toHaveAttribute('aria-checked', 'true');
+    await expect(monitor).toHaveAttribute('tabindex', '0');
+    await monitor.focus();
+    await page.keyboard.press('ArrowRight');
     await expect.poll(() => writes).toEqual([{ mode: 'block' }]);
     await expect(page.getByText('Enforcement mode updated')).toBeVisible();
   });
@@ -785,6 +990,103 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-admin-error="applications"]')).toContainText('activity service unavailable (HTTP 503)');
     await expect(page.getByRole('heading', { name: 'Monitored Tools' })).toBeVisible();
     await expect(page.getByText('Internal Copilot')).toBeVisible();
+  });
+
+  test('hostile backend identifiers remain data and cannot break inline handlers', async ({ page }) => {
+    const hostileRole = "role');window.__inlineHandlerXSS='role';//";
+    const hostileTool = "tool');window.__inlineHandlerXSS='tool';//";
+    const hostileDevice = "device');window.__inlineHandlerXSS='device';//";
+    const hostileHostname = 'host" onmouseover="window.__inlineHandlerXSS=\'hostname\'';
+    const hostileProvider = "provider');window.__inlineHandlerXSS='provider';//";
+    let updatedRole = '';
+    let removedTool = '';
+    let assignedDevice = '';
+    const filteredProviders: string[] = [];
+    await page.route('**/api/admin/roles**', route => {
+      if (route.request().method() === 'PUT') {
+        updatedRole = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop() || '');
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([{ name: hostileRole, mode: 'monitor', tools_deny: [] }, { name: 'safe-role', mode: 'block' }]),
+      });
+    });
+    await page.route('**/api/admin/tools*', route => {
+      if (route.request().method() === 'DELETE') {
+        removedTool = new URL(route.request().url()).searchParams.get('id') || '';
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ tools: [{ id: hostileTool, name: 'Hostile tool record', domain: 'hostile.example', category: 'unsanctioned', is_builtin: false }] }),
+      });
+    });
+    await page.route('**/api/admin/devices*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ devices: [{
+        device_id: hostileDevice,
+        hostname: hostileHostname,
+        role: hostileRole,
+        enrolled_at: '2026-07-01T08:00:00Z',
+        last_seen_at: new Date().toISOString(),
+      }] }),
+    }));
+    await page.route('**/api/admin/device-role', route => {
+      assignedDevice = (route.request().postDataJSON() as { device_id?: string }).device_id || '';
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+    await page.route('**/api/admin/activity*', route => {
+      const provider = new URL(route.request().url()).searchParams.get('provider') || '';
+      if (provider) filteredProviders.push(provider);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          events: [
+            { timestamp: new Date().toISOString(), username: 'one@example.com', provider: hostileProvider },
+            { timestamp: new Date().toISOString(), username: 'two@example.com', provider: 'safe-provider' },
+          ],
+          all_total: 2,
+          matched_total: 2,
+          filters: { providers: [hostileProvider, 'safe-provider'], models: [], users: [], verdicts: [] },
+        }),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=roles');
+    const roleCard = page.locator('[data-collection-item="roles"]').first();
+    await expect(roleCard.locator('[data-role-name]').first()).toHaveAttribute('data-role-name', hostileRole);
+    await roleCard.getByRole('button', { name: 'Edit' }).click();
+    await roleCard.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => updatedRole).toBe(hostileRole);
+    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('apps'));
+    const remove = page.getByRole('button', { name: 'Remove' });
+    await expect(remove).toHaveAttribute('data-tool-id', hostileTool);
+    page.once('dialog', dialog => dialog.accept());
+    await remove.click();
+    await expect.poll(() => removedTool).toBe(hostileTool);
+    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('devices'));
+    const roleSelect = page.locator('select[data-device-id]');
+    await expect(roleSelect).toHaveAttribute('data-device-id', hostileDevice);
+    await expect(roleSelect).toHaveAttribute('aria-label', `Role for ${hostileHostname}`);
+    await roleSelect.selectOption('safe-role');
+    await expect.poll(() => assignedDevice).toBe(hostileDevice);
+    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
+
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('activity'));
+    const providerCard = page.locator('.prov-card').filter({ hasText: hostileProvider });
+    await expect(providerCard).toHaveAttribute('data-provider', hostileProvider);
+    await providerCard.click();
+    await expect.poll(() => filteredProviders).toContain(hostileProvider);
+    expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
   });
 
   test('failed device-role assignment rolls back and refreshes fleet state', async ({ page }) => {
@@ -1079,8 +1381,10 @@ test.describe('presentation-safe controls', () => {
     await page.goto('/onboarding');
     await page.getByText('Organization', { exact: true }).click();
     await expect(page.locator('.ob-sso-btn.disabled')).toHaveCount(3);
-    await page.locator('.ob-sso-btn[data-sso="okta"]').click();
-    await expect(page.locator('.ob-sso-btn[data-sso="okta"]')).not.toHaveClass(/sel/);
+    const unavailableOkta = page.locator('.ob-sso-btn[data-sso="okta"]');
+    await expect(unavailableOkta).toHaveAttribute('aria-disabled', 'true');
+    await expect(unavailableOkta).toHaveAttribute('tabindex', '-1');
+    await expect(unavailableOkta).not.toHaveClass(/sel/);
 
     await page.locator('#orgName').fill('Presentation Org');
     await page.locator('#orgEmail').fill('admin@example.com');
@@ -1317,7 +1621,10 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('integration status failure is explicit without hiding independent connectors', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('wcf-app-id:acme', 'app-test-001'));
+    await page.addInitScript(() => {
+      localStorage.setItem('wcf-app-id:acme', 'app-test-001');
+      localStorage.setItem('wcf-ob-owner:acme', 'admin@example.com');
+    });
     await page.route('**/api/org/auth-method*', route => route.fulfill({
       status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'identity status unavailable' }),
     }));
@@ -1481,6 +1788,38 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-stage-status="observe"]')).toContainText('observed only');
   });
 
+  test('legacy tenant handoff ownership migrates only after authenticated same-tenant lookup', async ({ page }) => {
+    let confirmedTenant = 'different-tenant';
+    const authorizationHeaders: string[] = [];
+    await page.addInitScript(() => {
+      localStorage.setItem('wcf-app-id:acme', 'legacy-acme-secret');
+      localStorage.setItem('wcf-onboarding:acme', JSON.stringify([{ id: 'share-creds', done: false }]));
+      localStorage.setItem('wcf-ob-tenant-url:acme', 'https://gateway.acme.test');
+      localStorage.setItem('wcf-ob-app-id:acme', 'legacy-enrollment-secret');
+      localStorage.removeItem('wcf-ob-owner:acme');
+    });
+    await page.route('**/api/org/lookup*', route => {
+      authorizationHeaders.push(route.request().headers().authorization || '');
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ found: true, tenant_id: confirmedTenant }),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=devices&new=1');
+    await expect(page.locator('[data-app-id-value]')).toHaveText('Unavailable');
+    await expect(page.locator('#newTenantBanner')).toBeHidden();
+    expect(await page.evaluate(() => localStorage.getItem('wcf-ob-owner:acme'))).toBeNull();
+    expect(authorizationHeaders).toContain('Bearer presentation-test-token');
+
+    confirmedTenant = 'acme';
+    await page.reload();
+    await expect(page.locator('[data-app-id-value]')).toHaveText('legacy-acme-secret');
+    await expect(page.locator('#newTenantBanner')).toContainText('legacy-acme-secret');
+    expect(await page.evaluate(() => localStorage.getItem('wcf-ob-owner:acme'))).toBe('admin@example.com');
+  });
+
   test('dashboard reads only tenant-scoped handoff values', async ({ page }) => {
     let authMethodAppID = '';
     await page.addInitScript(() => {
@@ -1492,6 +1831,12 @@ test.describe('presentation-safe controls', () => {
       localStorage.setItem('wcf-onboarding:acme', JSON.stringify([{ id: 'share-creds', done: false }]));
       localStorage.setItem('wcf-ob-tenant-url:acme', 'https://gateway.acme.test');
       localStorage.setItem('wcf-ob-app-id:acme', 'acme-enrollment-id');
+      localStorage.setItem('wcf-ob-owner:acme', 'admin@example.com');
+      localStorage.setItem('wcf-app-id:other', 'former-owner-secret');
+      localStorage.setItem('wcf-onboarding:other', JSON.stringify([{ id: 'share-creds', done: false }]));
+      localStorage.setItem('wcf-ob-tenant-url:other', 'https://former-owner.invalid');
+      localStorage.setItem('wcf-ob-app-id:other', 'former-enrollment-secret');
+      localStorage.setItem('wcf-ob-owner:other', 'former-owner@example.com');
     });
     await page.route('**/api/org/auth-method*', route => {
       authMethodAppID = new URL(route.request().url()).searchParams.get('app_id') || '';
@@ -1517,7 +1862,12 @@ test.describe('presentation-safe controls', () => {
     await page.goto('/app?tenant=other&view=devices&new=1');
     await expect(page.locator('[data-app-id-value]')).toHaveText('Unavailable');
     await expect(page.locator('#newTenantAppId')).toBeEmpty();
+    await expect(page.locator('#newTenantBanner')).toBeHidden();
+    await expect(page.locator('body')).not.toContainText('former-owner-secret');
     await expect(page.locator('#newTenantBanner')).not.toContainText('legacy-global-app');
+    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('tasks'));
+    await expect(page.locator('#content')).toContainText('No onboarding tasks');
+    await expect(page.locator('#content')).not.toContainText('former-enrollment-secret');
   });
 
   test('dense authenticated views do not overflow a narrow mobile viewport', async ({ page }) => {

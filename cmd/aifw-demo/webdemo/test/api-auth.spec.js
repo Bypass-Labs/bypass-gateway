@@ -83,9 +83,40 @@ test('a Firebase-backed 401 carries a validated provider logout intent', async (
   expect(storage.getItem('wcf-auth-source')).toBeNull();
 });
 
+test('concurrent Firebase-backed 401s issue one provider logout redirect', async () => {
+  const storage = memoryStorage({
+    'wcf-auth-token': 'revoked-token',
+    'wcf-auth-email': 'admin@example.com',
+    'wcf-auth-source': 'google',
+  });
+  const intentStorage = memoryStorage();
+  const location = { pathname: '/app', search: '?tenant=acme', hash: '#roles', replace: vi.fn() };
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('sessionStorage', intentStorage);
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('expired', { status: 401 })));
+
+  const api = await import('../api.js');
+  const uuidCallsBeforeRequests = crypto.randomUUID.mock.calls.length;
+  const results = await Promise.allSettled([api.getAdminRoles(), api.getAdminRoles()]);
+
+  expect(results.map(result => result.status)).toEqual(['rejected', 'rejected']);
+  expect(location.replace).toHaveBeenCalledTimes(1);
+  expect(location.replace).toHaveBeenCalledWith(
+    '/login?logout=1&nonce=00000000-0000-4000-8000-000000000001&return_to=' +
+      encodeURIComponent('/app?tenant=acme#roles'),
+  );
+  expect(JSON.parse(intentStorage.getItem('wcf-provider-logout-intent'))).toMatchObject({
+    nonce: '00000000-0000-4000-8000-000000000001',
+    source: 'google',
+  });
+  expect(crypto.randomUUID).toHaveBeenCalledTimes(uuidCallsBeforeRequests + 1);
+});
+
 test('admin OPA and AI calls carry the authorized tenant', async () => {
   const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
-  const location = { pathname: '/app', search: '?tenant=acme%2Fwest', hash: '', replace: vi.fn() };
+  const location = { pathname: '/app', search: '?tenant=acme-west', hash: '', replace: vi.fn() };
   const fetchMock = vi.fn(async () => new Response('{}', {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
@@ -99,6 +130,6 @@ test('admin OPA and AI calls carry the authorized tenant', async () => {
   await api.getOPAPolicy();
   await api.aiSuggest('Draft a policy');
 
-  expect(fetchMock.mock.calls[0][0]).toBe('/api/admin/opa-policy?tenant_id=acme%2Fwest');
-  expect(fetchMock.mock.calls[1][0]).toBe('/api/admin/ai-suggest?tenant_id=acme%2Fwest');
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/admin/opa-policy?tenant_id=acme-west');
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/admin/ai-suggest?tenant_id=acme-west');
 });

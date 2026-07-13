@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -38,12 +39,20 @@ type ClientRole struct {
 
 // PolicyEnforcer evaluates requests against the org's role-based policies.
 type PolicyEnforcer struct {
-	mu       sync.RWMutex
-	roles    []ClientRole
-	synced   bool
-	cfg      *Config
-	stopCh   chan struct{}
-	stopOnce sync.Once
+	mu           sync.RWMutex
+	roles        []ClientRole
+	synced       bool
+	syncError    string
+	lastSyncedAt time.Time
+	cfg          *Config
+	stopCh       chan struct{}
+	stopOnce     sync.Once
+}
+
+type PolicyEnforcerStatus struct {
+	Ready        bool
+	SyncError    string
+	LastSyncedAt time.Time
 }
 
 // NewPolicyEnforcer creates an enforcer that syncs roles from the gateway.
@@ -74,6 +83,24 @@ func (pe *PolicyEnforcer) Policies() []ClientRole {
 	return out
 }
 
+// Status returns one coherent snapshot of policy synchronization state.
+func (pe *PolicyEnforcer) Status() PolicyEnforcerStatus {
+	pe.mu.RLock()
+	defer pe.mu.RUnlock()
+	return PolicyEnforcerStatus{
+		Ready:        pe.synced,
+		SyncError:    pe.syncError,
+		LastSyncedAt: pe.lastSyncedAt,
+	}
+}
+
+func (pe *PolicyEnforcer) recordSyncFailure(err error) {
+	pe.mu.Lock()
+	pe.syncError = err.Error()
+	pe.mu.Unlock()
+	slog.Warn("policy_sync_failed", "err", err)
+}
+
 // policySyncInterval is how often the client polls the gateway for policy
 // changes. Kept short so an admin's rule/mode change propagates to agents
 // within seconds rather than up to a minute.
@@ -97,6 +124,7 @@ func (pe *PolicyEnforcer) syncLoop() {
 func (pe *PolicyEnforcer) syncOnce() {
 	snap := pe.cfg.Snapshot()
 	if snap.Mode != "org" || snap.TenantURL == "" || snap.AppID == "" || snap.DeviceID == "" {
+		pe.recordSyncFailure(errors.New("organization enrollment is incomplete"))
 		return
 	}
 	// Include device_id so the gateway can return only the assigned role.
@@ -107,7 +135,7 @@ func (pe *PolicyEnforcer) syncOnce() {
 	q.Set("device_id", snap.DeviceID)
 	baseURL, err := normalizeRemoteGatewayURL(snap.TenantURL)
 	if err != nil {
-		slog.Warn("policy_sync_gateway_url", "err", err)
+		pe.recordSyncFailure(fmt.Errorf("invalid gateway URL: %w", err))
 		return
 	}
 	url := baseURL + "/api/client/policies?" + q.Encode()
@@ -120,21 +148,21 @@ func (pe *PolicyEnforcer) syncOnce() {
 	// sync is visible, not swallowed.
 	resp, err := doClientRequestWithRefresh(ctx, pe.cfg, http.MethodGet, url, nil, "")
 	if err != nil {
-		slog.Warn("policy_sync_error", "err", err)
+		pe.recordSyncFailure(fmt.Errorf("request policies: %w", err))
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		slog.Warn("policy_sync_status", "status", resp.StatusCode)
+		pe.recordSyncFailure(fmt.Errorf("policy endpoint returned HTTP %d", resp.StatusCode))
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxPolicyResponseBytes+1))
 	if err != nil {
-		slog.Warn("policy_sync_read_error", "err", err)
+		pe.recordSyncFailure(fmt.Errorf("read policy response: %w", err))
 		return
 	}
 	if len(raw) > maxPolicyResponseBytes {
-		slog.Warn("policy_sync_response_too_large", "bytes", len(raw))
+		pe.recordSyncFailure(fmt.Errorf("policy response exceeds %d bytes", maxPolicyResponseBytes))
 		return
 	}
 	var body struct {
@@ -143,20 +171,22 @@ func (pe *PolicyEnforcer) syncOnce() {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&body); err != nil {
-		slog.Warn("policy_sync_decode_error", "err", err)
+		pe.recordSyncFailure(fmt.Errorf("decode policy response: %w", err))
 		return
 	}
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		slog.Warn("policy_sync_trailing_data", "err", err)
+		pe.recordSyncFailure(fmt.Errorf("decode trailing policy data: %w", err))
 		return
 	}
 	if err := validateClientRoles(body.Policies); err != nil {
-		slog.Warn("policy_sync_invalid", "err", err)
+		pe.recordSyncFailure(fmt.Errorf("validate policies: %w", err))
 		return
 	}
 	pe.mu.Lock()
 	pe.roles = body.Policies
 	pe.synced = true
+	pe.syncError = ""
+	pe.lastSyncedAt = time.Now()
 	pe.mu.Unlock()
 	slog.Debug("policy_synced", "count", len(body.Policies))
 }

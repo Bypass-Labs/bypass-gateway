@@ -11,31 +11,58 @@
 import type { CheckVerdictResponse } from '../shared/types.js';
 import { showOverlay } from './overlay.js';
 
+type CachedVerdict = {
+  text: string;
+  action: 'allow' | 'block';
+  rules: string[];
+};
+
+type PendingSubmission = {
+  id: number;
+  text: string;
+  retry: () => void;
+};
+
 export function interceptElement(el: HTMLElement): void {
   const getText = (): string =>
     (el as HTMLElement).innerText || (el as HTMLTextAreaElement).value || '';
 
   // Latest verdict for the exact current text, refreshed as the user types.
-  let cache: { text: string; action: 'allow' | 'block'; rules: string[] } | null = null;
+  let cache: CachedVerdict | null = null;
+  let lastFlaggedText: string | null = null;
+  let inFlight: { text: string; promise: Promise<CachedVerdict | null> } | null = null;
+  let pendingSubmission: PendingSubmission | null = null;
+  let pendingID = 0;
   let seq = 0;
 
-  const refresh = async (text: string): Promise<void> => {
+  const refresh = (text: string): Promise<CachedVerdict | null> => {
+    if (inFlight?.text === text) return inFlight.promise;
+
     const mySeq = ++seq;
-    try {
-      const resp: CheckVerdictResponse = await chrome.runtime.sendMessage({
-        type: 'CHECK_VERDICT',
-        text,
-        domain: window.location.hostname,
-      });
-      if (mySeq === seq) {
-        cache = { text, action: resp.verdict.action, rules: resp.verdict.matched_rules };
+    const promise = (async (): Promise<CachedVerdict | null> => {
+      let verdict: CachedVerdict;
+      try {
+        const resp: CheckVerdictResponse = await chrome.runtime.sendMessage({
+          type: 'CHECK_VERDICT',
+          text,
+          domain: window.location.hostname,
+        });
+        verdict = { text, action: resp.verdict.action, rules: resp.verdict.matched_rules };
+      } catch {
+        // Background unreachable (SW asleep / context invalidated): fail closed.
+        verdict = { text, action: 'block', rules: ['verdict check unavailable'] };
       }
-    } catch {
-      // Background unreachable (SW asleep / context invalidated): fail closed.
-      if (mySeq === seq) {
-        cache = { text, action: 'block', rules: ['verdict check unavailable'] };
-      }
-    }
+
+      if (mySeq !== seq) return null;
+      cache = verdict;
+      return verdict;
+    })();
+    const request = { text, promise };
+    inFlight = request;
+    void promise.finally(() => {
+      if (inFlight === request) inFlight = null;
+    });
+    return promise;
   };
 
   const report = (rules: string[]): void => {
@@ -47,12 +74,71 @@ export function interceptElement(el: HTMLElement): void {
     });
   };
 
+  const reportFlags = (text: string, rules: string[]): void => {
+    if (rules.length === 0 || lastFlaggedText === text) return;
+    lastFlaggedText = text;
+    void chrome.runtime.sendMessage({
+      type: 'REPORT_FLAG',
+      domain: window.location.hostname,
+      rule_ids: rules,
+    });
+  };
+
+  const queueSubmission = (text: string, retry: () => void): void => {
+    // Browser activation can surface as more than one event. Keep one intent
+    // while its exact text is being checked so an allow cannot double-send.
+    if (pendingSubmission?.text === text) return;
+
+    const pending: PendingSubmission = { id: ++pendingID, text, retry };
+    pendingSubmission = pending;
+    void refresh(text).then((verdict) => {
+      if (pendingSubmission?.id !== pending.id) return;
+      pendingSubmission = null;
+      if (!verdict || getText() !== text) return;
+      if (verdict.action === 'block') {
+        report(verdict.rules);
+        return;
+      }
+      pending.retry();
+    });
+  };
+
+  const enforceSubmission = (event: Event, retry: () => void): void => {
+    const text = getText();
+    if (!text.trim()) return;
+
+    if (cache && cache.text === text) {
+      if (cache.action === 'allow') {
+        reportFlags(text, cache.rules);
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      report(cache.rules);
+      return;
+    }
+
+    // No fresh verdict for this exact text. Stop the send synchronously, then
+    // replay this one intent after an allow so the user need not submit twice.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    queueSubmission(text, retry);
+  };
+
   // Precompute the verdict on every edit so keydown can decide synchronously.
   el.addEventListener('input', () => {
     const text = getText();
+    if (pendingSubmission?.text !== text) pendingSubmission = null;
+    if (lastFlaggedText !== text) lastFlaggedText = null;
     if (text.trim()) void refresh(text);
-    else cache = null;
+    else {
+      seq++;
+      inFlight = null;
+      cache = null;
+    }
   });
+
+  const form = el.closest('form');
 
   // Enter-to-submit: decide synchronously; fail closed if the verdict isn't ready.
   el.addEventListener(
@@ -60,23 +146,27 @@ export function interceptElement(el: HTMLElement): void {
     (e) => {
       const ke = e as KeyboardEvent;
       if (ke.key !== 'Enter' || ke.shiftKey) return;
-      const text = getText();
-      if (!text.trim()) return;
-
-      if (cache && cache.text === text) {
-        if (cache.action === 'allow') return; // verified clean → let it submit
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        report(cache.rules);
-        return;
-      }
-      // No fresh verdict for this exact text → fail closed: block and re-check.
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      void refresh(text);
+      enforceSubmission(e, createKeyboardRetry(el, form, ke));
     },
     true, // capture phase
   );
+
+  if (form) {
+    form.addEventListener('submit', (event) => {
+      enforceSubmission(event, createFormRetry(form, event));
+    }, true);
+  }
+
+  // A number of AI composers use a contenteditable plus a sibling button and
+  // no form at all. Observe click dispatch at the document boundary so those
+  // custom sends cannot bypass the synchronous verdict gate.
+  el.ownerDocument.addEventListener('click', (event) => {
+    const target = event.target as Element | null;
+    if (!target || typeof target.closest !== 'function') return;
+    const control = target.closest('button, input[type="submit"], input[type="image"], [role="button"]');
+    if (!control || !isSendControlFor(control, el, form)) return;
+    enforceSubmission(event, createClickRetry(control));
+  }, true);
 
   // Paste: block synchronously, insert only after an allow verdict.
   el.addEventListener(
@@ -109,6 +199,100 @@ export function interceptElement(el: HTMLElement): void {
     },
     true,
   );
+}
+
+function isSendControlFor(control: Element, input: HTMLElement, inputForm: HTMLFormElement | null): boolean {
+  const type = (control.getAttribute('type') || '').trim().toLowerCase();
+  if (type === 'reset') return false;
+
+  const nativeForm = (control as HTMLButtonElement | HTMLInputElement).form ?? control.closest('form');
+  if (nativeForm && nativeForm !== inputForm) return false;
+
+  const tagName = control.tagName.toUpperCase();
+  const nativeSubmit = tagName === 'INPUT' && (type === 'submit' || type === 'image') ||
+    tagName === 'BUTTON' && (type === '' || type === 'submit');
+  if (inputForm && nativeForm === inputForm && nativeSubmit) return true;
+
+  const descriptor = [
+    control.getAttribute('aria-label'),
+    control.getAttribute('title'),
+    control.getAttribute('data-testid'),
+    control.getAttribute('data-test'),
+    control.getAttribute('id'),
+    control.getAttribute('name'),
+    control.getAttribute('value'),
+    control.textContent,
+  ].filter(Boolean).join(' ');
+  const labelledSend = /(?:^|[\s_-])(send|submit|ask|prompt|senden|enviar|envoyer|invia|отправ\S*|送信|发送|傳送|보내\S*)(?:$|[\s_-])/iu.test(descriptor);
+
+  const controlledID = control.getAttribute('aria-controls');
+  const explicitlyControlsInput = Boolean(
+    controlledID && input.id && controlledID.split(/\s+/).includes(input.id),
+  );
+  if (explicitlyControlsInput) return true;
+
+  // Outside a form, HTML's default button type has no submit semantics. A
+  // nearby toolbar button must name a send action before it can be intercepted.
+  if (!labelledSend) return false;
+
+  // Keep detached controls scoped to the same composer instead of treating an
+  // unrelated page-level button as the send action for every hooked textarea.
+  let ancestor: HTMLElement | null = input.parentElement;
+  for (let depth = 0; ancestor && depth < 8; depth++, ancestor = ancestor.parentElement) {
+    if (ancestor === input.ownerDocument.body || ancestor === input.ownerDocument.documentElement) break;
+    if (ancestor.contains(control)) return true;
+  }
+  return false;
+}
+
+function createClickRetry(control: Element): () => void {
+  return () => {
+    if ((control as HTMLElement).isConnected === false) return;
+    (control as HTMLElement).click();
+  };
+}
+
+function createFormRetry(form: HTMLFormElement, event: Event): () => void {
+  const submitter = (event as SubmitEvent).submitter;
+  return () => {
+    if (form.isConnected === false) return;
+    if (submitter && (submitter as HTMLButtonElement | HTMLInputElement).form === form) {
+      form.requestSubmit(submitter);
+      return;
+    }
+    form.requestSubmit();
+  };
+}
+
+function createKeyboardRetry(
+  input: HTMLElement,
+  form: HTMLFormElement | null,
+  event: KeyboardEvent,
+): () => void {
+  if (form) {
+    return () => {
+      if (form.isConnected !== false) form.requestSubmit();
+    };
+  }
+
+  const init: KeyboardEventInit = {
+    key: event.key,
+    code: event.code,
+    location: event.location,
+    ctrlKey: event.ctrlKey,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+    metaKey: event.metaKey,
+    repeat: false,
+    isComposing: event.isComposing,
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+  };
+  return () => {
+    if (input.isConnected === false) return;
+    input.dispatchEvent(new KeyboardEvent('keydown', init));
+  };
 }
 
 // insertText inserts text at the caret for textarea/input or contenteditable,

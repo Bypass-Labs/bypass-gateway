@@ -78,6 +78,10 @@ function liveRunScenario(emp, prompt, { signal } = {}) {
 }
 
 async function main() {
+  const stageControlIds = ['btn-prev', 'btn-pause', 'btn-next', 'btn-explore', 'btn-reset'];
+  for (const id of stageControlIds) $(id).disabled = true;
+  document.querySelector('.scene-stage')?.setAttribute('aria-busy', 'true');
+
   // Push canonical URL on first load (in case URL was missing the alias).
   const url = new URL(window.location.href);
   persistLens(lens, url, window.localStorage);
@@ -97,10 +101,32 @@ async function main() {
   startAuditPulse();
 
   let resumeAfterIdentityDrawer = false;
+  let loop;
   const setPauseControl = (isPaused) => {
     $('btn-pause').textContent = isPaused ? '▶' : '⏸';
     $('btn-pause').title = t(isPaused ? 'ctl_resume' : 'ctl_pause');
+    $('btn-pause').setAttribute('aria-label', t(isPaused ? 'ctl_resume' : 'ctl_pause'));
   };
+
+  // Mount the drawer before controls whose callbacks reference it. The scene
+  // script is loaded later, so a fast user cannot hit an uninitialized binding.
+  const drawerHost = mountDrawerHost($('drawer-host'), {
+    onClose: () => {
+      if (!resumeAfterIdentityDrawer) return;
+      resumeAfterIdentityDrawer = false;
+      const state = loop?.getState();
+      if (state?.paused && !state.awaitingRetry && !state.stopped) {
+        loop.resume();
+        setPauseControl(false);
+      }
+    },
+    getLens: () => lens,
+    renderLocal: (name, bodyEl) => {
+      if (name === 'employees') {
+        mountConsole(bodyEl, { employees, scenarios, runScenario: liveRunScenario });
+      }
+    },
+  });
 
   // Lens bar.
   const lensApi = mountLensBar($('lens-bar'), lens, (newLens) => {
@@ -129,7 +155,6 @@ async function main() {
   const script = await fetchJSON('/static/scene-script.json', {}, 'scene script');
   renderBeatDots(script.beats.length, 0);
 
-  let loop;
   loop = startSceneLoop({
     script,
     getLens: () => lens,
@@ -185,26 +210,6 @@ async function main() {
     },
   });
 
-  // Drawer host.
-  const drawerHost = mountDrawerHost($('drawer-host'), {
-    onClose: () => {
-      if (!resumeAfterIdentityDrawer) return;
-      resumeAfterIdentityDrawer = false;
-      const state = loop?.getState();
-      if (state?.paused && !state.awaitingRetry && !state.stopped) {
-        loop.resume();
-        setPauseControl(false);
-      }
-    },
-    getLens: () => lens,
-    // Local (non-iframe) drawers render natively. Only `employees` is local.
-    renderLocal: (name, bodyEl) => {
-      if (name === 'employees') {
-        mountConsole(bodyEl, { employees, scenarios, runScenario: liveRunScenario });
-      }
-    },
-  });
-
   // Drawer tabs.
   document.querySelectorAll('.drawer-tab').forEach(btn => {
     btn.addEventListener('click', () => drawerHost.open(btn.dataset.drawer));
@@ -213,7 +218,7 @@ async function main() {
   // Stage controls (translate tooltips).
   $('btn-prev').title = t('ctl_prev');
   $('btn-next').title = t('ctl_next');
-  $('btn-pause').title = t('ctl_pause');
+  setPauseControl(false);
   $('btn-pause').addEventListener('click', () => {
     const st = loop.getState();
     if (st.paused) { loop.resume(); setPauseControl(false); }
@@ -251,6 +256,9 @@ async function main() {
   window.addEventListener('popstate', () => {
     if (drawerHost.getState().status !== 'closed') drawerHost.close();
   });
+
+  for (const id of stageControlIds) $(id).disabled = false;
+  document.querySelector('.scene-stage')?.setAttribute('aria-busy', 'false');
 }
 
 // Mark the active language and wire clicks. Switching reloads the page —

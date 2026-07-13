@@ -5,10 +5,11 @@ const onboarding = readFileSync(new URL('../onboarding.html', import.meta.url), 
 
 describe('onboarding browser-state boundaries', () => {
   test('provisioned credentials and checklist state are tenant-scoped', () => {
-    for (const key of ['wcf-app-id', 'wcf-onboarding', 'wcf-ob-tenant-url', 'wcf-ob-app-id']) {
+    for (const key of ['wcf-app-id', 'wcf-onboarding', 'wcf-ob-tenant-url', 'wcf-ob-app-id', 'wcf-ob-owner']) {
       expect(onboarding).toContain(`provisionStorageKey('${key}', tenantId)`);
       expect(onboarding).not.toContain(`localStorage.setItem('${key}',`);
     }
+    expect(onboarding).toContain("String(data?.email || localStorage.getItem('wcf-auth-email') || '').trim().toLowerCase()");
     expect(onboarding).toContain("localStorage.setItem('wcf-tenant', tenantId)");
     expect(onboarding).toContain('for (const key of legacyProvisionStorageKeys) localStorage.removeItem(key)');
   });

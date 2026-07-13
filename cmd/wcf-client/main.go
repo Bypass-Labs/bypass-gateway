@@ -1,13 +1,14 @@
 // main.go — WCF Client entry point.
 //
-// The WCF Client is a local proxy agent that routes AI API traffic through
-// the WCF Gateway for policy enforcement. It runs on end-user workstations
-// and is configured via App ID + Tenant URL (HYPR-style enrollment).
+// The WCF Client is a local inspection proxy that can sync organization policy
+// from a WCF Gateway. It runs on end-user workstations and is configured via
+// App ID + Tenant URL (HYPR-style enrollment).
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -23,16 +24,17 @@ import (
 var version = "dev"
 
 func main() {
-	mode := flag.String("mode", "", "Client mode: 'selfserve' or 'org'")
+	mode := flag.String("mode", "", "Client mode: 'selfserve', 'org', or 'guest'")
 	gatewayURL := flag.String("gateway-url", "", "WCF gateway URL for self-serve login (default http://localhost:8081)")
 	tenantURL := flag.String("tenant-url", "", "Organization gateway URL (e.g. https://wcf.company.com)")
 	appID := flag.String("app-id", "", "Organization App ID")
 	authToken := flag.String("auth-token", "", "Pre-provisioned auth token (optional)")
 	listen := flag.String("listen", "", "Local proxy address (default localhost:8400)")
 	dashboard := flag.String("dashboard", "", "Dashboard address (default localhost:8401)")
-	install := flag.Bool("install", false, "Install as Windows service")
+	install := flag.Bool("install", false, "Install the platform background service (unavailable for Windows per-user routing)")
 	remove := flag.Bool("remove", false, "Remove Windows service")
 	clearProxy := flag.Bool("clear-proxy", false, "Undo any system proxy this client set, then exit (used by the uninstaller)")
+	uninstallCleanup := flag.Bool("uninstall-cleanup", false, "Remove proxy settings, CA trust, local CA material, and persisted credentials, then exit")
 	ver := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
 
@@ -52,15 +54,29 @@ func main() {
 	// removing the binary — otherwise uninstalling leaves the OS pointed at a
 	// dead localhost proxy and the machine loses all internet. Handled before
 	// RunAsService / proxy startup since it neither runs as a service nor binds.
-	if *clearProxy {
-		cfg, err := LoadConfig()
-		if err != nil {
-			slog.Warn("clear_proxy_config_load_failed", "err", err)
+	if *clearProxy || *uninstallCleanup {
+		cfg, loadErr := LoadConfig()
+		if loadErr != nil {
+			slog.Warn("cleanup_config_load_failed", "err", loadErr)
 			cfg = &Config{}
 		}
 		cfg.ApplyDefaults()
 		applyRegistryConfig(cfg)
 		proxyAddr := cfg.GetProxyAddr()
+		if *uninstallCleanup {
+			cleanupErr := cleanupClientInstallation(
+				proxyAddr,
+				clearSystemProxy,
+				removeLocalTLSArtifacts,
+				removeClientCredentialConfig,
+			)
+			if err := errors.Join(loadErr, cleanupErr); err != nil {
+				slog.Error("uninstall_cleanup_incomplete", "err", err)
+				os.Exit(1)
+			}
+			slog.Info("uninstall_security_state_removed")
+			return
+		}
 		if err := clearSystemProxy(proxyAddr); err != nil {
 			slog.Error("clear_proxy_failed", "err", err)
 			os.Exit(1)
@@ -86,7 +102,10 @@ func main() {
 
 	// CLI flags override config file values.
 	if *mode != "" {
-		cfg.SetMode(*mode)
+		if err := applyClientMode(cfg, *mode); err != nil {
+			showFatalError(err.Error())
+			os.Exit(2)
+		}
 	}
 	if *gatewayURL != "" {
 		cfg.SetGatewayURL(*gatewayURL)
@@ -107,14 +126,15 @@ func main() {
 		cfg.SetDashboardAddr(*dashboard)
 	}
 
-	// Auto-detect org mode when tenant-url + app-id are provided.
+	// Also read from Windows registry (admin-pushed values) if available.
+	applyRegistryConfig(cfg)
+	// Auto-detect only after registry policy is applied so managed installs
+	// provisioned with Tenant URL + App ID enter organization setup correctly.
 	snap := cfg.Snapshot()
 	if snap.Mode == "" && snap.TenantURL != "" && snap.AppID != "" {
 		cfg.SetMode("org")
 	}
-
-	// Also read from Windows registry (admin-pushed values) if available.
-	applyRegistryConfig(cfg)
+	applySafeClientListenAddresses(cfg)
 
 	// Service management.
 	if *install {
@@ -158,25 +178,6 @@ func main() {
 		slog.Warn("tls_inspection_disabled", "err", err)
 	} else {
 		ca = wfca
-		// Auto-install CA into user trust store if not already trusted.
-		if !isCATrusted() {
-			if err := installCATrust(ca.CertPath()); err != nil {
-				slog.Warn("ca_trust_install_failed", "err", err)
-			}
-		}
-	}
-
-	// Auto-set system proxy so apps route through WCF.
-	if !isSystemProxySet(runtimeCfg.ProxyAddr) {
-		var caCertPath string
-		if ca != nil {
-			caCertPath = ca.CertPath()
-		}
-		if err := setSystemProxy(runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, caCertPath); err != nil {
-			slog.Warn("auto_proxy_setup_failed", "err", err)
-		} else {
-			slog.Info("auto_proxy_enabled", "addr", runtimeCfg.ProxyAddr)
-		}
 	}
 
 	// Start proxy and dashboard.
@@ -190,7 +191,6 @@ func main() {
 		enforcer := NewPolicyEnforcer(cfg)
 		proxy.SetEnforcer(enforcer)
 		enforcer.Start()
-		defer enforcer.Stop()
 		slog.Info("enforcement_enabled", "tenant", cfg.GetTenantURL())
 	}
 
@@ -273,6 +273,7 @@ func main() {
 	defer shutCancel()
 	proxy.Shutdown(shutCtx)
 	dash.Shutdown(shutCtx)
+	proxy.ClearEnforcer()
 
 	// Restore the user's networking: clear the system proxy. clearSystemProxy
 	// only clears settings that point at THIS proxy (and our own env vars), so
@@ -285,6 +286,71 @@ func main() {
 	} else {
 		slog.Info("system_proxy_cleared")
 	}
+}
+
+func validClientMode(mode string) bool {
+	return mode == "selfserve" || mode == "org" || mode == "guest"
+}
+
+func persistServiceConfig(cfg *Config) error {
+	if err := cfg.Save(); err != nil {
+		return fmt.Errorf("persist service configuration: %w", err)
+	}
+	return nil
+}
+
+func windowsServiceInstallError() error {
+	return errors.New("windows service installation is unavailable because WCF routing and CA trust are per-user; run WCF Client in the signed-in user's session or deploy it with a per-user startup task")
+}
+
+func applyClientMode(cfg *Config, mode string) error {
+	if !validClientMode(mode) {
+		return fmt.Errorf("invalid client mode: %s", mode)
+	}
+	cfg.SelectMode(mode)
+	return nil
+}
+
+func removeLocalTLSArtifacts() error {
+	var cleanupErrs []error
+	if isCATrusted() {
+		if err := removeCATrust(); err != nil {
+			cleanupErrs = append(cleanupErrs, fmt.Errorf("remove CA trust: %w", err))
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(configDir(), "ca")); err != nil {
+		cleanupErrs = append(cleanupErrs, fmt.Errorf("remove local CA material: %w", err))
+	}
+	return errors.Join(cleanupErrs...)
+}
+
+func removeClientCredentialConfig() error {
+	var cleanupErrs []error
+	for _, path := range []string{configPath(), configPath() + ".tmp"} {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			cleanupErrs = append(cleanupErrs, fmt.Errorf("remove client configuration %s: %w", path, err))
+		}
+	}
+	return errors.Join(cleanupErrs...)
+}
+
+func cleanupClientInstallation(
+	proxyAddr string,
+	clearProxy func(string) error,
+	cleanupTLS func() error,
+	removeCredentials func() error,
+) error {
+	var cleanupErrs []error
+	if err := clearProxy(proxyAddr); err != nil {
+		cleanupErrs = append(cleanupErrs, fmt.Errorf("clear system proxy: %w", err))
+	}
+	if err := cleanupTLS(); err != nil {
+		cleanupErrs = append(cleanupErrs, fmt.Errorf("remove TLS state: %w", err))
+	}
+	if err := removeCredentials(); err != nil {
+		cleanupErrs = append(cleanupErrs, fmt.Errorf("remove credential configuration: %w", err))
+	}
+	return errors.Join(cleanupErrs...)
 }
 
 // anotherInstanceRunning reports whether a WCF Client is already serving on

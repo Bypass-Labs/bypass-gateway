@@ -549,6 +549,7 @@ func (s *demoServer) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		"token":          token,
 		"exchange_token": exchangeToken,
 		"email":          wantEmail,
+		"tenant_id":      tenantID,
 	})
 }
 

@@ -1,32 +1,72 @@
 // detector.ts — Phase 0: compile rules as RegExp, normalize, match.
 // Phase 1 will upgrade to re2-wasm for full RE2 compatibility.
 
-import type { DetectionVerdict, Rule, Redaction } from '../shared/types.js';
+import type { ComboRule, DetectionVerdict, NormalizerPolicy, Rule, Redaction } from '../shared/types.js';
+import { compileBrowserRule } from './browser-regex.js';
 
 let compiledRules: { rule: Rule; re: RegExp }[] = [];
+let comboRules: ComboRule[] = [];
+let normalizerPolicy: NormalizerPolicy | null = null;
+let ready = false;
 
-export function loadRules(rules: Rule[]): void {
-  compiledRules = [];
+export function loadRules(rules: Rule[], combos: ComboRule[], normalizer: NormalizerPolicy): void {
+  const nextRules: { rule: Rule; re: RegExp }[] = [];
   for (const rule of rules) {
-    // Strip (?i) inline flag — JS doesn't support it; the 'i' flag covers it.
-    const pattern = rule.pattern.replace(/\(\?[imsx]+\)/g, '');
-    // Use 'u' flag when pattern uses Unicode property escapes (\p{...}).
-    const flags = pattern.includes('\\p{') ? 'giu' : 'gi';
-    try {
-      compiledRules.push({ rule, re: new RegExp(pattern, flags) });
-    } catch (_) {
-      // Skip rules with syntax JS can't handle (e.g. RE2-only features).
-    }
+    nextRules.push({ rule, re: compileBrowserRule(rule) });
   }
+  if (nextRules.length === 0) throw new Error('policy contains no regex rules');
+  const nextNormalizer: NormalizerPolicy = {
+    lowercase: normalizer.lowercase,
+    confusables: { ...normalizer.confusables },
+  };
+  compiledRules = nextRules;
+  comboRules = combos.map(combo => ({ ...combo, all: [...combo.all] }));
+  normalizerPolicy = nextNormalizer;
+  ready = true;
 }
 
-function normalize(text: string, lowercase: boolean): string {
-  // Phase 0: lowercase only. Phase 1 adds homoglyph normalization + decode.
-  return lowercase ? text.toLowerCase() : text;
+export function clearRules(): void {
+  compiledRules = [];
+  comboRules = [];
+  normalizerPolicy = null;
+  ready = false;
 }
 
-export function detect(text: string, lowercase: boolean = true): DetectionVerdict {
-  const norm = normalize(text, lowercase);
+export function isRulesReady(): boolean {
+  return ready;
+}
+
+function normalize(text: string, policy: NormalizerPolicy): string {
+  let folded = '';
+  for (const character of text) {
+    const codePoint = character.codePointAt(0)!;
+    if (isInvisible(codePoint)) continue;
+    folded += policy.confusables[character] ?? character;
+  }
+  return policy.lowercase ? folded.toLowerCase() : folded;
+}
+
+function isInvisible(codePoint: number): boolean {
+  return codePoint === 0x200b || codePoint === 0x200c || codePoint === 0x200d ||
+    codePoint === 0x2060 || codePoint === 0xfeff || codePoint === 0x202a ||
+    codePoint === 0x202b || codePoint === 0x202c || codePoint === 0x202d ||
+    codePoint === 0x202e || codePoint === 0x2066 || codePoint === 0x2067 ||
+    codePoint === 0x2068 || codePoint === 0x2069 || codePoint === 0x200e ||
+    codePoint === 0x200f || codePoint === 0x00ad ||
+    (codePoint >= 0xfe00 && codePoint <= 0xfe0f) ||
+    (codePoint >= 0xe0000 && codePoint <= 0xe007f);
+}
+
+export function detect(text: string): DetectionVerdict {
+  if (!ready || !normalizerPolicy) {
+    return {
+      action: 'block',
+      matched_rules: ['policy-unavailable'],
+      redactions: [],
+    };
+  }
+
+  const norm = normalize(text, normalizerPolicy);
   const matched: string[] = [];
   const redactions: Redaction[] = [];
 
@@ -41,7 +81,16 @@ export function detect(text: string, lowercase: boolean = true): DetectionVerdic
     }
   }
 
-  const hasBlock = matched.some(id => compiledRules.find(c => c.rule.id === id)?.rule.action === 'block');
+  for (const combo of comboRules) {
+    if (combo.all.every(member => norm.includes(normalize(member, normalizerPolicy!)))) {
+      if (!matched.includes(combo.id)) matched.push(combo.id);
+    }
+  }
+
+  const hasBlock = matched.some(id =>
+    compiledRules.find(c => c.rule.id === id)?.rule.action === 'block' ||
+    comboRules.find(combo => combo.id === id)?.action === 'block',
+  );
 
   return {
     action: hasBlock ? 'block' : 'allow',

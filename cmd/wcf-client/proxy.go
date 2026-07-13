@@ -89,8 +89,8 @@ func pacScript(proxyAddr string) string {
 `
 }
 
-// Proxy is a local HTTP proxy that intercepts AI-bound requests and
-// rewrites them to go through the WCF gateway.
+// Proxy is a local HTTP proxy that intercepts AI-bound requests for local
+// inspection and optional organization-policy enforcement.
 type Proxy struct {
 	cfg       *Config
 	ca        *WFCA // nil = TLS inspection disabled (opaque tunnels)
@@ -107,8 +107,22 @@ type Proxy struct {
 // Enforcer returns the active policy enforcer, or nil. Safe for concurrent use.
 func (p *Proxy) Enforcer() *PolicyEnforcer { return p.enforcer.Load() }
 
-// SetEnforcer publishes the policy enforcer for concurrent readers.
-func (p *Proxy) SetEnforcer(e *PolicyEnforcer) { p.enforcer.Store(e) }
+// SetEnforcer publishes the policy enforcer for concurrent readers and stops
+// any previously active sync loop.
+func (p *Proxy) SetEnforcer(e *PolicyEnforcer) { p.ReplaceEnforcer(e) }
+
+// ReplaceEnforcer publishes e and stops the previously active enforcer. The
+// swap happens before Stop so new requests can never evaluate a stale tenant's
+// policies while its background sync loop is winding down.
+func (p *Proxy) ReplaceEnforcer(e *PolicyEnforcer) {
+	previous := p.enforcer.Swap(e)
+	if previous != nil && previous != e {
+		previous.Stop()
+	}
+}
+
+// ClearEnforcer removes and stops the active organization policy enforcer.
+func (p *Proxy) ClearEnforcer() { p.ReplaceEnforcer(nil) }
 
 // Update returns the latest update-check result, or nil. Safe for concurrent use.
 func (p *Proxy) Update() *UpdateInfo { return p.update.Load() }
@@ -367,7 +381,7 @@ func NewProxy(cfg *Config, ca *WFCA) *Proxy {
 	snap := cfg.Snapshot()
 	p := &Proxy{cfg: cfg, ca: ca, started: time.Now()}
 	p.server = &http.Server{
-		Addr:              snap.ProxyAddr,
+		Addr:              safeProxyListenAddr(snap.ProxyAddr),
 		Handler:           p,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -531,6 +545,14 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	provider := aiProviders[host]
 
+	// Organization policy cannot be evaluated inside an opaque TLS tunnel.
+	// Fail closed when inspection material is unavailable instead of silently
+	// bypassing every model and content rule.
+	if aiHosts[host] && p.ca == nil && p.cfg.IsOrg() {
+		p.blockUnavailableInspection(w, r, host, provider)
+		return
+	}
+
 	// Try TLS interception for AI hosts when CA is available.
 	if aiHosts[host] && p.ca != nil {
 		p.handleConnectMITM(w, r, host, provider)
@@ -539,6 +561,37 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 
 	// Opaque tunnel (no inspection).
 	p.handleConnectTunnel(w, r, host, provider)
+}
+
+func (p *Proxy) blockUnavailableInspection(w http.ResponseWriter, r *http.Request, host, provider string) {
+	const rule = "tls-inspection-unavailable"
+	const reason = "TLS inspection is unavailable; organization policy cannot evaluate this AI request"
+	p.stats.Blocked.Add(1)
+	p.providers.Track(host, false)
+	p.timeline.Record()
+	entry := RequestEntry{
+		Timestamp:    time.Now(),
+		Host:         host,
+		Method:       r.Method,
+		Action:       "blocked",
+		Provider:     provider,
+		StatusCode:   http.StatusServiceUnavailable,
+		Verdict:      "block",
+		Detection:    reason,
+		MatchedRules: []string{rule},
+		RequestID:    uuid.NewString(),
+	}
+	p.reqLog.Add(entry)
+	p.reportUsageAsync(entry)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-WCF-Blocked", "true")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"error":  reason,
+		"rule":   rule,
+		"type":   "policy_unavailable",
+		"detail": "Restore the local inspection CA and trust configuration before retrying.",
+	})
 }
 
 // handleConnectMITM intercepts TLS for AI hosts: terminates TLS with the

@@ -303,7 +303,8 @@ func TestAuthLoginConfiguredCredentialsIssueScopedToken(t *testing.T) {
 		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusOK, res.Body.String())
 	}
 	var body struct {
-		Token string `json:"token"`
+		Token    string `json:"token"`
+		TenantID string `json:"tenant_id"`
 	}
 	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
@@ -314,6 +315,9 @@ func TestAuthLoginConfiguredCredentialsIssueScopedToken(t *testing.T) {
 	}
 	if !claimAudienceContains(claims["aud"], "aifw://acme") {
 		t.Fatalf("aud = %#v, want aifw://acme", claims["aud"])
+	}
+	if body.TenantID != "acme" {
+		t.Fatalf("tenant_id = %q, want acme", body.TenantID)
 	}
 }
 

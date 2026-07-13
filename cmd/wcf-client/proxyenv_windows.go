@@ -10,7 +10,13 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows/registry"
+	"golang.org/x/sys/windows/svc"
 )
+
+func systemProxySupported() bool {
+	isService, err := svc.IsWindowsService()
+	return err == nil && !isService
+}
 
 // setSystemProxy configures the machine so new processes route AI traffic
 // through WCF:

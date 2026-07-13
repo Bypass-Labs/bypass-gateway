@@ -42,6 +42,10 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
   let state = { status: 'closed' };
   let iframe = null;
   let fallbackTimer = null;
+  let closeTimer = null;
+  let returnFocus = null;
+  let inertSiblings = [];
+  let openGeneration = 0;
 
   function clearFallbackTimer() {
     if (fallbackTimer !== null) {
@@ -52,10 +56,10 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
 
   hostEl.innerHTML = `
     <div class="drawer-backdrop" data-act="close"></div>
-    <div class="drawer-panel" role="dialog" aria-hidden="true">
+    <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="workspace-drawer-title" aria-hidden="true" tabindex="-1" inert>
       <div class="drawer-head">
         <span class="drawer-grip"></span>
-        <span class="drawer-title">…</span>
+        <span class="drawer-title" id="workspace-drawer-title">…</span>
         <a class="drawer-link" target="_blank" rel="noopener">${t('drawer_open_standalone')}</a>
         <button class="drawer-close" data-act="close" aria-label="${t('drawer_close')}">✕</button>
       </div>
@@ -67,9 +71,27 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
   const linkEl  = hostEl.querySelector('.drawer-link');
   const bodyEl  = hostEl.querySelector('.drawer-body');
 
+  function focusableElements() {
+    return [...(panel.querySelectorAll?.('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), iframe, [tabindex]:not([tabindex="-1"])') || [])]
+      .filter(element => element.getClientRects().length > 0);
+  }
+
+  function isolatePage() {
+    inertSiblings = [...(document.body?.children || [])].filter(element => element !== hostEl && !element.inert);
+    for (const element of inertSiblings) element.inert = true;
+  }
+
+  function restorePageFocus() {
+    for (const element of inertSiblings) element.inert = false;
+    inertSiblings = [];
+    if (returnFocus?.isConnected) returnFocus.focus();
+    returnFocus = null;
+  }
+
   function applyState() {
     panel.dataset.status = state.status;
     panel.setAttribute('aria-hidden', state.status === 'closed' ? 'true' : 'false');
+    panel.inert = state.status === 'closed';
     if (state.status === 'closed') {
       clearFallbackTimer();
       bodyEl.innerHTML = ''; iframe = null;
@@ -79,8 +101,20 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
   function open(name) {
     const route = drawerRoute(name);
     if (!route) return;
+    const wasClosed = state.status === 'closed';
     const nextState = drawerTransition(state, { type: 'open', name });
     if (nextState === state) return;
+    const generation = ++openGeneration;
+    if (closeTimer !== null) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    if (wasClosed) {
+      returnFocus = typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+      isolatePage();
+    }
     state = nextState;
     clearFallbackTimer();
     const title = t(route.titleKey);
@@ -88,6 +122,7 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
     linkEl.href = route.url || '#';
     linkEl.style.display = route.url ? '' : 'none';
 
+    iframe = null;
     bodyEl.innerHTML = '';
     if (route.url) {
       iframe = document.createElement('iframe');
@@ -100,7 +135,7 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
       // load event, so only the explicit readiness handshake cancels this.
       fallbackTimer = setTimeout(() => {
         fallbackTimer = null;
-        if (iframe === activeIframe && state.status === 'opening') {
+        if (generation === openGeneration && iframe === activeIframe && state.status === 'opening' && state.name === name) {
           iframe = null;
           bodyEl.innerHTML = `<div class="drawer-error">${t('drawer_load_fail', { title })} <a href="${route.url}" target="_blank" rel="noopener">${t('drawer_open_newtab')}</a></div>`;
           state = drawerTransition(state, { type: 'loaded' });
@@ -108,7 +143,7 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
         }
       }, 5000);
       activeIframe.addEventListener('error', () => {
-        if (iframe !== activeIframe) return;
+        if (generation !== openGeneration || iframe !== activeIframe || state.name !== name) return;
         clearFallbackTimer();
         iframe = null;
         bodyEl.innerHTML = `<div class="drawer-error">${t('drawer_load_fail2', { title })} <a href="${route.url}" target="_blank" rel="noopener">${t('drawer_open_newtab2')}</a></div>`;
@@ -121,18 +156,33 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
       // hook (e.g. the native employee console).
       renderLocal?.(name, bodyEl);
       // Treat local drawers as "loaded" immediately.
-      setTimeout(() => { state = drawerTransition(state, { type: 'loaded' }); applyState(); }, 0);
+      setTimeout(() => {
+        if (generation !== openGeneration || state.status !== 'opening' || state.name !== name) return;
+        state = drawerTransition(state, { type: 'loaded' });
+        applyState();
+      }, 0);
     }
     applyState();
+    const focusPanel = () => {
+      if (generation === openGeneration && (state.status === 'opening' || state.status === 'open')) {
+        (focusableElements()[0] || panel).focus?.();
+      }
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focusPanel);
+    else queueMicrotask(focusPanel);
   }
 
   function close() {
+    if (state.status === 'closed' || state.status === 'closing') return;
+    openGeneration++;
     clearFallbackTimer();
     state = drawerTransition(state, { type: 'close' });
     applyState();
-    setTimeout(() => {
+    closeTimer = setTimeout(() => {
+      closeTimer = null;
       state = drawerTransition(state, { type: 'transitionend' });
       applyState();
+      restorePageFocus();
       onClose?.();
     }, 220);
   }
@@ -142,7 +192,27 @@ export function mountDrawerHost(hostEl, { onClose, getLens, renderLocal } = {}) 
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state.status === 'open') close();
+    if (e.key === 'Escape' && (state.status === 'open' || state.status === 'opening')) {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key !== 'Tab' || (state.status !== 'open' && state.status !== 'opening')) return;
+    const focusable = focusableElements();
+    if (!focusable.length) {
+      e.preventDefault();
+      panel.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   });
 
   window.addEventListener('message', (e) => {
