@@ -100,6 +100,29 @@ func contains(s, sub string) bool {
 	return false
 }
 
+func TestPG_SQLDBReflectsConfiguredConnectionLimit(t *testing.T) {
+	pg, err := pgstore.Open(context.Background(), pgstore.Options{
+		DSN:      testDSN(t),
+		MaxConns: 1,
+		MinConns: 1,
+		DevMode:  true,
+	})
+	if err != nil {
+		t.Fatalf("open one-connection pgstore: %v", err)
+	}
+	t.Cleanup(func() { _ = pg.Close() })
+
+	if got := pg.DB().Stats().MaxOpenConnections; got != 1 {
+		t.Fatalf("database/sql max open connections = %d, want 1", got)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	err = migrate.Up(ctx, pg.DB(), nil)
+	if err == nil || !contains(err.Error(), "require at least 2 database connections") {
+		t.Fatalf("migrate.Up() error = %v, want minimum connection error", err)
+	}
+}
+
 func newTenant(id string) *tenant.Tenant {
 	return &tenant.Tenant{
 		ID:             id,

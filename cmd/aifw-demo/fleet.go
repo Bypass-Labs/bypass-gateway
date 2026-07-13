@@ -30,17 +30,18 @@ import (
 
 // FleetDevice represents an enrolled client device.
 type FleetDevice struct {
-	DeviceID   string     `json:"device_id"`
-	Hostname   string     `json:"hostname"`
-	OS         string     `json:"os"`
-	OSVersion  string     `json:"os_version"`
-	Username   string     `json:"username"`
-	Email      string     `json:"email"`
-	TenantID   string     `json:"tenant_id"`
-	AppID      string     `json:"app_id"`
-	EnrolledAt time.Time  `json:"enrolled_at"`
-	LastSeenAt time.Time  `json:"last_seen_at"`
-	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+	DeviceID           string     `json:"device_id"`
+	Hostname           string     `json:"hostname"`
+	OS                 string     `json:"os"`
+	OSVersion          string     `json:"os_version"`
+	Username           string     `json:"username"`
+	Email              string     `json:"email"`
+	TenantID           string     `json:"tenant_id"`
+	AppID              string     `json:"app_id"`
+	DeviceCredentialID string     `json:"-"`
+	EnrolledAt         time.Time  `json:"enrolled_at"`
+	LastSeenAt         time.Time  `json:"last_seen_at"`
+	RevokedAt          *time.Time `json:"revoked_at,omitempty"`
 	// Aggregated counters.
 	TotalRequests  int    `json:"total_requests"`
 	TotalTokensIn  int    `json:"total_tokens_in"`
@@ -89,9 +90,23 @@ type FleetStore struct {
 }
 
 var (
-	errDeviceRevoked = errors.New("device enrollment revoked")
-	errUsageConflict = errors.New("usage request_id was reused with different data")
+	errDeviceRevoked                = errors.New("device enrollment revoked")
+	errClientEnrollmentRegistration = errors.New("client enrollment device registration failed")
+	errClientEnrollmentAppChanged   = errors.New("client enrollment App ID is no longer current")
+	errClientEnrollmentTokenIssue   = errors.New("client enrollment refresh token issuance failed")
+	errUsageConflict                = errors.New("usage request_id was reused with different data")
 )
+
+const (
+	legacyDeviceCredentialID   = "legacy"
+	recoveryDeviceCredentialID = "recovery"
+	deviceCredentialClaim      = "device_credential_id"
+)
+
+func isIssuedDeviceCredentialID(value string) bool {
+	parsed, err := uuid.Parse(value)
+	return err == nil && parsed != uuid.Nil && parsed.String() == value
+}
 
 type sqlContextExecer interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
@@ -127,6 +142,12 @@ func fleetDeviceKey(tenantID, deviceID string) string {
 
 // RegisterDevice upserts a device record. Used during enrollment.
 func (fs *FleetStore) RegisterDevice(dev *FleetDevice) error {
+	if fs == nil || dev == nil {
+		return errors.New("fleet device is required")
+	}
+	if dev.DeviceCredentialID != "" && !isIssuedDeviceCredentialID(dev.DeviceCredentialID) {
+		return errors.New("invalid device credential ID")
+	}
 	if fs.db != nil {
 		return fs.registerDevicePG(dev)
 	}
@@ -144,17 +165,27 @@ func (fs *FleetStore) RegisterDevice(dev *FleetDevice) error {
 		existing.Email = dev.Email
 		existing.TenantID = dev.TenantID
 		existing.AppID = dev.AppID
+		if dev.DeviceCredentialID != "" {
+			existing.DeviceCredentialID = dev.DeviceCredentialID
+		}
 		existing.LastSeenAt = dev.LastSeenAt
 	} else {
+		if dev.DeviceCredentialID == "" {
+			dev.DeviceCredentialID = legacyDeviceCredentialID
+		}
 		fs.devices[key] = dev
 	}
 	return nil
 }
 
 func (fs *FleetStore) registerDevicePG(dev *FleetDevice) error {
-	result, err := fs.db.Exec(`
-		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	return registerFleetDevicePGContext(context.Background(), fs.db, dev)
+}
+
+func registerFleetDevicePGContext(ctx context.Context, exec sqlContextExecer, dev *FleetDevice) error {
+	result, err := exec.ExecContext(ctx, `
+		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at, device_credential_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE(NULLIF($11, ''), 'legacy'))
 		ON CONFLICT (tenant_id, device_id) DO UPDATE SET
 			hostname = EXCLUDED.hostname,
 			os = EXCLUDED.os,
@@ -163,10 +194,16 @@ func (fs *FleetStore) registerDevicePG(dev *FleetDevice) error {
 			email = EXCLUDED.email,
 			tenant_id = EXCLUDED.tenant_id,
 			app_id = EXCLUDED.app_id,
-			last_seen_at = EXCLUDED.last_seen_at
-		WHERE demo.fleet_devices.revoked_at IS NULL`,
+			last_seen_at = EXCLUDED.last_seen_at,
+			device_credential_id = CASE
+				WHEN $11 = '' THEN demo.fleet_devices.device_credential_id
+				ELSE EXCLUDED.device_credential_id
+			END,
+			revoked_at = CASE WHEN $11 = '' THEN demo.fleet_devices.revoked_at ELSE NULL END
+		WHERE demo.fleet_devices.revoked_at IS NULL
+		   OR (demo.fleet_devices.device_credential_id = 'recovery' AND $11 <> '')`,
 		dev.DeviceID, dev.Hostname, dev.OS, dev.OSVersion, dev.Username, dev.Email,
-		dev.TenantID, dev.AppID, dev.EnrolledAt, dev.LastSeenAt)
+		dev.TenantID, dev.AppID, dev.EnrolledAt, dev.LastSeenAt, dev.DeviceCredentialID)
 	if err != nil {
 		return fmt.Errorf("register fleet device: %w", err)
 	}
@@ -176,6 +213,192 @@ func (fs *FleetStore) registerDevicePG(dev *FleetDevice) error {
 		return errDeviceRevoked
 	}
 	return nil
+}
+
+// registerClientEnrollmentContext commits the fleet record and its initial
+// device refresh credential as one operation. Re-enrollment supersedes only
+// refresh families issued to the opaque device subject; human sessions bound
+// to the same device remain independent.
+func registerClientEnrollmentContext(ctx context.Context, fleetStore *FleetStore, refreshStore *RefreshStore, dev *FleetDevice) (string, error) {
+	if ctx == nil {
+		return "", fmt.Errorf("%w: context is required", errClientEnrollmentTokenIssue)
+	}
+	if fleetStore == nil || refreshStore == nil || dev == nil {
+		return "", fmt.Errorf("%w: enrollment stores are unavailable", errClientEnrollmentTokenIssue)
+	}
+	if dev.TenantID == "" || !validAppID.MatchString(dev.AppID) || !validDeviceID.MatchString(dev.DeviceID) ||
+		!isIssuedDeviceCredentialID(dev.DeviceCredentialID) {
+		return "", fmt.Errorf("%w: invalid device scope", errClientEnrollmentRegistration)
+	}
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("%w: %w", errClientEnrollmentTokenIssue, err)
+	}
+
+	token, digest, err := newRefreshToken()
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", errClientEnrollmentTokenIssue, err)
+	}
+	familyID := uuid.NewString()
+	now := time.Now()
+	subject := deviceSubject(dev.TenantID, dev.DeviceID)
+	roles := []string{"device"}
+
+	if fleetStore.db != nil || refreshStore.db != nil {
+		if fleetStore.db == nil || refreshStore.db == nil || fleetStore.db != refreshStore.db {
+			return "", fmt.Errorf("%w: enrollment stores do not share a database", errClientEnrollmentTokenIssue)
+		}
+		rolesJSON, err := json.Marshal(roles)
+		if err != nil {
+			return "", fmt.Errorf("%w: marshal roles: %w", errClientEnrollmentTokenIssue, err)
+		}
+		tx, err := fleetStore.db.BeginTx(ctx, nil)
+		if err != nil {
+			return "", fmt.Errorf("%w: begin: %w", errClientEnrollmentTokenIssue, err)
+		}
+		defer func() { _ = tx.Rollback() }()
+
+		if err := lockClientEnrollmentOrgPG(ctx, tx, dev.TenantID, dev.AppID); err != nil {
+			return "", fmt.Errorf("%w: %w", errClientEnrollmentRegistration, err)
+		}
+		if err := registerFleetDevicePGContext(ctx, tx, dev); err != nil {
+			return "", fmt.Errorf("%w: %w", errClientEnrollmentRegistration, err)
+		}
+		if err := revokeEnrollmentRefreshFamiliesPG(ctx, tx, dev.TenantID, dev.DeviceID, subject, now); err != nil {
+			return "", fmt.Errorf("%w: supersede prior credentials: %w", errClientEnrollmentTokenIssue, err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO demo.refresh_tokens
+			(token, app_id, email, tenant_id, device_id, family_id, generation, roles, expires_at)
+			VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8)`,
+			digest, dev.AppID, subject, dev.TenantID, dev.DeviceID, familyID, rolesJSON, now.Add(7*24*time.Hour)); err != nil {
+			return "", fmt.Errorf("%w: store: %w", errClientEnrollmentTokenIssue, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return "", fmt.Errorf("%w: commit: %w", errClientEnrollmentTokenIssue, err)
+		}
+		return token, nil
+	}
+
+	return registerClientEnrollmentMemory(ctx, fleetStore, refreshStore, dev, subject, roles, token, digest, familyID, now)
+}
+
+// lockClientEnrollmentOrgPG makes App-ID validation and device registration
+// atomic with provider recovery. A recovery transaction either waits for this
+// enrollment and then revokes it, or wins first and makes the stale App ID fail.
+func lockClientEnrollmentOrgPG(ctx context.Context, tx *sql.Tx, tenantID, appID string) error {
+	var lockedTenantID string
+	err := tx.QueryRowContext(ctx, `SELECT tenant_id FROM demo.org_registry
+		WHERE tenant_id = $1 AND app_id = $2
+		FOR SHARE`, tenantID, appID).Scan(&lockedTenantID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errClientEnrollmentAppChanged
+	}
+	if err != nil {
+		return fmt.Errorf("lock enrollment organization: %w", err)
+	}
+	return nil
+}
+
+func registerClientEnrollmentMemory(ctx context.Context, fleetStore *FleetStore, refreshStore *RefreshStore, dev *FleetDevice, subject string, roles []string, token, digest, familyID string, now time.Time) (string, error) {
+	fleetStore.mu.Lock()
+	defer fleetStore.mu.Unlock()
+	refreshStore.mu.Lock()
+	defer refreshStore.mu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("%w: %w", errClientEnrollmentTokenIssue, err)
+	}
+	key := fleetDeviceKey(dev.TenantID, dev.DeviceID)
+	existing, existed := fleetStore.devices[key]
+	var previous *FleetDevice
+	if existed {
+		previous = cloneFleetDevice(existing)
+		if existing.RevokedAt != nil && existing.DeviceCredentialID != recoveryDeviceCredentialID {
+			return "", errDeviceRevoked
+		}
+		existing.Hostname = dev.Hostname
+		existing.OS = dev.OS
+		existing.OSVersion = dev.OSVersion
+		existing.Username = dev.Username
+		existing.Email = dev.Email
+		existing.AppID = dev.AppID
+		existing.DeviceCredentialID = dev.DeviceCredentialID
+		existing.LastSeenAt = dev.LastSeenAt
+		existing.RevokedAt = nil
+	} else {
+		fleetStore.devices[key] = cloneFleetDevice(dev)
+	}
+
+	// Request cancellation can race with an in-memory registration. Restore the
+	// prior fleet state before returning so a failed issuance is never visible.
+	if err := ctx.Err(); err != nil {
+		if existed {
+			fleetStore.devices[key] = previous
+		} else {
+			delete(fleetStore.devices, key)
+		}
+		return "", fmt.Errorf("%w: %w", errClientEnrollmentTokenIssue, err)
+	}
+	if refreshStore.entries == nil {
+		refreshStore.entries = make(map[string]*refreshEntry)
+	}
+	revokeEnrollmentRefreshFamiliesMem(refreshStore.entries, dev.TenantID, dev.DeviceID, subject, now)
+	refreshStore.entries[digest] = &refreshEntry{
+		AppID: dev.AppID, Email: subject, Roles: append([]string(nil), roles...),
+		TenantID: dev.TenantID, DeviceID: dev.DeviceID, FamilyID: familyID,
+		ExpiresAt: now.Add(7 * 24 * time.Hour),
+	}
+	return token, nil
+}
+
+func revokeEnrollmentRefreshFamiliesPG(ctx context.Context, exec sqlContextExecer, tenantID, deviceID, subject string, now time.Time) error {
+	_, err := exec.ExecContext(ctx, `WITH enrollment_families AS (
+		SELECT DISTINCT family_id FROM demo.refresh_tokens
+		WHERE tenant_id = $2 AND email = $3
+		  AND (device_id = $4 OR device_id IS NULL) AND family_id IS NOT NULL
+	)
+	UPDATE demo.refresh_tokens AS token
+	SET revoked_at = COALESCE(token.revoked_at, $1)
+	WHERE token.tenant_id = $2
+	  AND ((token.email = $3 AND (token.device_id = $4 OR token.device_id IS NULL))
+	       OR token.family_id IN (SELECT family_id FROM enrollment_families))`,
+		now, tenantID, subject, deviceID)
+	if err != nil {
+		return fmt.Errorf("revoke prior enrollment refresh families: %w", err)
+	}
+	return nil
+}
+
+func revokeEnrollmentRefreshFamiliesMem(entries map[string]*refreshEntry, tenantID, deviceID, subject string, now time.Time) {
+	families := make(map[string]struct{})
+	for _, entry := range entries {
+		if refreshEntryBelongsToEnrollment(entry, tenantID, deviceID, subject) && entry.FamilyID != "" {
+			families[entry.FamilyID] = struct{}{}
+		}
+	}
+	for _, entry := range entries {
+		_, familyMatch := families[entry.FamilyID]
+		if entry.TenantID == tenantID && (refreshEntryBelongsToEnrollment(entry, tenantID, deviceID, subject) || familyMatch) && entry.RevokedAt == nil {
+			revokedAt := now
+			entry.RevokedAt = &revokedAt
+		}
+	}
+}
+
+func refreshEntryBelongsToEnrollment(entry *refreshEntry, tenantID, deviceID, subject string) bool {
+	return entry != nil && entry.TenantID == tenantID && entry.Email == subject &&
+		(entry.DeviceID == deviceID || entry.DeviceID == "")
+}
+
+func cloneFleetDevice(dev *FleetDevice) *FleetDevice {
+	if dev == nil {
+		return nil
+	}
+	clone := *dev
+	if dev.RevokedAt != nil {
+		revokedAt := *dev.RevokedAt
+		clone.RevokedAt = &revokedAt
+	}
+	return &clone
 }
 
 // RecordUsage ingests a usage event and updates device metadata.
@@ -517,25 +740,45 @@ func (fs *FleetStore) HasDevice(tenantID, deviceID string) bool {
 }
 
 func (fs *FleetStore) HasDeviceContext(ctx context.Context, tenantID, deviceID string) (bool, error) {
+	_, active, err := fs.DeviceCredentialContext(ctx, tenantID, deviceID)
+	return active, err
+}
+
+// DeviceCredentialContext returns the credential generation for one active
+// device. Empty in-memory values are treated as the legacy sentinel so devices
+// created by older tests/builds retain the same compatibility rule as migrated
+// PostgreSQL rows.
+func (fs *FleetStore) DeviceCredentialContext(ctx context.Context, tenantID, deviceID string) (string, bool, error) {
 	if tenantID == "" || !validDeviceID.MatchString(deviceID) {
-		return false, nil
+		return "", false, nil
 	}
 	if fs.db != nil {
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		var exists bool
-		if err := fs.db.QueryRowContext(ctx, `SELECT EXISTS (
-				SELECT 1 FROM demo.fleet_devices WHERE tenant_id = $1 AND device_id = $2 AND revoked_at IS NULL
-			)`, tenantID, deviceID).Scan(&exists); err != nil {
-			return false, fmt.Errorf("check fleet device: %w", err)
+		var credentialID string
+		err := fs.db.QueryRowContext(ctx, `SELECT device_credential_id
+			FROM demo.fleet_devices
+			WHERE tenant_id = $1 AND device_id = $2 AND revoked_at IS NULL`, tenantID, deviceID).Scan(&credentialID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", false, nil
 		}
-		return exists, nil
+		if err != nil {
+			return "", false, fmt.Errorf("check fleet device credential: %w", err)
+		}
+		return credentialID, true, nil
 	}
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
 	dev, ok := fs.devices[fleetDeviceKey(tenantID, deviceID)]
-	return ok && dev.RevokedAt == nil, nil
+	if !ok || dev.RevokedAt != nil {
+		return "", false, nil
+	}
+	credentialID := dev.DeviceCredentialID
+	if credentialID == "" {
+		credentialID = legacyDeviceCredentialID
+	}
+	return credentialID, true, nil
 }
 
 // RevokeDevice durably disables one tenant-scoped device. The tombstone is

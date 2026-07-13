@@ -19,7 +19,8 @@ func newControlPlaneTestServer(t *testing.T) (*demoServer, *OrgTokenSigner) {
 	}
 	registry := NewOrgRegistry()
 	if err := registry.Create(&OrgRecord{
-		TenantID: "acme", AppID: "wcf_acme", AdminEmail: "admin@example.com", SSOProvider: "none",
+		TenantID: "acme", AppID: "wcf_acme", AdminEmail: "admin@example.com",
+		AdminAuthSource: authSourceBuiltin, SSOProvider: "none",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +107,60 @@ func TestControlPlaneAuth_RoleAndTenantIsolation(t *testing.T) {
 	}
 }
 
+func TestAuthSessionReturnsOnlyAuthorizedWorkspaceContext(t *testing.T) {
+	srv, signer := newControlPlaneTestServer(t)
+	admin := signControlPlaneToken(t, signer, "acme", "admin")
+	demoAdmin := signControlPlaneToken(t, signer, "meridian", "admin")
+	viewer := signControlPlaneToken(t, signer, "acme", "viewer")
+
+	tests := []struct {
+		name   string
+		method string
+		token  string
+		want   int
+		tenant string
+		demo   bool
+	}{
+		{name: "method", method: http.MethodPost, want: http.StatusMethodNotAllowed},
+		{name: "anonymous", method: http.MethodGet, want: http.StatusUnauthorized},
+		{name: "non admin", method: http.MethodGet, token: viewer, want: http.StatusForbidden},
+		{name: "production admin", method: http.MethodGet, token: admin, want: http.StatusOK, tenant: "acme"},
+		{name: "demo admin", method: http.MethodGet, token: demoAdmin, want: http.StatusOK, tenant: "meridian", demo: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, "/api/auth/session", nil)
+			if tt.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tt.token)
+			}
+			res := httptest.NewRecorder()
+			srv.http.Handler.ServeHTTP(res, req)
+			if res.Code != tt.want {
+				t.Fatalf("status = %d, want %d body=%s", res.Code, tt.want, res.Body.String())
+			}
+			if got := res.Header().Get("Cache-Control"); got != "no-store" {
+				t.Fatalf("Cache-Control = %q, want no-store", got)
+			}
+			if tt.want == http.StatusUnauthorized && res.Header().Get("WWW-Authenticate") == "" {
+				t.Fatal("missing WWW-Authenticate header")
+			}
+			if tt.want != http.StatusOK {
+				return
+			}
+			var body struct {
+				TenantID string `json:"tenant_id"`
+				Demo     bool   `json:"demo"`
+			}
+			if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body.TenantID != tt.tenant || body.Demo != tt.demo {
+				t.Fatalf("body = %#v, want tenant=%q demo=%t", body, tt.tenant, tt.demo)
+			}
+		})
+	}
+}
+
 func TestControlPlaneAuth_AssistantAndPolicyRequireAuthorizedTenant(t *testing.T) {
 	srv, signer := newControlPlaneTestServer(t)
 	token := signControlPlaneToken(t, signer, "acme", "admin")
@@ -160,6 +215,21 @@ func TestControlPlaneAuth_AdminRoleMustMatchProvisionedAdmin(t *testing.T) {
 	}
 	req := httptest.NewRequest(http.MethodGet, "/api/admin/roles?tenant_id=acme", nil)
 	req.Header.Set("Authorization", "Bearer "+attacker)
+	res := httptest.NewRecorder()
+	srv.http.Handler.ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusForbidden, res.Body.String())
+	}
+}
+
+func TestControlPlaneAuth_AdminProviderMustMatchProvisionedSource(t *testing.T) {
+	srv, signer := newControlPlaneTestServer(t)
+	providerConfused, err := signer.SignForAuthSource("admin@example.com", "acme", []string{"admin"}, authSourceNative)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/roles?tenant_id=acme", nil)
+	req.Header.Set("Authorization", "Bearer "+providerConfused)
 	res := httptest.NewRecorder()
 	srv.http.Handler.ServeHTTP(res, req)
 	if res.Code != http.StatusForbidden {
@@ -384,6 +454,25 @@ func TestDemoRequestBodyLimit(t *testing.T) {
 	}
 	if called {
 		t.Fatal("oversized body reached downstream handler")
+	}
+}
+
+func TestEnrollmentRequestBodyLimitIsStructuredAndCorrelated(t *testing.T) {
+	called := false
+	handler := withRequestLimits(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", bytes.NewReader(make([]byte, maxDemoRequestBodyBytes+1)))
+	req.Header.Set("X-Correlation-ID", "de305d54-75b4-431b-adb2-eb6b9e546014")
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusRequestEntityTooLarge || called {
+		t.Fatalf("status=%d called=%t, want 413/false", res.Code, called)
+	}
+	if res.Header().Get("X-Correlation-ID") != "de305d54-75b4-431b-adb2-eb6b9e546014" ||
+		!strings.Contains(res.Body.String(), `"code":"request_too_large"`) {
+		t.Fatalf("unstructured enrollment limit response: headers=%v body=%s", res.Header(), res.Body.String())
 	}
 }
 

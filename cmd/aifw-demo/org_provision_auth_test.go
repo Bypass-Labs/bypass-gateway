@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -102,6 +103,57 @@ func TestOrgProvisionAcceptsAuthenticatedUser(t *testing.T) {
 	}
 	if _, ok := s.rt.orgRegistry.GetByTenant("acme-bank"); !ok {
 		t.Fatal("tenant should be provisioned by an authenticated user")
+	}
+}
+
+func TestOrgProvisionPersistsAdministratorAuthenticationSource(t *testing.T) {
+	s := newOrgProvisionAuthTestServer(t)
+	s.rt.nativeSignup = true
+	token, err := s.rt.orgSigner.SignForAuthSource("admin@example.com", unassignedTenant, []string{"admin"}, authSourceNative)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/org/provision", strings.NewReader(orgProvisionBody()))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	s.handleOrgProvision(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	rec, ok := s.rt.orgRegistry.GetByTenant("acme-bank")
+	if !ok || rec.AdminAuthSource != authSourceNative {
+		t.Fatalf("organization source = %q, want native", rec.AdminAuthSource)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	issued, _ := body["token"].(string)
+	claims, err := s.rt.orgSigner.VerifyJWT(issued)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims["auth_source"] != authSourceNative {
+		t.Fatalf("issued auth_source = %v, want native", claims["auth_source"])
+	}
+}
+
+func TestOrgProvisionQuarantinesUnassignedNativeAccountWhenSignupIsDisabled(t *testing.T) {
+	s := newOrgProvisionAuthTestServer(t)
+	token, err := s.rt.orgSigner.SignForAuthSource("admin@example.com", unassignedTenant, []string{"admin"}, authSourceNative)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/org/provision", strings.NewReader(orgProvisionBody()))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	s.handleOrgProvision(res, req)
+
+	if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "native accounts is disabled") {
+		t.Fatalf("status=%d body=%s, want an actionable 403", res.Code, res.Body.String())
+	}
+	if _, ok := s.rt.orgRegistry.GetByTenant("acme-bank"); ok {
+		t.Fatal("quarantined native account provisioned an organization")
 	}
 }
 
@@ -241,7 +293,7 @@ func TestOrgLookupRequiresAndBindsIdentityWithoutDisclosingAppID(t *testing.T) {
 	s := newOrgProvisionAuthTestServer(t)
 	rec := &OrgRecord{
 		TenantID: "tenant-a", AppID: "wcf_secret", AdminEmail: "admin@example.com",
-		SSOProvider: "none", CreatedAt: time.Now(),
+		AdminAuthSource: authSourceBuiltin, SSOProvider: "none", CreatedAt: time.Now(),
 	}
 	if err := s.rt.orgRegistry.Create(rec); err != nil {
 		t.Fatal(err)

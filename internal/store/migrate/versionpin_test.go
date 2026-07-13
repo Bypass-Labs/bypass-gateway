@@ -1,6 +1,8 @@
 package migrate
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"io/fs"
 	"strconv"
 	"strings"
@@ -41,5 +43,84 @@ func TestMaxKnownVersionMatchesEmbeddedMigrations(t *testing.T) {
 	if highest != MaxKnownVersion {
 		t.Fatalf("MaxKnownVersion = %d but highest embedded migration is %d — bump the constant in versionpin.go",
 			MaxKnownVersion, highest)
+	}
+}
+
+func TestOrgAuthSourceMigrationReconcilesAnExistingDemoSchema(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0031_org_admin_auth_source.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, _, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration has no down section")
+	}
+	for _, statement := range []string{
+		"ADD COLUMN IF NOT EXISTS admin_auth_source",
+		"ADD COLUMN IF NOT EXISTS auth_source_recovery_pending",
+		"auth_source_recovery_pending = TRUE",
+		"DROP CONSTRAINT IF EXISTS org_registry_admin_auth_source_valid",
+		"SECURITY DEFINER",
+		"SET search_path = pg_catalog",
+		"REVOKE ALL ON FUNCTION demo.bind_legacy_org_admin_auth_source",
+		"REVOKE ALL PRIVILEGES ON demo.org_registry, demo.fleet_devices, demo.refresh_tokens",
+		"GRANT EXECUTE ON FUNCTION demo.bind_legacy_org_admin_auth_source",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("up migration must reconcile an existing demo schema with %q", statement)
+		}
+	}
+	if strings.Contains(up, "GRANT SELECT, UPDATE ON demo.") {
+		t.Fatal("auth-source recovery migration must not grant direct demo-table updates")
+	}
+	if strings.Contains(string(migration), "v31_snapshot") {
+		t.Fatal("migration 31 must not restore a deleted organization's binding from a stale snapshot")
+	}
+
+	down := string(migration[len(up)+len("-- +goose Down"):])
+	lock := strings.Index(down, "LOCK TABLE demo.org_registry IN ACCESS EXCLUSIVE MODE")
+	guard := strings.Index(down, "migration 31 downgrade refused")
+	drop := strings.Index(down, "DROP COLUMN IF EXISTS admin_auth_source")
+	if lock < 0 || guard < 0 || drop < 0 || lock > guard || guard > drop {
+		t.Fatal("migration 31 Down must lock and guard explicit bindings before dropping provider enforcement")
+	}
+}
+
+func TestDeviceCredentialMigrationRetainsCredentialAwareRecoveryFunction(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0032_device_credential_id.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(migration)
+	if strings.Count(text, "CREATE OR REPLACE FUNCTION demo.bind_legacy_org_admin_auth_source") != 1 {
+		t.Fatal("migration 32 must install one credential-aware function and retain it on Down")
+	}
+	_, down, ok := strings.Cut(text, "-- +goose Down")
+	if !ok || strings.Contains(down, "CREATE OR REPLACE FUNCTION demo.bind_legacy_org_admin_auth_source") {
+		t.Fatal("migration 32 Down must not replace the credential-aware recovery function")
+	}
+	for _, statement := range []string{
+		"device_credential_id = 'recovery'",
+		"WHERE auth_source_recovery_pending",
+		"DROP COLUMN IF EXISTS auth_source_recovery_pending",
+		"SECURITY DEFINER",
+		"SET search_path = pg_catalog",
+		"REVOKE ALL ON FUNCTION demo.bind_legacy_org_admin_auth_source",
+		"REVOKE ALL PRIVILEGES ON demo.org_registry, demo.fleet_devices, demo.refresh_tokens",
+	} {
+		if !strings.Contains(text, statement) {
+			t.Fatalf("migration 32 recovery function is missing %q", statement)
+		}
+	}
+}
+
+func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "580a61f88652e1bb33d406de09fe2ed566df8cb35321f7bb8827e5691f5d487f"
+	if got := fmt.Sprintf("%x", sha256.Sum256(migration)); got != want {
+		t.Fatalf("shipped migration 0025 changed: hash = %s, want %s", got, want)
 	}
 }

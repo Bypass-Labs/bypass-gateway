@@ -91,8 +91,11 @@ type demoRuntime struct {
 	orgSigner    *OrgTokenSigner
 	refreshStore *RefreshStore
 
-	// Native (non-Firebase) self-serve accounts. Nil disables native signup.
-	accounts *AccountStore
+	// Native (non-Firebase) accounts remain available for login whenever the
+	// store exists. New self-signup is a separate, explicit opt-in because this
+	// demo flow does not verify email ownership.
+	accounts     *AccountStore
+	nativeSignup bool
 
 	// Fleet visibility — device registry + usage events.
 	fleetStore *FleetStore
@@ -214,6 +217,10 @@ func (r *demoRuntime) SetOpenAIUpstream(up *openAIUpstream, m upstreamMode) bool
 // at the fake LLM, and constructs the proxy.Server (not yet started).
 func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr string, logger *slog.Logger) (*demoRuntime, error) {
 	scriptedOnly := os.Getenv("AIFW_DEMO_SCRIPTED_ONLY") == "1"
+	allowUnverifiedNativeSignup, err := strictDemoOptIn(demoAllowUnverifiedNativeSignupEnv)
+	if err != nil {
+		return nil, err
+	}
 	mappings, err := compliance.LoadEmbeddedMappings()
 	if err != nil {
 		return nil, fmt.Errorf("compliance mappings: %w", err)
@@ -553,6 +560,11 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 			return nil, fmt.Errorf("org reload: %w", listErr)
 		}
 		for _, rec := range orgs {
+			if rec.AdminAuthSource == authSourceLegacy {
+				logger.Warn("legacy_org_auth_source_requires_review",
+					"tenant", rec.TenantID,
+					"recovery", "aifw-admin org bind-auth-source")
+			}
 			t := buildTenantFromOrgRecord(rec)
 			if uErr := tStore.Upsert(t); uErr != nil {
 				return nil, fmt.Errorf("org reload tenant %q: %w", rec.TenantID, uErr)
@@ -614,9 +626,26 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		orgSigner:     orgSigner,
 		refreshStore:  refreshStore,
 		accounts:      accounts,
+		nativeSignup:  allowUnverifiedNativeSignup,
 		fleetStore:    fleetStore,
 		toolsStore:    toolsStore,
 	}, nil
+}
+
+const demoAllowUnverifiedNativeSignupEnv = "AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP"
+
+// strictDemoOptIn recognizes only an explicit 1 as enabled. Rejecting loose
+// boolean spellings and malformed values prevents an operator typo from
+// changing an authentication capability without notice.
+func strictDemoOptIn(name string) (bool, error) {
+	switch os.Getenv(name) {
+	case "", "0":
+		return false, nil
+	case "1":
+		return true, nil
+	default:
+		return false, fmt.Errorf("%s must be exactly 0 or 1", name)
+	}
 }
 
 func envFloat(name string, def float64) float64 {

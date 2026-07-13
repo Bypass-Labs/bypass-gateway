@@ -319,7 +319,12 @@ func (s *demoServer) handleSensorEvents(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 401, map[string]string{"error": "device-bound token required"})
 		return
 	}
-	if s.rt.fleetStore == nil || !s.rt.fleetStore.HasDevice(tenantFromClaims, deviceFromClaims) {
+	active, credentialErr := s.deviceCredentialAuthorized(r.Context(), tenantFromClaims, deviceFromClaims, claims[deviceCredentialClaim])
+	if credentialErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "client authentication unavailable"})
+		return
+	}
+	if !active {
 		writeJSON(w, 401, map[string]string{"error": "unauthorized"})
 		return
 	}

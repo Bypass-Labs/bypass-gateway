@@ -12,12 +12,19 @@ function normalizeTenantID(value) {
   return /^[a-z0-9](?:[a-z0-9-]{0,62})$/.test(tenantID) ? tenantID : '';
 }
 const _qTenant = normalizeTenantID(new URLSearchParams(window.location.search).get('tenant'));
-if (_qTenant) try { localStorage.setItem('wcf-tenant', _qTenant); } catch(_) {}
 const _storedTenant = (() => {
   try { return normalizeTenantID(localStorage.getItem('wcf-tenant')); }
   catch (_) { return ''; }
 })();
-export const TENANT = _qTenant || _storedTenant || 'meridian';
+export let TENANT = _qTenant || _storedTenant || 'meridian';
+
+export function setConfirmedTenant(value, persist = true) {
+  const tenantID = normalizeTenantID(value);
+  if (!tenantID) throw new Error('Invalid workspace context');
+  TENANT = tenantID;
+  if (persist) try { localStorage.setItem('wcf-tenant', tenantID); } catch (_) {}
+  return tenantID;
+}
 const DEMO_SESSION_ID = (() => {
   try {
     let value = sessionStorage.getItem('wcf-demo-session');
@@ -65,6 +72,41 @@ async function apiFetch(path, opts = {}) {
     throw Object.assign(new Error(detail ? detail + ' (' + status + ')' : status), { status: res.status });
   }
   return res;
+}
+
+const ADMIN_READ_TIMEOUT_MS = 10000;
+
+async function apiJSONWithDeadline(path, opts = {}, timeoutMessage = 'The request timed out. Please try again.') {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), ADMIN_READ_TIMEOUT_MS);
+  try {
+    const res = await apiFetch(path, { ...opts, signal: controller.signal });
+    return await res.json();
+  } catch (error) {
+    if (controller.signal.aborted || error?.name === 'AbortError') throw new Error(timeoutMessage);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function getAuthSession() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await apiFetch('/api/auth/session', {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    const session = await res.json();
+    const tenantID = normalizeTenantID(session?.tenant_id);
+    if (!tenantID || typeof session?.demo !== 'boolean' || session.demo !== (tenantID === 'meridian')) {
+      throw new Error('Invalid workspace context');
+    }
+    return { tenant_id: tenantID, demo: session.demo };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 // ── Health ──────────────────────────────────────────────────────────────────
@@ -297,8 +339,11 @@ export async function getAdminCatalog() {
 }
 
 export async function getEnforcementMode() {
-  const res = await apiFetch('/api/admin/enforcement-mode?tenant_id=' + encodeURIComponent(TENANT));
-  return res.json();
+  return apiJSONWithDeadline(
+    '/api/admin/enforcement-mode?tenant_id=' + encodeURIComponent(TENANT),
+    {},
+    'Enforcement mode request timed out. Please try again.',
+  );
 }
 
 export async function setEnforcementMode(mode) {
@@ -310,8 +355,11 @@ export async function setEnforcementMode(mode) {
 }
 
 export async function getManagedRules() {
-  const res = await apiFetch('/api/admin/managed-rules');
-  return res.json();
+  return apiJSONWithDeadline(
+    '/api/admin/managed-rules',
+    {},
+    'Managed rule catalog request timed out. Please try again.',
+  );
 }
 
 export async function getOPAPolicy() {

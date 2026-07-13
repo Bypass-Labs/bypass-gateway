@@ -50,7 +50,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain('if (!res.ok)');
     expect(app).toContain("throw Object.assign(new Error(detail ? detail + ' (' + status + ')' : status)");
     expect(app).toContain("adminErrorMarkup('applications'");
-    expect(app).toContain('const telemetryAvailable = !isRealOrg');
+    expect(app).toContain('const telemetryAvailable = false');
     expect(app).toContain('data-rule-telemetry-summary');
     expect(app).toContain('onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)"');
     expect(app).toContain("await refreshCurrentView('devices');");
@@ -61,7 +61,46 @@ describe('presentation control contracts', () => {
     expect(app).not.toContain('catch(_) { return TENANT; }');
     expect(api).toContain("normalizeTenantID(new URLSearchParams(window.location.search).get('tenant'))");
     expect(api).toContain("return /^[a-z0-9](?:[a-z0-9-]{0,62})$/.test(tenantID) ? tenantID : ''");
-    expect(api).toContain("if (_qTenant) try { localStorage.setItem('wcf-tenant', _qTenant); }");
+    expect(api).not.toContain("if (_qTenant) try { localStorage.setItem('wcf-tenant', _qTenant); }");
+    expect(api).toContain('export function setConfirmedTenant(value, persist = true)');
+    expect(api).toContain("apiFetch('/api/auth/session'");
+  });
+
+  test('demo chrome is hidden until the canonical demo tenant is confirmed', () => {
+    expect(app).toContain('id="demoBanner" data-demo-only hidden');
+    expect(app.match(/data-demo-only hidden/g)?.length).toBe(6);
+    expect(app).toContain('[data-demo-only][hidden]{display:none!important;}');
+    expect(app).toContain("document.querySelectorAll('[data-demo-only]').forEach(element => {");
+    expect(app).toContain('element.hidden = isRealOrg;');
+    expect(app).toContain('authenticatedWorkspace = await getAuthSession();');
+    expect(app).toContain('setConfirmedTenant(authenticatedWorkspace.tenant_id);');
+    expect(app).toContain("document.body.classList.add('workspace-context-blocked');");
+    expect(app).toContain('await initializeAuthenticatedWorkspace(authenticatedWorkspace);');
+    expect(app).not.toContain("setConfirmedTenant('workspace-unavailable'");
+    expect(app).not.toContain("document.getElementById('demoBanner').style.display = 'none'");
+    expect(app).not.toContain("cat.textContent.trim() === 'DEMO SCENARIOS'");
+  });
+
+  test('inventory mutation timeout covers response parsing as well as headers', () => {
+    const mutationStart = app.indexOf('async function runToolMutation');
+    const mutationEnd = app.indexOf('\nfunction toolEditButton', mutationStart);
+    const mutation = app.slice(mutationStart, mutationEnd);
+    expect(mutation).toContain('await adminFetch');
+    expect(mutation).toContain('await response.json()');
+    expect(mutation).toContain("state.controller.signal.aborted || error?.name === 'AbortError'");
+    expect(mutation.indexOf('await response.json()')).toBeLessThan(mutation.indexOf('clearTimeout(timeout)'));
+    expect(app).toContain('const { body:updated } = await runToolMutation');
+  });
+
+  test('managed rules expose safe details without invented telemetry or raw detector patterns', () => {
+    expect(app).toContain('data-managed-rule-id="${esc(r.id)}"');
+    expect(app).toContain('onclick="openManagedRuleDrawer(this.dataset.managedRuleId)"');
+    expect(app).toContain('window.openManagedRuleDrawer = id =>');
+    expect(app).toContain('Recent behavior and evidence');
+    expect(app).toContain('managedRuleEffectiveAction(rule)');
+    expect(app).not.toContain("desc: (r.pattern||'')");
+    expect(app).not.toContain('sampleManagedRules');
+    expect(app).not.toContain('% prec');
   });
 
   test('activity export paginates active filters and labels page-scoped summaries', () => {
@@ -129,7 +168,9 @@ describe('presentation control contracts', () => {
 
   test('dashboard navigation is validated, history-aware, and isolates stale render targets', () => {
     expect(app).toContain('const VIEW_RENDERERS = Object.freeze({');
-    expect(app).toContain("Object.hasOwn(VIEW_RENDERERS, view) ? view : 'overview'");
+    expect(app).toContain("const DEMO_ONLY_VIEWS = new Set(['playground', 'employees', 'demo', 'distill'])");
+    expect(app).toContain('(!isRealOrg || !DEMO_ONLY_VIEWS.has(view))');
+    expect(app).toContain("return isAvailableView(view) ? view : 'overview';");
     expect(app).toContain("history.pushState({ ...(history.state||{}), aifwView:view }, '', url)");
     expect(app).toContain("window.addEventListener('popstate'");
     expect(app).toContain('const target = replaceContentRenderTarget()');
@@ -261,11 +302,14 @@ describe('presentation control contracts', () => {
   test('empty Firebase configuration is an optional built-in-login deployment', () => {
     expect(login).not.toContain('Firebase API key is empty');
     expect(login.indexOf("fetch('/api/auth/config')")).toBeLessThan(login.indexOf("import('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js')"));
-    expect(login).toContain("if (!firebaseConfigured)");
+    expect(login).toContain("if (!firebaseReady)");
+    expect(login).toContain('const AUTH_CONFIG_TIMEOUT_MS = 5000');
+    expect(login).toContain('const FIREBASE_IMPORT_TIMEOUT_MS = 8000');
     expect(login).toContain("document.getElementById('btnGoogle').style.display = 'none'");
     expect(login).toContain("firebaseConfigured ? (firebaseInitError || 'Firebase authentication is temporarily unavailable') : 'Invalid email or password'");
     expect(login).toContain("if (!raw.startsWith('/') || raw.startsWith('//')) return ''");
-    expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/app')");
+    expect(login).toContain("location.replace(tenantDashboardTarget(tenantID));");
+    expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding')");
     expect(login).toContain("return '/app?tenant=' + encodeURIComponent(tenantID)");
   });
 

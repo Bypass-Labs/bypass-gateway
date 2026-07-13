@@ -55,6 +55,7 @@
     --teal-bg:#04342C; --teal-fg:#9FE1CB;
   }
   *{box-sizing:border-box;} a{color:inherit;text-decoration:none;} button{font-family:inherit;}
+  [data-demo-only][hidden]{display:none!important;}
   :focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px!important;}
   body{margin:0;background:var(--bg);font-family:var(--font-sans);color:var(--text);font-size:14px;line-height:1.5;}
   body::before{content:'';position:fixed;top:-40%;left:50%;transform:translateX(-50%);width:80vw;height:80vw;max-width:900px;max-height:900px;border-radius:50%;background:radial-gradient(ellipse,rgba(99,102,241,0.07) 0%,transparent 70%);pointer-events:none;z-index:0;}
@@ -107,6 +108,20 @@
   .lang-switch button.on{background:var(--surface);color:var(--text);font-weight:500;}
   .content{padding:20px 24px 60px;width:100%;min-width:0;flex:1;}
   .content>*{min-width:0;}
+  body.workspace-context-blocked .layout{grid-template-columns:1fr;}
+  body.workspace-context-blocked .side,
+  body.workspace-context-blocked .topbar,
+  body.workspace-context-blocked #demoBanner,
+  body.workspace-context-blocked #newTenantBanner,
+  body.workspace-context-blocked .mob-overlay{display:none!important;}
+  body.workspace-context-blocked .main{min-height:100vh;}
+  body.workspace-context-blocked .content{display:grid;place-items:center;padding:40px 24px;}
+  .workspace-access{width:min(100%,560px);}
+  .workspace-access-mark{width:42px;height:42px;display:grid;place-items:center;margin-bottom:20px;border-radius:var(--radius-md);background:var(--danger-bg);color:var(--danger-fg);}
+  .workspace-access-mark svg{width:22px;height:22px;stroke-width:1.8;}
+  .workspace-access h1{margin:0 0 8px;font-size:24px;font-weight:500;letter-spacing:0;}
+  .workspace-access p{margin:0;max-width:520px;color:var(--text-2);font-size:14px;}
+  .workspace-access-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:24px;}
 
   /* Bounded collection controls */
   .collection-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
@@ -317,6 +332,12 @@
   .enf-radio.on::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--accent);}
   .rules-section{margin-bottom:32px;}
   .rules-grid{grid-template-columns:32px 1fr 110px 120px 80px;}
+  .managed-rule-row{cursor:pointer;}
+  .managed-rule-row:hover{background:var(--surface-2);}
+  .managed-rule-list{margin:0;padding-left:18px;color:var(--text-2);font-size:12px;line-height:1.55;}
+  .managed-rule-list li+li{margin-top:5px;}
+  .managed-rule-example{padding:10px 12px;border:.5px solid var(--border);border-radius:var(--radius-md);font-size:12px;line-height:1.5;overflow-wrap:anywhere;}
+  .managed-rule-example strong{display:block;margin-bottom:3px;font-size:11px;color:var(--text-3);text-transform:uppercase;}
 
   /* Drawer */
   .drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:none;}
@@ -770,20 +791,20 @@
       <span data-i18n="d.side.policies">Device config</span>
     </a>
 
-    <div class="side-cat" data-i18n="d.side.cat.demo" style="border-top:1.5px solid var(--border-2);margin-top:8px;padding-top:14px;color:var(--accent);letter-spacing:.1em;">DEMO SCENARIOS</div>
-    <a class="side-link" data-view="playground">
+    <div class="side-cat" data-demo-only hidden data-i18n="d.side.cat.demo" style="border-top:1.5px solid var(--border-2);margin-top:8px;padding-top:14px;color:var(--accent);letter-spacing:.1em;">DEMO SCENARIOS</div>
+    <a class="side-link" data-demo-only hidden data-view="playground">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
       <span data-i18n="d.side.playground">Live Demo</span>
     </a>
-    <a class="side-link" data-view="employees">
+    <a class="side-link" data-demo-only hidden data-view="employees">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       <span data-i18n="d.side.employees">Employees</span>
     </a>
-    <a class="side-link" data-view="demo">
+    <a class="side-link" data-demo-only hidden data-view="demo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
       <span data-i18n="d.side.demo">Run scenario</span>
     </a>
-    <a class="side-link" data-view="distill">
+    <a class="side-link" data-demo-only hidden data-view="distill">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M9 3 5 9l7 13 7-13-4-6z"/><path d="M5 9h14"/></svg>
       <span data-i18n="d.side.distill">Interaction evidence</span>
     </a>
@@ -797,7 +818,7 @@
   </aside>
 
   <main class="main">
-    <div id="demoBanner" style="display:flex;align-items:center;gap:12px;padding:10px 24px;background:var(--info-bg);color:var(--info-fg);font-size:13px;border-bottom:1px solid var(--border);">
+    <div id="demoBanner" data-demo-only hidden style="display:flex;align-items:center;gap:12px;padding:10px 24px;background:var(--info-bg);color:var(--info-fg);font-size:13px;border-bottom:1px solid var(--border);">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:16px;height:16px;flex-shrink:0;"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
       <span style="flex:1;font-weight:500;">Demo workspace</span>
       <a href="/" style="font-size:12px;color:var(--info-fg);text-decoration:underline;">Exit demo</a>
@@ -1008,11 +1029,69 @@ import {
   getAdminCatalog, getAdminRoles, getRole, getEmployees, getScenarios,
   runScenario, resetDemo, getUpstreamMode, setUpstreamMode,
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
-  aiSuggest, getOPAPolicy, getManagedRules, getEnforcementMode, setEnforcementMode, TENANT
+  aiSuggest, getOPAPolicy, getManagedRules, getEnforcementMode, setEnforcementMode,
+  getAuthSession, setConfirmedTenant, TENANT
 } from '/static/api.js?v=2';
 import { clearAuthSession, createProviderLogoutPath, getAuthSource, needsProviderSignOut, redirectAfterUnauthorized } from '/static/auth-session.js?v=1';
 
-const isRealOrg = TENANT !== 'meridian';
+let authenticatedWorkspace = null;
+let workspaceContextError = null;
+try {
+  authenticatedWorkspace = await getAuthSession();
+  setConfirmedTenant(authenticatedWorkspace.tenant_id);
+  const canonicalURL = new URL(location.href);
+  if (canonicalURL.searchParams.get('tenant') !== TENANT) {
+    canonicalURL.searchParams.set('tenant', TENANT);
+    history.replaceState(history.state, '', canonicalURL.pathname + canonicalURL.search + canonicalURL.hash);
+  }
+} catch (error) {
+  workspaceContextError = error;
+}
+
+function signOutFromUnavailableWorkspace() {
+  const source = getAuthSource();
+  let target = '/login';
+  if (needsProviderSignOut(source)) {
+    try { target = createProviderLogoutPath(sessionStorage, crypto, Date.now(), '', source); }
+    catch (_) { target = '/login'; }
+  }
+  clearAuthSession();
+  location.replace(target);
+}
+
+function renderWorkspaceAccessError(error) {
+  const accessChanged = error?.status === 403;
+  document.body.classList.add('workspace-context-blocked');
+  const content = document.getElementById('content');
+  content.innerHTML = `<section class="workspace-access" role="alert" aria-labelledby="workspaceAccessTitle">
+    <span class="workspace-access-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/><path d="M12 8v5"/><path d="M12 17h.01"/></svg>
+    </span>
+    <h1 id="workspaceAccessTitle">${accessChanged ? 'Workspace access changed' : 'Workspace unavailable'}</h1>
+    <p>${accessChanged
+      ? 'Your account no longer has access to this workspace. Sign in again to refresh your organization access.'
+      : 'We could not confirm your workspace right now. No dashboard data was loaded. Retry when the service is available.'}</p>
+    <div class="workspace-access-actions">
+      <button type="button" class="btn primary" id="workspaceRetry">Retry</button>
+      <button type="button" class="btn" id="workspaceSignIn">Sign in again</button>
+    </div>
+  </section>`;
+  document.getElementById('workspaceRetry')?.addEventListener('click', () => location.reload());
+  document.getElementById('workspaceSignIn')?.addEventListener('click', signOutFromUnavailableWorkspace);
+  requestAnimationFrame(() => document.getElementById(accessChanged ? 'workspaceSignIn' : 'workspaceRetry')?.focus());
+}
+
+if (workspaceContextError || !authenticatedWorkspace) {
+  renderWorkspaceAccessError(workspaceContextError);
+} else {
+  await initializeAuthenticatedWorkspace(authenticatedWorkspace);
+}
+
+async function initializeAuthenticatedWorkspace(authenticatedWorkspace) {
+const isRealOrg = authenticatedWorkspace.demo !== true;
+document.querySelectorAll('[data-demo-only]').forEach(element => {
+  element.hidden = isRealOrg;
+});
 const orgDisplayName = isRealOrg ? TENANT.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Meridian Bank';
 const orgInitials = orgDisplayName.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 const TENANT_STORAGE_KEYS = Object.freeze({
@@ -1051,19 +1130,14 @@ async function migrateTenantHandoffOwner() {
     const token = localStorage.getItem('wcf-auth-token') || '';
     if (!email || !token) return false;
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    let response;
-    try {
-      response = await fetch('/api/org/lookup?email=' + encodeURIComponent(email), {
+    const data = await withRequestDeadline(async signal => {
+      const response = await fetch('/api/org/lookup?email=' + encodeURIComponent(email), {
         headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
-        signal: controller.signal,
+        signal,
       });
-    } finally {
-      clearTimeout(timeout);
-    }
-    if (!response.ok) return false;
-    const data = await response.json().catch(() => null);
+      if (!response.ok) return null;
+      return response.json();
+    }, TENANT_HANDOFF_TIMEOUT_MS, 'Workspace setup lookup timed out.');
     if (data?.found !== true || String(data.tenant_id || '').trim() !== TENANT) return false;
     localStorage.setItem(TENANT_STORAGE_KEYS.owner, email);
     return true;
@@ -1769,14 +1843,6 @@ const sampleEvents = [
   { tMin:42, verdict:'allow', rule:'No match', prompt:'Write a Python decorator for rate limiting with Redis…', user:'Nadia Ahmed', av:'NA', avBg:'var(--success-bg)', avFg:'var(--success-fg)', app:'Claude Team', payload:'Write a Python decorator for rate limiting using Redis. Support sliding and fixed window.', hits:[] },
 ];
 
-const sampleManagedRules = [
-  { id:'pii', name:'PII detection', desc:'Names, emails, SSN, phone numbers, addresses', severity:'hi', hits:303, precision:97, enabled:true, cat:'Privacy' },
-  { id:'secrets', name:'Secrets & credentials', desc:'API keys, tokens, private keys, connection strings', severity:'hi', hits:196, precision:99, enabled:true, cat:'Credentials' },
-  { id:'injection', name:'Prompt injection', desc:'Jailbreaks, indirect injection, system prompt extraction', severity:'hi', hits:125, precision:94, enabled:true, cat:'Security' },
-  { id:'mnpi', name:'Financial MNPI', desc:'Material non-public information patterns', severity:'med', hits:71, precision:82, enabled:false, cat:'Compliance' },
-  { id:'code', name:'Source code leakage', desc:'Internal repo fingerprints, proprietary patterns', severity:'med', hits:161, precision:88, enabled:true, cat:'IP' },
-];
-
 const samplePolicies = [
   { name:'Default catch-all', desc:'Applies every enabled rule to every user.', bound:'all users', method:'Built-in', enabled:true },
   { name:'Engineering protections', desc:'Engineers can use code patterns; secrets blocked.', bound:'Engineering', method:'AI-generated', enabled:true },
@@ -1811,26 +1877,10 @@ if (isRealOrg) {
   sampleApps.length = 0;
   sampleUsers.length = 0;
   sampleEvents.length = 0;
-  sampleManagedRules.length = 0;
   samplePolicies.length = 0;
   sampleNotifications.length = 0;
   donutSlices.length = 0;
-  // Hide demo-only UI
-  document.getElementById('demoBanner').style.display = 'none';
   document.getElementById('sideOrgSub').textContent = '';
-  // Hide DEMO SCENARIOS sidebar section
-  document.querySelectorAll('.side-cat').forEach(cat => {
-    if (cat.textContent.trim() === 'DEMO SCENARIOS') {
-      let el = cat;
-      while (el) {
-        const next = el.nextElementSibling;
-        if (!next || next.classList.contains('side-cat') || next.classList.contains('side-spacer')) { el.style.display = 'none'; break; }
-        el.style.display = 'none';
-        el = next;
-      }
-      if (el) el.style.display = 'none';
-    }
-  });
 }
 // Set org name in sidebar and avatar
 document.getElementById('sideOrgIc').textContent = orgInitials;
@@ -2065,51 +2115,78 @@ async function adminFetch(path, opts = {}) {
   return res;
 }
 
+const ADMIN_READ_TIMEOUT_MS = 10000;
+const TENANT_HANDOFF_TIMEOUT_MS = 5000;
+const DASHBOARD_PASSWORD_RESET_TIMEOUT_MS = 10000;
+
+async function withRequestDeadline(operation, timeoutMs, timeoutMessage) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await operation(controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted || error?.name === 'AbortError') throw new Error(timeoutMessage);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function adminJSONWithDeadline(path, opts = {}, timeoutMessage = 'The request timed out. Please try again.') {
+  return withRequestDeadline(async signal => {
+    const response = await adminFetch(path, { ...opts, signal });
+    return response.json();
+  }, ADMIN_READ_TIMEOUT_MS, timeoutMessage);
+}
+
 const PROCESS_ACTIVITY_PAGE_SIZE = 500;
 const PROCESS_ACTIVITY_SAFETY_LIMIT = 10000;
 
 async function fetchAllProcessActivity() {
-  const events = [];
-  let offset = 0;
-  let expectedTotal = null;
-  let bufferLimit = null;
-  let historyScope = '';
+  return withRequestDeadline(async signal => {
+    const events = [];
+    let offset = 0;
+    let expectedTotal = null;
+    let bufferLimit = null;
+    let historyScope = '';
 
-  while (offset < PROCESS_ACTIVITY_SAFETY_LIMIT) {
-    const params = new URLSearchParams({
-      tenant_id: TENANT,
-      limit: String(PROCESS_ACTIVITY_PAGE_SIZE),
-      offset: String(offset),
-    });
-    const data = await adminFetch('/api/admin/activity?' + params).then(response => response.json());
-    const pageEvents = Array.isArray(data.events) ? data.events : [];
-    const reportedTotal = Number(data.matched_total);
-    const reportedLimit = Number(data.buffer_limit);
+    while (offset < PROCESS_ACTIVITY_SAFETY_LIMIT) {
+      const params = new URLSearchParams({
+        tenant_id: TENANT,
+        limit: String(PROCESS_ACTIVITY_PAGE_SIZE),
+        offset: String(offset),
+      });
+      const response = await adminFetch('/api/admin/activity?' + params, { signal });
+      const data = await response.json();
+      const pageEvents = Array.isArray(data.events) ? data.events : [];
+      const reportedTotal = Number(data.matched_total);
+      const reportedLimit = Number(data.buffer_limit);
 
-    if (expectedTotal === null && Number.isFinite(reportedTotal) && reportedTotal >= 0) {
-      expectedTotal = Math.floor(reportedTotal);
-      if (expectedTotal > PROCESS_ACTIVITY_SAFETY_LIMIT) {
-        throw new Error(`activity buffer exceeds the ${PROCESS_ACTIVITY_SAFETY_LIMIT}-record display limit`);
+      if (expectedTotal === null && Number.isFinite(reportedTotal) && reportedTotal >= 0) {
+        expectedTotal = Math.floor(reportedTotal);
+        if (expectedTotal > PROCESS_ACTIVITY_SAFETY_LIMIT) {
+          throw new Error(`activity buffer exceeds the ${PROCESS_ACTIVITY_SAFETY_LIMIT}-record display limit`);
+        }
       }
+      if (bufferLimit === null && Number.isFinite(reportedLimit) && reportedLimit > 0) bufferLimit = Math.floor(reportedLimit);
+      if (!historyScope && typeof data.history_scope === 'string') historyScope = data.history_scope;
+
+      events.push(...pageEvents);
+      if ((expectedTotal !== null && events.length >= expectedTotal) || pageEvents.length < PROCESS_ACTIVITY_PAGE_SIZE) break;
+      if (!pageEvents.length) break;
+      offset += pageEvents.length;
     }
-    if (bufferLimit === null && Number.isFinite(reportedLimit) && reportedLimit > 0) bufferLimit = Math.floor(reportedLimit);
-    if (!historyScope && typeof data.history_scope === 'string') historyScope = data.history_scope;
 
-    events.push(...pageEvents);
-    if ((expectedTotal !== null && events.length >= expectedTotal) || pageEvents.length < PROCESS_ACTIVITY_PAGE_SIZE) break;
-    if (!pageEvents.length) break;
-    offset += pageEvents.length;
-  }
-
-  if (expectedTotal !== null && events.length < expectedTotal) {
-    throw new Error(`only ${events.length} of ${expectedTotal} buffered activity records were returned`);
-  }
-  return {
-    events: expectedTotal === null ? events : events.slice(0, expectedTotal),
-    total: expectedTotal === null ? events.length : expectedTotal,
-    bufferLimit,
-    historyScope,
-  };
+    if (expectedTotal !== null && events.length < expectedTotal) {
+      throw new Error(`only ${events.length} of ${expectedTotal} buffered activity records were returned`);
+    }
+    return {
+      events: expectedTotal === null ? events : events.slice(0, expectedTotal),
+      total: expectedTotal === null ? events.length : expectedTotal,
+      bufferLimit,
+      historyScope,
+    };
+  }, ADMIN_READ_TIMEOUT_MS, 'Activity request timed out. Please try again.');
 }
 
 function processActivityScopeMarkup(activity) {
@@ -2189,10 +2266,16 @@ const VIEW_RENDERERS = Object.freeze({
   distill:renderDistillView,
   tasks:renderTasks,
 });
+const DEMO_ONLY_VIEWS = new Set(['playground', 'employees', 'demo', 'distill']);
 let renderGeneration = 0;
 
+function isAvailableView(view) {
+  return typeof view === 'string' && Object.hasOwn(VIEW_RENDERERS, view) &&
+    (!isRealOrg || !DEMO_ONLY_VIEWS.has(view));
+}
+
 function validatedView(view) {
-  return typeof view === 'string' && Object.hasOwn(VIEW_RENDERERS, view) ? view : 'overview';
+  return isAvailableView(view) ? view : 'overview';
 }
 
 function dashboardURLForView(view) {
@@ -2221,7 +2304,7 @@ function refreshCurrentView(view) {
 
 window.nav = (requestedView, options = {}) => {
   const view = validatedView(requestedView);
-  const requestedViewIsValid = typeof requestedView === 'string' && Object.hasOwn(VIEW_RENDERERS, requestedView);
+  const requestedViewIsValid = isAvailableView(requestedView);
   const historyMode = !requestedViewIsValid && options.history === 'none' ? 'replace' : (options.history || 'push');
   if (feedEs && view !== 'overview') { feedEs.close(); feedEs = null; }
   const target = replaceContentRenderTarget();
@@ -2914,6 +2997,63 @@ function isValidToolDomain(raw) {
   );
 }
 
+function applicationActivityMarkup(activity, activityError) {
+  if (activityError) return adminErrorMarkup('applications', activityError, t('d.error.apps'));
+  const events = Array.isArray(activity?.events) ? activity.events : [];
+  const byProvider = {};
+  for (const ev of events) {
+    const provider = ev.provider || ev.host || 'unknown';
+    if (!byProvider[provider]) byProvider[provider] = { name:provider, reqs:0, models:new Set(), users:new Set(), tokens:0, blocked:0 };
+    const app = byProvider[provider];
+    app.reqs++;
+    if (ev.model) app.models.add(ev.model);
+    if (ev.username) app.users.add(ev.username);
+    app.tokens += (ev.total_tokens || 0);
+    if (ev.verdict === 'block') app.blocked++;
+  }
+  const apps = Object.values(byProvider).sort((a,b) => b.reqs - a.reqs);
+
+  sampleApps.length = 0;
+  const maxReqs = apps[0]?.reqs || 1;
+  for (const app of apps) {
+    sampleApps.push({
+      id:app.name, name:app.name, logo:appLogo(app.name), logoBg:appColor(app.name),
+      tagCls:'', tag:'Detected', reqs:app.reqs, barPct:Math.round(app.reqs * 100 / maxReqs),
+      barColor:'var(--accent)', status:'detected', threats:app.blocked, wb:app.blocked,
+    });
+  }
+
+  return `${processActivityScopeMarkup(activity)}${apps.length ? `
+    <div class="stat-row">
+      <div class="stat-tile" data-app-summary="applications"><div class="stl">${t('d.apps.total')}</div><div class="stv">${apps.length}</div><div class="stsub">${t('d.apps.detected')}</div></div>
+      <div class="stat-tile" data-app-summary="requests"><div class="stl">${t('d.apps.total_req')}</div><div class="stv">${fmtNum(events.length)}</div><div class="stsub">${t('d.apps.across')}</div></div>
+      <div class="stat-tile" data-app-summary="users"><div class="stl">${t('d.apps.unique_users')}</div><div class="stv">${new Set(events.map(event=>event.username).filter(Boolean)).size}</div><div class="stsub">${t('d.apps.active_ids')}</div></div>
+      <div class="stat-tile" data-app-summary="models"><div class="stl">${t('d.apps.models_seen')}</div><div class="stv">${new Set(events.map(event=>event.model).filter(Boolean)).size}</div><div class="stsub">${t('d.apps.distinct')}</div></div>
+    </div>
+    <div class="table-wrap"><table class="tbl">
+    <thead><tr><th style="width:40px;"></th><th>${t('d.apps.th_app')}</th><th>${t('d.apps.th_req')}</th><th>${t('d.apps.th_models')}</th><th>${t('d.apps.th_users')}</th><th>${t('d.apps.th_tokens')}</th><th>${t('d.apps.th_blocked')}</th></tr></thead>
+    <tbody>${apps.map(app => `<tr>
+      <td><span class="app-logo" style="background:${appColor(app.name)};width:28px;height:28px;font-size:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:#fff;">${appLogo(app.name)}</span></td>
+      <td style="font-weight:500;">${esc(app.name)}</td>
+      <td style="font-family:var(--font-mono);font-size:12px;">${fmtNum(app.reqs)}</td>
+      <td style="font-size:11px;">${Array.from(app.models).map(model=>'<span class="badge" style="font-size:10px;margin:1px;">'+esc(model)+'</span>').join(' ')||'<span style="color:var(--text-3);">—</span>'}</td>
+      <td style="font-family:var(--font-mono);font-size:12px;">${app.users.size}</td>
+      <td style="font-family:var(--font-mono);font-size:12px;">${app.tokens?fmtNum(app.tokens):'—'}</td>
+      <td style="font-family:var(--font-mono);font-size:12px;${app.blocked?'color:var(--danger-fg);':''}">${app.blocked||'—'}</td>
+    </tr>`).join('')}</tbody>
+    </table></div>` : `<div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);"><p>${t('d.apps.empty')}</p></div>`}`;
+}
+
+function toolCategoryBadge(category) {
+  const colors = {
+    sanctioned:['var(--success-bg)','var(--success-fg)'],
+    unsanctioned:['var(--warning-bg)','var(--warning-fg)'],
+    blocked:['var(--danger-bg)','var(--danger-fg)'],
+  };
+  const [background, foreground] = colors[category] || ['var(--bg-2)','var(--text-2)'];
+  return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;background:${background};color:${foreground};">${esc(toolCategoryLabel(category))}</span>`;
+}
+
 async function renderAppsView() {
   const c=document.getElementById('content');
   if (!isRealOrg) {
@@ -2942,75 +3082,30 @@ async function renderAppsView() {
     return;
   }
 
-  // Real org — derive apps from fleet activity.
+  // Activity and inventory are independent. Start both immediately, then paint
+  // inventory as soon as its own bounded request settles.
   c.innerHTML='<div class="loading"><div class="spinner"></div>'+t('d.apps.loading')+'</div>';
-  let events = [];
-  let activity = null;
-  let activityError = null;
-  try {
-    activity = await fetchAllProcessActivity();
-    events = activity.events;
-  } catch(error) {
-    activityError = error;
-  }
-
-  // Inventory is independent of observed activity and must remain available for new tenants.
+  const activityResult = fetchAllProcessActivity().then(
+    activity => ({ activity, error:null }),
+    error => ({ activity:null, error }),
+  );
   let monTools = [];
   let toolsError = null;
   try {
-    const td = await adminFetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json());
-    monTools = td.tools || [];
+    const tools = await adminJSONWithDeadline(
+      '/api/admin/tools?tenant_id='+encodeURIComponent(TENANT),
+      {},
+      'AI service inventory request timed out. Please try again.',
+    );
+    monTools = Array.isArray(tools?.tools) ? tools.tools : [];
   } catch(error) {
     toolsError = error;
   }
-
-  // Aggregate by provider.
-  const byProvider = {};
-  for (const ev of events) {
-    const p = ev.provider || ev.host || 'unknown';
-    if (!byProvider[p]) byProvider[p] = { name:p, reqs:0, models:new Set(), users:new Set(), tokens:0, blocked:0 };
-    byProvider[p].reqs++;
-    if (ev.model) byProvider[p].models.add(ev.model);
-    if (ev.username) byProvider[p].users.add(ev.username);
-    byProvider[p].tokens += (ev.total_tokens||0);
-    if (ev.verdict === 'block') byProvider[p].blocked++;
-  }
-  const apps = Object.values(byProvider).sort((a,b) => b.reqs - a.reqs);
-
-  // Also populate sampleApps for the overview widget.
-  sampleApps.length = 0;
-  const maxReqs = apps[0]?.reqs || 1;
-  for (const a of apps) {
-    sampleApps.push({ id:a.name, name:a.name, logo:appLogo(a.name), logoBg:appColor(a.name), tagCls:'', tag:'Detected', reqs:a.reqs, barPct:Math.round(a.reqs*100/maxReqs), barColor:'var(--accent)', status:'detected', threats:a.blocked, wb:a.blocked });
-  }
-
-  const catBadge = cat => {
-    const m = { sanctioned:['var(--success-bg)','var(--success-fg)'], unsanctioned:['var(--warning-bg)','var(--warning-fg)'], blocked:['var(--danger-bg)','var(--danger-fg)'] };
-    const [bg,fg] = m[cat] || ['var(--bg-2)','var(--text-2)'];
-    return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;background:${bg};color:${fg};">${esc(toolCategoryLabel(cat))}</span>`;
-  };
+  if (!isActiveRenderTarget(c)) return;
 
   c.innerHTML=`
     <div class="page-head"><div><h1>${t('d.apps.title')}</h1><p>${t('d.apps.sub')}</p></div></div>
-    ${activityError ? adminErrorMarkup('applications', activityError, t('d.error.apps')) : `${processActivityScopeMarkup(activity)}${apps.length ? `
-      <div class="stat-row">
-        <div class="stat-tile" data-app-summary="applications"><div class="stl">${t('d.apps.total')}</div><div class="stv">${apps.length}</div><div class="stsub">${t('d.apps.detected')}</div></div>
-        <div class="stat-tile" data-app-summary="requests"><div class="stl">${t('d.apps.total_req')}</div><div class="stv">${fmtNum(events.length)}</div><div class="stsub">${t('d.apps.across')}</div></div>
-        <div class="stat-tile" data-app-summary="users"><div class="stl">${t('d.apps.unique_users')}</div><div class="stv">${new Set(events.map(e=>e.username).filter(Boolean)).size}</div><div class="stsub">${t('d.apps.active_ids')}</div></div>
-        <div class="stat-tile" data-app-summary="models"><div class="stl">${t('d.apps.models_seen')}</div><div class="stv">${new Set(events.map(e=>e.model).filter(Boolean)).size}</div><div class="stsub">${t('d.apps.distinct')}</div></div>
-      </div>
-      <div class="table-wrap"><table class="tbl">
-      <thead><tr><th style="width:40px;"></th><th>${t('d.apps.th_app')}</th><th>${t('d.apps.th_req')}</th><th>${t('d.apps.th_models')}</th><th>${t('d.apps.th_users')}</th><th>${t('d.apps.th_tokens')}</th><th>${t('d.apps.th_blocked')}</th></tr></thead>
-      <tbody>${apps.map(a => `<tr>
-        <td><span class="app-logo" style="background:${appColor(a.name)};width:28px;height:28px;font-size:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:#fff;">${appLogo(a.name)}</span></td>
-        <td style="font-weight:500;">${esc(a.name)}</td>
-        <td style="font-family:var(--font-mono);font-size:12px;">${fmtNum(a.reqs)}</td>
-        <td style="font-size:11px;">${Array.from(a.models).map(m=>'<span class="badge" style="font-size:10px;margin:1px;">'+esc(m)+'</span>').join(' ')||'<span style="color:var(--text-3);">—</span>'}</td>
-        <td style="font-family:var(--font-mono);font-size:12px;">${a.users.size}</td>
-        <td style="font-family:var(--font-mono);font-size:12px;">${a.tokens?fmtNum(a.tokens):'—'}</td>
-        <td style="font-family:var(--font-mono);font-size:12px;${a.blocked?'color:var(--danger-fg);':''}">${a.blocked||'—'}</td>
-      </tr>`).join('')}</tbody>
-      </table></div>` : `<div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);"><p>${t('d.apps.empty')}</p></div>`}`}
+    <div data-application-activity aria-live="polite"><div class="loading"><div class="spinner"></div>${t('d.apps.loading')}</div></div>
 
     <div style="margin-top:32px;">
       <div class="page-head"><div><h2 style="font-size:16px;font-weight:600;">${t('d.apps.tools_title')}</h2><p style="font-size:13px;color:var(--text-3);">${t('d.apps.tools_sub')}</p></div>
@@ -3046,12 +3141,18 @@ async function renderAppsView() {
           <td><span class="app-logo" style="background:${appColor(mt.domain)};width:28px;height:28px;font-size:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:#fff;">${appLogo(mt.domain)}</span></td>
           <td style="font-weight:500;">${esc(mt.name)}</td>
           <td style="font-family:var(--font-mono);font-size:12px;color:var(--text-2);">${esc(mt.domain)}</td>
-          <td>${catBadge(mt.category)}${mt.is_overridden?`<span class="tool-override">${t('d.apps.overridden')}</span>`:''}</td>
+          <td>${toolCategoryBadge(mt.category)}${mt.is_overridden?`<span class="tool-override">${t('d.apps.overridden')}</span>`:''}</td>
           <td style="font-size:11px;color:var(--text-3);">${mt.is_builtin?t('d.apps.builtin'):t('d.apps.custom')}</td>
           <td><button type="button" class="btn" style="padding:4px 9px;font-size:11px;" data-tool-edit data-tool-id="${esc(mt.id)}" data-tool-name="${esc(mt.name)}" data-tool-domain="${esc(mt.domain)}" data-tool-category="${esc(mt.category)}" data-tool-default-category="${esc(mt.default_category||mt.category)}" data-tool-builtin="${mt.is_builtin?'true':'false'}" data-tool-overridden="${mt.is_overridden?'true':'false'}" aria-label="${esc(t('d.apps.edit_label',{name:mt.name}))}" onclick="openToolEditor(this)">${t('d.apps.edit')}</button></td>
         </tr>`).join('') : `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-3);">${t('d.apps.tools_empty')}</td></tr>`}</tbody>
       </table></div>`}
     </div>`;
+
+  void activityResult.then(({ activity, error }) => {
+    if (!isActiveRenderTarget(c)) return;
+    const region = c.querySelector('[data-application-activity]');
+    if (region) region.innerHTML = applicationActivityMarkup(activity, error);
+  });
 }
 
 window.openAppDrawer = id => {
@@ -3104,7 +3205,8 @@ function validatedToolDomain(form) {
 
 function setAddToolBusy(form, busy) {
   form.dataset.busy = String(busy);
-  form.toggleAttribute('aria-busy', busy);
+  if (busy) form.setAttribute('aria-busy', 'true');
+  else form.removeAttribute('aria-busy');
   form.querySelectorAll('input,select,button').forEach(control => { control.disabled = busy; });
 }
 
@@ -3116,9 +3218,14 @@ async function runToolMutation(path, options, trackEditor = false) {
   if (trackEditor) activeToolMutation = state;
   const timeout = setTimeout(() => state.controller.abort(), TOOL_MUTATION_TIMEOUT_MS);
   try {
-    return await adminFetch(path, { ...options, signal:state.controller.signal });
+    const response = await adminFetch(path, { ...options, signal:state.controller.signal });
+    let body = {};
+    if (response.status !== 204) {
+      body = await response.json();
+    }
+    return { response, body };
   } catch(error) {
-    if (error?.name === 'AbortError') {
+    if (state.controller.signal.aborted || error?.name === 'AbortError') {
       const boundedError = new Error(state.closeRequested ? 'cancelled' : t('d.apps.request_timeout'));
       boundedError.toolMutationCancelled = state.closeRequested;
       throw boundedError;
@@ -3191,7 +3298,8 @@ function toolEditorForm() {
 function setToolEditorBusy(form, busy) {
   if (!form) return;
   form.dataset.busy = String(busy);
-  form.toggleAttribute('aria-busy', busy);
+  if (busy) form.setAttribute('aria-busy', 'true');
+  else form.removeAttribute('aria-busy');
   document.querySelectorAll('#drawer [data-tool-action]:not([data-tool-cancel])').forEach(control => { control.disabled = busy; });
   form.querySelectorAll('input,select').forEach(control => { control.disabled = busy; });
   if (!busy) syncToolEditorState(form);
@@ -3248,9 +3356,9 @@ window.openToolEditor = trigger => {
       : `<button type="button" class="btn" data-tool-action style="margin-right:auto;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="removeToolFromEditor(this)">${t('d.apps.remove')}</button>`}
     <button type="button" class="btn" data-tool-action data-tool-cancel onclick="closeDrawer()">${t('d.apps.cancel')}</button>
     <button type="submit" class="btn primary" data-tool-action data-tool-save form="toolEditForm" disabled>${t('d.apps.save')}</button>`;
-  openDrawerShell();
+  const initialFocus = document.getElementById(tool.builtin ? 'toolEditCategory' : 'toolEditDomain');
+  openDrawerShell(initialFocus);
   syncToolEditorState();
-  requestAnimationFrame(() => document.getElementById(tool.builtin ? 'toolEditCategory' : 'toolEditDomain')?.focus());
 };
 
 async function finishToolMutation(form, id, message, focusFallback = false) {
@@ -3291,10 +3399,9 @@ window.saveToolEdit = async (event, submittedForm) => {
   if (Object.keys(payload).length === 1) return;
   setToolEditorBusy(form, true);
   try {
-    const response = await runToolMutation('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT), {
+    const { body:updated } = await runToolMutation('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT), {
       method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
     }, true);
-    const updated = await response.json().catch(() => ({}));
     const name = updated.name || payload.name || form.dataset.toolName || id;
     await finishToolMutation(form, id, t('d.apps.updated',{name}));
   } catch(error) {
@@ -3337,33 +3444,30 @@ window.removeToolFromEditor = async () => {
 
 // ── Rules & Policies View ──────────────────────────────────────────────────────
 
+let managedRuleCatalog = new Map();
+let managedRuleEnforcementState = { mode:'', reportedMode:'unknown' };
+
 async function renderRulesView() {
   const c=document.getElementById('content');
   c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading…</div>`;
-  const telemetryAvailable = !isRealOrg;
-  let rules=sampleManagedRules.length?[...sampleManagedRules]:[];
-  let managedRulesError = null;
-  try {
-    const managed = await getManagedRules();
-    if (Array.isArray(managed)) {
-      const catNames = { PI:'Prompt injection', PE:'Prompt extraction', RP:'Role-play jailbreak', OM:'Obfuscation', RM:'Refusal manipulation', ED:'Exfiltration', PII:'PII detection', JI:'Jailbreak / harmful' };
-      rules = managed.map((r,i) => ({
-        id: r.id,
-        name: r.id + ' · ' + (catNames[r.category] || r.category),
-        desc: (r.pattern||'').replace(/\(\?[imsx]+\)/g,'').slice(0,120),
-        severity: r.severity || 'med',
-        hits: telemetryAvailable && sampleManagedRules.length ? (sampleManagedRules[i % sampleManagedRules.length]?.hits || 0) : null,
-        precision: telemetryAvailable && sampleManagedRules.length ? (sampleManagedRules[i % sampleManagedRules.length]?.precision || 95) : null,
-        enabled: true,
-      }));
-    }
-  } catch(error){ managedRulesError = error; rules = []; }
+  const telemetryAvailable = false;
+  const [managedResult, enforcementResult] = await Promise.allSettled([
+    getManagedRules(),
+    getEnforcementMode(),
+  ]);
+  if (!isActiveRenderTarget(c)) return;
+  const managedRulesError = managedResult.status === 'rejected' ? managedResult.reason : null;
+  const managed = managedResult.status === 'fulfilled' ? managedResult.value : [];
+  const rules = Array.isArray(managed)
+    ? managed.filter(rule => rule && typeof rule.id === 'string' && rule.id.trim())
+    : [];
   const policies=[...samplePolicies];
-  let enfResponse = null;
-  let enfModeError = null;
-  try { enfResponse = await getEnforcementMode(); } catch(error) { enfModeError = error; }
+  const enfModeError = enforcementResult.status === 'rejected' ? enforcementResult.reason : null;
+  const enfResponse = enforcementResult.status === 'fulfilled' ? enforcementResult.value : null;
   const reportedEnfMode = String(enfResponse?.mode || '').toLowerCase();
   const enfMode = reportedEnfMode === 'monitor' || reportedEnfMode === 'block' ? reportedEnfMode : '';
+  managedRuleCatalog = new Map(rules.map(rule => [rule.id, rule]));
+  managedRuleEnforcementState = { mode:enfMode, reportedMode:reportedEnfMode || 'unknown' };
   const visibleEnfState = ['mixed', 'unconfigured', 'unset'].includes(reportedEnfMode) ? reportedEnfMode : 'unknown';
   const roleModeSummary = Object.entries(enfResponse?.role_modes || {})
     .filter(([, count]) => Number(count) > 0)
@@ -3374,7 +3478,7 @@ async function renderRulesView() {
     : !enfMode
       ? `<div class="readonly-note" data-enforcement-state="${esc(visibleEnfState)}" style="margin:0 0 12px;"><strong>${esc(t(`d.ov.mode.${visibleEnfState}_title`))}.</strong> ${esc(t(`d.ov.mode.${visibleEnfState}_desc`))}${roleModeSummary ? ` ${roleModeSummary}` : ''}</div>`
       : '';
-  const totalHits=telemetryAvailable ? rules.reduce((s,r)=>s+(r.hits||0),0) : null;
+  const totalHits=telemetryAvailable ? rules.reduce((sum,rule)=>sum+(Number(rule.telemetry?.match_count)||0),0) : null;
   c.innerHTML=`
     <div class="page-head"><div><h1>${t('d.rp.title')}</h1><p>${t('d.rp.sub')}</p></div>
       <div class="page-tools"><button class="btn primary" onclick="openNewRuleDrawer()">+ New rule draft</button></div>
@@ -3410,19 +3514,20 @@ async function renderRulesView() {
     <div class="rules-section">
       <h3 style="font-size:14px;font-weight:500;margin:0 0 6px;">Managed rules</h3>
       <p style="font-size:12px;color:var(--text-2);margin:0 0 12px;">Detector catalog status is read-only on this page. Tenant-wide monitor or enforce mode is persisted above.</p>
-      ${telemetryAvailable ? '' : `<div class="readonly-note" style="margin:0 0 12px;">${t('d.rp.telemetry_note')}</div>`}
+      <div class="readonly-note" style="margin:0 0 12px;">${t('d.rp.telemetry_note')}</div>
       ${managedRulesError ? adminErrorMarkup('managed-rules', managedRulesError, 'Could not load the managed detector catalog') : `<div class="dt">
         <div class="dt-row head rules-grid"><span></span><span>Rule</span><span>${telemetryAvailable ? 'Hits (7d)' : t('d.rp.telemetry')}</span><span>Severity</span><span>Status</span></div>
-        ${rules.map((r,i)=>{
+        ${rules.map(r=>{
           const rawSeverity=String(r.severity||'med').toLowerCase();
           const sev=({low:'lo',lo:'lo',medium:'med',med:'med',high:'hi',hi:'hi',critical:'critical'})[rawSeverity]||'med';
           const severityLabel=({lo:'Low',med:'Medium',hi:'High',critical:'Critical'})[sev];
-          return `<div class="dt-row rules-grid">
+          const accessibleName=`View details for ${r.name||r.id} (${r.id})`;
+          return `<div class="dt-row rules-grid managed-rule-row" role="button" tabindex="0" aria-haspopup="dialog" aria-controls="drawer" aria-label="${esc(accessibleName)}" data-managed-rule-id="${esc(r.id)}" onkeydown="activateOnKeyboard(event)" onclick="openManagedRuleDrawer(this.dataset.managedRuleId)">
             <span style="display:inline-flex;width:28px;height:28px;border-radius:7px;background:var(--info-bg);color:var(--info-fg);align-items:center;justify-content:center;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="14" height="14"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg></span>
-            <div><div style="font-weight:500;font-size:13px;">${esc(r.name||r.id)}</div><div style="font-size:11px;color:var(--text-2);">${esc(r.desc||r.description||'')}</div></div>
-            <span data-rule-telemetry="${esc(r.id||'')}" style="font-family:var(--font-mono);font-size:12px;">${telemetryAvailable ? `${fmtNum(r.hits||0)} <span style="color:var(--text-3);font-size:10px;">${r.precision||95}% prec</span>` : t('d.rp.telemetry_unavailable')}</span>
+            <div><div style="font-weight:500;font-size:13px;">${esc(r.name||r.id)}</div><div style="font-size:11px;color:var(--text-2);font-family:var(--font-mono);">${esc(r.id)}</div><div style="font-size:11px;color:var(--text-2);margin-top:2px;">${esc(r.detection||'Managed detector metadata unavailable.')}</div></div>
+            <span data-rule-telemetry="${esc(r.id||'')}" style="font-family:var(--font-mono);font-size:12px;">${telemetryAvailable ? fmtNum(Number(r.telemetry?.match_count)||0) : t('d.rp.telemetry_unavailable')}</span>
             <span><span class="sev-bar ${sev}" role="img" aria-label="${severityLabel} severity" title="${severityLabel} severity"><i></i><i></i><i></i></span><span style="font-size:10px;color:var(--text-2);margin-left:6px;">${severityLabel}</span></span>
-            <span><span class="mini-tag managed">Read-only</span></span>
+            <span><span class="mini-tag managed">Active</span></span>
           </div>`;}).join('')}
       </div>`}
     </div>
@@ -3454,6 +3559,69 @@ async function renderRulesView() {
       ${policies.length ? '' : `<div class="draft-note">No presentation policy examples are loaded for this tenant. <button class="btn" style="margin-left:8px;" onclick="nav('roles')">Manage roles</button></div>`}
     </div>`;
 }
+
+function managedRuleListMarkup(items, emptyText) {
+  const values = Array.isArray(items) ? items.filter(value => String(value||'').trim()) : [];
+  if (!values.length) return `<div style="font-size:12px;color:var(--text-3);">${esc(emptyText)}</div>`;
+  return `<ul class="managed-rule-list">${values.map(value=>`<li>${esc(value)}</li>`).join('')}</ul>`;
+}
+
+function managedRuleEffectiveAction(rule) {
+  const { mode, reportedMode } = managedRuleEnforcementState;
+  if (mode === 'monitor') return 'Monitor only; detector block results are observed instead of denied.';
+  if (mode === 'block') {
+    return rule.default_action === 'block'
+      ? 'Block covered requests when this rule matches.'
+      : 'Evaluate with other detector signals; deny only when the combined detector verdict is block.';
+  }
+  if (reportedMode === 'mixed') return 'Varies by the enforcement mode of the user\'s assigned role.';
+  return 'Unavailable because the tenant enforcement mode is not confirmed.';
+}
+
+window.openManagedRuleDrawer = id => {
+  const rule=managedRuleCatalog.get(id);
+  if (!rule) return;
+  const severity=String(rule.severity||'unknown').replace(/^./,character=>character.toUpperCase());
+  const kind=rule.kind === 'multi-signal' ? 'Multi-signal rule' : 'Signature rule';
+  const matches=String(rule.examples?.matches||'').trim();
+  const nonMatches=String(rule.examples?.non_matches||'').trim();
+  const examplesMarkup = matches || nonMatches ? `
+    <div class="drawer-section"><h4>Safe examples</h4>
+      <div style="display:grid;gap:8px;">
+        ${matches?`<div class="managed-rule-example"><strong>Illustrative match</strong>${esc(matches)}</div>`:''}
+        ${nonMatches?`<div class="managed-rule-example"><strong>Illustrative non-match</strong>${esc(nonMatches)}</div>`:''}
+      </div>
+    </div>` : '';
+  const releases = Array.isArray(rule.release_notes) && rule.release_notes.length
+    ? managedRuleListMarkup(rule.release_notes, '')
+    : `<div style="font-size:12px;color:var(--text-2);line-height:1.5;">${esc(rule.release_notes_notice||'Release notes are unavailable for this rule-pack version.')}</div>`;
+  document.getElementById('drawerTitle').textContent=rule.name||rule.id;
+  document.getElementById('drawerSubtitle').textContent=`${rule.id} · pack ${rule.version||'unknown'}`;
+  document.getElementById('drawerBody').innerHTML=`
+    <div class="readonly-note" style="margin-bottom:18px;"><strong>Active managed detector.</strong> This catalog entry is read-only. Per-rule activation and overrides are not supported in this build.</div>
+    <div class="drawer-kv">
+      <div class="drawer-k">Rule ID</div><div class="drawer-v">${esc(rule.id)}</div>
+      <div class="drawer-k">Status</div><div class="drawer-v" style="font-family:var(--font-sans);">${esc(String(rule.status||'unknown').replace(/^./,character=>character.toUpperCase()))}</div>
+      <div class="drawer-k">Category</div><div class="drawer-v" style="font-family:var(--font-sans);">${esc(rule.category_name||rule.category||'Unknown')}</div>
+      <div class="drawer-k">Type</div><div class="drawer-v" style="font-family:var(--font-sans);">${esc(kind)}</div>
+      <div class="drawer-k">Severity</div><div class="drawer-v" style="font-family:var(--font-sans);">${esc(severity)}</div>
+      <div class="drawer-k">Version</div><div class="drawer-v">${esc(rule.version||'Unknown')}</div>
+      <div class="drawer-k">Default gateway effect</div><div class="drawer-v" style="font-family:var(--font-sans);">${esc(rule.default_action==='block'?'Hard-block detector result':'Contributes to detector evaluation')}</div>
+      <div class="drawer-k">Effective gateway action</div><div class="drawer-v" style="font-family:var(--font-sans);">${esc(managedRuleEffectiveAction(rule))}</div>
+      <div class="drawer-k">Supported modes</div><div class="drawer-v" style="font-family:var(--font-sans);">${(Array.isArray(rule.supported_actions)?rule.supported_actions:[]).map(value=>esc(String(value).replace(/^./,character=>character.toUpperCase()))).join(', ')||'Unavailable'}</div>
+    </div>
+    <div class="drawer-section"><h4>Purpose</h4><div style="font-size:13px;line-height:1.55;">${esc(rule.purpose||'Purpose metadata unavailable.')}</div></div>
+    <div class="drawer-section"><h4>Detection behavior</h4><div style="font-size:13px;line-height:1.55;">${esc(rule.detection||'Detection metadata unavailable.')}</div></div>
+    <div class="drawer-section"><h4>Scope and traffic surfaces</h4><div style="font-size:13px;line-height:1.55;margin-bottom:8px;">${esc(rule.scope||'Scope metadata unavailable.')}</div>${managedRuleListMarkup(rule.traffic_surfaces,'Traffic-surface metadata unavailable.')}<div style="margin-top:10px;">${managedRuleListMarkup(rule.surface_behavior,'Surface behavior metadata unavailable.')}</div></div>
+    <div class="drawer-section"><h4>Exclusions</h4>${managedRuleListMarkup(rule.exclusions,'No explicit exclusions are documented.')}</div>
+    <div class="drawer-section"><h4>Known limitations</h4>${managedRuleListMarkup(rule.limitations,'No limitations are documented.')}</div>
+    ${examplesMarkup}
+    <div class="drawer-section"><h4>Activation impact</h4><div style="font-size:13px;line-height:1.55;">${esc(rule.activation_impact||'Activation-impact metadata unavailable.')}</div><div style="font-size:12px;color:var(--text-2);line-height:1.5;margin-top:8px;">${esc(rule.action_model||'')}</div></div>
+    <div class="drawer-section"><h4>Recent behavior and evidence</h4><div class="readonly-note">${esc(rule.telemetry?.notice||'Per-rule telemetry is unavailable.')}</div></div>
+    <div class="drawer-section"><h4>Release changes</h4>${releases}</div>`;
+  document.getElementById('drawerFoot').innerHTML='<button type="button" class="btn" onclick="closeDrawer()">Close</button>';
+  openDrawerShell();
+};
 
 // ── Users & Groups View ────────────────────────────────────────────────────────
 
@@ -4260,12 +4428,13 @@ function syncModalInertState() {
   document.querySelector('.layout').inert = hasModal;
 }
 
-function openDrawerShell() {
+function openDrawerShell(initialFocus = null) {
   drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   document.getElementById('drawer').classList.add('open');
   document.getElementById('drawerBg').classList.add('open');
   syncModalInertState();
-  requestAnimationFrame(() => document.querySelector('#drawer .drawer-close')?.focus());
+  const target = initialFocus instanceof HTMLElement ? initialFocus : document.querySelector('#drawer .drawer-close');
+  target?.focus();
 }
 
 window.closeDrawer = () => {
@@ -5258,7 +5427,21 @@ function passwordResetSupported() {
   }
 }
 
+let dashboardPasswordResetInFlight = false;
+
+function setDashboardPasswordResetBusy(busy) {
+  dashboardPasswordResetInFlight = Boolean(busy);
+  const button = document.getElementById('changePasswordMenuItem');
+  if (!button) return;
+  button.disabled = dashboardPasswordResetInFlight;
+  if (dashboardPasswordResetInFlight) button.setAttribute('aria-busy', 'true');
+  else button.removeAttribute('aria-busy');
+  const label = button.querySelector('span');
+  if (label) label.textContent = dashboardPasswordResetInFlight ? 'Sending reset email...' : 'Change password';
+}
+
 window.changePassword = async function() {
+  if (dashboardPasswordResetInFlight) return;
   setUserMenuOpen(false);
   if (!passwordResetSupported()) return;
   const email = (document.getElementById('userMenuEmail').textContent || '').trim();
@@ -5266,21 +5449,31 @@ window.changePassword = async function() {
     showToast('Enter your email on the login page to request a password reset.', 'error');
     return;
   }
-  // Send password reset via Firebase
+  setDashboardPasswordResetBusy(true);
   try {
-    const res = await fetch('/api/auth/password-reset', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({email: email})
-    });
-    if (res.ok) {
+    const { response, data } = await withRequestDeadline(async signal => {
+      const response = await fetch('/api/auth/password-reset', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({email}),
+        signal,
+      });
+      const rawBody = await response.text();
+      let data = {};
+      if (rawBody.trim()) {
+        try { data = JSON.parse(rawBody); } catch (_) {}
+      }
+      return { response, data };
+    }, DASHBOARD_PASSWORD_RESET_TIMEOUT_MS, 'Password reset request timed out. Use the login page to retry.');
+    if (response.ok) {
       showToast('Password reset email sent to ' + email);
     } else {
-      const d = await res.json().catch(()=>({}));
-      showToast(d.error || 'Failed to send reset email. Use the login page instead.', 'error');
+      showToast(data?.error || 'Failed to send reset email. Use the login page instead.', 'error');
     }
-  } catch(_) {
-    showToast('Failed to send reset email. Use "Forgot password?" on the login page.', 'error');
+  } catch(error) {
+    showToast(error?.message || 'Failed to send reset email. Use "Forgot password?" on the login page.', 'error');
+  } finally {
+    setDashboardPasswordResetBusy(false);
   }
 };
 
@@ -5340,6 +5533,7 @@ if(qp.get('embed')==='1'){
 
 try { if(qp.get('embed')!=='1' && !isRealOrg && !localStorage.getItem('wcf-visited')) openFirstVisitModal(); } catch(_){}
 if(qp.get('new')==='1' && tenantHandoffOwnedByCurrentUser()){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}const aid=readTenantHandoffValue(TENANT_STORAGE_KEYS.appId);if(aid){document.getElementById('newTenantAppId').innerHTML='App ID: <code style="font-weight:600;user-select:all;">'+esc(aid)+'</code>. ';}}}
+}
 </script>
 </body>
 </html>

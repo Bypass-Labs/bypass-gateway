@@ -247,6 +247,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
 	mux.HandleFunc("/downloads/wcf-sensor-chrome.zip", s.handleExtensionDownload)
 	mux.HandleFunc("/api/auth/config", s.handleAuthConfig)
+	mux.HandleFunc("/api/auth/session", s.handleAuthSession)
 	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("/api/auth/register", s.handleAuthRegister)
 	mux.HandleFunc("/api/auth/password-reset", s.handleAuthPasswordReset)
@@ -351,12 +352,15 @@ func withCORS(next http.Handler) http.Handler {
 			// Browser extensions have per-install, unpredictable IDs, so they can
 			// never be pre-listed. Allow any well-formed chrome-extension origin to
 			// reach ONLY the client + sensor APIs (enroll/refresh/usage under
-			// /api/client/, and bundle/events under /v1/sensor/) — those paths are
-			// authenticated by the per-org app_id secret / device token, not by
-			// origin, and an extension service worker is not a cookie-bearing,
-			// CSRF-able web page.
+			// /api/client/, bundle/events under /v1/sensor/, and the public JWKS
+			// required to verify signed bundles). Those data paths are authenticated
+			// by the per-org app_id secret / device token; the JWKS is intentionally
+			// public. An extension service worker is not a cookie-bearing, CSRF-able
+			// web page.
 			extensionClientCall := strings.HasPrefix(canonical, "chrome-extension://") &&
-				(strings.HasPrefix(r.URL.Path, "/api/client/") || strings.HasPrefix(r.URL.Path, "/v1/sensor/"))
+				(strings.HasPrefix(r.URL.Path, "/api/client/") ||
+					strings.HasPrefix(r.URL.Path, "/v1/sensor/") ||
+					r.URL.Path == "/api/org/jwks")
 			if canonical == "" || (!sameRequestOrigin(canonical, r) && !explicitlyAllowed && !extensionClientCall) {
 				if r.Method == http.MethodOptions {
 					writeJSON(w, http.StatusForbidden, map[string]string{"error": "origin not allowed"})
@@ -369,7 +373,8 @@ func withCORS(next http.Handler) http.Handler {
 			}
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Add("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Correlation-ID")
+			w.Header().Set("Access-Control-Expose-Headers", "X-Correlation-ID")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE, OPTIONS")
 		}
 		if r.Method == http.MethodOptions {
@@ -423,23 +428,31 @@ func withRequestLimits(next http.Handler) http.Handler {
 			return
 		}
 		if r.ContentLength > maxDemoRequestBodyBytes {
-			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "request body too large"})
+			writeRequestLimitError(w, r, http.StatusRequestEntityTooLarge, "request_too_large", "request body too large")
 			return
 		}
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxDemoRequestBodyBytes+1))
 		_ = r.Body.Close()
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "failed to read request body"})
+			writeRequestLimitError(w, r, http.StatusBadRequest, "invalid_request", "failed to read request body")
 			return
 		}
 		if int64(len(body)) > maxDemoRequestBodyBytes {
-			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "request body too large"})
+			writeRequestLimitError(w, r, http.StatusRequestEntityTooLarge, "request_too_large", "request body too large")
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		r.ContentLength = int64(len(body))
 		next.ServeHTTP(w, r)
 	})
+}
+
+func writeRequestLimitError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	if r.URL.Path == "/api/client/enroll" {
+		writeClientEnrollError(w, status, code, message, enrollmentCorrelationID(r))
+		return
+	}
+	writeJSON(w, status, map[string]string{"error": message})
 }
 
 func (s *demoServer) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -472,11 +485,45 @@ func (s *demoServer) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
 		"appId":             os.Getenv("FIREBASE_APP_ID"),
 		"measurementId":     os.Getenv("FIREBASE_MEASUREMENT_ID"),
 		"setupAssistant":    s.rt != nil && s.rt.setupHandler != nil,
-		"nativeSignup":      s.rt != nil && s.rt.accounts != nil,
+		"nativeSignup":      s.rt != nil && s.rt.accounts != nil && s.rt.nativeSignup,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	json.NewEncoder(w).Encode(cfg)
+}
+
+// handleAuthSession returns the server-authorized workspace scope for the
+// current browser session. The dashboard uses this instead of trusting a URL or
+// browser-storage tenant hint when deciding whether demo-only controls exist.
+func (s *demoServer) handleAuthSession(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	principal, err := s.authenticateControlPlane(r)
+	if err != nil {
+		if errors.Is(err, errControlPlaneUnavailable) {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "authentication service unavailable"})
+			return
+		}
+		writeDemoAuthError(w)
+		return
+	}
+	if !principal.HasAnyRole("admin") || principal.AllTenants || len(principal.Tenants) != 1 {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin workspace required"})
+		return
+	}
+	tenantID := strings.TrimSpace(principal.Tenants[0])
+	if tenantID == "" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin workspace required"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"tenant_id": tenantID,
+		"demo":      strings.EqualFold(tenantID, "meridian"),
+	})
 }
 
 // unassignedTenant is the reserved, non-routable tenant for a signed-in user who
@@ -501,7 +548,9 @@ func (s *demoServer) issueNativeSession(ctx context.Context, email, purpose stri
 	if s.rt == nil || s.rt.orgSigner == nil {
 		return "", "", "", false, errors.New("login service unavailable")
 	}
+	authSource := authSourceNative
 	if isBuiltinAdmin {
+		authSource = authSourceBuiltin
 		tenantID, needsOnboarding = "meridian", false
 	} else {
 		tenantID, needsOnboarding = unassignedTenant, true
@@ -509,23 +558,30 @@ func (s *demoServer) issueNativeSession(ctx context.Context, email, purpose stri
 	if s.rt.orgRegistry != nil {
 		rec, lookupErr := s.rt.orgRegistry.LookupByEmail(ctx, email)
 		switch {
-		case lookupErr == nil:
+		case lookupErr == nil && adminAuthSourceMatches(rec, authSource):
 			tenantID, needsOnboarding = rec.TenantID, false
+		case lookupErr == nil:
+			// Equal email addresses from different identity providers are not an
+			// ownership link. Keep native users unassigned and built-in users on
+			// the presentation tenant rather than granting cross-provider access.
 		case errors.Is(lookupErr, ErrOrgNotFound):
 			// Keep the default set above.
 		default:
 			return "", "", "", false, lookupErr
 		}
 	}
-	token, err = s.rt.orgSigner.Sign(email, tenantID, []string{"admin"})
+	token, err = s.rt.orgSigner.SignForAuthSource(email, tenantID, []string{"admin"}, authSource)
 	if err != nil {
 		return "", "", "", false, err
 	}
-	if purpose != "" {
-		if purpose != tokenUseClientExchange {
-			return "", "", "", false, errUnsupportedLoginPurpose
-		}
-		exchangeToken, err = s.rt.orgSigner.SignClientExchange(email, tenantID, []string{"admin"})
+	if purpose != "" && purpose != tokenUseClientExchange {
+		return "", "", "", false, errUnsupportedLoginPurpose
+	}
+	// An exchange token for the reserved tenant cannot enroll a client and must
+	// never win over the browser's onboarding redirect. The caller can request a
+	// usable exchange token after the account has an organization.
+	if purpose == tokenUseClientExchange && !needsOnboarding {
+		exchangeToken, err = s.rt.orgSigner.SignClientExchangeForAuthSource(email, tenantID, []string{"admin"}, authSource)
 		if err != nil {
 			return "", "", "", false, err
 		}
@@ -641,7 +697,7 @@ func (s *demoServer) handleAuthRegister(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 		return
 	}
-	if s.rt == nil || s.rt.accounts == nil {
+	if s.rt == nil || s.rt.accounts == nil || !s.rt.nativeSignup {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup is not available"})
 		return
 	}

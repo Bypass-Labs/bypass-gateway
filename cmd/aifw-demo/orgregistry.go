@@ -30,14 +30,35 @@ type OrgGroup struct {
 
 // OrgRecord holds metadata for a dynamically provisioned org.
 type OrgRecord struct {
-	TenantID    string        `json:"tenant_id"`
-	AppID       string        `json:"app_id"`
-	AdminEmail  string        `json:"admin_email"`
-	SSOProvider string        `json:"sso_provider"` // entra, okta, google, generic
-	EntraTenant string        `json:"entra_tenant,omitempty"`
-	Groups      []OrgGroup    `json:"groups"`
-	PolicyRoles []policy.Role `json:"-"`
-	CreatedAt   time.Time     `json:"created_at"`
+	TenantID        string        `json:"tenant_id"`
+	AppID           string        `json:"app_id"`
+	AdminEmail      string        `json:"admin_email"`
+	AdminAuthSource string        `json:"admin_auth_source"`
+	SSOProvider     string        `json:"sso_provider"` // entra, okta, google, generic
+	EntraTenant     string        `json:"entra_tenant,omitempty"`
+	Groups          []OrgGroup    `json:"groups"`
+	PolicyRoles     []policy.Role `json:"-"`
+	CreatedAt       time.Time     `json:"created_at"`
+}
+
+const (
+	authSourceLegacy   = "legacy"
+	authSourceBuiltin  = "builtin"
+	authSourceFirebase = "firebase"
+	authSourceNative   = "native"
+)
+
+func validAdminAuthSource(source string) bool {
+	switch source {
+	case authSourceLegacy, authSourceBuiltin, authSourceFirebase, authSourceNative:
+		return true
+	default:
+		return false
+	}
+}
+
+func validNewAdminAuthSource(source string) bool {
+	return source == authSourceBuiltin || source == authSourceFirebase || source == authSourceNative
 }
 
 var (
@@ -100,6 +121,9 @@ func (r *OrgRegistry) CreateContext(ctx context.Context, rec *OrgRecord) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if !validNewAdminAuthSource(rec.AdminAuthSource) {
+		return errors.New("invalid organization administrator authentication source")
+	}
 	var policyYAML []byte
 	if len(rec.PolicyRoles) > 0 {
 		var err error
@@ -124,10 +148,10 @@ func (r *OrgRegistry) createPG(ctx context.Context, rec *OrgRecord, policyYAML [
 		return fmt.Errorf("marshal groups: %w", err)
 	}
 	result, err := r.db.ExecContext(ctx, `
-		INSERT INTO demo.org_registry (tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, policy_roles, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO demo.org_registry (tenant_id, app_id, admin_email, admin_auth_source, sso_provider, entra_tenant, groups, policy_roles, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT DO NOTHING`,
-		rec.TenantID, rec.AppID, rec.AdminEmail, rec.SSOProvider, rec.EntraTenant, groupsJSON, policyYAML, rec.CreatedAt)
+		rec.TenantID, rec.AppID, rec.AdminEmail, rec.AdminAuthSource, rec.SSOProvider, rec.EntraTenant, groupsJSON, policyYAML, rec.CreatedAt)
 	if err != nil {
 		return err
 	}
@@ -203,7 +227,7 @@ func (r *OrgRegistry) LookupByAppID(ctx context.Context, appID string) (*OrgReco
 		return nil, err
 	}
 	if r.db != nil {
-		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, policy_roles, created_at
+		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, admin_auth_source, sso_provider, entra_tenant, groups, policy_roles, created_at
 			FROM demo.org_registry WHERE app_id = $1`, appID)
 	}
 	r.mu.RLock()
@@ -224,7 +248,7 @@ func (r *OrgRegistry) LookupByTenant(ctx context.Context, tenantID string) (*Org
 		return nil, err
 	}
 	if r.db != nil {
-		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, policy_roles, created_at
+		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, admin_auth_source, sso_provider, entra_tenant, groups, policy_roles, created_at
 			FROM demo.org_registry WHERE tenant_id = $1`, tenantID)
 	}
 	r.mu.RLock()
@@ -249,7 +273,7 @@ func (r *OrgRegistry) LookupByEmail(ctx context.Context, email string) (*OrgReco
 		return nil, ErrOrgNotFound
 	}
 	if r.db != nil {
-		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, policy_roles, created_at
+		return r.scanLookup(ctx, `SELECT tenant_id, app_id, admin_email, admin_auth_source, sso_provider, entra_tenant, groups, policy_roles, created_at
 			FROM demo.org_registry WHERE LOWER(admin_email) = LOWER($1) LIMIT 1`, email)
 	}
 	r.mu.RLock()
@@ -276,7 +300,7 @@ func (r *OrgRegistry) ListAll() ([]*OrgRecord, error) {
 }
 
 func (r *OrgRegistry) listPG() ([]*OrgRecord, error) {
-	rows, err := r.db.Query(`SELECT tenant_id, app_id, admin_email, sso_provider, entra_tenant, groups, policy_roles, created_at
+	rows, err := r.db.Query(`SELECT tenant_id, app_id, admin_email, admin_auth_source, sso_provider, entra_tenant, groups, policy_roles, created_at
 		FROM demo.org_registry ORDER BY created_at`)
 	if err != nil {
 		return nil, err
@@ -312,10 +336,13 @@ func scanOrgRow(s scanner) (*OrgRecord, error) {
 	var groupsJSON []byte
 	var policyYAML []byte
 	var entraTenant sql.NullString
-	err := s.Scan(&rec.TenantID, &rec.AppID, &rec.AdminEmail, &rec.SSOProvider,
+	err := s.Scan(&rec.TenantID, &rec.AppID, &rec.AdminEmail, &rec.AdminAuthSource, &rec.SSOProvider,
 		&entraTenant, &groupsJSON, &policyYAML, &rec.CreatedAt)
 	if err != nil {
 		return nil, err
+	}
+	if !validAdminAuthSource(rec.AdminAuthSource) {
+		return nil, errors.New("invalid stored organization administrator authentication source")
 	}
 	rec.EntraTenant = entraTenant.String
 	if len(groupsJSON) > 0 {
@@ -924,39 +951,78 @@ const (
 )
 
 func (s *OrgTokenSigner) Sign(sub, tenantID string, roles []string) (string, error) {
-	return s.sign(sub, tenantID, roles, tokenUseAccess, "", time.Hour)
+	return s.SignForAuthSource(sub, tenantID, roles, authSourceBuiltin)
+}
+
+// SignForAuthSource creates a browser session bound to the authentication
+// provider that established the administrator identity. Downstream
+// authorization must compare this claim with the organization record instead
+// of treating an equal email address as proof that providers own each other.
+func (s *OrgTokenSigner) SignForAuthSource(sub, tenantID string, roles []string, authSource string) (string, error) {
+	if authSource != authSourceBuiltin && authSource != authSourceFirebase && authSource != authSourceNative {
+		return "", errors.New("invalid token authentication source")
+	}
+	return s.sign(sub, tenantID, roles, tokenUseAccess, "", "", authSource, time.Hour)
 }
 
 // SignDevice creates an access token bound to one enrolled client device.
 func (s *OrgTokenSigner) SignDevice(sub, tenantID string, roles []string, deviceID string) (string, error) {
+	return s.signDevice(sub, tenantID, roles, deviceID, "")
+}
+
+// SignDeviceWithCredential creates a device token bound to one concrete
+// enrollment generation. A later enrollment replaces the stored credential ID,
+// making every token from the prior generation unusable even though the stable
+// device ID is retained.
+func (s *OrgTokenSigner) SignDeviceWithCredential(sub, tenantID string, roles []string, deviceID, credentialID string) (string, error) {
+	if !isIssuedDeviceCredentialID(credentialID) {
+		return "", errors.New("invalid device credential scope")
+	}
+	return s.signDevice(sub, tenantID, roles, deviceID, credentialID)
+}
+
+func (s *OrgTokenSigner) signDevice(sub, tenantID string, roles []string, deviceID, credentialID string) (string, error) {
 	if !validDeviceID.MatchString(deviceID) {
 		return "", errors.New("invalid device token scope")
 	}
-	return s.sign(sub, tenantID, roles, tokenUseAccess, deviceID, time.Hour)
+	return s.sign(sub, tenantID, roles, tokenUseAccess, deviceID, credentialID, authSourceBuiltin, time.Hour)
 }
 
 // SignClientExchange creates a short-lived token that can be exchanged for a
 // device-bound client session but cannot authorize normal client/admin APIs.
 func (s *OrgTokenSigner) SignClientExchange(sub, tenantID string, roles []string) (string, error) {
-	return s.sign(sub, tenantID, roles, tokenUseClientExchange, "", 5*time.Minute)
+	return s.SignClientExchangeForAuthSource(sub, tenantID, roles, authSourceBuiltin)
 }
 
-func (s *OrgTokenSigner) sign(sub, tenantID string, roles []string, tokenUse, deviceID string, lifetime time.Duration) (string, error) {
+// SignClientExchangeForAuthSource creates a short-lived desktop exchange token
+// with the same provider binding as its browser session.
+func (s *OrgTokenSigner) SignClientExchangeForAuthSource(sub, tenantID string, roles []string, authSource string) (string, error) {
+	if authSource != authSourceBuiltin && authSource != authSourceNative {
+		return "", errors.New("invalid client exchange authentication source")
+	}
+	return s.sign(sub, tenantID, roles, tokenUseClientExchange, "", "", authSource, 5*time.Minute)
+}
+
+func (s *OrgTokenSigner) sign(sub, tenantID string, roles []string, tokenUse, deviceID, credentialID, authSource string, lifetime time.Duration) (string, error) {
 	now := time.Now()
 	claims := jwtv5.MapClaims{
-		"iss":       "wcf-gateway",
-		"sub":       sub,
-		"email":     sub,
-		"aud":       "aifw://" + tenantID,
-		"roles":     roles,
-		"token_use": tokenUse,
-		"iat":       now.Unix(),
-		"nbf":       now.Unix(),
-		"exp":       now.Add(lifetime).Unix(),
-		"jti":       uuid.New().String(),
+		"iss":         "wcf-gateway",
+		"sub":         sub,
+		"email":       sub,
+		"aud":         "aifw://" + tenantID,
+		"roles":       roles,
+		"token_use":   tokenUse,
+		"auth_source": authSource,
+		"iat":         now.Unix(),
+		"nbf":         now.Unix(),
+		"exp":         now.Add(lifetime).Unix(),
+		"jti":         uuid.New().String(),
 	}
 	if deviceID != "" {
 		claims["device_id"] = deviceID
+	}
+	if credentialID != "" {
+		claims[deviceCredentialClaim] = credentialID
 	}
 	tok := jwtv5.NewWithClaims(jwtv5.SigningMethodEdDSA, claims)
 	tok.Header["kid"] = s.kid

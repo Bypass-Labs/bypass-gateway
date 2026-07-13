@@ -6,10 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/aifw/aifw/internal/store/migrate"
+	"github.com/google/uuid"
 )
 
 func newPGDeviceRevocationTestStores(t *testing.T) (*demoServer, *FleetStore, *RefreshStore) {
@@ -270,5 +272,126 @@ func TestPGDeviceRevocationMigrationDownAndUp(t *testing.T) {
 	}
 	if !indexExists {
 		t.Fatal("active fleet index is missing after up migration")
+	}
+}
+
+func TestPGDeviceRevocationMigrationRefusesToDropTombstones(t *testing.T) {
+	_, fleetStore, _ := newPGDeviceRevocationTestStores(t)
+	db := fleetStore.db
+	ctx := t.Context()
+	if err := fleetStore.RegisterDevice(&FleetDevice{
+		DeviceID: "device-123", TenantID: "tenant-a", AppID: "app-a",
+		Hostname: "downgrade-guard", EnrolledAt: time.Now(), LastSeenAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if revoked, err := fleetStore.RevokeDevice(ctx, "tenant-a", "device-123"); err != nil || !revoked {
+		t.Fatalf("revoke durable test device = %t, %v", revoked, err)
+	}
+
+	migrationDown := true
+	t.Cleanup(func() {
+		if migrationDown {
+			_ = migrate.Up(context.Background(), db, nil)
+		}
+	})
+	if err := migrate.Down(ctx, db, 24); err == nil || !strings.Contains(err.Error(), "migration 25 downgrade refused") {
+		t.Fatalf("v25 downgrade error = %v, want tombstone refusal", err)
+	}
+	version, err := migrate.CurrentVersion(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version != 25 {
+		t.Fatalf("schema version after refused v25 downgrade = %d, want 25", version)
+	}
+	var tombstones int
+	if err := db.QueryRow(`SELECT count(*) FROM demo.fleet_devices
+		WHERE tenant_id = 'tenant-a' AND device_id = 'device-123' AND revoked_at IS NOT NULL`).Scan(&tombstones); err != nil {
+		t.Fatal(err)
+	}
+	if tombstones != 1 {
+		t.Fatalf("durable tombstones after refused downgrade = %d, want 1", tombstones)
+	}
+	if err := migrate.Up(ctx, db, nil); err != nil {
+		t.Fatal(err)
+	}
+	migrationDown = false
+}
+
+func TestPGDeviceRevocationMigrationRefusesGenerationBoundCredentials(t *testing.T) {
+	_, fleetStore, _ := newPGDeviceRevocationTestStores(t)
+	db := fleetStore.db
+	ctx := t.Context()
+	if err := fleetStore.RegisterDevice(&FleetDevice{
+		DeviceID: "device-generation", TenantID: "tenant-a", AppID: "app-a",
+		Hostname: "downgrade-generation-guard", DeviceCredentialID: uuid.NewString(),
+		EnrolledAt: time.Now(), LastSeenAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migrate.Down(ctx, db, 24); err == nil || !strings.Contains(err.Error(), "migration 25 downgrade refused") {
+		t.Fatalf("generation-bound downgrade error = %v, want refusal", err)
+	}
+	version, err := migrate.CurrentVersion(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version != 25 {
+		t.Fatalf("schema version after refused generation downgrade = %d, want 25", version)
+	}
+	var credentialID string
+	var revoked bool
+	if err := db.QueryRow(`SELECT device_credential_id, revoked_at IS NOT NULL FROM demo.fleet_devices
+		WHERE tenant_id = 'tenant-a' AND device_id = 'device-generation'`).Scan(&credentialID, &revoked); err != nil {
+		t.Fatal(err)
+	}
+	if credentialID != recoveryDeviceCredentialID || !revoked {
+		t.Fatalf("protected downgrade state = %q revoked=%t, want recovery/revoked", credentialID, revoked)
+	}
+}
+
+func TestPGDeviceRevocationMigrationSerializesConcurrentEnrollment(t *testing.T) {
+	_, fleetStore, _ := newPGDeviceRevocationTestStores(t)
+	db := fleetStore.db
+	ctx := t.Context()
+	if err := migrate.Down(ctx, db, 25); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = migrate.Up(context.Background(), db, nil) })
+
+	enrollmentTx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registerFleetDevicePGContext(ctx, enrollmentTx, &FleetDevice{
+		DeviceID: "device-concurrent", TenantID: "tenant-a", AppID: "app-a",
+		Hostname: "concurrent-enrollment", DeviceCredentialID: uuid.NewString(),
+		EnrolledAt: time.Now(), LastSeenAt: time.Now(),
+	}); err != nil {
+		_ = enrollmentTx.Rollback()
+		t.Fatal(err)
+	}
+	downDone := make(chan error, 1)
+	go func() { downDone <- migrate.Down(ctx, db, 24) }()
+	select {
+	case err := <-downDone:
+		_ = enrollmentTx.Rollback()
+		t.Fatalf("migration completed before concurrent enrollment committed: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := enrollmentTx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-downDone; err == nil || !strings.Contains(err.Error(), "migration 25 downgrade refused") {
+		t.Fatalf("concurrent enrollment downgrade error = %v, want refusal", err)
+	}
+	version, err := migrate.CurrentVersion(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version != 25 {
+		t.Fatalf("schema version after concurrent enrollment refusal = %d, want 25", version)
 	}
 }

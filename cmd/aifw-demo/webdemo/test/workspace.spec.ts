@@ -1,10 +1,29 @@
 import { test, expect } from '@playwright/test';
 
+const adminEmail = process.env.DEMO_ADMIN_EMAIL;
+const adminPassword = process.env.DEMO_ADMIN_PASSWORD;
+let dashboardToken = '';
+
+async function authenticateDashboard(page: import('@playwright/test').Page) {
+  expect(adminEmail, 'DEMO_ADMIN_EMAIL is required for authenticated dashboard QA').toBeTruthy();
+  expect(adminPassword, 'DEMO_ADMIN_PASSWORD is required for authenticated dashboard QA').toBeTruthy();
+  if (!dashboardToken) {
+    const response = await page.request.post('/api/auth/login', {
+      data: { email: adminEmail, password: adminPassword },
+    });
+    expect(response.status()).toBe(200);
+    dashboardToken = (await response.json()).token;
+  }
+  await page.addInitScript(token => {
+    localStorage.setItem('wcf-auth-token', token);
+    localStorage.setItem('wcf-auth-email', 'presentation-admin');
+    localStorage.setItem('wcf-auth-source', 'builtin');
+  }, dashboardToken);
+}
+
 test.describe('demo workspace', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
-      localStorage.setItem('wcf-auth-token', 'workspace-browser-test');
-      localStorage.setItem('wcf-auth-email', 'workspace-test@example.com');
       localStorage.setItem('wcf-visited', '1');
     });
   });
@@ -160,6 +179,7 @@ test.describe('demo workspace', () => {
   });
 
   test('embedded compliance app hides its own navigation chrome', async ({ page }) => {
+    await authenticateDashboard(page);
     await page.goto('/app?view=compliance&embed=1');
     await expect(page.locator('html')).toHaveClass(/aifw-embed/);
     await expect(page.locator('.side')).toBeHidden();
@@ -167,11 +187,13 @@ test.describe('demo workspace', () => {
   });
 
   test('standalone compliance app is not embedded', async ({ page }) => {
+    await authenticateDashboard(page);
     await page.goto('/app?view=compliance');
     await expect(page.locator('html')).not.toHaveClass(/aifw-embed/);
   });
 
   test('consolidated app playground embeds the canonical /demo route', async ({ page }) => {
+    await authenticateDashboard(page);
     await page.goto('/app?view=playground');
     await expect(page.locator('iframe.playground-frame')).toHaveAttribute('src', '/demo?embed=1');
   });
