@@ -102,6 +102,9 @@ function expectCleanBrowser(
     /GET .*\/api\/dashboard\/(?:feed|chain\/status)\?.*\(net::ERR_ABORTED\)/,
     /GET .*\/api\/dashboard\/stats\?.*\(net::ERR_ABORTED\)/,
     /POST .*\/api\/reset \(net::ERR_ABORTED\)/,
+    // Rapid stage navigation deliberately cancels a superseded scenario. The
+    // scene loop aborts that request so stale results cannot repaint the stage.
+    /POST .*\/api\/run \(net::ERR_ABORTED\)/,
     // Third-party webfonts (Google Fonts) are aborted when the suite navigates
     // between routes before an in-flight .woff2 finishes downloading. These are
     // benign external cancellations, not app failures — same-origin responses,
