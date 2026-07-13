@@ -193,35 +193,37 @@ func TestWithCORS_ExtensionOriginScopedToClientAPI(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	// Allowed on the client API.
-	nextCalled = false
-	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader("{}"))
-	req.Header.Set("Origin", extOrigin)
-	res := httptest.NewRecorder()
-	handler.ServeHTTP(res, req)
-	if !nextCalled || res.Code != http.StatusOK {
-		t.Fatalf("client enroll: nextCalled=%v code=%d, want true/200", nextCalled, res.Code)
-	}
-	if got := res.Header().Get("Access-Control-Allow-Origin"); got != extOrigin {
-		t.Fatalf("ACAO = %q, want %q", got, extOrigin)
+	// Allowed on the client + sensor APIs.
+	for _, path := range []string{"/api/client/enroll", "/v1/sensor/events", "/v1/sensor/bundle"} {
+		nextCalled = false
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}"))
+		req.Header.Set("Origin", extOrigin)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if !nextCalled || res.Code != http.StatusOK {
+			t.Fatalf("%s: nextCalled=%v code=%d, want true/200", path, nextCalled, res.Code)
+		}
+		if got := res.Header().Get("Access-Control-Allow-Origin"); got != extOrigin {
+			t.Fatalf("%s ACAO = %q, want %q", path, got, extOrigin)
+		}
 	}
 	// Preflight on the client API succeeds (204).
-	req = httptest.NewRequest(http.MethodOptions, "/api/client/enroll", nil)
-	req.Header.Set("Origin", extOrigin)
-	res = httptest.NewRecorder()
-	handler.ServeHTTP(res, req)
-	if res.Code != http.StatusNoContent {
-		t.Fatalf("preflight code = %d, want 204", res.Code)
+	pfReq := httptest.NewRequest(http.MethodOptions, "/api/client/enroll", nil)
+	pfReq.Header.Set("Origin", extOrigin)
+	pfRes := httptest.NewRecorder()
+	handler.ServeHTTP(pfRes, pfReq)
+	if pfRes.Code != http.StatusNoContent {
+		t.Fatalf("preflight code = %d, want 204", pfRes.Code)
 	}
 
 	// Rejected on an admin path.
 	nextCalled = false
-	req = httptest.NewRequest(http.MethodGet, "/api/admin/roles?tenant_id=acme", nil)
-	req.Header.Set("Origin", extOrigin)
-	res = httptest.NewRecorder()
-	handler.ServeHTTP(res, req)
-	if nextCalled || res.Code != http.StatusForbidden {
-		t.Fatalf("admin path: nextCalled=%v code=%d, want false/403", nextCalled, res.Code)
+	admReq := httptest.NewRequest(http.MethodGet, "/api/admin/roles?tenant_id=acme", nil)
+	admReq.Header.Set("Origin", extOrigin)
+	admRes := httptest.NewRecorder()
+	handler.ServeHTTP(admRes, admReq)
+	if nextCalled || admRes.Code != http.StatusForbidden {
+		t.Fatalf("admin path: nextCalled=%v code=%d, want false/403", nextCalled, admRes.Code)
 	}
 }
 

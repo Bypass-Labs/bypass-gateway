@@ -71,7 +71,7 @@ func (s *AccountStore) Create(ctx context.Context, email string, passwordHash []
 
 func (s *AccountStore) createPG(ctx context.Context, email string, hash []byte) error {
 	result, err := s.db.ExecContext(ctx, `
-		INSERT INTO demo.accounts (email, password_hash)
+		INSERT INTO demo.native_accounts (email, password_hash)
 		VALUES ($1, $2)
 		ON CONFLICT DO NOTHING`, email, hash)
 	if err != nil {
@@ -120,7 +120,7 @@ func (s *AccountStore) GetByEmail(ctx context.Context, email string) (*Account, 
 	}
 	if s.db != nil {
 		row := s.db.QueryRowContext(ctx,
-			`SELECT email, password_hash, created_at FROM demo.accounts WHERE email = $1`, email)
+			`SELECT email, password_hash, created_at FROM demo.native_accounts WHERE email = $1`, email)
 		var acct Account
 		err := row.Scan(&acct.Email, &acct.PasswordHash, &acct.CreatedAt)
 		if errors.Is(err, sql.ErrNoRows) {
