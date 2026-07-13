@@ -228,3 +228,47 @@ Existing untracked audit artifacts and tests are user-owned and must be preserve
 `internal/dashboard/**`, `web/**`, `extension/**`, `test/e2e/**`,
 `tests/e2e/**`, `package*.json`, `playwright.config.ts`, `Makefile`,
 `.github/workflows/**`, `README.md`, and focused tests alongside changed code.
+
+---
+
+## Task: Native (non-Firebase) accounts + extension enrollment (feat/native-accounts)
+Plan: /Users/stepan/.claude/plans/frolicking-mixing-parnas.md
+Files: cmd/aifw-demo/{server,accounts,wiring,orgapi}.go, webdemo/login.html,
+internal/store/migrate/sql/0029_demo_accounts.sql, versionpin.go, go.mod, + tests
+
+### A. Store + migration + deps
+- [v] Migration 0029_demo_accounts.sql + bump MaxKnownVersion 28→29
+- [v] cmd/aifw-demo/accounts.go (AccountStore dual PG/in-memory)
+- [v] go.mod: promote golang.org/x/crypto to direct (bcrypt)
+- [v] wiring.go: accounts *AccountStore in demoRuntime, both branches
+
+### B. Endpoints
+- [v] handleAuthRegister + route POST /api/auth/register
+- [v] Extend handleAuthLogin (native accounts, fail-open, issueNativeSession helper, _unassigned)
+- [v] handleAuthConfig: add nativeSignup
+- [v] handleOrgProvision: defensive reject `_unassigned` slug
+
+### C. CORS
+- [v] withCORS: allow chrome-extension origins on /api/client/*
+
+### D. Frontend
+- [v] login.html: native signup rewiring + needs_onboarding routing
+
+### E. Tests
+- [v] native_accounts_test.go: store; register/login; security regression (_unassigned→403); CORS; auth_config
+- [v] playwright native-signup e2e (auth-flow.spec.ts)
+
+### Verify
+- [v] make fmtcheck vet; go test ./... + -race; npm run test:unit (87); auth-flow e2e (11); lint scripts
+- [v] API E2E: register → _unassigned token → onboard → app_id → re-login resolves tenant → enroll from chrome-extension origin (200)
+- [ ] Full extension-in-Chromium E2E (load → enroll → AI traffic → dashboard)
+
+## Results
+Native accounts: new AccountStore (accounts.go, PG+in-memory), migration 0029, bcrypt (x/crypto
+promoted direct). New POST /api/auth/register (bcrypt, 8–72 char policy, 409 dup, blocks env-admin
++ existing-org shadowing). handleAuthLogin now authenticates native accounts and only 503s when
+neither env admin nor accounts exist (fail-open fix). New users land on reserved `_unassigned`
+tenant + needs_onboarding — provably inert vs /api/admin/* (403), verified live + unit test. CORS
+relaxed so any chrome-extension origin reaches /api/client/* (app_id is the real auth) but never
+admin. login.html: native signup toggle without Firebase + needs_onboarding routing. All gates
+green (Go ./... + -race, vitest 87, auth-flow 11, fmt/vet, 5 lint scripts).
