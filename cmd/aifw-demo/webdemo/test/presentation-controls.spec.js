@@ -180,12 +180,29 @@ describe('presentation control contracts', () => {
 
   test('backend identifiers are passed through data attributes instead of executable strings', () => {
     expect(app).toContain('data-role-name="${esc(rn)}" onclick="saveRoleEdit(Number(this.dataset.roleIndex),this.dataset.roleName)"');
-    expect(app).toContain('data-tool-id="${esc(mt.id)}" onclick="removeTool(this.dataset.toolId)"');
+    expect(app).toContain('data-tool-edit data-tool-id="${esc(mt.id)}"');
+    expect(app).toContain('onclick="openToolEditor(this)"');
+    expect(app).toContain('data-tool-id="${esc(tool.id)}"');
     expect(app).toContain('data-device-id="${esc(did)}"');
     expect(app).toContain('onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)"');
     expect(app).toContain('data-provider="${esc(p)}"');
     expect(app).toContain('onclick="actFilters.provider=this.dataset.provider;actPage=0;renderActivity();"');
     expect(app).not.toContain("onclick=\"removeTool(\\''+mt.id+'\\')\"");
+    expect(app).not.toContain('onclick="openToolEditor(\'${mt.id}\')"');
+  });
+
+  test('AI service inventory exposes real, guarded create and update operations', () => {
+    expect(app).toContain("'d.apps.tools_title': 'AI Service Inventory'");
+    expect(app).toContain('onsubmit="submitAddTool(event,this)"');
+    expect(app).toContain("if (!isValidToolDomain(raw))");
+    expect(app).toContain("if (!form || form.dataset.busy === 'true') return;");
+    expect(app).toContain("method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)");
+    expect(app).toContain('if (domain !== form.dataset.originalDomain) payload.domain = domain;');
+    expect(app).toContain('const TOOL_MUTATION_TIMEOUT_MS = 15000;');
+    expect(app).toContain('activeToolMutation.controller.abort();');
+    expect(app).toContain('window.restoreToolDefault = async () =>');
+    expect(app).toContain('window.removeToolFromEditor = async () =>');
+    expect(app).toContain("document.getElementById('toolEditForm')?.dataset.busy === 'true'");
   });
 
   test('scenario results preserve restricted, observed, would-block, and skipped semantics', () => {
