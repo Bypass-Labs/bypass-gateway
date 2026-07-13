@@ -143,6 +143,16 @@
   .btn svg{width:13px;height:13px;stroke-width:2;}
   .btn.primary{background:linear-gradient(135deg,var(--accent),#a78bfa);color:#fff;border-color:transparent;}
   .btn.primary:hover{opacity:.88;}
+  .tool-form{padding:16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);}
+  .tool-form-grid{display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,1fr) minmax(150px,.65fr);gap:12px;align-items:start;}
+  .tool-field label{font-size:11px;font-weight:500;color:var(--text-2);display:block;margin-bottom:5px;}
+  .tool-field .input{width:100%;}
+  .tool-field-hint{font-size:11px;line-height:1.45;color:var(--text-3);margin-top:5px;overflow-wrap:anywhere;}
+  .tool-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}
+  .tool-form-error{margin-top:12px;padding:9px 10px;border-radius:var(--radius-md);background:var(--danger-bg);color:var(--danger-fg);font-size:12px;line-height:1.45;overflow-wrap:anywhere;}
+  .tool-form-error[hidden]{display:none;}
+  .tool-readonly{background:var(--surface-2);color:var(--text-2);cursor:not-allowed;}
+  .tool-override{display:block;margin-top:4px;font-size:10px;color:var(--info-fg);}
 
   /* KPI row */
   .kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px;}
@@ -652,6 +662,7 @@
     .dev-card-stats{grid-template-columns:1fr 1fr;}
     .drawer-kv{grid-template-columns:1fr;gap:2px;}
     .drawer-v{margin-bottom:8px;overflow-wrap:anywhere;}
+    .tool-form-grid{grid-template-columns:1fr;}
     #evTable>.dt{overflow-x:auto;}
     #evTable .ev-grid{grid-template-columns:90px minmax(180px,1fr) 120px 90px;min-width:520px;}
     .compliance-table,.compliance-table table,.compliance-table tbody{display:block;overflow:visible;}
@@ -1329,20 +1340,33 @@ const i18n = {
     'd.apps.models_seen': 'Models Seen', 'd.apps.distinct': 'distinct models',
     'd.apps.th_app': 'Application', 'd.apps.th_req': 'Requests', 'd.apps.th_models': 'Models',
     'd.apps.th_users': 'Users', 'd.apps.th_tokens': 'Tokens', 'd.apps.th_blocked': 'Blocked',
-    'd.apps.tools_title': 'Monitored Tools',
-    'd.apps.tools_sub': 'Inventory metadata for monitored AI services. Categories do not change gateway enforcement.',
-    'd.apps.add_tool': '+ Add tool', 'd.apps.domain': 'Domain', 'd.apps.display_name': 'Display name',
+    'd.apps.tools_title': 'AI Service Inventory',
+    'd.apps.tools_sub': 'Manage inventory metadata for known AI service domains. Adding or editing a service does not start traffic capture or change gateway enforcement.',
+    'd.apps.add_tool': 'Add service', 'd.apps.domain': 'Domain', 'd.apps.display_name': 'Display name',
     'd.apps.category': 'Category', 'd.apps.sanctioned': 'Approved', 'd.apps.unsanctioned': 'Needs review',
     'd.apps.blocked': 'Block candidate', 'd.apps.add': 'Add', 'd.apps.cancel': 'Cancel',
-    'd.apps.metadata_note': 'These labels classify inventory only. Use tenant policies and enforcement mode to affect traffic.',
+    'd.apps.metadata_note': 'Inventory classifications are labels only. Configure enrolled clients to capture traffic and tenant policies to enforce access.',
     'd.apps.th_tool': 'Tool', 'd.apps.th_domain': 'Domain', 'd.apps.th_category': 'Category',
-    'd.apps.th_source': 'Source', 'd.apps.builtin': 'Built-in', 'd.apps.custom': 'Custom',
-    'd.apps.remove': 'Remove', 'd.apps.remove_confirm': 'Remove this tool from monitoring?',
-    'd.apps.removed': 'Tool removed', 'd.apps.added': '{name} added to monitored tools',
-    'd.apps.domain_req': 'Domain is required', 'd.apps.tools_empty': 'No monitored tools are configured.',
+    'd.apps.th_source': 'Source', 'd.apps.th_actions': 'Actions', 'd.apps.builtin': 'Built-in', 'd.apps.custom': 'Custom',
+    'd.apps.overridden': 'Tenant override', 'd.apps.edit': 'Edit', 'd.apps.edit_label': 'Edit {name}',
+    'd.apps.edit_title': 'Edit AI service', 'd.apps.builtin_sub': 'Built-in service', 'd.apps.custom_sub': 'Tenant-managed service',
+    'd.apps.save': 'Save changes', 'd.apps.restore': 'Restore default', 'd.apps.remove': 'Remove',
+    'd.apps.remove_confirm': 'Remove {name} from the service inventory?',
+    'd.apps.removed': '{name} removed', 'd.apps.added': '{name} added to the service inventory',
+    'd.apps.updated': '{name} updated', 'd.apps.restored': '{name} restored to its default classification',
+    'd.apps.domain_req': 'Domain is required', 'd.apps.domain_invalid': 'Enter a valid hostname only, for example chat.example.com.',
+    'd.apps.domain_hint': 'Hostname only. Do not include https://, a path, port, IP address, or wildcard.',
+    'd.apps.name_hint': 'Optional. The domain is used when no display name is provided.',
+    'd.apps.builtin_note': 'The canonical name and domain are managed by WebCook and cannot be renamed or removed. You can change this tenant\'s inventory classification.',
+    'd.apps.custom_note': 'Changes update inventory metadata only. They do not start capture, route traffic, or change enforcement.',
+    'd.apps.default_category': 'WebCook default: {category}',
+    'd.apps.add_error': 'Could not add AI service', 'd.apps.update_error': 'Could not update AI service',
+    'd.apps.restore_error': 'Could not restore the default classification', 'd.apps.remove_error': 'Could not remove AI service',
+    'd.apps.request_timeout': 'The request timed out. Check the connection and try again.',
+    'd.apps.tools_empty': 'No AI services are configured in this inventory.',
     'd.scope.process_buffer': 'Counts cover all activity retained by the current gateway process (up to {n} requests).',
     'd.scope.process_buffer_unknown': 'Counts cover all activity returned from the current gateway process buffer.',
-    'd.error.apps': 'Could not load application activity', 'd.error.tools': 'Could not load monitored tools',
+    'd.error.apps': 'Could not load application activity', 'd.error.tools': 'Could not load AI service inventory',
     'd.error.users': 'Could not load user activity', 'd.error.fleet': 'Could not load fleet data',
     'd.error.overview_stats': 'Could not load dashboard statistics', 'd.error.event_stats': 'Could not load event statistics',
     'd.error.events': 'Could not load audit events', 'd.error.chain': 'Could not verify the audit chain',
@@ -1626,20 +1650,33 @@ const i18n = {
     'd.apps.models_seen': 'Модели', 'd.apps.distinct': 'различных моделей',
     'd.apps.th_app': 'Приложение', 'd.apps.th_req': 'Запросы', 'd.apps.th_models': 'Модели',
     'd.apps.th_users': 'Пользователи', 'd.apps.th_tokens': 'Токены', 'd.apps.th_blocked': 'Заблокировано',
-    'd.apps.tools_title': 'Мониторинг инструментов',
-    'd.apps.tools_sub': 'Метаданные инвентаризации отслеживаемых ИИ-сервисов. Категории не меняют режим шлюза.',
-    'd.apps.add_tool': '+ Добавить', 'd.apps.domain': 'Домен', 'd.apps.display_name': 'Название',
+    'd.apps.tools_title': 'Каталог ИИ-сервисов',
+    'd.apps.tools_sub': 'Управляйте метаданными известных доменов ИИ-сервисов. Добавление или изменение сервиса не запускает сбор трафика и не меняет применение политик.',
+    'd.apps.add_tool': 'Добавить сервис', 'd.apps.domain': 'Домен', 'd.apps.display_name': 'Название',
     'd.apps.category': 'Категория', 'd.apps.sanctioned': 'Одобрено', 'd.apps.unsanctioned': 'На проверке',
     'd.apps.blocked': 'Кандидат на блокировку', 'd.apps.add': 'Добавить', 'd.apps.cancel': 'Отмена',
-    'd.apps.metadata_note': 'Эти метки только классифицируют инвентарь. На трафик влияют политики тенанта и режим применения.',
+    'd.apps.metadata_note': 'Категории служат только метками каталога. Сбор трафика настраивается в подключённых клиентах, а блокировка — в политиках тенанта.',
     'd.apps.th_tool': 'Инструмент', 'd.apps.th_domain': 'Домен', 'd.apps.th_category': 'Категория',
-    'd.apps.th_source': 'Источник', 'd.apps.builtin': 'Встроенный', 'd.apps.custom': 'Свой',
-    'd.apps.remove': 'Удалить', 'd.apps.remove_confirm': 'Удалить из мониторинга?',
-    'd.apps.removed': 'Инструмент удалён', 'd.apps.added': '{name} добавлен в мониторинг',
-    'd.apps.domain_req': 'Домен обязателен', 'd.apps.tools_empty': 'Инструменты для мониторинга не настроены.',
+    'd.apps.th_source': 'Источник', 'd.apps.th_actions': 'Действия', 'd.apps.builtin': 'Встроенный', 'd.apps.custom': 'Свой',
+    'd.apps.overridden': 'Настройка тенанта', 'd.apps.edit': 'Изменить', 'd.apps.edit_label': 'Изменить {name}',
+    'd.apps.edit_title': 'Изменить ИИ-сервис', 'd.apps.builtin_sub': 'Встроенный сервис', 'd.apps.custom_sub': 'Сервис тенанта',
+    'd.apps.save': 'Сохранить', 'd.apps.restore': 'Вернуть стандартное значение', 'd.apps.remove': 'Удалить',
+    'd.apps.remove_confirm': 'Удалить {name} из каталога сервисов?',
+    'd.apps.removed': '{name} удалён', 'd.apps.added': '{name} добавлен в каталог сервисов',
+    'd.apps.updated': '{name} обновлён', 'd.apps.restored': 'Для {name} восстановлена стандартная категория',
+    'd.apps.domain_req': 'Домен обязателен', 'd.apps.domain_invalid': 'Введите только корректное имя хоста, например chat.example.com.',
+    'd.apps.domain_hint': 'Только имя хоста. Не добавляйте https://, путь, порт, IP-адрес или маску.',
+    'd.apps.name_hint': 'Необязательно. Если название не указано, используется домен.',
+    'd.apps.builtin_note': 'Стандартные название и домен управляются WebCook: их нельзя переименовать или удалить. Категорию каталога для этого тенанта можно изменить.',
+    'd.apps.custom_note': 'Изменения обновляют только метаданные каталога. Они не запускают сбор, не маршрутизируют трафик и не меняют блокировку.',
+    'd.apps.default_category': 'Стандарт WebCook: {category}',
+    'd.apps.add_error': 'Не удалось добавить ИИ-сервис', 'd.apps.update_error': 'Не удалось изменить ИИ-сервис',
+    'd.apps.restore_error': 'Не удалось восстановить стандартную категорию', 'd.apps.remove_error': 'Не удалось удалить ИИ-сервис',
+    'd.apps.request_timeout': 'Время ожидания истекло. Проверьте соединение и повторите попытку.',
+    'd.apps.tools_empty': 'В каталоге пока нет ИИ-сервисов.',
     'd.scope.process_buffer': 'Показана вся активность, сохранённая текущим процессом шлюза (до {n} запросов).',
     'd.scope.process_buffer_unknown': 'Показана вся активность, возвращённая буфером текущего процесса шлюза.',
-    'd.error.apps': 'Не удалось загрузить активность приложений', 'd.error.tools': 'Не удалось загрузить список инструментов',
+    'd.error.apps': 'Не удалось загрузить активность приложений', 'd.error.tools': 'Не удалось загрузить каталог ИИ-сервисов',
     'd.error.users': 'Не удалось загрузить активность пользователей', 'd.error.fleet': 'Не удалось загрузить данные об устройствах',
     'd.error.overview_stats': 'Не удалось загрузить статистику дашборда', 'd.error.event_stats': 'Не удалось загрузить статистику событий',
     'd.error.events': 'Не удалось загрузить аудит-события', 'd.error.chain': 'Не удалось проверить аудит-цепочку',
@@ -2857,6 +2894,25 @@ window.toggleEvDetail = (i, trigger) => toggleDisclosure(trigger, `evd-${i}`);
 const APP_COLORS = { 'chatgpt.com':'#10a37f', 'claude.ai':'#cc785c', 'gemini.google.com':'#4285f4', 'chat.mistral.ai':'#ff7000', 'perplexity.ai':'#20808d', 'copilot.microsoft.com':'#000', 'groq.com':'#f55036' };
 function appLogo(name) { return (name||'?').split('.')[0].slice(0,2).toUpperCase(); }
 function appColor(name) { return APP_COLORS[name] || '#6366f1'; }
+function toolCategoryLabel(category) {
+  return { sanctioned:t('d.apps.sanctioned'), unsanctioned:t('d.apps.unsanctioned'), blocked:t('d.apps.blocked') }[category] || category;
+}
+function toolCategoryOptions(selected) {
+  return ['sanctioned','unsanctioned','blocked'].map(category =>
+    `<option value="${category}" ${category===selected?'selected':''}>${esc(toolCategoryLabel(category))}</option>`
+  ).join('');
+}
+function normalizedToolDomain(raw) {
+  return String(raw || '').trim().toLowerCase().replace(/\.$/, '');
+}
+function isValidToolDomain(raw) {
+  const domain = normalizedToolDomain(raw);
+  if (!domain || domain.length > 253 || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(domain)) return false;
+  const labels = domain.split('.');
+  return labels.length >= 2 && labels.every(label =>
+    label.length > 0 && label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+  );
+}
 
 async function renderAppsView() {
   const c=document.getElementById('content');
@@ -2931,8 +2987,7 @@ async function renderAppsView() {
   const catBadge = cat => {
     const m = { sanctioned:['var(--success-bg)','var(--success-fg)'], unsanctioned:['var(--warning-bg)','var(--warning-fg)'], blocked:['var(--danger-bg)','var(--danger-fg)'] };
     const [bg,fg] = m[cat] || ['var(--bg-2)','var(--text-2)'];
-    const label = { sanctioned:t('d.apps.sanctioned'), unsanctioned:t('d.apps.unsanctioned'), blocked:t('d.apps.blocked') }[cat] || cat;
-    return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;background:${bg};color:${fg};">${esc(label)}</span>`;
+    return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;background:${bg};color:${fg};">${esc(toolCategoryLabel(cat))}</span>`;
   };
 
   c.innerHTML=`
@@ -2959,40 +3014,41 @@ async function renderAppsView() {
 
     <div style="margin-top:32px;">
       <div class="page-head"><div><h2 style="font-size:16px;font-weight:600;">${t('d.apps.tools_title')}</h2><p style="font-size:13px;color:var(--text-3);">${t('d.apps.tools_sub')}</p></div>
-        <div class="page-tools"><button class="btn primary" onclick="openAddToolForm()">${t('d.apps.add_tool')}</button></div>
+        <div class="page-tools"><button type="button" class="btn primary" data-add-tool-trigger onclick="openAddToolForm()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${t('d.apps.add_tool')}</button></div>
       </div>
       <div class="readonly-note" style="margin:-8px 0 16px;">${t('d.apps.metadata_note')}</div>
-      <div id="addToolForm" style="display:none;margin-bottom:16px;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);">
-        <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
-          <div style="flex:1;min-width:160px;">
-            <label for="toolDomain" style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.domain')}</label>
-            <input id="toolDomain" class="input" placeholder="e.g. chat.example.com" style="width:100%;">
+      <form id="addToolForm" class="tool-form" hidden novalidate onsubmit="submitAddTool(event,this)" style="margin-bottom:16px;">
+        <div class="tool-form-grid">
+          <div class="tool-field">
+            <label for="toolDomain">${t('d.apps.domain')}</label>
+            <input id="toolDomain" name="domain" class="input" type="text" maxlength="253" autocomplete="off" spellcheck="false" aria-describedby="toolDomainHint" placeholder="chat.example.com" oninput="toolFieldChanged(this)" required>
+            <div class="tool-field-hint" id="toolDomainHint">${t('d.apps.domain_hint')}</div>
           </div>
-          <div style="flex:1;min-width:160px;">
-            <label for="toolName" style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.display_name')}</label>
-            <input id="toolName" class="input" placeholder="e.g. Example AI" style="width:100%;">
+          <div class="tool-field">
+            <label for="toolName">${t('d.apps.display_name')}</label>
+            <input id="toolName" name="name" class="input" type="text" maxlength="128" autocomplete="off" placeholder="Example AI" aria-describedby="toolNameHint" oninput="toolFieldChanged(this)">
+            <div class="tool-field-hint" id="toolNameHint">${t('d.apps.name_hint')}</div>
           </div>
-          <div style="min-width:140px;">
-            <label for="toolCategory" style="font-size:11px;font-weight:500;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.apps.category')}</label>
-            <select id="toolCategory" class="input" style="width:100%;">
-              <option value="sanctioned">${t('d.apps.sanctioned')}</option>
-              <option value="unsanctioned" selected>${t('d.apps.unsanctioned')}</option>
-              <option value="blocked">${t('d.apps.blocked')}</option>
-            </select>
+          <div class="tool-field">
+            <label for="toolCategory">${t('d.apps.category')}</label>
+            <select id="toolCategory" name="category" class="input" onchange="toolFieldChanged(this)">${toolCategoryOptions('unsanctioned')}</select>
           </div>
-          <button class="btn primary" onclick="submitAddTool()">${t('d.apps.add')}</button>
-          <button class="btn" onclick="document.getElementById('addToolForm').style.display='none'">${t('d.apps.cancel')}</button>
         </div>
-      </div>
+        <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>
+        <div class="tool-form-actions">
+          <button type="button" class="btn" data-tool-action onclick="cancelAddToolForm()">${t('d.apps.cancel')}</button>
+          <button type="submit" class="btn primary" data-tool-action>${t('d.apps.add')}</button>
+        </div>
+      </form>
       ${toolsError ? adminErrorMarkup('monitored-tools', toolsError, t('d.error.tools')) : `<div class="table-wrap"><table class="tbl">
-        <thead><tr><th style="width:40px;"></th><th>${t('d.apps.th_tool')}</th><th>${t('d.apps.th_domain')}</th><th>${t('d.apps.th_category')}</th><th>${t('d.apps.th_source')}</th><th style="width:60px;"></th></tr></thead>
+        <thead><tr><th style="width:40px;"></th><th>${t('d.apps.th_tool')}</th><th>${t('d.apps.th_domain')}</th><th>${t('d.apps.th_category')}</th><th>${t('d.apps.th_source')}</th><th style="width:90px;">${t('d.apps.th_actions')}</th></tr></thead>
         <tbody>${monTools.length ? monTools.map(mt => `<tr>
           <td><span class="app-logo" style="background:${appColor(mt.domain)};width:28px;height:28px;font-size:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:#fff;">${appLogo(mt.domain)}</span></td>
           <td style="font-weight:500;">${esc(mt.name)}</td>
           <td style="font-family:var(--font-mono);font-size:12px;color:var(--text-2);">${esc(mt.domain)}</td>
-          <td>${catBadge(mt.category)}</td>
+          <td>${catBadge(mt.category)}${mt.is_overridden?`<span class="tool-override">${t('d.apps.overridden')}</span>`:''}</td>
           <td style="font-size:11px;color:var(--text-3);">${mt.is_builtin?t('d.apps.builtin'):t('d.apps.custom')}</td>
-          <td>${mt.is_builtin?'':`<button type="button" class="btn" style="padding:2px 8px;font-size:11px;color:var(--danger-fg);border-color:var(--danger-fg);" data-tool-id="${esc(mt.id)}" onclick="removeTool(this.dataset.toolId)">${t('d.apps.remove')}</button>`}</td>
+          <td><button type="button" class="btn" style="padding:4px 9px;font-size:11px;" data-tool-edit data-tool-id="${esc(mt.id)}" data-tool-name="${esc(mt.name)}" data-tool-domain="${esc(mt.domain)}" data-tool-category="${esc(mt.category)}" data-tool-default-category="${esc(mt.default_category||mt.category)}" data-tool-builtin="${mt.is_builtin?'true':'false'}" data-tool-overridden="${mt.is_overridden?'true':'false'}" aria-label="${esc(t('d.apps.edit_label',{name:mt.name}))}" onclick="openToolEditor(this)">${t('d.apps.edit')}</button></td>
         </tr>`).join('') : `<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-3);">${t('d.apps.tools_empty')}</td></tr>`}</tbody>
       </table></div>`}
     </div>`;
@@ -3009,38 +3065,274 @@ window.openAppDrawer = id => {
       <div class="drawer-k">Would-blocked</div><div class="drawer-v" style="font-family:var(--font-sans);">${a.wb}</div>
       <div class="drawer-k">Status</div><div class="drawer-v" style="font-family:var(--font-sans);">${a.status}</div>
     </div>
-    <div class="readonly-note" style="margin-top:20px;">This presentation record is read-only. Tenant application classifications are managed in the monitored-tools inventory below.</div>
+    <div class="readonly-note" style="margin-top:20px;">This presentation record is read-only. Tenant application classifications are managed in the AI service inventory below.</div>
     <div style="display:flex;gap:8px;margin-top:16px;"><button class="btn" onclick="closeDrawer()">Close</button></div>`;
   openDrawerShell();
 };
 
+function setToolFormError(form, message = '') {
+  const error = form?.querySelector('[data-tool-form-error]');
+  if (!error) return;
+  error.textContent = message;
+  error.hidden = !message;
+}
+
+window.toolFieldChanged = input => {
+  input?.removeAttribute('aria-invalid');
+  setToolFormError(input?.form);
+  if (input?.form?.id === 'toolEditForm') syncToolEditorState(input.form);
+};
+
+function validatedToolDomain(form) {
+  const input = form?.elements?.domain;
+  const raw = input?.value || '';
+  if (!raw.trim()) {
+    input?.setAttribute('aria-invalid', 'true');
+    setToolFormError(form, t('d.apps.domain_req'));
+    input?.focus();
+    return null;
+  }
+  if (!isValidToolDomain(raw)) {
+    input?.setAttribute('aria-invalid', 'true');
+    setToolFormError(form, t('d.apps.domain_invalid'));
+    input?.focus();
+    return null;
+  }
+  input?.removeAttribute('aria-invalid');
+  return normalizedToolDomain(raw);
+}
+
+function setAddToolBusy(form, busy) {
+  form.dataset.busy = String(busy);
+  form.toggleAttribute('aria-busy', busy);
+  form.querySelectorAll('input,select,button').forEach(control => { control.disabled = busy; });
+}
+
+const TOOL_MUTATION_TIMEOUT_MS = 15000;
+let activeToolMutation = null;
+
+async function runToolMutation(path, options, trackEditor = false) {
+  const state = { controller:new AbortController(), closeRequested:false };
+  if (trackEditor) activeToolMutation = state;
+  const timeout = setTimeout(() => state.controller.abort(), TOOL_MUTATION_TIMEOUT_MS);
+  try {
+    return await adminFetch(path, { ...options, signal:state.controller.signal });
+  } catch(error) {
+    if (error?.name === 'AbortError') {
+      const boundedError = new Error(state.closeRequested ? 'cancelled' : t('d.apps.request_timeout'));
+      boundedError.toolMutationCancelled = state.closeRequested;
+      throw boundedError;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    if (activeToolMutation === state) activeToolMutation = null;
+  }
+}
+
+function toolEditButton(id) {
+  return [...document.querySelectorAll('[data-tool-edit]')].find(button => button.dataset.toolId === id) || null;
+}
+
+async function refreshAppsAfterToolMutation(id, focusFallback = false) {
+  await refreshCurrentView('apps');
+  const target = toolEditButton(id) || (focusFallback ? document.querySelector('[data-add-tool-trigger]') : null);
+  target?.focus();
+}
+
 window.openAddToolForm = () => {
-  document.getElementById('addToolForm').style.display = 'block';
-  document.getElementById('toolDomain').focus();
+  const form = document.getElementById('addToolForm');
+  if (!form) return;
+  form.hidden = false;
+  requestAnimationFrame(() => form.elements.domain?.focus());
 };
 
-window.submitAddTool = async () => {
-  const domain = document.getElementById('toolDomain').value.trim();
-  const name = document.getElementById('toolName').value.trim();
-  const category = document.getElementById('toolCategory').value;
-  if (!domain) { showToast(t('d.apps.domain_req')); return; }
+window.cancelAddToolForm = () => {
+  const form = document.getElementById('addToolForm');
+  if (!form || form.dataset.busy === 'true') return;
+  form.reset();
+  form.querySelectorAll('[aria-invalid="true"]').forEach(input => input.removeAttribute('aria-invalid'));
+  setToolFormError(form);
+  form.hidden = true;
+  document.querySelector('[data-add-tool-trigger]')?.focus();
+};
+
+window.submitAddTool = async (event, submittedForm) => {
+  event?.preventDefault();
+  const form = submittedForm || document.getElementById('addToolForm');
+  if (!form || form.dataset.busy === 'true') return;
+  setToolFormError(form);
+  const domain = validatedToolDomain(form);
+  if (!domain) return;
+  const name = form.elements.name.value.trim() || domain;
+  const category = form.elements.category.value;
+  setAddToolBusy(form, true);
   try {
-    await adminFetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT), {
+    await runToolMutation('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT), {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ domain, name: name || domain, category })
+      body: JSON.stringify({ domain, name, category })
     });
-    showToast(t('d.apps.added',{name: name || domain}));
-    refreshCurrentView('apps');
-  } catch(error) { showToast(adminErrorText(error, t('d.error.tools')), 'error'); }
+    setAddToolBusy(form, false);
+    form.reset();
+    form.hidden = true;
+    showToast(t('d.apps.added',{name}));
+    await refreshAppsAfterToolMutation('', true);
+  } catch(error) {
+    setToolFormError(form, adminErrorText(error, t('d.apps.add_error')));
+  } finally {
+    if (form.isConnected) setAddToolBusy(form, false);
+  }
 };
 
-window.removeTool = async (id) => {
-  if (!confirm(t('d.apps.remove_confirm'))) return;
+function toolEditorForm() {
+  return document.getElementById('toolEditForm');
+}
+
+function setToolEditorBusy(form, busy) {
+  if (!form) return;
+  form.dataset.busy = String(busy);
+  form.toggleAttribute('aria-busy', busy);
+  document.querySelectorAll('#drawer [data-tool-action]:not([data-tool-cancel])').forEach(control => { control.disabled = busy; });
+  form.querySelectorAll('input,select').forEach(control => { control.disabled = busy; });
+  if (!busy) syncToolEditorState(form);
+}
+
+function syncToolEditorState(form = toolEditorForm()) {
+  if (!form) return;
+  const builtin = form.dataset.toolBuiltin === 'true';
+  const domain = normalizedToolDomain(form.elements.domain?.value);
+  let name = form.elements.name?.value.trim() || domain;
+  if (!builtin && domain !== form.dataset.originalDomain && name === form.dataset.originalName &&
+      form.dataset.originalName === form.dataset.originalDomain) name = domain;
+  const dirty = form.elements.category.value !== form.dataset.originalCategory ||
+    (!builtin && (domain !== form.dataset.originalDomain || name !== form.dataset.originalName));
+  const save = document.querySelector('#drawer [data-tool-save]');
+  if (save) save.disabled = form.dataset.busy === 'true' || !dirty;
+}
+
+window.openToolEditor = trigger => {
+  if (!trigger) return;
+  const tool = {
+    id: trigger.dataset.toolId || '',
+    name: trigger.dataset.toolName || '',
+    domain: trigger.dataset.toolDomain || '',
+    category: trigger.dataset.toolCategory || 'unsanctioned',
+    defaultCategory: trigger.dataset.toolDefaultCategory || trigger.dataset.toolCategory || 'unsanctioned',
+    builtin: trigger.dataset.toolBuiltin === 'true',
+    overridden: trigger.dataset.toolOverridden === 'true',
+  };
+  document.getElementById('drawerTitle').textContent = t('d.apps.edit_title');
+  document.getElementById('drawerSubtitle').textContent = tool.builtin ? t('d.apps.builtin_sub') : t('d.apps.custom_sub');
+  document.getElementById('drawerBody').innerHTML = `
+    <form id="toolEditForm" novalidate onsubmit="saveToolEdit(event,this)" data-tool-id="${esc(tool.id)}" data-tool-name="${esc(tool.name)}" data-tool-builtin="${String(tool.builtin)}" data-tool-default-category="${esc(tool.defaultCategory)}" data-original-domain="${esc(tool.domain)}" data-original-name="${esc(tool.name)}" data-original-category="${esc(tool.category)}">
+      <div class="tool-field" style="margin-bottom:14px;">
+        <label for="toolEditDomain">${t('d.apps.domain')}</label>
+        <input id="toolEditDomain" name="domain" class="input ${tool.builtin?'tool-readonly':''}" type="text" maxlength="253" autocomplete="off" spellcheck="false" value="${esc(tool.domain)}" aria-describedby="toolEditDomainHint" ${tool.builtin?'readonly aria-readonly="true"':''} oninput="toolFieldChanged(this)" required>
+        <div class="tool-field-hint" id="toolEditDomainHint">${t('d.apps.domain_hint')}</div>
+      </div>
+      <div class="tool-field" style="margin-bottom:14px;">
+        <label for="toolEditName">${t('d.apps.display_name')}</label>
+        <input id="toolEditName" name="name" class="input ${tool.builtin?'tool-readonly':''}" type="text" maxlength="128" autocomplete="off" value="${esc(tool.name)}" ${tool.builtin?'readonly aria-readonly="true"':''} oninput="toolFieldChanged(this)">
+      </div>
+      <div class="tool-field" style="margin-bottom:14px;">
+        <label for="toolEditCategory">${t('d.apps.category')}</label>
+        <select id="toolEditCategory" name="category" class="input" onchange="toolFieldChanged(this)">${toolCategoryOptions(tool.category)}</select>
+        ${tool.builtin?`<div class="tool-field-hint">${esc(t('d.apps.default_category',{category:toolCategoryLabel(tool.defaultCategory)}))}</div>`:''}
+      </div>
+      <div class="readonly-note">${tool.builtin?t('d.apps.builtin_note'):t('d.apps.custom_note')}</div>
+      <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>
+    </form>`;
+  document.getElementById('drawerFoot').innerHTML = `
+    ${tool.builtin
+      ? (tool.overridden ? `<button type="button" class="btn" data-tool-action data-tool-restore style="margin-right:auto;" onclick="restoreToolDefault(this)">${t('d.apps.restore')}</button>` : '')
+      : `<button type="button" class="btn" data-tool-action style="margin-right:auto;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="removeToolFromEditor(this)">${t('d.apps.remove')}</button>`}
+    <button type="button" class="btn" data-tool-action data-tool-cancel onclick="closeDrawer()">${t('d.apps.cancel')}</button>
+    <button type="submit" class="btn primary" data-tool-action data-tool-save form="toolEditForm" disabled>${t('d.apps.save')}</button>`;
+  openDrawerShell();
+  syncToolEditorState();
+  requestAnimationFrame(() => document.getElementById(tool.builtin ? 'toolEditCategory' : 'toolEditDomain')?.focus());
+};
+
+async function finishToolMutation(form, id, message, focusFallback = false) {
+  setToolEditorBusy(form, false);
+  closeDrawer();
+  showToast(message);
+  await refreshAppsAfterToolMutation(id, focusFallback);
+}
+
+function handleToolMutationError(form, error, fallback) {
+  setToolEditorBusy(form, false);
+  if (error?.toolMutationCancelled) {
+    closeDrawer();
+    return;
+  }
+  setToolFormError(form, adminErrorText(error, fallback));
+}
+
+window.saveToolEdit = async (event, submittedForm) => {
+  event?.preventDefault();
+  const form = submittedForm || toolEditorForm();
+  if (!form || form.dataset.busy === 'true') return;
+  setToolFormError(form);
+  const builtin = form.dataset.toolBuiltin === 'true';
+  const id = form.dataset.toolId || '';
+  const payload = { id };
+  const category = form.elements.category.value;
+  if (category !== form.dataset.originalCategory) payload.category = category;
+  if (!builtin) {
+    const domain = validatedToolDomain(form);
+    if (!domain) return;
+    let name = form.elements.name.value.trim() || domain;
+    if (domain !== form.dataset.originalDomain && name === form.dataset.originalName &&
+        form.dataset.originalName === form.dataset.originalDomain) name = domain;
+    if (domain !== form.dataset.originalDomain) payload.domain = domain;
+    if (name !== form.dataset.originalName) payload.name = name;
+  }
+  if (Object.keys(payload).length === 1) return;
+  setToolEditorBusy(form, true);
   try {
-    await adminFetch('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT)+'&id='+encodeURIComponent(id), { method:'DELETE' });
-    showToast(t('d.apps.removed'));
-    refreshCurrentView('apps');
-  } catch(error) { showToast(adminErrorText(error, t('d.error.tools')), 'error'); }
+    const response = await runToolMutation('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT), {
+      method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+    }, true);
+    const updated = await response.json().catch(() => ({}));
+    const name = updated.name || payload.name || form.dataset.toolName || id;
+    await finishToolMutation(form, id, t('d.apps.updated',{name}));
+  } catch(error) {
+    handleToolMutationError(form, error, t('d.apps.update_error'));
+  }
+};
+
+window.restoreToolDefault = async () => {
+  const form = toolEditorForm();
+  if (!form || form.dataset.busy === 'true') return;
+  setToolFormError(form);
+  const id = form.dataset.toolId || '';
+  const category = form.dataset.toolDefaultCategory || '';
+  setToolEditorBusy(form, true);
+  try {
+    await runToolMutation('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT), {
+      method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id,category})
+    }, true);
+    await finishToolMutation(form, id, t('d.apps.restored',{name:form.dataset.toolName || id}));
+  } catch(error) {
+    handleToolMutationError(form, error, t('d.apps.restore_error'));
+  }
+};
+
+window.removeToolFromEditor = async () => {
+  const form = toolEditorForm();
+  if (!form || form.dataset.busy === 'true') return;
+  const id = form.dataset.toolId || '';
+  const name = form.dataset.toolName || id;
+  if (!confirm(t('d.apps.remove_confirm',{name}))) return;
+  setToolFormError(form);
+  setToolEditorBusy(form, true);
+  try {
+    await runToolMutation('/api/admin/tools?tenant_id='+encodeURIComponent(TENANT)+'&id='+encodeURIComponent(id), { method:'DELETE' }, true);
+    await finishToolMutation(form, id, t('d.apps.removed',{name}), true);
+  } catch(error) {
+    handleToolMutationError(form, error, t('d.apps.remove_error'));
+  }
 };
 
 // ── Rules & Policies View ──────────────────────────────────────────────────────
@@ -3977,6 +4269,13 @@ function openDrawerShell() {
 }
 
 window.closeDrawer = () => {
+  if (document.getElementById('toolEditForm')?.dataset.busy === 'true') {
+    if (activeToolMutation) {
+      activeToolMutation.closeRequested = true;
+      activeToolMutation.controller.abort();
+    }
+    return;
+  }
   document.getElementById('drawer').classList.remove('open');
   document.getElementById('drawerBg').classList.remove('open');
   const foot=document.getElementById('drawerFoot'); if(foot)foot.innerHTML='';

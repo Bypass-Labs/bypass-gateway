@@ -955,7 +955,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#evPaging')).toBeEmpty();
   });
 
-  test('zero-activity tenants retain monitored-tools inventory and Add Tool', async ({ page }) => {
+  test('zero-activity tenants retain the AI service inventory and Add service action', async ({ page }) => {
     await page.route('**/api/admin/activity*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -969,9 +969,220 @@ test.describe('presentation-safe controls', () => {
 
     await page.goto('/app?tenant=acme&view=apps');
     await expect(page.getByText('No AI applications detected yet.')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Monitored Tools' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '+ Add tool' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'AI Service Inventory' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add service' })).toBeVisible();
     await expect(page.getByText('Internal Copilot')).toBeVisible();
+    await expect(page.getByText(/does not start traffic capture or change gateway enforcement/)).toBeVisible();
+  });
+
+  test('add-service form submits with Enter and validates domain-only input', async ({ page }) => {
+    const createBodies: Array<Record<string, string>> = [];
+    let tools: Array<Record<string, unknown>> = [];
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
+    }));
+    await page.route('**/api/admin/tools*', async route => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON() as Record<string, string>;
+        createBodies.push(body);
+        const created = { id: 'new-tool', ...body, is_builtin: false };
+        tools = [created];
+        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(created) });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tools }) });
+    });
+
+    await page.goto('/app?tenant=acme&view=apps');
+    await page.getByRole('button', { name: 'Add service' }).click();
+    const form = page.locator('#addToolForm');
+    await expect(form).toBeVisible();
+    await page.locator('#toolDomain').fill('https://assistant.example/path');
+    await page.locator('#toolDomain').press('Enter');
+    await expect(form.getByRole('alert')).toContainText('Enter a valid hostname only');
+    expect(createBodies).toHaveLength(0);
+
+    await page.locator('#toolDomain').fill('Assistant.Example.');
+    await page.locator('#toolName').fill('Internal Assistant');
+    await page.locator('#toolCategory').selectOption('sanctioned');
+    await page.locator('#toolName').press('Enter');
+
+    await expect.poll(() => createBodies).toEqual([{
+      domain: 'assistant.example', name: 'Internal Assistant', category: 'sanctioned',
+    }]);
+    await expect(page.getByText('Internal Assistant')).toBeVisible();
+    await expect(page.locator('#addToolForm')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Add service' })).toBeFocused();
+  });
+
+  test('failed add retains values, reports inline, and suppresses duplicate submits while busy', async ({ page }) => {
+    let createCalls = 0;
+    let releaseRequest!: () => void;
+    const requestGate = new Promise<void>(resolve => { releaseRequest = resolve; });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
+    }));
+    await page.route('**/api/admin/tools*', async route => {
+      if (route.request().method() === 'POST') {
+        createCalls++;
+        await requestGate;
+        return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'domain is already monitored' }) });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tools: [] }) });
+    });
+
+    await page.goto('/app?tenant=acme&view=apps');
+    await page.getByRole('button', { name: 'Add service' }).click();
+    await page.locator('#toolDomain').fill('existing.example');
+    await page.locator('#toolName').fill('Existing Service');
+    await page.locator('#toolName').press('Enter');
+    await expect.poll(() => createCalls).toBe(1);
+    await expect(page.locator('#addToolForm')).toHaveAttribute('aria-busy', '');
+    await expect(page.locator('#addToolForm button[type="submit"]')).toBeDisabled();
+    await page.locator('#addToolForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
+    expect(createCalls).toBe(1);
+    releaseRequest();
+
+    await expect(page.locator('#addToolForm').getByRole('alert')).toContainText('domain is already monitored');
+    await expect(page.locator('#toolDomain')).toHaveValue('existing.example');
+    await expect(page.locator('#toolName')).toHaveValue('Existing Service');
+    await expect(page.locator('#addToolForm button[type="submit"]')).toBeEnabled();
+  });
+
+  test('custom services can be edited and removed from the inventory drawer', async ({ page }) => {
+    let tool: Record<string, unknown> | null = {
+      id: 'custom-tool', name: 'Old Assistant', domain: 'old.example', category: 'unsanctioned', is_builtin: false,
+    };
+    const updates: Array<Record<string, string>> = [];
+    let removed = '';
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
+    }));
+    await page.route('**/api/admin/tools*', async route => {
+      const method = route.request().method();
+      if (method === 'PUT') {
+        const body = route.request().postDataJSON() as Record<string, string>;
+        updates.push(body);
+        tool = { ...tool, ...body };
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tool) });
+      }
+      if (method === 'DELETE') {
+        removed = new URL(route.request().url()).searchParams.get('id') || '';
+        tool = null;
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tools: tool ? [tool] : [] }) });
+    });
+
+    await page.goto('/app?tenant=acme&view=apps');
+    const edit = page.getByRole('button', { name: 'Edit Old Assistant' });
+    await edit.click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(edit).toBeFocused();
+    await edit.click();
+    await page.locator('#toolEditDomain').fill('new.example');
+    await page.locator('#toolEditName').fill('New Assistant');
+    await page.locator('#toolEditCategory').selectOption('blocked');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+
+    await expect.poll(() => updates).toEqual([{
+      id: 'custom-tool', domain: 'new.example', name: 'New Assistant', category: 'blocked',
+    }]);
+    const updatedEdit = page.getByRole('button', { name: 'Edit New Assistant' });
+    await expect(updatedEdit).toBeFocused();
+    await updatedEdit.click();
+    await page.locator('#toolEditName').fill('Final Assistant');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect.poll(() => updates).toEqual([
+      { id: 'custom-tool', domain: 'new.example', name: 'New Assistant', category: 'blocked' },
+      { id: 'custom-tool', name: 'Final Assistant' },
+    ]);
+    const finalEdit = page.getByRole('button', { name: 'Edit Final Assistant' });
+    await expect(finalEdit).toBeFocused();
+    await finalEdit.click();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Remove' }).click();
+    await expect.poll(() => removed).toBe('custom-tool');
+    await expect(page.getByText('Final Assistant')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add service' })).toBeFocused();
+  });
+
+  test('a pending inventory edit can be cancelled without trapping the drawer', async ({ page }) => {
+    let releaseRequest!: () => void;
+    let updateBody: Record<string, string> | null = null;
+    const requestGate = new Promise<void>(resolve => { releaseRequest = resolve; });
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
+    }));
+    await page.route('**/api/admin/tools*', async route => {
+      if (route.request().method() === 'PUT') {
+        updateBody = route.request().postDataJSON() as Record<string, string>;
+        await requestGate;
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }).catch(() => {});
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ tools: [{
+          id: 'cancel-tool', name: 'cancel.example', domain: 'cancel.example', category: 'unsanctioned', is_builtin: false,
+        }] }),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=apps');
+    const edit = page.getByRole('button', { name: 'Edit cancel.example' });
+    await edit.click();
+    await page.locator('#toolEditDomain').fill('renamed.example');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect.poll(() => updateBody).toEqual({
+      id: 'cancel-tool', domain: 'renamed.example', name: 'renamed.example',
+    });
+    await expect(page.locator('#toolEditForm')).toHaveAttribute('aria-busy', '');
+    await expect(page.locator('#drawer .drawer-close')).toBeEnabled();
+    await page.locator('#drawer .drawer-close').click();
+    releaseRequest();
+    await expect(page.locator('#drawer')).not.toHaveClass(/open/);
+    await expect(edit).toBeFocused();
+    await expect(page.locator('.sg-toast.error')).toHaveCount(0);
+  });
+
+  test('built-in services lock identity and support tenant override restoration', async ({ page }) => {
+    let tool = {
+      id: 'chatgpt', name: 'ChatGPT', domain: 'chatgpt.com', category: 'sanctioned',
+      default_category: 'sanctioned', is_builtin: true, is_overridden: false,
+    };
+    const updates: Array<Record<string, string>> = [];
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ events: [] }),
+    }));
+    await page.route('**/api/admin/tools*', async route => {
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON() as Record<string, string>;
+        updates.push(body);
+        tool = { ...tool, category:body.category, is_overridden:body.category !== tool.default_category };
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tool) });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tools: [tool] }) });
+    });
+
+    await page.goto('/app?tenant=acme&view=apps');
+    await page.getByRole('button', { name: 'Edit ChatGPT' }).click();
+    await expect(page.locator('#toolEditDomain')).toHaveAttribute('readonly', '');
+    await expect(page.locator('#toolEditName')).toHaveAttribute('readonly', '');
+    await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Restore default' })).toHaveCount(0);
+    await page.locator('#toolEditCategory').selectOption('blocked');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect.poll(() => updates).toEqual([{ id: 'chatgpt', category: 'blocked' }]);
+    await expect(page.getByText('Tenant override')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Edit ChatGPT' }).click();
+    await page.getByRole('button', { name: 'Restore default' }).click();
+    await expect.poll(() => updates).toEqual([
+      { id: 'chatgpt', category: 'blocked' },
+      { id: 'chatgpt', category: 'sanctioned' },
+    ]);
+    await expect(page.getByText('Tenant override')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Edit ChatGPT' })).toBeFocused();
   });
 
   test('admin non-2xx responses surface backend errors without hiding independent inventory', async ({ page }) => {
@@ -988,7 +1199,7 @@ test.describe('presentation-safe controls', () => {
 
     await page.goto('/app?tenant=acme&view=apps');
     await expect(page.locator('[data-admin-error="applications"]')).toContainText('activity service unavailable (HTTP 503)');
-    await expect(page.getByRole('heading', { name: 'Monitored Tools' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'AI Service Inventory' })).toBeVisible();
     await expect(page.getByText('Internal Copilot')).toBeVisible();
   });
 
@@ -1066,10 +1277,11 @@ test.describe('presentation-safe controls', () => {
     expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
 
     await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('apps'));
-    const remove = page.getByRole('button', { name: 'Remove' });
-    await expect(remove).toHaveAttribute('data-tool-id', hostileTool);
+    const editTool = page.getByRole('button', { name: 'Edit Hostile tool record' });
+    await expect(editTool).toHaveAttribute('data-tool-id', hostileTool);
+    await editTool.click();
     page.once('dialog', dialog => dialog.accept());
-    await remove.click();
+    await page.getByRole('button', { name: 'Remove' }).click();
     await expect.poll(() => removedTool).toBe(hostileTool);
     expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
 

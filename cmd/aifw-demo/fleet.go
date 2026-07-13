@@ -25,6 +25,7 @@ import (
 	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/controlplane"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // FleetDevice represents an enrolled client device.
@@ -1266,16 +1267,26 @@ func parseNonNegativeInt(s string) (int, bool) {
 	return n, true
 }
 
-// MonitoredTool represents a custom AI tool/domain added by an admin.
+// MonitoredTool represents an AI tool/domain visible in a tenant inventory.
 type MonitoredTool struct {
-	ID        string    `json:"id"`
-	Domain    string    `json:"domain"`
-	Name      string    `json:"name"`
-	Category  string    `json:"category"` // "sanctioned", "unsanctioned", "blocked"
-	AddedBy   string    `json:"added_by,omitempty"`
-	AddedAt   time.Time `json:"added_at"`
-	TenantID  string    `json:"tenant_id"`
-	IsBuiltin bool      `json:"is_builtin"`
+	ID              string    `json:"id"`
+	Domain          string    `json:"domain"`
+	Name            string    `json:"name"`
+	Category        string    `json:"category"` // "sanctioned", "unsanctioned", "blocked"
+	DefaultCategory string    `json:"default_category"`
+	AddedBy         string    `json:"added_by,omitempty"`
+	AddedAt         time.Time `json:"added_at"`
+	TenantID        string    `json:"tenant_id"`
+	IsBuiltin       bool      `json:"is_builtin"`
+	IsOverridden    bool      `json:"is_overridden"`
+}
+
+// MonitoredToolUpdate is a partial update. Nil fields retain their current
+// values, while present fields are normalized using the same rules as Add.
+type MonitoredToolUpdate struct {
+	Domain   *string `json:"domain,omitempty"`
+	Name     *string `json:"name,omitempty"`
+	Category *string `json:"category,omitempty"`
 }
 
 // builtinTools are the default AI services we monitor out of the box.
@@ -1297,23 +1308,32 @@ var builtinTools = []MonitoredTool{
 var (
 	errInvalidMonitoredTool = errors.New("invalid monitored tool")
 	errToolDomainExists     = errors.New("monitored tool domain already exists")
+	errBuiltinToolImmutable = errors.New("built-in tool name and domain are immutable")
 )
 
-// ToolsStore manages tenant-scoped monitored AI tools. Built-ins remain
-// code-defined; only custom tools enter either persistence backend.
+// ToolsStore manages tenant-scoped monitored AI tools. Built-in identity is
+// code-defined, while tenants may override built-in categories.
 type ToolsStore struct {
 	db *sql.DB // nil = in-memory mode
 
-	mu    sync.RWMutex
-	tools map[string][]MonitoredTool // tenantID → custom tools
+	mu        sync.RWMutex
+	tools     map[string][]MonitoredTool // tenantID → custom tools
+	overrides map[string]map[string]string
 }
 
 func NewToolsStore() *ToolsStore {
-	return &ToolsStore{tools: make(map[string][]MonitoredTool)}
+	return &ToolsStore{
+		tools:     make(map[string][]MonitoredTool),
+		overrides: make(map[string]map[string]string),
+	}
 }
 
 func NewPGToolsStore(db *sql.DB) *ToolsStore {
-	return &ToolsStore{db: db, tools: make(map[string][]MonitoredTool)}
+	return &ToolsStore{
+		db:        db,
+		tools:     make(map[string][]MonitoredTool),
+		overrides: make(map[string]map[string]string),
+	}
 }
 
 func (ts *ToolsStore) List(ctx context.Context, tenantID string) ([]MonitoredTool, error) {
@@ -1322,21 +1342,26 @@ func (ts *ToolsStore) List(ctx context.Context, tenantID string) ([]MonitoredToo
 		return nil, err
 	}
 	var custom []MonitoredTool
+	var overrides map[string]string
 	if ts.db != nil {
 		custom, err = ts.listPG(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		overrides, err = ts.listBuiltinOverridesPG(ctx, tenantID)
 		if err != nil {
 			return nil, err
 		}
 	} else {
 		ts.mu.RLock()
 		custom = append([]MonitoredTool(nil), ts.tools[tenantID]...)
+		overrides = cloneToolOverrides(ts.overrides[tenantID])
 		ts.mu.RUnlock()
 	}
 
 	out := make([]MonitoredTool, 0, len(builtinTools)+len(custom))
 	for _, builtin := range builtinTools {
-		tool := builtin
-		tool.TenantID = tenantID
+		tool := materializeBuiltinTool(builtin, tenantID, overrides[builtin.ID])
 		out = append(out, tool)
 	}
 	out = append(out, custom...)
@@ -1363,6 +1388,27 @@ func (ts *ToolsStore) listPG(ctx context.Context, tenantID string) ([]MonitoredT
 		return nil, fmt.Errorf("list monitored tools rows: %w", err)
 	}
 	return custom, nil
+}
+
+func (ts *ToolsStore) listBuiltinOverridesPG(ctx context.Context, tenantID string) (map[string]string, error) {
+	rows, err := ts.db.QueryContext(ctx, `SELECT tool_id, category
+		FROM demo.monitored_tool_overrides WHERE tenant_id = $1`, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("list monitored tool overrides: %w", err)
+	}
+	defer rows.Close()
+	overrides := make(map[string]string)
+	for rows.Next() {
+		var toolID, category string
+		if err := rows.Scan(&toolID, &category); err != nil {
+			return nil, fmt.Errorf("scan monitored tool override: %w", err)
+		}
+		overrides[toolID] = category
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list monitored tool override rows: %w", err)
+	}
+	return overrides, nil
 }
 
 func (ts *ToolsStore) Add(ctx context.Context, tenantID string, tool MonitoredTool) (MonitoredTool, error) {
@@ -1411,6 +1457,204 @@ func (ts *ToolsStore) Add(ctx context.Context, tenantID string, tool MonitoredTo
 	return tool, nil
 }
 
+// Update applies a partial edit and returns the resulting tenant view. Custom
+// records may change domain, name, and category. Built-ins accept category
+// overrides only; their canonical name and domain never enter tenant storage.
+func (ts *ToolsStore) Update(ctx context.Context, tenantID, toolID string, update MonitoredToolUpdate) (MonitoredTool, bool, error) {
+	var err error
+	tenantID, err = normalizeToolTenant(tenantID)
+	if err != nil {
+		return MonitoredTool{}, false, err
+	}
+	toolID, err = normalizeToolID(toolID)
+	if err != nil {
+		return MonitoredTool{}, false, err
+	}
+	if update.Domain == nil && update.Name == nil && update.Category == nil {
+		return MonitoredTool{}, false, fmt.Errorf("%w: at least one update field is required", errInvalidMonitoredTool)
+	}
+	if builtin, ok := builtinToolByID(toolID); ok {
+		return ts.updateBuiltin(ctx, tenantID, builtin, update)
+	}
+	return ts.updateCustom(ctx, tenantID, toolID, update)
+}
+
+func (ts *ToolsStore) updateCustom(ctx context.Context, tenantID, toolID string, update MonitoredToolUpdate) (MonitoredTool, bool, error) {
+	if ts.db != nil {
+		return ts.updateCustomPG(ctx, tenantID, toolID, update)
+	}
+
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	list := ts.tools[tenantID]
+	for i, current := range list {
+		if current.ID != toolID {
+			continue
+		}
+		updated, err := applyMonitoredToolUpdate(current, update)
+		if err != nil {
+			return MonitoredTool{}, false, err
+		}
+		if isBuiltinToolDomain(updated.Domain) {
+			return MonitoredTool{}, false, fmt.Errorf("%w: %s", errToolDomainExists, updated.Domain)
+		}
+		for _, other := range list {
+			if other.ID != toolID && other.Domain == updated.Domain {
+				return MonitoredTool{}, false, fmt.Errorf("%w: %s", errToolDomainExists, updated.Domain)
+			}
+		}
+		ts.tools[tenantID][i] = updated
+		return updated, true, nil
+	}
+	return MonitoredTool{}, false, nil
+}
+
+func (ts *ToolsStore) updateCustomPG(ctx context.Context, tenantID, toolID string, update MonitoredToolUpdate) (MonitoredTool, bool, error) {
+	tx, err := ts.db.BeginTx(ctx, nil)
+	if err != nil {
+		return MonitoredTool{}, false, fmt.Errorf("begin monitored tool update: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	current := MonitoredTool{ID: toolID, TenantID: tenantID}
+	err = tx.QueryRowContext(ctx, `SELECT domain, name, category, added_by, added_at
+		FROM demo.monitored_tools WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tenantID, toolID).
+		Scan(&current.Domain, &current.Name, &current.Category, &current.AddedBy, &current.AddedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return MonitoredTool{}, false, nil
+	}
+	if err != nil {
+		return MonitoredTool{}, false, fmt.Errorf("load monitored tool for update: %w", err)
+	}
+	updated, err := applyMonitoredToolUpdate(current, update)
+	if err != nil {
+		return MonitoredTool{}, false, err
+	}
+	if isBuiltinToolDomain(updated.Domain) {
+		return MonitoredTool{}, false, fmt.Errorf("%w: %s", errToolDomainExists, updated.Domain)
+	}
+	err = tx.QueryRowContext(ctx, `UPDATE demo.monitored_tools
+		SET domain = $1, name = $2, category = $3
+		WHERE tenant_id = $4 AND id = $5
+		RETURNING domain, name, category, added_by, added_at`,
+		updated.Domain, updated.Name, updated.Category, tenantID, toolID).
+		Scan(&updated.Domain, &updated.Name, &updated.Category, &updated.AddedBy, &updated.AddedAt)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return MonitoredTool{}, false, fmt.Errorf("%w: %s", errToolDomainExists, updated.Domain)
+		}
+		return MonitoredTool{}, false, fmt.Errorf("update monitored tool: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return MonitoredTool{}, false, fmt.Errorf("commit monitored tool update: %w", err)
+	}
+	return updated, true, nil
+}
+
+func (ts *ToolsStore) updateBuiltin(ctx context.Context, tenantID string, builtin MonitoredTool, update MonitoredToolUpdate) (MonitoredTool, bool, error) {
+	if update.Domain != nil {
+		domain, err := normalizeToolDomain(*update.Domain)
+		if err != nil {
+			return MonitoredTool{}, false, err
+		}
+		if domain != builtin.Domain {
+			return MonitoredTool{}, false, errBuiltinToolImmutable
+		}
+	}
+	if update.Name != nil {
+		name, err := normalizeToolName(*update.Name, builtin.Domain)
+		if err != nil {
+			return MonitoredTool{}, false, err
+		}
+		if name != builtin.Name {
+			return MonitoredTool{}, false, errBuiltinToolImmutable
+		}
+	}
+
+	if ts.db != nil {
+		return ts.updateBuiltinPG(ctx, tenantID, builtin, update.Category)
+	}
+
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	category := ts.overrides[tenantID][builtin.ID]
+	if update.Category != nil {
+		var err error
+		category, err = normalizeToolCategory(*update.Category)
+		if err != nil {
+			return MonitoredTool{}, false, err
+		}
+		if category == builtin.Category {
+			delete(ts.overrides[tenantID], builtin.ID)
+			category = ""
+		} else {
+			if ts.overrides[tenantID] == nil {
+				ts.overrides[tenantID] = make(map[string]string)
+			}
+			ts.overrides[tenantID][builtin.ID] = category
+		}
+	}
+	return materializeBuiltinTool(builtin, tenantID, category), true, nil
+}
+
+func (ts *ToolsStore) updateBuiltinPG(ctx context.Context, tenantID string, builtin MonitoredTool, categoryUpdate *string) (MonitoredTool, bool, error) {
+	category := ""
+	if categoryUpdate == nil {
+		err := ts.db.QueryRowContext(ctx, `SELECT category FROM demo.monitored_tool_overrides
+			WHERE tenant_id = $1 AND tool_id = $2`, tenantID, builtin.ID).Scan(&category)
+		if errors.Is(err, sql.ErrNoRows) {
+			return materializeBuiltinTool(builtin, tenantID, ""), true, nil
+		}
+		if err != nil {
+			return MonitoredTool{}, false, fmt.Errorf("load monitored tool override: %w", err)
+		}
+		return materializeBuiltinTool(builtin, tenantID, category), true, nil
+	}
+
+	var err error
+	category, err = normalizeToolCategory(*categoryUpdate)
+	if err != nil {
+		return MonitoredTool{}, false, err
+	}
+	if category == builtin.Category {
+		if _, err := ts.db.ExecContext(ctx, `DELETE FROM demo.monitored_tool_overrides
+			WHERE tenant_id = $1 AND tool_id = $2`, tenantID, builtin.ID); err != nil {
+			return MonitoredTool{}, false, fmt.Errorf("reset monitored tool override: %w", err)
+		}
+		return materializeBuiltinTool(builtin, tenantID, ""), true, nil
+	}
+	if _, err := ts.db.ExecContext(ctx, `INSERT INTO demo.monitored_tool_overrides
+		(tenant_id, tool_id, category, updated_at) VALUES ($1, $2, $3, now())
+		ON CONFLICT (tenant_id, tool_id) DO UPDATE
+		SET category = EXCLUDED.category, updated_at = EXCLUDED.updated_at`, tenantID, builtin.ID, category); err != nil {
+		return MonitoredTool{}, false, fmt.Errorf("upsert monitored tool override: %w", err)
+	}
+	return materializeBuiltinTool(builtin, tenantID, category), true, nil
+}
+
+func applyMonitoredToolUpdate(current MonitoredTool, update MonitoredToolUpdate) (MonitoredTool, error) {
+	candidate := current
+	if update.Domain != nil {
+		candidate.Domain = *update.Domain
+	}
+	if update.Name != nil {
+		candidate.Name = *update.Name
+	}
+	if update.Category != nil {
+		candidate.Category = *update.Category
+	}
+	normalized, err := normalizeMonitoredTool(candidate)
+	if err != nil {
+		return MonitoredTool{}, err
+	}
+	normalized.ID = current.ID
+	normalized.TenantID = current.TenantID
+	normalized.AddedAt = current.AddedAt
+	normalized.IsBuiltin = false
+	return normalized, nil
+}
+
 func (ts *ToolsStore) Remove(ctx context.Context, tenantID, toolID string) (bool, error) {
 	var err error
 	tenantID, err = normalizeToolTenant(tenantID)
@@ -1448,43 +1692,30 @@ func (ts *ToolsStore) Remove(ctx context.Context, tenantID, toolID string) (bool
 }
 
 func (ts *ToolsStore) UpdateCategory(ctx context.Context, tenantID, toolID, category string) (bool, error) {
-	var err error
-	tenantID, err = normalizeToolTenant(tenantID)
-	if err != nil {
-		return false, err
+	_, updated, err := ts.Update(ctx, tenantID, toolID, MonitoredToolUpdate{Category: &category})
+	return updated, err
+}
+
+func cloneToolOverrides(source map[string]string) map[string]string {
+	cloned := make(map[string]string, len(source))
+	for toolID, category := range source {
+		cloned[toolID] = category
 	}
-	toolID, err = normalizeToolID(toolID)
-	if err != nil {
-		return false, err
+	return cloned
+}
+
+func materializeBuiltinTool(builtin MonitoredTool, tenantID, override string) MonitoredTool {
+	tool := builtin
+	tool.TenantID = tenantID
+	tool.DefaultCategory = builtin.Category
+	// A stored row represents explicit tenant intent even if a later catalog
+	// default happens to match it. Keep it visible so another default change
+	// cannot silently reactivate a previously hidden classification.
+	tool.IsOverridden = override != ""
+	if tool.IsOverridden {
+		tool.Category = override
 	}
-	category, err = normalizeToolCategory(category)
-	if err != nil {
-		return false, err
-	}
-	if isBuiltinToolID(toolID) {
-		return false, nil
-	}
-	if ts.db != nil {
-		result, err := ts.db.ExecContext(ctx, `UPDATE demo.monitored_tools SET category = $1
-			WHERE tenant_id = $2 AND id = $3`, category, tenantID, toolID)
-		if err != nil {
-			return false, fmt.Errorf("update monitored tool category: %w", err)
-		}
-		updated, err := result.RowsAffected()
-		if err != nil {
-			return false, fmt.Errorf("update monitored tool category result: %w", err)
-		}
-		return updated == 1, nil
-	}
-	ts.mu.Lock()
-	defer ts.mu.Unlock()
-	for i, tool := range ts.tools[tenantID] {
-		if tool.ID == toolID {
-			ts.tools[tenantID][i].Category = category
-			return true, nil
-		}
-	}
-	return false, nil
+	return tool
 }
 
 func normalizeMonitoredTool(tool MonitoredTool) (MonitoredTool, error) {
@@ -1492,17 +1723,9 @@ func normalizeMonitoredTool(tool MonitoredTool) (MonitoredTool, error) {
 	if err != nil {
 		return MonitoredTool{}, err
 	}
-	name := strings.Join(strings.Fields(tool.Name), " ")
-	if name == "" {
-		name = domain
-	}
-	if len([]rune(name)) > 128 {
-		return MonitoredTool{}, fmt.Errorf("%w: name is too long", errInvalidMonitoredTool)
-	}
-	for _, r := range name {
-		if unicode.IsControl(r) {
-			return MonitoredTool{}, fmt.Errorf("%w: name contains control characters", errInvalidMonitoredTool)
-		}
+	name, err := normalizeToolName(tool.Name, domain)
+	if err != nil {
+		return MonitoredTool{}, err
 	}
 	category, err := normalizeToolCategory(tool.Category)
 	if err != nil {
@@ -1518,6 +1741,22 @@ func normalizeMonitoredTool(tool MonitoredTool) (MonitoredTool, error) {
 		}
 	}
 	return MonitoredTool{Domain: domain, Name: name, Category: category, AddedBy: addedBy}, nil
+}
+
+func normalizeToolName(raw, fallback string) (string, error) {
+	name := strings.Join(strings.Fields(raw), " ")
+	if name == "" {
+		name = fallback
+	}
+	if len([]rune(name)) > 128 {
+		return "", fmt.Errorf("%w: name is too long", errInvalidMonitoredTool)
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return "", fmt.Errorf("%w: name contains control characters", errInvalidMonitoredTool)
+		}
+	}
+	return name, nil
 }
 
 func normalizeToolDomain(raw string) (string, error) {
@@ -1583,12 +1822,17 @@ func normalizeToolID(raw string) (string, error) {
 }
 
 func isBuiltinToolID(toolID string) bool {
+	_, ok := builtinToolByID(toolID)
+	return ok
+}
+
+func builtinToolByID(toolID string) (MonitoredTool, bool) {
 	for _, tool := range builtinTools {
 		if tool.ID == toolID {
-			return true
+			return tool, true
 		}
 	}
-	return false
+	return MonitoredTool{}, false
 }
 
 func isBuiltinToolDomain(domain string) bool {
@@ -1603,7 +1847,7 @@ func isBuiltinToolDomain(domain string) bool {
 // handleAdminTools manages the list of monitored AI tools.
 // GET    /api/admin/tools?tenant_id=...
 // POST   /api/admin/tools  {"domain":"...", "name":"...", "category":"..."}
-// PUT    /api/admin/tools  {"id":"...", "category":"..."}
+// PUT    /api/admin/tools  {"id":"...", "domain":"...", "name":"...", "category":"..."}
 // DELETE /api/admin/tools?tenant_id=...&id=...
 func (s *demoServer) handleAdminTools(w http.ResponseWriter, r *http.Request) {
 	tenantID := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
@@ -1635,7 +1879,7 @@ func (s *demoServer) handleAdminTools(w http.ResponseWriter, r *http.Request) {
 			Name     string `json:"name"`
 			Category string `json:"category"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if err := decodeRequestJSON(r, &req); err != nil {
 			writeJSON(w, 400, map[string]string{"error": "bad json"})
 			return
 		}
@@ -1666,20 +1910,28 @@ func (s *demoServer) handleAdminTools(w http.ResponseWriter, r *http.Request) {
 
 	case http.MethodPut:
 		var req struct {
-			ID       string `json:"id"`
-			Category string `json:"category"`
+			ID       string  `json:"id"`
+			Domain   *string `json:"domain"`
+			Name     *string `json:"name"`
+			Category *string `json:"category"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if err := decodeRequestJSON(r, &req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad json"})
 			return
 		}
-		if isBuiltinToolID(strings.TrimSpace(req.ID)) {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "built-in tools are immutable"})
-			return
-		}
-		updated, err := s.rt.toolsStore.UpdateCategory(r.Context(), tenantID, req.ID, req.Category)
+		tool, updated, err := s.rt.toolsStore.Update(r.Context(), tenantID, req.ID, MonitoredToolUpdate{
+			Domain: req.Domain, Name: req.Name, Category: req.Category,
+		})
 		if errors.Is(err, errInvalidMonitoredTool) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if errors.Is(err, errToolDomainExists) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "domain is already monitored"})
+			return
+		}
+		if errors.Is(err, errBuiltinToolImmutable) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 			return
 		}
 		if err != nil {
@@ -1691,7 +1943,7 @@ func (s *demoServer) handleAdminTools(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "tool not found"})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": strings.TrimSpace(req.ID)})
+		writeJSON(w, http.StatusOK, tool)
 
 	case http.MethodDelete:
 		toolID := strings.TrimSpace(r.URL.Query().Get("id"))
