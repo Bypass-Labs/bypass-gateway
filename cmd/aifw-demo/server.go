@@ -350,11 +350,13 @@ func withCORS(next http.Handler) http.Handler {
 			_, explicitlyAllowed := configured[canonical]
 			// Browser extensions have per-install, unpredictable IDs, so they can
 			// never be pre-listed. Allow any well-formed chrome-extension origin to
-			// reach ONLY the client API — those paths are authenticated by the
-			// per-org app_id secret / device token, not by origin, and an extension
-			// service worker is not a cookie-bearing, CSRF-able web page.
+			// reach ONLY the client + sensor APIs (enroll/refresh/usage under
+			// /api/client/, and bundle/events under /v1/sensor/) — those paths are
+			// authenticated by the per-org app_id secret / device token, not by
+			// origin, and an extension service worker is not a cookie-bearing,
+			// CSRF-able web page.
 			extensionClientCall := strings.HasPrefix(canonical, "chrome-extension://") &&
-				strings.HasPrefix(r.URL.Path, "/api/client/")
+				(strings.HasPrefix(r.URL.Path, "/api/client/") || strings.HasPrefix(r.URL.Path, "/v1/sensor/"))
 			if canonical == "" || (!sameRequestOrigin(canonical, r) && !explicitlyAllowed && !extensionClientCall) {
 				if r.Method == http.MethodOptions {
 					writeJSON(w, http.StatusForbidden, map[string]string{"error": "origin not allowed"})
