@@ -101,6 +101,12 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 400, map[string]string{"error": "tenant_slug is required"})
 		return
 	}
+	// Defense in depth: sanitizeSlug can never emit a leading underscore, but
+	// never let a provisioned org collide with the reserved unassigned tenant.
+	if slug == unassignedTenant {
+		writeJSON(w, 400, map[string]string{"error": "tenant_slug is reserved"})
+		return
+	}
 	req.AdminEmail = normalizeIdentityEmail(req.AdminEmail)
 	if req.AdminEmail == "" {
 		writeJSON(w, 400, map[string]string{"error": "admin_email is required"})
