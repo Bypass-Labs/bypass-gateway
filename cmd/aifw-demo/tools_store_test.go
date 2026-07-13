@@ -8,6 +8,8 @@ import (
 	"testing"
 )
 
+func toolStringPtr(value string) *string { return &value }
+
 func TestToolsStoreMemoryNormalizesAndIsolatesTenants(t *testing.T) {
 	store := NewToolsStore()
 	ctx := context.Background()
@@ -36,6 +38,9 @@ func TestToolsStoreMemoryNormalizesAndIsolatesTenants(t *testing.T) {
 	if tenantA[len(tenantA)-1].ID != added.ID {
 		t.Fatalf("tenant-a custom tool missing: %+v", tenantA)
 	}
+	if builtin := tenantA[0]; builtin.DefaultCategory != builtinTools[0].Category || builtin.IsOverridden {
+		t.Fatalf("default built-in metadata = %+v", builtin)
+	}
 	for _, tool := range tenantB {
 		if tool.TenantID != "tenant-b" || tool.ID == added.ID {
 			t.Fatalf("tenant data leaked into tenant-b: %+v", tool)
@@ -51,19 +56,41 @@ func TestToolsStoreMemoryNormalizesAndIsolatesTenants(t *testing.T) {
 	if _, err := store.Add(ctx, "tenant-b", MonitoredTool{Domain: "example.com", Name: "Tenant B"}); err != nil {
 		t.Fatalf("same domain in another tenant: %v", err)
 	}
+	conflict, err := store.Add(ctx, "tenant-a", MonitoredTool{Domain: "occupied.example", Name: "Occupied"})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	if updated, err := store.UpdateCategory(ctx, "tenant-b", added.ID, "blocked"); err != nil || updated {
+	if _, updated, err := store.Update(ctx, "tenant-b", added.ID, MonitoredToolUpdate{Name: toolStringPtr("Wrong tenant")}); err != nil || updated {
 		t.Fatalf("cross-tenant update = %v, err=%v", updated, err)
 	}
+	updatedTool, updated, err := store.Update(ctx, "tenant-a", added.ID, MonitoredToolUpdate{
+		Domain: toolStringPtr(" UPDATED.Example. "),
+		Name:   toolStringPtr(" Updated   Assistant "),
+	})
+	if err != nil || !updated {
+		t.Fatalf("own-tenant update = %+v, updated=%v, err=%v", updatedTool, updated, err)
+	}
+	if updatedTool.Domain != "updated.example" || updatedTool.Name != "Updated Assistant" ||
+		updatedTool.Category != "sanctioned" || updatedTool.ID != added.ID || updatedTool.AddedBy != added.AddedBy ||
+		!updatedTool.AddedAt.Equal(added.AddedAt) || updatedTool.TenantID != "tenant-a" {
+		t.Fatalf("full custom update = %+v", updatedTool)
+	}
 	if updated, err := store.UpdateCategory(ctx, "tenant-a", added.ID, " BLOCKED "); err != nil || !updated {
-		t.Fatalf("own-tenant update = %v, err=%v", updated, err)
+		t.Fatalf("compatible category update = %v, err=%v", updated, err)
+	}
+	if _, updated, err := store.Update(ctx, "tenant-a", added.ID, MonitoredToolUpdate{Domain: toolStringPtr("OCCUPIED.EXAMPLE")}); !errors.Is(err, errToolDomainExists) || updated {
+		t.Fatalf("duplicate-domain update = %v, err=%v", updated, err)
+	}
+	if _, updated, err := store.Update(ctx, "tenant-a", added.ID, MonitoredToolUpdate{Domain: toolStringPtr("chatgpt.com")}); !errors.Is(err, errToolDomainExists) || updated {
+		t.Fatalf("built-in-domain update = %v, err=%v", updated, err)
 	}
 	tenantA, err = store.List(ctx, "tenant-a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := tenantA[len(tenantA)-1].Category; got != "blocked" {
-		t.Fatalf("updated category = %q", got)
+	if got := tenantA[len(tenantA)-2]; got.ID != added.ID || got.Domain != "updated.example" || got.Category != "blocked" {
+		t.Fatalf("updated custom tool = %+v", got)
 	}
 	if removed, err := store.Remove(ctx, "tenant-b", added.ID); err != nil || removed {
 		t.Fatalf("cross-tenant remove = %v, err=%v", removed, err)
@@ -74,14 +101,68 @@ func TestToolsStoreMemoryNormalizesAndIsolatesTenants(t *testing.T) {
 	if removed, err := store.Remove(ctx, "tenant-a", builtinTools[0].ID); err != nil || removed {
 		t.Fatalf("built-in remove = %v, err=%v", removed, err)
 	}
-	if updated, err := store.UpdateCategory(ctx, "tenant-a", builtinTools[0].ID, "blocked"); err != nil || updated {
-		t.Fatalf("built-in update = %v, err=%v", updated, err)
+	if removed, err := store.Remove(ctx, "tenant-a", conflict.ID); err != nil || !removed {
+		t.Fatalf("cleanup conflict tool = %v, err=%v", removed, err)
+	}
+}
+
+func TestToolsStoreMemoryBuiltinCategoryOverridesAreTenantScopedAndResettable(t *testing.T) {
+	store := NewToolsStore()
+	ctx := context.Background()
+	builtin := builtinTools[0]
+
+	updated, ok, err := store.Update(ctx, "tenant-a", builtin.ID, MonitoredToolUpdate{Category: toolStringPtr(" BLOCKED ")})
+	if err != nil || !ok {
+		t.Fatalf("override built-in = %+v, updated=%v, err=%v", updated, ok, err)
+	}
+	if updated.ID != builtin.ID || updated.Name != builtin.Name || updated.Domain != builtin.Domain ||
+		updated.Category != "blocked" || updated.DefaultCategory != builtin.Category || !updated.IsBuiltin || !updated.IsOverridden ||
+		updated.TenantID != "tenant-a" {
+		t.Fatalf("overridden built-in = %+v", updated)
+	}
+	tenantA, err := store.List(ctx, "tenant-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenantB, err := store.List(ctx, "tenant-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tenantA[0].Category != "blocked" || !tenantA[0].IsOverridden {
+		t.Fatalf("tenant-a override missing: %+v", tenantA[0])
+	}
+	if tenantB[0].Category != builtin.Category || tenantB[0].IsOverridden {
+		t.Fatalf("override leaked into tenant-b: %+v", tenantB[0])
+	}
+	matchingDefault := materializeBuiltinTool(builtin, "tenant-a", builtin.Category)
+	if !matchingDefault.IsOverridden || matchingDefault.Category != builtin.Category {
+		t.Fatalf("explicit override matching a later catalog default was hidden: %+v", matchingDefault)
+	}
+
+	for _, update := range []MonitoredToolUpdate{
+		{Domain: toolStringPtr("other.example")},
+		{Name: toolStringPtr("Renamed ChatGPT")},
+	} {
+		if _, ok, err := store.Update(ctx, "tenant-a", builtin.ID, update); !errors.Is(err, errBuiltinToolImmutable) || ok {
+			t.Fatalf("canonical built-in edit = %v, err=%v", ok, err)
+		}
+	}
+	reset, ok, err := store.Update(ctx, "tenant-a", builtin.ID, MonitoredToolUpdate{Category: toolStringPtr(builtin.Category)})
+	if err != nil || !ok || reset.Category != builtin.Category || reset.IsOverridden {
+		t.Fatalf("reset built-in = %+v, updated=%v, err=%v", reset, ok, err)
+	}
+	if _, exists := store.overrides["tenant-a"][builtin.ID]; exists {
+		t.Fatal("default category retained a redundant in-memory override")
 	}
 }
 
 func TestToolsStoreRejectsInvalidValues(t *testing.T) {
 	store := NewToolsStore()
 	ctx := context.Background()
+	added, err := store.Add(ctx, "tenant-a", MonitoredTool{Domain: "editable.example", Name: "Editable"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	invalidDomains := []string{
 		"", "localhost", "https://example.com", "example.com/path", "example.com:443",
 		"127.0.0.1", "*.example.com", "bad_domain.com", "foo..example.com", "-bad.example.com",
@@ -104,6 +185,21 @@ func TestToolsStoreRejectsInvalidValues(t *testing.T) {
 	}
 	if removed, err := store.Remove(ctx, "tenant-a", "bad\nid"); !errors.Is(err, errInvalidMonitoredTool) || removed {
 		t.Fatalf("invalid id remove = %v, err=%v", removed, err)
+	}
+	for _, tc := range []struct {
+		name   string
+		update MonitoredToolUpdate
+	}{
+		{name: "empty", update: MonitoredToolUpdate{}},
+		{name: "invalid domain", update: MonitoredToolUpdate{Domain: toolStringPtr("https://invalid.example/path")}},
+		{name: "invalid category", update: MonitoredToolUpdate{Category: toolStringPtr("trusted")}},
+		{name: "long name", update: MonitoredToolUpdate{Name: toolStringPtr(strings.Repeat("x", 129))}},
+	} {
+		t.Run("update_"+tc.name, func(t *testing.T) {
+			if _, updated, err := store.Update(ctx, "tenant-a", added.ID, tc.update); !errors.Is(err, errInvalidMonitoredTool) || updated {
+				t.Fatalf("update = %v, err=%v", updated, err)
+			}
+		})
 	}
 }
 
