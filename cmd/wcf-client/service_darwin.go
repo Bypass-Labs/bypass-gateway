@@ -69,6 +69,9 @@ var clientPlistTmpl = template.Must(template.New("plist").Funcs(template.FuncMap
 
 // InstallService registers the WCF Client as a macOS LaunchAgent.
 func InstallService(cfg *Config) error {
+	if err := persistServiceConfig(cfg); err != nil {
+		return err
+	}
 	exePath, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("get executable path: %w", err)

@@ -1,0 +1,618 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+func assertEnforcerStopped(t *testing.T, enforcer *PolicyEnforcer) {
+	t.Helper()
+	select {
+	case <-enforcer.stopCh:
+	default:
+		t.Fatal("previous policy enforcer was not stopped")
+	}
+}
+
+func assertEnforcerRunning(t *testing.T, enforcer *PolicyEnforcer) {
+	t.Helper()
+	select {
+	case <-enforcer.stopCh:
+		t.Fatal("policy enforcer was stopped")
+	default:
+	}
+}
+
+func forceConfigTempWriteFailure(t *testing.T, cfg *Config) ConfigSnapshot {
+	t.Helper()
+	if err := cfg.Save(); err != nil {
+		t.Fatalf("persist initial config: %v", err)
+	}
+	if err := os.Mkdir(cfg.path+".tmp", 0o700); err != nil {
+		t.Fatalf("block config temp file: %v", err)
+	}
+	data, err := os.ReadFile(cfg.path)
+	if err != nil {
+		t.Fatalf("read initial config: %v", err)
+	}
+	var persisted ConfigSnapshot
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		t.Fatalf("decode initial config: %v", err)
+	}
+	return persisted
+}
+
+func readPersistedConfig(t *testing.T, path string) ConfigSnapshot {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read persisted config: %v", err)
+	}
+	var persisted ConfigSnapshot
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		t.Fatalf("decode persisted config: %v", err)
+	}
+	return persisted
+}
+
+func TestProxyReplaceEnforcerStopsPreviousTenant(t *testing.T) {
+	cfg := &Config{}
+	proxy := NewProxy(cfg, nil)
+	oldEnforcer := NewPolicyEnforcer(cfg)
+	newEnforcer := NewPolicyEnforcer(cfg)
+	proxy.SetEnforcer(oldEnforcer)
+
+	proxy.ReplaceEnforcer(newEnforcer)
+
+	if got := proxy.Enforcer(); got != newEnforcer {
+		t.Fatalf("active enforcer = %p, want %p", got, newEnforcer)
+	}
+	assertEnforcerStopped(t, oldEnforcer)
+	proxy.ClearEnforcer()
+	assertEnforcerStopped(t, newEnforcer)
+}
+
+func TestDashboardLogoutClearsOrganizationStateAndEnforcer(t *testing.T) {
+	cfg := &Config{
+		Mode: "org", TenantURL: "https://old.example", AppID: "old-app",
+		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
+		path: filepath.Join(t.TempDir(), "config.json"),
+	}
+	proxy := NewProxy(cfg, nil)
+	oldEnforcer := NewPolicyEnforcer(cfg)
+	proxy.SetEnforcer(oldEnforcer)
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/logout", nil)
+	rec := httptest.NewRecorder()
+	dashboard.handleLogout(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("logout status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	if proxy.Enforcer() != nil {
+		t.Fatal("logout retained the organization enforcer")
+	}
+	assertEnforcerStopped(t, oldEnforcer)
+	snap := cfg.Snapshot()
+	if snap.Mode != "" || snap.TenantURL != "" || snap.AppID != "" || snap.AuthToken != "" || snap.RefreshToken != "" || snap.Email != "" {
+		t.Fatalf("logout retained organization session state: %+v", snap)
+	}
+}
+
+func TestDashboardLogoutSaveFailureRestoresStateAndEnforcer(t *testing.T) {
+	cfg := &Config{
+		Mode: "org", TenantURL: "https://old.example", AppID: "old-app",
+		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
+		path: filepath.Join(t.TempDir(), "config.json"),
+	}
+	persistedBefore := forceConfigTempWriteFailure(t, cfg)
+	memoryBefore := cfg.Snapshot()
+	proxy := NewProxy(cfg, nil)
+	oldEnforcer := NewPolicyEnforcer(cfg)
+	proxy.SetEnforcer(oldEnforcer)
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+
+	rec := httptest.NewRecorder()
+	dashboard.handleLogout(rec, httptest.NewRequest(http.MethodPost, "/api/logout", nil))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("logout status = %d, want %d body=%s", rec.Code, http.StatusInternalServerError, rec.Body.String())
+	}
+	if got := cfg.Snapshot(); got != memoryBefore {
+		t.Fatalf("failed logout changed in-memory config: got %+v want %+v", got, memoryBefore)
+	}
+	if got := readPersistedConfig(t, cfg.path); got != persistedBefore {
+		t.Fatalf("failed logout changed persisted config: got %+v want %+v", got, persistedBefore)
+	}
+	if got := proxy.Enforcer(); got != oldEnforcer {
+		t.Fatalf("failed logout changed active enforcer: got %p want %p", got, oldEnforcer)
+	}
+	assertEnforcerRunning(t, oldEnforcer)
+}
+
+func TestDashboardModeSwitchClearsPriorOrganizationIdentity(t *testing.T) {
+	cfg := &Config{
+		Mode: "org", TenantURL: "https://old.example", AppID: "old-app",
+		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
+		path: filepath.Join(t.TempDir(), "config.json"),
+	}
+	proxy := NewProxy(cfg, nil)
+	oldEnforcer := NewPolicyEnforcer(cfg)
+	proxy.SetEnforcer(oldEnforcer)
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/mode", strings.NewReader(`{"mode":"selfserve"}`))
+	rec := httptest.NewRecorder()
+	dashboard.handleMode(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("mode status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	assertEnforcerStopped(t, oldEnforcer)
+	snap := cfg.Snapshot()
+	if snap.Mode != "selfserve" || snap.TenantURL != "" || snap.AppID != "" || snap.AuthToken != "" || snap.RefreshToken != "" || snap.Email != "" {
+		t.Fatalf("mode switch retained organization identity: %+v", snap)
+	}
+}
+
+func TestDashboardModeSwitchSaveFailureRestoresStateAndEnforcer(t *testing.T) {
+	cfg := &Config{
+		Mode: "org", TenantURL: "https://old.example", AppID: "old-app",
+		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
+		path: filepath.Join(t.TempDir(), "config.json"),
+	}
+	persistedBefore := forceConfigTempWriteFailure(t, cfg)
+	memoryBefore := cfg.Snapshot()
+	proxy := NewProxy(cfg, nil)
+	oldEnforcer := NewPolicyEnforcer(cfg)
+	proxy.SetEnforcer(oldEnforcer)
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/mode", strings.NewReader(`{"mode":"selfserve"}`))
+	rec := httptest.NewRecorder()
+	dashboard.handleMode(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("mode status = %d, want %d body=%s", rec.Code, http.StatusInternalServerError, rec.Body.String())
+	}
+	if got := cfg.Snapshot(); got != memoryBefore {
+		t.Fatalf("failed mode switch changed in-memory config: got %+v want %+v", got, memoryBefore)
+	}
+	if got := readPersistedConfig(t, cfg.path); got != persistedBefore {
+		t.Fatalf("failed mode switch changed persisted config: got %+v want %+v", got, persistedBefore)
+	}
+	if got := proxy.Enforcer(); got != oldEnforcer {
+		t.Fatalf("failed mode switch changed active enforcer: got %p want %p", got, oldEnforcer)
+	}
+	assertEnforcerRunning(t, oldEnforcer)
+}
+
+func TestDashboardReenrollmentReplacesPriorTenantEnforcer(t *testing.T) {
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/client/enroll":
+			_ = json.NewEncoder(w).Encode(enrollResponse{
+				OK: true, AuthToken: "new-token", RefreshToken: "new-refresh", Email: "new@example.com",
+			})
+		case "/api/client/policies":
+			if got := r.Header.Get("Authorization"); got != "Bearer new-token" {
+				t.Errorf("policy authorization = %q", got)
+			}
+			_, _ = w.Write([]byte(`{"policies":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer gateway.Close()
+
+	cfg := &Config{
+		Mode: "org", TenantURL: "https://old.example", AppID: "old-app", DeviceID: "device-123",
+		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
+		path: filepath.Join(t.TempDir(), "config.json"),
+	}
+	proxy := NewProxy(cfg, nil)
+	oldEnforcer := NewPolicyEnforcer(cfg)
+	oldEnforcer.mu.Lock()
+	oldEnforcer.roles = []ClientRole{{Name: "old-tenant-policy", Mode: "block", ModelsAllow: []string{"old-model"}}}
+	oldEnforcer.synced = true
+	oldEnforcer.mu.Unlock()
+	proxy.SetEnforcer(oldEnforcer)
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+
+	body := fmt.Sprintf(`{"tenant_url":%q,"app_id":"new-app"}`, gateway.URL)
+	req := httptest.NewRequest(http.MethodPost, "/api/enroll", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	dashboard.handleEnroll(rec, req)
+	defer proxy.ClearEnforcer()
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enrollment status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	assertEnforcerStopped(t, oldEnforcer)
+	if proxy.Enforcer() == nil || proxy.Enforcer() == oldEnforcer {
+		t.Fatal("re-enrollment did not publish a new policy enforcer")
+	}
+	snap := cfg.Snapshot()
+	if snap.TenantURL != gateway.URL || snap.AppID != "new-app" || snap.AuthToken != "new-token" || snap.Email != "new@example.com" {
+		t.Fatalf("new enrollment was not committed coherently: %+v", snap)
+	}
+	if policies := proxy.Enforcer().Policies(); len(policies) != 0 {
+		t.Fatalf("new tenant inherited old policies: %+v", policies)
+	}
+}
+
+func TestDashboardEnrollmentSaveFailureRestoresPriorTenantFailClosed(t *testing.T) {
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/client/enroll":
+			_ = json.NewEncoder(w).Encode(enrollResponse{
+				OK: true, AuthToken: "new-token", RefreshToken: "new-refresh", Email: "new@example.com",
+			})
+		case "/api/client/policies":
+			http.Error(w, "policy service unavailable", http.StatusServiceUnavailable)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer gateway.Close()
+
+	configTarget := filepath.Join(t.TempDir(), "config.json")
+	if err := os.Mkdir(configTarget, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{
+		Mode: "org", TenantURL: gateway.URL, AppID: "old-app", DeviceID: "device-123",
+		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
+		path: configTarget,
+	}
+	proxy := NewProxy(cfg, nil)
+	oldEnforcer := NewPolicyEnforcer(cfg)
+	oldEnforcer.mu.Lock()
+	oldEnforcer.roles = []ClientRole{{Name: "old-policy", Mode: "block", ModelsAllow: []string{"old-model"}}}
+	oldEnforcer.synced = true
+	oldEnforcer.mu.Unlock()
+	proxy.SetEnforcer(oldEnforcer)
+	t.Cleanup(proxy.ClearEnforcer)
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+
+	body := fmt.Sprintf(`{"tenant_url":%q,"app_id":"new-app"}`, gateway.URL)
+	recorder := httptest.NewRecorder()
+	dashboard.handleEnroll(recorder, httptest.NewRequest(http.MethodPost, "/api/enroll", strings.NewReader(body)))
+
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("enrollment status = %d body=%s", recorder.Code, recorder.Body.String())
+	}
+	assertEnforcerStopped(t, oldEnforcer)
+	snap := cfg.Snapshot()
+	if snap.TenantURL != gateway.URL || snap.AppID != "old-app" || snap.AuthToken != "old-token" || snap.RefreshToken != "old-refresh" || snap.Email != "old@example.com" {
+		t.Fatalf("failed enrollment did not restore prior configuration: %+v", snap)
+	}
+	recovery := proxy.Enforcer()
+	if recovery == nil {
+		t.Fatal("failed enrollment left the organization proxy without an enforcer")
+	}
+	if verdict := recovery.EvaluateProvider("api.openai.com", "OpenAI", "gpt-4", "/v1/chat/completions"); verdict == nil || !verdict.Blocked || verdict.Type != "policy_unavailable" {
+		t.Fatalf("recovery enforcer did not fail closed: %+v", verdict)
+	}
+}
+
+func TestValidClientMode(t *testing.T) {
+	for _, mode := range []string{"selfserve", "org", "guest"} {
+		if !validClientMode(mode) {
+			t.Errorf("valid mode %q rejected", mode)
+		}
+	}
+	for _, mode := range []string{"", "admin", "monitor", "ORG"} {
+		if validClientMode(mode) {
+			t.Errorf("invalid mode %q accepted", mode)
+		}
+	}
+}
+
+func TestApplyClientModeClearsPriorOrganizationIdentity(t *testing.T) {
+	cfg := &Config{
+		Mode: "org", TenantURL: "https://old.example", AppID: "old-app",
+		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
+	}
+	if err := applyClientMode(cfg, "guest"); err != nil {
+		t.Fatal(err)
+	}
+	snap := cfg.Snapshot()
+	if snap.Mode != "guest" || snap.TenantURL != "" || snap.AppID != "" || snap.AuthToken != "" || snap.RefreshToken != "" || snap.Email != "" {
+		t.Fatalf("CLI mode switch retained organization identity: %+v", snap)
+	}
+	if err := applyClientMode(cfg, "admin"); err == nil {
+		t.Fatal("invalid CLI mode was accepted")
+	}
+}
+
+func TestWindowsServiceInstallMessageExplainsPerUserBoundary(t *testing.T) {
+	err := windowsServiceInstallError()
+	for _, want := range []string{"unavailable", "per-user", "signed-in user's session"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Windows service install error %q does not contain %q", err, want)
+		}
+	}
+}
+
+func TestPersistServiceConfigIncludesCredentials(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "client-config.json")
+	cfg := &Config{
+		Mode: "org", TenantURL: "https://tenant.example", AppID: "app-id",
+		AuthToken: "secret-token", RefreshToken: "secret-refresh", Email: "user@example.com",
+		ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401", path: path,
+	}
+	if err := persistServiceConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persisted ConfigSnapshot
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.AuthToken != "secret-token" || persisted.RefreshToken != "secret-refresh" ||
+		persisted.TenantURL != "https://tenant.example" || persisted.AppID != "app-id" {
+		t.Fatalf("service configuration was incomplete: %+v", persisted)
+	}
+}
+
+func TestPersistServiceConfigFailureStopsInstallPreparation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "client-config.json")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{AuthToken: "must-not-be-lost", path: path}
+	if err := persistServiceConfig(cfg); err == nil || !strings.Contains(err.Error(), "persist service configuration") {
+		t.Fatalf("persistence failure = %v", err)
+	}
+}
+
+func TestUserServiceInstallersPersistBeforeStarting(t *testing.T) {
+	_, testFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot locate test source")
+	}
+	dir := filepath.Dir(testFile)
+	for _, tc := range []struct {
+		file       string
+		startToken string
+	}{
+		{file: "service_linux.go", startToken: `"enable", "--now"`},
+		{file: "service_darwin.go", startToken: `"launchctl", "load"`},
+	} {
+		data, err := os.ReadFile(filepath.Join(dir, tc.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		source := string(data)
+		persistAt := strings.Index(source, "persistServiceConfig(cfg)")
+		startAt := strings.Index(source, tc.startToken)
+		if persistAt < 0 || startAt < 0 || persistAt > startAt {
+			t.Errorf("%s does not persist configuration before service start", tc.file)
+		}
+	}
+}
+
+func TestCleanupClientInstallationAttemptsEveryStage(t *testing.T) {
+	var calls []string
+	err := cleanupClientInstallation(
+		"127.0.0.1:8400",
+		func(addr string) error {
+			calls = append(calls, "proxy:"+addr)
+			return errors.New("proxy failure")
+		},
+		func() error {
+			calls = append(calls, "tls")
+			return errors.New("TLS failure")
+		},
+		func() error {
+			calls = append(calls, "credentials")
+			return errors.New("credential failure")
+		},
+	)
+	if got, want := strings.Join(calls, ","), "proxy:127.0.0.1:8400,tls,credentials"; got != want {
+		t.Fatalf("cleanup calls = %q, want %q", got, want)
+	}
+	if err == nil {
+		t.Fatal("cleanup failures were not returned")
+	}
+	for _, want := range []string{"proxy failure", "TLS failure", "credential failure"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("aggregated cleanup error %q does not contain %q", err, want)
+		}
+	}
+}
+
+func TestRemoveClientCredentialConfigDeletesPersistedTokens(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(configDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath(), []byte(`{"auth_token":"secret","refresh_token":"refresh"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath()+".tmp", []byte(`{"auth_token":"stale-secret"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeClientCredentialConfig(); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{configPath(), configPath() + ".tmp"} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("credential configuration %s still exists after cleanup: %v", path, err)
+		}
+	}
+	if err := removeClientCredentialConfig(); err != nil {
+		t.Fatalf("repeated credential cleanup should be idempotent: %v", err)
+	}
+}
+
+func TestDashboardStatusRequiresSuccessfulPolicySync(t *testing.T) {
+	cfg := &Config{
+		Mode: "org", TenantURL: "https://tenant.example", AppID: "app-id",
+		AuthToken: "token", RefreshToken: "refresh", DeviceID: "device-123",
+	}
+	proxy := NewProxy(cfg, nil)
+	enforcer := NewPolicyEnforcer(cfg)
+	enforcer.recordSyncFailure(errors.New("gateway unavailable"))
+	proxy.SetEnforcer(enforcer)
+	t.Cleanup(proxy.ClearEnforcer)
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+
+	readStatus := func() statusResponse {
+		recorder := httptest.NewRecorder()
+		dashboard.handleStatus(recorder, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("status = %d body=%s", recorder.Code, recorder.Body.String())
+		}
+		var status statusResponse
+		if err := json.NewDecoder(recorder.Body).Decode(&status); err != nil {
+			t.Fatal(err)
+		}
+		return status
+	}
+
+	status := readStatus()
+	if status.GatewayConnected || !status.EnforcementOn || status.PolicySyncReady || status.EnforcementReady {
+		t.Fatalf("failed sync was reported active: %+v", status)
+	}
+	if !strings.Contains(status.PolicySyncError, "gateway unavailable") {
+		t.Fatalf("policy sync error = %q", status.PolicySyncError)
+	}
+
+	enforcer.mu.Lock()
+	enforcer.synced = true
+	enforcer.syncError = ""
+	enforcer.lastSyncedAt = time.Now()
+	enforcer.mu.Unlock()
+	status = readStatus()
+	if !status.GatewayConnected || !status.EnforcementOn || !status.PolicySyncReady || status.EnforcementReady || status.PolicySyncedAt == "" {
+		t.Fatalf("policy sync was not separated from end-to-end protection readiness: %+v", status)
+	}
+
+	enforcer.recordSyncFailure(errors.New("refresh delayed"))
+	status = readStatus()
+	if !status.GatewayConnected || !status.PolicySyncReady || status.EnforcementReady || !strings.Contains(status.PolicySyncError, "refresh delayed") {
+		t.Fatalf("refresh failure did not preserve the last validated policy state: %+v", status)
+	}
+	if !strings.Contains(string(dashboardHTML), "Policy sync required before inspected AI traffic can proceed") {
+		t.Fatal("dashboard does not explain the fail-closed policy synchronization state")
+	}
+	if !strings.Contains(string(dashboardHTML), "Organization protection active (policy refresh delayed)") {
+		t.Fatal("dashboard has no copy for a delayed policy refresh")
+	}
+	if !strings.Contains(string(dashboardHTML), "Policy ready; CA trust required") ||
+		!strings.Contains(string(dashboardHTML), "Policy ready; routing setup required") {
+		t.Fatal("dashboard does not explain incomplete protection readiness")
+	}
+	if !strings.Contains(string(dashboardHTML), "System proxy is active, but CA trust is still required") {
+		t.Fatal("dashboard still conflates routing with CA trust")
+	}
+}
+
+func TestDashboardStatusAndGuideExposePerProcessCATrust(t *testing.T) {
+	ca, err := LoadOrCreateCA(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401"}
+	dashboard := &Dashboard{cfg: cfg, proxy: NewProxy(cfg, ca)}
+	recorder := httptest.NewRecorder()
+	dashboard.handleStatus(recorder, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", recorder.Code, recorder.Body.String())
+	}
+	var status statusResponse
+	if err := json.NewDecoder(recorder.Body).Decode(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status.CACertPath != ca.CertPath() || status.Platform != runtime.GOOS {
+		t.Fatalf("manual setup status is incomplete: %+v", status)
+	}
+
+	html := string(dashboardHTML)
+	for _, required := range []string{
+		"They do not install system-wide CA trust",
+		"NODE_EXTRA_CA_CERTS",
+		"python -m certifi",
+		"SSL_CERT_FILE",
+		"REQUESTS_CA_BUNDLE",
+		"--cacert",
+		"Use the Setup Guide for per-process proxy and CA trust",
+	} {
+		if !strings.Contains(html, required) {
+			t.Errorf("manual setup guide is missing %q", required)
+		}
+	}
+}
+
+func TestProtectionReadyRequiresEveryLayer(t *testing.T) {
+	if !protectionReady(true, true, true, true) {
+		t.Fatal("complete protection state was not ready")
+	}
+	for name, values := range map[string][4]bool{
+		"policy":  {false, true, true, true},
+		"TLS":     {true, false, true, true},
+		"trust":   {true, true, false, true},
+		"routing": {true, true, true, false},
+	} {
+		if protectionReady(values[0], values[1], values[2], values[3]) {
+			t.Errorf("protection reported ready without %s", name)
+		}
+	}
+}
+
+func TestRemoveLocalTLSArtifactsDeletesPrivateMaterial(t *testing.T) {
+	if isCATrusted() {
+		t.Skip("test must not alter a real trusted CA")
+	}
+	t.Setenv("HOME", t.TempDir())
+	caDir := filepath.Join(configDir(), "ca")
+	if err := os.MkdirAll(caDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(caDir, "wfca.key"), []byte("test-key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := removeLocalTLSArtifacts(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(caDir); !os.IsNotExist(err) {
+		t.Fatalf("CA directory still exists after cleanup: %v", err)
+	}
+}
+
+func TestAutomaticProxyEnableFailsClearlyWhenUnsupported(t *testing.T) {
+	if systemProxySupported() {
+		t.Skip("current platform supports automatic proxy configuration")
+	}
+	cfg := &Config{ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401"}
+	dashboard := &Dashboard{cfg: cfg, proxy: NewProxy(cfg, nil)}
+	req := httptest.NewRequest(http.MethodPost, "/api/proxy-env", strings.NewReader(`{"enable":true}`))
+	rec := httptest.NewRecorder()
+
+	dashboard.handleProxyEnv(rec, req)
+
+	if rec.Code != http.StatusNotImplemented {
+		t.Fatalf("unsupported automatic proxy status = %d, want %d body=%s", rec.Code, http.StatusNotImplemented, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "not supported") {
+		t.Fatalf("unsupported automatic proxy response is not actionable: %s", rec.Body.String())
+	}
+}

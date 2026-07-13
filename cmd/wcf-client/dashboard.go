@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -50,7 +51,6 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux.HandleFunc("/api/requests", d.handleRequests)
 	mux.HandleFunc("/api/stats/providers", d.handleProviderStats)
 	mux.HandleFunc("/api/stats/timeline", d.handleTimeline)
-	mux.HandleFunc("/api/connect-gateway", d.handleConnectGateway)
 	mux.HandleFunc("/api/proxy-env", d.handleProxyEnv)
 	mux.HandleFunc("/api/tls-inspect", d.handleTLSInspect)
 	mux.HandleFunc("/api/gateway-url", d.handleGatewayURL)
@@ -181,12 +181,19 @@ type statusResponse struct {
 	ProxyActive      bool          `json:"proxy_active"`
 	GatewayConnected bool          `json:"gateway_connected"`
 	SystemProxySet   bool          `json:"system_proxy_set"`
+	SystemProxyAuto  bool          `json:"system_proxy_auto_supported"`
 	TLSInspect       bool          `json:"tls_inspect"`
 	TLSTrusted       bool          `json:"tls_trusted"`
+	CACertPath       string        `json:"ca_cert_path,omitempty"`
 	UptimeSeconds    int64         `json:"uptime_seconds"`
 	Stats            ProxySnapshot `json:"stats"`
 	Version          string        `json:"version"`
+	Platform         string        `json:"platform"`
 	EnforcementOn    bool          `json:"enforcement_on"`
+	PolicySyncReady  bool          `json:"policy_sync_ready"`
+	EnforcementReady bool          `json:"enforcement_ready"`
+	PolicySyncError  string        `json:"policy_sync_error,omitempty"`
+	PolicySyncedAt   string        `json:"policy_synced_at,omitempty"`
 	ActivePolicies   int           `json:"active_policies"`
 	UpdateAvailable  bool          `json:"update_available"`
 	LatestVersion    string        `json:"latest_version,omitempty"`
@@ -196,6 +203,15 @@ type statusResponse struct {
 
 func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 	snap := d.cfg.Snapshot()
+	enforcer := d.proxy.Enforcer()
+	var policyStatus PolicyEnforcerStatus
+	if enforcer != nil {
+		policyStatus = enforcer.Status()
+	}
+	systemProxySet := isSystemProxySet(snap.ProxyAddr)
+	tlsInspect := d.proxy.TLSEnabled()
+	tlsTrusted := isCATrusted()
+	policySyncReady := enforcer != nil && policyStatus.Ready
 	resp := statusResponse{
 		Mode:             snap.Mode,
 		Enrolled:         snap.Enrolled(),
@@ -206,15 +222,26 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		AppID:            snap.AppID,
 		ProxyAddr:        snap.ProxyAddr,
 		ProxyActive:      true,
-		GatewayConnected: snap.ProxyTarget() != "",
-		SystemProxySet:   isSystemProxySet(snap.ProxyAddr),
-		TLSInspect:       d.proxy.TLSEnabled(),
-		TLSTrusted:       isCATrusted(),
+		GatewayConnected: snap.Mode == "org" && snap.AuthToken != "" && policySyncReady,
+		SystemProxySet:   systemProxySet,
+		SystemProxyAuto:  systemProxySupported(),
+		TLSInspect:       tlsInspect,
+		TLSTrusted:       tlsTrusted,
 		UptimeSeconds:    int64(d.proxy.Uptime().Seconds()),
 		Stats:            d.proxy.stats.Snapshot(),
 		Version:          version,
-		EnforcementOn:    d.proxy.Enforcer() != nil,
-		ActivePolicies:   countActivePolicies(d.proxy.Enforcer()),
+		Platform:         runtime.GOOS,
+		EnforcementOn:    enforcer != nil,
+		PolicySyncReady:  policySyncReady,
+		EnforcementReady: protectionReady(policySyncReady, tlsInspect, tlsTrusted, systemProxySet),
+		PolicySyncError:  policyStatus.SyncError,
+		ActivePolicies:   countActivePolicies(enforcer),
+	}
+	if !policyStatus.LastSyncedAt.IsZero() {
+		resp.PolicySyncedAt = policyStatus.LastSyncedAt.UTC().Format(time.RFC3339)
+	}
+	if d.proxy.ca != nil {
+		resp.CACertPath = d.proxy.ca.CertPath()
 	}
 	if u := d.proxy.Update(); u != nil && u.Available && u.Latest != snap.DismissedVersion {
 		resp.UpdateAvailable = true
@@ -224,6 +251,10 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+}
+
+func protectionReady(policyReady, tlsInspect, tlsTrusted, routingReady bool) bool {
+	return policyReady && tlsInspect && tlsTrusted && routingReady
 }
 
 // handleMode sets the client mode: "selfserve" or "org".
@@ -243,10 +274,15 @@ func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "mode must be 'selfserve', 'org', or 'guest'")
 		return
 	}
-	d.cfg.SetMode(body.Mode)
+	previous := d.cfg.Snapshot()
+	d.cfg.SelectMode(body.Mode)
 	if err := d.cfg.Save(); err != nil {
+		d.cfg.Restore(previous)
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
+	}
+	if body.Mode != "org" {
+		d.proxy.ClearEnforcer()
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
@@ -282,17 +318,26 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 502, err.Error())
 		return
 	}
+	previous := d.cfg.Snapshot()
+	// Publish an unsynchronized enforcer before changing the shared tenant. It
+	// fails closed while the new configuration is persisted and prevents either
+	// the previous tenant's rules or a nil-enforcer window from being used.
+	pendingEnforcer := NewPolicyEnforcer(d.cfg)
+	d.proxy.SetEnforcer(pendingEnforcer)
 	d.cfg.CompleteOrgEnrollment(tenantURL, body.AppID, result.AuthToken, result.RefreshToken, result.Email)
 	if err := d.cfg.Save(); err != nil {
+		d.cfg.Restore(previous)
+		if previous.Mode == "org" && previous.Enrolled() {
+			recoveryEnforcer := NewPolicyEnforcer(d.cfg)
+			d.proxy.SetEnforcer(recoveryEnforcer)
+			goSafe("policy_recovery", recoveryEnforcer.Start)
+		} else {
+			d.proxy.ClearEnforcer()
+		}
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
 	}
-	// Start policy enforcer if not already running.
-	if d.proxy.Enforcer() == nil {
-		enforcer := NewPolicyEnforcer(d.cfg)
-		d.proxy.SetEnforcer(enforcer)
-		enforcer.Start()
-	}
+	pendingEnforcer.Start()
 	snap := d.cfg.Snapshot()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
@@ -340,11 +385,14 @@ func (d *Dashboard) handleLogout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	previous := d.cfg.Snapshot()
 	d.cfg.ClearSession()
 	if err := d.cfg.Save(); err != nil {
+		d.cfg.Restore(previous)
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
 	}
+	d.proxy.ClearEnforcer()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
@@ -388,11 +436,26 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Enable {
+		if !systemProxySupported() {
+			writeErr(w, http.StatusNotImplemented, "automatic system proxy configuration is not supported on this platform; use the Setup Guide")
+			return
+		}
 		var caCertPath string
+		installedTrust := false
 		if d.proxy.TLSEnabled() {
 			caCertPath = d.proxy.ca.CertPath()
+			if !isCATrusted() {
+				if err := installCATrust(caCertPath); err != nil {
+					writeErr(w, 500, "failed to install CA trust: "+err.Error())
+					return
+				}
+				installedTrust = true
+			}
 		}
 		if err := setSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath); err != nil {
+			if installedTrust {
+				_ = removeCATrust()
+			}
 			writeErr(w, 500, "failed to set proxy: "+err.Error())
 			return
 		}
@@ -440,6 +503,10 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 	}
 	switch body.Action {
 	case "install":
+		if !systemProxySupported() {
+			writeErr(w, http.StatusNotImplemented, "automatic CA trust installation requires an interactive supported user session; use the Setup Guide")
+			return
+		}
 		if !d.proxy.TLSEnabled() {
 			writeErr(w, 400, "TLS inspection CA not available")
 			return
@@ -459,37 +526,6 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"ok": true, "trusted": isCATrusted()})
-}
-
-// handleConnectGateway allows self-serve users to connect to a gateway.
-func (d *Dashboard) handleConnectGateway(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	var body struct {
-		TenantURL string `json:"tenant_url"`
-	}
-	if err := decodeDashboardJSON(r, &body); err != nil {
-		writeErr(w, 400, "bad json")
-		return
-	}
-	if body.TenantURL == "" {
-		writeErr(w, 400, "tenant_url is required")
-		return
-	}
-	tenantURL, err := normalizeRemoteGatewayURL(body.TenantURL)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	d.cfg.SetTenantURL(tenantURL)
-	if err := d.cfg.Save(); err != nil {
-		writeErr(w, 500, "failed to save config: "+err.Error())
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
 // handleFirebaseConfig serves Firebase config for inline auth.
@@ -618,7 +654,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 <div class="card">
   <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>
   <h1>You're signed in</h1>
-  <div class="sub">WebCook Firewall is ready to protect your AI traffic.</div>
+  <div class="sub">Sign-in is complete. Open the dashboard to verify policy, routing, and inspection readiness.</div>
   <div class="email">` + template.HTMLEscapeString(email) + `</div>
   <a class="btn" href="` + dashURL + `">Open Dashboard</a>
   <div class="hint">This window will close automatically. If it doesn't, click the button above or return to the WCF Client.</div>
@@ -721,5 +757,6 @@ func (d *Dashboard) handlePolicies(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{
 		"policies":       roles,
 		"enforcement_on": enf != nil,
+		"ready":          enf != nil && enf.Status().Ready,
 	})
 }

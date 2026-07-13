@@ -73,10 +73,80 @@ test.describe('demo workspace', () => {
 
   test('Employees drawer opens and Escape closes it', async ({ page }) => {
     await page.goto('/demo');
-    await page.locator('.drawer-tab[data-drawer="employees"]').click();
+    const trigger = page.locator('.drawer-tab[data-drawer="employees"]');
+    await trigger.click();
     await expect(page.locator('.drawer-panel[data-status="open"]')).toBeVisible({ timeout: 2000 });
+    await expect(page.locator('.drawer-panel')).toHaveAttribute('aria-modal', 'true');
+    await expect(page.locator('.drawer-close')).toBeFocused();
+    expect(await page.evaluate(() => [...document.body.children]
+      .filter(element => element.id !== 'drawer-host')
+      .every(element => (element as HTMLElement).inert))).toBe(true);
     await page.keyboard.press('Escape');
     await expect(page.locator('.drawer-panel[data-status="closed"]')).toBeVisible({ timeout: 1000 });
+    await expect(trigger).toBeFocused();
+    expect(await page.evaluate(() => [...document.body.children]
+      .filter(element => element.id !== 'drawer-host')
+      .every(element => !(element as HTMLElement).inert))).toBe(true);
+  });
+
+  test('drawer route switches discard stale frames without releasing page isolation', async ({ page }) => {
+    await page.goto('/demo');
+    const result = await page.evaluate(async () => {
+      const { mountDrawerHost } = await import('/static/drawer.js');
+      const trigger = document.createElement('button');
+      trigger.textContent = 'Test drawer trigger';
+      document.body.appendChild(trigger);
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const drawer = mountDrawerHost(host, {
+        renderLocal(name: string, body: HTMLElement) {
+          body.innerHTML = `<button type="button">${name}</button>`;
+        },
+      });
+      trigger.focus();
+      drawer.open('employees');
+      await new Promise(resolve => setTimeout(resolve, 20));
+      const employeeOpened = drawer.getState().status === 'open' && drawer.getState().name === 'employees';
+      const isolatedInitially = [...document.body.children]
+        .filter(element => element !== host)
+        .every(element => element.inert);
+
+      drawer.open('compliance');
+      const frameWasMounted = Boolean(host.querySelector('iframe'));
+      drawer.open('employees');
+      await new Promise(resolve => setTimeout(resolve, 20));
+      const switchedState = drawer.getState();
+      const switchedToLocal = switchedState.status === 'open' && switchedState.name === 'employees' &&
+        !host.querySelector('iframe') && host.querySelector('.drawer-body')?.textContent === 'employees';
+      const isolatedAfterSwitch = [...document.body.children]
+        .filter(element => element !== host)
+        .every(element => element.inert);
+
+      drawer.close();
+      await new Promise(resolve => setTimeout(resolve, 250));
+      const restored = !trigger.inert && document.activeElement === trigger && drawer.getState().status === 'closed';
+      host.remove();
+      trigger.remove();
+      return { employeeOpened, isolatedInitially, frameWasMounted, switchedToLocal, isolatedAfterSwitch, restored };
+    });
+
+    expect(result).toEqual({
+      employeeOpened: true,
+      isolatedInitially: true,
+      frameWasMounted: true,
+      switchedToLocal: true,
+      isolatedAfterSwitch: true,
+      restored: true,
+    });
+  });
+
+  test('scene controls are initialized and pause state has an accurate accessible name', async ({ page }) => {
+    await page.goto('/demo');
+    await expect(page.locator('.scene-stage')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#btn-pause')).toBeEnabled();
+    await expect(page.locator('#btn-pause')).toHaveAttribute('aria-label', 'Pause');
+    await page.locator('#btn-pause').click();
+    await expect(page.locator('#btn-pause')).toHaveAttribute('aria-label', 'Resume');
   });
 
   test('compliance rail CTA routes through sign-in to the consolidated compliance view', async ({ page }) => {

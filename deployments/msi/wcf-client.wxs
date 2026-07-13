@@ -87,20 +87,19 @@
                   DllEntry="WixShellExec"
                   Impersonate="yes" />
 
-    <!-- On uninstall, revert the system proxy this client set BEFORE the .exe
-         is removed. Without this the machine is left pointing at a dead
-         localhost:8400 proxy with no internet. Impersonate=yes + immediate so
-         it runs as the logged-in user (the proxy lives in that user's HKCU, not
-         SYSTEM's). Return=ignore so a cleanup hiccup never blocks uninstall. -->
-    <CustomAction Id="ClearProxy"
+    <!-- On uninstall, revert the system proxy and remove WCF's trusted CA and
+         private key BEFORE the .exe is removed. Impersonate=yes + immediate
+         runs in the user context that owns the proxy and trust settings.
+         Return=ignore ensures a cleanup hiccup never blocks uninstall. -->
+    <CustomAction Id="CleanupClientSecurity"
                   FileKey="WCFClientExe"
-                  ExeCommand="--clear-proxy"
+                  ExeCommand="--uninstall-cleanup"
                   Execute="immediate"
                   Impersonate="yes"
                   Return="ignore" />
 
     <InstallExecuteSequence>
-      <Custom Action="ClearProxy" Before="RemoveFiles">REMOVE~="ALL"</Custom>
+      <Custom Action="CleanupClientSecurity" Before="RemoveFiles">REMOVE~="ALL"</Custom>
       <Custom Action="LaunchApp" After="InstallFinalize">NOT REMOVE~="ALL"</Custom>
     </InstallExecuteSequence>
 

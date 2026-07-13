@@ -1,12 +1,31 @@
 // types.ts — shared type definitions for WCF Sensor.
 
 export interface SensorBundle {
+  app_id: string;
   version: string;
   rules: string;        // base64-encoded YAML
+  compiled_rules: CompiledRuleSet;
   roles: SensorRole[];
   adapters: { ai_domains: string[] };
-  normalizer: { lowercase: boolean };
+  normalizer: NormalizerPolicy;
+}
+
+export interface NormalizerPolicy {
+  lowercase: boolean;
+  confusables: Record<string, string>;
+}
+
+export interface SignedSensorBundle {
+  app_id: string;
+  version: string;
+  key_id: string;
+  signed_payload: string;
   signature: string;
+}
+
+export interface CompiledRuleSet {
+  regex: Rule[];
+  combos: ComboRule[];
 }
 
 export interface SensorRole {
@@ -49,8 +68,15 @@ export interface Rule {
   description?: string;
 }
 
+export interface ComboRule {
+  id: string;
+  all: string[];
+  severity: string;
+  action: 'block' | 'flag';
+}
+
 // Message types between content scripts and service worker.
-export type MessageType = 'CHECK_VERDICT' | 'REPORT_DISCOVERY' | 'REPORT_BLOCK' | 'REPORT_USAGE' | 'GET_STATUS';
+export type MessageType = 'CHECK_VERDICT' | 'REPORT_DISCOVERY' | 'REPORT_BLOCK' | 'REPORT_FLAG' | 'REPORT_USAGE' | 'GET_STATUS' | 'SYNC_BUNDLE' | 'UNENROLL';
 
 export interface CheckVerdictRequest {
   type: 'CHECK_VERDICT';
@@ -70,6 +96,12 @@ export interface ReportDiscoveryRequest {
 
 export interface ReportBlockRequest {
   type: 'REPORT_BLOCK';
+  domain: string;
+  rule_ids: string[];
+}
+
+export interface ReportFlagRequest {
+  type: 'REPORT_FLAG';
   domain: string;
   rule_ids: string[];
 }
@@ -94,13 +126,30 @@ export interface GetStatusRequest {
 
 export interface GetStatusResponse {
   enrolled: boolean;
+  enforcement_ready: boolean;
   last_sync: string | null;
   version: string;
+}
+
+export interface SyncBundleRequest {
+  type: 'SYNC_BUNDLE';
+}
+
+export interface SyncBundleResponse {
+  ok: boolean;
+  error?: string;
+}
+
+export interface UnenrollRequest {
+  type: 'UNENROLL';
 }
 
 export type SensorMessage =
   | CheckVerdictRequest
   | ReportDiscoveryRequest
   | ReportBlockRequest
+  | ReportFlagRequest
   | ReportUsageRequest
-  | GetStatusRequest;
+  | GetStatusRequest
+  | SyncBundleRequest
+  | UnenrollRequest;

@@ -398,24 +398,30 @@
       <svg style="width:12px;height:12px;margin-left:4px;vertical-align:middle;opacity:0.5;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
     </summary>
     <div class="guide" style="margin-top:10px;">
-      <h4>Environment variable (recommended)</h4>
-      <pre id="guideEnvVar">export HTTPS_PROXY=http://localhost:8400
-export HTTP_PROXY=http://localhost:8400</pre>
+      <h4>Per-process proxy and CA trust (recommended)</h4>
+      <p id="guideTrustScope" style="font-size:11px;color:var(--text-3);line-height:1.5;margin:6px 0;">These variables apply only to tools launched from this shell. They do not install system-wide CA trust.</p>
+      <pre id="guideEnvVar">export WCF_CA="$HOME/.wcf/ca/wfca.crt"
+export HTTPS_PROXY="http://localhost:8400"
+export HTTP_PROXY="http://localhost:8400"
+export NODE_EXTRA_CA_CERTS="$WCF_CA"
+cat "$(python -m certifi)" "$WCF_CA" &gt; "$HOME/.wcf/python-ca-bundle.pem"
+export SSL_CERT_FILE="$HOME/.wcf/python-ca-bundle.pem"
+export REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"</pre>
       <h4>Python (OpenAI / Anthropic SDK)</h4>
-      <pre id="guidePython">import os
-os.environ["HTTPS_PROXY"] = "http://localhost:8400"
-
-# Then use the SDK normally:
+      <pre id="guidePython"># Run the shell setup above before starting Python.
 from openai import OpenAI
 client = OpenAI()  # traffic routes through WCF</pre>
       <h4>Node.js</h4>
-      <pre id="guideNode">// Set before importing SDKs
-process.env.HTTPS_PROXY = "http://localhost:8400";
+      <pre id="guideNode">npm install undici
+# At the top of app.mjs:
+import { ProxyAgent, setGlobalDispatcher } from "undici";
+setGlobalDispatcher(new ProxyAgent(process.env.HTTPS_PROXY));
 
-const OpenAI = require("openai");
-const client = new OpenAI(); // traffic routes through WCF</pre>
+# Launch from the configured shell so NODE_EXTRA_CA_CERTS is active:
+node app.mjs</pre>
       <h4>curl</h4>
       <pre id="guideCurl">curl --proxy http://localhost:8400 \
+  --cacert "$HOME/.wcf/ca/wfca.crt" \
   https://api.openai.com/v1/models</pre>
     </div>
   </details>
@@ -428,22 +434,9 @@ const client = new OpenAI(); // traffic routes through WCF</pre>
         <div style="font-size:13px;font-weight:500;" id="tlsTitle">TLS Inspection</div>
         <div style="font-size:11px;color:var(--text-3);" id="tlsDesc">Enables deep inspection of AI API request content.</div>
       </div>
+      <button class="btn btn-sm" id="tlsActionBtn" onclick="doToggleInspection()">Enable</button>
       <span class="badge" id="tlsBadge" style="font-size:11px;">Off</span>
     </div>
-  </div>
-
-  <!-- Connect Gateway (self-serve, no gateway) -->
-  <div class="card section hidden" id="connectGatewayCard">
-    <div class="card-title">Connect to Gateway (optional)</div>
-    <p style="font-size:12px;color:var(--text-2);margin-bottom:10px;">
-      Route AI traffic through a WCF gateway for policy enforcement and threat detection.
-    </p>
-    <div class="field">
-      <label>Gateway URL</label>
-      <input type="text" id="gwUrl" placeholder="https://wcf.company.com">
-    </div>
-    <button class="btn btn-primary btn-sm" onclick="doConnectGateway()">Connect</button>
-    <div id="gwMsg"></div>
   </div>
 
   <!-- Connect to Organization (guest + selfserve modes) -->
@@ -586,9 +579,18 @@ function statusDotClass(lastSeen) {
   return 'off';
 }
 
+function shellQuote(value) {
+  return "'" + String(value).replace(/'/g, "'\"'\"'") + "'";
+}
+
 function renderDashboard(s) {
   var meta = 'v' + s.version + ' \u00b7 ' + s.proxy_addr;
-  if (s.gateway_connected) meta += ' \u00b7 Gateway connected';
+  if (s.enforcement_ready && s.policy_sync_error) meta += ' \u00b7 Organization protection active (policy refresh delayed)';
+  else if (s.enforcement_ready) meta += ' \u00b7 Organization policy active';
+  else if (s.enforcement_on && !s.policy_sync_ready) meta += ' \u00b7 Policy sync required before inspected AI traffic can proceed';
+  else if (s.policy_sync_ready && !s.tls_inspect) meta += ' \u00b7 Policy ready; TLS inspection unavailable';
+  else if (s.policy_sync_ready && !s.tls_trusted) meta += ' \u00b7 Policy ready; CA trust required';
+  else if (s.policy_sync_ready && !s.system_proxy_set) meta += ' \u00b7 Policy ready; routing setup required';
   document.getElementById('headerMeta').textContent = meta;
 
   // Auth area: show email+signout for authenticated, "Sign in" for guest
@@ -606,23 +608,26 @@ function renderDashboard(s) {
   document.getElementById('sFlagged').textContent = s.stats.blocked;
   document.getElementById('sUptime').textContent = formatUptime(s.uptime_seconds);
 
-  // Update proxy address in guide snippets
+  // Update per-process manual setup snippets from the actual local paths.
   var addr = s.proxy_addr || 'localhost:8400';
+  var proxyURL = 'http://' + addr;
+  var caPath = s.ca_cert_path || ((s.platform === 'windows') ? '%APPDATA%\\WCF\\ca\\wfca.crt' : '$HOME/.wcf/ca/wfca.crt');
+  var quotedProxy = shellQuote(proxyURL);
+  var quotedCA = s.ca_cert_path ? shellQuote(caPath) : '"' + caPath + '"';
   document.getElementById('guideEnvVar').textContent =
-    'export HTTPS_PROXY=http://' + addr + '\nexport HTTP_PROXY=http://' + addr;
+    'export WCF_CA=' + quotedCA +
+    '\nexport HTTPS_PROXY=' + quotedProxy +
+    '\nexport HTTP_PROXY=' + quotedProxy +
+    '\nexport NODE_EXTRA_CA_CERTS="$WCF_CA"' +
+    '\ncat "$(python -m certifi)" "$WCF_CA" > "$HOME/.wcf/python-ca-bundle.pem"' +
+    '\nexport SSL_CERT_FILE="$HOME/.wcf/python-ca-bundle.pem"' +
+    '\nexport REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"';
   document.getElementById('guidePython').textContent =
-    'import os\nos.environ["HTTPS_PROXY"] = "http://' + addr + '"\n\n# Then use the SDK normally:\nfrom openai import OpenAI\nclient = OpenAI()  # traffic routes through WCF';
+    '# Run the shell setup above before starting Python.\nfrom openai import OpenAI\nclient = OpenAI()  # traffic routes through WCF';
   document.getElementById('guideNode').textContent =
-    '// Set before importing SDKs\nprocess.env.HTTPS_PROXY = "http://' + addr + '";\n\nconst OpenAI = require("openai");\nconst client = new OpenAI(); // traffic routes through WCF';
+    'npm install undici\n\n# At the top of app.mjs:\nimport { ProxyAgent, setGlobalDispatcher } from "undici";\nsetGlobalDispatcher(new ProxyAgent(process.env.HTTPS_PROXY));\n\n# Launch from the configured shell so NODE_EXTRA_CA_CERTS is active:\nnode app.mjs';
   document.getElementById('guideCurl').textContent =
-    'curl --proxy http://' + addr + ' \\\n  https://api.openai.com/v1/models';
-
-  // Show/hide connect-gateway card
-  if (s.mode === 'org') {
-    document.getElementById('connectGatewayCard').classList.add('hidden');
-  } else {
-    document.getElementById('connectGatewayCard').classList.toggle('hidden', !!s.gateway_connected || !!s.tenant_url);
-  }
+    'curl --proxy ' + quotedProxy + ' \\\n  --cacert ' + quotedCA + ' \\\n  https://api.openai.com/v1/models';
 
   // Show org-connect card only for guest users
   document.getElementById('connectOrgCard').classList.toggle('hidden', s.mode === 'org');
@@ -635,10 +640,20 @@ function renderDashboard(s) {
   document.getElementById('noTrafficBanner').classList.toggle('hidden', !noTraffic);
 
   // Update proxy env button state
-  if (s.system_proxy_set) {
+  if (!s.system_proxy_auto_supported) {
+    document.getElementById('enableProxyBtn').textContent = 'Use Setup Guide';
+    document.getElementById('enableProxyBtn').disabled = true;
+    document.getElementById('proxyEnvStatus').textContent = 'Automatic routing and system trust are unavailable. Use the Setup Guide for per-process proxy and CA trust.';
+  } else if (s.system_proxy_set) {
     document.getElementById('enableProxyBtn').textContent = 'System proxy active';
     document.getElementById('enableProxyBtn').disabled = true;
-    document.getElementById('proxyEnvStatus').textContent = '\u2714 System proxy + CA trust active. Restart AI tools if they were already running.';
+    if (s.tls_inspect && s.tls_trusted) {
+      document.getElementById('proxyEnvStatus').textContent = '\u2714 System proxy and CA trust are active. Restart AI tools if they were already running.';
+    } else if (s.tls_inspect) {
+      document.getElementById('proxyEnvStatus').textContent = 'System proxy is active, but CA trust is still required for HTTPS inspection.';
+    } else {
+      document.getElementById('proxyEnvStatus').textContent = 'System proxy is active. HTTPS traffic remains opaque because TLS inspection is unavailable.';
+    }
   } else {
     document.getElementById('enableProxyBtn').textContent = 'Enable system proxy';
     document.getElementById('enableProxyBtn').disabled = false;
@@ -649,20 +664,44 @@ function renderDashboard(s) {
   var tlsCard = document.getElementById('tlsCard');
   tlsCard.classList.remove('hidden');
   var tlsBadge = document.getElementById('tlsBadge');
-  if (s.tls_inspect && s.tls_trusted) {
+  var tlsAction = document.getElementById('tlsActionBtn');
+  tlsAction.disabled = false;
+  if (!s.system_proxy_auto_supported) {
+    tlsBadge.textContent = 'Manual setup';
+    tlsBadge.style.background = 'var(--warning)';
+    tlsBadge.style.color = 'var(--warning-fg)';
+    tlsAction.textContent = 'Unavailable';
+    tlsAction.dataset.action = '';
+    tlsAction.disabled = true;
+    document.getElementById('tlsDesc').textContent = 'Automatic routing and CA trust require an interactive user session. Use the Setup Guide.';
+  } else if (s.tls_inspect && s.tls_trusted && s.system_proxy_set) {
     tlsBadge.textContent = 'Active';
     tlsBadge.style.background = 'var(--success)';
     tlsBadge.style.color = '#fff';
-    document.getElementById('tlsDesc').textContent = 'AI API requests are being inspected for content analysis.';
+    tlsAction.textContent = 'Disable';
+    tlsAction.dataset.action = 'disable';
+    document.getElementById('tlsDesc').textContent = 'Automatic AI routing and content inspection are active.';
+  } else if (s.tls_inspect && s.tls_trusted) {
+    tlsBadge.textContent = 'Ready';
+    tlsBadge.style.background = 'var(--success-bg)';
+    tlsBadge.style.color = 'var(--success)';
+    tlsAction.textContent = 'Enable routing';
+    tlsAction.dataset.action = 'enable';
+    document.getElementById('tlsDesc').textContent = 'CA trust is installed. Enable automatic routing or use the Setup Guide.';
   } else if (s.tls_inspect && !s.tls_trusted) {
-    tlsBadge.textContent = 'CA Not Trusted';
+    tlsBadge.textContent = 'Not enabled';
     tlsBadge.style.background = 'var(--warning)';
     tlsBadge.style.color = 'var(--warning-fg)';
-    document.getElementById('tlsDesc').textContent = 'CA generated but not in trust store. Install it to enable deep inspection.';
+    tlsAction.textContent = 'Enable routing';
+    tlsAction.dataset.action = 'enable';
+    document.getElementById('tlsDesc').textContent = 'Enabling routing will request CA trust for deep inspection.';
   } else {
     tlsBadge.textContent = 'Off';
     tlsBadge.style.background = 'var(--bg)';
     tlsBadge.style.color = 'var(--text-3)';
+    tlsAction.textContent = 'Unavailable';
+    tlsAction.dataset.action = '';
+    tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = 'TLS inspection is not available. AI traffic is tunneled opaquely.';
   }
 }
@@ -1178,6 +1217,11 @@ async function doLogout() {
 }
 
 async function doEnableProxy() {
+  var trustRequired = !!currentState.tls_inspect && !currentState.tls_trusted;
+  var consent = trustRequired
+    ? 'Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.'
+    : 'Enable automatic routing of supported AI traffic through the local WebCook proxy?';
+  if (!window.confirm(consent)) return;
   var btn = document.getElementById('enableProxyBtn');
   var status = document.getElementById('proxyEnvStatus');
   btn.disabled = true;
@@ -1185,7 +1229,9 @@ async function doEnableProxy() {
   try {
     var data = await postJSON('/api/proxy-env', { enable: true });
     if (data.ok) {
-      status.textContent = '\u2714 System proxy + CA trust configured. Restart browsers and AI tools (Claude Code, Python, etc.) for changes to take effect.';
+      status.textContent = currentState.tls_inspect
+        ? '\u2714 System proxy + CA trust configured. Restart browsers and AI tools (Claude Code, Python, etc.) for changes to take effect.'
+        : '\u2714 System proxy configured. TLS content inspection is unavailable, so HTTPS traffic remains opaque.';
       btn.textContent = 'System proxy active';
       setTimeout(fetchStatus, 1000);
     } else {
@@ -1200,24 +1246,24 @@ async function doEnableProxy() {
   }
 }
 
-async function doConnectGateway() {
-  var msg = document.getElementById('gwMsg');
-  msg.innerHTML = '';
-  var url = document.getElementById('gwUrl').value.trim();
-  if (!url) {
-    msg.innerHTML = '<div class="msg err">Gateway URL is required.</div>';
-    return;
-  }
+async function doToggleInspection() {
+  var btn = document.getElementById('tlsActionBtn');
+  var disabling = btn.dataset.action === 'disable';
+  if (!disabling && !window.confirm('Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.')) return;
+  btn.disabled = true;
+  btn.textContent = disabling ? 'Disabling...' : 'Enabling...';
   try {
-    var data = await postJSON('/api/connect-gateway', { tenant_url: url });
-    if (data.ok) {
-      msg.innerHTML = '<div class="msg ok">Connected! AI traffic will route through the gateway.</div>';
-      setTimeout(fetchStatus, 500);
-    } else {
-      msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Failed') + '</div>';
+    var proxyResult = await postJSON('/api/proxy-env', { enable: !disabling });
+    if (!proxyResult.ok) throw new Error(proxyResult.error || 'Routing update failed');
+    if (disabling) {
+      var trustResult = await postJSON('/api/tls-inspect', { action: 'remove' });
+      if (!trustResult.ok) throw new Error(trustResult.error || 'CA trust removal failed');
     }
+    await fetchStatus();
   } catch(e) {
-    msg.innerHTML = '<div class="msg err">Network error</div>';
+    document.getElementById('tlsDesc').textContent = e.message || 'Unable to update inspection settings.';
+    btn.disabled = false;
+    btn.textContent = disabling ? 'Disable' : 'Enable routing';
   }
 }
 

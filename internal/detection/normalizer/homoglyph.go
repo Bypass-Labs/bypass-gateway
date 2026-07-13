@@ -14,6 +14,17 @@ var confusablesTSV string
 // documented init panic — the ONLY init panic in this codebase.
 var confusables map[rune]string
 
+// Confusables returns a defensive copy of the curated rune-to-ASCII mapping.
+// Clients that enforce a subset of the normalizer can therefore use the same
+// corpus without gaining the ability to mutate the process-global table.
+func Confusables() map[rune]string {
+	out := make(map[rune]string, len(confusables))
+	for source, replacement := range confusables {
+		out[source] = replacement
+	}
+	return out
+}
+
 // documented init panic: a malformed embedded corpus is a build-time bug.
 func init() {
 	m := make(map[rune]string, 600)

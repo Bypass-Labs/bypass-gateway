@@ -1,4 +1,4 @@
-# Starter rule pack (Slice 3). 32 regex rules + 9 combo rules.
+# Starter rule pack (Slice 3). 42 regex rules + 9 combo rules.
 # Matched against normalized text which is already lowercased.
 rules:
   - id: R-EN-PI-001

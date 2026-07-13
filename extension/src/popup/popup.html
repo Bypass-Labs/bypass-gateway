@@ -46,6 +46,20 @@
       font-size: 13px;
     }
     .enroll-form button:hover { background: #74c7ec; }
+    .enroll-form button:disabled, #btn-sync:disabled, #btn-disconnect:disabled { opacity: 0.65; cursor: wait; }
+    #btn-sync, #btn-disconnect {
+      display: none;
+      width: 100%;
+      margin-top: 12px;
+      padding: 8px;
+      border: 1px solid #89b4fa;
+      border-radius: 6px;
+      background: transparent;
+      color: #89b4fa;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #btn-disconnect { border-color: #f38ba8; color: #f38ba8; }
     #error-msg { color: #f38ba8; font-size: 12px; margin-top: 8px; display: none; }
   </style>
 </head>
@@ -65,13 +79,15 @@
       <span class="value" id="bundle-version">—</span>
     </div>
   </div>
+  <button id="btn-sync" type="button">Retry policy sync</button>
+  <button id="btn-disconnect" type="button">Disconnect sensor</button>
   <div id="enroll-view" class="enroll-form" style="display:none;">
     <input type="url" id="gw-url" placeholder="Gateway URL (e.g. https://gw.example.com)">
     <input type="text" id="app-id" placeholder="App ID">
     <input type="email" id="user-email" placeholder="Your email (e.g. you@company.com)">
-    <button id="btn-enroll">Enroll</button>
-    <div id="error-msg"></div>
+    <button id="btn-enroll" type="button">Enroll</button>
   </div>
+  <div id="error-msg" role="alert" aria-live="polite"></div>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

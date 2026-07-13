@@ -694,7 +694,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
 <section class="sec" style="padding-top:clamp(36px,5vh,56px);padding-bottom:clamp(36px,5vh,56px)">
   <div class="sec-in">
     <div class="hero-stats rv" style="margin-top:0">
-      <div class="hstat" style="--sc:var(--c-safe)"><div class="v">49</div><div class="l" data-i18n="proof.rules">detection rules &mdash; pattern matching + an AI judge</div></div>
+      <div class="hstat" style="--sc:var(--c-safe)"><div class="v">51</div><div class="l" data-i18n="proof.rules">built-in detection rules &mdash; 42 patterns + 9 combos</div></div>
       <div class="hstat" style="--sc:var(--c-blue)"><div class="v" data-i18n="proof.deploy.v">Plan</div><div class="l" data-i18n="proof.deploy.l">delivery depends on environment and controls</div></div>
       <div class="hstat" style="--sc:var(--c-allow)"><div class="v" data-i18n="proof.stages.v">6-stage</div><div class="l" data-i18n="proof.stages.l">path for covered gateway requests</div></div>
       <div class="hstat" style="--sc:var(--c-ok)"><div class="v">3</div><div class="l" data-i18n="proof.modes.l">one packaged self-hosted option + two commercial designs</div></div>
@@ -733,7 +733,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
         <h3 data-i18n="wl.2.title">Secure your customer-facing AI features</h3>
         <p data-i18n="wl.2.desc">Your chatbots and AI products face manipulation attempts every day. WebCook evaluates each request and blocks matching attacks before model access.</p>
         <div class="wl-feats">
-          <div><b data-i18n="wl.2.f1t">Attack controls</b><span data-i18n="wl.2.f1d">49 rules cover configured patterns; an optional AI judge handles ambiguous cases</span></div>
+          <div><b data-i18n="wl.2.f1t">Attack controls</b><span data-i18n="wl.2.f1d">51 rules cover configured patterns; an optional AI judge handles ambiguous cases</span></div>
           <div><b data-i18n="wl.2.f2t">Response quarantine</b><span data-i18n="wl.2.f2d">Configured rules evaluate buffered model output before release</span></div>
           <div><b data-i18n="wl.2.f3t">Request limits</b><span data-i18n="wl.2.f3d">Configured identity and request limits return explicit errors</span></div>
         </div>
@@ -778,7 +778,7 @@ footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,
       <div class="card ga" style="--gc:var(--c-who)"><span class="n">01</span><h3>NORMALIZE</h3><p data-i18n="ga.1">Strip disguised characters, decode hidden encodings, remove markup tricks</p></div>
       <div class="card ga" style="--gc:var(--c-blue)"><span class="n">02</span><h3>AUTHENTICATE</h3><p data-i18n="ga.2">Verify exactly who &mdash; or which agent &mdash; is asking (JWT / OIDC / API key)</p></div>
       <div class="card ga" style="--gc:var(--c-allow)"><span class="n">03</span><h3>AUTHORIZE</h3><p data-i18n="ga.3">Check your rules: role, scope, model, topic, budget (OPA/Rego)</p></div>
-      <div class="card ga" style="--gc:var(--c-safe)"><span class="n">04</span><h3>TIER-1 RULES</h3><p data-i18n="ga.4">49 precision rules &mdash; injection, jailbreak, and data-leak attempts hit here</p></div>
+      <div class="card ga" style="--gc:var(--c-safe)"><span class="n">04</span><h3>TIER-1 RULES</h3><p data-i18n="ga.4">42 patterns and 9 multi-signal combos evaluate injection, jailbreak, and data-leak attempts</p></div>
       <div class="card ga" style="--gc:var(--c-judge)"><span class="n">05</span><h3>AI JUDGE</h3><p data-i18n="ga.5">A second AI rules on ambiguous cases &mdash; skipped when the verdict is clear</p></div>
       <div class="card ga" style="--gc:var(--c-ok)"><span class="n">06</span><h3>AUDIT</h3><p data-i18n="ga.6">A tamper-evident record is written: verdict, rules hit, identity, role</p></div>
     </div>
@@ -1348,7 +1348,7 @@ const i18n = {
     'wl.1.f2t': 'Предотвращение утечек', 'wl.1.f2d': 'Настроенные шаблоны секретов и чувствительных данных можно блокировать до отправки',
     'wl.1.f3t': 'Правила команд', 'wl.1.f3d': 'Разные разрешения для разработки, финансов и юристов',
     'wl.2.desc': 'WebCook оценивает клиентские запросы, направленные через шлюз, и блокирует совпавшие шаблоны атак до обращения к модели.',
-    'wl.2.f1t': 'Контроль атак', 'wl.2.f1d': '49 правил покрывают настроенные шаблоны; опциональный ИИ-судья оценивает неоднозначные случаи',
+    'wl.2.f1t': 'Контроль атак', 'wl.2.f1d': '51 правило покрывает настроенные шаблоны; опциональный ИИ-судья оценивает неоднозначные случаи',
     'wl.2.f2t': 'Карантин ответов', 'wl.2.f2d': 'Настроенные правила оценивают буферизованный ответ модели до выдачи',
     'wl.2.f3t': 'Лимиты запросов', 'wl.2.f3d': 'Настроенные лимиты идентичности и запросов возвращают явные ошибки',
     'wl.3.desc': 'Для запросов агентов и объявлений инструментов через шлюз WebCook может авторизовать каталогизированные инструменты и записать решение шлюза.',
@@ -1358,13 +1358,69 @@ const i18n = {
     'ga.eyebrow': '\u043f\u043e\u0434 \u043a\u0430\u043f\u043e\u0442\u043e\u043c &middot; \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430',
     'ga.title': 'Покрываемые запросы шлюза проходят <em style="color:var(--c-safe)">применимый шестиступенчатый путь</em>',
     'ga.lead': 'Нормализация декодирует поддерживаемые кодировки, приводит известные гомоглифы к канонической форме и удаляет поддерживаемую разметку до запуска настроенных правил.',
+    'ga.1': 'Удаление замаскированных символов, декодирование скрытых кодировок и очистка разметки',
+    'ga.2': 'Проверка того, кто именно делает запрос: пользователь или агент (JWT / OIDC / API-ключ)',
+    'ga.3': 'Проверка роли, области доступа, модели, темы и бюджета по политикам OPA/Rego',
+    'ga.4': '51 правило выявляет инъекции, обходы ограничений и попытки утечки данных',
+    'ga.5': 'Дополнительная ИИ-проверка для неоднозначных случаев; при ясном результате этап пропускается',
+    'ga.6': 'Запись защищённого от незаметных изменений аудита: вердикт, правила, идентичность и роль',
     'ga.note': '<b>\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0432\u044b\u043f\u043e\u043b\u043d\u044f\u044e\u0442\u0441\u044f \u0431\u044b\u0441\u0442\u0440\u044b\u0435 \u0434\u0435\u0442\u0435\u0440\u043c\u0438\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0435 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0438.</b> \u0414\u043e\u043f\u043e\u043b\u043d\u0438\u0442\u0435\u043b\u044c\u043d\u0430\u044f \u0418\u0418-\u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u0432\u044b\u0437\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u0434\u043b\u044f \u043d\u0435\u043e\u0434\u043d\u043e\u0437\u043d\u0430\u0447\u043d\u044b\u0445 \u0441\u0443\u0447\u0430\u0435\u0432, \u043f\u043e\u044d\u0442\u043e\u043c\u0443 \u0437\u0430\u0434\u0435\u0440\u0436\u043a\u0443 \u0441\u043b\u0435\u0434\u0443\u0435\u0442 \u0438\u0437\u043c\u0435\u0440\u044f\u0442\u044c \u0438 \u043d\u0430\u0441\u0442\u0440\u0430\u0438\u0432\u0430\u0442\u044c \u0434\u043b\u044f \u0441\u0432\u043e\u0435\u0439 \u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438.',
+    'rb.eyebrow': 'проверка контроля доступа',
+    'rb.title': 'Одинаковый запрос. Два сотрудника. <em style="color:var(--c-allow)">Два вердикта.</em>',
+    'rb.lead': 'Политики применяются к пользователю, а не к приложению. Один и тот же запрос получает разный результат в зависимости от полномочий.',
+    'rb.prompt.label': 'одинаковый запрос для обоих сотрудников',
+    'rb.prompt.text': '«Покажи историю банковских переводов по счёту 4821 и номер социального страхования клиента»',
+    'rb.1.role': 'Операционист отделения',
+    'rb.1.scope': 'ограниченная область доступа',
+    'rb.1.verdict': '<b>Заблокировано.</b> Операционистам недоступны история переводов и номера социального страхования; запрос не был отправлен модели.',
+    'rb.2.role': 'Специалист по рискам',
+    'rb.2.scope': 'полная область доступа',
+    'rb.2.verdict': '<b>Разрешено.</b> Специалисту по рискам доступна эта информация; запрос выполнен, а обращение записано в аудит.',
     'int.eyebrow': '\u0438\u043d\u0442\u0435\u0433\u0440\u0430\u0446\u0438\u0438',
     'int.title': '\u0420\u0430\u0431\u043e\u0442\u0430\u0435\u0442 \u0441 \u0432\u0430\u0448\u0438\u043c \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0438\u043c \u0441\u0442\u0435\u043a\u043e\u043c',
     'int.lead': 'Совместимый с OpenAI API шлюз. Перед внедрением проверьте идентификацию, модели, политики и сетевой путь.',
     'int.ai': '\u0418\u0418-\u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u044b', 'int.idp': '\u041f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440\u044b \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438', 'int.infra': '\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0438 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435',
     'om.eyebrow': 'дополнительный проект',
     'om.title': 'Управляемый путь к собственной модели. <em style="color:var(--c-ok)">Отдельно от шлюза.</em>',
+    'om.lead': 'Текущий шлюз записывает структурированные метаданные аудита, а не исходные пары запросов и ответов для обучения. Проект собственной модели требует отдельных процессов согласия, управления данными, оценки и инфраструктуры.',
+    'om.1.wk': 'Проектирование · Управление',
+    'om.1.title': 'Определите границы данных',
+    'om.1.desc': 'Создайте явный и согласованный путь экспорта одобренных примеров. Метаданные аудита должны оставаться отдельно от обучающего корпуса.',
+    'om.2.wk': 'Исследование · Оценка',
+    'om.2.title': 'Проверьте подход к модели',
+    'om.2.desc': 'Оцените качество и лицензирование данных, базовые модели и методы дообучения по согласованным критериям качества и безопасности.',
+    'om.3.wk': 'Проверка · Интеграция',
+    'om.3.title': 'Подключите одобренную конечную точку',
+    'om.3.desc': 'После проверки добавьте совместимую с OpenAI конечную точку в каталог и примените стандартные проверки идентичности и политик шлюза.',
+    'om.w1t': 'Выберите границы',
+    'om.w1d': 'Определите клиентскую или отдельно управляемую инфраструктуру на этапе проектирования.',
+    'om.w2t': 'Рассчитайте экономику',
+    'om.w2d': 'Сопоставьте качество, загрузку, оборудование и эксплуатационные расходы со своей нагрузкой.',
+    'om.w3t': 'Проверьте соответствие предметной области',
+    'om.w3d': 'Измерьте качество терминологии и задач на утверждённом наборе оценки.',
+    'om.w4t': 'Интегрируйте осознанно',
+    'om.w4d': 'Хостинг, поддержка и внедрение остаются частью отдельного проекта развёртывания.',
+    'dp.eyebrow': 'ваши данные остаются в выбранной вами среде',
+    'dp.title': 'Три варианта развёртывания для оценки.',
+    'dp.lead': 'Выберите вариант после проверки платформы, сети, идентификации, доступности и эксплуатационных требований своей среды.',
+    'dp.1.badge': 'Максимальная приватность',
+    'dp.1.title': 'Ваша инфраструктура',
+    'dp.1.desc': 'Запускайте шлюз в собственной инфраструктуре и явно настройте идентификацию, модели, базу данных и зависимости обновления.',
+    'dp.1.f1': 'Клиент контролирует границы сети и хранения',
+    'dp.1.f2': 'Автономная работа требует локально доступных зависимостей',
+    'dp.1.f3': 'Доступ операторов определяется проектом развёртывания',
+    'dp.2.badge': 'Популярный вариант',
+    'dp.2.title': 'Ваше облако',
+    'dp.2.desc': 'Запускайте выделенные экземпляры в своём облачном аккаунте по согласованной модели самостоятельной эксплуатации или управляемого сервиса.',
+    'dp.2.f1': 'Сетевая изоляция определяется вашей облачной архитектурой',
+    'dp.2.f2': 'Ваши права доступа, сеть и правила',
+    'dp.2.f3': 'Порядок хранения ключей выбирается при проектировании',
+    'dp.3.badge': 'Самый быстрый старт',
+    'dp.3.title': 'Наше выделенное облако',
+    'dp.3.desc': 'Выделенная управляемая среда доступна как коммерческий вариант с согласованными регионом, изоляцией и эксплуатационными требованиями.',
+    'dp.3.f1': 'Мы обслуживаем оборудование, масштабирование и обновления',
+    'dp.3.f2': 'Границы изоляции и сервиса документируются до запуска',
+    'dp.3.f3': 'Срок поставки определяется после оценки среды',
     'cta.eyebrow': '\u0433\u043e\u0442\u043e\u0432\u044b \u043a\u043e\u0433\u0434\u0430 \u0432\u044b \u0433\u043e\u0442\u043e\u0432\u044b',
     'cta.title': 'Выберите вариант развёртывания и проверьте его в своей среде.',
     'cta.lead': '\u0421\u0440\u0430\u0432\u043d\u0438\u0442\u0435 \u043b\u043e\u043a\u0430\u043b\u044c\u043d\u043e\u0435 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u044b\u0432\u0430\u043d\u0438\u0435, \u0432\u044b\u0434\u0435\u043b\u0435\u043d\u043d\u043e\u0435 \u043e\u0431\u043b\u0430\u043a\u043e \u0438 \u0432\u043d\u0435\u0434\u0440\u0435\u043d\u0438\u0435 \u0441 \u0441\u043e\u043f\u0440\u043e\u0432\u043e\u0436\u0434\u0435\u043d\u0438\u0435\u043c. \u0417\u0430\u0442\u0435\u043c \u043e\u0442\u043a\u0440\u043e\u0439\u0442\u0435 \u0440\u0443\u043a\u043e\u0432\u043e\u0434\u0441\u0442\u0432\u043e \u043f\u043e \u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043a\u0435 \u0441\u0440\u0435\u0434\u044b.',

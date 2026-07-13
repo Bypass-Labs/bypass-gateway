@@ -27,6 +27,9 @@ WantedBy=default.target
 
 // InstallService registers the WCF Client as a systemd user service.
 func InstallService(cfg *Config) error {
+	if err := persistServiceConfig(cfg); err != nil {
+		return err
+	}
 	exePath, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("get executable path: %w", err)
@@ -61,8 +64,8 @@ func InstallService(cfg *Config) error {
 	}
 
 	_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
-	if err := exec.Command("systemctl", "--user", "enable", systemdUnit).Run(); err != nil {
-		return fmt.Errorf("enable service: %w", err)
+	if err := exec.Command("systemctl", "--user", "enable", "--now", systemdUnit).Run(); err != nil {
+		return fmt.Errorf("enable and start service: %w", err)
 	}
 
 	slog.Info("service_installed", "unit", systemdUnit)

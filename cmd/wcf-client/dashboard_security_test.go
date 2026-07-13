@@ -115,6 +115,9 @@ func TestSafeDashboardListenAddrRejectsPublicBind(t *testing.T) {
 	if got := safeDashboardListenAddr(":9001"); got != "127.0.0.1:9001" {
 		t.Fatalf("addr = %q, want 127.0.0.1:9001", got)
 	}
+	if got := safeDashboardListenAddr("192.168.1.20:9002"); got != "127.0.0.1:9002" {
+		t.Fatalf("addr = %q, want 127.0.0.1:9002", got)
+	}
 }
 
 func TestSafeDashboardListenAddrAllowsExplicitUnsafeBind(t *testing.T) {
@@ -130,6 +133,20 @@ func TestSafeDashboardListenAddrAllowsLoopback(t *testing.T) {
 		if got := safeDashboardListenAddr(addr); got != addr {
 			t.Fatalf("addr = %q, want %q", got, addr)
 		}
+	}
+}
+
+func TestSafeProxyListenAddrRequiresExplicitPublicOptIn(t *testing.T) {
+	t.Setenv("WCF_ALLOW_PUBLIC_PROXY", "")
+	for _, addr := range []string{"0.0.0.0:8400", ":8400", "10.0.0.5:8400", "proxy.lan:8400"} {
+		if got := safeProxyListenAddr(addr); got != "127.0.0.1:8400" {
+			t.Fatalf("safeProxyListenAddr(%q) = %q, want loopback", addr, got)
+		}
+	}
+
+	t.Setenv("WCF_ALLOW_PUBLIC_PROXY", "1")
+	if got := safeProxyListenAddr("0.0.0.0:8400"); got != "0.0.0.0:8400" {
+		t.Fatalf("explicit public proxy addr = %q", got)
 	}
 }
 
@@ -160,6 +177,9 @@ func TestDashboardAuthCallbackConsumesStateOnce(t *testing.T) {
 	}
 	if got := cfg.GetAuthToken(); got != "tok" {
 		t.Fatalf("auth token = %q, want tok", got)
+	}
+	if !strings.Contains(rec.Body.String(), "verify policy, routing, and inspection readiness") {
+		t.Fatal("authentication success response claims protection before readiness is verified")
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "http://localhost:8401/auth/callback?state="+state+"&token=second&email=user@example.com", nil)
@@ -319,11 +339,24 @@ func TestDashboardEscapesRemoteErrorsBeforeRenderingHTML(t *testing.T) {
 	for _, want := range []string{
 		"esc(data.error || 'Login failed')",
 		"esc(data.error || 'Enrollment failed')",
-		"esc(data.error || 'Failed')",
 		"esc(e.message || 'Enrollment failed')",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("dashboard HTML does not escape dynamic error expression %q", want)
+		}
+	}
+}
+
+func TestManualNodeGuideConfiguresAnExplicitProxyDispatcher(t *testing.T) {
+	html := string(dashboardHTML)
+	for _, want := range []string{
+		"npm install undici",
+		"import { ProxyAgent, setGlobalDispatcher } from \"undici\";",
+		"setGlobalDispatcher(new ProxyAgent(process.env.HTTPS_PROXY));",
+		"NODE_EXTRA_CA_CERTS is active",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("manual Node guide missing %q", want)
 		}
 	}
 }

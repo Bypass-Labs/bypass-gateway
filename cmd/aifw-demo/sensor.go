@@ -20,6 +20,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/aifw/aifw/internal/audit"
+	"github.com/aifw/aifw/internal/detection/normalizer"
+	"github.com/aifw/aifw/internal/detection/rules"
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
 )
 
@@ -27,12 +29,48 @@ import (
 
 // sensorBundleResp is returned by GET /v1/sensor/bundle.
 type sensorBundleResp struct {
-	Version    string           `json:"version"`
-	Rules      string           `json:"rules"` // base64-encoded starter.yaml
-	Roles      []sensorRoleDTO  `json:"roles"`
-	Adapters   sensorAdapters   `json:"adapters"`
-	Normalizer sensorNormalizer `json:"normalizer"`
-	Signature  string           `json:"signature"` // base64(ed25519(sha256(payload)))
+	AppID         string `json:"app_id"`
+	Version       string `json:"version"`
+	KeyID         string `json:"key_id"`
+	SignedPayload string `json:"signed_payload"` // base64(exact sensorBundlePayload JSON bytes)
+	Signature     string `json:"signature"`      // base64(ed25519(sha256(signed_payload bytes)))
+	LegacyRules   string `json:"rules"`          // fail-closed upgrade guard for pre-signature extensions
+}
+
+const legacySensorFailClosedRules = `rules:
+  - id: R-EN-PI-000
+    pattern: '.+'
+    severity: critical
+    action: block
+`
+
+type sensorBundlePayload struct {
+	AppID         string                `json:"app_id"`
+	Version       string                `json:"version"`
+	Rules         string                `json:"rules"` // base64-encoded starter.yaml
+	CompiledRules sensorCompiledRuleSet `json:"compiled_rules"`
+	Roles         []sensorRoleDTO       `json:"roles"`
+	Adapters      sensorAdapters        `json:"adapters"`
+	Normalizer    sensorNormalizer      `json:"normalizer"`
+}
+
+type sensorCompiledRuleSet struct {
+	Regex  []sensorRegexRuleDTO `json:"regex"`
+	Combos []sensorComboRuleDTO `json:"combos"`
+}
+
+type sensorRegexRuleDTO struct {
+	ID       string `json:"id"`
+	Pattern  string `json:"pattern"`
+	Severity string `json:"severity"`
+	Action   string `json:"action"`
+}
+
+type sensorComboRuleDTO struct {
+	ID       string   `json:"id"`
+	All      []string `json:"all"`
+	Severity string   `json:"severity"`
+	Action   string   `json:"action"`
 }
 
 type sensorRoleDTO struct {
@@ -46,7 +84,8 @@ type sensorAdapters struct {
 }
 
 type sensorNormalizer struct {
-	Lowercase bool `json:"lowercase"`
+	Lowercase   bool              `json:"lowercase"`
+	Confusables map[string]string `json:"confusables"`
 }
 
 // sensorEventsReq is the body of POST /v1/sensor/events.
@@ -125,42 +164,118 @@ func (s *demoServer) handleSensorBundle(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// Build role DTOs (roleMgr may be nil when no admin UI is wired).
-	var roles []sensorRoleDTO
+	roles := make([]sensorRoleDTO, 0)
 	if rm := s.rt.roleMgr; rm != nil {
 		rm.mu.RLock()
-		roles = make([]sensorRoleDTO, len(rm.roles))
-		for i, r := range rm.roles {
+		tenantRoles := rm.getRolesForTenant(rec.TenantID)
+		roles = make([]sensorRoleDTO, len(tenantRoles))
+		for i, r := range tenantRoles {
 			roles[i] = sensorRoleDTO{Name: r.Name, Sensitive: r.Sensitive, When: r.When}
 		}
 		rm.mu.RUnlock()
 	}
 
-	bundle := sensorBundleResp{
-		Rules:      base64.StdEncoding.EncodeToString(builtin.RawYAML()),
-		Roles:      roles,
-		Adapters:   sensorAdapters{AIDomains: aiDomains},
-		Normalizer: sensorNormalizer{Lowercase: true},
+	payload := sensorBundlePayload{
+		AppID:         appID,
+		Rules:         base64.StdEncoding.EncodeToString(builtin.RawYAML()),
+		CompiledRules: sensorRulesForBrowser(builtin.MustLoad()),
+		Roles:         roles,
+		Adapters:      sensorAdapters{AIDomains: aiDomains},
+		Normalizer:    sensorNormalizerForBrowser(),
 	}
 
-	// Hash the CONTENT (Version still empty) so the ETag/version is stable across
-	// requests when nothing changed — a wall-clock Version made the ETag change
-	// every second, so If-None-Match caching never hit. Version is derived from
-	// the same content hash so it too is stable and changes only with content.
-	payload, _ := json.Marshal(bundle)
-	h := sha256.Sum256(payload)
-	etag := `"` + hex.EncodeToString(h[:]) + `"`
-	bundle.Version = hex.EncodeToString(h[:])[:16]
+	// Derive the content version before encoding the authoritative signed bytes.
+	// Consumers verify and parse SignedPayload directly, so they never need to
+	// reproduce Go's JSON encoding or field ordering.
+	versionSeed, err := json.Marshal(payload)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to encode sensor bundle"})
+		return
+	}
+	versionHash := sha256.Sum256(versionSeed)
+	payload.Version = hex.EncodeToString(versionHash[:])[:16]
+	signedPayload, err := json.Marshal(payload)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to encode sensor bundle"})
+		return
+	}
+	payloadHash := sha256.Sum256(signedPayload)
+	keyID := s.rt.orgSigner.KeyID()
+	etagSeed := append(append([]byte(keyID), 0), payloadHash[:]...)
+	etagHash := sha256.Sum256(etagSeed)
+	etag := `"` + hex.EncodeToString(etagHash[:]) + `"`
 
 	if r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(304)
 		return
 	}
 
-	// Sign: base64(ed25519.Sign(sha256(payload))).
-	bundle.Signature = base64.StdEncoding.EncodeToString(s.rt.orgSigner.SignPayload(h[:]))
+	bundle := sensorBundleResp{
+		AppID:         payload.AppID,
+		Version:       payload.Version,
+		KeyID:         keyID,
+		SignedPayload: base64.StdEncoding.EncodeToString(signedPayload),
+		Signature:     base64.StdEncoding.EncodeToString(s.rt.orgSigner.SignPayload(payloadHash[:])),
+		LegacyRules:   base64.StdEncoding.EncodeToString([]byte(legacySensorFailClosedRules)),
+	}
 
 	w.Header().Set("ETag", etag)
 	writeJSON(w, 200, bundle)
+}
+
+func sensorNormalizerForBrowser() sensorNormalizer {
+	goMappings := normalizer.Confusables()
+	confusables := make(map[string]string, len(goMappings))
+	for source, replacement := range goMappings {
+		confusables[string(source)] = replacement
+	}
+	return sensorNormalizer{Lowercase: true, Confusables: confusables}
+}
+
+func sensorRulesForBrowser(ruleSet *rules.RuleSet) sensorCompiledRuleSet {
+	compiled := sensorCompiledRuleSet{
+		Regex:  make([]sensorRegexRuleDTO, 0, len(ruleSet.Rules)),
+		Combos: make([]sensorComboRuleDTO, 0, len(ruleSet.Combos)),
+	}
+	for _, rule := range ruleSet.Rules {
+		compiled.Regex = append(compiled.Regex, sensorRegexRuleDTO{
+			ID:       rule.ID,
+			Pattern:  rule.Pattern,
+			Severity: sensorSeverity(rule.Severity),
+			Action:   sensorRuleAction(rule.FailClosed),
+		})
+	}
+	for _, combo := range ruleSet.Combos {
+		compiled.Combos = append(compiled.Combos, sensorComboRuleDTO{
+			ID:       combo.ID,
+			All:      append([]string(nil), combo.All...),
+			Severity: sensorSeverity(combo.Severity),
+			Action:   sensorRuleAction(combo.FailClosed),
+		})
+	}
+	return compiled
+}
+
+func sensorRuleAction(failClosed bool) string {
+	if failClosed {
+		return "block"
+	}
+	return "flag"
+}
+
+func sensorSeverity(severity rules.Severity) string {
+	switch severity {
+	case rules.SevLow:
+		return "low"
+	case rules.SevMedium:
+		return "medium"
+	case rules.SevHigh:
+		return "high"
+	case rules.SevCritical:
+		return "critical"
+	default:
+		return "unknown"
+	}
 }
 
 // ---------- POST /v1/sensor/events ----------

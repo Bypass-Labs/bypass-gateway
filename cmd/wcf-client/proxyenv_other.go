@@ -2,6 +2,8 @@
 
 package main
 
+func systemProxySupported() bool { return false }
+
 // setSystemProxy is not yet implemented on this platform.
 // Users should set HTTPS_PROXY/HTTP_PROXY manually (see dashboard Setup Guide).
 func setSystemProxy(_, _, _ string) error { return nil }

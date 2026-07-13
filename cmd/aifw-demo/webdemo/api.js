@@ -2,16 +2,22 @@
 // Imported as an ES module by index.html, onboarding.html, and app.html.
 
 import {
-  clearAuthCredentials,
-  createProviderLogoutPath,
-  getAuthSource,
-  needsProviderSignOut,
+  redirectAfterUnauthorized,
 } from './auth-session.js';
 
-// Read tenant from URL param, localStorage, or fall back to demo org.
-const _qTenant = new URLSearchParams(window.location.search).get('tenant');
+// Read only canonical tenant IDs from the URL or browser state. Tenant scope is
+// enforced again by the backend, but malformed values should never be persisted.
+function normalizeTenantID(value) {
+  const tenantID = String(value || '').trim();
+  return /^[a-z0-9](?:[a-z0-9-]{0,62})$/.test(tenantID) ? tenantID : '';
+}
+const _qTenant = normalizeTenantID(new URLSearchParams(window.location.search).get('tenant'));
 if (_qTenant) try { localStorage.setItem('wcf-tenant', _qTenant); } catch(_) {}
-export const TENANT = _qTenant || (() => { try { return localStorage.getItem('wcf-tenant'); } catch(_) { return null; } })() || 'meridian';
+const _storedTenant = (() => {
+  try { return normalizeTenantID(localStorage.getItem('wcf-tenant')); }
+  catch (_) { return ''; }
+})();
+export const TENANT = _qTenant || _storedTenant || 'meridian';
 const DEMO_SESSION_ID = (() => {
   try {
     let value = sessionStorage.getItem('wcf-demo-session');
@@ -43,24 +49,10 @@ function apiHeaders(extra = {}, json = true) {
   return headers;
 }
 
-function handleUnauthorized() {
-  const source = getAuthSource();
-  const returnTo = location.pathname + location.search + location.hash;
-  let target = '/login?return_to=' + encodeURIComponent(returnTo);
-  if (needsProviderSignOut(source)) {
-    try { target = createProviderLogoutPath(sessionStorage, crypto, Date.now(), returnTo); }
-    catch (_) {}
-  }
-  clearAuthCredentials();
-  if (location.pathname !== '/login') {
-    location.replace(target);
-  }
-}
-
 async function apiFetch(path, opts = {}) {
   const headers = apiHeaders(opts.headers || {}, opts.body !== undefined);
   const res = await fetch(path, { ...opts, headers });
-  if (res.status === 401) handleUnauthorized();
+  if (res.status === 401) redirectAfterUnauthorized();
   if (!res.ok) {
     let detail = '';
     try {
@@ -133,7 +125,7 @@ export function openDashboardFeed() {
       });
       if (res.status === 401) {
         closed = true;
-        handleUnauthorized();
+        redirectAfterUnauthorized();
         return;
       }
       if (!res.ok || !res.body) throw new Error('feed returned HTTP ' + res.status);

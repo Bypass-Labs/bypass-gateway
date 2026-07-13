@@ -90,7 +90,8 @@ test('requires HTTPS for remote enrollment gateways but allows loopback HTTP', a
     /must not contain credentials/,
   );
   await authModule.enroll('http://127.0.0.1:8081/', 'app-test');
-  assert.equal(calls, 1);
+  await authModule.enroll('http://[::1]:8081/', 'app-test');
+  assert.equal(calls, 2);
 });
 
 test('adds the access token and returns non-OK responses to the caller', async () => {
@@ -167,4 +168,44 @@ test('does not retry more than once when the retried request is also unauthorize
   assert.equal(response.status, 401);
   assert.equal(resourceCalls, 2);
   assert.equal(refreshCalls, 1);
+});
+
+test('propagates a request deadline through token refresh and the authenticated request', async () => {
+  installChrome({ accessToken: '' });
+  const controller = new AbortController();
+  const observedSignals = [];
+  globalThis.fetch = async (url, init) => {
+    observedSignals.push(init.signal);
+    if (url.endsWith('/api/client/refresh')) {
+      return Response.json({ auth_token: 'access-new', refresh_token: 'refresh-new' });
+    }
+    return new Response(null, { status: 204 });
+  };
+
+  const response = await authModule.authenticatedFetch('https://gateway.example/resource', {
+    signal: controller.signal,
+  });
+
+  assert.equal(response.status, 204);
+  assert.deepEqual(observedSignals, [controller.signal, controller.signal]);
+});
+
+test('honors a deadline while waiting on a refresh started by another request', async () => {
+  installChrome({ accessToken: '' });
+  let finishRefresh;
+  globalThis.fetch = async url => {
+    if (!url.endsWith('/api/client/refresh')) return new Response(null, { status: 204 });
+    return new Promise(resolve => { finishRefresh = resolve; });
+  };
+
+  const sharedRefresh = authModule.refreshToken();
+  const controller = new AbortController();
+  const request = authModule.authenticatedFetch('https://gateway.example/resource', {
+    signal: controller.signal,
+  });
+  controller.abort(new DOMException('request timed out', 'TimeoutError'));
+
+  await assert.rejects(request, error => error.name === 'TimeoutError');
+  finishRefresh(Response.json({ auth_token: 'access-new', refresh_token: 'refresh-new' }));
+  await sharedRefresh;
 });

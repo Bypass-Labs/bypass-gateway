@@ -32,32 +32,27 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	}
 	cfg.ApplyDefaults()
 	applyRegistryConfig(cfg)
+	if snap := cfg.Snapshot(); snap.Mode == "" && snap.TenantURL != "" && snap.AppID != "" {
+		cfg.SetMode("org")
+	}
+	applySafeClientListenAddresses(cfg)
 	snap := cfg.Snapshot()
 
 	var ca *WFCA
 	if wfca, err := LoadOrCreateCA(configDir()); err == nil {
 		ca = wfca
-		if !isCATrusted() {
-			if err := installCATrust(ca.CertPath()); err != nil {
-				slog.Warn("service_ca_trust_install_failed", "err", err)
-			}
-		}
 	} else {
 		// Without a CA, HTTPS runs as plain CONNECT passthrough with no
 		// inspection — surface it instead of silently degrading.
 		slog.Error("service_ca_load_failed", "err", err)
 	}
 
-	// Auto-set system proxy.
-	if !isSystemProxySet(snap.ProxyAddr) {
-		var caCertPath string
-		if ca != nil {
-			caCertPath = ca.CertPath()
-		}
-		_ = setSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath)
-	}
-
 	proxy := NewProxy(cfg, ca)
+	if cfg.IsOrg() && cfg.Enrolled() {
+		enforcer := NewPolicyEnforcer(cfg)
+		proxy.SetEnforcer(enforcer)
+		enforcer.Start()
+	}
 	dash := NewDashboard(cfg, proxy)
 
 	// Update checker, tied to service stop.
@@ -82,9 +77,9 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 				ctx, cancel := contextWithTimeout(5 * time.Second)
 				proxy.Shutdown(ctx)
 				dash.Shutdown(ctx)
+				proxy.ClearEnforcer()
 				cancel()
-				// Restore networking: clear the system proxy if we set it
-				// (mirrors the foreground shutdown path in main.go).
+				// Restore networking if a user enabled proxying earlier.
 				if isSystemProxySet(snap.ProxyAddr) {
 					_ = clearSystemProxy(snap.ProxyAddr)
 				}
@@ -93,11 +88,8 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 		case err := <-errCh:
 			if err != nil {
 				slog.Error("service_component_failed", "err", err)
-				// Restore networking before exiting. setSystemProxy ran at
-				// startup (line ~51), so without this the system proxy is left
-				// pointing at a now-dead localhost:8400 and the machine loses
-				// all internet. clearSystemProxy only reverts settings that
-				// point at this proxy, so it is safe to call unconditionally.
+				// Restore networking before exiting. Proxy settings can outlive
+				// the process after the user explicitly enables them.
 				_ = clearSystemProxy(snap.ProxyAddr)
 				return true, 1
 			}
@@ -105,60 +97,11 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	}
 }
 
-// InstallService registers the WCF Client as a Windows service.
-func InstallService(cfg *Config) error {
-	exePath, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("get executable path: %w", err)
-	}
-
-	m, err := mgr.Connect()
-	if err != nil {
-		return fmt.Errorf("connect to service manager: %w", err)
-	}
-	defer m.Disconnect()
-
-	// Build service args with baked-in config (match darwin/linux: persist the
-	// full effective config, not just tenant/app, so service restarts honor it).
-	snap := cfg.Snapshot()
-	var args []string
-	if snap.Mode != "" {
-		args = append(args, "--mode", snap.Mode)
-	}
-	if snap.GatewayURL != "" {
-		args = append(args, "--gateway-url", snap.GatewayURL)
-	}
-	if snap.TenantURL != "" {
-		args = append(args, "--tenant-url", snap.TenantURL)
-	}
-	if snap.AppID != "" {
-		args = append(args, "--app-id", snap.AppID)
-	}
-	if snap.ProxyAddr != "" {
-		args = append(args, "--listen", snap.ProxyAddr)
-	}
-	if snap.DashboardAddr != "" {
-		args = append(args, "--dashboard", snap.DashboardAddr)
-	}
-
-	s, err := m.CreateService(serviceName, exePath, mgr.Config{
-		DisplayName:  "WCF Client",
-		Description:  serviceDesc,
-		StartType:    mgr.StartAutomatic,
-		ErrorControl: mgr.ErrorNormal,
-	}, args...)
-	if err != nil {
-		return fmt.Errorf("create service: %w", err)
-	}
-	defer s.Close()
-
-	// Write config to registry so it persists across service restarts.
-	if snap.TenantURL != "" || snap.AppID != "" {
-		writeRegistryConfig(cfg)
-	}
-
-	slog.Info("service_installed", "name", serviceName)
-	return nil
+// InstallService deliberately refuses new LocalSystem services. Proxy routing,
+// CA trust, and interactive credentials are per-user on Windows; running them
+// under LocalSystem would report success while configuring the wrong profile.
+func InstallService(_ *Config) error {
+	return windowsServiceInstallError()
 }
 
 // RemoveService stops and deletes the Windows service.

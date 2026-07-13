@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+func systemProxySupported() bool { return true }
+
 // setSystemProxy configures macOS so new processes route AI traffic through WCF:
 //  1. macOS auto-proxy (PAC) via networksetup — ONLY AI hosts go through the
 //     proxy; everything else is DIRECT, so if WCF stops, general browsing keeps

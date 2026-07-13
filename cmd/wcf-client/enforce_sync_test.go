@@ -78,10 +78,16 @@ func TestPolicyEnforcerFailsClosedUntilFirstSuccessfulSync(t *testing.T) {
 	if got := pe.EvaluateProvider("api.openai.com", "OpenAI", "gpt-4", "/v1/chat/completions"); got == nil || !got.Blocked || got.Type != "policy_unavailable" {
 		t.Fatalf("failed initial sync verdict = %+v", got)
 	}
+	if status := pe.Status(); status.Ready || status.SyncError == "" || !status.LastSyncedAt.IsZero() {
+		t.Fatalf("failed sync status = %+v", status)
+	}
 
 	serverStatus.Store(http.StatusOK)
 	pe.syncOnce()
 	if got := pe.EvaluateProvider("api.openai.com", "OpenAI", "gpt-4", "/v1/chat/completions"); got != nil {
 		t.Fatalf("successful empty-policy sync remained blocked: %+v", got)
+	}
+	if status := pe.Status(); !status.Ready || status.SyncError != "" || status.LastSyncedAt.IsZero() {
+		t.Fatalf("successful sync status = %+v", status)
 	}
 }

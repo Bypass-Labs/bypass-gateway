@@ -10,6 +10,21 @@ import (
 	"unicode/utf8"
 )
 
+func TestConfusablesReturnsDefensiveCopy(t *testing.T) {
+	first := Confusables()
+	if len(first) == 0 {
+		t.Fatal("confusable mapping is empty")
+	}
+	want, ok := first['А']
+	if !ok || want != "A" {
+		t.Fatalf("Cyrillic A mapping = %q, %v; want A, true", want, ok)
+	}
+	first['А'] = "mutated"
+	if got := Confusables()['А']; got != "A" {
+		t.Fatalf("caller mutated global confusable mapping: got %q", got)
+	}
+}
+
 func mustNorm(t *testing.T, in string) (string, Trace) {
 	t.Helper()
 	out, tr, err := Normalize(context.Background(), []byte(in))

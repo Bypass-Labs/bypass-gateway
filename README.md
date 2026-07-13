@@ -168,7 +168,7 @@ gateway speaks the same wire protocol the LLM does.
 | **Role-based access control** | YAML-authored roles with inheritance, ABAC predicates, model/tool/scope/topic/budget permissions, deny-by-default | ✅ Shipped |
 | **Capability catalog** | Closed-vocabulary registry of every tool, data scope, topic, model, and identity attribute the policy is allowed to reference | ✅ Shipped |
 | **Six-step text normalizer** | Strip invisible Unicode, fold homoglyphs (~600-entry table), decode stacked encodings, collapse obfuscation, strip markup, lowercase | ✅ Shipped |
-| **Tier-1 rule engine** | 49 rules (incl. multi-signal combos) across 8 attack categories, all RE2-safe | ✅ Shipped |
+| **Tier-1 rule engine** | 42 RE2 patterns + 9 multi-signal combos across 8 attack categories | ✅ Shipped |
 | **Tier-2 LLM judge** | Small-model second opinion (Groq `llama-3.1-8b-instant`) on ambiguous verdicts, with circuit breaker + rate/spend limiter | ✅ Shipped |
 | **Session escalation** | Multi-turn attack detection via sliding-window sharedstore counters | ✅ Shipped |
 | **Verdict cache** | Per-tenant per-policy-version SHA-256-keyed cache of detection verdicts | ✅ Shipped |
@@ -219,7 +219,7 @@ proxy) and has since grown well past them. Shipped today:
 |---|---|
 | **Foundation + Identity** | Config, tenant store, shared state store (Redis-compatible interface with in-memory implementation), full JWT validator per spec, JWKS cache, jti replay, header and API-key resolvers |
 | **Catalog + Policy** | Capability catalog with cross-validation; RBAC engine with inheritance, ABAC predicates, multi-segment scope patterns, derived-deny enforcement, immutable policy versioning; **OPA/Rego backend** that compiles roles to an injection-proof data document |
-| **Detection** | Six-step text normalizer, 49-rule starter pack (with multi-signal combos), severity scorer, verdict cache, session escalation, tool-result sanitizer, **Tier-2 Groq judge** with circuit breaker + rate/spend limiter |
+| **Detection** | Six-step text normalizer, 51-rule starter pack (with multi-signal combos), severity scorer, verdict cache, session escalation, tool-result sanitizer, **Tier-2 Groq judge** with circuit breaker + rate/spend limiter |
 | **Proxy + Wiring** | OpenAI-compatible HTTP frontend, shared `llmclient` with SSE streaming and tool-call buffering, scope-token issuer, full end-to-end daemon that starts, serves, and shuts down cleanly |
 | **Persistence + Audit** | PostgreSQL store (`pgx`) with `goose` migrations; hash-chained, per-tenant Merkle-rooted audit records with a backward-link verifier and chain recovery |
 | **Compliance + Dashboard** | Control mapping with OSCAL-JSON + PDF renderers; audit-log query API, live SSE feed, GDPR data-subject export |

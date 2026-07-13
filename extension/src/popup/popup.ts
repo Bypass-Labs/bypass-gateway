@@ -1,7 +1,17 @@
 // popup.ts — status display and enrollment form.
 
-import type { GetStatusResponse } from '../shared/types.js';
+import type { GetStatusResponse, SyncBundleResponse } from '../shared/types.js';
+import { toEnrollmentIdentity } from '../shared/enrollment-identity.js';
+import type { EnrollmentIdentity } from '../shared/enrollment-identity.js';
+import { planEnrollmentTransition } from '../shared/enrollment-transition.js';
 import { normalizeGatewayURL } from '../shared/gateway-url.js';
+import { gatewayErrorMessage, gatewayRequestSignal } from '../shared/network-timeout.js';
+import {
+  ensureGatewayPermission,
+  removeGatewayPermission,
+  rollbackGatewayPermission,
+} from './gateway-permission.js';
+import type { GatewayPermissionGrant } from './gateway-permission.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -15,12 +25,22 @@ async function getChromeUserEmail(): Promise<string> {
 }
 
 async function render(): Promise<void> {
-  const resp: GetStatusResponse = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
+  const raw = await chrome.runtime.sendMessage({ type: 'GET_STATUS' }) as Partial<GetStatusResponse> & { error?: string };
+  if (typeof raw.enrolled !== 'boolean' || typeof raw.enforcement_ready !== 'boolean') {
+    throw new Error(raw.error || 'Invalid status response.');
+  }
+  const resp = raw as GetStatusResponse;
+  const syncButton = $('btn-sync');
+  const disconnectButton = $('btn-disconnect');
 
   if (resp.enrolled) {
     $('status-view').style.display = 'block';
     $('enroll-view').style.display = 'none';
-    $('status-badge').innerHTML = '<span class="badge ok">Connected</span>';
+    $('status-badge').innerHTML = resp.enforcement_ready
+      ? '<span class="badge ok">Connected</span>'
+      : '<span class="badge warn">Policy sync required</span>';
+    syncButton.style.display = resp.enforcement_ready ? 'none' : 'block';
+    disconnectButton.style.display = 'block';
     $('last-sync').textContent = resp.last_sync
       ? new Date(resp.last_sync).toLocaleTimeString()
       : '—';
@@ -29,7 +49,16 @@ async function render(): Promise<void> {
     $('status-view').style.display = 'block';
     $('enroll-view').style.display = 'block';
     $('status-badge').innerHTML = '<span class="badge off">Not enrolled</span>';
+    syncButton.style.display = 'none';
+    disconnectButton.style.display = 'none';
+    $('last-sync').textContent = '—';
+    $('bundle-version').textContent = 'none';
   }
+}
+
+async function syncPolicy(): Promise<void> {
+  const result: SyncBundleResponse = await chrome.runtime.sendMessage({ type: 'SYNC_BUNDLE' });
+  if (!result.ok) throw new Error(result.error || 'Policy sync failed.');
 }
 
 // Pre-fill email field from Chrome identity on popup open.
@@ -38,10 +67,15 @@ getChromeUserEmail().then(email => {
 });
 
 $('btn-enroll').addEventListener('click', async () => {
+  const enrollButton = $('btn-enroll') as HTMLButtonElement;
   const gwURL = ($('gw-url') as HTMLInputElement).value.trim();
   const appID = ($('app-id') as HTMLInputElement).value.trim();
   const userEmail = ($('user-email') as HTMLInputElement).value.trim();
   const errEl = $('error-msg');
+  let enrollmentSaved = false;
+  let gatewayPermission: GatewayPermissionGrant | null = null;
+  let previousIdentity: EnrollmentIdentity | null = null;
+  let previousOwnedGatewayOrigin: string | undefined;
   errEl.style.display = 'none';
 
   if (!gwURL || !appID) {
@@ -51,7 +85,16 @@ $('btn-enroll').addEventListener('click', async () => {
   }
 
   try {
+    enrollButton.disabled = true;
+    enrollButton.textContent = 'Enrolling...';
     const gatewayURL = normalizeGatewayURL(gwURL);
+    const nextIdentity = { appID, gatewayURL };
+    const previous = await chrome.storage.local.get([
+      'app_id', 'gateway_url', 'gateway_permission_origin',
+    ]) as { app_id?: string; gateway_url?: string; gateway_permission_origin?: string };
+    previousIdentity = toEnrollmentIdentity(previous.app_id, previous.gateway_url);
+    previousOwnedGatewayOrigin = previous.gateway_permission_origin;
+    gatewayPermission = await ensureGatewayPermission(gatewayURL);
     // Generate a persistent device ID so each extension instance is unique.
     let { wcf_device_id } = await chrome.storage.local.get('wcf_device_id');
     if (!wcf_device_id) {
@@ -67,6 +110,7 @@ $('btn-enroll').addEventListener('click', async () => {
     const resp = await fetch(`${gatewayURL}/api/client/enroll`, {
       method: 'POST',
       redirect: 'error',
+      signal: gatewayRequestSignal(),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         app_id: appID,
@@ -94,20 +138,86 @@ $('btn-enroll').addEventListener('click', async () => {
     await chrome.storage.session.set({
       access_token: data.auth_token,
     });
+    const transition = planEnrollmentTransition(
+      previousIdentity,
+      nextIdentity,
+      previousOwnedGatewayOrigin,
+      gatewayPermission.originPattern,
+      gatewayPermission.newlyGranted,
+    );
     await chrome.storage.local.set({
+      ...transition.resetState,
       gateway_url: gatewayURL,
       refresh_token: data.refresh_token,
       tenant_id: tenantID,
       app_id: appID,
       wcf_username: username,
       wcf_hostname: hostname,
+      gateway_permission_origin: transition.ownedGatewayOrigin,
     });
+    enrollmentSaved = true;
 
-    render();
+    if (transition.staleOwnedGatewayOrigin) {
+      await removeGatewayPermission(transition.staleOwnedGatewayOrigin)
+        .catch(err => console.warn('[wcf-sensor] old gateway permission cleanup failed:', err));
+    }
+
+    await syncPolicy();
+    await render();
   } catch (err) {
-    errEl.textContent = `Enrollment failed: ${(err as Error).message}`;
+    if (!enrollmentSaved && gatewayPermission) {
+      await rollbackGatewayPermission(gatewayPermission).catch(() => undefined);
+    }
+    if (!enrollmentSaved) {
+      await chrome.storage.session.remove('access_token').catch(() => undefined);
+    }
+    errEl.textContent = enrollmentSaved
+      ? `Enrollment saved, but policy sync failed: ${gatewayErrorMessage(err)}`
+      : `Enrollment failed: ${gatewayErrorMessage(err)}`;
     errEl.style.display = 'block';
+    if (enrollmentSaved) await render().catch(() => undefined);
+  } finally {
+    enrollButton.disabled = false;
+    enrollButton.textContent = 'Enroll';
   }
 });
 
-render();
+$('btn-sync').addEventListener('click', async () => {
+  const button = $('btn-sync') as HTMLButtonElement;
+  const errEl = $('error-msg');
+  try {
+    button.disabled = true;
+    errEl.style.display = 'none';
+    await syncPolicy();
+    await render();
+  } catch (err) {
+    errEl.textContent = `Policy sync failed: ${(err as Error).message}`;
+    errEl.style.display = 'block';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('btn-disconnect').addEventListener('click', async () => {
+  if (!window.confirm('Disconnect this browser from its organization and remove cached policy?')) return;
+  const button = $('btn-disconnect') as HTMLButtonElement;
+  const errEl = $('error-msg');
+  try {
+    button.disabled = true;
+    errEl.style.display = 'none';
+    const result = await chrome.runtime.sendMessage({ type: 'UNENROLL' }) as { ok?: boolean; error?: string };
+    if (!result?.ok) throw new Error(result?.error || 'Disconnect failed.');
+    await render();
+  } catch (err) {
+    errEl.textContent = `Disconnect failed: ${(err as Error).message}`;
+    errEl.style.display = 'block';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+render().catch(err => {
+  $('status-badge').innerHTML = '<span class="badge warn">Status unavailable</span>';
+  $('error-msg').textContent = `Could not load extension status: ${(err as Error).message}`;
+  $('error-msg').style.display = 'block';
+});

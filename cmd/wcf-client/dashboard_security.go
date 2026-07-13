@@ -18,22 +18,39 @@ const (
 	dashboardCSRFCookie = "wcf_csrf"
 )
 
-// safeDashboardListenAddr forces the dashboard to bind loopback unless the
-// operator explicitly opts into a public bind via WCF_ALLOW_PUBLIC_DASHBOARD.
-// A dashboard reachable off-host would expose local proxy/auth controls.
-func safeDashboardListenAddr(addr string) string {
-	if os.Getenv("WCF_ALLOW_PUBLIC_DASHBOARD") != "" {
+func safeLoopbackListenAddr(addr, publicBindEnv string) string {
+	if os.Getenv(publicBindEnv) != "" {
 		return addr
 	}
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return addr
 	}
-	switch host {
-	case "", "0.0.0.0", "::", "[::]":
-		return net.JoinHostPort("127.0.0.1", port)
+	if strings.EqualFold(host, "localhost") {
+		return addr
 	}
-	return addr
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return addr
+	}
+	return net.JoinHostPort("127.0.0.1", port)
+}
+
+// safeDashboardListenAddr forces the dashboard to bind loopback unless the
+// operator explicitly opts into a public bind via WCF_ALLOW_PUBLIC_DASHBOARD.
+// A dashboard reachable off-host would expose local proxy/auth controls.
+func safeDashboardListenAddr(addr string) string {
+	return safeLoopbackListenAddr(addr, "WCF_ALLOW_PUBLIC_DASHBOARD")
+}
+
+// safeProxyListenAddr keeps the unauthenticated forward proxy off the LAN by
+// default. Public proxy exposure requires a separate, explicit opt-in.
+func safeProxyListenAddr(addr string) string {
+	return safeLoopbackListenAddr(addr, "WCF_ALLOW_PUBLIC_PROXY")
+}
+
+func applySafeClientListenAddresses(cfg *Config) {
+	cfg.SetProxyAddr(safeProxyListenAddr(cfg.GetProxyAddr()))
+	cfg.SetDashboardAddr(safeDashboardListenAddr(cfg.GetDashboardAddr()))
 }
 
 // issueCSRF sets the double-submit CSRF cookie so the dashboard JS can echo it

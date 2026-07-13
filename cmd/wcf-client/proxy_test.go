@@ -1,9 +1,43 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestOrgAIConnectFailsClosedWithoutInspectionCA(t *testing.T) {
+	cfg := &Config{Mode: "org"}
+	proxy := NewProxy(cfg, nil)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodConnect, "http://api.openai.com:443", nil)
+	request.Host = "api.openai.com:443"
+
+	proxy.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d body=%s", recorder.Code, http.StatusServiceUnavailable, recorder.Body.String())
+	}
+	if recorder.Header().Get("X-WCF-Blocked") != "true" {
+		t.Fatal("missing fail-closed response header")
+	}
+	var body map[string]string
+	if err := json.NewDecoder(recorder.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body["type"] != "policy_unavailable" || body["rule"] != "tls-inspection-unavailable" {
+		t.Fatalf("unexpected block response: %+v", body)
+	}
+	if got := proxy.stats.Snapshot().Blocked; got != 1 {
+		t.Fatalf("blocked count = %d, want 1", got)
+	}
+	entries := proxy.RecentRequests(1)
+	if len(entries) != 1 || entries[0].Action != "blocked" || entries[0].StatusCode != http.StatusServiceUnavailable || entries[0].Verdict != "block" {
+		t.Fatalf("missing fail-closed audit entry: %+v", entries)
+	}
+}
 
 func TestReassembleSSE_OpenAI(t *testing.T) {
 	// Realistic OpenAI chat completion streaming response.

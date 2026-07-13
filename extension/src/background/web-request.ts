@@ -4,10 +4,9 @@
 // The listener is registered at module scope so Chrome can wake the SW
 // when matching events occur — this is required for MV3.
 //
-// Usage events with full data (model, tokens, prompt, response) are captured
-// by the fetch interceptor in bootstrap.ts → REPORT_USAGE → /api/client/usage.
-// This listener only logs for debugging — no events are enqueued to avoid
-// duplicating the richer data from the fetch interceptor.
+// Usage metadata is captured by the fetch interceptor in bootstrap.ts and sent
+// through REPORT_USAGE. Raw prompt/response capture remains opt-in. This
+// listener logs only the provider and never the request URL or body.
 
 import { AI_DOMAINS } from '../shared/constants.js';
 
@@ -42,9 +41,8 @@ function isAPIRequest(url: string): boolean {
 const urlFilter = AI_DOMAINS.flatMap(d => [`https://${d}/*`, `https://*.${d}/*`]);
 
 // Register listener at module scope — critical for MV3 SW wake-up.
-// NOTE: This listener is for logging/debugging only. Actual usage events with
-// full data (model, tokens, prompt, response) are captured by the fetch
-// interceptor in bootstrap.ts → REPORT_USAGE → /api/client/usage.
+// NOTE: This listener is for provider-level diagnostics only. Usage metadata is
+// captured by the fetch interceptor in bootstrap.ts → REPORT_USAGE.
 // We do NOT enqueue sensor events here to avoid duplicate sparse events.
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => {
@@ -54,7 +52,7 @@ chrome.webRequest.onBeforeRequest.addListener(
     const provider = urlToProvider(details.url);
     if (!provider) return;
 
-    console.log('[wcf-sensor] AI request detected:', provider, details.url.substring(0, 100));
+    console.log('[wcf-sensor] AI request detected:', provider);
   },
   { urls: urlFilter },
 );

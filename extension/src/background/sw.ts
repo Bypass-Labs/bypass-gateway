@@ -6,18 +6,26 @@
 
 import { API_PATHS, BUNDLE_SYNC_INTERVAL_MIN } from '../shared/constants.js';
 import { syncBundle, getCachedBundle } from './bundle-sync.js';
-import { detect, loadRules } from './detector.js';
+import { validateSensorBundle } from './bundle-policy.js';
+import { clearRules, detect, isRulesReady, loadRules } from './detector.js';
 import { enqueueEvent, startFlushTimer, flush } from './event-queue.js';
-import { authenticatedFetch, isEnrolled } from './auth.js';
+import {
+  authenticatedFetch,
+  getEnrollmentIdentity,
+  isEnrolled,
+} from './auth.js';
+import { sameEnrollmentIdentity } from '../shared/enrollment-identity.js';
 import { detectAccountContext } from './inventory.js';
+import { buildUsagePayload } from './usage-payload.js';
 // Importing web-request registers the webRequest listener at module scope.
 import { startWebRequestObserver } from './web-request.js';
-import type { SensorMessage, CheckVerdictResponse, GetStatusResponse, Rule } from '../shared/types.js';
+import type { EnrollmentIdentity } from '../shared/enrollment-identity.js';
+import type { SensorBundle, SensorMessage, CheckVerdictResponse, GetStatusResponse, SyncBundleResponse } from '../shared/types.js';
 
 console.log('[wcf-sensor] service worker starting');
 
-// Allow popup and content scripts to access session storage (access_token).
-chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' });
+// Access tokens are only needed by extension pages and the service worker.
+chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
 // ---------- lifecycle ----------
 
@@ -39,49 +47,80 @@ startFlushTimer();
 // Log that the observer is active.
 startWebRequestObserver();
 
-// Initial bundle sync — wrapped in try/catch so it never blocks the SW.
-doSync();
+// Restore the last validated policy before attempting a network refresh.
+const rulesInitialization = initializeRules();
 
 // Also flush any queued events on SW startup.
 flush().catch(e => console.warn('[wcf-sensor] startup flush error:', e));
 
 // ---------- bundle sync ----------
 
-async function doSync(): Promise<void> {
+const bundleSyncsInFlight = new Map<string, Promise<SyncBundleResponse>>();
+let activePolicyIdentity: EnrollmentIdentity | null = null;
+
+async function initializeRules(): Promise<void> {
   try {
-    const bundle = await syncBundle();
-    if (bundle) {
-      const rules = parseRulesFromYAML(atob(bundle.rules));
-      loadRules(rules);
-      console.log('[wcf-sensor] bundle synced, loaded', rules.length, 'rules');
+    const identity = await getEnrollmentIdentity();
+    const cached = identity ? await getCachedBundle(identity) : null;
+    if (cached) {
+      const validated = validateSensorBundle(cached);
+      if (!identity || validated.app_id !== identity.appID) {
+        throw new Error('cached policy belongs to another enrollment');
+      }
+      applyBundle(validated, identity);
+      console.log('[wcf-sensor] restored cached policy bundle', cached.version);
     }
   } catch (err) {
-    console.warn('[wcf-sensor] sync error:', err);
+    clearRules();
+    activePolicyIdentity = null;
+    console.warn('[wcf-sensor] cached policy rejected:', err);
+  }
+  try {
+    if (await isEnrolled()) await doSync();
+  } catch (err) {
+    console.warn('[wcf-sensor] initial policy sync failed:', err);
   }
 }
 
-function parseRulesFromYAML(yaml: string): Rule[] {
-  const rules: Rule[] = [];
-  let current: Partial<Rule> = {};
-
-  for (const line of yaml.split('\n')) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith('- id:')) {
-      if (current.id && current.pattern) rules.push(current as Rule);
-      current = { id: trimmed.slice(5).trim().replace(/^["']|["']$/g, '') };
-    } else if (trimmed.startsWith('pattern:')) {
-      current.pattern = trimmed.slice(8).trim().replace(/^["']|["']$/g, '');
-    } else if (trimmed.startsWith('severity:')) {
-      current.severity = trimmed.slice(9).trim();
-    } else if (trimmed.startsWith('action:')) {
-      current.action = trimmed.slice(7).trim() as 'block' | 'flag';
-    } else if (trimmed.startsWith('description:')) {
-      current.description = trimmed.slice(12).trim().replace(/^["']|["']$/g, '');
-    }
+function applyBundle(bundle: SensorBundle, identity: EnrollmentIdentity): void {
+  if (bundle.app_id !== identity.appID) {
+    throw new Error('policy bundle belongs to another enrollment');
   }
-  if (current.id && current.pattern) rules.push(current as Rule);
+  loadRules(bundle.compiled_rules.regex, bundle.compiled_rules.combos, bundle.normalizer);
+  if (!isRulesReady()) throw new Error('bundle did not contain any usable regex rules');
+  activePolicyIdentity = identity;
+}
 
-  return rules;
+async function doSync(): Promise<SyncBundleResponse> {
+  const identity = await getEnrollmentIdentity();
+  if (!identity) return { ok: false, error: 'Extension is not enrolled.' };
+  const key = JSON.stringify([identity.appID, identity.gatewayURL]);
+  const existing = bundleSyncsInFlight.get(key);
+  if (existing) return existing;
+  const sync = performSync(identity).finally(() => {
+    if (bundleSyncsInFlight.get(key) === sync) bundleSyncsInFlight.delete(key);
+  });
+  bundleSyncsInFlight.set(key, sync);
+  return sync;
+}
+
+async function performSync(identity: EnrollmentIdentity): Promise<SyncBundleResponse> {
+  try {
+    const bundle = await syncBundle(identity);
+    if (bundle) {
+      const currentIdentity = await getEnrollmentIdentity();
+      if (!sameEnrollmentIdentity(currentIdentity, identity)) {
+        throw new Error('enrollment changed during policy sync');
+      }
+      applyBundle(bundle, identity);
+      console.log('[wcf-sensor] bundle synced, loaded', bundle.compiled_rules.regex.length, 'regex rules and', bundle.compiled_rules.combos.length, 'combos');
+      return { ok: true };
+    }
+    return { ok: false, error: 'Extension is not enrolled.' };
+  } catch (err) {
+    console.warn('[wcf-sensor] sync error:', err);
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 // ---------- message router ----------
@@ -101,6 +140,18 @@ chrome.runtime.onMessage.addListener(
 async function handleMessage(msg: SensorMessage): Promise<unknown> {
   switch (msg.type) {
     case 'CHECK_VERDICT': {
+      await rulesInitialization;
+      const identity = await getEnrollmentIdentity();
+      const enrolled = await isEnrolled();
+      if (!enrolled) {
+        const resp: CheckVerdictResponse = {
+          verdict: { action: 'allow', matched_rules: [], redactions: [] },
+        };
+        return resp;
+      }
+      if (!isRulesReady() || !sameEnrollmentIdentity(activePolicyIdentity, identity)) return {
+        verdict: { action: 'block', matched_rules: ['policy-unavailable'], redactions: [] },
+      } satisfies CheckVerdictResponse;
       const verdict = detect(msg.text);
       const resp: CheckVerdictResponse = { verdict };
       return resp;
@@ -134,35 +185,32 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
       return { ok: true };
     }
 
+    case 'REPORT_FLAG': {
+      const { tenant_id: fTenant, wcf_device_id: fDevID } = await chrome.storage.local.get(['tenant_id', 'wcf_device_id']) as { tenant_id?: string; wcf_device_id?: string };
+      await enqueueEvent({
+        type: 'allow',
+        domain: msg.domain,
+        timestamp: new Date().toISOString(),
+        tenant: fTenant || '',
+        device_id: fDevID || '',
+        verdict: 'allow',
+        rule_ids: msg.rule_ids ?? [],
+      });
+      return { ok: true };
+    }
+
     case 'REPORT_USAGE': {
-      const { app_id, wcf_device_id, gateway_url, wcf_username, wcf_hostname } = await chrome.storage.local.get(['app_id', 'wcf_device_id', 'gateway_url', 'wcf_username', 'wcf_hostname']) as { app_id?: string; wcf_device_id?: string; gateway_url?: string; wcf_username?: string; wcf_hostname?: string };
+      const { app_id, wcf_device_id, gateway_url, wcf_username, wcf_hostname, capture_content } = await chrome.storage.local.get(['app_id', 'wcf_device_id', 'gateway_url', 'wcf_username', 'wcf_hostname', 'capture_content']) as { app_id?: string; wcf_device_id?: string; gateway_url?: string; wcf_username?: string; wcf_hostname?: string; capture_content?: boolean };
       if (!app_id || !gateway_url) return { ok: false, error: 'not enrolled' };
 
-      let host = msg.domain;
-      let path = '';
-      try { const u = new URL(msg.url || '', 'https://' + msg.domain); host = u.hostname; path = u.pathname; } catch {}
-
-      const payload = {
-        request_id: crypto.randomUUID(),
-        device_id: wcf_device_id || '',
+      const payload = buildUsagePayload(msg, {
+        appID: app_id,
+        deviceID: wcf_device_id || '',
         hostname: wcf_hostname || '',
         username: wcf_username || '',
-        app_id,
-        version: chrome.runtime.getManifest().version,
-        provider: msg.domain,
-        model: msg.model,
-        host,
-        path,
-        status_code: msg.status_code,
-        duration_ms: msg.duration_ms,
-        input_tokens: msg.input_tokens,
-        output_tokens: msg.output_tokens,
-        total_tokens: (msg.input_tokens || 0) + (msg.output_tokens || 0),
-        user_prompt: msg.user_prompt,
-        ai_response: msg.ai_response,
-        streaming: msg.streaming,
-        verdict: 'allow',
-      };
+        extensionVersion: chrome.runtime.getManifest().version,
+        captureContent: capture_content === true,
+      });
 
       const usageResp = await authenticatedFetch(`${gateway_url}${API_PATHS.USAGE}`, {
         method: 'POST',
@@ -179,15 +227,48 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
     }
 
     case 'GET_STATUS': {
+      await rulesInitialization;
       const enrolled = await isEnrolled();
       const { last_sync } = await chrome.storage.local.get('last_sync') as { last_sync?: string };
-      const bundle = await getCachedBundle();
+      const identity = await getEnrollmentIdentity();
+      const bundle = identity ? await getCachedBundle(identity) : null;
       const resp: GetStatusResponse = {
         enrolled,
-        last_sync: last_sync ?? null,
+        enforcement_ready: isRulesReady() && sameEnrollmentIdentity(activePolicyIdentity, identity),
+        last_sync: bundle ? last_sync ?? null : null,
         version: bundle?.version ?? 'none',
       };
       return resp;
+    }
+
+    case 'SYNC_BUNDLE':
+      return doSync();
+
+    case 'UNENROLL': {
+      const identity = await getEnrollmentIdentity();
+      const { gateway_permission_origin } = await chrome.storage.local.get(
+        'gateway_permission_origin',
+      ) as { gateway_permission_origin?: string };
+      const ownedGatewayOrigin = identity &&
+        gateway_permission_origin === `${identity.gatewayURL}/*`
+        ? gateway_permission_origin
+        : null;
+      await chrome.storage.session.remove('access_token');
+      await chrome.storage.local.remove([
+        'gateway_url', 'refresh_token', 'tenant_id', 'app_id',
+        'sensor_bundle', 'bundle_jwks', 'bundle_etag', 'bundle_app_id',
+        'bundle_gateway_url', 'last_sync',
+        'event_queue', 'wcf_username', 'wcf_hostname', 'capture_content',
+        'gateway_permission_origin',
+      ]);
+      clearRules();
+      activePolicyIdentity = null;
+      if (ownedGatewayOrigin) {
+        try {
+          await chrome.permissions.remove({ origins: [ownedGatewayOrigin] });
+        } catch (_) {}
+      }
+      return { ok: true };
     }
 
     default:

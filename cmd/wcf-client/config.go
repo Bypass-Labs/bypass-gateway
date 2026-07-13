@@ -179,6 +179,24 @@ func (c *Config) SetMode(m string) {
 	c.mu.Unlock()
 }
 
+// SelectMode applies an interactive mode choice. Crossing mode boundaries
+// invalidates the previous identity; leaving organization mode also removes
+// its active enrollment target so it cannot influence a later session.
+func (c *Config) SelectMode(m string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.Mode != m {
+		c.AuthToken = ""
+		c.RefreshToken = ""
+		c.Email = ""
+		if m != "org" {
+			c.TenantURL = ""
+			c.AppID = ""
+		}
+	}
+	c.Mode = m
+}
+
 // GetTenantURL returns TenantURL under the lock.
 func (c *Config) GetTenantURL() string {
 	c.mu.RLock()
@@ -336,12 +354,16 @@ func (c *Config) lockAuthRefresh() func() {
 	return c.authRefreshMu.Unlock
 }
 
-// ClearSession zeroes all auth fields and Mode atomically. Caller persists via Save().
+// ClearSession zeroes identity, active organization enrollment, and Mode
+// atomically. Device identity and user preferences remain available for the
+// next explicit enrollment. Caller persists via Save().
 func (c *Config) ClearSession() {
 	c.mu.Lock()
 	c.AuthToken = ""
 	c.RefreshToken = ""
 	c.Email = ""
+	c.TenantURL = ""
+	c.AppID = ""
 	c.Mode = ""
 	c.mu.Unlock()
 }
@@ -394,6 +416,26 @@ func (c *Config) Snapshot() ConfigSnapshot {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.snapshotLocked()
+}
+
+// Restore replaces all persisted and runtime values from a coherent snapshot.
+// It is used to roll back multi-step configuration changes whose durable save
+// failed after the in-memory state was updated.
+func (c *Config) Restore(snapshot ConfigSnapshot) {
+	c.mu.Lock()
+	c.Mode = snapshot.Mode
+	c.GatewayURL = snapshot.GatewayURL
+	c.TenantURL = snapshot.TenantURL
+	c.AppID = snapshot.AppID
+	c.DeviceID = snapshot.DeviceID
+	c.AuthToken = snapshot.AuthToken
+	c.RefreshToken = snapshot.RefreshToken
+	c.Email = snapshot.Email
+	c.DismissedVersion = snapshot.DismissedVersion
+	c.UpdateCheckDisabled = snapshot.UpdateCheckDisabled
+	c.ProxyAddr = snapshot.ProxyAddr
+	c.DashboardAddr = snapshot.DashboardAddr
+	c.mu.Unlock()
 }
 
 func (c *Config) snapshotLocked() ConfigSnapshot {
