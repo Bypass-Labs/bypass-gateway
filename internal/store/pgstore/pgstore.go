@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aifw/aifw/internal/store"
 	"github.com/aifw/aifw/internal/tenant"
@@ -45,6 +46,29 @@ type Options struct {
 	ClientKey           string
 	Logger              *slog.Logger
 	DevMode             bool
+}
+
+// BindLegacyOrgAdminAuthSourceInput describes an operator-authorized recovery
+// of one organization created before administrator auth sources were bound.
+// ActorHMAC must be a non-plaintext, stable identifier for the operator.
+type BindLegacyOrgAdminAuthSourceInput struct {
+	TenantID  string
+	Source    string
+	Reason    string
+	ActorHMAC []byte
+}
+
+// ErrOrgAdminAuthSourceNotLegacy is returned when an operator attempts to
+// overwrite a source that has already been bound.
+var ErrOrgAdminAuthSourceNotLegacy = errors.New("organization administrator authentication source is not legacy")
+
+const (
+	orgAdminAuthSourceNotFoundSQLState  = "P3101"
+	orgAdminAuthSourceAlreadyBoundState = "P3102"
+)
+
+type orgAuthSourceBindingQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
 // PG is the Postgres-backed store.
@@ -108,6 +132,10 @@ func Open(ctx context.Context, opts Options) (*PG, error) {
 
 	// Also build a *sql.DB view for goose.
 	sqlDB := stdlib.OpenDBFromPool(pool)
+	// OpenDBFromPool does not copy pgxpool's capacity into database/sql.
+	// Keeping both limits aligned lets migration locking reject a one-connection
+	// pool instead of reserving its only connection and deadlocking Goose.
+	sqlDB.SetMaxOpenConns(int(opts.MaxConns))
 
 	pg := &PG{
 		pool:   pool,
@@ -138,6 +166,86 @@ func (p *PG) Ping(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, p.opts.AuthQueryTimeout)
 	defer cancel()
 	return p.pool.Ping(ctx)
+}
+
+// BindLegacyOrgAdminAuthSource performs the only supported transition for an
+// ambiguous pre-v31 organization: legacy to one explicit authentication
+// source. Existing device and refresh credentials are revoked because they may
+// have been issued before provider ownership was enforced. The row lock,
+// conditional update, credential revocation, and audit insert commit atomically.
+func (p *PG) BindLegacyOrgAdminAuthSource(ctx context.Context, in BindLegacyOrgAdminAuthSourceInput) (string, error) {
+	in.TenantID = strings.TrimSpace(in.TenantID)
+	in.Source = strings.TrimSpace(in.Source)
+	in.Reason = strings.TrimSpace(in.Reason)
+	if in.TenantID == "" {
+		return "", errors.New("pgstore: tenant ID is required")
+	}
+	if utf8.RuneCountInString(in.TenantID) > 255 {
+		return "", errors.New("pgstore: tenant ID exceeds 255 characters")
+	}
+	switch in.Source {
+	case "builtin", "firebase", "native":
+	default:
+		return "", errors.New("pgstore: auth source must be builtin, firebase, or native")
+	}
+	if in.Reason == "" {
+		return "", errors.New("pgstore: binding reason is required")
+	}
+	if utf8.RuneCountInString(in.Reason) > 2000 {
+		return "", errors.New("pgstore: binding reason exceeds 2000 characters")
+	}
+	if len(in.ActorHMAC) != sha256.Size {
+		return "", errors.New("pgstore: operator actor HMAC must be 32 bytes")
+	}
+	if p == nil || p.pool == nil {
+		return "", errors.New("pgstore: store is unavailable")
+	}
+	newAppID, err := newRecoveryAppID()
+	if err != nil {
+		return "", err
+	}
+
+	timeout := p.opts.AuthQueryTimeout
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	opCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	return bindLegacyOrgAdminAuthSource(opCtx, p.pool, in, newAppID)
+}
+
+func newRecoveryAppID() (string, error) {
+	random := make([]byte, 32)
+	if _, err := rand.Read(random); err != nil {
+		return "", fmt.Errorf("pgstore: generate replacement App ID: %w", err)
+	}
+	return "wcf_" + base64.RawURLEncoding.EncodeToString(random), nil
+}
+
+func bindLegacyOrgAdminAuthSource(ctx context.Context, db orgAuthSourceBindingQuerier, in BindLegacyOrgAdminAuthSourceInput, newAppID string) (string, error) {
+	if strings.TrimSpace(newAppID) == "" {
+		return "", errors.New("pgstore: replacement App ID is required")
+	}
+	var boundAppID string
+	err := db.QueryRow(ctx, `SELECT demo.bind_legacy_org_admin_auth_source($1, $2, $3, $4, $5)`,
+		in.TenantID, in.Source, in.Reason, in.ActorHMAC, newAppID).Scan(&boundAppID)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) {
+			switch pgErr.Code {
+			case orgAdminAuthSourceNotFoundSQLState:
+				return "", fmt.Errorf("%w: organization %q", store.ErrNotFound, in.TenantID)
+			case orgAdminAuthSourceAlreadyBoundState:
+				return "", fmt.Errorf("%w: tenant %q", ErrOrgAdminAuthSourceNotLegacy, in.TenantID)
+			}
+		}
+		return "", fmt.Errorf("pgstore: bind organization auth source: %w", err)
+	}
+	if boundAppID != newAppID {
+		return "", errors.New("pgstore: auth-source binding returned an unexpected App ID")
+	}
+	return boundAppID, nil
 }
 
 // Close shuts down both the pool and the sql view.

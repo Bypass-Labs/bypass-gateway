@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -130,14 +131,22 @@ func TestVerifyEntraTokenUsesJWKSIssuerAudienceAndSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	const kid = "test-kid"
+	var requests int
 	jwks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		w.Header().Set("Cache-Control", "max-age=300")
 		_ = json.NewEncoder(w).Encode(jwkSet{Keys: []jwkRSA{rsaJWK(kid, &key.PublicKey)}})
 	}))
 	defer jwks.Close()
 
 	oldURL := entraJWKSURLForTenant
+	oldCache := entraSigningKeyCache
 	entraJWKSURLForTenant = func(string) string { return jwks.URL }
-	t.Cleanup(func() { entraJWKSURLForTenant = oldURL })
+	entraSigningKeyCache = newJWKSetCache(time.Now)
+	t.Cleanup(func() {
+		entraJWKSURLForTenant = oldURL
+		entraSigningKeyCache = oldCache
+	})
 
 	rec := &OrgRecord{TenantID: "tenant-a", AppID: "app-a", SSOProvider: "entra", EntraTenant: "00000000-0000-0000-0000-000000000000"}
 	token := jwtv5.NewWithClaims(jwtv5.SigningMethodRS256, jwtv5.MapClaims{
@@ -161,6 +170,29 @@ func TestVerifyEntraTokenUsesJWKSIssuerAudienceAndSignature(t *testing.T) {
 	if got := extractEmail(claims); got != "user@example.com" {
 		t.Fatalf("email = %q, want user@example.com", got)
 	}
+	if _, err := verifyEntraToken(context.Background(), rec, raw); err != nil {
+		t.Fatalf("cached verifyEntraToken: %v", err)
+	}
+	if requests != 1 {
+		t.Fatalf("Entra JWK requests = %d, want 1", requests)
+	}
+
+	unknownKey := jwtv5.NewWithClaims(jwtv5.SigningMethodRS256, jwtv5.MapClaims{
+		"iss": "https://login.microsoftonline.com/" + rec.EntraTenant + "/v2.0",
+		"aud": entraClientID, "sub": "user-1",
+		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
+	})
+	unknownKey.Header["kid"] = "attacker-controlled-kid"
+	unknownRaw, err := unknownKey.SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifyEntraToken(context.Background(), rec, unknownRaw); !errors.Is(err, errJWKSigningKeyNotFound) {
+		t.Fatalf("unknown Entra kid error = %v, want signing-key-not-found", err)
+	}
+	if requests != 1 {
+		t.Fatalf("unknown Entra kid caused %d JWK requests, want 1", requests)
+	}
 
 	badAudience := jwtv5.NewWithClaims(jwtv5.SigningMethodRS256, jwtv5.MapClaims{
 		"iss": "https://login.microsoftonline.com/" + rec.EntraTenant + "/v2.0",
@@ -176,6 +208,64 @@ func TestVerifyEntraTokenUsesJWKSIssuerAudienceAndSignature(t *testing.T) {
 	}
 	if _, err := verifyEntraToken(context.Background(), rec, badRaw); err == nil {
 		t.Fatal("verifyEntraToken accepted a token with the wrong audience")
+	}
+}
+
+func TestClientTokenMapsEntraKeyServiceFailuresToUnavailable(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	s.rt.orgRegistry.mu.Lock()
+	stored := s.rt.orgRegistry.byAppID[rec.AppID]
+	stored.SSOProvider = "entra"
+	stored.EntraTenant = "00000000-0000-0000-0000-000000000000"
+	rec = cloneOrgRecord(stored)
+	s.rt.orgRegistry.mu.Unlock()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := jwtv5.NewWithClaims(jwtv5.SigningMethodRS256, jwtv5.MapClaims{
+		"iss": "https://login.microsoftonline.com/" + rec.EntraTenant + "/v2.0",
+		"aud": entraClientID, "sub": "user-1", "email": "user@example.com",
+		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
+	})
+	token.Header["kid"] = "provider-key"
+	raw, err := token.SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		name    string
+		handler http.Handler
+	}{
+		{name: "HTTP failure", handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "provider unavailable", http.StatusBadGateway)
+		})},
+		{name: "oversized set", handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write(make([]byte, maxJWKSetBytes+1))
+		})},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			jwks := httptest.NewServer(tt.handler)
+			t.Cleanup(jwks.Close)
+			oldURL := entraJWKSURLForTenant
+			oldCache := entraSigningKeyCache
+			entraJWKSURLForTenant = func(string) string { return jwks.URL }
+			entraSigningKeyCache = newJWKSetCache(time.Now)
+			t.Cleanup(func() {
+				entraJWKSURLForTenant = oldURL
+				entraSigningKeyCache = oldCache
+			})
+
+			req := httptest.NewRequest(http.MethodPost, "/api/client/token", strings.NewReader(
+				`{"app_id":"app-a","device_id":"device-123","firebase_token":"`+raw+`"}`,
+			))
+			res := httptest.NewRecorder()
+			s.handleClientToken(res, req)
+			if res.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusServiceUnavailable, res.Body.String())
+			}
+		})
 	}
 }
 

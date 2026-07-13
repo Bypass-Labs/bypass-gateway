@@ -3,26 +3,37 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	neturl "net/url"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // enrollResponse is the gateway's response to POST /api/client/enroll.
 type enrollResponse struct {
-	OK           bool   `json:"ok"`
-	Error        string `json:"error,omitempty"`
-	ProjectID    string `json:"project_id,omitempty"`
-	APIKey       string `json:"api_key,omitempty"`
-	AuthToken    string `json:"auth_token,omitempty"`
-	RefreshToken string `json:"refresh_token,omitempty"`
-	Email        string `json:"email,omitempty"`
+	OK            bool   `json:"ok"`
+	Code          string `json:"code,omitempty"`
+	Message       string `json:"message,omitempty"`
+	Error         string `json:"error,omitempty"`
+	ProjectID     string `json:"project_id,omitempty"`
+	APIKey        string `json:"api_key,omitempty"`
+	AuthToken     string `json:"auth_token,omitempty"`
+	RefreshToken  string `json:"refresh_token,omitempty"`
+	Email         string `json:"email,omitempty"`
+	CorrelationID string `json:"correlation_id,omitempty"`
 }
 
 // tokenResponse is the gateway's response to POST /api/client/token.
@@ -56,6 +67,7 @@ func Enroll(cfg *Config) error {
 	slog.Info("enrolled",
 		"tenant", snap.TenantURL,
 		"email", result.Email,
+		"correlation_id", result.CorrelationID,
 		"authenticated", result.AuthToken != "")
 	return nil
 }
@@ -68,8 +80,10 @@ func requestEnrollment(cfg *Config, tenantURL, appID string) (enrollResponse, er
 	if err != nil {
 		return enrollResponse{}, err
 	}
+	correlationID := uuid.NewString()
 	device := CollectDeviceInfo()
 	slog.Info("device_info",
+		"correlation_id", correlationID,
 		"hostname", device.Hostname,
 		"os", device.OS,
 		"os_version", device.OSVersion,
@@ -89,23 +103,37 @@ func requestEnrollment(cfg *Config, tenantURL, appID string) (enrollResponse, er
 		return enrollResponse{}, fmt.Errorf("enroll request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Correlation-ID", correlationID)
 
 	client := remoteGatewayHTTPClient(15 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
-		return enrollResponse{}, fmt.Errorf("enroll: gateway unreachable: %w", err)
+		return enrollResponse{}, enrollmentTransportError(err, correlationID)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return enrollResponse{}, fmt.Errorf("enroll: gateway returned %s", resp.Status)
+		return enrollResponse{}, enrollmentGatewayError(resp)
 	}
 	var result enrollResponse
 	if err := decodeGatewayAuthResponse(resp.Body, &result); err != nil {
 		return enrollResponse{}, fmt.Errorf("enroll: bad response: %w", err)
 	}
+	if result.CorrelationID = safeGatewayCorrelationID(result.CorrelationID); result.CorrelationID == "" {
+		result.CorrelationID = safeGatewayCorrelationID(resp.Header.Get("X-Correlation-ID"))
+	}
+	if result.CorrelationID == "" {
+		result.CorrelationID = correlationID
+	}
 	if !result.OK {
-		return enrollResponse{}, fmt.Errorf("enroll rejected: %s", result.Error)
+		advice := enrollmentErrorAdvice(
+			safeGatewayErrorCode(result.Code),
+			firstSafeGatewayErrorMessage(result.Message, result.Error),
+		)
+		if advice == "" {
+			advice = "the gateway rejected enrollment; verify the Tenant URL and App ID"
+		}
+		return enrollResponse{}, fmt.Errorf("enroll: %s%s", advice, enrollmentReference(result.CorrelationID))
 	}
 	if err := validateGatewayCredentials(result.AuthToken, result.RefreshToken, result.Email, true); err != nil {
 		return enrollResponse{}, fmt.Errorf("enroll: %w", err)
@@ -257,6 +285,159 @@ func RefreshAuth(cfg *Config) error {
 }
 
 const maxGatewayAuthResponseBytes = 64 << 10
+
+type gatewayErrorResponse struct {
+	OK            bool   `json:"ok,omitempty"`
+	Code          string `json:"code,omitempty"`
+	Message       string `json:"message,omitempty"`
+	Error         string `json:"error,omitempty"`
+	CorrelationID string `json:"correlation_id,omitempty"`
+}
+
+func enrollmentGatewayError(resp *http.Response) error {
+	status := strings.TrimSpace(http.StatusText(resp.StatusCode))
+	if status == "" {
+		status = "HTTP error"
+	}
+	status = fmt.Sprintf("%d %s", resp.StatusCode, status)
+	advice := enrollmentStatusAdvice(resp.StatusCode)
+	correlationID := safeGatewayCorrelationID(resp.Header.Get("X-Correlation-ID"))
+
+	var result gatewayErrorResponse
+	if err := decodeGatewayAuthResponse(resp.Body, &result); err == nil {
+		if bodyCorrelationID := safeGatewayCorrelationID(result.CorrelationID); bodyCorrelationID != "" {
+			correlationID = bodyCorrelationID
+		}
+		code := safeGatewayErrorCode(result.Code)
+		message := safeGatewayErrorMessage(result.Message)
+		if message == "" {
+			message = safeGatewayErrorMessage(result.Error)
+		}
+		if structuredAdvice := enrollmentErrorAdvice(code, message); structuredAdvice != "" {
+			advice = structuredAdvice
+		}
+	}
+
+	return fmt.Errorf("enroll: %s (gateway returned %s)%s", advice, status, enrollmentReference(correlationID))
+}
+
+func safeGatewayCorrelationID(value string) string {
+	parsed, err := uuid.Parse(strings.TrimSpace(value))
+	if err != nil || parsed == uuid.Nil {
+		return ""
+	}
+	return parsed.String()
+}
+
+func enrollmentReference(correlationID string) string {
+	if correlationID == "" {
+		return ""
+	}
+	return " (reference " + correlationID + ")"
+}
+
+func enrollmentTransportError(err error, correlationID string) error {
+	slog.Warn("enrollment_transport_failed", "correlation_id", correlationID, "err", err)
+	advice := "could not connect to the gateway; verify the Tenant URL, network connection, and proxy settings"
+
+	var certificateVerification *tls.CertificateVerificationError
+	var unknownAuthority x509.UnknownAuthorityError
+	var hostname x509.HostnameError
+	var certificateInvalid x509.CertificateInvalidError
+	var recordHeader tls.RecordHeaderError
+	var tlsAlert tls.AlertError
+	var dnsError *net.DNSError
+	var networkError net.Error
+	switch {
+	case errors.As(err, &certificateVerification), errors.As(err, &unknownAuthority),
+		errors.As(err, &hostname), errors.As(err, &certificateInvalid):
+		advice = "could not verify the gateway TLS certificate; check the Tenant URL and system clock, then contact your administrator"
+	case errors.As(err, &recordHeader), errors.As(err, &tlsAlert):
+		advice = "the gateway did not complete a valid TLS handshake; verify that the Tenant URL uses the correct https address"
+	case errors.Is(err, context.DeadlineExceeded):
+		advice = "the gateway timed out; check the network connection and proxy settings, then retry"
+	case errors.As(err, &networkError) && networkError.Timeout():
+		advice = "the gateway timed out; check the network connection and proxy settings, then retry"
+	case errors.As(err, &dnsError):
+		advice = "the gateway host could not be found; check the Tenant URL and DNS connection"
+	}
+	return fmt.Errorf("enroll: %s%s", advice, enrollmentReference(correlationID))
+}
+
+func safeGatewayErrorCode(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" || len(value) > 64 {
+		return ""
+	}
+	for _, char := range value {
+		if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '_' && char != '-' {
+			return ""
+		}
+	}
+	return strings.ReplaceAll(value, "-", "_")
+}
+
+func safeGatewayErrorMessage(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || len([]rune(value)) > 512 || containsControl(value) {
+		return ""
+	}
+	return value
+}
+
+func firstSafeGatewayErrorMessage(values ...string) string {
+	for _, value := range values {
+		if safe := safeGatewayErrorMessage(value); safe != "" {
+			return safe
+		}
+	}
+	return ""
+}
+
+func enrollmentErrorAdvice(code, message string) string {
+	legacyCode := strings.NewReplacer(" ", "_", "-", "_", ".", "").Replace(strings.ToLower(message))
+	for _, candidate := range []string{code, legacyCode} {
+		switch candidate {
+		case "invalid_app_id", "unknown_app_id", "a_valid_app_id_is_required":
+			return "the App ID was not accepted; verify the App ID and Tenant URL"
+		case "invalid_device_id", "a_valid_device_id_is_required":
+			return "the local device identity is invalid; restart the client and retry"
+		case "invalid_request", "bad_json", "invalid_json", "unsupported_client_version":
+			return "the gateway rejected this client version; install the latest client and retry"
+		case "expired_invitation":
+			return "the enrollment invitation has expired; request a new invitation"
+		case "tenant_mismatch":
+			return "the App ID belongs to a different tenant; verify the Tenant URL"
+		case "rate_limited", "too_many_enrollment_attempts":
+			return "too many enrollment attempts; wait a few minutes before retrying"
+		case "device_revoked", "device_enrollment_has_been_revoked":
+			return "this device's enrollment was revoked; contact your organization administrator"
+		case "enrollment_unavailable", "enrollment_service_unavailable":
+			return "the enrollment service is temporarily unavailable; retry in a few minutes"
+		case "registration_failed", "token_issue_failed", "failed_to_register_device", "failed_to_sign_token", "failed_to_issue_refresh_token":
+			return "the gateway could not complete enrollment; retry, then contact your administrator if it continues"
+		}
+	}
+	return ""
+}
+
+func enrollmentStatusAdvice(statusCode int) string {
+	switch statusCode {
+	case http.StatusBadRequest:
+		return "the gateway rejected the enrollment request; verify the Tenant URL and App ID, then update the client if they are correct"
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return "the enrollment credentials were not accepted; verify the App ID with your organization administrator"
+	case http.StatusConflict:
+		return "the enrollment state changed; refresh your organization details and retry"
+	case http.StatusTooManyRequests:
+		return "too many enrollment attempts; wait a few minutes before retrying"
+	default:
+		if statusCode >= http.StatusInternalServerError {
+			return "the enrollment service is temporarily unavailable; retry in a few minutes"
+		}
+		return "the gateway rejected enrollment; verify the Tenant URL and App ID"
+	}
+}
 
 func decodeGatewayAuthResponse(body io.Reader, dst any) error {
 	data, err := io.ReadAll(io.LimitReader(body, maxGatewayAuthResponseBytes+1))

@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"embed"
 	"encoding/hex"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/aifw/aifw/internal/store"
 	"github.com/pressly/goose/v3"
@@ -26,6 +28,8 @@ import (
 //
 //go:embed all:sql/*.sql
 var migrationsFS embed.FS
+
+const migrationAdvisoryLockKey = int64(2716827461)
 
 // FS exposes the embedded filesystem for tests.
 func FS() fs.FS { return migrationsFS }
@@ -43,22 +47,19 @@ func fsView() fs.FS {
 // Up runs all pending migrations inside an advisory-lock-protected
 // section. Concurrent daemons serialize on the lock; the losers wait.
 func Up(ctx context.Context, db *sql.DB, logger *slog.Logger) error {
-	if _, err := db.ExecContext(ctx, "SELECT pg_advisory_lock(2716827461)"); err != nil {
-		return fmt.Errorf("migrate: advisory lock: %w", err)
-	}
-	defer func() { _, _ = db.ExecContext(context.Background(), "SELECT pg_advisory_unlock(2716827461)") }()
-
-	goose.SetBaseFS(fsView())
-	if err := goose.SetDialect("postgres"); err != nil {
-		return fmt.Errorf("migrate: dialect: %w", err)
-	}
-	if err := goose.UpContext(ctx, db, "."); err != nil {
-		return fmt.Errorf("migrate: up: %w", err)
-	}
-	if logger != nil {
-		logger.Info("migrations applied", "max_known", MaxKnownVersion)
-	}
-	return nil
+	return withMigrationLock(ctx, db, func() error {
+		goose.SetBaseFS(fsView())
+		if err := goose.SetDialect("postgres"); err != nil {
+			return fmt.Errorf("migrate: dialect: %w", err)
+		}
+		if err := goose.UpContext(ctx, db, "."); err != nil {
+			return fmt.Errorf("migrate: up: %w", err)
+		}
+		if logger != nil {
+			logger.Info("migrations applied", "max_known", MaxKnownVersion)
+		}
+		return nil
+	})
 }
 
 // Status prints the current migration state.
@@ -72,11 +73,149 @@ func Status(ctx context.Context, db *sql.DB) error {
 
 // Down rolls back N migrations. Admin-only.
 func Down(ctx context.Context, db *sql.DB, toVersion int64) error {
-	goose.SetBaseFS(fsView())
-	if err := goose.SetDialect("postgres"); err != nil {
+	return withMigrationLock(ctx, db, func() error {
+		goose.SetBaseFS(fsView())
+		if err := goose.SetDialect("postgres"); err != nil {
+			return err
+		}
+		currentVersion, err := goose.GetDBVersionContext(ctx, db)
+		if err != nil {
+			return fmt.Errorf("migrate: current version before down: %w", err)
+		}
+		const fleetRevocationVersion = int64(25)
+		if currentVersion >= fleetRevocationVersion && toVersion < fleetRevocationVersion {
+			if currentVersion > fleetRevocationVersion {
+				if err := goose.DownToContext(ctx, db, ".", fleetRevocationVersion); err != nil {
+					return err
+				}
+			}
+			if err := downFleetRevocationMigration(ctx, db); err != nil {
+				return err
+			}
+		}
+		return goose.DownToContext(ctx, db, ".", toVersion)
+	})
+}
+
+func withMigrationLock(ctx context.Context, db *sql.DB, operation func() error) (resultErr error) {
+	if db.Stats().MaxOpenConnections == 1 {
+		return errors.New("migrate: advisory-locked migrations require at least 2 database connections; max open connections is 1")
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("migrate: reserve advisory-lock connection: %w", err)
+	}
+	locked := false
+	defer func() {
+		if locked {
+			unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			var unlocked bool
+			unlockErr := conn.QueryRowContext(unlockCtx,
+				"SELECT pg_advisory_unlock($1)", migrationAdvisoryLockKey).Scan(&unlocked)
+			cancel()
+			if unlockErr == nil && !unlocked {
+				unlockErr = errors.New("advisory lock was not owned by its reserved connection")
+			}
+			if unlockErr != nil {
+				// Returning driver.ErrBadConn from Raw forces database/sql to discard
+				// the physical session instead of pooling a leaked session lock.
+				_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+				resultErr = errors.Join(resultErr, fmt.Errorf("migrate: release advisory lock: %w", unlockErr))
+			}
+		}
+		if closeErr := conn.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("migrate: close advisory-lock connection: %w", closeErr))
+		}
+	}()
+
+	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrationAdvisoryLockKey); err != nil {
+		// A cancellation or transport failure can leave the server-side result
+		// unknown. Discard the physical session so a possibly acquired session
+		// lock can never return to the pool.
+		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		return fmt.Errorf("migrate: advisory lock: %w", err)
+	}
+	locked = true
+	return operation()
+}
+
+func downFleetRevocationMigration(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("migrate: begin protected migration 25 down: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Keep the safety decision and the historical migration's DDL under one
+	// table lock. Concurrent enrollment/revocation either commits before this
+	// check and is observed, or waits until after the column has been removed and
+	// fails against the downgraded schema.
+	if _, err := tx.ExecContext(ctx, `LOCK TABLE demo.fleet_devices IN ACCESS EXCLUSIVE MODE`); err != nil {
+		return fmt.Errorf("migrate: lock fleet devices for migration 25 down: %w", err)
+	}
+	var hasCredentialColumn bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1
+		FROM pg_catalog.pg_attribute AS attribute
+		JOIN pg_catalog.pg_class AS relation ON relation.oid = attribute.attrelid
+		JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+		WHERE namespace.nspname = 'demo'
+		  AND relation.relname = 'fleet_devices'
+		  AND attribute.attname = 'device_credential_id'
+		  AND attribute.attnum > 0
+		  AND NOT attribute.attisdropped
+	)`).Scan(&hasCredentialColumn); err != nil {
+		return fmt.Errorf("migrate: inspect fleet credential schema: %w", err)
+	}
+	predicate := "revoked_at IS NOT NULL"
+	if hasCredentialColumn {
+		predicate += " OR device_credential_id <> 'legacy'"
+	}
+	var unsafe bool
+	if err := tx.QueryRowContext(ctx,
+		"SELECT EXISTS (SELECT 1 FROM demo.fleet_devices WHERE "+predicate+")").Scan(&unsafe); err != nil {
+		return fmt.Errorf("migrate: check fleet revocation downgrade safety: %w", err)
+	}
+	if unsafe {
+		return errors.New("migrate: migration 25 downgrade refused: durable fleet device revocations or generation-bound credentials exist")
+	}
+
+	if _, err := tx.ExecContext(ctx, `DROP INDEX IF EXISTS demo.fleet_devices_active_tenant`); err != nil {
+		return fmt.Errorf("migrate: drop fleet revocation index: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `ALTER TABLE demo.fleet_devices DROP COLUMN IF EXISTS revoked_at`); err != nil {
+		return fmt.Errorf("migrate: drop fleet revocation column: %w", err)
+	}
+	versionTable, err := quotePostgresIdentifier(goose.TableName())
+	if err != nil {
 		return err
 	}
-	return goose.DownToContext(ctx, db, ".", toVersion)
+	result, err := tx.ExecContext(ctx, "DELETE FROM "+versionTable+" WHERE version_id = $1", int64(25))
+	if err != nil {
+		return fmt.Errorf("migrate: record migration 25 down: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("migrate: inspect migration 25 version result: %w", err)
+	}
+	if rows != 1 {
+		return fmt.Errorf("migrate: migration 25 version rows deleted = %d, want 1", rows)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("migrate: commit protected migration 25 down: %w", err)
+	}
+	return nil
+}
+
+func quotePostgresIdentifier(identifier string) (string, error) {
+	parts := strings.Split(identifier, ".")
+	for i, part := range parts {
+		if part == "" {
+			return "", errors.New("migrate: invalid empty goose version table identifier")
+		}
+		parts[i] = `"` + strings.ReplaceAll(part, `"`, `""`) + `"`
+	}
+	return strings.Join(parts, "."), nil
 }
 
 // CurrentVersion returns the highest applied goose version.

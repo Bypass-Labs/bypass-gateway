@@ -93,6 +93,8 @@ func runCLI(args []string) int {
 		exit = runSeed(ctx, logger, gf, cargs)
 	case "tenant":
 		exit = runTenant(ctx, logger, gf, cargs)
+	case "org":
+		exit = runOrg(ctx, logger, gf, cargs)
 	case "apikey":
 		exit = runAPIKey(ctx, logger, gf, cargs)
 	case "role":
@@ -118,6 +120,9 @@ Subcommands:
   seed --tenants-dir D --roles R --catalog C
                                        seed store from YAML (once per DB)
   tenant list | get ID                 query tenants
+  org bind-auth-source --tenant T --source builtin|firebase|native
+          --actor OPERATOR --reason R --confirm=BIND:T:SOURCE --yes
+                                       bind one pre-v31 legacy organization
   apikey create TENANT --sub S --role R [--role R...]
                                        create a new API key (plaintext once)
   apikey list TENANT                   list API keys for a tenant

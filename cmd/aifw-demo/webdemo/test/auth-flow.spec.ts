@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createServer, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 
 const webdemoDir = join(process.cwd(), 'cmd/aifw-demo/webdemo');
@@ -9,11 +10,14 @@ async function serveLogin(page: Page) {
     if (url.pathname === '/login') {
       return route.fulfill({ status: 200, contentType: 'text/html', path: join(webdemoDir, 'login.html') });
     }
-    return route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: `<!doctype html><title>${url.pathname}</title><main>${url.pathname}</main>`,
-    });
+    if (url.pathname === '/app' || url.pathname === '/onboarding') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: `<!doctype html><title>${url.pathname}</title><main>${url.pathname}</main>`,
+      });
+    }
+    return route.fallback();
   });
   for (const name of ['auth-callback.js', 'auth-session.js']) {
     await page.route(`**/static/${name}*`, route => route.fulfill({
@@ -24,7 +28,10 @@ async function serveLogin(page: Page) {
   }
 }
 
-async function mockFirebase(page: Page) {
+async function mockFirebase(page: Page, authConfig: Record<string, unknown> = {
+  apiKey: 'test-key',
+  projectId: 'test-project',
+}) {
   await page.route('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js', route => route.fulfill({
     status: 200,
     contentType: 'text/javascript',
@@ -43,24 +50,83 @@ async function mockFirebase(page: Page) {
       };
       const user = {
         email: 'admin@example.com',
+        emailVerified: true,
         providerData: [{ providerId: 'google.com' }],
         getIdToken: async () => 'provider-token',
+      };
+      const emailUser = {
+        email: 'admin@example.com',
+        emailVerified: false,
+        providerData: [{ providerId: 'password' }],
+        getIdToken: async () => 'unverified-provider-token',
       };
       export class GoogleAuthProvider {}
       export function getAuth() { return { currentUser: sessionStorage.getItem('provider-session') === '1' ? user : null }; }
       export function onAuthStateChanged(auth, callback) { queueMicrotask(() => callback(auth.currentUser)); return () => {}; }
-      export async function signOut(auth) { record('signOut'); sessionStorage.setItem('provider-session', '0'); auth.currentUser = null; }
-      export async function signInWithPopup(auth) { auth.currentUser = user; return { user }; }
-      export async function signInWithEmailAndPassword(auth) { auth.currentUser = user; return { user }; }
-      export async function createUserWithEmailAndPassword(auth) { auth.currentUser = user; return { user }; }
-      export async function sendPasswordResetEmail() {}
+      const stallWhenRequested = async key => {
+        if (sessionStorage.getItem(key) === '1') await new Promise(() => {});
+      };
+      export async function signOut(auth) {
+        record('signOut');
+        await stallWhenRequested('stall-sign-out');
+        sessionStorage.setItem('provider-session', '0');
+        auth.currentUser = null;
+      }
+      const maybeReject = () => {
+        if (sessionStorage.getItem('reject-auth-methods') === '1') throw { code: 'auth/invalid-credential' };
+      };
+      export async function signInWithPopup(auth) { record('signInWithPopup'); maybeReject(); await stallWhenRequested('stall-google-auth'); auth.currentUser = user; return { user }; }
+      export async function signInWithEmailAndPassword(auth) { record('signInWithEmailAndPassword'); maybeReject(); await stallWhenRequested('stall-email-auth'); auth.currentUser = emailUser; return { user: emailUser }; }
+      export async function createUserWithEmailAndPassword(auth) { record('createUserWithEmailAndPassword'); maybeReject(); await stallWhenRequested('stall-create-auth'); auth.currentUser = emailUser; return { user: emailUser }; }
+      export async function sendEmailVerification() {
+        record('sendEmailVerification');
+        await stallWhenRequested('stall-email-verification');
+      }
+      export async function sendPasswordResetEmail() {
+        record('sendPasswordResetEmail');
+        if (sessionStorage.getItem('stall-password-reset') === '1') {
+          await new Promise(() => {});
+        }
+      }
     `,
   }));
   await page.route('**/api/auth/config', route => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ apiKey: 'test-key', projectId: 'test-project' }),
+    body: JSON.stringify(authConfig),
   }));
+}
+
+async function startStalledJSONServer() {
+  let markRequested: () => void = () => {};
+  const requested = new Promise<void>(resolve => { markRequested = resolve; });
+  const activeResponses = new Set<ServerResponse>();
+  const server = createServer((_request, response) => {
+    markRequested();
+    activeResponses.add(response);
+    response.once('close', () => activeResponses.delete(response));
+    response.writeHead(200, {
+      'Content-Type': 'application/json',
+    });
+    response.write('{"apiKey":');
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('stalled JSON server did not bind');
+  return {
+    requested,
+    origin: `http://127.0.0.1:${address.port}`,
+    async close() {
+      activeResponses.forEach(response => response.destroy());
+      await new Promise<void>(resolve => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      });
+    },
+  };
 }
 
 async function mockMsal(page: Page) {
@@ -69,10 +135,21 @@ async function mockMsal(page: Page) {
     contentType: 'text/javascript',
     headers: { 'Access-Control-Allow-Origin': '*' },
     body: `
+      const record = value => {
+        const values = JSON.parse(sessionStorage.getItem('msal-flow-events') || '[]');
+        values.push(value);
+        sessionStorage.setItem('msal-flow-events', JSON.stringify(values));
+      };
       window.msal = {
         PublicClientApplication: class {
-          async initialize() {}
+          async initialize() {
+            record('initialize');
+            if (sessionStorage.getItem('reject-msal-initialize') === '1') throw new Error('initialization rejected');
+            if (sessionStorage.getItem('stall-msal-initialize') === '1') await new Promise(() => {});
+          }
           async loginPopup() {
+            record('loginPopup');
+            if (sessionStorage.getItem('stall-msal-login') === '1') await new Promise(() => {});
             return {
               account: { username: 'entra-admin@example.com' },
               idToken: 'verified-by-gateway-after-callback',
@@ -158,6 +235,265 @@ test.describe('login failure and redirect boundaries', () => {
     await expect(page.locator('#loginError')).not.toContainText('Invalid email or password');
   });
 
+  test('stalled auth configuration keeps controls responsive and times out through the response body', async ({ page }) => {
+    const stalled = await startStalledJSONServer();
+    try {
+      await page.route('**/api/auth/login', route => route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'unavailable' }),
+      }));
+
+      await page.goto(stalled.origin + '/login', { waitUntil: 'commit' });
+      await stalled.requested;
+      await page.locator('#loginEmail').waitFor({ state: 'visible' });
+      await page.locator('#loginEmail').fill('admin@example.com');
+      await page.locator('#loginPassword').fill('correct-password');
+      await page.locator('#btnSubmit').click();
+      await expect(page.locator('#loginError')).toContainText('Sign-in is still loading');
+
+      await expect(page.locator('#loginError')).toContainText('Authentication setup timed out', { timeout: 8000 });
+      await expect(page.locator('#btnSubmit')).toBeEnabled();
+      await page.locator('#btnSubmit').click();
+      await expect(page.locator('#loginError')).toContainText('temporarily unavailable (HTTP 503)');
+    } finally {
+      await stalled.close();
+    }
+  });
+
+  test('a native login whose response body never completes times out and unlocks every control', async ({ page }) => {
+    test.slow();
+    const stalled = await startStalledJSONServer();
+    try {
+      await page.route('**/api/auth/config', route => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{}',
+      }));
+
+      await page.goto(stalled.origin + '/login');
+      await page.locator('#loginEmail').fill('admin@example.com');
+      await page.locator('#loginPassword').fill('correct-password');
+      await page.locator('#btnSubmit').click();
+      await stalled.requested;
+
+      await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'true');
+      await expect(page.locator('#btnSubmit')).toBeDisabled();
+      await expect(page.locator('#loginToggleLink')).toBeDisabled();
+      await expect(page.locator('#loginError')).toContainText('Sign-in timed out', { timeout: 15_000 });
+      await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
+      await expect(page.locator('#btnSubmit')).toBeEnabled();
+      await expect(page.locator('#loginEmail')).toBeEnabled();
+      await expect(page.locator('#loginPassword')).toBeEnabled();
+      await expect(page.locator('#loginToggleLink')).toBeEnabled();
+    } finally {
+      await stalled.close();
+    }
+  });
+
+  test('a stalled organization lookup recovers the provider login form', async ({ page }) => {
+    test.slow();
+    const stalled = await startStalledJSONServer();
+    try {
+      await mockFirebase(page);
+      await page.addInitScript(() => sessionStorage.setItem('provider-session', '1'));
+
+      await page.goto(stalled.origin + '/login');
+      await stalled.requested;
+
+      await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'true');
+      await expect(page.locator('#loginError')).toContainText('Organization lookup timed out', { timeout: 15_000 });
+      await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
+      await expect(page.locator('#btnSubmit')).toBeEnabled();
+      await expect(page.locator('#loginEmail')).toBeEnabled();
+      await expect(page).toHaveURL(/\/login$/);
+    } finally {
+      await stalled.close();
+    }
+  });
+
+  test('a pending login locks the mode and uses the submitted sign-in action', async ({ page }) => {
+    await mockFirebase(page);
+    await page.addInitScript(() => sessionStorage.setItem('reject-auth-methods', '1'));
+    let releaseLogin: () => void = () => {};
+    const loginReleased = new Promise<void>(resolve => { releaseLogin = resolve; });
+    let markLoginStarted: () => void = () => {};
+    const loginStarted = new Promise<void>(resolve => { markLoginStarted = resolve; });
+    await page.route('**/api/auth/login', async route => {
+      markLoginStarted();
+      await loginReleased;
+      return route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'invalid credentials' }),
+      });
+    });
+
+    await page.goto('/login');
+    await page.locator('#loginEmail').fill('admin@example.com');
+    await page.locator('#loginPassword').fill('correct-password');
+    await page.locator('#btnSubmit').click();
+    await loginStarted;
+
+    await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('#btnSubmit')).toHaveAttribute('aria-label', 'Signing in...');
+    await expect(page.locator('#loginEmail')).toBeDisabled();
+    await expect(page.locator('#loginPassword')).toBeDisabled();
+    await expect(page.locator('#btnGoogle')).toBeDisabled();
+    await expect(page.locator('#loginToggleLink')).toBeDisabled();
+    await expect(page.locator('#forgotLink button')).toBeDisabled();
+
+    // Even a direct programmatic call cannot mutate the submitted operation.
+    await page.evaluate(() => (window as typeof window & { toggleMode: () => void }).toggleMode());
+    await expect(page.locator('#loginTitle')).toHaveText('Sign in to your account');
+    releaseLogin();
+
+    await expect(page.locator('#loginError')).toContainText('Invalid email or password');
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('auth-flow-events') || '[]'))).toEqual([
+      'signInWithEmailAndPassword',
+    ]);
+    await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#loginEmail')).toBeEnabled();
+    await expect(page.locator('#loginToggleLink')).toBeEnabled();
+    await expect(page.locator('#btnSubmit')).not.toHaveAttribute('aria-label', /.+/);
+  });
+
+  test('stalled Firebase email sign-in and account creation recover without duplicate SDK calls', async ({ page }) => {
+    await page.clock.install();
+    await mockFirebase(page);
+    await page.route('**/api/auth/login', route => route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'invalid credentials' }),
+    }));
+    await page.addInitScript(() => sessionStorage.setItem('stall-email-auth', '1'));
+
+    await page.goto('/login');
+    await page.locator('#loginEmail').fill('admin@example.com');
+    await page.locator('#loginPassword').fill('correct-password');
+    await page.locator('#btnSubmit').click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('auth-flow-events') || '[]'))).toEqual([
+      'signInWithEmailAndPassword',
+    ]);
+    await page.evaluate(() => {
+      void (window as typeof window & { handleEmailAuth: (event: { preventDefault: () => void }) => Promise<void> })
+        .handleEmailAuth({ preventDefault() {} });
+    });
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('auth-flow-events') || '[]'))).toEqual([
+      'signInWithEmailAndPassword',
+    ]);
+
+    await page.clock.fastForward(30_001);
+    await expect(page.locator('#loginError')).toContainText('Firebase sign-in timed out');
+    await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#btnSubmit')).toBeEnabled();
+
+    await page.evaluate(() => {
+      sessionStorage.removeItem('stall-email-auth');
+      sessionStorage.setItem('stall-create-auth', '1');
+    });
+    await page.locator('#loginToggleLink').click();
+    await page.locator('#btnSubmit').click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('auth-flow-events') || '[]'))).toEqual([
+      'signInWithEmailAndPassword',
+      'createUserWithEmailAndPassword',
+    ]);
+    await page.clock.fastForward(30_001);
+    await expect(page.locator('#loginError')).toContainText('Firebase account creation timed out');
+    await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#btnSubmit')).toBeEnabled();
+  });
+
+  test('Firebase email signup verifies before onboarding and unverified sign-in resends the link', async ({ page }) => {
+    await mockFirebase(page);
+    let lookupRequests = 0;
+    await page.route('**/api/org/lookup*', route => {
+      lookupRequests += 1;
+      return route.abort();
+    });
+    await page.route('**/api/auth/login', route => route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'invalid credentials' }),
+    }));
+
+    await page.goto('/login?signup=1');
+    await page.locator('#loginEmail').fill('admin@example.com');
+    await page.locator('#loginPassword').fill('correct-password');
+    await page.locator('#btnSubmit').click();
+
+    await expect(page.locator('#resetMsg')).toContainText('Verification email sent');
+    await expect(page.locator('#loginTitle')).toHaveText('Sign in to your account');
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('auth-flow-events') || '[]'))).toEqual([
+      'createUserWithEmailAndPassword',
+      'sendEmailVerification',
+      'signOut',
+    ]);
+    expect(lookupRequests).toBe(0);
+    expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBeNull();
+
+    await page.locator('#btnSubmit').click();
+    await expect(page.locator('#resetMsg')).toContainText('not verified');
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('auth-flow-events') || '[]'))).toEqual([
+      'createUserWithEmailAndPassword',
+      'sendEmailVerification',
+      'signOut',
+      'signInWithEmailAndPassword',
+      'sendEmailVerification',
+      'signOut',
+    ]);
+    expect(lookupRequests).toBe(0);
+  });
+
+  test('a stalled Google popup is bounded and restores every login control', async ({ page }) => {
+    await page.clock.install();
+    await mockFirebase(page);
+    await page.addInitScript(() => sessionStorage.setItem('stall-google-auth', '1'));
+
+    await page.goto('/login');
+    await page.locator('#btnGoogle').click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('auth-flow-events') || '[]'))).toEqual([
+      'signInWithPopup',
+    ]);
+    await page.evaluate(() => {
+      void (window as typeof window & { signInWithGoogle: () => Promise<void> }).signInWithGoogle();
+    });
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('auth-flow-events') || '[]'))).toEqual([
+      'signInWithPopup',
+    ]);
+
+    await page.clock.fastForward(120_001);
+    await expect(page.locator('#loginError')).toContainText('Google sign-in timed out');
+    await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#btnGoogle')).toBeEnabled();
+    await expect(page.locator('#btnSubmit')).toBeEnabled();
+    await expect(page.locator('#loginToggleLink')).toBeEnabled();
+  });
+
+  test('stalled provider sign-out cannot trap rejected-session recovery', async ({ page }) => {
+    await page.clock.install();
+    await mockFirebase(page);
+    await page.addInitScript(() => {
+      sessionStorage.setItem('provider-session', '1');
+      sessionStorage.setItem('stall-sign-out', '1');
+    });
+    await page.route('**/api/org/lookup*', route => route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'revoked' }),
+    }));
+
+    await page.goto('/login');
+    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('auth-flow-events') || '[]'))).toEqual([
+      'signOut',
+    ]);
+    await page.clock.fastForward(10_001);
+    await expect(page.locator('#loginError')).toContainText('provider sign-out failed');
+    await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#btnSubmit')).toBeEnabled();
+    expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBeNull();
+  });
+
   test('an incomplete built-in login response persists no partial identity', async ({ page }) => {
     await page.route('**/api/auth/config', route => route.fulfill({
       status: 200,
@@ -200,6 +536,141 @@ test.describe('login failure and redirect boundaries', () => {
     await expect(page.locator('#msalSection')).toBeVisible();
     await expect(page.locator('#btnMsal')).toBeDisabled();
     await expect(page.locator('#firebaseSection')).toBeHidden();
+  });
+
+  test('stalled organization auth discovery times out through the response body', async ({ page }) => {
+    test.slow();
+    const stalled = await startStalledJSONServer();
+    try {
+      await page.route('**/api/auth/config', route => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{}',
+      }));
+
+      await page.goto(stalled.origin + '/login?app_id=tenant-app');
+      await stalled.requested;
+
+      await expect(page.locator('#msalSection')).toBeVisible();
+      await expect(page.locator('#firebaseSection')).toBeHidden();
+      await expect(page.locator('#btnMsal')).toBeDisabled();
+      await expect(page.locator('#loginError')).toContainText('sign-in method timed out', { timeout: 15_000 });
+      await expect(page.locator('#msalOrgInfo')).toContainText('Checking your organization sign-in method');
+    } finally {
+      await stalled.close();
+    }
+  });
+
+  test('a Microsoft SDK load that never settles reports a timeout and stays disabled', async ({ page }) => {
+    test.slow();
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{}',
+    }));
+    await page.route('**/api/org/auth-method*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        method: 'entra',
+        entra_client_id: 'client-id',
+        entra_tenant_id: 'tenant-id',
+      }),
+    }));
+    await page.addInitScript(() => {
+      const appendChild = Node.prototype.appendChild;
+      Node.prototype.appendChild = function(child) {
+        if (child instanceof HTMLScriptElement && child.src.includes('/@azure/msal-browser@')) {
+          sessionStorage.setItem('msal-script-stalled', '1');
+          return child;
+        }
+        return appendChild.call(this, child);
+      };
+    });
+
+    const callback = 'http://127.0.0.1:39999/auth/callback?state=one-time-state';
+    await page.goto('/login?app_id=tenant-app&callback=' + encodeURIComponent(callback));
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('msal-script-stalled'))).toBe('1');
+    await expect(page.locator('#btnMsal')).toBeDisabled();
+    await expect(page.locator('#loginError')).toContainText('Microsoft sign-in took too long to load', { timeout: 15_000 });
+    await expect(page.locator('#btnMsal')).toBeDisabled();
+    expect(await page.evaluate(() => Boolean((window as typeof window & { _msalConfig?: unknown })._msalConfig))).toBe(false);
+  });
+
+  test('Microsoft initialization timeout and rejection restore the control and suppress duplicates', async ({ page }) => {
+    await page.clock.install();
+    await mockMsal(page);
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: '{}',
+    }));
+    await page.route('**/api/org/auth-method*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ method: 'entra', entra_client_id: 'client-id', entra_tenant_id: 'tenant-id' }),
+    }));
+    await page.addInitScript(() => sessionStorage.setItem('stall-msal-initialize', '1'));
+    const callback = 'http://127.0.0.1:39999/auth/callback?state=one-time-state';
+
+    await page.goto('/login?app_id=tenant-app&callback=' + encodeURIComponent(callback));
+    const button = page.locator('#btnMsal');
+    await expect(button).toBeEnabled();
+    await button.click();
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await page.evaluate(() => {
+      void (window as typeof window & { signInWithMsal: () => Promise<void> }).signInWithMsal();
+    });
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('msal-flow-events') || '[]'))).toEqual(['initialize']);
+
+    await page.clock.fastForward(10_001);
+    await expect(page.locator('#loginError')).toContainText('initialization timed out');
+    await expect(button).toBeEnabled();
+    await expect(button).not.toHaveAttribute('aria-busy', /.+/);
+
+    await page.evaluate(() => {
+      sessionStorage.removeItem('stall-msal-initialize');
+      sessionStorage.setItem('reject-msal-initialize', '1');
+    });
+    await button.click();
+    await expect(page.locator('#loginError')).toContainText('initialization rejected');
+    await expect(button).toBeEnabled();
+    await expect(button).not.toHaveAttribute('aria-busy', /.+/);
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('msal-flow-events') || '[]'))).toEqual([
+      'initialize', 'initialize',
+    ]);
+  });
+
+  test('a stalled Microsoft popup is bounded and cannot be started twice', async ({ page }) => {
+    await page.clock.install();
+    await mockMsal(page);
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: '{}',
+    }));
+    await page.route('**/api/org/auth-method*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ method: 'entra', entra_client_id: 'client-id', entra_tenant_id: 'tenant-id' }),
+    }));
+    await page.addInitScript(() => sessionStorage.setItem('stall-msal-login', '1'));
+    const callback = 'http://127.0.0.1:39999/auth/callback?state=one-time-state';
+
+    await page.goto('/login?app_id=tenant-app&callback=' + encodeURIComponent(callback));
+    const button = page.locator('#btnMsal');
+    await expect(button).toBeEnabled();
+    await button.click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('msal-flow-events') || '[]'))).toEqual([
+      'initialize', 'loginPopup',
+    ]);
+    await page.evaluate(() => {
+      void (window as typeof window & { signInWithMsal: () => Promise<void> }).signInWithMsal();
+    });
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('msal-flow-events') || '[]'))).toEqual([
+      'initialize', 'loginPopup',
+    ]);
+
+    await page.clock.fastForward(120_001);
+    await expect(page.locator('#loginError')).toContainText('Microsoft sign-in timed out');
+    await expect(button).toBeEnabled();
+    await expect(button).not.toHaveAttribute('aria-busy', /.+/);
   });
 
   test('callback-less Entra discovery offers guided setup without loading a false dashboard login', async ({ page }) => {
@@ -306,6 +777,178 @@ test.describe('login failure and redirect boundaries', () => {
 test.describe('native (non-Firebase) signup', () => {
   test.beforeEach(async ({ page }) => serveLogin(page));
 
+  test('a native signup whose response body never completes times out and unlocks the form', async ({ page }) => {
+    test.slow();
+    const stalled = await startStalledJSONServer();
+    try {
+      await page.route('**/api/auth/config', route => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ nativeSignup: true }),
+      }));
+
+      await page.goto(stalled.origin + '/login?signup=1');
+      await page.locator('#loginEmail').fill('new@acme.io');
+      await page.locator('#loginPassword').fill('hunter2hunter');
+      await page.locator('#btnSubmit').click();
+      await stalled.requested;
+
+      await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'true');
+      await expect(page.locator('#btnSubmit')).toHaveAttribute('aria-label', 'Creating account...');
+      await expect(page.locator('#loginError')).toContainText('Signup timed out', { timeout: 15_000 });
+      await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
+      await expect(page.locator('#btnSubmit')).toBeEnabled();
+      await expect(page.locator('#loginEmail')).toBeEnabled();
+      await expect(page.locator('#loginPassword')).toBeEnabled();
+      await expect(page.locator('#loginToggleLink')).toBeEnabled();
+    } finally {
+      await stalled.close();
+    }
+  });
+
+  test('pre-onboarding native login ignores a desktop callback and clears a stale tenant', async ({ page }) => {
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ nativeSignup: true }),
+    }));
+    let loginPayload: Record<string, unknown> | null = null;
+    await page.route('**/api/auth/login', async route => {
+      loginPayload = route.request().postDataJSON();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          token: 'native-session-token',
+          email: 'new@acme.io',
+          tenant_id: '',
+          needs_onboarding: true,
+        }),
+      });
+    });
+    let callbackRequests = 0;
+    await page.route('http://127.0.0.1:39998/auth/callback**', route => {
+      callbackRequests += 1;
+      return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Callback</title>' });
+    });
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded-stale-tenant')) return;
+      sessionStorage.setItem('seeded-stale-tenant', '1');
+      localStorage.setItem('wcf-tenant', 'stale-tenant');
+    });
+
+    const callback = 'http://127.0.0.1:39998/auth/callback?state=one-time-state';
+    await page.goto('/login?callback=' + encodeURIComponent(callback));
+    await page.fill('#loginEmail', 'new@acme.io');
+    await page.fill('#loginPassword', 'hunter2hunter');
+    await page.click('#btnSubmit');
+
+    await expect(page).toHaveURL(/\/onboarding$/);
+    expect(loginPayload).toEqual({
+      email: 'new@acme.io',
+      password: 'hunter2hunter',
+      purpose: 'client_exchange',
+    });
+    expect(callbackRequests).toBe(0);
+    expect(await page.evaluate(() => localStorage.getItem('wcf-tenant'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBe('native-session-token');
+  });
+
+  test('persisted native session without a tenant resumes onboarding', async ({ page }) => {
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ nativeSignup: true }),
+    }));
+    let lookupRequests = 0;
+    await page.route('**/api/org/lookup*', route => {
+      lookupRequests += 1;
+      return route.abort();
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem('wcf-auth-token', 'persisted-native-session');
+      localStorage.setItem('wcf-auth-email', 'new@acme.io');
+      localStorage.setItem('wcf-auth-source', 'builtin');
+      localStorage.removeItem('wcf-tenant');
+    });
+
+    await page.goto('/login');
+
+    await expect(page).toHaveURL(/\/onboarding$/);
+    expect(lookupRequests).toBe(0);
+  });
+
+  test('Firebase recovery remains available with native signup and signup passwords are constrained to 8-72 characters', async ({ page }) => {
+    await mockFirebase(page, {
+      apiKey: 'test-key',
+      projectId: 'test-project',
+      nativeSignup: true,
+    });
+    let registerRequests = 0;
+    await page.route('**/api/auth/register', route => {
+      registerRequests += 1;
+      return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.goto('/login');
+    await expect(page.locator('#forgotLink')).toBeVisible();
+    await expect(page.locator('#forgotLink button')).toHaveText('Reset Firebase password');
+    await expect(page.locator('#resetMsg')).toHaveAttribute('role', 'status');
+    await expect(page.locator('#resetMsg')).toHaveAttribute('aria-live', 'polite');
+    await page.locator('#loginToggleLink').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#loginToggleLink')).toBeFocused();
+
+    const password = page.locator('#loginPassword');
+    await expect(page.locator('#forgotLink')).toBeHidden();
+    await expect(password).toHaveAttribute('minlength', '8');
+    await expect(password).toHaveAttribute('maxlength', '72');
+    await page.fill('#loginEmail', 'new@acme.io');
+    await password.fill('1234567');
+    await page.locator('#btnSubmit').click();
+    expect(registerRequests).toBe(0);
+    expect(await password.evaluate(input => (input as HTMLInputElement).checkValidity())).toBe(false);
+
+    await password.fill('x'.repeat(72));
+    expect(await password.evaluate(input => (input as HTMLInputElement).checkValidity())).toBe(true);
+
+    await page.locator('#loginToggleLink').click();
+    await expect(password).toHaveAttribute('minlength', '6');
+    await expect(password).not.toHaveAttribute('maxlength', /.+/);
+    await expect(page.locator('#forgotLink')).toBeVisible();
+  });
+
+  test('a stalled Firebase password reset suppresses duplicates and restores the login form after timeout', async ({ page }) => {
+    test.slow();
+    await mockFirebase(page);
+    await page.addInitScript(() => sessionStorage.setItem('stall-password-reset', '1'));
+
+    await page.goto('/login');
+    await page.locator('#loginEmail').fill('admin@example.com');
+    const resetButton = page.locator('#forgotLink button');
+    await resetButton.click();
+
+    await expect(resetButton).toBeDisabled();
+    await expect(resetButton).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('#btnSubmit')).toBeDisabled();
+    await expect(page.locator('#loginEmail')).toBeDisabled();
+    await page.evaluate(() => {
+      void (window as typeof window & { handleForgotPassword: () => Promise<void> }).handleForgotPassword();
+    });
+    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('auth-flow-events') || '[]'))).toEqual([
+      'sendPasswordResetEmail',
+    ]);
+
+    await expect(page.locator('#resetMsg')).toContainText('Firebase password reset timed out', { timeout: 15_000 });
+    await expect(resetButton).toBeEnabled();
+    await expect(resetButton).not.toHaveAttribute('aria-busy', /.+/);
+    await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#btnSubmit')).toBeEnabled();
+    await expect(page.locator('#loginEmail')).toBeEnabled();
+    await expect(page.locator('#loginToggleLink')).toBeEnabled();
+  });
+
   test('signup is available without Firebase and creates a native account', async ({ page }) => {
     // Firebase off, native accounts on.
     await page.route('**/api/auth/config', route => route.fulfill({
@@ -323,6 +966,12 @@ test.describe('native (non-Firebase) signup', () => {
       });
     });
 
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('seeded-stale-tenant')) return;
+      sessionStorage.setItem('seeded-stale-tenant', '1');
+      localStorage.setItem('wcf-tenant', 'stale-tenant');
+    });
+
     // ?signup=1 auto-opens the sign-up form even with Firebase disabled.
     await page.goto('/login?signup=1');
     await expect(page.locator('#loginToggle')).toBeVisible();
@@ -337,6 +986,7 @@ test.describe('native (non-Firebase) signup', () => {
     expect(registered).toEqual({ email: 'new@acme.io', password: 'hunter2hunter' });
     expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBe('native-token');
     expect(await page.evaluate(() => localStorage.getItem('wcf-auth-source'))).toBe('builtin');
+    expect(await page.evaluate(() => localStorage.getItem('wcf-tenant'))).toBeNull();
   });
 
   test('duplicate native signup surfaces a clear message and stays on login', async ({ page }) => {

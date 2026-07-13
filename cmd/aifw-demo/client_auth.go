@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,10 +16,11 @@ import (
 )
 
 type verifiedIdentity struct {
-	Email    string
-	TenantID string
-	Roles    []string
-	Gateway  bool
+	Email      string
+	TenantID   string
+	Roles      []string
+	AuthSource string
+	Gateway    bool
 }
 
 var (
@@ -62,7 +64,7 @@ func (s *demoServer) authClientTenant(r *http.Request, rec *OrgRecord) error {
 		if s.rt.fleetStore == nil {
 			return errClientAuthUnavailable
 		}
-		active, lookupErr := s.rt.fleetStore.HasDeviceContext(r.Context(), rec.TenantID, deviceID)
+		active, lookupErr := s.deviceCredentialAuthorized(r.Context(), rec.TenantID, deviceID, claims[deviceCredentialClaim])
 		if lookupErr != nil {
 			return fmt.Errorf("%w: %v", errClientAuthUnavailable, lookupErr)
 		}
@@ -94,7 +96,7 @@ func (s *demoServer) authClientDevice(r *http.Request, rec *OrgRecord, deviceID 
 	if claimDeviceID == "" || claimDeviceID != deviceID {
 		return errors.New("device scope mismatch")
 	}
-	active, lookupErr := s.rt.fleetStore.HasDeviceContext(r.Context(), rec.TenantID, deviceID)
+	active, lookupErr := s.deviceCredentialAuthorized(r.Context(), rec.TenantID, deviceID, claims[deviceCredentialClaim])
 	if lookupErr != nil {
 		return fmt.Errorf("%w: %v", errClientAuthUnavailable, lookupErr)
 	}
@@ -102,6 +104,27 @@ func (s *demoServer) authClientDevice(r *http.Request, rec *OrgRecord, deviceID 
 		return errors.New("device is not active")
 	}
 	return nil
+}
+
+// deviceCredentialAuthorized binds a device JWT to the current enrollment
+// generation. Only migrated legacy rows accept a missing claim; recovery rows
+// accept no token until enrollment replaces the marker with a fresh UUID.
+func (s *demoServer) deviceCredentialAuthorized(ctx context.Context, tenantID, deviceID string, claim any) (bool, error) {
+	if s == nil || s.rt == nil || s.rt.fleetStore == nil {
+		return false, errClientAuthUnavailable
+	}
+	stored, active, err := s.rt.fleetStore.DeviceCredentialContext(ctx, tenantID, deviceID)
+	if err != nil || !active {
+		return false, err
+	}
+	if stored == legacyDeviceCredentialID {
+		return claim == nil, nil
+	}
+	if stored == recoveryDeviceCredentialID || !isIssuedDeviceCredentialID(stored) {
+		return false, nil
+	}
+	credentialID, ok := claim.(string)
+	return ok && credentialID == stored, nil
 }
 
 // authOnboardingUser verifies the login token and returns the identity that was
@@ -118,6 +141,13 @@ func (s *demoServer) authOnboardingUser(r *http.Request) (verifiedIdentity, erro
 			if use, _ := claims["token_use"].(string); use != "" && use != tokenUseAccess {
 				return verifiedIdentity{}, errors.New("gateway token scope is not valid for onboarding")
 			}
+			if deviceID, _ := claims["device_id"].(string); deviceID != "" {
+				return verifiedIdentity{}, errors.New("device token is not valid for onboarding")
+			}
+			authSource, err := webAuthSourceClaim(claims["auth_source"])
+			if err != nil {
+				return verifiedIdentity{}, err
+			}
 			email := normalizeIdentityEmail(extractEmail(claims))
 			if email == "" {
 				return verifiedIdentity{}, errors.New("gateway token missing email")
@@ -127,13 +157,17 @@ func (s *demoServer) authOnboardingUser(r *http.Request) (verifiedIdentity, erro
 				return verifiedIdentity{}, err
 			}
 			return verifiedIdentity{
-				Email: email, TenantID: tenantID, Roles: claimRoles(claims["roles"]), Gateway: true,
+				Email: email, TenantID: tenantID, Roles: claimRoles(claims["roles"]),
+				AuthSource: authSource, Gateway: true,
 			}, nil
 		}
 	}
 
 	claims, err := verifyFirebaseToken(r.Context(), token)
 	if err != nil {
+		if errors.Is(err, errIDPKeyServiceUnavailable) {
+			return verifiedIdentity{}, fmt.Errorf("%w: %w", errControlPlaneUnavailable, err)
+		}
 		return verifiedIdentity{}, errors.New("invalid or unrecognized login token")
 	}
 	if verified, ok := claims["email_verified"].(bool); !ok || !verified {
@@ -143,7 +177,36 @@ func (s *demoServer) authOnboardingUser(r *http.Request) (verifiedIdentity, erro
 	if email == "" {
 		return verifiedIdentity{}, errors.New("login token missing email")
 	}
-	return verifiedIdentity{Email: email}, nil
+	return verifiedIdentity{Email: email, AuthSource: authSourceFirebase}, nil
+}
+
+func webAuthSourceClaim(value any) (string, error) {
+	source, _ := value.(string)
+	switch source {
+	case authSourceBuiltin, authSourceFirebase, authSourceNative:
+		return source, nil
+	default:
+		return "", errors.New("gateway token has no recognized authentication source")
+	}
+}
+
+// adminAuthSourceMatches keeps identities from one authentication provider
+// from inheriting administrator authority established by another merely
+// because both tokens contain the same email address. Legacy rows predate the
+// binding and remain available to verified Firebase and trusted built-in
+// sessions, but never to unverified native credentials.
+func adminAuthSourceMatches(rec *OrgRecord, source string) bool {
+	if rec == nil {
+		return false
+	}
+	switch rec.AdminAuthSource {
+	case authSourceLegacy:
+		return source == authSourceFirebase || source == authSourceBuiltin
+	case authSourceBuiltin, authSourceFirebase, authSourceNative:
+		return rec.AdminAuthSource == source
+	default:
+		return false
+	}
 }
 
 func normalizeIdentityEmail(email string) string {
@@ -256,8 +319,9 @@ func (s *demoServer) authenticateControlPlane(r *http.Request) (controlplane.Pri
 					return controlplane.Principal{}, fmt.Errorf("%w: %v", errControlPlaneUnavailable, lookupErr)
 				}
 			}
-			if (!registered && !strings.EqualFold(tenantID, "meridian")) ||
-				(registered && !strings.EqualFold(normalizeIdentityEmail(rec.AdminEmail), id.Email)) {
+			if (!registered && (!strings.EqualFold(tenantID, "meridian") || id.AuthSource != authSourceBuiltin)) ||
+				(registered && (!strings.EqualFold(normalizeIdentityEmail(rec.AdminEmail), id.Email) ||
+					!adminAuthSourceMatches(rec, id.AuthSource))) {
 				// An IdP/client role named "admin" is not enough to become the
 				// org control-plane administrator. Bind that privilege to the
 				// verified email recorded at provisioning time.
@@ -283,6 +347,9 @@ func (s *demoServer) authenticateControlPlane(r *http.Request) (controlplane.Pri
 	}
 	if !strings.EqualFold(normalizeIdentityEmail(rec.AdminEmail), id.Email) {
 		return controlplane.Principal{}, errors.New("authenticated user is not an organization admin")
+	}
+	if !adminAuthSourceMatches(rec, id.AuthSource) {
+		return controlplane.Principal{}, errors.New("authenticated provider is not linked to the organization administrator")
 	}
 	return controlplane.Principal{
 		Subject: id.Email,

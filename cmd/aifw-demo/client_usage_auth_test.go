@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -25,6 +26,31 @@ import (
 type clientUsageAuditStore struct {
 	mu      sync.Mutex
 	records []audit.Record
+}
+
+type stagedCancelContext struct {
+	mu       sync.Mutex
+	checks   int
+	cancelAt int
+	done     chan struct{}
+}
+
+func (c *stagedCancelContext) Deadline() (time.Time, bool) { return time.Time{}, false }
+func (c *stagedCancelContext) Done() <-chan struct{}       { return c.done }
+func (c *stagedCancelContext) Value(any) any               { return nil }
+func (c *stagedCancelContext) Err() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.checks++
+	if c.checks < c.cancelAt {
+		return nil
+	}
+	select {
+	case <-c.done:
+	default:
+		close(c.done)
+	}
+	return context.Canceled
 }
 
 func (s *clientUsageAuditStore) InsertBatch(_ context.Context, records []audit.Record) error {
@@ -52,12 +78,13 @@ func newClientUsageAuthTestServer(t *testing.T) (*demoServer, *OrgRecord) {
 	}
 	reg := NewOrgRegistry()
 	rec := &OrgRecord{
-		TenantID:    "tenant-a",
-		AppID:       "app-a",
-		AdminEmail:  "admin@example.com",
-		SSOProvider: "none",
-		CreatedAt:   time.Now(),
-		Groups:      []OrgGroup{{ID: "admin"}, {ID: "finance-privileged"}},
+		TenantID:        "tenant-a",
+		AppID:           "app-a",
+		AdminEmail:      "admin@example.com",
+		AdminAuthSource: authSourceBuiltin,
+		SSOProvider:     "none",
+		CreatedAt:       time.Now(),
+		Groups:          []OrgGroup{{ID: "admin"}, {ID: "finance-privileged"}},
 	}
 	if err := reg.Create(rec); err != nil {
 		t.Fatal(err)
@@ -323,6 +350,249 @@ func TestClientEnrollRateLimitsAppIDGuessing(t *testing.T) {
 	}
 }
 
+func TestClientEnrollAcceptsCurrentWCFClientDevicePayload(t *testing.T) {
+	s, _ := newClientUsageAuthTestServer(t)
+	body := `{
+		"app_id":"app-a",
+		"device_id":"device-123",
+		"device":{
+			"hostname":"windows-laptop",
+			"os":"windows",
+			"os_version":"10.0.26100",
+			"arch":"amd64",
+			"username":"EXAMPLE\\alice",
+			"domain":"EXAMPLE",
+			"entra_joined":true,
+			"upn":"alice@example.com",
+			"future_diagnostic":{"supported":true}
+		}
+	}`
+
+	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(body))
+	res := httptest.NewRecorder()
+	s.handleClientEnroll(res, req)
+
+	if res.Code != http.StatusOK {
+		t.Fatalf("current WCF Client payload status = %d, want %d: %s", res.Code, http.StatusOK, res.Body.String())
+	}
+	if strings.Contains(res.Body.String(), "correlation_id") {
+		t.Fatalf("successful enrollment added a field rejected by older strict clients: %s", res.Body.String())
+	}
+	if parsed, err := uuid.Parse(res.Header().Get("X-Correlation-ID")); err != nil || parsed == uuid.Nil {
+		t.Fatalf("successful enrollment correlation header is invalid: %q (%v)", res.Header().Get("X-Correlation-ID"), err)
+	}
+	if devices := s.rt.fleetStore.Devices("tenant-a"); len(devices) != 1 || devices[0].OS != "windows" {
+		t.Fatalf("enrolled devices = %+v, want one Windows device", devices)
+	}
+}
+
+func TestClientEnrollmentRollsBackFleetRecordWhenRefreshIssuanceIsCanceled(t *testing.T) {
+	fleetStore := NewFleetStore()
+	refreshStore := NewRefreshStore()
+	ctx := &stagedCancelContext{cancelAt: 3, done: make(chan struct{})}
+	device := &FleetDevice{
+		DeviceID: "device-rollback", Hostname: "partial-enrollment", OS: "windows",
+		TenantID: "tenant-a", AppID: "app-a", EnrolledAt: time.Now(), LastSeenAt: time.Now(),
+		DeviceCredentialID: uuid.NewString(),
+	}
+
+	if _, err := registerClientEnrollmentContext(ctx, fleetStore, refreshStore, device); !errors.Is(err, context.Canceled) {
+		t.Fatalf("enrollment error = %v, want context cancellation", err)
+	}
+	if devices := fleetStore.Devices("tenant-a"); len(devices) != 0 {
+		t.Fatalf("failed enrollment left active fleet devices: %+v", devices)
+	}
+	if len(refreshStore.entries) != 0 {
+		t.Fatalf("failed enrollment stored %d refresh credentials", len(refreshStore.entries))
+	}
+}
+
+func TestClientEnrollmentRetryKeepsOneDeviceRefreshFamily(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	const body = `{"app_id":"app-a","device_id":"device-retry","device":{"hostname":"windows-laptop","os":"windows","arch":"amd64"}}`
+
+	enroll := func() string {
+		t.Helper()
+		res := httptest.NewRecorder()
+		s.handleClientEnroll(res, httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(body)))
+		if res.Code != http.StatusOK {
+			t.Fatalf("enrollment status = %d: %s", res.Code, res.Body.String())
+		}
+		var response struct {
+			RefreshToken string `json:"refresh_token"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&response); err != nil || response.RefreshToken == "" {
+			t.Fatalf("decode enrollment response: token=%q err=%v", response.RefreshToken, err)
+		}
+		return response.RefreshToken
+	}
+
+	first := enroll()
+	human, err := s.rt.refreshStore.Store(rec.AppID, "admin@example.com", rec.TenantID, "device-retry", []string{"admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstEnrolledAt := s.rt.fleetStore.Devices(rec.TenantID)[0].EnrolledAt
+	second := enroll()
+	if first == second {
+		t.Fatal("retry returned the same refresh credential")
+	}
+	devices := s.rt.fleetStore.Devices(rec.TenantID)
+	if len(devices) != 1 || !devices[0].EnrolledAt.Equal(firstEnrolledAt) {
+		t.Fatalf("retry duplicated or recreated fleet state: %+v", devices)
+	}
+
+	subject := deviceSubject(rec.TenantID, "device-retry")
+	activeEnrollmentFamilies := 0
+	for _, entry := range s.rt.refreshStore.entries {
+		if refreshEntryBelongsToEnrollment(entry, rec.TenantID, "device-retry", subject) && entry.RevokedAt == nil && entry.ConsumedAt == nil {
+			activeEnrollmentFamilies++
+		}
+	}
+	if activeEnrollmentFamilies != 1 {
+		t.Fatalf("active enrollment refresh families = %d, want 1", activeEnrollmentFamilies)
+	}
+	if _, _, err := s.rt.refreshStore.Rotate(context.Background(), first, rec.AppID, "device-retry"); !errors.Is(err, errInvalidRefreshToken) {
+		t.Fatalf("superseded enrollment token error = %v, want invalid token", err)
+	}
+	if _, _, err := s.rt.refreshStore.Rotate(context.Background(), human, rec.AppID, "device-retry"); err != nil {
+		t.Fatalf("re-enrollment revoked the human device session: %v", err)
+	}
+	if _, _, err := s.rt.refreshStore.Rotate(context.Background(), second, rec.AppID, "device-retry"); err != nil {
+		t.Fatalf("latest enrollment token was not active: %v", err)
+	}
+}
+
+func TestRecoveryReenrollmentRotatesDeviceCredentialGeneration(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	const deviceID = "device-recovery-generation"
+	firstCredentialID := uuid.NewString()
+	firstDevice := &FleetDevice{
+		DeviceID: deviceID, Hostname: "recovery-test", OS: "windows",
+		TenantID: rec.TenantID, AppID: rec.AppID, DeviceCredentialID: firstCredentialID,
+		EnrolledAt: time.Now(), LastSeenAt: time.Now(),
+	}
+	firstRefresh, err := registerClientEnrollmentContext(t.Context(), s.rt.fleetStore, s.rt.refreshStore, firstDevice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstAccess, err := s.rt.orgSigner.SignDeviceWithCredential(
+		deviceSubject(rec.TenantID, deviceID), rec.TenantID, []string{"device"}, deviceID, firstCredentialID,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authenticate := func(token string) error {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/client/policy", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		return s.authClientDevice(req, rec, deviceID)
+	}
+	if err := authenticate(firstAccess); err != nil {
+		t.Fatalf("first enrollment access token was rejected: %v", err)
+	}
+
+	// Auth-source recovery marks only the affected active row as eligible for
+	// one controlled re-enrollment. It is inactive until a fresh generation is
+	// committed, so the pre-recovery token cannot cross the recovery boundary.
+	s.rt.fleetStore.mu.Lock()
+	stored := s.rt.fleetStore.devices[fleetDeviceKey(rec.TenantID, deviceID)]
+	revokedAt := time.Now()
+	stored.RevokedAt = &revokedAt
+	stored.DeviceCredentialID = recoveryDeviceCredentialID
+	s.rt.fleetStore.mu.Unlock()
+	if err := authenticate(firstAccess); err == nil {
+		t.Fatal("pre-recovery access token remained valid while the device was recovery-revoked")
+	}
+
+	secondCredentialID := uuid.NewString()
+	secondDevice := cloneFleetDevice(firstDevice)
+	secondDevice.AppID = "app-rotated"
+	secondDevice.DeviceCredentialID = secondCredentialID
+	secondDevice.LastSeenAt = time.Now()
+	secondRefresh, err := registerClientEnrollmentContext(t.Context(), s.rt.fleetStore, s.rt.refreshStore, secondDevice)
+	if err != nil {
+		t.Fatalf("same stable device ID could not re-enroll after recovery: %v", err)
+	}
+	secondAccess, err := s.rt.orgSigner.SignDeviceWithCredential(
+		deviceSubject(rec.TenantID, deviceID), rec.TenantID, []string{"device"}, deviceID, secondCredentialID,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := authenticate(firstAccess); err == nil {
+		t.Fatal("pre-recovery access token became valid after re-enrollment")
+	}
+	if err := authenticate(secondAccess); err != nil {
+		t.Fatalf("new enrollment access token was rejected: %v", err)
+	}
+	if _, _, err := s.rt.refreshStore.Rotate(t.Context(), firstRefresh, rec.AppID, deviceID); !errors.Is(err, errInvalidRefreshToken) {
+		t.Fatalf("pre-recovery refresh error = %v, want invalid token", err)
+	}
+	if _, _, err := s.rt.refreshStore.Rotate(t.Context(), secondRefresh, secondDevice.AppID, deviceID); err != nil {
+		t.Fatalf("new enrollment refresh token was rejected: %v", err)
+	}
+}
+
+func TestClientEnrollKeepsSecuritySensitiveTopLevelStrict(t *testing.T) {
+	s, _ := newClientUsageAuthTestServer(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(
+		`{"app_id":"app-a","device_id":"device-123","unexpected_credential":"value","device":{"hostname":"laptop"}}`,
+	))
+	res := httptest.NewRecorder()
+	s.handleClientEnroll(res, req)
+
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d: %s", res.Code, http.StatusBadRequest, res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), `"code":"invalid_request"`) {
+		t.Fatalf("response did not return a structured invalid_request: %s", res.Body.String())
+	}
+}
+
+func TestClientEnrollRejectsUnsupportedSchemaVersion(t *testing.T) {
+	s, _ := newClientUsageAuthTestServer(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(
+		`{"schema_version":2,"app_id":"app-a","device_id":"device-123","device":{"hostname":"laptop"}}`,
+	))
+	res := httptest.NewRecorder()
+	s.handleClientEnroll(res, req)
+
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"code":"unsupported_client_version"`) {
+		t.Fatalf("unsupported schema response = %d %s", res.Code, res.Body.String())
+	}
+}
+
+func TestClientEnrollErrorsAreStructuredAndBackwardCompatible(t *testing.T) {
+	s, _ := newClientUsageAuthTestServer(t)
+	const correlationID = "de305d54-75b4-431b-adb2-eb6b9e546014"
+	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(
+		`{"app_id":"missing-app","device_id":"device-123","device":{"hostname":"windows-laptop","os":"windows","arch":"amd64","username":"alice"}}`,
+	))
+	req.Header.Set("X-Correlation-ID", correlationID)
+	res := httptest.NewRecorder()
+	s.handleClientEnroll(res, req)
+
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d: %s", res.Code, http.StatusUnauthorized, res.Body.String())
+	}
+	var response struct {
+		OK            bool   `json:"ok"`
+		Code          string `json:"code"`
+		Message       string `json:"message"`
+		Error         string `json:"error"`
+		CorrelationID string `json:"correlation_id"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	if response.OK || response.Code != "unknown_app_id" || response.Message != "invalid app_id" ||
+		response.Error != "invalid app_id" || response.CorrelationID != correlationID ||
+		res.Header().Get("X-Correlation-ID") != correlationID {
+		t.Fatalf("unexpected enrollment error response: %+v", response)
+	}
+}
+
 func TestClientEnrollIssuesOnlyOpaqueLeastPrivilegeDeviceIdentity(t *testing.T) {
 	s, rec := newClientUsageAuthTestServer(t)
 	body := `{"app_id":"app-a","device_id":"device-123","device":{"hostname":"laptop","username":"admin","upn":"victim@example.com"}}`
@@ -506,6 +776,57 @@ func TestSensorBundleRejectsWrongTenantBearerToken(t *testing.T) {
 
 	if res.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", res.Code, http.StatusUnauthorized)
+	}
+}
+
+func TestSensorBundleRejectsUnboundGatewayBrowserTokens(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	legacy, err := s.rt.orgSigner.sign("admin@example.com", rec.TenantID, []string{"admin"}, tokenUseAccess, "", "", "", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mismatched, err := s.rt.orgSigner.SignForAuthSource("admin@example.com", rec.TenantID, []string{"admin"}, authSourceNative)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, token := range map[string]string{
+		"legacy token without source": legacy,
+		"mismatched provider":         mismatched,
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/v1/sensor/bundle?app_id="+rec.AppID, nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			res := httptest.NewRecorder()
+			s.handleSensorBundle(res, req)
+			if res.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusUnauthorized, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestSensorBundleKeepsDeviceTokensProviderNeutral(t *testing.T) {
+	s, rec := newClientUsageAuthTestServer(t)
+	nativeRec := cloneOrgRecord(rec)
+	nativeRec.AdminAuthSource = authSourceNative
+	nativeRegistry := NewOrgRegistry()
+	if err := nativeRegistry.Create(nativeRec); err != nil {
+		t.Fatal(err)
+	}
+	s.rt.orgRegistry = nativeRegistry
+	registerTokenTestDevice(t, s, nativeRec, "device-123")
+
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", nativeRec.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/v1/sensor/bundle?app_id="+nativeRec.AppID, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	s.handleSensorBundle(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusOK, res.Body.String())
 	}
 }
 

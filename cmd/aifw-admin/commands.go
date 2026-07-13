@@ -15,8 +15,10 @@ import (
 
 	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/compliance"
+	"github.com/aifw/aifw/internal/controlplane"
 	"github.com/aifw/aifw/internal/store"
 	"github.com/aifw/aifw/internal/store/migrate"
+	"github.com/aifw/aifw/internal/store/pgstore"
 	"github.com/aifw/aifw/internal/store/seed"
 )
 
@@ -196,6 +198,77 @@ func runTenant(ctx context.Context, logger *slog.Logger, gf globalFlags, args []
 		fmt.Fprintln(os.Stderr, "unknown tenant subcommand")
 		return 2
 	}
+	return 0
+}
+
+// --- legacy organization auth-source recovery ---
+
+func runOrg(ctx context.Context, logger *slog.Logger, gf globalFlags, args []string) int {
+	if len(args) == 0 || args[0] != "bind-auth-source" {
+		fmt.Fprintln(os.Stderr, "usage: aifw-admin org bind-auth-source --tenant T --source builtin|firebase|native --actor OPERATOR --reason R --confirm=BIND:T:SOURCE --yes")
+		return 2
+	}
+
+	fs := flag.NewFlagSet("org bind-auth-source", flag.ContinueOnError)
+	tenantID := fs.String("tenant", "", "organization tenant ID")
+	source := fs.String("source", "", "builtin, firebase, or native")
+	actor := fs.String("actor", "", "operator identity (stored as a digest)")
+	reason := fs.String("reason", "", "reason for the recovery")
+	confirm := fs.String("confirm", "", "exact BIND:TENANT:SOURCE confirmation")
+	yes := fs.Bool("yes", false, "confirm binding and revocation of existing device sessions")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		return unexpectedArgs("org bind-auth-source", fs.Args())
+	}
+
+	*tenantID = strings.TrimSpace(*tenantID)
+	*source = strings.TrimSpace(*source)
+	*actor = strings.TrimSpace(*actor)
+	*reason = strings.TrimSpace(*reason)
+	if *tenantID == "" {
+		fmt.Fprintln(os.Stderr, "--tenant required")
+		return 2
+	}
+	switch *source {
+	case "builtin", "firebase", "native":
+	default:
+		fmt.Fprintln(os.Stderr, "--source must be builtin, firebase, or native")
+		return 2
+	}
+	if *actor == "" {
+		fmt.Fprintln(os.Stderr, "--actor required")
+		return 2
+	}
+	if *reason == "" {
+		fmt.Fprintln(os.Stderr, "--reason required")
+		return 2
+	}
+	expectedConfirmation := "BIND:" + *tenantID + ":" + *source
+	if !*yes || *confirm != expectedConfirmation {
+		fmt.Fprintf(os.Stderr, "refusing auth-source binding without --confirm=%s --yes\n", expectedConfirmation)
+		return 2
+	}
+
+	pg, err := openStore(ctx, gf, logger)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer pg.Close()
+	actorHMAC := (controlplane.Principal{Subject: *actor}).ActorHMAC()
+	newAppID, err := pg.BindLegacyOrgAdminAuthSource(ctx, pgstore.BindLegacyOrgAdminAuthSourceInput{
+		TenantID:  *tenantID,
+		Source:    *source,
+		Reason:    *reason,
+		ActorHMAC: actorHMAC,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Printf("bound tenant=%s admin_auth_source=%s new_app_id=%s; revoked existing devices and refresh sessions; client re-enrollment required\n", *tenantID, *source, newAppID)
 	return 0
 }
 

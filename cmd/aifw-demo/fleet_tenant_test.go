@@ -108,6 +108,17 @@ func TestFleetStore_RevokeDeviceIsTenantScopedAndDurable(t *testing.T) {
 	}
 }
 
+func TestFleetStoreRecoveryMarkerCannotBeSuppliedByEnrollment(t *testing.T) {
+	store := NewFleetStore()
+	err := store.RegisterDevice(&FleetDevice{
+		DeviceID: "device-recovery-marker", TenantID: "tenant-a", AppID: "app-a",
+		DeviceCredentialID: recoveryDeviceCredentialID,
+	})
+	if err == nil {
+		t.Fatal("enrollment accepted the reserved recovery credential marker")
+	}
+}
+
 func TestAdminActivityReportsEntireProcessBufferAndRetentionBoundary(t *testing.T) {
 	store := NewFleetStore()
 	for i := 0; i < 600; i++ {

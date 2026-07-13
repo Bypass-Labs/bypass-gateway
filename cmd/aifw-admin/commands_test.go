@@ -34,6 +34,13 @@ func TestCommandsRejectUnexpectedArgumentsBeforeOpeningDatabase(t *testing.T) {
 		{"migrate", func() int { return runMigrate(ctx, logger, gf, []string{"up", "ignored"}) }},
 		{"seed", func() int { return runSeed(ctx, logger, gf, []string{"--tenants-dir", "x", "ignored"}) }},
 		{"tenant", func() int { return runTenant(ctx, logger, gf, []string{"list", "ignored"}) }},
+		{"org", func() int {
+			return runOrg(ctx, logger, gf, []string{
+				"bind-auth-source", "--tenant", "tenant", "--source", "native",
+				"--actor", "operator@example.com", "--reason", "verified ownership",
+				"--confirm=BIND:tenant:native", "--yes", "ignored",
+			})
+		}},
 		{"apikey", func() int {
 			return runAPIKey(ctx, logger, gf, []string{"create", "tenant", "--sub", "subject", "--role", "user", "ignored"})
 		}},
@@ -52,6 +59,67 @@ func TestCommandsRejectUnexpectedArgumentsBeforeOpeningDatabase(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOrgAuthSourceBindingRejectsUnsafeArgumentsBeforeOpeningDatabase(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	valid := []string{
+		"bind-auth-source", "--tenant", "tenant-a", "--source", "native",
+		"--actor", "operator@example.com", "--reason", "verified ownership",
+		"--confirm=BIND:tenant-a:native", "--yes",
+	}
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "missing operation", args: nil},
+		{name: "unknown operation", args: []string{"rebind"}},
+		{name: "missing tenant", args: removeFlagPair(valid, "--tenant")},
+		{name: "legacy is not a target", args: replaceArg(valid, "native", "legacy")},
+		{name: "unknown source", args: replaceArg(valid, "native", "google")},
+		{name: "missing actor", args: removeFlagPair(valid, "--actor")},
+		{name: "missing reason", args: removeFlagPair(valid, "--reason")},
+		{name: "wrong confirmation", args: replaceArg(valid, "--confirm=BIND:tenant-a:native", "--confirm=BIND:tenant-b:native")},
+		{name: "missing yes", args: removeArg(valid, "--yes")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := runOrg(context.Background(), logger, globalFlags{}, tt.args); got != 2 {
+				t.Fatalf("exit = %d, want 2", got)
+			}
+		})
+	}
+}
+
+func removeFlagPair(args []string, flagName string) []string {
+	out := append([]string(nil), args...)
+	for i := 0; i+1 < len(out); i++ {
+		if out[i] == flagName {
+			return append(out[:i], out[i+2:]...)
+		}
+	}
+	return out
+}
+
+func removeArg(args []string, value string) []string {
+	out := append([]string(nil), args...)
+	for i := range out {
+		if out[i] == value {
+			return append(out[:i], out[i+1:]...)
+		}
+	}
+	return out
+}
+
+func replaceArg(args []string, old, replacement string) []string {
+	out := append([]string(nil), args...)
+	for i := range out {
+		if out[i] == old {
+			out[i] = replacement
+			break
+		}
+	}
+	return out
 }
 
 func TestMigrateDownRequiresExplicitTarget(t *testing.T) {

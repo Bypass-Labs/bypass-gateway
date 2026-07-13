@@ -22,17 +22,18 @@ type policyOrgRowScanner struct {
 }
 
 func (s policyOrgRowScanner) Scan(dest ...any) error {
-	if len(dest) != 8 {
-		return fmt.Errorf("scan destination count = %d, want 8", len(dest))
+	if len(dest) != 9 {
+		return fmt.Errorf("scan destination count = %d, want 9", len(dest))
 	}
 	*(dest[0].(*string)) = "acme"
 	*(dest[1].(*string)) = "app-acme"
 	*(dest[2].(*string)) = "admin@example.com"
-	*(dest[3].(*string)) = "none"
-	*(dest[4].(*sql.NullString)) = sql.NullString{}
-	*(dest[5].(*[]byte)) = []byte(`[]`)
-	*(dest[6].(*[]byte)) = s.policyYAML
-	*(dest[7].(*time.Time)) = time.Unix(1700000000, 0).UTC()
+	*(dest[3].(*string)) = authSourceLegacy
+	*(dest[4].(*string)) = "none"
+	*(dest[5].(*sql.NullString)) = sql.NullString{}
+	*(dest[6].(*[]byte)) = []byte(`[]`)
+	*(dest[7].(*[]byte)) = s.policyYAML
+	*(dest[8].(*time.Time)) = time.Unix(1700000000, 0).UTC()
 	return nil
 }
 
@@ -71,7 +72,7 @@ func TestProvisionedRoleStateSurvivesManagerRestart(t *testing.T) {
 	initial := tenantRolesForEnforcementMode("monitor")
 	if err := registry.Create(&OrgRecord{
 		TenantID: "acme", AppID: "app-acme", AdminEmail: "admin@example.com",
-		SSOProvider: "none", PolicyRoles: initial,
+		AdminAuthSource: authSourceBuiltin, SSOProvider: "none", PolicyRoles: initial,
 	}); err != nil {
 		t.Fatal(err)
 	}

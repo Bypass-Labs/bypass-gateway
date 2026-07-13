@@ -291,7 +291,7 @@ func TestClientRefreshReportsStoreOutage(t *testing.T) {
 	}
 
 	registry := NewOrgRegistry()
-	rec := &OrgRecord{TenantID: "tenant-a", AppID: "app-123", AdminEmail: "admin@example.com"}
+	rec := &OrgRecord{TenantID: "tenant-a", AppID: "app-123", AdminEmail: "admin@example.com", AdminAuthSource: authSourceBuiltin}
 	if err := registry.Create(rec); err != nil {
 		t.Fatal(err)
 	}

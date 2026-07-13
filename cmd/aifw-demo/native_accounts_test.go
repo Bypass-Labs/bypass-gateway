@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newNativeAuthTestServer(t *testing.T) (*demoServer, *OrgTokenSigner) {
@@ -21,10 +22,11 @@ func newNativeAuthTestServer(t *testing.T) (*demoServer, *OrgTokenSigner) {
 		t.Fatal(err)
 	}
 	rt := &demoRuntime{
-		orgSigner:   signer,
-		orgRegistry: NewOrgRegistry(),
-		accounts:    NewAccountStore(),
-		roleMgr:     &roleManager{roles: defaultTenantRoles()},
+		orgSigner:    signer,
+		orgRegistry:  NewOrgRegistry(),
+		accounts:     NewAccountStore(),
+		nativeSignup: true,
+		roleMgr:      &roleManager{roles: defaultTenantRoles()},
 	}
 	srv, err := newDemoServer("127.0.0.1:0", rt)
 	if err != nil {
@@ -155,9 +157,154 @@ func TestAuthLogin_NativeAccountAndFailOpen(t *testing.T) {
 		`{"email":"login@acme.io","password":"hunter2hunter"}`); res.Code != http.StatusOK || body["needs_onboarding"] != true {
 		t.Fatalf("native login status = %d needs_onboarding=%v", res.Code, body["needs_onboarding"])
 	}
+	if res, body := postJSON(t, srv.handleAuthLogin, "/api/auth/login",
+		`{"email":"login@acme.io","password":"hunter2hunter","purpose":"client_exchange"}`); res.Code != http.StatusOK || body["exchange_token"] != "" {
+		t.Fatalf("pre-onboarding exchange status = %d token=%v, want 200/empty", res.Code, body["exchange_token"])
+	}
 	if res, _ := postJSON(t, srv.handleAuthLogin, "/api/auth/login",
 		`{"email":"login@acme.io","password":"wrongpassword"}`); res.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong password status = %d, want 401", res.Code)
+	}
+}
+
+func TestNativeSignupDisabledByDefaultWithoutDisablingExistingLogin(t *testing.T) {
+	// An account store alone must not expose self-registration.
+	disabled := &demoServer{rt: &demoRuntime{accounts: NewAccountStore()}}
+	configReq := httptest.NewRequest(http.MethodGet, "/api/auth/config", nil)
+	configRes := httptest.NewRecorder()
+	disabled.handleAuthConfig(configRes, configReq)
+	var config map[string]any
+	if err := json.Unmarshal(configRes.Body.Bytes(), &config); err != nil {
+		t.Fatal(err)
+	}
+	if config["nativeSignup"] != false {
+		t.Fatalf("nativeSignup = %v, want false", config["nativeSignup"])
+	}
+	if res, _ := postJSON(t, disabled.handleAuthRegister, "/api/auth/register",
+		`{"email":"blocked@acme.io","password":"hunter2hunter"}`); res.Code != http.StatusServiceUnavailable {
+		t.Fatalf("disabled register status = %d, want 503 body=%s", res.Code, res.Body.String())
+	}
+
+	// Disabling new signup must not strand accounts created while the explicit
+	// opt-in was enabled.
+	srv, _ := newNativeAuthTestServer(t)
+	if res, _ := postJSON(t, srv.handleAuthRegister, "/api/auth/register",
+		`{"email":"existing@acme.io","password":"hunter2hunter"}`); res.Code != http.StatusCreated {
+		t.Fatalf("setup register status = %d body=%s", res.Code, res.Body.String())
+	}
+	srv.rt.nativeSignup = false
+	if res, body := postJSON(t, srv.handleAuthLogin, "/api/auth/login",
+		`{"email":"existing@acme.io","password":"hunter2hunter"}`); res.Code != http.StatusOK || body["email"] != "existing@acme.io" {
+		t.Fatalf("existing login status = %d body=%s", res.Code, res.Body.String())
+	}
+}
+
+func TestNativeLoginDoesNotInheritFirebaseOrganizationByEmail(t *testing.T) {
+	srv, signer := newNativeAuthTestServer(t)
+	const email = "victim@example.com"
+
+	// Reproduce the vulnerable ordering: the unverified native credential is
+	// registered first, then the legitimate external identity provisions an
+	// organization with the same email address.
+	if res, _ := postJSON(t, srv.handleAuthRegister, "/api/auth/register",
+		`{"email":"`+email+`","password":"hunter2hunter"}`); res.Code != http.StatusCreated {
+		t.Fatalf("register status = %d body=%s", res.Code, res.Body.String())
+	}
+	if err := srv.rt.orgRegistry.Create(&OrgRecord{
+		TenantID: "victim-org", AppID: "app-victim", AdminEmail: email,
+		AdminAuthSource: authSourceFirebase, SSOProvider: "none", CreatedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	res, body := postJSON(t, srv.handleAuthLogin, "/api/auth/login",
+		`{"email":"`+email+`","password":"hunter2hunter","purpose":"client_exchange"}`)
+	if res.Code != http.StatusOK || body["needs_onboarding"] != true {
+		t.Fatalf("login status=%d needs_onboarding=%v body=%s", res.Code, body["needs_onboarding"], res.Body.String())
+	}
+	if body["tenant_id"] != "" || body["exchange_token"] != "" {
+		t.Fatalf("provider-confused login received organization credentials: %#v", body)
+	}
+	token, _ := body["token"].(string)
+	if tokenAudience(t, token) != "aifw://"+unassignedTenant {
+		t.Fatalf("native collision token audience = %q", tokenAudience(t, token))
+	}
+	claims, err := signer.VerifyJWT(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims["auth_source"] != authSourceNative {
+		t.Fatalf("auth_source = %v, want native", claims["auth_source"])
+	}
+
+	lookupReq := httptest.NewRequest(http.MethodGet, "/api/org/lookup?email="+email, nil)
+	lookupReq.Header.Set("Authorization", "Bearer "+token)
+	lookupRes := httptest.NewRecorder()
+	srv.handleOrgLookup(lookupRes, lookupReq)
+	var lookup map[string]any
+	_ = json.Unmarshal(lookupRes.Body.Bytes(), &lookup)
+	if lookupRes.Code != http.StatusOK || lookup["found"] != false {
+		t.Fatalf("cross-provider lookup status=%d body=%s", lookupRes.Code, lookupRes.Body.String())
+	}
+
+	adminReq := httptest.NewRequest(http.MethodGet, "/api/admin/roles?tenant_id=victim-org", nil)
+	adminReq.Header.Set("Authorization", "Bearer "+token)
+	adminRes := httptest.NewRecorder()
+	srv.http.Handler.ServeHTTP(adminRes, adminReq)
+	if adminRes.Code != http.StatusForbidden {
+		t.Fatalf("cross-provider admin status=%d, want 403 body=%s", adminRes.Code, adminRes.Body.String())
+	}
+}
+
+func TestNativeLoginRetainsNativeBoundOrganization(t *testing.T) {
+	srv, signer := newNativeAuthTestServer(t)
+	const email = "native-owner@example.com"
+	if res, _ := postJSON(t, srv.handleAuthRegister, "/api/auth/register",
+		`{"email":"`+email+`","password":"hunter2hunter"}`); res.Code != http.StatusCreated {
+		t.Fatalf("register status = %d body=%s", res.Code, res.Body.String())
+	}
+	if err := srv.rt.orgRegistry.Create(&OrgRecord{
+		TenantID: "native-org", AppID: "app-native", AdminEmail: email,
+		AdminAuthSource: authSourceNative, SSOProvider: "none", CreatedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	res, body := postJSON(t, srv.handleAuthLogin, "/api/auth/login",
+		`{"email":"`+email+`","password":"hunter2hunter","purpose":"client_exchange"}`)
+	if res.Code != http.StatusOK || body["needs_onboarding"] != false || body["tenant_id"] != "native-org" {
+		t.Fatalf("login did not retain native org: status=%d body=%s", res.Code, res.Body.String())
+	}
+	for _, field := range []string{"token", "exchange_token"} {
+		raw, _ := body[field].(string)
+		claims, err := signer.VerifyJWT(raw)
+		if err != nil {
+			t.Fatalf("%s verification: %v", field, err)
+		}
+		if claims["auth_source"] != authSourceNative {
+			t.Fatalf("%s auth_source=%v, want native", field, claims["auth_source"])
+		}
+	}
+}
+
+func TestOnboardingRejectsLegacyAndDeviceGatewayTokens(t *testing.T) {
+	srv, signer := newNativeAuthTestServer(t)
+	legacy, err := signer.sign("admin@example.com", "tenant-a", []string{"admin"}, tokenUseAccess, "", "", "", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	device, err := signer.SignDevice("admin@example.com", "tenant-a", []string{"admin"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, raw := range map[string]string{"legacy": legacy, "device": device} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/org/lookup?email=admin@example.com", nil)
+			req.Header.Set("Authorization", "Bearer "+raw)
+			if _, err := srv.authOnboardingUser(req); err == nil {
+				t.Fatal("token was accepted for browser onboarding")
+			}
+		})
 	}
 }
 
@@ -193,18 +340,31 @@ func TestWithCORS_ExtensionOriginScopedToClientAPI(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	// Allowed on the client + sensor APIs.
-	for _, path := range []string{"/api/client/enroll", "/v1/sensor/events", "/v1/sensor/bundle"} {
+	// Allowed on the client + sensor APIs and on the public key set required to
+	// verify signed policy bundles.
+	allowed := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, "/api/client/enroll"},
+		{http.MethodPost, "/v1/sensor/events"},
+		{http.MethodGet, "/v1/sensor/bundle"},
+		{http.MethodGet, "/api/org/jwks"},
+	}
+	for _, call := range allowed {
 		nextCalled = false
-		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{}"))
+		req := httptest.NewRequest(call.method, call.path, nil)
 		req.Header.Set("Origin", extOrigin)
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, req)
 		if !nextCalled || res.Code != http.StatusOK {
-			t.Fatalf("%s: nextCalled=%v code=%d, want true/200", path, nextCalled, res.Code)
+			t.Fatalf("%s: nextCalled=%v code=%d, want true/200", call.path, nextCalled, res.Code)
 		}
 		if got := res.Header().Get("Access-Control-Allow-Origin"); got != extOrigin {
-			t.Fatalf("%s ACAO = %q, want %q", path, got, extOrigin)
+			t.Fatalf("%s ACAO = %q, want %q", call.path, got, extOrigin)
+		}
+		if call.path == "/api/client/enroll" && res.Header().Get("Access-Control-Expose-Headers") != "X-Correlation-ID" {
+			t.Fatalf("enrollment response does not expose its correlation header: %v", res.Header())
 		}
 	}
 	// Preflight on the client API succeeds (204).
@@ -214,6 +374,9 @@ func TestWithCORS_ExtensionOriginScopedToClientAPI(t *testing.T) {
 	handler.ServeHTTP(pfRes, pfReq)
 	if pfRes.Code != http.StatusNoContent {
 		t.Fatalf("preflight code = %d, want 204", pfRes.Code)
+	}
+	if !strings.Contains(pfRes.Header().Get("Access-Control-Allow-Headers"), "X-Correlation-ID") {
+		t.Fatalf("preflight does not permit X-Correlation-ID: %v", pfRes.Header())
 	}
 
 	// Rejected on an admin path.
@@ -225,9 +388,40 @@ func TestWithCORS_ExtensionOriginScopedToClientAPI(t *testing.T) {
 	if nextCalled || admRes.Code != http.StatusForbidden {
 		t.Fatalf("admin path: nextCalled=%v code=%d, want false/403", nextCalled, admRes.Code)
 	}
+
+	// The public-key exception is exact; adjacent organization routes stay closed.
+	nextCalled = false
+	nearReq := httptest.NewRequest(http.MethodGet, "/api/org/jwks/private", nil)
+	nearReq.Header.Set("Origin", extOrigin)
+	nearRes := httptest.NewRecorder()
+	handler.ServeHTTP(nearRes, nearReq)
+	if nextCalled || nearRes.Code != http.StatusForbidden {
+		t.Fatalf("adjacent JWKS path: nextCalled=%v code=%d, want false/403", nextCalled, nearRes.Code)
+	}
 }
 
-// --- config advertises native signup when accounts exist ---
+func TestCORS_ExtensionCanFetchGatewayJWKS(t *testing.T) {
+	const extOrigin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
+	srv, _ := newNativeAuthTestServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/api/org/jwks", nil)
+	req.Header.Set("Origin", extOrigin)
+	res := httptest.NewRecorder()
+	srv.http.Handler.ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 body=%s", res.Code, res.Body.String())
+	}
+	if got := res.Header().Get("Access-Control-Allow-Origin"); got != extOrigin {
+		t.Fatalf("ACAO = %q, want %q", got, extOrigin)
+	}
+	var jwks struct {
+		Keys []json.RawMessage `json:"keys"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &jwks); err != nil || len(jwks.Keys) == 0 {
+		t.Fatalf("invalid JWKS body %q: %v", res.Body.String(), err)
+	}
+}
+
+// --- config advertises native signup only when explicitly enabled ---
 
 func TestAuthConfig_NativeSignupFlag(t *testing.T) {
 	srv, _ := newNativeAuthTestServer(t)
@@ -240,5 +434,31 @@ func TestAuthConfig_NativeSignupFlag(t *testing.T) {
 	}
 	if cfg["nativeSignup"] != true {
 		t.Fatalf("nativeSignup = %v, want true", cfg["nativeSignup"])
+	}
+}
+
+func TestStrictDemoOptIn(t *testing.T) {
+	for _, tt := range []struct {
+		value   string
+		want    bool
+		wantErr bool
+	}{
+		{value: "", want: false},
+		{value: "0", want: false},
+		{value: "1", want: true},
+		{value: "true", wantErr: true},
+		{value: " 1", wantErr: true},
+		{value: "yes", wantErr: true},
+	} {
+		t.Run(tt.value, func(t *testing.T) {
+			t.Setenv(demoAllowUnverifiedNativeSignupEnv, tt.value)
+			got, err := strictDemoOptIn(demoAllowUnverifiedNativeSignupEnv)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("strictDemoOptIn() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Fatalf("strictDemoOptIn() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

@@ -80,6 +80,7 @@
 
   .login-toggle { text-align: center; margin-top: 20px; font-size: 13px; color: var(--text-2); }
   .login-link-button { color: var(--text); font: inherit; font-weight: 500; cursor: pointer; text-decoration: underline; background: none; border: 0; padding: 2px; }
+  .login-link-button:disabled { color: var(--text-3); cursor: not-allowed; text-decoration: none; }
   .login-link-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .login-demo { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); text-align: center; }
@@ -173,10 +174,10 @@
         </button>
       </form>
 
-      <div id="forgotLink" style="text-align:right;margin-top:8px;">
-        <button type="button" class="login-link-button" style="font-size:12px;color:var(--text-2);" onclick="handleForgotPassword()" data-i18n="login.forgot">Forgot password?</button>
+      <div id="forgotLink" style="display:none;text-align:right;margin-top:8px;">
+        <button type="button" class="login-link-button" style="font-size:12px;color:var(--text-2);" onclick="handleForgotPassword()" data-i18n="login.forgot">Reset Firebase password</button>
       </div>
-      <div id="resetMsg" style="display:none;font-size:13px;padding:10px 14px;border-radius:8px;margin-top:12px;"></div>
+      <div id="resetMsg" role="status" aria-live="polite" aria-atomic="true" style="display:none;font-size:13px;padding:10px 14px;border-radius:8px;margin-top:12px;"></div>
 
       <div class="login-toggle" id="loginToggle">
         <span data-i18n="login.no_account">Don't have an account?</span>
@@ -201,6 +202,34 @@
 <script type="module">
 import { buildClientCallback } from '/static/auth-callback.js';
 import { clearAuthCredentials, clearAuthSession, finishLogoutRequest, getAuthSource, getLogoutRequestSource, isLogoutRequest, needsProviderSignOut } from '/static/auth-session.js?v=1';
+
+const AUTH_CONFIG_TIMEOUT_MS = 5000;
+const FIREBASE_IMPORT_TIMEOUT_MS = 8000;
+const AUTH_REQUEST_TIMEOUT_MS = 10000;
+const AUTH_DISCOVERY_TIMEOUT_MS = 10000;
+const MSAL_SCRIPT_TIMEOUT_MS = 10000;
+const PASSWORD_RESET_TIMEOUT_MS = 10000;
+const FIREBASE_EMAIL_AUTH_TIMEOUT_MS = 30000;
+const FIREBASE_POPUP_AUTH_TIMEOUT_MS = 120000;
+const PROVIDER_SIGNOUT_TIMEOUT_MS = 10000;
+const MSAL_INITIALIZE_TIMEOUT_MS = 10000;
+const MSAL_LOGIN_TIMEOUT_MS = 120000;
+const AUTH_BOOTSTRAP_MESSAGE = 'Sign-in is still loading. Please wait a moment and try again.';
+const DEADLINE_ERROR_CODE = 'auth/deadline-exceeded';
+const INVALID_RESPONSE_ERROR_CODE = 'auth/invalid-json-response';
+
+function showAuthBootstrapPending(event) {
+  event?.preventDefault?.();
+  showError(AUTH_BOOTSTRAP_MESSAGE);
+}
+
+// Inline controls are present before configuration and provider modules finish
+// loading. Keep every action responsive while the real handlers bootstrap.
+window.handleEmailAuth = showAuthBootstrapPending;
+window.signInWithGoogle = showAuthBootstrapPending;
+window.handleForgotPassword = showAuthBootstrapPending;
+window.toggleMode = showAuthBootstrapPending;
+window.signInWithMsal = showAuthBootstrapPending;
 
 const logoutRequested = isLogoutRequest();
 const logoutSource = getLogoutRequestSource() || getAuthSource();
@@ -231,38 +260,208 @@ function validatedReturnTo() {
 }
 
 // ─── Optional Firebase auth ──────────────────────────────────────────
-let initializeApp, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail, signOut;
+let initializeApp, getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signOut;
 let app, auth, googleProvider;
 let isSignUp = false;
 let firebaseReady = false;
 let firebaseConfigured = false;
 let nativeSignup = false;
 let firebaseInitError = null;
+let authInFlight = false;
+let passwordResetInFlight = false;
+let msalInFlight = false;
+let firebaseSignupInProgress = false;
+let firebaseVerificationPromise = null;
+
+function authFlowError(message, code) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function deadlineError(message) {
+  return authFlowError(message, DEADLINE_ERROR_CODE);
+}
+
+function isDeadlineError(error) {
+  return error?.code === DEADLINE_ERROR_CODE;
+}
+
+function isInvalidResponseError(error) {
+  return error?.code === INVALID_RESPONSE_ERROR_CODE;
+}
+
+function withDeadline(promise, timeoutMs, message) {
+  let timeoutID;
+  const timeout = new Promise((_, reject) => {
+    timeoutID = setTimeout(() => reject(deadlineError(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutID));
+}
+
+async function fetchJSONWithDeadline(resource, fetchOptions, {
+  timeoutMs,
+  timeoutMessage,
+  parseResponse = response => response.ok,
+}) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutID = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    const response = await fetch(resource, { ...fetchOptions, signal: controller.signal });
+    let data = null;
+    if (parseResponse(response)) {
+      try {
+        data = await response.json();
+      } catch (error) {
+        if (timedOut || error?.name === 'AbortError') throw deadlineError(timeoutMessage);
+        throw authFlowError('Authentication service returned invalid JSON.', INVALID_RESPONSE_ERROR_CODE);
+      }
+    }
+    return { response, data };
+  } catch (error) {
+    if (timedOut || error?.name === 'AbortError') throw deadlineError(timeoutMessage);
+    throw error;
+  } finally {
+    clearTimeout(timeoutID);
+  }
+}
+
+function loadScriptWithDeadline(src, timeoutMs, timeoutMessage) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    let settled = false;
+    const finish = error => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutID);
+      script.onload = null;
+      script.onerror = null;
+      if (error) {
+        script.remove();
+        reject(error);
+      } else {
+        resolve(script);
+      }
+    };
+    const timeoutID = setTimeout(() => finish(deadlineError(timeoutMessage)), timeoutMs);
+    script.src = src;
+    script.onload = () => finish();
+    script.onerror = () => finish(authFlowError('Microsoft sign-in script failed to load.', 'auth/script-load-failed'));
+    document.head.appendChild(script);
+  });
+}
+
+async function loadAuthConfiguration() {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutID = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, AUTH_CONFIG_TIMEOUT_MS);
+  try {
+    const res = await fetch('/api/auth/config', { signal: controller.signal });
+    const hasJSON = (res.headers.get('content-type') || '').includes('application/json');
+    let config = null;
+    if (res.ok && hasJSON) {
+      try {
+        config = await res.json();
+      } catch (error) {
+        if (timedOut) throw error;
+        throw new Error('Authentication configuration returned an invalid response.');
+      }
+    }
+    return { res, hasJSON, config };
+  } catch (error) {
+    if (timedOut) {
+      throw new Error('Authentication setup timed out. Email sign-in remains available; reload to retry provider sign-in.');
+    }
+    if (error?.message === 'Authentication configuration returned an invalid response.') throw error;
+    throw new Error('Authentication configuration is temporarily unavailable. Email sign-in remains available; reload to retry.');
+  } finally {
+    clearTimeout(timeoutID);
+  }
+}
 
 async function clearRejectedAuthSession(source = getAuthSource()) {
   clearAuthCredentials();
   if (!needsProviderSignOut(source) || !auth || !signOut) return true;
   try {
-    await signOut(auth);
+    await withDeadline(
+      signOut(auth),
+      PROVIDER_SIGNOUT_TIMEOUT_MS,
+      'Provider sign-out timed out. Reload this page to retry.',
+    );
     return true;
   } catch (_) {
     return false;
   }
 }
 
+async function resolveUnverifiedFirebaseUser(user, newAccount) {
+  if (firebaseVerificationPromise) return firebaseVerificationPromise;
+  firebaseVerificationPromise = (async () => {
+    hideError();
+    setLoading(true);
+    try {
+      if (!user || typeof sendEmailVerification !== 'function') {
+        throw authFlowError('Email verification is temporarily unavailable.', 'auth/verification-unavailable');
+      }
+      await withDeadline(
+        sendEmailVerification(user),
+        FIREBASE_EMAIL_AUTH_TIMEOUT_MS,
+        'Verification email timed out. Check your connection and sign in again to retry.',
+      );
+    } catch (error) {
+      await clearRejectedAuthSession('firebase');
+      const reason = isDeadlineError(error) ? error.message : firebaseErrorMessage(error?.code);
+      showError(newAccount
+        ? 'Your account was created, but the verification email could not be sent. ' + reason
+        : 'A new verification email could not be sent. ' + reason);
+      return false;
+    }
+
+    if (!await clearRejectedAuthSession('firebase')) {
+      showError('Verification email sent, but Firebase sign-out did not complete. Reload this page before signing in.');
+      return false;
+    }
+    setLoading(false);
+    if (isSignUp) toggleMode();
+    showLoginStatus(newAccount
+      ? 'Verification email sent. Check your inbox, verify your address, then sign in.'
+      : 'Your email is not verified. We sent a new verification link; check your inbox, then sign in.');
+    return true;
+  })();
+  try {
+    return await firebaseVerificationPromise;
+  } finally {
+    firebaseVerificationPromise = null;
+    setLoading(false);
+  }
+}
+
 try {
-  const res = await fetch('/api/auth/config');
-  const hasJSON = (res.headers.get('content-type') || '').includes('application/json');
+  const { res, hasJSON, config: firebaseConfig } = await loadAuthConfiguration();
   if (logoutRequested && (!res.ok || !hasJSON)) {
     throw new Error('Authentication configuration is unavailable');
   }
   if (res.ok && hasJSON) {
-    const firebaseConfig = await res.json();
     firebaseConfigured = Boolean(firebaseConfig && firebaseConfig.apiKey);
     nativeSignup = Boolean(firebaseConfig && firebaseConfig.nativeSignup);
     if (firebaseConfigured) {
-      const appMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js');
-      const authMod = await import('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js');
+      let appMod, authMod;
+      try {
+        [appMod, authMod] = await withDeadline(Promise.all([
+          import('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js'),
+        ]), FIREBASE_IMPORT_TIMEOUT_MS, 'Firebase authentication took too long to load. Email sign-in remains available; reload to retry.');
+      } catch (error) {
+        if (error?.message?.startsWith('Firebase authentication took too long')) throw error;
+        throw new Error('Firebase authentication could not be loaded. Email sign-in remains available; reload to retry.');
+      }
       initializeApp = appMod.initializeApp;
       getAuth = authMod.getAuth;
       signInWithEmailAndPassword = authMod.signInWithEmailAndPassword;
@@ -270,6 +469,7 @@ try {
       signInWithPopup = authMod.signInWithPopup;
       GoogleAuthProvider = authMod.GoogleAuthProvider;
       onAuthStateChanged = authMod.onAuthStateChanged;
+      sendEmailVerification = authMod.sendEmailVerification;
       sendPasswordResetEmail = authMod.sendPasswordResetEmail;
       signOut = authMod.signOut;
 
@@ -278,7 +478,11 @@ try {
       googleProvider = new GoogleAuthProvider();
 
       if (logoutRequested) {
-        await signOut(auth);
+        await withDeadline(
+          signOut(auth),
+          PROVIDER_SIGNOUT_TIMEOUT_MS,
+          'Provider sign-out timed out. Reload this page to retry.',
+        );
         const target = finishLogoutRequest();
         location.replace(target);
       } else {
@@ -288,7 +492,15 @@ try {
           const providerData = Array.isArray(user.providerData) ? user.providerData : [];
           const source = providerData.some(provider => provider?.providerId === 'google.com') ? 'google' : 'firebase';
           try {
-            const token = await user.getIdToken();
+            if (source === 'firebase' && user.emailVerified === false) {
+              await resolveUnverifiedFirebaseUser(user, firebaseSignupInProgress);
+              return;
+            }
+            const token = await withDeadline(
+              user.getIdToken(),
+              FIREBASE_EMAIL_AUTH_TIMEOUT_MS,
+              'Your login session verification timed out. Please sign in again.',
+            );
             localStorage.setItem('wcf-auth-token', token);
             localStorage.setItem('wcf-auth-email', user.email || '');
             localStorage.setItem('wcf-auth-source', source);
@@ -321,24 +533,34 @@ try {
 }
 
 if (firebaseInitError) showError(firebaseInitError);
-if (!firebaseConfigured) {
+if (!firebaseReady) {
   document.getElementById('btnGoogle').style.display = 'none';
   document.getElementById('firebaseDivider').style.display = 'none';
-  document.getElementById('forgotLink').style.display = 'none';
-  // Keep the Sign up toggle when native (non-Firebase) accounts are enabled.
+  // Keep Sign up only when native accounts can complete it without Firebase.
   if (!nativeSignup) document.getElementById('loginToggle').style.display = 'none';
 }
+updateForgotPasswordVisibility();
 
 // Check if user already has an org — redirect to dashboard if so, otherwise onboarding.
 async function redirectAfterAuth(email) {
+  setLoading(true);
   const token = localStorage.getItem('wcf-auth-token') || '';
-  let res;
+  let res, data;
   try {
-    res = await fetch('/api/org/lookup?email=' + encodeURIComponent(email || ''), {
-      headers: token ? { Authorization: 'Bearer ' + token } : {},
-    });
-  } catch (_) {
-    showError('Organization lookup is temporarily unavailable. Check your connection and try again.');
+    ({ response: res, data } = await fetchJSONWithDeadline(
+      '/api/org/lookup?email=' + encodeURIComponent(email || ''),
+      { headers: token ? { Authorization: 'Bearer ' + token } : {} },
+      {
+        timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+        timeoutMessage: 'Organization lookup timed out. Check your connection and try again.',
+      },
+    ));
+  } catch (error) {
+    showError(isDeadlineError(error)
+      ? error.message
+      : isInvalidResponseError(error)
+        ? 'Organization lookup returned an invalid response. Please try again.'
+        : 'Organization lookup is temporarily unavailable. Check your connection and try again.');
     setLoading(false);
     return;
   }
@@ -355,14 +577,8 @@ async function redirectAfterAuth(email) {
     setLoading(false);
     return;
   }
-  let data;
-  try { data = await res.json(); }
-  catch (_) {
-    showError('Organization lookup returned an invalid response. Please try again.');
-    setLoading(false);
-    return;
-  }
   if (data?.found === false) {
+    localStorage.removeItem('wcf-tenant');
     location.replace('/onboarding');
     return;
   }
@@ -407,9 +623,57 @@ function showError(msg) {
 function hideError() {
   document.getElementById('loginError').classList.remove('show');
 }
+
+function showLoginStatus(message) {
+  const el = document.getElementById('resetMsg');
+  el.style.display = 'block';
+  el.style.background = 'var(--success-bg)';
+  el.style.color = 'var(--success-fg)';
+  el.textContent = message;
+}
+
+function hideLoginStatus() {
+  document.getElementById('resetMsg').style.display = 'none';
+}
+
+function syncLoginControls() {
+  const busy = authInFlight || passwordResetInFlight;
+  const form = document.getElementById('loginForm');
+  const submit = document.getElementById('btnSubmit');
+  const resetButton = document.querySelector('#forgotLink button');
+  [
+    submit,
+    document.getElementById('btnGoogle'),
+    document.getElementById('loginEmail'),
+    document.getElementById('loginPassword'),
+    document.querySelector('#loginToggle button'),
+    resetButton,
+  ].forEach(control => { if (control) control.disabled = busy; });
+  form.setAttribute('aria-busy', String(busy));
+  if (authInFlight) {
+    submit.setAttribute('aria-label', isSignUp ? 'Creating account...' : 'Signing in...');
+  } else {
+    submit.removeAttribute('aria-label');
+  }
+  if (resetButton) {
+    if (passwordResetInFlight) {
+      resetButton.setAttribute('aria-busy', 'true');
+      resetButton.setAttribute('aria-label', 'Sending Firebase password reset email...');
+    } else {
+      resetButton.removeAttribute('aria-busy');
+      resetButton.removeAttribute('aria-label');
+    }
+  }
+}
+
+function setPasswordResetLoading(on) {
+  passwordResetInFlight = Boolean(on);
+  syncLoginControls();
+}
+
 function setLoading(on) {
-  document.getElementById('btnSubmit').disabled = on;
-  document.getElementById('btnGoogle').disabled = on;
+  authInFlight = Boolean(on);
+  syncLoginControls();
   document.getElementById('btnSpinner').style.display = on ? 'inline-block' : 'none';
   document.getElementById('btnSubmitText').style.display = on ? 'none' : 'inline';
 }
@@ -431,44 +695,61 @@ function firebaseErrorMessage(code) {
 
 window.handleEmailAuth = async function(e) {
   e.preventDefault();
+  if (authInFlight || passwordResetInFlight) return;
+  const submittedSignUp = isSignUp;
   hideError();
+  hideLoginStatus();
   setLoading(true);
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
 
   // Native (non-Firebase) signup — create the account and auto-log in.
-  if (isSignUp && nativeSignup) {
-    let res;
+  if (submittedSignUp && nativeSignup) {
+    let res, data;
     try {
-      res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-    } catch (_) {
-      showError('Signup service is temporarily unavailable. Check your connection and try again.');
+      ({ response: res, data } = await fetchJSONWithDeadline(
+        '/api/auth/register',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        },
+        {
+          timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+          timeoutMessage: 'Signup timed out. Check your connection and try again.',
+          parseResponse: response => response.ok || response.status === 400,
+        },
+      ));
+    } catch (error) {
+      showError(isDeadlineError(error)
+        ? error.message
+        : isInvalidResponseError(error)
+          ? 'Signup returned an invalid response. Please try again.'
+          : 'Signup service is temporarily unavailable. Check your connection and try again.');
       setLoading(false);
       return;
     }
     if (res.ok) {
-      let data;
-      try { data = await res.json(); }
-      catch (_) { showError('Signup returned an invalid response. Please try again.'); setLoading(false); return; }
-      const responseToken = typeof data.token === 'string' ? data.token.trim() : '';
-      const responseEmail = typeof data.email === 'string' ? data.email.trim() : '';
-      if (!responseToken || !responseEmail) { showError('Signup returned an incomplete response. Please try again.'); setLoading(false); return; }
+      const responseToken = typeof data?.token === 'string' ? data.token.trim() : '';
+      const responseEmail = typeof data?.email === 'string' ? data.email.trim() : '';
+      const onboarding = data?.needs_onboarding === true;
+      const tenantID = onboarding ? '' : normalizeTenantID(data?.tenant_id);
+      if (!responseToken || !responseEmail || (!onboarding && !tenantID)) { showError('Signup returned an incomplete response. Please try again.'); setLoading(false); return; }
       localStorage.setItem('wcf-auth-token', responseToken);
       localStorage.setItem('wcf-auth-email', responseEmail);
       localStorage.setItem('wcf-auth-source', 'builtin');
-      if (data.needs_onboarding) { location.replace('/onboarding'); return; }
-      const tenantID = normalizeTenantID(data.tenant_id);
-      location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding');
+      if (onboarding) {
+        localStorage.removeItem('wcf-tenant');
+        location.replace('/onboarding');
+        return;
+      }
+      location.replace(tenantDashboardTarget(tenantID));
       return;
     }
     if (res.status === 409) { showError('An account with this email already exists. Please sign in.'); setLoading(false); return; }
     if (res.status === 400) {
       let msg = 'Enter a valid email and a password of 8–72 characters.';
-      try { const d = await res.json(); if (d && typeof d.error === 'string') msg = d.error; } catch (_) {}
+      if (data && typeof data.error === 'string') msg = data.error;
       showError(msg); setLoading(false); return;
     }
     showError(res.status === 429
@@ -479,49 +760,58 @@ window.handleEmailAuth = async function(e) {
   }
 
   // Try server-side admin/native login first (works even without Firebase).
-  if (!isSignUp) {
-    let res;
+  if (!submittedSignUp) {
+    let res, data;
     try {
       const params = new URLSearchParams(location.search);
       const callback = params.get('callback');
-      res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          password,
-          ...(callback ? { purpose: 'client_exchange' } : {}),
-        }),
-      });
+      ({ response: res, data } = await fetchJSONWithDeadline(
+        '/api/auth/login',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email,
+            password,
+            ...(callback ? { purpose: 'client_exchange' } : {}),
+          }),
+        },
+        {
+          timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+          timeoutMessage: 'Sign-in timed out. Check your connection and try again.',
+        },
+      ));
       if (res.ok) {
-        let data;
-        try { data = await res.json(); }
-        catch (_) { throw new Error('invalid authentication response'); }
-        const responseToken = typeof data.token === 'string' ? data.token.trim() : '';
-        const responseEmail = typeof data.email === 'string' ? data.email.trim() : '';
-        const exchangeToken = typeof data.exchange_token === 'string' ? data.exchange_token.trim() : '';
-        const onboarding = data.needs_onboarding === true;
-        const tenantID = onboarding ? '' : normalizeTenantID(data.tenant_id);
+        const responseToken = typeof data?.token === 'string' ? data.token.trim() : '';
+        const responseEmail = typeof data?.email === 'string' ? data.email.trim() : '';
+        const exchangeToken = typeof data?.exchange_token === 'string' ? data.exchange_token.trim() : '';
+        const onboarding = data?.needs_onboarding === true;
+        const tenantID = onboarding ? '' : normalizeTenantID(data?.tenant_id);
         // Validate the full response BEFORE persisting anything, so an
         // incomplete response never leaves a partial identity behind.
-        if (!responseToken || !responseEmail || (callback && !exchangeToken) || (!onboarding && !tenantID)) {
+        if (!responseToken || !responseEmail || (!onboarding && callback && !exchangeToken) || (!onboarding && !tenantID)) {
           throw new Error('incomplete authentication response');
         }
         localStorage.setItem('wcf-auth-token', responseToken);
         localStorage.setItem('wcf-auth-email', responseEmail);
         localStorage.setItem('wcf-auth-source', 'builtin');
-        if (callback) {
-          redirectToClient(callback, exchangeToken, responseEmail);
-        } else if (onboarding) {
+        if (onboarding) {
           // A native account with no org yet — send them to onboarding.
+          localStorage.removeItem('wcf-tenant');
           location.replace('/onboarding');
+        } else if (callback) {
+          redirectToClient(callback, exchangeToken, responseEmail);
         } else {
           location.replace(tenantDashboardTarget(tenantID));
         }
         return;
       }
-    } catch (_) {
-      showError('Authentication service is temporarily unavailable. Check your connection and try again.');
+    } catch (error) {
+      showError(isDeadlineError(error)
+        ? error.message
+        : isInvalidResponseError(error)
+          ? 'Authentication service returned an invalid response. Please try again.'
+          : 'Authentication service is temporarily unavailable. Check your connection and try again.');
       setLoading(false);
       return;
     }
@@ -542,32 +832,55 @@ window.handleEmailAuth = async function(e) {
     return;
   }
   try {
-    if (isSignUp) {
-      await createUserWithEmailAndPassword(auth, email, password);
+    if (submittedSignUp) {
+      firebaseSignupInProgress = true;
+      const credential = await withDeadline(
+        createUserWithEmailAndPassword(auth, email, password),
+        FIREBASE_EMAIL_AUTH_TIMEOUT_MS,
+        'Firebase account creation timed out. Check your connection and try again.',
+      );
+      await resolveUnverifiedFirebaseUser(credential?.user, true);
+      return;
     } else {
-      await signInWithEmailAndPassword(auth, email, password);
+      const credential = await withDeadline(
+        signInWithEmailAndPassword(auth, email, password),
+        FIREBASE_EMAIL_AUTH_TIMEOUT_MS,
+        'Firebase sign-in timed out. Check your connection and try again.',
+      );
+      if (credential?.user?.emailVerified === false) {
+        await resolveUnverifiedFirebaseUser(credential.user, false);
+        return;
+      }
     }
     // onAuthStateChanged handles redirect
   } catch (err) {
-    showError(firebaseErrorMessage(err.code));
+    showError(isDeadlineError(err) ? err.message : firebaseErrorMessage(err.code));
     setLoading(false);
+  } finally {
+    firebaseSignupInProgress = false;
   }
 };
 
 window.signInWithGoogle = async function() {
+  if (authInFlight || passwordResetInFlight) return;
   if (!firebaseReady) { showError(firebaseInitError || 'Google sign-in is not configured'); return; }
   hideError();
   setLoading(true);
   try {
-    await signInWithPopup(auth, googleProvider);
+    await withDeadline(
+      signInWithPopup(auth, googleProvider),
+      FIREBASE_POPUP_AUTH_TIMEOUT_MS,
+      'Google sign-in timed out. Close any open sign-in window and try again.',
+    );
     // onAuthStateChanged handles redirect
   } catch (err) {
-    showError(firebaseErrorMessage(err.code));
+    showError(isDeadlineError(err) ? err.message : firebaseErrorMessage(err.code));
     setLoading(false);
   }
 };
 
 window.handleForgotPassword = async function() {
+  if (authInFlight || passwordResetInFlight) return;
   const email = document.getElementById('loginEmail').value.trim();
   const msgEl = document.getElementById('resetMsg');
   if (!email) {
@@ -585,8 +898,17 @@ window.handleForgotPassword = async function() {
     msgEl.textContent = firebaseInitError || 'Password reset is not configured';
     return;
   }
+  setPasswordResetLoading(true);
+  msgEl.style.display = 'block';
+  msgEl.style.background = 'var(--surface-2)';
+  msgEl.style.color = 'var(--text-2)';
+  msgEl.textContent = 'Sending Firebase password reset email...';
   try {
-    await sendPasswordResetEmail(auth, email);
+    await withDeadline(
+      sendPasswordResetEmail(auth, email),
+      PASSWORD_RESET_TIMEOUT_MS,
+      'Firebase password reset timed out. Check your connection and try again.',
+    );
     msgEl.style.display = 'block';
     msgEl.style.background = 'var(--success-bg)';
     msgEl.style.color = 'var(--success-fg)';
@@ -596,24 +918,41 @@ window.handleForgotPassword = async function() {
     msgEl.style.display = 'block';
     msgEl.style.background = 'var(--danger-bg)';
     msgEl.style.color = 'var(--danger-fg)';
-    msgEl.textContent = firebaseErrorMessage(err.code);
+    msgEl.textContent = isDeadlineError(err) ? err.message : firebaseErrorMessage(err.code);
+  } finally {
+    setPasswordResetLoading(false);
   }
 };
 
 window.toggleMode = function() {
+  if (authInFlight || passwordResetInFlight) return;
+  const toggleContainer = document.getElementById('loginToggle');
+  const restoreToggleFocus = toggleContainer.contains(document.activeElement);
   isSignUp = !isSignUp;
   const lang = getLang();
   const t = i18n[lang] || i18n.en;
-  document.getElementById('loginTitle').innerHTML = isSignUp ? (t['login.title_signup'] || 'Create your account') : (t['login.title'] || 'Sign in to your account');
-  document.getElementById('loginSubtitle').innerHTML = isSignUp ? (t['login.subtitle_signup'] || '30-day free trial — no credit card required') : (t['login.subtitle'] || 'Secure your AI workloads with WebCook Gateway');
-  document.getElementById('btnSubmitText').innerHTML = isSignUp ? (t['login.signup'] || 'Create account') : (t['login.signin'] || 'Sign in');
-  document.getElementById('loginToggle').innerHTML = isSignUp
-    ? `<span>${t['login.have_account'] || 'Already have an account?'}</span> <button type="button" class="login-link-button" onclick="toggleMode()">${t['login.signin_link'] || 'Sign in'}</button>`
-    : `<span>${t['login.no_account'] || "Don't have an account?"}</span> <button type="button" class="login-link-button" onclick="toggleMode()">${t['login.signup_link'] || 'Sign up'}</button>`;
-  document.getElementById('loginPassword').setAttribute('autocomplete', isSignUp ? 'new-password' : 'current-password');
-  document.getElementById('forgotLink').style.display = isSignUp ? 'none' : 'block';
-  document.getElementById('resetMsg').style.display = 'none';
+  document.getElementById('loginTitle').textContent = isSignUp ? (t['login.title_signup'] || 'Create your account') : (t['login.title'] || 'Sign in to your account');
+  document.getElementById('loginSubtitle').textContent = isSignUp ? (t['login.subtitle_signup'] || '30-day free trial — no credit card required') : (t['login.subtitle'] || 'Secure your AI workloads with WebCook Gateway');
+  document.getElementById('btnSubmitText').textContent = isSignUp ? (t['login.signup'] || 'Create account') : (t['login.signin'] || 'Sign in');
+  toggleContainer.innerHTML = isSignUp
+    ? `<span>${t['login.have_account'] || 'Already have an account?'}</span> <button type="button" class="login-link-button" onclick="toggleMode()" id="loginToggleLink">${t['login.signin_link'] || 'Sign in'}</button>`
+    : `<span>${t['login.no_account'] || "Don't have an account?"}</span> <button type="button" class="login-link-button" onclick="toggleMode()" id="loginToggleLink">${t['login.signup_link'] || 'Sign up'}</button>`;
+  const passwordInput = document.getElementById('loginPassword');
+  passwordInput.setAttribute('autocomplete', isSignUp ? 'new-password' : 'current-password');
+  passwordInput.setAttribute('minlength', isSignUp && nativeSignup ? '8' : '6');
+  if (isSignUp && nativeSignup) passwordInput.setAttribute('maxlength', '72');
+  else passwordInput.removeAttribute('maxlength');
+  updateForgotPasswordVisibility();
+  hideLoginStatus();
+  if (restoreToggleFocus) document.getElementById('loginToggleLink').focus();
 };
+
+function updateForgotPasswordVisibility() {
+  // Firebase recovery remains available even when native self-signup is also
+  // enabled. The server login attempt still runs first for native accounts.
+  document.getElementById('forgotLink').style.display =
+    !isSignUp && firebaseReady ? 'block' : 'none';
+}
 
 // ─── i18n ────────────────────────────────────────────────────────────
 const i18n = {
@@ -632,9 +971,9 @@ const i18n = {
     'login.signup_link': 'Sign up',
     'login.have_account': 'Already have an account?',
     'login.signin_link': 'Sign in',
-    'login.forgot': 'Forgot password?',
-    'login.forgot_enter_email': 'Enter your email above first.',
-    'login.forgot_sent': 'Password reset email sent! Check your inbox.',
+    'login.forgot': 'Reset Firebase password',
+    'login.forgot_enter_email': 'Enter your Firebase account email above first.',
+    'login.forgot_sent': 'Firebase password reset email sent. Check your inbox.',
     'login.demo_btn': 'View demo',
     'login.demo_hint': 'Explore with sample data — no account required',
     'login.back': '\u2190 Back to home',
@@ -659,9 +998,9 @@ const i18n = {
     'login.signup_link': 'Зарегистрироваться',
     'login.have_account': 'Уже есть аккаунт?',
     'login.signin_link': 'Войти',
-    'login.forgot': 'Забыли пароль?',
-    'login.forgot_enter_email': 'Сначала введите email выше.',
-    'login.forgot_sent': 'Письмо для сброса пароля отправлено! Проверьте почту.',
+    'login.forgot': 'Сбросить пароль Firebase',
+    'login.forgot_enter_email': 'Сначала введите email аккаунта Firebase.',
+    'login.forgot_sent': 'Письмо для сброса пароля Firebase отправлено. Проверьте почту.',
     'login.demo_btn': 'Демо',
     'login.demo_hint': 'Попробуйте с демо-данными — без регистрации',
     'login.back': '\u2190 На главную',
@@ -713,7 +1052,7 @@ if (!logoutRequested && localStorage.getItem('wcf-auth-token')) {
     redirectToClient(callback, token, email);
   } else if (!callback && authSource === 'builtin') {
     const tenantID = normalizeTenantID(localStorage.getItem('wcf-tenant'));
-    location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/app');
+    location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding');
   } else if (!callback) {
     redirectAfterAuth(localStorage.getItem('wcf-auth-email') || '');
   }
@@ -742,9 +1081,15 @@ if (appId) {
       return;
     }
     try {
-      const res = await fetch('/api/org/auth-method?app_id=' + encodeURIComponent(appId));
+      const { response: res, data } = await fetchJSONWithDeadline(
+        '/api/org/auth-method?app_id=' + encodeURIComponent(appId),
+        {},
+        {
+          timeoutMs: AUTH_DISCOVERY_TIMEOUT_MS,
+          timeoutMessage: 'Your organization sign-in method timed out. Check your connection and retry this page.',
+        },
+      );
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
       if (data.method === 'entra') {
         if (!data.entra_client_id || !data.entra_tenant_id) throw new Error('incomplete Microsoft configuration');
         if (!callbackUrl) {
@@ -755,21 +1100,24 @@ if (appId) {
         }
         document.getElementById('msalOrgInfo').textContent = i18n[getLang()]['login.ms_org_info'];
 
-        // Load MSAL.js
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/@azure/msal-browser@4.12.0/lib/msal-browser.min.js';
-        script.onload = () => {
+        try {
+          await loadScriptWithDeadline(
+            'https://cdn.jsdelivr.net/npm/@azure/msal-browser@4.12.0/lib/msal-browser.min.js',
+            MSAL_SCRIPT_TIMEOUT_MS,
+            'Microsoft sign-in took too long to load. Check your connection and retry this page.',
+          );
+          if (!window.msal?.PublicClientApplication) throw new Error('Microsoft sign-in SDK is unavailable');
           window._msalConfig = {
             clientId: data.entra_client_id,
             tenantId: data.entra_tenant_id,
           };
           msalButton.disabled = false;
-        };
-        script.onerror = () => {
-          showError('Microsoft sign-in could not be loaded. Check your connection and retry this page.');
+        } catch (error) {
+          showError(isDeadlineError(error)
+            ? error.message
+            : 'Microsoft sign-in could not be loaded. Check your connection and retry this page.');
           msalButton.disabled = true;
-        };
-        document.head.appendChild(script);
+        }
       } else if (typeof data.method === 'string' && data.method) {
         msalSection.style.display = 'none';
         firebaseSection.style.display = 'block';
@@ -778,13 +1126,32 @@ if (appId) {
       }
     } catch (e) {
       console.warn('Auth method detection failed:', e);
-      showError('Your organization sign-in method is temporarily unavailable. Retry this page in a moment.');
+      showError(isDeadlineError(e)
+        ? e.message
+        : isInvalidResponseError(e)
+          ? 'Your organization sign-in method returned an invalid response. Retry this page in a moment.'
+          : 'Your organization sign-in method is temporarily unavailable. Retry this page in a moment.');
       msalButton.disabled = true;
     }
   })();
 }
 
+function setMsalLoading(on) {
+  msalInFlight = Boolean(on);
+  const button = document.getElementById('btnMsal');
+  if (!button) return;
+  button.disabled = msalInFlight;
+  if (msalInFlight) {
+    button.setAttribute('aria-busy', 'true');
+    button.setAttribute('aria-label', 'Signing in with Microsoft...');
+  } else {
+    button.removeAttribute('aria-busy');
+    button.removeAttribute('aria-label');
+  }
+}
+
 window.signInWithMsal = async function() {
+  if (msalInFlight) return;
   if (!clientCallbackSupported) {
     showError(callbackUrl
       ? i18n[getLang()]['login.ms_invalid_client']
@@ -793,22 +1160,30 @@ window.signInWithMsal = async function() {
   }
   const cfg = window._msalConfig;
   if (!cfg) { showError('Microsoft authentication not ready. Please wait.'); return; }
-
-  const msalApp = new msal.PublicClientApplication({
-    auth: {
-      clientId: cfg.clientId,
-      authority: 'https://login.microsoftonline.com/' + cfg.tenantId,
-      redirectUri: window.location.origin + '/login',
-    },
-    cache: { cacheLocation: 'sessionStorage' },
-  });
-  await msalApp.initialize();
-
+  hideError();
+  setMsalLoading(true);
   try {
-    const loginResp = await msalApp.loginPopup({
-      scopes: ['User.Read', 'openid', 'profile', 'email'],
-      prompt: 'select_account',
+    const msalApp = new window.msal.PublicClientApplication({
+      auth: {
+        clientId: cfg.clientId,
+        authority: 'https://login.microsoftonline.com/' + cfg.tenantId,
+        redirectUri: window.location.origin + '/login',
+      },
+      cache: { cacheLocation: 'sessionStorage' },
     });
+    await withDeadline(
+      msalApp.initialize(),
+      MSAL_INITIALIZE_TIMEOUT_MS,
+      'Microsoft sign-in initialization timed out. Check your connection and try again.',
+    );
+    const loginResp = await withDeadline(
+      msalApp.loginPopup({
+        scopes: ['User.Read', 'openid', 'profile', 'email'],
+        prompt: 'select_account',
+      }),
+      MSAL_LOGIN_TIMEOUT_MS,
+      'Microsoft sign-in timed out. Close any open sign-in window and try again.',
+    );
     const account = loginResp.account;
     const idToken = loginResp.idToken;
     const email = account.username || account.name || '';
@@ -817,8 +1192,10 @@ window.signInWithMsal = async function() {
     // a device-bound WCF token. Raw Entra tokens are not dashboard sessions.
     redirectToClient(callbackUrl, idToken, email);
   } catch (err) {
-    if (err.errorCode === 'user_cancelled' || err.message?.includes('popup_window_error')) return;
-    showError(err.message || 'Microsoft sign-in failed');
+    if (err?.errorCode === 'user_cancelled' || err?.message?.includes('popup_window_error')) return;
+    showError(isDeadlineError(err) ? err.message : (err?.message || 'Microsoft sign-in failed'));
+  } finally {
+    setMsalLoading(false);
   }
 };
 </script>
