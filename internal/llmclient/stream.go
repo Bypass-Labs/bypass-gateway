@@ -24,6 +24,7 @@ type ChatChunk struct {
 	Created int64         `json:"created"`
 	Model   string        `json:"model"`
 	Choices []ChunkChoice `json:"choices"`
+	Usage   *Usage        `json:"usage,omitempty"`
 }
 
 // ChunkChoice is one choice slice in a ChatChunk.

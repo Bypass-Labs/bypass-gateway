@@ -93,6 +93,44 @@ func TestLLMClient_ChatStreamingReassembly(t *testing.T) {
 	}
 }
 
+func TestLLMClient_StreamingUsageChunkAndOptions(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req ChatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		if req.StreamOptions == nil || !req.StreamOptions.IncludeUsage {
+			t.Errorf("stream options=%+v, want include_usage", req.StreamOptions)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"id\":\"x\",\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	defer srv.Close()
+	c := newTestClient(t, srv)
+	defer c.Close()
+	stream, err := c.StreamChatCompletions(context.Background(), &ChatRequest{
+		Model: "gpt", StreamOptions: &StreamOptions{IncludeUsage: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	chunk, err := stream.Recv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chunk.Usage == nil || chunk.Usage.PromptTokens != 3 || chunk.Usage.CompletionTokens != 2 || chunk.Usage.TotalTokens != 5 {
+		t.Fatalf("usage chunk=%+v", chunk)
+	}
+	if len(chunk.Choices) != 0 {
+		t.Fatalf("terminal usage choices=%+v, want empty", chunk.Choices)
+	}
+	if _, err := stream.Recv(); !errors.Is(err, io.EOF) {
+		t.Fatalf("terminal recv error=%v, want EOF", err)
+	}
+}
+
 func TestLLMClient_ToolCallDeltaBuffering(t *testing.T) {
 	buf := NewToolCallBuffer()
 	chunks := []ChunkChoice{

@@ -23,6 +23,12 @@ import (
 // before any bytes are released to the client or any scope token is staged.
 func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipelineState, upstream *llmclient.Client, req *llmclient.ChatRequest) {
 	ctx := r.Context()
+	streamOptions := llmclient.StreamOptions{IncludeUsage: true}
+	if req.StreamOptions != nil {
+		streamOptions = *req.StreamOptions
+		streamOptions.IncludeUsage = true
+	}
+	req.StreamOptions = &streamOptions
 	stream, err := upstream.StreamChatCompletions(ctx, req)
 	if err != nil {
 		perr := errUpstream(err)
@@ -46,6 +52,8 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 	toolBuf := llmclient.NewToolCallBuffer()
 	quarantine := newStreamQuarantine(s.cfg.Limits.MaxStreamBytes)
 	var bytesReceived int64
+	var reportedUsage llmclient.Usage
+	var reportedTokens int64
 
 	emitErr := func(perr *proxyError) {
 		st.markAuditProxyError(perr)
@@ -81,6 +89,10 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 		chunk, recvErr := recvWithCtx(recvCtx, stream)
 		cancel()
 		if errors.Is(recvErr, io.EOF) {
+			if perr := s.reconcileNonStreamingBudget(streamCtx, st, reportedUsage); perr != nil {
+				emitErr(perr)
+				return
+			}
 			if perr := quarantine.captureRemainingToolCalls(toolBuf); perr != nil {
 				emitErr(perr)
 				return
@@ -133,6 +145,22 @@ func (s *Server) serveStreaming(w http.ResponseWriter, r *http.Request, st *pipe
 			return
 		}
 		idleDeadline = time.Now().Add(s.cfg.Limits.StreamIdleTimeout)
+		if chunk.Usage != nil {
+			actual, reported, usageErr := reportedTokenUsage(*chunk.Usage)
+			if usageErr != nil {
+				emitErr(errUpstream(usageErr))
+				return
+			}
+			if reported && actual >= reportedTokens {
+				reportedTokens = actual
+				reportedUsage = *chunk.Usage
+			}
+			// OpenAI terminal usage chunks carry an empty choices array. Normalize
+			// providers that omit it so forwarding remains schema-compatible.
+			if chunk.Choices == nil {
+				chunk.Choices = []llmclient.ChunkChoice{}
+			}
+		}
 		chunkJSON, err := json.Marshal(chunk)
 		if err != nil {
 			emitErr(errUpstream(err))
@@ -319,6 +347,10 @@ func (s *Server) inspectStreamContent(ctx context.Context, st *pipelineState, q 
 // materializeStream authorizes quarantined tool calls and renders their
 // coalesced SSE frames only after assistant content has passed inspection.
 func (s *Server) materializeStream(ctx context.Context, st *pipelineState, q *streamQuarantine) ([][]byte, *proxyError) {
+	if st == nil || st.policyEngine == nil {
+		return nil, errInternal(errors.New("request policy snapshot unavailable"))
+	}
+	pe := st.policyEngine
 	frames := make([][]byte, 0, len(q.items))
 	var bytesOut int64
 	appendFrame := func(frame []byte) *proxyError {
@@ -345,7 +377,7 @@ func (s *Server) materializeStream(ctx context.Context, st *pipelineState, q *st
 			if err != nil {
 				return nil, errUpstream(err)
 			}
-			authDec, err := s.cfg.Policy.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
+			authDec, err := pe.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
 				Identity:  st.identity,
 				RoleNames: st.decision.Roles,
 				Tool:      tc.Function.Name,

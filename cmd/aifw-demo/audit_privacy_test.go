@@ -26,6 +26,34 @@ func TestDemoAuditPseudonymSeparatesTenantsAndFields(t *testing.T) {
 	}
 }
 
+func TestDeriveDemoBudgetHMACKeyIsStableAndDomainSeparated(t *testing.T) {
+	master := bytes.Repeat([]byte{0x51}, 32)
+	first, err := deriveDemoBudgetHMACKey(master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := deriveDemoBudgetHMACKey(append([]byte(nil), master...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatal("the same persistent master key produced a different budget key")
+	}
+	if len(first) != 32 || bytes.Equal(first, master) {
+		t.Fatal("budget key was not domain-separated from the master key")
+	}
+	other, err := deriveDemoBudgetHMACKey(bytes.Repeat([]byte{0x52}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(first, other) {
+		t.Fatal("different master keys produced the same budget key")
+	}
+	if _, err := deriveDemoBudgetHMACKey([]byte("short")); err == nil {
+		t.Fatal("invalid master key length was accepted")
+	}
+}
+
 func TestLoadDemoAuditHMACKeyRequiresStableDurableConfiguration(t *testing.T) {
 	t.Setenv(demoAuditHMACKeyEnv, "")
 	t.Setenv(demoAuditHMACKeyFileEnv, "")

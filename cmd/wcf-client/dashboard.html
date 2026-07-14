@@ -81,6 +81,12 @@
   .btn-danger { background: var(--danger-bg); color: var(--danger-fg); }
   .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
 
+  /* Routing status */
+  .tls-status-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+  .tls-status-icon { width: 18px; height: 18px; flex-shrink: 0; color: var(--text-3); }
+  .tls-status-copy { min-width: 0; }
+  .tls-status-actions { display: flex; align-items: center; gap: 10px; }
+
   /* Inputs */
   .field { margin-bottom: 10px; }
   .field label { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: 4px; }
@@ -122,6 +128,7 @@
   .badge { display: inline-block; font-size: 10px; font-weight: 500; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
   .badge-proxied { background: var(--info-bg); color: var(--info-fg); }
   .badge-direct { background: var(--surface-2); color: var(--text-3); }
+  .badge-pending { background: var(--warning-bg); color: var(--warning-fg); }
   .badge-blocked { background: var(--danger-bg); color: var(--danger-fg); }
   .badge-error { background: var(--warning-bg); color: var(--warning-fg); }
   .badge-allow { background: var(--success-bg); color: var(--success-fg); }
@@ -188,6 +195,13 @@
   .session-header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--surface-2); cursor: pointer; font-size: 11px; color: var(--text-2); }
   .session-header:hover { background: var(--surface-3); }
   .session-arrow { font-size: 10px; transition: transform 0.15s; }
+
+  @media (max-width: 520px) {
+    .wrap { padding: 20px; }
+    .tls-status-row { grid-template-columns: 18px minmax(0, 1fr); align-items: start; }
+    .tls-status-actions { grid-column: 2; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+    #proxyEnvStatus { display: block; margin: 8px 0 0 !important; }
+  }
   .session-group.collapsed .session-body { display: none; }
   .session-group.collapsed .session-arrow { transform: rotate(-90deg); }
   .session-body { padding: 0 6px; }
@@ -317,8 +331,8 @@
     <div style="display:flex;align-items:flex-start;gap:10px;">
       <svg style="width:20px;height:20px;flex-shrink:0;margin-top:1px;color:var(--warning-fg);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
       <div>
-        <div style="font-size:13px;font-weight:500;color:var(--warning-fg);margin-bottom:4px;">No AI traffic detected</div>
-        <div style="font-size:12px;color:var(--warning-fg);opacity:0.85;margin-bottom:8px;">
+        <div id="noTrafficTitle" style="font-size:13px;font-weight:500;color:var(--warning-fg);margin-bottom:4px;">No AI traffic detected</div>
+        <div id="noTrafficDescription" style="font-size:12px;color:var(--warning-fg);opacity:0.85;margin-bottom:8px;">
           Applications need to be configured to route traffic through the proxy. Click below to set it up automatically, or see the Setup Guide.
         </div>
         <button class="btn btn-sm" id="enableProxyBtn" style="background:var(--warning-fg);color:var(--warning-bg);" onclick="doEnableProxy()">Enable system proxy</button>
@@ -333,6 +347,20 @@
     <div class="stat"><div class="stat-n" id="sProvCount">0</div><div class="stat-l">Providers</div></div>
     <div class="stat"><div class="stat-n" id="sFlagged">0</div><div class="stat-l">Flagged</div></div>
     <div class="stat"><div class="stat-n" id="sUptime">0s</div><div class="stat-l">Uptime</div></div>
+  </div>
+
+  <div id="policySyncBand" class="hidden" role="status" aria-live="polite" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:-6px 0 14px;padding:8px 10px;border-left:3px solid var(--success);background:var(--surface-2);font-size:11px;color:var(--text-2);">
+    <strong style="color:var(--text);">Organization policy active</strong>
+    <span id="policyVersion"></span>
+    <span id="bundleVersion"></span>
+    <span id="policySyncedAt"></span>
+  </div>
+
+  <div id="roleQuotaBand" class="hidden" role="status" aria-live="polite" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:-6px 0 14px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--surface-2);font-size:11px;color:var(--text-2);">
+    <strong id="roleQuotaRole" style="color:var(--text);"></strong>
+    <span id="roleQuotaRPM"></span>
+    <span id="roleQuotaTokens"></span>
+    <span id="roleQuotaError" style="color:var(--danger-fg);"></span>
   </div>
 
   <!-- Providers -->
@@ -358,9 +386,9 @@
     <!-- Search + Filters -->
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
       <select id="filterTraffic" aria-label="Traffic type" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+        <option value="">All Traffic</option>
         <option value="conversations">Conversations</option>
         <option value="ai">AI Traffic</option>
-        <option value="">All Traffic</option>
       </select>
       <input type="search" id="reqSearch" aria-label="Search recent requests" placeholder="Search host, path, body, headers..." oninput="applyFilters()" style="flex:1;min-width:160px;height:30px;font-size:12px;padding:0 8px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);">
       <select id="filterProvider" aria-label="Provider" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
@@ -376,7 +404,7 @@
       </select>
       <select id="filterAction" aria-label="Request action" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
         <option value="">All actions</option>
-        <option>proxied</option><option>direct</option><option>blocked</option>
+	        <option>pending</option><option>proxied</option><option>direct</option><option>blocked</option><option>error</option>
       </select>
       <select id="sortBy" aria-label="Sort recent requests" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
         <option value="time">Sort: newest</option>
@@ -429,14 +457,16 @@ node app.mjs</pre>
 
   <!-- TLS Inspection Status -->
   <div class="card section hidden" id="tlsCard" style="padding:12px 16px;">
-    <div style="display:flex;align-items:center;gap:10px;">
-      <svg style="width:18px;height:18px;flex-shrink:0;color:var(--text-3);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-      <div style="flex:1;">
+    <div class="tls-status-row">
+      <svg class="tls-status-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+      <div class="tls-status-copy">
         <div style="font-size:13px;font-weight:500;" id="tlsTitle">TLS Inspection</div>
         <div style="font-size:11px;color:var(--text-3);" id="tlsDesc" role="status" aria-live="polite">Enables deep inspection of AI API request content.</div>
       </div>
-      <button class="btn btn-sm" id="tlsActionBtn" onclick="doToggleInspection()">Enable</button>
-      <span class="badge" id="tlsBadge" style="font-size:11px;">Off</span>
+      <div class="tls-status-actions">
+        <button class="btn btn-sm" id="tlsActionBtn" onclick="doToggleInspection()">Enable</button>
+        <span class="badge" id="tlsBadge" style="font-size:11px;">Off</span>
+      </div>
     </div>
   </div>
 
@@ -506,18 +536,27 @@ const PROVIDER_COLORS = {
 };
 
 // ─── API helpers ───
-async function api(path) {
-  const resp = await fetch(path);
+async function api(path, opts) {
+  const resp = await fetch(path, opts);
+  if (!resp.ok) {
+    var message = 'Request failed (' + resp.status + ')';
+    var errorBody = null;
+    try {
+      errorBody = await resp.json();
+      if (errorBody && errorBody.error) message = errorBody.error;
+    } catch(e) { /* retain the bounded status message */ }
+    var requestError = new Error(message);
+    requestError.status = resp.status;
+    requestError.code = errorBody && errorBody.code ? errorBody.code : '';
+    requestError.data = errorBody;
+    throw requestError;
+  }
+  if (resp.status === 204) return null;
   return resp.json();
 }
 async function postJSON(path, body) {
   return api(path, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
 }
-// Override api to support opts
-api = async function(path, opts) {
-  const resp = await fetch(path, opts);
-  return resp.json();
-};
 
 // ─── View management ───
 function showOnly(id) {
@@ -618,6 +657,26 @@ function renderDashboard(s) {
   // Stats
   document.getElementById('sFlagged').textContent = s.stats.blocked;
   document.getElementById('sUptime').textContent = formatUptime(s.uptime_seconds);
+  var policyBand = document.getElementById('policySyncBand');
+  var showPolicyBand = s.mode === 'org' && s.policy_sync_ready && !!s.policy_version && !!s.bundle_version;
+  policyBand.classList.toggle('hidden', !showPolicyBand);
+  if (showPolicyBand) {
+    document.getElementById('policyVersion').textContent = 'Policy version: ' + s.policy_version;
+    document.getElementById('bundleVersion').textContent = 'Bundle version: ' + s.bundle_version;
+    document.getElementById('policySyncedAt').textContent = s.policy_synced_at ? 'Synced ' + relativeTime(s.policy_synced_at) : '';
+  }
+  var quotaBand = document.getElementById('roleQuotaBand');
+  if (s.role_quota) {
+    quotaBand.classList.remove('hidden');
+    document.getElementById('roleQuotaRole').textContent = 'Role: ' + (s.role_quota.role || 'effective policy');
+    document.getElementById('roleQuotaRPM').textContent = s.role_quota.requests_per_minute > 0 ?
+      s.role_quota.requests_per_minute.toLocaleString() + ' request' + (s.role_quota.requests_per_minute === 1 ? '' : 's') + '/min' : 'No request-rate limit';
+    document.getElementById('roleQuotaTokens').textContent = s.role_quota.tokens_per_day > 0 ?
+      s.role_quota.tokens_used.toLocaleString() + ' used · ' + s.role_quota.tokens_remaining.toLocaleString() + ' of ' + s.role_quota.tokens_per_day.toLocaleString() + ' tokens available today' : 'No daily token limit';
+    document.getElementById('roleQuotaError').textContent = s.role_quota.accounting_ready ? '' : (s.role_quota.error || 'Quota accounting unavailable');
+  } else {
+    quotaBand.classList.add('hidden');
+  }
 
   // Update per-process manual setup snippets from the actual local paths.
   var addr = s.proxy_addr || 'localhost:8400';
@@ -645,10 +704,17 @@ function renderDashboard(s) {
 
   // No-traffic warning: show when proxy is up > 2min but no AI requests.
   // Direct (TLS-inspected, forwarded) traffic counts too — the common
-  // self-serve case increments stats.direct, not proxied/blocked.
-  var totalAI = s.stats.proxied + s.stats.blocked + s.stats.direct;
-  var noTraffic = totalAI === 0 && s.uptime_seconds > 120 && !s.system_proxy_set;
+  // self-serve case increments stats.direct, not proxied/blocked. A TLS or
+  // transport error also proves the destination reached this client.
+  var totalAI = s.stats.proxied + s.stats.blocked + s.stats.direct + s.stats.errors;
+  document.getElementById('sAIReqs').textContent = totalAI;
+  var noTraffic = totalAI === 0 && s.uptime_seconds > 120;
   document.getElementById('noTrafficBanner').classList.toggle('hidden', !noTraffic);
+  document.getElementById('noTrafficTitle').textContent = s.system_proxy_set ?
+    'No traffic is reaching this client' : 'No AI traffic detected';
+  document.getElementById('noTrafficDescription').textContent = s.system_proxy_set ?
+    'System routing is configured, but no AI requests have reached the local proxy. Restart affected applications and verify that they use system proxy settings.' :
+    'Applications are not routed through the local proxy yet. Enable system routing or use the Setup Guide.';
 
   // Update proxy env button state
   var routingEnable = document.getElementById('enableProxyBtn');
@@ -748,28 +814,28 @@ async function fetchProviders() {
   try {
     var providers = await api('/api/stats/providers');
     renderProviders(providers);
-  } catch(e) { /* ignore */ }
+  } catch(e) {
+    var grid = document.getElementById('providerGrid');
+    document.getElementById('sProvCount').textContent = '\u2014';
+    grid.innerHTML = '<div class="req-empty" role="alert">Provider activity is unavailable. <button class="btn" type="button" onclick="fetchProviders()">Retry</button></div>';
+  }
 }
 
 function renderProviders(providers) {
   var grid = document.getElementById('providerGrid');
   var countEl = document.getElementById('sProvCount');
-  var aiReqsEl = document.getElementById('sAIReqs');
 
   if (!providers || providers.length === 0) {
     grid.innerHTML = '<div class="req-empty">No AI traffic detected yet</div>';
     countEl.textContent = '0';
-    aiReqsEl.textContent = '0';
     return;
   }
 
   countEl.textContent = providers.length;
-  var totalReqs = 0;
   var html = '';
 
   for (var i = 0; i < providers.length; i++) {
     var p = providers[i];
-    totalReqs += p.requests;
     var color = PROVIDER_COLORS[p.name] || '#888';
     var letter = p.name.charAt(0);
     var dotCls = statusDotClass(p.last_seen);
@@ -784,7 +850,6 @@ function renderProviders(providers) {
     '</div>';
   }
 
-  aiReqsEl.textContent = totalReqs;
   grid.innerHTML = html;
 }
 
@@ -793,7 +858,9 @@ async function fetchTimeline() {
   try {
     var buckets = await api('/api/stats/timeline');
     renderTimeline(buckets);
-  } catch(e) { /* ignore */ }
+  } catch(e) {
+    document.getElementById('timelineChart').innerHTML = '<div class="req-empty" role="alert">Activity timeline is unavailable. <button class="btn" type="button" onclick="fetchTimeline()">Retry</button></div>';
+  }
 }
 
 function renderTimeline(buckets) {
@@ -817,13 +884,25 @@ function renderTimeline(buckets) {
 
 // ─── Requests ───
 var allRequests = [];
+var requestsLoadError = '';
 
 async function fetchRequests() {
   try {
-    allRequests = await api('/api/requests');
+    var entries = await api('/api/requests');
+    if (!Array.isArray(entries)) throw new Error('Invalid recent-request response');
+    allRequests = entries;
+    requestsLoadError = '';
     populateProviderFilter(allRequests);
     applyFilters(false); // preserve current page on refresh
-  } catch(e) { /* ignore */ }
+  } catch(e) {
+    requestsLoadError = e && e.message ? e.message : 'Unable to load recent requests';
+    var countEl = document.getElementById('reqFilterCount');
+    if (allRequests.length > 0) {
+      countEl.textContent = 'Refresh failed; showing ' + allRequests.length + ' cached requests';
+    } else {
+      renderRequests([]);
+    }
+  }
 }
 
 function populateProviderFilter(entries) {
@@ -877,11 +956,7 @@ function applyFilters(resetPage) {
   });
 
   var countEl = document.getElementById('reqFilterCount');
-  if (search || provider || method || statusPfx || action || traffic === 'ai') {
-    countEl.textContent = filtered.length + ' of ' + allRequests.length + ' requests';
-  } else {
-    countEl.textContent = '';
-  }
+  countEl.textContent = filtered.length + ' of ' + allRequests.length + ' requests';
 
   renderRequests(filtered);
 }
@@ -907,7 +982,14 @@ function buildSessions(entries) {
 function renderRequests(entries) {
   var container = document.getElementById('reqLogContainer');
   if (!entries || entries.length === 0) {
-    container.innerHTML = '<div class="req-empty">No matching requests.</div>';
+    if (requestsLoadError && allRequests.length === 0) {
+      container.innerHTML = '<div class="req-empty" role="alert">Could not load recent requests. ' +
+        '<button type="button" class="btn btn-sm" onclick="fetchRequests()">Retry</button></div>';
+    } else if (allRequests.length === 0) {
+      container.innerHTML = '<div class="req-empty">No requests have reached this client yet.</div>';
+    } else {
+      container.innerHTML = '<div class="req-empty">No requests match the current filters.</div>';
+    }
     return;
   }
 
@@ -1044,7 +1126,11 @@ function requestRow(e) {
   if (e.tls_version) overview.push('<b>TLS:</b> ' + esc(e.tls_version) + (e.tls_cipher ? ' / ' + esc(e.tls_cipher) : ''));
   if (e.req_header_size || e.req_body_size) overview.push('<b>Request size:</b> ' + formatBytes(e.req_header_size) + ' headers + ' + formatBytes(e.req_body_size) + ' body');
   if (e.resp_header_size || e.resp_body_size) overview.push('<b>Response size:</b> ' + formatBytes(e.resp_header_size) + ' headers + ' + formatBytes(e.resp_body_size) + ' body' + (e.bytes_in !== e.resp_body_size ? ' (' + formatBytes(e.bytes_in) + ' compressed)' : ''));
+  if (e.detection) overview.push('<b>Policy result:</b> ' + esc(e.detection));
   if (e.matched_rules && e.matched_rules.length) overview.push('<b>Rules:</b> ' + e.matched_rules.map(esc).join(', '));
+  if (e.quota_role) overview.push('<b>Role budget:</b> ' + esc(e.quota_role));
+  if (e.quota_tokens_charged) overview.push('<b>Budget tokens:</b> ' + e.quota_tokens_charged.toLocaleString() + (e.quota_tokens_estimated ? ' estimated' : ' provider reported'));
+  if (e.quota_reason) overview.push('<b>Budget decision:</b> ' + esc(e.quota_reason));
   if (e.request_id) overview.push('<b>Request ID:</b> ' + esc(e.request_id));
 
   var uid = 'rd' + Math.random().toString(36).substr(2,6);
@@ -1218,7 +1304,7 @@ async function doSelfServeLogin() {
       msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Login failed') + '</div>';
     }
   } catch(e) {
-    msg.innerHTML = '<div class="msg err">Network error</div>';
+    msg.innerHTML = '<div class="msg err">' + esc(e.message || 'Unable to start sign-in') + '</div>';
   }
   btn.disabled = false;
   btn.removeAttribute('aria-busy');
@@ -1253,7 +1339,9 @@ async function doEnroll() {
       btn.textContent = 'Retry connection';
     }
   } catch(e) {
-    showEnrollmentError(msg, fields, [tenantField], 'Network error');
+    var invalid = e.code === 'invalid_url' ? [tenantField] :
+      (e.code === 'invalid_app_id' || e.code === 'unknown_app_id' || e.code === 'expired_invitation') ? [appField] : fields;
+    showEnrollmentError(msg, fields, invalid, e.message || 'Unable to connect');
     btn.textContent = 'Retry connection';
   }
   btn.disabled = false;
@@ -1277,7 +1365,7 @@ async function doOrgLogin() {
       msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Login failed') + '</div>';
     }
   } catch(e) {
-    msg.innerHTML = '<div class="msg err">Network error</div>';
+    msg.innerHTML = '<div class="msg err">' + esc(e.message || 'Unable to start sign-in') + '</div>';
   }
   btn.disabled = false;
   btn.removeAttribute('aria-busy');
@@ -1321,9 +1409,10 @@ async function doEnableProxy() {
       btn.removeAttribute('aria-busy');
     }
   } catch(e) {
-    status.textContent = 'Network error';
-    btn.textContent = 'Enable system proxy';
-    btn.disabled = false;
+    var syncBlocked = e.code === 'policy_sync_required';
+    status.textContent = syncBlocked ? policySyncRequiredMessage(e.data || {}) : (e.message || 'Unable to configure routing');
+    btn.textContent = syncBlocked ? 'Waiting for policy' : 'Enable system proxy';
+    btn.disabled = syncBlocked;
     btn.removeAttribute('aria-busy');
   }
   btn.removeAttribute('aria-busy');
@@ -1359,9 +1448,10 @@ async function doToggleInspection() {
     }
     if (!syncBlocked) await fetchStatus();
   } catch(e) {
-    document.getElementById('tlsDesc').textContent = e.message || 'Unable to update inspection settings.';
-    btn.disabled = false;
-    btn.textContent = disabling ? 'Disable' : 'Enable routing';
+    var syncBlocked = e.code === 'policy_sync_required';
+    document.getElementById('tlsDesc').textContent = syncBlocked ? policySyncRequiredMessage(e.data || {}) : (e.message || 'Unable to update inspection settings.');
+    btn.disabled = syncBlocked;
+    btn.textContent = syncBlocked ? 'Waiting for policy' : (disabling ? 'Disable' : 'Enable routing');
   }
   btn.removeAttribute('aria-busy');
 }

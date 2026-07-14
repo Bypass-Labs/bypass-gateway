@@ -257,6 +257,7 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// Construct and validate all state before reserving the create-only org row.
+	var preparedRoleState *compiledRoleState
 	rec := &OrgRecord{
 		TenantID:        slug,
 		AppID:           generateAppID(),
@@ -277,7 +278,8 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to prepare tenant policy"})
 			return
 		}
-		rec.PolicyRoles = prepared
+		rec.PolicyRoles = prepared.roles
+		preparedRoleState = prepared
 	}
 	t := buildTenantFromOrgRecord(rec)
 	if err := t.Validate(); err != nil {
@@ -312,7 +314,7 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 	// Publish the same validated snapshot for immediate client policy sync.
 	if s.rt.roleMgr != nil {
 		s.rt.roleMgr.mu.Lock()
-		s.rt.roleMgr.setRolesForTenant(slug, rec.PolicyRoles)
+		s.rt.roleMgr.publishTenantRoleStateLocked(slug, preparedRoleState)
 		s.rt.roleMgr.mu.Unlock()
 	}
 

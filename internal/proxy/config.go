@@ -48,26 +48,44 @@ type RateLimitConfig struct {
 	PerUserRPS       int64
 	PerUserPerMinute int64
 	HMACSalt         []byte
+	// BudgetHMACSalt is a stable, domain-separated key for durable role-budget
+	// identities. When omitted it falls back to HMACSalt for compatibility.
+	BudgetHMACSalt []byte
+}
+
+// BudgetStore is the counter subset required for role request and token
+// budgets. Production deployments can provide a durable implementation while
+// the rest of the proxy continues to use the general shared-state store.
+type BudgetStore interface {
+	IncrBy(ctx context.Context, key string, n int64) (int64, error)
+	GetCounter(ctx context.Context, key string) (int64, error)
+	Expire(ctx context.Context, key string, ttl time.Duration) error
+	SlidingWindowIncr(ctx context.Context, key string, window time.Duration) (int64, error)
 }
 
 // ServerConfig wires every dependency the Server needs.
 type ServerConfig struct {
-	ListenAddr    string
-	Catalog       *catalog.Catalog
-	Tenants       tenant.Store
-	Resolver      identity.Resolver
-	Policy        *policy.Engine
-	Detector      *detection.Detector
-	Sanitizer     *detection.Sanitizer
-	Upstreams     map[string]*llmclient.Client
-	Issuers       map[string]*scopetoken.Issuer
-	Keyrings      map[string]*scopetoken.Keyring
-	Store         sharedstore.Store
-	Limits        Limits
-	RateLimit     RateLimitConfig
-	ShutdownGrace time.Duration
-	Logger        *slog.Logger
-	NowFn         func() time.Time
+	ListenAddr string
+	Catalog    *catalog.Catalog
+	Tenants    tenant.Store
+	Resolver   identity.Resolver
+	Policy     *policy.Engine
+	// PolicyProvider returns the current immutable policy snapshot for a tenant.
+	// When configured it takes precedence over Policy; a nil result fails the
+	// request closed instead of falling back to another tenant's policy.
+	PolicyProvider func(tenantID string) *policy.Engine
+	Detector       *detection.Detector
+	Sanitizer      *detection.Sanitizer
+	Upstreams      map[string]*llmclient.Client
+	Issuers        map[string]*scopetoken.Issuer
+	Keyrings       map[string]*scopetoken.Keyring
+	Store          sharedstore.Store
+	BudgetStore    BudgetStore
+	Limits         Limits
+	RateLimit      RateLimitConfig
+	ShutdownGrace  time.Duration
+	Logger         *slog.Logger
+	NowFn          func() time.Time
 	// AuditWriter, when non-nil, receives audit records after each
 	// request completes. Nil when no database is configured.
 	AuditWriter *audit.Writer
@@ -93,8 +111,8 @@ func (c *ServerConfig) defaultsAndValidate() error {
 	if c.Resolver == nil {
 		return fmt.Errorf("proxy: Resolver required")
 	}
-	if c.Policy == nil {
-		return fmt.Errorf("proxy: Policy required")
+	if c.Policy == nil && c.PolicyProvider == nil {
+		return fmt.Errorf("proxy: Policy or PolicyProvider required")
 	}
 	if c.Detector == nil {
 		return fmt.Errorf("proxy: Detector required")
@@ -107,6 +125,9 @@ func (c *ServerConfig) defaultsAndValidate() error {
 	}
 	if c.Store == nil {
 		return fmt.Errorf("proxy: Store required")
+	}
+	if c.BudgetStore == nil {
+		c.BudgetStore = c.Store
 	}
 	if c.Upstreams == nil {
 		c.Upstreams = map[string]*llmclient.Client{}
@@ -155,6 +176,9 @@ func (c *ServerConfig) defaultsAndValidate() error {
 	}
 	if len(c.RateLimit.HMACSalt) == 0 {
 		return fmt.Errorf("proxy: RateLimit.HMACSalt required")
+	}
+	if len(c.RateLimit.BudgetHMACSalt) == 0 {
+		c.RateLimit.BudgetHMACSalt = append([]byte(nil), c.RateLimit.HMACSalt...)
 	}
 	if c.Logger == nil {
 		c.Logger = slog.Default()

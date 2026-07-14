@@ -58,6 +58,7 @@
   .btn:hover { background: var(--bg-subtle); }
   .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
   .btn.primary:hover { opacity: 0.9; background: var(--accent); }
+  .btn[aria-disabled="true"] { cursor: not-allowed; opacity: 0.62; }
   .btn-sm { padding: 7px 14px; font-size: 13px; height: 36px; }
   .nav-toggle { display: none; background: none; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; cursor: pointer; color: var(--ink); line-height: 0; }
   .nav-toggle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
@@ -240,7 +241,7 @@
           </div>
           <h3 data-i18n="dl.win.title">Windows</h3>
           <p data-i18n="dl.win.desc">Per-machine evaluation MSI. Installs the client and Start menu shortcut; it does not install a Windows service.</p>
-		  <a class="btn primary" href="/downloads/wcf-client.msi" target="_blank" rel="noopener" data-join-after-download data-i18n="dl.win.btn">Download for Windows</a>
+		  <a class="btn primary" href="/downloads/wcf-client.msi" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-windows-amd64.msi" data-join-after-download data-i18n="dl.win.btn">Download for Windows</a>
           <p class="dl-reqs" data-i18n="dl.win.reqs">Target: Windows 10/11 &middot; x64 &middot; MSI installer</p>
           <div class="release-meta" data-release-artifact="wcf-client-windows-amd64.msi">
             <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
@@ -257,7 +258,7 @@
           </div>
           <h3 data-i18n="dl.mac.title">macOS</h3>
           <p data-i18n="dl.mac.desc">Universal evaluation binary (Intel + Apple Silicon). It can be registered as a per-user LaunchAgent.</p>
-		  <a class="btn primary" href="/downloads/wcf-client-macos" target="_blank" rel="noopener" data-join-after-download data-i18n="dl.mac.btn">Download for macOS</a>
+		  <a class="btn primary" href="/downloads/wcf-client-macos" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-macos-universal" data-join-after-download data-i18n="dl.mac.btn">Download for macOS</a>
           <p class="dl-reqs" data-i18n="dl.mac.reqs">Target: macOS 12+ &middot; Universal (x64 / ARM64)</p>
           <div class="release-meta" data-release-artifact="wcf-client-macos-universal">
             <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
@@ -274,7 +275,7 @@
           </div>
           <h3 data-i18n="dl.ext.title">Browser Sensor</h3>
           <p data-i18n="dl.ext.desc">Chrome/Edge evaluation extension for shadow AI discovery and in-page DLP. Load the packaged ZIP in a test profile.</p>
-		  <a class="btn primary" href="/downloads/wcf-sensor-chrome.zip" target="_blank" rel="noopener" data-join-after-download data-i18n="dl.ext.btn">Download for Chrome / Edge</a>
+		  <a class="btn primary" href="/downloads/wcf-sensor-chrome.zip" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-sensor-chrome.zip" data-join-after-download data-i18n="dl.ext.btn">Download for Chrome / Edge</a>
           <p class="dl-reqs" data-i18n="dl.ext.reqs">Target: Chrome 116+ &middot; Edge 116+ &middot; Chromium-based</p>
           <div class="release-meta" data-release-artifact="wcf-sensor-chrome.zip">
             <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.bundle">Release</span><span class="release-meta-value" data-release-version>Checking...</span></div>
@@ -287,7 +288,7 @@
         </div>
       </div>
       <div class="release-status" id="downloadInitiationStatus" role="status" aria-live="polite" tabindex="-1" hidden></div>
-      <p class="dl-reqs" style="margin-top:16px"><a href="/downloads/checksums.txt" target="_blank" rel="noopener" data-i18n="dl.checksums">Open the complete published checksum file</a></p>
+      <p class="dl-reqs" style="margin-top:16px"><a href="/downloads/checksums.txt" target="_blank" rel="noopener" data-download-checksums data-i18n="dl.checksums">Open the complete published checksum file</a></p>
     </div>
   </section>
 
@@ -717,6 +718,7 @@ var releaseMessages = {
       passed: 'Native validation: recorded as passed by release CI.',
       install_smoke_passed: 'Native validation: signed MSI install/uninstall, installed-file signature, and version smoke passed. Enrollment, PAC routing, and policy behavior were not covered.',
       enrollment_smoke_passed: 'Native validation: signed MSI install/uninstall, installed-file signature and version, plus controlled-gateway enrollment passed for fresh, repeat, retry, expired invitation, unknown App ID, and tenant mismatch paths. PAC routing and live policy behavior were not covered.',
+      upgrade_smoke_passed: 'Native validation: the signed MSI passed fresh install/uninstall, installed-file signature and version checks, controlled-gateway enrollment, signed policy sync, and a v1.0.9 in-place upgrade that preserved enrollment, policy cache, and local CA state. Windows system routing, current-user CA trust, inspected HTTPS, and a Claude policy block were exercised and cleaned up.',
       not_run: 'Native validation: not run for this release.',
       not_applicable: 'Native validation: not applicable to this artifact.',
       not_recorded: 'Native validation: no result is published for this release.'
@@ -745,6 +747,7 @@ var releaseMessages = {
       passed: 'Нативная проверка: CI релиза зафиксировал успешный результат.',
       install_smoke_passed: 'Нативная проверка: успешно пройдены установка и удаление подписанного MSI, проверка подписи установленного файла и версии. Регистрация, PAC-маршрутизация и поведение политик не проверялись.',
       enrollment_smoke_passed: 'Нативная проверка: успешно пройдены установка и удаление подписанного MSI, проверка подписи и версии, а также регистрация через контролируемый шлюз для новой и повторной установки, повтора после сбоя, истёкшего приглашения, неизвестного App ID и несовпадения тенанта. PAC-маршрутизация и реальное поведение политик не проверялись.',
+      upgrade_smoke_passed: 'Нативная проверка: подписанный MSI прошёл чистую установку и удаление, проверку подписи и версии установленного файла, регистрацию через контролируемый шлюз, синхронизацию подписанной политики и обновление на месте с v1.0.9 с сохранением регистрации, кэша политики и состояния локального CA. Системная маршрутизация Windows, доверие к CA текущего пользователя, проверка HTTPS и блокировка Claude политикой были протестированы с последующей очисткой.',
       not_run: 'Нативная проверка: для этого релиза не выполнялась.',
       not_applicable: 'Нативная проверка: неприменима к этому артефакту.',
       not_recorded: 'Нативная проверка: для этого релиза результат не опубликован.'
@@ -754,13 +757,36 @@ var releaseMessages = {
 
 var releaseMetadataRequest = 0;
 
+var releaseDownloadRoutes = Object.freeze({
+  'wcf-client-windows-amd64.msi': '/downloads/wcf-client.msi',
+  'wcf-client-macos-universal': '/downloads/wcf-client-macos',
+  'wcf-sensor-chrome.zip': '/downloads/wcf-sensor-chrome.zip'
+});
+
+function validBoundDownloadURL(value, route, version) {
+  if (typeof value !== 'string') return false;
+  try {
+    var parsed = new URL(value, location.origin);
+    return parsed.origin === location.origin && parsed.pathname === route && !parsed.hash &&
+      Array.from(parsed.searchParams.keys()).length === 1 &&
+      parsed.searchParams.getAll('version').length === 1 &&
+      parsed.searchParams.get('version') === version;
+  } catch (_) {
+    return false;
+  }
+}
+
 function validReleaseMetadata(payload) {
   if (!payload || !/^\d+\.\d+\.\d+$/.test(payload.version || '') ||
       !/^\d{4}-\d{2}-\d{2}$/.test(payload.release_date || '') ||
       (payload.channel !== 'evaluation' && payload.channel !== 'production') ||
-      !Array.isArray(payload.artifacts)) return false;
+      !Array.isArray(payload.artifacts) ||
+      !validBoundDownloadURL(payload.checksums_url, '/downloads/checksums.txt', payload.version)) return false;
+  var filenames = new Set();
   return payload.artifacts.length === 3 && payload.artifacts.every(function(artifact) {
-    return artifact && typeof artifact.filename === 'string' &&
+    if (!artifact || !releaseDownloadRoutes[artifact.filename] || filenames.has(artifact.filename)) return false;
+    filenames.add(artifact.filename);
+    return validBoundDownloadURL(artifact.download_url, releaseDownloadRoutes[artifact.filename], payload.version) &&
       /^[0-9a-f]{64}$/.test(artifact.sha256 || '') &&
       typeof artifact.signing_state === 'string' &&
       typeof artifact.native_validation_state === 'string';
@@ -785,6 +811,12 @@ function setReleaseMetadataUnavailable(copy) {
     card.parentElement.querySelector('[data-release-signing]').textContent = copy.signing.not_attested;
     card.parentElement.querySelector('[data-release-validation]').textContent = copy.validation.not_recorded;
   });
+  document.querySelectorAll('[data-download-artifact]').forEach(function(link) {
+    link.setAttribute('href', releaseDownloadRoutes[link.dataset.downloadArtifact]);
+    link.removeAttribute('data-release-bound');
+    link.setAttribute('aria-disabled', 'true');
+  });
+  document.querySelector('[data-download-checksums]').setAttribute('href', '/downloads/checksums.txt');
 }
 
 async function loadReleaseMetadata() {
@@ -821,7 +853,12 @@ async function loadReleaseMetadata() {
       card.querySelector('[data-release-checksum]').textContent = artifact.sha256;
       card.parentElement.querySelector('[data-release-signing]').textContent = copy.signing[artifact.signing_state];
       card.parentElement.querySelector('[data-release-validation]').textContent = copy.validation[artifact.native_validation_state];
+      var link = document.querySelector('[data-download-artifact="' + artifact.filename + '"]');
+      link.setAttribute('href', artifact.download_url);
+      link.setAttribute('data-release-bound', 'true');
+      link.removeAttribute('aria-disabled');
     });
+    document.querySelector('[data-download-checksums]').setAttribute('href', payload.checksums_url);
     message.textContent = payload.channel === 'production'
       ? copy.readyProduction(payload.version, displayDate)
       : copy.readyEvaluation(payload.version, displayDate);
@@ -865,6 +902,12 @@ function setDownloadInitiationStatus(message, isError) {
 document.querySelectorAll('[data-join-after-download]').forEach(function(link) {
   link.addEventListener('click', async function(event) {
     event.preventDefault();
+    if (link.getAttribute('data-release-bound') !== 'true') {
+      var unavailableCopy = releaseMessages[getLang()] || releaseMessages.en;
+      setDownloadInitiationStatus(unavailableCopy.downloadFailed, true);
+      link.focus();
+      return;
+    }
     if (downloadInitiationActive) return;
     downloadInitiationActive = true;
     var copy = releaseMessages[getLang()] || releaseMessages.en;

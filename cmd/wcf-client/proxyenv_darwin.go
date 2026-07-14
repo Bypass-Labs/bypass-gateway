@@ -115,7 +115,7 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 }
 
 // clearSystemProxy removes proxy settings if they point to this proxy.
-func clearSystemProxy(proxyAddr string) error {
+func clearSystemProxy(proxyAddr, _ string, caCertPath string) error {
 	parts := strings.SplitN(proxyAddr, ":", 2)
 	host := parts[0]
 	port := "8400"
@@ -150,8 +150,7 @@ func clearSystemProxy(proxyAddr string) error {
 	}
 	for _, name := range []string{"NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE"} {
 		val := launchctlGetenv(name)
-		lower := strings.ToLower(val)
-		if strings.Contains(lower, "wcf") || strings.Contains(lower, "wfca") {
+		if caCertPath != "" && strings.EqualFold(val, caCertPath) {
 			_ = exec.Command("launchctl", "unsetenv", name).Run()
 			slog.Info("ca_env_cleared", "var", name)
 		}

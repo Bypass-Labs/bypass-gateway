@@ -39,6 +39,17 @@ func TestOrgAIConnectFailsClosedWithoutInspectionCA(t *testing.T) {
 	}
 }
 
+func TestProviderTrackerIncludesPolicyDefinedAliases(t *testing.T) {
+	var tracker ProviderTracker
+	tracker.Track("platform.claude.com", "Claude", false)
+	tracker.Track("claude.ai", "claude", true)
+
+	got := tracker.Breakdown()
+	if len(got) != 1 || got[0].Host != "platform.claude.com" || got[0].Name != "Claude" || got[0].Requests != 2 || got[0].Errors != 1 {
+		t.Fatalf("dynamic provider breakdown = %+v", got)
+	}
+}
+
 func TestReassembleSSE_OpenAI(t *testing.T) {
 	// Realistic OpenAI chat completion streaming response.
 	sse := strings.Join([]string{
@@ -96,6 +107,54 @@ func TestReassembleSSE_Anthropic(t *testing.T) {
 	want := "The answer is 42."
 	if got != want {
 		t.Errorf("reassembleSSE(Anthropic) = %q, want %q", got, want)
+	}
+}
+
+func TestExtractTokenUsage_AnthropicStreamingMergesStartAndDelta(t *testing.T) {
+	sse := strings.Join([]string{
+		`event: message_start`,
+		`data: {"type":"message_start","message":{"usage":{"input_tokens":70,"output_tokens":0}}}`,
+		``,
+		`event: message_delta`,
+		`data:{"type":"message_delta","usage":{"output_tokens":20}}`,
+		``,
+	}, "\n")
+
+	input, output, total := extractTokenUsage([]byte(sse))
+	if input != 70 || output != 20 || total != 90 {
+		t.Fatalf("Anthropic streaming usage = (%d, %d, %d), want (70, 20, 90)", input, output, total)
+	}
+}
+
+func TestExtractUserPrompt_TopLevelPrompt(t *testing.T) {
+	got := extractUserPrompt([]byte(`{"prompt":"hello from Claude web"}`))
+	if got != "hello from Claude web" {
+		t.Fatalf("top-level prompt = %q", got)
+	}
+}
+
+func TestConversationPathRecognizesGenerationWithoutMutations(t *testing.T) {
+	for _, path := range []string{
+		"/api/organizations/o/chat_conversations/c/completion",
+		"/v1/responses",
+		"/v1/messages",
+		"/backend-api/conversation",
+		"/v1/models/gemini:streamGenerateContent",
+	} {
+		if !isConversationPath(path) {
+			t.Errorf("generation path %q was not recognized", path)
+		}
+	}
+	for _, path := range []string{
+		"/api/organizations/o/chat_conversations/c/feedback",
+		"/api/organizations/o/chat_conversations/c/rename",
+		"/api/organizations/o/chat_conversations/c/archive",
+		"/v1/messages/count_tokens",
+		"/v1/messages/batches",
+	} {
+		if isConversationPath(path) {
+			t.Errorf("non-generation path %q was recognized as a conversation", path)
+		}
 	}
 }
 

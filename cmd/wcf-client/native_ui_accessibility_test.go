@@ -117,6 +117,39 @@ func TestNativeEnrollmentFeedbackUsesLiveRegionsAndBusyState(t *testing.T) {
 	}
 }
 
+func TestNativeRecentRequestsDefaultsToCompleteAndVisibleResults(t *testing.T) {
+	dashboard := string(dashboardHTML)
+	allTraffic := `<option value="">All Traffic</option>`
+	conversations := `<option value="conversations">Conversations</option>`
+	if !strings.Contains(dashboard, allTraffic) || strings.Index(dashboard, allTraffic) > strings.Index(dashboard, conversations) {
+		t.Fatal("Recent Requests does not default to All Traffic")
+	}
+	for _, required := range []string{
+		`filtered.length + ' of ' + allRequests.length + ' requests'`,
+		`No requests have reached this client yet.`,
+		`No requests match the current filters.`,
+		`Could not load recent requests.`,
+		`if (!resp.ok)`,
+		`<b>Budget decision:</b>`,
+		`.badge-pending`,
+		`<option>pending</option>`,
+		`var totalAI = s.stats.proxied + s.stats.blocked + s.stats.direct + s.stats.errors`,
+		`document.getElementById('sAIReqs').textContent = totalAI`,
+		`id="policySyncBand"`,
+		`'Policy version: ' + s.policy_version`,
+		`'Bundle version: ' + s.bundle_version`,
+		`id="roleQuotaBand"`,
+		`'Role: ' + (s.role_quota.role || 'effective policy')`,
+		`No request-rate limit`,
+		`No daily token limit`,
+		`tokens available today`,
+	} {
+		if !strings.Contains(dashboard, required) {
+			t.Errorf("Recent Requests visibility contract is missing %q", required)
+		}
+	}
+}
+
 func attributeValue(tag, name string) string {
 	marker := name + `="`
 	start := strings.Index(tag, marker)

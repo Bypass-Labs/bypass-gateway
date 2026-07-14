@@ -5,7 +5,8 @@
 //	GET  /api/admin/roles           — list all roles with permissions
 //	GET  /api/admin/roles/{name}    — get a single role
 //	POST /api/admin/roles           — create a new role
-//	PUT  /api/admin/roles/{name}    — update an existing role
+//	PUT  /api/admin/roles/{name}    — replace an existing role
+//	PATCH /api/admin/roles/{name}   — update selected role fields
 //	DELETE /api/admin/roles/{name}  — delete a role
 //	POST /api/admin/reload          — force policy reload from current roles
 //	POST /api/admin/reset           — reset roles to seed defaults
@@ -37,15 +38,16 @@ import (
 // roleManager holds the mutable role state and the OPA evaluator.
 // It wraps the immutable policy.Engine with a reload capability.
 type roleManager struct {
-	mu          sync.RWMutex
-	roles       []policy.Role            // demo tenant ("meridian") roles
-	tenantRoles map[string][]policy.Role // per-tenant roles for provisioned orgs
-	pe          *policy.Engine
-	opa         *policy.OPAEvaluator
-	cat         *catalog.Catalog
-	seedYAML    []byte // original roles.yaml for reset
-	stateStore  roleStateStore
-	lifecycle   *PolicyLifecycleStore
+	mu            sync.RWMutex
+	roles         []policy.Role            // demo tenant ("meridian") roles
+	tenantRoles   map[string][]policy.Role // per-tenant roles for provisioned orgs
+	tenantEngines map[string]*policy.Engine
+	pe            *policy.Engine
+	opa           *policy.OPAEvaluator
+	cat           *catalog.Catalog
+	seedYAML      []byte // original roles.yaml for reset
+	stateStore    roleStateStore
+	lifecycle     *PolicyLifecycleStore
 }
 
 var (
@@ -180,6 +182,24 @@ func (rm *roleManager) setRolesForTenant(tenantID string, roles []policy.Role) {
 	rm.tenantRoles[tenantID] = roles
 }
 
+// publishTenantRoleStateLocked makes one compiled provisioned-tenant snapshot
+// visible to both policy-bundle clients and the authentic gateway. The caller
+// must hold rm.mu.Lock.
+func (rm *roleManager) publishTenantRoleStateLocked(tenantID string, state *compiledRoleState) {
+	if state == nil {
+		return
+	}
+	rm.setRolesForTenant(tenantID, state.roles)
+	if rm.tenantEngines == nil {
+		rm.tenantEngines = make(map[string]*policy.Engine)
+	}
+	if state.pe == nil {
+		delete(rm.tenantEngines, tenantID)
+		return
+	}
+	rm.tenantEngines[tenantID] = state.pe
+}
+
 // findTenantRole finds a role by name within a tenant's role list.
 func (rm *roleManager) findTenantRole(tenantID, name string) *policy.Role {
 	roles := rm.getRolesForTenant(tenantID)
@@ -204,6 +224,66 @@ type adminRoleDTO struct {
 	RPM         int      `json:"requests_per_minute"`
 	PIIPolicy   string   `json:"pii_policy"`
 	Mode        string   `json:"mode"`
+}
+
+// adminRolePatchDTO keeps dashboard edits from clearing policy dimensions the
+// compact role editor does not expose, such as inheritance, ABAC, and scopes.
+type adminRolePatchDTO struct {
+	Sensitive   *bool     `json:"sensitive"`
+	ToolsAllow  *[]string `json:"tools_allow"`
+	ToolsDeny   *[]string `json:"tools_deny"`
+	ScopesAllow *[]string `json:"scopes_allow"`
+	ScopesDeny  *[]string `json:"scopes_deny"`
+	TopicsDeny  *[]string `json:"topics_deny"`
+	ModelsAllow *[]string `json:"models_allow"`
+	TokensDay   *int      `json:"tokens_per_day"`
+	RPM         *int      `json:"requests_per_minute"`
+	PIIPolicy   *string   `json:"pii_policy"`
+	Mode        *string   `json:"mode"`
+}
+
+func (p adminRolePatchDTO) empty() bool {
+	return p.Sensitive == nil && p.ToolsAllow == nil && p.ToolsDeny == nil &&
+		p.ScopesAllow == nil && p.ScopesDeny == nil && p.TopicsDeny == nil &&
+		p.ModelsAllow == nil && p.TokensDay == nil && p.RPM == nil &&
+		p.PIIPolicy == nil && p.Mode == nil
+}
+
+func (p adminRolePatchDTO) apply(current policy.Role) policy.Role {
+	if p.Sensitive != nil {
+		current.Sensitive = *p.Sensitive
+	}
+	if p.ToolsAllow != nil {
+		current.Perms.Tools.Allow = nonNilS(*p.ToolsAllow)
+	}
+	if p.ToolsDeny != nil {
+		current.Perms.Tools.Deny = nonNilS(*p.ToolsDeny)
+	}
+	if p.ScopesAllow != nil {
+		current.Perms.DataScopes.Allow = nonNilS(*p.ScopesAllow)
+	}
+	if p.ScopesDeny != nil {
+		current.Perms.DataScopes.Deny = nonNilS(*p.ScopesDeny)
+	}
+	if p.TopicsDeny != nil {
+		current.Perms.Topics.Deny = nonNilS(*p.TopicsDeny)
+	}
+	if p.ModelsAllow != nil {
+		current.Perms.Models.Allow = nonNilS(*p.ModelsAllow)
+	}
+	if p.TokensDay != nil {
+		current.Perms.Budgets.TokensPerDay = *p.TokensDay
+	}
+	if p.RPM != nil {
+		current.Perms.Budgets.RequestsPerMinute = *p.RPM
+	}
+	if p.PIIPolicy != nil {
+		current.Perms.PIIPolicy = tenant.PIIPolicy(*p.PIIPolicy)
+	}
+	if p.Mode != nil {
+		current.Perms.Mode = tenant.Mode(*p.Mode)
+	}
+	return current
 }
 
 func roleToDTO(r *policy.Role) adminRoleDTO {
@@ -332,7 +412,7 @@ func (rm *roleManager) applyTenantRolesLocked(ctx context.Context, tenantID stri
 			return err
 		}
 	}
-	rm.setRolesForTenant(tenantID, state.roles)
+	rm.publishTenantRoleStateLocked(tenantID, state)
 	return nil
 }
 
@@ -343,26 +423,30 @@ func (rm *roleManager) hydrateTenantRolesLocked(ctx context.Context, tenantID st
 	if err != nil {
 		return err
 	}
-	rm.setRolesForTenant(tenantID, state.roles)
+	rm.publishTenantRoleStateLocked(tenantID, state)
 	return nil
 }
 
 // prepareTenantRolesLocked validates onboarding roles before the org record is
 // created. Production uses both compilers; cat may be nil only in narrow org
 // provisioning tests, where the strict role loader still validates the wire.
-func (rm *roleManager) prepareTenantRolesLocked(ctx context.Context, tenantID string, roles []policy.Role) ([]policy.Role, error) {
+func (rm *roleManager) prepareTenantRolesLocked(ctx context.Context, tenantID string, roles []policy.Role) (*compiledRoleState, error) {
 	if rm.cat != nil {
 		state, err := compileRoleState(ctx, tenantID, roles, rm.cat)
 		if err != nil {
 			return nil, err
 		}
-		return state.roles, nil
+		return state, nil
 	}
 	raw, err := encodePolicyRoles(tenantID, roles)
 	if err != nil {
 		return nil, err
 	}
-	return decodePolicyRoles(ctx, tenantID, raw)
+	prepared, err := decodePolicyRoles(ctx, tenantID, raw)
+	if err != nil {
+		return nil, err
+	}
+	return &compiledRoleState{roles: prepared}, nil
 }
 
 func writeRoleMutationError(w http.ResponseWriter, err error) {
@@ -377,8 +461,17 @@ func writeRoleMutationError(w http.ResponseWriter, err error) {
 // returned pointer for its full lifetime while a later mutation publishes a
 // replacement under the manager lock.
 func (rm *roleManager) policyEngine() *policy.Engine {
+	return rm.policyEngineForTenant("meridian")
+}
+
+// policyEngineForTenant returns one immutable engine snapshot. Provisioned
+// tenants never fall back to Meridian policy if their own snapshot is absent.
+func (rm *roleManager) policyEngineForTenant(tenantID string) *policy.Engine {
 	rm.mu.RLock()
 	defer rm.mu.RUnlock()
+	if tenantID != "" && tenantID != "meridian" {
+		return rm.tenantEngines[tenantID]
+	}
 	return rm.pe
 }
 
@@ -439,7 +532,7 @@ func (s *demoServer) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
 	// Extract role name from path if present.
 	path := strings.TrimPrefix(r.URL.Path, "/api/admin/roles")
 	path = strings.TrimPrefix(path, "/")
-	if (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete) &&
+	if (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) &&
 		s.rt.roleMgr.catalogSnapshot() == nil {
 		http.Error(w, "catalog unavailable", http.StatusServiceUnavailable)
 		return
@@ -454,6 +547,8 @@ func (s *demoServer) handleAdminRoles(w http.ResponseWriter, r *http.Request) {
 		s.handleCreateRole(w, r)
 	case r.Method == http.MethodPut && path != "":
 		s.handleUpdateRole(w, r, path)
+	case r.Method == http.MethodPatch && path != "":
+		s.handlePatchRole(w, r, path)
 	case r.Method == http.MethodDelete && path != "":
 		s.handleDeleteRole(w, r, path)
 	default:
@@ -676,18 +771,39 @@ func (s *demoServer) handleUpdateRole(w http.ResponseWriter, r *http.Request, na
 		return
 	}
 
+	updated, err := s.applyAdminRoleUpdate(r.Context(), tenantFromRolesRequest(r), name, func(policy.Role) policy.Role {
+		return dtoToRole(dto)
+	})
+	if err != nil {
+		writeAdminRoleUpdateError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *demoServer) handlePatchRole(w http.ResponseWriter, r *http.Request, name string) {
+	var patch adminRolePatchDTO
+	if err := decodeRequestJSON(r, &patch); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if patch.empty() {
+		http.Error(w, "at least one role field is required", http.StatusBadRequest)
+		return
+	}
+	updated, err := s.applyAdminRoleUpdate(r.Context(), tenantFromRolesRequest(r), name, patch.apply)
+	if err != nil {
+		writeAdminRoleUpdateError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *demoServer) applyAdminRoleUpdate(ctx context.Context, tenantID, name string, update func(policy.Role) policy.Role) (adminRoleDTO, error) {
 	rm := s.rt.roleMgr
-	tenantID := tenantFromRolesRequest(r)
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
 
-	updated := dtoToRole(dto)
-	updated.Name = name
-
-	// Replace by name in the tenant's list. findTenantRole (used before) could
-	// return a pointer into an UNCACHED defaults slice for a provisioned tenant,
-	// so mutating through that pointer alone was silently discarded. Fetch,
-	// replace, and (for provisioned tenants) persist via setRolesForTenant.
 	roles := append([]policy.Role(nil), rm.getRolesForTenant(tenantID)...)
 	idx := -1
 	for i := range roles {
@@ -697,23 +813,34 @@ func (s *demoServer) handleUpdateRole(w http.ResponseWriter, r *http.Request, na
 		}
 	}
 	if idx < 0 {
-		http.Error(w, "role not found", 404)
+		return adminRoleDTO{}, errAdminRoleNotFound
+	}
+
+	roles[idx] = update(roles[idx])
+	roles[idx].Name = name
+	if tenantID == "" || tenantID == "meridian" {
+		if err := rm.applyDemoRolesLocked(ctx, roles); err != nil {
+			return adminRoleDTO{}, err
+		}
+	} else if err := rm.applyTenantRolesLocked(ctx, tenantID, roles); err != nil {
+		return adminRoleDTO{}, err
+	}
+
+	stored := rm.getRolesForTenant(tenantID)
+	for i := range stored {
+		if stored[i].Name == name {
+			return roleToDTO(&stored[i]), nil
+		}
+	}
+	return adminRoleDTO{}, errAdminRoleNotFound
+}
+
+func writeAdminRoleUpdateError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errAdminRoleNotFound) {
+		http.Error(w, errAdminRoleNotFound.Error(), http.StatusNotFound)
 		return
 	}
-	roles[idx] = updated
-
-	if tenantID == "" || tenantID == "meridian" {
-		if err := rm.applyDemoRolesLocked(r.Context(), roles); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-	} else {
-		if err := rm.applyTenantRolesLocked(r.Context(), tenantID, roles); err != nil {
-			writeRoleMutationError(w, err)
-			return
-		}
-	}
-	writeJSON(w, 200, roleToDTO(&updated))
+	writeRoleMutationError(w, err)
 }
 
 func (s *demoServer) handleDeleteRole(w http.ResponseWriter, r *http.Request, name string) {

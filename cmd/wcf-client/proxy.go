@@ -57,6 +57,7 @@ var aiProviders = map[string]string{
 	"api.perplexity.ai":                 "Perplexity",
 	"chatgpt.com":                       "ChatGPT",
 	"claude.ai":                         "Claude",
+	"bridge.claudeusercontent.com":      "Claude",
 }
 
 // pacScript builds the default selective proxy auto-config (PAC). Organization
@@ -156,6 +157,7 @@ func pacScriptForPolicy(proxyAddr string, domains, infrastructure []string, full
 type Proxy struct {
 	cfg       *Config
 	ca        *WFCA // nil = TLS inspection disabled (opaque tunnels)
+	quota     *roleQuotaManager
 	server    *http.Server
 	stats     ProxyStats
 	reqLog    RequestLog
@@ -298,6 +300,14 @@ func (p *Proxy) providerForHost(rawHost string) string {
 	return ""
 }
 
+// isRoleQuotaDestination limits role budgets to known AI providers and
+// applications in the signed tenant inventory. Full-coverage policy modes
+// inspect unknown web destinations too, but a prompt-shaped payload on an
+// unrelated site must never consume an AI role budget.
+func (p *Proxy) isRoleQuotaDestination(rawHost string) bool {
+	return p.providerForHost(rawHost) != ""
+}
+
 // Update returns the latest update-check result, or nil. Safe for concurrent use.
 func (p *Proxy) Update() *UpdateInfo { return p.update.Load() }
 
@@ -331,11 +341,12 @@ func (s *ProxyStats) Snapshot() ProxySnapshot {
 
 // RequestEntry records a single proxied/direct request for the dashboard.
 type RequestEntry struct {
+	logHandle                string               `json:"-"`
 	Timestamp                time.Time            `json:"timestamp"`
 	Host                     string               `json:"host"`
 	Method                   string               `json:"method"`
 	Path                     string               `json:"path"`
-	Action                   string               `json:"action"` // "proxied", "direct", "blocked", "error"
+	Action                   string               `json:"action"` // "pending", "proxied", "direct", "blocked", "error"
 	Provider                 string               `json:"provider,omitempty"`
 	StatusCode               int                  `json:"status_code,omitempty"`
 	DurationMs               int64                `json:"duration_ms,omitempty"`
@@ -368,6 +379,13 @@ type RequestEntry struct {
 	InputTokens  int `json:"input_tokens,omitempty"`
 	OutputTokens int `json:"output_tokens,omitempty"`
 	TotalTokens  int `json:"total_tokens,omitempty"`
+
+	// Local budget evidence. QuotaTokensEstimated distinguishes provider
+	// usage from the bounded fallback used by web-chat APIs that omit usage.
+	QuotaRole            string `json:"quota_role,omitempty"`
+	QuotaReason          string `json:"quota_reason,omitempty"`
+	QuotaTokensCharged   int    `json:"quota_tokens_charged,omitempty"`
+	QuotaTokensEstimated bool   `json:"quota_tokens_estimated,omitempty"`
 
 	// Full transaction detail (Charles Proxy parity).
 	FullURL         string            `json:"full_url,omitempty"`
@@ -404,10 +422,42 @@ type RequestLog struct {
 func (l *RequestLog) Add(e RequestEntry) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.addLocked(e)
+}
+
+func (l *RequestLog) addLocked(e RequestEntry) {
 	if len(l.entries) >= maxRequestLog {
 		l.entries = l.entries[1:]
 	}
 	l.entries = append(l.entries, e)
+}
+
+// Begin publishes an in-flight request immediately so long-running streaming
+// responses remain visible in the dashboard. The returned handle is local to
+// the process and is never exposed in request telemetry.
+func (l *RequestLog) Begin(e RequestEntry) string {
+	handle := uuid.NewString()
+	e.logHandle = handle
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.addLocked(e)
+	return handle
+}
+
+// Complete replaces an in-flight entry without changing its position in the
+// recent-request ordering. If a busy log evicted the pending entry before the
+// response completed, the final entry is appended so the result is not lost.
+func (l *RequestLog) Complete(handle string, e RequestEntry) {
+	e.logHandle = handle
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i := len(l.entries) - 1; i >= 0; i-- {
+		if handle != "" && l.entries[i].logHandle == handle {
+			l.entries[i] = e
+			return
+		}
+	}
+	l.addLocked(e)
 }
 
 // Recent returns up to n most recent entries, newest first.
@@ -440,26 +490,52 @@ type ProviderTracker struct {
 	stats map[string]*ProviderEntry
 }
 
-func (t *ProviderTracker) Track(host string, isError bool) {
-	name := aiProviders[host]
+func (t *ProviderTracker) Track(host, name string, isError bool) {
+	name = strings.TrimSpace(name)
 	if name == "" {
 		return
 	}
+	key := strings.ToLower(name)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.stats == nil {
 		t.stats = make(map[string]*ProviderEntry)
 	}
-	e, ok := t.stats[host]
+	e, ok := t.stats[key]
 	if !ok {
 		e = &ProviderEntry{Name: name, Host: host}
-		t.stats[host] = e
+		t.stats[key] = e
+	} else if e.Host == "" && host != "" {
+		e.Host = host
 	}
 	e.Requests++
 	e.LastSeen = time.Now()
 	if isError {
 		e.Errors++
 	}
+}
+
+// MarkError annotates a request that was already counted when dispatch began.
+// Plain HTTP requests are tracked before local enforcement so blocked requests
+// remain visible; an upstream failure must not increment the request twice.
+func (t *ProviderTracker) MarkError(host, name string) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return
+	}
+	key := strings.ToLower(name)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.stats == nil {
+		t.stats = make(map[string]*ProviderEntry)
+	}
+	e, ok := t.stats[key]
+	if !ok {
+		e = &ProviderEntry{Name: name, Host: host}
+		t.stats[key] = e
+	}
+	e.Errors++
+	e.LastSeen = time.Now()
 }
 
 func (t *ProviderTracker) Breakdown() []ProviderEntry {
@@ -469,7 +545,12 @@ func (t *ProviderTracker) Breakdown() []ProviderEntry {
 	for _, e := range t.stats {
 		out = append(out, *e)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Requests > out[j].Requests })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Requests != out[j].Requests {
+			return out[i].Requests > out[j].Requests
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
 	return out
 }
 
@@ -562,7 +643,7 @@ var directTransport = &http.Transport{
 // NewProxy creates a new local proxy bound to cfg.ProxyAddr.
 func NewProxy(cfg *Config, ca *WFCA) *Proxy {
 	snap := cfg.Snapshot()
-	p := &Proxy{cfg: cfg, ca: ca, started: time.Now()}
+	p := &Proxy{cfg: cfg, ca: ca, quota: newRoleQuotaManager(cfg.roleQuotaStatePath()), started: time.Now()}
 	p.server = &http.Server{
 		Addr:              safeProxyListenAddr(snap.ProxyAddr),
 		Handler:           p,
@@ -868,7 +949,7 @@ func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, h
 		status = http.StatusServiceUnavailable
 	}
 	p.stats.Blocked.Add(1)
-	p.providers.Track(host, false)
+	p.providers.Track(host, provider, false)
 	p.timeline.Record()
 	entry := RequestEntry{
 		Timestamp: time.Now(), Host: host, Method: r.Method, Path: r.URL.Path,
@@ -892,7 +973,7 @@ func (p *Proxy) blockUnavailableInspection(w http.ResponseWriter, r *http.Reques
 	const rule = "tls-inspection-unavailable"
 	const reason = "TLS inspection is unavailable; organization policy cannot evaluate this AI request"
 	p.stats.Blocked.Add(1)
-	p.providers.Track(host, false)
+	p.providers.Track(host, provider, false)
 	p.timeline.Record()
 	entry := RequestEntry{
 		Timestamp:     time.Now(),
@@ -960,7 +1041,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 	leafCert, err := p.ca.LeafCert(host)
 	if err != nil {
 		slog.Warn("mitm_leaf_cert_failed", "host", host, "err", err)
-		p.stats.Errors.Add(1)
+		p.recordMITMTransportError(host, provider, "TLS interception certificate could not be created")
 		return
 	}
 
@@ -972,8 +1053,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 	})
 	if err := tlsConn.HandshakeContext(context.Background()); err != nil {
 		slog.Debug("mitm_handshake_failed", "host", host, "err", err)
-		p.stats.Errors.Add(1)
-		// Client doesn't trust WCF CA — fall back silently.
+		p.recordMITMTransportError(host, provider, "Client TLS handshake failed; verify WCF CA trust and restart the application")
 		return
 	}
 	defer tlsConn.Close()
@@ -983,7 +1063,11 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 	for {
 		req, err := http.ReadRequest(br)
 		if err != nil {
-			break // client closed or invalid
+			if !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
+				slog.Debug("mitm_request_read_failed", "host", host, "err", err)
+				p.recordMITMTransportError(host, provider, "TLS interception received an invalid HTTP request")
+			}
+			break
 		}
 
 		// A keep-alive TLS tunnel may span several policy synchronizations.
@@ -1022,11 +1106,14 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			if err != nil {
 				status := http.StatusBadRequest
 				message := "failed to read request body"
+				detection := "TLS interception could not read the decrypted request body"
 				if errors.Is(err, errRequestBodyTooLarge) {
 					status = http.StatusRequestEntityTooLarge
 					message = errRequestBodyTooLarge.Error()
+					detection = "TLS interception rejected an oversized decrypted request body"
 				}
 				slog.Warn("mitm_read_body_rejected", "host", host, "status", status, "err", err)
+				p.recordMITMRequestError(host, provider, req.Method, status, detection)
 				writeMITMError(tlsConn, status, message)
 				return
 			}
@@ -1066,7 +1153,6 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						"detail": "Request blocked by WCF organization policy",
 					})
 					blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
-					tlsConn.Write([]byte(blockedResp))
 					entry := RequestEntry{
 						Timestamp: time.Now(), Host: host, Method: req.Method,
 						Path: req.URL.Path, Action: "blocked", Provider: provider,
@@ -1078,6 +1164,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 					}
 					applyApplicationEvidence(&entry, appEvidence)
 					p.reqLog.Add(entry)
+					_, _ = tlsConn.Write([]byte(blockedResp))
 					p.reportUsageAsync(entry)
 					continue
 				}
@@ -1090,7 +1177,6 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 					"bundle_version": v.BundleVersion,
 				})
 				blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
-				tlsConn.Write([]byte(blockedResp))
 				entry := RequestEntry{
 					Timestamp: time.Now(), Host: host, Method: req.Method, Path: req.URL.Path,
 					Action: "blocked", Provider: provider, Model: model, StatusCode: http.StatusForbidden,
@@ -1100,6 +1186,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				}
 				applyApplicationEvidence(&entry, appEvidence)
 				p.reqLog.Add(entry)
+				_, _ = tlsConn.Write([]byte(blockedResp))
 				p.reportUsageAsync(entry)
 				continue
 			}
@@ -1117,7 +1204,6 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						"detail": "Request blocked: sensitive content detected (" + v.Label + ")",
 					})
 					blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
-					tlsConn.Write([]byte(blockedResp))
 					entry := RequestEntry{
 						Timestamp: time.Now(), Host: host, Method: req.Method,
 						Path: req.URL.Path, Action: "blocked", Provider: provider,
@@ -1130,6 +1216,51 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 					}
 					applyApplicationEvidence(&entry, appEvidence)
 					p.reqLog.Add(entry)
+					_, _ = tlsConn.Write([]byte(blockedResp))
+					p.reportUsageAsync(entry)
+					continue
+				}
+			}
+		}
+
+		// Role budgets are enforced even when the role's content policy is
+		// monitor/shadow. Count only generation calls, not page assets or
+		// supporting API traffic from browser-based AI applications.
+		var quotaLease *roleQuotaLease
+		var activeQuota roleQuotaPolicy
+		quotaApplied := false
+		if enf := p.enforcer.Load(); enf != nil && p.isRoleQuotaDestination(host) && isRoleQuotaRequest(req.Method, req.URL.Path, []byte(reqBodyFull)) {
+			activeQuota = enf.EffectiveRoleQuota()
+			if activeQuota.active() {
+				quotaApplied = true
+				var quotaBlock *roleQuotaBlock
+				quotaLease, quotaBlock = p.quota.AdmitRequest(p.cfg.Snapshot(), activeQuota, time.Now(), []byte(reqBodyFull))
+				if quotaBlock != nil {
+					v := quotaBlock.Verdict
+					appendMatchedRule(&localMatchedRules, v.Rule)
+					p.stats.Blocked.Add(1)
+					p.providers.Track(host, provider, false)
+					p.timeline.Record()
+					blockedBody, _ := json.Marshal(map[string]string{
+						"error": v.Reason, "rule": v.Rule, "type": v.Type,
+						"detail": "Request blocked by WCF role budget", "policy_version": v.PolicyVersion,
+						"bundle_version": v.BundleVersion,
+					})
+					retryHeader := ""
+					if retry := roundedUpSeconds(quotaBlock.RetryAfter); retry > 0 {
+						retryHeader = fmt.Sprintf("Retry-After: %d\r\n", retry)
+					}
+					entry := RequestEntry{
+						Timestamp: time.Now(), Host: host, Method: req.Method, Path: req.URL.Path,
+						Action: "blocked", Provider: provider, Model: model, StatusCode: quotaBlock.StatusCode,
+						Verdict: "block", Detection: v.Reason, MatchedRules: localMatchedRules,
+						PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, RuleOutcomes: localRuleOutcomes,
+						RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+						QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
+					}
+					applyApplicationEvidence(&entry, appEvidence)
+					p.reqLog.Add(entry)
+					_, _ = fmt.Fprintf(tlsConn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n%sX-WCF-Blocked: true\r\n\r\n%s", quotaBlock.StatusCode, http.StatusText(quotaBlock.StatusCode), len(blockedBody), retryHeader, blockedBody)
 					p.reportUsageAsync(entry)
 					continue
 				}
@@ -1137,20 +1268,48 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 
 		start := time.Now()
+		localRequestID := uuid.NewString()
+		pendingPrompt := extractUserPrompt([]byte(reqBodyStr))
+		pendingEntry := RequestEntry{
+			Timestamp: start, Host: host, Method: req.Method, Path: req.URL.Path,
+			Action: "pending", Provider: provider, Model: model,
+			Verdict: localVerdict, Detection: localDetection, MatchedRules: localMatchedRules,
+			PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+			RequestID: localRequestID, RequestBody: reqBodyStr, UserPrompt: pendingPrompt,
+			IsConversation: isConversationPath(req.URL.Path) && pendingPrompt != "",
+			FullURL:        fullURL, QueryParams: qp, RequestHeaders: reqHeaders,
+			ReqHeaderSize: reqHdrSize, ReqBodySize: reqBodySize,
+		}
+		if quotaApplied {
+			pendingEntry.QuotaRole = activeQuota.Role
+		}
+		applyApplicationEvidence(&pendingEntry, appEvidence)
+		logHandle := p.reqLog.Begin(pendingEntry)
 		resp, err := directTransport.RoundTrip(req)
 		if err != nil {
+			quotaCharge := quotaLease.CompleteUncertain()
 			p.stats.Errors.Add(1)
-			p.providers.Track(host, true)
+			p.providers.Track(host, provider, true)
 			entry := RequestEntry{
-				Timestamp: time.Now(), Host: host, Method: req.Method, Path: req.URL.Path,
+				Timestamp: start, Host: host, Method: req.Method, Path: req.URL.Path,
 				Action: "error", Provider: provider, Model: model, StatusCode: http.StatusBadGateway,
-				DurationMs: time.Since(start).Milliseconds(), RequestID: uuid.NewString(),
+				DurationMs: time.Since(start).Milliseconds(), RequestID: localRequestID,
 				Verdict: localVerdict, Detection: localDetection, MatchedRules: localMatchedRules,
 				PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
-				UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+				RequestBody: reqBodyStr, UserPrompt: pendingPrompt,
+				IsConversation: isConversationPath(req.URL.Path) && pendingPrompt != "",
+				FullURL:        fullURL, QueryParams: qp, RequestHeaders: reqHeaders,
+				ReqHeaderSize: reqHdrSize, ReqBodySize: reqBodySize,
+				QuotaTokensCharged: quotaCharge.Tokens, QuotaTokensEstimated: quotaCharge.Estimated,
+			}
+			if quotaApplied {
+				entry.QuotaRole = activeQuota.Role
+				if quotaCharge.Tokens > 0 {
+					entry.QuotaReason = "Upstream outcome was unknown; the reserved daily budget was retained."
+				}
 			}
 			applyApplicationEvidence(&entry, appEvidence)
-			p.reqLog.Add(entry)
+			p.reqLog.Complete(logHandle, entry)
 			p.reportUsageAsync(entry)
 			tlsConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
 			break
@@ -1181,7 +1340,11 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		for _, ruleID := range localMatchedRules {
 			appendMatchedRule(&matchedRules, ruleID)
 		}
-		requestID = normalizedUsageRequestID(requestID)
+		if strings.TrimSpace(requestID) == "" {
+			requestID = localRequestID
+		} else {
+			requestID = normalizedUsageRequestID(requestID)
+		}
 
 		// Capture response headers.
 		respHeaders := captureHeaders(resp.Header)
@@ -1211,15 +1374,19 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		// Unknown-length bodies are converted to HTTP/1.1 chunked framing. The
 		// capture writer retains only a bounded prefix without changing or
 		// pre-reading the relayed body.
-		if err := writeCapturedHTTPResponse(tlsConn, resp, respCapture); err != nil {
-			slog.Debug("mitm_write_failed", "host", host, "err", err)
+		relayErr := writeCapturedHTTPResponse(tlsConn, resp, respCapture)
+		if relayErr != nil {
+			slog.Debug("mitm_write_failed", "host", host, "err", relayErr)
 		}
 		resp.Body.Close()
 		durationMs := time.Since(start).Milliseconds()
 
 		// Decode captured response body.
 		compressedSize := respCapture.Total()
-		respBody := decompressBody(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
+		relayComplete := relayErr == nil
+		responseComplete := relayComplete && respCapture.Complete()
+		respBody, decodedComplete := decompressBodyForCapture(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
+		quotaResponseComplete := responseComplete && decodedComplete
 		var respBodyStr string
 		if isSSE {
 			respBodyStr = reassembleSSE(respBody)
@@ -1240,57 +1407,125 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 		isConv := isConversationPath(req.URL.Path) && userPrompt != ""
 		inputTok, outputTok, totalTok := extractTokenUsage(respBody)
+		quotaCharge := roleQuotaCharge{}
+		if quotaLease != nil {
+			successful := resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices
+			candidate := roleQuotaCharge{}
+			if successful {
+				candidate = quotaChargeForResponse(inputTok, outputTok, totalTok, roleQuotaObservation{
+					RequestBody:       reqBodyFull,
+					ResponseBody:      respBody,
+					ResponseWireBytes: compressedSize,
+					ResponseComplete:  quotaResponseComplete,
+					RetainReservation: !relayComplete || quotaResponseNeedsReservation(resp.Header.Get("Content-Encoding"), quotaResponseComplete),
+					ReservedTokens:    quotaLease.reservedTokens,
+				})
+			}
+			quotaCharge = quotaLease.Complete(candidate, successful)
+		}
+		reportedTotalTok := totalTok
+		if reportedTotalTok == 0 && quotaCharge.Estimated {
+			reportedTotalTok = quotaCharge.Tokens
+		}
 
 		slog.Debug("mitm_capture", "host", host, "method", req.Method,
 			"status", resp.StatusCode, "reqBodyLen", len(reqBodyStr), "respBodyLen", len(respBodyStr))
 
 		entry := RequestEntry{
-			Timestamp:       time.Now(),
-			Host:            host,
-			Method:          req.Method,
-			Path:            req.URL.Path,
-			Action:          action,
-			Provider:        provider,
-			StatusCode:      resp.StatusCode,
-			DurationMs:      durationMs,
-			TTFBMs:          ttfbMs,
-			BytesIn:         compressedSize,
-			Verdict:         verdict,
-			Detection:       detection,
-			MatchedRules:    matchedRules,
-			PolicyVersion:   localPolicyVersion,
-			BundleVersion:   localBundleVersion,
-			RuleOutcomes:    localRuleOutcomes,
-			RequestID:       requestID,
-			Model:           model,
-			RequestBody:     reqBodyStr,
-			ResponseBody:    respBodyStr,
-			Streaming:       isSSE,
-			UserPrompt:      userPrompt,
-			AIResponse:      aiResponse,
-			IsConversation:  isConv,
-			InputTokens:     inputTok,
-			OutputTokens:    outputTok,
-			TotalTokens:     totalTok,
-			FullURL:         fullURL,
-			QueryParams:     qp,
-			RequestHeaders:  reqHeaders,
-			ResponseHeaders: respHeaders,
-			HTTPVersion:     resp.Proto,
-			RemoteAddr:      remoteAddr,
-			TLSVersion:      tlsVer,
-			TLSCipher:       tlsCipher,
-			ReqHeaderSize:   reqHdrSize,
-			ReqBodySize:     reqBodySize,
-			RespHeaderSize:  respHdrSize,
-			RespBodySize:    compressedSize,
+			Timestamp:            start,
+			Host:                 host,
+			Method:               req.Method,
+			Path:                 req.URL.Path,
+			Action:               action,
+			Provider:             provider,
+			StatusCode:           resp.StatusCode,
+			DurationMs:           durationMs,
+			TTFBMs:               ttfbMs,
+			BytesIn:              compressedSize,
+			Verdict:              verdict,
+			Detection:            detection,
+			MatchedRules:         matchedRules,
+			PolicyVersion:        localPolicyVersion,
+			BundleVersion:        localBundleVersion,
+			RuleOutcomes:         localRuleOutcomes,
+			RequestID:            requestID,
+			Model:                model,
+			RequestBody:          reqBodyStr,
+			ResponseBody:         respBodyStr,
+			Streaming:            isSSE,
+			UserPrompt:           userPrompt,
+			AIResponse:           aiResponse,
+			IsConversation:       isConv,
+			InputTokens:          inputTok,
+			OutputTokens:         outputTok,
+			TotalTokens:          reportedTotalTok,
+			QuotaTokensCharged:   quotaCharge.Tokens,
+			QuotaTokensEstimated: quotaCharge.Estimated,
+			FullURL:              fullURL,
+			QueryParams:          qp,
+			RequestHeaders:       reqHeaders,
+			ResponseHeaders:      respHeaders,
+			HTTPVersion:          resp.Proto,
+			RemoteAddr:           remoteAddr,
+			TLSVersion:           tlsVer,
+			TLSCipher:            tlsCipher,
+			ReqHeaderSize:        reqHdrSize,
+			ReqBodySize:          reqBodySize,
+			RespHeaderSize:       respHdrSize,
+			RespBodySize:         compressedSize,
+		}
+		if quotaApplied {
+			entry.QuotaRole = activeQuota.Role
 		}
 		applyApplicationEvidence(&entry, appEvidence)
-		p.reqLog.Add(entry)
-		p.providers.Track(host, false)
+		p.reqLog.Complete(logHandle, entry)
+		p.providers.Track(host, provider, false)
 		p.timeline.Record()
 		p.reportUsageAsync(entry)
 	}
+}
+
+// recordMITMTransportError makes failures before a decrypted HTTP request is
+// available visible in Recent Requests. Raw TLS and certificate errors can
+// contain implementation details, so dashboard evidence is intentionally
+// limited to a fixed stage description and destination metadata.
+func (p *Proxy) recordMITMTransportError(host, provider, detection string) {
+	p.stats.Errors.Add(1)
+	if provider != "" {
+		p.providers.Track(host, provider, true)
+		p.timeline.Record()
+	}
+	p.reqLog.Add(RequestEntry{
+		Timestamp:  time.Now(),
+		Host:       host,
+		Method:     http.MethodConnect,
+		Action:     "error",
+		Provider:   provider,
+		StatusCode: http.StatusBadGateway,
+		Detection:  detection,
+		RequestID:  uuid.NewString(),
+	})
+}
+
+// recordMITMRequestError records failures after the decrypted request line is
+// available but before a body can be inspected. Never retain the body, headers,
+// query string, or raw read error on this path.
+func (p *Proxy) recordMITMRequestError(host, provider, method string, status int, detection string) {
+	p.stats.Errors.Add(1)
+	if provider != "" {
+		p.providers.Track(host, provider, true)
+		p.timeline.Record()
+	}
+	p.reqLog.Add(RequestEntry{
+		Timestamp:  time.Now(),
+		Host:       host,
+		Method:     method,
+		Action:     "error",
+		Provider:   provider,
+		StatusCode: status,
+		Detection:  detection,
+		RequestID:  uuid.NewString(),
+	})
 }
 
 func (p *Proxy) blockMITMDestinationPolicy(conn net.Conn, req *http.Request, host, provider string, verdict *BlockVerdict) {
@@ -1302,10 +1537,8 @@ func (p *Proxy) blockMITMDestinationPolicy(conn net.Conn, req *http.Request, hos
 		"error": verdict.Reason, "rule": verdict.Rule, "type": verdict.Type,
 		"policy_version": verdict.PolicyVersion, "bundle_version": verdict.BundleVersion,
 	})
-	_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\nX-WCF-Blocked: true\r\n\r\n%s", status, http.StatusText(status), len(body), body)
-
 	p.stats.Blocked.Add(1)
-	p.providers.Track(host, false)
+	p.providers.Track(host, provider, false)
 	p.timeline.Record()
 	entry := RequestEntry{
 		Timestamp: time.Now(), Host: host, Method: req.Method, Path: req.URL.Path,
@@ -1315,44 +1548,53 @@ func (p *Proxy) blockMITMDestinationPolicy(conn net.Conn, req *http.Request, hos
 	}
 	applyApplicationEvidence(&entry, applicationEvidence(verdict))
 	p.reqLog.Add(entry)
+	_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\nX-WCF-Blocked: true\r\n\r\n%s", status, http.StatusText(status), len(body), body)
 	p.reportUsageAsync(entry)
 }
 
 // handleConnectTunnel does a plain opaque TCP tunnel (no TLS inspection).
 func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host, provider string, applicationVerdict *BlockVerdict, bundleVersion string) {
-	var targetAddr string
-	if p.isAIHost(host) {
-		targetAddr = r.Host
-		if !strings.Contains(targetAddr, ":") {
-			targetAddr += ":443"
-		}
-		p.stats.Direct.Add(1)
-		entry := RequestEntry{Timestamp: time.Now(), Host: host, Method: "CONNECT", Action: "direct", Provider: provider, RequestID: uuid.NewString(), BundleVersion: bundleVersion}
-		if applicationVerdict != nil {
-			recordObservedPolicy(applicationVerdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
-			applyApplicationEvidence(&entry, applicationEvidence(applicationVerdict))
-		}
-		p.reqLog.Add(entry)
-		p.reportUsageAsync(entry)
-		p.providers.Track(host, false)
+	targetAddr := r.Host
+	if !strings.Contains(targetAddr, ":") {
+		targetAddr += ":443"
+	}
+
+	isAI := p.isAIHost(host)
+	start := time.Now()
+	entry := RequestEntry{
+		Timestamp: start, Host: host, Method: http.MethodConnect, Action: "pending",
+		Provider: provider, RequestID: uuid.NewString(), BundleVersion: bundleVersion,
+	}
+	if applicationVerdict != nil {
+		recordObservedPolicy(applicationVerdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
+		applyApplicationEvidence(&entry, applicationEvidence(applicationVerdict))
+	}
+	logHandle := p.reqLog.Begin(entry)
+	if isAI {
+		p.providers.Track(host, provider, false)
 		p.timeline.Record()
-		slog.Debug("connect_direct_ai", "host", host)
-	} else {
-		targetAddr = r.Host
-		if !strings.Contains(targetAddr, ":") {
-			targetAddr += ":443"
+	}
+	finalize := func(action string, statusCode int) {
+		entry.Action = action
+		entry.StatusCode = statusCode
+		entry.DurationMs = time.Since(start).Milliseconds()
+		if action == "error" {
+			p.stats.Errors.Add(1)
+			if isAI {
+				p.providers.MarkError(host, provider)
+			}
+		} else {
+			p.stats.Direct.Add(1)
 		}
-		p.stats.Direct.Add(1)
-		p.reqLog.Add(RequestEntry{Timestamp: time.Now(), Host: host, Method: "CONNECT", Action: "direct"})
-		slog.Debug("connect_direct", "host", host)
+		p.reqLog.Complete(logHandle, entry)
+		if isAI {
+			p.reportUsageAsync(entry)
+		}
 	}
 
 	dest, err := net.DialTimeout("tcp", targetAddr, 10*time.Second)
 	if err != nil {
-		p.stats.Errors.Add(1)
-		if provider != "" {
-			p.providers.Track(host, true)
-		}
+		finalize("error", http.StatusBadGateway)
 		http.Error(w, "gateway unreachable", http.StatusBadGateway)
 		return
 	}
@@ -1360,6 +1602,7 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 	hj, ok := w.(http.Hijacker)
 	if !ok {
 		dest.Close()
+		finalize("error", http.StatusInternalServerError)
 		http.Error(w, "hijack not supported", http.StatusInternalServerError)
 		return
 	}
@@ -1370,17 +1613,26 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 	client, bufrw, err := hj.Hijack()
 	if err != nil {
 		dest.Close()
+		finalize("error", http.StatusInternalServerError)
 		return
 	}
 	if _, err := bufrw.WriteString("HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
 		client.Close()
 		dest.Close()
+		finalize("error", http.StatusBadGateway)
 		return
 	}
 	if err := bufrw.Flush(); err != nil {
 		client.Close()
 		dest.Close()
+		finalize("error", http.StatusBadGateway)
 		return
+	}
+	finalize("direct", http.StatusOK)
+	if isAI {
+		slog.Debug("connect_direct_ai", "host", host)
+	} else {
+		slog.Debug("connect_direct", "host", host)
 	}
 
 	go transfer(dest, client)
@@ -1414,7 +1666,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Track provider + timeline for AI hosts.
 	if isAI {
-		p.providers.Track(host, false)
+		p.providers.Track(host, provider, false)
 		p.timeline.Record()
 	}
 
@@ -1474,10 +1726,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				p.stats.Blocked.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
-				w.WriteHeader(403)
-				json.NewEncoder(w).Encode(map[string]string{
-					"error": v.Reason, "rule": v.Rule, "type": "policy_block",
-				})
 				entry := RequestEntry{
 					Timestamp: time.Now(), Host: host, Method: r.Method,
 					Path: r.URL.Path, Action: "blocked", Provider: provider,
@@ -1487,6 +1735,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				applyApplicationEvidence(&entry, appEvidence)
 				p.reqLog.Add(entry)
+				w.WriteHeader(403)
+				_ = json.NewEncoder(w).Encode(map[string]string{
+					"error": v.Reason, "rule": v.Rule, "type": "policy_block",
+				})
 				p.reportUsageAsync(entry)
 				return
 			}
@@ -1495,11 +1747,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			p.stats.Blocked.Add(1)
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-WCF-Blocked", "true")
-			w.WriteHeader(http.StatusForbidden)
-			_ = json.NewEncoder(w).Encode(map[string]string{
-				"error": v.Reason, "rule": v.Rule, "type": "content_rule_block", "policy_version": v.PolicyVersion,
-				"bundle_version": v.BundleVersion,
-			})
 			entry := RequestEntry{
 				Timestamp: time.Now(), Host: host, Method: r.Method, Path: r.URL.Path,
 				Action: "blocked", Provider: provider, Model: model, StatusCode: http.StatusForbidden,
@@ -1509,6 +1756,11 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			applyApplicationEvidence(&entry, appEvidence)
 			p.reqLog.Add(entry)
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"error": v.Reason, "rule": v.Rule, "type": "content_rule_block", "policy_version": v.PolicyVersion,
+				"bundle_version": v.BundleVersion,
+			})
 			p.reportUsageAsync(entry)
 			return
 		}
@@ -1520,10 +1772,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				p.stats.Blocked.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
-				w.WriteHeader(403)
-				json.NewEncoder(w).Encode(map[string]string{
-					"error": v.Reason, "rule": v.Rule, "type": "content_block",
-				})
 				entry := RequestEntry{
 					Timestamp: time.Now(), Host: host, Method: r.Method,
 					Path: r.URL.Path, Action: "blocked", Provider: provider,
@@ -1534,6 +1782,49 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				applyApplicationEvidence(&entry, appEvidence)
 				p.reqLog.Add(entry)
+				w.WriteHeader(403)
+				_ = json.NewEncoder(w).Encode(map[string]string{
+					"error": v.Reason, "rule": v.Rule, "type": "content_block",
+				})
+				p.reportUsageAsync(entry)
+				return
+			}
+		}
+	}
+
+	var quotaLease *roleQuotaLease
+	var activeQuota roleQuotaPolicy
+	quotaApplied := false
+	if isAI && enforcer != nil && p.isRoleQuotaDestination(host) && isRoleQuotaRequest(r.Method, r.URL.Path, []byte(reqBodyFull)) {
+		activeQuota = enforcer.EffectiveRoleQuota()
+		if activeQuota.active() {
+			quotaApplied = true
+			var quotaBlock *roleQuotaBlock
+			quotaLease, quotaBlock = p.quota.AdmitRequest(p.cfg.Snapshot(), activeQuota, time.Now(), []byte(reqBodyFull))
+			if quotaBlock != nil {
+				v := quotaBlock.Verdict
+				appendMatchedRule(&localMatchedRules, v.Rule)
+				p.stats.Blocked.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("X-WCF-Blocked", "true")
+				if retry := roundedUpSeconds(quotaBlock.RetryAfter); retry > 0 {
+					w.Header().Set("Retry-After", fmt.Sprintf("%d", retry))
+				}
+				entry := RequestEntry{
+					Timestamp: time.Now(), Host: host, Method: r.Method, Path: r.URL.Path,
+					Action: "blocked", Provider: provider, Model: model, StatusCode: quotaBlock.StatusCode,
+					Verdict: "block", Detection: v.Reason, MatchedRules: localMatchedRules,
+					PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, RuleOutcomes: localRuleOutcomes,
+					RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+					QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
+				}
+				applyApplicationEvidence(&entry, appEvidence)
+				p.reqLog.Add(entry)
+				w.WriteHeader(quotaBlock.StatusCode)
+				_ = json.NewEncoder(w).Encode(map[string]string{
+					"error": v.Reason, "rule": v.Rule, "type": v.Type,
+					"policy_version": v.PolicyVersion, "bundle_version": v.BundleVersion,
+				})
 				p.reportUsageAsync(entry)
 				return
 			}
@@ -1542,22 +1833,50 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 
 	r.RequestURI = ""
 	start := time.Now()
+	localRequestID := uuid.NewString()
+	pendingPrompt := extractUserPrompt([]byte(reqBodyStr))
+	pendingEntry := RequestEntry{
+		Timestamp: start, Host: host, Method: r.Method, Path: r.URL.Path,
+		Action: "pending", Provider: provider, Model: model,
+		Verdict: localVerdict, Detection: localDetection, MatchedRules: localMatchedRules,
+		PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+		RequestID: localRequestID, RequestBody: reqBodyStr, UserPrompt: pendingPrompt,
+		IsConversation: isConversationPath(r.URL.Path) && pendingPrompt != "",
+		FullURL:        fullURL, QueryParams: qp, RequestHeaders: reqHeaders,
+		ReqHeaderSize: reqHdrSize, ReqBodySize: reqBodySize,
+	}
+	if quotaApplied {
+		pendingEntry.QuotaRole = activeQuota.Role
+	}
+	applyApplicationEvidence(&pendingEntry, appEvidence)
+	logHandle := p.reqLog.Begin(pendingEntry)
 	resp, err := directTransport.RoundTrip(r)
 	if err != nil {
+		quotaCharge := quotaLease.CompleteUncertain()
 		p.stats.Errors.Add(1)
 		if isAI {
-			p.providers.Track(host, true)
+			p.providers.MarkError(host, provider)
 		}
 		entry := RequestEntry{
-			Timestamp: time.Now(), Host: host, Method: r.Method,
+			Timestamp: start, Host: host, Method: r.Method,
 			Path: r.URL.Path, Action: "error", Provider: provider, Model: model,
-			StatusCode: http.StatusBadGateway, DurationMs: time.Since(start).Milliseconds(), RequestID: uuid.NewString(),
+			StatusCode: http.StatusBadGateway, DurationMs: time.Since(start).Milliseconds(), RequestID: localRequestID,
 			Verdict: localVerdict, Detection: localDetection, MatchedRules: localMatchedRules,
 			PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
-			UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+			RequestBody: reqBodyStr, UserPrompt: pendingPrompt,
+			IsConversation: isConversationPath(r.URL.Path) && pendingPrompt != "",
+			FullURL:        fullURL, QueryParams: qp, RequestHeaders: reqHeaders,
+			ReqHeaderSize: reqHdrSize, ReqBodySize: reqBodySize,
+			QuotaTokensCharged: quotaCharge.Tokens, QuotaTokensEstimated: quotaCharge.Estimated,
+		}
+		if quotaApplied {
+			entry.QuotaRole = activeQuota.Role
+			if quotaCharge.Tokens > 0 {
+				entry.QuotaReason = "Upstream outcome was unknown; the reserved daily budget was retained."
+			}
 		}
 		applyApplicationEvidence(&entry, appEvidence)
-		p.reqLog.Add(entry)
+		p.reqLog.Complete(logHandle, entry)
 		if isAI {
 			p.reportUsageAsync(entry)
 		}
@@ -1590,7 +1909,11 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, ruleID := range localMatchedRules {
 		appendMatchedRule(&matchedRules, ruleID)
 	}
-	requestID = normalizedUsageRequestID(requestID)
+	if strings.TrimSpace(requestID) == "" {
+		requestID = localRequestID
+	} else {
+		requestID = normalizedUsageRequestID(requestID)
+	}
 
 	// Capture response headers + body for AI requests.
 	var respHeaders map[string]string
@@ -1614,7 +1937,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, bodyReader)
+	_, relayErr := io.Copy(w, bodyReader)
 	durationMs := time.Since(start).Milliseconds()
 
 	// Build response body string.
@@ -1622,8 +1945,12 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	var respBodySize int64
 	var respBodyRaw []byte // decompressed body with SSE framing intact (for token usage)
 	compressedSize := respCapture.Total()
+	relayComplete := relayErr == nil
+	responseComplete := relayComplete && respCapture.Complete()
 	if isAI {
-		respBodyRaw = decompressBody(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
+		var decodedComplete bool
+		respBodyRaw, decodedComplete = decompressBodyForCapture(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
+		responseComplete = responseComplete && decodedComplete
 		respBodySize = compressedSize
 		if isSSE {
 			respBodyStr = reassembleSSE(respBodyRaw)
@@ -1650,51 +1977,76 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	isConv := isConversationPath(r.URL.Path) && userPrompt != ""
 	// Use the raw body (SSE framing intact); respBodyStr has had "data:" lines stripped.
 	inputTok, outputTok, totalTok := extractTokenUsage(respBodyRaw)
+	quotaCharge := roleQuotaCharge{}
+	if quotaLease != nil {
+		successful := resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices
+		candidate := roleQuotaCharge{}
+		if successful {
+			candidate = quotaChargeForResponse(inputTok, outputTok, totalTok, roleQuotaObservation{
+				RequestBody:       reqBodyFull,
+				ResponseBody:      respBodyRaw,
+				ResponseWireBytes: compressedSize,
+				ResponseComplete:  responseComplete,
+				RetainReservation: !relayComplete || quotaResponseNeedsReservation(resp.Header.Get("Content-Encoding"), responseComplete),
+				ReservedTokens:    quotaLease.reservedTokens,
+			})
+		}
+		quotaCharge = quotaLease.Complete(candidate, successful)
+	}
+	reportedTotalTok := totalTok
+	if reportedTotalTok == 0 && quotaCharge.Estimated {
+		reportedTotalTok = quotaCharge.Tokens
+	}
 
 	action := "direct"
 	p.stats.Direct.Add(1)
 	entry := RequestEntry{
-		Timestamp:       time.Now(),
-		Host:            host,
-		Method:          r.Method,
-		Path:            r.URL.Path,
-		Action:          action,
-		Provider:        provider,
-		StatusCode:      resp.StatusCode,
-		DurationMs:      durationMs,
-		TTFBMs:          ttfbMs,
-		BytesIn:         compressedSize,
-		Verdict:         verdict,
-		Detection:       detection,
-		MatchedRules:    matchedRules,
-		PolicyVersion:   localPolicyVersion,
-		BundleVersion:   localBundleVersion,
-		RuleOutcomes:    localRuleOutcomes,
-		RequestID:       requestID,
-		Model:           model,
-		RequestBody:     reqBodyStr,
-		ResponseBody:    respBodyStr,
-		Streaming:       isSSE,
-		UserPrompt:      userPrompt,
-		AIResponse:      aiResponse,
-		IsConversation:  isConv,
-		InputTokens:     inputTok,
-		OutputTokens:    outputTok,
-		TotalTokens:     totalTok,
-		FullURL:         fullURL,
-		QueryParams:     qp,
-		RequestHeaders:  reqHeaders,
-		ResponseHeaders: respHeaders,
-		HTTPVersion:     resp.Proto,
-		TLSVersion:      tlsVer,
-		TLSCipher:       tlsCipher,
-		ReqHeaderSize:   reqHdrSize,
-		ReqBodySize:     reqBodySize,
-		RespHeaderSize:  respHdrSize,
-		RespBodySize:    respBodySize,
+		Timestamp:            start,
+		Host:                 host,
+		Method:               r.Method,
+		Path:                 r.URL.Path,
+		Action:               action,
+		Provider:             provider,
+		StatusCode:           resp.StatusCode,
+		DurationMs:           durationMs,
+		TTFBMs:               ttfbMs,
+		BytesIn:              compressedSize,
+		Verdict:              verdict,
+		Detection:            detection,
+		MatchedRules:         matchedRules,
+		PolicyVersion:        localPolicyVersion,
+		BundleVersion:        localBundleVersion,
+		RuleOutcomes:         localRuleOutcomes,
+		RequestID:            requestID,
+		Model:                model,
+		RequestBody:          reqBodyStr,
+		ResponseBody:         respBodyStr,
+		Streaming:            isSSE,
+		UserPrompt:           userPrompt,
+		AIResponse:           aiResponse,
+		IsConversation:       isConv,
+		InputTokens:          inputTok,
+		OutputTokens:         outputTok,
+		TotalTokens:          reportedTotalTok,
+		QuotaTokensCharged:   quotaCharge.Tokens,
+		QuotaTokensEstimated: quotaCharge.Estimated,
+		FullURL:              fullURL,
+		QueryParams:          qp,
+		RequestHeaders:       reqHeaders,
+		ResponseHeaders:      respHeaders,
+		HTTPVersion:          resp.Proto,
+		TLSVersion:           tlsVer,
+		TLSCipher:            tlsCipher,
+		ReqHeaderSize:        reqHdrSize,
+		ReqBodySize:          reqBodySize,
+		RespHeaderSize:       respHdrSize,
+		RespBodySize:         respBodySize,
+	}
+	if quotaApplied {
+		entry.QuotaRole = activeQuota.Role
 	}
 	applyApplicationEvidence(&entry, appEvidence)
-	p.reqLog.Add(entry)
+	p.reqLog.Complete(logHandle, entry)
 	if isAI {
 		p.reportUsageAsync(entry)
 	}
@@ -1763,6 +2115,9 @@ func (cw *captureWriter) Write(p []byte) (int, error) {
 
 func (cw *captureWriter) Bytes() []byte { return cw.buf.Bytes() }
 func (cw *captureWriter) Total() int64  { return cw.total }
+func (cw *captureWriter) Complete() bool {
+	return cw.total == int64(cw.buf.Len())
+}
 
 // readInspectedRequestBody bounds both known-length and chunked request bodies.
 func readInspectedRequestBody(body io.ReadCloser, contentLength int64) ([]byte, error) {
@@ -1916,6 +2271,13 @@ func extractUserPrompt(body []byte) string {
 		}
 	}
 
+	// Claude's browser API and several legacy completion APIs use a top-level
+	// prompt instead of messages[]. Keep this last so structured chat payloads
+	// retain their more precise last-user-message behavior.
+	if prompt := extractQuotaPrompt(body); prompt != "" {
+		return truncateStr(prompt, 2000)
+	}
+
 	return ""
 }
 
@@ -2010,33 +2372,51 @@ func extractTokenUsage(body []byte) (input, output, total int) {
 		return in, out, tot
 	}
 	// For SSE streams, scan data: lines for usage (typically in the final events).
-	if bytes.Contains(body, []byte("data: ")) {
+	if bytes.Contains(body, []byte("data:")) {
 		scanner := bufio.NewScanner(bytes.NewReader(body))
 		scanner.Buffer(make([]byte, 0, 64*1024), 256*1024)
 		for scanner.Scan() {
 			line := scanner.Text()
-			if !strings.HasPrefix(line, "data: ") {
+			if !strings.HasPrefix(line, "data:") {
 				continue
 			}
-			payload := []byte(line[6:])
+			payload := []byte(strings.TrimSpace(strings.TrimPrefix(line, "data:")))
 			if in, out, tot := parseTokenUsageJSON(payload); tot > 0 {
-				input, output, total = in, out, tot // keep last (final event has cumulative usage)
+				// Anthropic splits usage across message_start.message.usage and
+				// message_delta.usage. Other providers generally report cumulative
+				// values, so component-wise maxima work for both formats.
+				input = max(input, in)
+				output = max(output, out)
+				total = max(total, tot)
 			}
 		}
+		total = max(total, input+output)
 	}
 	return input, output, total
 }
 
 func parseTokenUsageJSON(body []byte) (input, output, total int) {
-	// Anthropic: {usage: {input_tokens, output_tokens}}
+	// Anthropic non-streaming responses use usage directly. Streaming
+	// message_start events put the input count under message.usage, while the
+	// final message_delta carries output usage at the top level.
 	var ant struct {
 		Usage struct {
 			InputTokens  int `json:"input_tokens"`
 			OutputTokens int `json:"output_tokens"`
 		} `json:"usage"`
+		Message struct {
+			Usage struct {
+				InputTokens  int `json:"input_tokens"`
+				OutputTokens int `json:"output_tokens"`
+			} `json:"usage"`
+		} `json:"message"`
 	}
-	if json.Unmarshal(body, &ant) == nil && (ant.Usage.InputTokens > 0 || ant.Usage.OutputTokens > 0) {
-		return ant.Usage.InputTokens, ant.Usage.OutputTokens, ant.Usage.InputTokens + ant.Usage.OutputTokens
+	if json.Unmarshal(body, &ant) == nil {
+		input = max(ant.Usage.InputTokens, ant.Message.Usage.InputTokens)
+		output = max(ant.Usage.OutputTokens, ant.Message.Usage.OutputTokens)
+		if input > 0 || output > 0 {
+			return input, output, input + output
+		}
 	}
 	// OpenAI/Grok/Mistral/OpenRouter: {usage: {prompt_tokens, completion_tokens, total_tokens}}
 	var oai struct {
@@ -2071,31 +2451,82 @@ func parseTokenUsageJSON(body []byte) (input, output, total int) {
 	return 0, 0, 0
 }
 
-// isConversationPath returns true if the request path looks like a chat/completion endpoint.
+// isConversationPath recognizes generation endpoints without treating nearby
+// feedback, rename, archive, token-count, or batch mutations as conversations.
 func isConversationPath(path string) bool {
-	return strings.Contains(path, "/messages") ||
-		strings.Contains(path, "/chat/completions") ||
-		strings.Contains(path, "/generate")
+	lowerPath := strings.ToLower(strings.TrimSpace(path))
+	if cut := strings.IndexAny(lowerPath, "?#"); cut >= 0 {
+		lowerPath = lowerPath[:cut]
+	}
+	lowerPath = strings.TrimSuffix(lowerPath, "/")
+	if isNonGenerationMutationPath(lowerPath) {
+		return false
+	}
+	for _, suffix := range []string{
+		"/messages",
+		"/chat/completions",
+		"/completions",
+		"/completion",
+		"/responses",
+		"/conversation",
+		"/generate",
+		":generatecontent",
+		":streamgeneratecontent",
+	} {
+		if strings.HasSuffix(lowerPath, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func isNonGenerationMutationPath(path string) bool {
+	for _, marker := range []string{
+		"/feedback", "/rename", "/archive", "/unarchive", "/title", "/delete",
+		"/count_tokens", "/count-tokens", "/batches", "/cancel",
+	} {
+		if strings.Contains(path, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // decompressBody handles gzip/deflate Content-Encoding.
 func decompressBody(data []byte, encoding string) []byte {
-	switch strings.ToLower(encoding) {
+	decoded, _ := decompressBodyForCapture(data, encoding)
+	return decoded
+}
+
+// decompressBodyForCapture reports whether the returned bytes contain the
+// complete decoded representation. Quota accounting must retain its admission
+// reservation when decoding fails, is unsupported, or exceeds the display
+// capture; estimating from that bounded prefix could undercharge the request.
+func decompressBodyForCapture(data []byte, encoding string) ([]byte, bool) {
+	switch strings.ToLower(strings.TrimSpace(encoding)) {
 	case "gzip":
 		r, err := gzip.NewReader(bytes.NewReader(data))
 		if err != nil {
-			return data
+			return data, false
 		}
-		defer r.Close()
-		out, _ := io.ReadAll(io.LimitReader(r, maxBodyCapture))
-		return out
+		return readDecodedCapture(r)
 	case "deflate":
 		r := flate.NewReader(bytes.NewReader(data))
-		defer r.Close()
-		out, _ := io.ReadAll(io.LimitReader(r, maxBodyCapture))
-		return out
+		return readDecodedCapture(r)
+	case "", "identity":
+		return data, true
+	default:
+		return data, false
 	}
-	return data
+}
+
+func readDecodedCapture(reader io.ReadCloser) ([]byte, bool) {
+	out, readErr := io.ReadAll(io.LimitReader(reader, maxBodyCapture+1))
+	closeErr := reader.Close()
+	if len(out) > maxBodyCapture {
+		return out[:maxBodyCapture], false
+	}
+	return out, readErr == nil && closeErr == nil
 }
 
 // reassembleSSE extracts content text from Server-Sent Events (streaming

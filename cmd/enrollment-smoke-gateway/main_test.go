@@ -171,7 +171,8 @@ func TestSmokeGatewayServesDeterministicSignedV2PolicyForEnrolledClient(t *testi
 	}
 	ruleSet := builtin.MustLoad()
 	if bundle.ManagedRulePackVersion != ruleSet.Version ||
-		len(bundle.ManagedRules) != len(ruleSet.Rules)+len(ruleSet.Combos) || len(bundle.CustomRules) != 0 {
+		len(bundle.ManagedRules) != len(ruleSet.Rules)+len(ruleSet.Combos) || len(bundle.CustomRules) != 1 ||
+		bundle.CustomRules[0].ID != "release-smoke-block" || bundle.CustomRules[0].EffectiveAction != "block" {
 		t.Fatalf("managed rule bundle = version %q rules %d custom %d", bundle.ManagedRulePackVersion, len(bundle.ManagedRules), len(bundle.CustomRules))
 	}
 

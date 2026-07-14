@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -368,8 +369,7 @@ func newRigLowRL(t *testing.T, h http.HandlerFunc) *rig {
 	return rg
 }
 
-func TestProxy_ChatCompletions_BudgetExhausted_429(t *testing.T) {
-	// Token-budget enforcement is identical to per-user-per-minute in this slice.
+func TestProxy_ChatCompletions_RateLimitExhausted_429(t *testing.T) {
 	r := newRigLowRL(t, upstreamSimpleAllow)
 	r.post("/v1/chat/completions", benignChat(), authHeaders()).Body.Close()
 	resp := r.post("/v1/chat/completions", benignChat(), authHeaders())
@@ -443,6 +443,30 @@ func TestProxy_ChatCompletions_IdentityHeaderStripOnPublicListener(t *testing.T)
 func upstreamWithToolCall(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte(`{"id":"x","model":"gpt-4o-mini","choices":[{"index":0,"message":{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function","function":{"name":"kb.search","arguments":"{\"query\":\"hello\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
+}
+
+func TestProxy_PolicyProviderCapturedOncePerRequest(t *testing.T) {
+	r := newRig(t, upstreamWithToolCall)
+	engine := r.srv.cfg.Policy
+	var calls atomic.Int32
+	r.srv.cfg.PolicyProvider = func(tenantID string) *policy.Engine {
+		if tenantID != "acme" {
+			t.Errorf("policy provider tenant = %q, want acme", tenantID)
+		}
+		calls.Add(1)
+		return engine
+	}
+
+	body := `{"model":"gpt-4o-mini","messages":[{"role":"user","content":"search"}],"tools":[{"type":"function","function":{"name":"kb.search","parameters":{}}}]}`
+	resp := r.post("/v1/chat/completions", body, authHeaders())
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("status=%d body=%s", resp.StatusCode, raw)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("policy provider calls = %d, want exactly 1", got)
+	}
 }
 
 func TestProxy_ChatCompletions_StreamingPartialToolCallBuffered(t *testing.T) {

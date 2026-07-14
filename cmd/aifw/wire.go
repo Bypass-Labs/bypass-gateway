@@ -180,6 +180,9 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		Logger: logger.With("component", "sharedstore"),
 	})
 	cleanups = append(cleanups, func() { _ = store.Close() })
+	logger.Warn("role_budget_store_ephemeral",
+		"backend", "memory",
+		"limitation", "role budget counters reset on process restart; use the database-backed demo gateway for durable enforcement")
 
 	salt := make([]byte, 32)
 	if _, err := rand.Read(salt); err != nil {
@@ -348,6 +351,7 @@ func buildServer(ctx context.Context, cfg *daemonConfig, logger *slog.Logger) (*
 		Issuers:           issuers,
 		Keyrings:          keyrings,
 		Store:             store,
+		BudgetStore:       store,
 		ShutdownGrace:     cfg.ShutdownGrace,
 		Logger:            logger.With("component", "proxy"),
 		RateLimit:         proxy.RateLimitConfig{HMACSalt: rlSalt},

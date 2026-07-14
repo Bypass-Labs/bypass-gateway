@@ -693,11 +693,11 @@ test.describe('presentation-safe controls', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           version: '2.4.1', release_date: '2026-07-14', channel: 'evaluation',
-          checksums_url: '/downloads/checksums.txt',
+          checksums_url: '/downloads/checksums.txt?version=2.4.1',
           artifacts: [
-            { filename: 'wcf-client-windows-amd64.msi', sha256: 'a'.repeat(64), signing_state: 'authenticode_verified', native_validation_state: 'install_smoke_passed' },
-            { filename: 'wcf-client-macos-universal', sha256: 'b'.repeat(64), signing_state: 'unsigned', native_validation_state: 'not_run' },
-            { filename: 'wcf-sensor-chrome.zip', sha256: 'c'.repeat(64), signing_state: 'unpublished', native_validation_state: 'not_run' },
+            { filename: 'wcf-client-windows-amd64.msi', download_url: '/downloads/wcf-client.msi?version=2.4.1', sha256: 'a'.repeat(64), signing_state: 'authenticode_verified', native_validation_state: 'upgrade_smoke_passed' },
+            { filename: 'wcf-client-macos-universal', download_url: '/downloads/wcf-client-macos?version=2.4.1', sha256: 'b'.repeat(64), signing_state: 'unsigned', native_validation_state: 'not_run' },
+            { filename: 'wcf-sensor-chrome.zip', download_url: '/downloads/wcf-sensor-chrome.zip?version=2.4.1', sha256: 'c'.repeat(64), signing_state: 'unpublished', native_validation_state: 'not_run' },
           ],
         }),
       });
@@ -715,9 +715,23 @@ test.describe('presentation-safe controls', () => {
     await expect(windows.locator('[data-release-version]')).toHaveText('v2.4.1');
     await expect(windows.locator('[data-release-checksum]')).toHaveText('a'.repeat(64));
     await expect(windows.locator('xpath=..').locator('[data-release-signing]')).toContainText('Authenticode');
-    await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('Enrollment, PAC routing, and policy behavior were not covered');
+    await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('signed policy sync');
+    await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('v1.0.9 in-place upgrade');
+    await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('Windows system routing');
+    await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('inspected HTTPS');
+    await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('Claude policy block');
+    await expect(page.getByRole('link', {name:'Download for Windows'})).toHaveAttribute('href', '/downloads/wcf-client.msi?version=2.4.1');
+    await expect(page.locator('[data-download-checksums]')).toHaveAttribute('href', '/downloads/checksums.txt?version=2.4.1');
     await expect(page.locator('[data-i18n="dl.win.permissions"]')).toContainText('Administrator approval is required');
     await expect(page.locator('body')).not.toContainText('wcf-client.exe --install');
+
+    await page.goto('/get-started?lang=ru');
+    const russianValidation = page.locator('[data-release-artifact="wcf-client-windows-amd64.msi"]')
+      .locator('xpath=..').locator('[data-release-validation]');
+    await expect(russianValidation).toContainText('синхронизацию подписанной политики');
+    await expect(russianValidation).toContainText('обновление на месте с v1.0.9');
+    await expect(russianValidation).toContainText('Системная маршрутизация Windows');
+    await expect(russianValidation).toContainText('блокировка Claude политикой');
   });
 
   test('production tenants never paint demo chrome while tenant code is delayed', async ({ page }) => {
@@ -1993,6 +2007,102 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(()=>writes.length).toBe(1);
     expect(writes[0].body).toMatchObject({ changes:[{application_id:'chatgpt',intent:'block'}], preview_hash:'application-preview-hash' });
     expect(writes[0].key).toMatch(/^policy-/);
+    await expect(page.getByRole('heading', {name:'Client synchronization pending'})).toBeVisible();
+    await expect(page.locator('#applicationClientSyncNotice')).toContainText('policy version policy-v8');
+    await expect(page.locator('#applicationClientSyncNotice')).toContainText('localhost:8401');
+    await page.getByRole('button', {name:'I confirmed the client updated'}).click();
+    await expect(page.locator('#applicationClientSyncNotice')).toBeHidden();
+  });
+
+  test('block-review metadata opens an atomic denylist publication preview', async ({ page }) => {
+    const previews:Array<Record<string,any>>=[];
+    const publications:Array<Record<string,any>>=[];
+    const applications = [
+      {
+        id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', intent:'inherit', effective_state:'monitored',
+        reason_code:'application_monitor_only', available_actions:['prepare_allow','prepare_block'], aliases:[],
+      },
+      {
+        id:'claude', name:'Claude', domain:'claude.ai', intent:'block', effective_state:'monitored',
+        reason_code:'application_monitor_only', available_actions:['clear_intent'], aliases:[],
+      },
+      {
+        id:'gemini', name:'Gemini', domain:'gemini.google.com', intent:'allow', effective_state:'monitored',
+        reason_code:'application_monitor_only', available_actions:['clear_intent'], aliases:[],
+      },
+    ];
+    const policy = {
+      revision:7, version:'policy-v7', application_mode:'monitor_only',
+      application_counts:{allowed:0,blocked:0,monitored:3,prepared_allow:1,prepared_block:1},
+      applications, rules:[], rule_action_override:'', ai_instruction_retention:'redacted', can_manage:true,
+      updated_at:'2026-07-13T10:00:00Z',
+    };
+    page.on('request', request => {
+      const path=new URL(request.url()).pathname;
+      if(path==='/api/admin/policy/preview'&&request.method()==='POST') previews.push(request.postDataJSON() as Record<string,any>);
+      if(path==='/api/admin/policy/applications'&&request.method()==='PUT') publications.push(request.postDataJSON() as Record<string,any>);
+    });
+    await page.route('**/api/admin/policy*', route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/admin/policy' && route.request().method() === 'GET') {
+        return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(policy)});
+      }
+      return route.fallback();
+    });
+    await page.route('**/api/admin/tools*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({tools:[{
+        id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', category:'blocked', default_category:'sanctioned', is_builtin:true, is_overridden:true,
+      }]}),
+    }));
+
+    await page.goto('/app?tenant=acme&view=apps');
+    await expect(page.locator('.policy-state', {hasText:'Needs block policy review'})).toBeVisible();
+    await page.getByRole('button', {name:'Review block policy: ChatGPT'}).click();
+    await expect.poll(()=>previews).toEqual([{
+      expected_revision:7, mode:'denylist', changes:[{application_id:'chatgpt',intent:'block'}],
+    }]);
+    await expect(page.getByText('Denylist activates only after publication')).toBeVisible();
+    await expect(page.getByText('Other prepared blocks will activate')).toBeVisible();
+    await expect(page.locator('#drawerBody')).toContainText('Claude');
+    await expect(page.getByText('Prepared allows will be cleared')).toBeVisible();
+    await expect(page.locator('#drawerBody')).toContainText('Gemini');
+    expect(publications).toHaveLength(0);
+
+    await page.getByRole('button', {name:'Publish new version'}).click();
+    await expect.poll(()=>publications.length).toBe(1);
+    expect(publications[0]).toMatchObject({
+      expected_revision:7, mode:'denylist', changes:[{application_id:'chatgpt',intent:'block'}], preview_hash:'application-preview-hash',
+    });
+  });
+
+  test('block review never loosens an active allowlist', async ({ page }) => {
+    const previews:Array<Record<string,any>>=[];
+    const application = {
+      id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', intent:'allow', effective_state:'allow',
+      reason_code:'application_allowlisted', available_actions:['remove_from_allowlist'], aliases:[],
+    };
+    const policy = {
+      revision:11, version:'policy-v11', application_mode:'allowlist',
+      application_counts:{allowed:1,blocked:0,monitored:0,prepared_allow:0,prepared_block:0},
+      applications:[application], rules:[], rule_action_override:'', ai_instruction_retention:'redacted', can_manage:true,
+      updated_at:'2026-07-13T10:00:00Z',
+    };
+    page.on('request', request => {
+      if(new URL(request.url()).pathname==='/api/admin/policy/preview'&&request.method()==='POST') previews.push(request.postDataJSON() as Record<string,any>);
+    });
+    await page.route('**/api/admin/policy*', route => route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(policy)}));
+    await page.route('**/api/admin/tools*', route => route.fulfill({
+      status:200, contentType:'application/json', body:JSON.stringify({tools:[{
+        id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', category:'blocked', default_category:'sanctioned', is_builtin:true, is_overridden:true,
+      }]}),
+    }));
+
+    await page.goto('/app?tenant=acme&view=apps');
+    await page.getByRole('button', {name:'Review block policy: ChatGPT'}).click();
+    await expect.poll(()=>previews).toEqual([{
+      expected_revision:11, changes:[{application_id:'chatgpt',intent:'inherit'}],
+    }]);
+    await expect(page.getByText('Denylist activates only after publication')).toHaveCount(0);
   });
 
   test('the unified applications view does not depend on the legacy activity endpoint', async ({ page }) => {
@@ -2349,7 +2459,7 @@ test.describe('presentation-safe controls', () => {
     let assignedDevice = '';
     const filteredProviders: string[] = [];
     await page.route('**/api/admin/roles**', route => {
-      if (route.request().method() === 'PUT') {
+      if (route.request().method() === 'PATCH') {
         updatedRole = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop() || '');
         return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
       }
@@ -2434,6 +2544,45 @@ test.describe('presentation-safe controls', () => {
     await providerCard.click();
     await expect.poll(() => filteredProviders).toContain(hostileProvider);
     expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
+  });
+
+  test('successful device-role assignment explains client synchronization and confirmation', async ({ page }) => {
+    let assignment: { device_id?: string; tenant_id?: string; role?: string } | null = null;
+    await page.route('**/api/admin/fleet*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({}),
+    }));
+    await page.route('**/api/admin/devices*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ devices: [{
+        device_id: 'dev-1', hostname: 'alice-laptop', email: 'alice@acme.test', role: 'analyst',
+        enrolled_at: '2026-07-01T08:00:00Z', last_seen_at: new Date().toISOString(), total_requests: 4,
+      }] }),
+    }));
+    await page.route('**/api/admin/roles*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ name: 'analyst' }, { name: 'it' }]),
+    }));
+    await page.route('**/api/admin/device-role', route => {
+      assignment = route.request().postDataJSON();
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.goto('/app?tenant=acme&view=devices');
+    await page.locator('select[data-device-id="dev-1"]').selectOption('it');
+
+    await expect.poll(() => assignment).toEqual({ device_id: 'dev-1', tenant_id: 'acme', role: 'it' });
+    const notice = page.locator('#deviceRoleClientSyncNotice');
+    await expect(notice.getByRole('heading', { name: 'Client synchronization pending' })).toBeVisible();
+    await expect(notice).toContainText('Role it was assigned to alice-laptop.');
+    await expect(notice).toContainText('poll every 15 seconds');
+    await expect(notice).toContainText('localhost:8401');
+    await expect(notice).toContainText('Role: it');
+    await expect(page.locator('.sg-toast').filter({ hasText: 'Client synchronization is pending' })).toBeVisible();
+
+    await notice.getByRole('button', { name: 'I confirmed the client updated' }).click();
+    await expect(notice).toHaveCount(0);
   });
 
   test('failed device-role assignment rolls back and refreshes fleet state', async ({ page }) => {
@@ -3208,6 +3357,43 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('heading', { name: 'Application policy' })).toBeVisible();
     await page.waitForTimeout(200);
     await expect(page.getByRole('heading', { name: 'Application policy' })).toBeVisible();
+  });
+
+  test('role editor patches visible fields without replacing hidden policy fields', async ({ page }) => {
+    let role:Record<string,any> = {
+      name:'finance', sensitive:true, mode:'monitor', pii_policy:'redact', models_allow:['claude-sonnet-4-5'],
+      tools_allow:['financial.report'], tools_deny:['wire.process'], topics_deny:['mnpi'],
+      scopes_allow:['finance:*'], scopes_deny:['customers:pii'], tokens_per_day:60000, requests_per_minute:30,
+    };
+    const writes:Array<{method:string;body:Record<string,any>}>=[];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname !== '/api/admin/roles/finance' || request.method() !== 'PATCH') return;
+      const body=request.postDataJSON() as Record<string,any>;
+      writes.push({method:request.method(),body});
+      role={...role,...body};
+    });
+    await page.route('**/api/admin/roles*', route => {
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify([role])});
+    });
+
+    await page.goto('/app?tenant=acme&view=roles');
+    await expect(page.getByText('30 req/min', {exact:true})).toBeVisible();
+    await page.getByRole('button', {name:'Edit'}).click();
+    await page.locator('#role-rpm-0').fill('1');
+    await page.locator('#role-tokday-0').fill('80');
+    await page.getByRole('button', {name:'Save changes'}).click();
+    await expect.poll(()=>writes.length).toBe(1);
+    expect(writes[0].method).toBe('PATCH');
+    expect(writes[0].body).toMatchObject({requests_per_minute:1,tokens_per_day:80});
+    expect(writes[0].body).not.toHaveProperty('sensitive');
+    expect(writes[0].body).not.toHaveProperty('scopes_allow');
+    expect(writes[0].body).not.toHaveProperty('scopes_deny');
+    expect(role).toMatchObject({sensitive:true,scopes_allow:['finance:*'],scopes_deny:['customers:pii'],requests_per_minute:1,tokens_per_day:80});
+    await expect(page.getByRole('heading', {name:'Client synchronization pending'})).toBeVisible();
+    await expect(page.locator('#roleClientSyncNotice')).toContainText('1 request/min and 80 tokens/day');
+    await expect(page.locator('#roleClientSyncNotice')).toContainText('localhost:8401');
+    await page.getByRole('button', {name:'I confirmed the client updated'}).click();
+    await expect(page.locator('#roleClientSyncNotice')).toBeHidden();
   });
 
   test('employee handoff waits for the runner and scenario verdicts retain their meaning', async ({ page }) => {

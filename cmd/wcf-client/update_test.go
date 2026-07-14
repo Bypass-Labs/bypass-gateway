@@ -55,17 +55,27 @@ func TestCompareVersions(t *testing.T) {
 
 func TestDownloadURLFor(t *testing.T) {
 	base := "https://r2.example/latest"
-	if got := downloadURLFor(base, "windows"); got != base+"/wcf-client-windows-amd64.msi" {
+	if got := downloadURLFor(base, "windows", "1.2.3"); got != "https://r2.example/v1.2.3/wcf-client-windows-amd64.msi" {
 		t.Errorf("windows: %q", got)
 	}
-	if got := downloadURLFor(base, "darwin"); got != base+"/wcf-client-macos-universal" {
+	if got := downloadURLFor(base, "darwin", "v1.2.3"); got != "https://r2.example/v1.2.3/wcf-client-macos-universal" {
 		t.Errorf("darwin: %q", got)
 	}
-	if got := downloadURLFor(base+"/", "windows"); got != base+"/wcf-client-windows-amd64.msi" {
+	if got := downloadURLFor(base+"/", "windows", "1.2.3"); got != "https://r2.example/v1.2.3/wcf-client-windows-amd64.msi" {
 		t.Errorf("trailing slash not trimmed: %q", got)
 	}
-	if got := downloadURLFor(base, "linux"); got != "" {
+	if got := downloadURLFor(base, "linux", "1.2.3"); got != "" {
 		t.Errorf("linux should be empty, got %q", got)
+	}
+	for _, invalid := range []struct{ base, version string }{
+		{base: "https://r2.example/releases", version: "1.2.3"},
+		{base: base, version: "1.2.3-beta"},
+		{base: base, version: "-1.2.3"},
+		{base: base, version: "../1.2.3"},
+	} {
+		if got := downloadURLFor(invalid.base, "windows", invalid.version); got != "" {
+			t.Errorf("downloadURLFor(%q, %q) = %q, want empty", invalid.base, invalid.version, got)
+		}
 	}
 }
 

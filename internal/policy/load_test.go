@@ -62,6 +62,36 @@ roles:
 	}
 }
 
+func TestPolicyLoad_InvalidBudgetsRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		budgets string
+	}{
+		{name: "negative daily tokens", budgets: "tokens_per_day: -1"},
+		{name: "oversized daily tokens", budgets: "tokens_per_day: 1000000001"},
+		{name: "negative rpm", budgets: "requests_per_minute: -1"},
+		{name: "oversized rpm", budgets: "requests_per_minute: 10000001"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			y := `
+tenant: acme
+roles:
+  - role: r
+    permissions:
+      tools: {}
+      data_scopes: {}
+      topics: {}
+      budgets:
+        ` + tc.budgets + `
+`
+			_, err := LoadRoleSet(context.Background(), strings.NewReader(y))
+			if !errors.Is(err, ErrInvalidRole) {
+				t.Fatalf("want ErrInvalidRole, got %v", err)
+			}
+		})
+	}
+}
+
 func TestPolicyLoad_WildcardInToolGrant_Rejected(t *testing.T) {
 	y := `
 tenant: acme

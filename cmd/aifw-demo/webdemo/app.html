@@ -1647,7 +1647,9 @@ const i18n = {
     'd.apps.tools_sub': 'Manage known service identities and classifications. Runtime Allow and Block intent is published separately in the application policy above.',
     'd.apps.add_tool': 'Add service', 'd.apps.domain': 'Domain', 'd.apps.display_name': 'Display name',
     'd.apps.category': 'Category', 'd.apps.sanctioned': 'Approved', 'd.apps.unsanctioned': 'Needs review',
-    'd.apps.blocked': 'Block candidate', 'd.apps.add': 'Add', 'd.apps.cancel': 'Cancel',
+    'd.apps.blocked': 'Needs block policy review', 'd.apps.add': 'Add', 'd.apps.cancel': 'Cancel',
+    'd.apps.review_block': 'Review block policy', 'd.apps.signed_block': 'Blocked by signed policy',
+    'd.apps.policy_missing': 'Not available in the signed policy catalog',
     'd.apps.metadata_note': 'Classification is inventory metadata. Enrolled-client permissions determine coverage, and the signed application policy determines runtime access.',
     'd.apps.th_tool': 'Tool', 'd.apps.th_domain': 'Domain', 'd.apps.th_category': 'Category',
     'd.apps.th_source': 'Source', 'd.apps.th_actions': 'Actions', 'd.apps.builtin': 'Built-in', 'd.apps.custom': 'Custom',
@@ -1974,7 +1976,9 @@ const i18n = {
     'd.apps.tools_sub': 'Управляйте известными сервисами и их классификацией. Действия Разрешить и Блокировать публикуются отдельно в политике приложений выше.',
     'd.apps.add_tool': 'Добавить сервис', 'd.apps.domain': 'Домен', 'd.apps.display_name': 'Название',
     'd.apps.category': 'Категория', 'd.apps.sanctioned': 'Одобрено', 'd.apps.unsanctioned': 'На проверке',
-    'd.apps.blocked': 'Кандидат на блокировку', 'd.apps.add': 'Добавить', 'd.apps.cancel': 'Отмена',
+    'd.apps.blocked': 'Требует проверки политики блокировки', 'd.apps.add': 'Добавить', 'd.apps.cancel': 'Отмена',
+    'd.apps.review_block': 'Проверить политику блокировки', 'd.apps.signed_block': 'Заблокировано подписанной политикой',
+    'd.apps.policy_missing': 'Нет в каталоге подписанной политики',
     'd.apps.metadata_note': 'Категория является метаданными каталога. Покрытие определяется разрешениями клиента, а доступ — подписанной политикой приложений.',
     'd.apps.th_tool': 'Инструмент', 'd.apps.th_domain': 'Домен', 'd.apps.th_category': 'Категория',
     'd.apps.th_source': 'Источник', 'd.apps.th_actions': 'Действия', 'd.apps.builtin': 'Встроенный', 'd.apps.custom': 'Свой',
@@ -3238,6 +3242,9 @@ const POLICY_MODE_INFO = Object.freeze({
 let currentPolicyHead = null;
 let policyApplicationSelection = new Set();
 let pendingPolicyCommit = null;
+let applicationClientSyncNotice = null;
+let roleClientSyncNotice = null;
+let deviceRoleClientSyncNotice = null;
 
 function policyModeLabel(mode) {
   return POLICY_MODE_INFO[mode]?.label || String(mode || 'Unknown');
@@ -3340,6 +3347,74 @@ function policyCanManageNote(policy) {
   return policy.can_manage ? '' : `<div class="policy-band warning" role="note"><h2>View-only policy access</h2><p>Your role can inspect effective policy and immutable history but cannot publish changes. A policy administrator must perform lifecycle actions.</p></div>`;
 }
 
+function applicationClientSyncMarkup() {
+  if (!applicationClientSyncNotice) return '';
+  return `<div id="applicationClientSyncNotice" class="policy-band warning" role="status">
+    <div class="policy-band-head">
+      <div><h2>Client synchronization pending</h2><p>Policy version ${esc(applicationClientSyncNotice.version)} is published. Enrolled clients poll every 15 seconds. Before testing enforcement, confirm <code>localhost:8401</code> shows policy version ${esc(applicationClientSyncNotice.version)} and reports organization policy active.</p></div>
+      <button type="button" class="btn" onclick="acknowledgeApplicationClientSync()">I confirmed the client updated</button>
+    </div>
+  </div>`;
+}
+
+window.acknowledgeApplicationClientSync = () => {
+  applicationClientSyncNotice = null;
+  document.getElementById('applicationClientSyncNotice')?.remove();
+  policyLive('Client policy synchronization confirmed.');
+};
+
+function roleQuotaSummary(rpm, tokens) {
+  const requestLimit = rpm > 0 ? `${fmtNum(rpm)} request${rpm===1?'':'s'}/min` : 'no request-rate limit';
+  const tokenLimit = tokens > 0 ? `${fmtNum(tokens)} tokens/day` : 'no daily token limit';
+  return `${requestLimit} and ${tokenLimit}`;
+}
+
+function roleClientSyncMarkup() {
+  if (!roleClientSyncNotice) return '';
+  const limits = roleQuotaSummary(roleClientSyncNotice.rpm, roleClientSyncNotice.tokens);
+  return `<div id="roleClientSyncNotice" class="policy-band warning" role="status">
+    <div class="policy-band-head">
+      <div><h2>Client synchronization pending</h2><p>Role ${esc(roleClientSyncNotice.name)} was saved with ${esc(limits)}. Enrolled clients poll every 15 seconds. Before testing enforcement, confirm <code>localhost:8401</code> shows Role: ${esc(roleClientSyncNotice.name)} and these limits.</p></div>
+      <button type="button" class="btn" onclick="acknowledgeRoleClientSync()">I confirmed the client updated</button>
+    </div>
+  </div>`;
+}
+
+window.acknowledgeRoleClientSync = () => {
+  roleClientSyncNotice = null;
+  document.getElementById('roleClientSyncNotice')?.remove();
+  showToast('Client role synchronization confirmed.');
+};
+
+function deviceRoleClientSyncMarkup() {
+  if (!deviceRoleClientSyncNotice) return '';
+  const role = deviceRoleClientSyncNotice.role;
+  const device = deviceRoleClientSyncNotice.device;
+  const assignment = role
+    ? `Role ${esc(role)} was assigned to ${esc(device)}.`
+    : `The role assignment was removed from ${esc(device)}.`;
+  const confirmation = role
+    ? `shows Role: ${esc(role)} and the current limits`
+    : 'shows that no role is assigned';
+  return `<div id="deviceRoleClientSyncNotice" class="policy-band warning" role="status">
+    <div class="policy-band-head">
+      <div><h2>Client synchronization pending</h2><p>${assignment} Enrolled clients poll every 15 seconds. Before testing enforcement, confirm <code>localhost:8401</code> ${confirmation}.</p></div>
+      <button type="button" class="btn" onclick="acknowledgeDeviceRoleClientSync()">I confirmed the client updated</button>
+    </div>
+  </div>`;
+}
+
+function renderDeviceRoleClientSyncNotice() {
+  const host = document.getElementById('deviceRoleClientSyncNoticeHost');
+  if (host) host.innerHTML = deviceRoleClientSyncMarkup();
+}
+
+window.acknowledgeDeviceRoleClientSync = () => {
+  deviceRoleClientSyncNotice = null;
+  document.getElementById('deviceRoleClientSyncNotice')?.remove();
+  showToast('Client role synchronization confirmed.');
+};
+
 function syncGlobalPolicyManageControl(policy) {
   const button = document.getElementById('globalNewRuleButton');
   if (button) button.hidden = policy?.can_manage !== true;
@@ -3397,8 +3472,18 @@ function toolCategoryOptions(selected) {
 }
 
 function toolCategoryBadge(category) {
-  const className = category === 'blocked' ? 'block' : category === 'sanctioned' ? 'allow' : 'monitor';
+  const className = category === 'sanctioned' ? 'allow' : 'monitor';
   return `<span class="policy-state ${className}">${esc(toolCategoryLabel(category))}</span>`;
+}
+
+function inventoryBlockPolicyAction(tool, policy) {
+  if (tool.category !== 'blocked') return '';
+  const app = (Array.isArray(policy?.applications) ? policy.applications : []).find(candidate => candidate.id === tool.id);
+  if (!app) return `<span class="policy-note">${esc(t('d.apps.policy_missing'))}</span>`;
+  if (app.effective_state === 'block' || app.effective_state === 'blocked') return `<span class="policy-note">${esc(t('d.apps.signed_block'))}</span>`;
+  if (!policy.can_manage) return '';
+  const name = tool.name || tool.domain || tool.id;
+  return `<button type="button" class="btn" data-inventory-policy-review="${esc(tool.id)}" aria-label="${esc(t('d.apps.review_block'))}: ${esc(name)}" onclick="previewInventoryBlockPolicy(this.dataset.inventoryPolicyReview,this)">${esc(t('d.apps.review_block'))}</button>`;
 }
 
 function normalizedToolDomain(raw) {
@@ -3414,7 +3499,7 @@ function isValidToolDomain(raw) {
   );
 }
 
-function toolInventoryMarkup(tools, error, canManage) {
+function toolInventoryMarkup(tools, error, canManage, policy) {
   if (error) return adminErrorMarkup('monitored-tools', error, 'Could not load the AI service inventory');
   const rows = Array.isArray(tools) ? tools : [];
   return `<div class="policy-table-wrap"><table class="policy-table">
@@ -3424,12 +3509,12 @@ function toolInventoryMarkup(tools, error, canManage) {
       <td><code>${esc(tool.domain||'')}</code></td>
       <td>${toolCategoryBadge(tool.category)}${tool.is_overridden?`<div class="policy-note">Tenant override; default ${esc(toolCategoryLabel(tool.default_category||tool.category))}</div>`:''}</td>
       <td>${tool.is_builtin?'Built in':'Tenant managed'}</td>
-      ${canManage?`<td><button type="button" class="btn" data-tool-edit data-tool-id="${esc(tool.id)}" data-tool-name="${esc(tool.name||'')}" data-tool-domain="${esc(tool.domain||'')}" data-tool-category="${esc(tool.category||'unsanctioned')}" data-tool-default-category="${esc(tool.default_category||tool.category||'unsanctioned')}" data-tool-builtin="${tool.is_builtin?'true':'false'}" data-tool-overridden="${tool.is_overridden?'true':'false'}" aria-label="Edit ${esc(tool.name||tool.domain)}" onclick="openToolEditor(this)">Edit</button></td>`:''}
+      ${canManage?`<td><div class="policy-cell-actions"><button type="button" class="btn" data-tool-edit data-tool-id="${esc(tool.id)}" data-tool-name="${esc(tool.name||'')}" data-tool-domain="${esc(tool.domain||'')}" data-tool-category="${esc(tool.category||'unsanctioned')}" data-tool-default-category="${esc(tool.default_category||tool.category||'unsanctioned')}" data-tool-builtin="${tool.is_builtin?'true':'false'}" data-tool-overridden="${tool.is_overridden?'true':'false'}" aria-label="Edit ${esc(tool.name||tool.domain)}" onclick="openToolEditor(this)">Edit</button>${inventoryBlockPolicyAction(tool,policy)}</div></td>`:''}
     </tr>`).join('')}</tbody>
   </table>${rows.length?'':'<div class="policy-empty">No services are in the inventory.</div>'}</div>`;
 }
 
-function toolInventorySection(tools, error, canManage) {
+function toolInventorySection(tools, error, canManage, policy) {
   return `<section class="policy-section" aria-labelledby="toolInventoryHeading" style="margin-top:32px">
     <div class="page-head"><div><h2 id="toolInventoryHeading" style="font-size:18px">${t('d.apps.tools_title')}</h2><p>${t('d.apps.tools_sub')}</p></div>
       ${canManage?`<div class="page-tools"><button type="button" class="btn primary" data-add-tool-trigger onclick="openAddToolForm()">${t('d.apps.add_tool')}</button></div>`:''}
@@ -3444,8 +3529,8 @@ function toolInventorySection(tools, error, canManage) {
       <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>
       <div class="tool-form-actions"><button type="button" class="btn" data-tool-action onclick="cancelAddToolForm()">${t('d.apps.cancel')}</button><button type="submit" class="btn primary" data-tool-action>${t('d.apps.add')}</button></div>
     </form>`:'<div class="policy-note" style="margin-bottom:12px">Only workspace administrators can change service inventory metadata.</div>'}
-    ${toolInventoryMarkup(tools,error,canManage)}
-    <p class="policy-note">Classification is catalog metadata, not an enforcement command. New services inherit the current application mode; use the policy table above to preview and publish explicit Allow or Block intent.</p>
+    ${toolInventoryMarkup(tools,error,canManage,policy)}
+    <p class="policy-note">Classification is catalog metadata, not an enforcement command. "Needs block policy review" records review intent only. Use Review block policy to preview effective impact, then explicitly publish a signed policy version.</p>
   </section>`;
 }
 
@@ -3481,6 +3566,7 @@ async function renderAppsView() {
       <div><h1>Application policy</h1><p>Control HTTP and HTTPS destination access through runtime policy. Catalog rows provide direct actions for known AI services.</p>${policyHeadMeta(policy)}</div>
       <div class="page-tools"><button type="button" class="btn" onclick="openPolicyHistory('applications',this)">History and undo</button></div>
     </div>
+    ${applicationClientSyncMarkup()}
     ${policyCanManageNote(policy)}
     <section class="policy-band" aria-labelledby="applicationModeHeading">
       <div class="policy-band-head">
@@ -3528,7 +3614,7 @@ async function renderAppsView() {
       ${applications.length?'':'<div class="policy-empty">No supported applications are in the policy inventory.</div>'}
     </div>
     <p class="policy-note">The controls above change signed application policy. Every successful publication creates a new immutable version.</p>
-    ${toolInventorySection(inventoryTools,inventoryError,canManageInventory)}`;
+    ${toolInventorySection(inventoryTools,inventoryError,canManageInventory,policy)}`;
   requestAnimationFrame(syncPolicyApplicationSelectionControls);
 }
 
@@ -3797,6 +3883,22 @@ window.previewApplicationAction = async (applicationID, action, trigger) => {
   await openApplicationPolicyPreview('applications', body, trigger);
 };
 
+window.previewInventoryBlockPolicy = async (applicationID, trigger) => {
+  if (!applicationID || !currentPolicyHead?.can_manage) return;
+  const app = (Array.isArray(currentPolicyHead.applications) ? currentPolicyHead.applications : []).find(candidate => candidate.id === applicationID);
+  if (!app) {
+    showToast(t('d.apps.policy_missing'), 'error');
+    policyLive(t('d.apps.policy_missing'));
+    return;
+  }
+  const body = {
+    expected_revision:currentPolicyHead.revision,
+    changes:[{ application_id:applicationID, intent:currentPolicyHead.application_mode === 'allowlist' ? 'inherit' : 'block' }],
+  };
+  if (currentPolicyHead.application_mode === 'monitor_only') body.mode = 'denylist';
+  await openApplicationPolicyPreview('applications', body, trigger);
+};
+
 window.previewBulkApplicationAction = async (action, trigger) => {
   if (!action || !currentPolicyHead?.can_manage) return;
   if (!policyApplicationSelection.size) {
@@ -3831,9 +3933,19 @@ async function openApplicationPolicyPreview(kind, body, trigger) {
     const structured = Array.isArray(preview.structured_changes) ? preview.structured_changes : [];
     const changeNotes = Array.isArray(preview.changes) ? preview.changes : [];
     const previewMode = body.mode || currentPolicyHead.application_mode;
+    const requestedBlockIDs = new Set((Array.isArray(body.changes) ? body.changes : []).filter(change => change.intent === 'block').map(change => change.application_id));
+    const otherPreparedBlocks = body.mode === 'denylist' && currentPolicyHead.application_mode === 'monitor_only'
+      ? (Array.isArray(currentPolicyHead.applications) ? currentPolicyHead.applications : []).filter(app => app.intent === 'block' && !requestedBlockIDs.has(app.id))
+      : [];
+    const clearedPreparedAllows = body.mode === 'denylist' && currentPolicyHead.application_mode === 'monitor_only'
+      ? (Array.isArray(currentPolicyHead.applications) ? currentPolicyHead.applications : []).filter(app => app.intent === 'allow')
+      : [];
     drawerBody.innerHTML = `
       <div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div>
       <div class="policy-band warning"><h3>Effective impact</h3><p>${esc(preview.summary)}</p></div>
+      ${body.mode==='denylist'&&currentPolicyHead.application_mode==='monitor_only'?'<div class="policy-band danger"><h3>Denylist activates only after publication</h3><p>This preview combines the mode switch and selected Block intent in one signed policy version. Monitoring remains unchanged unless you choose Publish new version.</p></div>':''}
+      ${otherPreparedBlocks.length?`<div class="policy-band danger"><h3>Other prepared blocks will activate</h3><p>Switching to Denylist also activates ${otherPreparedBlocks.length} previously prepared Block intent${otherPreparedBlocks.length===1?'':'s'}: ${otherPreparedBlocks.map(app=>esc(app.name||app.id)).join(', ')}.</p></div>`:''}
+      ${clearedPreparedAllows.length?`<div class="policy-band warning"><h3>Prepared allows will be cleared</h3><p>Denylist mode does not use Allow intents. Publishing clears ${clearedPreparedAllows.length} prepared Allow intent${clearedPreparedAllows.length===1?'':'s'}: ${clearedPreparedAllows.map(app=>esc(app.name||app.id)).join(', ')}.</p></div>`:''}
       ${previewMode==='allowlist'?'<div class="policy-band danger"><h3>Full HTTP and HTTPS allowlist</h3><p>Publishing blocks every web destination that is not explicitly approved, including destinations outside this application catalog. Browser clients need permission for all HTTP and HTTPS hosts; a client without that coverage rejects the bundle, retains its last-known-good policy, and reports a permission or coverage error.</p></div>':''}
       <div class="policy-summary" style="grid-template-columns:repeat(3,1fr)">
         <div><span>Catalog allowed</span><strong>${Number(preview.before?.allowed)||0} → ${Number(preview.after?.allowed)||0}</strong></div>
@@ -3862,12 +3974,13 @@ window.commitPendingApplicationPolicy = async () => {
       ? await publishTenantApplicationMode(pendingPolicyCommit.request, pendingPolicyCommit.requestKey)
       : await publishTenantApplicationChanges(pendingPolicyCommit.request, pendingPolicyCommit.requestKey);
     currentPolicyHead = next;
+    applicationClientSyncNotice = {version:next.version};
     policyApplicationSelection.clear();
     pendingPolicyCommit = null;
     setPolicyDrawerMutationBusy(false);
     closeDrawer();
-    showToast(`Application policy ${next.version} published.`);
-    policyLive(`Application policy version ${next.version} published.`);
+    showToast(`Application policy ${next.version} published. Client synchronization is pending.`);
+    policyLive(`Application policy version ${next.version} published. Client synchronization is pending.`);
     refreshCurrentView('apps');
   } catch (error) {
     setPolicyDrawerMutationBusy(false);
@@ -5583,6 +5696,7 @@ async function renderRoles() {
       <div><h1>${t('d.crumb.roles')}</h1><p>${rolesError?t('d.ro.load_unavailable'):t('d.ro.configured',{n:roles.length})}</p></div>
       <div style="display:flex;gap:8px;"><button class="btn primary" id="newRoleButton" style="font-size:12px;" ${rolesError?'disabled title="Roles must load before creating a role"':''} onclick="openCreateRole()">${t('d.ro.new')}</button><button class="btn" id="resetRolesButton" style="font-size:12px;color:var(--warning-fg);border-color:var(--warning-fg);" ${rolesError?'disabled title="Roles must load before resetting defaults"':''} onclick="resetRolesToDefaults()">${t('d.ro.reset')}</button></div>
     </div>
+    ${roleClientSyncMarkup()}
     <div id="createRolePanel" style="display:none;background:var(--surface-2);border:.5px solid var(--border);border-radius:var(--radius-lg);padding:16px;margin-bottom:16px;">
       <div style="font-size:13px;font-weight:500;margin-bottom:10px;">${t('d.ro.new_desc')}</div>
       <div class="role-create-row"><input id="newRolePrompt" type="text" aria-label="Role description" placeholder='${t('d.ro.prompt_ph')}' oninput="rolePromptChanged()" style="flex:1;min-width:0;height:34px;padding:0 10px;border:.5px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:13px;outline:none;font-family:inherit;"><button class="btn primary" style="font-size:12px;" id="aiRoleBtn" onclick="aiSuggestRole()">${t('d.ro.ask_ai')}</button></div>
@@ -5608,6 +5722,7 @@ async function renderRoles() {
             ${pii?`<span class="badge ${pii==='block'?'danger':pii==='redact'?'warning':''}">${esc('PII: '+pii)}</span>`:''}
             ${r.sensitive?'<span class="badge warning">sensitive</span>':''}
             ${r.tokens_per_day?`<span class="badge">${fmtNum(r.tokens_per_day)} tok/day</span>`:''}
+            ${r.requests_per_minute?`<span class="badge">${fmtNum(r.requests_per_minute)} req/min</span>`:''}
             ${ta.length?`<span class="badge success">${ta.length} tools</span>`:''}${td.length?`<span class="badge danger">${td.length} denied</span>`:''}
           </div></div>
           <button type="button" class="btn" style="font-size:11px;padding:4px 10px;" aria-expanded="false" aria-controls="role-detail-${i}" onclick="toggleRoleDetail(${i},this)">${t('d.ro.edit')}</button>
@@ -5640,11 +5755,11 @@ async function renderRoles() {
           <div class="role-edit-grid">
             <div>
               <label for="role-tokday-${i}" style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.tok_day')}</label>
-              <input id="role-tokday-${i}" type="number" value="${r.tokens_per_day||''}" placeholder="${t('d.ro.unlimited')}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
+              <input id="role-tokday-${i}" type="number" min="0" max="1000000000" step="1" value="${r.tokens_per_day||''}" placeholder="${t('d.ro.unlimited')}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
             </div>
             <div>
               <label for="role-rpm-${i}" style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);display:block;margin-bottom:4px;">${t('d.ro.rpm')}</label>
-              <input id="role-rpm-${i}" type="number" value="${r.requests_per_minute||''}" placeholder="${t('d.ro.unlimited')}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
+              <input id="role-rpm-${i}" type="number" min="0" max="10000000" step="1" value="${r.requests_per_minute||''}" placeholder="${t('d.ro.unlimited')}" style="width:100%;padding:6px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font-size:12px;">
             </div>
           </div>
           <div class="role-edit-grid">
@@ -5685,7 +5800,8 @@ window.saveRoleEdit = async (idx, name) => {
   const topicsDeny = (document.getElementById('role-topd-'+idx)?.value||'').split(',').map(s=>s.trim()).filter(Boolean);
   try {
     await updateAdminRole(name, { mode, pii_policy: pii, models_allow: models, tokens_per_day: tokDay, requests_per_minute: rpm, tools_allow: toolsAllow, tools_deny: toolsDeny, topics_deny: topicsDeny });
-    showToast(t('d.ro.updated',{name}));
+    roleClientSyncNotice = {name, rpm, tokens:tokDay};
+    showToast(`${t('d.ro.updated',{name})} Client synchronization is pending.`);
     refreshCurrentView('roles');
   } catch(e) { alert(t('d.ro.save_fail')+e); }
 };
@@ -6444,6 +6560,8 @@ async function renderDevices() {
       <div class="page-tools"><button class="btn" onclick="renderDevices()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> ${t('d.btn.refresh')}</button></div>
     </div>
 
+    <div id="deviceRoleClientSyncNoticeHost">${deviceRoleClientSyncMarkup()}</div>
+
     ${rolesError ? adminErrorMarkup('device-roles', rolesError, t('d.error.device_roles')) : ''}
 
     <div class="stat-row" style="grid-template-columns:repeat(${totalTokIn||totalTokOut ? 5 : 3},1fr);">
@@ -6542,6 +6660,10 @@ async function assignDeviceRole(deviceId, role, selectEl) {
       body:JSON.stringify({device_id:deviceId, tenant_id:TENANT, role:role})
     });
     if (selectEl) selectEl.dataset.currentRole = role;
+    const device = selectEl?.closest('.dev-card')?.querySelector('.dev-card-name')?.textContent?.trim() || deviceId;
+    deviceRoleClientSyncNotice = {device, role};
+    renderDeviceRoleClientSyncNotice();
+    showToast('Role assignment saved. Client synchronization is pending.');
   } catch(error) {
     if (selectEl) selectEl.value = previousRole;
     showToast(adminErrorText(error, t('d.error.role_assignment')), 'error');

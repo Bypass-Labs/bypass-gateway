@@ -106,7 +106,8 @@ func TestErrorEnvelope_AllVariants(t *testing.T) {
 	cases := []*proxyError{
 		errAuthMissing(), errAuthInvalid(errors.New("x")),
 		errPolicyDenied(), errContentBlocked(), errToolCallDenied(),
-		errRateLimited(), errTooLarge(), errTooManyMessages(),
+		errRateLimited(), errRequestBudgetExceeded(), errTokenBudgetExceeded(time.Now()),
+		errTooLarge(), errTooManyMessages(),
 		errInvalidRequest(nil), errUpstream(errors.New("u")),
 		errUpstreamTimeout(nil), errStreamAborted(nil),
 		errInternal(errors.New("i")), errUpstreamUnavailable(),

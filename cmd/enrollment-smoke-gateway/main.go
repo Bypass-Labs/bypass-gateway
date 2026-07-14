@@ -305,7 +305,11 @@ func newSmokePolicyBundle(tenantID, deviceID string) (smokePolicyBundle, error) 
 		},
 		ManagedRulePackVersion: ruleSet.Version,
 		ManagedRules:           managed,
-		CustomRules:            []smokeCustomRule{},
+		CustomRules: []smokeCustomRule{{
+			ID: "release-smoke-block", Version: 1, Status: "active",
+			ConfiguredAction: "block", EffectiveAction: "block",
+			Conditions: smokeRuleConditions{Keywords: []string{"wcf-release-smoke-block"}},
+		}},
 	}
 	bundle.BundleVersion, err = computeSmokePolicyBundleVersion(bundle)
 	if err != nil {

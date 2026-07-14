@@ -137,11 +137,12 @@ type applicationPolicyMutationRequest struct {
 }
 
 var builtinApplicationAliases = map[string][]string{
-	// Anthropic identifies these as existing endpoints carrying Claude chat
-	// traffic. Broad apex domains are intentionally excluded because aliases
-	// use suffix matching:
+	// Anthropic identifies the API/platform hosts as Claude chat endpoints and
+	// the bridge host as the dedicated Desktop/Chrome connector transport. All
+	// are Claude application surfaces; broad apex domains remain excluded
+	// because aliases use suffix matching:
 	// https://support.claude.com/en/articles/13065128-claude-in-chrome-admin-controls
-	"claude":     {"api.anthropic.com", "platform.claude.com"},
+	"claude":     {"api.anthropic.com", "bridge.claudeusercontent.com", "platform.claude.com"},
 	"gemini":     {"generativelanguage.googleapis.com"},
 	"perplexity": {"api.perplexity.ai"},
 	"grok":       {"api.x.ai", "x.ai"},
@@ -920,7 +921,7 @@ func (s *demoServer) handlePublishApplicationPolicy(w http.ResponseWriter, r *ht
 		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
 		return
 	}
-	if (modeOnly && (request.Mode == "" || len(request.Changes) != 0)) || (!modeOnly && (request.Mode != "" || len(request.Changes) == 0)) {
+	if (modeOnly && (request.Mode == "" || len(request.Changes) != 0)) || (!modeOnly && len(request.Changes) == 0) {
 		writePolicyError(w, r, fmt.Errorf("%w: request does not match this operation", errInvalidPolicyMutation))
 		return
 	}

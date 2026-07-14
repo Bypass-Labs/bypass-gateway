@@ -88,7 +88,7 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 				proxy.ClearEnforcer()
 				cancel()
 				// Clear every WCF-owned routing layer, including partial coverage.
-				_ = clearSystemProxy(snap.ProxyAddr)
+				_ = clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, localCACertPath())
 				return false, 0
 			}
 		case err := <-errCh:
@@ -96,7 +96,7 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 				slog.Error("service_component_failed", "err", err)
 				// Restore networking before exiting. Proxy settings can outlive
 				// the process after the user explicitly enables them.
-				_ = clearSystemProxy(snap.ProxyAddr)
+				_ = clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, localCACertPath())
 				return true, 1
 			}
 		}

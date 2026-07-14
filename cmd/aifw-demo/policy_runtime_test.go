@@ -2,12 +2,19 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/aifw/aifw/internal/policy"
+	"github.com/aifw/aifw/internal/tenant"
 )
 
 type runtimeRoleDTO struct {
@@ -54,6 +61,32 @@ func meridianAdminToken(t *testing.T, rt *demoRuntime) string {
 		t.Fatal(err)
 	}
 	return token
+}
+
+func authenticProxyChat(t *testing.T, rt *demoRuntime, tenantID, apiKey string) (int, string) {
+	t.Helper()
+	body := `{"model":"claude-sonnet-4-5","max_tokens":1,"messages":[{"role":"user","content":"hello"}]}`
+	req, err := http.NewRequest(http.MethodPost, "http://"+rt.proxySrv.Addr()+"/v1/chat/completions", bytes.NewBufferString(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-API-Key", apiKey)
+	req.Header.Set("X-Tenant-ID", tenantID)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var envelope struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&envelope); err != nil {
+		t.Fatalf("decode authentic proxy response: %v", err)
+	}
+	return res.StatusCode, envelope.Error.Code
 }
 
 func TestPolicyMutationsPublishToRunAndRole(t *testing.T) {
@@ -120,6 +153,154 @@ func TestPolicyMutationsPublishToRunAndRole(t *testing.T) {
 	}
 	if denied.PolicyVersion == blockedModeRun.PolicyVersion {
 		t.Fatalf("policy version did not change after role update: %q", denied.PolicyVersion)
+	}
+}
+
+func TestAuthenticProxyUsesProvisionedTenantBudgetAfterLiveEdit(t *testing.T) {
+	baseURL, rt, stop := newTestHarnessRuntime(t)
+	defer stop()
+
+	const (
+		tenantID = "budget-hot-reload"
+		apiKey   = "budget-hot-reload-secret"
+		admin    = "admin@budget-hot-reload.example"
+	)
+	roles := tenantRolesForEnforcementMode("monitor")
+	for i := range roles {
+		if roles[i].Name == "it" {
+			roles[i].Perms.Models.Allow = []string{"claude-sonnet-4-5"}
+		}
+	}
+	rec := &OrgRecord{
+		TenantID: tenantID, AppID: "wcf_budget_hot_reload", AdminEmail: admin,
+		AdminAuthSource: authSourceBuiltin, SSOProvider: "none", PolicyRoles: roles,
+		CreatedAt: time.Now(),
+	}
+	if err := rt.orgRegistry.Create(rec); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256([]byte(apiKey))
+	if err := rt.tStore.Upsert(&tenant.Tenant{
+		ID: tenantID, Issuers: []string{"https://budget-hot-reload.example/"}, Audience: "aifw://" + tenantID,
+		RoleAllowlist: []string{"it"}, MaxJWTLifetime: time.Hour, MaxClockSkew: 30 * time.Second,
+		AllowedAlgs: []string{"EdDSA"}, JWKSURLs: []string{"https://budget-hot-reload.example/.well-known/jwks.json"},
+		APIKeys: []tenant.APIKey{{ID: "test", HashSHA256: hex.EncodeToString(digest[:]), Sub: "device-user", Roles: []string{"it"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rt.roleMgr.mu.Lock()
+	err := rt.roleMgr.hydrateTenantRolesLocked(t.Context(), tenantID, rec.PolicyRoles)
+	rt.roleMgr.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := rt.roleMgr.policyEngineForTenant(tenantID)
+	if before == nil || before == rt.roleMgr.policyEngine() {
+		t.Fatal("provisioned tenant did not receive its own compiled policy engine")
+	}
+
+	// There is intentionally no upstream for this test tenant. A 503 proves the
+	// request passed authentication and the tenant-specific policy/budget path.
+	if status, code := authenticProxyChat(t, rt, tenantID, apiKey); status != http.StatusServiceUnavailable || code != "upstream_error" {
+		t.Fatalf("baseline proxy response = %d/%q, want 503/upstream_error", status, code)
+	}
+
+	token, err := rt.orgSigner.Sign(admin, tenantID, []string{"admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	roleURL := baseURL + "/api/admin/roles/it?tenant_id=" + tenantID
+	if status := adminJSONRequest(t, http.MethodPatch, roleURL, token, map[string]any{
+		"requests_per_minute": 1,
+		"tokens_per_day":      80,
+	}, nil); status != http.StatusOK {
+		t.Fatalf("role budget patch status = %d, want %d", status, http.StatusOK)
+	}
+	after := rt.roleMgr.policyEngineForTenant(tenantID)
+	if after == nil || after == before {
+		t.Fatal("live role edit did not publish a replacement tenant policy engine")
+	}
+	updatedRole, ok := after.ResolveRole("it")
+	if !ok || updatedRole.Perms.Budgets.RequestsPerMinute != 1 || updatedRole.Perms.Budgets.TokensPerDay != 80 {
+		t.Fatalf("published role budgets = %+v found=%v, want 1 RPM/80 tokens", updatedRole.Perms.Budgets, ok)
+	}
+
+	if status, code := authenticProxyChat(t, rt, tenantID, apiKey); status != http.StatusTooManyRequests || code != "request_budget_exceeded" {
+		t.Fatalf("post-edit proxy response = %d/%q, want 429/request_budget_exceeded", status, code)
+	}
+}
+
+func TestAdminRolePatchPreservesUnspecifiedPolicyFields(t *testing.T) {
+	baseURL, rt, stop := newTestHarnessRuntime(t)
+	defer stop()
+	token := meridianAdminToken(t, rt)
+	roleURL := baseURL + "/api/admin/roles/ceo?tenant_id=meridian"
+
+	var before adminRoleDTO
+	if status := adminJSONRequest(t, http.MethodGet, roleURL, token, nil, &before); status != http.StatusOK {
+		t.Fatalf("role read status = %d, want %d", status, http.StatusOK)
+	}
+	if !before.Sensitive || len(before.ScopesAllow) == 0 || len(before.ScopesDeny) == 0 {
+		t.Fatalf("fixture does not exercise hidden role fields: %+v", before)
+	}
+
+	patch := map[string]any{"tokens_per_day": 80, "requests_per_minute": 1}
+	var patched adminRoleDTO
+	if status := adminJSONRequest(t, http.MethodPatch, roleURL, token, patch, &patched); status != http.StatusOK {
+		t.Fatalf("role patch status = %d, want %d", status, http.StatusOK)
+	}
+	want := before
+	want.TokensDay = 80
+	want.RPM = 1
+	if !reflect.DeepEqual(patched, want) {
+		t.Fatalf("patched role = %+v, want %+v", patched, want)
+	}
+
+	var stored adminRoleDTO
+	if status := adminJSONRequest(t, http.MethodGet, roleURL, token, nil, &stored); status != http.StatusOK {
+		t.Fatalf("updated role read status = %d, want %d", status, http.StatusOK)
+	}
+	if !reflect.DeepEqual(stored, want) {
+		t.Fatalf("stored role = %+v, want %+v", stored, want)
+	}
+	if status := adminJSONRequest(t, http.MethodPatch, roleURL, token, map[string]any{}, nil); status != http.StatusBadRequest {
+		t.Fatalf("empty role patch status = %d, want %d", status, http.StatusBadRequest)
+	}
+	for _, invalid := range []map[string]any{
+		{"tokens_per_day": -1},
+		{"tokens_per_day": policy.MaxTokensPerDay + 1},
+		{"requests_per_minute": -1},
+		{"requests_per_minute": policy.MaxRequestsPerMinute + 1},
+	} {
+		if status := adminJSONRequest(t, http.MethodPatch, roleURL, token, invalid, nil); status != http.StatusBadRequest {
+			t.Fatalf("invalid budget patch %v status = %d, want %d", invalid, status, http.StatusBadRequest)
+		}
+	}
+	var afterInvalid adminRoleDTO
+	if status := adminJSONRequest(t, http.MethodGet, roleURL, token, nil, &afterInvalid); status != http.StatusOK {
+		t.Fatalf("role read after invalid budgets status = %d, want %d", status, http.StatusOK)
+	}
+	if !reflect.DeepEqual(afterInvalid, want) {
+		t.Fatalf("invalid budget patch changed role = %+v, want %+v", afterInvalid, want)
+	}
+}
+
+func TestAdminRolePatchPreservesInheritanceAndHiddenModelDeny(t *testing.T) {
+	rpm := 1
+	before := policy.Role{
+		Name: "regional_finance", Extends: []string{"finance"}, Sensitive: true,
+		When: `identity.attributes.region == "eu"`,
+		Perms: policy.Permissions{
+			Models:     policy.ListRule{Allow: []string{"claude"}, Deny: []string{"legacy-model"}},
+			DataScopes: policy.ScopeRule{Allow: []string{"finance:*"}, Deny: []string{"customers:pii"}},
+			Budgets:    policy.Budgets{TokensPerDay: 5000, RequestsPerMinute: 30},
+		},
+	}
+	want := before
+	want.Perms.Budgets.RequestsPerMinute = rpm
+	got := (adminRolePatchDTO{RPM: &rpm}).apply(before)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("patched hidden role fields = %+v, want %+v", got, want)
 	}
 }
 

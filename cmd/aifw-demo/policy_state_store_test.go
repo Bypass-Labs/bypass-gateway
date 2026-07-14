@@ -85,6 +85,9 @@ func TestProvisionedRoleStateSurvivesManagerRestart(t *testing.T) {
 	if err := hydrateRoleManagerFromOrgs(ctx, rm, orgs); err != nil {
 		t.Fatal(err)
 	}
+	if pe := rm.policyEngineForTenant("acme"); pe == nil {
+		t.Fatal("hydrated tenant has no compiled policy engine")
+	}
 
 	edited := tenantRoleSnapshot(rm, "acme")
 	edited[0].Perms.Budgets.TokensPerDay = 4242
@@ -93,6 +96,11 @@ func TestProvisionedRoleStateSurvivesManagerRestart(t *testing.T) {
 	rm.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
+	}
+	editedEngine := rm.policyEngineForTenant("acme")
+	editedRole, ok := editedEngine.ResolveRole(edited[0].Name)
+	if !ok || editedRole.Perms.Budgets.TokensPerDay != 4242 {
+		t.Fatalf("published tenant engine role=%+v found=%v", editedRole, ok)
 	}
 
 	blocked := tenantRoleSnapshot(rm, "acme")
@@ -114,6 +122,9 @@ func TestProvisionedRoleStateSurvivesManagerRestart(t *testing.T) {
 	}
 	if err := hydrateRoleManagerFromOrgs(ctx, restarted, orgs); err != nil {
 		t.Fatal(err)
+	}
+	if pe := restarted.policyEngineForTenant("acme"); pe == nil {
+		t.Fatal("restarted tenant has no compiled policy engine")
 	}
 	restored := tenantRoleSnapshot(restarted, "acme")
 	if len(restored) != len(initial) {
@@ -151,6 +162,7 @@ func TestScanOrgRowRestoresPolicyRoles(t *testing.T) {
 
 func TestOrgProvisionPersistsInitialEnforcementMode(t *testing.T) {
 	srv := newOrgProvisionAuthTestServer(t)
+	srv.rt.roleMgr = newPolicyStateTestRoleManager(t, &orgRegistryRoleStateStore{registry: srv.rt.orgRegistry})
 	token, err := srv.rt.orgSigner.Sign("admin@example.com", "tenant-a", []string{"user"})
 	if err != nil {
 		t.Fatal(err)
@@ -172,6 +184,13 @@ func TestOrgProvisionPersistsInitialEnforcementMode(t *testing.T) {
 			t.Fatalf("persisted onboarding role %q mode = %q, want block", role.Name, role.Perms.Mode)
 		}
 	}
+	engine := srv.rt.roleMgr.policyEngineForTenant("acme-bank")
+	if engine == nil {
+		t.Fatal("onboarding did not publish the provisioned tenant policy engine")
+	}
+	if role, ok := engine.ResolveRole("it"); !ok || role.Perms.Mode != tenant.ModeBlock {
+		t.Fatalf("published onboarding role = %+v found=%v, want it/block", role, ok)
+	}
 }
 
 func TestRoleStateFailureDoesNotPublishAndInvalidPolicyDoesNotPersist(t *testing.T) {
@@ -179,15 +198,19 @@ func TestRoleStateFailureDoesNotPublishAndInvalidPolicyDoesNotPersist(t *testing
 	store := &failingRoleStateStore{}
 	rm := newPolicyStateTestRoleManager(t, store)
 	rm.mu.Lock()
-	rm.setRolesForTenant("acme", defaultTenantRoles())
+	err := rm.hydrateTenantRolesLocked(ctx, "acme", defaultTenantRoles())
 	rm.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	initialEngine := rm.policyEngineForTenant("acme")
 
 	candidate := tenantRoleSnapshot(rm, "acme")
 	for i := range candidate {
 		candidate[i].Perms.Mode = tenant.ModeBlock
 	}
 	rm.mu.Lock()
-	err := rm.applyTenantRolesLocked(ctx, "acme", candidate)
+	err = rm.applyTenantRolesLocked(ctx, "acme", candidate)
 	rm.mu.Unlock()
 	if !errors.Is(err, errRoleStatePersistence) {
 		t.Fatalf("persistence error = %v, want errRoleStatePersistence", err)
@@ -199,6 +222,9 @@ func TestRoleStateFailureDoesNotPublishAndInvalidPolicyDoesNotPersist(t *testing
 		if role.Perms.Mode != tenant.ModeMonitor {
 			t.Fatalf("role %q was published after failed save: mode=%q", role.Name, role.Perms.Mode)
 		}
+	}
+	if rm.policyEngineForTenant("acme") != initialEngine {
+		t.Fatal("failed persistence published a replacement tenant engine")
 	}
 
 	bad := tenantRoleSnapshot(rm, "acme")
@@ -218,8 +244,11 @@ func TestEnforcementModePersistenceFailureReturnsServerError(t *testing.T) {
 	store := &failingRoleStateStore{}
 	rm := newPolicyStateTestRoleManager(t, store)
 	rm.mu.Lock()
-	rm.setRolesForTenant("acme", defaultTenantRoles())
+	err := rm.hydrateTenantRolesLocked(context.Background(), "acme", defaultTenantRoles())
 	rm.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv := &demoServer{rt: &demoRuntime{roleMgr: rm}}
 
 	req := httptest.NewRequest(http.MethodPut, "/api/admin/enforcement-mode?tenant_id=acme", strings.NewReader(`{"mode":"block"}`))

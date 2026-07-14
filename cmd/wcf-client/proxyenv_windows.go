@@ -27,6 +27,12 @@ func systemProxySupported() bool {
 //     browsing keeps working instead of the whole machine losing internet.
 //  3. CA trust env vars so Node/Python accept the MITM cert
 func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
+	if err := validateWindowsRuntimeOwner(); err != nil {
+		return &systemProxySetupError{
+			State: routingStateDeploymentBlocked, Code: "windows_user_owner_mismatch",
+			Message: err.Error(), Cause: err,
+		}
+	}
 	proxyURL := "http://" + proxyAddr
 	pacURL := expectedPACURL(dashboardAddr)
 
@@ -41,11 +47,34 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 		return routingOperationError("opening browser proxy settings", err)
 	}
 	defer inetKey.Close()
-	existingPAC, _, _ := inetKey.GetStringValue("AutoConfigURL")
-	if existingPAC != "" && !isOwnedPACURL(existingPAC, "") {
+	existingPAC, err := readWindowsRegistryString(inetKey, "AutoConfigURL")
+	if err != nil {
+		return routingOperationError("reading browser PAC settings", err)
+	}
+	proxyServer, err := readWindowsRegistryString(inetKey, "ProxyServer")
+	if err != nil {
+		return routingOperationError("reading manual browser proxy settings", err)
+	}
+	proxyOverride, err := readWindowsRegistryString(inetKey, "ProxyOverride")
+	if err != nil {
+		return routingOperationError("reading manual browser proxy bypass settings", err)
+	}
+	proxyEnable, err := readWindowsRegistryDWORD(inetKey, "ProxyEnable")
+	if err != nil {
+		return routingOperationError("reading manual browser proxy state", err)
+	}
+	if existingPAC.value != "" && !isOwnedPACURL(existingPAC.value, "") {
 		slog.Warn("wininet_foreign_pac", "code", "foreign_pac_deployment_blocked",
 			"detail", "managed PAC left unchanged; automatic WCF routing was not enabled")
 		return foreignPACSetupError()
+	}
+	legacyManualOwned, foreignManual := manualProxyOwnership(
+		proxyEnable.value != 0, proxyServer.value, proxyAddr,
+	)
+	if foreignManual {
+		slog.Warn("wininet_foreign_manual_proxy", "code", "foreign_manual_proxy_deployment_blocked",
+			"detail", "enabled manual browser proxy left unchanged; automatic WCF routing was not enabled")
+		return foreignManualProxySetupError()
 	}
 
 	// --- 1. Environment variables ---
@@ -64,23 +93,29 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 		envVars["REQUESTS_CA_BUNDLE"] = caCertPath
 		envVars["SSL_CERT_FILE"] = caCertPath
 	}
-	type previousRegistryValue struct {
-		value  string
-		exists bool
-	}
-	previous := make(map[string]previousRegistryValue, len(envVars))
+	previous := make(map[string]windowsRegistryString, len(envVars))
 	for name := range envVars {
-		value, _, readErr := envKey.GetStringValue(name)
-		previous[name] = previousRegistryValue{value: value, exists: readErr == nil}
+		value, readErr := readWindowsRegistryString(envKey, name)
+		if readErr != nil {
+			return routingOperationError("reading process proxy variables", readErr)
+		}
+		if registryEnvironmentValueConflicts(value.value, envVars[name]) {
+			slog.Warn("foreign_proxy_environment", "code", "foreign_environment_deployment_blocked",
+				"var", name, "detail", "existing value left unchanged; automatic WCF routing was not enabled")
+			return foreignEnvironmentSetupError(name)
+		}
+		previous[name] = value
 	}
 	restoreEnvironment := func() {
 		for name, old := range previous {
-			if old.exists {
-				_ = envKey.SetStringValue(name, old.value)
-			} else {
-				_ = envKey.DeleteValue(name)
-			}
+			restoreWindowsRegistryString(envKey, name, old)
 		}
+	}
+	restoreInternetSettings := func() {
+		restoreWindowsRegistryString(inetKey, "AutoConfigURL", existingPAC)
+		restoreWindowsRegistryDWORD(inetKey, "ProxyEnable", proxyEnable)
+		restoreWindowsRegistryString(inetKey, "ProxyServer", proxyServer)
+		restoreWindowsRegistryString(inetKey, "ProxyOverride", proxyOverride)
 	}
 	for name, val := range envVars {
 		if err := envKey.SetStringValue(name, val); err != nil {
@@ -99,19 +134,27 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 		restoreEnvironment()
 		return routingOperationError("publishing the browser PAC", err)
 	}
-	// Disable any manual proxy so the PAC is the only setting steering browser
-	// traffic (and so an older WCF version cannot remain active in parallel).
-	if err := inetKey.SetDWordValue("ProxyEnable", 0); err != nil {
-		restoreEnvironment()
-		if existingPAC == "" {
-			_ = inetKey.DeleteValue("AutoConfigURL")
-		} else {
-			_ = inetKey.SetStringValue("AutoConfigURL", existingPAC)
+	// Migrate only an enabled manual proxy from an older WCF version. Disabled
+	// fields are inert historical state and may belong to another application.
+	if legacyManualOwned {
+		if err := inetKey.SetDWordValue("ProxyEnable", 0); err != nil {
+			restoreEnvironment()
+			restoreInternetSettings()
+			return routingOperationError("disabling the legacy browser proxy", err)
 		}
-		return routingOperationError("disabling the legacy browser proxy", err)
+		if err := deleteWindowsRegistryValue(inetKey, "ProxyServer"); err != nil {
+			restoreEnvironment()
+			restoreInternetSettings()
+			return routingOperationError("removing the legacy browser proxy", err)
+		}
+		if proxyOverride.value == "localhost;127.0.0.1;<local>" {
+			if err := deleteWindowsRegistryValue(inetKey, "ProxyOverride"); err != nil {
+				restoreEnvironment()
+				restoreInternetSettings()
+				return routingOperationError("removing the legacy browser proxy bypass", err)
+			}
+		}
 	}
-	_ = inetKey.DeleteValue("ProxyServer")
-	_ = inetKey.DeleteValue("ProxyOverride")
 	slog.Info("wininet_pac_set")
 
 	broadcastSettingChange()
@@ -120,35 +163,45 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 }
 
 // clearSystemProxy removes proxy settings if they point to this proxy.
-func clearSystemProxy(proxyAddr string) error {
+func clearSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 	proxyURL := "http://" + proxyAddr
+	var cleanupErrs []error
 
 	// --- 1. Environment variables ---
 	envKey, err := registry.OpenKey(registry.CURRENT_USER, `Environment`, registry.SET_VALUE|registry.QUERY_VALUE)
 	if err != nil {
-		return fmt.Errorf("open registry Environment key: %w", err)
-	}
-	defer envKey.Close()
-
-	for _, name := range []string{"HTTPS_PROXY", "HTTP_PROXY"} {
-		val, _, err := envKey.GetStringValue(name)
-		if err != nil {
-			continue
+		cleanupErrs = append(cleanupErrs, fmt.Errorf("open registry Environment key: %w", err))
+	} else {
+		defer envKey.Close()
+		for _, name := range []string{"HTTPS_PROXY", "HTTP_PROXY"} {
+			val, readErr := readWindowsRegistryString(envKey, name)
+			if readErr != nil {
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("read %s: %w", name, readErr))
+				continue
+			}
+			if strings.EqualFold(val.value, proxyURL) {
+				if deleteErr := deleteWindowsRegistryValue(envKey, name); deleteErr != nil {
+					cleanupErrs = append(cleanupErrs, fmt.Errorf("delete %s: %w", name, deleteErr))
+				} else {
+					slog.Info("proxy_env_cleared", "var", name)
+				}
+			}
 		}
-		if strings.EqualFold(val, proxyURL) {
-			_ = envKey.DeleteValue(name)
-			slog.Info("proxy_env_cleared", "var", name)
-		}
-	}
-	// Remove CA trust vars only if they point to a WCF path.
-	for _, name := range []string{"NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE"} {
-		val, _, err := envKey.GetStringValue(name)
-		if err != nil {
-			continue
-		}
-		if strings.Contains(strings.ToLower(val), "wcf") || strings.Contains(strings.ToLower(val), "wfca") {
-			_ = envKey.DeleteValue(name)
-			slog.Info("ca_env_cleared", "var", name)
+		if caCertPath != "" {
+			for _, name := range []string{"NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE"} {
+				val, readErr := readWindowsRegistryString(envKey, name)
+				if readErr != nil {
+					cleanupErrs = append(cleanupErrs, fmt.Errorf("read %s: %w", name, readErr))
+					continue
+				}
+				if strings.EqualFold(val.value, caCertPath) {
+					if deleteErr := deleteWindowsRegistryValue(envKey, name); deleteErr != nil {
+						cleanupErrs = append(cleanupErrs, fmt.Errorf("delete %s: %w", name, deleteErr))
+					} else {
+						slog.Info("ca_env_cleared", "var", name)
+					}
+				}
+			}
 		}
 	}
 
@@ -156,26 +209,44 @@ func clearSystemProxy(proxyAddr string) error {
 	inetKey, err := registry.OpenKey(registry.CURRENT_USER,
 		`Software\Microsoft\Windows\CurrentVersion\Internet Settings`,
 		registry.SET_VALUE|registry.QUERY_VALUE)
-	if err == nil {
+	if err != nil {
+		cleanupErrs = append(cleanupErrs, fmt.Errorf("open browser proxy settings: %w", err))
+	} else {
 		defer inetKey.Close()
-		// Clear the PAC if it is ours (points at /proxy.pac).
-		if val, _, err := inetKey.GetStringValue("AutoConfigURL"); err == nil && isOwnedPACURL(val, "") {
-			_ = inetKey.DeleteValue("AutoConfigURL")
-			slog.Info("wininet_pac_cleared")
+		if val, readErr := readWindowsRegistryString(inetKey, "AutoConfigURL"); readErr != nil {
+			cleanupErrs = append(cleanupErrs, fmt.Errorf("read browser PAC: %w", readErr))
+		} else if isOwnedPACURL(val.value, dashboardAddr) {
+			if deleteErr := deleteWindowsRegistryValue(inetKey, "AutoConfigURL"); deleteErr != nil {
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("delete browser PAC: %w", deleteErr))
+			} else {
+				slog.Info("wininet_pac_cleared")
+			}
 		}
-		// Disable a legacy machine-wide manual proxy if it still points to us
-		// (older versions set ProxyServer instead of a PAC).
-		if val, _, err := inetKey.GetStringValue("ProxyServer"); err == nil && strings.EqualFold(val, proxyAddr) {
-			_ = inetKey.SetDWordValue("ProxyEnable", 0)
-			_ = inetKey.DeleteValue("ProxyServer")
-			_ = inetKey.DeleteValue("ProxyOverride")
-			slog.Info("wininet_proxy_cleared")
+		proxyEnable, enableErr := readWindowsRegistryDWORD(inetKey, "ProxyEnable")
+		proxyServer, serverErr := readWindowsRegistryString(inetKey, "ProxyServer")
+		if enableErr != nil || serverErr != nil {
+			cleanupErrs = append(cleanupErrs, errors.Join(enableErr, serverErr))
+		} else if owned, _ := manualProxyOwnership(proxyEnable.value != 0, proxyServer.value, proxyAddr); owned {
+			if disableErr := inetKey.SetDWordValue("ProxyEnable", 0); disableErr != nil {
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("disable legacy browser proxy: %w", disableErr))
+			} else if deleteErr := deleteWindowsRegistryValue(inetKey, "ProxyServer"); deleteErr != nil {
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("delete legacy browser proxy: %w", deleteErr))
+			} else {
+				if override, overrideErr := readWindowsRegistryString(inetKey, "ProxyOverride"); overrideErr != nil {
+					cleanupErrs = append(cleanupErrs, overrideErr)
+				} else if override.value == "localhost;127.0.0.1;<local>" {
+					if deleteErr := deleteWindowsRegistryValue(inetKey, "ProxyOverride"); deleteErr != nil {
+						cleanupErrs = append(cleanupErrs, fmt.Errorf("delete legacy browser proxy bypass: %w", deleteErr))
+					}
+				}
+				slog.Info("wininet_proxy_cleared")
+			}
 		}
 	}
 
 	broadcastSettingChange()
 	broadcastInternetSettingChange()
-	return nil
+	return errors.Join(cleanupErrs...)
 }
 
 func inspectSystemProxy(proxyAddr, dashboardAddr string) systemProxyHealth {
@@ -185,8 +256,11 @@ func inspectSystemProxy(proxyAddr, dashboardAddr string) systemProxyHealth {
 		return classifyRoutingCoverage(routingObservation{InspectionError: err})
 	}
 	defer envKey.Close()
-	httpProxy, _, httpErr := envKey.GetStringValue("HTTP_PROXY")
-	httpsProxy, _, httpsErr := envKey.GetStringValue("HTTPS_PROXY")
+	httpProxy, httpErr := readWindowsRegistryString(envKey, "HTTP_PROXY")
+	httpsProxy, httpsErr := readWindowsRegistryString(envKey, "HTTPS_PROXY")
+	if httpErr != nil || httpsErr != nil {
+		return classifyRoutingCoverage(routingObservation{InspectionError: errors.Join(httpErr, httpsErr)})
+	}
 
 	inetKey, err := registry.OpenKey(registry.CURRENT_USER,
 		`Software\Microsoft\Windows\CurrentVersion\Internet Settings`, registry.QUERY_VALUE)
@@ -200,8 +274,26 @@ func inspectSystemProxy(proxyAddr, dashboardAddr string) systemProxyHealth {
 	}
 	observation := routingObservation{
 		Targets:          1,
-		EnvironmentHTTP:  httpErr == nil && strings.EqualFold(httpProxy, proxyURL),
-		EnvironmentHTTPS: httpsErr == nil && strings.EqualFold(httpsProxy, proxyURL),
+		EnvironmentHTTP:  strings.EqualFold(httpProxy.value, proxyURL),
+		EnvironmentHTTPS: strings.EqualFold(httpsProxy.value, proxyURL),
+	}
+	if registryEnvironmentValueConflicts(httpProxy.value, proxyURL) {
+		observation.ForeignEnvironmentValues++
+	}
+	if registryEnvironmentValueConflicts(httpsProxy.value, proxyURL) {
+		observation.ForeignEnvironmentValues++
+	}
+	proxyEnable, enableErr := readWindowsRegistryDWORD(inetKey, "ProxyEnable")
+	proxyServer, serverErr := readWindowsRegistryString(inetKey, "ProxyServer")
+	if enableErr != nil || serverErr != nil {
+		observation.InspectionError = errors.Join(enableErr, serverErr)
+		return classifyRoutingCoverage(observation)
+	}
+	ownedManual, foreignManual := manualProxyOwnership(proxyEnable.value != 0, proxyServer.value, proxyAddr)
+	if ownedManual {
+		observation.OwnedEnabled = 1
+	} else if foreignManual {
+		observation.ForeignManualProxies = 1
 	}
 	if pacURL != "" {
 		if isOwnedPACURL(pacURL, dashboardAddr) {
@@ -214,6 +306,62 @@ func inspectSystemProxy(proxyAddr, dashboardAddr string) systemProxyHealth {
 		}
 	}
 	return classifyRoutingCoverage(observation)
+}
+
+type windowsRegistryString struct {
+	value  string
+	exists bool
+}
+
+type windowsRegistryDWORD struct {
+	value  uint64
+	exists bool
+}
+
+func readWindowsRegistryString(key registry.Key, name string) (windowsRegistryString, error) {
+	value, _, err := key.GetStringValue(name)
+	if errors.Is(err, registry.ErrNotExist) {
+		return windowsRegistryString{}, nil
+	}
+	if err != nil {
+		return windowsRegistryString{}, fmt.Errorf("read registry value %s: %w", name, err)
+	}
+	return windowsRegistryString{value: value, exists: true}, nil
+}
+
+func readWindowsRegistryDWORD(key registry.Key, name string) (windowsRegistryDWORD, error) {
+	value, _, err := key.GetIntegerValue(name)
+	if errors.Is(err, registry.ErrNotExist) {
+		return windowsRegistryDWORD{}, nil
+	}
+	if err != nil {
+		return windowsRegistryDWORD{}, fmt.Errorf("read registry value %s: %w", name, err)
+	}
+	return windowsRegistryDWORD{value: value, exists: true}, nil
+}
+
+func restoreWindowsRegistryString(key registry.Key, name string, value windowsRegistryString) {
+	if value.exists {
+		_ = key.SetStringValue(name, value.value)
+	} else {
+		_ = key.DeleteValue(name)
+	}
+}
+
+func restoreWindowsRegistryDWORD(key registry.Key, name string, value windowsRegistryDWORD) {
+	if value.exists {
+		_ = key.SetDWordValue(name, uint32(value.value))
+	} else {
+		_ = key.DeleteValue(name)
+	}
+}
+
+func deleteWindowsRegistryValue(key registry.Key, name string) error {
+	err := key.DeleteValue(name)
+	if errors.Is(err, registry.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // broadcastSettingChange sends WM_SETTINGCHANGE for Environment so new
