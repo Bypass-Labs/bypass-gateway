@@ -30,6 +30,11 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
+-- Serialize the safety decision with runtime counter mutations. A mutation
+-- either commits before this lock and is observed below, or waits until the
+-- rollback transaction finishes and then fails against the removed table.
+LOCK TABLE demo.gateway_budget_counters IN ACCESS EXCLUSIVE MODE;
+
 -- Do not silently erase live accounting state during a rollback.
 -- +goose StatementBegin
 DO $$

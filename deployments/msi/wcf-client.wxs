@@ -18,10 +18,11 @@
 
     <Media Id="1" Cabinet="wcf.cab" EmbedCab="yes" />
 
-    <!-- Private AppSearch result: mixed-case properties cannot be supplied on
-         the msiexec command line. This is only an early launch guard; the
-         embedded executable independently compares the actual process token. -->
-    <Property Id="WcfOwnerSid">
+    <!-- AppSearch requires an uppercase public property, and Secure carries its
+         value into the elevated execute sequence. Treat this CLI-settable value
+         as an untrusted early launch guard only: the embedded executable re-reads
+         HKLM OwnerSID and compares it with the actual process token. -->
+    <Property Id="WCFOWNERSID" Secure="yes">
       <RegistrySearch Id="FindWCFOwnerSid"
                       Root="HKLM"
                       Key="Software\WCF"
@@ -41,8 +42,8 @@
     </Condition>
     <Condition Message="WebCook Firewall Client belongs to a different Windows user. Sign in as the original WCF user before changing or removing it.">
       ((NOT Installed) AND (NOT WIX_UPGRADE_DETECTED)) OR
-      (WcfOwnerSid AND (WcfOwnerSid = UserSID)) OR
-      (WIX_UPGRADE_DETECTED AND (NOT WcfOwnerSid))
+      (WCFOWNERSID AND (WCFOWNERSID = UserSID)) OR
+      (WIX_UPGRADE_DETECTED AND (NOT WCFOWNERSID))
     </Condition>
     <Condition Message="WebCook Firewall Client cannot be removed while Windows Installer rollback is disabled. Enable rollback and retry so WCF can restore routing, trust, and enrollment if removal fails.">
       (NOT (REMOVE~="ALL")) OR UPGRADINGPRODUCTCODE OR (NOT RollbackDisabled)
@@ -210,7 +211,7 @@
            maintenance context cannot kill the only process serving an active
            PAC and then fail without restoring connectivity. -->
       <Custom Action="ValidateInstallUserContext" Before="ValidateLegacyUpgradeOwner">(NOT REMOVE~="ALL")</Custom>
-      <Custom Action="ValidateLegacyUpgradeOwner" Before="ValidateCleanupUserContext">WIX_UPGRADE_DETECTED AND (NOT WcfOwnerSid)</Custom>
+      <Custom Action="ValidateLegacyUpgradeOwner" Before="ValidateCleanupUserContext">WIX_UPGRADE_DETECTED AND (NOT WCFOWNERSID)</Custom>
       <Custom Action="ValidateCleanupUserContext" Before="WixCloseApplications">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
 
       <Custom Action="PrepareClientUpgrade" Before="RemoveExistingProducts">WIX_UPGRADE_DETECTED</Custom>

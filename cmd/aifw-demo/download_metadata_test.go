@@ -391,9 +391,13 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 				Schedule string `xml:"Schedule,attr"`
 			} `xml:"MajorUpgrade"`
 			Properties []struct {
-				ID     string `xml:"Id,attr"`
-				Value  string `xml:"Value,attr"`
-				Secure string `xml:"Secure,attr"`
+				ID             string `xml:"Id,attr"`
+				Value          string `xml:"Value,attr"`
+				Secure         string `xml:"Secure,attr"`
+				RegistrySearch *struct {
+					ID   string `xml:"Id,attr"`
+					Name string `xml:"Name,attr"`
+				} `xml:"RegistrySearch"`
 			} `xml:"Property"`
 			CustomActions []struct {
 				ID          string `xml:"Id,attr"`
@@ -425,7 +429,17 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		Value  string
 		Secure string
 	})
+	ownerSIDSearchFound := false
 	for _, property := range document.Product.Properties {
+		if property.RegistrySearch != nil && property.ID != strings.ToUpper(property.ID) {
+			t.Fatalf("AppSearch property %q must be uppercase so WiX accepts it as public", property.ID)
+		}
+		if property.RegistrySearch != nil && property.RegistrySearch.Name == "OwnerSID" {
+			ownerSIDSearchFound = true
+			if property.ID != "WCFOWNERSID" || property.Secure != "yes" {
+				t.Fatalf("OwnerSID AppSearch property=%q Secure=%q, want WCFOWNERSID with Secure=yes", property.ID, property.Secure)
+			}
+		}
 		properties[property.ID] = struct {
 			Value  string
 			Secure string
@@ -433,6 +447,9 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	}
 	if skipLaunch := properties["WCF_SKIP_LAUNCH"]; skipLaunch.Value != "0" || skipLaunch.Secure != "yes" {
 		t.Fatalf("WCF_SKIP_LAUNCH=%+v, want default 0 and Secure=yes", skipLaunch)
+	}
+	if !ownerSIDSearchFound {
+		t.Fatal("MSI is missing the OwnerSID AppSearch property")
 	}
 
 	actionDefinitions := make(map[string]struct {

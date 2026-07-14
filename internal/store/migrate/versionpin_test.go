@@ -215,9 +215,16 @@ func TestGatewayBudgetMigrationProtectsDurableCounters(t *testing.T) {
 		}
 	}
 	if !strings.Contains(down, "migration 36 downgrade refused") ||
+		!strings.Contains(down, "LOCK TABLE demo.gateway_budget_counters IN ACCESS EXCLUSIVE MODE") ||
 		!strings.Contains(down, "IF EXISTS (SELECT 1 FROM demo.gateway_budget_counters)") ||
 		!strings.Contains(down, "REVOKE ALL PRIVILEGES ON demo.gateway_budget_counters FROM aifw_runtime_role") {
 		t.Fatal("migration 36 Down must refuse to discard durable budget counters")
+	}
+	lock := strings.Index(down, "LOCK TABLE demo.gateway_budget_counters")
+	guard := strings.Index(down, "migration 36 downgrade refused")
+	drop := strings.Index(down, "DROP TABLE IF EXISTS demo.gateway_budget_counters")
+	if lock < 0 || guard < 0 || drop < 0 || lock > guard || guard > drop {
+		t.Fatal("migration 36 Down must lock admissions, check safety, then drop the counter table")
 	}
 }
 

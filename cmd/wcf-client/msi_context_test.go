@@ -68,13 +68,18 @@ func TestMSIUserContextGuardPrecedesPerUserMaintenance(t *testing.T) {
 	if strings.Contains(source, `RegistryValue Root="HKCU"`) {
 		t.Fatal("per-machine MSI still declares an HKCU component")
 	}
+	if strings.Contains(source, "WcfOwnerSid") {
+		t.Fatal("MSI still references the invalid mixed-case AppSearch property WcfOwnerSid")
+	}
 	for _, required := range []string{
 		`CustomAction Id="ValidateInstallUserContext"`,
 		`CustomAction Id="ValidateCleanupUserContext"`,
 		`--validate-msi-user-context --expected-msi-user-sid=`,
 		`Custom Action="ValidateInstallUserContext" Before="ValidateLegacyUpgradeOwner"`,
 		`Custom Action="ValidateCleanupUserContext" Before="WixCloseApplications"`,
-		`Property Id="WcfOwnerSid"`,
+		`Property Id="WCFOWNERSID" Secure="yes"`,
+		`(WCFOWNERSID AND (WCFOWNERSID = UserSID))`,
+		`WIX_UPGRADE_DETECTED AND (NOT WCFOWNERSID)`,
 		`Name="CurrentMSIInstalled"`,
 		`Name="OwnerSID"`,
 		`(NOT (REMOVE~="ALL")) OR UPGRADINGPRODUCTCODE OR (NOT RollbackDisabled)`,
