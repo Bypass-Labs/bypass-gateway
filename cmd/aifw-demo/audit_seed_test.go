@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand"
+	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,6 +181,107 @@ func TestValidateDemoAuditChainRejectsMissingGenesis(t *testing.T) {
 
 	if _, err := validateDemoAuditChain(records); err == nil {
 		t.Fatal("validateDemoAuditChain accepted a chain with a missing genesis record")
+	}
+}
+
+type demoAuditRowsStub struct {
+	scan    func(...any) error
+	yielded bool
+	closed  bool
+}
+
+func (r *demoAuditRowsStub) Next() bool {
+	if r.yielded {
+		return false
+	}
+	r.yielded = true
+	return true
+}
+
+func (r *demoAuditRowsStub) Scan(dest ...any) error { return r.scan(dest...) }
+func (r *demoAuditRowsStub) Err() error             { return nil }
+func (r *demoAuditRowsStub) Close()                 { r.closed = true }
+
+func TestLoadDemoAuditRecordsPreservesPersistedRuleOutcomesForVerification(t *testing.T) {
+	record := audit.Record{
+		ID:                    "63692c19-9784-4770-9cab-d69225d90a9c",
+		Ts:                    time.Date(2026, 7, 14, 16, 40, 0, 0, time.UTC),
+		Tenant:                "meridian",
+		IdentityHMAC:          []byte("0123456789abcdef0123456789abcdef"),
+		AuthMethod:            "device_token",
+		SourceIPHMAC:          []byte("fedcba9876543210fedcba9876543210"),
+		SessionID:             "production-regression",
+		Role:                  "it_support",
+		PolicyVersion:         "policy-36",
+		CatalogVersion:        "catalog-36",
+		Model:                 "claude-sonnet-4-5",
+		ToolsRequested:        []string{"kb.search"},
+		ToolsStripped:         []string{},
+		ToolCallsEmitted:      []audit.ToolCallEntry{},
+		DetectionVerdict:      "allow",
+		DetectionRulesMatched: []string{"managed-rule"},
+		RuleOutcomes: []audit.RuleOutcome{{
+			RuleID: "managed-rule", RuleVersion: "3", ConfiguredAction: "monitor",
+			EffectiveAction: "monitor", Outcome: "monitor", OverrideApplied: false,
+		}},
+		Verdict:           "allow",
+		VerdictSource:     "policy",
+		VerdictReasonCode: "monitored_rule_match",
+		LatencyMs:         18,
+	}
+	if err := audit.ValidateRecord(&record); err != nil {
+		t.Fatalf("invalid production regression fixture: %v", err)
+	}
+	hash, err := record.ComputeHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.ThisHash = hash
+	toolCallsJSON, err := json.Marshal(record.ToolCallsEmitted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ruleOutcomesJSON, err := json.Marshal(record.RuleOutcomes)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rows := &demoAuditRowsStub{scan: func(dest ...any) error {
+		if len(dest) != 23 {
+			return fmt.Errorf("scan destinations = %d, want 23 including rule_outcomes", len(dest))
+		}
+		*dest[0].(*string), *dest[1].(*time.Time), *dest[2].(*string) = record.ID, record.Ts, record.Tenant
+		*dest[3].(*[]byte), *dest[4].(*string), *dest[5].(*[]byte) = record.IdentityHMAC, record.AuthMethod, record.SourceIPHMAC
+		*dest[6].(*string), *dest[7].(*string), *dest[8].(*string) = record.SessionID, record.Role, record.PolicyVersion
+		*dest[9].(*string), *dest[10].(*string) = record.CatalogVersion, record.Model
+		*dest[11].(*[]string), *dest[12].(*[]string), *dest[13].(*[]byte) = record.ToolsRequested, record.ToolsStripped, toolCallsJSON
+		*dest[14].(*string), *dest[15].(*[]string), *dest[16].(*[]byte) = record.DetectionVerdict, record.DetectionRulesMatched, ruleOutcomesJSON
+		*dest[17].(*string), *dest[18].(*string), *dest[19].(*string) = record.Verdict, record.VerdictSource, record.VerdictReasonCode
+		*dest[20].(*int), *dest[21].(*[]byte), *dest[22].(*[]byte) = record.LatencyMs, record.PrevHash, record.ThisHash
+		return nil
+	}}
+	query := func(_ context.Context, statement string, args ...any) (demoAuditRecordRows, error) {
+		if !strings.Contains(statement, "detection_rules_matched, rule_outcomes") {
+			return nil, fmt.Errorf("audit query omitted persisted rule_outcomes")
+		}
+		if len(args) != 1 || args[0] != record.Tenant {
+			return nil, fmt.Errorf("audit query args = %v", args)
+		}
+		return rows, nil
+	}
+
+	loaded, err := loadDemoAuditRecords(context.Background(), record.Tenant, query)
+	if err != nil {
+		t.Fatalf("loadDemoAuditRecords: %v", err)
+	}
+	if !rows.closed {
+		t.Fatal("loadDemoAuditRecords did not close persisted rows")
+	}
+	if len(loaded) != 1 || !reflect.DeepEqual(loaded[0].RuleOutcomes, record.RuleOutcomes) {
+		t.Fatalf("loaded rule outcomes = %+v, want %+v", loaded, record.RuleOutcomes)
+	}
+	if _, err := validateDemoAuditChain(loaded); err != nil {
+		t.Fatalf("valid persisted schema-36 record failed verification: %v", err)
 	}
 }
 
