@@ -352,6 +352,14 @@ async function waitForFirebaseObserver(page: Page) {
   }).toContain('observer');
 }
 
+async function waitForDashboardReady(page: Page) {
+  await page.waitForFunction(() => {
+    const dashboard = window as typeof window & { nav?: unknown };
+    const renderGeneration = Number(document.getElementById('content')?.dataset.renderGeneration || 0);
+    return typeof dashboard.nav === 'function' && renderGeneration > 0;
+  });
+}
+
 test.describe('presentation-safe controls', () => {
   test.beforeEach(async ({ page }) => {
     await seedSession(page);
@@ -945,6 +953,7 @@ test.describe('presentation-safe controls', () => {
       sessionStorage.setItem('firebase-persisted', '1');
     });
     await page.reload();
+    await waitForDashboardReady(page);
     await page.route('**/api/dashboard/stats*', route => route.fulfill({
       status: 401,
       contentType: 'application/json',
