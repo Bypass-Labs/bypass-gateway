@@ -382,8 +382,12 @@ jobs:
           }
 
           function Get-WCFUserMarker([string] $Name) {
-            return Get-ItemPropertyValue 'HKCU:\Software\WCF' -Name $Name `
-              -ErrorAction SilentlyContinue
+            $keyPath = 'HKCU:\Software\WCF'
+            if (-not (Test-Path $keyPath)) { return $null }
+            $key = Get-ItemProperty $keyPath -ErrorAction Stop
+            $property = $key.PSObject.Properties[$Name]
+            if ($null -eq $property) { return $null }
+            return $property.Value
           }
 
           function Assert-ShortcutTarget([string] $Path, [string] $Phase) {
@@ -1449,8 +1453,12 @@ jobs:
           }
 
           function Get-WCFUserMarker([string] $Name) {
-            return Get-ItemPropertyValue 'HKCU:\Software\WCF' -Name $Name `
-              -ErrorAction SilentlyContinue
+            $keyPath = 'HKCU:\Software\WCF'
+            if (-not (Test-Path $keyPath)) { return $null }
+            $key = Get-ItemProperty $keyPath -ErrorAction Stop
+            $property = $key.PSObject.Properties[$Name]
+            if ($null -eq $property) { return $null }
+            return $property.Value
           }
 
           function Assert-ShortcutTarget([string] $Path, [string] $Phase) {

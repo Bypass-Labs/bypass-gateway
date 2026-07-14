@@ -685,6 +685,7 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"WScript.Shell",
 		"shortcut.WorkingDirectory",
 		"HKCU:\\Software\\WCF start_menu_installed=1",
+		`$key.PSObject.Properties[$Name]`,
 		"Assert-CurrentStartMenuInstalled 'Fresh MSI install'",
 		"Assert-CurrentStartMenuInstalled 'Rejected rollback-disabled uninstall'",
 		"Assert-CurrentStartMenuRemoved 'Active-routing true uninstall'",
@@ -723,6 +724,21 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	}
 	if count := strings.Count(workflowText, "[Environment+SpecialFolder]::CommonPrograms"); count < 2 {
 		t.Fatalf("release workflow resolves the per-machine ProgramMenuFolder %d times, want both fresh-install and upgrade smoke coverage", count)
+	}
+	if count := strings.Count(workflowText, "function Get-WCFUserMarker([string] $Name)"); count != 2 {
+		t.Fatalf("release workflow defines WCF marker lookup %d times, want both native smoke jobs", count)
+	}
+	if count := strings.Count(workflowText, `$key.PSObject.Properties[$Name]`); count != 2 {
+		t.Fatalf("release workflow performs property-safe WCF marker lookup %d times, want both helper copies", count)
+	}
+	if count := strings.Count(workflowText, `if (-not (Test-Path $keyPath)) { return $null }`); count != 2 {
+		t.Fatalf("release workflow handles an absent WCF marker key %d times, want both helper copies", count)
+	}
+	if count := strings.Count(workflowText, `Get-ItemProperty $keyPath -ErrorAction Stop`); count != 2 {
+		t.Fatalf("release workflow reads the WCF marker key safely %d times, want both helper copies", count)
+	}
+	if strings.Contains(workflowText, `Get-ItemPropertyValue 'HKCU:\Software\WCF' -Name $Name`) {
+		t.Fatal("release workflow still uses Get-ItemPropertyValue for an expected-missing WCF marker")
 	}
 
 	initialEnable := strings.Index(workflowText, `$routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post`)
