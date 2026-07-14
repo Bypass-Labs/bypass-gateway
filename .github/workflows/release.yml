@@ -310,7 +310,7 @@ jobs:
             }
             $config = Get-Content $Result.Config -Raw | ConvertFrom-Json
             if ($config.mode -ne 'org' -or $config.tenant_id -ne $TenantID -or $config.app_id -ne $AppID) {
-              throw "Unexpected enrolled config for $AppID: $(Get-Content $Result.Config -Raw)"
+              throw "Unexpected enrolled config for ${AppID}: $(Get-Content $Result.Config -Raw)"
             }
             if ($config.tenant_url -ne $gatewayURL -or -not $config.device_id -or
                 -not $config.auth_token -or -not $config.refresh_token) {
