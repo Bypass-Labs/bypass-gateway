@@ -9,7 +9,7 @@ func systemProxySupported() bool { return false }
 func setSystemProxy(_, _, _ string) error { return nil }
 
 // clearSystemProxy is a no-op on this platform.
-func clearSystemProxy(_ string) error { return nil }
+func clearSystemProxy(_, _, _ string) error { return nil }
 
 func inspectSystemProxy(_, _ string) systemProxyHealth {
 	return systemProxyHealth{

@@ -107,6 +107,12 @@ func LoadRoleSet(ctx context.Context, r io.Reader) (*RoleSet, error) {
 		default:
 			return nil, fmt.Errorf("%w: role %q bad pii_policy %q", ErrInvalidRole, r.Name, r.Perms.PIIPolicy)
 		}
+		if budget := r.Perms.Budgets.TokensPerDay; budget < 0 || budget > MaxTokensPerDay {
+			return nil, fmt.Errorf("%w: role %q tokens_per_day must be between 0 and %d", ErrInvalidRole, r.Name, MaxTokensPerDay)
+		}
+		if budget := r.Perms.Budgets.RequestsPerMinute; budget < 0 || budget > MaxRequestsPerMinute {
+			return nil, fmt.Errorf("%w: role %q requests_per_minute must be between 0 and %d", ErrInvalidRole, r.Name, MaxRequestsPerMinute)
+		}
 		// F3: no wildcards in tool grants.
 		for _, t := range r.Perms.Tools.Allow {
 			if t == "*" || strings.Contains(t, "*") {

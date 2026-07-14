@@ -192,6 +192,35 @@ func TestAuditRuleOutcomeMigrationProtectsHashChainedEvidence(t *testing.T) {
 	}
 }
 
+func TestGatewayBudgetMigrationProtectsDurableCounters(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0036_gateway_budget_counters.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 36 has no Down section")
+	}
+	for _, statement := range []string{
+		"CREATE TABLE IF NOT EXISTS demo.gateway_budget_counters",
+		"counter_key   TEXT PRIMARY KEY",
+		"counter_value BIGINT NOT NULL",
+		"expires_at    TIMESTAMPTZ",
+		"gateway_budget_counters_expiry",
+		"GRANT USAGE ON SCHEMA demo TO aifw_runtime_role",
+		"GRANT SELECT, INSERT, UPDATE, DELETE ON demo.gateway_budget_counters",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("migration 36 Up is missing %q", statement)
+		}
+	}
+	if !strings.Contains(down, "migration 36 downgrade refused") ||
+		!strings.Contains(down, "IF EXISTS (SELECT 1 FROM demo.gateway_budget_counters)") ||
+		!strings.Contains(down, "REVOKE ALL PRIVILEGES ON demo.gateway_budget_counters FROM aifw_runtime_role") {
+		t.Fatal("migration 36 Down must refuse to discard durable budget counters")
+	}
+}
+
 func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
 	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
 	if err != nil {

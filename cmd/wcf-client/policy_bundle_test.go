@@ -110,6 +110,44 @@ func TestDesktopPolicyEnforcesSignedApplicationDependencies(t *testing.T) {
 	}
 }
 
+func TestDesktopPolicyAppliesClaudeBlockToDedicatedBridgeAlias(t *testing.T) {
+	bundle := validDesktopPolicyBundle()
+	bundle.ApplicationPolicy.Services = append(bundle.ApplicationPolicy.Services, applicationpolicy.Service{
+		ID: "claude", Domain: "claude.ai", Aliases: []string{"bridge.claudeusercontent.com"},
+		Intent: applicationpolicy.IntentBlock,
+	})
+	resealDesktopPolicyBundle(&bundle)
+	signDesktopTestBundle(&bundle)
+	validated, err := validateClientPolicyBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enforcer := NewPolicyEnforcer(nil)
+	enforcer.applyPolicyBundle(validated)
+
+	verdict := enforcer.EvaluateApplication("bridge.claudeusercontent.com")
+	if verdict == nil || !verdict.Blocked || verdict.ApplicationID != "claude" || verdict.ApplicationReason != "application_denylisted" {
+		t.Fatalf("Claude bridge block verdict = %+v", verdict)
+	}
+	proxy := NewProxy(&Config{}, nil)
+	proxy.SetEnforcer(enforcer)
+	if !proxy.isAIHost("bridge.claudeusercontent.com") || proxy.providerForHost("bridge.claudeusercontent.com") != "Claude" {
+		t.Fatal("Claude bridge was not routed and attributed to Claude")
+	}
+
+	setDesktopServiceIntent(&bundle, "claude", applicationpolicy.IntentInherit)
+	resealDesktopPolicyBundle(&bundle)
+	signDesktopTestBundle(&bundle)
+	validated, err = validateClientPolicyBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enforcer.applyPolicyBundle(validated)
+	if verdict := enforcer.EvaluateApplication("bridge.claudeusercontent.com"); verdict != nil {
+		t.Fatalf("Claude bridge remained blocked after Claude was allowed: %+v", verdict)
+	}
+}
+
 func resealDesktopPolicyBundle(bundle *clientPolicyBundleV2) {
 	bundle.ApplicationPolicy, _ = applicationpolicy.Validate(bundle.ApplicationPolicy)
 	_ = validateClientRoles(bundle.Policies)

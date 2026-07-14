@@ -107,10 +107,9 @@ func TestDecision_NoFreeTextReason(t *testing.T) {
 	}
 }
 
-func TestEvaluate_BudgetsAreAdvisoryNotEnforced(t *testing.T) {
-	// There is no sharedstore wired here. If Evaluate ever calls one, this
-	// test will fail at compile time (we have no import). At runtime we
-	// simply assert Decision.Budgets is populated from the role.
+func TestEvaluate_BudgetsAreStampedForTrafficEnforcement(t *testing.T) {
+	// Admission accounting belongs to the proxy that observes completed
+	// requests. The evaluator must still carry the effective role budget.
 	_, _, eng := loadAcme(t)
 	id := newIdentity("alice", "acme", nil)
 	d, err := eng.Evaluate(context.Background(), id, &Request{Identity: id, RoleNames: []string{"support_agent"}})

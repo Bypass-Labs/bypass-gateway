@@ -410,33 +410,73 @@ func TestUserServiceInstallersPersistBeforeStarting(t *testing.T) {
 	}
 }
 
-func TestCleanupClientInstallationAttemptsEveryStage(t *testing.T) {
+func TestCleanupClientInstallationRetainsOwnershipStateUntilOSCleanupSucceeds(t *testing.T) {
 	var calls []string
+	attempt := 0
+	removeCredentials := func() error {
+		calls = append(calls, "credentials")
+		return nil
+	}
 	err := cleanupClientInstallation(
 		"127.0.0.1:8400",
 		func(addr string) error {
 			calls = append(calls, "proxy:"+addr)
-			return errors.New("proxy failure")
+			if attempt == 0 {
+				return errors.New("proxy failure")
+			}
+			return nil
 		},
 		func() error {
 			calls = append(calls, "tls")
-			return errors.New("TLS failure")
+			if attempt == 0 {
+				return errors.New("TLS failure")
+			}
+			return nil
 		},
-		func() error {
-			calls = append(calls, "credentials")
-			return errors.New("credential failure")
-		},
+		removeCredentials,
 	)
-	if got, want := strings.Join(calls, ","), "proxy:127.0.0.1:8400,tls,credentials"; got != want {
+	if got, want := strings.Join(calls, ","), "proxy:127.0.0.1:8400,tls"; got != want {
 		t.Fatalf("cleanup calls = %q, want %q", got, want)
 	}
 	if err == nil {
 		t.Fatal("cleanup failures were not returned")
 	}
-	for _, want := range []string{"proxy failure", "TLS failure", "credential failure"} {
+	for _, want := range []string{"proxy failure", "TLS failure"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("aggregated cleanup error %q does not contain %q", err, want)
 		}
+	}
+
+	attempt++
+	calls = nil
+	if err := cleanupClientInstallation(
+		"127.0.0.1:8400",
+		func(addr string) error {
+			calls = append(calls, "proxy:"+addr)
+			return nil
+		},
+		func() error {
+			calls = append(calls, "tls")
+			return nil
+		},
+		removeCredentials,
+	); err != nil {
+		t.Fatalf("cleanup retry failed: %v", err)
+	}
+	if got, want := strings.Join(calls, ","), "proxy:127.0.0.1:8400,tls,credentials"; got != want {
+		t.Fatalf("retry calls = %q, want %q", got, want)
+	}
+}
+
+func TestCleanupClientInstallationReportsCredentialRemovalFailure(t *testing.T) {
+	err := cleanupClientInstallation(
+		"127.0.0.1:8400",
+		func(string) error { return nil },
+		func() error { return nil },
+		func() error { return errors.New("credential failure") },
+	)
+	if err == nil || !strings.Contains(err.Error(), "credential failure") {
+		t.Fatalf("credential removal failure was not returned: %v", err)
 	}
 }
 
@@ -535,6 +575,34 @@ func TestDashboardStatusRequiresSuccessfulPolicySync(t *testing.T) {
 	}
 }
 
+func TestDashboardStatusExposesAssignedRoleWithoutActiveQuota(t *testing.T) {
+	cfg := &Config{path: filepath.Join(t.TempDir(), "client-config.json")}
+	proxy := NewProxy(cfg, nil)
+	enforcer := NewPolicyEnforcer(cfg)
+	enforcer.roles = []ClientRole{{Name: "observer", Mode: "monitor"}}
+	enforcer.assignedRole = "observer"
+	proxy.SetEnforcer(enforcer)
+	t.Cleanup(proxy.ClearEnforcer)
+
+	recorder := httptest.NewRecorder()
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	dashboard.handleStatus(recorder, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", recorder.Code, recorder.Body.String())
+	}
+	var status statusResponse
+	if err := json.NewDecoder(recorder.Body).Decode(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status.RoleQuota == nil || status.RoleQuota.Role != "observer" ||
+		status.RoleQuota.RequestsPerMinute != 0 || status.RoleQuota.TokensPerDay != 0 || !status.RoleQuota.AccountingReady {
+		t.Fatalf("unlimited assigned role was not exposed: %+v", status.RoleQuota)
+	}
+	if enforcer.EffectiveRoleQuota().active() {
+		t.Fatal("an assigned role with zero budgets must remain unenforced")
+	}
+}
+
 func TestDashboardStatusAndGuideExposePerProcessCATrust(t *testing.T) {
 	ca, err := LoadOrCreateCA(t.TempDir())
 	if err != nil {
@@ -588,7 +656,7 @@ func TestProtectionReadyRequiresEveryLayer(t *testing.T) {
 }
 
 func TestRemoveLocalTLSArtifactsDeletesPrivateMaterial(t *testing.T) {
-	if isCATrusted() {
+	if isCATrusted(localCACertPath()) {
 		t.Skip("test must not alter a real trusted CA")
 	}
 	t.Setenv("HOME", t.TempDir())
@@ -605,6 +673,9 @@ func TestRemoveLocalTLSArtifactsDeletesPrivateMaterial(t *testing.T) {
 	}
 	if _, err := os.Stat(caDir); !os.IsNotExist(err) {
 		t.Fatalf("CA directory still exists after cleanup: %v", err)
+	}
+	if err := removeLocalTLSArtifacts(); err != nil {
+		t.Fatalf("repeated TLS cleanup should be idempotent: %v", err)
 	}
 }
 

@@ -39,6 +39,17 @@ func main() {
 	remove := flag.Bool("remove", false, "Remove Windows service")
 	clearProxy := flag.Bool("clear-proxy", false, "Undo any system proxy this client set, then exit (used by the uninstaller)")
 	uninstallCleanup := flag.Bool("uninstall-cleanup", false, "Remove proxy settings, CA trust, local CA material, and persisted credentials, then exit")
+	removeUpgradeState := flag.Bool("remove-upgrade-state", false, "Also remove any MSI upgrade recovery state (valid only with --uninstall-cleanup)")
+	prepareUpgrade := flag.Bool("prepare-upgrade", false, "Back up durable client state before an MSI major upgrade, then exit")
+	restoreUpgrade := flag.Bool("restore-upgrade", false, "Restore durable client state after an MSI major upgrade, then exit")
+	validateMSIContext := flag.Bool("validate-msi-user-context", false, "Validate that MSI maintenance is running in the interactive WCF user's context, then exit")
+	expectedMSIUserSID := flag.String("expected-msi-user-sid", "", "Expected Windows Installer user SID (MSI internal use only)")
+	requireLegacyProfile := flag.Bool("require-legacy-profile", false, "Require current-user profile proof while assigning a legacy MSI owner")
+	validateUninstallState := flag.Bool("validate-uninstall-state", false, "Validate uninstall ownership evidence without mutation, then exit")
+	prepareUninstall := flag.Bool("prepare-uninstall", false, "Create the rollback-safe MSI uninstall snapshot, then exit")
+	rollbackUninstall := flag.Bool("rollback-uninstall", false, "Restore an interrupted MSI uninstall snapshot, then exit")
+	commitUninstall := flag.Bool("commit-uninstall", false, "Remove a committed MSI uninstall snapshot, then exit")
+	transactionalUninstall := flag.Bool("transactional-uninstall", false, "Use an already prepared MSI uninstall transaction")
 	enrollOnly := flag.Bool("enroll-only", false, "Enroll this installation with --tenant-url and --app-id, persist the result, then exit")
 	ver := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
@@ -47,12 +58,91 @@ func main() {
 		fmt.Println("wcf-client", version)
 		return
 	}
+	// This guard intentionally runs before logging or configDir evaluation. A
+	// per-machine MSI launched by SYSTEM must not create, back up, or clean the
+	// service account's profile while the real user's HKCU routing remains live.
+	if *validateMSIContext {
+		if err := validateMSIUserContext(*expectedMSIUserSID, *requireLegacyProfile); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if !*validateUninstallState {
+			return
+		}
+	}
+	if *validateUninstallState {
+		if err := validateClientUninstallState(configDir()); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	// Set up logging: stderr + log file in config directory.
 	logWriter := setupLogFile()
 	slog.SetDefault(slog.New(slog.NewTextHandler(logWriter, &slog.HandlerOptions{Level: slog.LevelInfo})))
 
 	slog.Info("wcf_client_starting", "version", version, "pid", os.Getpid())
+	if *removeUpgradeState && !*uninstallCleanup {
+		slog.Error("upgrade_state_cleanup_mode_invalid")
+		fmt.Fprintln(os.Stderr, "--remove-upgrade-state requires --uninstall-cleanup")
+		os.Exit(2)
+	}
+	if *transactionalUninstall && !*uninstallCleanup {
+		slog.Error("transactional_uninstall_mode_invalid")
+		fmt.Fprintln(os.Stderr, "--transactional-uninstall requires --uninstall-cleanup")
+		os.Exit(2)
+	}
+	if *prepareUpgrade && *restoreUpgrade {
+		slog.Error("upgrade_state_mode_conflict")
+		fmt.Fprintln(os.Stderr, "--prepare-upgrade and --restore-upgrade cannot be used together")
+		os.Exit(2)
+	}
+	if *prepareUpgrade {
+		if err := prepareClientUpgradeState(configDir()); err != nil {
+			slog.Error("upgrade_state_backup_failed", "err", err)
+			os.Exit(1)
+		}
+		slog.Info("upgrade_state_backup_ready", "path", clientUpgradeBackupDir(configDir()))
+		return
+	}
+	if *restoreUpgrade {
+		if err := restoreClientUpgradeState(configDir()); err != nil {
+			slog.Error("upgrade_state_restore_failed", "err", err)
+			os.Exit(1)
+		}
+		slog.Info("upgrade_state_restored")
+		return
+	}
+	if *prepareUninstall {
+		if err := prepareClientUninstallState(configDir()); err != nil {
+			slog.Error("uninstall_state_prepare_failed", "err", err)
+			os.Exit(1)
+		}
+		slog.Info("uninstall_state_ready", "path", clientUninstallBackupDir(configDir()))
+		return
+	}
+	if *rollbackUninstall {
+		if err := rollbackClientUninstallState(configDir()); err != nil {
+			slog.Error("uninstall_state_rollback_failed", "err", err)
+			os.Exit(1)
+		}
+		slog.Info("uninstall_state_rolled_back")
+		return
+	}
+	if *commitUninstall {
+		if err := commitClientUninstallState(configDir()); err != nil {
+			var residue *committedUninstallCleanupError
+			if errors.As(err, &residue) {
+				slog.Warn("uninstall_state_committed_with_residue", "err", err)
+				return
+			}
+			slog.Error("uninstall_state_commit_failed", "err", err)
+			os.Exit(1)
+		}
+		slog.Info("uninstall_state_committed")
+		return
+	}
 
 	// --clear-proxy: revert any system proxy this client configured, then exit.
 	// The MSI uninstaller runs this (impersonated, as the logged-in user) before
@@ -60,34 +150,76 @@ func main() {
 	// dead localhost proxy and the machine loses all internet. Handled before
 	// RunAsService / proxy startup since it neither runs as a service nor binds.
 	if *clearProxy || *uninstallCleanup {
+		if *uninstallCleanup {
+			bypass, err := shouldBypassLegacyUpgradeCleanup(configDir(), *removeUpgradeState || *transactionalUninstall)
+			if err != nil {
+				slog.Error("legacy_upgrade_cleanup_backup_invalid", "err", err)
+				os.Exit(1)
+			}
+			if bypass {
+				slog.Info("legacy_upgrade_cleanup_bypassed")
+				return
+			}
+		}
 		cfg, loadErr := LoadConfig()
 		if loadErr != nil {
-			slog.Warn("cleanup_config_load_failed", "err", loadErr)
-			cfg = &Config{}
+			// The saved addresses identify the exact routing state this client may
+			// remove. Fail without mutation when that ownership record is unreadable.
+			slog.Error("cleanup_config_load_failed", "err", loadErr)
+			os.Exit(1)
 		}
 		cfg.ApplyDefaults()
 		applyRegistryConfig(cfg)
 		proxyAddr := cfg.GetProxyAddr()
+		dashboardAddr := cfg.GetDashboardAddr()
+		caCertPath := localCACertPath()
 		if *uninstallCleanup {
 			cleanupErr := cleanupClientInstallation(
 				proxyAddr,
-				clearSystemProxy,
+				func(addr string) error { return clearSystemProxy(addr, dashboardAddr, caCertPath) },
 				removeLocalTLSArtifacts,
 				removeClientCredentialConfig,
 			)
-			if err := errors.Join(loadErr, cleanupErr); err != nil {
+			if *removeUpgradeState && !*transactionalUninstall {
+				cleanupErr = errors.Join(cleanupErr, removeClientUpgradeArtifacts(configDir()))
+			}
+			if err := cleanupErr; err != nil {
 				slog.Error("uninstall_cleanup_incomplete", "err", err)
 				os.Exit(1)
+			}
+			if *transactionalUninstall {
+				if err := markClientUninstallCleaned(configDir()); err != nil {
+					slog.Error("uninstall_state_cleaned_marker_failed", "err", err)
+					os.Exit(1)
+				}
 			}
 			slog.Info("uninstall_security_state_removed")
 			return
 		}
-		if err := clearSystemProxy(proxyAddr); err != nil {
+		if err := clearSystemProxy(proxyAddr, dashboardAddr, caCertPath); err != nil {
 			slog.Error("clear_proxy_failed", "err", err)
 			os.Exit(1)
 		}
 		slog.Info("system_proxy_cleared_via_flag", "addr", proxyAddr)
 		return
+	}
+
+	// A power loss, MSI rollback, or interrupted restore can leave the durable
+	// upgrade snapshot behind after the old package removed live enrollment.
+	// Recover it before LoadConfig so startup never silently becomes unenrolled.
+	if recovered, err := recoverClientUpgradeStateIfPresent(configDir()); err != nil {
+		slog.Error("upgrade_state_startup_recovery_failed", "err", err)
+		showFatalError("Failed to recover configuration after an interrupted upgrade: " + err.Error())
+		os.Exit(1)
+	} else if recovered {
+		slog.Info("upgrade_state_recovery_resolved_on_startup")
+	}
+	if recovered, err := recoverClientUninstallStateIfPresent(configDir()); err != nil {
+		slog.Error("uninstall_state_startup_recovery_failed", "err", err)
+		showFatalError("Failed to recover configuration after an interrupted uninstall: " + err.Error())
+		os.Exit(1)
+	} else if recovered {
+		slog.Info("uninstall_state_recovery_resolved_on_startup")
 	}
 
 	// If launched by the Windows Service Control Manager, run under the
@@ -254,7 +386,7 @@ func main() {
 		// undo that so a failed start doesn't break the user's networking.
 		// clearSystemProxy only touches settings that point at THIS proxy, so
 		// it's safe to call unconditionally.
-		_ = clearSystemProxy(runtimeCfg.ProxyAddr)
+		_ = clearSystemProxy(runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, localCACertPath())
 		msg := fmt.Sprintf("WCF Client failed to start:\n\n%s\n\nCheck if port %s or %s is already in use.\nLog file: %s",
 			err.Error(), runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, logFilePath())
 		slog.Error("startup_failed", "err", err)
@@ -315,7 +447,7 @@ func main() {
 	// it still clears a dangling HTTPS_PROXY env var when the networksetup proxy
 	// was turned off independently. Leaving it pointed at a dead localhost proxy
 	// would break all apps.
-	if err := clearSystemProxy(runtimeCfg.ProxyAddr); err != nil {
+	if err := clearSystemProxy(runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, localCACertPath()); err != nil {
 		slog.Warn("system_proxy_clear_failed", "err", err)
 	} else {
 		slog.Info("system_proxy_cleared")
@@ -373,16 +505,17 @@ func applyClientMode(cfg *Config, mode string) error {
 }
 
 func removeLocalTLSArtifacts() error {
-	var cleanupErrs []error
-	if isCATrusted() {
-		if err := removeCATrust(); err != nil {
-			cleanupErrs = append(cleanupErrs, fmt.Errorf("remove CA trust: %w", err))
-		}
+	certPath := localCACertPath()
+	if err := removeCATrust(certPath); err != nil {
+		// Retain the certificate material when trust removal fails. It is the
+		// only safe identity for a later cleanup retry; deleting it would leave
+		// an indistinguishable trusted root behind.
+		return fmt.Errorf("remove CA trust: %w", err)
 	}
 	if err := os.RemoveAll(filepath.Join(configDir(), "ca")); err != nil {
-		cleanupErrs = append(cleanupErrs, fmt.Errorf("remove local CA material: %w", err))
+		return fmt.Errorf("remove local CA material: %w", err)
 	}
-	return errors.Join(cleanupErrs...)
+	return nil
 }
 
 func removeClientCredentialConfig() error {
@@ -391,6 +524,7 @@ func removeClientCredentialConfig() error {
 		configPath(),
 		configPath() + ".tmp",
 		filepath.Join(configDir(), "policy-v2-lkg.json"),
+		filepath.Join(configDir(), roleQuotaStateFile),
 	} {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			cleanupErrs = append(cleanupErrs, fmt.Errorf("remove client configuration %s: %w", path, err))
@@ -405,6 +539,15 @@ func removeClientCredentialConfig() error {
 			}
 		}
 	}
+	if temporaryQuotaFiles, err := filepath.Glob(filepath.Join(configDir(), ".role-quota-state-*")); err != nil {
+		cleanupErrs = append(cleanupErrs, fmt.Errorf("find temporary role quota state: %w", err))
+	} else {
+		for _, path := range temporaryQuotaFiles {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("remove temporary role quota state: %w", err))
+			}
+		}
+	}
 	return errors.Join(cleanupErrs...)
 }
 
@@ -414,17 +557,23 @@ func cleanupClientInstallation(
 	cleanupTLS func() error,
 	removeCredentials func() error,
 ) error {
-	var cleanupErrs []error
-	if err := clearProxy(proxyAddr); err != nil {
-		cleanupErrs = append(cleanupErrs, fmt.Errorf("clear system proxy: %w", err))
+	proxyErr := clearProxy(proxyAddr)
+	if proxyErr != nil {
+		proxyErr = fmt.Errorf("clear system proxy: %w", proxyErr)
 	}
-	if err := cleanupTLS(); err != nil {
-		cleanupErrs = append(cleanupErrs, fmt.Errorf("remove TLS state: %w", err))
+	tlsErr := cleanupTLS()
+	if tlsErr != nil {
+		tlsErr = fmt.Errorf("remove TLS state: %w", tlsErr)
+	}
+	if proxyErr != nil || tlsErr != nil {
+		// The saved proxy/dashboard addresses and CA certificate are ownership
+		// evidence for a later retry. Do not destroy them when OS cleanup fails.
+		return errors.Join(proxyErr, tlsErr)
 	}
 	if err := removeCredentials(); err != nil {
-		cleanupErrs = append(cleanupErrs, fmt.Errorf("remove credential configuration: %w", err))
+		return fmt.Errorf("remove credential configuration: %w", err)
 	}
-	return errors.Join(cleanupErrs...)
+	return nil
 }
 
 // anotherInstanceRunning reports whether a WCF Client is already serving on

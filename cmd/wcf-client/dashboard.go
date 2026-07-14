@@ -171,42 +171,43 @@ func (d *Dashboard) handleSetup(w http.ResponseWriter, r *http.Request) {
 
 // statusResponse is the JSON shape for GET /api/status.
 type statusResponse struct {
-	Mode             string        `json:"mode"`
-	Enrolled         bool          `json:"enrolled"`
-	Authenticated    bool          `json:"authenticated"`
-	Email            string        `json:"email,omitempty"`
-	TenantURL        string        `json:"tenant_url,omitempty"`
-	GatewayURL       string        `json:"gateway_url,omitempty"`
-	AppID            string        `json:"app_id,omitempty"`
-	ProxyAddr        string        `json:"proxy_addr"`
-	ProxyActive      bool          `json:"proxy_active"`
-	GatewayConnected bool          `json:"gateway_connected"`
-	SystemProxySet   bool          `json:"system_proxy_set"`
-	SystemProxyAuto  bool          `json:"system_proxy_auto_supported"`
-	RoutingState     string        `json:"routing_state"`
-	RoutingCode      string        `json:"routing_code"`
-	RoutingDetail    string        `json:"routing_detail"`
-	RoutingPartial   bool          `json:"routing_partial"`
-	TLSInspect       bool          `json:"tls_inspect"`
-	TLSTrusted       bool          `json:"tls_trusted"`
-	CACertPath       string        `json:"ca_cert_path,omitempty"`
-	UptimeSeconds    int64         `json:"uptime_seconds"`
-	Stats            ProxySnapshot `json:"stats"`
-	Version          string        `json:"version"`
-	Platform         string        `json:"platform"`
-	EnforcementOn    bool          `json:"enforcement_on"`
-	PolicySyncReady  bool          `json:"policy_sync_ready"`
-	EnforcementReady bool          `json:"enforcement_ready"`
-	PolicySyncError  string        `json:"policy_sync_error,omitempty"`
-	PolicySyncedAt   string        `json:"policy_synced_at,omitempty"`
-	PolicyVersion    string        `json:"policy_version,omitempty"`
-	BundleVersion    string        `json:"bundle_version,omitempty"`
-	PolicySource     string        `json:"policy_source,omitempty"`
-	ActivePolicies   int           `json:"active_policies"`
-	UpdateAvailable  bool          `json:"update_available"`
-	LatestVersion    string        `json:"latest_version,omitempty"`
-	UpdateNotes      string        `json:"update_notes,omitempty"`
-	UpdateURL        string        `json:"update_url,omitempty"`
+	Mode             string           `json:"mode"`
+	Enrolled         bool             `json:"enrolled"`
+	Authenticated    bool             `json:"authenticated"`
+	Email            string           `json:"email,omitempty"`
+	TenantURL        string           `json:"tenant_url,omitempty"`
+	GatewayURL       string           `json:"gateway_url,omitempty"`
+	AppID            string           `json:"app_id,omitempty"`
+	ProxyAddr        string           `json:"proxy_addr"`
+	ProxyActive      bool             `json:"proxy_active"`
+	GatewayConnected bool             `json:"gateway_connected"`
+	SystemProxySet   bool             `json:"system_proxy_set"`
+	SystemProxyAuto  bool             `json:"system_proxy_auto_supported"`
+	RoutingState     string           `json:"routing_state"`
+	RoutingCode      string           `json:"routing_code"`
+	RoutingDetail    string           `json:"routing_detail"`
+	RoutingPartial   bool             `json:"routing_partial"`
+	TLSInspect       bool             `json:"tls_inspect"`
+	TLSTrusted       bool             `json:"tls_trusted"`
+	CACertPath       string           `json:"ca_cert_path,omitempty"`
+	UptimeSeconds    int64            `json:"uptime_seconds"`
+	Stats            ProxySnapshot    `json:"stats"`
+	Version          string           `json:"version"`
+	Platform         string           `json:"platform"`
+	EnforcementOn    bool             `json:"enforcement_on"`
+	PolicySyncReady  bool             `json:"policy_sync_ready"`
+	EnforcementReady bool             `json:"enforcement_ready"`
+	PolicySyncError  string           `json:"policy_sync_error,omitempty"`
+	PolicySyncedAt   string           `json:"policy_synced_at,omitempty"`
+	PolicyVersion    string           `json:"policy_version,omitempty"`
+	BundleVersion    string           `json:"bundle_version,omitempty"`
+	PolicySource     string           `json:"policy_source,omitempty"`
+	ActivePolicies   int              `json:"active_policies"`
+	RoleQuota        *roleQuotaStatus `json:"role_quota,omitempty"`
+	UpdateAvailable  bool             `json:"update_available"`
+	LatestVersion    string           `json:"latest_version,omitempty"`
+	UpdateNotes      string           `json:"update_notes,omitempty"`
+	UpdateURL        string           `json:"update_url,omitempty"`
 }
 
 func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -219,7 +220,11 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 	routing := inspectSystemProxy(snap.ProxyAddr, snap.DashboardAddr)
 	systemProxySet := routing.Ready
 	tlsInspect := d.proxy.TLSEnabled()
-	tlsTrusted := isCATrusted()
+	caCertPath := localCACertPath()
+	if d.proxy.ca != nil {
+		caCertPath = d.proxy.ca.CertPath()
+	}
+	tlsTrusted := isCATrusted(caCertPath)
 	policySyncReady := enforcer != nil && policyStatus.Ready
 	resp := statusResponse{
 		Mode:             snap.Mode,
@@ -255,6 +260,12 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if !policyStatus.LastSyncedAt.IsZero() {
 		resp.PolicySyncedAt = policyStatus.LastSyncedAt.UTC().Format(time.RFC3339)
+	}
+	if enforcer != nil {
+		if quota := enforcer.EffectiveRoleQuota(); quota.Role != "" {
+			status := d.proxy.quota.Status(snap, quota, time.Now())
+			resp.RoleQuota = &status
+		}
 	}
 	if d.proxy.ca != nil {
 		resp.CACertPath = d.proxy.ca.CertPath()
@@ -524,7 +535,7 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 		installedTrust := false
 		if d.proxy.TLSEnabled() {
 			caCertPath = d.proxy.ca.CertPath()
-			if !isCATrusted() {
+			if !isCATrusted(caCertPath) {
 				if err := installCATrust(caCertPath); err != nil {
 					writeErr(w, 500, "failed to install CA trust: "+err.Error())
 					return
@@ -534,7 +545,7 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := setSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath); err != nil {
 			if installedTrust {
-				_ = removeCATrust()
+				_ = removeCATrust(caCertPath)
 			}
 			status := http.StatusInternalServerError
 			state := routingStateError
@@ -560,7 +571,7 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		if err := clearSystemProxy(snap.ProxyAddr); err != nil {
+		if err := clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, localCACertPath()); err != nil {
 			writeErr(w, 500, "failed to clear proxy: "+err.Error())
 			return
 		}
@@ -608,11 +619,15 @@ func (d *Dashboard) handlePAC(w http.ResponseWriter, r *http.Request) {
 // handleTLSInspect reports TLS inspection status. POST with {"action":"install"}
 // installs the CA into the user's trust store.
 func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
+	caCertPath := localCACertPath()
+	if d.proxy.ca != nil {
+		caCertPath = d.proxy.ca.CertPath()
+	}
 	if r.Method == http.MethodGet {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"enabled": d.proxy.TLSEnabled(),
-			"trusted": isCATrusted(),
+			"trusted": isCATrusted(caCertPath),
 		})
 		return
 	}
@@ -642,7 +657,7 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "remove":
-		if err := removeCATrust(); err != nil {
+		if err := removeCATrust(caCertPath); err != nil {
 			writeErr(w, 500, "failed to remove CA: "+err.Error())
 			return
 		}
@@ -651,7 +666,7 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"ok": true, "trusted": isCATrusted()})
+	json.NewEncoder(w).Encode(map[string]any{"ok": true, "trusted": isCATrusted(caCertPath)})
 }
 
 // handleFirebaseConfig serves Firebase config for inline auth.

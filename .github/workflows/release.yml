@@ -34,6 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
@@ -60,6 +61,23 @@ jobs:
           IFS=. read -r major minor patch <<< "$version"
           if (( 10#$major > 255 || 10#$minor > 255 || 10#$patch > 65535 )); then
             echo "MSI version components exceed 255.255.65535: $version" >&2
+            exit 1
+          fi
+
+      - name: Require release tag at current main head
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          main_ref='refs/remotes/origin/main'
+          if ! git show-ref --verify --quiet "$main_ref"; then
+            echo "Release validation cannot resolve origin/main from the full checkout." >&2
+            exit 1
+          fi
+          main_sha="$(git rev-parse "${main_ref}^{commit}")"
+          tag_sha="$(git rev-parse "${GITHUB_SHA}^{commit}")"
+          if [[ "$tag_sha" != "$main_sha" ]]; then
+            echo "Release tag $GITHUB_REF_NAME must point exactly at the current main head." >&2
+            echo "tag=$tag_sha main=$main_sha" >&2
             exit 1
           fi
 
@@ -120,7 +138,7 @@ jobs:
   build-windows:
     needs: test
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -222,6 +240,46 @@ jobs:
         shell: bash
         run: go build -trimpath -o bin/enrollment-smoke-gateway.exe ./cmd/enrollment-smoke-gateway
 
+      - name: Download v1.0.9 upgrade fixture
+        id: upgrade-fixture
+        shell: pwsh
+        env:
+          CURRENT_VERSION: ${{ steps.ver.outputs.VER }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $previousVersion = [version] '1.0.9'
+          $currentVersion = [version] $env:CURRENT_VERSION
+          if ($currentVersion -le $previousVersion) {
+            "available=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "Skipping v1.0.9 upgrade fixture for non-newer build $currentVersion"
+            exit 0
+          }
+
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+          }
+          $releaseURL = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/v1.0.9"
+          $release = Invoke-RestMethod -Uri $releaseURL -Headers $headers -TimeoutSec 30
+          $asset = $release.assets | Where-Object { $_.name -eq 'wcf-client-windows-amd64.msi' } |
+            Select-Object -First 1
+          if (-not $asset) {
+            throw 'The v1.0.9 release does not contain wcf-client-windows-amd64.msi'
+          }
+
+          $fixture = Join-Path $PWD 'bin\wcf-client-v1.0.9.msi'
+          $downloadHeaders = $headers.Clone()
+          $downloadHeaders.Accept = 'application/octet-stream'
+          Invoke-WebRequest -Uri $asset.url -Headers $downloadHeaders -OutFile $fixture -TimeoutSec 120
+          $expectedHash = '9474A7B8A6D1114B011528C86AFF10F8DD7C60748225D0553C295CBA8DE1883F'
+          $actualHash = (Get-FileHash $fixture -Algorithm SHA256).Hash
+          if ($actualHash -ne $expectedHash) {
+            throw "v1.0.9 MSI checksum mismatch: got $actualHash, expected $expectedHash"
+          }
+          "available=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Native Windows MSI enrollment smoke with signed policy sync
         shell: pwsh
         env:
@@ -241,8 +299,14 @@ jobs:
           # in the enrolled profile makes the poisoned-proxy assertion real.
           $gatewayURL = 'http://localhost.:18431'
           $gatewayControlURL = 'http://127.0.0.1:18431'
+          $nativeAppDataRoot = $env:APPDATA
           $mock = $null
           $client = $null
+          $activeProfileRoot = $null
+          $clientDashboardURL = $null
+          $policySession = $null
+          $csrf = $null
+          $routingEnabled = $false
 
           function Invoke-BoundedMSI([string[]] $Arguments, [string] $LogPath) {
             $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList $Arguments -PassThru
@@ -337,6 +401,13 @@ jobs:
               throw 'WCF_SKIP_LAUNCH=1 did not suppress the post-install client launch'
             }
 
+            $currentUserSID = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $machineState = Get-ItemProperty 'HKLM:\Software\WCF' -ErrorAction Stop
+            if ($machineState.OwnerSID -ne $currentUserSID -or
+                [int] $machineState.CurrentMSIInstalled -ne 1) {
+              throw "MSI ownership state is invalid: owner=$($machineState.OwnerSID) marker=$($machineState.CurrentMSIInstalled) expected=$currentUserSID"
+            }
+
             if ($env:SIGNING_ENABLED -eq 'true') {
               $installedSignature = Get-AuthenticodeSignature $installedExe
               if ($installedSignature.Status -ne 'Valid') {
@@ -399,8 +470,8 @@ jobs:
 
             # Exercise the installed long-running binary from the exact profile
             # created above. Poison ambient proxies to prove control-plane sync
-            # uses its dedicated direct transport. Do not enable OS routing or
-            # install the generated inspection CA during this acceptance test.
+            # uses its dedicated direct transport. Routing and trust remain off
+            # until the explicit installed-client protection check below.
             $clientDashboardURL = 'http://127.0.0.1:18441'
             $clientStdout = Join-Path $env:RUNNER_TEMP 'wcf-policy-sync.stdout.log'
             $clientStderr = Join-Path $env:RUNNER_TEMP 'wcf-policy-sync.stderr.log'
@@ -477,6 +548,111 @@ jobs:
                 $status.routing_partial -or $status.tls_trusted -or $status.enforcement_ready) {
               throw "Policy-sync smoke unexpectedly enabled OS routing or CA trust: $($status | ConvertTo-Json -Depth 5 -Compress)"
             }
+
+            # Exercise the exact installed-client protection sequence used by
+            # the dashboard: install current-user CA trust, publish the WinINET
+            # PAC and proxy environment, resolve the Claude route through the
+            # OS proxy provider, then complete an inspected HTTPS request. The
+            # signed smoke policy blocks a deterministic keyword before any
+            # upstream connection, so this test has no external dependency.
+            $routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
+              -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+              -ContentType 'application/json' -Body '{"enable":true}' -TimeoutSec 15 -NoProxy
+            if (-not $routingResult.ok -or -not $routingResult.enabled) {
+              throw "Installed client did not enable routing: $($routingResult | ConvertTo-Json -Depth 5 -Compress)"
+            }
+            $routingEnabled = $true
+            $protectionReady = $false
+            for ($attempt = 0; $attempt -lt 50; $attempt++) {
+              $status = Invoke-RestMethod "$clientDashboardURL/api/status" `
+                -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+                -TimeoutSec 2 -NoProxy
+              if ($status.system_proxy_set -and $status.routing_state -eq 'ready' -and
+                  -not $status.routing_partial -and $status.tls_trusted -and $status.enforcement_ready) {
+                $protectionReady = $true
+                break
+              }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not $protectionReady) {
+              throw "Installed client did not reach enforceable routing state: $($status | ConvertTo-Json -Depth 5 -Compress)"
+            }
+
+            $targetURI = [uri] 'https://claude.ai/api/wcf-release-smoke'
+            $expectedProxyHost = '127.0.0.1'
+            $expectedProxyPort = 18440
+            $systemProxy = $null
+            $resolvedProxy = $null
+            for ($attempt = 0; $attempt -lt 50; $attempt++) {
+              $systemProxy = [System.Net.WebRequest]::GetSystemWebProxy()
+              $resolvedProxy = $systemProxy.GetProxy($targetURI)
+              if ($resolvedProxy.Host -eq $expectedProxyHost -and $resolvedProxy.Port -eq $expectedProxyPort) {
+                break
+              }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not $resolvedProxy -or $resolvedProxy.Host -ne $expectedProxyHost -or
+                $resolvedProxy.Port -ne $expectedProxyPort) {
+              $resolved = if ($resolvedProxy) { $resolvedProxy.AbsoluteUri } else { '<none>' }
+              throw "Windows system proxy did not resolve Claude through WCF; resolved=$resolved"
+            }
+
+            $requestBytes = [Text.Encoding]::UTF8.GetBytes('{"prompt":"wcf-release-smoke-block"}')
+            $request = [System.Net.HttpWebRequest]::Create($targetURI)
+            $request.Method = 'POST'
+            $request.ContentType = 'application/json'
+            $request.ContentLength = $requestBytes.Length
+            $request.Proxy = $systemProxy
+            $request.Timeout = 15000
+            $request.ReadWriteTimeout = 15000
+            $requestStream = $request.GetRequestStream()
+            try {
+              $requestStream.Write($requestBytes, 0, $requestBytes.Length)
+            } finally {
+              $requestStream.Dispose()
+            }
+            $blockedResponse = $null
+            try {
+              $blockedResponse = $request.GetResponse()
+            } catch [System.Net.WebException] {
+              $blockedResponse = $_.Exception.Response
+              if (-not $blockedResponse) { throw }
+            }
+            try {
+              $blockedStatus = [int] $blockedResponse.StatusCode
+              $blockedHeader = $blockedResponse.Headers['X-WCF-Blocked']
+            } finally {
+              $blockedResponse.Dispose()
+            }
+            if ($blockedStatus -ne 403 -or $blockedHeader -ne 'true') {
+              throw "Inspected HTTPS policy result was status=$blockedStatus X-WCF-Blocked=$blockedHeader"
+            }
+
+            $recent = @(
+              Invoke-RestMethod "$clientDashboardURL/api/requests" -WebSession $policySession `
+                -Headers @{ 'X-WCF-CSRF' = $csrf.Value } -TimeoutSec 5 -NoProxy
+            )
+            $blockedEntry = $recent | Where-Object {
+              $_.host -eq 'claude.ai' -and $_.action -eq 'blocked' -and
+              $_.status_code -eq 403 -and $_.matched_rules -contains 'release-smoke-block'
+            } | Select-Object -First 1
+            if (-not $blockedEntry) {
+              throw "Inspected Claude block was not recorded in Recent Requests: $($recent | ConvertTo-Json -Depth 8 -Compress)"
+            }
+
+            $disableResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
+              -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+              -ContentType 'application/json' -Body '{"enable":false}' -TimeoutSec 15 -NoProxy
+            $trustResult = Invoke-RestMethod "$clientDashboardURL/api/tls-inspect" -Method Post `
+              -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+              -ContentType 'application/json' -Body '{"action":"remove"}' -TimeoutSec 15 -NoProxy
+            $status = Invoke-RestMethod "$clientDashboardURL/api/status" `
+              -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } -TimeoutSec 5 -NoProxy
+            if (-not $disableResult.ok -or -not $trustResult.ok -or $status.system_proxy_set -or
+                $status.routing_state -ne 'inactive' -or $status.routing_partial -or $status.tls_trusted) {
+              throw "Routing smoke cleanup was incomplete: $($status | ConvertTo-Json -Depth 5 -Compress)"
+            }
+            $routingEnabled = $false
 
             if (-not $csrf) {
               throw 'Installed client status response did not establish the local CSRF session'
@@ -565,7 +741,192 @@ jobs:
                 $report.scenarios.'smoke-mismatch-app'.expected_tenants[1] -ne 'tenant-mismatch-original') {
               throw 'Repeat, retry, or same-target tenant-binding coverage was incomplete'
             }
+
+            # Recreate an active protected state and uninstall without first
+            # disabling routing. This proves the MSI cleanup cannot strand a
+            # machine on a dead localhost proxy or leave WCF trust installed.
+            $activeProfileRoot = $nativeAppDataRoot
+            foreach ($stalePath in @(
+              (Join-Path $activeProfileRoot 'WCF'),
+              (Join-Path $activeProfileRoot 'WCF-upgrade-backup'),
+              (Join-Path $activeProfileRoot 'WCF-uninstall-backup')
+            )) {
+              Remove-Item $stalePath -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            $activeResult = Invoke-Enrollment 'active-uninstall' $activeProfileRoot $gatewayURL 'smoke-new-app' 0
+            $null = Assert-EnrolledConfig $activeResult 'tenant-new' 'smoke-new-app'
+            $activeStdout = Join-Path $env:RUNNER_TEMP 'wcf-active-uninstall.stdout.log'
+            $activeStderr = Join-Path $env:RUNNER_TEMP 'wcf-active-uninstall.stderr.log'
+            $previousAppData = $env:APPDATA
+            $previousDisableUpdate = $env:WCF_DISABLE_UPDATE_CHECK
+            try {
+              $env:APPDATA = $activeProfileRoot
+              $env:WCF_DISABLE_UPDATE_CHECK = '1'
+              $client = Start-Process -FilePath $installedExe -ArgumentList @(
+                '--listen', '127.0.0.1:18440', '--dashboard', '127.0.0.1:18441'
+              ) -PassThru -RedirectStandardOutput $activeStdout -RedirectStandardError $activeStderr
+            } finally {
+              $env:APPDATA = $previousAppData
+              $env:WCF_DISABLE_UPDATE_CHECK = $previousDisableUpdate
+            }
+            $policySession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+            $csrf = $null
+            $policyReady = $false
+            for ($attempt = 0; $attempt -lt 100; $attempt++) {
+              if ($client.HasExited) { break }
+              try {
+                $null = Invoke-RestMethod "$clientDashboardURL/api/health" `
+                  -WebSession $policySession -TimeoutSec 2 -NoProxy
+                $csrf = $policySession.Cookies.GetCookies([uri] $clientDashboardURL) |
+                  Where-Object { $_.Name -eq 'wcf_csrf' } | Select-Object -First 1
+                if ($csrf) {
+                  $status = Invoke-RestMethod "$clientDashboardURL/api/status" `
+                    -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+                    -TimeoutSec 2 -NoProxy
+                  if ($status.policy_sync_ready -and $status.authenticated) {
+                    $policyReady = $true
+                    break
+                  }
+                }
+              } catch {
+                # Startup and initial signed-policy sync are concurrent.
+              }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not $policyReady) {
+              throw "Active-uninstall client did not become ready: $($status | ConvertTo-Json -Depth 5 -Compress)"
+            }
+            $routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
+              -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+              -ContentType 'application/json' -Body '{"enable":true}' -TimeoutSec 15 -NoProxy
+            if (-not $routingResult.ok -or -not $routingResult.enabled) {
+              throw "Active-uninstall setup could not enable routing: $($routingResult | ConvertTo-Json -Depth 5 -Compress)"
+            }
+            $routingEnabled = $true
+            $activeReady = $false
+            for ($attempt = 0; $attempt -lt 50; $attempt++) {
+              $status = Invoke-RestMethod "$clientDashboardURL/api/status" `
+                -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+                -TimeoutSec 2 -NoProxy
+              if ($status.system_proxy_set -and $status.routing_state -eq 'ready' -and
+                  $status.tls_trusted -and $status.enforcement_ready) {
+                $activeReady = $true
+                break
+              }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not $activeReady) {
+              throw "Active-uninstall setup was incomplete: $($status | ConvertTo-Json -Depth 5 -Compress)"
+            }
+            $caPath = Join-Path $activeProfileRoot 'WCF\ca\wfca.crt'
+            $caCertificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($caPath)
+            $caThumbprint = $caCertificate.Thumbprint
+            $caCertificate.Dispose()
+
+            $rollbackDisabledLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-uninstall-rollback-disabled.log'
+            $rollbackDisabled = Start-Process -FilePath 'msiexec.exe' -ArgumentList @(
+              '/x', "`"$msi`"", '/qn', 'WCF_SKIP_LAUNCH=1', 'DISABLEROLLBACK=1', '/norestart',
+              '/l*v', "`"$rollbackDisabledLog`""
+            ) -PassThru
+            if (-not $rollbackDisabled.WaitForExit(120000)) {
+              Stop-Process -Id $rollbackDisabled.Id -Force -ErrorAction SilentlyContinue
+              throw "Rollback-disabled uninstall exceeded 120 seconds; log: $rollbackDisabledLog"
+            }
+            if ($rollbackDisabled.ExitCode -eq 0) {
+              throw 'MSI accepted a true uninstall while Windows Installer rollback was disabled'
+            }
+            $client.Refresh()
+            if ($client.HasExited -or -not (Test-Path $installedExe -PathType Leaf) -or
+                -not (Test-Path $activeResult.Config -PathType Leaf) -or
+                -not (Test-Path "Cert:\CurrentUser\Root\$caThumbprint")) {
+              throw 'Rejected rollback-disabled uninstall changed the running protected installation'
+            }
+            if (Test-Path (Join-Path $activeProfileRoot 'WCF-uninstall-backup')) {
+              throw 'Rejected rollback-disabled uninstall created transaction state before its launch guard'
+            }
+
+            $previousAppData = $env:APPDATA
+            try {
+              $env:APPDATA = $activeProfileRoot
+              Invoke-BoundedMSI @(
+                '/x', "`"$msi`"", '/qn', 'WCF_SKIP_LAUNCH=1', '/norestart',
+                '/l*v', "`"$uninstallLog`""
+              ) $uninstallLog
+            } finally {
+              $env:APPDATA = $previousAppData
+            }
+            $client.Refresh()
+            if (-not $client.HasExited) {
+              throw 'MSI uninstall left the protected client process running'
+            }
+            if (Test-Path $installedExe) {
+              throw "Active-routing uninstall left the executable behind: $installedExe"
+            }
+            if (-not (Test-Path $newResult.Config -PathType Leaf)) {
+              throw 'Temporary enrollment profile was unexpectedly removed during active-routing uninstall'
+            }
+            if (Test-Path $activeResult.Config) {
+              throw 'Active-routing uninstall left enrollment credentials behind'
+            }
+            $caIdentityPath = Join-Path $activeProfileRoot 'WCF\ca-trust-identity.json'
+            if (Test-Path $caIdentityPath) {
+              throw "Active-routing uninstall left CA cleanup identity behind: $caIdentityPath"
+            }
+            if (Test-Path "Cert:\CurrentUser\Root\$caThumbprint") {
+              throw "Active-routing uninstall left WCF CA trust behind: $caThumbprint"
+            }
+            $internetSettings = Get-ItemProperty `
+              'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' `
+              -ErrorAction SilentlyContinue
+            if ($internetSettings.AutoConfigURL -eq "$clientDashboardURL/proxy.pac" -or
+                [string] $internetSettings.ProxyServer -match '(^|[=;])127\.0\.0\.1:18440($|;)') {
+              throw 'Active-routing uninstall left Windows pointed at the removed WCF proxy'
+            }
+            $userEnvironment = Get-ItemProperty 'HKCU:\Environment' -ErrorAction SilentlyContinue
+            foreach ($name in @('HTTP_PROXY', 'HTTPS_PROXY')) {
+              if ([string] $userEnvironment.$name -eq 'http://127.0.0.1:18440') {
+                throw "Active-routing uninstall left $name pointed at the removed WCF proxy"
+              }
+            }
+            $uninstallBackupPath = Join-Path $activeProfileRoot 'WCF-uninstall-backup'
+            if (Test-Path $uninstallBackupPath) {
+              throw "Active-routing uninstall left transaction state behind: $uninstallBackupPath"
+            }
+            $machineState = Get-ItemProperty 'HKLM:\Software\WCF' -ErrorAction SilentlyContinue
+            if ($machineState.OwnerSID -or $null -ne $machineState.CurrentMSIInstalled) {
+              throw 'Active-routing uninstall left MSI ownership state behind'
+            }
+            $routingEnabled = $false
           } finally {
+            $cleanupFailure = $null
+            if ($routingEnabled -and $client -and -not $client.HasExited -and
+                $policySession -and $csrf -and $clientDashboardURL) {
+              try {
+                $null = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
+                  -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+                  -ContentType 'application/json' -Body '{"enable":false}' -TimeoutSec 10 -NoProxy
+                $null = Invoke-RestMethod "$clientDashboardURL/api/tls-inspect" -Method Post `
+                  -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+                  -ContentType 'application/json' -Body '{"action":"remove"}' -TimeoutSec 10 -NoProxy
+                $routingEnabled = $false
+              } catch {
+                Write-Warning "Dashboard cleanup failed; MSI cleanup will be required: $($_.Exception.Message)"
+              }
+            }
+            if (Test-Path $installedExe) {
+              $previousAppData = $env:APPDATA
+              try {
+                if ($activeProfileRoot) { $env:APPDATA = $activeProfileRoot }
+                Invoke-BoundedMSI @(
+                  '/x', "`"$msi`"", '/qn', 'WCF_SKIP_LAUNCH=1', '/norestart',
+                  '/l*v', "`"$uninstallLog`""
+                ) $uninstallLog
+              } catch {
+                $cleanupFailure = $_.Exception
+              } finally {
+                $env:APPDATA = $previousAppData
+              }
+            }
             if ($client -and -not $client.HasExited) {
               Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue
             }
@@ -573,14 +934,374 @@ jobs:
               Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue
             }
             if (Test-Path $installedExe) {
-              Invoke-BoundedMSI @(
-                '/x', "`"$msi`"", '/qn', 'WCF_SKIP_LAUNCH=1', '/norestart',
-                '/l*v', "`"$uninstallLog`""
-              ) $uninstallLog
+              $cleanupFailure = [InvalidOperationException]::new(
+                "MSI uninstall left the executable behind: $installedExe"
+              )
             }
+            if ($cleanupFailure) {
+              throw $cleanupFailure
+            }
+          }
+
+      - name: Native Windows v1.0.9 MSI upgrade preserves enrollment
+        if: steps.upgrade-fixture.outputs.available == 'true'
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $previousMsi = (Resolve-Path 'bin/wcf-client-v1.0.9.msi').Path
+          $currentMsi = (Resolve-Path 'bin/wcf-client.msi').Path
+          $builtExe = (Resolve-Path 'bin/wcf-client.exe').Path
+          $mockExe = (Resolve-Path 'bin/enrollment-smoke-gateway.exe').Path
+          $installedExe = Join-Path $env:ProgramFiles 'WCF\wcf-client.exe'
+          # Use the actual roaming profile so the native test observes the same
+          # profile resolution as impersonated Windows Installer custom actions.
+          $profileRoot = $env:APPDATA
+          $configPath = Join-Path $profileRoot 'WCF\client-config.json'
+          $policyCachePath = Join-Path $profileRoot 'WCF\policy-v2-lkg.json'
+          $quotaStatePath = Join-Path $profileRoot 'WCF\quota-state.json'
+          $caIdentityPath = Join-Path $profileRoot 'WCF\ca-trust-identity.json'
+          $caCertPath = Join-Path $profileRoot 'WCF\ca\wfca.crt'
+          $caKeyPath = Join-Path $profileRoot 'WCF\ca\wfca.key'
+          $upgradeBackupPath = Join-Path $profileRoot 'WCF-upgrade-backup'
+          $uninstallBackupPath = Join-Path $profileRoot 'WCF-uninstall-backup'
+          $clientLog = Join-Path $profileRoot 'WCF\wcf-client.log'
+          $gatewayURL = 'http://localhost.:18451'
+          $gatewayControlURL = 'http://127.0.0.1:18451'
+          $dashboardURL = 'http://127.0.0.1:18453'
+          $legacyDashboardURL = 'http://127.0.0.1:18455'
+          $previousAppData = $env:APPDATA
+          $previousDisableUpdate = $env:WCF_DISABLE_UPDATE_CHECK
+          $mock = $null
+          $client = $null
+          $currentInstalled = $false
+
+          function Invoke-BoundedMSI([string[]] $Arguments, [string] $LogPath) {
+            $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList $Arguments -PassThru
+            if (-not $process.WaitForExit(120000)) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+              throw "msiexec exceeded the 120 second upgrade-test limit; log: $LogPath"
+            }
+            if ($process.ExitCode -ne 0) {
+              if (Test-Path $LogPath) { Get-Content $LogPath -Tail 200 }
+              throw "msiexec exited $($process.ExitCode); log: $LogPath"
+            }
+          }
+
+          function Invoke-BoundedClient([string[]] $Arguments, [string] $Name) {
+            $stdout = Join-Path $env:RUNNER_TEMP "$Name.stdout.log"
+            $stderr = Join-Path $env:RUNNER_TEMP "$Name.stderr.log"
+            Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue
+            $process = Start-Process -FilePath $installedExe -ArgumentList $Arguments -PassThru `
+              -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            if (-not $process.WaitForExit(30000)) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+              throw "$Name exceeded the 30 second upgrade-test limit"
+            }
+            if ($process.ExitCode -ne 0) {
+              if (Test-Path $stdout) { Get-Content $stdout }
+              if (Test-Path $stderr) { Get-Content $stderr }
+              throw "$Name exited $($process.ExitCode)"
+            }
+          }
+
+          function Remove-SmokeMSI([string] $Path, [string] $Name) {
+            if (-not (Test-Path $Path)) { return }
+            $log = Join-Path $env:RUNNER_TEMP "wcf-msi-upgrade-cleanup-$Name.log"
+            $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList @(
+              '/x', "`"$Path`"", '/qn', 'WCF_SKIP_LAUNCH=1', '/norestart', '/l*v', "`"$log`""
+            ) -PassThru
+            if (-not $process.WaitForExit(120000)) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+              throw "Cleanup uninstall $Name exceeded 120 seconds; log: $log"
+            }
+            # 1605 means this package is not installed. That is expected when
+            # an upgrade rolled back to the v1.0.9 fixture; the caller then
+            # removes the previous package if its executable remains.
+            if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 1605) {
+              if (Test-Path $log) { Get-Content $log -Tail 200 }
+              throw "Cleanup uninstall $Name exited $($process.ExitCode); log: $log"
+            }
+          }
+
+          try {
+            Remove-Item (Join-Path $profileRoot 'WCF'), $upgradeBackupPath, $uninstallBackupPath `
+              -Recurse -Force -ErrorAction SilentlyContinue
+            $env:APPDATA = $profileRoot
+            $env:WCF_DISABLE_UPDATE_CHECK = '1'
+
+            $mockStdout = Join-Path $env:RUNNER_TEMP 'upgrade-smoke-gateway.stdout.log'
+            $mockStderr = Join-Path $env:RUNNER_TEMP 'upgrade-smoke-gateway.stderr.log'
+            $mock = Start-Process -FilePath $mockExe -ArgumentList @(
+              '--listen', '127.0.0.1:18451'
+            ) -PassThru -RedirectStandardOutput $mockStdout -RedirectStandardError $mockStderr
+            $ready = $false
+            for ($attempt = 0; $attempt -lt 50; $attempt++) {
+              try {
+                if ((Invoke-RestMethod "$gatewayControlURL/health" -TimeoutSec 2 -NoProxy).ok) {
+                  $ready = $true
+                  break
+                }
+              } catch {
+                Start-Sleep -Milliseconds 200
+              }
+            }
+            if (-not $ready) {
+              if (Test-Path $mockStderr) { Get-Content $mockStderr }
+              throw 'Upgrade smoke gateway did not become ready'
+            }
+
+            $previousInstallLog = Join-Path $env:RUNNER_TEMP 'wcf-v1.0.9-install.log'
+            Invoke-BoundedMSI @(
+              '/i', "`"$previousMsi`"", '/qn', 'WCF_SKIP_LAUNCH=1', '/norestart',
+              '/l*v', "`"$previousInstallLog`""
+            ) $previousInstallLog
+            if (-not (Test-Path $installedExe -PathType Leaf)) {
+              throw 'The v1.0.9 MSI did not install wcf-client.exe'
+            }
+
+            Invoke-BoundedClient @(
+              '--enroll-only', '--tenant-url', $gatewayURL, '--app-id', 'smoke-new-app'
+            ) 'wcf-v1.0.9-enroll'
+            if (-not (Test-Path $configPath -PathType Leaf)) {
+              throw "v1.0.9 enrollment did not persist $configPath"
+            }
+
+            # Start the shipped client once, without routing or trust changes,
+            # so this fixture contains a genuine CA pair. v1.0.9 cannot accept
+            # the current signed policy fixture because of its CRLF rule-pack
+            # fingerprint bug, so a cache canary is added after shutdown.
+            $legacyStdout = Join-Path $env:RUNNER_TEMP 'wcf-v1.0.9-client.stdout.log'
+            $legacyStderr = Join-Path $env:RUNNER_TEMP 'wcf-v1.0.9-client.stderr.log'
+            $client = Start-Process -FilePath $installedExe -ArgumentList @(
+              '--listen', '127.0.0.1:18454', '--dashboard', '127.0.0.1:18455'
+            ) -PassThru -RedirectStandardOutput $legacyStdout -RedirectStandardError $legacyStderr
+            $legacySession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+            $legacyCSRF = $null
+            for ($attempt = 0; $attempt -lt 100; $attempt++) {
+              if ($client.HasExited) { break }
+              try {
+                $null = Invoke-RestMethod "$legacyDashboardURL/api/health" `
+                  -WebSession $legacySession -TimeoutSec 2 -NoProxy
+                $legacyCSRF = $legacySession.Cookies.GetCookies([uri] $legacyDashboardURL) |
+                  Where-Object { $_.Name -eq 'wcf_csrf' } | Select-Object -First 1
+                if ($legacyCSRF -and (Test-Path $caCertPath -PathType Leaf) -and
+                    (Test-Path $caKeyPath -PathType Leaf)) {
+                  break
+                }
+              } catch {
+                # The dashboard and CA creation are concurrent with startup.
+              }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not $legacyCSRF -or -not (Test-Path $caCertPath -PathType Leaf) -or
+                -not (Test-Path $caKeyPath -PathType Leaf)) {
+              if (Test-Path $legacyStdout) { Get-Content $legacyStdout }
+              if (Test-Path $legacyStderr) { Get-Content $legacyStderr }
+              throw 'v1.0.9 did not create its isolated CA state'
+            }
+            $null = Invoke-RestMethod "$legacyDashboardURL/api/shutdown" -Method Post `
+              -WebSession $legacySession -Headers @{ 'X-WCF-CSRF' = $legacyCSRF.Value } `
+              -TimeoutSec 5 -NoProxy
+            if (-not $client.WaitForExit(15000)) {
+              Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue
+              throw 'v1.0.9 did not stop after the local shutdown request'
+            }
+
+            [IO.File]::WriteAllText(
+              $policyCachePath,
+              '{"upgrade_fixture":true}',
+              [Text.UTF8Encoding]::new($false)
+            )
+            $beforeBytes = [IO.File]::ReadAllBytes($configPath)
+            $beforeHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($beforeBytes))
+            $beforePolicyHash = (Get-FileHash $policyCachePath -Algorithm SHA256).Hash
+            $beforeCertHash = (Get-FileHash $caCertPath -Algorithm SHA256).Hash
+            $beforeKeyHash = (Get-FileHash $caKeyPath -Algorithm SHA256).Hash
+            $before = [Text.Encoding]::UTF8.GetString($beforeBytes) | ConvertFrom-Json
+            if ($before.mode -ne 'org' -or $before.tenant_id -ne 'tenant-new' -or
+                $before.app_id -ne 'smoke-new-app' -or -not $before.device_id -or
+                -not $before.auth_token -or -not $before.refresh_token) {
+              throw "v1.0.9 produced an incomplete enrollment: $([Text.Encoding]::UTF8.GetString($beforeBytes))"
+            }
+            $quotaCanary = @{
+              schema_version = 1
+              scope = @{
+                tenant_id = $before.tenant_id
+                app_id = $before.app_id
+                device_id = $before.device_id
+              }
+              utc_day = [DateTime]::UtcNow.ToString('yyyy-MM-dd')
+              tokens_used = 17
+              rate_limit = 0
+              rate_balance_micros = 0
+              rate_updated_at = '0001-01-01T00:00:00Z'
+            } | ConvertTo-Json -Compress
+            [IO.File]::WriteAllText($quotaStatePath, $quotaCanary, [Text.UTF8Encoding]::new($false))
+            $beforeQuotaHash = (Get-FileHash $quotaStatePath -Algorithm SHA256).Hash
+
+            $upgradeLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-v1.0.9-upgrade.log'
+            Invoke-BoundedMSI @(
+              '/i', "`"$currentMsi`"", '/qn', 'WCF_SKIP_LAUNCH=1', '/norestart',
+              '/l*v', "`"$upgradeLog`""
+            ) $upgradeLog
+            $currentInstalled = $true
+
+            $currentUserSID = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $machineState = Get-ItemProperty 'HKLM:\Software\WCF' -ErrorAction Stop
+            if ($machineState.OwnerSID -ne $currentUserSID -or
+                [int] $machineState.CurrentMSIInstalled -ne 1) {
+              throw "Major upgrade did not establish MSI ownership: owner=$($machineState.OwnerSID) marker=$($machineState.CurrentMSIInstalled) expected=$currentUserSID"
+            }
+
+            if ((Get-FileHash $installedExe -Algorithm SHA256).Hash -ne
+                (Get-FileHash $builtExe -Algorithm SHA256).Hash) {
+              throw 'Major upgrade did not install the current signed executable'
+            }
+            $installedVersion = ([version] (Get-Item $installedExe).VersionInfo.ProductVersion).ToString(3)
+            if ($installedVersion -ne $env:EXPECTED_VERSION) {
+              throw "Major upgrade installed version $installedVersion, expected $env:EXPECTED_VERSION"
+            }
+            if (-not (Test-Path $configPath -PathType Leaf)) {
+              throw 'Major upgrade removed the enrolled client configuration'
+            }
+            $afterBytes = [IO.File]::ReadAllBytes($configPath)
+            $afterHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($afterBytes))
+            if ($afterHash -ne $beforeHash) {
+              throw "Major upgrade changed enrolled client state: before=$beforeHash after=$afterHash"
+            }
+            foreach ($preservedFile in @(
+              @{ Path = $policyCachePath; Hash = $beforePolicyHash; Name = 'policy cache' },
+              @{ Path = $quotaStatePath; Hash = $beforeQuotaHash; Name = 'role quota state' },
+              @{ Path = $caCertPath; Hash = $beforeCertHash; Name = 'CA certificate' },
+              @{ Path = $caKeyPath; Hash = $beforeKeyHash; Name = 'CA private key' }
+            )) {
+              if (-not (Test-Path $preservedFile.Path -PathType Leaf)) {
+                throw "Major upgrade removed the $($preservedFile.Name)"
+              }
+              $actualHash = (Get-FileHash $preservedFile.Path -Algorithm SHA256).Hash
+              if ($actualHash -ne $preservedFile.Hash) {
+                throw "Major upgrade changed the $($preservedFile.Name)"
+              }
+            }
+            if (Test-Path $upgradeBackupPath) {
+              throw "Major upgrade left temporary state behind: $upgradeBackupPath"
+            }
+            if (-not (Test-Path $clientLog -PathType Leaf) -or
+                (Get-Content $clientLog -Raw) -notmatch 'legacy_upgrade_cleanup_bypassed') {
+              throw 'The fixture legacy cleanup did not detect and preserve the upgrade backup; upgrade assertion is invalid'
+            }
+
+            $clientStdout = Join-Path $env:RUNNER_TEMP 'wcf-upgraded-client.stdout.log'
+            $clientStderr = Join-Path $env:RUNNER_TEMP 'wcf-upgraded-client.stderr.log'
+            $client = Start-Process -FilePath $installedExe -ArgumentList @(
+              '--listen', '127.0.0.1:18452', '--dashboard', '127.0.0.1:18453'
+            ) -PassThru -RedirectStandardOutput $clientStdout -RedirectStandardError $clientStderr
+
+            $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+            $policyReady = $false
+            $status = $null
+            $csrf = $null
+            for ($attempt = 0; $attempt -lt 100; $attempt++) {
+              if ($client.HasExited) { break }
+              try {
+                if (-not $csrf) {
+                  $null = Invoke-RestMethod "$dashboardURL/api/health" -WebSession $session `
+                    -TimeoutSec 2 -NoProxy
+                  $csrf = $session.Cookies.GetCookies([uri] $dashboardURL) |
+                    Where-Object { $_.Name -eq 'wcf_csrf' } | Select-Object -First 1
+                }
+                if ($csrf) {
+                  $status = Invoke-RestMethod "$dashboardURL/api/status" -WebSession $session `
+                    -Headers @{ 'X-WCF-CSRF' = $csrf.Value } -TimeoutSec 2 -NoProxy
+                  if ($status.policy_sync_ready -and $status.policy_source -eq 'gateway' -and
+                      -not [string]::IsNullOrWhiteSpace([string] $status.policy_version) -and
+                      -not [string]::IsNullOrWhiteSpace([string] $status.bundle_version) -and
+                      $status.enrolled -and $status.authenticated) {
+                    $policyReady = $true
+                    break
+                  }
+                }
+              } catch {
+                # The local dashboard starts concurrently with initial policy sync.
+              }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not $policyReady) {
+              if (Test-Path $clientStdout) { Get-Content $clientStdout }
+              if (Test-Path $clientStderr) { Get-Content $clientStderr }
+              if (Test-Path $clientLog) { Get-Content $clientLog }
+              $lastStatus = if ($status) { $status | ConvertTo-Json -Depth 5 -Compress } else { '<unavailable>' }
+              throw "Upgraded client did not retain enrollment and accept policy; status=$lastStatus"
+            }
+            if ($status.system_proxy_set -or $status.routing_state -ne 'inactive' -or
+                $status.routing_partial -or $status.tls_trusted) {
+              throw "Upgrade unexpectedly enabled routing or CA trust: $($status | ConvertTo-Json -Depth 5 -Compress)"
+            }
+
+            $null = Invoke-RestMethod "$dashboardURL/api/shutdown" -Method Post -WebSession $session `
+              -Headers @{ 'X-WCF-CSRF' = $csrf.Value } -TimeoutSec 5 -NoProxy
+            if (-not $client.WaitForExit(15000)) {
+              Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue
+              throw 'Upgraded client did not stop after the local shutdown request'
+            }
+
+            $uninstallLog = Join-Path $env:RUNNER_TEMP 'wcf-upgraded-client-uninstall.log'
+            Invoke-BoundedMSI @(
+              '/x', "`"$currentMsi`"", '/qn', 'WCF_SKIP_LAUNCH=1', '/norestart',
+              '/l*v', "`"$uninstallLog`""
+            ) $uninstallLog
+            $currentInstalled = $false
             if (Test-Path $installedExe) {
-              throw "MSI uninstall left the executable behind: $installedExe"
+              throw 'Direct uninstall left the upgraded executable behind'
             }
+            if (Test-Path $configPath) {
+              throw 'Direct uninstall did not remove the persisted enrollment credentials'
+            }
+            foreach ($removedPath in @($policyCachePath, $quotaStatePath, $caIdentityPath, $caCertPath, $caKeyPath, $upgradeBackupPath, $uninstallBackupPath)) {
+              if (Test-Path $removedPath) {
+                throw "Direct uninstall left client security state behind: $removedPath"
+              }
+            }
+            $machineState = Get-ItemProperty 'HKLM:\Software\WCF' -ErrorAction SilentlyContinue
+            if ($machineState.OwnerSID -or $null -ne $machineState.CurrentMSIInstalled) {
+              throw 'Direct uninstall left MSI ownership state behind'
+            }
+          } finally {
+            try {
+              if ($client -and -not $client.HasExited) {
+                Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue
+              }
+              if ($mock -and -not $mock.HasExited) {
+                Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue
+              }
+              if ($currentInstalled -or (Test-Path $installedExe)) {
+                Remove-SmokeMSI $currentMsi 'current'
+                if (Test-Path $installedExe) {
+                  Remove-SmokeMSI $previousMsi 'v1.0.9'
+                }
+              }
+              if (Test-Path $installedExe) {
+                throw "Upgrade smoke cleanup left the executable behind: $installedExe"
+              }
+            } finally {
+              $env:APPDATA = $previousAppData
+              $env:WCF_DISABLE_UPDATE_CHECK = $previousDisableUpdate
+            }
+          }
+
+      - name: Require native upgrade validation for tagged Windows releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          CURRENT_VERSION: ${{ steps.ver.outputs.VER }}
+          UPGRADE_VALIDATED: ${{ steps.upgrade-fixture.outputs.available }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([version] $env:CURRENT_VERSION -gt [version] '1.0.9' -and
+              $env:UPGRADE_VALIDATED -ne 'true') {
+            throw "Tagged Windows release $env:CURRENT_VERSION did not run the pinned v1.0.9 upgrade test"
           }
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -770,6 +1491,25 @@ jobs:
           echo "TAG=$TAG" >> "$GITHUB_OUTPUT"
           echo "Version: $VER (tag: ${TAG:-none})"
 
+      - name: Require public release storage configuration
+        env:
+          R2_ENABLED: ${{ vars.R2_ENABLED }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ "$R2_ENABLED" != 'true' ]]; then
+            echo 'Public release publication requires R2_ENABLED=true; no release was published.' >&2
+            exit 1
+          fi
+          for name in R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY CF_ACCOUNT_ID; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Public release publication is missing required secret $name; no release was published." >&2
+              exit 1
+            fi
+          done
+
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           path: artifacts
@@ -793,6 +1533,7 @@ jobs:
           print(json.dumps({
               "schema_version": 2,
               "version": sys.argv[1],
+              "tag": "v" + sys.argv[1],
               "commit": sys.argv[2],
               "channel": "evaluation",
               "notes": "See the release notes for details.",
@@ -800,11 +1541,11 @@ jobs:
               "artifacts": {
                   "wcf-client-windows-amd64.exe": {
                       "signing": "authenticode_verified",
-                      "native_validation": "enrollment_smoke_passed",
+                      "native_validation": "upgrade_smoke_passed",
                   },
                   "wcf-client-windows-amd64.msi": {
                       "signing": "authenticode_verified",
-                      "native_validation": "enrollment_smoke_passed",
+                      "native_validation": "upgrade_smoke_passed",
                   },
                   "wcf-client-macos-universal": {
                       "signing": "unsigned",
@@ -832,8 +1573,7 @@ jobs:
           sha256sum -- * > checksums.txt
           sha256sum --check checksums.txt
 
-      - name: Upload to Cloudflare R2
-        if: startsWith(github.ref, 'refs/tags/') && vars.R2_ENABLED == 'true'
+      - name: Publish immutable release to Cloudflare R2
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -844,19 +1584,94 @@ jobs:
           TAG="${{ steps.ver.outputs.TAG }}"
           ENDPOINT="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
           BUCKET="wcf-releases"
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "$verify_dir"' EXIT
 
-          # Publish the immutable tag prefix first. The latest manifest is the
-          # commit marker and is uploaded only after every binary/checksum.
+          aws_checked() {
+            if ! aws "$@" 2> "$verify_dir/aws-error.log"; then
+              echo 'Cloudflare R2 operation failed; endpoint and credential details are suppressed.' >&2
+              exit 1
+            fi
+          }
+
+          object_exists() {
+            local key="$1"
+            local listing="$verify_dir/listing.json"
+            aws_checked s3api list-objects-v2 \
+              --bucket "$BUCKET" \
+              --prefix "$key" \
+              --max-keys 1000 \
+              --endpoint-url "$ENDPOINT" \
+              --output json > "$listing"
+            python3 - "$listing" "$key" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as source:
+              listing = json.load(source)
+          raise SystemExit(0 if any(item.get("Key") == sys.argv[2] for item in listing.get("Contents", [])) else 1)
+          PY
+          }
+
+          verify_object() {
+            local file="$1"
+            local key="$2"
+            local downloaded="$verify_dir/$(basename "$file")"
+            rm -f "$downloaded"
+            aws_checked s3 cp "s3://${BUCKET}/${key}" "$downloaded" \
+              --endpoint-url "$ENDPOINT" --only-show-errors
+            local expected actual
+            expected="$(sha256sum -- "$file" | cut -d' ' -f1)"
+            actual="$(sha256sum -- "$downloaded" | cut -d' ' -f1)"
+            if [[ "$actual" != "$expected" ]]; then
+              echo "R2 object checksum mismatch for $key: expected $expected, got $actual" >&2
+              exit 1
+            fi
+          }
+
+          publish_immutable() {
+            local file="$1"
+            local key="$2"
+            if object_exists "$key"; then
+              verify_object "$file" "$key"
+              echo "Verified existing immutable R2 object: $key"
+              return
+            fi
+            aws_checked s3 cp "$file" "s3://${BUCKET}/${key}" \
+              --endpoint-url "$ENDPOINT" --only-show-errors
+            verify_object "$file" "$key"
+            echo "Published and verified immutable R2 object: $key"
+          }
+
+          verify_immutable_object_set() {
+            local listing="$verify_dir/tag-listing.json"
+            local expected="$verify_dir/expected-tag-objects.txt"
+            local remote="$verify_dir/remote-tag-objects.txt"
+            find release -maxdepth 1 -type f -printf "${TAG}/%f\n" | LC_ALL=C sort > "$expected"
+            aws_checked s3api list-objects-v2 \
+              --bucket "$BUCKET" \
+              --prefix "${TAG}/" \
+              --endpoint-url "$ENDPOINT" \
+              --output json > "$listing"
+            python3 - "$listing" <<'PY' | LC_ALL=C sort > "$remote"
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as source:
+              listing = json.load(source)
+          for item in listing.get("Contents", []):
+              print(item.get("Key", ""))
+          PY
+            if ! cmp -s "$expected" "$remote"; then
+              echo "R2 immutable tag prefix $TAG does not exactly match the release asset set." >&2
+              diff -u "$expected" "$remote" >&2 || true
+              exit 1
+            fi
+          }
+
+          # Publish only the immutable tag prefix here. The mutable latest
+          # prefix is not advanced until the GitHub release is also complete.
           for file in release/*; do
             name=$(basename "$file")
-            aws s3 cp "$file" "s3://${BUCKET}/${TAG}/${name}" --endpoint-url "$ENDPOINT"
+            publish_immutable "$file" "${TAG}/${name}"
           done
-          for file in release/*; do
-            name=$(basename "$file")
-            [[ "$name" == version.json ]] && continue
-            aws s3 cp "$file" "s3://${BUCKET}/latest/${name}" --endpoint-url "$ENDPOINT"
-          done
-          aws s3 cp release/version.json "s3://${BUCKET}/latest/version.json" --endpoint-url "$ENDPOINT"
+          verify_immutable_object_set
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
@@ -864,12 +1679,187 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber release/*
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "$verify_dir"' EXIT
+
+          expected_names="$verify_dir/expected-assets.txt"
+          remote_names="$verify_dir/remote-assets.txt"
+          release_metadata="$verify_dir/release-metadata.json"
+          ownership_marker="<!-- wcf-release-workflow:v1 repo=${GITHUB_REPOSITORY} tag=${GITHUB_REF_NAME} commit=${GITHUB_SHA} -->"
+          find release -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort > "$expected_names"
+
+          snapshot_release_assets() {
+            local required_set="$1"
+            local assets_json="$verify_dir/release-assets.json"
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --json assets > "$assets_json"
+            python3 - "$assets_json" "$expected_names" "$remote_names" "$required_set" <<'PY'
+          import json, pathlib, sys
+
+          assets_path, expected_path, remote_path, required_set = sys.argv[1:]
+          with open(assets_path, encoding="utf-8") as source:
+              payload = json.load(source)
+          expected = pathlib.Path(expected_path).read_text(encoding="utf-8").splitlines()
+          names = [asset.get("name") for asset in payload.get("assets", [])]
+          if any(not isinstance(name, str) or not name or "\n" in name or "\r" in name for name in names):
+              raise SystemExit("GitHub release contains an invalid asset name.")
+          if len(names) != len(set(names)):
+              raise SystemExit("GitHub release contains duplicate asset names.")
+          unexpected = sorted(set(names) - set(expected))
+          if unexpected:
+              raise SystemExit("GitHub release contains unexpected assets: " + ", ".join(unexpected))
+          if required_set == "exact" and set(names) != set(expected):
+              missing = sorted(set(expected) - set(names))
+              raise SystemExit("GitHub release is missing required assets: " + ", ".join(missing))
+          pathlib.Path(remote_path).write_text(
+              "".join(name + "\n" for name in sorted(names)), encoding="utf-8"
+          )
+          PY
+          }
+
+          verify_snapshotted_assets() {
+            rm -rf "$verify_dir/assets"
+            mkdir "$verify_dir/assets"
+            if [[ ! -s "$remote_names" ]]; then
+              return
+            fi
+            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --dir "$verify_dir/assets"
+            while IFS= read -r name; do
+              local expected actual
+              expected="$(sha256sum -- "release/$name" | cut -d' ' -f1)"
+              actual="$(sha256sum -- "$verify_dir/assets/$name" | cut -d' ' -f1)"
+              if [[ "$actual" != "$expected" ]]; then
+                echo "Existing GitHub release asset checksum mismatch for $name: expected $expected, got $actual" >&2
+                exit 1
+              fi
+            done < "$remote_names"
+          }
+
+          verify_release_assets() {
+            snapshot_release_assets exact
+            verify_snapshotted_assets
+          }
+
+          validate_owned_draft() {
+            python3 - "$release_metadata" "$GITHUB_REF_NAME" "$ownership_marker" <<'PY'
+          import json, sys
+
+          metadata_path, expected_tag, ownership_marker = sys.argv[1:]
+          with open(metadata_path, encoding="utf-8") as source:
+              release = json.load(source)
+          author = release.get("author") or {}
+          valid = (
+              release.get("isDraft") is True
+              and release.get("isPrerelease") is False
+              and release.get("tagName") == expected_tag
+              and release.get("name") == expected_tag
+              and author.get("login") == "github-actions[bot]"
+              and ownership_marker in (release.get("body") or "")
+          )
+          if not valid:
+              raise SystemExit(
+                  "Existing GitHub draft was not created by this workflow for the exact tag and commit; refusing to alter it."
+              )
+          PY
+          }
+
+          refresh_owned_draft_metadata() {
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --json tagName,name,isDraft,isPrerelease,author,body > "$release_metadata"
+            validate_owned_draft
+          }
+
+          upload_missing_assets() {
+            local missing_names="$verify_dir/missing-assets.txt"
+            comm -23 "$expected_names" "$remote_names" > "$missing_names"
+            while IFS= read -r name; do
+              [[ -n "$name" ]] || continue
+              gh release upload "$GITHUB_REF_NAME" "release/$name" \
+                --repo "$GITHUB_REPOSITORY"
+            done < "$missing_names"
+          }
+
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --json tagName,name,isDraft,isPrerelease,author,body > "$release_metadata" 2>/dev/null; then
+            if [[ "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["isPrerelease"]).lower())' "$release_metadata")" == 'true' ]]; then
+              echo "Existing GitHub release $GITHUB_REF_NAME is a prerelease; refusing to alter it." >&2
+              exit 1
+            fi
+            if [[ "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["isDraft"]).lower())' "$release_metadata")" == 'false' ]]; then
+              verify_release_assets
+              echo "Verified existing immutable GitHub release $GITHUB_REF_NAME"
+              exit 0
+            fi
+
+            validate_owned_draft
+            snapshot_release_assets subset
+            verify_snapshotted_assets
+            upload_missing_assets
+            verify_release_assets
+            refresh_owned_draft_metadata
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+            echo "Recovered, verified, and published workflow-owned GitHub draft $GITHUB_REF_NAME"
           else
             gh release create "$GITHUB_REF_NAME" \
               --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --draft \
+              --target "$GITHUB_SHA" \
               --title "$GITHUB_REF_NAME" \
-              --generate-notes \
-              release/*
+              --notes "$ownership_marker" \
+              --generate-notes
+            refresh_owned_draft_metadata
+            snapshot_release_assets subset
+            verify_snapshotted_assets
+            upload_missing_assets
+            verify_release_assets
+            refresh_owned_draft_metadata
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
           fi
+
+      - name: Publish verified latest release to Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          ENDPOINT="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          BUCKET="wcf-releases"
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "$verify_dir"' EXIT
+
+          aws_checked() {
+            if ! aws "$@" 2> "$verify_dir/aws-error.log"; then
+              echo 'Cloudflare R2 operation failed; endpoint and credential details are suppressed.' >&2
+              exit 1
+            fi
+          }
+
+          publish_latest() {
+            local file="$1"
+            local key="$2"
+            local downloaded="$verify_dir/$(basename "$file")"
+            aws_checked s3 cp "$file" "s3://${BUCKET}/${key}" \
+              --endpoint-url "$ENDPOINT" --only-show-errors
+            aws_checked s3 cp "s3://${BUCKET}/${key}" "$downloaded" \
+              --endpoint-url "$ENDPOINT" --only-show-errors
+            local expected actual
+            expected="$(sha256sum -- "$file" | cut -d' ' -f1)"
+            actual="$(sha256sum -- "$downloaded" | cut -d' ' -f1)"
+            if [[ "$actual" != "$expected" ]]; then
+              echo "R2 latest object checksum mismatch for $key: expected $expected, got $actual" >&2
+              exit 1
+            fi
+          }
+
+          # version.json is the latest-prefix commit marker. Publish and verify
+          # every artifact and checksum first, then advance the visible version.
+          for file in release/*; do
+            name=$(basename "$file")
+            [[ "$name" == version.json ]] && continue
+            publish_latest "$file" "latest/${name}"
+          done
+          publish_latest release/version.json 'latest/version.json'

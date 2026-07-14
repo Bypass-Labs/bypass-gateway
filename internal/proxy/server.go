@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aifw/aifw/internal/identity"
+	"github.com/aifw/aifw/internal/policy"
 )
 
 // Server is the AI Firewall HTTP frontend.
@@ -23,6 +24,13 @@ type Server struct {
 	cancelShut  context.CancelFunc
 	ready       atomic.Bool
 	mintReqID   func() string
+}
+
+func (s *Server) policySnapshot(tenantID string) *policy.Engine {
+	if s.cfg.PolicyProvider != nil {
+		return s.cfg.PolicyProvider(tenantID)
+	}
+	return s.cfg.Policy
 }
 
 // NewServer wires the routing tree and HTTP listeners.

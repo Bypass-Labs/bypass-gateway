@@ -25,12 +25,14 @@ type systemProxyHealth struct {
 }
 
 type routingObservation struct {
-	Targets          int
-	OwnedEnabled     int
-	ForeignPACs      int
-	EnvironmentHTTP  bool
-	EnvironmentHTTPS bool
-	InspectionError  error
+	Targets                  int
+	OwnedEnabled             int
+	ForeignPACs              int
+	ForeignManualProxies     int
+	ForeignEnvironmentValues int
+	EnvironmentHTTP          bool
+	EnvironmentHTTPS         bool
+	InspectionError          error
 }
 
 type systemProxySetupError struct {
@@ -62,6 +64,18 @@ func classifyRoutingCoverage(observation routingObservation) systemProxyHealth {
 		}
 	}
 	covered := observation.OwnedEnabled > 0 || observation.EnvironmentHTTP || observation.EnvironmentHTTPS
+	if observation.ForeignManualProxies > 0 || observation.ForeignEnvironmentValues > 0 {
+		if covered {
+			return systemProxyHealth{
+				State: routingStatePartial, Partial: true, Code: "foreign_routing_configuration_partial_coverage",
+				Detail: "Existing proxy or process environment settings prevent complete WCF routing coverage.",
+			}
+		}
+		return systemProxyHealth{
+			State: routingStateDeploymentBlocked, Code: "foreign_routing_configuration_deployment_blocked",
+			Detail: "Existing proxy or process environment settings must be removed by their owner before WCF routing can be enabled.",
+		}
+	}
 	if observation.ForeignPACs > 0 {
 		if covered {
 			return systemProxyHealth{
@@ -91,6 +105,42 @@ func classifyRoutingCoverage(observation routingObservation) systemProxyHealth {
 		State: routingStateInactive, Code: "routing_inactive",
 		Detail: "WCF system routing is not active.",
 	}
+}
+
+func foreignManualProxySetupError() error {
+	return &systemProxySetupError{
+		State: routingStateDeploymentBlocked,
+		Code:  "foreign_manual_proxy_deployment_blocked",
+		Message: "automatic routing is blocked because an enabled manual browser proxy is already configured; " +
+			"remove it through the application or management system that owns it, then retry",
+	}
+}
+
+func foreignEnvironmentSetupError(name string) error {
+	return &systemProxySetupError{
+		State: routingStateDeploymentBlocked,
+		Code:  "foreign_environment_deployment_blocked",
+		Message: "automatic routing is blocked because " + name + " already has a non-WCF value; " +
+			"remove it through the application or management system that owns it, then retry",
+	}
+}
+
+func isOwnedManualProxy(server, proxyAddr string) bool {
+	return strings.EqualFold(server, proxyAddr) || strings.EqualFold(server, "http://"+proxyAddr)
+}
+
+func manualProxyOwnership(enabled bool, server, proxyAddr string) (owned, foreign bool) {
+	if !enabled || server == "" {
+		return false, false
+	}
+	if isOwnedManualProxy(server, proxyAddr) {
+		return true, false
+	}
+	return false, true
+}
+
+func registryEnvironmentValueConflicts(current, desired string) bool {
+	return current != "" && !strings.EqualFold(current, desired)
 }
 
 func foreignPACSetupError() error {

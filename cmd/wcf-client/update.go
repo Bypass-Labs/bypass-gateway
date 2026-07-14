@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"strconv"
@@ -65,22 +66,38 @@ func compareVersions(current, latest string) bool {
 	return lPat > cPat
 }
 
-// downloadURLFor returns the installer URL for goos, constructed from base (NOT
-// taken from the manifest). Empty for unsupported OSes (the banner shows without
-// an Update button).
-func downloadURLFor(base, goos string) string {
-	base = strings.TrimRight(base, "/")
+// downloadURLFor returns an immutable installer URL derived from the validated
+// semver in the release manifest. Empty means the banner must not offer a link.
+func downloadURLFor(base, goos, releaseVersion string) string {
+	major, minor, patch, ok := parseSemver(releaseVersion)
+	if !ok || major < 0 || minor < 0 || patch < 0 {
+		return ""
+	}
+	canonical := fmt.Sprintf("%d.%d.%d", major, minor, patch)
+	trimmedVersion := strings.TrimSpace(releaseVersion)
+	if trimmedVersion != canonical && trimmedVersion != "v"+canonical {
+		return ""
+	}
+	u, err := url.Parse(strings.TrimRight(base, "/"))
+	if err != nil || u.Host == "" || !strings.HasSuffix(u.Path, "/latest") {
+		return ""
+	}
+	u.Path = strings.TrimSuffix(u.Path, "/latest") + "/v" + canonical
+	u.RawPath = ""
+	immutableBase := strings.TrimRight(u.String(), "/")
 	switch goos {
 	case "windows":
-		return base + "/wcf-client-windows-amd64.msi"
+		return immutableBase + "/wcf-client-windows-amd64.msi"
 	case "darwin":
-		return base + "/wcf-client-macos-universal"
+		return immutableBase + "/wcf-client-macos-universal"
 	default:
 		return ""
 	}
 }
 
-func downloadURL(base string) string { return downloadURLFor(base, runtime.GOOS) }
+func downloadURL(base, releaseVersion string) string {
+	return downloadURLFor(base, runtime.GOOS, releaseVersion)
+}
 
 // defaultDownloadBase mirrors cmd/aifw-demo/server.go's WCF_DOWNLOAD_BASE_URL default.
 const defaultDownloadBase = "https://pub-c67920f619f145ac98ef05889207899d.r2.dev/latest"
@@ -146,7 +163,7 @@ func CheckForUpdate(cfg *Config) *UpdateInfo {
 	info.Notes = notes
 	info.Available = compareVersions(version, latest)
 	if info.Available {
-		info.DownloadURL = downloadURL(base)
+		info.DownloadURL = downloadURL(base, latest)
 	}
 	return info
 }

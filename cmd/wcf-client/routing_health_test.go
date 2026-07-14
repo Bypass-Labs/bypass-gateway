@@ -30,6 +30,16 @@ func TestRoutingCoverageNeverReportsForeignPACAsReady(t *testing.T) {
 			}, state: routingStatePartial, partial: true,
 		},
 		{
+			name: "foreign manual proxy is blocked", observation: routingObservation{
+				Targets: 1, ForeignManualProxies: 1,
+			}, state: routingStateDeploymentBlocked,
+		},
+		{
+			name: "foreign environment with owned PAC is partial", observation: routingObservation{
+				Targets: 1, OwnedEnabled: 1, ForeignEnvironmentValues: 1,
+			}, state: routingStatePartial, partial: true,
+		},
+		{
 			name: "browser only is partial", observation: routingObservation{Targets: 1, OwnedEnabled: 1},
 			state: routingStatePartial, partial: true,
 		},
@@ -47,6 +57,58 @@ func TestRoutingCoverageNeverReportsForeignPACAsReady(t *testing.T) {
 				t.Fatal("foreign PAC was reported as ready")
 			}
 		})
+	}
+}
+
+func TestWindowsRoutingOwnershipClassifiersAreExact(t *testing.T) {
+	const proxyAddr = "127.0.0.1:8400"
+	for _, value := range []string{proxyAddr, "http://" + proxyAddr} {
+		if !isOwnedManualProxy(value, proxyAddr) {
+			t.Errorf("manual proxy %q was not recognized as WCF-owned", value)
+		}
+	}
+	for _, value := range []string{"127.0.0.1:8888", "https://127.0.0.1:8400", "http=127.0.0.1:8400"} {
+		if isOwnedManualProxy(value, proxyAddr) {
+			t.Errorf("foreign manual proxy %q was treated as WCF-owned", value)
+		}
+	}
+	for _, tc := range []struct {
+		name           string
+		enabled        bool
+		server         string
+		owned, foreign bool
+	}{
+		{name: "enabled WCF", enabled: true, server: proxyAddr, owned: true},
+		{name: "enabled foreign", enabled: true, server: "127.0.0.1:8888", foreign: true},
+		{name: "disabled WCF is preserved", server: proxyAddr},
+		{name: "disabled foreign is preserved", server: "127.0.0.1:8888"},
+		{name: "enabled empty is inert", enabled: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owned, foreign := manualProxyOwnership(tc.enabled, tc.server, proxyAddr)
+			if owned != tc.owned || foreign != tc.foreign {
+				t.Fatalf("ownership = (%t, %t), want (%t, %t)", owned, foreign, tc.owned, tc.foreign)
+			}
+		})
+	}
+	if registryEnvironmentValueConflicts("", "wanted") {
+		t.Fatal("empty registry value was treated as a conflict")
+	}
+	if registryEnvironmentValueConflicts("WANTED", "wanted") {
+		t.Fatal("owned registry value was treated as a conflict")
+	}
+	if !registryEnvironmentValueConflicts("foreign", "wanted") {
+		t.Fatal("foreign registry value was not treated as a conflict")
+	}
+
+	for _, err := range []error{foreignManualProxySetupError(), foreignEnvironmentSetupError("HTTP_PROXY")} {
+		var setupErr *systemProxySetupError
+		if !errors.As(err, &setupErr) || setupErr.State != routingStateDeploymentBlocked {
+			t.Fatalf("error is not a typed deployment block: %T %v", err, err)
+		}
+		if strings.Contains(err.Error(), "127.0.0.1") {
+			t.Fatalf("deployment block exposed an existing proxy value: %q", err)
+		}
 	}
 }
 

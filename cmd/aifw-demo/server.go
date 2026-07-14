@@ -982,36 +982,57 @@ func wcfDownloadBase() (string, error) {
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
 	u.RawPath = ""
+	if !strings.HasSuffix(u.Path, "/latest") {
+		return "", errors.New("WCF download base URL must identify the latest release prefix")
+	}
 	return u.String(), nil
 }
 
 func (s *demoServer) handleMacOSDownload(w http.ResponseWriter, r *http.Request) {
-	s.redirectDownload(w, r, "/wcf-client-macos-universal")
+	s.redirectDownload(w, r, "wcf-client-macos-universal")
 }
 
 func (s *demoServer) handleMSIDownload(w http.ResponseWriter, r *http.Request) {
-	s.redirectDownload(w, r, "/wcf-client-windows-amd64.msi")
+	s.redirectDownload(w, r, "wcf-client-windows-amd64.msi")
 }
 
 func (s *demoServer) handleExtensionDownload(w http.ResponseWriter, r *http.Request) {
-	s.redirectDownload(w, r, "/wcf-sensor-chrome.zip")
+	s.redirectDownload(w, r, "wcf-sensor-chrome.zip")
 }
 
 func (s *demoServer) handleChecksumsDownload(w http.ResponseWriter, r *http.Request) {
-	s.redirectDownload(w, r, "/checksums.txt")
+	s.redirectDownload(w, r, "checksums.txt")
 }
 
-func (s *demoServer) redirectDownload(w http.ResponseWriter, r *http.Request, artifactPath string) {
+func (s *demoServer) redirectDownload(w http.ResponseWriter, r *http.Request, filename string) {
+	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", http.MethodGet+", "+http.MethodHead)
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
 	}
 	base, err := wcfDownloadBase()
 	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "downloads are unavailable"})
+		writeReleaseDownloadUnavailable(w)
 		return
 	}
-	http.Redirect(w, r, base+artifactPath, http.StatusFound)
+	version, err := requestedDownloadVersion(r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid download version"})
+		return
+	}
+	client := s.downloadHTTPClient
+	if client == nil {
+		client = newReleaseMetadataHTTPClient()
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	target, err := resolveReleaseDownloadURL(ctx, client, base, filename, version)
+	if err != nil {
+		writeReleaseDownloadUnavailable(w)
+		return
+	}
+	http.Redirect(w, r, target, http.StatusFound)
 }
 
 func (s *demoServer) handleOnboarding(w http.ResponseWriter, r *http.Request) {

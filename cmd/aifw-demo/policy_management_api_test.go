@@ -249,6 +249,45 @@ func TestApplicationPolicyAPI_BulkPreparedChangesAndRollback(t *testing.T) {
 	}
 }
 
+func TestApplicationPolicyAPI_AtomicallyPublishesDenylistAndBlock(t *testing.T) {
+	server := newPolicyManagementTestServer()
+	request := applicationPolicyMutationRequest{
+		ExpectedRevision: 1,
+		Mode:             applicationpolicy.ModeDenylist,
+		Changes: []applicationPolicyChange{
+			{ApplicationID: "chatgpt", Intent: applicationpolicy.IntentBlock},
+		},
+	}
+	previewResponse := performPolicyRequest(t, server, http.MethodPost, "/api/admin/policy/preview?tenant_id=acme", request, "")
+	if previewResponse.Code != http.StatusOK {
+		t.Fatalf("combined preview status=%d body=%s", previewResponse.Code, previewResponse.Body.String())
+	}
+	preview := decodePolicyResponse[policyPreviewDTO](t, previewResponse)
+	if preview.After.Blocked != 1 || preview.After.Monitored != 0 || preview.PreviewHash == "" {
+		t.Fatalf("combined preview=%+v", preview)
+	}
+
+	request.PreviewHash = preview.PreviewHash
+	publish := performPolicyRequest(t, server, http.MethodPut, "/api/admin/policy/applications?tenant_id=acme", request, "denylist-block-0001")
+	if publish.Code != http.StatusOK {
+		t.Fatalf("combined publish status=%d body=%s", publish.Code, publish.Body.String())
+	}
+	published := decodePolicyResponse[tenantPolicyAdminDTO](t, publish)
+	if published.ApplicationMode != applicationpolicy.ModeDenylist || published.ApplicationCounts.Blocked != 1 {
+		t.Fatalf("combined publication=%+v", published)
+	}
+	for _, app := range published.Applications {
+		if app.ID == "chatgpt" && (app.Intent != applicationpolicy.IntentBlock || app.EffectiveState != applicationpolicy.DispositionBlock) {
+			t.Fatalf("chatgpt publication=%+v", app)
+		}
+	}
+
+	wrongEndpoint := performPolicyRequest(t, server, http.MethodPut, "/api/admin/policy/application-mode?tenant_id=acme", request, "denylist-block-0002")
+	if wrongEndpoint.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("mode-only endpoint accepted combined mutation: status=%d body=%s", wrongEndpoint.Code, wrongEndpoint.Body.String())
+	}
+}
+
 func TestApplicationPolicyMonitorActionsAndMutationsExcludeNoOps(t *testing.T) {
 	server := newPolicyManagementTestServer()
 	prepare := applicationPolicyMutationRequest{

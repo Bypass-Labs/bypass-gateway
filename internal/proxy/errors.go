@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 )
 
 // ErrorEnvelope is the OpenAI-compatible error shape.
@@ -26,11 +27,12 @@ type ErrorBody struct {
 
 // proxyError is the constrained internal error class.
 type proxyError struct {
-	status  int
-	envType string
-	code    string
-	message string
-	cause   error
+	status     int
+	envType    string
+	code       string
+	message    string
+	retryAfter int
+	cause      error
 }
 
 func (e *proxyError) Error() string {
@@ -77,7 +79,19 @@ func errToolCallDenied() *proxyError {
 func errRateLimited() *proxyError {
 	return &proxyError{
 		status: 429, envType: "rate_limit_error", code: "rate_limit_exceeded",
-		message: "Rate limit exceeded.",
+		message: "Rate limit exceeded.", retryAfter: 1,
+	}
+}
+func errRequestBudgetExceeded() *proxyError {
+	return &proxyError{
+		status: 429, envType: "rate_limit_error", code: "request_budget_exceeded",
+		message: "Role request budget exceeded.", retryAfter: 60,
+	}
+}
+func errTokenBudgetExceeded(now time.Time) *proxyError {
+	return &proxyError{
+		status: 429, envType: "rate_limit_error", code: "token_budget_exceeded",
+		message: "Role token budget exceeded.", retryAfter: retryAfterUTCReset(now),
 	}
 }
 func errTooLarge() *proxyError {
@@ -138,6 +152,9 @@ func writeError(w http.ResponseWriter, e *proxyError) {
 	var maxBytesErr *http.MaxBytesError
 	if errors.As(e.cause, &maxBytesErr) {
 		e = errTooLarge()
+	}
+	if e.retryAfter > 0 {
+		w.Header().Set("Retry-After", retryAfterValue(e.retryAfter))
 	}
 	w.WriteHeader(e.status)
 	_ = json.NewEncoder(w).Encode(ErrorEnvelope{Error: ErrorBody{

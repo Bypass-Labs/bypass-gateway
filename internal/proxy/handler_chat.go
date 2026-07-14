@@ -114,6 +114,10 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.AuditWriter != nil {
 		salt, auditErr := s.loadAuditSalt(ctx, id.Tenant)
 		if auditErr != nil {
+			if releaseErr := s.releaseTokenBudget(ctx, st); releaseErr != nil {
+				writeError(w, releaseErr)
+				return
+			}
 			writeError(w, auditErr)
 			return
 		}
@@ -128,6 +132,10 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	// Pick upstream.
 	upstream, ok := s.cfg.Upstreams[id.Tenant]
 	if !ok {
+		if releaseErr := s.releaseTokenBudget(ctx, st); releaseErr != nil {
+			writeError(w, releaseErr)
+			return
+		}
 		perr := errUpstreamUnavailable()
 		st.markAuditProxyError(perr)
 		writeError(w, perr)
@@ -147,6 +155,10 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 			slog.String("err", err.Error()))
 		perr := errUpstream(err)
 		st.markAuditProxyError(perr)
+		writeError(w, perr)
+		return
+	}
+	if perr := s.reconcileNonStreamingBudget(ctx, st, resp.Usage); perr != nil {
 		writeError(w, perr)
 		return
 	}
@@ -185,8 +197,8 @@ func (s *Server) writeAuditRecord(st *pipelineState, id *identity.Identity, req 
 
 	role := strings.Join(id.Roles, ",")
 	var policyVersion, catalogVersion string
-	if s.cfg.Policy != nil {
-		versions := s.cfg.Policy.Versions()
+	if st.policyEngine != nil {
+		versions := st.policyEngine.Versions()
 		policyVersion = versions.PolicyVersion
 		catalogVersion = versions.CatalogVersion
 	}
@@ -271,6 +283,8 @@ type pipelineState struct {
 	observed       bool
 	observedSource string
 	observedReason string
+	tokenBudget    *tokenBudgetReservation
+	policyEngine   *policy.Engine
 }
 
 func (st *pipelineState) setAuditOutcome(verdict, source, reason string) {
@@ -333,6 +347,8 @@ func (st *pipelineState) markAuditProxyError(perr *proxyError) {
 		st.setAuditOutcome("block", "policy", perr.code)
 	case "rate_limit_exceeded":
 		st.setAuditOutcome("block", "rate_limit", perr.code)
+	case "request_budget_exceeded", "token_budget_exceeded":
+		st.setAuditOutcome("block", "budget", perr.code)
 	case "upstream_error", "upstream_timeout", "stream_aborted":
 		st.setAuditOutcome("error", "upstream", perr.code)
 	default:
@@ -342,7 +358,6 @@ func (st *pipelineState) markAuditProxyError(perr *proxyError) {
 
 // runInputPipeline runs TRD §5.1 steps 5–8 against the parsed request.
 func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, req *llmclient.ChatRequest) (*pipelineState, *proxyError) {
-	versions := s.cfg.Policy.Versions()
 	requestedTools := make([]string, 0, len(req.Tools))
 	for _, tool := range req.Tools {
 		requestedTools = append(requestedTools, tool.Function.Name)
@@ -355,7 +370,14 @@ func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, re
 		auditVerdict:   "allow",
 		auditSource:    "policy",
 	}
-	modeDecision, err := s.cfg.Policy.Evaluate(ctx, id, &policy.Request{
+	pe := s.policySnapshot(id.Tenant)
+	st.policyEngine = pe
+	if pe == nil {
+		st.setAuditOutcome("error", "policy", "policy_unavailable")
+		return st, errInternal(errors.New("policy unavailable for tenant"))
+	}
+	versions := pe.Versions()
+	modeDecision, err := pe.Evaluate(ctx, id, &policy.Request{
 		Identity:  id,
 		RoleNames: id.Roles,
 	})
@@ -425,7 +447,7 @@ func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, re
 	for _, t := range req.Tools {
 		toolRefs = append(toolRefs, policy.ToolRef{Name: t.Function.Name})
 	}
-	decision, err := s.cfg.Policy.Evaluate(ctx, id, &policy.Request{
+	decision, err := pe.Evaluate(ctx, id, &policy.Request{
 		Identity:  id,
 		RoleNames: id.Roles,
 		Model:     req.Model,
@@ -449,13 +471,13 @@ func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, re
 			return st, errPolicyDenied()
 		}
 		st.observe(decision.VerdictSource, firstDecisionReason(decision))
-		return st, nil
+		return st, s.enforceRoleBudgets(ctx, st, id, req)
 	}
 	// Filter tools by allowed set.
 	if len(req.Tools) > 0 {
 		if len(decision.StrippedTools) > 0 && enforcement.Adapt(st.mode, true) == enforcement.Observe {
 			st.observe(decision.VerdictSource, firstDecisionReason(decision))
-			return st, nil
+			return st, s.enforceRoleBudgets(ctx, st, id, req)
 		}
 		allowed := make(map[string]struct{}, len(decision.AllowedTools))
 		for _, n := range decision.AllowedTools {
@@ -469,7 +491,7 @@ func (s *Server) runInputPipeline(ctx context.Context, id *identity.Identity, re
 		}
 		req.Tools = filtered
 	}
-	return st, nil
+	return st, s.enforceRoleBudgets(ctx, st, id, req)
 }
 
 func firstDecisionReason(decision *policy.Decision) string {
@@ -481,6 +503,10 @@ func firstDecisionReason(decision *policy.Decision) string {
 
 // runOutputPipeline runs TRD §5.2 stages 1–4.
 func (s *Server) runOutputPipeline(ctx context.Context, st *pipelineState, resp *llmclient.ChatResponse) *proxyError {
+	if st == nil || st.policyEngine == nil {
+		return errInternal(errors.New("request policy snapshot unavailable"))
+	}
+	pe := st.policyEngine
 	for ci := range resp.Choices {
 		choice := &resp.Choices[ci]
 		// Tool-call authorization.
@@ -492,7 +518,7 @@ func (s *Server) runOutputPipeline(ctx context.Context, st *pipelineState, resp 
 				if err != nil {
 					return errUpstream(err)
 				}
-				authDec, err := s.cfg.Policy.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
+				authDec, err := pe.AuthorizeToolCall(ctx, &policy.ToolCallRequest{
 					Identity:  st.identity,
 					RoleNames: st.decision.Roles,
 					Tool:      tc.Function.Name,

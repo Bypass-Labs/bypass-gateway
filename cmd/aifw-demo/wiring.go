@@ -364,30 +364,6 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	if err != nil {
 		return nil, fmt.Errorf("audit pseudonym key: %w", err)
 	}
-	srv, err := proxy.NewServer(proxy.ServerConfig{
-		ListenAddr: firewallAddr,
-		Catalog:    cat,
-		Tenants:    tStore,
-		Resolver:   resolver,
-		Policy:     pe,
-		Detector:   det,
-		Sanitizer:  san,
-		Upstreams:  map[string]*llmclient.Client{"meridian": llmc},
-		Issuers:    map[string]*scopetoken.Issuer{"meridian": iss},
-		Keyrings:   map[string]*scopetoken.Keyring{"meridian": kr},
-		Store:      ssStore,
-		Logger:     logger.With("component", "proxy"),
-		RateLimit: proxy.RateLimitConfig{
-			HMACSalt:         rlSalt,
-			PerIPRPS:         10000,
-			PerTenantRPS:     10000,
-			PerUserRPS:       10000,
-			PerUserPerMinute: 60000,
-		},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("proxy new: %w", err)
-	}
 
 	// Slice 8.4 — role manager with OPA. Read the raw YAML for reset
 	// capability, build the initial OPA evaluator alongside the Go engine.
@@ -464,6 +440,56 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 			_ = ddb.Close()
 			return nil, fmt.Errorf("demodb seed: %w", err2)
 		}
+	}
+	ddbOwned := ddb != nil
+	defer func() {
+		if ddbOwned {
+			_ = ddb.Close()
+		}
+	}()
+
+	var budgetStore proxy.BudgetStore = ssStore
+	budgetHMACSalt := rlSalt
+	if ddb != nil {
+		budgetHMACSalt, err = deriveDemoBudgetHMACKey(auditHMACKey)
+		if err != nil {
+			return nil, fmt.Errorf("budget identity key: %w", err)
+		}
+		budgetStore, err = newPostgresBudgetStore(ddb.db, logger.With("component", "role_budget_store"))
+		if err != nil {
+			return nil, err
+		}
+		logger.Info("role_budget_store_ready", "backend", "postgres", "persistence", "durable")
+	} else {
+		logger.Warn("role_budget_store_ephemeral", "backend", "memory", "limitation", "counters reset on restart")
+	}
+
+	srv, err := proxy.NewServer(proxy.ServerConfig{
+		ListenAddr:     firewallAddr,
+		Catalog:        cat,
+		Tenants:        tStore,
+		Resolver:       resolver,
+		Policy:         pe,
+		PolicyProvider: roleMgr.policyEngineForTenant,
+		Detector:       det,
+		Sanitizer:      san,
+		Upstreams:      map[string]*llmclient.Client{"meridian": llmc},
+		Issuers:        map[string]*scopetoken.Issuer{"meridian": iss},
+		Keyrings:       map[string]*scopetoken.Keyring{"meridian": kr},
+		Store:          ssStore,
+		BudgetStore:    budgetStore,
+		Logger:         logger.With("component", "proxy"),
+		RateLimit: proxy.RateLimitConfig{
+			HMACSalt:         rlSalt,
+			BudgetHMACSalt:   budgetHMACSalt,
+			PerIPRPS:         10000,
+			PerTenantRPS:     10000,
+			PerUserRPS:       10000,
+			PerUserPerMinute: 60000,
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("proxy new: %w", err)
 	}
 
 	// Compliance — audit writer + dashboard, gated on database availability.
@@ -627,7 +653,7 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	if scriptedOnly {
 		initialMode = modeScripted
 	}
-	return &demoRuntime{
+	rt := &demoRuntime{
 		cat:                cat,
 		pe:                 pe,
 		det:                det,
@@ -665,7 +691,9 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		toolsStore:         toolsStore,
 		policyStore:        policyStore,
 		individualProfiles: individualProfiles,
-	}, nil
+	}
+	ddbOwned = false
+	return rt, nil
 }
 
 const demoAllowUnverifiedNativeSignupEnv = "AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP"

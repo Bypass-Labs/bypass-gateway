@@ -105,8 +105,9 @@ func TestDownloadRedirectBaseRejectsUnsafeConfiguration(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{name: "https", value: "https://downloads.example/releases/", want: "https://downloads.example/releases"},
-		{name: "loopback development", value: "http://127.0.0.1:8080/files", want: "http://127.0.0.1:8080/files"},
+		{name: "https", value: "https://downloads.example/releases/latest/", want: "https://downloads.example/releases/latest"},
+		{name: "loopback development", value: "http://127.0.0.1:8080/files/latest", want: "http://127.0.0.1:8080/files/latest"},
+		{name: "mutable prefix unspecified", value: "https://downloads.example/releases", wantErr: true},
 		{name: "remote http", value: "http://downloads.example/releases", wantErr: true},
 		{name: "credentials", value: "https://user:pass@downloads.example/releases", wantErr: true},
 		{name: "query", value: "https://downloads.example/releases?token=secret", wantErr: true},

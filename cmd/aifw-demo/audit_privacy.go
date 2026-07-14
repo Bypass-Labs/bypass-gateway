@@ -16,6 +16,7 @@ import (
 const (
 	demoAuditHMACKeyEnv     = "AIFW_DEMO_AUDIT_HMAC_KEY"
 	demoAuditHMACKeyFileEnv = "AIFW_DEMO_AUDIT_HMAC_KEY_FILE"
+	demoBudgetHMACKeyDomain = "wcf/gateway-role-budget-identity/v1"
 )
 
 func demoAuditPseudonym(key []byte, tenantID, field, value string) []byte {
@@ -29,6 +30,17 @@ func demoAuditPseudonym(key []byte, tenantID, field, value string) []byte {
 	_, _ = mac.Write([]byte{0})
 	_, _ = mac.Write([]byte(value))
 	return mac.Sum(nil)
+}
+
+// deriveDemoBudgetHMACKey gives durable budget identities their own
+// cryptographic domain without persisting another operator-managed secret.
+func deriveDemoBudgetHMACKey(master []byte) ([]byte, error) {
+	if len(master) != sha256.Size {
+		return nil, errors.New("budget HMAC master key must be exactly 32 bytes")
+	}
+	mac := hmac.New(sha256.New, master)
+	_, _ = mac.Write([]byte(demoBudgetHMACKeyDomain))
+	return mac.Sum(nil), nil
 }
 
 // loadDemoAuditHMACKey loads the stable pseudonym key used by durable audit

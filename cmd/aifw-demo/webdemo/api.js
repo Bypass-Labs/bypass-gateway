@@ -451,7 +451,7 @@ export async function getAdminRoles() {
 
 export async function updateAdminRole(name, roleDTO) {
   const res = await apiFetch(`/api/admin/roles/${encodeURIComponent(name)}?tenant_id=${encodeURIComponent(TENANT)}`, {
-    method: 'PUT',
+    method: 'PATCH',
     body: JSON.stringify(roleDTO),
   });
   return res.json();

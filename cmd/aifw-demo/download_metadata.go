@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -30,6 +31,7 @@ type releaseManifestArtifact struct {
 
 type releaseManifest struct {
 	Version   string                             `json:"version"`
+	Tag       string                             `json:"tag"`
 	Published string                             `json:"published"`
 	Channel   string                             `json:"channel"`
 	Artifacts map[string]releaseManifestArtifact `json:"artifacts"`
@@ -38,6 +40,7 @@ type releaseManifest struct {
 type downloadArtifactMetadata struct {
 	Filename              string `json:"filename"`
 	SHA256                string `json:"sha256"`
+	DownloadURL           string `json:"download_url"`
 	SigningState          string `json:"signing_state"`
 	NativeValidationState string `json:"native_validation_state"`
 }
@@ -48,12 +51,20 @@ type downloadReleaseMetadata struct {
 	Channel      string                     `json:"channel"`
 	ChecksumsURL string                     `json:"checksums_url"`
 	Artifacts    []downloadArtifactMetadata `json:"artifacts"`
+	releaseTag   string
+	checksumsSum string
 }
 
 var requiredDownloadArtifacts = []string{
 	"wcf-client-windows-amd64.msi",
 	"wcf-client-macos-universal",
 	"wcf-sensor-chrome.zip",
+}
+
+var downloadArtifactRoutes = map[string]string{
+	"wcf-client-windows-amd64.msi": "/downloads/wcf-client.msi",
+	"wcf-client-macos-universal":   "/downloads/wcf-client-macos",
+	"wcf-sensor-chrome.zip":        "/downloads/wcf-sensor-chrome.zip",
 }
 
 func newReleaseMetadataHTTPClient() *http.Client {
@@ -123,6 +134,16 @@ func fetchDownloadReleaseMetadata(ctx context.Context, client *http.Client, base
 	if !releaseVersionPattern.MatchString(manifest.Version) {
 		return downloadReleaseMetadata{}, errors.New("release manifest has an invalid version")
 	}
+	manifest.Tag = strings.TrimSpace(manifest.Tag)
+	expectedTag := "v" + manifest.Version
+	if manifest.Tag == "" {
+		// Schema-v1 manifests predate the explicit tag field. A semver-derived
+		// tag is the only legacy fallback because it cannot select a mutable key.
+		manifest.Tag = expectedTag
+	}
+	if manifest.Tag != expectedTag {
+		return downloadReleaseMetadata{}, errors.New("release manifest tag does not match its version")
+	}
 	manifest.Published = strings.TrimSpace(manifest.Published)
 	if _, err := time.Parse(time.DateOnly, manifest.Published); err != nil {
 		return downloadReleaseMetadata{}, errors.New("release manifest has an invalid publication date")
@@ -166,6 +187,7 @@ func fetchDownloadReleaseMetadata(ctx context.Context, client *http.Client, base
 		artifacts = append(artifacts, downloadArtifactMetadata{
 			Filename:              filename,
 			SHA256:                checksum,
+			DownloadURL:           versionedDownloadURL(downloadArtifactRoutes[filename], manifest.Version),
 			SigningState:          signing,
 			NativeValidationState: validation,
 		})
@@ -175,9 +197,113 @@ func fetchDownloadReleaseMetadata(ctx context.Context, client *http.Client, base
 		Version:      manifest.Version,
 		ReleaseDate:  manifest.Published,
 		Channel:      channel,
-		ChecksumsURL: "/downloads/checksums.txt",
+		ChecksumsURL: versionedDownloadURL("/downloads/checksums.txt", manifest.Version),
 		Artifacts:    artifacts,
+		releaseTag:   manifest.Tag,
+		checksumsSum: fmt.Sprintf("%x", sha256.Sum256(checksumsBody)),
 	}, nil
+}
+
+func versionedDownloadURL(route, version string) string {
+	return route + "?version=" + url.QueryEscape(version)
+}
+
+func immutableReleaseBase(latestBase, tag string) (string, error) {
+	u, err := url.Parse(latestBase)
+	if err != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("invalid release base URL")
+	}
+	if !strings.HasSuffix(u.Path, "/latest") {
+		return "", errors.New("release base URL must end in /latest")
+	}
+	version := strings.TrimPrefix(tag, "v")
+	if tag != "v"+version || !releaseVersionPattern.MatchString(version) {
+		return "", errors.New("invalid immutable release tag")
+	}
+	u.Path = strings.TrimSuffix(u.Path, "/latest") + "/" + tag
+	u.RawPath = ""
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+func resolveReleaseDownloadURL(ctx context.Context, client *http.Client, latestBase, filename, requestedVersion string) (string, error) {
+	if filename != "checksums.txt" {
+		if _, ok := downloadArtifactRoutes[filename]; !ok {
+			return "", errors.New("unknown release artifact")
+		}
+	}
+
+	metadataBase := latestBase
+	if requestedVersion != "" {
+		if !releaseVersionPattern.MatchString(requestedVersion) {
+			return "", errors.New("invalid requested release version")
+		}
+		var err error
+		metadataBase, err = immutableReleaseBase(latestBase, "v"+requestedVersion)
+		if err != nil {
+			return "", err
+		}
+	}
+
+	metadata, err := fetchDownloadReleaseMetadata(ctx, client, metadataBase)
+	if err != nil {
+		return "", err
+	}
+	if requestedVersion != "" && metadata.Version != requestedVersion {
+		return "", errors.New("immutable release metadata does not match the requested version")
+	}
+	immutableBase, err := immutableReleaseBase(latestBase, metadata.releaseTag)
+	if err != nil {
+		return "", err
+	}
+	if requestedVersion == "" {
+		immutableMetadata, err := fetchDownloadReleaseMetadata(ctx, client, immutableBase)
+		if err != nil {
+			return "", fmt.Errorf("validate immutable release metadata: %w", err)
+		}
+		if !sameDownloadReleaseMetadata(metadata, immutableMetadata) {
+			return "", errors.New("latest and immutable release metadata do not match")
+		}
+	}
+	return immutableBase + "/" + filename, nil
+}
+
+func sameDownloadReleaseMetadata(left, right downloadReleaseMetadata) bool {
+	if left.Version != right.Version || left.ReleaseDate != right.ReleaseDate ||
+		left.Channel != right.Channel || left.ChecksumsURL != right.ChecksumsURL ||
+		left.releaseTag != right.releaseTag || left.checksumsSum != right.checksumsSum ||
+		len(left.Artifacts) != len(right.Artifacts) {
+		return false
+	}
+	for index := range left.Artifacts {
+		if left.Artifacts[index] != right.Artifacts[index] {
+			return false
+		}
+	}
+	return true
+}
+
+func requestedDownloadVersion(r *http.Request) (string, error) {
+	if r.URL.RawQuery == "" {
+		return "", nil
+	}
+	values, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(values) != 1 || len(values["version"]) != 1 {
+		return "", errors.New("invalid download query")
+	}
+	version := values.Get("version")
+	if !releaseVersionPattern.MatchString(version) {
+		return "", errors.New("invalid requested release version")
+	}
+	return version, nil
+}
+
+func writeReleaseDownloadUnavailable(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Retry-After", "60")
+	writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+		"code":  "release_download_unavailable",
+		"error": "the verified release download is temporarily unavailable",
+	})
 }
 
 func fetchReleaseFile(ctx context.Context, client *http.Client, rawURL string, limit int64) ([]byte, error) {
@@ -246,7 +372,7 @@ func validProductionArtifactAssurance(filename, signing, validation string) bool
 	switch filename {
 	case "wcf-client-windows-amd64.msi":
 		return signing == "authenticode_verified" &&
-			(validation == "passed" || validation == "enrollment_smoke_passed")
+			(validation == "passed" || validation == "enrollment_smoke_passed" || validation == "upgrade_smoke_passed")
 	case "wcf-client-macos-universal":
 		return signing == "apple_notarized" && validation == "passed"
 	case "wcf-sensor-chrome.zip":
@@ -262,7 +388,7 @@ func normalizedNativeValidationState(value string) (string, error) {
 		return "not_recorded", nil
 	}
 	switch value {
-	case "passed", "install_smoke_passed", "enrollment_smoke_passed", "not_run", "not_applicable", "not_recorded":
+	case "passed", "install_smoke_passed", "enrollment_smoke_passed", "upgrade_smoke_passed", "not_run", "not_applicable", "not_recorded":
 		return value, nil
 	default:
 		return "", errors.New("release manifest has an invalid native validation state")

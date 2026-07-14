@@ -9,8 +9,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func releaseMetadataFixture(t *testing.T, manifest, checksums string) *httptest.Server {
@@ -19,11 +22,11 @@ func releaseMetadataFixture(t *testing.T, manifest, checksums string) *httptest.
 		checksums = checksumFor([]byte(manifest)) + "  version.json\n" + checksums
 	}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/version.json":
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/version.json"):
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(manifest))
-		case "/checksums.txt":
+		case strings.HasSuffix(r.URL.Path, "/checksums.txt"):
 			w.Header().Set("Content-Type", "text/plain")
 			_, _ = w.Write([]byte(checksums))
 		default:
@@ -54,7 +57,7 @@ func TestDownloadMetadataUsesPublishedManifestAndChecksums(t *testing.T) {
 		extensionHash+"  wcf-sensor-chrome.zip\n")
 	defer fixture.Close()
 
-	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL)
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
 	srv := &demoServer{downloadHTTPClient: fixture.Client()}
 	res := httptest.NewRecorder()
 	srv.handleDownloadMetadata(res, httptest.NewRequest(http.MethodGet, "/api/downloads/metadata", nil))
@@ -71,11 +74,12 @@ func TestDownloadMetadataUsesPublishedManifestAndChecksums(t *testing.T) {
 	if metadata.Version != "2.4.1" || metadata.ReleaseDate != "2026-07-14" || metadata.Channel != "evaluation" {
 		t.Fatalf("unexpected release metadata: %+v", metadata)
 	}
-	if metadata.ChecksumsURL != "/downloads/checksums.txt" || len(metadata.Artifacts) != 3 {
+	if metadata.ChecksumsURL != "/downloads/checksums.txt?version=2.4.1" || len(metadata.Artifacts) != 3 {
 		t.Fatalf("unexpected artifact metadata: %+v", metadata)
 	}
 	windows := metadata.Artifacts[0]
 	if windows.Filename != "wcf-client-windows-amd64.msi" || windows.SHA256 != windowsHash ||
+		windows.DownloadURL != "/downloads/wcf-client.msi?version=2.4.1" ||
 		windows.SigningState != "authenticode_verified" || windows.NativeValidationState != "enrollment_smoke_passed" {
 		t.Fatalf("unexpected Windows metadata: %+v", windows)
 	}
@@ -182,7 +186,7 @@ func TestDownloadMetadataRejectsIncompleteOrAmbiguousRelease(t *testing.T) {
 func TestDownloadMetadataFailureIsSafeAndRetryable(t *testing.T) {
 	fixture := releaseMetadataFixture(t, `{"version":"1.2.3","published":"2026-07-14"}`, "")
 	defer fixture.Close()
-	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL)
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
 
 	res := httptest.NewRecorder()
 	(&demoServer{downloadHTTPClient: fixture.Client()}).handleDownloadMetadata(
@@ -200,6 +204,154 @@ func TestDownloadMetadataFailureIsSafeAndRetryable(t *testing.T) {
 	(&demoServer{}).handleDownloadMetadata(res, httptest.NewRequest(http.MethodPost, "/api/downloads/metadata", nil))
 	if res.Code != http.StatusMethodNotAllowed || res.Header().Get("Allow") != http.MethodGet {
 		t.Fatalf("method status=%d allow=%q", res.Code, res.Header().Get("Allow"))
+	}
+}
+
+func TestReleaseDownloadsResolveOnlyToValidatedImmutableArtifacts(t *testing.T) {
+	manifest := `{
+		"version":"2.4.1",
+		"tag":"v2.4.1",
+		"published":"2026-07-14",
+		"channel":"evaluation",
+		"artifacts":{
+			"wcf-client-windows-amd64.msi":{"signing":"authenticode_verified","native_validation":"upgrade_smoke_passed"},
+			"wcf-client-macos-universal":{"signing":"unsigned","native_validation":"not_run"},
+			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"not_run"}
+		}
+	}`
+	checksums := checksumFor([]byte(manifest)) + "  version.json\n" +
+		strings.Repeat("a", 64) + "  wcf-client-windows-amd64.msi\n" +
+		strings.Repeat("b", 64) + "  wcf-client-macos-universal\n" +
+		strings.Repeat("c", 64) + "  wcf-sensor-chrome.zip\n"
+	var requestedPaths []string
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestedPaths = append(requestedPaths, r.URL.Path)
+		switch r.URL.Path {
+		case "/latest/version.json", "/v2.4.1/version.json":
+			_, _ = w.Write([]byte(manifest))
+		case "/latest/checksums.txt", "/v2.4.1/checksums.txt":
+			_, _ = w.Write([]byte(checksums))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer fixture.Close()
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
+	srv := &demoServer{downloadHTTPClient: fixture.Client()}
+
+	res := httptest.NewRecorder()
+	srv.handleMSIDownload(res, httptest.NewRequest(http.MethodHead, "/downloads/wcf-client.msi", nil))
+	if res.Code != http.StatusFound {
+		t.Fatalf("unversioned status=%d body=%s", res.Code, res.Body.String())
+	}
+	want := fixture.URL + "/v2.4.1/wcf-client-windows-amd64.msi"
+	if got := res.Header().Get("Location"); got != want {
+		t.Fatalf("unversioned Location=%q, want %q", got, want)
+	}
+	if !slices.Contains(requestedPaths, "/latest/version.json") || !slices.Contains(requestedPaths, "/v2.4.1/version.json") {
+		t.Fatalf("one unversioned download did not validate both metadata prefixes: %v", requestedPaths)
+	}
+
+	requestedPaths = nil
+	res = httptest.NewRecorder()
+	srv.handleMSIDownload(res, httptest.NewRequest(http.MethodHead, "/downloads/wcf-client.msi?version=2.4.1", nil))
+	if res.Code != http.StatusFound || res.Header().Get("Location") != want {
+		t.Fatalf("versioned status=%d Location=%q body=%s", res.Code, res.Header().Get("Location"), res.Body.String())
+	}
+	if slices.Contains(requestedPaths, "/latest/version.json") || !slices.Contains(requestedPaths, "/v2.4.1/version.json") {
+		t.Fatalf("versioned download did not remain bound to its immutable metadata: %v", requestedPaths)
+	}
+}
+
+func TestUnversionedReleaseDownloadRejectsMissingOrMismatchedImmutableMetadata(t *testing.T) {
+	latestManifest := `{"version":"2.4.1","tag":"v2.4.1","published":"2026-07-14"}`
+	mismatchedManifest := `{"version":"2.4.1","tag":"v2.4.1","published":"2026-07-15"}`
+	checksumsFor := func(manifest string) string {
+		return checksumFor([]byte(manifest)) + "  version.json\n" +
+			strings.Repeat("a", 64) + "  wcf-client-windows-amd64.msi\n" +
+			strings.Repeat("b", 64) + "  wcf-client-macos-universal\n" +
+			strings.Repeat("c", 64) + "  wcf-sensor-chrome.zip\n"
+	}
+
+	for _, test := range []struct {
+		name              string
+		immutableManifest string
+	}{
+		{name: "missing immutable metadata"},
+		{name: "mismatched immutable metadata", immutableManifest: mismatchedManifest},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/latest/version.json":
+					_, _ = w.Write([]byte(latestManifest))
+				case "/latest/checksums.txt":
+					_, _ = w.Write([]byte(checksumsFor(latestManifest)))
+				case "/v2.4.1/version.json":
+					if test.immutableManifest == "" {
+						http.NotFound(w, r)
+						return
+					}
+					_, _ = w.Write([]byte(test.immutableManifest))
+				case "/v2.4.1/checksums.txt":
+					if test.immutableManifest == "" {
+						http.NotFound(w, r)
+						return
+					}
+					_, _ = w.Write([]byte(checksumsFor(test.immutableManifest)))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer fixture.Close()
+			t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
+
+			res := httptest.NewRecorder()
+			(&demoServer{downloadHTTPClient: fixture.Client()}).handleMSIDownload(
+				res,
+				httptest.NewRequest(http.MethodGet, "/downloads/wcf-client.msi", nil),
+			)
+			if res.Code != http.StatusServiceUnavailable || res.Header().Get("Location") != "" {
+				t.Fatalf("status=%d Location=%q body=%s", res.Code, res.Header().Get("Location"), res.Body.String())
+			}
+		})
+	}
+}
+
+func TestReleaseDownloadResolutionFailsClosed(t *testing.T) {
+	fixture := httptest.NewServer(http.NotFoundHandler())
+	defer fixture.Close()
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
+	srv := &demoServer{downloadHTTPClient: fixture.Client()}
+
+	res := httptest.NewRecorder()
+	srv.handleMSIDownload(res, httptest.NewRequest(http.MethodGet, "/downloads/wcf-client.msi", nil))
+	if res.Code != http.StatusServiceUnavailable || res.Header().Get("Location") != "" || res.Header().Get("Retry-After") != "60" {
+		t.Fatalf("unverified download status=%d location=%q retry=%q body=%s", res.Code, res.Header().Get("Location"), res.Header().Get("Retry-After"), res.Body.String())
+	}
+
+	res = httptest.NewRecorder()
+	srv.handleMSIDownload(res, httptest.NewRequest(http.MethodGet, "/downloads/wcf-client.msi?version=2.4.1&version=2.4.2", nil))
+	if res.Code != http.StatusBadRequest || res.Header().Get("Location") != "" {
+		t.Fatalf("ambiguous version status=%d location=%q body=%s", res.Code, res.Header().Get("Location"), res.Body.String())
+	}
+
+	res = httptest.NewRecorder()
+	srv.handleMSIDownload(res, httptest.NewRequest(http.MethodPost, "/downloads/wcf-client.msi", nil))
+	if res.Code != http.StatusMethodNotAllowed || res.Header().Get("Allow") != "GET, HEAD" {
+		t.Fatalf("method status=%d allow=%q", res.Code, res.Header().Get("Allow"))
+	}
+}
+
+func TestDownloadManifestTagMustMatchVersion(t *testing.T) {
+	manifest := `{"version":"2.4.1","tag":"v2.4.2","published":"2026-07-14"}`
+	checksums := strings.Repeat("a", 64) + "  wcf-client-windows-amd64.msi\n" +
+		strings.Repeat("b", 64) + "  wcf-client-macos-universal\n" +
+		strings.Repeat("c", 64) + "  wcf-sensor-chrome.zip\n"
+	fixture := releaseMetadataFixture(t, manifest, checksums)
+	defer fixture.Close()
+	if _, err := fetchDownloadReleaseMetadata(t.Context(), fixture.Client(), fixture.URL); err == nil {
+		t.Fatal("manifest with a mismatched immutable tag was accepted")
 	}
 }
 
@@ -233,22 +385,215 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var document struct{}
+	var document struct {
+		Product struct {
+			MajorUpgrade struct {
+				Schedule string `xml:"Schedule,attr"`
+			} `xml:"MajorUpgrade"`
+			Properties []struct {
+				ID     string `xml:"Id,attr"`
+				Value  string `xml:"Value,attr"`
+				Secure string `xml:"Secure,attr"`
+			} `xml:"Property"`
+			CustomActions []struct {
+				ID          string `xml:"Id,attr"`
+				FileKey     string `xml:"FileKey,attr"`
+				BinaryKey   string `xml:"BinaryKey,attr"`
+				ExeCommand  string `xml:"ExeCommand,attr"`
+				Execute     string `xml:"Execute,attr"`
+				Impersonate string `xml:"Impersonate,attr"`
+				Return      string `xml:"Return,attr"`
+				DllEntry    string `xml:"DllEntry,attr"`
+			} `xml:"CustomAction"`
+			InstallExecuteSequence struct {
+				CustomActions []struct {
+					Action    string `xml:"Action,attr"`
+					Before    string `xml:"Before,attr"`
+					After     string `xml:"After,attr"`
+					Condition string `xml:",chardata"`
+				} `xml:"Custom"`
+			} `xml:"InstallExecuteSequence"`
+		} `xml:"Product"`
+	}
 	if err := xml.Unmarshal(msiSource, &document); err != nil {
 		t.Fatalf("MSI WiX source is invalid XML: %v", err)
 	}
-	for _, required := range []string{
-		`<Property Id="WCF_SKIP_LAUNCH" Value="0" Secure="yes" />`,
-		`WCF_SKIP_LAUNCH &lt;&gt; "1"`,
+	if document.Product.MajorUpgrade.Schedule != "afterInstallExecute" {
+		t.Fatalf("MajorUpgrade schedule=%q, want afterInstallExecute so the new executable can bridge legacy cleanup", document.Product.MajorUpgrade.Schedule)
+	}
+	properties := make(map[string]struct {
+		Value  string
+		Secure string
+	})
+	for _, property := range document.Product.Properties {
+		properties[property.ID] = struct {
+			Value  string
+			Secure string
+		}{Value: property.Value, Secure: property.Secure}
+	}
+	if skipLaunch := properties["WCF_SKIP_LAUNCH"]; skipLaunch.Value != "0" || skipLaunch.Secure != "yes" {
+		t.Fatalf("WCF_SKIP_LAUNCH=%+v, want default 0 and Secure=yes", skipLaunch)
+	}
+
+	actionDefinitions := make(map[string]struct {
+		FileKey     string
+		BinaryKey   string
+		ExeCommand  string
+		Execute     string
+		Impersonate string
+		Return      string
+		DllEntry    string
+	})
+	for _, action := range document.Product.CustomActions {
+		actionDefinitions[action.ID] = struct {
+			FileKey     string
+			BinaryKey   string
+			ExeCommand  string
+			Execute     string
+			Impersonate string
+			Return      string
+			DllEntry    string
+		}{
+			FileKey:     action.FileKey,
+			BinaryKey:   action.BinaryKey,
+			ExeCommand:  action.ExeCommand,
+			Execute:     action.Execute,
+			Impersonate: action.Impersonate,
+			Return:      action.Return,
+			DllEntry:    action.DllEntry,
+		}
+	}
+	cleanupDefinition := actionDefinitions["CleanupClientSecurity"]
+	if cleanupDefinition.BinaryKey != "WCFClientEmbedded" || cleanupDefinition.ExeCommand != "--uninstall-cleanup --transactional-uninstall" ||
+		cleanupDefinition.Execute != "deferred" || cleanupDefinition.Impersonate != "yes" || cleanupDefinition.Return != "check" {
+		t.Fatalf("unexpected CleanupClientSecurity definition: %+v", cleanupDefinition)
+	}
+	launchDefinition := actionDefinitions["LaunchApp"]
+	if launchDefinition.DllEntry != "WixShellExec" || launchDefinition.Impersonate != "yes" {
+		t.Fatalf("unexpected LaunchApp definition: %+v", launchDefinition)
+	}
+	for actionID, command := range map[string]string{
+		"PrepareClientUpgrade": "--prepare-upgrade",
+		"RestoreClientUpgrade": "--restore-upgrade",
 	} {
-		if !strings.Contains(string(msiSource), required) {
-			t.Fatalf("MSI source is missing %q", required)
+		definition, ok := actionDefinitions[actionID]
+		if !ok {
+			t.Fatalf("MSI is missing %s definition", actionID)
+		}
+		if definition.BinaryKey != "WCFClientEmbedded" || definition.ExeCommand != command ||
+			definition.Execute != "immediate" || definition.Impersonate != "yes" || definition.Return != "check" {
+			t.Fatalf("unexpected %s definition: %+v", actionID, definition)
+		}
+	}
+	for actionID, expected := range map[string]struct {
+		command string
+		execute string
+		result  string
+	}{
+		"PrepareClientUninstall":  {command: "--prepare-uninstall", execute: "immediate", result: "check"},
+		"RollbackClientUninstall": {command: "--rollback-uninstall", execute: "rollback", result: "ignore"},
+		"CommitClientUninstall":   {command: "--commit-uninstall", execute: "commit", result: "check"},
+	} {
+		definition, ok := actionDefinitions[actionID]
+		if !ok {
+			t.Fatalf("MSI is missing %s definition", actionID)
+		}
+		if definition.BinaryKey != "WCFClientEmbedded" || definition.ExeCommand != expected.command ||
+			definition.Execute != expected.execute || definition.Impersonate != "yes" || definition.Return != expected.result {
+			t.Fatalf("unexpected %s definition: %+v", actionID, definition)
+		}
+	}
+	for actionID, command := range map[string]string{
+		"ValidateInstallUserContext": `--validate-msi-user-context --expected-msi-user-sid="[UserSID]"`,
+		"ValidateLegacyUpgradeOwner": `--validate-msi-user-context --expected-msi-user-sid="[UserSID]" --require-legacy-profile`,
+		"ValidateCleanupUserContext": `--validate-msi-user-context --expected-msi-user-sid="[UserSID]" --validate-uninstall-state`,
+	} {
+		definition, ok := actionDefinitions[actionID]
+		if !ok {
+			t.Fatalf("MSI is missing %s definition", actionID)
+		}
+		if definition.BinaryKey != "WCFClientEmbedded" || definition.ExeCommand != command ||
+			definition.Execute != "immediate" || definition.Impersonate != "yes" || definition.Return != "check" {
+			t.Fatalf("unexpected %s definition: %+v", actionID, definition)
 		}
 	}
 
+	sequenceActions := make(map[string]struct {
+		Before    string
+		After     string
+		Condition string
+	})
+	for _, action := range document.Product.InstallExecuteSequence.CustomActions {
+		sequenceActions[action.Action] = struct {
+			Before    string
+			After     string
+			Condition string
+		}{
+			Before:    action.Before,
+			After:     action.After,
+			Condition: strings.Join(strings.Fields(action.Condition), " "),
+		}
+	}
+	cleanup, ok := sequenceActions["CleanupClientSecurity"]
+	if !ok {
+		t.Fatal("MSI execute sequence is missing CleanupClientSecurity")
+	}
+	if cleanup.After != "RollbackClientUninstall" {
+		t.Fatalf("CleanupClientSecurity After=%q, want RollbackClientUninstall", cleanup.After)
+	}
+	if cleanup.Condition != `(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)` {
+		t.Fatalf("CleanupClientSecurity condition=%q; major upgrades must preserve enrollment and routing state", cleanup.Condition)
+	}
+	trueUninstallCondition := `(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)`
+	for actionID, expected := range map[string]struct {
+		before string
+		after  string
+	}{
+		"ValidateCleanupUserContext": {before: "WixCloseApplications"},
+		"PrepareClientUninstall":     {before: "RemoveRegistryValues"},
+		"RollbackClientUninstall":    {after: "PrepareClientUninstall"},
+		"CleanupClientSecurity":      {after: "RollbackClientUninstall"},
+		"CommitClientUninstall":      {after: "CleanupClientSecurity"},
+	} {
+		sequence, ok := sequenceActions[actionID]
+		if !ok {
+			t.Fatalf("MSI execute sequence is missing %s", actionID)
+		}
+		if sequence.Before != expected.before || sequence.After != expected.after || sequence.Condition != trueUninstallCondition {
+			t.Fatalf("unexpected %s sequence: %+v", actionID, sequence)
+		}
+	}
+	prepare, ok := sequenceActions["PrepareClientUpgrade"]
+	if !ok {
+		t.Fatal("MSI execute sequence is missing PrepareClientUpgrade")
+	}
+	if prepare.Before != "RemoveExistingProducts" || prepare.Condition != "WIX_UPGRADE_DETECTED" {
+		t.Fatalf("unexpected PrepareClientUpgrade sequence: %+v", prepare)
+	}
+	restore, ok := sequenceActions["RestoreClientUpgrade"]
+	if !ok {
+		t.Fatal("MSI execute sequence is missing RestoreClientUpgrade")
+	}
+	if restore.After != "RemoveExistingProducts" || restore.Condition != "WIX_UPGRADE_DETECTED" {
+		t.Fatalf("unexpected RestoreClientUpgrade sequence: %+v", restore)
+	}
+	launch, ok := sequenceActions["LaunchApp"]
+	if !ok {
+		t.Fatal("MSI execute sequence is missing LaunchApp")
+	}
+	if launch.After != "InstallFinalize" {
+		t.Fatalf("LaunchApp After=%q, want InstallFinalize", launch.After)
+	}
+	if launch.Condition != `(NOT REMOVE~="ALL") AND (WCF_SKIP_LAUNCH <> "1")` {
+		t.Fatalf("LaunchApp condition=%q; installs/upgrades should launch while removals and opted-out smoke runs should not", launch.Condition)
+	}
 	workflow, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
+	}
+	var workflowDocument yaml.Node
+	if err := yaml.Unmarshal(workflow, &workflowDocument); err != nil {
+		t.Fatalf("release workflow is invalid YAML: %v", err)
 	}
 	for _, required := range []string{
 		"Native Windows MSI enrollment smoke",
@@ -256,7 +601,17 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"WaitForExit(120000)",
 		"smoke-expired-app",
 		"smoke-mismatch-app",
-		`"native_validation": "enrollment_smoke_passed"`,
+		`"native_validation": "upgrade_smoke_passed"`,
+		"Download v1.0.9 upgrade fixture",
+		"Native Windows v1.0.9 MSI upgrade preserves enrollment",
+		"9474A7B8A6D1114B011528C86AFF10F8DD7C60748225D0553C295CBA8DE1883F",
+		"WCF-upgrade-backup",
+		"legacy_upgrade_cleanup_bypassed",
+		"Windows system proxy did not resolve Claude through WCF",
+		"release-smoke-block",
+		"DISABLEROLLBACK=1",
+		"CurrentMSIInstalled",
+		"WCF-uninstall-backup",
 	} {
 		if !strings.Contains(string(workflow), required) {
 			t.Fatalf("release workflow is missing %q", required)

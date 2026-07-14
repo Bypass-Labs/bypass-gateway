@@ -63,8 +63,16 @@ type TopicRule struct {
 	Deny []string `yaml:"deny"`
 }
 
-// Budgets advertises advisory token/request budgets. Slice 2 parses but does
-// NOT enforce; Slice 4's proxy wires sharedstore enforcement.
+const (
+	// MaxTokensPerDay and MaxRequestsPerMinute bound signed policy input to
+	// values every enforcement client can represent and safely account for.
+	MaxTokensPerDay      = 1_000_000_000
+	MaxRequestsPerMinute = 10_000_000
+)
+
+// Budgets carries token and request limits to traffic enforcement layers. The
+// policy evaluator stamps the effective values for an enforcing proxy to
+// apply at admission and reconcile when provider usage is available.
 type Budgets struct {
 	TokensPerDay      int `yaml:"tokens_per_day"`
 	RequestsPerMinute int `yaml:"requests_per_minute"`

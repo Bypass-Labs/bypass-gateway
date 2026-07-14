@@ -18,9 +18,41 @@
 
     <Media Id="1" Cabinet="wcf.cab" EmbedCab="yes" />
 
-    <!-- Upgrade: removes older versions, blocks downgrades -->
+    <!-- Private AppSearch result: mixed-case properties cannot be supplied on
+         the msiexec command line. This is only an early launch guard; the
+         embedded executable independently compares the actual process token. -->
+    <Property Id="WcfOwnerSid">
+      <RegistrySearch Id="FindWCFOwnerSid"
+                      Root="HKLM"
+                      Key="Software\WCF"
+                      Name="OwnerSID"
+                      Type="raw"
+                      Win64="yes" />
+    </Property>
+
+    <!-- The desktop client owns CurrentUser proxy, certificate, and profile
+         state. A per-machine package launched by a deployment service cannot
+         safely infer which user's state to mutate. Reject the built-in service
+         identities before the execute sequence (and before CloseApplication
+         can stop a protected user process). Executable guards below also prove
+         the impersonated custom action has an interactive, non-service token. -->
+    <Condition Message="WebCook Firewall Client must be installed, upgraded, or removed from the signed-in WCF user's interactive session. SYSTEM/service deployment is not supported.">
+      (UserSID &lt;&gt; "S-1-5-18") AND (UserSID &lt;&gt; "S-1-5-19") AND (UserSID &lt;&gt; "S-1-5-20")
+    </Condition>
+    <Condition Message="WebCook Firewall Client belongs to a different Windows user. Sign in as the original WCF user before changing or removing it.">
+      ((NOT Installed) AND (NOT WIX_UPGRADE_DETECTED)) OR
+      (WcfOwnerSid AND (WcfOwnerSid = UserSID)) OR
+      (WIX_UPGRADE_DETECTED AND (NOT WcfOwnerSid))
+    </Condition>
+    <Condition Message="WebCook Firewall Client cannot be removed while Windows Installer rollback is disabled. Enable rollback and retry so WCF can restore routing, trust, and enrollment if removal fails.">
+      (NOT (REMOVE~="ALL")) OR UPGRADINGPRODUCTCODE OR (NOT RollbackDisabled)
+    </Condition>
+
+    <!-- Upgrade: install the new executable before removing the old product so
+         the compatibility actions below can preserve state created by releases
+         whose uninstall cleanup also ran during MajorUpgrade. -->
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
-                  Schedule="afterInstallInitialize" />
+                  Schedule="afterInstallExecute" />
 
     <!-- Close running wcf-client.exe before install/upgrade/uninstall.
          The app is windowless (no top-level HWND), so CloseMessage alone
@@ -45,6 +77,12 @@
                   Name="wcf-client.exe"
                   Source="../../bin/wcf-client.exe"
                   KeyPath="yes" />
+            <RegistryValue Root="HKLM" Key="Software\WCF" Name="CurrentMSIInstalled"
+                           Type="integer" Value="1" />
+          </Component>
+          <Component Id="InstallationOwner" Guid="8C15C7C6-4E31-4B66-A132-485F02B12231" Win64="yes">
+            <RegistryValue Root="HKLM" Key="Software\WCF" Name="OwnerSID"
+                           Type="string" Value="[UserSID]" KeyPath="yes" />
           </Component>
         </Directory>
       </Directory>
@@ -64,14 +102,17 @@
       <!-- Start Menu shortcuts -->
       <Directory Id="ProgramMenuFolder">
         <Directory Id="WCFMenuFolder" Name="WCF Client">
-          <Component Id="StartMenuShortcuts" Guid="F1E2D3C4-B5A6-9870-FEDC-BA0987654321" Win64="yes">
+          <!-- New component identity is required because v1.0.9 used an HKCU
+               key path. Reusing that GUID with an HKLM key path violates MSI
+               component rules and breaks afterInstallExecute upgrades. -->
+          <Component Id="StartMenuShortcuts" Guid="5E95740D-4E1D-4ED0-B1B9-AB10D14718F1" Win64="yes">
             <Shortcut Id="DashboardShortcut"
-                      Name="WCF Dashboard"
+                      Name="WebCook Firewall Dashboard"
                       Description="Open WCF Client Dashboard"
                       Target="[INSTALLDIR]wcf-client.exe"
                       WorkingDirectory="INSTALLDIR" />
             <RemoveFolder Id="RemoveWCFMenuFolder" On="uninstall" />
-            <RegistryValue Root="HKCU" Key="Software\WCF" Name="installed"
+            <RegistryValue Root="HKLM" Key="Software\WCF" Name="start_menu_installed"
                            Type="integer" Value="1" KeyPath="yes" />
           </Component>
         </Directory>
@@ -83,29 +124,107 @@
          so the process inherits the user's desktop session. -->
     <Property Id="WCF_SKIP_LAUNCH" Value="0" Secure="yes" />
     <Property Id="WixShellExecTarget" Value="[#WCFClientExe]" />
+    <Binary Id="WCFClientEmbedded" SourceFile="../../bin/wcf-client.exe" />
     <CustomAction Id="LaunchApp"
                   BinaryKey="WixCA"
                   DllEntry="WixShellExec"
                   Impersonate="yes" />
 
-    <!-- On uninstall, revert the system proxy and remove WCF's trusted CA and
-         private key BEFORE the .exe is removed. Impersonate=yes + immediate
-         runs in the user context that owns the proxy and trust settings.
-         Return=ignore ensures a cleanup hiccup never blocks uninstall. -->
-    <CustomAction Id="CleanupClientSecurity"
-                  FileKey="WCFClientExe"
-                  ExeCommand="--uninstall-cleanup"
+    <!-- v1.0.9 and earlier treated RemoveExistingProducts as a true uninstall
+         and deleted per-user enrollment, LKG policy, and local CA files. The
+         new executable is present at this point, so preserve those files in a
+         validated sibling backup before old-product removal and restore them
+         afterward. Both actions fail closed: an upgrade must not proceed if it
+         cannot prove that client state is recoverable. -->
+    <CustomAction Id="PrepareClientUpgrade"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--prepare-upgrade"
                   Execute="immediate"
                   Impersonate="yes"
+                  Return="check" />
+    <CustomAction Id="RestoreClientUpgrade"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--restore-upgrade"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="check" />
+
+    <!-- These immediate checks execute through the same impersonation boundary
+         as all profile-mutating actions. They fail the transaction unless the
+         token is interactive, is outside session 0, and is not a service token. -->
+    <CustomAction Id="ValidateInstallUserContext"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--validate-msi-user-context --expected-msi-user-sid=&quot;[UserSID]&quot;"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="check" />
+    <CustomAction Id="ValidateCleanupUserContext"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--validate-msi-user-context --expected-msi-user-sid=&quot;[UserSID]&quot; --validate-uninstall-state"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="check" />
+
+    <CustomAction Id="ValidateLegacyUpgradeOwner"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--validate-msi-user-context --expected-msi-user-sid=&quot;[UserSID]&quot; --require-legacy-profile"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="check" />
+
+    <CustomAction Id="PrepareClientUninstall"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--prepare-uninstall"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="check" />
+    <CustomAction Id="RollbackClientUninstall"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--rollback-uninstall"
+                  Execute="rollback"
+                  Impersonate="yes"
                   Return="ignore" />
+    <CustomAction Id="CommitClientUninstall"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--commit-uninstall"
+                  Execute="commit"
+                  Impersonate="yes"
+                  Return="check" />
+
+    <!-- On a true uninstall, revert the system proxy and remove WCF's trusted
+         CA, private key, and persisted credentials BEFORE the .exe is removed.
+         UPGRADINGPRODUCTCODE is set while MajorUpgrade removes the old product;
+         skipping cleanup in that phase preserves enrollment and routing state.
+         The embedded deferred action runs as the user who owns the proxy and
+         trust settings. Return=check invokes the paired rollback action when
+         cleanup fails, restoring the snapshotted security state. -->
+    <CustomAction Id="CleanupClientSecurity"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--uninstall-cleanup --transactional-uninstall"
+                  Execute="deferred"
+                  Impersonate="yes"
+                  Return="check" />
 
     <InstallExecuteSequence>
-      <Custom Action="CleanupClientSecurity" Before="RemoveFiles">REMOVE~="ALL"</Custom>
+      <!-- Identity/profile validation precedes WixCloseApplications so a bad
+           maintenance context cannot kill the only process serving an active
+           PAC and then fail without restoring connectivity. -->
+      <Custom Action="ValidateInstallUserContext" Before="ValidateLegacyUpgradeOwner">(NOT REMOVE~="ALL")</Custom>
+      <Custom Action="ValidateLegacyUpgradeOwner" Before="ValidateCleanupUserContext">WIX_UPGRADE_DETECTED AND (NOT WcfOwnerSid)</Custom>
+      <Custom Action="ValidateCleanupUserContext" Before="WixCloseApplications">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+
+      <Custom Action="PrepareClientUpgrade" Before="RemoveExistingProducts">WIX_UPGRADE_DETECTED</Custom>
+      <Custom Action="RestoreClientUpgrade" After="RemoveExistingProducts">WIX_UPGRADE_DETECTED</Custom>
+      <Custom Action="PrepareClientUninstall" Before="RemoveRegistryValues">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="RollbackClientUninstall" After="PrepareClientUninstall">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="CleanupClientSecurity" After="RollbackClientUninstall">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="CommitClientUninstall" After="CleanupClientSecurity">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
       <Custom Action="LaunchApp" After="InstallFinalize">(NOT REMOVE~="ALL") AND (WCF_SKIP_LAUNCH &lt;&gt; "1")</Custom>
     </InstallExecuteSequence>
 
     <Feature Id="MainFeature" Title="WCF Client" Level="1">
       <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="InstallationOwner" />
       <ComponentRef Id="StartMenuShortcuts" />
       <ComponentRef Id="RemoveLegacyX86" />
     </Feature>

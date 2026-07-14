@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/aifw/aifw/internal/policy"
 )
 
 // ClientRole mirrors adminRoleDTO from the gateway — same policy language
@@ -412,7 +413,8 @@ func validateClientRoles(roles []ClientRole) error {
 		default:
 			return fmt.Errorf("policy %q has invalid pii_policy %q", role.Name, role.PIIPolicy)
 		}
-		if role.TokensDay < 0 || role.TokensDay > 1_000_000_000 || role.RPM < 0 || role.RPM > 10_000_000 {
+		if role.TokensDay < 0 || role.TokensDay > policy.MaxTokensPerDay ||
+			role.RPM < 0 || role.RPM > policy.MaxRequestsPerMinute {
 			return fmt.Errorf("policy %q has invalid budget", role.Name)
 		}
 		for _, list := range []struct {

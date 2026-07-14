@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/aifw/aifw/internal/policy"
 )
 
 func TestClientPolicyBundleV2ReturnsAtomicEnforcementSnapshot(t *testing.T) {
@@ -89,6 +90,44 @@ func TestClientPolicyBundleV2ReturnsAtomicEnforcementSnapshot(t *testing.T) {
 	if err != nil || decision.Disposition != applicationpolicy.DispositionAllow || decision.Matched ||
 		decision.ServiceID != "" || decision.Dependency {
 		t.Fatalf("denylisted dependency decision=%+v err=%v", decision, err)
+	}
+}
+
+func TestClientPolicyBundleCarriesAssignedRoleBudgets(t *testing.T) {
+	server, org := newClientUsageAuthTestServer(t)
+	server.rt.policyStore = NewPolicyLifecycleStore()
+	server.rt.toolsStore = NewToolsStore()
+	server.rt.roleMgr = &roleManager{tenantRoles: map[string][]policy.Role{
+		org.TenantID: {{
+			Name: "IT",
+			Perms: policy.Permissions{
+				Mode: "monitor", Budgets: policy.Budgets{RequestsPerMinute: 1, TokensPerDay: 80},
+			},
+		}},
+	}}
+	registerTokenTestDevice(t, server, org, "device-123")
+	if !server.rt.fleetStore.SetDeviceRole(org.TenantID, "device-123", "IT") {
+		t.Fatal("failed to assign IT role to test device")
+	}
+	token, err := server.rt.orgSigner.SignDevice("user@example.com", org.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	server.handleClientPolicyBundle(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
+	}
+	var bundle clientPolicyBundleV2
+	if err := json.Unmarshal(res.Body.Bytes(), &bundle); err != nil {
+		t.Fatal(err)
+	}
+	if bundle.AssignedRole != "IT" || len(bundle.Policies) != 1 || bundle.Policies[0].Name != "IT" ||
+		bundle.Policies[0].RPM != 1 || bundle.Policies[0].TokensDay != 80 {
+		t.Fatalf("assigned role budget bundle = %+v", bundle)
 	}
 }
 

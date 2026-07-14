@@ -14,11 +14,17 @@ type ChatRequest struct {
 	Tools          []Tool          `json:"tools,omitempty"`
 	ToolChoice     json.RawMessage `json:"tool_choice,omitempty"`
 	Stream         bool            `json:"stream,omitempty"`
+	StreamOptions  *StreamOptions  `json:"stream_options,omitempty"`
 	User           string          `json:"user,omitempty"`
 	Temperature    *float64        `json:"temperature,omitempty"`
 	Seed           *int64          `json:"seed,omitempty"`
 	ResponseFormat json.RawMessage `json:"response_format,omitempty"`
 	MaxTokens      int             `json:"max_tokens,omitempty"`
+}
+
+// StreamOptions controls optional OpenAI-compatible streaming metadata.
+type StreamOptions struct {
+	IncludeUsage bool `json:"include_usage,omitempty"`
 }
 
 // Message is one chat message.
