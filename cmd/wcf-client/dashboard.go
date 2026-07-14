@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"log/slog"
@@ -28,10 +29,128 @@ type Dashboard struct {
 	server   *http.Server
 	shutdown chan struct{} // closed when /api/shutdown is called
 
-	csrfToken  string              // per-process double-submit CSRF token
-	stateMu    sync.Mutex          // guards authStates
-	authStates map[string]struct{} // outstanding single-use login states
-	routingMu  sync.Mutex          // serializes proxy and trust-store mutations
+	csrfToken       string              // per-process double-submit CSRF token
+	stateMu         sync.Mutex          // guards authStates
+	authStates      map[string]struct{} // outstanding single-use login states
+	routingMu       sync.Mutex          // serializes proxy and trust-store mutations
+	routingStatusMu sync.RWMutex
+	routingStatus   dashboardRoutingStatus
+	routingHooks    *dashboardRoutingHooks
+}
+
+const (
+	dashboardTrustStateAbsent          = "absent"
+	dashboardTrustStateTrusted         = "trusted"
+	dashboardTrustStateCleanupRequired = "cleanup_required"
+)
+
+type dashboardRoutingStatus struct {
+	Busy                 bool
+	Operation            string
+	TrustCode            string
+	TrustDetail          string
+	TrustCleanupRequired bool
+}
+
+// dashboardRoutingHooks keep the transaction testable without mutating the
+// developer machine's proxy or certificate stores.
+type dashboardRoutingHooks struct {
+	supported    func() bool
+	inspect      func(string, string) systemProxyHealth
+	setProxy     func(string, string, string) error
+	clearProxy   func(string, string, string) error
+	installTrust func(string) error
+	removeTrust  func(string) error
+	isTrusted    func(string) bool
+	cleanupTrust func() bool
+}
+
+func (d *Dashboard) resolvedRoutingHooks() dashboardRoutingHooks {
+	hooks := dashboardRoutingHooks{
+		supported: systemProxySupported, inspect: inspectSystemProxy,
+		setProxy: setSystemProxy, clearProxy: clearSystemProxy,
+		installTrust: installCATrust, removeTrust: removeCATrust,
+		isTrusted: isCATrusted, cleanupTrust: isCATrustCleanupRequired,
+	}
+	if d.routingHooks == nil {
+		return hooks
+	}
+	if d.routingHooks.supported != nil {
+		hooks.supported = d.routingHooks.supported
+	}
+	if d.routingHooks.inspect != nil {
+		hooks.inspect = d.routingHooks.inspect
+	}
+	if d.routingHooks.setProxy != nil {
+		hooks.setProxy = d.routingHooks.setProxy
+	}
+	if d.routingHooks.clearProxy != nil {
+		hooks.clearProxy = d.routingHooks.clearProxy
+	}
+	if d.routingHooks.installTrust != nil {
+		hooks.installTrust = d.routingHooks.installTrust
+	}
+	if d.routingHooks.removeTrust != nil {
+		hooks.removeTrust = d.routingHooks.removeTrust
+	}
+	if d.routingHooks.isTrusted != nil {
+		hooks.isTrusted = d.routingHooks.isTrusted
+	}
+	if d.routingHooks.cleanupTrust != nil {
+		hooks.cleanupTrust = d.routingHooks.cleanupTrust
+	}
+	return hooks
+}
+
+func (d *Dashboard) caCertPath() string {
+	if d.proxy != nil && d.proxy.ca != nil {
+		return d.proxy.ca.CertPath()
+	}
+	return localCACertPath()
+}
+
+func (d *Dashboard) writeRoutingOperationInProgress(w http.ResponseWriter, snap ConfigSnapshot,
+	hooks dashboardRoutingHooks, caCertPath string,
+) {
+	routing := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+	writeDashboardMutationError(w, http.StatusConflict, "routing_operation_in_progress",
+		"Another routing, CA trust, or identity operation is still in progress.", routing,
+		hooks.isTrusted(caCertPath), d.routingStatusSnapshot().TrustCleanupRequired || hooks.cleanupTrust())
+}
+
+func (d *Dashboard) routingStatusSnapshot() dashboardRoutingStatus {
+	d.routingStatusMu.RLock()
+	defer d.routingStatusMu.RUnlock()
+	return d.routingStatus
+}
+
+func (d *Dashboard) beginRoutingOperation(operation string) bool {
+	if !d.routingMu.TryLock() {
+		return false
+	}
+	d.routingStatusMu.Lock()
+	d.routingStatus.Busy = true
+	d.routingStatus.Operation = operation
+	d.routingStatus.TrustCode = ""
+	d.routingStatus.TrustDetail = ""
+	d.routingStatusMu.Unlock()
+	return true
+}
+
+func (d *Dashboard) finishRoutingOperation() {
+	d.routingStatusMu.Lock()
+	d.routingStatus.Busy = false
+	d.routingStatus.Operation = ""
+	d.routingStatusMu.Unlock()
+	d.routingMu.Unlock()
+}
+
+func (d *Dashboard) recordTrustResult(code, detail string, cleanupRequired bool) {
+	d.routingStatusMu.Lock()
+	d.routingStatus.TrustCode = code
+	d.routingStatus.TrustDetail = detail
+	d.routingStatus.TrustCleanupRequired = cleanupRequired
+	d.routingStatusMu.Unlock()
 }
 
 // NewDashboard creates a new dashboard server.
@@ -188,8 +307,14 @@ type statusResponse struct {
 	RoutingCode      string           `json:"routing_code"`
 	RoutingDetail    string           `json:"routing_detail"`
 	RoutingPartial   bool             `json:"routing_partial"`
+	RoutingBusy      bool             `json:"routing_busy"`
+	RoutingOperation string           `json:"routing_operation,omitempty"`
 	TLSInspect       bool             `json:"tls_inspect"`
 	TLSTrusted       bool             `json:"tls_trusted"`
+	TLSTrustState    string           `json:"tls_trust_state"`
+	TLSTrustCode     string           `json:"tls_trust_code,omitempty"`
+	TLSTrustDetail   string           `json:"tls_trust_detail,omitempty"`
+	TLSTrustCleanup  bool             `json:"tls_trust_cleanup_required"`
 	TLSInspectError  string           `json:"tls_inspection_error,omitempty"`
 	CACertPath       string           `json:"ca_cert_path,omitempty"`
 	UptimeSeconds    int64            `json:"uptime_seconds"`
@@ -214,19 +339,29 @@ type statusResponse struct {
 
 func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 	snap := d.cfg.Snapshot()
+	hooks := d.resolvedRoutingHooks()
 	enforcer := d.proxy.Enforcer()
 	var policyStatus PolicyEnforcerStatus
 	if enforcer != nil {
 		policyStatus = enforcer.Status()
 	}
-	routing := inspectSystemProxy(snap.ProxyAddr, snap.DashboardAddr)
+	routing := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
 	systemProxySet := routing.Ready
 	tlsInspect := d.proxy.TLSEnabled()
 	caCertPath := localCACertPath()
 	if d.proxy.ca != nil {
 		caCertPath = d.proxy.ca.CertPath()
 	}
-	tlsTrusted := isCATrusted(caCertPath)
+	tlsTrusted := hooks.isTrusted(caCertPath)
+	operationStatus := d.routingStatusSnapshot()
+	tlsTrustState := dashboardTrustStateAbsent
+	if tlsTrusted {
+		tlsTrustState = dashboardTrustStateTrusted
+	}
+	cleanupRequired := operationStatus.TrustCleanupRequired || hooks.cleanupTrust()
+	if cleanupRequired {
+		tlsTrustState = dashboardTrustStateCleanupRequired
+	}
 	policySyncReady := enforcer != nil && policyStatus.Ready
 	resp := statusResponse{
 		Mode:             snap.Mode,
@@ -240,13 +375,19 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		ProxyActive:      true,
 		GatewayConnected: snap.Mode == "org" && snap.AuthToken != "" && policySyncReady,
 		SystemProxySet:   systemProxySet,
-		SystemProxyAuto:  systemProxySupported(),
+		SystemProxyAuto:  hooks.supported(),
 		RoutingState:     string(routing.State),
 		RoutingCode:      routing.Code,
 		RoutingDetail:    routing.Detail,
 		RoutingPartial:   routing.Partial,
+		RoutingBusy:      operationStatus.Busy,
+		RoutingOperation: operationStatus.Operation,
 		TLSInspect:       tlsInspect,
 		TLSTrusted:       tlsTrusted,
+		TLSTrustState:    tlsTrustState,
+		TLSTrustCode:     operationStatus.TrustCode,
+		TLSTrustDetail:   operationStatus.TrustDetail,
+		TLSTrustCleanup:  cleanupRequired,
 		TLSInspectError:  d.proxy.TLSInitializationError(),
 		UptimeSeconds:    int64(d.proxy.Uptime().Seconds()),
 		Stats:            d.proxy.stats.Snapshot(),
@@ -305,6 +446,24 @@ func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	previous := d.cfg.Snapshot()
+	if previous.Mode != body.Mode {
+		hooks := d.resolvedRoutingHooks()
+		caCertPath := d.caCertPath()
+		if !d.beginRoutingOperation("disabling_routing") {
+			d.writeRoutingOperationInProgress(w, previous, hooks, caCertPath)
+			return
+		}
+		defer d.finishRoutingOperation()
+		// Re-read after taking the identity/routing boundary lock. Every dashboard
+		// identity mutation uses this same lock, so no enabled route can cross from
+		// one mode or tenant into another.
+		previous = d.cfg.Snapshot()
+		if previous.Mode != body.Mode {
+			if _, ok := d.disableDashboardRoutingAndTrust(w, previous, caCertPath, hooks); !ok {
+				return
+			}
+		}
+	}
 	d.cfg.SelectMode(body.Mode)
 	if err := d.cfg.Save(); err != nil {
 		d.cfg.Restore(previous)
@@ -347,12 +506,45 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 
 	// Enroll gathers device info, sends it to the server, and receives
 	// auth + refresh tokens. No separate browser login step is needed.
+	requestState := d.cfg.Snapshot()
 	result, err := requestEnrollment(d.cfg, tenantURL, body.AppID)
 	if err != nil {
 		writeEnrollmentDashboardError(w, err)
 		return
 	}
+	validatedState := d.cfg.Snapshot()
+	requestState.DeviceID = validatedState.DeviceID // requestEnrollment may create the stable ID.
+	if requestState != validatedState {
+		writeJSONResponse(w, http.StatusConflict, map[string]any{
+			"error": "Client identity changed while enrollment was being verified. Retry with the current session.",
+			"code":  "enrollment_state_changed", "retryable": true,
+		})
+		return
+	}
+
+	hooks := d.resolvedRoutingHooks()
+	caCertPath := d.caCertPath()
+	if !d.beginRoutingOperation("disabling_routing") {
+		d.writeRoutingOperationInProgress(w, validatedState, hooks, caCertPath)
+		return
+	}
+	locked := true
+	defer func() {
+		if locked {
+			d.finishRoutingOperation()
+		}
+	}()
 	previous := d.cfg.Snapshot()
+	if previous != validatedState {
+		writeJSONResponse(w, http.StatusConflict, map[string]any{
+			"error": "Client identity changed while enrollment was being verified. Retry with the current session.",
+			"code":  "enrollment_state_changed", "retryable": true,
+		})
+		return
+	}
+	if _, ok := d.disableDashboardRoutingAndTrust(w, previous, caCertPath, hooks); !ok {
+		return
+	}
 	// Publish an unsynchronized enforcer before changing the shared tenant. It
 	// fails closed while the new configuration is persisted and prevents either
 	// the previous tenant's rules or a nil-enforcer window from being used.
@@ -377,6 +569,10 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	if err := removeClientPolicyBundle(d.cfg); err != nil {
 		slog.Warn("policy_cache_remove_failed", "reason", "new_enrollment", "err", err)
 	}
+	// Policy synchronization is another remote operation. The new identity is
+	// committed and routing is off, so release the boundary lock before waiting.
+	d.finishRoutingOperation()
+	locked = false
 	pendingEnforcer.Start()
 	snap := d.cfg.Snapshot()
 	w.Header().Set("Content-Type", "application/json")
@@ -459,6 +655,17 @@ func (d *Dashboard) handleLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	previous := d.cfg.Snapshot()
+	hooks := d.resolvedRoutingHooks()
+	caCertPath := d.caCertPath()
+	if !d.beginRoutingOperation("disabling_routing") {
+		d.writeRoutingOperationInProgress(w, previous, hooks, caCertPath)
+		return
+	}
+	defer d.finishRoutingOperation()
+	previous = d.cfg.Snapshot()
+	if _, ok := d.disableDashboardRoutingAndTrust(w, previous, caCertPath, hooks); !ok {
+		return
+	}
 	d.cfg.ClearSession()
 	if err := d.cfg.Save(); err != nil {
 		d.cfg.Restore(previous)
@@ -492,13 +699,151 @@ func (d *Dashboard) handleTimeline(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(d.proxy.TimelineBuckets())
 }
 
-// handleProxyEnv enables or disables system-level HTTPS_PROXY env var.
+func dashboardTrustState(trusted, cleanupRequired bool) string {
+	if cleanupRequired {
+		return dashboardTrustStateCleanupRequired
+	}
+	if trusted {
+		return dashboardTrustStateTrusted
+	}
+	return dashboardTrustStateAbsent
+}
+
+func dashboardMutationPayload(routing systemProxyHealth, trusted, cleanupRequired bool) map[string]any {
+	return map[string]any{
+		"routing_state": routing.State, "routing_code": routing.Code,
+		"routing_detail": routing.Detail, "routing_partial": routing.Partial,
+		"tls_trusted":                trusted,
+		"tls_trust_state":            dashboardTrustState(trusted, cleanupRequired),
+		"tls_trust_cleanup_required": cleanupRequired,
+	}
+}
+
+func trustOperationFailure(err error, action string, trusted, cleanupObserved bool) (int, string, string, bool) {
+	code := caTrustOperationErrorCode(err)
+	cleanupRequired := code == caTrustCleanupRequiredCode || trusted || cleanupObserved
+	// A generic mutation error does not prove absence. The platform trust layer
+	// uses the explicit cancel/timeout/install-failed codes only after it has
+	// reached a conclusive no-residue state; everything else requires cleanup.
+	if !cleanupRequired && code == "" {
+		cleanupRequired = true
+	}
+	if code == caTrustApprovalCanceledCode {
+		if cleanupRequired {
+			return http.StatusConflict, code,
+				"Administrator approval was canceled. Routing is off, but WebCook CA trust still requires cleanup.", true
+		}
+		return http.StatusConflict, code,
+			"Administrator approval was canceled. Routing remains off and no CA trust was installed.", false
+	}
+	if cleanupRequired {
+		return http.StatusConflict, caTrustCleanupRequiredCode,
+			"Routing is off, but the operating system could not finish removing WebCook CA trust. Administrator cleanup is required.", true
+	}
+	if code == caTrustHelperTimeoutCode {
+		return http.StatusGatewayTimeout, code,
+			"Windows did not complete CA trust setup in time. Routing remains off; retry the operation.", false
+	}
+	if action == "remove" {
+		return http.StatusInternalServerError, "ca_trust_remove_failed",
+			"The operating system could not remove WebCook CA trust. Routing remains off.", false
+	}
+	if code == "" {
+		code = caTrustInstallFailedCode
+	}
+	return http.StatusInternalServerError, code,
+		"Windows could not install WebCook CA trust. Routing remains off.", false
+}
+
+func writeDashboardMutationError(w http.ResponseWriter, status int, code, message string,
+	routing systemProxyHealth, trusted, cleanupRequired bool,
+) {
+	payload := dashboardMutationPayload(routing, trusted, cleanupRequired)
+	payload["error"] = message
+	payload["code"] = code
+	writeJSONResponse(w, status, payload)
+}
+
+func routingMustStayTrusted(routing systemProxyHealth) bool {
+	return !routingIsConclusiveWCFInactive(routing)
+}
+
+func routingIsInactive(routing systemProxyHealth) bool {
+	return routing.State == routingStateInactive && !routing.Ready && !routing.Partial
+}
+
+// routingIsConclusiveWCFInactive distinguishes WCF coverage from unrelated
+// deployment conflicts. A foreign PAC/proxy can block future WCF setup without
+// steering any traffic through WCF, so it is safe to remove WCF trust once all
+// Ready/Partial coverage is gone. Unknown/error states remain fail-closed.
+func routingIsConclusiveWCFInactive(routing systemProxyHealth) bool {
+	if routing.Ready || routing.Partial {
+		return false
+	}
+	switch routing.State {
+	case routingStateInactive, routingStateDeploymentBlocked, routingStateUnsupported:
+		return true
+	default:
+		return false
+	}
+}
+
+type dashboardTrustRemovalOutcome struct {
+	Trusted         bool
+	CleanupRequired bool
+	Status          int
+	Code            string
+	Message         string
+	Err             error
+}
+
+func (o dashboardTrustRemovalOutcome) failed() bool {
+	return o.Err != nil || o.Trusted || o.CleanupRequired
+}
+
+// removeDashboardCATrust preserves typed failures and the platform's durable
+// cleanup marker. isCATrusted is intentionally false while that marker exists,
+// so a boolean trust check alone must never be interpreted as successful
+// removal.
+func (d *Dashboard) removeDashboardCATrust(caCertPath string, hooks dashboardRoutingHooks) dashboardTrustRemovalOutcome {
+	err := hooks.removeTrust(caCertPath)
+	trusted := hooks.isTrusted(caCertPath)
+	cleanupObserved := hooks.cleanupTrust()
+	if err != nil {
+		cleanupObserved = cleanupObserved || d.routingStatusSnapshot().TrustCleanupRequired
+		status, code, message, cleanupRequired := trustOperationFailure(
+			err, "remove", trusted, cleanupObserved,
+		)
+		return dashboardTrustRemovalOutcome{
+			Trusted: trusted, CleanupRequired: cleanupRequired,
+			Status: status, Code: code, Message: message, Err: err,
+		}
+	}
+	if trusted || cleanupObserved {
+		err = fmt.Errorf("the exact WebCook CA or its cleanup marker remains after removal")
+		return dashboardTrustRemovalOutcome{
+			Trusted: trusted, CleanupRequired: true,
+			Status: http.StatusConflict, Code: caTrustCleanupRequiredCode,
+			Message: "Routing is off, but WebCook CA trust still requires administrator cleanup.", Err: err,
+		}
+	}
+	return dashboardTrustRemovalOutcome{}
+}
+
+func (d *Dashboard) recordAndWriteTrustRemovalFailure(w http.ResponseWriter, routing systemProxyHealth, outcome dashboardTrustRemovalOutcome) {
+	d.recordTrustResult(outcome.Code, outcome.Message, outcome.CleanupRequired)
+	writeDashboardMutationError(w, outcome.Status, outcome.Code, outcome.Message,
+		routing, outcome.Trusted, outcome.CleanupRequired)
+}
+
+// handleProxyEnv applies routing and CA trust as one fail-safe transaction.
 func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 	snap := d.cfg.Snapshot()
+	hooks := d.resolvedRoutingHooks()
 	if r.Method == http.MethodGet {
-		routing := inspectSystemProxy(snap.ProxyAddr, snap.DashboardAddr)
+		routing := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{
+		_ = json.NewEncoder(w).Encode(map[string]any{
 			"enabled": routing.Ready, "routing_state": routing.State,
 			"routing_code": routing.Code, "routing_detail": routing.Detail,
 			"routing_partial": routing.Partial,
@@ -513,100 +858,265 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 		Enable bool `json:"enable"`
 	}
 	if err := decodeDashboardJSON(r, &body); err != nil {
-		writeErr(w, 400, "bad json")
+		writeErr(w, http.StatusBadRequest, "bad json")
 		return
 	}
-	d.routingMu.Lock()
-	defer d.routingMu.Unlock()
-	// The request may have waited for another routing transaction. Use current
-	// enrollment and addresses rather than the stale snapshot taken for GET.
-	snap = d.cfg.Snapshot()
+	operation := "disabling_routing"
 	if body.Enable {
-		// An enrolled organization client fails closed when no authenticated
-		// policy has been accepted. Do not install trust or steer traffic into
-		// that state: the resulting 503s look like a TLS outage and leave the
-		// user without a recovery path. A last-known-good policy remains Ready
-		// while a later refresh is delayed, so it is safe to keep routing.
-		if policyStatus, required := routingPolicySyncRequired(body.Enable, snap, d.proxy); required {
-			writeJSONResponse(w, http.StatusConflict, map[string]any{
-				"error":             "Organization policy must finish synchronizing before routing can be enabled.",
-				"code":              "policy_sync_required",
-				"policy_sync_error": policyStatus.SyncError,
-			})
-			return
+		operation = "preparing_routing"
+	}
+	if !d.beginRoutingOperation(operation) {
+		routing := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+		writeDashboardMutationError(w, http.StatusConflict, "routing_operation_in_progress",
+			"Another routing or CA trust operation is still in progress.", routing,
+			hooks.isTrusted(localCACertPath()), d.routingStatusSnapshot().TrustCleanupRequired)
+		return
+	}
+	defer d.finishRoutingOperation()
+
+	// Re-read addresses and enrollment after acquiring the transaction lock.
+	snap = d.cfg.Snapshot()
+	caCertPath := localCACertPath()
+	if d.proxy.ca != nil {
+		caCertPath = d.proxy.ca.CertPath()
+	}
+
+	if body.Enable {
+		d.handleRoutingEnable(w, snap, caCertPath, hooks)
+		return
+	}
+	d.handleRoutingDisable(w, snap, caCertPath, hooks)
+}
+
+func (d *Dashboard) handleRoutingEnable(w http.ResponseWriter, snap ConfigSnapshot, caCertPath string, hooks dashboardRoutingHooks) {
+	if policyStatus, required := routingPolicySyncRequired(true, snap, d.proxy); required {
+		writeJSONResponse(w, http.StatusConflict, map[string]any{
+			"error": "Organization policy must finish synchronizing before routing can be enabled.",
+			"code":  "policy_sync_required", "policy_sync_error": policyStatus.SyncError,
+		})
+		return
+	}
+	if snap.Mode == "org" && !d.proxy.TLSEnabled() {
+		writeJSONResponse(w, http.StatusConflict, map[string]any{
+			"error": "TLS inspection could not start, so organization routing was left disabled to preserve direct access.",
+			"code":  "tls_inspection_unavailable", "tls_inspection_error": d.proxy.TLSInitializationError(),
+		})
+		return
+	}
+	if !hooks.supported() {
+		writeJSONResponse(w, http.StatusNotImplemented, map[string]any{
+			"error": "Automatic system proxy configuration is not supported on this platform; use the Setup Guide.",
+			"code":  "routing_unsupported",
+		})
+		return
+	}
+
+	routing := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+	trustedBefore := !d.proxy.TLSEnabled() || hooks.isTrusted(caCertPath)
+	if d.routingStatusSnapshot().TrustCleanupRequired || hooks.cleanupTrust() {
+		writeDashboardMutationError(w, http.StatusConflict, caTrustCleanupRequiredCode,
+			"Finish WebCook CA trust cleanup before enabling routing again.", routing,
+			trustedBefore && d.proxy.TLSEnabled(), true)
+		return
+	}
+	if routing.State == routingStateDeploymentBlocked || routing.State == routingStateUnsupported {
+		status := http.StatusConflict
+		if routing.State == routingStateUnsupported {
+			status = http.StatusNotImplemented
 		}
-		if snap.Mode == "org" && !d.proxy.TLSEnabled() {
-			writeJSONResponse(w, http.StatusConflict, map[string]any{
-				"error": "TLS inspection could not start, so organization routing was left disabled to preserve direct access.",
-				"code":  "tls_inspection_unavailable", "tls_inspection_error": d.proxy.TLSInitializationError(),
-			})
-			return
+		writeDashboardMutationError(w, status, routing.Code, routing.Detail, routing,
+			trustedBefore && d.proxy.TLSEnabled(), false)
+		return
+	}
+	if routing.State == routingStateError {
+		writeDashboardMutationError(w, http.StatusInternalServerError, routing.Code, routing.Detail,
+			routing, trustedBefore && d.proxy.TLSEnabled(), false)
+		return
+	}
+	if routing.Ready && trustedBefore {
+		d.recordTrustResult("", "", false)
+		payload := dashboardMutationPayload(routing, d.proxy.TLSEnabled(), false)
+		payload["ok"], payload["enabled"] = true, true
+		writeJSONResponse(w, http.StatusOK, payload)
+		return
+	}
+	if routing.Ready || routing.Partial {
+		clearErr := hooks.clearProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath)
+		routing = hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+		if clearErr != nil {
+			slog.Warn("routing_preflight_cleanup_reported_error", "err", clearErr, "state", routing.State)
 		}
-		if !systemProxySupported() {
-			writeErr(w, http.StatusNotImplemented, "automatic system proxy configuration is not supported on this platform; use the Setup Guide")
-			return
-		}
-		var caCertPath string
-		installedTrust := false
-		if d.proxy.TLSEnabled() {
-			caCertPath = d.proxy.ca.CertPath()
-			if !isCATrusted(caCertPath) {
-				if err := installCATrust(caCertPath); err != nil {
-					writeErr(w, 500, "failed to install CA trust: "+err.Error())
-					return
-				}
-				installedTrust = true
-			}
-		}
-		if err := setSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath); err != nil {
-			cleanupErr := clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath)
-			if installedTrust {
-				cleanupErr = errors.Join(cleanupErr, removeCATrust(caCertPath))
-			}
-			status := http.StatusInternalServerError
-			state := routingStateError
-			code := "routing_configuration_failed"
-			var setupErr *systemProxySetupError
-			if errors.As(err, &setupErr) {
-				state, code = setupErr.State, setupErr.Code
-				if setupErr.State == routingStateDeploymentBlocked || setupErr.State == routingStatePartial {
-					status = http.StatusConflict
-				}
-			}
-			detail := err.Error()
-			if cleanupErr != nil {
-				detail += "; WCF could not completely roll back partial routing: " + cleanupErr.Error()
-			}
-			writeJSONResponse(w, status, map[string]any{
-				"error": detail, "code": code, "routing_state": state,
-			})
-			return
-		}
-		routing := inspectSystemProxy(snap.ProxyAddr, snap.DashboardAddr)
-		if !routing.Ready {
-			cleanupErr := clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath)
-			if installedTrust {
-				cleanupErr = errors.Join(cleanupErr, removeCATrust(caCertPath))
-			}
-			postRollback := inspectSystemProxy(snap.ProxyAddr, snap.DashboardAddr)
-			detail := routing.Detail + " WCF rolled back the routing attempt."
-			if cleanupErr != nil {
-				detail = routing.Detail + " WCF could not completely roll back partial routing: " + cleanupErr.Error()
-			}
-			writeJSONResponse(w, http.StatusConflict, map[string]any{
-				"error": detail, "code": routing.Code, "routing_state": postRollback.State,
-				"routing_partial": postRollback.Partial,
-			})
-			return
-		}
-	} else {
-		if err := clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, localCACertPath()); err != nil {
-			writeErr(w, 500, "failed to clear proxy: "+err.Error())
+		if !routingIsConclusiveWCFInactive(routing) {
+			slog.Warn("routing_preflight_cleanup_failed", "err", clearErr, "state", routing.State)
+			writeDashboardMutationError(w, http.StatusConflict, "routing_cleanup_required",
+				"Existing WCF routing could not be fully cleared before setup. Use Disable, then retry.",
+				routing, hooks.isTrusted(caCertPath), false)
 			return
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true, "enabled": body.Enable})
+	if !routingIsInactive(routing) {
+		writeDashboardMutationError(w, http.StatusConflict, routing.Code, routing.Detail,
+			routing, hooks.isTrusted(caCertPath), false)
+		return
+	}
+
+	installedTrust := false
+	if d.proxy.TLSEnabled() && !trustedBefore {
+		d.routingStatusMu.Lock()
+		d.routingStatus.Operation = "awaiting_administrator"
+		d.routingStatusMu.Unlock()
+		if err := hooks.installTrust(caCertPath); err != nil {
+			trusted := hooks.isTrusted(caCertPath)
+			status, code, message, cleanupRequired := trustOperationFailure(
+				err, "install", trusted, hooks.cleanupTrust(),
+			)
+			slog.Warn("ca_trust_install_failed", "code", code, "err", err)
+			d.recordTrustResult(code, message, cleanupRequired)
+			writeDashboardMutationError(w, status, code, message, routing, trusted, cleanupRequired)
+			return
+		}
+		installedTrust = true
+	}
+
+	// The helper exit code is never authoritative. Verify the exact CA through
+	// the normal trust view immediately before publishing any PAC or proxy env.
+	trustedNow := !d.proxy.TLSEnabled() || hooks.isTrusted(caCertPath)
+	if !trustedNow {
+		var cleanupOutcome dashboardTrustRemovalOutcome
+		if installedTrust {
+			cleanupOutcome = d.removeDashboardCATrust(caCertPath, hooks)
+		}
+		cleanupRequired := cleanupOutcome.CleanupRequired
+		code := caTrustInstallFailedCode
+		message := "The operating system completed CA setup without trusting the exact WebCook certificate. Routing remains off."
+		if cleanupRequired {
+			code = caTrustCleanupRequiredCode
+			message = "Routing remains off, but incomplete WebCook CA trust requires administrator cleanup."
+		}
+		if cleanupOutcome.Err != nil {
+			slog.Warn("ca_trust_install_verification_cleanup_failed", "err", cleanupOutcome.Err,
+				"cleanup_required", cleanupRequired)
+		}
+		d.recordTrustResult(code, message, cleanupRequired)
+		status := http.StatusInternalServerError
+		if cleanupRequired {
+			status = http.StatusConflict
+		}
+		writeDashboardMutationError(w, status, code, message,
+			routing, cleanupOutcome.Trusted, cleanupRequired)
+		return
+	}
+
+	d.routingStatusMu.Lock()
+	d.routingStatus.Operation = "configuring_routing"
+	d.routingStatusMu.Unlock()
+	if err := hooks.setProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath); err != nil {
+		d.rollbackRoutingEnable(w, snap, caCertPath, hooks, installedTrust, err)
+		return
+	}
+	routing = hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+	trustedNow = !d.proxy.TLSEnabled() || hooks.isTrusted(caCertPath)
+	if !routing.Ready || !trustedNow {
+		d.rollbackRoutingEnable(w, snap, caCertPath, hooks, installedTrust,
+			fmt.Errorf("routing postcondition failed: %s", routing.Detail))
+		return
+	}
+
+	d.recordTrustResult("", "", false)
+	payload := dashboardMutationPayload(routing, d.proxy.TLSEnabled() && trustedNow, false)
+	payload["ok"], payload["enabled"] = true, true
+	writeJSONResponse(w, http.StatusOK, payload)
+}
+
+func (d *Dashboard) rollbackRoutingEnable(w http.ResponseWriter, snap ConfigSnapshot, caCertPath string,
+	hooks dashboardRoutingHooks, installedTrust bool, setupErr error,
+) {
+	clearErr := hooks.clearProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath)
+	routing := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+	routingInactive := routingIsConclusiveWCFInactive(routing)
+	var trustOutcome dashboardTrustRemovalOutcome
+	if installedTrust && routingInactive {
+		trustOutcome = d.removeDashboardCATrust(caCertPath, hooks)
+	}
+	trusted := hooks.isTrusted(caCertPath)
+	if installedTrust && routingInactive {
+		trusted = trustOutcome.Trusted
+	}
+	trustCleanupRequired := installedTrust && (trustOutcome.CleanupRequired ||
+		(!routingInactive && (trusted || hooks.cleanupTrust())))
+	if trustCleanupRequired {
+		code := caTrustCleanupRequiredCode
+		message := "Routing setup failed and is off, but WebCook CA trust still requires administrator cleanup."
+		if !routingInactive {
+			code = "routing_and_trust_cleanup_required"
+			message = "Routing setup failed; WCF-owned routing and device CA trust both require cleanup. Use Disable before retrying."
+		}
+		d.recordTrustResult(code, message, true)
+		writeDashboardMutationError(w, http.StatusConflict, code, message,
+			routing, trusted, true)
+		return
+	}
+	status := http.StatusInternalServerError
+	code := "routing_configuration_failed"
+	var typed *systemProxySetupError
+	if errors.As(setupErr, &typed) {
+		code = typed.Code
+		if typed.State == routingStateDeploymentBlocked || typed.State == routingStatePartial {
+			status = http.StatusConflict
+		}
+	}
+	if !routingInactive {
+		status = http.StatusConflict
+		code = "routing_cleanup_required"
+	}
+	slog.Warn("routing_enable_rolled_back", "setup_err", setupErr, "routing_cleanup_err", clearErr,
+		"trust_cleanup_err", trustOutcome.Err, "state", routing.State)
+	message := "Automatic routing could not be enabled. WCF rolled back the setup attempt."
+	if code == "routing_cleanup_required" {
+		message = "Automatic routing could not be enabled, and WCF-owned routing still requires cleanup. Use Disable before retrying."
+	}
+	d.recordTrustResult("", "", false)
+	writeDashboardMutationError(w, status, code, message, routing, trusted, false)
+}
+
+func (d *Dashboard) handleRoutingDisable(w http.ResponseWriter, snap ConfigSnapshot, caCertPath string, hooks dashboardRoutingHooks) {
+	routing, ok := d.disableDashboardRoutingAndTrust(w, snap, caCertPath, hooks)
+	if !ok {
+		return
+	}
+	payload := dashboardMutationPayload(routing, false, false)
+	payload["ok"], payload["enabled"] = true, false
+	writeJSONResponse(w, http.StatusOK, payload)
+}
+
+// disableDashboardRoutingAndTrust is the single identity-boundary cleanup
+// transaction used by explicit Disable, logout, mode changes, and enrollment.
+// Callers must hold routingMu through beginRoutingOperation.
+func (d *Dashboard) disableDashboardRoutingAndTrust(w http.ResponseWriter, snap ConfigSnapshot,
+	caCertPath string, hooks dashboardRoutingHooks,
+) (systemProxyHealth, bool) {
+	clearErr := hooks.clearProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath)
+	routing := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+	if !routingIsConclusiveWCFInactive(routing) {
+		slog.Warn("routing_disable_incomplete", "err", clearErr, "state", routing.State)
+		cleanupRequired := d.routingStatusSnapshot().TrustCleanupRequired || hooks.cleanupTrust()
+		writeDashboardMutationError(w, http.StatusConflict, "routing_cleanup_required",
+			"WCF-owned routing could not be fully disabled. CA trust was retained so active HTTPS routing cannot lose trust.",
+			routing, hooks.isTrusted(caCertPath), cleanupRequired)
+		return routing, false
+	}
+
+	d.routingStatusMu.Lock()
+	d.routingStatus.Operation = "removing_trust"
+	d.routingStatusMu.Unlock()
+	outcome := d.removeDashboardCATrust(caCertPath, hooks)
+	if outcome.failed() {
+		slog.Warn("ca_trust_remove_failed", "code", outcome.Code, "err", outcome.Err)
+		d.recordAndWriteTrustRemovalFailure(w, routing, outcome)
+		return routing, false
+	}
+	d.recordTrustResult("", "", false)
+	return routing, true
 }
 
 func routingPolicySyncRequired(enable bool, snap ConfigSnapshot, proxy *Proxy) (PolicyEnforcerStatus, bool) {
@@ -645,9 +1155,10 @@ func (d *Dashboard) handlePAC(w http.ResponseWriter, r *http.Request) {
 	))
 }
 
-// handleTLSInspect reports TLS inspection status. POST with {"action":"install"}
-// installs the CA into the user's trust store.
+// handleTLSInspect reports TLS inspection status. Trust removal is allowed only
+// after WCF routing is conclusively inactive.
 func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
+	hooks := d.resolvedRoutingHooks()
 	caCertPath := localCACertPath()
 	if d.proxy.ca != nil {
 		caCertPath = d.proxy.ca.CertPath()
@@ -656,7 +1167,7 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"enabled": d.proxy.TLSEnabled(),
-			"trusted": isCATrusted(caCertPath),
+			"trusted": hooks.isTrusted(caCertPath),
 		})
 		return
 	}
@@ -671,33 +1182,76 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad json")
 		return
 	}
-	d.routingMu.Lock()
-	defer d.routingMu.Unlock()
+	operation := "installing_trust"
+	if body.Action == "remove" {
+		operation = "removing_trust"
+	}
+	if !d.beginRoutingOperation(operation) {
+		snap := d.cfg.Snapshot()
+		routing := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+		writeDashboardMutationError(w, http.StatusConflict, "routing_operation_in_progress",
+			"Another routing or CA trust operation is still in progress.", routing,
+			hooks.isTrusted(caCertPath), d.routingStatusSnapshot().TrustCleanupRequired)
+		return
+	}
+	defer d.finishRoutingOperation()
+	snap := d.cfg.Snapshot()
+	routing := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
 	switch body.Action {
 	case "install":
-		if !systemProxySupported() {
-			writeErr(w, http.StatusNotImplemented, "automatic CA trust installation requires an interactive supported user session; use the Setup Guide")
+		if !hooks.supported() {
+			writeJSONResponse(w, http.StatusNotImplemented, map[string]any{
+				"error": "Automatic CA trust installation requires an interactive supported user session; use the Setup Guide.",
+				"code":  "routing_unsupported",
+			})
 			return
 		}
 		if !d.proxy.TLSEnabled() {
-			writeErr(w, 400, "TLS inspection CA not available")
+			writeJSONResponse(w, http.StatusBadRequest, map[string]any{
+				"error": "TLS inspection CA is not available.", "code": "tls_inspection_unavailable",
+			})
 			return
 		}
-		if err := installCATrust(d.proxy.ca.CertPath()); err != nil {
-			writeErr(w, 500, "failed to install CA: "+err.Error())
+		if err := hooks.installTrust(d.proxy.ca.CertPath()); err != nil {
+			trusted := hooks.isTrusted(caCertPath)
+			status, code, message, cleanupRequired := trustOperationFailure(
+				err, "install", trusted, hooks.cleanupTrust(),
+			)
+			d.recordTrustResult(code, message, cleanupRequired)
+			writeDashboardMutationError(w, status, code, message, routing, trusted, cleanupRequired)
 			return
 		}
+		if !hooks.isTrusted(caCertPath) {
+			message := "Windows completed CA setup without trusting the exact WebCook certificate."
+			d.recordTrustResult(caTrustInstallFailedCode, message, false)
+			writeDashboardMutationError(w, http.StatusInternalServerError, caTrustInstallFailedCode,
+				message, routing, false, false)
+			return
+		}
+		d.recordTrustResult("", "", false)
 	case "remove":
-		if err := removeCATrust(caCertPath); err != nil {
-			writeErr(w, 500, "failed to remove CA: "+err.Error())
+		if routingMustStayTrusted(routing) {
+			writeDashboardMutationError(w, http.StatusConflict, "routing_must_be_disabled",
+				"Disable WCF-owned routing completely before removing CA trust.", routing,
+				hooks.isTrusted(caCertPath), d.routingStatusSnapshot().TrustCleanupRequired)
 			return
 		}
+		outcome := d.removeDashboardCATrust(caCertPath, hooks)
+		if outcome.failed() {
+			slog.Warn("ca_trust_remove_failed", "code", outcome.Code, "err", outcome.Err)
+			d.recordAndWriteTrustRemovalFailure(w, routing, outcome)
+			return
+		}
+		d.recordTrustResult("", "", false)
 	default:
 		writeErr(w, 400, "action must be 'install' or 'remove'")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"ok": true, "trusted": isCATrusted(caCertPath)})
+	json.NewEncoder(w).Encode(map[string]any{
+		"ok": true, "trusted": hooks.isTrusted(caCertPath),
+		"tls_trust_state": dashboardTrustState(hooks.isTrusted(caCertPath), false),
+	})
 }
 
 // handleFirebaseConfig serves Firebase config for inline auth.

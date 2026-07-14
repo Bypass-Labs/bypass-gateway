@@ -48,11 +48,64 @@ func main() {
 	validateUninstallState := flag.Bool("validate-uninstall-state", false, "Validate uninstall ownership evidence without mutation, then exit")
 	prepareUninstall := flag.Bool("prepare-uninstall", false, "Create the rollback-safe MSI uninstall snapshot, then exit")
 	rollbackUninstall := flag.Bool("rollback-uninstall", false, "Restore an interrupted MSI uninstall snapshot, then exit")
-	commitUninstall := flag.Bool("commit-uninstall", false, "Remove a committed MSI uninstall snapshot, then exit")
+	commitUninstall := flag.Bool("commit-uninstall", false, "Durably commit per-user MSI uninstall cleanup, then exit")
+	finalizeUninstall := flag.Bool("finalize-uninstall", false, "Finalize committed MSI uninstall residue, then exit")
 	transactionalUninstall := flag.Bool("transactional-uninstall", false, "Use an already prepared MSI uninstall transaction")
+	msiMachineTrustRecover := flag.Bool("msi-machine-trust-recover", false, "MSI internal interrupted machine CA trust recovery mode")
+	msiMachineTrustBegin := flag.Bool("msi-machine-trust-begin", false, "MSI internal machine CA trust cleanup mode")
+	msiMachineTrustRollback := flag.Bool("msi-machine-trust-rollback", false, "MSI internal machine CA trust rollback mode")
+	msiMachineTrustCommit := flag.Bool("msi-machine-trust-commit", false, "MSI internal machine CA trust commit mode")
 	enrollOnly := flag.Bool("enroll-only", false, "Enroll this installation with --tenant-url and --app-id, persist the result, then exit")
+	windowsCATrustHelper := flag.String("windows-ca-trust-helper", "", "Internal Windows CA trust mutation mode")
+	windowsCATrustLauncher := flag.String("windows-ca-trust-launcher", "", "Internal Windows CA trust elevation launcher")
 	ver := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
+	machineTrustModes := 0
+	machineTrustAction := ""
+	for action, selected := range map[string]bool{
+		"recover": *msiMachineTrustRecover, "begin": *msiMachineTrustBegin,
+		"rollback": *msiMachineTrustRollback, "commit": *msiMachineTrustCommit,
+	} {
+		if selected {
+			machineTrustModes++
+			machineTrustAction = action
+		}
+	}
+	if machineTrustModes != 0 {
+		if machineTrustModes != 1 || *windowsCATrustHelper != "" || *windowsCATrustLauncher != "" {
+			fmt.Fprintln(os.Stderr, "conflicting internal Windows CA trust modes")
+			os.Exit(2)
+		}
+		if err := runMSIMachineTrustAction(machineTrustAction); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			if machineTrustAction == "commit" {
+				return
+			}
+			os.Exit(1)
+		}
+		return
+	}
+
+	// Internal trust modes run before logging or any configDir evaluation. An
+	// over-the-shoulder UAC administrator must never create or mutate WCF state
+	// in the administrator's profile before the installed owner is validated.
+	if *windowsCATrustHelper != "" || *windowsCATrustLauncher != "" {
+		if *windowsCATrustHelper != "" && *windowsCATrustLauncher != "" {
+			fmt.Fprintln(os.Stderr, "conflicting Windows CA trust modes")
+			os.Exit(2)
+		}
+		var err error
+		if *windowsCATrustHelper != "" {
+			err = runWindowsCATrustHelperMode(*windowsCATrustHelper)
+		} else {
+			err = runWindowsCATrustLauncherMode(*windowsCATrustLauncher)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(windowsCATrustProcessExitCode(err))
+		}
+		return
+	}
 
 	if *ver {
 		fmt.Println("wcf-client", version)
@@ -143,6 +196,19 @@ func main() {
 		slog.Info("uninstall_state_committed")
 		return
 	}
+	if *finalizeUninstall {
+		if err := finalizeClientUninstallState(configDir()); err != nil {
+			var residue *committedUninstallCleanupError
+			if errors.As(err, &residue) {
+				slog.Warn("uninstall_state_finalized_with_residue", "err", err)
+				return
+			}
+			slog.Error("uninstall_state_finalize_failed", "err", err)
+			os.Exit(1)
+		}
+		slog.Info("uninstall_state_finalized")
+		return
+	}
 
 	// --clear-proxy: revert any system proxy this client configured, then exit.
 	// The MSI uninstaller runs this (impersonated, as the logged-in user) before
@@ -151,6 +217,21 @@ func main() {
 	// RunAsService / proxy startup since it neither runs as a service nor binds.
 	if *clearProxy || *uninstallCleanup {
 		if *uninstallCleanup {
+			if *transactionalUninstall {
+				record, _, err := loadClientUninstallBackup(clientUninstallBackupDir(configDir()))
+				if err != nil {
+					slog.Error("uninstall_cleanup_transaction_invalid", "err", err)
+					os.Exit(1)
+				}
+				if record.Phase == uninstallPhaseCommitted {
+					slog.Info("uninstall_cleanup_already_committed")
+					return
+				}
+				if record.Phase == uninstallPhaseCommitStarted {
+					slog.Error("uninstall_cleanup_commit_incomplete")
+					os.Exit(1)
+				}
+			}
 			bypass, err := shouldBypassLegacyUpgradeCleanup(configDir(), *removeUpgradeState || *transactionalUninstall)
 			if err != nil {
 				slog.Error("legacy_upgrade_cleanup_backup_invalid", "err", err)
@@ -174,10 +255,14 @@ func main() {
 		dashboardAddr := cfg.GetDashboardAddr()
 		caCertPath := localCACertPath()
 		if *uninstallCleanup {
+			removeTLSArtifacts := removeLocalTLSArtifacts
+			if *transactionalUninstall {
+				removeTLSArtifacts = removeTransactionalTLSArtifacts
+			}
 			cleanupErr := cleanupClientInstallation(
 				proxyAddr,
 				func(addr string) error { return clearSystemProxy(addr, dashboardAddr, caCertPath) },
-				removeLocalTLSArtifacts,
+				removeTLSArtifacts,
 				removeClientCredentialConfig,
 			)
 			if *removeUpgradeState && !*transactionalUninstall {
@@ -410,6 +495,23 @@ func main() {
 	if caInitErr != nil {
 		slog.Warn("tls_inspection_disabled", "err", caInitErr)
 	}
+	caCertPath := localCACertPath()
+	trustCheck := func(string) bool { return false }
+	if ca != nil {
+		caCertPath = ca.CertPath()
+		trustCheck = isCATrusted
+	}
+	cleared, reconcileErr := reconcileStartupRoutingTrust(
+		runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, caCertPath,
+		inspectSystemProxy, clearSystemProxy, trustCheck,
+	)
+	if reconcileErr != nil {
+		caInitErr = errors.Join(caInitErr, fmt.Errorf("disable untrusted startup routing: %w", reconcileErr))
+		ca = nil
+		slog.Error("startup_routing_trust_reconciliation_failed", "err", reconcileErr)
+	} else if cleared {
+		slog.Warn("startup_routing_cleared_without_ca_trust")
+	}
 
 	// Start proxy and dashboard.
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -466,7 +568,9 @@ func main() {
 		// undo that so a failed start doesn't break the user's networking.
 		// clearSystemProxy only touches settings that point at THIS proxy, so
 		// it's safe to call unconditionally.
-		_ = clearSystemProxy(runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, localCACertPath())
+		if clearErr := clearSystemProxy(runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, localCACertPath()); clearErr != nil {
+			slog.Error("startup_routing_cleanup_failed", "err", clearErr)
+		}
 		msg := fmt.Sprintf("WCF Client failed to start:\n\n%s\n\nCheck if port %s or %s is already in use.\nLog file: %s",
 			err.Error(), runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, logFilePath())
 		slog.Error("startup_failed", "err", err)

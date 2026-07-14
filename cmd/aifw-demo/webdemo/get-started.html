@@ -250,7 +250,7 @@
           </div>
           <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
           <p class="release-assurance" data-release-validation>Checking native validation record...</p>
-          <p class="dl-disclosure" data-i18n="dl.win.permissions">Administrator approval is required for the per-machine MSI. The client runs in the signed-in user's session; Windows service mode is unavailable because routing, credentials, and CA trust are per-user. Automatic routing and TLS inspection change current-user proxy and trust settings only after confirmation.</p>
+          <p class="dl-disclosure" data-i18n="dl.win.permissions">Administrator approval is required for the per-machine MSI. The client runs in the signed-in user's session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the WebCook CA for all users on the device; routing remains scoped to the signed-in user.</p>
         </div>
         <div class="dl-card">
           <div class="dl-icon">
@@ -396,7 +396,7 @@ chmod +x wcf-client</pre></div>
         </div>
         <div class="setup-block">
           <h4><span class="step-num">2</span> <span data-i18n="setup.win.2.title">Run in the signed-in user's session</span></h4>
-          <p data-i18n="setup.win.2.desc">Open WCF Dashboard from the Start menu. Windows service mode is intentionally unavailable because routing, CA trust, and interactive credentials are per-user. Managed deployment must provide a per-user startup task.</p>
+          <p data-i18n="setup.win.2.desc">Open WCF Dashboard from the Start menu. Windows service mode is intentionally unavailable because routing and interactive credentials belong to the signed-in user. Enabling TLS inspection requests administrator approval for device-wide WebCook CA trust. Managed deployment must provide a per-user startup task.</p>
         </div>
         <div class="setup-block">
           <h4><span class="step-num">3</span> <span data-i18n="setup.win.3.title">Run manually (alternative)</span></h4>
@@ -550,7 +550,7 @@ var i18n = {
     'dl.eyebrow': 'Downloads', 'dl.h': 'Choose your platform', 'dl.lede': 'Install the endpoint client or browser sensor for your platform.',
     'dl.win.title': 'Windows', 'dl.win.desc': 'Per-machine evaluation MSI. Installs the client and Start menu shortcut; it does not install a Windows service.',
     'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Target: Windows 10/11 &middot; x64 &middot; MSI installer',
-    'dl.win.permissions': 'Administrator approval is required for the per-machine MSI. The client runs in the signed-in user\'s session; Windows service mode is unavailable because routing, credentials, and CA trust are per-user. Automatic routing and TLS inspection change current-user proxy and trust settings only after confirmation.',
+    'dl.win.permissions': 'Administrator approval is required for the per-machine MSI. The client runs in the signed-in user\'s session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the WebCook CA for all users on the device; routing remains scoped to the signed-in user.',
     'dl.mac.title': 'macOS', 'dl.mac.desc': 'Universal evaluation binary (Intel + Apple Silicon). It can be registered as a per-user LaunchAgent.',
     'dl.mac.btn': 'Download for macOS', 'dl.mac.reqs': 'Target: macOS 12+ &middot; Universal (x64 / ARM64)',
     'dl.mac.permissions': 'No administrator permission is required for a direct per-user run or LaunchAgent. Published evaluation builds may be unsigned and unnotarized; Gatekeeper can block them. After download, run <code>chmod +x wcf-client-macos</code>. Do not deploy organization-wide until signing and native validation are recorded.',
@@ -583,7 +583,7 @@ var i18n = {
     'setup.mac.3.title': 'Run manually (alternative)', 'setup.mac.3.desc': 'Or run the client directly in your terminal:',
     'setup.mac.4.title': 'Open the dashboard', 'setup.mac.4.desc': 'Navigate to http://localhost:8401 in your browser to complete setup and monitor traffic.',
     'setup.win.1.title': 'Run the MSI installer', 'setup.win.1.desc': 'Verify the published SHA-256 above, then run the per-machine MSI with administrator approval. It installs wcf-client.exe and a Start menu shortcut.',
-    'setup.win.2.title': 'Run in the signed-in user\'s session', 'setup.win.2.desc': 'Open WCF Dashboard from the Start menu. Windows service mode is intentionally unavailable because routing, CA trust, and interactive credentials are per-user. Managed deployment must provide a per-user startup task.',
+    'setup.win.2.title': 'Run in the signed-in user\'s session', 'setup.win.2.desc': 'Open WCF Dashboard from the Start menu. Windows service mode is intentionally unavailable because routing and interactive credentials belong to the signed-in user. Enabling TLS inspection requests administrator approval for device-wide WebCook CA trust. Managed deployment must provide a per-user startup task.',
     'setup.win.3.title': 'Run manually (alternative)', 'setup.win.3.desc': 'Or run the client directly in PowerShell:',
     'setup.win.4.title': 'Open the dashboard', 'setup.win.4.desc': 'Navigate to http://localhost:8401 in your browser to complete setup and monitor traffic.',
     'setup.proxy.a.title': 'Mode A — SDK routing (recommended for developers, no certificate needed)',
@@ -718,7 +718,7 @@ var releaseMessages = {
       passed: 'Native validation: recorded as passed by release CI.',
       install_smoke_passed: 'Native validation: signed MSI install/uninstall, installed-file signature, and version smoke passed. Enrollment, PAC routing, and policy behavior were not covered.',
       enrollment_smoke_passed: 'Native validation: signed MSI install/uninstall, installed-file signature and version, plus controlled-gateway enrollment passed for fresh, repeat, retry, expired invitation, unknown App ID, and tenant mismatch paths. PAC routing and live policy behavior were not covered.',
-      upgrade_smoke_passed: 'Native validation: the signed MSI passed fresh install/uninstall, installed-file signature and version checks, controlled-gateway enrollment, signed policy sync, and a v1.0.9 in-place upgrade that preserved enrollment, policy cache, and local CA state. Windows system routing, current-user CA trust, inspected HTTPS, and a Claude policy block were exercised and cleaned up.',
+      upgrade_smoke_passed: 'Native validation: the signed MSI passed fresh install/uninstall, installed-file signature and version checks, controlled-gateway enrollment, signed policy sync, and a v1.0.9 in-place upgrade that preserved enrollment, policy cache, and local CA state. Windows user routing, device CA trust, inspected HTTPS, and a Claude policy block were exercised and cleaned up.',
       not_run: 'Native validation: not run for this release.',
       not_applicable: 'Native validation: not applicable to this artifact.',
       not_recorded: 'Native validation: no result is published for this release.'

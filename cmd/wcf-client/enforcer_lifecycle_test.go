@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -90,7 +91,8 @@ func TestDashboardLogoutClearsOrganizationStateAndEnforcer(t *testing.T) {
 	proxy := NewProxy(cfg, nil)
 	oldEnforcer := NewPolicyEnforcer(cfg)
 	proxy.SetEnforcer(oldEnforcer)
-	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	routingHarness := &dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy, routingHooks: routingHarness.hooks()}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/logout", nil)
 	rec := httptest.NewRecorder()
@@ -107,6 +109,9 @@ func TestDashboardLogoutClearsOrganizationStateAndEnforcer(t *testing.T) {
 	if snap.Mode != "" || snap.TenantURL != "" || snap.TenantID != "" || snap.AppID != "" || snap.AuthToken != "" || snap.RefreshToken != "" || snap.Email != "" {
 		t.Fatalf("logout retained organization session state: %+v", snap)
 	}
+	if !reflect.DeepEqual(routingHarness.calls, []string{"clear-proxy", "remove-trust"}) {
+		t.Fatalf("logout crossed identity boundary before cleanup: %v", routingHarness.calls)
+	}
 }
 
 func TestDashboardLogoutSaveFailureRestoresStateAndEnforcer(t *testing.T) {
@@ -120,7 +125,8 @@ func TestDashboardLogoutSaveFailureRestoresStateAndEnforcer(t *testing.T) {
 	proxy := NewProxy(cfg, nil)
 	oldEnforcer := NewPolicyEnforcer(cfg)
 	proxy.SetEnforcer(oldEnforcer)
-	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	routingHarness := &dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy, routingHooks: routingHarness.hooks()}
 
 	rec := httptest.NewRecorder()
 	dashboard.handleLogout(rec, httptest.NewRequest(http.MethodPost, "/api/logout", nil))
@@ -149,7 +155,8 @@ func TestDashboardModeSwitchClearsPriorOrganizationIdentity(t *testing.T) {
 	proxy := NewProxy(cfg, nil)
 	oldEnforcer := NewPolicyEnforcer(cfg)
 	proxy.SetEnforcer(oldEnforcer)
-	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	routingHarness := &dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy, routingHooks: routingHarness.hooks()}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/mode", strings.NewReader(`{"mode":"selfserve"}`))
 	rec := httptest.NewRecorder()
@@ -162,6 +169,9 @@ func TestDashboardModeSwitchClearsPriorOrganizationIdentity(t *testing.T) {
 	snap := cfg.Snapshot()
 	if snap.Mode != "selfserve" || snap.TenantURL != "" || snap.AppID != "" || snap.AuthToken != "" || snap.RefreshToken != "" || snap.Email != "" {
 		t.Fatalf("mode switch retained organization identity: %+v", snap)
+	}
+	if !reflect.DeepEqual(routingHarness.calls, []string{"clear-proxy", "remove-trust"}) {
+		t.Fatalf("mode switch crossed identity boundary before cleanup: %v", routingHarness.calls)
 	}
 }
 
@@ -229,7 +239,23 @@ func TestDashboardReenrollmentReplacesPriorTenantEnforcer(t *testing.T) {
 	oldEnforcer.synced = true
 	oldEnforcer.mu.Unlock()
 	proxy.SetEnforcer(oldEnforcer)
-	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	routingHarness := &dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}
+	routingHooks := routingHarness.hooks()
+	clearRouting := routingHooks.clearProxy
+	routingHooks.clearProxy = func(proxyAddr, dashboardAddr, caCertPath string) error {
+		if snap := cfg.Snapshot(); snap.TenantID != "old-tenant" || snap.AuthToken != "old-token" {
+			t.Fatalf("new tenant was published before routing cleanup: %+v", snap)
+		}
+		return clearRouting(proxyAddr, dashboardAddr, caCertPath)
+	}
+	removeTrust := routingHooks.removeTrust
+	routingHooks.removeTrust = func(caCertPath string) error {
+		if snap := cfg.Snapshot(); snap.TenantID != "old-tenant" || snap.AuthToken != "old-token" {
+			t.Fatalf("new tenant was published before trust cleanup: %+v", snap)
+		}
+		return removeTrust(caCertPath)
+	}
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy, routingHooks: routingHooks}
 
 	body := fmt.Sprintf(`{"tenant_url":%q,"app_id":"new-app"}`, gateway.URL)
 	req := httptest.NewRequest(http.MethodPost, "/api/enroll", strings.NewReader(body))
@@ -250,6 +276,9 @@ func TestDashboardReenrollmentReplacesPriorTenantEnforcer(t *testing.T) {
 	}
 	if policies := proxy.Enforcer().Policies(); len(policies) != 0 {
 		t.Fatalf("new tenant inherited old policies: %+v", policies)
+	}
+	if !reflect.DeepEqual(routingHarness.calls, []string{"clear-proxy", "remove-trust"}) {
+		t.Fatalf("re-enrollment crossed tenants before routing cleanup: %v", routingHarness.calls)
 	}
 }
 
@@ -834,7 +863,7 @@ func TestDashboardSerializesRoutingAndTrustMutations(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(source)
-	if !strings.Contains(text, "routingMu  sync.Mutex") {
+	if !strings.Contains(text, "routingMu") || !strings.Contains(text, "sync.Mutex") {
 		t.Fatal("dashboard has no shared routing/trust mutation lock")
 	}
 	for _, handler := range []string{"handleProxyEnv", "handleTLSInspect"} {
@@ -847,8 +876,8 @@ func TestDashboardSerializesRoutingAndTrustMutations(t *testing.T) {
 		if next >= 0 {
 			section = text[start : start+1+next]
 		}
-		if !strings.Contains(section, "d.routingMu.Lock()") ||
-			!strings.Contains(section, "defer d.routingMu.Unlock()") {
+		if !strings.Contains(section, "d.beginRoutingOperation(") ||
+			!strings.Contains(section, "defer d.finishRoutingOperation()") {
 			t.Fatalf("%s does not serialize routing/trust mutation", handler)
 		}
 	}
@@ -861,9 +890,8 @@ func TestDashboardPolicySyncDiagnosticsAreSafeAndKeepDisableAvailable(t *testing
 		"typeof s.policy_sync_error === 'string'",
 		"routingStatus.textContent = policySyncRequiredMessage(s)",
 		"document.getElementById('tlsDesc').textContent = policySyncRequiredMessage(s)",
-		"if (!disabling && organizationPolicySyncPending(currentState))",
-		"data.code === 'policy_sync_required'",
-		"proxyResult.code === 'policy_sync_required'",
+		"if (!disabling && !cleaning && organizationPolicySyncPending(currentState))",
+		"var syncBlocked = e.code === 'policy_sync_required'",
 		"var routingActive = !!s.system_proxy_set || !!s.routing_partial",
 		"Routing partially active",
 		"Use Disable below to remove WCF-owned routing",
@@ -880,7 +908,7 @@ func TestDashboardPolicySyncDiagnosticsAreSafeAndKeepDisableAvailable(t *testing
 		t.Fatal("dashboard TLS status section is missing")
 	}
 	tlsSection := html[tlsStart:]
-	active := strings.Index(tlsSection, "if (routingActive) {")
+	active := strings.Index(tlsSection, "if (routingMayBeActive) {")
 	pending := strings.Index(tlsSection, "} else if (policySyncPending) {")
 	if active < 0 || pending < 0 || active > pending {
 		t.Fatal("active routing recovery is not evaluated before the policy synchronization wait state")

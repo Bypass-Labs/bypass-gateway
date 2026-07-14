@@ -49,6 +49,23 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 		// inspection — surface it instead of silently degrading.
 		slog.Error("service_ca_load_failed", "err", caInitErr)
 	}
+	caCertPath := localCACertPath()
+	trustCheck := func(string) bool { return false }
+	if ca != nil {
+		caCertPath = ca.CertPath()
+		trustCheck = isCATrusted
+	}
+	cleared, reconcileErr := reconcileStartupRoutingTrust(
+		snap.ProxyAddr, snap.DashboardAddr, caCertPath,
+		inspectSystemProxy, clearSystemProxy, trustCheck,
+	)
+	if reconcileErr != nil {
+		caInitErr = errors.Join(caInitErr, fmt.Errorf("disable untrusted startup routing: %w", reconcileErr))
+		ca = nil
+		slog.Error("service_startup_routing_trust_reconciliation_failed", "err", reconcileErr)
+	} else if cleared {
+		slog.Warn("service_startup_routing_cleared_without_ca_trust")
+	}
 
 	proxy := NewProxy(cfg, ca)
 	proxy.SetTLSInitializationError(caInitErr)
@@ -91,7 +108,9 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 				proxy.ClearEnforcer()
 				cancel()
 				// Clear every WCF-owned routing layer, including partial coverage.
-				_ = clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, localCACertPath())
+				if clearErr := clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, localCACertPath()); clearErr != nil {
+					slog.Error("service_stop_routing_cleanup_failed", "err", clearErr)
+				}
 				return false, 0
 			}
 		case err := <-errCh:
@@ -99,7 +118,9 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 				slog.Error("service_component_failed", "err", err)
 				// Restore networking before exiting. Proxy settings can outlive
 				// the process after the user explicitly enables them.
-				_ = clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, localCACertPath())
+				if clearErr := clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, localCACertPath()); clearErr != nil {
+					slog.Error("service_failure_routing_cleanup_failed", "err", clearErr)
+				}
 				return true, 1
 			}
 		}

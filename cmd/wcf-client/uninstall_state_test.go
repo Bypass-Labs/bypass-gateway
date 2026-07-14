@@ -51,8 +51,11 @@ func TestCommittedUninstallLeftoverIsNeverRestored(t *testing.T) {
 	if err := os.Remove(filepath.Join(stateDir, "client-config.json")); err != nil {
 		t.Fatal(err)
 	}
+	if err := commitClientUninstallState(stateDir); err != nil {
+		t.Fatal(err)
+	}
 	injected := errors.New("injected commit deletion failure")
-	err := commitClientUninstallStateWithRemove(stateDir, func(string) error { return injected })
+	err := finalizeClientUninstallStateWithRemove(stateDir, func(string) error { return injected })
 	if !errors.Is(err, injected) {
 		t.Fatalf("commit error = %v, want injected failure", err)
 	}
@@ -66,6 +69,73 @@ func TestCommittedUninstallLeftoverIsNeverRestored(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(stateDir, "client-config.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("startup resurrected committed credentials: %v", err)
+	}
+}
+
+func TestCommitStartedUninstallResumesWithoutRollback(t *testing.T) {
+	stateDir := uninstallTestStateDir(t)
+	writeUpgradeTestFile(t, stateDir, "client-config.json", upgradeTestConfig("commit-resume"))
+	if err := prepareClientUninstallState(stateDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := markClientUninstallCleaned(stateDir); err != nil {
+		t.Fatal(err)
+	}
+	backupDir := clientUninstallBackupDir(stateDir)
+	if err := updateClientUninstallPhase(backupDir, uninstallPhaseCommitted); err == nil {
+		t.Fatal("cleaned transaction skipped the durable commit-started phase")
+	}
+	if err := updateClientUninstallPhase(backupDir, uninstallPhaseCommitStarted); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(stateDir, "client-config.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := rollbackClientUninstallState(stateDir); err == nil {
+		t.Fatal("commit-started uninstall was allowed to resurrect removed state")
+	}
+
+	if err := commitClientUninstallState(stateDir); err != nil {
+		t.Fatalf("resume commit-started uninstall: %v", err)
+	}
+	record, _, err := loadClientUninstallBackup(backupDir)
+	if err != nil || record.Phase != uninstallPhaseCommitted {
+		t.Fatalf("resumed uninstall witness = (%+v, %v)", record, err)
+	}
+	if err := finalizeClientUninstallState(stateDir); err != nil {
+		t.Fatalf("finalize resumed uninstall: %v", err)
+	}
+	if err := finalizeClientUninstallState(stateDir); err != nil {
+		t.Fatalf("repeat uninstall finalizer: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(stateDir, "client-config.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("commit retry resurrected removed client state: %v", err)
+	}
+}
+
+func TestLaterUninstallResolvesAbruptCommitInterruption(t *testing.T) {
+	stateDir := uninstallTestStateDir(t)
+	writeUpgradeTestFile(t, stateDir, "client-config.json", upgradeTestConfig("abrupt-commit"))
+	if err := prepareClientUninstallState(stateDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := markClientUninstallCleaned(stateDir); err != nil {
+		t.Fatal(err)
+	}
+	backupDir := clientUninstallBackupDir(stateDir)
+	if err := updateClientUninstallPhase(backupDir, uninstallPhaseCommitStarted); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(stateDir, "client-config.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := prepareClientUninstallState(stateDir); err != nil {
+		t.Fatalf("later uninstall did not resolve commit-started residue: %v", err)
+	}
+	record, _, err := loadClientUninstallBackup(backupDir)
+	if err != nil || record.Phase != uninstallPhasePrepared {
+		t.Fatalf("later uninstall transaction = (%+v, %v), want fresh prepared state", record, err)
 	}
 }
 
@@ -96,17 +166,51 @@ func TestUninstallTransactionTamperingFailsClosed(t *testing.T) {
 	}
 }
 
+func TestUninstallTransactionRejectsLegacyTrustSchema(t *testing.T) {
+	stateDir := uninstallTestStateDir(t)
+	writeUpgradeTestFile(t, stateDir, "client-config.json", upgradeTestConfig("legacy-schema"))
+	if err := prepareClientUninstallState(stateDir); err != nil {
+		t.Fatal(err)
+	}
+	recordPath := filepath.Join(clientUninstallBackupDir(stateDir), uninstallTransactionFile)
+	data, err := os.ReadFile(recordPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := strings.Replace(string(data), `"schema_version": 2`, `"schema_version": 1`, 1)
+	if legacy == string(data) {
+		t.Fatal("prepared uninstall transaction did not use schema 2")
+	}
+	if err := os.WriteFile(recordPath, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := loadClientUninstallBackup(clientUninstallBackupDir(stateDir)); err == nil ||
+		!strings.Contains(err.Error(), "unsupported uninstall transaction schema 1") {
+		t.Fatalf("legacy uninstall transaction error = %v", err)
+	}
+}
+
 func TestTrustedUninstallRequiresRestorableCertificatePair(t *testing.T) {
+	placeholderIdentity := uninstallCATrustIdentity{
+		SHA1: strings.Repeat("A", 40), SHA256: strings.Repeat("B", 64),
+	}
+	trusted := ownedCATrustSnapshot{MachineRoot: []uninstallCATrustIdentity{placeholderIdentity}}
 	for name, payloads := range map[string][]upgradeStatePayload{
 		"none":             nil,
 		"certificate only": {{spec: upgradeStateFileSpec{path: "ca/wfca.crt"}, data: []byte("cert")}},
 		"key only":         {{spec: upgradeStateFileSpec{path: "ca/wfca.key"}, data: []byte("key")}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := validateRestorableTLSState(true, payloads); err == nil {
+			if err := validateRestorableTLSState(trusted, payloads); err == nil {
 				t.Fatal("trusted CA without complete rollback material was accepted")
 			}
 		})
+	}
+	legacyWithoutPair := ownedCATrustSnapshot{
+		LegacyCurrentUserRoot: []uninstallCATrustIdentity{placeholderIdentity},
+	}
+	if err := validateRestorableTLSState(legacyWithoutPair, nil); err != nil {
+		t.Fatalf("untouched legacy CurrentUser trust required machine rollback material: %v", err)
 	}
 	ca, err := LoadOrCreateCA(t.TempDir())
 	if err != nil {
@@ -124,8 +228,29 @@ func TestTrustedUninstallRequiresRestorableCertificatePair(t *testing.T) {
 		{spec: upgradeStateFileSpec{path: "ca/wfca.crt"}, data: certData},
 		{spec: upgradeStateFileSpec{path: "ca/wfca.key"}, data: keyData},
 	}
-	if err := validateRestorableTLSState(true, complete); err != nil {
+	identity, err := loadCACertificateIdentity(ca.CertPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	trusted = ownedCATrustSnapshot{
+		MachineRoot: []uninstallCATrustIdentity{serializeUninstallCATrustIdentity(identity)},
+	}
+	if err := validateRestorableTLSState(trusted, complete); err != nil {
 		t.Fatalf("complete CA rollback material rejected: %v", err)
+	}
+	legacyOnly := ownedCATrustSnapshot{
+		LegacyCurrentUserRoot: []uninstallCATrustIdentity{serializeUninstallCATrustIdentity(identity)},
+	}
+	if err := validateRestorableTLSState(legacyOnly, complete); err != nil {
+		t.Fatalf("restorable legacy-only trust rejected: %v", err)
+	}
+	otherIdentity := identity
+	otherIdentity.SHA256 = strings.Repeat("C", 64)
+	widened := ownedCATrustSnapshot{
+		MachineRoot: []uninstallCATrustIdentity{serializeUninstallCATrustIdentity(otherIdentity)},
+	}
+	if err := validateRestorableTLSState(widened, complete); err == nil {
+		t.Fatal("machine trust outside the rollback certificate identity was accepted")
 	}
 }
 
