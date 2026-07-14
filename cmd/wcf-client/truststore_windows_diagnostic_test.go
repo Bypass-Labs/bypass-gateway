@@ -38,7 +38,7 @@ func TestWindowsRootProviderDiagnostic(t *testing.T) {
 	if os.Getenv("WCF_TRUST_DIAGNOSTIC") != "1" {
 		t.Skip("diagnostic runner only")
 	}
-	for _, variant := range []string{"cryptui", "registry"} {
+	for _, variant := range []string{"localmachine"} {
 		t.Run(variant, func(t *testing.T) {
 			stateDir := t.TempDir()
 			ca, err := LoadOrCreateCA(stateDir)
@@ -50,7 +50,7 @@ func TestWindowsRootProviderDiagnostic(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() {
-				if err := diagnosticDeleteRegistryIdentity(identity); err != nil {
+				if err := diagnosticDeleteIdentity(variant, identity); err != nil {
 					t.Errorf("cleanup %s: %v", variant, err)
 				}
 			})
@@ -75,7 +75,7 @@ func TestWindowsRootProviderDiagnostic(t *testing.T) {
 			if err := diagnosticVerifySystemChain(ca); err != nil {
 				t.Fatalf("%s is not accepted by Windows system chain verification: %v", variant, err)
 			}
-			if err := diagnosticDeleteRegistryIdentity(identity); err != nil {
+			if err := diagnosticDeleteIdentity(variant, identity); err != nil {
 				t.Fatalf("delete %s: %v", variant, err)
 			}
 			trusted, err = isCAIdentityTrusted(identity)
@@ -101,6 +101,17 @@ func TestWindowsRootProviderDiagnosticChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	switch variant {
+	case "localmachine":
+		var store windows.Handle
+		store, err = diagnosticOpenLocalMachineRootStore()
+		if err == nil {
+			var stored *windows.CertContext
+			stored, err = addCertificateToStore(store, certificate.Raw)
+			if stored != nil {
+				_ = windows.CertFreeCertificateContext(stored)
+			}
+			_ = windows.CertCloseStore(store, 0)
+		}
 	case "cryptui":
 		err = diagnosticCryptUIImport(certificate)
 	case "registry":
@@ -173,6 +184,42 @@ func diagnosticOpenRegistryRootStore() (windows.Handle, error) {
 
 func diagnosticDeleteRegistryIdentity(identity caCertificateIdentity) error {
 	store, err := diagnosticOpenRegistryRootStore()
+	if err != nil {
+		return err
+	}
+	defer windows.CertCloseStore(store, 0)
+	for {
+		context, found, err := findCertificateByIdentity(store, identity)
+		if err != nil || !found {
+			return err
+		}
+		if err := windows.CertDeleteCertificateFromStore(context); err != nil {
+			return err
+		}
+	}
+}
+
+func diagnosticOpenLocalMachineRootStore() (windows.Handle, error) {
+	name, err := windows.UTF16PtrFromString("Root")
+	if err != nil {
+		return 0, err
+	}
+	store, err := windows.CertOpenStore(
+		uintptr(windows.CERT_STORE_PROV_SYSTEM_W),
+		0,
+		0,
+		windows.CERT_SYSTEM_STORE_LOCAL_MACHINE|windows.CERT_STORE_OPEN_EXISTING_FLAG,
+		uintptr(unsafe.Pointer(name)),
+	)
+	runtime.KeepAlive(name)
+	return store, err
+}
+
+func diagnosticDeleteIdentity(variant string, identity caCertificateIdentity) error {
+	if variant != "localmachine" {
+		return diagnosticDeleteRegistryIdentity(identity)
+	}
+	store, err := diagnosticOpenLocalMachineRootStore()
 	if err != nil {
 		return err
 	}
