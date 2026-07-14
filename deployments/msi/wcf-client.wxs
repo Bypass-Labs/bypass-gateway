@@ -51,9 +51,11 @@
 
     <!-- Upgrade: install the new executable before removing the old product so
          the compatibility actions below can preserve state created by releases
-         whose uninstall cleanup also ran during MajorUpgrade. -->
+         whose uninstall cleanup also ran during MajorUpgrade. Prepare the state
+         bridge after InstallExecute but before InstallExecuteAgain so old-product
+         removal can immediately follow the second execute action (ICE63-safe). -->
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
-                  Schedule="afterInstallExecute" />
+                  Schedule="afterInstallExecuteAgain" />
 
     <!-- Close running wcf-client.exe before install/upgrade/uninstall.
          The app is windowless (no top-level HWND), so CloseMessage alone
@@ -100,12 +102,14 @@
         </Directory>
       </Directory>
 
-      <!-- Start Menu shortcuts -->
+      <!-- The client belongs to the signed-in user's interactive session, so
+           keep its Start Menu convenience component wholly per-user. Security,
+           executable, and ownership state remain in separate HKLM components. -->
       <Directory Id="ProgramMenuFolder">
         <Directory Id="WCFMenuFolder" Name="WCF Client">
-          <!-- New component identity is required because v1.0.9 used an HKCU
-               key path. Reusing that GUID with an HKLM key path violates MSI
-               component rules and breaks afterInstallExecute upgrades. -->
+          <!-- v1.0.9 used a different shortcut and HKCU key path. Keep the new
+               component identity and marker so the late major-upgrade schedule
+               can install this shortcut before removing the legacy component. -->
           <Component Id="StartMenuShortcuts" Guid="5E95740D-4E1D-4ED0-B1B9-AB10D14718F1" Win64="yes">
             <Shortcut Id="DashboardShortcut"
                       Name="WebCook Firewall Dashboard"
@@ -113,7 +117,7 @@
                       Target="[INSTALLDIR]wcf-client.exe"
                       WorkingDirectory="INSTALLDIR" />
             <RemoveFolder Id="RemoveWCFMenuFolder" On="uninstall" />
-            <RegistryValue Root="HKLM" Key="Software\WCF" Name="start_menu_installed"
+            <RegistryValue Root="HKCU" Key="Software\WCF" Name="start_menu_installed"
                            Type="integer" Value="1" KeyPath="yes" />
           </Component>
         </Directory>
@@ -214,7 +218,7 @@
       <Custom Action="ValidateLegacyUpgradeOwner" Before="ValidateCleanupUserContext">WIX_UPGRADE_DETECTED AND (NOT WCFOWNERSID)</Custom>
       <Custom Action="ValidateCleanupUserContext" Before="WixCloseApplications">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
 
-      <Custom Action="PrepareClientUpgrade" Before="RemoveExistingProducts">WIX_UPGRADE_DETECTED</Custom>
+      <Custom Action="PrepareClientUpgrade" Before="InstallExecuteAgain">WIX_UPGRADE_DETECTED</Custom>
       <Custom Action="RestoreClientUpgrade" After="RemoveExistingProducts">WIX_UPGRADE_DETECTED</Custom>
       <Custom Action="PrepareClientUninstall" Before="RemoveRegistryValues">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
       <Custom Action="RollbackClientUninstall" After="PrepareClientUninstall">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
