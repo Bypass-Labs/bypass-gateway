@@ -10,10 +10,13 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/aifw/aifw/internal/tenant"
+	buildversion "github.com/aifw/aifw/internal/version"
 	"github.com/google/uuid"
 )
 
@@ -116,9 +119,9 @@ func (s *demoServer) handleOrgProvision(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 400, map[string]string{"error": "tenant_slug is required"})
 		return
 	}
-	// Defense in depth: sanitizeSlug can never emit a leading underscore, but
-	// never let a provisioned org collide with the reserved unassigned tenant.
-	if slug == unassignedTenant {
+	// Personal workspace IDs are server-generated and must never be claimable as
+	// organization tenants through self-service provisioning.
+	if slug == unassignedTenant || strings.HasPrefix(slug, "personal-") {
 		writeJSON(w, 400, map[string]string{"error": "tenant_slug is reserved"})
 		return
 	}
@@ -347,39 +350,75 @@ func enrollmentCorrelationID(r *http.Request) string {
 	return uuid.NewString()
 }
 
-func writeClientEnrollError(w http.ResponseWriter, status int, code, message, correlationID string) {
+func writeClientEnrollError(w http.ResponseWriter, status int, code, message, correlationID string, schemaVersion ...int) {
 	w.Header().Set("X-Correlation-ID", correlationID)
-	writeJSON(w, status, map[string]any{
+	payload := map[string]any{
 		"ok":             false,
 		"code":           code,
 		"message":        message,
 		"error":          message, // Retained for clients that predate structured enrollment errors.
 		"correlation_id": correlationID,
-	})
+	}
+	if len(schemaVersion) > 0 && schemaVersion[0] > 0 {
+		payload["schema_version"] = clientEnrollmentSchemaVersion
+		payload["gateway_version"] = buildversion.Version
+		payload["supported_schema_versions"] = []int{clientEnrollmentSchemaVersion}
+	}
+	writeJSON(w, status, payload)
 }
 
-func (s *demoServer) rejectClientEnrollment(w http.ResponseWriter, status int, code, message, correlationID string) {
+func (s *demoServer) rejectClientEnrollment(w http.ResponseWriter, status int, code, message, correlationID string, schemaVersion ...int) {
+	if s != nil && s.rt != nil {
+		s.rt.operationalMetrics().recordEnrollmentFailure(code)
+	}
 	if s != nil && s.rt != nil && s.rt.logger != nil {
 		s.rt.logger.Warn("client_enrollment_rejected",
 			"status", status, "code", code, "correlation_id", correlationID)
 	}
-	writeClientEnrollError(w, status, code, message, correlationID)
+	writeClientEnrollError(w, status, code, message, correlationID, schemaVersion...)
+}
+
+func clientEnrollmentRequestSchema(r *http.Request) int {
+	if r == nil {
+		return 0
+	}
+	requested, err := strconv.Atoi(strings.TrimSpace(r.Header.Get("X-WCF-Enrollment-Schema")))
+	if err == nil && requested > 0 && requested <= 1000 {
+		return requested
+	}
+	return 0
 }
 
 type clientEnrollRequest struct {
-	AppID         string          `json:"app_id"`
-	DeviceID      string          `json:"device_id"`
-	Device        json.RawMessage `json:"device"`
-	SchemaVersion int             `json:"schema_version,omitempty"`
+	AppID          string          `json:"app_id"`
+	DeviceID       string          `json:"device_id"`
+	Device         json.RawMessage `json:"device"`
+	SchemaVersion  int             `json:"schema_version,omitempty"`
+	ClientVersion  string          `json:"client_version,omitempty"`
+	ClientBuild    string          `json:"client_build,omitempty"`
+	ExpectedTenant string          `json:"expected_tenant_id,omitempty"`
 }
+
+const clientEnrollmentSchemaVersion = 1
 
 func decodeClientEnrollRequest(r *http.Request) (clientEnrollRequest, DeviceInfo, error) {
 	var wire clientEnrollRequest
 	if err := decodeRequestJSON(r, &wire); err != nil {
 		return wire, DeviceInfo{}, err
 	}
-	if wire.SchemaVersion < 0 || wire.SchemaVersion > 1 {
+	if wire.SchemaVersion < 0 || wire.SchemaVersion > clientEnrollmentSchemaVersion {
 		return wire, DeviceInfo{}, errors.New("unsupported enrollment schema version")
+	}
+	if wire.SchemaVersion == clientEnrollmentSchemaVersion {
+		wire.ClientVersion = strings.TrimSpace(wire.ClientVersion)
+		wire.ClientBuild = strings.TrimSpace(wire.ClientBuild)
+		if wire.ClientVersion == "" || len(wire.ClientVersion) > 128 || containsControlRune(wire.ClientVersion) ||
+			wire.ClientBuild == "" || len(wire.ClientBuild) > 128 || containsControlRune(wire.ClientBuild) {
+			return wire, DeviceInfo{}, errors.New("client version and build are required")
+		}
+		if wire.ExpectedTenant != "" && !validClientEnrollmentTenantID(wire.ExpectedTenant) {
+			return wire, DeviceInfo{}, errors.New("invalid expected tenant")
+		}
 	}
 	if len(wire.Device) == 0 || string(wire.Device) == "null" {
 		return wire, DeviceInfo{}, errors.New("device metadata is required")
@@ -399,30 +438,34 @@ func decodeClientEnrollRequest(r *http.Request) (clientEnrollRequest, DeviceInfo
 // POST /api/client/enroll
 func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) {
 	correlationID := enrollmentCorrelationID(r)
+	responseSchema := clientEnrollmentRequestSchema(r)
 	w.Header().Set("X-Correlation-ID", correlationID)
 	if r.Method != http.MethodPost {
-		s.rejectClientEnrollment(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed", correlationID)
+		s.rejectClientEnrollment(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed", correlationID, responseSchema)
 		return
 	}
 	if s.rt == nil || s.rt.orgRegistry == nil || s.rt.fleetStore == nil || s.rt.orgSigner == nil || s.rt.refreshStore == nil {
-		s.rejectClientEnrollment(w, http.StatusServiceUnavailable, "enrollment_unavailable", "enrollment service unavailable", correlationID)
+		s.rejectClientEnrollment(w, http.StatusServiceUnavailable, "enrollment_unavailable", "enrollment service unavailable", correlationID, responseSchema)
 		return
 	}
 	req, device, err := decodeClientEnrollRequest(r)
+	if req.SchemaVersion > 0 {
+		responseSchema = req.SchemaVersion
+	}
 	if err != nil {
 		code, message := "invalid_request", "bad json"
 		if strings.Contains(err.Error(), "unsupported enrollment schema version") {
 			code, message = "unsupported_client_version", "unsupported enrollment schema version"
 		}
-		s.rejectClientEnrollment(w, http.StatusBadRequest, code, message, correlationID)
+		s.rejectClientEnrollment(w, http.StatusBadRequest, code, message, correlationID, responseSchema)
 		return
 	}
 	if !validAppID.MatchString(req.AppID) {
-		s.rejectClientEnrollment(w, http.StatusBadRequest, "invalid_app_id", "a valid app_id is required", correlationID)
+		s.rejectClientEnrollment(w, http.StatusBadRequest, "invalid_app_id", "a valid app_id is required", correlationID, responseSchema)
 		return
 	}
 	if !validDeviceID.MatchString(req.DeviceID) {
-		s.rejectClientEnrollment(w, http.StatusBadRequest, "invalid_device_id", "a valid device_id is required", correlationID)
+		s.rejectClientEnrollment(w, http.StatusBadRequest, "invalid_device_id", "a valid device_id is required", correlationID, responseSchema)
 		return
 	}
 
@@ -430,14 +473,27 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 	if errors.Is(lookupErr, ErrOrgNotFound) {
 		// Rate-limit invalid App-ID attempts per IP to blunt App-ID guessing.
 		if s.rt.enrollLimiter != nil && !s.rt.enrollLimiter.allow(remoteIPOf(r)) {
-			s.rejectClientEnrollment(w, http.StatusTooManyRequests, "rate_limited", "too many enrollment attempts", correlationID)
+			s.rejectClientEnrollment(w, http.StatusTooManyRequests, "rate_limited", "too many enrollment attempts", correlationID, responseSchema)
 			return
 		}
-		s.rejectClientEnrollment(w, http.StatusUnauthorized, "unknown_app_id", "invalid app_id", correlationID)
+		knownExpired, knownErr := s.rt.fleetStore.AppIDPreviouslyEnrolledContext(r.Context(), req.AppID)
+		if knownErr != nil {
+			s.rejectClientEnrollment(w, http.StatusServiceUnavailable, "enrollment_unavailable", "enrollment service unavailable", correlationID, responseSchema)
+			return
+		}
+		if knownExpired {
+			s.rejectClientEnrollment(w, http.StatusGone, "expired_invitation", "enrollment credential has expired", correlationID, responseSchema)
+			return
+		}
+		s.rejectClientEnrollment(w, http.StatusUnauthorized, "unknown_app_id", "invalid app_id", correlationID, responseSchema)
 		return
 	}
 	if lookupErr != nil {
-		s.rejectClientEnrollment(w, http.StatusServiceUnavailable, "enrollment_unavailable", "enrollment service unavailable", correlationID)
+		s.rejectClientEnrollment(w, http.StatusServiceUnavailable, "enrollment_unavailable", "enrollment service unavailable", correlationID, responseSchema)
+		return
+	}
+	if req.ExpectedTenant != "" && req.ExpectedTenant != rec.TenantID {
+		s.rejectClientEnrollment(w, http.StatusConflict, "tenant_mismatch", "app_id belongs to a different tenant", correlationID, responseSchema)
 		return
 	}
 	s.deviceAuthMu.Lock()
@@ -451,7 +507,7 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 	authToken, err := s.rt.orgSigner.SignDeviceWithCredential(subject, rec.TenantID, roles, req.DeviceID, credentialID)
 	if err != nil {
 		s.rt.logger.Error("enroll token sign", "correlation_id", correlationID, "err", err)
-		s.rejectClientEnrollment(w, http.StatusInternalServerError, "token_issue_failed", "failed to sign token", correlationID)
+		s.rejectClientEnrollment(w, http.StatusInternalServerError, "token_issue_failed", "failed to sign token", correlationID, responseSchema)
 		return
 	}
 
@@ -470,19 +526,19 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 	})
 	if err != nil {
 		if errors.Is(err, errDeviceRevoked) {
-			s.rejectClientEnrollment(w, http.StatusForbidden, "device_revoked", "device enrollment has been revoked", correlationID)
+			s.rejectClientEnrollment(w, http.StatusForbidden, "device_revoked", "device enrollment has been revoked", correlationID, responseSchema)
 			return
 		}
 		if errors.Is(err, errClientEnrollmentAppChanged) {
-			s.rejectClientEnrollment(w, http.StatusUnauthorized, "unknown_app_id", "invalid app_id", correlationID)
+			s.rejectClientEnrollment(w, http.StatusUnauthorized, "unknown_app_id", "invalid app_id", correlationID, responseSchema)
 			return
 		}
 		if errors.Is(err, errClientEnrollmentRegistration) {
 			s.rt.logger.Error("register enrolled device", "correlation_id", correlationID, "err", err)
-			s.rejectClientEnrollment(w, http.StatusInternalServerError, "registration_failed", "failed to register device", correlationID)
+			s.rejectClientEnrollment(w, http.StatusInternalServerError, "registration_failed", "failed to register device", correlationID, responseSchema)
 		} else {
 			s.rt.logger.Error("refresh token issue", "correlation_id", correlationID, "err", err)
-			s.rejectClientEnrollment(w, http.StatusInternalServerError, "token_issue_failed", "failed to issue refresh token", correlationID)
+			s.rejectClientEnrollment(w, http.StatusInternalServerError, "token_issue_failed", "failed to issue refresh token", correlationID, responseSchema)
 		}
 		return
 	}
@@ -490,21 +546,47 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 	s.rt.logger.Info("client_enrolled",
 		"correlation_id", correlationID,
 		"schema_version", req.SchemaVersion,
-		"tenant", rec.TenantID,
-		"device_id", req.DeviceID,
-		"hostname", boundedMetadata(device.Hostname),
+		"client_version", boundedMetadata(req.ClientVersion),
+		"client_build", boundedMetadata(req.ClientBuild),
+		"gateway_version", buildversion.Version,
+		"app_id_lookup", "accepted",
+		"tenant_identity_present", rec.TenantID != "",
+		"device_identity_present", req.DeviceID != "",
+		"hostname_present", device.Hostname != "",
 		"os", boundedMetadata(device.OS),
 		"arch", boundedMetadata(device.Arch),
-		"domain", boundedMetadata(device.Domain),
+		"domain_present", device.Domain != "",
 		"entra_joined", device.EntraJoined)
 
-	writeJSON(w, 200, map[string]any{
+	response := map[string]any{
 		"ok":            true,
 		"project_id":    rec.TenantID,
 		"auth_token":    authToken,
 		"refresh_token": refreshToken,
 		"email":         subject,
-	})
+	}
+	// Schema-zero clients predate strict handshake fields and some reject
+	// unknown response properties. Keep their success payload compatible while
+	// every schema-one client receives and validates an explicit handshake.
+	if req.SchemaVersion == clientEnrollmentSchemaVersion {
+		response["correlation_id"] = correlationID
+		response["schema_version"] = clientEnrollmentSchemaVersion
+		response["gateway_version"] = buildversion.Version
+		response["supported_schema_versions"] = []int{clientEnrollmentSchemaVersion}
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func validClientEnrollmentTenantID(value string) bool {
+	if value == "" || value != strings.TrimSpace(value) || len(value) > 128 {
+		return false
+	}
+	for _, char := range value {
+		if unicode.IsControl(char) || unicode.IsSpace(char) || strings.ContainsRune("/?#", char) {
+			return false
+		}
+	}
+	return true
 }
 
 func deviceSubject(tenantID, deviceID string) string {
@@ -793,10 +875,8 @@ func sanitizeSlug(raw string) string {
 
 func tenantURL(r *http.Request) string {
 	scheme := "http"
-	if r.TLS != nil {
+	if requestUsesHTTPS(r) {
 		scheme = "https"
-	} else if fwd := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto"))); fwd == "http" || fwd == "https" {
-		scheme = fwd
 	}
 	return scheme + "://" + r.Host
 }

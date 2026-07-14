@@ -28,6 +28,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 BIN_DIR="$ROOT_DIR/bin"
 CERT_DIR="$SCRIPT_DIR/certs"
+BUILD_ID="$(git -C "$ROOT_DIR" rev-parse --verify HEAD 2>/dev/null || printf dev)"
 mkdir -p "$BIN_DIR"
 
 for tool in go candle.exe light.exe; do
@@ -41,7 +42,7 @@ done
 echo "Building wcf-client.exe (version: $VERSION)..."
 cd "$ROOT_DIR"
 GOOS=windows GOARCH=amd64 go build -trimpath \
-  -ldflags "-s -w -H windowsgui -X main.version=$VERSION" \
+  -ldflags "-s -w -H windowsgui -X main.version=$VERSION -X main.buildID=$BUILD_ID" \
   -o "$BIN_DIR/wcf-client.exe" ./cmd/wcf-client
 
 sign_local() {

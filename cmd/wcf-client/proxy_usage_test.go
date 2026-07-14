@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -46,13 +47,23 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 	}
 	proxy := &Proxy{cfg: cfg}
 	proxy.reportUsageAsync(RequestEntry{
-		RequestID:    "de305d5475b4431badb2eb6b9e546014",
-		Provider:     "OpenAI",
-		Host:         "api.openai.com",
-		StatusCode:   200,
-		Verdict:      "would_block",
-		Detection:    "rule matched",
-		MatchedRules: []string{"rule-1"},
+		RequestID:     "de305d5475b4431badb2eb6b9e546014",
+		Provider:      "OpenAI",
+		Host:          "api.openai.com",
+		StatusCode:    200,
+		Verdict:       "would_block",
+		Detection:     "rule matched",
+		MatchedRules:  []string{"rule-1"},
+		PolicyVersion: "pv_7_0123456789abcdef",
+		BundleVersion: "pb_0123456789abcdef",
+		EvidenceProof: &clientEvidenceProof{
+			Version: "1", KeyID: "test-key",
+			Signature: base64.RawURLEncoding.EncodeToString(make([]byte, 64)),
+		},
+		RuleOutcomes: []PolicyRuleOutcome{{
+			RuleID: "rule-1", RuleVersion: "3", ConfiguredAction: clientRuleMonitor,
+			EffectiveAction: clientRuleBlock, Outcome: "block", OverrideApplied: true,
+		}},
 	})
 
 	select {
@@ -68,6 +79,17 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 		}
 		if payload["verdict"] != "would_block" || payload["detection"] != "rule matched" {
 			t.Fatalf("enforcement metadata = %+v", payload)
+		}
+		if payload["policy_version"] != "pv_7_0123456789abcdef" || payload["bundle_version"] != "pb_0123456789abcdef" {
+			t.Fatalf("policy evidence versions = %+v", payload)
+		}
+		proof, ok := payload["evidence_proof"].(map[string]any)
+		if !ok || proof["version"] != "1" || proof["key_id"] != "test-key" {
+			t.Fatalf("evidence proof = %#v", payload["evidence_proof"])
+		}
+		outcomes, ok := payload["rule_outcomes"].([]any)
+		if !ok || len(outcomes) != 1 || outcomes[0].(map[string]any)["override_applied"] != true {
+			t.Fatalf("structured rule outcomes = %#v", payload["rule_outcomes"])
 		}
 	case <-time.After(time.Second):
 		t.Fatal("usage report was not sent")

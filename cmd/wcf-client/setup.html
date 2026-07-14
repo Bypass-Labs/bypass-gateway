@@ -69,8 +69,9 @@
 
   /* Mode cards */
   .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
-  .mode-opt { background: var(--surface-2); border: 2px solid var(--border); border-radius: 8px; padding: 20px 16px; cursor: pointer; text-align: center; transition: all 0.15s; }
+  .mode-opt { width: 100%; background: var(--surface-2); border: 2px solid var(--border); border-radius: 8px; padding: 20px 16px; cursor: pointer; text-align: center; transition: all 0.15s; color: var(--text); font: inherit; }
   .mode-opt:hover { border-color: var(--accent); background: var(--surface); }
+  .mode-opt:focus-visible, .next-step-code:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   .mode-opt.selected { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px rgba(0,103,192,0.15); }
   .mode-opt-icon { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 10px; }
   .mode-opt-icon svg { width: 22px; height: 22px; }
@@ -106,7 +107,7 @@
   .next-step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); border: 0.5px solid var(--border-2); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--text-2); flex-shrink: 0; margin-top: 1px; }
   .next-step-title { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
   .next-step-desc { font-size: 12px; color: var(--text-2); line-height: 1.5; }
-  .next-step-code { display: block; margin-top: 6px; padding: 8px 12px; background: var(--surface-2); border: 0.5px solid var(--border); border-radius: 6px; font-family: var(--mono); font-size: 12px; color: var(--text); cursor: pointer; user-select: all; transition: background .15s; }
+  .next-step-code { display: block; width: 100%; margin-top: 6px; padding: 8px 12px; background: var(--surface-2); border: 0.5px solid var(--border); border-radius: 6px; font-family: var(--mono); font-size: 12px; color: var(--text); cursor: pointer; user-select: all; transition: background .15s; text-align: left; }
   .next-step-code:hover { background: var(--surface-3); }
   .next-step-code.copied { background: var(--success-bg); }
 
@@ -151,7 +152,7 @@
 
     <!-- Step 0: Welcome -->
     <div class="page active" id="page0">
-      <div class="page-title">Welcome to WebCook Firewall</div>
+      <h2 class="page-title" tabindex="-1">Welcome to WebCook Firewall</h2>
       <div class="page-desc">This wizard will set up the WCF Client on your computer.</div>
       <div style="flex:1;">
         <p style="font-size:13px;color:var(--text-2);margin-bottom:12px;">The WCF Client is a local proxy that inspects supported AI traffic you route through it. It provides:</p>
@@ -167,73 +168,73 @@
 
     <!-- Step 1: Mode -->
     <div class="page" id="page1">
-      <div class="page-title">Choose setup mode</div>
+      <h2 class="page-title" tabindex="-1">Choose setup mode</h2>
       <div class="page-desc">How would you like to use WebCook Firewall?</div>
-      <div class="mode-grid" style="grid-template-columns:1fr 1fr 1fr;">
-        <div class="mode-opt" id="modeGuest" onclick="pickMode('guest')">
+      <div class="mode-grid" role="group" aria-label="Setup mode" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" class="mode-opt" id="modeGuest" aria-pressed="false" onclick="pickMode('guest')">
           <div class="mode-opt-icon" style="background:#fff3e0;color:#e65100;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
           </div>
           <h3>Guest</h3>
           <p>Start using the proxy right away. No account required — connect a server later.</p>
-        </div>
-        <div class="mode-opt" id="modeSelfserve" onclick="pickMode('selfserve')">
+        </button>
+        <button type="button" class="mode-opt" id="modeSelfserve" aria-pressed="false" onclick="pickMode('selfserve')">
           <div class="mode-opt-icon" style="background:#e1f5ee;color:#085041;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"/></svg>
           </div>
           <h3>Individual</h3>
           <p>Sign in with Google or email. Start exploring immediately — no organization needed.</p>
-        </div>
-        <div class="mode-opt" id="modeOrg" onclick="pickMode('org')">
+        </button>
+        <button type="button" class="mode-opt" id="modeOrg" aria-pressed="false" onclick="pickMode('org')">
           <div class="mode-opt-icon" style="background:#eeedfe;color:#3c3489;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </div>
           <h3>Organization</h3>
           <p>Connect to your company's WCF Gateway with Tenant URL and App ID from your IT admin.</p>
-        </div>
+        </button>
       </div>
     </div>
 
     <!-- Step 2a: Individual auth (server-based) -->
     <div class="page" id="page2a">
-      <div class="page-title">Sign in to your account</div>
+      <h2 class="page-title" tabindex="-1">Sign in to your account</h2>
       <div class="page-desc">Choose your AI provider, then sign in with Google or email.</div>
       <div class="field">
-        <label>AI Provider</label>
+        <label for="selfserveProvider">AI Provider</label>
         <select id="selfserveProvider" onchange="onProviderChange()" style="width:100%;height:36px;padding:0 12px;border:1px solid var(--border-2);border-radius:4px;background:var(--surface);color:var(--text);font-size:13px;font-family:var(--font);outline:none;cursor:pointer;">
           <option value="https://gateway.webcook.app" selected>WebCook AI</option>
           <option value="custom">Custom Server</option>
         </select>
       </div>
       <div class="field" id="customUrlField" style="display:none;">
-        <label>Server URL</label>
-        <input type="text" id="selfserveUrl" placeholder="https://your-wcf-server.com">
+        <label for="selfserveUrl">Server URL</label>
+        <input type="url" id="selfserveUrl" placeholder="https://your-wcf-server.com" autocomplete="url" autocapitalize="none" spellcheck="false">
         <div class="hint">Enter the URL of your self-hosted WCF server.</div>
       </div>
-      <div id="selfserveMsg"></div>
+      <div id="selfserveMsg" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="selfserveAuthSection" style="margin-top:12px;">
         <button class="btn btn-primary btn-lg" id="selfserveAuthBtn" onclick="doSelfserveAuth()" style="width:100%;justify-content:center;">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:16px;height:16px;"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
           Sign in via browser
         </button>
         <p style="font-size:11px;color:var(--text-3);margin-top:8px;text-align:center;">Opens the sign-in page in your browser.<br>Sign in with Google or email — you'll be redirected back automatically.</p>
-        <div id="selfserveAuthStatus"></div>
+        <div id="selfserveAuthStatus" role="status" aria-live="polite" aria-atomic="true"></div>
       </div>
     </div>
 
     <!-- Step 2b: Org setup -->
     <div class="page" id="page2b">
-      <div class="page-title">Connect to your organization</div>
+      <h2 class="page-title" tabindex="-1">Connect to your organization</h2>
       <div class="page-desc">Enter the details provided by your IT administrator.</div>
       <div class="field">
-        <label>Tenant URL</label>
-        <input type="text" id="orgUrl" placeholder="https://wcf.company.com">
+        <label for="orgUrl">Tenant URL</label>
+        <input type="url" id="orgUrl" placeholder="https://wcf.company.com" autocomplete="url" autocapitalize="none" spellcheck="false" aria-describedby="orgMsg" aria-invalid="false">
       </div>
       <div class="field">
-        <label>App ID</label>
-        <input type="text" id="orgId" placeholder="your-org-app-id">
+        <label for="orgId">App ID</label>
+        <input type="text" id="orgId" placeholder="your-org-app-id" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="orgMsg" aria-invalid="false">
       </div>
-      <div id="orgMsg"></div>
+      <div id="orgMsg" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="orgConnectSection" style="margin-top:8px;">
         <button class="btn btn-primary btn-lg" id="orgConnectBtn" onclick="doOrgConnect()" style="width:100%;justify-content:center;">Connect to organization</button>
         <p style="font-size:11px;color:var(--text-3);margin-top:8px;text-align:center;">Verifies this device with your organization's gateway.</p>
@@ -242,7 +243,7 @@
         <div style="border-top:1px solid var(--border);padding-top:14px;">
           <p style="font-size:13px;color:var(--text-2);margin-bottom:10px;">Organization connected. Now sign in:</p>
           <button class="btn btn-primary" id="orgAuthBtn" onclick="doOrgAuth()">Sign in via browser</button>
-          <div id="orgAuthStatus"></div>
+          <div id="orgAuthStatus" role="status" aria-live="polite" aria-atomic="true"></div>
         </div>
       </div>
     </div>
@@ -253,7 +254,7 @@
         <div class="success-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
-        <h2>Setup complete!</h2>
+        <h2 tabindex="-1">Setup complete!</h2>
         <p id="completeSummary">WebCook Firewall is ready. Route supported AI traffic through the local proxy to begin inspection.</p>
         <div class="next-steps">
           <div class="next-step">
@@ -261,7 +262,7 @@
             <div class="next-step-body">
               <div class="next-step-title">Route your AI traffic</div>
               <div class="next-step-desc">Set the proxy in your terminal or app settings:</div>
-              <code class="next-step-code" onclick="copyCode(this)">HTTPS_PROXY=http://localhost:8400</code>
+              <button type="button" class="next-step-code" onclick="copyCode(this)" aria-label="Copy HTTPS proxy environment variable">HTTPS_PROXY=http://localhost:8400</button>
             </div>
           </div>
           <div class="next-step">
@@ -342,6 +343,25 @@ function esc(s) {
   return d.innerHTML;
 }
 
+function clearEnrollmentError(msg, fields) {
+  msg.setAttribute('role', 'status');
+  msg.setAttribute('aria-live', 'polite');
+  msg.innerHTML = '';
+  fields.forEach(field => field.setAttribute('aria-invalid', 'false'));
+}
+
+function showEnrollmentError(msg, allFields, invalidFields, message) {
+  allFields.forEach(field => field.setAttribute('aria-invalid', String(invalidFields.includes(field))));
+  msg.setAttribute('role', 'alert');
+  msg.setAttribute('aria-live', 'assertive');
+  msg.innerHTML = '<div class="msg err">' + esc(message) + '</div>';
+  if (invalidFields.length) requestAnimationFrame(() => {
+    const details = invalidFields[0].closest('details');
+    if (details) details.open = true;
+    invalidFields[0].focus();
+  });
+}
+
 function copyCode(el) {
   navigator.clipboard.writeText(el.textContent.trim()).then(() => {
     el.classList.add('copied');
@@ -357,6 +377,7 @@ function updateSteps() {
   const skipAccount = selectedMode === 'guest';
   items.forEach((el, i) => {
     el.classList.remove('active','done');
+    el.removeAttribute('aria-current');
     if (skipAccount && i === 2) {
       // Mark "Account" step as done (skipped) for guest mode.
       el.classList.add('done');
@@ -364,6 +385,7 @@ function updateSteps() {
       el.classList.add('done');
     } else if (i === currentStep) {
       el.classList.add('active');
+      el.setAttribute('aria-current', 'step');
     }
   });
   connectors.forEach((el, i) => {
@@ -373,7 +395,10 @@ function updateSteps() {
 
 function showPage(id) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.getElementById(id).classList.add('active');
+  const page = document.getElementById(id);
+  page.classList.add('active');
+  const heading = page.querySelector('h2');
+  if (heading) requestAnimationFrame(() => heading.focus());
 }
 
 function updateButtons() {
@@ -423,6 +448,9 @@ function pickMode(m) {
   document.getElementById('modeGuest').classList.toggle('selected', m === 'guest');
   document.getElementById('modeSelfserve').classList.toggle('selected', m === 'selfserve');
   document.getElementById('modeOrg').classList.toggle('selected', m === 'org');
+  document.getElementById('modeGuest').setAttribute('aria-pressed', String(m === 'guest'));
+  document.getElementById('modeSelfserve').setAttribute('aria-pressed', String(m === 'selfserve'));
+  document.getElementById('modeOrg').setAttribute('aria-pressed', String(m === 'org'));
   updateButtons();
 }
 
@@ -468,6 +496,9 @@ function resetModeState() {
   document.getElementById('modeGuest').classList.remove('selected');
   document.getElementById('modeSelfserve').classList.remove('selected');
   document.getElementById('modeOrg').classList.remove('selected');
+  document.getElementById('modeGuest').setAttribute('aria-pressed', 'false');
+  document.getElementById('modeSelfserve').setAttribute('aria-pressed', 'false');
+  document.getElementById('modeOrg').setAttribute('aria-pressed', 'false');
   document.getElementById('selfserveMsg').innerHTML = '';
   document.getElementById('selfserveAuthStatus').innerHTML = '';
   document.getElementById('orgMsg').innerHTML = '';
@@ -521,6 +552,7 @@ async function doSelfserveAuth() {
 
   msg.innerHTML = '';
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
 
   try {
     // Save gateway URL to config
@@ -537,6 +569,7 @@ async function doSelfserveAuth() {
   } catch(e) {
     msg.innerHTML = '<div class="msg err">Failed to connect. Check the URL and try again.</div>';
     btn.disabled = false;
+    btn.removeAttribute('aria-busy');
   }
 }
 
@@ -546,25 +579,31 @@ async function doSelfserveAuth() {
 // browser sign-in fallback.
 async function doOrgConnect() {
   const btn = document.getElementById('orgConnectBtn');
-  const orig = btn.textContent;
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
   btn.textContent = 'Connecting...';
   const ok = await doOrgEnroll();
   if (!ok) {
     btn.disabled = false;
-    btn.textContent = orig;
+    btn.textContent = 'Retry connection';
+    btn.removeAttribute('aria-busy');
+  } else {
+    btn.removeAttribute('aria-busy');
   }
 }
 
 async function doOrgEnroll() {
-  const url = document.getElementById('orgUrl').value.trim();
-  const id = document.getElementById('orgId').value.trim();
+  const urlField = document.getElementById('orgUrl');
+  const idField = document.getElementById('orgId');
+  const fields = [urlField, idField];
+  const url = urlField.value.trim();
+  const id = idField.value.trim();
   const msg = document.getElementById('orgMsg');
   if (!url || !id) {
-    msg.innerHTML = '<div class="msg err">Both fields are required.</div>';
+    showEnrollmentError(msg, fields, fields.filter(field => !field.value.trim()), 'Both fields are required.');
     return false;
   }
-  msg.innerHTML = '';
+  clearEnrollmentError(msg, fields);
   try {
     const data = await postJSON('/api/enroll', { tenant_url: url, app_id: id });
     if (data.ok) {
@@ -586,11 +625,13 @@ async function doOrgEnroll() {
       }
       return true;
     } else {
-      msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Enrollment failed') + '</div>';
+      const invalid = data.code === 'invalid_url' ? [urlField] :
+        (data.code === 'invalid_app_id' || data.code === 'unknown_app_id' || data.code === 'expired_invitation') ? [idField] : fields;
+      showEnrollmentError(msg, fields, invalid, data.error || 'Enrollment failed');
       return false;
     }
   } catch(e) {
-    msg.innerHTML = '<div class="msg err">Connection error</div>';
+    showEnrollmentError(msg, fields, [urlField], 'Connection error');
     return false;
   }
 }
@@ -603,6 +644,7 @@ async function doOrgAuth() {
   const btn = document.getElementById('orgAuthBtn');
   const status = document.getElementById('orgAuthStatus');
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
   try {
     const data = await postJSON('/api/login', {});
     if (data.ok) {
@@ -611,10 +653,12 @@ async function doOrgAuth() {
     } else {
       status.innerHTML = '<div class="msg err">' + esc(data.error || 'Failed') + '</div>';
       btn.disabled = false;
+      btn.removeAttribute('aria-busy');
     }
   } catch(e) {
     status.innerHTML = '<div class="msg err">Connection error</div>';
     btn.disabled = false;
+    btn.removeAttribute('aria-busy');
   }
 }
 
@@ -639,10 +683,12 @@ async function checkAuth() {
         document.getElementById('selfserveAuthStatus').innerHTML =
           '<div class="auth-status ok">' + checkSvg + ' Signed in as ' + esc(s.email) + '</div>';
         document.getElementById('selfserveAuthBtn').style.display = 'none';
+        document.getElementById('selfserveAuthBtn').removeAttribute('aria-busy');
       } else {
         document.getElementById('orgAuthStatus').innerHTML =
           '<div class="auth-status ok">' + checkSvg + ' Signed in as ' + esc(s.email) + '</div>';
         document.getElementById('orgAuthBtn').style.display = 'none';
+        document.getElementById('orgAuthBtn').removeAttribute('aria-busy');
       }
       updateButtons();
       setTimeout(() => { if (currentStep === 2) goNext(); }, 1500);

@@ -62,23 +62,33 @@ async function apiFetch(path, opts = {}) {
   if (res.status === 401) redirectAfterUnauthorized();
   if (!res.ok) {
     let detail = '';
+    let errorBody = null;
     try {
       const body = await res.clone().json();
+      errorBody = body;
       detail = typeof body?.error === 'string' ? body.error : (typeof body?.message === 'string' ? body.message : '');
     } catch (_) {
       detail = (await res.text().catch(() => '')).trim();
     }
     const status = 'HTTP ' + res.status;
-    throw Object.assign(new Error(detail ? detail + ' (' + status + ')' : status), { status: res.status });
+    throw Object.assign(new Error(detail ? detail + ' (' + status + ')' : status), {
+      status: res.status,
+      code: typeof errorBody?.code === 'string' ? errorBody.code : '',
+      correlationID: typeof errorBody?.correlation_id === 'string' ? errorBody.correlation_id : '',
+      expectedRevision: Number.isInteger(errorBody?.expected_revision) ? errorBody.expected_revision : null,
+      currentRevision: Number.isInteger(errorBody?.current_revision) ? errorBody.current_revision : null,
+      manualAuthoringAvailable: errorBody?.manual_authoring_available === true,
+    });
   }
   return res;
 }
 
 const ADMIN_READ_TIMEOUT_MS = 10000;
+const POLICY_AI_AUTHORING_TIMEOUT_MS = 25000;
 
-async function apiJSONWithDeadline(path, opts = {}, timeoutMessage = 'The request timed out. Please try again.') {
+async function apiJSONWithDeadline(path, opts = {}, timeoutMessage = 'The request timed out. Please try again.', timeoutMS = ADMIN_READ_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), ADMIN_READ_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMS);
   try {
     const res = await apiFetch(path, { ...opts, signal: controller.signal });
     return await res.json();
@@ -99,11 +109,31 @@ export async function getAuthSession() {
       signal: controller.signal,
     });
     const session = await res.json();
+	const workspaceType = String(session?.workspace_type || '');
+	if (!['pending', 'individual', 'organization_admin', 'organization_member'].includes(workspaceType)) {
+	  throw new Error('Invalid workspace context');
+	}
+	if (workspaceType === 'pending') {
+	  if (session?.needs_onboarding !== true || session?.tenant_id) throw new Error('Invalid workspace context');
+	  return { workspace_type: workspaceType, needs_onboarding: true, tenant_id: '', role: '', demo: false };
+	}
     const tenantID = normalizeTenantID(session?.tenant_id);
-    if (!tenantID || typeof session?.demo !== 'boolean' || session.demo !== (tenantID === 'meridian')) {
+	const role = String(session?.role || '');
+	const expectedDemo = tenantID === 'meridian';
+	if (!tenantID || !['admin', 'member', 'viewer', 'individual'].includes(role) ||
+	    typeof session?.demo !== 'boolean' || session.demo !== expectedDemo) {
       throw new Error('Invalid workspace context');
     }
-    return { tenant_id: tenantID, demo: session.demo };
+	const replacementToken = typeof session?.token === 'string' ? session.token.trim() : '';
+	return {
+	  tenant_id: tenantID,
+	  demo: session.demo,
+	  workspace_type: workspaceType,
+	  role,
+	  needs_onboarding: false,
+	  can_join_organization: session?.can_join_organization === true,
+	  token: replacementToken,
+	};
   } finally {
     clearTimeout(timeout);
   }
@@ -295,6 +325,95 @@ export async function setUpstreamMode(mode) {
   });
   return res.json();
 }
+
+// ── Unified tenant policy lifecycle ─────────────────────────────────────────
+
+function policyURL(suffix = '', query = {}) {
+  const params = new URLSearchParams({ tenant_id: TENANT });
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && String(value) !== '') params.set(key, String(value));
+  }
+  return '/api/admin/policy' + suffix + '?' + params;
+}
+
+function policyMutationHeaders(requestKey) {
+  const key = String(requestKey || '').trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(key)) throw new Error('A valid policy request identifier is required');
+  return { 'Idempotency-Key': key };
+}
+
+async function policyJSON(suffix = '', { method = 'GET', body, query, requestKey, timeoutMS } = {}) {
+  return apiJSONWithDeadline(policyURL(suffix, query), {
+    method,
+    headers: requestKey ? policyMutationHeaders(requestKey) : undefined,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }, requestKey
+    ? 'The policy service timed out. The outcome is unknown; reload or retry the identical request.'
+    : 'The policy service timed out. No policy change was submitted; please try again.', timeoutMS);
+}
+
+export function createPolicyRequestKey(cryptoObject = globalThis.crypto) {
+  if (typeof cryptoObject?.randomUUID === 'function') return 'policy-' + cryptoObject.randomUUID();
+  const bytes = new Uint8Array(16);
+  cryptoObject?.getRandomValues?.(bytes);
+  const value = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  if (!value || /^0+$/.test(value)) throw new Error('Secure policy request identifiers are unavailable');
+  return 'policy-' + value;
+}
+
+export const getTenantPolicy = () => policyJSON();
+export const previewTenantApplicationPolicy = body => policyJSON('/preview', { method: 'POST', body });
+export const publishTenantApplicationMode = (body, requestKey) => policyJSON('/application-mode', { method: 'PUT', body, requestKey });
+export const publishTenantApplicationChanges = (body, requestKey) => policyJSON('/applications', { method: 'PUT', body, requestKey });
+export const getTenantPolicyHistory = ({ limit = 50, target = '' } = {}) => policyJSON('/history', { query: { limit, target } });
+export const getTenantPolicyVersion = revision => policyJSON('/version', { query: { revision } });
+export const previewTenantPolicyRollback = body => policyJSON('/rollback/preview', { method: 'POST', body });
+export const rollbackTenantPolicy = (body, requestKey) => policyJSON('/rollback', { method: 'POST', body, requestKey });
+
+export const getTenantPolicyRules = (filters = {}) => policyJSON('/rules', { query: filters });
+export const previewTenantRuleWrite = body => policyJSON('/rules/preview', { method: 'POST', body });
+export const createTenantRule = (body, requestKey) => policyJSON('/rules', { method: 'POST', body, requestKey });
+export const updateTenantRule = (ruleID, body, requestKey) => policyJSON('/rules/' + encodeURIComponent(ruleID), { method: 'PUT', body, requestKey });
+export const validateTenantRule = (ruleID, body, requestKey) => policyJSON('/rules/' + encodeURIComponent(ruleID) + '/validate', { method: 'POST', body, requestKey });
+export const previewTenantRuleTransition = (ruleID, body) => policyJSON('/rules/' + encodeURIComponent(ruleID) + '/preview', { method: 'POST', body });
+export const transitionTenantRule = (ruleID, operation, body, requestKey) => policyJSON('/rules/' + encodeURIComponent(ruleID) + '/' + encodeURIComponent(operation), { method: 'POST', body, requestKey });
+export const previewTenantRuleBulk = body => policyJSON('/rules/bulk-preview', { method: 'POST', body });
+export const mutateTenantRuleBulk = (body, requestKey) => policyJSON('/rules/bulk', { method: 'POST', body, requestKey });
+export const previewTenantRuleOverride = body => policyJSON('/override/preview', { method: 'POST', body });
+export const setTenantRuleOverride = (body, requestKey) => policyJSON('/override', { method: body.action ? 'PUT' : 'DELETE', body, requestKey });
+export const previewTenantAIInstructionRetention = body => policyJSON('/ai-instruction-retention/preview', { method: 'POST', body });
+export const setTenantAIInstructionRetention = (body, requestKey) => policyJSON('/ai-instruction-retention', { method: 'PUT', body, requestKey });
+export const testTenantRule = body => policyJSON('/test', { method: 'POST', body });
+export const proposeTenantRulesWithAI = (body, requestKey) => policyJSON('/ai-propose', {
+  method: 'POST', body, requestKey, timeoutMS: POLICY_AI_AUTHORING_TIMEOUT_MS,
+});
+
+function adminToolsURL(toolID = '') {
+  const params = new URLSearchParams({ tenant_id: TENANT });
+  if (toolID) params.set('id', toolID);
+  return '/api/admin/tools?' + params;
+}
+
+export const getAdminTools = () => apiJSONWithDeadline(
+  adminToolsURL(),
+  { method: 'GET' },
+  'AI service inventory request timed out. Please try again.',
+);
+export const createAdminTool = body => apiJSONWithDeadline(
+  adminToolsURL(),
+  { method: 'POST', body: JSON.stringify(body) },
+  'Adding the AI service timed out. Reload the inventory before trying again.',
+);
+export const updateAdminTool = body => apiJSONWithDeadline(
+  adminToolsURL(),
+  { method: 'PUT', body: JSON.stringify(body) },
+  'Updating the AI service timed out. Reload the inventory before trying again.',
+);
+export const deleteAdminTool = toolID => apiJSONWithDeadline(
+  adminToolsURL(toolID),
+  { method: 'DELETE' },
+  'Removing the AI service timed out. Reload the inventory before trying again.',
+);
 
 // ── Admin ────────────────────────────────────────────────────────────────────
 

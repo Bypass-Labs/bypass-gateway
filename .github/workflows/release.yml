@@ -157,7 +157,7 @@ jobs:
           VER="${{ steps.ver.outputs.VER }}"
           mkdir -p bin
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
-            -ldflags "-s -w -H windowsgui -X main.version=$VER" \
+            -ldflags "-s -w -H windowsgui -X main.version=$VER -X main.buildID=$GITHUB_SHA" \
             -o bin/wcf-client.exe ./cmd/wcf-client
 
       - name: Sign executable with Azure Trusted Signing
@@ -218,6 +218,269 @@ jobs:
             }
           }
 
+      - name: Build native enrollment smoke gateway
+        shell: bash
+        run: go build -trimpath -o bin/enrollment-smoke-gateway.exe ./cmd/enrollment-smoke-gateway
+
+      - name: Native Windows MSI enrollment smoke
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
+          EXPECTED_BUILD: ${{ github.sha }}
+          SIGNING_ENABLED: ${{ vars.AZURE_SIGNING_ENABLED }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = (Resolve-Path 'bin/wcf-client.msi').Path
+          $builtExe = (Resolve-Path 'bin/wcf-client.exe').Path
+          $mockExe = (Resolve-Path 'bin/enrollment-smoke-gateway.exe').Path
+          $installedExe = Join-Path $env:ProgramFiles 'WCF\wcf-client.exe'
+          $installLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-install.log'
+          $uninstallLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-uninstall.log'
+          $gatewayURL = 'http://127.0.0.1:18431'
+          $mock = $null
+
+          function Invoke-BoundedMSI([string[]] $Arguments, [string] $LogPath) {
+            $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList $Arguments -PassThru
+            if (-not $process.WaitForExit(120000)) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+              throw "msiexec exceeded the 120 second smoke-test limit; log: $LogPath"
+            }
+            if ($process.ExitCode -ne 0) {
+              if (Test-Path $LogPath) { Get-Content $LogPath -Tail 200 }
+              throw "msiexec exited $($process.ExitCode); log: $LogPath"
+            }
+          }
+
+          function Invoke-BoundedProcess(
+            [string] $FilePath,
+            [string[]] $Arguments,
+            [string] $StdoutPath,
+            [string] $StderrPath,
+            [int] $ExpectedExit
+          ) {
+            $process = Start-Process -FilePath $FilePath -ArgumentList $Arguments -PassThru `
+              -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
+            if (-not $process.WaitForExit(30000)) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+              throw "$FilePath exceeded the 30 second native smoke-test limit"
+            }
+            if ($process.ExitCode -ne $ExpectedExit) {
+              if (Test-Path $StdoutPath) { Get-Content $StdoutPath }
+              if (Test-Path $StderrPath) { Get-Content $StderrPath }
+              throw "$FilePath exited $($process.ExitCode), expected $ExpectedExit"
+            }
+          }
+
+          function Invoke-Enrollment(
+            [string] $Name,
+            [string] $ProfileRoot,
+            [string] $TenantURL,
+            [string] $AppID,
+            [int] $ExpectedExit
+          ) {
+            New-Item -ItemType Directory -Path $ProfileRoot -Force | Out-Null
+            $stdout = Join-Path $env:RUNNER_TEMP "$Name.stdout.log"
+            $stderr = Join-Path $env:RUNNER_TEMP "$Name.stderr.log"
+            Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue
+            $previousAppData = $env:APPDATA
+            try {
+              $env:APPDATA = $ProfileRoot
+              Invoke-BoundedProcess $installedExe @(
+                '--enroll-only', '--tenant-url', $TenantURL, '--app-id', $AppID
+              ) $stdout $stderr $ExpectedExit
+            } finally {
+              $env:APPDATA = $previousAppData
+            }
+            $clientLog = Join-Path $ProfileRoot 'WCF\wcf-client.log'
+            $combined = @(
+              if (Test-Path $stdout) { Get-Content $stdout -Raw }
+              if (Test-Path $stderr) { Get-Content $stderr -Raw }
+              if (Test-Path $clientLog) { Get-Content $clientLog -Raw }
+            ) -join "`n"
+            return [pscustomobject]@{
+              Root = $ProfileRoot
+              Config = (Join-Path $ProfileRoot 'WCF\client-config.json')
+              Output = $combined
+            }
+          }
+
+          function Assert-EnrolledConfig([object] $Result, [string] $TenantID, [string] $AppID) {
+            if (-not (Test-Path $Result.Config -PathType Leaf)) {
+              throw "Enrollment did not persist $($Result.Config)"
+            }
+            $config = Get-Content $Result.Config -Raw | ConvertFrom-Json
+            if ($config.mode -ne 'org' -or $config.tenant_id -ne $TenantID -or $config.app_id -ne $AppID) {
+              throw "Unexpected enrolled config for $AppID: $(Get-Content $Result.Config -Raw)"
+            }
+            if ($config.tenant_url -ne $gatewayURL -or -not $config.device_id -or
+                -not $config.auth_token -or -not $config.refresh_token) {
+              throw "Enrollment config is incomplete or the Tenant URL was not normalized"
+            }
+            return $config
+          }
+
+          try {
+            Invoke-BoundedMSI @(
+              '/i', "`"$msi`"", '/qn', 'WCF_SKIP_LAUNCH=1', '/norestart',
+              '/l*v', "`"$installLog`""
+            ) $installLog
+
+            if (-not (Test-Path $installedExe -PathType Leaf)) {
+              throw "MSI did not install the expected executable: $installedExe"
+            }
+            if (Get-Process -Name 'wcf-client' -ErrorAction SilentlyContinue) {
+              throw 'WCF_SKIP_LAUNCH=1 did not suppress the post-install client launch'
+            }
+
+            if ($env:SIGNING_ENABLED -eq 'true') {
+              $installedSignature = Get-AuthenticodeSignature $installedExe
+              if ($installedSignature.Status -ne 'Valid') {
+                throw "Installed executable signature is $($installedSignature.Status)"
+              }
+            }
+            if ((Get-FileHash $installedExe -Algorithm SHA256).Hash -ne
+                (Get-FileHash $builtExe -Algorithm SHA256).Hash) {
+              throw 'Installed executable does not match the signed build input'
+            }
+
+            $productVersion = (Get-Item $installedExe).VersionInfo.ProductVersion
+            try {
+              $normalizedVersion = ([version]$productVersion).ToString(3)
+            } catch {
+              throw "Installed executable has an invalid product version: $productVersion"
+            }
+            if ($normalizedVersion -ne $env:EXPECTED_VERSION) {
+              throw "Installed product version $normalizedVersion does not match $env:EXPECTED_VERSION"
+            }
+
+            $versionProcess = Start-Process -FilePath $installedExe -ArgumentList '--version' -PassThru
+            if (-not $versionProcess.WaitForExit(15000)) {
+              Stop-Process -Id $versionProcess.Id -Force -ErrorAction SilentlyContinue
+              throw 'Installed wcf-client --version exceeded the 15 second limit'
+            }
+            if ($versionProcess.ExitCode -ne 0) {
+              throw "Installed wcf-client --version exited $($versionProcess.ExitCode)"
+            }
+
+            $mockStdout = Join-Path $env:RUNNER_TEMP 'enrollment-smoke-gateway.stdout.log'
+            $mockStderr = Join-Path $env:RUNNER_TEMP 'enrollment-smoke-gateway.stderr.log'
+            $mock = Start-Process -FilePath $mockExe -ArgumentList @(
+              '--listen', '127.0.0.1:18431',
+              '--expected-version', $env:EXPECTED_VERSION,
+              '--expected-build', $env:EXPECTED_BUILD
+            ) -PassThru -RedirectStandardOutput $mockStdout -RedirectStandardError $mockStderr
+            $ready = $false
+            for ($attempt = 0; $attempt -lt 50; $attempt++) {
+              try {
+                if ((Invoke-RestMethod "$gatewayURL/health" -TimeoutSec 2).ok) {
+                  $ready = $true
+                  break
+                }
+              } catch {
+                Start-Sleep -Milliseconds 200
+              }
+            }
+            if (-not $ready) {
+              if (Test-Path $mockStderr) { Get-Content $mockStderr }
+              throw 'Native enrollment smoke gateway did not become ready'
+            }
+
+            $profiles = Join-Path $env:RUNNER_TEMP 'wcf-native-enrollment'
+            Remove-Item $profiles -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Path $profiles | Out-Null
+
+            $newResult = Invoke-Enrollment 'new-tenant' (Join-Path $profiles 'new') "$gatewayURL/" 'smoke-new-app' 0
+            $newConfig = Assert-EnrolledConfig $newResult 'tenant-new' 'smoke-new-app'
+
+            $existingRoot = Join-Path $profiles 'existing'
+            $existingFirst = Invoke-Enrollment 'existing-first' $existingRoot $gatewayURL 'smoke-existing-app' 0
+            $existingFirstConfig = Assert-EnrolledConfig $existingFirst 'tenant-existing' 'smoke-existing-app'
+            $existingSecond = Invoke-Enrollment 'existing-second' $existingRoot "$gatewayURL/" 'smoke-existing-app' 0
+            $existingSecondConfig = Assert-EnrolledConfig $existingSecond 'tenant-existing' 'smoke-existing-app'
+            if ($existingFirstConfig.device_id -ne $existingSecondConfig.device_id) {
+              throw 'Repeat enrollment changed the stable device identity'
+            }
+
+            $retryRoot = Join-Path $profiles 'retry'
+            $retryFirst = Invoke-Enrollment 'retry-first' $retryRoot $gatewayURL 'smoke-retry-app' 1
+            $retryPending = Get-Content $retryFirst.Config -Raw | ConvertFrom-Json
+            if (-not $retryPending.device_id -or $retryPending.auth_token -or $retryPending.refresh_token) {
+              throw 'Transient enrollment failure did not preserve only the stable pre-request device identity'
+            }
+            $retrySecond = Invoke-Enrollment 'retry-second' $retryRoot $gatewayURL 'smoke-retry-app' 0
+            $retryConfig = Assert-EnrolledConfig $retrySecond 'tenant-retry' 'smoke-retry-app'
+            if ($retryPending.device_id -ne $retryConfig.device_id) {
+              throw 'Transient enrollment retry used a different device identity'
+            }
+
+            $expired = Invoke-Enrollment 'expired' (Join-Path $profiles 'expired') $gatewayURL 'smoke-expired-app' 1
+            if ($expired.Output -notmatch 'invitation has expired; request a new invitation') {
+              throw "Expired credential did not produce actionable native output: $($expired.Output)"
+            }
+
+            $unknown = Invoke-Enrollment 'unknown' (Join-Path $profiles 'unknown') $gatewayURL 'smoke-unknown-app' 1
+            if ($unknown.Output -notmatch 'App ID was not accepted') {
+              throw "Unknown App ID did not produce actionable native output: $($unknown.Output)"
+            }
+
+            $mismatchRoot = Join-Path $profiles 'mismatch'
+            $mismatchFirst = Invoke-Enrollment 'mismatch-first' $mismatchRoot $gatewayURL 'smoke-mismatch-app' 0
+            $mismatchBefore = Assert-EnrolledConfig $mismatchFirst 'tenant-mismatch-original' 'smoke-mismatch-app'
+            $mismatch = Invoke-Enrollment 'mismatch-second' $mismatchRoot $gatewayURL 'smoke-mismatch-app' 1
+            if ($mismatch.Output -notmatch 'different tenant') {
+              throw "Tenant mismatch did not produce actionable native output: $($mismatch.Output)"
+            }
+            $mismatchAfter = Get-Content $mismatch.Config -Raw | ConvertFrom-Json
+            if ($mismatchAfter.tenant_id -ne $mismatchBefore.tenant_id -or
+                $mismatchAfter.auth_token -ne $mismatchBefore.auth_token) {
+              throw 'Tenant mismatch replaced the active enrollment'
+            }
+
+            $invalid = Invoke-Enrollment 'invalid-url' (Join-Path $profiles 'invalid-url') 'https://gateway.example.test/path' 'smoke-new-app' 1
+            if ($invalid.Output -notmatch 'Tenant URL is invalid') {
+              throw "Invalid URL did not produce actionable native output: $($invalid.Output)"
+            }
+
+            $report = Invoke-RestMethod "$gatewayURL/report" -TimeoutSec 5
+            foreach ($scenario in @('smoke-new-app', 'smoke-existing-app', 'smoke-retry-app', 'smoke-expired-app', 'smoke-unknown-app', 'smoke-mismatch-app')) {
+              $state = $report.scenarios.$scenario
+              if (-not $state -or $state.unique_device_ids -ne 1) {
+                throw "Scenario $scenario did not retain one stable device identity"
+              }
+              if ($state.schema_versions | Where-Object { $_ -ne 1 }) {
+                throw "Scenario $scenario did not use enrollment schema 1"
+              }
+              if ($state.client_versions | Where-Object { $_ -ne $env:EXPECTED_VERSION }) {
+                throw "Scenario $scenario did not use release client version $env:EXPECTED_VERSION"
+              }
+              if ($state.client_builds | Where-Object { $_ -ne $env:EXPECTED_BUILD }) {
+                throw "Scenario $scenario did not use release build $env:EXPECTED_BUILD"
+              }
+            }
+            if ($report.scenarios.'smoke-new-app'.attempts -ne 1 -or
+                $report.scenarios.'smoke-existing-app'.attempts -ne 2 -or
+                $report.scenarios.'smoke-retry-app'.attempts -ne 2 -or
+                $report.scenarios.'smoke-expired-app'.attempts -ne 1 -or
+                $report.scenarios.'smoke-unknown-app'.attempts -ne 1 -or
+                $report.scenarios.'smoke-mismatch-app'.attempts -ne 2 -or
+                $report.scenarios.'smoke-mismatch-app'.expected_tenants[1] -ne 'tenant-mismatch-original') {
+              throw 'Repeat, retry, or same-target tenant-binding coverage was incomplete'
+            }
+          } finally {
+            if ($mock -and -not $mock.HasExited) {
+              Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue
+            }
+            if (Test-Path $installedExe) {
+              Invoke-BoundedMSI @(
+                '/x', "`"$msi`"", '/qn', 'WCF_SKIP_LAUNCH=1', '/norestart',
+                '/l*v', "`"$uninstallLog`""
+              ) $uninstallLog
+            }
+            if (Test-Path $installedExe) {
+              throw "MSI uninstall left the executable behind: $installedExe"
+            }
+          }
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-artifacts
@@ -256,10 +519,10 @@ jobs:
         run: |
           VER="${{ steps.ver.outputs.VER }}"
           CGO_ENABLED=0 GOARCH=arm64 go build -trimpath \
-            -ldflags "-s -w -X main.version=$VER" \
+            -ldflags "-s -w -X main.version=$VER -X main.buildID=$GITHUB_SHA" \
             -o wcf-client-darwin-arm64 ./cmd/wcf-client
           CGO_ENABLED=0 GOARCH=amd64 go build -trimpath \
-            -ldflags "-s -w -X main.version=$VER" \
+            -ldflags "-s -w -X main.version=$VER -X main.buildID=$GITHUB_SHA" \
             -o wcf-client-darwin-amd64 ./cmd/wcf-client
           lipo -create -output wcf-client-macos \
             wcf-client-darwin-arm64 wcf-client-darwin-amd64
@@ -323,10 +586,10 @@ jobs:
         run: |
           VER="${{ steps.ver.outputs.VER }}"
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
-            -ldflags "-s -w -X main.version=$VER" \
+            -ldflags "-s -w -X main.version=$VER -X main.buildID=$GITHUB_SHA" \
             -o wcf-client-linux-amd64 ./cmd/wcf-client
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
-            -ldflags "-s -w -X main.version=$VER" \
+            -ldflags "-s -w -X main.version=$VER -X main.buildID=$GITHUB_SHA" \
             -o wcf-client-linux-arm64 ./cmd/wcf-client
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -426,10 +689,38 @@ jobs:
           python3 - "${{ steps.ver.outputs.VER }}" "$GITHUB_SHA" > version.json <<'PY'
           import datetime, json, sys
           print(json.dumps({
+              "schema_version": 2,
               "version": sys.argv[1],
               "commit": sys.argv[2],
+              "channel": "evaluation",
               "notes": "See the release notes for details.",
               "published": datetime.date.today().isoformat(),
+              "artifacts": {
+                  "wcf-client-windows-amd64.exe": {
+                      "signing": "authenticode_verified",
+                      "native_validation": "enrollment_smoke_passed",
+                  },
+                  "wcf-client-windows-amd64.msi": {
+                      "signing": "authenticode_verified",
+                      "native_validation": "enrollment_smoke_passed",
+                  },
+                  "wcf-client-macos-universal": {
+                      "signing": "unsigned",
+                      "native_validation": "not_run",
+                  },
+                  "wcf-client-linux-amd64": {
+                      "signing": "unsigned",
+                      "native_validation": "not_run",
+                  },
+                  "wcf-client-linux-arm64": {
+                      "signing": "unsigned",
+                      "native_validation": "not_run",
+                  },
+                  "wcf-sensor-chrome.zip": {
+                      "signing": "unpublished",
+                      "native_validation": "not_run",
+                  },
+              },
           }))
           PY
 

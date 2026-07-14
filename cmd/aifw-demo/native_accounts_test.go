@@ -363,7 +363,7 @@ func TestWithCORS_ExtensionOriginScopedToClientAPI(t *testing.T) {
 		if got := res.Header().Get("Access-Control-Allow-Origin"); got != extOrigin {
 			t.Fatalf("%s ACAO = %q, want %q", call.path, got, extOrigin)
 		}
-		if call.path == "/api/client/enroll" && res.Header().Get("Access-Control-Expose-Headers") != "X-Correlation-ID" {
+		if call.path == "/api/client/enroll" && !corsHeaderListContains(res.Header().Get("Access-Control-Expose-Headers"), "X-Correlation-ID") {
 			t.Fatalf("enrollment response does not expose its correlation header: %v", res.Header())
 		}
 	}

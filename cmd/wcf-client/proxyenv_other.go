@@ -11,5 +11,9 @@ func setSystemProxy(_, _, _ string) error { return nil }
 // clearSystemProxy is a no-op on this platform.
 func clearSystemProxy(_ string) error { return nil }
 
-// isSystemProxySet always returns false on this platform.
-func isSystemProxySet(_ string) bool { return false }
+func inspectSystemProxy(_, _ string) systemProxyHealth {
+	return systemProxyHealth{
+		State: routingStateUnsupported, Code: "routing_unsupported",
+		Detail: "Automatic operating system routing is not supported on this platform.",
+	}
+}

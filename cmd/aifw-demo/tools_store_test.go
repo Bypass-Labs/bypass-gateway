@@ -180,6 +180,15 @@ func TestToolsStoreRejectsInvalidValues(t *testing.T) {
 	if _, err := store.Add(ctx, "tenant-a", MonitoredTool{Domain: "valid.example", Name: strings.Repeat("x", 129)}); !errors.Is(err, errInvalidMonitoredTool) {
 		t.Fatalf("long name error = %v", err)
 	}
+	if _, err := store.Add(ctx, "tenant-a", MonitoredTool{Domain: "api.openai.com", Name: "Alias collision"}); !errors.Is(err, errToolDomainExists) {
+		t.Fatalf("built-in dependency add error = %v", err)
+	}
+	if _, updated, err := store.Update(ctx, "tenant-a", added.ID, MonitoredToolUpdate{Domain: toolStringPtr("api.openai.com")}); !errors.Is(err, errToolDomainExists) || updated {
+		t.Fatalf("built-in dependency update = %v, err=%v", updated, err)
+	}
+	if _, err := store.Add(ctx, "tenant-a", MonitoredTool{Domain: "login.auth.openai.com", Name: "Dependency child"}); !errors.Is(err, errToolDomainExists) {
+		t.Fatalf("built-in dependency child add error = %v", err)
+	}
 	if _, err := store.List(ctx, "bad\ntenant"); !errors.Is(err, errInvalidMonitoredTool) {
 		t.Fatalf("invalid tenant error = %v", err)
 	}

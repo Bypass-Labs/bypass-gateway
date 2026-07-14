@@ -107,6 +107,32 @@ func TestControlPlaneAuth_RoleAndTenantIsolation(t *testing.T) {
 	}
 }
 
+func TestControlPlaneAuth_PolicyRolesAreLeastPrivilege(t *testing.T) {
+	srv, signer := newControlPlaneTestServer(t)
+	viewer := signControlPlaneToken(t, signer, "acme", "viewer")
+	policyAdmin := signControlPlaneToken(t, signer, "acme", "policy_admin")
+	tests := []struct {
+		name, method, path, token string
+		want                      int
+	}{
+		{name: "viewer reads policy", method: http.MethodGet, path: "/api/admin/policy?tenant_id=acme", token: viewer, want: http.StatusServiceUnavailable},
+		{name: "viewer cannot mutate policy", method: http.MethodPost, path: "/api/admin/policy/preview?tenant_id=acme", token: viewer, want: http.StatusForbidden},
+		{name: "policy admin mutates policy", method: http.MethodPost, path: "/api/admin/policy/preview?tenant_id=acme", token: policyAdmin, want: http.StatusServiceUnavailable},
+		{name: "policy admin cannot manage roles", method: http.MethodGet, path: "/api/admin/roles?tenant_id=acme", token: policyAdmin, want: http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			req.Header.Set("Authorization", "Bearer "+tt.token)
+			res := httptest.NewRecorder()
+			srv.http.Handler.ServeHTTP(res, req)
+			if res.Code != tt.want {
+				t.Fatalf("status = %d, want %d body=%s", res.Code, tt.want, res.Body.String())
+			}
+		})
+	}
+}
+
 func TestAuthSessionReturnsOnlyAuthorizedWorkspaceContext(t *testing.T) {
 	srv, signer := newControlPlaneTestServer(t)
 	admin := signControlPlaneToken(t, signer, "acme", "admin")
@@ -438,6 +464,96 @@ func TestDemoCORSRestrictsOrigins(t *testing.T) {
 	if extensionRes.Code != http.StatusNoContent || extensionRes.Header().Get("Access-Control-Allow-Origin") != extensionOrigin {
 		t.Fatalf("extension response status=%d headers=%v", extensionRes.Code, extensionRes.Header())
 	}
+}
+
+func TestDemoCORSConfiguredAdminMutationContract(t *testing.T) {
+	const allowedOrigin = "https://console.example"
+	t.Setenv("AIFW_DEMO_CORS_ORIGINS", allowedOrigin)
+
+	called := false
+	handler := withCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		w.Header().Set("ETag", `"12"`)
+		w.Header().Set("Idempotency-Replayed", "true")
+		w.Header().Set("X-Correlation-ID", "de305d54-75b4-431b-adb2-eb6b9e546014")
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	for _, path := range []string{"/api/admin/policy/rules", "/api/onboarding/join"} {
+		called = false
+		preflight := httptest.NewRequest(http.MethodOptions, "http://demo.test"+path, nil)
+		preflight.Header.Set("Origin", allowedOrigin)
+		preflight.Header.Set("Access-Control-Request-Method", http.MethodPost)
+		preflight.Header.Set("Access-Control-Request-Headers", "authorization, content-type, idempotency-key, x-correlation-id")
+		preflightRes := httptest.NewRecorder()
+		handler.ServeHTTP(preflightRes, preflight)
+		if preflightRes.Code != http.StatusNoContent || called {
+			t.Fatalf("%s preflight status=%d downstream_called=%v, want 204/false", path, preflightRes.Code, called)
+		}
+		if got := preflightRes.Header().Get("Access-Control-Allow-Origin"); got != allowedOrigin {
+			t.Fatalf("%s preflight ACAO = %q, want %q", path, got, allowedOrigin)
+		}
+		for _, header := range []string{"Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-ID"} {
+			if !corsHeaderListContains(preflightRes.Header().Get("Access-Control-Allow-Headers"), header) {
+				t.Fatalf("%s preflight does not allow %s: %v", path, header, preflightRes.Header())
+			}
+		}
+		if !corsHeaderListContains(preflightRes.Header().Get("Access-Control-Allow-Methods"), http.MethodPost) {
+			t.Fatalf("%s preflight does not allow POST: %v", path, preflightRes.Header())
+		}
+		if got := preflightRes.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+			t.Fatalf("%s preflight allows credentials: %q", path, got)
+		}
+	}
+
+	actual := httptest.NewRequest(http.MethodPost, "http://demo.test/api/admin/policy/rules", strings.NewReader(`{}`))
+	actual.Header.Set("Origin", allowedOrigin)
+	actual.Header.Set("Authorization", "Bearer signed")
+	actual.Header.Set("Content-Type", "application/json")
+	actual.Header.Set("Idempotency-Key", "policy-request-0001")
+	actualRes := httptest.NewRecorder()
+	handler.ServeHTTP(actualRes, actual)
+	if actualRes.Code != http.StatusOK || !called {
+		t.Fatalf("actual status=%d downstream_called=%v, want 200/true", actualRes.Code, called)
+	}
+	if got := actualRes.Header().Get("Access-Control-Allow-Origin"); got != allowedOrigin || got == "*" {
+		t.Fatalf("actual ACAO = %q, want exact configured origin", got)
+	}
+	for _, header := range []string{"ETag", "Idempotency-Replayed", "X-Correlation-ID"} {
+		if !corsHeaderListContains(actualRes.Header().Get("Access-Control-Expose-Headers"), header) {
+			t.Fatalf("actual response does not expose %s: %v", header, actualRes.Header())
+		}
+	}
+	if actualRes.Header().Get("ETag") != `"12"` ||
+		actualRes.Header().Get("Idempotency-Replayed") != "true" ||
+		actualRes.Header().Get("X-Correlation-ID") == "" {
+		t.Fatalf("downstream policy headers were not preserved: %v", actualRes.Header())
+	}
+	if got := actualRes.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+		t.Fatalf("actual response allows credentials: %q", got)
+	}
+
+	called = false
+	disallowed := httptest.NewRequest(http.MethodPost, "http://demo.test/api/admin/policy/rules", strings.NewReader(`{}`))
+	disallowed.Header.Set("Origin", "https://evil.example")
+	disallowed.Header.Set("Idempotency-Key", "policy-request-evil")
+	disallowedRes := httptest.NewRecorder()
+	handler.ServeHTTP(disallowedRes, disallowed)
+	if disallowedRes.Code != http.StatusForbidden || called {
+		t.Fatalf("disallowed status=%d downstream_called=%v, want 403/false", disallowedRes.Code, called)
+	}
+	if got := disallowedRes.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("disallowed ACAO = %q, want empty", got)
+	}
+}
+
+func corsHeaderListContains(value, want string) bool {
+	for _, field := range strings.Split(value, ",") {
+		if strings.EqualFold(strings.TrimSpace(field), want) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestDemoRequestBodyLimit(t *testing.T) {

@@ -294,8 +294,8 @@ func TestFailedDashboardEnrollmentDoesNotReplaceActiveTarget(t *testing.T) {
 
 	d.handleEnroll(rec, req)
 
-	if rec.Code != http.StatusBadGateway {
-		t.Fatalf("status = %d, want %d body=%s", rec.Code, http.StatusBadGateway, rec.Body.String())
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d body=%s", rec.Code, http.StatusForbidden, rec.Body.String())
 	}
 	snap := cfg.Snapshot()
 	if snap.TenantURL != "https://active.example" || snap.AppID != "active-app" {
@@ -338,8 +338,8 @@ func TestDashboardEscapesRemoteErrorsBeforeRenderingHTML(t *testing.T) {
 	html := string(dashboardHTML)
 	for _, want := range []string{
 		"esc(data.error || 'Login failed')",
-		"esc(data.error || 'Enrollment failed')",
-		"esc(e.message || 'Enrollment failed')",
+		`msg.innerHTML = '<div class="msg err">' + esc(message) + '</div>'`,
+		"showEnrollmentError(msg, fields, invalid, data.error || 'Enrollment failed')",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("dashboard HTML does not escape dynamic error expression %q", want)

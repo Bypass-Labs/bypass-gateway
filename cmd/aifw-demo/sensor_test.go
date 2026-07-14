@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,7 +18,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/aifw/aifw/internal/audit"
+	"github.com/aifw/aifw/internal/detection/rules/builtin"
 )
 
 type sensorAuditStore struct {
@@ -80,6 +84,8 @@ func newSensorEventsTestServer(t *testing.T, withWriter bool) (*demoServer, *aud
 		orgSigner:    signer,
 		auditHMACKey: bytes.Repeat([]byte{0x4a}, 32),
 		fleetStore:   fleetStore,
+		policyStore:  NewPolicyLifecycleStore(),
+		toolsStore:   NewToolsStore(),
 		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	var writer *audit.Writer
@@ -95,6 +101,111 @@ func newSensorEventsTestServer(t *testing.T, withWriter bool) (*demoServer, *aud
 		t.Cleanup(func() { _ = writer.Stop() })
 	}
 	return &demoServer{rt: runtime}, writer, store, token
+}
+
+func sensorPolicyEvidence(t *testing.T, server *demoServer, domain string) sensorEvent {
+	t.Helper()
+	snapshot, err := server.rt.policyStore.Snapshot(t.Context(), "sensor-tenant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools, err := server.policyTools(t.Context(), "sensor-tenant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	applications, err := applicationSnapshot(snapshot, tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(applications.Services)
+	hash := sha256.Sum256(raw)
+	applications.Version = snapshot.Version + ".apps_" + hex.EncodeToString(hash[:6])
+	decision, err := applicationpolicy.Evaluate(applications, domain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundleVersion := "sb_0123456789abcdef0123456789abcdef"
+	proof, err := issueEvidenceProof(
+		server.rt.orgSigner,
+		"sensor-tenant",
+		"device-123",
+		evidenceSurfaceSB,
+		snapshot.Version,
+		bundleVersion,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sensorEvent{
+		ID: uuid.NewString(), Type: "block", Domain: domain,
+		Timestamp: time.Now().UTC().Format(time.RFC3339Nano), Tenant: "sensor-tenant",
+		DeviceID: "device-123", Verdict: "block", RuleIDs: []string{"R-EN-PE-001"},
+		PolicyVersion: snapshot.Version, BundleVersion: bundleVersion, EvidenceProof: &proof,
+		ApplicationPolicyVersion: applications.Version, ApplicationID: decision.ServiceID,
+		ApplicationIntent: decision.Intent, ApplicationDisposition: decision.Disposition,
+		ApplicationReason: decision.ReasonCode,
+		RuleOutcomes: []runtimeRuleOutcome{{
+			RuleID: "R-EN-PE-001", RuleVersion: builtin.MustLoad().Version,
+			ConfiguredAction: ruleActionBlock, EffectiveAction: ruleActionBlock,
+			Outcome: string(ruleActionBlock), OverrideApplied: false,
+		}},
+	}
+}
+
+func TestSensorPolicyEvidenceRejectsExtraRuleIDWithoutOutcome(t *testing.T) {
+	server, _, _, _ := newSensorEventsTestServer(t, false)
+	event := sensorPolicyEvidence(t, server, "claude.ai")
+	event.RuleIDs = append(event.RuleIDs, "forged-extra-rule")
+	if _, _, err := normalizeSensorEvent(event, "sensor-tenant", "device-123"); err == nil ||
+		!strings.Contains(err.Error(), "exactly match") {
+		t.Fatalf("extra rule ID error = %v", err)
+	}
+}
+
+func TestFleetStoreRejectsUntrustedStructuredRuleEvidence(t *testing.T) {
+	store := NewFleetStore()
+	err := store.RecordUsage(UsageEvent{
+		RequestID: "de305d54-75b4-431b-adb2-eb6b9e546014",
+		DeviceID:  "device-123",
+		TenantID:  "sensor-tenant",
+		Timestamp: time.Now().UTC(),
+		Provider:  "ChatGPT",
+		RuleOutcomes: []runtimeRuleOutcome{{
+			RuleID: "rule-1", RuleVersion: "1", ConfiguredAction: ruleActionMonitor,
+			EffectiveAction: ruleActionMonitor, Outcome: string(ruleActionMonitor),
+		}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "not verified") {
+		t.Fatalf("untrusted structured evidence error = %v", err)
+	}
+}
+
+func TestSensorEventsAcceptsVersionBoundPolicyEvidenceAndRejectsTampering(t *testing.T) {
+	server, writer, store, token := newSensorEventsTestServer(t, true)
+	valid := sensorPolicyEvidence(t, server, "claude.ai")
+	tampered := sensorPolicyEvidence(t, server, "chatgpt.com")
+	tampered.ApplicationID = "claude"
+
+	response := postSensorEvents(t, server, token, []sensorEvent{valid, tampered})
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
+	}
+	if accepted, rejected := sensorEventResult(t, response); accepted != 1 || rejected != 1 {
+		t.Fatalf("accepted/rejected = %d/%d, want 1/1", accepted, rejected)
+	}
+	if err := writer.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	records := store.captured()
+	if len(records) != 1 || records[0].PolicyVersion != valid.PolicyVersion ||
+		records[0].CatalogVersion != valid.BundleVersion || records[0].VerdictReasonCode != valid.ApplicationReason {
+		t.Fatalf("version-bound sensor audit evidence = %+v", records)
+	}
+	activity := server.rt.fleetStore.RecentActivity("sensor-tenant", 10)
+	if len(activity) != 1 || activity[0].EvidenceTrust != "client_reported_policy_verified" ||
+		len(activity[0].RuleOutcomes) != 1 {
+		t.Fatalf("fleet policy evidence = %+v", activity)
+	}
 }
 
 func postSensorEvents(t *testing.T, server *demoServer, token string, events []sensorEvent) *httptest.ResponseRecorder {

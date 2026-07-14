@@ -60,3 +60,46 @@ test('reports denied optional gateway access', async () => {
     /permission was not granted/,
   );
 });
+
+test('requests only missing browser-wide quarantine origins and rolls back only those it granted', async () => {
+  const requested = [];
+  const removed = [];
+  globalThis.chrome = { permissions: {
+    async contains({ origins }) { return origins[0] === 'https://*/*'; },
+    async request(permission) { requested.push(permission); return true; },
+    async remove(permission) { removed.push(permission); return true; },
+  } };
+
+  const grant = await gatewayPermission.ensureQuarantinePermission();
+  assert.deepEqual(grant, { newlyGrantedOrigins: ['http://*/*'] });
+  assert.deepEqual(requested, [{ origins: ['http://*/*'] }]);
+  await gatewayPermission.rollbackQuarantinePermission(grant);
+  assert.deepEqual(removed, [{ origins: ['http://*/*'] }]);
+});
+
+test('does not claim pre-existing browser-wide permission ownership', async () => {
+  let requests = 0;
+  let removals = 0;
+  globalThis.chrome = { permissions: {
+    async contains() { return true; },
+    async request() { requests++; return true; },
+    async remove() { removals++; return true; },
+  } };
+
+  const grant = await gatewayPermission.ensureQuarantinePermission();
+  await gatewayPermission.rollbackQuarantinePermission(grant);
+  assert.deepEqual(grant, { newlyGrantedOrigins: [] });
+  assert.equal(requests, 0);
+  assert.equal(removals, 0);
+});
+
+test('refuses enrollment quarantine when browser-wide coverage is denied', async () => {
+  globalThis.chrome = { permissions: {
+    async contains() { return false; },
+    async request() { return false; },
+  } };
+  await assert.rejects(
+    gatewayPermission.ensureQuarantinePermission(),
+    /Browser-wide protection permission was not granted/,
+  );
+});

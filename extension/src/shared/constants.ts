@@ -14,6 +14,21 @@ export const AI_DOMAINS = [
   'groq.com',
   'chat.mistral.ai',
   'you.com',
+  'dashboard.cohere.com',
+  'openrouter.ai',
+] as const;
+
+export const PACKAGED_APPLICATION_DOMAINS = [
+  ...AI_DOMAINS,
+  'api.openai.com',
+  'api.anthropic.com',
+  'generativelanguage.googleapis.com',
+  'api.perplexity.ai',
+  'api.x.ai',
+  'api.groq.com',
+  'api.mistral.ai',
+  'api.cohere.ai',
+  'api.openrouter.ai',
 ] as const;
 
 export const API_PATHS = {

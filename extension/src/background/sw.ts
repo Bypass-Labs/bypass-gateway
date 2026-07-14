@@ -8,19 +8,52 @@ import { API_PATHS, BUNDLE_SYNC_INTERVAL_MIN } from '../shared/constants.js';
 import { syncBundle, getCachedBundle } from './bundle-sync.js';
 import { validateSensorBundle } from './bundle-policy.js';
 import { clearRules, detect, isRulesReady, loadRules } from './detector.js';
-import { enqueueEvent, startFlushTimer, flush } from './event-queue.js';
+import { clearEventQueue, enqueueEvent, startFlushTimer, flush } from './event-queue.js';
 import {
   authenticatedFetch,
   getEnrollmentIdentity,
   isEnrolled,
 } from './auth.js';
-import { sameEnrollmentIdentity } from '../shared/enrollment-identity.js';
+import {
+  sameEnrollmentIdentity,
+  toEnrollmentIdentity,
+} from '../shared/enrollment-identity.js';
 import { detectAccountContext } from './inventory.js';
 import { buildUsagePayload } from './usage-payload.js';
+import {
+  effectiveCompiledRules,
+  evaluateApplication,
+  FULL_APPLICATION_COVERAGE_ORIGINS,
+  managedOutcomes,
+  matchingCustomOutcomes,
+  requiredApplicationOrigins,
+} from './runtime-policy.js';
+import {
+  ApplicationCoverageError,
+  clearContentRegistration,
+  installEnrollmentQuarantine,
+  reconcileContentRegistration,
+} from './content-registration.js';
+import { activateEnrollment } from './enrollment-activation.js';
 // Importing web-request registers the webRequest listener at module scope.
-import { startWebRequestObserver } from './web-request.js';
+import {
+  setMainFrameRequestObserver,
+  startWebRequestObserver,
+} from './web-request.js';
 import type { EnrollmentIdentity } from '../shared/enrollment-identity.js';
-import type { SensorBundle, SensorMessage, CheckVerdictResponse, GetStatusResponse, SyncBundleResponse } from '../shared/types.js';
+import type {
+  ApplicationDecision,
+  ActivateEnrollmentRequest,
+  ActivateEnrollmentResponse,
+  SensorBundle,
+  SensorEvent,
+  SensorMessage,
+  CheckVerdictResponse,
+  GetApplicationDecisionResponse,
+  GetStatusResponse,
+  RuleOutcome,
+  SyncBundleResponse,
+} from '../shared/types.js';
 
 console.log('[wcf-sensor] service worker starting');
 
@@ -57,22 +90,55 @@ flush().catch(e => console.warn('[wcf-sensor] startup flush error:', e));
 
 const bundleSyncsInFlight = new Map<string, Promise<SyncBundleResponse>>();
 let activePolicyIdentity: EnrollmentIdentity | null = null;
+let activeBundle: SensorBundle | null = null;
+let missingApplicationOrigins: string[] = [];
+let pendingPolicyIdentity: EnrollmentIdentity | null = null;
+let runtimeTransitionBlocked = false;
+let policyMutationTail: Promise<void> = Promise.resolve();
+let enrollmentActivationTail: Promise<void> = Promise.resolve();
+
+setMainFrameRequestObserver(hostname => {
+  void recordMainFrameApplicationDecision(hostname).catch(() => {
+    console.warn('[wcf-sensor] main-frame policy evidence could not be queued');
+  });
+});
+
+const ENROLLMENT_LOCAL_KEYS = [
+  'event_queue', 'sensor_bundle', 'bundle_jwks', 'bundle_etag', 'bundle_app_id',
+  'bundle_gateway_url', 'last_sync', 'gateway_url', 'refresh_token', 'tenant_id',
+  'app_id', 'wcf_username', 'wcf_hostname', 'gateway_permission_origin',
+  'application_permission_origins',
+];
+const ENROLLMENT_SESSION_KEYS = ['access_token'];
 
 async function initializeRules(): Promise<void> {
+  let identity: EnrollmentIdentity | null = null;
   try {
-    const identity = await getEnrollmentIdentity();
+    identity = await getEnrollmentIdentity();
     const cached = identity ? await getCachedBundle(identity) : null;
     if (cached) {
       const validated = validateSensorBundle(cached);
       if (!identity || validated.app_id !== identity.appID) {
         throw new Error('cached policy belongs to another enrollment');
       }
-      applyBundle(validated, identity);
+      await applyBundle(validated, identity);
       console.log('[wcf-sensor] restored cached policy bundle', cached.version);
+    } else if (identity) {
+      await enterEnrollmentQuarantine(identity);
     }
   } catch (err) {
     clearRules();
     activePolicyIdentity = null;
+    activeBundle = null;
+    missingApplicationOrigins = [];
+    if (identity) {
+      try {
+        await enterEnrollmentQuarantine(identity);
+      } catch (quarantineError) {
+        missingApplicationOrigins = [...FULL_APPLICATION_COVERAGE_ORIGINS];
+        console.warn('[wcf-sensor] enrollment quarantine unavailable:', quarantineError);
+      }
+    }
     console.warn('[wcf-sensor] cached policy rejected:', err);
   }
   try {
@@ -82,13 +148,68 @@ async function initializeRules(): Promise<void> {
   }
 }
 
-function applyBundle(bundle: SensorBundle, identity: EnrollmentIdentity): void {
-  if (bundle.app_id !== identity.appID) {
-    throw new Error('policy bundle belongs to another enrollment');
+async function applyBundle(bundle: SensorBundle, identity: EnrollmentIdentity): Promise<void> {
+  await withPolicyMutation(async () => {
+    const currentIdentity = await getEnrollmentIdentity();
+    if (!sameEnrollmentIdentity(currentIdentity, identity)) {
+      throw new Error('enrollment changed before policy activation');
+    }
+    if (pendingPolicyIdentity && !sameEnrollmentIdentity(pendingPolicyIdentity, identity)) {
+      throw new Error('policy activation superseded by an enrollment change');
+    }
+    if (bundle.app_id !== identity.appID) {
+      throw new Error('policy bundle belongs to another enrollment');
+    }
+    const effective = effectiveCompiledRules(bundle);
+    try {
+      const registration = await reconcileContentRegistration(bundle);
+      missingApplicationOrigins = registration.missingOrigins;
+    } catch (error) {
+      missingApplicationOrigins = error instanceof ApplicationCoverageError
+        ? [...error.missingOrigins]
+        : requiredApplicationOrigins(bundle.application_policy);
+      throw error;
+    }
+    try {
+      loadRules(effective.regex, effective.combos, bundle.normalizer);
+      if (!isRulesReady()) throw new Error('bundle did not contain any usable regex rules');
+    } catch (error) {
+      if (activeBundle) await reconcileContentRegistration(activeBundle).catch(() => undefined);
+      else await installEnrollmentQuarantine(identity.gatewayURL).catch(() => undefined);
+      throw error;
+    }
+    activeBundle = bundle;
+    activePolicyIdentity = identity;
+    pendingPolicyIdentity = null;
+    runtimeTransitionBlocked = false;
+  });
+}
+
+async function withPolicyMutation<T>(operation: () => Promise<T>): Promise<T> {
+  const previous = policyMutationTail;
+  let release: () => void = () => undefined;
+  policyMutationTail = new Promise<void>(resolve => { release = resolve; });
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
   }
-  loadRules(bundle.compiled_rules.regex, bundle.compiled_rules.combos, bundle.normalizer);
-  if (!isRulesReady()) throw new Error('bundle did not contain any usable regex rules');
-  activePolicyIdentity = identity;
+}
+
+async function enterEnrollmentQuarantine(identity: EnrollmentIdentity): Promise<void> {
+  await withPolicyMutation(async () => {
+    const previouslyBlocked = runtimeTransitionBlocked;
+    pendingPolicyIdentity = identity;
+    runtimeTransitionBlocked = true;
+    try {
+      await installEnrollmentQuarantine(identity.gatewayURL);
+    } catch (error) {
+      pendingPolicyIdentity = null;
+      runtimeTransitionBlocked = previouslyBlocked;
+      throw error;
+    }
+  });
 }
 
 async function doSync(): Promise<SyncBundleResponse> {
@@ -105,6 +226,11 @@ async function doSync(): Promise<SyncBundleResponse> {
 }
 
 async function performSync(identity: EnrollmentIdentity): Promise<SyncBundleResponse> {
+  const cacheKeys = [
+    'sensor_bundle', 'bundle_jwks', 'bundle_etag', 'bundle_app_id',
+    'bundle_gateway_url', 'last_sync',
+  ];
+  const previousCache = await chrome.storage.local.get(cacheKeys) as Record<string, unknown>;
   try {
     const bundle = await syncBundle(identity);
     if (bundle) {
@@ -112,7 +238,12 @@ async function performSync(identity: EnrollmentIdentity): Promise<SyncBundleResp
       if (!sameEnrollmentIdentity(currentIdentity, identity)) {
         throw new Error('enrollment changed during policy sync');
       }
-      applyBundle(bundle, identity);
+      try {
+        await applyBundle(bundle, identity);
+      } catch (error) {
+        await restoreBundleCache(cacheKeys, previousCache);
+        throw error;
+      }
       console.log('[wcf-sensor] bundle synced, loaded', bundle.compiled_rules.regex.length, 'regex rules and', bundle.compiled_rules.combos.length, 'combos');
       return { ok: true };
     }
@@ -123,21 +254,194 @@ async function performSync(identity: EnrollmentIdentity): Promise<SyncBundleResp
   }
 }
 
+async function restoreBundleCache(keys: string[], snapshot: Record<string, unknown>): Promise<void> {
+  await chrome.storage.local.remove(keys);
+  const existing = Object.fromEntries(Object.entries(snapshot).filter(([, value]) => value !== undefined));
+  if (Object.keys(existing).length > 0) await chrome.storage.local.set(existing);
+}
+
+async function handleEnrollmentActivation(
+  request: ActivateEnrollmentRequest,
+): Promise<ActivateEnrollmentResponse> {
+  let identity: EnrollmentIdentity;
+  try {
+    identity = validateEnrollmentActivation(request);
+  } catch (error) {
+    return {
+      ok: false,
+      enrollment_saved: false,
+      identity_changed: false,
+      error: error instanceof Error ? error.message : 'Enrollment activation is invalid.',
+    };
+  }
+  let previousEnrollmentIdentity: EnrollmentIdentity | null = null;
+  try {
+    return await withEnrollmentActivation(async () => {
+      await rulesInitialization;
+      previousEnrollmentIdentity = await getEnrollmentIdentity();
+      const localSnapshot = await chrome.storage.local.get(
+        ENROLLMENT_LOCAL_KEYS,
+      ) as Record<string, unknown>;
+      const sessionSnapshot = await chrome.storage.session.get(
+        ENROLLMENT_SESSION_KEYS,
+      ) as Record<string, unknown>;
+      const previousBundle = activeBundle;
+      const previousPolicyIdentity = activePolicyIdentity;
+      const previousPendingIdentity = pendingPolicyIdentity;
+      const previousTransitionBlocked = runtimeTransitionBlocked;
+      const previousMissingOrigins = [...missingApplicationOrigins];
+      const existingOwnedOrigins = Array.isArray(localSnapshot.application_permission_origins)
+        ? localSnapshot.application_permission_origins.filter(
+            (origin): origin is string => typeof origin === 'string',
+          )
+        : [];
+      const ownedApplicationOrigins = [...new Set([
+        ...existingOwnedOrigins,
+        ...request.newly_granted_application_origins,
+      ])];
+
+      return activateEnrollment(identity, {
+        currentIdentity: getEnrollmentIdentity,
+        enterQuarantine: enterEnrollmentQuarantine,
+        commitIdentity: async identityChanged => {
+          if (identityChanged) await clearEventQueue();
+          await chrome.storage.local.set({
+            ...(identityChanged ? {
+              event_queue: [],
+              sensor_bundle: null,
+              bundle_jwks: null,
+              bundle_etag: '',
+              bundle_app_id: '',
+              bundle_gateway_url: '',
+              last_sync: null,
+            } : {}),
+            gateway_url: identity.gatewayURL,
+            refresh_token: request.refresh_token,
+            tenant_id: request.tenant_id,
+            app_id: identity.appID,
+            wcf_username: request.username,
+            wcf_hostname: request.hostname,
+            gateway_permission_origin: request.gateway_permission_origin,
+            application_permission_origins: ownedApplicationOrigins,
+          });
+          await chrome.storage.session.set({ access_token: request.access_token });
+        },
+        rollbackCommit: async () => {
+          await restoreStorageSnapshot(chrome.storage.local, ENROLLMENT_LOCAL_KEYS, localSnapshot);
+          await restoreStorageSnapshot(chrome.storage.session, ENROLLMENT_SESSION_KEYS, sessionSnapshot);
+          await withPolicyMutation(async () => {
+            if (previousBundle && previousPolicyIdentity) {
+              await reconcileContentRegistration(previousBundle);
+            } else if (previousEnrollmentIdentity) {
+              await installEnrollmentQuarantine(previousEnrollmentIdentity.gatewayURL);
+            } else {
+              await clearContentRegistration();
+            }
+            pendingPolicyIdentity = previousPendingIdentity;
+            runtimeTransitionBlocked = previousTransitionBlocked;
+            missingApplicationOrigins = previousMissingOrigins;
+          });
+        },
+        deactivatePreviousPolicy: () => {
+          clearRules();
+          activePolicyIdentity = null;
+          activeBundle = null;
+          missingApplicationOrigins = [];
+        },
+        syncPolicy: async expectedIdentity => {
+          const current = await getEnrollmentIdentity();
+          if (!sameEnrollmentIdentity(current, expectedIdentity)) {
+            return { ok: false, error: 'Enrollment changed before policy sync.' };
+          }
+          return doSync();
+        },
+      });
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      enrollment_saved: false,
+      identity_changed: !sameEnrollmentIdentity(previousEnrollmentIdentity, identity),
+      protection_active: runtimeTransitionBlocked,
+      error: error instanceof Error ? error.message : 'Enrollment activation failed.',
+    };
+  }
+}
+
+function validateEnrollmentActivation(request: ActivateEnrollmentRequest): EnrollmentIdentity {
+  const appID = boundedEnrollmentField(request.app_id, 'App ID', 256);
+  const gatewayURL = boundedEnrollmentField(request.gateway_url, 'Gateway URL', 2_048);
+  const identity = toEnrollmentIdentity(appID, gatewayURL);
+  if (!identity || identity.appID !== appID || identity.gatewayURL !== gatewayURL) {
+    throw new Error('Enrollment identity is invalid.');
+  }
+  boundedEnrollmentField(request.access_token, 'Access token', 16_384);
+  boundedEnrollmentField(request.refresh_token, 'Refresh token', 16_384);
+  boundedEnrollmentField(request.tenant_id, 'Tenant ID', 256);
+  boundedEnrollmentField(request.username, 'Username', 512);
+  boundedEnrollmentField(request.hostname, 'Hostname', 512);
+  const expectedGatewayOrigin = `${identity.gatewayURL}/*`;
+  if (request.gateway_permission_origin !== '' &&
+      request.gateway_permission_origin !== expectedGatewayOrigin) {
+    throw new Error('Gateway permission ownership is invalid.');
+  }
+  if (!Array.isArray(request.newly_granted_application_origins) ||
+      new Set(request.newly_granted_application_origins).size !==
+        request.newly_granted_application_origins.length ||
+      request.newly_granted_application_origins.some(origin =>
+        !(FULL_APPLICATION_COVERAGE_ORIGINS as readonly string[]).includes(origin))) {
+    throw new Error('Application permission ownership is invalid.');
+  }
+  return identity;
+}
+
+function boundedEnrollmentField(value: unknown, label: string, maxLength: number): string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > maxLength ||
+      value.trim() !== value || /[\u0000-\u001f\u007f]/.test(value)) {
+    throw new Error(`${label} is invalid.`);
+  }
+  return value;
+}
+
+async function restoreStorageSnapshot(
+  area: chrome.storage.StorageArea,
+  keys: string[],
+  snapshot: Record<string, unknown>,
+): Promise<void> {
+  await area.remove(keys);
+  const existing = Object.fromEntries(
+    Object.entries(snapshot).filter(([, value]) => value !== undefined),
+  );
+  if (Object.keys(existing).length > 0) await area.set(existing);
+}
+
+async function withEnrollmentActivation<T>(operation: () => Promise<T>): Promise<T> {
+  const previous = enrollmentActivationTail;
+  let release: () => void = () => undefined;
+  enrollmentActivationTail = new Promise<void>(resolve => { release = resolve; });
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+  }
+}
+
 // ---------- message router ----------
 
 chrome.runtime.onMessage.addListener(
-  (msg: SensorMessage, _sender, sendResponse: (resp: unknown) => void) => {
+  (msg: SensorMessage, sender, sendResponse: (resp: unknown) => void) => {
     // Always send a response, even on rejection — otherwise the message port
     // closes with no reply and the content script's awaited verdict resolves to
     // undefined and throws (and, for block-critical checks, fails open).
-    handleMessage(msg)
+    handleMessage(msg, sender)
       .then(sendResponse)
       .catch((err) => sendResponse({ error: String(err) }));
     return true; // async response
   },
 );
 
-async function handleMessage(msg: SensorMessage): Promise<unknown> {
+async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageSender): Promise<unknown> {
   switch (msg.type) {
     case 'CHECK_VERDICT': {
       await rulesInitialization;
@@ -149,15 +453,82 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
         };
         return resp;
       }
-      if (!isRulesReady() || !sameEnrollmentIdentity(activePolicyIdentity, identity)) return {
+      if (!isRuntimePolicyReady(identity)) return {
         verdict: { action: 'block', matched_rules: ['policy-unavailable'], redactions: [] },
       } satisfies CheckVerdictResponse;
-      const verdict = detect(msg.text);
-      const resp: CheckVerdictResponse = { verdict };
+      const bundle = activeBundle!;
+      let decision: ApplicationDecision;
+      try {
+        decision = evaluateApplication(bundle.application_policy, msg.domain);
+      } catch {
+        return {
+          verdict: { action: 'block', matched_rules: ['application-policy-invalid'], redactions: [] },
+        } satisfies CheckVerdictResponse;
+      }
+      if (decision.disposition === 'block') {
+        return {
+          verdict: {
+            action: 'block',
+            matched_rules: ['application-policy'],
+            redactions: [],
+            rule_outcomes: [],
+            application_decision: decision,
+            policy_version: bundle.policy_version,
+            bundle_version: bundle.bundle_version,
+          },
+        } satisfies CheckVerdictResponse;
+      }
+      const managedVerdict = detect(msg.text);
+      const managed = managedOutcomes(bundle, managedVerdict.matched_rules);
+      const custom = matchingCustomOutcomes(
+        bundle.custom_rules,
+        msg.text,
+        decision.service_id,
+        bundle.assigned_role,
+      );
+      const outcomes = [...managed, ...custom];
+      const matchedRules = outcomes.map(outcome => outcome.rule_id);
+      const resp: CheckVerdictResponse = { verdict: {
+        action: outcomes.some(outcome => outcome.effective_action === 'block') ? 'block' : 'allow',
+        matched_rules: matchedRules,
+        redactions: managedVerdict.redactions,
+        rule_outcomes: outcomes,
+        application_decision: decision,
+        policy_version: bundle.policy_version,
+        bundle_version: bundle.bundle_version,
+      } };
       return resp;
     }
 
+    case 'GET_APPLICATION_DECISION': {
+      await rulesInitialization;
+      const identity = await getEnrollmentIdentity();
+      if (!isRuntimePolicyReady(identity)) throw new Error('policy unavailable');
+      const bundle = activeBundle!;
+      const response: GetApplicationDecisionResponse = {
+        decision: evaluateApplication(bundle.application_policy, msg.domain),
+        policy_version: bundle.policy_version,
+        bundle_version: bundle.bundle_version,
+      };
+      return response;
+    }
+
+    case 'REPORT_APPLICATION_DECISION': {
+      const identity = await getEnrollmentIdentity();
+      if (!isRuntimePolicyReady(identity)) throw new Error('policy unavailable');
+      const bundle = activeBundle!;
+      const decision = evaluateApplication(bundle.application_policy, msg.domain);
+      const eventType = decision.disposition === 'block' ? 'block' : 'allow';
+      await enqueuePolicyEvent(eventType, msg.domain, [], [], decision);
+      return { ok: true };
+    }
+
     case 'REPORT_DISCOVERY': {
+      await rulesInitialization;
+      const reportingIdentity = await getEnrollmentIdentity();
+      if (!isRuntimePolicyReady(reportingIdentity)) {
+        return { ok: false, error: 'policy unavailable' };
+      }
       const acct = detectAccountContext(msg.domain);
       const { tenant_id: dTenant, wcf_device_id: dDevId } = await chrome.storage.local.get(['tenant_id', 'wcf_device_id']) as { tenant_id?: string; wcf_device_id?: string };
       await enqueueEvent({
@@ -172,34 +543,28 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
     }
 
     case 'REPORT_BLOCK': {
-      const { tenant_id: bTenant, wcf_device_id: bDevId } = await chrome.storage.local.get(['tenant_id', 'wcf_device_id']) as { tenant_id?: string; wcf_device_id?: string };
-      await enqueueEvent({
-        type: 'block',
-        domain: msg.domain,
-        timestamp: new Date().toISOString(),
-        tenant: bTenant || '',
-        device_id: bDevId || '',
-        verdict: 'block',
-        rule_ids: msg.rule_ids ?? [],
-      });
+      await rulesInitialization;
+      if (!isRuntimePolicyReady(await getEnrollmentIdentity())) {
+        return { ok: false, error: 'policy unavailable' };
+      }
+      await enqueuePolicyEvent('block', msg.domain, msg.rule_ids ?? [], msg.rule_outcomes ?? []);
       return { ok: true };
     }
 
     case 'REPORT_FLAG': {
-      const { tenant_id: fTenant, wcf_device_id: fDevID } = await chrome.storage.local.get(['tenant_id', 'wcf_device_id']) as { tenant_id?: string; wcf_device_id?: string };
-      await enqueueEvent({
-        type: 'allow',
-        domain: msg.domain,
-        timestamp: new Date().toISOString(),
-        tenant: fTenant || '',
-        device_id: fDevID || '',
-        verdict: 'allow',
-        rule_ids: msg.rule_ids ?? [],
-      });
+      await rulesInitialization;
+      if (!isRuntimePolicyReady(await getEnrollmentIdentity())) {
+        return { ok: false, error: 'policy unavailable' };
+      }
+      await enqueuePolicyEvent('allow', msg.domain, msg.rule_ids ?? [], msg.rule_outcomes ?? []);
       return { ok: true };
     }
 
     case 'REPORT_USAGE': {
+      await rulesInitialization;
+      if (!isRuntimePolicyReady(await getEnrollmentIdentity())) {
+        return { ok: false, error: 'policy unavailable' };
+      }
       const { app_id, wcf_device_id, gateway_url, wcf_username, wcf_hostname, capture_content } = await chrome.storage.local.get(['app_id', 'wcf_device_id', 'gateway_url', 'wcf_username', 'wcf_hostname', 'capture_content']) as { app_id?: string; wcf_device_id?: string; gateway_url?: string; wcf_username?: string; wcf_hostname?: string; capture_content?: boolean };
       if (!app_id || !gateway_url) return { ok: false, error: 'not enrolled' };
 
@@ -210,6 +575,7 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
         username: wcf_username || '',
         extensionVersion: chrome.runtime.getManifest().version,
         captureContent: capture_content === true,
+        policyEvidence: runtimeUsageEvidence(msg.domain, msg.user_prompt),
       });
 
       const usageResp = await authenticatedFetch(`${gateway_url}${API_PATHS.USAGE}`, {
@@ -234,38 +600,86 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
       const bundle = identity ? await getCachedBundle(identity) : null;
       const resp: GetStatusResponse = {
         enrolled,
-        enforcement_ready: isRulesReady() && sameEnrollmentIdentity(activePolicyIdentity, identity),
+        enforcement_ready: isRuntimePolicyReady(identity) && missingApplicationOrigins.length === 0,
         last_sync: bundle ? last_sync ?? null : null,
         version: bundle?.version ?? 'none',
+        policy_version: activeBundle?.policy_version ?? 'none',
+        missing_application_origins: [...missingApplicationOrigins],
       };
       return resp;
     }
 
+    case 'ACTIVATE_ENROLLMENT':
+      if (!isTrustedExtensionPage(sender)) {
+        return {
+          ok: false,
+          enrollment_saved: false,
+          identity_changed: false,
+          error: 'Enrollment activation is only available to extension pages.',
+        } satisfies ActivateEnrollmentResponse;
+      }
+      return handleEnrollmentActivation(msg);
+
     case 'SYNC_BUNDLE':
+      if (!isTrustedExtensionPage(sender)) {
+        return { ok: false, error: 'Policy sync is only available to extension pages.' };
+      }
       return doSync();
 
     case 'UNENROLL': {
-      const identity = await getEnrollmentIdentity();
-      const { gateway_permission_origin } = await chrome.storage.local.get(
-        'gateway_permission_origin',
-      ) as { gateway_permission_origin?: string };
-      const ownedGatewayOrigin = identity &&
-        gateway_permission_origin === `${identity.gatewayURL}/*`
-        ? gateway_permission_origin
-        : null;
-      await chrome.storage.session.remove('access_token');
-      await chrome.storage.local.remove([
-        'gateway_url', 'refresh_token', 'tenant_id', 'app_id',
-        'sensor_bundle', 'bundle_jwks', 'bundle_etag', 'bundle_app_id',
-        'bundle_gateway_url', 'last_sync',
-        'event_queue', 'wcf_username', 'wcf_hostname', 'capture_content',
-        'gateway_permission_origin',
-      ]);
-      clearRules();
-      activePolicyIdentity = null;
-      if (ownedGatewayOrigin) {
+      if (!isTrustedExtensionPage(sender)) {
+        return { ok: false, error: 'Disconnect is only available to extension pages.' };
+      }
+      const cleanup = await withPolicyMutation(async () => {
+        const identity = await getEnrollmentIdentity();
+        const stored = await chrome.storage.local.get([
+          'gateway_permission_origin', 'application_permission_origins',
+        ]) as {
+          gateway_permission_origin?: string;
+          application_permission_origins?: string[];
+        };
+        const ownedGatewayOrigin = identity &&
+          stored.gateway_permission_origin === `${identity.gatewayURL}/*`
+          ? stored.gateway_permission_origin
+          : null;
+        const previousBundle = activeBundle;
+        const previousTransitionBlocked = runtimeTransitionBlocked;
+        runtimeTransitionBlocked = true;
+        await clearContentRegistration();
         try {
-          await chrome.permissions.remove({ origins: [ownedGatewayOrigin] });
+          await clearEventQueue();
+          await chrome.storage.session.remove('access_token');
+          await chrome.storage.local.remove([
+            'gateway_url', 'refresh_token', 'tenant_id', 'app_id',
+            'sensor_bundle', 'bundle_jwks', 'bundle_etag', 'bundle_app_id',
+            'bundle_gateway_url', 'last_sync',
+            'event_queue', 'wcf_username', 'wcf_hostname', 'capture_content',
+            'gateway_permission_origin', 'application_permission_origins',
+          ]);
+        } catch (error) {
+          if (previousBundle) await reconcileContentRegistration(previousBundle);
+          else if (identity) await installEnrollmentQuarantine(identity.gatewayURL);
+          runtimeTransitionBlocked = previousTransitionBlocked;
+          throw error;
+        }
+        clearRules();
+        activePolicyIdentity = null;
+        activeBundle = null;
+        pendingPolicyIdentity = null;
+        missingApplicationOrigins = [];
+        runtimeTransitionBlocked = false;
+        return {
+          ownedGatewayOrigin,
+          applicationPermissionOrigins: stored.application_permission_origins ?? [],
+        };
+      });
+      const application_permission_origins = cleanup.applicationPermissionOrigins;
+      if (application_permission_origins?.length) {
+        await chrome.permissions.remove({ origins: application_permission_origins }).catch(() => false);
+      }
+      if (cleanup.ownedGatewayOrigin) {
+        try {
+          await chrome.permissions.remove({ origins: [cleanup.ownedGatewayOrigin] });
         } catch (_) {}
       }
       return { ok: true };
@@ -273,5 +687,133 @@ async function handleMessage(msg: SensorMessage): Promise<unknown> {
 
     default:
       return { error: 'unknown message type' };
+  }
+}
+
+function isRuntimePolicyReady(identity: EnrollmentIdentity | null): boolean {
+  return !runtimeTransitionBlocked && activeBundle !== null && isRulesReady() &&
+    sameEnrollmentIdentity(activePolicyIdentity, identity);
+}
+
+function isTrustedExtensionPage(sender: chrome.runtime.MessageSender): boolean {
+  if (sender.id !== chrome.runtime.id) return false;
+  const source = sender.url ?? sender.origin ?? '';
+  return source.startsWith(chrome.runtime.getURL(''));
+}
+
+async function recordMainFrameApplicationDecision(hostname: string): Promise<void> {
+  await rulesInitialization;
+  const identity = await getEnrollmentIdentity();
+  if (!isRuntimePolicyReady(identity)) return;
+  const observedHost = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const gatewayHost = identity
+    ? new URL(identity.gatewayURL).hostname.toLowerCase().replace(/^\[|\]$/g, '')
+    : '';
+  if (observedHost === gatewayHost || observedHost === 'localhost' ||
+      observedHost === '127.0.0.1' || observedHost === '::1') return;
+  const bundle = activeBundle!;
+  let decision: ApplicationDecision;
+  try {
+    decision = evaluateApplication(bundle.application_policy, observedHost);
+  } catch {
+    return;
+  }
+  if (decision.disposition === 'allow') return;
+  await enqueuePolicyEvent(
+    decision.disposition === 'block' ? 'block' : 'allow',
+    observedHost,
+    [],
+    [],
+    decision,
+  );
+}
+
+async function enqueuePolicyEvent(
+  type: 'allow' | 'block',
+  domain: string,
+  ruleIDs: string[],
+  outcomes: RuleOutcome[],
+  suppliedDecision?: ApplicationDecision,
+): Promise<void> {
+  const { tenant_id, wcf_device_id } = await chrome.storage.local.get([
+    'tenant_id', 'wcf_device_id',
+  ]) as { tenant_id?: string; wcf_device_id?: string };
+  const bundle = activeBundle;
+  let decision = suppliedDecision;
+  if (!decision && bundle) {
+    try { decision = evaluateApplication(bundle.application_policy, domain); } catch { /* omit invalid evidence */ }
+  }
+  const event: SensorEvent = {
+    type,
+    domain,
+    timestamp: new Date().toISOString(),
+    tenant: tenant_id || '',
+    device_id: wcf_device_id || '',
+    verdict: type,
+    rule_ids: ruleIDs,
+    rule_outcomes: outcomes,
+    ...(bundle ? {
+      policy_version: bundle.policy_version,
+      bundle_version: bundle.bundle_version,
+      application_policy_version: bundle.application_policy.version,
+      evidence_proof: bundle.evidence_proof,
+    } : {}),
+    ...(decision ? {
+      application_id: decision.service_id,
+      application_intent: decision.intent,
+      application_disposition: decision.disposition,
+      application_reason: decision.reason_code,
+    } : {}),
+  };
+  await enqueueEvent(event);
+}
+
+function runtimeUsageEvidence(domain: string, text: string): {
+  policyVersion: string;
+  bundleVersion: string;
+  matchedRules: string[];
+  ruleOutcomes: RuleOutcome[];
+  verdict: string;
+  detection: string;
+  evidenceProof: SensorBundle['evidence_proof'];
+} | undefined {
+  const bundle = activeBundle;
+  if (!bundle) return undefined;
+  try {
+    const decision = evaluateApplication(bundle.application_policy, domain);
+    if (decision.disposition === 'block') return {
+      policyVersion: bundle.policy_version,
+      bundleVersion: bundle.bundle_version,
+      matchedRules: ['application-policy'],
+      ruleOutcomes: [],
+      verdict: 'block',
+      detection: decision.reason_code,
+      evidenceProof: bundle.evidence_proof,
+    };
+    const managedVerdict = detect(text);
+    const outcomes = [
+      ...managedOutcomes(bundle, managedVerdict.matched_rules),
+      ...matchingCustomOutcomes(bundle.custom_rules, text, decision.service_id, bundle.assigned_role),
+    ];
+    return {
+      policyVersion: bundle.policy_version,
+      bundleVersion: bundle.bundle_version,
+      matchedRules: outcomes.map(outcome => outcome.rule_id),
+      ruleOutcomes: outcomes,
+      verdict: outcomes.some(outcome => outcome.effective_action === 'block') ? 'block' :
+        decision.disposition === 'monitor' ? 'monitor' : 'allow',
+      detection: decision.reason_code,
+      evidenceProof: bundle.evidence_proof,
+    };
+  } catch {
+    return {
+      policyVersion: bundle.policy_version,
+      bundleVersion: bundle.bundle_version,
+      matchedRules: ['application-policy-invalid'],
+      ruleOutcomes: [],
+      verdict: 'error',
+      detection: 'application policy invalid',
+      evidenceProof: bundle.evidence_proof,
+    };
   }
 }

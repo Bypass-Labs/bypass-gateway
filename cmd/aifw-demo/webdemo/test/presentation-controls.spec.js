@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 
 const app = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
 const onboarding = readFileSync(new URL('../onboarding.html', import.meta.url), 'utf8');
+const join = readFileSync(new URL('../join.html', import.meta.url), 'utf8');
 const login = readFileSync(new URL('../login.html', import.meta.url), 'utf8');
 const workspace = readFileSync(new URL('../workspace.html', import.meta.url), 'utf8');
 const workspaceI18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
@@ -14,6 +15,21 @@ const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const landingI18nKeys = [...landing.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
 
 describe('presentation control contracts', () => {
+  test('individual onboarding keeps join and sign-out controls operable', () => {
+    expect(app).toContain("window.toggleUserMenu = () => setLimitedUserMenuOpen(!userMenu.classList.contains('open'), true);");
+    expect(app).toContain('window.doLogout = limitedWorkspaceLogout;');
+    expect(app).toContain('href="/join?source=settings"');
+		expect(join).toContain("await reviewOrganization('invitation_resume', '', { focus: false });");
+		expect(join).toContain("location.replace('/login?return_to=%2Fjoin');");
+		expect(join).not.toContain("encodeURIComponent('/join' + location.search + location.hash)");
+		expect(join).toContain("method: 'POST', credentials: 'same-origin'");
+		expect(join).not.toContain("sessionStorage.setItem('wcf-pending-invitation'");
+		expect(join).not.toContain('Merged when compatible');
+		expect(join).toContain('if (clearResume) {');
+		expect(join).toContain('await clearInvitationResume();');
+		expect(join).toContain('clearAuthSession();\n  await clearInvitationResume();');
+  });
+
   test('the Russian landing catalog covers every visible translation key', () => {
     const catalogStart = landing.indexOf('ru: {', landing.indexOf('const i18n ='));
     const catalogEnd = landing.indexOf('\n  }\n};', catalogStart);
@@ -22,7 +38,7 @@ describe('presentation control contracts', () => {
       expect(russianCatalog, key).toContain(`'${key}':`);
     }
   });
-  test('dashboard does not claim unsupported mutations', () => {
+  test('dashboard policy mutations are server-backed and do not create local rule drafts', () => {
     for (const lie of [
       'Marked as false positive',
       'Rule promoted to block mode',
@@ -33,25 +49,46 @@ describe('presentation control contracts', () => {
     ]) {
       expect(app).not.toContain(lie);
     }
-    expect(app).toContain('DASH_RULE_DRAFTS_KEY');
-    expect(app).toContain('saved locally (not enforced)');
-    expect(app).toContain('Detector catalog status is read-only');
+    expect(app).not.toContain('DASH_RULE_DRAFTS_KEY');
+    expect(app).not.toContain('saved locally (not enforced)');
+    expect(app).not.toContain('Custom rules in this workspace are local drafts');
+    expect(app).not.toContain('Create draft rule');
+    expect(app).toContain('previewTenantRuleWrite(request)');
+    expect(app).toContain('createTenantRule(request,pendingPolicyCommit.requestKey)');
+    expect(app).toContain('Save as draft');
+    expect(app).toContain('Activate rule');
+    expect(app).toContain('Publish active replacement');
+    expect(app).toContain('Activation unavailable: this high-impact Block rule requires approval.');
+    expect(app).not.toContain('Publication state');
+  });
+
+  test('rule editing preserves exception data types and validates editable JSON before preview', () => {
+    expect(app).toContain('name="except_data_type"');
+    expect(app).toContain("data_types:selectedExceptionTypes");
+    expect(app).toContain("ruleConditionsList('Except data types',rule.exceptions?.data_types)");
+    expect(app).toContain('<div class="drawer-k">Except data types</div>');
+    expect(app).toContain('JSON representation');
+    expect(app).toContain('validatedPolicyRuleRepresentation(input.value)');
+    expect(app).toContain("form.dataset.representationDirty === 'true'");
+    expect(app).toContain('Apply the edited JSON representation before requesting validation.');
+    expect(app).toContain('const preview = await previewTenantRuleWrite(request);');
   });
 
   test('unsupported dashboard controls are absent or explicitly read-only', () => {
     expect(app).not.toMatch(/class="sg-switch[^"\n]*"[^\n]*onclick=/);
     expect(app).not.toContain('>+ New policy</button>');
     expect(app).toContain('Event disposition and false-positive workflows are not available');
-    expect(app).toContain('This presentation record is read-only');
+    expect(app).toContain('Your role can inspect effective policy and immutable history but cannot publish changes.');
+    expect(app).toContain("policy.can_manage?'':'disabled'");
     expect(app).toContain('aria-label="Open notifications"');
   });
 
   test('admin tenant controls expose only backend-supported state', () => {
     expect(app).toContain('if (!res.ok)');
     expect(app).toContain("throw Object.assign(new Error(detail ? detail + ' (' + status + ')' : status)");
-    expect(app).toContain("adminErrorMarkup('applications'");
-    expect(app).toContain('const telemetryAvailable = false');
-    expect(app).toContain('data-rule-telemetry-summary');
+    expect(app).toContain("adminErrorMarkup('applications-policy'");
+    expect(app).toContain('const telemetry = rule.telemetry || {};');
+    expect(app).toContain('Durable match telemetry unavailable');
     expect(app).toContain('onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)"');
     expect(app).toContain("await refreshCurrentView('devices');");
     expect(app).toContain("source !== 'builtin' && source !== 'msal'");
@@ -81,40 +118,111 @@ describe('presentation control contracts', () => {
     expect(app).not.toContain("cat.textContent.trim() === 'DEMO SCENARIOS'");
   });
 
-  test('inventory mutation timeout covers response parsing as well as headers', () => {
-    const mutationStart = app.indexOf('async function runToolMutation');
-    const mutationEnd = app.indexOf('\nfunction toolEditButton', mutationStart);
-    const mutation = app.slice(mutationStart, mutationEnd);
-    expect(mutation).toContain('await adminFetch');
-    expect(mutation).toContain('await response.json()');
-    expect(mutation).toContain("state.controller.signal.aborted || error?.name === 'AbortError'");
-    expect(mutation.indexOf('await response.json()')).toBeLessThan(mutation.indexOf('clearTimeout(timeout)'));
-    expect(app).toContain('const { body:updated } = await runToolMutation');
+  test('application mutations require preview-bound publication and safe retry', () => {
+    expect(app).toContain('await previewTenantApplicationPolicy(body)');
+    expect(app).toContain('preview_hash:preview.preview_hash');
+    expect(app).toContain('createPolicyRequestKey()');
+    expect(app).toContain('Retry uses the identical request identifier');
+    expect(app).toContain('policyMutationCanRetry(error)');
+    expect(api).toContain("'Idempotency-Key': key");
+    expect(api).toContain("policyJSON('/application-mode', { method: 'PUT', body, requestKey })");
+    expect(api).toContain("policyJSON('/applications', { method: 'PUT', body, requestKey })");
   });
 
-  test('managed rules expose safe details without invented telemetry or raw detector patterns', () => {
-    expect(app).toContain('data-managed-rule-id="${esc(r.id)}"');
-    expect(app).toContain('onclick="openManagedRuleDrawer(this.dataset.managedRuleId)"');
-    expect(app).toContain('window.openManagedRuleDrawer = id =>');
-    expect(app).toContain('Recent behavior and evidence');
-    expect(app).toContain('managedRuleEffectiveAction(rule)');
+  test('application inventory keeps metadata editing separate from policy enforcement', () => {
+    expect(app).toContain('getAdminTools, createAdminTool, updateAdminTool, deleteAdminTool');
+    expect(app).toContain('Classification is catalog metadata, not an enforcement command.');
+    expect(app).toContain("if (domain !== form.dataset.originalDomain) payload.domain = domain;");
+    expect(app).toContain("error?.code === 'application_referenced_by_policy'");
+    expect(app).toContain('add a new service identity for the new domain');
+    expect(api).toContain("export const updateAdminTool = body =>");
+  });
+
+  test('AI proposals preserve exact-retry identity and expose manual recovery', () => {
+    expect(api).toContain('manualAuthoringAvailable: errorBody?.manual_authoring_available === true');
+    expect(app).toContain("pendingPolicyCommit?.kind==='ai_proposal'");
+    expect(app).toContain("input.readOnly=true");
+    expect(app).toContain('Retry identical proposal');
+    expect(app).toContain('Create manually');
+  });
+
+  test('AI instruction retention is explicit, preview-bound, and read-only without policy permission', () => {
+    expect(api).toContain("policyJSON('/ai-instruction-retention/preview', { method: 'POST', body })");
+    expect(api).toContain("policyJSON('/ai-instruction-retention', { method: 'PUT', body, requestKey })");
+    expect(app).toContain('AI instruction audit retention');
+    expect(app).toContain("policy?.ai_instruction_retention === 'hash_only'");
+    expect(app).toContain("policy.can_manage?Object.entries(AI_INSTRUCTION_RETENTION_INFO)");
+    expect(app).toContain("kind:'ai_instruction_retention'");
+    expect(app).toContain('preview_hash:preview.preview_hash,confirmed:true');
+    expect(app).toContain('Retry identical publication');
+    expect(app).toContain("event.action === 'policy.ai_instruction_retention'");
+    expect(app).toContain('<div class="drawer-k">AI instruction retention</div>');
+  });
+
+  test('managed rules expose configured and effective behavior without raw detector patterns', () => {
+    expect(app).toContain('data-rule-id="${esc(rule.id)}"');
+    expect(app).toContain('onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"');
+    expect(app).toContain('window.openPolicyRuleDetails = (id, trigger) =>');
+    expect(app).toContain('Configured ${esc(ruleActionLabel(rule.configured_action))}');
+    expect(app).toContain('Effective ${esc(ruleActionLabel(rule.effective_action))}');
+    expect(app).toContain('This fail-closed rule cannot be weakened or disabled.');
+    expect(app).toContain('getManagedRules().then(value => Array.isArray(value) ? value : [])');
+    expect(app).toContain('managed_details:managedDetails.get(rule.id) || null');
+    for (const heading of ['Purpose', 'Matched behavior', 'Scope and exclusions', 'Traffic surfaces', 'Safe examples', 'Action and activation impact', 'Known limitations', 'Recent behavior and evidence', 'Release notes']) {
+      expect(app).toContain(`<h4>${heading}</h4>`);
+    }
+    expect(app).toContain('details.exclusions');
+    expect(app).toContain('details.surface_behavior');
+    expect(app).toContain('details.activation_impact');
+    expect(app).toContain('details.release_notes_notice');
     expect(app).not.toContain("desc: (r.pattern||'')");
     expect(app).not.toContain('sampleManagedRules');
     expect(app).not.toContain('% prec');
   });
 
+  test('managed rule details preserve dialog keyboard behavior and fit mobile screens', () => {
+    expect(app).toContain('<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">');
+    expect(app).toContain('aria-haspopup="dialog" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"');
+    expect(app).toContain('trapModalFocus(event, modal);');
+    expect(app).toContain("if (event.key === 'Escape')");
+    expect(app).toContain('if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();');
+    expect(app).toContain('.drawer-body{padding:20px 20px 80px;overflow-wrap:anywhere;}');
+    expect(app).toContain('.drawer{width:100vw;}');
+  });
+
   test('activity export paginates active filters and labels page-scoped summaries', () => {
     expect(app).toContain('const ACT_EXPORT_PAGE_SIZE = 500');
     expect(app).toContain('const ACT_EXPORT_MAX_RECORDS = 10000');
+    expect(app).toContain("rule_outcome:'', search:'', evidence_rule_id:''");
+    expect(app).toContain("params.set('rule_outcome', filters.rule_outcome)");
     expect(app).toContain('const filters = { ...actFilters }');
     expect(app).toContain('activityParams(ACT_EXPORT_PAGE_SIZE, offset, filters)');
-    expect(app).toContain("adminFetch('/api/admin/activity?' + params)");
+    expect(app).toContain("filters.evidence_rule_id ? '/api/admin/policy/evidence?' : '/api/admin/activity?'");
     expect(app).toContain('id="actExportBtn" onclick="actExportCSV(this)"');
+    expect(app).toContain("'Verdict','Rule Outcomes','Evidence Trust','Policy Version','Streaming'");
     expect(app).toContain('data-summary-scope="process-buffer"');
     expect(app).toContain('buffered since this gateway started');
     expect(app.match(/data-summary-scope="current-page"/g)?.length).toBe(4);
     expect(app).not.toContain('actExportCSV(actLastEvents)');
     expect(app).not.toContain('let actLastEvents');
+  });
+
+  test('activity exposes versioned Monitor and Block rule outcomes', () => {
+    expect(app).toContain('data-activity-filter="rule_outcome"');
+    expect(app).toContain('aria-label="Filter activity by rule outcome"');
+    expect(app).toContain("actFilters.rule_outcome || actFilters.search");
+    expect(app).toContain('ev.rule_outcomes?.length');
+    expect(app).toContain('activityRuleOutcomesMarkup(ev)');
+    expect(app).toContain("esc(outcome.rule_id || '—')");
+    expect(app).toContain('policyStateMarkup(outcome.configured_action)');
+    expect(app).toContain('policyStateMarkup(outcome.effective_action)');
+    expect(app).toContain('policyStateMarkup(outcome.outcome)');
+    expect(app).toContain('outcome.override_applied');
+    expect(app).toContain("raw === 'client_reported_policy_verified'");
+    expect(app).toContain("value:'server_evaluated'");
+    expect(app).toContain('The gateway verified the referenced policy and action metadata, not whether the request content actually matched.');
+    expect(app).toContain('activityEvidenceTrust(ev).value');
+    expect(app).toContain("!ev.rule_outcomes?.length && ev.matched_rules?.length");
   });
 
   test('interaction evidence cannot start or manufacture model training', () => {
@@ -201,12 +309,19 @@ describe('presentation control contracts', () => {
   });
 
   test('dashboard collections and selection controls expose bounded, accessible state', () => {
-    for (const key of ['employees', 'roles', 'policies', 'evidence']) {
+    for (const key of ['employees', 'roles', 'evidence']) {
       expect(app).toContain(`data-collection="${key}"`);
       expect(app).toContain(`data-collection-item="${key}"`);
     }
-    expect(app).toContain("window.handleEnforcementKey = event =>");
-    expect(app).toContain('role="radiogroup" aria-label="Enforcement mode"');
+    expect(app).toContain('role="group" aria-label="Application enforcement mode"');
+    expect(app).toContain('aria-pressed="${value===mode}"');
+    expect(app).toContain('aria-label="Select every visible rule"');
+    expect(app).toContain('data-policy-rule-check="${esc(rule.id)}"');
+    expect(app).toContain("application:'', owner:'', updated_after:'', updated_before:''");
+    expect(app).toContain('aria-label="Rule scope and update filters"');
+    expect(app).toContain("setPolicyRuleDateFilter('updated_after',this.value)");
+    expect(app).toContain("setPolicyRuleDateFilter('updated_before',this.value)");
+    expect(app).toContain("refreshCurrentView('rules');");
     expect(app).toContain('role="group" aria-label="Recent event category"');
     expect(app).toContain('title="WebCook Gateway live demo"');
     expect(app).toContain("'d.collection.previous': 'Назад'");
@@ -219,31 +334,51 @@ describe('presentation control contracts', () => {
     expect(app).not.toContain('No employees match this search.</div>');
   });
 
+  test('policy bulk controls, recovery, and evidence navigation fail safely', () => {
+    expect(app).toContain('data-policy-app-select-all aria-label="Select every application" ${policy.can_manage?\'\':\'disabled\'}');
+    expect(app).toContain('function syncPolicyApplicationSelectionControls()');
+    expect(app).toContain("if (!currentPolicyHead?.can_manage) return;");
+    expect(app).toContain('data-policy-rule-select-all aria-label="Select every visible rule" ${policy.can_manage?\'\':\'disabled\'}');
+    expect(app).toContain('function ruleSupportsBulkOperation(rule, operation)');
+    expect(app).toContain("return rule.source !== 'ai' && !rule.approval_required && !rule.ai;");
+    expect(app).toContain('data-policy-rule-bulk="activate" aria-describedby="policyRuleSelectionCount" disabled');
+    expect(app).toContain('A bulk publication can include at most 100 rules.');
+    expect(app).toContain('Selection unavailable with view-only access');
+    expect(app).toContain('data-admin-retry');
+    expect(app).toContain('window.retryCurrentAdminView = button =>');
+    expect(app).toContain('Retry preview');
+    expect(app).toContain("document.getElementById('policyConfirmRuleBulk')?.focus();");
+    expect(app).toContain('Retry managed details');
+    expect(app).toContain('View related activity');
+    expect(app).toContain('actFilters = { ...EMPTY_ACTIVITY_FILTERS, search:ruleID, evidence_rule_id:ruleID };');
+  });
+
   test('backend identifiers are passed through data attributes instead of executable strings', () => {
     expect(app).toContain('data-role-name="${esc(rn)}" onclick="saveRoleEdit(Number(this.dataset.roleIndex),this.dataset.roleName)"');
-    expect(app).toContain('data-tool-edit data-tool-id="${esc(mt.id)}"');
-    expect(app).toContain('onclick="openToolEditor(this)"');
-    expect(app).toContain('data-tool-id="${esc(tool.id)}"');
+    expect(app).toContain('data-policy-app-action="${esc(app.id)}"');
+    expect(app).toContain('previewApplicationAction(this.dataset.policyAppAction,this.value,this)');
+    expect(app).toContain('data-rule-id="${esc(rule.id)}"');
+    expect(app).toContain('openPolicyRuleDetails(this.dataset.ruleId,this)');
     expect(app).toContain('data-device-id="${esc(did)}"');
     expect(app).toContain('onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)"');
     expect(app).toContain('data-provider="${esc(p)}"');
     expect(app).toContain('onclick="actFilters.provider=this.dataset.provider;actPage=0;renderActivity();"');
     expect(app).not.toContain("onclick=\"removeTool(\\''+mt.id+'\\')\"");
-    expect(app).not.toContain('onclick="openToolEditor(\'${mt.id}\')"');
+    expect(app).not.toContain('onclick="openPolicyRuleDetails(\'${rule.id}\')"');
   });
 
-  test('AI service inventory exposes real, guarded create and update operations', () => {
-    expect(app).toContain("'d.apps.tools_title': 'AI Service Inventory'");
-    expect(app).toContain('onsubmit="submitAddTool(event,this)"');
-    expect(app).toContain("if (!isValidToolDomain(raw))");
-    expect(app).toContain("if (!form || form.dataset.busy === 'true') return;");
-    expect(app).toContain("method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)");
-    expect(app).toContain('if (domain !== form.dataset.originalDomain) payload.domain = domain;');
-    expect(app).toContain('const TOOL_MUTATION_TIMEOUT_MS = 15000;');
-    expect(app).toContain('activeToolMutation.controller.abort();');
-    expect(app).toContain('window.restoreToolDefault = async () =>');
-    expect(app).toContain('window.removeToolFromEditor = async () =>');
-    expect(app).toContain("document.getElementById('toolEditForm')?.dataset.busy === 'true'");
+  test('application policy exposes three real modes and per-application lifecycle operations', () => {
+    for (const mode of ['monitor_only', 'allowlist', 'denylist']) {
+      expect(app).toContain(`${mode}: {`);
+    }
+    expect(app).toContain('app.effective_state');
+    expect(app).toContain('app.available_actions');
+    expect(app).toContain('policyApplicationSelection');
+    expect(app).toContain('previewBulkApplicationAction(this.value,this)');
+    expect(app).toContain("openPolicyHistory('applications',this)");
+    expect(app).toContain('previewPolicyRollback(${Number(event.revision)||0},this)');
+    expect(app).toContain('const changeNotes = Array.isArray(preview.changes) ? preview.changes : [];');
+    expect(app).toContain('<strong>Policy changes</strong>');
   });
 
   test('scenario results preserve restricted, observed, would-block, and skipped semantics', () => {
@@ -309,7 +444,8 @@ describe('presentation control contracts', () => {
     expect(login).toContain("firebaseConfigured ? (firebaseInitError || 'Firebase authentication is temporarily unavailable') : 'Invalid email or password'");
     expect(login).toContain("if (!raw.startsWith('/') || raw.startsWith('//')) return ''");
     expect(login).toContain("location.replace(tenantDashboardTarget(tenantID));");
-    expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding')");
+	expect(login).toContain("'/api/onboarding/status'");
+	expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/join')");
     expect(login).toContain("return '/app?tenant=' + encodeURIComponent(tenantID)");
   });
 

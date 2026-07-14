@@ -108,6 +108,35 @@ test('bounds persistent telemetry while retaining the newest events', () => {
   assert.equal(bounded.at(-1).id, '509');
 });
 
+test('serializes transition queue clearing after an in-flight enqueue', async () => {
+  local.values.event_queue = [];
+  const originalGet = local.get;
+  let releaseRead;
+  const readGate = new Promise(resolve => { releaseRead = resolve; });
+  let readStarted;
+  const started = new Promise(resolve => { readStarted = resolve; });
+  let delayed = false;
+  local.get = async keys => {
+    if (!delayed && keys === 'event_queue') {
+      delayed = true;
+      readStarted();
+      await readGate;
+    }
+    return originalGet.call(local, keys);
+  };
+
+  const enqueue = queueModule.enqueueEvent({
+    type: 'discovery', domain: 'old.example', timestamp: new Date().toISOString(), tenant: 'old',
+  });
+  await started;
+  const clear = queueModule.clearEventQueue();
+  releaseRead();
+  await Promise.all([enqueue, clear]);
+
+  local.get = originalGet;
+  assert.deepEqual(local.values.event_queue, []);
+});
+
 test('drops an extracted old-identity batch instead of sending it to a new gateway', async () => {
   local.values.gateway_url = 'https://gateway-old.example';
   local.values.app_id = 'app-current';

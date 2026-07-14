@@ -161,26 +161,34 @@ func (s *PGAuditStore) insertCanonicalBatch(ctx context.Context, records []Recor
 		if err != nil {
 			return result, fmt.Errorf("audit pgstore: marshal tool_calls_emitted: %w", err)
 		}
+		persistedOutcomes := r.RuleOutcomes
+		if persistedOutcomes == nil {
+			persistedOutcomes = []RuleOutcome{}
+		}
+		ruleOutcomesJSON, err := json.Marshal(persistedOutcomes)
+		if err != nil {
+			return result, fmt.Errorf("audit pgstore: marshal rule_outcomes: %w", err)
+		}
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO audit_records (
 				id, ts, tenant, identity_hmac, auth_method, source_ip_hmac,
 				session_id, role, policy_version, catalog_version, model,
 				tools_requested, tools_stripped, tool_calls_emitted,
-				detection_verdict, detection_rules_matched,
+				detection_verdict, detection_rules_matched, rule_outcomes,
 				verdict, verdict_source, verdict_reason_code,
 				latency_ms, prev_hash, this_hash
 			) VALUES (
 				$1,$2,$3,$4,$5,$6,
 				$7,$8,$9,$10,$11,
 				$12,$13,$14,
-				$15,$16,
-				$17,$18,$19,
-				$20,$21,$22
+				$15,$16,$17,
+				$18,$19,$20,
+				$21,$22,$23
 			)`,
 			r.ID, r.Ts, r.Tenant, r.IdentityHMAC, r.AuthMethod, r.SourceIPHMAC,
 			r.SessionID, r.Role, r.PolicyVersion, r.CatalogVersion, r.Model,
 			r.ToolsRequested, r.ToolsStripped, toolCalls,
-			r.DetectionVerdict, r.DetectionRulesMatched,
+			r.DetectionVerdict, r.DetectionRulesMatched, ruleOutcomesJSON,
 			r.Verdict, r.VerdictSource, r.VerdictReasonCode,
 			r.LatencyMs, r.PrevHash, r.ThisHash,
 		)
@@ -321,6 +329,10 @@ func queryRecords(ctx context.Context, db recordQueryExecutor, q RecordQuery) ([
 			OR POSITION(LOWER($%[1]d) IN LOWER(verdict_source)) > 0
 			OR POSITION(LOWER($%[1]d) IN LOWER(auth_method)) > 0
 			OR POSITION(LOWER($%[1]d) IN LOWER(array_to_string(detection_rules_matched, ' '))) > 0
+			OR EXISTS (
+				SELECT 1 FROM jsonb_array_elements(rule_outcomes) AS outcome
+				WHERE POSITION(LOWER($%[1]d) IN LOWER(outcome->>'rule_id')) > 0
+			)
 		)`, n))
 		args = append(args, q.Search)
 		n++
@@ -345,7 +357,7 @@ func queryRecords(ctx context.Context, db recordQueryExecutor, q RecordQuery) ([
 		SELECT id, ts, tenant, identity_hmac, auth_method, source_ip_hmac,
 		       session_id, role, policy_version, catalog_version, model,
 		       tools_requested, tools_stripped, tool_calls_emitted,
-		       detection_verdict, detection_rules_matched,
+		       detection_verdict, detection_rules_matched, rule_outcomes,
 		       verdict, verdict_source, verdict_reason_code,
 		       latency_ms, prev_hash, this_hash
 		FROM audit_records
@@ -361,12 +373,12 @@ func queryRecords(ctx context.Context, db recordQueryExecutor, q RecordQuery) ([
 	var out []Record
 	for rows.Next() {
 		var r Record
-		var toolCallsJSON []byte
+		var toolCallsJSON, ruleOutcomesJSON []byte
 		if err := rows.Scan(
 			&r.ID, &r.Ts, &r.Tenant, &r.IdentityHMAC, &r.AuthMethod, &r.SourceIPHMAC,
 			&r.SessionID, &r.Role, &r.PolicyVersion, &r.CatalogVersion, &r.Model,
 			&r.ToolsRequested, &r.ToolsStripped, &toolCallsJSON,
-			&r.DetectionVerdict, &r.DetectionRulesMatched,
+			&r.DetectionVerdict, &r.DetectionRulesMatched, &ruleOutcomesJSON,
 			&r.Verdict, &r.VerdictSource, &r.VerdictReasonCode,
 			&r.LatencyMs, &r.PrevHash, &r.ThisHash,
 		); err != nil {
@@ -378,6 +390,11 @@ func queryRecords(ctx context.Context, db recordQueryExecutor, q RecordQuery) ([
 		if len(toolCallsJSON) > 0 {
 			if err := json.Unmarshal(toolCallsJSON, &r.ToolCallsEmitted); err != nil {
 				return nil, 0, fmt.Errorf("audit pgstore: unmarshal tool_calls_emitted for %s: %w", r.ID, err)
+			}
+		}
+		if len(ruleOutcomesJSON) > 0 {
+			if err := json.Unmarshal(ruleOutcomesJSON, &r.RuleOutcomes); err != nil {
+				return nil, 0, fmt.Errorf("audit pgstore: unmarshal rule_outcomes for %s: %w", r.ID, err)
 			}
 		}
 		out = append(out, r)

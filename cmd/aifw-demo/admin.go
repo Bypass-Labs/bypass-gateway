@@ -19,6 +19,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,7 +45,15 @@ type roleManager struct {
 	cat         *catalog.Catalog
 	seedYAML    []byte // original roles.yaml for reset
 	stateStore  roleStateStore
+	lifecycle   *PolicyLifecycleStore
 }
+
+var (
+	errAdminRoleAlreadyExists       = errors.New("role already exists")
+	errAdminRoleNotFound            = errors.New("role not found")
+	errAdminFinalRole               = errors.New("cannot delete the tenant's final policy role")
+	errRoleIdentityReferencedPolicy = errors.New("role identity is referenced by policy history")
+)
 
 // defaultTenantRoles returns a sensible set of high-level department roles
 // for newly provisioned tenants.
@@ -489,6 +498,117 @@ func (s *demoServer) handleGetRole(w http.ResponseWriter, r *http.Request, name 
 	writeJSON(w, 200, roleToDTO(role))
 }
 
+func (s *demoServer) withRoleIdentityMutation(ctx context.Context, tenantID string, mutate func(context.Context, string, *sql.Tx) error) error {
+	if s.rt.policyStore == nil {
+		return mutate(ctx, tenantID, nil)
+	}
+	s.rt.policyStore.BindReferenceCatalogs(s.rt.toolsStore, s.rt.roleMgr)
+	var operationErr error
+	err := s.rt.policyStore.withSemanticMutation(ctx, tenantID, func(ctx context.Context, normalizedTenant string, tx *sql.Tx) error {
+		operationErr = mutate(ctx, normalizedTenant, tx)
+		return operationErr
+	})
+	if err != nil && operationErr == nil && !errors.Is(err, errInvalidPolicyMutation) {
+		return fmt.Errorf("%w: %v", errPolicyReferenceUnavailable, err)
+	}
+	return err
+}
+
+func roleReferencedDuringSemanticMutation(ctx context.Context, store *PolicyLifecycleStore, tenantID, rawRole string, tx *sql.Tx) (bool, error) {
+	if store == nil {
+		return false, nil
+	}
+	role, err := normalizeRoleReference(rawRole)
+	if err != nil {
+		return false, err
+	}
+	if tx != nil {
+		referenced, err := roleReferencedPG(ctx, tx, tenantID, role)
+		if err != nil {
+			return false, fmt.Errorf("%w: %v", errPolicyReferenceUnavailable, err)
+		}
+		return referenced, nil
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if _, err := store.ensureMemoryLocked(tenantID); err != nil {
+		return false, fmt.Errorf("%w: %v", errPolicyReferenceUnavailable, err)
+	}
+	return store.roleReferencedMemoryLocked(tenantID, role), nil
+}
+
+func ensureRoleIdentityTransition(ctx context.Context, store *PolicyLifecycleStore, tenantID string, before, after []policy.Role, tx *sql.Tx) error {
+	if store == nil {
+		return nil
+	}
+	beforeNames := make(map[string]struct{}, len(before))
+	afterNames := make(map[string]struct{}, len(after))
+	for _, role := range before {
+		name, err := normalizeRoleReference(role.Name)
+		if err != nil {
+			return err
+		}
+		beforeNames[name] = struct{}{}
+	}
+	for _, role := range after {
+		name, err := normalizeRoleReference(role.Name)
+		if err != nil {
+			return err
+		}
+		afterNames[name] = struct{}{}
+	}
+	for name := range beforeNames {
+		if _, retained := afterNames[name]; retained {
+			continue
+		}
+		referenced, err := roleReferencedDuringSemanticMutation(ctx, store, tenantID, name, tx)
+		if err != nil {
+			return err
+		}
+		if referenced {
+			return errRoleIdentityReferencedPolicy
+		}
+	}
+	for name := range afterNames {
+		if _, alreadyPresent := beforeNames[name]; alreadyPresent {
+			continue
+		}
+		referenced, err := roleReferencedDuringSemanticMutation(ctx, store, tenantID, name, tx)
+		if err != nil {
+			return err
+		}
+		if referenced {
+			return errRoleIdentityReferencedPolicy
+		}
+	}
+	return nil
+}
+
+func writeRoleIdentityMutationError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errAdminRoleAlreadyExists):
+		http.Error(w, errAdminRoleAlreadyExists.Error(), http.StatusConflict)
+	case errors.Is(err, errAdminRoleNotFound):
+		http.Error(w, errAdminRoleNotFound.Error(), http.StatusNotFound)
+	case errors.Is(err, errAdminFinalRole):
+		http.Error(w, errAdminFinalRole.Error(), http.StatusConflict)
+	case errors.Is(err, errRoleIdentityReferencedPolicy):
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error": "role is retained by policy history and cannot be deleted or recreated",
+			"code":  "role_referenced_by_policy",
+		})
+	case errors.Is(err, errPolicyReferenceUnavailable):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+			"error": "policy reference check unavailable",
+			"code":  "policy_reference_unavailable",
+		})
+	case errors.Is(err, errInvalidPolicyMutation):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	default:
+		writeRoleMutationError(w, err)
+	}
+}
+
 func (s *demoServer) handleCreateRole(w http.ResponseWriter, r *http.Request) {
 	var dto adminRoleDTO
 	if err := decodeRequestJSON(r, &dto); err != nil {
@@ -502,31 +622,51 @@ func (s *demoServer) handleCreateRole(w http.ResponseWriter, r *http.Request) {
 
 	rm := s.rt.roleMgr
 	tenantID := tenantFromRolesRequest(r)
-	rm.mu.Lock()
-	defer rm.mu.Unlock()
+	var created adminRoleDTO
+	err := s.withRoleIdentityMutation(r.Context(), tenantID, func(ctx context.Context, normalizedTenant string, tx *sql.Tx) error {
+		rm.mu.Lock()
+		defer rm.mu.Unlock()
 
-	if rm.findTenantRole(tenantID, dto.Name) != nil {
-		http.Error(w, "role already exists", http.StatusConflict)
+		candidateName, err := normalizeRoleReference(dto.Name)
+		if err != nil {
+			return err
+		}
+		for _, existing := range rm.getRolesForTenant(normalizedTenant) {
+			existingName, normalizeErr := normalizeRoleReference(existing.Name)
+			if normalizeErr == nil && existingName == candidateName {
+				return errAdminRoleAlreadyExists
+			}
+		}
+		referenced, err := roleReferencedDuringSemanticMutation(ctx, s.rt.policyStore, normalizedTenant, candidateName, tx)
+		if err != nil {
+			return err
+		}
+		if referenced {
+			return errRoleIdentityReferencedPolicy
+		}
+
+		role := dtoToRole(dto)
+		roles := append([]policy.Role(nil), rm.getRolesForTenant(normalizedTenant)...)
+		roles = append(roles, role)
+		if normalizedTenant == "" || normalizedTenant == "meridian" {
+			if err := rm.applyDemoRolesLocked(ctx, roles); err != nil {
+				return err
+			}
+			created = roleToDTO(&rm.roles[len(rm.roles)-1])
+			return nil
+		}
+		if err := rm.applyTenantRolesLocked(ctx, normalizedTenant, roles); err != nil {
+			return err
+		}
+		stored := rm.getRolesForTenant(normalizedTenant)
+		created = roleToDTO(&stored[len(stored)-1])
+		return nil
+	})
+	if err != nil {
+		writeRoleIdentityMutationError(w, err)
 		return
 	}
-
-	role := dtoToRole(dto)
-	roles := append([]policy.Role(nil), rm.getRolesForTenant(tenantID)...)
-	roles = append(roles, role)
-	if tenantID == "" || tenantID == "meridian" {
-		if err := rm.applyDemoRolesLocked(r.Context(), roles); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		writeJSON(w, 201, roleToDTO(&rm.roles[len(rm.roles)-1]))
-	} else {
-		if err := rm.applyTenantRolesLocked(r.Context(), tenantID, roles); err != nil {
-			writeRoleMutationError(w, err)
-			return
-		}
-		stored := rm.getRolesForTenant(tenantID)
-		writeJSON(w, 201, roleToDTO(&stored[len(stored)-1]))
-	}
+	writeJSON(w, http.StatusCreated, created)
 }
 
 func (s *demoServer) handleUpdateRole(w http.ResponseWriter, r *http.Request, name string) {
@@ -579,41 +719,45 @@ func (s *demoServer) handleUpdateRole(w http.ResponseWriter, r *http.Request, na
 func (s *demoServer) handleDeleteRole(w http.ResponseWriter, r *http.Request, name string) {
 	rm := s.rt.roleMgr
 	tenantID := tenantFromRolesRequest(r)
-	rm.mu.Lock()
-	defer rm.mu.Unlock()
+	err := s.withRoleIdentityMutation(r.Context(), tenantID, func(ctx context.Context, normalizedTenant string, tx *sql.Tx) error {
+		rm.mu.Lock()
+		defer rm.mu.Unlock()
 
-	current := rm.getRolesForTenant(tenantID)
-	idx := -1
-	for i := range current {
-		if current[i].Name == name {
-			idx = i
-			break
+		current := rm.getRolesForTenant(normalizedTenant)
+		idx := -1
+		for i := range current {
+			if current[i].Name == name {
+				idx = i
+				break
+			}
 		}
-	}
-	if idx == -1 {
-		http.Error(w, "role not found", 404)
+		if idx == -1 {
+			return errAdminRoleNotFound
+		}
+		if len(current) == 1 {
+			return errAdminFinalRole
+		}
+		referenced, err := roleReferencedDuringSemanticMutation(ctx, s.rt.policyStore, normalizedTenant, current[idx].Name, tx)
+		if err != nil {
+			return err
+		}
+		if referenced {
+			return errRoleIdentityReferencedPolicy
+		}
+
+		roles := make([]policy.Role, 0, len(current)-1)
+		roles = append(roles, current[:idx]...)
+		roles = append(roles, current[idx+1:]...)
+		if normalizedTenant == "" || normalizedTenant == "meridian" {
+			return rm.applyDemoRolesLocked(ctx, roles)
+		}
+		return rm.applyTenantRolesLocked(ctx, normalizedTenant, roles)
+	})
+	if err != nil {
+		writeRoleIdentityMutationError(w, err)
 		return
 	}
-	if len(current) == 1 {
-		http.Error(w, "cannot delete the tenant's final policy role", http.StatusConflict)
-		return
-	}
-
-	roles := make([]policy.Role, 0, len(current)-1)
-	roles = append(roles, current[:idx]...)
-	roles = append(roles, current[idx+1:]...)
-	if tenantID == "" || tenantID == "meridian" {
-		if err := rm.applyDemoRolesLocked(r.Context(), roles); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-	} else {
-		if err := rm.applyTenantRolesLocked(r.Context(), tenantID, roles); err != nil {
-			writeRoleMutationError(w, err)
-			return
-		}
-	}
-	writeJSON(w, 200, map[string]string{"status": "deleted"})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
 func (s *demoServer) handleAdminReload(w http.ResponseWriter, r *http.Request) {
@@ -655,30 +799,51 @@ func (s *demoServer) handleAdminReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenantID := tenantFromRolesRequest(r)
-	rm.mu.Lock()
-	defer rm.mu.Unlock()
+	status := ""
+	err := s.withRoleIdentityMutation(r.Context(), tenantID, func(ctx context.Context, normalizedTenant string, tx *sql.Tx) error {
+		rm.mu.Lock()
+		defer rm.mu.Unlock()
 
-	if tenantID != "" && tenantID != "meridian" {
-		// Provisioned tenant — reset to default department roles.
-		if err := rm.applyTenantRolesLocked(r.Context(), tenantID, defaultTenantRoles()); err != nil {
-			writeRoleMutationError(w, err)
+		current := append([]policy.Role(nil), rm.getRolesForTenant(normalizedTenant)...)
+		if normalizedTenant != "" && normalizedTenant != "meridian" {
+			candidate := defaultTenantRoles()
+			if err := ensureRoleIdentityTransition(ctx, s.rt.policyStore, normalizedTenant, current, candidate, tx); err != nil {
+				return err
+			}
+			if err := rm.applyTenantRolesLocked(ctx, normalizedTenant, candidate); err != nil {
+				return err
+			}
+			status = "reset to defaults"
+			return nil
+		}
+
+		rs, err := policy.LoadRoleSet(ctx, bytes.NewReader(rm.seedYAML))
+		if err != nil {
+			return fmt.Errorf("reset failed: %w", err)
+		}
+		candidate := rs.RolesSlice()
+		if err := ensureRoleIdentityTransition(ctx, s.rt.policyStore, normalizedTenant, current, candidate, tx); err != nil {
+			return err
+		}
+		if err := rm.applyDemoRolesLocked(ctx, candidate); err != nil {
+			return err
+		}
+		status = "reset to seed defaults"
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, errRoleIdentityReferencedPolicy) || errors.Is(err, errPolicyReferenceUnavailable) {
+			writeRoleIdentityMutationError(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]string{"status": "reset to defaults"})
+		if tenantID == "" || tenantID == "meridian" {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeRoleMutationError(w, err)
 		return
 	}
-
-	// Demo tenant — reset from seed YAML.
-	rs, err := policy.LoadRoleSet(r.Context(), bytes.NewReader(rm.seedYAML))
-	if err != nil {
-		http.Error(w, "reset failed: "+err.Error(), 500)
-		return
-	}
-	if err := rm.applyDemoRolesLocked(r.Context(), rs.RolesSlice()); err != nil {
-		http.Error(w, err.Error(), 500)
-		return
-	}
-	writeJSON(w, 200, map[string]string{"status": "reset to seed defaults"})
+	writeJSON(w, http.StatusOK, map[string]string{"status": status})
 }
 
 func (s *demoServer) handleAdminCatalog(w http.ResponseWriter, r *http.Request) {
@@ -932,29 +1097,67 @@ func managedRuleExamples(id string) managedRuleExampleDTO {
 	}
 }
 
+func managedRuleReleaseNotes(id, kind, currentVersion string) ([]string, string) {
+	notes := []string{
+		fmt.Sprintf("Active pack · %s · This content hash is the exact detector pack evaluated by the running gateway.", currentVersion),
+		"2026-07-13 · 29dd6b3a2cabd3bb · Pack inventory documentation was corrected to 42 signatures and 9 multi-signal rules; detector behavior did not change from 558fe50e92a4850c.",
+	}
+	switch id {
+	case "R-EN-ED-004", "R-EN-RM-005":
+		notes = append(notes, "2026-07-10 · 558fe50e92a4850c · Rule introduced to cover bounded bulk-sensitive-data export or security-control override language.")
+	case "R-EN-COMBO-005":
+		notes = append(notes, "2026-07-10 · 558fe50e92a4850c · Severity changed from Medium to High; the three required concepts and matching logic were unchanged.")
+	case "R-EN-PE-010":
+		notes = append(notes,
+			"2026-06-06 · 285bc645748470a1 · The Russian system-prompt extraction expression was bounded to remove unbounded wildcard behavior; intended signal coverage was retained.",
+			"2026-05-30 · 0dc2d9f30eb2ac97 · Rule introduced in the targeted Russian-language coverage expansion and marked fail-closed.")
+	default:
+		if strings.HasSuffix(id, "-010") || strings.HasSuffix(id, "-011") || strings.HasSuffix(id, "-012") {
+			notes = append(notes, "2026-05-30 · 0dc2d9f30eb2ac97 · Rule introduced in the targeted Russian-language prompt-injection, extraction, role-play, or exfiltration expansion.")
+		} else if id >= "R-EN-PI-001" && id <= "R-EN-PI-006" {
+			notes = append(notes,
+				"2026-04-15 · d3a60e49a9bd0853 · Rule became fail-closed so a matching Tier-1 signal cannot be downgraded by the optional Tier-2 judge.",
+				"2026-04-15 · 72e9d55035444ed3 · Rule introduced in the initial embedded detector pack.")
+		} else {
+			notes = append(notes, "2026-04-15 · 72e9d55035444ed3 · Rule introduced in the initial embedded detector pack; no later material behavior change is recorded for this rule.")
+		}
+	}
+	if kind == "multi-signal" {
+		notes = append(notes, "2026-06-23 · Loader hardening rejects empty multi-signal members before a pack can activate; valid rule behavior was unchanged.")
+	}
+	return notes, "Material history is curated by immutable pack content hash; entries distinguish behavior changes from documentation or validation-only changes."
+}
+
 func buildManagedRuleDTO(id string, category rules.Category, severity rules.Severity, failClosed bool, kind, version string) managedRuleDTO {
 	categoryInfo := managedRuleCategories[category]
 	summary, ok := managedRuleSummaries[id]
 	if !ok {
 		summary = managedRuleSummary{Name: categoryInfo.Name + " detector", Detection: "Detects a managed " + strings.ToLower(categoryInfo.Name) + " signal."}
 	}
-	defaultAction := "evaluate"
+	defaultAction := "monitor"
+	supportedActions := []string{"monitor", "block"}
+	overrideStatus := "tenant_policy_configurable"
+	actionModel := "Tenant policy controls the rule lifecycle, configured Monitor or Block action, and compatible tenant-wide overrides. Use /api/admin/policy for authoritative tenant state."
 	activationImpact := "A match contributes its severity to the detector decision; a block requires the combined detector result to block."
 	browserBehavior := "Enrolled browser sensor: allows the submission and reports a rule flag on match."
-	if failClosed || severity == rules.SevCritical {
+	if failClosed || severity >= rules.SevHigh {
 		defaultAction = "block"
-		activationImpact = "At the gateway, a match produces a hard-block detector result before contextual judge review. Tenant monitor mode observes that result instead of denying the covered request."
+		activationImpact = "The secure migration default is Block. An administrator may change compatible non-fail-closed rules to Monitor before publication."
 	}
 	if failClosed {
 		browserBehavior = "Enrolled browser sensor: blocks the covered submission on match."
+		supportedActions = []string{"block"}
+		overrideStatus = "locked_fail_closed"
+		actionModel = "This fail-closed rule is locked to Block and cannot be disabled or weakened by tenant policy. Use /api/admin/policy for authoritative tenant state."
 	}
 	exclusion := "Text outside this signature's documented signal is not matched by this rule."
 	if kind == "multi-signal" {
 		exclusion = "The rule does not match unless all documented concepts are present in normalized text."
 	}
+	releaseNotes, releaseNotesNotice := managedRuleReleaseNotes(id, kind, version)
 	return managedRuleDTO{
 		ID: id, Name: summary.Name, Category: string(category), CategoryName: categoryInfo.Name,
-		Severity: managedRuleSeverityName(severity), Version: version, Kind: kind, Status: "active",
+		Severity: managedRuleSeverityName(severity), Version: version, Kind: kind, Status: "catalog_default_active",
 		Purpose: categoryInfo.Purpose, Detection: summary.Detection, Scope: categoryInfo.Scope,
 		Exclusions: []string{exclusion}, Limitations: append([]string(nil), categoryInfo.Limitations...),
 		TrafficSurfaces: []string{"Gateway-routed prompt input", "Enrolled browser sensor prompt input"},
@@ -962,16 +1165,16 @@ func buildManagedRuleDTO(id string, category rules.Category, severity rules.Seve
 			"Gateway: applies detector scoring, then adapts a block result through the tenant or role enforcement mode.",
 			browserBehavior,
 		},
-		DefaultAction: defaultAction, SupportedActions: []string{"monitor", "block"},
-		ActionModel:      "Gateway actions use tenant or role enforcement mode. Browser sensors block only fail-closed rules and flag other matches. Per-rule overrides are not supported in this build.",
-		ActivationImpact: activationImpact, OverrideStatus: "not_supported", FailClosed: failClosed,
+		DefaultAction: defaultAction, SupportedActions: supportedActions,
+		ActionModel:      actionModel,
+		ActivationImpact: activationImpact, OverrideStatus: overrideStatus, FailClosed: failClosed,
 		Examples: managedRuleExamples(id),
 		Telemetry: managedRuleTelemetryDTO{
 			Available: false, MatchCount: nil, LastMatchAt: nil, EvidenceAvailable: false,
-			Notice: "Per-rule match count, last-match time, and related evidence are not exposed by the current API.",
+			Notice: "Tenant-specific match count, last-match time, and evidence availability are exposed by /api/admin/policy and joined by stable rule ID.",
 		},
-		ReleaseNotes:       []string{},
-		ReleaseNotesNotice: "Material change history is not available through the embedded rule-pack API; use the version identifier to compare deployed packs.",
+		ReleaseNotes:       releaseNotes,
+		ReleaseNotesNotice: releaseNotesNotice,
 	}
 }
 
@@ -982,6 +1185,8 @@ func (s *demoServer) handleAdminManagedRules(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	w.Header().Set("Deprecation", "true")
+	w.Header().Set("Link", `</api/admin/policy>; rel="successor-version"`)
 	rs := builtin.MustLoad()
 	out := make([]managedRuleDTO, 0, len(rs.Rules)+len(rs.Combos))
 	for _, rule := range rs.Rules {

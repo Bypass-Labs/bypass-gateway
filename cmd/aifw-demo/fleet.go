@@ -24,6 +24,7 @@ import (
 
 	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/controlplane"
+	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -52,28 +53,33 @@ type FleetDevice struct {
 
 // UsageEvent is a single AI usage report from a client.
 type UsageEvent struct {
-	RequestID    string    `json:"request_id"`
-	DeviceID     string    `json:"device_id"`
-	Hostname     string    `json:"hostname"`
-	Username     string    `json:"username"`
-	TenantID     string    `json:"tenant_id"`
-	Timestamp    time.Time `json:"timestamp"`
-	Version      string    `json:"version,omitempty"`
-	Provider     string    `json:"provider"`
-	Model        string    `json:"model,omitempty"`
-	Host         string    `json:"host"`
-	Path         string    `json:"path"`
-	StatusCode   int       `json:"status_code"`
-	DurationMs   int64     `json:"duration_ms"`
-	InputTokens  int       `json:"input_tokens,omitempty"`
-	OutputTokens int       `json:"output_tokens,omitempty"`
-	TotalTokens  int       `json:"total_tokens,omitempty"`
-	UserPrompt   string    `json:"user_prompt,omitempty"`
-	AIResponse   string    `json:"ai_response,omitempty"`
-	Streaming    bool      `json:"streaming,omitempty"`
-	Verdict      string    `json:"verdict,omitempty"`
-	Detection    string    `json:"detection,omitempty"`
-	MatchedRules []string  `json:"matched_rules,omitempty"`
+	RequestID      string               `json:"request_id"`
+	DeviceID       string               `json:"device_id"`
+	Hostname       string               `json:"hostname"`
+	Username       string               `json:"username"`
+	TenantID       string               `json:"tenant_id"`
+	Timestamp      time.Time            `json:"timestamp"`
+	Version        string               `json:"version,omitempty"`
+	Provider       string               `json:"provider"`
+	Model          string               `json:"model,omitempty"`
+	Host           string               `json:"host"`
+	Path           string               `json:"path"`
+	StatusCode     int                  `json:"status_code"`
+	DurationMs     int64                `json:"duration_ms"`
+	InputTokens    int                  `json:"input_tokens,omitempty"`
+	OutputTokens   int                  `json:"output_tokens,omitempty"`
+	TotalTokens    int                  `json:"total_tokens,omitempty"`
+	UserPrompt     string               `json:"user_prompt,omitempty"`
+	AIResponse     string               `json:"ai_response,omitempty"`
+	Streaming      bool                 `json:"streaming,omitempty"`
+	Verdict        string               `json:"verdict,omitempty"`
+	Detection      string               `json:"detection,omitempty"`
+	MatchedRules   []string             `json:"matched_rules,omitempty"`
+	PolicyVersion  string               `json:"policy_version,omitempty"`
+	CatalogVersion string               `json:"catalog_version,omitempty"`
+	BundleVersion  string               `json:"bundle_version,omitempty"`
+	RuleOutcomes   []runtimeRuleOutcome `json:"rule_outcomes,omitempty"`
+	EvidenceTrust  string               `json:"evidence_trust,omitempty"`
 }
 
 // FleetStore stores fleet devices (PG or in-memory) and usage events (always in-memory).
@@ -113,6 +119,8 @@ type sqlContextExecer interface {
 }
 
 const maxFleetEvents = 1000
+
+const verifiedPolicyEvidenceTrust = "client_reported_policy_verified"
 
 const maxMemoryUsageReceipts = 4096
 
@@ -410,6 +418,17 @@ func (fs *FleetStore) RecordUsage(ev UsageEvent) error {
 // RequestID with identical data is a successful no-op; reuse with different
 // data is rejected so counters cannot silently diverge from the audit record.
 func (fs *FleetStore) RecordUsageContext(ctx context.Context, ev UsageEvent) error {
+	_, err := fs.RecordUsageAcceptedContext(ctx, ev)
+	return err
+}
+
+// RecordUsageAcceptedContext reports whether this call committed a new event.
+// Identical idempotent retries return accepted=false so downstream counters do
+// not double-count evidence that was already persisted.
+func (fs *FleetStore) RecordUsageAcceptedContext(ctx context.Context, ev UsageEvent) (bool, error) {
+	if len(ev.RuleOutcomes) > 0 && ev.EvidenceTrust != verifiedPolicyEvidenceTrust {
+		return false, errors.New("structured policy evidence is not verified")
+	}
 	var (
 		accepted bool
 		err      error
@@ -420,10 +439,10 @@ func (fs *FleetStore) RecordUsageContext(ctx context.Context, ev UsageEvent) err
 		accepted, err = fs.recordUsageMem(ev)
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !accepted {
-		return nil
+		return false, nil
 	}
 
 	// Events always go to the in-memory ring buffer.
@@ -433,7 +452,7 @@ func (fs *FleetStore) RecordUsageContext(ctx context.Context, ev UsageEvent) err
 	}
 	fs.events = append(fs.events, ev)
 	fs.mu.Unlock()
-	return nil
+	return true, nil
 }
 
 func (fs *FleetStore) recordUsagePG(ctx context.Context, ev UsageEvent) (bool, error) {
@@ -474,6 +493,16 @@ func (fs *FleetStore) recordUsagePG(ctx context.Context, ev UsageEvent) (bool, e
 				return false, fmt.Errorf("commit duplicate fleet usage: %w", err)
 			}
 			return false, nil
+		}
+	}
+	for _, outcome := range ev.RuleOutcomes {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO demo.policy_rule_evidence
+			(tenant_id, request_id, device_id, policy_version, bundle_version, rule_id, rule_version,
+			 configured_action, effective_action, outcome, override_applied, evidence_trust, observed_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+			ev.TenantID, ev.RequestID, ev.DeviceID, ev.PolicyVersion, ev.BundleVersion, outcome.RuleID, outcome.RuleVersion,
+			outcome.ConfiguredAction, outcome.EffectiveAction, outcome.Outcome, outcome.OverrideApplied, ev.EvidenceTrust, ev.Timestamp); err != nil {
+			return false, fmt.Errorf("persist policy rule evidence: %w", err)
 		}
 	}
 
@@ -581,6 +610,36 @@ func usageFingerprint(ev UsageEvent) [sha256.Size]byte {
 func (fs *FleetStore) Devices(tenantID string) []FleetDevice {
 	devices, _ := fs.DevicesContext(context.Background(), tenantID)
 	return devices
+}
+
+// AppIDPreviouslyEnrolledContext distinguishes a random unknown credential
+// from a formerly valid enrollment credential retained on a fleet tombstone.
+// Recovery rotates App IDs without erasing device history, so returning a
+// specific expired-credential response gives an administrator an actionable
+// recovery path without storing or logging an additional plaintext secret.
+func (fs *FleetStore) AppIDPreviouslyEnrolledContext(ctx context.Context, appID string) (bool, error) {
+	if fs == nil || !validAppID.MatchString(appID) {
+		return false, nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if fs.db != nil {
+		var known bool
+		if err := fs.db.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM demo.fleet_devices WHERE app_id = $1)`, appID).Scan(&known); err != nil {
+			return false, fmt.Errorf("look up prior enrollment credential: %w", err)
+		}
+		return known, nil
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+	for _, device := range fs.devices {
+		if device != nil && device.AppID == appID {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // DevicesContext returns active tenant devices and surfaces persistence errors
@@ -878,7 +937,7 @@ func (fs *FleetStore) RecentActivity(tenantID string, n int) []UsageEvent {
 
 // RecentActivityFiltered returns filtered and paginated events.
 // Also returns the total count of matching events (before offset/limit).
-func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int, provider, model, user, status, verdict, search string) ([]UsageEvent, int) {
+func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int, provider, model, user, status, verdict, ruleOutcome, search string) ([]UsageEvent, int) {
 	if tenantID == "" {
 		return nil, 0
 	}
@@ -909,6 +968,9 @@ func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int,
 		if verdict != "" && !strings.EqualFold(ev.Verdict, verdict) {
 			continue
 		}
+		if ruleOutcome != "" && !usageEventHasRuleOutcome(ev, ruleOutcome) {
+			continue
+		}
 		if searchLower != "" {
 			hay := strings.ToLower(ev.RequestID + " " + ev.DeviceID + " " + ev.Provider + " " + ev.Model + " " + ev.Username + " " +
 				ev.Host + " " + ev.Path + " " + ev.UserPrompt + " " + ev.AIResponse + " " + ev.Verdict + " " + ev.Detection + " " +
@@ -930,6 +992,15 @@ func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int,
 	return matched[offset:end], total
 }
 
+func usageEventHasRuleOutcome(event UsageEvent, wanted string) bool {
+	for _, outcome := range event.RuleOutcomes {
+		if strings.EqualFold(outcome.Outcome, wanted) {
+			return true
+		}
+	}
+	return false
+}
+
 // --- HTTP handlers ---
 
 // handleClientUsage ingests usage reports from WCF clients.
@@ -941,27 +1012,31 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		RequestID    string   `json:"request_id,omitempty"`
-		DeviceID     string   `json:"device_id"`
-		Hostname     string   `json:"hostname"`
-		Username     string   `json:"username"`
-		AppID        string   `json:"app_id"`
-		Version      string   `json:"version,omitempty"`
-		Provider     string   `json:"provider"`
-		Model        string   `json:"model,omitempty"`
-		Host         string   `json:"host"`
-		Path         string   `json:"path"`
-		StatusCode   int      `json:"status_code"`
-		DurationMs   int64    `json:"duration_ms"`
-		InputTokens  int      `json:"input_tokens,omitempty"`
-		OutputTokens int      `json:"output_tokens,omitempty"`
-		TotalTokens  int      `json:"total_tokens,omitempty"`
-		UserPrompt   string   `json:"user_prompt,omitempty"`
-		AIResponse   string   `json:"ai_response,omitempty"`
-		Streaming    bool     `json:"streaming,omitempty"`
-		Verdict      string   `json:"verdict,omitempty"`
-		Detection    string   `json:"detection,omitempty"`
-		MatchedRules []string `json:"matched_rules,omitempty"`
+		RequestID     string               `json:"request_id,omitempty"`
+		DeviceID      string               `json:"device_id"`
+		Hostname      string               `json:"hostname"`
+		Username      string               `json:"username"`
+		AppID         string               `json:"app_id"`
+		Version       string               `json:"version,omitempty"`
+		Provider      string               `json:"provider"`
+		Model         string               `json:"model,omitempty"`
+		Host          string               `json:"host"`
+		Path          string               `json:"path"`
+		StatusCode    int                  `json:"status_code"`
+		DurationMs    int64                `json:"duration_ms"`
+		InputTokens   int                  `json:"input_tokens,omitempty"`
+		OutputTokens  int                  `json:"output_tokens,omitempty"`
+		TotalTokens   int                  `json:"total_tokens,omitempty"`
+		UserPrompt    string               `json:"user_prompt,omitempty"`
+		AIResponse    string               `json:"ai_response,omitempty"`
+		Streaming     bool                 `json:"streaming,omitempty"`
+		Verdict       string               `json:"verdict,omitempty"`
+		Detection     string               `json:"detection,omitempty"`
+		MatchedRules  []string             `json:"matched_rules,omitempty"`
+		PolicyVersion string               `json:"policy_version,omitempty"`
+		BundleVersion string               `json:"bundle_version,omitempty"`
+		RuleOutcomes  []runtimeRuleOutcome `json:"rule_outcomes,omitempty"`
+		EvidenceProof *evidenceProof       `json:"evidence_proof,omitempty"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxClientUsageBodyBytes)
 	decoder := json.NewDecoder(r.Body)
@@ -995,8 +1070,11 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Username = strings.TrimSpace(req.Username)
 	req.Version = strings.TrimSpace(req.Version)
 	req.Detection = strings.TrimSpace(req.Detection)
+	req.PolicyVersion = strings.TrimSpace(req.PolicyVersion)
+	req.BundleVersion = strings.TrimSpace(req.BundleVersion)
 	if req.Provider == "" || len(req.Provider) > 64 || len(req.Model) > 128 || len(req.Path) > 2048 ||
-		len(req.Hostname) > 255 || len(req.Username) > 320 || len(req.Version) > 64 || len(req.Detection) > 512 {
+		len(req.Hostname) > 255 || len(req.Username) > 320 || len(req.Version) > 64 || len(req.Detection) > 512 ||
+		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 {
 		writeJSON(w, 400, map[string]string{"error": "usage field too long"})
 		return
 	}
@@ -1021,6 +1099,18 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.MatchedRules = matchedRules
+	ruleOutcomes, err := normalizeUsageRuleOutcomes(req.PolicyVersion, req.RuleOutcomes)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	req.RuleOutcomes = ruleOutcomes
+	for _, outcome := range ruleOutcomes {
+		if !containsFold(req.MatchedRules, outcome.RuleID) {
+			req.MatchedRules = append(req.MatchedRules, outcome.RuleID)
+		}
+	}
+	sort.Strings(req.MatchedRules)
 	if req.InputTokens < 0 || req.OutputTokens < 0 || req.TotalTokens < 0 ||
 		req.InputTokens > 100_000_000 || req.OutputTokens > 100_000_000 || req.TotalTokens > 200_000_000 ||
 		req.DurationMs < 0 || req.DurationMs > int64((24*time.Hour)/time.Millisecond) ||
@@ -1051,6 +1141,37 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 401, map[string]string{"error": "unauthorized"})
 		return
 	}
+	if req.PolicyVersion == "" && (req.BundleVersion != "" || req.EvidenceProof != nil) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_version is required with policy evidence", "code": "invalid_policy_evidence"})
+		return
+	}
+	if req.PolicyVersion != "" {
+		evidenceSurface, validBundleVersion := evidenceSurfaceForBundleVersion(req.BundleVersion)
+		if !validBundleVersion {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid bundle_version is required with policy_version", "code": "invalid_bundle_version"})
+			return
+		}
+		if s.rt.policyStore == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "policy evidence verification unavailable", "code": "policy_evidence_unavailable"})
+			return
+		}
+		if err := verifyEvidenceProof(
+			s.rt.orgSigner,
+			req.EvidenceProof,
+			rec.TenantID,
+			req.DeviceID,
+			evidenceSurface,
+			req.PolicyVersion,
+			req.BundleVersion,
+		); err != nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "reported policy evidence proof is invalid", "code": "policy_evidence_proof_mismatch"})
+			return
+		}
+		if err := s.verifyUsagePolicyEvidence(r.Context(), rec.TenantID, req.PolicyVersion, req.RuleOutcomes); err != nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "reported policy evidence does not match the published policy", "code": "policy_evidence_mismatch"})
+			return
+		}
+	}
 	requestID, err := normalizeUsageRequestID(req.RequestID)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request_id must be a non-zero UUID"})
@@ -1063,28 +1184,32 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		aiResponse = truncateUsageContent(req.AIResponse)
 	}
 	ev := UsageEvent{
-		RequestID:    requestID,
-		DeviceID:     req.DeviceID,
-		Hostname:     req.Hostname,
-		Username:     req.Username,
-		TenantID:     rec.TenantID,
-		Timestamp:    time.Now(),
-		Version:      req.Version,
-		Provider:     req.Provider,
-		Model:        req.Model,
-		Host:         req.Host,
-		Path:         req.Path,
-		StatusCode:   req.StatusCode,
-		DurationMs:   req.DurationMs,
-		InputTokens:  req.InputTokens,
-		OutputTokens: req.OutputTokens,
-		TotalTokens:  req.TotalTokens,
-		UserPrompt:   userPrompt,
-		AIResponse:   aiResponse,
-		Streaming:    req.Streaming,
-		Verdict:      req.Verdict,
-		Detection:    req.Detection,
-		MatchedRules: req.MatchedRules,
+		RequestID:     requestID,
+		DeviceID:      req.DeviceID,
+		Hostname:      req.Hostname,
+		Username:      req.Username,
+		TenantID:      rec.TenantID,
+		Timestamp:     time.Now(),
+		Version:       req.Version,
+		Provider:      req.Provider,
+		Model:         req.Model,
+		Host:          req.Host,
+		Path:          req.Path,
+		StatusCode:    req.StatusCode,
+		DurationMs:    req.DurationMs,
+		InputTokens:   req.InputTokens,
+		OutputTokens:  req.OutputTokens,
+		TotalTokens:   req.TotalTokens,
+		UserPrompt:    userPrompt,
+		AIResponse:    aiResponse,
+		Streaming:     req.Streaming,
+		Verdict:       req.Verdict,
+		Detection:     req.Detection,
+		MatchedRules:  req.MatchedRules,
+		PolicyVersion: req.PolicyVersion,
+		BundleVersion: req.BundleVersion,
+		RuleOutcomes:  req.RuleOutcomes,
+		EvidenceTrust: usageEvidenceTrust(req.PolicyVersion),
 	}
 
 	// Commit the append-only observation first. If fleet persistence then fails,
@@ -1104,7 +1229,8 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		auditPersisted = true
 	}
 
-	if err := s.rt.fleetStore.RecordUsageContext(r.Context(), ev); err != nil {
+	accepted, err := s.rt.fleetStore.RecordUsageAcceptedContext(r.Context(), ev)
+	if err != nil {
 		switch {
 		case errors.Is(err, errDeviceRevoked):
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "device enrollment revoked"})
@@ -1119,6 +1245,9 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "usage persistence unavailable"})
 		}
 		return
+	}
+	if accepted {
+		s.rt.operationalMetrics().recordRuleOutcomes(rec.TenantID, ev.RuleOutcomes)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -1169,6 +1298,112 @@ func normalizeUsageRules(rules []string) ([]string, error) {
 	return out, nil
 }
 
+func normalizeUsageRuleOutcomes(policyVersion string, outcomes []runtimeRuleOutcome) ([]runtimeRuleOutcome, error) {
+	if len(outcomes) == 0 {
+		if policyVersion != "" && !validPolicyIdentifier(policyVersion, 128) {
+			return nil, errors.New("invalid policy_version")
+		}
+		return nil, nil
+	}
+	if !validPolicyIdentifier(policyVersion, 128) || len(outcomes) > maxSensorRuleIDs {
+		return nil, errors.New("valid policy_version is required for rule_outcomes")
+	}
+	seen := make(map[string]struct{}, len(outcomes))
+	result := make([]runtimeRuleOutcome, 0, len(outcomes))
+	for _, outcome := range outcomes {
+		outcome.RuleID = strings.TrimSpace(outcome.RuleID)
+		outcome.RuleVersion = strings.TrimSpace(outcome.RuleVersion)
+		if !validPolicyIdentifier(outcome.RuleID, maxSensorRuleIDRunes) ||
+			!validPolicyIdentifier(outcome.RuleVersion, 128) ||
+			!validRuleAction(outcome.ConfiguredAction) || !validRuleAction(outcome.EffectiveAction) ||
+			outcome.Outcome != string(outcome.EffectiveAction) {
+			return nil, errors.New("invalid rule_outcomes")
+		}
+		if _, duplicate := seen[outcome.RuleID]; duplicate {
+			return nil, errors.New("duplicate rule_outcomes")
+		}
+		seen[outcome.RuleID] = struct{}{}
+		result = append(result, outcome)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].RuleID < result[j].RuleID })
+	return result, nil
+}
+
+func usageEvidenceTrust(policyVersion string) string {
+	if policyVersion == "" {
+		return ""
+	}
+	return verifiedPolicyEvidenceTrust
+}
+
+func validClientBundleVersion(version string) bool {
+	surface, valid := evidenceSurfaceForBundleVersion(version)
+	return valid && surface == evidenceSurfacePB
+}
+
+func evidenceSurfaceForBundleVersion(version string) (string, bool) {
+	if len(version) != 35 || version[2] != '_' {
+		return "", false
+	}
+	surface := version[:2]
+	if surface != evidenceSurfacePB && surface != evidenceSurfaceSB {
+		return "", false
+	}
+	for _, r := range version[3:] {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return "", false
+		}
+	}
+	return surface, true
+}
+
+func (s *demoServer) verifyUsagePolicyEvidence(ctx context.Context, tenantID, version string, outcomes []runtimeRuleOutcome) error {
+	parts := strings.Split(version, "_")
+	if len(parts) != 3 || parts[0] != "pv" || len(parts[2]) != 16 {
+		return errors.New("invalid policy version")
+	}
+	revision, ok := parsePositiveInt(parts[1])
+	if !ok {
+		return errors.New("invalid policy revision")
+	}
+	snapshot, _, err := s.rt.policyStore.Version(ctx, tenantID, int64(revision))
+	if err != nil || snapshot.Version != version {
+		return errors.New("unknown policy version")
+	}
+	managedPackVersion := builtin.MustLoad().Version
+	for _, outcome := range outcomes {
+		severity, failClosed, managed := managedRuleDefinition(outcome.RuleID)
+		if managed {
+			configured := managedRuleDefaultAction(severity, failClosed)
+			status := ruleStatusActive
+			if control, exists := snapshot.Document.ManagedRules[outcome.RuleID]; exists {
+				configured, status = control.ConfiguredAction, control.Status
+			}
+			effective, overridden := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
+			if status != ruleStatusActive || outcome.RuleVersion != managedPackVersion ||
+				outcome.ConfiguredAction != configured || outcome.EffectiveAction != effective || outcome.OverrideApplied != overridden {
+				return errors.New("managed rule evidence mismatch")
+			}
+			continue
+		}
+		var matched *tenantRule
+		for i := range snapshot.Document.Rules {
+			if snapshot.Document.Rules[i].ID == outcome.RuleID {
+				matched = &snapshot.Document.Rules[i]
+				break
+			}
+		}
+		if matched == nil || matched.Status != ruleStatusActive || outcome.RuleVersion != fmt.Sprintf("%d", matched.Version) {
+			return errors.New("custom rule evidence mismatch")
+		}
+		effective, overridden := effectiveRuleAction(matched.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
+		if outcome.ConfiguredAction != matched.ConfiguredAction || outcome.EffectiveAction != effective || outcome.OverrideApplied != overridden {
+			return errors.New("custom rule action mismatch")
+		}
+	}
+	return nil
+}
+
 func containsControlRune(value string) bool {
 	for _, r := range value {
 		if unicode.IsControl(r) {
@@ -1214,7 +1449,7 @@ func (s *demoServer) writeUsageAuditRecord(ctx context.Context, ev UsageEvent, r
 		AuthMethod:            "client_token",
 		SessionID:             ev.RequestID,
 		Role:                  "device",
-		PolicyVersion:         "client",
+		PolicyVersion:         usageAuditPolicyVersion(ev.PolicyVersion),
 		CatalogVersion:        "client",
 		Model:                 model,
 		ToolsRequested:        []string{},
@@ -1233,6 +1468,13 @@ func (s *demoServer) writeUsageAuditRecord(ctx context.Context, ev UsageEvent, r
 		return fmt.Errorf("persist client usage audit: %w", err)
 	}
 	return nil
+}
+
+func usageAuditPolicyVersion(version string) string {
+	if version == "" {
+		return "client"
+	}
+	return version
 }
 
 // handleAdminDevices lists active devices or revokes one tenant-scoped device.
@@ -1343,6 +1585,7 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	filterUser := strings.TrimSpace(r.URL.Query().Get("user"))
 	filterStatus := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))   // "ok" or "error"
 	filterVerdict := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("verdict"))) // "allow", "block", etc.
+	filterRuleOutcome := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("rule_outcome")))
 	filterSearch := strings.TrimSpace(r.URL.Query().Get("search"))
 	if len(filterProvider) > 64 || len(filterModel) > 128 || len(filterUser) > 320 || len(filterSearch) > 256 ||
 		containsControlRune(filterProvider+filterModel+filterUser+filterSearch) {
@@ -1357,8 +1600,12 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid verdict filter"})
 		return
 	}
+	if filterRuleOutcome != "" && filterRuleOutcome != "monitor" && filterRuleOutcome != "block" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "rule_outcome must be monitor or block"})
+		return
+	}
 
-	events, matchedTotal := s.rt.fleetStore.RecentActivityFiltered(tenantID, limit, offset, filterProvider, filterModel, filterUser, filterStatus, filterVerdict, filterSearch)
+	events, matchedTotal := s.rt.fleetStore.RecentActivityFiltered(tenantID, limit, offset, filterProvider, filterModel, filterUser, filterStatus, filterVerdict, filterRuleOutcome, filterSearch)
 	if events == nil {
 		events = []UsageEvent{}
 	}
@@ -1369,6 +1616,7 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	models := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Model })
 	users := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Username })
 	verdicts := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Verdict })
+	ruleOutcomes := []string{"monitor", "block"}
 	totalUnfiltered := len(allEvents)
 
 	writeJSON(w, 200, map[string]any{
@@ -1379,10 +1627,11 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 		"history_scope": "current_gateway_process",
 		"buffer_limit":  maxFleetEvents,
 		"filters": map[string]any{
-			"providers": providers,
-			"models":    models,
-			"users":     users,
-			"verdicts":  verdicts,
+			"providers":     providers,
+			"models":        models,
+			"users":         users,
+			"verdicts":      verdicts,
+			"rule_outcomes": ruleOutcomes,
 		},
 	})
 }
@@ -1546,12 +1795,17 @@ var builtinTools = []MonitoredTool{
 	{ID: "poe", Domain: "poe.com", Name: "Poe", Category: "unsanctioned", IsBuiltin: true},
 	{ID: "you", Domain: "you.com", Name: "You.com", Category: "unsanctioned", IsBuiltin: true},
 	{ID: "aistudio", Domain: "aistudio.google.com", Name: "AI Studio", Category: "sanctioned", IsBuiltin: true},
+	{ID: "cohere", Domain: "dashboard.cohere.com", Name: "Cohere", Category: "sanctioned", IsBuiltin: true},
+	{ID: "openrouter", Domain: "openrouter.ai", Name: "OpenRouter", Category: "unsanctioned", IsBuiltin: true},
 }
 
 var (
-	errInvalidMonitoredTool = errors.New("invalid monitored tool")
-	errToolDomainExists     = errors.New("monitored tool domain already exists")
-	errBuiltinToolImmutable = errors.New("built-in tool name and domain are immutable")
+	errInvalidMonitoredTool          = errors.New("invalid monitored tool")
+	errToolDomainExists              = errors.New("monitored tool domain already exists")
+	errBuiltinToolImmutable          = errors.New("built-in tool name and domain are immutable")
+	errApplicationReferencedByPolicy = errors.New("application identity is referenced by policy history")
+	errPolicyReferenceUnavailable    = errors.New("policy reference check unavailable")
+	errPolicyCatalogStoreMismatch    = errors.New("policy and application catalogs do not share a database")
 )
 
 // ToolsStore manages tenant-scoped monitored AI tools. Built-in identity is
@@ -1722,11 +1976,80 @@ func (ts *ToolsStore) Update(ctx context.Context, tenantID, toolID string, updat
 	return ts.updateCustom(ctx, tenantID, toolID, update)
 }
 
+// UpdateWithPolicyGuard makes a custom domain change atomic with the immutable
+// policy-history reference check. Name/category edits and built-in category
+// overrides cannot change identity and retain the ordinary update path.
+func (ts *ToolsStore) UpdateWithPolicyGuard(ctx context.Context, policies *PolicyLifecycleStore, tenantID, toolID string, update MonitoredToolUpdate) (MonitoredTool, bool, error) {
+	if policies == nil || update.Domain == nil {
+		return ts.Update(ctx, tenantID, toolID, update)
+	}
+	var err error
+	tenantID, err = normalizeToolTenant(tenantID)
+	if err != nil {
+		return MonitoredTool{}, false, err
+	}
+	toolID, err = normalizeToolID(toolID)
+	if err != nil {
+		return MonitoredTool{}, false, err
+	}
+	if _, builtin := builtinToolByID(toolID); builtin {
+		return ts.Update(ctx, tenantID, toolID, update)
+	}
+	if ts.db != policies.db {
+		return MonitoredTool{}, false, errPolicyCatalogStoreMismatch
+	}
+
+	var result MonitoredTool
+	var updated bool
+	var operationErr error
+	err = policies.withSemanticMutation(ctx, tenantID, func(ctx context.Context, normalizedTenant string, tx *sql.Tx) error {
+		guard := func(current, candidate MonitoredTool) error {
+			if current.Domain == candidate.Domain {
+				return nil
+			}
+			var referenced bool
+			var refErr error
+			if tx != nil {
+				referenced, refErr = applicationReferencedPG(ctx, tx, normalizedTenant, toolID)
+			} else {
+				policies.mu.Lock()
+				_, refErr = policies.ensureMemoryLocked(normalizedTenant)
+				if refErr == nil {
+					referenced = policies.applicationReferencedMemoryLocked(normalizedTenant, toolID)
+				}
+				policies.mu.Unlock()
+			}
+			if refErr != nil {
+				return fmt.Errorf("%w: %v", errPolicyReferenceUnavailable, refErr)
+			}
+			if referenced {
+				return errApplicationReferencedByPolicy
+			}
+			return nil
+		}
+		if tx != nil {
+			result, updated, operationErr = ts.updateCustomPGTx(ctx, tx, normalizedTenant, toolID, update, guard)
+		} else {
+			result, updated, operationErr = ts.updateCustomMemory(normalizedTenant, toolID, update, guard)
+		}
+		return operationErr
+	})
+	if err != nil && operationErr == nil && !errors.Is(err, errInvalidPolicyMutation) {
+		err = fmt.Errorf("%w: %v", errPolicyReferenceUnavailable, err)
+	}
+	return result, updated, err
+}
+
+type monitoredToolIdentityGuard func(current, candidate MonitoredTool) error
+
 func (ts *ToolsStore) updateCustom(ctx context.Context, tenantID, toolID string, update MonitoredToolUpdate) (MonitoredTool, bool, error) {
 	if ts.db != nil {
 		return ts.updateCustomPG(ctx, tenantID, toolID, update)
 	}
+	return ts.updateCustomMemory(tenantID, toolID, update, nil)
+}
 
+func (ts *ToolsStore) updateCustomMemory(tenantID, toolID string, update MonitoredToolUpdate, guard monitoredToolIdentityGuard) (MonitoredTool, bool, error) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	list := ts.tools[tenantID]
@@ -1737,6 +2060,11 @@ func (ts *ToolsStore) updateCustom(ctx context.Context, tenantID, toolID string,
 		updated, err := applyMonitoredToolUpdate(current, update)
 		if err != nil {
 			return MonitoredTool{}, false, err
+		}
+		if guard != nil {
+			if err := guard(current, updated); err != nil {
+				return MonitoredTool{}, false, err
+			}
 		}
 		if isBuiltinToolDomain(updated.Domain) {
 			return MonitoredTool{}, false, fmt.Errorf("%w: %s", errToolDomainExists, updated.Domain)
@@ -1758,9 +2086,19 @@ func (ts *ToolsStore) updateCustomPG(ctx context.Context, tenantID, toolID strin
 		return MonitoredTool{}, false, fmt.Errorf("begin monitored tool update: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	updated, found, err := ts.updateCustomPGTx(ctx, tx, tenantID, toolID, update, nil)
+	if err != nil || !found {
+		return updated, found, err
+	}
+	if err := tx.Commit(); err != nil {
+		return MonitoredTool{}, false, fmt.Errorf("commit monitored tool update: %w", err)
+	}
+	return updated, true, nil
+}
 
+func (ts *ToolsStore) updateCustomPGTx(ctx context.Context, tx *sql.Tx, tenantID, toolID string, update MonitoredToolUpdate, guard monitoredToolIdentityGuard) (MonitoredTool, bool, error) {
 	current := MonitoredTool{ID: toolID, TenantID: tenantID}
-	err = tx.QueryRowContext(ctx, `SELECT domain, name, category, added_by, added_at
+	err := tx.QueryRowContext(ctx, `SELECT domain, name, category, added_by, added_at
 		FROM demo.monitored_tools WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tenantID, toolID).
 		Scan(&current.Domain, &current.Name, &current.Category, &current.AddedBy, &current.AddedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -1772,6 +2110,11 @@ func (ts *ToolsStore) updateCustomPG(ctx context.Context, tenantID, toolID strin
 	updated, err := applyMonitoredToolUpdate(current, update)
 	if err != nil {
 		return MonitoredTool{}, false, err
+	}
+	if guard != nil {
+		if err := guard(current, updated); err != nil {
+			return MonitoredTool{}, false, err
+		}
 	}
 	if isBuiltinToolDomain(updated.Domain) {
 		return MonitoredTool{}, false, fmt.Errorf("%w: %s", errToolDomainExists, updated.Domain)
@@ -1788,9 +2131,6 @@ func (ts *ToolsStore) updateCustomPG(ctx context.Context, tenantID, toolID strin
 			return MonitoredTool{}, false, fmt.Errorf("%w: %s", errToolDomainExists, updated.Domain)
 		}
 		return MonitoredTool{}, false, fmt.Errorf("update monitored tool: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return MonitoredTool{}, false, fmt.Errorf("commit monitored tool update: %w", err)
 	}
 	return updated, true, nil
 }
@@ -1932,6 +2272,74 @@ func (ts *ToolsStore) Remove(ctx context.Context, tenantID, toolID string) (bool
 		}
 	}
 	return false, nil
+}
+
+// RemoveWithPolicyGuard performs the immutable-history check and deletion
+// under the same policy semantic lock (and PostgreSQL transaction, when used).
+func (ts *ToolsStore) RemoveWithPolicyGuard(ctx context.Context, policies *PolicyLifecycleStore, tenantID, toolID string) (bool, error) {
+	if policies == nil {
+		return ts.Remove(ctx, tenantID, toolID)
+	}
+	var err error
+	tenantID, err = normalizeToolTenant(tenantID)
+	if err != nil {
+		return false, err
+	}
+	toolID, err = normalizeToolID(toolID)
+	if err != nil {
+		return false, err
+	}
+	if isBuiltinToolID(toolID) {
+		return false, nil
+	}
+	if ts.db != policies.db {
+		return false, errPolicyCatalogStoreMismatch
+	}
+
+	removed := false
+	var operationErr error
+	err = policies.withSemanticMutation(ctx, tenantID, func(ctx context.Context, normalizedTenant string, tx *sql.Tx) error {
+		var referenced bool
+		var refErr error
+		if tx != nil {
+			referenced, refErr = applicationReferencedPG(ctx, tx, normalizedTenant, toolID)
+		} else {
+			policies.mu.Lock()
+			_, refErr = policies.ensureMemoryLocked(normalizedTenant)
+			if refErr == nil {
+				referenced = policies.applicationReferencedMemoryLocked(normalizedTenant, toolID)
+			}
+			policies.mu.Unlock()
+		}
+		if refErr != nil {
+			operationErr = fmt.Errorf("%w: %v", errPolicyReferenceUnavailable, refErr)
+			return operationErr
+		}
+		if referenced {
+			operationErr = errApplicationReferencedByPolicy
+			return operationErr
+		}
+		if tx == nil {
+			removed, operationErr = ts.Remove(ctx, normalizedTenant, toolID)
+			return operationErr
+		}
+		result, execErr := tx.ExecContext(ctx, `DELETE FROM demo.monitored_tools WHERE tenant_id = $1 AND id = $2`, normalizedTenant, toolID)
+		if execErr != nil {
+			operationErr = fmt.Errorf("remove monitored tool: %w", execErr)
+			return operationErr
+		}
+		rows, rowsErr := result.RowsAffected()
+		if rowsErr != nil {
+			operationErr = fmt.Errorf("remove monitored tool result: %w", rowsErr)
+			return operationErr
+		}
+		removed = rows == 1
+		return nil
+	})
+	if err != nil && operationErr == nil && !errors.Is(err, errInvalidPolicyMutation) {
+		err = fmt.Errorf("%w: %v", errPolicyReferenceUnavailable, err)
+	}
+	return removed, err
 }
 
 func (ts *ToolsStore) UpdateCategory(ctx context.Context, tenantID, toolID, category string) (bool, error) {
@@ -2083,6 +2491,17 @@ func isBuiltinToolDomain(domain string) bool {
 		if tool.Domain == domain {
 			return true
 		}
+		for _, alias := range builtinApplicationAliases[tool.ID] {
+			if alias == domain {
+				return true
+			}
+		}
+		for _, dependency := range builtinApplicationDependencies[tool.ID] {
+			if dependency.Domain == domain || strings.HasSuffix(domain, "."+dependency.Domain) ||
+				strings.HasSuffix(dependency.Domain, "."+domain) {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -2162,7 +2581,10 @@ func (s *demoServer) handleAdminTools(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad json"})
 			return
 		}
-		tool, updated, err := s.rt.toolsStore.Update(r.Context(), tenantID, req.ID, MonitoredToolUpdate{
+		if s.rt.policyStore != nil {
+			s.rt.policyStore.BindReferenceCatalogs(s.rt.toolsStore, s.rt.roleMgr)
+		}
+		tool, updated, err := s.rt.toolsStore.UpdateWithPolicyGuard(r.Context(), s.rt.policyStore, tenantID, req.ID, MonitoredToolUpdate{
 			Domain: req.Domain, Name: req.Name, Category: req.Category,
 		})
 		if errors.Is(err, errInvalidMonitoredTool) {
@@ -2175,6 +2597,14 @@ func (s *demoServer) handleAdminTools(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, errBuiltinToolImmutable) {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			return
+		}
+		if errors.Is(err, errApplicationReferencedByPolicy) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "application domain is retained by policy history; add a new application identity instead", "code": "application_referenced_by_policy"})
+			return
+		}
+		if errors.Is(err, errPolicyReferenceUnavailable) || errors.Is(err, errPolicyCatalogStoreMismatch) {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "policy reference check unavailable", "code": "policy_reference_unavailable"})
 			return
 		}
 		if err != nil {
@@ -2198,9 +2628,20 @@ func (s *demoServer) handleAdminTools(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "built-in tools are immutable"})
 			return
 		}
-		removed, err := s.rt.toolsStore.Remove(r.Context(), tenantID, toolID)
+		if s.rt.policyStore != nil {
+			s.rt.policyStore.BindReferenceCatalogs(s.rt.toolsStore, s.rt.roleMgr)
+		}
+		removed, err := s.rt.toolsStore.RemoveWithPolicyGuard(r.Context(), s.rt.policyStore, tenantID, toolID)
 		if errors.Is(err, errInvalidMonitoredTool) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if errors.Is(err, errApplicationReferencedByPolicy) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "application is retained by policy history and cannot be deleted", "code": "application_referenced_by_policy"})
+			return
+		}
+		if errors.Is(err, errPolicyReferenceUnavailable) || errors.Is(err, errPolicyCatalogStoreMismatch) {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "policy reference check unavailable", "code": "policy_reference_unavailable"})
 			return
 		}
 		if err != nil {

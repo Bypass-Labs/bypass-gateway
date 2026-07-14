@@ -50,7 +50,7 @@ function installChrome({ accessToken = 'access-old', deviceID = 'device-test-123
   return { session, local };
 }
 
-test('normalizes the enrollment project_id response to tenant_id storage', async () => {
+test('normalizes enrollment credentials without exposing an unquarantined identity', async () => {
   const { session, local } = installChrome({ accessToken: '', deviceID: '' });
   let enrollBody;
   globalThis.fetch = async (_url, init) => {
@@ -62,11 +62,12 @@ test('normalizes the enrollment project_id response to tenant_id storage', async
     });
   };
 
-  const result = await authModule.enroll('https://gateway.example', 'app-test');
+  const result = await authModule.requestEnrollmentCredentials('https://gateway.example', 'app-test');
 
   assert.equal(result.tenant_id, 'tenant-from-project');
-  assert.equal(session.values.access_token, 'access-enrolled');
-  assert.equal(local.values.tenant_id, 'tenant-from-project');
+  assert.equal(session.values.access_token, undefined);
+  assert.equal(local.values.tenant_id, undefined);
+  assert.equal(local.values.refresh_token, 'refresh-old');
   assert.match(local.values.wcf_device_id, /^ext-[0-9a-f-]{36}$/);
   assert.equal(enrollBody.device_id, local.values.wcf_device_id);
 });
@@ -74,24 +75,28 @@ test('normalizes the enrollment project_id response to tenant_id storage', async
 test('requires HTTPS for remote enrollment gateways but allows loopback HTTP', async () => {
   installChrome({ accessToken: '', deviceID: 'device-test-123' });
   let calls = 0;
-  globalThis.fetch = async () => {
+  const urls = [];
+  globalThis.fetch = async url => {
     calls++;
+    urls.push(url);
     return Response.json({
       auth_token: 'access', refresh_token: 'refresh', project_id: 'tenant-a',
     });
   };
 
   await assert.rejects(
-    authModule.enroll('http://gateway.example', 'app-test'),
+    authModule.requestEnrollmentCredentials('http://gateway.example', 'app-test'),
     /Remote gateways must use HTTPS/,
   );
   await assert.rejects(
-    authModule.enroll('https://user:pass@gateway.example', 'app-test'),
+    authModule.requestEnrollmentCredentials('https://user:pass@gateway.example', 'app-test'),
     /must not contain credentials/,
   );
-  await authModule.enroll('http://127.0.0.1:8081/', 'app-test');
-  await authModule.enroll('http://[::1]:8081/', 'app-test');
-  assert.equal(calls, 2);
+  await authModule.requestEnrollmentCredentials('http://127.0.0.1:8081/', 'app-test');
+  await authModule.requestEnrollmentCredentials('http://[::1]:8081/', 'app-test');
+  await authModule.requestEnrollmentCredentials('https://Gateway.Example./', 'app-test');
+  assert.equal(calls, 3);
+  assert.equal(urls.at(-1), 'https://gateway.example/api/client/enroll');
 });
 
 test('adds the access token and returns non-OK responses to the caller', async () => {

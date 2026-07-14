@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newToolsHTTPTestServer(t *testing.T) (*demoServer, *OrgTokenSigner) {
@@ -215,6 +216,65 @@ func TestAdminToolsAuthorizationValidationAndMutations(t *testing.T) {
 		"/api/admin/tools?tenant_id=acme&id="+created.ID, "", admin)
 	if removeAgain.Code != http.StatusNotFound {
 		t.Fatalf("second remove status = %d: %s", removeAgain.Code, removeAgain.Body.String())
+	}
+}
+
+func TestAdminToolsReferencedApplicationAllowsIdempotentDomainUpdateOnly(t *testing.T) {
+	srv, signer := newToolsHTTPTestServer(t)
+	admin := signControlPlaneToken(t, signer, "acme", "admin")
+	srv.rt.policyStore = NewPolicyLifecycleStore()
+
+	createdResponse := serveAdminTools(srv, http.MethodPost, "/api/admin/tools?tenant_id=acme",
+		`{"domain":"referenced.example","name":"Original","category":"sanctioned"}`, admin)
+	if createdResponse.Code != http.StatusCreated {
+		t.Fatalf("create status = %d: %s", createdResponse.Code, createdResponse.Body.String())
+	}
+	var created MonitoredTool
+	if err := json.NewDecoder(createdResponse.Body).Decode(&created); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := srv.rt.policyStore.Snapshot(t.Context(), "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutation := testPolicyMutation(snapshot.Revision, "referenced-tool-0001", "policy.application_change")
+	_, _, err = srv.rt.policyStore.Mutate(t.Context(), "acme", mutation, func(document *tenantPolicyDocument) error {
+		now := time.Now().UTC()
+		document.Rules = append(document.Rules, tenantRule{
+			ID: "rule_referencing_tool", Version: 1, Name: "Application-scoped rule",
+			Source: ruleSourceManual, Status: ruleStatusDraft, ConfiguredAction: ruleActionMonitor,
+			Severity: "medium", Conditions: ruleConditions{Applications: []string{created.ID}},
+			Exceptions: ruleConditions{Applications: []string{created.ID}},
+			CreatedAt:  now, UpdatedAt: now,
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	idempotent := serveAdminTools(srv, http.MethodPut, "/api/admin/tools?tenant_id=acme",
+		`{"id":"`+created.ID+`","domain":" Referenced.Example. ","name":"Renamed","category":"blocked"}`, admin)
+	if idempotent.Code != http.StatusOK {
+		t.Fatalf("idempotent domain status = %d: %s", idempotent.Code, idempotent.Body.String())
+	}
+	var updated MonitoredTool
+	if err := json.NewDecoder(idempotent.Body).Decode(&updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Domain != "referenced.example" || updated.Name != "Renamed" || updated.Category != "blocked" {
+		t.Fatalf("updated tool = %+v", updated)
+	}
+
+	changed := serveAdminTools(srv, http.MethodPut, "/api/admin/tools?tenant_id=acme",
+		`{"id":"`+created.ID+`","domain":"changed.example"}`, admin)
+	if changed.Code != http.StatusConflict || !strings.Contains(changed.Body.String(), "application_referenced_by_policy") {
+		t.Fatalf("changed domain status = %d: %s", changed.Code, changed.Body.String())
+	}
+	removed := serveAdminTools(srv, http.MethodDelete,
+		"/api/admin/tools?tenant_id=acme&id="+created.ID, "", admin)
+	if removed.Code != http.StatusConflict || !strings.Contains(removed.Body.String(), "application_referenced_by_policy") {
+		t.Fatalf("delete referenced application status = %d: %s", removed.Code, removed.Body.String())
 	}
 }
 

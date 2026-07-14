@@ -4,6 +4,7 @@ import { webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { build } from 'esbuild';
+import { withRuntimePolicy } from './policy-fixture.mjs';
 
 Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 
@@ -37,7 +38,7 @@ const bundleSync = await import(
 );
 
 function policy(appID) {
-  return {
+  return withRuntimePolicy({
     app_id: appID,
     version: 'version-1',
     rules: 'eA==',
@@ -45,9 +46,9 @@ function policy(appID) {
       regex: [{ id: 'R-EN-PI-001', pattern: 'ignore previous', severity: 'high', action: 'block' }],
       combos: [],
     },
-    roles: [], adapters: { ai_domains: ['chatgpt.com'] },
+    roles: [],
     normalizer: { lowercase: true, confusables: { '\u0410': 'A' } },
-  };
+  });
 }
 
 async function signedBundle(appID, payload = policy(appID)) {

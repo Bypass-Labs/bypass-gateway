@@ -8,13 +8,14 @@
 // available (fast typist) or the check errors, we fail CLOSED — block and
 // re-check — rather than letting sensitive text leak to the provider.
 
-import type { CheckVerdictResponse } from '../shared/types.js';
+import type { CheckVerdictResponse, RuleOutcome } from '../shared/types.js';
 import { showOverlay } from './overlay.js';
 
 type CachedVerdict = {
   text: string;
   action: 'allow' | 'block';
   rules: string[];
+  outcomes: RuleOutcome[];
 };
 
 type PendingSubmission = {
@@ -47,10 +48,15 @@ export function interceptElement(el: HTMLElement): void {
           text,
           domain: window.location.hostname,
         });
-        verdict = { text, action: resp.verdict.action, rules: resp.verdict.matched_rules };
+        verdict = {
+          text,
+          action: resp.verdict.action,
+          rules: resp.verdict.matched_rules,
+          outcomes: resp.verdict.rule_outcomes ?? [],
+        };
       } catch {
         // Background unreachable (SW asleep / context invalidated): fail closed.
-        verdict = { text, action: 'block', rules: ['verdict check unavailable'] };
+        verdict = { text, action: 'block', rules: ['verdict check unavailable'], outcomes: [] };
       }
 
       if (mySeq !== seq) return null;
@@ -65,22 +71,24 @@ export function interceptElement(el: HTMLElement): void {
     return promise;
   };
 
-  const report = (rules: string[]): void => {
+  const report = (rules: string[], outcomes: RuleOutcome[] = []): void => {
     showOverlay(rules);
     void chrome.runtime.sendMessage({
       type: 'REPORT_BLOCK',
       domain: window.location.hostname,
       rule_ids: rules,
+      rule_outcomes: outcomes,
     });
   };
 
-  const reportFlags = (text: string, rules: string[]): void => {
+  const reportFlags = (text: string, rules: string[], outcomes: RuleOutcome[]): void => {
     if (rules.length === 0 || lastFlaggedText === text) return;
     lastFlaggedText = text;
     void chrome.runtime.sendMessage({
       type: 'REPORT_FLAG',
       domain: window.location.hostname,
       rule_ids: rules,
+      rule_outcomes: outcomes,
     });
   };
 
@@ -96,7 +104,7 @@ export function interceptElement(el: HTMLElement): void {
       pendingSubmission = null;
       if (!verdict || getText() !== text) return;
       if (verdict.action === 'block') {
-        report(verdict.rules);
+        report(verdict.rules, verdict.outcomes);
         return;
       }
       pending.retry();
@@ -109,12 +117,12 @@ export function interceptElement(el: HTMLElement): void {
 
     if (cache && cache.text === text) {
       if (cache.action === 'allow') {
-        reportFlags(text, cache.rules);
+        reportFlags(text, cache.rules, cache.outcomes);
         return;
       }
       event.preventDefault();
       event.stopImmediatePropagation();
-      report(cache.rules);
+      report(cache.rules, cache.outcomes);
       return;
     }
 
@@ -192,9 +200,10 @@ export function interceptElement(el: HTMLElement): void {
       }
 
       if (resp.verdict.action === 'block') {
-        report(resp.verdict.matched_rules);
+        report(resp.verdict.matched_rules, resp.verdict.rule_outcomes ?? []);
         return;
       }
+      reportFlags(clip, resp.verdict.matched_rules, resp.verdict.rule_outcomes ?? []);
       insertText(el, clip);
     },
     true,

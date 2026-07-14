@@ -17,6 +17,7 @@ type Config struct {
 	Mode             string `json:"mode"`        // "selfserve" or "org" (empty = not chosen yet)
 	GatewayURL       string `json:"gateway_url"` // WCF gateway for self-serve login page
 	TenantURL        string `json:"tenant_url"`  // org's gateway URL (org mode)
+	TenantID         string `json:"tenant_id"`   // org identity returned by authenticated enrollment
 	AppID            string `json:"app_id"`      // org's App ID (org mode)
 	DeviceID         string `json:"device_id"`   // stable random enrollment identity
 	AuthToken        string `json:"auth_token"`  // WCF auth token (org) or Firebase token (selfserve)
@@ -191,6 +192,7 @@ func (c *Config) SelectMode(m string) {
 		c.Email = ""
 		if m != "org" {
 			c.TenantURL = ""
+			c.TenantID = ""
 			c.AppID = ""
 		}
 	}
@@ -204,6 +206,20 @@ func (c *Config) GetTenantURL() string {
 	return c.TenantURL
 }
 
+// GetTenantID returns the organization identity established by enrollment.
+func (c *Config) GetTenantID() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.TenantID
+}
+
+// SetTenantID records the tenant established by authenticated enrollment.
+func (c *Config) SetTenantID(tenantID string) {
+	c.mu.Lock()
+	c.TenantID = tenantID
+	c.mu.Unlock()
+}
+
 // GetAppID returns AppID under the lock.
 func (c *Config) GetAppID() string {
 	c.mu.RLock()
@@ -214,6 +230,9 @@ func (c *Config) GetAppID() string {
 // SetEnrollment atomically sets TenantURL and AppID. Caller persists via Save().
 func (c *Config) SetEnrollment(tenantURL, appID string) {
 	c.mu.Lock()
+	if c.TenantURL != tenantURL || c.AppID != appID {
+		c.TenantID = ""
+	}
 	c.TenantURL = tenantURL
 	c.AppID = appID
 	c.mu.Unlock()
@@ -221,10 +240,11 @@ func (c *Config) SetEnrollment(tenantURL, appID string) {
 
 // CompleteOrgEnrollment atomically switches the active organization target and
 // credentials after the remote enrollment response has been fully validated.
-func (c *Config) CompleteOrgEnrollment(tenantURL, appID, authToken, refreshToken, email string) {
+func (c *Config) CompleteOrgEnrollment(tenantURL, tenantID, appID, authToken, refreshToken, email string) {
 	c.mu.Lock()
 	c.Mode = "org"
 	c.TenantURL = tenantURL
+	c.TenantID = tenantID
 	c.AppID = appID
 	c.AuthToken = authToken
 	c.RefreshToken = refreshToken
@@ -286,6 +306,9 @@ func (c *Config) SetGatewayURL(u string) {
 // SetTenantURL sets only TenantURL under the lock. Caller persists via Save().
 func (c *Config) SetTenantURL(u string) {
 	c.mu.Lock()
+	if c.TenantURL != u {
+		c.TenantID = ""
+	}
 	c.TenantURL = u
 	c.mu.Unlock()
 }
@@ -293,6 +316,9 @@ func (c *Config) SetTenantURL(u string) {
 // SetAppID sets only the organization application ID. Caller persists via Save().
 func (c *Config) SetAppID(appID string) {
 	c.mu.Lock()
+	if c.AppID != appID {
+		c.TenantID = ""
+	}
 	c.AppID = appID
 	c.mu.Unlock()
 }
@@ -363,6 +389,7 @@ func (c *Config) ClearSession() {
 	c.RefreshToken = ""
 	c.Email = ""
 	c.TenantURL = ""
+	c.TenantID = ""
 	c.AppID = ""
 	c.Mode = ""
 	c.mu.Unlock()
@@ -374,6 +401,7 @@ type ConfigSnapshot struct {
 	Mode                string `json:"mode"`
 	GatewayURL          string `json:"gateway_url"`
 	TenantURL           string `json:"tenant_url"`
+	TenantID            string `json:"tenant_id"`
 	AppID               string `json:"app_id"`
 	DeviceID            string `json:"device_id"`
 	AuthToken           string `json:"auth_token"`
@@ -426,6 +454,7 @@ func (c *Config) Restore(snapshot ConfigSnapshot) {
 	c.Mode = snapshot.Mode
 	c.GatewayURL = snapshot.GatewayURL
 	c.TenantURL = snapshot.TenantURL
+	c.TenantID = snapshot.TenantID
 	c.AppID = snapshot.AppID
 	c.DeviceID = snapshot.DeviceID
 	c.AuthToken = snapshot.AuthToken
@@ -443,6 +472,7 @@ func (c *Config) snapshotLocked() ConfigSnapshot {
 		Mode:                c.Mode,
 		GatewayURL:          c.GatewayURL,
 		TenantURL:           c.TenantURL,
+		TenantID:            c.TenantID,
 		AppID:               c.AppID,
 		DeviceID:            c.DeviceID,
 		AuthToken:           c.AuthToken,
@@ -453,6 +483,16 @@ func (c *Config) snapshotLocked() ConfigSnapshot {
 		ProxyAddr:           c.ProxyAddr,
 		DashboardAddr:       c.DashboardAddr,
 	}
+}
+
+func (c *Config) policyCachePath() string {
+	c.mu.RLock()
+	path := c.path
+	c.mu.RUnlock()
+	if path == "" {
+		path = configPath()
+	}
+	return filepath.Join(filepath.Dir(path), "policy-v2-lkg.json")
 }
 
 // EnsureDeviceID returns a stable random identifier used to bind gateway

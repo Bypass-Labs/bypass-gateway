@@ -1034,6 +1034,12 @@ func (s *OrgTokenSigner) SignPayload(data []byte) []byte {
 	return ed25519.Sign(s.priv, data)
 }
 
+// VerifyPayload verifies bytes against the active gateway key. keyID is part
+// of the check so proofs cannot be relabeled as having come from another key.
+func (s *OrgTokenSigner) VerifyPayload(keyID string, data, signature []byte) bool {
+	return s != nil && keyID == s.kid && ed25519.Verify(s.pub, data, signature)
+}
+
 // KeyID identifies the active Ed25519 signing key published by JWKS.
 func (s *OrgTokenSigner) KeyID() string {
 	return s.kid

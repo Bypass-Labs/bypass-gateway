@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -48,10 +49,14 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	}
 
 	proxy := NewProxy(cfg, ca)
+	var startupEnforcer *PolicyEnforcer
 	if cfg.IsOrg() && cfg.Enrolled() {
 		enforcer := NewPolicyEnforcer(cfg)
+		if restoreErr := enforcer.RestoreLastKnownGood(); restoreErr != nil && !errors.Is(restoreErr, errNoPersistedPolicyBundle) {
+			slog.Warn("policy_cache_restore_failed", "err", restoreErr)
+		}
 		proxy.SetEnforcer(enforcer)
-		enforcer.Start()
+		startupEnforcer = enforcer
 	}
 	dash := NewDashboard(cfg, proxy)
 
@@ -63,6 +68,9 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	errCh := make(chan error, 2)
 	go func() { errCh <- proxy.Start() }()
 	go func() { errCh <- dash.Start() }()
+	if startupEnforcer != nil {
+		goSafe("initial_policy_sync", startupEnforcer.Start)
+	}
 
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	slog.Info("service_running", "proxy", snap.ProxyAddr, "dashboard", snap.DashboardAddr)
@@ -79,10 +87,8 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 				dash.Shutdown(ctx)
 				proxy.ClearEnforcer()
 				cancel()
-				// Restore networking if a user enabled proxying earlier.
-				if isSystemProxySet(snap.ProxyAddr) {
-					_ = clearSystemProxy(snap.ProxyAddr)
-				}
+				// Clear every WCF-owned routing layer, including partial coverage.
+				_ = clearSystemProxy(snap.ProxyAddr)
 				return false, 0
 			}
 		case err := <-errCh:

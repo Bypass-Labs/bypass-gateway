@@ -8,4 +8,4 @@ package migrate
 //
 // TestMaxKnownVersionMatchesEmbeddedMigrations enforces that this equals the
 // highest embedded migration, so a new migration without a bump fails CI.
-const MaxKnownVersion = 32
+const MaxKnownVersion = 35

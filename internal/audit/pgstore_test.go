@@ -111,6 +111,13 @@ func TestPGAuditStore_InsertAndQuery(t *testing.T) {
 	if len(recs) != 5 {
 		t.Fatalf("records returned: got %d, want 5", len(recs))
 	}
+	var storedOutcomeType string
+	if err := pool.QueryRow(ctx, `SELECT jsonb_typeof(rule_outcomes) FROM audit_records WHERE id=$1`, chained[0].ID).Scan(&storedOutcomeType); err != nil {
+		t.Fatal(err)
+	}
+	if storedOutcomeType != "array" || len(byRuleOutcomes(recs, chained[0].ID)) != 0 {
+		t.Fatalf("empty rule outcomes stored as %q / %#v, want JSON array / empty", storedOutcomeType, byRuleOutcomes(recs, chained[0].ID))
+	}
 
 	// Results come back ORDER BY ts DESC; rebuild ascending for chain check.
 	byID := make(map[string]Record, len(recs))
@@ -151,6 +158,55 @@ func TestPGAuditStore_InsertAndQuery(t *testing.T) {
 	}
 	if cnt != 1 || len(matched) != 1 || matched[0].ID != chained[2].ID {
 		t.Fatalf("search results = %d/%d, want record %s", len(matched), cnt, chained[2].ID)
+	}
+}
+
+func byRuleOutcomes(records []Record, id string) []RuleOutcome {
+	for _, record := range records {
+		if record.ID == id {
+			return record.RuleOutcomes
+		}
+	}
+	return nil
+}
+
+func TestPGAuditStore_RuleOutcomesAreQueryableAndHashProtected(t *testing.T) {
+	pool := testPool(t)
+	store := NewPGAuditStore(pool)
+	ctx := context.Background()
+	record := makeTestRecord("rule-evidence-tenant", "block", time.Now().UTC())
+	record.PolicyVersion = "pv_2_0123456789abcdef"
+	record.RuleOutcomes = []RuleOutcome{{
+		RuleID: "R-EN-PE-001", RuleVersion: "2", ConfiguredAction: "monitor",
+		EffectiveAction: "block", Outcome: "block", OverrideApplied: true,
+	}}
+	if err := store.InsertBatch(ctx, []Record{record}); err != nil {
+		t.Fatal(err)
+	}
+	records, total, err := store.QueryRecords(ctx, RecordQuery{
+		Tenant: record.Tenant, Search: "r-en-pe-001", Limit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(records) != 1 || len(records[0].RuleOutcomes) != 1 || records[0].RuleOutcomes[0] != record.RuleOutcomes[0] {
+		t.Fatalf("queried rule outcomes = total %d records %+v", total, records)
+	}
+	if result := (&Verifier{}).Verify(records); !result.OK {
+		t.Fatalf("untampered rule outcome chain failed at %s", result.BrokenAtID)
+	}
+
+	if _, err := pool.Exec(ctx, `UPDATE audit_records
+		SET rule_outcomes = jsonb_set(rule_outcomes, '{0,override_applied}', 'false'::jsonb)
+		WHERE id=$1`, record.ID); err != nil {
+		t.Fatal(err)
+	}
+	tampered, _, err := store.QueryRecords(ctx, RecordQuery{Tenant: record.Tenant, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result := (&Verifier{}).Verify(tampered); result.OK || result.BrokenAtID != record.ID {
+		t.Fatalf("tampered rule outcome was not detected: %+v", result)
 	}
 }
 

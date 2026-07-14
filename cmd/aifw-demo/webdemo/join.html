@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Join an organization - WebCook Gateway</title>
+<script>
+  globalThis.__wcfInvitationResumeCapture = (async () => {
+    let captureError = '';
+    let invitation = '';
+    try {
+    const raw = String(location.hash || '').replace(/^#/, '');
+      invitation = raw ? new URLSearchParams(raw).get('invite') || '' : '';
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+      if (invitation && /^wci_[A-Za-z0-9_-]{43}$/.test(invitation)) {
+        const response = await fetch('/api/onboarding/invitation/resume', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ invitation }),
+        });
+        if (!response.ok) captureError = 'unavailable';
+      } else if (invitation) {
+        captureError = 'invalid';
+      }
+    } catch (_) {
+      captureError = 'unavailable';
+    } finally {
+      invitation = '';
+    }
+    if (!localStorage.getItem('wcf-auth-token')) {
+      const returnTo = captureError ? '/join?resume_error=' + encodeURIComponent(captureError) : '/join';
+      location.replace('/login?return_to=' + encodeURIComponent(returnTo));
+    }
+    return captureError;
+  })();
+</script>
+<style>
+  :root {
+    --bg:#f5f7fa;--surface:#fff;--surface-2:#f0f3f7;--text:#172033;--muted:#596579;
+    --quiet:#7d8798;--border:#d9dee7;--accent:#3159c7;--accent-hover:#274aa9;
+    --success:#147a51;--success-bg:#eaf7f1;--danger:#b42332;--danger-bg:#fff0f1;
+    --warning:#8a5a0a;--warning-bg:#fff8e8;--focus:#7aa2ff;
+    --font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  @media(prefers-color-scheme:dark){:root{
+    --bg:#11151c;--surface:#191f29;--surface-2:#222a36;--text:#edf1f7;--muted:#b5bfce;
+    --quiet:#929dad;--border:#394351;--accent:#8aa8ff;--accent-hover:#a8bdff;
+    --success:#6bd3a6;--success-bg:#16382c;--danger:#ff929d;--danger-bg:#421d24;
+    --warning:#f1c46f;--warning-bg:#3a2d15;--focus:#9bb7ff;
+  }}
+  *{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:14px/1.5 var(--font);letter-spacing:0}
+  button,input{font:inherit;letter-spacing:0}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  .topbar{height:64px;border-bottom:1px solid var(--border);background:var(--surface);display:flex;align-items:center;justify-content:space-between;padding:0 28px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:650}.mark{width:28px;height:28px;border:2px solid var(--accent);border-radius:6px;display:grid;place-items:center;color:var(--accent);font-size:13px}
+  .account{display:flex;align-items:center;gap:14px;min-width:0}.email{color:var(--muted);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .link-button{border:0;background:transparent;color:var(--muted);padding:7px 4px}.link-button:hover{color:var(--text)}
+  main{width:min(1060px,calc(100% - 40px));margin:48px auto 72px}
+  .heading{max-width:700px;margin-bottom:28px}.eyebrow{font-size:12px;font-weight:700;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
+  h1{font-size:32px;line-height:1.2;margin:0 0 10px;font-weight:680}h2{font-size:17px;margin:0 0 8px}p{margin:0;color:var(--muted)}
+  .download-note{display:none;margin:18px 0 0;padding:12px 14px;border-left:3px solid var(--success);background:var(--success-bg);color:var(--success)}
+  .layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.65fr);gap:28px;align-items:start}
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:24px}
+  .mode-control{display:grid;grid-template-columns:1fr 1fr;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:3px;margin:20px 0}
+  .mode-control button{border:0;background:transparent;color:var(--muted);padding:9px 12px;border-radius:4px;font-weight:600}
+  .mode-control button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(16,24,40,.12)}
+  label{display:block;font-weight:650;margin-bottom:7px}.required{color:var(--danger)}
+  .field-help{font-size:12px;color:var(--quiet);margin-top:7px}.input{width:100%;height:44px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:5px;padding:0 12px}
+  .input[aria-invalid="true"]{border-color:var(--danger)}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}.btn{min-height:42px;border-radius:5px;border:1px solid var(--border);padding:9px 15px;background:var(--surface);color:var(--text);font-weight:650}
+  .btn:hover:not(:disabled){background:var(--surface-2)}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}.btn.primary:hover:not(:disabled){background:var(--accent-hover)}
+  @media(prefers-color-scheme:dark){.btn.primary{color:#101522}}
+  .btn.secondary{color:var(--muted)}.btn.busy{position:relative;padding-left:36px}.btn.busy:before{content:"";position:absolute;left:14px;top:12px;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+  .message{display:none;margin-top:16px;padding:12px 14px;border-radius:5px;overflow-wrap:anywhere}.message.show{display:block}.message.error{background:var(--danger-bg);color:var(--danger)}.message.info{background:var(--warning-bg);color:var(--warning)}
+  .message strong,.message span{display:block}.message span{margin-top:3px;font-size:13px}
+  .preview{display:none;border-top:1px solid var(--border);margin-top:22px;padding-top:20px}.preview.show{display:block}.preview-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0 4px}
+  .datum{background:var(--surface-2);padding:12px;border-radius:5px}.datum dt{font-size:11px;text-transform:uppercase;color:var(--quiet);font-weight:700}.datum dd{margin:3px 0 0;font-weight:650;overflow-wrap:anywhere}
+  .status-strip{display:none;align-items:flex-start;gap:10px;background:var(--success-bg);color:var(--success);border-radius:5px;padding:12px 14px;margin-bottom:18px}.status-strip.show{display:flex}.status-dot{width:8px;height:8px;flex:0 0 auto;border-radius:50%;background:currentColor;margin-top:6px}
+  .transition{padding:4px 0}.transition-section{padding:17px 0;border-bottom:1px solid var(--border)}.transition-section:last-child{border-bottom:0}.transition h3{font-size:13px;margin:0 0 8px}.transition ul{margin:0;padding-left:18px;color:var(--muted)}.transition li+li{margin-top:5px}
+  .privacy{font-size:12px;color:var(--quiet);padding-top:12px}.page-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+  @media(max-width:760px){.topbar{height:auto;min-height:60px;padding:12px 16px}.email{display:none}main{width:min(100% - 24px,620px);margin:28px auto 48px}.layout{grid-template-columns:1fr;gap:16px}.panel{padding:20px}h1{font-size:27px}.preview-grid{grid-template-columns:1fr}.actions{display:grid}.btn{width:100%}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="mark" aria-hidden="true">W</span><span>WebCook Gateway</span></div>
+  <div class="account"><span class="email" id="accountEmail"></span><button class="link-button" id="logoutButton" type="button">Sign out</button></div>
+</header>
+<main>
+  <div class="heading">
+    <div class="eyebrow">Workspace setup</div>
+    <h1>Join an organization</h1>
+    <p>Connect to your company workspace for managed policy, shared visibility, and organization administration. You need an App ID or an invitation from an administrator.</p>
+    <div class="download-note" id="downloadNote">Your download opened in another tab. Finish this step to connect it to an organization, or continue with an individual workspace.</div>
+  </div>
+  <div class="layout">
+    <section class="panel" aria-labelledby="joinHeading">
+      <div class="status-strip" id="workspaceStatus"><span class="status-dot" aria-hidden="true"></span><div><strong id="workspaceStatusTitle"></strong><span id="workspaceStatusDetail"></span></div></div>
+      <h2 id="joinHeading">Organization details</h2>
+      <p>We verify the organization before making any changes.</p>
+      <div class="mode-control" role="group" aria-label="Credential type">
+        <button type="button" id="modeAppID" aria-pressed="true">App ID</button>
+        <button type="button" id="modeInvitation" aria-pressed="false">Invitation</button>
+      </div>
+      <form id="joinForm" novalidate>
+        <label for="credentialInput"><span id="credentialLabel">Organization App ID</span> <span class="required" aria-hidden="true">*</span></label>
+        <input class="input" id="credentialInput" name="credential" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="credentialHelp joinMessage">
+        <div class="field-help" id="credentialHelp">Paste the App ID provided by your organization administrator.</div>
+        <div class="message" id="joinMessage" role="alert" aria-live="assertive"><strong id="messageTitle"></strong><span id="messageRecovery"></span></div>
+        <div class="actions">
+          <button class="btn" id="previewButton" type="submit">Review organization</button>
+          <button class="btn secondary" id="skipButton" type="button">Do this later</button>
+        </div>
+      </form>
+      <div class="preview" id="previewPanel" aria-live="polite">
+        <h2>Confirm membership</h2>
+        <p>Check the organization and access level before joining.</p>
+        <dl class="preview-grid">
+          <div class="datum"><dt>Organization</dt><dd id="previewTenant"></dd></div>
+          <div class="datum"><dt>Access</dt><dd id="previewRole"></dd></div>
+        </dl>
+        <p class="field-help" id="previewExpiry"></p>
+        <div class="actions">
+          <button class="btn primary" id="joinButton" type="button">Join organization</button>
+          <button class="btn" id="editButton" type="button">Edit details</button>
+        </div>
+      </div>
+    </section>
+    <aside class="panel" aria-labelledby="transitionHeading">
+      <h2 id="transitionHeading">What happens to local setup</h2>
+      <p>Your installation is kept. Organization-managed identity and policy replace only their local counterparts.</p>
+      <div class="transition">
+        <div class="transition-section"><h3>Preserved</h3><ul><li>Device identity and local installation</li><li>Proxy, TLS, and update preferences</li><li>Local request history</li></ul></div>
+        <div class="transition-section"><h3>Not transferred automatically</h3><ul><li>Local detector and routing preferences must be reviewed separately</li></ul></div>
+        <div class="transition-section"><h3>Organization managed</h3><ul><li>Browser workspace membership and signed session</li><li>Managed policy in the organization workspace</li></ul></div>
+      </div>
+      <p class="privacy">This browser step does not reconfigure installed clients. Credentials are sent only for verification and are never included in analytics. Invitation links are removed from browser history immediately.</p>
+    </aside>
+  </div>
+  <div class="page-status" id="pageStatus" role="status" aria-live="polite"></div>
+</main>
+<script type="module">
+import { clearAuthSession, createProviderLogoutPath, getAuthSource, needsProviderSignOut } from '/static/auth-session.js?v=1';
+import { captureInvitationResume, clearInvitationResume, createJoinRequestKey, credentialKind, joinAPI, persistWorkspaceSession } from '/static/join-flow.js?v=3';
+
+const token = () => { try { return localStorage.getItem('wcf-auth-token') || ''; } catch (_) { return ''; } };
+const email = (() => { try { return localStorage.getItem('wcf-auth-email') || ''; } catch (_) { return ''; } })();
+const state = { kind: 'app_id', preview: null, requestKey: '', resumeAvailable: false };
+const elements = Object.fromEntries([
+  'accountEmail','downloadNote','workspaceStatus','workspaceStatusTitle','workspaceStatusDetail','modeAppID','modeInvitation',
+  'joinForm','credentialInput','credentialLabel','credentialHelp','joinMessage','messageTitle','messageRecovery','previewButton',
+  'skipButton','previewPanel','previewTenant','previewRole','previewExpiry','joinButton','editButton','logoutButton','pageStatus',
+].map(id => [id, document.getElementById(id)]));
+
+elements.accountEmail.textContent = email;
+if (new URLSearchParams(location.search).get('source') === 'download') elements.downloadNote.style.display = 'block';
+
+function setBusy(button, busy, label) {
+  button.disabled = busy;
+  button.classList.toggle('busy', busy);
+  if (!button.dataset.label) button.dataset.label = button.textContent;
+  button.textContent = busy ? label : button.dataset.label;
+}
+
+function showMessage(error, type = 'error') {
+  elements.joinMessage.className = 'message show ' + type;
+  elements.messageTitle.textContent = error?.message || String(error || 'The request could not be completed.');
+  const reference = error?.correlationID ? ` Reference: ${error.correlationID}.` : '';
+  elements.messageRecovery.textContent = (error?.recovery || '') + reference;
+  elements.credentialInput.setAttribute('aria-invalid', type === 'error' ? 'true' : 'false');
+}
+
+function clearMessage() {
+  elements.joinMessage.className = 'message';
+  elements.messageTitle.textContent = '';
+  elements.messageRecovery.textContent = '';
+  elements.credentialInput.removeAttribute('aria-invalid');
+}
+
+function resetPreview() {
+  state.preview = null;
+  state.requestKey = '';
+  elements.previewPanel.classList.remove('show');
+}
+
+function selectKind(kind, clearResume = kind === 'app_id') {
+  state.kind = kind;
+  if (clearResume) {
+    state.resumeAvailable = false;
+    elements.credentialInput.placeholder = '';
+    void clearInvitationResume();
+  }
+  elements.modeAppID.setAttribute('aria-pressed', String(kind === 'app_id'));
+  elements.modeInvitation.setAttribute('aria-pressed', String(kind === 'invitation'));
+  elements.credentialLabel.textContent = kind === 'invitation' ? 'Invitation code' : 'Organization App ID';
+  elements.credentialHelp.textContent = kind === 'invitation'
+    ? 'Paste the invitation code sent by your organization administrator.'
+    : 'Paste the App ID provided by your organization administrator.';
+  resetPreview();
+  clearMessage();
+  elements.credentialInput.focus();
+}
+
+async function redirectForAuthentication(error, credential = elements.credentialInput.value.trim()) {
+  if (error?.status !== 401) return false;
+  if (state.kind === 'invitation' && credential) {
+    try { await captureInvitationResume(credential); } catch (_) {}
+  }
+  clearAuthSession();
+  location.replace('/login?return_to=%2Fjoin');
+  return true;
+}
+
+function showWorkspaceStatus(payload) {
+  if (payload.workspace_type === 'individual') {
+    elements.workspaceStatus.classList.add('show');
+    elements.workspaceStatusTitle.textContent = 'Individual workspace active';
+    elements.workspaceStatusDetail.textContent = 'You can keep using it or join an organization now.';
+    elements.skipButton.textContent = 'Open individual workspace';
+    elements.skipButton.dataset.openExisting = 'true';
+  }
+}
+
+async function loadStatus() {
+  try {
+    const captureError = await (globalThis.__wcfInvitationResumeCapture || Promise.resolve(''));
+    const payload = await joinAPI('/api/onboarding/status', { token: token() });
+    if (payload.token && payload.tenant_id) persistWorkspaceSession(payload);
+    if (payload.workspace_type === 'organization_admin' || payload.workspace_type === 'organization_member') {
+      await clearInvitationResume();
+      location.replace('/app?tenant=' + encodeURIComponent(payload.tenant_id));
+      return;
+    }
+    showWorkspaceStatus(payload);
+    elements.pageStatus.textContent = 'Workspace status loaded.';
+    if (payload.invitation_resume_available === true) {
+      state.resumeAvailable = true;
+      selectKind('invitation', false);
+      elements.credentialInput.value = '';
+      elements.credentialInput.placeholder = 'Invitation restored securely';
+      elements.credentialHelp.textContent = 'This invitation was restored securely after sign-in. Review it before joining.';
+      await reviewOrganization('invitation_resume', '', { focus: false });
+    } else if (captureError || new URLSearchParams(location.search).has('resume_error')) {
+      showMessage({
+        message: 'The invitation could not be restored after sign-in.',
+        recovery: 'Open the original invitation link again or paste a current invitation code.',
+      });
+      selectKind('invitation', false);
+    }
+  } catch (error) {
+    if (await redirectForAuthentication(error)) return;
+    showMessage(error);
+  }
+}
+
+elements.modeAppID.addEventListener('click', () => selectKind('app_id', true));
+elements.modeInvitation.addEventListener('click', () => selectKind('invitation', false));
+elements.credentialInput.addEventListener('input', () => {
+  if (state.resumeAvailable) {
+    state.resumeAvailable = false;
+    elements.credentialInput.placeholder = '';
+    void clearInvitationResume();
+  }
+  resetPreview();
+  clearMessage();
+});
+elements.editButton.addEventListener('click', () => {
+  if (state.preview?.kind === 'invitation_resume') {
+    state.resumeAvailable = false;
+    elements.credentialInput.placeholder = '';
+    void clearInvitationResume();
+  }
+  resetPreview();
+  elements.credentialInput.focus();
+});
+
+async function reviewOrganization(kind, credential, { focus = true } = {}) {
+  setBusy(elements.previewButton, true, 'Checking');
+  try {
+    const body = { kind };
+    if (kind !== 'invitation_resume') body.credential = credential;
+    const payload = await joinAPI('/api/onboarding/join/preview', {
+      method: 'POST', token: token(), body,
+    });
+    state.preview = { ...payload, credential: kind === 'invitation_resume' ? '' : credential, kind };
+    state.requestKey = createJoinRequestKey();
+    elements.previewTenant.textContent = payload.organization.tenant_id;
+    elements.previewRole.textContent = payload.organization.role === 'viewer' ? 'Viewer' : 'Member';
+    elements.previewExpiry.textContent = payload.organization.expires_at
+      ? 'Invitation expires ' + new Date(payload.organization.expires_at).toLocaleString() + '.' : '';
+    elements.previewPanel.classList.add('show');
+    if (focus) elements.joinButton.focus();
+    return true;
+  } catch (error) {
+    if (!await redirectForAuthentication(error, credential)) showMessage(error);
+    return false;
+  } finally {
+    setBusy(elements.previewButton, false, 'Checking');
+  }
+}
+
+elements.joinForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  clearMessage();
+  const credential = elements.credentialInput.value.trim();
+  if (!credential) {
+    showMessage({ message: 'Enter an App ID or invitation.', recovery: 'Ask an organization administrator if you do not have one.' });
+    elements.credentialInput.focus();
+    return;
+  }
+  const inferred = credentialKind(credential);
+  if (inferred === 'invitation' && state.kind !== 'invitation') selectKind('invitation');
+  await reviewOrganization(state.kind, credential);
+});
+
+elements.joinButton.addEventListener('click', async () => {
+  if (!state.preview) return;
+  clearMessage();
+  setBusy(elements.joinButton, true, 'Joining');
+  try {
+    const body = {
+      kind: state.preview.kind,
+      expected_revision: state.preview.expected_revision,
+    };
+    if (state.preview.kind !== 'invitation_resume') body.credential = state.preview.credential;
+    const payload = await joinAPI('/api/onboarding/join', {
+      method: 'POST', token: token(), idempotencyKey: state.requestKey,
+      body,
+    });
+    persistWorkspaceSession(payload);
+    await clearInvitationResume();
+    elements.pageStatus.textContent = 'Organization membership saved.';
+    location.replace(payload.next_url || '/app');
+  } catch (error) {
+    if (await redirectForAuthentication(error, state.preview?.credential)) return;
+    showMessage(error);
+    if (error.code === 'revision_conflict' || error.code === 'idempotency_conflict') resetPreview();
+  } finally { setBusy(elements.joinButton, false, 'Joining'); }
+});
+
+elements.skipButton.addEventListener('click', async () => {
+  clearMessage();
+  if (elements.skipButton.dataset.openExisting === 'true') {
+    await clearInvitationResume();
+    location.replace('/app');
+    return;
+  }
+  setBusy(elements.skipButton, true, 'Preparing');
+  try {
+    const payload = await joinAPI('/api/onboarding/skip', { method: 'POST', token: token(), body: {} });
+    persistWorkspaceSession(payload);
+    location.replace(payload.next_url || '/app');
+  } catch (error) {
+    if (!await redirectForAuthentication(error)) showMessage(error);
+  }
+  finally { setBusy(elements.skipButton, false, 'Preparing'); }
+});
+
+elements.logoutButton.addEventListener('click', async () => {
+  const source = getAuthSource();
+  let target = '/login';
+  if (needsProviderSignOut(source)) {
+    try { target = createProviderLogoutPath(sessionStorage, crypto, Date.now(), '', source); } catch (_) {}
+  }
+  clearAuthSession();
+  await clearInvitationResume();
+  location.replace(target);
+});
+
+loadStatus();
+</script>
+</body>
+</html>

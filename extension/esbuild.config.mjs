@@ -32,5 +32,7 @@ if (watch) {
   copyFileSync('src/popup/popup.html', 'dist/popup/popup.html');
   mkdirSync('dist/content', { recursive: true });
   copyFileSync('src/content/fetch-hook.js', 'dist/content/fetch-hook.js');
+  mkdirSync('dist/blocked', { recursive: true });
+  copyFileSync('src/blocked/blocked.html', 'dist/blocked/blocked.html');
   console.log('[esbuild] done');
 }

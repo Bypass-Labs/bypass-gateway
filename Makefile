@@ -8,7 +8,8 @@ DAEMON      := aifw
 ADMIN       := aifw-admin
 LDFLAGS     := -s -w -X github.com/aifw/aifw/internal/version.Version=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 WCF_CLIENT_VER   := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-WCF_CLIENT_FLAGS := -s -w -X main.version=$(WCF_CLIENT_VER)
+WCF_CLIENT_BUILD := $(shell git rev-parse --verify HEAD 2>/dev/null || echo dev)
+WCF_CLIENT_FLAGS := -s -w -X main.version=$(WCF_CLIENT_VER) -X main.buildID=$(WCF_CLIENT_BUILD)
 
 .PHONY: all build daemon admin wcf wcf-all wcf-client wcf-client-msi wcf-client-macos wcf-client-linux \
         test test-race vet fmt fmtcheck lint cover clean tidy \

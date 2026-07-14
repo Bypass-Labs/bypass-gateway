@@ -43,38 +43,6 @@ func requestBearer(r *http.Request) string {
 	return parts[1]
 }
 
-// authClientTenant verifies the request's Bearer token is a valid identity
-// token scoped to rec's tenant (signature + audience).
-func (s *demoServer) authClientTenant(r *http.Request, rec *OrgRecord) error {
-	if s == nil || s.rt == nil || rec == nil || s.rt.orgSigner == nil {
-		return errClientAuthUnavailable
-	}
-	token := requestBearer(r)
-	if token == "" {
-		return errors.New("missing bearer token")
-	}
-	claims, err := s.verifyClientIdentityToken(r.Context(), rec, token)
-	if err != nil {
-		return err
-	}
-	if deviceID, _ := claims["device_id"].(string); deviceID != "" {
-		if !validDeviceID.MatchString(deviceID) {
-			return errors.New("device is not active")
-		}
-		if s.rt.fleetStore == nil {
-			return errClientAuthUnavailable
-		}
-		active, lookupErr := s.deviceCredentialAuthorized(r.Context(), rec.TenantID, deviceID, claims[deviceCredentialClaim])
-		if lookupErr != nil {
-			return fmt.Errorf("%w: %v", errClientAuthUnavailable, lookupErr)
-		}
-		if !active {
-			return errors.New("device is not active")
-		}
-	}
-	return nil
-}
-
 // authClientDevice verifies a normal client access token and binds the request
 // to the stable device_id carried in its signed claims.
 func (s *demoServer) authClientDevice(r *http.Request, rec *OrgRecord, deviceID string) error {
@@ -374,8 +342,8 @@ func (s *demoServer) withControlPlaneAuth(next http.Handler) http.Handler {
 			writeDemoAuthError(w)
 			return
 		}
-		if !principal.HasAnyRole("admin") {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin role required"})
+		if !principal.HasAnyRole(controlPlaneRolesForRequest(r)...) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient role for this operation"})
 			return
 		}
 		for _, tenantID := range s.controlPlaneRequestTenants(r) {
@@ -388,6 +356,19 @@ func (s *demoServer) withControlPlaneAuth(next http.Handler) http.Handler {
 		ctx := controlplane.WithPrincipal(r.Context(), principal)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// Policy readers can inspect effective state and immutable history without
+// receiving mutation authority. Every other control-plane route remains
+// administrator-only.
+func controlPlaneRolesForRequest(r *http.Request) []string {
+	if r.URL.Path == "/api/admin/policy" || strings.HasPrefix(r.URL.Path, "/api/admin/policy/") {
+		if r.Method == http.MethodGet {
+			return []string{"admin", "policy_admin", "viewer"}
+		}
+		return []string{"admin", "policy_admin"}
+	}
+	return []string{"admin"}
 }
 
 func writeDemoAuthError(w http.ResponseWriter) {

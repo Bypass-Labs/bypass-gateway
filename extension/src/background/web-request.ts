@@ -10,6 +10,10 @@
 
 import { AI_DOMAINS } from '../shared/constants.js';
 
+export type MainFrameRequestObserver = (hostname: string) => void;
+
+let mainFrameRequestObserver: MainFrameRequestObserver | null = null;
+
 // API path patterns for actual AI completions (not auth, static assets, etc.).
 const API_PATTERNS: RegExp[] = [
   /\/api\/.*\/(completion|chat|message)/i,   // Claude
@@ -40,6 +44,20 @@ function isAPIRequest(url: string): boolean {
 // Build URL filter at module level.
 const urlFilter = AI_DOMAINS.flatMap(d => [`https://${d}/*`, `https://*.${d}/*`]);
 
+chrome.webRequest.onBeforeRequest.addListener(
+  (details) => {
+    if (!mainFrameRequestObserver) return;
+    try {
+      const parsed = new URL(details.url);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+      mainFrameRequestObserver(parsed.hostname.toLowerCase());
+    } catch {
+      // Ignore malformed browser event data without logging the request URL.
+    }
+  },
+  { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] },
+);
+
 // Register listener at module scope — critical for MV3 SW wake-up.
 // NOTE: This listener is for provider-level diagnostics only. Usage metadata is
 // captured by the fetch interceptor in bootstrap.ts → REPORT_USAGE.
@@ -60,4 +78,8 @@ chrome.webRequest.onBeforeRequest.addListener(
 // No-op export for backward compat — listener is registered at import time.
 export function startWebRequestObserver(): void {
   console.log('[wcf-sensor] webRequest observer active, watching', urlFilter.length, 'URL patterns');
+}
+
+export function setMainFrameRequestObserver(observer: MainFrameRequestObserver): void {
+  mainFrameRequestObserver = observer;
 }

@@ -48,6 +48,7 @@ const anthropicModel = "claude-sonnet-4-5"
 const (
 	anthropicInputUSDPerMillion  = 3.0
 	anthropicOutputUSDPerMillion = 15.0
+	maxRealUpstreamResponseBytes = 2 << 20
 )
 
 // upstreamMode is the runtime toggle between the fake LLM and the real
@@ -185,7 +186,7 @@ func (r *realUpstream) completeWithSystem(ctx context.Context, remoteIP, system,
 		return "", fmt.Errorf("realUpstream: http: %w", err)
 	}
 	defer resp.Body.Close()
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := readRealUpstreamResponse(resp.Body)
 	if err != nil {
 		return "", fmt.Errorf("realUpstream: read: %w", err)
 	}
@@ -306,7 +307,7 @@ func (r *realUpstream) completeWithTools(
 		if err != nil {
 			return "", allEvents, fmt.Errorf("realUpstream: http: %w", err)
 		}
-		respBody, err := io.ReadAll(resp.Body)
+		respBody, err := readRealUpstreamResponse(resp.Body)
 		resp.Body.Close()
 		if err != nil {
 			return "", allEvents, fmt.Errorf("realUpstream: read: %w", err)
@@ -396,6 +397,17 @@ func (r *realUpstream) completeWithTools(
 	}
 
 	return "[max tool iterations reached]", allEvents, nil
+}
+
+func readRealUpstreamResponse(body io.Reader) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(body, maxRealUpstreamResponseBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > maxRealUpstreamResponseBytes {
+		return nil, fmt.Errorf("response exceeds %d bytes", maxRealUpstreamResponseBytes)
+	}
+	return raw, nil
 }
 
 // snapshot returns a read-only view of budget + rate limiter state for

@@ -81,6 +81,7 @@
     <!-- Relaunch the app after install/upgrade (impersonated = runs as
          the logged-in user, not SYSTEM). WixShellExec calls ShellExecuteEx
          so the process inherits the user's desktop session. -->
+    <Property Id="WCF_SKIP_LAUNCH" Value="0" Secure="yes" />
     <Property Id="WixShellExecTarget" Value="[#WCFClientExe]" />
     <CustomAction Id="LaunchApp"
                   BinaryKey="WixCA"
@@ -100,7 +101,7 @@
 
     <InstallExecuteSequence>
       <Custom Action="CleanupClientSecurity" Before="RemoveFiles">REMOVE~="ALL"</Custom>
-      <Custom Action="LaunchApp" After="InstallFinalize">NOT REMOVE~="ALL"</Custom>
+      <Custom Action="LaunchApp" After="InstallFinalize">(NOT REMOVE~="ALL") AND (WCF_SKIP_LAUNCH &lt;&gt; "1")</Custom>
     </InstallExecuteSequence>
 
     <Feature Id="MainFeature" Title="WCF Client" Level="1">

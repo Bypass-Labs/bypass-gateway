@@ -41,6 +41,9 @@ var landingHTML []byte
 //go:embed webdemo/onboarding.html
 var onboardingHTML []byte
 
+//go:embed webdemo/join.html
+var joinHTML []byte
+
 //go:embed webdemo/app.html
 var appHTML []byte
 
@@ -86,7 +89,7 @@ var sceneScriptJSON []byte
 // workspace ES module dependencies imported by workspace-bootstrap.js.
 // Served verbatim under /static/<name>.js.
 //
-//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js webdemo/console.js webdemo/i18n.js webdemo/api.js webdemo/auth-callback.js webdemo/auth-session.js webdemo/safe-html.js
+//go:embed webdemo/state.js webdemo/lens.js webdemo/scene-loop.js webdemo/narrator.js webdemo/rail.js webdemo/rail-templates.js webdemo/drawer.js webdemo/console.js webdemo/i18n.js webdemo/api.js webdemo/auth-callback.js webdemo/auth-session.js webdemo/join-flow.js webdemo/safe-html.js
 var workspaceModulesFS embed.FS
 
 // demoEmployee mirrors configs/demo/employees.yaml one-to-one.
@@ -148,24 +151,32 @@ type StageResult struct {
 
 // runResponse is the JSON shape returned by POST /api/run.
 type runResponse struct {
-	Verdict         string        `json:"verdict"` // allow | allow_restricted | block
-	ReasonCode      string        `json:"reason_code,omitempty"`
-	ReasonMessage   string        `json:"reason_message,omitempty"`
-	ToolsStripped   []string      `json:"tools_stripped,omitempty"`
-	ToolsWouldStrip []string      `json:"tools_would_strip,omitempty"`
-	Observed        bool          `json:"observed,omitempty"`
-	ObservedSource  string        `json:"observed_source,omitempty"`
-	ObservedReason  string        `json:"observed_reason,omitempty"`
-	EnforcementMode string        `json:"enforcement_mode,omitempty"`
-	MatchedRules    []string      `json:"matched_rules,omitempty"`
-	DetectionFlags  []string      `json:"detection_flags,omitempty"`
-	PolicyVersion   string        `json:"policy_version,omitempty"`
-	CatalogVersion  string        `json:"catalog_version,omitempty"`
-	LLMResponse     string        `json:"llm_response,omitempty"`
-	StageResults    []StageResult `json:"stage_results"`
-	EmployeeSlug    string        `json:"employee_slug"`
-	Role            string        `json:"role"`
-	DurationMs      int64         `json:"duration_ms"`
+	Verdict             string                  `json:"verdict"` // allow | allow_restricted | block
+	ReasonCode          string                  `json:"reason_code,omitempty"`
+	ReasonMessage       string                  `json:"reason_message,omitempty"`
+	ToolsStripped       []string                `json:"tools_stripped,omitempty"`
+	ToolsWouldStrip     []string                `json:"tools_would_strip,omitempty"`
+	Observed            bool                    `json:"observed,omitempty"`
+	ObservedSource      string                  `json:"observed_source,omitempty"`
+	ObservedReason      string                  `json:"observed_reason,omitempty"`
+	EnforcementMode     string                  `json:"enforcement_mode,omitempty"`
+	ApplicationID       string                  `json:"application_id,omitempty"`
+	ApplicationDecision *runApplicationDecision `json:"application_decision,omitempty"`
+	RuleOutcomes        []runtimeRuleOutcome    `json:"rule_outcomes,omitempty"`
+	EffectiveRuleAction ruleAction              `json:"effective_rule_action,omitempty"`
+	MatchedRules        []string                `json:"matched_rules,omitempty"`
+	DetectionFlags      []string                `json:"detection_flags,omitempty"`
+	PolicyVersion       string                  `json:"policy_version,omitempty"`
+	TenantPolicyVersion string                  `json:"tenant_policy_version,omitempty"`
+	CatalogVersion      string                  `json:"catalog_version,omitempty"`
+	LLMResponse         string                  `json:"llm_response,omitempty"`
+	StageResults        []StageResult           `json:"stage_results"`
+	EmployeeSlug        string                  `json:"employee_slug"`
+	Role                string                  `json:"role"`
+	DurationMs          int64                   `json:"duration_ms"`
+	auditVerdict        string
+	auditSource         string
+	auditReason         string
 }
 
 func (out *runResponse) observe(source, reason, message string) {
@@ -189,11 +200,36 @@ func (out *runResponse) finishAllow() {
 	out.ReasonMessage = ""
 }
 
+func (out *runResponse) recordApplicationMonitor(source, reason string) {
+	if out.Observed || out.auditVerdict != "" {
+		return
+	}
+	out.auditVerdict = "monitor"
+	out.auditSource = source
+	out.auditReason = reason
+}
+
+func (out *runResponse) monitorRule(source, reason, message string) {
+	if out.Observed {
+		return
+	}
+	out.Observed = true
+	out.ObservedSource = source
+	out.ObservedReason = reason
+	out.ReasonMessage = message
+	out.Verdict = "allow"
+	out.ReasonCode = reason
+	out.auditVerdict = "monitor"
+	out.auditSource = source
+	out.auditReason = reason
+}
+
 type runRequest struct {
-	EmployeeSlug string `json:"employee_slug"`
-	Prompt       string `json:"prompt"`
-	Lang         string `json:"lang"` // "" | "en" | "ru"
-	SessionID    string `json:"session_id,omitempty"`
+	EmployeeSlug  string `json:"employee_slug"`
+	Prompt        string `json:"prompt"`
+	Lang          string `json:"lang"` // "" | "en" | "ru"
+	SessionID     string `json:"session_id,omitempty"`
+	ApplicationID string `json:"application_id,omitempty"`
 }
 
 var (
@@ -207,16 +243,20 @@ type resetRequest struct {
 
 // demoServer wires the /api/* handlers on top of the demoRuntime.
 type demoServer struct {
-	rt           *demoRuntime
-	http         *http.Server
-	lis          net.Listener
-	provisionMu  sync.Mutex
-	deviceAuthMu sync.Mutex
+	rt                 *demoRuntime
+	http               *http.Server
+	lis                net.Listener
+	downloadHTTPClient *http.Client
+	provisionMu        sync.Mutex
+	deviceAuthMu       sync.Mutex
 }
 
 const maxDemoRequestBodyBytes int64 = 1 << 20
 
 func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
+	if rt != nil && rt.policyStore != nil {
+		rt.policyStore.BindReferenceCatalogs(rt.toolsStore, rt.roleMgr)
+	}
 	lis, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("demo server listen: %w", err)
@@ -226,13 +266,14 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/login", s.handleLogin)
 	mux.HandleFunc("/onboarding", s.handleOnboarding)
+	mux.HandleFunc("/join", s.handleJoin)
 	mux.HandleFunc("/app", s.handleApp)
 	mux.HandleFunc("/demo", s.handleDemo)
 	mux.HandleFunc("/workspace", s.handleWorkspaceRedirect)
 	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
 	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
 	mux.HandleFunc("/static/scene-script.json", s.handleSceneScript)
-	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer", "console", "i18n", "api", "auth-callback", "auth-session", "safe-html"} {
+	for _, name := range []string{"state", "lens", "scene-loop", "narrator", "rail", "rail-templates", "drawer", "console", "i18n", "api", "auth-callback", "auth-session", "join-flow", "safe-html"} {
 		mux.HandleFunc("/static/"+name+".js", s.handleWorkspaceModule)
 	}
 	mux.HandleFunc("/get-started", s.handleGetStarted)
@@ -246,11 +287,18 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/downloads/wcf-client.msi", s.handleMSIDownload)
 	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
 	mux.HandleFunc("/downloads/wcf-sensor-chrome.zip", s.handleExtensionDownload)
+	mux.HandleFunc("/downloads/checksums.txt", s.handleChecksumsDownload)
+	mux.HandleFunc("/api/downloads/metadata", s.handleDownloadMetadata)
 	mux.HandleFunc("/api/auth/config", s.handleAuthConfig)
 	mux.HandleFunc("/api/auth/session", s.handleAuthSession)
 	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("/api/auth/register", s.handleAuthRegister)
 	mux.HandleFunc("/api/auth/password-reset", s.handleAuthPasswordReset)
+	mux.HandleFunc("/api/onboarding/status", s.handleOnboardingStatus)
+	mux.HandleFunc("/api/onboarding/skip", s.handleOnboardingSkip)
+	mux.HandleFunc("/api/onboarding/invitation/resume", s.handleOnboardingInvitationResume)
+	mux.HandleFunc("/api/onboarding/join/preview", s.handleOnboardingJoinPreview)
+	mux.HandleFunc("/api/onboarding/join", s.handleOnboardingJoin)
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/readyz", s.handleReadyz)
 	mux.HandleFunc("/api/employees", s.handleEmployees)
@@ -269,6 +317,10 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/admin/enforcement-mode", s.handleAdminEnforcementMode)
 	mux.HandleFunc("/api/admin/ai-suggest", s.handleAdminAISuggest)
 	mux.HandleFunc("/api/admin/opa-policy", s.handleAdminOPAPolicy)
+	mux.HandleFunc("/api/admin/operational-metrics", s.handleAdminOperationalMetrics)
+	mux.HandleFunc("/api/admin/policy", s.handleAdminPolicyManagement)
+	mux.HandleFunc("/api/admin/policy/", s.handleAdminPolicyManagement)
+	mux.HandleFunc("/api/admin/invitations", s.handleAdminInvitations)
 	// Org provisioning + client enrollment routes.
 	mux.HandleFunc("/api/org/provision", s.handleOrgProvision)
 	mux.HandleFunc("/api/org/lookup", s.handleOrgLookup)
@@ -287,6 +339,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	// Enforcement policy endpoints.
 	mux.HandleFunc("/api/admin/policies", s.handleAdminPolicies)
 	mux.HandleFunc("/api/client/policies", s.handleClientPolicies)
+	mux.HandleFunc("/api/client/policy-bundle", s.handleClientPolicyBundle)
 	// Browser sensor endpoints.
 	mux.HandleFunc("/v1/sensor/bundle", s.handleSensorBundle)
 	mux.HandleFunc("/v1/sensor/events", s.handleSensorEvents)
@@ -373,8 +426,8 @@ func withCORS(next http.Handler) http.Handler {
 			}
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Add("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Correlation-ID")
-			w.Header().Set("Access-Control-Expose-Headers", "X-Correlation-ID")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key, X-Correlation-ID")
+			w.Header().Set("Access-Control-Expose-Headers", "ETag, Idempotency-Replayed, X-Correlation-ID")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE, OPTIONS")
 		}
 		if r.Method == http.MethodOptions {
@@ -413,10 +466,8 @@ func canonicalOrigin(raw string) string {
 
 func sameRequestOrigin(origin string, r *http.Request) bool {
 	scheme := "http"
-	if r.TLS != nil {
+	if requestUsesHTTPS(r) {
 		scheme = "https"
-	} else if forwarded := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto"))); forwarded == "http" || forwarded == "https" {
-		scheme = forwarded
 	}
 	return origin == scheme+"://"+strings.ToLower(r.Host)
 }
@@ -449,7 +500,7 @@ func withRequestLimits(next http.Handler) http.Handler {
 
 func writeRequestLimitError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
 	if r.URL.Path == "/api/client/enroll" {
-		writeClientEnrollError(w, status, code, message, enrollmentCorrelationID(r))
+		writeClientEnrollError(w, status, code, message, enrollmentCorrelationID(r), clientEnrollmentRequestSchema(r))
 		return
 	}
 	writeJSON(w, status, map[string]string{"error": message})
@@ -502,7 +553,7 @@ func (s *demoServer) handleAuthSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	principal, err := s.authenticateControlPlane(r)
+	id, err := s.authOnboardingUser(r)
 	if err != nil {
 		if errors.Is(err, errControlPlaneUnavailable) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "authentication service unavailable"})
@@ -511,19 +562,25 @@ func (s *demoServer) handleAuthSession(w http.ResponseWriter, r *http.Request) {
 		writeDemoAuthError(w)
 		return
 	}
-	if !principal.HasAnyRole("admin") || principal.AllTenants || len(principal.Tenants) != 1 {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin workspace required"})
+	workspace, err := s.resolveOnboardingWorkspace(r.Context(), id)
+	if errors.Is(err, errOnboardingWorkspaceUnauthorized) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "workspace access is not registered"})
 		return
 	}
-	tenantID := strings.TrimSpace(principal.Tenants[0])
-	if tenantID == "" {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin workspace required"})
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "workspace service unavailable"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"tenant_id": tenantID,
-		"demo":      strings.EqualFold(tenantID, "meridian"),
-	})
+	if workspace.Type == workspacePending {
+		writeJSON(w, http.StatusOK, onboardingStatusPayload(workspace, ""))
+		return
+	}
+	token, err := s.mintOnboardingSession(id, workspace)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "workspace session unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, onboardingStatusPayload(workspace, token))
 }
 
 // unassignedTenant is the reserved, non-routable tenant for a signed-in user who
@@ -549,6 +606,7 @@ func (s *demoServer) issueNativeSession(ctx context.Context, email, purpose stri
 		return "", "", "", false, errors.New("login service unavailable")
 	}
 	authSource := authSourceNative
+	roles := []string{"admin"}
 	if isBuiltinAdmin {
 		authSource = authSourceBuiltin
 		tenantID, needsOnboarding = "meridian", false
@@ -570,7 +628,27 @@ func (s *demoServer) issueNativeSession(ctx context.Context, email, purpose stri
 			return "", "", "", false, lookupErr
 		}
 	}
-	token, err = s.rt.orgSigner.SignForAuthSource(email, tenantID, []string{"admin"}, authSource)
+	if !isBuiltinAdmin && needsOnboarding && s.rt.individualProfiles != nil {
+		profile, profileErr := s.rt.individualProfiles.Get(ctx, email, authSource)
+		switch {
+		case profileErr == nil && profile.State == individualProfileActive:
+			tenantID, needsOnboarding, roles = profile.TenantID, false, []string{"individual"}
+		case profileErr == nil && profile.State == individualProfileJoined:
+			membership, membershipErr := s.rt.individualProfiles.Membership(ctx, email, authSource)
+			if membershipErr != nil || membership.TenantID != profile.JoinedTenantID {
+				if membershipErr == nil {
+					membershipErr = errors.New("joined profile membership is inconsistent")
+				}
+				return "", "", "", false, membershipErr
+			}
+			tenantID, needsOnboarding, roles = membership.TenantID, false, []string{membership.Role}
+		case errors.Is(profileErr, ErrIndividualProfileNotFound):
+			// Keep the reserved pending workspace.
+		case profileErr != nil:
+			return "", "", "", false, profileErr
+		}
+	}
+	token, err = s.rt.orgSigner.SignForAuthSource(email, tenantID, roles, authSource)
 	if err != nil {
 		return "", "", "", false, err
 	}
@@ -581,7 +659,7 @@ func (s *demoServer) issueNativeSession(ctx context.Context, email, purpose stri
 	// never win over the browser's onboarding redirect. The caller can request a
 	// usable exchange token after the account has an organization.
 	if purpose == tokenUseClientExchange && !needsOnboarding {
-		exchangeToken, err = s.rt.orgSigner.SignClientExchangeForAuthSource(email, tenantID, []string{"admin"}, authSource)
+		exchangeToken, err = s.rt.orgSigner.SignClientExchangeForAuthSource(email, tenantID, roles, authSource)
 		if err != nil {
 			return "", "", "", false, err
 		}
@@ -604,7 +682,7 @@ func (s *demoServer) authenticateNativeAccount(ctx context.Context, email, passw
 }
 
 // writeSession renders a successful login/register response.
-func writeSession(w http.ResponseWriter, status int, email, token, exchangeToken, tenantID string, needsOnboarding bool) {
+func writeSession(w http.ResponseWriter, status int, email, token, exchangeToken, tenantID, authSource string, needsOnboarding bool) {
 	respTenant := tenantID
 	if needsOnboarding {
 		respTenant = "" // don't hand the frontend a non-routable tenant
@@ -614,6 +692,7 @@ func writeSession(w http.ResponseWriter, status int, email, token, exchangeToken
 		"token":            token,
 		"exchange_token":   exchangeToken,
 		"email":            email,
+		"auth_source":      authSource,
 		"tenant_id":        respTenant,
 		"needs_onboarding": needsOnboarding,
 	})
@@ -686,7 +765,11 @@ func (s *demoServer) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "login service unavailable"})
 		return
 	}
-	writeSession(w, 200, sessionEmail, token, exchangeToken, tenantID, needsOnboarding)
+	authSource := authSourceNative
+	if isBuiltinAdmin {
+		authSource = authSourceBuiltin
+	}
+	writeSession(w, 200, sessionEmail, token, exchangeToken, tenantID, authSource, needsOnboarding)
 }
 
 // handleAuthRegister creates a native (non-Firebase) account and auto-logs in.
@@ -767,7 +850,7 @@ func (s *demoServer) handleAuthRegister(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "signup service unavailable"})
 		return
 	}
-	writeSession(w, http.StatusCreated, email, token, exchangeToken, tenantID, needsOnboarding)
+	writeSession(w, http.StatusCreated, email, token, exchangeToken, tenantID, authSourceNative, needsOnboarding)
 }
 
 // handleAuthPasswordReset sends a password reset email via Firebase Auth REST API.
@@ -874,7 +957,7 @@ func (s *demoServer) handleCompany(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(companyHTML)
 }
 
-// wcfDownloadBase returns a validated base URL for signed client artifacts.
+// wcfDownloadBase returns a validated base URL for published release artifacts.
 func wcfDownloadBase() (string, error) {
 	raw := strings.TrimSpace(os.Getenv("WCF_DOWNLOAD_BASE_URL"))
 	if raw == "" {
@@ -913,6 +996,10 @@ func (s *demoServer) handleExtensionDownload(w http.ResponseWriter, r *http.Requ
 	s.redirectDownload(w, r, "/wcf-sensor-chrome.zip")
 }
 
+func (s *demoServer) handleChecksumsDownload(w http.ResponseWriter, r *http.Request) {
+	s.redirectDownload(w, r, "/checksums.txt")
+}
+
 func (s *demoServer) redirectDownload(w http.ResponseWriter, r *http.Request, artifactPath string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
@@ -930,6 +1017,18 @@ func (s *demoServer) handleOnboarding(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(onboardingHTML)
+}
+
+func (s *demoServer) handleJoin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodGet {
+		_, _ = w.Write(joinHTML)
+	}
 }
 
 func (s *demoServer) handleApp(w http.ResponseWriter, r *http.Request) {
@@ -1424,6 +1523,10 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 	req.EmployeeSlug = strings.TrimSpace(req.EmployeeSlug)
 	req.Prompt = strings.TrimSpace(req.Prompt)
 	req.Lang = strings.ToLower(strings.TrimSpace(req.Lang))
+	req.ApplicationID = strings.ToLower(strings.TrimSpace(req.ApplicationID))
+	if req.ApplicationID == "" {
+		req.ApplicationID = defaultRunApplicationID
+	}
 	if req.Prompt == "" {
 		http.Error(w, "prompt is required", http.StatusBadRequest)
 		return
@@ -1434,6 +1537,10 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Lang != "" && req.Lang != "en" && req.Lang != "ru" {
 		http.Error(w, "lang must be en or ru", http.StatusBadRequest)
+		return
+	}
+	if !validPolicyIdentifier(req.ApplicationID, 128) {
+		http.Error(w, "invalid application_id", http.StatusBadRequest)
 		return
 	}
 	emp := s.findEmployee(req.EmployeeSlug)
@@ -1448,7 +1555,7 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid session_id", http.StatusBadRequest)
 		return
 	}
-	resp := s.runPipeline(r.Context(), emp, req.Prompt, remoteIPOf(r), req.Lang, sessionID)
+	resp := s.runPipeline(r.Context(), emp, req.Prompt, remoteIPOf(r), req.Lang, sessionID, req.ApplicationID)
 	writeJSON(w, 200, resp)
 }
 
@@ -1500,6 +1607,24 @@ func isTrustedProxy(peer string) bool {
 	return false
 }
 
+// requestUsesHTTPS accepts proxy scheme metadata only from the configured
+// trusted-proxy boundary. Public clients cannot force Secure-cookie behavior
+// or same-origin decisions by spoofing X-Forwarded-Proto.
+func requestUsesHTTPS(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	if r.TLS != nil {
+		return true
+	}
+	peer := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(peer); err == nil {
+		peer = host
+	}
+	peer = strings.Trim(peer, "[]")
+	return isTrustedProxy(peer) && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+}
+
 // remoteIPOf extracts the caller's source IP for the per-IP rate
 // limiter. It strips any ":port" suffix. X-Forwarded-For is only
 // honoured when the immediate peer (r.RemoteAddr) is a trusted proxy,
@@ -1546,13 +1671,14 @@ func (s *demoServer) findEmployee(slug string) *demoEmployee {
 // builds a StageResult list as it goes. It returns early on the first block.
 // The remoteIP is used for the per-IP rate limiter in live mode; scripted
 // mode ignores it.
-func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt, remoteIP, lang, sessionID string) *runResponse {
+func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt, remoteIP, lang, sessionID, applicationID string) *runResponse {
 	start := time.Now()
 	out := &runResponse{
-		Verdict:      "allow",
-		EmployeeSlug: emp.Slug,
-		Role:         emp.Role,
-		StageResults: []StageResult{},
+		Verdict:       "allow",
+		ApplicationID: applicationID,
+		EmployeeSlug:  emp.Slug,
+		Role:          emp.Role,
+		StageResults:  []StageResult{},
 	}
 	pe, cat := s.policyCatalogSnapshot()
 	if pe == nil {
@@ -1585,6 +1711,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 
 	// Write an audit record when the pipeline completes, if audit is wired.
 	defer func() {
+		s.rt.operationalMetrics().recordRuleOutcomes(demoTenant, out.RuleOutcomes)
 		if s.rt.auditWriter == nil {
 			return
 		}
@@ -1597,10 +1724,26 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		verdict := out.Verdict
 		verdictSource := verdictSourceFromCode(out.ReasonCode)
 		verdictReason := out.ReasonCode
-		if out.Observed && out.Verdict == "allow" {
-			verdict = "would_block"
-			verdictSource = out.ObservedSource
-			verdictReason = out.ObservedReason
+		if out.Verdict == "allow" {
+			switch {
+			case out.Observed && out.auditVerdict == "monitor" &&
+				out.auditSource == out.ObservedSource && out.auditReason == out.ObservedReason:
+				verdict = out.auditVerdict
+				verdictSource = out.auditSource
+				verdictReason = out.auditReason
+			case out.Observed:
+				verdict = "would_block"
+				verdictSource = out.ObservedSource
+				verdictReason = out.ObservedReason
+			case out.auditVerdict != "":
+				verdict = out.auditVerdict
+				verdictSource = out.auditSource
+				verdictReason = out.auditReason
+			}
+		}
+		auditPolicyVersion := out.PolicyVersion
+		if out.TenantPolicyVersion != "" {
+			auditPolicyVersion = out.TenantPolicyVersion
 		}
 		rec := &audit.Record{
 			ID:                uuid.New().String(),
@@ -1611,11 +1754,12 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 			SourceIPHMAC:      ipHMAC,
 			SessionID:         sessionID,
 			Role:              emp.Role,
-			PolicyVersion:     out.PolicyVersion,
+			PolicyVersion:     auditPolicyVersion,
 			CatalogVersion:    out.CatalogVersion,
 			Model:             modelUsed,
 			ToolsStripped:     out.ToolsStripped,
 			DetectionVerdict:  detectionVerdictFromFlags(out.DetectionFlags),
+			RuleOutcomes:      auditRuleOutcomes(out.RuleOutcomes),
 			Verdict:           verdict,
 			VerdictSource:     verdictSource,
 			VerdictReasonCode: verdictReason,
@@ -1721,9 +1865,21 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		out.DurationMs = time.Since(start).Milliseconds()
 		return out
 	}
-	out.MatchedRules = det.MatchedRules
 	out.DetectionFlags = det.Flags
-	if det.Verdict == "block" {
+	lifecyclePolicy, lifecyclePolicyErr := s.evaluateRunLifecyclePolicy(
+		ctx, applicationID, filteredRoles, prompt, det.MatchedRules,
+	)
+	if lifecyclePolicyErr == nil {
+		out.ApplicationID = lifecyclePolicy.Application.ApplicationID
+		out.TenantPolicyVersion = lifecyclePolicy.PolicyVersion
+		out.ApplicationDecision = &lifecyclePolicy.Application
+		out.RuleOutcomes = append([]runtimeRuleOutcome(nil), lifecyclePolicy.RuleOutcomes...)
+		out.EffectiveRuleAction = lifecyclePolicy.EffectiveRuleAction
+		out.MatchedRules = mergeRunMatchedRules(lockedRunDetectedRules(det.MatchedRules), lifecyclePolicy.RuleOutcomes)
+	} else {
+		out.MatchedRules = append([]string(nil), det.MatchedRules...)
+	}
+	if det.Verdict == "block" && runDetectorBlockLocked(det.MatchedRules, det.SessionEscalated) {
 		detail := "rules: " + strings.Join(det.MatchedRules, ",")
 		add("detection_normalize", "pass", "", "normalized, "+itoa(len(prompt))+" bytes")
 		if enforcement.Adapt(policyMode, true) == enforcement.Deny {
@@ -1736,6 +1892,24 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		}
 		add("detection_rules", "observe", det.ReasonCode, detail)
 		out.observe("detection", "content_blocked", "Observed only: prompt injection would be blocked in block mode.")
+	} else if len(det.MatchedRules) > 0 {
+		add("detection_normalize", "pass", "", "normalized, "+itoa(len(prompt))+" bytes")
+		status, code := "pass", ""
+		detail := "managed signatures matched; inactive under the published tenant policy"
+		if lifecyclePolicyErr != nil {
+			status = "skipped"
+			detail = "managed signatures matched; tenant policy evaluation unavailable"
+		} else {
+			switch lifecyclePolicy.EffectiveRuleAction {
+			case ruleActionMonitor:
+				status, code = "observe", "policy_rule_monitored"
+				detail = "managed signatures monitored by the published tenant policy"
+			case ruleActionBlock:
+				code = "policy_rule_blocked"
+				detail = "managed signature enforcement delegated to the published tenant policy"
+			}
+		}
+		add("detection_rules", status, code, detail)
 	} else {
 		add("detection_normalize", "pass", "", "no suspicious flags")
 		add("detection_rules", "pass", "", "0 rules matched")
@@ -1795,7 +1969,75 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		}
 	}
 
-	// 7. Upstream forward — scripted mode calls the fake LLM via the
+	// 7. Tenant lifecycle policy. This gate deliberately runs after the
+	// existing DLP and role checks so their established denial reasons retain
+	// precedence, but before every upstream branch.
+	if lifecyclePolicyErr != nil {
+		add("tenant_policy", "block", "policy_internal_error", lifecyclePolicyErr.Error())
+		out.Verdict = "block"
+		out.ReasonCode = "policy_internal_error"
+		out.ReasonMessage = "Tenant policy evaluation failed."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+
+	applicationStatus := "pass"
+	switch string(lifecyclePolicy.Application.Disposition) {
+	case "monitor":
+		applicationStatus = "observe"
+	case "block":
+		applicationStatus = "block"
+	}
+	add("application_policy", applicationStatus, lifecyclePolicy.Application.ReasonCode,
+		fmt.Sprintf("application=%s, mode=%s, policy=%s",
+			lifecyclePolicy.Application.ApplicationID,
+			lifecyclePolicy.Application.Mode,
+			lifecyclePolicy.PolicyVersion))
+	if applicationStatus == "observe" {
+		out.recordApplicationMonitor("application_policy", lifecyclePolicy.Application.ReasonCode)
+	}
+
+	ruleStageStatus := "pass"
+	ruleStageCode := ""
+	ruleStageDetail := "no active rules matched"
+	switch lifecyclePolicy.EffectiveRuleAction {
+	case ruleActionMonitor:
+		ruleStageStatus = "observe"
+		ruleStageCode = "policy_rule_monitored"
+		ruleStageDetail = "rules: " + strings.Join(runRuleOutcomeIDs(lifecyclePolicy.RuleOutcomes), ",")
+	case ruleActionBlock:
+		ruleStageStatus = "block"
+		ruleStageCode = "policy_rule_blocked"
+		ruleStageDetail = "rules: " + strings.Join(runRuleOutcomeIDs(lifecyclePolicy.RuleOutcomes), ",")
+	}
+	add("policy_rules", ruleStageStatus, ruleStageCode, ruleStageDetail)
+	if lifecyclePolicy.EffectiveRuleAction == ruleActionMonitor {
+		out.monitorRule("policy_rule", "policy_rule_monitored",
+			"An active policy rule monitored this request and allowed it to continue.")
+	}
+
+	if applicationStatus == "block" {
+		out.Verdict = "block"
+		out.ReasonCode = lifecyclePolicy.Application.ReasonCode
+		out.ReasonMessage = "Access to this AI application is blocked by your organization's application policy."
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+	if lifecyclePolicy.EffectiveRuleAction == ruleActionBlock {
+		out.Verdict = "block"
+		if (out.ObservedSource == "detection" && out.ObservedReason == "content_blocked") ||
+			(det.Verdict == "block" && blockingRunOutcomeMatchesDetected(lifecyclePolicy.RuleOutcomes, det.MatchedRules)) {
+			out.ReasonCode = "content_blocked"
+			out.ReasonMessage = "The firewall detected a prompt injection attempt."
+		} else {
+			out.ReasonCode = "policy_rule_blocked"
+			out.ReasonMessage = "This request was blocked by an active security policy rule."
+		}
+		out.DurationMs = time.Since(start).Milliseconds()
+		return out
+	}
+
+	// 8. Upstream forward — scripted mode calls the fake LLM via the
 	// in-process llmclient; live mode (Phase 3) calls Anthropic Sonnet
 	// directly when configured and within budget. Detection + policy
 	// have already fired above, so both paths see the same gatekeeping.
@@ -2033,7 +2275,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		}
 	}
 
-	// 8. Output tool authorization. Only scripted mode emits tool_calls
+	// 9. Output tool authorization. Only scripted mode emits tool_calls
 	//    — live mode calls Anthropic without tools, so this stage is a
 	//    no-op in that path. When there are tool_calls we run each
 	//    through policy.AuthorizeToolCall AND walk the request-phase

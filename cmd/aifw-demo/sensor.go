@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/google/uuid"
 
 	"github.com/aifw/aifw/internal/audit"
@@ -45,13 +46,21 @@ const legacySensorFailClosedRules = `rules:
 `
 
 type sensorBundlePayload struct {
-	AppID         string                `json:"app_id"`
-	Version       string                `json:"version"`
-	Rules         string                `json:"rules"` // base64-encoded starter.yaml
-	CompiledRules sensorCompiledRuleSet `json:"compiled_rules"`
-	Roles         []sensorRoleDTO       `json:"roles"`
-	Adapters      sensorAdapters        `json:"adapters"`
-	Normalizer    sensorNormalizer      `json:"normalizer"`
+	AppID                  string                     `json:"app_id"`
+	Version                string                     `json:"version"`
+	BundleVersion          string                     `json:"bundle_version"`
+	PolicyVersion          string                     `json:"policy_version"`
+	AssignedRole           string                     `json:"assigned_role"`
+	Rules                  string                     `json:"rules"` // base64-encoded starter.yaml
+	CompiledRules          sensorCompiledRuleSet      `json:"compiled_rules"`
+	Roles                  []sensorRoleDTO            `json:"roles"`
+	Adapters               sensorAdapters             `json:"adapters"`
+	Normalizer             sensorNormalizer           `json:"normalizer"`
+	ApplicationPolicy      applicationpolicy.Snapshot `json:"application_policy"`
+	ManagedRulePackVersion string                     `json:"managed_rule_pack_version"`
+	ManagedRules           []clientManagedRuleDTO     `json:"managed_rules"`
+	CustomRules            []clientCustomRuleDTO      `json:"custom_rules"`
+	EvidenceProof          *evidenceProof             `json:"evidence_proof,omitempty"`
 }
 
 type sensorCompiledRuleSet struct {
@@ -94,17 +103,26 @@ type sensorEventsReq struct {
 }
 
 type sensorEvent struct {
-	ID        string   `json:"id,omitempty"`
-	Type      string   `json:"type"` // "discovery" | "block" | "allow"
-	Domain    string   `json:"domain"`
-	Timestamp string   `json:"timestamp"` // RFC3339
-	Tenant    string   `json:"tenant"`
-	DeviceID  string   `json:"device_id,omitempty"`
-	UserEmail string   `json:"user_email,omitempty"`
-	Role      string   `json:"role,omitempty"`
-	RuleIDs   []string `json:"rule_ids,omitempty"`
-	Verdict   string   `json:"verdict,omitempty"` // "allow" | "block"
-	Model     string   `json:"model,omitempty"`
+	ID                       string                        `json:"id,omitempty"`
+	Type                     string                        `json:"type"` // "discovery" | "block" | "allow"
+	Domain                   string                        `json:"domain"`
+	Timestamp                string                        `json:"timestamp"` // RFC3339
+	Tenant                   string                        `json:"tenant"`
+	DeviceID                 string                        `json:"device_id,omitempty"`
+	UserEmail                string                        `json:"user_email,omitempty"`
+	Role                     string                        `json:"role,omitempty"`
+	RuleIDs                  []string                      `json:"rule_ids,omitempty"`
+	Verdict                  string                        `json:"verdict,omitempty"` // "allow" | "block"
+	Model                    string                        `json:"model,omitempty"`
+	PolicyVersion            string                        `json:"policy_version,omitempty"`
+	BundleVersion            string                        `json:"bundle_version,omitempty"`
+	ApplicationPolicyVersion string                        `json:"application_policy_version,omitempty"`
+	ApplicationID            string                        `json:"application_id,omitempty"`
+	ApplicationIntent        applicationpolicy.Intent      `json:"application_intent,omitempty"`
+	ApplicationDisposition   applicationpolicy.Disposition `json:"application_disposition,omitempty"`
+	ApplicationReason        string                        `json:"application_reason,omitempty"`
+	RuleOutcomes             []runtimeRuleOutcome          `json:"rule_outcomes,omitempty"`
+	EvidenceProof            *evidenceProof                `json:"evidence_proof,omitempty"`
 }
 
 const (
@@ -119,18 +137,6 @@ const (
 	maxSensorEmailRunes     = 320
 	sensorEnqueueTimeout    = 2 * time.Second
 )
-
-// ---------- hardcoded AI domain list ----------
-
-var aiDomains = []string{
-	"chatgpt.com",
-	"claude.ai",
-	"gemini.google.com",
-	"copilot.microsoft.com",
-	"perplexity.ai",
-	"chat.deepseek.com",
-	"poe.com",
-}
 
 // ---------- GET /v1/sensor/bundle ----------
 
@@ -153,13 +159,25 @@ func (s *demoServer) handleSensorBundle(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization registry unavailable"})
 		return
 	}
-	// Require a bearer token scoped to this tenant (before touching roleMgr).
-	if err := s.authClientTenant(r, rec); err != nil {
+	// Evidence proofs are device-bound. Derive the device only from the signed
+	// access token and require the same active enrollment used by event upload.
+	claims, verifyErr := s.rt.orgSigner.VerifyJWT(requestBearer(r))
+	deviceID, _ := claims["device_id"].(string)
+	deviceID = strings.TrimSpace(deviceID)
+	if verifyErr != nil || !validDeviceID.MatchString(deviceID) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "device-bound token required"})
+		return
+	}
+	if err := s.authClientDevice(r, rec, deviceID); err != nil {
 		if errors.Is(err, errClientAuthUnavailable) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "client authentication unavailable"})
 			return
 		}
 		writeJSON(w, 401, map[string]string{"error": "unauthorized"})
+		return
+	}
+	if s.rt.policyStore == nil || s.rt.toolsStore == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "sensor policy service unavailable"})
 		return
 	}
 
@@ -175,13 +193,63 @@ func (s *demoServer) handleSensorBundle(w http.ResponseWriter, r *http.Request) 
 		rm.mu.RUnlock()
 	}
 
+	snapshot, err := s.rt.policyStore.Snapshot(r.Context(), rec.TenantID)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "sensor policy snapshot unavailable"})
+		return
+	}
+	tools, err := s.policyTools(r.Context(), rec.TenantID)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "sensor application inventory unavailable"})
+		return
+	}
+	applications, err := applicationSnapshot(snapshot, tools)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "sensor application policy invalid"})
+		return
+	}
+	applicationBytes, _ := json.Marshal(applications.Services)
+	applicationHash := sha256.Sum256(applicationBytes)
+	applications.Version = snapshot.Version + ".apps_" + hex.EncodeToString(applicationHash[:6])
+
+	managed, custom := sensorRuntimeRules(snapshot)
+	assignedRole := ""
+	if s.rt.fleetStore != nil {
+		assignedRole, err = s.rt.fleetStore.GetDeviceRoleContext(r.Context(), rec.TenantID, deviceID)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "sensor role assignment unavailable"})
+			return
+		}
+	}
+	if assignedRole != "" {
+		found := false
+		for _, role := range roles {
+			found = found || role.Name == assignedRole
+		}
+		if !found {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "assigned sensor role is unavailable"})
+			return
+		}
+	}
+	domains := make([]string, 0, len(applications.Services)*2)
+	for _, service := range applications.Services {
+		domains = append(domains, service.Domain)
+		domains = append(domains, service.Aliases...)
+	}
+
 	payload := sensorBundlePayload{
-		AppID:         appID,
-		Rules:         base64.StdEncoding.EncodeToString(builtin.RawYAML()),
-		CompiledRules: sensorRulesForBrowser(builtin.MustLoad()),
-		Roles:         roles,
-		Adapters:      sensorAdapters{AIDomains: aiDomains},
-		Normalizer:    sensorNormalizerForBrowser(),
+		AppID:                  appID,
+		PolicyVersion:          snapshot.Version,
+		AssignedRole:           assignedRole,
+		Rules:                  base64.StdEncoding.EncodeToString(builtin.RawYAML()),
+		CompiledRules:          sensorRulesForBrowser(builtin.MustLoad()),
+		Roles:                  roles,
+		Adapters:               sensorAdapters{AIDomains: domains},
+		Normalizer:             sensorNormalizerForBrowser(),
+		ApplicationPolicy:      applications,
+		ManagedRulePackVersion: builtin.MustLoad().Version,
+		ManagedRules:           managed,
+		CustomRules:            custom,
 	}
 
 	// Derive the content version before encoding the authoritative signed bytes.
@@ -194,6 +262,20 @@ func (s *demoServer) handleSensorBundle(w http.ResponseWriter, r *http.Request) 
 	}
 	versionHash := sha256.Sum256(versionSeed)
 	payload.Version = hex.EncodeToString(versionHash[:])[:16]
+	payload.BundleVersion = "sb_" + hex.EncodeToString(versionHash[:16])
+	proof, err := issueEvidenceProof(
+		s.rt.orgSigner,
+		rec.TenantID,
+		deviceID,
+		evidenceSurfaceSB,
+		payload.PolicyVersion,
+		payload.BundleVersion,
+	)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to sign sensor policy evidence"})
+		return
+	}
+	payload.EvidenceProof = &proof
 	signedPayload, err := json.Marshal(payload)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to encode sensor bundle"})
@@ -221,6 +303,42 @@ func (s *demoServer) handleSensorBundle(w http.ResponseWriter, r *http.Request) 
 
 	w.Header().Set("ETag", etag)
 	writeJSON(w, 200, bundle)
+}
+
+func sensorRuntimeRules(snapshot tenantPolicySnapshot) ([]clientManagedRuleDTO, []clientCustomRuleDTO) {
+	ruleSet := builtin.MustLoad()
+	managed := make([]clientManagedRuleDTO, 0, len(ruleSet.Rules)+len(ruleSet.Combos))
+	appendManaged := func(id string, configured ruleAction, failClosed bool) {
+		status := ruleStatusActive
+		if control, ok := snapshot.Document.ManagedRules[id]; ok {
+			configured = control.ConfiguredAction
+			status = control.Status
+		}
+		effective, _ := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
+		managed = append(managed, clientManagedRuleDTO{
+			ID: id, Version: ruleSet.Version, Status: status, ConfiguredAction: configured,
+			EffectiveAction: effective, OverrideLocked: failClosed,
+		})
+	}
+	for _, rule := range ruleSet.Rules {
+		appendManaged(rule.ID, managedRuleDefaultAction(rule.Severity, rule.FailClosed), rule.FailClosed)
+	}
+	for _, combo := range ruleSet.Combos {
+		appendManaged(combo.ID, managedRuleDefaultAction(combo.Severity, combo.FailClosed), combo.FailClosed)
+	}
+	custom := make([]clientCustomRuleDTO, 0, len(snapshot.Document.Rules))
+	for _, rule := range snapshot.Document.Rules {
+		if rule.Status != ruleStatusActive {
+			continue
+		}
+		effective, _ := effectiveRuleAction(rule.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
+		custom = append(custom, clientCustomRuleDTO{
+			ID: rule.ID, Version: rule.Version, Status: rule.Status,
+			ConfiguredAction: rule.ConfiguredAction, EffectiveAction: effective,
+			Conditions: rule.Conditions, Exceptions: rule.Exceptions,
+		})
+	}
+	return managed, custom
 }
 
 func sensorNormalizerForBrowser() sensorNormalizer {
@@ -381,6 +499,12 @@ func (s *demoServer) handleSensorEvents(w http.ResponseWriter, r *http.Request) 
 			rejected++
 			continue
 		}
+		if ev.PolicyVersion != "" {
+			if verifyErr := s.verifySensorPolicyEvidence(r.Context(), tenantFromClaims, ev); verifyErr != nil {
+				rejected++
+				continue
+			}
+		}
 
 		rec := audit.Record{
 			ID:                    ev.ID,
@@ -390,14 +514,14 @@ func (s *demoServer) handleSensorEvents(w http.ResponseWriter, r *http.Request) 
 			AuthMethod:            "sensor-jwt",
 			SourceIPHMAC:          sourceIPHMAC,
 			Role:                  ev.Role,
-			PolicyVersion:         "sensor-v1",
-			CatalogVersion:        "sensor-v1",
+			PolicyVersion:         sensorEvidenceVersion(ev.PolicyVersion, "sensor-v1"),
+			CatalogVersion:        sensorEvidenceVersion(ev.BundleVersion, "sensor-v1"),
 			Model:                 ev.Model,
 			DetectionVerdict:      "unverified",
 			DetectionRulesMatched: append([]string(nil), ev.RuleIDs...),
 			Verdict:               "observe",
 			VerdictSource:         "sensor_unverified",
-			VerdictReasonCode:     "client_reported_" + ev.Type,
+			VerdictReasonCode:     sensorEvidenceVersion(ev.ApplicationReason, "client_reported_"+ev.Type),
 		}
 		if validationErr := audit.ValidateRecord(&rec); validationErr != nil {
 			rejected++
@@ -436,16 +560,28 @@ func (s *demoServer) handleSensorEvents(w http.ResponseWriter, r *http.Request) 
 		// /api/client/usage with full data (model, tokens, prompt, etc.).
 		ev := item.event
 		if ev.Type != "discovery" && s.rt.fleetStore != nil {
-			if usageErr := s.rt.fleetStore.RecordUsageContext(r.Context(), UsageEvent{
-				RequestID: item.record.ID,
-				DeviceID:  ev.DeviceID,
-				Username:  subjectFromClaims,
-				TenantID:  tenantFromClaims,
-				Timestamp: time.Now().UTC(),
-				Provider:  ev.Domain,
-				Model:     ev.Model,
-				Verdict:   item.reportedVerdict,
-			}); usageErr != nil {
+			usageEvent := UsageEvent{
+				RequestID:     item.record.ID,
+				DeviceID:      ev.DeviceID,
+				Username:      subjectFromClaims,
+				TenantID:      tenantFromClaims,
+				Timestamp:     time.Now().UTC(),
+				Provider:      ev.Domain,
+				Model:         ev.Model,
+				Verdict:       item.reportedVerdict,
+				PolicyVersion: ev.PolicyVersion,
+				BundleVersion: ev.BundleVersion,
+				RuleOutcomes:  append([]runtimeRuleOutcome(nil), ev.RuleOutcomes...),
+				MatchedRules:  append([]string(nil), ev.RuleIDs...),
+				EvidenceTrust: func() string {
+					if ev.PolicyVersion != "" {
+						return verifiedPolicyEvidenceTrust
+					}
+					return ""
+				}(),
+			}
+			accepted, usageErr := s.rt.fleetStore.RecordUsageAcceptedContext(r.Context(), usageEvent)
+			if usageErr != nil {
 				logger := s.rt.logger
 				if logger == nil {
 					logger = slog.Default()
@@ -456,6 +592,8 @@ func (s *demoServer) handleSensorEvents(w http.ResponseWriter, r *http.Request) 
 					"request_id", item.record.ID,
 					"err", usageErr,
 				)
+			} else if accepted {
+				s.rt.operationalMetrics().recordRuleOutcomes(tenantFromClaims, usageEvent.RuleOutcomes)
 			}
 		}
 	}
@@ -543,6 +681,10 @@ func normalizeSensorEvent(ev sensorEvent, tenantFromClaims, deviceFromClaims str
 	}
 	ev.RuleIDs = ruleIDs
 
+	if err := normalizeSensorPolicyEvidence(&ev, expectedVerdict); err != nil {
+		return sensorEvent{}, "", err
+	}
+
 	if strings.TrimSpace(ev.UserEmail) != "" {
 		email, normalizeErr := normalizeSensorText(ev.UserEmail, maxSensorEmailRunes, false)
 		if normalizeErr != nil {
@@ -558,6 +700,138 @@ func normalizeSensorEvent(ev sensorEvent, tenantFromClaims, deviceFromClaims str
 	}
 
 	return ev, expectedVerdict, nil
+}
+
+func normalizeSensorPolicyEvidence(ev *sensorEvent, expectedVerdict string) error {
+	ev.PolicyVersion = strings.TrimSpace(ev.PolicyVersion)
+	ev.BundleVersion = strings.TrimSpace(ev.BundleVersion)
+	ev.ApplicationPolicyVersion = strings.TrimSpace(ev.ApplicationPolicyVersion)
+	ev.ApplicationID = strings.TrimSpace(ev.ApplicationID)
+	ev.ApplicationReason = strings.TrimSpace(ev.ApplicationReason)
+	hasEvidence := ev.PolicyVersion != "" || ev.BundleVersion != "" || ev.ApplicationPolicyVersion != "" ||
+		ev.ApplicationID != "" || ev.ApplicationIntent != "" || ev.ApplicationDisposition != "" ||
+		ev.ApplicationReason != "" || len(ev.RuleOutcomes) > 0 || ev.EvidenceProof != nil
+	if !hasEvidence {
+		return nil
+	}
+	if !validPolicyIdentifier(ev.PolicyVersion, 128) || len(ev.BundleVersion) != 35 ||
+		!strings.HasPrefix(ev.BundleVersion, "sb_") || !sensorLowerHex(ev.BundleVersion[3:]) ||
+		!strings.HasPrefix(ev.ApplicationPolicyVersion, ev.PolicyVersion+".apps_") ||
+		len(ev.ApplicationPolicyVersion) != len(ev.PolicyVersion)+len(".apps_")+12 ||
+		!sensorLowerHex(ev.ApplicationPolicyVersion[len(ev.PolicyVersion)+len(".apps_"):]) {
+		return errors.New("invalid sensor policy evidence version")
+	}
+	if ev.EvidenceProof == nil {
+		return errors.New("sensor policy evidence proof is required")
+	}
+	if ev.ApplicationID != "" && !validPolicyIdentifier(ev.ApplicationID, 128) {
+		return errors.New("invalid sensor application identity")
+	}
+	if !applicationpolicy.ValidIntent(ev.ApplicationIntent) ||
+		(ev.ApplicationDisposition != applicationpolicy.DispositionAllow &&
+			ev.ApplicationDisposition != applicationpolicy.DispositionBlock &&
+			ev.ApplicationDisposition != applicationpolicy.DispositionMonitor) {
+		return errors.New("invalid sensor application decision")
+	}
+	switch ev.ApplicationReason {
+	case "application_allowlisted", "application_not_allowlisted", "application_denylisted",
+		"application_not_denylisted", "application_monitor_only":
+	default:
+		return errors.New("invalid sensor application reason")
+	}
+	outcomes, err := normalizeUsageRuleOutcomes(ev.PolicyVersion, ev.RuleOutcomes)
+	if err != nil {
+		return fmt.Errorf("invalid sensor rule evidence: %w", err)
+	}
+	ev.RuleOutcomes = outcomes
+	if len(ev.RuleIDs) != len(outcomes) {
+		return errors.New("sensor rule outcomes do not exactly match rule ids")
+	}
+	for _, outcome := range outcomes {
+		matched := false
+		for _, ruleID := range ev.RuleIDs {
+			matched = matched || ruleID == outcome.RuleID
+		}
+		if !matched {
+			return errors.New("sensor rule outcomes do not exactly match rule ids")
+		}
+	}
+	shouldBlock := ev.ApplicationDisposition == applicationpolicy.DispositionBlock
+	for _, outcome := range outcomes {
+		shouldBlock = shouldBlock || outcome.EffectiveAction == ruleActionBlock
+	}
+	if (shouldBlock && expectedVerdict != "block") || (!shouldBlock && expectedVerdict != "allow") {
+		return errors.New("sensor policy evidence does not match verdict")
+	}
+	return nil
+}
+
+func (s *demoServer) verifySensorPolicyEvidence(ctx context.Context, tenantID string, ev sensorEvent) error {
+	if s.rt == nil || s.rt.policyStore == nil || s.rt.toolsStore == nil {
+		return errors.New("sensor policy evidence verification unavailable")
+	}
+	if err := verifyEvidenceProof(
+		s.rt.orgSigner,
+		ev.EvidenceProof,
+		tenantID,
+		ev.DeviceID,
+		evidenceSurfaceSB,
+		ev.PolicyVersion,
+		ev.BundleVersion,
+	); err != nil {
+		return err
+	}
+	if err := s.verifyUsagePolicyEvidence(ctx, tenantID, ev.PolicyVersion, ev.RuleOutcomes); err != nil {
+		return err
+	}
+	parts := strings.Split(ev.PolicyVersion, "_")
+	revision, ok := parsePositiveInt(parts[1])
+	if !ok {
+		return errors.New("invalid sensor policy revision")
+	}
+	snapshot, _, err := s.rt.policyStore.Version(ctx, tenantID, int64(revision))
+	if err != nil || snapshot.Version != ev.PolicyVersion {
+		return errors.New("unknown sensor policy version")
+	}
+	tools, err := s.policyTools(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	applications, err := applicationSnapshot(snapshot, tools)
+	if err != nil {
+		return err
+	}
+	applicationBytes, _ := json.Marshal(applications.Services)
+	applicationHash := sha256.Sum256(applicationBytes)
+	applications.Version = snapshot.Version + ".apps_" + hex.EncodeToString(applicationHash[:6])
+	if applications.Version != ev.ApplicationPolicyVersion {
+		return errors.New("sensor application policy version mismatch")
+	}
+	decision, err := applicationpolicy.Evaluate(applications, ev.Domain)
+	if err != nil || decision.ServiceID != ev.ApplicationID || decision.Intent != ev.ApplicationIntent ||
+		decision.Disposition != ev.ApplicationDisposition || decision.ReasonCode != ev.ApplicationReason {
+		return errors.New("sensor application decision mismatch")
+	}
+	return nil
+}
+
+func sensorEvidenceVersion(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return strings.TrimSpace(value)
+}
+
+func sensorLowerHex(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, r := range value {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizeSensorTenant(raw string) (string, error) {

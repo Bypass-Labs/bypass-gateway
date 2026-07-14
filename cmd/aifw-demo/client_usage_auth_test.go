@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/detection/normalizer"
 	"github.com/aifw/aifw/internal/policy"
@@ -95,6 +96,8 @@ func newClientUsageAuthTestServer(t *testing.T) (*demoServer, *OrgRecord) {
 		refreshStore: NewRefreshStore(),
 		fleetStore:   NewFleetStore(),
 		roleMgr:      &roleManager{roles: defaultTenantRoles()},
+		policyStore:  NewPolicyLifecycleStore(),
+		toolsStore:   NewToolsStore(),
 		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}}, rec
 }
@@ -558,7 +561,9 @@ func TestClientEnrollRejectsUnsupportedSchemaVersion(t *testing.T) {
 	res := httptest.NewRecorder()
 	s.handleClientEnroll(res, req)
 
-	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"code":"unsupported_client_version"`) {
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"code":"unsupported_client_version"`) ||
+		!strings.Contains(res.Body.String(), `"schema_version":1`) ||
+		!strings.Contains(res.Body.String(), `"supported_schema_versions":[1]`) {
 		t.Fatalf("unsupported schema response = %d %s", res.Code, res.Body.String())
 	}
 }
@@ -576,6 +581,10 @@ func TestClientEnrollErrorsAreStructuredAndBackwardCompatible(t *testing.T) {
 	if res.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d: %s", res.Code, http.StatusUnauthorized, res.Body.String())
 	}
+	body := append([]byte(nil), res.Body.Bytes()...)
+	if strings.Contains(string(body), `"schema_version"`) || strings.Contains(string(body), `"gateway_version"`) {
+		t.Fatalf("schema-zero response added fields that strict deployed clients reject: %s", body)
+	}
 	var response struct {
 		OK            bool   `json:"ok"`
 		Code          string `json:"code"`
@@ -583,13 +592,130 @@ func TestClientEnrollErrorsAreStructuredAndBackwardCompatible(t *testing.T) {
 		Error         string `json:"error"`
 		CorrelationID string `json:"correlation_id"`
 	}
-	if err := json.NewDecoder(res.Body).Decode(&response); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&response); err != nil {
 		t.Fatal(err)
 	}
 	if response.OK || response.Code != "unknown_app_id" || response.Message != "invalid app_id" ||
 		response.Error != "invalid app_id" || response.CorrelationID != correlationID ||
 		res.Header().Get("X-Correlation-ID") != correlationID {
 		t.Fatalf("unexpected enrollment error response: %+v", response)
+	}
+}
+
+func TestClientEnrollSchemaHandshakeAndTenantBinding(t *testing.T) {
+	s, _ := newClientUsageAuthTestServer(t)
+	request := func(expectedTenant string) *httptest.ResponseRecorder {
+		body, err := json.Marshal(map[string]any{
+			"schema_version": 1, "client_version": "1.2.3", "client_build": "0123456789abcdef",
+			"expected_tenant_id": expectedTenant, "app_id": "app-a", "device_id": "device-123",
+			"device": map[string]string{"hostname": "windows-laptop", "os": "windows"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", bytes.NewReader(body))
+		req.Header.Set("X-WCF-Enrollment-Schema", "1")
+		res := httptest.NewRecorder()
+		s.handleClientEnroll(res, req)
+		return res
+	}
+
+	accepted := request("")
+	if accepted.Code != http.StatusOK {
+		t.Fatalf("schema-one enrollment = %d %s", accepted.Code, accepted.Body.String())
+	}
+	var success struct {
+		SchemaVersion           int    `json:"schema_version"`
+		GatewayVersion          string `json:"gateway_version"`
+		CorrelationID           string `json:"correlation_id"`
+		SupportedSchemaVersions []int  `json:"supported_schema_versions"`
+	}
+	if err := json.NewDecoder(accepted.Body).Decode(&success); err != nil {
+		t.Fatal(err)
+	}
+	if success.SchemaVersion != clientEnrollmentSchemaVersion || success.GatewayVersion == "" ||
+		len(success.SupportedSchemaVersions) != 1 || success.SupportedSchemaVersions[0] != clientEnrollmentSchemaVersion {
+		t.Fatalf("invalid enrollment handshake: %+v", success)
+	}
+	if _, err := uuid.Parse(success.CorrelationID); err != nil {
+		t.Fatalf("invalid success correlation ID %q: %v", success.CorrelationID, err)
+	}
+
+	mismatch := request("tenant-other")
+	if mismatch.Code != http.StatusConflict || !strings.Contains(mismatch.Body.String(), `"code":"tenant_mismatch"`) {
+		t.Fatalf("tenant mismatch response = %d %s", mismatch.Code, mismatch.Body.String())
+	}
+}
+
+func TestClientEnrollRejectsNonCanonicalExpectedTenant(t *testing.T) {
+	s, _ := newClientUsageAuthTestServer(t)
+	for _, expectedTenant := range []string{" tenant-a", "tenant a", "tenant\u00a0a", "tenant/a", "tenant?query", "tenant#fragment"} {
+		t.Run(base64.RawURLEncoding.EncodeToString([]byte(expectedTenant)), func(t *testing.T) {
+			body, err := json.Marshal(map[string]any{
+				"schema_version": 1, "client_version": "1.2.3", "client_build": "0123456789abcdef",
+				"expected_tenant_id": expectedTenant, "app_id": "app-a", "device_id": "device-123",
+				"device": map[string]string{"hostname": "windows-laptop"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", bytes.NewReader(body))
+			req.Header.Set("X-WCF-Enrollment-Schema", "1")
+			res := httptest.NewRecorder()
+			s.handleClientEnroll(res, req)
+			if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), `"code":"invalid_request"`) {
+				t.Fatalf("expected tenant %q response = %d %s", expectedTenant, res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestClientEnrollmentLogsDoNotExposeDeviceIdentityMetadata(t *testing.T) {
+	s, _ := newClientUsageAuthTestServer(t)
+	var logs bytes.Buffer
+	s.rt.logger = slog.New(slog.NewTextHandler(&logs, nil))
+	const body = `{
+		"schema_version":1,"client_version":"1.2.3","client_build":"0123456789abcdef",
+		"app_id":"app-a","device_id":"device-log-secret",
+		"device":{"hostname":"host-log-secret","os":"windows","arch":"amd64","domain":"domain-log-secret"}
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(body))
+	req.Header.Set("X-WCF-Enrollment-Schema", "1")
+	res := httptest.NewRecorder()
+	s.handleClientEnroll(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("enrollment status = %d: %s", res.Code, res.Body.String())
+	}
+	for _, secret := range []string{"device-log-secret", "host-log-secret", "domain-log-secret"} {
+		if strings.Contains(logs.String(), secret) {
+			t.Fatalf("enrollment log exposed %q: %s", secret, logs.String())
+		}
+	}
+	for _, marker := range []string{"device_identity_present=true", "hostname_present=true", "domain_present=true"} {
+		if !strings.Contains(logs.String(), marker) {
+			t.Fatalf("privacy-preserving enrollment log is missing %q: %s", marker, logs.String())
+		}
+	}
+}
+
+func TestClientEnrollRecognizesExpiredPriorCredential(t *testing.T) {
+	s, _ := newClientUsageAuthTestServer(t)
+	if err := s.rt.fleetStore.RegisterDevice(&FleetDevice{
+		DeviceID: "retired-device", TenantID: "tenant-retired", AppID: "retired-app",
+		EnrolledAt: time.Now(), LastSeenAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(
+		`{"schema_version":1,"client_version":"1.2.3","client_build":"0123456789abcdef","app_id":"retired-app","device_id":"device-123","device":{"hostname":"laptop"}}`,
+	))
+	req.Header.Set("X-WCF-Enrollment-Schema", "1")
+	res := httptest.NewRecorder()
+	s.handleClientEnroll(res, req)
+	if res.Code != http.StatusGone || !strings.Contains(res.Body.String(), `"code":"expired_invitation"`) {
+		t.Fatalf("expired credential response = %d %s", res.Code, res.Body.String())
 	}
 }
 
@@ -816,6 +942,12 @@ func TestSensorBundleKeepsDeviceTokensProviderNeutral(t *testing.T) {
 	}
 	s.rt.orgRegistry = nativeRegistry
 	registerTokenTestDevice(t, s, nativeRec, "device-123")
+	s.rt.roleMgr = &roleManager{tenantRoles: map[string][]policy.Role{
+		nativeRec.TenantID: {{Name: "finance"}},
+	}}
+	if !s.rt.fleetStore.SetDeviceRole(nativeRec.TenantID, "device-123", "finance") {
+		t.Fatal("failed to assign test device role")
+	}
 
 	token, err := s.rt.orgSigner.SignDevice("user@example.com", nativeRec.TenantID, []string{"user"}, "device-123")
 	if err != nil {
@@ -828,9 +960,24 @@ func TestSensorBundleKeepsDeviceTokensProviderNeutral(t *testing.T) {
 	if res.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d body=%s", res.Code, http.StatusOK, res.Body.String())
 	}
+	var envelope sensorBundleResp
+	if err := json.NewDecoder(res.Body).Decode(&envelope); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := base64.StdEncoding.DecodeString(envelope.SignedPayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload sensorBundlePayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.AssignedRole != "finance" || len(payload.Roles) != 1 || payload.Roles[0].Name != "finance" {
+		t.Fatalf("device role binding = assigned %q roles=%+v", payload.AssignedRole, payload.Roles)
+	}
 }
 
-func TestSensorBundleAcceptsTenantBearerToken(t *testing.T) {
+func TestSensorBundleAcceptsDeviceBearerToken(t *testing.T) {
 	s, rec := newClientUsageAuthTestServer(t)
 	s.rt.roleMgr = &roleManager{
 		roles: []policy.Role{{Name: "global-role-must-not-leak"}},
@@ -838,7 +985,25 @@ func TestSensorBundleAcceptsTenantBearerToken(t *testing.T) {
 			rec.TenantID: {{Name: "tenant-browser-role", Sensitive: true, When: "department == engineering"}},
 		},
 	}
-	token, err := s.rt.orgSigner.Sign("user@example.com", rec.TenantID, []string{"user"})
+	registerTokenTestDevice(t, s, rec, "device-123")
+	token, err := s.rt.orgSigner.SignDevice("user@example.com", rec.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, err := s.rt.policyStore.Snapshot(t.Context(), rec.TenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = s.rt.policyStore.Mutate(
+		t.Context(),
+		rec.TenantID,
+		testPolicyMutation(initial.Revision, "sensor-dependency-0001", "policy.application_mode"),
+		func(document *tenantPolicyDocument) error {
+			document.ApplicationMode = applicationpolicy.ModeAllowlist
+			document.ApplicationIntents["chatgpt"] = applicationpolicy.IntentAllow
+			return nil
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -904,6 +1069,41 @@ func TestSensorBundleAcceptsTenantBearerToken(t *testing.T) {
 	}
 	if payload.AppID != bundle.AppID || payload.Version != bundle.Version {
 		t.Fatalf("outer bundle fields do not match signed payload: outer=%+v payload=%+v", bundle, payload)
+	}
+	if payload.PolicyVersion == "" || payload.BundleVersion == "" ||
+		!strings.HasPrefix(payload.BundleVersion, "sb_") ||
+		!strings.HasPrefix(payload.ApplicationPolicy.Version, payload.PolicyVersion+".apps_") ||
+		payload.ApplicationPolicy.Mode != applicationpolicy.ModeAllowlist {
+		t.Fatalf("runtime policy version/mode binding is invalid: %+v", payload)
+	}
+	if err := verifyEvidenceProof(s.rt.orgSigner, payload.EvidenceProof, rec.TenantID, "device-123", evidenceSurfaceSB, payload.PolicyVersion, payload.BundleVersion); err != nil {
+		t.Fatalf("sensor evidence proof: %v", err)
+	}
+	if len(payload.ApplicationPolicy.Services) != len(builtinTools) ||
+		len(payload.Adapters.AIDomains) < len(payload.ApplicationPolicy.Services) {
+		t.Fatalf("runtime application inventory is incomplete: services=%d domains=%d",
+			len(payload.ApplicationPolicy.Services), len(payload.Adapters.AIDomains))
+	}
+	dependency, err := applicationpolicy.Evaluate(payload.ApplicationPolicy, "assets.oaistatic.com")
+	if err != nil || dependency.Disposition != applicationpolicy.DispositionAllow ||
+		dependency.ServiceID != "chatgpt" || !dependency.Dependency {
+		t.Fatalf("signed browser dependency decision = %+v, err=%v", dependency, err)
+	}
+	unapproved, err := applicationpolicy.Evaluate(payload.ApplicationPolicy, "api.anthropic.com")
+	if err != nil || unapproved.Disposition != applicationpolicy.DispositionBlock ||
+		unapproved.ServiceID != "claude" {
+		t.Fatalf("signed browser unapproved service decision = %+v, err=%v", unapproved, err)
+	}
+	for _, adapterDomain := range payload.Adapters.AIDomains {
+		if adapterDomain == "oaistatic.com" || adapterDomain == "auth.openai.com" {
+			t.Fatalf("dependency %q must not become a content-inspection application origin", adapterDomain)
+		}
+	}
+	if len(payload.ManagedRules) != len(payload.CompiledRules.Regex)+len(payload.CompiledRules.Combos) ||
+		payload.ManagedRulePackVersion == "" || payload.CustomRules == nil {
+		t.Fatalf("runtime rule controls are incomplete: managed=%d compiled=%d pack=%q custom=%v",
+			len(payload.ManagedRules), len(payload.CompiledRules.Regex)+len(payload.CompiledRules.Combos),
+			payload.ManagedRulePackVersion, payload.CustomRules)
 	}
 	if len(payload.CompiledRules.Regex) == 0 || len(payload.CompiledRules.Combos) == 0 {
 		t.Fatalf("compiled rule bundle is incomplete: %+v", payload.CompiledRules)
