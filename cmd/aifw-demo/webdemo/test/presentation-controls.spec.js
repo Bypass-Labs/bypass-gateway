@@ -507,9 +507,9 @@ describe('presentation control contracts', () => {
   });
 
   test('landing hero and mobile navigation keep presentation typography in bounds', () => {
-    expect(landing).toContain('font-weight:700;letter-spacing:0;word-spacing:.08em;');
-    expect(landing).toContain('@media (max-width:480px)');
-    expect(landing).toContain('.nav-sep,.nav-cta .lang{display:none}');
+    // Redesign landing uses the shared design system stylesheet + a mobile nav toggle.
+    expect(landing).toContain('/assets/styles.css');
+    expect(landing).toContain('class="nav-toggle"');
     expect(landing).not.toContain('.lt-hero h1{\n  font-family:var(--font-display);font-weight:700;letter-spacing:-');
   });
 
@@ -518,7 +518,7 @@ describe('presentation control contracts', () => {
     expect(landing).not.toContain('/login?signup=1');
     expect(landing).not.toMatch(/free (account|trial)/i);
     expect(landing).not.toMatch(/>\s*100%\s*<\/span>|permanent record|tamper-proof|less than 2 milliseconds|0\.002 s|no delay your customers|fraction of a second/i);
-    expect(landing).toContain('linked, tamper-evident audit chain');
-    expect(landing).toContain('each deployment can measure and tune the latency tradeoff');
+    expect(landing).toContain('tamper-evident audit chain');
+    expect(landing).toContain('signed evidence of every decision');
   });
 });

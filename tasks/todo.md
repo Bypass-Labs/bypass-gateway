@@ -272,3 +272,67 @@ tenant + needs_onboarding — provably inert vs /api/admin/* (403), verified liv
 relaxed so any chrome-extension origin reaches /api/client/* (app_id is the real auth) but never
 admin. login.html: native signup toggle without Firebase + needs_onboarding routing. All gates
 green (Go ./... + -race, vitest 87, auth-flow 11, fmt/vet, 5 lint scripts).
+
+---
+
+## Task: Dashboard design overhaul — roll clean-aligned direction across all views (2026-07-13)
+File: cmd/aifw-demo/webdemo/app.html ONLY (UI/UX — no APIs/JS-logic/Go). User: "improve it all", roll everywhere.
+Pattern (established): aligned scannable tables, kill decorative noise (avatars/fake letter-tiles),
+mode-colored accents, right-aligned tabular numbers, labeled mobile stacks, subtle card shadow.
+
+- [v] Roles → aligned table (Role·Enforcement·Models·PII·Budget), no avatar, mode accent
+- [v] Applications → removed fake app-logo tiles (detected table + inventory table)
+- [v] Devices → cards replaced with scannable table; killed triple-redundant online status + purple version pill; removed dead .dev-card* CSS
+- [v] Overview → removed fake app letter-tiles from apps-in-use list (kept people initials in users-at-risk — a real convention)
+- [v] Events / Activity — already grid-tables w/o decorative noise; left as-is (consistent)
+- [v] Users → right-aligned tabular numerics for consistency
+- [v] Compliance → converted hand-rolled inline-styled table to shared .tbl component
+- [v] Final: rebuild, 0 overflow across 11 views × {375,768,1440,2560,3440}, 0 console errors, dark mode OK
+
+## Results (design overhaul)
+Rolled the aligned-table direction across the dashboard. Roles+Devices+Compliance became proper
+scannable tables (aligned columns, right-aligned tabular numbers, mode/status accents); removed all
+fake app letter-tiles (Applications ×2 tables + Overview apps list); kept people-initials avatars.
+Added --shadow-card, AA text-3 contrast, IT/HR acronym casing, RU copy. Verified UI-only (git diff:
+no fetch/api/adminFetch/handler edits), 0 horizontal overflow 375→3440, 0 console errors, light+dark.
+
+---
+
+## Task: WebCook brand reskin + Enforcement Policies + Audit chain + landing (2026-07-14)
+Source of truth: /Users/stepan/webcook-redesign/ (navy ink, green/red two-o logo, Instrument Sans /
+Bricolage Grotesque / IBM Plex Mono). Files: app.html, index.html, login.html (UI-only). User picks:
+reskin landing in place; full font brand-match.
+
+- [v] Dashboard tokens → brand (green accent #007a49/#00b56a, navy ink, brand semantic colors), both themes
+- [v] Fonts: Google Fonts (Instrument Sans body, Bricolage Grotesque headings/display, IBM Plex Mono)
+- [v] Two-o logo (green+red) in sidebar + favicon; recolored charts/donut/sparks/gradients to brand
+- [v] Enforcement Policies → aligned annotated table; raw "block" → "Enforced" badge; restrictions/limit cols; EN pluralization
+- [v] Audit chain → hero verdict + plain-language sub + coverage/protection/status tiles + "what it guarantees" explainer + evidence link
+- [v] login.html reskin in place (tokens, logo, fonts, green primary)
+- [v] index.html landing reskin in place (tokens, two-o logo, Bricolage hero, green accent, gradients)
+- [v] Verify: 0 overflow 12 views × {375..3440}, 0 console errors, UI-only (no .go changes)
+
+### Correct logo + favicon (user-supplied assets, 2026-07-14)
+- [v] Real filled two-o mark (icon-status-oo.svg) replaces stroked-circle approximation
+- [v] Serve webdemo/{favicon.ico, apple-touch-icon.png, logo.svg} via server.go embeds + /favicon.ico, /apple-touch-icon.png, /logo.svg routes (static presentation only)
+- [v] All 3 HTML: <link icon svg+ico + apple-touch-icon>; sidebar/login/landing logo marks → <img src="/logo.svg">
+- [v] gofmt+vet clean; routes 200 (ico/png/svg); logos render; no console/icon errors
+
+## Task: Adopt webcook-redesign 1:1 for marketing + trace demo on /demo (2026-07-14)
+Source: /Users/stepan/webcook-redesign (7 EN + 7 RU pages, assets/{styles.css,main.js,logo.svg,hero-bg.svg}).
+User: fully take the new project (mobile-optimized, new components), not a reskin; keep ONLY the
+interactive scripted-trace component → move it to /demo with a "create account" CTA.
+
+- [v] Copy 7 EN + 7 RU redesign pages + assets into webdemo/; rewrite internal .html links → clean routes (/platform, /ru/…) matching prod hreflang; add favicon links
+- [v] server.go: marketingFS embed (contact, demo, ru/*, assets/*) + marketingRoutes map + handleMarketing + routes (/contact, /ru, /ru/*, /assets/*)
+- [v] Overwrote 6 existing page files (index/platform/security/productivity/cost-savings/get-started) — trivial handlers auto-serve new content
+- [v] /demo rebuilt: redesign chrome (nav/footer/styles.css) + interactive trace component (ported from old index, CSS scoped to #wcf-live-trace, player JS self-contained) + "Create your account" CTA → /login?signup=1; retired old workspace scene at /demo
+- [v] Verify: 16 routes 200, 0 overflow (incl mobile 390), 0 console/page errors, scenario switching animates (hacking → IS IT SAFE block), gofmt+vet clean
+- [ ] Orphaned old routes /pricing,/company,/byom still serve pre-redesign pages (unlinked) — flagged, redirect TBD if wanted
+
+## Results (brand reskin)
+Full WebCook brand applied across dashboard + landing + login: green/navy palette, two-o logo,
+Instrument Sans/Bricolage/IBM Plex Mono. Enforcement Policies is now an annotated table with a proper
+"Enforced/Monitored" badge (was raw lowercase "block"). Audit chain went from a lone status pill to an
+informative page (verdict + context tiles + tamper-evidence explainer + compliance link). Landing +
+login recolored in place to match. UI-only (0 .go edits, 0 data-layer edits), 0 overflow, 0 console errors.

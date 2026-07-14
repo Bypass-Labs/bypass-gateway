@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="WebCook Gateway">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/>
+    </linearGradient>
+    <linearGradient id="r" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/>
+    </linearGradient>
+  </defs>
+  <!-- The two o's of webcook: green = allowed, red = blocked -->
+  <circle cx="8.4" cy="16" r="5.5" fill="none" stroke="url(#g)" stroke-width="4.6"/>
+  <circle cx="23.6" cy="16" r="5.5" fill="none" stroke="url(#r)" stroke-width="4.6"/>
+</svg>

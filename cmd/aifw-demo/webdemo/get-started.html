@@ -3,21 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
-<title>Get Started — WebCook Gateway</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Get started — webcook | AI Gateway</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #FAFAF8; --bg-subtle: #F1F1ED;
     --ink: #16181D; --ink-secondary: #4B5563; --ink-tertiary: #6B7280;
     --border: #E4E4DE;
     --exhibit-bg: #0E1116; --exhibit-border: #1F242C; --exhibit-ink: #D6DBE3; --exhibit-muted: #7D8590;
-    --accent: #4F46E5; --accent-ink: #FFFFFF;
-    --allow: #16A34A; --block: #DC2626; --escalate: #D97706; --uninspected: #6B7280;
-    --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --accent: #007a49; --accent-ink: #FFFFFF;
+    --allow: #00b56a; --block: #d91440; --escalate: #a3671c; --uninspected: #6a7482;
+    --font-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-display: "Bricolage Grotesque", "Instrument Sans", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
     --text-display: clamp(2.5rem, 5vw, 3.75rem);
     --text-h2: clamp(1.75rem, 3vw, 2.25rem);
     --text-h3: 1.125rem;
@@ -67,6 +70,7 @@
   /* Hero */
   .hero { padding: clamp(4rem, 8vw, 6rem) 0 2rem; text-align: center; }
   .hero h1 { font-size: var(--text-display); font-weight: 600; margin: 0 0 1rem; line-height: 1.1; letter-spacing: -0.03em; }
+  h1,h2,h3 { font-family: var(--font-display); letter-spacing: -0.018em; }
   .hero h1 em { font-style: normal; color: var(--accent); }
   .hero-sub { font-size: var(--text-body); color: var(--ink-secondary); max-width: 640px; margin: 0 auto; line-height: 1.7; }
 
@@ -191,11 +195,8 @@
 
 <div class="nav-wrap">
 <nav>
-  <a class="brand" href="/">
-    <span class="brand-logo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
-    </span>
-    WebCook Gateway
+  <a class="brand" href="/" aria-label="webcook">
+    <img src="/logo-wordmark-light.svg" alt="webcook" style="height:22px;width:auto">
   </a>
   <div class="nav-spacer"></div>
   <button class="nav-toggle" onclick="document.querySelector('.nav-items').classList.toggle('open')" aria-label="Menu">

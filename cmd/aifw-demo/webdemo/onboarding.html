@@ -3,44 +3,51 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
-<title>WebCook Gateway — Setup</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<title>Setup — webcook | AI Gateway</title>
 <style>
   :root {
-    --bg: #f0f4f8; --surface: #ffffff; --surface-2: #e8edf4;
-    --text: #0f172a; --text-2: #475569; --text-3: #94a3b8;
-    --border: rgba(0,0,0,0.08); --border-2: rgba(0,0,0,0.16);
-    --accent: #6366f1;
-    --glow: 0 0 0 3px rgba(99,102,241,0.18), 0 0 20px rgba(99,102,241,0.12);
-    --info-bg: #E6F1FB; --info-fg: #0C447C; --info-border: #6366f1;
-    --success-bg: #EAF3DE; --success-fg: #27500A;
-    --warning-bg: #FAEEDA; --warning-fg: #854F0B;
-    --danger-bg: #FCEBEB; --danger-fg: #791F1F;
+    --bg: #f5f7f6; --surface: #ffffff; --surface-2: #eef1f0;
+    --text: #0e1420; --text-2: #3c4655; --text-3: #6a7482;
+    --border: rgba(14,20,32,0.07); --border-2: rgba(14,20,32,0.14);
+    --accent: #007a49;
+    --glow: 0 0 0 3px rgba(0,181,106,0.18), 0 0 20px rgba(0,181,106,0.12);
+    --info-bg: #E6F1FB; --info-fg: #0C447C; --info-border: #007a49;
+    --success-bg: #e0f7eb; --success-fg: #007a49;
+    --warning-bg: #f8f0e1; --warning-fg: #8a5a12;
+    --danger-bg: #fce7eb; --danger-fg: #a80f30;
     --purple-bg: #EEEDFE; --purple-fg: #3C3489;
     --radius-md: 8px; --radius-lg: 12px;
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-display: 'Bricolage Grotesque', 'Instrument Sans', -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #050510; --surface: #0c0c1d; --surface-2: #131328;
-      --text: #e2e8f0; --text-2: #94a3b8; --text-3: #64748b;
-      --border: rgba(255,255,255,0.07); --border-2: rgba(255,255,255,0.14);
-      --accent: #818cf8;
-      --glow: 0 0 0 3px rgba(129,140,248,0.2), 0 0 24px rgba(129,140,248,0.15);
-      --info-bg: #0c2a4a; --info-fg: #B5D4F4; --info-border: #818cf8;
-      --success-bg: #1a3309; --success-fg: #C0DD97;
-      --warning-bg: #3a2a0a; --warning-fg: #FAC775;
-      --danger-bg: #3a1010; --danger-fg: #F0C4C4;
+      --bg: #0e1420; --surface: #161f2c; --surface-2: #1c2735;
+      --text: #e8edf3; --text-2: #93a0b4; --text-3: #6a7482;
+      --border: rgba(41,52,74,0.55); --border-2: rgba(41,52,74,0.9);
+      --accent: #12e993;
+      --glow: 0 0 0 3px rgba(18,233,147,0.2), 0 0 24px rgba(18,233,147,0.15);
+      --info-bg: #0c2a4a; --info-fg: #B5D4F4; --info-border: #12e993;
+      --success-bg: rgba(0,181,106,0.14); --success-fg: #5ce6ad;
+      --warning-bg: #33260c; --warning-fg: #f0b968;
+      --danger-bg: rgba(217,20,64,0.14); --danger-fg: #ff8098;
       --purple-bg: #1a1838; --purple-fg: #CECBF6;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; padding: 24px; min-height: 100vh; position: relative; }
-  body::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse 80% 50% at 20% -10%, rgba(99,102,241,0.12) 0%, transparent 60%), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(167,139,250,0.10) 0%, transparent 55%); }
+  body::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse 80% 50% at 20% -10%, rgba(0,181,106,0.10) 0%, transparent 60%), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(18,233,147,0.08) 0%, transparent 55%); }
   @media (prefers-color-scheme: dark) {
-    body::before { background: radial-gradient(ellipse 80% 50% at 20% -10%, rgba(99,102,241,0.22) 0%, transparent 60%), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(167,139,250,0.18) 0%, transparent 55%); }
+    body::before { background: radial-gradient(ellipse 80% 50% at 20% -10%, rgba(18,233,147,0.14) 0%, transparent 60%), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(0,181,106,0.10) 0%, transparent 55%); }
   }
+  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.018em; }
   input, button, select, textarea { font-family: inherit; }
   input[type="text"], input[type="email"], select {
     height: 36px; padding: 0 12px; border: 0.5px solid var(--border-2);
@@ -56,8 +63,10 @@
 
   .ob-topbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 0.5px solid var(--border); }
   .ob-brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
-  .ob-logo { width: 20px; height: 20px; border-radius: 5px; background: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .ob-logo svg { width: 12px; height: 12px; }
+  .ob-logo { height: 18px; width: auto; }
+  .ob-logo.dark { display: none; }
+  @media (prefers-color-scheme: dark) { .ob-logo.light { display: none; } .ob-logo.dark { display: inline-block; } }
+  .ob-sep { color: var(--text-3); font-size: 13px; padding-left: 10px; margin-left: 4px; border-left: 1px solid var(--border-2); }
   .ob-spacer { flex: 1; }
   .ob-exit { font-size: 12px; color: var(--text-2); text-decoration: none; padding: 5px 10px; border-radius: var(--radius-md); }
   .ob-exit:hover { background: var(--surface-2); color: var(--text); }
@@ -90,7 +99,7 @@
   .ob-actions { display: flex; gap: 8px; }
   .ob-btn { font-size: 13px; padding: 8px 14px; border-radius: var(--radius-md); border: 0.5px solid var(--border-2); background: transparent; cursor: pointer; color: var(--text); }
   .ob-btn:hover { background: var(--surface-2); }
-  .ob-btn.primary { background: linear-gradient(135deg, var(--accent), #a78bfa); color: #fff; border-color: transparent; }
+  .ob-btn.primary { background: linear-gradient(180deg, #12e993, #00b56a); color: #0e1420; border-color: transparent; }
   .ob-btn.primary:hover { opacity: .88; }
   .ob-btn.ghost { border-color: transparent; }
   .ob-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -429,7 +438,7 @@
   .ob-result-verdict { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; flex-shrink: 0; }
 
   /* Claude FAB + panel */
-  .claude-fab { position: fixed; bottom: 28px; right: 28px; display: flex; align-items: center; gap: 8px; padding: 11px 18px; background: linear-gradient(135deg, var(--accent), #a78bfa); color: #fff; border: none; border-radius: 999px; font-size: 13px; font-weight: 500; cursor: pointer; font-family: inherit; box-shadow: 0 4px 20px rgba(99,102,241,0.35); z-index: 30; transition: opacity .15s; }
+  .claude-fab { position: fixed; bottom: 28px; right: 28px; display: flex; align-items: center; gap: 8px; padding: 11px 18px; background: linear-gradient(180deg, #12e993, #00b56a); color: #fff; border: none; border-radius: 999px; font-size: 13px; font-weight: 500; cursor: pointer; font-family: inherit; box-shadow: 0 4px 20px rgba(0,181,106,0.35); z-index: 30; transition: opacity .15s; }
   .claude-fab:hover { opacity: .88; }
   .claude-fab svg { width: 16px; height: 16px; }
 
@@ -458,7 +467,7 @@
   .cp-input-area { padding: 12px 18px; border-top: 0.5px solid var(--border); flex-shrink: 0; display: flex; gap: 8px; }
   .cp-input { flex: 1; height: 36px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: 13px; outline: none; }
   .cp-input:focus { border-color: var(--accent); box-shadow: var(--glow); }
-  .cp-send { padding: 8px 14px; background: linear-gradient(135deg, var(--accent), #a78bfa); color: #fff; border: none; border-radius: var(--radius-md); font-size: 13px; cursor: pointer; font-family: inherit; }
+  .cp-send { padding: 8px 14px; background: linear-gradient(180deg, #12e993, #00b56a); color: #0e1420; border: none; border-radius: var(--radius-md); font-size: 13px; cursor: pointer; font-family: inherit; }
   .cp-send:disabled { opacity: .4; cursor: not-allowed; }
 
   /* Full-chat mode */
@@ -530,10 +539,9 @@
     <div class="ob-frame">
       <div class="ob-topbar">
         <div class="ob-brand">
-          <span class="ob-logo">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
-          </span>
-          <span id="topTitle">WebCook Gateway setup</span>
+          <img class="ob-logo light" src="/logo-wordmark-light.svg" alt="webcook">
+          <img class="ob-logo dark" src="/logo-wordmark-dark.svg" alt="webcook">
+          <span class="ob-sep" id="topTitle">Setup</span>
         </div>
         <div class="ob-spacer"></div>
         <a class="ob-exit" href="/" id="exitLink">Exit setup</a>
@@ -602,7 +610,7 @@ import { redirectAfterUnauthorized } from '/static/auth-session.js?v=1';
 
 const T = {
   en: {
-    'nav.title':'WebCook Gateway setup','nav.exit':'Exit setup',
+    'nav.title':'Setup','nav.exit':'Exit setup',
     'btn.back':'Back','btn.continue':'Continue','btn.finish':'Go to dashboard','btn.skip':'Skip for now','btn.retry':'Retry',
     'step.account':'Account','step.usecases':'Use Cases','step.install':'Install','step.security':'Security',
     'step.policies':'Policies','step.provider':'Provider','step.review':'Review',
@@ -837,7 +845,7 @@ const T = {
     'prov.provisioning':'Setting up your organization...',
   },
   ru: {
-    'nav.title':'Настройка WebCook Gateway','nav.exit':'Выйти',
+    'nav.title':'Настройка','nav.exit':'Выйти',
     'btn.back':'Назад','btn.continue':'Продолжить','btn.finish':'Открыть панель','btn.skip':'Пропустить','btn.retry':'Повторить',
     'step.account':'Аккаунт','step.usecases':'Сценарии','step.install':'Установка','step.security':'Безопасность',
     'step.policies':'Политики','step.provider':'Провайдер','step.review':'Обзор',
