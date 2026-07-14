@@ -31,6 +31,7 @@ type Dashboard struct {
 	csrfToken  string              // per-process double-submit CSRF token
 	stateMu    sync.Mutex          // guards authStates
 	authStates map[string]struct{} // outstanding single-use login states
+	routingMu  sync.Mutex          // serializes proxy and trust-store mutations
 }
 
 // NewDashboard creates a new dashboard server.
@@ -189,6 +190,7 @@ type statusResponse struct {
 	RoutingPartial   bool             `json:"routing_partial"`
 	TLSInspect       bool             `json:"tls_inspect"`
 	TLSTrusted       bool             `json:"tls_trusted"`
+	TLSInspectError  string           `json:"tls_inspection_error,omitempty"`
 	CACertPath       string           `json:"ca_cert_path,omitempty"`
 	UptimeSeconds    int64            `json:"uptime_seconds"`
 	Stats            ProxySnapshot    `json:"stats"`
@@ -245,6 +247,7 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		RoutingPartial:   routing.Partial,
 		TLSInspect:       tlsInspect,
 		TLSTrusted:       tlsTrusted,
+		TLSInspectError:  d.proxy.TLSInitializationError(),
 		UptimeSeconds:    int64(d.proxy.Uptime().Seconds()),
 		Stats:            d.proxy.stats.Snapshot(),
 		Version:          version,
@@ -513,6 +516,11 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad json")
 		return
 	}
+	d.routingMu.Lock()
+	defer d.routingMu.Unlock()
+	// The request may have waited for another routing transaction. Use current
+	// enrollment and addresses rather than the stale snapshot taken for GET.
+	snap = d.cfg.Snapshot()
 	if body.Enable {
 		// An enrolled organization client fails closed when no authenticated
 		// policy has been accepted. Do not install trust or steer traffic into
@@ -524,6 +532,13 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 				"error":             "Organization policy must finish synchronizing before routing can be enabled.",
 				"code":              "policy_sync_required",
 				"policy_sync_error": policyStatus.SyncError,
+			})
+			return
+		}
+		if snap.Mode == "org" && !d.proxy.TLSEnabled() {
+			writeJSONResponse(w, http.StatusConflict, map[string]any{
+				"error": "TLS inspection could not start, so organization routing was left disabled to preserve direct access.",
+				"code":  "tls_inspection_unavailable", "tls_inspection_error": d.proxy.TLSInitializationError(),
 			})
 			return
 		}
@@ -544,8 +559,9 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err := setSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath); err != nil {
+			cleanupErr := clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath)
 			if installedTrust {
-				_ = removeCATrust(caCertPath)
+				cleanupErr = errors.Join(cleanupErr, removeCATrust(caCertPath))
 			}
 			status := http.StatusInternalServerError
 			state := routingStateError
@@ -557,16 +573,29 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 					status = http.StatusConflict
 				}
 			}
+			detail := err.Error()
+			if cleanupErr != nil {
+				detail += "; WCF could not completely roll back partial routing: " + cleanupErr.Error()
+			}
 			writeJSONResponse(w, status, map[string]any{
-				"error": err.Error(), "code": code, "routing_state": state,
+				"error": detail, "code": code, "routing_state": state,
 			})
 			return
 		}
 		routing := inspectSystemProxy(snap.ProxyAddr, snap.DashboardAddr)
 		if !routing.Ready {
+			cleanupErr := clearSystemProxy(snap.ProxyAddr, snap.DashboardAddr, caCertPath)
+			if installedTrust {
+				cleanupErr = errors.Join(cleanupErr, removeCATrust(caCertPath))
+			}
+			postRollback := inspectSystemProxy(snap.ProxyAddr, snap.DashboardAddr)
+			detail := routing.Detail + " WCF rolled back the routing attempt."
+			if cleanupErr != nil {
+				detail = routing.Detail + " WCF could not completely roll back partial routing: " + cleanupErr.Error()
+			}
 			writeJSONResponse(w, http.StatusConflict, map[string]any{
-				"error": routing.Detail, "code": routing.Code, "routing_state": routing.State,
-				"routing_partial": routing.Partial,
+				"error": detail, "code": routing.Code, "routing_state": postRollback.State,
+				"routing_partial": postRollback.Partial,
 			})
 			return
 		}
@@ -642,6 +671,8 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad json")
 		return
 	}
+	d.routingMu.Lock()
+	defer d.routingMu.Unlock()
 	switch body.Action {
 	case "install":
 		if !systemProxySupported() {

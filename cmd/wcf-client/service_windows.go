@@ -39,16 +39,19 @@ func (s *wcfService) Execute(args []string, r <-chan svc.ChangeRequest, status c
 	applySafeClientListenAddresses(cfg)
 	snap := cfg.Snapshot()
 
-	var ca *WFCA
-	if wfca, err := LoadOrCreateCA(configDir()); err == nil {
-		ca = wfca
-	} else {
+	caStartup := initializeTLSCA(configDir(), snap, clearSystemProxy, removeCATrust)
+	ca, caInitErr := caStartup.CA, caStartup.Err
+	if caStartup.RecoveredFrom != nil && caStartup.Err == nil {
+		slog.Warn("service_tls_ca_repaired", "previous_error", caStartup.RecoveredFrom)
+	}
+	if caInitErr != nil {
 		// Without a CA, HTTPS runs as plain CONNECT passthrough with no
 		// inspection — surface it instead of silently degrading.
-		slog.Error("service_ca_load_failed", "err", err)
+		slog.Error("service_ca_load_failed", "err", caInitErr)
 	}
 
 	proxy := NewProxy(cfg, ca)
+	proxy.SetTLSInitializationError(caInitErr)
 	var startupEnforcer *PolicyEnforcer
 	if cfg.IsOrg() && cfg.Enrolled() {
 		enforcer := NewPolicyEnforcer(cfg)

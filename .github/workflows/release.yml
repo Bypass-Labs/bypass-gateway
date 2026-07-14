@@ -148,6 +148,13 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Native Windows certificate-store checks
+        shell: pwsh
+        run: |
+          go vet ./cmd/wcf-client
+          go test -count=1 ./cmd/wcf-client `
+            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased)$'
+
       - name: Compute version
         id: ver
         shell: bash
@@ -323,6 +330,9 @@ jobs:
           $policySession = $null
           $csrf = $null
           $routingEnabled = $false
+          $routingAttempted = $false
+          $diagnosticsLog = Join-Path $env:RUNNER_TEMP 'wcf-native-routing-diagnostics.txt'
+          Remove-Item $diagnosticsLog -Force -ErrorAction SilentlyContinue
 
           function Invoke-BoundedMSI([string[]] $Arguments, [string] $LogPath) {
             $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList $Arguments -PassThru
@@ -397,6 +407,175 @@ jobs:
             }
             if (-not $startMenuFolderPreexisted -and (Test-Path $startMenuFolder)) {
               throw "$Phase left its newly created Start Menu folder behind: $startMenuFolder"
+            }
+          }
+
+          function Write-NativeDiagnostic([string] $Message) {
+            Write-Host $Message
+            try {
+              Add-Content -LiteralPath $diagnosticsLog -Value $Message -Encoding utf8 `
+                -ErrorAction Stop
+            } catch {
+              Write-Warning "Could not append native routing diagnostics: $($_.Exception.Message)"
+            }
+          }
+
+          function Get-RoutingValueState([string] $Value, [string] $Expected) {
+            if ([string]::IsNullOrWhiteSpace($Value)) { return 'unset' }
+            if (-not [string]::IsNullOrWhiteSpace($Expected) -and
+                [StringComparer]::OrdinalIgnoreCase.Equals($Value, $Expected)) {
+              return 'wcf'
+            }
+            return 'foreign'
+          }
+
+          function Write-NativeRoutingDiagnostics([string] $Phase, [object] $Failure) {
+            Write-NativeDiagnostic "=== Native routing diagnostics: $Phase ==="
+            if ($Failure -and $Failure.Exception) {
+              Write-NativeDiagnostic "failure=$($Failure.Exception.Message)"
+            }
+
+            try {
+              if ($client) {
+                $client.Refresh()
+                Write-NativeDiagnostic "client_pid=$($client.Id) client_exited=$($client.HasExited)"
+              } else {
+                Write-NativeDiagnostic 'client=unavailable'
+              }
+            } catch {
+              Write-NativeDiagnostic "client_state_error=$($_.Exception.Message)"
+            }
+
+            try {
+              if ($clientDashboardURL -and $policySession -and $csrf) {
+                $diagnosticStatus = Invoke-RestMethod "$clientDashboardURL/api/status" `
+                  -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+                  -TimeoutSec 2 -NoProxy
+                Write-NativeDiagnostic "status=$($diagnosticStatus | ConvertTo-Json -Depth 5 -Compress)"
+              } else {
+                Write-NativeDiagnostic 'status=unavailable (dashboard session incomplete)'
+              }
+            } catch {
+              Write-NativeDiagnostic "status_error=$($_.Exception.Message)"
+            }
+
+            try {
+              $caCertPath = if ($activeProfileRoot) {
+                Join-Path $activeProfileRoot 'WCF\ca\wfca.crt'
+              } else { $null }
+              $identityPath = if ($activeProfileRoot) {
+                Join-Path $activeProfileRoot 'WCF\ca-trust-identity.json'
+              } else { $null }
+              $identitySHA1 = $null
+              if ($identityPath -and (Test-Path $identityPath -PathType Leaf)) {
+                $identitySHA1 = [string] (
+                  Get-Content $identityPath -Raw -ErrorAction Stop | ConvertFrom-Json
+                ).sha1
+              }
+              $certThumbprint = $null
+              $caCertificate = $null
+              if ($caCertPath -and (Test-Path $caCertPath -PathType Leaf)) {
+                try {
+                  $caCertificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
+                    $caCertPath
+                  )
+                  $certThumbprint = $caCertificate.Thumbprint
+                } finally {
+                  if ($caCertificate) { $caCertificate.Dispose() }
+                }
+              }
+              $storePresent = $false
+              if (-not [string]::IsNullOrWhiteSpace($certThumbprint)) {
+                $storePresent = Test-Path "Cert:\CurrentUser\Root\$certThumbprint"
+              }
+              $identityMatches = -not [string]::IsNullOrWhiteSpace($identitySHA1) -and
+                [StringComparer]::OrdinalIgnoreCase.Equals($identitySHA1, $certThumbprint)
+              Write-NativeDiagnostic (
+                "ca_cert_present=$([bool] $certThumbprint) ca_thumbprint=$certThumbprint " +
+                "identity_present=$([bool] $identitySHA1) identity_matches=$identityMatches " +
+                "current_user_root_present=$storePresent"
+              )
+            } catch {
+              Write-NativeDiagnostic "ca_state_error=$($_.Exception.Message)"
+            }
+
+            try {
+              $internetSettings = Get-ItemProperty `
+                'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' `
+                -ErrorAction SilentlyContinue
+              $pacState = Get-RoutingValueState ([string] $internetSettings.AutoConfigURL) `
+                "$clientDashboardURL/proxy.pac"
+              $proxyServer = [string] $internetSettings.ProxyServer
+              $proxyServerState = if ([string]::IsNullOrWhiteSpace($proxyServer)) {
+                'unset'
+              } elseif ($proxyServer -match '(^|[=;])127\.0\.0\.1:18440($|;)') {
+                'wcf'
+              } else { 'foreign' }
+              $proxyEnable = if ($null -eq $internetSettings.ProxyEnable) {
+                'unset'
+              } else { [string] $internetSettings.ProxyEnable }
+              Write-NativeDiagnostic (
+                "hkcu_internet_settings pac=$pacState proxy_enable=$proxyEnable " +
+                "proxy_server=$proxyServerState"
+              )
+
+              $userEnvironment = Get-ItemProperty 'HKCU:\Environment' `
+                -ErrorAction SilentlyContinue
+              $caPathForEnvironment = if ($activeProfileRoot) {
+                Join-Path $activeProfileRoot 'WCF\ca\wfca.crt'
+              } else { $null }
+              foreach ($name in @(
+                'HTTP_PROXY', 'HTTPS_PROXY', 'NODE_EXTRA_CA_CERTS',
+                'REQUESTS_CA_BUNDLE', 'SSL_CERT_FILE'
+              )) {
+                $expected = if ($name -in @('HTTP_PROXY', 'HTTPS_PROXY')) {
+                  'http://127.0.0.1:18440'
+                } else { $caPathForEnvironment }
+                $valueState = Get-RoutingValueState ([string] $userEnvironment.$name) $expected
+                Write-NativeDiagnostic "hkcu_environment $name=$valueState"
+              }
+            } catch {
+              Write-NativeDiagnostic "hkcu_routing_state_error=$($_.Exception.Message)"
+            }
+
+            try {
+              $certutilProcesses = @(Get-Process -Name 'certutil' -ErrorAction SilentlyContinue)
+              if ($certutilProcesses.Count -eq 0) {
+                Write-NativeDiagnostic 'certutil_processes=none'
+              } else {
+                foreach ($certutilProcess in $certutilProcesses) {
+                  $started = try { $certutilProcess.StartTime.ToUniversalTime().ToString('o') } `
+                    catch { '<unavailable>' }
+                  Write-NativeDiagnostic (
+                    "certutil_process pid=$($certutilProcess.Id) started_utc=$started"
+                  )
+                }
+              }
+            } catch {
+              Write-NativeDiagnostic "certutil_state_error=$($_.Exception.Message)"
+            }
+
+            $clientLogPath = if ($activeProfileRoot) {
+              Join-Path $activeProfileRoot 'WCF\wcf-client.log'
+            } else { $null }
+            foreach ($diagnosticFile in @(
+              [pscustomobject]@{ Label = 'client stdout'; Path = $clientStdout },
+              [pscustomobject]@{ Label = 'client stderr'; Path = $clientStderr },
+              [pscustomobject]@{ Label = 'client log'; Path = $clientLogPath }
+            )) {
+              try {
+                if ($diagnosticFile.Path -and
+                    (Test-Path $diagnosticFile.Path -PathType Leaf)) {
+                  Write-NativeDiagnostic "--- $($diagnosticFile.Label): $($diagnosticFile.Path) ---"
+                  foreach ($line in @(Get-Content $diagnosticFile.Path -Tail 300 -ErrorAction Stop)) {
+                    Write-NativeDiagnostic ([string] $line)
+                  }
+                } else {
+                  Write-NativeDiagnostic "$($diagnosticFile.Label)=unavailable"
+                }
+              } catch {
+                Write-NativeDiagnostic "$($diagnosticFile.Label)_error=$($_.Exception.Message)"
+              }
             }
           }
 
@@ -636,11 +815,19 @@ jobs:
             # OS proxy provider, then complete an inspected HTTPS request. The
             # signed smoke policy blocks a deterministic keyword before any
             # upstream connection, so this test has no external dependency.
-            $routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
-              -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
-              -ContentType 'application/json' -Body '{"enable":true}' -TimeoutSec 15 -NoProxy
-            if (-not $routingResult.ok -or -not $routingResult.enabled) {
-              throw "Installed client did not enable routing: $($routingResult | ConvertTo-Json -Depth 5 -Compress)"
+            $activeProfileRoot = $newResult.Root
+            $routingAttempted = $true
+            try {
+              $routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
+                -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+                -ContentType 'application/json' -Body '{"enable":true}' -TimeoutSec 15 -NoProxy
+              if (-not $routingResult.ok -or -not $routingResult.enabled) {
+                throw "Installed client did not enable routing: $($routingResult | ConvertTo-Json -Depth 5 -Compress)"
+              }
+            } catch {
+              $routingFailure = $_
+              Write-NativeRoutingDiagnostics 'initial protection enable' $routingFailure
+              throw $routingFailure
             }
             $routingEnabled = $true
             $protectionReady = $false
@@ -656,6 +843,7 @@ jobs:
               Start-Sleep -Milliseconds 200
             }
             if (-not $protectionReady) {
+              Write-NativeRoutingDiagnostics 'initial protection readiness' $null
               throw "Installed client did not reach enforceable routing state: $($status | ConvertTo-Json -Depth 5 -Compress)"
             }
 
@@ -675,6 +863,7 @@ jobs:
             if (-not $resolvedProxy -or $resolvedProxy.Host -ne $expectedProxyHost -or
                 $resolvedProxy.Port -ne $expectedProxyPort) {
               $resolved = if ($resolvedProxy) { $resolvedProxy.AbsoluteUri } else { '<none>' }
+              Write-NativeRoutingDiagnostics 'Windows system proxy resolution' $null
               throw "Windows system proxy did not resolve Claude through WCF; resolved=$resolved"
             }
 
@@ -734,6 +923,7 @@ jobs:
               throw "Routing smoke cleanup was incomplete: $($status | ConvertTo-Json -Depth 5 -Compress)"
             }
             $routingEnabled = $false
+            $routingAttempted = $false
 
             if (-not $csrf) {
               throw 'Installed client status response did not establish the local CSRF session'
@@ -838,6 +1028,8 @@ jobs:
             $null = Assert-EnrolledConfig $activeResult 'tenant-new' 'smoke-new-app'
             $activeStdout = Join-Path $env:RUNNER_TEMP 'wcf-active-uninstall.stdout.log'
             $activeStderr = Join-Path $env:RUNNER_TEMP 'wcf-active-uninstall.stderr.log'
+            $clientStdout = $activeStdout
+            $clientStderr = $activeStderr
             $previousAppData = $env:APPDATA
             $previousDisableUpdate = $env:WCF_DISABLE_UPDATE_CHECK
             try {
@@ -877,11 +1069,18 @@ jobs:
             if (-not $policyReady) {
               throw "Active-uninstall client did not become ready: $($status | ConvertTo-Json -Depth 5 -Compress)"
             }
-            $routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
-              -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
-              -ContentType 'application/json' -Body '{"enable":true}' -TimeoutSec 15 -NoProxy
-            if (-not $routingResult.ok -or -not $routingResult.enabled) {
-              throw "Active-uninstall setup could not enable routing: $($routingResult | ConvertTo-Json -Depth 5 -Compress)"
+            $routingAttempted = $true
+            try {
+              $routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
+                -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+                -ContentType 'application/json' -Body '{"enable":true}' -TimeoutSec 15 -NoProxy
+              if (-not $routingResult.ok -or -not $routingResult.enabled) {
+                throw "Active-uninstall setup could not enable routing: $($routingResult | ConvertTo-Json -Depth 5 -Compress)"
+              }
+            } catch {
+              $routingFailure = $_
+              Write-NativeRoutingDiagnostics 'active-uninstall protection enable' $routingFailure
+              throw $routingFailure
             }
             $routingEnabled = $true
             $activeReady = $false
@@ -897,6 +1096,7 @@ jobs:
               Start-Sleep -Milliseconds 200
             }
             if (-not $activeReady) {
+              Write-NativeRoutingDiagnostics 'active-uninstall protection readiness' $null
               throw "Active-uninstall setup was incomplete: $($status | ConvertTo-Json -Depth 5 -Compress)"
             }
             $caPath = Join-Path $activeProfileRoot 'WCF\ca\wfca.crt'
@@ -980,9 +1180,11 @@ jobs:
               throw 'Active-routing uninstall left MSI ownership state behind'
             }
             $routingEnabled = $false
+            $routingAttempted = $false
           } finally {
             $cleanupFailure = $null
-            if ($routingEnabled -and $client -and -not $client.HasExited -and
+            if (($routingAttempted -or $routingEnabled) -and
+                $client -and -not $client.HasExited -and
                 $policySession -and $csrf -and $clientDashboardURL) {
               try {
                 $null = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
@@ -992,8 +1194,10 @@ jobs:
                   -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
                   -ContentType 'application/json' -Body '{"action":"remove"}' -TimeoutSec 10 -NoProxy
                 $routingEnabled = $false
+                $routingAttempted = $false
               } catch {
                 Write-Warning "Dashboard cleanup failed; MSI cleanup will be required: $($_.Exception.Message)"
+                Write-NativeRoutingDiagnostics 'failure cleanup' $_
               }
             }
             if (Test-Path $installedExe) {
@@ -1025,6 +1229,22 @@ jobs:
               throw $cleanupFailure
             }
           }
+
+      - name: Upload native Windows smoke failure diagnostics
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-native-smoke-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/wcf-native-routing-diagnostics.txt
+            ${{ runner.temp }}/wcf-*.log
+            ${{ runner.temp }}/wcf-*.stdout.log
+            ${{ runner.temp }}/wcf-*.stderr.log
+            ${{ runner.temp }}/wcf-native-enrollment/**/WCF/wcf-client.log
+            ${{ runner.temp }}/wcf-native-enrollment/**/WCF/ca-trust-identity.json
 
       - name: Native Windows v1.0.9 MSI upgrade preserves enrollment
         if: steps.upgrade-fixture.outputs.available == 'true'

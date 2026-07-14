@@ -8,7 +8,7 @@ import (
 )
 
 // createNoWindow stops a console window from flashing on screen when the
-// GUI-subsystem client spawns console child processes (certutil, dsregcmd).
+// GUI-subsystem client spawns console child processes such as dsregcmd.
 const createNoWindow = 0x08000000 // CREATE_NO_WINDOW
 
 // hideConsole configures cmd so its child process runs without a console window.

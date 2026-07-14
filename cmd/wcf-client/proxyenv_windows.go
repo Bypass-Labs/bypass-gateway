@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 )
@@ -364,26 +367,68 @@ func deleteWindowsRegistryValue(key registry.Key, name string) error {
 	return err
 }
 
-// broadcastSettingChange sends WM_SETTINGCHANGE for Environment so new
-// processes pick up env var changes.
+const (
+	settingChangeBroadcastLimit = 2 * time.Second
+	settingChangeWindowLimit    = 200 * time.Millisecond
+)
+
+var (
+	settingChangeUser32             = syscall.NewLazyDLL("user32.dll")
+	settingChangeSendMessageTimeout = settingChangeUser32.NewProc("SendMessageTimeoutW")
+	settingChangeEnumCallback       = windows.NewCallback(notifyWindowOfSettingChange)
+)
+
+type settingChangeBroadcastState struct {
+	environment      *uint16
+	deadline         time.Time
+	deadlineExceeded bool
+}
+
+// broadcastSettingChange sends WM_SETTINGCHANGE for Environment so Explorer
+// and other launchers do not keep handing stale proxy variables to new child
+// processes. HWND_BROADCAST applies its timeout independently to every window;
+// enumerate them under one shared deadline so dashboard and uninstall cleanup
+// remain bounded while still notifying every responsive top-level window.
 func broadcastSettingChange() {
-	user32 := syscall.NewLazyDLL("user32.dll")
-	sendMessageTimeout := user32.NewProc("SendMessageTimeoutW")
+	environment, err := windows.UTF16PtrFromString("Environment")
+	if err != nil {
+		slog.Warn("environment_change_broadcast_failed", "err", err)
+		return
+	}
+	state := settingChangeBroadcastState{
+		environment: environment,
+		deadline:    time.Now().Add(settingChangeBroadcastLimit),
+	}
+	err = windows.EnumWindows(settingChangeEnumCallback, unsafe.Pointer(&state))
+	runtime.KeepAlive(&state)
+	if state.deadlineExceeded {
+		slog.Warn("environment_change_broadcast_deadline_exceeded")
+	} else if err != nil {
+		slog.Warn("environment_change_broadcast_failed", "err", err)
+	}
+}
 
-	env, _ := syscall.UTF16PtrFromString("Environment")
-	const HWND_BROADCAST = 0xFFFF
+func notifyWindowOfSettingChange(window uintptr, statePointer unsafe.Pointer) uintptr {
+	state := (*settingChangeBroadcastState)(statePointer)
+	remaining := time.Until(state.deadline)
+	if remaining <= 0 {
+		state.deadlineExceeded = true
+		return 0
+	}
+	timeout := min(remaining, settingChangeWindowLimit)
 	const WM_SETTINGCHANGE = 0x001A
+	const SMTO_BLOCK = 0x0001
 	const SMTO_ABORTIFHUNG = 0x0002
-
-	sendMessageTimeout.Call(
-		uintptr(HWND_BROADCAST),
+	settingChangeSendMessageTimeout.Call(
+		window,
 		uintptr(WM_SETTINGCHANGE),
 		0,
-		uintptr(unsafe.Pointer(env)),
-		uintptr(SMTO_ABORTIFHUNG),
-		uintptr(5000),
+		uintptr(unsafe.Pointer(state.environment)),
+		uintptr(SMTO_BLOCK|SMTO_ABORTIFHUNG),
+		uintptr(max(1, timeout.Milliseconds())),
 		0,
 	)
+	return 1
 }
 
 // broadcastInternetSettingChange notifies WinINET consumers (browsers)

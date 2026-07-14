@@ -204,6 +204,52 @@ func main() {
 		return
 	}
 
+	// Hold a kernel-backed per-profile lock for the complete interactive
+	// lifetime. A health probe alone has a startup race: a second launch can pass
+	// before the first binds and later undo the winner's routing during cleanup.
+	// One-shot enrollment also takes the lock, but reports contention as failure
+	// rather than silently claiming that enrollment completed.
+	var instanceRelease func()
+	var instanceErr error
+	if !*install && !*remove {
+		instanceRelease, instanceErr = acquireClientInstanceLock(configDir())
+	}
+	if *enrollOnly && instanceErr != nil {
+		slog.Error("one_shot_enrollment_instance_busy", "err", instanceErr)
+		fmt.Fprintln(os.Stderr, "Enrollment could not start:", instanceErr)
+		os.Exit(1)
+	}
+	if !*enrollOnly && errors.Is(instanceErr, errClientInstanceRunning) {
+		dashboardAddr := "127.0.0.1:8401"
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			if existingCfg, err := LoadConfig(); err == nil {
+				existingCfg.ApplyDefaults()
+				applyRegistryConfig(existingCfg)
+				applySafeClientListenAddresses(existingCfg)
+				dashboardAddr = existingCfg.GetDashboardAddr()
+			}
+			if anotherInstanceRunning(dashboardAddr) {
+				slog.Info("already_running", "dashboard", dashboardAddr)
+				_ = openBrowser("http://" + dashboardAddr)
+				return
+			}
+			if !time.Now().Before(deadline) {
+				slog.Info("already_starting", "dashboard", dashboardAddr)
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	if instanceErr != nil {
+		slog.Error("client_instance_lock_failed", "err", instanceErr)
+		showFatalError("WCF Client could not establish single-instance ownership: " + instanceErr.Error())
+		return
+	}
+	if instanceRelease != nil {
+		defer instanceRelease()
+	}
+
 	// A power loss, MSI rollback, or interrupted restore can leave the durable
 	// upgrade snapshot behind after the old package removed live enrollment.
 	// Recover it before LoadConfig so startup never silently becomes unenrolled.
@@ -236,6 +282,7 @@ func main() {
 		os.Exit(1)
 	}
 	cfg.ApplyDefaults()
+	persistedRuntimeCfg := cfg.Snapshot()
 
 	// CLI flags override config file values.
 	if *mode != "" {
@@ -317,19 +364,51 @@ func main() {
 		_ = openBrowser("http://" + runtimeCfg.DashboardAddr)
 		return
 	}
+	if persistedRuntimeCfg.ProxyAddr != runtimeCfg.ProxyAddr ||
+		persistedRuntimeCfg.DashboardAddr != runtimeCfg.DashboardAddr {
+		if err := clearSystemProxy(
+			persistedRuntimeCfg.ProxyAddr,
+			persistedRuntimeCfg.DashboardAddr,
+			localCACertPath(),
+		); err != nil {
+			slog.Error("previous_routing_address_cleanup_failed", "err", err)
+			showFatalError("WCF Client could not clear routing owned by its previous local address: " + err.Error())
+			return
+		}
+		slog.Info("previous_routing_address_cleared",
+			"previous_proxy", persistedRuntimeCfg.ProxyAddr,
+			"previous_dashboard", persistedRuntimeCfg.DashboardAddr,
+		)
+	}
 
 	// Persist any CLI-provided config values.
 	if err := cfg.Save(); err != nil {
-		slog.Warn("config_save_failed", "err", err)
+		slog.Error("config_save_failed", "err", err)
+		showFatalError("WCF Client could not persist its routing ownership configuration: " + err.Error())
+		return
 	}
 
-	// Load or generate the TLS inspection CA.
-	var ca *WFCA
-	wfca, err := LoadOrCreateCA(configDir())
-	if err != nil {
-		slog.Warn("tls_inspection_disabled", "err", err)
-	} else {
-		ca = wfca
+	// Load or generate the TLS inspection CA. Invalid app-owned material is
+	// repaired only after any existing WCF routing has been cleared.
+	clearRepairRouting := func(proxyAddr, dashboardAddr, certPath string) error {
+		currentErr := clearSystemProxy(proxyAddr, dashboardAddr, certPath)
+		if persistedRuntimeCfg.ProxyAddr == proxyAddr && persistedRuntimeCfg.DashboardAddr == dashboardAddr {
+			return currentErr
+		}
+		previousErr := clearSystemProxy(
+			persistedRuntimeCfg.ProxyAddr,
+			persistedRuntimeCfg.DashboardAddr,
+			certPath,
+		)
+		return errors.Join(currentErr, previousErr)
+	}
+	caStartup := initializeTLSCA(configDir(), runtimeCfg, clearRepairRouting, removeCATrust)
+	ca, caInitErr := caStartup.CA, caStartup.Err
+	if caStartup.RecoveredFrom != nil && caStartup.Err == nil {
+		slog.Warn("tls_ca_repaired", "previous_error", caStartup.RecoveredFrom)
+	}
+	if caInitErr != nil {
+		slog.Warn("tls_inspection_disabled", "err", caInitErr)
 	}
 
 	// Start proxy and dashboard.
@@ -337,6 +416,7 @@ func main() {
 	defer cancel()
 
 	proxy := NewProxy(cfg, ca)
+	proxy.SetTLSInitializationError(caInitErr)
 	var startupEnforcer *PolicyEnforcer
 
 	// Start policy enforcer for org-mode clients.

@@ -19,6 +19,9 @@ func installCATrust(certPath string) error {
 	if err != nil {
 		return err
 	}
+	if err := ensurePersistedCATrustIdentity(localCATrustIdentityPath(), identity); err != nil {
+		return fmt.Errorf("persist CA trust cleanup identity: %w", err)
+	}
 	// Try system keychain first (needs root/sudo).
 	cmd := exec.Command("security", "add-trusted-cert",
 		"-d", // add to admin trust settings
@@ -70,6 +73,12 @@ func isCATrusted(certPath string) bool {
 		slog.Error("ca_trust_check_failed", "err", err)
 		return false
 	}
+	if trusted {
+		if err := ensurePersistedCATrustIdentity(localCATrustIdentityPath(), identity); err != nil {
+			slog.Error("ca_trust_identity_persist_failed", "err", err)
+			return false
+		}
+	}
 	return trusted
 }
 
@@ -103,43 +112,65 @@ func securityOutputContainsFingerprint(output, fingerprint string) bool {
 // than stopping at the first success — otherwise isCATrusted would still report
 // trusted via the remaining copy.
 func removeCATrust(certPath string) error {
-	identity, err := loadCACertificateIdentity(certPath)
-	if errors.Is(err, os.ErrNotExist) {
+	var certIdentity *caCertificateIdentity
+	identity, certErr := loadCACertificateIdentity(certPath)
+	if certErr == nil {
+		certIdentity = &identity
+	}
+	var persistedIdentity *caCertificateIdentity
+	persisted, persistedErr := loadPersistedCATrustIdentity(localCATrustIdentityPath())
+	if persistedErr == nil {
+		persistedIdentity = &persisted
+	} else if !errors.Is(persistedErr, os.ErrNotExist) {
+		return persistedErr
+	}
+	identities := uniqueCACleanupIdentities(certIdentity, persistedIdentity)
+	if len(identities) == 0 {
+		if certErr != nil && !errors.Is(certErr, os.ErrNotExist) {
+			return certErr
+		}
 		return nil
 	}
-	if err != nil {
-		return err
+	if persistedIdentity == nil && certIdentity != nil {
+		if err := ensurePersistedCATrustIdentity(localCATrustIdentityPath(), *certIdentity); err != nil {
+			return fmt.Errorf("persist CA trust cleanup identity: %w", err)
+		}
 	}
 	keychains := []string{"/Library/Keychains/System.keychain", userLoginKeychain()}
 	var cleanupErrs []error
-	for _, kc := range keychains {
-		// Repeat until no more matches: delete-certificate removes one cert per
-		// call. Cap iterations so a misbehaving tool can't spin forever.
-		for i := 0; i < 100; i++ {
-			out, findErr := exec.Command("security", "find-certificate", "-a", "-Z", kc).Output()
-			if findErr != nil {
-				cleanupErrs = append(cleanupErrs, fmt.Errorf("query keychain %s: %w", kc, findErr))
-				break
-			}
-			if !securityOutputContainsFingerprint(string(out), identity.SHA256) {
-				break
-			}
-			if err := exec.Command("security", "delete-certificate", "-Z", identity.SHA256, kc).Run(); err != nil {
-				cleanupErrs = append(cleanupErrs, fmt.Errorf("delete certificate from %s: %w", kc, err))
-				break
+	for _, identity := range identities {
+		for _, kc := range keychains {
+			// Repeat until no more matches: delete-certificate removes one cert per
+			// call. Cap iterations so a misbehaving tool can't spin forever.
+			for i := 0; i < 100; i++ {
+				out, findErr := exec.Command("security", "find-certificate", "-a", "-Z", kc).Output()
+				if findErr != nil {
+					cleanupErrs = append(cleanupErrs, fmt.Errorf("query keychain %s: %w", kc, findErr))
+					break
+				}
+				if !securityOutputContainsFingerprint(string(out), identity.SHA256) {
+					break
+				}
+				if err := exec.Command("security", "delete-certificate", "-Z", identity.SHA256, kc).Run(); err != nil {
+					cleanupErrs = append(cleanupErrs, fmt.Errorf("delete certificate from %s: %w", kc, err))
+					break
+				}
 			}
 		}
-	}
-	trusted, verifyErr := lookupCAFingerprintTrust(identity.SHA256)
-	if verifyErr != nil {
-		cleanupErrs = append(cleanupErrs, verifyErr)
-	} else if trusted {
-		cleanupErrs = append(cleanupErrs, fmt.Errorf("delete-certificate: WCF CA still present after removal"))
+		trusted, verifyErr := lookupCAFingerprintTrust(identity.SHA256)
+		if verifyErr != nil {
+			cleanupErrs = append(cleanupErrs, verifyErr)
+		} else if trusted {
+			cleanupErrs = append(cleanupErrs, fmt.Errorf("delete-certificate: WCF CA still present after removal"))
+		}
 	}
 	if err := errors.Join(cleanupErrs...); err != nil {
 		return err
 	}
-	slog.Info("ca_trust_removed")
+	if err := removePersistedCATrustIdentity(localCATrustIdentityPath()); err != nil {
+		return err
+	}
+	slog.Info("ca_trust_removed", "certificates", len(identities))
 	return nil
 }
 

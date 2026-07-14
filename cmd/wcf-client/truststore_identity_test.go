@@ -158,13 +158,15 @@ func TestCACleanupIdentityFallsBackToDurableEvidence(t *testing.T) {
 	}
 }
 
-func TestWindowsTrustCommandsUseFingerprintNotCommonName(t *testing.T) {
+func TestWindowsTrustStoreUsesNativeExactCertificateAPIs(t *testing.T) {
 	source, err := os.ReadFile("truststore_windows.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(source)
 	for _, forbidden := range []string{
+		"certutil",
+		"exec.Command",
 		`"-verifystore", "Root", "WebCook Firewall CA"`,
 		`"-delstore", "Root", "WebCook Firewall CA"`,
 	} {
@@ -176,8 +178,13 @@ func TestWindowsTrustCommandsUseFingerprintNotCommonName(t *testing.T) {
 		"ensurePersistedCATrustIdentity(localCATrustIdentityPath(), identity)",
 		"loadPersistedCATrustIdentity(localCATrustIdentityPath())",
 		"uniqueCACleanupIdentities(certIdentity, persistedIdentity)",
-		"deleteCAThumbprint",
-		"windows.CERT_FIND_SHA1_HASH",
+		"deleteCAIdentity",
+		"windows.CertCreateCertificateContext",
+		"windows.CertAddCertificateContextToStore",
+		"windows.CERT_STORE_ADD_USE_EXISTING",
+		"bytes.Equal(storedDER, certificate.Raw)",
+		"certificateContextIdentity(storedContext)",
+		"findCertificateByIdentity(store, identity)",
 		"windows.CertDeleteCertificateFromStore(context)",
 	} {
 		if !strings.Contains(text, required) {
@@ -214,5 +221,18 @@ func TestWindowsProxyOwnershipChecksPrecedeMutation(t *testing.T) {
 		if !strings.Contains(text, required) {
 			t.Errorf("Windows routing ownership guard is missing %q", required)
 		}
+	}
+	for _, required := range []string{
+		"settingChangeBroadcastLimit = 2 * time.Second",
+		"settingChangeWindowLimit    = 200 * time.Millisecond",
+		"windows.EnumWindows(settingChangeEnumCallback",
+		"remaining := time.Until(state.deadline)",
+	} {
+		if !strings.Contains(text, required) {
+			t.Errorf("Windows environment notification is missing bounded broadcast contract %q", required)
+		}
+	}
+	if strings.Contains(text, "HWND_BROADCAST = 0xFFFF") || strings.Contains(text, "uintptr(5000)") {
+		t.Fatal("Windows environment notification still has an N-times-five-second HWND_BROADCAST stall")
 	}
 }
