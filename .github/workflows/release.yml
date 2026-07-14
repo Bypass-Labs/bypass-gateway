@@ -201,10 +201,10 @@ jobs:
           VER="${{ steps.ver.outputs.VER }}"
           choco install wixtoolset --version=3.14.1.20250415 -y --no-progress
           export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
-          candle.exe -dVersion="$VER" \
+          candle.exe -wx -dVersion="$VER" \
             -ext WixUIExtension -ext WixUtilExtension \
             -out wcf-client.wixobj deployments/msi/wcf-client.wxs
-          light.exe -b deployments/msi \
+          light.exe -wx -b deployments/msi \
             -ext WixUIExtension -ext WixUtilExtension \
             -out bin/wcf-client.msi wcf-client.wixobj
 
@@ -292,6 +292,22 @@ jobs:
           $builtExe = (Resolve-Path 'bin/wcf-client.exe').Path
           $mockExe = (Resolve-Path 'bin/enrollment-smoke-gateway.exe').Path
           $installedExe = Join-Path $env:ProgramFiles 'WCF\wcf-client.exe'
+          $programMenuRoot = [Environment]::GetFolderPath(
+            [Environment+SpecialFolder]::CommonPrograms
+          )
+          if ([string]::IsNullOrWhiteSpace($programMenuRoot) -or
+              -not (Test-Path $programMenuRoot -PathType Container)) {
+            throw "Windows did not resolve the per-machine ProgramMenuFolder: $programMenuRoot"
+          }
+          $programMenuRoot = (Resolve-Path $programMenuRoot).Path
+          $userProgramMenuRoot = [Environment]::GetFolderPath(
+            [Environment+SpecialFolder]::Programs
+          )
+          $startMenuFolder = Join-Path $programMenuRoot 'WCF Client'
+          $currentShortcutPath = Join-Path $startMenuFolder 'WebCook Firewall Dashboard.lnk'
+          $userCurrentShortcutPath = Join-Path $userProgramMenuRoot `
+            'WCF Client\WebCook Firewall Dashboard.lnk'
+          $startMenuFolderPreexisted = Test-Path $startMenuFolder -PathType Container
           $installLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-install.log'
           $uninstallLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-uninstall.log'
           # localhost. is a valid loopback hostname for the client but is not
@@ -317,6 +333,70 @@ jobs:
             if ($process.ExitCode -ne 0) {
               if (Test-Path $LogPath) { Get-Content $LogPath -Tail 200 }
               throw "msiexec exited $($process.ExitCode); log: $LogPath"
+            }
+          }
+
+          function Get-WCFUserMarker([string] $Name) {
+            return Get-ItemPropertyValue 'HKCU:\Software\WCF' -Name $Name `
+              -ErrorAction SilentlyContinue
+          }
+
+          function Assert-ShortcutTarget([string] $Path, [string] $Phase) {
+            if (-not (Test-Path $Path -PathType Leaf)) {
+              throw "$Phase did not create the Start Menu shortcut: $Path"
+            }
+            $shell = $null
+            $shortcut = $null
+            try {
+              $shell = New-Object -ComObject WScript.Shell
+              $shortcut = $shell.CreateShortcut($Path)
+              $actualTarget = [IO.Path]::GetFullPath(
+                [Environment]::ExpandEnvironmentVariables([string] $shortcut.TargetPath)
+              )
+              $expectedTarget = [IO.Path]::GetFullPath($installedExe)
+              if (-not [StringComparer]::OrdinalIgnoreCase.Equals($actualTarget, $expectedTarget)) {
+                throw "$Phase shortcut target is $actualTarget, expected $expectedTarget"
+              }
+              $actualWorkingDirectory = [IO.Path]::GetFullPath(
+                [Environment]::ExpandEnvironmentVariables([string] $shortcut.WorkingDirectory)
+              ).TrimEnd([char[]] @('\', '/'))
+              $expectedWorkingDirectory = [IO.Path]::GetDirectoryName($expectedTarget)
+              if (-not [StringComparer]::OrdinalIgnoreCase.Equals(
+                  $actualWorkingDirectory, $expectedWorkingDirectory
+                )) {
+                throw "$Phase shortcut working directory is $actualWorkingDirectory, expected $expectedWorkingDirectory"
+              }
+            } finally {
+              if ($shortcut) {
+                [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shortcut)
+              }
+              if ($shell) {
+                [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
+              }
+            }
+          }
+
+          function Assert-CurrentStartMenuInstalled([string] $Phase) {
+            Assert-ShortcutTarget $currentShortcutPath $Phase
+            if ($userProgramMenuRoot -ine $programMenuRoot -and
+                (Test-Path $userCurrentShortcutPath -PathType Leaf)) {
+              throw "$Phase created a per-user duplicate instead of using ProgramMenuFolder: $userCurrentShortcutPath"
+            }
+            $marker = Get-WCFUserMarker 'start_menu_installed'
+            if ($null -eq $marker -or [int] $marker -ne 1) {
+              throw "$Phase did not set HKCU:\Software\WCF start_menu_installed=1"
+            }
+          }
+
+          function Assert-CurrentStartMenuRemoved([string] $Phase) {
+            if (Test-Path $currentShortcutPath) {
+              throw "$Phase left the Start Menu shortcut behind: $currentShortcutPath"
+            }
+            if ($null -ne (Get-WCFUserMarker 'start_menu_installed')) {
+              throw "$Phase left HKCU:\Software\WCF start_menu_installed behind"
+            }
+            if (-not $startMenuFolderPreexisted -and (Test-Path $startMenuFolder)) {
+              throw "$Phase left its newly created Start Menu folder behind: $startMenuFolder"
             }
           }
 
@@ -397,6 +477,7 @@ jobs:
             if (-not (Test-Path $installedExe -PathType Leaf)) {
               throw "MSI did not install the expected executable: $installedExe"
             }
+            Assert-CurrentStartMenuInstalled 'Fresh MSI install'
             if (Get-Process -Name 'wcf-client' -ErrorAction SilentlyContinue) {
               throw 'WCF_SKIP_LAUNCH=1 did not suppress the post-install client launch'
             }
@@ -841,6 +922,7 @@ jobs:
                 -not (Test-Path "Cert:\CurrentUser\Root\$caThumbprint")) {
               throw 'Rejected rollback-disabled uninstall changed the running protected installation'
             }
+            Assert-CurrentStartMenuInstalled 'Rejected rollback-disabled uninstall'
             if (Test-Path (Join-Path $activeProfileRoot 'WCF-uninstall-backup')) {
               throw 'Rejected rollback-disabled uninstall created transaction state before its launch guard'
             }
@@ -862,6 +944,7 @@ jobs:
             if (Test-Path $installedExe) {
               throw "Active-routing uninstall left the executable behind: $installedExe"
             }
+            Assert-CurrentStartMenuRemoved 'Active-routing true uninstall'
             if (-not (Test-Path $newResult.Config -PathType Leaf)) {
               throw 'Temporary enrollment profile was unexpectedly removed during active-routing uninstall'
             }
@@ -955,6 +1038,24 @@ jobs:
           $builtExe = (Resolve-Path 'bin/wcf-client.exe').Path
           $mockExe = (Resolve-Path 'bin/enrollment-smoke-gateway.exe').Path
           $installedExe = Join-Path $env:ProgramFiles 'WCF\wcf-client.exe'
+          $programMenuRoot = [Environment]::GetFolderPath(
+            [Environment+SpecialFolder]::CommonPrograms
+          )
+          if ([string]::IsNullOrWhiteSpace($programMenuRoot) -or
+              -not (Test-Path $programMenuRoot -PathType Container)) {
+            throw "Windows did not resolve the per-machine ProgramMenuFolder: $programMenuRoot"
+          }
+          $programMenuRoot = (Resolve-Path $programMenuRoot).Path
+          $userProgramMenuRoot = [Environment]::GetFolderPath(
+            [Environment+SpecialFolder]::Programs
+          )
+          $startMenuFolder = Join-Path $programMenuRoot 'WCF Client'
+          $legacyShortcutPath = Join-Path $startMenuFolder 'WCF Dashboard.lnk'
+          $currentShortcutPath = Join-Path $startMenuFolder 'WebCook Firewall Dashboard.lnk'
+          $userLegacyShortcutPath = Join-Path $userProgramMenuRoot 'WCF Client\WCF Dashboard.lnk'
+          $userCurrentShortcutPath = Join-Path $userProgramMenuRoot `
+            'WCF Client\WebCook Firewall Dashboard.lnk'
+          $startMenuFolderPreexisted = Test-Path $startMenuFolder -PathType Container
           # Use the actual roaming profile so the native test observes the same
           # profile resolution as impersonated Windows Installer custom actions.
           $profileRoot = $env:APPDATA
@@ -986,6 +1087,99 @@ jobs:
             if ($process.ExitCode -ne 0) {
               if (Test-Path $LogPath) { Get-Content $LogPath -Tail 200 }
               throw "msiexec exited $($process.ExitCode); log: $LogPath"
+            }
+          }
+
+          function Get-WCFUserMarker([string] $Name) {
+            return Get-ItemPropertyValue 'HKCU:\Software\WCF' -Name $Name `
+              -ErrorAction SilentlyContinue
+          }
+
+          function Assert-ShortcutTarget([string] $Path, [string] $Phase) {
+            if (-not (Test-Path $Path -PathType Leaf)) {
+              throw "$Phase did not create the Start Menu shortcut: $Path"
+            }
+            $shell = $null
+            $shortcut = $null
+            try {
+              $shell = New-Object -ComObject WScript.Shell
+              $shortcut = $shell.CreateShortcut($Path)
+              $actualTarget = [IO.Path]::GetFullPath(
+                [Environment]::ExpandEnvironmentVariables([string] $shortcut.TargetPath)
+              )
+              $expectedTarget = [IO.Path]::GetFullPath($installedExe)
+              if (-not [StringComparer]::OrdinalIgnoreCase.Equals($actualTarget, $expectedTarget)) {
+                throw "$Phase shortcut target is $actualTarget, expected $expectedTarget"
+              }
+              $actualWorkingDirectory = [IO.Path]::GetFullPath(
+                [Environment]::ExpandEnvironmentVariables([string] $shortcut.WorkingDirectory)
+              ).TrimEnd([char[]] @('\', '/'))
+              $expectedWorkingDirectory = [IO.Path]::GetDirectoryName($expectedTarget)
+              if (-not [StringComparer]::OrdinalIgnoreCase.Equals(
+                  $actualWorkingDirectory, $expectedWorkingDirectory
+                )) {
+                throw "$Phase shortcut working directory is $actualWorkingDirectory, expected $expectedWorkingDirectory"
+              }
+            } finally {
+              if ($shortcut) {
+                [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shortcut)
+              }
+              if ($shell) {
+                [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
+              }
+            }
+          }
+
+          function Assert-ShortcutAbsent([string] $Path, [string] $Phase) {
+            if (Test-Path $Path) {
+              throw "$Phase left an obsolete Start Menu shortcut behind: $Path"
+            }
+          }
+
+          function Assert-NoPerUserShortcutDuplicates([string] $Phase) {
+            foreach ($path in @($userLegacyShortcutPath, $userCurrentShortcutPath)) {
+              if ($userProgramMenuRoot -ine $programMenuRoot -and (Test-Path $path)) {
+                throw "$Phase created a per-user duplicate instead of using ProgramMenuFolder: $path"
+              }
+            }
+          }
+
+          function Assert-LegacyStartMenuInstalled([string] $Phase) {
+            Assert-ShortcutTarget $legacyShortcutPath $Phase
+            Assert-ShortcutAbsent $currentShortcutPath $Phase
+            Assert-NoPerUserShortcutDuplicates $Phase
+            $legacyMarker = Get-WCFUserMarker 'installed'
+            if ($null -eq $legacyMarker -or [int] $legacyMarker -ne 1) {
+              throw "$Phase did not set its HKCU:\Software\WCF installed=1 marker"
+            }
+            if ($null -ne (Get-WCFUserMarker 'start_menu_installed')) {
+              throw "$Phase unexpectedly set the post-v1.0.9 Start Menu marker"
+            }
+          }
+
+          function Assert-CurrentStartMenuInstalled([string] $Phase) {
+            Assert-ShortcutTarget $currentShortcutPath $Phase
+            Assert-ShortcutAbsent $legacyShortcutPath $Phase
+            Assert-NoPerUserShortcutDuplicates $Phase
+            $marker = Get-WCFUserMarker 'start_menu_installed'
+            if ($null -eq $marker -or [int] $marker -ne 1) {
+              throw "$Phase did not preserve HKCU:\Software\WCF start_menu_installed=1"
+            }
+            if ($null -ne (Get-WCFUserMarker 'installed')) {
+              throw "$Phase left the v1.0.9 HKCU:\Software\WCF installed marker behind"
+            }
+          }
+
+          function Assert-CurrentStartMenuRemoved([string] $Phase) {
+            Assert-ShortcutAbsent $currentShortcutPath $Phase
+            Assert-ShortcutAbsent $legacyShortcutPath $Phase
+            foreach ($markerName in @('start_menu_installed', 'installed')) {
+              if ($null -ne (Get-WCFUserMarker $markerName)) {
+                throw "$Phase left HKCU:\Software\WCF $markerName behind"
+              }
+            }
+            if (-not $startMenuFolderPreexisted -and (Test-Path $startMenuFolder)) {
+              throw "$Phase left its newly created Start Menu folder behind: $startMenuFolder"
             }
           }
 
@@ -1060,6 +1254,7 @@ jobs:
             if (-not (Test-Path $installedExe -PathType Leaf)) {
               throw 'The v1.0.9 MSI did not install wcf-client.exe'
             }
+            Assert-LegacyStartMenuInstalled 'v1.0.9 fixture install'
 
             Invoke-BoundedClient @(
               '--enroll-only', '--tenant-url', $gatewayURL, '--app-id', 'smoke-new-app'
@@ -1147,6 +1342,7 @@ jobs:
               '/l*v', "`"$upgradeLog`""
             ) $upgradeLog
             $currentInstalled = $true
+            Assert-CurrentStartMenuInstalled 'v1.0.9 major upgrade'
 
             $currentUserSID = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
             $machineState = Get-ItemProperty 'HKLM:\Software\WCF' -ErrorAction Stop
@@ -1256,6 +1452,7 @@ jobs:
             if (Test-Path $installedExe) {
               throw 'Direct uninstall left the upgraded executable behind'
             }
+            Assert-CurrentStartMenuRemoved 'Upgraded-client true uninstall'
             if (Test-Path $configPath) {
               throw 'Direct uninstall did not remove the persisted enrollment credentials'
             }

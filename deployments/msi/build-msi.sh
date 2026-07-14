@@ -72,10 +72,10 @@ fi
 
 # Build the MSI.
 echo "Building wcf-client.msi (MSI version: $MSI_VERSION)..."
-candle.exe -dVersion="$MSI_VERSION" \
+candle.exe -wx -dVersion="$MSI_VERSION" \
   -ext WixUIExtension -ext WixUtilExtension \
   -out "$BIN_DIR/wcf-client.wixobj" "$SCRIPT_DIR/wcf-client.wxs"
-light.exe -b "$SCRIPT_DIR" \
+light.exe -wx -b "$SCRIPT_DIR" \
   -ext WixUIExtension -ext WixUtilExtension \
   -out "$BIN_DIR/wcf-client.msi" "$BIN_DIR/wcf-client.wixobj"
 

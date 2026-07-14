@@ -422,8 +422,8 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	if err := xml.Unmarshal(msiSource, &document); err != nil {
 		t.Fatalf("MSI WiX source is invalid XML: %v", err)
 	}
-	if document.Product.MajorUpgrade.Schedule != "afterInstallExecute" {
-		t.Fatalf("MajorUpgrade schedule=%q, want afterInstallExecute so the new executable can bridge legacy cleanup", document.Product.MajorUpgrade.Schedule)
+	if document.Product.MajorUpgrade.Schedule != "afterInstallExecuteAgain" {
+		t.Fatalf("MajorUpgrade schedule=%q, want afterInstallExecuteAgain so old-product removal immediately follows an execute action", document.Product.MajorUpgrade.Schedule)
 	}
 	properties := make(map[string]struct {
 		Value  string
@@ -584,7 +584,7 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	if !ok {
 		t.Fatal("MSI execute sequence is missing PrepareClientUpgrade")
 	}
-	if prepare.Before != "RemoveExistingProducts" || prepare.Condition != "WIX_UPGRADE_DETECTED" {
+	if prepare.Before != "InstallExecuteAgain" || prepare.Condition != "WIX_UPGRADE_DETECTED" {
 		t.Fatalf("unexpected PrepareClientUpgrade sequence: %+v", prepare)
 	}
 	restore, ok := sequenceActions["RestoreClientUpgrade"]
@@ -612,6 +612,7 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	if err := yaml.Unmarshal(workflow, &workflowDocument); err != nil {
 		t.Fatalf("release workflow is invalid YAML: %v", err)
 	}
+	workflowText := string(workflow)
 	for _, required := range []string{
 		"Native Windows MSI enrollment smoke",
 		"WCF_SKIP_LAUNCH=1",
@@ -629,9 +630,24 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"DISABLEROLLBACK=1",
 		"CurrentMSIInstalled",
 		"WCF-uninstall-backup",
+		"[Environment+SpecialFolder]::CommonPrograms",
+		"WebCook Firewall Dashboard.lnk",
+		"WCF Dashboard.lnk",
+		"WScript.Shell",
+		"shortcut.WorkingDirectory",
+		"HKCU:\\Software\\WCF start_menu_installed=1",
+		"Assert-CurrentStartMenuInstalled 'Fresh MSI install'",
+		"Assert-CurrentStartMenuInstalled 'Rejected rollback-disabled uninstall'",
+		"Assert-CurrentStartMenuRemoved 'Active-routing true uninstall'",
+		"Assert-LegacyStartMenuInstalled 'v1.0.9 fixture install'",
+		"Assert-CurrentStartMenuInstalled 'v1.0.9 major upgrade'",
+		"Assert-CurrentStartMenuRemoved 'Upgraded-client true uninstall'",
 	} {
-		if !strings.Contains(string(workflow), required) {
+		if !strings.Contains(workflowText, required) {
 			t.Fatalf("release workflow is missing %q", required)
 		}
+	}
+	if count := strings.Count(workflowText, "[Environment+SpecialFolder]::CommonPrograms"); count < 2 {
+		t.Fatalf("release workflow resolves the per-machine ProgramMenuFolder %d times, want both fresh-install and upgrade smoke coverage", count)
 	}
 }

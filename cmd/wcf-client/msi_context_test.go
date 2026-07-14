@@ -7,6 +7,24 @@ import (
 	"testing"
 )
 
+type wixDirectoryContract struct {
+	ID          string                 `xml:"Id,attr"`
+	Directories []wixDirectoryContract `xml:"Directory"`
+	Components  []wixComponentContract `xml:"Component"`
+}
+
+type wixComponentContract struct {
+	ID             string     `xml:"Id,attr"`
+	GUID           string     `xml:"Guid,attr"`
+	Shortcuts      []struct{} `xml:"Shortcut"`
+	RegistryValues []struct {
+		Root    string `xml:"Root,attr"`
+		Key     string `xml:"Key,attr"`
+		Name    string `xml:"Name,attr"`
+		KeyPath string `xml:"KeyPath,attr"`
+	} `xml:"RegistryValue"`
+}
+
 func TestMSIUserContextRulesRejectNonInteractiveAndServiceContexts(t *testing.T) {
 	valid := msiUserContextFacts{interactiveGroup: true, sessionID: 1}
 	if err := validateMSIUserContextFacts(valid); err != nil {
@@ -65,9 +83,6 @@ func TestMSIUserContextGuardPrecedesPerUserMaintenance(t *testing.T) {
 			t.Errorf("MSI launch condition does not reject service identity %s", serviceSID)
 		}
 	}
-	if strings.Contains(source, `RegistryValue Root="HKCU"`) {
-		t.Fatal("per-machine MSI still declares an HKCU component")
-	}
 	if strings.Contains(source, "WcfOwnerSid") {
 		t.Fatal("MSI still references the invalid mixed-case AppSearch property WcfOwnerSid")
 	}
@@ -114,6 +129,93 @@ func TestMSIUserContextGuardPrecedesPerUserMaintenance(t *testing.T) {
 		if !strings.Contains(string(windowsSource), required) {
 			t.Errorf("Windows MSI context validation is missing %s", required)
 		}
+	}
+}
+
+func TestMSIPerMachinePackageIsolatesPerUserShortcut(t *testing.T) {
+	msi, err := os.ReadFile("../../deployments/msi/wcf-client.wxs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Product struct {
+			Package struct {
+				InstallScope string `xml:"InstallScope,attr"`
+			} `xml:"Package"`
+			Directory wixDirectoryContract `xml:"Directory"`
+		} `xml:"Product"`
+	}
+	if err := xml.Unmarshal(msi, &document); err != nil {
+		t.Fatalf("parse MSI source: %v", err)
+	}
+	if document.Product.Package.InstallScope != "perMachine" {
+		t.Fatalf("MSI InstallScope=%q, want perMachine", document.Product.Package.InstallScope)
+	}
+
+	var found int
+	var shortcutPath []string
+	var shortcutComponent wixComponentContract
+	var unexpectedHKCUComponents []string
+	var walk func(wixDirectoryContract, []string)
+	walk = func(directory wixDirectoryContract, parents []string) {
+		path := append(append([]string(nil), parents...), directory.ID)
+		for _, component := range directory.Components {
+			if component.ID == "StartMenuShortcuts" {
+				found++
+				shortcutPath = path
+				shortcutComponent = component
+				continue
+			}
+			for _, registryValue := range component.RegistryValues {
+				if registryValue.Root == "HKCU" {
+					unexpectedHKCUComponents = append(unexpectedHKCUComponents, component.ID)
+				}
+			}
+		}
+		for _, child := range directory.Directories {
+			walk(child, path)
+		}
+	}
+	walk(document.Product.Directory, nil)
+	if found != 1 {
+		t.Fatalf("StartMenuShortcuts component count=%d, want 1", found)
+	}
+	if len(unexpectedHKCUComponents) != 0 {
+		t.Fatalf("per-machine MSI has unexpected HKCU components: %v", unexpectedHKCUComponents)
+	}
+
+	pathContains := func(id string) bool {
+		for _, directoryID := range shortcutPath {
+			if directoryID == id {
+				return true
+			}
+		}
+		return false
+	}
+	if !pathContains("ProgramMenuFolder") {
+		t.Fatalf("per-user StartMenuShortcuts path=%v, want ProgramMenuFolder", shortcutPath)
+	}
+	if len(shortcutComponent.Shortcuts) == 0 {
+		t.Fatal("StartMenuShortcuts component contains no shortcut")
+	}
+	const shortcutComponentGUID = "5E95740D-4E1D-4ED0-B1B9-AB10D14718F1"
+	if !strings.EqualFold(shortcutComponent.GUID, shortcutComponentGUID) {
+		t.Fatalf("StartMenuShortcuts GUID=%q, want stable post-v1.0.9 identity %s", shortcutComponent.GUID, shortcutComponentGUID)
+	}
+	var keyPaths int
+	for _, registryValue := range shortcutComponent.RegistryValues {
+		if registryValue.Root != "HKCU" {
+			t.Fatalf("StartMenuShortcuts registry root=%q, want isolated per-user HKCU state", registryValue.Root)
+		}
+		if registryValue.KeyPath == "yes" {
+			keyPaths++
+			if registryValue.Key != `Software\WCF` || registryValue.Name != "start_menu_installed" {
+				t.Fatalf("StartMenuShortcuts key path=%s\\%s, want a marker distinct from v1.0.9", registryValue.Key, registryValue.Name)
+			}
+		}
+	}
+	if keyPaths != 1 {
+		t.Fatalf("StartMenuShortcuts HKCU registry key path count=%d, want 1", keyPaths)
 	}
 }
 

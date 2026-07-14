@@ -86,3 +86,35 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		t.Fatal("release workflow must verify immutable R2 and GitHub publication before advancing latest")
 	}
 }
+
+func TestWindowsWiXBuildsTreatWarningsAsErrors(t *testing.T) {
+	for _, build := range []struct {
+		name string
+		path string
+	}{
+		{name: "release workflow", path: "../../.github/workflows/release.yml"},
+		{name: "local MSI build", path: "../../deployments/msi/build-msi.sh"},
+	} {
+		t.Run(build.name, func(t *testing.T) {
+			data, err := os.ReadFile(build.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, executable := range []string{"candle.exe", "light.exe"} {
+				var invocations, strictInvocations int
+				for _, line := range strings.Split(string(data), "\n") {
+					line = strings.TrimSpace(line)
+					if strings.HasPrefix(line, executable+" ") {
+						invocations++
+						if strings.HasPrefix(line, executable+" -wx ") {
+							strictInvocations++
+						}
+					}
+				}
+				if invocations != 1 || strictInvocations != invocations {
+					t.Fatalf("%s invocations=%d strict invocations=%d, want exactly 1 invocation with -wx", executable, invocations, strictInvocations)
+				}
+			}
+		})
+	}
+}
