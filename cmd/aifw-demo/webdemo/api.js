@@ -417,6 +417,33 @@ export const deleteAdminTool = toolID => apiJSONWithDeadline(
 
 // ── Admin ────────────────────────────────────────────────────────────────────
 
+export async function getAdminEnrollmentCredentials() {
+  const data = await apiJSONWithDeadline(
+    '/api/admin/enrollment-credentials?tenant_id=' + encodeURIComponent(TENANT),
+    { method: 'GET', headers: { Accept: 'application/json' } },
+    'Enrollment credentials request timed out. Please try again.',
+  );
+  const tenantID = normalizeTenantID(data?.tenant_id);
+  const appID = String(data?.app_id || '').trim();
+  const rawAuthMethod = String(data?.auth_method || '').trim();
+  const authMethod = ['none', 'entra', 'okta', 'google', 'generic'].includes(rawAuthMethod)
+    ? rawAuthMethod
+    : 'unknown';
+  const rawTenantURL = String(data?.tenant_url || '').trim();
+  if (tenantID !== TENANT || !/^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/.test(appID)) {
+    throw new Error('The enrollment credential response did not match this workspace.');
+  }
+  let tenantURL;
+  try {
+    const parsed = new URL(rawTenantURL);
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error('invalid URL');
+    tenantURL = parsed.origin;
+  } catch (_) {
+    throw new Error('The enrollment credential response contained an invalid Tenant URL.');
+  }
+  return Object.freeze({ tenant_id: tenantID, tenant_url: tenantURL, app_id: appID, auth_method: authMethod });
+}
+
 export async function getAdminRoles() {
   const res = await apiFetch('/api/admin/roles?tenant_id=' + encodeURIComponent(TENANT));
   return res.json();

@@ -148,6 +148,15 @@ async function mockAPIs(page: Page, onRequest?: (request: Request) => void) {
       workspace_type:'organization_member', tenant_id:'acme', role:'viewer', token:'signed-member-session',
       joined:true, replayed:false, next_url:'/app?joined=1',
     });
+    if (path === '/api/admin/enrollment-credentials') {
+      const tenantID = url.searchParams.get('tenant_id') || 'acme';
+      return json({
+        tenant_id:tenantID,
+        tenant_url:'https://gateway.webcook.app',
+        app_id:`wcf_${tenantID}_serverCredential123`,
+        auth_method:'none',
+      });
+    }
     if (path === '/api/admin/policy' && request.method() === 'GET') return json(currentPolicy());
     if (path === '/api/admin/policy/history') return json({ events:[{
       revision:policyRevision, version:`policy-v${policyRevision}`, action:'policy.bootstrap', summary:'Current policy baseline.',
@@ -2455,13 +2464,102 @@ test.describe('presentation-safe controls', () => {
     await expect(roleSelect).toHaveValue('analyst');
   });
 
+  test('fresh administrator login recovers enrollment credentials without browser persistence', async ({ page }) => {
+    const requests: Array<{ tenant:string|null; authorization:string }> = [];
+    await page.addInitScript(() => {
+      for (const key of ['wcf-app-id:acme', 'wcf-ob-app-id:acme', 'wcf-ob-tenant-url:acme', 'wcf-ob-owner:acme']) {
+        localStorage.removeItem(key);
+      }
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable:true,
+        value:{ writeText:async (value:string) => sessionStorage.setItem('copied-enrollment-value', value) },
+      });
+    });
+    await page.route('**/api/admin/enrollment-credentials*', route => {
+      const url = new URL(route.request().url());
+      requests.push({
+        tenant:url.searchParams.get('tenant_id'),
+        authorization:route.request().headers().authorization || '',
+      });
+      return route.fulfill({
+        status:200,
+        contentType:'application/json',
+        headers:{'Cache-Control':'no-store'},
+        body:JSON.stringify({
+          tenant_id:'acme', tenant_url:'https://gateway.webcook.app', app_id:'wcf_recoveredEnrollmentSecret999', auth_method:'none',
+        }),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=devices');
+    const card = page.locator('[data-enrollment-credentials]');
+    await expect(card).toHaveAttribute('data-enrollment-state', 'ready');
+    await expect(card.locator('[data-tenant-url-value]')).toHaveText('https://gateway.webcook.app');
+    await expect(card.locator('[data-app-id-value]')).not.toContainText('wcf_recoveredEnrollmentSecret999');
+    await card.getByRole('button', { name:'Show' }).click();
+    await expect(card.locator('[data-app-id-value]')).toHaveText('wcf_recoveredEnrollmentSecret999');
+    await card.locator('[data-enrollment-copy="app_id"]').click();
+    await expect(card.locator('[data-enrollment-copy-status]')).toHaveText('Copied');
+    expect(await page.evaluate(() => sessionStorage.getItem('copied-enrollment-value'))).toBe('wcf_recoveredEnrollmentSecret999');
+    expect(requests).toEqual([{ tenant:'acme', authorization:'Bearer presentation-test-token' }]);
+    expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('wcf-app-id:')))).toEqual([]);
+  });
+
+  test('enrollment credential copy failure stays recoverable', async ({ page }) => {
+    const pageErrors:string[] = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable:true,
+        value:{ writeText:async () => { throw new Error('clipboard blocked'); } },
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=devices');
+    const card = page.locator('[data-enrollment-credentials]');
+    await expect(card).toHaveAttribute('data-enrollment-state', 'ready');
+    await card.locator('[data-enrollment-copy="app_id"]').click();
+    await expect(card.locator('[data-enrollment-copy-status]')).toContainText('Select the value and copy it manually');
+    await expect(card.locator('[data-app-id-value]')).toHaveText('wcf_acme_serverCredential123');
+    await expect(card.getByRole('button', { name:'Hide' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(card.locator('[data-enrollment-copy="app_id"]')).toBeEnabled();
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('enrollment credential failure is local to the card and retryable', async ({ page }) => {
+    let attempts = 0;
+    await page.route('**/api/admin/enrollment-credentials*', route => {
+      attempts++;
+      if (attempts === 1) return route.fulfill({
+        status:503, contentType:'application/json', body:JSON.stringify({error:'organization lookup unavailable'}),
+      });
+      return route.fulfill({
+        status:200, contentType:'application/json',
+        body:JSON.stringify({
+          tenant_id:'acme', tenant_url:'https://gateway.webcook.app', app_id:'wcf_retryRecoveredSecret123', auth_method:'none',
+        }),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=devices');
+    await expect(page.getByText('No devices enrolled yet')).toBeVisible();
+    const card = page.locator('[data-enrollment-credentials]');
+    await expect(card).toHaveAttribute('data-enrollment-state', 'error');
+    await expect(card.getByRole('alert')).toContainText('could not be loaded');
+    await card.getByRole('button', { name:'Retry' }).click();
+    await expect(card).toHaveAttribute('data-enrollment-state', 'ready');
+    await card.getByRole('button', { name:'Show' }).click();
+    await expect(card.locator('[data-app-id-value]')).toHaveText('wcf_retryRecoveredSecret123');
+    expect(attempts).toBe(2);
+  });
+
   test('unsupported password reset is hidden and tenant slugs are not presented as App IDs', async ({ page }) => {
     await page.route('**/api/admin/fleet*', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
     await page.route('**/api/admin/devices*', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"devices":[]}' }));
     await page.route('**/api/admin/roles*', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
 
     await page.goto('/app?tenant=acme&view=devices');
-    await expect(page.locator('[data-app-id-value]')).toHaveText('Unavailable');
+    await expect(page.locator('[data-enrollment-credentials]')).toHaveAttribute('data-enrollment-state', 'ready');
     await expect(page.locator('[data-app-id-value]')).not.toContainText('acme');
 
     await page.evaluate(() => localStorage.setItem('wcf-auth-source', 'builtin'));
@@ -2988,11 +3086,7 @@ test.describe('presentation-safe controls', () => {
   });
 
   test('integration status failure is explicit without hiding independent connectors', async ({ page }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem('wcf-app-id:acme', 'app-test-001');
-      localStorage.setItem('wcf-ob-owner:acme', 'admin@example.com');
-    });
-    await page.route('**/api/org/auth-method*', route => route.fulfill({
+    await page.route('**/api/admin/enrollment-credentials*', route => route.fulfill({
       status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'identity status unavailable' }),
     }));
 
@@ -3175,20 +3269,23 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/app?tenant=acme&view=devices&new=1');
-    await expect(page.locator('[data-app-id-value]')).toHaveText('Unavailable');
+    await expect(page.locator('[data-enrollment-credentials]')).toHaveAttribute('data-enrollment-state', 'ready');
+    await expect(page.locator('[data-app-id-value]')).not.toContainText('legacy-acme-secret');
     await expect(page.locator('#newTenantBanner')).toBeHidden();
     expect(await page.evaluate(() => localStorage.getItem('wcf-ob-owner:acme'))).toBeNull();
     expect(authorizationHeaders).toContain('Bearer presentation-test-token');
 
     confirmedTenant = 'acme';
     await page.reload();
-    await expect(page.locator('[data-app-id-value]')).toHaveText('legacy-acme-secret');
+    await expect(page.locator('[data-enrollment-credentials]')).toHaveAttribute('data-enrollment-state', 'ready');
+    await page.locator('[data-enrollment-credentials]').getByRole('button', { name:'Show' }).click();
+    await expect(page.locator('[data-app-id-value]')).toHaveText('wcf_acme_serverCredential123');
     await expect(page.locator('#newTenantBanner')).toContainText('legacy-acme-secret');
     expect(await page.evaluate(() => localStorage.getItem('wcf-ob-owner:acme'))).toBe('admin@example.com');
   });
 
   test('dashboard reads only tenant-scoped handoff values', async ({ page }) => {
-    let authMethodAppID = '';
+    let authMethodRequests = 0;
     await page.addInitScript(() => {
       localStorage.setItem('wcf-app-id', 'legacy-global-app');
       localStorage.setItem('wcf-onboarding', JSON.stringify([{ id: 'legacy-task', done: false }]));
@@ -3206,7 +3303,7 @@ test.describe('presentation-safe controls', () => {
       localStorage.setItem('wcf-ob-owner:other', 'former-owner@example.com');
     });
     await page.route('**/api/org/auth-method*', route => {
-      authMethodAppID = new URL(route.request().url()).searchParams.get('app_id') || '';
+      authMethodRequests++;
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ method: 'none' }) });
     });
 
@@ -3222,12 +3319,17 @@ test.describe('presentation-safe controls', () => {
 
     await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('integrations'));
     await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible();
-    await expect.poll(() => authMethodAppID).toBe('acme-app-id');
+    expect(authMethodRequests).toBe(0);
     await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('devices'));
-    await expect(page.locator('[data-app-id-value]')).toHaveText('acme-app-id');
+    await expect(page.locator('[data-enrollment-credentials]')).toHaveAttribute('data-enrollment-state', 'ready');
+    await page.locator('[data-enrollment-credentials]').getByRole('button', { name:'Show' }).click();
+    await expect(page.locator('[data-app-id-value]')).toHaveText('wcf_acme_serverCredential123');
+    await expect(page.locator('[data-app-id-value]')).not.toHaveText('acme-app-id');
 
     await page.goto('/app?tenant=other&view=devices&new=1');
-    await expect(page.locator('[data-app-id-value]')).toHaveText('Unavailable');
+    await expect(page.locator('[data-enrollment-credentials]')).toHaveAttribute('data-enrollment-state', 'ready');
+    await page.locator('[data-enrollment-credentials]').getByRole('button', { name:'Show' }).click();
+    await expect(page.locator('[data-app-id-value]')).toHaveText('wcf_other_serverCredential123');
     await expect(page.locator('#newTenantAppId')).toBeEmpty();
     await expect(page.locator('#newTenantBanner')).toBeHidden();
     await expect(page.locator('body')).not.toContainText('former-owner-secret');

@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/aifw/aifw/internal/controlplane"
 	"github.com/aifw/aifw/internal/tenant"
 	buildversion "github.com/aifw/aifw/internal/version"
 	"github.com/google/uuid"
@@ -23,6 +24,60 @@ import (
 var validGUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 var validDeviceID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`)
 var validAppID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$`)
+
+// handleAdminEnrollmentCredentials lets the authenticated organization
+// administrator recover the bootstrap credential needed by endpoint clients.
+// The control-plane middleware enforces the same tenant, role, email, and
+// identity-provider binding used by the rest of the administrator dashboard.
+func (s *demoServer) handleAdminEnrollmentCredentials(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	if s == nil || s.rt == nil || s.rt.orgRegistry == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization service unavailable"})
+		return
+	}
+	principal, ok := controlplane.PrincipalFromContext(r.Context())
+	if !ok || !principal.HasAnyRole("admin") {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "admin role required"})
+		return
+	}
+	tenantID, err := normalizeOnboardingTarget(r.URL.Query().Get("tenant_id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid tenant_id is required"})
+		return
+	}
+	if !principal.AllowsTenant(tenantID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "tenant forbidden"})
+		return
+	}
+	rec, lookupErr := s.rt.orgRegistry.LookupByTenant(r.Context(), tenantID)
+	if errors.Is(lookupErr, ErrOrgNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "organization not found"})
+		return
+	}
+	if lookupErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "organization lookup unavailable"})
+		return
+	}
+	if rec == nil || normalizeIdentityEmail(rec.AdminEmail) != normalizeIdentityEmail(principal.Subject) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "organization administrator mismatch"})
+		return
+	}
+	if !validAppID.MatchString(rec.AppID) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "enrollment credential unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"tenant_id":   rec.TenantID,
+		"tenant_url":  tenantURL(r),
+		"app_id":      rec.AppID,
+		"auth_method": rec.SSOProvider,
+	})
+}
 
 // handleOrgLookup checks if an email has an existing org.
 // GET /api/org/lookup?email=user@example.com
