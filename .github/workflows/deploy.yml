@@ -150,6 +150,8 @@ jobs:
           fi
           # Credential helper reads the token from the env (kept out of argv and
           # out of the persistent .git/config).
+          # Variables expand in the helper subprocess spawned later by Git.
+          # shellcheck disable=SC2016
           GIT_TERMINAL_PROMPT=0 git \
             -c credential.helper= \
             -c 'credential.helper=!f() { [ "$1" = get ] || exit 0; printf "%s\n" "username=x-access-token" "password=$GH_TOKEN"; }; f' \
