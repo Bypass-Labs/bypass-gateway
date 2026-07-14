@@ -225,6 +225,7 @@ function showWorkspaceStatus(payload) {
 async function loadStatus() {
   try {
     const captureError = await (globalThis.__wcfInvitationResumeCapture || Promise.resolve(''));
+    if (!token()) return;
     const payload = await joinAPI('/api/onboarding/status', { token: token() });
     if (payload.token && payload.tenant_id) persistWorkspaceSession(payload);
     if (payload.workspace_type === 'organization_admin' || payload.workspace_type === 'organization_member') {
