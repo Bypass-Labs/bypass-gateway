@@ -626,3 +626,99 @@ func TestAutomaticProxyEnableFailsClearlyWhenUnsupported(t *testing.T) {
 		t.Fatalf("unsupported automatic proxy response is not actionable: %s", rec.Body.String())
 	}
 }
+
+func TestAutomaticProxyEnableRequiresVerifiedOrganizationPolicy(t *testing.T) {
+	cfg := &Config{
+		Mode: "org", TenantURL: "https://gateway.example.test", AppID: "wcf_test",
+		ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401",
+	}
+	proxy := NewProxy(cfg, nil)
+	enforcer := NewPolicyEnforcer(cfg)
+	enforcer.recordSyncFailure(errors.New("policy bundle endpoint returned HTTP 503"))
+	proxy.SetEnforcer(enforcer)
+	t.Cleanup(proxy.ClearEnforcer)
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	req := httptest.NewRequest(http.MethodPost, "/api/proxy-env", strings.NewReader(`{"enable":true}`))
+	rec := httptest.NewRecorder()
+
+	dashboard.handleProxyEnv(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want %d body=%s", rec.Code, http.StatusConflict, rec.Body.String())
+	}
+	var response struct {
+		Error           string `json:"error"`
+		Code            string `json:"code"`
+		PolicySyncError string `json:"policy_sync_error"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != "policy_sync_required" || response.Error == "" ||
+		response.PolicySyncError != "policy bundle endpoint returned HTTP 503" {
+		t.Fatalf("unexpected policy readiness response: %+v", response)
+	}
+}
+
+func TestRoutingPolicySyncGatePreservesDisableAndLastKnownGoodRecovery(t *testing.T) {
+	cfg := &Config{Mode: "org", TenantURL: "https://gateway.example.test", AppID: "wcf_test"}
+	proxy := NewProxy(cfg, nil)
+	enforcer := NewPolicyEnforcer(cfg)
+	proxy.SetEnforcer(enforcer)
+	t.Cleanup(proxy.ClearEnforcer)
+	snap := cfg.Snapshot()
+
+	if _, required := routingPolicySyncRequired(true, snap, nil); !required {
+		t.Fatal("routing enable was allowed without an organization policy enforcer")
+	}
+	if _, required := routingPolicySyncRequired(false, snap, proxy); required {
+		t.Fatal("routing disable was blocked by initial policy synchronization")
+	}
+	if _, required := routingPolicySyncRequired(true, snap, proxy); !required {
+		t.Fatal("routing enable was allowed without a verified policy")
+	}
+
+	enforcer.mu.Lock()
+	enforcer.synced = true
+	enforcer.syncError = "refresh delayed"
+	enforcer.mu.Unlock()
+	status, required := routingPolicySyncRequired(true, snap, proxy)
+	if required || !status.Ready || status.SyncError != "refresh delayed" {
+		t.Fatalf("last-known-good policy did not preserve routing recovery: required=%v status=%+v", required, status)
+	}
+}
+
+func TestDashboardPolicySyncDiagnosticsAreSafeAndKeepDisableAvailable(t *testing.T) {
+	html := string(dashboardHTML)
+	for _, required := range []string{
+		"function organizationPolicySyncPending(s)",
+		"typeof s.policy_sync_error === 'string'",
+		"routingStatus.textContent = policySyncRequiredMessage(s)",
+		"document.getElementById('tlsDesc').textContent = policySyncRequiredMessage(s)",
+		"if (!disabling && organizationPolicySyncPending(currentState))",
+		"data.code === 'policy_sync_required'",
+		"proxyResult.code === 'policy_sync_required'",
+	} {
+		if !strings.Contains(html, required) {
+			t.Errorf("dashboard policy readiness contract is missing %q", required)
+		}
+	}
+	if strings.Contains(html, "innerHTML = policySyncRequiredMessage") {
+		t.Fatal("policy synchronization diagnostics are rendered as HTML")
+	}
+	tlsStart := strings.Index(html, "// TLS inspection status")
+	if tlsStart < 0 {
+		t.Fatal("dashboard TLS status section is missing")
+	}
+	tlsSection := html[tlsStart:]
+	active := strings.Index(tlsSection, "if (s.system_proxy_set) {")
+	pending := strings.Index(tlsSection, "} else if (policySyncPending) {")
+	if active < 0 || pending < 0 || active > pending {
+		t.Fatal("active routing recovery is not evaluated before the policy synchronization wait state")
+	}
+	activeSection := tlsSection[active:pending]
+	if !strings.Contains(activeSection, "tlsAction.textContent = 'Disable'") ||
+		!strings.Contains(activeSection, "tlsAction.dataset.action = 'disable'") {
+		t.Fatal("active routing does not retain its Disable recovery action")
+	}
+}

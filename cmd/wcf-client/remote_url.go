@@ -101,7 +101,8 @@ func remoteGatewayEndpoint(baseURL, path string) (string, error) {
 
 func remoteGatewayHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{
-		Timeout: timeout,
+		Timeout:   timeout,
+		Transport: directTransport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

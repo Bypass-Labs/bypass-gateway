@@ -222,7 +222,7 @@ jobs:
         shell: bash
         run: go build -trimpath -o bin/enrollment-smoke-gateway.exe ./cmd/enrollment-smoke-gateway
 
-      - name: Native Windows MSI enrollment smoke
+      - name: Native Windows MSI enrollment smoke with signed policy sync
         shell: pwsh
         env:
           EXPECTED_VERSION: ${{ steps.ver.outputs.VER }}
@@ -236,8 +236,13 @@ jobs:
           $installedExe = Join-Path $env:ProgramFiles 'WCF\wcf-client.exe'
           $installLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-install.log'
           $uninstallLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-uninstall.log'
-          $gatewayURL = 'http://127.0.0.1:18431'
+          # localhost. is a valid loopback hostname for the client but is not
+          # implicitly exempted by Go's environment-proxy resolver. Keeping it
+          # in the enrolled profile makes the poisoned-proxy assertion real.
+          $gatewayURL = 'http://localhost.:18431'
+          $gatewayControlURL = 'http://127.0.0.1:18431'
           $mock = $null
+          $client = $null
 
           function Invoke-BoundedMSI([string[]] $Arguments, [string] $LogPath) {
             $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList $Arguments -PassThru
@@ -372,7 +377,7 @@ jobs:
             $ready = $false
             for ($attempt = 0; $attempt -lt 50; $attempt++) {
               try {
-                if ((Invoke-RestMethod "$gatewayURL/health" -TimeoutSec 2).ok) {
+                if ((Invoke-RestMethod "$gatewayControlURL/health" -TimeoutSec 2 -NoProxy).ok) {
                   $ready = $true
                   break
                 }
@@ -391,6 +396,100 @@ jobs:
 
             $newResult = Invoke-Enrollment 'new-tenant' (Join-Path $profiles 'new') "$gatewayURL/" 'smoke-new-app' 0
             $newConfig = Assert-EnrolledConfig $newResult 'tenant-new' 'smoke-new-app'
+
+            # Exercise the installed long-running binary from the exact profile
+            # created above. Poison ambient proxies to prove control-plane sync
+            # uses its dedicated direct transport. Do not enable OS routing or
+            # install the generated inspection CA during this acceptance test.
+            $clientDashboardURL = 'http://127.0.0.1:18441'
+            $clientStdout = Join-Path $env:RUNNER_TEMP 'wcf-policy-sync.stdout.log'
+            $clientStderr = Join-Path $env:RUNNER_TEMP 'wcf-policy-sync.stderr.log'
+            Remove-Item $clientStdout, $clientStderr -Force -ErrorAction SilentlyContinue
+            $previousAppData = $env:APPDATA
+            $previousHTTPProxy = $env:HTTP_PROXY
+            $previousHTTPSProxy = $env:HTTPS_PROXY
+            $previousAllProxy = $env:ALL_PROXY
+            $previousNoProxy = $env:NO_PROXY
+            $previousDisableUpdate = $env:WCF_DISABLE_UPDATE_CHECK
+            try {
+              $env:APPDATA = $newResult.Root
+              $env:HTTP_PROXY = 'http://127.0.0.1:1'
+              $env:HTTPS_PROXY = 'http://127.0.0.1:1'
+              $env:ALL_PROXY = 'http://127.0.0.1:1'
+              $env:NO_PROXY = ''
+              $env:WCF_DISABLE_UPDATE_CHECK = '1'
+              $client = Start-Process -FilePath $installedExe -ArgumentList @(
+                '--listen', '127.0.0.1:18440', '--dashboard', '127.0.0.1:18441'
+              ) -PassThru -RedirectStandardOutput $clientStdout -RedirectStandardError $clientStderr
+            } finally {
+              $env:APPDATA = $previousAppData
+              $env:HTTP_PROXY = $previousHTTPProxy
+              $env:HTTPS_PROXY = $previousHTTPSProxy
+              $env:ALL_PROXY = $previousAllProxy
+              $env:NO_PROXY = $previousNoProxy
+              $env:WCF_DISABLE_UPDATE_CHECK = $previousDisableUpdate
+            }
+
+            $policySession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+            $policyReady = $false
+            $status = $null
+            $csrf = $null
+            for ($attempt = 0; $attempt -lt 100; $attempt++) {
+              if ($client.HasExited) { break }
+              try {
+                if (-not $csrf) {
+                  $null = Invoke-RestMethod "$clientDashboardURL/api/health" `
+                    -WebSession $policySession -TimeoutSec 2 -NoProxy
+                  $csrf = $policySession.Cookies.GetCookies([uri] $clientDashboardURL) |
+                    Where-Object { $_.Name -eq 'wcf_csrf' } | Select-Object -First 1
+                }
+                if (-not $csrf) {
+                  throw 'Local dashboard did not issue its CSRF cookie'
+                }
+                $status = Invoke-RestMethod "$clientDashboardURL/api/status" `
+                  -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+                  -TimeoutSec 2 -NoProxy
+                if ($status.policy_sync_ready -and
+                    -not [string]::IsNullOrWhiteSpace([string] $status.policy_version) -and
+                    -not [string]::IsNullOrWhiteSpace([string] $status.bundle_version) -and
+                    $status.policy_source -eq 'gateway') {
+                  $policyReady = $true
+                  break
+                }
+              } catch {
+                # The dashboard and initial synchronous policy fetch start in
+                # parallel; connection failures are expected during startup.
+              }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not $policyReady) {
+              if (Test-Path $clientStdout) { Get-Content $clientStdout }
+              if (Test-Path $clientStderr) { Get-Content $clientStderr }
+              $clientLog = Join-Path $newResult.Root 'WCF\wcf-client.log'
+              if (Test-Path $clientLog) { Get-Content $clientLog }
+              $lastStatus = if ($status) { $status | ConvertTo-Json -Depth 5 -Compress } else { '<unavailable>' }
+              throw "Installed client did not accept a signed gateway policy bundle; status=$lastStatus exited=$($client.HasExited)"
+            }
+            if ($status.mode -ne 'org' -or -not $status.enrolled -or -not $status.authenticated) {
+              throw "Installed client lost enrollment before policy sync: $($status | ConvertTo-Json -Depth 5 -Compress)"
+            }
+            if ($status.system_proxy_set -or $status.routing_state -ne 'inactive' -or
+                $status.routing_partial -or $status.tls_trusted -or $status.enforcement_ready) {
+              throw "Policy-sync smoke unexpectedly enabled OS routing or CA trust: $($status | ConvertTo-Json -Depth 5 -Compress)"
+            }
+
+            if (-not $csrf) {
+              throw 'Installed client status response did not establish the local CSRF session'
+            }
+            $null = Invoke-RestMethod "$clientDashboardURL/api/shutdown" -Method Post `
+              -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } -TimeoutSec 5 -NoProxy
+            if (-not $client.WaitForExit(15000)) {
+              Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue
+              throw 'Installed client did not stop within 15 seconds of the local shutdown request'
+            }
+            if ($client.ExitCode -ne 0) {
+              throw "Installed client exited $($client.ExitCode) after successful policy synchronization"
+            }
 
             $existingRoot = Join-Path $profiles 'existing'
             $existingFirst = Invoke-Enrollment 'existing-first' $existingRoot $gatewayURL 'smoke-existing-app' 0
@@ -441,7 +540,7 @@ jobs:
               throw "Invalid URL did not produce actionable native output: $($invalid.Output)"
             }
 
-            $report = Invoke-RestMethod "$gatewayURL/report" -TimeoutSec 5
+            $report = Invoke-RestMethod "$gatewayControlURL/report" -TimeoutSec 5 -NoProxy
             foreach ($scenario in @('smoke-new-app', 'smoke-existing-app', 'smoke-retry-app', 'smoke-expired-app', 'smoke-unknown-app', 'smoke-mismatch-app')) {
               $state = $report.scenarios.$scenario
               if (-not $state -or $state.unique_device_ids -ne 1) {
@@ -467,6 +566,9 @@ jobs:
               throw 'Repeat, retry, or same-target tenant-binding coverage was incomplete'
             }
           } finally {
+            if ($client -and -not $client.HasExited) {
+              Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue
+            }
             if ($mock -and -not $mock.HasExited) {
               Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue
             }

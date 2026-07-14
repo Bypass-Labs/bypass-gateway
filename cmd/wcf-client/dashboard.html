@@ -584,6 +584,16 @@ function shellQuote(value) {
   return "'" + String(value).replace(/'/g, "'\"'\"'") + "'";
 }
 
+function organizationPolicySyncPending(s) {
+  return !!s && s.mode === 'org' && !!s.enrolled && !s.policy_sync_ready;
+}
+
+function policySyncRequiredMessage(s) {
+  var detail = s && typeof s.policy_sync_error === 'string' ? s.policy_sync_error.trim() : '';
+  var message = 'Organization policy must finish synchronizing before routing can be enabled.';
+  return detail ? message + ' Last error: ' + detail : message + ' Keep this client open and retry after policy status is ready.';
+}
+
 function renderDashboard(s) {
   var meta = 'v' + s.version + ' \u00b7 ' + s.proxy_addr;
   if (s.enforcement_ready && s.policy_sync_error) meta += ' \u00b7 Organization protection active (policy refresh delayed)';
@@ -641,24 +651,33 @@ function renderDashboard(s) {
   document.getElementById('noTrafficBanner').classList.toggle('hidden', !noTraffic);
 
   // Update proxy env button state
-  if (!s.system_proxy_auto_supported) {
-    document.getElementById('enableProxyBtn').textContent = 'Use Setup Guide';
-    document.getElementById('enableProxyBtn').disabled = true;
-    document.getElementById('proxyEnvStatus').textContent = 'Automatic routing and system trust are unavailable. Use the Setup Guide for per-process proxy and CA trust.';
-  } else if (s.system_proxy_set) {
-    document.getElementById('enableProxyBtn').textContent = 'System proxy active';
-    document.getElementById('enableProxyBtn').disabled = true;
-    if (s.tls_inspect && s.tls_trusted) {
-      document.getElementById('proxyEnvStatus').textContent = '\u2714 System proxy and CA trust are active. Restart AI tools if they were already running.';
+  var routingEnable = document.getElementById('enableProxyBtn');
+  var routingStatus = document.getElementById('proxyEnvStatus');
+  var policySyncPending = organizationPolicySyncPending(s);
+  if (s.system_proxy_set) {
+    routingEnable.textContent = 'System proxy active';
+    routingEnable.disabled = true;
+    if (policySyncPending) {
+      routingStatus.textContent = policySyncRequiredMessage(s) + ' Routing is still active; use Disable below to restore direct access.';
+    } else if (s.tls_inspect && s.tls_trusted) {
+      routingStatus.textContent = '\u2714 System proxy and CA trust are active. Restart AI tools if they were already running.';
     } else if (s.tls_inspect) {
-      document.getElementById('proxyEnvStatus').textContent = 'System proxy is active, but CA trust is still required for HTTPS inspection.';
+      routingStatus.textContent = 'System proxy is active, but CA trust is still required for HTTPS inspection.';
     } else {
-      document.getElementById('proxyEnvStatus').textContent = 'System proxy is active. HTTPS traffic remains opaque because TLS inspection is unavailable.';
+      routingStatus.textContent = 'System proxy is active. HTTPS traffic remains opaque because TLS inspection is unavailable.';
     }
+  } else if (!s.system_proxy_auto_supported) {
+    routingEnable.textContent = 'Use Setup Guide';
+    routingEnable.disabled = true;
+    routingStatus.textContent = 'Automatic routing and system trust are unavailable. Use the Setup Guide for per-process proxy and CA trust.';
+  } else if (policySyncPending) {
+    routingEnable.textContent = 'Waiting for policy';
+    routingEnable.disabled = true;
+    routingStatus.textContent = policySyncRequiredMessage(s);
   } else {
-    document.getElementById('enableProxyBtn').textContent = 'Enable system proxy';
-    document.getElementById('enableProxyBtn').disabled = false;
-    document.getElementById('proxyEnvStatus').textContent = '';
+    routingEnable.textContent = 'Enable system proxy';
+    routingEnable.disabled = false;
+    routingStatus.textContent = '';
   }
 
   // TLS inspection status
@@ -667,7 +686,23 @@ function renderDashboard(s) {
   var tlsBadge = document.getElementById('tlsBadge');
   var tlsAction = document.getElementById('tlsActionBtn');
   tlsAction.disabled = false;
-  if (!s.system_proxy_auto_supported) {
+  if (s.system_proxy_set) {
+    tlsAction.textContent = 'Disable';
+    tlsAction.dataset.action = 'disable';
+    if (s.tls_inspect && s.tls_trusted && !policySyncPending) {
+      tlsBadge.textContent = 'Active';
+      tlsBadge.style.background = 'var(--success)';
+      tlsBadge.style.color = '#fff';
+      document.getElementById('tlsDesc').textContent = 'Automatic AI routing and content inspection are active.';
+    } else {
+      tlsBadge.textContent = 'Attention';
+      tlsBadge.style.background = 'var(--warning)';
+      tlsBadge.style.color = 'var(--warning-fg)';
+      document.getElementById('tlsDesc').textContent = policySyncPending
+        ? policySyncRequiredMessage(s) + ' Routing is still active; disable it to restore direct access.'
+        : 'Routing is active, but CA trust is unavailable. Disable routing to restore direct access.';
+    }
+  } else if (!s.system_proxy_auto_supported) {
     tlsBadge.textContent = 'Manual setup';
     tlsBadge.style.background = 'var(--warning)';
     tlsBadge.style.color = 'var(--warning-fg)';
@@ -675,13 +710,14 @@ function renderDashboard(s) {
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = 'Automatic routing and CA trust require an interactive user session. Use the Setup Guide.';
-  } else if (s.tls_inspect && s.tls_trusted && s.system_proxy_set) {
-    tlsBadge.textContent = 'Active';
-    tlsBadge.style.background = 'var(--success)';
-    tlsBadge.style.color = '#fff';
-    tlsAction.textContent = 'Disable';
-    tlsAction.dataset.action = 'disable';
-    document.getElementById('tlsDesc').textContent = 'Automatic AI routing and content inspection are active.';
+  } else if (policySyncPending) {
+    tlsBadge.textContent = 'Waiting for policy';
+    tlsBadge.style.background = 'var(--warning)';
+    tlsBadge.style.color = 'var(--warning-fg)';
+    tlsAction.textContent = 'Waiting for policy';
+    tlsAction.dataset.action = '';
+    tlsAction.disabled = true;
+    document.getElementById('tlsDesc').textContent = policySyncRequiredMessage(s);
   } else if (s.tls_inspect && s.tls_trusted) {
     tlsBadge.textContent = 'Ready';
     tlsBadge.style.background = 'var(--success-bg)';
@@ -1253,13 +1289,19 @@ async function doLogout() {
 }
 
 async function doEnableProxy() {
+  var btn = document.getElementById('enableProxyBtn');
+  var status = document.getElementById('proxyEnvStatus');
+  if (organizationPolicySyncPending(currentState)) {
+    status.textContent = policySyncRequiredMessage(currentState);
+    btn.textContent = 'Waiting for policy';
+    btn.disabled = true;
+    return;
+  }
   var trustRequired = !!currentState.tls_inspect && !currentState.tls_trusted;
   var consent = trustRequired
     ? 'Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.'
     : 'Enable automatic routing of supported AI traffic through the local WebCook proxy?';
   if (!window.confirm(consent)) return;
-  var btn = document.getElementById('enableProxyBtn');
-  var status = document.getElementById('proxyEnvStatus');
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   btn.textContent = 'Setting up...';
@@ -1272,9 +1314,10 @@ async function doEnableProxy() {
       btn.textContent = 'System proxy active';
       setTimeout(fetchStatus, 1000);
     } else {
-      status.textContent = data.error || 'Failed';
-      btn.textContent = 'Enable system proxy';
-      btn.disabled = false;
+      var syncBlocked = data.code === 'policy_sync_required';
+      status.textContent = syncBlocked ? policySyncRequiredMessage(data) : (data.error || 'Failed');
+      btn.textContent = syncBlocked ? 'Waiting for policy' : 'Enable system proxy';
+      btn.disabled = syncBlocked;
       btn.removeAttribute('aria-busy');
     }
   } catch(e) {
@@ -1289,18 +1332,32 @@ async function doEnableProxy() {
 async function doToggleInspection() {
   var btn = document.getElementById('tlsActionBtn');
   var disabling = btn.dataset.action === 'disable';
+  if (!disabling && organizationPolicySyncPending(currentState)) {
+    document.getElementById('tlsDesc').textContent = policySyncRequiredMessage(currentState);
+    btn.textContent = 'Waiting for policy';
+    btn.dataset.action = '';
+    btn.disabled = true;
+    return;
+  }
   if (!disabling && !window.confirm('Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.')) return;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   btn.textContent = disabling ? 'Disabling...' : 'Enabling...';
   try {
     var proxyResult = await postJSON('/api/proxy-env', { enable: !disabling });
-    if (!proxyResult.ok) throw new Error(proxyResult.error || 'Routing update failed');
-    if (disabling) {
+    var syncBlocked = proxyResult.code === 'policy_sync_required';
+    if (syncBlocked) {
+      document.getElementById('tlsDesc').textContent = policySyncRequiredMessage(proxyResult);
+      btn.textContent = 'Waiting for policy';
+      btn.dataset.action = '';
+      btn.disabled = true;
+    } else if (!proxyResult.ok) {
+      throw new Error(proxyResult.error || 'Routing update failed');
+    } else if (disabling) {
       var trustResult = await postJSON('/api/tls-inspect', { action: 'remove' });
       if (!trustResult.ok) throw new Error(trustResult.error || 'CA trust removal failed');
     }
-    await fetchStatus();
+    if (!syncBlocked) await fetchStatus();
   } catch(e) {
     document.getElementById('tlsDesc').textContent = e.message || 'Unable to update inspection settings.';
     btn.disabled = false;

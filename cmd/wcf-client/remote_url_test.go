@@ -47,6 +47,17 @@ func TestNormalizeRemoteGatewayURL(t *testing.T) {
 }
 
 func TestRemoteGatewayHTTPClientRefusesRedirect(t *testing.T) {
+	var proxyCalls atomic.Int64
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		proxyCalls.Add(1)
+		http.Error(w, "ambient proxy must not receive gateway traffic", http.StatusBadGateway)
+	}))
+	defer proxy.Close()
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("HTTPS_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
+
 	var targetCalls atomic.Int64
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		targetCalls.Add(1)
@@ -58,7 +69,11 @@ func TestRemoteGatewayHTTPClientRefusesRedirect(t *testing.T) {
 	}))
 	defer source.Close()
 
-	response, err := remoteGatewayHTTPClient(time.Second).Get(source.URL)
+	client := remoteGatewayHTTPClient(time.Second)
+	if client.Transport != directTransport {
+		t.Fatal("gateway client must use the direct transport")
+	}
+	response, err := client.Get(source.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +83,48 @@ func TestRemoteGatewayHTTPClientRefusesRedirect(t *testing.T) {
 	}
 	if targetCalls.Load() != 0 {
 		t.Fatalf("redirect target calls = %d, want 0", targetCalls.Load())
+	}
+	if proxyCalls.Load() != 0 {
+		t.Fatalf("ambient proxy calls = %d, want 0", proxyCalls.Load())
+	}
+}
+
+func TestRemoteGatewayHTTPClientBypassesAmbientProxy(t *testing.T) {
+	var proxyCalls atomic.Int64
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		proxyCalls.Add(1)
+		http.Error(w, "ambient proxy must not receive gateway traffic", http.StatusBadGateway)
+	}))
+	defer proxy.Close()
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("HTTPS_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
+
+	var gatewayCalls atomic.Int64
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		gatewayCalls.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer gateway.Close()
+
+	client := remoteGatewayHTTPClient(time.Second)
+	if client.Transport != directTransport {
+		t.Fatal("gateway client must use the direct transport")
+	}
+	response, err := client.Get(gateway.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d", response.StatusCode, http.StatusNoContent)
+	}
+	if gatewayCalls.Load() != 1 {
+		t.Fatalf("gateway calls = %d, want 1", gatewayCalls.Load())
+	}
+	if proxyCalls.Load() != 0 {
+		t.Fatalf("ambient proxy calls = %d, want 0", proxyCalls.Load())
 	}
 }
 
