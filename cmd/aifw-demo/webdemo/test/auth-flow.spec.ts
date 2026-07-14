@@ -1035,16 +1035,18 @@ test.describe('invitation authentication handoff', () => {
       contentType: 'application/json',
       body: '{}',
     }));
-    let statusRequests = 0;
+    const statusAuthorizations: string[] = [];
     await page.route('**/api/onboarding/status*', route => {
-      statusRequests += 1;
-      if (statusRequests === 1) {
+      const authorization = route.request().headers().authorization || '';
+      statusAuthorizations.push(authorization);
+      if (authorization === 'Bearer stale-session') {
         return route.fulfill({
           status: 401,
           contentType: 'application/json',
           body: JSON.stringify({ code: 'authentication_required', error: 'Sign in is required.' }),
         });
       }
+      expect(authorization).toBe('Bearer fresh-session');
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -1069,8 +1071,10 @@ test.describe('invitation authentication handoff', () => {
 
     await page.goto('/join#invite=' + invitation);
     await expect(page).toHaveURL(/\/login\?return_to=%2Fjoin$/);
+    await page.waitForLoadState('load');
     expect(page.url()).not.toContain(invitation);
     expect(await page.evaluate(() => sessionStorage.getItem('wcf-pending-invitation'))).toBeNull();
+    expect(statusAuthorizations).toEqual([]);
     expect((await context.cookies()).find(cookie => cookie.name === 'wcf_join_resume')).toMatchObject({
       httpOnly:true, sameSite:'Strict', path:'/api/onboarding',
     });
@@ -1082,7 +1086,9 @@ test.describe('invitation authentication handoff', () => {
     });
     await page.goto('/join');
     await expect(page).toHaveURL(/\/login\?return_to=%2Fjoin$/);
+    await page.waitForLoadState('load');
     expect(await page.evaluate(() => sessionStorage.getItem('wcf-pending-invitation'))).toBeNull();
+    expect(statusAuthorizations).toEqual(['Bearer stale-session']);
 
     await page.evaluate(() => {
       localStorage.setItem('wcf-auth-token', 'fresh-session');
@@ -1098,5 +1104,6 @@ test.describe('invitation authentication handoff', () => {
     expect(requestedURLs.some(url => url.includes(invitation))).toBe(false);
     expect(previewBodies).toContainEqual({ kind:'invitation_resume' });
     expect(JSON.stringify(previewBodies)).not.toContain(invitation);
+    expect(statusAuthorizations).toEqual(['Bearer stale-session', 'Bearer fresh-session']);
   });
 });
