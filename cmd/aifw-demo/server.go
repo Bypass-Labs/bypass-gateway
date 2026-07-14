@@ -59,20 +59,11 @@ var platformHTML []byte
 //go:embed webdemo/security.html
 var securityHTML []byte
 
-//go:embed webdemo/byom.html
-var byomHTML []byte
-
 //go:embed webdemo/productivity.html
 var productivityHTML []byte
 
 //go:embed webdemo/cost-savings.html
 var costSavingsHTML []byte
-
-//go:embed webdemo/pricing.html
-var pricingHTML []byte
-
-//go:embed webdemo/company.html
-var companyHTML []byte
 
 //go:embed webdemo/workspace.html
 var workspaceHTML []byte
@@ -85,6 +76,24 @@ var workspaceBootstrapJS []byte
 
 //go:embed webdemo/scene-script.json
 var sceneScriptJSON []byte
+
+//go:embed webdemo/favicon.ico
+var faviconICO []byte
+
+// Redesigned marketing site (webcook-redesign, adopted 1:1): new EN/RU pages
+// not covered by the individual page handlers, plus shared static assets.
+//
+//go:embed webdemo/contact.html
+//go:embed webdemo/ru/index.html webdemo/ru/platform.html webdemo/ru/security.html webdemo/ru/productivity.html webdemo/ru/cost-savings.html webdemo/ru/contact.html webdemo/ru/get-started.html
+//go:embed webdemo/assets/styles.css webdemo/assets/main.js webdemo/assets/logo.svg webdemo/assets/hero-bg.svg
+//go:embed webdemo/logo-wordmark-light.svg webdemo/logo-wordmark-dark.svg
+var marketingFS embed.FS
+
+//go:embed webdemo/apple-touch-icon.png
+var appleTouchIconPNG []byte
+
+//go:embed webdemo/logo.svg
+var logoSVG []byte
 
 // workspace ES module dependencies imported by workspace-bootstrap.js.
 // Served verbatim under /static/<name>.js.
@@ -270,6 +279,25 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/app", s.handleApp)
 	mux.HandleFunc("/demo", s.handleDemo)
 	mux.HandleFunc("/workspace", s.handleWorkspaceRedirect)
+	mux.HandleFunc("/contact", s.handleMarketing)
+	mux.HandleFunc("/ru/", s.handleMarketing)
+	mux.HandleFunc("/ru", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/ru/", http.StatusMovedPermanently) })
+	mux.HandleFunc("/ru/platform", s.handleMarketing)
+	mux.HandleFunc("/ru/security", s.handleMarketing)
+	mux.HandleFunc("/ru/productivity", s.handleMarketing)
+	mux.HandleFunc("/ru/cost-savings", s.handleMarketing)
+	mux.HandleFunc("/ru/contact", s.handleMarketing)
+	mux.HandleFunc("/ru/get-started", s.handleMarketing)
+	mux.HandleFunc("/assets/styles.css", s.handleMarketing)
+	mux.HandleFunc("/assets/main.js", s.handleMarketing)
+	mux.HandleFunc("/assets/logo.svg", s.handleMarketing)
+	mux.HandleFunc("/assets/hero-bg.svg", s.handleMarketing)
+	mux.HandleFunc("/logo-wordmark-light.svg", s.handleMarketing)
+	mux.HandleFunc("/logo-wordmark-dark.svg", s.handleMarketing)
+	mux.HandleFunc("/favicon.ico", s.handleFavicon)
+	mux.HandleFunc("/apple-touch-icon.png", s.handleAppleTouchIcon)
+	mux.HandleFunc("/apple-touch-icon-precomposed.png", s.handleAppleTouchIcon)
+	mux.HandleFunc("/logo.svg", s.handleLogoSVG)
 	mux.HandleFunc("/static/workspace.css", s.handleWorkspaceCSS)
 	mux.HandleFunc("/static/workspace-bootstrap.js", s.handleWorkspaceBootstrap)
 	mux.HandleFunc("/static/scene-script.json", s.handleSceneScript)
@@ -279,11 +307,8 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/get-started", s.handleGetStarted)
 	mux.HandleFunc("/platform", s.handlePlatform)
 	mux.HandleFunc("/security", s.handleSecurity)
-	mux.HandleFunc("/byom", s.handleBYOM)
 	mux.HandleFunc("/productivity", s.handleProductivity)
 	mux.HandleFunc("/cost-savings", s.handleCostSavings)
-	mux.HandleFunc("/pricing", s.handlePricing)
-	mux.HandleFunc("/company", s.handleCompany)
 	mux.HandleFunc("/downloads/wcf-client.msi", s.handleMSIDownload)
 	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
 	mux.HandleFunc("/downloads/wcf-sensor-chrome.zip", s.handleExtensionDownload)
@@ -928,12 +953,6 @@ func (s *demoServer) handleSecurity(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(securityHTML)
 }
 
-func (s *demoServer) handleBYOM(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(byomHTML)
-}
-
 func (s *demoServer) handleProductivity(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -944,18 +963,6 @@ func (s *demoServer) handleCostSavings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(costSavingsHTML)
-}
-
-func (s *demoServer) handlePricing(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(pricingHTML)
-}
-
-func (s *demoServer) handleCompany(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(companyHTML)
 }
 
 // wcfDownloadBase returns a validated base URL for published release artifacts.
@@ -1076,6 +1083,64 @@ func (s *demoServer) handleWorkspaceRedirect(w http.ResponseWriter, r *http.Requ
 func (s *demoServer) handleWorkspaceCSS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	_, _ = w.Write(workspaceCSS)
+}
+
+// marketingRoute maps a clean URL path to an embedded file + content type.
+type marketingRoute struct{ file, ctype string }
+
+var marketingRoutes = map[string]marketingRoute{
+	"/contact":                 {"webdemo/contact.html", "text/html; charset=utf-8"},
+	"/ru/":                     {"webdemo/ru/index.html", "text/html; charset=utf-8"},
+	"/ru/platform":             {"webdemo/ru/platform.html", "text/html; charset=utf-8"},
+	"/ru/security":             {"webdemo/ru/security.html", "text/html; charset=utf-8"},
+	"/ru/productivity":         {"webdemo/ru/productivity.html", "text/html; charset=utf-8"},
+	"/ru/cost-savings":         {"webdemo/ru/cost-savings.html", "text/html; charset=utf-8"},
+	"/ru/contact":              {"webdemo/ru/contact.html", "text/html; charset=utf-8"},
+	"/ru/get-started":          {"webdemo/ru/get-started.html", "text/html; charset=utf-8"},
+	"/assets/styles.css":       {"webdemo/assets/styles.css", "text/css; charset=utf-8"},
+	"/assets/main.js":          {"webdemo/assets/main.js", "application/javascript; charset=utf-8"},
+	"/assets/logo.svg":         {"webdemo/assets/logo.svg", "image/svg+xml"},
+	"/assets/hero-bg.svg":      {"webdemo/assets/hero-bg.svg", "image/svg+xml"},
+	"/logo-wordmark-light.svg": {"webdemo/logo-wordmark-light.svg", "image/svg+xml"},
+	"/logo-wordmark-dark.svg":  {"webdemo/logo-wordmark-dark.svg", "image/svg+xml"},
+}
+
+func (s *demoServer) handleMarketing(w http.ResponseWriter, r *http.Request) {
+	route, ok := marketingRoutes[r.URL.Path]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := marketingFS.ReadFile(route.file)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", route.ctype)
+	if strings.HasPrefix(r.URL.Path, "/assets/") {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+	} else {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	_, _ = w.Write(data)
+}
+
+func (s *demoServer) handleFavicon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/x-icon")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(faviconICO)
+}
+
+func (s *demoServer) handleAppleTouchIcon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(appleTouchIconPNG)
+}
+
+func (s *demoServer) handleLogoSVG(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(logoSVG)
 }
 
 func (s *demoServer) handleWorkspaceBootstrap(w http.ResponseWriter, r *http.Request) {
