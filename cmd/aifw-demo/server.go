@@ -321,6 +321,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/api/admin/policy", s.handleAdminPolicyManagement)
 	mux.HandleFunc("/api/admin/policy/", s.handleAdminPolicyManagement)
 	mux.HandleFunc("/api/admin/invitations", s.handleAdminInvitations)
+	mux.HandleFunc("/api/admin/enrollment-credentials", s.handleAdminEnrollmentCredentials)
 	// Org provisioning + client enrollment routes.
 	mux.HandleFunc("/api/org/provision", s.handleOrgProvision)
 	mux.HandleFunc("/api/org/lookup", s.handleOrgLookup)

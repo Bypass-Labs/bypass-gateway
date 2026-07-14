@@ -1092,8 +1092,8 @@ import {
   previewTenantAIInstructionRetention, setTenantAIInstructionRetention,
   testTenantRule, proposeTenantRulesWithAI,
   getAdminTools, createAdminTool, updateAdminTool, deleteAdminTool,
-  getAuthSession, setConfirmedTenant, TENANT
-} from '/static/api.js?v=2';
+  getAdminEnrollmentCredentials, getAuthSession, setConfirmedTenant, TENANT
+} from '/static/api.js?v=3';
 import { clearAuthSession, createProviderLogoutPath, getAuthSource, needsProviderSignOut, redirectAfterUnauthorized } from '/static/auth-session.js?v=1';
 
 let authenticatedWorkspace = null;
@@ -1485,9 +1485,14 @@ const i18n = {
     'd.fd.total': 'Total Devices', 'd.fd.online': 'Online', 'd.fd.offline': 'Offline',
     'd.fd.requests': 'Requests', 'd.fd.tokens_in': 'Tokens In', 'd.fd.tokens_out': 'Tokens Out',
     'd.fd.active_5m': 'active in last 5 min', 'd.fd.across_all': 'across all devices',
-    'd.fd.app_id': 'App ID', 'd.fd.app_id_hint': 'Use this App ID when enrolling clients.',
-    'd.fd.app_id_unavailable': 'Unavailable',
-    'd.fd.app_id_missing_hint': 'No App ID is stored in this browser session. Use the App ID issued during organization setup.',
+    'd.fd.enrollment': 'Client Enrollment', 'd.fd.tenant_url': 'Tenant URL', 'd.fd.app_id': 'App ID (Secret)',
+    'd.fd.app_id_hint': 'Enter these values at localhost:8401. Treat the App ID like an enrollment password.',
+    'd.fd.credentials_loading': 'Loading enrollment credentials…',
+    'd.fd.credentials_error': 'Enrollment credentials could not be loaded.',
+    'd.fd.credentials_admin': 'Administrator access is required to view enrollment credentials.',
+    'd.fd.credentials_retry': 'Retry', 'd.fd.secret_show': 'Show', 'd.fd.secret_hide': 'Hide',
+    'd.fd.copy': 'Copy', 'd.fd.copied': 'Copied',
+    'd.fd.copy_failed': 'Copy failed. Select the value and copy it manually.',
     'd.fd.download': 'Download Clients', 'd.fd.desktop': 'Desktop Client', 'd.fd.chrome': 'Chrome Extension',
     'd.fd.no_devices': 'No devices enrolled yet',
     'd.fd.no_devices_hint': 'Install the desktop client or browser extension, then enroll with your App ID to start monitoring AI usage across your organization.',
@@ -1807,9 +1812,14 @@ const i18n = {
     'd.fd.total': 'Всего устройств', 'd.fd.online': 'Онлайн', 'd.fd.offline': 'Офлайн',
     'd.fd.requests': 'Запросы', 'd.fd.tokens_in': 'Токены (вх.)', 'd.fd.tokens_out': 'Токены (исх.)',
     'd.fd.active_5m': 'активны за 5 мин', 'd.fd.across_all': 'со всех устройств',
-    'd.fd.app_id': 'App ID', 'd.fd.app_id_hint': 'Используйте этот App ID при подключении клиентов.',
-    'd.fd.app_id_unavailable': 'Недоступен',
-    'd.fd.app_id_missing_hint': 'App ID не сохранён в этой сессии браузера. Используйте App ID, выданный при настройке организации.',
+    'd.fd.enrollment': 'Подключение клиентов', 'd.fd.tenant_url': 'URL тенанта', 'd.fd.app_id': 'App ID (секрет)',
+    'd.fd.app_id_hint': 'Введите эти значения на localhost:8401. Храните App ID как пароль для подключения.',
+    'd.fd.credentials_loading': 'Загрузка данных для подключения…',
+    'd.fd.credentials_error': 'Не удалось загрузить данные для подключения.',
+    'd.fd.credentials_admin': 'Для просмотра данных подключения требуются права администратора.',
+    'd.fd.credentials_retry': 'Повторить', 'd.fd.secret_show': 'Показать', 'd.fd.secret_hide': 'Скрыть',
+    'd.fd.copy': 'Копировать', 'd.fd.copied': 'Скопировано',
+    'd.fd.copy_failed': 'Не удалось скопировать. Выделите значение и скопируйте его вручную.',
     'd.fd.download': 'Скачать клиенты', 'd.fd.desktop': 'Десктоп-клиент', 'd.fd.chrome': 'Chrome-расширение',
     'd.fd.no_devices': 'Нет подключённых устройств',
     'd.fd.no_devices_hint': 'Установите десктоп-клиент или браузерное расширение и подключитесь с вашим App ID для мониторинга использования ИИ.',
@@ -6181,11 +6191,10 @@ async function renderIntegrations() {
   let authStatusError = null;
   let appId = '';
   try {
-    appId = readTenantHandoffValue(TENANT_STORAGE_KEYS.appId);
-    if (appId) {
-      const response = await adminFetch('/api/org/auth-method?app_id=' + encodeURIComponent(appId));
-      const data = await response.json();
-      ssoProvider = data.method || 'none';
+    if (isRealOrg) {
+      const credentials = await getAdminEnrollmentCredentials();
+      appId = credentials.app_id;
+      ssoProvider = credentials.auth_method;
     }
   } catch(error) {
     authStatusError = error;
@@ -6294,6 +6303,119 @@ async function renderIntegrations() {
 
 // ── Fleet: Devices ─────────────────────────────────────────────────────────────
 
+const enrollmentCredentialByCard = new WeakMap();
+
+function maskedEnrollmentAppID(appID) {
+  const suffix = String(appID || '').slice(-4);
+  return 'wcf_••••••••••••' + suffix;
+}
+
+function enrollmentCopyButton(field, label) {
+  const target = field === 'app_id' ? t('d.fd.app_id') : t('d.fd.tenant_url');
+  return `<button type="button" class="btn" data-enrollment-copy="${field}" aria-label="${esc(label + ' ' + target)}" onclick="copyEnrollmentCredential(this)" style="font-size:11px;padding:4px 8px;flex-shrink:0;">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:13px;height:13px;" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    ${label}
+  </button>`;
+}
+
+async function renderEnrollmentCredentialsCard(card) {
+  if (!card?.isConnected) return;
+  enrollmentCredentialByCard.delete(card);
+  card.dataset.enrollmentState = 'loading';
+  card.setAttribute('aria-busy', 'true');
+  card.innerHTML = `<div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:10px;">${t('d.fd.enrollment')}</div>
+    <div class="loading" style="min-height:58px;padding:10px 0;justify-content:flex-start;"><div class="spinner" style="width:15px;height:15px;"></div>${t('d.fd.credentials_loading')}</div>`;
+  try {
+    const credentials = await getAdminEnrollmentCredentials();
+    if (!card.isConnected || currentView !== 'devices') return;
+    enrollmentCredentialByCard.set(card, credentials);
+    card.dataset.enrollmentState = 'ready';
+    card.removeAttribute('aria-busy');
+    card.innerHTML = `
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:10px;">${t('d.fd.enrollment')}</div>
+      <div style="margin-bottom:10px;">
+        <div style="font-size:10px;color:var(--text-3);margin-bottom:4px;">${t('d.fd.tenant_url')}</div>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <code data-tenant-url-value tabindex="0" style="flex:1;min-width:0;font-size:12px;word-break:break-all;user-select:all;">${esc(credentials.tenant_url)}</code>
+          ${enrollmentCopyButton('tenant_url', t('d.fd.copy'))}
+        </div>
+      </div>
+      <div>
+        <div style="font-size:10px;color:var(--text-3);margin-bottom:4px;">${t('d.fd.app_id')}</div>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;">
+          <code data-app-id-value tabindex="0" style="flex:1;min-width:150px;font-size:12px;font-weight:600;word-break:break-all;user-select:all;">${esc(maskedEnrollmentAppID(credentials.app_id))}</code>
+          <button type="button" class="btn" data-enrollment-secret-toggle aria-pressed="false" onclick="toggleEnrollmentAppID(this)" style="font-size:11px;padding:4px 8px;flex-shrink:0;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:13px;height:13px;" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span data-secret-toggle-label>${t('d.fd.secret_show')}</span>
+          </button>
+          ${enrollmentCopyButton('app_id', t('d.fd.copy'))}
+        </div>
+      </div>
+      <div style="margin-top:9px;color:var(--text-3);line-height:1.45;">${t('d.fd.app_id_hint')}</div>
+      <div data-enrollment-copy-status role="status" aria-live="polite" style="min-height:16px;margin-top:5px;color:var(--success-fg);"></div>`;
+  } catch(error) {
+    if (!card.isConnected || currentView !== 'devices') return;
+    card.dataset.enrollmentState = 'error';
+    card.removeAttribute('aria-busy');
+    const message = error?.status === 403 ? t('d.fd.credentials_admin') : t('d.fd.credentials_error');
+    card.innerHTML = `<div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:10px;">${t('d.fd.enrollment')}</div>
+      <div role="alert" style="color:var(--danger-fg);line-height:1.5;margin-bottom:10px;">${message}</div>
+      <button type="button" class="btn" data-enrollment-retry onclick="retryEnrollmentCredentials(this)">${t('d.fd.credentials_retry')}</button>`;
+  }
+}
+
+window.retryEnrollmentCredentials = button => {
+  const card = button?.closest('[data-enrollment-credentials]');
+  if (button) button.disabled = true;
+  void renderEnrollmentCredentialsCard(card);
+};
+
+window.toggleEnrollmentAppID = button => {
+  const card = button?.closest('[data-enrollment-credentials]');
+  const credentials = card ? enrollmentCredentialByCard.get(card) : null;
+  const value = card?.querySelector('[data-app-id-value]');
+  if (!credentials || !value) return;
+  const reveal = button.getAttribute('aria-pressed') !== 'true';
+  button.setAttribute('aria-pressed', String(reveal));
+  value.textContent = reveal ? credentials.app_id : maskedEnrollmentAppID(credentials.app_id);
+  const label = button.querySelector('[data-secret-toggle-label]');
+  if (label) label.textContent = t(reveal ? 'd.fd.secret_hide' : 'd.fd.secret_show');
+};
+
+window.copyEnrollmentCredential = async button => {
+  const card = button?.closest('[data-enrollment-credentials]');
+  const credentials = card ? enrollmentCredentialByCard.get(card) : null;
+  const field = button?.dataset.enrollmentCopy;
+  const value = field === 'app_id'
+    ? credentials?.app_id
+    : field === 'tenant_url'
+      ? credentials?.tenant_url
+      : '';
+  const status = card?.querySelector('[data-enrollment-copy-status]');
+  if (!value || !status) return;
+  button.disabled = true;
+  try {
+    await navigator.clipboard.writeText(value);
+    status.style.color = 'var(--success-fg)';
+    status.textContent = t('d.fd.copied');
+  } catch (_) {
+    if (field === 'app_id') {
+      const appIDValue = card.querySelector('[data-app-id-value]');
+      const toggle = card.querySelector('[data-enrollment-secret-toggle]');
+      if (appIDValue) appIDValue.textContent = credentials.app_id;
+      if (toggle) {
+        toggle.setAttribute('aria-pressed', 'true');
+        const label = toggle.querySelector('[data-secret-toggle-label]');
+        if (label) label.textContent = t('d.fd.secret_hide');
+      }
+    }
+    status.style.color = 'var(--danger-fg)';
+    status.textContent = t('d.fd.copy_failed');
+  } finally {
+    if (button.isConnected) button.disabled = false;
+  }
+};
+
 async function renderDevices() {
   const c = document.getElementById('content');
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading fleet…</div>';
@@ -6316,8 +6438,6 @@ async function renderDevices() {
   const totalTokIn = devices.reduce((s,d) => s + (d.total_tokens_in||0), 0);
   const totalTokOut = devices.reduce((s,d) => s + (d.total_tokens_out||0), 0);
   const totalReqs = devices.reduce((s,d) => s + (d.total_requests||0), 0);
-  const storedAppID = readTenantHandoffValue(TENANT_STORAGE_KEYS.appId);
-
   c.innerHTML = `
     <div class="page-head">
       <div><h1>${t('d.fd.title')}</h1><p>${devices.length ? t('d.fd.enrolled',{n:devices.length}) : t('d.fd.enroll_cta')}</p></div>
@@ -6337,10 +6457,8 @@ async function renderDevices() {
     </div>
 
     ${isRealOrg ? `<div style="display:flex;gap:12px;margin-bottom:18px;flex-wrap:wrap;">
-      <div style="flex:1;min-width:240px;padding:14px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;">
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:6px;">${t('d.fd.app_id')}</div>
-        <code data-app-id-value style="font-size:13px;font-weight:600;user-select:all;">${storedAppID ? esc(storedAppID) : t('d.fd.app_id_unavailable')}</code>
-        <div style="margin-top:6px;color:var(--text-3);">${storedAppID ? t('d.fd.app_id_hint') : t('d.fd.app_id_missing_hint')}</div>
+      <div data-enrollment-credentials data-enrollment-state="loading" style="flex:1;min-width:280px;padding:14px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;">
+        <div class="loading"><div class="spinner"></div>${t('d.fd.credentials_loading')}</div>
       </div>
       <div style="flex:1;min-width:240px;padding:14px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);font-size:12px;">
         <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:6px;">${t('d.fd.download')}</div>
@@ -6413,6 +6531,7 @@ async function renderDevices() {
         </div>`;
       }).join('')}</div>`}
   `;
+  if (isRealOrg) void renderEnrollmentCredentialsCard(c.querySelector('[data-enrollment-credentials]'));
 }
 async function assignDeviceRole(deviceId, role, selectEl) {
   const previousRole = selectEl?.dataset.currentRole || '';

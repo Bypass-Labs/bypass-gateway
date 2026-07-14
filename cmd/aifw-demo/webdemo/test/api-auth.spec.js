@@ -39,6 +39,64 @@ test('API calls attach the stored bearer token', async () => {
   expect(options.headers.get('Authorization')).toBe('Bearer signed-token');
 });
 
+test('enrollment credentials are tenant-bound and never persisted by the API client', async () => {
+  const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
+  const location = { pathname: '/app', search: '?tenant=acme', hash: '', replace: vi.fn() };
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_recoveredSecret123', auth_method: 'none',
+  }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  }));
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('fetch', fetchMock);
+
+  const api = await import('../api.js');
+  await expect(api.getAdminEnrollmentCredentials()).resolves.toEqual({
+    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_recoveredSecret123', auth_method: 'none',
+  });
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/admin/enrollment-credentials?tenant_id=acme');
+  expect(fetchMock.mock.calls[0][1].method).toBe('GET');
+  expect(fetchMock.mock.calls[0][1].headers.get('Authorization')).toBe('Bearer signed-token');
+  expect(storage.setItem).not.toHaveBeenCalled();
+});
+
+test('enrollment credentials reject a cross-tenant response', async () => {
+  const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
+  const location = { pathname: '/app', search: '?tenant=acme', hash: '', replace: vi.fn() };
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+    tenant_id: 'other', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_otherSecret123', auth_method: 'none',
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+  const api = await import('../api.js');
+  await expect(api.getAdminEnrollmentCredentials()).rejects.toThrow('did not match this workspace');
+  expect(storage.setItem).not.toHaveBeenCalled();
+});
+
+test('legacy organization auth metadata does not hide a valid enrollment credential', async () => {
+  const storage = memoryStorage({ 'wcf-auth-token': 'signed-token' });
+  const location = { pathname: '/app', search: '?tenant=acme', hash: '', replace: vi.fn() };
+  vi.stubGlobal('window', { location });
+  vi.stubGlobal('location', location);
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_legacySecret123', auth_method: 'google',
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+  const api = await import('../api.js');
+  await expect(api.getAdminEnrollmentCredentials()).resolves.toEqual({
+    tenant_id: 'acme', tenant_url: 'https://gateway.webcook.app', app_id: 'wcf_legacySecret123', auth_method: 'google',
+  });
+  expect(storage.setItem).not.toHaveBeenCalled();
+});
+
 test('a 401 clears the stale session and redirects to login', async () => {
   const storage = memoryStorage({
     'wcf-auth-token': 'expired-token',
