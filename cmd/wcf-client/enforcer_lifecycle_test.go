@@ -759,6 +759,101 @@ func TestRoutingPolicySyncGatePreservesDisableAndLastKnownGoodRecovery(t *testin
 	}
 }
 
+func TestOrganizationRoutingStaysOffWhenTLSInitializationFailed(t *testing.T) {
+	cfg := &Config{
+		Mode: "org", TenantURL: "https://gateway.example.test", AppID: "wcf_test",
+		ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401",
+	}
+	proxy := NewProxy(cfg, nil)
+	proxy.SetTLSInitializationError(errors.New("CA certificate and private key do not match"))
+	enforcer := NewPolicyEnforcer(cfg)
+	enforcer.mu.Lock()
+	enforcer.synced = true
+	enforcer.mu.Unlock()
+	proxy.SetEnforcer(enforcer)
+	t.Cleanup(proxy.ClearEnforcer)
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	statusReq := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	statusRec := httptest.NewRecorder()
+	dashboard.handleStatus(statusRec, statusReq)
+	if statusRec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d body=%s", statusRec.Code, http.StatusOK, statusRec.Body.String())
+	}
+	var status statusResponse
+	if err := json.NewDecoder(statusRec.Body).Decode(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status.TLSInspect || status.TLSInspectError != "CA certificate and private key do not match" {
+		t.Fatalf("status did not expose the TLS startup failure: %+v", status)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/proxy-env", strings.NewReader(`{"enable":true}`))
+	rec := httptest.NewRecorder()
+
+	dashboard.handleProxyEnv(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want %d body=%s", rec.Code, http.StatusConflict, rec.Body.String())
+	}
+	var response map[string]string
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	if response["code"] != "tls_inspection_unavailable" ||
+		response["tls_inspection_error"] != "CA certificate and private key do not match" ||
+		!strings.Contains(response["error"], "direct access") {
+		t.Fatalf("unexpected TLS fail-safe response: %+v", response)
+	}
+	for _, message := range []string{
+		"TLS repair required",
+		"TLS inspection failed and organization AI requests are blocked",
+	} {
+		if !strings.Contains(string(dashboardHTML), message) {
+			t.Fatalf("dashboard does not explain TLS startup recovery state: missing %q", message)
+		}
+	}
+}
+
+func TestUnenrolledOrganizationRoutingStaysOffWhenTLSInitializationFailed(t *testing.T) {
+	cfg := &Config{Mode: "org", ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401"}
+	proxy := NewProxy(cfg, nil)
+	proxy.SetTLSInitializationError(errors.New("CA material unavailable"))
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	req := httptest.NewRequest(http.MethodPost, "/api/proxy-env", strings.NewReader(`{"enable":true}`))
+	rec := httptest.NewRecorder()
+
+	dashboard.handleProxyEnv(rec, req)
+
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "tls_inspection_unavailable") {
+		t.Fatalf("unenrolled organization routing was not blocked: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDashboardSerializesRoutingAndTrustMutations(t *testing.T) {
+	source, err := os.ReadFile("dashboard.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(source)
+	if !strings.Contains(text, "routingMu  sync.Mutex") {
+		t.Fatal("dashboard has no shared routing/trust mutation lock")
+	}
+	for _, handler := range []string{"handleProxyEnv", "handleTLSInspect"} {
+		start := strings.Index(text, "func (d *Dashboard) "+handler)
+		if start < 0 {
+			t.Fatalf("missing %s", handler)
+		}
+		next := strings.Index(text[start+1:], "\nfunc ")
+		section := text[start:]
+		if next >= 0 {
+			section = text[start : start+1+next]
+		}
+		if !strings.Contains(section, "d.routingMu.Lock()") ||
+			!strings.Contains(section, "defer d.routingMu.Unlock()") {
+			t.Fatalf("%s does not serialize routing/trust mutation", handler)
+		}
+	}
+}
+
 func TestDashboardPolicySyncDiagnosticsAreSafeAndKeepDisableAvailable(t *testing.T) {
 	html := string(dashboardHTML)
 	for _, required := range []string{
@@ -769,6 +864,9 @@ func TestDashboardPolicySyncDiagnosticsAreSafeAndKeepDisableAvailable(t *testing
 		"if (!disabling && organizationPolicySyncPending(currentState))",
 		"data.code === 'policy_sync_required'",
 		"proxyResult.code === 'policy_sync_required'",
+		"var routingActive = !!s.system_proxy_set || !!s.routing_partial",
+		"Routing partially active",
+		"Use Disable below to remove WCF-owned routing",
 	} {
 		if !strings.Contains(html, required) {
 			t.Errorf("dashboard policy readiness contract is missing %q", required)
@@ -782,7 +880,7 @@ func TestDashboardPolicySyncDiagnosticsAreSafeAndKeepDisableAvailable(t *testing
 		t.Fatal("dashboard TLS status section is missing")
 	}
 	tlsSection := html[tlsStart:]
-	active := strings.Index(tlsSection, "if (s.system_proxy_set) {")
+	active := strings.Index(tlsSection, "if (routingActive) {")
 	pending := strings.Index(tlsSection, "} else if (policySyncPending) {")
 	if active < 0 || pending < 0 || active > pending {
 		t.Fatal("active routing recovery is not evaluated before the policy synchronization wait state")

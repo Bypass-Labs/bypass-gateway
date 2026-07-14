@@ -20,6 +20,7 @@ const (
 	caTrustIdentitySchemaVersion = 1
 	caTrustIdentityFileName      = "ca-trust-identity.json"
 	maxCATrustIdentityBytes      = 4 * 1024
+	maxCACertificatePEMBytes     = 64 * 1024
 )
 
 type caCertificateIdentity struct {
@@ -37,31 +38,54 @@ func localCACertPath() string {
 	return filepath.Join(configDir(), "ca", "wfca.crt")
 }
 
-func loadCACertificateIdentity(certPath string) (caCertificateIdentity, error) {
+func loadCACertificate(certPath string) (*x509.Certificate, error) {
 	if strings.TrimSpace(certPath) == "" {
-		return caCertificateIdentity{}, fmt.Errorf("CA certificate path is empty")
+		return nil, fmt.Errorf("CA certificate path is empty")
 	}
-	contents, err := os.ReadFile(certPath)
+	contents, exists, err := readBoundedRegularFile(certPath, maxCACertificatePEMBytes)
 	if err != nil {
-		return caCertificateIdentity{}, fmt.Errorf("read CA certificate: %w", err)
+		return nil, fmt.Errorf("read CA certificate: %w", err)
 	}
+	if !exists {
+		return nil, fmt.Errorf("read CA certificate: %w", os.ErrNotExist)
+	}
+	return parseCACertificatePEM(contents)
+}
+
+func parseCACertificatePEM(contents []byte) (*x509.Certificate, error) {
 	block, trailing := pem.Decode(contents)
 	if block == nil || block.Type != "CERTIFICATE" || len(strings.TrimSpace(string(trailing))) != 0 {
-		return caCertificateIdentity{}, fmt.Errorf("CA certificate file must contain exactly one PEM certificate")
+		return nil, fmt.Errorf("CA certificate file must contain exactly one PEM certificate")
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return caCertificateIdentity{}, fmt.Errorf("parse CA certificate: %w", err)
+		return nil, fmt.Errorf("parse CA certificate: %w", err)
 	}
 	if !cert.IsCA || !cert.BasicConstraintsValid || cert.KeyUsage&x509.KeyUsageCertSign == 0 {
-		return caCertificateIdentity{}, fmt.Errorf("certificate is not a valid signing CA")
+		return nil, fmt.Errorf("certificate is not a valid signing CA")
 	}
-	sha1Sum := sha1.Sum(cert.Raw)
-	sha256Sum := sha256.Sum256(cert.Raw)
+	return cert, nil
+}
+
+func caIdentityForCertificate(cert *x509.Certificate) caCertificateIdentity {
+	return caIdentityForDER(cert.Raw)
+}
+
+func caIdentityForDER(der []byte) caCertificateIdentity {
+	sha1Sum := sha1.Sum(der)
+	sha256Sum := sha256.Sum256(der)
 	return caCertificateIdentity{
 		SHA1:   strings.ToUpper(hex.EncodeToString(sha1Sum[:])),
 		SHA256: strings.ToUpper(hex.EncodeToString(sha256Sum[:])),
-	}, nil
+	}
+}
+
+func loadCACertificateIdentity(certPath string) (caCertificateIdentity, error) {
+	cert, err := loadCACertificate(certPath)
+	if err != nil {
+		return caCertificateIdentity{}, err
+	}
+	return caIdentityForCertificate(cert), nil
 }
 
 func ensurePersistedCATrustIdentity(path string, identity caCertificateIdentity) error {

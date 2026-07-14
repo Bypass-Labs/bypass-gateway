@@ -634,13 +634,15 @@ function policySyncRequiredMessage(s) {
 }
 
 function renderDashboard(s) {
+  var routingActive = !!s.system_proxy_set || !!s.routing_partial;
   var meta = 'v' + s.version + ' \u00b7 ' + s.proxy_addr;
   if (s.enforcement_ready && s.policy_sync_error) meta += ' \u00b7 Organization protection active (policy refresh delayed)';
   else if (s.enforcement_ready) meta += ' \u00b7 Organization policy active';
   else if (s.enforcement_on && !s.policy_sync_ready) meta += ' \u00b7 Policy sync required before inspected AI traffic can proceed';
   else if (s.policy_sync_ready && !s.tls_inspect) meta += ' \u00b7 Policy ready; TLS inspection unavailable';
   else if (s.policy_sync_ready && !s.tls_trusted) meta += ' \u00b7 Policy ready; CA trust required';
-  else if (s.policy_sync_ready && !s.system_proxy_set) meta += ' \u00b7 Policy ready; routing setup required';
+  else if (s.policy_sync_ready && s.routing_partial) meta += ' \u00b7 Partial routing cleanup required';
+  else if (s.policy_sync_ready && !routingActive) meta += ' \u00b7 Policy ready; routing setup required';
   document.getElementById('headerMeta').textContent = meta;
 
   // Auth area: show email+signout for authenticated, "Sign in" for guest
@@ -710,9 +712,9 @@ function renderDashboard(s) {
   document.getElementById('sAIReqs').textContent = totalAI;
   var noTraffic = totalAI === 0 && s.uptime_seconds > 120;
   document.getElementById('noTrafficBanner').classList.toggle('hidden', !noTraffic);
-  document.getElementById('noTrafficTitle').textContent = s.system_proxy_set ?
+  document.getElementById('noTrafficTitle').textContent = routingActive ?
     'No traffic is reaching this client' : 'No AI traffic detected';
-  document.getElementById('noTrafficDescription').textContent = s.system_proxy_set ?
+  document.getElementById('noTrafficDescription').textContent = routingActive ?
     'System routing is configured, but no AI requests have reached the local proxy. Restart affected applications and verify that they use system proxy settings.' :
     'Applications are not routed through the local proxy yet. Enable system routing or use the Setup Guide.';
 
@@ -720,10 +722,15 @@ function renderDashboard(s) {
   var routingEnable = document.getElementById('enableProxyBtn');
   var routingStatus = document.getElementById('proxyEnvStatus');
   var policySyncPending = organizationPolicySyncPending(s);
-  if (s.system_proxy_set) {
-    routingEnable.textContent = 'System proxy active';
+  var tlsStartupBlocked = s.mode === 'org' && !s.tls_inspect;
+  if (routingActive) {
+    routingEnable.textContent = s.routing_partial ? 'Routing partially active' : 'System proxy active';
     routingEnable.disabled = true;
-    if (policySyncPending) {
+    if (tlsStartupBlocked) {
+      routingStatus.textContent = 'System routing is still active, but TLS inspection failed and organization AI requests are blocked. Use Disable below to restore direct access.';
+    } else if (s.routing_partial) {
+      routingStatus.textContent = (s.routing_detail || 'Only part of WCF routing is active.') + ' Use Disable below to remove WCF-owned routing.';
+    } else if (policySyncPending) {
       routingStatus.textContent = policySyncRequiredMessage(s) + ' Routing is still active; use Disable below to restore direct access.';
     } else if (s.tls_inspect && s.tls_trusted) {
       routingStatus.textContent = '\u2714 System proxy and CA trust are active. Restart AI tools if they were already running.';
@@ -736,6 +743,10 @@ function renderDashboard(s) {
     routingEnable.textContent = 'Use Setup Guide';
     routingEnable.disabled = true;
     routingStatus.textContent = 'Automatic routing and system trust are unavailable. Use the Setup Guide for per-process proxy and CA trust.';
+  } else if (tlsStartupBlocked) {
+    routingEnable.textContent = 'TLS repair required';
+    routingEnable.disabled = true;
+    routingStatus.textContent = 'Organization routing remains off: ' + (s.tls_inspection_error || 'TLS inspection is unavailable.');
   } else if (policySyncPending) {
     routingEnable.textContent = 'Waiting for policy';
     routingEnable.disabled = true;
@@ -752,7 +763,7 @@ function renderDashboard(s) {
   var tlsBadge = document.getElementById('tlsBadge');
   var tlsAction = document.getElementById('tlsActionBtn');
   tlsAction.disabled = false;
-  if (s.system_proxy_set) {
+  if (routingActive) {
     tlsAction.textContent = 'Disable';
     tlsAction.dataset.action = 'disable';
     if (s.tls_inspect && s.tls_trusted && !policySyncPending) {
@@ -764,9 +775,13 @@ function renderDashboard(s) {
       tlsBadge.textContent = 'Attention';
       tlsBadge.style.background = 'var(--warning)';
       tlsBadge.style.color = 'var(--warning-fg)';
-      document.getElementById('tlsDesc').textContent = policySyncPending
-        ? policySyncRequiredMessage(s) + ' Routing is still active; disable it to restore direct access.'
-        : 'Routing is active, but CA trust is unavailable. Disable routing to restore direct access.';
+      document.getElementById('tlsDesc').textContent = tlsStartupBlocked
+        ? 'TLS inspection failed and organization AI requests are blocked. Disable routing to restore direct access.'
+        : (policySyncPending
+          ? policySyncRequiredMessage(s) + ' Routing is still active; disable it to restore direct access.'
+          : (s.routing_partial
+            ? (s.routing_detail || 'Only part of WCF routing is active.') + ' Disable it before retrying setup.'
+            : 'Routing is active, but CA trust is unavailable. Disable routing to restore direct access.'));
     }
   } else if (!s.system_proxy_auto_supported) {
     tlsBadge.textContent = 'Manual setup';
@@ -776,6 +791,14 @@ function renderDashboard(s) {
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = 'Automatic routing and CA trust require an interactive user session. Use the Setup Guide.';
+  } else if (tlsStartupBlocked) {
+    tlsBadge.textContent = 'Repair required';
+    tlsBadge.style.background = 'var(--danger-bg)';
+    tlsBadge.style.color = 'var(--danger)';
+    tlsAction.textContent = 'Unavailable';
+    tlsAction.dataset.action = '';
+    tlsAction.disabled = true;
+    document.getElementById('tlsDesc').textContent = 'TLS inspection could not start: ' + (s.tls_inspection_error || 'inspection material is unavailable') + '. Routing remains disabled for organization protection.';
   } else if (policySyncPending) {
     tlsBadge.textContent = 'Waiting for policy';
     tlsBadge.style.background = 'var(--warning)';
@@ -805,7 +828,9 @@ function renderDashboard(s) {
     tlsAction.textContent = 'Unavailable';
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
-    document.getElementById('tlsDesc').textContent = 'TLS inspection is not available. AI traffic is tunneled opaquely.';
+    document.getElementById('tlsDesc').textContent = s.tls_inspection_error
+      ? 'TLS inspection could not start: ' + s.tls_inspection_error + '. Routing remains disabled for organization protection.'
+      : 'TLS inspection is not available. AI traffic is tunneled opaquely.';
   }
 }
 
@@ -1401,18 +1426,20 @@ async function doEnableProxy() {
         : '\u2714 System proxy configured. TLS content inspection is unavailable, so HTTPS traffic remains opaque.';
       btn.textContent = 'System proxy active';
       setTimeout(fetchStatus, 1000);
-    } else {
-      var syncBlocked = data.code === 'policy_sync_required';
-      status.textContent = syncBlocked ? policySyncRequiredMessage(data) : (data.error || 'Failed');
-      btn.textContent = syncBlocked ? 'Waiting for policy' : 'Enable system proxy';
-      btn.disabled = syncBlocked;
+	  } else {
+	    var syncBlocked = data.code === 'policy_sync_required';
+	    var tlsBlocked = data.code === 'tls_inspection_unavailable';
+	    status.textContent = syncBlocked ? policySyncRequiredMessage(data) : (data.error || 'Failed');
+	    btn.textContent = syncBlocked ? 'Waiting for policy' : (tlsBlocked ? 'TLS repair required' : 'Enable system proxy');
+	    btn.disabled = syncBlocked || tlsBlocked;
       btn.removeAttribute('aria-busy');
     }
-  } catch(e) {
-    var syncBlocked = e.code === 'policy_sync_required';
-    status.textContent = syncBlocked ? policySyncRequiredMessage(e.data || {}) : (e.message || 'Unable to configure routing');
-    btn.textContent = syncBlocked ? 'Waiting for policy' : 'Enable system proxy';
-    btn.disabled = syncBlocked;
+	} catch(e) {
+	  var syncBlocked = e.code === 'policy_sync_required';
+	  var tlsBlocked = e.code === 'tls_inspection_unavailable';
+	  status.textContent = syncBlocked ? policySyncRequiredMessage(e.data || {}) : (e.message || 'Unable to configure routing');
+	  btn.textContent = syncBlocked ? 'Waiting for policy' : (tlsBlocked ? 'TLS repair required' : 'Enable system proxy');
+	  btn.disabled = syncBlocked || tlsBlocked;
     btn.removeAttribute('aria-busy');
   }
   btn.removeAttribute('aria-busy');
@@ -1447,11 +1474,12 @@ async function doToggleInspection() {
       if (!trustResult.ok) throw new Error(trustResult.error || 'CA trust removal failed');
     }
     if (!syncBlocked) await fetchStatus();
-  } catch(e) {
-    var syncBlocked = e.code === 'policy_sync_required';
-    document.getElementById('tlsDesc').textContent = syncBlocked ? policySyncRequiredMessage(e.data || {}) : (e.message || 'Unable to update inspection settings.');
-    btn.disabled = syncBlocked;
-    btn.textContent = syncBlocked ? 'Waiting for policy' : (disabling ? 'Disable' : 'Enable routing');
+	} catch(e) {
+	  var syncBlocked = e.code === 'policy_sync_required';
+	  var tlsBlocked = e.code === 'tls_inspection_unavailable';
+	  document.getElementById('tlsDesc').textContent = syncBlocked ? policySyncRequiredMessage(e.data || {}) : (e.message || 'Unable to update inspection settings.');
+	  btn.disabled = syncBlocked || tlsBlocked;
+	  btn.textContent = syncBlocked ? 'Waiting for policy' : (tlsBlocked ? 'TLS repair required' : (disabling ? 'Disable' : 'Enable routing'));
   }
   btn.removeAttribute('aria-busy');
 }

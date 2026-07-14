@@ -96,7 +96,7 @@ func ownedCATrustedForSnapshot(certPath string) (bool, error) {
 	if err != nil || !found {
 		return false, err
 	}
-	return isCAThumbprintTrusted(identity.SHA1)
+	return isCAIdentityTrusted(identity)
 }
 
 func restoreOwnedRoutingSnapshot(proxyAddr, dashboardAddr, caCertPath string, snapshot ownedRoutingSnapshot) error {

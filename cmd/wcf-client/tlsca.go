@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -10,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"math/big"
 	"net"
@@ -19,7 +21,10 @@ import (
 	"time"
 )
 
-const leafCertificateRenewBefore = 2 * time.Hour
+const (
+	leafCertificateRenewBefore = 2 * time.Hour
+	maxCAPrivateKeyPEMBytes    = 64 * 1024
+)
 
 // WFCA manages a per-machine root CA for TLS interception.
 type WFCA struct {
@@ -33,6 +38,69 @@ type WFCA struct {
 	cache map[string]*tls.Certificate // host → leaf cert cache
 }
 
+type tlsCAStartupResult struct {
+	CA            *WFCA
+	Err           error
+	RecoveredFrom error
+}
+
+var caStartupProcessMu sync.Mutex
+
+// initializeTLSCA loads the inspection CA and repairs app-owned material that
+// cannot be used. Routing is cleared before replacement so an already-running
+// application can never be left pointed at a newly generated, untrusted CA.
+func initializeTLSCA(
+	configDir string,
+	snap ConfigSnapshot,
+	clearRouting func(string, string, string) error,
+	removeTrust func(string) error,
+) tlsCAStartupResult {
+	caStartupProcessMu.Lock()
+	defer caStartupProcessMu.Unlock()
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		return tlsCAStartupResult{Err: fmt.Errorf("prepare CA configuration directory: %w", err)}
+	}
+	releaseLock, err := acquireCAStartupLock(configDir)
+	if err != nil {
+		return tlsCAStartupResult{Err: fmt.Errorf("acquire CA startup lock: %w", err)}
+	}
+	defer releaseLock()
+
+	ca, loadErr := LoadOrCreateCA(configDir)
+	if loadErr == nil {
+		return tlsCAStartupResult{CA: ca}
+	}
+	result := tlsCAStartupResult{RecoveredFrom: loadErr}
+	if clearRouting == nil {
+		result.Err = fmt.Errorf("load inspection CA: %w; routing cleanup is unavailable", loadErr)
+		return result
+	}
+	certPath := filepath.Join(configDir, "ca", "wfca.crt")
+	if err := clearRouting(snap.ProxyAddr, snap.DashboardAddr, certPath); err != nil {
+		result.Err = fmt.Errorf("load inspection CA: %w; clear existing routing before CA repair: %v", loadErr, err)
+		return result
+	}
+	if removeTrust == nil {
+		result.Err = fmt.Errorf("load inspection CA: %w; trusted-root cleanup is unavailable", loadErr)
+		return result
+	}
+	if err := removeTrust(certPath); err != nil {
+		result.Err = fmt.Errorf("load inspection CA: %w; remove old CA trust before repair: %v", loadErr, err)
+		return result
+	}
+	if err := resetInvalidCAFiles(configDir); err != nil {
+		result.Err = fmt.Errorf("load inspection CA: %w; reset invalid CA material: %v", loadErr, err)
+		return result
+	}
+	repaired, repairErr := LoadOrCreateCA(configDir)
+	if repairErr != nil {
+		result.Err = fmt.Errorf("load inspection CA: %w; generate replacement CA: %v", loadErr, repairErr)
+		return result
+	}
+	result.CA = repaired
+	return result
+}
+
 // LoadOrCreateCA loads an existing WCF CA from configDir, or generates
 // a new one if none exists. Returns nil if TLS inspection is disabled.
 func LoadOrCreateCA(configDir string) (*WFCA, error) {
@@ -41,16 +109,26 @@ func LoadOrCreateCA(configDir string) (*WFCA, error) {
 	keyPath := filepath.Join(certDir, "wfca.key")
 
 	w := &WFCA{certDir: certDir, now: time.Now, cache: make(map[string]*tls.Certificate)}
+	if err := ensureCADirectory(certDir); err != nil {
+		return nil, fmt.Errorf("prepare ca dir: %w", err)
+	}
 
 	// Try loading existing CA.
-	if _, err := os.Stat(certPath); err == nil {
-		return w, w.load(certPath, keyPath)
+	if _, err := os.Lstat(certPath); err == nil {
+		if err := w.load(certPath, keyPath); err != nil {
+			return nil, err
+		}
+		return w, nil
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("inspect ca cert: %w", err)
+	}
+	if _, err := os.Lstat(keyPath); err == nil {
+		return nil, fmt.Errorf("incomplete CA material: private key exists without certificate")
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("inspect ca key: %w", err)
 	}
 
 	// Generate new CA.
-	if err := os.MkdirAll(certDir, 0700); err != nil {
-		return nil, fmt.Errorf("create ca dir: %w", err)
-	}
 	if err := w.generate(certPath, keyPath); err != nil {
 		return nil, err
 	}
@@ -58,37 +136,131 @@ func LoadOrCreateCA(configDir string) (*WFCA, error) {
 	return w, nil
 }
 
+func ensureCADirectory(path string) error {
+	info, err := os.Lstat(path)
+	if err == nil {
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return fmt.Errorf("CA path is not a real directory")
+		}
+		return os.Chmod(path, 0o700)
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o700)
+}
+
+func resetInvalidCAFiles(configDir string) error {
+	certDir := filepath.Join(configDir, "ca")
+	if err := ensureCADirectory(certDir); err != nil {
+		return err
+	}
+	for _, name := range []string{"wfca.crt", "wfca.key"} {
+		path := filepath.Join(certDir, name)
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			return fmt.Errorf("CA file path is a directory: %s", name)
+		}
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func publishCAFile(path string, data []byte, mode fs.FileMode) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".wfca-pending-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(mode); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	// Hard-link publication is atomic and refuses to replace another process's
+	// completed file. The temporary link is removed by the deferred cleanup.
+	return os.Link(tmpName, path)
+}
+
 func (w *WFCA) load(certPath, keyPath string) error {
-	certPEM, err := os.ReadFile(certPath)
+	certPEM, exists, err := readBoundedRegularFile(certPath, maxCACertificatePEMBytes)
 	if err != nil {
 		return fmt.Errorf("read ca cert: %w", err)
 	}
-	keyPEM, err := os.ReadFile(keyPath)
+	if !exists {
+		return fmt.Errorf("read ca cert: %w", os.ErrNotExist)
+	}
+	keyPEM, exists, err := readBoundedRegularFile(keyPath, maxCAPrivateKeyPEMBytes)
 	if err != nil {
 		return fmt.Errorf("read ca key: %w", err)
 	}
-
-	block, _ := pem.Decode(certPEM)
-	if block == nil {
-		return fmt.Errorf("invalid ca cert PEM")
+	if !exists {
+		return fmt.Errorf("read ca key: %w", os.ErrNotExist)
 	}
-	cert, err := x509.ParseCertificate(block.Bytes)
+
+	cert, err := parseCACertificatePEM(certPEM)
 	if err != nil {
-		return fmt.Errorf("parse ca cert: %w", err)
+		return fmt.Errorf("validate ca cert: %w", err)
 	}
 
-	block, _ = pem.Decode(keyPEM)
-	if block == nil {
-		return fmt.Errorf("invalid ca key PEM")
+	block, trailing := pem.Decode(keyPEM)
+	if block == nil || block.Type != "EC PRIVATE KEY" || len(bytes.TrimSpace(trailing)) != 0 {
+		return fmt.Errorf("CA key file must contain exactly one EC PRIVATE KEY")
 	}
 	key, err := x509.ParseECPrivateKey(block.Bytes)
 	if err != nil {
 		return fmt.Errorf("parse ca key: %w", err)
 	}
+	if err := validateLoadedCAKeyPair(cert, key, w.currentTime()); err != nil {
+		return err
+	}
 
 	w.caCert = cert
 	w.caKey = key
 	w.caPEM = certPEM
+	return nil
+}
+
+func validateLoadedCAKeyPair(cert *x509.Certificate, key *ecdsa.PrivateKey, now time.Time) error {
+	if cert == nil || key == nil {
+		return fmt.Errorf("CA certificate or private key is unavailable")
+	}
+	if now.Before(cert.NotBefore) || !now.Before(cert.NotAfter) {
+		return fmt.Errorf("CA certificate is not valid at the current time")
+	}
+	if err := cert.CheckSignatureFrom(cert); err != nil {
+		return fmt.Errorf("CA certificate is not self-signed: %w", err)
+	}
+	publicKey, ok := cert.PublicKey.(*ecdsa.PublicKey)
+	if !ok {
+		return fmt.Errorf("CA certificate does not contain an ECDSA public key")
+	}
+	if !publicKey.Equal(&key.PublicKey) {
+		return fmt.Errorf("CA certificate and private key do not match")
+	}
 	return nil
 }
 
@@ -127,20 +299,21 @@ func (w *WFCA) generate(certPath, keyPath string) error {
 		return fmt.Errorf("parse generated cert: %w", err)
 	}
 
-	// Write cert PEM.
+	// Encode the complete pair before publishing either file. Publish the key
+	// first so a crash can only leave an incomplete pair, which startup recovery
+	// recognizes and replaces, never a certificate with a missing key.
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER})
-	if err := os.WriteFile(certPath, certPEM, 0644); err != nil {
-		return fmt.Errorf("write ca cert: %w", err)
-	}
-
-	// Write key PEM (restricted permissions).
 	keyDER, err := x509.MarshalECPrivateKey(key)
 	if err != nil {
 		return fmt.Errorf("marshal ca key: %w", err)
 	}
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
-	if err := os.WriteFile(keyPath, keyPEM, 0600); err != nil {
-		return fmt.Errorf("write ca key: %w", err)
+	if err := publishCAFile(keyPath, keyPEM, 0o600); err != nil {
+		return fmt.Errorf("publish ca key: %w", err)
+	}
+	if err := publishCAFile(certPath, certPEM, 0o644); err != nil {
+		_ = os.Remove(keyPath)
+		return fmt.Errorf("publish ca cert: %w", err)
 	}
 
 	w.caCert = cert

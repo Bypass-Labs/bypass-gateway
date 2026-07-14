@@ -155,17 +155,18 @@ func pacScriptForPolicy(proxyAddr string, domains, infrastructure []string, full
 // Proxy is a local HTTP proxy that intercepts AI-bound requests for local
 // inspection and optional organization-policy enforcement.
 type Proxy struct {
-	cfg       *Config
-	ca        *WFCA // nil = TLS inspection disabled (opaque tunnels)
-	quota     *roleQuotaManager
-	server    *http.Server
-	stats     ProxyStats
-	reqLog    RequestLog
-	providers ProviderTracker
-	timeline  HourlyTimeline
-	started   time.Time
-	enforcer  atomic.Pointer[PolicyEnforcer] // nil when not in org mode; published/read concurrently
-	update    atomic.Pointer[UpdateInfo]     // latest update-check result; nil until first check
+	cfg          *Config
+	ca           *WFCA // nil = TLS inspection disabled (opaque tunnels)
+	tlsInitError string
+	quota        *roleQuotaManager
+	server       *http.Server
+	stats        ProxyStats
+	reqLog       RequestLog
+	providers    ProviderTracker
+	timeline     HourlyTimeline
+	started      time.Time
+	enforcer     atomic.Pointer[PolicyEnforcer] // nil when not in org mode; published/read concurrently
+	update       atomic.Pointer[UpdateInfo]     // latest update-check result; nil until first check
 }
 
 // Enforcer returns the active policy enforcer, or nil. Safe for concurrent use.
@@ -654,6 +655,16 @@ func NewProxy(cfg *Config, ca *WFCA) *Proxy {
 
 // TLSEnabled reports whether TLS interception is available.
 func (p *Proxy) TLSEnabled() bool { return p.ca != nil }
+
+// SetTLSInitializationError records why the local inspection CA could not load.
+// It is called during startup before the proxy and dashboard begin serving.
+func (p *Proxy) SetTLSInitializationError(err error) {
+	if err != nil {
+		p.tlsInitError = err.Error()
+	}
+}
+
+func (p *Proxy) TLSInitializationError() string { return p.tlsInitError }
 
 // Uptime returns how long the proxy has been running.
 func (p *Proxy) Uptime() time.Duration { return time.Since(p.started) }

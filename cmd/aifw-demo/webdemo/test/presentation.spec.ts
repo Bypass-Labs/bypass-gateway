@@ -309,6 +309,11 @@ test.describe('presentation readiness', () => {
       await expect(link).toHaveClass(/on/);
       await expect(page.locator('#crumbsTitle')).not.toHaveText('');
       await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
+      if (view === 'playground') {
+        const playground = page.frameLocator('#content iframe.playground-frame');
+        await expect(playground.locator('.scene-stage')).toHaveAttribute('aria-busy', 'false', { timeout: 10_000 });
+        await expect(playground.locator('#btn-next')).toBeEnabled();
+      }
       expect(await page.locator('#content > *').count(), `${view} should render content`).toBeGreaterThan(0);
       await expectNoHorizontalOverflow(page, `app view ${view}`);
     }

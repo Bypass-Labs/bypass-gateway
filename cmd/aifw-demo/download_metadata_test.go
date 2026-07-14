@@ -615,6 +615,10 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	workflowText := string(workflow)
 	for _, required := range []string{
 		"Native Windows MSI enrollment smoke",
+		"Native Windows certificate-store checks",
+		"TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent",
+		"TestCAStartupLockSerializesAndReleases",
+		"TestClientInstanceLockIsExclusiveAndReleased",
 		"WCF_SKIP_LAUNCH=1",
 		"WaitForExit(120000)",
 		"smoke-expired-app",
@@ -642,6 +646,23 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"Assert-LegacyStartMenuInstalled 'v1.0.9 fixture install'",
 		"Assert-CurrentStartMenuInstalled 'v1.0.9 major upgrade'",
 		"Assert-CurrentStartMenuRemoved 'Upgraded-client true uninstall'",
+		"$activeProfileRoot = $newResult.Root",
+		"$routingAttempted = $true",
+		"Write-NativeRoutingDiagnostics 'initial protection enable'",
+		"status_error=",
+		"ca_thumbprint=",
+		"current_user_root_present=",
+		"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
+		"hkcu_internet_settings pac=",
+		"hkcu_environment $name=$valueState",
+		"Get-Process -Name 'certutil'",
+		"client stdout",
+		"client stderr",
+		"client log",
+		"if (($routingAttempted -or $routingEnabled)",
+		"Upload native Windows smoke failure diagnostics",
+		"windows-native-smoke-failure-${{ github.run_id }}-${{ github.run_attempt }}",
+		"wcf-native-routing-diagnostics.txt",
 	} {
 		if !strings.Contains(workflowText, required) {
 			t.Fatalf("release workflow is missing %q", required)
@@ -649,5 +670,46 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	}
 	if count := strings.Count(workflowText, "[Environment+SpecialFolder]::CommonPrograms"); count < 2 {
 		t.Fatalf("release workflow resolves the per-machine ProgramMenuFolder %d times, want both fresh-install and upgrade smoke coverage", count)
+	}
+
+	initialEnable := strings.Index(workflowText, `$routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post`)
+	if initialEnable < 0 {
+		t.Fatal("release workflow is missing the native routing enable request")
+	}
+	beforeEnable := workflowText[:initialEnable]
+	activeProfile := strings.LastIndex(beforeEnable, "$activeProfileRoot = $newResult.Root")
+	routingAttempted := strings.LastIndex(beforeEnable, "$routingAttempted = $true")
+	if activeProfile < 0 || routingAttempted < activeProfile {
+		t.Fatal("native smoke must bind the active profile and mark routing attempted before enabling protection")
+	}
+	afterEnable := workflowText[initialEnable:]
+	diagnostics := strings.Index(afterEnable, "Write-NativeRoutingDiagnostics 'initial protection enable'")
+	partialCleanup := strings.Index(afterEnable, "if (($routingAttempted -or $routingEnabled)")
+	if diagnostics < 0 || partialCleanup < diagnostics {
+		t.Fatal("native routing failures must emit diagnostics before partial-attempt cleanup")
+	}
+	cleanupBlock := afterEnable[partialCleanup:]
+	if !strings.Contains(cleanupBlock, `-Body '{"enable":false}'`) ||
+		!strings.Contains(cleanupBlock, `-Body '{"action":"remove"}'`) {
+		t.Fatal("partial-attempt cleanup must remove both system routing and CA trust")
+	}
+
+	proxyResolution := strings.Index(afterEnable, "Windows system proxy did not resolve Claude through WCF")
+	tlsBlock := strings.Index(afterEnable, "Inspected HTTPS policy result was status=")
+	recentRequest := strings.Index(afterEnable, "Inspected Claude block was not recorded in Recent Requests")
+	if proxyResolution < 0 || tlsBlock < proxyResolution || recentRequest < tlsBlock {
+		t.Fatal("native diagnostics hardening must retain ordered OS routing, inspected TLS, and Recent Requests assertions")
+	}
+
+	diagnosticUpload := strings.Index(workflowText, "- name: Upload native Windows smoke failure diagnostics")
+	upgradeSmoke := strings.Index(workflowText, "- name: Native Windows v1.0.9 MSI upgrade preserves enrollment")
+	if diagnosticUpload < initialEnable || upgradeSmoke < diagnosticUpload {
+		t.Fatal("native failure diagnostics must upload immediately before the upgrade smoke")
+	}
+	uploadStep := workflowText[diagnosticUpload:upgradeSmoke]
+	if !strings.Contains(uploadStep, "if: failure()") ||
+		!strings.Contains(uploadStep, "continue-on-error: true") ||
+		!strings.Contains(uploadStep, "if-no-files-found: warn") {
+		t.Fatal("native diagnostics upload must run only on failure and must not mask the original smoke failure")
 	}
 }
