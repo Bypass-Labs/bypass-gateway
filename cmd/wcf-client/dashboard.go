@@ -503,6 +503,19 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Enable {
+		// An enrolled organization client fails closed when no authenticated
+		// policy has been accepted. Do not install trust or steer traffic into
+		// that state: the resulting 503s look like a TLS outage and leave the
+		// user without a recovery path. A last-known-good policy remains Ready
+		// while a later refresh is delayed, so it is safe to keep routing.
+		if policyStatus, required := routingPolicySyncRequired(body.Enable, snap, d.proxy); required {
+			writeJSONResponse(w, http.StatusConflict, map[string]any{
+				"error":             "Organization policy must finish synchronizing before routing can be enabled.",
+				"code":              "policy_sync_required",
+				"policy_sync_error": policyStatus.SyncError,
+			})
+			return
+		}
 		if !systemProxySupported() {
 			writeErr(w, http.StatusNotImplemented, "automatic system proxy configuration is not supported on this platform; use the Setup Guide")
 			return
@@ -554,6 +567,21 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]bool{"ok": true, "enabled": body.Enable})
+}
+
+func routingPolicySyncRequired(enable bool, snap ConfigSnapshot, proxy *Proxy) (PolicyEnforcerStatus, bool) {
+	if !enable || snap.Mode != "org" || !snap.Enrolled() {
+		return PolicyEnforcerStatus{}, false
+	}
+	if proxy == nil {
+		return PolicyEnforcerStatus{}, true
+	}
+	enforcer := proxy.Enforcer()
+	if enforcer == nil {
+		return PolicyEnforcerStatus{}, true
+	}
+	status := enforcer.Status()
+	return status, !status.Ready
 }
 
 func writeJSONResponse(w http.ResponseWriter, status int, payload any) {

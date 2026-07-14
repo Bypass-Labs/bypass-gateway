@@ -137,7 +137,11 @@ type applicationPolicyMutationRequest struct {
 }
 
 var builtinApplicationAliases = map[string][]string{
-	"claude":     {"api.anthropic.com"},
+	// Anthropic identifies these as existing endpoints carrying Claude chat
+	// traffic. Broad apex domains are intentionally excluded because aliases
+	// use suffix matching:
+	// https://support.claude.com/en/articles/13065128-claude-in-chrome-admin-controls
+	"claude":     {"api.anthropic.com", "platform.claude.com"},
 	"gemini":     {"generativelanguage.googleapis.com"},
 	"perplexity": {"api.perplexity.ai"},
 	"grok":       {"api.x.ai", "x.ai"},

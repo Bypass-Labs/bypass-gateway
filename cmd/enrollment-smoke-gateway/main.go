@@ -4,7 +4,11 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -19,10 +23,24 @@ import (
 	"sync"
 	"time"
 
+	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/aifw/aifw/internal/detection/rules"
+	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/google/uuid"
 )
 
-const enrollmentSchemaVersion = 1
+const (
+	enrollmentSchemaVersion   = 1
+	policyBundleSchemaVersion = 2
+	smokePolicyVersion        = "pv_release_smoke_v1"
+	smokePolicyKeyID          = "release-smoke-ed25519-v1"
+	smokeEvidenceProofDomain  = "WCF_EVIDENCE_PROOF_V1"
+)
+
+var smokePolicySigningKey = func() ed25519.PrivateKey {
+	seed := sha256.Sum256([]byte("WCF deterministic release smoke policy key v1"))
+	return ed25519.NewKeyFromSeed(seed[:])
+}()
 
 type enrollmentRequest struct {
 	SchemaVersion  int             `json:"schema_version"`
@@ -42,6 +60,81 @@ type scenarioState struct {
 	ClientVersions  []string        `json:"client_versions"`
 	ClientBuilds    []string        `json:"client_builds"`
 	ExpectedTenants []string        `json:"expected_tenants"`
+}
+
+type smokeClientRole struct {
+	Name        string   `json:"name"`
+	Sensitive   bool     `json:"sensitive"`
+	ToolsAllow  []string `json:"tools_allow"`
+	ToolsDeny   []string `json:"tools_deny"`
+	ScopesAllow []string `json:"scopes_allow"`
+	ScopesDeny  []string `json:"scopes_deny"`
+	TopicsDeny  []string `json:"topics_deny"`
+	ModelsAllow []string `json:"models_allow"`
+	TokensDay   int      `json:"tokens_per_day"`
+	RPM         int      `json:"requests_per_minute"`
+	PIIPolicy   string   `json:"pii_policy"`
+	Mode        string   `json:"mode"`
+}
+
+type smokeManagedRule struct {
+	ID               string `json:"id"`
+	Version          string `json:"version"`
+	Status           string `json:"status"`
+	ConfiguredAction string `json:"configured_action"`
+	EffectiveAction  string `json:"effective_action"`
+	OverrideLocked   bool   `json:"override_locked"`
+}
+
+type smokeRuleConditions struct {
+	Applications []string `json:"applications"`
+	Roles        []string `json:"roles"`
+	DataTypes    []string `json:"data_types"`
+	Keywords     []string `json:"keywords"`
+}
+
+type smokeCustomRule struct {
+	ID               string              `json:"id"`
+	Version          int64               `json:"version"`
+	Status           string              `json:"status"`
+	ConfiguredAction string              `json:"configured_action"`
+	EffectiveAction  string              `json:"effective_action"`
+	Conditions       smokeRuleConditions `json:"conditions"`
+	Exceptions       smokeRuleConditions `json:"exceptions"`
+}
+
+type smokeEvidenceProof struct {
+	Version   string `json:"version"`
+	KeyID     string `json:"key_id"`
+	Signature string `json:"signature"`
+}
+
+// smokePolicyBundle mirrors the installed client's strict v2 wire contract.
+// Field order is load-bearing because bundle_version hashes its unsigned JSON.
+type smokePolicyBundle struct {
+	SchemaVersion          int                        `json:"schema_version"`
+	BundleVersion          string                     `json:"bundle_version"`
+	PolicyVersion          string                     `json:"policy_version"`
+	AssignedRole           string                     `json:"assigned_role"`
+	Policies               []smokeClientRole          `json:"policies"`
+	ApplicationPolicy      applicationpolicy.Snapshot `json:"application_policy"`
+	ManagedRulePackVersion string                     `json:"managed_rule_pack_version"`
+	ManagedRules           []smokeManagedRule         `json:"managed_rules"`
+	CustomRules            []smokeCustomRule          `json:"custom_rules"`
+	EvidenceProof          *smokeEvidenceProof        `json:"evidence_proof,omitempty"`
+}
+
+type smokeJWK struct {
+	KeyType string `json:"kty"`
+	Curve   string `json:"crv"`
+	Alg     string `json:"alg"`
+	Use     string `json:"use"`
+	KeyID   string `json:"kid"`
+	X       string `json:"x"`
+}
+
+type smokeJWKSet struct {
+	Keys []smokeJWK `json:"keys"`
 }
 
 type smokeGateway struct {
@@ -98,11 +191,169 @@ func (g *smokeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	case r.Method == http.MethodGet && r.URL.Path == "/report":
 		g.writeReport(w)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/org/jwks":
+		g.writeJWKS(w)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/client/policy-bundle":
+		g.handlePolicyBundle(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/client/enroll":
 		g.handleEnrollment(w, r)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "code": "not_found"})
 	}
+}
+
+func (g *smokeGateway) handlePolicyBundle(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("schema_version") != "2" {
+		writeJSON(w, http.StatusNotAcceptable, map[string]any{
+			"ok": false, "code": "unsupported_policy_bundle_schema",
+			"supported_schema_versions": []int{policyBundleSchemaVersion},
+		})
+		return
+	}
+	tenantID, ok := smokeScenarioTenant(strings.TrimSpace(r.URL.Query().Get("app_id")))
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "code": "unknown_app_id"})
+		return
+	}
+	deviceID := strings.TrimSpace(r.URL.Query().Get("device_id"))
+	if deviceID == "" || len(deviceID) > 256 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "code": "invalid_device_id"})
+		return
+	}
+	if r.Header.Get("Authorization") != "Bearer "+smokeAccessToken(tenantID) {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "code": "client_unauthorized"})
+		return
+	}
+
+	bundle, err := newSmokePolicyBundle(tenantID, deviceID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "code": "policy_bundle_failed"})
+		return
+	}
+	w.Header().Set("ETag", `"`+bundle.BundleVersion+`"`)
+	writeJSON(w, http.StatusOK, bundle)
+}
+
+func (g *smokeGateway) writeJWKS(w http.ResponseWriter) {
+	publicKey := smokePolicySigningKey.Public().(ed25519.PublicKey)
+	writeJSON(w, http.StatusOK, smokeJWKSet{Keys: []smokeJWK{{
+		KeyType: "OKP",
+		Curve:   "Ed25519",
+		Alg:     "EdDSA",
+		Use:     "sig",
+		KeyID:   smokePolicyKeyID,
+		X:       base64.RawURLEncoding.EncodeToString(publicKey),
+	}}})
+}
+
+func smokeScenarioTenant(appID string) (string, bool) {
+	switch appID {
+	case "smoke-new-app":
+		return "tenant-new", true
+	case "smoke-existing-app":
+		return "tenant-existing", true
+	case "smoke-retry-app":
+		return "tenant-retry", true
+	case "smoke-mismatch-app":
+		return "tenant-mismatch-original", true
+	default:
+		return "", false
+	}
+}
+
+func newSmokePolicyBundle(tenantID, deviceID string) (smokePolicyBundle, error) {
+	services := []applicationpolicy.Service{{
+		ID: "claude", Domain: "claude.ai", Intent: applicationpolicy.IntentInherit,
+	}}
+	serviceJSON, err := json.Marshal(services)
+	if err != nil {
+		return smokePolicyBundle{}, err
+	}
+	serviceHash := sha256.Sum256(serviceJSON)
+	applicationVersion := smokePolicyVersion + ".apps_" + hex.EncodeToString(serviceHash[:6])
+
+	ruleSet := builtin.MustLoad()
+	managed := make([]smokeManagedRule, 0, len(ruleSet.Rules)+len(ruleSet.Combos))
+	appendRule := func(id string, severity rules.Severity, failClosed bool) {
+		action := "monitor"
+		if failClosed || severity >= rules.SevHigh {
+			action = "block"
+		}
+		managed = append(managed, smokeManagedRule{
+			ID: id, Version: ruleSet.Version, Status: "active",
+			ConfiguredAction: action, EffectiveAction: action, OverrideLocked: failClosed,
+		})
+	}
+	for _, rule := range ruleSet.Rules {
+		appendRule(rule.ID, rule.Severity, rule.FailClosed)
+	}
+	for _, combo := range ruleSet.Combos {
+		appendRule(combo.ID, combo.Severity, combo.FailClosed)
+	}
+
+	bundle := smokePolicyBundle{
+		SchemaVersion: policyBundleSchemaVersion,
+		PolicyVersion: smokePolicyVersion,
+		AssignedRole:  "release-smoke",
+		Policies: []smokeClientRole{{
+			Name: "release-smoke", ToolsAllow: []string{}, ToolsDeny: []string{},
+			ScopesAllow: []string{}, ScopesDeny: []string{}, TopicsDeny: []string{}, ModelsAllow: []string{},
+			PIIPolicy: "log", Mode: "monitor",
+		}},
+		ApplicationPolicy: applicationpolicy.Snapshot{
+			Version: applicationVersion, Mode: applicationpolicy.ModeMonitor, Services: services,
+		},
+		ManagedRulePackVersion: ruleSet.Version,
+		ManagedRules:           managed,
+		CustomRules:            []smokeCustomRule{},
+	}
+	bundle.BundleVersion, err = computeSmokePolicyBundleVersion(bundle)
+	if err != nil {
+		return smokePolicyBundle{}, err
+	}
+	payload, err := encodeSmokeEvidenceProofPayload(tenantID, deviceID, "pb", bundle.PolicyVersion, bundle.BundleVersion)
+	if err != nil {
+		return smokePolicyBundle{}, err
+	}
+	bundle.EvidenceProof = &smokeEvidenceProof{
+		Version: "1", KeyID: smokePolicyKeyID,
+		Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(smokePolicySigningKey, payload)),
+	}
+	return bundle, nil
+}
+
+func computeSmokePolicyBundleVersion(bundle smokePolicyBundle) (string, error) {
+	bundle.BundleVersion = ""
+	bundle.EvidenceProof = nil
+	raw, err := json.Marshal(bundle)
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.Sum256(raw)
+	return "pb_" + hex.EncodeToString(hash[:16]), nil
+}
+
+func encodeSmokeEvidenceProofPayload(tenantID, deviceID, surface, policyVersion, bundleVersion string) ([]byte, error) {
+	if tenantID == "" || deviceID == "" || surface != "pb" || policyVersion == "" || bundleVersion == "" {
+		return nil, errors.New("policy proof tuple is incomplete")
+	}
+	values := []string{tenantID, deviceID, surface, policyVersion, bundleVersion}
+	total := len(smokeEvidenceProofDomain)
+	for _, value := range values {
+		if len(value) > 1<<16 {
+			return nil, errors.New("policy proof tuple field is too long")
+		}
+		total += 4 + len(value)
+	}
+	payload := make([]byte, 0, total)
+	payload = append(payload, smokeEvidenceProofDomain...)
+	var length [4]byte
+	for _, value := range values {
+		binary.BigEndian.PutUint32(length[:], uint32(len(value)))
+		payload = append(payload, length[:]...)
+		payload = append(payload, value...)
+	}
+	return payload, nil
 }
 
 func (g *smokeGateway) handleEnrollment(w http.ResponseWriter, r *http.Request) {

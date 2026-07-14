@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -137,7 +138,9 @@ func Load(data []byte) (*RuleSet, error) {
 		})
 	}
 
-	sum := sha256.Sum256(data)
+	// Git may check embedded YAML out with CRLF on Windows. Hash a canonical
+	// representation so gateway and client builds identify the same rule pack.
+	sum := sha256.Sum256(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
 	rs.Version = hex.EncodeToString(sum[:])[:16]
 	return rs, nil
 }

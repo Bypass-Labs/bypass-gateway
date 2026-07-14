@@ -148,6 +148,13 @@ func TestRuleLoad_BuiltinsCleanCompile(t *testing.T) {
 	if rs.Version == "" || len(rs.Version) != 16 {
 		t.Fatalf("version=%q", rs.Version)
 	}
+	crlf, err := Load(bytes.ReplaceAll(builtin.RawYAML(), []byte("\n"), []byte("\r\n")))
+	if err != nil {
+		t.Fatalf("CRLF builtin rule pack did not load: %v", err)
+	}
+	if crlf.Version != rs.Version {
+		t.Fatalf("builtin line endings changed version: LF=%q CRLF=%q", rs.Version, crlf.Version)
+	}
 }
 
 func TestRuleLoad_VersionIsContentHash(t *testing.T) {
@@ -167,6 +174,13 @@ func TestRuleLoad_VersionIsContentHash(t *testing.T) {
 	}
 	if a.Version != b.Version {
 		t.Fatal("version not deterministic")
+	}
+	crlf, err := Load(bytes.ReplaceAll(y, []byte("\n"), []byte("\r\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if crlf.Version != a.Version {
+		t.Fatalf("line endings changed version: LF=%q CRLF=%q", a.Version, crlf.Version)
 	}
 	y2 := bytes.ReplaceAll(y, []byte("foo"), []byte("bar"))
 	c, _ := Load(y2)

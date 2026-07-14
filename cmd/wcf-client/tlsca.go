@@ -19,12 +19,15 @@ import (
 	"time"
 )
 
+const leafCertificateRenewBefore = 2 * time.Hour
+
 // WFCA manages a per-machine root CA for TLS interception.
 type WFCA struct {
 	caCert  *x509.Certificate
 	caKey   *ecdsa.PrivateKey
 	caPEM   []byte // PEM-encoded CA cert for export
 	certDir string
+	now     func() time.Time
 
 	mu    sync.Mutex
 	cache map[string]*tls.Certificate // host → leaf cert cache
@@ -37,7 +40,7 @@ func LoadOrCreateCA(configDir string) (*WFCA, error) {
 	certPath := filepath.Join(certDir, "wfca.crt")
 	keyPath := filepath.Join(certDir, "wfca.key")
 
-	w := &WFCA{certDir: certDir, cache: make(map[string]*tls.Certificate)}
+	w := &WFCA{certDir: certDir, now: time.Now, cache: make(map[string]*tls.Certificate)}
 
 	// Try loading existing CA.
 	if _, err := os.Stat(certPath); err == nil {
@@ -155,8 +158,9 @@ func (w *WFCA) CertPath() string { return filepath.Join(w.certDir, "wfca.crt") }
 // LeafCert returns a TLS certificate for the given host, signed by the CA.
 // Certificates are cached per host.
 func (w *WFCA) LeafCert(host string) (*tls.Certificate, error) {
+	now := w.currentTime()
 	w.mu.Lock()
-	if c, ok := w.cache[host]; ok {
+	if c, ok := w.cache[host]; ok && reusableLeafCertificate(c, now) {
 		w.mu.Unlock()
 		return c, nil
 	}
@@ -171,11 +175,12 @@ func (w *WFCA) LeafCert(host string) (*tls.Certificate, error) {
 	if err != nil {
 		return nil, err
 	}
+	issuedAt := w.currentTime()
 	template := &x509.Certificate{
 		SerialNumber:          serial,
 		Subject:               pkix.Name{CommonName: host},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(24 * time.Hour),
+		NotBefore:             issuedAt.Add(-time.Hour),
+		NotAfter:              issuedAt.Add(24 * time.Hour),
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
@@ -192,17 +197,22 @@ func (w *WFCA) LeafCert(host string) (*tls.Certificate, error) {
 	if err != nil {
 		return nil, err
 	}
+	leaf, err := x509.ParseCertificate(certDER)
+	if err != nil {
+		return nil, err
+	}
 
 	tlsCert := &tls.Certificate{
 		Certificate: [][]byte{certDER},
 		PrivateKey:  key,
+		Leaf:        leaf,
 	}
 
 	w.mu.Lock()
 	// Re-check: another goroutine may have minted a cert for this host while
 	// we were generating ours (browsers open many parallel TLS connections to
 	// the same host). Return the existing one so all connections agree.
-	if c, ok := w.cache[host]; ok {
+	if c, ok := w.cache[host]; ok && reusableLeafCertificate(c, w.currentTime()) {
 		w.mu.Unlock()
 		return c, nil
 	}
@@ -210,4 +220,26 @@ func (w *WFCA) LeafCert(host string) (*tls.Certificate, error) {
 	w.mu.Unlock()
 
 	return tlsCert, nil
+}
+
+func (w *WFCA) currentTime() time.Time {
+	if w.now != nil {
+		return w.now()
+	}
+	return time.Now()
+}
+
+func reusableLeafCertificate(c *tls.Certificate, now time.Time) bool {
+	if c == nil || len(c.Certificate) == 0 {
+		return false
+	}
+	leaf := c.Leaf
+	if leaf == nil {
+		var err error
+		leaf, err = x509.ParseCertificate(c.Certificate[0])
+		if err != nil {
+			return false
+		}
+	}
+	return !now.Before(leaf.NotBefore) && leaf.NotAfter.After(now.Add(leafCertificateRenewBefore))
 }
