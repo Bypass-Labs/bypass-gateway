@@ -2128,6 +2128,24 @@ test.describe('presentation-safe controls', () => {
   test('a stalled inventory response body reaches a bounded error state', async ({ page }) => {
     await page.clock.install();
     await page.addInitScript(() => {
+      const nativeSetTimeout = window.setTimeout.bind(window);
+      const nativeClearTimeout = window.clearTimeout.bind(window);
+      const adminDeadlines = new Set<number>();
+      const syncDeadlineCount = () => sessionStorage.setItem('pending-admin-deadlines', String(adminDeadlines.size));
+      window.setTimeout = ((handler: TimerHandler, timeout = 0, ...args: any[]) => {
+        const id = nativeSetTimeout(handler, timeout, ...args);
+        if (timeout === 10_000) {
+          adminDeadlines.add(id);
+          syncDeadlineCount();
+        }
+        return id;
+      }) as typeof window.setTimeout;
+      window.clearTimeout = ((id?: number) => {
+        if (id !== undefined && adminDeadlines.delete(id)) syncDeadlineCount();
+        nativeClearTimeout(id);
+      }) as typeof window.clearTimeout;
+      syncDeadlineCount();
+
       const nativeFetch = window.fetch.bind(window);
       window.fetch = async (input, init = {}) => {
         const url = new URL(typeof input === 'string' ? input : input instanceof Request ? input.url : String(input), location.href);
@@ -2137,7 +2155,10 @@ test.describe('presentation-safe controls', () => {
           const body = new ReadableStream({
             start(controller) {
               controller.enqueue(new TextEncoder().encode('{"tools":['));
-              const abort = () => controller.error(new DOMException('The operation was aborted.', 'AbortError'));
+              const abort = () => {
+                sessionStorage.setItem('stalled-inventory-aborted', '1');
+                controller.error(new DOMException('The operation was aborted.', 'AbortError'));
+              };
               if (signal?.aborted) abort();
               else signal?.addEventListener('abort', abort, { once:true });
             },
@@ -2152,8 +2173,12 @@ test.describe('presentation-safe controls', () => {
     }));
 
     await page.goto('/app?tenant=acme&view=apps');
-    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('stalled-inventory-requested'))).toBe('1');
-    await page.clock.fastForward(10_001);
+    await expect.poll(() => page.evaluate(() => ({
+      requested: sessionStorage.getItem('stalled-inventory-requested'),
+      pendingDeadlines: sessionStorage.getItem('pending-admin-deadlines'),
+    }))).toEqual({ requested:'1', pendingDeadlines:'1' });
+    await page.clock.runFor(10_001);
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('stalled-inventory-aborted'))).toBe('1');
     await expect(page.locator('[data-admin-error="monitored-tools"]')).toContainText('AI service inventory request timed out');
     await expect(page.getByRole('button', { name:'Add service' })).toBeEnabled();
     await expect(page.getByRole('heading', { name:'Application policy' })).toBeVisible();
