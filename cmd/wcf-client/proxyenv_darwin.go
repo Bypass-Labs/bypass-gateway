@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os/exec"
 	"strings"
@@ -24,34 +25,57 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 		port = parts[1]
 	}
 	pacURL := "http://" + dashboardAddr + "/proxy.pac"
+	services := activeNetworkServices()
+	type previousPAC struct {
+		url     string
+		enabled bool
+	}
+	previous := make(map[string]previousPAC, len(services))
+	for _, service := range services {
+		url, enabled, err := getAutoProxyURL(service)
+		if err != nil {
+			return routingOperationError("reading browser PAC settings", err)
+		}
+		previous[service] = previousPAC{url: url, enabled: enabled}
+		if url != "" && !isOwnedPACURL(url, "") {
+			slog.Warn("auto_proxy_foreign", "service", service,
+				"code", "foreign_pac_deployment_blocked",
+				"detail", "managed PAC left unchanged; automatic WCF routing was not enabled")
+			return foreignPACSetupError()
+		}
+	}
+	restorePACs := func() {
+		for service, old := range previous {
+			if old.url == "" {
+				_ = exec.Command("networksetup", "-setautoproxystate", service, "off").Run()
+				continue
+			}
+			_ = exec.Command("networksetup", "-setautoproxyurl", service, old.url).Run()
+			state := "off"
+			if old.enabled {
+				state = "on"
+			}
+			_ = exec.Command("networksetup", "-setautoproxystate", service, state).Run()
+		}
+	}
 
 	// 1. Auto-proxy (PAC) via networksetup — selective AI-only routing.
-	for _, svc := range activeNetworkServices() {
-		// Don't clobber a foreign/enterprise PAC (common on managed Macs).
-		// Leave it intact: AI traffic on this service won't be inspected via
-		// the PAC, but it keeps working and the CLI env vars below still cover
-		// terminal tools. Restoring an overwritten enterprise PAC is fragile,
-		// so we simply never overwrite one.
-		// Preserve a foreign PAC even when it is currently disabled — a managed
-		// Mac often stages a corporate PAC toggled off; overwriting its URL
-		// would still lose the original.
-		if url, _ := getAutoProxyURL(svc); url != "" && !strings.Contains(url, "/proxy.pac") {
-			slog.Warn("auto_proxy_foreign", "service", svc, "url", url,
-				"detail", "existing PAC left intact; WCF will not intercept browser AI traffic on this service")
-			continue
-		}
+	for _, svc := range services {
 		if err := exec.Command("networksetup", "-setautoproxyurl", svc, pacURL).Run(); err != nil {
-			slog.Warn("set_autoproxy_failed", "service", svc, "err", err)
-			continue
+			restorePACs()
+			return routingOperationError("publishing the browser PAC", fmt.Errorf("service %q: %w", svc, err))
 		}
-		_ = exec.Command("networksetup", "-setautoproxystate", svc, "on").Run()
+		if err := exec.Command("networksetup", "-setautoproxystate", svc, "on").Run(); err != nil {
+			restorePACs()
+			return routingOperationError("enabling the browser PAC", fmt.Errorf("service %q: %w", svc, err))
+		}
 		// Undo any legacy machine-wide manual proxy an older version set on this
 		// service (only if it still points at us), so we don't leave both on.
 		if h, p, on := getSecureProxy(svc); on && h == host && p == port {
 			_ = exec.Command("networksetup", "-setsecurewebproxystate", svc, "off").Run()
 			_ = exec.Command("networksetup", "-setwebproxystate", svc, "off").Run()
 		}
-		slog.Info("system_pac_set", "service", svc, "pac", pacURL)
+		slog.Info("system_pac_set", "service", svc)
 	}
 
 	// 2. Environment variables via launchctl (picked up by new GUI processes).
@@ -65,12 +89,26 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 		envVars["REQUESTS_CA_BUNDLE"] = caCertPath
 		envVars["SSL_CERT_FILE"] = caCertPath
 	}
+	previousEnvironment := make(map[string]string, len(envVars))
+	for name := range envVars {
+		previousEnvironment[name] = launchctlGetenv(name)
+	}
+	restoreEnvironment := func() {
+		for name, value := range previousEnvironment {
+			if value == "" {
+				_ = exec.Command("launchctl", "unsetenv", name).Run()
+			} else {
+				_ = exec.Command("launchctl", "setenv", name, value).Run()
+			}
+		}
+	}
 	for name, val := range envVars {
 		if err := exec.Command("launchctl", "setenv", name, val).Run(); err != nil {
-			slog.Warn("launchctl_setenv_failed", "var", name, "err", err)
-		} else {
-			slog.Info("proxy_env_set", "var", name, "value", val)
+			restorePACs()
+			restoreEnvironment()
+			return routingOperationError("setting process proxy variables", fmt.Errorf("%s: %w", name, err))
 		}
+		slog.Info("proxy_env_set", "var", name, "value", val)
 	}
 
 	return nil
@@ -90,7 +128,7 @@ func clearSystemProxy(proxyAddr string) error {
 	//    turn off a legacy manual proxy that still points at THIS host:port, so
 	//    we never clobber an unrelated proxy the user set on another port.
 	for _, svc := range activeNetworkServices() {
-		if url, enabled := getAutoProxyURL(svc); enabled && strings.Contains(url, "/proxy.pac") {
+		if url, enabled, _ := getAutoProxyURL(svc); enabled && isOwnedPACURL(url, "") {
 			_ = exec.Command("networksetup", "-setautoproxystate", svc, "off").Run()
 			slog.Info("system_pac_cleared", "service", svc)
 		}
@@ -122,25 +160,35 @@ func clearSystemProxy(proxyAddr string) error {
 	return nil
 }
 
-// isSystemProxySet reports whether WCF's proxy is active on any service — either
-// our PAC (current) or a legacy manual proxy pointing at us (older versions).
-func isSystemProxySet(proxyAddr string) bool {
-	parts := strings.SplitN(proxyAddr, ":", 2)
-	host := parts[0]
-	port := "8400"
-	if len(parts) == 2 {
-		port = parts[1]
+func inspectSystemProxy(proxyAddr, dashboardAddr string) systemProxyHealth {
+	proxyURL := "http://" + proxyAddr
+	services := activeNetworkServices()
+	observation := routingObservation{
+		Targets:          len(services),
+		EnvironmentHTTP:  strings.EqualFold(launchctlGetenv("HTTP_PROXY"), proxyURL),
+		EnvironmentHTTPS: strings.EqualFold(launchctlGetenv("HTTPS_PROXY"), proxyURL),
 	}
-
-	for _, svc := range activeNetworkServices() {
-		if url, enabled := getAutoProxyURL(svc); enabled && strings.Contains(url, "/proxy.pac") {
-			return true
+	for _, service := range services {
+		url, enabled, err := getAutoProxyURL(service)
+		if err != nil {
+			observation.InspectionError = err
+			break
 		}
-		if h, p, enabled := getSecureProxy(svc); enabled && h == host && p == port {
-			return true
+		if url == "" {
+			continue
+		}
+		if !isOwnedPACURL(url, dashboardAddr) {
+			if isOwnedPACURL(url, "") {
+				continue
+			}
+			observation.ForeignPACs++
+			continue
+		}
+		if enabled {
+			observation.OwnedEnabled++
 		}
 	}
-	return false
+	return classifyRoutingCoverage(observation)
 }
 
 // activeNetworkServices returns names of active network services (Wi-Fi, Ethernet, etc.).
@@ -188,10 +236,10 @@ func getSecureProxy(service string) (host, port string, enabled bool) {
 //
 //	URL: http://localhost:8401/proxy.pac
 //	Enabled: Yes
-func getAutoProxyURL(service string) (url string, enabled bool) {
+func getAutoProxyURL(service string) (url string, enabled bool, err error) {
 	out, err := exec.Command("networksetup", "-getautoproxyurl", service).Output()
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)
@@ -204,7 +252,7 @@ func getAutoProxyURL(service string) (url string, enabled bool) {
 			enabled = strings.TrimSpace(strings.TrimPrefix(line, "Enabled:")) == "Yes"
 		}
 	}
-	return url, enabled
+	return url, enabled, nil
 }
 
 func launchctlGetenv(name string) string {

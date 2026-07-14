@@ -3,6 +3,12 @@ export interface GatewayPermissionGrant {
   newlyGranted: boolean;
 }
 
+export const ENROLLMENT_QUARANTINE_ORIGINS = ['http://*/*', 'https://*/*'] as const;
+
+export interface QuarantinePermissionGrant {
+  newlyGrantedOrigins: string[];
+}
+
 export async function ensureGatewayPermission(gatewayURL: string): Promise<GatewayPermissionGrant> {
   const originPattern = `${new URL(gatewayURL).origin}/*`;
   const permission = { origins: [originPattern] };
@@ -22,4 +28,21 @@ export async function rollbackGatewayPermission(grant: GatewayPermissionGrant): 
 
 export async function removeGatewayPermission(originPattern: string): Promise<void> {
   await chrome.permissions.remove({ origins: [originPattern] });
+}
+
+export async function ensureQuarantinePermission(): Promise<QuarantinePermissionGrant> {
+  const missing: string[] = [];
+  for (const origin of ENROLLMENT_QUARANTINE_ORIGINS) {
+    if (!await chrome.permissions.contains({ origins: [origin] })) missing.push(origin);
+  }
+  if (missing.length === 0) return { newlyGrantedOrigins: [] };
+  if (!await chrome.permissions.request({ origins: missing })) {
+    throw new Error('Browser-wide protection permission was not granted.');
+  }
+  return { newlyGrantedOrigins: missing };
+}
+
+export async function rollbackQuarantinePermission(grant: QuarantinePermissionGrant): Promise<void> {
+  if (grant.newlyGrantedOrigins.length === 0) return;
+  await chrome.permissions.remove({ origins: grant.newlyGrantedOrigins });
 }

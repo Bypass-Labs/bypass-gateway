@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -102,6 +103,15 @@ type demoRuntime struct {
 
 	// Monitored AI tools per tenant.
 	toolsStore *ToolsStore
+
+	// Versioned application and rule policy lifecycle. This is separate from
+	// role policy so application intent and per-rule actions publish atomically.
+	policyStore *PolicyLifecycleStore
+	metrics     *operationalMetrics
+	metricsOnce sync.Once
+
+	// Durable optional-organization onboarding and least-privilege membership.
+	individualProfiles *IndividualProfileStore
 
 	closeOnce sync.Once
 	closeErr  error
@@ -206,9 +216,17 @@ func (r *demoRuntime) SetOpenAIUpstream(up *openAIUpstream, m upstreamMode) bool
 		return false
 	}
 	r.modeMu.Lock()
-	defer r.modeMu.Unlock()
+	previous := r.openaiUp
 	r.openaiUp = up
 	r.mode = m
+	r.modeMu.Unlock()
+	// llmclient.Close only closes idle transport connections. It is safe to do
+	// this after publishing the replacement: requests that already snapped the
+	// previous upstream can finish, while its idle pool and credentials are not
+	// retained until process shutdown.
+	if previous != nil && previous != up && previous.client != nil {
+		_ = previous.client.Close()
+	}
 	return true
 }
 
@@ -518,14 +536,23 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 			if err != nil {
 				return fmt.Errorf("apply policy: %w", err)
 			}
-			// Publish all policy representations together after both compilers pass.
-			roleMgr.mu.Lock()
-			roleMgr.roles = state.roles
-			roleMgr.pe = state.pe
-			roleMgr.opa = state.opa
-			roleMgr.cat = newCat
-			roleMgr.mu.Unlock()
-			return nil
+			publish := func(ctx context.Context, tenantID string, tx *sql.Tx) error {
+				roleMgr.mu.Lock()
+				defer roleMgr.mu.Unlock()
+				if err := ensureRoleIdentityTransition(ctx, roleMgr.lifecycle, tenantID, roleMgr.roles, state.roles, tx); err != nil {
+					return err
+				}
+				// Publish all policy representations together after both compilers pass.
+				roleMgr.roles = state.roles
+				roleMgr.pe = state.pe
+				roleMgr.opa = state.opa
+				roleMgr.cat = newCat
+				return nil
+			}
+			if roleMgr.lifecycle != nil {
+				return roleMgr.lifecycle.withSemanticMutation(ctx2, newRS.Tenant, publish)
+			}
+			return publish(ctx2, newRS.Tenant, nil)
 		}
 		setupHandler = setup.NewHandler(setupMgr, applyFn, logger.With("component", "setup"))
 	}
@@ -534,12 +561,14 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	// When DB is available, use PG-backed stores that survive restarts.
 	// Otherwise fall back to in-memory stores.
 	var (
-		orgRegistry  *OrgRegistry
-		orgSigner    *OrgTokenSigner
-		refreshStore *RefreshStore
-		fleetStore   *FleetStore
-		toolsStore   *ToolsStore
-		accounts     *AccountStore
+		orgRegistry        *OrgRegistry
+		orgSigner          *OrgTokenSigner
+		refreshStore       *RefreshStore
+		fleetStore         *FleetStore
+		toolsStore         *ToolsStore
+		policyStore        *PolicyLifecycleStore
+		individualProfiles *IndividualProfileStore
+		accounts           *AccountStore
 	)
 	if ddb != nil {
 		accounts = NewPGAccountStore(ddb.db)
@@ -552,6 +581,8 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		refreshStore = NewPGRefreshStore(ddb.db)
 		fleetStore = NewPGFleetStore(ddb.db)
 		toolsStore = NewPGToolsStore(ddb.db)
+		policyStore = NewPGPolicyLifecycleStore(ddb.db)
+		individualProfiles = NewPGIndividualProfileStore(ddb.db)
 
 		// Reload provisioned orgs into the tenant store so they are
 		// available immediately after restart (identity resolution, etc.).
@@ -586,49 +617,54 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		refreshStore = NewRefreshStore()
 		fleetStore = NewFleetStore()
 		toolsStore = NewToolsStore()
+		policyStore = NewPolicyLifecycleStore()
+		individualProfiles = NewIndividualProfileStore()
 		accounts = NewAccountStore()
 	}
+	roleMgr.lifecycle = policyStore
 
 	initialMode := modeLive
 	if scriptedOnly {
 		initialMode = modeScripted
 	}
 	return &demoRuntime{
-		cat:           cat,
-		pe:            pe,
-		det:           det,
-		san:           san,
-		tStore:        tStore,
-		llmc:          llmc,
-		employees:     emps,
-		proxySrv:      srv,
-		ssStore:       ssStore,
-		logger:        logger,
-		fakeAddr:      fakeLLMAddr,
-		enrollLimiter: newIPRateLimiter(10, time.Now),
-		loginLimiter:  newIPRateLimiter(10, time.Now),
-		resetLimiter:  newIPRateLimiter(5, time.Now),
-		realUp:        realUp,
-		mode:          initialMode,
-		scriptedOnly:  scriptedOnly,
-		demoDB:        ddb,
-		roleMgr:       roleMgr,
-		auditPool:     auditPool,
-		auditStore:    auditStore,
-		auditWriter:   auditWriter,
-		auditFeed:     auditFeed,
-		auditHMACKey:  auditHMACKey,
-		dashHandler:   dashHandler,
-		gdprHandler:   gdprH,
-		setupMgr:      setupMgr,
-		setupHandler:  setupHandler,
-		orgRegistry:   orgRegistry,
-		orgSigner:     orgSigner,
-		refreshStore:  refreshStore,
-		accounts:      accounts,
-		nativeSignup:  allowUnverifiedNativeSignup,
-		fleetStore:    fleetStore,
-		toolsStore:    toolsStore,
+		cat:                cat,
+		pe:                 pe,
+		det:                det,
+		san:                san,
+		tStore:             tStore,
+		llmc:               llmc,
+		employees:          emps,
+		proxySrv:           srv,
+		ssStore:            ssStore,
+		logger:             logger,
+		fakeAddr:           fakeLLMAddr,
+		enrollLimiter:      newIPRateLimiter(10, time.Now),
+		loginLimiter:       newIPRateLimiter(10, time.Now),
+		resetLimiter:       newIPRateLimiter(5, time.Now),
+		realUp:             realUp,
+		mode:               initialMode,
+		scriptedOnly:       scriptedOnly,
+		demoDB:             ddb,
+		roleMgr:            roleMgr,
+		auditPool:          auditPool,
+		auditStore:         auditStore,
+		auditWriter:        auditWriter,
+		auditFeed:          auditFeed,
+		auditHMACKey:       auditHMACKey,
+		dashHandler:        dashHandler,
+		gdprHandler:        gdprH,
+		setupMgr:           setupMgr,
+		setupHandler:       setupHandler,
+		orgRegistry:        orgRegistry,
+		orgSigner:          orgSigner,
+		refreshStore:       refreshStore,
+		accounts:           accounts,
+		nativeSignup:       allowUnverifiedNativeSignup,
+		fleetStore:         fleetStore,
+		toolsStore:         toolsStore,
+		policyStore:        policyStore,
+		individualProfiles: individualProfiles,
 	}, nil
 }
 

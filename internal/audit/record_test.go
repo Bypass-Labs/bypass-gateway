@@ -71,6 +71,57 @@ func TestRecord_CanonicalJSON_ValidJSON(t *testing.T) {
 	}
 }
 
+func TestRecord_CanonicalJSON_OmitsEmptyRuleOutcomesForCompatibility(t *testing.T) {
+	r := sampleRecord()
+	r.RuleOutcomes = []RuleOutcome{}
+
+	canonical, err := r.CanonicalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(canonical, []byte(`"rule_outcomes"`)) {
+		t.Fatalf("empty rule outcomes changed legacy canonical form: %s", canonical)
+	}
+}
+
+func TestRecord_ComputeHash_IncludesRuleOutcomeMetadata(t *testing.T) {
+	base := sampleRecord()
+	base.RuleOutcomes = []RuleOutcome{{
+		RuleID: "R-EN-PE-001", RuleVersion: "pack-v1", ConfiguredAction: "monitor",
+		EffectiveAction: "block", Outcome: "block", OverrideApplied: true,
+	}}
+	want, err := base.ComputeHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mutations := []struct {
+		name   string
+		mutate func(*RuleOutcome)
+	}{
+		{"rule id", func(outcome *RuleOutcome) { outcome.RuleID = "R-EN-PE-002" }},
+		{"rule version", func(outcome *RuleOutcome) { outcome.RuleVersion = "pack-v2" }},
+		{"configured action", func(outcome *RuleOutcome) { outcome.ConfiguredAction = "block" }},
+		{"effective action", func(outcome *RuleOutcome) { outcome.EffectiveAction = "monitor" }},
+		{"outcome", func(outcome *RuleOutcome) { outcome.Outcome = "monitor" }},
+		{"override", func(outcome *RuleOutcome) { outcome.OverrideApplied = false }},
+	}
+	for _, test := range mutations {
+		t.Run(test.name, func(t *testing.T) {
+			changed := base
+			changed.RuleOutcomes = append([]RuleOutcome(nil), base.RuleOutcomes...)
+			test.mutate(&changed.RuleOutcomes[0])
+			got, hashErr := changed.ComputeHash()
+			if hashErr != nil {
+				t.Fatal(hashErr)
+			}
+			if bytes.Equal(got, want) {
+				t.Fatal("rule outcome mutation did not change the audit hash")
+			}
+		})
+	}
+}
+
 func TestRecord_ComputeHash_ChainsPrevHash(t *testing.T) {
 	r1 := sampleRecord()
 	r1.PrevHash = []byte{0x01}

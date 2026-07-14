@@ -2,20 +2,44 @@
 // Injects a fetch interceptor into the main world to capture AI API
 // request/response data (model, prompt, response, tokens, etc.).
 
-import { AI_DOMAINS } from '../shared/constants.js';
 import { isTrustedFetchHookMessage } from './fetch-hook-message.js';
+import { showOverlay } from './overlay.js';
+import type { GetApplicationDecisionResponse } from '../shared/types.js';
 
 const hostname = window.location.hostname.toLowerCase();
 
-function matchesDomain(): boolean {
-  return AI_DOMAINS.some(d => hostname === d || hostname.endsWith('.' + d));
-}
+void initialize();
 
-if (matchesDomain()) {
+async function initialize(): Promise<void> {
+  let policy: GetApplicationDecisionResponse;
+  try {
+    policy = await chrome.runtime.sendMessage({
+      type: 'GET_APPLICATION_DECISION',
+      domain: hostname,
+    }) as GetApplicationDecisionResponse;
+    if (!policy?.decision || !['allow', 'block', 'monitor'].includes(policy.decision.disposition)) {
+      throw new Error('invalid application decision');
+    }
+  } catch {
+    showOverlay(['application-policy-unavailable']);
+    return;
+  }
+
+  // Monitor-only navigation is recorded by the browser-level main-frame
+  // observer, including unlisted hosts where no content script is registered.
+  if (policy.decision.disposition !== 'monitor') {
+    await chrome.runtime.sendMessage({
+      type: 'REPORT_APPLICATION_DECISION',
+      domain: hostname,
+      decision: policy.decision,
+    }).catch(() => undefined);
+  }
+  if (policy.decision.disposition === 'block') {
+    showOverlay(['application-policy']);
+    return;
+  }
+
   const fetchHookNonce = crypto.randomUUID();
-
-  // Report discovery to background.
-  chrome.runtime.sendMessage({ type: 'REPORT_DISCOVERY', domain: hostname });
 
   // Load DLP adapters (intercept input for policy checking).
   if (hostname === 'chatgpt.com' || hostname.endsWith('.chatgpt.com')) {

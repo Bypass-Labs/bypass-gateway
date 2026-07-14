@@ -11,6 +11,7 @@ import (
 func TestPACScript_RoutesOnlyAIHosts(t *testing.T) {
 	const addr = "localhost:8400"
 	pac := pacScript(addr)
+	assertPACStructure(t, pac)
 
 	if !strings.Contains(pac, "function FindProxyForURL(url, host)") {
 		t.Fatalf("PAC missing FindProxyForURL entry point:\n%s", pac)
@@ -46,5 +47,52 @@ func TestPACScript_HonorsProxyAddr(t *testing.T) {
 	pac := pacScript("127.0.0.1:9999")
 	if !strings.Contains(pac, `return "PROXY 127.0.0.1:9999";`) {
 		t.Errorf("PAC did not honor custom proxy address:\n%s", pac)
+	}
+}
+
+func TestPACScriptFullCoverageIncludesWebSocketsAndEmptyInventoryIsValid(t *testing.T) {
+	pac := pacScriptForPolicy("127.0.0.1:8400", nil, []string{"localhost"}, true)
+	assertPACStructure(t, pac)
+	if strings.Contains(pac, "if ()") {
+		t.Fatalf("empty inventory produced invalid PAC syntax:\n%s", pac)
+	}
+	for _, scheme := range []string{`"http:"`, `"https:"`, `"ws:"`, `"wss:"`} {
+		if !strings.Contains(pac, scheme) {
+			t.Fatalf("full coverage PAC is missing %s:\n%s", scheme, pac)
+		}
+	}
+	if !strings.Contains(pac, `host == "localhost"`) {
+		t.Fatalf("infrastructure bypass missing from full coverage PAC:\n%s", pac)
+	}
+}
+
+func assertPACStructure(t *testing.T, pac string) {
+	t.Helper()
+	direct := strings.LastIndex(pac, `return "DIRECT";`)
+	if direct < 0 {
+		t.Fatalf("PAC is missing its DIRECT fallback:\n%s", pac)
+	}
+
+	depth := 0
+	directDepth := -1
+	for index, char := range pac {
+		if index == direct {
+			directDepth = depth
+		}
+		switch char {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth < 0 {
+				t.Fatalf("PAC closes a block before it is opened:\n%s", pac)
+			}
+		}
+	}
+	if depth != 0 {
+		t.Fatalf("PAC has unbalanced braces (depth %d):\n%s", depth, pac)
+	}
+	if directDepth != 1 {
+		t.Fatalf("PAC DIRECT fallback is outside FindProxyForURL (depth %d):\n%s", directDepth, pac)
 	}
 }

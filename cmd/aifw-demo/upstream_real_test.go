@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -177,6 +178,22 @@ func TestRealUpstream_RequestShape(t *testing.T) {
 	}
 	if len(parsed.Messages) != 1 || parsed.Messages[0].Role != "user" || parsed.Messages[0].Content != "ping" {
 		t.Fatalf("messages=%+v", parsed.Messages)
+	}
+}
+
+func TestRealUpstream_RejectsOversizedResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, strings.Repeat("x", maxRealUpstreamResponseBytes+1))
+	}))
+	defer srv.Close()
+	up, err := newRealUpstream(realUpstreamConfig{APIKey: "test-key", Endpoint: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := up.completeWithSystem(context.Background(), "1.1.1.1", "system", "prompt", ""); err == nil ||
+		!strings.Contains(err.Error(), "response exceeds") {
+		t.Fatalf("oversized response error=%v", err)
 	}
 }
 
@@ -397,5 +414,88 @@ func TestOpenAIUpstream_Snapshot(t *testing.T) {
 	s := up.snapshot()
 	if s.BudgetRemainingUSD != -1 || s.BudgetDailyUSD != -1 {
 		t.Fatalf("snapshot should signal not-tracked: %+v", s)
+	}
+}
+
+func TestDemoRuntime_ReplacingOpenAIUpstreamClosesOldIdleConnections(t *testing.T) {
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "1")
+	closed := make(chan struct{}, 1)
+	oldServer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"old"}}]}`)
+	}))
+	oldServer.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateClosed {
+			select {
+			case closed <- struct{}{}:
+			default:
+			}
+		}
+	}
+	oldServer.Start()
+	defer oldServer.Close()
+
+	oldUpstream := newOpenAIUpstream("old-key", oldServer.URL, "old-model")
+	if _, err := oldUpstream.complete(context.Background(), "warm the idle pool", ""); err != nil {
+		t.Fatal(err)
+	}
+	newServer := newStubOpenAI(t, "new", http.StatusOK)
+	newUpstream := newOpenAIUpstream("new-key", newServer.URL, "new-model")
+	t.Cleanup(func() { _ = newUpstream.client.Close() })
+	runtime := &demoRuntime{}
+	if !runtime.SetOpenAIUpstream(oldUpstream, modeCustom) || !runtime.SetOpenAIUpstream(newUpstream, modeCustom) {
+		t.Fatal("failed to install test upstreams")
+	}
+	if runtime.OpenAIUpstream() != newUpstream || runtime.Mode() != modeCustom {
+		t.Fatal("replacement was not published atomically")
+	}
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("replaced upstream retained its idle connection")
+	}
+}
+
+func TestDemoRuntime_ReplacingOpenAIUpstreamDoesNotAbortInFlightAuthoring(t *testing.T) {
+	t.Setenv("AIFW_DEMO_ALLOW_PRIVATE_UPSTREAMS", "1")
+	started := make(chan struct{})
+	release := make(chan struct{})
+	oldServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"finished"}}]}`)
+	}))
+	defer oldServer.Close()
+	oldUpstream := newOpenAIUpstream("old-key", oldServer.URL, "old-model")
+	runtime := &demoRuntime{}
+	if !runtime.SetOpenAIUpstream(oldUpstream, modeCustom) {
+		t.Fatal("failed to install old upstream")
+	}
+	selected := runtime.policyAuthoringModel("1.1.1.1")
+	result := make(chan error, 1)
+	go func() {
+		text, err := selected.complete(context.Background(), "system", "prompt")
+		if err == nil && text != "finished" {
+			err = fmt.Errorf("response=%q", text)
+		}
+		result <- err
+	}()
+	<-started
+
+	newServer := newStubOpenAI(t, "new", http.StatusOK)
+	newUpstream := newOpenAIUpstream("new-key", newServer.URL, "new-model")
+	t.Cleanup(func() { _ = newUpstream.client.Close() })
+	if !runtime.SetOpenAIUpstream(newUpstream, modeCustom) {
+		t.Fatal("failed to replace upstream")
+	}
+	close(release)
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("in-flight authoring was aborted: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("in-flight authoring did not complete")
 	}
 }

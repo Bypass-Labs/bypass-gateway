@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"sort"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/google/uuid"
 )
 
@@ -57,17 +59,36 @@ var aiProviders = map[string]string{
 	"claude.ai":                         "Claude",
 }
 
-// pacScript builds a proxy auto-config (PAC) that routes ONLY the known AI
-// hosts through proxyAddr and sends everything else DIRECT. WinINET fetches
-// this from AutoConfigURL. This bounds the blast radius: if the WCF proxy
-// stops, general browsing stays DIRECT and keeps working — instead of the
-// whole machine losing internet because the OS was pointed at a dead proxy.
-// AI hosts are intentionally fail-closed (no "; DIRECT" fallback) so AI
-// traffic cannot silently bypass inspection while the proxy is down.
+// pacScript builds the default selective proxy auto-config (PAC). Organization
+// policy may instead request full application coverage through
+// pacScriptForPolicy. WinINET fetches this from AutoConfigURL. Proxied traffic
+// is intentionally fail-closed (no "; DIRECT" fallback) so it cannot silently
+// bypass inspection while the proxy is down.
 func pacScript(proxyAddr string) string {
 	hosts := make([]string, 0, len(aiHosts))
 	for h := range aiHosts {
 		hosts = append(hosts, h)
+	}
+	return pacScriptForDomains(proxyAddr, hosts)
+}
+
+func pacScriptForDomains(proxyAddr string, domains []string) string {
+	return pacScriptForPolicy(proxyAddr, domains, nil, false)
+}
+
+func pacScriptForPolicy(proxyAddr string, domains, infrastructure []string, fullCoverage bool) string {
+	seen := make(map[string]struct{}, len(domains))
+	hosts := make([]string, 0, len(domains))
+	for _, raw := range domains {
+		host, err := applicationpolicy.NormalizeHost(raw)
+		if err != nil {
+			continue
+		}
+		if _, duplicate := seen[host]; duplicate {
+			continue
+		}
+		seen[host] = struct{}{}
+		hosts = append(hosts, host)
 	}
 	sort.Strings(hosts) // deterministic output
 
@@ -76,15 +97,56 @@ func pacScript(proxyAddr string) string {
 		if i > 0 {
 			conds.WriteString(" ||\n      ")
 		}
-		conds.WriteString(`host == "` + h + `"`)
+		conds.WriteString(`host == "` + h + `" || dnsDomainIs(host, ".` + h + `")`)
+	}
+	infraSeen := make(map[string]struct{}, len(infrastructure))
+	infraHosts := make([]string, 0, len(infrastructure))
+	for _, raw := range infrastructure {
+		host := strings.ToLower(strings.Trim(strings.TrimSpace(raw), "[]"))
+		if host == "" {
+			continue
+		}
+		if host != "::1" && host != "localhost" {
+			if normalized, err := applicationpolicy.NormalizeHost(host); err == nil {
+				host = normalized
+			} else if net.ParseIP(host) == nil {
+				continue
+			}
+		}
+		if _, duplicate := infraSeen[host]; duplicate {
+			continue
+		}
+		infraSeen[host] = struct{}{}
+		infraHosts = append(infraHosts, host)
+	}
+	sort.Strings(infraHosts)
+	var bypass strings.Builder
+	for i, host := range infraHosts {
+		if i > 0 {
+			bypass.WriteString(" || ")
+		}
+		bypass.WriteString(`host == "` + host + `"`)
+	}
+	bypassClause := ""
+	if bypass.Len() > 0 {
+		bypassClause = "  if (" + bypass.String() + ") {\n    return \"DIRECT\";\n  }\n"
+	}
+	fullCoverageClause := ""
+	if fullCoverage {
+		fullCoverageClause = "  if (url.substring(0, 5) == \"http:\" || url.substring(0, 6) == \"https:\" || " +
+			"url.substring(0, 3) == \"ws:\" || url.substring(0, 4) == \"wss:\") {\n    return \"PROXY " + proxyAddr + "\";\n  }\n"
+	}
+	domainClause := ""
+	if conds.Len() > 0 {
+		domainClause = `  if (` + conds.String() + `) {
+    return "PROXY ` + proxyAddr + `";
+  }
+`
 	}
 
 	return `function FindProxyForURL(url, host) {
   host = host.toLowerCase();
-  if (` + conds.String() + `) {
-    return "PROXY ` + proxyAddr + `";
-  }
-  return "DIRECT";
+` + bypassClause + fullCoverageClause + domainClause + `  return "DIRECT";
 }
 `
 }
@@ -124,6 +186,118 @@ func (p *Proxy) ReplaceEnforcer(e *PolicyEnforcer) {
 // ClearEnforcer removes and stops the active organization policy enforcer.
 func (p *Proxy) ClearEnforcer() { p.ReplaceEnforcer(nil) }
 
+// PolicyDomains returns the complete, normalized set of destinations that
+// must be routed through the local proxy. Tenant-added applications become
+// enforceable without requiring a desktop binary update.
+func (p *Proxy) PolicyDomains() []string {
+	domains := make([]string, 0, len(aiHosts)+16)
+	for host := range aiHosts {
+		domains = append(domains, host)
+	}
+	if enforcer := p.enforcer.Load(); enforcer != nil {
+		domains = append(domains, enforcer.ApplicationDomains()...)
+	}
+	seen := make(map[string]struct{}, len(domains))
+	out := make([]string, 0, len(domains))
+	for _, raw := range domains {
+		host, err := applicationpolicy.NormalizeHost(raw)
+		if err != nil {
+			continue
+		}
+		if _, duplicate := seen[host]; duplicate {
+			continue
+		}
+		seen[host] = struct{}{}
+		out = append(out, host)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (p *Proxy) RequiresFullApplicationCoverage() bool {
+	enforcer := p.enforcer.Load()
+	return enforcer != nil && enforcer.RequiresFullApplicationCoverage()
+}
+
+// InfrastructureDomains bypass application enforcement so Allowlist cannot
+// cut off policy refresh, token rotation, telemetry, or the local dashboard.
+func (p *Proxy) InfrastructureDomains() []string {
+	snap := p.cfg.Snapshot()
+	domains := []string{"localhost", "127.0.0.1", "::1"}
+	for _, raw := range []string{snap.GatewayURL, snap.TenantURL} {
+		if parsed, err := neturl.Parse(raw); err == nil && parsed.Hostname() != "" {
+			domains = append(domains, parsed.Hostname())
+		}
+	}
+	for _, addr := range []string{snap.DashboardAddr, snap.ProxyAddr} {
+		if host := hostOnly(addr); host != "" {
+			domains = append(domains, host)
+		}
+	}
+	if base, err := downloadBase(); err == nil {
+		if parsed, parseErr := neturl.Parse(base); parseErr == nil && parsed.Hostname() != "" {
+			domains = append(domains, parsed.Hostname())
+		}
+	}
+	seen := make(map[string]struct{}, len(domains))
+	out := make([]string, 0, len(domains))
+	for _, raw := range domains {
+		host := strings.ToLower(strings.Trim(strings.TrimSpace(raw), "[]"))
+		if host == "" {
+			continue
+		}
+		if _, duplicate := seen[host]; duplicate {
+			continue
+		}
+		seen[host] = struct{}{}
+		out = append(out, host)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (p *Proxy) isAIHost(rawHost string) bool {
+	candidate := strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(rawHost), "[]")), ".")
+	for _, infrastructure := range p.InfrastructureDomains() {
+		if candidate == infrastructure {
+			return false
+		}
+	}
+	if p.RequiresFullApplicationCoverage() {
+		return candidate != ""
+	}
+	host, err := applicationpolicy.NormalizeHost(candidate)
+	if err != nil {
+		return false
+	}
+	for _, domain := range p.PolicyDomains() {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Proxy) providerForHost(rawHost string) string {
+	host, err := applicationpolicy.NormalizeHost(rawHost)
+	if err != nil {
+		return ""
+	}
+	bestDomain, provider := "", ""
+	for domain, name := range aiProviders {
+		if (host == domain || strings.HasSuffix(host, "."+domain)) && len(domain) > len(bestDomain) {
+			bestDomain, provider = domain, name
+		}
+	}
+	if provider != "" {
+		return provider
+	}
+	if enforcer := p.enforcer.Load(); enforcer != nil {
+		return enforcer.applicationID(host)
+	}
+	return ""
+}
+
 // Update returns the latest update-check result, or nil. Safe for concurrent use.
 func (p *Proxy) Update() *UpdateInfo { return p.update.Load() }
 
@@ -157,24 +331,33 @@ func (s *ProxyStats) Snapshot() ProxySnapshot {
 
 // RequestEntry records a single proxied/direct request for the dashboard.
 type RequestEntry struct {
-	Timestamp    time.Time `json:"timestamp"`
-	Host         string    `json:"host"`
-	Method       string    `json:"method"`
-	Path         string    `json:"path"`
-	Action       string    `json:"action"` // "proxied", "direct", "blocked", "error"
-	Provider     string    `json:"provider,omitempty"`
-	StatusCode   int       `json:"status_code,omitempty"`
-	DurationMs   int64     `json:"duration_ms,omitempty"`
-	TTFBMs       int64     `json:"ttfb_ms,omitempty"`
-	BytesIn      int64     `json:"bytes_in,omitempty"`
-	Verdict      string    `json:"verdict,omitempty"`
-	Detection    string    `json:"detection,omitempty"`
-	MatchedRules []string  `json:"matched_rules,omitempty"`
-	RequestID    string    `json:"request_id,omitempty"`
-	Model        string    `json:"model,omitempty"`
-	RequestBody  string    `json:"request_body,omitempty"`
-	ResponseBody string    `json:"response_body,omitempty"`
-	Streaming    bool      `json:"streaming,omitempty"`
+	Timestamp                time.Time            `json:"timestamp"`
+	Host                     string               `json:"host"`
+	Method                   string               `json:"method"`
+	Path                     string               `json:"path"`
+	Action                   string               `json:"action"` // "proxied", "direct", "blocked", "error"
+	Provider                 string               `json:"provider,omitempty"`
+	StatusCode               int                  `json:"status_code,omitempty"`
+	DurationMs               int64                `json:"duration_ms,omitempty"`
+	TTFBMs                   int64                `json:"ttfb_ms,omitempty"`
+	BytesIn                  int64                `json:"bytes_in,omitempty"`
+	Verdict                  string               `json:"verdict,omitempty"`
+	Detection                string               `json:"detection,omitempty"`
+	MatchedRules             []string             `json:"matched_rules,omitempty"`
+	PolicyVersion            string               `json:"policy_version,omitempty"`
+	BundleVersion            string               `json:"bundle_version,omitempty"`
+	EvidenceProof            *clientEvidenceProof `json:"-"`
+	RuleOutcomes             []PolicyRuleOutcome  `json:"rule_outcomes,omitempty"`
+	ApplicationID            string               `json:"application_id,omitempty"`
+	ApplicationIntent        string               `json:"application_intent,omitempty"`
+	ApplicationDisposition   string               `json:"application_disposition,omitempty"`
+	ApplicationReason        string               `json:"application_reason,omitempty"`
+	ApplicationPolicyVersion string               `json:"application_policy_version,omitempty"`
+	RequestID                string               `json:"request_id,omitempty"`
+	Model                    string               `json:"model,omitempty"`
+	RequestBody              string               `json:"request_body,omitempty"`
+	ResponseBody             string               `json:"response_body,omitempty"`
+	Streaming                bool                 `json:"streaming,omitempty"`
 
 	// Parsed conversation fields.
 	UserPrompt     string `json:"user_prompt,omitempty"`
@@ -441,6 +624,11 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 	if snap.Mode != "org" || snap.TenantURL == "" || snap.AppID == "" || snap.DeviceID == "" {
 		return
 	}
+	if e.PolicyVersion != "" && e.BundleVersion != "" && e.EvidenceProof == nil {
+		if enforcer := p.enforcer.Load(); enforcer != nil {
+			e.EvidenceProof = enforcer.EvidenceProof(e.PolicyVersion, e.BundleVersion)
+		}
+	}
 	goSafe("usage_report", func() {
 		hostname, _ := os.Hostname()
 		username := os.Getenv("USER")
@@ -470,6 +658,19 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			"verdict":       e.Verdict,
 			"detection":     e.Detection,
 			"matched_rules": e.MatchedRules,
+		}
+		// These fields are sent only for v2 policy evidence. A v2 policy
+		// endpoint and usage schema ship together, while legacy servers keep
+		// receiving the exact payload they already accept strictly.
+		if e.PolicyVersion != "" {
+			payload["policy_version"] = e.PolicyVersion
+			payload["rule_outcomes"] = e.RuleOutcomes
+		}
+		if e.BundleVersion != "" {
+			payload["bundle_version"] = e.BundleVersion
+		}
+		if e.EvidenceProof != nil {
+			payload["evidence_proof"] = e.EvidenceProof
 		}
 		body, _ := json.Marshal(payload)
 		url, err := remoteGatewayEndpoint(snap.TenantURL, "/api/client/usage")
@@ -506,7 +707,7 @@ func recordObservedPolicy(v *BlockVerdict, verdict, detection *string, matchedRu
 		return
 	}
 	nextVerdict := "would_block"
-	if v.Mode == "shadow" {
+	if v.Mode == "shadow" || (v.Type == "application_policy" && v.ApplicationIntent != string(applicationpolicy.IntentBlock)) {
 		nextVerdict = "observe"
 	}
 	// A monitor finding is stronger than a shadow observation when both match.
@@ -519,14 +720,91 @@ func recordObservedPolicy(v *BlockVerdict, verdict, detection *string, matchedRu
 			*detection += " (" + v.Redact + ")"
 		}
 	}
-	for _, rule := range *matchedRules {
-		if rule == v.Rule {
+	appendMatchedRule(matchedRules, v.Rule)
+}
+
+const maxClientRuleEvidence = 64
+
+func appendMatchedRule(matchedRules *[]string, ruleID string) {
+	if ruleID == "" {
+		return
+	}
+	for _, existing := range *matchedRules {
+		if existing == ruleID {
 			return
 		}
 	}
-	if v.Rule != "" {
-		*matchedRules = append(*matchedRules, v.Rule)
+	if len(*matchedRules) >= maxClientRuleEvidence {
+		return
 	}
+	*matchedRules = append(*matchedRules, ruleID)
+}
+
+func recordRuntimeRuleVerdicts(verdicts []*BlockVerdict, verdict, detection *string, matchedRules *[]string, outcomes *[]PolicyRuleOutcome, policyVersion *string) *BlockVerdict {
+	var blocker *BlockVerdict
+	for _, item := range verdicts {
+		if item == nil {
+			continue
+		}
+		if *policyVersion == "" {
+			*policyVersion = item.PolicyVersion
+		}
+		appendMatchedRule(matchedRules, item.Rule)
+		configured := clientRuleAction(item.ConfiguredAction)
+		effective := clientRuleAction(item.EffectiveAction)
+		if len(*outcomes) < maxClientRuleEvidence && item.RuleVersion != "" && validClientRuleAction(configured) && validClientRuleAction(effective) {
+			*outcomes = append(*outcomes, PolicyRuleOutcome{
+				RuleID: item.Rule, RuleVersion: item.RuleVersion,
+				ConfiguredAction: configured, EffectiveAction: effective, Outcome: item.Mode,
+				OverrideApplied: item.OverrideApplied,
+			})
+		}
+		if item.Blocked {
+			if blocker == nil {
+				blocker = item
+			}
+			continue
+		}
+		recordObservedPolicy(item, verdict, detection, matchedRules)
+	}
+	return blocker
+}
+
+type applicationPolicyEvidence struct {
+	PolicyVersion            string
+	BundleVersion            string
+	ID                       string
+	Intent                   string
+	Disposition              string
+	Reason                   string
+	ApplicationPolicyVersion string
+}
+
+func applicationEvidence(v *BlockVerdict) applicationPolicyEvidence {
+	if v == nil || v.Type != "application_policy" {
+		return applicationPolicyEvidence{}
+	}
+	disposition := "monitor"
+	if v.Blocked {
+		disposition = "block"
+	}
+	return applicationPolicyEvidence{
+		PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, ID: v.ApplicationID, Intent: v.ApplicationIntent,
+		Disposition: disposition, Reason: v.ApplicationReason, ApplicationPolicyVersion: v.ApplicationPolicyVersion,
+	}
+}
+
+func applyApplicationEvidence(entry *RequestEntry, evidence applicationPolicyEvidence) {
+	if evidence.PolicyVersion == "" {
+		return
+	}
+	entry.PolicyVersion = evidence.PolicyVersion
+	entry.BundleVersion = evidence.BundleVersion
+	entry.ApplicationID = evidence.ID
+	entry.ApplicationIntent = evidence.Intent
+	entry.ApplicationDisposition = evidence.Disposition
+	entry.ApplicationReason = evidence.Reason
+	entry.ApplicationPolicyVersion = evidence.ApplicationPolicyVersion
 }
 
 // ServeHTTP handles both CONNECT tunnels and plain HTTP requests.
@@ -543,43 +821,95 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // For all other hosts (or when TLS inspection is off), it tunnels opaquely.
 func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
-	provider := aiProviders[host]
+	provider := p.providerForHost(host)
+	isAI := p.isAIHost(host)
+	applicationVerdict, bundleVersion := p.currentApplicationDecision(host, isAI)
+	if applicationVerdict != nil && applicationVerdict.Blocked {
+		p.blockDestinationPolicy(w, r, host, provider, applicationVerdict)
+		return
+	}
 
 	// Organization policy cannot be evaluated inside an opaque TLS tunnel.
 	// Fail closed when inspection material is unavailable instead of silently
 	// bypassing every model and content rule.
-	if aiHosts[host] && p.ca == nil && p.cfg.IsOrg() {
-		p.blockUnavailableInspection(w, r, host, provider)
+	if isAI && p.ca == nil && p.cfg.IsOrg() {
+		p.blockUnavailableInspection(w, r, host, provider, applicationVerdict, bundleVersion)
 		return
 	}
 
 	// Try TLS interception for AI hosts when CA is available.
-	if aiHosts[host] && p.ca != nil {
+	if isAI && p.ca != nil {
 		p.handleConnectMITM(w, r, host, provider)
 		return
 	}
 
 	// Opaque tunnel (no inspection).
-	p.handleConnectTunnel(w, r, host, provider)
+	p.handleConnectTunnel(w, r, host, provider, applicationVerdict, bundleVersion)
 }
 
-func (p *Proxy) blockUnavailableInspection(w http.ResponseWriter, r *http.Request, host, provider string) {
+// currentApplicationDecision always reads the currently published enforcer.
+// CONNECT sessions can outlive a policy refresh, so callers inside a decrypted
+// tunnel must invoke this for every request rather than retaining the verdict
+// that was current when the tunnel opened.
+func (p *Proxy) currentApplicationDecision(host string, inScope bool) (*BlockVerdict, string) {
+	if !inScope {
+		return nil, ""
+	}
+	enforcer := p.enforcer.Load()
+	if enforcer == nil {
+		return nil, ""
+	}
+	return enforcer.EvaluateApplication(host), enforcer.BundleVersion()
+}
+
+func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, host, provider string, verdict *BlockVerdict) {
+	status := http.StatusForbidden
+	if verdict.Type == "policy_unavailable" || verdict.Type == "application_policy_invalid" {
+		status = http.StatusServiceUnavailable
+	}
+	p.stats.Blocked.Add(1)
+	p.providers.Track(host, false)
+	p.timeline.Record()
+	entry := RequestEntry{
+		Timestamp: time.Now(), Host: host, Method: r.Method, Path: r.URL.Path,
+		Action: "blocked", Provider: provider, StatusCode: status, Verdict: "block",
+		Detection: verdict.Label, MatchedRules: []string{verdict.Rule}, RequestID: uuid.NewString(),
+		PolicyVersion: verdict.PolicyVersion, BundleVersion: verdict.BundleVersion,
+	}
+	applyApplicationEvidence(&entry, applicationEvidence(verdict))
+	p.reqLog.Add(entry)
+	p.reportUsageAsync(entry)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-WCF-Blocked", "true")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"error": verdict.Reason, "rule": verdict.Rule, "type": verdict.Type,
+		"policy_version": verdict.PolicyVersion, "bundle_version": verdict.BundleVersion,
+	})
+}
+
+func (p *Proxy) blockUnavailableInspection(w http.ResponseWriter, r *http.Request, host, provider string, applicationVerdict *BlockVerdict, bundleVersion string) {
 	const rule = "tls-inspection-unavailable"
 	const reason = "TLS inspection is unavailable; organization policy cannot evaluate this AI request"
 	p.stats.Blocked.Add(1)
 	p.providers.Track(host, false)
 	p.timeline.Record()
 	entry := RequestEntry{
-		Timestamp:    time.Now(),
-		Host:         host,
-		Method:       r.Method,
-		Action:       "blocked",
-		Provider:     provider,
-		StatusCode:   http.StatusServiceUnavailable,
-		Verdict:      "block",
-		Detection:    reason,
-		MatchedRules: []string{rule},
-		RequestID:    uuid.NewString(),
+		Timestamp:     time.Now(),
+		Host:          host,
+		Method:        r.Method,
+		Action:        "blocked",
+		Provider:      provider,
+		StatusCode:    http.StatusServiceUnavailable,
+		Verdict:       "block",
+		Detection:     reason,
+		MatchedRules:  []string{rule},
+		RequestID:     uuid.NewString(),
+		BundleVersion: bundleVersion,
+	}
+	if applicationVerdict != nil {
+		recordObservedPolicy(applicationVerdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
+		applyApplicationEvidence(&entry, applicationEvidence(applicationVerdict))
 	}
 	p.reqLog.Add(entry)
 	p.reportUsageAsync(entry)
@@ -656,6 +986,15 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			break // client closed or invalid
 		}
 
+		// A keep-alive TLS tunnel may span several policy synchronizations.
+		// Re-evaluate the destination before every inner request so a newly
+		// blocked application cannot continue through an already-open tunnel.
+		applicationVerdict, bundleVersion := p.currentApplicationDecision(host, true)
+		if applicationVerdict != nil && applicationVerdict.Blocked {
+			p.blockMITMDestinationPolicy(tlsConn, req, host, provider, applicationVerdict)
+			return
+		}
+
 		// Always forward directly to the real upstream (visibility mode).
 		// Usage is reported to the gateway asynchronously after capture.
 		req.URL.Host = host
@@ -705,12 +1044,20 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		// --- Enforcement: evaluate policies before forwarding ---
 		var localVerdict, localDetection string
 		var localMatchedRules []string
+		var localRuleOutcomes []PolicyRuleOutcome
+		appEvidence := applicationEvidence(applicationVerdict)
+		localPolicyVersion := appEvidence.PolicyVersion
+		localBundleVersion := bundleVersion
+		if applicationVerdict != nil {
+			recordObservedPolicy(applicationVerdict, &localVerdict, &localDetection, &localMatchedRules)
+		}
 		if enf := p.enforcer.Load(); enf != nil {
 			// Check provider block.
 			if v := enf.EvaluateProvider(host, provider, model, req.URL.Path); v != nil {
 				if !v.Blocked {
 					recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
 				} else {
+					appendMatchedRule(&localMatchedRules, v.Rule)
 					p.stats.Blocked.Add(1)
 					blockedBody, _ := json.Marshal(map[string]string{
 						"error":  v.Reason,
@@ -724,20 +1071,44 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						Timestamp: time.Now(), Host: host, Method: req.Method,
 						Path: req.URL.Path, Action: "blocked", Provider: provider,
 						Model: model, StatusCode: 403, Verdict: "block",
-						Detection: v.Label, MatchedRules: []string{v.Rule},
+						Detection: v.Label, MatchedRules: localMatchedRules,
+						PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
 						RequestID:  uuid.NewString(),
 						UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 					}
+					applyApplicationEvidence(&entry, appEvidence)
 					p.reqLog.Add(entry)
 					p.reportUsageAsync(entry)
 					continue
 				}
+			}
+			if v := recordRuntimeRuleVerdicts(enf.EvaluateRuntimeRules(host, reqBodyFull), &localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion); v != nil {
+				p.stats.Blocked.Add(1)
+				blockedBody, _ := json.Marshal(map[string]string{
+					"error": v.Reason, "rule": v.Rule, "type": "content_rule_block",
+					"detail": "Request blocked by WCF organization policy", "policy_version": v.PolicyVersion,
+					"bundle_version": v.BundleVersion,
+				})
+				blockedResp := fmt.Sprintf("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-WCF-Blocked: true\r\n\r\n%s", len(blockedBody), blockedBody)
+				tlsConn.Write([]byte(blockedResp))
+				entry := RequestEntry{
+					Timestamp: time.Now(), Host: host, Method: req.Method, Path: req.URL.Path,
+					Action: "blocked", Provider: provider, Model: model, StatusCode: http.StatusForbidden,
+					Verdict: "block", Detection: v.Label, MatchedRules: localMatchedRules,
+					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+					RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+				}
+				applyApplicationEvidence(&entry, appEvidence)
+				p.reqLog.Add(entry)
+				p.reportUsageAsync(entry)
+				continue
 			}
 			// Check content DLP against the FULL body (not the truncated capture).
 			if v := enf.EvaluateContent(reqBodyFull); v != nil {
 				if !v.Blocked {
 					recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
 				} else {
+					appendMatchedRule(&localMatchedRules, v.Rule)
 					p.stats.Blocked.Add(1)
 					blockedBody, _ := json.Marshal(map[string]string{
 						"error":  v.Reason,
@@ -751,11 +1122,13 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						Timestamp: time.Now(), Host: host, Method: req.Method,
 						Path: req.URL.Path, Action: "blocked", Provider: provider,
 						Model: model, StatusCode: 403, Verdict: "block",
-						Detection:    v.Label + " (" + v.Redact + ")",
-						MatchedRules: []string{v.Rule},
-						RequestID:    uuid.NewString(),
-						UserPrompt:   extractUserPrompt([]byte(reqBodyStr)),
+						Detection:     v.Label + " (" + v.Redact + ")",
+						MatchedRules:  localMatchedRules,
+						PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+						RequestID:  uuid.NewString(),
+						UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 					}
+					applyApplicationEvidence(&entry, appEvidence)
 					p.reqLog.Add(entry)
 					p.reportUsageAsync(entry)
 					continue
@@ -772,8 +1145,11 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				Timestamp: time.Now(), Host: host, Method: req.Method, Path: req.URL.Path,
 				Action: "error", Provider: provider, Model: model, StatusCode: http.StatusBadGateway,
 				DurationMs: time.Since(start).Milliseconds(), RequestID: uuid.NewString(),
+				Verdict: localVerdict, Detection: localDetection, MatchedRules: localMatchedRules,
+				PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
 				UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 			}
+			applyApplicationEvidence(&entry, appEvidence)
 			p.reqLog.Add(entry)
 			p.reportUsageAsync(entry)
 			tlsConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
@@ -796,8 +1172,14 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		resp.Header.Del("X-AIFW-Request-Id")
 		if verdict == "" {
 			verdict = localVerdict
+		} else if localVerdict == "would_block" && verdict != "block" {
+			verdict = localVerdict
+		}
+		if detection == "" {
 			detection = localDetection
-			matchedRules = localMatchedRules
+		}
+		for _, ruleID := range localMatchedRules {
+			appendMatchedRule(&matchedRules, ruleID)
 		}
 		requestID = normalizedUsageRequestID(requestID)
 
@@ -876,6 +1258,9 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			Verdict:         verdict,
 			Detection:       detection,
 			MatchedRules:    matchedRules,
+			PolicyVersion:   localPolicyVersion,
+			BundleVersion:   localBundleVersion,
+			RuleOutcomes:    localRuleOutcomes,
 			RequestID:       requestID,
 			Model:           model,
 			RequestBody:     reqBodyStr,
@@ -900,6 +1285,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			RespHeaderSize:  respHdrSize,
 			RespBodySize:    compressedSize,
 		}
+		applyApplicationEvidence(&entry, appEvidence)
 		p.reqLog.Add(entry)
 		p.providers.Track(host, false)
 		p.timeline.Record()
@@ -907,16 +1293,47 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 	}
 }
 
+func (p *Proxy) blockMITMDestinationPolicy(conn net.Conn, req *http.Request, host, provider string, verdict *BlockVerdict) {
+	status := http.StatusForbidden
+	if verdict.Type == "policy_unavailable" || verdict.Type == "application_policy_invalid" {
+		status = http.StatusServiceUnavailable
+	}
+	body, _ := json.Marshal(map[string]string{
+		"error": verdict.Reason, "rule": verdict.Rule, "type": verdict.Type,
+		"policy_version": verdict.PolicyVersion, "bundle_version": verdict.BundleVersion,
+	})
+	_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\nX-WCF-Blocked: true\r\n\r\n%s", status, http.StatusText(status), len(body), body)
+
+	p.stats.Blocked.Add(1)
+	p.providers.Track(host, false)
+	p.timeline.Record()
+	entry := RequestEntry{
+		Timestamp: time.Now(), Host: host, Method: req.Method, Path: req.URL.Path,
+		Action: "blocked", Provider: provider, StatusCode: status, Verdict: "block",
+		Detection: verdict.Label, MatchedRules: []string{verdict.Rule}, RequestID: uuid.NewString(),
+		PolicyVersion: verdict.PolicyVersion, BundleVersion: verdict.BundleVersion,
+	}
+	applyApplicationEvidence(&entry, applicationEvidence(verdict))
+	p.reqLog.Add(entry)
+	p.reportUsageAsync(entry)
+}
+
 // handleConnectTunnel does a plain opaque TCP tunnel (no TLS inspection).
-func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host, provider string) {
+func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host, provider string, applicationVerdict *BlockVerdict, bundleVersion string) {
 	var targetAddr string
-	if aiHosts[host] {
+	if p.isAIHost(host) {
 		targetAddr = r.Host
 		if !strings.Contains(targetAddr, ":") {
 			targetAddr += ":443"
 		}
 		p.stats.Direct.Add(1)
-		p.reqLog.Add(RequestEntry{Timestamp: time.Now(), Host: host, Method: "CONNECT", Action: "direct", Provider: provider})
+		entry := RequestEntry{Timestamp: time.Now(), Host: host, Method: "CONNECT", Action: "direct", Provider: provider, RequestID: uuid.NewString(), BundleVersion: bundleVersion}
+		if applicationVerdict != nil {
+			recordObservedPolicy(applicationVerdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
+			applyApplicationEvidence(&entry, applicationEvidence(applicationVerdict))
+		}
+		p.reqLog.Add(entry)
+		p.reportUsageAsync(entry)
 		p.providers.Track(host, false)
 		p.timeline.Record()
 		slog.Debug("connect_direct_ai", "host", host)
@@ -974,8 +1391,19 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 // it rewrites the destination and injects auth headers.
 func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
-	provider := aiProviders[host]
-	isAI := aiHosts[host]
+	provider := p.providerForHost(host)
+	isAI := p.isAIHost(host)
+	var applicationVerdict *BlockVerdict
+	enforcer := p.enforcer.Load()
+	bundleVersion := ""
+	if isAI && enforcer != nil {
+		bundleVersion = enforcer.BundleVersion()
+		applicationVerdict = enforcer.EvaluateApplication(host)
+		if applicationVerdict != nil && applicationVerdict.Blocked {
+			p.blockDestinationPolicy(w, r, host, provider, applicationVerdict)
+			return
+		}
+	}
 
 	// Always forward directly to the real upstream (visibility mode).
 	if r.URL.Host == "" {
@@ -984,8 +1412,6 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Scheme == "" {
 		r.URL.Scheme = "http"
 	}
-	p.stats.Direct.Add(1)
-
 	// Track provider + timeline for AI hosts.
 	if isAI {
 		p.providers.Track(host, false)
@@ -1032,11 +1458,19 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	// --- Enforcement: evaluate policies before forwarding ---
 	var localVerdict, localDetection string
 	var localMatchedRules []string
-	if enf := p.enforcer.Load(); isAI && enf != nil {
-		if v := enf.EvaluateProvider(host, provider, model, r.URL.Path); v != nil {
+	var localRuleOutcomes []PolicyRuleOutcome
+	appEvidence := applicationEvidence(applicationVerdict)
+	localPolicyVersion := appEvidence.PolicyVersion
+	localBundleVersion := bundleVersion
+	if applicationVerdict != nil {
+		recordObservedPolicy(applicationVerdict, &localVerdict, &localDetection, &localMatchedRules)
+	}
+	if isAI && enforcer != nil {
+		if v := enforcer.EvaluateProvider(host, provider, model, r.URL.Path); v != nil {
 			if !v.Blocked {
 				recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
 			} else {
+				appendMatchedRule(&localMatchedRules, v.Rule)
 				p.stats.Blocked.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
@@ -1048,17 +1482,41 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					Timestamp: time.Now(), Host: host, Method: r.Method,
 					Path: r.URL.Path, Action: "blocked", Provider: provider,
 					Model: model, StatusCode: 403, Verdict: "block", Detection: v.Label,
-					MatchedRules: []string{v.Rule}, RequestID: uuid.NewString(),
+					MatchedRules: localMatchedRules, RequestID: uuid.NewString(),
+					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
 				}
+				applyApplicationEvidence(&entry, appEvidence)
 				p.reqLog.Add(entry)
 				p.reportUsageAsync(entry)
 				return
 			}
 		}
-		if v := enf.EvaluateContent(reqBodyFull); v != nil {
+		if v := recordRuntimeRuleVerdicts(enforcer.EvaluateRuntimeRules(host, reqBodyFull), &localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion); v != nil {
+			p.stats.Blocked.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-WCF-Blocked", "true")
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"error": v.Reason, "rule": v.Rule, "type": "content_rule_block", "policy_version": v.PolicyVersion,
+				"bundle_version": v.BundleVersion,
+			})
+			entry := RequestEntry{
+				Timestamp: time.Now(), Host: host, Method: r.Method, Path: r.URL.Path,
+				Action: "blocked", Provider: provider, Model: model, StatusCode: http.StatusForbidden,
+				Verdict: "block", Detection: v.Label, MatchedRules: localMatchedRules,
+				PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
+				RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
+			}
+			applyApplicationEvidence(&entry, appEvidence)
+			p.reqLog.Add(entry)
+			p.reportUsageAsync(entry)
+			return
+		}
+		if v := enforcer.EvaluateContent(reqBodyFull); v != nil {
 			if !v.Blocked {
 				recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
 			} else {
+				appendMatchedRule(&localMatchedRules, v.Rule)
 				p.stats.Blocked.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-WCF-Blocked", "true")
@@ -1070,9 +1528,11 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					Timestamp: time.Now(), Host: host, Method: r.Method,
 					Path: r.URL.Path, Action: "blocked", Provider: provider,
 					Model: model, StatusCode: 403, Verdict: "block",
-					Detection: v.Label + " (" + v.Redact + ")", MatchedRules: []string{v.Rule}, RequestID: uuid.NewString(),
+					Detection: v.Label + " (" + v.Redact + ")", MatchedRules: localMatchedRules, RequestID: uuid.NewString(),
+					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
 					UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 				}
+				applyApplicationEvidence(&entry, appEvidence)
 				p.reqLog.Add(entry)
 				p.reportUsageAsync(entry)
 				return
@@ -1092,8 +1552,11 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			Timestamp: time.Now(), Host: host, Method: r.Method,
 			Path: r.URL.Path, Action: "error", Provider: provider, Model: model,
 			StatusCode: http.StatusBadGateway, DurationMs: time.Since(start).Milliseconds(), RequestID: uuid.NewString(),
+			Verdict: localVerdict, Detection: localDetection, MatchedRules: localMatchedRules,
+			PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
 			UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 		}
+		applyApplicationEvidence(&entry, appEvidence)
 		p.reqLog.Add(entry)
 		if isAI {
 			p.reportUsageAsync(entry)
@@ -1118,8 +1581,14 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	resp.Header.Del("X-AIFW-Request-Id")
 	if verdict == "" {
 		verdict = localVerdict
+	} else if localVerdict == "would_block" && verdict != "block" {
+		verdict = localVerdict
+	}
+	if detection == "" {
 		detection = localDetection
-		matchedRules = localMatchedRules
+	}
+	for _, ruleID := range localMatchedRules {
+		appendMatchedRule(&matchedRules, ruleID)
 	}
 	requestID = normalizedUsageRequestID(requestID)
 
@@ -1183,6 +1652,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	inputTok, outputTok, totalTok := extractTokenUsage(respBodyRaw)
 
 	action := "direct"
+	p.stats.Direct.Add(1)
 	entry := RequestEntry{
 		Timestamp:       time.Now(),
 		Host:            host,
@@ -1197,6 +1667,9 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		Verdict:         verdict,
 		Detection:       detection,
 		MatchedRules:    matchedRules,
+		PolicyVersion:   localPolicyVersion,
+		BundleVersion:   localBundleVersion,
+		RuleOutcomes:    localRuleOutcomes,
 		RequestID:       requestID,
 		Model:           model,
 		RequestBody:     reqBodyStr,
@@ -1220,6 +1693,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		RespHeaderSize:  respHdrSize,
 		RespBodySize:    respBodySize,
 	}
+	applyApplicationEvidence(&entry, appEvidence)
 	p.reqLog.Add(entry)
 	if isAI {
 		p.reportUsageAsync(entry)

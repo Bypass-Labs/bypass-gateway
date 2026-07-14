@@ -186,10 +186,15 @@ gateway speaks the same wire protocol the LLM does.
 | **PostgreSQL store + migrations** | `pgx`-backed durable store for tenants, API keys, roles, catalog versions, token budgets, and audit; `goose` schema migrations with version pinning | ✅ Shipped |
 | **Compliance reporting** | Control mapping (SOC 2, ISO 27001, HIPAA, GDPR, PCI DSS, EU AI Act, UAE IA) with OSCAL-JSON and PDF report renderers | ✅ Shipped |
 | **Admin dashboard + GDPR export** | Audit-log query API, live SSE audit feed, GDPR data-subject export; demo ships a full role editor and scenario runner | ✅ Shipped |
+| **Application access policy** | Tenant Allowlist, Denylist, and Monitor-only modes with inventory-bound previews, bulk application actions, rollback, and consistent desktop/browser enforcement | ✅ Shipped |
+| **Versioned rule lifecycle** | Per-rule Monitor/Block, Draft-to-approval lifecycle, managed-rule controls, tenant overrides, atomic bulk changes, immutable history, and durable evidence | ✅ Shipped |
+| **AI-assisted rule creation** | Constrained natural-language proposals with clarification, structured scope, validation, safe testing, and mandatory human review before activation | ✅ Shipped |
+| **Skippable organization onboarding** | Durable individual mode plus least-privilege App ID or one-time invitation join, with Join later recovery | ✅ Shipped |
+| **Operational workflow metrics** | Protected, tenant-scoped counters for enrollment failures, policy publication failures, rule outcomes, and tenant override usage | ✅ Shipped |
 | **AI-guided setup wizard** | Multi-turn Claude conversation that authors catalog/roles/tenant YAML from a natural-language description, with validation and export | ✅ Shipped |
 | **PII detection and redaction** | Credit cards, API keys, secrets, per-role policy | 🔜 Planned (role `pii_policy` field plumbed; no redaction logic yet) |
 | **SIEM export** | CEF, Syslog, JSON stream | 🔜 Planned |
-| **Prometheus metrics** | Per-stage counters, latency histograms, cache hit rate | 🔜 Planned |
+| **Broad Prometheus telemetry** | Per-stage counters, latency histograms, cache hit rate | 🔜 Planned |
 
 ---
 
@@ -1058,10 +1063,17 @@ Per-request log entries include only safe fields — the **raw user identifier (
 source IP, and user-agent are never logged**, only their HMAC'd forms when the audit log
 is wired up. This is enforced by `scripts/lint-identity.sh`.
 
-### Metrics (planned)
+### Metrics
 
-A Prometheus metrics endpoint is planned (no metrics sink is wired into the proxy yet). The
-intended series:
+The demo gateway exposes protected process-lifetime workflow counters at
+`GET /api/admin/operational-metrics?tenant_id=<tenant>`. An authenticated
+`admin` or `policy_admin` can inspect tenant-scoped policy-publication
+failures, Monitor/Block rule matches, and override usage. Enrollment failures
+are aggregated by a bounded safe error-code set because invalid App IDs cannot
+be attributed to a tenant. No tenant identifier or user-provided value becomes
+a metric label.
+
+A broad Prometheus exporter is still planned. Its intended additional series:
 
 - Request counters per pipeline stage
 - Latency histograms (p50, p95, p99)
@@ -1296,6 +1308,12 @@ See `docs/AI_Gateway_TRD.md` §9 for the detailed control map.
   chain recovery on restart
 - **Compliance reporting**: control mapping with OSCAL-JSON and PDF renderers
 - **Admin dashboard**: audit query API, live SSE feed, GDPR data-subject export
+- **Tenant policy lifecycle**: application access modes, per-rule Monitor/Block,
+  managed controls, impact previews, immutable versions, rollback, and runtime evidence
+- **Organization onboarding**: durable individual evaluation mode and least-privilege Join later flow
+- **AI-assisted rule authoring**: structured Draft proposals with clarification,
+  validation, test mode, mandatory human review, and tenant-controlled redacted
+  or hash-only instruction retention
 - **AI-guided setup wizard**: natural-language → catalog/roles/tenant YAML
 - **Meridian Bank sales demo**: 100 employees, 46 roles, 90 scenarios, live Claude + judge,
   EN/RU i18n
@@ -1330,6 +1348,8 @@ See `docs/AI_Gateway_TRD.md` §9 for the detailed control map.
 |---|---|
 | [`README.md`](README.md) | This file — overview for everyone |
 | [`docs/AI_Gateway_TRD.md`](docs/AI_Gateway_TRD.md) | The full Technical Requirements Document: architecture, threat model, RBAC model, policy authoring, simulation engine, audit log, compliance mapping, Go package layout |
+| [`docs/policy-lifecycle-and-onboarding.md`](docs/policy-lifecycle-and-onboarding.md) | Product and operator guide for application modes, rule lifecycle, enforcement bundles, evidence, AI authoring, and organization onboarding |
+| [`docs/release-notes-2026-07-13-policy-lifecycle.md`](docs/release-notes-2026-07-13-policy-lifecycle.md) | Deployment impact, client prerequisites, behavior changes, and verification scope for policy migrations 33-35 |
 | [`CLAUDE.md`](CLAUDE.md) | Agent operating rules (planning, scope control, testing, git discipline) |
 | [`tasks/todo.md`](tasks/todo.md) | Current slice's per-file task list and results |
 | [`configs/examples/`](configs/examples/) | Example daemon, tenant, catalog, and role configurations |

@@ -4,6 +4,7 @@ import { webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { build } from 'esbuild';
+import { withRuntimePolicy } from './policy-fixture.mjs';
 
 Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 
@@ -19,7 +20,7 @@ const verifier = await import(
 );
 
 function policy(appID = 'app-current', version = 'version-1') {
-  return {
+  return withRuntimePolicy({
     app_id: appID,
     version,
     rules: 'eA==',
@@ -28,9 +29,8 @@ function policy(appID = 'app-current', version = 'version-1') {
       combos: [],
     },
     roles: [],
-    adapters: { ai_domains: ['chatgpt.com'] },
     normalizer: { lowercase: true, confusables: { '\u0410': 'A' } },
-  };
+  });
 }
 
 async function signingFixture(payload = policy(), kid = 'bundle-key-1') {

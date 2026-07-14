@@ -7,6 +7,8 @@
     "storage",
     "alarms",
     "webRequest",
+    "scripting",
+    "declarativeNetRequestWithHostAccess",
     "identity",
     "identity.email"
   ],
@@ -30,11 +32,23 @@
     "https://chat.mistral.ai/*",
     "https://you.com/*",
     "https://*.you.com/*",
+    "https://dashboard.cohere.com/*",
+    "https://openrouter.ai/*",
+    "https://api.openai.com/*",
+    "https://api.anthropic.com/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.perplexity.ai/*",
+    "https://api.x.ai/*",
+    "https://api.groq.com/*",
+    "https://api.mistral.ai/*",
+    "https://api.cohere.ai/*",
+    "https://api.openrouter.ai/*",
     "http://localhost/*",
     "http://127.0.0.1/*",
     "http://[::1]/*"
   ],
   "optional_host_permissions": [
+    "http://*/*",
     "https://*/*"
   ],
   "background": {
@@ -62,7 +76,9 @@
         "https://*.groq.com/*",
         "https://chat.mistral.ai/*",
         "https://you.com/*",
-        "https://*.you.com/*"
+        "https://*.you.com/*",
+        "https://dashboard.cohere.com/*",
+        "https://openrouter.ai/*"
       ],
       "js": ["dist/content/bootstrap.js"],
       "run_at": "document_idle"
@@ -71,27 +87,11 @@
   "web_accessible_resources": [
     {
       "resources": ["dist/content/fetch-hook.js"],
-      "matches": [
-        "https://chatgpt.com/*",
-        "https://*.chatgpt.com/*",
-        "https://claude.ai/*",
-        "https://gemini.google.com/*",
-        "https://aistudio.google.com/*",
-        "https://copilot.microsoft.com/*",
-        "https://perplexity.ai/*",
-        "https://*.perplexity.ai/*",
-        "https://chat.deepseek.com/*",
-        "https://poe.com/*",
-        "https://grok.com/*",
-        "https://*.grok.com/*",
-        "https://x.ai/*",
-        "https://*.x.ai/*",
-        "https://groq.com/*",
-        "https://*.groq.com/*",
-        "https://chat.mistral.ai/*",
-        "https://you.com/*",
-        "https://*.you.com/*"
-      ]
+      "matches": ["http://*/*", "https://*/*"]
+    },
+    {
+      "resources": ["dist/blocked/blocked.html"],
+      "matches": ["http://*/*", "https://*/*"]
     }
   ],
   "action": {

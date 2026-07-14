@@ -1,4 +1,4 @@
-import type { ReportUsageRequest } from '../shared/types.js';
+import type { EvidenceProof, ReportUsageRequest, RuleOutcome } from '../shared/types.js';
 
 interface UsageContext {
   appID: string;
@@ -7,6 +7,15 @@ interface UsageContext {
   username: string;
   extensionVersion: string;
   captureContent: boolean;
+  policyEvidence?: {
+    policyVersion: string;
+    bundleVersion: string;
+    matchedRules: string[];
+    ruleOutcomes: RuleOutcome[];
+    verdict: string;
+    detection: string;
+    evidenceProof: EvidenceProof;
+  };
 }
 
 export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext): Record<string, unknown> {
@@ -41,6 +50,14 @@ export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext
       ai_response: msg.ai_response,
     } : {}),
     streaming: msg.streaming,
-    verdict: 'allow',
+    verdict: context.policyEvidence?.verdict ?? 'allow',
+    detection: context.policyEvidence?.detection ?? '',
+    matched_rules: context.policyEvidence?.matchedRules ?? [],
+    ...(context.policyEvidence ? {
+      policy_version: context.policyEvidence.policyVersion,
+      bundle_version: context.policyEvidence.bundleVersion,
+      rule_outcomes: context.policyEvidence.ruleOutcomes,
+      evidence_proof: context.policyEvidence.evidenceProof,
+    } : {}),
   };
 }

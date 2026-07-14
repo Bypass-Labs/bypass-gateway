@@ -14,6 +14,8 @@ func TestPolicySyncRefreshesExpiredToken(t *testing.T) {
 	var policiesHits, refreshHits atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/api/client/policy-bundle":
+			http.NotFound(w, r) // legacy-server compatibility path
 		case "/api/client/refresh":
 			refreshHits.Add(1)
 			w.Header().Set("Content-Type", "application/json")

@@ -138,7 +138,7 @@ func TestProductionCodeDoesNotBypassConfigLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	fields := map[string]bool{
-		"Mode": true, "GatewayURL": true, "TenantURL": true, "AppID": true,
+		"Mode": true, "GatewayURL": true, "TenantURL": true, "TenantID": true, "AppID": true,
 		"DeviceID":  true,
 		"AuthToken": true, "RefreshToken": true, "Email": true,
 		"DismissedVersion": true, "UpdateCheckDisabled": true,

@@ -4,6 +4,7 @@ import { webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { build } from 'esbuild';
+import { withRuntimePolicy } from './policy-fixture.mjs';
 
 if (typeof globalThis.crypto === 'undefined') {
   Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
@@ -80,17 +81,17 @@ test('applies invisibles, signed Go homoglyph mappings, and lowercase before Rus
 test('rejects legacy or malformed bundles instead of loading an empty allow policy', () => {
   assert.throws(() => bundlePolicy.validateSensorBundle({
     app_id: 'app-a', version: 'v1', rules: 'eA==',
-  }), /compiled rule policy/);
+  }), /compiled rule policy|runtime bundle/);
   assert.throws(() => bundlePolicy.validateSensorBundle({
     app_id: 'app-a', version: 'v1', rules: 'eA==', compiled_rules: { regex: [], combos: [] },
-  }), /regex rules are empty/);
-  const valid = bundlePolicy.validateSensorBundle({
+  }), /regex rules are empty|runtime bundle/);
+  const valid = bundlePolicy.validateSensorBundle(withRuntimePolicy({
     app_id: 'app-a',
     version: 'v1',
     rules: 'eA==',
     compiled_rules: { regex: [rule()], combos: [] },
-    roles: [], adapters: { ai_domains: [] }, normalizer: normalizer(),
-  });
+    roles: [], normalizer: normalizer(),
+  }));
   assert.equal(valid.compiled_rules.regex[0].action, 'block');
   assert.throws(() => bundlePolicy.validateSensorBundle({
     ...valid, compiled_rules: { regex: [rule({ pattern: '[' })], combos: [] },
@@ -98,14 +99,18 @@ test('rejects legacy or malformed bundles instead of loading an empty allow poli
 });
 
 test('validates roles, adapter domains, and normalizer fields in signed policy payloads', () => {
-  const valid = {
+  const valid = withRuntimePolicy({
     app_id: 'app-a', version: 'v1', rules: 'eA==',
     compiled_rules: { regex: [rule()], combos: [] },
     roles: [{ name: 'analyst', sensitive: false, when: 'department == engineering' }],
-    adapters: { ai_domains: ['chatgpt.com'] }, normalizer: normalizer(),
-  };
+    normalizer: normalizer(),
+  });
   assert.equal(bundlePolicy.validateSensorBundle(valid).roles[0].name, 'analyst');
   assert.throws(() => bundlePolicy.validateSensorBundle({ ...valid, roles: null }), /roles are invalid/);
+	assert.throws(() => bundlePolicy.validateSensorBundle({ ...valid, evidence_proof: undefined }), /evidence proof/);
+	assert.throws(() => bundlePolicy.validateSensorBundle({
+		...valid, evidence_proof: { ...valid.evidence_proof, signature: 'forged' },
+	}), /evidence proof/);
   assert.throws(() => bundlePolicy.validateSensorBundle({
     ...valid, roles: [{ name: 'analyst', sensitive: 'false' }],
   }), /role 0 is invalid/);
@@ -145,6 +150,27 @@ test('omits raw prompt and response telemetry unless content capture is explicit
   assert.equal('user_prompt' in privatePayload, false);
   assert.equal('ai_response' in privatePayload, false);
   assert.equal(privatePayload.total_tokens, 10);
+
+	const proof = { version: '1', key_id: 'test-key', signature: 'A'.repeat(86) };
+	const policyPayload = usagePayload.buildUsagePayload(message, {
+		...context,
+		policyEvidence: {
+			policyVersion: 'pv_1_0123456789abcdef',
+			bundleVersion: 'sb_0123456789abcdef0123456789abcdef',
+			matchedRules: ['rule-1'],
+			ruleOutcomes: [{
+				rule_id: 'rule-1', rule_version: '1', configured_action: 'monitor',
+				effective_action: 'monitor', outcome: 'monitor', override_applied: false,
+			}],
+			verdict: 'monitor',
+			detection: 'application_monitor_only',
+			evidenceProof: proof,
+		},
+	});
+	assert.equal(policyPayload.policy_version, 'pv_1_0123456789abcdef');
+	assert.equal(policyPayload.bundle_version, 'sb_0123456789abcdef0123456789abcdef');
+	assert.deepEqual(policyPayload.evidence_proof, proof);
+	assert.equal(policyPayload.rule_outcomes.length, 1);
 
   const optedIn = usagePayload.buildUsagePayload(message, { ...context, captureContent: true });
   assert.equal(optedIn.user_prompt, 'company secret');

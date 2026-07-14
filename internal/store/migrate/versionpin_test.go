@@ -114,6 +114,84 @@ func TestDeviceCredentialMigrationRetainsCredentialAwareRecoveryFunction(t *test
 	}
 }
 
+func TestTenantPolicyMigrationProtectsCurrentHeadDeletion(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0033_tenant_policy_lifecycle.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 33 has no Down section")
+	}
+	for _, statement := range []string{
+		"CREATE TRIGGER policy_heads_no_delete",
+		"BEFORE DELETE ON demo.policy_heads",
+		"policy head cannot be deleted; publish a new policy version instead",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("migration 33 Up is missing %q", statement)
+		}
+	}
+	dropTrigger := strings.Index(down, "DROP TRIGGER IF EXISTS policy_heads_no_delete")
+	dropFunction := strings.Index(down, "DROP FUNCTION IF EXISTS demo.reject_policy_head_delete")
+	dropTable := strings.Index(down, "DROP TABLE IF EXISTS demo.policy_heads")
+	if dropTrigger < 0 || dropFunction < 0 || dropTable < 0 || dropTrigger > dropFunction || dropFunction > dropTable {
+		t.Fatal("migration 33 Down must remove the head deletion guard before dropping policy_heads")
+	}
+}
+
+func TestPolicyAIRetentionActionMigrationUpgradesExistingLifecycleSchema(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0034_policy_ai_retention_action.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 34 has no Down section")
+	}
+	if strings.Count(up, "'policy.ai_instruction_retention'") != 2 ||
+		!strings.Contains(up, "policy_versions_action_check") ||
+		!strings.Contains(up, "audit_admin_action_check") {
+		t.Fatal("migration 34 Up must extend both policy history and admin audit action constraints")
+	}
+	if !strings.Contains(down, "migration 34 downgrade refused") ||
+		strings.Count(down, "'policy.ai_instruction_retention'") != 2 {
+		t.Fatal("migration 34 Down must detect retained history before restoring v33 constraints")
+	}
+}
+
+func TestAuditRuleOutcomeMigrationProtectsHashChainedEvidence(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0035_audit_rule_outcomes.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 35 has no Down section")
+	}
+	for _, statement := range []string{
+		"ADD COLUMN rule_outcomes JSONB NOT NULL",
+		"CHECK (jsonb_typeof(rule_outcomes) = 'array')",
+		"CREATE OR REPLACE VIEW demo.durable_policy_rule_evidence",
+		"current_schema() = 'public'",
+		"to_regclass('demo.durable_policy_rule_evidence') IS NULL",
+		"record.catalog_version AS catalog_version",
+		"NULL::text AS bundle_version",
+		"'gateway_evaluated_policy'::text AS evidence_trust",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("migration 35 Up is missing %q", statement)
+		}
+	}
+	if !strings.Contains(down, "migration 35 downgrade refused") ||
+		!strings.Contains(down, "jsonb_array_length(rule_outcomes) > 0") {
+		t.Fatal("migration 35 Down must retain populated hash-chained rule outcomes")
+	}
+	if dropView, guard := strings.Index(down, "DROP VIEW IF EXISTS demo.durable_policy_rule_evidence"), strings.Index(down, "migration 35 downgrade refused"); dropView < 0 || guard < 0 || dropView > guard {
+		t.Fatal("migration 35 Down must remove the dependent read model before checking outcome retention")
+	}
+}
+
 func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
 	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
 	if err != nil {

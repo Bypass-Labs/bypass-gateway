@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -27,11 +28,30 @@ func systemProxySupported() bool {
 //  3. CA trust env vars so Node/Python accept the MITM cert
 func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 	proxyURL := "http://" + proxyAddr
+	pacURL := expectedPACURL(dashboardAddr)
+
+	// A PAC is executable policy. Fetching and composing an arbitrary managed
+	// PAC safely would require preserving its authentication, failover, DNS, and
+	// return semantics. Refuse automatic setup instead of silently bypassing it
+	// or reporting coverage that browsers do not have.
+	inetKey, err := registry.OpenKey(registry.CURRENT_USER,
+		`Software\Microsoft\Windows\CurrentVersion\Internet Settings`,
+		registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return routingOperationError("opening browser proxy settings", err)
+	}
+	defer inetKey.Close()
+	existingPAC, _, _ := inetKey.GetStringValue("AutoConfigURL")
+	if existingPAC != "" && !isOwnedPACURL(existingPAC, "") {
+		slog.Warn("wininet_foreign_pac", "code", "foreign_pac_deployment_blocked",
+			"detail", "managed PAC left unchanged; automatic WCF routing was not enabled")
+		return foreignPACSetupError()
+	}
 
 	// --- 1. Environment variables ---
 	envKey, err := registry.OpenKey(registry.CURRENT_USER, `Environment`, registry.SET_VALUE|registry.QUERY_VALUE)
 	if err != nil {
-		return fmt.Errorf("open registry Environment key: %w", err)
+		return routingOperationError("opening process proxy settings", err)
 	}
 	defer envKey.Close()
 
@@ -44,9 +64,28 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 		envVars["REQUESTS_CA_BUNDLE"] = caCertPath
 		envVars["SSL_CERT_FILE"] = caCertPath
 	}
+	type previousRegistryValue struct {
+		value  string
+		exists bool
+	}
+	previous := make(map[string]previousRegistryValue, len(envVars))
+	for name := range envVars {
+		value, _, readErr := envKey.GetStringValue(name)
+		previous[name] = previousRegistryValue{value: value, exists: readErr == nil}
+	}
+	restoreEnvironment := func() {
+		for name, old := range previous {
+			if old.exists {
+				_ = envKey.SetStringValue(name, old.value)
+			} else {
+				_ = envKey.DeleteValue(name)
+			}
+		}
+	}
 	for name, val := range envVars {
 		if err := envKey.SetStringValue(name, val); err != nil {
-			return fmt.Errorf("set %s: %w", name, err)
+			restoreEnvironment()
+			return routingOperationError("setting process proxy variables", err)
 		}
 		slog.Info("proxy_env_set", "var", name, "value", val)
 	}
@@ -56,32 +95,24 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 	// through WCF and everything else stays DIRECT. This bounds the blast
 	// radius: if WCF stops, the OS can't reach the PAC/proxy and falls back to
 	// DIRECT, so general browsing survives instead of dying on a dead port.
-	inetKey, err := registry.OpenKey(registry.CURRENT_USER,
-		`Software\Microsoft\Windows\CurrentVersion\Internet Settings`,
-		registry.QUERY_VALUE|registry.SET_VALUE)
-	if err != nil {
-		slog.Warn("wininet_proxy_skip", "err", err)
-	} else {
-		defer inetKey.Close()
-		// Don't clobber a pre-existing enterprise PAC (mirrors the darwin guard).
-		// There's no reliable way to restore an overwritten corporate
-		// AutoConfigURL, so leave it intact — WCF just won't intercept browser
-		// AI traffic on this machine (the CLI env vars still cover terminals).
-		existing, _, _ := inetKey.GetStringValue("AutoConfigURL")
-		if existing != "" && !strings.Contains(strings.ToLower(existing), "/proxy.pac") {
-			slog.Warn("wininet_foreign_pac", "url", existing,
-				"detail", "existing PAC left intact; WCF will not intercept browser AI traffic on this machine")
-		} else {
-			pacURL := "http://" + dashboardAddr + "/proxy.pac"
-			_ = inetKey.SetStringValue("AutoConfigURL", pacURL)
-			// Disable any manual proxy so the PAC is the only thing steering
-			// routing (and so an older version's machine-wide proxy is undone).
-			_ = inetKey.SetDWordValue("ProxyEnable", 0)
-			_ = inetKey.DeleteValue("ProxyServer")
-			_ = inetKey.DeleteValue("ProxyOverride")
-			slog.Info("wininet_pac_set", "pac", pacURL)
-		}
+	if err := inetKey.SetStringValue("AutoConfigURL", pacURL); err != nil {
+		restoreEnvironment()
+		return routingOperationError("publishing the browser PAC", err)
 	}
+	// Disable any manual proxy so the PAC is the only setting steering browser
+	// traffic (and so an older WCF version cannot remain active in parallel).
+	if err := inetKey.SetDWordValue("ProxyEnable", 0); err != nil {
+		restoreEnvironment()
+		if existingPAC == "" {
+			_ = inetKey.DeleteValue("AutoConfigURL")
+		} else {
+			_ = inetKey.SetStringValue("AutoConfigURL", existingPAC)
+		}
+		return routingOperationError("disabling the legacy browser proxy", err)
+	}
+	_ = inetKey.DeleteValue("ProxyServer")
+	_ = inetKey.DeleteValue("ProxyOverride")
+	slog.Info("wininet_pac_set")
 
 	broadcastSettingChange()
 	broadcastInternetSettingChange()
@@ -128,8 +159,7 @@ func clearSystemProxy(proxyAddr string) error {
 	if err == nil {
 		defer inetKey.Close()
 		// Clear the PAC if it is ours (points at /proxy.pac).
-		if val, _, err := inetKey.GetStringValue("AutoConfigURL"); err == nil &&
-			strings.Contains(strings.ToLower(val), "/proxy.pac") {
+		if val, _, err := inetKey.GetStringValue("AutoConfigURL"); err == nil && isOwnedPACURL(val, "") {
 			_ = inetKey.DeleteValue("AutoConfigURL")
 			slog.Info("wininet_pac_cleared")
 		}
@@ -148,21 +178,42 @@ func clearSystemProxy(proxyAddr string) error {
 	return nil
 }
 
-// isSystemProxySet checks if user-level HTTPS_PROXY points to this proxy.
-func isSystemProxySet(proxyAddr string) bool {
+func inspectSystemProxy(proxyAddr, dashboardAddr string) systemProxyHealth {
 	proxyURL := "http://" + proxyAddr
-
-	k, err := registry.OpenKey(registry.CURRENT_USER, `Environment`, registry.QUERY_VALUE)
+	envKey, err := registry.OpenKey(registry.CURRENT_USER, `Environment`, registry.QUERY_VALUE)
 	if err != nil {
-		return false
+		return classifyRoutingCoverage(routingObservation{InspectionError: err})
 	}
-	defer k.Close()
+	defer envKey.Close()
+	httpProxy, _, httpErr := envKey.GetStringValue("HTTP_PROXY")
+	httpsProxy, _, httpsErr := envKey.GetStringValue("HTTPS_PROXY")
 
-	val, _, err := k.GetStringValue("HTTPS_PROXY")
+	inetKey, err := registry.OpenKey(registry.CURRENT_USER,
+		`Software\Microsoft\Windows\CurrentVersion\Internet Settings`, registry.QUERY_VALUE)
 	if err != nil {
-		return false
+		return classifyRoutingCoverage(routingObservation{InspectionError: err})
 	}
-	return strings.EqualFold(val, proxyURL)
+	defer inetKey.Close()
+	pacURL, _, pacErr := inetKey.GetStringValue("AutoConfigURL")
+	if pacErr != nil && !errors.Is(pacErr, registry.ErrNotExist) {
+		return classifyRoutingCoverage(routingObservation{InspectionError: pacErr})
+	}
+	observation := routingObservation{
+		Targets:          1,
+		EnvironmentHTTP:  httpErr == nil && strings.EqualFold(httpProxy, proxyURL),
+		EnvironmentHTTPS: httpsErr == nil && strings.EqualFold(httpsProxy, proxyURL),
+	}
+	if pacURL != "" {
+		if isOwnedPACURL(pacURL, dashboardAddr) {
+			observation.OwnedEnabled = 1
+		} else if isOwnedPACURL(pacURL, "") {
+			// A stale WCF PAC is incomplete coverage, but it is safe for WCF to
+			// replace and must not be mislabeled as enterprise-managed policy.
+		} else {
+			observation.ForeignPACs = 1
+		}
+	}
+	return classifyRoutingCoverage(observation)
 }
 
 // broadcastSettingChange sends WM_SETTINGCHANGE for Environment so new

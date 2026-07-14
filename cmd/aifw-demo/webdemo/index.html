@@ -191,6 +191,10 @@ nav{
   text-transform:uppercase;color:var(--accent);
 }
 .lt-eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--c-ok);animation:lt-blink 1.8s ease-in-out infinite}
+@media (max-width:480px){
+  .lt-hero .lt-eyebrow{justify-content:center}
+  .lt-hero .lt-eyebrow .dot{display:none}
+}
 @keyframes lt-blink{0%,100%{opacity:1}50%{opacity:.35}}
 .lt-try{font-size:11.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
 .lt-fire{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}

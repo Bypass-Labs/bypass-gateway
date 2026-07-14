@@ -1,0 +1,121 @@
+package main
+
+import (
+	"net/url"
+	"strings"
+)
+
+type routingCoverageState string
+
+const (
+	routingStateInactive          routingCoverageState = "inactive"
+	routingStateReady             routingCoverageState = "ready"
+	routingStatePartial           routingCoverageState = "partial"
+	routingStateDeploymentBlocked routingCoverageState = "deployment_blocked"
+	routingStateUnsupported       routingCoverageState = "unsupported"
+	routingStateError             routingCoverageState = "error"
+)
+
+type systemProxyHealth struct {
+	State   routingCoverageState
+	Ready   bool
+	Partial bool
+	Code    string
+	Detail  string
+}
+
+type routingObservation struct {
+	Targets          int
+	OwnedEnabled     int
+	ForeignPACs      int
+	EnvironmentHTTP  bool
+	EnvironmentHTTPS bool
+	InspectionError  error
+}
+
+type systemProxySetupError struct {
+	State   routingCoverageState
+	Code    string
+	Message string
+	Cause   error
+}
+
+func (e *systemProxySetupError) Error() string {
+	if e == nil {
+		return ""
+	}
+	return e.Message
+}
+
+func (e *systemProxySetupError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Cause
+}
+
+func classifyRoutingCoverage(observation routingObservation) systemProxyHealth {
+	if observation.InspectionError != nil {
+		return systemProxyHealth{
+			State: routingStateError, Code: "routing_inspection_failed",
+			Detail: "WCF could not verify the operating system proxy configuration.",
+		}
+	}
+	covered := observation.OwnedEnabled > 0 || observation.EnvironmentHTTP || observation.EnvironmentHTTPS
+	if observation.ForeignPACs > 0 {
+		if covered {
+			return systemProxyHealth{
+				State: routingStatePartial, Partial: true, Code: "foreign_pac_partial_coverage",
+				Detail: "A managed PAC prevents complete WCF browser coverage; some process-level routing may still be active.",
+			}
+		}
+		return systemProxyHealth{
+			State: routingStateDeploymentBlocked, Code: "foreign_pac_deployment_blocked",
+			Detail: "A managed PAC is already configured. WCF will not overwrite or chain it automatically.",
+		}
+	}
+	if observation.Targets > 0 && observation.OwnedEnabled == observation.Targets &&
+		observation.EnvironmentHTTP && observation.EnvironmentHTTPS {
+		return systemProxyHealth{
+			State: routingStateReady, Ready: true, Code: "routing_ready",
+			Detail: "WCF browser and process routing are active.",
+		}
+	}
+	if covered {
+		return systemProxyHealth{
+			State: routingStatePartial, Partial: true, Code: "routing_partial_coverage",
+			Detail: "Only part of the required browser and process routing is active.",
+		}
+	}
+	return systemProxyHealth{
+		State: routingStateInactive, Code: "routing_inactive",
+		Detail: "WCF system routing is not active.",
+	}
+}
+
+func foreignPACSetupError() error {
+	return &systemProxySetupError{
+		State: routingStateDeploymentBlocked,
+		Code:  "foreign_pac_deployment_blocked",
+		Message: "automatic routing is blocked because a managed PAC is already configured; " +
+			"deploy WCF through the enterprise PAC or remove that PAC through the owning management system",
+	}
+}
+
+func expectedPACURL(dashboardAddr string) string {
+	return "http://" + dashboardAddr + "/proxy.pac"
+}
+
+func isOwnedPACURL(raw, dashboardAddr string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || !strings.EqualFold(parsed.Scheme, "http") || parsed.User != nil ||
+		parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Path != "/proxy.pac" ||
+		!isLoopbackHostname(parsed.Hostname()) {
+		return false
+	}
+	if dashboardAddr == "" {
+		return true
+	}
+	expected, err := url.Parse(expectedPACURL(dashboardAddr))
+	return err == nil && strings.EqualFold(parsed.Host, expected.Host)
+}

@@ -15,6 +15,7 @@ func testAuthConfig(t *testing.T, tenantURL string) *Config {
 	return &Config{
 		Mode:         "org",
 		TenantURL:    tenantURL,
+		TenantID:     testDesktopTenantID,
 		AppID:        "app-1",
 		DeviceID:     "device-123",
 		AuthToken:    "old-token",

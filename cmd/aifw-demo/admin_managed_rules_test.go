@@ -18,8 +18,14 @@ func TestAdminManagedRulesReturnsSafeCompleteCatalog(t *testing.T) {
 	if res.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
 	}
+	if res.Header().Get("Deprecation") != "true" || !strings.Contains(res.Header().Get("Link"), "/api/admin/policy") {
+		t.Fatalf("legacy catalog does not identify authoritative tenant-policy API: %v", res.Header())
+	}
 	if strings.Contains(res.Body.String(), `"pattern"`) || strings.Contains(res.Body.String(), `"all"`) {
 		t.Fatalf("managed-rule response exposes detector internals: %s", res.Body.String())
+	}
+	if strings.Contains(res.Body.String(), "Per-rule overrides are not supported") {
+		t.Fatalf("managed-rule response describes the retired action model: %s", res.Body.String())
 	}
 
 	var got []managedRuleDTO
@@ -37,17 +43,17 @@ func TestAdminManagedRulesReturnsSafeCompleteCatalog(t *testing.T) {
 			rule.Detection == "" || rule.Scope == "" || rule.Version == "" || rule.Severity == "" {
 			t.Fatalf("incomplete catalog metadata: %+v", rule)
 		}
-		if rule.Status != "active" || rule.OverrideStatus != "not_supported" {
+		if rule.Status != "catalog_default_active" || (rule.OverrideStatus != "tenant_policy_configurable" && rule.OverrideStatus != "locked_fail_closed") {
 			t.Fatalf("misleading rule lifecycle metadata: %+v", rule)
 		}
 		if len(rule.Exclusions) == 0 || len(rule.Limitations) == 0 || len(rule.TrafficSurfaces) == 0 || len(rule.SurfaceBehavior) == 0 {
 			t.Fatalf("missing scope metadata for %s: %+v", rule.ID, rule)
 		}
-		if strings.Join(rule.SupportedActions, ",") != "monitor,block" || rule.ActionModel == "" || rule.ActivationImpact == "" {
+		if rule.ActionModel == "" || rule.ActivationImpact == "" || !strings.Contains(rule.ActionModel, "/api/admin/policy") {
 			t.Fatalf("missing action metadata for %s: %+v", rule.ID, rule)
 		}
 		if rule.Telemetry.Available || rule.Telemetry.MatchCount != nil || rule.Telemetry.LastMatchAt != nil ||
-			rule.Telemetry.EvidenceAvailable || rule.Telemetry.Notice == "" {
+			rule.Telemetry.EvidenceAvailable || !strings.Contains(rule.Telemetry.Notice, "/api/admin/policy") {
 			t.Fatalf("catalog fabricated telemetry for %s: %+v", rule.ID, rule.Telemetry)
 		}
 		if rule.ReleaseNotes == nil || rule.ReleaseNotesNotice == "" {
@@ -62,10 +68,12 @@ func TestAdminManagedRulesReturnsSafeCompleteCatalog(t *testing.T) {
 	if combo := seen["R-EN-COMBO-001"]; combo.Kind != "multi-signal" {
 		t.Fatalf("combo rule missing from catalog: %+v", combo)
 	}
-	if failClosed := seen["R-EN-PI-001"]; !failClosed.FailClosed || failClosed.DefaultAction != "block" {
+	if failClosed := seen["R-EN-PI-001"]; !failClosed.FailClosed || failClosed.DefaultAction != "block" ||
+		strings.Join(failClosed.SupportedActions, ",") != "block" || failClosed.OverrideStatus != "locked_fail_closed" {
 		t.Fatalf("fail-closed action metadata is incorrect: %+v", failClosed)
 	}
-	if evaluated := seen["R-EN-PE-001"]; evaluated.FailClosed || evaluated.DefaultAction != "evaluate" {
+	if evaluated := seen["R-EN-PE-001"]; evaluated.FailClosed || evaluated.DefaultAction != "block" ||
+		strings.Join(evaluated.SupportedActions, ",") != "monitor,block" || evaluated.OverrideStatus != "tenant_policy_configurable" {
 		t.Fatalf("evaluated action metadata is incorrect: %+v", evaluated)
 	}
 }

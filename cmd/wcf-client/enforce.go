@@ -1,6 +1,6 @@
-// enforce.go — client-side policy enforcement using the gateway's role-based
-// policy language. Roles ARE policies. The admin configures enforcement via
-// mode (block/monitor/shadow), models_allow, pii_policy, topics_deny, etc.
+// enforce.go implements desktop policy synchronization and the legacy
+// role-based model/PII controls. Versioned application and rule policy lives
+// in policy_bundle.go and is published atomically with these roles.
 package main
 
 import (
@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/aifw/aifw/internal/applicationpolicy"
 )
 
 // ClientRole mirrors adminRoleDTO from the gateway — same policy language
@@ -37,22 +39,37 @@ type ClientRole struct {
 	Mode        string   `json:"mode"`       // block, monitor, shadow, ""
 }
 
-// PolicyEnforcer evaluates requests against the org's role-based policies.
+// PolicyEnforcer evaluates requests against one last-known-good organization
+// policy bundle. Legacy servers can still supply role-only policy.
 type PolicyEnforcer struct {
-	mu           sync.RWMutex
-	roles        []ClientRole
-	synced       bool
-	syncError    string
-	lastSyncedAt time.Time
-	cfg          *Config
-	stopCh       chan struct{}
-	stopOnce     sync.Once
+	mu                   sync.RWMutex
+	roles                []ClientRole
+	assignedRole         string
+	policyVersion        string
+	bundleVersion        string
+	applicationPolicy    applicationpolicy.Snapshot
+	hasApplicationPolicy bool
+	managedRules         []clientManagedRule
+	customRules          []clientCustomRule
+	synced               bool
+	v2Accepted           bool
+	evidenceProofs       map[string]clientEvidenceProof
+	evidenceProofOrder   []string
+	syncError            string
+	lastSyncedAt         time.Time
+	policySource         string
+	cfg                  *Config
+	stopCh               chan struct{}
+	stopOnce             sync.Once
 }
 
 type PolicyEnforcerStatus struct {
-	Ready        bool
-	SyncError    string
-	LastSyncedAt time.Time
+	Ready         bool
+	SyncError     string
+	LastSyncedAt  time.Time
+	PolicyVersion string
+	BundleVersion string
+	PolicySource  string
 }
 
 // NewPolicyEnforcer creates an enforcer that syncs roles from the gateway.
@@ -88,10 +105,27 @@ func (pe *PolicyEnforcer) Status() PolicyEnforcerStatus {
 	pe.mu.RLock()
 	defer pe.mu.RUnlock()
 	return PolicyEnforcerStatus{
-		Ready:        pe.synced,
-		SyncError:    pe.syncError,
-		LastSyncedAt: pe.lastSyncedAt,
+		Ready:         pe.synced,
+		SyncError:     pe.syncError,
+		LastSyncedAt:  pe.lastSyncedAt,
+		PolicyVersion: pe.policyVersion,
+		BundleVersion: pe.bundleVersion,
+		PolicySource:  pe.policySource,
 	}
+}
+
+// RestoreLastKnownGood authenticates and activates the v2 policy persisted for
+// the exact current enrollment. Call this before exposing PAC/routing services.
+func (pe *PolicyEnforcer) RestoreLastKnownGood() error {
+	if pe == nil || pe.cfg == nil {
+		return errNoPersistedPolicyBundle
+	}
+	bundle, syncedAt, err := loadClientPolicyBundle(pe.cfg, pe.cfg.Snapshot())
+	if err != nil {
+		return err
+	}
+	pe.applyPolicyBundleAt(bundle, syncedAt, "persisted_lkg")
+	return nil
 }
 
 func (pe *PolicyEnforcer) recordSyncFailure(err error) {
@@ -138,7 +172,6 @@ func (pe *PolicyEnforcer) syncOnce() {
 		pe.recordSyncFailure(fmt.Errorf("invalid gateway URL: %w", err))
 		return
 	}
-	url := baseURL + "/api/client/policies?" + q.Encode()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	// Use the refresh-aware client: org auth tokens expire hourly, so a bare
@@ -146,49 +179,212 @@ func (pe *PolicyEnforcer) syncOnce() {
 	// freeze, leaving the agent on stale policy that never updates. On 401 this
 	// refreshes the token and retries. Failures are logged at Warn so a broken
 	// sync is visible, not swallowed.
+	v2Query := neturl.Values{}
+	for key, values := range q {
+		v2Query[key] = append([]string(nil), values...)
+	}
+	v2Query.Set("schema_version", "2")
+	v2URL := baseURL + "/api/client/policy-bundle?" + v2Query.Encode()
+	raw, status, err := pe.fetchPolicyResponse(ctx, v2URL)
+	if err != nil {
+		pe.recordSyncFailure(fmt.Errorf("request policy bundle: %w", err))
+		return
+	}
+	if status == http.StatusOK {
+		bundle, err := decodeClientPolicyBundle(raw)
+		if err != nil {
+			pe.recordSyncFailure(fmt.Errorf("decode policy bundle: %w", err))
+			return
+		}
+		tenantID := snap.TenantID
+		if strings.TrimSpace(tenantID) == "" {
+			tenantID, err = tokenAudienceTenant(pe.cfg.GetAuthToken())
+			if err != nil {
+				pe.recordSyncFailure(fmt.Errorf("bind policy bundle: %w", err))
+				return
+			}
+		}
+		enrollment, err := policyEnrollmentBindingWithTenant(snap, tenantID)
+		if err != nil {
+			pe.recordSyncFailure(fmt.Errorf("bind policy bundle: %w", err))
+			return
+		}
+		signingKey, err := fetchClientGatewaySigningKey(ctx, baseURL, bundle.EvidenceProof.KeyID)
+		if err != nil {
+			pe.recordSyncFailure(fmt.Errorf("authenticate policy bundle: %w", err))
+			return
+		}
+		if err := verifyClientPolicyBundleProof(bundle, enrollment, signingKey); err != nil {
+			pe.recordSyncFailure(fmt.Errorf("authenticate policy bundle: %w", err))
+			return
+		}
+		currentEnrollment, err := policyEnrollmentBinding(pe.cfg.Snapshot())
+		if err != nil || currentEnrollment != enrollment {
+			pe.recordSyncFailure(errors.New("organization enrollment changed during policy synchronization"))
+			return
+		}
+		syncedAt := time.Now().UTC()
+		if err := persistClientPolicyBundle(pe.cfg, enrollment, raw, signingKey, syncedAt); err != nil {
+			pe.recordSyncFailure(fmt.Errorf("persist authenticated policy bundle: %w", err))
+			return
+		}
+		pe.applyPolicyBundleAt(bundle, syncedAt, "gateway")
+		slog.Debug("policy_bundle_synced", "bundle_version", bundle.BundleVersion, "policy_version", bundle.PolicyVersion, "roles", len(bundle.Policies), "applications", len(bundle.ApplicationPolicy.Services), "custom_rules", len(bundle.CustomRules))
+		return
+	}
+	if !policyBundleUnsupportedStatus(status) {
+		pe.recordSyncFailure(fmt.Errorf("policy bundle endpoint returned HTTP %d", status))
+		return
+	}
+	if pe.hasAcceptedV2() {
+		pe.recordSyncFailure(fmt.Errorf("policy bundle endpoint returned downgrade status HTTP %d after v2 activation", status))
+		return
+	}
+
+	legacyURL := baseURL + "/api/client/policies?" + q.Encode()
+	raw, status, err = pe.fetchPolicyResponse(ctx, legacyURL)
+	if err != nil {
+		pe.recordSyncFailure(fmt.Errorf("request legacy policies: %w", err))
+		return
+	}
+	if status != http.StatusOK {
+		pe.recordSyncFailure(fmt.Errorf("legacy policy endpoint returned HTTP %d", status))
+		return
+	}
+	legacy, err := decodeLegacyClientPolicies(raw)
+	if err != nil {
+		pe.recordSyncFailure(fmt.Errorf("decode legacy policy response: %w", err))
+		return
+	}
+	pe.applyLegacyPolicies(legacy)
+	slog.Debug("legacy_policy_synced", "count", len(legacy.Policies), "assigned_role", legacy.AssignedRole)
+}
+
+func (pe *PolicyEnforcer) hasAcceptedV2() bool {
+	pe.mu.RLock()
+	defer pe.mu.RUnlock()
+	return pe.v2Accepted
+}
+
+type legacyClientPolicyResponse struct {
+	Policies     []ClientRole `json:"policies"`
+	AssignedRole string       `json:"assigned_role"`
+}
+
+func (pe *PolicyEnforcer) fetchPolicyResponse(ctx context.Context, url string) ([]byte, int, error) {
 	resp, err := doClientRequestWithRefresh(ctx, pe.cfg, http.MethodGet, url, nil, "")
 	if err != nil {
-		pe.recordSyncFailure(fmt.Errorf("request policies: %w", err))
-		return
+		return nil, 0, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		pe.recordSyncFailure(fmt.Errorf("policy endpoint returned HTTP %d", resp.StatusCode))
-		return
-	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxPolicyResponseBytes+1))
 	if err != nil {
-		pe.recordSyncFailure(fmt.Errorf("read policy response: %w", err))
-		return
+		return nil, resp.StatusCode, fmt.Errorf("read response: %w", err)
 	}
 	if len(raw) > maxPolicyResponseBytes {
-		pe.recordSyncFailure(fmt.Errorf("policy response exceeds %d bytes", maxPolicyResponseBytes))
-		return
+		return nil, resp.StatusCode, fmt.Errorf("response exceeds %d bytes", maxPolicyResponseBytes)
 	}
-	var body struct {
-		Policies []ClientRole `json:"policies"`
+	return raw, resp.StatusCode, nil
+}
+
+func policyBundleUnsupportedStatus(status int) bool {
+	switch status {
+	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotAcceptable, http.StatusNotImplemented:
+		return true
+	default:
+		return false
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&body); err != nil {
-		pe.recordSyncFailure(fmt.Errorf("decode policy response: %w", err))
-		return
+}
+
+func decodeClientPolicyBundle(raw []byte) (clientPolicyBundleV2, error) {
+	var bundle clientPolicyBundleV2
+	if err := decodeStrictPolicyJSON(raw, &bundle); err != nil {
+		return clientPolicyBundleV2{}, err
 	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		pe.recordSyncFailure(fmt.Errorf("decode trailing policy data: %w", err))
-		return
+	return validateClientPolicyBundle(bundle)
+}
+
+func decodeLegacyClientPolicies(raw []byte) (legacyClientPolicyResponse, error) {
+	var body legacyClientPolicyResponse
+	if err := decodeStrictPolicyJSON(raw, &body); err != nil {
+		return legacyClientPolicyResponse{}, err
 	}
 	if err := validateClientRoles(body.Policies); err != nil {
-		pe.recordSyncFailure(fmt.Errorf("validate policies: %w", err))
-		return
+		return legacyClientPolicyResponse{}, fmt.Errorf("validate policies: %w", err)
 	}
+	body.AssignedRole = strings.TrimSpace(body.AssignedRole)
+	if err := validateAssignedRole(body.AssignedRole, body.Policies); err != nil {
+		return legacyClientPolicyResponse{}, err
+	}
+	return body, nil
+}
+
+func decodeStrictPolicyJSON(raw []byte, target any) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return fmt.Errorf("trailing policy data: %w", err)
+	}
+	return nil
+}
+
+func (pe *PolicyEnforcer) applyPolicyBundle(bundle clientPolicyBundleV2) {
+	pe.applyPolicyBundleAt(bundle, time.Now().UTC(), "gateway")
+}
+
+func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, syncedAt time.Time, source string) {
 	pe.mu.Lock()
+	defer pe.mu.Unlock()
+	pe.roles = bundle.Policies
+	pe.assignedRole = strings.TrimSpace(bundle.AssignedRole)
+	pe.policyVersion = bundle.PolicyVersion
+	pe.bundleVersion = bundle.BundleVersion
+	if bundle.EvidenceProof != nil {
+		if pe.evidenceProofs == nil {
+			pe.evidenceProofs = make(map[string]clientEvidenceProof)
+		}
+		key := policyEvidenceKey(bundle.PolicyVersion, bundle.BundleVersion)
+		if _, exists := pe.evidenceProofs[key]; !exists {
+			pe.evidenceProofOrder = append(pe.evidenceProofOrder, key)
+		}
+		pe.evidenceProofs[key] = *bundle.EvidenceProof
+		if len(pe.evidenceProofOrder) > 256 {
+			oldest := pe.evidenceProofOrder[0]
+			pe.evidenceProofOrder = pe.evidenceProofOrder[1:]
+			delete(pe.evidenceProofs, oldest)
+		}
+	}
+	pe.applicationPolicy = bundle.ApplicationPolicy
+	pe.hasApplicationPolicy = true
+	pe.managedRules = bundle.ManagedRules
+	pe.customRules = bundle.CustomRules
+	pe.synced = true
+	pe.v2Accepted = true
+	pe.syncError = ""
+	pe.lastSyncedAt = syncedAt.UTC()
+	pe.policySource = source
+}
+
+func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) {
+	pe.mu.Lock()
+	defer pe.mu.Unlock()
 	pe.roles = body.Policies
+	pe.assignedRole = strings.TrimSpace(body.AssignedRole)
+	pe.policyVersion = ""
+	pe.bundleVersion = ""
+	pe.applicationPolicy = applicationpolicy.Snapshot{}
+	pe.hasApplicationPolicy = false
+	pe.managedRules = nil
+	pe.customRules = nil
+	pe.evidenceProofs = nil
+	pe.evidenceProofOrder = nil
 	pe.synced = true
 	pe.syncError = ""
-	pe.lastSyncedAt = time.Now()
-	pe.mu.Unlock()
-	slog.Debug("policy_synced", "count", len(body.Policies))
+	pe.lastSyncedAt = time.Now().UTC()
+	pe.policySource = "legacy_gateway"
 }
 
 func validateClientRoles(roles []ClientRole) error {
@@ -257,13 +453,23 @@ func containsControl(value string) bool {
 
 // BlockVerdict is returned when a request is blocked by a policy.
 type BlockVerdict struct {
-	Blocked bool   `json:"blocked"`
-	Mode    string `json:"mode"`   // block, monitor, shadow
-	Rule    string `json:"rule"`   // role name
-	Reason  string `json:"reason"` // human-readable reason
-	Type    string `json:"type"`   // "model_denied", "pii_blocked"
-	Label   string `json:"label"`  // e.g. role name, "SSN"
-	Redact  string `json:"redact"` // redacted match for PII
+	Blocked                  bool   `json:"blocked"`
+	Mode                     string `json:"mode"`   // block, monitor, shadow
+	Rule                     string `json:"rule"`   // role or rule name
+	Reason                   string `json:"reason"` // human-readable reason
+	Type                     string `json:"type"`   // "model_denied", "pii_blocked"
+	Label                    string `json:"label"`  // e.g. role name, "SSN"
+	Redact                   string `json:"redact"` // redacted match for PII
+	PolicyVersion            string `json:"policy_version,omitempty"`
+	BundleVersion            string `json:"bundle_version,omitempty"`
+	RuleVersion              string `json:"rule_version,omitempty"`
+	ConfiguredAction         string `json:"configured_action,omitempty"`
+	EffectiveAction          string `json:"effective_action,omitempty"`
+	OverrideApplied          bool   `json:"override_applied,omitempty"`
+	ApplicationID            string `json:"application_id,omitempty"`
+	ApplicationIntent        string `json:"application_intent,omitempty"`
+	ApplicationReason        string `json:"application_reason,omitempty"`
+	ApplicationPolicyVersion string `json:"application_policy_version,omitempty"`
 }
 
 // EvaluateProvider checks if a request to a given host/provider/model is blocked

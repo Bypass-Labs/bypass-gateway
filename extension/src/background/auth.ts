@@ -25,7 +25,7 @@ interface RefreshResponse {
   refresh_token: string;
 }
 
-export interface EnrollResult extends EnrollResponse {
+export interface EnrollmentCredentials extends EnrollResponse {
   tenant_id: string;
 }
 
@@ -47,7 +47,10 @@ export async function getGatewayURL(): Promise<string | null> {
   try { return normalizeGatewayURL(gateway_url); } catch { return null; }
 }
 
-export async function enroll(gatewayURL: string, appID: string): Promise<EnrollResult> {
+export async function requestEnrollmentCredentials(
+  gatewayURL: string,
+  appID: string,
+): Promise<EnrollmentCredentials> {
   const gateway = normalizeGatewayURL(gatewayURL);
   let { wcf_device_id } = await chrome.storage.local.get('wcf_device_id') as { wcf_device_id?: string };
   if (!wcf_device_id) {
@@ -77,16 +80,8 @@ export async function enroll(gatewayURL: string, appID: string): Promise<EnrollR
   if (!data.auth_token || !data.refresh_token || !tenantID) {
     throw new Error('enroll failed: invalid response');
   }
-  // Short-lived access token in session; persistent credentials in local.
-  await chrome.storage.session.set({
-    access_token: data.auth_token,
-  });
-  await chrome.storage.local.set({
-    gateway_url: gateway,
-    refresh_token: data.refresh_token,
-    tenant_id: tenantID,
-    app_id: appID,
-  });
+  // Fetching credentials alone must never expose a new identity without the
+  // service worker's quarantine-first ACTIVATE_ENROLLMENT transaction.
   return { ...data, auth_token: data.auth_token, refresh_token: data.refresh_token, tenant_id: tenantID };
 }
 

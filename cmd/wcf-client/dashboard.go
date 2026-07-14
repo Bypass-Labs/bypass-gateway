@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"html/template"
 	"io"
 	"log/slog"
@@ -182,6 +183,10 @@ type statusResponse struct {
 	GatewayConnected bool          `json:"gateway_connected"`
 	SystemProxySet   bool          `json:"system_proxy_set"`
 	SystemProxyAuto  bool          `json:"system_proxy_auto_supported"`
+	RoutingState     string        `json:"routing_state"`
+	RoutingCode      string        `json:"routing_code"`
+	RoutingDetail    string        `json:"routing_detail"`
+	RoutingPartial   bool          `json:"routing_partial"`
 	TLSInspect       bool          `json:"tls_inspect"`
 	TLSTrusted       bool          `json:"tls_trusted"`
 	CACertPath       string        `json:"ca_cert_path,omitempty"`
@@ -194,6 +199,9 @@ type statusResponse struct {
 	EnforcementReady bool          `json:"enforcement_ready"`
 	PolicySyncError  string        `json:"policy_sync_error,omitempty"`
 	PolicySyncedAt   string        `json:"policy_synced_at,omitempty"`
+	PolicyVersion    string        `json:"policy_version,omitempty"`
+	BundleVersion    string        `json:"bundle_version,omitempty"`
+	PolicySource     string        `json:"policy_source,omitempty"`
 	ActivePolicies   int           `json:"active_policies"`
 	UpdateAvailable  bool          `json:"update_available"`
 	LatestVersion    string        `json:"latest_version,omitempty"`
@@ -208,7 +216,8 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if enforcer != nil {
 		policyStatus = enforcer.Status()
 	}
-	systemProxySet := isSystemProxySet(snap.ProxyAddr)
+	routing := inspectSystemProxy(snap.ProxyAddr, snap.DashboardAddr)
+	systemProxySet := routing.Ready
 	tlsInspect := d.proxy.TLSEnabled()
 	tlsTrusted := isCATrusted()
 	policySyncReady := enforcer != nil && policyStatus.Ready
@@ -225,6 +234,10 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		GatewayConnected: snap.Mode == "org" && snap.AuthToken != "" && policySyncReady,
 		SystemProxySet:   systemProxySet,
 		SystemProxyAuto:  systemProxySupported(),
+		RoutingState:     string(routing.State),
+		RoutingCode:      routing.Code,
+		RoutingDetail:    routing.Detail,
+		RoutingPartial:   routing.Partial,
 		TLSInspect:       tlsInspect,
 		TLSTrusted:       tlsTrusted,
 		UptimeSeconds:    int64(d.proxy.Uptime().Seconds()),
@@ -235,6 +248,9 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		PolicySyncReady:  policySyncReady,
 		EnforcementReady: protectionReady(policySyncReady, tlsInspect, tlsTrusted, systemProxySet),
 		PolicySyncError:  policyStatus.SyncError,
+		PolicyVersion:    policyStatus.PolicyVersion,
+		BundleVersion:    policyStatus.BundleVersion,
+		PolicySource:     policyStatus.PolicySource,
 		ActivePolicies:   countActivePolicies(enforcer),
 	}
 	if !policyStatus.LastSyncedAt.IsZero() {
@@ -283,6 +299,9 @@ func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Mode != "org" {
 		d.proxy.ClearEnforcer()
+		if err := removeClientPolicyBundle(d.cfg); err != nil {
+			slog.Warn("policy_cache_remove_failed", "reason", "mode_change", "err", err)
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
@@ -307,7 +326,8 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	}
 	tenantURL, err := normalizeRemoteGatewayURL(body.TenantURL)
 	if err != nil {
-		writeErr(w, 400, err.Error())
+		writeEnrollmentDashboardError(w,
+			newEnrollmentFailure("invalid_url", enrollmentURLAdvice(err), "", 0, false))
 		return
 	}
 
@@ -315,7 +335,7 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	// auth + refresh tokens. No separate browser login step is needed.
 	result, err := requestEnrollment(d.cfg, tenantURL, body.AppID)
 	if err != nil {
-		writeErr(w, 502, err.Error())
+		writeEnrollmentDashboardError(w, err)
 		return
 	}
 	previous := d.cfg.Snapshot()
@@ -324,11 +344,14 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	// the previous tenant's rules or a nil-enforcer window from being used.
 	pendingEnforcer := NewPolicyEnforcer(d.cfg)
 	d.proxy.SetEnforcer(pendingEnforcer)
-	d.cfg.CompleteOrgEnrollment(tenantURL, body.AppID, result.AuthToken, result.RefreshToken, result.Email)
+	d.cfg.CompleteOrgEnrollment(tenantURL, result.ProjectID, body.AppID, result.AuthToken, result.RefreshToken, result.Email)
 	if err := d.cfg.Save(); err != nil {
 		d.cfg.Restore(previous)
 		if previous.Mode == "org" && previous.Enrolled() {
 			recoveryEnforcer := NewPolicyEnforcer(d.cfg)
+			if restoreErr := recoveryEnforcer.RestoreLastKnownGood(); restoreErr != nil && !errors.Is(restoreErr, errNoPersistedPolicyBundle) {
+				slog.Warn("policy_cache_restore_failed", "reason", "enrollment_rollback", "err", restoreErr)
+			}
 			d.proxy.SetEnforcer(recoveryEnforcer)
 			goSafe("policy_recovery", recoveryEnforcer.Start)
 		} else {
@@ -337,14 +360,50 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "failed to save config: "+err.Error())
 		return
 	}
+	if err := removeClientPolicyBundle(d.cfg); err != nil {
+		slog.Warn("policy_cache_remove_failed", "reason", "new_enrollment", "err", err)
+	}
 	pendingEnforcer.Start()
 	snap := d.cfg.Snapshot()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
-		"ok":            true,
-		"authenticated": snap.AuthToken != "",
-		"email":         snap.Email,
+		"ok":              true,
+		"authenticated":   snap.AuthToken != "",
+		"email":           snap.Email,
+		"schema_version":  result.SchemaVersion,
+		"gateway_version": result.GatewayVersion,
+		"correlation_id":  result.CorrelationID,
 	})
+}
+
+func writeEnrollmentDashboardError(w http.ResponseWriter, err error) {
+	failure := &enrollmentFailure{
+		Code:      "enrollment_failed",
+		Advice:    "enrollment could not be completed; verify the Tenant URL and App ID, then retry",
+		Retryable: true,
+	}
+	var typed *enrollmentFailure
+	if errors.As(err, &typed) && typed != nil {
+		failure = typed
+	}
+	status := http.StatusBadGateway
+	if failure.HTTPStatus >= http.StatusBadRequest && failure.HTTPStatus < http.StatusInternalServerError {
+		status = failure.HTTPStatus
+	} else if failure.Code == "invalid_url" || failure.Code == "invalid_request" {
+		status = http.StatusBadRequest
+	} else if failure.HTTPStatus >= http.StatusInternalServerError {
+		status = http.StatusServiceUnavailable
+	}
+	payload := map[string]any{
+		"ok":        false,
+		"code":      failure.Code,
+		"error":     failure.Advice,
+		"retryable": failure.Retryable,
+	}
+	if failure.CorrelationID != "" {
+		payload["correlation_id"] = failure.CorrelationID
+	}
+	writeJSONResponse(w, status, payload)
 }
 
 // handleLogin triggers org-mode login via the gateway.
@@ -393,6 +452,9 @@ func (d *Dashboard) handleLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.proxy.ClearEnforcer()
+	if err := removeClientPolicyBundle(d.cfg); err != nil {
+		slog.Warn("policy_cache_remove_failed", "reason", "logout", "err", err)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
@@ -420,8 +482,13 @@ func (d *Dashboard) handleTimeline(w http.ResponseWriter, r *http.Request) {
 func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 	snap := d.cfg.Snapshot()
 	if r.Method == http.MethodGet {
+		routing := inspectSystemProxy(snap.ProxyAddr, snap.DashboardAddr)
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]bool{"enabled": isSystemProxySet(snap.ProxyAddr)})
+		json.NewEncoder(w).Encode(map[string]any{
+			"enabled": routing.Ready, "routing_state": routing.State,
+			"routing_code": routing.Code, "routing_detail": routing.Detail,
+			"routing_partial": routing.Partial,
+		})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -456,7 +523,27 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 			if installedTrust {
 				_ = removeCATrust()
 			}
-			writeErr(w, 500, "failed to set proxy: "+err.Error())
+			status := http.StatusInternalServerError
+			state := routingStateError
+			code := "routing_configuration_failed"
+			var setupErr *systemProxySetupError
+			if errors.As(err, &setupErr) {
+				state, code = setupErr.State, setupErr.Code
+				if setupErr.State == routingStateDeploymentBlocked || setupErr.State == routingStatePartial {
+					status = http.StatusConflict
+				}
+			}
+			writeJSONResponse(w, status, map[string]any{
+				"error": err.Error(), "code": code, "routing_state": state,
+			})
+			return
+		}
+		routing := inspectSystemProxy(snap.ProxyAddr, snap.DashboardAddr)
+		if !routing.Ready {
+			writeJSONResponse(w, http.StatusConflict, map[string]any{
+				"error": routing.Detail, "code": routing.Code, "routing_state": routing.State,
+				"routing_partial": routing.Partial,
+			})
 			return
 		}
 	} else {
@@ -469,14 +556,25 @@ func (d *Dashboard) handleProxyEnv(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]bool{"ok": true, "enabled": body.Enable})
 }
 
-// handlePAC serves the proxy auto-config that routes ONLY AI hosts through the
-// local proxy and sends everything else DIRECT. WinINET fetches this from the
-// AutoConfigURL set by setSystemProxy. It is intentionally unauthenticated and
-// contains no secrets — the OS must be able to fetch it without a session.
+func writeJSONResponse(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+// handlePAC serves the proxy auto-config for the active application policy.
+// WinINET fetches this from the AutoConfigURL set by setSystemProxy. It is
+// intentionally unauthenticated and contains no secrets because the OS must be
+// able to fetch it without a session.
 func (d *Dashboard) handlePAC(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-ns-proxy-autoconfig")
 	w.Header().Set("Cache-Control", "no-store")
-	io.WriteString(w, pacScript(d.cfg.GetProxyAddr()))
+	io.WriteString(w, pacScriptForPolicy(
+		d.cfg.GetProxyAddr(),
+		d.proxy.PolicyDomains(),
+		d.proxy.InfrastructureDomains(),
+		d.proxy.RequiresFullApplicationCoverage(),
+	))
 }
 
 // handleTLSInspect reports TLS inspection status. POST with {"action":"install"}

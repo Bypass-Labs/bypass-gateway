@@ -39,6 +39,12 @@ export async function enqueueEvent(event: SensorEvent): Promise<void> {
   });
 }
 
+export async function clearEventQueue(): Promise<void> {
+  await withQueueLock(async () => {
+    await chrome.storage.local.set({ [QUEUE_KEY]: [] });
+  });
+}
+
 export async function flush(): Promise<void> {
   // If a flush is already in flight, await it and return — don't start another.
   if (flushInFlight) {
@@ -98,7 +104,7 @@ async function _doFlush(): Promise<void> {
         return;
       }
       const url = `${expectedEnrollment.gatewayURL}${API_PATHS.EVENTS}`;
-      console.log('[wcf-sensor] flush: posting', batch.length, 'events to', url);
+      console.log('[wcf-sensor] flush: posting', batch.length, 'events');
       const resp = await fetch(url, {
         method: 'POST',
         redirect: 'error',

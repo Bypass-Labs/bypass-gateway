@@ -83,7 +83,7 @@ func TestProxyReplaceEnforcerStopsPreviousTenant(t *testing.T) {
 
 func TestDashboardLogoutClearsOrganizationStateAndEnforcer(t *testing.T) {
 	cfg := &Config{
-		Mode: "org", TenantURL: "https://old.example", AppID: "old-app",
+		Mode: "org", TenantURL: "https://old.example", TenantID: "old-tenant", AppID: "old-app",
 		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
 		path: filepath.Join(t.TempDir(), "config.json"),
 	}
@@ -104,14 +104,14 @@ func TestDashboardLogoutClearsOrganizationStateAndEnforcer(t *testing.T) {
 	}
 	assertEnforcerStopped(t, oldEnforcer)
 	snap := cfg.Snapshot()
-	if snap.Mode != "" || snap.TenantURL != "" || snap.AppID != "" || snap.AuthToken != "" || snap.RefreshToken != "" || snap.Email != "" {
+	if snap.Mode != "" || snap.TenantURL != "" || snap.TenantID != "" || snap.AppID != "" || snap.AuthToken != "" || snap.RefreshToken != "" || snap.Email != "" {
 		t.Fatalf("logout retained organization session state: %+v", snap)
 	}
 }
 
 func TestDashboardLogoutSaveFailureRestoresStateAndEnforcer(t *testing.T) {
 	cfg := &Config{
-		Mode: "org", TenantURL: "https://old.example", AppID: "old-app",
+		Mode: "org", TenantURL: "https://old.example", TenantID: "old-tenant", AppID: "old-app",
 		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
 		path: filepath.Join(t.TempDir(), "config.json"),
 	}
@@ -203,7 +203,8 @@ func TestDashboardReenrollmentReplacesPriorTenantEnforcer(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/client/enroll":
 			_ = json.NewEncoder(w).Encode(enrollResponse{
-				OK: true, AuthToken: "new-token", RefreshToken: "new-refresh", Email: "new@example.com",
+				OK: true, ProjectID: "new-tenant", AuthToken: "new-token", RefreshToken: "new-refresh", Email: "new@example.com",
+				SchemaVersion: clientEnrollmentSchemaVersion, GatewayVersion: "test-gateway",
 			})
 		case "/api/client/policies":
 			if got := r.Header.Get("Authorization"); got != "Bearer new-token" {
@@ -217,7 +218,7 @@ func TestDashboardReenrollmentReplacesPriorTenantEnforcer(t *testing.T) {
 	defer gateway.Close()
 
 	cfg := &Config{
-		Mode: "org", TenantURL: "https://old.example", AppID: "old-app", DeviceID: "device-123",
+		Mode: "org", TenantURL: "https://old.example", TenantID: "old-tenant", AppID: "old-app", DeviceID: "device-123",
 		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
 		path: filepath.Join(t.TempDir(), "config.json"),
 	}
@@ -244,7 +245,7 @@ func TestDashboardReenrollmentReplacesPriorTenantEnforcer(t *testing.T) {
 		t.Fatal("re-enrollment did not publish a new policy enforcer")
 	}
 	snap := cfg.Snapshot()
-	if snap.TenantURL != gateway.URL || snap.AppID != "new-app" || snap.AuthToken != "new-token" || snap.Email != "new@example.com" {
+	if snap.TenantURL != gateway.URL || snap.TenantID != "new-tenant" || snap.AppID != "new-app" || snap.AuthToken != "new-token" || snap.Email != "new@example.com" {
 		t.Fatalf("new enrollment was not committed coherently: %+v", snap)
 	}
 	if policies := proxy.Enforcer().Policies(); len(policies) != 0 {
@@ -258,7 +259,8 @@ func TestDashboardEnrollmentSaveFailureRestoresPriorTenantFailClosed(t *testing.
 		switch r.URL.Path {
 		case "/api/client/enroll":
 			_ = json.NewEncoder(w).Encode(enrollResponse{
-				OK: true, AuthToken: "new-token", RefreshToken: "new-refresh", Email: "new@example.com",
+				OK: true, ProjectID: "new-tenant", AuthToken: "new-token", RefreshToken: "new-refresh", Email: "new@example.com",
+				SchemaVersion: clientEnrollmentSchemaVersion, GatewayVersion: "test-gateway",
 			})
 		case "/api/client/policies":
 			http.Error(w, "policy service unavailable", http.StatusServiceUnavailable)
@@ -273,7 +275,7 @@ func TestDashboardEnrollmentSaveFailureRestoresPriorTenantFailClosed(t *testing.
 		t.Fatal(err)
 	}
 	cfg := &Config{
-		Mode: "org", TenantURL: gateway.URL, AppID: "old-app", DeviceID: "device-123",
+		Mode: "org", TenantURL: gateway.URL, TenantID: "old-tenant", AppID: "old-app", DeviceID: "device-123",
 		AuthToken: "old-token", RefreshToken: "old-refresh", Email: "old@example.com",
 		path: configTarget,
 	}
@@ -296,7 +298,7 @@ func TestDashboardEnrollmentSaveFailureRestoresPriorTenantFailClosed(t *testing.
 	}
 	assertEnforcerStopped(t, oldEnforcer)
 	snap := cfg.Snapshot()
-	if snap.TenantURL != gateway.URL || snap.AppID != "old-app" || snap.AuthToken != "old-token" || snap.RefreshToken != "old-refresh" || snap.Email != "old@example.com" {
+	if snap.TenantURL != gateway.URL || snap.TenantID != "old-tenant" || snap.AppID != "old-app" || snap.AuthToken != "old-token" || snap.RefreshToken != "old-refresh" || snap.Email != "old@example.com" {
 		t.Fatalf("failed enrollment did not restore prior configuration: %+v", snap)
 	}
 	recovery := proxy.Enforcer()
@@ -449,10 +451,18 @@ func TestRemoveClientCredentialConfigDeletesPersistedTokens(t *testing.T) {
 	if err := os.WriteFile(configPath()+".tmp", []byte(`{"auth_token":"stale-secret"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	cachePath := filepath.Join(configDir(), "policy-v2-lkg.json")
+	if err := os.WriteFile(cachePath, []byte(`{"bundle":"policy"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	temporaryCache := filepath.Join(configDir(), ".policy-v2-lkg-stale")
+	if err := os.WriteFile(temporaryCache, []byte(`{"bundle":"temporary"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := removeClientCredentialConfig(); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{configPath(), configPath() + ".tmp"} {
+	for _, path := range []string{configPath(), configPath() + ".tmp", cachePath, temporaryCache} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("credential configuration %s still exists after cleanup: %v", path, err)
 		}

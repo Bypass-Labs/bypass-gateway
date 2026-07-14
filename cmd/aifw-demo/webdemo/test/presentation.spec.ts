@@ -102,6 +102,9 @@ function expectCleanBrowser(
     /GET .*\/api\/dashboard\/(?:feed|chain\/status)\?.*\(net::ERR_ABORTED\)/,
     /GET .*\/api\/dashboard\/stats\?.*\(net::ERR_ABORTED\)/,
     /POST .*\/api\/reset \(net::ERR_ABORTED\)/,
+    // Leaving Downloads cancels its non-mutating release-metadata lookup. The
+    // dedicated download tests still require a completed, attested response.
+    /GET .*\/api\/downloads\/metadata \(net::ERR_ABORTED\)/,
     // Rapid stage navigation deliberately cancels a superseded scenario. The
     // scene loop aborts that request so stale results cannot repaint the stage.
     /POST .*\/api\/run \(net::ERR_ABORTED\)/,

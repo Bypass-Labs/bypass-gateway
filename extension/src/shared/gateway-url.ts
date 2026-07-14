@@ -14,6 +14,7 @@ export function normalizeGatewayURL(raw: string): string {
   }
 
   const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  if (!host) throw new Error('Gateway URL must include a host.');
   const loopback = host === 'localhost'
     || host === '[::1]'
     || host === '::1'
@@ -21,5 +22,6 @@ export function normalizeGatewayURL(raw: string): string {
   if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && loopback)) {
     throw new Error('Remote gateways must use HTTPS.');
   }
+  parsed.hostname = host;
   return parsed.origin;
 }

@@ -46,8 +46,8 @@
       font-size: 13px;
     }
     .enroll-form button:hover { background: #74c7ec; }
-    .enroll-form button:disabled, #btn-sync:disabled, #btn-disconnect:disabled { opacity: 0.65; cursor: wait; }
-    #btn-sync, #btn-disconnect {
+    .enroll-form button:disabled, #btn-sync:disabled, #btn-app-access:disabled, #btn-disconnect:disabled { opacity: 0.65; cursor: wait; }
+    #btn-sync, #btn-app-access, #btn-disconnect {
       display: none;
       width: 100%;
       margin-top: 12px;
@@ -80,6 +80,7 @@
     </div>
   </div>
   <button id="btn-sync" type="button">Retry policy sync</button>
+  <button id="btn-app-access" type="button" style="display:none;">Enable application protection</button>
   <button id="btn-disconnect" type="button">Disconnect sensor</button>
   <div id="enroll-view" class="enroll-form" style="display:none;">
     <input type="url" id="gw-url" placeholder="Gateway URL (e.g. https://gw.example.com)">

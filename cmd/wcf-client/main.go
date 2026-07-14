@@ -17,11 +17,15 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
 
-var version = "dev"
+var (
+	version = "dev"
+	buildID = "dev"
+)
 
 func main() {
 	mode := flag.String("mode", "", "Client mode: 'selfserve', 'org', or 'guest'")
@@ -35,6 +39,7 @@ func main() {
 	remove := flag.Bool("remove", false, "Remove Windows service")
 	clearProxy := flag.Bool("clear-proxy", false, "Undo any system proxy this client set, then exit (used by the uninstaller)")
 	uninstallCleanup := flag.Bool("uninstall-cleanup", false, "Remove proxy settings, CA trust, local CA material, and persisted credentials, then exit")
+	enrollOnly := flag.Bool("enroll-only", false, "Enroll this installation with --tenant-url and --app-id, persist the result, then exit")
 	ver := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
 
@@ -110,10 +115,10 @@ func main() {
 	if *gatewayURL != "" {
 		cfg.SetGatewayURL(*gatewayURL)
 	}
-	if *tenantURL != "" {
+	if *tenantURL != "" && !*enrollOnly {
 		cfg.SetTenantURL(*tenantURL)
 	}
-	if *appID != "" {
+	if *appID != "" && !*enrollOnly {
 		cfg.SetAppID(*appID)
 	}
 	if *authToken != "" {
@@ -135,6 +140,21 @@ func main() {
 		cfg.SetMode("org")
 	}
 	applySafeClientListenAddresses(cfg)
+
+	// The bounded one-shot enrollment path is used by managed deployment tools
+	// and release acceptance tests. It executes the same request and atomic
+	// configuration commit as the local dashboard without starting a proxy,
+	// changing system routing, installing trust, or opening a browser.
+	if *enrollOnly {
+		if err := enrollClientOnce(cfg, *tenantURL, *appID); err != nil {
+			slog.Error("one_shot_enrollment_failed", "err", err)
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Printf("Enrollment completed (schema %d, client %s, build %s).\n",
+			clientEnrollmentSchemaVersion, version, buildID)
+		return
+	}
 
 	// Service management.
 	if *install {
@@ -185,12 +205,20 @@ func main() {
 	defer cancel()
 
 	proxy := NewProxy(cfg, ca)
+	var startupEnforcer *PolicyEnforcer
 
 	// Start policy enforcer for org-mode clients.
 	if cfg.IsOrg() && cfg.Enrolled() {
 		enforcer := NewPolicyEnforcer(cfg)
+		if restoreErr := enforcer.RestoreLastKnownGood(); restoreErr != nil {
+			if !errors.Is(restoreErr, errNoPersistedPolicyBundle) {
+				slog.Warn("policy_cache_restore_failed", "err", restoreErr)
+			}
+		} else {
+			slog.Info("policy_cache_restored", "policy_version", enforcer.Status().PolicyVersion)
+		}
 		proxy.SetEnforcer(enforcer)
-		enforcer.Start()
+		startupEnforcer = enforcer
 		slog.Info("enforcement_enabled", "tenant", cfg.GetTenantURL())
 	}
 
@@ -209,6 +237,12 @@ func main() {
 			errCh <- err
 		}
 	}()
+	// The restored bundle or explicit no-bundle fail-closed state is already
+	// published. Refresh asynchronously so PAC and recovery endpoints become
+	// available immediately even when the gateway is offline.
+	if startupEnforcer != nil {
+		goSafe("initial_policy_sync", startupEnforcer.Start)
+	}
 
 	// Wait briefly for startup errors before opening the browser.
 	time.Sleep(300 * time.Millisecond)
@@ -288,6 +322,33 @@ func main() {
 	}
 }
 
+func enrollClientOnce(cfg *Config, tenantURL, appID string) error {
+	if cfg == nil {
+		return errors.New("enroll: client configuration is unavailable")
+	}
+	if strings.TrimSpace(tenantURL) == "" || strings.TrimSpace(appID) == "" {
+		return newEnrollmentFailure("invalid_request", "Tenant URL and App ID are required", "", 0, false)
+	}
+	normalizedURL, err := normalizeRemoteGatewayURL(tenantURL)
+	if err != nil {
+		return newEnrollmentFailure("invalid_url", enrollmentURLAdvice(err), "", 0, false)
+	}
+	result, err := requestEnrollment(cfg, normalizedURL, strings.TrimSpace(appID))
+	if err != nil {
+		return err
+	}
+	previous := cfg.Snapshot()
+	cfg.CompleteOrgEnrollment(normalizedURL, result.ProjectID, strings.TrimSpace(appID),
+		result.AuthToken, result.RefreshToken, result.Email)
+	if err := cfg.Save(); err != nil {
+		cfg.Restore(previous)
+		return newEnrollmentFailure("local_storage_failure",
+			"the gateway accepted enrollment, but the client could not save it; check access to the WebCook configuration folder and retry",
+			result.CorrelationID, 0, true)
+	}
+	return nil
+}
+
 func validClientMode(mode string) bool {
 	return mode == "selfserve" || mode == "org" || mode == "guest"
 }
@@ -326,9 +387,22 @@ func removeLocalTLSArtifacts() error {
 
 func removeClientCredentialConfig() error {
 	var cleanupErrs []error
-	for _, path := range []string{configPath(), configPath() + ".tmp"} {
+	for _, path := range []string{
+		configPath(),
+		configPath() + ".tmp",
+		filepath.Join(configDir(), "policy-v2-lkg.json"),
+	} {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			cleanupErrs = append(cleanupErrs, fmt.Errorf("remove client configuration %s: %w", path, err))
+		}
+	}
+	if temporaryCaches, err := filepath.Glob(filepath.Join(configDir(), ".policy-v2-lkg-*")); err != nil {
+		cleanupErrs = append(cleanupErrs, fmt.Errorf("find temporary policy caches: %w", err))
+	} else {
+		for _, path := range temporaryCaches {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("remove temporary policy cache: %w", err))
+			}
 		}
 	}
 	return errors.Join(cleanupErrs...)

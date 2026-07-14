@@ -252,9 +252,8 @@ function validatedReturnTo() {
   try {
     const target = new URL(raw, location.origin);
     if (target.origin !== location.origin) return '';
-    // Existing tenants may resume only inside the authenticated dashboard.
-    // Setup and public routes have separate entry-state rules.
-    if (target.pathname !== '/app') return '';
+	// Only authenticated workspace destinations may survive sign-in.
+	if (target.pathname !== '/app' && target.pathname !== '/join') return '';
     return target.pathname + target.search + target.hash;
   } catch (_) { return ''; }
 }
@@ -541,26 +540,26 @@ if (!firebaseReady) {
 }
 updateForgotPasswordVisibility();
 
-// Check if user already has an org — redirect to dashboard if so, otherwise onboarding.
+// Resolve the durable workspace, including individual and member sessions.
 async function redirectAfterAuth(email) {
   setLoading(true);
   const token = localStorage.getItem('wcf-auth-token') || '';
   let res, data;
   try {
     ({ response: res, data } = await fetchJSONWithDeadline(
-      '/api/org/lookup?email=' + encodeURIComponent(email || ''),
+	  '/api/onboarding/status',
       { headers: token ? { Authorization: 'Bearer ' + token } : {} },
       {
         timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
-        timeoutMessage: 'Organization lookup timed out. Check your connection and try again.',
+		timeoutMessage: 'Workspace lookup timed out. Check your connection and try again.',
       },
     ));
   } catch (error) {
     showError(isDeadlineError(error)
       ? error.message
       : isInvalidResponseError(error)
-        ? 'Organization lookup returned an invalid response. Please try again.'
-        : 'Organization lookup is temporarily unavailable. Check your connection and try again.');
+		? 'Workspace lookup returned an invalid response. Please try again.'
+		: 'Workspace lookup is temporarily unavailable. Check your connection and try again.');
     setLoading(false);
     return;
   }
@@ -573,27 +572,29 @@ async function redirectAfterAuth(email) {
     return;
   }
   if (!res.ok) {
-    showError('Organization lookup is temporarily unavailable (HTTP ' + res.status + '). Please try again.');
+	showError('Workspace lookup is temporarily unavailable (HTTP ' + res.status + '). Please try again.');
     setLoading(false);
     return;
   }
-  if (data?.found === false) {
+	if (data?.workspace_type === 'pending' && data?.needs_onboarding === true) {
     localStorage.removeItem('wcf-tenant');
-    location.replace('/onboarding');
+	const returnTo = validatedReturnTo();
+	location.replace(returnTo.startsWith('/join') ? returnTo : '/join');
     return;
   }
-  if (!data?.found || !data.tenant_id) {
-    showError('Organization lookup returned an incomplete response. Please try again.');
+	if (!['individual', 'organization_admin', 'organization_member'].includes(data?.workspace_type) || !data.tenant_id) {
+	showError('Workspace lookup returned an incomplete response. Please try again.');
     setLoading(false);
     return;
   }
 
   const tenantID = normalizeTenantID(data.tenant_id);
   if (!tenantID) {
-    showError('Organization lookup returned an invalid tenant. Please try again.');
+	showError('Workspace lookup returned an invalid tenant. Please try again.');
     setLoading(false);
     return;
   }
+	if (typeof data.token === 'string' && data.token.trim()) localStorage.setItem('wcf-auth-token', data.token.trim());
   location.replace(tenantDashboardTarget(tenantID));
 }
 
@@ -737,10 +738,10 @@ window.handleEmailAuth = async function(e) {
       if (!responseToken || !responseEmail || (!onboarding && !tenantID)) { showError('Signup returned an incomplete response. Please try again.'); setLoading(false); return; }
       localStorage.setItem('wcf-auth-token', responseToken);
       localStorage.setItem('wcf-auth-email', responseEmail);
-      localStorage.setItem('wcf-auth-source', 'builtin');
+	  localStorage.setItem('wcf-auth-source', data?.auth_source === 'native' ? 'native' : 'builtin');
       if (onboarding) {
         localStorage.removeItem('wcf-tenant');
-        location.replace('/onboarding');
+		location.replace('/join');
         return;
       }
       location.replace(tenantDashboardTarget(tenantID));
@@ -794,11 +795,11 @@ window.handleEmailAuth = async function(e) {
         }
         localStorage.setItem('wcf-auth-token', responseToken);
         localStorage.setItem('wcf-auth-email', responseEmail);
-        localStorage.setItem('wcf-auth-source', 'builtin');
+		localStorage.setItem('wcf-auth-source', data?.auth_source === 'native' ? 'native' : 'builtin');
         if (onboarding) {
           // A native account with no org yet — send them to onboarding.
           localStorage.removeItem('wcf-tenant');
-          location.replace('/onboarding');
+		  location.replace('/join');
         } else if (callback) {
           redirectToClient(callback, exchangeToken, responseEmail);
         } else {
@@ -1052,7 +1053,7 @@ if (!logoutRequested && localStorage.getItem('wcf-auth-token')) {
     redirectToClient(callback, token, email);
   } else if (!callback && authSource === 'builtin') {
     const tenantID = normalizeTenantID(localStorage.getItem('wcf-tenant'));
-    location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding');
+	location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/join');
   } else if (!callback) {
     redirectAfterAuth(localStorage.getItem('wcf-auth-email') || '');
   }

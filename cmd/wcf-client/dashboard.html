@@ -99,22 +99,23 @@
   .mode-heading h1 { font-size: 22px; font-weight: 500; margin-bottom: 4px; letter-spacing: -0.01em; }
   .mode-heading p { font-size: 14px; color: var(--text-2); }
   .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 520px; }
-  .mode-card { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 24px 20px; cursor: pointer; transition: all 0.15s; text-align: center; }
+  .mode-card { width: 100%; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 24px 20px; cursor: pointer; transition: all 0.15s; text-align: center; color: var(--text); font: inherit; }
   .mode-card:hover { border-color: var(--accent); box-shadow: var(--shadow-md); }
+  .mode-card:focus-visible, .guest-link button:focus-visible, .auth-back:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   .mode-card-icon { width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px; }
   .mode-card-icon svg { width: 20px; height: 20px; }
   .mode-card h3 { font-size: 15px; font-weight: 500; margin-bottom: 4px; }
   .mode-card p { font-size: 12px; color: var(--text-2); line-height: 1.4; }
   .guest-link { text-align: center; }
-  .guest-link a { font-size: 13px; color: var(--text-3); text-decoration: none; cursor: pointer; }
-  .guest-link a:hover { color: var(--text); }
+  .guest-link button { font: inherit; font-size: 13px; color: var(--text-3); text-decoration: none; cursor: pointer; border: 0; background: transparent; }
+  .guest-link button:hover { color: var(--text); }
 
   /* Auth screen */
   .auth-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; gap: 16px; }
   .auth-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 32px 28px; max-width: 400px; width: 100%; text-align: center; box-shadow: var(--shadow-md); }
   .auth-card h2 { font-size: 18px; font-weight: 500; margin-bottom: 6px; }
   .auth-card p { font-size: 13px; color: var(--text-2); margin-bottom: 20px; }
-  .auth-back { font-size: 12px; color: var(--text-3); cursor: pointer; }
+  .auth-back { font: inherit; font-size: 12px; color: var(--text-3); cursor: pointer; border: 0; background: transparent; }
   .auth-back:hover { color: var(--text); }
 
   /* Badge */
@@ -215,24 +216,24 @@
       <h1>WebCook Firewall</h1>
       <p>Choose how you'd like to get started</p>
     </div>
-    <div class="mode-cards">
-      <div class="mode-card" onclick="selectMode('selfserve')">
+    <div class="mode-cards" role="group" aria-label="Client setup mode">
+      <button type="button" class="mode-card" onclick="selectMode('selfserve')">
         <div class="mode-card-icon" style="background:var(--teal-bg);color:var(--teal-fg);">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"/></svg>
         </div>
         <h3>Quick Start</h3>
         <p>Sign in with Google or email. No organization needed &mdash; start exploring in seconds.</p>
-      </div>
-      <div class="mode-card" onclick="selectMode('org')">
+      </button>
+      <button type="button" class="mode-card" onclick="selectMode('org')">
         <div class="mode-card-icon" style="background:var(--purple-bg);color:var(--purple-fg);">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         </div>
         <h3>Join Organization</h3>
         <p>Connect with your company's Tenant URL and App ID for managed policy enforcement.</p>
-      </div>
+      </button>
     </div>
     <div class="guest-link">
-      <a onclick="selectMode('guest')">Continue without an account &rarr;</a>
+      <button type="button" onclick="selectMode('guest')">Continue without an account &rarr;</button>
     </div>
   </div>
 </div>
@@ -245,9 +246,9 @@
       <h2>Sign in to get started</h2>
       <p>Authenticate with your Google account or email to start using WCF Client.</p>
       <button class="btn btn-primary" style="width:100%;" id="selfserveLoginBtn" onclick="doSelfServeLogin()">Sign in via browser</button>
-      <div id="selfserveMsg"></div>
+      <div id="selfserveMsg" role="status" aria-live="polite" aria-atomic="true"></div>
     </div>
-    <div class="auth-back" onclick="resetMode()">&larr; Back to mode selection</div>
+    <button type="button" class="auth-back" onclick="resetMode()">&larr; Back to mode selection</button>
   </div>
 </div>
 
@@ -258,17 +259,17 @@
       <h2 style="text-align:center;">Join your organization</h2>
       <p style="text-align:center;">Enter the details provided by your IT admin.</p>
       <div class="field">
-        <label>Tenant URL</label>
-        <input type="text" id="orgTenantUrl" placeholder="https://wcf.company.com">
+        <label for="orgTenantUrl">Tenant URL</label>
+        <input type="url" id="orgTenantUrl" placeholder="https://wcf.company.com" autocomplete="url" autocapitalize="none" spellcheck="false" aria-describedby="orgSetupMsg" aria-invalid="false">
       </div>
       <div class="field">
-        <label>App ID</label>
-        <input type="text" id="orgAppId" placeholder="your-org-app-id">
+        <label for="orgAppId">App ID</label>
+        <input type="text" id="orgAppId" placeholder="your-org-app-id" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="orgSetupMsg" aria-invalid="false">
       </div>
       <button class="btn btn-primary" style="width:100%;" id="orgEnrollBtn" onclick="doEnroll()">Connect</button>
-      <div id="orgSetupMsg"></div>
+      <div id="orgSetupMsg" role="status" aria-live="polite" aria-atomic="true"></div>
     </div>
-    <div class="auth-back" onclick="resetMode()">&larr; Back to mode selection</div>
+    <button type="button" class="auth-back" onclick="resetMode()">&larr; Back to mode selection</button>
   </div>
 </div>
 
@@ -279,9 +280,9 @@
       <h2>Sign in to continue</h2>
       <p>Your organization is connected. Sign in to activate the proxy.</p>
       <button class="btn btn-primary" style="width:100%;" id="orgLoginBtn" onclick="doOrgLogin()">Sign in via browser</button>
-      <div id="orgAuthMsg"></div>
+      <div id="orgAuthMsg" role="status" aria-live="polite" aria-atomic="true"></div>
     </div>
-    <div class="auth-back" onclick="resetMode()">&larr; Back to mode selection</div>
+    <button type="button" class="auth-back" onclick="resetMode()">&larr; Back to mode selection</button>
   </div>
 </div>
 
@@ -321,7 +322,7 @@
           Applications need to be configured to route traffic through the proxy. Click below to set it up automatically, or see the Setup Guide.
         </div>
         <button class="btn btn-sm" id="enableProxyBtn" style="background:var(--warning-fg);color:var(--warning-bg);" onclick="doEnableProxy()">Enable system proxy</button>
-        <span id="proxyEnvStatus" style="font-size:11px;color:var(--warning-fg);margin-left:8px;"></span>
+        <span id="proxyEnvStatus" role="status" aria-live="polite" aria-atomic="true" style="font-size:11px;color:var(--warning-fg);margin-left:8px;"></span>
       </div>
     </div>
   </div>
@@ -356,28 +357,28 @@
     <div class="card-title" style="margin-bottom:8px;">Recent Requests</div>
     <!-- Search + Filters -->
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-      <select id="filterTraffic" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+      <select id="filterTraffic" aria-label="Traffic type" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
         <option value="conversations">Conversations</option>
         <option value="ai">AI Traffic</option>
         <option value="">All Traffic</option>
       </select>
-      <input type="text" id="reqSearch" placeholder="Search host, path, body, headers..." oninput="applyFilters()" style="flex:1;min-width:160px;height:30px;font-size:12px;padding:0 8px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);">
-      <select id="filterProvider" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+      <input type="search" id="reqSearch" aria-label="Search recent requests" placeholder="Search host, path, body, headers..." oninput="applyFilters()" style="flex:1;min-width:160px;height:30px;font-size:12px;padding:0 8px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);">
+      <select id="filterProvider" aria-label="Provider" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
         <option value="">All providers</option>
       </select>
-      <select id="filterMethod" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+      <select id="filterMethod" aria-label="HTTP method" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
         <option value="">All methods</option>
         <option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option><option>CONNECT</option>
       </select>
-      <select id="filterStatus" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+      <select id="filterStatus" aria-label="HTTP status" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
         <option value="">All status</option>
         <option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option>
       </select>
-      <select id="filterAction" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+      <select id="filterAction" aria-label="Request action" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
         <option value="">All actions</option>
         <option>proxied</option><option>direct</option><option>blocked</option>
       </select>
-      <select id="sortBy" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
+      <select id="sortBy" aria-label="Sort recent requests" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
         <option value="time">Sort: newest</option>
         <option value="time-asc">Sort: oldest</option>
         <option value="duration">Sort: slowest</option>
@@ -385,7 +386,7 @@
         <option value="status">Sort: status</option>
       </select>
     </div>
-    <div id="reqFilterCount" style="font-size:11px;color:var(--text-3);margin-bottom:6px;"></div>
+    <div id="reqFilterCount" role="status" aria-live="polite" style="font-size:11px;color:var(--text-3);margin-bottom:6px;"></div>
     <div id="reqLogContainer">
       <div class="req-empty">No requests yet. Configure your apps to use the proxy.</div>
     </div>
@@ -432,7 +433,7 @@ node app.mjs</pre>
       <svg style="width:18px;height:18px;flex-shrink:0;color:var(--text-3);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
       <div style="flex:1;">
         <div style="font-size:13px;font-weight:500;" id="tlsTitle">TLS Inspection</div>
-        <div style="font-size:11px;color:var(--text-3);" id="tlsDesc">Enables deep inspection of AI API request content.</div>
+        <div style="font-size:11px;color:var(--text-3);" id="tlsDesc" role="status" aria-live="polite">Enables deep inspection of AI API request content.</div>
       </div>
       <button class="btn btn-sm" id="tlsActionBtn" onclick="doToggleInspection()">Enable</button>
       <span class="badge" id="tlsBadge" style="font-size:11px;">Off</span>
@@ -446,18 +447,18 @@ node app.mjs</pre>
       Enter the App ID from your IT admin to connect this client to your organization's dashboard.
     </p>
     <div class="field">
-      <label>App ID</label>
-      <input type="text" id="connectOrgAppId" placeholder="app-xxxxxxxx">
+      <label for="connectOrgAppId">App ID</label>
+      <input type="text" id="connectOrgAppId" placeholder="app-xxxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="orgEnrollMsg" aria-invalid="false">
     </div>
     <details style="margin-bottom:10px;">
       <summary style="font-size:11px;color:var(--text-3);cursor:pointer;">Advanced: custom server URL</summary>
       <div class="field" style="margin-top:8px;">
-        <label>Server URL</label>
-        <input type="url" id="connectOrgTenantUrl" placeholder="https://gateway.webcook.app">
+        <label for="connectOrgTenantUrl">Server URL</label>
+        <input type="url" id="connectOrgTenantUrl" placeholder="https://gateway.webcook.app" autocomplete="url" autocapitalize="none" spellcheck="false" aria-describedby="orgEnrollMsg" aria-invalid="false">
       </div>
     </details>
     <button class="btn btn-primary btn-sm" id="connectOrgEnrollBtn" onclick="doOrgEnroll()">Connect</button>
-    <div id="orgEnrollMsg"></div>
+    <div id="orgEnrollMsg" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
 </div>
 
@@ -1132,6 +1133,27 @@ function esc(s) {
   return d.innerHTML;
 }
 
+function clearEnrollmentError(msg, fields) {
+  msg.setAttribute('role', 'status');
+  msg.setAttribute('aria-live', 'polite');
+  msg.innerHTML = '';
+  fields.forEach(function(field) { field.setAttribute('aria-invalid', 'false'); });
+}
+
+function showEnrollmentError(msg, allFields, invalidFields, message) {
+  allFields.forEach(function(field) {
+    field.setAttribute('aria-invalid', String(invalidFields.indexOf(field) !== -1));
+  });
+  msg.setAttribute('role', 'alert');
+  msg.setAttribute('aria-live', 'assertive');
+  msg.innerHTML = '<div class="msg err">' + esc(message) + '</div>';
+  if (invalidFields.length) requestAnimationFrame(function() {
+    var details = invalidFields[0].closest('details');
+    if (details) details.open = true;
+    invalidFields[0].focus();
+  });
+}
+
 // ─── Actions ───
 async function selectMode(mode) {
   await postJSON('/api/mode', { mode: mode });
@@ -1147,6 +1169,7 @@ async function doSelfServeLogin() {
   var btn = document.getElementById('selfserveLoginBtn');
   var msg = document.getElementById('selfserveMsg');
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
   msg.innerHTML = '';
   try {
     var data = await postJSON('/api/selfserve-login', {});
@@ -1162,18 +1185,24 @@ async function doSelfServeLogin() {
     msg.innerHTML = '<div class="msg err">Network error</div>';
   }
   btn.disabled = false;
+  btn.removeAttribute('aria-busy');
 }
 
 async function doEnroll() {
   var btn = document.getElementById('orgEnrollBtn');
   var msg = document.getElementById('orgSetupMsg');
   btn.disabled = true;
-  msg.innerHTML = '';
-  var tenantUrl = document.getElementById('orgTenantUrl').value.trim();
-  var appId = document.getElementById('orgAppId').value.trim();
+  btn.setAttribute('aria-busy', 'true');
+  var tenantField = document.getElementById('orgTenantUrl');
+  var appField = document.getElementById('orgAppId');
+  var fields = [tenantField, appField];
+  clearEnrollmentError(msg, fields);
+  var tenantUrl = tenantField.value.trim();
+  var appId = appField.value.trim();
   if (!tenantUrl || !appId) {
-    msg.innerHTML = '<div class="msg err">Both fields are required.</div>';
+    showEnrollmentError(msg, fields, fields.filter(function(field) { return !field.value.trim(); }), 'Both fields are required.');
     btn.disabled = false;
+    btn.removeAttribute('aria-busy');
     return;
   }
   try {
@@ -1182,18 +1211,24 @@ async function doEnroll() {
       msg.innerHTML = '<div class="msg ok">Connected! Refreshing...</div>';
       setTimeout(fetchStatus, 500);
     } else {
-      msg.innerHTML = '<div class="msg err">' + esc(data.error || 'Enrollment failed') + '</div>';
+      var invalid = data.code === 'invalid_url' ? [tenantField] :
+        (data.code === 'invalid_app_id' || data.code === 'unknown_app_id' || data.code === 'expired_invitation') ? [appField] : fields;
+      showEnrollmentError(msg, fields, invalid, data.error || 'Enrollment failed');
+      btn.textContent = 'Retry connection';
     }
   } catch(e) {
-    msg.innerHTML = '<div class="msg err">Network error</div>';
+    showEnrollmentError(msg, fields, [tenantField], 'Network error');
+    btn.textContent = 'Retry connection';
   }
   btn.disabled = false;
+  btn.removeAttribute('aria-busy');
 }
 
 async function doOrgLogin() {
   var btn = document.getElementById('orgLoginBtn');
   var msg = document.getElementById('orgAuthMsg');
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
   msg.innerHTML = '';
   try {
     var data = await postJSON('/api/login', {});
@@ -1209,6 +1244,7 @@ async function doOrgLogin() {
     msg.innerHTML = '<div class="msg err">Network error</div>';
   }
   btn.disabled = false;
+  btn.removeAttribute('aria-busy');
 }
 
 async function doLogout() {
@@ -1225,6 +1261,7 @@ async function doEnableProxy() {
   var btn = document.getElementById('enableProxyBtn');
   var status = document.getElementById('proxyEnvStatus');
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
   btn.textContent = 'Setting up...';
   try {
     var data = await postJSON('/api/proxy-env', { enable: true });
@@ -1238,12 +1275,15 @@ async function doEnableProxy() {
       status.textContent = data.error || 'Failed';
       btn.textContent = 'Enable system proxy';
       btn.disabled = false;
+      btn.removeAttribute('aria-busy');
     }
   } catch(e) {
     status.textContent = 'Network error';
     btn.textContent = 'Enable system proxy';
     btn.disabled = false;
+    btn.removeAttribute('aria-busy');
   }
+  btn.removeAttribute('aria-busy');
 }
 
 async function doToggleInspection() {
@@ -1251,6 +1291,7 @@ async function doToggleInspection() {
   var disabling = btn.dataset.action === 'disable';
   if (!disabling && !window.confirm('Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.')) return;
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
   btn.textContent = disabling ? 'Disabling...' : 'Enabling...';
   try {
     var proxyResult = await postJSON('/api/proxy-env', { enable: !disabling });
@@ -1265,33 +1306,47 @@ async function doToggleInspection() {
     btn.disabled = false;
     btn.textContent = disabling ? 'Disable' : 'Enable routing';
   }
+  btn.removeAttribute('aria-busy');
 }
 
 async function doOrgEnroll() {
-  var url = document.getElementById('connectOrgTenantUrl').value.trim();
-  var appId = document.getElementById('connectOrgAppId').value.trim();
+  var urlField = document.getElementById('connectOrgTenantUrl');
+  var appField = document.getElementById('connectOrgAppId');
+  var fields = [urlField, appField];
+  var url = urlField.value.trim();
+  var appId = appField.value.trim();
   var msg = document.getElementById('orgEnrollMsg');
   var btn = document.getElementById('connectOrgEnrollBtn');
+  clearEnrollmentError(msg, fields);
   if (!appId) {
-    msg.innerHTML = '<div class="msg err">App ID is required.</div>';
+    showEnrollmentError(msg, fields, [appField], 'App ID is required.');
     return;
   }
   // Default to the shared gateway when no custom URL is provided.
   if (!url) url = currentState.gateway_url || 'https://gateway.webcook.app';
-  btn.disabled = true; btn.textContent = 'Connecting...'; msg.innerHTML = '';
+  btn.disabled = true; btn.textContent = 'Connecting...';
+  btn.setAttribute('aria-busy', 'true');
   try {
     var resp = await fetch('/api/enroll', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({ tenant_url: url, app_id: appId })
     });
     var data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || 'Enrollment failed');
+    if (!resp.ok) {
+      var invalid = data.code === 'invalid_url' ? [urlField] :
+        (data.code === 'invalid_app_id' || data.code === 'unknown_app_id' || data.code === 'expired_invitation') ? [appField] : fields;
+      showEnrollmentError(msg, fields, invalid, data.error || 'Enrollment failed');
+      btn.disabled = false; btn.textContent = 'Retry connection';
+      btn.removeAttribute('aria-busy');
+      return;
+    }
     msg.innerHTML = '<div class="msg ok">Connected! Reloading...</div>';
     setTimeout(function(){ location.reload(); }, 1000);
   } catch(e) {
-    msg.innerHTML = '<div class="msg err">' + esc(e.message || 'Enrollment failed') + '</div>';
-    btn.disabled = false; btn.textContent = 'Connect';
+    showEnrollmentError(msg, fields, [appField], 'Network error');
+    btn.disabled = false; btn.textContent = 'Retry connection';
   }
+  btn.removeAttribute('aria-busy');
 }
 
 // ─── Update banner ───

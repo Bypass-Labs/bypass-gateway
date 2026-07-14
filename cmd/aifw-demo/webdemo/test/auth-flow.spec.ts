@@ -5,12 +5,12 @@ import { join } from 'node:path';
 const webdemoDir = join(process.cwd(), 'cmd/aifw-demo/webdemo');
 
 async function serveLogin(page: Page) {
-  await page.route(/\/(?:login|app|onboarding)(?:\?.*)?$/, route => {
+  await page.route(/\/(?:login|app|join|onboarding)(?:\?.*)?$/, route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/login') {
       return route.fulfill({ status: 200, contentType: 'text/html', path: join(webdemoDir, 'login.html') });
     }
-    if (url.pathname === '/app' || url.pathname === '/onboarding') {
+    if (url.pathname === '/app' || url.pathname === '/join' || url.pathname === '/onboarding') {
       return route.fulfill({
         status: 200,
         contentType: 'text/html',
@@ -167,7 +167,7 @@ test.describe('login failure and redirect boundaries', () => {
   test('a rejected persisted Google session is signed out and does not loop', async ({ page }) => {
     await mockFirebase(page);
     await page.addInitScript(() => sessionStorage.setItem('provider-session', '1'));
-    await page.route('**/api/org/lookup*', route => route.fulfill({
+    await page.route('**/api/onboarding/status*', route => route.fulfill({
       status: 401,
       contentType: 'application/json',
       body: JSON.stringify({ error: 'revoked' }),
@@ -181,10 +181,10 @@ test.describe('login failure and redirect boundaries', () => {
     expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBeNull();
   });
 
-  test('organization lookup outages stay on login instead of starting onboarding', async ({ page }) => {
+  test('workspace lookup outages stay on login instead of starting onboarding', async ({ page }) => {
     await mockFirebase(page);
     await page.addInitScript(() => sessionStorage.setItem('provider-session', '1'));
-    await page.route('**/api/org/lookup*', route => route.fulfill({
+    await page.route('**/api/onboarding/status*', route => route.fulfill({
       status: 503,
       contentType: 'application/json',
       body: JSON.stringify({ error: 'unavailable' }),
@@ -199,10 +199,10 @@ test.describe('login failure and redirect boundaries', () => {
   test('provider login honors only same-tenant local return paths', async ({ page }) => {
     await mockFirebase(page);
     await page.addInitScript(() => sessionStorage.setItem('provider-session', '1'));
-    await page.route('**/api/org/lookup*', route => route.fulfill({
+    await page.route('**/api/onboarding/status*', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ found: true, tenant_id: 'acme' }),
+      body: JSON.stringify({ workspace_type: 'organization_admin', tenant_id: 'acme', role: 'admin' }),
     }));
 
     await page.goto('/login?return_to=%2Fapp%3Ftenant%3Dacme%26view%3Droles%23editor');
@@ -302,7 +302,7 @@ test.describe('login failure and redirect boundaries', () => {
       await stalled.requested;
 
       await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'true');
-      await expect(page.locator('#loginError')).toContainText('Organization lookup timed out', { timeout: 15_000 });
+      await expect(page.locator('#loginError')).toContainText('Workspace lookup timed out', { timeout: 15_000 });
       await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
       await expect(page.locator('#btnSubmit')).toBeEnabled();
       await expect(page.locator('#loginEmail')).toBeEnabled();
@@ -407,7 +407,7 @@ test.describe('login failure and redirect boundaries', () => {
   test('Firebase email signup verifies before onboarding and unverified sign-in resends the link', async ({ page }) => {
     await mockFirebase(page);
     let lookupRequests = 0;
-    await page.route('**/api/org/lookup*', route => {
+    await page.route('**/api/onboarding/status*', route => {
       lookupRequests += 1;
       return route.abort();
     });
@@ -477,7 +477,7 @@ test.describe('login failure and redirect boundaries', () => {
       sessionStorage.setItem('provider-session', '1');
       sessionStorage.setItem('stall-sign-out', '1');
     });
-    await page.route('**/api/org/lookup*', route => route.fulfill({
+    await page.route('**/api/onboarding/status*', route => route.fulfill({
       status: 401,
       contentType: 'application/json',
       body: JSON.stringify({ error: 'revoked' }),
@@ -843,7 +843,7 @@ test.describe('native (non-Firebase) signup', () => {
     await page.fill('#loginPassword', 'hunter2hunter');
     await page.click('#btnSubmit');
 
-    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(page).toHaveURL(/\/join$/);
     expect(loginPayload).toEqual({
       email: 'new@acme.io',
       password: 'hunter2hunter',
@@ -861,7 +861,7 @@ test.describe('native (non-Firebase) signup', () => {
       body: JSON.stringify({ nativeSignup: true }),
     }));
     let lookupRequests = 0;
-    await page.route('**/api/org/lookup*', route => {
+    await page.route('**/api/onboarding/status*', route => {
       lookupRequests += 1;
       return route.abort();
     });
@@ -874,7 +874,7 @@ test.describe('native (non-Firebase) signup', () => {
 
     await page.goto('/login');
 
-    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(page).toHaveURL(/\/join$/);
     expect(lookupRequests).toBe(0);
   });
 
@@ -981,8 +981,8 @@ test.describe('native (non-Firebase) signup', () => {
     await page.fill('#loginPassword', 'hunter2hunter');
     await page.click('#btnSubmit');
 
-    // New account with no org → routed to onboarding, session stored.
-    await expect(page).toHaveURL(/\/onboarding$/);
+    // New account with no org -> routed to the Join or Individual choice, session stored.
+    await expect(page).toHaveURL(/\/join$/);
     expect(registered).toEqual({ email: 'new@acme.io', password: 'hunter2hunter' });
     expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBe('native-token');
     expect(await page.evaluate(() => localStorage.getItem('wcf-auth-source'))).toBe('builtin');
@@ -1008,5 +1008,95 @@ test.describe('native (non-Firebase) signup', () => {
 
     await expect(page.locator('#loginError')).toContainText('already exists');
     await expect(page).toHaveURL(/\/login/);
+  });
+});
+
+test.describe('invitation authentication handoff', () => {
+  test('never puts an invitation in an HTTP URL or browser storage and resumes it after stale-session login', async ({ page, context }) => {
+    const invitation = 'wci_' + 'Q'.repeat(43);
+    const requestedURLs: string[] = [];
+    const previewBodies: Array<Record<string, unknown>> = [];
+    page.on('request', request => requestedURLs.push(request.url()));
+    await page.route('**/api/onboarding/invitation/resume', route => {
+      if (route.request().method() === 'DELETE') {
+        return route.fulfill({
+          status: 204,
+          headers: { 'Set-Cookie': 'wcf_join_resume=; Path=/api/onboarding; HttpOnly; SameSite=Strict; Max-Age=0' },
+        });
+      }
+      expect(route.request().postDataJSON()).toEqual({ invitation });
+      return route.fulfill({
+        status: 204,
+        headers: { 'Set-Cookie': 'wcf_join_resume=sealed-auth-test; Path=/api/onboarding; HttpOnly; SameSite=Strict; Max-Age=1800' },
+      });
+    });
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{}',
+    }));
+    let statusRequests = 0;
+    await page.route('**/api/onboarding/status*', route => {
+      statusRequests += 1;
+      if (statusRequests === 1) {
+        return route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'authentication_required', error: 'Sign in is required.' }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          workspace_type: 'pending', tenant_id: '', role: '', revision: 0,
+          needs_onboarding: true, can_join_organization: true, invitation_resume_available: true,
+        }),
+      });
+    });
+    await page.route('**/api/onboarding/join/preview', route => {
+      previewBodies.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          organization:{ tenant_id:'acme', role:'viewer', expires_at:'2026-07-15T10:00:00Z' },
+          expected_revision:0,
+          configuration_transition:{ preserved:[], not_transferred:[], organization_managed:[] },
+        }),
+      });
+    });
+
+    await page.goto('/join#invite=' + invitation);
+    await expect(page).toHaveURL(/\/login\?return_to=%2Fjoin$/);
+    expect(page.url()).not.toContain(invitation);
+    expect(await page.evaluate(() => sessionStorage.getItem('wcf-pending-invitation'))).toBeNull();
+    expect((await context.cookies()).find(cookie => cookie.name === 'wcf_join_resume')).toMatchObject({
+      httpOnly:true, sameSite:'Strict', path:'/api/onboarding',
+    });
+
+    await page.evaluate(() => {
+      localStorage.setItem('wcf-auth-token', 'stale-session');
+      localStorage.setItem('wcf-auth-email', 'invitee@example.com');
+      localStorage.setItem('wcf-auth-source', 'builtin');
+    });
+    await page.goto('/join');
+    await expect(page).toHaveURL(/\/login\?return_to=%2Fjoin$/);
+    expect(await page.evaluate(() => sessionStorage.getItem('wcf-pending-invitation'))).toBeNull();
+
+    await page.evaluate(() => {
+      localStorage.setItem('wcf-auth-token', 'fresh-session');
+      localStorage.setItem('wcf-auth-email', 'invitee@example.com');
+      localStorage.setItem('wcf-auth-source', 'builtin');
+    });
+    await page.goto('/join');
+    await expect(page.locator('#credentialInput')).toHaveValue('');
+    await expect(page.locator('#credentialInput')).toHaveAttribute('placeholder', 'Invitation restored securely');
+    await expect(page.locator('#modeInvitation')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#previewTenant')).toHaveText('acme');
+    await expect(page).toHaveURL(/\/join$/);
+    expect(requestedURLs.some(url => url.includes(invitation))).toBe(false);
+    expect(previewBodies).toContainEqual({ kind:'invitation_resume' });
+    expect(JSON.stringify(previewBodies)).not.toContain(invitation);
   });
 });

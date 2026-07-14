@@ -27,12 +27,26 @@ type Record struct {
 	ToolCallsEmitted      []ToolCallEntry `json:"tool_calls_emitted"`
 	DetectionVerdict      string          `json:"detection_verdict"`
 	DetectionRulesMatched []string        `json:"detection_rules_matched"`
+	RuleOutcomes          []RuleOutcome   `json:"rule_outcomes,omitempty"`
 	Verdict               string          `json:"verdict"`
 	VerdictSource         string          `json:"verdict_source"`
 	VerdictReasonCode     string          `json:"verdict_reason_code"`
 	LatencyMs             int             `json:"latency_ms"`
 	PrevHash              []byte          `json:"-"`
 	ThisHash              []byte          `json:"-"`
+}
+
+// RuleOutcome is the immutable policy metadata for one rule that matched a
+// gateway request. PolicyVersion on the parent Record identifies the exact
+// published tenant policy; RuleVersion identifies the managed pack or custom
+// rule revision evaluated within that policy.
+type RuleOutcome struct {
+	RuleID           string `json:"rule_id"`
+	RuleVersion      string `json:"rule_version"`
+	ConfiguredAction string `json:"configured_action"`
+	EffectiveAction  string `json:"effective_action"`
+	Outcome          string `json:"outcome"`
+	OverrideApplied  bool   `json:"override_applied"`
 }
 
 // ToolCallEntry records a single tool call within a request.
@@ -68,6 +82,7 @@ type canonicalForm struct {
 	Model                 string          `json:"model"`
 	PolicyVersion         string          `json:"policy_version"`
 	Role                  string          `json:"role"`
+	RuleOutcomes          []RuleOutcome   `json:"rule_outcomes,omitempty"`
 	SessionID             string          `json:"session_id"`
 	SourceIPHMAC          string          `json:"source_ip_hmac"`
 	Tenant                string          `json:"tenant"`
@@ -108,6 +123,7 @@ func (r Record) CanonicalJSON() ([]byte, error) {
 		Model:                 r.Model,
 		PolicyVersion:         r.PolicyVersion,
 		Role:                  r.Role,
+		RuleOutcomes:          ruleOutcomes(r.RuleOutcomes),
 		SessionID:             r.SessionID,
 		SourceIPHMAC:          hex.EncodeToString(r.SourceIPHMAC),
 		Tenant:                r.Tenant,
@@ -120,6 +136,15 @@ func (r Record) CanonicalJSON() ([]byte, error) {
 		VerdictSource:         r.VerdictSource,
 	}
 	return json.Marshal(cf)
+}
+
+func ruleOutcomes(outcomes []RuleOutcome) []RuleOutcome {
+	if len(outcomes) == 0 {
+		// Omitting this newly introduced field preserves the canonical bytes and
+		// hashes of records written before structured rule outcomes existed.
+		return nil
+	}
+	return append([]RuleOutcome(nil), outcomes...)
 }
 
 // ComputeHash computes SHA-256(prevHash || canonicalJSON(r)).
