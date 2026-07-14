@@ -150,10 +150,12 @@ jobs:
 
       - name: Native Windows certificate-store checks
         shell: pwsh
+        env:
+          WCF_TEST_CURRENT_USER_ROOT: '1'
         run: |
           go vet ./cmd/wcf-client
-          go test -count=1 ./cmd/wcf-client `
-            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased)$'
+          go test -count=1 -timeout 60s ./cmd/wcf-client `
+            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestNativeWindowsCurrentUserRootStoreRoundTrip|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased)$'
 
       - name: Compute version
         id: ver
