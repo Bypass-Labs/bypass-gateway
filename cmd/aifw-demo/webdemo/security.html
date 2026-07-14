@@ -1,682 +1,272 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Security & Privacy — WebCook Gateway</title>
-<meta name="description" content="How WebCook Gateway protects your data, where it lives, and what evidence it records for review.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232F6FED' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security & Privacy — webcook | AI Gateway</title>
+<meta name="description" content="Where your data lives, how inspection is scoped, and what evidence the gateway records for review.">
+<link rel="canonical" href="https://gateway.webcook.app/security">
+<link rel="alternate" hreflang="en" href="https://gateway.webcook.app/security">
+<link rel="alternate" hreflang="ru" href="https://gateway.webcook.app/ru/security">
+<link rel="alternate" hreflang="x-default" href="https://gateway.webcook.app/security">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="WebCook Gateway">
+<meta property="og:title" content="Security & Privacy — WebCook Gateway">
+<meta property="og:description" content="Where your data lives, how inspection is scoped, and what evidence the gateway records for review.">
+<meta property="og:url" content="https://gateway.webcook.app/security">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Security & Privacy — WebCook Gateway">
+<meta name="twitter:description" content="Where your data lives, how inspection is scoped, and what evidence the gateway records for review.">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;650;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<style>
-/* ==========================================================
-   WEBCOOK GATEWAY · SECURITY PAGE — design system
-   Light enterprise theme · Inter Tight / Inter / IBM Plex Mono
-   ========================================================== */
-:root{
-  --bg:        #FFFFFF;
-  --bg-alt:    #F6F8FB;
-  --panel:     #FFFFFF;
-  --panel-2:   #F8FAFC;
-  --line:      #E5E9F0;
-  --line-soft: #EEF1F6;
-  --text:      #0E1626;
-  --muted:     #525E70;
-  --faint:     #8A94A6;
-
-  --accent:      #2F6FED;
-  --accent-deep: #2156C4;
-  --accent-soft: #EDF3FE;
-
-  --c-ok:      #149055;
-  --c-block:   #D13B4C;
-
-  --sh-s: 0 1px 2px rgba(16,24,40,.05);
-  --sh-m: 0 10px 28px -14px rgba(16,24,40,.16);
-
-  --font-display:'Inter Tight', sans-serif;
-  --font-body:'Inter', sans-serif;
-  --font-mono:'IBM Plex Mono', monospace;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth;scroll-padding-top:60px}
-body{
-  background:var(--bg);color:var(--text);font-family:var(--font-body);
-  -webkit-font-smoothing:antialiased;line-height:1.6;
-}
-::selection{background:rgba(47,111,237,.18)}
-a{color:inherit;text-decoration:none}
-img,svg{display:block}
-
-/* soft ambient wash */
-.grid-bg{position:fixed;inset:0;z-index:0;pointer-events:none;
-  background:
-    radial-gradient(900px 420px at 78% -8%, rgba(47,111,237,.07), transparent 62%),
-    radial-gradient(700px 380px at 8% 0%, rgba(21,112,184,.05), transparent 60%);
-}
-main,nav,footer{position:relative;z-index:1}
-
-/* ---------- shared primitives ---------- */
-.sec{padding:clamp(72px,11vh,124px) clamp(20px,5vw,72px)}
-.sec-in{max-width:1200px;margin:0 auto}
-.eyebrow{
-  display:inline-flex;align-items:center;gap:10px;
-  font-family:var(--font-body);font-size:12.5px;font-weight:600;letter-spacing:.09em;
-  text-transform:uppercase;color:var(--ey,var(--accent));
-}
-.eyebrow::before{content:"";width:18px;height:2px;border-radius:2px;background:currentColor;opacity:.45}
-h1,h2,h3,h4{font-family:var(--font-display);letter-spacing:-.02em}
-h2.sec-t{font-size:clamp(26px,3.2vw,40px);font-weight:700;line-height:1.14;margin-top:16px;max-width:26ch;color:var(--text)}
-h2.sec-t em{font-style:normal}
-.lead{margin-top:16px;color:var(--muted);font-size:clamp(14.5px,1.15vw,16.5px);max-width:64ch}
-.btn{
-  display:inline-flex;align-items:center;gap:9px;cursor:pointer;
-  font-family:var(--font-body);font-weight:600;font-size:14.5px;
-  border-radius:9px;padding:11px 20px;border:1px solid transparent;
-  transition:transform .15s, box-shadow .2s, border-color .2s, background .2s;
-  text-decoration:none;
-}
-.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.btn-primary{background:var(--accent);color:#fff;box-shadow:var(--sh-s)}
-.btn-primary:hover{background:var(--accent-deep);transform:translateY(-1px);box-shadow:0 8px 20px -8px rgba(47,111,237,.5)}
-.btn-ghost{border-color:#D8DEE8;color:var(--text);background:#fff;box-shadow:var(--sh-s)}
-.btn-ghost:hover{border-color:#BFC9D8;transform:translateY(-1px);box-shadow:0 6px 16px -8px rgba(16,24,40,.18)}
-.btn .arr{transition:transform .15s}
-.btn:hover .arr{transform:translateX(3px)}
-
-.card{
-  background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh-s);
-  transition:border-color .25s, transform .25s, box-shadow .25s;
-}
-.card:hover{border-color:#D5DCE7;box-shadow:var(--sh-m)}
-
-.mono{font-family:var(--font-mono)}
-.dim{color:var(--faint)}
-
-/* scroll reveal */
-.rv{opacity:0;transform:translateY(12px);transition:opacity .55s ease, transform .55s ease}
-.rv.in{opacity:1;transform:none}
-.rv-d1{transition-delay:.07s}.rv-d2{transition-delay:.14s}.rv-d3{transition-delay:.21s}
-
-/* ---------- nav ---------- */
-nav{
-  position:fixed;top:0;left:0;right:0;z-index:50;height:56px;
-  background:rgba(255,255,255,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
-  border-bottom:1px solid var(--line-soft);
-}
-.nav-in{max-width:1200px;margin:0 auto;display:flex;align-items:center;height:100%;padding:0 clamp(20px,5vw,72px)}
-.logo{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:700;font-size:15.5px;letter-spacing:-.02em;flex-shrink:0}
-.logo-text{background:linear-gradient(135deg,var(--text) 40%,var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
-.logo .mark{width:28px;height:28px;flex:none;border-radius:8px;background:linear-gradient(135deg,#3B7BF7,#2156C4);padding:5.5px}
-.nav-sep{width:1px;height:20px;background:var(--line);margin:0 20px 0 24px;flex-shrink:0}
-.nav-links{display:flex;align-items:center;gap:2px;font-size:13.5px;font-weight:500;color:var(--muted)}
-.nav-links a{padding:6px 12px;border-radius:7px;transition:color .15s,background .15s}
-.nav-links a:hover{color:var(--text);background:rgba(0,0,0,.04)}
-.nav-links a.act,.nav-links a.active{color:var(--text);font-weight:600}
-.nav-cta{margin-left:auto;display:flex;align-items:center;gap:8px}
-.nav-cta .btn{padding:7px 14px;font-size:13px;white-space:nowrap;border-radius:8px}
-.nav-cta .btn-primary{padding:7px 16px}
-@media (max-width:560px){.nav-cta .btn-ghost{display:none}}
-.lang{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:7px;padding:2px}
-.lang button{font-size:11px;padding:3px 8px;border-radius:5px;cursor:pointer;color:var(--faint);border:none;background:transparent;font-family:inherit;font-weight:500;transition:all .15s}
-.lang button.on{background:var(--bg-alt);color:var(--text);font-weight:600}
-@media (max-width:860px){.nav-links{display:none}}
-
-/* ---------- hero ---------- */
-.hero{
-  text-align:center;
-  padding:calc(56px + clamp(44px,7vh,76px)) clamp(20px,5vw,72px) clamp(40px,6vh,64px);
-}
-.hero-in{max-width:1200px;margin:0 auto}
-.hero .eyebrow{justify-content:center}
-.hero h1{
-  font-family:var(--font-display);font-weight:700;letter-spacing:-.02em;
-  font-size:clamp(30px,4vw,52px);line-height:1.08;margin-top:18px;color:var(--text);
-}
-.hero h1 em{font-style:normal;color:var(--accent)}
-.hero .lead{margin-left:auto;margin-right:auto;text-align:center;max-width:600px}
-
-/* ---------- security cards ---------- */
-.card-grid{display:grid;gap:20px}
-.card-grid--2{grid-template-columns:repeat(2,1fr)}
-.card-grid--3{grid-template-columns:repeat(3,1fr)}
-.card-inner{padding:28px;display:flex;flex-direction:column;height:100%}
-.card-icon{width:20px;height:20px;color:var(--faint);margin-bottom:12px;stroke-width:1.5}
-.card h4{font-size:18px;font-weight:600;margin:0 0 8px}
-.card p,.card-lede{font-size:15px;color:var(--muted);margin:0 0 20px;line-height:1.6}
-
-/* Security card bullets */
-.sec-bullets{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
-.sec-bullet{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--muted)}
-.sec-bullet-ic{width:16px;height:16px;color:var(--c-ok);flex-shrink:0;margin-top:2px}
-.sec-foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font-size:11px;display:flex;gap:5px;flex-wrap:wrap}
-.sec-foot span{padding:3px 8px;background:var(--bg-alt);border-radius:7px;color:var(--faint);font-family:var(--font-mono)}
-
-/* ---------- privacy tier toggle ---------- */
-.priv-toggle-wrap{display:inline-flex;gap:4px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:4px;margin:0 auto 32px}
-.priv-toggle-btn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border:none;border-radius:7px;background:transparent;color:var(--faint);font-size:13px;font-weight:500;cursor:pointer;transition:all .2s;font-family:inherit}
-.priv-toggle-btn:hover{color:var(--muted)}
-.priv-toggle-btn.active{background:var(--bg-alt);color:var(--text)}
-.priv-toggle-btn svg{flex-shrink:0}
-.priv-tier-content{display:none;max-width:680px;margin:0 auto}
-.priv-tier-content.active{display:block}
-.priv-features{display:flex;flex-direction:column;gap:0}
-.priv-feat{display:flex;gap:16px;align-items:flex-start;text-align:left;padding:20px 0;border-bottom:1px solid var(--line)}
-.priv-feat:last-child{border-bottom:none}
-.priv-feat-ic{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--faint);background:var(--bg-alt)}
-.priv-feat-ic svg{width:18px;height:18px}
-.priv-feat-body strong{font-size:15px;font-weight:600;display:block;margin-bottom:4px;color:var(--text)}
-.priv-feat-body p{font-size:14px;color:var(--muted);margin:0;line-height:1.55}
-
-/* ---------- trust strip ---------- */
-.trust-strip{display:flex;align-items:center;justify-content:center;gap:32px;flex-wrap:wrap;padding:24px 0}
-.trust-strip-item{display:flex;align-items:center;gap:10px}
-.trust-strip-item svg{color:var(--faint);flex-shrink:0}
-.trust-strip-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);line-height:1.3}
-.trust-strip-val{font-size:14px;font-weight:600;color:var(--text);line-height:1.3}
-.trust-strip-sep{width:1px;height:28px;background:var(--line);flex-shrink:0}
-
-/* ---------- compliance pills ---------- */
-.compliance-pill{display:inline-block;font-size:13px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-family:var(--font-mono);margin-bottom:12px}
-
-/* ---------- link arrow ---------- */
-.link-arrow{font-size:15px;color:var(--accent);text-decoration:none;font-weight:500;display:inline-flex;align-items:center;gap:4px;margin-top:24px}
-.link-arrow:hover{text-decoration:underline}
-
-/* ---------- CTA section ---------- */
-.cta-section{text-align:center}
-.cta-section h2.sec-t{margin-left:auto;margin-right:auto}
-.cta-section .lead{margin-left:auto;margin-right:auto;max-width:600px}
-.cta-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:32px}
-
-/* ---------- footer ---------- */
-footer{border-top:1px solid var(--line);padding:clamp(40px,6vh,60px) clamp(20px,5vw,72px) 32px;background:var(--bg-alt)}
-.ft-in{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 1fr;gap:32px}
-@media (max-width:760px){.ft-in{grid-template-columns:1fr}}
-.ft-in p{font-size:13px;color:var(--muted);margin-top:10px;max-width:34ch}
-.ft-col h4{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin-bottom:14px}
-.ft-col a{display:block;font-size:13.5px;color:var(--muted);padding:4px 0;transition:color .2s}
-.ft-col a:hover{color:var(--text)}
-.ft-base{max-width:1200px;margin:36px auto 0;padding-top:20px;border-top:1px solid var(--line);
-  display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;
-  font-size:12px;color:var(--faint)}
-
-/* ---------- responsive ---------- */
-@media (max-width:900px){
-  .card-grid--2,.card-grid--3{grid-template-columns:1fr}
-  .trust-strip{flex-direction:column;gap:16px}
-  .trust-strip-sep{width:100%;height:1px}
-}
-@media (max-width:600px){
-  .cta-btns{flex-direction:column}
-  .cta-btns .btn{width:100%}
-}
-
-@media (prefers-reduced-motion:reduce){
-  *{animation:none !important;transition:none !important}
-  .rv{opacity:1;transform:none}
-}
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body>
-<div class="grid-bg" aria-hidden="true"></div>
 
-<!-- ================= NAV ================= -->
-<nav>
-  <div class="nav-in">
-    <a class="logo" href="/" aria-label="WebCook Gateway home">
-      <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
-      <span class="logo-text">WebCook Gateway</span>
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="/" aria-label="WebCook Gateway">
+      <svg class="wordmark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 311.3 68.0"><defs><linearGradient id="sg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient><linearGradient id="sr" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient></defs><g transform="translate(10,10)"><path fill="currentColor" d="M12.333333333333334 48.0 1.3333333333333333 11.933333333333337 10.2 12.0 16.733333333333334 33.46666666666667 23.366666666666667 12.0H30.9L37.53333333333333 33.46666666666667L44.06666666666666 12.0H52.93333333333333L41.93333333333333 48.0H35.0L27.133333333333333 24.533333333333335L19.266666666666666 48.0Z"/><path fill="currentColor" d="M74.0 49.0Q68.46666666666667 49.0 64.25 46.61666666666667Q60.03333333333333 44.233333333333334 57.65 40.05Q55.266666666666666 35.86666666666667 55.266666666666666 30.46666666666667Q55.266666666666666 24.566666666666666 57.6 20.200000000000003Q59.93333333333334 15.833333333333336 64.03333333333333 13.416666666666668Q68.13333333333334 11.0 73.46666666666667 11.0Q79.13333333333333 11.0 83.1 13.666666666666666Q87.06666666666666 16.333333333333332 88.96666666666667 21.166666666666664Q90.86666666666667 26.0 90.30000000000001 32.53333333333333H81.33333333333334V29.2Q81.33333333333334 23.7 79.58333333333334 21.28333333333333Q77.83333333333334 18.866666666666667 73.86666666666667 18.866666666666667Q69.23333333333333 18.866666666666667 67.05000000000001 21.683333333333334Q64.86666666666667 24.5 64.86666666666667 30.0Q64.86666666666667 35.03333333333333 67.05000000000001 37.78333333333333Q69.23333333333333 40.53333333333333 73.46666666666667 40.53333333333333Q76.13333333333333 40.53333333333333 78.03333333333333 39.36666666666667Q79.93333333333334 38.2 80.93333333333334 36.0L90.0 38.6Q87.96666666666667 43.53333333333333 83.58333333333334 46.266666666666666Q79.2 49.0 74.0 49.0ZM62.06666666666667 32.53333333333333V25.8H85.93333333333334V32.53333333333333Z"/><path fill="currentColor" d="M115.13333333333333 49.0Q109.76666666666667 49.0 106.16666666666666 46.5Q102.56666666666666 44.0 100.75 39.7Q98.93333333333334 35.4 98.93333333333334 30.0Q98.93333333333334 24.6 100.73333333333333 20.3Q102.53333333333333 16.0 106.03333333333333 13.5Q109.53333333333333 11.0 114.66666666666666 11.0Q119.83333333333333 11.0 123.66666666666666 13.466666666666669Q127.5 15.933333333333337 129.61666666666667 20.21666666666667Q131.73333333333332 24.5 131.73333333333332 30.0Q131.73333333333332 35.4 129.64999999999998 39.7Q127.56666666666666 44.0 123.83333333333333 46.5Q120.1 49.0 115.13333333333333 49.0ZM97.39999999999999 48.0V0.0H106.53333333333333V23.333333333333332H105.39999999999999V48.0ZM113.66666666666666 40.93333333333334Q116.6 40.93333333333334 118.46666666666667 39.46666666666667Q120.33333333333333 38.0 121.23333333333332 35.516666666666666Q122.13333333333333 33.03333333333333 122.13333333333333 30.0Q122.13333333333333 27.0 121.19999999999999 24.516666666666666Q120.26666666666667 22.033333333333335 118.31666666666666 20.55Q116.36666666666666 19.066666666666666 113.33333333333333 19.066666666666666Q110.5 19.066666666666666 108.75 20.433333333333334Q107.0 21.8 106.19999999999999 24.266666666666666Q105.39999999999999 26.733333333333334 105.39999999999999 30.0Q105.39999999999999 33.266666666666666 106.19999999999999 35.733333333333334Q107.0 38.2 108.81666666666666 39.56666666666667Q110.63333333333333 40.93333333333334 113.66666666666666 40.93333333333334Z"/><path fill="currentColor" d="M154.6 49.0Q149.0 49.0 145.0 46.5Q141.0 44.0 138.86666666666667 39.7Q136.73333333333332 35.4 136.73333333333332 30.0Q136.73333333333332 24.533333333333335 138.95 20.233333333333334Q141.16666666666666 15.933333333333337 145.2 13.466666666666669Q149.23333333333332 11.0 154.73333333333332 11.0Q161.1 11.0 165.41666666666666 14.216666666666667Q169.73333333333332 17.433333333333334 170.93333333333334 23.0L161.86666666666667 25.4Q161.06666666666666 22.6 159.08333333333331 21.033333333333335Q157.1 19.46666666666667 154.6 19.46666666666667Q151.73333333333332 19.46666666666667 149.89999999999998 20.85Q148.06666666666666 22.233333333333334 147.2 24.616666666666667Q146.33333333333331 27.0 146.33333333333331 30.0Q146.33333333333331 34.7 148.41666666666666 37.61666666666667Q150.5 40.53333333333333 154.6 40.53333333333333Q157.66666666666666 40.53333333333333 159.26666666666665 39.13333333333333Q160.86666666666667 37.733333333333334 161.66666666666666 35.13333333333333L170.93333333333334 37.06666666666666Q169.4 42.8 165.13333333333333 45.9Q160.86666666666667 49.0 154.6 49.0Z"/><path fill="url(#sg)" d="M192.46666666666667 49.0Q187.03333333333333 49.0 182.93333333333334 46.56666666666666Q178.83333333333331 44.13333333333333 176.54999999999998 39.849999999999994Q174.26666666666665 35.56666666666666 174.26666666666665 30.0Q174.26666666666665 24.366666666666667 176.6 20.083333333333332Q178.93333333333334 15.799999999999997 183.03333333333333 13.399999999999999Q187.13333333333333 11.0 192.46666666666667 11.0Q197.9 11.0 202.01666666666665 13.433333333333334Q206.13333333333333 15.866666666666667 208.43333333333334 20.15Q210.73333333333332 24.433333333333334 210.73333333333332 30.0Q210.73333333333332 35.6 208.41666666666666 39.88333333333333Q206.1 44.166666666666664 201.98333333333335 46.58333333333333Q197.86666666666667 49.0 192.46666666666667 49.0ZM192.46666666666667 40.53333333333333Q196.83333333333331 40.53333333333333 198.98333333333332 37.58333333333333Q201.13333333333333 34.63333333333333 201.13333333333333 30.0Q201.13333333333333 25.2 198.95 22.333333333333336Q196.76666666666665 19.46666666666667 192.46666666666667 19.46666666666667Q189.5 19.46666666666667 187.6 20.8Q185.7 22.133333333333333 184.78333333333333 24.5Q183.86666666666667 26.866666666666667 183.86666666666667 30.0Q183.86666666666667 34.833333333333336 186.05 37.68333333333334Q188.23333333333332 40.53333333333333 192.46666666666667 40.53333333333333Z"/><path fill="url(#sr)" d="M233.93333333333334 49.0Q228.5 49.0 224.39999999999998 46.56666666666666Q220.29999999999998 44.13333333333333 218.01666666666665 39.849999999999994Q215.73333333333332 35.56666666666666 215.73333333333332 30.0Q215.73333333333332 24.366666666666667 218.06666666666666 20.083333333333332Q220.4 15.799999999999997 224.5 13.399999999999999Q228.6 11.0 233.93333333333334 11.0Q239.36666666666667 11.0 243.48333333333335 13.433333333333334Q247.6 15.866666666666667 249.89999999999998 20.15Q252.2 24.433333333333334 252.2 30.0Q252.2 35.6 249.88333333333333 39.88333333333333Q247.56666666666666 44.166666666666664 243.45 46.58333333333333Q239.33333333333331 49.0 233.93333333333334 49.0ZM233.93333333333334 40.53333333333333Q238.3 40.53333333333333 240.45 37.58333333333333Q242.6 34.63333333333333 242.6 30.0Q242.6 25.2 240.41666666666666 22.333333333333336Q238.23333333333332 19.46666666666667 233.93333333333334 19.46666666666667Q230.96666666666667 19.46666666666667 229.06666666666666 20.8Q227.16666666666666 22.133333333333333 226.25 24.5Q225.33333333333331 26.866666666666667 225.33333333333331 30.0Q225.33333333333331 34.833333333333336 227.51666666666665 37.68333333333334Q229.7 40.53333333333333 233.93333333333334 40.53333333333333Z"/><path fill="currentColor" d="M259.1333333333333 48.0 259.2 0.0H268.4V29.333333333333332L280.6 12.0H291.8L278.8 30.0L292.6666666666667 48.0H280.8666666666667L268.4 30.666666666666668V48.0Z"/></g></svg>
     </a>
-    <span class="nav-sep" aria-hidden="true"></span>
-    <div class="nav-links">
-      <a href="/platform" data-i18n="nav.platform">Platform</a>
-      <a href="/security" class="active" data-i18n="nav.security">Security</a>
-      <a href="/pricing" data-i18n="nav.pricing">Pricing</a>
-    </div>
+    <button class="nav-toggle" aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17"/></svg></button>
+    <ul class="nav-links">
+      <li><a href="/platform">Platform</a></li>
+      <li><a href="/security" aria-current="page">Security</a></li>
+      <li><a href="/productivity">Productivity</a></li>
+      <li><a href="/cost-savings">Cost savings</a></li>
+      <li><a href="/contact">Contact</a></li>
+      <li class="nav-actions"><a class="btn btn-ghost" href="/demo">Live demo</a><a class="btn btn-primary" href="/get-started">Get started</a></li>
+      <li class="nav-signin"><a href="/login">Sign in</a></li>
+    </ul>
     <div class="nav-cta">
-      <div class="lang" role="group" aria-label="Language">
-        <button data-lang="en">EN</button>
-        <button data-lang="ru">RU</button>
-      </div>
-      <a class="btn btn-ghost" href="/demo" data-i18n="nav.viewdemo">Live demo</a>
-      <a class="btn btn-primary" href="/get-started" data-i18n="nav.getstarted">Get started <span class="arr">&rarr;</span></a>
+      <div class="lang-toggle" aria-label="Language"><a href="#" aria-current="true" lang="en">EN</a><a href="/ru/security" lang="ru">RU</a></div>
+      <a class="signin" href="/login">Sign in</a>
+      <a class="btn btn-ghost" href="/demo">Live demo</a>
+      <a class="btn btn-primary" href="/get-started">Get started</a>
     </div>
   </div>
-</nav>
+</header>
 
 <main>
-  <!-- Hero -->
-  <section class="hero">
-    <div class="hero-in">
-      <p class="eyebrow rv" data-i18n="security.hero.eyebrow">Trust model &middot; Architecture &middot; Compliance</p>
-      <h1 class="rv" data-i18n="security.hero.title">Security & <em>Privacy</em></h1>
-      <p class="lead rv" data-i18n="security.hero.sub">How WebCook Gateway protects your data, where it lives, and what evidence it records for review.</p>
+  <section class="page-hero">
+    <div class="wrap">
+      <span class="eyebrow">Trust model · architecture · compliance</span>
+      <h1>Your data, your boundary, our evidence</h1>
+      <p class="lede">WebCook is built to run inside the boundary you choose — and to prove what happened inside it. Here is where your data lives and what the gateway records for review.</p>
     </div>
   </section>
 
-  <!-- Security Architecture -->
-  <section id="architecture" class="sec" style="background:var(--bg-alt)">
-    <div class="sec-in">
-      <p class="eyebrow rv" data-i18n="sec.eyebrow">Security & privacy</p>
-      <h2 class="sec-t rv" data-i18n="sec.title">Choose where gateway state and audit records are stored</h2>
-      <p class="lead rv" data-i18n="sec.lede">Deploy the gateway and database to match your trust model. Configured LLM, judge, identity, and update services may process data outside that boundary.</p>
-      <div class="card-grid card-grid--2" style="margin-top:32px">
-        <div class="card rv rv-d1">
-          <div class="card-inner">
-            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><circle cx="6" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="6" cy="18" r="1" fill="currentColor" stroke="none"/><path d="M10 6h6M10 18h6"/></svg>
-            <h4 data-i18n="sec.1.t">Self-host the gateway stack</h4>
-            <p class="card-lede" data-i18n="sec.1.lede">Deploy the gateway binary and PostgreSQL inside your environment. Outbound traffic depends on the LLM, judge, identity, and update services you configure.</p>
-            <div class="sec-bullets">
-              <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.1.b1">Offline operation requires explicit dependency review</span></div>
-              <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.1.b2">Customer operates the gateway database and audit storage</span></div>
-              <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.1.b3">Production audit records store structured decisions, not raw prompt-response content</span></div>
-            </div>
-            <div class="sec-foot"><span data-i18n="sec.1.f1">Docker</span><span data-i18n="sec.1.f2">Kubernetes</span><span data-i18n="sec.1.f3">Bare metal</span><span data-i18n="sec.1.f4">Air-gap</span></div>
-          </div>
-        </div>
-        <div class="card rv rv-d2">
-          <div class="card-inner">
-            <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/><path d="M13 13l-2 2M15 11l-4 4"/></svg>
-            <h4 data-i18n="sec.2.t">Customer-managed cloud</h4>
-            <p class="card-lede" data-i18n="sec.2.lede">Deploy the gateway in a cloud account you operate. Keys, network controls, residency, backups, and access remain customer responsibilities.</p>
-            <div class="sec-bullets">
-              <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.2.b1">Customer configures encryption and key custody</span></div>
-              <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.2.b2">Region and data movement follow customer configuration</span></div>
-              <div class="sec-bullet"><svg class="sec-bullet-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="sec.2.b3">Framework evidence mappings support review; they are not certifications</span></div>
-            </div>
-            <div class="sec-foot" data-i18n-html="sec.2.clouds"><span>AWS</span><span>Azure</span><span>GCP</span></div>
-          </div>
-        </div>
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">Trust model</span>
+        <h2>You choose where gateway state and audit records live</h2>
+        <p class="lede">Deploy the gateway and its database to match your trust model. External LLM, judge, identity, and update services only see what you configure them to.</p>
       </div>
-    </div>
-  </section>
-
-  <!-- Privacy by Design -->
-  <section id="privacy" class="sec" style="text-align:center;">
-    <div class="sec-in">
-      <p class="eyebrow rv" style="justify-content:center" data-i18n="priv.eyebrow">Privacy by Design</p>
-      <h2 class="sec-t rv" style="margin-left:auto;margin-right:auto" data-i18n="priv.h">Scoped interception for configured AI destinations</h2>
-      <p class="lead rv" style="margin-left:auto;margin-right:auto;" data-i18n="priv.lede">Content inspection is limited to enumerated AI destinations. The browser package also requests disclosed HTTPS host access for discovery and gateway calls.</p>
-
-      <div class="priv-toggle-wrap rv" style="margin-top:32px">
-        <button class="priv-toggle-btn active" data-tier="sensor" onclick="switchPrivTier('sensor')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg>
-          <span data-i18n="priv.tier1.t">Tier 1 — Browser Sensor</span>
-        </button>
-        <button class="priv-toggle-btn" data-tier="client" onclick="switchPrivTier('client')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8"/><path d="M7 8h3M7 11h5"/><circle cx="17" cy="9.5" r="2"/></svg>
-          <span data-i18n="priv.tier2.t">Tier 2 — Endpoint Client</span>
-        </button>
-      </div>
-
-      <div class="priv-tier-content active" id="priv-sensor">
-        <div class="priv-features">
-          <div class="priv-feat rv">
-            <div class="priv-feat-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><circle cx="12" cy="8" r="0.5" fill="currentColor" stroke="none"/></svg></div>
-            <div class="priv-feat-body">
-              <strong data-i18n="priv.b1">Scoped content scripts</strong>
-              <p data-i18n="priv.sensor.b1d">Content scripts target enumerated AI sites; the package also requests HTTPS host access for webRequest discovery and gateway calls.</p>
-            </div>
-          </div>
-          <div class="priv-feat rv">
-            <div class="priv-feat-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
-            <div class="priv-feat-body">
-              <strong data-i18n="priv.b2">Enrollment context</strong>
-              <p data-i18n="priv.sensor.b2d">Enrollment binds events to a tenant and device. Corporate-versus-personal account classification is not implemented in this build.</p>
-            </div>
-          </div>
-          <div class="priv-feat rv">
-            <div class="priv-feat-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><circle cx="6" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="6" cy="18" r="1" fill="currentColor" stroke="none"/><path d="M10 6h6M10 18h6"/></svg></div>
-            <div class="priv-feat-body">
-              <strong data-i18n="priv.b3">Bounded content telemetry</strong>
-              <p data-i18n="priv.sensor.b3d">Detection runs in the browser, and authenticated usage telemetry can include bounded prompt and response snippets. Treat the telemetry store as sensitive.</p>
-            </div>
-          </div>
-          <div class="priv-feat rv">
-            <div class="priv-feat-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="1.5"/><path d="M12 12.5v2.5"/></svg></div>
-            <div class="priv-feat-body">
-              <strong data-i18n="priv.b4">Explicit content boundary</strong>
-              <p data-i18n="priv.sensor.b4d">Client-side PII redaction is not implemented in this build. Review capture, retention, and access settings before rollout.</p>
-            </div>
-          </div>
+<div class="diagram dg-desktop" role="img" aria-label="YOUR NETWORK">
+<svg viewBox="0 0 1120 340" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#8fa397" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker><radialGradient id="gg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#12E993" stop-opacity="0.22"/><stop offset="1" stop-color="#12E993" stop-opacity="0"/></radialGradient></defs>
+<rect class="dg-bound" x="30" y="26" width="650" height="286" rx="18"/>
+<text class="dg-macc" x="56" y="56" >YOUR NETWORK</text>
+<rect class="dg-chip" x="60" y="88" width="190" height="46" rx="10"/><text class="dg-ts" x="155.0" y="116.0" text-anchor="middle">Employees &amp; apps</text>
+<rect class="dg-chip" x="60" y="168" width="190" height="46" rx="10"/><text class="dg-ts" x="155.0" y="196.0" text-anchor="middle">AI agents</text>
+<path class="dg-arrow" d="M250 111 C290 111 300 140 328 146" marker-end="url(#ah)"/>
+<path class="dg-arrow" d="M250 191 C290 191 300 162 328 156" marker-end="url(#ah)"/>
+<rect class="dg-box" x="330" y="112" width="170" height="80" rx="14"/>
+<circle cx="415" cy="138" r="27" fill="url(#gg)"/><rect x="399.9" y="133.2" width="30.2" height="9.5" rx="4.8" fill="var(--acc-tint)" stroke="var(--acc)" stroke-width="0.39"/><rect class="dg-pillar" x="401.0" y="113.9" width="4.5" height="17.4" rx="2.2"/><rect class="dg-pillar" x="401.0" y="144.7" width="4.5" height="17.4" rx="2.2"/><rect class="dg-pillar" x="424.5" y="113.9" width="4.5" height="17.4" rx="2.2"/><rect class="dg-pillar" x="424.5" y="144.7" width="4.5" height="17.4" rx="2.2"/><rect class="dg-beam" x="402.7" y="134.4" width="2.8" height="7.3" rx="1.4"><animate attributeName="x" values="402.7;424.5;402.7" dur="2.6s" repeatCount="indefinite"/></rect>
+<text class="dg-t" x="415" y="178" text-anchor="middle">WebCook Gateway</text>
+<path class="dg-arrow" d="M390 192 L390 236" marker-end="url(#ah)"/>
+<path class="dg-arrow" d="M445 192 L445 236" marker-end="url(#ah)"/>
+<rect class="dg-chip" x="300" y="238" width="130" height="44" rx="10"/><text class="dg-ts" x="365.0" y="265.0" text-anchor="middle">PostgreSQL</text>
+<rect class="dg-chip" x="444" y="238" width="150" height="44" rx="10"/><text class="dg-ts" x="519.0" y="265.0" text-anchor="middle">Audit chain</text>
+<path class="dg-arrow" d="M500 138 L818 122" marker-end="url(#ah)"/>
+<path class="dg-arrow" d="M500 162 L818 204" marker-end="url(#ah)"/>
+<rect class="dg-chip" x="820" y="98" width="200" height="46" rx="10"/><text class="dg-ts" x="920.0" y="126.0" text-anchor="middle">Model APIs</text>
+<rect class="dg-chip" x="820" y="182" width="200" height="46" rx="10"/><text class="dg-ts" x="920.0" y="210.0" text-anchor="middle">LLM judge · optional</text>
+<text class="dg-m" x="560" y="334" text-anchor="middle">ONLY THE SERVICES YOU CONFIGURE CROSS THE LINE</text>
+</svg>
+</div><div class="dgm"><div class="mf"><div class="mf-bound"><span class="mf-label" style="color:var(--acc-ink)">YOUR NETWORK</span><div class="mf-chip">Employees &amp; apps</div><div class="mf-chip">AI agents</div><span class="mf-line"></span><span class="mf-gate"><svg viewBox="0 0 48 32" width="48" height="32" aria-hidden="true"><rect x="8" y="2" width="5" height="10" rx="2.5" fill="var(--ink)"/><rect x="8" y="20" width="5" height="10" rx="2.5" fill="var(--ink)"/><rect x="35" y="2" width="5" height="10" rx="2.5" fill="var(--ink)"/><rect x="35" y="20" width="5" height="10" rx="2.5" fill="var(--ink)"/><rect x="14" y="11" width="20" height="10" rx="5" fill="var(--acc-tint)" stroke="var(--acc)" stroke-width="1.2"/><rect x="21" y="12.5" width="4" height="7" rx="2" fill="var(--acc)"/></svg><span class="mf-label" style="color:var(--acc-ink)">WebCook Gateway</span></span><span class="mf-sub">PostgreSQL · Audit chain</span></div><span class="mf-line dashed"></span><div class="mf-chip">Model APIs</div><div class="mf-chip">LLM judge · optional</div><span class="mf-label">ONLY THE SERVICES YOU CONFIGURE CROSS THE LINE</span></div></div>
+      <div class="grid c2">
+        <div class="card">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="6.5" ry="2.6"/><path d="M5.5 6.5V17.5c0 1.4 2.9 2.6 6.5 2.6s6.5-1.2 6.5-2.6V6.5"/><path class="acc" d="M5.5 12c0 1.4 2.9 2.6 6.5 2.6s6.5-1.2 6.5-2.6"/></svg>
+          <span class="eyebrow">Self-hosted</span>
+          <h3>Inside your environment</h3>
+          <p>The gateway binary and PostgreSQL run on infrastructure you operate — you hold the database, the audit chain, and the keys.</p>
+          <ul class="points" style="margin-top:16px; display:grid; gap:10px; list-style:none;">
+            <li><span style="font-size:0.92rem;color:var(--ink-2)">— You operate the gateway database and audit storage</span></li>
+            <li><span style="font-size:0.92rem;color:var(--ink-2)">— Production audit records store structured decisions, not raw prompts</span></li>
+            <li><span style="font-size:0.92rem;color:var(--ink-2)">— Offline operation possible after an explicit dependency review</span></li>
+          </ul>
+          <div class="tags"><span>Docker</span><span>Kubernetes</span><span>Bare metal</span><span>Air-gap</span></div>
         </div>
-      </div>
-
-      <div class="priv-tier-content" id="priv-client">
-        <div class="priv-features">
-          <div class="priv-feat rv">
-            <div class="priv-feat-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></div>
-            <div class="priv-feat-body">
-              <strong data-i18n="priv.tier2.b1">AI destinations only</strong>
-              <p data-i18n="priv.tier2.b1d">TLS interception activates for configured AI endpoints. Destinations outside that inspection set pass without WCF decryption.</p>
-            </div>
-          </div>
-          <div class="priv-feat rv">
-            <div class="priv-feat-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
-            <div class="priv-feat-body">
-              <strong data-i18n="priv.tier2.b2">Coordinated client controls</strong>
-              <p data-i18n="priv.tier2.b2d">Implemented clients use coordinated bundles and evidence formats; enforcement paths differ by surface.</p>
-            </div>
-          </div>
-          <div class="priv-feat rv">
-            <div class="priv-feat-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1.5"/><path d="M12 17.5V19"/></svg></div>
-            <div class="priv-feat-body">
-              <strong data-i18n="priv.tier2.b3">Certificate-pinning boundary</strong>
-              <p data-i18n="priv.tier2.b3d">Certificate-pinned apps may reject the generated CA and require an explicit exception. Automatic inventory of those failures is not implemented.</p>
-            </div>
-          </div>
-          <div class="priv-feat rv">
-            <div class="priv-feat-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><circle cx="6" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="6" cy="18" r="1" fill="currentColor" stroke="none"/><path d="M10 6h6M10 18h6"/></svg></div>
-            <div class="priv-feat-body">
-              <strong data-i18n="priv.tier2.b4">Local verdict and usage telemetry</strong>
-              <p data-i18n="priv.tier2.b4d">The endpoint computes local verdicts and can send authenticated usage telemetry, including bounded prompt and response snippets when server capture is enabled.</p>
-            </div>
-          </div>
+        <div class="card">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17.5a3.8 3.8 0 0 1-.4-7.6 5.2 5.2 0 0 1 10.2 1.1 3.3 3.3 0 0 1-.3 6.5Z"/><path class="acc" d="M8.5 20.2h7"/></svg>
+          <span class="eyebrow">Customer-managed cloud</span>
+          <h3>In a cloud account you control</h3>
+          <p>Deploy to your own AWS, Azure, or GCP account. Keys, network controls, residency, backups, and access stay in your hands.</p>
+          <ul class="points" style="margin-top:16px; display:grid; gap:10px; list-style:none;">
+            <li><span style="font-size:0.92rem;color:var(--ink-2)">— You configure encryption and key custody</span></li>
+            <li><span style="font-size:0.92rem;color:var(--ink-2)">— Region and data movement follow your configuration</span></li>
+            <li><span style="font-size:0.92rem;color:var(--ink-2)">— Evidence mappings support your review; they are not certifications</span></li>
+          </ul>
+          <div class="tags"><span>AWS</span><span>Azure</span><span>GCP</span></div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Trust strip -->
-  <section class="sec" style="background:var(--bg-alt)">
-    <div class="sec-in">
-      <div id="trust" class="trust-strip rv">
-        <div class="trust-strip-item">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
-          <div>
-            <div class="trust-strip-lbl" data-i18n="trust.entity_lbl">Entity</div>
-            <div class="trust-strip-val" data-i18n="trust.entity">WebCook Technologies LLC</div>
-          </div>
+  <section class="section section-alt">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">Privacy by design</span>
+        <h2>Inspection is scoped, not sweeping</h2>
+        <p class="lede">Content inspection targets the AI destinations you enumerate — not everything your employees do in a browser.</p>
+      </div>
+      <div class="grid c2">
+        <div class="card">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M4 9.5h16"/><circle class="accf" cx="7" cy="7.3" r="1"/></svg>
+          <h3>Scoped content scripts</h3>
+          <p>Browser content scripts run only on enumerated AI sites. The extension also requests HTTPS host access for discovery and gateway calls — disclosed up front.</p>
         </div>
-        <div class="trust-strip-sep"></div>
-        <div class="trust-strip-item">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><circle cx="6" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="6" cy="18" r="1" fill="currentColor" stroke="none"/><path d="M10 6h6M10 18h6"/></svg>
-          <div>
-            <div class="trust-strip-lbl" data-i18n="trust.processing_lbl">Data Processing</div>
-            <div class="trust-strip-val" data-i18n="trust.processing">Gateway state: self-hosted or customer cloud; external services vary</div>
-          </div>
+        <div class="card">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="15.5" rx="2.5"/><circle class="acc" cx="12" cy="10.5" r="2.3"/><path d="M8 16.8c.8-1.7 2.3-2.6 4-2.6s3.2.9 4 2.6"/></svg>
+          <h3>Enrollment context</h3>
+          <p>Every event is bound to a tenant and device at enrollment. Corporate-versus-personal account classification is not in this build yet.</p>
         </div>
-        <div class="trust-strip-sep"></div>
-        <div class="trust-strip-item">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
-          <div>
-            <div class="trust-strip-lbl" data-i18n="trust.certs_lbl">Evidence mappings</div>
-            <div class="trust-strip-val" data-i18n="trust.certs">SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &middot; PCI DSS &middot; EU AI Act</div>
-          </div>
+        <div class="card">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12S6.5 6.5 12 6.5 20.5 12 20.5 12 17.5 17.5 12 17.5 3.5 12 3.5 12Z"/><circle class="acc" cx="12" cy="12" r="2.5"/></svg>
+          <h3>Bounded content telemetry</h3>
+          <p>Detection runs in the browser; authenticated telemetry can include bounded prompt and response snippets. Treat the telemetry store as sensitive.</p>
         </div>
-        <div class="trust-strip-sep"></div>
-        <div class="trust-strip-item">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-          <div>
-            <div class="trust-strip-lbl" data-i18n="trust.perms_lbl">Extension Permissions</div>
-            <div class="trust-strip-val" data-i18n="trust.perms">storage, alarms, identity, webRequest, and HTTPS host access</div>
-          </div>
+        <div class="card">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><circle class="accf" cx="12" cy="15" r="1.5"/></svg>
+          <h3>Explicit content boundary</h3>
+          <p>Client-side PII redaction is not in this build. Review capture, retention, and access settings before rollout — the defaults are documented, not hidden.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Compliance -->
-  <section id="compliance" class="sec">
-    <div class="sec-in">
-      <p class="eyebrow rv" data-i18n="compliance.eyebrow">Compliance</p>
-      <h2 class="sec-t rv" data-i18n="compliance.title">Evidence for your compliance program</h2>
-      <p class="lead rv" data-i18n="compliance.lede">WebCook Gateway collects verifiable gateway evidence and maps it to selected framework controls. These mappings support an audit; they are not certifications.</p>
-      <div class="card-grid card-grid--3" style="margin-top:32px">
-        <div class="card rv rv-d1">
-          <div class="card-inner">
-            <span class="compliance-pill">SOC 2</span>
-            <h4 data-i18n="compliance.soc2.title">SOC 2</h4>
-            <p data-i18n="compliance.soc2.desc">Maps gateway access and audit evidence to selected Trust Services Criteria. Independent SOC 2 examination is not included.</p>
-          </div>
-        </div>
-        <div class="card rv rv-d2">
-          <div class="card-inner">
-            <span class="compliance-pill">ISO 27001</span>
-            <h4 data-i18n="compliance.iso.title">ISO 27001</h4>
-            <p data-i18n="compliance.iso.desc">Maps access, logging, and policy-version evidence to selected ISO 27001 controls. Certification requires an organization-wide ISMS audit.</p>
-          </div>
-        </div>
-        <div class="card rv rv-d3">
-          <div class="card-inner">
-            <span class="compliance-pill">HIPAA</span>
-            <h4 data-i18n="compliance.hipaa.title">HIPAA</h4>
-            <p data-i18n="compliance.hipaa.desc">Maps gateway access, audit, integrity, and authentication evidence to selected Security Rule safeguards. Covered entities retain their HIPAA obligations.</p>
-          </div>
-        </div>
-        <div class="card rv rv-d1">
-          <div class="card-inner">
-            <span class="compliance-pill">GDPR</span>
-            <h4 data-i18n="compliance.gdpr.title">GDPR</h4>
-            <p data-i18n="compliance.gdpr.desc">Maps pseudonymized identity, audit, and policy evidence to selected GDPR articles. Controllers and processors retain their legal obligations.</p>
-          </div>
-        </div>
-        <div class="card rv rv-d2">
-          <div class="card-inner">
-            <span class="compliance-pill">PCI DSS</span>
-            <h4 data-i18n="compliance.pci.title">PCI DSS</h4>
-            <p data-i18n="compliance.pci.desc">Maps gateway access and audit evidence to selected PCI DSS 4.0 requirements. It does not certify the cardholder data environment.</p>
-          </div>
-        </div>
-        <div class="card rv rv-d3">
-          <div class="card-inner">
-            <span class="compliance-pill">EU AI Act</span>
-            <h4 data-i18n="compliance.euai.title">EU AI Act</h4>
-            <p data-i18n="compliance.euai.desc">Maps logging, transparency, oversight, and robustness evidence to selected EU AI Act articles. Applicability and conformity require separate assessment.</p>
-          </div>
-        </div>
+  <section class="section">
+    <div class="wrap">
+      <div class="table-scroll">
+        <table>
+          <tbody>
+            <tr><td>Entity</td><td>WebCook Technologies LLC</td></tr>
+            <tr><td>Data processing</td><td>Gateway state: self-hosted or customer cloud; external services vary by configuration</td></tr>
+            <tr><td>Evidence mappings</td><td>SOC 2 · ISO 27001 · HIPAA · GDPR · PCI DSS · EU AI Act</td></tr>
+            <tr><td>Extension permissions</td><td class="mono" style="font-size:0.85rem">storage, alarms, identity, webRequest, HTTPS host access</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </section>
 
-  <!-- CTA -->
-  <section class="sec cta-section" style="background:var(--bg-alt)">
-    <div class="sec-in">
-      <h2 class="sec-t rv" data-i18n="cta.title">Ready to secure your AI workloads?</h2>
-      <p class="lead rv" data-i18n="cta.sub">Start with the demo, then validate identity, routing, data capture, and audit storage in your environment before production deployment.</p>
-      <div class="cta-btns rv">
-        <a class="btn btn-primary" href="/get-started" data-i18n="cta.button">Get started <span class="arr">&rarr;</span></a>
-        <a class="btn btn-ghost" href="/demo" data-i18n="cta.demo">View demo &rarr;</a>
+  <section class="section section-alt">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">Compliance</span>
+        <h2>Evidence your auditors can actually use</h2>
+        <p class="lede">The gateway records verifiable decisions and maps them to selected framework controls. Mappings support an audit; they are not certifications.</p>
       </div>
-      <div class="rv" style="margin-top:24px;display:flex;gap:32px;justify-content:center;flex-wrap:wrap;">
-        <a class="link-arrow" href="/productivity" data-i18n="cta.productivity">See how teams get productive &rarr;</a>
-        <a class="link-arrow" href="/cost-savings" data-i18n="cta.costsavings">See the cost savings &rarr;</a>
+      <div class="grid c3">
+        <div class="card"><h3>SOC 2</h3><p>Gateway access and audit evidence mapped to selected Trust Services Criteria.</p></div>
+        <div class="card"><h3>ISO 27001</h3><p>Access, logging, and policy-version evidence mapped to selected controls.</p></div>
+        <div class="card"><h3>HIPAA</h3><p>Access, audit, integrity, and authentication evidence mapped to Security Rule safeguards.</p></div>
+        <div class="card"><h3>GDPR</h3><p>Pseudonymized identity, audit, and policy evidence mapped to selected articles.</p></div>
+        <div class="card"><h3>PCI DSS</h3><p>Gateway access and audit evidence mapped to selected PCI DSS 4.0 requirements.</p></div>
+        <div class="card"><h3>EU AI Act</h3><p>Logging, transparency, oversight, and robustness evidence mapped to selected articles.</p></div>
       </div>
+      <p class="note">Certification, applicability, and conformity assessment remain your organization’s responsibility — WebCook gives you the evidence to bring to that table.</p>
     </div>
   </section>
-</main>
 
-<!-- ================= FOOTER ================= -->
-<footer>
-  <div class="ft-in">
-    <div>
-      <a class="logo" href="/">
-        <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
-        <span class="logo-text">WebCook Gateway</span>
-      </a>
-      <p data-i18n="foot.tagline">AI security for workforce, consumer, and agentic workloads.</p>
-      <p style="margin-top:4px;font-size:13px;color:var(--muted)"><a href="mailto:info@webcook.ai" style="color:var(--muted);text-decoration:none">info@webcook.ai</a></p>
+  <section class="section section-alt">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">Product preview</span>
+        <h2>An audit trail you can verify</h2>
+        <p class="lede">Every record links to the previous one — run the verifier and prove nothing was touched.</p>
+      </div>
+      <div class="mock" role="img" aria-label="WebCook dashboard preview">
+        <div class="mock-chrome">
+          <span class="mock-dots"><span></span><span></span><span></span></span>
+          <span class="mock-url">🔒 gateway.webcook.app/app/audit</span>
+        </div>
+        <div class="mock-body">
+          <div class="mock-side">
+            <span class="ms-brand"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient><linearGradient id="mr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient></defs><circle cx="8.4" cy="16" r="5.5" fill="none" stroke="url(#mg)" stroke-width="4.6"/><circle cx="23.6" cy="16" r="5.5" fill="none" stroke="url(#mr)" stroke-width="4.6"/></svg> webcook</span>
+<span class="ms-item"><svg class="ms-ic" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><rect x="1.5" y="1.5" width="4.2" height="4.2" rx="1"/><rect x="7.3" y="1.5" width="4.2" height="4.2" rx="1"/><rect x="1.5" y="7.3" width="4.2" height="4.2" rx="1"/><rect x="7.3" y="7.3" width="4.2" height="4.2" rx="1"/></svg>Overview</span><span class="ms-item"><svg class="ms-ic" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1.5 3h10M1.5 6.5h10M1.5 10h6.5"/></svg>Requests</span><span class="ms-item"><svg class="ms-ic" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M1.5 4h10M1.5 9h10"/><circle cx="5" cy="4" r="1.6"/><circle cx="8.5" cy="9" r="1.6"/></svg>Policies</span><span class="ms-item"><svg class="ms-ic" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><rect x="2" y="4" width="9" height="7" rx="2"/><path d="M6.5 4V1.8"/><circle cx="4.8" cy="7.5" r=".9"/><circle cx="8.2" cy="7.5" r=".9"/></svg>Agents</span><span class="ms-item on"><svg class="ms-ic" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><rect x="1" y="4.5" width="6" height="4" rx="2"/><rect x="6" y="4.5" width="6" height="4" rx="2"/></svg>Audit</span><span class="ms-item"><svg class="ms-ic" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><circle cx="6.5" cy="6.5" r="2"/><path d="M6.5 1.4v1.8M6.5 9.8v1.8M1.4 6.5h1.8M9.8 6.5h1.8M2.9 2.9l1.3 1.3M8.8 8.8l1.3 1.3M10.1 2.9 8.8 4.2M4.2 8.8 2.9 10.1"/></svg>Settings</span>
+            <span class="ms-foot">acme-corp · eu-west<br>policy v42 · <span style="color:var(--acc-bright)">●</span> healthy</span>
+          </div>
+          <div class="mock-main">
+<div class="mm-toolbar"><span class="mm-search"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="6" cy="6" r="3.6"/><path d="m9 9 3 3"/></svg>Search requests, users, rules…</span><span class="mm-bell"><span></span></span><span class="mm-avatar">AK</span></div><div class="mm-head"><span class="mm-title">Audit chain</span><span class="mm-btn">Verify chain</span></div><div class="mm-verify"><span class="mm-vok">✓</span>Chain verified — 48,219 records, 0 gaps</div><div class="mm-tablewrap"><table class="mm-table"><tr class="mm-th"><th>RECORD</th><th>HASH → PREV</th><th>ACTOR</th><th>VERDICT</th></tr><tr><td><b>#48219</b></td><td class="mm-hash">9f3a…c2e1 ⛓ 77b1</td><td>tom.olsen</td><td style="text-align:right"><span class="chip no">blocked</span></td></tr><tr><td><b>#48218</b></td><td class="mm-hash">77b1…09ad ⛓ e410</td><td>support-bot</td><td style="text-align:right"><span class="chip ok">allowed</span></td></tr><tr><td><b>#48217</b></td><td class="mm-hash">e410…5b6f ⛓ c9d2</td><td>sarah.chen</td><td style="text-align:right"><span class="chip ok">allowed</span></td></tr><tr><td><b>#48216</b></td><td class="mm-hash">c9d2…81aa ⛓ 4f77</td><td>billing-agent</td><td style="text-align:right"><span class="chip warn">escalated</span></td></tr></table></div>
+          </div>
+        </div>
+      </div>
+      <p class="mock-note">Interface preview — data illustrative.</p>
+
     </div>
-    <div class="ft-col">
-      <h4 data-i18n="foot.col.product">Product</h4>
-      <a href="/platform" data-i18n="foot.platform">Platform</a>
-      <a href="/security" data-i18n="foot.security">Security &amp; Privacy</a>
-      <a href="/productivity" data-i18n="foot.productivity">Productivity</a>
-      <a href="/cost-savings" data-i18n="foot.costsavings">Cost Savings</a>
-      <a href="/byom">BYOM</a>
-    </div>
-    <div class="ft-col">
-      <h4 data-i18n="foot.col.resources">Resources</h4>
-      <a href="/demo" data-i18n="foot.demo">Live demo</a>
-      <a href="/get-started" data-i18n="foot.getstarted">Setup guide</a>
+  </section>
+  <div class="wrap">
+    <div class="cta-band">
+      <h2>Ready to secure your AI workloads?</h2>
+      <p>Start with the demo, then validate identity, routing, data capture, and audit storage in your environment.</p>
+      <div class="hero-actions">
+        <a class="btn btn-light" href="/get-started">Get started</a>
+        <a class="btn btn-ghost" style="color:#fff;border-color:var(--dark-line)" href="/demo">View demo</a>
+      </div>
     </div>
   </div>
-  <div class="ft-base">
-    <span>&copy; 2026 WebCook Technologies LLC</span>
-    <div class="lang" role="group" aria-label="Language">
-      <button data-lang="en">EN</button>
-      <button data-lang="ru">RU</button>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-inner">
+      <div>
+        <a class="brand" href="/">
+          <svg class="wordmark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 311.3 68.0"><defs><linearGradient id="sg2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient><linearGradient id="sr2" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient></defs><g transform="translate(10,10)"><path fill="currentColor" d="M12.333333333333334 48.0 1.3333333333333333 11.933333333333337 10.2 12.0 16.733333333333334 33.46666666666667 23.366666666666667 12.0H30.9L37.53333333333333 33.46666666666667L44.06666666666666 12.0H52.93333333333333L41.93333333333333 48.0H35.0L27.133333333333333 24.533333333333335L19.266666666666666 48.0Z"/><path fill="currentColor" d="M74.0 49.0Q68.46666666666667 49.0 64.25 46.61666666666667Q60.03333333333333 44.233333333333334 57.65 40.05Q55.266666666666666 35.86666666666667 55.266666666666666 30.46666666666667Q55.266666666666666 24.566666666666666 57.6 20.200000000000003Q59.93333333333334 15.833333333333336 64.03333333333333 13.416666666666668Q68.13333333333334 11.0 73.46666666666667 11.0Q79.13333333333333 11.0 83.1 13.666666666666666Q87.06666666666666 16.333333333333332 88.96666666666667 21.166666666666664Q90.86666666666667 26.0 90.30000000000001 32.53333333333333H81.33333333333334V29.2Q81.33333333333334 23.7 79.58333333333334 21.28333333333333Q77.83333333333334 18.866666666666667 73.86666666666667 18.866666666666667Q69.23333333333333 18.866666666666667 67.05000000000001 21.683333333333334Q64.86666666666667 24.5 64.86666666666667 30.0Q64.86666666666667 35.03333333333333 67.05000000000001 37.78333333333333Q69.23333333333333 40.53333333333333 73.46666666666667 40.53333333333333Q76.13333333333333 40.53333333333333 78.03333333333333 39.36666666666667Q79.93333333333334 38.2 80.93333333333334 36.0L90.0 38.6Q87.96666666666667 43.53333333333333 83.58333333333334 46.266666666666666Q79.2 49.0 74.0 49.0ZM62.06666666666667 32.53333333333333V25.8H85.93333333333334V32.53333333333333Z"/><path fill="currentColor" d="M115.13333333333333 49.0Q109.76666666666667 49.0 106.16666666666666 46.5Q102.56666666666666 44.0 100.75 39.7Q98.93333333333334 35.4 98.93333333333334 30.0Q98.93333333333334 24.6 100.73333333333333 20.3Q102.53333333333333 16.0 106.03333333333333 13.5Q109.53333333333333 11.0 114.66666666666666 11.0Q119.83333333333333 11.0 123.66666666666666 13.466666666666669Q127.5 15.933333333333337 129.61666666666667 20.21666666666667Q131.73333333333332 24.5 131.73333333333332 30.0Q131.73333333333332 35.4 129.64999999999998 39.7Q127.56666666666666 44.0 123.83333333333333 46.5Q120.1 49.0 115.13333333333333 49.0ZM97.39999999999999 48.0V0.0H106.53333333333333V23.333333333333332H105.39999999999999V48.0ZM113.66666666666666 40.93333333333334Q116.6 40.93333333333334 118.46666666666667 39.46666666666667Q120.33333333333333 38.0 121.23333333333332 35.516666666666666Q122.13333333333333 33.03333333333333 122.13333333333333 30.0Q122.13333333333333 27.0 121.19999999999999 24.516666666666666Q120.26666666666667 22.033333333333335 118.31666666666666 20.55Q116.36666666666666 19.066666666666666 113.33333333333333 19.066666666666666Q110.5 19.066666666666666 108.75 20.433333333333334Q107.0 21.8 106.19999999999999 24.266666666666666Q105.39999999999999 26.733333333333334 105.39999999999999 30.0Q105.39999999999999 33.266666666666666 106.19999999999999 35.733333333333334Q107.0 38.2 108.81666666666666 39.56666666666667Q110.63333333333333 40.93333333333334 113.66666666666666 40.93333333333334Z"/><path fill="currentColor" d="M154.6 49.0Q149.0 49.0 145.0 46.5Q141.0 44.0 138.86666666666667 39.7Q136.73333333333332 35.4 136.73333333333332 30.0Q136.73333333333332 24.533333333333335 138.95 20.233333333333334Q141.16666666666666 15.933333333333337 145.2 13.466666666666669Q149.23333333333332 11.0 154.73333333333332 11.0Q161.1 11.0 165.41666666666666 14.216666666666667Q169.73333333333332 17.433333333333334 170.93333333333334 23.0L161.86666666666667 25.4Q161.06666666666666 22.6 159.08333333333331 21.033333333333335Q157.1 19.46666666666667 154.6 19.46666666666667Q151.73333333333332 19.46666666666667 149.89999999999998 20.85Q148.06666666666666 22.233333333333334 147.2 24.616666666666667Q146.33333333333331 27.0 146.33333333333331 30.0Q146.33333333333331 34.7 148.41666666666666 37.61666666666667Q150.5 40.53333333333333 154.6 40.53333333333333Q157.66666666666666 40.53333333333333 159.26666666666665 39.13333333333333Q160.86666666666667 37.733333333333334 161.66666666666666 35.13333333333333L170.93333333333334 37.06666666666666Q169.4 42.8 165.13333333333333 45.9Q160.86666666666667 49.0 154.6 49.0Z"/><path fill="url(#sg2)" d="M192.46666666666667 49.0Q187.03333333333333 49.0 182.93333333333334 46.56666666666666Q178.83333333333331 44.13333333333333 176.54999999999998 39.849999999999994Q174.26666666666665 35.56666666666666 174.26666666666665 30.0Q174.26666666666665 24.366666666666667 176.6 20.083333333333332Q178.93333333333334 15.799999999999997 183.03333333333333 13.399999999999999Q187.13333333333333 11.0 192.46666666666667 11.0Q197.9 11.0 202.01666666666665 13.433333333333334Q206.13333333333333 15.866666666666667 208.43333333333334 20.15Q210.73333333333332 24.433333333333334 210.73333333333332 30.0Q210.73333333333332 35.6 208.41666666666666 39.88333333333333Q206.1 44.166666666666664 201.98333333333335 46.58333333333333Q197.86666666666667 49.0 192.46666666666667 49.0ZM192.46666666666667 40.53333333333333Q196.83333333333331 40.53333333333333 198.98333333333332 37.58333333333333Q201.13333333333333 34.63333333333333 201.13333333333333 30.0Q201.13333333333333 25.2 198.95 22.333333333333336Q196.76666666666665 19.46666666666667 192.46666666666667 19.46666666666667Q189.5 19.46666666666667 187.6 20.8Q185.7 22.133333333333333 184.78333333333333 24.5Q183.86666666666667 26.866666666666667 183.86666666666667 30.0Q183.86666666666667 34.833333333333336 186.05 37.68333333333334Q188.23333333333332 40.53333333333333 192.46666666666667 40.53333333333333Z"/><path fill="url(#sr2)" d="M233.93333333333334 49.0Q228.5 49.0 224.39999999999998 46.56666666666666Q220.29999999999998 44.13333333333333 218.01666666666665 39.849999999999994Q215.73333333333332 35.56666666666666 215.73333333333332 30.0Q215.73333333333332 24.366666666666667 218.06666666666666 20.083333333333332Q220.4 15.799999999999997 224.5 13.399999999999999Q228.6 11.0 233.93333333333334 11.0Q239.36666666666667 11.0 243.48333333333335 13.433333333333334Q247.6 15.866666666666667 249.89999999999998 20.15Q252.2 24.433333333333334 252.2 30.0Q252.2 35.6 249.88333333333333 39.88333333333333Q247.56666666666666 44.166666666666664 243.45 46.58333333333333Q239.33333333333331 49.0 233.93333333333334 49.0ZM233.93333333333334 40.53333333333333Q238.3 40.53333333333333 240.45 37.58333333333333Q242.6 34.63333333333333 242.6 30.0Q242.6 25.2 240.41666666666666 22.333333333333336Q238.23333333333332 19.46666666666667 233.93333333333334 19.46666666666667Q230.96666666666667 19.46666666666667 229.06666666666666 20.8Q227.16666666666666 22.133333333333333 226.25 24.5Q225.33333333333331 26.866666666666667 225.33333333333331 30.0Q225.33333333333331 34.833333333333336 227.51666666666665 37.68333333333334Q229.7 40.53333333333333 233.93333333333334 40.53333333333333Z"/><path fill="currentColor" d="M259.1333333333333 48.0 259.2 0.0H268.4V29.333333333333332L280.6 12.0H291.8L278.8 30.0L292.6666666666667 48.0H280.8666666666667L268.4 30.666666666666668V48.0Z"/></g></svg>
+        </a>
+        <p class="foot-tag">AI security gateway for workforce, consumer, and agentic workloads.</p>
+        <p class="foot-tag"><a href="mailto:info@webcook.ai" style="color:var(--dark-text)">info@webcook.ai</a></p>
+      </div>
+      <div>
+        <h4>Product</h4>
+        <ul>
+          <li><a href="/platform">Platform</a></li>
+          <li><a href="/security">Security &amp; privacy</a></li>
+          <li><a href="/productivity">Productivity</a></li>
+          <li><a href="/cost-savings">Cost savings</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Resources</h4>
+        <ul>
+          <li><a href="/demo">Live demo</a></li>
+          <li><a href="/get-started">Setup guide</a></li>
+          <li><a href="/contact">Contact</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Account</h4>
+        <ul>
+          <li><a href="/login">Sign in</a></li>
+          <li><a href="/login">Create account</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-base">
+      <span>© 2026 WebCook Technologies LLC</span>
+      <span>Demo figures on this site are illustrative.</span>
     </div>
   </div>
 </footer>
 
-<script>
-const i18n = {
-  en: {
-    'nav.platform': 'Platform', 'nav.security': 'Security', 'nav.pricing': 'Pricing', 'nav.viewdemo': 'Live demo', 'nav.getstarted': 'Get started',
-    'foot.platform': 'Platform', 'foot.security': 'Security &amp; Privacy', 'foot.demo': 'Live demo', 'foot.getstarted': 'Setup guide',
-    'security.hero.eyebrow': 'Trust model &middot; Architecture &middot; Compliance',
-    'security.hero.title': 'Security & <em>Privacy</em>',
-    'security.hero.sub': 'How WebCook Gateway protects your data, where it lives, and what evidence it records for review.',
-    'sec.eyebrow': 'Security & privacy',
-    'sec.title': 'Choose where gateway state and audit records are stored',
-    'sec.lede': 'Deploy the gateway and database to match your trust model. Configured LLM, judge, identity, and update services may process data outside that boundary.',
-    'sec.1.t': 'Self-host the gateway stack',
-    'sec.1.lede': 'Deploy the gateway binary and PostgreSQL inside your environment. Outbound traffic depends on the LLM, judge, identity, and update services you configure.',
-    'sec.1.b1': 'Offline operation requires explicit dependency review', 'sec.1.b2': 'Customer operates the gateway database and audit storage',
-    'sec.1.b3': 'Production audit records store structured decisions, not raw prompt-response content',
-    'sec.1.f1': 'Docker', 'sec.1.f2': 'Kubernetes', 'sec.1.f3': 'Bare metal', 'sec.1.f4': 'Air-gap',
-    'sec.2.t': 'Customer-managed cloud',
-    'sec.2.lede': 'Deploy the gateway in a cloud account you operate. Keys, network controls, residency, backups, and access remain customer responsibilities.',
-    'sec.2.b1': 'Customer configures encryption and key custody', 'sec.2.b2': 'Region and data movement follow customer configuration',
-    'sec.2.b3': 'Framework evidence mappings support review; they are not certifications',
-    'sec.2.clouds': '<span>AWS</span><span>Azure</span><span>GCP</span>',
-    'priv.eyebrow': 'Privacy by Design', 'priv.h': 'Scoped interception for configured AI destinations',
-    'priv.lede': 'Content inspection is limited to enumerated AI destinations. The browser package also requests disclosed HTTPS host access for discovery and gateway calls.',
-    'priv.b1': 'Scoped content scripts', 'priv.b2': 'Enrollment context', 'priv.b3': 'Bounded content telemetry', 'priv.b4': 'Explicit content boundary',
-    'priv.sensor.b1d': 'Content scripts target enumerated AI sites; the package also requests HTTPS host access for webRequest discovery and gateway calls.',
-    'priv.sensor.b2d': 'Enrollment binds events to a tenant and device. Corporate-versus-personal account classification is not implemented in this build.',
-    'priv.sensor.b3d': 'Detection runs in the browser, and authenticated usage telemetry can include bounded prompt and response snippets. Treat the telemetry store as sensitive.',
-    'priv.sensor.b4d': 'Client-side PII redaction is not implemented in this build. Review capture, retention, and access settings before rollout.',
-    'priv.tier1.t': 'Tier 1 — Browser Sensor', 'priv.tier2.t': 'Tier 2 — Endpoint Client',
-    'priv.tier2.b1': 'AI destinations only', 'priv.tier2.b1d': 'TLS interception activates for configured AI endpoints. Destinations outside that inspection set pass without WCF decryption.',
-    'priv.tier2.b2': 'Coordinated client controls', 'priv.tier2.b2d': 'Implemented clients use coordinated bundles and evidence formats; enforcement paths differ by surface.',
-    'priv.tier2.b3': 'Certificate-pinning boundary', 'priv.tier2.b3d': 'Certificate-pinned apps may reject the generated CA and require an explicit exception. Automatic inventory of those failures is not implemented.',
-    'priv.tier2.b4': 'Local verdict and usage telemetry', 'priv.tier2.b4d': 'The endpoint computes local verdicts and can send authenticated usage telemetry, including bounded prompt and response snippets when server capture is enabled.',
-    'trust.entity_lbl': 'Entity', 'trust.entity': 'WebCook Technologies LLC',
-    'trust.processing_lbl': 'Data Processing', 'trust.processing': 'Gateway state: self-hosted or customer cloud; external services vary',
-    'trust.certs_lbl': 'Evidence mappings', 'trust.certs': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &middot; PCI DSS &middot; EU AI Act',
-    'trust.perms_lbl': 'Extension Permissions', 'trust.perms': 'storage, alarms, identity, webRequest, and HTTPS host access',
-    'compliance.eyebrow': 'Compliance',
-    'compliance.title': 'Evidence for your compliance program',
-    'compliance.lede': 'WebCook Gateway collects verifiable gateway evidence and maps it to selected framework controls. These mappings support an audit; they are not certifications.',
-    'compliance.soc2.title': 'SOC 2', 'compliance.soc2.desc': 'Maps gateway access and audit evidence to selected Trust Services Criteria. Independent SOC 2 examination is not included.',
-    'compliance.iso.title': 'ISO 27001', 'compliance.iso.desc': 'Maps access, logging, and policy-version evidence to selected ISO 27001 controls. Certification requires an organization-wide ISMS audit.',
-    'compliance.hipaa.title': 'HIPAA', 'compliance.hipaa.desc': 'Maps gateway access, audit, integrity, and authentication evidence to selected Security Rule safeguards. Covered entities retain their HIPAA obligations.',
-    'compliance.gdpr.title': 'GDPR', 'compliance.gdpr.desc': 'Maps pseudonymized identity, audit, and policy evidence to selected GDPR articles. Controllers and processors retain their legal obligations.',
-    'compliance.pci.title': 'PCI DSS', 'compliance.pci.desc': 'Maps gateway access and audit evidence to selected PCI DSS 4.0 requirements. It does not certify the cardholder data environment.',
-    'compliance.euai.title': 'EU AI Act', 'compliance.euai.desc': 'Maps logging, transparency, oversight, and robustness evidence to selected EU AI Act articles. Applicability and conformity require separate assessment.',
-    'cta.title': 'Ready to secure your AI workloads?',
-    'cta.sub': 'Start with the demo, then validate identity, routing, data capture, and audit storage in your environment before production deployment.',
-    'cta.button': 'Get started', 'cta.demo': 'View demo &rarr;',
-    'cta.productivity': 'See how teams get productive &rarr;', 'cta.costsavings': 'See the cost savings &rarr;',
-    'foot.tagline': 'AI security for workforce, consumer, and agentic workloads.',
-    'foot.col.product': 'Product', 'foot.col.resources': 'Resources',
-    'foot.productivity': 'Productivity', 'foot.costsavings': 'Cost Savings',
-  },
-  ru: {
-    'nav.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'nav.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c', 'nav.pricing': 'Цены', 'nav.viewdemo': '\u0414\u0435\u043c\u043e', 'nav.getstarted': '\u041d\u0430\u0447\u0430\u0442\u044c',
-    'foot.platform': '\u041f\u043b\u0430\u0442\u0444\u043e\u0440\u043c\u0430', 'foot.security': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c', 'foot.demo': '\u0414\u0435\u043c\u043e', 'foot.getstarted': '\u041d\u0430\u0447\u0430\u0442\u044c',
-    'security.hero.eyebrow': '\u041c\u043e\u0434\u0435\u043b\u044c \u0434\u043e\u0432\u0435\u0440\u0438\u044f &middot; \u0410\u0440\u0445\u0438\u0442\u0435\u043a\u0442\u0443\u0440\u0430 &middot; \u041a\u043e\u043c\u043f\u043b\u0430\u0435\u043d\u0441',
-    'security.hero.title': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c \u0438 <em>\u043a\u043e\u043d\u0444\u0438\u0434\u0435\u043d\u0446\u0438\u0430\u043b\u044c\u043d\u043e\u0441\u0442\u044c</em>',
-    'security.hero.sub': 'Как WebCook Gateway защищает данные, где они хранятся и какие проверяемые сведения записываются для аудита.',
-    'sec.eyebrow': '\u0411\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c \u0438 \u043a\u043e\u043d\u0444\u0438\u0434\u0435\u043d\u0446\u0438\u0430\u043b\u044c\u043d\u043e\u0441\u0442\u044c',
-    'sec.title': 'Выберите, где хранятся состояние шлюза и записи аудита',
-    'sec.lede': 'Разместите шлюз и базу по своей модели доверия. Настроенные LLM, judge, IdP и сервис обновлений могут обрабатывать данные за этой границей.',
-    'sec.1.t': 'Self-hosting шлюза',
-    'sec.1.lede': 'Разверните шлюз и PostgreSQL в своей среде. Исходящий трафик зависит от настроенных LLM, judge, IdP и сервиса обновлений.',
-    'sec.1.b1': 'Офлайн-режим требует явной проверки зависимостей', 'sec.1.b2': 'Заказчик управляет базой шлюза и хранилищем аудита',
-    'sec.1.b3': 'Производственный аудит хранит структурированные решения, а не исходные промпты и ответы',
-    'sec.1.f1': 'Docker', 'sec.1.f2': 'Kubernetes', 'sec.1.f3': 'Bare metal', 'sec.1.f4': 'Air-gap',
-    'sec.2.t': 'Облако под управлением заказчика',
-    'sec.2.lede': 'Разверните шлюз в своём облачном аккаунте. Ключи, сеть, регион, резервные копии и доступ остаются ответственностью заказчика.',
-    'sec.2.b1': 'Заказчик настраивает шифрование и хранение ключей',
-    'sec.2.b2': 'Регион и перемещение данных определяются конфигурацией заказчика',
-    'sec.2.b3': 'Сопоставления стандартов помогают проверке, но не являются сертификацией',
-    'sec.2.clouds': '<span>Yandex Cloud</span><span>VK Cloud</span><span>Selectel</span><span>AWS</span><span>Azure</span>',
-    'priv.eyebrow': '\u041a\u043e\u043d\u0444\u0438\u0434\u0435\u043d\u0446\u0438\u0430\u043b\u044c\u043d\u043e\u0441\u0442\u044c \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e', 'priv.h': 'Перехват для настроенных ИИ-направлений',
-    'priv.lede': 'Инспекция контента ограничена перечисленными ИИ-направлениями. Браузерный пакет также запрашивает раскрытый HTTPS host access для обнаружения и вызовов шлюза.',
-    'priv.b1': 'Ограниченные content scripts', 'priv.b2': 'Контекст регистрации', 'priv.b3': 'Ограниченная телеметрия контента', 'priv.b4': 'Явная граница контента',
-    'priv.sensor.b1d': 'Content scripts работают на перечисленных ИИ-сайтах; пакет также запрашивает HTTPS host access для webRequest и вызовов шлюза.',
-    'priv.sensor.b2d': 'Регистрация связывает события с тенантом и устройством. Классификация корпоративных и личных аккаунтов в этой сборке не реализована.',
-    'priv.sensor.b3d': 'Детекция работает в браузере, а аутентифицированная телеметрия может включать ограниченные фрагменты промпта и ответа. Хранилище нужно считать чувствительным.',
-    'priv.sensor.b4d': 'Клиентская редакция PII в этой сборке не реализована. До развёртывания проверьте сбор, хранение и доступ.',
-    'priv.tier1.t': '\u0423\u0440\u043e\u0432\u0435\u043d\u044c 1 \u2014 \u0411\u0440\u0430\u0443\u0437\u0435\u0440\u043d\u044b\u0439 \u0441\u0435\u043d\u0441\u043e\u0440', 'priv.tier2.t': '\u0423\u0440\u043e\u0432\u0435\u043d\u044c 2 \u2014 \u042d\u043d\u0434\u043f\u043e\u0438\u043d\u0442-\u043a\u043b\u0438\u0435\u043d\u0442',
-    'priv.tier2.b1': 'Только ИИ-направления', 'priv.tier2.b1d': 'TLS-перехват включается для настроенных ИИ-endpoint. Направления вне этого набора проходят без расшифровки WCF.',
-    'priv.tier2.b2': 'Согласованные клиентские контроли', 'priv.tier2.b2d': 'Реализованные клиенты используют согласованные bundle и форматы доказательств; пути применения различаются.',
-    'priv.tier2.b3': 'Граница cert-pinning', 'priv.tier2.b3d': 'Приложения с cert-pinning могут отклонить созданный CA и потребовать явного исключения. Автоматический инвентарь таких сбоев не реализован.',
-    'priv.tier2.b4': 'Локальный вердикт и телеметрия', 'priv.tier2.b4d': 'Endpoint вычисляет локальные вердикты и может отправлять аутентифицированную телеметрию, включая ограниченные фрагменты промпта и ответа при включённом capture.',
-    'trust.entity_lbl': '\u041e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0446\u0438\u044f', 'trust.entity': 'WebCook Technologies LLC',
-    'trust.processing_lbl': 'Обработка данных', 'trust.processing': 'Состояние шлюза: self-hosted или облако заказчика; внешние сервисы зависят от настройки',
-    'trust.certs_lbl': 'Сопоставления стандартов', 'trust.certs': 'SOC 2 &middot; ISO 27001 &middot; HIPAA &middot; GDPR &middot; PCI DSS &middot; EU AI Act',
-    'trust.perms_lbl': '\u0420\u0430\u0437\u0440\u0435\u0448\u0435\u043d\u0438\u044f \u0440\u0430\u0441\u0448\u0438\u0440\u0435\u043d\u0438\u044f', 'trust.perms': 'storage, alarms, identity, webRequest и HTTPS host access',
-    'compliance.eyebrow': '\u041a\u043e\u043c\u043f\u043b\u0430\u0435\u043d\u0441',
-    'compliance.title': 'Доказательная база для комплаенса',
-    'compliance.lede': 'WebCook Gateway собирает проверяемые данные шлюза и сопоставляет их с выбранными контролями. Эти сопоставления помогают аудиту, но не являются сертификацией.',
-    'compliance.soc2.title': 'SOC 2', 'compliance.soc2.desc': 'Сопоставляет данные шлюза о доступе и аудите с выбранными критериями Trust Services. Независимая проверка SOC 2 не входит в продукт.',
-    'compliance.iso.title': 'ISO 27001', 'compliance.iso.desc': 'Сопоставляет данные о доступе, журналировании и версиях политик с выбранными контролями ISO 27001. Для сертификации требуется аудит ISMS всей организации.',
-    'compliance.hipaa.title': 'HIPAA', 'compliance.hipaa.desc': 'Сопоставляет данные шлюза о доступе, аудите, целостности и аутентификации с выбранными мерами Security Rule. Организация сохраняет свои обязательства по HIPAA.',
-    'compliance.gdpr.title': 'GDPR', 'compliance.gdpr.desc': 'Сопоставляет данные о псевдонимизированных идентификаторах, аудите и политиках с выбранными статьями GDPR. Юридические обязанности контролёра и обработчика сохраняются.',
-    'compliance.pci.title': 'PCI DSS', 'compliance.pci.desc': 'Сопоставляет данные шлюза о доступе и аудите с выбранными требованиями PCI DSS 4.0. Это не является сертификацией среды данных держателей карт.',
-    'compliance.euai.title': 'EU AI Act', 'compliance.euai.desc': 'Сопоставляет данные о журналировании, прозрачности, надзоре и устойчивости с выбранными статьями EU AI Act. Применимость и соответствие требуют отдельной оценки.',
-    'cta.title': '\u0413\u043e\u0442\u043e\u0432\u044b \u0437\u0430\u0449\u0438\u0442\u0438\u0442\u044c \u0441\u0432\u043e\u0438 \u0418\u0418-\u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438?',
-    'cta.sub': 'Начните с демо, затем проверьте идентичность, маршрутизацию, сбор данных и хранилище аудита в своей среде до производственного развёртывания.',
-    'cta.button': '\u041d\u0430\u0447\u0430\u0442\u044c', 'cta.demo': '\u0414\u0435\u043c\u043e &rarr;',
-    'cta.productivity': '\u041a\u0430\u043a \u043a\u043e\u043c\u0430\u043d\u0434\u044b \u0441\u0442\u0430\u043d\u043e\u0432\u044f\u0442\u0441\u044f \u043f\u0440\u043e\u0434\u0443\u043a\u0442\u0438\u0432\u043d\u0435\u0435 &rarr;', 'cta.costsavings': '\u042d\u043a\u043e\u043d\u043e\u043c\u0438\u044f \u0437\u0430\u0442\u0440\u0430\u0442 &rarr;',
-    'foot.tagline': '\u0418\u0418-\u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u044c \u0434\u043b\u044f \u0440\u0430\u0431\u043e\u0447\u0438\u0445 \u0438\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u043e\u0432, \u043a\u043b\u0438\u0435\u043d\u0442\u0441\u043a\u043e\u0433\u043e \u0418\u0418 \u0438 \u0430\u0433\u0435\u043d\u0442\u043e\u0432.',
-    'foot.col.product': '\u041f\u0440\u043e\u0434\u0443\u043a\u0442', 'foot.col.resources': '\u0420\u0435\u0441\u0443\u0440\u0441\u044b',
-    'foot.productivity': '\u041f\u0440\u043e\u0434\u0443\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u044c', 'foot.costsavings': '\u042d\u043a\u043e\u043d\u043e\u043c\u0438\u044f',
-  }
-};
-
-function getLang() {
-  var qp = new URLSearchParams(location.search).get('lang');
-  if (qp && i18n[qp]) { try { localStorage.setItem('wcf-lang', qp); } catch(e){} return qp; }
-  try { var s = localStorage.getItem('wcf-lang'); if (s && i18n[s]) return s; } catch(e){}
-  return 'en';
-}
-function setLang(l) {
-  try { localStorage.setItem('wcf-lang', l); } catch(e){}
-  var url = new URL(location.href); url.searchParams.set('lang', l); location.href = url.toString();
-}
-function applyI18n() {
-  var lang = getLang();
-  document.documentElement.lang = lang;
-  document.querySelectorAll('[data-i18n]').forEach(function(el) {
-    var k = el.getAttribute('data-i18n');
-    if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
-  });
-  document.querySelectorAll('[data-i18n-html]').forEach(function(el) {
-    var k = el.getAttribute('data-i18n-html');
-    if (i18n[lang] && i18n[lang][k] !== undefined) el.innerHTML = i18n[lang][k];
-  });
-  document.querySelectorAll('.lang button').forEach(function(b) {
-    b.classList.toggle('on', b.dataset.lang === lang);
-    b.onclick = function() { setLang(b.dataset.lang); };
-  });
-}
-applyI18n();
-
-function switchPrivTier(tier) {
-  document.querySelectorAll('.priv-toggle-btn').forEach(function(b) { b.classList.toggle('active', b.dataset.tier === tier); });
-  document.querySelectorAll('.priv-tier-content').forEach(function(c) { c.classList.remove('active'); });
-  document.getElementById(tier === 'client' ? 'priv-client' : 'priv-sensor').classList.add('active');
-}
-
-/* ---- scroll reveal ---- */
-(() => {
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const rv = [...document.querySelectorAll('.rv')];
-  if (reduced){ rv.forEach(el=>el.classList.add('in')); }
-  else {
-    const io = new IntersectionObserver(es=>es.forEach(e=>{
-      if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); }
-    }),{threshold:.12, rootMargin:'0px 0px -40px 0px'});
-    rv.forEach(el=>io.observe(el));
-  }
-})();
-</script>
+<script src="/assets/main.js"></script>
 </body>
 </html>

@@ -161,8 +161,8 @@ test.describe('presentation readiness', () => {
   test('public pages and internal links render without browser failures', async ({ page, request }) => {
     const failures = observeBrowser(page);
     const routes = [
-      '/', '/platform', '/security', '/byom', '/productivity', '/cost-savings',
-      '/pricing', '/company', '/get-started', '/demo', '/login',
+      '/', '/platform', '/security', '/productivity', '/cost-savings',
+      '/contact', '/get-started', '/demo', '/login',
     ];
 
     const internalLinks = new Set<string>();
@@ -192,19 +192,14 @@ test.describe('presentation readiness', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const failures = observeBrowser(page);
     await page.goto('/');
-    await page.locator('label.lt-auto').click();
-    await expect(page.locator('#lt-auto')).not.toBeChecked();
-    for (const scenario of ['safe', 'hack', 'leak', 'agent']) {
-      const button = page.locator(`.lt-btn[data-s="${scenario}"]`);
-      await button.click();
-      await expect(button).not.toHaveClass(/busy/, { timeout: 5_000 });
-      await expect(page.locator('.lt-verdict').last()).toBeVisible();
-    }
-    await page.locator('.lang button[data-lang="ru"]').first().click();
-    await expect(page).toHaveURL(/[?&]lang=ru/);
+    // Redesign landing shows a scripted trace card (scenarios + verdict) and offers a
+    // separately localized Russian page rather than a client-side language toggle.
+    await expect(page.locator('.trace-panel')).toBeVisible();
+    await expect(page.locator('.trace-scenarios')).toBeVisible();
+    await expect(page.locator('.trace-verdict').first()).toBeVisible();
+    await page.goto('/ru/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
-    await page.locator('.lang button[data-lang="en"]').first().click();
-    await expect(page).toHaveURL(/[?&]lang=en/);
+    await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expectNoHorizontalOverflow(page, 'landing simulator');
     await page.screenshot({ path: '/tmp/aifw-presentation-landing-desktop.png', fullPage: false });
@@ -338,7 +333,7 @@ test.describe('presentation readiness', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     const failures = observeBrowser(page);
     await page.goto('/');
-    await expect(page.locator('#wcf-live-trace')).toBeVisible();
+    await expect(page.locator('.trace-panel')).toBeVisible();
     await expectNoHorizontalOverflow(page, 'mobile landing');
     await expectControlsInsideViewport(page, 'mobile landing');
     await page.screenshot({ path: '/tmp/aifw-presentation-landing-mobile.png', fullPage: false });

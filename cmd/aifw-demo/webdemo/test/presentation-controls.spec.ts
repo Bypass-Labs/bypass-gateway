@@ -1023,7 +1023,7 @@ test.describe('presentation-safe controls', () => {
     await page.locator('#loginPassword').fill('correct-password');
     await page.locator('#loginForm').getByRole('button', { name: 'Sign in' }).click();
 
-    await expect(page).toHaveURL(/\/app\?tenant=northwind$/);
+    await expect(page).toHaveURL(/\/app\?tenant=northwind(&view=overview)?$/);
     expect(await page.evaluate(() => localStorage.getItem('wcf-tenant'))).toBe('northwind');
   });
 
@@ -1052,7 +1052,7 @@ test.describe('presentation-safe controls', () => {
     expect(await page.evaluate(() => localStorage.getItem('wcf-tenant'))).toBe('northwind');
 
     await page.goto('/login?return_to=%2Fapp%3Ftenant%3Dforeign%26view%3Droles');
-    await expect(page).toHaveURL(/\/app\?tenant=northwind$/);
+    await expect(page).toHaveURL(/\/app\?tenant=northwind(&view=overview)?$/);
   });
 
   test('account and mobile navigation controls expose and restore keyboard focus', async ({ page }) => {
@@ -2997,10 +2997,8 @@ test.describe('presentation-safe controls', () => {
 
   test('landing deployment CTAs use the available internal setup path', async ({ page }) => {
     await page.goto('/');
-    const heroCTA = page.locator('.hero-cta a').filter({ hasText: 'Deployment options' });
-    const deploymentCTA = page.locator('.cta-btns a').filter({ hasText: 'Explore deployment options' });
+    const heroCTA = page.locator('.hero-actions a').filter({ hasText: 'Deployment options' }).first();
     await expect(heroCTA).toHaveAttribute('href', '/get-started');
-    await expect(deploymentCTA).toHaveAttribute('href', '/get-started');
     await expect(page.getByText(/free (account|trial)/i)).toHaveCount(0);
 
     await heroCTA.click();

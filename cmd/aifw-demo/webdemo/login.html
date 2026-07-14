@@ -3,56 +3,58 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z'/></svg>">
-<title>Sign in — WebCook Gateway</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='160.2 -23 106 106'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2312E993'/%3E%3Cstop offset='1' stop-color='%2300B56A'/%3E%3C/linearGradient%3E%3ClinearGradient id='r' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23FF4D63'/%3E%3Cstop offset='1' stop-color='%23D91440'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='192.5' cy='30' r='19' fill='none' stroke='url(%23g)' stroke-width='9.5'/%3E%3Ccircle cx='233.9' cy='30' r='19' fill='none' stroke='url(%23r)' stroke-width='9.5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<title>Sign in — webcook | AI Gateway</title>
 <style>
   :root {
-    --bg: #f0f4f8; --surface: #ffffff; --surface-2: #e8edf4;
-    --text: #0f172a; --text-2: #475569; --text-3: #94a3b8;
-    --border: rgba(15,23,42,0.06); --border-2: rgba(15,23,42,0.10);
-    --accent: #6366f1;
+    --bg: #f5f7f6; --surface: #ffffff; --surface-2: #eef1f0;
+    --text: #0e1420; --text-2: #3c4655; --text-3: #6a7482;
+    --border: rgba(14,20,32,0.07); --border-2: rgba(14,20,32,0.12);
+    --accent: #007a49; --accent-bright: #00b56a;
     --info-bg: #eff6ff; --info-fg: #2563eb;
-    --success-bg: #ecfdf5; --success-fg: #059669;
-    --coral-bg: #fef2f2; --coral-fg: #dc2626;
+    --success-bg: #e0f7eb; --success-fg: #007a49;
+    --coral-bg: #fce7eb; --coral-fg: #d91440;
     --purple-bg: #f5f3ff; --purple-fg: #7c3aed;
-    --danger-bg: #fef2f2; --danger-fg: #dc2626;
+    --danger-bg: #fce7eb; --danger-fg: #a80f30;
     --radius-md: 10px; --radius-lg: 14px;
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    --shadow-md: 0 4px 16px rgba(0,0,0,0.06), 0 2px 4px rgba(0,0,0,0.03);
-    --shadow-lg: 0 12px 40px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.04);
-    --glow: 0 0 20px rgba(99,102,241,0.15);
+    --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-display: 'Bricolage Grotesque', 'Instrument Sans', -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --shadow-md: 0 4px 16px rgba(14,20,32,0.06), 0 2px 4px rgba(14,20,32,0.03);
+    --shadow-lg: 0 12px 40px rgba(14,20,32,0.08), 0 4px 12px rgba(14,20,32,0.04);
+    --glow: 0 0 20px rgba(0,181,106,0.12);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #050510; --surface: #0c0c1d; --surface-2: #131328;
-      --text: #e2e8f0; --text-2: #94a3b8; --text-3: #64748b;
-      --border: rgba(148,163,184,0.08); --border-2: rgba(148,163,184,0.12);
-      --accent: #818cf8;
+      --bg: #0e1420; --surface: #161f2c; --surface-2: #1c2735;
+      --text: #e8edf3; --text-2: #93a0b4; --text-3: #6a7482;
+      --border: rgba(41,52,74,0.55); --border-2: rgba(41,52,74,0.9);
+      --accent: #12e993; --accent-bright: #12e993;
       --info-bg: rgba(37,99,235,0.12); --info-fg: #60a5fa;
-      --success-bg: rgba(5,150,105,0.12); --success-fg: #34d399;
-      --coral-bg: rgba(220,38,38,0.12); --coral-fg: #f87171;
+      --success-bg: rgba(0,181,106,0.14); --success-fg: #5ce6ad;
+      --coral-bg: rgba(217,20,64,0.14); --coral-fg: #ff8098;
       --purple-bg: rgba(124,58,237,0.12); --purple-fg: #a78bfa;
-      --danger-bg: rgba(220,38,38,0.12); --danger-fg: #f87171;
+      --danger-bg: rgba(217,20,64,0.14); --danger-fg: #ff8098;
       --shadow-md: 0 4px 16px rgba(0,0,0,0.4); --shadow-lg: 0 12px 40px rgba(0,0,0,0.5);
-      --glow: 0 0 20px rgba(129,140,248,0.2);
+      --glow: 0 0 20px rgba(18,233,147,0.18);
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; overflow-x: hidden; }
-  body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse 80% 50% at 50% 30%, rgba(99,102,241,0.08) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 80% 70%, rgba(124,58,237,0.05) 0%, transparent 50%); pointer-events: none; z-index: 0; }
-  @media (prefers-color-scheme: dark) { body::before { background: radial-gradient(ellipse 80% 50% at 50% 30%, rgba(129,140,248,0.1) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 80% 70%, rgba(124,58,237,0.08) 0%, transparent 50%); } }
+  body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse 80% 50% at 50% 30%, rgba(0,181,106,0.08) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 80% 70%, rgba(18,233,147,0.05) 0%, transparent 50%); pointer-events: none; z-index: 0; }
+  @media (prefers-color-scheme: dark) { body::before { background: radial-gradient(ellipse 80% 50% at 50% 30%, rgba(18,233,147,0.1) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 80% 70%, rgba(0,181,106,0.06) 0%, transparent 50%); } }
 
   .login-wrap { width: 100%; max-width: 420px; padding: 24px; position: relative; z-index: 1; }
 
-  .login-brand { display: flex; align-items: center; gap: 10px; justify-content: center; margin-bottom: 36px; }
-  .login-brand-logo { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), #a78bfa); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 12px rgba(99,102,241,0.3); }
-  .login-brand-logo svg { width: 16px; height: 16px; }
-  .login-brand-name { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+  .login-brand { display: flex; align-items: center; justify-content: center; margin-bottom: 36px; }
+  .login-brand svg { height: 26px; width: auto; color: var(--text); }
 
   .login-card { background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 36px 32px; box-shadow: var(--shadow-lg), var(--glow); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); position: relative; z-index: 1; }
 
-  .login-title { font-size: 22px; font-weight: 500; margin: 0 0 6px; text-align: center; letter-spacing: -0.01em; }
+  .login-title { font-family: var(--font-display); font-size: 23px; font-weight: 650; margin: 0 0 6px; text-align: center; letter-spacing: -0.018em; }
   .login-subtitle { font-size: 14px; color: var(--text-2); margin: 0 0 28px; text-align: center; }
 
   .login-error { display: none; background: var(--danger-bg); color: var(--danger-fg); font-size: 13px; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
@@ -67,8 +69,8 @@
   .login-btn { width: 100%; padding: 12px; font-size: 14px; font-weight: 500; font-family: inherit; border: none; border-radius: 8px; cursor: pointer; transition: opacity .15s; display: flex; align-items: center; justify-content: center; gap: 8px; }
   .login-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-  .login-btn-primary { background: linear-gradient(135deg, var(--accent), #a78bfa); color: #fff; }
-  .login-btn-primary:hover:not(:disabled) { box-shadow: var(--glow); }
+  .login-btn-primary { background: linear-gradient(180deg, #12e993, #00b56a); color: #0e1420; font-weight: 600; }
+  .login-btn-primary:hover:not(:disabled) { box-shadow: 0 8px 22px -8px rgba(0,181,106,0.6); }
 
   .login-btn-google { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-2); margin-bottom: 12px; }
   .login-btn-google:hover:not(:disabled) { background: var(--surface); box-shadow: var(--shadow-md); }
@@ -126,10 +128,7 @@
 
 <div class="login-wrap">
   <div class="login-brand">
-    <span class="login-brand-logo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
-    </span>
-    <span class="login-brand-name">WebCook Gateway</span>
+    <svg role="img" aria-label="webcook" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 311.3 68.0"><defs><linearGradient id="sg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient><linearGradient id="sr" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient></defs><g transform="translate(10,10)"><path fill="currentColor" d="M12.333333333333334 48.0 1.3333333333333333 11.933333333333337 10.2 12.0 16.733333333333334 33.46666666666667 23.366666666666667 12.0H30.9L37.53333333333333 33.46666666666667L44.06666666666666 12.0H52.93333333333333L41.93333333333333 48.0H35.0L27.133333333333333 24.533333333333335L19.266666666666666 48.0Z"/><path fill="currentColor" d="M74.0 49.0Q68.46666666666667 49.0 64.25 46.61666666666667Q60.03333333333333 44.233333333333334 57.65 40.05Q55.266666666666666 35.86666666666667 55.266666666666666 30.46666666666667Q55.266666666666666 24.566666666666666 57.6 20.200000000000003Q59.93333333333334 15.833333333333336 64.03333333333333 13.416666666666668Q68.13333333333334 11.0 73.46666666666667 11.0Q79.13333333333333 11.0 83.1 13.666666666666666Q87.06666666666666 16.333333333333332 88.96666666666667 21.166666666666664Q90.86666666666667 26.0 90.30000000000001 32.53333333333333H81.33333333333334V29.2Q81.33333333333334 23.7 79.58333333333334 21.28333333333333Q77.83333333333334 18.866666666666667 73.86666666666667 18.866666666666667Q69.23333333333333 18.866666666666667 67.05000000000001 21.683333333333334Q64.86666666666667 24.5 64.86666666666667 30.0Q64.86666666666667 35.03333333333333 67.05000000000001 37.78333333333333Q69.23333333333333 40.53333333333333 73.46666666666667 40.53333333333333Q76.13333333333333 40.53333333333333 78.03333333333333 39.36666666666667Q79.93333333333334 38.2 80.93333333333334 36.0L90.0 38.6Q87.96666666666667 43.53333333333333 83.58333333333334 46.266666666666666Q79.2 49.0 74.0 49.0ZM62.06666666666667 32.53333333333333V25.8H85.93333333333334V32.53333333333333Z"/><path fill="currentColor" d="M115.13333333333333 49.0Q109.76666666666667 49.0 106.16666666666666 46.5Q102.56666666666666 44.0 100.75 39.7Q98.93333333333334 35.4 98.93333333333334 30.0Q98.93333333333334 24.6 100.73333333333333 20.3Q102.53333333333333 16.0 106.03333333333333 13.5Q109.53333333333333 11.0 114.66666666666666 11.0Q119.83333333333333 11.0 123.66666666666666 13.466666666666669Q127.5 15.933333333333337 129.61666666666667 20.21666666666667Q131.73333333333332 24.5 131.73333333333332 30.0Q131.73333333333332 35.4 129.64999999999998 39.7Q127.56666666666666 44.0 123.83333333333333 46.5Q120.1 49.0 115.13333333333333 49.0ZM97.39999999999999 48.0V0.0H106.53333333333333V23.333333333333332H105.39999999999999V48.0ZM113.66666666666666 40.93333333333334Q116.6 40.93333333333334 118.46666666666667 39.46666666666667Q120.33333333333333 38.0 121.23333333333332 35.516666666666666Q122.13333333333333 33.03333333333333 122.13333333333333 30.0Q122.13333333333333 27.0 121.19999999999999 24.516666666666666Q120.26666666666667 22.033333333333335 118.31666666666666 20.55Q116.36666666666666 19.066666666666666 113.33333333333333 19.066666666666666Q110.5 19.066666666666666 108.75 20.433333333333334Q107.0 21.8 106.19999999999999 24.266666666666666Q105.39999999999999 26.733333333333334 105.39999999999999 30.0Q105.39999999999999 33.266666666666666 106.19999999999999 35.733333333333334Q107.0 38.2 108.81666666666666 39.56666666666667Q110.63333333333333 40.93333333333334 113.66666666666666 40.93333333333334Z"/><path fill="currentColor" d="M154.6 49.0Q149.0 49.0 145.0 46.5Q141.0 44.0 138.86666666666667 39.7Q136.73333333333332 35.4 136.73333333333332 30.0Q136.73333333333332 24.533333333333335 138.95 20.233333333333334Q141.16666666666666 15.933333333333337 145.2 13.466666666666669Q149.23333333333332 11.0 154.73333333333332 11.0Q161.1 11.0 165.41666666666666 14.216666666666667Q169.73333333333332 17.433333333333334 170.93333333333334 23.0L161.86666666666667 25.4Q161.06666666666666 22.6 159.08333333333331 21.033333333333335Q157.1 19.46666666666667 154.6 19.46666666666667Q151.73333333333332 19.46666666666667 149.89999999999998 20.85Q148.06666666666666 22.233333333333334 147.2 24.616666666666667Q146.33333333333331 27.0 146.33333333333331 30.0Q146.33333333333331 34.7 148.41666666666666 37.61666666666667Q150.5 40.53333333333333 154.6 40.53333333333333Q157.66666666666666 40.53333333333333 159.26666666666665 39.13333333333333Q160.86666666666667 37.733333333333334 161.66666666666666 35.13333333333333L170.93333333333334 37.06666666666666Q169.4 42.8 165.13333333333333 45.9Q160.86666666666667 49.0 154.6 49.0Z"/><path fill="url(#sg)" d="M192.46666666666667 49.0Q187.03333333333333 49.0 182.93333333333334 46.56666666666666Q178.83333333333331 44.13333333333333 176.54999999999998 39.849999999999994Q174.26666666666665 35.56666666666666 174.26666666666665 30.0Q174.26666666666665 24.366666666666667 176.6 20.083333333333332Q178.93333333333334 15.799999999999997 183.03333333333333 13.399999999999999Q187.13333333333333 11.0 192.46666666666667 11.0Q197.9 11.0 202.01666666666665 13.433333333333334Q206.13333333333333 15.866666666666667 208.43333333333334 20.15Q210.73333333333332 24.433333333333334 210.73333333333332 30.0Q210.73333333333332 35.6 208.41666666666666 39.88333333333333Q206.1 44.166666666666664 201.98333333333335 46.58333333333333Q197.86666666666667 49.0 192.46666666666667 49.0ZM192.46666666666667 40.53333333333333Q196.83333333333331 40.53333333333333 198.98333333333332 37.58333333333333Q201.13333333333333 34.63333333333333 201.13333333333333 30.0Q201.13333333333333 25.2 198.95 22.333333333333336Q196.76666666666665 19.46666666666667 192.46666666666667 19.46666666666667Q189.5 19.46666666666667 187.6 20.8Q185.7 22.133333333333333 184.78333333333333 24.5Q183.86666666666667 26.866666666666667 183.86666666666667 30.0Q183.86666666666667 34.833333333333336 186.05 37.68333333333334Q188.23333333333332 40.53333333333333 192.46666666666667 40.53333333333333Z"/><path fill="url(#sr)" d="M233.93333333333334 49.0Q228.5 49.0 224.39999999999998 46.56666666666666Q220.29999999999998 44.13333333333333 218.01666666666665 39.849999999999994Q215.73333333333332 35.56666666666666 215.73333333333332 30.0Q215.73333333333332 24.366666666666667 218.06666666666666 20.083333333333332Q220.4 15.799999999999997 224.5 13.399999999999999Q228.6 11.0 233.93333333333334 11.0Q239.36666666666667 11.0 243.48333333333335 13.433333333333334Q247.6 15.866666666666667 249.89999999999998 20.15Q252.2 24.433333333333334 252.2 30.0Q252.2 35.6 249.88333333333333 39.88333333333333Q247.56666666666666 44.166666666666664 243.45 46.58333333333333Q239.33333333333331 49.0 233.93333333333334 49.0ZM233.93333333333334 40.53333333333333Q238.3 40.53333333333333 240.45 37.58333333333333Q242.6 34.63333333333333 242.6 30.0Q242.6 25.2 240.41666666666666 22.333333333333336Q238.23333333333332 19.46666666666667 233.93333333333334 19.46666666666667Q230.96666666666667 19.46666666666667 229.06666666666666 20.8Q227.16666666666666 22.133333333333333 226.25 24.5Q225.33333333333331 26.866666666666667 225.33333333333331 30.0Q225.33333333333331 34.833333333333336 227.51666666666665 37.68333333333334Q229.7 40.53333333333333 233.93333333333334 40.53333333333333Z"/><path fill="currentColor" d="M259.1333333333333 48.0 259.2 0.0H268.4V29.333333333333332L280.6 12.0H291.8L278.8 30.0L292.6666666666667 48.0H280.8666666666667L268.4 30.666666666666668V48.0Z"/></g></svg>
   </div>
 
   <div class="login-card">
