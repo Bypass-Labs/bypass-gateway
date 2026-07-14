@@ -180,34 +180,75 @@
     <CustomAction Id="PrepareClientUninstall"
                   BinaryKey="WCFClientEmbedded"
                   ExeCommand="--prepare-uninstall"
-                  Execute="immediate"
+                  Execute="deferred"
                   Impersonate="yes"
+                  TerminalServerAware="yes"
                   Return="check" />
     <CustomAction Id="RollbackClientUninstall"
                   BinaryKey="WCFClientEmbedded"
                   ExeCommand="--rollback-uninstall"
                   Execute="rollback"
                   Impersonate="yes"
+                  TerminalServerAware="yes"
                   Return="ignore" />
+    <CustomAction Id="RollbackMachineTrust"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--msi-machine-trust-rollback"
+                  Execute="rollback"
+                  Impersonate="no"
+                  Return="ignore" />
+    <CustomAction Id="RecoverInterruptedMachineTrust"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--msi-machine-trust-recover"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+    <CustomAction Id="BeginMachineTrustCleanup"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--msi-machine-trust-begin"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
     <CustomAction Id="CommitClientUninstall"
                   BinaryKey="WCFClientEmbedded"
                   ExeCommand="--commit-uninstall"
                   Execute="commit"
                   Impersonate="yes"
-                  Return="check" />
+                  TerminalServerAware="yes"
+                  Return="ignore" />
+    <CustomAction Id="CommitMachineTrustCleanup"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--msi-machine-trust-commit"
+                  Execute="commit"
+                  Impersonate="no"
+                  Return="ignore" />
+    <CustomAction Id="FinalizeClientUninstall"
+                  BinaryKey="WCFClientEmbedded"
+                  ExeCommand="--finalize-uninstall"
+                  Execute="commit"
+                  Impersonate="yes"
+                  TerminalServerAware="yes"
+                  Return="ignore" />
 
-    <!-- On a true uninstall, revert the system proxy and remove WCF's trusted
-         CA, private key, and persisted credentials BEFORE the .exe is removed.
+    <!-- On a true uninstall, elevated forward recovery first resolves a pending
+         transaction left by an interrupted earlier attempt. The TSAware user
+         action can then prepare a fresh snapshot without ever targeting SYSTEM's
+         profile on Terminal Server. Machine rollback runs before user rollback,
+         so routing is restored only after device trust is active again.
+         Commit marks user cleanup durably complete before dropping protected
+         machine ownership, and a final best-effort user action removes the
+         witness only after both scopes are conclusively clean. Commit actions
+         ignore return codes because rollback is no longer possible at that point;
+         any inconclusive step retains exact retryable residue instead.
          UPGRADINGPRODUCTCODE is set while MajorUpgrade removes the old product;
          skipping cleanup in that phase preserves enrollment and routing state.
-         The embedded deferred action runs as the user who owns the proxy and
-         trust settings. Return=check invokes the paired rollback action when
-         cleanup fails, restoring the snapshotted security state. -->
+         No silent MSI action launches runas or requests interactive consent. -->
     <CustomAction Id="CleanupClientSecurity"
                   BinaryKey="WCFClientEmbedded"
                   ExeCommand="--uninstall-cleanup --transactional-uninstall"
                   Execute="deferred"
                   Impersonate="yes"
+                  TerminalServerAware="yes"
                   Return="check" />
 
     <InstallExecuteSequence>
@@ -220,10 +261,15 @@
 
       <Custom Action="PrepareClientUpgrade" Before="InstallExecuteAgain">WIX_UPGRADE_DETECTED</Custom>
       <Custom Action="RestoreClientUpgrade" After="RemoveExistingProducts">WIX_UPGRADE_DETECTED</Custom>
-      <Custom Action="PrepareClientUninstall" Before="RemoveRegistryValues">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
-      <Custom Action="RollbackClientUninstall" After="PrepareClientUninstall">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
-      <Custom Action="CleanupClientSecurity" After="RollbackClientUninstall">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
-      <Custom Action="CommitClientUninstall" After="CleanupClientSecurity">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="RollbackClientUninstall" Before="RollbackMachineTrust">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="RollbackMachineTrust" Before="RecoverInterruptedMachineTrust">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="RecoverInterruptedMachineTrust" Before="PrepareClientUninstall">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="PrepareClientUninstall" Before="BeginMachineTrustCleanup">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="BeginMachineTrustCleanup" Before="CleanupClientSecurity">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="CleanupClientSecurity" Before="CommitClientUninstall">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="CommitClientUninstall" Before="CommitMachineTrustCleanup">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="CommitMachineTrustCleanup" Before="FinalizeClientUninstall">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
+      <Custom Action="FinalizeClientUninstall" Before="RemoveRegistryValues">(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)</Custom>
       <Custom Action="LaunchApp" After="InstallFinalize">(NOT REMOVE~="ALL") AND (WCF_SKIP_LAUNCH &lt;&gt; "1")</Custom>
     </InstallExecuteSequence>
 

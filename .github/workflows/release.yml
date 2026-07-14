@@ -151,11 +151,27 @@ jobs:
       - name: Native Windows certificate-store checks
         shell: pwsh
         env:
-          WCF_TEST_CURRENT_USER_ROOT: '1'
+          WCF_TEST_LOCAL_MACHINE_ROOT: '1'
         run: |
           go vet ./cmd/wcf-client
-          go test -count=1 -timeout 60s ./cmd/wcf-client `
-            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestNativeWindowsCurrentUserRootStoreRoundTrip|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased)$'
+          go test -count=1 -timeout 120s ./cmd/wcf-client `
+            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestNativeWindowsMachineTrustHelperRoundTrip|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased)$'
+
+      - name: Windows 32-bit trust-helper compile check
+        shell: pwsh
+        run: |
+          $previousGOARCH = $env:GOARCH
+          $previousCGOEnabled = $env:CGO_ENABLED
+          try {
+            $env:GOARCH = '386'
+            $env:CGO_ENABLED = '0'
+            go test -c -o "$env:RUNNER_TEMP\wcf-client-windows-386.test.exe" ./cmd/wcf-client
+          } finally {
+            $env:GOARCH = $previousGOARCH
+            $env:CGO_ENABLED = $previousCGOEnabled
+            Remove-Item "$env:RUNNER_TEMP\wcf-client-windows-386.test.exe" `
+              -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Compute version
         id: ver
@@ -324,7 +340,24 @@ jobs:
           # in the enrolled profile makes the poisoned-proxy assertion real.
           $gatewayURL = 'http://localhost.:18431'
           $gatewayControlURL = 'http://127.0.0.1:18431'
-          $nativeAppDataRoot = $env:APPDATA
+          $currentUserSID = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $profileRegistryPath = `
+            "HKLM:\Software\Microsoft\Windows NT\CurrentVersion\ProfileList\$currentUserSID"
+          $profileImagePath = [Environment]::ExpandEnvironmentVariables(
+            [string] (Get-ItemPropertyValue $profileRegistryPath -Name 'ProfileImagePath' `
+              -ErrorAction Stop)
+          )
+          $nativeAppDataRoot = [IO.Path]::GetFullPath(
+            (Join-Path $profileImagePath 'AppData\Roaming')
+          ).TrimEnd([char[]] @('\', '/'))
+          $resolvedAppDataRoot = [IO.Path]::GetFullPath(
+            [Environment]::GetFolderPath([Environment+SpecialFolder]::ApplicationData)
+          ).TrimEnd([char[]] @('\', '/'))
+          if (-not [StringComparer]::OrdinalIgnoreCase.Equals(
+              $nativeAppDataRoot, $resolvedAppDataRoot
+            ) -or -not (Test-Path $nativeAppDataRoot -PathType Container)) {
+            throw "Windows roaming APPDATA does not match the MSI owner's canonical profile: expected=$nativeAppDataRoot resolved=$resolvedAppDataRoot"
+          }
           $mock = $null
           $client = $null
           $activeProfileRoot = $null
@@ -487,15 +520,26 @@ jobs:
                 }
               }
               $storePresent = $false
+              $legacyStorePresent = $false
               if (-not [string]::IsNullOrWhiteSpace($certThumbprint)) {
-                $storePresent = Test-Path "Cert:\CurrentUser\Root\$certThumbprint"
+                $storePresent = Test-Path "Cert:\LocalMachine\Root\$certThumbprint"
+                $legacyStorePresent = Test-Path (
+                  "HKCU:\Software\Microsoft\SystemCertificates\Root\Certificates\$certThumbprint"
+                )
               }
+              $cleanupMarkerPath = if ($activeProfileRoot) {
+                Join-Path $activeProfileRoot 'WCF\ca-trust-cleanup-required.json'
+              } else { $null }
+              $cleanupMarkerPresent = $cleanupMarkerPath -and
+                (Test-Path $cleanupMarkerPath -PathType Leaf)
               $identityMatches = -not [string]::IsNullOrWhiteSpace($identitySHA1) -and
                 [StringComparer]::OrdinalIgnoreCase.Equals($identitySHA1, $certThumbprint)
               Write-NativeDiagnostic (
                 "ca_cert_present=$([bool] $certThumbprint) ca_thumbprint=$certThumbprint " +
                 "identity_present=$([bool] $identitySHA1) identity_matches=$identityMatches " +
-                "current_user_root_present=$storePresent"
+                "local_machine_root_present=$storePresent " +
+                "legacy_current_user_root_present=$legacyStorePresent " +
+                "cleanup_marker_present=$cleanupMarkerPresent"
               )
             } catch {
               Write-NativeDiagnostic "ca_state_error=$($_.Exception.Message)"
@@ -663,7 +707,6 @@ jobs:
               throw 'WCF_SKIP_LAUNCH=1 did not suppress the post-install client launch'
             }
 
-            $currentUserSID = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
             $machineState = Get-ItemProperty 'HKLM:\Software\WCF' -ErrorAction Stop
             if ($machineState.OwnerSID -ne $currentUserSID -or
                 [int] $machineState.CurrentMSIInstalled -ne 1) {
@@ -729,6 +772,17 @@ jobs:
 
             $newResult = Invoke-Enrollment 'new-tenant' (Join-Path $profiles 'new') "$gatewayURL/" 'smoke-new-app' 0
             $newConfig = Assert-EnrolledConfig $newResult 'tenant-new' 'smoke-new-app'
+            # The elevated production helper authorizes only the MSI owner's
+            # canonical roaming profile. Preserve the isolated enrollment
+            # fixture, then copy its exact state into that canonical profile
+            # before exercising device-wide trust and routing.
+            $policyProfileRoot = $nativeAppDataRoot
+            $policyStateDir = Join-Path $policyProfileRoot 'WCF'
+            if (Test-Path $policyStateDir) {
+              throw "Refusing to replace pre-existing WCF state in the native owner profile: $policyStateDir"
+            }
+            Copy-Item (Join-Path $newResult.Root 'WCF') $policyStateDir -Recurse
+            $activeProfileRoot = $policyProfileRoot
 
             # Exercise the installed long-running binary from the exact profile
             # created above. Poison ambient proxies to prove control-plane sync
@@ -745,7 +799,7 @@ jobs:
             $previousNoProxy = $env:NO_PROXY
             $previousDisableUpdate = $env:WCF_DISABLE_UPDATE_CHECK
             try {
-              $env:APPDATA = $newResult.Root
+              $env:APPDATA = $policyProfileRoot
               $env:HTTP_PROXY = 'http://127.0.0.1:1'
               $env:HTTPS_PROXY = 'http://127.0.0.1:1'
               $env:ALL_PROXY = 'http://127.0.0.1:1'
@@ -798,7 +852,7 @@ jobs:
             if (-not $policyReady) {
               if (Test-Path $clientStdout) { Get-Content $clientStdout }
               if (Test-Path $clientStderr) { Get-Content $clientStderr }
-              $clientLog = Join-Path $newResult.Root 'WCF\wcf-client.log'
+              $clientLog = Join-Path $policyProfileRoot 'WCF\wcf-client.log'
               if (Test-Path $clientLog) { Get-Content $clientLog }
               $lastStatus = if ($status) { $status | ConvertTo-Json -Depth 5 -Compress } else { '<unavailable>' }
               throw "Installed client did not accept a signed gateway policy bundle; status=$lastStatus exited=$($client.HasExited)"
@@ -811,13 +865,34 @@ jobs:
               throw "Policy-sync smoke unexpectedly enabled OS routing or CA trust: $($status | ConvertTo-Json -Depth 5 -Compress)"
             }
 
+            # Read the generated identity and prove the physical legacy
+            # CurrentUser root is absent before device-wide trust is enabled.
+            # Do not seed that store here: Windows can show an unparented root
+            # confirmation dialog even under an elevated CI token.
+            $policyCAPath = Join-Path $policyProfileRoot 'WCF\ca\wfca.crt'
+            $policyCACertificate = `
+              [Security.Cryptography.X509Certificates.X509Certificate2]::new($policyCAPath)
+            try {
+              $policyCAThumbprint = $policyCACertificate.Thumbprint
+            } finally {
+              $policyCACertificate.Dispose()
+            }
+            $policyLegacyRootPath = `
+              "HKCU:\Software\Microsoft\SystemCertificates\Root\Certificates\$policyCAThumbprint"
+            if (Test-Path $policyLegacyRootPath) {
+              throw "Native smoke found unexpected legacy CurrentUser CA trust: $policyCAThumbprint"
+            }
+            $policyIdentityPath = Join-Path $policyProfileRoot 'WCF\ca-trust-identity.json'
+            $policyCleanupMarkerPath = `
+              Join-Path $policyProfileRoot 'WCF\ca-trust-cleanup-required.json'
+
             # Exercise the exact installed-client protection sequence used by
-            # the dashboard: install current-user CA trust, publish the WinINET
+            # the dashboard: install machine CA trust, publish the WinINET
             # PAC and proxy environment, resolve the Claude route through the
             # OS proxy provider, then complete an inspected HTTPS request. The
             # signed smoke policy blocks a deterministic keyword before any
             # upstream connection, so this test has no external dependency.
-            $activeProfileRoot = $newResult.Root
+            $activeProfileRoot = $policyProfileRoot
             $routingAttempted = $true
             try {
               $routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
@@ -847,6 +922,12 @@ jobs:
             if (-not $protectionReady) {
               Write-NativeRoutingDiagnostics 'initial protection readiness' $null
               throw "Installed client did not reach enforceable routing state: $($status | ConvertTo-Json -Depth 5 -Compress)"
+            }
+            if (-not (Test-Path "Cert:\LocalMachine\Root\$policyCAThumbprint") -or
+                (Test-Path $policyLegacyRootPath) -or
+                (Test-Path $policyCleanupMarkerPath -PathType Leaf)) {
+              Write-NativeRoutingDiagnostics 'machine trust placement' $null
+              throw "Machine trust placement retained legacy or uncertain CA state: $policyCAThumbprint"
             }
 
             $targetURI = [uri] 'https://claude.ai/api/wcf-release-smoke'
@@ -926,6 +1007,13 @@ jobs:
             }
             $routingEnabled = $false
             $routingAttempted = $false
+            if ((Test-Path "Cert:\LocalMachine\Root\$policyCAThumbprint") -or
+                (Test-Path $policyLegacyRootPath) -or
+                (Test-Path $policyIdentityPath -PathType Leaf) -or
+                (Test-Path $policyCleanupMarkerPath -PathType Leaf)) {
+              Write-NativeRoutingDiagnostics 'machine trust removal' $null
+              throw "Protection cleanup retained WCF CA trust or cleanup evidence: $policyCAThumbprint"
+            }
 
             if (-not $csrf) {
               throw 'Installed client status response did not establish the local CSRF session'
@@ -1105,6 +1193,16 @@ jobs:
             $caCertificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($caPath)
             $caThumbprint = $caCertificate.Thumbprint
             $caCertificate.Dispose()
+            $caLegacyRootPath = `
+              "HKCU:\Software\Microsoft\SystemCertificates\Root\Certificates\$caThumbprint"
+            $caCleanupMarkerPath = `
+              Join-Path $activeProfileRoot 'WCF\ca-trust-cleanup-required.json'
+            if (-not (Test-Path "Cert:\LocalMachine\Root\$caThumbprint") -or
+                (Test-Path $caLegacyRootPath) -or
+                (Test-Path $caCleanupMarkerPath -PathType Leaf)) {
+              Write-NativeRoutingDiagnostics 'active-uninstall machine trust state' $null
+              throw "Active-uninstall setup did not establish clean machine CA trust: $caThumbprint"
+            }
 
             $rollbackDisabledLog = Join-Path $env:RUNNER_TEMP 'wcf-msi-uninstall-rollback-disabled.log'
             $rollbackDisabled = Start-Process -FilePath 'msiexec.exe' -ArgumentList @(
@@ -1121,7 +1219,9 @@ jobs:
             $client.Refresh()
             if ($client.HasExited -or -not (Test-Path $installedExe -PathType Leaf) -or
                 -not (Test-Path $activeResult.Config -PathType Leaf) -or
-                -not (Test-Path "Cert:\CurrentUser\Root\$caThumbprint")) {
+                -not (Test-Path "Cert:\LocalMachine\Root\$caThumbprint") -or
+                (Test-Path $caLegacyRootPath) -or
+                (Test-Path $caCleanupMarkerPath -PathType Leaf)) {
               throw 'Rejected rollback-disabled uninstall changed the running protected installation'
             }
             Assert-CurrentStartMenuInstalled 'Rejected rollback-disabled uninstall'
@@ -1138,6 +1238,29 @@ jobs:
               ) $uninstallLog
             } finally {
               $env:APPDATA = $previousAppData
+            }
+            $uninstallLogText = Get-Content $uninstallLog -Raw
+            $installFinalizeStart = [regex]::Match(
+              $uninstallLogText,
+              '(?m)^Action start [^\r\n]*: InstallFinalize\.\r?$'
+            )
+            if (-not $installFinalizeStart.Success) {
+              throw 'MSI uninstall log did not record InstallFinalize execution'
+            }
+            $previousCommitStart = $installFinalizeStart.Index
+            foreach ($action in @(
+                'CommitClientUninstall',
+                'CommitMachineTrustCleanup',
+                'FinalizeClientUninstall'
+              )) {
+              $pattern = [regex]::new(
+                "(?m)^MSI [^`r`n]*Executing op: CustomActionSchedule\(Action=$([regex]::Escape($action)),"
+              )
+              $match = $pattern.Match($uninstallLogText, $previousCommitStart + 1)
+              if (-not $match.Success) {
+                throw "MSI commit actions did not execute in durable user/machine/finalizer order: $action"
+              }
+              $previousCommitStart = $match.Index
             }
             $client.Refresh()
             if (-not $client.HasExited) {
@@ -1157,8 +1280,14 @@ jobs:
             if (Test-Path $caIdentityPath) {
               throw "Active-routing uninstall left CA cleanup identity behind: $caIdentityPath"
             }
-            if (Test-Path "Cert:\CurrentUser\Root\$caThumbprint") {
+            if (Test-Path "Cert:\LocalMachine\Root\$caThumbprint") {
               throw "Active-routing uninstall left WCF CA trust behind: $caThumbprint"
+            }
+            if (Test-Path $caLegacyRootPath) {
+              throw "Active-routing uninstall left legacy CurrentUser CA trust behind: $caThumbprint"
+            }
+            if (Test-Path $caCleanupMarkerPath -PathType Leaf) {
+              throw "Active-routing uninstall left CA cleanup-required state behind: $caCleanupMarkerPath"
             }
             $internetSettings = Get-ItemProperty `
               'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' `
@@ -1180,6 +1309,9 @@ jobs:
             $machineState = Get-ItemProperty 'HKLM:\Software\WCF' -ErrorAction SilentlyContinue
             if ($machineState.OwnerSID -or $null -ne $machineState.CurrentMSIInstalled) {
               throw 'Active-routing uninstall left MSI ownership state behind'
+            }
+            if (Test-Path 'HKLM:\Software\WCF\CATrust') {
+              throw 'Active-routing uninstall left protected machine CA ownership residue behind'
             }
             $routingEnabled = $false
             $routingAttempted = $false
@@ -1247,6 +1379,10 @@ jobs:
             ${{ runner.temp }}/wcf-*.stderr.log
             ${{ runner.temp }}/wcf-native-enrollment/**/WCF/wcf-client.log
             ${{ runner.temp }}/wcf-native-enrollment/**/WCF/ca-trust-identity.json
+            ${{ runner.temp }}/wcf-native-enrollment/**/WCF/ca-trust-cleanup-required.json
+            ~/AppData/Roaming/WCF/wcf-client.log
+            ~/AppData/Roaming/WCF/ca-trust-identity.json
+            ~/AppData/Roaming/WCF/ca-trust-cleanup-required.json
 
       - name: Native Windows v1.0.9 MSI upgrade preserves enrollment
         if: steps.upgrade-fixture.outputs.available == 'true'
@@ -2033,7 +2169,8 @@ jobs:
           verify_object() {
             local file="$1"
             local key="$2"
-            local downloaded="$verify_dir/$(basename "$file")"
+            local downloaded
+            downloaded="$verify_dir/$(basename "$file")"
             rm -f "$downloaded"
             aws_checked s3 cp "s3://${BUCKET}/${key}" "$downloaded" \
               --endpoint-url "$ENDPOINT" --only-show-errors
@@ -2260,7 +2397,8 @@ jobs:
           publish_latest() {
             local file="$1"
             local key="$2"
-            local downloaded="$verify_dir/$(basename "$file")"
+            local downloaded
+            downloaded="$verify_dir/$(basename "$file")"
             aws_checked s3 cp "$file" "s3://${BUCKET}/${key}" \
               --endpoint-url "$ENDPOINT" --only-show-errors
             aws_checked s3 cp "s3://${BUCKET}/${key}" "$downloaded" \

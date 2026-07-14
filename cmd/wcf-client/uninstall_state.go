@@ -13,14 +13,15 @@ import (
 )
 
 const (
-	uninstallStateSchema     = 1
-	uninstallBackupSuffix    = "-uninstall-backup"
-	uninstallTransactionFile = "transaction.json"
-	uninstallStateDirectory  = "state"
-	maxUninstallRecordBytes  = 16 * 1024
-	uninstallPhasePrepared   = "prepared"
-	uninstallPhaseCleaned    = "cleaned"
-	uninstallPhaseCommitted  = "committed"
+	uninstallStateSchema        = 2
+	uninstallBackupSuffix       = "-uninstall-backup"
+	uninstallTransactionFile    = "transaction.json"
+	uninstallStateDirectory     = "state"
+	maxUninstallRecordBytes     = 16 * 1024
+	uninstallPhasePrepared      = "prepared"
+	uninstallPhaseCleaned       = "cleaned"
+	uninstallPhaseCommitStarted = "commit-started"
+	uninstallPhaseCommitted     = "committed"
 )
 
 type ownedRoutingSnapshot struct {
@@ -34,12 +35,22 @@ type ownedRoutingSnapshot struct {
 	LegacyOverride bool `json:"legacy_override,omitempty"`
 }
 
+type uninstallCATrustIdentity struct {
+	SHA1   string `json:"sha1"`
+	SHA256 string `json:"sha256"`
+}
+
+type ownedCATrustSnapshot struct {
+	MachineRoot           []uninstallCATrustIdentity `json:"machine_root,omitempty"`
+	LegacyCurrentUserRoot []uninstallCATrustIdentity `json:"legacy_current_user_root,omitempty"`
+}
+
 type uninstallTransactionRecord struct {
 	SchemaVersion int                  `json:"schema_version"`
 	Phase         string               `json:"phase"`
 	ProxyAddr     string               `json:"proxy_addr"`
 	DashboardAddr string               `json:"dashboard_addr"`
-	TLSWasTrusted bool                 `json:"tls_was_trusted"`
+	Trust         ownedCATrustSnapshot `json:"trust"`
 	Routing       ownedRoutingSnapshot `json:"routing"`
 }
 
@@ -89,11 +100,11 @@ func validateClientUninstallState(stateDir string) error {
 	if _, err := captureOwnedRoutingSnapshot(cfg.GetProxyAddr(), cfg.GetDashboardAddr(), localCACertPath()); err != nil {
 		return err
 	}
-	tlsTrusted, err := ownedCATrustedForSnapshot(localCACertPath())
+	trust, err := captureOwnedCATrustSnapshot(localCACertPath())
 	if err != nil {
 		return err
 	}
-	return validateRestorableTLSState(tlsTrusted, payloads)
+	return validateRestorableTLSState(trust, payloads)
 }
 
 // effectiveUninstallConfig returns a validated current-user configuration. A
@@ -149,11 +160,11 @@ func effectiveUninstallConfig(stateDir string) (*Config, bool, error) {
 		if treeErr := validateUnusedClientStateTree(stateDir); treeErr != nil {
 			return nil, false, treeErr
 		}
-		trusted, trustErr := ownedCATrustedForSnapshot(localCACertPath())
+		trust, trustErr := captureOwnedCATrustSnapshot(localCACertPath())
 		if trustErr != nil {
 			return nil, false, trustErr
 		}
-		if trusted {
+		if trust.any() {
 			return nil, false, fmt.Errorf("WCF CA trust is active but client ownership configuration is missing")
 		}
 	}
@@ -169,9 +180,24 @@ func prepareClientUninstallState(stateDir string) error {
 		if loadErr != nil {
 			return fmt.Errorf("validate existing uninstall transaction: %w", loadErr)
 		}
+		if record.Phase == uninstallPhaseCommitStarted {
+			if err := commitClientUninstallState(stateDir); err != nil {
+				return fmt.Errorf("resume interrupted uninstall commit: %w", err)
+			}
+			record.Phase = uninstallPhaseCommitted
+		}
 		if record.Phase == uninstallPhaseCommitted {
-			if err := os.RemoveAll(backupDir); err != nil {
-				return fmt.Errorf("discard committed uninstall transaction: %w", err)
+			complete, err := clientMachineTrustFinalizationComplete(stateDir, record.Trust)
+			if err != nil {
+				return fmt.Errorf("inspect committed uninstall residue: %w", err)
+			}
+			if !complete {
+				// The elevated commit action later in this same sequence owns the
+				// remaining protected record. Preserve its exact committed witness.
+				return nil
+			}
+			if err := finalizeClientUninstallState(stateDir); err != nil {
+				return fmt.Errorf("finalize previous committed uninstall: %w", err)
 			}
 		} else {
 			if err := rollbackClientUninstallState(stateDir); err != nil {
@@ -209,7 +235,7 @@ func prepareClientUninstallState(stateDir string) error {
 	if err != nil {
 		return err
 	}
-	tlsTrusted, err := ownedCATrustedForSnapshot(localCACertPath())
+	trust, err := captureOwnedCATrustSnapshot(localCACertPath())
 	if err != nil {
 		return err
 	}
@@ -217,9 +243,9 @@ func prepareClientUninstallState(stateDir string) error {
 		SchemaVersion: uninstallStateSchema,
 		Phase:         uninstallPhasePrepared,
 		ProxyAddr:     cfg.GetProxyAddr(), DashboardAddr: cfg.GetDashboardAddr(),
-		TLSWasTrusted: tlsTrusted, Routing: routing,
+		Trust: trust, Routing: routing,
 	}
-	if err := validateRestorableTLSState(tlsTrusted, payloads); err != nil {
+	if err := validateRestorableTLSState(trust, payloads); err != nil {
 		return err
 	}
 	return writeClientUninstallBackup(stateDir, backupDir, record, payloads)
@@ -232,8 +258,13 @@ func effectiveUninstallPayloads(stateDir string, fromUpgrade bool) ([]upgradeSta
 	return readLiveUpgradeState(stateDir)
 }
 
-func validateRestorableTLSState(trusted bool, payloads []upgradeStatePayload) error {
-	if !trusted {
+func validateRestorableTLSState(trust ownedCATrustSnapshot, payloads []upgradeStatePayload) error {
+	if err := validateOwnedCATrustSnapshot(trust); err != nil {
+		return err
+	}
+	// Legacy physical CurrentUser trust is left in place until the commit action,
+	// so rollback never needs certificate material to recreate that scope.
+	if len(trust.MachineRoot) == 0 {
 		return nil
 	}
 	var certData, keyData []byte
@@ -265,6 +296,48 @@ func validateRestorableTLSState(trusted bool, payloads []upgradeStatePayload) er
 	publicKey, ok := cert.PublicKey.(*ecdsa.PublicKey)
 	if !ok || !publicKey.Equal(&key.PublicKey) {
 		return fmt.Errorf("trusted WCF CA rollback certificate and private key do not match")
+	}
+	identity := caIdentityForCertificate(cert)
+	for _, serialized := range trust.MachineRoot {
+		trustedIdentity := serialized.caIdentity()
+		if trustedIdentity != identity {
+			return fmt.Errorf("trusted WCF CA rollback identity is not recoverable from the transaction certificate")
+		}
+	}
+	return nil
+}
+
+func (snapshot ownedCATrustSnapshot) any() bool {
+	return len(snapshot.MachineRoot) != 0 || len(snapshot.LegacyCurrentUserRoot) != 0
+}
+
+func (identity uninstallCATrustIdentity) caIdentity() caCertificateIdentity {
+	return caCertificateIdentity(identity)
+}
+
+func serializeUninstallCATrustIdentity(identity caCertificateIdentity) uninstallCATrustIdentity {
+	return uninstallCATrustIdentity(identity)
+}
+
+func validateOwnedCATrustSnapshot(snapshot ownedCATrustSnapshot) error {
+	for store, identities := range map[string][]uninstallCATrustIdentity{
+		"LocalMachine Root":       snapshot.MachineRoot,
+		"legacy CurrentUser Root": snapshot.LegacyCurrentUserRoot,
+	} {
+		if len(identities) > 3 {
+			return fmt.Errorf("uninstall trust snapshot contains too many %s identities", store)
+		}
+		seen := make(map[caCertificateIdentity]struct{}, len(identities))
+		for _, serialized := range identities {
+			identity := serialized.caIdentity()
+			if err := validateCACertificateIdentity(identity); err != nil {
+				return fmt.Errorf("invalid %s uninstall trust identity: %w", store, err)
+			}
+			if _, exists := seen[identity]; exists {
+				return fmt.Errorf("duplicate %s uninstall trust identity", store)
+			}
+			seen[identity] = struct{}{}
+		}
 	}
 	return nil
 }
@@ -379,7 +452,8 @@ func loadClientUninstallBackup(backupDir string) (uninstallTransactionRecord, []
 	if record.SchemaVersion != uninstallStateSchema {
 		return uninstallTransactionRecord{}, nil, fmt.Errorf("unsupported uninstall transaction schema %d", record.SchemaVersion)
 	}
-	if record.Phase != uninstallPhasePrepared && record.Phase != uninstallPhaseCleaned && record.Phase != uninstallPhaseCommitted {
+	if record.Phase != uninstallPhasePrepared && record.Phase != uninstallPhaseCleaned &&
+		record.Phase != uninstallPhaseCommitStarted && record.Phase != uninstallPhaseCommitted {
 		return uninstallTransactionRecord{}, nil, fmt.Errorf("invalid uninstall transaction phase %q", record.Phase)
 	}
 	cfg := &Config{ProxyAddr: record.ProxyAddr, DashboardAddr: record.DashboardAddr}
@@ -389,6 +463,9 @@ func loadClientUninstallBackup(backupDir string) (uninstallTransactionRecord, []
 	payloads, err := loadClientUpgradeBackup(filepath.Join(backupDir, uninstallStateDirectory))
 	if err != nil {
 		return uninstallTransactionRecord{}, nil, fmt.Errorf("validate uninstall state snapshot: %w", err)
+	}
+	if err := validateRestorableTLSState(record.Trust, payloads); err != nil {
+		return uninstallTransactionRecord{}, nil, fmt.Errorf("validate uninstall trust snapshot: %w", err)
 	}
 	return record, payloads, nil
 }
@@ -402,8 +479,8 @@ func rollbackClientUninstallState(stateDir string) error {
 	if err != nil {
 		return err
 	}
-	if record.Phase == uninstallPhaseCommitted {
-		return fmt.Errorf("committed uninstall transaction cannot be rolled back")
+	if record.Phase == uninstallPhaseCommitStarted || record.Phase == uninstallPhaseCommitted {
+		return fmt.Errorf("irreversibly committed uninstall transaction cannot be rolled back")
 	}
 	intact, err := liveUpgradeStateIntact(stateDir, payloads)
 	if err != nil {
@@ -414,10 +491,8 @@ func rollbackClientUninstallState(stateDir string) error {
 			return fmt.Errorf("restore uninstall state: %w", err)
 		}
 	}
-	if record.TLSWasTrusted {
-		if err := installCATrust(localCACertPath()); err != nil {
-			return fmt.Errorf("restore CA trust after MSI rollback: %w", err)
-		}
+	if err := validateOwnedCATrustRollback(stateDir, record.Trust); err != nil {
+		return fmt.Errorf("validate CA trust after MSI rollback: %w", err)
 	}
 	if err := restoreOwnedRoutingSnapshot(record.ProxyAddr, record.DashboardAddr, localCACertPath(), record.Routing); err != nil {
 		return fmt.Errorf("restore routing after MSI rollback: %w", err)
@@ -429,18 +504,62 @@ func rollbackClientUninstallState(stateDir string) error {
 }
 
 func commitClientUninstallState(stateDir string) error {
-	return commitClientUninstallStateWithRemove(stateDir, os.RemoveAll)
+	backupDir := clientUninstallBackupDir(stateDir)
+	record, _, err := loadClientUninstallBackup(backupDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return &committedUninstallCleanupError{err: fmt.Errorf("load uninstall finalization state: %w", err)}
+	}
+	if record.Phase == uninstallPhasePrepared {
+		return &committedUninstallCleanupError{err: fmt.Errorf("retain prepared uninstall transaction without completed security cleanup")}
+	}
+	if record.Phase == uninstallPhaseCleaned {
+		if err := updateClientUninstallPhase(backupDir, uninstallPhaseCommitStarted); err != nil {
+			return &committedUninstallCleanupError{err: fmt.Errorf("mark uninstall commit started: %w", err)}
+		}
+		record.Phase = uninstallPhaseCommitStarted
+	}
+	if err := commitOwnedCATrustForUninstall(stateDir, record.Trust); err != nil {
+		return &committedUninstallCleanupError{err: fmt.Errorf("retain uninstall residue after per-user CA trust cleanup: %w", err)}
+	}
+	if record.Phase == uninstallPhaseCommitStarted {
+		if err := updateClientUninstallPhase(backupDir, uninstallPhaseCommitted); err != nil {
+			return &committedUninstallCleanupError{err: fmt.Errorf("mark per-user uninstall cleanup committed: %w", err)}
+		}
+	}
+	return nil
 }
 
-func commitClientUninstallStateWithRemove(stateDir string, remove func(string) error) error {
+func finalizeClientUninstallState(stateDir string) error {
+	return finalizeClientUninstallStateWithRemove(stateDir, os.RemoveAll)
+}
+
+func finalizeClientUninstallStateWithRemove(stateDir string, remove func(string) error) error {
 	backupDir := clientUninstallBackupDir(stateDir)
-	if _, _, err := loadClientUninstallBackup(backupDir); errors.Is(err, os.ErrNotExist) {
-		return removeClientUpgradeArtifacts(stateDir)
-	} else if err != nil {
-		return err
+	record, _, err := loadClientUninstallBackup(backupDir)
+	if errors.Is(err, os.ErrNotExist) {
+		if err := removeClientUpgradeArtifacts(stateDir); err != nil {
+			return &committedUninstallCleanupError{err: err}
+		}
+		return nil
 	}
-	if err := updateClientUninstallPhase(backupDir, uninstallPhaseCommitted); err != nil {
-		return fmt.Errorf("mark uninstall transaction committed: %w", err)
+	if err != nil {
+		return &committedUninstallCleanupError{err: fmt.Errorf("load uninstall residue: %w", err)}
+	}
+	if record.Phase != uninstallPhaseCommitted {
+		return &committedUninstallCleanupError{err: fmt.Errorf("retain uninstall transaction in phase %q", record.Phase)}
+	}
+	if err := commitOwnedCATrustForUninstall(stateDir, record.Trust); err != nil {
+		return &committedUninstallCleanupError{err: fmt.Errorf("retain uninstall residue after per-user CA trust cleanup: %w", err)}
+	}
+	machineFinalized, err := clientMachineTrustFinalizationComplete(stateDir, record.Trust)
+	if err != nil {
+		return &committedUninstallCleanupError{err: fmt.Errorf("retain uninstall recovery state while machine CA cleanup is inconclusive: %w", err)}
+	}
+	if !machineFinalized {
+		return &committedUninstallCleanupError{err: fmt.Errorf("retain uninstall recovery state until machine CA cleanup is finalized")}
 	}
 	var cleanupErrs []error
 	if err := remove(backupDir); err != nil {
@@ -450,9 +569,6 @@ func commitClientUninstallStateWithRemove(stateDir string, remove func(string) e
 		cleanupErrs = append(cleanupErrs, err)
 	}
 	if err := errors.Join(cleanupErrs...); err != nil {
-		// The durable committed phase is authoritative. Returning this typed
-		// warning lets the CLI report residue without asking MSI to roll the
-		// product back after user state was intentionally removed.
 		return &committedUninstallCleanupError{err: err}
 	}
 	return nil
@@ -470,7 +586,10 @@ func updateClientUninstallPhase(backupDir, phase string) error {
 	if phase == uninstallPhaseCleaned && record.Phase != uninstallPhasePrepared {
 		return fmt.Errorf("cannot mark uninstall transaction cleaned from phase %q", record.Phase)
 	}
-	if phase == uninstallPhaseCommitted && record.Phase != uninstallPhaseCleaned {
+	if phase == uninstallPhaseCommitStarted && record.Phase != uninstallPhaseCleaned {
+		return fmt.Errorf("cannot start uninstall commit from phase %q", record.Phase)
+	}
+	if phase == uninstallPhaseCommitted && record.Phase != uninstallPhaseCommitStarted {
 		return fmt.Errorf("cannot commit uninstall transaction from phase %q", record.Phase)
 	}
 	record.Phase = phase
@@ -493,11 +612,14 @@ func recoverClientUninstallStateIfPresent(stateDir string) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	if record.Phase == uninstallPhaseCommitted {
-		if err := os.RemoveAll(backupDir); err != nil {
-			return true, fmt.Errorf("discard committed uninstall transaction: %w", err)
+	if record.Phase == uninstallPhaseCommitStarted {
+		if err := commitClientUninstallState(stateDir); err != nil {
+			return true, err
 		}
-		return true, nil
+		record.Phase = uninstallPhaseCommitted
+	}
+	if record.Phase == uninstallPhaseCommitted {
+		return true, finalizeClientUninstallState(stateDir)
 	}
 	return true, rollbackClientUninstallState(stateDir)
 }

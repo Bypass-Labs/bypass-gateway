@@ -82,6 +82,8 @@ func isCATrusted(certPath string) bool {
 	return trusted
 }
 
+func isCATrustCleanupRequired() bool { return false }
+
 func lookupCAFingerprintTrust(fingerprint string) (bool, error) {
 	for _, keychain := range []string{"/Library/Keychains/System.keychain", userLoginKeychain()} {
 		out, err := exec.Command("security", "find-certificate", "-a", "-Z", keychain).Output()

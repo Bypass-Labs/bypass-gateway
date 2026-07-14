@@ -633,16 +633,50 @@ function policySyncRequiredMessage(s) {
   return detail ? message + ' Last error: ' + detail : message + ' Keep this client open and retry after policy status is ready.';
 }
 
+function windowsDeviceTrustRequired(s) {
+  return !!s && s.platform === 'windows' && !!s.tls_inspect && !s.tls_trusted;
+}
+
+function routingEnableConsent(s) {
+  if (windowsDeviceTrustRequired(s)) {
+    return 'Windows will request administrator approval. WebCook will install its locally generated CA in Trusted Root Certification Authorities for this device so it can inspect supported AI HTTPS traffic. This trust applies to every Windows user on this device. Continue?';
+  }
+  if (s && s.tls_inspect && !s.tls_trusted) {
+    return 'Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.';
+  }
+  return 'Enable automatic routing of supported AI traffic through the local WebCook proxy?';
+}
+
+function routingDisableConsent(s) {
+  if (s && s.platform === 'windows' && (s.tls_trusted || s.tls_trust_cleanup_required)) {
+    return 'Disable automatic routing and remove the WebCook CA from this device? Windows will request administrator approval. Routing will be turned off before trust is removed.';
+  }
+  return 'Disable automatic AI routing and remove WebCook CA trust?';
+}
+
+function routingOperationLabel(operation) {
+  if (operation === 'awaiting_administrator') return 'Waiting for administrator approval...';
+  if (operation === 'removing_trust') return 'Removing CA trust...';
+  if (operation === 'disabling_routing') return 'Disabling routing...';
+  if (operation === 'configuring_routing') return 'Configuring routing...';
+  return 'Preparing routing...';
+}
+
 function renderDashboard(s) {
   var routingActive = !!s.system_proxy_set || !!s.routing_partial;
+  var routingError = s.routing_state === 'error';
+  var routingMayBeActive = routingActive || routingError;
+  var trustCleanupRequired = !!s.tls_trust_cleanup_required || s.tls_trust_state === 'cleanup_required';
   var meta = 'v' + s.version + ' \u00b7 ' + s.proxy_addr;
-  if (s.enforcement_ready && s.policy_sync_error) meta += ' \u00b7 Organization protection active (policy refresh delayed)';
+  if (trustCleanupRequired) meta += ' \u00b7 Device CA trust cleanup required';
+  else if (s.routing_busy) meta += ' \u00b7 ' + routingOperationLabel(s.routing_operation);
+  else if (s.enforcement_ready && s.policy_sync_error) meta += ' \u00b7 Organization protection active (policy refresh delayed)';
   else if (s.enforcement_ready) meta += ' \u00b7 Organization policy active';
   else if (s.enforcement_on && !s.policy_sync_ready) meta += ' \u00b7 Policy sync required before inspected AI traffic can proceed';
   else if (s.policy_sync_ready && !s.tls_inspect) meta += ' \u00b7 Policy ready; TLS inspection unavailable';
   else if (s.policy_sync_ready && !s.tls_trusted) meta += ' \u00b7 Policy ready; CA trust required';
   else if (s.policy_sync_ready && s.routing_partial) meta += ' \u00b7 Partial routing cleanup required';
-  else if (s.policy_sync_ready && !routingActive) meta += ' \u00b7 Policy ready; routing setup required';
+  else if (s.policy_sync_ready && !routingMayBeActive) meta += ' \u00b7 Policy ready; routing setup required';
   document.getElementById('headerMeta').textContent = meta;
 
   // Auth area: show email+signout for authenticated, "Sign in" for guest
@@ -712,10 +746,10 @@ function renderDashboard(s) {
   document.getElementById('sAIReqs').textContent = totalAI;
   var noTraffic = totalAI === 0 && s.uptime_seconds > 120;
   document.getElementById('noTrafficBanner').classList.toggle('hidden', !noTraffic);
-  document.getElementById('noTrafficTitle').textContent = routingActive ?
+  document.getElementById('noTrafficTitle').textContent = routingMayBeActive ?
     'No traffic is reaching this client' : 'No AI traffic detected';
-  document.getElementById('noTrafficDescription').textContent = routingActive ?
-    'System routing is configured, but no AI requests have reached the local proxy. Restart affected applications and verify that they use system proxy settings.' :
+  document.getElementById('noTrafficDescription').textContent = routingMayBeActive ?
+    (routingError ? 'WCF cannot verify the system routing state. Use Disable below to clear WCF-owned routing before retrying.' : 'System routing is configured, but no AI requests have reached the local proxy. Restart affected applications and verify that they use system proxy settings.') :
     'Applications are not routed through the local proxy yet. Enable system routing or use the Setup Guide.';
 
   // Update proxy env button state
@@ -723,7 +757,13 @@ function renderDashboard(s) {
   var routingStatus = document.getElementById('proxyEnvStatus');
   var policySyncPending = organizationPolicySyncPending(s);
   var tlsStartupBlocked = s.mode === 'org' && !s.tls_inspect;
-  if (routingActive) {
+  if (s.routing_busy) {
+    routingEnable.textContent = routingOperationLabel(s.routing_operation);
+    routingEnable.disabled = true;
+    routingStatus.textContent = s.routing_operation === 'awaiting_administrator'
+      ? 'Complete or cancel the Windows security prompt.'
+      : routingOperationLabel(s.routing_operation);
+  } else if (routingActive) {
     routingEnable.textContent = s.routing_partial ? 'Routing partially active' : 'System proxy active';
     routingEnable.disabled = true;
     if (tlsStartupBlocked) {
@@ -733,12 +773,22 @@ function renderDashboard(s) {
     } else if (policySyncPending) {
       routingStatus.textContent = policySyncRequiredMessage(s) + ' Routing is still active; use Disable below to restore direct access.';
     } else if (s.tls_inspect && s.tls_trusted) {
-      routingStatus.textContent = '\u2714 System proxy and CA trust are active. Restart AI tools if they were already running.';
+      routingStatus.textContent = s.platform === 'windows'
+        ? '\u2714 System routing and device CA trust are active. Restart AI tools if they were already running.'
+        : '\u2714 System proxy and CA trust are active. Restart AI tools if they were already running.';
     } else if (s.tls_inspect) {
       routingStatus.textContent = 'System proxy is active, but CA trust is still required for HTTPS inspection.';
     } else {
       routingStatus.textContent = 'System proxy is active. HTTPS traffic remains opaque because TLS inspection is unavailable.';
     }
+  } else if (routingError) {
+    routingEnable.textContent = 'Routing verification failed';
+    routingEnable.disabled = true;
+    routingStatus.textContent = (s.routing_detail || 'WCF could not verify the operating system routing state.') + ' Use Disable below to clear WCF-owned routing safely.';
+  } else if (trustCleanupRequired) {
+    routingEnable.textContent = 'Cleanup required';
+    routingEnable.disabled = true;
+    routingStatus.textContent = s.tls_trust_detail || 'Routing is off, but the WebCook CA remains trusted for this device. Finish administrator cleanup before retrying.';
   } else if (!s.system_proxy_auto_supported) {
     routingEnable.textContent = 'Use Setup Guide';
     routingEnable.disabled = true;
@@ -754,7 +804,7 @@ function renderDashboard(s) {
   } else {
     routingEnable.textContent = 'Enable system proxy';
     routingEnable.disabled = false;
-    routingStatus.textContent = '';
+    routingStatus.textContent = s.tls_trust_detail || '';
   }
 
   // TLS inspection status
@@ -763,10 +813,20 @@ function renderDashboard(s) {
   var tlsBadge = document.getElementById('tlsBadge');
   var tlsAction = document.getElementById('tlsActionBtn');
   tlsAction.disabled = false;
-  if (routingActive) {
+  if (s.routing_busy) {
+    tlsBadge.textContent = s.routing_operation === 'awaiting_administrator' ? 'Approval required' : 'Working';
+    tlsBadge.style.background = 'var(--warning)';
+    tlsBadge.style.color = 'var(--warning-fg)';
+    tlsAction.textContent = routingOperationLabel(s.routing_operation);
+    tlsAction.dataset.action = '';
+    tlsAction.disabled = true;
+    document.getElementById('tlsDesc').textContent = s.routing_operation === 'awaiting_administrator'
+      ? 'Complete or cancel the Windows administrator prompt.'
+      : routingOperationLabel(s.routing_operation);
+  } else if (routingMayBeActive) {
     tlsAction.textContent = 'Disable';
     tlsAction.dataset.action = 'disable';
-    if (s.tls_inspect && s.tls_trusted && !policySyncPending) {
+    if (!routingError && s.tls_inspect && s.tls_trusted && !policySyncPending) {
       tlsBadge.textContent = 'Active';
       tlsBadge.style.background = 'var(--success)';
       tlsBadge.style.color = '#fff';
@@ -775,7 +835,9 @@ function renderDashboard(s) {
       tlsBadge.textContent = 'Attention';
       tlsBadge.style.background = 'var(--warning)';
       tlsBadge.style.color = 'var(--warning-fg)';
-      document.getElementById('tlsDesc').textContent = tlsStartupBlocked
+      document.getElementById('tlsDesc').textContent = routingError
+        ? (s.routing_detail || 'WCF could not verify the operating system routing state.') + ' Disable routing to restore a known-safe state.'
+        : tlsStartupBlocked
         ? 'TLS inspection failed and organization AI requests are blocked. Disable routing to restore direct access.'
         : (policySyncPending
           ? policySyncRequiredMessage(s) + ' Routing is still active; disable it to restore direct access.'
@@ -783,6 +845,13 @@ function renderDashboard(s) {
             ? (s.routing_detail || 'Only part of WCF routing is active.') + ' Disable it before retrying setup.'
             : 'Routing is active, but CA trust is unavailable. Disable routing to restore direct access.'));
     }
+  } else if (trustCleanupRequired) {
+    tlsBadge.textContent = 'Cleanup required';
+    tlsBadge.style.background = 'var(--danger-bg)';
+    tlsBadge.style.color = 'var(--danger)';
+    tlsAction.textContent = 'Finish cleanup';
+    tlsAction.dataset.action = 'cleanup';
+    document.getElementById('tlsDesc').textContent = s.tls_trust_detail || 'Routing is off, but the WebCook CA remains trusted for this device. Administrator approval is required to remove it before setup can be retried.';
   } else if (!s.system_proxy_auto_supported) {
     tlsBadge.textContent = 'Manual setup';
     tlsBadge.style.background = 'var(--warning)';
@@ -820,7 +889,9 @@ function renderDashboard(s) {
     tlsBadge.style.color = 'var(--warning-fg)';
     tlsAction.textContent = 'Enable routing';
     tlsAction.dataset.action = 'enable';
-    document.getElementById('tlsDesc').textContent = 'Enabling routing will request CA trust for deep inspection.';
+    document.getElementById('tlsDesc').textContent = s.tls_trust_detail || (s.platform === 'windows'
+      ? 'Windows administrator approval is required to install device-wide CA trust before automatic routing can start.'
+      : 'Enabling routing will request CA trust for deep inspection.');
   } else {
     tlsBadge.textContent = 'Off';
     tlsBadge.style.background = 'var(--bg)';
@@ -1404,82 +1475,81 @@ async function doLogout() {
 async function doEnableProxy() {
   var btn = document.getElementById('enableProxyBtn');
   var status = document.getElementById('proxyEnvStatus');
+  if (currentState.tls_trust_cleanup_required) {
+    status.textContent = currentState.tls_trust_detail || 'Finish CA trust cleanup before enabling routing again.';
+    btn.textContent = 'Cleanup required';
+    btn.disabled = true;
+    return;
+  }
   if (organizationPolicySyncPending(currentState)) {
     status.textContent = policySyncRequiredMessage(currentState);
     btn.textContent = 'Waiting for policy';
     btn.disabled = true;
     return;
   }
-  var trustRequired = !!currentState.tls_inspect && !currentState.tls_trusted;
-  var consent = trustRequired
-    ? 'Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.'
-    : 'Enable automatic routing of supported AI traffic through the local WebCook proxy?';
-  if (!window.confirm(consent)) return;
+  if (!window.confirm(routingEnableConsent(currentState))) return;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
-  btn.textContent = 'Setting up...';
+  btn.textContent = windowsDeviceTrustRequired(currentState) ? 'Waiting for approval...' : 'Setting up...';
+  if (windowsDeviceTrustRequired(currentState)) status.textContent = 'Complete or cancel the Windows administrator prompt.';
   try {
     var data = await postJSON('/api/proxy-env', { enable: true });
-    if (data.ok) {
-      status.textContent = currentState.tls_inspect
-        ? '\u2714 System proxy + CA trust configured. Restart browsers and AI tools (Claude Code, Python, etc.) for changes to take effect.'
-        : '\u2714 System proxy configured. TLS content inspection is unavailable, so HTTPS traffic remains opaque.';
-      btn.textContent = 'System proxy active';
-      setTimeout(fetchStatus, 1000);
-	  } else {
-	    var syncBlocked = data.code === 'policy_sync_required';
-	    var tlsBlocked = data.code === 'tls_inspection_unavailable';
-	    status.textContent = syncBlocked ? policySyncRequiredMessage(data) : (data.error || 'Failed');
-	    btn.textContent = syncBlocked ? 'Waiting for policy' : (tlsBlocked ? 'TLS repair required' : 'Enable system proxy');
-	    btn.disabled = syncBlocked || tlsBlocked;
-      btn.removeAttribute('aria-busy');
-    }
-	} catch(e) {
-	  var syncBlocked = e.code === 'policy_sync_required';
-	  var tlsBlocked = e.code === 'tls_inspection_unavailable';
-	  status.textContent = syncBlocked ? policySyncRequiredMessage(e.data || {}) : (e.message || 'Unable to configure routing');
-	  btn.textContent = syncBlocked ? 'Waiting for policy' : (tlsBlocked ? 'TLS repair required' : 'Enable system proxy');
-	  btn.disabled = syncBlocked || tlsBlocked;
-    btn.removeAttribute('aria-busy');
+    status.textContent = currentState.tls_inspect
+      ? (currentState.platform === 'windows'
+        ? '\u2714 System routing and device CA trust are active. Restart browsers and AI tools (Claude Code, Python, etc.) for changes to take effect.'
+        : '\u2714 System proxy and CA trust are active. Restart browsers and AI tools for changes to take effect.')
+      : '\u2714 System proxy configured. TLS content inspection is unavailable, so HTTPS traffic remains opaque.';
+    btn.textContent = 'System proxy active';
+    btn.disabled = true;
+    setTimeout(fetchStatus, 500);
+  } catch(e) {
+    var syncBlocked = e.code === 'policy_sync_required';
+    var tlsBlocked = e.code === 'tls_inspection_unavailable';
+    var cleanupRequired = !!(e.data && e.data.tls_trust_cleanup_required);
+    status.textContent = syncBlocked ? policySyncRequiredMessage(e.data || {}) : (e.message || 'Unable to configure routing');
+    btn.textContent = cleanupRequired ? 'Cleanup required' : (syncBlocked ? 'Waiting for policy' : (tlsBlocked ? 'TLS repair required' : 'Enable system proxy'));
+    btn.disabled = cleanupRequired || syncBlocked || tlsBlocked;
+    setTimeout(fetchStatus, 500);
   }
   btn.removeAttribute('aria-busy');
 }
 
 async function doToggleInspection() {
   var btn = document.getElementById('tlsActionBtn');
-  var disabling = btn.dataset.action === 'disable';
-  if (!disabling && organizationPolicySyncPending(currentState)) {
+  var action = btn.dataset.action;
+  var disabling = action === 'disable';
+  var cleaning = action === 'cleanup';
+  if (!disabling && !cleaning && organizationPolicySyncPending(currentState)) {
     document.getElementById('tlsDesc').textContent = policySyncRequiredMessage(currentState);
     btn.textContent = 'Waiting for policy';
     btn.dataset.action = '';
     btn.disabled = true;
     return;
   }
-  if (!disabling && !window.confirm('Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.')) return;
+  if (disabling && !window.confirm(routingDisableConsent(currentState))) return;
+  if (!disabling && !cleaning && !window.confirm(routingEnableConsent(currentState))) return;
+  if (cleaning && !window.confirm(currentState.platform === 'windows'
+    ? 'Remove the remaining WebCook CA trust from this device? Windows may request administrator approval.'
+    : 'Remove the remaining WebCook CA trust from this device?')) return;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
-  btn.textContent = disabling ? 'Disabling...' : 'Enabling...';
+  btn.textContent = cleaning ? 'Finishing cleanup...' : (disabling ? 'Disabling...' : (windowsDeviceTrustRequired(currentState) ? 'Waiting for approval...' : 'Enabling...'));
+  if (!disabling && !cleaning && windowsDeviceTrustRequired(currentState)) {
+    document.getElementById('tlsDesc').textContent = 'Complete or cancel the Windows administrator prompt.';
+  }
   try {
-    var proxyResult = await postJSON('/api/proxy-env', { enable: !disabling });
-    var syncBlocked = proxyResult.code === 'policy_sync_required';
-    if (syncBlocked) {
-      document.getElementById('tlsDesc').textContent = policySyncRequiredMessage(proxyResult);
-      btn.textContent = 'Waiting for policy';
-      btn.dataset.action = '';
-      btn.disabled = true;
-    } else if (!proxyResult.ok) {
-      throw new Error(proxyResult.error || 'Routing update failed');
-    } else if (disabling) {
-      var trustResult = await postJSON('/api/tls-inspect', { action: 'remove' });
-      if (!trustResult.ok) throw new Error(trustResult.error || 'CA trust removal failed');
-    }
-    if (!syncBlocked) await fetchStatus();
-	} catch(e) {
-	  var syncBlocked = e.code === 'policy_sync_required';
-	  var tlsBlocked = e.code === 'tls_inspection_unavailable';
-	  document.getElementById('tlsDesc').textContent = syncBlocked ? policySyncRequiredMessage(e.data || {}) : (e.message || 'Unable to update inspection settings.');
-	  btn.disabled = syncBlocked || tlsBlocked;
-	  btn.textContent = syncBlocked ? 'Waiting for policy' : (tlsBlocked ? 'TLS repair required' : (disabling ? 'Disable' : 'Enable routing'));
+    if (cleaning) await postJSON('/api/tls-inspect', { action: 'remove' });
+    else await postJSON('/api/proxy-env', { enable: !disabling });
+    await fetchStatus();
+  } catch(e) {
+    var syncBlocked = e.code === 'policy_sync_required';
+    var tlsBlocked = e.code === 'tls_inspection_unavailable';
+    var cleanupRequired = !!(e.data && e.data.tls_trust_cleanup_required);
+    document.getElementById('tlsDesc').textContent = syncBlocked ? policySyncRequiredMessage(e.data || {}) : (e.message || 'Unable to update inspection settings.');
+    btn.disabled = syncBlocked || tlsBlocked;
+    btn.textContent = cleanupRequired ? 'Finish cleanup' : (syncBlocked ? 'Waiting for policy' : (tlsBlocked ? 'TLS repair required' : (disabling ? 'Disable' : (cleaning ? 'Finish cleanup' : 'Enable routing'))));
+    btn.dataset.action = cleanupRequired ? 'cleanup' : action;
+    setTimeout(fetchStatus, 500);
   }
   btn.removeAttribute('aria-busy');
 }

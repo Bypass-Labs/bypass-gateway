@@ -406,6 +406,7 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 				ExeCommand  string `xml:"ExeCommand,attr"`
 				Execute     string `xml:"Execute,attr"`
 				Impersonate string `xml:"Impersonate,attr"`
+				TSAware     string `xml:"TerminalServerAware,attr"`
 				Return      string `xml:"Return,attr"`
 				DllEntry    string `xml:"DllEntry,attr"`
 			} `xml:"CustomAction"`
@@ -458,6 +459,7 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		ExeCommand  string
 		Execute     string
 		Impersonate string
+		TSAware     string
 		Return      string
 		DllEntry    string
 	})
@@ -468,6 +470,7 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 			ExeCommand  string
 			Execute     string
 			Impersonate string
+			TSAware     string
 			Return      string
 			DllEntry    string
 		}{
@@ -476,13 +479,15 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 			ExeCommand:  action.ExeCommand,
 			Execute:     action.Execute,
 			Impersonate: action.Impersonate,
+			TSAware:     action.TSAware,
 			Return:      action.Return,
 			DllEntry:    action.DllEntry,
 		}
 	}
 	cleanupDefinition := actionDefinitions["CleanupClientSecurity"]
 	if cleanupDefinition.BinaryKey != "WCFClientEmbedded" || cleanupDefinition.ExeCommand != "--uninstall-cleanup --transactional-uninstall" ||
-		cleanupDefinition.Execute != "deferred" || cleanupDefinition.Impersonate != "yes" || cleanupDefinition.Return != "check" {
+		cleanupDefinition.Execute != "deferred" || cleanupDefinition.Impersonate != "yes" ||
+		cleanupDefinition.TSAware != "yes" || cleanupDefinition.Return != "check" {
 		t.Fatalf("unexpected CleanupClientSecurity definition: %+v", cleanupDefinition)
 	}
 	launchDefinition := actionDefinitions["LaunchApp"]
@@ -507,17 +512,38 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		execute string
 		result  string
 	}{
-		"PrepareClientUninstall":  {command: "--prepare-uninstall", execute: "immediate", result: "check"},
+		"PrepareClientUninstall":  {command: "--prepare-uninstall", execute: "deferred", result: "check"},
 		"RollbackClientUninstall": {command: "--rollback-uninstall", execute: "rollback", result: "ignore"},
-		"CommitClientUninstall":   {command: "--commit-uninstall", execute: "commit", result: "check"},
+		"CommitClientUninstall":   {command: "--commit-uninstall", execute: "commit", result: "ignore"},
+		"FinalizeClientUninstall": {command: "--finalize-uninstall", execute: "commit", result: "ignore"},
 	} {
 		definition, ok := actionDefinitions[actionID]
 		if !ok {
 			t.Fatalf("MSI is missing %s definition", actionID)
 		}
 		if definition.BinaryKey != "WCFClientEmbedded" || definition.ExeCommand != expected.command ||
-			definition.Execute != expected.execute || definition.Impersonate != "yes" || definition.Return != expected.result {
+			definition.Execute != expected.execute || definition.Impersonate != "yes" ||
+			definition.TSAware != "yes" || definition.Return != expected.result {
 			t.Fatalf("unexpected %s definition: %+v", actionID, definition)
+		}
+	}
+	for actionID, expected := range map[string]struct {
+		command string
+		execute string
+		result  string
+	}{
+		"RollbackMachineTrust":           {command: "--msi-machine-trust-rollback", execute: "rollback", result: "ignore"},
+		"RecoverInterruptedMachineTrust": {command: "--msi-machine-trust-recover", execute: "deferred", result: "check"},
+		"BeginMachineTrustCleanup":       {command: "--msi-machine-trust-begin", execute: "deferred", result: "check"},
+		"CommitMachineTrustCleanup":      {command: "--msi-machine-trust-commit", execute: "commit", result: "ignore"},
+	} {
+		definition, ok := actionDefinitions[actionID]
+		if !ok {
+			t.Fatalf("MSI is missing %s definition", actionID)
+		}
+		if definition.BinaryKey != "WCFClientEmbedded" || definition.ExeCommand != expected.command ||
+			definition.Execute != expected.execute || definition.Impersonate != "no" || definition.Return != expected.result {
+			t.Fatalf("unexpected privileged %s definition: %+v", actionID, definition)
 		}
 	}
 	for actionID, command := range map[string]string{
@@ -555,8 +581,8 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	if !ok {
 		t.Fatal("MSI execute sequence is missing CleanupClientSecurity")
 	}
-	if cleanup.After != "RollbackClientUninstall" {
-		t.Fatalf("CleanupClientSecurity After=%q, want RollbackClientUninstall", cleanup.After)
+	if cleanup.Before != "CommitClientUninstall" {
+		t.Fatalf("CleanupClientSecurity Before=%q, want CommitClientUninstall", cleanup.Before)
 	}
 	if cleanup.Condition != `(REMOVE~="ALL") AND (NOT UPGRADINGPRODUCTCODE)` {
 		t.Fatalf("CleanupClientSecurity condition=%q; major upgrades must preserve enrollment and routing state", cleanup.Condition)
@@ -566,11 +592,16 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		before string
 		after  string
 	}{
-		"ValidateCleanupUserContext": {before: "WixCloseApplications"},
-		"PrepareClientUninstall":     {before: "RemoveRegistryValues"},
-		"RollbackClientUninstall":    {after: "PrepareClientUninstall"},
-		"CleanupClientSecurity":      {after: "RollbackClientUninstall"},
-		"CommitClientUninstall":      {after: "CleanupClientSecurity"},
+		"ValidateCleanupUserContext":     {before: "WixCloseApplications"},
+		"RollbackClientUninstall":        {before: "RollbackMachineTrust"},
+		"RollbackMachineTrust":           {before: "RecoverInterruptedMachineTrust"},
+		"RecoverInterruptedMachineTrust": {before: "PrepareClientUninstall"},
+		"PrepareClientUninstall":         {before: "BeginMachineTrustCleanup"},
+		"BeginMachineTrustCleanup":       {before: "CleanupClientSecurity"},
+		"CleanupClientSecurity":          {before: "CommitClientUninstall"},
+		"CommitClientUninstall":          {before: "CommitMachineTrustCleanup"},
+		"CommitMachineTrustCleanup":      {before: "FinalizeClientUninstall"},
+		"FinalizeClientUninstall":        {before: "RemoveRegistryValues"},
 	} {
 		sequence, ok := sequenceActions[actionID]
 		if !ok {
@@ -617,9 +648,13 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"Native Windows MSI enrollment smoke",
 		"Native Windows certificate-store checks",
 		"TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent",
-		"TestNativeWindowsCurrentUserRootStoreRoundTrip",
-		"WCF_TEST_CURRENT_USER_ROOT: '1'",
-		"go test -count=1 -timeout 60s ./cmd/wcf-client",
+		"TestNativeWindowsMachineTrustHelperRoundTrip",
+		"WCF_TEST_LOCAL_MACHINE_ROOT: '1'",
+		"go test -count=1 -timeout 120s ./cmd/wcf-client",
+		"Windows 32-bit trust-helper compile check",
+		`$env:GOARCH = '386'`,
+		`$env:CGO_ENABLED = '0'`,
+		`go test -c -o "$env:RUNNER_TEMP\wcf-client-windows-386.test.exe" ./cmd/wcf-client`,
 		"TestCAStartupLockSerializesAndReleases",
 		"TestClientInstanceLockIsExclusiveAndReleased",
 		"WCF_SKIP_LAUNCH=1",
@@ -637,6 +672,13 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"DISABLEROLLBACK=1",
 		"CurrentMSIInstalled",
 		"WCF-uninstall-backup",
+		"CommitClientUninstall',",
+		"CommitMachineTrustCleanup',",
+		"FinalizeClientUninstall'",
+		`Executing op: CustomActionSchedule\(Action=`,
+		"MSI uninstall log did not record InstallFinalize execution",
+		"MSI commit actions did not execute in durable user/machine/finalizer order",
+		"Active-routing uninstall left protected machine CA ownership residue behind",
 		"[Environment+SpecialFolder]::CommonPrograms",
 		"WebCook Firewall Dashboard.lnk",
 		"WCF Dashboard.lnk",
@@ -649,12 +691,20 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"Assert-LegacyStartMenuInstalled 'v1.0.9 fixture install'",
 		"Assert-CurrentStartMenuInstalled 'v1.0.9 major upgrade'",
 		"Assert-CurrentStartMenuRemoved 'Upgraded-client true uninstall'",
-		"$activeProfileRoot = $newResult.Root",
+		`CurrentVersion\ProfileList\$currentUserSID`,
+		"$policyProfileRoot = $nativeAppDataRoot",
+		"$activeProfileRoot = $policyProfileRoot",
 		"$routingAttempted = $true",
 		"Write-NativeRoutingDiagnostics 'initial protection enable'",
+		"Write-NativeRoutingDiagnostics 'machine trust placement'",
+		"Write-NativeRoutingDiagnostics 'machine trust removal'",
 		"status_error=",
 		"ca_thumbprint=",
-		"current_user_root_present=",
+		"local_machine_root_present=",
+		"legacy_current_user_root_present=",
+		"cleanup_marker_present=",
+		`HKCU:\Software\Microsoft\SystemCertificates\Root\Certificates\$policyCAThumbprint`,
+		"ca-trust-cleanup-required.json",
 		"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings",
 		"hkcu_internet_settings pac=",
 		"hkcu_environment $name=$valueState",
@@ -680,10 +730,11 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		t.Fatal("release workflow is missing the native routing enable request")
 	}
 	beforeEnable := workflowText[:initialEnable]
-	activeProfile := strings.LastIndex(beforeEnable, "$activeProfileRoot = $newResult.Root")
+	canonicalProfile := strings.LastIndex(beforeEnable, "$policyProfileRoot = $nativeAppDataRoot")
+	activeProfile := strings.LastIndex(beforeEnable, "$activeProfileRoot = $policyProfileRoot")
 	routingAttempted := strings.LastIndex(beforeEnable, "$routingAttempted = $true")
-	if activeProfile < 0 || routingAttempted < activeProfile {
-		t.Fatal("native smoke must bind the active profile and mark routing attempted before enabling protection")
+	if canonicalProfile < 0 || activeProfile < canonicalProfile || routingAttempted < activeProfile {
+		t.Fatal("native smoke must bind the canonical owner profile and mark routing attempted before enabling protection")
 	}
 	afterEnable := workflowText[initialEnable:]
 	diagnostics := strings.Index(afterEnable, "Write-NativeRoutingDiagnostics 'initial protection enable'")

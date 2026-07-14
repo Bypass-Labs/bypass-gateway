@@ -167,6 +167,7 @@ func TestWindowsTrustStoreUsesNativeExactCertificateAPIs(t *testing.T) {
 	for _, forbidden := range []string{
 		"certutil",
 		"exec.Command",
+		"CERT_SYSTEM_STORE_UNPROTECTED_FLAG",
 		`"-verifystore", "Root", "WebCook Firewall CA"`,
 		`"-delstore", "Root", "WebCook Firewall CA"`,
 	} {
@@ -177,20 +178,22 @@ func TestWindowsTrustStoreUsesNativeExactCertificateAPIs(t *testing.T) {
 	for _, required := range []string{
 		"ensurePersistedCATrustIdentity(localCATrustIdentityPath(), identity)",
 		"loadPersistedCATrustIdentity(localCATrustIdentityPath())",
-		"uniqueCACleanupIdentities(certIdentity, persistedIdentity)",
-		"deleteCAIdentity",
+		"uniqueCAIdentities(certIdentity, persistedIdentity, markerIdentity)",
+		"invokeWindowsCATrustHelper(windowsCATrustActionInstall)",
+		"deleteCAIdentityFromMachineRoot",
 		"windows.CertCreateCertificateContext",
 		"windows.CertAddCertificateContextToStore",
 		"windows.CERT_STORE_ADD_USE_EXISTING",
 		"windows.CertOpenStore",
 		"windows.CERT_STORE_PROV_SYSTEM_W",
-		"windows.CERT_SYSTEM_STORE_CURRENT_USER",
-		"windows.CERT_SYSTEM_STORE_UNPROTECTED_FLAG",
+		"windows.CERT_SYSTEM_STORE_LOCAL_MACHINE",
 		"windows.CERT_STORE_OPEN_EXISTING_FLAG",
-		"store, err := openCurrentUserRootTrustStore()",
-		"alreadyTrusted, err := isCAIdentityTrusted(identity)",
+		"store, err := openLocalMachineRootStore()",
+		"alreadyInstalled, err := isCAIdentityInMachineRoot(identity)",
+		"verifyWindowsSystemCATrust(configDir())",
+		"caTrustCleanupMarkerFileName",
 		"mutationAttempted = true",
-		"roll back incomplete CA trust installation",
+		"roll back incomplete machine CA trust installation",
 		"bytes.Equal(storedDER, certificate.Raw)",
 		"certificateContextIdentity(storedContext)",
 		"findCertificateByIdentity(store, identity)",
@@ -199,6 +202,45 @@ func TestWindowsTrustStoreUsesNativeExactCertificateAPIs(t *testing.T) {
 		if !strings.Contains(text, required) {
 			t.Errorf("Windows exact-certificate trust flow is missing %s", required)
 		}
+	}
+}
+
+func TestWindowsTrustHelperRequiresElevationAndRunsBeforeProfileSetup(t *testing.T) {
+	helperSource, err := os.ReadFile("ca_trust_helper_windows.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	helperText := string(helperSource)
+	for _, required := range []string{
+		"currentWindowsProcessIsElevated()",
+		"validateElevatedWindowsCATrustRequest(request)",
+		"validateWindowsCATrustRequestAuthorization(request)",
+		"windowsCATrustRequestSchemaVersion",
+		"OwnerSID",
+		"StateDir",
+		`SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\`,
+		`windows.UTF16PtrFromString("runas")`,
+		`"--windows-ca-trust-helper="`,
+		"windowsCATrustMutationTimeout",
+		"seeMaskFlagNoUI",
+		"shellExecuteExW.Call",
+		"windows.TerminateProcess",
+		"confirm elevated helper stopped",
+	} {
+		if !strings.Contains(helperText, required) {
+			t.Errorf("Windows elevated trust helper is missing %s", required)
+		}
+	}
+
+	mainSource, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainText := string(mainSource)
+	dispatch := strings.Index(mainText, `if *windowsCATrustHelper != "" || *windowsCATrustLauncher != ""`)
+	profileSetup := strings.Index(mainText, "logWriter := setupLogFile()")
+	if dispatch < 0 || profileSetup < 0 || dispatch > profileSetup {
+		t.Fatal("Windows internal trust modes must dispatch before logging or profile setup")
 	}
 }
 
