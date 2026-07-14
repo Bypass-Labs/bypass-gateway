@@ -294,44 +294,67 @@ func insertAuditSeedBatch(ctx context.Context, store auditSeedBatchInserter, rec
 	return nil
 }
 
-func verifyAndRefreshDemoAuditChain(ctx context.Context, pool *pgxpool.Pool, tenant string) error {
-	rows, err := pool.Query(ctx, `
+type demoAuditRecordRows interface {
+	Next() bool
+	Scan(...any) error
+	Err() error
+	Close()
+}
+
+type demoAuditRecordQuery func(context.Context, string, ...any) (demoAuditRecordRows, error)
+
+func loadDemoAuditRecords(ctx context.Context, tenant string, query demoAuditRecordQuery) ([]audit.Record, error) {
+	rows, err := query(ctx, `
 		SELECT id, ts, tenant, identity_hmac, auth_method, source_ip_hmac,
 		       session_id, role, policy_version, catalog_version, model,
 		       tools_requested, tools_stripped, tool_calls_emitted,
-		       detection_verdict, detection_rules_matched,
+		       detection_verdict, detection_rules_matched, rule_outcomes,
 		       verdict, verdict_source, verdict_reason_code,
 		       latency_ms, prev_hash, this_hash
 		FROM audit_records
 		WHERE tenant = $1
 		ORDER BY ts ASC, id ASC`, tenant)
 	if err != nil {
-		return fmt.Errorf("query records: %w", err)
+		return nil, fmt.Errorf("query records: %w", err)
 	}
 	defer rows.Close()
 
 	records := make([]audit.Record, 0, seedRecordCount())
 	for rows.Next() {
 		var r audit.Record
-		var toolCallsJSON []byte
+		var toolCallsJSON, ruleOutcomesJSON []byte
 		if err := rows.Scan(
 			&r.ID, &r.Ts, &r.Tenant, &r.IdentityHMAC, &r.AuthMethod, &r.SourceIPHMAC,
 			&r.SessionID, &r.Role, &r.PolicyVersion, &r.CatalogVersion, &r.Model,
 			&r.ToolsRequested, &r.ToolsStripped, &toolCallsJSON,
-			&r.DetectionVerdict, &r.DetectionRulesMatched,
+			&r.DetectionVerdict, &r.DetectionRulesMatched, &ruleOutcomesJSON,
 			&r.Verdict, &r.VerdictSource, &r.VerdictReasonCode,
 			&r.LatencyMs, &r.PrevHash, &r.ThisHash,
 		); err != nil {
-			return fmt.Errorf("scan record: %w", err)
+			return nil, fmt.Errorf("scan record: %w", err)
 		}
 		if err := json.Unmarshal(toolCallsJSON, &r.ToolCallsEmitted); err != nil {
-			return fmt.Errorf("decode tool calls for %s: %w", r.ID, err)
+			return nil, fmt.Errorf("decode tool calls for %s: %w", r.ID, err)
+		}
+		if err := json.Unmarshal(ruleOutcomesJSON, &r.RuleOutcomes); err != nil {
+			return nil, fmt.Errorf("decode rule outcomes for %s: %w", r.ID, err)
 		}
 
 		records = append(records, r)
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("read records: %w", err)
+		return nil, fmt.Errorf("read records: %w", err)
+	}
+	return records, nil
+}
+
+func verifyAndRefreshDemoAuditChain(ctx context.Context, pool *pgxpool.Pool, tenant string) error {
+	records, err := loadDemoAuditRecords(ctx, tenant,
+		func(ctx context.Context, query string, args ...any) (demoAuditRecordRows, error) {
+			return pool.Query(ctx, query, args...)
+		})
+	if err != nil {
+		return err
 	}
 	if len(records) == 0 {
 		return nil
