@@ -707,8 +707,16 @@ function renderDashboard(s) {
     document.getElementById('roleQuotaRole').textContent = 'Role: ' + (s.role_quota.role || 'effective policy');
     document.getElementById('roleQuotaRPM').textContent = s.role_quota.requests_per_minute > 0 ?
       s.role_quota.requests_per_minute.toLocaleString() + ' request' + (s.role_quota.requests_per_minute === 1 ? '' : 's') + '/min' : 'No request-rate limit';
-    document.getElementById('roleQuotaTokens').textContent = s.role_quota.tokens_per_day > 0 ?
-      s.role_quota.tokens_used.toLocaleString() + ' used · ' + s.role_quota.tokens_remaining.toLocaleString() + ' of ' + s.role_quota.tokens_per_day.toLocaleString() + ' tokens available today' : 'No daily token limit';
+    var quotaTokenText = 'No daily token limit';
+    if (s.role_quota.tokens_per_day > 0) {
+      var quotaTokenParts = [s.role_quota.tokens_used.toLocaleString() + ' used'];
+      if (s.role_quota.tokens_reserved > 0) {
+        quotaTokenParts.push(s.role_quota.tokens_reserved.toLocaleString() + ' reserved by active requests');
+      }
+      quotaTokenParts.push(s.role_quota.tokens_remaining.toLocaleString() + ' of ' + s.role_quota.tokens_per_day.toLocaleString() + ' tokens available today');
+      quotaTokenText = quotaTokenParts.join(' · ');
+    }
+    document.getElementById('roleQuotaTokens').textContent = quotaTokenText;
     document.getElementById('roleQuotaError').textContent = s.role_quota.accounting_ready ? '' : (s.role_quota.error || 'Quota accounting unavailable');
   } else {
     quotaBand.classList.add('hidden');

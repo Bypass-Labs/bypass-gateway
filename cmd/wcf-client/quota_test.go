@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"io"
 	"math"
@@ -179,6 +180,81 @@ func TestRoleQuotaAdmissionReservesDeclaredMaximumAndReconcilesUsage(t *testing.
 	state, exists, err := loadRoleQuotaState(path)
 	if err != nil || !exists || state.TokensUsed != 7 || state.PendingTokens != 0 {
 		t.Fatalf("reconciled state = %+v exists=%v err=%v", state, exists, err)
+	}
+}
+
+func TestRoleQuotaUnboundedAdmissionUsesFiniteReservation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), roleQuotaStateFile)
+	now := time.Date(2026, 7, 14, 12, 0, 0, 0, time.UTC)
+	policy := quotaTestPolicy()
+	policy.RPM = 0
+	policy.TokensPerDay = 800_000
+	body := []byte(`{"prompt":"hi"}`)
+	m := newRoleQuotaManager(path)
+
+	lease, block := m.AdmitRequest(quotaTestSnapshot(), policy, now, body)
+	if block != nil || lease == nil {
+		t.Fatalf("unbounded admission = lease=%+v block=%+v", lease, block)
+	}
+	wantReservation := saturatingQuotaTokenAdd(
+		conservativePayloadTokenCount(int64(len(body))),
+		undeclaredOutputTokenReservation,
+	)
+	if lease.reservedTokens != wantReservation || lease.reservedTokens >= int64(policy.TokensPerDay) {
+		t.Fatalf("unbounded reservation = %d, want finite %d below %d", lease.reservedTokens, wantReservation, policy.TokensPerDay)
+	}
+	status := m.Status(quotaTestSnapshot(), policy, now)
+	if status.TokensUsed != 0 || status.TokensReserved != wantReservation || status.TokensRemaining != int64(policy.TokensPerDay)-wantReservation {
+		t.Fatalf("provisional quota status = %+v", status)
+	}
+
+	candidate := quotaChargeForResponse(0, 0, 0, roleQuotaObservation{
+		RequestBody:       string(body),
+		ResponseBody:      []byte("compressed response prefix"),
+		ResponseWireBytes: 32,
+		ResponseComplete:  false,
+		RetainReservation: true,
+		ReservedTokens:    lease.reservedTokens,
+	})
+	charge := lease.Complete(candidate, true)
+	if int64(charge.Tokens) != wantReservation || !charge.Estimated {
+		t.Fatalf("unsupported-encoding charge = %+v, want finite %d estimated", charge, wantReservation)
+	}
+	status = m.Status(quotaTestSnapshot(), policy, now)
+	if status.TokensUsed != wantReservation || status.TokensRemaining <= 0 {
+		t.Fatalf("unsupported encoding exhausted large budget: %+v", status)
+	}
+}
+
+func TestRoleQuotaMigratesUnreliableV1TokenUsage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), roleQuotaStateFile)
+	now := time.Date(2026, 7, 14, 12, 0, 0, 0, time.UTC)
+	legacy := persistedRoleQuotaState{
+		SchemaVersion: legacyRoleQuotaStateSchema,
+		Scope:         quotaScope(quotaTestSnapshot()),
+		UTCDay:        now.Format(time.DateOnly),
+		TokensUsed:    800_000,
+		PendingTokens: 25_000,
+	}
+	raw, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	m := newRoleQuotaManager(path)
+	policy := quotaTestPolicy()
+	policy.RPM = 0
+	policy.TokensPerDay = 800_000
+	status := m.Status(quotaTestSnapshot(), policy, now)
+	if !status.AccountingReady || status.TokensUsed != 0 || status.TokensReserved != 0 || status.TokensRemaining != 800_000 {
+		t.Fatalf("migrated quota status = %+v", status)
+	}
+	persisted, exists, err := loadRoleQuotaState(path)
+	if err != nil || !exists || persisted.SchemaVersion != roleQuotaStateSchema || persisted.TokensUsed != 0 || persisted.PendingTokens != 0 {
+		t.Fatalf("migrated quota state = %+v exists=%v err=%v", persisted, exists, err)
 	}
 }
 
@@ -577,6 +653,63 @@ func TestHandleHTTPFullCoverageDoesNotChargeUnknownWebDestination(t *testing.T) 
 	}
 	if second := request(); second.Code != http.StatusOK {
 		t.Fatalf("second request status=%d body=%s", second.Code, second.Body.String())
+	}
+	if got := upstreamCalls.Load(); got != 2 {
+		t.Fatalf("upstream calls = %d, want 2", got)
+	}
+}
+
+func TestHandleHTTPShortWebChatDoesNotExhaustLargeDailyBudget(t *testing.T) {
+	var upstreamCalls atomic.Int64
+	encodings := make(chan string, 2)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamCalls.Add(1)
+		encodings <- r.Header.Get("Accept-Encoding")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"completion":"hi"}`)
+	}))
+	defer upstream.Close()
+
+	const dailyLimit = 800_000
+	cfg := &Config{AppID: "app-1", DeviceID: "device-1", TenantID: "tenant-1", ProxyAddr: "127.0.0.1:0", path: filepath.Join(t.TempDir(), "client-config.json")}
+	proxy := NewProxy(cfg, nil)
+	proxy.SetEnforcer(&PolicyEnforcer{
+		roles:        []ClientRole{{Name: "it", Mode: "monitor", TokensDay: dailyLimit}},
+		assignedRole: "it", synced: true, policyVersion: "pv_1", bundleVersion: "pb_1",
+	})
+
+	request := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, upstream.URL+"/api/organizations/o/chat_conversations/c/completion", strings.NewReader(`{"prompt":"hi"}`))
+		req.Host = "claude.ai"
+		req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+		recorder := httptest.NewRecorder()
+		proxy.handleHTTP(recorder, req)
+		return recorder
+	}
+	if first := request(); first.Code != http.StatusOK {
+		t.Fatalf("first short chat status=%d body=%s", first.Code, first.Body.String())
+	}
+	if encoding := <-encodings; encoding != "identity" {
+		t.Fatalf("quota-tracked upstream encoding = %q, want identity", encoding)
+	}
+	entries := proxy.RecentRequests(1)
+	wantCharge := int(saturatingQuotaTokenAdd(
+		conservativePayloadTokenCount(int64(len(`{"prompt":"hi"}`))),
+		conservativePayloadTokenCount(int64(len(`{"completion":"hi"}`))),
+	))
+	if len(entries) != 1 || entries[0].QuotaTokensCharged != wantCharge || !entries[0].QuotaTokensEstimated {
+		t.Fatalf("short chat quota evidence = %+v", entries)
+	}
+	status := proxy.quota.Status(cfg.Snapshot(), roleQuotaPolicy{Role: "it", TokensPerDay: dailyLimit}, time.Now())
+	if status.TokensUsed != int64(wantCharge) || status.TokensReserved != 0 || status.TokensRemaining != dailyLimit-int64(wantCharge) {
+		t.Fatalf("short chat exhausted daily budget: %+v", status)
+	}
+
+	if second := request(); second.Code != http.StatusOK {
+		t.Fatalf("second short chat status=%d body=%s", second.Code, second.Body.String())
+	}
+	if encoding := <-encodings; encoding != "identity" {
+		t.Fatalf("second quota-tracked upstream encoding = %q, want identity", encoding)
 	}
 	if got := upstreamCalls.Load(); got != 2 {
 		t.Fatalf("upstream calls = %d, want 2", got)

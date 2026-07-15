@@ -1296,6 +1296,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		}
 		applyApplicationEvidence(&pendingEntry, appEvidence)
 		logHandle := p.reqLog.Begin(pendingEntry)
+		requestMeasurableQuotaResponse(req, quotaLease)
 		resp, err := directTransport.RoundTrip(req)
 		if err != nil {
 			quotaCharge := quotaLease.CompleteUncertain()
@@ -1861,6 +1862,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	applyApplicationEvidence(&pendingEntry, appEvidence)
 	logHandle := p.reqLog.Begin(pendingEntry)
+	requestMeasurableQuotaResponse(r, quotaLease)
 	resp, err := directTransport.RoundTrip(r)
 	if err != nil {
 		quotaCharge := quotaLease.CompleteUncertain()
