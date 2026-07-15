@@ -3,23 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Access blocked | WebCook Gateway</title>
+  <title>Access blocked | webcook</title>
   <style>
-    :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    :root {
+      --bg:#f5f7f6; --surface:#ffffff; --ink:#0e1420; --ink-2:#5a6472;
+      --accent:#00b56a; --accent-dark:#007a49; --danger:#d91440;
+      --border:rgba(14,20,32,0.10);
+      --font:'Instrument Sans',ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      --display:'Bricolage Grotesque','Instrument Sans',ui-sans-serif,system-ui,sans-serif;
+      color-scheme: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:#0e1420; --surface:#161f2c; --ink:#e8edf4; --ink-2:#9aa7b8;
+        --accent:#12e993; --accent-dark:#12e993; --border:rgba(255,255,255,0.09);
+      }
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f6f8; color: #17212b; }
-    main { width: min(560px, calc(100% - 40px)); border-top: 4px solid #c73b31; background: #fff; padding: 40px; box-shadow: 0 12px 36px rgba(23, 33, 43, .12); }
-    .brand { margin: 0 0 36px; color: #354657; font-size: 15px; font-weight: 700; }
-    h1 { margin: 0 0 14px; font-size: clamp(28px, 6vw, 40px); line-height: 1.1; letter-spacing: 0; }
-    p { margin: 0; color: #526170; font-size: 17px; line-height: 1.55; }
-    .reason { margin-top: 24px; border-left: 3px solid #c73b31; padding: 2px 0 2px 16px; color: #2d3a46; font-weight: 600; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--ink); font-family: var(--font); padding: 20px; }
+    main { width: min(560px, 100%); border-radius: 16px; border: 1px solid var(--border); border-top: 4px solid var(--danger); background: var(--surface); padding: 40px; box-shadow: 0 12px 40px rgba(14,20,32,.10); }
+    .brand { display: flex; align-items: center; gap: 9px; margin: 0 0 32px; }
+    .brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; }
+    .wordmark { font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+    .wordmark .o1 { color: var(--accent-dark); }
+    .wordmark .o2 { color: var(--danger); }
+    @media (prefers-color-scheme: dark) { .wordmark .o1 { color: var(--accent); } }
+    h1 { margin: 0 0 14px; font-family: var(--display); font-size: clamp(26px, 5.5vw, 38px); line-height: 1.1; letter-spacing: -0.02em; }
+    p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.55; }
+    .reason { margin-top: 24px; border-left: 3px solid var(--danger); padding: 4px 0 4px 16px; color: var(--ink); font-weight: 600; }
   </style>
 </head>
 <body>
   <main>
-    <p class="brand">WebCook Gateway</p>
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 12.5l5 5 11-11" stroke="#04120b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="wordmark">webc<span class="o1">o</span><span class="o2">o</span>k</span>
+    </div>
     <h1>Application access blocked</h1>
-    <p>This destination is not permitted by your organization's active application policy.</p>
+    <p>This destination isn't permitted by your organization's active application policy.</p>
     <p class="reason">Policy decision: block. Return to an approved application or contact your administrator.</p>
   </main>
 </body>

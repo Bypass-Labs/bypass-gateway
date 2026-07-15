@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "WCF Sensor",
-  "version": "0.1.0",
-  "description": "WebCook Gateway browser sensor — shadow AI discovery, in-page DLP, and coaching.",
+  "name": "webcook Sensor",
+  "version": "0.2.0",
+  "description": "webcook browser sensor — AI application discovery, in-page DLP, and policy enforcement.",
   "permissions": [
     "storage",
     "alarms",
@@ -96,7 +96,7 @@
   ],
   "action": {
     "default_popup": "dist/popup/popup.html",
-    "default_title": "WCF Sensor"
+    "default_title": "webcook Sensor"
   },
   "icons": {
     "48": "icons/icon-48.png",
