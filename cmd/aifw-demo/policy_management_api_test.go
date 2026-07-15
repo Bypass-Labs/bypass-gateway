@@ -1062,3 +1062,48 @@ func TestPolicyAIProposalClarifiesUnknownScopeAndBuildsExceptions(t *testing.T) 
 		t.Fatalf("distinct action clauses proposal=%+v err=%v", distinctActions, err)
 	}
 }
+
+func TestPolicyMutationRequestDXErrors(t *testing.T) {
+	server := newPolicyManagementTestServer()
+
+	// Unknown request fields must return an actionable validation error that
+	// names the offending field, not the opaque "invalid JSON" integrators
+	// previously received.
+	t.Run("unknown field names the field", func(t *testing.T) {
+		body := map[string]any{"mode": "monitor_only", "bogus_field": true}
+		res := performPolicyRequest(t, server, http.MethodPut, "/api/admin/policy/application-mode?tenant_id=acme", body, "req-unknown-0001")
+		if res.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
+		}
+		payload := decodePolicyResponse[map[string]any](t, res)
+		if payload["code"] != "policy_validation_failed" {
+			t.Fatalf("code=%v body=%s", payload["code"], res.Body.String())
+		}
+		msg, _ := payload["error"].(string)
+		if !strings.Contains(msg, "bogus_field") {
+			t.Fatalf("error should name the unknown field, got %q", msg)
+		}
+		if strings.Contains(msg, "invalid JSON") {
+			t.Fatalf("error should not be the opaque 'invalid JSON', got %q", msg)
+		}
+	})
+
+	// A missing Idempotency-Key must surface immediately with its own code and
+	// message, before revision/preview validation, rather than being bundled
+	// into the generic precondition error after other checks.
+	t.Run("missing idempotency key surfaces early", func(t *testing.T) {
+		body := map[string]any{"mode": "monitor_only"}
+		res := performPolicyRequest(t, server, http.MethodPut, "/api/admin/policy/application-mode?tenant_id=acme", body, "")
+		if res.Code != http.StatusPreconditionRequired {
+			t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
+		}
+		payload := decodePolicyResponse[map[string]any](t, res)
+		if payload["code"] != "policy_idempotency_key_required" {
+			t.Fatalf("code=%v body=%s", payload["code"], res.Body.String())
+		}
+		msg, _ := payload["error"].(string)
+		if !strings.Contains(msg, "Idempotency-Key") {
+			t.Fatalf("error should mention Idempotency-Key, got %q", msg)
+		}
+	})
+}

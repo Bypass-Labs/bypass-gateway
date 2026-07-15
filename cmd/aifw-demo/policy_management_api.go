@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -196,13 +197,32 @@ func policyRequestHash(r *http.Request, value any) [sha256.Size]byte {
 }
 
 func (s *demoServer) policyReplayForRequest(r *http.Request, tenantID string, value any) (tenantPolicySnapshot, policyVersionEvent, bool, error) {
-	return s.rt.policyStore.Replay(r.Context(), tenantID, strings.TrimSpace(r.Header.Get("Idempotency-Key")), policyRequestHash(r, value))
+	// Every caller is a state-changing (non-preview) policy operation, so the
+	// Idempotency-Key requirement is enforced here — the first step after body
+	// validation — instead of only surfacing later during the commit.
+	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if key == "" {
+		return tenantPolicySnapshot{}, policyVersionEvent{}, false, errPolicyIdempotencyKeyRequired
+	}
+	return s.rt.policyStore.Replay(r.Context(), tenantID, key, policyRequestHash(r, value))
 }
 
 func writePolicyReplayHeaders(w http.ResponseWriter, snapshot tenantPolicySnapshot, event policyVersionEvent) {
 	w.Header().Set("Idempotency-Replayed", "true")
 	w.Header().Set("X-Correlation-ID", event.CorrelationID)
 	w.Header().Set("ETag", fmt.Sprintf(`"%d"`, snapshot.Revision))
+}
+
+// policyDecodeError turns a request-body decode failure into an actionable
+// validation error, surfacing the specific reason (unknown field, malformed
+// JSON, empty body) instead of a generic "invalid JSON" that gave integrators
+// nothing to fix.
+func policyDecodeError(err error) error {
+	if errors.Is(err, io.EOF) {
+		return fmt.Errorf("%w: request body is empty; send a JSON object", errInvalidPolicyMutation)
+	}
+	reason := strings.TrimPrefix(err.Error(), "json: ")
+	return fmt.Errorf("%w: request body could not be parsed: %s", errInvalidPolicyMutation, reason)
 }
 
 func policyMutationForRequest(r *http.Request, expected int64, action, source, target, summary string, details map[string]any, value any) (policyMutation, error) {
@@ -212,7 +232,7 @@ func policyMutationForRequest(r *http.Request, expected int64, action, source, t
 	}
 	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	if key == "" {
-		return policyMutation{}, errPolicyRevisionRequired
+		return policyMutation{}, errPolicyIdempotencyKeyRequired
 	}
 	return policyMutation{
 		ExpectedRevision: expected,
@@ -244,10 +264,14 @@ func writePolicyError(w http.ResponseWriter, r *http.Request, err error) {
 		message = "The policy changed in another session. Reload and review the latest impact before retrying."
 		response["expected_revision"] = conflict.Expected
 		response["current_revision"] = conflict.Current
+	case errors.Is(err, errPolicyIdempotencyKeyRequired):
+		unexpected = false
+		status, code = http.StatusPreconditionRequired, "policy_idempotency_key_required"
+		message = "Send an Idempotency-Key header. Use a unique value per change; reuse the same key only to safely retry the identical request."
 	case errors.Is(err, errPolicyRevisionRequired):
 		unexpected = false
 		status, code = http.StatusPreconditionRequired, "policy_precondition_required"
-		message = "Expected revision, preview, and Idempotency-Key are required."
+		message = "A current expected_revision and a matching preview_hash are required. Run a preview, then confirm with its hash."
 	case errors.Is(err, errPolicyIdempotencyConflict):
 		unexpected = false
 		status, code = http.StatusConflict, "idempotency_key_conflict"
@@ -899,7 +923,7 @@ func (s *demoServer) handleGetTenantPolicy(w http.ResponseWriter, r *http.Reques
 func (s *demoServer) handlePreviewTenantPolicy(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var request applicationPolicyMutationRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
+		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
 	snapshot, err := s.rt.policyStore.Snapshot(r.Context(), tenantID)
@@ -918,7 +942,7 @@ func (s *demoServer) handlePreviewTenantPolicy(w http.ResponseWriter, r *http.Re
 func (s *demoServer) handlePublishApplicationPolicy(w http.ResponseWriter, r *http.Request, tenantID string, modeOnly bool) {
 	var request applicationPolicyMutationRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
+		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
 	if (modeOnly && (request.Mode == "" || len(request.Changes) != 0)) || (!modeOnly && len(request.Changes) == 0) {
@@ -1079,7 +1103,7 @@ func (s *demoServer) preparePolicyRollback(ctx context.Context, tenantID string,
 func (s *demoServer) handlePolicyRollbackPreview(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var request policyRollbackRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
+		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
 	_, _, preview, err := s.preparePolicyRollback(r.Context(), tenantID, request)
@@ -1207,7 +1231,7 @@ func (s *demoServer) prepareRuleOverride(ctx context.Context, tenantID string, r
 func (s *demoServer) handleRuleOverridePreview(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var request ruleOverrideRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
+		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
 	_, preview, err := s.prepareRuleOverride(r.Context(), tenantID, request)
@@ -1329,7 +1353,7 @@ func (s *demoServer) prepareAIInstructionRetention(
 func (s *demoServer) handleAIInstructionRetentionPreview(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var request aiInstructionRetentionRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
+		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
 	_, preview, err := s.prepareAIInstructionRetention(r.Context(), tenantID, request)
@@ -1543,7 +1567,7 @@ func (s *demoServer) preparePolicyRuleBulk(ctx context.Context, tenantID string,
 func (s *demoServer) handlePolicyRuleBulkPreview(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var request policyRuleBulkRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
+		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
 	request.Operation = strings.ToLower(strings.TrimSpace(request.Operation))
@@ -1796,7 +1820,7 @@ func (s *demoServer) prepareRuleWritePreview(ctx context.Context, tenantID strin
 func (s *demoServer) handlePolicyRuleWritePreview(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var request ruleWriteRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
+		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
 	snapshot, err := s.rt.policyStore.Snapshot(r.Context(), tenantID)
@@ -2024,7 +2048,7 @@ func uniquePolicyStrings(values []string) []string {
 func (s *demoServer) handlePolicyRuleCreate(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var request ruleWriteRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
+		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
 	if !validRuleAction(request.Action) {
@@ -2180,7 +2204,7 @@ func (s *demoServer) handlePolicyRulePath(w http.ResponseWriter, r *http.Request
 func (s *demoServer) handlePolicyRuleUpdate(w http.ResponseWriter, r *http.Request, tenantID, id string) {
 	var request ruleWriteRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
+		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
 	request.RuleID = id
@@ -2345,7 +2369,7 @@ func (s *demoServer) handlePolicyRuleTransition(w http.ResponseWriter, r *http.R
 		HumanReviewed       bool   `json:"human_reviewed,omitempty"`
 	}
 	if err := decodeRequestJSON(r, &request); err != nil {
-		writePolicyError(w, r, fmt.Errorf("%w: invalid JSON", errInvalidPolicyMutation))
+		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
 	if operation != "preview" {
