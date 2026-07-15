@@ -441,7 +441,7 @@ describe('presentation control contracts', () => {
     expect(login).toContain('const AUTH_CONFIG_TIMEOUT_MS = 5000');
     expect(login).toContain('const FIREBASE_IMPORT_TIMEOUT_MS = 8000');
     expect(login).toContain("document.getElementById('btnGoogle').style.display = 'none'");
-    expect(login).toContain("firebaseConfigured ? (firebaseInitError || 'Firebase authentication is temporarily unavailable') : 'Invalid email or password'");
+    expect(login).toContain("firebaseConfigured ? (firebaseInitError || 'Sign-in is temporarily unavailable') : 'Invalid email or password'");
     expect(login).toContain("if (!raw.startsWith('/') || raw.startsWith('//')) return ''");
     expect(login).toContain("location.replace(tenantDashboardTarget(tenantID));");
 	expect(login).toContain("'/api/onboarding/status'");

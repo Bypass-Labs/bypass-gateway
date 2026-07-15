@@ -174,7 +174,7 @@
       </form>
 
       <div id="forgotLink" style="display:none;text-align:right;margin-top:8px;">
-        <button type="button" class="login-link-button" style="font-size:12px;color:var(--text-2);" onclick="handleForgotPassword()" data-i18n="login.forgot">Reset Firebase password</button>
+        <button type="button" class="login-link-button" style="font-size:12px;color:var(--text-2);" onclick="handleForgotPassword()" data-i18n="login.forgot">Reset password</button>
       </div>
       <div id="resetMsg" role="status" aria-live="polite" aria-atomic="true" style="display:none;font-size:13px;padding:10px 14px;border-radius:8px;margin-top:12px;"></div>
 
@@ -423,7 +423,7 @@ async function resolveUnverifiedFirebaseUser(user, newAccount) {
     }
 
     if (!await clearRejectedAuthSession('firebase')) {
-      showError('Verification email sent, but Firebase sign-out did not complete. Reload this page before signing in.');
+      showError('Verification email sent, but sign-out did not complete. Reload this page before signing in.');
       return false;
     }
     setLoading(false);
@@ -455,10 +455,10 @@ try {
         [appMod, authMod] = await withDeadline(Promise.all([
           import('https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js'),
           import('https://www.gstatic.com/firebasejs/11.8.1/firebase-auth.js'),
-        ]), FIREBASE_IMPORT_TIMEOUT_MS, 'Firebase authentication took too long to load. Email sign-in remains available; reload to retry.');
+        ]), FIREBASE_IMPORT_TIMEOUT_MS, 'Sign-in service took too long to load. Email sign-in remains available; reload to retry.');
       } catch (error) {
-        if (error?.message?.startsWith('Firebase authentication took too long')) throw error;
-        throw new Error('Firebase authentication could not be loaded. Email sign-in remains available; reload to retry.');
+        if (error?.message?.startsWith('Sign-in service took too long')) throw error;
+        throw new Error('Sign-in service could not be loaded. Email sign-in remains available; reload to retry.');
       }
       initializeApp = appMod.initializeApp;
       getAuth = authMod.getAuth;
@@ -527,7 +527,7 @@ try {
 } catch (e) {
   firebaseInitError = logoutRequested
     ? 'Your dashboard session was cleared, but Google sign-out could not be completed. Reload this page to retry.'
-    : (e?.message || 'Firebase authentication failed to initialize');
+    : (e?.message || 'Sign-in failed to initialize');
 }
 
 if (firebaseInitError) showError(firebaseInitError);
@@ -658,7 +658,7 @@ function syncLoginControls() {
   if (resetButton) {
     if (passwordResetInFlight) {
       resetButton.setAttribute('aria-busy', 'true');
-      resetButton.setAttribute('aria-label', 'Sending Firebase password reset email...');
+      resetButton.setAttribute('aria-label', 'Sending password reset email...');
     } else {
       resetButton.removeAttribute('aria-busy');
       resetButton.removeAttribute('aria-label');
@@ -827,7 +827,7 @@ window.handleEmailAuth = async function(e) {
 
   // Fall back to Firebase only when this deployment configured it.
   if (!firebaseReady) {
-    showError(firebaseConfigured ? (firebaseInitError || 'Firebase authentication is temporarily unavailable') : 'Invalid email or password');
+    showError(firebaseConfigured ? (firebaseInitError || 'Sign-in is temporarily unavailable') : 'Invalid email or password');
     setLoading(false);
     return;
   }
@@ -837,7 +837,7 @@ window.handleEmailAuth = async function(e) {
       const credential = await withDeadline(
         createUserWithEmailAndPassword(auth, email, password),
         FIREBASE_EMAIL_AUTH_TIMEOUT_MS,
-        'Firebase account creation timed out. Check your connection and try again.',
+        'Account creation timed out. Check your connection and try again.',
       );
       await resolveUnverifiedFirebaseUser(credential?.user, true);
       return;
@@ -845,7 +845,7 @@ window.handleEmailAuth = async function(e) {
       const credential = await withDeadline(
         signInWithEmailAndPassword(auth, email, password),
         FIREBASE_EMAIL_AUTH_TIMEOUT_MS,
-        'Firebase sign-in timed out. Check your connection and try again.',
+        'Sign-in timed out. Check your connection and try again.',
       );
       if (credential?.user?.emailVerified === false) {
         await resolveUnverifiedFirebaseUser(credential.user, false);
@@ -902,12 +902,12 @@ window.handleForgotPassword = async function() {
   msgEl.style.display = 'block';
   msgEl.style.background = 'var(--surface-2)';
   msgEl.style.color = 'var(--text-2)';
-  msgEl.textContent = 'Sending Firebase password reset email...';
+  msgEl.textContent = 'Sending password reset email...';
   try {
     await withDeadline(
       sendPasswordResetEmail(auth, email),
       PASSWORD_RESET_TIMEOUT_MS,
-      'Firebase password reset timed out. Check your connection and try again.',
+      'Password reset timed out. Check your connection and try again.',
     );
     msgEl.style.display = 'block';
     msgEl.style.background = 'var(--success-bg)';
@@ -971,9 +971,9 @@ const i18n = {
     'login.signup_link': 'Sign up',
     'login.have_account': 'Already have an account?',
     'login.signin_link': 'Sign in',
-    'login.forgot': 'Reset Firebase password',
-    'login.forgot_enter_email': 'Enter your Firebase account email above first.',
-    'login.forgot_sent': 'Firebase password reset email sent. Check your inbox.',
+    'login.forgot': 'Reset password',
+    'login.forgot_enter_email': 'Enter your account email above first.',
+    'login.forgot_sent': 'Password reset email sent. Check your inbox.',
     'login.demo_btn': 'View demo',
     'login.demo_hint': 'Explore with sample data — no account required',
     'login.back': '\u2190 Back to home',
@@ -998,9 +998,9 @@ const i18n = {
     'login.signup_link': 'Зарегистрироваться',
     'login.have_account': 'Уже есть аккаунт?',
     'login.signin_link': 'Войти',
-    'login.forgot': 'Сбросить пароль Firebase',
-    'login.forgot_enter_email': 'Сначала введите email аккаунта Firebase.',
-    'login.forgot_sent': 'Письмо для сброса пароля Firebase отправлено. Проверьте почту.',
+    'login.forgot': 'Сбросить пароль',
+    'login.forgot_enter_email': 'Сначала введите email аккаунта.',
+    'login.forgot_sent': 'Письмо для сброса пароля отправлено. Проверьте почту.',
     'login.demo_btn': 'Демо',
     'login.demo_hint': 'Попробуйте с демо-данными — без регистрации',
     'login.back': '\u2190 На главную',
