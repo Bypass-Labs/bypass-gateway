@@ -155,12 +155,13 @@ type policyMutation struct {
 }
 
 var (
-	errPolicyRevisionRequired    = errors.New("expected policy revision is required")
-	errPolicyRevisionConflict    = errors.New("policy revision conflict")
-	errPolicyIdempotencyConflict = errors.New("idempotency key was reused for a different request")
-	errPolicyVersionNotFound     = errors.New("policy version not found")
-	errInvalidPolicyMutation     = errors.New("invalid policy mutation")
-	errPolicyCommitUnknown       = errors.New("policy publication commit outcome is unknown")
+	errPolicyRevisionRequired       = errors.New("expected policy revision is required")
+	errPolicyIdempotencyKeyRequired = errors.New("Idempotency-Key header is required")
+	errPolicyRevisionConflict       = errors.New("policy revision conflict")
+	errPolicyIdempotencyConflict    = errors.New("idempotency key was reused for a different request")
+	errPolicyVersionNotFound        = errors.New("policy version not found")
+	errInvalidPolicyMutation        = errors.New("invalid policy mutation")
+	errPolicyCommitUnknown          = errors.New("policy publication commit outcome is unknown")
 )
 
 type policyRevisionConflictError struct {
