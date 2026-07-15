@@ -2601,11 +2601,18 @@ async function renderOverview() {
   const c = document.getElementById('content');
   c.innerHTML = `<div class="loading"><div class="spinner"></div>Loading…</div>`;
   const demoFallback = { total_requests:42387, allow_count:41183, block_count:312, attack_attempts:892 };
-  const [statsResult, modeResult] = await Promise.allSettled([
+  const [statsResult, modeResult, activityResult] = await Promise.allSettled([
     getDashboardStats({ from:FROM, to:TO }),
     getEnforcementMode(),
+    isRealOrg ? fetchAllProcessActivity() : Promise.resolve(null),
   ]);
   if (!isActiveRenderTarget(c)) return;
+  // Client (extension/endpoint) telemetry is recorded in the audit chain as unverified
+  // "observe" records so a tampered client can't fabricate verified blocks. The audit-based
+  // stats therefore under-count client-side enforcement. Surface those client-reported blocks
+  // on the operational Overview from fleet telemetry (which preserves the reported verdict).
+  const fleetEvents = (activityResult && activityResult.status === 'fulfilled' && activityResult.value && Array.isArray(activityResult.value.events)) ? activityResult.value.events : [];
+  const fleetBlocked = fleetEvents.filter(e => String(e.verdict || '').toLowerCase() === 'block').length;
   const statsError = statsResult.status === 'rejected' && isRealOrg ? statsResult.reason : null;
   const stats = statsResult.status === 'fulfilled' && statsResult.value
     ? statsResult.value
@@ -2620,8 +2627,11 @@ async function renderOverview() {
   const modeDescription = t(`d.ov.mode.${enforcementMode}_desc`);
 
   const total = statsAvailable ? nonNegativeNumber(stats.total_requests) : 0;
-  const blocked = statsAvailable ? nonNegativeNumber(stats.block_count) : 0;
-  const attacks = statsAvailable ? nonNegativeNumber(stats.attack_attempts) : 0;
+  // Include client-reported (fleet) blocks so the Overview reflects real client-side enforcement,
+  // not just gateway-verified audit blocks. These are disjoint sets: client events are stored as
+  // "observe" in the audit chain, so the audit block_count never counts them (no double-count).
+  const blocked = (statsAvailable ? nonNegativeNumber(stats.block_count) : 0) + fleetBlocked;
+  const attacks = (statsAvailable ? nonNegativeNumber(stats.attack_attempts) : 0) + fleetBlocked;
   const uniqueUsers = statsAvailable ? nonNegativeNumber(stats.unique_identities) : 0;
   const avgLatency = statsAvailable ? nonNegativeNumber(stats.avg_latency_ms) : 0;
   const p95Latency = statsAvailable ? nonNegativeNumber(stats.p95_latency_ms) : 0;
@@ -2780,7 +2790,7 @@ async function renderOverview() {
     const donut = c.querySelector('#donutWrap');
     if (donut) donut.innerHTML = `<div class="dt-empty" style="padding:42px 24px;">${t('d.ov.stats_unavailable')}</div>`;
   }
-  const overviewActivity = isRealOrg ? fetchAllProcessActivity() : null;
+  const overviewActivity = isRealOrg ? (activityResult && activityResult.status === 'fulfilled' ? Promise.resolve(activityResult.value) : fetchAllProcessActivity()) : null;
   renderAppListOverview(overviewActivity, c);
   renderUserListOverview(overviewActivity, c);
   if (isRealOrg) {
