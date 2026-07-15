@@ -384,7 +384,7 @@ test.describe('login failure and redirect boundaries', () => {
     ]);
 
     await page.clock.fastForward(30_001);
-    await expect(page.locator('#loginError')).toContainText('Firebase sign-in timed out');
+    await expect(page.locator('#loginError')).toContainText('Sign-in timed out');
     await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
     await expect(page.locator('#btnSubmit')).toBeEnabled();
 
@@ -399,7 +399,7 @@ test.describe('login failure and redirect boundaries', () => {
       'createUserWithEmailAndPassword',
     ]);
     await page.clock.fastForward(30_001);
-    await expect(page.locator('#loginError')).toContainText('Firebase account creation timed out');
+    await expect(page.locator('#loginError')).toContainText('Account creation timed out');
     await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
     await expect(page.locator('#btnSubmit')).toBeEnabled();
   });
@@ -892,7 +892,7 @@ test.describe('native (non-Firebase) signup', () => {
 
     await page.goto('/login');
     await expect(page.locator('#forgotLink')).toBeVisible();
-    await expect(page.locator('#forgotLink button')).toHaveText('Reset Firebase password');
+    await expect(page.locator('#forgotLink button')).toHaveText('Reset password');
     await expect(page.locator('#resetMsg')).toHaveAttribute('role', 'status');
     await expect(page.locator('#resetMsg')).toHaveAttribute('aria-live', 'polite');
     await page.locator('#loginToggleLink').focus();
@@ -940,7 +940,7 @@ test.describe('native (non-Firebase) signup', () => {
       'sendPasswordResetEmail',
     ]);
 
-    await expect(page.locator('#resetMsg')).toContainText('Firebase password reset timed out', { timeout: 15_000 });
+    await expect(page.locator('#resetMsg')).toContainText('Password reset timed out', { timeout: 15_000 });
     await expect(resetButton).toBeEnabled();
     await expect(resetButton).not.toHaveAttribute('aria-busy', /.+/);
     await expect(page.locator('#loginForm')).toHaveAttribute('aria-busy', 'false');
