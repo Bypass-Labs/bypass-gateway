@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <title>Dashboard — webcook | AI Gateway</title>
 <script>
   try {
@@ -43,9 +43,23 @@
     --pink-bg:#FBEAF0; --pink-fg:#72243E;
     --radius-md:8px; --radius-lg:12px;
     --shadow-card:0 1px 2px rgba(14,20,32,0.04),0 1px 3px rgba(14,20,32,0.03);
-    --font-sans:'Instrument Sans',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    --font-display:'Bricolage Grotesque','Instrument Sans',-apple-system,sans-serif;
+    --font-sans:'IBM Plex Sans','Instrument Sans',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    --font-display:'Space Grotesk','Bricolage Grotesque','Instrument Sans',-apple-system,sans-serif;
     --font-mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  }
+  /* Reskin (webcook Console) token bridge: reference token names aliased onto the app's
+     brand tokens so the new .wc components inherit brand colors + dark-mode for free. */
+  :root{
+    --ink:var(--text); --muted:var(--text-2); --faint:var(--text-3);
+    --line:var(--border); --line-strong:var(--border-2);
+    --accent-soft:var(--success-bg);
+    --blocked:var(--danger-fg); --blocked-bg:var(--danger-bg);
+    --monitored:var(--warning-fg); --monitored-bg:var(--warning-bg);
+    --allowed:var(--success-fg); --allowed-bg:var(--success-bg);
+    --redacted:var(--purple-fg); --redacted-bg:var(--purple-bg);
+    --info:var(--info-fg);
+    --sans:var(--font-sans); --display:var(--font-display); --mono:var(--font-mono);
+    --tap:44px;
   }
   [data-theme="dark"] {
     --bg:#0e1420; --surface:#161f2c; --surface-2:#1c2735; --surface-3:#243040;
@@ -794,6 +808,312 @@
     .mob-menu-btn{display:none;}
     .mob-overlay{display:none!important;}
   }
+
+  /* ============================================================================
+     webcook Console reskin — components (scoped under .wc to avoid collisions with
+     the legacy view CSS above). Overlays (.wc-scrim/.wc-sheet) are body-level.
+     ============================================================================ */
+  .wc{font-family:var(--sans);color:var(--ink);font-size:14px;line-height:1.45;}
+  .wc .mono{font-family:var(--mono);}
+  .wc .subtle{color:var(--muted);font-size:12.5px;}
+  .wc h2.sec{font-family:var(--display);font-size:15px;font-weight:600;margin:18px 0 8px;display:flex;align-items:baseline;gap:8px;}
+  .wc h2.sec .more{margin-left:auto;font-family:var(--sans);font-size:12.5px;font-weight:600;color:var(--accent);background:none;border:0;cursor:pointer;}
+  .wc .hscroll{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+  .wc .hscroll::-webkit-scrollbar{display:none;}
+  .wc [hidden]{display:none!important;}
+
+  /* buttons (inside pages + sheets) */
+  .wc .btn,.wc-sheet .btn{border:1px solid var(--line);border-radius:9px;padding:0 14px;font-weight:600;background:var(--surface);color:var(--ink);min-height:40px;display:inline-flex;align-items:center;gap:6px;justify-content:center;text-align:center;cursor:pointer;font-family:inherit;font-size:13.5px;}
+  .wc .btn:hover,.wc-sheet .btn:hover{background:var(--surface-2);}
+  .wc .btn.primary,.wc-sheet .btn.primary{background:var(--ink);color:var(--surface);border-color:var(--ink);}
+  .wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .wc .btn.danger,.wc-sheet .btn.danger{color:var(--blocked);border-color:var(--danger-bg);}
+  .wc .btn.sm,.wc-sheet .btn.sm{min-height:34px;font-size:12.5px;padding:0 12px;}
+
+  /* stat chips (small, horizontal-scroll) */
+  .wc .stats{padding:2px 0 0;}
+  .wc .stat{flex:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 13px;display:flex;flex-direction:column;gap:1px;min-width:86px;position:relative;}
+  .wc .stat .k{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);white-space:nowrap;}
+  .wc .stat .v{font-family:var(--mono);font-weight:600;font-size:17px;}
+
+  /* provider / filter pills */
+  .wc .pchip{flex:none;display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:18px;padding:0 13px;min-height:36px;background:var(--surface);font-weight:500;font-size:13px;white-space:nowrap;cursor:pointer;color:var(--ink);}
+  .wc .pchip.active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);}
+  .wc .pchip .dot{width:7px;height:7px;border-radius:50%;}
+  .wc .pchip .n{font-family:var(--mono);font-weight:600;}
+  .wc .pchip .lat{color:var(--faint);font-size:11px;font-family:var(--mono);}
+  .wc .pchip .frac{font-family:var(--mono);font-size:11px;color:var(--faint);}
+  .wc .pchip.active .frac{color:var(--accent);}
+
+  /* badges */
+  .wc .badge,.wc-sheet .badge{display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;white-space:nowrap;}
+  .wc .b-Blocked,.wc .b-Block,.wc-sheet .b-Blocked,.wc-sheet .b-Block{background:var(--blocked-bg);color:var(--blocked);}
+  .wc .b-Monitored,.wc .b-Monitor,.wc-sheet .b-Monitored,.wc-sheet .b-Monitor{background:var(--monitored-bg);color:var(--monitored);}
+  .wc .b-Allowed,.wc .b-Allow,.wc .b-Active,.wc .b-Satisfied,.wc-sheet .b-Allowed,.wc-sheet .b-Allow,.wc-sheet .b-Active,.wc-sheet .b-Satisfied{background:var(--allowed-bg);color:var(--allowed);}
+  .wc .b-Redacted,.wc .b-Redact,.wc-sheet .b-Redacted,.wc-sheet .b-Redact{background:var(--redacted-bg);color:var(--redacted);}
+  .wc .b-Disabled,.wc .b-neutral,.wc-sheet .b-Disabled,.wc-sheet .b-neutral{background:var(--surface-2);color:var(--muted);}
+  .wc .b-Partial,.wc .b-Review,.wc-sheet .b-Partial,.wc-sheet .b-Review{background:var(--monitored-bg);color:var(--monitored);}
+  .wc .b-None,.wc-sheet .b-None{background:var(--surface-2);color:var(--faint);}
+
+  /* generic surfaces */
+  .wc .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-bottom:10px;}
+  .wc .notice{border-left:4px solid var(--monitored);background:var(--surface);border-radius:10px;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 14px;margin:10px 0;}
+  .wc .notice.ok{border-left-color:var(--allowed);}
+  .wc .notice h4{font-size:13.5px;margin-bottom:3px;font-family:var(--sans);letter-spacing:0;}
+  .wc .notice p{font-size:12.5px;color:var(--muted);}
+  .wc .notice .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+  .wc .listcard{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;padding:12px 14px;overflow:hidden;}
+  .wc button.listcard{cursor:pointer;width:100%;text-align:left;color:inherit;font-family:inherit;}
+  .wc button.listcard:hover{background:var(--surface-2);}
+  .wc .listcard .toprow{display:flex;align-items:center;gap:8px;}
+  .wc .listcard .name{font-weight:600;font-size:14px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wc .listcard .id{font-family:var(--mono);font-size:11px;color:var(--faint);}
+  .wc .listcard .desc{font-size:12.5px;color:var(--muted);margin-top:3px;}
+
+  /* segmented switch */
+  .wc .seg,.wc-sheet .seg{display:flex;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;}
+  .wc .seg button,.wc-sheet .seg button{flex:1;min-height:38px;border-radius:8px;font-weight:600;color:var(--muted);text-align:center;justify-content:center;display:flex;align-items:center;font-size:13px;background:none;border:0;cursor:pointer;font-family:inherit;}
+  .wc .seg button.on,.wc-sheet .seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.10);}
+  .wc .seg.mini,.wc-sheet .seg.mini{padding:2px;gap:2px;border-radius:8px;}
+  .wc .seg.mini button,.wc-sheet .seg.mini button{min-height:30px;font-size:11.5px;padding:0 9px;flex:none;border-radius:6px;}
+  .wc .seg.mini button.on.i-Allow,.wc-sheet .seg.mini button.on.i-Allow{color:var(--allowed);}
+  .wc .seg.mini button.on.i-Block,.wc-sheet .seg.mini button.on.i-Block{color:var(--blocked);}
+  .wc .seg.mini button.on.i-Monitor,.wc-sheet .seg.mini button.on.i-Monitor{color:var(--monitored);}
+
+  .wc .progress,.wc-sheet .progress{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0;}
+  .wc .progress i,.wc-sheet .progress i{display:block;height:100%;background:var(--accent);border-radius:3px;}
+  .wc .kvline,.wc-sheet .kvline{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;}
+
+  /* widget (card with header) */
+  .wc .widget{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px;}
+  .wc .widget-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);}
+  .wc .widget-head b{font-family:var(--display);font-size:14px;}
+  .wc .widget-head .wcount{background:var(--blocked);color:#fff;border-radius:9px;font-size:10.5px;font-weight:700;padding:1px 7px;font-family:var(--mono);}
+  .wc .widget-head .wcount.zero{background:var(--line-strong);}
+  .wc .widget-head .more{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--accent);min-height:32px;display:inline-flex;align-items:center;background:none;border:0;cursor:pointer;font-family:inherit;}
+  .wc .widget-head .sub{font-size:11.5px;color:var(--faint);font-weight:400;}
+  .wc .widget-empty{padding:18px 14px;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:9px;}
+
+  /* alert rows */
+  .wc .alert-row{display:flex;align-items:center;gap:11px;padding:12px 8px 12px 14px;border-bottom:1px solid var(--line);width:100%;border-left:3px solid transparent;background:none;text-align:left;font-family:inherit;color:inherit;}
+  .wc .alert-row.al-critical{border-left-color:var(--blocked);}
+  .wc .alert-row.al-warning{border-left-color:var(--monitored);}
+  .wc .alert-row.al-info{border-left-color:var(--info);}
+  .wc .alert-row:last-child{border-bottom:none;}
+  .wc .alert-row .t{flex:1;min-width:0;background:none;border:0;cursor:pointer;text-align:left;color:inherit;font-family:inherit;padding:0;}
+  .wc .alert-row .t b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wc .alert-row .t p{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px;}
+  .wc .alert-row .go{color:var(--faint);font-size:15px;}
+  .wc .alert-row .dis{min-width:38px;min-height:38px;display:grid;place-items:center;border-radius:8px;color:var(--faint);font-size:14px;flex:none;background:none;border:0;cursor:pointer;}
+  .wc .alert-row .dis:hover{background:var(--surface-2);color:var(--ink);}
+  .wc .alert-full{align-items:flex-start;padding:13px 14px;}
+  .wc .alert-full .t b{white-space:normal;}
+  .wc .alert-full .t p{white-space:normal;}
+  .wc .alert-full .t .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+
+  /* analytics header stats */
+  .wc .an-stats{display:flex;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;}
+  .wc .an-stats::-webkit-scrollbar{display:none;}
+  .wc .an-stat{flex:1;padding:12px 14px;border-right:1px solid var(--line);min-width:112px;}
+  .wc .an-stat:last-child{border-right:none;}
+  .wc .an-stat .k{font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);white-space:nowrap;}
+  .wc .an-stat .v{font-family:var(--mono);font-weight:600;font-size:20px;margin-top:1px;}
+  .wc .an-stat .v.bad{color:var(--blocked);}
+  .wc .an-stat .delta{font-size:11px;font-family:var(--mono);font-weight:600;margin-top:1px;display:block;}
+  .wc button.an-stat{cursor:pointer;background:none;border-right:1px solid var(--line);text-align:left;font-family:inherit;color:inherit;}
+  .wc button.an-stat .k::after{content:" ›";color:var(--faint);}
+  .wc button.an-stat:hover{background:var(--surface-2);}
+  .wc .delta.up{color:var(--blocked);} .wc .delta.down{color:var(--allowed);} .wc .delta.flat{color:var(--faint);}
+  .wc .chartpad{padding:14px;}
+  .wc .chartpad svg{width:100%;height:auto;display:block;}
+  .wc .legend{display:flex;gap:14px;font-size:11.5px;color:var(--muted);margin-top:10px;}
+  .wc .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px;}
+
+  /* top-N bar rows */
+  .wc .t-head{display:flex;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface-2);font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
+  .wc .t-head .h1{width:34%;min-width:110px;} .wc .t-head .h2{flex:1;} .wc .t-head .hv{min-width:58px;text-align:right;}
+  .wc .trow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);width:100%;background:none;text-align:left;font-family:inherit;color:inherit;cursor:pointer;}
+  .wc .trow:last-child{border-bottom:none;}
+  .wc .trow:hover{background:var(--surface-2);}
+  .wc .trow .tl{width:34%;min-width:110px;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wc .trow .tl .sub{display:block;font-size:11px;color:var(--faint);font-family:var(--mono);font-weight:400;overflow:hidden;text-overflow:ellipsis;}
+  .wc .trow .tbar{flex:1;height:6px;background:var(--surface-2);border-radius:3px;overflow:hidden;}
+  .wc .trow .tbar i{display:block;height:100%;background:var(--accent);border-radius:3px;}
+  .wc .trow .tbar i.warn{background:var(--blocked);}
+  .wc .trow .tv{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap;text-align:right;min-width:58px;}
+  .wc .trow .tv b{color:var(--ink);}
+
+  /* audit timeline */
+  .wc .tl{position:relative;padding-left:26px;}
+  .wc .tl::before{content:"";position:absolute;left:9px;top:8px;bottom:8px;width:2px;background:var(--line-strong);}
+  .wc .tl-item{position:relative;margin-bottom:8px;}
+  .wc .tl-item::before{content:"";position:absolute;left:-23px;top:16px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2.5px solid var(--line-strong);}
+  .wc .tl-item.cur::before{border-color:var(--accent);background:var(--accent-soft);}
+  .wc .tl-day{position:relative;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);margin:14px 0 8px;}
+
+  /* activity toolbar + cards */
+  .wc .toolbar{padding:10px 0 6px;display:flex;gap:8px;align-items:center;}
+  .wc .search{position:relative;flex:1;min-width:0;padding:0;background:none;border:0;}
+  .wc .search input{width:100%;border:1px solid var(--line);border-radius:10px;padding:0 12px 0 34px;background:var(--surface);min-height:var(--tap);color:var(--ink);font-family:inherit;}
+  .wc .search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--faint);}
+  .wc .filters-btn{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-height:var(--tap);padding:0 13px;display:flex;align-items:center;gap:7px;font-weight:600;cursor:pointer;color:var(--ink);font-family:inherit;}
+  .wc .filters-btn svg{width:16px;height:16px;}
+  .wc .filters-btn .cnt{background:var(--accent);color:#fff;border-radius:9px;font-size:11px;padding:1px 6px;font-family:var(--mono);}
+  .wc .filters-btn.has{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
+  .wc .chipsrow{padding:0;}
+  .wc .chipsrow:empty{display:none;}
+  .wc .chip{flex:none;display:flex;align-items:center;gap:4px;background:var(--accent-soft);color:var(--accent);border-radius:18px;padding:0 4px 0 12px;font-weight:600;font-size:12.5px;min-height:34px;}
+  .wc .chip button{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-size:13px;background:none;border:0;cursor:pointer;color:inherit;}
+  .wc .chip.clear{background:var(--surface-2);color:var(--muted);padding:0 12px;cursor:pointer;border:0;}
+  .wc .meta-row{display:flex;align-items:center;gap:10px;padding:7px 0 4px;}
+  .wc .count{font-family:var(--mono);color:var(--muted);font-size:12px;}
+  .wc .meta-row .spacer{flex:1;}
+  .wc .sort-select{border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted);padding:6px 8px;font-size:13px;min-height:36px;font-weight:500;font-family:inherit;}
+  .wc .density{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+  .wc .density button{padding:0 10px;min-height:36px;color:var(--faint);display:grid;place-items:center;background:none;border:0;cursor:pointer;}
+  .wc .density button.on{background:var(--surface-2);color:var(--ink);}
+  .wc .density svg{width:15px;height:15px;}
+  .wc .list{padding:6px 0 calc(20px + env(safe-area-inset-bottom));}
+  .wc .card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;padding:10px 12px 10px 15px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"user badge" "pm time" "prompt prompt" "meta meta";column-gap:12px;row-gap:2px;cursor:pointer;overflow:hidden;}
+  .wc .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--line);}
+  .wc .card.v-Blocked::before{background:var(--blocked);}
+  .wc .card.v-Redacted::before{background:var(--redacted);}
+  .wc .card.v-Monitored::before{background:var(--monitored);}
+  .wc .card.v-Allowed::before{background:var(--allowed);}
+  .wc .card:hover{background:var(--surface-2);}
+  .wc .card .user{grid-area:user;align-self:center;font-family:var(--mono);font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wc .card .badge-wrap{grid-area:badge;justify-self:end;align-self:center;}
+  .wc .card .pm{grid-area:pm;display:flex;align-items:center;gap:7px;min-width:0;color:var(--muted);font-size:12px;}
+  .wc .card .pm .dot{width:7px;height:7px;border-radius:50%;flex:none;}
+  .wc .card .pm .model{font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wc .card .time{grid-area:time;justify-self:end;align-self:center;font-family:var(--mono);font-size:11px;color:var(--faint);white-space:nowrap;}
+  .wc .card .prompt{grid-area:prompt;font-size:13px;color:var(--muted);font-style:italic;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;}
+  .wc .card .meta{grid-area:meta;display:flex;align-items:center;gap:6px;margin-top:6px;font-family:var(--mono);font-size:11px;color:var(--faint);flex-wrap:wrap;}
+  .wc .card .meta>span:not(:last-child)::after{content:"·";margin-left:6px;color:var(--line-strong);}
+  .wc .card .meta .err{color:var(--blocked);font-weight:600;}
+  .wc .card .meta .slow{color:var(--monitored);font-weight:600;}
+  .wc .compact .card .prompt{display:none;}
+  .wc .compact .card{padding:9px 12px 9px 15px;}
+  .wc .empty{padding:44px 20px;text-align:center;color:var(--muted);}
+  .wc .empty b{display:block;font-family:var(--display);font-size:15px;color:var(--ink);margin-bottom:5px;}
+  .wc .load-more{display:block;width:100%;padding:13px;text-align:center;font-weight:600;color:var(--accent);background:var(--surface);border:1px solid var(--line);border-radius:12px;min-height:var(--tap);cursor:pointer;font-family:inherit;}
+  .wc .dt-head{display:none;}
+  .wc .two-col{display:block;}
+
+  /* applications rows */
+  .wc .arow{display:grid;grid-template-columns:1fr;grid-template-areas:"name" "meta" "seg";gap:7px;align-items:center;}
+  .wc .arow .aname{grid-area:name;min-width:0;display:flex;flex-direction:column;gap:1px;background:none;border:0;cursor:pointer;text-align:left;color:inherit;font-family:inherit;padding:0;}
+  .wc .arow .aseg{grid-area:seg;width:100%;}
+  .wc .arow .aseg button{flex:1;}
+  .wc .arow .ameta{grid-area:meta;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;}
+  .wc .arow .adom{font-family:var(--mono);font-size:11px;color:var(--faint);min-width:0;overflow:hidden;text-overflow:ellipsis;}
+  .wc .arow .atraf{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap;}
+
+  /* compliance control rows */
+  .wc .crow{display:grid;grid-template-columns:1fr auto;gap:3px 10px;grid-template-areas:"name st" "meta ev" "desc desc";}
+  .wc .crow .cname{grid-area:name;font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wc .crow .cst{grid-area:st;justify-self:end;}
+  .wc .crow .cid{grid-area:meta;font-family:var(--mono);font-size:11px;color:var(--faint);}
+  .wc .crow .cev{grid-area:ev;justify-self:end;font-family:var(--mono);font-size:11.5px;color:var(--muted);}
+  .wc .crow .cdesc{grid-area:desc;font-size:12.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+
+  /* pending-changes bar (rendered inside .wc apps page, position:fixed) */
+  .wc .pendbar{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#101319;color:#fff;display:flex;align-items:center;gap:10px;border-top:2px solid var(--accent);box-shadow:0 -8px 24px rgba(16,19,25,.35);}
+  .wc .pendbar span{flex:1;font-size:13.5px;font-weight:600;}
+  .wc .pendbar .btn{border:1.5px solid rgba(255,255,255,.65);color:#fff;background:transparent;min-height:40px;font-weight:600;}
+  .wc .pendbar .btn:hover{background:rgba(255,255,255,.12);}
+  .wc .pendbar .btn.accent{background:#fff;border-color:#fff;color:#101319;}
+  .wc .pendbar .btn.accent:hover{background:#E7EAEE;}
+  body.wc-haspend .content{padding-bottom:calc(90px + env(safe-area-inset-bottom));}
+
+  /* ===== overlays (body-level): scrim + sheet ===== */
+  .wc-scrim{position:fixed;inset:0;background:rgba(18,22,28,.38);z-index:80;opacity:0;pointer-events:none;transition:opacity .18s;}
+  .wc-scrim.open{opacity:1;pointer-events:auto;}
+  .wc-sheet{position:fixed;left:0;right:0;bottom:0;z-index:90;background:var(--surface);color:var(--ink);border-radius:16px 16px 0 0;transform:translateY(103%);visibility:hidden;transition:transform .24s ease,visibility 0s linear .24s;display:flex;flex-direction:column;max-height:88vh;max-height:88dvh;box-shadow:0 -12px 40px rgba(18,22,28,.28);font-family:var(--sans);}
+  .wc-sheet.open{transform:none;visibility:visible;transition:transform .24s ease,visibility 0s linear 0s;}
+  .wc-sheet .grab{width:38px;height:4px;border-radius:2px;background:var(--line-strong);margin:9px auto 2px;flex:none;}
+  .wc-sheet .sheet-head{display:flex;align-items:center;gap:8px;padding:8px 18px 11px;border-bottom:1px solid var(--line);flex:none;}
+  .wc-sheet .sheet-head h2{font-family:var(--display);font-size:16px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0;}
+  .wc-sheet .sheet-close{min-width:var(--tap);min-height:var(--tap);display:grid;place-items:center;border-radius:9px;color:var(--muted);font-size:17px;background:none;border:0;cursor:pointer;}
+  .wc-sheet .sheet-body{flex:1;overflow-y:auto;padding:14px 18px;-webkit-overflow-scrolling:touch;}
+  .wc-sheet .sheet-foot{display:flex;gap:9px;padding:12px 18px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none;background:var(--surface);}
+  .wc-sheet .sheet-foot .btn{flex:1;min-height:48px;}
+  .wc-sheet .fsec{margin-bottom:6px;border-bottom:1px solid var(--line);}
+  .wc-sheet .fsec:last-child{border-bottom:none;}
+  .wc-sheet .fsec-head{width:100%;display:flex;align-items:center;gap:8px;padding:13px 2px;font-weight:600;font-size:14px;min-height:var(--tap);background:none;border:0;cursor:pointer;color:inherit;font-family:inherit;text-align:left;}
+  .wc-sheet .fsec-head .sel-summary{margin-left:auto;color:var(--accent);font-size:12px;font-weight:600;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wc-sheet .fsec-head .chev{color:var(--faint);transition:transform .15s;}
+  .wc-sheet .fsec.open .chev{transform:rotate(180deg);}
+  .wc-sheet .fsec-opts{display:none;padding-bottom:8px;}
+  .wc-sheet .fsec.open .fsec-opts{display:block;}
+  .wc-sheet .opt{display:flex;align-items:center;gap:11px;width:100%;padding:11px 4px;border-radius:8px;text-align:left;min-height:var(--tap);background:none;border:0;cursor:pointer;color:inherit;font-family:inherit;}
+  .wc-sheet .opt:hover{background:var(--surface-2);}
+  .wc-sheet .opt .box{width:19px;height:19px;border:1.5px solid var(--line-strong);border-radius:5px;flex:none;display:grid;place-items:center;color:#fff;font-size:12px;}
+  .wc-sheet .opt.sel .box{background:var(--accent);border-color:var(--accent);}
+  .wc-sheet .opt .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;}
+  .wc-sheet .opt .oc{font-family:var(--mono);font-size:12px;color:var(--faint);}
+  .wc-sheet .d-sec{margin-bottom:18px;}
+  .wc-sheet .d-sec h3{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin-bottom:8px;font-family:var(--sans);}
+  .wc-sheet .kv{display:grid;grid-template-columns:112px 1fr;gap:8px 12px;font-size:13px;}
+  .wc-sheet .kv .k{color:var(--muted);}
+  .wc-sheet .kv .v{font-family:var(--mono);font-size:12.5px;word-break:break-word;}
+  .wc-sheet .prompt-box{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13.5px;font-style:italic;white-space:pre-wrap;}
+  .wc-sheet .rule-hit{border:1px solid var(--danger-bg);background:var(--blocked-bg);border-radius:10px;padding:12px 14px;font-size:13px;}
+  .wc-sheet .rule-hit b{color:var(--blocked);}
+  .wc-sheet .rule-hit .why{color:var(--muted);margin-top:4px;font-style:italic;}
+  .wc-sheet .field{margin-bottom:13px;}
+  .wc-sheet .field label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:5px;}
+  .wc-sheet .field label .req{color:var(--blocked);}
+  .wc-sheet .field input,.wc-sheet .field select,.wc-sheet .field textarea{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--surface);min-height:46px;color:var(--ink);font-family:inherit;}
+  .wc-sheet .field textarea{min-height:70px;resize:vertical;}
+  .wc-sheet .field .err-msg{color:var(--blocked);font-size:12px;margin-top:4px;display:none;}
+  .wc-sheet .field.invalid input{border-color:var(--blocked);}
+  .wc-sheet .field.invalid .err-msg{display:block;}
+  .wc-sheet .two-col{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;}
+  .wc-sheet .tagpick{display:flex;flex-wrap:wrap;gap:7px;}
+  .wc-sheet .tagpick button{border:1px solid var(--line);border-radius:16px;padding:0 13px;min-height:38px;font-size:13px;font-weight:500;display:inline-flex;align-items:center;background:none;cursor:pointer;color:inherit;font-family:inherit;}
+  .wc-sheet .tagpick button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600;}
+  .wc-sheet .impact{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:var(--surface-2);}
+  .wc-sheet .impact .row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:13px;}
+  .wc-sheet .impact .row .v{font-family:var(--mono);font-weight:600;text-align:right;}
+  body.wc-lock{overflow:hidden;}
+
+  /* ===== desktop (≥900px): data tables + side-panel sheet ===== */
+  @media(min-width:900px){
+    .wc .two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;}
+    .wc .cards-shell{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;}
+    .wc .dt-head{display:grid;padding:9px 16px 9px 18px;border-bottom:1px solid var(--line);background:var(--surface-2);font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);gap:12px;}
+    .wc .dt-head.dt-activity{grid-template-columns:64px minmax(150px,190px) minmax(150px,190px) 1fr 160px;}
+    .wc .dt-head .num{text-align:right;}
+    .wc .list .card{grid-template-columns:64px minmax(150px,190px) minmax(150px,190px) 1fr auto;grid-template-areas:"time user pm prompt badge" "time user pm prompt meta";align-items:center;border-radius:0;border:none;border-bottom:1px solid var(--line);margin:0;padding:10px 16px 10px 18px;}
+    .wc .list .card .time{justify-self:start;}
+    .wc .list .card .user{font-weight:500;font-size:12.5px;}
+    .wc .list .card .prompt{margin:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .wc .list .card .meta{justify-content:flex-end;margin-top:2px;flex-wrap:nowrap;}
+    .wc .cards-shell .load-more{border-radius:0;border:none;border-top:1px solid var(--line);}
+    /* compliance table */
+    .wc .dt-head.dt-ctrl{grid-template-columns:76px 1fr 110px 120px;border:1px solid var(--line);border-radius:10px 10px 0 0;}
+    .wc .ctrl-shell button.listcard{border-radius:0;margin-bottom:0;border-top:none;}
+    .wc .ctrl-shell button.listcard:last-child{border-radius:0 0 10px 10px;}
+    .wc .ctrl-shell .crow{grid-template-columns:76px 1fr 110px 120px;grid-template-areas:"meta name ev st" "meta desc ev st";gap:2px 12px;align-items:center;}
+    .wc .ctrl-shell .crow .cev{text-align:right;}
+    /* applications table */
+    .wc .dt-head.dt-apps{grid-template-columns:minmax(150px,1.1fr) minmax(150px,1.4fr) 90px 230px;border:1px solid var(--line);border-radius:10px 10px 0 0;}
+    .wc .dt-head.dt-apps span:nth-child(3),.wc .dt-head.dt-apps span:last-child{text-align:right;}
+    .wc .apps-shell .listcard{border-radius:0;margin-bottom:0;border-top:none;}
+    .wc .apps-shell .listcard:last-child{border-radius:0 0 10px 10px;}
+    .wc .apps-shell .arow{grid-template-columns:minmax(150px,1.1fr) minmax(150px,1.4fr) 90px 230px;grid-template-areas:none;gap:12px;}
+    .wc .apps-shell .arow .aname,.wc .apps-shell .arow .aseg{grid-area:auto;}
+    .wc .apps-shell .arow .aseg{width:auto;justify-self:end;}
+    .wc .apps-shell .arow .aseg button{flex:none;}
+    .wc .apps-shell .arow .ameta{display:contents;}
+    .wc .apps-shell .arow .atraf{text-align:right;}
+    .wc-sheet{left:auto;right:0;top:0;bottom:0;width:480px;max-height:none;border-radius:0;transform:translateX(103%);}
+    .wc-sheet.open{transform:none;}
+    .wc-sheet .grab{display:none;}
+    .wc .pendbar{left:240px;padding-left:22px;padding-right:22px;}
+  }
+  @media(prefers-reduced-motion:reduce){.wc-scrim,.wc-sheet{transition:none;}}
 </style>
 </head>
 <body>
@@ -822,6 +1142,11 @@
     <a class="side-link on" data-view="overview">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
       <span data-i18n="d.side.overview">Overview</span>
+    </a>
+    <a class="side-link" data-view="alerts">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>
+      <span data-i18n="d.side.alerts">Alerts</span>
+      <span class="count" id="sideAlertsBadge" style="display:none;background:var(--danger-bg);color:var(--danger-fg);font-weight:600;"></span>
     </a>
     <a class="side-link" data-view="activity">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
@@ -1393,6 +1718,7 @@ const i18n = {
     'd.side.cat.monitor': 'Monitor', 'd.side.cat.control': 'Control',
     'd.side.cat.fleet': 'Fleet', 'd.side.cat.demo': 'DEMO SCENARIOS',
     'd.side.overview': 'Overview', 'd.side.events': 'Events', 'd.side.apps': 'Applications',
+    'd.side.alerts': 'Alerts',
     'd.side.compliance': 'Compliance', 'd.side.chain': 'Audit chain',
     'd.side.rules': 'Rules & policies', 'd.side.users': 'Users & groups',
     'd.side.roles': 'Roles', 'd.side.integrations': 'Integrations',
@@ -1610,6 +1936,7 @@ const i18n = {
     'd.ro.enter_desc': 'Enter a description first.',
     // Breadcrumbs
     'd.crumb.overview': 'Overview', 'd.crumb.events': 'Events', 'd.crumb.apps': 'Applications',
+    'd.crumb.alerts': 'Alerts',
     'd.crumb.rules': 'Rules & policies', 'd.crumb.users': 'Users & groups', 'd.crumb.roles': 'Roles',
     'd.crumb.compliance': 'Compliance', 'd.crumb.chain': 'Audit chain',
     'd.crumb.integrations': 'Integrations',
@@ -1722,6 +2049,7 @@ const i18n = {
     'd.side.cat.monitor': 'Наблюдение', 'd.side.cat.control': 'Управление',
     'd.side.cat.fleet': 'Парк устройств', 'd.side.cat.demo': 'ДЕМО-СЦЕНАРИИ',
     'd.side.overview': 'Обзор', 'd.side.events': 'События', 'd.side.apps': 'Приложения',
+    'd.side.alerts': 'Оповещения',
     'd.side.compliance': 'Соответствие', 'd.side.chain': 'Аудит-цепочка',
     'd.side.rules': 'Правила и политики', 'd.side.users': 'Пользователи',
     'd.side.roles': 'Роли', 'd.side.integrations': 'Интеграции',
@@ -1939,6 +2267,7 @@ const i18n = {
     'd.ro.enter_desc': 'Сначала введите описание.',
     // Breadcrumbs
     'd.crumb.overview': 'Обзор', 'd.crumb.events': 'События', 'd.crumb.apps': 'Приложения',
+    'd.crumb.alerts': 'Оповещения',
     'd.crumb.rules': 'Правила и политики', 'd.crumb.users': 'Пользователи', 'd.crumb.roles': 'Роли',
     'd.crumb.compliance': 'Соответствие', 'd.crumb.chain': 'Аудит-цепочка',
     'd.crumb.integrations': 'Интеграции',
@@ -2523,7 +2852,8 @@ function crumbLabel(view) {
 const crumbsMap = null; // replaced by crumbLabel()
 
 const VIEW_RENDERERS = Object.freeze({
-  overview:renderOverview,
+  overview:wcOverview,
+  alerts:wcAlerts,
   events:renderEventsView,
   apps:renderAppsView,
   rules:renderRulesView,
@@ -7452,6 +7782,315 @@ document.getElementById('userMenu').addEventListener('keydown', function(event) 
   try { document.getElementById('liveLabel').textContent=t('d.connecting'); } catch(_){}
 })();
 
+/* ============================================================================
+   webcook Console reskin — shared helpers + page renderers (.wc). Wired to the
+   real APIs (getDashboardStats, getTenantPolicy, fetchAllProcessActivity,
+   getDashboardCompliance, getDashboardChainStatus, policy preview/publish).
+   ============================================================================ */
+const wcState = { events:[], policy:null, alerts:[], pendingActivity:null, staged:{}, stagedAdds:[], baseline:null,
+  activity:{ shown:25, search:'', sort:'time-new', density:'comfortable', live:true, buffered:0,
+    filters:{provider:new Set(),model:new Set(),user:new Set(),verdict:new Set(),status:new Set()}, openFacets:new Set(['verdict']), pollTimer:null } };
+
+const WC_PROV_COLORS = {chatgpt:'#10A37F',openai:'#10A37F',claude:'#C15F3C',anthropic:'#C15F3C',
+  gemini:'#1A73E8',google:'#1A73E8',mistral:'#EA580C',perplexity:'#0891B2',deepseek:'#334155',
+  grok:'#52525B',xai:'#52525B',groq:'#F55036',cohere:'#39594D',copilot:'#0A67B1'};
+function wcProvColor(name){
+  const k=String(name||'').toLowerCase();
+  for(const key in WC_PROV_COLORS) if(k.includes(key)) return WC_PROV_COLORS[key];
+  let h=0; for(let i=0;i<k.length;i++) h=(h*31+k.charCodeAt(i))>>>0;
+  return `hsl(${h%360} 42% 46%)`;
+}
+const WC_APP_NAMES={'chatgpt.com':'ChatGPT','chat.openai.com':'ChatGPT','openai':'OpenAI','api.openai.com':'OpenAI',
+  'claude.ai':'Claude','anthropic':'Anthropic','api.anthropic.com':'Anthropic','gemini.google.com':'Gemini','google':'Gemini',
+  'generativelanguage.googleapis.com':'Gemini','perplexity.ai':'Perplexity','grok.com':'Grok','x.ai':'Grok',
+  'chat.deepseek.com':'DeepSeek','deepseek':'DeepSeek','chat.mistral.ai':'Mistral','mistral':'Mistral',
+  'copilot.microsoft.com':'Copilot','groq.com':'Groq','cohere.com':'Cohere'};
+function wcAppName(p){
+  const k=String(p||'').toLowerCase();
+  if(WC_APP_NAMES[k]) return WC_APP_NAMES[k];
+  const base=k.replace(/^www\./,'').split('.')[0];
+  return base?base.charAt(0).toUpperCase()+base.slice(1):(p||'—');
+}
+function wcVerdict(raw){
+  const v=String(raw||'').toLowerCase();
+  if(v==='block'||v==='blocked') return {label:'Blocked',cls:'Blocked'};
+  if(v==='monitor'||v==='monitored') return {label:'Monitored',cls:'Monitored'};
+  if(v==='redact'||v==='redacted'||v==='restricted') return {label:'Redacted',cls:'Redacted'};
+  if(v==='allow'||v==='allowed'||v==='') return {label:'Allowed',cls:'Allowed'};
+  return {label:raw.charAt(0).toUpperCase()+raw.slice(1),cls:'neutral'};
+}
+function wcFmtAgo(ts){
+  const then = typeof ts==='number'?ts:Date.parse(ts);
+  if(!Number.isFinite(then)) return '—';
+  const m=Math.max(0,Math.floor((Date.now()-then)/60000));
+  return m<1?'now':m<60?m+'m ago':m<1440?Math.floor(m/60)+'h ago':Math.floor(m/1440)+'d ago';
+}
+function wcNum(n){return Number(n||0).toLocaleString('en-US');}
+function wcNormEvent(e,i){
+  const v=wcVerdict(e.verdict);
+  const rr=Array.isArray(e.rule_outcomes)?e.rule_outcomes.find(o=>o.outcome&&o.outcome!=='allow'):null;
+  return { id:e.request_id||('ev'+i), ts:Date.parse(e.timestamp)||Date.now(),
+    user:e.username||e.device_id||'unknown', provider:e.provider||e.host||'—', model:e.model||'—',
+    host:e.host||'', path:e.path||'', prompt:e.user_prompt||'', response:e.ai_response||'',
+    verdict:v.label, vcls:v.cls, status:Number(e.status_code)||0, latency:(Number(e.duration_ms)||0)/1000,
+    tokIn:Number(e.input_tokens)||0, tokOut:Number(e.output_tokens)||0,
+    tokens:Number(e.total_tokens)||((Number(e.input_tokens)||0)+(Number(e.output_tokens)||0)),
+    streaming:!!e.streaming, matched:Array.isArray(e.matched_rules)?e.matched_rules:[],
+    ruleId:rr?rr.rule_id:'', ruleOutcome:rr?rr.outcome:'', detection:e.detection||'' };
+}
+function wcPrevFrom(){const f=Date.parse(FROM),tp=Date.parse(TO);const len=Math.max(1,tp-f);return new Date(f-len).toISOString();}
+
+/* ----- sheet system ----- */
+let wcSheetOpen=false;
+function wcOpenSheet(){document.getElementById('wcSheet').classList.add('open');document.getElementById('wcScrim').classList.add('open');document.body.classList.add('wc-lock');wcSheetOpen=true;}
+function wcCloseSheet(){document.getElementById('wcSheet').classList.remove('open');document.getElementById('wcScrim').classList.remove('open');document.body.classList.remove('wc-lock');wcSheetOpen=false;}
+function wcSheet({title,badge='',body,foot}){
+  document.getElementById('wcSheetTitle').textContent=title;
+  document.getElementById('wcSheetBadge').innerHTML=badge;
+  const b=document.getElementById('wcSheetBody'); b.innerHTML='';
+  if(typeof body==='string') b.innerHTML=body; else if(body) b.appendChild(body);
+  const f=document.getElementById('wcSheetFoot'); f.innerHTML='';
+  (foot||[]).forEach(x=>f.appendChild(x)); f.hidden=!(foot&&foot.length);
+  b.scrollTop=0; wcOpenSheet();
+}
+function wcMkBtn(label,cls,fn){const b=document.createElement('button');b.className='btn '+cls;b.textContent=label;b.onclick=fn;return b;}
+document.getElementById('wcScrim').addEventListener('click',wcCloseSheet);
+document.querySelectorAll('#wcSheet [data-wc-close]').forEach(x=>x.onclick=wcCloseSheet);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wcSheetOpen)wcCloseSheet();});
+
+/* ----- generic facet filter sheet ----- */
+function wcFacetSheet({title,facetDefs,filtersObj,openSet,baseFor,onChange,applyLabel}){
+  const body=document.createElement('div');
+  const apply=wcMkBtn('','primary',wcCloseSheet);
+  const rebuild=()=>{
+    body.innerHTML='';
+    for(const f of facetDefs){
+      const ds=baseFor(f.key); const counts={};
+      ds.forEach(x=>{const val=f.get(x);counts[val]=(counts[val]||0)+1;});
+      const sel=filtersObj[f.key];
+      const sec=document.createElement('div'); sec.className='fsec'+(openSet.has(f.key)?' open':'');
+      sec.innerHTML=`<button class="fsec-head">${esc(f.label)}<span class="sel-summary">${esc([...sel].join(', '))}</span><span class="chev">▾</span></button><div class="fsec-opts"></div>`;
+      sec.querySelector('.fsec-head').onclick=()=>{openSet.has(f.key)?openSet.delete(f.key):openSet.add(f.key);rebuild();};
+      const opts=sec.querySelector('.fsec-opts');
+      Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([val,n])=>{
+        const on=sel.has(val);
+        const o=document.createElement('button'); o.className='opt'+(on?' sel':'');
+        o.innerHTML=`<span class="box">${on?'✓':''}</span><span class="lbl">${esc(val)}</span><span class="oc">${n}</span>`;
+        o.onclick=()=>{on?sel.delete(val):sel.add(val);onChange();rebuild();apply.textContent=applyLabel();};
+        opts.appendChild(o);
+      });
+      body.appendChild(sec);
+    }
+  };
+  const clear=wcMkBtn('Clear all','',()=>{facetDefs.forEach(f=>filtersObj[f.key].clear());onChange();rebuild();apply.textContent=applyLabel();});
+  rebuild(); apply.textContent=applyLabel();
+  wcSheet({title,body,foot:[clear,apply]});
+}
+
+/* ----- alerts (client-derived) ----- */
+const WC_DISMISS_KEY = 'wc-dismissed-'+(typeof TENANT!=='undefined'?TENANT:'');
+const wcDismissed = new Set((()=>{try{return JSON.parse(localStorage.getItem(WC_DISMISS_KEY)||'[]');}catch(_){return[];}})());
+function wcPersistDismissed(){try{localStorage.setItem(WC_DISMISS_KEY,JSON.stringify([...wcDismissed]));}catch(_){}}
+function wcStagedCount(){return (wcState.staged?Object.keys(wcState.staged).length:0)+(wcState.stagedAdds?wcState.stagedAdds.length:0);}
+function wcComputeAlerts(policy,events){
+  const out=[]; const now=Date.now();
+  const blocked24=(events||[]).filter(e=>e.vcls==='Blocked'&&(now-e.ts)<=86400000).sort((a,b)=>b.ts-a.ts);
+  if(blocked24.length) out.push({id:'blocked24',sev:'critical',
+    title:`${blocked24.length} request${blocked24.length>1?'s':''} blocked in the last 24h`,
+    sub:`Latest: ${blocked24[0].ruleId||blocked24[0].detection||'policy'} · ${blocked24[0].user}`,
+    action:'Review events',go:()=>{wcState.pendingActivity={verdict:'Blocked'};nav('activity');}});
+  const c=(policy&&policy.application_counts)||{};
+  const prepared=(c.prepared_allow||0)+(c.prepared_block||0);
+  if(prepared>0) out.push({id:'app-review',sev:'warning',title:`${prepared} application policy change${prepared>1?'s':''} prepared`,
+    sub:'Prepared per-app changes are awaiting publish',action:'Open Applications',go:()=>nav('apps')});
+  if(policy&&policy.rule_action_override) out.push({id:'tenant-override',sev:'warning',title:'Tenant rule override active',
+    sub:'Configured rule actions are overridden tenant-wide',action:'Open Applications',go:()=>nav('apps')});
+  const staged=wcStagedCount();
+  if(staged>0) out.push({id:'staged',sev:'info',title:`${staged} staged policy change${staged>1?'s':''}`,
+    sub:'Unpublished — review and publish in Applications',action:'Review & publish',go:()=>nav('apps')});
+  if(policy&&(c.blocked||0)===0) out.push({id:'nothing-blocked',sev:'info',title:'No applications are blocked',
+    sub:'Everything is allowed or monitored — review per-app policy',action:'Review policy',go:()=>nav('apps')});
+  return out;
+}
+const wcActiveAlerts = list => (list||[]).filter(a=>!wcDismissed.has(a.id));
+const wcDismissedAlerts = list => (list||[]).filter(a=>wcDismissed.has(a.id));
+function wcAlertRowHTML(a,full){
+  return `<div class="alert-row al-${a.sev} ${full?'alert-full':''}">
+    <button class="t" data-go="${esc(a.id)}"><b>${esc(a.title)}</b><p>${esc(a.sub)}</p>
+      ${full?`<span class="acts"><span class="btn sm" style="pointer-events:none">${esc(a.action)} ›</span></span>`:''}</button>
+    <button class="dis" data-dis="${esc(a.id)}" aria-label="Dismiss alert" title="Dismiss">✕</button>${full?'':'<span class="go">›</span>'}
+  </div>`;
+}
+function wcWireAlertRows(host,list){
+  host.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const a=list.find(x=>x.id===b.dataset.go);if(a)a.go();});
+  host.querySelectorAll('[data-dis]').forEach(b=>b.onclick=e=>{e.stopPropagation();wcDismissAlert(b.dataset.dis);});
+}
+function wcDismissAlert(id){wcDismissed.add(id);wcPersistDismissed();showToast('Alert dismissed — find it under Alerts › Dismissed');wcAlertsChanged();}
+function wcRestoreAlert(id){wcDismissed.delete(id);wcPersistDismissed();showToast('Alert restored');wcAlertsChanged();}
+function wcAlertsChanged(){wcUpdateAlertsBadge();if(currentView==='alerts')refreshCurrentView('alerts');else if(currentView==='overview')refreshCurrentView('overview');}
+function wcUpdateAlertsBadge(){
+  const el=document.getElementById('sideAlertsBadge'); if(!el) return;
+  const n=wcActiveAlerts(wcState.alerts).filter(a=>a.sev!=='info').length;
+  if(n){el.textContent=String(n);el.style.display='';}else{el.style.display='none';}
+}
+
+/* ============================== OVERVIEW ============================== */
+async function wcOverview(){
+  const target=document.getElementById('content');
+  target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
+  try{
+    const [statsR,prevR,policyR,actR]=await Promise.allSettled([
+      getDashboardStats({from:FROM,to:TO}),
+      getDashboardStats({from:wcPrevFrom(),to:FROM}),
+      getTenantPolicy().catch(()=>null),
+      isRealOrg?fetchAllProcessActivity():Promise.resolve({events:[]}),
+    ]);
+    if(!isActiveRenderTarget(target)) return;
+    const stats=statsR.status==='fulfilled'&&statsR.value?statsR.value:{};
+    const prev=prevR.status==='fulfilled'&&prevR.value?prevR.value:{};
+    const policy=policyR.status==='fulfilled'?policyR.value:null;
+    const events=((actR.status==='fulfilled'&&actR.value&&actR.value.events)||[]).map(wcNormEvent);
+    wcState.events=events; wcState.policy=policy;
+    const alerts=wcComputeAlerts(policy,events); wcState.alerts=alerts; wcUpdateAlertsBadge();
+    const active=wcActiveAlerts(alerts);
+
+    const req=Number(stats.total_requests)||events.length;
+    const blocked=Number(stats.block_count)|| events.filter(e=>e.vcls==='Blocked').length;
+    const users=Number(stats.unique_identities)|| new Set(events.map(e=>e.user)).size;
+    const lat=Number(stats.avg_latency_ms)? (stats.avg_latency_ms/1000).toFixed(1)
+      : (events.length?(events.reduce((s,e)=>s+e.latency,0)/events.length).toFixed(1):'0.0');
+    const delta=(cur,old)=>{
+      if(!Number.isFinite(old)||!old) return '<span class="delta flat">—</span>';
+      const p=Math.round((cur-old)/old*100);
+      if(!p) return '<span class="delta flat">±0%</span>';
+      return `<span class="delta ${p>0?'up':'down'}">${p>0?'+':''}${p}% vs prev</span>`;
+    };
+    const scope=isRealOrg?dashboardRangeLabel():t('d.range.30d');
+
+    const top=active.slice(0,3);
+    const alertsHTML=`<div class="widget" id="wcAlertWidget">
+      <div class="widget-head"><b>Alerts</b><span class="wcount ${active.length?'':'zero'}">${active.length}</span>
+        <button class="more" data-nav="alerts">View all →</button></div>
+      ${active.length?top.map(a=>wcAlertRowHTML(a,false)).join('')
+        :`<div class="widget-empty"><b style="color:var(--allowed)">✓</b>All clear — nothing needs your attention.</div>`}
+      ${active.length>3?`<button class="alert-row" data-nav="alerts" style="justify-content:center;color:var(--accent);font-weight:600;font-size:13px;cursor:pointer">+${active.length-3} more alerts</button>`:''}</div>`;
+
+    // 14-day buckets from fleet events
+    const days=Array.from({length:14},(_,i)=>{
+      const hi=Date.now()-i*86400000, lo=hi-86400000;
+      const d=events.filter(e=>e.ts>lo&&e.ts<=hi);
+      return {n:d.length,b:d.filter(e=>e.vcls==='Blocked').length};
+    }).reverse();
+    const hasSeries=events.length>0;
+
+    const trafficHTML=`<div class="widget">
+      <div class="widget-head"><b>Traffic</b><span class="sub">${esc(scope)}</span><button class="more" data-nav="activity">Open Activity →</button></div>
+      <div class="an-stats">
+        <div class="an-stat"><span class="k">Requests</span><div class="v">${wcNum(req)}</div>${delta(req,Number(prev.total_requests))}</div>
+        <div class="an-stat"><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${wcNum(blocked)}</div>${delta(blocked,Number(prev.block_count))}</div>
+        <div class="an-stat"><span class="k">Users</span><div class="v">${wcNum(users)}</div><span class="delta flat">unique</span></div>
+        <div class="an-stat"><span class="k">Avg latency</span><div class="v">${lat}s</div><span class="delta flat">mean</span></div>
+      </div>
+      <div class="chartpad"><div id="wcChart">${hasSeries?'':'<div class="subtle" style="padding:24px 0;text-align:center">No recent request telemetry in this window.</div>'}</div>
+        ${hasSeries?'<div class="legend"><span><i style="background:var(--accent)"></i>Requests</span><span><i style="background:var(--blocked)"></i>Blocked</span></div>':''}</div></div>`;
+
+    // top apps + users to review
+    const agg={}; events.forEach(e=>{(agg[e.provider]??={n:0,b:0}).n++;if(e.vcls==='Blocked')agg[e.provider].b++;});
+    const maxA=Math.max(1,...Object.values(agg).map(a=>a.n));
+    const appsRows=Object.entries(agg).sort((a,b)=>b[1].n-a[1].n).slice(0,5).map(([p,a])=>`
+      <button class="trow" data-prov="${esc(p)}">
+        <span class="tl">${esc(wcAppName(p))}<span class="sub">${esc(p)}</span></span>
+        <span class="tbar"><i style="width:${a.n/maxA*100}%;background:${wcProvColor(p)}"></i></span>
+        <span class="tv"><b>${a.n}</b></span>
+        <span class="tv" style="color:${a.b?'var(--blocked)':'var(--faint)'}">${a.b||'—'}</span></button>`).join('');
+    const uagg={}; events.forEach(e=>{const u=uagg[e.user]??={n:0,r:0};u.n++;if(e.vcls==='Blocked'||e.vcls==='Redacted')u.r++;});
+    const maxU=Math.max(1,...Object.values(uagg).map(u=>u.n));
+    const usersRows=Object.entries(uagg).sort((a,b)=>b[1].r-a[1].r||b[1].n-a[1].n).slice(0,5).map(([u,d])=>`
+      <button class="trow" data-user="${esc(u)}">
+        <span class="tl"><span class="mono" style="font-size:12px">${esc(String(u).split('@')[0])}</span><span class="sub">${esc(u)}</span></span>
+        <span class="tbar"><i style="width:${d.n/maxU*100}%" class="${d.r?'warn':''}"></i></span>
+        <span class="tv"><b>${d.n}</b></span>
+        <span class="tv" style="color:${d.r?'var(--blocked)':'var(--faint)'}">${d.r||'—'}</span></button>`).join('');
+    const emptyApps=`<div class="widget-empty">No application traffic recorded yet.</div>`;
+    const twoCol=`<div class="two-col">
+      <div class="widget"><div class="widget-head"><b>Top applications</b><button class="more" data-nav="apps">Manage →</button></div>
+        ${appsRows?`<div class="t-head"><span class="h1">Application</span><span class="h2"></span><span class="hv">Req</span><span class="hv">Blocked</span></div>${appsRows}`:emptyApps}</div>
+      <div class="widget"><div class="widget-head"><b>Users to review</b><span class="sub">by flagged requests</span><button class="more" data-nav="activity">Activity →</button></div>
+        ${usersRows?`<div class="t-head"><span class="h1">User</span><span class="h2"></span><span class="hv">Req</span><span class="hv">Flagged</span></div>${usersRows}`:emptyApps}</div></div>`;
+
+    target.innerHTML=`<div class="wc"><div style="height:4px"></div>${alertsHTML}${trafficHTML}${twoCol}</div>`;
+    // chart render (needs measured width)
+    if(hasSeries) wcDrawChart(document.getElementById('wcChart'),days);
+    // wiring
+    target.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>nav(b.dataset.nav));
+    wcWireAlertRows(target.querySelector('#wcAlertWidget'),active);
+    target.querySelectorAll('[data-prov]').forEach(b=>b.onclick=()=>{wcState.pendingActivity={provider:b.dataset.prov};nav('activity');});
+    target.querySelectorAll('[data-user]').forEach(b=>b.onclick=()=>{wcState.pendingActivity={user:b.dataset.user};nav('activity');});
+  }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('overview',err,'Could not load Overview')+'</div>'; }
+}
+function wcDrawChart(box,days){
+  if(!box) return;
+  const W=Math.max(320,Math.floor(box.clientWidth||560)),H=190,PAD=8,LB=32;
+  const max=Math.max(1,...days.map(d=>d.n));
+  const X=i=>LB+PAD+i*((W-LB-PAD*2)/13);
+  const Y=v=>H-18-(v/max)*(H-30);
+  const pathFor=key=>days.map((d,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(d[key]).toFixed(1)}`).join(' ');
+  const area=key=>pathFor(key)+` L${X(13).toFixed(1)},${Y(0)} L${X(0).toFixed(1)},${Y(0)} Z`;
+  const grid=[0,.5,1].map(f=>{const y=Y(max*f);return `<line x1="${LB}" y1="${y}" x2="${W-PAD}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${LB-5}" y="${y+3.5}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">${Math.round(max*f)}</text>`;}).join('');
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="max-height:${H}px" role="img" aria-label="Requests over the last 14 days">
+    <defs><linearGradient id="wcGa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+    ${grid}<path d="${area('n')}" fill="url(#wcGa)"/><path d="${pathFor('n')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    <path d="${pathFor('b')}" fill="none" stroke="var(--blocked)" stroke-width="1.6" stroke-linejoin="round"/>
+    ${days.map((d,i)=>`<circle cx="${X(i)}" cy="${Y(d.n)}" r="7" fill="transparent"><title>${d.n} requests, ${d.b} blocked</title></circle>`).join('')}
+    <text x="${LB}" y="${H-4}" font-size="10" fill="var(--faint)" font-family="var(--mono)">14d ago</text>
+    <text x="${W-PAD}" y="${H-4}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">today</text></svg>`;
+}
+
+/* ============================== ALERTS ============================== */
+async function wcAlerts(){
+  const target=document.getElementById('content');
+  target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
+  try{
+    const [policyR,actR]=await Promise.allSettled([
+      getTenantPolicy().catch(()=>null),
+      isRealOrg?fetchAllProcessActivity():Promise.resolve({events:[]}),
+    ]);
+    if(!isActiveRenderTarget(target)) return;
+    const policy=policyR.status==='fulfilled'?policyR.value:null;
+    const events=((actR.status==='fulfilled'&&actR.value&&actR.value.events)||[]).map(wcNormEvent);
+    const alerts=wcComputeAlerts(policy,events); wcState.alerts=alerts; wcState.policy=policy; wcState.events=events; wcUpdateAlertsBadge();
+    target.innerHTML=`<div class="wc"><div class="seg" style="margin:6px 0 12px;max-width:320px" id="wcAlertTabs">
+        <button data-tab="active" class="on">Active</button><button data-tab="dismissed">Dismissed</button></div>
+      <p class="subtle" style="margin-bottom:10px" id="wcAlertsHint"></p>
+      <div class="widget" id="wcAlertsList"></div></div>`;
+    const tab = wcState.alertTab||'active';
+    const paint=()=>{
+      const tabs=target.querySelector('#wcAlertTabs');
+      tabs.querySelectorAll('button').forEach(b=>{
+        b.classList.toggle('on',b.dataset.tab===(wcState.alertTab||'active'));
+        b.textContent=(b.dataset.tab==='active'?'Active':'Dismissed')+' ('+(b.dataset.tab==='active'?wcActiveAlerts(alerts).length:wcDismissedAlerts(alerts).length)+')';
+        b.onclick=()=>{wcState.alertTab=b.dataset.tab;paint();};
+      });
+      const host=target.querySelector('#wcAlertsList');
+      if((wcState.alertTab||'active')==='active'){
+        target.querySelector('#wcAlertsHint').textContent="Everything that needs a decision. Dismiss what's irrelevant — dismissed alerts stay recoverable and re-fire only if conditions change.";
+        const list=wcActiveAlerts(alerts);
+        host.innerHTML=list.length?list.map(a=>wcAlertRowHTML(a,true)).join('')
+          :`<div class="widget-empty"><b style="color:var(--allowed)">✓</b>All clear — no active alerts.</div>`;
+        wcWireAlertRows(host,list);
+      }else{
+        target.querySelector('#wcAlertsHint').textContent='Dismissed alerts are hidden from Overview and the sidebar badge. Restore any of them to make them active again.';
+        const list=wcDismissedAlerts(alerts);
+        host.innerHTML=list.length?list.map(a=>`<div class="alert-row alert-full al-${a.sev}" style="opacity:.72">
+            <span class="t"><b>${esc(a.title)}</b><p>${esc(a.sub)}</p></span><button class="btn sm" data-res="${esc(a.id)}">Restore</button></div>`).join('')
+          :`<div class="widget-empty">Nothing dismissed.</div>`;
+        host.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>wcRestoreAlert(b.dataset.res));
+      }
+    };
+    paint();
+  }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('alerts',err,'Could not load Alerts')+'</div>'; }
+}
+
 applyI18n();
 await migrateTenantHandoffOwner();
 updateObProgress();
@@ -7469,5 +8108,14 @@ try { if(qp.get('embed')!=='1' && !isRealOrg && !localStorage.getItem('wcf-visit
 if(qp.get('new')==='1' && tenantHandoffOwnedByCurrentUser()){const banner=document.getElementById('newTenantBanner');if(banner){banner.style.display='flex';try{localStorage.setItem('wcf-visited','1');}catch(_){}const aid=readTenantHandoffValue(TENANT_STORAGE_KEYS.appId);if(aid){document.getElementById('newTenantAppId').innerHTML='App ID: <code style="font-weight:600;user-select:all;">'+esc(aid)+'</code>. ';}}}
 }
 </script>
+
+<!-- webcook Console reskin overlays (body-level) -->
+<div class="wc-scrim" id="wcScrim"></div>
+<div class="wc-sheet wc" id="wcSheet" role="dialog" aria-modal="true">
+  <div class="grab"></div>
+  <div class="sheet-head"><span id="wcSheetBadge"></span><h2 id="wcSheetTitle" style="margin-left:6px">—</h2><button class="sheet-close" data-wc-close aria-label="Close">✕</button></div>
+  <div class="sheet-body" id="wcSheetBody"></div>
+  <div class="sheet-foot" id="wcSheetFoot"></div>
+</div>
 </body>
 </html>
