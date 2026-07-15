@@ -18,12 +18,14 @@ import (
 )
 
 const (
-	roleQuotaStateSchema = 1
-	roleQuotaStateFile   = "quota-state.json"
-	maxRoleQuotaBytes    = 64 * 1024
-	quotaTokenMicros     = int64(1_000_000)
-	maxRecordedTokens    = int64(1_000_000_000_000)
-	quotaProtocolTokens  = int64(16)
+	roleQuotaStateSchema             = 2
+	legacyRoleQuotaStateSchema       = 1
+	roleQuotaStateFile               = "quota-state.json"
+	maxRoleQuotaBytes                = 64 * 1024
+	quotaTokenMicros                 = int64(1_000_000)
+	maxRecordedTokens                = int64(1_000_000_000_000)
+	quotaProtocolTokens              = int64(16)
+	undeclaredOutputTokenReservation = int64(4096)
 )
 
 type roleQuotaPolicy struct {
@@ -131,7 +133,22 @@ func newRoleQuotaManager(path string) *roleQuotaManager {
 		m.loadErr = err
 	} else if exists {
 		m.state = state
-		if state.PendingTokens > 0 {
+		if state.SchemaVersion == legacyRoleQuotaStateSchema {
+			// Version 1 reserved the entire remaining allowance for requests that
+			// omitted max_tokens and could later turn that reservation into usage
+			// when a browser response used an unsupported encoding. Those token
+			// totals cannot be separated from legitimate usage, so reset them once
+			// when moving to bounded, measurable version 2 accounting.
+			m.state.SchemaVersion = roleQuotaStateSchema
+			m.state.TokensUsed = 0
+			m.state.PendingTokens = 0
+			if err := m.persistLocked(); err != nil {
+				m.dirty = true
+				slog.Error("role_quota_migration_persist_failed", "err", err)
+			} else {
+				slog.Info("role_quota_accounting_migrated", "from_schema", legacyRoleQuotaStateSchema, "to_schema", roleQuotaStateSchema)
+			}
+		} else if state.PendingTokens > 0 {
 			// A persisted reservation without a live lease means the previous
 			// process stopped before it could reconcile the upstream response.
 			// Charge the conservative reservation rather than resetting usage.
@@ -232,8 +249,8 @@ func (m *roleQuotaManager) Admit(snapshot ConfigSnapshot, policy roleQuotaPolicy
 }
 
 // AdmitRequest reserves the largest token charge the request declares before
-// it reaches the provider. If the client does not declare an output bound, the
-// remaining daily budget is reserved so parallel streams cannot all consume it.
+// it reaches the provider. Browser requests commonly omit an output bound, so
+// those receive a finite provisional reservation that is reconciled afterward.
 func (m *roleQuotaManager) AdmitRequest(snapshot ConfigSnapshot, policy roleQuotaPolicy, now time.Time, requestBody []byte) (*roleQuotaLease, *roleQuotaBlock) {
 	return m.admit(snapshot, policy, now, requestBody)
 }
@@ -274,7 +291,10 @@ func (m *roleQuotaManager) admit(snapshot ConfigSnapshot, policy roleQuotaPolicy
 		}
 		tokenReservation = requested
 		if !bounded {
-			tokenReservation = remaining
+			tokenReservation = saturatingQuotaTokenAdd(requested, undeclaredOutputTokenReservation)
+			if tokenReservation > remaining {
+				tokenReservation = remaining
+			}
 		}
 		if tokenReservation <= 0 {
 			tokenReservation = 1
@@ -548,7 +568,7 @@ func loadRoleQuotaState(path string) (persistedRoleQuotaState, bool, error) {
 }
 
 func validateRoleQuotaState(state persistedRoleQuotaState) error {
-	if state.SchemaVersion != roleQuotaStateSchema {
+	if state.SchemaVersion != roleQuotaStateSchema && state.SchemaVersion != legacyRoleQuotaStateSchema {
 		return fmt.Errorf("unsupported role quota state schema %d", state.SchemaVersion)
 	}
 	for name, value := range map[string]string{
@@ -620,6 +640,21 @@ func quotaRequestReservation(body []byte) (int64, bool) {
 		return inputEstimate, false
 	}
 	return saturatingQuotaTokenAdd(inputEstimate, outputLimit), true
+}
+
+// requestMeasurableQuotaResponse asks the upstream for an identity-encoded
+// response whenever a daily-token reservation is active. Browsers advertise
+// Brotli and other encodings that the local client cannot safely measure; if an
+// upstream ignores this preference, the finite admission reservation remains
+// the conservative fallback instead of consuming the whole daily allowance.
+func requestMeasurableQuotaResponse(req *http.Request, lease *roleQuotaLease) {
+	if req == nil || lease == nil || lease.reservedTokens <= 0 {
+		return
+	}
+	if req.Header == nil {
+		req.Header = make(http.Header)
+	}
+	req.Header.Set("Accept-Encoding", "identity")
 }
 
 func declaredOutputTokenLimit(body []byte) (int64, bool) {

@@ -142,6 +142,7 @@ func TestNativeRecentRequestsDefaultsToCompleteAndVisibleResults(t *testing.T) {
 		`'Role: ' + (s.role_quota.role || 'effective policy')`,
 		`No request-rate limit`,
 		`No daily token limit`,
+		`reserved by active requests`,
 		`tokens available today`,
 	} {
 		if !strings.Contains(dashboard, required) {
