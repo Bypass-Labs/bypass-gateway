@@ -25,6 +25,10 @@ import type {
 const $ = (id: string) => document.getElementById(id)!;
 let missingApplicationOrigins: string[] = [];
 
+// Managed default gateway, pre-filled in the enrollment form. Users can still
+// edit it before enrolling (e.g. for a self-hosted gateway).
+const DEFAULT_GATEWAY_URL = 'https://gateway.webcook.app';
+
 // Get the Chrome profile email (signed-in Google account).
 async function getChromeUserEmail(): Promise<string> {
   try {
@@ -80,6 +84,14 @@ async function syncPolicy(): Promise<void> {
 // Pre-fill email field from Chrome identity on popup open.
 getChromeUserEmail().then(email => {
   if (email) ($('user-email') as HTMLInputElement).value = email;
+});
+
+// Pre-fill the gateway URL: the previously used gateway when re-enrolling,
+// otherwise the managed default. Left editable so a custom gateway still works.
+chrome.storage.local.get('gateway_url').then(({ gateway_url }) => {
+  const input = $('gw-url') as HTMLInputElement;
+  if (input.value) return;
+  input.value = (typeof gateway_url === 'string' && gateway_url.trim()) || DEFAULT_GATEWAY_URL;
 });
 
 $('btn-enroll').addEventListener('click', async () => {
