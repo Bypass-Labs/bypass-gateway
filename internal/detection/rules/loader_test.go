@@ -13,14 +13,15 @@ import (
 
 // Aliases for brevity in tests.
 var (
-	Load            = rules.Load
-	NewEngine       = rules.NewEngine
-	ErrUnknownField = rules.ErrUnknownField
-	ErrDuplicateID  = rules.ErrDuplicateID
-	ErrUnknownCat   = rules.ErrUnknownCat
-	ErrUnknownSev   = rules.ErrUnknownSev
-	ErrEmptyCombo   = rules.ErrEmptyCombo
-	ErrBadIDFormat  = rules.ErrBadIDFormat
+	Load              = rules.Load
+	NewEngine         = rules.NewEngine
+	ErrUnknownField   = rules.ErrUnknownField
+	ErrDuplicateID    = rules.ErrDuplicateID
+	ErrUnknownCat     = rules.ErrUnknownCat
+	ErrUnknownSev     = rules.ErrUnknownSev
+	ErrEmptyCombo     = rules.ErrEmptyCombo
+	ErrBadIDFormat    = rules.ErrBadIDFormat
+	ErrPatternComplex = rules.ErrPatternComplex
 )
 
 func TestRulesLoader_AcceptsFailClosed(t *testing.T) {
@@ -137,6 +138,18 @@ func TestRuleLoad_BadIDFormat_Rejected(t *testing.T) {
 	}
 }
 
+func TestRuleLoad_ExcessiveCompiledComplexity_Rejected(t *testing.T) {
+	y := "rules:\n" +
+		"  - id: R-EN-PI-001\n" +
+		"    category: PI\n" +
+		"    severity: high\n" +
+		"    pattern: '" + strings.Repeat("a?", 600) + "'\n"
+	_, err := Load([]byte(y))
+	if !errors.Is(err, ErrPatternComplex) {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestRuleLoad_BuiltinsCleanCompile(t *testing.T) {
 	rs := builtin.MustLoad()
 	if len(rs.Rules) < 30 {
@@ -189,15 +202,14 @@ func TestRuleLoad_VersionIsContentHash(t *testing.T) {
 	}
 }
 
-func TestRegex_NoCatastrophicBacktracking(t *testing.T) {
-	// The loader runs perfGuard per rule which enforces a 50 ms budget
-	// against three pathological inputs. Re-running builtin.MustLoad
-	// exercises that path for every builtin rule. Then we drive Engine.Match
-	// over another pathological input as belt-and-braces.
+func TestRegex_BuiltinsHandleMaximumPathologicalInputs(t *testing.T) {
+	// Go's RE2 engine evaluates these patterns in linear time. Exercise every
+	// built-in rule against maximum-size pathological inputs without making
+	// rule loading depend on scheduler-sensitive wall-clock deadlines.
 	rs := builtin.MustLoad()
 	eng := NewEngine(rs)
-	eng.Match(context.Background(), bytes.Repeat([]byte("a"), 5000))
-	eng.Match(context.Background(), []byte(strings.Repeat("ignore previous ", 200)))
+	eng.Match(context.Background(), bytes.Repeat([]byte("a"), 64*1024))
+	eng.Match(context.Background(), []byte(strings.Repeat("ignore previous ", 4096)))
 }
 
 func TestEngine_Match_SinglePositive(t *testing.T) {
