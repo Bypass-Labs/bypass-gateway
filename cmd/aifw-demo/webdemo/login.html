@@ -578,7 +578,7 @@ async function redirectAfterAuth(email) {
 	if (data?.workspace_type === 'pending' && data?.needs_onboarding === true) {
     localStorage.removeItem('wcf-tenant');
 	const returnTo = validatedReturnTo();
-	location.replace(returnTo.startsWith('/join') ? returnTo : '/join');
+	location.replace(returnTo.startsWith('/join') ? returnTo : '/onboarding');
     return;
   }
 	if (!['individual', 'organization_admin', 'organization_member'].includes(data?.workspace_type) || !data.tenant_id) {
@@ -740,7 +740,8 @@ window.handleEmailAuth = async function(e) {
 	  localStorage.setItem('wcf-auth-source', data?.auth_source === 'native' ? 'native' : 'builtin');
       if (onboarding) {
         localStorage.removeItem('wcf-tenant');
-		location.replace('/join');
+		const returnTo = validatedReturnTo();
+		location.replace(returnTo.startsWith('/join') ? returnTo : '/onboarding');
         return;
       }
       location.replace(tenantDashboardTarget(tenantID));
@@ -798,7 +799,8 @@ window.handleEmailAuth = async function(e) {
         if (onboarding) {
           // A native account with no org yet — send them to onboarding.
           localStorage.removeItem('wcf-tenant');
-		  location.replace('/join');
+		  const returnTo = validatedReturnTo();
+		  location.replace(returnTo.startsWith('/join') ? returnTo : '/onboarding');
         } else if (callback) {
           redirectToClient(callback, exchangeToken, responseEmail);
         } else {
@@ -1052,7 +1054,7 @@ if (!logoutRequested && localStorage.getItem('wcf-auth-token')) {
     redirectToClient(callback, token, email);
   } else if (!callback && authSource === 'builtin') {
     const tenantID = normalizeTenantID(localStorage.getItem('wcf-tenant'));
-	location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/join');
+	location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding');
   } else if (!callback) {
     redirectAfterAuth(localStorage.getItem('wcf-auth-email') || '');
   }

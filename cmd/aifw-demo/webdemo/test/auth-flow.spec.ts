@@ -843,7 +843,7 @@ test.describe('native (non-Firebase) signup', () => {
     await page.fill('#loginPassword', 'hunter2hunter');
     await page.click('#btnSubmit');
 
-    await expect(page).toHaveURL(/\/join$/);
+    await expect(page).toHaveURL(/\/onboarding$/);
     expect(loginPayload).toEqual({
       email: 'new@acme.io',
       password: 'hunter2hunter',
@@ -852,6 +852,55 @@ test.describe('native (non-Firebase) signup', () => {
     expect(callbackRequests).toBe(0);
     expect(await page.evaluate(() => localStorage.getItem('wcf-tenant'))).toBeNull();
     expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBe('native-session-token');
+  });
+
+  test('native login with a pending invitation returns to the join flow', async ({ page }) => {
+    // A user who arrived via an invitation link carries return_to=/join; unlike a
+    // plain signup (which creates an org via /onboarding), they must land back on
+    // the join flow to accept the invitation.
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ nativeSignup: true }),
+    }));
+    await page.route('**/api/auth/login', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ token: 'native-session-token', email: 'invitee@acme.io', tenant_id: '', needs_onboarding: true }),
+    }));
+
+    await page.goto('/login?return_to=%2Fjoin');
+    await page.fill('#loginEmail', 'invitee@acme.io');
+    await page.fill('#loginPassword', 'hunter2hunter');
+    await page.click('#btnSubmit');
+
+    await expect(page).toHaveURL(/\/join$/);
+  });
+
+  test('a signed-in web user with no organization is routed to create one', async ({ page }) => {
+    // Regression guard: a fresh web sign-in (e.g. Google) whose account has no org
+    // yet must land on /onboarding to CREATE an organization — not the /join flow,
+    // which only accepts an invitation to an existing org.
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({}),
+    }));
+    await page.route('**/api/onboarding/status*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ workspace_type: 'pending', tenant_id: '', needs_onboarding: true }),
+    }));
+    await page.addInitScript(() => {
+      localStorage.setItem('wcf-auth-token', 'signed-in-no-org');
+      localStorage.setItem('wcf-auth-email', 'founder@newco.io');
+      localStorage.setItem('wcf-auth-source', 'firebase');
+      localStorage.removeItem('wcf-tenant');
+    });
+
+    await page.goto('/login');
+
+    await expect(page).toHaveURL(/\/onboarding$/);
   });
 
   test('persisted native session without a tenant resumes onboarding', async ({ page }) => {
@@ -874,7 +923,7 @@ test.describe('native (non-Firebase) signup', () => {
 
     await page.goto('/login');
 
-    await expect(page).toHaveURL(/\/join$/);
+    await expect(page).toHaveURL(/\/onboarding$/);
     expect(lookupRequests).toBe(0);
   });
 
@@ -981,8 +1030,8 @@ test.describe('native (non-Firebase) signup', () => {
     await page.fill('#loginPassword', 'hunter2hunter');
     await page.click('#btnSubmit');
 
-    // New account with no org -> routed to the Join or Individual choice, session stored.
-    await expect(page).toHaveURL(/\/join$/);
+    // New account with no org -> routed to onboarding to create one, session stored.
+    await expect(page).toHaveURL(/\/onboarding$/);
     expect(registered).toEqual({ email: 'new@acme.io', password: 'hunter2hunter' });
     expect(await page.evaluate(() => localStorage.getItem('wcf-auth-token'))).toBe('native-token');
     expect(await page.evaluate(() => localStorage.getItem('wcf-auth-source'))).toBe('builtin');
