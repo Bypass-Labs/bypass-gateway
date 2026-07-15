@@ -952,8 +952,8 @@
   .wc .tl-day{position:relative;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);margin:14px 0 8px;}
 
   /* activity toolbar + cards */
-  .wc .toolbar{padding:10px 0 6px;display:flex;gap:8px;align-items:center;}
-  .wc .search{position:relative;flex:1;min-width:0;padding:0;background:none;border:0;}
+  .wc .toolbar{padding:10px 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .wc .search{display:block;position:relative;flex:1 1 200px;min-width:0;padding:0;background:none;border:0;}
   .wc .search input{width:100%;border:1px solid var(--line);border-radius:10px;padding:0 12px 0 34px;background:var(--surface);min-height:var(--tap);color:var(--ink);font-family:inherit;}
   .wc .search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--faint);}
   .wc .filters-btn{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-height:var(--tap);padding:0 13px;display:flex;align-items:center;gap:7px;font-weight:600;cursor:pointer;color:var(--ink);font-family:inherit;}
@@ -2863,7 +2863,7 @@ const VIEW_RENDERERS = Object.freeze({
   compliance:renderCompliance,
   chain:renderChain,
   devices:renderDevices,
-  activity:renderActivity,
+  activity:wcActivity,
   policies:renderPolicies,
   playground:renderPlayground,
   employees:renderEmployees,
@@ -8089,6 +8089,178 @@ async function wcAlerts(){
     };
     paint();
   }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('alerts',err,'Could not load Alerts')+'</div>'; }
+}
+
+/* ============================== ACTIVITY ============================== */
+const WC_FACETS=[
+  {key:'provider',label:'Provider',get:e=>e.provider},
+  {key:'model',label:'Model',get:e=>e.model},
+  {key:'user',label:'User',get:e=>e.user},
+  {key:'verdict',label:'Verdict',get:e=>e.verdict},
+  {key:'status',label:'HTTP status',get:e=>String(e.status||0)},
+];
+function wcActPasses(e,skipKey){
+  const f=wcState.activity.filters;
+  for(const fd of WC_FACETS){ if(fd.key===skipKey) continue; const s=f[fd.key]; if(s.size&&!s.has(fd.get(e))) return false; }
+  const q=wcState.activity.search.toLowerCase();
+  if(q && !((e.user+' '+e.provider+' '+e.model+' '+e.prompt+' '+e.host).toLowerCase().includes(q))) return false;
+  return true;
+}
+function wcActFiltered(){
+  const list=wcState.activity.events.filter(e=>wcActPasses(e));
+  const s=wcState.activity.sort;
+  list.sort((a,b)=> s==='time-old'?a.ts-b.ts : s==='latency'?b.latency-a.latency : s==='tokens'?b.tokens-a.tokens : b.ts-a.ts);
+  return list;
+}
+function wcActClearFilters(){WC_FACETS.forEach(f=>wcState.activity.filters[f.key].clear());wcState.activity.search='';wcState.activity.shown=25;}
+async function wcActivity(){
+  const target=document.getElementById('content');
+  const A=wcState.activity;
+  if(wcState.pendingActivity){
+    const pa=wcState.pendingActivity; wcState.pendingActivity=null; wcActClearFilters();
+    if(pa.provider) A.filters.provider.add(pa.provider);
+    if(pa.user) A.filters.user.add(pa.user);
+    if(pa.verdict) A.filters.verdict.add(pa.verdict);
+  }
+  target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
+  try{
+    const act=isRealOrg?await fetchAllProcessActivity():{events:[]};
+    if(!isActiveRenderTarget(target)) return;
+    A.events=(act.events||[]).map(wcNormEvent); A.bufferLimit=act.bufferLimit||null; A.lastCount=A.events.length;
+    target.innerHTML='<div class="wc" id="wcActRoot"></div>';
+    wcActPaint();
+    wcActStartPolling();
+  }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('activity',err,'Could not load Activity')+'</div>'; }
+}
+function wcActPaint(){
+  const root=document.getElementById('wcActRoot'); if(!root) return;
+  const A=wcState.activity;
+  const list=wcActFiltered();
+  const inWindow=A.events;
+  const total=list.length, users=new Set(list.map(e=>e.user)).size;
+  const lat=total?(list.reduce((s,e)=>s+e.latency,0)/total).toFixed(1):'0.0';
+  const errs=list.filter(e=>e.status>=400).length, blocked=list.filter(e=>e.vcls==='Blocked').length;
+  const tok=list.reduce((s,e)=>s+e.tokens,0);
+  const nFilters=WC_FACETS.reduce((s,f)=>s+A.filters[f.key].size,0);
+  // provider chips (counts vs other active filters)
+  const base=A.events.filter(e=>wcActPasses(e,'provider'));
+  const agg={}; base.forEach(e=>{(agg[e.provider]??={n:0,lat:0}).n++;agg[e.provider].lat+=e.latency;});
+  const provChips=Object.entries(agg).sort((a,b)=>b[1].n-a[1].n).map(([p,a])=>{
+    const on=A.filters.provider.has(p);
+    return `<button class="pchip ${on?'active':''}" data-p="${esc(p)}" aria-pressed="${on}"><span class="dot" style="background:${wcProvColor(p)}"></span>${esc(wcAppName(p))}<span class="n">${a.n}</span><span class="lat">${(a.lat/a.n).toFixed(1)}s</span></button>`;
+  }).join('');
+  // chips row
+  let chips='';
+  for(const f of WC_FACETS) for(const v of A.filters[f.key]) chips+=`<span class="chip">${esc(v)}<button data-rm="${f.key}|${esc(v)}" aria-label="Remove filter">✕</button></span>`;
+  if(nFilters||A.search) chips+=`<button class="chip clear" data-clearall>Clear all</button>`;
+  // rows
+  const shown=list.slice(0,A.shown);
+  const rowsHTML = shown.length ? shown.map(e=>`
+    <div class="card v-${e.vcls}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="Open event details">
+      <span class="time">${wcFmtAgo(e.ts)}</span>
+      <span class="user" title="${esc(e.user)}">${esc(e.user)}</span>
+      <span class="pm"><span class="dot" style="background:${wcProvColor(e.provider)}"></span><span class="model">${esc(e.model)} · ${esc(wcAppName(e.provider))}</span></span>
+      <span class="prompt">${e.prompt?('“'+esc(e.prompt)+'”'):'<span style="font-style:normal;color:var(--faint)">no prompt captured</span>'}</span>
+      <span class="badge-wrap"><span class="badge b-${e.vcls}">${esc(e.verdict)}</span></span>
+      <span class="meta"><span class="${e.status>=400?'err':''}">HTTP ${e.status||'—'}</span><span class="${e.latency>2?'slow':''}">${e.latency.toFixed(1)}s</span><span>${wcNum(e.tokens)} tok</span>${e.streaming?'<span>SSE</span>':''}</span>
+    </div>`).join('') : `<div class="empty"><b>No events match</b>Loosen a filter or widen the time range — the gateway is still recording.</div>`;
+  const more=list.length-A.shown;
+  const scopeNote=A.bufferLimit?`Scope: current gateway process · newest ${wcNum(A.bufferLimit)} requests`:'Scope: current gateway process';
+  root.innerHTML=`
+    <div class="widget" style="margin-bottom:10px"><div class="an-stats">
+      <div class="an-stat"><span class="k">Requests</span><div class="v">${wcNum(total)}</div></div>
+      <div class="an-stat"><span class="k">Users</span><div class="v">${wcNum(users)}</div></div>
+      <button class="an-stat" data-statblocked><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${wcNum(blocked)}</div></button>
+      <div class="an-stat"><span class="k">Errors</span><div class="v ${errs?'bad':''}">${wcNum(errs)}</div></div>
+      <div class="an-stat"><span class="k">Avg latency</span><div class="v">${lat}s</div></div>
+      <div class="an-stat"><span class="k">Tokens</span><div class="v">${wcNum(tok)}</div></div>
+    </div></div>
+    <div class="subtle" style="padding:0 2px 6px">${esc(scopeNote)}</div>
+    <div class="hscroll" style="padding:2px 0 4px" id="wcProviders">${provChips||'<span class="subtle">No provider traffic yet.</span>'}</div>
+    <div class="toolbar">
+      <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+        <input id="wcSearch" type="search" placeholder="Search events…" aria-label="Search events" value="${esc(A.search)}"></div>
+      <button class="filters-btn ${nFilters?'has':''}" id="wcFiltersBtn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M4.5 8h7M7 12h2"/></svg><span>Filters</span>${nFilters?`<span class="cnt">${nFilters}</span>`:''}</button>
+      <button class="live-btn2 btn sm" id="wcLiveBtn" style="min-height:40px">${A.live?'⏸ Pause':'▶ Live'}${A.buffered?` <span style="font-family:var(--mono)">${A.buffered}</span>`:''}</button>
+    </div>
+    <div class="chipsrow hscroll" style="padding:0 0 2px">${chips}</div>
+    <div class="meta-row"><span class="count">${wcNum(list.length)} of ${wcNum(inWindow.length)} events</span><span class="spacer"></span>
+      <select class="sort-select" id="wcSort" aria-label="Sort events">
+        <option value="time-new" ${A.sort==='time-new'?'selected':''}>Newest first</option>
+        <option value="time-old" ${A.sort==='time-old'?'selected':''}>Oldest first</option>
+        <option value="latency" ${A.sort==='latency'?'selected':''}>Slowest first</option>
+        <option value="tokens" ${A.sort==='tokens'?'selected':''}>Most tokens</option></select>
+      <div class="density" role="group" aria-label="Row density">
+        <button id="wcDenC" class="${A.density==='comfortable'?'on':''}" aria-label="Comfortable"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12M2 8h12M2 13h12"/></svg></button>
+        <button id="wcDenX" class="${A.density==='compact'?'on':''}" aria-label="Compact"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 2.5h12M2 5.5h12M2 8.5h12M2 11.5h12M2 14h12"/></svg></button>
+      </div></div>
+    <div class="list ${A.density==='compact'?'compact':''}"><div class="cards-shell">
+      <div class="dt-head dt-activity"><span>Time</span><span>User</span><span>Source</span><span>Prompt</span><span class="num">Verdict · metrics</span></div>
+      <div id="wcRows">${rowsHTML}</div>
+      ${more>0?`<button class="load-more" id="wcLoadMore">Load ${Math.min(25,more)} more (${more} remaining)</button>`:''}
+    </div></div>`;
+  // wiring
+  root.querySelector('[data-statblocked]').onclick=()=>{A.filters.verdict=new Set(['Blocked']);A.shown=25;wcActPaint();};
+  root.querySelectorAll('#wcProviders .pchip').forEach(b=>b.onclick=()=>{const s=A.filters.provider,p=b.dataset.p;s.has(p)?s.delete(p):s.add(p);A.shown=25;wcActPaint();});
+  root.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const [k,v]=b.dataset.rm.split('|');A.filters[k].delete(v);A.shown=25;wcActPaint();});
+  const ca=root.querySelector('[data-clearall]'); if(ca) ca.onclick=()=>{wcActClearFilters();wcActPaint();};
+  const si=root.querySelector('#wcSearch'); si.oninput=e=>{A.search=e.target.value.trim();A.shown=25;wcActPaintRowsOnly();updateSearchMeta();};
+  function updateSearchMeta(){}
+  root.querySelector('#wcFiltersBtn').onclick=()=>wcFacetSheet({title:'Filters',facetDefs:WC_FACETS,filtersObj:A.filters,openSet:A.openFacets,
+    baseFor:k=>A.events.filter(e=>wcActPasses(e,k)),onChange:()=>{A.shown=25;wcActPaint();},applyLabel:()=>`Show ${wcActFiltered().length} events`});
+  root.querySelector('#wcLiveBtn').onclick=()=>{A.live=!A.live;if(A.live){A.buffered=0;wcActivity();showToast('Live tail resumed');}else{showToast('Paused — new events buffer on the Live button');wcActPaint();}};
+  root.querySelector('#wcSort').onchange=e=>{A.sort=e.target.value;wcActPaint();};
+  root.querySelector('#wcDenC').onclick=()=>{A.density='comfortable';wcActPaint();};
+  root.querySelector('#wcDenX').onclick=()=>{A.density='compact';wcActPaint();};
+  const lm=root.querySelector('#wcLoadMore'); if(lm) lm.onclick=()=>{A.shown+=25;wcActPaint();};
+  wcActWireRows(root);
+}
+function wcActPaintRowsOnly(){ wcActPaint(); }
+function wcActWireRows(root){
+  root.querySelectorAll('#wcRows .card').forEach(r=>{
+    const open=()=>wcOpenEvent(r.dataset.id);
+    r.onclick=open; r.onkeydown=ev=>{if(ev.key==='Enter')open();};
+  });
+}
+function wcActStartPolling(){
+  const A=wcState.activity;
+  if(A.pollTimer) clearInterval(A.pollTimer);
+  A.pollTimer=setInterval(async()=>{
+    if(currentView!=='activity'){clearInterval(A.pollTimer);A.pollTimer=null;return;}
+    if(!isRealOrg) return;
+    try{
+      const act=await fetchAllProcessActivity();
+      if(currentView!=='activity') return;
+      const fresh=(act.events||[]).map(wcNormEvent);
+      const delta=Math.max(0,fresh.length-(A.lastCount||0));
+      A.lastCount=fresh.length;
+      if(A.live){ A.events=fresh; A.bufferLimit=act.bufferLimit||A.bufferLimit; A.buffered=0; wcActPaint(); }
+      else if(delta){ A.buffered=(A.buffered||0)+delta; const lb=document.getElementById('wcLiveBtn'); if(lb) lb.innerHTML=`▶ Live <span style="font-family:var(--mono)">${A.buffered}</span>`; }
+    }catch(_){}
+  },8000);
+}
+function wcOpenEvent(id){
+  const e=wcState.activity.events.find(x=>x.id===id); if(!e) return;
+  const rule = e.matched.length?e.matched[0]:(e.ruleId||'');
+  const body=`
+    <div class="d-sec"><h3>Request</h3><div class="kv">
+      <span class="k">Time</span><span class="v">${wcFmtAgo(e.ts)}</span>
+      <span class="k">User</span><span class="v">${esc(e.user)}</span>
+      <span class="k">Application</span><span class="v">${esc(wcAppName(e.provider))}</span>
+      <span class="k">Provider</span><span class="v">${esc(e.provider)}</span>
+      <span class="k">Model</span><span class="v">${esc(e.model)}</span>
+      ${e.host?`<span class="k">Host</span><span class="v">${esc(e.host)}${e.path?esc(e.path):''}${e.streaming?' (SSE)':''}</span>`:''}
+      <span class="k">HTTP status</span><span class="v">${e.status||'—'}</span>
+      <span class="k">Latency</span><span class="v">${e.latency.toFixed(1)}s</span>
+      <span class="k">Tokens</span><span class="v">${wcNum(e.tokIn)} in / ${wcNum(e.tokOut)} out</span>
+    </div></div>
+    ${e.prompt?`<div class="d-sec"><h3>Prompt</h3><div class="prompt-box">“${esc(e.prompt)}”</div></div>`:''}
+    ${e.response?`<div class="d-sec"><h3>AI response</h3><div class="prompt-box" style="font-style:normal">${esc(e.response)}</div></div>`:''}
+    ${rule?`<div class="d-sec"><h3>Rule evaluation</h3><div class="rule-hit"><b>${esc(rule)}</b> → ${esc(e.verdict)}${e.detection?`<div class="why">${esc(e.detection)}</div>`:''}</div></div>`
+      :`<div class="d-sec"><h3>Rule evaluation</h3><div class="kv"><span class="k">Matched rules</span><span class="v">none — default policy (${esc(e.verdict)})</span></div></div>`}`;
+  const foot=[wcMkBtn('Close','',wcCloseSheet)];
+  if(isRealOrg && typeof openNewRuleDrawer==='function') foot.push(wcMkBtn('Create rule from event','primary',()=>{wcCloseSheet();try{openNewRuleDrawer();}catch(_){nav('rules');}}));
+  wcSheet({title:'Request',badge:`<span class="badge b-${e.vcls}">${esc(e.verdict)}</span>`,body,foot});
 }
 
 applyI18n();
