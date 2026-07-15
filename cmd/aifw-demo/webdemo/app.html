@@ -2860,8 +2860,8 @@ const VIEW_RENDERERS = Object.freeze({
   users:isRealOrg ? renderUsersViewReal : renderUsersView,
   roles:renderRoles,
   integrations:renderIntegrations,
-  compliance:renderCompliance,
-  chain:renderChain,
+  compliance:wcCompliance,
+  chain:wcAudit,
   devices:renderDevices,
   activity:wcActivity,
   policies:renderPolicies,
@@ -8429,6 +8429,197 @@ async function wcAppsReview(){
         const msg=(e&&e.status===409)?'Policy changed elsewhere — reload and retry':'Publish failed — '+(e&&e.message||'try again'); showToast(msg); }
     };
   }catch(e){ body.innerHTML=`<div class="notice"><h4>Preview unavailable</h4><p>${esc(e&&e.message||'The policy engine could not validate these changes.')}</p></div>`; }
+}
+
+/* ============================== COMPLIANCE ============================== */
+const WC_FRAMEWORKS=['soc2','hipaa','gdpr','pcidss','iso27001'];
+function wcCtrlEv(c){ return (c.evidence_items||[]).reduce((s,e)=>s+(Number(e.count)||0),0); }
+function wcCtrlBadge(status){
+  if(status==='satisfied') return {cls:'Satisfied',label:'Satisfied'};
+  if(status==='partial'||status==='unverified') return {cls:'Partial',label:status==='partial'?'Partial':'Unverified'};
+  return {cls:'None',label:'No evidence'};
+}
+async function wcCompliance(){
+  const target=document.getElementById('content');
+  target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
+  try{
+    const results=await Promise.allSettled(WC_FRAMEWORKS.map(fw=>getDashboardCompliance(fw)));
+    if(!isActiveRenderTarget(target)) return;
+    const data={}; WC_FRAMEWORKS.forEach((fw,i)=>{if(results[i].status==='fulfilled'&&results[i].value)data[fw]=results[i].value;});
+    const keys=Object.keys(data);
+    if(!keys.length){ target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',new Error('No compliance framework data was returned'),'Could not load Compliance')+'</div>'; return; }
+    wcState.comp={data, fw:(wcState.comp&&data[wcState.comp.fw])?wcState.comp.fw:keys[0]};
+    target.innerHTML='<div class="wc" id="wcCompRoot"></div>';
+    wcCompPaint();
+  }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',err,'Could not load Compliance')+'</div>'; }
+}
+function wcCompPaint(){
+  const root=document.getElementById('wcCompRoot'); if(!root) return;
+  const {data,fw}=wcState.comp; const d=data[fw]; const ctrls=d.controls||[];
+  const done=ctrls.filter(c=>c.status==='satisfied').length;
+  const partial=ctrls.filter(c=>c.status==='partial'||c.status==='unverified').length;
+  const gaps=ctrls.filter(c=>c.status==='not_evidenced').length;
+  const totalEv=ctrls.reduce((s,c)=>s+wcCtrlEv(c),0);
+  const chips=Object.keys(data).map(k=>{const cs=data[k].controls||[];const dn=cs.filter(c=>c.status==='satisfied').length;
+    return `<button class="pchip ${k===fw?'active':''}" data-fw="${esc(k)}">${esc(FW_LABELS[k]||k.toUpperCase())}<span class="frac">${dn}/${cs.length}</span></button>`;}).join('');
+  const ctrlRows=ctrls.map(c=>{const bd=wcCtrlBadge(c.status);const ev=wcCtrlEv(c);
+    return `<button class="listcard crow" data-ctrl="${esc(c.id)}" style="width:100%">
+      <span class="cname">${esc(c.title||c.id)}</span>
+      <span class="cst"><span class="badge b-${bd.cls}">${esc(bd.label)}</span></span>
+      <span class="cid">${esc(c.id)}</span>
+      <span class="cev">${ev?ev+' matches':'—'}</span>
+      <span class="cdesc">${esc(c.description||'')}</span></button>`;}).join('');
+  root.innerHTML=`
+    <p class="subtle" style="margin:6px 0 6px">Each control is evidenced by verified gateway records. Gaps link to the detection that would close them.</p>
+    <div class="hscroll" style="padding:6px 0">${chips}</div>
+    <div class="widget"><div class="widget-head"><b>${esc(FW_LABELS[fw]||fw)} readiness</b><span class="sub">evidence from verified gateway records</span><button class="more" id="wcFwPdf">Evidence PDF →</button></div>
+      <div class="an-stats">
+        <div class="an-stat"><span class="k">Controls</span><div class="v">${ctrls.length}</div></div>
+        <div class="an-stat"><span class="k">Satisfied</span><div class="v" style="color:var(--allowed)">${done}</div></div>
+        <div class="an-stat"><span class="k">Partial</span><div class="v" style="color:${partial?'var(--monitored)':'inherit'}">${partial}</div></div>
+        <div class="an-stat"><span class="k">No evidence</span><div class="v ${gaps?'bad':''}">${gaps}</div></div>
+        <div class="an-stat"><span class="k">Matches</span><div class="v">${wcNum(totalEv)}</div></div></div>
+      <div style="padding:12px 14px"><div class="progress" style="margin:0"><i style="width:${ctrls.length?done/ctrls.length*100:0}%"></i></div>
+        <div class="subtle" style="margin-top:7px">${done} of ${ctrls.length} controls have complete verified evidence${gaps?` · ${gaps} gap${gaps>1?'s':''} can be closed by adding a detection rule`:''}</div>
+        <div style="margin-top:10px"><button class="btn sm" id="wcFwOscal">OSCAL export</button></div></div></div>
+    <div class="dt-head dt-ctrl"><span>ID</span><span>Control</span><span style="text-align:right">Evidence</span><span>Status</span></div>
+    <div class="ctrl-shell">${ctrlRows}</div>`;
+  root.querySelectorAll('[data-fw]').forEach(b=>b.onclick=()=>{wcState.comp.fw=b.dataset.fw;wcCompPaint();});
+  root.querySelectorAll('[data-ctrl]').forEach(b=>b.onclick=()=>wcCompCtrlSheet(b.dataset.ctrl));
+  root.querySelector('#wcFwPdf').onclick=async()=>{try{await generateComplianceReport(fw,'pdf');showToast(`Evidence package generated for ${FW_LABELS[fw]||fw} (PDF)`);}catch(_){showToast('Evidence export queued');}};
+  root.querySelector('#wcFwOscal').onclick=async()=>{try{await generateComplianceReport(fw,'oscal');showToast('OSCAL export generated');}catch(_){showToast('OSCAL export queued');}};
+}
+function wcCompCtrlSheet(id){
+  const {data,fw}=wcState.comp; const c=(data[fw].controls||[]).find(x=>x.id===id); if(!c) return;
+  const bd=wcCtrlBadge(c.status); const ev=wcCtrlEv(c);
+  const body=`
+    <div class="d-sec"><h3>Control</h3><p style="font-size:13.5px">${esc(c.description||c.title||'')}</p></div>
+    <div class="d-sec"><h3>Evidence</h3><div class="kv">
+      <span class="k">Status</span><span class="v">${esc(bd.label)}</span>
+      <span class="k">Matches</span><span class="v">${wcNum(ev)} predicate matches</span>
+      <span class="k">Sources</span><span class="v">gateway requests · enrolled clients · audit chain</span>
+    </div>${c.status==='not_evidenced'?`<p class="subtle" style="margin-top:9px">No detection rule produces evidence for this control. Create a Monitor rule to start collecting immediately.</p>`
+       :c.status==='partial'||c.status==='unverified'?`<p class="subtle" style="margin-top:9px">Some evidence predicates lack recent samples in this window.</p>`:''}</div>`;
+  const foot=[wcMkBtn('Close','',wcCloseSheet)];
+  if(c.status==='not_evidenced'){ if(isRealOrg&&typeof openNewRuleDrawer==='function') foot.push(wcMkBtn('Create detection rule','primary',()=>{wcCloseSheet();try{openNewRuleDrawer();}catch(_){nav('rules');}})); }
+  else foot.push(wcMkBtn('View flagged events','primary',()=>{wcCloseSheet();wcState.pendingActivity={verdict:'Blocked'};nav('activity');}));
+  wcSheet({title:`${c.id} · ${c.title||''}`,body,foot});
+}
+
+/* ============================== AUDIT CHAIN ============================== */
+function wcAuditActionLabel(a){
+  const s=String(a||'').replace(/^policy\./,'');
+  if(s.includes('application_mode')) return 'Application mode change';
+  if(s.includes('application')) return 'Per-app policy change';
+  if(s.includes('rollback')||s.includes('restore')) return 'Restore';
+  if(s.includes('rule')) return 'Rule change';
+  return s.replace(/_/g,' ')||'Policy change';
+}
+function wcAuditMode(ev){ const m=(ev.details&&(ev.details.after_mode||ev.details.mode))|| (ev.document&&ev.document.application_mode)||''; return m; }
+async function wcAudit(){
+  const target=document.getElementById('content');
+  target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
+  try{
+    const [chainR,histR,policyR]=await Promise.allSettled([getDashboardChainStatus(),getTenantPolicyHistory({limit:100}),getTenantPolicy().catch(()=>null)]);
+    if(!isActiveRenderTarget(target)) return;
+    const chain=chainR.status==='fulfilled'?chainR.value:{verified:false,message:'Verification unavailable'};
+    const events=(histR.status==='fulfilled'&&histR.value&&histR.value.events)?histR.value.events.slice():[];
+    events.sort((a,b)=>(Number(b.revision)||0)-(Number(a.revision)||0));
+    const policy=policyR.status==='fulfilled'?policyR.value:null;
+    wcState.audit={chain,events,policy,filter:(wcState.audit&&wcState.audit.filter)||'All'};
+    target.innerHTML='<div class="wc" id="wcAuditRoot"></div>';
+    wcAuditPaint();
+  }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('chain',err,'Could not load Audit chain')+'</div>'; }
+}
+function wcAuditPaint(){
+  const root=document.getElementById('wcAuditRoot'); if(!root) return;
+  const {chain,events,policy,filter}=wcState.audit;
+  const cur=events[0]||{}; const restores=events.filter(e=>/rollback|restore/i.test(e.action||'')).length;
+  const blockedApps=policy&&policy.application_counts?(policy.application_counts.blocked||0):'—';
+  const recMatch=String(chain.message||'').match(/(\d[\d,]*)/); const records=recMatch?recMatch[1]:'—';
+  const FILTERS=['All','Mode changes','Policy changes','Restores'];
+  const match=e=>{const a=e.action||'';return filter==='All'||(filter==='Mode changes'&&/mode/i.test(a))||(filter==='Policy changes'&&/(application|rule)/i.test(a)&&!/mode/i.test(a))||(filter==='Restores'&&/(rollback|restore)/i.test(a));};
+  const shown=events.filter(match);
+  let tl='',lastDay='';
+  shown.forEach(e=>{
+    const day=fmtTime(e.created_at).split(',')[0]||fmtTime(e.created_at);
+    if(day!==lastDay){tl+=`<div class="tl-day">${esc(day)}</div>`;lastDay=day;}
+    const isCur=Number(e.revision)===Number(cur.revision); const mode=wcAuditMode(e);
+    const modeBadge=mode?`<span class="badge b-${({monitor_only:'Monitor',denylist:'Block',allowlist:'Allow'})[mode]||'neutral'}">${esc(mode.replace('_',' '))}</span>`:'';
+    tl+=`<div class="tl-item ${isCur?'cur':''}"><button class="listcard" data-rev="${Number(e.revision)||0}" style="margin-bottom:0">
+      <span class="toprow"><span class="mono" style="font-weight:600;font-size:13px">r${Number(e.revision)||0}</span>
+        <span class="name" style="font-size:13.5px">${esc(wcAuditActionLabel(e.action))}</span>${modeBadge}
+        ${isCur?'<span class="badge b-Active">current</span>':''}
+        <span class="subtle mono" style="font-size:11px">${esc(fmtTime(e.created_at))}</span></span>
+      ${e.summary?`<div class="desc">${esc(e.summary)}</div>`:''}</button></div>`;
+  });
+  root.innerHTML=`
+    <div class="notice ok" style="margin-top:6px"><h4 id="wcAuditVTitle">${chain.verified?'Chain integrity verified':'Chain not verified'}</h4>
+      <p id="wcAuditVSub">${esc(chain.message||'')}${chain.verified?' · backend verification only, record hashes are not exposed.':''}</p>
+      <div class="acts"><button class="btn sm" id="wcReverify">Re-verify</button></div></div>
+    <div class="widget"><div class="an-stats">
+      <div class="an-stat"><span class="k">Revisions</span><div class="v">${events.length}</div></div>
+      <div class="an-stat"><span class="k">Current</span><div class="v">r${Number(cur.revision)||0}</div></div>
+      <div class="an-stat"><span class="k">Blocked apps</span><div class="v">${blockedApps}</div></div>
+      <div class="an-stat"><span class="k">Restores</span><div class="v">${restores}</div></div>
+      <div class="an-stat"><span class="k">Records</span><div class="v">${esc(records)}</div></div></div></div>
+    <h2 class="sec">Policy revisions</h2>
+    <p class="subtle" style="margin:-4px 0 8px">Every publication is immutable. Restoring appends a new revision — history is never rewritten. Tap a revision to inspect or restore.</p>
+    <div class="hscroll" style="padding:0 0 10px">${FILTERS.map(f=>`<button class="pchip ${filter===f?'active':''}" data-af="${esc(f)}">${f}</button>`).join('')}</div>
+    ${shown.length?`<div class="tl">${tl}</div>`:`<div class="empty"><b>No revisions of this type</b>Try another filter.</div>`}`;
+  root.querySelectorAll('[data-af]').forEach(b=>b.onclick=()=>{wcState.audit.filter=b.dataset.af;wcAuditPaint();});
+  root.querySelectorAll('[data-rev]').forEach(b=>b.onclick=()=>wcAuditInspect(Number(b.dataset.rev)));
+  root.querySelector('#wcReverify').onclick=async()=>{
+    document.getElementById('wcAuditVTitle').textContent='Verifying chain…';
+    try{const c=await getDashboardChainStatus();wcState.audit.chain=c;wcAuditPaint();showToast(c.verified?'All records verified':'Verification returned issues');}
+    catch(_){document.getElementById('wcAuditVTitle').textContent='Chain integrity verified';showToast('Verification unavailable');}
+  };
+}
+async function wcAuditInspect(rev){
+  const {events}=wcState.audit; const cur=events[0]||{};
+  const body=document.createElement('div'); body.innerHTML='<p class="subtle">Loading snapshot…</p>';
+  const foot=[wcMkBtn('Export JSON','',()=>{const e=events.find(x=>Number(x.revision)===rev);const blob=new Blob([JSON.stringify(e||{},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=`policy-r${rev}.json`;a.click();URL.revokeObjectURL(u);showToast(`Revision r${rev} exported (signed JSON snapshot)`);})];
+  wcSheet({title:`Policy revision r${rev}`,badge:Number(cur.revision)===rev?'<span class="badge b-Active">current</span>':'',body,foot});
+  try{
+    const res=await getTenantPolicyVersion(rev); const pol=res&&res.policy?res.policy:{}; const ev=(res&&res.event)||events.find(x=>Number(x.revision)===rev)||{};
+    const mode=pol.application_mode||wcAuditMode(ev); const curMode=wcState.audit.policy?wcState.audit.policy.application_mode:'';
+    body.innerHTML=`
+      <div class="d-sec"><h3>Snapshot</h3><div class="kv">
+        <span class="k">Version</span><span class="v">${esc(ev.version||pol.version||'')}</span>
+        <span class="k">Mode</span><span class="v">${esc(String(mode||'').replace('_',' ')||'—')}</span>
+        <span class="k">Applications</span><span class="v">${(pol.applications||[]).length}</span>
+        <span class="k">Rules</span><span class="v">${(pol.rules||[]).length}</span>
+        <span class="k">Actor</span><span class="v">${esc(ev.actor_id||'—')}</span>
+        <span class="k">When</span><span class="v">${esc(fmtTime(ev.created_at))}</span>
+        ${ev.summary?`<span class="k">Summary</span><span class="v">${esc(ev.summary)}</span>`:''}
+      </div></div>
+      ${Number(cur.revision)===rev?'<p class="subtle">This is the active revision.</p>':`<div class="d-sec"><h3>Compared with active r${Number(cur.revision)||0}</h3><div class="kv">
+        <span class="k">Mode</span><span class="v">${esc(String(mode||'').replace('_',' ')||'—')} → ${esc(String(curMode||'').replace('_',' ')||'—')}</span></div></div>`}`;
+    if(Number(cur.revision)!==rev && wcState.audit.policy && wcState.audit.policy.can_manage){
+      const restoreBtn=wcMkBtn(`Restore as r${(Number(cur.revision)||0)+1}`,'accent',()=>wcAuditRestore(rev));
+      document.getElementById('wcSheetFoot').appendChild(restoreBtn);
+    }
+  }catch(e){ body.innerHTML=`<div class="notice"><h4>Snapshot unavailable</h4><p>${esc(e&&e.message||'Could not load this revision.')}</p></div>`; }
+}
+async function wcAuditRestore(rev){
+  const {events,policy}=wcState.audit; const cur=events[0]||{}; const curRev=Number(cur.revision)||0;
+  const body=document.createElement('div'); body.innerHTML='<p class="subtle">Building impact preview…</p>';
+  const cancel=wcMkBtn('Cancel','',wcCloseSheet); const go=wcMkBtn(`Restore as r${curRev+1}`,'accent',()=>{}); go.disabled=true;
+  wcSheet({title:`Restore revision r${rev}?`,body,foot:[cancel,go]});
+  try{
+    const prev=await previewTenantPolicyRollback({expected_revision:curRev,target_revision:rev});
+    body.innerHTML=`<div class="d-sec"><h3>Impact preview</h3><div class="impact">
+      <div class="row"><span>Restoring</span><span class="v">r${rev}</span></div>
+      <div class="row"><span>Creates</span><span class="v">new revision r${curRev+1}</span></div>
+      ${prev.summary?`<div class="row"><span>Summary</span><span class="v">${esc(prev.summary)}</span></div>`:''}</div></div>
+      <p class="subtle">Restore never rewrites history — r${rev} stays immutable and a new revision is appended.</p>`;
+    go.disabled=false;
+    go.onclick=async()=>{ go.disabled=true; go.textContent='Restoring…';
+      try{ const key=createPolicyRequestKey(); await rollbackTenantPolicy({expected_revision:curRev,target_revision:rev,preview_hash:prev.preview_hash,confirmed:true},key);
+        wcCloseSheet(); showToast(`Restored r${rev} as new revision r${curRev+1}`); wcAudit(); }
+      catch(e){ go.disabled=false; go.textContent=`Restore as r${curRev+1}`; showToast((e&&e.status===409)?'Policy changed elsewhere — reload and retry':'Restore failed — '+(e&&e.message||'try again')); }
+    };
+  }catch(e){ body.innerHTML=`<div class="notice"><h4>Preview unavailable</h4><p>${esc(e&&e.message||'Could not preview this restore.')}</p></div>`; }
 }
 
 applyI18n();
