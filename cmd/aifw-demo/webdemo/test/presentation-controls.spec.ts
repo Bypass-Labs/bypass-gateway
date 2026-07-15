@@ -704,9 +704,14 @@ test.describe('presentation-safe controls', () => {
     });
 
     await page.goto('/get-started');
+    // The release-verification block (status, SHA-256, signing/validation attestations)
+    // is intentionally hidden from end users but retained in the DOM for release CI,
+    // agents, and tooling. Assertions below therefore read DOM text/attributes (which do
+    // not require visibility), and the retry is triggered via dispatchEvent rather than a
+    // user click since the control is not painted.
     await expect(page.locator('#releaseMetadataStatus')).toHaveClass(/error/);
     await expect(page.locator('#releaseMetadataMessage')).toContainText('Do not install');
-    await page.locator('#releaseMetadataRetry').click();
+    await page.locator('#releaseMetadataRetry').dispatchEvent('click');
 
     await expect(page.locator('#releaseMetadataStatus')).not.toHaveClass(/error/);
     await expect(page.locator('#releaseMetadataMessage')).toContainText('Evaluation release v2.4.1');
@@ -722,7 +727,8 @@ test.describe('presentation-safe controls', () => {
     await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('inspected HTTPS');
     await expect(windows.locator('xpath=..').locator('[data-release-validation]')).toContainText('Claude policy block');
     await expect(page.getByRole('link', {name:'Download for Windows'})).toHaveAttribute('href', '/downloads/wcf-client.msi?version=2.4.1');
-    await expect(page.locator('[data-download-checksums]')).toHaveAttribute('href', '/downloads/checksums.txt?version=2.4.1');
+    // The public "open the complete checksum file" link was removed from the decluttered
+    // download page; the per-artifact SHA-256 remains in the DOM (asserted above).
     await expect(page.locator('[data-i18n="dl.win.permissions"]')).toContainText('Administrator approval is required');
     await expect(page.locator('body')).not.toContainText('wcf-client.exe --install');
 
