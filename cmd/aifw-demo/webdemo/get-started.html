@@ -94,6 +94,11 @@
   .release-checksum { display: block; font-family: var(--font-mono); font-size: 0.6875rem; overflow-wrap: anywhere; color: var(--ink); }
   .release-assurance { width: 100%; font-size: 0.75rem !important; text-align: left; }
   .dl-disclosure { width: 100%; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.75rem !important; text-align: left; color: var(--ink-secondary) !important; }
+  /* Release verification detail (version, published SHA-256, signing/native-validation
+     attestation, and admin/permission disclosures) is kept in the DOM for release CI,
+     agents, and tooling — readable via [data-release-checksum]/[data-release-*] and the
+     /api/downloads/metadata endpoint — but hidden from the end-user download view. */
+  #releaseMetadataStatus, .release-meta, .release-assurance, .dl-disclosure { display: none !important; }
 
   /* Mode cards */
   .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; max-width: 860px; margin: 0 auto; }
@@ -289,7 +294,18 @@
         </div>
       </div>
       <div class="release-status" id="downloadInitiationStatus" role="status" aria-live="polite" tabindex="-1" hidden></div>
-      <p class="dl-reqs" style="margin-top:16px"><a href="/downloads/checksums.txt" target="_blank" rel="noopener" data-download-checksums data-i18n="dl.checksums">Open the complete published checksum file</a></p>
+    </div>
+  </section>
+
+  <section class="section section--band" id="create-account">
+    <div class="container">
+      <p class="eyebrow" data-i18n="acct.eyebrow">Next step</p>
+      <h2 data-i18n="acct.title">Create your account</h2>
+      <p class="lede" data-i18n="acct.sub">Sign up to onboard your organization, assign roles, set enforcement policy, and see every enrolled device's activity in one place.</p>
+      <div class="cta-btns">
+        <a class="btn primary" href="/login?signup=1" data-i18n="acct.cta">Create your account</a>
+        <a class="btn" href="/demo" data-i18n="acct.demo">View demo &rarr;</a>
+      </div>
     </div>
   </section>
 
@@ -559,6 +575,7 @@ var i18n = {
     'dl.ext.btn': 'Download for Chrome / Edge', 'dl.ext.reqs': 'Target: Chrome 116+ &middot; Edge 116+ &middot; Chromium-based',
     'dl.ext.permissions': 'Unzip and load the package as an unpacked extension in a test profile with Developer mode enabled. No operating-system administrator permission is normally required, but managed-browser policy may prohibit unpacked extensions. This package is not a Chrome Web Store release.',
     'dl.meta.version': 'Client version', 'dl.meta.bundle': 'Release', 'dl.meta.date': 'Released', 'dl.checksums': 'Open the complete published checksum file',
+    'acct.eyebrow': 'Next step', 'acct.title': 'Create your account', 'acct.sub': 'Sign up to onboard your organization, assign roles, set enforcement policy, and see every enrolled device\'s activity in one place.', 'acct.cta': 'Create your account', 'acct.demo': 'View demo &rarr;',
     'modes.eyebrow': 'Setup modes', 'modes.title': 'Two ways to get started', 'modes.sub': 'Choose the mode that fits your situation. You can switch later.',
     'mode.ind.tag': 'INDIVIDUAL', 'mode.ind.title': 'Quick Start (Self-serve)',
     'mode.ind.desc': 'For individual evaluation. Run the local dashboard without an organization or App ID; external Google or email sign-in depends on a configured identity service.',
@@ -623,6 +640,7 @@ var i18n = {
     'dl.ext.btn': 'Скачать для Chrome / Edge', 'dl.ext.reqs': 'Целевые браузеры: Chrome 116+ &middot; Edge 116+ &middot; Chromium',
     'dl.ext.permissions': 'Распакуйте архив и загрузите расширение как распакованное в тестовый профиль с включённым режимом разработчика. Обычно права администратора ОС не нужны, но политика управляемого браузера может запрещать такие расширения. Этот пакет не опубликован в Chrome Web Store.',
     'dl.meta.version': 'Версия клиента', 'dl.meta.bundle': 'Релиз', 'dl.meta.date': 'Дата релиза', 'dl.checksums': 'Открыть полный опубликованный файл контрольных сумм',
+    'acct.eyebrow': 'Следующий шаг', 'acct.title': 'Создайте аккаунт', 'acct.sub': 'Зарегистрируйтесь, чтобы подключить организацию, назначить роли, задать политику блокировки и видеть активность всех устройств в одном месте.', 'acct.cta': 'Создать аккаунт', 'acct.demo': 'Смотреть демо &rarr;',
     'modes.eyebrow': 'Режимы настройки', 'modes.title': 'Два пути начать', 'modes.sub': 'Выберите подходящий режим. Переключиться можно позже.',
     'mode.ind.tag': 'ИНДИВИДУАЛЬНЫЙ', 'mode.ind.title': 'Быстрый старт (самообслуживание)',
     'mode.ind.desc': 'Для индивидуальной оценки. Локальный дашборд работает без организации и App ID; внешний вход через Google или email требует настроенного сервиса идентификации.',
@@ -817,7 +835,7 @@ function setReleaseMetadataUnavailable(copy) {
     link.removeAttribute('data-release-bound');
     link.setAttribute('aria-disabled', 'true');
   });
-  document.querySelector('[data-download-checksums]').setAttribute('href', '/downloads/checksums.txt');
+  document.querySelector('[data-download-checksums]')?.setAttribute('href', '/downloads/checksums.txt');
 }
 
 async function loadReleaseMetadata() {
@@ -859,7 +877,7 @@ async function loadReleaseMetadata() {
       link.setAttribute('data-release-bound', 'true');
       link.removeAttribute('aria-disabled');
     });
-    document.querySelector('[data-download-checksums]').setAttribute('href', payload.checksums_url);
+    document.querySelector('[data-download-checksums]')?.setAttribute('href', payload.checksums_url);
     message.textContent = payload.channel === 'production'
       ? copy.readyProduction(payload.version, displayDate)
       : copy.readyEvaluation(payload.version, displayDate);
