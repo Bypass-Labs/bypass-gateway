@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"regexp/syntax"
 	"strings"
-	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -22,7 +22,7 @@ var (
 	ErrUnknownSev     = errors.New("rules: unknown severity")
 	ErrPatternCompile = errors.New("rules: pattern compile failed")
 	ErrEmptyCombo     = errors.New("rules: combo group empty")
-	ErrRulePerf       = errors.New("rules: catastrophic backtracking detected")
+	ErrPatternComplex = errors.New("rules: compiled pattern is too complex")
 	ErrPatternTooLong = errors.New("rules: pattern exceeds 4096 bytes")
 )
 
@@ -86,12 +86,12 @@ func Load(data []byte) (*RuleSet, error) {
 		if len(r.Pattern) > 4096 {
 			return nil, fmt.Errorf("%w: rule[%s]", ErrPatternTooLong, r.ID)
 		}
+		if err := validatePatternComplexity(r.Pattern); err != nil {
+			return nil, fmt.Errorf("%w: rule[%s]: %v", ErrPatternComplex, r.ID, err)
+		}
 		re, err := regexp.Compile(r.Pattern)
 		if err != nil {
 			return nil, fmt.Errorf("%w: rule[%s]: %v", ErrPatternCompile, r.ID, err)
-		}
-		if err := perfGuard(re); err != nil {
-			return nil, fmt.Errorf("%w: rule[%s]: %v", ErrRulePerf, r.ID, err)
 		}
 		rs.Rules = append(rs.Rules, Rule{
 			ID:         r.ID,
@@ -170,41 +170,23 @@ func parseSeverity(s string) (Severity, error) {
 	return 0, ErrUnknownSev
 }
 
-// perfGuardBudget is the ceiling for a single FindIndex against a
-// pathological input. RE2 is guaranteed O(n) so the budget only exists
-// to catch pattern-length-sensitive regressions. We use 500ms because
-// the race detector (~10x slowdown) on small CI runners can push
-// case-insensitive Unicode patterns past 250ms on 50k inputs.
-const perfGuardBudget = 500 * time.Millisecond
+// maxPatternInstructions bounds the linear-time RE2 program attached to one
+// rule. Unlike a wall-clock match deadline, this result is deterministic and
+// cannot reject a valid rule merely because the host is CPU-starved.
+const maxPatternInstructions = 1024
 
-// perfGuard runs the compiled regex against three pathological inputs
-// and fails if any FindIndex call exceeds perfGuardBudget.
-func perfGuard(re *regexp.Regexp) error {
-	cases := []string{
-		strings.Repeat("a", 50000),
-		strings.Repeat("(", 1000),
-		strings.Repeat("ab", 25000) + "!",
+func validatePatternComplexity(pattern string) error {
+	expr, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		// regexp.Compile below returns the user-facing syntax error.
+		return nil
 	}
-	for _, c := range cases {
-		done := make(chan struct{})
-		var panicErr error
-		go func() {
-			defer close(done)
-			defer func() {
-				if r := recover(); r != nil {
-					panicErr = fmt.Errorf("panic: %v", r)
-				}
-			}()
-			re.FindStringIndex(c)
-		}()
-		select {
-		case <-done:
-			if panicErr != nil {
-				return panicErr
-			}
-		case <-time.After(perfGuardBudget):
-			return fmt.Errorf("regex match exceeded %v budget", perfGuardBudget)
-		}
+	program, err := syntax.Compile(expr.Simplify())
+	if err != nil {
+		return err
+	}
+	if len(program.Inst) > maxPatternInstructions {
+		return fmt.Errorf("%d instructions exceeds limit %d", len(program.Inst), maxPatternInstructions)
 	}
 	return nil
 }
