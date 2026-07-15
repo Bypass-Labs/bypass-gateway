@@ -182,12 +182,22 @@
   .date-picker{display:flex;align-items:center;gap:4px;background:var(--surface);border:0.5px solid var(--border-2);border-radius:var(--radius-md);padding:2px;}
   .date-opt{font-size:12px;padding:5px 10px;border:0;background:transparent;border-radius:6px;cursor:pointer;color:var(--text-2);font-family:inherit;}
   .date-opt.on{background:var(--surface-2);color:var(--text);font-weight:500;}
-  .btn{font-size:12px;padding:7px 12px;border-radius:var(--radius-md);border:0.5px solid var(--border-2);background:var(--surface);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:inherit;}
-  .btn:hover{background:var(--surface-2);}
+  .btn{font-size:12px;font-weight:500;padding:7px 13px;border-radius:var(--radius-md);border:1px solid var(--border-2);background:var(--surface);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:inherit;line-height:1.4;transition:background .12s,border-color .12s,box-shadow .12s,color .12s;white-space:nowrap;}
+  .btn:hover{background:var(--surface-2);border-color:var(--text-3);}
+  .btn:active{background:var(--surface-3);}
   .btn:disabled{opacity:.48;cursor:not-allowed;pointer-events:none;}
   .btn svg{width:13px;height:13px;stroke-width:2;}
-  .btn.primary{background:linear-gradient(180deg,#12e993,#00b56a);color:#0e1420;border-color:transparent;}
-  .btn.primary:hover{opacity:.88;}
+  .btn.primary{background:linear-gradient(180deg,#12e993,#00b56a);color:#0e1420;border-color:transparent;font-weight:600;box-shadow:0 1px 2px rgba(14,20,32,0.12);}
+  .btn.primary:hover{opacity:.9;border-color:transparent;box-shadow:0 2px 6px rgba(0,181,106,0.28);}
+  .btn.danger{color:var(--danger-fg);border-color:var(--border-2);}
+  .btn.danger:hover{background:var(--danger-bg);border-color:var(--danger-fg);color:var(--danger-fg);}
+  .view-toggle{display:inline-flex;background:var(--surface-2);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:2px;gap:2px;}
+  .view-toggle-btn{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;padding:5px 11px;border:0;border-radius:calc(var(--radius-md) - 2px);background:transparent;color:var(--text-2);cursor:pointer;font-family:inherit;}
+  .view-toggle-btn svg{width:13px;height:13px;}
+  .view-toggle-btn.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(14,20,32,0.10);}
+  .view-toggle-btn:not(.on):hover{color:var(--text);}
+  .device-role-select{flex:1;min-width:110px;font-size:11px;padding:4px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);cursor:pointer;font-family:inherit;}
+  .device-role-select:disabled{cursor:not-allowed;opacity:.7;}
   .tool-form{padding:16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);}
   .tool-form-grid{display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,1fr) minmax(150px,.65fr);gap:12px;align-items:start;}
   .tool-field label{font-size:11px;font-weight:500;color:var(--text-2);display:block;margin-bottom:5px;}
@@ -385,6 +395,16 @@
   .drawer-v{color:var(--text);font-family:var(--font-mono);font-size:12px;}
   .drawer-section{margin-bottom:20px;}
   .drawer-section h4{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin:0 0 8px;font-weight:500;}
+  .drawer-more{margin:4px 0 8px;border-top:1px solid var(--border);padding-top:12px;}
+  .drawer-more>summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--text-2);list-style:none;display:flex;align-items:center;gap:6px;padding:2px 0;user-select:none;}
+  .drawer-more>summary::-webkit-details-marker{display:none;}
+  .drawer-more>summary::before{content:'▸';color:var(--text-3);font-size:10px;transition:transform .15s;}
+  .drawer-more[open]>summary::before{transform:rotate(90deg);}
+  .drawer-more>summary:hover{color:var(--text);}
+  .drawer-more>.drawer-section:first-of-type{margin-top:16px;}
+  .chip-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;}
+  .chip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--surface-2);border:0.5px solid var(--border);color:var(--text-2);font-size:11px;font-family:var(--font-mono);line-height:1.5;white-space:nowrap;}
+  .chip-more{background:transparent;border-color:transparent;color:var(--text-3);font-family:var(--font-sans);}
   .payload{background:var(--surface-2);border-radius:var(--radius-md);padding:12px 14px;font-family:var(--font-mono);font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-word;}
   .payload .hit{background:var(--danger-bg);color:var(--danger-fg);padding:1px 3px;border-radius:3px;}
 
@@ -803,9 +823,9 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
       <span data-i18n="d.side.overview">Overview</span>
     </a>
-    <a class="side-link" data-view="events">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-      <span data-i18n="d.side.events">Events</span> <span class="count" id="eventsCount">—</span>
+    <a class="side-link" data-view="activity">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span data-i18n="d.side.activity">Activity</span>
     </a>
     <a class="side-link" data-view="apps">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
@@ -842,10 +862,6 @@
     <a class="side-link" data-view="devices">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
       <span data-i18n="d.side.devices">Devices</span>
-    </a>
-    <a class="side-link" data-view="activity">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      <span data-i18n="d.side.activity">Activity</span>
     </a>
     <a class="side-link" data-view="policies">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
@@ -3609,28 +3625,14 @@ async function renderAppsView() {
     ${monitorOnly ? `
     <div class="policy-validation" role="note">
       <strong>All ${applications.length} supported apps are monitored — no traffic is blocked.</strong>
-      <p>Optionally stage Allow or Block below to prepare a later mode change, or switch to Allowlist or Denylist above to enforce it now.</p>
-    </div>
-    <div class="policy-toolbar">
-      <label class="policy-cell-actions"><input type="checkbox" data-policy-app-select-all aria-label="Select every application" ${policy.can_manage?'':'disabled'} onchange="policyToggleAllApplications(this.checked)"> Select all</label>
-      <span id="policyApplicationSelectionCount" aria-live="polite">${policy.can_manage?`${policyApplicationSelection.size} selected`:'Selection unavailable with view-only access'}</span>
-      <span class="spacer"></span>
-      <label for="policyBulkApplicationAction" class="policy-sr">Bulk application action</label>
-      <select id="policyBulkApplicationAction" class="policy-inline-select" ${policy.can_manage&&policyApplicationSelection.size?'':'disabled'} aria-describedby="policyApplicationSelectionCount" onchange="previewBulkApplicationAction(this.value,this);this.value=''">
-        <option value="">Bulk action…</option>
-        ${bulkApplicationActionOptions()}
-      </select>
+      <p>To allow or block specific apps, switch to Allowlist or Denylist above.</p>
     </div>
     <div class="policy-table-wrap">
       <table class="policy-table">
-        <thead><tr><th scope="col">Select</th><th scope="col">Application</th><th scope="col">${monitorOnly?'Staged intent':'Access intent'}</th><th scope="col">Action</th></tr></thead>
+        <thead><tr><th scope="col">Application</th><th scope="col">Status</th></tr></thead>
         <tbody>${applications.map(app => `<tr>
-          <td><input type="checkbox" aria-label="Select ${esc(app.name||app.id)}" data-policy-app-check="${esc(app.id)}" ${policyApplicationSelection.has(app.id)?'checked':''} ${policy.can_manage?'':'disabled'} onchange="policyToggleApplication(this.dataset.policyAppCheck,this.checked)"></td>
           <td><div class="policy-primary">${esc(app.name||app.id)}</div><div class="policy-secondary">${esc(app.domain||'')}</div>${Array.isArray(app.aliases)&&app.aliases.length?`<div class="policy-note">Also covers ${app.aliases.map(esc).join(', ')}</div>`:''}</td>
-          <td>${app.intent==='allow'||app.intent==='block'?`<span class="policy-state ${esc(app.intent)}">${app.intent==='block'?'Block staged':'Allow staged'}</span>`:'<span class="policy-secondary">Not staged</span>'}</td>
-          <td><select class="policy-inline-select" aria-label="Change policy for ${esc(app.name||app.id)}" ${policy.can_manage?'':'disabled'} data-policy-app-action="${esc(app.id)}" onchange="previewApplicationAction(this.dataset.policyAppAction,this.value,this);this.value=''">
-            <option value="">Choose…</option>${applicationActionOptions(app)}
-          </select></td>
+          <td><span class="policy-state monitor">Monitored</span></td>
         </tr>`).join('')}</tbody>
       </table>
       ${applications.length?'':'<div class="policy-empty">No supported applications are in the policy inventory.</div>'}
@@ -3669,7 +3671,7 @@ async function renderAppsView() {
     </div>`}
     <p class="policy-note">The controls above change signed application policy. Every successful publication creates a new immutable version.</p>
     ${toolInventorySection(inventoryTools,inventoryError,canManageInventory,policy)}`;
-  requestAnimationFrame(syncPolicyApplicationSelectionControls);
+  if (!monitorOnly) requestAnimationFrame(syncPolicyApplicationSelectionControls);
 }
 
 function setToolFormError(form, message = '') {
@@ -4283,7 +4285,7 @@ function ruleLifecycleActions(rule, canManage) {
   } else if (rule.status === 'pending_approval') {
     actions.push(`<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-operation="approve" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">Approve and activate</button>`);
   } else if (rule.status === 'active' && !rule.override_locked) {
-    actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" data-rule-operation="disable" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">Disable</button>`);
+    actions.push(`<button type="button" class="btn danger" data-rule-id="${esc(rule.id)}" data-rule-operation="disable" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">Disable</button>`);
   } else if (rule.status === 'disabled') {
     actions.push(`<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-operation="activate" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">Activate</button>`);
     if (rule.source !== 'managed') actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" data-rule-operation="archive" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">Archive</button>`);
@@ -4408,16 +4410,13 @@ async function renderRulesView() {
       </div>
       <div class="policy-table-wrap">
         <table class="policy-table rules">
-          <thead><tr><th scope="col">Select</th><th scope="col">Rule</th><th scope="col">Lifecycle</th><th scope="col">Configured</th><th scope="col">Effective</th><th scope="col">Severity</th><th scope="col">Owner / update</th><th scope="col">Telemetry</th><th scope="col">Actions</th></tr></thead>
+          <thead><tr><th scope="col">Select</th><th scope="col">Rule</th><th scope="col">Lifecycle</th><th scope="col">Action</th><th scope="col">Severity</th><th scope="col">Actions</th></tr></thead>
           <tbody>${rules.map(rule=>`<tr>
             <td><input type="checkbox" aria-label="Select ${esc(rule.name||rule.id)}" data-policy-rule-check="${esc(rule.id)}" ${policyRuleSelection.has(rule.id)?'checked':''} ${policy.can_manage?'':'disabled'} onchange="policyToggleRule(this.dataset.policyRuleCheck,this.checked)"></td>
-            <td><button type="button" class="link-button" style="text-align:left;padding:0;color:var(--text)" aria-haspopup="dialog" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"><span class="policy-primary">${esc(rule.name||rule.id)}</span></button><div class="policy-secondary">${esc(rule.id)} · v${esc(rule.version||rule.revision||'1')}</div><div class="policy-note">${esc(rule.description||ruleConditionSummary(rule))}</div></td>
+            <td><button type="button" class="link-button" style="text-align:left;padding:0;color:var(--text)" aria-haspopup="dialog" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"><span class="policy-primary">${esc(rule.name||rule.id)}</span></button><div class="policy-secondary">${esc(rule.id)}</div><div class="policy-note">${esc(rule.description||ruleConditionSummary(rule))}</div></td>
             <td>${policyStateMarkup(rule.status)}<div class="policy-note">${esc(ruleSourceLabel(rule.source))}${rule.approval_required?' · approval required':''}</div></td>
-            <td>${policyStateMarkup(rule.configured_action)}</td>
-            <td>${policyStateMarkup(rule.effective_action)}${rule.override_applied?'<div class="policy-note">Tenant override applied</div>':''}${rule.override_locked?'<div class="policy-note">Fail-closed lock</div>':''}</td>
+            <td>${policyStateMarkup(rule.effective_action)}${rule.override_applied?`<div class="policy-note">Override from ${esc(ruleActionLabel(rule.configured_action))}</div>`:''}${rule.override_locked?'<div class="policy-note">Fail-closed lock</div>':''}</td>
             <td>${policyStateMarkup(rule.severity)}</td>
-            <td><div>${esc(rule.owner||'System managed')}</div><div class="policy-note">${rule.updated_at?esc(fmtTime(rule.updated_at)):'Pack-managed baseline'}</div></td>
-            <td>${ruleTelemetryMarkup(rule)}</td>
             <td><div class="policy-cell-actions">${ruleLifecycleActions(rule,policy.can_manage)}<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">History</button></div></td>
           </tr>`).join('')}</tbody>
         </table>
@@ -4522,15 +4521,18 @@ function managedRuleDetailsMarkup(rule) {
     ? `<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openRuleEvidenceActivity(this.dataset.ruleId)">View related activity</button>` : '';
   const releaseNotes = Array.isArray(details.release_notes) ? details.release_notes : [];
   return `
-    <div class="drawer-section"><h4>Purpose</h4><p>${esc(details.purpose||rule.purpose||'Purpose unavailable.')}</p></div>
-    <div class="drawer-section"><h4>Matched behavior</h4><p>${esc(details.detection||rule.detection||rule.description||'Detection summary unavailable.')}</p></div>
-    <div class="drawer-section"><h4>Scope and exclusions</h4><p>${esc(details.scope||rule.scope||'Scope unavailable.')}</p>${list(details.exclusions,'No additional exclusions are documented for this pack version.')}</div>
-    <div class="drawer-section"><h4>Traffic surfaces</h4>${list(details.traffic_surfaces,'Traffic-surface metadata is unavailable.')}${list(details.surface_behavior,'Per-surface behavior metadata is unavailable.')}</div>
-    <div class="drawer-section"><h4>Safe examples</h4>${examples.matches?`<p><strong>Expected match:</strong> ${esc(examples.matches)}</p>`:'<p class="policy-note">A safe matching example is not available for this signature.</p>'}${examples.non_matches?`<p><strong>Expected non-match:</strong> ${esc(examples.non_matches)}</p>`:''}<p class="policy-note">Examples explain expected behavior and do not expose the detector pattern.</p></div>
-    <div class="drawer-section"><h4>Action and activation impact</h4><div class="drawer-kv"><div class="drawer-k">Pack default</div><div class="drawer-v">${esc(ruleStatusLabel(details.default_action||'Unavailable'))}</div><div class="drawer-k">Supported</div><div class="drawer-v">${(rule.supported_actions||details.supported_actions||[]).map(ruleActionLabel).map(esc).join(', ')||'Unavailable'}</div></div><p>${esc(details.activation_impact||'Activation-impact metadata is unavailable.')}</p>${details.action_model?`<p class="policy-note">${esc(details.action_model)}</p>`:''}</div>
-    <div class="drawer-section"><h4>Known limitations</h4>${list(details.limitations||rule.limitations,'No limitations are documented for this pack version.')}</div>
-    <div class="drawer-section"><h4>Recent behavior and evidence</h4>${telemetryMarkup}${evidenceAction}</div>
-    <div class="drawer-section"><h4>Release notes</h4>${releaseNotes.length?list(releaseNotes):`<p>${esc(details.release_notes_notice||'Material behavior-change notes are not available for this pack version.')}</p>`}</div>`;
+    <div class="drawer-section"><h4>What it does</h4><p>${esc(details.purpose||rule.purpose||'Purpose unavailable.')}</p></div>
+    <div class="drawer-section"><h4>What it matches</h4><p>${esc(details.detection||rule.detection||rule.description||'Detection summary unavailable.')}</p></div>
+    <div class="drawer-section"><h4>Recent activity</h4>${telemetryMarkup}${evidenceAction}</div>
+    <details class="drawer-more">
+      <summary>Detection details, limitations &amp; release notes</summary>
+      <div class="drawer-section"><h4>Scope and exclusions</h4><p>${esc(details.scope||rule.scope||'Scope unavailable.')}</p>${list(details.exclusions,'No additional exclusions are documented for this pack version.')}</div>
+      <div class="drawer-section"><h4>Traffic surfaces</h4>${list(details.traffic_surfaces,'Traffic-surface metadata is unavailable.')}${list(details.surface_behavior,'Per-surface behavior metadata is unavailable.')}</div>
+      <div class="drawer-section"><h4>Safe examples</h4>${examples.matches?`<p><strong>Expected match:</strong> ${esc(examples.matches)}</p>`:'<p class="policy-note">A safe matching example is not available for this signature.</p>'}${examples.non_matches?`<p><strong>Expected non-match:</strong> ${esc(examples.non_matches)}</p>`:''}<p class="policy-note">Examples explain expected behavior and do not expose the detector pattern.</p></div>
+      <div class="drawer-section"><h4>Action and activation impact</h4><div class="drawer-kv"><div class="drawer-k">Pack default</div><div class="drawer-v">${esc(ruleStatusLabel(details.default_action||'Unavailable'))}</div><div class="drawer-k">Supported</div><div class="drawer-v">${(rule.supported_actions||details.supported_actions||[]).map(ruleActionLabel).map(esc).join(', ')||'Unavailable'}</div></div><p>${esc(details.activation_impact||'Activation-impact metadata is unavailable.')}</p>${details.action_model?`<p class="policy-note">${esc(details.action_model)}</p>`:''}</div>
+      <div class="drawer-section"><h4>Known limitations</h4>${list(details.limitations||rule.limitations,'No limitations are documented for this pack version.')}</div>
+      <div class="drawer-section"><h4>Release notes</h4>${releaseNotes.length?list(releaseNotes):`<p>${esc(details.release_notes_notice||'Material behavior-change notes are not available for this pack version.')}</p>`}</div>
+    </details>`;
 }
 
 window.reloadManagedRuleDetails = () => {
@@ -4558,13 +4560,13 @@ window.openPolicyRuleDetails = (id, trigger) => {
     <div class="policy-band ${rule.effective_action==='block'?'danger':'warning'}"><h3>Effective ${esc(ruleActionLabel(rule.effective_action))}</h3><p>Configured ${esc(ruleActionLabel(rule.configured_action))}${rule.override_applied?' is replaced by the tenant override for runtime evaluation.':'.'}${rule.override_locked?' This fail-closed rule cannot be weakened or disabled.':''}</p></div>
     <div class="drawer-kv">
       <div class="drawer-k">Rule ID</div><div class="drawer-v">${esc(rule.id)}</div>
-      <div class="drawer-k">Version</div><div class="drawer-v">${esc(rule.version||rule.revision||'1')}</div>
+      <div class="drawer-k">Severity</div><div class="drawer-v">${esc(ruleStatusLabel(rule.severity))}</div>
+      ${rule.source==='managed'?'':`<div class="drawer-k">Version</div><div class="drawer-v">${esc(rule.version||rule.revision||'1')}</div>
       <div class="drawer-k">Lifecycle</div><div class="drawer-v">${esc(ruleStatusLabel(rule.status))}</div>
       <div class="drawer-k">Source</div><div class="drawer-v">${esc(ruleSourceLabel(rule.source))}</div>
-      <div class="drawer-k">Severity</div><div class="drawer-v">${esc(ruleStatusLabel(rule.severity))}</div>
       <div class="drawer-k">Configured</div><div class="drawer-v">${esc(ruleActionLabel(rule.configured_action))}</div>
       <div class="drawer-k">Effective</div><div class="drawer-v">${esc(ruleActionLabel(rule.effective_action))}${rule.override_applied?' (tenant override)':''}${rule.override_locked?' (fail-closed lock)':''}</div>
-      <div class="drawer-k">Owner</div><div class="drawer-v">${esc(rule.owner||'System managed')}</div>
+      <div class="drawer-k">Owner</div><div class="drawer-v">${esc(rule.owner||'System managed')}</div>`}
       <div class="drawer-k">Updated</div><div class="drawer-v">${esc(rule.updated_at?fmtTime(rule.updated_at):'Pack-managed baseline')}</div>
       ${rule.source==='managed'?'':ruleConditionsList('Applications',rule.conditions?.applications)}
       ${rule.source==='managed'?'':ruleConditionsList('Roles',rule.conditions?.roles)}
@@ -4580,7 +4582,7 @@ window.openPolicyRuleDetails = (id, trigger) => {
     ${rule.source==='managed'?'':ruleValidationMarkup(rule.validation)}
     ${rule.source==='managed'?'':`<div class="drawer-section"><h4>Observed behavior</h4>${ruleTelemetryMarkup(rule)}</div>`}`;
   const managedAction = rule.source === 'managed' && currentPolicyHead?.can_manage && !rule.override_locked
-    ? `<button type="button" class="btn" data-rule-id="${esc(rule.id)}" data-rule-action="${rule.configured_action==='block'?'monitor':'block'}" onclick="previewManagedRuleAction(this.dataset.ruleId,this.dataset.ruleAction,this)">Configure ${rule.configured_action==='block'?'Monitor':'Block'}</button>` : '';
+    ? `<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-action="${rule.configured_action==='block'?'monitor':'block'}" onclick="previewManagedRuleAction(this.dataset.ruleId,this.dataset.ruleAction,this)">Configure ${rule.configured_action==='block'?'Monitor':'Block'}</button>` : '';
   document.getElementById('drawerFoot').innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Close</button>${managedAction}<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">Version history</button>${ruleLifecycleActions(rule,currentPolicyHead?.can_manage)}`;
   openDrawerShell();
 };
@@ -5640,16 +5642,50 @@ async function renderChain() {
   const c=document.getElementById('content');
   c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading audit chain…</div>`;
   try {
-    const chainStatus=await getDashboardChainStatus();
+    const [chainStatus, policyResult, historyResult]=await Promise.all([
+      getDashboardChainStatus(),
+      getTenantPolicy().catch(()=>null),
+      getTenantPolicyHistory({ limit:100 }).catch(()=>({events:[]})),
+    ]);
+    if(!isActiveRenderTarget(c))return;
+    if(policyResult){ currentPolicyHead=policyResult; }
+    const canManage=!!(policyResult&&policyResult.can_manage);
+    const history=Array.isArray(historyResult&&historyResult.events)?historyResult.events:[];
+    policyHistoryExport=history;
     c.innerHTML=`
       <div class="page-head"><div><h1>${t('d.chain.title')}</h1><p>${t('d.chain.sub')}</p></div></div>
       <div id="chainStatusMount">${chainStatusCard(chainStatus)}</div>
       <div class="readonly-note">${t('d.chain.note')}</div>
-      <div id="verifyStatus" aria-live="polite"></div>`;
+      <div id="verifyStatus" aria-live="polite"></div>
+      <section class="policy-band" aria-labelledby="chainHistoryHeading" style="margin-top:24px">
+        <div class="policy-band-head"><div><h2 id="chainHistoryHeading">Recent audit history</h2><p>Every policy publication is an immutable version. Restore always creates a new version after an impact preview; it never rewrites or deletes history.</p></div><button type="button" class="btn" onclick="exportPolicyHistoryCSV()" ${history.length?'':'disabled'}>Export CSV</button></div>
+        ${policyHistoryMarkup(history, canManage)}
+      </section>`;
   } catch(error){
     c.innerHTML=`<div class="page-head"><div><h1>${t('d.chain.title')}</h1><p>${t('d.chain.sub')}</p></div></div>${adminErrorMarkup('chain', error, t('d.error.chain'))}`;
   }
 }
+
+let policyHistoryExport=[];
+window.exportPolicyHistoryCSV = function() {
+  const events=policyHistoryExport||[];
+  if(!events.length)return;
+  const cell=v=>{const s=String(v==null?'':v);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+  const headers=['Revision','Action','Version','Source','Actor','Summary','Timestamp'];
+  const rows=events.map(e=>[
+    'r'+(Number(e.revision)||0),
+    String(e.action||'').replace(/^policy\./,'').replace(/_/g,' '),
+    e.version||'', e.source_screen||'', e.actor_id||'', e.summary||'',
+    e.created_at?fmtTime(e.created_at):'',
+  ]);
+  const csv=[headers,...rows].map(r=>r.map(cell).join(',')).join('\r\n');
+  const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download='audit-history.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+};
 
 window.verifyChain = async () => {
   const target=document.getElementById('content');
@@ -5668,6 +5704,14 @@ window.verifyChain = async () => {
 };
 
 // ── Users View (real org) ──────────────────────────────────────────────────────
+
+function chipList(items, max, total) {
+  const list = Array.isArray(items) ? items : [];
+  if (!list.length) return '<span class="policy-note">—</span>';
+  const shown = list.slice(0, max).map(x => `<span class="chip">${esc(String(x))}</span>`).join('');
+  const extra = (typeof total === 'number' ? total : list.length) - max;
+  return `<div class="chip-row">${shown}${extra > 0 ? `<span class="chip chip-more">+${extra}</span>` : ''}</div>`;
+}
 
 async function renderUsersViewReal() {
   const c=document.getElementById('content');
@@ -5726,8 +5770,8 @@ async function renderUsersViewReal() {
         <td style="font-weight:500;">${esc(u.name)}</td>
         <td style="font-family:var(--font-mono);font-size:12px;">${fmtNum(u.requests)}</td>
         <td style="font-family:var(--font-mono);font-size:12px;${u.blocked?'color:var(--danger-fg);':''}">${u.blocked||'—'}</td>
-        <td style="font-size:11px;">${Array.from(u.providers).map(p=>'<span class="badge" style="font-size:10px;margin:1px;">'+esc(p)+'</span>').join(' ')||'—'}</td>
-        <td style="font-size:11px;">${Array.from(u.models).slice(0,3).map(m=>'<span class="badge" style="font-size:10px;margin:1px;">'+esc(m)+'</span>').join(' ')+(u.models.size>3?' <span style="color:var(--text-3);font-size:10px;">+'+(u.models.size-3)+'</span>':'') ||'—'}</td>
+        <td>${chipList(Array.from(u.providers).map(p=>String(p).replace(/\.(com|ai|io|co|org|net)$/,'')), u.providers.size, u.providers.size)}</td>
+        <td>${chipList(Array.from(u.models), 4, u.models.size)}</td>
         <td style="font-size:12px;color:var(--text-2);">${fmtTimeAgo(u.lastSeen)}</td>
       </tr>`).join('')}</tbody>
     </table></div>`;
@@ -6586,6 +6630,39 @@ window.copyEnrollmentCredential = async button => {
   }
 };
 
+let deviceViewMode = 'table';
+window.setDeviceView = (mode) => { if ((mode === 'table' || mode === 'tiles') && mode !== deviceViewMode) { deviceViewMode = mode; refreshCurrentView('devices'); } };
+
+function deviceRoleOptions(d, roles, rolesError) {
+  return rolesError
+    ? '<option value="'+esc(d.role||'')+'">'+esc(d.role||t('d.fd.no_role'))+'</option>'
+    : ['<option value="">'+t('d.fd.no_role')+'</option>'].concat(roles.map(function(rn){
+        return '<option value="'+esc(rn)+'"'+(d.role===rn?' selected':'')+'>'+esc(rn)+'</option>';
+      })).join('');
+}
+function deviceRoleSelect(d, roles, rolesError) {
+  const did = d.device_id;
+  return `<select data-device-id="${esc(did)}" data-device-name="${esc(d.hostname||did)}" data-current-role="${esc(d.role||'')}" aria-label="Role for ${esc(d.hostname||did)}" onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)" ${rolesError?'disabled aria-disabled="true" title="'+esc(t('d.error.device_roles'))+'"':''} class="device-role-select">${deviceRoleOptions(d,roles,rolesError)}</select>`;
+}
+function deviceTableMarkup(devices, roles, rolesError) {
+  return `<div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Device</th><th>${t('d.us.th_user')}</th><th>Status</th><th>${t('d.fd.role')}</th><th style="text-align:right;">${t('d.fd.requests')}</th><th style="text-align:right;">Tokens (in/out)</th><th>Version</th><th>Last seen</th></tr></thead>
+    <tbody>${devices.map(d => {
+      const online = (new Date() - new Date(d.last_seen_at)) < 5*60*1000;
+      return `<tr>
+        <td><span class="dev-card-dot ${online?'on':'off'}"></span> <span style="font-weight:500;">${esc(d.hostname||d.device_id.substring(0,12))}</span></td>
+        <td>${esc(d.email||d.username||'—')}</td>
+        <td><span class="tag" style="background:${online?'var(--success-bg)':'var(--surface-2)'};color:${online?'var(--success-fg)':'var(--text-3)'};font-size:10px;padding:2px 8px;">${online?t('d.fd.online'):t('d.fd.offline')}</span></td>
+        <td>${deviceRoleSelect(d,roles,rolesError)}</td>
+        <td style="font-family:var(--font-mono);font-size:12px;text-align:right;">${fmtNum(d.total_requests||0)}</td>
+        <td style="font-family:var(--font-mono);font-size:12px;text-align:right;color:var(--text-2);">${(d.total_tokens_in||d.total_tokens_out)?fmtNum(d.total_tokens_in||0)+' / '+fmtNum(d.total_tokens_out||0):'—'}</td>
+        <td>${d.version?'<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);font-size:10px;">v'+esc(d.version)+'</span>':'—'}</td>
+        <td style="font-size:12px;color:var(--text-2);">${online?'<span class="live-dot"></span>'+t('d.fd.active_now'):fmtTimeAgo(d.last_seen_at)}</td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table></div>`;
+}
+
 async function renderDevices() {
   const c = document.getElementById('content');
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading fleet…</div>';
@@ -6611,7 +6688,13 @@ async function renderDevices() {
   c.innerHTML = `
     <div class="page-head">
       <div><h1>${t('d.fd.title')}</h1><p>${devices.length ? t('d.fd.enrolled',{n:devices.length}) : t('d.fd.enroll_cta')}</p></div>
-      <div class="page-tools"><button class="btn" onclick="renderDevices()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> ${t('d.btn.refresh')}</button></div>
+      <div class="page-tools">
+        <div class="view-toggle" role="group" aria-label="Device view">
+          <button type="button" class="view-toggle-btn ${deviceViewMode==='table'?'on':''}" aria-pressed="${deviceViewMode==='table'}" onclick="setDeviceView('table')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9h18M3 15h18M9 3v18"/></svg>Table</button>
+          <button type="button" class="view-toggle-btn ${deviceViewMode==='tiles'?'on':''}" aria-pressed="${deviceViewMode==='tiles'}" onclick="setDeviceView('tiles')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Tiles</button>
+        </div>
+        <button class="btn" onclick="renderDevices()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> ${t('d.btn.refresh')}</button>
+      </div>
     </div>
 
     <div id="deviceRoleClientSyncNoticeHost">${deviceRoleClientSyncMarkup()}</div>
@@ -6651,14 +6734,9 @@ async function renderDevices() {
           <p style="margin:0 0 8px;font-weight:500;font-size:15px;">${t('d.fd.no_devices')}</p>
           <p style="margin:0;font-size:13px;max-width:400px;display:inline-block;line-height:1.6;">${t('d.fd.no_devices_hint')}</p>
         </div>`
-      : `<div class="dev-grid">${devices.map(d => {
+      : (deviceViewMode === 'table' ? deviceTableMarkup(devices, roles, rolesError) : `<div class="dev-grid">${devices.map(d => {
         const online = (new Date() - new Date(d.last_seen_at)) < 5*60*1000;
         const did = d.device_id;
-        const opts = rolesError
-          ? '<option value="'+esc(d.role||'')+'">'+esc(d.role||t('d.fd.no_role'))+'</option>'
-          : ['<option value="">'+t('d.fd.no_role')+'</option>'].concat(roles.map(function(rn){
-              return '<option value="'+esc(rn)+'"'+(d.role===rn?' selected':'')+'>'+esc(rn)+'</option>';
-            })).join('');
         const hasTokens = (d.total_tokens_in||0) > 0 || (d.total_tokens_out||0) > 0;
         return `<div class="dev-card">
           <div class="dev-card-head">
@@ -6673,7 +6751,7 @@ async function renderDevices() {
           </div>
           <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
             <span style="color:var(--text-3);font-size:11px;">${t('d.fd.role')}</span>
-            <select data-device-id="${esc(did)}" data-current-role="${esc(d.role||'')}" aria-label="Role for ${esc(d.hostname||did)}" onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)" ${rolesError?'disabled aria-disabled="true" title="'+esc(t('d.error.device_roles'))+'"':''} style="flex:1;font-size:11px;padding:4px 8px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);cursor:${rolesError?'not-allowed':'pointer'};">${opts}</select>
+            ${deviceRoleSelect(d, roles, rolesError)}
           </div>
           <div class="dev-card-stats">
             <div class="dev-card-stat">
@@ -6701,7 +6779,7 @@ async function renderDevices() {
             <span>${online ? '<span class="live-dot"></span>'+t('d.fd.active_now') : t('d.fd.last_seen')+' '+fmtTimeAgo(d.last_seen_at)}</span>
           </div>
         </div>`;
-      }).join('')}</div>`}
+      }).join('')}</div>`)}
   `;
   if (isRealOrg) void renderEnrollmentCredentialsCard(c.querySelector('[data-enrollment-credentials]'));
 }
@@ -6714,7 +6792,7 @@ async function assignDeviceRole(deviceId, role, selectEl) {
       body:JSON.stringify({device_id:deviceId, tenant_id:TENANT, role:role})
     });
     if (selectEl) selectEl.dataset.currentRole = role;
-    const device = selectEl?.closest('.dev-card')?.querySelector('.dev-card-name')?.textContent?.trim() || deviceId;
+    const device = selectEl?.dataset.deviceName || deviceId;
     deviceRoleClientSyncNotice = {device, role};
     renderDeviceRoleClientSyncNotice();
     showToast('Role assignment saved. Client synchronization is pending.');
@@ -7151,9 +7229,8 @@ function policyHistoryMarkup(events, canManage, emptyMessage = 'No policy public
 async function renderPolicies() {
   const c = document.getElementById('content');
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading policy lifecycle…</div>';
-  const [policyResult, historyResult] = await Promise.allSettled([
+  const [policyResult] = await Promise.allSettled([
     getTenantPolicy(),
-    getTenantPolicyHistory({ limit:20 }),
   ]);
   if (!isActiveRenderTarget(c)) return;
   if (policyResult.status === 'rejected') {
@@ -7165,8 +7242,6 @@ async function renderPolicies() {
   currentPolicyHead = policy;
   syncGlobalPolicyManageControl(policy);
   const rules = Array.isArray(policy.rules) ? policy.rules : [];
-  const history = historyResult.status === 'fulfilled' && Array.isArray(historyResult.value?.events)
-    ? historyResult.value.events : [];
   const appCounts = policy.application_counts || {};
   const activeRules = countPolicyRules(rules,'status','active');
   const configuredBlock = countPolicyRules(rules,'configured_action','block');
@@ -7217,8 +7292,7 @@ async function renderPolicies() {
       <div class="policy-band-actions"><p class="policy-note">A request must satisfy every applicable component. A deny from a role policy remains a deny even when application and rule checks allow it.</p><button type="button" class="btn" onclick="nav('roles')">Manage roles</button></div>
     </section>
     <section class="policy-band" aria-labelledby="policyHistoryHeading">
-      <div class="policy-band-head"><div><h2 id="policyHistoryHeading">Recent audit history</h2><p>Restore always creates a new version after an impact preview; it never rewrites or deletes history.</p></div><button type="button" class="btn" onclick="openPolicyHistory('all',this)">View all</button></div>
-      ${historyResult.status==='rejected'?`<div class="policy-error" role="alert">${esc(policyErrorMessage(historyResult.reason))}</div>`:policyHistoryMarkup(history,policy.can_manage)}
+      <div class="policy-band-head"><div><h2 id="policyHistoryHeading">Audit history</h2><p>Every policy publication is recorded as an immutable version. The full audit history and CSV export are on the Audit chain screen.</p></div><button type="button" class="btn" onclick="nav('chain')">Open Audit chain</button></div>
     </section>`;
 }
 

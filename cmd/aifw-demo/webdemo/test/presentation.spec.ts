@@ -295,7 +295,7 @@ test.describe('presentation readiness', () => {
     await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
 
     const views = [
-      'overview', 'events', 'apps', 'rules', 'users', 'roles', 'integrations',
+      'overview', 'apps', 'rules', 'users', 'roles', 'integrations',
       'compliance', 'chain', 'devices', 'activity', 'policies', 'playground', 'employees', 'demo', 'distill',
     ];
     for (const view of views) {

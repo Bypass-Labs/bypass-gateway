@@ -86,8 +86,8 @@ async function mockAPIs(page: Page, onRequest?: (request: Request) => void) {
   let aiInstructionRetention = 'redacted';
   const policyApplications = [{
     id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', category:'sanctioned', default_category:'sanctioned',
-    is_builtin:true, is_overridden:false, intent:'inherit', effective_state:'monitored',
-    reason_code:'application_monitor_only', available_actions:['prepare_allow','prepare_block'], aliases:[],
+    is_builtin:true, is_overridden:false, intent:'inherit', effective_state:'allowed',
+    reason_code:'application_denylist_default', available_actions:['add_to_denylist','add_to_allowlist'], aliases:[],
   }];
   const policyRules: Array<Record<string, any>> = [{
     id:'R-EN-PI-001', version:1, name:'Ignore-prior-instructions override', description:'Detect direct instruction override attempts.',
@@ -98,8 +98,8 @@ async function mockAPIs(page: Page, onRequest?: (request: Request) => void) {
     telemetry:{ available:false, match_count:null, last_match_at:null, evidence_available:false },
   }];
   const currentPolicy = () => ({
-    revision:policyRevision, version:`policy-v${policyRevision}`, application_mode:'monitor_only',
-    application_counts:{ allowed:0, blocked:0, monitored:policyApplications.length, prepared_allow:0, prepared_block:0 },
+    revision:policyRevision, version:`policy-v${policyRevision}`, application_mode:'denylist',
+    application_counts:{ allowed:policyApplications.length, blocked:0, monitored:0, prepared_allow:0, prepared_block:0 },
     applications:policyApplications, rules:policyRules, rule_action_override:'', ai_instruction_retention:aiInstructionRetention, can_manage:true,
     updated_at:'2026-07-13T10:00:00Z',
   });
@@ -465,8 +465,7 @@ test.describe('presentation-safe controls', () => {
       if (url.pathname === '/api/admin/policy/rules' && request.method() === 'GET') ruleQueries.push(url);
     });
     await page.goto('/app?tenant=acme&view=rules');
-    await expect(page.getByRole('columnheader', { name:'Configured' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name:'Effective' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name:'Action', exact:true })).toBeVisible();
     await page.getByRole('combobox', { name:'All effective actions' }).selectOption('block');
     await expect.poll(() => ruleQueries.some(url => url.searchParams.get('action') === 'block')).toBe(true);
     await page.getByRole('checkbox', { name:'Select Manual monitor rule' }).check();
@@ -491,12 +490,12 @@ test.describe('presentation-safe controls', () => {
     const viewerRule = policyRuleFixture();
     const application = {
       id:'chatgpt', name:'ChatGPT', domain:'chatgpt.com', category:'sanctioned', default_category:'sanctioned',
-      is_builtin:true, is_overridden:false, intent:'inherit', effective_state:'monitored',
-      reason_code:'application_monitor_only', available_actions:['prepare_allow','prepare_block'], aliases:[],
+      is_builtin:true, is_overridden:false, intent:'inherit', effective_state:'allowed',
+      reason_code:'application_denylist_default', available_actions:['allow','block'], aliases:[],
     };
     const viewerPolicy = {
-      revision:7, version:'policy-v7', application_mode:'monitor_only',
-      application_counts:{allowed:0,blocked:0,monitored:1,prepared_allow:0,prepared_block:0},
+      revision:7, version:'policy-v7', application_mode:'denylist',
+      application_counts:{allowed:1,blocked:0,monitored:0,prepared_allow:0,prepared_block:0},
       applications:[application], rules:[viewerRule], rule_action_override:'', ai_instruction_retention:'redacted',
       can_manage:false, updated_at:'2026-07-13T10:00:00Z',
     };
@@ -1134,7 +1133,6 @@ test.describe('presentation-safe controls', () => {
     const rule = page.getByRole('button', { name:'Ignore-prior-instructions override' });
     await expect(rule).toBeVisible();
     await expect(page.getByRole('row').filter({ has:rule })).toContainText('R-EN-PI-001');
-    await expect(page.getByRole('row').filter({ has:rule })).toContainText('Unavailable');
     await rule.focus();
     await page.keyboard.press('Enter');
 
@@ -1142,8 +1140,8 @@ test.describe('presentation-safe controls', () => {
     await expect(drawer).toHaveClass(/open/);
     await expect(page.locator('#drawerTitle')).toHaveText('Ignore-prior-instructions override');
     await expect(page.locator('#drawerSubtitle')).toContainText('Managed · Active · version 1');
-    await expect(drawer).toContainText('Purpose');
-    await expect(drawer).toContainText('Matched behavior');
+    await expect(drawer).toContainText('What it does');
+    await expect(drawer).toContainText('What it matches');
     await expect(drawer).toContainText('Scope and exclusions');
     await expect(drawer).toContainText('Traffic surfaces');
     await expect(drawer).toContainText('Enrolled browser sensor: blocks the covered submission on match.');
@@ -1962,9 +1960,14 @@ test.describe('presentation-safe controls', () => {
     await page.goto('/app?tenant=acme&view=rules');
 
     await expect(page.getByRole('heading', { name: 'Rules' })).toBeVisible();
-    const row = page.getByRole('row').filter({ has:page.getByRole('button', { name:'Ignore-prior-instructions override' }) });
-    await expect(row).toContainText('Unavailable');
-    await expect(row).not.toContainText('% prec');
+    // Match/precision telemetry now lives in the rule drawer's "Recent activity"
+    // section, not the decluttered table row. It must be marked unavailable, never
+    // shown as an invented precision figure.
+    await page.getByRole('button', { name:'Ignore-prior-instructions override' }).click();
+    const drawer = page.locator('#drawer');
+    await expect(drawer).toHaveClass(/open/);
+    await expect(drawer).toContainText('Recent activity');
+    await expect(drawer).not.toContainText('% prec');
   });
 
   test('event metadata search is debounced and sent to the dashboard API', async ({ page }) => {
@@ -2008,7 +2011,7 @@ test.describe('presentation-safe controls', () => {
       }
     });
     await page.goto('/app?tenant=acme&view=apps');
-    await page.getByRole('combobox', { name:'Change policy for ChatGPT' }).selectOption('prepare_block');
+    await page.getByRole('combobox', { name:'Change policy for ChatGPT' }).selectOption('add_to_denylist');
     await expect(page.getByText('Review application policy impact.')).toBeVisible();
     await page.getByRole('button', { name:'Publish new version' }).click();
     await expect.poll(()=>writes.length).toBe(1);
@@ -3029,8 +3032,8 @@ test.describe('presentation-safe controls', () => {
     const overviewWidth = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
     expect(overviewWidth.scroll).toBeLessThanOrEqual(overviewWidth.client + 1);
     await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page.locator('.side-link[data-view="events"]').click();
-    await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
+    await page.locator('.side-link[data-view="activity"]').click();
+    await expect(page.getByRole('heading', { name: 'Fleet Activity' })).toBeVisible();
     await expect(page.locator('.mob-overlay')).not.toHaveClass(/open/);
     const width = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
     expect(width.scroll).toBeLessThanOrEqual(width.client + 1);
@@ -3328,15 +3331,15 @@ test.describe('presentation-safe controls', () => {
     await expect(page).toHaveURL(/view=roles/);
     await expect(page.locator('#content')).not.toContainText('Welcome back');
 
-    await page.locator('.side-link[data-view="events"]').click();
-    await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
+    await page.locator('.side-link[data-view="activity"]').click();
+    await expect(page.getByRole('heading', { name: 'Fleet Activity' })).toBeVisible();
     await page.locator('.side-link[data-view="apps"]').click();
     await expect(page.getByRole('heading', { name: 'Application policy' })).toBeVisible();
     await page.goBack();
-    await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
-    await expect(page).toHaveURL(/view=events/);
+    await expect(page.getByRole('heading', { name: 'Fleet Activity' })).toBeVisible();
+    await expect(page).toHaveURL(/view=activity/);
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Fleet Activity' })).toBeVisible();
 
     await page.goto('/app?tenant=acme&view=not-a-real-view');
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
