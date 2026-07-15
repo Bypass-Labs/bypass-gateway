@@ -467,3 +467,29 @@ test('unenrollment clears persistent scripts and owned policy rules', async () =
   assert.equal(registrations.size, 0);
   assert.equal(dynamicRules.length, 0);
 });
+
+test('monitor-only never fails closed when browser-wide coverage is missing', async () => {
+  granted.delete('http://*/*');
+  granted.delete('https://*/*');
+  // Broad http://*/* + https://*/* are NOT granted in the mock. Monitor-only
+  // must degrade gracefully (packaged apps stay monitored via static content
+  // scripts) instead of throwing — which would strand the whole policy and make
+  // every AI page fail-closed to a block despite monitor-only never denying.
+  const monitorBundle = { application_policy: {
+    mode: 'monitor_only',
+    services: [{ id: 'grok', domain: 'grok.com', aliases: [], dependencies: [], intent: 'inherit' }],
+  } };
+  const result = await registration.reconcileContentRegistration(monitorBundle);
+  assert.deepEqual([...result.missingOrigins].sort(), ['http://*/*', 'https://*/*']);
+});
+
+test('allowlist still fails closed when browser-wide coverage is missing', async () => {
+  granted.delete('http://*/*');
+  granted.delete('https://*/*');
+  const enforceBundle = { application_policy: {
+    mode: 'allowlist',
+    services: [{ id: 'grok', domain: 'grok.com', aliases: [], dependencies: [], intent: 'allow' }],
+  } };
+  await assert.rejects(() => registration.reconcileContentRegistration(enforceBundle),
+    err => err.constructor.name === 'ApplicationCoverageError');
+});

@@ -43,7 +43,14 @@ export async function reconcileContentRegistration(bundle: SensorBundle): Promis
       missingOrigins.push(origin);
     }
   }
-  if (missingOrigins.length > 0) throw new ApplicationCoverageError(missingOrigins);
+  // Monitor-only never denies traffic, so missing browser-wide coverage must not
+  // fail closed. It only narrows shadow-AI discovery to the packaged applications
+  // (still covered by static content scripts) and is surfaced as a soft nudge via
+  // missingOrigins. Enforcing modes (allowlist/denylist) still fail closed so an
+  // uncovered destination cannot silently bypass policy.
+  if (missingOrigins.length > 0 && bundle.application_policy.mode !== 'monitor_only') {
+    throw new ApplicationCoverageError(missingOrigins);
+  }
 
   const dynamicMatches = dynamicApplicationMatches(bundle.application_policy, permittedOrigins);
   const desiredScript: chrome.scripting.RegisteredContentScript | null = dynamicMatches.length === 0
@@ -62,7 +69,7 @@ export async function reconcileContentRegistration(bundle: SensorBundle): Promis
   await replaceRegistrationAtomically(desiredScript, desiredRules);
 
   await removeStaleOwnedOrigins(new Set(requiredOrigins));
-  return { permittedOrigins, missingOrigins: [], dynamicMatches };
+  return { permittedOrigins, missingOrigins, dynamicMatches };
 }
 
 export async function clearContentRegistration(): Promise<void> {
