@@ -168,7 +168,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain('This fail-closed rule cannot be weakened or disabled.');
     expect(app).toContain('getManagedRules().then(value => Array.isArray(value) ? value : [])');
     expect(app).toContain('managed_details:managedDetails.get(rule.id) || null');
-    for (const heading of ['Purpose', 'Matched behavior', 'Scope and exclusions', 'Traffic surfaces', 'Safe examples', 'Action and activation impact', 'Known limitations', 'Recent behavior and evidence', 'Release notes']) {
+    for (const heading of ['What it does', 'What it matches', 'Recent activity', 'Scope and exclusions', 'Traffic surfaces', 'Safe examples', 'Action and activation impact', 'Known limitations', 'Release notes']) {
       expect(app).toContain(`<h4>${heading}</h4>`);
     }
     expect(app).toContain('details.exclusions');
