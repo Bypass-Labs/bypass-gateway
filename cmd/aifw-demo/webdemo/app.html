@@ -8292,6 +8292,7 @@ function wcAppsPaint(){
   const root=document.getElementById('wcAppsRoot'); if(!root) return;
   const P=wcState.apps.policy; const apps=(P.applications||[]).slice();
   const monitorMode = P.application_mode==='monitor_only';
+  const ro = P.can_manage===false; // view-only access
   const c=wcAppsCounts(apps);
   const q=(wcState.apps.search||'').toLowerCase();
   const visible=apps.filter(a=>!q||((a.name||'')+' '+(a.domain||'')).toLowerCase().includes(q));
@@ -8305,22 +8306,23 @@ function wcAppsPaint(){
         ${changed?'<span class="badge b-neutral">staged</span>':''}
         ${a.reason_code==='review_requested'?'<span class="badge b-Review">needs review</span>':''}</span></button>
       <span class="ameta"><span class="adom">${esc(a.domain||a.id)}${covers?' +'+covers:''}</span><span class="atraf">${tn?tn+' req':'—'}</span></span>
-      <span class="seg mini aseg" data-app="${esc(a.id)}">
-        <button data-i="allow" class="${d==='allow'?'on i-Allow':''}">Allow</button>
-        <button data-i="monitor" class="${d==='monitor'?'on i-Monitor':''}"${canMonitor?'':' data-nomon="1"'}>Monitor</button>
-        <button data-i="block" class="${d==='block'?'on i-Block':''}">Block</button></span>
+      <span class="seg mini aseg" data-app="${esc(a.id)}" aria-disabled="${ro}">
+        <button data-i="allow" class="${d==='allow'?'on i-Allow':''}"${ro?' disabled':''}>Allow</button>
+        <button data-i="monitor" class="${d==='monitor'?'on i-Monitor':''}"${(canMonitor&&!ro)?'':' data-nomon="1"'}${ro?' disabled':''}>Monitor</button>
+        <button data-i="block" class="${d==='block'?'on i-Block':''}"${ro?' disabled':''}>Block</button></span>
     </div>`;
   };
   const pend=wcAppsChangedCount();
   root.innerHTML=`
     <p class="subtle" style="margin:6px 0 10px">Runtime policy · revision r${P.revision}. Every application is Allow, Monitor, or Block. Changes stage below and publish together as one immutable revision.</p>
     <h2 class="sec">Applications <span class="subtle" style="font-weight:400">· ${c.allow} allowed, ${c.monitor} monitored, ${c.block} blocked</span>
-      <button class="more" id="wcAddSvc">＋ Add service</button></h2>
+      ${ro?'':'<button class="more" id="wcAddSvc">＋ Add service</button>'}</h2>
+    ${ro?'<p class="subtle" id="wcAppsReadOnly" style="margin:-4px 0 10px">View-only access — application policy is read-only for your role.</p>':''}
     <div class="toolbar" style="padding:0 0 8px">
       <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
         <input id="wcAppSearch" type="search" placeholder="Search applications…" aria-label="Search applications" value="${esc(wcState.apps.search||'')}"></div>
-      <span style="display:flex;align-items:center;gap:8px"><span class="subtle" style="white-space:nowrap">Set all:</span>
-        <span class="seg mini" id="wcBulk"><button data-i="allow">Allow</button><button data-i="monitor">Monitor</button><button data-i="block">Block</button></span></span>
+      ${ro?'':`<span style="display:flex;align-items:center;gap:8px"><span class="subtle" style="white-space:nowrap">Set all:</span>
+        <span class="seg mini" id="wcBulk"><button data-i="allow">Allow</button><button data-i="monitor">Monitor</button><button data-i="block">Block</button></span></span>`}
     </div>
     <div class="dt-head dt-apps"><span>Application</span><span>Domain</span><span style="text-align:right">Traffic</span><span>Action</span></div>
     <div class="apps-shell">${visible.map(rowHTML).join('')||'<div class="empty"><b>No applications match</b>Try a different search.</div>'}</div>
@@ -8328,16 +8330,16 @@ function wcAppsPaint(){
       <button class="btn" id="wcDiscard">Discard</button><button class="btn accent" id="wcPublish">Review &amp; publish</button></div>`:''}`;
   document.body.classList.toggle('wc-haspend',!!pend);
   // wiring
-  root.querySelector('#wcAddSvc').onclick=wcAppsAddService;
+  const addBtn=root.querySelector('#wcAddSvc'); if(addBtn) addBtn.onclick=wcAppsAddService;
   root.querySelector('#wcAppSearch').oninput=e=>{wcState.apps.search=e.target.value.trim();wcAppsPaint();};
   root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>wcAppsSheet(b.dataset.open));
   root.querySelectorAll('#wcBulk button').forEach(b=>b.onclick=()=>wcAppsSetAll(b.dataset.i));
-  root.querySelectorAll('.seg.mini.aseg').forEach(seg=>seg.querySelectorAll('button').forEach(b=>b.onclick=()=>wcAppsSet(seg.dataset.app,b.dataset.i,b.hasAttribute('data-nomon'))));
+  if(!ro) root.querySelectorAll('.seg.mini.aseg').forEach(seg=>seg.querySelectorAll('button').forEach(b=>b.onclick=()=>wcAppsSet(seg.dataset.app,b.dataset.i,b.hasAttribute('data-nomon'))));
   const dz=root.querySelector('#wcDiscard'); if(dz) dz.onclick=wcAppsDiscard;
   const pb=root.querySelector('#wcPublish'); if(pb) pb.onclick=wcAppsReview;
 }
 function wcAppsSet(id,state,noMonitor){
-  const P=wcState.apps.policy; const a=(P.applications||[]).find(x=>x.id===id); if(!a) return;
+  const P=wcState.apps.policy; if(P.can_manage===false) return; const a=(P.applications||[]).find(x=>x.id===id); if(!a) return;
   if(state==='monitor'&&noMonitor){ showToast('Per-app Monitor needs Monitor-only mode — use “Set all → Monitor”'); return; }
   if(state===a.effective_state){ delete wcState.apps.staged[id]; } else { wcState.apps.staged[id]=state; }
   wcState.alerts=wcComputeAlerts(P,wcState.events); wcUpdateAlertsBadge();
