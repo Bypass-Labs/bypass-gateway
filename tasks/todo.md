@@ -1,3 +1,52 @@
+## Task: webcook Console reskin — 6 pages + new shell (2026-07-15) [ACTIVE]
+
+Reference: `/Users/stepan/Downloads/webcook-console-final.html` (interactive mock)
+Brief: `/Users/stepan/Downloads/RESKIN-INSTRUCTIONS.md`
+Decision (user): **Adopt new shell app-wide.** Replace app.html global chrome (sidebar,
+header, :root tokens, fonts) + fully reskin 6 pages (Overview, Alerts[new], Activity,
+Applications, Compliance, Audit=chain). Keep 8 other views reachable in new nav, old
+internal layout for now. Ground rule: presentation-layer only — anything needing a
+backend/API/schema change → STOP + confirm; ship graceful-degradation fallback meanwhile.
+
+### Phase 0 — Understand [DONE]
+- [v] Read full reference (CSS + JS interactions/data model)
+- [v] Map current app.html shell — single #content, nav(view), VIEW_RENDERERS 2525; tokens 30-65
+- [v] Map real API layer — see notes below
+- [v] Confirm per-app Allow/Monitor/Block ↔ backend: backend = tenant-wide application_mode
+      (monitor_only|allowlist|denylist) + per-app intent (inherit|allow|block). Per-app Monitor
+      only under monitor_only mode. available_actions gives legal transitions. → implement brief's
+      fallback mapping (all-Monitor→monitor_only, else denylist/allowlist), keep per-app switch,
+      never show "modes". FLAG FOR USER SIGN-OFF.
+
+API notes: Overview KPIs=getDashboardStats; top-apps/at-risk-users/14d chart = NO endpoint →
+derive from /api/admin/activity (fleet, ~1000 cap). Activity=/api/admin/activity (rich+filters),
+live-tail=poll. Apps=getTenantPolicy + preview→publish(mode|applications)+Idempotency-Key.
+Compliance=getDashboardCompliance(fw). Audit=getDashboardChainStatus+getTenantPolicyHistory/Version
++rollback. Alerts=client-derived. Integration: keep #content-innerHTML paradigm; bridge tokens
+(alias --ink/--line/--blocked→existing); namespace new CSS under .wc; keep functional chrome.
+
+### Phase 1 — Shell [DONE]
+- [v] Fonts (Space Grotesk/IBM Plex Sans) + token bridge (alias --ink/--line/--blocked→app tokens);
+      kept functional chrome (search/lang/theme/notifs/user-menu); Alerts nav link + badge; i18n EN/RU
+
+### Phase 2 — Shared components [DONE]
+- [v] .wc namespaced CSS; wc-sheet/wc-scrim overlays; wcSheet/wcFacetSheet/wcMkBtn; an-stats/widget/
+      trow/badges/pendbar; alerts compute+dismiss/restore(localStorage); provider colors/app names
+
+### Phase 3 — Pages (wired to real APIs)
+- [v] Overview (alerts widget + traffic an-stats + 14d SVG chart + top apps/users; real stats+activity)
+- [v] Alerts (Active/Dismissed tabs, client-derived, dismiss/restore, badge)
+- [ ] Activity  - [ ] Applications  - [ ] Compliance  - [ ] Audit
+Verified: 0 console errors, desktop+mobile+dark, untouched Rules view no regression.
+
+### Phase 4 — Tests + verify
+- [ ] Update Playwright specs + source assertions; full suite (Go/vitest/ext/Playwright); screenshots
+
+## Results (reskin)
+(pending)
+
+---
+
 ## Task: Full audit of the WCF Client app (cmd/wcf-client)
 
 Branch: `fix/wcf-client-audit`
