@@ -445,7 +445,7 @@ describe('presentation control contracts', () => {
     expect(login).toContain("if (!raw.startsWith('/') || raw.startsWith('//')) return ''");
     expect(login).toContain("location.replace(tenantDashboardTarget(tenantID));");
 	expect(login).toContain("'/api/onboarding/status'");
-	expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/join')");
+	expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding')");
     expect(login).toContain("return '/app?tenant=' + encodeURIComponent(tenantID)");
   });
 
