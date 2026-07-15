@@ -2855,7 +2855,7 @@ const VIEW_RENDERERS = Object.freeze({
   overview:wcOverview,
   alerts:wcAlerts,
   events:renderEventsView,
-  apps:renderAppsView,
+  apps:wcApps,
   rules:renderRulesView,
   users:isRealOrg ? renderUsersViewReal : renderUsersView,
   roles:renderRoles,
@@ -8261,6 +8261,174 @@ function wcOpenEvent(id){
   const foot=[wcMkBtn('Close','',wcCloseSheet)];
   if(isRealOrg && typeof openNewRuleDrawer==='function') foot.push(wcMkBtn('Create rule from event','primary',()=>{wcCloseSheet();try{openNewRuleDrawer();}catch(_){nav('rules');}}));
   wcSheet({title:'Request',badge:`<span class="badge b-${e.vcls}">${esc(e.verdict)}</span>`,body,foot});
+}
+
+/* ============================== APPLICATIONS ============================== */
+/* Backend model: tenant-wide application_mode (monitor_only|allowlist|denylist) + per-app
+   intent (inherit|allow|block); effective_state is allow|block|monitor. Per-app "Monitor"
+   is only expressible under monitor_only. We keep a per-app Allow/Monitor/Block switch and
+   map to the backend client-side; the governed Review sheet previews the SERVER's resulting
+   states before publish so nothing is silently remapped. */
+const WC_STATE_LABEL={allow:'Allow',block:'Block',monitor:'Monitor'};
+function wcAppsDesired(a){ const s=wcState.apps.staged[a.id]; return s||a.effective_state; }
+function wcAppsChangedCount(){ return Object.keys(wcState.apps.staged).length; }
+function wcAppsCounts(apps){ const c={allow:0,monitor:0,block:0}; apps.forEach(a=>{c[wcAppsDesired(a)]=(c[wcAppsDesired(a)]||0)+1;}); return c; }
+async function wcApps(){
+  const target=document.getElementById('content');
+  target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
+  try{
+    const [policyR,actR]=await Promise.allSettled([getTenantPolicy(), isRealOrg?fetchAllProcessActivity():Promise.resolve({events:[]})]);
+    if(!isActiveRenderTarget(target)) return;
+    if(policyR.status!=='fulfilled'||!policyR.value){ target.innerHTML='<div class="wc">'+adminErrorMarkup('apps',policyR.reason,'Could not load Applications')+'</div>'; return; }
+    const policy=policyR.value;
+    wcState.apps={policy, staged:(wcState.apps&&wcState.apps.policy&&wcState.apps.policy.revision===policy.revision)?wcState.apps.staged:{}, search:(wcState.apps&&wcState.apps.search)||''};
+    wcState.apps.trafficByHost={};
+    ((actR.status==='fulfilled'&&actR.value&&actR.value.events)||[]).forEach(e=>{const h=(e.host||e.provider||'').toLowerCase();wcState.apps.trafficByHost[h]=(wcState.apps.trafficByHost[h]||0)+1;});
+    target.innerHTML='<div class="wc" id="wcAppsRoot"></div>';
+    wcAppsPaint();
+  }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('apps',err,'Could not load Applications')+'</div>'; }
+}
+function wcAppsPaint(){
+  const root=document.getElementById('wcAppsRoot'); if(!root) return;
+  const P=wcState.apps.policy; const apps=(P.applications||[]).slice();
+  const monitorMode = P.application_mode==='monitor_only';
+  const c=wcAppsCounts(apps);
+  const q=(wcState.apps.search||'').toLowerCase();
+  const visible=apps.filter(a=>!q||((a.name||'')+' '+(a.domain||'')).toLowerCase().includes(q));
+  const traf=a=>{ const keys=[a.domain,a.id,...(a.aliases||[])].filter(Boolean).map(x=>String(x).toLowerCase()); return keys.reduce((s,k)=>s+(wcState.apps.trafficByHost[k]||0),0); };
+  const rowHTML=a=>{
+    const d=wcAppsDesired(a); const changed=!!wcState.apps.staged[a.id]; const tn=traf(a);
+    const canMonitor = monitorMode; // per-app Monitor only meaningful in monitor_only
+    const covers=(a.aliases||[]).length;
+    return `<div class="listcard arow">
+      <button class="aname" data-open="${esc(a.id)}"><span style="display:flex;align-items:center;gap:7px;min-width:0"><b style="font-size:13.5px">${esc(a.name||wcAppName(a.domain))}</b>
+        ${changed?'<span class="badge b-neutral">staged</span>':''}
+        ${a.reason_code==='review_requested'?'<span class="badge b-Review">needs review</span>':''}</span></button>
+      <span class="ameta"><span class="adom">${esc(a.domain||a.id)}${covers?' +'+covers:''}</span><span class="atraf">${tn?tn+' req':'—'}</span></span>
+      <span class="seg mini aseg" data-app="${esc(a.id)}">
+        <button data-i="allow" class="${d==='allow'?'on i-Allow':''}">Allow</button>
+        <button data-i="monitor" class="${d==='monitor'?'on i-Monitor':''}"${canMonitor?'':' data-nomon="1"'}>Monitor</button>
+        <button data-i="block" class="${d==='block'?'on i-Block':''}">Block</button></span>
+    </div>`;
+  };
+  const pend=wcAppsChangedCount();
+  root.innerHTML=`
+    <p class="subtle" style="margin:6px 0 10px">Runtime policy · revision r${P.revision}. Every application is Allow, Monitor, or Block. Changes stage below and publish together as one immutable revision.</p>
+    <h2 class="sec">Applications <span class="subtle" style="font-weight:400">· ${c.allow} allowed, ${c.monitor} monitored, ${c.block} blocked</span>
+      <button class="more" id="wcAddSvc">＋ Add service</button></h2>
+    <div class="toolbar" style="padding:0 0 8px">
+      <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+        <input id="wcAppSearch" type="search" placeholder="Search applications…" aria-label="Search applications" value="${esc(wcState.apps.search||'')}"></div>
+      <span style="display:flex;align-items:center;gap:8px"><span class="subtle" style="white-space:nowrap">Set all:</span>
+        <span class="seg mini" id="wcBulk"><button data-i="allow">Allow</button><button data-i="monitor">Monitor</button><button data-i="block">Block</button></span></span>
+    </div>
+    <div class="dt-head dt-apps"><span>Application</span><span>Domain</span><span style="text-align:right">Traffic</span><span>Action</span></div>
+    <div class="apps-shell">${visible.map(rowHTML).join('')||'<div class="empty"><b>No applications match</b>Try a different search.</div>'}</div>
+    ${pend?`<div class="pendbar"><span>${pend} staged change${pend>1?'s':''} → r${P.revision+1}</span>
+      <button class="btn" id="wcDiscard">Discard</button><button class="btn accent" id="wcPublish">Review &amp; publish</button></div>`:''}`;
+  document.body.classList.toggle('wc-haspend',!!pend);
+  // wiring
+  root.querySelector('#wcAddSvc').onclick=wcAppsAddService;
+  root.querySelector('#wcAppSearch').oninput=e=>{wcState.apps.search=e.target.value.trim();wcAppsPaint();};
+  root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>wcAppsSheet(b.dataset.open));
+  root.querySelectorAll('#wcBulk button').forEach(b=>b.onclick=()=>wcAppsSetAll(b.dataset.i));
+  root.querySelectorAll('.seg.mini.aseg').forEach(seg=>seg.querySelectorAll('button').forEach(b=>b.onclick=()=>wcAppsSet(seg.dataset.app,b.dataset.i,b.hasAttribute('data-nomon'))));
+  const dz=root.querySelector('#wcDiscard'); if(dz) dz.onclick=wcAppsDiscard;
+  const pb=root.querySelector('#wcPublish'); if(pb) pb.onclick=wcAppsReview;
+}
+function wcAppsSet(id,state,noMonitor){
+  const P=wcState.apps.policy; const a=(P.applications||[]).find(x=>x.id===id); if(!a) return;
+  if(state==='monitor'&&noMonitor){ showToast('Per-app Monitor needs Monitor-only mode — use “Set all → Monitor”'); return; }
+  if(state===a.effective_state){ delete wcState.apps.staged[id]; } else { wcState.apps.staged[id]=state; }
+  wcState.alerts=wcComputeAlerts(P,wcState.events); wcUpdateAlertsBadge();
+  wcAppsPaint();
+}
+function wcAppsSetAll(state){
+  const P=wcState.apps.policy;
+  (P.applications||[]).forEach(a=>{ if(state===a.effective_state) delete wcState.apps.staged[a.id]; else wcState.apps.staged[a.id]=state; });
+  showToast(`All applications staged → ${WC_STATE_LABEL[state]}`);
+  wcAppsPaint();
+}
+function wcAppsDiscard(){ wcState.apps.staged={}; document.body.classList.remove('wc-haspend'); showToast('Staged changes discarded'); wcAppsPaint(); }
+function wcAppsSheet(id){
+  const P=wcState.apps.policy; const a=(P.applications||[]).find(x=>x.id===id); if(!a) return;
+  const d=wcAppsDesired(a); const monitorMode=P.application_mode==='monitor_only';
+  const body=document.createElement('div');
+  body.innerHTML=`
+    <div class="d-sec"><h3>Service</h3><div class="kv">
+      <span class="k">Domain</span><span class="v">${esc(a.domain||a.id)}</span>
+      ${(a.aliases||[]).length?`<span class="k">Also covers</span><span class="v">${esc((a.aliases||[]).join(', '))}</span>`:''}
+      <span class="k">Category</span><span class="v">${esc(a.category||'—')}</span>
+      <span class="k">Effective</span><span class="v">${esc(WC_STATE_LABEL[a.effective_state]||a.effective_state)}</span>
+    </div></div>
+    <div class="d-sec"><h3>Policy</h3>
+      <div class="seg" id="wcIntentSeg">
+        <button data-i="allow" class="${d==='allow'?'on':''}">Allow</button>
+        <button data-i="monitor" class="${d==='monitor'?'on':''}"${monitorMode?'':' data-nomon="1"'}>Monitor</button>
+        <button data-i="block" class="${d==='block'?'on':''}">Block</button></div>
+      <p class="subtle" style="margin-top:8px">Staged — applies when the revision is published.</p></div>`;
+  body.querySelectorAll('#wcIntentSeg button').forEach(b=>b.onclick=()=>{ wcAppsSet(a.id,b.dataset.i,b.hasAttribute('data-nomon')); wcCloseSheet(); });
+  wcSheet({title:a.name||wcAppName(a.domain),body,foot:[wcMkBtn('Done','primary',wcCloseSheet)]});
+}
+function wcAppsAddService(){
+  showToast('Add a service from the Applications inventory (Rules & policies)'); // real add flow lives in the policy editor
+}
+/* mode inference + governed publish */
+function wcAppsPlan(){
+  const P=wcState.apps.policy; const apps=P.applications||[];
+  const desired={}; apps.forEach(a=>desired[a.id]=wcAppsDesired(a));
+  const vals=Object.values(desired);
+  const all=s=>vals.length&&vals.every(v=>v===s);
+  let targetMode=P.application_mode;
+  if(all('monitor')) targetMode='monitor_only';
+  else if(all('allow')) targetMode='denylist';
+  else if(all('block')) targetMode='allowlist';
+  else if(P.application_mode==='monitor_only') targetMode='denylist'; // leaving monitor_only for a mix
+  const changes=[]; // per-app intents under targetMode
+  if(targetMode!=='monitor_only'){
+    apps.forEach(a=>{ const d=desired[a.id];
+      if(targetMode==='denylist'){ const intent=d==='block'?'block':'inherit'; if(intent!==(a.intent||'inherit')) changes.push({application_id:a.id,intent}); }
+      else { const intent=d==='allow'?'allow':'inherit'; if(intent!==(a.intent||'inherit')) changes.push({application_id:a.id,intent}); }
+    });
+  }
+  return {targetMode, modeChanged:targetMode!==P.application_mode, changes, counts:wcAppsCounts(apps)};
+}
+async function wcAppsReview(){
+  const P=wcState.apps.policy; const plan=wcAppsPlan();
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="d-sec"><h3>Preview</h3><p class="subtle">Validating against the policy engine…</p></div>`;
+  const cancel=wcMkBtn('Cancel','',wcCloseSheet);
+  const pubBtn=wcMkBtn(`Publish r${P.revision+1}`,'accent',()=>{}); pubBtn.disabled=true;
+  wcSheet({title:`Publish revision r${P.revision+1}`,body,foot:[cancel,pubBtn]});
+  try{
+    // preview the primary operation for server-truth (mode change if any, else per-app changes)
+    const previewBody = plan.modeChanged
+      ? {expected_revision:P.revision, mode:plan.targetMode}
+      : {expected_revision:P.revision, changes:plan.changes};
+    const prev=await previewTenantApplicationPolicy(previewBody);
+    const sc=(prev.structured_changes||[]);
+    const after=prev.after||{};
+    body.innerHTML=`
+      <div class="d-sec"><h3>Changes in this revision</h3>
+        ${sc.length?sc.map(x=>`<div class="kvline"><span class="k">${esc(x.name||x.application_id)}</span><span class="v mono" style="font-size:12px">${esc(WC_STATE_LABEL[x.before_effective_state]||x.before_effective_state||'—')} → ${esc(WC_STATE_LABEL[x.after_effective_state]||x.after_effective_state||'—')}</span></div>`).join('')
+          :`<div class="kvline"><span class="k">Mode</span><span class="v mono" style="font-size:12px">${esc(P.application_mode)} → ${esc(plan.targetMode)}</span></div>`}</div>
+      <div class="d-sec"><h3>Impact preview</h3><div class="impact">
+        <div class="row"><span>Resulting policy</span><span class="v">${(after.allowed!=null?after.allowed:plan.counts.allow)} allowed, ${(after.blocked!=null?after.blocked:plan.counts.block)} blocked, ${(after.monitored!=null?after.monitored:plan.counts.monitor)} monitored</span></div>
+        <div class="row"><span>New revision</span><span class="v">r${P.revision+1}</span></div></div></div>
+      <p class="subtle">Publishing appends an immutable revision to the audit chain. It cannot be edited — only superseded.</p>`;
+    pubBtn.disabled=false;
+    pubBtn.onclick=async()=>{
+      pubBtn.disabled=true; pubBtn.textContent='Publishing…';
+      try{
+        const key=createPolicyRequestKey();
+        if(plan.modeChanged){ await publishTenantApplicationMode({expected_revision:P.revision, mode:plan.targetMode, preview_hash:prev.preview_hash}, key); }
+        else { await publishTenantApplicationChanges({expected_revision:P.revision, changes:plan.changes, preview_hash:prev.preview_hash}, key); }
+        wcState.apps.staged={}; document.body.classList.remove('wc-haspend'); wcCloseSheet();
+        showToast(`Revision r${P.revision+1} published`); wcApps();
+      }catch(e){ pubBtn.disabled=false; pubBtn.textContent=`Publish r${P.revision+1}`;
+        const msg=(e&&e.status===409)?'Policy changed elsewhere — reload and retry':'Publish failed — '+(e&&e.message||'try again'); showToast(msg); }
+    };
+  }catch(e){ body.innerHTML=`<div class="notice"><h4>Preview unavailable</h4><p>${esc(e&&e.message||'The policy engine could not validate these changes.')}</p></div>`; }
 }
 
 applyI18n();
