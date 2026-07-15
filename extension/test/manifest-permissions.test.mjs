@@ -18,7 +18,7 @@ test('publishes a deterministic URL-free application-policy block page', async (
 		item.resources.includes('dist/blocked/blocked.html'));
 	assert.deepEqual(resource.matches, ['http://*/*', 'https://*/*']);
 	const html = await readFile(new URL('../src/blocked/blocked.html', import.meta.url), 'utf8');
-	assert.match(html, /WebCook Gateway/);
+	assert.match(html, /webcook/);
 	assert.match(html, /Application access blocked/);
 	assert.match(html, /Policy decision: block/);
 	assert.doesNotMatch(html, /location\.|document\.URL|URLSearchParams/);

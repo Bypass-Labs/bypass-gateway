@@ -3,69 +3,91 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=360">
-  <title>WCF Sensor</title>
+  <title>webcook Sensor</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg:#f5f7f6; --surface:#ffffff; --ink:#0e1420; --ink-2:#5a6472;
+      --border:rgba(14,20,32,0.10); --border-strong:rgba(14,20,32,0.16);
+      --accent:#00b56a; --accent-dark:#007a49; --danger:#d91440;
+      --font:'Instrument Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+      --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:#0e1420; --surface:#161f2c; --ink:#e8edf4; --ink-2:#9aa7b8;
+        --border:rgba(255,255,255,0.09); --border-strong:rgba(255,255,255,0.16);
+        --accent:#12e993; --accent-dark:#12e993;
+      }
+    }
     body {
-      width: 320px;
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #1e1e2e;
-      color: #cdd6f4;
-      padding: 20px;
-      font-size: 13px;
+      width: 320px; font-family: var(--font); background: var(--bg); color: var(--ink);
+      padding: 18px; font-size: 13px; line-height: 1.5;
     }
-    h1 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
-    .status-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #313244; }
+    .brand { display: flex; align-items: center; gap: 9px; margin-bottom: 16px; }
+    .brand-mark {
+      width: 26px; height: 26px; border-radius: 7px; background: var(--accent);
+      display: grid; place-items: center; flex-shrink: 0; box-shadow: 0 1px 2px rgba(14,20,32,0.16);
+    }
+    .wordmark { font-family: var(--font); font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+    .wordmark .o1 { color: var(--accent-dark); }
+    .wordmark .o2 { color: var(--danger); }
+    @media (prefers-color-scheme: dark) { .wordmark .o1 { color: var(--accent); } }
+    .brand-sub {
+      margin-left: auto; font-size: 10px; text-transform: uppercase; letter-spacing: 0.09em;
+      color: var(--ink-2); font-weight: 600;
+    }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 2px 14px; }
+    .status-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
     .status-row:last-child { border-bottom: none; }
-    .label { color: #a6adc8; }
+    .label { color: var(--ink-2); }
     .value { font-weight: 500; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
-    .badge.ok { background: #a6e3a1; color: #1e1e2e; }
-    .badge.warn { background: #fab387; color: #1e1e2e; }
-    .badge.off { background: #585b70; color: #cdd6f4; }
-    .enroll-form { margin-top: 16px; }
+    #last-sync, #bundle-version { font-family: var(--mono); font-size: 12px; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .badge.ok { background: rgba(0,181,106,0.14); color: var(--accent-dark); }
+    .badge.warn { background: #fff3e0; color: #9a5b00; }
+    .badge.off { background: rgba(14,20,32,0.08); color: var(--ink-2); }
+    @media (prefers-color-scheme: dark) {
+      .badge.ok { color: var(--accent); }
+      .badge.warn { background: rgba(250,179,135,0.16); color: #f5c17a; }
+      .badge.off { background: rgba(255,255,255,0.08); }
+    }
+    .enroll-form { margin-top: 14px; }
+    .enroll-form label { display: block; font-size: 11px; font-weight: 600; color: var(--ink-2); margin: 0 0 4px 2px; }
     .enroll-form input {
-      width: 100%;
-      padding: 8px 10px;
-      border: 1px solid #585b70;
-      border-radius: 6px;
-      background: #313244;
-      color: #cdd6f4;
-      font-size: 12px;
-      margin-bottom: 8px;
+      width: 100%; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: 8px;
+      background: var(--surface); color: var(--ink); font-family: var(--font); font-size: 12px; margin-bottom: 11px;
     }
+    .enroll-form input::placeholder { color: var(--ink-2); opacity: 0.7; }
+    .enroll-form input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
     .enroll-form button {
-      width: 100%;
-      padding: 8px;
-      border: none;
-      border-radius: 6px;
-      background: #89b4fa;
-      color: #1e1e2e;
-      font-weight: 600;
-      cursor: pointer;
-      font-size: 13px;
+      width: 100%; padding: 9px; border: none; border-radius: 8px; background: var(--accent); color: #04120b;
+      font-family: var(--font); font-weight: 700; cursor: pointer; font-size: 13px;
     }
-    .enroll-form button:hover { background: #74c7ec; }
-    .enroll-form button:disabled, #btn-sync:disabled, #btn-app-access:disabled, #btn-disconnect:disabled { opacity: 0.65; cursor: wait; }
+    .enroll-form button:hover { background: var(--accent-dark); color: #fff; }
+    button:disabled { opacity: 0.6; cursor: wait; }
     #btn-sync, #btn-app-access, #btn-disconnect {
-      display: none;
-      width: 100%;
-      margin-top: 12px;
-      padding: 8px;
-      border: 1px solid #89b4fa;
-      border-radius: 6px;
-      background: transparent;
-      color: #89b4fa;
-      font-weight: 600;
-      cursor: pointer;
+      display: none; width: 100%; margin-top: 10px; padding: 9px; border: 1px solid var(--border-strong);
+      border-radius: 8px; background: transparent; color: var(--ink); font-family: var(--font); font-weight: 600;
+      cursor: pointer; font-size: 12px;
     }
-    #btn-disconnect { border-color: #f38ba8; color: #f38ba8; }
-    #error-msg { color: #f38ba8; font-size: 12px; margin-top: 8px; display: none; }
+    #btn-sync, #btn-app-access { border-color: var(--accent); color: var(--accent-dark); }
+    @media (prefers-color-scheme: dark) { #btn-sync, #btn-app-access { color: var(--accent); } }
+    #btn-disconnect { border-color: rgba(217,20,64,0.4); color: var(--danger); }
+    #btn-sync:hover, #btn-app-access:hover { background: rgba(0,181,106,0.08); }
+    #btn-disconnect:hover { background: rgba(217,20,64,0.07); }
+    #error-msg { color: var(--danger); font-size: 12px; margin-top: 10px; display: none; }
   </style>
 </head>
 <body>
-  <h1>WCF Sensor</h1>
-  <div id="status-view">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 12.5l5 5 11-11" stroke="#04120b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
+    <span class="wordmark">webc<span class="o1">o</span><span class="o2">o</span>k</span>
+    <span class="brand-sub">Sensor</span>
+  </div>
+  <div class="card" id="status-view">
     <div class="status-row">
       <span class="label">Status</span>
       <span class="value" id="status-badge"></span>
@@ -83,9 +105,12 @@
   <button id="btn-app-access" type="button" style="display:none;">Enable application protection</button>
   <button id="btn-disconnect" type="button">Disconnect sensor</button>
   <div id="enroll-view" class="enroll-form" style="display:none;">
-    <input type="url" id="gw-url" placeholder="Gateway URL (e.g. https://gw.example.com)">
-    <input type="text" id="app-id" placeholder="App ID">
-    <input type="email" id="user-email" placeholder="Your email (e.g. you@company.com)">
+    <label for="gw-url">Gateway URL</label>
+    <input type="url" id="gw-url" placeholder="https://gateway.webcook.app">
+    <label for="app-id">App ID</label>
+    <input type="text" id="app-id" placeholder="wcf_…">
+    <label for="user-email">Your email</label>
+    <input type="email" id="user-email" placeholder="you@company.com">
     <button id="btn-enroll" type="button">Enroll</button>
   </div>
   <div id="error-msg" role="alert" aria-live="polite"></div>
