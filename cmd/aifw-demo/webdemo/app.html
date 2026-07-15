@@ -3578,6 +3578,10 @@ async function renderAppsView() {
   if (!policy.can_manage) policyApplicationSelection.clear();
   const counts = policy.application_counts || {};
   const mode = policy.application_mode;
+  // Monitor-only never denies traffic, so per-app intent/effective-state/reason
+  // columns are all identical noise there. Show a simple monitored list and only
+  // surface per-app Allow/Block controls in the enforcing modes where they act.
+  const monitorOnly = mode === 'monitor_only';
   const inventoryTools = canManageInventory && toolsResult.status === 'fulfilled'
     ? (Array.isArray(toolsResult.value?.tools) ? toolsResult.value.tools : [])
     : applications;
@@ -3602,12 +3606,10 @@ async function renderAppsView() {
       </div>
       ${mode==='allowlist'?'<div class="policy-validation"><strong>Full web coverage is active</strong><p>Allowlist applies to all HTTP and HTTPS destinations, not only cataloged AI services. Browser activation requires permission for all HTTP and HTTPS hosts. A client without that coverage rejects the new bundle, keeps its last-known-good policy, and reports a permission or coverage error.</p></div>':''}
     </section>
-    <div class="policy-summary" aria-label="Effective application decisions">
-      <div><span>Supported apps</span><strong>${applications.length}</strong></div>
-      <div><span>Catalog allowed now</span><strong>${Number(counts.allowed)||0}</strong></div>
-      <div><span>Catalog blocked now</span><strong>${Number(counts.blocked)||0}</strong></div>
-      <div><span>Catalog monitored now</span><strong>${Number(counts.monitored)||0}</strong></div>
-      <div><span>Prepared changes</span><strong>${(Number(counts.prepared_allow)||0)+(Number(counts.prepared_block)||0)}</strong></div>
+    ${monitorOnly ? `
+    <div class="policy-validation" role="note">
+      <strong>All ${applications.length} supported apps are monitored — no traffic is blocked.</strong>
+      <p>Optionally stage Allow or Block below to prepare a later mode change, or switch to Allowlist or Denylist above to enforce it now.</p>
     </div>
     <div class="policy-toolbar">
       <label class="policy-cell-actions"><input type="checkbox" data-policy-app-select-all aria-label="Select every application" ${policy.can_manage?'':'disabled'} onchange="policyToggleAllApplications(this.checked)"> Select all</label>
@@ -3621,20 +3623,50 @@ async function renderAppsView() {
     </div>
     <div class="policy-table-wrap">
       <table class="policy-table">
-        <thead><tr><th scope="col">Select</th><th scope="col">Application</th><th scope="col">Policy intent</th><th scope="col">Effective state</th><th scope="col">Decision reason</th><th scope="col">Action</th></tr></thead>
+        <thead><tr><th scope="col">Select</th><th scope="col">Application</th><th scope="col">${monitorOnly?'Staged intent':'Access intent'}</th><th scope="col">Action</th></tr></thead>
         <tbody>${applications.map(app => `<tr>
           <td><input type="checkbox" aria-label="Select ${esc(app.name||app.id)}" data-policy-app-check="${esc(app.id)}" ${policyApplicationSelection.has(app.id)?'checked':''} ${policy.can_manage?'':'disabled'} onchange="policyToggleApplication(this.dataset.policyAppCheck,this.checked)"></td>
           <td><div class="policy-primary">${esc(app.name||app.id)}</div><div class="policy-secondary">${esc(app.domain||'')}</div>${Array.isArray(app.aliases)&&app.aliases.length?`<div class="policy-note">Also covers ${app.aliases.map(esc).join(', ')}</div>`:''}</td>
-          <td><span class="policy-state ${esc(app.intent)}">${esc(applicationIntentLabel(app.intent,mode))}</span></td>
-          <td>${policyStateMarkup(app.effective_state)}</td>
-          <td><div>${esc(policyReasonLabel(app.reason_code))}</div><div class="policy-secondary">${esc(app.reason_code||'')}</div></td>
+          <td>${app.intent==='allow'||app.intent==='block'?`<span class="policy-state ${esc(app.intent)}">${app.intent==='block'?'Block staged':'Allow staged'}</span>`:'<span class="policy-secondary">Not staged</span>'}</td>
           <td><select class="policy-inline-select" aria-label="Change policy for ${esc(app.name||app.id)}" ${policy.can_manage?'':'disabled'} data-policy-app-action="${esc(app.id)}" onchange="previewApplicationAction(this.dataset.policyAppAction,this.value,this);this.value=''">
             <option value="">Choose…</option>${applicationActionOptions(app)}
           </select></td>
         </tr>`).join('')}</tbody>
       </table>
       ${applications.length?'':'<div class="policy-empty">No supported applications are in the policy inventory.</div>'}
+    </div>` : `
+    <div class="policy-summary" aria-label="Effective application decisions">
+      <div><span>Supported apps</span><strong>${applications.length}</strong></div>
+      <div><span>Allowed now</span><strong>${Number(counts.allowed)||0}</strong></div>
+      <div><span>Blocked now</span><strong>${Number(counts.blocked)||0}</strong></div>
+      <div><span>Monitored now</span><strong>${Number(counts.monitored)||0}</strong></div>
     </div>
+    <div class="policy-toolbar">
+      <label class="policy-cell-actions"><input type="checkbox" data-policy-app-select-all aria-label="Select every application" ${policy.can_manage?'':'disabled'} onchange="policyToggleAllApplications(this.checked)"> Select all</label>
+      <span id="policyApplicationSelectionCount" aria-live="polite">${policy.can_manage?`${policyApplicationSelection.size} selected`:'Selection unavailable with view-only access'}</span>
+      <span class="spacer"></span>
+      <label for="policyBulkApplicationAction" class="policy-sr">Bulk application action</label>
+      <select id="policyBulkApplicationAction" class="policy-inline-select" ${policy.can_manage&&policyApplicationSelection.size?'':'disabled'} aria-describedby="policyApplicationSelectionCount" onchange="previewBulkApplicationAction(this.value,this);this.value=''">
+        <option value="">Bulk action…</option>
+        ${bulkApplicationActionOptions()}
+      </select>
+    </div>
+    <div class="policy-table-wrap">
+      <table class="policy-table">
+        <thead><tr><th scope="col">Select</th><th scope="col">Application</th><th scope="col">Access intent</th><th scope="col">Effective state</th><th scope="col">Reason</th><th scope="col">Action</th></tr></thead>
+        <tbody>${applications.map(app => `<tr>
+          <td><input type="checkbox" aria-label="Select ${esc(app.name||app.id)}" data-policy-app-check="${esc(app.id)}" ${policyApplicationSelection.has(app.id)?'checked':''} ${policy.can_manage?'':'disabled'} onchange="policyToggleApplication(this.dataset.policyAppCheck,this.checked)"></td>
+          <td><div class="policy-primary">${esc(app.name||app.id)}</div><div class="policy-secondary">${esc(app.domain||'')}</div>${Array.isArray(app.aliases)&&app.aliases.length?`<div class="policy-note">Also covers ${app.aliases.map(esc).join(', ')}</div>`:''}</td>
+          <td><span class="policy-state ${esc(app.intent)}">${esc(applicationIntentLabel(app.intent,mode))}</span></td>
+          <td>${policyStateMarkup(app.effective_state)}</td>
+          <td><div>${esc(policyReasonLabel(app.reason_code))}</div></td>
+          <td><select class="policy-inline-select" aria-label="Change policy for ${esc(app.name||app.id)}" ${policy.can_manage?'':'disabled'} data-policy-app-action="${esc(app.id)}" onchange="previewApplicationAction(this.dataset.policyAppAction,this.value,this);this.value=''">
+            <option value="">Choose…</option>${applicationActionOptions(app)}
+          </select></td>
+        </tr>`).join('')}</tbody>
+      </table>
+      ${applications.length?'':'<div class="policy-empty">No supported applications are in the policy inventory.</div>'}
+    </div>`}
     <p class="policy-note">The controls above change signed application policy. Every successful publication creates a new immutable version.</p>
     ${toolInventorySection(inventoryTools,inventoryError,canManageInventory,policy)}`;
   requestAnimationFrame(syncPolicyApplicationSelectionControls);
