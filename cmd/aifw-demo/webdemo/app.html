@@ -700,7 +700,7 @@
   .rsk-rules .gtag{font-size:10px;letter-spacing:0;text-transform:none;background:var(--blocked-bg);color:var(--blocked);border-radius:5px;padding:1px 7px;font-weight:600;}
   /* responsive table: stacked cards on mobile, aligned columns + header on desktop */
   .rsk-rules .dt-head{display:none;}
-  .rsk-rules .rl-shell{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:8px;}
+  .rsk-rules .rl-shell{margin-bottom:10px;}
   .rsk-rules .rlr{display:grid;grid-template-columns:1fr auto;grid-template-areas:"name tgl" "meta meta";gap:6px 10px;align-items:center;background:var(--surface);border-bottom:1px solid var(--line);padding:11px 13px;width:100%;cursor:pointer;text-align:left;color:inherit;font:inherit;position:relative;}
   .rsk-rules .rl-shell .rlr:last-child{border-bottom:none;}
   .rsk-rules .rlr:hover{background:var(--surface-2);}
@@ -748,10 +748,10 @@
   .rsk-rules .chip button{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:12px;border:0;background:none;color:inherit;cursor:pointer;}
   .rsk-rules .chip.clear{background:var(--bg);color:var(--muted);padding:0 12px;cursor:pointer;border:1px solid var(--line);}
   @media(min-width:900px){
-    .rsk-rules .dt-head{display:grid;grid-template-columns:28px minmax(0,1fr) 122px 82px 76px 100px 52px 16px;gap:12px;border:1px solid var(--line);border-radius:10px 10px 0 0;margin:8px 0 0;padding:9px 13px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);background:var(--surface-2);}
+    .rsk-rules .dt-head{display:grid;grid-template-columns:28px minmax(0,1fr) 122px 82px 76px 100px 52px 16px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 13px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
     .rsk-rules .dt-head .r{text-align:right;}
-    .rsk-rules .rl-shell{border-radius:0 0 10px 10px;margin-bottom:0;border-top:none;}
-    .rsk-rules .group-head + .rl-shell,.rsk-rules .group-head{margin-top:16px;}
+    .rsk-rules .rl-shell{margin-bottom:0;}
+    .rsk-rules .group-head{margin-top:16px;}
     .rsk-rules .rlr,.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 122px 82px 76px 100px 52px 16px;grid-template-areas:none;gap:12px;}
     .rsk-rules .rchk{display:grid;grid-area:auto;}
     .rsk-rules .rname,.rsk-rules .rtgl{grid-area:auto;}
@@ -763,8 +763,8 @@
   }
   @media(max-width:899px){ .rsk-rules .rname .id .drag{display:none;} }
   /* Policies team-policy table index (prototype) */
-  .rsk-rules .pol-shell{border:1px solid var(--line);border-radius:10px;overflow:hidden;}
-  .rsk-rules .prow{display:grid;grid-template-columns:1fr auto;grid-template-areas:"team den" "sum sum";gap:4px 10px;align-items:center;background:var(--surface);border-bottom:1px solid var(--line);padding:12px 14px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;}
+  .rsk-rules .pol-shell{margin-bottom:8px;}
+  .rsk-rules .prow{display:grid;grid-template-columns:1fr auto;grid-template-areas:"team den" "sum sum";gap:4px 10px;align-items:center;background:var(--surface);border:0;border-bottom:1px solid var(--line);padding:12px 14px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;}
   .rsk-rules .pol-shell .prow:last-child{border-bottom:none;}
   .rsk-rules .prow:hover{background:var(--surface-2);}
   .rsk-rules .prow:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
@@ -783,9 +783,8 @@
   .rsk-rules .pol-back .lnk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);min-height:36px;padding:0 12px;cursor:pointer;font-weight:600;font-size:13px;}
   .rsk-rules .pol-back select{border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);min-height:36px;padding:0 8px;font-weight:600;font-size:13px;}
   @media(min-width:900px){
-    .rsk-rules .dt-head.dt-pol{display:grid;grid-template-columns:minmax(170px,1.2fr) 64px 56px 64px minmax(175px,1fr) 150px 96px;gap:12px;border:1px solid var(--line);border-radius:10px 10px 0 0;margin:8px 0 0;padding:9px 14px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);background:var(--surface-2);}
+    .rsk-rules .dt-head.dt-pol{display:grid;grid-template-columns:minmax(170px,1.2fr) 64px 56px 64px minmax(175px,1fr) 150px 96px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 14px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
     .rsk-rules .dt-head.dt-pol .r{text-align:right;}
-    .rsk-rules .pol-shell{border-radius:0 0 10px 10px;border-top:none;}
     .rsk-rules .prow{grid-template-columns:minmax(170px,1.2fr) 64px 56px 64px minmax(175px,1fr) 150px 96px;grid-template-areas:none;gap:12px;}
     .rsk-rules .prow .pteam,.rsk-rules .prow .pden{grid-area:auto;}
     .rsk-rules .prow .pden{align-self:center;}
@@ -8797,9 +8796,7 @@ function wcAppsPaint(){
   };
   const pend=wcAppsChangedCount();
   root.innerHTML=`
-    <p class="subtle" style="margin:6px 0 10px">Runtime policy · revision r${P.revision}. Every application is Allow, Monitor, or Block. Changes stage below and publish together as one immutable revision.</p>
-    <h2 class="sec">Applications <span class="subtle" style="font-weight:400">· ${c.allow} allowed, ${c.monitor} monitored, ${c.block} blocked</span>
-      ${ro?'':'<button class="more" id="wcAddSvc">＋ Add service</button>'}</h2>
+    <div class="page-head"><div><h1>Applications</h1><p>Runtime policy · revision r${P.revision}. Every application is Allow, Monitor, or Block. Changes stage below and publish together as one immutable revision. <b style="color:var(--ink)">${c.allow} allowed · ${c.monitor} monitored · ${c.block} blocked</b></p></div>${ro?'':'<button class="more" id="wcAddSvc">＋ Add service</button>'}</div>
     ${ro?'<p class="subtle" id="wcAppsReadOnly" style="margin:-4px 0 10px">View-only access — application policy is read-only for your role.</p>':''}
     <div class="toolbar" style="padding:0 0 8px">
       <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
@@ -9352,11 +9349,7 @@ function wcPolIndexPaint(root){
     </button>`;
   }).join('');
   root.innerHTML=`<div class="rsk-rules">
-    <div style="display:flex;align-items:center;gap:10px;margin:2px 0 12px;flex-wrap:wrap">
-      <div style="min-width:0"><h2 class="sec" style="margin:0">${tr('d.pol.hdr')}</h2><div class="subtle" style="font-size:12.5px;margin-top:2px">${tr('d.pol.hdr.sub')}</div></div>
-      <span style="flex:1"></span>
-      ${roles.some(r=>r.can_manage)?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''}
-    </div>
+    <div class="page-head"><div><h1>${tr('d.pol.hdr')}</h1><p>${tr('d.pol.hdr.sub')}</p></div>${roles.some(r=>r.can_manage)?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''}</div>
     ${stats}
     <div style="font-weight:600;font-size:14px;margin:14px 0 2px">${tr('d.pol.teampolicies')}</div>
     ${head}
