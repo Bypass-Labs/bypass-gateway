@@ -46,7 +46,12 @@ type Rule struct {
 	Severity   Severity `yaml:"severity"`
 	Pattern    string   `yaml:"pattern"`
 	FailClosed bool     `yaml:"fail_closed"`
-	re         *regexp.Regexp
+	// Priority is the evaluation/conflict-resolution rank: lower runs first
+	// and wins ties (1 = top). Defaulted from severity when absent in YAML.
+	// Priority never overrides the scorer's Block floors (Critical /
+	// FailClosed / session escalation) — see scoring.Score.
+	Priority int `yaml:"priority"`
+	re       *regexp.Regexp
 }
 
 // ComboRule fires when all literal substrings are present in the
@@ -57,6 +62,8 @@ type ComboRule struct {
 	Severity   Severity `yaml:"severity"`
 	All        []string `yaml:"all"`
 	FailClosed bool     `yaml:"fail_closed"`
+	// Priority: see Rule.Priority.
+	Priority int `yaml:"priority"`
 }
 
 // RuleSet is a loaded, validated bundle of rules + combos.
@@ -73,6 +80,7 @@ type Match struct {
 	Severity   Severity
 	Span       [2]int // [start, end) into the normalized bytes
 	FailClosed bool   // copied from Rule / ComboRule at match time (Slice 7)
+	Priority   int    // copied from Rule / ComboRule; Match slices are sorted by it
 }
 
 // Engine matches a RuleSet against normalized input.
