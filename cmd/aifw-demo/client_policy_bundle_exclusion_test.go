@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,57 @@ import (
 
 	"github.com/aifw/aifw/internal/policy"
 )
+
+// TestClientBundleOmitsDashboardOnlyRoleFields guards the client wire contract:
+// shipped clients decode the bundle strictly, so dashboard-only fields
+// (display_name, excluded_rules, excluded_categories) must never appear in the
+// serialized Policies[] — even for a renamed role with exclusions.
+func TestClientBundleOmitsDashboardOnlyRoleFields(t *testing.T) {
+	server, org := newClientUsageAuthTestServer(t)
+	server.rt.policyStore = NewPolicyLifecycleStore()
+	server.rt.toolsStore = NewToolsStore()
+	server.rt.roleMgr = &roleManager{tenantRoles: map[string][]policy.Role{
+		org.TenantID: {{
+			Name:        "IT",
+			DisplayName: "Platform Engineering",
+			Perms: policy.Permissions{
+				Mode:               "monitor",
+				ExcludedRules:      []string{"R-EN-PE-001"},
+				ExcludedCategories: []string{"RP"},
+			},
+		}},
+	}}
+	registerTokenTestDevice(t, server, org, "device-123")
+	if !server.rt.fleetStore.SetDeviceRole(org.TenantID, "device-123", "IT") {
+		t.Fatal("failed to assign role")
+	}
+	token, err := server.rt.orgSigner.SignDevice("user@example.com", org.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	server.handleClientPolicyBundle(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
+	}
+	for _, field := range []string{"display_name", "excluded_rules", "excluded_categories"} {
+		if bytes.Contains(res.Body.Bytes(), []byte(field)) {
+			t.Errorf("client bundle leaks dashboard-only field %q (breaks strict-decode clients)", field)
+		}
+	}
+	// The exclusions still took effect: R-EN-PE-001 is dropped from managed rules.
+	var bundle clientPolicyBundleV2
+	if err := json.Unmarshal(res.Body.Bytes(), &bundle); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range bundle.ManagedRules {
+		if m.ID == "R-EN-PE-001" {
+			t.Errorf("excluded rule still present despite field strip")
+		}
+	}
+}
 
 // TestManagedRuleExcluded pins the safety-critical exclusion logic: excluded by
 // ID or category, case-insensitive, but a fail-closed managed rule is NEVER

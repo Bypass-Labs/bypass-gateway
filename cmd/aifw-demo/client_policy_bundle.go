@@ -140,6 +140,13 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 			excludedCats[strings.ToUpper(c)] = true
 		}
 	}
+	// The client policy bundle is a stable wire contract consumed by shipped
+	// clients with strict JSON decoders. Strip dashboard-only fields the client
+	// neither needs nor knows: display_name is cosmetic, and the exclusion lists
+	// have already been resolved into excludedRuleIDs/excludedCats above (the
+	// managed rules they drop simply won't appear in the bundle). Keeping them
+	// would break older clients on an unknown field.
+	stripClientRoleWireFields(roles)
 
 	ruleSet := builtin.MustLoad()
 	managed := make([]clientManagedRuleDTO, 0, len(ruleSet.Rules)+len(ruleSet.Combos))
@@ -215,6 +222,20 @@ func managedRuleExcluded(id, category string, failClosed bool, excludedIDs, excl
 		return false
 	}
 	return excludedIDs[id] || excludedCats[strings.ToUpper(category)]
+}
+
+// stripClientRoleWireFields removes dashboard-only fields from role DTOs before
+// they are sent to a shipped client. Clients decode the policy wire strictly
+// (DisallowUnknownFields) and a single unknown field fails the whole bundle,
+// fail-closing the proxy. display_name is cosmetic; the exclusion lists are
+// resolved into the managed rule set server-side and are not part of the client
+// contract. Keep the client wire minimal and stable.
+func stripClientRoleWireFields(dtos []adminRoleDTO) {
+	for i := range dtos {
+		dtos[i].DisplayName = ""
+		dtos[i].ExcludedRules = nil
+		dtos[i].ExcludedCategories = nil
+	}
 }
 
 func (s *demoServer) clientRolePolicies(tenantID, assignedRole string) ([]adminRoleDTO, error) {
