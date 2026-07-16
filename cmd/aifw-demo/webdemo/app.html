@@ -762,6 +762,37 @@
     .rsk-rules .rmeta .m{text-align:right;white-space:nowrap;}
   }
   @media(max-width:899px){ .rsk-rules .rname .id .drag{display:none;} }
+  /* Policies team-policy table index (prototype) */
+  .rsk-rules .pol-shell{border:1px solid var(--line);border-radius:10px;overflow:hidden;}
+  .rsk-rules .prow{display:grid;grid-template-columns:1fr auto;grid-template-areas:"team den" "sum sum";gap:4px 10px;align-items:center;background:var(--surface);border-bottom:1px solid var(--line);padding:12px 14px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;}
+  .rsk-rules .pol-shell .prow:last-child{border-bottom:none;}
+  .rsk-rules .prow:hover{background:var(--surface-2);}
+  .rsk-rules .prow:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+  .rsk-rules .prow .pteam{grid-area:team;min-width:0;}
+  .rsk-rules .prow .pteam b{font-size:13.5px;}
+  .rsk-rules .prow .pteam .sub{display:block;font-family:var(--mono);font-size:11px;color:var(--faint);margin-top:2px;}
+  .rsk-rules .prow .pden{grid-area:den;justify-self:end;font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap;}
+  .rsk-rules .prow .pden.bad{color:var(--blocked);font-weight:700;}
+  .rsk-rules .prow .psumm{grid-area:sum;display:flex;gap:6px 12px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--muted);}
+  .rsk-rules .prow .psumm .pc{white-space:nowrap;}
+  .rsk-rules .prow .psumm .ml{color:var(--faint);}
+  .rsk-rules .pbadge{display:inline-flex;align-items:center;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:600;margin-left:5px;vertical-align:1px;}
+  .rsk-rules .pbadge.deny{background:var(--blocked-bg);color:var(--blocked);}
+  .rsk-rules .pbadge.staged{background:var(--monitored-bg);color:var(--monitored);}
+  .rsk-rules .pol-back{display:flex;align-items:center;gap:10px;margin:2px 0 12px;flex-wrap:wrap;}
+  .rsk-rules .pol-back .lnk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);min-height:36px;padding:0 12px;cursor:pointer;font-weight:600;font-size:13px;}
+  .rsk-rules .pol-back select{border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);min-height:36px;padding:0 8px;font-weight:600;font-size:13px;}
+  @media(min-width:900px){
+    .rsk-rules .dt-head.dt-pol{display:grid;grid-template-columns:minmax(170px,1.2fr) 64px 56px 64px minmax(175px,1fr) 150px 96px;gap:12px;border:1px solid var(--line);border-radius:10px 10px 0 0;margin:8px 0 0;padding:9px 14px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);background:var(--surface-2);}
+    .rsk-rules .dt-head.dt-pol .r{text-align:right;}
+    .rsk-rules .pol-shell{border-radius:0 0 10px 10px;border-top:none;}
+    .rsk-rules .prow{grid-template-columns:minmax(170px,1.2fr) 64px 56px 64px minmax(175px,1fr) 150px 96px;grid-template-areas:none;gap:12px;}
+    .rsk-rules .prow .pteam,.rsk-rules .prow .pden{grid-area:auto;}
+    .rsk-rules .prow .pden{align-self:center;}
+    .rsk-rules .prow .psumm{display:contents;}
+    .rsk-rules .prow .psumm .pc{align-self:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .rsk-rules .prow .psumm .ml{display:none;}
+  }
   .rsk-rules .an-stats{display:flex;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow-x:auto;scrollbar-width:none;margin:2px 0 12px;}
   .rsk-rules .an-stats::-webkit-scrollbar{display:none;}
   .rsk-rules .an-stat{flex:1;padding:11px 14px;border-right:1px solid var(--line);min-width:104px;}
@@ -2013,6 +2044,7 @@ const i18n = {
     'd.pol.acc.access':'Access grants','d.pol.acc.guard':'Guardrails','d.pol.acc.rules':'Detection rules','d.pol.acc.adv':'Advanced',
     'd.pol.act.ai':'Edit with AI','d.pol.act.tpl':'Apply template','d.pol.act.rename':'Rename',
     'd.pol.pend.unsaved':'Unsaved changes → ','d.pol.pend.discard':'Discard','d.pol.pend.save':'Save changes','d.pol.add':'＋ add…','d.pol.addscope':'+ scope…',
+    'd.pol.stat.policies':'Policies','d.pol.stat.denyall':'Denying all','d.pol.stat.members':'Members covered','d.pol.stat.denied':'Denied /30d','d.pol.stat.revision':'Revision','d.pol.col.team':'Team','d.pol.col.models':'Models','d.pol.col.tools':'Tools','d.pol.col.scopes':'Scopes','d.pol.col.guardrails':'Guardrails','d.pol.col.limits':'Limits','d.pol.col.denied':'Denied /30d','d.pol.nolimits':'no limits set','d.pol.deniesall':'denies all','d.pol.staged':'staged','d.pol.members':'members','d.pol.denied':'denied','d.pol.newpolicy':'＋ Policy','d.pol.teampolicies':'Team policies','d.pol.back':'Policies',
     'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
     'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
     'd.side.employees': 'Employees', 'd.side.demo': 'Run scenario',
@@ -2373,6 +2405,7 @@ const i18n = {
     'd.pol.acc.access':'Права доступа','d.pol.acc.guard':'Ограничения','d.pol.acc.rules':'Правила обнаружения','d.pol.acc.adv':'Дополнительно',
     'd.pol.act.ai':'Изменить с ИИ','d.pol.act.tpl':'Применить шаблон','d.pol.act.rename':'Переименовать',
     'd.pol.pend.unsaved':'Несохранённые изменения → ','d.pol.pend.discard':'Отменить','d.pol.pend.save':'Сохранить','d.pol.add':'＋ добавить…','d.pol.addscope':'+ область…',
+    'd.pol.stat.policies':'Политики','d.pol.stat.denyall':'Запрещают всё','d.pol.stat.members':'Охвачено участников','d.pol.stat.denied':'Отклонено /30д','d.pol.stat.revision':'Ревизия','d.pol.col.team':'Команда','d.pol.col.models':'Модели','d.pol.col.tools':'Инструменты','d.pol.col.scopes':'Области','d.pol.col.guardrails':'Ограничения','d.pol.col.limits':'Лимиты','d.pol.col.denied':'Отклонено /30д','d.pol.nolimits':'лимиты не заданы','d.pol.deniesall':'запрещает всё','d.pol.staged':'подготовлено','d.pol.members':'участников','d.pol.denied':'отклонено','d.pol.newpolicy':'＋ Политика','d.pol.teampolicies':'Политики команд','d.pol.back':'Политики',
     'd.side.rules': 'Правила', 'd.side.users': 'Пользователи',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
@@ -9135,7 +9168,7 @@ async function wcPolicies(){
     const cat=wcNormCatalog(catR.status==='fulfilled'?catR.value:{});
     const tel=wcPolBuildTelemetry(evR.status==='fulfilled'?evR.value:[], actR.status==='fulfilled'?actR.value:{events:[]}, devR.status==='fulfilled'?devR.value:{devices:[]});
     const keep=(wcState.pol&&roles.some(r=>r.name===wcState.pol.cur))?wcState.pol.cur:(roles[0]&&roles[0].name);
-    wcState.pol={roles, rules, cat, tel, cur:keep, view:(wcState.pol&&wcState.pol.view)||'guided', open:(wcState.pol&&wcState.pol.open)||new Set(['access']), work:null, dirty:false};
+    wcState.pol={roles, rules, cat, tel, cur:keep, mode:(wcState.pol&&wcState.pol.mode)||'index', view:(wcState.pol&&wcState.pol.view)||'guided', open:(wcState.pol&&wcState.pol.open)||new Set(['access']), work:null, dirty:false};
     const cur=roles.find(r=>r.name===keep); wcState.pol.work=cur?wcCloneRole(cur):null;
     target.innerHTML='<div class="wc" id="wcPolRoot"></div>';
     wcPolPaint();
@@ -9285,9 +9318,59 @@ async function wcPolCodeApply(){
   try{ await updateAdminRole(W.name,patch); showToast('Policy saved from code'); wcState.pol.view='guided'; wcPolicies(); }
   catch(e){ if(err) err.textContent='Save failed: '+(e&&e.message||'error'); }
 }
+function wcPolIndexPaint(root){
+  const P=wcState.pol, roles=P.roles||[];
+  const tel=r=>wcPolTelFor(r.name);
+  const fmtK=n=>{n=Number(n)||0; return n>=1000?(n/1000).toFixed(n%1000?1:0).replace(/\.0$/,'')+'k':String(n);};
+  const denyAll=roles.filter(r=>!(r.models_allow||[]).length).length;
+  const members=roles.reduce((s,r)=>s+tel(r).users,0);
+  const denied=roles.reduce((s,r)=>s+tel(r).blocked,0);
+  const rev=(window.currentPolicyHead&&currentPolicyHead.revision)||1;
+  const stats=`<div class="an-stats">
+    <div class="an-stat"><span class="k">${tr('d.pol.stat.policies')}</span><div class="v">${roles.length}</div></div>
+    <div class="an-stat"><span class="k">${tr('d.pol.stat.denyall')}</span><div class="v ${denyAll?'bad':''}">${denyAll}</div></div>
+    <div class="an-stat"><span class="k">${tr('d.pol.stat.members')}</span><div class="v">${members}</div></div>
+    <div class="an-stat"><span class="k">${tr('d.pol.stat.denied')}</span><div class="v ${denied?'bad':''}">${denied}</div></div>
+    <div class="an-stat"><span class="k">${tr('d.pol.stat.revision')}</span><div class="v">${esc(String(rev))}</div></div></div>`;
+  const head=`<div class="dt-head dt-pol"><span>${tr('d.pol.col.team')}</span><span>${tr('d.pol.col.models')}</span><span>${tr('d.pol.col.tools')}</span><span>${tr('d.pol.col.scopes')}</span><span>${tr('d.pol.col.guardrails')}</span><span>${tr('d.pol.col.limits')}</span><span class="r">${tr('d.pol.col.denied')}</span></div>`;
+  const rows=roles.map(r=>{
+    const t=tel(r), ma=(r.models_allow||[]).length, ta=(r.tools_allow||[]).length, sa=(r.scopes_allow||[]).length;
+    const guard=`${(WC_MODE_BADGE[r.mode||'']||WC_MODE_BADGE['']).label} · PII ${r.pii_policy||'inherit'}`;
+    const limits=(r.tokens_per_day||r.requests_per_minute)?`${r.tokens_per_day?fmtK(r.tokens_per_day)+' tok/d':'—'}${r.requests_per_minute?' · '+r.requests_per_minute+'/min':''}`:tr('d.pol.nolimits');
+    const denyBadge=!ma?`<span class="pbadge deny">${tr('d.pol.deniesall')}</span>`:'';
+    const stagedBadge=(P.dirty&&P.cur===r.name)?`<span class="pbadge staged">${tr('d.pol.staged')}</span>`:'';
+    return `<button type="button" class="prow" data-team="${esc(r.name)}">
+      <span class="pteam"><b>${esc(wcRolePretty(r))}</b>${denyBadge}${stagedBadge}<span class="sub">${t.users} ${tr('d.pol.members')} · ${wcNum(t.requests)} ${tr('d.pol.req')} /30d</span></span>
+      <span class="psumm">
+        <span class="pc"><span class="ml">${tr('d.pol.col.models')} </span>${ma}</span>
+        <span class="pc"><span class="ml">${tr('d.pol.col.tools')} </span>${ta}</span>
+        <span class="pc"><span class="ml">${tr('d.pol.col.scopes')} </span>${sa}</span>
+        <span class="pc">${esc(guard)}</span>
+        <span class="pc">${esc(limits)}</span>
+      </span>
+      <span class="pden ${t.blocked&&!ma?'bad':''}">${t.blocked?t.blocked+' '+tr('d.pol.denied'):'—'}</span>
+    </button>`;
+  }).join('');
+  root.innerHTML=`<div class="rsk-rules">
+    <div style="display:flex;align-items:center;gap:10px;margin:2px 0 12px;flex-wrap:wrap">
+      <div style="min-width:0"><h2 class="sec" style="margin:0">${tr('d.pol.hdr')}</h2><div class="subtle" style="font-size:12.5px;margin-top:2px">${tr('d.pol.hdr.sub')}</div></div>
+      <span style="flex:1"></span>
+      ${roles.some(r=>r.can_manage)?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''}
+    </div>
+    ${stats}
+    <div style="font-weight:600;font-size:14px;margin:14px 0 2px">${tr('d.pol.teampolicies')}</div>
+    ${head}
+    <div class="pol-shell">${rows||`<div class="rl-empty"><b>${tr('d.pol.none')}</b>${tr('d.pol.none.sub')}</div>`}</div>
+  </div>`;
+  root.querySelectorAll('[data-team]').forEach(btn=>btn.onclick=()=>{ wcState.pol.mode='detail'; wcPolSelect(btn.dataset.team); window.scrollTo({top:0}); });
+  const nb=root.querySelector('#wcPolNew'); if(nb) nb.onclick=wcPolNew;
+  document.body.classList.toggle('wc-haspend', false);
+  applyI18n();
+}
 function wcPolPaint(){
   const root=document.getElementById('wcPolRoot'); if(!root) return;
   const P=wcState.pol, W=P.work, C=P.cat;
+  if((P.mode||'index')==='index'){ wcPolIndexPaint(root); return; }
   const rail=`<div class="pol-rail">${P.roles.map(r=>{
     const t=wcPolTelFor(r.name); const dot=t.attacks?'block':(t.any?'allow':'idle');
     return `<button class="pol-subj ${r.name===P.cur?'on':''}" data-subj="${esc(r.name)}"><b>${esc(wcRolePretty(r))}</b>
@@ -9378,13 +9461,17 @@ function wcPolPaint(){
     body=`<div class="pol-main">${main}</div>
       ${P.dirty?`<div class="pendbar"><span>${tr('d.pol.pend.unsaved')}${esc(W.name)}</span><button class="btn" id="wcPolDiscard">${tr('d.pol.pend.discard')}</button><button class="btn accent" id="wcPolSave">${tr('d.pol.pend.save')}</button></div>`:''}`;
   }
-  root.innerHTML=`<div style="display:flex;align-items:center;gap:10px;margin:2px 0 12px;flex-wrap:wrap">
-      <h2 class="sec" style="margin:0">${tr('d.pol.hdr')} <span class="subtle" style="font-weight:400">· ${tr('d.pol.hdr.sub')} (${P.roles.length})</span></h2>
+  root.innerHTML=`<div class="rsk-rules">
+    <div class="pol-back">
+      <button class="lnk" id="wcPolBack">← ${tr('d.pol.back')}</button>
+      <select id="wcPolJump" aria-label="${tr('d.pol.hdr')}">${P.roles.map(r=>`<option value="${esc(r.name)}" ${r.name===P.cur?'selected':''}>${esc(wcRolePretty(r))}</option>`).join('')}</select>
+      <span style="flex:1"></span>
       <div class="viewtog"><button class="${P.view!=='code'?'on':''}" data-view="guided">${tr('d.pol.guided')}</button><button class="${P.view==='code'?'on':''}" data-view="code">${tr('d.pol.code')}</button></div>
     </div>
-    <div class="pol-grid">${rail}<div style="min-width:0">${body}</div></div>`;
+    <div style="min-width:0">${body}</div></div>`;
   document.body.classList.toggle('wc-haspend', !!(W&&P.dirty));
-  root.querySelectorAll('[data-subj]').forEach(b=>b.onclick=()=>wcPolSelect(b.dataset.subj));
+  const bk=root.querySelector('#wcPolBack'); if(bk) bk.onclick=()=>{ P.mode='index'; P.dirty=false; wcPolPaint(); window.scrollTo({top:0}); };
+  const jp=root.querySelector('#wcPolJump'); if(jp) jp.onchange=()=>wcPolSelect(jp.value);
   root.querySelectorAll('.viewtog button').forEach(b=>b.onclick=()=>{P.view=b.dataset.view;wcPolPaint();});
   const nb=root.querySelector('#wcPolNew'); if(nb) nb.onclick=wcPolNew;
   if(!W) return;
