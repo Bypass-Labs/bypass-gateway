@@ -690,6 +690,47 @@
   .rule-pri-cell{display:flex;align-items:center;gap:6px;}
   .rule-drag{cursor:grab;color:var(--text-3);user-select:none;font-size:14px;line-height:1;}.rule-drag:active{cursor:grabbing;}
   .rule-pri-input{width:50px;padding:3px 5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-family:var(--font-mono);font-size:12px;text-align:center;}.rule-pri-input:disabled{opacity:.5;}
+
+  /* ===== Rules reskin — mobile-first cards (scoped .rsk-rules; global adaptive tokens) ===== */
+  .rsk-rules .group-head{display:flex;align-items:center;gap:8px;margin:16px 0 7px;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);}
+  .rsk-rules .group-head .gtoggle{display:flex;align-items:center;gap:6px;background:none;border:0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;padding:0;min-height:32px;}
+  .rsk-rules .group-head .gchev{color:var(--faint);width:1em;display:inline-block;}
+  .rsk-rules .group-head .gcount{font-family:var(--mono);}
+  .rsk-rules .group-head.gdrop{outline:2px dashed var(--accent);outline-offset:2px;border-radius:6px;}
+  .rsk-rules .gtag{font-size:10px;letter-spacing:0;text-transform:none;background:var(--blocked-bg);color:var(--blocked);border-radius:5px;padding:1px 7px;font-weight:600;}
+  .rsk-rules .rlr{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:11px 13px;margin-bottom:6px;width:100%;cursor:pointer;text-align:left;color:inherit;font:inherit;position:relative;}
+  .rsk-rules .rlr:hover{background:var(--surface-2);}
+  .rsk-rules .rlr:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+  .rsk-rules .rlr.rr-drop{box-shadow:inset 0 2px 0 var(--accent);}
+  .rsk-rules .rlr.sel{border-color:var(--accent);background:var(--accent-soft);}
+  .rsk-rules .rchk{display:none;width:22px;height:22px;border:1.5px solid var(--line-strong);border-radius:6px;flex:none;place-items:center;color:var(--accent);font-weight:700;font-size:13px;background:var(--surface);}
+  .rsk-rules.selecting .rlr{cursor:default;}
+  .rsk-rules.selecting .rchk{display:grid;}
+  .rsk-rules .rname{flex:1;min-width:0;}
+  .rsk-rules .rname b{display:block;font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .rsk-rules .rname .id{font-family:var(--mono);font-size:11px;color:var(--faint);display:block;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .rsk-rules .rname .id .drag{cursor:grab;color:var(--line-strong);font-family:var(--sans);padding-right:2px;}
+  .rsk-rules .rname .id .drag:active{cursor:grabbing;}
+  .rsk-rules .rbadge{display:inline-block;font-size:10px;font-weight:600;border-radius:5px;padding:1px 6px;margin-left:5px;vertical-align:1px;background:var(--monitored-bg);color:var(--monitored);}
+  .rsk-rules .rmeta{display:flex;align-items:center;gap:12px;flex:none;}
+  .rsk-rules .rowsel{border:1px solid var(--line);border-radius:7px;padding:0 6px;background:var(--surface);color:var(--ink);font-size:12px;font-family:var(--mono);min-height:30px;}
+  .rsk-rules .rowsel:disabled{opacity:.6;}
+  .rsk-rules .cPri{font-family:var(--mono);font-size:12px;color:var(--muted);}
+  .rsk-rules .cSev{font-size:12px;}
+  .rsk-rules .m{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap;}
+  .rsk-rules .m b{color:var(--ink);}.rsk-rules .m.zero{color:var(--faint);}
+  .rsk-rules .tgl{width:38px;height:22px;border-radius:12px;background:var(--line-strong);position:relative;flex:none;transition:background .15s;border:0;padding:0;}
+  .rsk-rules .tgl::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 2px rgba(0,0,0,.25);}
+  .rsk-rules .tgl.on{background:var(--accent);}
+  .rsk-rules .tgl.on::after{transform:translateX(16px);}
+  .rsk-rules .tgl:disabled{opacity:.45;}
+  .rsk-rules .go{color:var(--faint);font-size:16px;flex:none;}
+  .rsk-rules .sevt-High{color:var(--blocked);font-weight:600;}
+  .rsk-rules .sevt-Medium,.rsk-rules .sevt-high{color:var(--monitored);font-weight:600;}
+  .rsk-rules .sevt-Low,.rsk-rules .sevt-low,.rsk-rules .sevt-medium{color:var(--faint);font-weight:600;}
+  .rsk-rules .rl-empty{text-align:center;color:var(--muted);padding:30px 12px;}
+  .rsk-rules .rl-empty b{display:block;color:var(--ink);margin-bottom:4px;}
+  @media(max-width:820px){ .rsk-rules .rname .id .drag{display:none;} .rsk-rules .cSev,.rsk-rules .m{display:none;} }
   .policy-primary{font-weight:600;font-size:12px;overflow-wrap:anywhere;}.policy-secondary{color:var(--text-3);font-size:10px;margin-top:3px;font-family:var(--font-mono);overflow-wrap:anywhere;}.policy-cell-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
   .policy-state{display:inline-flex;align-items:center;min-height:22px;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;text-transform:capitalize;background:var(--surface-2);color:var(--text-2);}.policy-state.allow,.policy-state.allowed,.policy-state.active{background:var(--success-bg);color:var(--success-fg);}.policy-state.block,.policy-state.blocked,.policy-state.archived{background:var(--danger-bg);color:var(--danger-fg);}.policy-state.monitor,.policy-state.monitored,.policy-state.pending_approval{background:var(--warning-bg);color:var(--warning-fg);}.policy-state.draft,.policy-state.disabled{background:var(--surface-2);color:var(--text-2);}
   .policy-inline-select{height:32px;max-width:150px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;font-size:11px;padding:0 8px;}
@@ -4888,13 +4929,7 @@ async function renderRulesView() {
         <span id="policyRuleSelectionCount" aria-live="polite">${policy.can_manage?'0 selected. Select compatible rules to use a bulk action.':'Selection unavailable with view-only access'}</span><span class="spacer"></span>
         ${policy.can_manage?'<button type="button" class="btn" data-policy-rule-bulk="activate" aria-describedby="policyRuleSelectionCount" disabled onclick="previewPolicyRuleBulk(\'activate\',this)">Bulk activate</button><button type="button" class="btn" data-policy-rule-bulk="disable" aria-describedby="policyRuleSelectionCount" disabled onclick="previewPolicyRuleBulk(\'disable\',this)">Bulk disable</button>':''}
       </div>
-      <div class="policy-table-wrap">
-        <table class="policy-table rules">
-          <thead><tr><th scope="col">Select</th><th scope="col">Rule</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Action</th><th scope="col">Severity</th><th scope="col">Priority</th><th scope="col">Actions</th></tr></thead>
-          <tbody>${renderGroupedRuleRows(rules, policy.can_manage)}</tbody>
-        </table>
-        ${rules.length?'':'<div class="policy-empty">No rules match the current server-side filters.</div>'}
-      </div>`;
+      <div class="rsk-rules${policyRuleSelection.size?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage)}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>`;
     requestAnimationFrame(syncPolicyRuleSelectionControls);
     if (policyRuleFilters.q) {
       requestAnimationFrame(() => {
@@ -4911,6 +4946,7 @@ async function renderRulesView() {
 // ── Rules screen: category grouping + priority (drag + numeric field) ────────
 const RULE_CAT_ORDER=['PI','PE','RP','OM','RM','ED','PII','JI','COMBO','CUSTOM'];
 function ruleGroupLabel(c){ return c==='CUSTOM'?'Custom rules':wcRuleCatName(c); }
+function ruleCap(x){return String(x||'').replace(/^./,c=>c.toUpperCase());}
 function renderGroupedRuleRows(rules, canManage){
   if(!rules.length) return '';
   const grouped={};
@@ -4918,29 +4954,43 @@ function renderGroupedRuleRows(rules, canManage){
   Object.values(grouped).forEach(list=>list.sort((a,b)=>((a.priority||999)-(b.priority||999))||String(a.name||a.id).localeCompare(String(b.name||b.id))));
   const cats=RULE_CAT_ORDER.filter(c=>grouped[c]).concat(Object.keys(grouped).filter(c=>!RULE_CAT_ORDER.includes(c)));
   const collapsed=window.wcRuleGroupsCollapsed=window.wcRuleGroupsCollapsed||new Set();
+  const selecting=policyRuleSelection.size>0;
   return cats.map(cat=>{
     const list=grouped[cat], isCol=collapsed.has(cat);
     const blocking=list.filter(r=>r.effective_action==='block'&&r.status==='active').length;
-    const head=`<tr class="rule-group-head"${canManage?` ondragover="event.preventDefault();this.classList.add('rg-drop')" ondragleave="this.classList.remove('rg-drop')" ondrop="wcRuleDropTop(event,'${cat}')"`:''}>
-      <td colspan="8"><button type="button" class="rg-toggle" onclick="wcToggleRuleGroup('${cat}')"><span class="rg-chev" id="rgchev-${cat}">${isCol?'▸':'▾'}</span> ${esc(ruleGroupLabel(cat))}</button><span class="rg-count">${list.length} rule${list.length!==1?'s':''}${blocking?` · ${blocking} block`:''}</span></td></tr>`;
+    const head=`<div class="group-head" data-grp="${cat}"${canManage?` ondragover="event.preventDefault();this.classList.add('gdrop')" ondragleave="this.classList.remove('gdrop')" ondrop="wcRuleDropTop(event,'${cat}')"`:''}>
+      <button type="button" class="gtoggle" onclick="wcToggleRuleGroup('${cat}')"><span class="gchev" id="rgchev-${cat}">${isCol?'▸':'▾'}</span> ${esc(ruleGroupLabel(cat))}</button>
+      <span class="gcount">${list.length}</span>${blocking?`<span class="gtag">${blocking} blocking</span>`:''}</div>`;
     if(isCol) return head;
-    return head + list.map(rule=>`<tr class="rule-row" data-rule-group="${cat}"${canManage?` ondragover="event.preventDefault();this.classList.add('rr-drop')" ondragleave="this.classList.remove('rr-drop')" ondrop="wcRuleDrop(event,'${esc(rule.id)}')"`:''}>
-      <td><input type="checkbox" aria-label="Select ${esc(rule.name||rule.id)}" data-policy-rule-check="${esc(rule.id)}" ${policyRuleSelection.has(rule.id)?'checked':''} ${canManage?'':'disabled'} onchange="policyToggleRule(this.dataset.policyRuleCheck,this.checked)"></td>
-      <td><button type="button" class="link-button" style="text-align:left;padding:0;color:var(--text)" aria-haspopup="dialog" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"><span class="policy-primary">${esc(rule.name||rule.id)}</span></button><div class="policy-secondary">${esc(rule.id)}</div><div class="policy-note">${esc(rule.description||ruleConditionSummary(rule))}</div></td>
-      <td><span class="policy-note" style="font-weight:600;color:var(--text)">${rule.source==='managed'?'Managed':'Custom'}</span></td>
-      <td>${policyStateMarkup(rule.status)}${rule.approval_required?'<div class="policy-note">approval required</div>':''}</td>
-      <td>${policyStateMarkup(rule.effective_action)}${rule.override_applied?`<div class="policy-note">Override from ${esc(ruleActionLabel(rule.configured_action))}</div>`:''}${rule.override_locked?'<div class="policy-note">Fail-closed lock</div>':''}</td>
-      <td>${policyStateMarkup(rule.severity)}</td>
-      <td><div class="rule-pri-cell">${canManage?`<span class="rule-drag" draggable="true" ondragstart="wcRuleDragStart(event,'${esc(rule.id)}')" ondragend="wcRuleDragEnd()" title="Drag to reprioritize">⠿</span>`:''}<input class="rule-pri-input" type="number" min="1" value="${rule.priority||''}" ${canManage?'':'disabled'} data-rule-pri="${esc(rule.id)}" onchange="wcSaveRulePriority('${esc(rule.id)}',this.value)" aria-label="Priority for ${esc(rule.name||rule.id)}"></div></td>
-      <td><div class="policy-cell-actions">${ruleLifecycleActions(rule,canManage)}<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">History</button></div></td>
-    </tr>`).join('');
+    return head + list.map(rule=>{
+      const sel=policyRuleSelection.has(rule.id), active=rule.status==='active', managed=rule.source==='managed', locked=rule.override_locked;
+      const canDrag=canManage&&!selecting;
+      const acts=(rule.supported_actions&&rule.supported_actions.length?rule.supported_actions:['monitor','block']);
+      const badges=(rule.override_applied?'<span class="rbadge" title="Below the recommended action">overridden</span>':'')+(rule.status==='pending_approval'?'<span class="rbadge">pending</span>':'');
+      return `<div class="rlr ${sel?'sel':''}" data-rule-group="${cat}" data-rule="${esc(rule.id)}" data-pri="${rule.priority||0}" role="button" tabindex="0"
+        onclick="wcRuleRowClick(event,'${esc(rule.id)}')" onkeydown="if(event.key==='Enter'){event.preventDefault();openPolicyRuleDetails('${esc(rule.id)}',this)}"
+        ${canManage?`ondragover="event.preventDefault();this.classList.add('rr-drop')" ondragleave="this.classList.remove('rr-drop')" ondrop="wcRuleDrop(event,'${esc(rule.id)}')"`:''}>
+        <button type="button" class="rchk" data-chk="${esc(rule.id)}" onclick="event.stopPropagation();wcRuleSelToggle('${esc(rule.id)}')" aria-label="Select rule">${sel?'✓':''}</button>
+        <span class="rname"><b>${esc(rule.name||rule.id)}${badges}</b>
+          <span class="id">${canDrag?`<span class="drag" draggable="true" ondragstart="event.stopPropagation();wcRuleDragStart(event,'${esc(rule.id)}')" ondragend="wcRuleDragEnd()" title="Drag to reorder">⠿</span> `:''}<span class="sevt-${esc(ruleCap(rule.severity))}">${esc(ruleCap(rule.severity))}</span> · ${esc(rule.id)} · ${managed?'Managed':'Custom'+(rule.owner?' · '+esc(rule.owner):'')}</span></span>
+        <span class="rmeta">
+          ${managed&&!locked&&canManage?`<select class="rowsel" onclick="event.stopPropagation()" onchange="wcRuleActionChange(event,'${esc(rule.id)}')" aria-label="Configured action">${acts.map(a=>`<option value="${a}" ${rule.configured_action===a?'selected':''}>${ruleCap(a)}</option>`).join('')}</select>`:`<span class="cSev">${esc(ruleActionLabel(rule.effective_action))}</span>`}
+          <span class="cPri">P${rule.priority||'—'}</span>
+        </span>
+        <button type="button" class="tgl ${active?'on':''}" onclick="event.stopPropagation();wcRuleToggleState('${esc(rule.id)}')" role="switch" aria-checked="${active}" aria-label="Enable rule" title="${locked?'Fail-closed rule — always on':'Enable / disable'}"${(!canManage||rule.status==='pending_approval'||locked)?' disabled':''}></button>
+        <span class="go">›</span></div>`;
+    }).join('');
   }).join('');
 }
-window.wcToggleRuleGroup=cat=>{const s=window.wcRuleGroupsCollapsed=window.wcRuleGroupsCollapsed||new Set();const hide=!s.has(cat);hide?s.add(cat):s.delete(cat);document.querySelectorAll(`tr[data-rule-group="${cat}"]`).forEach(tr=>{tr.hidden=hide;});const ch=document.getElementById('rgchev-'+cat);if(ch)ch.textContent=hide?'▸':'▾';};
+window.wcRuleRowClick=(ev,id)=>{ if(policyRuleSelection.size){ wcRuleSelToggle(id); return; } openPolicyRuleDetails(id, ev.currentTarget); };
+window.wcRuleSelToggle=id=>{ policyToggleRule(id, !policyRuleSelection.has(id)); const row=document.querySelector('.rlr[data-rule="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"]'); const list=document.getElementById('rlList'); if(list)list.classList.toggle('selecting', policyRuleSelection.size>0); if(row){ const on=policyRuleSelection.has(id); row.classList.toggle('sel',on); const c=row.querySelector('.rchk'); if(c)c.textContent=on?'✓':''; } };
+window.wcRuleToggleState=id=>{ const r=policyRuleCatalog.get(id); if(!r) return; openPolicyRuleTransition(id, r.status==='active'?'disable':'activate', document.querySelector('.rlr[data-rule="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"] .tgl')); };
+window.wcRuleActionChange=(ev,id)=>{ previewManagedRuleAction(id, ev.target.value, ev.target); };
+window.wcToggleRuleGroup=cat=>{const s=window.wcRuleGroupsCollapsed=window.wcRuleGroupsCollapsed||new Set();const hide=!s.has(cat);hide?s.add(cat):s.delete(cat);document.querySelectorAll(`[data-rule-group="${cat}"]`).forEach(el=>{el.hidden=hide;});const ch=document.getElementById('rgchev-'+cat);if(ch)ch.textContent=hide?'▸':'▾';};
 window.wcRuleDragId=null;
 window.wcRuleDragStart=(ev,id)=>{window.wcRuleDragId=id;ev.dataTransfer.effectAllowed='move';try{ev.dataTransfer.setData('text/plain',id);}catch(_){}};
 window.wcRuleDragEnd=()=>{document.querySelectorAll('.rr-drop,.rg-drop').forEach(el=>el.classList.remove('rr-drop','rg-drop'));};
-function rulePriorityOf(id){const el=document.querySelector('[data-rule-pri="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"]');return Number(el&&el.value)||0;}
+function rulePriorityOf(id){const el=document.querySelector('.rlr[data-rule="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"]');return Number(el&&el.dataset.pri)||0;}
 window.wcRuleDrop=(ev,targetId)=>{ev.preventDefault();wcRuleDragEnd();const src=window.wcRuleDragId;window.wcRuleDragId=null;if(!src||src===targetId)return;const tp=rulePriorityOf(targetId)||10;wcSaveRulePriority(src,Math.max(1,tp-1));};
 window.wcRuleDropTop=(ev)=>{ev.preventDefault();wcRuleDragEnd();const src=window.wcRuleDragId;window.wcRuleDragId=null;if(src)wcSaveRulePriority(src,1);};
 async function wcSaveRulePriority(ruleId,priority){
