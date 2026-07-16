@@ -213,7 +213,7 @@ func (rm *roleManager) findTenantRole(tenantID, name string) *policy.Role {
 
 type adminRoleDTO struct {
 	Name               string   `json:"name"`
-	DisplayName        string   `json:"display_name"`
+	DisplayName        string   `json:"display_name,omitempty"`
 	Sensitive          bool     `json:"sensitive"`
 	ToolsAllow         []string `json:"tools_allow"`
 	ToolsDeny          []string `json:"tools_deny"`
@@ -225,8 +225,8 @@ type adminRoleDTO struct {
 	RPM                int      `json:"requests_per_minute"`
 	PIIPolicy          string   `json:"pii_policy"`
 	Mode               string   `json:"mode"`
-	ExcludedRules      []string `json:"excluded_rules"`
-	ExcludedCategories []string `json:"excluded_categories"`
+	ExcludedRules      []string `json:"excluded_rules,omitempty"`
+	ExcludedCategories []string `json:"excluded_categories,omitempty"`
 }
 
 // adminRolePatchDTO keeps dashboard edits from clearing policy dimensions the
