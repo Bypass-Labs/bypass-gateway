@@ -903,6 +903,8 @@ func (s *demoServer) handleAdminPolicyManagement(w http.ResponseWriter, r *http.
 		s.handlePolicyRuleBulk(w, r, tenantID)
 	case path == "rules" && r.Method == http.MethodPost:
 		s.handlePolicyRuleCreate(w, r, tenantID)
+	case path == "rule-priority" && r.Method == http.MethodPost:
+		s.handleAdminRulePriority(w, r, tenantID)
 	case strings.HasPrefix(path, "rules/"):
 		s.handlePolicyRulePath(w, r, tenantID, strings.TrimPrefix(path, "rules/"))
 	case path == "test" && r.Method == http.MethodPost:
@@ -2360,6 +2362,90 @@ func (s *demoServer) handlePolicyRuleUpdate(w http.ResponseWriter, r *http.Reque
 		document.Rules[index] = updated
 		return nil
 	})
+	if err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
+	w.Header().Set("X-Correlation-ID", event.CorrelationID)
+	writeJSON(w, http.StatusOK, map[string]any{"rule": findRuleDTO(s.buildPolicyRules(r.Context(), next), id), "revision": next.Revision, "version": next.Version})
+}
+
+type rulePriorityRequest struct {
+	ExpectedRevision int64  `json:"expected_revision"`
+	RuleID           string `json:"rule_id"`
+	Priority         int    `json:"priority"`
+}
+
+// handleAdminRulePriority persists a detection rule's ordering Priority. Unlike
+// activate/disable it is a non-security-critical ordering field, so it does not
+// require a preview-hash confirmation.
+func (s *demoServer) handleAdminRulePriority(w http.ResponseWriter, r *http.Request, tenantID string) {
+	var request rulePriorityRequest
+	if err := decodeRequestJSON(r, &request); err != nil {
+		writePolicyError(w, r, policyDecodeError(err))
+		return
+	}
+	id := strings.TrimSpace(request.RuleID)
+	if id == "" || request.Priority <= 0 {
+		writePolicyError(w, r, fmt.Errorf("%w: rule_id and a positive priority are required", errInvalidPolicyMutation))
+		return
+	}
+	if replayed, event, ok, err := s.policyReplayForRequest(r, tenantID, request); err != nil {
+		writePolicyError(w, r, err)
+		return
+	} else if ok {
+		writePolicyReplayHeaders(w, replayed, event)
+		writeJSON(w, http.StatusOK, map[string]any{"rule": findRuleDTO(s.buildPolicyRules(r.Context(), replayed), id), "revision": replayed.Revision, "version": replayed.Version})
+		return
+	}
+	snapshot, err := s.rt.policyStore.Snapshot(r.Context(), tenantID)
+	if err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
+	if request.ExpectedRevision != snapshot.Revision {
+		writePolicyError(w, r, &policyRevisionConflictError{Expected: request.ExpectedRevision, Current: snapshot.Revision})
+		return
+	}
+	summary := fmt.Sprintf("Set %s priority to %d.", id, request.Priority)
+	mutation, err := policyMutationForRequest(r, snapshot.Revision, "policy.rule_priority", "rules", "rule:"+id, summary,
+		map[string]any{"rule_id": id, "priority": request.Priority}, request)
+	if err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
+	var apply func(*tenantPolicyDocument) error
+	if severity, failClosed, managed := managedRuleDefinition(id); managed {
+		control, exists := snapshot.Document.ManagedRules[id]
+		if !exists {
+			control = managedRuleControl{
+				ConfiguredAction: managedRuleDefaultAction(severity, failClosed), Status: ruleStatusActive,
+				Version: 1, UpdatedAt: snapshot.UpdatedAt,
+			}
+		}
+		control.Priority = request.Priority
+		control.Version++
+		control.UpdatedAt = time.Now().UTC()
+		apply = func(document *tenantPolicyDocument) error {
+			document.ManagedRules[id] = control
+			return nil
+		}
+	} else {
+		if rule, _ := findTenantRule(&snapshot.Document, id); rule == nil {
+			writePolicyError(w, r, fmt.Errorf("%w: unknown rule", errInvalidPolicyMutation))
+			return
+		}
+		apply = func(document *tenantPolicyDocument) error {
+			for i := range document.Rules {
+				if document.Rules[i].ID == id {
+					document.Rules[i].Priority = request.Priority
+					return nil
+				}
+			}
+			return fmt.Errorf("%w: unknown rule", errInvalidPolicyMutation)
+		}
+	}
+	next, event, err := s.rt.policyStore.Mutate(r.Context(), tenantID, mutation, apply)
 	if err != nil {
 		writePolicyError(w, r, err)
 		return

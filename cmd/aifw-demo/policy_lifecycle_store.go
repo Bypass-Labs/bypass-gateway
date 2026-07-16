@@ -624,6 +624,7 @@ func validatePolicyMutation(mutation policyMutation) error {
 		"policy.rule_create": true, "policy.rule_edit": true, "policy.rule_validate": true,
 		"policy.rule_activate": true, "policy.rule_submit": true, "policy.rule_approve": true,
 		"policy.rule_disable": true, "policy.rule_archive": true,
+		"policy.rule_priority":      true,
 		"policy.rule_bulk_activate": true, "policy.rule_bulk_disable": true,
 		"policy.rule_override": true, "policy.rollback": true, "policy.ai_propose": true,
 		"policy.ai_instruction_retention": true,
