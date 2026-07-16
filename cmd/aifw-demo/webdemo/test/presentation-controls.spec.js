@@ -402,10 +402,11 @@ describe('presentation control contracts', () => {
   test('onboarding saves drafts without rewriting role topic permissions', () => {
     expect(onboarding).toContain("status: 'draft-not-enforced'");
     expect(onboarding).toContain("'wcf-configuration-draft:' + tenantId");
-    expect(onboarding).toContain("${['monitor','blocklist'].map");
+    // Default action offers Allow / Monitor / Block for unmatched requests,
+    // matching the gateway model (blocklist=Allow, monitor=Monitor, allowlist=Block).
+    expect(onboarding).toContain("${['blocklist','monitor','allowlist'].map");
     expect(onboarding).not.toContain('applyRulesToRoles');
     expect(onboarding).not.toContain('updateAdminRole');
-    expect(onboarding).not.toContain("${['monitor','blocklist','allowlist'].map");
   });
 
   test('onboarding drafts support only real browser-preview rule methods', () => {
