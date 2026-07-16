@@ -3071,6 +3071,9 @@ function isActiveRenderTarget(target) {
 function refreshCurrentView(view) {
   return currentView === view ? nav(view, { history:'none' }) : null;
 }
+// Refresh whatever view is active — used by controls that can live on more than
+// one screen (e.g. tenant override / AI retention on Device config).
+window.refreshView = () => (currentView ? nav(currentView, { history:'none' }) : null);
 
 window.nav = (requestedView, options = {}) => {
   const view = validatedView(requestedView);
@@ -4852,8 +4855,6 @@ async function renderRulesView() {
     const active = rules.filter(rule=>rule.status==='active').length;
     const blocking = rules.filter(rule=>rule.effective_action==='block'&&rule.status==='active').length;
     const pending = rules.filter(rule=>rule.status==='pending_approval').length;
-    const instructionRetention = aiInstructionRetentionMode(policy);
-    const retentionInfo = AI_INSTRUCTION_RETENTION_INFO[instructionRetention];
     c.innerHTML = `
       <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
       <div class="page-head">
@@ -4864,30 +4865,6 @@ async function renderRulesView() {
         </div>
       </div>
       ${policyCanManageNote(policy)}
-      <section class="policy-band" aria-labelledby="aiInstructionRetentionHeading">
-        <div class="policy-band-head">
-          <div><h2 id="aiInstructionRetentionHeading">AI instruction audit retention</h2><p>${esc(retentionInfo.description)}</p></div>
-          <div class="policy-cell-actions" ${policy.can_manage?'role="group" aria-label="AI instruction retention mode"':''}>${policyStateMarkup(instructionRetention)}
-            ${policy.can_manage?Object.entries(AI_INSTRUCTION_RETENTION_INFO).map(([mode,info])=>`<button class="btn" type="button" data-ai-retention-mode="${mode}" aria-pressed="${instructionRetention===mode}" ${instructionRetention===mode?'disabled':''} onclick="previewAIInstructionRetention(this.dataset.aiRetentionMode,this)">Retain ${esc(info.label.toLowerCase())}</button>`).join(''):''}
-          </div>
-        </div>
-      </section>
-      <section class="policy-band" aria-labelledby="defaultActionHeading">
-        <div class="policy-band-head">
-          <div><h2 id="defaultActionHeading">Default action</h2><p>Applied to supported application traffic that matches no explicit rule. ${esc(POLICY_MODE_INFO[policy.application_mode]?.description || 'Allow, Monitor, or Block traffic with no matching rule.')}</p></div>
-          <div class="policy-cell-actions">${policyStateMarkup(({denylist:'allow',monitor_only:'monitor',allowlist:'block'})[policy.application_mode] || policy.application_mode || 'configured')}
-            ${policy.can_manage ? [['Allow','denylist'],['Monitor','monitor_only'],['Block','allowlist']].map(([label,mode]) => `<button class="btn" type="button" aria-pressed="${policy.application_mode===mode}" ${policy.application_mode===mode?'disabled':''} data-default-action="${mode}" onclick="previewApplicationMode(this.dataset.defaultAction,this)">${label}</button>`).join('') : ''}
-          </div>
-        </div>
-      </section>
-      <section class="policy-band ${policy.rule_action_override?'warning':''}" aria-labelledby="ruleOverrideHeading">
-        <div class="policy-band-head">
-          <div><h2 id="ruleOverrideHeading">Tenant action override</h2><p>${policy.rule_action_override?`Active override: every compatible active rule is evaluated as ${esc(policy.rule_action_override)}. Fail-closed managed rules remain locked to Block.`:'No override. Each active rule uses its configured Monitor or Block action.'}</p></div>
-          <div class="policy-cell-actions">${policyStateMarkup(policy.rule_action_override||'configured')}
-            ${policy.can_manage?`<button class="btn" type="button" data-rule-override="monitor" aria-pressed="${policy.rule_action_override==='monitor'}" ${policy.rule_action_override==='monitor'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Monitor</button><button class="btn" type="button" data-rule-override="block" aria-pressed="${policy.rule_action_override==='block'}" ${policy.rule_action_override==='block'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Block</button>${policy.rule_action_override?'<button class="btn" type="button" data-rule-override="" onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Remove override</button>':''}`:''}
-          </div>
-        </div>
-      </section>
       <div class="policy-summary">
         <div><span>Matching rules</span><strong>${rules.length}</strong></div>
         <div><span>Active</span><strong>${active}</strong></div>
@@ -5771,7 +5748,7 @@ window.commitPendingRuleOverride=async()=>{
   setPolicyButtonBusy(button,true);setPolicyDrawerMutationBusy(true);
   try{
     const next=await setTenantRuleOverride(pendingPolicyCommit.request,pendingPolicyCommit.requestKey);
-    pendingPolicyCommit=null;currentPolicyHead=next;setPolicyDrawerMutationBusy(false);closeDrawer();showToast('Tenant rule override published.');policyLive('Tenant rule override published.');refreshCurrentView('rules');
+    pendingPolicyCommit=null;currentPolicyHead=next;setPolicyDrawerMutationBusy(false);closeDrawer();showToast('Tenant rule override published.');policyLive('Tenant rule override published.');refreshView();
   }catch(error){setPolicyDrawerMutationBusy(false);const retry=policyMutationCanRetry(error);policyDrawerError(error,retry?'Retry uses the identical override request.':'');if(error?.code==='policy_version_conflict')document.getElementById('drawerFoot').innerHTML='<button class="btn" onclick="closeDrawer()">Cancel</button><button class="btn primary" onclick="closeDrawer();refreshCurrentView(\'rules\')">Reload and review</button>';else setPolicyButtonBusy(button,false);}
 };
 
@@ -5805,7 +5782,7 @@ window.previewAIInstructionRetention=async(mode,trigger)=>{
 window.reloadAIInstructionRetentionState=()=>{
   pendingPolicyCommit=null;
   closeDrawer();
-  refreshCurrentView('rules');
+  refreshView();
 };
 
 window.commitAIInstructionRetention=async()=>{
@@ -5815,7 +5792,7 @@ window.commitAIInstructionRetention=async()=>{
   setPolicyButtonBusy(button,true);setPolicyDrawerMutationBusy(true);
   try{
     const next=await setTenantAIInstructionRetention(pendingPolicyCommit.request,pendingPolicyCommit.requestKey);
-    pendingPolicyCommit=null;currentPolicyHead=next;setPolicyDrawerMutationBusy(false);closeDrawer();showToast('AI instruction retention published.');policyLive('AI instruction retention published.');refreshCurrentView('rules');
+    pendingPolicyCommit=null;currentPolicyHead=next;setPolicyDrawerMutationBusy(false);closeDrawer();showToast('AI instruction retention published.');policyLive('AI instruction retention published.');refreshView();
   }catch(error){
     setPolicyDrawerMutationBusy(false);
     const retry=policyMutationCanRetry(error);
@@ -7804,6 +7781,8 @@ async function renderPolicies() {
   const effectiveBlock = countPolicyRules(rules,'effective_action','block');
   const effectiveMonitor = countPolicyRules(rules,'effective_action','monitor');
   const pendingReview = rules.filter(rule => rule.status === 'draft' || rule.status === 'pending_approval').length;
+  const instructionRetention = aiInstructionRetentionMode(policy);
+  const retentionInfo = AI_INSTRUCTION_RETENTION_INFO[instructionRetention];
 
   c.innerHTML = `
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
@@ -7848,6 +7827,22 @@ async function renderPolicies() {
       </div>
       <div class="policy-validation"><strong>Runtime precedence</strong><p>Fail-closed Block rules cannot be weakened by an override. When multiple active rules match the same request, Block takes precedence over Monitor. The role policy component is evaluated separately and can further restrict access.</p></div>
       <div class="policy-band-actions"><p class="policy-note">${pendingReview} rule${pendingReview===1?' is':'s are'} awaiting activation or approval review.</p><button type="button" class="btn" onclick="nav('rules')">Manage rules</button></div>
+    </section>
+    <section class="policy-band ${policy.rule_action_override?'warning':''}" aria-labelledby="ruleOverrideHeading">
+      <div class="policy-band-head">
+        <div><h2 id="ruleOverrideHeading">Tenant action override</h2><p>${policy.rule_action_override?`Active override: every compatible active rule is evaluated as ${esc(policy.rule_action_override)}. Fail-closed managed rules remain locked to Block.`:'No override. Each active rule uses its configured Monitor or Block action.'}</p></div>
+        <div class="policy-cell-actions">${policyStateMarkup(policy.rule_action_override||'configured')}
+          ${policy.can_manage?`<button class="btn" type="button" data-rule-override="monitor" aria-pressed="${policy.rule_action_override==='monitor'}" ${policy.rule_action_override==='monitor'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Monitor</button><button class="btn" type="button" data-rule-override="block" aria-pressed="${policy.rule_action_override==='block'}" ${policy.rule_action_override==='block'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Block</button>${policy.rule_action_override?'<button class="btn" type="button" data-rule-override="" onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Remove override</button>':''}`:''}
+        </div>
+      </div>
+    </section>
+    <section class="policy-band" aria-labelledby="aiInstructionRetentionHeading">
+      <div class="policy-band-head">
+        <div><h2 id="aiInstructionRetentionHeading">AI instruction audit retention</h2><p>${esc(retentionInfo.description)}</p></div>
+        <div class="policy-cell-actions" ${policy.can_manage?'role="group" aria-label="AI instruction retention mode"':''}>${policyStateMarkup(instructionRetention)}
+          ${policy.can_manage?Object.entries(AI_INSTRUCTION_RETENTION_INFO).map(([mode,info])=>`<button class="btn" type="button" data-ai-retention-mode="${mode}" aria-pressed="${instructionRetention===mode}" ${instructionRetention===mode?'disabled':''} onclick="previewAIInstructionRetention(this.dataset.aiRetentionMode,this)">Retain ${esc(info.label.toLowerCase())}</button>`).join(''):''}
+        </div>
+      </div>
     </section>
     <section class="policy-band" aria-labelledby="policyRolesHeading">
       <div class="policy-band-head"><div><h2 id="policyRolesHeading">Role policy component</h2><p>Role assignments, model access, budgets, and role-specific restrictions remain a separate policy component. They do not replace application allowlist/denylist or per-rule actions.</p></div>${policyStateMarkup('separate_component')}</div>
