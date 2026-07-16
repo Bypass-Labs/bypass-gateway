@@ -36,8 +36,25 @@ Compliance=getDashboardCompliance(fw). Audit=getDashboardChainStatus+getTenantPo
 ### Phase 3 — Pages (wired to real APIs)
 - [v] Overview (alerts widget + traffic an-stats + 14d SVG chart + top apps/users; real stats+activity)
 - [v] Alerts (Active/Dismissed tabs, client-derived, dismiss/restore, badge)
-- [ ] Activity  - [ ] Applications  - [ ] Compliance  - [ ] Audit
-Verified: 0 console errors, desktop+mobile+dark, untouched Rules view no regression.
+- [v] Activity (an-stats, provider chips, facet sheet, table/cards, event sheet, live-tail poll)
+- [v] Applications (3-way switch, staging, governed preview→publish, Idempotency-Key, 409)
+- [v] Compliance (framework chips, readiness, controls table, control sheet)
+- [v] Audit (verify banner, an-stats, type chips, timeline, inspect+governed restore)
+Verified: 0 console errors on all 6, desktop+mobile+dark; untouched Rules view no regression.
+Commits: 7d63914 (foundation+ov+alerts), 4082ff0 (activity), a144249 (apps), 9a636c4 (comp+audit).
+
+### Phase 3.5 — Follow-up UI asks (2026-07-15, user)
+- [ ] Rules: restore the "default action for traffic matching no rule" control (allow/block/monitor)
+- [ ] Rules table: rename "Lifecycle" col → "Type" (Managed|Custom); add "Status" col (Active|Disabled)
+- [ ] Roles screen: reskin to the new .wc design pattern
+- [ ] Device config (policies): add fail-open/fail-close control, default fail-open (check backend field)
+- [ ] Restore rules→Activity "view matching events" rule-evidence deep-link, in the new skin
+
+### Phase 4 — Tests + cleanup + verify
+- [ ] Update Playwright specs (presentation-controls/presentation) + vitest source assertions to new DOM
+- [ ] Delete dead old renderers (renderOverview/renderActivity/renderAppsView/renderCompliance/renderChain)
+- [ ] Full suite green (Go/vitest/ext/Playwright); report diff
+- [ ] User sign-off on Applications policy mapping (flagged)
 
 ### Phase 4 — Tests + verify
 - [ ] Update Playwright specs + source assertions; full suite (Go/vitest/ext/Playwright); screenshots
