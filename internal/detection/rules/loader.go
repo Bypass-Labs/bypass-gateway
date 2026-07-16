@@ -161,14 +161,20 @@ func parseCategory(s string) (Category, error) {
 	return "", ErrUnknownCat
 }
 
-// resolvePriority returns the explicit YAML priority when set, otherwise a
-// default derived from severity so higher-severity rules resolve first out of
-// the box (Critical=10, High=20, Medium=30, Low=40; lower = higher priority).
-// Editing priority is a per-tenant control layered on top of this baseline.
+// resolvePriority returns the explicit YAML priority when set, otherwise the
+// severity default. Editing priority is a per-tenant control layered on top.
 func resolvePriority(explicit *int, sev Severity) int {
 	if explicit != nil {
 		return *explicit
 	}
+	return DefaultPriority(sev)
+}
+
+// DefaultPriority is the baseline evaluation/conflict-resolution rank derived
+// from severity when no explicit priority is set: Critical=10, High=20,
+// Medium=30, Low=40 (lower = higher priority). Shared with the tenant policy
+// layer so managed and custom rules use one priority scale.
+func DefaultPriority(sev Severity) int {
 	switch sev {
 	case SevCritical:
 		return 10
