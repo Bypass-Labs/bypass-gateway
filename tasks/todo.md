@@ -43,12 +43,14 @@ Compliance=getDashboardCompliance(fw). Audit=getDashboardChainStatus+getTenantPo
 Verified: 0 console errors on all 6, desktop+mobile+dark; untouched Rules view no regression.
 Commits: 7d63914 (foundation+ov+alerts), 4082ff0 (activity), a144249 (apps), 9a636c4 (comp+audit).
 
-### Phase 3.5 — Follow-up UI asks (2026-07-15, user)
-- [ ] Rules: restore the "default action for traffic matching no rule" control (allow/block/monitor)
-- [ ] Rules table: rename "Lifecycle" col → "Type" (Managed|Custom); add "Status" col (Active|Disabled)
-- [ ] Roles screen: reskin to the new .wc design pattern
-- [ ] Device config (policies): add fail-open/fail-close control, default fail-open (check backend field)
-- [ ] Restore rules→Activity "view matching events" rule-evidence deep-link, in the new skin
+### Phase 3.5 — Follow-up UI asks (2026-07-15, user) [DONE]
+- [v] Rules: "Default action" control (Allow/Monitor/Block ↔ application_mode) via previewApplicationMode (2b70516)
+- [v] Rules table: "Type" (Managed|Custom) + "Status" (Active|…) columns (2b70516)
+- [v] Roles screen: reskinned to .wc (wcRoles: listcards + side-panel editor) (cb62068)
+- [v] Device config: fail-open/fail-close control, default fail-open — full stack
+      (runtime store + /api/admin/device-config + bundle fail_open + UI band) (834fa38).
+      NOTE: client-side enforcement of the directive is a follow-up.
+- [v] rules→Activity rule-evidence deep-link restored in new skin (wcActivity + /policy/evidence) (2b70516)
 
 ### Phase 4 — Tests + cleanup + verify
 - [ ] Update Playwright specs (presentation-controls/presentation) + vitest source assertions to new DOM
