@@ -39,6 +39,8 @@ type rawRule struct {
 	Severity   string `yaml:"severity"`
 	Pattern    string `yaml:"pattern"`
 	FailClosed bool   `yaml:"fail_closed"`
+	// Priority is optional; nil → defaulted from severity (see resolvePriority).
+	Priority *int `yaml:"priority"`
 }
 
 type rawComboRule struct {
@@ -47,6 +49,7 @@ type rawComboRule struct {
 	Severity   string   `yaml:"severity"`
 	All        []string `yaml:"all"`
 	FailClosed bool     `yaml:"fail_closed"`
+	Priority   *int     `yaml:"priority"`
 }
 
 var idRE = regexp.MustCompile(`^R-EN-(PI|PE|RP|OM|RM|ED|PII|JI|COMBO)-\d{3}$`)
@@ -99,6 +102,7 @@ func Load(data []byte) (*RuleSet, error) {
 			Severity:   sev,
 			Pattern:    r.Pattern,
 			FailClosed: r.FailClosed,
+			Priority:   resolvePriority(r.Priority, sev),
 			re:         re,
 		})
 	}
@@ -135,6 +139,7 @@ func Load(data []byte) (*RuleSet, error) {
 			Severity:   sev,
 			All:        lower,
 			FailClosed: c.FailClosed,
+			Priority:   resolvePriority(c.Priority, sev),
 		})
 	}
 
@@ -154,6 +159,28 @@ func parseCategory(s string) (Category, error) {
 		return Category(s), nil
 	}
 	return "", ErrUnknownCat
+}
+
+// resolvePriority returns the explicit YAML priority when set, otherwise a
+// default derived from severity so higher-severity rules resolve first out of
+// the box (Critical=10, High=20, Medium=30, Low=40; lower = higher priority).
+// Editing priority is a per-tenant control layered on top of this baseline.
+func resolvePriority(explicit *int, sev Severity) int {
+	if explicit != nil {
+		return *explicit
+	}
+	switch sev {
+	case SevCritical:
+		return 10
+	case SevHigh:
+		return 20
+	case SevMedium:
+		return 30
+	case SevLow:
+		return 40
+	default:
+		return 50
+	}
 }
 
 func parseSeverity(s string) (Severity, error) {
