@@ -1061,6 +1061,19 @@
   .wc .pol-subj.on b{color:var(--accent);}
   .wc .pol-subj .m{font-size:10.5px;color:var(--faint);font-family:var(--mono);}
   .wc .pol-new{border:1px dashed var(--line-strong);border-radius:10px;padding:8px;color:var(--muted);font-weight:600;font-size:12px;text-align:center;background:none;cursor:pointer;}
+  .wc .pol-summary{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;background:var(--surface);padding:11px 14px;margin-bottom:12px;}
+  .wc .pol-summary .s1{font-size:13.5px;}
+  .wc .pol-summary .s1 b{color:var(--ink);}
+  .wc .pol-summary .s2{font-size:12px;color:var(--muted);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;}
+  .wc .pol-summary .warn{color:var(--monitored);font-weight:600;}
+  .wc .pol-secn{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin:16px 2px 8px;display:flex;align-items:baseline;gap:8px;}
+  .wc .pol-secn:first-child{margin-top:0;}
+  .wc .pol-secn .h{font-weight:400;letter-spacing:0;text-transform:none;font-size:11.5px;color:var(--faint);}
+  .wc .pol-adv-btn{width:100%;text-align:left;border:1px solid var(--line);border-radius:11px;background:var(--surface);padding:10px 14px;font-weight:600;font-size:13px;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:9px;margin-bottom:11px;}
+  .wc .pol-adv-btn:hover{background:var(--surface-2);}
+  .wc .pol-adv-btn .chev{transition:transform .15s;color:var(--faint);}
+  .wc .pol-adv-btn.open .chev{transform:rotate(90deg);}
+  .wc .pol-adv-btn .dim{margin-left:auto;font-weight:400;color:var(--faint);font-size:11.5px;font-family:var(--mono);}
   .wc .pol-cols{display:grid;grid-template-columns:minmax(0,1fr) 328px;gap:14px;align-items:start;}
   .wc .pol-side{display:flex;flex-direction:column;gap:11px;position:sticky;top:8px;}
   .wc .st{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:11px;overflow:hidden;}
@@ -8860,24 +8873,35 @@ function wcPolPaint(){
   else if(P.view==='source'){ body=`<div class="pol-src">${wcPolSourceMarkup()}</div>`; }
   else{
     const targeting=(P.rules||[]).filter(rl=>{const rs=(rl.conditions&&rl.conditions.roles)||[];return !rs.length||rs.includes(W.name);});
-    const stmts=`
-      <div class="st"><div class="st-h"><b>Models</b><span class="dim">input.model</span></div>
-        <div class="st-1"><span class="st-lab allow">Allow</span><div class="chips">${wcChips('models_allow','allow','no model — all requests denied')}${wcPick('models_allow',C.models)}</div></div></div>
-      <div class="st"><div class="st-h"><b>Tools</b><span class="dim">input.tool</span></div>
-        <div class="st-2"><div><span class="st-lab allow">Allow</span><div class="chips">${wcChips('tools_allow','allow','none')}${wcPick('tools_allow',C.tools,C.toolDesc)}</div></div>
-          <div><span class="st-lab deny">Deny</span><div class="chips">${wcChips('tools_deny','deny','none')}${wcPick('tools_deny',C.tools,C.toolDesc)}</div></div></div></div>
-      <div class="st"><div class="st-h"><b>Scopes</b><span class="dim">input.scopes[] · wildcards + ${'${sub}'} ABAC</span></div>
-        <div class="st-2"><div><span class="st-lab allow">Allow</span><div class="chips">${wcChips('scopes_allow','allow','none')}${wcScopeInput('scopes_allow',C.scopes)}</div></div>
-          <div><span class="st-lab deny">Deny</span><div class="chips">${wcChips('scopes_deny','deny','none')}${wcScopeInput('scopes_deny',C.scopes)}</div></div></div></div>
-      <div class="st"><div class="st-h"><b>Topics</b><span class="dim">input.topics[]</span></div>
-        <div class="st-1"><span class="st-lab deny">Deny</span><div class="chips">${wcChips('topics_deny','deny','no topic restrictions')}${wcPick('topics_deny',C.topics,C.topicDesc)}</div></div></div>
-      <datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
+    const conflicts=W.tools_allow.filter(t=>W.tools_deny.includes(t));
+    const health=[];
+    if(!W.models_allow.length) health.push('No models granted — every request is denied.');
+    else if(!W.tools_allow.length) health.push('No tools granted.');
+    if(conflicts.length) health.push(conflicts.length+' tool'+(conflicts.length>1?'s':'')+' allowed & blocked (block wins).');
+    const n=(k,s)=>`<b>${W[k].length} ${s}${W[k].length!==1?'s':''}</b>`;
+    const summary=`<div class="pol-summary">
+      <div class="s1">${esc(wcRolePretty(W))} grants ${n('tools_allow','tool')}, ${n('models_allow','model')}${W.scopes_allow.length?', '+n('scopes_allow','data scope'):''}${W.topics_deny.length?', and blocks '+n('topics_deny','topic'):''}. <b>Everything else is denied by default.</b></div>
+      <div class="s2"><span>Runtime <b>${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label}</b></span><span>PII <b>${W.pii_policy||'inherit'}</b></span>${health.map(h=>`<span class="warn">⚠ ${esc(h)}</span>`).join('')}</div></div>`;
+    const one=(label,dim,field,cls,pick,empty)=>`<div class="st"><div class="st-h"><b>${label}</b><span class="dim">${dim}</span></div>
+      <div class="st-1"><div class="chips">${wcChips(field,cls,empty)}${pick}</div></div></div>`;
+    const grants=`<div class="pol-secn">Grants <span class="h">— what this policy allows</span></div>
+      ${one('Models','input.model','models_allow','allow',wcPick('models_allow',C.models),'no model — all requests denied')}
+      ${one('Tools','input.tool','tools_allow','allow',wcPick('tools_allow',C.tools,C.toolDesc),'no tools granted')}
+      ${one('Data scopes','input.scopes[]','scopes_allow','allow',wcScopeInput('scopes_allow',C.scopes),'no data scopes')}`;
+    const guardrails=`<div class="pol-secn">Guardrails <span class="h">— limits applied on top</span></div>
+      ${one('Block topics','input.topics[]','topics_deny','deny',wcPick('topics_deny',C.topics,C.topicDesc),'no topic restrictions')}`;
+    const advCount=W.tools_deny.length+W.scopes_deny.length+(W.tokens_per_day?1:0)+(W.requests_per_minute?1:0);
+    const advanced=`<button class="pol-adv-btn ${P.adv?'open':''}" id="wcPolAdv"><span class="chev">▸</span>Advanced <span class="dim">explicit denies · ABAC · budgets${advCount?' · '+advCount+' set':''}</span></button>
+      ${P.adv?`${one('Tools · explicitly blocked','overrides an allow','tools_deny','deny',wcPick('tools_deny',C.tools,C.toolDesc),'none')}
+        ${one('Data scopes · denied','wildcards + ${sub} ABAC','scopes_deny','deny',wcScopeInput('scopes_deny',C.scopes),'none')}
+        <div class="st"><div class="st-h"><b>Budgets</b><span class="dim">per user</span></div><div class="st-1" style="display:flex;gap:12px">
+          <div style="flex:1"><label class="pol-empty" style="display:block;margin-bottom:4px;font-size:9.5px;text-transform:uppercase;letter-spacing:.05em">Tokens / day</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolTok" type="number" min="0" value="${W.tokens_per_day}"></div>
+          <div style="flex:1"><label class="pol-empty" style="display:block;margin-bottom:4px;font-size:9.5px;text-transform:uppercase;letter-spacing:.05em">Requests / min</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolRpm" type="number" min="0" value="${W.requests_per_minute}"></div></div></div>`:''}`;
+    const stmts=summary+grants+guardrails+advanced+`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
     const side=`<div class="pol-side">
-      <div class="side-card"><div class="sh">Enforcement <span class="dim">role runtime</span></div><div class="sb">
+      <div class="side-card"><div class="sh">Runtime enforcement <span class="dim">on allowed traffic</span></div><div class="sb">
         <div class="enf-row"><label>Mode</label><div class="seg mini" id="wcPolMode">${['monitor','block','shadow'].map(m=>`<button data-m="${m}" class="${W.mode===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
         <div class="enf-row"><label>PII handling</label><div class="seg mini" id="wcPolPii">${['log','redact','block'].map(m=>`<button data-m="${m}" class="${W.pii_policy===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
-        <div class="enf-row" style="display:flex;gap:10px"><div style="flex:1"><label>Tokens / day</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolTok" type="number" min="0" value="${W.tokens_per_day}"></div>
-          <div style="flex:1"><label>Requests / min</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolRpm" type="number" min="0" value="${W.requests_per_minute}"></div></div>
       </div></div>
       <div class="side-card"><div class="sh">Decision playground <span class="dim">aifw.authz</span></div><div id="wcPolPlay"></div></div>
       <div class="side-card"><div class="sh">Rules targeting this policy <span class="dim">${targeting.length}</span></div><div class="sb rules-tgt">
@@ -8898,6 +8922,7 @@ function wcPolPaint(){
   root.querySelectorAll('.viewtog button').forEach(b=>b.onclick=()=>{P.view=b.dataset.view;wcPolPaint();});
   const nb=root.querySelector('#wcPolNew'); if(nb) nb.onclick=wcPolNew;
   if(!W||P.view==='source') return;
+  const ab=root.querySelector('#wcPolAdv'); if(ab) ab.onclick=()=>{P.adv=!P.adv;wcPolPaint();};
   root.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{const [f,i]=x.dataset.del.split('|');W[f].splice(+i,1);P.dirty=true;wcPolPaint();});
   root.querySelectorAll('select[data-pick]').forEach(sel=>sel.onchange=()=>{const f=sel.dataset.pick,v=sel.value;if(v&&!W[f].includes(v)){W[f].push(v);P.dirty=true;wcPolPaint();}});
   root.querySelectorAll('input[data-add]').forEach(inp=>inp.onkeydown=e=>{if(e.key==='Enter'){const v=inp.value.trim();if(v&&!W[inp.dataset.add].includes(v)){W[inp.dataset.add].push(v);P.dirty=true;wcPolPaint();}}});
