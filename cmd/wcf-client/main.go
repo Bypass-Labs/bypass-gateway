@@ -558,6 +558,21 @@ func main() {
 		goSafe("initial_policy_sync", startupEnforcer.Start)
 	}
 
+	// Route the system through WCF automatically for an enrolled org client whose
+	// CA is trusted. Restores the startup auto-apply removed in ce11045 so managed
+	// / enrolled deployments route without a manual dashboard click
+	// (WCF-PROXY-NOT-ROUTED-REGRESSION). Guards keep ce11045's safety: we only
+	// touch routing when the CA is trusted (else traffic would hit a proxy with an
+	// untrusted leaf), and setSystemProxy itself refuses to clobber a foreign
+	// proxy. A failed startup undoes this via clearSystemProxy in the errCh branch.
+	if cfg.IsOrg() && cfg.Enrolled() && ca != nil && systemProxySupported() && isCATrusted(caCertPath) {
+		if err := setSystemProxy(runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, caCertPath); err != nil {
+			slog.Warn("auto_proxy_setup_failed", "err", err)
+		} else {
+			slog.Info("auto_proxy_enabled", "addr", runtimeCfg.ProxyAddr)
+		}
+	}
+
 	// Wait briefly for startup errors before opening the browser.
 	time.Sleep(300 * time.Millisecond)
 
