@@ -1959,6 +1959,10 @@ const i18n = {
     'd.rk.title':'Rules','d.rk.sub':'Reusable detectors — policies choose which rules apply to each subject; actions are set here. Create, review, test, and publish versioned rules.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.newrule':'New rule',
     'd.rk.sel.viewonly':'Selection unavailable with view-only access','d.rk.sel.none':'0 selected. Select compatible rules to use a bulk action.','d.rk.sel.avail':'{n} selected. Bulk {ops} is available.','d.rk.sel.incompat':'{n} selected. Choose rules in one compatible lifecycle state; AI and approval-required Drafts need individual review.','d.rk.op.activate':'activate','d.rk.op.disable':'disable','d.rk.op.or':'or',
     'd.rk.sev.high':'High','d.rk.sev.medium':'Medium','d.rk.sev.low':'Low','d.rk.sev.critical':'Critical','d.rk.sev.info':'Info','d.rk.act.block':'Block','d.rk.act.monitor':'Monitor','d.rk.act.redact':'Redact','d.rk.badge.overridden':'overridden','d.rk.badge.pending':'pending',
+    'd.rk.d.versionlc':'version','d.rk.d.effective':'Effective','d.rk.d.configured':'Configured','d.rk.d.overridereplaced':' is replaced by the tenant override for runtime evaluation.','d.rk.d.dot':'.','d.rk.d.failclosed':' This fail-closed rule cannot be weakened or disabled.','d.rk.d.ruleid':'Rule ID','d.rk.d.severity':'Severity','d.rk.d.version':'Version','d.rk.d.lifecycle':'Lifecycle','d.rk.d.source':'Source','d.rk.d.tenantoverride':' (tenant override)','d.rk.d.failclosedlock':' (fail-closed lock)','d.rk.d.owner':'Owner','d.rk.d.sysmanaged':'System managed','d.rk.d.updated':'Updated','d.rk.d.baseline':'Pack-managed baseline','d.rk.d.apps':'Applications','d.rk.d.roles':'Roles','d.rk.d.datatypes':'Data types','d.rk.d.keywords':'Keywords','d.rk.d.exapps':'Except applications','d.rk.d.exroles':'Except roles','d.rk.d.exdata':'Except data types','d.rk.d.exkw':'Except keywords','d.rk.d.desc':'Description','d.rk.d.aiprov':'AI proposal provenance','d.rk.d.observed':'Observed behavior','d.rk.d.close':'Close','d.rk.d.configure':'Configure {act}','d.rk.d.interpna':'Interpretation unavailable.','d.rk.d.generator':'Generator','d.rk.d.proposal':'proposal','d.rk.d.hrcurrent':'Human review is current.','d.rk.d.hrrequired':'Human review is required after the latest edit.','d.rk.d.none':'None','d.rk.d.polrep':'Policy representation','d.rk.d.name':'Name','d.rk.d.confaction':'Configured action','d.rk.d.untitled':'Untitled',
+    'd.rk.lc.edit':'Edit','d.rk.lc.safetest':'Safe test','d.rk.lc.validate':'Validate','d.rk.lc.submit':'Submit for approval','d.rk.lc.activate':'Activate','d.rk.lc.archive':'Archive','d.rk.lc.approve':'Approve and activate','d.rk.lc.disable':'Disable',
+    'd.rk.st.active':'Active','d.rk.st.draft':'Draft','d.rk.st.disabled':'Disabled','d.rk.st.pending_approval':'Pending Approval','d.rk.st.archived':'Archived','d.rk.st.unknown':'Unknown','d.rk.st.pending':'Pending','d.rk.src.ai':'AI proposal','d.rk.src.manual':'Manual','d.rk.src.managed':'Managed',
+    'd.rk.m.does':'What it does','d.rk.m.matches':'What it matches','d.rk.m.recent':'Recent activity','d.rk.m.more':'Detection details, limitations & release notes','d.rk.m.scope':'Scope and exclusions','d.rk.m.surfaces':'Traffic surfaces','d.rk.m.examples':'Safe examples','d.rk.m.impact':'Action and activation impact','d.rk.m.packdefault':'Pack default','d.rk.m.supported':'Supported','d.rk.m.limitations':'Known limitations','d.rk.m.releasenotes':'Release notes','d.rk.m.expmatch':'Expected match:','d.rk.m.expnonmatch':'Expected non-match:','d.rk.m.unavail':'Unavailable','d.rk.m.matchesin':'matches in the last {n} days',
     'd.pol.hdr':'Policies','d.pol.hdr.sub':'what each subject can access + which rules protect it, compiled to OPA','d.pol.guided':'Guided','d.pol.code':'Code',
     'd.pol.new':'＋ New policy','d.pol.idle':'idle','d.pol.req':'req','d.pol.none':'No policies','d.pol.none.sub':'Create a policy to shape enforcement for a group of users.',
     'd.pol.code.intro':'Edit the policy as data. The <span class="mono">aifw.authz</span> Rego is fixed &amp; audited — only <span class="mono">data.roles["{name}"]</span> changes.','d.pol.code.editable':'Editable · data.roles["{name}"]','d.pol.code.apply':'Apply &amp; save','d.pol.code.fixed':'🔒 opa.rego · fixed',
@@ -2311,6 +2315,10 @@ const i18n = {
     'd.rk.title':'Правила','d.rk.sub':'Переиспользуемые детекторы — политики выбирают, какие правила применяются к каждому субъекту; действия задаются здесь. Создавайте, проверяйте, тестируйте и публикуйте версии правил.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило','d.rk.newrule':'Новое правило',
     'd.rk.sel.viewonly':'Выбор недоступен в режиме только для чтения','d.rk.sel.none':'Выбрано 0. Выберите совместимые правила для массового действия.','d.rk.sel.avail':'Выбрано {n}. Доступно массовое действие: {ops}.','d.rk.sel.incompat':'Выбрано {n}. Выберите правила в одном совместимом состоянии; ИИ- и требующие одобрения черновики проверяются по отдельности.','d.rk.op.activate':'включить','d.rk.op.disable':'отключить','d.rk.op.or':'или',
     'd.rk.sev.high':'Высокая','d.rk.sev.medium':'Средняя','d.rk.sev.low':'Низкая','d.rk.sev.critical':'Критическая','d.rk.sev.info':'Инфо','d.rk.act.block':'Блок','d.rk.act.monitor':'Монитор','d.rk.act.redact':'Маскир.','d.rk.badge.overridden':'переопр.','d.rk.badge.pending':'ожидает',
+    'd.rk.d.versionlc':'версия','d.rk.d.effective':'Действует','d.rk.d.configured':'Настроено','d.rk.d.overridereplaced':' заменяется переопределением тенанта при оценке в реальном времени.','d.rk.d.dot':'.','d.rk.d.failclosed':' Это fail-closed правило нельзя ослабить или отключить.','d.rk.d.ruleid':'ID правила','d.rk.d.severity':'Серьёзность','d.rk.d.version':'Версия','d.rk.d.lifecycle':'Жизненный цикл','d.rk.d.source':'Источник','d.rk.d.tenantoverride':' (переопр. тенанта)','d.rk.d.failclosedlock':' (fail-closed блок)','d.rk.d.owner':'Владелец','d.rk.d.sysmanaged':'Управляется системой','d.rk.d.updated':'Обновлено','d.rk.d.baseline':'Базовый набор','d.rk.d.apps':'Приложения','d.rk.d.roles':'Роли','d.rk.d.datatypes':'Типы данных','d.rk.d.keywords':'Ключевые слова','d.rk.d.exapps':'Кроме приложений','d.rk.d.exroles':'Кроме ролей','d.rk.d.exdata':'Кроме типов данных','d.rk.d.exkw':'Кроме ключевых слов','d.rk.d.desc':'Описание','d.rk.d.aiprov':'Происхождение ИИ-предложения','d.rk.d.observed':'Наблюдаемое поведение','d.rk.d.close':'Закрыть','d.rk.d.configure':'Настроить {act}','d.rk.d.interpna':'Интерпретация недоступна.','d.rk.d.generator':'Генератор','d.rk.d.proposal':'предложение','d.rk.d.hrcurrent':'Проверка человеком актуальна.','d.rk.d.hrrequired':'После последнего изменения требуется проверка человеком.','d.rk.d.none':'Нет','d.rk.d.polrep':'Представление политики','d.rk.d.name':'Название','d.rk.d.confaction':'Настроенное действие','d.rk.d.untitled':'Без названия',
+    'd.rk.lc.edit':'Изменить','d.rk.lc.safetest':'Безопасный тест','d.rk.lc.validate':'Проверить','d.rk.lc.submit':'Отправить на одобрение','d.rk.lc.activate':'Включить','d.rk.lc.archive':'Архивировать','d.rk.lc.approve':'Одобрить и включить','d.rk.lc.disable':'Отключить',
+    'd.rk.st.active':'Активно','d.rk.st.draft':'Черновик','d.rk.st.disabled':'Отключено','d.rk.st.pending_approval':'Ожидает одобрения','d.rk.st.archived':'Архивировано','d.rk.st.unknown':'Неизвестно','d.rk.st.pending':'Ожидает','d.rk.src.ai':'ИИ-предложение','d.rk.src.manual':'Ручное','d.rk.src.managed':'Управляемое',
+    'd.rk.m.does':'Что делает','d.rk.m.matches':'Что обнаруживает','d.rk.m.recent':'Недавняя активность','d.rk.m.more':'Детали обнаружения, ограничения и примечания','d.rk.m.scope':'Область и исключения','d.rk.m.surfaces':'Поверхности трафика','d.rk.m.examples':'Безопасные примеры','d.rk.m.impact':'Действие и влияние активации','d.rk.m.packdefault':'По умолчанию в наборе','d.rk.m.supported':'Поддерживается','d.rk.m.limitations':'Известные ограничения','d.rk.m.releasenotes':'Примечания к выпуску','d.rk.m.expmatch':'Ожидаемое совпадение:','d.rk.m.expnonmatch':'Ожидаемое несовпадение:','d.rk.m.unavail':'Недоступно','d.rk.m.matchesin':'совпадений за последние {n} дн.',
     'd.pol.hdr':'Политики','d.pol.hdr.sub':'к чему имеет доступ каждый субъект + какие правила его защищают, компилируется в OPA','d.pol.guided':'Пошагово','d.pol.code':'Код',
     'd.pol.new':'＋ Новая политика','d.pol.idle':'нет активности','d.pol.req':'зап','d.pol.none':'Нет политик','d.pol.none.sub':'Создайте политику, чтобы задать применение для группы пользователей.',
     'd.pol.code.intro':'Редактируйте политику как данные. Rego <span class="mono">aifw.authz</span> зафиксирован и проверен — меняется только <span class="mono">data.roles["{name}"]</span>.','d.pol.code.editable':'Редактируется · data.roles["{name}"]','d.pol.code.apply':'Применить и сохранить','d.pol.code.fixed':'🔒 opa.rego · зафиксирован',
@@ -4826,11 +4834,15 @@ let policyRuleFilters = { q:'', source:'', status:'', action:'', severity:'', ap
 let policyRuleSearchTimer = null;
 
 function ruleStatusLabel(status) {
+  const k = 'd.rk.st.'+String(status||'unknown').toLowerCase();
+  if (i18n[currentLang] && i18n[currentLang][k] !== undefined) return tr(k);
   return String(status || 'unknown').replace(/_/g,' ').replace(/\b\w/g, character => character.toUpperCase());
 }
 
 function ruleSourceLabel(source) {
-  return source === 'ai' ? 'AI proposal' : source === 'manual' ? 'Manual' : source === 'managed' ? 'Managed' : String(source || 'Unknown');
+  const k = 'd.rk.src.'+String(source||'').toLowerCase();
+  if (i18n[currentLang] && i18n[currentLang][k] !== undefined) return tr(k);
+  return String(source || 'Unknown');
 }
 
 function ruleActionLabel(action) {
@@ -4885,21 +4897,21 @@ function ruleLifecycleActions(rule, canManage) {
   if (!canManage || rule.status === 'archived') return '';
   const actions = [];
   if (rule.source !== 'managed') {
-    actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleEditor(this.dataset.ruleId,this)">Edit</button>`);
-    actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleTest(this.dataset.ruleId,this)">Safe test</button>`);
-    if (rule.status !== 'active') actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="validatePolicyRuleFromUI(this.dataset.ruleId,this)">Validate</button>`);
+    actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleEditor(this.dataset.ruleId,this)">${tr('d.rk.lc.edit')}</button>`);
+    actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleTest(this.dataset.ruleId,this)">${tr('d.rk.lc.safetest')}</button>`);
+    if (rule.status !== 'active') actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="validatePolicyRuleFromUI(this.dataset.ruleId,this)">${tr('d.rk.lc.validate')}</button>`);
   }
   if (rule.status === 'draft') {
     const operation = rule.approval_required ? 'submit' : 'activate';
-    actions.push(`<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-operation="${operation}" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${operation==='submit'?'Submit for approval':'Activate'}</button>`);
-    actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" data-rule-operation="archive" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">Archive</button>`);
+    actions.push(`<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-operation="${operation}" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${operation==='submit'?tr('d.rk.lc.submit'):tr('d.rk.lc.activate')}</button>`);
+    actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" data-rule-operation="archive" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${tr('d.rk.lc.archive')}</button>`);
   } else if (rule.status === 'pending_approval') {
-    actions.push(`<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-operation="approve" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">Approve and activate</button>`);
+    actions.push(`<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-operation="approve" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${tr('d.rk.lc.approve')}</button>`);
   } else if (rule.status === 'active' && !rule.override_locked) {
-    actions.push(`<button type="button" class="btn danger" data-rule-id="${esc(rule.id)}" data-rule-operation="disable" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">Disable</button>`);
+    actions.push(`<button type="button" class="btn danger" data-rule-id="${esc(rule.id)}" data-rule-operation="disable" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${tr('d.rk.lc.disable')}</button>`);
   } else if (rule.status === 'disabled') {
-    actions.push(`<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-operation="activate" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">Activate</button>`);
-    if (rule.source !== 'managed') actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" data-rule-operation="archive" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">Archive</button>`);
+    actions.push(`<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-operation="activate" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${tr('d.rk.lc.activate')}</button>`);
+    if (rule.source !== 'managed') actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" data-rule-operation="archive" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${tr('d.rk.lc.archive')}</button>`);
   }
   return actions.join('');
 }
@@ -5172,23 +5184,23 @@ function managedRuleDetailsMarkup(rule) {
   const telemetry = rule.telemetry || {};
   const catalogTelemetry = details.telemetry || {};
   const telemetryMarkup = telemetry.available
-    ? `<p><strong>${fmtNum(Number(telemetry.match_count)||0)}</strong> matches in the last ${Number(telemetry.window_days)||30} days · ${telemetry.last_match_at?'last match '+esc(fmtTime(telemetry.last_match_at)):'no matches in this window'} · ${telemetry.evidence_available?'durable related evidence available':'no related evidence in this window'}</p><p class="policy-note">${esc(telemetry.notice||'Counts include unique durable structured outcomes only.')}</p>`
+    ? `<p><strong>${fmtNum(Number(telemetry.match_count)||0)}</strong> ${tr('d.rk.m.matchesin',{n:Number(telemetry.window_days)||30})} · ${telemetry.last_match_at?'last match '+esc(fmtTime(telemetry.last_match_at)):'no matches in this window'} · ${telemetry.evidence_available?'durable related evidence available':'no related evidence in this window'}</p><p class="policy-note">${esc(telemetry.notice||'Counts include unique durable structured outcomes only.')}</p>`
     : `<p>${esc(telemetry.notice||catalogTelemetry.notice||'Durable match count, last-match time, and related evidence are unavailable for this rule.')}</p>`;
   const evidenceAction = telemetry.available && telemetry.evidence_available
     ? `<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openRuleEvidenceActivity(this.dataset.ruleId)">View related activity</button>` : '';
   const releaseNotes = Array.isArray(details.release_notes) ? details.release_notes : [];
   return `
-    <div class="drawer-section"><h4>What it does</h4><p>${esc(details.purpose||rule.purpose||'Purpose unavailable.')}</p></div>
-    <div class="drawer-section"><h4>What it matches</h4><p>${esc(details.detection||rule.detection||rule.description||'Detection summary unavailable.')}</p></div>
-    <div class="drawer-section"><h4>Recent activity</h4>${telemetryMarkup}${evidenceAction}</div>
+    <div class="drawer-section"><h4>${tr('d.rk.m.does')}</h4><p>${esc(details.purpose||rule.purpose||'Purpose unavailable.')}</p></div>
+    <div class="drawer-section"><h4>${tr('d.rk.m.matches')}</h4><p>${esc(details.detection||rule.detection||rule.description||'Detection summary unavailable.')}</p></div>
+    <div class="drawer-section"><h4>${tr('d.rk.m.recent')}</h4>${telemetryMarkup}${evidenceAction}</div>
     <details class="drawer-more">
-      <summary>Detection details, limitations &amp; release notes</summary>
-      <div class="drawer-section"><h4>Scope and exclusions</h4><p>${esc(details.scope||rule.scope||'Scope unavailable.')}</p>${list(details.exclusions,'No additional exclusions are documented for this pack version.')}</div>
-      <div class="drawer-section"><h4>Traffic surfaces</h4>${list(details.traffic_surfaces,'Traffic-surface metadata is unavailable.')}${list(details.surface_behavior,'Per-surface behavior metadata is unavailable.')}</div>
-      <div class="drawer-section"><h4>Safe examples</h4>${examples.matches?`<p><strong>Expected match:</strong> ${esc(examples.matches)}</p>`:'<p class="policy-note">A safe matching example is not available for this signature.</p>'}${examples.non_matches?`<p><strong>Expected non-match:</strong> ${esc(examples.non_matches)}</p>`:''}<p class="policy-note">Examples explain expected behavior and do not expose the detector pattern.</p></div>
-      <div class="drawer-section"><h4>Action and activation impact</h4><div class="drawer-kv"><div class="drawer-k">Pack default</div><div class="drawer-v">${esc(ruleStatusLabel(details.default_action||'Unavailable'))}</div><div class="drawer-k">Supported</div><div class="drawer-v">${(rule.supported_actions||details.supported_actions||[]).map(ruleActionLabel).map(esc).join(', ')||'Unavailable'}</div></div><p>${esc(details.activation_impact||'Activation-impact metadata is unavailable.')}</p>${details.action_model?`<p class="policy-note">${esc(details.action_model)}</p>`:''}</div>
-      <div class="drawer-section"><h4>Known limitations</h4>${list(details.limitations||rule.limitations,'No limitations are documented for this pack version.')}</div>
-      <div class="drawer-section"><h4>Release notes</h4>${releaseNotes.length?list(releaseNotes):`<p>${esc(details.release_notes_notice||'Material behavior-change notes are not available for this pack version.')}</p>`}</div>
+      <summary>${tr('d.rk.m.more')}</summary>
+      <div class="drawer-section"><h4>${tr('d.rk.m.scope')}</h4><p>${esc(details.scope||rule.scope||'Scope unavailable.')}</p>${list(details.exclusions,'No additional exclusions are documented for this pack version.')}</div>
+      <div class="drawer-section"><h4>${tr('d.rk.m.surfaces')}</h4>${list(details.traffic_surfaces,'Traffic-surface metadata is unavailable.')}${list(details.surface_behavior,'Per-surface behavior metadata is unavailable.')}</div>
+      <div class="drawer-section"><h4>${tr('d.rk.m.examples')}</h4>${examples.matches?`<p><strong>${tr('d.rk.m.expmatch')}</strong> ${esc(examples.matches)}</p>`:'<p class="policy-note">A safe matching example is not available for this signature.</p>'}${examples.non_matches?`<p><strong>${tr('d.rk.m.expnonmatch')}</strong> ${esc(examples.non_matches)}</p>`:''}<p class="policy-note">Examples explain expected behavior and do not expose the detector pattern.</p></div>
+      <div class="drawer-section"><h4>${tr('d.rk.m.impact')}</h4><div class="drawer-kv"><div class="drawer-k">${tr('d.rk.m.packdefault')}</div><div class="drawer-v">${esc(ruleActionLabel(details.default_action)||tr('d.rk.m.unavail'))}</div><div class="drawer-k">${tr('d.rk.m.supported')}</div><div class="drawer-v">${(rule.supported_actions||details.supported_actions||[]).map(ruleActionLabel).map(esc).join(', ')||tr('d.rk.m.unavail')}</div></div><p>${esc(details.activation_impact||'Activation-impact metadata is unavailable.')}</p>${details.action_model?`<p class="policy-note">${esc(details.action_model)}</p>`:''}</div>
+      <div class="drawer-section"><h4>${tr('d.rk.m.limitations')}</h4>${list(details.limitations||rule.limitations,'No limitations are documented for this pack version.')}</div>
+      <div class="drawer-section"><h4>${tr('d.rk.m.releasenotes')}</h4>${releaseNotes.length?list(releaseNotes):`<p>${esc(details.release_notes_notice||'Material behavior-change notes are not available for this pack version.')}</p>`}</div>
     </details>`;
 }
 
@@ -5212,35 +5224,35 @@ window.openPolicyRuleDetails = (id, trigger) => {
   const rule = policyRuleCatalog.get(id);
   if (!rule) return;
   document.getElementById('drawerTitle').textContent = rule.name || rule.id;
-  document.getElementById('drawerSubtitle').textContent = `${ruleSourceLabel(rule.source)} · ${ruleStatusLabel(rule.status)} · version ${rule.version||rule.revision||1}`;
+  document.getElementById('drawerSubtitle').textContent = `${ruleSourceLabel(rule.source)} · ${ruleStatusLabel(rule.status)} · ${tr('d.rk.d.versionlc')} ${rule.version||rule.revision||1}`;
   document.getElementById('drawerBody').innerHTML = `
-    <div class="policy-band ${rule.effective_action==='block'?'danger':'warning'}"><h3>Effective ${esc(ruleActionLabel(rule.effective_action))}</h3><p>Configured ${esc(ruleActionLabel(rule.configured_action))}${rule.override_applied?' is replaced by the tenant override for runtime evaluation.':'.'}${rule.override_locked?' This fail-closed rule cannot be weakened or disabled.':''}</p></div>
+    <div class="policy-band ${rule.effective_action==='block'?'danger':'warning'}"><h3>${tr('d.rk.d.effective')} ${esc(ruleActionLabel(rule.effective_action))}</h3><p>${tr('d.rk.d.configured')} ${esc(ruleActionLabel(rule.configured_action))}${rule.override_applied?tr('d.rk.d.overridereplaced'):tr('d.rk.d.dot')}${rule.override_locked?tr('d.rk.d.failclosed'):''}</p></div>
     <div class="drawer-kv">
-      <div class="drawer-k">Rule ID</div><div class="drawer-v">${esc(rule.id)}</div>
-      <div class="drawer-k">Severity</div><div class="drawer-v">${esc(ruleStatusLabel(rule.severity))}</div>
-      ${rule.source==='managed'?'':`<div class="drawer-k">Version</div><div class="drawer-v">${esc(rule.version||rule.revision||'1')}</div>
-      <div class="drawer-k">Lifecycle</div><div class="drawer-v">${esc(ruleStatusLabel(rule.status))}</div>
-      <div class="drawer-k">Source</div><div class="drawer-v">${esc(ruleSourceLabel(rule.source))}</div>
-      <div class="drawer-k">Configured</div><div class="drawer-v">${esc(ruleActionLabel(rule.configured_action))}</div>
-      <div class="drawer-k">Effective</div><div class="drawer-v">${esc(ruleActionLabel(rule.effective_action))}${rule.override_applied?' (tenant override)':''}${rule.override_locked?' (fail-closed lock)':''}</div>
-      <div class="drawer-k">Owner</div><div class="drawer-v">${esc(rule.owner||'System managed')}</div>`}
-      <div class="drawer-k">Updated</div><div class="drawer-v">${esc(rule.updated_at?fmtTime(rule.updated_at):'Pack-managed baseline')}</div>
-      ${rule.source==='managed'?'':ruleConditionsList('Applications',rule.conditions?.applications)}
-      ${rule.source==='managed'?'':ruleConditionsList('Roles',rule.conditions?.roles)}
-      ${rule.source==='managed'?'':ruleConditionsList('Data types',rule.conditions?.data_types)}
-      ${rule.source==='managed'?'':ruleConditionsList('Keywords',rule.conditions?.keywords)}
-      ${rule.source==='managed'?'':ruleConditionsList('Except applications',rule.exceptions?.applications)}
-      ${rule.source==='managed'?'':ruleConditionsList('Except roles',rule.exceptions?.roles)}
-      ${rule.source==='managed'?'':ruleConditionsList('Except data types',rule.exceptions?.data_types)}
-      ${rule.source==='managed'?'':ruleConditionsList('Except keywords',rule.exceptions?.keywords)}
+      <div class="drawer-k">${tr('d.rk.d.ruleid')}</div><div class="drawer-v">${esc(rule.id)}</div>
+      <div class="drawer-k">${tr('d.rk.d.severity')}</div><div class="drawer-v">${esc(ruleSevLabel(rule.severity))}</div>
+      ${rule.source==='managed'?'':`<div class="drawer-k">${tr('d.rk.d.version')}</div><div class="drawer-v">${esc(rule.version||rule.revision||'1')}</div>
+      <div class="drawer-k">${tr('d.rk.d.lifecycle')}</div><div class="drawer-v">${esc(ruleStatusLabel(rule.status))}</div>
+      <div class="drawer-k">${tr('d.rk.d.source')}</div><div class="drawer-v">${esc(ruleSourceLabel(rule.source))}</div>
+      <div class="drawer-k">${tr('d.rk.d.configured')}</div><div class="drawer-v">${esc(ruleActionLabel(rule.configured_action))}</div>
+      <div class="drawer-k">${tr('d.rk.d.effective')}</div><div class="drawer-v">${esc(ruleActionLabel(rule.effective_action))}${rule.override_applied?tr('d.rk.d.tenantoverride'):''}${rule.override_locked?tr('d.rk.d.failclosedlock'):''}</div>
+      <div class="drawer-k">${tr('d.rk.d.owner')}</div><div class="drawer-v">${esc(rule.owner||tr('d.rk.d.sysmanaged'))}</div>`}
+      <div class="drawer-k">${tr('d.rk.d.updated')}</div><div class="drawer-v">${esc(rule.updated_at?fmtTime(rule.updated_at):tr('d.rk.d.baseline'))}</div>
+      ${rule.source==='managed'?'':ruleConditionsList(tr('d.rk.d.apps'),rule.conditions?.applications)}
+      ${rule.source==='managed'?'':ruleConditionsList(tr('d.rk.d.roles'),rule.conditions?.roles)}
+      ${rule.source==='managed'?'':ruleConditionsList(tr('d.rk.d.datatypes'),rule.conditions?.data_types)}
+      ${rule.source==='managed'?'':ruleConditionsList(tr('d.rk.d.keywords'),rule.conditions?.keywords)}
+      ${rule.source==='managed'?'':ruleConditionsList(tr('d.rk.d.exapps'),rule.exceptions?.applications)}
+      ${rule.source==='managed'?'':ruleConditionsList(tr('d.rk.d.exroles'),rule.exceptions?.roles)}
+      ${rule.source==='managed'?'':ruleConditionsList(tr('d.rk.d.exdata'),rule.exceptions?.data_types)}
+      ${rule.source==='managed'?'':ruleConditionsList(tr('d.rk.d.exkw'),rule.exceptions?.keywords)}
     </div>
-    ${rule.source==='managed'?managedRuleDetailsMarkup(rule):`${rule.description?`<div class="drawer-section"><h4>Description</h4><p>${esc(rule.description)}</p></div>`:''}`}
-    ${rule.ai?`<div class="drawer-section"><h4>AI proposal provenance</h4><p>${esc(rule.ai.interpretation||'Interpretation unavailable.')}</p><div class="policy-note">Generator ${esc(rule.ai.generator||'unknown')} · proposal ${esc(rule.ai.proposal_id||'')}</div>${rule.ai.assumptions?.length?`<ul>${rule.ai.assumptions.map(value=>`<li>${esc(value)}</li>`).join('')}</ul>`:''}<p class="policy-note">${rule.ai.human_reviewed?'Human review is current.':'Human review is required after the latest edit.'}</p></div>`:''}
+    ${rule.source==='managed'?managedRuleDetailsMarkup(rule):`${rule.description?`<div class="drawer-section"><h4>${tr('d.rk.d.desc')}</h4><p>${esc(rule.description)}</p></div>`:''}`}
+    ${rule.ai?`<div class="drawer-section"><h4>${tr('d.rk.d.aiprov')}</h4><p>${esc(rule.ai.interpretation||tr('d.rk.d.interpna'))}</p><div class="policy-note">${tr('d.rk.d.generator')} ${esc(rule.ai.generator||'unknown')} · ${tr('d.rk.d.proposal')} ${esc(rule.ai.proposal_id||'')}</div>${rule.ai.assumptions?.length?`<ul>${rule.ai.assumptions.map(value=>`<li>${esc(value)}</li>`).join('')}</ul>`:''}<p class="policy-note">${rule.ai.human_reviewed?tr('d.rk.d.hrcurrent'):tr('d.rk.d.hrrequired')}</p></div>`:''}
     ${rule.source==='managed'?'':ruleValidationMarkup(rule.validation)}
-    ${rule.source==='managed'?'':`<div class="drawer-section"><h4>Observed behavior</h4>${ruleTelemetryMarkup(rule)}</div>`}`;
+    ${rule.source==='managed'?'':`<div class="drawer-section"><h4>${tr('d.rk.d.observed')}</h4>${ruleTelemetryMarkup(rule)}</div>`}`;
   const managedAction = rule.source === 'managed' && currentPolicyHead?.can_manage && !rule.override_locked
-    ? `<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-action="${rule.configured_action==='block'?'monitor':'block'}" onclick="previewManagedRuleAction(this.dataset.ruleId,this.dataset.ruleAction,this)">Configure ${rule.configured_action==='block'?'Monitor':'Block'}</button>` : '';
-  document.getElementById('drawerFoot').innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">Close</button>${managedAction}<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">Version history</button>${ruleLifecycleActions(rule,currentPolicyHead?.can_manage)}`;
+    ? `<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-action="${rule.configured_action==='block'?'monitor':'block'}" onclick="previewManagedRuleAction(this.dataset.ruleId,this.dataset.ruleAction,this)">${tr('d.rk.d.configure',{act:rule.configured_action==='block'?tr('d.rk.act.monitor'):tr('d.rk.act.block')})}</button>` : '';
+  document.getElementById('drawerFoot').innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${tr('d.rk.d.close')}</button>${managedAction}<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">${tr('d.rk.vhist')}</button>${ruleLifecycleActions(rule,currentPolicyHead?.can_manage)}`;
   openDrawerShell();
 };
 
@@ -5283,24 +5295,24 @@ function policyRuleEditableRepresentation(rule) {
   };
 }
 
-function rulePolicyRepresentationMarkup(rule, heading = 'Policy representation') {
+function rulePolicyRepresentationMarkup(rule, heading = tr('d.rk.d.polrep')) {
   const conditions = rule?.conditions || {};
   const exceptions = rule?.exceptions || {};
   const list = values => Array.isArray(values) && values.length
     ? values.map(value=>`<span class="badge muted" style="margin:1px">${esc(String(value).replace(/_/g,' '))}</span>`).join(' ')
-    : '<span class="policy-note">None</span>';
+    : `<span class="policy-note">${tr('d.rk.d.none')}</span>`;
   return `<div class="drawer-section"><h4>${esc(heading)}</h4><div class="drawer-kv">
-    <div class="drawer-k">Name</div><div class="drawer-v">${esc(rule?.name||'Untitled')}</div>
-    <div class="drawer-k">Configured action</div><div class="drawer-v">${esc(ruleActionLabel(rule?.configured_action||rule?.action||'monitor'))}</div>
-    <div class="drawer-k">Severity</div><div class="drawer-v">${esc(ruleStatusLabel(rule?.severity||'medium'))}</div>
-    <div class="drawer-k">Applications</div><div class="drawer-v">${list(conditions.applications)}</div>
-    <div class="drawer-k">Roles</div><div class="drawer-v">${list(conditions.roles)}</div>
-    <div class="drawer-k">Data types</div><div class="drawer-v">${list(conditions.data_types)}</div>
-    <div class="drawer-k">Keywords</div><div class="drawer-v">${list(conditions.keywords)}</div>
-    <div class="drawer-k">Except applications</div><div class="drawer-v">${list(exceptions.applications)}</div>
-    <div class="drawer-k">Except roles</div><div class="drawer-v">${list(exceptions.roles)}</div>
-    <div class="drawer-k">Except data types</div><div class="drawer-v">${list(exceptions.data_types)}</div>
-    <div class="drawer-k">Except keywords</div><div class="drawer-v">${list(exceptions.keywords)}</div>
+    <div class="drawer-k">${tr('d.rk.d.name')}</div><div class="drawer-v">${esc(rule?.name||tr('d.rk.d.untitled'))}</div>
+    <div class="drawer-k">${tr('d.rk.d.confaction')}</div><div class="drawer-v">${esc(ruleActionLabel(rule?.configured_action||rule?.action||'monitor'))}</div>
+    <div class="drawer-k">${tr('d.rk.d.severity')}</div><div class="drawer-v">${esc(ruleSevLabel(rule?.severity||'medium'))}</div>
+    <div class="drawer-k">${tr('d.rk.d.apps')}</div><div class="drawer-v">${list(conditions.applications)}</div>
+    <div class="drawer-k">${tr('d.rk.d.roles')}</div><div class="drawer-v">${list(conditions.roles)}</div>
+    <div class="drawer-k">${tr('d.rk.d.datatypes')}</div><div class="drawer-v">${list(conditions.data_types)}</div>
+    <div class="drawer-k">${tr('d.rk.d.keywords')}</div><div class="drawer-v">${list(conditions.keywords)}</div>
+    <div class="drawer-k">${tr('d.rk.d.exapps')}</div><div class="drawer-v">${list(exceptions.applications)}</div>
+    <div class="drawer-k">${tr('d.rk.d.exroles')}</div><div class="drawer-v">${list(exceptions.roles)}</div>
+    <div class="drawer-k">${tr('d.rk.d.exdata')}</div><div class="drawer-v">${list(exceptions.data_types)}</div>
+    <div class="drawer-k">${tr('d.rk.d.exkw')}</div><div class="drawer-v">${list(exceptions.keywords)}</div>
   </div></div>`;
 }
 
