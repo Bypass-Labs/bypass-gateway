@@ -1120,6 +1120,8 @@
   .wc .rt+.rt{margin-top:7px;}
   .wc .rt .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .wc .rt .rid{font-family:var(--mono);font-size:10.5px;color:var(--faint);}
+  .wc .rdot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px;}
+  .wc .rdot.allow{background:var(--allowed);} .wc .rdot.block{background:var(--blocked);} .wc .rdot.idle{background:var(--line-strong);}
   .wc .tdec{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:4px 0;}
   .wc .tdec .dot{width:7px;height:7px;border-radius:50%;flex:none;}
   .wc .tdec .dot.block{background:var(--blocked);} .wc .tdec .dot.monitor{background:var(--monitored);} .wc .tdec .dot.allow{background:var(--allowed);}
@@ -8913,9 +8915,9 @@ function wcPolPaint(){
   const root=document.getElementById('wcPolRoot'); if(!root) return;
   const P=wcState.pol, W=P.work, C=P.cat;
   const rail=`<div class="pol-rail">${P.roles.map(r=>{
-    const mb=WC_MODE_BADGE[r.mode||'']||WC_MODE_BADGE[''];
+    const t=wcPolTelFor(r.name); const dot=t.attacks?'block':(t.any?'allow':'idle');
     return `<button class="pol-subj ${r.name===P.cur?'on':''}" data-subj="${esc(r.name)}"><b>${esc(wcRolePretty(r))}</b>
-      <span class="m">${r.models_allow.length}m · ${r.tools_allow.length}✓/${r.tools_deny.length}✕ · ${mb.label.toLowerCase()}</span></button>`;
+      <span class="m"><span class="rdot ${dot}" title="${t.attacks?'attacks detected':t.any?'active':'no recent activity'}"></span>${t.any?wcNum(t.requests)+' req'+(t.attacks?' · '+t.attacks+'⚠':''):'idle'}</span></button>`;
   }).join('')}<button class="pol-new" id="wcPolNew">＋ New policy</button></div>`;
 
   let body;
@@ -9005,6 +9007,7 @@ function wcPolPaint(){
 }
 async function wcPolSave(){
   const W=wcState.pol.work;
+  if(!W.models_allow.length){ const go=await wcConfirm('Save policy with no models?','This policy grants no models — every request will be denied. Save anyway?'); if(!go) return; }
   try{ await updateAdminRole(W.name,{mode:W.mode,pii_policy:W.pii_policy,models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny,tokens_per_day:W.tokens_per_day,requests_per_minute:W.requests_per_minute});
     document.body.classList.remove('wc-haspend'); showToast('Policy saved'); wcPolicies();
   }catch(e){ showToast('Save failed — '+(e&&e.message||'try again')); }
