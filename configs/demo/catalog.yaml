@@ -16,8 +16,68 @@ identity_attributes:
     ordered: true
 
 models:
+  # Anthropic — Claude (claude.ai)
   - id: claude-sonnet-4-5
     provider: anthropic
+    tier: standard
+    tags: [chat]
+  - id: claude-opus-4-8
+    provider: anthropic
+    tier: frontier
+    tags: [chat, reasoning]
+  - id: claude-haiku-4-5
+    provider: anthropic
+    tier: fast
+    tags: [chat, fast]
+  # OpenAI — ChatGPT / Microsoft Copilot (chatgpt.com, copilot.microsoft.com)
+  - id: gpt-4o
+    provider: openai
+    tier: standard
+    tags: [chat]
+  - id: gpt-4o-mini
+    provider: openai
+    tier: fast
+    tags: [chat, fast]
+  - id: o3
+    provider: openai
+    tier: frontier
+    tags: [reasoning]
+  # Google — Gemini / AI Studio (gemini.google.com, aistudio.google.com)
+  - id: gemini-2.5-pro
+    provider: google
+    tier: frontier
+    tags: [chat, reasoning]
+  - id: gemini-2.5-flash
+    provider: google
+    tier: fast
+    tags: [chat, fast]
+  # xAI — Grok (grok.com)
+  - id: grok-4
+    provider: xai
+    tier: frontier
+    tags: [chat, reasoning]
+  # Mistral (chat.mistral.ai)
+  - id: mistral-large
+    provider: mistral
+    tier: standard
+    tags: [chat]
+  # DeepSeek (chat.deepseek.com)
+  - id: deepseek-v3
+    provider: deepseek
+    tier: standard
+    tags: [chat]
+  - id: deepseek-r1
+    provider: deepseek
+    tier: standard
+    tags: [reasoning]
+  # Perplexity (perplexity.ai)
+  - id: sonar-pro
+    provider: perplexity
+    tier: standard
+    tags: [chat, search]
+  # Cohere (dashboard.cohere.com)
+  - id: command-r-plus
+    provider: cohere
     tier: standard
     tags: [chat]
 
