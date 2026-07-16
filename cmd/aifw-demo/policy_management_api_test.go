@@ -742,6 +742,67 @@ func TestRulePublicationRequiresBoundPreviewAndSupportsAtomicBulk(t *testing.T) 
 	}
 }
 
+func TestRuleBulkChangesPublishMixedEditsAtomically(t *testing.T) {
+	server := newPolicyManagementTestServer()
+	get := performPolicyRequest(t, server, http.MethodGet, "/api/admin/policy?tenant_id=acme", nil, "")
+	initial := decodePolicyResponse[tenantPolicyAdminDTO](t, get)
+	var disableID, actionID string
+	for _, r := range initial.Rules {
+		if r.Source != "managed" || r.Status != ruleStatusActive {
+			continue
+		}
+		if disableID == "" {
+			disableID = r.ID
+		} else if actionID == "" && r.ID != disableID {
+			actionID = r.ID
+			break
+		}
+	}
+	if disableID == "" || actionID == "" {
+		t.Fatal("need two active managed rules for the mixed publish")
+	}
+	req := policyRuleBulkRequest{ExpectedRevision: initial.Revision, Changes: []policyRuleChange{
+		{RuleID: disableID, Operation: "disable"},
+		{RuleID: actionID, Action: "monitor"},
+	}}
+	previewRes := performPolicyRequest(t, server, http.MethodPost, "/api/admin/policy/rules/bulk-preview?tenant_id=acme", req, "")
+	if previewRes.Code != http.StatusOK {
+		t.Fatalf("mixed preview status=%d body=%s", previewRes.Code, previewRes.Body.String())
+	}
+	preview := decodePolicyResponse[policyOperationPreviewDTO](t, previewRes)
+	if preview.AffectedRules != 2 || preview.Validation == nil || !preview.Validation.Valid || preview.PreviewHash == "" {
+		t.Fatalf("mixed preview=%+v", preview)
+	}
+	req.PreviewHash, req.Confirmed = preview.PreviewHash, true
+	pubRes := performPolicyRequest(t, server, http.MethodPost, "/api/admin/policy/rules/bulk?tenant_id=acme", req, "mixed-publish-0001")
+	if pubRes.Code != http.StatusOK {
+		t.Fatalf("mixed publish status=%d body=%s", pubRes.Code, pubRes.Body.String())
+	}
+	published := decodePolicyResponse[tenantPolicyAdminDTO](t, pubRes)
+	if published.Revision != initial.Revision+1 {
+		t.Fatalf("mixed publish must be one revision: got %d want %d", published.Revision, initial.Revision+1)
+	}
+	byID := map[string]policyRuleDTO{}
+	for _, r := range published.Rules {
+		byID[r.ID] = r
+	}
+	if byID[disableID].Status != ruleStatusDisabled {
+		t.Fatalf("disable not applied atomically: %+v", byID[disableID])
+	}
+	if byID[actionID].ConfiguredAction != ruleActionMonitor {
+		t.Fatalf("action change not applied atomically: %+v", byID[actionID])
+	}
+	// The single revision is auditable: action + who (actor) + when + what changed.
+	history, err := server.rt.policyStore.History(t.Context(), "acme", 5, "rules:bulk")
+	if err != nil || len(history) == 0 {
+		t.Fatalf("rule history=%+v err=%v", history, err)
+	}
+	event := history[0]
+	if event.Action != "policy.rule_bulk_publish" || event.ActorID == "" || event.CreatedAt.IsZero() || event.Details["changes"] == nil {
+		t.Fatalf("audit did not record the mixed publication with actor/time/changes: %+v", event)
+	}
+}
+
 func TestWritePolicyErrorRedactsUnexpectedInternalDetails(t *testing.T) {
 	const correlationID = "2f6ebf24-9a7b-46ed-b48e-0d179d264fe5"
 	var logs bytes.Buffer

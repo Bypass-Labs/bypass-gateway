@@ -1441,12 +1441,23 @@ func (s *demoServer) handleAIInstructionRetention(w http.ResponseWriter, r *http
 }
 
 type policyRuleBulkRequest struct {
-	ExpectedRevision    int64    `json:"expected_revision"`
-	RuleIDs             []string `json:"rule_ids"`
-	Operation           string   `json:"operation"`
-	PreviewHash         string   `json:"preview_hash,omitempty"`
-	Confirmed           bool     `json:"confirmed,omitempty"`
-	AcknowledgeWarnings bool     `json:"acknowledge_warnings,omitempty"`
+	ExpectedRevision    int64              `json:"expected_revision"`
+	RuleIDs             []string           `json:"rule_ids"`
+	Operation           string             `json:"operation"`
+	Changes             []policyRuleChange `json:"changes,omitempty"`
+	PreviewHash         string             `json:"preview_hash,omitempty"`
+	Confirmed           bool               `json:"confirmed,omitempty"`
+	AcknowledgeWarnings bool               `json:"acknowledge_warnings,omitempty"`
+}
+
+// policyRuleChange is one staged edit in a mixed bulk publication: a status
+// transition (Operation) and/or a managed-action change (Action) for a single
+// rule. Staged edits publish together as one immutable revision, mirroring the
+// application-policy staging UX.
+type policyRuleChange struct {
+	RuleID    string `json:"rule_id"`
+	Operation string `json:"operation,omitempty"` // "", activate, disable
+	Action    string `json:"action,omitempty"`    // "", block, monitor
 }
 
 func normalizeBulkRuleIDs(values []string) ([]string, error) {
@@ -1471,6 +1482,9 @@ func normalizeBulkRuleIDs(values []string) ([]string, error) {
 }
 
 func (s *demoServer) preparePolicyRuleBulk(ctx context.Context, tenantID string, request policyRuleBulkRequest) (tenantPolicySnapshot, tenantPolicyDocument, policyOperationPreviewDTO, ruleValidationResult, error) {
+	if len(request.Changes) > 0 {
+		return s.prepareRuleBulkChanges(ctx, tenantID, request)
+	}
 	ids, err := normalizeBulkRuleIDs(request.RuleIDs)
 	if err != nil {
 		return tenantPolicySnapshot{}, tenantPolicyDocument{}, policyOperationPreviewDTO{}, ruleValidationResult{}, err
@@ -1572,6 +1586,145 @@ func (s *demoServer) preparePolicyRuleBulk(ctx context.Context, tenantID string,
 	}, validation, nil
 }
 
+// prepareRuleBulkChanges applies a mix of status transitions and managed-action
+// changes staged on the Rules screen, publishing them together as one immutable
+// revision (parity with the application-policy staging UX). Managed rules accept
+// both operation + action; custom rules accept status transitions only.
+func (s *demoServer) prepareRuleBulkChanges(ctx context.Context, tenantID string, request policyRuleBulkRequest) (tenantPolicySnapshot, tenantPolicyDocument, policyOperationPreviewDTO, ruleValidationResult, error) {
+	fail := func(err error) (tenantPolicySnapshot, tenantPolicyDocument, policyOperationPreviewDTO, ruleValidationResult, error) {
+		return tenantPolicySnapshot{}, tenantPolicyDocument{}, policyOperationPreviewDTO{}, ruleValidationResult{}, err
+	}
+	if len(request.Changes) > 100 {
+		return fail(fmt.Errorf("%w: at most 100 staged changes per publication", errInvalidPolicyMutation))
+	}
+	seen := make(map[string]struct{}, len(request.Changes))
+	changes := make([]policyRuleChange, 0, len(request.Changes))
+	for _, c := range request.Changes {
+		id := strings.TrimSpace(c.RuleID)
+		if !validPolicyIdentifier(id, 128) {
+			return fail(fmt.Errorf("%w: invalid rule id", errInvalidPolicyMutation))
+		}
+		if _, dup := seen[id]; dup {
+			return fail(fmt.Errorf("%w: duplicate rule id %q", errInvalidPolicyMutation, id))
+		}
+		op := strings.ToLower(strings.TrimSpace(c.Operation))
+		action := strings.ToLower(strings.TrimSpace(c.Action))
+		if op != "" && op != "activate" && op != "disable" {
+			return fail(fmt.Errorf("%w: rule %s operation must be activate or disable", errInvalidPolicyMutation, id))
+		}
+		if action != "" && !validRuleAction(ruleAction(action)) {
+			return fail(fmt.Errorf("%w: rule %s action must be monitor or block", errInvalidPolicyMutation, id))
+		}
+		if op == "" && action == "" {
+			return fail(fmt.Errorf("%w: rule %s has no staged change", errInvalidPolicyMutation, id))
+		}
+		seen[id] = struct{}{}
+		changes = append(changes, policyRuleChange{RuleID: id, Operation: op, Action: action})
+	}
+	if len(changes) == 0 {
+		return fail(fmt.Errorf("%w: no staged changes", errInvalidPolicyMutation))
+	}
+	sort.Slice(changes, func(i, j int) bool { return changes[i].RuleID < changes[j].RuleID })
+
+	snapshot, err := s.rt.policyStore.Snapshot(ctx, tenantID)
+	if err != nil {
+		return fail(err)
+	}
+	if request.ExpectedRevision != snapshot.Revision {
+		return fail(&policyRevisionConflictError{Expected: request.ExpectedRevision, Current: snapshot.Revision})
+	}
+	candidate, err := cloneTenantPolicyDocument(snapshot.Document)
+	if err != nil {
+		return fail(err)
+	}
+	validation := ruleValidationResult{Valid: true, Errors: []string{}, Warnings: []string{}, CheckedAt: time.Now().UTC()}
+	now := time.Now().UTC()
+	for _, c := range changes {
+		if severity, failClosed, managed := managedRuleDefinition(c.RuleID); managed {
+			control, exists := candidate.ManagedRules[c.RuleID]
+			if !exists {
+				control = managedRuleControl{
+					ConfiguredAction: managedRuleDefaultAction(severity, failClosed), Status: ruleStatusActive,
+					Version: 1, UpdatedAt: snapshot.UpdatedAt,
+				}
+			}
+			if c.Operation == "disable" {
+				if control.Status != ruleStatusActive {
+					return fail(fmt.Errorf("%w: rule %s is not active", errInvalidPolicyMutation, c.RuleID))
+				}
+				control.Status = ruleStatusDisabled
+			} else if c.Operation == "activate" {
+				if control.Status != ruleStatusDisabled {
+					return fail(fmt.Errorf("%w: rule %s is not disabled", errInvalidPolicyMutation, c.RuleID))
+				}
+				control.Status = ruleStatusActive
+			}
+			if c.Action != "" {
+				control.ConfiguredAction = ruleAction(c.Action)
+			}
+			control.Version++
+			control.UpdatedAt = now
+			candidate.ManagedRules[c.RuleID] = control
+			continue
+		}
+		if c.Action != "" {
+			return fail(fmt.Errorf("%w: custom rule %s action is edited individually", errInvalidPolicyMutation, c.RuleID))
+		}
+		rule, index := findTenantRule(&candidate, c.RuleID)
+		if rule == nil || c.Operation == "" || !ruleTransitionAllowed(rule.Status, c.Operation) {
+			return fail(fmt.Errorf("%w: rule %s cannot %s from its current state", errInvalidPolicyMutation, c.RuleID, c.Operation))
+		}
+		updated := *rule
+		if c.Operation == "activate" {
+			checked := s.validateRuleForTenant(ctx, tenantID, updated, snapshot.Document.Rules)
+			updated.Validation = checked
+			for _, message := range checked.Errors {
+				validation.Errors = append(validation.Errors, "Rule "+c.RuleID+": "+message)
+			}
+			for _, message := range checked.Warnings {
+				validation.Warnings = append(validation.Warnings, "Rule "+c.RuleID+": "+message)
+			}
+			if updated.ApprovalRequired {
+				validation.Errors = append(validation.Errors, "Rule "+c.RuleID+" requires individual approval.")
+			}
+			if updated.AI != nil {
+				validation.Errors = append(validation.Errors, "AI-authored rule "+c.RuleID+" requires individual human review.")
+			}
+			updated.Status = ruleStatusActive
+		} else {
+			updated.Status = ruleStatusDisabled
+		}
+		updated.UpdatedAt = now
+		candidate.Rules[index] = updated
+	}
+	validation.Errors = uniquePolicyStrings(validation.Errors)
+	validation.Warnings = uniquePolicyStrings(validation.Warnings)
+	validation.Valid = len(validation.Errors) == 0
+	tools, err := s.policyTools(ctx, tenantID)
+	if err != nil {
+		return fail(err)
+	}
+	payload := struct {
+		Changes  []policyRuleChange `json:"changes"`
+		Valid    bool               `json:"valid"`
+		Errors   []string           `json:"errors"`
+		Warnings []string           `json:"warnings"`
+	}{Changes: changes, Valid: validation.Valid, Errors: validation.Errors, Warnings: validation.Warnings}
+	hash, err := policyOperationPreviewHash(snapshot, "policy.rule_bulk", payload, tools)
+	if err != nil {
+		return fail(err)
+	}
+	suffix := ""
+	if len(changes) != 1 {
+		suffix = "s"
+	}
+	summary := fmt.Sprintf("Publish %d staged rule change%s as one revision; nothing changes until this preview is confirmed.", len(changes), suffix)
+	return snapshot, candidate, policyOperationPreviewDTO{
+		ExpectedRevision: snapshot.Revision, CurrentVersion: snapshot.Version, Operation: "rule_bulk",
+		PreviewHash: hash, Summary: summary, AffectedRules: len(changes), Exceptions: []string{}, Validation: &validation,
+	}, validation, nil
+}
+
 func (s *demoServer) handlePolicyRuleBulkPreview(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var request policyRuleBulkRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
@@ -1620,9 +1773,20 @@ func (s *demoServer) handlePolicyRuleBulk(w http.ResponseWriter, r *http.Request
 		writePolicyError(w, r, fmt.Errorf("%w: resolve bulk validation errors and acknowledge warnings", errInvalidPolicyMutation))
 		return
 	}
-	ids, _ := normalizeBulkRuleIDs(request.RuleIDs)
-	mutation, err := policyMutationForRequest(r, snapshot.Revision, "policy.rule_bulk_"+request.Operation, "rules", "rules:bulk", preview.Summary,
-		map[string]any{"rule_ids": ids, "operation": request.Operation, "preview_hash": preview.PreviewHash, "validation": validation}, request)
+	auditAction := "policy.rule_bulk_" + request.Operation
+	auditDetails := map[string]any{"preview_hash": preview.PreviewHash, "validation": validation}
+	if len(request.Changes) > 0 {
+		// Mixed staged publication — record every per-rule change (rule id +
+		// operation + action) so the audit shows exactly what changed. The actor
+		// (who) and timestamp (when) are captured by the mutation/event below.
+		auditAction = "policy.rule_bulk_publish"
+		auditDetails["changes"] = request.Changes
+	} else {
+		ids, _ := normalizeBulkRuleIDs(request.RuleIDs)
+		auditDetails["rule_ids"] = ids
+		auditDetails["operation"] = request.Operation
+	}
+	mutation, err := policyMutationForRequest(r, snapshot.Revision, auditAction, "rules", "rules:bulk", preview.Summary, auditDetails, request)
 	if err != nil {
 		writePolicyError(w, r, err)
 		return
