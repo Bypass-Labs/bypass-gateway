@@ -1311,7 +1311,7 @@
     <div class="side-cat" data-i18n="d.side.cat.control">Control</div>
     <a class="side-link" data-view="rules">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M9 11V7a3 3 0 0 1 6 0v4"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg>
-      <span data-i18n="d.side.rules">Rule library</span>
+      <span data-i18n="d.side.rules">Rules</span>
     </a>
     <a class="side-link" data-view="users">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="9" cy="7" r="4"/><path d="M17 11h4M19 9v4M3 21a6 6 0 0 1 12 0"/></svg>
@@ -1878,7 +1878,7 @@ const i18n = {
     'd.side.overview': 'Overview', 'd.side.events': 'Events', 'd.side.apps': 'Applications',
     'd.side.alerts': 'Alerts',
     'd.side.compliance': 'Compliance', 'd.side.chain': 'Audit chain',
-    'd.side.rules': 'Rule library', 'd.side.users': 'Users & groups',
+    'd.side.rules': 'Rules', 'd.side.users': 'Users & groups',
     'd.side.roles': 'Policies', 'd.side.integrations': 'Integrations',
     'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
     'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
@@ -2095,7 +2095,7 @@ const i18n = {
     // Breadcrumbs
     'd.crumb.overview': 'Overview', 'd.crumb.events': 'Events', 'd.crumb.apps': 'Applications',
     'd.crumb.alerts': 'Alerts',
-    'd.crumb.rules': 'Rule library', 'd.crumb.users': 'Users & groups', 'd.crumb.roles': 'Policies',
+    'd.crumb.rules': 'Rules', 'd.crumb.users': 'Users & groups', 'd.crumb.roles': 'Policies',
     'd.crumb.compliance': 'Compliance', 'd.crumb.chain': 'Audit chain',
     'd.crumb.integrations': 'Integrations',
     'd.crumb.devices': 'Fleet Devices', 'd.crumb.activity': 'Fleet Activity',
@@ -2209,7 +2209,7 @@ const i18n = {
     'd.side.overview': 'Обзор', 'd.side.events': 'События', 'd.side.apps': 'Приложения',
     'd.side.alerts': 'Оповещения',
     'd.side.compliance': 'Соответствие', 'd.side.chain': 'Аудит-цепочка',
-    'd.side.rules': 'Библиотека правил', 'd.side.users': 'Пользователи',
+    'd.side.rules': 'Правила', 'd.side.users': 'Пользователи',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
     'd.side.policies': 'Конфигурация', 'd.side.playground': 'Демо',
@@ -2426,7 +2426,7 @@ const i18n = {
     // Breadcrumbs
     'd.crumb.overview': 'Обзор', 'd.crumb.events': 'События', 'd.crumb.apps': 'Приложения',
     'd.crumb.alerts': 'Оповещения',
-    'd.crumb.rules': 'Библиотека правил', 'd.crumb.users': 'Пользователи', 'd.crumb.roles': 'Политики',
+    'd.crumb.rules': 'Правила', 'd.crumb.users': 'Пользователи', 'd.crumb.roles': 'Политики',
     'd.crumb.compliance': 'Соответствие', 'd.crumb.chain': 'Аудит-цепочка',
     'd.crumb.integrations': 'Интеграции',
     'd.crumb.devices': 'Устройства', 'd.crumb.activity': 'Активность',
@@ -4850,7 +4850,7 @@ async function renderRulesView() {
     c.innerHTML = `
       <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
       <div class="page-head">
-        <div><h1>Rule library</h1><p>Your shared library of reusable detectors — <b>policies choose which rules apply</b> to each subject; actions (monitor / block) are set here. Create, review, test, and publish versioned rules; configured and effective action remain visible when a tenant override is active. <a href="#" onclick="nav('roles');return false" style="color:var(--accent);font-weight:600;text-decoration:none">Used in Policies →</a></p>${policyHeadMeta(policy)}</div>
+        <div><h1>Rules</h1><p>Reusable detectors — <b>policies choose which rules apply</b> to each subject; actions (monitor / block) are set here. Create, review, test, and publish versioned rules; configured and effective action remain visible when a tenant override is active. <a href="#" onclick="nav('roles');return false" style="color:var(--accent);font-weight:600;text-decoration:none">Used in Policies →</a></p>${policyHeadMeta(policy)}</div>
         <div class="page-tools">
           <button type="button" class="btn" onclick="openPolicyHistory('rules',this)">Version history</button>
           ${policy.can_manage?`<button type="button" class="btn" onclick="openAIRuleAuthoring(this)">Create with AI</button><button type="button" class="btn primary" onclick="openPolicyRuleEditor('',this)">Create manual rule</button>`:''}
@@ -9086,7 +9086,7 @@ function wcPolPaint(){
     const attachableCustom=(P.rules||[]).filter(r=>wcRuleCustom(r)&&!wcRuleAttached(r));
     const cats=[...new Set((P.rules||[]).filter(wcRuleCustom).map(r=>r.category||r.source).filter(Boolean))];
     const cgroups=wcRuleGroups();
-    const detrulesInner=`<div class="pol-libnote">Applied from your shared <b>Rule library</b>. Rule actions (monitor / block) are managed there — here you only choose <b>which rules protect this policy</b>. <a href="#" data-gorules>Open Rule library →</a></div>
+    const detrulesInner=`<div class="pol-libnote">Detection rules come from your shared <b>Rules</b> — actions (monitor / block) are managed there; here you choose <b>which rules protect this policy</b>. <a href="#" data-gorules>Open Rules →</a></div>
       <div class="st"><div class="st-h"><b>Custom rules</b><span class="dim">${attachedCustom.length} attached</span></div>
         <div class="st-1"><div class="chips" style="flex-direction:column;align-items:stretch;gap:6px">
           ${attachedCustom.length?attachedCustom.map(r=>`<div class="rt"><span class="dot ${r.effective_action==='block'?'block':'monitor'}"></span><span class="nm">${esc(r.name||r.id)}</span><span class="rid">${esc(r.id)}</span><button class="x" data-detach="${esc(r.id)}" title="Detach">✕</button></div>`).join(''):'<span class="pol-empty">No custom rules scoped to this policy — attach one or a group below.</span>'}
@@ -9108,14 +9108,14 @@ function wcPolPaint(){
     const main=summary+acts
       +acc('access','Access grants',`${W.models_allow.length} model${W.models_allow.length!==1?'s':''} · ${W.tools_allow.length} tool${W.tools_allow.length!==1?'s':''} · ${W.scopes_allow.length} scope${W.scopes_allow.length!==1?'s':''}`,accessInner)
       +acc('guard','Guardrails',`blocks ${W.topics_deny.length} topic${W.topics_deny.length!==1?'s':''} · ${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label} · PII ${W.pii_policy||'inherit'}`,guardInner)
-      +acc('rules','Detection rules · from library',`${attachedCustom.length} custom · ${managedRules.length} managed baseline`,detrulesInner)
+      +acc('rules','Detection rules',`${attachedCustom.length} custom · ${managedRules.length} managed baseline`,detrulesInner)
       +acc('adv','Advanced',`explicit denies · ABAC · budgets${advCount?' · '+advCount+' set':''}`,advInner)
       +`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
     body=`<div class="pol-main">${main}</div>
       ${P.dirty?`<div class="pendbar"><span>Unsaved changes → ${esc(W.name)}</span><button class="btn" id="wcPolDiscard">Discard</button><button class="btn accent" id="wcPolSave">Save changes</button></div>`:''}`;
   }
   root.innerHTML=`<div style="display:flex;align-items:center;gap:10px;margin:2px 0 12px;flex-wrap:wrap">
-      <h2 class="sec" style="margin:0">Policies <span class="subtle" style="font-weight:400">· what each subject can access + which library rules protect it, compiled to OPA (${P.roles.length})</span></h2>
+      <h2 class="sec" style="margin:0">Policies <span class="subtle" style="font-weight:400">· what each subject can access + which rules protect it, compiled to OPA (${P.roles.length})</span></h2>
       <div class="viewtog"><button class="${P.view!=='code'?'on':''}" data-view="guided">Guided</button><button class="${P.view==='code'?'on':''}" data-view="code">Code</button></div>
     </div>
     <div class="pol-grid">${rail}<div style="min-width:0">${body}</div></div>`;
