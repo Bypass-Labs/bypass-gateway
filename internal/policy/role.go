@@ -44,6 +44,13 @@ type Permissions struct {
 	Budgets    Budgets          `yaml:"budgets"`
 	PIIPolicy  tenant.PIIPolicy `yaml:"pii_policy"`
 	Mode       tenant.Mode      `yaml:"mode"`
+	// ExcludedRules and ExcludedCategories carve managed detection rules out of
+	// this policy's applicable set: an excluded rule ID or category (e.g. "RP")
+	// is dropped from the assigned role's client bundle. Custom rules are scoped
+	// via their own conditions.roles and are unaffected. Fail-closed managed
+	// rules are never droppable (enforced at bundle assembly).
+	ExcludedRules      []string `yaml:"excluded_rules,omitempty"`
+	ExcludedCategories []string `yaml:"excluded_categories,omitempty"`
 }
 
 // ListRule carries allow/deny name lists.

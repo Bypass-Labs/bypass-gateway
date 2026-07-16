@@ -28,11 +28,12 @@ Add a test that proves priority cannot suppress a fail-closed block.
 - [v] priority_test.go: defaults, explicit-wins, engine sort order. Detection tree green.
 
 ### Stage 2 — Role exclusions in policy model (internal/policy + cmd/aifw-demo)
-- [ ] Add per-role `ExcludedRules []string` + `ExcludedCategories []string` (Agent A: exact struct).
-- [ ] Serialize through role DTO (admin.go roleDTO + patch) + persistence (policy_state_store).
-- [ ] Bundle assembly (client_policy_bundle.go): drop managed rules excluded for the assigned role
-      before marshaling. Custom rules already role-scoped.
-- [ ] Tests: bundle omits excluded managed rules for a role; non-excluded roles unaffected.
+- [v] policy.Permissions: added ExcludedRules + ExcludedCategories (yaml, omitempty).
+- [v] adminRoleDTO + adminRolePatchDTO(+empty/apply) + roleToDTO carry both fields.
+- [v] client_policy_bundle.go: managedRuleExcluded() pure helper drops excluded managed rules
+      in appendManaged; fail-closed rules NEVER droppable (safety floor).
+- [v] Tests: unit (fail-closed floor + id/category/case) + integration (bundle drops excluded,
+      keeps fail-closed R-EN-PI-001). internal/policy + cmd/aifw-demo green.
 
 ### Stage 3 — Priority in tenant rule DTO + action resolution (cmd/aifw-demo)
 - [ ] policyRuleDTO gains `Priority int`; buildPolicyRules populates it (managed default from severity).

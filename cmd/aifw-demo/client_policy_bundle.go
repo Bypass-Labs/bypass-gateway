@@ -127,9 +127,26 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 	applicationHash := sha256.Sum256(applicationBytes)
 	applications.Version = snapshot.Version + ".apps_" + hex.EncodeToString(applicationHash[:6])
 
+	// Per-policy exclusions: the assigned role may carve managed rules (by ID)
+	// or whole categories out of its applicable set. Fail-closed managed rules
+	// are never droppable — see managedRuleExcluded (safety floor).
+	excludedRuleIDs := map[string]bool{}
+	excludedCats := map[string]bool{}
+	for _, rp := range roles {
+		for _, id := range rp.ExcludedRules {
+			excludedRuleIDs[id] = true
+		}
+		for _, c := range rp.ExcludedCategories {
+			excludedCats[strings.ToUpper(c)] = true
+		}
+	}
+
 	ruleSet := builtin.MustLoad()
 	managed := make([]clientManagedRuleDTO, 0, len(ruleSet.Rules)+len(ruleSet.Combos))
-	appendManaged := func(id string, configured ruleAction, failClosed bool, version string) {
+	appendManaged := func(id, category string, configured ruleAction, failClosed bool, version string) {
+		if managedRuleExcluded(id, category, failClosed, excludedRuleIDs, excludedCats) {
+			return // excluded for this policy
+		}
 		status := ruleStatusActive
 		if control, ok := snapshot.Document.ManagedRules[id]; ok {
 			configured = control.ConfiguredAction
@@ -142,10 +159,10 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 		})
 	}
 	for _, rule := range ruleSet.Rules {
-		appendManaged(rule.ID, managedRuleDefaultAction(rule.Severity, rule.FailClosed), rule.FailClosed, ruleSet.Version)
+		appendManaged(rule.ID, string(rule.Category), managedRuleDefaultAction(rule.Severity, rule.FailClosed), rule.FailClosed, ruleSet.Version)
 	}
 	for _, combo := range ruleSet.Combos {
-		appendManaged(combo.ID, managedRuleDefaultAction(combo.Severity, combo.FailClosed), combo.FailClosed, ruleSet.Version)
+		appendManaged(combo.ID, string(combo.Category), managedRuleDefaultAction(combo.Severity, combo.FailClosed), combo.FailClosed, ruleSet.Version)
 	}
 	custom := make([]clientCustomRuleDTO, 0, len(snapshot.Document.Rules))
 	for _, rule := range snapshot.Document.Rules {
@@ -188,6 +205,16 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 	bundle.EvidenceProof = &proof
 	w.Header().Set("ETag", `"`+bundle.BundleVersion+`"`)
 	writeJSON(w, http.StatusOK, bundle)
+}
+
+// managedRuleExcluded reports whether a managed rule is carved out of a policy
+// by per-policy exclusions. Fail-closed managed rules are NEVER excludable —
+// they are a security floor that per-policy configuration cannot lower.
+func managedRuleExcluded(id, category string, failClosed bool, excludedIDs, excludedCats map[string]bool) bool {
+	if failClosed {
+		return false
+	}
+	return excludedIDs[id] || excludedCats[strings.ToUpper(category)]
 }
 
 func (s *demoServer) clientRolePolicies(tenantID, assignedRole string) ([]adminRoleDTO, error) {

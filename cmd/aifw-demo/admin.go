@@ -212,41 +212,46 @@ func (rm *roleManager) findTenantRole(tenantID, name string) *policy.Role {
 }
 
 type adminRoleDTO struct {
-	Name        string   `json:"name"`
-	Sensitive   bool     `json:"sensitive"`
-	ToolsAllow  []string `json:"tools_allow"`
-	ToolsDeny   []string `json:"tools_deny"`
-	ScopesAllow []string `json:"scopes_allow"`
-	ScopesDeny  []string `json:"scopes_deny"`
-	TopicsDeny  []string `json:"topics_deny"`
-	ModelsAllow []string `json:"models_allow"`
-	TokensDay   int      `json:"tokens_per_day"`
-	RPM         int      `json:"requests_per_minute"`
-	PIIPolicy   string   `json:"pii_policy"`
-	Mode        string   `json:"mode"`
+	Name               string   `json:"name"`
+	Sensitive          bool     `json:"sensitive"`
+	ToolsAllow         []string `json:"tools_allow"`
+	ToolsDeny          []string `json:"tools_deny"`
+	ScopesAllow        []string `json:"scopes_allow"`
+	ScopesDeny         []string `json:"scopes_deny"`
+	TopicsDeny         []string `json:"topics_deny"`
+	ModelsAllow        []string `json:"models_allow"`
+	TokensDay          int      `json:"tokens_per_day"`
+	RPM                int      `json:"requests_per_minute"`
+	PIIPolicy          string   `json:"pii_policy"`
+	Mode               string   `json:"mode"`
+	ExcludedRules      []string `json:"excluded_rules"`
+	ExcludedCategories []string `json:"excluded_categories"`
 }
 
 // adminRolePatchDTO keeps dashboard edits from clearing policy dimensions the
 // compact role editor does not expose, such as inheritance, ABAC, and scopes.
 type adminRolePatchDTO struct {
-	Sensitive   *bool     `json:"sensitive"`
-	ToolsAllow  *[]string `json:"tools_allow"`
-	ToolsDeny   *[]string `json:"tools_deny"`
-	ScopesAllow *[]string `json:"scopes_allow"`
-	ScopesDeny  *[]string `json:"scopes_deny"`
-	TopicsDeny  *[]string `json:"topics_deny"`
-	ModelsAllow *[]string `json:"models_allow"`
-	TokensDay   *int      `json:"tokens_per_day"`
-	RPM         *int      `json:"requests_per_minute"`
-	PIIPolicy   *string   `json:"pii_policy"`
-	Mode        *string   `json:"mode"`
+	Sensitive          *bool     `json:"sensitive"`
+	ToolsAllow         *[]string `json:"tools_allow"`
+	ToolsDeny          *[]string `json:"tools_deny"`
+	ScopesAllow        *[]string `json:"scopes_allow"`
+	ScopesDeny         *[]string `json:"scopes_deny"`
+	TopicsDeny         *[]string `json:"topics_deny"`
+	ModelsAllow        *[]string `json:"models_allow"`
+	TokensDay          *int      `json:"tokens_per_day"`
+	RPM                *int      `json:"requests_per_minute"`
+	PIIPolicy          *string   `json:"pii_policy"`
+	Mode               *string   `json:"mode"`
+	ExcludedRules      *[]string `json:"excluded_rules"`
+	ExcludedCategories *[]string `json:"excluded_categories"`
 }
 
 func (p adminRolePatchDTO) empty() bool {
 	return p.Sensitive == nil && p.ToolsAllow == nil && p.ToolsDeny == nil &&
 		p.ScopesAllow == nil && p.ScopesDeny == nil && p.TopicsDeny == nil &&
 		p.ModelsAllow == nil && p.TokensDay == nil && p.RPM == nil &&
-		p.PIIPolicy == nil && p.Mode == nil
+		p.PIIPolicy == nil && p.Mode == nil &&
+		p.ExcludedRules == nil && p.ExcludedCategories == nil
 }
 
 func (p adminRolePatchDTO) apply(current policy.Role) policy.Role {
@@ -283,23 +288,31 @@ func (p adminRolePatchDTO) apply(current policy.Role) policy.Role {
 	if p.Mode != nil {
 		current.Perms.Mode = tenant.Mode(*p.Mode)
 	}
+	if p.ExcludedRules != nil {
+		current.Perms.ExcludedRules = nonNilS(*p.ExcludedRules)
+	}
+	if p.ExcludedCategories != nil {
+		current.Perms.ExcludedCategories = nonNilS(*p.ExcludedCategories)
+	}
 	return current
 }
 
 func roleToDTO(r *policy.Role) adminRoleDTO {
 	return adminRoleDTO{
-		Name:        r.Name,
-		Sensitive:   r.Sensitive,
-		ToolsAllow:  nonNilS(r.Perms.Tools.Allow),
-		ToolsDeny:   nonNilS(r.Perms.Tools.Deny),
-		ScopesAllow: nonNilS(r.Perms.DataScopes.Allow),
-		ScopesDeny:  nonNilS(r.Perms.DataScopes.Deny),
-		TopicsDeny:  nonNilS(r.Perms.Topics.Deny),
-		ModelsAllow: nonNilS(r.Perms.Models.Allow),
-		TokensDay:   r.Perms.Budgets.TokensPerDay,
-		RPM:         r.Perms.Budgets.RequestsPerMinute,
-		PIIPolicy:   string(r.Perms.PIIPolicy),
-		Mode:        string(r.Perms.Mode),
+		Name:               r.Name,
+		Sensitive:          r.Sensitive,
+		ToolsAllow:         nonNilS(r.Perms.Tools.Allow),
+		ToolsDeny:          nonNilS(r.Perms.Tools.Deny),
+		ScopesAllow:        nonNilS(r.Perms.DataScopes.Allow),
+		ScopesDeny:         nonNilS(r.Perms.DataScopes.Deny),
+		TopicsDeny:         nonNilS(r.Perms.Topics.Deny),
+		ModelsAllow:        nonNilS(r.Perms.Models.Allow),
+		TokensDay:          r.Perms.Budgets.TokensPerDay,
+		RPM:                r.Perms.Budgets.RequestsPerMinute,
+		PIIPolicy:          string(r.Perms.PIIPolicy),
+		Mode:               string(r.Perms.Mode),
+		ExcludedRules:      nonNilS(r.Perms.ExcludedRules),
+		ExcludedCategories: nonNilS(r.Perms.ExcludedCategories),
 	}
 }
 

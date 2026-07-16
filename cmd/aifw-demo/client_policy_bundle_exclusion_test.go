@@ -1,0 +1,100 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/aifw/aifw/internal/policy"
+)
+
+// TestManagedRuleExcluded pins the safety-critical exclusion logic: excluded by
+// ID or category, case-insensitive, but a fail-closed managed rule is NEVER
+// excludable (per-policy config cannot lower that floor).
+func TestManagedRuleExcluded(t *testing.T) {
+	ids := map[string]bool{"R-EN-PE-001": true}
+	cats := map[string]bool{"RP": true}
+
+	cases := []struct {
+		name       string
+		id, cat    string
+		failClosed bool
+		want       bool
+	}{
+		{"excluded by id", "R-EN-PE-001", "PE", false, true},
+		{"excluded by category", "R-EN-RP-003", "RP", false, true},
+		{"category case-insensitive", "R-EN-RP-003", "rp", false, true},
+		{"not excluded", "R-EN-JI-001", "JI", false, false},
+		{"fail-closed id ignored (floor)", "R-EN-PE-001", "PE", true, false},
+		{"fail-closed category ignored (floor)", "R-EN-RP-003", "RP", true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := managedRuleExcluded(tc.id, tc.cat, tc.failClosed, ids, cats); got != tc.want {
+				t.Errorf("managedRuleExcluded(%q,%q,failClosed=%v) = %v, want %v", tc.id, tc.cat, tc.failClosed, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestClientPolicyBundleExcludesManagedRulesPerPolicy proves per-policy
+// exclusions filter the assigned role's managed rules in the bundle — an
+// excluded ID and an excluded category are dropped, but a fail-closed rule in
+// an excluded category (R-EN-PI-001) survives the floor.
+func TestClientPolicyBundleExcludesManagedRulesPerPolicy(t *testing.T) {
+	server, org := newClientUsageAuthTestServer(t)
+	server.rt.policyStore = NewPolicyLifecycleStore()
+	server.rt.toolsStore = NewToolsStore()
+	server.rt.roleMgr = &roleManager{tenantRoles: map[string][]policy.Role{
+		org.TenantID: {{
+			Name: "IT",
+			Perms: policy.Permissions{
+				Mode:               "monitor",
+				ExcludedRules:      []string{"R-EN-PE-001"},
+				ExcludedCategories: []string{"RP", "PI"},
+			},
+		}},
+	}}
+	registerTokenTestDevice(t, server, org, "device-123")
+	if !server.rt.fleetStore.SetDeviceRole(org.TenantID, "device-123", "IT") {
+		t.Fatal("failed to assign IT role to test device")
+	}
+	token, err := server.rt.orgSigner.SignDevice("user@example.com", org.TenantID, []string{"user"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res := httptest.NewRecorder()
+	server.handleClientPolicyBundle(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
+	}
+	var bundle clientPolicyBundleV2
+	if err := json.Unmarshal(res.Body.Bytes(), &bundle); err != nil {
+		t.Fatal(err)
+	}
+
+	present := map[string]bool{}
+	for _, m := range bundle.ManagedRules {
+		present[m.ID] = true
+		if m.ID == "R-EN-PE-001" {
+			t.Errorf("excluded rule R-EN-PE-001 (non-fail-closed) leaked into bundle")
+		}
+		// Any RP rule still present must be fail-closed — the category exclusion
+		// drops the rest but the fail-closed floor keeps un-bypassable rules.
+		if strings.HasPrefix(m.ID, "R-EN-RP-") && !m.OverrideLocked {
+			t.Errorf("non-fail-closed RP rule %s leaked despite category exclusion", m.ID)
+		}
+	}
+	// Fail-closed rule in an excluded category (PI) must survive (safety floor).
+	if !present["R-EN-PI-001"] {
+		t.Errorf("fail-closed R-EN-PI-001 was dropped by a category exclusion (floor violated)")
+	}
+	if len(bundle.ManagedRules) == 0 {
+		t.Fatalf("bundle carries no managed rules")
+	}
+}
