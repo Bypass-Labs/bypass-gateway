@@ -1956,6 +1956,7 @@ const i18n = {
     'd.rk.f.title':'Filter rules','d.rk.f.source':'Source','d.rk.f.status':'Status','d.rk.f.action':'Effective action','d.rk.f.severity':'Severity','d.rk.f.application':'Application','d.rk.f.owner':'Owner contains','d.rk.f.after':'Updated after','d.rk.f.before':'Updated before','d.rk.f.clear':'Clear all','d.rk.f.done':'Done',
     'd.rk.f.allsrc':'All sources','d.rk.f.allst':'All states','d.rk.f.allact':'All actions','d.rk.f.allsev':'All severities','d.rk.f.allapp':'All applications',
     'd.rk.blocking':'blocking','d.rk.managed':'Managed','d.rk.custom':'Custom',
+    'd.rk.title':'Rules','d.rk.sub':'Reusable detectors — policies choose which rules apply to each subject; actions are set here. Create, review, test, and publish versioned rules.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.newrule':'New rule',
     'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
     'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
     'd.side.employees': 'Employees', 'd.side.demo': 'Run scenario',
@@ -2290,6 +2291,7 @@ const i18n = {
     'd.rk.f.title':'Фильтр правил','d.rk.f.source':'Источник','d.rk.f.status':'Статус','d.rk.f.action':'Эффективное действие','d.rk.f.severity':'Серьёзность','d.rk.f.application':'Приложение','d.rk.f.owner':'Владелец содержит','d.rk.f.after':'Обновлено после','d.rk.f.before':'Обновлено до','d.rk.f.clear':'Очистить всё','d.rk.f.done':'Готово',
     'd.rk.f.allsrc':'Все источники','d.rk.f.allst':'Все статусы','d.rk.f.allact':'Все действия','d.rk.f.allsev':'Все уровни','d.rk.f.allapp':'Все приложения',
     'd.rk.blocking':'блокируют','d.rk.managed':'Управляемое','d.rk.custom':'Пользовательское',
+    'd.rk.title':'Правила','d.rk.sub':'Переиспользуемые детекторы — политики выбирают, какие правила применяются к каждому субъекту; действия задаются здесь. Создавайте, проверяйте, тестируйте и публикуйте версии правил.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило','d.rk.newrule':'Новое правило',
     'd.side.rules': 'Правила', 'd.side.users': 'Пользователи',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
@@ -4932,10 +4934,10 @@ async function renderRulesView() {
     c.innerHTML = `
       <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
       <div class="page-head">
-        <div><h1>Rules</h1><p>Reusable detectors — <b>policies choose which rules apply</b> to each subject; actions (monitor / block) are set here. Create, review, test, and publish versioned rules; configured and effective action remain visible when a tenant override is active. <a href="#" onclick="nav('roles');return false" style="color:var(--accent);font-weight:600;text-decoration:none">Used in Policies →</a></p>${policyHeadMeta(policy)}</div>
+        <div><h1 data-i18n="d.rk.title">Rules</h1><p><span data-i18n="d.rk.sub">Reusable detectors — policies choose which rules apply to each subject; actions are set here. Create, review, test, and publish versioned rules.</span> <a href="#" onclick="nav('roles');return false" style="color:var(--accent);font-weight:600;text-decoration:none" data-i18n="d.rk.used">Used in Policies →</a></p>${policyHeadMeta(policy)}</div>
         <div class="page-tools">
-          <button type="button" class="btn" onclick="openPolicyHistory('rules',this)">Version history</button>
-          ${policy.can_manage?`<button type="button" class="btn" onclick="openAIRuleAuthoring(this)">Create with AI</button><button type="button" class="btn primary" onclick="openPolicyRuleEditor('',this)">Create manual rule</button>`:''}
+          <button type="button" class="btn" onclick="openPolicyHistory('rules',this)" data-i18n="d.rk.vhist">Version history</button>
+          ${policy.can_manage?`<button type="button" class="btn" onclick="openAIRuleAuthoring(this)" data-i18n="d.rk.cai">Create with AI</button><button type="button" class="btn primary" onclick="openPolicyRuleEditor('',this)" data-i18n="d.rk.cmr">Create manual rule</button>`:''}
         </div>
       </div>
       ${policyCanManageNote(policy)}
