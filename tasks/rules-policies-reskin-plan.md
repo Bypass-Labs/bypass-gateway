@@ -98,3 +98,26 @@ publish** pendbar, a slide-in sidebar. All map onto the existing token bridge.
 
 ### Then
 - Client #1 (CA trust rotation) — VM-verifiable pass.
+
+## STATUS (2026-07-16) — reskin + full RU complete
+- **Rules**: card list (R1/R2), stat card + toolbar + Filters dialog (R4), detail
+  drawer + manual editor + AI-authoring drawer preserved. Full RU (R7 parts 1–6):
+  chrome, page-head, card severity/action/badges, bulk-selection text, detail drawer
+  (incl. managed-rule section), manual editor, AI-authoring drawer. All governed
+  writes (transition/priority/bulk/managed-action/editor preview→approve) intact.
+- **Policies**: functional guided/code reskin retained; **full RU (P3)** across header,
+  rail, summary+health, all four accordions + summaries, every guided section,
+  Mode/PII toggles, exclusions, custom-rule attach/detach, budgets, code view, and the
+  Review-&-publish pendbar. Governed updateAdminRole path untouched.
+- **i18n mechanism**: setLang already re-renders the active view, so inline `t()` (and
+  the `tr` alias, used where `t` is shadowed as a local in wcPolPaint) re-translate on
+  toggle; static reskin labels use data-i18n + applyI18n.
+- **Bug fixed en route**: reskin card select-all was non-functional (checkbox lacked
+  data-policy-rule-check) — repaired + verified live (51/51). Card handlers hardened to
+  pass rule ids via data attributes, never executable strings.
+- **Tests**: frontend 120/120; presentation-contract assertions realigned to the reskin
+  + i18n without weakening invariants. Go build ./... + aifw-demo + wcf-client green;
+  client cross-builds (windows/darwin) OK.
+- **Remaining (needs Windows VM)**: client #1 (CA-trust rotation) + #2 (startup proxy)
+  live verification. Minor: a few rare English fallback strings in managed-catalog
+  prose (that prose is backend data, not UI copy).
