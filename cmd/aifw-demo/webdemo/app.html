@@ -4938,7 +4938,7 @@ function syncPolicyRuleSelectionControls() {
   const disableAvailable = canManage && selected.length > 0 && selected.every(rule => ruleSupportsBulkOperation(rule,'disable'));
   const selectAll = document.querySelector('[data-policy-rule-select-all]');
   if (selectAll) {
-    const selectedVisible = inputs.filter(input => input.checked).length;
+    const selectedVisible = inputs.filter(input => policyRuleSelection.has(input.dataset.policyRuleCheck)).length;
     selectAll.checked = inputs.length > 0 && selectedVisible === inputs.length;
     selectAll.indeterminate = selectedVisible > 0 && selectedVisible < inputs.length;
     selectAll.disabled = !canManage || inputs.length === 0;
@@ -5056,17 +5056,17 @@ function renderGroupedRuleRows(rules, canManage){
       const canDrag=canManage&&!selecting;
       const acts=(rule.supported_actions&&rule.supported_actions.length?rule.supported_actions:['monitor','block']);
       const badges=(rule.override_applied?`<span class="rbadge" title="Below the recommended action">${tr('d.rk.badge.overridden')}</span>`:'')+(rule.status==='pending_approval'?`<span class="rbadge">${tr('d.rk.badge.pending')}</span>`:'');
-      return `<div class="rlr ${sel?'sel':''}" data-rule-group="${cat}" data-rule="${esc(rule.id)}" data-pri="${rule.priority||0}" role="button" tabindex="0"
-        onclick="wcRuleRowClick(event,'${esc(rule.id)}')" onkeydown="if(event.key==='Enter'){event.preventDefault();openPolicyRuleDetails('${esc(rule.id)}',this)}"
-        ${canManage?`ondragover="event.preventDefault();this.classList.add('rr-drop')" ondragleave="this.classList.remove('rr-drop')" ondrop="wcRuleDrop(event,'${esc(rule.id)}')"`:''}>
-        <button type="button" class="rchk" data-chk="${esc(rule.id)}" onclick="event.stopPropagation();wcRuleSelToggle('${esc(rule.id)}')" aria-label="Select rule">${sel?'✓':''}</button>
+      return `<div class="rlr ${sel?'sel':''}" data-rule-group="${cat}" data-rule="${esc(rule.id)}" data-pri="${rule.priority||0}" role="button" tabindex="0" aria-haspopup="dialog"
+        onclick="wcRuleRowClick(event,this.dataset.rule)" onkeydown="if(event.key==='Enter'){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}"
+        ${canManage?`ondragover="event.preventDefault();this.classList.add('rr-drop')" ondragleave="this.classList.remove('rr-drop')" ondrop="wcRuleDrop(event,this.dataset.rule)"`:''}>
+        <button type="button" class="rchk" data-policy-rule-check="${esc(rule.id)}" onclick="event.stopPropagation();wcRuleSelToggle(this.dataset.policyRuleCheck)" aria-label="Select rule">${sel?'✓':''}</button>
         <span class="rname"><b>${esc(rule.name||rule.id)}${badges}</b>
-          <span class="id">${canDrag?`<span class="drag" draggable="true" ondragstart="event.stopPropagation();wcRuleDragStart(event,'${esc(rule.id)}')" ondragend="wcRuleDragEnd()" title="Drag to reorder">⠿</span> `:''}<span class="sevt-${esc(ruleCap(rule.severity))}">${esc(ruleSevLabel(rule.severity))}</span> · ${esc(rule.id)} · ${managed?'<span data-i18n="d.rk.managed">Managed</span>':'<span data-i18n="d.rk.custom">Custom</span>'+(rule.owner?' · '+esc(rule.owner):'')}</span></span>
+          <span class="id">${canDrag?`<span class="drag" draggable="true" ondragstart="event.stopPropagation();wcRuleDragStart(event,this.closest('.rlr').dataset.rule)" ondragend="wcRuleDragEnd()" title="Drag to reorder">⠿</span> `:''}<span class="sevt-${esc(ruleCap(rule.severity))}">${esc(ruleSevLabel(rule.severity))}</span> · ${esc(rule.id)} · ${managed?'<span data-i18n="d.rk.managed">Managed</span>':'<span data-i18n="d.rk.custom">Custom</span>'+(rule.owner?' · '+esc(rule.owner):'')}</span></span>
         <span class="rmeta">
-          ${managed&&!locked&&canManage?`<select class="rowsel" onclick="event.stopPropagation()" onchange="wcRuleActionChange(event,'${esc(rule.id)}')" aria-label="Configured action">${acts.map(a=>`<option value="${a}" ${rule.configured_action===a?'selected':''}>${esc(ruleActionLabel(a))}</option>`).join('')}</select>`:`<span class="cSev">${esc(ruleActionLabel(rule.effective_action))}</span>`}
+          ${managed&&!locked&&canManage?`<select class="rowsel" onclick="event.stopPropagation()" onchange="wcRuleActionChange(event,this.closest('.rlr').dataset.rule)" aria-label="Configured action">${acts.map(a=>`<option value="${a}" ${rule.configured_action===a?'selected':''}>${esc(ruleActionLabel(a))}</option>`).join('')}</select>`:`<span class="cSev">${esc(ruleActionLabel(rule.effective_action))}</span>`}
           <span class="cPri">P${rule.priority||'—'}</span>
         </span>
-        <button type="button" class="tgl ${active?'on':''}" onclick="event.stopPropagation();wcRuleToggleState('${esc(rule.id)}')" role="switch" aria-checked="${active}" aria-label="Enable rule" title="${locked?'Fail-closed rule — always on':'Enable / disable'}"${(!canManage||rule.status==='pending_approval'||locked)?' disabled':''}></button>
+        <button type="button" class="tgl ${active?'on':''}" onclick="event.stopPropagation();wcRuleToggleState(this.closest('.rlr').dataset.rule)" role="switch" aria-checked="${active}" aria-label="Enable rule" title="${locked?'Fail-closed rule — always on':'Enable / disable'}"${(!canManage||rule.status==='pending_approval'||locked)?' disabled':''}></button>
         <span class="go">›</span></div>`;
     }).join('');
   }).join('');
@@ -5164,10 +5164,15 @@ window.policyToggleAllRules = checked => {
   const inputs = [...document.querySelectorAll('[data-policy-rule-check]')];
   inputs.forEach((input,index) => {
     const select = checked && index < 100;
-    input.checked = select;
-    if (select) policyRuleSelection.add(input.dataset.policyRuleCheck);
-    else policyRuleSelection.delete(input.dataset.policyRuleCheck);
+    const ruleId = input.dataset.policyRuleCheck;
+    if (select) policyRuleSelection.add(ruleId);
+    else policyRuleSelection.delete(ruleId);
+    input.textContent = select ? '✓' : '';
+    const row = input.closest('.rlr');
+    if (row) row.classList.toggle('sel', select);
   });
+  const list = document.getElementById('rlList');
+  if (list) list.classList.toggle('selecting', policyRuleSelection.size > 0);
   if (checked && inputs.length > 100) {
     showToast('Selected the first 100 visible rules, the maximum for one bulk publication.','error');
     policyLive('Selected the first 100 visible rules, the maximum for one bulk publication.');

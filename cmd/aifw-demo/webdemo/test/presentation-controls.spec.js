@@ -65,8 +65,9 @@ describe('presentation control contracts', () => {
   test('rule editing preserves exception data types and validates editable JSON before preview', () => {
     expect(app).toContain('name="except_data_type"');
     expect(app).toContain("data_types:selectedExceptionTypes");
-    expect(app).toContain("ruleConditionsList('Except data types',rule.exceptions?.data_types)");
-    expect(app).toContain('<div class="drawer-k">Except data types</div>');
+    expect(app).toContain("ruleConditionsList(tr('d.rk.d.exdata'),rule.exceptions?.data_types)");
+    expect(app).toContain('<div class="drawer-k">${tr(\'d.rk.d.exdata\')}</div>');
+    expect(app).toContain("'d.rk.d.exdata':'Except data types'");
     expect(app).toContain('JSON representation');
     expect(app).toContain('validatedPolicyRuleRepresentation(input.value)');
     expect(app).toContain("form.dataset.representationDirty === 'true'");
@@ -161,15 +162,17 @@ describe('presentation control contracts', () => {
 
   test('managed rules expose configured and effective behavior without raw detector patterns', () => {
     expect(app).toContain('data-rule-id="${esc(rule.id)}"');
-    expect(app).toContain('onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"');
+    // Reskin cards open the detail dialog via a data attribute, never an interpolated id.
+    expect(app).toContain('openPolicyRuleDetails(this.dataset.rule,this)');
     expect(app).toContain('window.openPolicyRuleDetails = (id, trigger) =>');
-    expect(app).toContain('Configured ${esc(ruleActionLabel(rule.configured_action))}');
-    expect(app).toContain('Effective ${esc(ruleActionLabel(rule.effective_action))}');
+    expect(app).toContain('${tr(\'d.rk.d.configured\')} ${esc(ruleActionLabel(rule.configured_action))}');
+    expect(app).toContain('${tr(\'d.rk.d.effective\')} ${esc(ruleActionLabel(rule.effective_action))}');
     expect(app).toContain('This fail-closed rule cannot be weakened or disabled.');
     expect(app).toContain('getManagedRules().then(value => Array.isArray(value) ? value : [])');
     expect(app).toContain('managed_details:managedDetails.get(rule.id) || null');
+    // Managed-detail section headers are i18n-wrapped; assert each label is present (EN values).
     for (const heading of ['What it does', 'What it matches', 'Recent activity', 'Scope and exclusions', 'Traffic surfaces', 'Safe examples', 'Action and activation impact', 'Known limitations', 'Release notes']) {
-      expect(app).toContain(`<h4>${heading}</h4>`);
+      expect(app).toContain(`:'${heading}'`);
     }
     expect(app).toContain('details.exclusions');
     expect(app).toContain('details.surface_behavior');
@@ -182,7 +185,9 @@ describe('presentation control contracts', () => {
 
   test('managed rule details preserve dialog keyboard behavior and fit mobile screens', () => {
     expect(app).toContain('<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">');
-    expect(app).toContain('aria-haspopup="dialog" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"');
+    // Reskin rule card is a keyboard-activatable button that announces it opens the details dialog.
+    expect(app).toContain('role="button" tabindex="0" aria-haspopup="dialog"');
+    expect(app).toContain("if(event.key==='Enter'){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}");
     expect(app).toContain('trapModalFocus(event, modal);');
     expect(app).toContain("if (event.key === 'Escape')");
     expect(app).toContain('if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();');
@@ -318,7 +323,9 @@ describe('presentation control contracts', () => {
     expect(app).toContain('aria-label="Select every visible rule"');
     expect(app).toContain('data-policy-rule-check="${esc(rule.id)}"');
     expect(app).toContain("application:'', owner:'', updated_after:'', updated_before:''");
-    expect(app).toContain('aria-label="Rule scope and update filters"');
+    // Reskin exposes all rule filters in an accessible Filters dialog (role="dialog" + titled),
+    // each as a labelled data-policy-rule-filter control; update-date filters remain.
+    expect(app).toContain('data-policy-rule-filter="${key}"');
     expect(app).toContain("setPolicyRuleDateFilter('updated_after',this.value)");
     expect(app).toContain("setPolicyRuleDateFilter('updated_before',this.value)");
     expect(app).toContain("refreshCurrentView('rules');");
@@ -338,7 +345,8 @@ describe('presentation control contracts', () => {
     expect(app).toContain('data-policy-app-select-all aria-label="Select every application" ${policy.can_manage?\'\':\'disabled\'}');
     expect(app).toContain('function syncPolicyApplicationSelectionControls()');
     expect(app).toContain("if (!currentPolicyHead?.can_manage) return;");
-    expect(app).toContain('data-policy-rule-select-all aria-label="Select every visible rule" ${policy.can_manage?\'\':\'disabled\'}');
+    // Reskin toolbar drives the select-all disabled state from syncPolicyRuleSelectionControls (JS), not an inline ternary.
+    expect(app).toContain('data-policy-rule-select-all aria-label="Select every visible rule"');
     expect(app).toContain('function ruleSupportsBulkOperation(rule, operation)');
     expect(app).toContain("return rule.source !== 'ai' && !rule.approval_required && !rule.ai;");
     expect(app).toContain('data-policy-rule-bulk="activate" aria-describedby="policyRuleSelectionCount" disabled');
@@ -358,7 +366,10 @@ describe('presentation control contracts', () => {
     expect(app).toContain('data-policy-app-action="${esc(app.id)}"');
     expect(app).toContain('previewApplicationAction(this.dataset.policyAppAction,this.value,this)');
     expect(app).toContain('data-rule-id="${esc(rule.id)}"');
-    expect(app).toContain('openPolicyRuleDetails(this.dataset.ruleId,this)');
+    // Reskinned rule cards carry the id on data-rule and read it back via dataset —
+    // no backend id is interpolated into an executable onclick/onkeydown string.
+    expect(app).toContain('data-rule="${esc(rule.id)}"');
+    expect(app).toContain('openPolicyRuleDetails(this.dataset.rule,this)');
     expect(app).toContain('data-device-id="${esc(did)}"');
     expect(app).toContain('onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)"');
     expect(app).toContain('data-provider="${esc(p)}"');
