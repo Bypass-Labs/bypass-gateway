@@ -1120,6 +1120,9 @@
   .wc .rt+.rt{margin-top:7px;}
   .wc .rt .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .wc .rt .rid{font-family:var(--mono);font-size:10.5px;color:var(--faint);}
+  .wc .rt .dot{width:7px;height:7px;border-radius:50%;flex:none;}
+  .wc .rt .x{background:none;border:0;cursor:pointer;opacity:.45;font-size:12px;color:inherit;padding:0 2px;flex:none;}
+  .wc .rt .x:hover{opacity:1;color:var(--blocked);}
   .wc .rdot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px;}
   .wc .rdot.allow{background:var(--allowed);} .wc .rdot.block{background:var(--blocked);} .wc .rdot.idle{background:var(--line-strong);}
   .wc .tdec{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:4px 0;}
@@ -8911,6 +8914,53 @@ function wcChips(field,cls,empty){
   return items.length?items.map((x,i)=>`<span class="pchipx ${cls}"><span class="t">${esc(x)}</span><span class="x" data-del="${field}|${i}" title="Remove">✕</span></span>`).join('')
     :`<span class="pol-empty">${esc(empty||'none')}</span>`;
 }
+/* Detection-rule binding: managed rules are global baseline; custom rules scope to a
+   policy via conditions.roles. "Rule groups" = managed categories (baseline) + custom
+   groups (client-side named sets that bulk-attach custom rules). */
+const WC_RG_KEY='wc-rulegroups-'+(typeof TENANT!=='undefined'?TENANT:'');
+function wcRuleGroups(){try{return JSON.parse(localStorage.getItem(WC_RG_KEY)||'[]');}catch(_){return[];}}
+function wcSaveRuleGroups(g){try{localStorage.setItem(WC_RG_KEY,JSON.stringify(g));}catch(_){}}
+function wcRuleRoles(r){return (((r.conditions||{}).roles)||[]).slice();}
+function wcRuleGlobal(r){return !wcRuleRoles(r).length;}
+function wcRuleCustom(r){return String(r.source||'')!=='managed';}
+function wcRuleAttached(r){return wcRuleRoles(r).includes(wcState.pol.cur);}
+async function wcPolWriteRuleRoles(rule,roles){
+  const c=rule.conditions||{};
+  const req={rule_id:rule.id, name:rule.name, description:rule.description||'', action:rule.configured_action||'monitor', severity:rule.severity||'medium',
+    conditions:{applications:c.applications||[], roles, data_types:c.data_types||[], keywords:c.keywords||[]},
+    exceptions:rule.exceptions||{applications:[],roles:[],data_types:[],keywords:[]}, save_as:'active', human_reviewed:false, acknowledge_warnings:true};
+  const prev=await previewTenantRuleWrite(req);
+  await updateTenantRule(rule.id, {...req, preview_hash:prev.preview_hash}, createPolicyRequestKey());
+}
+async function wcPolAttachRules(ruleIds, attach){
+  const role=wcState.pol.cur; let done=0, failed=0;
+  for(const id of ruleIds){ const r=(wcState.pol.rules||[]).find(x=>x.id===id); if(!r||!wcRuleCustom(r)) continue;
+    let roles=wcRuleRoles(r); const has=roles.includes(role);
+    if(attach&&!has) roles=[...roles,role]; else if(!attach&&has) roles=roles.filter(x=>x!==role); else continue;
+    try{ await wcPolWriteRuleRoles(r,roles); done++; }catch(_){ failed++; } }
+  if(done||failed) showToast(`${attach?'Attached':'Detached'} ${done} rule${done!==1?'s':''}${failed?' · '+failed+' failed':''}`);
+  wcPolicies();
+}
+async function wcPolAttachGroup(group){ // group={rules:[ids]} custom or {category}
+  let ids=group.rules||[]; if(group.category){ ids=(wcState.pol.rules||[]).filter(r=>wcRuleCustom(r)&&(r.category||r.source)===group.category).map(r=>r.id); }
+  ids=ids.filter(id=>{const r=(wcState.pol.rules||[]).find(x=>x.id===id);return r&&wcRuleCustom(r)&&!wcRuleAttached(r);});
+  if(!ids.length){ showToast('All rules in this group are already attached'); return; }
+  await wcPolAttachRules(ids,true);
+}
+function wcPolCustomGroupSheet(){
+  const customRules=(wcState.pol.rules||[]).filter(wcRuleCustom);
+  const sel=new Set();
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="field" id="wcRgF"><label>Group name <span class="req">*</span></label><input id="wcRgName" placeholder="e.g. Finance sensitive"><div class="err-msg">Name is required.</div></div>
+    <div class="field"><label>Rules in this group</label><div class="tagpick" id="wcRgRules">${customRules.length?customRules.map(r=>`<button data-r="${esc(r.id)}">${esc(r.name||r.id)}</button>`).join(''):'<span class="subtle">No custom rules yet — create some on the Rules screen.</span>'}</div></div>
+    <p class="subtle">Custom groups are saved in your browser as a bulk-attach helper. Attaching a group scopes its custom rules to the policy (server-side, via each rule). First-class server-side rule groups are a backend follow-up.</p>`;
+  body.querySelectorAll('#wcRgRules button').forEach(b=>b.onclick=()=>{const id=b.dataset.r;sel.has(id)?sel.delete(id):sel.add(id);b.classList.toggle('on',sel.has(id));});
+  const foot=[wcMkBtn('Cancel','',wcCloseSheet), wcMkBtn('Save group','primary',()=>{
+    const nm=(body.querySelector('#wcRgName').value||'').trim(); if(!nm){body.querySelector('#wcRgF').classList.add('invalid');return;}
+    const g=wcRuleGroups(); g.push({name:nm, rules:[...sel]}); wcSaveRuleGroups(g); wcCloseSheet(); showToast('Custom group saved'); wcPolPaint();
+  })];
+  wcSheet({title:'New custom rule group',body,foot});
+}
 function wcPolPaint(){
   const root=document.getElementById('wcPolRoot'); if(!root) return;
   const P=wcState.pol, W=P.work, C=P.cat;
@@ -8924,7 +8974,6 @@ function wcPolPaint(){
   if(!W){ body='<div class="empty"><b>No policies</b>Create a policy to shape enforcement for a group of users.</div>'; }
   else if(P.view==='source'){ body=`<div class="pol-src">${wcPolSourceMarkup()}</div>`; }
   else{
-    const targeting=(P.rules||[]).filter(rl=>{const rs=(rl.conditions&&rl.conditions.roles)||[];return !rs.length||rs.includes(W.name);});
     const conflicts=W.tools_allow.filter(t=>W.tools_deny.includes(t));
     const health=[];
     if(!W.models_allow.length) health.push('No models granted — every request is denied.');
@@ -8944,6 +8993,22 @@ function wcPolPaint(){
       ${one('Data scopes','input.scopes[]','scopes_allow','allow',wcScopeInput('scopes_allow',C.scopes),'no data scopes')}`;
     const guardrails=`<div class="pol-secn">Guardrails <span class="h">— limits applied on top</span></div>
       ${one('Block topics','input.topics[]','topics_deny','deny',wcPick('topics_deny',C.topics,C.topicDesc),'no topic restrictions')}`;
+    const managedRules=(P.rules||[]).filter(r=>!wcRuleCustom(r));
+    const attachedCustom=(P.rules||[]).filter(r=>wcRuleCustom(r)&&wcRuleAttached(r));
+    const attachableCustom=(P.rules||[]).filter(r=>wcRuleCustom(r)&&!wcRuleAttached(r));
+    const cats=[...new Set((P.rules||[]).filter(wcRuleCustom).map(r=>r.category||r.source).filter(Boolean))];
+    const cgroups=wcRuleGroups();
+    const detrules=`<div class="pol-secn">Detection rules <span class="h">— content this policy inspects</span></div>
+      <div class="st"><div class="st-h"><b>Custom rules</b><span class="dim">${attachedCustom.length} attached</span></div>
+        <div class="st-1"><div class="chips" style="flex-direction:column;align-items:stretch;gap:6px">
+          ${attachedCustom.length?attachedCustom.map(r=>`<div class="rt"><span class="dot ${r.effective_action==='block'?'block':'monitor'}"></span><span class="nm">${esc(r.name||r.id)}</span><span class="rid">${esc(r.id)}</span><button class="x" data-detach="${esc(r.id)}" title="Detach">✕</button></div>`).join(''):'<span class="pol-empty">No custom rules scoped to this policy — attach one or a group below.</span>'}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+            ${attachableCustom.length?`<select class="pick" id="wcRuleAttach"><option value="">＋ Attach rule…</option>${attachableCustom.map(r=>`<option value="${esc(r.id)}">${esc(r.name||r.id)}</option>`).join('')}</select>`:''}
+            <select class="pick" id="wcGroupAttach"><option value="">＋ Attach group…</option>${cats.map(c=>`<option value="cat:${esc(c)}">Category · ${esc(c)}</option>`).join('')}${cgroups.map((g,i)=>`<option value="cg:${i}">Custom · ${esc(g.name)} (${(g.rules||[]).length})</option>`).join('')}</select>
+            <button class="pick" id="wcNewGroup" style="cursor:pointer">＋ New custom group</button>
+          </div></div></div></div>
+      <div class="st"><div class="st-h"><b>Managed baseline</b><span class="dim">all policies</span></div>
+        <div class="st-1"><span class="pol-empty">${managedRules.length} managed detection rule${managedRules.length!==1?'s':''} apply to every policy (built-in pack). Tune on the Rules screen.</span></div></div>`;
     const advCount=W.tools_deny.length+W.scopes_deny.length+(W.tokens_per_day?1:0)+(W.requests_per_minute?1:0);
     const advanced=`<button class="pol-adv-btn ${P.adv?'open':''}" id="wcPolAdv"><span class="chev">▸</span>Advanced <span class="dim">explicit denies · ABAC · budgets${advCount?' · '+advCount+' set':''}</span></button>
       ${P.adv?`${one('Tools · explicitly blocked','overrides an allow','tools_deny','deny',wcPick('tools_deny',C.tools,C.toolDesc),'none')}
@@ -8951,7 +9016,7 @@ function wcPolPaint(){
         <div class="st"><div class="st-h"><b>Budgets</b><span class="dim">per user</span></div><div class="st-1" style="display:flex;gap:12px">
           <div style="flex:1"><label class="pol-empty" style="display:block;margin-bottom:4px;font-size:9.5px;text-transform:uppercase;letter-spacing:.05em">Tokens / day</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolTok" type="number" min="0" value="${W.tokens_per_day}"></div>
           <div style="flex:1"><label class="pol-empty" style="display:block;margin-bottom:4px;font-size:9.5px;text-transform:uppercase;letter-spacing:.05em">Requests / min</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolRpm" type="number" min="0" value="${W.requests_per_minute}"></div></div></div>`:''}`;
-    const stmts=summary+grants+guardrails+advanced+`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
+    const stmts=summary+grants+guardrails+detrules+advanced+`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
     const side=`<div class="pol-side">
       <div class="side-card"><div class="sh">Runtime enforcement <span class="dim">on allowed traffic</span></div><div class="sb">
         <div class="enf-row"><label>Mode</label><div class="seg mini" id="wcPolMode">${['monitor','block','shadow'].map(m=>`<button data-m="${m}" class="${W.mode===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
@@ -8972,11 +9037,7 @@ function wcPolPaint(){
             <button class="btn sm" style="margin-top:9px" id="wcPolViewAct">View in Activity →</button></div>`:''}`
           :`<div class="sb pol-empty">No traffic attributed to this policy yet${t.devices?'':' — no devices are assigned to it'}. Per-policy interactions, denials and attacks appear here as enrolled devices report.</div>`}
         </div>`;})()}
-      <div class="side-card"><div class="sh">Rules targeting this policy <span class="dim">${targeting.length}</span></div><div class="sb rules-tgt">
-        ${targeting.length?targeting.slice(0,6).map(rl=>`<div class="rt"><span class="badge b-${(rl.effective_action==='block'?'Block':rl.effective_action==='monitor'?'Monitor':'neutral')}">${esc((typeof ruleActionLabel==='function'?ruleActionLabel(rl.effective_action):rl.effective_action)||'')}</span><span class="nm">${esc(rl.name||rl.id)}</span><span class="rid">${esc(rl.id||'')}</span></div>`).join('')
-          :'<span class="pol-empty">No detection rules scope to this policy.</span>'}
-        <button class="btn sm" style="align-self:flex-start;margin-top:8px" id="wcPolToRules">Open Rules →</button>
-      </div></div></div>`;
+      </div>`;
     body=`<div class="pol-cols"><div class="pol-main">${stmts}</div>${side}</div>
       ${P.dirty?`<div class="pendbar"><span>Unsaved changes → ${esc(W.name)}</span><button class="btn" id="wcPolDiscard">Discard</button><button class="btn accent" id="wcPolSave">Save changes</button></div>`:''}`;
   }
@@ -8998,8 +9059,11 @@ function wcPolPaint(){
   root.querySelectorAll('#wcPolPii button').forEach(b=>b.onclick=()=>{W.pii_policy=b.dataset.m;P.dirty=true;wcPolPaint();});
   const tk=root.querySelector('#wcPolTok'); if(tk) tk.onchange=()=>{W.tokens_per_day=Number(tk.value)||0;P.dirty=true;wcPolPaint();};
   const rp=root.querySelector('#wcPolRpm'); if(rp) rp.onchange=()=>{W.requests_per_minute=Number(rp.value)||0;P.dirty=true;wcPolPaint();};
-  const tr=root.querySelector('#wcPolToRules'); if(tr) tr.onclick=()=>nav('rules');
   const va=root.querySelector('#wcPolViewAct'); if(va) va.onclick=()=>{wcState.pendingActivity={users:wcPolTelFor(W.name).userList};nav('activity');};
+  root.querySelectorAll('[data-detach]').forEach(b=>b.onclick=()=>wcPolAttachRules([b.dataset.detach],false));
+  const ra=root.querySelector('#wcRuleAttach'); if(ra) ra.onchange=()=>{if(ra.value)wcPolAttachRules([ra.value],true);};
+  const ga=root.querySelector('#wcGroupAttach'); if(ga) ga.onchange=()=>{const v=ga.value;if(!v)return;if(v.slice(0,4)==='cat:')wcPolAttachGroup({category:v.slice(4)});else if(v.slice(0,3)==='cg:')wcPolAttachGroup(wcRuleGroups()[+v.slice(3)]||{rules:[]});};
+  const ng=root.querySelector('#wcNewGroup'); if(ng) ng.onclick=wcPolCustomGroupSheet;
   const dz=root.querySelector('#wcPolDiscard'); if(dz) dz.onclick=()=>{const cur=P.roles.find(r=>r.name===P.cur);P.work=cur?wcCloneRole(cur):null;P.dirty=false;wcPolPaint();};
   const sv=root.querySelector('#wcPolSave'); if(sv) sv.onclick=wcPolSave;
 }
