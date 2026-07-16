@@ -4707,6 +4707,14 @@ async function renderRulesView() {
           </div>
         </div>
       </section>
+      <section class="policy-band" aria-labelledby="defaultActionHeading">
+        <div class="policy-band-head">
+          <div><h2 id="defaultActionHeading">Default action</h2><p>Applied to supported application traffic that matches no explicit rule. ${esc(POLICY_MODE_INFO[policy.application_mode]?.description || 'Allow, Monitor, or Block traffic with no matching rule.')}</p></div>
+          <div class="policy-cell-actions">${policyStateMarkup(({denylist:'allow',monitor_only:'monitor',allowlist:'block'})[policy.application_mode] || policy.application_mode || 'configured')}
+            ${policy.can_manage ? [['Allow','denylist'],['Monitor','monitor_only'],['Block','allowlist']].map(([label,mode]) => `<button class="btn" type="button" aria-pressed="${policy.application_mode===mode}" ${policy.application_mode===mode?'disabled':''} data-default-action="${mode}" onclick="previewApplicationMode(this.dataset.defaultAction,this)">${label}</button>`).join('') : ''}
+          </div>
+        </div>
+      </section>
       <section class="policy-band ${policy.rule_action_override?'warning':''}" aria-labelledby="ruleOverrideHeading">
         <div class="policy-band-head">
           <div><h2 id="ruleOverrideHeading">Tenant action override</h2><p>${policy.rule_action_override?`Active override: every compatible active rule is evaluated as ${esc(policy.rule_action_override)}. Fail-closed managed rules remain locked to Block.`:'No override. Each active rule uses its configured Monitor or Block action.'}</p></div>
@@ -4740,11 +4748,12 @@ async function renderRulesView() {
       </div>
       <div class="policy-table-wrap">
         <table class="policy-table rules">
-          <thead><tr><th scope="col">Select</th><th scope="col">Rule</th><th scope="col">Lifecycle</th><th scope="col">Action</th><th scope="col">Severity</th><th scope="col">Actions</th></tr></thead>
+          <thead><tr><th scope="col">Select</th><th scope="col">Rule</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Action</th><th scope="col">Severity</th><th scope="col">Actions</th></tr></thead>
           <tbody>${rules.map(rule=>`<tr>
             <td><input type="checkbox" aria-label="Select ${esc(rule.name||rule.id)}" data-policy-rule-check="${esc(rule.id)}" ${policyRuleSelection.has(rule.id)?'checked':''} ${policy.can_manage?'':'disabled'} onchange="policyToggleRule(this.dataset.policyRuleCheck,this.checked)"></td>
             <td><button type="button" class="link-button" style="text-align:left;padding:0;color:var(--text)" aria-haspopup="dialog" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"><span class="policy-primary">${esc(rule.name||rule.id)}</span></button><div class="policy-secondary">${esc(rule.id)}</div><div class="policy-note">${esc(rule.description||ruleConditionSummary(rule))}</div></td>
-            <td>${policyStateMarkup(rule.status)}<div class="policy-note">${esc(ruleSourceLabel(rule.source))}${rule.approval_required?' · approval required':''}</div></td>
+            <td><span class="policy-note" style="font-weight:600;color:var(--text)">${rule.source==='managed'?'Managed':'Custom'}</span></td>
+            <td>${policyStateMarkup(rule.status)}${rule.approval_required?'<div class="policy-note">approval required</div>':''}</td>
             <td>${policyStateMarkup(rule.effective_action)}${rule.override_applied?`<div class="policy-note">Override from ${esc(ruleActionLabel(rule.configured_action))}</div>`:''}${rule.override_locked?'<div class="policy-note">Fail-closed lock</div>':''}</td>
             <td>${policyStateMarkup(rule.severity)}</td>
             <td><div class="policy-cell-actions">${ruleLifecycleActions(rule,policy.can_manage)}<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">History</button></div></td>
@@ -8122,16 +8131,29 @@ async function wcActivity(){
     if(pa.user) A.filters.user.add(pa.user);
     if(pa.verdict) A.filters.verdict.add(pa.verdict);
   }
+  // rule-evidence deep-link: rules → Activity "view matching events" sets actFilters.evidence_rule_id
+  let evidenceRule='';
+  try{ if(typeof actFilters!=='undefined' && actFilters && actFilters.evidence_rule_id) evidenceRule=String(actFilters.evidence_rule_id); }catch(_){}
+  A.evidenceRule=evidenceRule; A.evidenceNotice='';
   target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
   try{
-    const act=isRealOrg?await fetchAllProcessActivity():{events:[]};
+    let act;
+    if(evidenceRule){
+      const params=new URLSearchParams({tenant_id:TENANT,limit:'500',rule_id:evidenceRule});
+      const data=await adminFetch('/api/admin/policy/evidence?'+params).then(r=>r.json());
+      act={events:Array.isArray(data.events)?data.events:[],bufferLimit:null};
+      A.evidenceNotice=data.notice||(data.evidence_available===false?'Durable structured rule evidence is unavailable for this tenant.':'');
+    }else{
+      act=isRealOrg?await fetchAllProcessActivity():{events:[]};
+    }
     if(!isActiveRenderTarget(target)) return;
     A.events=(act.events||[]).map(wcNormEvent); A.bufferLimit=act.bufferLimit||null; A.lastCount=A.events.length;
     target.innerHTML='<div class="wc" id="wcActRoot"></div>';
     wcActPaint();
-    wcActStartPolling();
+    if(!evidenceRule) wcActStartPolling();
   }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('activity',err,'Could not load Activity')+'</div>'; }
 }
+function wcActClearEvidence(){ try{ if(typeof actFilters!=='undefined'&&actFilters) actFilters.evidence_rule_id=''; if(typeof syncActivityGlobalsToWindow==='function') syncActivityGlobalsToWindow(); }catch(_){} wcState.activity.evidenceRule=''; wcActivity(); }
 function wcActPaint(){
   const root=document.getElementById('wcActRoot'); if(!root) return;
   const A=wcState.activity;
@@ -8165,8 +8187,11 @@ function wcActPaint(){
       <span class="meta"><span class="${e.status>=400?'err':''}">HTTP ${e.status||'—'}</span><span class="${e.latency>2?'slow':''}">${e.latency.toFixed(1)}s</span><span>${wcNum(e.tokens)} tok</span>${e.streaming?'<span>SSE</span>':''}</span>
     </div>`).join('') : `<div class="empty"><b>No events match</b>Loosen a filter or widen the time range — the gateway is still recording.</div>`;
   const more=list.length-A.shown;
-  const scopeNote=A.bufferLimit?`Scope: current gateway process · newest ${wcNum(A.bufferLimit)} requests`:'Scope: current gateway process';
-  root.innerHTML=`
+  const scopeNote=A.evidenceRule
+    ? `Rule evidence: ${esc(A.evidenceRule)} · durable structured outcomes, last 30 days`
+    : (A.bufferLimit?`Scope: current gateway process · newest ${wcNum(A.bufferLimit)} requests`:'Scope: current gateway process');
+  const evBanner=A.evidenceRule?`<div class="notice" style="margin:6px 0 10px"><h4>Showing matches for rule <span class="mono">${esc(A.evidenceRule)}</span></h4><p>Read-only durable metadata — raw prompts and responses are not retained here.${A.evidenceNotice?' '+esc(A.evidenceNotice):''}</p><div class="acts"><button class="btn sm" id="wcEvClear">Clear rule filter</button></div></div>`:'';
+  root.innerHTML=evBanner+`
     <div class="widget" style="margin-bottom:10px"><div class="an-stats">
       <div class="an-stat"><span class="k">Requests</span><div class="v">${wcNum(total)}</div></div>
       <div class="an-stat"><span class="k">Users</span><div class="v">${wcNum(users)}</div></div>
@@ -8213,6 +8238,7 @@ function wcActPaint(){
   root.querySelector('#wcDenC').onclick=()=>{A.density='comfortable';wcActPaint();};
   root.querySelector('#wcDenX').onclick=()=>{A.density='compact';wcActPaint();};
   const lm=root.querySelector('#wcLoadMore'); if(lm) lm.onclick=()=>{A.shown+=25;wcActPaint();};
+  const evc=root.querySelector('#wcEvClear'); if(evc) evc.onclick=wcActClearEvidence;
   wcActWireRows(root);
 }
 function wcActPaintRowsOnly(){ wcActPaint(); }
