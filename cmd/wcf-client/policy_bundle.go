@@ -163,7 +163,7 @@ func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundle
 	for i := range bundle.ManagedRules {
 		rule := &bundle.ManagedRules[i]
 		rule.ID = strings.TrimSpace(rule.ID)
-		failClosed, known := knownManaged[rule.ID]
+		_, known := knownManaged[rule.ID]
 		if !known || rule.Version != bundle.ManagedRulePackVersion {
 			return clientPolicyBundleV2{}, fmt.Errorf("managed rule %q is not supported by this client", rule.ID)
 		}
@@ -177,9 +177,10 @@ func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundle
 		if !validClientRuleAction(rule.ConfiguredAction) || !validClientRuleAction(rule.EffectiveAction) {
 			return clientPolicyBundleV2{}, fmt.Errorf("managed rule %q has invalid action", rule.ID)
 		}
-		if failClosed && (rule.Status != "active" || rule.EffectiveAction != clientRuleBlock || !rule.OverrideLocked) {
-			return clientPolicyBundleV2{}, fmt.Errorf("fail-closed managed rule %q was weakened", rule.ID)
-		}
+		// Fail-closed rules used to be rejected here if weakened/disabled. The
+		// tenant may now disable or weaken any managed rule (admin full control),
+		// so the client accepts whatever active/disabled + monitor/block posture
+		// the gateway published for it.
 	}
 
 	if len(bundle.CustomRules) > 1000 {

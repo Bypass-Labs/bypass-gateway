@@ -431,7 +431,10 @@ func TestCustomRuleRoleScopeUsesOnlyAssignedDeviceRole(t *testing.T) {
 	}
 }
 
-func TestBundleRejectsFailClosedManagedRuleDowngrade(t *testing.T) {
+func TestBundleAcceptsWeakenedFormerlyFailClosedRule(t *testing.T) {
+	// The tenant may now disable or weaken any managed rule, including former
+	// fail-closed detectors (admins have full control). The client must accept
+	// whatever active/disabled + monitor/block posture the gateway published.
 	bundle := validDesktopPolicyBundle()
 	var failClosedID string
 	for _, rule := range desktopManagedRuleSet.Rules {
@@ -442,13 +445,14 @@ func TestBundleRejectsFailClosedManagedRuleDowngrade(t *testing.T) {
 	}
 	for i := range bundle.ManagedRules {
 		if bundle.ManagedRules[i].ID == failClosedID {
+			bundle.ManagedRules[i].ConfiguredAction = clientRuleMonitor
 			bundle.ManagedRules[i].EffectiveAction = clientRuleMonitor
 			bundle.ManagedRules[i].OverrideLocked = false
 		}
 	}
 	resealDesktopPolicyBundle(&bundle)
-	if _, err := validateClientPolicyBundle(bundle); err == nil || !strings.Contains(err.Error(), "weakened") {
-		t.Fatalf("fail-closed downgrade error = %v", err)
+	if _, err := validateClientPolicyBundle(bundle); err != nil {
+		t.Fatalf("weakened formerly-fail-closed rule should be accepted, got err = %v", err)
 	}
 }
 
