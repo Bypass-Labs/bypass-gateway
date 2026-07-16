@@ -2858,7 +2858,7 @@ const VIEW_RENDERERS = Object.freeze({
   apps:wcApps,
   rules:renderRulesView,
   users:isRealOrg ? renderUsersViewReal : renderUsersView,
-  roles:renderRoles,
+  roles:wcRoles,
   integrations:renderIntegrations,
   compliance:wcCompliance,
   chain:wcAudit,
@@ -8648,6 +8648,102 @@ async function wcAuditRestore(rev){
       catch(e){ go.disabled=false; go.textContent=`Restore as r${curRev+1}`; showToast((e&&e.status===409)?'Policy changed elsewhere — reload and retry':'Restore failed — '+(e&&e.message||'try again')); }
     };
   }catch(e){ body.innerHTML=`<div class="notice"><h4>Preview unavailable</h4><p>${esc(e&&e.message||'Could not preview this restore.')}</p></div>`; }
+}
+
+/* ============================== ROLES (reskinned) ============================== */
+const WC_MODE_BADGE={block:{cls:'Block',label:'Block'},monitor:{cls:'Monitor',label:'Monitor'},shadow:{cls:'neutral',label:'Shadow'},'':{cls:'neutral',label:'Inherit'}};
+const WC_PII_BADGE={block:{cls:'Block',label:'Block PII'},redact:{cls:'Redact',label:'Redact PII'},log:{cls:'neutral',label:'Log PII'},'':{cls:'neutral',label:'Inherit'}};
+function wcRolePretty(r){ return (r.name||r.id||'role').replace(/[-_]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()); }
+async function wcRoles(){
+  const target=document.getElementById('content');
+  target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
+  try{
+    const raw=await getAdminRoles();
+    if(!isActiveRenderTarget(target)) return;
+    const roles=Array.isArray(raw)?raw:Object.values(raw||{});
+    wcState.roles=roles;
+    target.innerHTML='<div class="wc" id="wcRolesRoot"></div>';
+    wcRolesPaint();
+  }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('roles',err,'Could not load Roles')+'</div>'; }
+}
+function wcRolesPaint(){
+  const root=document.getElementById('wcRolesRoot'); if(!root) return;
+  const roles=wcState.roles||[];
+  const rows=roles.map(r=>{
+    const mb=WC_MODE_BADGE[r.mode||'']||WC_MODE_BADGE[''];
+    const pb=WC_PII_BADGE[r.pii_policy||'']||WC_PII_BADGE[''];
+    const models=(r.models_allow||[]).length; const tok=r.tokens_per_day||0, rpm=r.requests_per_minute||0;
+    return `<button class="listcard" data-role="${esc(r.name||r.id)}" style="width:100%">
+      <span class="toprow"><span class="name">${esc(wcRolePretty(r))}</span>
+        <span class="badge b-${mb.cls}">${mb.label}</span><span class="badge b-${pb.cls}">${pb.label}</span>
+        ${r.sensitive?'<span class="badge b-Monitor">sensitive</span>':''}<span class="go">›</span></span>
+      <div class="desc mono" style="font-size:11.5px">${models?models+' model'+(models>1?'s':''):'all models'} · ${tok?wcNum(tok)+' tok/day':'no token cap'} · ${rpm?rpm+'/min':'no rate cap'}${(r.tools_deny||[]).length?' · '+(r.tools_deny||[]).length+' tools denied':''}</div>
+    </button>`;
+  }).join('');
+  root.innerHTML=`
+    <h2 class="sec">Roles <span class="subtle" style="font-weight:400">· ${roles.length}</span>
+      <button class="more" id="wcNewRole">＋ New role</button></h2>
+    <p class="subtle" style="margin:-4px 0 10px">Each role sets the enforcement mode, PII handling, model access, and rate/token budgets applied to its members' AI traffic.</p>
+    ${rows||'<div class="empty"><b>No roles yet</b>Create a role to shape enforcement for a group of users.</div>'}
+    <div style="margin-top:10px"><button class="btn sm danger" id="wcResetRoles">Reset to defaults</button></div>`;
+  root.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>wcRoleSheet(b.dataset.role));
+  root.querySelector('#wcNewRole').onclick=()=>wcRoleSheet(null);
+  root.querySelector('#wcResetRoles').onclick=async()=>{
+    const go=await wcConfirm('Reset roles to defaults?','This replaces all custom roles with the built-in defaults.');
+    if(!go) return;
+    try{ await resetAdminRoles(); showToast('Roles reset to defaults'); wcRoles(); }catch(e){ showToast('Reset failed — '+(e&&e.message||'try again')); }
+  };
+}
+function wcConfirm(title,msg){
+  return new Promise(res=>{
+    const yes=wcMkBtn('Confirm','danger',()=>{wcCloseSheet();res(true);});
+    const no=wcMkBtn('Cancel','',()=>{wcCloseSheet();res(false);});
+    wcSheet({title,body:`<p style="font-size:13.5px">${esc(msg)}</p>`,foot:[no,yes]});
+  });
+}
+function wcRoleSheet(name){
+  const isNew=!name;
+  const r = isNew ? {name:'',mode:'monitor',pii_policy:'redact',models_allow:[],tokens_per_day:0,requests_per_minute:0,tools_allow:[],tools_deny:[],topics_deny:[]}
+    : (wcState.roles||[]).find(x=>(x.name||x.id)===name);
+  if(!r) return;
+  const csv=a=>Array.isArray(a)?a.join(', '):(a||'');
+  const body=document.createElement('div');
+  body.innerHTML=`
+    ${isNew?`<div class="field" id="wcFRoleName"><label>Role name <span class="req">*</span></label><input id="wcRoleName" placeholder="e.g. Contractors"><div class="err-msg">Name is required.</div></div>`:''}
+    <div class="field"><label>Enforcement mode</label>
+      <div class="seg" id="wcRoleMode">${['monitor','block','shadow'].map(m=>`<button data-i="${m}" class="${r.mode===m?'on':''}">${m.charAt(0).toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
+    <div class="field"><label>PII handling</label>
+      <div class="seg" id="wcRolePii">${['log','redact','block'].map(m=>`<button data-i="${m}" class="${r.pii_policy===m?'on':''}">${m.charAt(0).toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
+    <div class="two-col">
+      <div class="field"><label>Tokens / day</label><input id="wcRoleTok" type="number" min="0" value="${Number(r.tokens_per_day)||0}"></div>
+      <div class="field"><label>Requests / min</label><input id="wcRoleRpm" type="number" min="0" value="${Number(r.requests_per_minute)||0}"></div>
+    </div>
+    <div class="field"><label>Allowed models</label><input id="wcRoleModels" class="mono" placeholder="Empty = all models" value="${esc(csv(r.models_allow))}"></div>
+    <div class="two-col">
+      <div class="field"><label>Tools allowed</label><input id="wcRoleTa" class="mono" value="${esc(csv(r.tools_allow))}"></div>
+      <div class="field"><label>Tools denied</label><input id="wcRoleTd" class="mono" value="${esc(csv(r.tools_deny))}"></div>
+    </div>
+    <div class="field"><label>Topics denied</label><input id="wcRoleTopics" class="mono" value="${esc(csv(r.topics_deny))}"></div>`;
+  let mode=r.mode||'monitor', pii=r.pii_policy||'redact';
+  body.querySelectorAll('#wcRoleMode button').forEach(b=>b.onclick=()=>{body.querySelectorAll('#wcRoleMode button').forEach(x=>x.classList.toggle('on',x===b));mode=b.dataset.i;});
+  body.querySelectorAll('#wcRolePii button').forEach(b=>b.onclick=()=>{body.querySelectorAll('#wcRolePii button').forEach(x=>x.classList.toggle('on',x===b));pii=b.dataset.i;});
+  const parseCsv=id=>{const v=(body.querySelector(id).value||'').trim();return v?v.split(',').map(s=>s.trim()).filter(Boolean):[];};
+  const foot=[];
+  if(!isNew) foot.push(wcMkBtn('Delete','danger',async()=>{
+    const go=await wcConfirm('Delete role '+wcRolePretty(r)+'?','Members lose this role\'s enforcement until reassigned.'); if(!go) return;
+    try{ await deleteAdminRole(r.name); showToast('Role deleted'); wcRoles(); }catch(e){ showToast('Delete failed — '+(e&&e.message||'try again')); }
+  }));
+  foot.push(wcMkBtn(isNew?'Create role':'Save changes','primary',async()=>{
+    let nm=r.name;
+    if(isNew){ nm=(body.querySelector('#wcRoleName').value||'').trim(); if(!nm){ body.querySelector('#wcFRoleName').classList.add('invalid'); return; } }
+    const dto={ mode, pii_policy:pii, tokens_per_day:Number(body.querySelector('#wcRoleTok').value)||0,
+      requests_per_minute:Number(body.querySelector('#wcRoleRpm').value)||0, models_allow:parseCsv('#wcRoleModels'),
+      tools_allow:parseCsv('#wcRoleTa'), tools_deny:parseCsv('#wcRoleTd'), topics_deny:parseCsv('#wcRoleTopics') };
+    try{ if(isNew){ await createAdminRole({name:nm,...dto}); } else { await updateAdminRole(nm,dto); }
+      wcCloseSheet(); showToast(isNew?'Role created':'Role saved'); wcRoles();
+    }catch(e){ showToast((isNew?'Create':'Save')+' failed — '+(e&&e.message||'try again')); }
+  }));
+  wcSheet({title:isNew?'New role':wcRolePretty(r),body,foot});
 }
 
 applyI18n();
