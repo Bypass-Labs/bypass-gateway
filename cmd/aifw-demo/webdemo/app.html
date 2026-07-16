@@ -1061,7 +1061,8 @@
   .wc .pol-subj.on b{color:var(--accent);}
   .wc .pol-subj .m{font-size:10.5px;color:var(--faint);font-family:var(--mono);}
   .wc .pol-new{border:1px dashed var(--line-strong);border-radius:10px;padding:8px;color:var(--muted);font-weight:600;font-size:12px;text-align:center;background:none;cursor:pointer;}
-  .wc .pol-summary{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;background:var(--surface);padding:11px 14px;margin-bottom:12px;}
+  .wc .pol-main{max-width:900px;}
+  .wc .pol-summary{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;background:var(--surface);padding:9px 13px;margin-bottom:8px;}
   .wc .pol-summary .s1{font-size:13.5px;}
   .wc .pol-summary .s1 b{color:var(--ink);}
   .wc .pol-summary .s2{font-size:12px;color:var(--muted);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;}
@@ -1074,16 +1075,16 @@
   .wc .pol-adv-btn .chev{transition:transform .15s;color:var(--faint);}
   .wc .pol-adv-btn.open .chev{transform:rotate(90deg);}
   .wc .pol-adv-btn .dim{margin-left:auto;font-weight:400;color:var(--faint);font-size:11.5px;font-family:var(--mono);}
-  .wc .pol-acts{display:flex;gap:8px;margin:0 0 12px;}
-  .wc .acc{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:9px;overflow:hidden;}
-  .wc .acc-h{width:100%;display:flex;align-items:center;gap:9px;padding:11px 14px;background:none;border:0;cursor:pointer;color:inherit;font-family:inherit;text-align:left;}
-  .wc .acc-h b{font-size:14px;}
+  .wc .pol-acts{display:flex;gap:8px;margin:0 0 8px;}
+  .wc .acc{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:7px;overflow:hidden;}
+  .wc .acc-h{width:100%;display:flex;align-items:center;gap:9px;padding:9px 13px;background:none;border:0;cursor:pointer;color:inherit;font-family:inherit;text-align:left;}
+  .wc .acc-h b{font-size:13.5px;}
   .wc .acc-h .chev{color:var(--faint);transition:transform .15s;font-size:11px;}
   .wc .acc.open .acc-h .chev{transform:rotate(90deg);}
   .wc .acc-h .acc-sum{margin-left:auto;color:var(--muted);font-size:12px;font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:56%;}
   .wc .acc.open .acc-h .acc-sum{color:var(--faint);}
-  .wc .acc-b{padding:2px 13px 12px;border-top:1px solid var(--line);}
-  .wc .acc-b>.st:first-child{margin-top:11px;}
+  .wc .acc-b{padding:2px 13px 10px;border-top:1px solid var(--line);}
+  .wc .acc-b>.st:first-child{margin-top:9px;}
   .wc .enf-lab{font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:4px;display:block;}
   .wc .code-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;}
   .wc .code-ta{width:100%;min-height:340px;border:1px solid var(--line);border-radius:11px;padding:12px 14px;background:var(--surface-2);color:var(--ink);font-family:var(--mono);font-size:12px;line-height:1.6;resize:vertical;}
@@ -1092,14 +1093,14 @@
   @media(max-width:820px){.wc .code-cols{grid-template-columns:1fr;}}
   .wc .pol-cols{display:grid;grid-template-columns:minmax(0,1fr) 328px;gap:14px;align-items:start;}
   .wc .pol-side{display:flex;flex-direction:column;gap:11px;position:sticky;top:8px;}
-  .wc .st{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:11px;overflow:hidden;}
-  .wc .st-h{display:flex;align-items:center;gap:8px;padding:8px 13px;border-bottom:1px solid var(--line);}
-  .wc .st-h b{font-size:13.5px;}
+  .wc .st{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:8px;overflow:hidden;}
+  .wc .st-h{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);}
+  .wc .st-h b{font-size:13px;}
   .wc .st-h .dim{margin-left:auto;color:var(--faint);font-size:11px;font-family:var(--mono);}
   .wc .st-2{display:grid;grid-template-columns:1fr 1fr;}
   .wc .st-2>div{padding:9px 13px;min-width:0;}
   .wc .st-2>div+div{border-left:1px solid var(--line);}
-  .wc .st-1{padding:9px 13px;}
+  .wc .st-1{padding:8px 12px;}
   .wc .st-lab{font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin-bottom:7px;display:inline-block;border-radius:4px;padding:1px 6px;}
   .wc .st-lab.allow{background:var(--allowed-bg);color:var(--allowed);}
   .wc .st-lab.deny{background:var(--blocked-bg);color:var(--blocked);}
@@ -9105,21 +9106,7 @@ function wcPolPaint(){
       +acc('rules','Detection rules',`${attachedCustom.length} custom · ${managedRules.length} managed baseline`,detrulesInner)
       +acc('adv','Advanced',`explicit denies · ABAC · budgets${advCount?' · '+advCount+' set':''}`,advInner)
       +`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
-    const t=wcPolTelFor(W.name); const ago=t.last?wcFmtAgo(t.last):'—'; const rate=t.requests?Math.round(t.blocked/t.requests*100):0;
-    const side=`<div class="pol-side"><div class="side-card"><div class="sh">Policy activity <span class="dim">${esc(isRealOrg?dashboardRangeLabel():'last 30d')}</span></div>
-      ${t.any?`<div class="pol-tel">
-          <div class="tstat"><span class="tk">Requests</span><span class="tv">${wcNum(t.requests)}</span></div>
-          <div class="tstat"><span class="tk">Blocked</span><span class="tv ${t.blocked?'bad':''}">${wcNum(t.blocked)}${t.requests?` <span class="tpct">${rate}%</span>`:''}</span></div>
-          <div class="tstat"><span class="tk">Users</span><span class="tv">${wcNum(t.users)}</span></div>
-          <div class="tstat"><span class="tk">Devices</span><span class="tv">${wcNum(t.devices)}</span></div>
-          ${t.attacks?`<div class="tstat"><span class="tk">Attacks</span><span class="tv bad">${wcNum(t.attacks)}</span></div>`:''}
-          <div class="tstat"><span class="tk">Last active</span><span class="tv" style="font-size:12px">${esc(ago)}</span></div></div>
-        ${t.recent&&t.recent.length?`<div class="sb" style="padding-top:10px"><div class="tk" style="margin-bottom:7px">Recent decisions</div>
-          ${t.recent.map(d=>`<div class="tdec"><span class="dot ${d.vcls==='Blocked'?'block':d.vcls==='Monitored'?'monitor':'allow'}"></span><span class="tu mono">${esc(String(d.user||'—').split('@')[0])}</span><span class="tm mono">${esc(d.model||'')}</span><span class="tt">${esc(wcFmtAgo(d.ts))}</span></div>`).join('')}
-          <button class="btn sm" style="margin-top:9px" id="wcPolViewAct">View in Activity →</button></div>`:''}`
-        :`<div class="sb pol-empty">No traffic attributed to this policy yet${t.devices?'':' — no devices assigned'}. Interactions, denials and attacks appear here as enrolled devices report.</div>`}
-      </div></div>`;
-    body=`<div class="pol-cols"><div class="pol-main">${main}</div>${side}</div>
+    body=`<div class="pol-main">${main}</div>
       ${P.dirty?`<div class="pendbar"><span>Unsaved changes → ${esc(W.name)}</span><button class="btn" id="wcPolDiscard">Discard</button><button class="btn accent" id="wcPolSave">Save changes</button></div>`:''}`;
   }
   root.innerHTML=`<div style="display:flex;align-items:center;gap:10px;margin:2px 0 12px;flex-wrap:wrap">
@@ -9143,7 +9130,6 @@ function wcPolPaint(){
   root.querySelectorAll('#wcPolPii button').forEach(b=>b.onclick=()=>{W.pii_policy=b.dataset.m;P.dirty=true;wcPolPaint();});
   const tk=root.querySelector('#wcPolTok'); if(tk) tk.onchange=()=>{W.tokens_per_day=Number(tk.value)||0;P.dirty=true;wcPolPaint();};
   const rp=root.querySelector('#wcPolRpm'); if(rp) rp.onchange=()=>{W.requests_per_minute=Number(rp.value)||0;P.dirty=true;wcPolPaint();};
-  const va=root.querySelector('#wcPolViewAct'); if(va) va.onclick=()=>{wcState.pendingActivity={users:wcPolTelFor(W.name).userList};nav('activity');};
   root.querySelectorAll('[data-detach]').forEach(b=>b.onclick=()=>wcPolAttachRules([b.dataset.detach],false));
   const ra=root.querySelector('#wcRuleAttach'); if(ra) ra.onchange=()=>{if(ra.value)wcPolAttachRules([ra.value],true);};
   const ga=root.querySelector('#wcGroupAttach'); if(ga) ga.onchange=()=>{const v=ga.value;if(!v)return;if(v.slice(0,4)==='cat:')wcPolAttachGroup({category:v.slice(4)});else if(v.slice(0,3)==='cg:')wcPolAttachGroup(wcRuleGroups()[+v.slice(3)]||{rules:[]});};
