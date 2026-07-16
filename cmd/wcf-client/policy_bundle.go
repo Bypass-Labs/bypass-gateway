@@ -65,7 +65,17 @@ type clientPolicyBundleV2 struct {
 	ManagedRulePackVersion string                     `json:"managed_rule_pack_version"`
 	ManagedRules           []clientManagedRule        `json:"managed_rules"`
 	CustomRules            []clientCustomRule         `json:"custom_rules"`
-	EvidenceProof          *clientEvidenceProof       `json:"evidence_proof,omitempty"`
+	// FailOpen: the gateway only sends this when the tenant deviates from the
+	// safe default (fail open). Absent (nil) => fail open. On an uninspectable
+	// request (e.g. body too large to normalize), fail-open observes instead of
+	// blocking; fail-closed blocks. See WCF-ENFORCE-NORMALIZE-BLOCKS-CLAUDE.
+	FailOpen      *bool                `json:"fail_open,omitempty"`
+	EvidenceProof *clientEvidenceProof `json:"evidence_proof,omitempty"`
+}
+
+// failOpenPosture returns the effective fail-open posture: absent field => true.
+func (b clientPolicyBundleV2) failOpenPosture() bool {
+	return b.FailOpen == nil || *b.FailOpen
 }
 
 type clientEvidenceProof struct {
@@ -467,6 +477,7 @@ func (pe *PolicyEnforcer) EvaluateRuntimeRules(host, body string) []*BlockVerdic
 	custom := append([]clientCustomRule(nil), pe.customRules...)
 	applicationPolicy := pe.applicationPolicy
 	bundleVersion := pe.bundleVersion
+	failOpen := pe.failOpen
 	pe.mu.RUnlock()
 
 	applicationID := ""
@@ -478,8 +489,28 @@ func (pe *PolicyEnforcer) EvaluateRuntimeRules(host, body string) []*BlockVerdic
 		roleNames = append(roleNames, strings.ToLower(assignedRole))
 	}
 
-	normalized, _, err := normalizer.Normalize(context.Background(), []byte(body))
+	inputBytes := []byte(body)
+	// A body larger than the normalizer's 64 KiB cap (common for coding assistants
+	// that send file contents / long context) can't be normalized whole. Inspect
+	// the first 64 KiB instead of failing — detection on the head is far better
+	// than denying or skipping the whole request.
+	if len(inputBytes) > normalizer.MaxInputBytes {
+		inputBytes = inputBytes[:normalizer.MaxInputBytes]
+	}
+	normalized, _, err := normalizer.Normalize(context.Background(), inputBytes)
 	if err != nil {
+		// The request can't be inspected. Honor the tenant's posture: fail-open
+		// observes (does not block) so legitimate uninspectable traffic isn't
+		// hard-denied; fail-closed blocks. Prior behavior always blocked, which
+		// hard-denied fail-open tenants on any normalize error.
+		if failOpen {
+			return []*BlockVerdict{{
+				Blocked: false, Mode: "observe", Rule: "managed-rule-engine", Type: "rule_engine_unavailable",
+				Label: "Content inspection unavailable", Reason: "Request content could not be normalized for managed-rule evaluation; allowed under fail-open policy",
+				PolicyVersion: policyVersion,
+				BundleVersion: bundleVersion,
+			}}
+		}
 		return []*BlockVerdict{{
 			Blocked: true, Mode: "block", Rule: "managed-rule-engine", Type: "rule_engine_unavailable",
 			Label: "Content inspection unavailable", Reason: "Request content could not be normalized for managed-rule evaluation; request denied",
