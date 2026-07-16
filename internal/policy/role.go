@@ -8,11 +8,16 @@ import (
 // Role is the raw YAML + compiled form of a policy role. Compiled fields
 // are populated at New and never mutated afterwards.
 type Role struct {
-	Name      string      `yaml:"role"`
-	Extends   []string    `yaml:"extends"`
-	Sensitive bool        `yaml:"sensitive"`
-	When      string      `yaml:"when"`
-	Perms     Permissions `yaml:"permissions"`
+	Name string `yaml:"role"`
+	// DisplayName is the human-facing label. Name is the immutable identity key
+	// (devices, rule conditions.roles, and the bundle reference it); DisplayName
+	// can be edited freely without breaking those references. Empty → callers
+	// fall back to a prettified Name.
+	DisplayName string      `yaml:"display_name,omitempty"`
+	Extends     []string    `yaml:"extends"`
+	Sensitive   bool        `yaml:"sensitive"`
+	When        string      `yaml:"when"`
+	Perms       Permissions `yaml:"permissions"`
 
 	// Compiled once; read-only thereafter. Populated by Engine.New.
 	whenPred    *abac.Node

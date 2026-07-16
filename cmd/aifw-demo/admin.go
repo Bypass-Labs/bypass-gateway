@@ -213,6 +213,7 @@ func (rm *roleManager) findTenantRole(tenantID, name string) *policy.Role {
 
 type adminRoleDTO struct {
 	Name               string   `json:"name"`
+	DisplayName        string   `json:"display_name"`
 	Sensitive          bool     `json:"sensitive"`
 	ToolsAllow         []string `json:"tools_allow"`
 	ToolsDeny          []string `json:"tools_deny"`
@@ -231,6 +232,7 @@ type adminRoleDTO struct {
 // adminRolePatchDTO keeps dashboard edits from clearing policy dimensions the
 // compact role editor does not expose, such as inheritance, ABAC, and scopes.
 type adminRolePatchDTO struct {
+	DisplayName        *string   `json:"display_name"`
 	Sensitive          *bool     `json:"sensitive"`
 	ToolsAllow         *[]string `json:"tools_allow"`
 	ToolsDeny          *[]string `json:"tools_deny"`
@@ -247,7 +249,7 @@ type adminRolePatchDTO struct {
 }
 
 func (p adminRolePatchDTO) empty() bool {
-	return p.Sensitive == nil && p.ToolsAllow == nil && p.ToolsDeny == nil &&
+	return p.DisplayName == nil && p.Sensitive == nil && p.ToolsAllow == nil && p.ToolsDeny == nil &&
 		p.ScopesAllow == nil && p.ScopesDeny == nil && p.TopicsDeny == nil &&
 		p.ModelsAllow == nil && p.TokensDay == nil && p.RPM == nil &&
 		p.PIIPolicy == nil && p.Mode == nil &&
@@ -255,6 +257,9 @@ func (p adminRolePatchDTO) empty() bool {
 }
 
 func (p adminRolePatchDTO) apply(current policy.Role) policy.Role {
+	if p.DisplayName != nil {
+		current.DisplayName = strings.TrimSpace(*p.DisplayName)
+	}
 	if p.Sensitive != nil {
 		current.Sensitive = *p.Sensitive
 	}
@@ -300,6 +305,7 @@ func (p adminRolePatchDTO) apply(current policy.Role) policy.Role {
 func roleToDTO(r *policy.Role) adminRoleDTO {
 	return adminRoleDTO{
 		Name:               r.Name,
+		DisplayName:        r.DisplayName,
 		Sensitive:          r.Sensitive,
 		ToolsAllow:         nonNilS(r.Perms.Tools.Allow),
 		ToolsDeny:          nonNilS(r.Perms.Tools.Deny),
@@ -1571,8 +1577,9 @@ For general questions, respond conversationally and concisely. Keep answers prac
 // dtoToRole converts an admin DTO back to a policy.Role for storage.
 func dtoToRole(dto adminRoleDTO) policy.Role {
 	return policy.Role{
-		Name:      dto.Name,
-		Sensitive: dto.Sensitive,
+		Name:        dto.Name,
+		DisplayName: dto.DisplayName,
+		Sensitive:   dto.Sensitive,
 		Perms: policy.Permissions{
 			Models:     policy.ListRule{Allow: nonNilS(dto.ModelsAllow)},
 			Tools:      policy.ListRule{Allow: nonNilS(dto.ToolsAllow), Deny: nonNilS(dto.ToolsDeny)},
