@@ -101,6 +101,10 @@ type demoRuntime struct {
 	// Fleet visibility — device registry + usage events.
 	fleetStore *FleetStore
 
+	// Device fail-safe behavior per tenant (client action when the gateway is
+	// unreachable). Absent key => fail open (default). In-memory for the demo.
+	deviceFailOpen sync.Map
+
 	// Monitored AI tools per tenant.
 	toolsStore *ToolsStore
 

@@ -1070,6 +1070,55 @@ func (s *demoServer) handleAdminEnforcementMode(w http.ResponseWriter, r *http.R
 	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 }
 
+// deviceFailOpenFor reports the device fail-safe behavior for a tenant. Absent =>
+// fail open (traffic continues when the gateway is unreachable), the safe default
+// for availability.
+func (rt *demoRuntime) deviceFailOpenFor(tenantID string) bool {
+	if v, ok := rt.deviceFailOpen.Load(tenantID); ok {
+		if b, ok2 := v.(bool); ok2 {
+			return b
+		}
+	}
+	return true
+}
+
+func (rt *demoRuntime) setDeviceFailOpen(tenantID string, failOpen bool) {
+	rt.deviceFailOpen.Store(tenantID, failOpen)
+}
+
+// GET/PUT /api/admin/device-config?tenant_id=... — device fail-open/fail-closed
+// behavior when the gateway is unreachable. Default is fail open.
+func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Request) {
+	tenantID := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
+	if tenantID == "" {
+		tenantID = "meridian"
+	}
+	if s.rt == nil {
+		http.Error(w, "runtime unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, 200, map[string]any{"fail_open": s.rt.deviceFailOpenFor(tenantID)})
+	case http.MethodPut:
+		var req struct {
+			FailOpen *bool `json:"fail_open"`
+		}
+		if err := decodeRequestJSON(r, &req); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		if req.FailOpen == nil {
+			http.Error(w, "fail_open is required", http.StatusBadRequest)
+			return
+		}
+		s.rt.setDeviceFailOpen(tenantID, *req.FailOpen)
+		writeJSON(w, 200, map[string]any{"fail_open": *req.FailOpen})
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
 type managedRuleExampleDTO struct {
 	Matches    string `json:"matches,omitempty"`
 	NonMatches string `json:"non_matches,omitempty"`

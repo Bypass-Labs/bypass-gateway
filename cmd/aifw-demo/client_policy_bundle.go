@@ -43,7 +43,10 @@ type clientPolicyBundleV2 struct {
 	ManagedRulePackVersion string                     `json:"managed_rule_pack_version"`
 	ManagedRules           []clientManagedRuleDTO     `json:"managed_rules"`
 	CustomRules            []clientCustomRuleDTO      `json:"custom_rules"`
-	EvidenceProof          *evidenceProof             `json:"evidence_proof,omitempty"`
+	// FailOpen tells the client what to do when the gateway is unreachable:
+	// true (default) => allow traffic (fail open); false => block (fail closed).
+	FailOpen      bool           `json:"fail_open"`
+	EvidenceProof *evidenceProof `json:"evidence_proof,omitempty"`
 }
 
 // handleClientPolicyBundle serves one atomic runtime snapshot. Clients keep
@@ -161,6 +164,7 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 		SchemaVersion: clientPolicyBundleSchemaVersion, PolicyVersion: snapshot.Version,
 		AssignedRole: assignedRole, Policies: roles, ApplicationPolicy: applications,
 		ManagedRulePackVersion: ruleSet.Version, ManagedRules: managed, CustomRules: custom,
+		FailOpen: s.rt.deviceFailOpenFor(rec.TenantID),
 	}
 	bundleBytes, err := json.Marshal(bundle)
 	if err != nil {
