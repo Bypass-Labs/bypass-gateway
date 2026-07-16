@@ -89,6 +89,7 @@ type tenantRule struct {
 	Source           ruleSource           `json:"source"`
 	Status           ruleStatus           `json:"status"`
 	ConfiguredAction ruleAction           `json:"configured_action"`
+	Priority         int                  `json:"priority,omitempty"`
 	Severity         string               `json:"severity"`
 	Conditions       ruleConditions       `json:"conditions"`
 	Exceptions       ruleConditions       `json:"exceptions"`
@@ -103,6 +104,7 @@ type tenantRule struct {
 type managedRuleControl struct {
 	ConfiguredAction ruleAction `json:"configured_action"`
 	Status           ruleStatus `json:"status"`
+	Priority         int        `json:"priority,omitempty"`
 	Version          int64      `json:"version"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 }

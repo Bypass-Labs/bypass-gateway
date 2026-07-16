@@ -55,6 +55,7 @@ type policyRuleDTO struct {
 	EffectiveAction  ruleAction             `json:"effective_action"`
 	OverrideApplied  bool                   `json:"override_applied"`
 	OverrideLocked   bool                   `json:"override_locked"`
+	Priority         int                    `json:"priority"`
 	Severity         string                 `json:"severity"`
 	Conditions       ruleConditions         `json:"conditions"`
 	Exceptions       ruleConditions         `json:"exceptions"`
@@ -507,15 +508,19 @@ func (s *demoServer) buildPolicyRules(ctx context.Context, snapshot tenantPolicy
 		if failClosed {
 			supportedActions = []string{"block"}
 		}
+		priority := rules.DefaultPriority(severity)
 		if control, ok := snapshot.Document.ManagedRules[id]; ok {
 			configured, status, revision, updatedAt = control.ConfiguredAction, control.Status, control.Version, control.UpdatedAt
+			if control.Priority > 0 {
+				priority = control.Priority
+			}
 		}
 		effective, applied := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
 		value := telemetry.Values[id]
 		out = append(out, policyRuleDTO{
 			ID: id, Version: ruleSet.Version, Revision: revision, Name: meta.Name, Description: meta.Detection,
 			Source: "managed", Status: status, ConfiguredAction: configured, EffectiveAction: effective,
-			OverrideApplied: applied, OverrideLocked: failClosed, Severity: managedRuleSeverityName(severity),
+			OverrideApplied: applied, OverrideLocked: failClosed, Priority: priority, Severity: managedRuleSeverityName(severity),
 			Conditions: ruleConditions{}, Exceptions: ruleConditions{}, Purpose: meta.Purpose,
 			Detection: meta.Detection, Scope: meta.Scope, Limitations: nonNilStrings(meta.Limitations),
 			SupportedActions: supportedActions, UpdatedAt: updatedAt,
@@ -531,11 +536,15 @@ func (s *demoServer) buildPolicyRules(ctx context.Context, snapshot tenantPolicy
 	for _, rule := range snapshot.Document.Rules {
 		effective, applied := effectiveRuleAction(rule.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
 		value := telemetry.Values[rule.ID]
+		priority := ruleDefaultPriority(rule.Severity)
+		if rule.Priority > 0 {
+			priority = rule.Priority
+		}
 		out = append(out, policyRuleDTO{
 			ID: rule.ID, Version: fmt.Sprintf("%d", rule.Version), Revision: rule.Version,
 			Name: rule.Name, Description: rule.Description, Source: string(rule.Source), Status: rule.Status,
 			ConfiguredAction: rule.ConfiguredAction, EffectiveAction: effective, OverrideApplied: applied,
-			Severity: rule.Severity, Conditions: rule.Conditions, Exceptions: rule.Exceptions, Owner: rule.Owner,
+			Priority: priority, Severity: rule.Severity, Conditions: rule.Conditions, Exceptions: rule.Exceptions, Owner: rule.Owner,
 			ApprovalRequired: rule.ApprovalRequired, Validation: rule.Validation, AI: rule.AI,
 			SupportedActions: []string{"monitor", "block"}, CreatedAt: rule.CreatedAt, UpdatedAt: rule.UpdatedAt,
 			Telemetry: ruleTelemetryDTO(telemetry, value),
@@ -2730,6 +2739,10 @@ type runtimeRuleOutcome struct {
 	EffectiveAction  ruleAction `json:"effective_action"`
 	Outcome          string     `json:"outcome"`
 	OverrideApplied  bool       `json:"override_applied"`
+	// Priority and Locked are server-computed for conflict resolution and are
+	// not part of the reported/stored wire format (see effectiveRuntimeRuleAction).
+	Priority int  `json:"-"`
+	Locked   bool `json:"-"`
 }
 
 func evaluatePolicyRules(document tenantPolicyDocument, context runtimeRuleContext) []runtimeRuleOutcome {
@@ -2749,40 +2762,90 @@ func evaluatePolicyRules(document tenantPolicyDocument, context runtimeRuleConte
 		}
 		configured := managedRuleDefaultAction(severity, failClosed)
 		status := ruleStatusActive
+		priority := rules.DefaultPriority(severity)
 		if control, exists := document.ManagedRules[id]; exists {
 			configured, status = control.ConfiguredAction, control.Status
+			if control.Priority > 0 {
+				priority = control.Priority
+			}
 		}
 		if status != ruleStatusActive {
 			continue
 		}
 		effective, applied := effectiveRuleAction(configured, document.RuleActionOverride, failClosed)
-		out = append(out, runtimeRuleOutcome{RuleID: id, RuleVersion: managedPackVersion, ConfiguredAction: configured, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied})
+		out = append(out, runtimeRuleOutcome{RuleID: id, RuleVersion: managedPackVersion, ConfiguredAction: configured, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied, Priority: priority, Locked: failClosed})
 	}
 	for _, rule := range document.Rules {
 		if rule.Status != ruleStatusActive || !ruleConditionsMatch(rule.Conditions, context) ||
 			!conditionsEmpty(rule.Exceptions) && ruleConditionsMatch(rule.Exceptions, context) {
 			continue
 		}
+		priority := ruleDefaultPriority(rule.Severity)
+		if rule.Priority > 0 {
+			priority = rule.Priority
+		}
 		effective, applied := effectiveRuleAction(rule.ConfiguredAction, document.RuleActionOverride, false)
-		out = append(out, runtimeRuleOutcome{RuleID: rule.ID, RuleVersion: strconv.FormatInt(rule.Version, 10), ConfiguredAction: rule.ConfiguredAction, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied})
+		out = append(out, runtimeRuleOutcome{RuleID: rule.ID, RuleVersion: strconv.FormatInt(rule.Version, 10), ConfiguredAction: rule.ConfiguredAction, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied, Priority: priority, Locked: false})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].RuleID < out[j].RuleID })
+	// Sort by priority (lower = higher priority), then rule ID for a stable,
+	// deterministic order. The first element is the highest-priority match.
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Priority != out[j].Priority {
+			return out[i].Priority < out[j].Priority
+		}
+		return out[i].RuleID < out[j].RuleID
+	})
 	return out
 }
 
-// effectiveRuntimeRuleAction resolves simultaneous matches deterministically.
-// A compatible tenant override has already been applied to each outcome;
-// Block wins over Monitor when both remain.
+// ruleDefaultPriority maps a custom rule's severity string to the shared
+// priority scale (routes through rules.DefaultPriority so managed and custom
+// rules share one baseline).
+func ruleDefaultPriority(severity string) int {
+	switch strings.ToLower(severity) {
+	case "critical":
+		return rules.DefaultPriority(rules.SevCritical)
+	case "high":
+		return rules.DefaultPriority(rules.SevHigh)
+	case "medium":
+		return rules.DefaultPriority(rules.SevMedium)
+	case "low":
+		return rules.DefaultPriority(rules.SevLow)
+	default:
+		return rules.DefaultPriority(0)
+	}
+}
+
+// effectiveRuntimeRuleAction resolves simultaneous matches deterministically
+// using rule priority, with a safety floor: a locked (fail-closed) Block can
+// never be preempted by a higher-priority Monitor rule. Otherwise the
+// highest-priority matching rule decides (lower Priority = higher), and Block
+// wins over Monitor at equal priority (safety-leaning tie-break). A compatible
+// tenant override has already been applied to each outcome's EffectiveAction.
 func effectiveRuntimeRuleAction(outcomes []runtimeRuleOutcome) ruleAction {
+	// Floor: an un-bypassable fail-closed Block dominates regardless of priority.
 	for _, outcome := range outcomes {
-		if outcome.EffectiveAction == ruleActionBlock {
+		if outcome.Locked && outcome.EffectiveAction == ruleActionBlock {
 			return ruleActionBlock
 		}
 	}
-	if len(outcomes) > 0 {
-		return ruleActionMonitor
+	best := ruleAction("")
+	bestPriority := 0
+	for _, outcome := range outcomes {
+		if outcome.EffectiveAction == "" {
+			continue
+		}
+		switch {
+		case best == "":
+		case outcome.Priority < bestPriority:
+		case outcome.Priority == bestPriority && outcome.EffectiveAction == ruleActionBlock:
+		default:
+			continue
+		}
+		best = outcome.EffectiveAction
+		bestPriority = outcome.Priority
 	}
-	return ""
+	return best
 }
 
 func ruleConditionsMatch(conditions ruleConditions, context runtimeRuleContext) bool {

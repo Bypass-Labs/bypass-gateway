@@ -36,9 +36,13 @@ Add a test that proves priority cannot suppress a fail-closed block.
       keeps fail-closed R-EN-PI-001). internal/policy + cmd/aifw-demo green.
 
 ### Stage 3 — Priority in tenant rule DTO + action resolution (cmd/aifw-demo)
-- [ ] policyRuleDTO gains `Priority int`; buildPolicyRules populates it (managed default from severity).
-- [ ] Governed write path to edit priority (preview→approve) — reuse existing rule-edit plumbing.
-- [ ] fleet.go outcome resolution: pick deciding rule by priority with Block floor. Tests.
+- [v] rules.DefaultPriority exported (one source of truth for severity→priority scale).
+- [v] tenantRule.Priority + managedRuleControl.Priority added (json omitempty).
+- [v] runtimeRuleOutcome gains Priority+Locked (json:"-"); evaluatePolicyRules populates + sorts by priority.
+- [v] effectiveRuntimeRuleAction: priority decides + fail-closed Block FLOOR + block-wins tie-break.
+- [v] policyRuleDTO.Priority populated (managed control||default, custom rule||default).
+- [v] Tests: resolution matrix (floor + preempt + tie-break) + severity ordering. Full demo+detection green.
+- [ ] Governed write to SET priority (managed control + custom rule) — folded into Stage 4 wiring.
 
 ### Stage 4 — Frontend: Rules screen (app.html)
 - [ ] Group the rule table by Category (friendly names + counts, collapsible).
