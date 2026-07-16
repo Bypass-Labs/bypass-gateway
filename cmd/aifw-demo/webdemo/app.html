@@ -1074,6 +1074,22 @@
   .wc .pol-adv-btn .chev{transition:transform .15s;color:var(--faint);}
   .wc .pol-adv-btn.open .chev{transform:rotate(90deg);}
   .wc .pol-adv-btn .dim{margin-left:auto;font-weight:400;color:var(--faint);font-size:11.5px;font-family:var(--mono);}
+  .wc .pol-acts{display:flex;gap:8px;margin:0 0 12px;}
+  .wc .acc{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:9px;overflow:hidden;}
+  .wc .acc-h{width:100%;display:flex;align-items:center;gap:9px;padding:11px 14px;background:none;border:0;cursor:pointer;color:inherit;font-family:inherit;text-align:left;}
+  .wc .acc-h b{font-size:14px;}
+  .wc .acc-h .chev{color:var(--faint);transition:transform .15s;font-size:11px;}
+  .wc .acc.open .acc-h .chev{transform:rotate(90deg);}
+  .wc .acc-h .acc-sum{margin-left:auto;color:var(--muted);font-size:12px;font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:56%;}
+  .wc .acc.open .acc-h .acc-sum{color:var(--faint);}
+  .wc .acc-b{padding:2px 13px 12px;border-top:1px solid var(--line);}
+  .wc .acc-b>.st:first-child{margin-top:11px;}
+  .wc .enf-lab{font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:4px;display:block;}
+  .wc .code-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;}
+  .wc .code-ta{width:100%;min-height:340px;border:1px solid var(--line);border-radius:11px;padding:12px 14px;background:var(--surface-2);color:var(--ink);font-family:var(--mono);font-size:12px;line-height:1.6;resize:vertical;}
+  .wc .code-acts{display:flex;align-items:center;gap:10px;margin-top:8px;}
+  .wc .code-err{flex:1;color:var(--blocked);font-size:12px;font-family:var(--mono);}
+  @media(max-width:820px){.wc .code-cols{grid-template-columns:1fr;}}
   .wc .pol-cols{display:grid;grid-template-columns:minmax(0,1fr) 328px;gap:14px;align-items:start;}
   .wc .pol-side{display:flex;flex-direction:column;gap:11px;position:sticky;top:8px;}
   .wc .st{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:11px;overflow:hidden;}
@@ -8818,6 +8834,17 @@ async function wcAuditRestore(rev){
    aifw.authz Rego. Pickers preload from getAdminCatalog(); decision playground mirrors
    opa.rego; Rego/data source view. No schema change. */
 const WC_MODE_BADGE={block:{cls:'Block',label:'Block'},monitor:{cls:'Monitor',label:'Monitor'},shadow:{cls:'neutral',label:'Shadow'},'':{cls:'neutral',label:'Inherit'}};
+const WC_REGO_SNIPPET=`# FIXED · audited · never edited by admin input\npackage aifw.authz\n\ndefault allow_model := false\nallow_model if {\n  rd := data.roles[input.role]\n  input.model in rd.models_allow\n}\n\ndefault tool_verdict := "not_allowed"\ntool_verdict := "denied_explicit" if input.tool in data.roles[input.role].tools_deny\ntool_verdict := "allowed" if {\n  not input.tool in data.roles[input.role].tools_deny\n  input.tool in data.roles[input.role].tools_allow\n}\n\nallow_scopes if every s in input.scopes {\n  scope_allowed(s, rd.scopes_allow)\n  not scope_denied(s, rd.scopes_deny)\n}`;
+const WC_POL_TEMPLATES=[
+  {id:'readonly',name:'Read-only viewer',desc:'Query & read tools only, no writes. Monitor, redact PII.',
+    build:c=>({mode:'monitor',pii_policy:'redact',tools_allow:(c.tools||[]).filter(t=>/\.(lookup|read|search|check|status|list|get|balance|review)/i.test(t)),models_allow:(c.models||[]).slice(),topics_deny:[]})},
+  {id:'standard',name:'Standard employee',desc:'All non-destructive tools. Monitor, redact PII.',
+    build:c=>({mode:'monitor',pii_policy:'redact',tools_allow:(c.tools||[]).filter(t=>!/\.(approve|close|post|originate|delete|deploy|remove|revoke)/i.test(t)),models_allow:(c.models||[]).slice(),topics_deny:[]})},
+  {id:'contractor',name:'Contractor (restricted)',desc:'Minimal read tools. Block PII & sensitive topics.',
+    build:c=>({mode:'block',pii_policy:'block',tools_allow:(c.tools||[]).filter(t=>/\.(lookup|search|read)/i.test(t)).slice(0,3),models_allow:[],topics_deny:(c.topics||[]).filter(t=>/(compensation|mnpi|legal|pii|antitrust)/i.test(t))})},
+  {id:'privileged',name:'Privileged operator',desc:'All tools & models. Monitor, log PII.',
+    build:c=>({mode:'monitor',pii_policy:'log',tools_allow:(c.tools||[]).slice(),models_allow:(c.models||[]).slice(),topics_deny:[]})},
+];
 function wcRolePretty(r){ return String((r&&(r.name||r.id))||'role').replace(/[-_]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()); }
 function wcConfirm(title,msg){
   return new Promise(res=>{
@@ -8859,7 +8886,7 @@ async function wcPolicies(){
     const cat=wcNormCatalog(catR.status==='fulfilled'?catR.value:{});
     const tel=wcPolBuildTelemetry(evR.status==='fulfilled'?evR.value:[], actR.status==='fulfilled'?actR.value:{events:[]}, devR.status==='fulfilled'?devR.value:{devices:[]});
     const keep=(wcState.pol&&roles.some(r=>r.name===wcState.pol.cur))?wcState.pol.cur:(roles[0]&&roles[0].name);
-    wcState.pol={roles, rules, cat, tel, cur:keep, view:(wcState.pol&&wcState.pol.view)||'editor', adv:(wcState.pol&&wcState.pol.adv)||false, work:null, dirty:false};
+    wcState.pol={roles, rules, cat, tel, cur:keep, view:(wcState.pol&&wcState.pol.view)||'guided', open:(wcState.pol&&wcState.pol.open)||new Set(['access']), work:null, dirty:false};
     const cur=roles.find(r=>r.name===keep); wcState.pol.work=cur?wcCloneRole(cur):null;
     target.innerHTML='<div class="wc" id="wcPolRoot"></div>';
     wcPolPaint();
@@ -8961,6 +8988,54 @@ function wcPolCustomGroupSheet(){
   })];
   wcSheet({title:'New custom rule group',body,foot});
 }
+function wcPolTemplates(){
+  const cat=wcState.pol.cat, W=wcState.pol.work; if(!W) return;
+  const body=document.createElement('div');
+  body.innerHTML=`<p class="subtle" style="margin-bottom:12px">Apply a starting point to <b>${esc(wcRolePretty(W))}</b>. This replaces access + guardrails (you refine after). Detection rules are unchanged.</p>
+    ${WC_POL_TEMPLATES.map(t=>{const p=t.build(cat);return `<button class="listcard" data-tpl="${t.id}" style="width:100%;text-align:left;margin-bottom:8px"><b style="font-size:14px">${esc(t.name)}</b><div class="desc">${esc(t.desc)}</div><div class="subtle mono" style="font-size:11px;margin-top:4px">${(p.tools_allow||[]).length} tools · ${(p.models_allow||[]).length} models · ${p.mode} · PII ${p.pii_policy}</div></button>`;}).join('')}`;
+  body.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>{
+    const tpl=WC_POL_TEMPLATES.find(x=>x.id===b.dataset.tpl); Object.assign(W,tpl.build(cat));
+    wcState.pol.dirty=true; wcState.pol.open=new Set(['access','guard']); wcCloseSheet(); showToast(`Template “${tpl.name}” applied — review & save`); wcPolPaint();
+  });
+  wcSheet({title:'Apply template',body,foot:[wcMkBtn('Cancel','',wcCloseSheet)]});
+}
+function wcPolAI(){
+  const W=wcState.pol.work; if(!W) return;
+  let proposal=null;
+  const body=document.createElement('div');
+  body.innerHTML=`<p class="subtle" style="margin-bottom:10px">Describe the change in plain English — AI proposes entitlements for <b>${esc(wcRolePretty(W))}</b>; you review before saving.</p>
+    <div class="field"><textarea id="wcAiPrompt" placeholder="e.g. Allow read-only account tools and credit checks; block PII and compensation topics"></textarea></div>
+    <div id="wcAiResult"></div>`;
+  const ap=wcMkBtn('Apply proposal','primary',()=>{ if(!proposal)return;
+    ['models_allow','tools_allow','tools_deny','scopes_allow','scopes_deny','topics_deny'].forEach(k=>{if(Array.isArray(proposal[k]))W[k]=proposal[k].map(String);});
+    if(proposal.mode)W.mode=proposal.mode; if(proposal.pii_policy)W.pii_policy=proposal.pii_policy;
+    wcState.pol.dirty=true; wcState.pol.open=new Set(['access','guard']); wcCloseSheet(); showToast('AI proposal applied — review & save'); wcPolPaint();
+  }); ap.disabled=true;
+  const gen=wcMkBtn('Generate','',async()=>{
+    const p=(body.querySelector('#wcAiPrompt').value||'').trim(); if(!p) return;
+    const res=body.querySelector('#wcAiResult'); res.innerHTML='<p class="subtle">Thinking…</p>'; gen.disabled=true;
+    try{ const data=await aiSuggest(p+' — Return a role JSON in a ```json fenced block with fields models_allow, tools_allow, tools_deny, scopes_allow, scopes_deny, topics_deny (arrays), mode, pii_policy.');
+      const text=data.suggestion||data.error||''; const m=text.match(/```(?:json)?\s*([\s\S]*?)```/); proposal=null;
+      if(m){ try{ const o=JSON.parse(m[1]); if(o&&typeof o==='object'&&!Array.isArray(o)) proposal=o; }catch(_){} }
+      if(proposal){ const parts=['models_allow','tools_allow','tools_deny','scopes_allow','scopes_deny','topics_deny'].filter(k=>Array.isArray(proposal[k])).map(k=>`${k.replace(/_/g,' ')}: ${proposal[k].length}`);
+        res.innerHTML=`<div class="notice ok"><h4>Proposed changes</h4><p>${esc(parts.join(' · ')||'—')}${proposal.mode?' · mode '+esc(proposal.mode):''}${proposal.pii_policy?' · PII '+esc(proposal.pii_policy):''}</p></div>`; ap.disabled=false; }
+      else res.innerHTML=`<div class="prompt-box" style="font-style:normal">${esc(text.slice(0,600)||'No suggestion returned.')}</div>`;
+    }catch(e){ res.innerHTML=`<div class="notice"><h4>AI unavailable</h4><p>${esc(String(e&&e.message||e))}</p></div>`; }
+    finally{ gen.disabled=false; }
+  });
+  wcSheet({title:'Edit with AI',body,foot:[gen,ap]});
+}
+async function wcPolCodeApply(){
+  const ta=document.getElementById('wcPolCodeTA'), err=document.getElementById('wcPolCodeErr'); if(!ta) return;
+  const W=wcState.pol.work; let obj;
+  try{ obj=JSON.parse(ta.value); }catch(e){ if(err)err.textContent='Invalid JSON: '+e.message; return; }
+  const key=Object.keys(obj)[0]; const d=(obj&&typeof obj[key]==='object')?obj[key]:obj;
+  const arr=k=>Array.isArray(d[k])?d[k].map(String):W[k];
+  const patch={mode:d.mode||W.mode, pii_policy:d.pii_policy||W.pii_policy, models_allow:arr('models_allow'), tools_allow:arr('tools_allow'), tools_deny:arr('tools_deny'), scopes_allow:arr('scopes_allow'), scopes_deny:arr('scopes_deny'), topics_deny:arr('topics_deny'), tokens_per_day:Number(d.tokens_per_day)||0, requests_per_minute:Number(d.requests_per_minute)||0};
+  if(err) err.textContent='';
+  try{ await updateAdminRole(W.name,patch); showToast('Policy saved from code'); wcState.pol.view='guided'; wcPolicies(); }
+  catch(e){ if(err) err.textContent='Save failed: '+(e&&e.message||'error'); }
+}
 function wcPolPaint(){
   const root=document.getElementById('wcPolRoot'); if(!root) return;
   const P=wcState.pol, W=P.work, C=P.cat;
@@ -8972,7 +9047,16 @@ function wcPolPaint(){
 
   let body;
   if(!W){ body='<div class="empty"><b>No policies</b>Create a policy to shape enforcement for a group of users.</div>'; }
-  else if(P.view==='source'){ body=`<div class="pol-src">${wcPolSourceMarkup()}</div>`; }
+  else if(P.view==='code'){
+    const dataObj={[W.name]:{mode:W.mode,pii_policy:W.pii_policy,models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny,tokens_per_day:W.tokens_per_day,requests_per_minute:W.requests_per_minute}};
+    body=`<p class="subtle" style="margin:2px 0 10px">Edit the policy as data. The <span class="mono">aifw.authz</span> Rego is fixed &amp; audited — only <span class="mono">data.roles["${esc(W.name)}"]</span> changes.</p>
+      <div class="code-cols">
+        <div class="pol-src"><div class="cap">Editable · data.roles["${esc(W.name)}"]</div>
+          <textarea class="code-ta" id="wcPolCodeTA" spellcheck="false" aria-label="Policy data JSON">${esc(JSON.stringify(dataObj,null,2))}</textarea>
+          <div class="code-acts"><span class="code-err" id="wcPolCodeErr"></span><button class="btn accent sm" id="wcPolCodeApply">Apply &amp; save</button></div></div>
+        <div class="pol-src"><div class="cap">🔒 opa.rego · fixed</div><pre>${esc(WC_REGO_SNIPPET)}</pre></div>
+      </div>`;
+  }
   else{
     const conflicts=W.tools_allow.filter(t=>W.tools_deny.includes(t));
     const health=[];
@@ -8982,24 +9066,22 @@ function wcPolPaint(){
     const _tel=wcPolTelFor(W.name);
     if(_tel.any&&W.models_allow.length){const unusedM=W.models_allow.filter(m=>!_tel.modelsUsed.includes(m)); if(unusedM.length) health.push(unusedM.length+' granted model'+(unusedM.length>1?'s':'')+' unused recently — tighten to least privilege.');}
     const n=(k,s)=>`<b>${W[k].length} ${s}${W[k].length!==1?'s':''}</b>`;
-    const summary=`<div class="pol-summary">
-      <div class="s1">${esc(wcRolePretty(W))} grants ${n('tools_allow','tool')}, ${n('models_allow','model')}${W.scopes_allow.length?', '+n('scopes_allow','data scope'):''}${W.topics_deny.length?', and blocks '+n('topics_deny','topic'):''}. <b>Everything else is denied by default.</b></div>
+    const summary=`<div class="pol-summary"><div class="s1">${esc(wcRolePretty(W))} grants ${n('tools_allow','tool')}, ${n('models_allow','model')}${W.scopes_allow.length?', '+n('scopes_allow','data scope'):''}${W.topics_deny.length?', and blocks '+n('topics_deny','topic'):''}. <b>Everything else is denied by default.</b></div>
       <div class="s2"><span>Runtime <b>${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label}</b></span><span>PII <b>${W.pii_policy||'inherit'}</b></span>${health.map(h=>`<span class="warn">⚠ ${esc(h)}</span>`).join('')}</div></div>`;
-    const one=(label,dim,field,cls,pick,empty)=>`<div class="st"><div class="st-h"><b>${label}</b><span class="dim">${dim}</span></div>
-      <div class="st-1"><div class="chips">${wcChips(field,cls,empty)}${pick}</div></div></div>`;
-    const grants=`<div class="pol-secn">Grants <span class="h">— what this policy allows</span></div>
-      ${one('Models','input.model','models_allow','allow',wcPick('models_allow',C.models),'no model — all requests denied')}
-      ${one('Tools','input.tool','tools_allow','allow',wcPick('tools_allow',C.tools,C.toolDesc),'no tools granted')}
-      ${one('Data scopes','input.scopes[]','scopes_allow','allow',wcScopeInput('scopes_allow',C.scopes),'no data scopes')}`;
-    const guardrails=`<div class="pol-secn">Guardrails <span class="h">— limits applied on top</span></div>
-      ${one('Block topics','input.topics[]','topics_deny','deny',wcPick('topics_deny',C.topics,C.topicDesc),'no topic restrictions')}`;
+    const one=(label,dim,field,cls,pick,empty)=>`<div class="st"><div class="st-h"><b>${label}</b><span class="dim">${dim}</span></div><div class="st-1"><div class="chips">${wcChips(field,cls,empty)}${pick}</div></div></div>`;
+    const accessInner=one('Models','input.model','models_allow','allow',wcPick('models_allow',C.models),'no model — all requests denied')
+      +one('Tools','input.tool','tools_allow','allow',wcPick('tools_allow',C.tools,C.toolDesc),'no tools granted')
+      +one('Data scopes','input.scopes[]','scopes_allow','allow',wcScopeInput('scopes_allow',C.scopes),'no data scopes');
+    const guardInner=one('Block topics','input.topics[]','topics_deny','deny',wcPick('topics_deny',C.topics,C.topicDesc),'no topic restrictions')
+      +`<div class="st"><div class="st-h"><b>Runtime enforcement</b><span class="dim">on allowed traffic</span></div><div class="st-1" style="display:flex;gap:18px;flex-wrap:wrap">
+        <div><label class="enf-lab">Mode</label><div class="seg mini" id="wcPolMode">${['monitor','block','shadow'].map(m=>`<button data-m="${m}" class="${W.mode===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
+        <div><label class="enf-lab">PII handling</label><div class="seg mini" id="wcPolPii">${['log','redact','block'].map(m=>`<button data-m="${m}" class="${W.pii_policy===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div></div></div>`;
     const managedRules=(P.rules||[]).filter(r=>!wcRuleCustom(r));
     const attachedCustom=(P.rules||[]).filter(r=>wcRuleCustom(r)&&wcRuleAttached(r));
     const attachableCustom=(P.rules||[]).filter(r=>wcRuleCustom(r)&&!wcRuleAttached(r));
     const cats=[...new Set((P.rules||[]).filter(wcRuleCustom).map(r=>r.category||r.source).filter(Boolean))];
     const cgroups=wcRuleGroups();
-    const detrules=`<div class="pol-secn">Detection rules <span class="h">— content this policy inspects</span></div>
-      <div class="st"><div class="st-h"><b>Custom rules</b><span class="dim">${attachedCustom.length} attached</span></div>
+    const detrulesInner=`<div class="st"><div class="st-h"><b>Custom rules</b><span class="dim">${attachedCustom.length} attached</span></div>
         <div class="st-1"><div class="chips" style="flex-direction:column;align-items:stretch;gap:6px">
           ${attachedCustom.length?attachedCustom.map(r=>`<div class="rt"><span class="dot ${r.effective_action==='block'?'block':'monitor'}"></span><span class="nm">${esc(r.name||r.id)}</span><span class="rid">${esc(r.id)}</span><button class="x" data-detach="${esc(r.id)}" title="Detach">✕</button></div>`).join(''):'<span class="pol-empty">No custom rules scoped to this policy — attach one or a group below.</span>'}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
@@ -9007,51 +9089,53 @@ function wcPolPaint(){
             <select class="pick" id="wcGroupAttach"><option value="">＋ Attach group…</option>${cats.map(c=>`<option value="cat:${esc(c)}">Category · ${esc(c)}</option>`).join('')}${cgroups.map((g,i)=>`<option value="cg:${i}">Custom · ${esc(g.name)} (${(g.rules||[]).length})</option>`).join('')}</select>
             <button class="pick" id="wcNewGroup" style="cursor:pointer">＋ New custom group</button>
           </div></div></div></div>
-      <div class="st"><div class="st-h"><b>Managed baseline</b><span class="dim">all policies</span></div>
-        <div class="st-1"><span class="pol-empty">${managedRules.length} managed detection rule${managedRules.length!==1?'s':''} apply to every policy (built-in pack). Tune on the Rules screen.</span></div></div>`;
+      <div class="st"><div class="st-h"><b>Managed baseline</b><span class="dim">all policies</span></div><div class="st-1"><span class="pol-empty">${managedRules.length} managed detection rule${managedRules.length!==1?'s':''} apply to every policy (built-in pack).</span></div></div>`;
     const advCount=W.tools_deny.length+W.scopes_deny.length+(W.tokens_per_day?1:0)+(W.requests_per_minute?1:0);
-    const advanced=`<button class="pol-adv-btn ${P.adv?'open':''}" id="wcPolAdv"><span class="chev">▸</span>Advanced <span class="dim">explicit denies · ABAC · budgets${advCount?' · '+advCount+' set':''}</span></button>
-      ${P.adv?`${one('Tools · explicitly blocked','overrides an allow','tools_deny','deny',wcPick('tools_deny',C.tools,C.toolDesc),'none')}
-        ${one('Data scopes · denied','wildcards + ${sub} ABAC','scopes_deny','deny',wcScopeInput('scopes_deny',C.scopes),'none')}
-        <div class="st"><div class="st-h"><b>Budgets</b><span class="dim">per user</span></div><div class="st-1" style="display:flex;gap:12px">
-          <div style="flex:1"><label class="pol-empty" style="display:block;margin-bottom:4px;font-size:9.5px;text-transform:uppercase;letter-spacing:.05em">Tokens / day</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolTok" type="number" min="0" value="${W.tokens_per_day}"></div>
-          <div style="flex:1"><label class="pol-empty" style="display:block;margin-bottom:4px;font-size:9.5px;text-transform:uppercase;letter-spacing:.05em">Requests / min</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolRpm" type="number" min="0" value="${W.requests_per_minute}"></div></div></div>`:''}`;
-    const stmts=summary+grants+guardrails+detrules+advanced+`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
-    const side=`<div class="pol-side">
-      <div class="side-card"><div class="sh">Runtime enforcement <span class="dim">on allowed traffic</span></div><div class="sb">
-        <div class="enf-row"><label>Mode</label><div class="seg mini" id="wcPolMode">${['monitor','block','shadow'].map(m=>`<button data-m="${m}" class="${W.mode===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
-        <div class="enf-row"><label>PII handling</label><div class="seg mini" id="wcPolPii">${['log','redact','block'].map(m=>`<button data-m="${m}" class="${W.pii_policy===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
-      </div></div>
-      ${(()=>{const t=wcPolTelFor(W.name); const ago=t.last?wcFmtAgo(t.last):'—'; const rate=t.requests?Math.round(t.blocked/t.requests*100):0;
-        return `<div class="side-card"><div class="sh">Policy activity <span class="dim">${esc(isRealOrg?dashboardRangeLabel():'last 30d')}</span></div>
-        ${t.any?`<div class="pol-tel">
-            <div class="tstat"><span class="tk">Requests</span><span class="tv">${wcNum(t.requests)}</span></div>
-            <div class="tstat"><span class="tk">Blocked</span><span class="tv ${t.blocked?'bad':''}">${wcNum(t.blocked)}${t.requests?` <span class="tpct">${rate}%</span>`:''}</span></div>
-            <div class="tstat"><span class="tk">Users</span><span class="tv">${wcNum(t.users)}</span></div>
-            <div class="tstat"><span class="tk">Devices</span><span class="tv">${wcNum(t.devices)}</span></div>
-            ${t.attacks?`<div class="tstat"><span class="tk">Attacks</span><span class="tv bad">${wcNum(t.attacks)}</span></div>`:''}
-            <div class="tstat"><span class="tk">Last active</span><span class="tv" style="font-size:12px">${esc(ago)}</span></div>
-          </div>
-          ${t.recent&&t.recent.length?`<div class="sb" style="padding-top:10px"><div class="tk" style="margin-bottom:7px">Recent decisions</div>
-            ${t.recent.map(d=>`<div class="tdec"><span class="dot ${d.vcls==='Blocked'?'block':d.vcls==='Monitored'?'monitor':'allow'}"></span><span class="tu mono">${esc(String(d.user||'—').split('@')[0])}</span><span class="tm mono">${esc(d.model||'')}</span><span class="tt">${esc(wcFmtAgo(d.ts))}</span></div>`).join('')}
-            <button class="btn sm" style="margin-top:9px" id="wcPolViewAct">View in Activity →</button></div>`:''}`
-          :`<div class="sb pol-empty">No traffic attributed to this policy yet${t.devices?'':' — no devices are assigned to it'}. Per-policy interactions, denials and attacks appear here as enrolled devices report.</div>`}
-        </div>`;})()}
-      </div>`;
-    body=`<div class="pol-cols"><div class="pol-main">${stmts}</div>${side}</div>
+    const advInner=one('Tools · explicitly blocked','overrides an allow','tools_deny','deny',wcPick('tools_deny',C.tools,C.toolDesc),'none')
+      +one('Data scopes · denied','wildcards + ${sub} ABAC','scopes_deny','deny',wcScopeInput('scopes_deny',C.scopes),'none')
+      +`<div class="st"><div class="st-h"><b>Budgets</b><span class="dim">per user</span></div><div class="st-1" style="display:flex;gap:12px">
+        <div style="flex:1"><label class="enf-lab">Tokens / day</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolTok" type="number" min="0" value="${W.tokens_per_day}"></div>
+        <div style="flex:1"><label class="enf-lab">Requests / min</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolRpm" type="number" min="0" value="${W.requests_per_minute}"></div></div></div>`;
+    const open=P.open||(P.open=new Set(['access']));
+    const acc=(id,title,sum,inner)=>`<div class="acc ${open.has(id)?'open':''}"><button class="acc-h" data-acc="${id}"><span class="chev">▸</span><b>${title}</b><span class="acc-sum">${esc(sum)}</span></button>${open.has(id)?`<div class="acc-b">${inner}</div>`:''}</div>`;
+    const acts=`<div class="pol-acts"><button class="btn sm" id="wcPolAI"><span style="color:var(--accent);font-weight:700">✦</span> Edit with AI</button><button class="btn sm" id="wcPolTpl">Apply template</button></div>`;
+    const main=summary+acts
+      +acc('access','Access grants',`${W.models_allow.length} model${W.models_allow.length!==1?'s':''} · ${W.tools_allow.length} tool${W.tools_allow.length!==1?'s':''} · ${W.scopes_allow.length} scope${W.scopes_allow.length!==1?'s':''}`,accessInner)
+      +acc('guard','Guardrails',`blocks ${W.topics_deny.length} topic${W.topics_deny.length!==1?'s':''} · ${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label} · PII ${W.pii_policy||'inherit'}`,guardInner)
+      +acc('rules','Detection rules',`${attachedCustom.length} custom · ${managedRules.length} managed baseline`,detrulesInner)
+      +acc('adv','Advanced',`explicit denies · ABAC · budgets${advCount?' · '+advCount+' set':''}`,advInner)
+      +`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
+    const t=wcPolTelFor(W.name); const ago=t.last?wcFmtAgo(t.last):'—'; const rate=t.requests?Math.round(t.blocked/t.requests*100):0;
+    const side=`<div class="pol-side"><div class="side-card"><div class="sh">Policy activity <span class="dim">${esc(isRealOrg?dashboardRangeLabel():'last 30d')}</span></div>
+      ${t.any?`<div class="pol-tel">
+          <div class="tstat"><span class="tk">Requests</span><span class="tv">${wcNum(t.requests)}</span></div>
+          <div class="tstat"><span class="tk">Blocked</span><span class="tv ${t.blocked?'bad':''}">${wcNum(t.blocked)}${t.requests?` <span class="tpct">${rate}%</span>`:''}</span></div>
+          <div class="tstat"><span class="tk">Users</span><span class="tv">${wcNum(t.users)}</span></div>
+          <div class="tstat"><span class="tk">Devices</span><span class="tv">${wcNum(t.devices)}</span></div>
+          ${t.attacks?`<div class="tstat"><span class="tk">Attacks</span><span class="tv bad">${wcNum(t.attacks)}</span></div>`:''}
+          <div class="tstat"><span class="tk">Last active</span><span class="tv" style="font-size:12px">${esc(ago)}</span></div></div>
+        ${t.recent&&t.recent.length?`<div class="sb" style="padding-top:10px"><div class="tk" style="margin-bottom:7px">Recent decisions</div>
+          ${t.recent.map(d=>`<div class="tdec"><span class="dot ${d.vcls==='Blocked'?'block':d.vcls==='Monitored'?'monitor':'allow'}"></span><span class="tu mono">${esc(String(d.user||'—').split('@')[0])}</span><span class="tm mono">${esc(d.model||'')}</span><span class="tt">${esc(wcFmtAgo(d.ts))}</span></div>`).join('')}
+          <button class="btn sm" style="margin-top:9px" id="wcPolViewAct">View in Activity →</button></div>`:''}`
+        :`<div class="sb pol-empty">No traffic attributed to this policy yet${t.devices?'':' — no devices assigned'}. Interactions, denials and attacks appear here as enrolled devices report.</div>`}
+      </div></div>`;
+    body=`<div class="pol-cols"><div class="pol-main">${main}</div>${side}</div>
       ${P.dirty?`<div class="pendbar"><span>Unsaved changes → ${esc(W.name)}</span><button class="btn" id="wcPolDiscard">Discard</button><button class="btn accent" id="wcPolSave">Save changes</button></div>`:''}`;
   }
   root.innerHTML=`<div style="display:flex;align-items:center;gap:10px;margin:2px 0 12px;flex-wrap:wrap">
       <h2 class="sec" style="margin:0">Policies <span class="subtle" style="font-weight:400">· entitlements per subject, compiled to OPA (${P.roles.length})</span></h2>
-      <div class="viewtog"><button class="${P.view==='editor'?'on':''}" data-view="editor">Editor</button><button class="${P.view==='source'?'on':''}" data-view="source">Rego / data</button></div>
+      <div class="viewtog"><button class="${P.view!=='code'?'on':''}" data-view="guided">Guided</button><button class="${P.view==='code'?'on':''}" data-view="code">Code</button></div>
     </div>
     <div class="pol-grid">${rail}<div style="min-width:0">${body}</div></div>`;
   document.body.classList.toggle('wc-haspend', !!(W&&P.dirty));
   root.querySelectorAll('[data-subj]').forEach(b=>b.onclick=()=>wcPolSelect(b.dataset.subj));
   root.querySelectorAll('.viewtog button').forEach(b=>b.onclick=()=>{P.view=b.dataset.view;wcPolPaint();});
   const nb=root.querySelector('#wcPolNew'); if(nb) nb.onclick=wcPolNew;
-  if(!W||P.view==='source') return;
-  const ab=root.querySelector('#wcPolAdv'); if(ab) ab.onclick=()=>{P.adv=!P.adv;wcPolPaint();};
+  if(!W) return;
+  if(P.view==='code'){ const ca=root.querySelector('#wcPolCodeApply'); if(ca) ca.onclick=wcPolCodeApply; return; }
+  root.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>{const id=b.dataset.acc;P.open.has(id)?P.open.delete(id):P.open.add(id);wcPolPaint();});
+  const aiB=root.querySelector('#wcPolAI'); if(aiB) aiB.onclick=wcPolAI;
+  const tplB=root.querySelector('#wcPolTpl'); if(tplB) tplB.onclick=wcPolTemplates;
   root.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{const [f,i]=x.dataset.del.split('|');W[f].splice(+i,1);P.dirty=true;wcPolPaint();});
   root.querySelectorAll('select[data-pick]').forEach(sel=>sel.onchange=()=>{const f=sel.dataset.pick,v=sel.value;if(v&&!W[f].includes(v)){W[f].push(v);P.dirty=true;wcPolPaint();}});
   root.querySelectorAll('input[data-add]').forEach(inp=>inp.onkeydown=e=>{if(e.key==='Enter'){const v=inp.value.trim();if(v&&!W[inp.dataset.add].includes(v)){W[inp.dataset.add].push(v);P.dirty=true;wcPolPaint();}}});
