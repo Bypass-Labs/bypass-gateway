@@ -1,3 +1,15 @@
+## Task: Policies experience — iterate to best-in-class (2026-07-15) [ACTIVE LOOP]
+Goal: most intuitive / visually pleasing / robust Policies (OPA entitlements) screen,
+integrated with the telemetry we collect (per-policy activity: interactions, denials,
+assigned users, recent decisions). Loop: research best practice → implement → verify → commit.
+Telemetry sources: getDashboardRoleEvidence (/api/dashboard/personas: per-role users/
+interactions/blocked/attacks/last_seen), /api/admin/activity (per-user, join to role),
+fleet device→role assignment. Base: commit 7cff495 (simple-by-default Policies).
+- [ ] Iter1: per-policy telemetry panel (role evidence + recent decisions)
+- [ ] Iter2: assigned users/devices (device→role) + coverage
+- [ ] Iter3: robustness — unused-grant / conflict / coverage warnings from telemetry
+- [ ] Iter4+: visual + intuitiveness polish
+
 ## Task: webcook Console reskin — 6 pages + new shell (2026-07-15) [ACTIVE]
 
 Reference: `/Users/stepan/Downloads/webcook-console-final.html` (interactive mock)
