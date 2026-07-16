@@ -683,6 +683,13 @@
   .policy-filter-date{display:flex;align-items:center;gap:6px;color:var(--text-2);font-size:11px;white-space:nowrap;}.policy-filter-date .input{min-width:145px;}
   .policy-table-wrap{border:1px solid var(--border);border-radius:var(--radius-md);overflow:auto;background:var(--surface);}.policy-table{border-collapse:collapse;width:100%;min-width:880px;}.policy-table.rules{min-width:1260px;}
   .policy-table th,.policy-table td{border-bottom:1px solid var(--border);padding:11px 12px;text-align:left;vertical-align:top;font-size:12px;}.policy-table tr:last-child td{border-bottom:0;}.policy-table th{position:sticky;top:0;z-index:1;background:var(--surface-2);color:var(--text-3);font-size:10px;text-transform:uppercase;font-weight:600;}.policy-table tbody tr:hover{background:var(--surface-2);}
+  .rule-group-head td{background:var(--surface-2);padding:6px 12px;}.rule-group-head:hover td{background:var(--surface-2);}.rule-group-head.rg-drop td{outline:2px dashed var(--accent);outline-offset:-3px;}
+  .rg-toggle{background:none;border:0;font:inherit;font-weight:600;color:var(--text);cursor:pointer;padding:0;}.rg-chev{display:inline-block;width:1em;color:var(--text-3);}
+  .rg-count{margin-left:8px;font-size:10.5px;color:var(--text-3);font-family:var(--font-mono);text-transform:none;letter-spacing:0;}
+  .rule-row.rr-drop td{box-shadow:inset 0 2px 0 var(--accent);}
+  .rule-pri-cell{display:flex;align-items:center;gap:6px;}
+  .rule-drag{cursor:grab;color:var(--text-3);user-select:none;font-size:14px;line-height:1;}.rule-drag:active{cursor:grabbing;}
+  .rule-pri-input{width:50px;padding:3px 5px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-family:var(--font-mono);font-size:12px;text-align:center;}.rule-pri-input:disabled{opacity:.5;}
   .policy-primary{font-weight:600;font-size:12px;overflow-wrap:anywhere;}.policy-secondary{color:var(--text-3);font-size:10px;margin-top:3px;font-family:var(--font-mono);overflow-wrap:anywhere;}.policy-cell-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
   .policy-state{display:inline-flex;align-items:center;min-height:22px;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;text-transform:capitalize;background:var(--surface-2);color:var(--text-2);}.policy-state.allow,.policy-state.allowed,.policy-state.active{background:var(--success-bg);color:var(--success-fg);}.policy-state.block,.policy-state.blocked,.policy-state.archived{background:var(--danger-bg);color:var(--danger-fg);}.policy-state.monitor,.policy-state.monitored,.policy-state.pending_approval{background:var(--warning-bg);color:var(--warning-fg);}.policy-state.draft,.policy-state.disabled{background:var(--surface-2);color:var(--text-2);}
   .policy-inline-select{height:32px;max-width:150px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;font-size:11px;padding:0 8px;}
@@ -1598,7 +1605,7 @@ import {
   publishTenantApplicationMode, publishTenantApplicationChanges,
   getTenantPolicyHistory, getTenantPolicyVersion, previewTenantPolicyRollback, rollbackTenantPolicy,
   getTenantPolicyRules, previewTenantRuleWrite, createTenantRule, updateTenantRule,
-  validateTenantRule, previewTenantRuleTransition, transitionTenantRule,
+  validateTenantRule, previewTenantRuleTransition, transitionTenantRule, setTenantRulePriority,
   previewTenantRuleBulk, mutateTenantRuleBulk, previewTenantRuleOverride, setTenantRuleOverride,
   previewTenantAIInstructionRetention, setTenantAIInstructionRetention,
   testTenantRule, proposeTenantRulesWithAI,
@@ -4906,16 +4913,8 @@ async function renderRulesView() {
       </div>
       <div class="policy-table-wrap">
         <table class="policy-table rules">
-          <thead><tr><th scope="col">Select</th><th scope="col">Rule</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Action</th><th scope="col">Severity</th><th scope="col">Actions</th></tr></thead>
-          <tbody>${rules.map(rule=>`<tr>
-            <td><input type="checkbox" aria-label="Select ${esc(rule.name||rule.id)}" data-policy-rule-check="${esc(rule.id)}" ${policyRuleSelection.has(rule.id)?'checked':''} ${policy.can_manage?'':'disabled'} onchange="policyToggleRule(this.dataset.policyRuleCheck,this.checked)"></td>
-            <td><button type="button" class="link-button" style="text-align:left;padding:0;color:var(--text)" aria-haspopup="dialog" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"><span class="policy-primary">${esc(rule.name||rule.id)}</span></button><div class="policy-secondary">${esc(rule.id)}</div><div class="policy-note">${esc(rule.description||ruleConditionSummary(rule))}</div></td>
-            <td><span class="policy-note" style="font-weight:600;color:var(--text)">${rule.source==='managed'?'Managed':'Custom'}</span></td>
-            <td>${policyStateMarkup(rule.status)}${rule.approval_required?'<div class="policy-note">approval required</div>':''}</td>
-            <td>${policyStateMarkup(rule.effective_action)}${rule.override_applied?`<div class="policy-note">Override from ${esc(ruleActionLabel(rule.configured_action))}</div>`:''}${rule.override_locked?'<div class="policy-note">Fail-closed lock</div>':''}</td>
-            <td>${policyStateMarkup(rule.severity)}</td>
-            <td><div class="policy-cell-actions">${ruleLifecycleActions(rule,policy.can_manage)}<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">History</button></div></td>
-          </tr>`).join('')}</tbody>
+          <thead><tr><th scope="col">Select</th><th scope="col">Rule</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Action</th><th scope="col">Severity</th><th scope="col">Priority</th><th scope="col">Actions</th></tr></thead>
+          <tbody>${renderGroupedRuleRows(rules, policy.can_manage)}</tbody>
         </table>
         ${rules.length?'':'<div class="policy-empty">No rules match the current server-side filters.</div>'}
       </div>`;
@@ -4930,6 +4929,51 @@ async function renderRulesView() {
   } catch (error) {
     if (isActiveRenderTarget(c)) c.innerHTML = adminErrorMarkup('tenant-rules', error, 'Could not load tenant rules');
   }
+}
+
+// ── Rules screen: category grouping + priority (drag + numeric field) ────────
+const RULE_CAT_ORDER=['PI','PE','RP','OM','RM','ED','PII','JI','COMBO','CUSTOM'];
+function ruleGroupLabel(c){ return c==='CUSTOM'?'Custom rules':wcRuleCatName(c); }
+function renderGroupedRuleRows(rules, canManage){
+  if(!rules.length) return '';
+  const grouped={};
+  rules.forEach(r=>{const cat=r.source==='managed'?wcRuleCat(r.id):'CUSTOM';(grouped[cat]=grouped[cat]||[]).push(r);});
+  Object.values(grouped).forEach(list=>list.sort((a,b)=>((a.priority||999)-(b.priority||999))||String(a.name||a.id).localeCompare(String(b.name||b.id))));
+  const cats=RULE_CAT_ORDER.filter(c=>grouped[c]).concat(Object.keys(grouped).filter(c=>!RULE_CAT_ORDER.includes(c)));
+  const collapsed=window.wcRuleGroupsCollapsed=window.wcRuleGroupsCollapsed||new Set();
+  return cats.map(cat=>{
+    const list=grouped[cat], isCol=collapsed.has(cat);
+    const blocking=list.filter(r=>r.effective_action==='block'&&r.status==='active').length;
+    const head=`<tr class="rule-group-head"${canManage?` ondragover="event.preventDefault();this.classList.add('rg-drop')" ondragleave="this.classList.remove('rg-drop')" ondrop="wcRuleDropTop(event,'${cat}')"`:''}>
+      <td colspan="8"><button type="button" class="rg-toggle" onclick="wcToggleRuleGroup('${cat}')"><span class="rg-chev" id="rgchev-${cat}">${isCol?'▸':'▾'}</span> ${esc(ruleGroupLabel(cat))}</button><span class="rg-count">${list.length} rule${list.length!==1?'s':''}${blocking?` · ${blocking} block`:''}</span></td></tr>`;
+    if(isCol) return head;
+    return head + list.map(rule=>`<tr class="rule-row" data-rule-group="${cat}"${canManage?` ondragover="event.preventDefault();this.classList.add('rr-drop')" ondragleave="this.classList.remove('rr-drop')" ondrop="wcRuleDrop(event,'${esc(rule.id)}')"`:''}>
+      <td><input type="checkbox" aria-label="Select ${esc(rule.name||rule.id)}" data-policy-rule-check="${esc(rule.id)}" ${policyRuleSelection.has(rule.id)?'checked':''} ${canManage?'':'disabled'} onchange="policyToggleRule(this.dataset.policyRuleCheck,this.checked)"></td>
+      <td><button type="button" class="link-button" style="text-align:left;padding:0;color:var(--text)" aria-haspopup="dialog" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"><span class="policy-primary">${esc(rule.name||rule.id)}</span></button><div class="policy-secondary">${esc(rule.id)}</div><div class="policy-note">${esc(rule.description||ruleConditionSummary(rule))}</div></td>
+      <td><span class="policy-note" style="font-weight:600;color:var(--text)">${rule.source==='managed'?'Managed':'Custom'}</span></td>
+      <td>${policyStateMarkup(rule.status)}${rule.approval_required?'<div class="policy-note">approval required</div>':''}</td>
+      <td>${policyStateMarkup(rule.effective_action)}${rule.override_applied?`<div class="policy-note">Override from ${esc(ruleActionLabel(rule.configured_action))}</div>`:''}${rule.override_locked?'<div class="policy-note">Fail-closed lock</div>':''}</td>
+      <td>${policyStateMarkup(rule.severity)}</td>
+      <td><div class="rule-pri-cell">${canManage?`<span class="rule-drag" draggable="true" ondragstart="wcRuleDragStart(event,'${esc(rule.id)}')" ondragend="wcRuleDragEnd()" title="Drag to reprioritize">⠿</span>`:''}<input class="rule-pri-input" type="number" min="1" value="${rule.priority||''}" ${canManage?'':'disabled'} data-rule-pri="${esc(rule.id)}" onchange="wcSaveRulePriority('${esc(rule.id)}',this.value)" aria-label="Priority for ${esc(rule.name||rule.id)}"></div></td>
+      <td><div class="policy-cell-actions">${ruleLifecycleActions(rule,canManage)}<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">History</button></div></td>
+    </tr>`).join('');
+  }).join('');
+}
+window.wcToggleRuleGroup=cat=>{const s=window.wcRuleGroupsCollapsed=window.wcRuleGroupsCollapsed||new Set();const hide=!s.has(cat);hide?s.add(cat):s.delete(cat);document.querySelectorAll(`tr[data-rule-group="${cat}"]`).forEach(tr=>{tr.hidden=hide;});const ch=document.getElementById('rgchev-'+cat);if(ch)ch.textContent=hide?'▸':'▾';};
+window.wcRuleDragId=null;
+window.wcRuleDragStart=(ev,id)=>{window.wcRuleDragId=id;ev.dataTransfer.effectAllowed='move';try{ev.dataTransfer.setData('text/plain',id);}catch(_){}};
+window.wcRuleDragEnd=()=>{document.querySelectorAll('.rr-drop,.rg-drop').forEach(el=>el.classList.remove('rr-drop','rg-drop'));};
+function rulePriorityOf(id){const el=document.querySelector('[data-rule-pri="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"]');return Number(el&&el.value)||0;}
+window.wcRuleDrop=(ev,targetId)=>{ev.preventDefault();wcRuleDragEnd();const src=window.wcRuleDragId;window.wcRuleDragId=null;if(!src||src===targetId)return;const tp=rulePriorityOf(targetId)||10;wcSaveRulePriority(src,Math.max(1,tp-1));};
+window.wcRuleDropTop=(ev)=>{ev.preventDefault();wcRuleDragEnd();const src=window.wcRuleDragId;window.wcRuleDragId=null;if(src)wcSaveRulePriority(src,1);};
+async function wcSaveRulePriority(ruleId,priority){
+  if(!currentPolicyHead||currentPolicyHead.can_manage!==true){showToast('View-only access — cannot change priority');return;}
+  const p=Math.max(1,Math.round(Number(priority)||0));
+  try{
+    await setTenantRulePriority({expected_revision:currentPolicyHead.revision,rule_id:ruleId,priority:p},createPolicyRequestKey());
+    showToast('Priority updated');
+    refreshCurrentView('rules');
+  }catch(e){ showToast('Priority update failed — '+((e&&e.message)||'retry')); refreshCurrentView('rules'); }
 }
 
 window.schedulePolicyRuleSearch = value => {
@@ -8858,11 +8902,15 @@ function wcConfirm(title,msg){
     wcSheet({title,body:`<p style="font-size:13.5px">${esc(msg)}</p>`,foot:[no,yes]});
   });
 }
+const WC_RULE_CATS={PI:'Prompt injection',PE:'Prompt extraction',RP:'Role-play',OM:'Obfuscation',RM:'Refusal manipulation',ED:'Exfiltration',PII:'PII',JI:'Jailbreak',COMBO:'Multi-signal'};
+function wcRuleCat(id){const m=/^R-EN-(PI|PE|RP|OM|RM|ED|PII|JI|COMBO)-/.exec(String(id||''));return m?m[1]:'OTHER';}
+function wcRuleCatName(c){return WC_RULE_CATS[c]||c;}
 function wcNormRole(r){
   const a=x=>Array.isArray(x)?x.slice():[];
   return {name:r.name||r.id||'role', mode:r.mode||'', pii_policy:r.pii_policy||'',
     models_allow:a(r.models_allow), tools_allow:a(r.tools_allow), tools_deny:a(r.tools_deny),
     scopes_allow:a(r.scopes_allow), scopes_deny:a(r.scopes_deny), topics_deny:a(r.topics_deny),
+    excluded_rules:a(r.excluded_rules), excluded_categories:a(r.excluded_categories),
     tokens_per_day:Number(r.tokens_per_day)||0, requests_per_minute:Number(r.requests_per_minute)||0};
 }
 function wcCloneRole(r){ return JSON.parse(JSON.stringify(r)); }
@@ -9086,7 +9134,26 @@ function wcPolPaint(){
     const attachableCustom=(P.rules||[]).filter(r=>wcRuleCustom(r)&&!wcRuleAttached(r));
     const cats=[...new Set((P.rules||[]).filter(wcRuleCustom).map(r=>r.category||r.source).filter(Boolean))];
     const cgroups=wcRuleGroups();
-    const detrulesInner=`<div class="pol-libnote">Detection rules come from your shared <b>Rules</b> — actions (monitor / block) are managed there; here you choose <b>which rules protect this policy</b>. <a href="#" data-gorules>Open Rules →</a></div>
+    const exCats=W.excluded_categories||[], exRules=W.excluded_rules||[];
+    const mCatCount=c=>managedRules.filter(r=>wcRuleCat(r.id)===c).length;
+    const mcats=[...new Set(managedRules.map(r=>wcRuleCat(r.id)))].sort();
+    const ruleExcluded=r=>!r.override_locked&&(exRules.includes(r.id)||exCats.includes(wcRuleCat(r.id)));
+    const appliedManaged=managedRules.filter(r=>!ruleExcluded(r)).length;
+    const excludable=managedRules.filter(r=>!r.override_locked&&!exRules.includes(r.id)&&!exCats.includes(wcRuleCat(r.id)));
+    const exByCat={}; excludable.forEach(r=>{(exByCat[wcRuleCat(r.id)]=exByCat[wcRuleCat(r.id)]||[]).push(r);});
+    const managedCard=`<div class="st"><div class="st-h"><b>Managed rules</b><span class="dim">${appliedManaged} of ${managedRules.length} apply</span></div>
+      <div class="st-1"><div class="chips" style="flex-direction:column;align-items:stretch;gap:6px">
+        ${(exCats.length||exRules.length)?`<div style="display:flex;flex-wrap:wrap;gap:5px">
+          ${exCats.map(c=>`<span class="pchipx deny">Group · ${esc(wcRuleCatName(c))}<span class="x" data-unexcat="${esc(c)}" title="Restore">✕</span></span>`).join('')}
+          ${exRules.map(id=>`<span class="pchipx deny">${esc(id)}<span class="x" data-unexrule="${esc(id)}" title="Restore">✕</span></span>`).join('')}
+        </div>`:'<span class="pol-empty">All managed rules apply. Exclude a group or rule below to carve exceptions for this policy.</span>'}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <select class="pick" id="wcExGroup"><option value="">＋ Exclude group…</option>${mcats.filter(c=>!exCats.includes(c)).map(c=>`<option value="${esc(c)}">${esc(wcRuleCatName(c))} (${mCatCount(c)})</option>`).join('')}</select>
+          ${excludable.length?`<select class="pick" id="wcExRule"><option value="">＋ Exclude rule…</option>${Object.keys(exByCat).sort().map(c=>`<optgroup label="${esc(wcRuleCatName(c))}">${exByCat[c].map(r=>`<option value="${esc(r.id)}">${esc(r.name||r.id)}</option>`).join('')}</optgroup>`).join('')}</select>`:''}
+        </div>
+        <span class="pol-empty" style="margin-top:2px">Fail-closed rules can't be excluded — they always apply.</span>
+      </div></div></div>`;
+    const detrulesInner=`<div class="pol-libnote">Detection rules come from your shared <b>Rules</b> — actions (monitor / block) are managed there; here you choose <b>which rules protect this policy</b> and can exclude specific rules or groups. <a href="#" data-gorules>Open Rules →</a></div>
       <div class="st"><div class="st-h"><b>Custom rules</b><span class="dim">${attachedCustom.length} attached</span></div>
         <div class="st-1"><div class="chips" style="flex-direction:column;align-items:stretch;gap:6px">
           ${attachedCustom.length?attachedCustom.map(r=>`<div class="rt"><span class="dot ${r.effective_action==='block'?'block':'monitor'}"></span><span class="nm">${esc(r.name||r.id)}</span><span class="rid">${esc(r.id)}</span><button class="x" data-detach="${esc(r.id)}" title="Detach">✕</button></div>`).join(''):'<span class="pol-empty">No custom rules scoped to this policy — attach one or a group below.</span>'}
@@ -9095,7 +9162,7 @@ function wcPolPaint(){
             <select class="pick" id="wcGroupAttach"><option value="">＋ Attach group…</option>${cats.map(c=>`<option value="cat:${esc(c)}">Category · ${esc(c)}</option>`).join('')}${cgroups.map((g,i)=>`<option value="cg:${i}">Custom · ${esc(g.name)} (${(g.rules||[]).length})</option>`).join('')}</select>
             <button class="pick" id="wcNewGroup" style="cursor:pointer">＋ New custom group</button>
           </div></div></div></div>
-      <div class="st"><div class="st-h"><b>Managed baseline</b><span class="dim">all policies</span></div><div class="st-1"><span class="pol-empty">${managedRules.length} managed detection rule${managedRules.length!==1?'s':''} apply to every policy (built-in pack).</span></div></div>`;
+      ${managedCard}`;
     const advCount=W.tools_deny.length+W.scopes_deny.length+(W.tokens_per_day?1:0)+(W.requests_per_minute?1:0);
     const advInner=one('Tools · explicitly blocked','overrides an allow','tools_deny','deny',wcPick('tools_deny',C.tools,C.toolDesc),'none')
       +one('Data scopes · denied','wildcards + ${sub} ABAC','scopes_deny','deny',wcScopeInput('scopes_deny',C.scopes),'none')
@@ -9108,7 +9175,7 @@ function wcPolPaint(){
     const main=summary+acts
       +acc('access','Access grants',`${W.models_allow.length} model${W.models_allow.length!==1?'s':''} · ${W.tools_allow.length} tool${W.tools_allow.length!==1?'s':''} · ${W.scopes_allow.length} scope${W.scopes_allow.length!==1?'s':''}`,accessInner)
       +acc('guard','Guardrails',`blocks ${W.topics_deny.length} topic${W.topics_deny.length!==1?'s':''} · ${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label} · PII ${W.pii_policy||'inherit'}`,guardInner)
-      +acc('rules','Detection rules',`${attachedCustom.length} custom · ${managedRules.length} managed baseline`,detrulesInner)
+      +acc('rules','Detection rules',`${attachedCustom.length} custom · ${appliedManaged}/${managedRules.length} managed`,detrulesInner)
       +acc('adv','Advanced',`explicit denies · ABAC · budgets${advCount?' · '+advCount+' set':''}`,advInner)
       +`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
     body=`<div class="pol-main">${main}</div>
@@ -9140,13 +9207,17 @@ function wcPolPaint(){
   const ra=root.querySelector('#wcRuleAttach'); if(ra) ra.onchange=()=>{if(ra.value)wcPolAttachRules([ra.value],true);};
   const ga=root.querySelector('#wcGroupAttach'); if(ga) ga.onchange=()=>{const v=ga.value;if(!v)return;if(v.slice(0,4)==='cat:')wcPolAttachGroup({category:v.slice(4)});else if(v.slice(0,3)==='cg:')wcPolAttachGroup(wcRuleGroups()[+v.slice(3)]||{rules:[]});};
   const ng=root.querySelector('#wcNewGroup'); if(ng) ng.onclick=wcPolCustomGroupSheet;
+  const eg=root.querySelector('#wcExGroup'); if(eg) eg.onchange=()=>{const v=eg.value;if(v&&!W.excluded_categories.includes(v)){W.excluded_categories.push(v);P.dirty=true;wcPolPaint();}};
+  const er=root.querySelector('#wcExRule'); if(er) er.onchange=()=>{const v=er.value;if(v&&!W.excluded_rules.includes(v)){W.excluded_rules.push(v);P.dirty=true;wcPolPaint();}};
+  root.querySelectorAll('[data-unexcat]').forEach(b=>b.onclick=()=>{W.excluded_categories=W.excluded_categories.filter(c=>c!==b.dataset.unexcat);P.dirty=true;wcPolPaint();});
+  root.querySelectorAll('[data-unexrule]').forEach(b=>b.onclick=()=>{W.excluded_rules=W.excluded_rules.filter(id=>id!==b.dataset.unexrule);P.dirty=true;wcPolPaint();});
   const dz=root.querySelector('#wcPolDiscard'); if(dz) dz.onclick=()=>{const cur=P.roles.find(r=>r.name===P.cur);P.work=cur?wcCloneRole(cur):null;P.dirty=false;wcPolPaint();};
   const sv=root.querySelector('#wcPolSave'); if(sv) sv.onclick=wcPolSave;
 }
 async function wcPolSave(){
   const W=wcState.pol.work;
   if(!W.models_allow.length){ const go=await wcConfirm('Save policy with no models?','This policy grants no models — every request will be denied. Save anyway?'); if(!go) return; }
-  try{ await updateAdminRole(W.name,{mode:W.mode,pii_policy:W.pii_policy,models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny,tokens_per_day:W.tokens_per_day,requests_per_minute:W.requests_per_minute});
+  try{ await updateAdminRole(W.name,{mode:W.mode,pii_policy:W.pii_policy,models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny,excluded_rules:W.excluded_rules,excluded_categories:W.excluded_categories,tokens_per_day:W.tokens_per_day,requests_per_minute:W.requests_per_minute});
     document.body.classList.remove('wc-haspend'); showToast('Policy saved'); wcPolicies();
   }catch(e){ showToast('Save failed — '+(e&&e.message||'try again')); }
 }

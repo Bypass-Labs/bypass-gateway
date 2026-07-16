@@ -377,6 +377,7 @@ export const updateTenantRule = (ruleID, body, requestKey) => policyJSON('/rules
 export const validateTenantRule = (ruleID, body, requestKey) => policyJSON('/rules/' + encodeURIComponent(ruleID) + '/validate', { method: 'POST', body, requestKey });
 export const previewTenantRuleTransition = (ruleID, body) => policyJSON('/rules/' + encodeURIComponent(ruleID) + '/preview', { method: 'POST', body });
 export const transitionTenantRule = (ruleID, operation, body, requestKey) => policyJSON('/rules/' + encodeURIComponent(ruleID) + '/' + encodeURIComponent(operation), { method: 'POST', body, requestKey });
+export const setTenantRulePriority = (body, requestKey) => policyJSON('/rule-priority', { method: 'POST', body, requestKey });
 export const previewTenantRuleBulk = body => policyJSON('/rules/bulk-preview', { method: 'POST', body });
 export const mutateTenantRuleBulk = (body, requestKey) => policyJSON('/rules/bulk', { method: 'POST', body, requestKey });
 export const previewTenantRuleOverride = body => policyJSON('/override/preview', { method: 'POST', body });
