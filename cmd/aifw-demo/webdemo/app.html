@@ -1957,6 +1957,21 @@ const i18n = {
     'd.rk.f.allsrc':'All sources','d.rk.f.allst':'All states','d.rk.f.allact':'All actions','d.rk.f.allsev':'All severities','d.rk.f.allapp':'All applications',
     'd.rk.blocking':'blocking','d.rk.managed':'Managed','d.rk.custom':'Custom',
     'd.rk.title':'Rules','d.rk.sub':'Reusable detectors — policies choose which rules apply to each subject; actions are set here. Create, review, test, and publish versioned rules.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.newrule':'New rule',
+    'd.pol.hdr':'Policies','d.pol.hdr.sub':'what each subject can access + which rules protect it, compiled to OPA','d.pol.guided':'Guided','d.pol.code':'Code',
+    'd.pol.new':'＋ New policy','d.pol.idle':'idle','d.pol.req':'req','d.pol.none':'No policies','d.pol.none.sub':'Create a policy to shape enforcement for a group of users.',
+    'd.pol.code.intro':'Edit the policy as data. The <span class="mono">aifw.authz</span> Rego is fixed &amp; audited — only <span class="mono">data.roles["{name}"]</span> changes.','d.pol.code.editable':'Editable · data.roles["{name}"]','d.pol.code.apply':'Apply &amp; save','d.pol.code.fixed':'🔒 opa.rego · fixed',
+    'd.pol.h.nomodels':'No models granted — every request is denied.','d.pol.h.notools':'No tools granted.','d.pol.h.conflict':'{n} allowed & blocked (block wins).','d.pol.h.unused':'{n} granted models unused recently — tighten to least privilege.',
+    'd.pol.sum.grants':'grants','d.pol.sum.andblocks':'and blocks','d.pol.sum.deny':'Everything else is denied by default.','d.pol.sum.runtime':'Runtime','d.pol.pii':'PII',
+    'd.pol.u.model':'model','d.pol.u.tool':'tool','d.pol.u.scope':'data scope','d.pol.u.topic':'topic','d.pol.u.custom':'custom','d.pol.u.managed':'managed',
+    'd.pol.blocks':'blocks','d.pol.set':'set','d.pol.adv.sum':'explicit denies · ABAC · budgets',
+    'd.pol.s.models':'Models','d.pol.s.tools':'Tools','d.pol.s.scopes':'Data scopes','d.pol.s.topics':'Block topics','d.pol.s.runtime':'Runtime enforcement','d.pol.s.runtime.dim':'on allowed traffic','d.pol.mode':'Mode','d.pol.pii.handling':'PII handling','d.pol.s.managed':'Managed rules','d.pol.s.custom':'Custom rules','d.pol.s.tools.deny':'Tools · explicitly blocked','d.pol.s.scopes.deny':'Data scopes · denied','d.pol.s.budgets':'Budgets','d.pol.budgets.dim':'per user','d.pol.tok':'Tokens / day','d.pol.rpm':'Requests / min',
+    'd.pol.e.models':'no model — all requests denied','d.pol.e.tools':'no tools granted','d.pol.e.scopes':'no data scopes','d.pol.e.topics':'no topic restrictions','d.pol.e.none':'none',
+    'd.pol.mode.monitor':'Monitor','d.pol.mode.block':'Block','d.pol.mode.shadow':'Shadow','d.pol.pii.log':'Log','d.pol.pii.redact':'Redact','d.pol.pii.block':'Block',
+    'd.pol.mr.apply':'{a} of {b} apply','d.pol.mr.group':'Group · ','d.pol.mr.restore':'Restore','d.pol.mr.allapply':'All managed rules apply. Exclude a group or rule below to carve exceptions for this policy.','d.pol.mr.exgroup':'＋ Exclude group…','d.pol.mr.exrule':'＋ Exclude rule…','d.pol.mr.failclosed':"Fail-closed rules can't be excluded — they always apply.",
+    'd.pol.dr.note':'Detection rules come from your shared <b>Rules</b> — actions (monitor / block) are managed there; here you choose <b>which rules protect this policy</b> and can exclude specific rules or groups.','d.pol.dr.openrules':'Open Rules →','d.pol.cr.attached':'{n} attached','d.pol.cr.none':'No custom rules scoped to this policy — attach one or a group below.','d.pol.cr.attachrule':'＋ Attach rule…','d.pol.cr.attachgroup':'＋ Attach group…','d.pol.cr.category':'Category · ','d.pol.cr.custom':'Custom · ','d.pol.cr.newgroup':'＋ New custom group','d.pol.detach':'Detach',
+    'd.pol.acc.access':'Access grants','d.pol.acc.guard':'Guardrails','d.pol.acc.rules':'Detection rules','d.pol.acc.adv':'Advanced',
+    'd.pol.act.ai':'Edit with AI','d.pol.act.tpl':'Apply template','d.pol.act.rename':'Rename',
+    'd.pol.pend.unsaved':'Unsaved changes → ','d.pol.pend.discard':'Discard','d.pol.pend.save':'Save changes','d.pol.add':'＋ add…','d.pol.addscope':'+ scope…',
     'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
     'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
     'd.side.employees': 'Employees', 'd.side.demo': 'Run scenario',
@@ -2292,6 +2307,21 @@ const i18n = {
     'd.rk.f.allsrc':'Все источники','d.rk.f.allst':'Все статусы','d.rk.f.allact':'Все действия','d.rk.f.allsev':'Все уровни','d.rk.f.allapp':'Все приложения',
     'd.rk.blocking':'блокируют','d.rk.managed':'Управляемое','d.rk.custom':'Пользовательское',
     'd.rk.title':'Правила','d.rk.sub':'Переиспользуемые детекторы — политики выбирают, какие правила применяются к каждому субъекту; действия задаются здесь. Создавайте, проверяйте, тестируйте и публикуйте версии правил.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило','d.rk.newrule':'Новое правило',
+    'd.pol.hdr':'Политики','d.pol.hdr.sub':'к чему имеет доступ каждый субъект + какие правила его защищают, компилируется в OPA','d.pol.guided':'Пошагово','d.pol.code':'Код',
+    'd.pol.new':'＋ Новая политика','d.pol.idle':'нет активности','d.pol.req':'зап','d.pol.none':'Нет политик','d.pol.none.sub':'Создайте политику, чтобы задать применение для группы пользователей.',
+    'd.pol.code.intro':'Редактируйте политику как данные. Rego <span class="mono">aifw.authz</span> зафиксирован и проверен — меняется только <span class="mono">data.roles["{name}"]</span>.','d.pol.code.editable':'Редактируется · data.roles["{name}"]','d.pol.code.apply':'Применить и сохранить','d.pol.code.fixed':'🔒 opa.rego · зафиксирован',
+    'd.pol.h.nomodels':'Модели не выданы — все запросы запрещены.','d.pol.h.notools':'Инструменты не выданы.','d.pol.h.conflict':'{n} разрешено и заблокировано (блок побеждает).','d.pol.h.unused':'{n} выданных моделей давно не используются — ограничьте по минимуму привилегий.',
+    'd.pol.sum.grants':'разрешает','d.pol.sum.andblocks':'и блокирует','d.pol.sum.deny':'Всё остальное запрещено по умолчанию.','d.pol.sum.runtime':'Применение','d.pol.pii':'PII',
+    'd.pol.u.model':'моделей','d.pol.u.tool':'инструментов','d.pol.u.scope':'обл. данных','d.pol.u.topic':'тем','d.pol.u.custom':'польз.','d.pol.u.managed':'управл.',
+    'd.pol.blocks':'блокирует','d.pol.set':'задано','d.pol.adv.sum':'явные запреты · ABAC · лимиты',
+    'd.pol.s.models':'Модели','d.pol.s.tools':'Инструменты','d.pol.s.scopes':'Области данных','d.pol.s.topics':'Блокировать темы','d.pol.s.runtime':'Применение в реальном времени','d.pol.s.runtime.dim':'на разрешённом трафике','d.pol.mode':'Режим','d.pol.pii.handling':'Обработка PII','d.pol.s.managed':'Управляемые правила','d.pol.s.custom':'Пользовательские правила','d.pol.s.tools.deny':'Инструменты · явно заблокированы','d.pol.s.scopes.deny':'Области данных · запрещены','d.pol.s.budgets':'Лимиты','d.pol.budgets.dim':'на пользователя','d.pol.tok':'Токены / день','d.pol.rpm':'Запросы / мин',
+    'd.pol.e.models':'нет моделей — все запросы запрещены','d.pol.e.tools':'инструменты не выданы','d.pol.e.scopes':'нет областей данных','d.pol.e.topics':'нет ограничений по темам','d.pol.e.none':'нет',
+    'd.pol.mode.monitor':'Монитор','d.pol.mode.block':'Блок','d.pol.mode.shadow':'Тень','d.pol.pii.log':'Лог','d.pol.pii.redact':'Маскир.','d.pol.pii.block':'Блок',
+    'd.pol.mr.apply':'{a} из {b} применяются','d.pol.mr.group':'Группа · ','d.pol.mr.restore':'Восстановить','d.pol.mr.allapply':'Все управляемые правила применяются. Исключите группу или правило ниже, чтобы сделать исключения для этой политики.','d.pol.mr.exgroup':'＋ Исключить группу…','d.pol.mr.exrule':'＋ Исключить правило…','d.pol.mr.failclosed':'Fail-closed правила нельзя исключить — они применяются всегда.',
+    'd.pol.dr.note':'Правила обнаружения берутся из ваших общих <b>Правил</b> — действия (монитор / блок) задаются там; здесь вы выбираете, <b>какие правила защищают эту политику</b>, и можете исключить отдельные правила или группы.','d.pol.dr.openrules':'Открыть правила →','d.pol.cr.attached':'{n} прикреплено','d.pol.cr.none':'Нет пользовательских правил для этой политики — прикрепите правило или группу ниже.','d.pol.cr.attachrule':'＋ Прикрепить правило…','d.pol.cr.attachgroup':'＋ Прикрепить группу…','d.pol.cr.category':'Категория · ','d.pol.cr.custom':'Пользоват. · ','d.pol.cr.newgroup':'＋ Новая группа','d.pol.detach':'Открепить',
+    'd.pol.acc.access':'Права доступа','d.pol.acc.guard':'Ограничения','d.pol.acc.rules':'Правила обнаружения','d.pol.acc.adv':'Дополнительно',
+    'd.pol.act.ai':'Изменить с ИИ','d.pol.act.tpl':'Применить шаблон','d.pol.act.rename':'Переименовать',
+    'd.pol.pend.unsaved':'Несохранённые изменения → ','d.pol.pend.discard':'Отменить','d.pol.pend.save':'Сохранить','d.pol.add':'＋ добавить…','d.pol.addscope':'+ область…',
     'd.side.rules': 'Правила', 'd.side.users': 'Пользователи',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
@@ -2636,6 +2666,8 @@ function t(k, vars) {
   if (vars) Object.keys(vars).forEach(v => { s = s.replace('{'+v+'}', vars[v]); });
   return s;
 }
+// alias for use inside functions that bind `t` as a local variable (e.g. wcPolPaint)
+const tr = (k, vars) => t(k, vars);
 function setLang(l) {
   try { localStorage.setItem('wcf-lang', l); } catch(e){}
   try { localStorage.setItem('aifw_lang', l); } catch(e){}
@@ -9080,10 +9112,10 @@ function wcPolTelFor(name){
 function wcPick(field,opts,descMap){
   const W=wcState.pol.work; const avail=opts.filter(o=>!W[field].includes(o));
   if(!avail.length) return '';
-  return `<select class="pick" data-pick="${field}"><option value="">＋ add…</option>${avail.map(o=>`<option value="${esc(o)}"${descMap&&descMap[o]?` title="${esc(descMap[o])}"`:''}>${esc(o)}</option>`).join('')}</select>`;
+  return `<select class="pick" data-pick="${field}"><option value="">${tr('d.pol.add')}</option>${avail.map(o=>`<option value="${esc(o)}"${descMap&&descMap[o]?` title="${esc(descMap[o])}"`:''}>${esc(o)}</option>`).join('')}</select>`;
 }
 function wcScopeInput(field,scopes){
-  return `<input class="pick" list="wcScopeCat" data-add="${field}" placeholder="+ scope…" aria-label="Add scope pattern">`;
+  return `<input class="pick" list="wcScopeCat" data-add="${field}" placeholder="${tr('d.pol.addscope')}" aria-label="Add scope pattern">`;
 }
 function wcChips(field,cls,empty){
   const W=wcState.pol.work; const items=W[field]||[];
@@ -9191,40 +9223,40 @@ function wcPolPaint(){
   const rail=`<div class="pol-rail">${P.roles.map(r=>{
     const t=wcPolTelFor(r.name); const dot=t.attacks?'block':(t.any?'allow':'idle');
     return `<button class="pol-subj ${r.name===P.cur?'on':''}" data-subj="${esc(r.name)}"><b>${esc(wcRolePretty(r))}</b>
-      <span class="m"><span class="rdot ${dot}" title="${t.attacks?'attacks detected':t.any?'active':'no recent activity'}"></span>${t.any?wcNum(t.requests)+' req'+(t.attacks?' · '+t.attacks+'⚠':''):'idle'}</span></button>`;
-  }).join('')}<button class="pol-new" id="wcPolNew">＋ New policy</button></div>`;
+      <span class="m"><span class="rdot ${dot}" title="${t.attacks?'attacks detected':t.any?'active':'no recent activity'}"></span>${t.any?wcNum(t.requests)+' '+tr('d.pol.req')+(t.attacks?' · '+t.attacks+'⚠':''):tr('d.pol.idle')}</span></button>`;
+  }).join('')}<button class="pol-new" id="wcPolNew">${tr('d.pol.new')}</button></div>`;
 
   let body;
-  if(!W){ body='<div class="empty"><b>No policies</b>Create a policy to shape enforcement for a group of users.</div>'; }
+  if(!W){ body='<div class="empty"><b>'+tr('d.pol.none')+'</b>'+tr('d.pol.none.sub')+'</div>'; }
   else if(P.view==='code'){
     const dataObj={[W.name]:{mode:W.mode,pii_policy:W.pii_policy,models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny,tokens_per_day:W.tokens_per_day,requests_per_minute:W.requests_per_minute}};
-    body=`<p class="subtle" style="margin:2px 0 10px">Edit the policy as data. The <span class="mono">aifw.authz</span> Rego is fixed &amp; audited — only <span class="mono">data.roles["${esc(W.name)}"]</span> changes.</p>
+    body=`<p class="subtle" style="margin:2px 0 10px">${tr('d.pol.code.intro',{name:esc(W.name)})}</p>
       <div class="code-cols">
-        <div class="pol-src"><div class="cap">Editable · data.roles["${esc(W.name)}"]</div>
+        <div class="pol-src"><div class="cap">${tr('d.pol.code.editable',{name:esc(W.name)})}</div>
           <textarea class="code-ta" id="wcPolCodeTA" spellcheck="false" aria-label="Policy data JSON">${esc(JSON.stringify(dataObj,null,2))}</textarea>
-          <div class="code-acts"><span class="code-err" id="wcPolCodeErr"></span><button class="btn accent sm" id="wcPolCodeApply">Apply &amp; save</button></div></div>
-        <div class="pol-src"><div class="cap">🔒 opa.rego · fixed</div><pre>${esc(WC_REGO_SNIPPET)}</pre></div>
+          <div class="code-acts"><span class="code-err" id="wcPolCodeErr"></span><button class="btn accent sm" id="wcPolCodeApply">${tr('d.pol.code.apply')}</button></div></div>
+        <div class="pol-src"><div class="cap">${tr('d.pol.code.fixed')}</div><pre>${esc(WC_REGO_SNIPPET)}</pre></div>
       </div>`;
   }
   else{
     const conflicts=W.tools_allow.filter(t=>W.tools_deny.includes(t));
     const health=[];
-    if(!W.models_allow.length) health.push('No models granted — every request is denied.');
-    else if(!W.tools_allow.length) health.push('No tools granted.');
-    if(conflicts.length) health.push(conflicts.length+' tool'+(conflicts.length>1?'s':'')+' allowed & blocked (block wins).');
+    if(!W.models_allow.length) health.push(tr('d.pol.h.nomodels'));
+    else if(!W.tools_allow.length) health.push(tr('d.pol.h.notools'));
+    if(conflicts.length) health.push(tr('d.pol.h.conflict',{n:conflicts.length+' '+tr('d.pol.u.tool')+(currentLang==='en'&&conflicts.length>1?'s':'')}));
     const _tel=wcPolTelFor(W.name);
-    if(_tel.any&&W.models_allow.length){const unusedM=W.models_allow.filter(m=>!_tel.modelsUsed.includes(m)); if(unusedM.length) health.push(unusedM.length+' granted model'+(unusedM.length>1?'s':'')+' unused recently — tighten to least privilege.');}
-    const n=(k,s)=>`<b>${W[k].length} ${s}${W[k].length!==1?'s':''}</b>`;
-    const summary=`<div class="pol-summary"><div class="s1">${esc(wcRolePretty(W))} grants ${n('tools_allow','tool')}, ${n('models_allow','model')}${W.scopes_allow.length?', '+n('scopes_allow','data scope'):''}${W.topics_deny.length?', and blocks '+n('topics_deny','topic'):''}. <b>Everything else is denied by default.</b></div>
-      <div class="s2"><span>Runtime <b>${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label}</b></span><span>PII <b>${W.pii_policy||'inherit'}</b></span>${health.map(h=>`<span class="warn">⚠ ${esc(h)}</span>`).join('')}</div></div>`;
+    if(_tel.any&&W.models_allow.length){const unusedM=W.models_allow.filter(m=>!_tel.modelsUsed.includes(m)); if(unusedM.length) health.push(tr('d.pol.h.unused',{n:unusedM.length}));}
+    const n=(k,s)=>`<b>${W[k].length} ${tr(s)}${currentLang==='en'&&W[k].length!==1?'s':''}</b>`;
+    const summary=`<div class="pol-summary"><div class="s1">${esc(wcRolePretty(W))} ${tr('d.pol.sum.grants')} ${n('tools_allow','d.pol.u.tool')}, ${n('models_allow','d.pol.u.model')}${W.scopes_allow.length?', '+n('scopes_allow','d.pol.u.scope'):''}${W.topics_deny.length?', '+tr('d.pol.sum.andblocks')+' '+n('topics_deny','d.pol.u.topic'):''}. <b>${tr('d.pol.sum.deny')}</b></div>
+      <div class="s2"><span>${tr('d.pol.sum.runtime')} <b>${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label}</b></span><span>${tr('d.pol.pii')} <b>${W.pii_policy||'inherit'}</b></span>${health.map(h=>`<span class="warn">⚠ ${esc(h)}</span>`).join('')}</div></div>`;
     const one=(label,dim,field,cls,pick,empty)=>`<div class="st"><div class="st-h"><b>${label}</b><span class="dim">${dim}</span></div><div class="st-1"><div class="chips">${wcChips(field,cls,empty)}${pick}</div></div></div>`;
-    const accessInner=one('Models','input.model','models_allow','allow',wcPick('models_allow',C.models),'no model — all requests denied')
-      +one('Tools','input.tool','tools_allow','allow',wcPick('tools_allow',C.tools,C.toolDesc),'no tools granted')
-      +one('Data scopes','input.scopes[]','scopes_allow','allow',wcScopeInput('scopes_allow',C.scopes),'no data scopes');
-    const guardInner=one('Block topics','input.topics[]','topics_deny','deny',wcPick('topics_deny',C.topics,C.topicDesc),'no topic restrictions')
-      +`<div class="st"><div class="st-h"><b>Runtime enforcement</b><span class="dim">on allowed traffic</span></div><div class="st-1" style="display:flex;gap:18px;flex-wrap:wrap">
-        <div><label class="enf-lab">Mode</label><div class="seg mini" id="wcPolMode">${['monitor','block','shadow'].map(m=>`<button data-m="${m}" class="${W.mode===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
-        <div><label class="enf-lab">PII handling</label><div class="seg mini" id="wcPolPii">${['log','redact','block'].map(m=>`<button data-m="${m}" class="${W.pii_policy===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div></div></div>`;
+    const accessInner=one(tr('d.pol.s.models'),'input.model','models_allow','allow',wcPick('models_allow',C.models),tr('d.pol.e.models'))
+      +one(tr('d.pol.s.tools'),'input.tool','tools_allow','allow',wcPick('tools_allow',C.tools,C.toolDesc),tr('d.pol.e.tools'))
+      +one(tr('d.pol.s.scopes'),'input.scopes[]','scopes_allow','allow',wcScopeInput('scopes_allow',C.scopes),tr('d.pol.e.scopes'));
+    const guardInner=one(tr('d.pol.s.topics'),'input.topics[]','topics_deny','deny',wcPick('topics_deny',C.topics,C.topicDesc),tr('d.pol.e.topics'))
+      +`<div class="st"><div class="st-h"><b>${tr('d.pol.s.runtime')}</b><span class="dim">${tr('d.pol.s.runtime.dim')}</span></div><div class="st-1" style="display:flex;gap:18px;flex-wrap:wrap">
+        <div><label class="enf-lab">${tr('d.pol.mode')}</label><div class="seg mini" id="wcPolMode">${['monitor','block','shadow'].map(m=>`<button data-m="${m}" class="${W.mode===m?'on':''}">${tr('d.pol.mode.'+m)}</button>`).join('')}</div></div>
+        <div><label class="enf-lab">${tr('d.pol.pii.handling')}</label><div class="seg mini" id="wcPolPii">${['log','redact','block'].map(m=>`<button data-m="${m}" class="${W.pii_policy===m?'on':''}">${tr('d.pol.pii.'+m)}</button>`).join('')}</div></div></div></div>`;
     const managedRules=(P.rules||[]).filter(r=>!wcRuleCustom(r));
     const attachedCustom=(P.rules||[]).filter(r=>wcRuleCustom(r)&&wcRuleAttached(r));
     const attachableCustom=(P.rules||[]).filter(r=>wcRuleCustom(r)&&!wcRuleAttached(r));
@@ -9237,49 +9269,50 @@ function wcPolPaint(){
     const appliedManaged=managedRules.filter(r=>!ruleExcluded(r)).length;
     const excludable=managedRules.filter(r=>!r.override_locked&&!exRules.includes(r.id)&&!exCats.includes(wcRuleCat(r.id)));
     const exByCat={}; excludable.forEach(r=>{(exByCat[wcRuleCat(r.id)]=exByCat[wcRuleCat(r.id)]||[]).push(r);});
-    const managedCard=`<div class="st"><div class="st-h"><b>Managed rules</b><span class="dim">${appliedManaged} of ${managedRules.length} apply</span></div>
+    const managedCard=`<div class="st"><div class="st-h"><b>${tr('d.pol.s.managed')}</b><span class="dim">${tr('d.pol.mr.apply',{a:appliedManaged,b:managedRules.length})}</span></div>
       <div class="st-1"><div class="chips" style="flex-direction:column;align-items:stretch;gap:6px">
         ${(exCats.length||exRules.length)?`<div style="display:flex;flex-wrap:wrap;gap:5px">
-          ${exCats.map(c=>`<span class="pchipx deny">Group · ${esc(wcRuleCatName(c))}<span class="x" data-unexcat="${esc(c)}" title="Restore">✕</span></span>`).join('')}
-          ${exRules.map(id=>`<span class="pchipx deny">${esc(id)}<span class="x" data-unexrule="${esc(id)}" title="Restore">✕</span></span>`).join('')}
-        </div>`:'<span class="pol-empty">All managed rules apply. Exclude a group or rule below to carve exceptions for this policy.</span>'}
+          ${exCats.map(c=>`<span class="pchipx deny">${tr('d.pol.mr.group')}${esc(wcRuleCatName(c))}<span class="x" data-unexcat="${esc(c)}" title="${tr('d.pol.mr.restore')}">✕</span></span>`).join('')}
+          ${exRules.map(id=>`<span class="pchipx deny">${esc(id)}<span class="x" data-unexrule="${esc(id)}" title="${tr('d.pol.mr.restore')}">✕</span></span>`).join('')}
+        </div>`:`<span class="pol-empty">${tr('d.pol.mr.allapply')}</span>`}
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-          <select class="pick" id="wcExGroup"><option value="">＋ Exclude group…</option>${mcats.filter(c=>!exCats.includes(c)).map(c=>`<option value="${esc(c)}">${esc(wcRuleCatName(c))} (${mCatCount(c)})</option>`).join('')}</select>
-          ${excludable.length?`<select class="pick" id="wcExRule"><option value="">＋ Exclude rule…</option>${Object.keys(exByCat).sort().map(c=>`<optgroup label="${esc(wcRuleCatName(c))}">${exByCat[c].map(r=>`<option value="${esc(r.id)}">${esc(r.name||r.id)}</option>`).join('')}</optgroup>`).join('')}</select>`:''}
+          <select class="pick" id="wcExGroup"><option value="">${tr('d.pol.mr.exgroup')}</option>${mcats.filter(c=>!exCats.includes(c)).map(c=>`<option value="${esc(c)}">${esc(wcRuleCatName(c))} (${mCatCount(c)})</option>`).join('')}</select>
+          ${excludable.length?`<select class="pick" id="wcExRule"><option value="">${tr('d.pol.mr.exrule')}</option>${Object.keys(exByCat).sort().map(c=>`<optgroup label="${esc(wcRuleCatName(c))}">${exByCat[c].map(r=>`<option value="${esc(r.id)}">${esc(r.name||r.id)}</option>`).join('')}</optgroup>`).join('')}</select>`:''}
         </div>
-        <span class="pol-empty" style="margin-top:2px">Fail-closed rules can't be excluded — they always apply.</span>
+        <span class="pol-empty" style="margin-top:2px">${tr('d.pol.mr.failclosed')}</span>
       </div></div></div>`;
-    const detrulesInner=`<div class="pol-libnote">Detection rules come from your shared <b>Rules</b> — actions (monitor / block) are managed there; here you choose <b>which rules protect this policy</b> and can exclude specific rules or groups. <a href="#" data-gorules>Open Rules →</a></div>
-      <div class="st"><div class="st-h"><b>Custom rules</b><span class="dim">${attachedCustom.length} attached</span></div>
+    const detrulesInner=`<div class="pol-libnote">${tr('d.pol.dr.note')} <a href="#" data-gorules>${tr('d.pol.dr.openrules')}</a></div>
+      <div class="st"><div class="st-h"><b>${tr('d.pol.s.custom')}</b><span class="dim">${tr('d.pol.cr.attached',{n:attachedCustom.length})}</span></div>
         <div class="st-1"><div class="chips" style="flex-direction:column;align-items:stretch;gap:6px">
-          ${attachedCustom.length?attachedCustom.map(r=>`<div class="rt"><span class="dot ${r.effective_action==='block'?'block':'monitor'}"></span><span class="nm">${esc(r.name||r.id)}</span><span class="rid">${esc(r.id)}</span><button class="x" data-detach="${esc(r.id)}" title="Detach">✕</button></div>`).join(''):'<span class="pol-empty">No custom rules scoped to this policy — attach one or a group below.</span>'}
+          ${attachedCustom.length?attachedCustom.map(r=>`<div class="rt"><span class="dot ${r.effective_action==='block'?'block':'monitor'}"></span><span class="nm">${esc(r.name||r.id)}</span><span class="rid">${esc(r.id)}</span><button class="x" data-detach="${esc(r.id)}" title="${tr('d.pol.detach')}">✕</button></div>`).join(''):`<span class="pol-empty">${tr('d.pol.cr.none')}</span>`}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-            ${attachableCustom.length?`<select class="pick" id="wcRuleAttach"><option value="">＋ Attach rule…</option>${attachableCustom.map(r=>`<option value="${esc(r.id)}">${esc(r.name||r.id)}</option>`).join('')}</select>`:''}
-            <select class="pick" id="wcGroupAttach"><option value="">＋ Attach group…</option>${cats.map(c=>`<option value="cat:${esc(c)}">Category · ${esc(c)}</option>`).join('')}${cgroups.map((g,i)=>`<option value="cg:${i}">Custom · ${esc(g.name)} (${(g.rules||[]).length})</option>`).join('')}</select>
-            <button class="pick" id="wcNewGroup" style="cursor:pointer">＋ New custom group</button>
+            ${attachableCustom.length?`<select class="pick" id="wcRuleAttach"><option value="">${tr('d.pol.cr.attachrule')}</option>${attachableCustom.map(r=>`<option value="${esc(r.id)}">${esc(r.name||r.id)}</option>`).join('')}</select>`:''}
+            <select class="pick" id="wcGroupAttach"><option value="">${tr('d.pol.cr.attachgroup')}</option>${cats.map(c=>`<option value="cat:${esc(c)}">${tr('d.pol.cr.category')}${esc(c)}</option>`).join('')}${cgroups.map((g,i)=>`<option value="cg:${i}">${tr('d.pol.cr.custom')}${esc(g.name)} (${(g.rules||[]).length})</option>`).join('')}</select>
+            <button class="pick" id="wcNewGroup" style="cursor:pointer">${tr('d.pol.cr.newgroup')}</button>
           </div></div></div></div>
       ${managedCard}`;
     const advCount=W.tools_deny.length+W.scopes_deny.length+(W.tokens_per_day?1:0)+(W.requests_per_minute?1:0);
-    const advInner=one('Tools · explicitly blocked','overrides an allow','tools_deny','deny',wcPick('tools_deny',C.tools,C.toolDesc),'none')
-      +one('Data scopes · denied','wildcards + ${sub} ABAC','scopes_deny','deny',wcScopeInput('scopes_deny',C.scopes),'none')
-      +`<div class="st"><div class="st-h"><b>Budgets</b><span class="dim">per user</span></div><div class="st-1" style="display:flex;gap:12px">
-        <div style="flex:1"><label class="enf-lab">Tokens / day</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolTok" type="number" min="0" value="${W.tokens_per_day}"></div>
-        <div style="flex:1"><label class="enf-lab">Requests / min</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolRpm" type="number" min="0" value="${W.requests_per_minute}"></div></div></div>`;
+    const advInner=one(tr('d.pol.s.tools.deny'),'overrides an allow','tools_deny','deny',wcPick('tools_deny',C.tools,C.toolDesc),tr('d.pol.e.none'))
+      +one(tr('d.pol.s.scopes.deny'),'wildcards + ${sub} ABAC','scopes_deny','deny',wcScopeInput('scopes_deny',C.scopes),tr('d.pol.e.none'))
+      +`<div class="st"><div class="st-h"><b>${tr('d.pol.s.budgets')}</b><span class="dim">${tr('d.pol.budgets.dim')}</span></div><div class="st-1" style="display:flex;gap:12px">
+        <div style="flex:1"><label class="enf-lab">${tr('d.pol.tok')}</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolTok" type="number" min="0" value="${W.tokens_per_day}"></div>
+        <div style="flex:1"><label class="enf-lab">${tr('d.pol.rpm')}</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolRpm" type="number" min="0" value="${W.requests_per_minute}"></div></div></div>`;
     const open=P.open||(P.open=new Set(['access']));
     const acc=(id,title,sum,inner)=>`<div class="acc ${open.has(id)?'open':''}"><button class="acc-h" data-acc="${id}"><span class="chev">▸</span><b>${title}</b><span class="acc-sum">${esc(sum)}</span></button>${open.has(id)?`<div class="acc-b">${inner}</div>`:''}</div>`;
-    const acts=`<div class="pol-acts"><button class="btn sm" id="wcPolAI"><span style="color:var(--accent);font-weight:700">✦</span> Edit with AI</button><button class="btn sm" id="wcPolTpl">Apply template</button><button class="btn sm" id="wcPolRename">Rename</button></div>`;
+    const acts=`<div class="pol-acts"><button class="btn sm" id="wcPolAI"><span style="color:var(--accent);font-weight:700">✦</span> ${tr('d.pol.act.ai')}</button><button class="btn sm" id="wcPolTpl">${tr('d.pol.act.tpl')}</button><button class="btn sm" id="wcPolRename">${tr('d.pol.act.rename')}</button></div>`;
+    const pl=(nu,k)=>`${nu} ${tr(k)}${currentLang==='en'&&nu!==1?'s':''}`;
     const main=summary+acts
-      +acc('access','Access grants',`${W.models_allow.length} model${W.models_allow.length!==1?'s':''} · ${W.tools_allow.length} tool${W.tools_allow.length!==1?'s':''} · ${W.scopes_allow.length} scope${W.scopes_allow.length!==1?'s':''}`,accessInner)
-      +acc('guard','Guardrails',`blocks ${W.topics_deny.length} topic${W.topics_deny.length!==1?'s':''} · ${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label} · PII ${W.pii_policy||'inherit'}`,guardInner)
-      +acc('rules','Detection rules',`${attachedCustom.length} custom · ${appliedManaged}/${managedRules.length} managed`,detrulesInner)
-      +acc('adv','Advanced',`explicit denies · ABAC · budgets${advCount?' · '+advCount+' set':''}`,advInner)
+      +acc('access',tr('d.pol.acc.access'),`${pl(W.models_allow.length,'d.pol.u.model')} · ${pl(W.tools_allow.length,'d.pol.u.tool')} · ${pl(W.scopes_allow.length,'d.pol.u.scope')}`,accessInner)
+      +acc('guard',tr('d.pol.acc.guard'),`${tr('d.pol.blocks')} ${pl(W.topics_deny.length,'d.pol.u.topic')} · ${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label} · ${tr('d.pol.pii')} ${W.pii_policy||'inherit'}`,guardInner)
+      +acc('rules',tr('d.pol.acc.rules'),`${attachedCustom.length} ${tr('d.pol.u.custom')} · ${appliedManaged}/${managedRules.length} ${tr('d.pol.u.managed')}`,detrulesInner)
+      +acc('adv',tr('d.pol.acc.adv'),`${tr('d.pol.adv.sum')}${advCount?' · '+advCount+' '+tr('d.pol.set'):''}`,advInner)
       +`<datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
     body=`<div class="pol-main">${main}</div>
-      ${P.dirty?`<div class="pendbar"><span>Unsaved changes → ${esc(W.name)}</span><button class="btn" id="wcPolDiscard">Discard</button><button class="btn accent" id="wcPolSave">Save changes</button></div>`:''}`;
+      ${P.dirty?`<div class="pendbar"><span>${tr('d.pol.pend.unsaved')}${esc(W.name)}</span><button class="btn" id="wcPolDiscard">${tr('d.pol.pend.discard')}</button><button class="btn accent" id="wcPolSave">${tr('d.pol.pend.save')}</button></div>`:''}`;
   }
   root.innerHTML=`<div style="display:flex;align-items:center;gap:10px;margin:2px 0 12px;flex-wrap:wrap">
-      <h2 class="sec" style="margin:0">Policies <span class="subtle" style="font-weight:400">· what each subject can access + which rules protect it, compiled to OPA (${P.roles.length})</span></h2>
-      <div class="viewtog"><button class="${P.view!=='code'?'on':''}" data-view="guided">Guided</button><button class="${P.view==='code'?'on':''}" data-view="code">Code</button></div>
+      <h2 class="sec" style="margin:0">${tr('d.pol.hdr')} <span class="subtle" style="font-weight:400">· ${tr('d.pol.hdr.sub')} (${P.roles.length})</span></h2>
+      <div class="viewtog"><button class="${P.view!=='code'?'on':''}" data-view="guided">${tr('d.pol.guided')}</button><button class="${P.view==='code'?'on':''}" data-view="code">${tr('d.pol.code')}</button></div>
     </div>
     <div class="pol-grid">${rail}<div style="min-width:0">${body}</div></div>`;
   document.body.classList.toggle('wc-haspend', !!(W&&P.dirty));
