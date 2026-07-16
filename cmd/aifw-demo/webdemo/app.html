@@ -9171,7 +9171,7 @@ function wcPolPaint(){
         <div style="flex:1"><label class="enf-lab">Requests / min</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolRpm" type="number" min="0" value="${W.requests_per_minute}"></div></div></div>`;
     const open=P.open||(P.open=new Set(['access']));
     const acc=(id,title,sum,inner)=>`<div class="acc ${open.has(id)?'open':''}"><button class="acc-h" data-acc="${id}"><span class="chev">▸</span><b>${title}</b><span class="acc-sum">${esc(sum)}</span></button>${open.has(id)?`<div class="acc-b">${inner}</div>`:''}</div>`;
-    const acts=`<div class="pol-acts"><button class="btn sm" id="wcPolAI"><span style="color:var(--accent);font-weight:700">✦</span> Edit with AI</button><button class="btn sm" id="wcPolTpl">Apply template</button></div>`;
+    const acts=`<div class="pol-acts"><button class="btn sm" id="wcPolAI"><span style="color:var(--accent);font-weight:700">✦</span> Edit with AI</button><button class="btn sm" id="wcPolTpl">Apply template</button><button class="btn sm" id="wcPolRename">Rename</button></div>`;
     const main=summary+acts
       +acc('access','Access grants',`${W.models_allow.length} model${W.models_allow.length!==1?'s':''} · ${W.tools_allow.length} tool${W.tools_allow.length!==1?'s':''} · ${W.scopes_allow.length} scope${W.scopes_allow.length!==1?'s':''}`,accessInner)
       +acc('guard','Guardrails',`blocks ${W.topics_deny.length} topic${W.topics_deny.length!==1?'s':''} · ${(WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE['']).label} · PII ${W.pii_policy||'inherit'}`,guardInner)
@@ -9195,6 +9195,7 @@ function wcPolPaint(){
   root.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>{const id=b.dataset.acc;P.open.has(id)?P.open.delete(id):P.open.add(id);wcPolPaint();});
   const aiB=root.querySelector('#wcPolAI'); if(aiB) aiB.onclick=wcPolAI;
   const tplB=root.querySelector('#wcPolTpl'); if(tplB) tplB.onclick=wcPolTemplates;
+  const rnB=root.querySelector('#wcPolRename'); if(rnB) rnB.onclick=wcPolRename;
   const goR=root.querySelector('[data-gorules]'); if(goR) goR.onclick=(e)=>{e.preventDefault();nav('rules');};
   root.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{const [f,i]=x.dataset.del.split('|');W[f].splice(+i,1);P.dirty=true;wcPolPaint();});
   root.querySelectorAll('select[data-pick]').forEach(sel=>sel.onchange=()=>{const f=sel.dataset.pick,v=sel.value;if(v&&!W[f].includes(v)){W[f].push(v);P.dirty=true;wcPolPaint();}});
@@ -9220,6 +9221,24 @@ async function wcPolSave(){
   try{ await updateAdminRole(W.name,{mode:W.mode,pii_policy:W.pii_policy,models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny,excluded_rules:W.excluded_rules,excluded_categories:W.excluded_categories,tokens_per_day:W.tokens_per_day,requests_per_minute:W.requests_per_minute});
     document.body.classList.remove('wc-haspend'); showToast('Policy saved'); wcPolicies();
   }catch(e){ showToast('Save failed — '+(e&&e.message||'try again')); }
+}
+function wcPolRename(){
+  const W=wcState.pol.work; if(!W) return;
+  const old=W.name;
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="field" id="wcRnF"><label>New policy name <span class="req">*</span></label><input id="wcRnName" value="${esc(old)}"><div class="err-msg">Enter a different name that isn't already used.</div></div>
+    <p class="subtle">Keeps every entitlement, guardrail and rule exception. Devices and custom rules pinned to the old name may need reassigning afterwards.</p>`;
+  const foot=[wcMkBtn('Cancel','',wcCloseSheet), wcMkBtn('Rename','primary',async()=>{
+    const nm=(body.querySelector('#wcRnName').value||'').trim();
+    if(!nm||nm===old||(wcState.pol.roles||[]).some(r=>r.name===nm)){ body.querySelector('#wcRnF').classList.add('invalid'); return; }
+    try{
+      await createAdminRole({name:nm,mode:W.mode,pii_policy:W.pii_policy,models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny,excluded_rules:W.excluded_rules,excluded_categories:W.excluded_categories,tokens_per_day:W.tokens_per_day,requests_per_minute:W.requests_per_minute});
+    }catch(e){ showToast('Rename failed — '+((e&&e.message)||'name may already exist')); return; }
+    try{ await deleteAdminRole(old); }
+    catch(e){ wcCloseSheet(); showToast(`Created "${nm}", but "${old}" is still in use (devices/rules reference it) — reassign then delete it`); wcState.pol.cur=nm; wcPolicies(); return; }
+    wcCloseSheet(); showToast('Policy renamed to '+nm); wcState.pol.cur=nm; wcPolicies();
+  })];
+  wcSheet({title:'Rename policy',body,foot});
 }
 function wcPolNew(){
   const body=document.createElement('div');
