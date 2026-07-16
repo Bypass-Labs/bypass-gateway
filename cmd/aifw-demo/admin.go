@@ -1582,8 +1582,10 @@ func dtoToRole(dto adminRoleDTO) policy.Role {
 				TokensPerDay:      dto.TokensDay,
 				RequestsPerMinute: dto.RPM,
 			},
-			PIIPolicy: tenant.PIIPolicy(dto.PIIPolicy),
-			Mode:      tenant.Mode(dto.Mode),
+			PIIPolicy:          tenant.PIIPolicy(dto.PIIPolicy),
+			Mode:               tenant.Mode(dto.Mode),
+			ExcludedRules:      nonNilS(dto.ExcludedRules),
+			ExcludedCategories: nonNilS(dto.ExcludedCategories),
 		},
 	}
 }
