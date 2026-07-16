@@ -1434,6 +1434,7 @@ import {
   getDashboardRoleEvidence, exportAuditMetadata,
   getAdminCatalog, getAdminRoles, getRole, getEmployees, getScenarios, getManagedRules,
   runScenario, resetDemo, getUpstreamMode, setUpstreamMode, getEnforcementMode,
+  getDeviceConfig, setDeviceConfig,
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
   aiSuggest, getOPAPolicy,
   createPolicyRequestKey, getTenantPolicy, previewTenantApplicationPolicy,
@@ -7565,11 +7566,24 @@ function policyHistoryMarkup(events, canManage, emptyMessage = 'No policy public
   </div>`).join('')}</div>`;
 }
 
+window.setDeviceFailSafe = async (failOpen, trigger) => {
+  if (trigger) trigger.disabled = true;
+  try {
+    await setDeviceConfig(failOpen);
+    showToast(failOpen ? 'Devices set to fail open' : 'Devices set to fail closed');
+    refreshCurrentView('policies');
+  } catch (e) {
+    if (trigger) trigger.disabled = false;
+    showToast('Could not update device behavior — ' + (e && e.message || 'try again'));
+  }
+};
+
 async function renderPolicies() {
   const c = document.getElementById('content');
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading policy lifecycle…</div>';
-  const [policyResult] = await Promise.allSettled([
+  const [policyResult, deviceCfgResult] = await Promise.allSettled([
     getTenantPolicy(),
+    getDeviceConfig().catch(() => ({ fail_open: true })),
   ]);
   if (!isActiveRenderTarget(c)) return;
   if (policyResult.status === 'rejected') {
@@ -7578,6 +7592,7 @@ async function renderPolicies() {
   }
 
   const policy = policyResult.value;
+  const failOpen = !(deviceCfgResult.status === 'fulfilled' && deviceCfgResult.value && deviceCfgResult.value.fail_open === false);
   currentPolicyHead = policy;
   syncGlobalPolicyManageControl(policy);
   const rules = Array.isArray(policy.rules) ? policy.rules : [];
@@ -7596,6 +7611,13 @@ async function renderPolicies() {
       <div class="page-tools"><button type="button" class="btn" onclick="openPolicyHistory('all',this)">Full history</button></div>
     </div>
     ${policyCanManageNote(policy)}
+    <section class="policy-band ${failOpen?'warning':''}" aria-labelledby="deviceFailSafeHeading">
+      <div class="policy-band-head"><div><h2 id="deviceFailSafeHeading">Device fail-safe behavior</h2><p>What enrolled clients do when the gateway is unreachable. <strong>${failOpen?'Fail open':'Fail closed'}</strong> — ${failOpen?'AI traffic continues uninspected so users are never blocked by an outage (default).':'AI traffic is blocked until the gateway is reachable again — control over availability.'}</p></div>
+        <div class="policy-cell-actions">${policyStateMarkup(failOpen?'fail_open':'fail_closed')}
+          ${policy.can_manage?`<button class="btn" type="button" aria-pressed="${failOpen}" ${failOpen?'disabled':''} onclick="setDeviceFailSafe(true,this)">Fail open</button><button class="btn" type="button" aria-pressed="${!failOpen}" ${!failOpen?'disabled':''} onclick="setDeviceFailSafe(false,this)">Fail closed</button>`:''}
+        </div>
+      </div>
+    </section>
     <section class="policy-band" aria-labelledby="activePolicyHeading">
       <div class="policy-band-head"><div><h2 id="activePolicyHeading">Active immutable version</h2><p>Every successful application, rule, override, or rollback publication creates a new policy version. Historical versions remain inspectable.</p></div>${policyStateMarkup('active')}</div>
       <div class="policy-summary">

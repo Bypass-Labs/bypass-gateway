@@ -359,6 +359,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	// Fleet visibility admin endpoints.
 	mux.HandleFunc("/api/admin/devices", s.handleAdminDevices)
 	mux.HandleFunc("/api/admin/device-role", s.handleAdminDeviceRole)
+	mux.HandleFunc("/api/admin/device-config", s.handleAdminDeviceConfig)
 	mux.HandleFunc("/api/admin/activity", s.handleAdminActivity)
 	mux.HandleFunc("/api/admin/fleet", s.handleAdminFleetSummary)
 	mux.HandleFunc("/api/admin/tools", s.handleAdminTools)

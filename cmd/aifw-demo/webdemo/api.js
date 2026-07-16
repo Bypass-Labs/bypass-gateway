@@ -500,6 +500,22 @@ export async function setEnforcementMode(mode) {
   return res.json();
 }
 
+export async function getDeviceConfig() {
+  return apiJSONWithDeadline(
+    '/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT),
+    {},
+    'Device config request timed out. Please try again.',
+  );
+}
+
+export async function setDeviceConfig(failOpen) {
+  const res = await apiFetch('/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT), {
+    method: 'PUT',
+    body: JSON.stringify({ fail_open: !!failOpen }),
+  });
+  return res.json();
+}
+
 export async function getManagedRules() {
   return apiJSONWithDeadline(
     '/api/admin/managed-rules',
