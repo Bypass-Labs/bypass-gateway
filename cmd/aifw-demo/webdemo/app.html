@@ -8894,7 +8894,7 @@ const WC_POL_TEMPLATES=[
   {id:'privileged',name:'Privileged operator',desc:'All tools & models. Monitor, log PII.',
     build:c=>({mode:'monitor',pii_policy:'log',tools_allow:(c.tools||[]).slice(),models_allow:(c.models||[]).slice(),topics_deny:[]})},
 ];
-function wcRolePretty(r){ return String((r&&(r.name||r.id))||'role').replace(/[-_]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()); }
+function wcRolePretty(r){ if(r&&r.display_name&&String(r.display_name).trim())return String(r.display_name).trim(); return String((r&&(r.name||r.id))||'role').replace(/[-_]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()); }
 function wcConfirm(title,msg){
   return new Promise(res=>{
     const yes=wcMkBtn('Confirm','danger',()=>{wcCloseSheet();res(true);});
@@ -8907,7 +8907,7 @@ function wcRuleCat(id){const m=/^R-EN-(PI|PE|RP|OM|RM|ED|PII|JI|COMBO)-/.exec(St
 function wcRuleCatName(c){return WC_RULE_CATS[c]||c;}
 function wcNormRole(r){
   const a=x=>Array.isArray(x)?x.slice():[];
-  return {name:r.name||r.id||'role', mode:r.mode||'', pii_policy:r.pii_policy||'',
+  return {name:r.name||r.id||'role', display_name:r.display_name||'', mode:r.mode||'', pii_policy:r.pii_policy||'',
     models_allow:a(r.models_allow), tools_allow:a(r.tools_allow), tools_deny:a(r.tools_deny),
     scopes_allow:a(r.scopes_allow), scopes_deny:a(r.scopes_deny), topics_deny:a(r.topics_deny),
     excluded_rules:a(r.excluded_rules), excluded_categories:a(r.excluded_categories),
@@ -9224,19 +9224,14 @@ async function wcPolSave(){
 }
 function wcPolRename(){
   const W=wcState.pol.work; if(!W) return;
-  const old=W.name;
   const body=document.createElement('div');
-  body.innerHTML=`<div class="field" id="wcRnF"><label>New policy name <span class="req">*</span></label><input id="wcRnName" value="${esc(old)}"><div class="err-msg">Enter a different name that isn't already used.</div></div>
-    <p class="subtle">Keeps every entitlement, guardrail and rule exception. Devices and custom rules pinned to the old name may need reassigning afterwards.</p>`;
-  const foot=[wcMkBtn('Cancel','',wcCloseSheet), wcMkBtn('Rename','primary',async()=>{
+  body.innerHTML=`<div class="field" id="wcRnF"><label>Display name <span class="req">*</span></label><input id="wcRnName" value="${esc(wcRolePretty(W))}"><div class="err-msg">Enter a non-empty display name.</div></div>
+    <p class="subtle">Only the label changes. The policy ID <span class="mono">${esc(W.name)}</span> stays the same, so every device and rule that references it keeps working.</p>`;
+  const foot=[wcMkBtn('Cancel','',wcCloseSheet), wcMkBtn('Save name','primary',async()=>{
     const nm=(body.querySelector('#wcRnName').value||'').trim();
-    if(!nm||nm===old||(wcState.pol.roles||[]).some(r=>r.name===nm)){ body.querySelector('#wcRnF').classList.add('invalid'); return; }
-    try{
-      await createAdminRole({name:nm,mode:W.mode,pii_policy:W.pii_policy,models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny,excluded_rules:W.excluded_rules,excluded_categories:W.excluded_categories,tokens_per_day:W.tokens_per_day,requests_per_minute:W.requests_per_minute});
-    }catch(e){ showToast('Rename failed — '+((e&&e.message)||'name may already exist')); return; }
-    try{ await deleteAdminRole(old); }
-    catch(e){ wcCloseSheet(); showToast(`Created "${nm}", but "${old}" is still in use (devices/rules reference it) — reassign then delete it`); wcState.pol.cur=nm; wcPolicies(); return; }
-    wcCloseSheet(); showToast('Policy renamed to '+nm); wcState.pol.cur=nm; wcPolicies();
+    if(!nm){ body.querySelector('#wcRnF').classList.add('invalid'); return; }
+    try{ await updateAdminRole(W.name,{display_name:nm}); wcCloseSheet(); showToast('Renamed to '+nm); wcPolicies(); }
+    catch(e){ showToast('Rename failed — '+((e&&e.message)||'try again')); }
   })];
   wcSheet({title:'Rename policy',body,foot});
 }
