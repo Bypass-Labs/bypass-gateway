@@ -1120,6 +1120,12 @@
   .wc .rt+.rt{margin-top:7px;}
   .wc .rt .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .wc .rt .rid{font-family:var(--mono);font-size:10.5px;color:var(--faint);}
+  .wc .tdec{display:flex;align-items:center;gap:8px;font-size:11.5px;padding:4px 0;}
+  .wc .tdec .dot{width:7px;height:7px;border-radius:50%;flex:none;}
+  .wc .tdec .dot.block{background:var(--blocked);} .wc .tdec .dot.monitor{background:var(--monitored);} .wc .tdec .dot.allow{background:var(--allowed);}
+  .wc .tdec .tu{flex:none;max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wc .tdec .tm{flex:1;min-width:0;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wc .tdec .tt{color:var(--faint);flex:none;}
   .wc .pol-tel{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);}
   .wc .tstat{background:var(--surface);padding:9px 13px;display:flex;flex-direction:column;gap:2px;}
   .wc .tk{font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:600;}
@@ -8280,6 +8286,7 @@ async function wcActivity(){
     const pa=wcState.pendingActivity; wcState.pendingActivity=null; wcActClearFilters();
     if(pa.provider) A.filters.provider.add(pa.provider);
     if(pa.user) A.filters.user.add(pa.user);
+    if(Array.isArray(pa.users)) pa.users.forEach(u=>u&&A.filters.user.add(u));
     if(pa.verdict) A.filters.verdict.add(pa.verdict);
   }
   // rule-evidence deep-link: rules → Activity "view matching events" sets actFilters.evidence_rule_id
@@ -8866,10 +8873,12 @@ function wcPolBuildTelemetry(evidence, activity, devices){
   const fleet={};
   ((activity&&activity.events)||[]).forEach(e=>{
     const role=roleByDevice[e.device_id]||roleByUser[String(e.username||'').toLowerCase()]||'';
-    if(!role) return; const f=fleet[role]||(fleet[role]={req:0,blocked:0,models:new Set(),users:new Set(),last:0});
+    if(!role) return; const f=fleet[role]||(fleet[role]={req:0,blocked:0,models:new Set(),users:new Set(),last:0,recent:[]});
     f.req++; const v=wcVerdict(e.verdict).cls; if(v==='Blocked')f.blocked++; if(e.model)f.models.add(e.model); if(e.username)f.users.add(e.username);
     const ts=Date.parse(e.timestamp)||0; if(ts>f.last)f.last=ts;
+    f.recent.push({ts, user:e.username||'', model:e.model||'', vcls:v, verdict:wcVerdict(e.verdict).label});
   });
+  Object.values(fleet).forEach(f=>{f.recent.sort((a,b)=>b.ts-a.ts); f.recent=f.recent.slice(0,5);});
   return {ev, fleet, devCount, hasEvidence:Object.keys(ev).length>0};
 }
 function wcPolTelFor(name){
@@ -8883,7 +8892,7 @@ function wcPolTelFor(name){
     users: e?Number(e.users)||0:(f?f.users.size:0),
     devices: (T.devCount||{})[k]||0,
     last: e&&e.last_seen?Date.parse(e.last_seen):(f?f.last:0),
-    modelsUsed, any: !!(e||f),
+    modelsUsed, recent: f?f.recent:[], userList: f?[...f.users]:[], any: !!(e||f),
   };
 }
 /* a select preloaded with catalog options not already chosen */
@@ -8955,7 +8964,11 @@ function wcPolPaint(){
             <div class="tstat"><span class="tk">Devices</span><span class="tv">${wcNum(t.devices)}</span></div>
             ${t.attacks?`<div class="tstat"><span class="tk">Attacks</span><span class="tv bad">${wcNum(t.attacks)}</span></div>`:''}
             <div class="tstat"><span class="tk">Last active</span><span class="tv" style="font-size:12px">${esc(ago)}</span></div>
-          </div>`:`<div class="sb pol-empty">No traffic attributed to this policy yet${t.devices?'':' — no devices are assigned to it'}. Per-policy interactions, denials and attacks appear here as enrolled devices report.</div>`}
+          </div>
+          ${t.recent&&t.recent.length?`<div class="sb" style="padding-top:10px"><div class="tk" style="margin-bottom:7px">Recent decisions</div>
+            ${t.recent.map(d=>`<div class="tdec"><span class="dot ${d.vcls==='Blocked'?'block':d.vcls==='Monitored'?'monitor':'allow'}"></span><span class="tu mono">${esc(String(d.user||'—').split('@')[0])}</span><span class="tm mono">${esc(d.model||'')}</span><span class="tt">${esc(wcFmtAgo(d.ts))}</span></div>`).join('')}
+            <button class="btn sm" style="margin-top:9px" id="wcPolViewAct">View in Activity →</button></div>`:''}`
+          :`<div class="sb pol-empty">No traffic attributed to this policy yet${t.devices?'':' — no devices are assigned to it'}. Per-policy interactions, denials and attacks appear here as enrolled devices report.</div>`}
         </div>`;})()}
       <div class="side-card"><div class="sh">Test decision <span class="dim">aifw.authz</span></div><div id="wcPolPlay"></div></div>
       <div class="side-card"><div class="sh">Rules targeting this policy <span class="dim">${targeting.length}</span></div><div class="sb rules-tgt">
@@ -8985,6 +8998,7 @@ function wcPolPaint(){
   const tk=root.querySelector('#wcPolTok'); if(tk) tk.onchange=()=>{W.tokens_per_day=Number(tk.value)||0;P.dirty=true;wcPolPaint();};
   const rp=root.querySelector('#wcPolRpm'); if(rp) rp.onchange=()=>{W.requests_per_minute=Number(rp.value)||0;P.dirty=true;wcPolPaint();};
   const tr=root.querySelector('#wcPolToRules'); if(tr) tr.onclick=()=>nav('rules');
+  const va=root.querySelector('#wcPolViewAct'); if(va) va.onclick=()=>{wcState.pendingActivity={users:wcPolTelFor(W.name).userList};nav('activity');};
   const dz=root.querySelector('#wcPolDiscard'); if(dz) dz.onclick=()=>{const cur=P.roles.find(r=>r.name===P.cur);P.work=cur?wcCloneRole(cur):null;P.dirty=false;wcPolPaint();};
   const sv=root.querySelector('#wcPolSave'); if(sv) sv.onclick=wcPolSave;
   wcPolDecide();
