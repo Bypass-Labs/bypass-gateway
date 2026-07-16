@@ -138,23 +138,27 @@ func TestApplicationPolicyAPI_ModePreviewPublishReplayAndConflict(t *testing.T) 
 		initial.ApplicationCounts.Monitored != len(builtinTools) {
 		t.Fatalf("initial policy=%+v", initial)
 	}
-	foundFailClosed := false
+	sawManaged := false
 	for _, rule := range initial.Rules {
 		if rule.Source != "managed" {
 			continue
 		}
+		sawManaged = true
 		if rule.UpdatedAt.IsZero() {
 			t.Fatalf("managed rule %s has no lifecycle timestamp", rule.ID)
 		}
+		// Every managed rule is now tenant-configurable and unlocked — the former
+		// fail-closed lock was lifted, so none advertise OverrideLocked and all
+		// support both Monitor and Block.
 		if rule.OverrideLocked {
-			foundFailClosed = true
-			if len(rule.SupportedActions) != 1 || rule.SupportedActions[0] != "block" {
-				t.Fatalf("fail-closed rule %s advertised unsafe actions: %v", rule.ID, rule.SupportedActions)
-			}
+			t.Fatalf("managed rule %s still reports OverrideLocked; the fail-closed lock should be lifted", rule.ID)
+		}
+		if len(rule.SupportedActions) != 2 || rule.SupportedActions[0] != "monitor" || rule.SupportedActions[1] != "block" {
+			t.Fatalf("managed rule %s advertised unexpected actions: %v", rule.ID, rule.SupportedActions)
 		}
 	}
-	if !foundFailClosed {
-		t.Fatal("initial policy omitted fail-closed managed rules")
+	if !sawManaged {
+		t.Fatal("initial policy omitted managed rules")
 	}
 
 	previewRequest := applicationPolicyMutationRequest{ExpectedRevision: int(initial.Revision), Mode: applicationpolicy.ModeAllowlist}

@@ -163,10 +163,10 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 			configured = control.ConfiguredAction
 			status = control.Status
 		}
-		effective, _ := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
+		effective, _ := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
 		managed = append(managed, clientManagedRuleDTO{
 			ID: id, Version: version, Status: status, ConfiguredAction: configured,
-			EffectiveAction: effective, OverrideLocked: failClosed,
+			EffectiveAction: effective, OverrideLocked: false,
 		})
 	}
 	for _, rule := range ruleSet.Rules {
@@ -226,12 +226,11 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 }
 
 // managedRuleExcluded reports whether a managed rule is carved out of a policy
-// by per-policy exclusions. Fail-closed managed rules are NEVER excludable —
-// they are a security floor that per-policy configuration cannot lower.
+// by per-policy exclusions. Every managed rule — including former fail-closed
+// detectors — can now be excluded per policy; the failClosed argument is
+// retained for signature stability but no longer forces inclusion.
 func managedRuleExcluded(id, category string, failClosed bool, excludedIDs, excludedCats map[string]bool) bool {
-	if failClosed {
-		return false
-	}
+	_ = failClosed
 	return excludedIDs[id] || excludedCats[strings.ToUpper(category)]
 }
 

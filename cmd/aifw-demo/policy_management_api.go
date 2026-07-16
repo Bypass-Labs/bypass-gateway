@@ -504,10 +504,10 @@ func (s *demoServer) buildPolicyRules(ctx context.Context, snapshot tenantPolicy
 		status := ruleStatusActive
 		revision := int64(1)
 		updatedAt := snapshot.UpdatedAt
+		// Every managed rule is tenant-configurable (Monitor or Block) and
+		// disableable — including former fail-closed detectors. The pack's
+		// fail-closed flag now only seeds the default action, it is not a lock.
 		supportedActions := []string{"monitor", "block"}
-		if failClosed {
-			supportedActions = []string{"block"}
-		}
 		priority := rules.DefaultPriority(severity)
 		if control, ok := snapshot.Document.ManagedRules[id]; ok {
 			configured, status, revision, updatedAt = control.ConfiguredAction, control.Status, control.Version, control.UpdatedAt
@@ -515,12 +515,12 @@ func (s *demoServer) buildPolicyRules(ctx context.Context, snapshot tenantPolicy
 				priority = control.Priority
 			}
 		}
-		effective, applied := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
+		effective, applied := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
 		value := telemetry.Values[id]
 		out = append(out, policyRuleDTO{
 			ID: id, Version: ruleSet.Version, Revision: revision, Name: meta.Name, Description: meta.Detection,
 			Source: "managed", Status: status, ConfiguredAction: configured, EffectiveAction: effective,
-			OverrideApplied: applied, OverrideLocked: failClosed, Priority: priority, Severity: managedRuleSeverityName(severity),
+			OverrideApplied: applied, OverrideLocked: false, Priority: priority, Severity: managedRuleSeverityName(severity),
 			Conditions: ruleConditions{}, Exceptions: ruleConditions{}, Purpose: meta.Purpose,
 			Detection: meta.Detection, Scope: meta.Scope, Limitations: nonNilStrings(meta.Limitations),
 			SupportedActions: supportedActions, UpdatedAt: updatedAt,
@@ -1502,9 +1502,6 @@ func (s *demoServer) preparePolicyRuleBulk(ctx context.Context, tenantID string,
 				}
 			}
 			if operation == "disable" {
-				if failClosed {
-					return tenantPolicySnapshot{}, tenantPolicyDocument{}, policyOperationPreviewDTO{}, ruleValidationResult{}, fmt.Errorf("%w: fail-closed rule %s cannot be disabled", errInvalidPolicyMutation, id)
-				}
 				if control.Status != ruleStatusActive {
 					return tenantPolicySnapshot{}, tenantPolicyDocument{}, policyOperationPreviewDTO{}, ruleValidationResult{}, fmt.Errorf("%w: rule %s is not active", errInvalidPolicyMutation, id)
 				}
@@ -1841,8 +1838,8 @@ func (s *demoServer) handlePolicyRuleWritePreview(w http.ResponseWriter, r *http
 	}
 	principal, _ := policyPrincipal(r)
 	if severity, failClosed, managed := managedRuleDefinition(strings.TrimSpace(request.RuleID)); managed {
-		if !validRuleAction(request.Action) || failClosed && request.Action != ruleActionBlock {
-			writePolicyError(w, r, fmt.Errorf("%w: fail-closed managed rules are locked to Block", errInvalidPolicyMutation))
+		if !validRuleAction(request.Action) {
+			writePolicyError(w, r, fmt.Errorf("%w: action must be monitor or block", errInvalidPolicyMutation))
 			return
 		}
 		configured := managedRuleDefaultAction(severity, failClosed)
@@ -2234,8 +2231,8 @@ func (s *demoServer) handlePolicyRuleUpdate(w http.ResponseWriter, r *http.Reque
 	}
 	principal, _ := policyPrincipal(r)
 	if severity, failClosed, managed := managedRuleDefinition(id); managed {
-		if !validRuleAction(request.Action) || failClosed && request.Action != ruleActionBlock {
-			writePolicyError(w, r, fmt.Errorf("%w: fail-closed managed rules are locked to Block", errInvalidPolicyMutation))
+		if !validRuleAction(request.Action) {
+			writePolicyError(w, r, fmt.Errorf("%w: action must be monitor or block", errInvalidPolicyMutation))
 			return
 		}
 		current, ok := snapshot.Document.ManagedRules[id]
@@ -2505,7 +2502,7 @@ func (s *demoServer) handlePolicyRuleTransition(w http.ResponseWriter, r *http.R
 				}
 			}
 			if previewOperation != "activate" && previewOperation != "disable" ||
-				previewOperation == "disable" && (status != ruleStatusActive || failClosed) ||
+				previewOperation == "disable" && status != ruleStatusActive ||
 				previewOperation == "activate" && status != ruleStatusDisabled {
 				writePolicyError(w, r, fmt.Errorf("%w: managed rule cannot %s from %s", errInvalidPolicyMutation, previewOperation, status))
 				return
@@ -2564,10 +2561,6 @@ func (s *demoServer) handlePolicyRuleTransition(w http.ResponseWriter, r *http.R
 			}
 		}
 		if operation == "disable" {
-			if failClosed {
-				writePolicyError(w, r, fmt.Errorf("%w: this fail-closed managed rule cannot be disabled", errInvalidPolicyMutation))
-				return
-			}
 			if control.Status != ruleStatusActive {
 				writePolicyError(w, r, fmt.Errorf("%w: only an active managed rule can be disabled", errInvalidPolicyMutation))
 				return

@@ -75,9 +75,9 @@ func TestClientBundleOmitsDashboardOnlyRoleFields(t *testing.T) {
 	}
 }
 
-// TestManagedRuleExcluded pins the safety-critical exclusion logic: excluded by
-// ID or category, case-insensitive, but a fail-closed managed rule is NEVER
-// excludable (per-policy config cannot lower that floor).
+// TestManagedRuleExcluded pins the exclusion logic: excluded by ID or category,
+// case-insensitive. Fail-closed managed rules are now excludable like any other
+// (the former safety floor was lifted so admins have full control).
 func TestManagedRuleExcluded(t *testing.T) {
 	ids := map[string]bool{"R-EN-PE-001": true}
 	cats := map[string]bool{"RP": true}
@@ -92,8 +92,8 @@ func TestManagedRuleExcluded(t *testing.T) {
 		{"excluded by category", "R-EN-RP-003", "RP", false, true},
 		{"category case-insensitive", "R-EN-RP-003", "rp", false, true},
 		{"not excluded", "R-EN-JI-001", "JI", false, false},
-		{"fail-closed id ignored (floor)", "R-EN-PE-001", "PE", true, false},
-		{"fail-closed category ignored (floor)", "R-EN-RP-003", "RP", true, false},
+		{"fail-closed id now excludable", "R-EN-PE-001", "PE", true, true},
+		{"fail-closed category now excludable", "R-EN-RP-003", "RP", true, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,17 +147,20 @@ func TestClientPolicyBundleExcludesManagedRulesPerPolicy(t *testing.T) {
 	for _, m := range bundle.ManagedRules {
 		present[m.ID] = true
 		if m.ID == "R-EN-PE-001" {
-			t.Errorf("excluded rule R-EN-PE-001 (non-fail-closed) leaked into bundle")
+			t.Errorf("excluded rule R-EN-PE-001 leaked into bundle")
 		}
-		// Any RP rule still present must be fail-closed — the category exclusion
-		// drops the rest but the fail-closed floor keeps un-bypassable rules.
-		if strings.HasPrefix(m.ID, "R-EN-RP-") && !m.OverrideLocked {
-			t.Errorf("non-fail-closed RP rule %s leaked despite category exclusion", m.ID)
+		// The RP and PI categories are excluded — every rule in them is now
+		// dropped, including former fail-closed detectors (the floor was lifted).
+		if strings.HasPrefix(m.ID, "R-EN-RP-") {
+			t.Errorf("excluded RP-category rule %s leaked into bundle", m.ID)
+		}
+		if strings.HasPrefix(m.ID, "R-EN-PI-") {
+			t.Errorf("excluded PI-category rule %s leaked into bundle", m.ID)
 		}
 	}
-	// Fail-closed rule in an excluded category (PI) must survive (safety floor).
-	if !present["R-EN-PI-001"] {
-		t.Errorf("fail-closed R-EN-PI-001 was dropped by a category exclusion (floor violated)")
+	// Fail-closed rules in an excluded category are now dropped too.
+	if present["R-EN-PI-001"] {
+		t.Errorf("R-EN-PI-001 should be excluded now that the fail-closed floor is lifted")
 	}
 	if len(bundle.ManagedRules) == 0 {
 		t.Fatalf("bundle carries no managed rules")
