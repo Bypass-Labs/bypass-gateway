@@ -45,9 +45,11 @@ func TestClientBundleOmitsDashboardOnlyRoleFields(t *testing.T) {
 	if res.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", res.Code, res.Body.String())
 	}
-	for _, field := range []string{"display_name", "excluded_rules", "excluded_categories"} {
+	// On the safe default (fail open), the client wire carries none of these —
+	// including fail_open, which is only emitted for the non-default posture.
+	for _, field := range []string{"display_name", "excluded_rules", "excluded_categories", "fail_open"} {
 		if bytes.Contains(res.Body.Bytes(), []byte(field)) {
-			t.Errorf("client bundle leaks dashboard-only field %q (breaks strict-decode clients)", field)
+			t.Errorf("client bundle leaks field %q on the default posture (breaks strict-decode clients)", field)
 		}
 	}
 	// The exclusions still took effect: R-EN-PE-001 is dropped from managed rules.
@@ -59,6 +61,17 @@ func TestClientBundleOmitsDashboardOnlyRoleFields(t *testing.T) {
 		if m.ID == "R-EN-PE-001" {
 			t.Errorf("excluded rule still present despite field strip")
 		}
+	}
+
+	// When the tenant opts into fail-closed (non-default), fail_open IS emitted
+	// so capable clients honor it.
+	server.rt.setDeviceFailOpen(org.TenantID, false)
+	res2 := httptest.NewRecorder()
+	req2 := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123", nil)
+	req2.Header.Set("Authorization", "Bearer "+token)
+	server.handleClientPolicyBundle(res2, req2)
+	if !bytes.Contains(res2.Body.Bytes(), []byte("\"fail_open\":false")) {
+		t.Errorf("fail-closed tenant must emit fail_open:false; got %s", res2.Body.String())
 	}
 }
 

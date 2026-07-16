@@ -43,9 +43,13 @@ type clientPolicyBundleV2 struct {
 	ManagedRulePackVersion string                     `json:"managed_rule_pack_version"`
 	ManagedRules           []clientManagedRuleDTO     `json:"managed_rules"`
 	CustomRules            []clientCustomRuleDTO      `json:"custom_rules"`
-	// FailOpen tells the client what to do when the gateway is unreachable:
-	// true (default) => allow traffic (fail open); false => block (fail closed).
-	FailOpen      bool           `json:"fail_open"`
+	// FailOpen tells the client what to do when the gateway is unreachable.
+	// It is only serialized when the tenant deviates from the safe default
+	// (fail open): an ABSENT field means "use the client's built-in default
+	// (fail open)". Emitting it only for the non-default (fail closed) keeps the
+	// wire minimal and lets clients that predate this field decode the bundle on
+	// the common posture — new wire fields must not fail-close an older proxy.
+	FailOpen      *bool          `json:"fail_open,omitempty"`
 	EvidenceProof *evidenceProof `json:"evidence_proof,omitempty"`
 }
 
@@ -184,11 +188,18 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 		})
 	}
 
+	// Only carry fail_open when it deviates from the safe default (fail open);
+	// otherwise omit it so the absent field means "use the client default".
+	var failOpen *bool
+	if !s.rt.deviceFailOpenFor(rec.TenantID) {
+		v := false
+		failOpen = &v
+	}
 	bundle := clientPolicyBundleV2{
 		SchemaVersion: clientPolicyBundleSchemaVersion, PolicyVersion: snapshot.Version,
 		AssignedRole: assignedRole, Policies: roles, ApplicationPolicy: applications,
 		ManagedRulePackVersion: ruleSet.Version, ManagedRules: managed, CustomRules: custom,
-		FailOpen: s.rt.deviceFailOpenFor(rec.TenantID),
+		FailOpen: failOpen,
 	}
 	bundleBytes, err := json.Marshal(bundle)
 	if err != nil {
