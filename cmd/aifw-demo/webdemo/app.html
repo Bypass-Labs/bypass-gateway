@@ -1120,6 +1120,12 @@
   .wc .rt+.rt{margin-top:7px;}
   .wc .rt .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .wc .rt .rid{font-family:var(--mono);font-size:10.5px;color:var(--faint);}
+  .wc .pol-tel{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);}
+  .wc .tstat{background:var(--surface);padding:9px 13px;display:flex;flex-direction:column;gap:2px;}
+  .wc .tk{font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:600;}
+  .wc .tv{font-family:var(--mono);font-weight:650;font-size:16px;font-variant-numeric:tabular-nums;}
+  .wc .tv.bad{color:var(--blocked);}
+  .wc .tpct{font-size:11px;color:var(--faint);font-weight:500;}
   .wc .viewtog{display:flex;background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:3px;margin-left:auto;}
   .wc .viewtog button{border:0;background:none;border-radius:6px;padding:5px 11px;font-weight:600;color:var(--muted);font-size:12.5px;cursor:pointer;}
   .wc .viewtog button.on{background:var(--surface);color:var(--ink);}
@@ -8829,14 +8835,19 @@ async function wcPolicies(){
   const target=document.getElementById('content');
   target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
   try{
-    const [rolesR,rulesR,catR]=await Promise.allSettled([getAdminRoles(), getTenantPolicyRules({}).catch(()=>({rules:[]})), getAdminCatalog().catch(()=>({}))]);
+    const [rolesR,rulesR,catR,evR,actR,devR]=await Promise.allSettled([getAdminRoles(),
+      getTenantPolicyRules({}).catch(()=>({rules:[]})), getAdminCatalog().catch(()=>({})),
+      getDashboardRoleEvidence({from:FROM,to:TO}).catch(()=>[]),
+      (isRealOrg?fetchAllProcessActivity():Promise.resolve({events:[]})).catch(()=>({events:[]})),
+      adminFetch('/api/admin/devices?tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json()).catch(()=>({devices:[]}))]);
     if(!isActiveRenderTarget(target)) return;
     if(rolesR.status!=='fulfilled'){ target.innerHTML='<div class="wc">'+adminErrorMarkup('policies',rolesR.reason,'Could not load Policies')+'</div>'; return; }
     const raw=rolesR.value; const roles=(Array.isArray(raw)?raw:Object.values(raw||{})).map(wcNormRole);
     const rules=(rulesR.status==='fulfilled'&&rulesR.value&&Array.isArray(rulesR.value.rules))?rulesR.value.rules:[];
     const cat=wcNormCatalog(catR.status==='fulfilled'?catR.value:{});
+    const tel=wcPolBuildTelemetry(evR.status==='fulfilled'?evR.value:[], actR.status==='fulfilled'?actR.value:{events:[]}, devR.status==='fulfilled'?devR.value:{devices:[]});
     const keep=(wcState.pol&&roles.some(r=>r.name===wcState.pol.cur))?wcState.pol.cur:(roles[0]&&roles[0].name);
-    wcState.pol={roles, rules, cat, cur:keep, view:(wcState.pol&&wcState.pol.view)||'editor', work:null, dirty:false, play:(wcState.pol&&wcState.pol.play)||null};
+    wcState.pol={roles, rules, cat, tel, cur:keep, view:(wcState.pol&&wcState.pol.view)||'editor', adv:(wcState.pol&&wcState.pol.adv)||false, work:null, dirty:false, play:(wcState.pol&&wcState.pol.play)||null};
     const cur=roles.find(r=>r.name===keep); wcState.pol.work=cur?wcCloneRole(cur):null;
     target.innerHTML='<div class="wc" id="wcPolRoot"></div>';
     wcPolPaint();
@@ -8844,6 +8855,36 @@ async function wcPolicies(){
 }
 function wcPolSelect(name){
   const P=wcState.pol; P.cur=name; const cur=P.roles.find(r=>r.name===name); P.work=cur?wcCloneRole(cur):null; P.dirty=false; wcPolPaint();
+}
+/* Per-policy telemetry: role evidence (audit plane, prod) + fleet activity joined by
+   device→role (in-memory demo). Keyed by role name. */
+function wcPolBuildTelemetry(evidence, activity, devices){
+  const ev={}; (Array.isArray(evidence)?evidence:[]).forEach(e=>{const k=String(e.role||e.name||'').toLowerCase(); if(k) ev[k]=e;});
+  const devs=(devices&&devices.devices)||devices&&Array.isArray(devices)?(devices.devices||devices):[];
+  const roleByDevice={}, roleByUser={}, devCount={};
+  (Array.isArray(devs)?devs:[]).forEach(d=>{const role=String(d.assigned_role||d.role||'').toLowerCase(); if(d.device_id)roleByDevice[d.device_id]=role; if(d.username)roleByUser[String(d.username).toLowerCase()]=role; if(role){devCount[role]=(devCount[role]||0)+1;}});
+  const fleet={};
+  ((activity&&activity.events)||[]).forEach(e=>{
+    const role=roleByDevice[e.device_id]||roleByUser[String(e.username||'').toLowerCase()]||'';
+    if(!role) return; const f=fleet[role]||(fleet[role]={req:0,blocked:0,models:new Set(),users:new Set(),last:0});
+    f.req++; const v=wcVerdict(e.verdict).cls; if(v==='Blocked')f.blocked++; if(e.model)f.models.add(e.model); if(e.username)f.users.add(e.username);
+    const ts=Date.parse(e.timestamp)||0; if(ts>f.last)f.last=ts;
+  });
+  return {ev, fleet, devCount, hasEvidence:Object.keys(ev).length>0};
+}
+function wcPolTelFor(name){
+  const T=wcState.pol.tel||{}; const k=String(name||'').toLowerCase();
+  const e=(T.ev||{})[k], f=(T.fleet||{})[k];
+  const modelsUsed=f?[...f.models]:[];
+  return {
+    requests: e?Number(e.interactions)||0:(f?f.req:0),
+    blocked: e?Number(e.blocked)||0:(f?f.blocked:0),
+    attacks: e?Number(e.attacks)||0:0,
+    users: e?Number(e.users)||0:(f?f.users.size:0),
+    devices: (T.devCount||{})[k]||0,
+    last: e&&e.last_seen?Date.parse(e.last_seen):(f?f.last:0),
+    modelsUsed, any: !!(e||f),
+  };
 }
 /* a select preloaded with catalog options not already chosen */
 function wcPick(field,opts,descMap){
@@ -8878,6 +8919,8 @@ function wcPolPaint(){
     if(!W.models_allow.length) health.push('No models granted — every request is denied.');
     else if(!W.tools_allow.length) health.push('No tools granted.');
     if(conflicts.length) health.push(conflicts.length+' tool'+(conflicts.length>1?'s':'')+' allowed & blocked (block wins).');
+    const _tel=wcPolTelFor(W.name);
+    if(_tel.any&&W.models_allow.length){const unusedM=W.models_allow.filter(m=>!_tel.modelsUsed.includes(m)); if(unusedM.length) health.push(unusedM.length+' granted model'+(unusedM.length>1?'s':'')+' unused recently — tighten to least privilege.');}
     const n=(k,s)=>`<b>${W[k].length} ${s}${W[k].length!==1?'s':''}</b>`;
     const summary=`<div class="pol-summary">
       <div class="s1">${esc(wcRolePretty(W))} grants ${n('tools_allow','tool')}, ${n('models_allow','model')}${W.scopes_allow.length?', '+n('scopes_allow','data scope'):''}${W.topics_deny.length?', and blocks '+n('topics_deny','topic'):''}. <b>Everything else is denied by default.</b></div>
@@ -8903,7 +8946,18 @@ function wcPolPaint(){
         <div class="enf-row"><label>Mode</label><div class="seg mini" id="wcPolMode">${['monitor','block','shadow'].map(m=>`<button data-m="${m}" class="${W.mode===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
         <div class="enf-row"><label>PII handling</label><div class="seg mini" id="wcPolPii">${['log','redact','block'].map(m=>`<button data-m="${m}" class="${W.pii_policy===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
       </div></div>
-      <div class="side-card"><div class="sh">Decision playground <span class="dim">aifw.authz</span></div><div id="wcPolPlay"></div></div>
+      ${(()=>{const t=wcPolTelFor(W.name); const ago=t.last?wcFmtAgo(t.last):'—'; const rate=t.requests?Math.round(t.blocked/t.requests*100):0;
+        return `<div class="side-card"><div class="sh">Policy activity <span class="dim">${esc(isRealOrg?dashboardRangeLabel():'last 30d')}</span></div>
+        ${t.any?`<div class="pol-tel">
+            <div class="tstat"><span class="tk">Requests</span><span class="tv">${wcNum(t.requests)}</span></div>
+            <div class="tstat"><span class="tk">Blocked</span><span class="tv ${t.blocked?'bad':''}">${wcNum(t.blocked)}${t.requests?` <span class="tpct">${rate}%</span>`:''}</span></div>
+            <div class="tstat"><span class="tk">Users</span><span class="tv">${wcNum(t.users)}</span></div>
+            <div class="tstat"><span class="tk">Devices</span><span class="tv">${wcNum(t.devices)}</span></div>
+            ${t.attacks?`<div class="tstat"><span class="tk">Attacks</span><span class="tv bad">${wcNum(t.attacks)}</span></div>`:''}
+            <div class="tstat"><span class="tk">Last active</span><span class="tv" style="font-size:12px">${esc(ago)}</span></div>
+          </div>`:`<div class="sb pol-empty">No traffic attributed to this policy yet${t.devices?'':' — no devices are assigned to it'}. Per-policy interactions, denials and attacks appear here as enrolled devices report.</div>`}
+        </div>`;})()}
+      <div class="side-card"><div class="sh">Test decision <span class="dim">aifw.authz</span></div><div id="wcPolPlay"></div></div>
       <div class="side-card"><div class="sh">Rules targeting this policy <span class="dim">${targeting.length}</span></div><div class="sb rules-tgt">
         ${targeting.length?targeting.slice(0,6).map(rl=>`<div class="rt"><span class="badge b-${(rl.effective_action==='block'?'Block':rl.effective_action==='monitor'?'Monitor':'neutral')}">${esc((typeof ruleActionLabel==='function'?ruleActionLabel(rl.effective_action):rl.effective_action)||'')}</span><span class="nm">${esc(rl.name||rl.id)}</span><span class="rid">${esc(rl.id||'')}</span></div>`).join('')
           :'<span class="pol-empty">No detection rules scope to this policy.</span>'}
