@@ -731,6 +731,29 @@
   .rsk-rules .rl-empty{text-align:center;color:var(--muted);padding:30px 12px;}
   .rsk-rules .rl-empty b{display:block;color:var(--ink);margin-bottom:4px;}
   @media(max-width:820px){ .rsk-rules .rname .id .drag{display:none;} .rsk-rules .cSev,.rsk-rules .m{display:none;} }
+  .rsk-rules .an-stats{display:flex;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow-x:auto;scrollbar-width:none;margin:2px 0 12px;}
+  .rsk-rules .an-stats::-webkit-scrollbar{display:none;}
+  .rsk-rules .an-stat{flex:1;padding:11px 14px;border-right:1px solid var(--line);min-width:104px;}
+  .rsk-rules .an-stat:last-child{border-right:none;}
+  .rsk-rules .an-stat .k{font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);white-space:nowrap;}
+  .rsk-rules .an-stat .v{font-family:var(--mono);font-weight:600;font-size:19px;margin-top:1px;}
+  .rsk-rules .an-stat .v.bad{color:var(--blocked);}
+  .rsk-rules .rl-toolbar{display:flex;gap:8px;align-items:center;margin-bottom:8px;}
+  .rsk-rules .rl-search{position:relative;flex:1;min-width:0;}
+  .rsk-rules .rl-search input{width:100%;border:1px solid var(--line);border-radius:10px;padding:0 12px 0 34px;background:var(--surface);color:var(--ink);min-height:40px;font-size:14px;}
+  .rsk-rules .rl-search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--faint);}
+  .rsk-rules .filters-btn{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);min-height:40px;padding:0 13px;display:flex;align-items:center;gap:7px;font-weight:600;cursor:pointer;}
+  .rsk-rules .filters-btn.has{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
+  .rsk-rules .filters-btn .cnt{background:var(--accent);color:#fff;border-radius:9px;font-size:11px;padding:1px 6px;font-family:var(--mono);}
+  .rsk-rules .rl-selrow{display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;}
+  .rsk-rules .rl-selrow .cnt{font-family:var(--mono);color:var(--muted);font-size:12px;}
+  .rsk-rules .rl-selrow .btn{min-height:34px;font-size:12.5px;padding:0 11px;}
+  .rsk-rules .rl-selrow .spacer{flex:1;}
+  .rsk-rules .rl-sort{border:1px solid var(--line);border-radius:9px;padding:0 8px;background:var(--surface);color:var(--muted);min-height:40px;font-weight:500;font-size:13px;}
+  .rf-sheet-field{margin-bottom:12px;}
+  .rf-sheet-field label{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);margin-bottom:5px;}
+  .rf-sheet-field select,.rf-sheet-field input{width:100%;border:1px solid var(--line-strong);border-radius:9px;padding:8px 10px;background:var(--surface);color:var(--ink);font-size:14px;}
+  .rf-sheet-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
   .policy-primary{font-weight:600;font-size:12px;overflow-wrap:anywhere;}.policy-secondary{color:var(--text-3);font-size:10px;margin-top:3px;font-family:var(--font-mono);overflow-wrap:anywhere;}.policy-cell-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
   .policy-state{display:inline-flex;align-items:center;min-height:22px;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;text-transform:capitalize;background:var(--surface-2);color:var(--text-2);}.policy-state.allow,.policy-state.allowed,.policy-state.active{background:var(--success-bg);color:var(--success-fg);}.policy-state.block,.policy-state.blocked,.policy-state.archived{background:var(--danger-bg);color:var(--danger-fg);}.policy-state.monitor,.policy-state.monitored,.policy-state.pending_approval{background:var(--warning-bg);color:var(--warning-fg);}.policy-state.draft,.policy-state.disabled{background:var(--surface-2);color:var(--text-2);}
   .policy-inline-select{height:32px;max-width:150px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;font-size:11px;padding:0 8px;}
@@ -4906,28 +4929,25 @@ async function renderRulesView() {
         </div>
       </div>
       ${policyCanManageNote(policy)}
-      <div class="policy-summary">
-        <div><span>Matching rules</span><strong>${rules.length}</strong></div>
-        <div><span>Active</span><strong>${active}</strong></div>
-        <div><span>Effective Block</span><strong>${blocking}</strong></div>
-        <div><span>Pending approval</span><strong>${pending}</strong></div>
-        <div><span>Policy revision</span><strong>${Number(payload.revision)||0}</strong></div>
-      </div>
-      <div class="policy-toolbar">
-        <input class="input" id="policyRuleSearch" type="search" value="${esc(policyRuleFilters.q)}" placeholder="Search name, ID, description, owner" aria-label="Search rules" oninput="schedulePolicyRuleSearch(this.value)">
-        ${[['source','All sources',['managed','manual','ai']],['status','All states',['draft','pending_approval','active','disabled','archived']],['action','All effective actions',['monitor','block']],['severity','All severities',['low','medium','high','critical']]].map(([key,label,values])=>`<select class="input" aria-label="${label}" data-policy-rule-filter="${key}" onchange="setPolicyRuleFilter(this.dataset.policyRuleFilter,this.value)"><option value="">${label}</option>${values.map(value=>`<option value="${value}" ${policyRuleFilters[key]===value?'selected':''}>${esc(ruleStatusLabel(value))}</option>`).join('')}</select>`).join('')}
-        <button type="button" class="btn" onclick="clearPolicyRuleFilters()">Clear</button>
-      </div>
-      <div class="policy-toolbar" aria-label="Rule scope and update filters">
-        <select class="input" aria-label="Application" data-policy-rule-filter="application" onchange="setPolicyRuleFilter(this.dataset.policyRuleFilter,this.value)"><option value="">All applications</option>${(policy.applications||[]).map(application=>`<option value="${esc(application.id)}" ${policyRuleFilters.application===application.id?'selected':''}>${esc(application.name||application.id)}</option>`).join('')}</select>
-        <input class="input" type="search" value="${esc(policyRuleFilters.owner)}" placeholder="Owner contains…" aria-label="Rule owner" onchange="setPolicyRuleFilter('owner',this.value.trim())">
-        <label class="policy-filter-date">Updated after <input class="input" type="date" value="${esc(policyRuleFilters.updated_after.slice(0,10))}" onchange="setPolicyRuleDateFilter('updated_after',this.value)"></label>
-        <label class="policy-filter-date">Updated before <input class="input" type="date" value="${esc(policyRuleFilters.updated_before.slice(0,10))}" onchange="setPolicyRuleDateFilter('updated_before',this.value)"></label>
-      </div>
-      <div class="policy-toolbar">
-        <label class="policy-cell-actions"><input type="checkbox" data-policy-rule-select-all aria-label="Select every visible rule" ${policy.can_manage?'':'disabled'} onchange="policyToggleAllRules(this.checked)"> Select visible</label>
-        <span id="policyRuleSelectionCount" aria-live="polite">${policy.can_manage?'0 selected. Select compatible rules to use a bulk action.':'Selection unavailable with view-only access'}</span><span class="spacer"></span>
-        ${policy.can_manage?'<button type="button" class="btn" data-policy-rule-bulk="activate" aria-describedby="policyRuleSelectionCount" disabled onclick="previewPolicyRuleBulk(\'activate\',this)">Bulk activate</button><button type="button" class="btn" data-policy-rule-bulk="disable" aria-describedby="policyRuleSelectionCount" disabled onclick="previewPolicyRuleBulk(\'disable\',this)">Bulk disable</button>':''}
+      <div class="rsk-rules">
+        <div class="an-stats" aria-label="Rule summary">
+          <div class="an-stat"><div class="k">Matching</div><div class="v">${rules.length}</div></div>
+          <div class="an-stat"><div class="k">Active</div><div class="v">${active}</div></div>
+          <div class="an-stat"><div class="k">Effective block</div><div class="v${blocking?' bad':''}">${blocking}</div></div>
+          <div class="an-stat"><div class="k">Pending</div><div class="v">${pending}</div></div>
+          <div class="an-stat"><div class="k">Revision</div><div class="v">${Number(payload.revision)||0}</div></div>
+        </div>
+        <div class="rl-toolbar">
+          <span class="rl-search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+            <input id="policyRuleSearch" type="search" value="${esc(policyRuleFilters.q)}" placeholder="Search name, ID, description, owner" aria-label="Search rules" oninput="schedulePolicyRuleSearch(this.value)"></span>
+          <button type="button" class="filters-btn${ruleActiveFilterCount()?' has':''}" onclick="openRuleFiltersSheet()" aria-label="Filters"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M4.5 8h7M7 12h2"/></svg><span>Filters</span>${ruleActiveFilterCount()?`<span class="cnt">${ruleActiveFilterCount()}</span>`:''}</button>
+        </div>
+        ${policy.can_manage?`<div class="rl-selrow">
+          <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-policy-rule-select-all aria-label="Select every visible rule" onchange="policyToggleAllRules(this.checked)"> Select visible</label>
+          <span class="cnt" id="policyRuleSelectionCount" aria-live="polite">${policyRuleSelection.size} selected</span><span class="spacer"></span>
+          <button type="button" class="btn" data-policy-rule-bulk="activate" aria-describedby="policyRuleSelectionCount" disabled onclick="previewPolicyRuleBulk('activate',this)">Enable</button>
+          <button type="button" class="btn" data-policy-rule-bulk="disable" aria-describedby="policyRuleSelectionCount" disabled onclick="previewPolicyRuleBulk('disable',this)">Disable</button>
+        </div>`:'<div class="rl-selrow"><span class="cnt" id="policyRuleSelectionCount">View-only access</span></div>'}
       </div>
       <div class="rsk-rules${policyRuleSelection.size?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage)}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>`;
     requestAnimationFrame(syncPolicyRuleSelectionControls);
@@ -5036,6 +5056,24 @@ window.setPolicyRuleDateFilter = (key, value) => {
 window.clearPolicyRuleFilters = () => {
   policyRuleFilters = { q:'', source:'', status:'', action:'', severity:'', application:'', owner:'', updated_after:'', updated_before:'' };
   refreshCurrentView('rules');
+};
+function ruleActiveFilterCount(){ const f=policyRuleFilters; return ['source','status','action','severity','application','owner','updated_after','updated_before'].filter(k=>String(f[k]||'').trim()).length; }
+window.openRuleFiltersSheet = () => {
+  const f=policyRuleFilters;
+  const apps=(currentPolicyHead&&currentPolicyHead.applications)||[];
+  const sel=(key,label,anyLabel,vals)=>`<div class="rf-sheet-field"><label>${label}</label><select data-policy-rule-filter="${key}" onchange="setPolicyRuleFilter(this.dataset.policyRuleFilter,this.value)"><option value="">${anyLabel}</option>${vals.map(([v,l])=>`<option value="${esc(v)}" ${f[key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select></div>`;
+  document.getElementById('drawerTitle').textContent='Filter rules';
+  document.getElementById('drawerSubtitle').textContent='';
+  document.getElementById('drawerBody').innerHTML=
+    sel('source','Source','All sources',[['managed','Managed'],['manual','Custom'],['ai','AI-authored']])
+    +sel('status','Status','All states',[['draft','Draft'],['pending_approval','Pending approval'],['active','Active'],['disabled','Disabled'],['archived','Archived']])
+    +sel('action','Effective action','All actions',[['monitor','Monitor'],['block','Block']])
+    +sel('severity','Severity','All severities',[['low','Low'],['medium','Medium'],['high','High'],['critical','Critical']])
+    +(apps.length?sel('application','Application','All applications',apps.map(a=>[a.id,a.name||a.id])):'')
+    +`<div class="rf-sheet-field"><label>Owner contains</label><input type="search" value="${esc(f.owner)}" placeholder="owner…" onchange="setPolicyRuleFilter('owner',this.value.trim())"></div>`
+    +`<div class="rf-sheet-grid"><div class="rf-sheet-field"><label>Updated after</label><input type="date" value="${esc((f.updated_after||'').slice(0,10))}" onchange="setPolicyRuleDateFilter('updated_after',this.value)"></div><div class="rf-sheet-field"><label>Updated before</label><input type="date" value="${esc((f.updated_before||'').slice(0,10))}" onchange="setPolicyRuleDateFilter('updated_before',this.value)"></div></div>`;
+  document.getElementById('drawerFoot').innerHTML=`<button class="btn" onclick="clearPolicyRuleFilters();closeDrawer()">Clear all</button><button class="btn primary" onclick="closeDrawer()">Done</button>`;
+  openDrawerShell();
 };
 
 window.policyToggleRule = (id, checked) => {
