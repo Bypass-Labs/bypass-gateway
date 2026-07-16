@@ -693,44 +693,75 @@
 
   /* ===== Rules reskin — mobile-first cards (scoped .rsk-rules; global adaptive tokens) ===== */
   .rsk-rules .group-head{display:flex;align-items:center;gap:8px;margin:16px 0 7px;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);}
-  .rsk-rules .group-head .gtoggle{display:flex;align-items:center;gap:6px;background:none;border:0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;padding:0;min-height:32px;}
+  .rsk-rules .group-head .gtoggle{display:flex;align-items:center;gap:6px;background:none;border:0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;padding:0;min-height:30px;}
   .rsk-rules .group-head .gchev{color:var(--faint);width:1em;display:inline-block;}
   .rsk-rules .group-head .gcount{font-family:var(--mono);}
   .rsk-rules .group-head.gdrop{outline:2px dashed var(--accent);outline-offset:2px;border-radius:6px;}
   .rsk-rules .gtag{font-size:10px;letter-spacing:0;text-transform:none;background:var(--blocked-bg);color:var(--blocked);border-radius:5px;padding:1px 7px;font-weight:600;}
-  .rsk-rules .rlr{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:11px 13px;margin-bottom:6px;width:100%;cursor:pointer;text-align:left;color:inherit;font:inherit;position:relative;}
+  /* responsive table: stacked cards on mobile, aligned columns + header on desktop */
+  .rsk-rules .dt-head{display:none;}
+  .rsk-rules .rl-shell{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:8px;}
+  .rsk-rules .rlr{display:grid;grid-template-columns:1fr auto;grid-template-areas:"name tgl" "meta meta";gap:6px 10px;align-items:center;background:var(--surface);border-bottom:1px solid var(--line);padding:11px 13px;width:100%;cursor:pointer;text-align:left;color:inherit;font:inherit;position:relative;}
+  .rsk-rules .rl-shell .rlr:last-child{border-bottom:none;}
   .rsk-rules .rlr:hover{background:var(--surface-2);}
-  .rsk-rules .rlr:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+  .rsk-rules .rlr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
   .rsk-rules .rlr.rr-drop{box-shadow:inset 0 2px 0 var(--accent);}
-  .rsk-rules .rlr.sel{border-color:var(--accent);background:var(--accent-soft);}
-  .rsk-rules .rchk{display:none;width:22px;height:22px;border:1.5px solid var(--line-strong);border-radius:6px;flex:none;place-items:center;color:var(--accent);font-weight:700;font-size:13px;background:var(--surface);}
-  .rsk-rules.selecting .rlr{cursor:default;}
+  .rsk-rules .rlr.sel{background:var(--accent-soft);}
+  .rsk-rules.selecting .rlr{grid-template-columns:28px 1fr auto;grid-template-areas:"chk name tgl" "chk meta meta";cursor:default;}
+  .rsk-rules .rchk{display:none;grid-area:chk;width:20px;height:20px;border:1.5px solid var(--line-strong);border-radius:6px;flex:none;place-items:center;color:#fff;font-size:12px;align-self:center;background:var(--surface);padding:0;cursor:pointer;}
   .rsk-rules.selecting .rchk{display:grid;}
-  .rsk-rules .rname{flex:1;min-width:0;}
+  .rsk-rules .rlr.sel .rchk{background:var(--accent);border-color:var(--accent);}
+  .rsk-rules .rname{grid-area:name;min-width:0;}
   .rsk-rules .rname b{display:block;font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .rsk-rules .rname .id{font-family:var(--mono);font-size:11px;color:var(--faint);display:block;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .rsk-rules .rname .id{font-family:var(--mono);font-size:11px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;margin-top:1px;}
   .rsk-rules .rname .id .drag{cursor:grab;color:var(--line-strong);font-family:var(--sans);padding-right:2px;}
   .rsk-rules .rname .id .drag:active{cursor:grabbing;}
-  .rsk-rules .rbadge{display:inline-block;font-size:10px;font-weight:600;border-radius:5px;padding:1px 6px;margin-left:5px;vertical-align:1px;background:var(--monitored-bg);color:var(--monitored);}
-  .rsk-rules .rmeta{display:flex;align-items:center;gap:12px;flex:none;}
-  .rsk-rules .rowsel{border:1px solid var(--line);border-radius:7px;padding:0 6px;background:var(--surface);color:var(--ink);font-size:12px;font-family:var(--mono);min-height:30px;}
-  .rsk-rules .rowsel:disabled{opacity:.6;}
-  .rsk-rules .cPri{font-family:var(--mono);font-size:12px;color:var(--muted);}
-  .rsk-rules .cSev{font-size:12px;}
-  .rsk-rules .m{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap;}
-  .rsk-rules .m b{color:var(--ink);}.rsk-rules .m.zero{color:var(--faint);}
-  .rsk-rules .tgl{width:38px;height:22px;border-radius:12px;background:var(--line-strong);position:relative;flex:none;transition:background .15s;border:0;padding:0;}
-  .rsk-rules .tgl::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 2px rgba(0,0,0,.25);}
+  .rsk-rules .rbadge{display:inline-flex;align-items:center;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:600;background:var(--monitored-bg);color:var(--monitored);margin-left:4px;vertical-align:1px;}
+  .rsk-rules .rmeta{grid-area:meta;display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;font-family:var(--mono);font-size:11.5px;color:var(--muted);}
+  .rsk-rules .rmeta .m b{color:var(--ink);}
+  .rsk-rules .rmeta .m.zero{color:var(--faint);}
+  .rsk-rules .rowsel{border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:5px 6px;font-size:12px;min-height:32px;font-weight:600;}
+  .rsk-rules .rowsel:disabled{color:var(--muted);background:var(--bg);}
+  .rsk-rules .cPri{font-family:var(--mono);}
+  .rsk-rules .rtgl{grid-area:tgl;display:flex;align-items:center;gap:8px;justify-self:end;}
+  .rsk-rules .tgl{width:40px;height:23px;border-radius:12px;background:var(--line-strong);position:relative;flex:none;transition:.15s;border:0;padding:0;cursor:pointer;}
+  .rsk-rules .tgl::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 3px rgba(18,22,28,.25);}
   .rsk-rules .tgl.on{background:var(--accent);}
-  .rsk-rules .tgl.on::after{transform:translateX(16px);}
-  .rsk-rules .tgl:disabled{opacity:.45;}
-  .rsk-rules .go{color:var(--faint);font-size:16px;flex:none;}
-  .rsk-rules .sevt-High{color:var(--blocked);font-weight:600;}
-  .rsk-rules .sevt-Medium,.rsk-rules .sevt-high{color:var(--monitored);font-weight:600;}
-  .rsk-rules .sevt-Low,.rsk-rules .sevt-low,.rsk-rules .sevt-medium{color:var(--faint);font-weight:600;}
+  .rsk-rules .tgl.on::after{left:20px;}
+  .rsk-rules .tgl:disabled{opacity:.45;cursor:not-allowed;}
+  .rsk-rules .go{color:var(--faint);font-size:16px;}
+  .rsk-rules .sevt-High,.rsk-rules .sevt-Critical{color:var(--blocked);font-weight:600;}
+  .rsk-rules .sevt-Medium{color:var(--monitored);font-weight:600;}
+  .rsk-rules .sevt-Low,.rsk-rules .sevt-Info{color:var(--faint);font-weight:600;}
   .rsk-rules .rl-empty{text-align:center;color:var(--muted);padding:30px 12px;}
   .rsk-rules .rl-empty b{display:block;color:var(--ink);margin-bottom:4px;}
-  @media(max-width:820px){ .rsk-rules .rname .id .drag{display:none;} .rsk-rules .cSev,.rsk-rules .m{display:none;} }
+  /* quick-filter pills + active facet chips (ported from prototype) */
+  .rsk-rules .rl-quick{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:8px;}
+  .rsk-rules .rl-quick::-webkit-scrollbar{display:none;}
+  .rsk-rules .pchip{flex:none;display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:18px;padding:0 13px;min-height:34px;background:var(--surface);font-weight:500;font-size:13px;white-space:nowrap;cursor:pointer;color:var(--ink);}
+  .rsk-rules .pchip.active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);}
+  .rsk-rules .pchip .frac{font-family:var(--mono);font-size:11px;color:var(--faint);}
+  .rsk-rules .pchip.active .frac{color:var(--accent);}
+  .rsk-rules .rl-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+  .rsk-rules .rl-chips:empty{display:none;}
+  .rsk-rules .chip{flex:none;display:flex;align-items:center;gap:4px;background:var(--accent-soft);color:var(--accent);border-radius:18px;padding:0 4px 0 12px;font-weight:600;font-size:12.5px;min-height:32px;}
+  .rsk-rules .chip button{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:12px;border:0;background:none;color:inherit;cursor:pointer;}
+  .rsk-rules .chip.clear{background:var(--bg);color:var(--muted);padding:0 12px;cursor:pointer;border:1px solid var(--line);}
+  @media(min-width:900px){
+    .rsk-rules .dt-head{display:grid;grid-template-columns:28px minmax(0,1fr) 122px 82px 76px 100px 52px 16px;gap:12px;border:1px solid var(--line);border-radius:10px 10px 0 0;margin:8px 0 0;padding:9px 13px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);background:var(--surface-2);}
+    .rsk-rules .dt-head .r{text-align:right;}
+    .rsk-rules .rl-shell{border-radius:0 0 10px 10px;margin-bottom:0;border-top:none;}
+    .rsk-rules .group-head + .rl-shell,.rsk-rules .group-head{margin-top:16px;}
+    .rsk-rules .rlr,.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 122px 82px 76px 100px 52px 16px;grid-template-areas:none;gap:12px;}
+    .rsk-rules .rchk{display:grid;grid-area:auto;}
+    .rsk-rules .rname,.rsk-rules .rtgl{grid-area:auto;}
+    .rsk-rules .rtgl{justify-self:start;}
+    .rsk-rules .rmeta{display:contents;}
+    .rsk-rules .rmeta .cSev{white-space:nowrap;}
+    .rsk-rules .rmeta .cPri{text-align:right;white-space:nowrap;}
+    .rsk-rules .rmeta .m{text-align:right;white-space:nowrap;}
+  }
+  @media(max-width:899px){ .rsk-rules .rname .id .drag{display:none;} }
   .rsk-rules .an-stats{display:flex;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow-x:auto;scrollbar-width:none;margin:2px 0 12px;}
   .rsk-rules .an-stats::-webkit-scrollbar{display:none;}
   .rsk-rules .an-stat{flex:1;padding:11px 14px;border-right:1px solid var(--line);min-width:104px;}
@@ -1956,6 +1987,7 @@ const i18n = {
     'd.rk.f.title':'Filter rules','d.rk.f.source':'Source','d.rk.f.status':'Status','d.rk.f.action':'Effective action','d.rk.f.severity':'Severity','d.rk.f.application':'Application','d.rk.f.owner':'Owner contains','d.rk.f.after':'Updated after','d.rk.f.before':'Updated before','d.rk.f.clear':'Clear all','d.rk.f.done':'Done',
     'd.rk.f.allsrc':'All sources','d.rk.f.allst':'All states','d.rk.f.allact':'All actions','d.rk.f.allsev':'All severities','d.rk.f.allapp':'All applications',
     'd.rk.blocking':'blocking','d.rk.managed':'Managed','d.rk.custom':'Custom',
+    'd.rk.col.rule':'Rule','d.rk.col.action':'Action','d.rk.col.severity':'Severity','d.rk.col.priority':'Priority','d.rk.col.matches':'Matches','d.rk.col.on':'On','d.rk.matches':'matches',
     'd.rk.title':'Rules','d.rk.sub':'Reusable detectors — policies choose which rules apply to each subject; actions are set here. Create, review, test, and publish versioned rules.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.newrule':'New rule',
     'd.rk.sel.viewonly':'Selection unavailable with view-only access','d.rk.sel.none':'0 selected. Select compatible rules to use a bulk action.','d.rk.sel.avail':'{n} selected. Bulk {ops} is available.','d.rk.sel.incompat':'{n} selected. Choose rules in one compatible lifecycle state; AI and approval-required Drafts need individual review.','d.rk.op.activate':'activate','d.rk.op.disable':'disable','d.rk.op.or':'or',
     'd.rk.sev.high':'High','d.rk.sev.medium':'Medium','d.rk.sev.low':'Low','d.rk.sev.critical':'Critical','d.rk.sev.info':'Info','d.rk.act.block':'Block','d.rk.act.monitor':'Monitor','d.rk.act.redact':'Redact','d.rk.badge.overridden':'overridden','d.rk.badge.pending':'pending',
@@ -2315,6 +2347,7 @@ const i18n = {
     'd.rk.f.title':'Фильтр правил','d.rk.f.source':'Источник','d.rk.f.status':'Статус','d.rk.f.action':'Эффективное действие','d.rk.f.severity':'Серьёзность','d.rk.f.application':'Приложение','d.rk.f.owner':'Владелец содержит','d.rk.f.after':'Обновлено после','d.rk.f.before':'Обновлено до','d.rk.f.clear':'Очистить всё','d.rk.f.done':'Готово',
     'd.rk.f.allsrc':'Все источники','d.rk.f.allst':'Все статусы','d.rk.f.allact':'Все действия','d.rk.f.allsev':'Все уровни','d.rk.f.allapp':'Все приложения',
     'd.rk.blocking':'блокируют','d.rk.managed':'Управляемое','d.rk.custom':'Пользовательское',
+    'd.rk.col.rule':'Правило','d.rk.col.action':'Действие','d.rk.col.severity':'Серьёзность','d.rk.col.priority':'Приоритет','d.rk.col.matches':'Совпадения','d.rk.col.on':'Вкл','d.rk.matches':'совпадений',
     'd.rk.title':'Правила','d.rk.sub':'Переиспользуемые детекторы — политики выбирают, какие правила применяются к каждому субъекту; действия задаются здесь. Создавайте, проверяйте, тестируйте и публикуйте версии правил.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило','d.rk.newrule':'Новое правило',
     'd.rk.sel.viewonly':'Выбор недоступен в режиме только для чтения','d.rk.sel.none':'Выбрано 0. Выберите совместимые правила для массового действия.','d.rk.sel.avail':'Выбрано {n}. Доступно массовое действие: {ops}.','d.rk.sel.incompat':'Выбрано {n}. Выберите правила в одном совместимом состоянии; ИИ- и требующие одобрения черновики проверяются по отдельности.','d.rk.op.activate':'включить','d.rk.op.disable':'отключить','d.rk.op.or':'или',
     'd.rk.sev.high':'Высокая','d.rk.sev.medium':'Средняя','d.rk.sev.low':'Низкая','d.rk.sev.critical':'Критическая','d.rk.sev.info':'Инфо','d.rk.act.block':'Блок','d.rk.act.monitor':'Монитор','d.rk.act.redact':'Маскир.','d.rk.badge.overridden':'переопр.','d.rk.badge.pending':'ожидает',
@@ -5044,31 +5077,37 @@ function renderGroupedRuleRows(rules, canManage){
   const cats=RULE_CAT_ORDER.filter(c=>grouped[c]).concat(Object.keys(grouped).filter(c=>!RULE_CAT_ORDER.includes(c)));
   const collapsed=window.wcRuleGroupsCollapsed=window.wcRuleGroupsCollapsed||new Set();
   const selecting=policyRuleSelection.size>0;
-  return cats.map(cat=>{
+  const oneHead=`<div class="dt-head dt-rl"><span></span><span>${tr('d.rk.col.rule')}</span><span>${tr('d.rk.col.action')}</span><span>${tr('d.rk.col.severity')}</span><span class="r">${tr('d.rk.col.priority')}</span><span class="r">${tr('d.rk.col.matches')}</span><span>${tr('d.rk.col.on')}</span><span></span></div>`;
+  return oneHead + cats.map(cat=>{
     const list=grouped[cat], isCol=collapsed.has(cat);
     const blocking=list.filter(r=>r.effective_action==='block'&&r.status==='active').length;
     const head=`<div class="group-head" data-grp="${cat}"${canManage?` ondragover="event.preventDefault();this.classList.add('gdrop')" ondragleave="this.classList.remove('gdrop')" ondrop="wcRuleDropTop(event,'${cat}')"`:''}>
       <button type="button" class="gtoggle" onclick="wcToggleRuleGroup('${cat}')"><span class="gchev" id="rgchev-${cat}">${isCol?'▸':'▾'}</span> ${esc(ruleGroupLabel(cat))}</button>
       <span class="gcount">${list.length}</span>${blocking?`<span class="gtag">${blocking} <span data-i18n="d.rk.blocking">blocking</span></span>`:''}</div>`;
     if(isCol) return head;
-    return head + list.map(rule=>{
-      const sel=policyRuleSelection.has(rule.id), active=rule.status==='active', managed=rule.source==='managed', locked=rule.override_locked;
+    const rows=list.map(rule=>{
+      const sel=policyRuleSelection.has(rule.id), active=rule.status==='active', managed=rule.source==='managed', locked=rule.override_locked, pending=rule.status==='pending_approval';
       const canDrag=canManage&&!selecting;
       const acts=(rule.supported_actions&&rule.supported_actions.length?rule.supported_actions:['monitor','block']);
-      const badges=(rule.override_applied?`<span class="rbadge" title="Below the recommended action">${tr('d.rk.badge.overridden')}</span>`:'')+(rule.status==='pending_approval'?`<span class="rbadge">${tr('d.rk.badge.pending')}</span>`:'');
-      return `<div class="rlr ${sel?'sel':''}" data-rule-group="${cat}" data-rule="${esc(rule.id)}" data-pri="${rule.priority||0}" role="button" tabindex="0" aria-haspopup="dialog"
+      const curAction=rule.configured_action||rule.effective_action||'monitor';
+      const actList=[...new Set([...acts,curAction])];
+      const editable=managed&&!locked&&canManage&&!pending;
+      const mc=Number(rule.telemetry&&rule.telemetry.match_count||rule.match_count||0)||0;
+      const badges=(rule.override_applied?`<span class="rbadge" title="Below the recommended action">${tr('d.rk.badge.overridden')}</span>`:'')+(pending?`<span class="rbadge">${tr('d.rk.badge.pending')}</span>`:'');
+      return `<div class="rlr ${sel?'sel':''}" data-rule="${esc(rule.id)}" data-cat="${cat}" data-pri="${rule.priority||0}" role="button" tabindex="0" aria-haspopup="dialog"
         onclick="wcRuleRowClick(event,this.dataset.rule)" onkeydown="if(event.key==='Enter'){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}"
         ${canManage?`ondragover="event.preventDefault();this.classList.add('rr-drop')" ondragleave="this.classList.remove('rr-drop')" ondrop="wcRuleDrop(event,this.dataset.rule)"`:''}>
         <button type="button" class="rchk" data-policy-rule-check="${esc(rule.id)}" onclick="event.stopPropagation();wcRuleSelToggle(this.dataset.policyRuleCheck)" aria-label="Select rule">${sel?'✓':''}</button>
         <span class="rname"><b>${esc(rule.name||rule.id)}${badges}</b>
           <span class="id">${canDrag?`<span class="drag" draggable="true" ondragstart="event.stopPropagation();wcRuleDragStart(event,this.closest('.rlr').dataset.rule)" ondragend="wcRuleDragEnd()" title="Drag to reorder">⠿</span> `:''}<span class="sevt-${esc(ruleCap(rule.severity))}">${esc(ruleSevLabel(rule.severity))}</span> · ${esc(rule.id)} · ${managed?'<span data-i18n="d.rk.managed">Managed</span>':'<span data-i18n="d.rk.custom">Custom</span>'+(rule.owner?' · '+esc(rule.owner):'')}</span></span>
-        <span class="rmeta">
-          ${managed&&!locked&&canManage?`<select class="rowsel" onclick="event.stopPropagation()" onchange="wcRuleActionChange(event,this.closest('.rlr').dataset.rule)" aria-label="Configured action">${acts.map(a=>`<option value="${a}" ${rule.configured_action===a?'selected':''}>${esc(ruleActionLabel(a))}</option>`).join('')}</select>`:`<span class="cSev">${esc(ruleActionLabel(rule.effective_action))}</span>`}
-          <span class="cPri">P${rule.priority||'—'}</span>
-        </span>
-        <button type="button" class="tgl ${active?'on':''}" onclick="event.stopPropagation();wcRuleToggleState(this.closest('.rlr').dataset.rule)" role="switch" aria-checked="${active}" aria-label="Enable rule" title="${locked?'Fail-closed rule — always on':'Enable / disable'}"${(!canManage||rule.status==='pending_approval'||locked)?' disabled':''}></button>
+        <span class="cAction"><select class="rowsel" onclick="event.stopPropagation()" ${editable?`onchange="wcRuleActionChange(event,this.closest('.rlr').dataset.rule)"`:'disabled'} aria-label="${tr('d.rk.col.action')}">${actList.map(a=>`<option value="${a}" ${curAction===a?'selected':''}>${esc(ruleActionLabel(a))}</option>`).join('')}</select></span>
+        <span class="cSev sevt-${esc(ruleCap(rule.severity))}">${esc(ruleSevLabel(rule.severity))}</span>
+        <span class="cPri">P${rule.priority||'—'}</span>
+        <span class="m ${mc?'':'zero'}">${mc?`<b>${fmtNum(mc)}</b> ${tr('d.rk.matches')}`:`0 ${tr('d.rk.matches')}`}</span>
+        <span class="rtgl"><button type="button" class="tgl ${active?'on':''}" onclick="event.stopPropagation();wcRuleToggleState(this.closest('.rlr').dataset.rule)" role="switch" aria-checked="${active}" aria-label="Enable rule" title="${locked?'Fail-closed rule — always on':'Enable / disable'}"${(!canManage||pending||locked)?' disabled':''}></button></span>
         <span class="go">›</span></div>`;
     }).join('');
+    return head + `<div class="rl-shell ${selecting?'selecting':''}" data-rule-group="${cat}">${rows}</div>`;
   }).join('');
 }
 window.wcRuleRowClick=(ev,id)=>{ if(policyRuleSelection.size){ wcRuleSelToggle(id); return; } openPolicyRuleDetails(id, ev.currentTarget); };
