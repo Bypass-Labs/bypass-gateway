@@ -122,6 +122,31 @@
   .side-bot{margin-top:auto;padding:8px;font-size:12px;color:var(--text-3);display:flex;align-items:center;gap:8px;}
   .avatar{width:24px;height:24px;border-radius:50%;background:var(--purple-bg);color:var(--purple-fg);display:inline-flex;align-items:center;justify-content:center;font-weight:500;font-size:11px;border:0;padding:0;cursor:pointer;}
 
+  /* Collapsible sidebar (desktop icon rail) */
+  .side-brand-mark{display:none;height:24px;width:24px;}
+  .nav-collapse-btn{display:none;}
+  @media (min-width:901px){
+    .side-brand{align-items:center;}
+    .nav-collapse-btn{display:grid;place-items:center;width:28px;height:28px;margin-left:auto;border-radius:7px;border:0.5px solid var(--border-2);background:transparent;color:var(--text-3);cursor:pointer;flex:none;}
+    .nav-collapse-btn:hover{background:var(--surface-2);color:var(--text);}
+    .nav-collapse-btn svg{width:14px;height:14px;transition:transform .18s;}
+    body.nav-collapsed .layout{grid-template-columns:66px 1fr;}
+    body.nav-collapsed .side{padding-left:9px;padding-right:9px;}
+    body.nav-collapsed .side-brand{flex-direction:column;gap:10px;padding-bottom:14px;}
+    body.nav-collapsed .side-brand-logo{display:none;}
+    body.nav-collapsed .side-brand-mark{display:block;}
+    body.nav-collapsed .nav-collapse-btn{margin-left:0;}
+    body.nav-collapsed .nav-collapse-btn svg{transform:rotate(180deg);}
+    body.nav-collapsed .side-org{justify-content:center;padding:8px;}
+    body.nav-collapsed .side-org-main{display:none;}
+    body.nav-collapsed .side-cat{visibility:hidden;height:8px;padding:10px 0 2px;overflow:hidden;}
+    body.nav-collapsed .side-link{justify-content:center;padding:9px 0;position:relative;}
+    body.nav-collapsed .side-link span:not(.count){display:none;}
+    body.nav-collapsed .side-link .count{position:absolute;top:2px;right:9px;margin:0;padding:0 4px;min-width:0;font-size:9px;line-height:1.5;}
+    body.nav-collapsed .side-bot{justify-content:center;}
+    body.nav-collapsed .side-bot span,body.nav-collapsed .side-bot button{display:none;}
+  }
+
   /* Main */
   .main{display:flex;flex-direction:column;min-width:0;}
   .topbar{height:54px;border-bottom:0.5px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:12px;background:var(--surface);position:sticky;top:0;z-index:5;}
@@ -1123,6 +1148,10 @@
     <div class="side-brand">
       <img class="side-brand-logo light" src="/logo-wordmark-light.svg" alt="webcook">
       <img class="side-brand-logo dark" src="/logo-wordmark-dark.svg" alt="webcook">
+      <img class="side-brand-mark" src="/logo.svg" alt="webcook">
+      <button class="nav-collapse-btn" id="navCollapseBtn" onclick="toggleNavCollapsed()" title="Collapse menu" aria-label="Collapse menu">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 3 5 8l5 5"/></svg>
+      </button>
     </div>
     <div class="side-org">
       <span class="side-org-ic" id="sideOrgIc"></span>
@@ -1394,6 +1423,20 @@ function toggleTheme() {
   applyTheme(next);
 }
 applyTheme(localStorage.getItem('wcf-theme') || 'light');
+
+// Collapsible sidebar (desktop icon rail)
+function toggleNavCollapsed() {
+  const collapsed = document.body.classList.toggle('nav-collapsed');
+  try { localStorage.setItem('wcf-nav-collapsed', collapsed ? '1' : '0'); } catch (_) {}
+  const btn = document.getElementById('navCollapseBtn');
+  if (btn) { btn.title = collapsed ? 'Expand menu' : 'Collapse menu'; btn.setAttribute('aria-label', btn.title); }
+  document.querySelectorAll('#sideNav .side-link').forEach(function(a) {
+    const s = a.querySelector('span:not(.count)');
+    if (s) a.title = collapsed ? s.textContent.trim() : '';
+  });
+}
+window.toggleNavCollapsed = toggleNavCollapsed;
+try { if (localStorage.getItem('wcf-nav-collapsed') === '1') toggleNavCollapsed(); } catch (_) {}
 
 // Close sidebar when a nav link is clicked on mobile
 document.addEventListener('DOMContentLoaded', function() {
@@ -7934,8 +7977,12 @@ function wcComputeAlerts(policy,events){
   const prepared=(c.prepared_allow||0)+(c.prepared_block||0);
   if(prepared>0) out.push({id:'app-review',sev:'warning',title:`${prepared} application policy change${prepared>1?'s':''} prepared`,
     sub:'Prepared per-app changes are awaiting publish',action:'Open Applications',go:()=>nav('apps')});
-  if(policy&&policy.rule_action_override) out.push({id:'tenant-override',sev:'warning',title:'Tenant rule override active',
-    sub:'Configured rule actions are overridden tenant-wide',action:'Open Applications',go:()=>nav('apps')});
+  if(policy&&policy.rule_action_override) out.push({id:'tenant-override',sev:'warning',title:`Tenant action override: ${esc(policy.rule_action_override)}`,
+    sub:'Every compatible active rule is evaluated as '+esc(policy.rule_action_override)+' tenant-wide',action:'Review on Rules',go:()=>nav('rules')});
+  if(policy&&policy.application_mode==='denylist') out.push({id:'default-allow',sev:'info',title:'Default action is Allow',
+    sub:'Requests matching no rule pass through uninspected — set a stricter default on Rules',action:'Review default action',go:()=>nav('rules')});
+  if(policy&&policy.ai_instruction_retention==='hash_only') out.push({id:'retention-hash',sev:'info',title:'AI instruction retention is hash-only',
+    sub:'Only hashes of AI authoring instructions are retained — reduced audit detail',action:'Review retention',go:()=>nav('rules')});
   const staged=wcStagedCount();
   if(staged>0) out.push({id:'staged',sev:'info',title:`${staged} staged policy change${staged>1?'s':''}`,
     sub:'Unpublished — review and publish in Applications',action:'Review & publish',go:()=>nav('apps')});
