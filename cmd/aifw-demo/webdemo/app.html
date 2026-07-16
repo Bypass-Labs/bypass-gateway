@@ -1052,54 +1052,68 @@
   body.wc-haspend .content{padding-bottom:calc(90px + env(safe-area-inset-bottom));}
 
   /* ===== Policies (OPA entitlements) ===== */
-  .wc .pol-grid{display:grid;grid-template-columns:198px 1fr;gap:14px;align-items:start;}
-  .wc .pol-rail{display:flex;flex-direction:column;gap:5px;}
-  .wc .pol-subj{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 11px;text-align:left;cursor:pointer;color:inherit;font-family:inherit;display:flex;flex-direction:column;gap:2px;}
+  .wc .pol-grid{display:grid;grid-template-columns:184px 1fr;gap:14px;align-items:start;}
+  .wc .pol-rail{display:flex;flex-direction:column;gap:5px;position:sticky;top:8px;}
+  .wc .pol-subj{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 11px;text-align:left;cursor:pointer;color:inherit;font-family:inherit;display:flex;flex-direction:column;gap:1px;}
   .wc .pol-subj:hover{background:var(--surface-2);}
   .wc .pol-subj.on{border-color:var(--accent);background:var(--accent-soft);}
-  .wc .pol-subj b{font-size:13.5px;}
+  .wc .pol-subj b{font-size:13px;}
   .wc .pol-subj.on b{color:var(--accent);}
-  .wc .pol-subj .m{font-size:11px;color:var(--faint);font-family:var(--mono);}
-  .wc .pol-new{border:1px dashed var(--line-strong);border-radius:10px;padding:9px;color:var(--muted);font-weight:600;font-size:12.5px;text-align:center;background:none;cursor:pointer;}
-  .wc .pol-main{min-width:0;}
-  .wc .pol-two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;margin-top:6px;}
-  .wc .stmt{border:1px solid var(--line);border-radius:11px;margin-bottom:9px;overflow:hidden;}
-  .wc .stmt-head{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--surface-2);border-bottom:1px solid var(--line);}
-  .wc .stmt-head b{font-size:13px;}
-  .wc .stmt-head .eff{font-size:10px;font-weight:700;letter-spacing:.04em;border-radius:5px;padding:2px 7px;}
-  .wc .eff-allow{background:var(--allowed-bg);color:var(--allowed);}
-  .wc .eff-deny{background:var(--blocked-bg);color:var(--blocked);}
-  .wc .eff-cond{background:var(--redacted-bg);color:var(--redacted);}
-  .wc .stmt-head .dim{margin-left:auto;color:var(--faint);font-size:11px;font-family:var(--mono);}
-  .wc .stmt-body{padding:9px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
-  .wc .pchipx{font-family:var(--mono);font-size:12px;border-radius:7px;padding:4px 8px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);}
+  .wc .pol-subj .m{font-size:10.5px;color:var(--faint);font-family:var(--mono);}
+  .wc .pol-new{border:1px dashed var(--line-strong);border-radius:10px;padding:8px;color:var(--muted);font-weight:600;font-size:12px;text-align:center;background:none;cursor:pointer;}
+  .wc .pol-cols{display:grid;grid-template-columns:minmax(0,1fr) 328px;gap:14px;align-items:start;}
+  .wc .pol-side{display:flex;flex-direction:column;gap:11px;position:sticky;top:8px;}
+  .wc .st{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:11px;overflow:hidden;}
+  .wc .st-h{display:flex;align-items:center;gap:8px;padding:8px 13px;border-bottom:1px solid var(--line);}
+  .wc .st-h b{font-size:13.5px;}
+  .wc .st-h .dim{margin-left:auto;color:var(--faint);font-size:11px;font-family:var(--mono);}
+  .wc .st-2{display:grid;grid-template-columns:1fr 1fr;}
+  .wc .st-2>div{padding:9px 13px;min-width:0;}
+  .wc .st-2>div+div{border-left:1px solid var(--line);}
+  .wc .st-1{padding:9px 13px;}
+  .wc .st-lab{font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin-bottom:7px;display:inline-block;border-radius:4px;padding:1px 6px;}
+  .wc .st-lab.allow{background:var(--allowed-bg);color:var(--allowed);}
+  .wc .st-lab.deny{background:var(--blocked-bg);color:var(--blocked);}
+  .wc .chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+  .wc .pchipx{font-family:var(--mono);font-size:11.5px;border-radius:6px;padding:3px 7px;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--surface-2);max-width:100%;}
+  .wc .pchipx span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .wc .pchipx.allow{background:var(--allowed-bg);color:var(--allowed);border-color:transparent;}
   .wc .pchipx.deny{background:var(--blocked-bg);color:var(--blocked);border-color:transparent;}
-  .wc .pchipx .x{cursor:pointer;opacity:.5;}
+  .wc .pchipx .x{cursor:pointer;opacity:.5;flex:none;}
   .wc .pchipx .x:hover{opacity:1;}
-  .wc .pchipx.add{border-style:dashed;color:var(--faint);cursor:pointer;background:none;}
-  .wc .stmt-add{border:1px solid var(--line-strong);border-radius:7px;padding:3px 7px;background:var(--surface);color:var(--ink);font-family:var(--mono);font-size:12px;width:150px;}
-  .wc .stmt-empty{color:var(--faint);font-size:12px;}
-  .wc .decide{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--surface);}
-  .wc .decide-top{padding:10px 13px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;}
-  .wc .decide-top .verdict{font-weight:750;font-size:15px;}
+  .wc .pol-empty{color:var(--faint);font-size:11.5px;}
+  .wc .pick{border:1px dashed var(--line-strong);border-radius:6px;padding:3px 6px;background:var(--surface);color:var(--muted);font-family:var(--sans);font-size:11.5px;max-width:100%;cursor:pointer;}
+  .wc .pick:hover,.wc .pick:focus{color:var(--ink);border-color:var(--accent);}
+  .wc input.pick{font-family:var(--mono);width:130px;cursor:text;}
+  .wc .side-card{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;}
+  .wc .side-card .sh{padding:9px 13px;border-bottom:1px solid var(--line);font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:8px;}
+  .wc .side-card .sh .dim{margin-left:auto;color:var(--faint);font-size:11px;font-family:var(--mono);font-weight:400;}
+  .wc .side-card .sb{padding:11px 13px;}
+  .wc .enf-row label{font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:4px;display:block;}
+  .wc .enf-row+.enf-row{margin-top:10px;}
+  .wc .decide-top{padding:9px 13px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;}
+  .wc .decide-top .verdict{font-weight:750;font-size:14.5px;}
   .wc .v-allow{color:var(--allowed);} .wc .v-deny{color:var(--blocked);}
-  .wc .drow{display:flex;align-items:center;gap:9px;padding:7px 13px;border-bottom:1px solid var(--line);font-size:12.5px;}
-  .wc .drow:last-child{border-bottom:0;}
-  .wc .drow .dk{font-family:var(--mono);color:var(--muted);width:104px;flex:none;}
+  .wc .drow{display:flex;align-items:center;gap:8px;padding:6px 13px;border-top:1px solid var(--line);font-size:12px;}
+  .wc .drow .dk{font-family:var(--mono);color:var(--muted);width:94px;flex:none;}
   .wc .drow .dv{font-family:var(--mono);font-weight:600;}
   .wc .drow.pass .dv{color:var(--allowed);} .wc .drow.fail .dv{color:var(--blocked);}
-  .wc .drow .why{margin-left:auto;color:var(--faint);font-size:11px;font-family:var(--mono);text-align:right;}
-  .wc .pfield{margin-bottom:7px;}
-  .wc .pfield label{display:block;font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:3px;}
-  .wc .pfield select,.wc .pfield input{width:100%;border:1px solid var(--line-strong);border-radius:8px;padding:6px 9px;background:var(--surface);color:var(--ink);font-family:var(--mono);font-size:12.5px;}
-  .wc .pol-src pre{margin:0 0 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:12px 14px;overflow-x:auto;font-family:var(--mono);font-size:12px;line-height:1.6;white-space:pre;color:var(--ink);}
-  .wc .pol-src .cap{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:600;margin:0 0 7px;}
+  .wc .drow .why{margin-left:auto;color:var(--faint);font-size:10.5px;font-family:var(--mono);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:118px;}
+  .wc .pl-inputs{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:10px 13px;}
+  .wc .pl-inputs .pfield{margin:0;}
+  .wc .pfield label{display:block;font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:3px;}
+  .wc .pfield select,.wc .pfield input{width:100%;border:1px solid var(--line-strong);border-radius:7px;padding:5px 8px;background:var(--surface);color:var(--ink);font-family:var(--mono);font-size:12px;}
+  .wc .rt{display:flex;align-items:center;gap:7px;font-size:12px;}
+  .wc .rt+.rt{margin-top:7px;}
+  .wc .rt .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .wc .rt .rid{font-family:var(--mono);font-size:10.5px;color:var(--faint);}
   .wc .viewtog{display:flex;background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:3px;margin-left:auto;}
   .wc .viewtog button{border:0;background:none;border-radius:6px;padding:5px 11px;font-weight:600;color:var(--muted);font-size:12.5px;cursor:pointer;}
   .wc .viewtog button.on{background:var(--surface);color:var(--ink);}
-  @media(max-width:900px){.wc .pol-grid{grid-template-columns:1fr;} .wc .pol-two{grid-template-columns:1fr;}}
-
+  .wc .pol-src pre{margin:0 0 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:12px 14px;overflow-x:auto;font-family:var(--mono);font-size:12px;line-height:1.6;white-space:pre;color:var(--ink);}
+  .wc .pol-src .cap{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);font-weight:600;margin:0 0 7px;}
+  @media(max-width:1040px){.wc .pol-cols{grid-template-columns:1fr;} .wc .pol-side{position:static;flex-direction:row;flex-wrap:wrap;} .wc .pol-side>*{flex:1;min-width:260px;}}
+  @media(max-width:760px){.wc .pol-grid{grid-template-columns:1fr;} .wc .pol-rail{position:static;flex-direction:row;flex-wrap:wrap;} .wc .pol-rail>*{flex:1;min-width:130px;} .wc .st-2{grid-template-columns:1fr;} .wc .st-2>div+div{border-left:0;border-top:1px solid var(--line);}}
   /* ===== overlays (body-level): scrim + sheet ===== */
   .wc-scrim{position:fixed;inset:0;background:rgba(18,22,28,.38);z-index:80;opacity:0;pointer-events:none;transition:opacity .18s;}
   .wc-scrim.open{opacity:1;pointer-events:auto;}
@@ -8770,10 +8784,9 @@ async function wcAuditRestore(rev){
 
 /* ============================== POLICIES (OPA entitlements) ============================== */
 /* One screen over data.roles: each role is an entitlement policy compiled to the fixed
-   aifw.authz Rego. Statement editor (allow/deny for models/tools/scopes/topics) + a
-   decision playground mirroring opa.rego + a Rego/data source view. No schema change. */
+   aifw.authz Rego. Pickers preload from getAdminCatalog(); decision playground mirrors
+   opa.rego; Rego/data source view. No schema change. */
 const WC_MODE_BADGE={block:{cls:'Block',label:'Block'},monitor:{cls:'Monitor',label:'Monitor'},shadow:{cls:'neutral',label:'Shadow'},'':{cls:'neutral',label:'Inherit'}};
-const WC_PII_BADGE={block:{cls:'Block',label:'Block PII'},redact:{cls:'Redact',label:'Redact PII'},log:{cls:'neutral',label:'Log PII'},'':{cls:'neutral',label:'Inherit'}};
 function wcRolePretty(r){ return String((r&&(r.name||r.id))||'role').replace(/[-_]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()); }
 function wcConfirm(title,msg){
   return new Promise(res=>{
@@ -8790,97 +8803,108 @@ function wcNormRole(r){
     tokens_per_day:Number(r.tokens_per_day)||0, requests_per_minute:Number(r.requests_per_minute)||0};
 }
 function wcCloneRole(r){ return JSON.parse(JSON.stringify(r)); }
+function wcNormCatalog(c){
+  c=c||{};
+  const toolDesc={}, topicDesc={};
+  const tools=(c.tools||[]).map(t=>{const n=typeof t==='string'?t:t.name; if(t&&t.description)toolDesc[n]=t.description; return n;}).filter(Boolean);
+  const scopes=(c.scopes||[]).map(s=>typeof s==='string'?s:s.pattern).filter(Boolean);
+  const topics=(c.topics||[]).map(t=>{const id=typeof t==='string'?t:t.id; if(t&&t.description)topicDesc[id]=t.description; return id;}).filter(Boolean);
+  const models=(c.models||[]).map(m=>typeof m==='string'?m:(m.id||m.name)).filter(Boolean);
+  return {tools,scopes,topics,models,toolDesc,topicDesc};
+}
 async function wcPolicies(){
   const target=document.getElementById('content');
   target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
   try{
-    const [rolesR,rulesR]=await Promise.allSettled([getAdminRoles(), getTenantPolicyRules({}).catch(()=>({rules:[]}))]);
+    const [rolesR,rulesR,catR]=await Promise.allSettled([getAdminRoles(), getTenantPolicyRules({}).catch(()=>({rules:[]})), getAdminCatalog().catch(()=>({}))]);
     if(!isActiveRenderTarget(target)) return;
     if(rolesR.status!=='fulfilled'){ target.innerHTML='<div class="wc">'+adminErrorMarkup('policies',rolesR.reason,'Could not load Policies')+'</div>'; return; }
     const raw=rolesR.value; const roles=(Array.isArray(raw)?raw:Object.values(raw||{})).map(wcNormRole);
     const rules=(rulesR.status==='fulfilled'&&rulesR.value&&Array.isArray(rulesR.value.rules))?rulesR.value.rules:[];
+    const cat=wcNormCatalog(catR.status==='fulfilled'?catR.value:{});
     const keep=(wcState.pol&&roles.some(r=>r.name===wcState.pol.cur))?wcState.pol.cur:(roles[0]&&roles[0].name);
-    wcState.pol={roles, rules, cur:keep, view:(wcState.pol&&wcState.pol.view)||'editor', work:null, dirty:false};
+    wcState.pol={roles, rules, cat, cur:keep, view:(wcState.pol&&wcState.pol.view)||'editor', work:null, dirty:false, play:(wcState.pol&&wcState.pol.play)||null};
     const cur=roles.find(r=>r.name===keep); wcState.pol.work=cur?wcCloneRole(cur):null;
     target.innerHTML='<div class="wc" id="wcPolRoot"></div>';
     wcPolPaint();
   }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('policies',err,'Could not load Policies')+'</div>'; }
 }
 function wcPolSelect(name){
-  const P=wcState.pol;
-  if(P.dirty){ /* keep it simple: selecting discards unsaved edits */ }
-  P.cur=name; const cur=P.roles.find(r=>r.name===name); P.work=cur?wcCloneRole(cur):null; P.dirty=false; wcPolPaint();
+  const P=wcState.pol; P.cur=name; const cur=P.roles.find(r=>r.name===name); P.work=cur?wcCloneRole(cur):null; P.dirty=false; wcPolPaint();
 }
-function wcPolStmt(eff,dim,label,field,cls,emptyNote){
+/* a select preloaded with catalog options not already chosen */
+function wcPick(field,opts,descMap){
+  const W=wcState.pol.work; const avail=opts.filter(o=>!W[field].includes(o));
+  if(!avail.length) return '';
+  return `<select class="pick" data-pick="${field}"><option value="">＋ add…</option>${avail.map(o=>`<option value="${esc(o)}"${descMap&&descMap[o]?` title="${esc(descMap[o])}"`:''}>${esc(o)}</option>`).join('')}</select>`;
+}
+function wcScopeInput(field,scopes){
+  return `<input class="pick" list="wcScopeCat" data-add="${field}" placeholder="+ scope…" aria-label="Add scope pattern">`;
+}
+function wcChips(field,cls,empty){
   const W=wcState.pol.work; const items=W[field]||[];
-  const effLabel=eff==='allow'?'ALLOW':eff==='deny'?'DENY':'CONDITION';
-  const chips=items.length?items.map((x,i)=>`<span class="pchipx ${cls}">${esc(x)}<span class="x" data-del="${field}|${i}">✕</span></span>`).join('')
-    :`<span class="stmt-empty">${esc(emptyNote||'— none —')}</span>`;
-  return `<div class="stmt"><div class="stmt-head"><span class="eff eff-${eff}">${effLabel}</span><b>${esc(label)}</b><span class="dim">${esc(dim)}</span></div>
-    <div class="stmt-body">${chips}<input class="stmt-add" data-add="${field}" placeholder="+ add…" aria-label="Add to ${esc(label)}"></div></div>`;
+  return items.length?items.map((x,i)=>`<span class="pchipx ${cls}"><span class="t">${esc(x)}</span><span class="x" data-del="${field}|${i}" title="Remove">✕</span></span>`).join('')
+    :`<span class="pol-empty">${esc(empty||'none')}</span>`;
 }
 function wcPolPaint(){
   const root=document.getElementById('wcPolRoot'); if(!root) return;
-  const P=wcState.pol, W=P.work;
+  const P=wcState.pol, W=P.work, C=P.cat;
   const rail=`<div class="pol-rail">${P.roles.map(r=>{
     const mb=WC_MODE_BADGE[r.mode||'']||WC_MODE_BADGE[''];
     return `<button class="pol-subj ${r.name===P.cur?'on':''}" data-subj="${esc(r.name)}"><b>${esc(wcRolePretty(r))}</b>
-      <span class="m">${r.models_allow.length} models · ${r.tools_allow.length}✓/${r.tools_deny.length}✕ tools · ${mb.label.toLowerCase()}</span></button>`;
+      <span class="m">${r.models_allow.length}m · ${r.tools_allow.length}✓/${r.tools_deny.length}✕ · ${mb.label.toLowerCase()}</span></button>`;
   }).join('')}<button class="pol-new" id="wcPolNew">＋ New policy</button></div>`;
 
-  let main;
-  if(!W){ main='<div class="pol-main"><div class="empty"><b>No policies</b>Create a policy to shape enforcement for a group of users.</div></div>'; }
-  else if(P.view==='source'){ main=`<div class="pol-main pol-src">${wcPolSourceMarkup()}</div>`; }
+  let body;
+  if(!W){ body='<div class="empty"><b>No policies</b>Create a policy to shape enforcement for a group of users.</div>'; }
+  else if(P.view==='source'){ body=`<div class="pol-src">${wcPolSourceMarkup()}</div>`; }
   else{
-    const mb=WC_MODE_BADGE[W.mode||'']||WC_MODE_BADGE[''], pb=WC_PII_BADGE[W.pii_policy||'']||WC_PII_BADGE[''];
     const targeting=(P.rules||[]).filter(rl=>{const rs=(rl.conditions&&rl.conditions.roles)||[];return !rs.length||rs.includes(W.name);});
-    main=`<div class="pol-main">
-      <h2 class="sec" style="margin-top:0">${esc(wcRolePretty(W))} <span class="subtle" style="font-weight:400">· compiles to <span class="mono">data.roles["${esc(W.name)}"]</span></span></h2>
-      ${wcPolStmt('allow','input.model','Models','models_allow','allow','no model allowed — all requests denied')}
-      ${wcPolStmt('allow','input.tool','Tools · allow','tools_allow','allow','no tools allowed')}
-      ${wcPolStmt('deny','input.tool','Tools · deny','tools_deny','deny','no explicit tool denials')}
-      ${wcPolStmt('allow','input.scopes[]','Scopes · allow','scopes_allow','allow','no scope allowed')}
-      ${wcPolStmt('deny','input.scopes[]','Scopes · deny','scopes_deny','deny','no scope denials')}
-      ${wcPolStmt('deny','input.topics[]','Topics · deny','topics_deny','deny','no topic restrictions')}
-      <div class="stmt"><div class="stmt-head"><span class="eff eff-cond">ENFORCE</span><b>Enforcement</b><span class="dim">role runtime</span></div>
-        <div class="stmt-body" style="gap:8px 14px;flex-direction:column;align-items:stretch">
-          <div class="pfield"><label>Mode</label><div class="seg mini" id="wcPolMode">${['monitor','block','shadow'].map(m=>`<button data-m="${m}" class="${W.mode===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
-          <div class="pfield"><label>PII handling</label><div class="seg mini" id="wcPolPii">${['log','redact','block'].map(m=>`<button data-m="${m}" class="${W.pii_policy===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
-          <div style="display:flex;gap:10px"><div class="pfield" style="flex:1"><label>Tokens / day</label><input id="wcPolTok" type="number" min="0" value="${W.tokens_per_day}"></div>
-            <div class="pfield" style="flex:1"><label>Requests / min</label><input id="wcPolRpm" type="number" min="0" value="${W.requests_per_minute}"></div></div>
-        </div></div>
-      <div class="pol-two">
-        <div class="decide" id="wcPolPlay"></div>
-        <div>
-          <div class="stmt"><div class="stmt-head"><b>Detection rules targeting this policy</b><span class="dim">${targeting.length}</span></div>
-            <div class="stmt-body" style="flex-direction:column;align-items:stretch;gap:6px">
-              ${targeting.length?targeting.slice(0,6).map(rl=>`<div style="display:flex;align-items:center;gap:8px;font-size:12.5px"><span class="badge b-${(rl.effective_action==='block'?'Block':rl.effective_action==='monitor'?'Monitor':'neutral')}">${esc(ruleActionLabel?ruleActionLabel(rl.effective_action):rl.effective_action||'')}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(rl.name||rl.id)}</span><span class="mono" style="font-size:11px;color:var(--faint)">${esc(rl.id||'')}</span></div>`).join('')
-                :'<span class="stmt-empty">No detection rules scope to this policy. Add rules on the Rules screen.</span>'}
-              <button class="btn sm" style="align-self:flex-start;margin-top:4px" id="wcPolToRules">Open Rules →</button>
-            </div></div>
-        </div>
-      </div>
-      ${P.dirty?`<div class="pendbar"><span>Unsaved policy changes → ${esc(W.name)}</span><button class="btn" id="wcPolDiscard">Discard</button><button class="btn accent" id="wcPolSave">Save changes</button></div>`:''}
-    </div>`;
+    const stmts=`
+      <div class="st"><div class="st-h"><b>Models</b><span class="dim">input.model</span></div>
+        <div class="st-1"><span class="st-lab allow">Allow</span><div class="chips">${wcChips('models_allow','allow','no model — all requests denied')}${wcPick('models_allow',C.models)}</div></div></div>
+      <div class="st"><div class="st-h"><b>Tools</b><span class="dim">input.tool</span></div>
+        <div class="st-2"><div><span class="st-lab allow">Allow</span><div class="chips">${wcChips('tools_allow','allow','none')}${wcPick('tools_allow',C.tools,C.toolDesc)}</div></div>
+          <div><span class="st-lab deny">Deny</span><div class="chips">${wcChips('tools_deny','deny','none')}${wcPick('tools_deny',C.tools,C.toolDesc)}</div></div></div></div>
+      <div class="st"><div class="st-h"><b>Scopes</b><span class="dim">input.scopes[] · wildcards + ${'${sub}'} ABAC</span></div>
+        <div class="st-2"><div><span class="st-lab allow">Allow</span><div class="chips">${wcChips('scopes_allow','allow','none')}${wcScopeInput('scopes_allow',C.scopes)}</div></div>
+          <div><span class="st-lab deny">Deny</span><div class="chips">${wcChips('scopes_deny','deny','none')}${wcScopeInput('scopes_deny',C.scopes)}</div></div></div></div>
+      <div class="st"><div class="st-h"><b>Topics</b><span class="dim">input.topics[]</span></div>
+        <div class="st-1"><span class="st-lab deny">Deny</span><div class="chips">${wcChips('topics_deny','deny','no topic restrictions')}${wcPick('topics_deny',C.topics,C.topicDesc)}</div></div></div>
+      <datalist id="wcScopeCat">${(C.scopes||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
+    const side=`<div class="pol-side">
+      <div class="side-card"><div class="sh">Enforcement <span class="dim">role runtime</span></div><div class="sb">
+        <div class="enf-row"><label>Mode</label><div class="seg mini" id="wcPolMode">${['monitor','block','shadow'].map(m=>`<button data-m="${m}" class="${W.mode===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
+        <div class="enf-row"><label>PII handling</label><div class="seg mini" id="wcPolPii">${['log','redact','block'].map(m=>`<button data-m="${m}" class="${W.pii_policy===m?'on':''}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</div></div>
+        <div class="enf-row" style="display:flex;gap:10px"><div style="flex:1"><label>Tokens / day</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolTok" type="number" min="0" value="${W.tokens_per_day}"></div>
+          <div style="flex:1"><label>Requests / min</label><input class="pick" style="width:100%;font-family:var(--mono)" id="wcPolRpm" type="number" min="0" value="${W.requests_per_minute}"></div></div>
+      </div></div>
+      <div class="side-card"><div class="sh">Decision playground <span class="dim">aifw.authz</span></div><div id="wcPolPlay"></div></div>
+      <div class="side-card"><div class="sh">Rules targeting this policy <span class="dim">${targeting.length}</span></div><div class="sb rules-tgt">
+        ${targeting.length?targeting.slice(0,6).map(rl=>`<div class="rt"><span class="badge b-${(rl.effective_action==='block'?'Block':rl.effective_action==='monitor'?'Monitor':'neutral')}">${esc((typeof ruleActionLabel==='function'?ruleActionLabel(rl.effective_action):rl.effective_action)||'')}</span><span class="nm">${esc(rl.name||rl.id)}</span><span class="rid">${esc(rl.id||'')}</span></div>`).join('')
+          :'<span class="pol-empty">No detection rules scope to this policy.</span>'}
+        <button class="btn sm" style="align-self:flex-start;margin-top:8px" id="wcPolToRules">Open Rules →</button>
+      </div></div></div>`;
+    body=`<div class="pol-cols"><div class="pol-main">${stmts}</div>${side}</div>
+      ${P.dirty?`<div class="pendbar"><span>Unsaved changes → ${esc(W.name)}</span><button class="btn" id="wcPolDiscard">Discard</button><button class="btn accent" id="wcPolSave">Save changes</button></div>`:''}`;
   }
-  root.innerHTML=`<div style="display:flex;align-items:center;gap:10px;margin:2px 0 12px">
+  root.innerHTML=`<div style="display:flex;align-items:center;gap:10px;margin:2px 0 12px;flex-wrap:wrap">
       <h2 class="sec" style="margin:0">Policies <span class="subtle" style="font-weight:400">· entitlements per subject, compiled to OPA (${P.roles.length})</span></h2>
       <div class="viewtog"><button class="${P.view==='editor'?'on':''}" data-view="editor">Editor</button><button class="${P.view==='source'?'on':''}" data-view="source">Rego / data</button></div>
     </div>
-    <div class="pol-grid">${rail}${main}</div>`;
+    <div class="pol-grid">${rail}<div style="min-width:0">${body}</div></div>`;
   document.body.classList.toggle('wc-haspend', !!(W&&P.dirty));
-  // wiring
   root.querySelectorAll('[data-subj]').forEach(b=>b.onclick=()=>wcPolSelect(b.dataset.subj));
   root.querySelectorAll('.viewtog button').forEach(b=>b.onclick=()=>{P.view=b.dataset.view;wcPolPaint();});
   const nb=root.querySelector('#wcPolNew'); if(nb) nb.onclick=wcPolNew;
-  if(!W || P.view==='source'){ if(P.view==='editor') return; return; }
+  if(!W||P.view==='source') return;
   root.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{const [f,i]=x.dataset.del.split('|');W[f].splice(+i,1);P.dirty=true;wcPolPaint();});
-  root.querySelectorAll('[data-add]').forEach(inp=>inp.onkeydown=e=>{
-    if(e.key==='Enter'){const v=inp.value.trim();if(v&&!W[inp.dataset.add].includes(v)){W[inp.dataset.add].push(v);P.dirty=true;wcPolPaint();}}});
+  root.querySelectorAll('select[data-pick]').forEach(sel=>sel.onchange=()=>{const f=sel.dataset.pick,v=sel.value;if(v&&!W[f].includes(v)){W[f].push(v);P.dirty=true;wcPolPaint();}});
+  root.querySelectorAll('input[data-add]').forEach(inp=>inp.onkeydown=e=>{if(e.key==='Enter'){const v=inp.value.trim();if(v&&!W[inp.dataset.add].includes(v)){W[inp.dataset.add].push(v);P.dirty=true;wcPolPaint();}}});
   root.querySelectorAll('#wcPolMode button').forEach(b=>b.onclick=()=>{W.mode=b.dataset.m;P.dirty=true;wcPolPaint();});
   root.querySelectorAll('#wcPolPii button').forEach(b=>b.onclick=()=>{W.pii_policy=b.dataset.m;P.dirty=true;wcPolPaint();});
-  const tk=root.querySelector('#wcPolTok'); if(tk) tk.onchange=()=>{W.tokens_per_day=Number(tk.value)||0;P.dirty=true;};
-  const rp=root.querySelector('#wcPolRpm'); if(rp) rp.onchange=()=>{W.requests_per_minute=Number(rp.value)||0;P.dirty=true;};
+  const tk=root.querySelector('#wcPolTok'); if(tk) tk.onchange=()=>{W.tokens_per_day=Number(tk.value)||0;P.dirty=true;wcPolPaint();};
+  const rp=root.querySelector('#wcPolRpm'); if(rp) rp.onchange=()=>{W.requests_per_minute=Number(rp.value)||0;P.dirty=true;wcPolPaint();};
   const tr=root.querySelector('#wcPolToRules'); if(tr) tr.onclick=()=>nav('rules');
   const dz=root.querySelector('#wcPolDiscard'); if(dz) dz.onclick=()=>{const cur=P.roles.find(r=>r.name===P.cur);P.work=cur?wcCloneRole(cur):null;P.dirty=false;wcPolPaint();};
   const sv=root.querySelector('#wcPolSave'); if(sv) sv.onclick=wcPolSave;
@@ -8906,34 +8930,35 @@ function wcPolNew(){
 }
 /* decision playground — mirrors internal/policy/opa.rego */
 function wcPolScopeMatch(s,pat,sub){ pat=String(pat).replace('${sub}',sub); return pat.endsWith('*')?s.startsWith(pat.slice(0,-1)):s===pat; }
-function wcPolAllModels(){ const set=new Set(['gpt-4o','gpt-4o-mini','o3-mini','claude-sonnet-4-6','gemini-2.0-flash']); wcState.pol.roles.forEach(r=>r.models_allow.forEach(m=>set.add(m))); return [...set]; }
-function wcPolAllTools(){ const set=new Set(); wcState.pol.roles.forEach(r=>{r.tools_allow.forEach(t=>set.add(t));r.tools_deny.forEach(t=>set.add(t));}); if(!set.size) set.add('kb.search').add('db.query'); return [...set]; }
+function wcPolPlayModels(){ const set=new Set(wcState.pol.cat.models); wcState.pol.roles.forEach(r=>r.models_allow.forEach(m=>set.add(m))); if(!set.size)set.add('gpt-4o'); return [...set]; }
+function wcPolPlayTools(){ const set=new Set(wcState.pol.cat.tools); wcState.pol.roles.forEach(r=>{r.tools_allow.forEach(t=>set.add(t));r.tools_deny.forEach(t=>set.add(t));}); if(!set.size)set.add('kb.search'); return [...set]; }
 function wcPolDecide(){
   const host=document.getElementById('wcPolPlay'); if(!host) return; const W=wcState.pol.work; if(!W) return;
-  const st=wcState.pol.play||(wcState.pol.play={model:wcPolAllModels()[0],tool:wcPolAllTools()[0],scope:'',topic:'',sub:'u_1042'});
-  const models=wcPolAllModels(), tools=wcPolAllTools();
+  const models=wcPolPlayModels(), tools=wcPolPlayTools();
+  const st=wcState.pol.play||(wcState.pol.play={model:models[0],tool:tools[0],scope:'',topic:'',sub:'u_1042'});
   if(!models.includes(st.model)) st.model=models[0]; if(!tools.includes(st.tool)) st.tool=tools[0];
   const allowModel=W.models_allow.includes(st.model);
   let toolV='not_allowed'; if(W.tools_deny.includes(st.tool)) toolV='denied_explicit'; else if(W.tools_allow.includes(st.tool)) toolV='allowed';
-  const scope=st.scope.trim(), sub=st.sub.trim()||'sub';
+  const scope=(st.scope||'').trim(), sub=(st.sub||'sub').trim()||'sub';
   const denyBy=scope?W.scopes_deny.find(p=>wcPolScopeMatch(scope,p,sub)):null;
   const allowBy=scope?W.scopes_allow.find(p=>wcPolScopeMatch(scope,p,sub)):null;
   const scopeOk=!scope||(!!allowBy&&!denyBy);
-  const topicDenied=st.topic.trim()&&W.topics_deny.includes(st.topic.trim());
+  const topicDenied=(st.topic||'').trim()&&W.topics_deny.includes((st.topic||'').trim());
   const overall=allowModel&&toolV==='allowed'&&scopeOk&&!topicDenied;
-  const row=(k,ok,v,why)=>`<div class="drow ${ok?'pass':'fail'}"><span class="dk">${k}</span><span class="dv">${esc(v)}</span><span class="why">${esc(why)}</span></div>`;
-  host.innerHTML=`<div class="decide-top"><span class="verdict ${overall?'v-allow':'v-deny'}">${overall?'✓ Allowed':'✕ Denied'}</span><span class="dim" style="margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--faint)">aifw.authz</span></div>
-    <div style="padding:9px 12px 4px;display:grid;grid-template-columns:1fr 1fr;gap:7px">
-      <div class="pfield" style="margin:0"><label>model</label><select id="wcPlModel">${models.map(m=>`<option ${m===st.model?'selected':''}>${esc(m)}</option>`).join('')}</select></div>
-      <div class="pfield" style="margin:0"><label>tool</label><select id="wcPlTool">${tools.map(t=>`<option ${t===st.tool?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
-      <div class="pfield" style="margin:0"><label>scope</label><input id="wcPlScope" value="${esc(st.scope)}" placeholder="db:prod:read"></div>
-      <div class="pfield" style="margin:0"><label>topic</label><input id="wcPlTopic" value="${esc(st.topic)}" placeholder="compensation"></div>
+  const row=(k,ok,v,why)=>`<div class="drow ${ok?'pass':'fail'}"><span class="dk">${k}</span><span class="dv">${esc(v)}</span><span class="why" title="${esc(why)}">${esc(why)}</span></div>`;
+  const opt=(arr,cur)=>arr.map(o=>`<option ${o===cur?'selected':''}>${esc(o)}</option>`).join('');
+  host.innerHTML=`<div class="decide-top"><span class="verdict ${overall?'v-allow':'v-deny'}">${overall?'✓ Allowed':'✕ Denied'}</span></div>
+    <div class="pl-inputs">
+      <div class="pfield"><label>model</label><select id="wcPlModel">${opt(models,st.model)}</select></div>
+      <div class="pfield"><label>tool</label><select id="wcPlTool">${opt(tools,st.tool)}</select></div>
+      <div class="pfield"><label>scope</label><input id="wcPlScope" list="wcScopeCat" value="${esc(st.scope)}" placeholder="db:prod:read"></div>
+      <div class="pfield"><label>topic</label><select id="wcPlTopic"><option value=""></option>${opt(wcState.pol.cat.topics,st.topic)}</select></div>
     </div>
     ${row('allow_model',allowModel,allowModel?'true':'false',allowModel?'in models_allow':'not in models_allow')}
     ${row('tool_verdict',toolV==='allowed',toolV,toolV==='denied_explicit'?'in tools_deny':toolV==='not_allowed'?'not in tools_allow':'in tools_allow')}
     ${row('allow_scopes',scopeOk,scopeOk?'true':'false',!scope?'no scope':denyBy?('deny '+denyBy):allowBy?('allow '+allowBy):'no allow match')}
-    ${row('allow_topics',!topicDenied,topicDenied?'false':'true',topicDenied?('denied_topic '+st.topic):'ok')}`;
-  const bind=(id,k)=>{const e=document.getElementById(id);if(e)e.oninput=()=>{st[k]=e.value;wcPolDecide();};e&&(e.onchange=()=>{st[k]=e.value;wcPolDecide();});};
+    ${row('allow_topics',!topicDenied,topicDenied?'false':'true',topicDenied?('denied '+st.topic):'ok')}`;
+  const bind=(id,k)=>{const e=document.getElementById(id);if(e){e.onchange=()=>{st[k]=e.value;wcPolDecide();};e.oninput=()=>{st[k]=e.value;wcPolDecide();};}};
   bind('wcPlModel','model');bind('wcPlTool','tool');bind('wcPlScope','scope');bind('wcPlTopic','topic');
 }
 function wcPolSourceMarkup(){
