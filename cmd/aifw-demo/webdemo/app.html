@@ -8856,7 +8856,7 @@ async function wcPolicies(){
     const cat=wcNormCatalog(catR.status==='fulfilled'?catR.value:{});
     const tel=wcPolBuildTelemetry(evR.status==='fulfilled'?evR.value:[], actR.status==='fulfilled'?actR.value:{events:[]}, devR.status==='fulfilled'?devR.value:{devices:[]});
     const keep=(wcState.pol&&roles.some(r=>r.name===wcState.pol.cur))?wcState.pol.cur:(roles[0]&&roles[0].name);
-    wcState.pol={roles, rules, cat, tel, cur:keep, view:(wcState.pol&&wcState.pol.view)||'editor', adv:(wcState.pol&&wcState.pol.adv)||false, work:null, dirty:false, play:(wcState.pol&&wcState.pol.play)||null};
+    wcState.pol={roles, rules, cat, tel, cur:keep, view:(wcState.pol&&wcState.pol.view)||'editor', adv:(wcState.pol&&wcState.pol.adv)||false, work:null, dirty:false};
     const cur=roles.find(r=>r.name===keep); wcState.pol.work=cur?wcCloneRole(cur):null;
     target.innerHTML='<div class="wc" id="wcPolRoot"></div>';
     wcPolPaint();
@@ -8972,7 +8972,6 @@ function wcPolPaint(){
             <button class="btn sm" style="margin-top:9px" id="wcPolViewAct">View in Activity →</button></div>`:''}`
           :`<div class="sb pol-empty">No traffic attributed to this policy yet${t.devices?'':' — no devices are assigned to it'}. Per-policy interactions, denials and attacks appear here as enrolled devices report.</div>`}
         </div>`;})()}
-      <div class="side-card"><div class="sh">Test decision <span class="dim">aifw.authz</span></div><div id="wcPolPlay"></div></div>
       <div class="side-card"><div class="sh">Rules targeting this policy <span class="dim">${targeting.length}</span></div><div class="sb rules-tgt">
         ${targeting.length?targeting.slice(0,6).map(rl=>`<div class="rt"><span class="badge b-${(rl.effective_action==='block'?'Block':rl.effective_action==='monitor'?'Monitor':'neutral')}">${esc((typeof ruleActionLabel==='function'?ruleActionLabel(rl.effective_action):rl.effective_action)||'')}</span><span class="nm">${esc(rl.name||rl.id)}</span><span class="rid">${esc(rl.id||'')}</span></div>`).join('')
           :'<span class="pol-empty">No detection rules scope to this policy.</span>'}
@@ -9003,7 +9002,6 @@ function wcPolPaint(){
   const va=root.querySelector('#wcPolViewAct'); if(va) va.onclick=()=>{wcState.pendingActivity={users:wcPolTelFor(W.name).userList};nav('activity');};
   const dz=root.querySelector('#wcPolDiscard'); if(dz) dz.onclick=()=>{const cur=P.roles.find(r=>r.name===P.cur);P.work=cur?wcCloneRole(cur):null;P.dirty=false;wcPolPaint();};
   const sv=root.querySelector('#wcPolSave'); if(sv) sv.onclick=wcPolSave;
-  wcPolDecide();
 }
 async function wcPolSave(){
   const W=wcState.pol.work;
@@ -9023,39 +9021,6 @@ function wcPolNew(){
     }catch(e){ showToast('Create failed — '+(e&&e.message||'try again')); }
   })];
   wcSheet({title:'New policy',body,foot});
-}
-/* decision playground — mirrors internal/policy/opa.rego */
-function wcPolScopeMatch(s,pat,sub){ pat=String(pat).replace('${sub}',sub); return pat.endsWith('*')?s.startsWith(pat.slice(0,-1)):s===pat; }
-function wcPolPlayModels(){ const set=new Set(wcState.pol.cat.models); wcState.pol.roles.forEach(r=>r.models_allow.forEach(m=>set.add(m))); if(!set.size)set.add('gpt-4o'); return [...set]; }
-function wcPolPlayTools(){ const set=new Set(wcState.pol.cat.tools); wcState.pol.roles.forEach(r=>{r.tools_allow.forEach(t=>set.add(t));r.tools_deny.forEach(t=>set.add(t));}); if(!set.size)set.add('kb.search'); return [...set]; }
-function wcPolDecide(){
-  const host=document.getElementById('wcPolPlay'); if(!host) return; const W=wcState.pol.work; if(!W) return;
-  const models=wcPolPlayModels(), tools=wcPolPlayTools();
-  const st=wcState.pol.play||(wcState.pol.play={model:models[0],tool:tools[0],scope:'',topic:'',sub:'u_1042'});
-  if(!models.includes(st.model)) st.model=models[0]; if(!tools.includes(st.tool)) st.tool=tools[0];
-  const allowModel=W.models_allow.includes(st.model);
-  let toolV='not_allowed'; if(W.tools_deny.includes(st.tool)) toolV='denied_explicit'; else if(W.tools_allow.includes(st.tool)) toolV='allowed';
-  const scope=(st.scope||'').trim(), sub=(st.sub||'sub').trim()||'sub';
-  const denyBy=scope?W.scopes_deny.find(p=>wcPolScopeMatch(scope,p,sub)):null;
-  const allowBy=scope?W.scopes_allow.find(p=>wcPolScopeMatch(scope,p,sub)):null;
-  const scopeOk=!scope||(!!allowBy&&!denyBy);
-  const topicDenied=(st.topic||'').trim()&&W.topics_deny.includes((st.topic||'').trim());
-  const overall=allowModel&&toolV==='allowed'&&scopeOk&&!topicDenied;
-  const row=(k,ok,v,why)=>`<div class="drow ${ok?'pass':'fail'}"><span class="dk">${k}</span><span class="dv">${esc(v)}</span><span class="why" title="${esc(why)}">${esc(why)}</span></div>`;
-  const opt=(arr,cur)=>arr.map(o=>`<option ${o===cur?'selected':''}>${esc(o)}</option>`).join('');
-  host.innerHTML=`<div class="decide-top"><span class="verdict ${overall?'v-allow':'v-deny'}">${overall?'✓ Allowed':'✕ Denied'}</span></div>
-    <div class="pl-inputs">
-      <div class="pfield"><label>model</label><select id="wcPlModel">${opt(models,st.model)}</select></div>
-      <div class="pfield"><label>tool</label><select id="wcPlTool">${opt(tools,st.tool)}</select></div>
-      <div class="pfield"><label>scope</label><input id="wcPlScope" list="wcScopeCat" value="${esc(st.scope)}" placeholder="db:prod:read"></div>
-      <div class="pfield"><label>topic</label><select id="wcPlTopic"><option value=""></option>${opt(wcState.pol.cat.topics,st.topic)}</select></div>
-    </div>
-    ${row('allow_model',allowModel,allowModel?'true':'false',allowModel?'in models_allow':'not in models_allow')}
-    ${row('tool_verdict',toolV==='allowed',toolV,toolV==='denied_explicit'?'in tools_deny':toolV==='not_allowed'?'not in tools_allow':'in tools_allow')}
-    ${row('allow_scopes',scopeOk,scopeOk?'true':'false',!scope?'no scope':denyBy?('deny '+denyBy):allowBy?('allow '+allowBy):'no allow match')}
-    ${row('allow_topics',!topicDenied,topicDenied?'false':'true',topicDenied?('denied '+st.topic):'ok')}`;
-  const bind=(id,k)=>{const e=document.getElementById(id);if(e){e.onchange=()=>{st[k]=e.value;wcPolDecide();};e.oninput=()=>{st[k]=e.value;wcPolDecide();};}};
-  bind('wcPlModel','model');bind('wcPlTool','tool');bind('wcPlScope','scope');bind('wcPlTopic','topic');
 }
 function wcPolSourceMarkup(){
   const W=wcState.pol.work;
