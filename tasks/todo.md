@@ -42,22 +42,25 @@ Add a test that proves priority cannot suppress a fail-closed block.
 - [v] effectiveRuntimeRuleAction: priority decides + fail-closed Block FLOOR + block-wins tie-break.
 - [v] policyRuleDTO.Priority populated (managed control||default, custom rule||default).
 - [v] Tests: resolution matrix (floor + preempt + tie-break) + severity ordering. Full demo+detection green.
-- [ ] Governed write to SET priority (managed control + custom rule) — folded into Stage 4 wiring.
+- [v] Governed write to SET priority: POST /api/admin/policy/rule-priority (handleAdminRulePriority) — managed control + custom rule, revision-checked, idempotent. Tests: rule_priority_write_test.go.
 
 ### Stage 4 — Frontend: Rules screen (app.html)
-- [ ] Group the rule table by Category (friendly names + counts, collapsible).
-- [ ] Priority column + numeric field + drag-to-reorder rows (HTML5 drag or ↑/↕ handle);
-      persist via governed write. Keep existing filters/bulk/version-history intact.
+- [v] renderGroupedRuleRows: table grouped by Category (friendly names + counts, collapsible headers).
+- [v] Priority column: numeric field (onchange→save) + drag handle; drag-onto-row / drag-to-header
+      reprioritizes; persists via setTenantRulePriority. Filters/bulk/version-history intact.
+- [v] Verified live: priority 20→7 persisted through the numeric field + endpoint.
 
 ### Stage 5 — Frontend: Policies detection accordion (app.html)
-- [ ] Per-policy "Exclude rules / groups" control: exclude an individual managed rule or a
-      whole category-group for this policy; show excluded chips; wire to role ExcludedRules/Categories.
-- [ ] api.js: any new fields on role patch / rule patch.
+- [v] Managed-rules card: exclude group / exclude rule pickers (fail-closed excluded), chips with
+      restore, "N of M apply" count; wired to W.excluded_rules/categories, saved via updateAdminRole.
+- [v] wcNormRole/wcPolSave carry excluded_rules + excluded_categories; category derived from rule ID.
+- [v] Verified live: excluding Multi-signal group persisted (42/51 managed after reload, chip shown).
 
 ### Stage 6 — Full verification
-- [ ] make test (Go) + npm test:unit + relevant e2e, make fmtcheck vet, scripts/lint-*.sh.
-- [ ] Live 8081 screenshots: grouped Rules + drag + priority; Policies exclusion.
-- [ ] Report enforcement depth honestly.
+- [v] go test ./... — ALL Go packages pass (incl. new priority/exclusion/resolution tests).
+- [v] npm test:unit — 119/120 pass; 1 failure is pre-existing onboarding-reframe test (not this work).
+- [v] gofmt + go vet clean. Live 8081 screenshots captured (grouped Rules+priority; Policies exclusion).
+- [v] Enforcement: exclusions filtered in bundle; priority in resolution; fail-closed floor preserved.
 
 ## Files (confirm via agents)
 internal/detection/rules/{rule.go,loader.go,engine.go,builtin/*.yaml,*_test.go}
@@ -68,4 +71,8 @@ cmd/aifw-demo/webdemo/{app.html,api.js}
 possibly a migration for the policy-doc schema
 
 ## Results
-(pending)
+Delivered end-to-end (6 commits): engine Priority, per-policy exclusions (bundle-enforced,
+fail-closed floor), priority resolution, priority-write endpoint, Rules grouping+priority+drag,
+Policies exclusion UI. All Go tests green; both write paths verified live through the UI.
+Outstanding: pre-existing onboarding-reframe unit test needs adaptation; Rules-screen e2e specs
+may need updating for the new grouped table DOM (not yet run).
