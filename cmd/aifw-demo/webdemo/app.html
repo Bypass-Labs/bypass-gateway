@@ -948,7 +948,7 @@
     .rsk-rules .rl-shell{margin-bottom:0;}
     .rsk-rules .group-head{margin-top:16px;}
     .rsk-rules .rlr,.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;grid-template-areas:none;gap:12px;}
-    .rsk-rules .rchk{display:grid;grid-area:auto;}
+    .rsk-rules.selecting .rchk{display:grid;grid-area:auto;}
     .rsk-rules .rname,.rsk-rules .rtgl{grid-area:auto;}
     .rsk-rules .rtgl{justify-self:start;}
     .rsk-rules .rmeta{display:contents;}
@@ -2219,7 +2219,7 @@ const i18n = {
     'd.side.rules': 'Rules', 'd.side.users': 'Users & groups',
     'd.side.roles': 'Policies', 'd.side.integrations': 'Integrations',
     'd.rk.st.matching':'Matching','d.rk.st.active':'Active','d.rk.st.block':'Effective block','d.rk.st.pending':'Pending','d.rk.st.revision':'Revision',
-    'd.rk.search':'Search name, ID, description, owner','d.rk.filters':'Filters','d.rk.selvis':'Select visible','d.rk.enable':'Enable','d.rk.disable':'Disable','d.rk.viewonly':'View-only access','d.rk.selected':'selected',
+    'd.rk.search':'Search name, ID, description, owner','d.rk.filters':'Filters','d.rk.selvis':'Select visible','d.rk.selbtn':'Select','d.rk.seldone':'Done selecting','d.rk.enable':'Enable','d.rk.disable':'Disable','d.rk.viewonly':'View-only access','d.rk.selected':'selected',
     'd.rk.f.title':'Filter rules','d.rk.f.source':'Source','d.rk.f.status':'Status','d.rk.f.action':'Effective action','d.rk.f.severity':'Severity','d.rk.f.application':'Application','d.rk.f.owner':'Owner contains','d.rk.f.after':'Updated after','d.rk.f.before':'Updated before','d.rk.f.clear':'Clear all','d.rk.f.done':'Done',
     'd.rk.f.allsrc':'All sources','d.rk.f.allst':'All states','d.rk.f.allact':'All actions','d.rk.f.allsev':'All severities','d.rk.f.allapp':'All applications',
     'd.rk.blocking':'blocking','d.rk.managed':'Managed','d.rk.custom':'Custom',
@@ -2616,7 +2616,7 @@ const i18n = {
     'd.side.alerts': 'Оповещения',
     'd.side.compliance': 'Соответствие', 'd.side.chain': 'Аудит-цепочка',
     'd.rk.st.matching':'Совпадения','d.rk.st.active':'Активные','d.rk.st.block':'Блокировка','d.rk.st.pending':'Ожидают','d.rk.st.revision':'Ревизия',
-    'd.rk.search':'Поиск по имени, ID, описанию, владельцу','d.rk.filters':'Фильтры','d.rk.selvis':'Выбрать видимые','d.rk.enable':'Включить','d.rk.disable':'Отключить','d.rk.viewonly':'Только просмотр','d.rk.selected':'выбрано',
+    'd.rk.search':'Поиск по имени, ID, описанию, владельцу','d.rk.filters':'Фильтры','d.rk.selvis':'Выбрать видимые','d.rk.selbtn':'Выбрать','d.rk.seldone':'Готово','d.rk.enable':'Включить','d.rk.disable':'Отключить','d.rk.viewonly':'Только просмотр','d.rk.selected':'выбрано',
     'd.rk.f.title':'Фильтр правил','d.rk.f.source':'Источник','d.rk.f.status':'Статус','d.rk.f.action':'Эффективное действие','d.rk.f.severity':'Серьёзность','d.rk.f.application':'Приложение','d.rk.f.owner':'Владелец содержит','d.rk.f.after':'Обновлено после','d.rk.f.before':'Обновлено до','d.rk.f.clear':'Очистить всё','d.rk.f.done':'Готово',
     'd.rk.f.allsrc':'Все источники','d.rk.f.allst':'Все статусы','d.rk.f.allact':'Все действия','d.rk.f.allsev':'Все уровни','d.rk.f.allapp':'Все приложения',
     'd.rk.blocking':'блокируют','d.rk.managed':'Управляемое','d.rk.custom':'Пользовательское',
@@ -3558,6 +3558,7 @@ window.nav = (requestedView, options = {}) => {
   if (feedEs && view !== 'overview') { feedEs.close(); feedEs = null; }
   // Leaving the Rules screen discards any unpublished staged rule edits + the bar.
   if (currentView === 'rules' && view !== 'rules' && policyRuleStaged.size) { policyRuleStaged.clear(); }
+  if (currentView === 'rules' && view !== 'rules') { policyRuleSelectMode = false; policyRuleSelection.clear(); }
   const target = replaceContentRenderTarget();
   currentView = view;
   if (view !== 'rules') renderRuleStagingBar();
@@ -5189,6 +5190,13 @@ window.commitPendingPolicyRollback = async () => {
 
 let policyRuleCatalog = new Map();
 let policyRuleSelection = new Set();
+// Bulk selection is opt-in: hidden until the user enters select mode.
+let policyRuleSelectMode = false;
+window.wcRuleSelectMode = (on) => {
+  policyRuleSelectMode = on === true;
+  if (!policyRuleSelectMode) policyRuleSelection.clear();
+  refreshCurrentView('rules');
+};
 // Staged, not-yet-published rule edits (parity with the Applications staging UX):
 // ruleID -> {operation?:'activate'|'disable', action?:'block'|'monitor'}. Everything
 // stages locally and publishes together as one immutable revision.
@@ -5430,15 +5438,16 @@ async function renderRulesView() {
           <span class="rl-search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
             <input id="policyRuleSearch" type="search" value="${esc(policyRuleFilters.q)}" placeholder="${esc(t('d.rk.search'))}" aria-label="Search rules" oninput="schedulePolicyRuleSearch(this.value)"></span>
           <button type="button" class="filters-btn${ruleActiveFilterCount()?' has':''}" onclick="openRuleFiltersSheet()" aria-label="Filters"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M4.5 8h7M7 12h2"/></svg><span data-i18n="d.rk.filters">Filters</span>${ruleActiveFilterCount()?`<span class="cnt">${ruleActiveFilterCount()}</span>`:''}</button>
+          ${policy.can_manage?`<button type="button" class="filters-btn${policyRuleSelectMode?' has':''}" onclick="wcRuleSelectMode(${policyRuleSelectMode?'false':'true'})" aria-pressed="${policyRuleSelectMode}"><span data-i18n="${policyRuleSelectMode?'d.rk.seldone':'d.rk.selbtn'}">${policyRuleSelectMode?t('d.rk.seldone'):t('d.rk.selbtn')}</span></button>`:''}
         </div>
-        ${policy.can_manage?`<div class="rl-selrow">
+        ${policy.can_manage&&policyRuleSelectMode?`<div class="rl-selrow">
           <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-policy-rule-select-all aria-label="Select every visible rule" onchange="policyToggleAllRules(this.checked)"> <span data-i18n="d.rk.selvis">Select visible</span></label>
           <span class="cnt" id="policyRuleSelectionCount" aria-live="polite">${policyRuleSelection.size} <span data-i18n="d.rk.selected">selected</span></span><span class="spacer"></span>
           <button type="button" class="btn" data-policy-rule-bulk="activate" aria-describedby="policyRuleSelectionCount" disabled onclick="wcRuleStageBulk('activate')"><span data-i18n="d.rk.enable">Enable</span></button>
           <button type="button" class="btn" data-policy-rule-bulk="disable" aria-describedby="policyRuleSelectionCount" disabled onclick="wcRuleStageBulk('disable')"><span data-i18n="d.rk.disable">Disable</span></button>
-        </div>`:'<div class="rl-selrow"><span class="cnt" id="policyRuleSelectionCount" data-i18n="d.rk.viewonly">View-only access</span></div>'}
+        </div>`:''}
       </div>
-      <div class="rsk-rules${policyRuleSelection.size?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage)}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>`;
+      <div class="rsk-rules${(policyRuleSelectMode||policyRuleSelection.size)?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage)}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>`;
     requestAnimationFrame(syncPolicyRuleSelectionControls);
     applyI18n();
     renderRuleStagingBar();
@@ -5467,7 +5476,7 @@ function renderGroupedRuleRows(rules, canManage){
   Object.values(grouped).forEach(list=>list.sort((a,b)=>((a.priority||999)-(b.priority||999))||String(a.name||a.id).localeCompare(String(b.name||b.id))));
   const cats=RULE_CAT_ORDER.filter(c=>grouped[c]).concat(Object.keys(grouped).filter(c=>!RULE_CAT_ORDER.includes(c)));
   const collapsed=window.wcRuleGroupsCollapsed=window.wcRuleGroupsCollapsed||new Set();
-  const selecting=policyRuleSelection.size>0;
+  const selecting=policyRuleSelectMode||policyRuleSelection.size>0;
   const oneHead=`<div class="dt-head dt-rl"><span></span><span>${tr('d.rk.col.rule')}</span><span>${tr('d.rk.col.action')}</span><span>${tr('d.rk.col.severity')}</span><span class="r">${tr('d.rk.col.priority')}</span><span class="r">${tr('d.rk.col.matches')}</span><span>${tr('d.rk.col.on')}</span><span></span></div>`;
   return oneHead + cats.map(cat=>{
     const list=grouped[cat], isCol=collapsed.has(cat);
@@ -5505,8 +5514,8 @@ function renderGroupedRuleRows(rules, canManage){
     return head + `<div class="rl-shell ${selecting?'selecting':''}" data-rule-group="${cat}">${rows}</div>`;
   }).join('');
 }
-window.wcRuleRowClick=(ev,id)=>{ if(policyRuleSelection.size){ wcRuleSelToggle(id); return; } openPolicyRuleDetails(id, ev.currentTarget); };
-window.wcRuleSelToggle=id=>{ policyToggleRule(id, !policyRuleSelection.has(id)); const row=document.querySelector('.rlr[data-rule="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"]'); const list=document.getElementById('rlList'); if(list)list.classList.toggle('selecting', policyRuleSelection.size>0); if(row){ const on=policyRuleSelection.has(id); row.classList.toggle('sel',on); const c=row.querySelector('.rchk'); if(c)c.textContent=on?'✓':''; } };
+window.wcRuleRowClick=(ev,id)=>{ if(policyRuleSelectMode||policyRuleSelection.size){ wcRuleSelToggle(id); return; } openPolicyRuleDetails(id, ev.currentTarget); };
+window.wcRuleSelToggle=id=>{ policyToggleRule(id, !policyRuleSelection.has(id)); const row=document.querySelector('.rlr[data-rule="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"]'); const list=document.getElementById('rlList'); if(list)list.classList.toggle('selecting', policyRuleSelectMode||policyRuleSelection.size>0); if(row){ const on=policyRuleSelection.has(id); row.classList.toggle('sel',on); const c=row.querySelector('.rchk'); if(c)c.textContent=on?'✓':''; } };
 window.wcRuleToggleState=id=>{ const r=policyRuleCatalog.get(id); if(!r) return; wcRuleStageChange(id, {operation: wcRuleEffStatus(id)==='active'?'disable':'activate'}); };
 window.wcRuleActionChange=(ev,id)=>{ wcRuleStageChange(id, {action: ev.target.value}); };
 window.wcRuleSetAction=(id,action)=>{ wcRuleStageChange(id, {action}); };

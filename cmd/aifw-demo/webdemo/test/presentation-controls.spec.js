@@ -776,3 +776,16 @@ describe('guardrails refocus contracts', () => {
     expect(app).toContain("d.g2.post.interv");
   });
 });
+
+// Bulk selection on the Rules screen is opt-in, never on by default.
+describe('rules bulk-select mode contracts', () => {
+  test('the Select-visible toolbar and checkboxes appear only in select mode', () => {
+    expect(app).toContain('let policyRuleSelectMode = false;');
+    expect(app).toContain('window.wcRuleSelectMode = (on) =>');
+    expect(app).toContain('${policy.can_manage&&policyRuleSelectMode?`<div class="rl-selrow">');
+    expect(app).toContain('.rsk-rules.selecting .rchk{display:grid;grid-area:auto;}');
+    expect(app).toContain('if(policyRuleSelectMode||policyRuleSelection.size){ wcRuleSelToggle(id); return; }');
+    // Leaving the screen exits select mode and clears the selection.
+    expect(app).toContain("if (currentView === 'rules' && view !== 'rules') { policyRuleSelectMode = false; policyRuleSelection.clear(); }");
+  });
+});
