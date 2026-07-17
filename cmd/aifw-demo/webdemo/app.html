@@ -2453,7 +2453,7 @@ const i18n = {
     'd.apps.add_tool': 'Add service', 'd.apps.domain': 'Domain', 'd.apps.display_name': 'Display name',
     'd.apps.category': 'Category', 'd.apps.sanctioned': 'Approved', 'd.apps.unsanctioned': 'Needs review',
     'd.apps.blocked': 'Needs block policy review', 'd.apps.add': 'Add', 'd.apps.cancel': 'Cancel',
-    'd.apps.addintent': 'Initial policy. Block or Monitor is staged and applies when you review & publish.', 'd.apps.noteamopt': '— No team (inventory only) —', 'd.apps.grantnote': 'Selecting a team grants this application to that team policy and publishes the models, limit and blocked endpoints as a governed policy update.', 'd.apps.endphelp': 'Deny known applications/tools for this team. Pick from the list and press Enter.', 'd.apps.endpunknown': 'Enter a known application or tool from the catalog.',
+    'd.apps.addintent': 'Initial policy. Block or Monitor is staged and applies when you review & publish.', 'd.apps.noteamopt': '— No team (inventory only) —', 'd.apps.grantnote': 'Selecting a team grants this application to that team policy and publishes the models, limit and blocked endpoints as a governed policy update.', 'd.apps.endphelp': 'Deny known applications/tools for this team. Pick from the list and press Enter.', 'd.apps.endpunknown': 'Enter a known application or tool from the catalog.', 'd.apps.modelshint': 'Enter the service domain above to choose which of its models to allow.',
     'd.apps.review_block': 'Review block policy', 'd.apps.signed_block': 'Blocked by signed policy',
     'd.apps.policy_missing': 'Not available in the signed policy catalog',
     'd.apps.metadata_note': 'Classification is inventory metadata. Enrolled-client permissions determine coverage, and the signed application policy determines runtime access.',
@@ -2831,7 +2831,7 @@ const i18n = {
     'd.apps.add_tool': 'Добавить сервис', 'd.apps.domain': 'Домен', 'd.apps.display_name': 'Название',
     'd.apps.category': 'Категория', 'd.apps.sanctioned': 'Одобрено', 'd.apps.unsanctioned': 'На проверке',
     'd.apps.blocked': 'Требует проверки политики блокировки', 'd.apps.add': 'Добавить', 'd.apps.cancel': 'Отмена',
-    'd.apps.addintent': 'Начальная политика. «Блокировать» или «Мониторинг» ставится в очередь и применяется после проверки и публикации.', 'd.apps.noteamopt': '— Без команды (только каталог) —', 'd.apps.grantnote': 'Выбор команды предоставляет это приложение её политике и публикует модели, лимит и заблокированные эндпоинты как управляемое обновление политики.', 'd.apps.endphelp': 'Запретите известные приложения/инструменты для этой команды. Выберите из списка и нажмите Enter.', 'd.apps.endpunknown': 'Введите известное приложение или инструмент из каталога.',
+    'd.apps.addintent': 'Начальная политика. «Блокировать» или «Мониторинг» ставится в очередь и применяется после проверки и публикации.', 'd.apps.noteamopt': '— Без команды (только каталог) —', 'd.apps.grantnote': 'Выбор команды предоставляет это приложение её политике и публикует модели, лимит и заблокированные эндпоинты как управляемое обновление политики.', 'd.apps.endphelp': 'Запретите известные приложения/инструменты для этой команды. Выберите из списка и нажмите Enter.', 'd.apps.endpunknown': 'Введите известное приложение или инструмент из каталога.', 'd.apps.modelshint': 'Введите домен сервиса выше, чтобы выбрать разрешённые модели.',
     'd.apps.review_block': 'Проверить политику блокировки', 'd.apps.signed_block': 'Заблокировано подписанной политикой',
     'd.apps.policy_missing': 'Нет в каталоге подписанной политики',
     'd.apps.metadata_note': 'Категория является метаданными каталога. Покрытие определяется разрешениями клиента, а доступ — подписанной политикой приложений.',
@@ -9336,12 +9336,22 @@ async function wcAppsAddService(){
     const eqSet=(a,b)=>{const A=[...a].sort(), B=[...(b||[])].sort(); return A.length===B.length&&A.every((x,i)=>x===B[i]);};
     return !eqSet([...S.models], r.models_allow||[]) || (S.tokens!==(r.tokens_per_day||0)) || !eqSet(S.endpoints, r.tools_deny||[]); }
   // Preserve identity field values across re-paints (team change re-renders body).
-  const vals={domain:'',name:'',category:'unsanctioned'};
+  const vals={domain:'',name:''};
+  // The model list is scoped to the service's own provider (a Claude domain
+  // lists claude-* models, ChatGPT lists gpt/o models) — the user then picks
+  // which of those this service may use. Until a domain is entered we can't tell
+  // the provider, so prompt for it rather than dumping the whole catalog.
+  function modelsHTML(){
+    if(!(vals.domain||'').trim()) return `<span class="dim">${esc(t('d.apps.modelshint'))}</span>`;
+    const rel=appRelevantModels({id:'',domain:vals.domain}, S.cat.models||[], [...S.models]);
+    return rel.length?rel.map(m=>`<label class="appcfg-chk"><input type="checkbox" data-model="${esc(m)}" ${S.models.has(m)?'checked':''}> ${esc(m)}</label>`).join(''):`<span class="dim">${esc(t('d.appcfg.nocatalog'))}</span>`;
+  }
+  function wireModels(scope){ (scope||body).querySelectorAll('[data-model]').forEach(cb=>cb.onchange=()=>{ const m=cb.dataset.model; cb.checked?S.models.add(m):S.models.delete(m); }); }
+  function refreshModels(){ const el=body.querySelector('#wcAddModels'); if(el){ el.innerHTML=modelsHTML(); wireModels(el); } }
   function paint(){
-    const relModels=appRelevantModels({id:'',domain:vals.domain}, S.cat.models||[], [...S.models]);
     const teamCfg = S.team ? `
       <div class="appcfg-grid">
-        <div class="full"><label class="enf-lab">${esc(t('d.appcfg.models'))}</label><div class="appcfg-checks">${relModels.length?relModels.map(m=>`<label class="appcfg-chk"><input type="checkbox" data-model="${esc(m)}" ${S.models.has(m)?'checked':''}> ${esc(m)}</label>`).join(''):`<span class="dim">${esc(t('d.appcfg.nocatalog'))}</span>`}</div></div>
+        <div class="full"><label class="enf-lab">${esc(t('d.appcfg.models'))}</label><div class="appcfg-checks" id="wcAddModels">${modelsHTML()}</div></div>
         <div><label class="enf-lab">${esc(t('d.appcfg.tokens'))}</label><input id="wcAddTok" class="pick" type="number" min="0" value="${S.tokens||0}"><div class="appcfg-help">${esc(t('d.appcfg.tokens.help'))}</div></div>
         <div><label class="enf-lab">${esc(t('d.appcfg.endpoints'))}</label><div class="appcfg-chips">${S.endpoints.map((e,i)=>`<span class="pchipx deny">${esc(e)}<span class="x" data-end="${i}">✕</span></span>`).join('')||`<span class="dim">${esc(t('d.appcfg.noendpoints'))}</span>`}</div><input id="wcAddEnd" class="pick" list="wcAddEndList" placeholder="${esc(t('d.appcfg.endpoints.add'))}"><datalist id="wcAddEndList">${(S.cat.tools||[]).filter(x=>!S.endpoints.includes(x)).map(x=>`<option value="${esc(x)}"></option>`).join('')}</datalist><div class="appcfg-help">${esc(t('d.apps.endphelp'))}</div></div>
       </div>` : '';
@@ -9350,10 +9360,8 @@ async function wcAppsAddService(){
         <div class="tool-field" style="margin-bottom:14px"><label for="wcAddDomain">${esc(t('d.apps.domain'))}</label>
           <input id="wcAddDomain" class="input" type="text" maxlength="253" autocomplete="off" spellcheck="false" placeholder="chat.example.com" value="${esc(vals.domain)}" required>
           <div class="tool-field-hint">${esc(t('d.apps.domain_hint'))}</div></div>
-        <div class="tool-field" style="margin-bottom:14px"><label for="wcAddName">${esc(t('d.apps.display_name'))}</label>
-          <input id="wcAddName" class="input" type="text" maxlength="128" autocomplete="off" placeholder="Example AI" value="${esc(vals.name)}"></div>
-        <div class="tool-field"><label for="wcAddCategory">${esc(t('d.apps.category'))}</label>
-          <select id="wcAddCategory" class="input">${toolCategoryOptions(vals.category)}</select></div></div>
+        <div class="tool-field"><label for="wcAddName">${esc(t('d.apps.display_name'))}</label>
+          <input id="wcAddName" class="input" type="text" maxlength="128" autocomplete="off" placeholder="Example AI" value="${esc(vals.name)}"></div></div>
       <div class="d-sec"><h3>Policy</h3>
         <div class="seg" id="wcAddIntent">
           <button type="button" data-i="allow" class="${S.intent==='allow'?'on':''}">Allow</button>
@@ -9368,12 +9376,14 @@ async function wcAppsAddService(){
       <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>`;
     wire();
   }
-  function readIdentity(){ const d=body.querySelector('#wcAddDomain'); const n=body.querySelector('#wcAddName'); const c=body.querySelector('#wcAddCategory'); if(d)vals.domain=d.value; if(n)vals.name=n.value; if(c)vals.category=c.value; }
+  function readIdentity(){ const d=body.querySelector('#wcAddDomain'); const n=body.querySelector('#wcAddName'); if(d)vals.domain=d.value; if(n)vals.name=n.value; }
   function wire(){
     body.querySelectorAll('#wcAddIntent button').forEach(b=>b.onclick=()=>{ if(b.hasAttribute('data-nomon'))return; readIdentity(); S.intent=b.dataset.i; paint(); });
+    // Re-scope the model list to the provider when the domain changes (blur/Enter).
+    const domEl=body.querySelector('#wcAddDomain'); if(domEl) domEl.onchange=()=>{ readIdentity(); refreshModels(); };
     const teamSel=body.querySelector('#wcAddTeam');
     if(teamSel) teamSel.onchange=()=>{ readIdentity(); S.team=teamSel.value; if(S.team){ const r=S.roles.find(x=>x.name===S.team); S.models=new Set(r&&r.models_allow||[]); S.tokens=(r&&r.tokens_per_day)||0; S.endpoints=[...(r&&r.tools_deny||[])]; } paint(); };
-    body.querySelectorAll('[data-model]').forEach(cb=>cb.onchange=()=>{ const m=cb.dataset.model; cb.checked?S.models.add(m):S.models.delete(m); });
+    wireModels();
     const tok=body.querySelector('#wcAddTok'); if(tok) tok.onchange=()=>{ S.tokens=Math.max(0,Number(tok.value)||0); };
     body.querySelectorAll('[data-end]').forEach(x=>x.onclick=()=>{ readIdentity(); S.endpoints.splice(Number(x.dataset.end),1); paint(); });
     const endAdd=body.querySelector('#wcAddEnd'); if(endAdd) endAdd.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); const v=e.target.value.trim(); if(!v) return; const known=(S.cat.tools||[]).find(x=>x.toLowerCase()===v.toLowerCase()); if(!known){ showToast(t('d.apps.endpunknown')); return; } if(!S.endpoints.includes(known)){ readIdentity(); S.endpoints.push(known); paint(); } } };
@@ -9385,9 +9395,12 @@ async function wcAppsAddService(){
     const raw=vals.domain||'';
     if(!raw.trim()||!isValidToolDomain(raw)){ const d=body.querySelector('#wcAddDomain'); d?.setAttribute('aria-invalid','true'); showErr(raw.trim()?t('d.apps.domain_invalid'):t('d.apps.domain_req')); d?.focus(); return; }
     const domain=normalizedToolDomain(raw); const name=(vals.name||'').trim()||domain;
+    // Category is derived from the Policy choice (the screen defines disposition
+    // there) rather than a separate control: Allow→sanctioned, Block→blocked.
+    const category=S.intent==='allow'?'sanctioned':(S.intent==='block'?'blocked':'unsanctioned');
     body.dataset.busy='true'; add.disabled=true; cancel.disabled=true; add.textContent='…';
     try{
-      const created=await createAdminTool({domain,name,category:vals.category});
+      const created=await createAdminTool({domain,name,category});
       // Configure the chosen team policy (models / daily token limit / blocked
       // endpoints) via the same governed role update the edit sheet uses. Team
       // config is team-wide (like the edit sheet's "Configure for a team"); the

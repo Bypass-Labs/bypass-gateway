@@ -626,11 +626,14 @@ describe('page header / side panel / button consistency contracts', () => {
     // wcAppsAddService opens a governed create form in the canonical sheet and
     // persists through the real backend (createAdminTool), then reloads the list.
     expect(app).toContain('async function wcAppsAddService(){');
-    expect(app).toContain('createAdminTool({domain,name,category:vals.category})');
+    // Category is derived from the Policy choice, not a separate control.
+    expect(app).toContain("const category=S.intent==='allow'?'sanctioned':(S.intent==='block'?'blocked':'unsanctioned');");
+    expect(app).toContain('createAdminTool({domain,name,category})');
+    expect(app).not.toContain('id="wcAddCategory"');
     expect(app).toContain('wcSheet({title:t(\'d.apps.addsvc\'),body,foot:[cancel,add]})');
     // The add form carries the SAME fields as the edit sheet: identity (domain /
-    // name / category), Policy (Allow/Monitor/Block), and a per-team config block
-    // with Enabled models, Daily token limit, and Blocked endpoints.
+    // name), Policy (Allow/Monitor/Block), and a per-team config block with
+    // Enabled models, Daily token limit, and Blocked endpoints.
     expect(app).toContain('<div class="d-sec"><h3>Service</h3>');
     expect(app).toContain('<div class="d-sec"><h3>Policy</h3>');
     expect(app).toContain('id="wcAddIntent"');
@@ -638,6 +641,11 @@ describe('page header / side panel / button consistency contracts', () => {
     expect(app).toContain('id="wcAddTok"');
     expect(app).toContain('id="wcAddEnd"');
     expect(app).toContain('[...S.models]'); // models applied to the team
+    // The model list is scoped to the service's provider (domain), not the full
+    // catalog, and re-scopes when the domain changes.
+    expect(app).toContain('function modelsHTML(){');
+    expect(app).toContain('appRelevantModels({id:\'\',domain:vals.domain}, S.cat.models||[], [...S.models])');
+    expect(app).toContain('if(domEl) domEl.onchange=()=>{ readIdentity(); refreshModels(); };');
     // The form defaults to the first team (like the edit sheet) so the models /
     // token limit / blocked-endpoint fields are visible immediately.
     expect(app).toContain('if(S.roles.length){ const r=S.roles[0]; S.team=r.name;');
