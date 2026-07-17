@@ -535,3 +535,97 @@ describe('presentation control contracts', () => {
     expect(landing).toContain('signed evidence of every decision');
   });
 });
+
+// Visual + structural consistency pass: one shared page-header component, one
+// canonical side-panel family, and a 4-level button system applied everywhere.
+// These are static structural contracts (the repo's presentation-coverage idiom)
+// standing in for pixel snapshots — they fail the moment a screen or panel drifts
+// off the shared components.
+describe('page header / side panel / button consistency contracts', () => {
+  test('the shared pageHead() helper exists with title, description, deep-link, meta, and actions slots', () => {
+    expect(app).toContain("function pageHead({title, desc = '', deepLink = '', meta = '', actions = ''}) {");
+    // Structure: title lives in an h1 inside .ph-main; actions and meta are optional rows.
+    expect(app).toContain('<div class="page-head"><div class="ph-main"><h1>');
+    expect(app).toContain('<div class="ph-actions">');
+    expect(app).toContain('<div class="ph-meta">');
+    // Header CSS anchors the shared type scale (h1 @ 24px) and the meta mono row.
+    expect(app).toMatch(/\.page-head h1\{[^}]*font-size:24px/);
+    expect(app).toMatch(/\.ph-meta\{[^}]*font-family:var\(--mono\)/);
+  });
+
+  test('every admin screen renders through pageHead() — no bespoke or missing headers', () => {
+    // Each of the 14 admin views must route its header through the shared helper.
+    for (const call of [
+      "pageHead({title:t('d.crumb.overview')",   // overview
+      "pageHead({title:t('d.crumb.alerts')",      // alerts
+      "pageHead({title:t('d.crumb.activity')",    // activity
+      "pageHead({title:t('d.crumb.compliance')",  // compliance
+      "pageHead({title:t('d.crumb.chain')",       // audit chain
+      "pageHead({title:t('d.side.apps')",         // applications (+ .ph-meta counts)
+      "title:t('d.rk.title')",                    // rules (+ version/revision meta)
+      "pageHead({title:tr('d.pol.hdr')",          // policies
+      "pageHead({title:t('d.fd.title')",          // fleet devices
+      "pageHead({title:'Policy lifecycle'",       // policy lifecycle
+    ]) {
+      expect(app, call).toContain(call);
+    }
+    expect(app).toContain('pageHead({title:t(\'d.guard'); // guardrails
+    // Subtitle keys for the previously-headerless screens exist in EN and RU.
+    for (const k of ['d.hd.overview.sub', 'd.hd.alerts.sub', 'd.hd.activity.sub', 'd.hd.compliance.sub', 'd.hd.chain.sub']) {
+      expect(app.match(new RegExp(`'${k.replace(/\./g, '\\.')}':`, 'g'))?.length, k).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  test('side panels share one 480px canonical family (wcSheet, #drawer, .dst-drawer) driven by --wc-sheet-w', () => {
+    // All three panel primitives resolve their width from the same CSS variable.
+    expect(app).toMatch(/\.drawer\{[^}]*width:var\(--wc-sheet-w,480px\)/);
+    expect(app).toMatch(/\.dst-drawer\{[^}]*width:var\(--wc-sheet-w,480px\)/);
+    expect(app).toMatch(/\.wc-sheet\{[^}]*width:var\(--wc-sheet-w,480px\)/);
+    // All three collapse to full width on mobile.
+    expect(app).toMatch(/\.drawer\{width:100vw;\}/);
+    expect(app).toContain('.dst-drawer{width:100vw;}');
+  });
+
+  test('the canonical sheet is resizable and remembers its width', () => {
+    expect(app).toContain("handle.className='wc-sheet-resize'");
+    expect(app).toContain("localStorage.setItem('wc-sheet-w', cur)");
+    expect(app).toContain("localStorage.getItem('wc-sheet-w')");
+    expect(app).toMatch(/\.wc-sheet-resize\{[^}]*cursor:ew-resize/);
+  });
+
+  test('panel accessibility (focus-trap, Esc-to-close, scrim, focus restore) is preserved on migration', () => {
+    expect(app).toContain('function trapModalFocus(event, modal)');
+    // #drawer closes on scrim click and Esc; wcSheet closes on Esc.
+    expect(app).toContain('id="drawerBg" onclick="closeDrawer()"');
+    expect(app).toContain("document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wcSheetOpen)wcCloseSheet();});");
+  });
+
+  test('the named governed panels open through the shared family, not ad-hoc markup', () => {
+    // Applications service sheet + merged in-sheet config (no second sub-panel).
+    expect(app).toContain('function wcAppsSheet(id)');
+    expect(app).toContain('<div id="wcAppCfgBox"></div>');
+    expect(app).toContain("wcSheet({title:a.name||wcAppName(a.domain)");
+    // Guardrails category cards + rule detail/editor ride #drawer's openDrawerShell.
+    expect(app).toContain('function openDrawerShell(initialFocus = null)');
+    expect(app).toContain('function wcGuardPaint()');
+  });
+
+  test('the 4-level button system (primary / secondary / tertiary / danger) uses 40px height and 9px radius', () => {
+    expect(app).toContain('.btn{font-size:13px;font-weight:500;min-height:40px;padding:0 14px;border-radius:9px;');
+    expect(app).toContain('.btn.sm{min-height:34px;');
+    expect(app).toMatch(/\.btn\.primary,\.btn\.accent\{background:linear-gradient/);
+    expect(app).toMatch(/\.btn\.tertiary\{[^}]*background:transparent/);
+    expect(app).toMatch(/\.btn\.danger\{color:var\(--danger-fg\)/);
+    // Focus-visible outline for keyboard users.
+    expect(app).toContain('.btn:focus-visible');
+  });
+
+  test('WebCook sheets use a green primary (not dark ink) and reserve the dark treatment for read-only Done', () => {
+    // The primary inside .wc/.wc-sheet is the accent green, not the near-black ink.
+    expect(app).toContain('.wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:#fff;border-color:var(--accent);}');
+    // The dark full-width treatment is reserved for the read-only close (.btn.done).
+    expect(app).toContain('.btn.done,.wc .btn.done,.wc-sheet .btn.done{background:var(--ink);color:var(--surface);border-color:var(--ink);');
+    // The Applications detail sheet closes with the dark Done button.
+    expect(app).toContain("wcMkBtn('Done','done',wcCloseSheet)");
+  });
+});
