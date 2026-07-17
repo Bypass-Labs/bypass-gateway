@@ -569,11 +569,13 @@
   .dst-persona-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding-top:6px;border-top:0.5px solid var(--border);}
   .dst-persona-stat{font-size:10px;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;}
   .dst-persona-stat strong{display:block;font-size:14px;color:var(--text);font-weight:500;margin-top:1px;text-transform:none;letter-spacing:0;}
-  .dst-drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:900;display:flex;justify-content:flex-end;}
-  .dst-drawer{width:520px;max-width:95vw;height:100%;background:var(--surface);overflow-y:auto;padding:28px 24px;box-shadow:-4px 0 24px rgba(0,0,0,.15);animation:slideIn .2s ease;}
+  .dst-drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:900;display:flex;justify-content:flex-end;}
+  .dst-drawer{width:var(--wc-sheet-w,480px);max-width:94vw;height:100%;background:var(--surface);border-left:1px solid var(--line);overflow-y:auto;padding:20px 22px 24px;box-shadow:-12px 0 40px rgba(18,22,28,.12);animation:slideIn .2s ease;position:relative;}
   @keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
-  .dst-drawer h2{font-size:18px;font-weight:500;margin:0 0 6px;}
-  .dst-drawer-close{position:absolute;top:16px;right:16px;background:none;border:none;cursor:pointer;color:var(--text-2);font-size:20px;}
+  .dst-drawer h2{font-family:var(--display);font-size:17px;font-weight:600;margin:0 0 6px;padding-right:44px;}
+  .dst-drawer-close{position:absolute;top:12px;right:14px;background:none;border:none;cursor:pointer;color:var(--muted);font-size:18px;min-width:42px;min-height:42px;display:grid;place-items:center;border-radius:9px;}
+  .dst-drawer-close:hover{background:var(--surface-2);color:var(--text);}
+  @media(max-width:640px){.dst-drawer{width:100vw;}}
   .dst-drawer .stat-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:16px 0;}
   .dst-drawer .stat-box{background:var(--surface-2);border-radius:var(--radius-md);padding:10px 12px;}
   .dst-drawer .stat-box .stl{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);margin-bottom:2px;}
@@ -9211,7 +9213,7 @@ function wcGuardChanged(){ const G=window.wcGuard; if(!G) return []; return G.wo
 function wcGuardPaint(){
   const G=window.wcGuard; const c=document.getElementById('content'); if(!G||!c) return;
   const {roles,canManage,rules,work}=G; const N=roles.length;
-  if(!N){ c.innerHTML=`<div class="wc rsk-rules"><div class="page-head"><div><h1>${esc(t('d.guard.title'))}</h1><p>${esc(t('d.guard.sub'))}</p></div></div><div class="rl-empty"><b>${esc(t('d.guard.empty'))}</b>${esc(t('d.guard.empty.sub'))}</div></div>`; return; }
+  if(!N){ c.innerHTML=`<div class="wc rsk-rules">${pageHead({title:t('d.guard.title'), desc:esc(t('d.guard.sub'))})}<div class="rl-empty"><b>${esc(t('d.guard.empty'))}</b>${esc(t('d.guard.empty.sub'))}</div></div>`; return; }
   const uniq=fn=>[...new Set(work.flatMap(fn))];
   const piiDist={}; work.forEach(r=>{const k=r.pii_policy||'log';piiDist[k]=(piiDist[k]||0)+1;});
   const piiSum=Object.entries(piiDist).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${v} ${esc(tr('d.pol.pii.'+k)||k)}`).join(' · ')||'—';
@@ -9240,7 +9242,7 @@ function wcGuardPaint(){
   };
   const changed=wcGuardChanged();
   c.innerHTML=`<div class="wc rsk-rules">
-    <div class="page-head"><div><h1>${esc(t('d.guard.title'))}</h1><p>${esc(t('d.guard.sub'))}</p></div></div>
+    ${pageHead({title:t('d.guard.title'), desc:esc(t('d.guard.sub'))})}
     <div class="g-prec"><b>${esc(t('d.guard.prec.title'))}</b> ${esc(t('d.guard.prec.body'))} <a href="#" onclick="nav('chain');return false" style="color:var(--accent);font-weight:600;white-space:nowrap">${esc(t('d.guard.audit'))} →</a></div>
     ${canManage?'':`<p class="subtle" style="margin:-2px 0 10px">${esc(t('d.guard.viewonly'))}</p>`}
     <div class="g-list">${cats.map(cardHTML).join('')}</div>
@@ -9804,7 +9806,7 @@ function wcPolIndexPaint(root){
     </button>`;
   }).join('');
   root.innerHTML=`<div class="rsk-rules">
-    <div class="page-head"><div><h1>${tr('d.pol.hdr')}</h1><p>${tr('d.pol.hdr.sub')}</p></div>${roles.some(r=>r.can_manage)?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''}</div>
+    ${pageHead({title:tr('d.pol.hdr'), desc:esc(tr('d.pol.hdr.sub')), actions:roles.some(r=>r.can_manage)?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''})}
     ${stats}
     <div style="font-weight:600;font-size:14px;margin:14px 0 2px">${tr('d.pol.teampolicies')}</div>
     ${head}
