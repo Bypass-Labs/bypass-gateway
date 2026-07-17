@@ -783,7 +783,10 @@ describe('rules bulk-select mode contracts', () => {
     expect(app).toContain('let policyRuleSelectMode = false;');
     expect(app).toContain('window.wcRuleSelectMode = (on) =>');
     expect(app).toContain('${policy.can_manage&&policyRuleSelectMode?`<div class="rl-selrow">');
-    expect(app).toContain('.rsk-rules.selecting .rchk{display:grid;grid-area:auto;}');
+    // Desktop keeps the 28px checkbox column (the row grid auto-flows — hiding
+    // it shifts every cell); ticking a checkbox auto-enters select mode.
+    expect(app).toContain('.rsk-rules .rchk{display:grid;grid-area:auto;}');
+    expect(app).toContain('if(!policyRuleSelectMode&&policyRuleSelection.size){ policyRuleSelectMode=true;');
     expect(app).toContain('if(policyRuleSelectMode||policyRuleSelection.size){ wcRuleSelToggle(id); return; }');
     // Leaving the screen exits select mode and clears the selection.
     expect(app).toContain("if (currentView === 'rules' && view !== 'rules') { policyRuleSelectMode = false; policyRuleSelection.clear(); }");
