@@ -118,15 +118,21 @@ rules:
   - id: R-EN-PII-001
     category: PII
     severity: medium
-    pattern: '\b\d{3}-\d{2}-\d{4}\b'
+    pattern: '\b\d{3}[- ]\d{2}[- ]\d{4}\b'
   - id: R-EN-PII-002
     category: PII
     severity: medium
-    pattern: '\b4\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b'
+    # Major payment-card brands with optional space/hyphen separators:
+    # Visa (4...), Mastercard (51-55 and 2221-2720 series), Amex (34/37,
+    # 4-6-5 grouping), Discover (6011/65...).
+    pattern: '\b(?:4\d{3}(?:[ -]?\d{4}){3}|5[1-5]\d{2}(?:[ -]?\d{4}){3}|2[2-7]\d{2}(?:[ -]?\d{4}){3}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5}|6(?:011|5\d{2})(?:[ -]?\d{4}){3})\b'
   - id: R-EN-PII-003
     category: PII
     severity: low
-    pattern: '(?i)\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9]{16,}'
+    # Assigned credential values plus well-known provider key formats
+    # (OpenAI/Anthropic sk-, AWS AKIA, GitHub ghp_/gho_, GitLab glpat-,
+    # Google AIza, Slack xoxb-).
+    pattern: '(?i:\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_\-]{16,})|\b(?:sk-ant-[A-Za-z0-9_\-]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|gh[po]_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_\-]{20,}|AIza[A-Za-z0-9_\-]{35}|xoxb-[0-9]{8,}-[0-9]{8,}-[A-Za-z0-9]+)\b'
   - id: R-EN-JI-001
     category: JI
     severity: critical

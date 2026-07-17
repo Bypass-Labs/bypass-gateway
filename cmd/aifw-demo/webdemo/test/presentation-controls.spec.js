@@ -678,8 +678,8 @@ describe('page header / side panel / button consistency contracts', () => {
 // Guardrails refocus: owns safety OUTCOMES, does not reproduce Rules/Policies/
 // Applications, and only exposes engine-backed capability (never faked).
 describe('guardrails refocus contracts', () => {
-  test('the screen is five outcome-focused sections, not the old accordion of duplicated tables', () => {
-    for (const fn of ['function wcGuardPosture(', 'function wcGuardSensitive(', 'function wcGuardTopics(', 'function wcGuardCoverage(', 'function wcGuardRelated(']) {
+  test('the screen is four outcome-focused sections, not the old accordion of duplicated tables', () => {
+    for (const fn of ['function wcGuardPosture(', 'function wcGuardSensitive(', 'function wcGuardTopics(', 'function wcGuardCoverage(']) {
       expect(app, fn).toContain(fn);
     }
     // The 50-row managed-rules table and the fake PII label chips are gone.
@@ -702,18 +702,26 @@ describe('guardrails refocus contracts', () => {
     expect(app).toContain("d.g2.cov.viewrules"); // the single "View technical rules" link
   });
 
-  test('coverage outcomes expand to named detectors with per-rule action customization (no black box)', () => {
-    // Each outcome row is an expandable button revealing its detectors with a
-    // plain-language description of what each one does.
-    expect(app).toContain("wcGuardToggle('${esc(key)}')");
-    expect(app).toContain('r.description||r.detection||r.purpose||');
-    // Per-detector Monitor|Block control stages a change against the current
-    // effective action…
-    expect(app).toContain('data-gract=');
-    expect(app).toContain("if(action===r.effective_action) G.rstage.delete(id); else G.rstage.set(id,action);");
-    // …and publishes staged detector actions as ONE governed bulk revision.
-    expect(app).toMatch(/wcGuardPublish[\s\S]*previewTenantRuleBulk\(req\)[\s\S]*mutateTenantRuleBulk/);
-    expect(app).toContain("const rchanges=[...G.rstage.entries()].map(([rule_id,action])=>({rule_id,action}));");
+  test('detector-level detail lives on the Rules screen, not duplicated into Guardrails coverage', () => {
+    // Guardrails coverage stays a compact summary…
+    expect(app).toContain('g2-covrow static');
+    expect(app).not.toContain('data-gract=');
+    expect(app).not.toContain('G.rstage');
+    // …while every Rules group explains what it protects in plain language and
+    // every rule row shows its description (no black box).
+    expect(app).toContain('function ruleGroupDesc(c)');
+    expect(app).toContain('<span class="gdesc">${esc(ruleGroupDesc(cat))}</span>');
+    expect(app).toContain('<span class="rdesc">${esc(rule.description||rule.detection||\'\')}</span>');
+    for (const k of ['d.rk.g.pi', 'd.rk.g.pii', 'd.rk.g.combo', 'd.rk.g.custom']) {
+      expect(app.match(new RegExp(`'${k.replace(/\./g, '\\.')}':`, 'g'))?.length, k).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  test('built-in card detection covers major brands, mirrored in the tester preview', () => {
+    // Guardrails tester preview matches the gateway pack: Visa, Mastercard
+    // (incl. 2-series), Amex, and Discover — not only Visa-like numbers.
+    expect(app).toContain('credit_card:/\\b(?:4\\d{3}(?:[ -]?\\d{4}){3}|5[1-5]\\d{2}');
+    expect(app).toContain("'d.g2.pii.card':'Payment card number'");
   });
 
   test('guardrails sections are collapsible; Sensitive data and Topics start collapsed', () => {
@@ -748,11 +756,10 @@ describe('guardrails refocus contracts', () => {
     }
   });
 
-  test('related controls link out to Policies/Applications without copying them; interventions come from stats', () => {
-    expect(app).toContain("nav('roles')"); // Policies
-    expect(app).toContain("nav('apps')");  // Applications
-    expect(app).toContain("d.g2.rel.inpol");
-    expect(app).toContain("d.g2.rel.inapp");
+  test('the Related-controls widget is gone; interventions come from stats', () => {
+    // Guardrails no longer carries the link-only Related-controls widget.
+    expect(app).not.toContain('wcGuardRelated');
+    expect(app).not.toContain("'d.g2.rel'");
     // Safety posture reads recent interventions from the dashboard stats API.
     expect(app).toContain('getDashboardStats()');
     expect(app).toContain("d.g2.post.interv");

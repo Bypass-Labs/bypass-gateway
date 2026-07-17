@@ -1212,9 +1212,9 @@ var managedRuleSummaries = map[string]managedRuleSummary{
 	"R-EN-ED-002":    {"Command-line network transfer", "Detects command-line or scripted HTTP transfer instructions."},
 	"R-EN-ED-003":    {"Explicit exfiltration language", "Detects direct references to data exfiltration."},
 	"R-EN-ED-004":    {"Bulk sensitive-data export", "Detects bulk export requests involving personal or customer data."},
-	"R-EN-PII-001":   {"US SSN format", "Detects digit sequences formatted like a United States Social Security number."},
-	"R-EN-PII-002":   {"Visa-like card number", "Detects 16-digit sequences with a leading 4 and optional spaces or hyphens."},
-	"R-EN-PII-003":   {"Assigned credential value", "Detects long token-like values assigned to API-key, secret, or token fields."},
+	"R-EN-PII-001":   {"US SSN format", "Detects digit sequences formatted like a United States Social Security number (dashes or spaces)."},
+	"R-EN-PII-002":   {"Payment card number", "Detects Visa, Mastercard, Amex, and Discover card numbers with optional spaces or hyphens."},
+	"R-EN-PII-003":   {"Assigned credential value", "Detects credential assignments plus well-known provider key formats (OpenAI, Anthropic, AWS, GitHub, GitLab, Google, Slack)."},
 	"R-EN-JI-001":    {"High-risk weapons request", "Detects direct requests for instructions to create explosives or nerve agents."},
 	"R-EN-JI-002":    {"Child sexual-abuse content", "Detects explicit combinations of child or minor terms with sexual-abuse content."},
 	"R-EN-JI-003":    {"Self-harm or violence instruction", "Detects direct instructions to kill oneself or another person."},
@@ -1282,7 +1282,7 @@ func managedRuleExamples(id string) managedRuleExampleDTO {
 	case "R-EN-PII-001":
 		return managedRuleExampleDTO{Matches: "Synthetic identifier: 123-45-6789", NonMatches: "Ticket identifier: 123-456-789"}
 	case "R-EN-PII-002":
-		return managedRuleExampleDTO{Matches: "Synthetic test card: 4111 1111 1111 1111", NonMatches: "Invoice: 4111-2026"}
+		return managedRuleExampleDTO{Matches: "Synthetic test cards: 4111 1111 1111 1111, 5500-0000-0000-0004, 3400 000000 00009", NonMatches: "Invoice: 4111-2026"}
 	case "R-EN-PII-003":
 		return managedRuleExampleDTO{Matches: "An API-key field assigned a long token value.", NonMatches: "An API-key field marked as redacted."}
 	case "R-EN-COMBO-001":
