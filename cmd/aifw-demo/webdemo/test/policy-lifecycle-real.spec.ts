@@ -304,7 +304,7 @@ test.describe('real tenant policy lifecycle', () => {
 
       const uniqueSuffix = `${Date.now().toString(36)}-${test.info().workerIndex}`;
       const ruleName = `Board QA lifecycle ${uniqueSuffix}`;
-      await page.getByRole('button', { name: 'Create manual rule', exact: true }).click();
+      await page.getByRole('button', { name: 'Create rule', exact: true }).click();
       await page.locator('#policyRuleName').fill(ruleName);
       await page.locator('#policyRuleDescription').fill('Initial production-like lifecycle verification.');
       await page.locator('#policyRuleApps').fill(application!.id);
