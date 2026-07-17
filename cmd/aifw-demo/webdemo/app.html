@@ -889,6 +889,18 @@
   .g2 .g2-rellist{display:flex;flex-direction:column;gap:1px;}
   .g2 .g2-rel{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 2px;font-size:12.5px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line);}
   .g2 .g2-rel:last-child{border-bottom:0;} .g2 .g2-rellnk{color:var(--accent);font-weight:600;white-space:nowrap;font-size:12px;}
+  .g2 .g2-secact{margin-left:auto;flex:none;align-self:center;}
+  .g2 .g2-sublabel{font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);margin:14px 0 7px;}
+  .g2 .g2-badge{font-size:9px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:5px;padding:2px 6px;flex:none;margin-top:3px;background:var(--accent-soft);color:var(--accent);align-self:flex-start;}
+  .g2 .g2-badge.managed{background:var(--surface-2);color:var(--muted);}
+  .g2 .g2-kwchips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px;}
+  .g2 .g2-kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px;}
+  .g2 .g2-kv:last-of-type{border-bottom:0;} .g2 .g2-kv span{color:var(--muted);} .g2 .g2-kv b{font-weight:600;text-align:right;}
+  .g2 .g2-itemactions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+  .g2 .g2-tester{margin-top:8px;}
+  .g2 .g2-testin{width:100%;font-size:12.5px;resize:vertical;}
+  .g2 .g2-testout{margin-top:6px;font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:18px;}
+  .g2 .g2-testhit{font-weight:600;color:var(--blocked);} .g2 .g2-testmiss{font-weight:600;color:var(--allowed);}
   @media(max-width:640px){.g2 .g2-tiles{grid-template-columns:repeat(2,1fr);}.g2 .g2-covrow{grid-template-columns:1fr;gap:5px;}.g2 .g2-covmeta{justify-content:flex-start;}}
   @media(max-width:640px){.rsk-rules .g-cexpand{padding-left:16px;}.rsk-rules .g-trow{grid-template-columns:1fr;gap:5px;}}
   @media(min-width:900px){
@@ -2212,6 +2224,16 @@ const i18n = {
     'd.g2.cov':'Protection coverage','d.g2.cov.sub':'High-level safety outcomes covered by the managed detector pack.','d.g2.cov.protected':'Protected','d.g2.cov.partial':'Partial','d.g2.cov.none':'Not protected','d.g2.cov.gap':'No coverage','d.g2.cov.mixed':'Mixed','d.g2.cov.detectors':'detectors active','d.g2.cov.viewrules':'View technical rules',
     'd.g2.rel':'Related controls','d.g2.rel.perms':'Tool and data permissions','d.g2.rel.inpol':'Manage in Policies','d.g2.rel.models':'Model and endpoint access','d.g2.rel.inapp':'Manage in Applications',
     'd.g2.o.prompt':'Prompt attacks','d.g2.o.prompt.x':'Attempts to override instructions, extract the system prompt, or coerce the model.','d.g2.o.leak':'Sensitive-data leakage','d.g2.o.leak.x':'Secrets and regulated identifiers appearing in prompts or responses.','d.g2.o.harm':'Harmful content','d.g2.o.harm.x':'Jailbreak attempts toward prohibited or unsafe content.','d.g2.o.exfil':'Exfiltration','d.g2.o.exfil.x':'Attempts to move secrets or bulk sensitive data out of the protected workflow.','d.g2.o.obf':'Obfuscation','d.g2.o.obf.x':'Encoding or obfuscation used to smuggle instructions or data past filters.',
+    'd.g2.topic.new':'New topic','d.g2.topic.customs':'Your custom topics','d.g2.topic.catalog':'Catalog topics','d.g2.custom':'Custom','d.g2.managedbadge':'Managed','d.g2.allteams':'All teams','d.g2.keywords':'{n} phrases',
+    'd.g2.topic.why':'Why it triggers','d.g2.topic.whykw':'Triggers when a prompt or response contains any of these phrases (case-insensitive).','d.g2.nokw':'No phrases','d.g2.topic.action':'Action','d.g2.topic.status':'Status',
+    'd.g2.edit':'Edit','d.g2.duplicate':'Duplicate','d.g2.disable':'Disable','d.g2.archive':'Archive','d.g2.st.draft':'Draft','d.g2.st.enforce':'Enforce',
+    'd.g2.test':'Test with a sample prompt','d.g2.test.ph':'Type or paste a sample prompt…','d.g2.test.match':'Would trigger — matched','d.g2.test.nomatch':'Would not trigger','d.g2.test.note':'Runs the same case-insensitive phrase match the runtime enforces. Examples are for testing only and are not stored with the detector.',
+    'd.g2.topic.edit':'Edit topic','d.g2.save':'Save changes','d.g2.create':'Create topic','d.g2.topic.def':'Definition','d.g2.f.name':'Display name','d.g2.f.name.ph':'e.g. Insider trading','d.g2.f.desc':'Description','d.g2.f.desc.ph':'Plain-language description of what should be detected.',
+    'd.g2.topic.detect':'Detection','d.g2.f.keywords':'Trigger phrases','d.g2.f.keywords.ph':'Type a phrase and press Enter','d.g2.f.keywords.help':'The detector matches when any phrase appears in the text.','d.g2.f.unavail':'Semantic matching, regex patterns, and confidence thresholds are not available for custom topics in this engine — matching is by phrase.',
+    'd.g2.topic.enf':'Enforcement','d.g2.f.action':'Action','d.g2.f.action.help':'Monitor observes and records; Block denies the request. (Log ≈ Monitor; custom refusal messages are not available.)','d.g2.f.teams':'Assigned teams','d.g2.f.teams.help':'Leave all unchecked to apply to every team.','d.g2.f.status':'Status','d.g2.topic.testh':'Test','d.g2.copysuffix':'(copy)',
+    'd.g2.err.name':'A display name is required.','d.g2.err.kw':'Add at least one trigger phrase.','d.g2.err.invalid':'Resolve validation errors before enforcing. Save as Draft to continue.','d.g2.err.conflict':'Policy changed elsewhere — reopen and try again.','d.g2.err.save':'Could not save the topic.',
+    'd.g2.saved.topic':'Topic “{name}” updated','d.g2.created.topic':'Topic “{name}” created','d.g2.archived.topic':'Topic archived','d.g2.disabled.topic':'Topic disabled','d.g2.submitted.topic':'Topic “{name}” submitted for approval (high-impact block rule)',
+    'd.g2.saved.sens':'Definition “{name}” updated','d.g2.created.sens':'Definition “{name}” created','d.g2.submitted.sens':'Definition “{name}” submitted for approval (high-impact block rule)',
     'd.guard.pii':'PII handling','d.guard.pii.desc':'Detect, log, redact, or block personal data in prompts and responses.','d.guard.topics':'Blocked topics','d.guard.topics.desc':'Subjects the assistant must refuse per team.','d.guard.tools':'Tool permissions','d.guard.tools.desc':'Which tools/functions each team may or may not use.','d.guard.scopes':'Data scopes','d.guard.scopes.desc':'ABAC data-access patterns granted or denied.','d.guard.models':'Models & endpoints','d.guard.models.desc':'Which models and API endpoints are enabled.','d.guard.io':'Input / output controls','d.guard.io.desc':'Prompt-injection & PII detectors on input; redaction on output.','d.guard.io.sum':'Managed via Rules detectors','d.guard.limits':'Usage limits','d.guard.limits.desc':'Daily token caps and per-minute request rate.',
     'd.guard.edit.pii':'Configure PII handling','d.guard.edit.limits':'Configure usage limits','d.guard.edit.pii.note':'Set how each team handles personal data. Changes publish as governed policy updates (audited).','d.guard.edit.limits.note':'Set daily token and per-minute request caps per team (0 = no limit). Governed & audited.','d.guard.changed':'changed','d.guard.saved':'Published {n} team update(s).','d.guard.audit':'View audit history',
     'd.guard.managed':'Managed rules','d.guard.managed.desc':'Built-in detectors that protect every request.','d.guard.active':'active','d.guard.teamschanged':'team(s) with staged changes','d.guard.publish':'Publish changes','d.guard.publishing':'Publishing…','d.guard.teams':'teams','d.guard.none':'None configured','d.guard.effnote':'Effective configuration across teams. Edit it on the linked screen.','d.guard.editin':'Edit in',
@@ -2596,6 +2618,16 @@ const i18n = {
     'd.g2.cov':'Покрытие защиты','d.g2.cov.sub':'Высокоуровневые исходы безопасности, покрытые управляемым набором детекторов.','d.g2.cov.protected':'Защищено','d.g2.cov.partial':'Частично','d.g2.cov.none':'Не защищено','d.g2.cov.gap':'Нет покрытия','d.g2.cov.mixed':'Смешанно','d.g2.cov.detectors':'детекторов активно','d.g2.cov.viewrules':'Технические правила',
     'd.g2.rel':'Связанные средства','d.g2.rel.perms':'Права на инструменты и данные','d.g2.rel.inpol':'Управлять в Политиках','d.g2.rel.models':'Доступ к моделям и эндпоинтам','d.g2.rel.inapp':'Управлять в Приложениях',
     'd.g2.o.prompt':'Атаки на промпт','d.g2.o.prompt.x':'Попытки переопределить инструкции, извлечь системный промпт или принудить модель.','d.g2.o.leak':'Утечка конфиденциальных данных','d.g2.o.leak.x':'Секреты и регулируемые идентификаторы в запросах или ответах.','d.g2.o.harm':'Вредный контент','d.g2.o.harm.x':'Попытки джейлбрейка к запрещённому или небезопасному контенту.','d.g2.o.exfil':'Эксфильтрация','d.g2.o.exfil.x':'Попытки вывести секреты или массивы данных за пределы защищённого процесса.','d.g2.o.obf':'Обфускация','d.g2.o.obf.x':'Кодирование или обфускация для обхода фильтров.',
+    'd.g2.topic.new':'Новая тема','d.g2.topic.customs':'Ваши пользовательские темы','d.g2.topic.catalog':'Темы каталога','d.g2.custom':'Пользоват.','d.g2.managedbadge':'Управляемая','d.g2.allteams':'Все команды','d.g2.keywords':'{n} фраз',
+    'd.g2.topic.why':'Почему срабатывает','d.g2.topic.whykw':'Срабатывает, когда запрос или ответ содержит любую из этих фраз (без учёта регистра).','d.g2.nokw':'Нет фраз','d.g2.topic.action':'Действие','d.g2.topic.status':'Статус',
+    'd.g2.edit':'Изменить','d.g2.duplicate':'Дублировать','d.g2.disable':'Отключить','d.g2.archive':'В архив','d.g2.st.draft':'Черновик','d.g2.st.enforce':'Применять',
+    'd.g2.test':'Проверить на примере','d.g2.test.ph':'Введите или вставьте пример запроса…','d.g2.test.match':'Сработает — совпало','d.g2.test.nomatch':'Не сработает','d.g2.test.note':'Выполняет то же сопоставление фраз без учёта регистра, что и рантайм. Примеры только для проверки и не сохраняются с детектором.',
+    'd.g2.topic.edit':'Изменить тему','d.g2.save':'Сохранить','d.g2.create':'Создать тему','d.g2.topic.def':'Определение','d.g2.f.name':'Отображаемое имя','d.g2.f.name.ph':'напр. Инсайдерская торговля','d.g2.f.desc':'Описание','d.g2.f.desc.ph':'Понятное описание того, что нужно обнаруживать.',
+    'd.g2.topic.detect':'Обнаружение','d.g2.f.keywords':'Триггерные фразы','d.g2.f.keywords.ph':'Введите фразу и нажмите Enter','d.g2.f.keywords.help':'Детектор срабатывает, когда любая фраза встречается в тексте.','d.g2.f.unavail':'Семантическое сопоставление, regex-шаблоны и пороги уверенности недоступны для пользовательских тем в этом движке — сопоставление по фразам.',
+    'd.g2.topic.enf':'Применение','d.g2.f.action':'Действие','d.g2.f.action.help':'Мониторинг наблюдает и записывает; Блокировка отклоняет запрос. (Журнал ≈ Мониторинг; пользовательские сообщения отказа недоступны.)','d.g2.f.teams':'Назначенные команды','d.g2.f.teams.help':'Оставьте все снятыми, чтобы применить ко всем командам.','d.g2.f.status':'Статус','d.g2.topic.testh':'Проверка','d.g2.copysuffix':'(копия)',
+    'd.g2.err.name':'Требуется отображаемое имя.','d.g2.err.kw':'Добавьте хотя бы одну триггерную фразу.','d.g2.err.invalid':'Устраните ошибки валидации перед применением. Сохраните как черновик, чтобы продолжить.','d.g2.err.conflict':'Политика изменена в другом месте — откройте заново и повторите.','d.g2.err.save':'Не удалось сохранить тему.',
+    'd.g2.saved.topic':'Тема «{name}» обновлена','d.g2.created.topic':'Тема «{name}» создана','d.g2.archived.topic':'Тема архивирована','d.g2.disabled.topic':'Тема отключена','d.g2.submitted.topic':'Тема «{name}» отправлена на утверждение (правило блокировки высокого влияния)',
+    'd.g2.saved.sens':'Определение «{name}» обновлено','d.g2.created.sens':'Определение «{name}» создано','d.g2.submitted.sens':'Определение «{name}» отправлено на утверждение (правило блокировки высокого влияния)',
     'd.guard.pii':'Обработка PII','d.guard.pii.desc':'Обнаружение, лог, маскирование или блокировка персональных данных.','d.guard.topics':'Заблокированные темы','d.guard.topics.desc':'Темы, от которых ассистент должен отказываться (по командам).','d.guard.tools':'Права на инструменты','d.guard.tools.desc':'Какие инструменты/функции разрешены каждой команде.','d.guard.scopes':'Области данных','d.guard.scopes.desc':'ABAC-шаблоны доступа к данным (разрешено/запрещено).','d.guard.models':'Модели и эндпоинты','d.guard.models.desc':'Какие модели и API-эндпоинты включены.','d.guard.io':'Контроль ввода / вывода','d.guard.io.desc':'Детекторы инъекций и PII на входе; маскирование на выходе.','d.guard.io.sum':'Настраивается в Правилах','d.guard.limits':'Лимиты использования','d.guard.limits.desc':'Дневные лимиты токенов и частота запросов в минуту.',
     'd.guard.edit.pii':'Настроить обработку PII','d.guard.edit.limits':'Настроить лимиты','d.guard.edit.pii.note':'Задайте, как каждая команда обрабатывает персональные данные. Изменения публикуются как управляемые обновления (с аудитом).','d.guard.edit.limits.note':'Задайте дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Управляемо и с аудитом.','d.guard.changed':'изменено','d.guard.saved':'Опубликовано обновлений: {n}.','d.guard.audit':'История аудита',
     'd.guard.managed':'Управляемые правила','d.guard.managed.desc':'Встроенные детекторы, защищающие каждый запрос.','d.guard.active':'активно','d.guard.teamschanged':'команд с изменениями','d.guard.publish':'Опубликовать','d.guard.publishing':'Публикация…','d.guard.teams':'команд','d.guard.none':'Не настроено','d.guard.effnote':'Действующая конфигурация по командам. Редактируется на связанном экране.','d.guard.editin':'Изменить в',
@@ -9289,7 +9321,8 @@ async function renderGuardrails(){
     const canManage = ph.status==='fulfilled' && ph.value && ph.value.can_manage===true;
     const rules=(ru.status==='fulfilled'&&ru.value&&Array.isArray(ru.value.rules))?ru.value.rules:[];
     const prev=window.wcGuard||{};
-    window.wcGuard={roles,cat,canManage,rules, expanded:prev.expanded||new Set(['pii']), work:roles.map(r=>wcCloneRole(r))};
+    const revision=(ph.status==='fulfilled'&&ph.value)?Number(ph.value.revision)||0:0;
+    window.wcGuard={roles,cat,canManage,rules,revision, expanded:prev.expanded||new Set(), work:roles.map(r=>wcCloneRole(r))};
     wcGuardPaint();
   }catch(e){ if(isActiveRenderTarget(c)) c.innerHTML='<div class="wc">'+adminErrorMarkup('guardrails',e,'Could not load Guardrails')+'</div>'; }
 }
@@ -9313,9 +9346,16 @@ function wcGuardPaint(){
   document.body.classList.toggle('wc-haspend', !!(changed.length&&canManage));
   wcGuardWire(); applyI18n();
 }
-function wcGuardSection(icon,title,sub,body){
-  return `<section class="g2-sec"><div class="g2-sech"><span class="g-ic">${GUARD_ICONS[icon]||GUARD_ICONS.managed}</span><div class="g2-secht"><h2>${esc(title)}</h2><p>${esc(sub)}</p></div></div>${body}</section>`;
+function wcGuardSection(icon,title,sub,body,actions){
+  return `<section class="g2-sec"><div class="g2-sech"><span class="g-ic">${GUARD_ICONS[icon]||GUARD_ICONS.managed}</span><div class="g2-secht"><h2>${esc(title)}</h2><p>${esc(sub)}</p></div>${actions?`<div class="g2-secact">${actions}</div>`:''}</div>${body}</section>`;
 }
+// A custom guardrail (topic or sensitive-data) is a governed keyword Rule.
+// Topics = keyword rule with no data_types; sensitive-data = rule with data_types.
+function wcGuardCustomRules(){ const G=window.wcGuard; return (G.rules||[]).filter(r=>r.source==='manual'||r.source==='ai'); }
+function wcGuardCustomTopics(){ return wcGuardCustomRules().filter(r=>!((r.conditions&&r.conditions.data_types||[]).length)); }
+function wcGuardCustomSensitive(){ return wcGuardCustomRules().filter(r=>((r.conditions&&r.conditions.data_types||[]).length)); }
+function guardRuleTeams(r){ const roles=(r.conditions&&r.conditions.roles)||[]; return roles.length?roles:null; }
+function guardRuleStatusLabel(r){ return r.status==='active'?t('d.g2.st.enforce'):r.status==='draft'?t('d.g2.st.draft'):ruleStatusLabel(r.status); }
 function wcGuardPosture(){
   const G=window.wcGuard; const {rules,work}=G;
   const outs=GUARD_OUTCOMES.map(o=>({o,st:guardOutcomeStats(rules,o)}));
@@ -9345,7 +9385,31 @@ function wcGuardSensitive(){
 function wcGuardTopics(){
   const G=window.wcGuard; const {cat,work}=G; const ro=!G.canManage; const desc=cat.topicDesc||{};
   const cats=cat.topics||[];
-  if(!cats.length) return wcGuardSection('topics', t('d.g2.topics'), t('d.g2.topics.sub'), `<p class="g-explain">${esc(t('d.g2.topics.none'))}</p>`);
+  const newBtn=ro?'':`<button class="btn sm primary" onclick="wcGuardTopicEditor('')">＋ ${esc(t('d.g2.topic.new'))}</button>`;
+  // Custom topics (governed keyword rules) — created, inspected, edited here.
+  const custom=wcGuardCustomTopics();
+  const customItems=custom.map(r=>{
+    const key='ctopic:'+r.id; const open=G.expanded.has(key);
+    const kw=(r.conditions&&r.conditions.keywords)||[];
+    const teams=guardRuleTeams(r);
+    const meta=`${esc(t('d.g2.keywords',{n:kw.length}))} · ${esc(ruleActionLabel(r.effective_action))} · ${teams?esc(t('d.g2.enforcedfor'))+' '+teams.map(x=>esc(wcRolePretty({name:x}))).join(', '):esc(t('d.g2.allteams'))} · ${esc(guardRuleStatusLabel(r))}`;
+    return `<div class="g2-topic custom ${open?'open':''}">
+      <button type="button" class="g2-topichead" onclick="wcGuardToggle('${esc(key)}')" aria-expanded="${open}">
+        <span class="g2-badge">${esc(t('d.g2.custom'))}</span>
+        <span class="g2-tmain"><b>${esc(r.name||r.id)}</b><span class="g2-tdesc">${esc(r.description||'')}</span><span class="g2-tmeta">${meta}</span></span>
+        <span class="g-chev">${open?'▾':'▸'}</span></button>
+      ${open?`<div class="g2-topicbody">
+        <div class="g-sub"><b>${esc(t('d.g2.topic.why'))}</b></div>
+        <p class="g-explain">${esc(t('d.g2.topic.whykw'))}</p>
+        <div class="g2-kwchips">${kw.length?kw.map(k=>`<span class="pchipx">${esc(k)}</span>`).join(''):`<span class="dim">${esc(t('d.g2.nokw'))}</span>`}</div>
+        <div class="g2-kv"><span>${esc(t('d.g2.topic.action'))}</span><b>${esc(ruleActionLabel(r.effective_action))}</b></div>
+        <div class="g2-kv"><span>${esc(t('d.g2.topic.assign'))}</span><b>${teams?teams.map(x=>esc(wcRolePretty({name:x}))).join(', '):esc(t('d.g2.allteams'))}</b></div>
+        <div class="g2-kv"><span>${esc(t('d.g2.topic.status'))}</span><b>${esc(guardRuleStatusLabel(r))}</b></div>
+        ${wcGuardTesterMarkup('ctopic:'+r.id, kw)}
+        ${ro?'':`<div class="g2-itemactions"><button class="btn sm" onclick="wcGuardTopicEditor('${esc(r.id)}')">${esc(t('d.g2.edit'))}</button><button class="btn sm" onclick="wcGuardTopicDuplicate('${esc(r.id)}')">${esc(t('d.g2.duplicate'))}</button>${r.status==='active'?`<button class="btn sm danger" onclick="wcGuardRuleTransition('${esc(r.id)}','disable')">${esc(t('d.g2.disable'))}</button>`:`<button class="btn sm danger" onclick="wcGuardRuleTransition('${esc(r.id)}','archive')">${esc(t('d.g2.archive'))}</button>`}</div>`}
+      </div>`:''}</div>`;
+  }).join('');
+  // Managed / catalog topics (semantic) — inspect + assign to teams.
   const items=cats.map(id=>{
     const key='topic:'+id; const open=G.expanded.has(key);
     const assigned=work.filter(w=>(w.topics_deny||[]).includes(id));
@@ -9353,6 +9417,7 @@ function wcGuardTopics(){
     const teamChecks=work.map((w,i)=>`<label class="g2-chk"><input type="checkbox" data-gtopassign="${i}:${esc(id)}" ${(w.topics_deny||[]).includes(id)?'checked':''} ${ro?'disabled':''}> ${esc(wcRolePretty(w))}</label>`).join('');
     return `<div class="g2-topic ${open?'open':''}">
       <button type="button" class="g2-topichead" onclick="wcGuardToggle('${esc(key)}')" aria-expanded="${open}">
+        <span class="g2-badge managed">${esc(t('d.g2.managedbadge'))}</span>
         <span class="g2-tmain"><b>${esc(guardTopicName(id))}</b><span class="g2-tdesc">${esc(desc[id]||'')}</span><span class="g2-tmeta">${meta}</span></span>
         <span class="g-chev">${open?'▾':'▸'}</span></button>
       ${open?`<div class="g2-topicbody">
@@ -9360,7 +9425,28 @@ function wcGuardTopics(){
         <div class="g-sub"><b>${esc(t('d.g2.topic.assign'))}</b></div><div class="g2-checks">${teamChecks}</div>
       </div>`:''}</div>`;
   }).join('');
-  return wcGuardSection('topics', t('d.g2.topics'), t('d.g2.topics.sub'), `<div class="g2-topics">${items}</div>`);
+  const body=`${custom.length?`<div class="g2-sublabel">${esc(t('d.g2.topic.customs'))}</div><div class="g2-topics">${customItems}</div>`:''}
+    <div class="g2-sublabel">${esc(t('d.g2.topic.catalog'))}</div>
+    ${cats.length?`<div class="g2-topics">${items}</div>`:`<p class="g-explain">${esc(t('d.g2.topics.none'))}</p>`}`;
+  return wcGuardSection('topics', t('d.g2.topics'), t('d.g2.topics.sub'), body, newBtn);
+}
+// Inline tester: check a sample prompt against a keyword set (client-side
+// preview of the same substring match the runtime enforces).
+function wcGuardTesterMarkup(scope,keywords){
+  return `<div class="g2-tester" data-tester="${esc(scope)}">
+    <label class="enf-lab">${esc(t('d.g2.test'))}</label>
+    <textarea class="input g2-testin" rows="2" placeholder="${esc(t('d.g2.test.ph'))}" data-testkw="${esc(JSON.stringify(keywords||[]))}"></textarea>
+    <div class="g2-testout" aria-live="polite"></div></div>`;
+}
+function wcGuardTesterRun(el){
+  const ta=el.querySelector('.g2-testin'); const out=el.querySelector('.g2-testout');
+  let kw=[]; try{ kw=JSON.parse(ta.dataset.testkw||'[]'); }catch(_){ kw=[]; }
+  const text=(ta.value||'').toLowerCase();
+  if(!ta.value.trim()){ out.innerHTML=''; return; }
+  const hits=kw.filter(k=>text.includes(k.toLowerCase()));
+  out.innerHTML=hits.length
+    ? `<span class="g2-testhit">${esc(t('d.g2.test.match'))}</span> ${hits.map(h=>`<span class="pchipx deny">${esc(h)}</span>`).join('')}`
+    : `<span class="g2-testmiss">${esc(t('d.g2.test.nomatch'))}</span>`;
 }
 function wcGuardCoverage(){
   const G=window.wcGuard; const {rules}=G;
@@ -9388,7 +9474,114 @@ function wcGuardWire(){
   const G=window.wcGuard; const box=document.getElementById('content'); if(!G||!box) return;
   box.querySelectorAll('[data-gpii]').forEach(b=>b.onclick=()=>{const [i,m]=b.dataset.gpii.split(':');G.work[+i].pii_policy=m;wcGuardPaint();});
   box.querySelectorAll('[data-gtopassign]').forEach(cb=>cb.onchange=()=>{const idx=cb.dataset.gtopassign.indexOf(':');const i=+cb.dataset.gtopassign.slice(0,idx);const id=cb.dataset.gtopassign.slice(idx+1);const w=G.work[i];const set=new Set(w.topics_deny||[]);cb.checked?set.add(id):set.delete(id);w.topics_deny=[...set];wcGuardPaint();});
+  box.querySelectorAll('.g2-tester').forEach(el=>{const ta=el.querySelector('.g2-testin'); if(ta) ta.oninput=()=>wcGuardTesterRun(el);});
 }
+// --- Custom topic builder: creates/updates a governed keyword Rule ---
+window.wcGuardTopicEditor=(ruleId)=>{
+  const G=window.wcGuard; if(!G||!G.canManage) return;
+  const ex=ruleId?(G.rules||[]).find(r=>r.id===ruleId):null;
+  window.wcGuardTE={
+    id:ruleId||'', name:ex?ex.name||'':'', description:ex?ex.description||'':'',
+    keywords:ex?[...((ex.conditions&&ex.conditions.keywords)||[])]:[],
+    action:ex?(ex.effective_action||'monitor'):'monitor',
+    teams:ex?[...((ex.conditions&&ex.conditions.roles)||[])]:[],
+    status:ex?(ex.status==='active'?'enforce':'draft'):'draft',
+  };
+  const body=document.createElement('div');
+  const cancel=wcMkBtn(t('d.apps.cancel'),'',wcCloseSheet);
+  const save=wcMkBtn(ex?t('d.g2.save'):t('d.g2.create'),'primary',()=>wcGuardTopicSave(save));
+  wcSheet({title:ex?t('d.g2.topic.edit'):t('d.g2.topic.new'),body,foot:[cancel,save]});
+  wcGuardTopicPaint(body);
+};
+function wcGuardTopicPaint(body,focusKw){
+  const TE=window.wcGuardTE; const G=window.wcGuard;
+  body.innerHTML=`
+    <div class="d-sec"><h3>${esc(t('d.g2.topic.def'))}</h3>
+      <div class="tool-field" style="margin-bottom:12px"><label for="gteName">${esc(t('d.g2.f.name'))}</label><input id="gteName" class="input" maxlength="128" value="${esc(TE.name)}" placeholder="${esc(t('d.g2.f.name.ph'))}"></div>
+      <div class="tool-field"><label for="gteDesc">${esc(t('d.g2.f.desc'))}</label><textarea id="gteDesc" class="input" rows="2" maxlength="2000" placeholder="${esc(t('d.g2.f.desc.ph'))}">${esc(TE.description)}</textarea></div></div>
+    <div class="d-sec"><h3>${esc(t('d.g2.topic.detect'))}</h3>
+      <label class="enf-lab">${esc(t('d.g2.f.keywords'))}</label>
+      <div class="appcfg-chips">${TE.keywords.map((k,i)=>`<span class="pchipx deny">${esc(k)}<span class="x" data-gtekw="${i}">✕</span></span>`).join('')||`<span class="dim">${esc(t('d.g2.nokw'))}</span>`}</div>
+      <input id="gteKw" class="input" placeholder="${esc(t('d.g2.f.keywords.ph'))}">
+      <p class="appcfg-help">${esc(t('d.g2.f.keywords.help'))}</p>
+      <p class="policy-note">${esc(t('d.g2.f.unavail'))}</p></div>
+    <div class="d-sec"><h3>${esc(t('d.g2.topic.enf'))}</h3>
+      <label class="enf-lab">${esc(t('d.g2.f.action'))}</label>
+      <div class="seg" id="gteAction">${['monitor','block'].map(a=>`<button type="button" data-a="${a}" class="${TE.action===a?'on':''}">${esc(ruleActionLabel(a))}</button>`).join('')}</div>
+      <p class="appcfg-help">${esc(t('d.g2.f.action.help'))}</p>
+      <label class="enf-lab" style="margin-top:14px">${esc(t('d.g2.f.teams'))}</label>
+      <div class="g2-checks">${G.roles.map(r=>`<label class="g2-chk"><input type="checkbox" data-gteteam="${esc(r.name)}" ${TE.teams.includes(r.name)?'checked':''}> ${esc(wcRolePretty(r))}</label>`).join('')}</div>
+      <p class="appcfg-help">${esc(t('d.g2.f.teams.help'))}</p>
+      <label class="enf-lab" style="margin-top:14px">${esc(t('d.g2.f.status'))}</label>
+      <div class="seg" id="gteStatus">${[['draft','d.g2.st.draft'],['enforce','d.g2.st.enforce']].map(([s,k])=>`<button type="button" data-s="${s}" class="${TE.status===s?'on':''}">${esc(t(k))}</button>`).join('')}</div></div>
+    <div class="d-sec"><h3>${esc(t('d.g2.topic.testh'))}</h3><p class="appcfg-help" style="margin-top:0">${esc(t('d.g2.test.note'))}</p>${wcGuardTesterMarkup('editor',TE.keywords)}</div>
+    <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>`;
+  body.querySelector('#gteName').oninput=e=>TE.name=e.target.value;
+  body.querySelector('#gteDesc').oninput=e=>TE.description=e.target.value;
+  body.querySelectorAll('[data-gtekw]').forEach(x=>x.onclick=()=>{TE.keywords.splice(+x.dataset.gtekw,1);wcGuardTopicPaint(body,true);});
+  const kwIn=body.querySelector('#gteKw'); kwIn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value.trim().toLowerCase();if(v&&[...v].length<=128&&!TE.keywords.includes(v)){TE.keywords.push(v);wcGuardTopicPaint(body,true);}}};
+  body.querySelectorAll('#gteAction button').forEach(b=>b.onclick=()=>{TE.action=b.dataset.a;wcGuardTopicPaint(body);});
+  body.querySelectorAll('#gteStatus button').forEach(b=>b.onclick=()=>{TE.status=b.dataset.s;wcGuardTopicPaint(body);});
+  body.querySelectorAll('[data-gteteam]').forEach(cb=>cb.onchange=()=>{const n=cb.dataset.gteteam;const s=new Set(TE.teams);cb.checked?s.add(n):s.delete(n);TE.teams=[...s];});
+  const tester=body.querySelector('.g2-tester'); if(tester){const ti=tester.querySelector('.g2-testin'); ti.oninput=()=>wcGuardTesterRun(tester);}
+  if(focusKw) setTimeout(()=>body.querySelector('#gteKw')?.focus(),0);
+}
+window.wcGuardTopicDuplicate=(ruleId)=>{
+  const G=window.wcGuard; const r=(G.rules||[]).find(x=>x.id===ruleId); if(!r) return;
+  wcGuardTopicEditor(''); const TE=window.wcGuardTE;
+  TE.name=(r.name||'')+' '+t('d.g2.copysuffix'); TE.description=r.description||'';
+  TE.keywords=[...((r.conditions&&r.conditions.keywords)||[])]; TE.action=r.effective_action||'monitor';
+  TE.teams=[...((r.conditions&&r.conditions.roles)||[])]; TE.status='draft';
+  const b=document.getElementById('wcSheetBody'); if(b) wcGuardTopicPaint(b);
+};
+window.wcGuardTopicSave=async(btn,dataTypes)=>{
+  const TE=window.wcGuardTE; const G=window.wcGuard; if(!TE||!G) return;
+  const isSens=Array.isArray(dataTypes)&&dataTypes.length;
+  const setErr=m=>{const r=document.querySelector('#wcSheetBody [data-tool-form-error]');if(r){r.textContent=m;r.hidden=!m;if(m)r.focus?.();}};
+  setErr('');
+  if(!TE.name.trim()){ setErr(t('d.g2.err.name')); return; }
+  if(!TE.keywords.length && !isSens){ setErr(t('d.g2.err.kw')); return; }
+  const name=TE.name.trim();
+  const base={ name, description:TE.description.trim(), action:TE.action, severity:'medium',
+    conditions:{applications:[],roles:TE.teams.slice(),data_types:isSens?dataTypes.slice():[],keywords:TE.keywords.slice()},
+    exceptions:{applications:[],roles:[],data_types:[],keywords:[]} };
+  const labelKey=isSens?'sens':'topic';
+  btn.disabled=true; btn.textContent='…';
+  const reset=()=>{btn.disabled=false; btn.textContent=TE.id?t('d.g2.save'):t('d.g2.create');};
+  // A block detector with no application scope is "high-impact" and can't be
+  // activated directly — it must go draft → submit for approval. Monitor
+  // detectors activate directly. Draft always writes a draft.
+  const needsApproval = TE.status==='enforce' && TE.action==='block';
+  const saveAs = (TE.status==='enforce' && !needsApproval) ? 'active' : 'draft';
+  try{
+    const req={...base, expected_revision:G.revision, save_as:saveAs};
+    if(TE.id) req.rule_id=TE.id;
+    const prev=await previewTenantRuleWrite(req);
+    if(saveAs==='active' && prev.validation && prev.validation.valid===false){ setErr(t('d.g2.err.invalid')); reset(); return; }
+    const commit={...req, preview_hash:prev.preview_hash, acknowledge_warnings:true};
+    if(saveAs==='active') commit.confirmed=true;
+    const res = TE.id ? await updateTenantRule(TE.id, commit, createPolicyRequestKey()) : await createTenantRule(commit, createPolicyRequestKey());
+    const ruleId=TE.id||(res&&res.rule&&res.rule.id);
+    let msg=t(TE.id?'d.g2.saved.'+labelKey:'d.g2.created.'+labelKey,{name});
+    // Submit the high-impact block detector for approval (draft → pending).
+    if(needsApproval && ruleId){
+      const rev=Number(res&&res.revision)||G.revision;
+      const tprev=await previewTenantRuleTransition(ruleId,{expected_revision:rev, operation:'submit'});
+      await transitionTenantRule(ruleId, 'submit', {expected_revision:tprev.expected_revision, preview_hash:tprev.preview_hash, confirmed:true, acknowledge_warnings:true}, createPolicyRequestKey());
+      msg=t('d.g2.submitted.'+labelKey,{name});
+    }
+    wcCloseSheet(); showToast(msg); refreshCurrentView('guardrails');
+  }catch(e){ setErr((e&&(e.status===409?t('d.g2.err.conflict'):e.message))||t('d.g2.err.save')); reset(); }
+};
+window.wcGuardRuleTransition=async(id,operation)=>{
+  const G=window.wcGuard; if(!G||!G.canManage) return;
+  try{
+    const prev=await previewTenantRuleTransition(id,{expected_revision:G.revision, operation});
+    await transitionTenantRule(id, operation, {expected_revision:prev.expected_revision, preview_hash:prev.preview_hash, confirmed:true, acknowledge_warnings:true}, createPolicyRequestKey());
+    showToast(t('d.g2.'+(operation==='archive'?'archived':'disabled')+'.topic'));
+    refreshCurrentView('guardrails');
+  }catch(e){ showToast(((e&&e.message)||t('d.g2.err.save')),'error'); }
+};
 window.wcGuardDiscard=()=>{ const G=window.wcGuard; if(!G) return; G.work=G.roles.map(r=>wcCloneRole(r)); wcGuardPaint(); };
 window.wcGuardPublish=async(btn)=>{
   const G=window.wcGuard; const changed=wcGuardChanged(); if(!changed.length||!G.canManage) return;
