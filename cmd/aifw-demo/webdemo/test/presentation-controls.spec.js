@@ -620,6 +620,22 @@ describe('page header / side panel / button consistency contracts', () => {
     expect(app).toContain('.btn:focus-visible');
   });
 
+  test('the Applications screen can add an application — the header button opens a real create form, not a stub toast', () => {
+    // The "Add service" header button is wired to the real opener.
+    expect(app).toContain("const addBtn=root.querySelector('#wcAddSvc'); if(addBtn) addBtn.onclick=wcAppsAddService;");
+    // wcAppsAddService opens a governed create form in the canonical sheet and
+    // persists through the real backend (createAdminTool), then reloads the list.
+    expect(app).toContain('function wcAppsAddService(){');
+    expect(app).toContain('createAdminTool({domain,name,category:form.elements.category.value})');
+    expect(app).toContain('wcSheet({title:t(\'d.apps.addsvc\'),body:form,foot:[cancel,add]})');
+    expect(app).toContain('await wcApps(); // reload the inventory so the new application appears in the list');
+    // It reuses the validated domain + error components, not a bespoke re-impl.
+    expect(app).toMatch(/wcAppsAddService[\s\S]*validatedToolDomain\(form\)/);
+    // Regression guard: the old dead stub toast must never come back.
+    expect(app).not.toContain('real add flow lives in the policy editor');
+    expect(app).not.toContain("showToast('Add a service from the Applications inventory (Rules & policies)')");
+  });
+
   test('WebCook sheets use a green primary (not dark ink) and reserve the dark treatment for read-only Done', () => {
     // The primary inside .wc/.wc-sheet is the accent green, not the near-black ink.
     expect(app).toContain('.wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:#fff;border-color:var(--accent);}');
