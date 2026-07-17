@@ -702,6 +702,27 @@ describe('guardrails refocus contracts', () => {
     expect(app).toContain("d.g2.cov.viewrules"); // the single "View technical rules" link
   });
 
+  test('coverage outcomes expand to named detectors with per-rule action customization (no black box)', () => {
+    // Each outcome row is an expandable button revealing its detectors with a
+    // plain-language description of what each one does.
+    expect(app).toContain("wcGuardToggle('${esc(key)}')");
+    expect(app).toContain('r.description||r.detection||r.purpose||');
+    // Per-detector Monitor|Block control stages a change against the current
+    // effective action…
+    expect(app).toContain('data-gract=');
+    expect(app).toContain("if(action===r.effective_action) G.rstage.delete(id); else G.rstage.set(id,action);");
+    // …and publishes staged detector actions as ONE governed bulk revision.
+    expect(app).toMatch(/wcGuardPublish[\s\S]*previewTenantRuleBulk\(req\)[\s\S]*mutateTenantRuleBulk/);
+    expect(app).toContain("const rchanges=[...G.rstage.entries()].map(([rule_id,action])=>({rule_id,action}));");
+  });
+
+  test('guardrails sections are collapsible; Sensitive data and Topics start collapsed', () => {
+    expect(app).toContain('window.wcGuardSecToggle=');
+    expect(app).toContain("secOpen:prev.secOpen||new Set(['post','cov'])");
+    // Section header actions (New topic / New definition) do not toggle collapse.
+    expect(app).toContain('onclick="event.stopPropagation()"');
+  });
+
   test('custom topics + sensitive-data are real governed keyword detectors, assignable to many teams', () => {
     expect(app).toContain('window.wcGuardTopicEditor=');
     expect(app).toContain("window.wcGuardSensEditor=(ruleId)=>wcGuardTopicEditor(ruleId,'sens')");
