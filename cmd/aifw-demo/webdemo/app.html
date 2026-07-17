@@ -216,7 +216,13 @@
   /* Page header */
   .page-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;gap:16px;flex-wrap:wrap;}
   .page-head h1{font-size:24px;font-weight:500;margin:0 0 4px;letter-spacing:-0.01em;}
-  .page-head p{font-size:13px;color:var(--text-2);margin:0;}
+  .page-head p{font-size:13px;color:var(--text-2);margin:0;max-width:70ch;}
+  .page-head .ph-main{min-width:0;}
+  .page-head .ph-link{font-size:13px;margin-top:4px;}
+  .page-head .ph-link a{color:var(--accent);font-weight:600;text-decoration:none;}
+  .page-head .ph-actions{display:flex;gap:8px;align-items:center;flex-shrink:0;flex-wrap:wrap;}
+  .ph-meta{font-family:var(--mono);font-size:11px;color:var(--text-3);margin:-13px 0 20px;letter-spacing:.01em;}
+  @media(max-width:600px){.page-head{flex-direction:column;}.page-head .ph-actions{width:100%;}.page-head .ph-actions .btn,.page-head .ph-actions .more{flex:1;}}
   .page-tools{display:flex;gap:8px;align-items:center;flex-shrink:0;}
   .date-picker{display:flex;align-items:center;gap:4px;background:var(--surface);border:0.5px solid var(--border-2);border-radius:var(--radius-md);padding:2px;}
   .date-opt{font-size:12px;padding:5px 10px;border:0;background:transparent;border-radius:6px;cursor:pointer;color:var(--text-2);font-family:inherit;}
@@ -2109,7 +2115,8 @@ const i18n = {
     'd.rk.blocking':'blocking','d.rk.managed':'Managed','d.rk.custom':'Custom',
     'd.rk.col.rule':'Rule','d.rk.col.action':'Action','d.rk.col.severity':'Severity','d.rk.col.priority':'Priority','d.rk.col.matches':'Matches','d.rk.col.on':'On','d.rk.matches':'matches',
     'd.rk.staged':'staged','d.rk.norules':'No rules match','d.rk.stage.count':'{n} staged change(s)','d.rk.stage.discard':'Discard','d.rk.stage.publish':'Review & publish','d.rk.stage.title':'Publish rule changes','d.rk.stage.sub':'All staged changes publish as one immutable revision','d.rk.stage.publishconfirm':'Publish revision','d.rk.stage.ackwarn':'I reviewed and accept all validation warnings.','d.rk.stage.retry':'Retry','d.rk.stage.published':'Published {n} rule change(s) as one revision.',
-    'd.rk.title':'Rules','d.rk.sub':'Reusable detectors — policies choose which rules apply to each subject; actions are set here. Create, review, test, and publish versioned rules.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.newrule':'New rule',
+    'd.rk.title':'Rules','d.rk.sub':'Create and manage reusable detectors used by team policies.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.createrule':'Create rule','d.rk.newrule':'New rule','d.rk.m.version':'Version','d.rk.m.revision':'Revision','d.rk.m.updated':'Updated',
+    'd.apps.hdr.desc':'Control which AI services are allowed, monitored, or blocked.','d.apps.hdr.rev':'Revision r{r}','d.apps.hdr.allowed':'allowed','d.apps.hdr.monitored':'monitored','d.apps.hdr.blocked':'blocked','d.apps.addsvc':'Add service','d.apps.viewonly':'View-only access — application policy is read-only for your role.',
     'd.rk.sel.viewonly':'Selection unavailable with view-only access','d.rk.sel.none':'0 selected. Select compatible rules to use a bulk action.','d.rk.sel.avail':'{n} selected. Bulk {ops} is available.','d.rk.sel.incompat':'{n} selected. Choose rules in one compatible lifecycle state; AI and approval-required Drafts need individual review.','d.rk.op.activate':'activate','d.rk.op.disable':'disable','d.rk.op.or':'or',
     'd.rk.sev.high':'High','d.rk.sev.medium':'Medium','d.rk.sev.low':'Low','d.rk.sev.critical':'Critical','d.rk.sev.info':'Info','d.rk.act.block':'Block','d.rk.act.monitor':'Monitor','d.rk.act.redact':'Redact','d.rk.badge.overridden':'overridden','d.rk.badge.pending':'pending',
     'd.rk.d.versionlc':'version','d.rk.d.effective':'Effective','d.rk.d.configured':'Configured','d.rk.d.overridereplaced':' is replaced by the tenant override for runtime evaluation.','d.rk.d.dot':'.','d.rk.d.failclosed':' This fail-closed rule cannot be weakened or disabled.','d.rk.d.ruleid':'Rule ID','d.rk.d.severity':'Severity','d.rk.d.version':'Version','d.rk.d.lifecycle':'Lifecycle','d.rk.d.source':'Source','d.rk.d.tenantoverride':' (tenant override)','d.rk.d.failclosedlock':' (fail-closed lock)','d.rk.d.owner':'Owner','d.rk.d.sysmanaged':'System managed','d.rk.d.updated':'Updated','d.rk.d.baseline':'Pack-managed baseline','d.rk.d.apps':'Applications','d.rk.d.roles':'Roles','d.rk.d.datatypes':'Data types','d.rk.d.keywords':'Keywords','d.rk.d.exapps':'Except applications','d.rk.d.exroles':'Except roles','d.rk.d.exdata':'Except data types','d.rk.d.exkw':'Except keywords','d.rk.d.desc':'Description','d.rk.d.aiprov':'AI proposal provenance','d.rk.d.observed':'Observed behavior','d.rk.d.close':'Close','d.rk.d.configure':'Configure {act}','d.rk.d.interpna':'Interpretation unavailable.','d.rk.d.generator':'Generator','d.rk.d.proposal':'proposal','d.rk.d.hrcurrent':'Human review is current.','d.rk.d.hrrequired':'Human review is required after the latest edit.','d.rk.d.none':'None','d.rk.d.polrep':'Policy representation','d.rk.d.name':'Name','d.rk.d.confaction':'Configured action','d.rk.d.untitled':'Untitled',
@@ -2482,7 +2489,8 @@ const i18n = {
     'd.rk.blocking':'блокируют','d.rk.managed':'Управляемое','d.rk.custom':'Пользовательское',
     'd.rk.col.rule':'Правило','d.rk.col.action':'Действие','d.rk.col.severity':'Серьёзность','d.rk.col.priority':'Приоритет','d.rk.col.matches':'Совпадения','d.rk.col.on':'Вкл','d.rk.matches':'совпадений',
     'd.rk.staged':'подготовлено','d.rk.norules':'Нет подходящих правил','d.rk.stage.count':'Изменений: {n}','d.rk.stage.discard':'Отменить','d.rk.stage.publish':'Проверить и опубликовать','d.rk.stage.title':'Опубликовать изменения правил','d.rk.stage.sub':'Все изменения публикуются одной неизменяемой ревизией','d.rk.stage.publishconfirm':'Опубликовать ревизию','d.rk.stage.ackwarn':'Я проверил и принимаю все предупреждения проверки.','d.rk.stage.retry':'Повторить','d.rk.stage.published':'Опубликовано изменений: {n} (одна ревизия).',
-    'd.rk.title':'Правила','d.rk.sub':'Переиспользуемые детекторы — политики выбирают, какие правила применяются к каждому субъекту; действия задаются здесь. Создавайте, проверяйте, тестируйте и публикуйте версии правил.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило','d.rk.newrule':'Новое правило',
+    'd.rk.title':'Правила','d.rk.sub':'Создавайте и управляйте переиспользуемыми детекторами для политик команд.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило вручную','d.rk.createrule':'Создать правило','d.rk.newrule':'Новое правило','d.rk.m.version':'Версия','d.rk.m.revision':'Ревизия','d.rk.m.updated':'Обновлено',
+    'd.apps.hdr.desc':'Управляйте тем, какие ИИ-сервисы разрешены, отслеживаются или заблокированы.','d.apps.hdr.rev':'Ревизия r{r}','d.apps.hdr.allowed':'разрешено','d.apps.hdr.monitored':'отслеживается','d.apps.hdr.blocked':'заблокировано','d.apps.addsvc':'Добавить сервис','d.apps.viewonly':'Только просмотр — политика приложений доступна для чтения для вашей роли.',
     'd.rk.sel.viewonly':'Выбор недоступен в режиме только для чтения','d.rk.sel.none':'Выбрано 0. Выберите совместимые правила для массового действия.','d.rk.sel.avail':'Выбрано {n}. Доступно массовое действие: {ops}.','d.rk.sel.incompat':'Выбрано {n}. Выберите правила в одном совместимом состоянии; ИИ- и требующие одобрения черновики проверяются по отдельности.','d.rk.op.activate':'включить','d.rk.op.disable':'отключить','d.rk.op.or':'или',
     'd.rk.sev.high':'Высокая','d.rk.sev.medium':'Средняя','d.rk.sev.low':'Низкая','d.rk.sev.critical':'Критическая','d.rk.sev.info':'Инфо','d.rk.act.block':'Блок','d.rk.act.monitor':'Монитор','d.rk.act.redact':'Маскир.','d.rk.badge.overridden':'переопр.','d.rk.badge.pending':'ожидает',
     'd.rk.d.versionlc':'версия','d.rk.d.effective':'Действует','d.rk.d.configured':'Настроено','d.rk.d.overridereplaced':' заменяется переопределением тенанта при оценке в реальном времени.','d.rk.d.dot':'.','d.rk.d.failclosed':' Это fail-closed правило нельзя ослабить или отключить.','d.rk.d.ruleid':'ID правила','d.rk.d.severity':'Серьёзность','d.rk.d.version':'Версия','d.rk.d.lifecycle':'Жизненный цикл','d.rk.d.source':'Источник','d.rk.d.tenantoverride':' (переопр. тенанта)','d.rk.d.failclosedlock':' (fail-closed блок)','d.rk.d.owner':'Владелец','d.rk.d.sysmanaged':'Управляется системой','d.rk.d.updated':'Обновлено','d.rk.d.baseline':'Базовый набор','d.rk.d.apps':'Приложения','d.rk.d.roles':'Роли','d.rk.d.datatypes':'Типы данных','d.rk.d.keywords':'Ключевые слова','d.rk.d.exapps':'Кроме приложений','d.rk.d.exroles':'Кроме ролей','d.rk.d.exdata':'Кроме типов данных','d.rk.d.exkw':'Кроме ключевых слов','d.rk.d.desc':'Описание','d.rk.d.aiprov':'Происхождение ИИ-предложения','d.rk.d.observed':'Наблюдаемое поведение','d.rk.d.close':'Закрыть','d.rk.d.configure':'Настроить {act}','d.rk.d.interpna':'Интерпретация недоступна.','d.rk.d.generator':'Генератор','d.rk.d.proposal':'предложение','d.rk.d.hrcurrent':'Проверка человеком актуальна.','d.rk.d.hrrequired':'После последнего изменения требуется проверка человеком.','d.rk.d.none':'Нет','d.rk.d.polrep':'Представление политики','d.rk.d.name':'Название','d.rk.d.confaction':'Настроенное действие','d.rk.d.untitled':'Без названия',
@@ -2865,6 +2873,12 @@ function t(k, vars) {
 }
 // alias for use inside functions that bind `t` as a local variable (e.g. wcPolPaint)
 const tr = (k, vars) => t(k, vars);
+// Shared standard page header: title + right-aligned actions on row one, a short
+// description below, an optional deep-link, then a compact monospace metadata row.
+// title is escaped; desc/deepLink/actions/meta accept caller-built HTML.
+function pageHead({title, desc = '', deepLink = '', meta = '', actions = ''}) {
+  return `<div class="page-head"><div class="ph-main"><h1>${esc(title)}</h1>${desc ? `<p>${desc}</p>` : ''}${deepLink ? `<div class="ph-link">${deepLink}</div>` : ''}</div>${actions ? `<div class="ph-actions">${actions}</div>` : ''}</div>${meta ? `<div class="ph-meta">${meta}</div>` : ''}`;
+}
 function setLang(l) {
   try { localStorage.setItem('wcf-lang', l); } catch(e){}
   try { localStorage.setItem('aifw_lang', l); } catch(e){}
@@ -5240,13 +5254,13 @@ async function renderRulesView() {
     const pending = rules.filter(rule=>rule.status==='pending_approval').length;
     c.innerHTML = `
       <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
-      <div class="page-head">
-        <div><h1 data-i18n="d.rk.title">Rules</h1><p><span data-i18n="d.rk.sub">Reusable detectors — policies choose which rules apply to each subject; actions are set here. Create, review, test, and publish versioned rules.</span> <a href="#" onclick="nav('roles');return false" style="color:var(--accent);font-weight:600;text-decoration:none" data-i18n="d.rk.used">Used in Policies →</a></p>${policyHeadMeta(policy)}</div>
-        <div class="page-tools">
-          <button type="button" class="btn" onclick="openPolicyHistory('rules',this)" data-i18n="d.rk.vhist">Version history</button>
-          ${policy.can_manage?`<button type="button" class="btn" onclick="openAIRuleAuthoring(this)" data-i18n="d.rk.cai">Create with AI</button><button type="button" class="btn primary" onclick="openPolicyRuleEditor('',this)" data-i18n="d.rk.cmr">Create manual rule</button>`:''}
-        </div>
-      </div>
+      ${pageHead({
+        title:t('d.rk.title'),
+        desc:`<span data-i18n="d.rk.sub">${t('d.rk.sub')}</span>`,
+        deepLink:`<a href="#" onclick="nav('roles');return false" data-i18n="d.rk.used">${t('d.rk.used')}</a>`,
+        meta:`${esc(t('d.rk.m.version'))} ${esc(policy.version)} · ${esc(t('d.rk.m.revision'))} ${Number(policy.revision)||0} · ${esc(t('d.rk.m.updated'))} ${esc(fmtTime(policy.updated_at))}`,
+        actions:`<button type="button" class="btn" onclick="openPolicyHistory('rules',this)" data-i18n="d.rk.vhist">${t('d.rk.vhist')}</button>${policy.can_manage?`<button type="button" class="btn" onclick="openAIRuleAuthoring(this)" data-i18n="d.rk.cai">${t('d.rk.cai')}</button><button type="button" class="btn primary" onclick="openPolicyRuleEditor('',this)" data-i18n="d.rk.createrule">${t('d.rk.createrule')}</button>`:''}`
+      })}
       ${policyCanManageNote(policy)}
       <div class="rsk-rules">
         <div class="an-stats" aria-label="Rule summary">
@@ -9003,8 +9017,8 @@ function wcAppsPaint(){
   };
   const pend=wcAppsChangedCount();
   root.innerHTML=`
-    <div class="page-head"><div><h1>Applications</h1><p>Runtime policy · revision r${P.revision}. Every application is Allow, Monitor, or Block. Changes stage below and publish together as one immutable revision. <b style="color:var(--ink)">${c.allow} allowed · ${c.monitor} monitored · ${c.block} blocked</b></p></div>${ro?'':'<button class="more" id="wcAddSvc">＋ Add service</button>'}</div>
-    ${ro?'<p class="subtle" id="wcAppsReadOnly" style="margin:-4px 0 10px">View-only access — application policy is read-only for your role.</p>':''}
+    ${pageHead({title:t('d.side.apps'), desc:esc(t('d.apps.hdr.desc')), meta:`${esc(t('d.apps.hdr.rev',{r:P.revision}))} · ${c.allow} ${esc(t('d.apps.hdr.allowed'))} · ${c.monitor} ${esc(t('d.apps.hdr.monitored'))} · ${c.block} ${esc(t('d.apps.hdr.blocked'))}`, actions: ro?'':`<button class="btn primary" id="wcAddSvc">＋ ${esc(t('d.apps.addsvc'))}</button>`})}
+    ${ro?`<p class="subtle" id="wcAppsReadOnly" style="margin:-8px 0 12px">${esc(t('d.apps.viewonly'))}</p>`:''}
     <div class="toolbar" style="padding:0 0 8px">
       <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
         <input id="wcAppSearch" type="search" placeholder="Search applications…" aria-label="Search applications" value="${esc(wcState.apps.search||'')}"></div>
