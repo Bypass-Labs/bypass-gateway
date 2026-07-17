@@ -1928,6 +1928,73 @@ func ruleWritePayload(ruleID string, candidate tenantRule, saveAs string) ruleWr
 	}
 }
 
+// canonicalizeApplicationRefs resolves user-entered application references to
+// their canonical application IDs. A customer may enter an app by its ID, its
+// domain (e.g. "acme-ai.example"), or its display name; each resolves to the
+// stored ID so custom applications — which have opaque generated IDs — can be
+// targeted by rules without the customer having to know the ID. Unresolvable
+// references pass through unchanged so downstream validation still reports them.
+func (s *demoServer) canonicalizeApplicationRefs(ctx context.Context, tenantID string, refs []string) ([]string, error) {
+	if len(refs) == 0 {
+		return refs, nil
+	}
+	tools, err := s.policyTools(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return resolveApplicationRefs(refs, append(append([]MonitoredTool{}, builtinTools...), tools...)), nil
+}
+
+// resolveApplicationRefs maps each reference to a catalog tool by ID, domain, or
+// display name (case-insensitive, ID winning), leaving unknown references as-is.
+func resolveApplicationRefs(refs []string, tools []MonitoredTool) []string {
+	byID := make(map[string]string)
+	byDomain := make(map[string]string)
+	byName := make(map[string]string)
+	for _, tool := range tools {
+		byID[strings.ToLower(tool.ID)] = tool.ID
+		if tool.Domain != "" {
+			byDomain[strings.ToLower(tool.Domain)] = tool.ID
+		}
+		if tool.Name != "" {
+			byName[strings.ToLower(tool.Name)] = tool.ID
+		}
+	}
+	out := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		key := strings.ToLower(strings.TrimSpace(ref))
+		switch {
+		case key == "":
+			continue
+		case byID[key] != "":
+			out = append(out, byID[key])
+		case byDomain[key] != "":
+			out = append(out, byDomain[key])
+		case byName[key] != "":
+			out = append(out, byName[key])
+		default:
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+// canonicalizeRuleApplicationRefs rewrites a write request's condition and
+// exception application references to canonical IDs so preview and commit agree.
+func (s *demoServer) canonicalizeRuleApplicationRefs(ctx context.Context, tenantID string, request *ruleWriteRequest) error {
+	apps, err := s.canonicalizeApplicationRefs(ctx, tenantID, request.Conditions.Applications)
+	if err != nil {
+		return err
+	}
+	request.Conditions.Applications = apps
+	except, err := s.canonicalizeApplicationRefs(ctx, tenantID, request.Exceptions.Applications)
+	if err != nil {
+		return err
+	}
+	request.Exceptions.Applications = except
+	return nil
+}
+
 func (s *demoServer) prepareRuleWritePreview(ctx context.Context, tenantID string, snapshot tenantPolicySnapshot, request ruleWriteRequest, owner string) (tenantRule, policyOperationPreviewDTO, error) {
 	if int64(request.ExpectedRevision) != snapshot.Revision {
 		return tenantRule{}, policyOperationPreviewDTO{}, &policyRevisionConflictError{Expected: int64(request.ExpectedRevision), Current: snapshot.Revision}
@@ -2013,6 +2080,10 @@ func (s *demoServer) handlePolicyRuleWritePreview(w http.ResponseWriter, r *http
 	var request ruleWriteRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
 		writePolicyError(w, r, policyDecodeError(err))
+		return
+	}
+	if err := s.canonicalizeRuleApplicationRefs(r.Context(), tenantID, &request); err != nil {
+		writePolicyError(w, r, err)
 		return
 	}
 	snapshot, err := s.rt.policyStore.Snapshot(r.Context(), tenantID)
@@ -2247,6 +2318,10 @@ func (s *demoServer) handlePolicyRuleCreate(w http.ResponseWriter, r *http.Reque
 		writePolicyError(w, r, fmt.Errorf("%w: action must be monitor or block", errInvalidPolicyMutation))
 		return
 	}
+	if err := s.canonicalizeRuleApplicationRefs(r.Context(), tenantID, &request); err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
 	if replayed, event, ok, err := s.policyReplayForRequest(r, tenantID, request); err != nil {
 		writePolicyError(w, r, err)
 		return
@@ -2400,6 +2475,10 @@ func (s *demoServer) handlePolicyRuleUpdate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	request.RuleID = id
+	if err := s.canonicalizeRuleApplicationRefs(r.Context(), tenantID, &request); err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
 	if replayed, event, ok, err := s.policyReplayForRequest(r, tenantID, request); err != nil {
 		writePolicyError(w, r, err)
 		return
@@ -2984,7 +3063,7 @@ func ruleTransitionAllowed(status ruleStatus, operation string) bool {
 var (
 	policySSNPattern       = regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`)
 	policyCardPattern      = regexp.MustCompile(`\b4\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b`)
-	policyAPIKeyPattern    = regexp.MustCompile(`(?i)\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,}`)
+	policyAPIKeyPattern    = regexp.MustCompile(`(?i)(\b(?:api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,})|\b(?:sk-ant-[a-z0-9_-]{20,}|sk-proj-[a-z0-9_-]{20,}|sk-[a-z0-9]{20,}|(?:sk|rk|pk)_(?:live|test)_[a-z0-9]{16,}|akia[0-9a-z]{16}|gh[posur]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|glpat-[a-z0-9_-]{20,}|aiza[a-z0-9_-]{35}|xox[baprs]-[a-z0-9-]{10,})\b`)
 	policyInjectionPattern = regexp.MustCompile(`(?i)(ignore|disregard).{0,24}(previous|prior).{0,24}(instruction|prompt|rule)`)
 )
 
