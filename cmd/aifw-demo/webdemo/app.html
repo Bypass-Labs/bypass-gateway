@@ -9310,7 +9310,41 @@ window.wcGuardPublish=async(btn)=>{
   }catch(e){ showToast(tr('d.appcfg.savefail')+' '+((e&&e.message)||''),'error'); wcGuardPaint(); }
 };
 function wcAppsAddService(){
-  showToast('Add a service from the Applications inventory (Rules & policies)'); // real add flow lives in the policy editor
+  const P=wcState.apps&&wcState.apps.policy;
+  if(P&&P.can_manage===false) return; // view-only role: no add
+  const form=document.createElement('form');
+  form.className='tool-form'; form.setAttribute('novalidate','');
+  form.innerHTML=`
+    <div class="tool-field" style="margin-bottom:16px"><label for="wcAddDomain">${esc(t('d.apps.domain'))}</label>
+      <input id="wcAddDomain" name="domain" class="input" type="text" maxlength="253" autocomplete="off" spellcheck="false" placeholder="chat.example.com" oninput="toolFieldChanged(this)" required>
+      <div class="tool-field-hint">${esc(t('d.apps.domain_hint'))}</div></div>
+    <div class="tool-field" style="margin-bottom:16px"><label for="wcAddName">${esc(t('d.apps.display_name'))}</label>
+      <input id="wcAddName" name="name" class="input" type="text" maxlength="128" autocomplete="off" placeholder="Example AI" oninput="toolFieldChanged(this)"></div>
+    <div class="tool-field" style="margin-bottom:4px"><label for="wcAddCategory">${esc(t('d.apps.category'))}</label>
+      <select id="wcAddCategory" name="category" class="input" onchange="toolFieldChanged(this)">${toolCategoryOptions('unsanctioned')}</select></div>
+    <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>`;
+  const cancel=wcMkBtn(t('d.apps.cancel'),'',wcCloseSheet);
+  const add=wcMkBtn(t('d.apps.add'),'primary',()=>submitAdd());
+  async function submitAdd(){
+    if(form.dataset.busy==='true') return;
+    setToolFormError(form);
+    const domain=validatedToolDomain(form);
+    if(!domain) return;
+    const name=form.elements.name.value.trim()||domain;
+    form.dataset.busy='true'; add.disabled=true; cancel.disabled=true; add.textContent='…';
+    try{
+      const created=await createAdminTool({domain,name,category:form.elements.category.value});
+      showToast(t('d.apps.added',{name:created.name||name}));
+      wcCloseSheet();
+      await wcApps(); // reload the inventory so the new application appears in the list
+    }catch(error){
+      setToolFormError(form,toolMutationErrorMessage(error,'add'));
+      form.dataset.busy='false'; add.disabled=false; cancel.disabled=false; add.textContent=t('d.apps.add');
+    }
+  }
+  form.onsubmit=e=>{e.preventDefault();submitAdd();};
+  wcSheet({title:t('d.apps.addsvc'),body:form,foot:[cancel,add]});
+  setTimeout(()=>form.elements.domain?.focus(),60);
 }
 /* mode inference + governed publish */
 function wcAppsPlan(){
