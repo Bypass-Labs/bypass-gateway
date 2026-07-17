@@ -227,15 +227,20 @@
   .date-picker{display:flex;align-items:center;gap:4px;background:var(--surface);border:0.5px solid var(--border-2);border-radius:var(--radius-md);padding:2px;}
   .date-opt{font-size:12px;padding:5px 10px;border:0;background:transparent;border-radius:6px;cursor:pointer;color:var(--text-2);font-family:inherit;}
   .date-opt.on{background:var(--surface-2);color:var(--text);font-weight:500;}
-  .btn{font-size:12px;font-weight:500;padding:7px 13px;border-radius:var(--radius-md);border:1px solid var(--border-2);background:var(--surface);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:inherit;line-height:1.4;transition:background .12s,border-color .12s,box-shadow .12s,color .12s;white-space:nowrap;}
+  /* ── Button system: 4 levels (primary green · secondary surface · tertiary subtle
+     · danger red) + a compact (.sm) size. 40px default / 34px compact, 9px radius. ── */
+  .btn{font-size:13px;font-weight:500;min-height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--border-2);background:var(--surface);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:inherit;line-height:1.4;transition:background .12s,border-color .12s,box-shadow .12s,color .12s;white-space:nowrap;}
   .btn:hover{background:var(--surface-2);border-color:var(--text-3);}
   .btn:active{background:var(--surface-3);}
   .btn:disabled{opacity:.48;cursor:not-allowed;pointer-events:none;}
-  .btn svg{width:13px;height:13px;stroke-width:2;}
-  .btn.primary{background:linear-gradient(180deg,#12e993,#00b56a);color:#0e1420;border-color:transparent;font-weight:600;box-shadow:0 1px 2px rgba(14,20,32,0.12);}
-  .btn.primary:hover{opacity:.9;border-color:transparent;box-shadow:0 2px 6px rgba(0,181,106,0.28);}
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+  .btn svg{width:14px;height:14px;stroke-width:2;}
+  .btn.sm{min-height:34px;font-size:12.5px;padding:0 12px;}
+  .btn.primary,.btn.accent{background:linear-gradient(180deg,#12e993,#00b56a);color:#0e1420;border-color:transparent;font-weight:600;box-shadow:0 1px 2px rgba(14,20,32,0.12);}
+  .btn.primary:hover,.btn.accent:hover{opacity:.92;border-color:transparent;box-shadow:0 2px 6px rgba(0,181,106,0.28);}
   .btn.danger{color:var(--danger-fg);border-color:var(--border-2);}
   .btn.danger:hover{background:var(--danger-bg);border-color:var(--danger-fg);color:var(--danger-fg);}
+  .btn.danger.solid{background:var(--danger-fg);color:#fff;border-color:transparent;}
   .btn.tertiary{border-color:transparent;background:transparent;color:var(--text-2);}
   .btn.tertiary:hover{background:var(--surface-2);color:var(--text);border-color:transparent;}
   .view-toggle{display:inline-flex;background:var(--surface-2);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:2px;gap:2px;}
@@ -1080,9 +1085,12 @@
   /* buttons (inside pages + sheets) */
   .wc .btn,.wc-sheet .btn{border:1px solid var(--line);border-radius:9px;padding:0 14px;font-weight:600;background:var(--surface);color:var(--ink);min-height:40px;display:inline-flex;align-items:center;gap:6px;justify-content:center;text-align:center;cursor:pointer;font-family:inherit;font-size:13.5px;}
   .wc .btn:hover,.wc-sheet .btn:hover{background:var(--surface-2);}
-  .wc .btn.primary,.wc-sheet .btn.primary{background:var(--ink);color:var(--surface);border-color:var(--ink);}
-  .wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:#fff;border-color:var(--accent);}
-  .wc .btn.danger,.wc-sheet .btn.danger{color:var(--blocked);border-color:var(--danger-bg);}
+  .wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .wc .btn.primary:hover,.wc-sheet .btn.primary:hover,.wc .btn.accent:hover,.wc-sheet .btn.accent:hover{background:var(--accent);opacity:.92;}
+  .wc .btn.danger,.wc-sheet .btn.danger{color:var(--blocked);border-color:var(--danger-bg);background:var(--surface);}
+  /* read-only-panel completion: one full-width dark Done/Close (reserved for closes, not creation) */
+  .btn.done,.wc .btn.done,.wc-sheet .btn.done{background:var(--ink);color:var(--surface);border-color:var(--ink);font-weight:600;}
+  .btn.done:hover,.wc .btn.done:hover,.wc-sheet .btn.done:hover{background:var(--ink);opacity:.9;}
   .wc .btn.sm,.wc-sheet .btn.sm{min-height:34px;font-size:12.5px;padding:0 12px;}
 
   /* stat chips (small, horizontal-scroll) */
@@ -9082,7 +9090,7 @@ function wcAppsSheet(id){
       <p class="subtle" style="margin-top:8px">Staged — applies when the revision is published.</p></div>
     <div id="wcAppCfgBox"></div>`;
   body.querySelectorAll('#wcIntentSeg button').forEach(b=>b.onclick=()=>{ if(b.hasAttribute('data-nomon')){ wcAppsSet(a.id,'monitor',true); return; } wcAppsSet(a.id,b.dataset.i,false); body.querySelectorAll('#wcIntentSeg button').forEach(x=>x.classList.toggle('on',x===b)); });
-  wcSheet({title:a.name||wcAppName(a.domain),body,foot:[wcMkBtn('Done','primary',wcCloseSheet)]});
+  wcSheet({title:a.name||wcAppName(a.domain),body,foot:[wcMkBtn('Done','done',wcCloseSheet)]});
   wcAppConfig(a.id);
 }
 /* ── Application service configuration (Phase 1): rendered inline inside the app
