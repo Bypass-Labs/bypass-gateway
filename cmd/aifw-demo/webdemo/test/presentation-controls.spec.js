@@ -625,17 +625,26 @@ describe('page header / side panel / button consistency contracts', () => {
     expect(app).toContain("const addBtn=root.querySelector('#wcAddSvc'); if(addBtn) addBtn.onclick=wcAppsAddService;");
     // wcAppsAddService opens a governed create form in the canonical sheet and
     // persists through the real backend (createAdminTool), then reloads the list.
-    expect(app).toContain('function wcAppsAddService(){');
-    expect(app).toContain('createAdminTool({domain,name,category:form.elements.category.value})');
-    expect(app).toContain('wcSheet({title:t(\'d.apps.addsvc\'),body:form,foot:[cancel,add]})');
-    expect(app).toContain('await wcApps(); // refresh the applications list with server truth');
-    // After creating identity it drops into the SAME edit sheet so models / token
-    // limits / blocked endpoints can be configured in the identical UX (polling
-    // the governed policy until the new application surfaces).
-    expect(app).toContain('if(freshId) wcAppsSheet(freshId); else wcCloseSheet();');
-    expect(app).toContain('const pol=await getTenantPolicy().catch(()=>null);');
-    // It reuses the validated domain + error components, not a bespoke re-impl.
-    expect(app).toMatch(/wcAppsAddService[\s\S]*validatedToolDomain\(form\)/);
+    expect(app).toContain('async function wcAppsAddService(){');
+    expect(app).toContain('createAdminTool({domain,name,category:vals.category})');
+    expect(app).toContain('wcSheet({title:t(\'d.apps.addsvc\'),body,foot:[cancel,add]})');
+    // The add form carries the SAME fields as the edit sheet: identity (domain /
+    // name / category), Policy (Allow/Monitor/Block), and a per-team config block
+    // with Enabled models, Daily token limit, and Blocked endpoints.
+    expect(app).toContain('<div class="d-sec"><h3>Service</h3>');
+    expect(app).toContain('<div class="d-sec"><h3>Policy</h3>');
+    expect(app).toContain('id="wcAddIntent"');
+    expect(app).toContain('id="wcAddTeam"');
+    expect(app).toContain('id="wcAddTok"');
+    expect(app).toContain('id="wcAddEnd"');
+    expect(app).toContain('[...S.models]'); // models applied to the team
+    // The team config publishes through the same governed role update the edit
+    // sheet uses (team-wide models / tokens / blocked endpoints), preserving the
+    // role's existing tool grants unchanged.
+    expect(app).toMatch(/wcAppsAddService[\s\S]*updateAdminRole\(S\.team,\{/);
+    expect(app).toContain('w.models_allow=[...S.models]; w.tokens_per_day=S.tokens; w.tools_deny=S.endpoints.slice();');
+    // A non-default initial policy is staged into the review/publish bar.
+    expect(app).toContain("wcAppsSet(created.id, S.intent, S.intent==='monitor'&&!monitorMode);");
     // Regression guard: the old dead stub toast must never come back.
     expect(app).not.toContain('real add flow lives in the policy editor');
     expect(app).not.toContain("showToast('Add a service from the Applications inventory (Rules & policies)')");
