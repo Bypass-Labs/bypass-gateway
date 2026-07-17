@@ -909,7 +909,17 @@
   .g2 .g2-topicbody{padding:2px 14px 14px;border-top:1px solid var(--line);}
   .g2 .g2-checks,.wc-sheet .g2-checks{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:4px;}
   .g2 .g2-chk,.g2 .g2-chk input,.wc-sheet .g2-chk,.wc-sheet .g2-chk input{cursor:pointer;} .g2 .g2-chk,.wc-sheet .g2-chk{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;}
-  .g2 .g2-editgrid,.wc-sheet .g2-editgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;}
+.wc-sheet .np-cond{display:grid;grid-template-columns:1fr auto 1fr auto;gap:8px;align-items:center;margin-bottom:8px;}
+  .wc-sheet .np-cond .np-op{max-width:88px;}
+  .wc-sheet .np-x{border:0;background:none;color:var(--faint);cursor:pointer;font-size:14px;padding:4px;}
+  .wc-sheet .np-x:hover{color:var(--blocked);}
+  .wc-sheet .np-everyone,.wc-sheet .np-preview{font-size:12.5px;color:var(--muted);}
+  .wc-sheet .np-preview{margin-top:10px;padding:9px 11px;background:var(--surface-2);border-radius:8px;line-height:1.5;}
+  .wc-sheet .np-preview b{color:var(--ink);font-weight:600;}
+  .rsk-rules .pbadge.scope{background:var(--accent-soft);color:var(--accent);}
+  .rsk-rules .pbadge.base{background:var(--surface-2);color:var(--muted);}
+  @media(max-width:560px){.wc-sheet .np-cond{grid-template-columns:1fr 1fr;}}
+    .g2 .g2-editgrid,.wc-sheet .g2-editgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;}
   @media(max-width:560px){.g2 .g2-editgrid,.wc-sheet .g2-editgrid{grid-template-columns:1fr;}}
   @media(min-width:760px){.g2 .g2-handling{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;}}
   .g2 .g2-sech.clickable{cursor:pointer;border-radius:10px;}
@@ -2257,6 +2267,8 @@ const i18n = {
     'd.pol.act.ai':'Edit with AI','d.pol.act.tpl':'Apply template','d.pol.act.rename':'Rename',
     'd.pol.pend.unsaved':'Unsaved changes → ','d.pol.pend.discard':'Discard','d.pol.pend.save':'Save changes','d.pol.add':'＋ add…','d.pol.addscope':'+ scope…',
     'd.pol.stat.policies':'Policies','d.pol.stat.denyall':'Denying all','d.pol.stat.members':'Members covered','d.pol.stat.denied':'Denied /30d','d.pol.stat.revision':'Revision','d.pol.col.team':'Team','d.pol.col.models':'Models','d.pol.col.tools':'Tools','d.pol.col.scopes':'Scopes','d.pol.col.guardrails':'Guardrails','d.pol.col.limits':'Limits','d.pol.col.denied':'Denied /30d','d.pol.nolimits':'no limits set','d.pol.deniesall':'denies all','d.pol.staged':'staged','d.pol.members':'members','d.pol.denied':'denied','d.pol.newpolicy':'＋ Policy','d.pol.teampolicies':'Team policies','d.pol.back':'Policies',
+    'd.pol.np.title':'New policy','d.pol.np.cancel':'Cancel','d.pol.np.create':'Create policy','d.pol.np.name':'Policy name','d.pol.np.nameph':'e.g. Sales, EU staff, Finance','d.pol.np.appliesto':'Applies to','d.pol.np.appliesnote':'Membership comes from your identity provider. This policy applies to employees whose attributes match all of these conditions. Leave empty to apply to everyone (a baseline).','d.pol.np.addcond':'Add condition','d.pol.np.pickattr':'Attribute…','d.pol.np.pickval':'Value…','d.pol.np.valph':'value','d.pol.np.is':'is','d.pol.np.isnot':'is not','d.pol.np.and':', and ','d.pol.np.everyone':'All employees (no attribute conditions)','d.pol.np.summary':'Applies to:','d.pol.np.noattrs':'No identity attributes are declared in the catalog, so this policy applies to everyone. Add identity_attributes to scope by department, region, etc.','d.pol.np.buildson':'Builds on (inherits)','d.pol.np.nobase':'— None (standalone) —','d.pol.np.buildsnote':'Inherit settings from a parent policy; this policy only overrides what you change.','d.pol.np.errname':'A policy name is required.','d.pol.np.errval':'Every condition needs a value.','d.pol.np.errsave':'Could not create the policy.','d.pol.np.created':'Policy “{name}” created',
+    'd.pol.appliesto':'Applies to','d.pol.applieseveryone':'Applies to all employees','d.pol.inherits':'inherits','d.pol.specific':'scoped','d.pol.baseline':'baseline',
     'd.appcfg.open':'Configure access','d.appcfg.title':'Configure {name}','d.appcfg.loading':'Loading service configuration…','d.appcfg.noteams':'No team policies','d.appcfg.noteams.sub':'Create a team policy first to configure application access.','d.appcfg.effective':'Effective access','d.appcfg.eff.teams':'Teams granting','d.appcfg.eff.noteam':'No team grants this application yet','d.appcfg.eff.models':'Enabled models','d.appcfg.eff.nomodels':'None','d.appcfg.eff.tokens':'Token limits','d.appcfg.eff.nolimit':'No limit set','d.appcfg.eff.note':'Access is granted by team policies. Configure a team below; changes publish as a governed policy update.','d.appcfg.viewonly':'View-only access — application configuration is read-only for your role.','d.appcfg.configure':'Configure for a team','d.appcfg.team':'Team policy','d.appcfg.models':'Enabled models','d.appcfg.nocatalog':'No models in catalog','d.appcfg.tokens':'Daily token limit','d.appcfg.tokens.help':'Total tokens/day for this team (0 = no limit).','d.appcfg.endpoints':'Blocked endpoints','d.appcfg.noendpoints':'No blocked endpoints','d.appcfg.endpoints.add':'Add endpoint / tool to block…','d.appcfg.endpoints.help':'Tools/endpoints denied for this team. Press Enter to add.','d.appcfg.unsaved':'Unsaved changes to {team}','d.appcfg.discard':'Discard','d.appcfg.save':'Review & save','d.appcfg.confirm':'Confirm & publish','d.appcfg.review':'Review changes','d.appcfg.saved':'Updated {team} policy.','d.appcfg.savefail':'Save failed —',
     'd.side.guardrails':'Guardrails','d.crumb.guardrails':'Guardrails',
     'd.guard.loading':'Loading guardrails…','d.guard.title':'Guardrails','d.guard.sub':'One place to see and configure every AI safety, privacy, and governance control across your teams.','d.guard.empty':'No team policies yet','d.guard.empty.sub':'Create a team policy to configure guardrails.','d.guard.prec.title':'Precedence:','d.guard.prec.body':'Tenant defaults → Team policy → Application → Rule detectors. The most specific setting wins; conflicts are flagged below.','d.guard.viewonly':'View-only access — guardrails are read-only for your role.','d.guard.configure':'Configure','d.guard.variations':'variations','d.guard.conflict':'Teams differ on this control','d.guard.blocked':'topics blocked','d.guard.restricted':'tools restricted','d.guard.scopesn':'scopes in use','d.guard.modelsn':'models granted','d.guard.teamslimited':'teams limited',
@@ -2654,6 +2666,8 @@ const i18n = {
     'd.pol.act.ai':'Изменить с ИИ','d.pol.act.tpl':'Применить шаблон','d.pol.act.rename':'Переименовать',
     'd.pol.pend.unsaved':'Несохранённые изменения → ','d.pol.pend.discard':'Отменить','d.pol.pend.save':'Сохранить','d.pol.add':'＋ добавить…','d.pol.addscope':'+ область…',
     'd.pol.stat.policies':'Политики','d.pol.stat.denyall':'Запрещают всё','d.pol.stat.members':'Охвачено участников','d.pol.stat.denied':'Отклонено /30д','d.pol.stat.revision':'Ревизия','d.pol.col.team':'Команда','d.pol.col.models':'Модели','d.pol.col.tools':'Инструменты','d.pol.col.scopes':'Области','d.pol.col.guardrails':'Ограничения','d.pol.col.limits':'Лимиты','d.pol.col.denied':'Отклонено /30д','d.pol.nolimits':'лимиты не заданы','d.pol.deniesall':'запрещает всё','d.pol.staged':'подготовлено','d.pol.members':'участников','d.pol.denied':'отклонено','d.pol.newpolicy':'＋ Политика','d.pol.teampolicies':'Политики команд','d.pol.back':'Политики',
+    'd.pol.np.title':'Новая политика','d.pol.np.cancel':'Отмена','d.pol.np.create':'Создать политику','d.pol.np.name':'Название политики','d.pol.np.nameph':'напр. Продажи, Сотрудники ЕС, Финансы','d.pol.np.appliesto':'Применяется к','d.pol.np.appliesnote':'Членство берётся из вашего провайдера идентификации. Эта политика применяется к сотрудникам, чьи атрибуты соответствуют всем условиям. Оставьте пустым — применится ко всем (базовая).','d.pol.np.addcond':'Добавить условие','d.pol.np.pickattr':'Атрибут…','d.pol.np.pickval':'Значение…','d.pol.np.valph':'значение','d.pol.np.is':'—','d.pol.np.isnot':'≠','d.pol.np.and':', и ','d.pol.np.everyone':'Все сотрудники (без условий по атрибутам)','d.pol.np.summary':'Применяется к:','d.pol.np.noattrs':'В каталоге не объявлены атрибуты идентификации, поэтому политика применяется ко всем. Добавьте identity_attributes для ограничения по отделу, региону и т.д.','d.pol.np.buildson':'Наследует от','d.pol.np.nobase':'— Нет (самостоятельная) —','d.pol.np.buildsnote':'Наследовать настройки от родительской политики; эта политика переопределяет только изменённое.','d.pol.np.errname':'Требуется название политики.','d.pol.np.errval':'Каждому условию нужно значение.','d.pol.np.errsave':'Не удалось создать политику.','d.pol.np.created':'Политика «{name}» создана',
+    'd.pol.appliesto':'Применяется к','d.pol.applieseveryone':'Применяется ко всем сотрудникам','d.pol.inherits':'наследует','d.pol.specific':'ограничена','d.pol.baseline':'базовая',
     'd.appcfg.open':'Настроить доступ','d.appcfg.title':'Настройка «{name}»','d.appcfg.loading':'Загрузка конфигурации сервиса…','d.appcfg.noteams':'Нет политик команд','d.appcfg.noteams.sub':'Сначала создайте политику команды, чтобы настроить доступ приложения.','d.appcfg.effective':'Действующий доступ','d.appcfg.eff.teams':'Команды с доступом','d.appcfg.eff.noteam':'Ни одна команда пока не разрешает это приложение','d.appcfg.eff.models':'Включённые модели','d.appcfg.eff.nomodels':'Нет','d.appcfg.eff.tokens':'Лимиты токенов','d.appcfg.eff.nolimit':'Лимит не задан','d.appcfg.eff.note':'Доступ предоставляется политиками команд. Настройте команду ниже; изменения публикуются как управляемое обновление политики.','d.appcfg.viewonly':'Только просмотр — настройка приложения недоступна для вашей роли.','d.appcfg.configure':'Настроить для команды','d.appcfg.team':'Политика команды','d.appcfg.models':'Включённые модели','d.appcfg.nocatalog':'В каталоге нет моделей','d.appcfg.tokens':'Дневной лимит токенов','d.appcfg.tokens.help':'Всего токенов/день для этой команды (0 = без лимита).','d.appcfg.endpoints':'Заблокированные эндпоинты','d.appcfg.noendpoints':'Нет заблокированных эндпоинтов','d.appcfg.endpoints.add':'Добавить эндпоинт / инструмент…','d.appcfg.endpoints.help':'Инструменты/эндпоинты, запрещённые для этой команды. Enter — добавить.','d.appcfg.unsaved':'Несохранённые изменения: {team}','d.appcfg.discard':'Отменить','d.appcfg.save':'Проверить и сохранить','d.appcfg.confirm':'Подтвердить и опубликовать','d.appcfg.review':'Проверьте изменения','d.appcfg.saved':'Политика «{team}» обновлена.','d.appcfg.savefail':'Ошибка сохранения —',
     'd.side.guardrails':'Ограничения','d.crumb.guardrails':'Ограничения',
     'd.guard.loading':'Загрузка ограничений…','d.guard.title':'Ограничения','d.guard.sub':'Единое место для просмотра и настройки всех средств безопасности, приватности и управления ИИ по всем командам.','d.guard.empty':'Пока нет политик команд','d.guard.empty.sub':'Создайте политику команды, чтобы настроить ограничения.','d.guard.prec.title':'Приоритет:','d.guard.prec.body':'Значения тенанта → политика команды → приложение → детекторы правил. Побеждает наиболее конкретная настройка; конфликты отмечены ниже.','d.guard.viewonly':'Только просмотр — ограничения недоступны для изменения вашей ролью.','d.guard.configure':'Настроить','d.guard.variations':'вариантов','d.guard.conflict':'Команды настроены по-разному','d.guard.blocked':'тем заблокировано','d.guard.restricted':'инстр. ограничено','d.guard.scopesn':'областей','d.guard.modelsn':'моделей выдано','d.guard.teamslimited':'команд с лимитами',
@@ -10127,6 +10141,7 @@ function wcNormRole(r){
     models_allow:a(r.models_allow), tools_allow:a(r.tools_allow), tools_deny:a(r.tools_deny),
     scopes_allow:a(r.scopes_allow), scopes_deny:a(r.scopes_deny), topics_deny:a(r.topics_deny),
     excluded_rules:a(r.excluded_rules), excluded_categories:a(r.excluded_categories),
+    extends:a(r.extends), when:String(r.when||''),
     tokens_per_day:Number(r.tokens_per_day)||0, requests_per_minute:Number(r.requests_per_minute)||0};
 }
 function wcCloneRole(r){ return JSON.parse(JSON.stringify(r)); }
@@ -10137,7 +10152,8 @@ function wcNormCatalog(c){
   const scopes=(c.scopes||[]).map(s=>typeof s==='string'?s:s.pattern).filter(Boolean);
   const topics=(c.topics||[]).map(t=>{const id=typeof t==='string'?t:t.id; if(t&&t.description)topicDesc[id]=t.description; return id;}).filter(Boolean);
   const models=(c.models||[]).map(m=>typeof m==='string'?m:(m.id||m.name)).filter(Boolean);
-  return {tools,scopes,topics,models,toolDesc,topicDesc};
+  const attrs=(c.identity_attributes||[]).map(a=>({key:a.key,type:a.type||'string',values:Array.isArray(a.values)?a.values:[],ordered:!!a.ordered})).filter(a=>a.key);
+  return {tools,scopes,topics,models,toolDesc,topicDesc,attrs};
 }
 async function wcPolicies(){
   const target=document.getElementById('content');
@@ -10326,10 +10342,12 @@ function wcPolIndexPaint(root){
     const t=tel(r), ma=(r.models_allow||[]).length, ta=(r.tools_allow||[]).length, sa=(r.scopes_allow||[]).length;
     const guard=`${(WC_MODE_BADGE[r.mode||'']||WC_MODE_BADGE['']).label} · PII ${r.pii_policy||'inherit'}`;
     const limits=(r.tokens_per_day||r.requests_per_minute)?`${r.tokens_per_day?fmtK(r.tokens_per_day)+' tok/d':'—'}${r.requests_per_minute?' · '+r.requests_per_minute+'/min':''}`:tr('d.pol.nolimits');
+    const applies=(r.when&&r.when.trim())?tr('d.pol.appliesto')+' '+wcPolScopeSummary(r.when):tr('d.pol.applieseveryone');
+    const scopeBadge=(r.when&&r.when.trim())?`<span class="pbadge scope">${tr('d.pol.specific')}</span>`:`<span class="pbadge base">${tr('d.pol.baseline')}</span>`;
     const denyBadge=!ma?`<span class="pbadge deny">${tr('d.pol.deniesall')}</span>`:'';
     const stagedBadge=(P.dirty&&P.cur===r.name)?`<span class="pbadge staged">${tr('d.pol.staged')}</span>`:'';
     return `<button type="button" class="prow" data-team="${esc(r.name)}">
-      <span class="pteam"><b>${esc(wcRolePretty(r))}</b>${denyBadge}${stagedBadge}<span class="sub">${t.users} ${tr('d.pol.members')} · ${wcNum(t.requests)} ${tr('d.pol.req')} /30d</span></span>
+      <span class="pteam"><b>${esc(wcRolePretty(r))}</b>${scopeBadge}${denyBadge}${stagedBadge}<span class="sub">${esc(applies)}${r.extends&&r.extends.length?' · '+esc(tr('d.pol.inherits'))+' '+r.extends.map(x=>esc(wcRolePretty({name:x}))).join(', '):''} · ${t.users} ${tr('d.pol.members')}</span></span>
       <span class="psumm">
         <span class="pc"><span class="ml">${tr('d.pol.col.models')} </span>${ma}</span>
         <span class="pc"><span class="ml">${tr('d.pol.col.tools')} </span>${ta}</span>
@@ -10505,17 +10523,84 @@ function wcPolRename(){
   wcSheet({title:'Rename policy',body,foot});
 }
 function wcPolNew(){
+  const roles=(wcState.pol&&wcState.pol.roles)||[];
+  const attrs=((wcState.pol&&wcState.pol.cat)||{}).attrs||[];
+  // A "baseline" is a policy with no scope (applies to everyone). Prefill it as
+  // the parent so specific policies layer on top of it.
+  const NP={name:'', extends:[], conds:[]};
+  window.wcNP=NP;
   const body=document.createElement('div');
-  body.innerHTML=`<div class="field" id="wcNpF"><label>Policy name (role) <span class="req">*</span></label><input id="wcNpName" placeholder="e.g. Contractors"><div class="err-msg">Name is required.</div></div>
-    <p class="subtle">Creates a role with a safe default (Monitor, Redact PII). Tune its entitlements after.</p>`;
-  const foot=[wcMkBtn('Cancel','',wcCloseSheet), wcMkBtn('Create policy','primary',async()=>{
-    const nm=(body.querySelector('#wcNpName').value||'').trim(); if(!nm){body.querySelector('#wcNpF').classList.add('invalid');return;}
-    try{ await createAdminRole({name:nm,mode:'monitor',pii_policy:'redact',models_allow:[],tools_allow:[],tools_deny:[],scopes_allow:[],scopes_deny:[],topics_deny:[]});
-      wcCloseSheet(); showToast('Policy created'); wcState.pol.cur=nm; wcPolicies();
-    }catch(e){ showToast('Create failed — '+(e&&e.message||'try again')); }
-  })];
-  wcSheet({title:'New policy',body,foot});
+  const cancel=wcMkBtn(t('d.pol.np.cancel'),'',wcCloseSheet);
+  const create=wcMkBtn(t('d.pol.np.create'),'primary',()=>wcPolNewSubmit(create));
+  wcSheet({title:t('d.pol.np.title'),body,foot:[cancel,create]});
+  wcPolNewPaint(body);
 }
+// Compose the scope conditions into an ABAC `when` predicate the engine accepts.
+function wcPolWhenFromConds(conds){
+  return conds.filter(c=>c.key&&c.val).map(c=>`identity.attributes.${c.key} ${c.op||'=='} "${String(c.val).replace(/"/g,'')}"`).join(' && ');
+}
+function wcPolScopeSummary(when){
+  if(!when||!when.trim()) return t('d.pol.np.everyone');
+  // Humanize: department == "sales" && region == "west"  →  department is sales, and region is west
+  return when.split('&&').map(seg=>{
+    const m=/identity\.attributes\.([a-z0-9_]+)\s*(==|!=|>=|<=|>|<)\s*"([^"]*)"/i.exec(seg.trim());
+    if(!m) return seg.trim();
+    const opw={'==':t('d.pol.np.is'),'!=':t('d.pol.np.isnot'),'>=':'≥','<=':'≤','>':'>','<':'<'}[m[2]]||m[2];
+    return `${esc(m[1])} ${opw} ${esc(m[3])}`;
+  }).join(t('d.pol.np.and'));
+}
+function wcPolNewPaint(body){
+  const NP=window.wcNP; const P=wcState.pol; const roles=P.roles||[]; const attrs=(P.cat||{}).attrs||[];
+  const parentOpts=roles.filter(r=>r.name!==NP.name).map(r=>`<option value="${esc(r.name)}" ${NP.extends.includes(r.name)?'selected':''}>${esc(wcRolePretty(r))}</option>`).join('');
+  const opsFor=a=>a&&a.ordered?['==','!=','>=','<=']:['==','!='];
+  const condRows=NP.conds.map((c,i)=>{
+    const a=attrs.find(x=>x.key===c.key);
+    const valCtl=a&&a.values&&a.values.length
+      ? `<select class="pick" data-npval="${i}">${['',...a.values].map(v=>`<option value="${esc(v)}" ${c.val===v?'selected':''}>${v?esc(v):t('d.pol.np.pickval')}</option>`).join('')}</select>`
+      : `<input class="pick" data-npval="${i}" value="${esc(c.val||'')}" placeholder="${esc(t('d.pol.np.valph'))}">`;
+    return `<div class="np-cond">
+      <select class="pick" data-npkey="${i}"><option value="">${esc(t('d.pol.np.pickattr'))}</option>${attrs.map(x=>`<option value="${esc(x.key)}" ${c.key===x.key?'selected':''}>${esc(x.key)}</option>`).join('')}</select>
+      <select class="pick np-op" data-npop="${i}">${opsFor(a).map(o=>`<option value="${o}" ${c.op===o?'selected':''}>${o==='=='?t('d.pol.np.is'):o==='!='?t('d.pol.np.isnot'):o}</option>`).join('')}</select>
+      ${valCtl}
+      <button type="button" class="np-x" data-npdel="${i}" aria-label="Remove">✕</button></div>`;
+  }).join('');
+  const when=wcPolWhenFromConds(NP.conds);
+  body.innerHTML=`
+    <div class="d-sec"><h3>${esc(t('d.pol.np.name'))}</h3>
+      <input id="npName" class="input" maxlength="64" value="${esc(NP.name)}" placeholder="${esc(t('d.pol.np.nameph'))}"></div>
+    <div class="d-sec"><h3>${esc(t('d.pol.np.appliesto'))}</h3>
+      <p class="appcfg-help" style="margin-top:0">${esc(t('d.pol.np.appliesnote'))}</p>
+      ${attrs.length?`<div class="np-conds">${condRows||`<p class="np-everyone">${esc(t('d.pol.np.everyone'))}</p>`}</div>
+      <button type="button" class="btn sm" id="npAdd">＋ ${esc(t('d.pol.np.addcond'))}</button>
+      <div class="np-preview"><b>${esc(t('d.pol.np.summary'))}</b> ${wcPolScopeSummary(when)}</div>`
+      :`<p class="policy-note">${esc(t('d.pol.np.noattrs'))}</p>`}</div>
+    <div class="d-sec"><h3>${esc(t('d.pol.np.buildson'))}</h3>
+      <select id="npExtends" class="pick"><option value="">${esc(t('d.pol.np.nobase'))}</option>${parentOpts}</select>
+      <p class="appcfg-help">${esc(t('d.pol.np.buildsnote'))}</p></div>
+    <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>`;
+  const bind=(sel,fn)=>body.querySelectorAll(sel).forEach(fn);
+  body.querySelector('#npName').oninput=e=>NP.name=e.target.value;
+  const ex=body.querySelector('#npExtends'); if(ex) ex.onchange=()=>{NP.extends=ex.value?[ex.value]:[];};
+  const add=body.querySelector('#npAdd'); if(add) add.onclick=()=>{NP.conds.push({key:'',op:'==',val:''});wcPolNewPaint(body);};
+  bind('[data-npdel]',b=>b.onclick=()=>{NP.conds.splice(+b.dataset.npdel,1);wcPolNewPaint(body);});
+  bind('[data-npkey]',sel=>sel.onchange=()=>{const i=+sel.dataset.npkey;NP.conds[i].key=sel.value;NP.conds[i].val='';NP.conds[i].op='==';wcPolNewPaint(body);});
+  bind('[data-npop]',sel=>sel.onchange=()=>{NP.conds[+sel.dataset.npop].op=sel.value;wcPolNewPaint(body);});
+  bind('[data-npval]',el=>el.onchange=()=>{NP.conds[+el.dataset.npval].val=el.value;const w=wcPolWhenFromConds(NP.conds);const pv=body.querySelector('.np-preview');if(pv)pv.innerHTML=`<b>${esc(t('d.pol.np.summary'))}</b> ${wcPolScopeSummary(w)}`;});
+}
+window.wcPolNewSubmit=async(btn)=>{
+  const NP=window.wcNP; if(!NP) return;
+  const setErr=m=>{const r=document.querySelector('#wcSheetBody [data-tool-form-error]');if(r){r.textContent=m;r.hidden=!m;if(m)r.focus?.();}};
+  setErr('');
+  const nm=(NP.name||'').trim(); if(!nm){ setErr(t('d.pol.np.errname')); return; }
+  const bad=NP.conds.find(c=>c.key&&!c.val); if(bad){ setErr(t('d.pol.np.errval')); return; }
+  const when=wcPolWhenFromConds(NP.conds);
+  btn.disabled=true; btn.textContent='…';
+  try{
+    await createAdminRole({name:nm, extends:NP.extends, when, mode:'monitor', pii_policy:'redact', models_allow:[], tools_allow:[], tools_deny:[], scopes_allow:[], scopes_deny:[], topics_deny:[]});
+    wcCloseSheet(); showToast(t('d.pol.np.created',{name:nm})); wcState.pol.cur=nm; wcPolicies();
+  }catch(e){ setErr((e&&e.message)||t('d.pol.np.errsave')); btn.disabled=false; btn.textContent=t('d.pol.np.create'); }
+};
+
 function wcPolSourceMarkup(){
   const W=wcState.pol.work;
   const data=JSON.stringify({[W.name]:{models_allow:W.models_allow,tools_allow:W.tools_allow,tools_deny:W.tools_deny,scopes_allow:W.scopes_allow,scopes_deny:W.scopes_deny,topics_deny:W.topics_deny}},null,2);

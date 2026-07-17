@@ -227,6 +227,8 @@ type adminRoleDTO struct {
 	Mode               string   `json:"mode"`
 	ExcludedRules      []string `json:"excluded_rules,omitempty"`
 	ExcludedCategories []string `json:"excluded_categories,omitempty"`
+	Extends            []string `json:"extends"`
+	When               string   `json:"when"`
 }
 
 // adminRolePatchDTO keeps dashboard edits from clearing policy dimensions the
@@ -246,6 +248,8 @@ type adminRolePatchDTO struct {
 	Mode               *string   `json:"mode"`
 	ExcludedRules      *[]string `json:"excluded_rules"`
 	ExcludedCategories *[]string `json:"excluded_categories"`
+	Extends            *[]string `json:"extends"`
+	When               *string   `json:"when"`
 }
 
 func (p adminRolePatchDTO) empty() bool {
@@ -253,7 +257,8 @@ func (p adminRolePatchDTO) empty() bool {
 		p.ScopesAllow == nil && p.ScopesDeny == nil && p.TopicsDeny == nil &&
 		p.ModelsAllow == nil && p.TokensDay == nil && p.RPM == nil &&
 		p.PIIPolicy == nil && p.Mode == nil &&
-		p.ExcludedRules == nil && p.ExcludedCategories == nil
+		p.ExcludedRules == nil && p.ExcludedCategories == nil &&
+		p.Extends == nil && p.When == nil
 }
 
 func (p adminRolePatchDTO) apply(current policy.Role) policy.Role {
@@ -299,6 +304,12 @@ func (p adminRolePatchDTO) apply(current policy.Role) policy.Role {
 	if p.ExcludedCategories != nil {
 		current.Perms.ExcludedCategories = nonNilS(*p.ExcludedCategories)
 	}
+	if p.Extends != nil {
+		current.Extends = nonNilS(*p.Extends)
+	}
+	if p.When != nil {
+		current.When = strings.TrimSpace(*p.When)
+	}
 	return current
 }
 
@@ -319,6 +330,8 @@ func roleToDTO(r *policy.Role) adminRoleDTO {
 		Mode:               string(r.Perms.Mode),
 		ExcludedRules:      nonNilS(r.Perms.ExcludedRules),
 		ExcludedCategories: nonNilS(r.Perms.ExcludedCategories),
+		Extends:            nonNilS(r.Extends),
+		When:               r.When,
 	}
 }
 
@@ -330,10 +343,18 @@ func nonNilS(s []string) []string {
 }
 
 type catalogDTO struct {
-	Tools  []catalogToolDTO  `json:"tools"`
-	Scopes []catalogScopeDTO `json:"scopes"`
-	Topics []catalogTopicDTO `json:"topics"`
-	Models []string          `json:"models"`
+	Tools      []catalogToolDTO      `json:"tools"`
+	Scopes     []catalogScopeDTO     `json:"scopes"`
+	Topics     []catalogTopicDTO     `json:"topics"`
+	Models     []string              `json:"models"`
+	Attributes []catalogAttributeDTO `json:"identity_attributes"`
+}
+
+type catalogAttributeDTO struct {
+	Key     string   `json:"key"`
+	Type    string   `json:"type"`
+	Values  []string `json:"values"`
+	Ordered bool     `json:"ordered"`
 }
 
 type catalogToolDTO struct {
@@ -363,6 +384,9 @@ func buildCatalogDTO(cat *catalog.Catalog) catalogDTO {
 	}
 	for _, m := range cat.Models {
 		dto.Models = append(dto.Models, m.ID)
+	}
+	for _, a := range cat.IdentityAttrs {
+		dto.Attributes = append(dto.Attributes, catalogAttributeDTO{Key: a.Key, Type: string(a.Type), Values: append([]string(nil), a.Values...), Ordered: a.Ordered})
 	}
 	return dto
 }
@@ -1646,6 +1670,8 @@ func dtoToRole(dto adminRoleDTO) policy.Role {
 		Name:        dto.Name,
 		DisplayName: dto.DisplayName,
 		Sensitive:   dto.Sensitive,
+		Extends:     nonNilS(dto.Extends),
+		When:        strings.TrimSpace(dto.When),
 		Perms: policy.Permissions{
 			Models:     policy.ListRule{Allow: nonNilS(dto.ModelsAllow)},
 			Tools:      policy.ListRule{Allow: nonNilS(dto.ToolsAllow), Deny: nonNilS(dto.ToolsDeny)},

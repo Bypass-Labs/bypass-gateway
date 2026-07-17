@@ -795,3 +795,24 @@ describe('rules bulk-select mode contracts', () => {
     expect(app).toContain("if (currentView === 'rules' && view !== 'rules') { policyRuleSelectMode = false; policyRuleSelection.clear(); }");
   });
 });
+
+// Policies expose scope (who they apply to) + inheritance — the create wizard
+// builds an ABAC `when` predicate and the index shows it.
+describe('policy scope + inheritance contracts', () => {
+  test('the create wizard builds an attribute `when` predicate and inheritance', () => {
+    expect(app).toContain('function wcPolWhenFromConds(conds)');
+    expect(app).toContain('identity.attributes.${c.key}');
+    expect(app).toContain('createAdminRole({name:nm, extends:NP.extends, when,');
+    // Scope builder reads identity attributes from the catalog.
+    expect(app).toContain('const attrs=(P.cat||{}).attrs||[];');
+    expect(app).toContain('const attrs=(c.identity_attributes||[]).map(a=>({key:a.key');
+  });
+  test('the Policies index shows applies-to scope + inherits-from per policy', () => {
+    expect(app).toContain('function wcPolScopeSummary(when)');
+    expect(app).toContain("wcPolScopeSummary(r.when)");
+    expect(app).toContain('class="pbadge scope"');
+    expect(app).toContain('class="pbadge base"');
+    // wcNormRole carries extends + when through.
+    expect(app).toContain("extends:a(r.extends), when:String(r.when||'')");
+  });
+});
