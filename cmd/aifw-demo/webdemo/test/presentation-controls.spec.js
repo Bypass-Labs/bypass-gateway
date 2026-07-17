@@ -783,9 +783,12 @@ describe('rules bulk-select mode contracts', () => {
     expect(app).toContain('let policyRuleSelectMode = false;');
     expect(app).toContain('window.wcRuleSelectMode = (on) =>');
     expect(app).toContain('${policy.can_manage&&policyRuleSelectMode?`<div class="rl-selrow">');
-    // Desktop keeps the 28px checkbox column (the row grid auto-flows — hiding
-    // it shifts every cell); ticking a checkbox auto-enters select mode.
-    expect(app).toContain('.rsk-rules .rchk{display:grid;grid-area:auto;}');
+    // Desktop reflows between a 7-column view grid and an 8-column select grid,
+    // so hiding the checkbox never shifts the remaining cells.
+    expect(app).toContain('.rsk-rules .rlr{grid-template-columns:minmax(0,1fr) 150px 82px 72px 96px 52px 16px;');
+    expect(app).toContain('.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;}');
+    expect(app).toContain('.rsk-rules.selecting .dt-head{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;}');
+    expect(app).toContain('.rsk-rules.selecting .rchk{display:grid;grid-area:auto;}');
     expect(app).toContain('if(!policyRuleSelectMode&&policyRuleSelection.size){ policyRuleSelectMode=true;');
     expect(app).toContain('if(policyRuleSelectMode||policyRuleSelection.size){ wcRuleSelToggle(id); return; }');
     // Leaving the screen exits select mode and clears the selection.
