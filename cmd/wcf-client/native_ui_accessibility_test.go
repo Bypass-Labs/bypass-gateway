@@ -117,23 +117,28 @@ func TestNativeEnrollmentFeedbackUsesLiveRegionsAndBusyState(t *testing.T) {
 	}
 }
 
-func TestNativeRecentRequestsDefaultsToCompleteAndVisibleResults(t *testing.T) {
+func TestNativeRecentRequestsDefaultsToAIActivityAndKeepsPolicyEvidenceAvailable(t *testing.T) {
 	dashboard := string(dashboardHTML)
-	allTraffic := `<option value="">All Traffic</option>`
+	aiTraffic := `<option value="ai" selected>AI Traffic</option>`
 	conversations := `<option value="conversations">Conversations</option>`
-	if !strings.Contains(dashboard, allTraffic) || strings.Index(dashboard, allTraffic) > strings.Index(dashboard, conversations) {
-		t.Fatal("Recent Requests does not default to All Traffic")
+	allRecorded := `<option value="">All recorded activity</option>`
+	if !strings.Contains(dashboard, aiTraffic) || !strings.Contains(dashboard, allRecorded) ||
+		strings.Index(dashboard, aiTraffic) > strings.Index(dashboard, conversations) {
+		t.Fatal("Recent AI Activity does not default to AI Traffic")
 	}
 	for _, required := range []string{
 		`filtered.length + ' of ' + allRequests.length + ' requests'`,
-		`No requests have reached this client yet.`,
+		`No AI or policy activity has been recorded yet.`,
+		`No AI requests match the current filters.`,
 		`No requests match the current filters.`,
 		`Could not load recent requests.`,
+		`<option value="policy">Policy decisions</option>`,
+		`traffic === 'policy'`,
 		`if (!resp.ok)`,
 		`<b>Budget decision:</b>`,
 		`.badge-pending`,
 		`<option>pending</option>`,
-		`var totalAI = s.stats.proxied + s.stats.blocked + s.stats.direct + s.stats.errors`,
+		`var totalAI = typeof s.stats.ai_requests === 'number' ? s.stats.ai_requests : 0`,
 		`document.getElementById('sAIReqs').textContent = totalAI`,
 		`id="policySyncBand"`,
 		`'Policy version: ' + s.policy_version`,
