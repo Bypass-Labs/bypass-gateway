@@ -948,7 +948,7 @@
     .rsk-rules .rl-shell{margin-bottom:0;}
     .rsk-rules .group-head{margin-top:16px;}
     .rsk-rules .rlr,.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;grid-template-areas:none;gap:12px;}
-    .rsk-rules.selecting .rchk{display:grid;grid-area:auto;}
+    .rsk-rules .rchk{display:grid;grid-area:auto;}
     .rsk-rules .rname,.rsk-rules .rtgl{grid-area:auto;}
     .rsk-rules .rtgl{justify-self:start;}
     .rsk-rules .rmeta{display:contents;}
@@ -5515,7 +5515,7 @@ function renderGroupedRuleRows(rules, canManage){
   }).join('');
 }
 window.wcRuleRowClick=(ev,id)=>{ if(policyRuleSelectMode||policyRuleSelection.size){ wcRuleSelToggle(id); return; } openPolicyRuleDetails(id, ev.currentTarget); };
-window.wcRuleSelToggle=id=>{ policyToggleRule(id, !policyRuleSelection.has(id)); const row=document.querySelector('.rlr[data-rule="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"]'); const list=document.getElementById('rlList'); if(list)list.classList.toggle('selecting', policyRuleSelectMode||policyRuleSelection.size>0); if(row){ const on=policyRuleSelection.has(id); row.classList.toggle('sel',on); const c=row.querySelector('.rchk'); if(c)c.textContent=on?'✓':''; } };
+window.wcRuleSelToggle=id=>{ policyToggleRule(id, !policyRuleSelection.has(id)); if(!policyRuleSelectMode&&policyRuleSelection.size){ policyRuleSelectMode=true; refreshCurrentView('rules'); return; } const row=document.querySelector('.rlr[data-rule="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"]'); const list=document.getElementById('rlList'); if(list)list.classList.toggle('selecting', policyRuleSelectMode||policyRuleSelection.size>0); if(row){ const on=policyRuleSelection.has(id); row.classList.toggle('sel',on); const c=row.querySelector('.rchk'); if(c)c.textContent=on?'✓':''; } };
 window.wcRuleToggleState=id=>{ const r=policyRuleCatalog.get(id); if(!r) return; wcRuleStageChange(id, {operation: wcRuleEffStatus(id)==='active'?'disable':'activate'}); };
 window.wcRuleActionChange=(ev,id)=>{ wcRuleStageChange(id, {action: ev.target.value}); };
 window.wcRuleSetAction=(id,action)=>{ wcRuleStageChange(id, {action}); };
