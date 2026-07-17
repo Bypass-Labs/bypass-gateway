@@ -65,7 +65,7 @@ describe('presentation control contracts', () => {
   test('rule editing preserves exception data types and validates editable JSON before preview', () => {
     expect(app).toContain('name="except_data_type"');
     expect(app).toContain("data_types:selectedExceptionTypes");
-    expect(app).toContain("ruleConditionsList(tr('d.rk.d.exdata'),rule.exceptions?.data_types)");
+    expect(app).toContain("row(tr('d.rk.d.exdata'),chips(x.data_types,'allow'))"); // exceptions stay visible in the detail
     expect(app).toContain('<div class="drawer-k">${tr(\'d.rk.d.exdata\')}</div>');
     expect(app).toContain("'d.rk.d.exdata':'Except data types'");
     expect(app).toContain('JSON representation');
@@ -165,9 +165,11 @@ describe('presentation control contracts', () => {
     // Reskin cards open the detail dialog via a data attribute, never an interpolated id.
     expect(app).toContain('openPolicyRuleDetails(this.dataset.rule,this)');
     expect(app).toContain('window.openPolicyRuleDetails = (id, trigger) =>');
-    expect(app).toContain('${tr(\'d.rk.d.configured\')} ${esc(ruleActionLabel(rule.configured_action))}');
-    expect(app).toContain('${tr(\'d.rk.d.effective\')} ${esc(ruleActionLabel(rule.effective_action))}');
-    expect(app).toContain('This fail-closed rule cannot be weakened or disabled.');
+    // The detail shows the effective action inline: an editable Monitor|Block
+    // segment (staged like the list) or a read-only action chip.
+    expect(app).toContain('data-rdact=');
+    expect(app).toMatch(/openPolicyRuleDetails[\s\S]*wcRuleSetAction\(rule\.id, button\.dataset\.rdact\)/);
+    expect(app).toContain('act-${esc(rule.effective_action)}');
     expect(app).toContain('getManagedRules().then(value => Array.isArray(value) ? value : [])');
     expect(app).toContain('managed_details:managedDetails.get(rule.id) || null');
     // Managed-detail section headers are i18n-wrapped; assert each label is present (EN values).
