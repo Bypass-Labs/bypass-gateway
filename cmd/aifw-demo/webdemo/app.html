@@ -771,6 +771,26 @@
   .appcfg-actions{display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;}
   .appcfg-actions span{flex:1;font-size:13px;font-weight:600;min-width:140px;}
   @media(max-width:600px){.appcfg-grid{grid-template-columns:1fr;}.appcfg-chk{min-width:100%;}}
+  .rsk-rules .g-prec{background:var(--accent-soft);border:1px solid var(--accent);border-radius:10px;padding:11px 14px;margin-bottom:14px;font-size:12.5px;color:var(--ink);line-height:1.5;}
+  .rsk-rules .g-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;}
+  .rsk-rules .g-card{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;}
+  .rsk-rules .g-ic{width:34px;height:34px;flex:none;border-radius:9px;background:var(--surface-2);display:grid;place-items:center;color:var(--accent);}
+  .rsk-rules .g-ic svg{width:18px;height:18px;}
+  .rsk-rules .g-cbody{flex:1;min-width:0;}
+  .rsk-rules .g-chead{display:flex;align-items:center;gap:8px;}
+  .rsk-rules .g-chead b{font-size:14px;}
+  .rsk-rules .g-conflict{font-size:10px;font-weight:600;background:var(--monitored-bg);color:var(--monitored);border-radius:5px;padding:1px 6px;white-space:nowrap;}
+  .rsk-rules .g-cdesc{font-size:12px;color:var(--muted);margin:2px 0 7px;line-height:1.4;}
+  .rsk-rules .g-csum{font-family:var(--mono);font-size:12px;color:var(--ink);}
+  .rsk-rules .g-cact{flex:none;align-self:center;}
+  .g-rows{display:flex;flex-direction:column;margin-top:8px;}
+  .g-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 2px;border-bottom:1px solid var(--line);}
+  .g-row:last-child{border-bottom:none;}
+  .g-row .g-team{font-weight:600;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+  .g-row .g-ctrl{display:flex;align-items:center;gap:6px;flex:none;}
+  .g-num{width:82px;font-family:var(--mono);}
+  .g-x{color:var(--faint);}
+  @media(max-width:600px){.rsk-rules .g-grid{grid-template-columns:1fr;}.g-num{width:64px;}}
   @media(min-width:900px){
     .rsk-rules .dt-head{display:grid;grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 13px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
     .rsk-rules .dt-head .r{text-align:right;}
@@ -1477,6 +1497,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
       <span data-i18n="d.side.roles">Roles</span>
     </a>
+    <a class="side-link" data-view="guardrails">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+      <span data-i18n="d.side.guardrails">Guardrails</span>
+    </a>
     <a class="side-link" data-view="integrations">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
       <span data-i18n="d.side.integrations">Integrations</span>
@@ -2070,6 +2094,10 @@ const i18n = {
     'd.pol.pend.unsaved':'Unsaved changes → ','d.pol.pend.discard':'Discard','d.pol.pend.save':'Save changes','d.pol.add':'＋ add…','d.pol.addscope':'+ scope…',
     'd.pol.stat.policies':'Policies','d.pol.stat.denyall':'Denying all','d.pol.stat.members':'Members covered','d.pol.stat.denied':'Denied /30d','d.pol.stat.revision':'Revision','d.pol.col.team':'Team','d.pol.col.models':'Models','d.pol.col.tools':'Tools','d.pol.col.scopes':'Scopes','d.pol.col.guardrails':'Guardrails','d.pol.col.limits':'Limits','d.pol.col.denied':'Denied /30d','d.pol.nolimits':'no limits set','d.pol.deniesall':'denies all','d.pol.staged':'staged','d.pol.members':'members','d.pol.denied':'denied','d.pol.newpolicy':'＋ Policy','d.pol.teampolicies':'Team policies','d.pol.back':'Policies',
     'd.appcfg.open':'Configure access','d.appcfg.title':'Configure {name}','d.appcfg.loading':'Loading service configuration…','d.appcfg.noteams':'No team policies','d.appcfg.noteams.sub':'Create a team policy first to configure application access.','d.appcfg.effective':'Effective access','d.appcfg.eff.teams':'Teams granting','d.appcfg.eff.noteam':'No team grants this application yet','d.appcfg.eff.models':'Enabled models','d.appcfg.eff.nomodels':'None','d.appcfg.eff.tokens':'Token limits','d.appcfg.eff.nolimit':'No limit set','d.appcfg.eff.note':'Access is granted by team policies. Configure a team below; changes publish as a governed policy update.','d.appcfg.viewonly':'View-only access — application configuration is read-only for your role.','d.appcfg.configure':'Configure for a team','d.appcfg.team':'Team policy','d.appcfg.models':'Enabled models','d.appcfg.nocatalog':'No models in catalog','d.appcfg.tokens':'Daily token limit','d.appcfg.tokens.help':'Total tokens/day for this team (0 = no limit).','d.appcfg.endpoints':'Blocked endpoints','d.appcfg.noendpoints':'No blocked endpoints','d.appcfg.endpoints.add':'Add endpoint / tool to block…','d.appcfg.endpoints.help':'Tools/endpoints denied for this team. Press Enter to add.','d.appcfg.unsaved':'Unsaved changes to {team}','d.appcfg.discard':'Discard','d.appcfg.save':'Review & save','d.appcfg.confirm':'Confirm & publish','d.appcfg.review':'Review changes','d.appcfg.saved':'Updated {team} policy.','d.appcfg.savefail':'Save failed —',
+    'd.side.guardrails':'Guardrails','d.crumb.guardrails':'Guardrails',
+    'd.guard.loading':'Loading guardrails…','d.guard.title':'Guardrails','d.guard.sub':'One place to see and configure every AI safety, privacy, and governance control across your teams.','d.guard.empty':'No team policies yet','d.guard.empty.sub':'Create a team policy to configure guardrails.','d.guard.prec.title':'Precedence:','d.guard.prec.body':'Tenant defaults → Team policy → Application → Rule detectors. The most specific setting wins; conflicts are flagged below.','d.guard.viewonly':'View-only access — guardrails are read-only for your role.','d.guard.configure':'Configure','d.guard.variations':'variations','d.guard.conflict':'Teams differ on this control','d.guard.blocked':'topics blocked','d.guard.restricted':'tools restricted','d.guard.scopesn':'scopes in use','d.guard.modelsn':'models granted','d.guard.teamslimited':'teams limited',
+    'd.guard.pii':'PII handling','d.guard.pii.desc':'Detect, log, redact, or block personal data in prompts and responses.','d.guard.topics':'Blocked topics','d.guard.topics.desc':'Subjects the assistant must refuse per team.','d.guard.tools':'Tool permissions','d.guard.tools.desc':'Which tools/functions each team may or may not use.','d.guard.scopes':'Data scopes','d.guard.scopes.desc':'ABAC data-access patterns granted or denied.','d.guard.models':'Models & endpoints','d.guard.models.desc':'Which models and API endpoints are enabled.','d.guard.io':'Input / output controls','d.guard.io.desc':'Prompt-injection & PII detectors on input; redaction on output.','d.guard.io.sum':'Managed via Rules detectors','d.guard.limits':'Usage limits','d.guard.limits.desc':'Daily token caps and per-minute request rate.',
+    'd.guard.edit.pii':'Configure PII handling','d.guard.edit.limits':'Configure usage limits','d.guard.edit.pii.note':'Set how each team handles personal data. Changes publish as governed policy updates (audited).','d.guard.edit.limits.note':'Set daily token and per-minute request caps per team (0 = no limit). Governed & audited.','d.guard.changed':'changed','d.guard.saved':'Published {n} team update(s).',
     'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
     'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
     'd.side.employees': 'Employees', 'd.side.demo': 'Run scenario',
@@ -2433,6 +2461,10 @@ const i18n = {
     'd.pol.pend.unsaved':'Несохранённые изменения → ','d.pol.pend.discard':'Отменить','d.pol.pend.save':'Сохранить','d.pol.add':'＋ добавить…','d.pol.addscope':'+ область…',
     'd.pol.stat.policies':'Политики','d.pol.stat.denyall':'Запрещают всё','d.pol.stat.members':'Охвачено участников','d.pol.stat.denied':'Отклонено /30д','d.pol.stat.revision':'Ревизия','d.pol.col.team':'Команда','d.pol.col.models':'Модели','d.pol.col.tools':'Инструменты','d.pol.col.scopes':'Области','d.pol.col.guardrails':'Ограничения','d.pol.col.limits':'Лимиты','d.pol.col.denied':'Отклонено /30д','d.pol.nolimits':'лимиты не заданы','d.pol.deniesall':'запрещает всё','d.pol.staged':'подготовлено','d.pol.members':'участников','d.pol.denied':'отклонено','d.pol.newpolicy':'＋ Политика','d.pol.teampolicies':'Политики команд','d.pol.back':'Политики',
     'd.appcfg.open':'Настроить доступ','d.appcfg.title':'Настройка «{name}»','d.appcfg.loading':'Загрузка конфигурации сервиса…','d.appcfg.noteams':'Нет политик команд','d.appcfg.noteams.sub':'Сначала создайте политику команды, чтобы настроить доступ приложения.','d.appcfg.effective':'Действующий доступ','d.appcfg.eff.teams':'Команды с доступом','d.appcfg.eff.noteam':'Ни одна команда пока не разрешает это приложение','d.appcfg.eff.models':'Включённые модели','d.appcfg.eff.nomodels':'Нет','d.appcfg.eff.tokens':'Лимиты токенов','d.appcfg.eff.nolimit':'Лимит не задан','d.appcfg.eff.note':'Доступ предоставляется политиками команд. Настройте команду ниже; изменения публикуются как управляемое обновление политики.','d.appcfg.viewonly':'Только просмотр — настройка приложения недоступна для вашей роли.','d.appcfg.configure':'Настроить для команды','d.appcfg.team':'Политика команды','d.appcfg.models':'Включённые модели','d.appcfg.nocatalog':'В каталоге нет моделей','d.appcfg.tokens':'Дневной лимит токенов','d.appcfg.tokens.help':'Всего токенов/день для этой команды (0 = без лимита).','d.appcfg.endpoints':'Заблокированные эндпоинты','d.appcfg.noendpoints':'Нет заблокированных эндпоинтов','d.appcfg.endpoints.add':'Добавить эндпоинт / инструмент…','d.appcfg.endpoints.help':'Инструменты/эндпоинты, запрещённые для этой команды. Enter — добавить.','d.appcfg.unsaved':'Несохранённые изменения: {team}','d.appcfg.discard':'Отменить','d.appcfg.save':'Проверить и сохранить','d.appcfg.confirm':'Подтвердить и опубликовать','d.appcfg.review':'Проверьте изменения','d.appcfg.saved':'Политика «{team}» обновлена.','d.appcfg.savefail':'Ошибка сохранения —',
+    'd.side.guardrails':'Ограничения','d.crumb.guardrails':'Ограничения',
+    'd.guard.loading':'Загрузка ограничений…','d.guard.title':'Ограничения','d.guard.sub':'Единое место для просмотра и настройки всех средств безопасности, приватности и управления ИИ по всем командам.','d.guard.empty':'Пока нет политик команд','d.guard.empty.sub':'Создайте политику команды, чтобы настроить ограничения.','d.guard.prec.title':'Приоритет:','d.guard.prec.body':'Значения тенанта → политика команды → приложение → детекторы правил. Побеждает наиболее конкретная настройка; конфликты отмечены ниже.','d.guard.viewonly':'Только просмотр — ограничения недоступны для изменения вашей ролью.','d.guard.configure':'Настроить','d.guard.variations':'вариантов','d.guard.conflict':'Команды настроены по-разному','d.guard.blocked':'тем заблокировано','d.guard.restricted':'инстр. ограничено','d.guard.scopesn':'областей','d.guard.modelsn':'моделей выдано','d.guard.teamslimited':'команд с лимитами',
+    'd.guard.pii':'Обработка PII','d.guard.pii.desc':'Обнаружение, лог, маскирование или блокировка персональных данных.','d.guard.topics':'Заблокированные темы','d.guard.topics.desc':'Темы, от которых ассистент должен отказываться (по командам).','d.guard.tools':'Права на инструменты','d.guard.tools.desc':'Какие инструменты/функции разрешены каждой команде.','d.guard.scopes':'Области данных','d.guard.scopes.desc':'ABAC-шаблоны доступа к данным (разрешено/запрещено).','d.guard.models':'Модели и эндпоинты','d.guard.models.desc':'Какие модели и API-эндпоинты включены.','d.guard.io':'Контроль ввода / вывода','d.guard.io.desc':'Детекторы инъекций и PII на входе; маскирование на выходе.','d.guard.io.sum':'Настраивается в Правилах','d.guard.limits':'Лимиты использования','d.guard.limits.desc':'Дневные лимиты токенов и частота запросов в минуту.',
+    'd.guard.edit.pii':'Настроить обработку PII','d.guard.edit.limits':'Настроить лимиты','d.guard.edit.pii.note':'Задайте, как каждая команда обрабатывает персональные данные. Изменения публикуются как управляемые обновления (с аудитом).','d.guard.edit.limits.note':'Задайте дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Управляемо и с аудитом.','d.guard.changed':'изменено','d.guard.saved':'Опубликовано обновлений: {n}.',
     'd.side.rules': 'Правила', 'd.side.users': 'Пользователи',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
@@ -3243,6 +3275,7 @@ const VIEW_RENDERERS = Object.freeze({
   rules:renderRulesView,
   users:isRealOrg ? renderUsersViewReal : renderUsersView,
   roles:wcPolicies,
+  guardrails:renderGuardrails,
   integrations:renderIntegrations,
   compliance:wcCompliance,
   chain:wcAudit,
@@ -9032,6 +9065,88 @@ window.wcAppConfigSave=async()=>{
     const idx=S.roles.findIndex(r=>r.name===S.team); if(idx>=0) S.roles[idx]=wcNormRole(wcCloneRole(w));
     S.confirmed=false; showToast(t('d.appcfg.saved',{team:wcRolePretty(wcAppConfigBaseline())})); wcAppConfigPaint();
   }catch(e){ S.confirmed=false; showToast(t('d.appcfg.savefail')+' '+((e&&e.message)||''),'error'); wcAppConfigPaint(); }
+};
+/* ── Guardrails (Phase 2): a consolidated, category-organized control surface.
+   Reads all team policies + catalog, shows cross-team posture, precedence and
+   conflicts, deep-links to the governed editors, and offers inline governed
+   editing for PII and Limits. ── */
+const GUARD_ICONS={
+  pii:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+  topics:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  tools:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2-2z"/></svg>',
+  scopes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>',
+  models:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg>',
+  io:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 8h11l-3-3M4 8l3 3M20 16H9l3 3M20 16l-3-3"/></svg>',
+  limits:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M12 5V3M9 3h6"/></svg>',
+};
+async function renderGuardrails(){
+  const c=document.getElementById('content'); if(!c) return;
+  c.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">'+esc(t('d.guard.loading'))+'</div></div>';
+  try{
+    const [rr,cr,ph]=await Promise.allSettled([getAdminRoles(), getAdminCatalog(), getTenantPolicy()]);
+    if(!isActiveRenderTarget(c)) return;
+    if(rr.status!=='fulfilled'){ c.innerHTML='<div class="wc">'+adminErrorMarkup('guardrails',rr.reason,'Could not load Guardrails')+'</div>'; return; }
+    const roles=(Array.isArray(rr.value)?rr.value:Object.values(rr.value||{})).map(wcNormRole);
+    const cat=wcNormCatalog(cr.status==='fulfilled'?cr.value:{});
+    const canManage = ph.status==='fulfilled' && ph.value && ph.value.can_manage===true;
+    window.wcGuard={roles,cat,canManage};
+    const N=roles.length;
+    const uniq=fn=>[...new Set(roles.flatMap(fn))];
+    const piiDist={}; roles.forEach(r=>{const k=r.pii_policy||'log';piiDist[k]=(piiDist[k]||0)+1;});
+    const piiSum=Object.entries(piiDist).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${v} ${esc(tr('d.pol.pii.'+k)||k)}`).join(' · ')||'—';
+    const topics=uniq(r=>r.topics_deny||[]), toolsDeny=uniq(r=>r.tools_deny||[]), models=uniq(r=>r.models_allow||[]);
+    const scopes=uniq(r=>[...(r.scopes_allow||[]),...(r.scopes_deny||[])]);
+    const limited=roles.filter(r=>r.tokens_per_day||r.requests_per_minute).length;
+    const conflict=n=>n>1?`<span class="g-conflict">${n} ${esc(t('d.guard.variations'))}</span>`:'';
+    const cfg=k=>canManage?`<button type="button" class="btn" onclick="wcGuardEdit('${k}')">${esc(t('d.guard.configure'))}</button>`:'';
+    const link=(v,l)=>`<button type="button" class="btn" onclick="nav('${v}')">${esc(l)} →</button>`;
+    const card=(k,title,desc,sum,badge,act)=>`<div class="g-card"><div class="g-ic">${GUARD_ICONS[k]}</div>
+      <div class="g-cbody"><div class="g-chead"><b>${esc(title)}</b>${badge}</div><div class="g-cdesc">${esc(desc)}</div><div class="g-csum">${sum}</div></div>
+      <div class="g-cact">${act}</div></div>`;
+    if(!N){ c.innerHTML=`<div class="wc rsk-rules"><div class="page-head"><div><h1>${esc(t('d.guard.title'))}</h1><p>${esc(t('d.guard.sub'))}</p></div></div><div class="rl-empty"><b>${esc(t('d.guard.empty'))}</b>${esc(t('d.guard.empty.sub'))}</div></div>`; return; }
+    c.innerHTML=`<div class="wc rsk-rules">
+      <div class="page-head"><div><h1>${esc(t('d.guard.title'))}</h1><p>${esc(t('d.guard.sub'))}</p></div></div>
+      <div class="g-prec"><b>${esc(t('d.guard.prec.title'))}</b> ${esc(t('d.guard.prec.body'))}</div>
+      ${canManage?'':`<p class="subtle" style="margin:-2px 0 10px">${esc(t('d.guard.viewonly'))}</p>`}
+      <div class="g-grid">
+        ${card('pii',t('d.guard.pii'),t('d.guard.pii.desc'),piiSum,conflict(Object.keys(piiDist).length),cfg('pii'))}
+        ${card('topics',t('d.guard.topics'),t('d.guard.topics.desc'),`${topics.length} ${esc(t('d.guard.blocked'))}`,'',link('roles',t('d.pol.hdr')))}
+        ${card('tools',t('d.guard.tools'),t('d.guard.tools.desc'),`${toolsDeny.length} ${esc(t('d.guard.restricted'))}`,'',link('roles',t('d.pol.hdr')))}
+        ${card('scopes',t('d.guard.scopes'),t('d.guard.scopes.desc'),`${scopes.length} ${esc(t('d.guard.scopesn'))}`,'',link('roles',t('d.pol.hdr')))}
+        ${card('models',t('d.guard.models'),t('d.guard.models.desc'),`${models.length} ${esc(t('d.guard.modelsn'))}`,'',link('apps',t('d.side.apps')))}
+        ${card('io',t('d.guard.io'),t('d.guard.io.desc'),esc(t('d.guard.io.sum')),'',link('rules',t('d.side.rules')))}
+        ${card('limits',t('d.guard.limits'),t('d.guard.limits.desc'),`${limited}/${N} ${esc(t('d.guard.teamslimited'))}`,conflict(new Set(roles.map(r=>r.tokens_per_day)).size),cfg('limits'))}
+      </div></div>`;
+    applyI18n();
+  }catch(e){ if(isActiveRenderTarget(c)) c.innerHTML='<div class="wc">'+adminErrorMarkup('guardrails',e,'Could not load Guardrails')+'</div>'; }
+}
+window.wcGuardEdit=(key)=>{
+  const G=window.wcGuard; if(!G||!G.canManage) return;
+  const work=G.roles.map(r=>wcCloneRole(r));
+  const box=document.createElement('div'); box.id='wcGuardBox';
+  const changedCount=()=>work.filter((w,i)=>JSON.stringify(wcNormRole(w))!==JSON.stringify(wcNormRole(G.roles[i]))).length;
+  const render=()=>{
+    const rows=work.map((w,i)=>{
+      let ctrl='';
+      if(key==='pii'){ ctrl=`<div class="seg mini">${['log','redact','block'].map(m=>`<button type="button" class="${(w.pii_policy||'log')===m?'on i-'+(m==='block'?'Block':'Monitor'):''}" data-team="${i}" data-pii="${m}">${esc(tr('d.pol.pii.'+m))}</button>`).join('')}</div>`; }
+      else { ctrl=`<input class="pick g-num" type="number" min="0" value="${w.tokens_per_day||0}" data-team="${i}" data-lim="tok" aria-label="tokens/day"><span class="g-x">·</span><input class="pick g-num" type="number" min="0" value="${w.requests_per_minute||0}" data-team="${i}" data-lim="rpm" aria-label="requests/min">`; }
+      return `<div class="g-row"><span class="g-team">${esc(wcRolePretty(w))}</span><span class="g-ctrl">${ctrl}</span></div>`;
+    }).join('');
+    const ch=changedCount();
+    box.innerHTML=`<p class="policy-note">${esc(tr('d.guard.edit.'+key+'.note'))}</p><div class="g-rows">${rows}</div>${ch?`<div class="appcfg-actions"><span>${ch} ${esc(tr('d.guard.changed'))}</span><button type="button" class="btn accent" onclick="wcGuardSave('${key}')">${esc(tr('d.appcfg.save'))}</button></div>`:''}`;
+    box.querySelectorAll('[data-pii]').forEach(b=>b.onclick=()=>{work[+b.dataset.team].pii_policy=b.dataset.pii;render();});
+    box.querySelectorAll('[data-lim]').forEach(inp=>inp.onchange=()=>{const w=work[+inp.dataset.team];const v=Math.max(0,Number(inp.value)||0);if(inp.dataset.lim==='tok')w.tokens_per_day=v;else w.requests_per_minute=v;render();});
+  };
+  window.wcGuardSave=async(k)=>{
+    const changed=work.filter((w,i)=>JSON.stringify(wcNormRole(w))!==JSON.stringify(wcNormRole(G.roles[i])));
+    if(!changed.length) return;
+    try{
+      for(const w of changed){ await updateAdminRole(w.name,{mode:w.mode,pii_policy:w.pii_policy,models_allow:w.models_allow,tokens_per_day:w.tokens_per_day,requests_per_minute:w.requests_per_minute,tools_allow:w.tools_allow,tools_deny:w.tools_deny,topics_deny:w.topics_deny}); }
+      wcCloseSheet(); showToast(tr('d.guard.saved',{n:changed.length})); refreshCurrentView('guardrails');
+    }catch(e){ showToast(tr('d.appcfg.savefail')+' '+((e&&e.message)||''),'error'); }
+  };
+  render();
+  wcSheet({title:tr('d.guard.edit.'+key),body:box,foot:[wcMkBtn(tr('d.appcfg.discard'),'',wcCloseSheet)]});
 };
 function wcAppsAddService(){
   showToast('Add a service from the Applications inventory (Rules & policies)'); // real add flow lives in the policy editor
