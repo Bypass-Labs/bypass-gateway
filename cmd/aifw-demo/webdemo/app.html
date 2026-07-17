@@ -99,8 +99,8 @@
 
   /* Sidebar */
   .side{background:var(--surface);border-right:0.5px solid var(--border);padding:16px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow-y:auto;}
-  .side-brand{display:flex;align-items:center;padding:6px 8px 20px;}
-  .side-brand-logo{height:22px;width:auto;max-width:100%;}
+  .side-brand{display:flex;align-items:center;justify-content:center;padding:14px 10px 18px;position:relative;}
+  .side-brand-logo{height:27px;width:auto;max-width:100%;}
   .side-brand-logo.dark{display:none;}
   [data-theme="dark"] .side-brand-logo.light{display:none;}
   [data-theme="dark"] .side-brand-logo.dark{display:block;}
@@ -127,7 +127,7 @@
   .nav-collapse-btn{display:none;}
   @media (min-width:901px){
     .side-brand{align-items:center;}
-    .nav-collapse-btn{display:grid;place-items:center;width:28px;height:28px;margin-left:auto;border-radius:7px;border:0.5px solid var(--border-2);background:transparent;color:var(--text-3);cursor:pointer;flex:none;}
+    .nav-collapse-btn{display:grid;place-items:center;width:28px;height:28px;position:absolute;right:8px;top:50%;transform:translateY(-50%);border-radius:7px;border:0.5px solid var(--border-2);background:transparent;color:var(--text-3);cursor:pointer;flex:none;}
     .nav-collapse-btn:hover{background:var(--surface-2);color:var(--text);}
     .nav-collapse-btn svg{width:14px;height:14px;transition:transform .18s;}
     body.nav-collapsed .layout{grid-template-columns:66px 1fr;}
@@ -891,6 +891,7 @@
   /* Guardrails refocus (g2) */
   .g2 .g2-sec{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px;}
   .g2 .g2-sech{display:flex;gap:12px;align-items:flex-start;margin-bottom:6px;}
+  .g2 .g2-secht{flex:1;min-width:0;}
   .g2 .g2-sech .g-ic{width:34px;height:34px;flex:none;border-radius:9px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;}
   .g2 .g2-sech .g-ic svg{width:19px;height:19px;}
   .g2 .g2-secht h2{font-size:16px;font-weight:650;margin:1px 0 2px;}
@@ -928,7 +929,12 @@
     .g2 .g2-editgrid,.wc-sheet .g2-editgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;}
   @media(max-width:560px){.g2 .g2-editgrid,.wc-sheet .g2-editgrid{grid-template-columns:1fr;}}
   @media(min-width:760px){.g2 .g2-handling{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;}}
-  .g2 .g2-sech.clickable{cursor:pointer;border-radius:10px;}
+  .g2 .g2-sech.clickable{cursor:pointer;border-radius:10px;margin:-4px -4px 2px;padding:4px 4px 0;transition:background .12s;}
+  .g2 .g2-sech.clickable:hover{background:var(--surface-2);}
+  .g2 .g2-sech .g-chev{transition:transform .15s;}
+  .g2 .g2-sec:not(.closed) .g2-sech .g-chev{transform:rotate(90deg);}
+  .g2 .g2-morelink{display:inline-flex;align-items:center;gap:4px;margin-top:12px;font-size:12.5px;font-weight:600;color:var(--accent);text-decoration:none;}
+  .g2 .g2-morelink:hover{text-decoration:underline;}
   .g2 .g2-sech.clickable:hover h2{color:var(--accent);}
   .g2 .g2-sech .g-chev{color:var(--faint);font-size:13px;align-self:center;flex:none;margin-left:4px;}
   .g2 .g2-sec.closed .g2-sech{margin-bottom:0;}
@@ -1768,10 +1774,6 @@
         <span class="bell-dot"></span>
       </button>
       <div class="notifs" id="notifsPanel" role="dialog" aria-label="Notifications" aria-modal="false" tabindex="-1"></div>
-      <button class="btn" id="globalNewRuleButton" hidden style="padding:6px 10px;" onclick="openNewRuleDrawer()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" width="13" height="13" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-        <span data-i18n="d.btn.newrule">New rule</span>
-      </button>
       <div class="user-menu-wrap">
         <button type="button" class="avatar" id="userAvatar" onclick="toggleUserMenu()" aria-label="Open account menu" aria-controls="userMenu" aria-expanded="false" aria-haspopup="menu"></button>
         <div class="user-menu" id="userMenu" role="menu" aria-label="Account">
@@ -2302,7 +2304,7 @@ const i18n = {
     'd.g2.sens':'Sensitive data','d.g2.sens.sub':'What the gateway detects in prompts and responses, and how each team handles it.','d.g2.sens.detected':'Detected by built-in detectors','d.g2.sens.handling':'Handling per team','d.g2.sens.handling.note':'Applies to all built-in sensitive-data detection for that team.','d.g2.sens.unavail':'Custom sensitive-data definitions and per-type redaction formats are not available in this engine. Handling (log / redact / block) is configurable per team.','d.g2.always':'Always on',
     'd.g2.pii.ssn':'Social Security number','d.g2.pii.ssn.how':'Pattern match: 3-2-4 digit sequences (e.g. 123-45-6789).','d.g2.pii.card':'Payment card number','d.g2.pii.card.how':'Pattern match: Visa, Mastercard, Amex, and Discover numbers, with or without separators.','d.g2.pii.key':'API key or secret','d.g2.pii.key.how':'Pattern match: credential assignments plus known provider key formats (OpenAI, Anthropic, AWS, GitHub, GitLab, Google, Slack).',
     'd.g2.topics':'Topics','d.g2.topics.sub':'Prohibited conversation topics, assigned to the teams that must not discuss them.','d.g2.topics.none':'No topics are defined in the catalog.','d.g2.semantic':'Semantic matching','d.g2.semantic.managed':'Managed semantic detector — matches meaning, not just keywords.','d.g2.enforcedfor':'Enforced for','d.g2.noteams':'Not assigned to any team','d.g2.topic.match':'How it matches','d.g2.topic.assign':'Assigned teams',
-    'd.g2.cov':'Protection coverage','d.g2.cov.sub':'High-level safety outcomes covered by the managed detector pack.','d.g2.cov.protected':'Protected','d.g2.cov.partial':'Partial','d.g2.cov.none':'Not protected','d.g2.cov.gap':'No coverage','d.g2.cov.mixed':'Mixed','d.g2.cov.detectors':'detectors active','d.g2.cov.viewrules':'View technical rules','d.g2.pend':'{n} staged change(s)','d.g2.published':'Published {n} change(s).',
+    'd.g2.cov':'Protection coverage','d.g2.cov.sub':'High-level safety outcomes covered by the managed detector pack.','d.g2.cov.protected':'Protected','d.g2.cov.partial':'Partial','d.g2.cov.none':'Not protected','d.g2.cov.gap':'No coverage','d.g2.cov.mixed':'Mixed','d.g2.cov.detectors':'detectors active','d.g2.cov.viewrules':'Manage in Rules','d.g2.pend':'{n} staged change(s)','d.g2.published':'Published {n} change(s).',
     'd.g2.o.prompt':'Prompt attacks','d.g2.o.prompt.x':'Attempts to override instructions, extract the system prompt, or coerce the model.','d.g2.o.leak':'Sensitive-data leakage','d.g2.o.leak.x':'Secrets and regulated identifiers appearing in prompts or responses.','d.g2.o.harm':'Harmful content','d.g2.o.harm.x':'Jailbreak attempts toward prohibited or unsafe content.','d.g2.o.exfil':'Exfiltration','d.g2.o.exfil.x':'Attempts to move secrets or bulk sensitive data out of the protected workflow.','d.g2.o.obf':'Obfuscation','d.g2.o.obf.x':'Encoding or obfuscation used to smuggle instructions or data past filters.',
     'd.g2.topic.new':'New topic','d.g2.topic.customs':'Your custom topics','d.g2.topic.catalog':'Catalog topics','d.g2.custom':'Custom','d.g2.managedbadge':'Managed','d.g2.allteams':'All teams','d.g2.keywords':'{n} phrases',
     'd.g2.topic.why':'Why it triggers','d.g2.topic.whykw':'Triggers when a prompt or response contains any of these phrases (case-insensitive).','d.g2.nokw':'No phrases','d.g2.topic.action':'Action','d.g2.topic.status':'Status',
@@ -2701,7 +2703,7 @@ const i18n = {
     'd.g2.sens':'Конфиденциальные данные','d.g2.sens.sub':'Что шлюз обнаруживает в запросах и ответах и как каждая команда это обрабатывает.','d.g2.sens.detected':'Обнаруживается встроенными детекторами','d.g2.sens.handling':'Обработка по командам','d.g2.sens.handling.note':'Применяется ко всему встроенному обнаружению конфиденциальных данных для команды.','d.g2.sens.unavail':'Пользовательские определения конфиденциальных данных и форматы редактирования по типам недоступны в этом движке. Обработка (журнал / редакция / блокировка) настраивается по командам.','d.g2.always':'Всегда включено',
     'd.g2.pii.ssn':'Номер социального страхования','d.g2.pii.ssn.how':'Шаблон: последовательности 3-2-4 цифр (напр. 123-45-6789).','d.g2.pii.card':'Номер платёжной карты','d.g2.pii.card.how':'Шаблон: номера Visa, Mastercard, Amex и Discover, с разделителями и без.','d.g2.pii.key':'API-ключ или секрет','d.g2.pii.key.how':'Шаблон: присвоения учётных данных и известные форматы ключей провайдеров (OpenAI, Anthropic, AWS, GitHub, GitLab, Google, Slack).',
     'd.g2.topics':'Темы','d.g2.topics.sub':'Запрещённые темы разговоров, назначенные командам, которым нельзя их обсуждать.','d.g2.topics.none':'В каталоге не определены темы.','d.g2.semantic':'Семантическое сопоставление','d.g2.semantic.managed':'Управляемый семантический детектор — сопоставляет смысл, а не только ключевые слова.','d.g2.enforcedfor':'Применяется для','d.g2.noteams':'Не назначено ни одной команде','d.g2.topic.match':'Как сопоставляется','d.g2.topic.assign':'Назначенные команды',
-    'd.g2.cov':'Покрытие защиты','d.g2.cov.sub':'Высокоуровневые исходы безопасности, покрытые управляемым набором детекторов.','d.g2.cov.protected':'Защищено','d.g2.cov.partial':'Частично','d.g2.cov.none':'Не защищено','d.g2.cov.gap':'Нет покрытия','d.g2.cov.mixed':'Смешанно','d.g2.cov.detectors':'детекторов активно','d.g2.cov.viewrules':'Технические правила','d.g2.pend':'{n} изменений подготовлено','d.g2.published':'Опубликовано изменений: {n}.',
+    'd.g2.cov':'Покрытие защиты','d.g2.cov.sub':'Высокоуровневые исходы безопасности, покрытые управляемым набором детекторов.','d.g2.cov.protected':'Защищено','d.g2.cov.partial':'Частично','d.g2.cov.none':'Не защищено','d.g2.cov.gap':'Нет покрытия','d.g2.cov.mixed':'Смешанно','d.g2.cov.detectors':'детекторов активно','d.g2.cov.viewrules':'Управлять в Правилах','d.g2.pend':'{n} изменений подготовлено','d.g2.published':'Опубликовано изменений: {n}.',
     'd.g2.o.prompt':'Атаки на промпт','d.g2.o.prompt.x':'Попытки переопределить инструкции, извлечь системный промпт или принудить модель.','d.g2.o.leak':'Утечка конфиденциальных данных','d.g2.o.leak.x':'Секреты и регулируемые идентификаторы в запросах или ответах.','d.g2.o.harm':'Вредный контент','d.g2.o.harm.x':'Попытки джейлбрейка к запрещённому или небезопасному контенту.','d.g2.o.exfil':'Эксфильтрация','d.g2.o.exfil.x':'Попытки вывести секреты или массивы данных за пределы защищённого процесса.','d.g2.o.obf':'Обфускация','d.g2.o.obf.x':'Кодирование или обфускация для обхода фильтров.',
     'd.g2.topic.new':'Новая тема','d.g2.topic.customs':'Ваши пользовательские темы','d.g2.topic.catalog':'Темы каталога','d.g2.custom':'Пользоват.','d.g2.managedbadge':'Управляемая','d.g2.allteams':'Все команды','d.g2.keywords':'{n} фраз',
     'd.g2.topic.why':'Почему срабатывает','d.g2.topic.whykw':'Срабатывает, когда запрос или ответ содержит любую из этих фраз (без учёта регистра).','d.g2.nokw':'Нет фраз','d.g2.topic.action':'Действие','d.g2.topic.status':'Статус',
@@ -9475,7 +9477,7 @@ function wcGuardSection(icon,title,sub,body,actions,key){
     <span class="g-ic">${GUARD_ICONS[icon]||GUARD_ICONS.managed}</span>
     <div class="g2-secht"><h2>${esc(title)}</h2><p>${esc(sub)}</p></div>
     ${actions?`<div class="g2-secact" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">${actions}</div>`:''}
-    ${collapsible?`<span class="g-chev">${open?'▾':'▸'}</span>`:''}</div>${open?body:''}</section>`;
+    ${collapsible?`<span class="g-chev">▸</span>`:''}</div>${open?body:''}</section>`;
 }
 window.wcGuardSecToggle=(k)=>{ const G=window.wcGuard; if(!G) return; G.secOpen.has(k)?G.secOpen.delete(k):G.secOpen.add(k); wcGuardPaint(); };
 // A custom guardrail (topic or sensitive-data) is a governed keyword Rule.
@@ -9498,7 +9500,7 @@ function wcGuardPosture(){
     {n:String(topicsAssigned), l:t('d.g2.post.topics'), cls:''},
     {n:String(gaps.length), l:t('d.g2.post.gaps'), cls:gaps.length?'bad':'ok'},
   ];
-  const gapList=gaps.length?`<p class="g2-gaps"><b>${esc(t('d.g2.post.gapline'))}</b> ${gaps.map(x=>esc(t(x.o.name))).join(', ')}</p>`:`<p class="g2-gaps ok"><b>${esc(t('d.g2.post.nogaps'))}</b></p>`;
+  const gapList=gaps.length?`<p class="g2-gaps"><b>${esc(t('d.g2.post.gapline'))}</b> ${gaps.map(x=>esc(t(x.o.name))).join(', ')}</p>`:'';
   // Recent interventions from the audit stats (degrades gracefully with no DB).
   const s=G.stats; let interv='';
   if(s && Number(s.total_requests)>0){
@@ -9507,7 +9509,7 @@ function wcGuardPosture(){
       <div class="g2-interv"><span class="g2-ichip bad"><b>${fmtNum(s.block_count||0)}</b> ${esc(t('d.g2.post.blocked'))}</span><span class="g2-ichip warn"><b>${fmtNum(s.monitor_count||0)}</b> ${esc(t('d.g2.post.monitored'))}</span><span class="g2-ichip bad"><b>${fmtNum(s.attack_attempts||0)}</b> ${esc(t('d.g2.post.attacks'))}</span></div>
       ${reasons?`<div class="g2-kwchips" style="margin-top:8px">${reasons}</div>`:''}`;
   } else {
-    interv=`<p class="policy-note">${esc(t('d.g2.post.nointerv'))}</p>`;
+    interv='';
   }
   return wcGuardSection('managed', t('d.g2.post'), t('d.g2.post.sub'),
     `<div class="g2-tiles">${tiles.map(x=>`<div class="g2-tile ${x.cls}"><b>${esc(x.n)}</b><span>${esc(x.l)}</span></div>`).join('')}</div>${gapList}${interv}`,'','post');
@@ -9634,7 +9636,7 @@ function wcGuardCoverage(){
     </div>`;
   }).join('');
   return wcGuardSection('managed', t('d.g2.cov'), t('d.g2.cov.sub'),
-    `<div class="g2-cov">${rows}</div><div class="g-sub"><a href="#" onclick="nav('rules');return false" class="g-lnk">${esc(t('d.g2.cov.viewrules'))} →</a></div>`,'','cov');
+    `<div class="g2-cov">${rows}</div><a href="#" onclick="nav('rules');return false" class="g2-morelink">${esc(t('d.g2.cov.viewrules'))} →</a>`,'','cov');
 }
 function wcGuardWire(){
   const G=window.wcGuard; const box=document.getElementById('content'); if(!G||!box) return;
@@ -10387,7 +10389,6 @@ function wcPolIndexPaint(root){
   root.innerHTML=`<div class="rsk-rules">
     ${pageHead({title:tr('d.pol.hdr'), desc:esc(tr('d.pol.hdr.sub')), actions:wcState.pol.canManage?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''})}
     ${stats}
-    <div style="font-weight:600;font-size:14px;margin:14px 0 2px">${tr('d.pol.teampolicies')}</div>
     ${head}
     <div class="pol-shell">${rows||`<div class="rl-empty"><b>${tr('d.pol.none')}</b>${tr('d.pol.none.sub')}</div>`}</div>
   </div>`;
