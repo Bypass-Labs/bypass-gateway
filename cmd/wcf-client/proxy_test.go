@@ -4,9 +4,139 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/aifw/aifw/internal/applicationpolicy"
 )
+
+func TestDashboardActivityExcludesSuccessfulNonAIProxyTraffic(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer upstream.Close()
+
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	forward := func(host string) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, upstream.URL+"/status", nil)
+		request.Host = host
+		response := httptest.NewRecorder()
+		proxy.handleHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200", host, response.Code)
+		}
+	}
+
+	forward("updates.example")
+	if entries := proxy.RecentRequests(10); len(entries) != 0 {
+		t.Fatalf("successful non-AI request leaked into dashboard activity: %+v", entries)
+	}
+	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 0 || snapshot.Direct != 1 {
+		t.Fatalf("non-AI request counters = %+v", snapshot)
+	}
+	if count := timelineRequestCount(proxy); count != 0 {
+		t.Fatalf("non-AI request changed AI timeline count to %d", count)
+	}
+
+	forward("claude.ai")
+	entries := proxy.RecentRequests(10)
+	if len(entries) != 1 || entries[0].Provider != "Claude" || entries[0].Host != "claude.ai" {
+		t.Fatalf("recognized AI request missing from dashboard activity: %+v", entries)
+	}
+	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 1 || snapshot.Direct != 2 {
+		t.Fatalf("AI request counters = %+v", snapshot)
+	}
+	if count := timelineRequestCount(proxy); count != 1 {
+		t.Fatalf("AI timeline count = %d, want 1", count)
+	}
+
+	blockedRequest := httptest.NewRequest(http.MethodGet, "http://unlisted.example/", nil)
+	blockedResponse := httptest.NewRecorder()
+	proxy.blockDestinationPolicy(blockedResponse, blockedRequest, "unlisted.example", "", &BlockVerdict{
+		Blocked: true, Rule: "application-policy", Reason: "Application is not allowlisted",
+		Type: "application_policy", Label: "unlisted-application",
+	})
+	entries = proxy.RecentRequests(10)
+	if len(entries) != 2 || entries[0].Host != "unlisted.example" || entries[0].Action != "blocked" {
+		t.Fatalf("unknown policy block was not retained as evidence: %+v", entries)
+	}
+	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 1 {
+		t.Fatalf("unknown policy block changed AI request count: %+v", snapshot)
+	}
+	if count := timelineRequestCount(proxy); count != 1 {
+		t.Fatalf("unknown policy block changed AI timeline count to %d", count)
+	}
+}
+
+func TestMonitorCoverageDoesNotPromoteUnknownWebTrafficToAIActivity(t *testing.T) {
+	bundle := validDesktopPolicyBundle()
+	bundle.ApplicationPolicy.Mode = applicationpolicy.ModeMonitor
+	resealDesktopPolicyBundle(&bundle)
+	validated, err := validateClientPolicyBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enforcer := NewPolicyEnforcer(nil)
+	enforcer.applyPolicyBundle(validated)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+	proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+	proxy.SetEnforcer(enforcer)
+	if !proxy.RequiresFullApplicationCoverage() || !proxy.isAIHost("news.example") {
+		t.Fatal("monitor policy did not place the unknown destination in application-policy scope")
+	}
+
+	request := httptest.NewRequest(http.MethodPost, upstream.URL+"/submit", strings.NewReader(`{"prompt":"ordinary website form"}`))
+	request.Host = "news.example"
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", response.Code)
+	}
+	if entries := proxy.RecentRequests(10); len(entries) != 0 {
+		t.Fatalf("unknown monitor-scope traffic leaked into AI activity: %+v", entries)
+	}
+	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 0 {
+		t.Fatalf("unknown monitor-scope traffic changed AI count: %+v", snapshot)
+	}
+	if count := timelineRequestCount(proxy); count != 0 {
+		t.Fatalf("unknown monitor-scope traffic changed AI timeline count to %d", count)
+	}
+}
+
+func TestInfrastructureHostIsNotPromotedByProviderName(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+	proxy := NewProxy(&Config{
+		path:      filepath.Join(t.TempDir(), "client-config.json"),
+		TenantURL: "https://claude.ai",
+	}, nil)
+	if proxy.providerForHost("claude.ai") != "Claude" || proxy.isAIHost("claude.ai") {
+		t.Fatal("test precondition failed: tenant infrastructure host must be outside AI routing scope")
+	}
+
+	request := httptest.NewRequest(http.MethodGet, upstream.URL+"/health", nil)
+	request.Host = "claude.ai"
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", response.Code)
+	}
+	if entries := proxy.RecentRequests(10); len(entries) != 0 {
+		t.Fatalf("infrastructure request leaked into AI activity: %+v", entries)
+	}
+	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 0 {
+		t.Fatalf("infrastructure request changed AI count: %+v", snapshot)
+	}
+}
 
 func TestOrgAIConnectFailsClosedWithoutInspectionCA(t *testing.T) {
 	cfg := &Config{Mode: "org"}

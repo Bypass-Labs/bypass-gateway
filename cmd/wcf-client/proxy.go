@@ -321,22 +321,28 @@ type ProxyStats struct {
 	Direct  atomic.Int64
 	Blocked atomic.Int64
 	Errors  atomic.Int64
+	// AIRequests counts completed requests for recognized providers or
+	// tenant-managed applications. The transport counters above also include
+	// policy-scope traffic, so they cannot be presented as AI activity.
+	AIRequests atomic.Int64
 }
 
 // ProxySnapshot is a JSON-serializable stats snapshot.
 type ProxySnapshot struct {
-	Proxied int64 `json:"proxied"`
-	Direct  int64 `json:"direct"`
-	Blocked int64 `json:"blocked"`
-	Errors  int64 `json:"errors"`
+	Proxied    int64 `json:"proxied"`
+	Direct     int64 `json:"direct"`
+	Blocked    int64 `json:"blocked"`
+	Errors     int64 `json:"errors"`
+	AIRequests int64 `json:"ai_requests"`
 }
 
 func (s *ProxyStats) Snapshot() ProxySnapshot {
 	return ProxySnapshot{
-		Proxied: s.Proxied.Load(),
-		Direct:  s.Direct.Load(),
-		Blocked: s.Blocked.Load(),
-		Errors:  s.Errors.Load(),
+		Proxied:    s.Proxied.Load(),
+		Direct:     s.Direct.Load(),
+		Blocked:    s.Blocked.Load(),
+		Errors:     s.Errors.Load(),
+		AIRequests: s.AIRequests.Load(),
 	}
 }
 
@@ -672,6 +678,43 @@ func (p *Proxy) Uptime() time.Duration { return time.Since(p.started) }
 // RecentRequests returns up to n most recent request log entries.
 func (p *Proxy) RecentRequests(n int) []RequestEntry { return p.reqLog.Recent(n) }
 
+// dashboardRequestRelevant keeps the local activity feed focused on AI and
+// managed applications. Unknown destinations are retained only when WebCook
+// blocks them, because that policy decision explains a user-visible failure.
+func dashboardRequestRelevant(entry RequestEntry) bool {
+	return strings.TrimSpace(entry.Provider) != "" ||
+		strings.TrimSpace(entry.ApplicationID) != "" ||
+		entry.Action == "blocked"
+}
+
+func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
+	if !dashboardRequestRelevant(entry) {
+		return
+	}
+	p.reqLog.Add(entry)
+	if strings.TrimSpace(entry.Provider) != "" {
+		p.stats.AIRequests.Add(1)
+	}
+}
+
+func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
+	if !dashboardRequestRelevant(entry) {
+		return ""
+	}
+	return p.reqLog.Begin(entry)
+}
+
+func (p *Proxy) completeDashboardRequest(handle string, entry RequestEntry) {
+	if handle == "" {
+		p.recordDashboardRequest(entry)
+		return
+	}
+	p.reqLog.Complete(handle, entry)
+	if strings.TrimSpace(entry.Provider) != "" {
+		p.stats.AIRequests.Add(1)
+	}
+}
+
 // ProviderBreakdown returns per-provider usage stats sorted by request count.
 func (p *Proxy) ProviderBreakdown() []ProviderEntry { return p.providers.Breakdown() }
 
@@ -709,9 +752,13 @@ func goSafe(task string, fn func()) {
 	}()
 }
 
-// reportUsageAsync sends a usage event to the gateway in the background.
-// Only fires in org mode when a TenantURL is configured.
+// reportUsageAsync sends recognized AI activity and explicit policy blocks to
+// the gateway in the background. Successful unrelated proxy traffic is never
+// usage telemetry. Only fires in org mode when a TenantURL is configured.
 func (p *Proxy) reportUsageAsync(e RequestEntry) {
+	if !dashboardRequestRelevant(e) {
+		return
+	}
 	snap := p.cfg.Snapshot()
 	if snap.Mode != "org" || snap.TenantURL == "" || snap.AppID == "" || snap.DeviceID == "" {
 		return
@@ -914,16 +961,20 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	provider := p.providerForHost(host)
-	isAI := p.isAIHost(host)
-	applicationVerdict, bundleVersion := p.currentApplicationDecision(host, isAI)
+	inPolicyScope := p.isAIHost(host)
+	if !inPolicyScope {
+		provider = ""
+	}
+	isAI := provider != ""
+	applicationVerdict, bundleVersion := p.currentApplicationDecision(host, inPolicyScope)
 	if applicationVerdict != nil && applicationVerdict.Blocked {
 		p.blockDestinationPolicy(w, r, host, provider, applicationVerdict)
 		return
 	}
 
-	// Organization policy cannot be evaluated inside an opaque TLS tunnel.
-	// Fail closed when inspection material is unavailable instead of silently
-	// bypassing every model and content rule.
+	// AI model and content policy cannot be evaluated inside an opaque TLS
+	// tunnel. Fail closed when inspection material is unavailable instead of
+	// silently bypassing those controls.
 	if isAI && p.ca == nil && p.cfg.IsOrg() {
 		p.blockUnavailableInspection(w, r, host, provider, applicationVerdict, bundleVersion)
 		return
@@ -960,8 +1011,10 @@ func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, h
 		status = http.StatusServiceUnavailable
 	}
 	p.stats.Blocked.Add(1)
-	p.providers.Track(host, provider, false)
-	p.timeline.Record()
+	if provider != "" {
+		p.providers.Track(host, provider, false)
+		p.timeline.Record()
+	}
 	entry := RequestEntry{
 		Timestamp: time.Now(), Host: host, Method: r.Method, Path: r.URL.Path,
 		Action: "blocked", Provider: provider, StatusCode: status, Verdict: "block",
@@ -969,7 +1022,7 @@ func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, h
 		PolicyVersion: verdict.PolicyVersion, BundleVersion: verdict.BundleVersion,
 	}
 	applyApplicationEvidence(&entry, applicationEvidence(verdict))
-	p.reqLog.Add(entry)
+	p.recordDashboardRequest(entry)
 	p.reportUsageAsync(entry)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-WCF-Blocked", "true")
@@ -984,8 +1037,10 @@ func (p *Proxy) blockUnavailableInspection(w http.ResponseWriter, r *http.Reques
 	const rule = "tls-inspection-unavailable"
 	const reason = "TLS inspection is unavailable; organization policy cannot evaluate this AI request"
 	p.stats.Blocked.Add(1)
-	p.providers.Track(host, provider, false)
-	p.timeline.Record()
+	if provider != "" {
+		p.providers.Track(host, provider, false)
+		p.timeline.Record()
+	}
 	entry := RequestEntry{
 		Timestamp:     time.Now(),
 		Host:          host,
@@ -1003,7 +1058,7 @@ func (p *Proxy) blockUnavailableInspection(w http.ResponseWriter, r *http.Reques
 		recordObservedPolicy(applicationVerdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
 		applyApplicationEvidence(&entry, applicationEvidence(applicationVerdict))
 	}
-	p.reqLog.Add(entry)
+	p.recordDashboardRequest(entry)
 	p.reportUsageAsync(entry)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-WCF-Blocked", "true")
@@ -1174,7 +1229,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 					}
 					applyApplicationEvidence(&entry, appEvidence)
-					p.reqLog.Add(entry)
+					p.recordDashboardRequest(entry)
 					_, _ = tlsConn.Write([]byte(blockedResp))
 					p.reportUsageAsync(entry)
 					continue
@@ -1196,7 +1251,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 					RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 				}
 				applyApplicationEvidence(&entry, appEvidence)
-				p.reqLog.Add(entry)
+				p.recordDashboardRequest(entry)
 				_, _ = tlsConn.Write([]byte(blockedResp))
 				p.reportUsageAsync(entry)
 				continue
@@ -1226,7 +1281,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 					}
 					applyApplicationEvidence(&entry, appEvidence)
-					p.reqLog.Add(entry)
+					p.recordDashboardRequest(entry)
 					_, _ = tlsConn.Write([]byte(blockedResp))
 					p.reportUsageAsync(entry)
 					continue
@@ -1270,7 +1325,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 						QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
 					}
 					applyApplicationEvidence(&entry, appEvidence)
-					p.reqLog.Add(entry)
+					p.recordDashboardRequest(entry)
 					_, _ = fmt.Fprintf(tlsConn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n%sX-WCF-Blocked: true\r\n\r\n%s", quotaBlock.StatusCode, http.StatusText(quotaBlock.StatusCode), len(blockedBody), retryHeader, blockedBody)
 					p.reportUsageAsync(entry)
 					continue
@@ -1295,7 +1350,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			pendingEntry.QuotaRole = activeQuota.Role
 		}
 		applyApplicationEvidence(&pendingEntry, appEvidence)
-		logHandle := p.reqLog.Begin(pendingEntry)
+		logHandle := p.beginDashboardRequest(pendingEntry)
 		requestMeasurableQuotaResponse(req, quotaLease)
 		resp, err := directTransport.RoundTrip(req)
 		if err != nil {
@@ -1321,7 +1376,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				}
 			}
 			applyApplicationEvidence(&entry, appEvidence)
-			p.reqLog.Complete(logHandle, entry)
+			p.completeDashboardRequest(logHandle, entry)
 			p.reportUsageAsync(entry)
 			tlsConn.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"))
 			break
@@ -1490,7 +1545,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 			entry.QuotaRole = activeQuota.Role
 		}
 		applyApplicationEvidence(&entry, appEvidence)
-		p.reqLog.Complete(logHandle, entry)
+		p.completeDashboardRequest(logHandle, entry)
 		p.providers.Track(host, provider, false)
 		p.timeline.Record()
 		p.reportUsageAsync(entry)
@@ -1507,7 +1562,7 @@ func (p *Proxy) recordMITMTransportError(host, provider, detection string) {
 		p.providers.Track(host, provider, true)
 		p.timeline.Record()
 	}
-	p.reqLog.Add(RequestEntry{
+	p.recordDashboardRequest(RequestEntry{
 		Timestamp:  time.Now(),
 		Host:       host,
 		Method:     http.MethodConnect,
@@ -1528,7 +1583,7 @@ func (p *Proxy) recordMITMRequestError(host, provider, method string, status int
 		p.providers.Track(host, provider, true)
 		p.timeline.Record()
 	}
-	p.reqLog.Add(RequestEntry{
+	p.recordDashboardRequest(RequestEntry{
 		Timestamp:  time.Now(),
 		Host:       host,
 		Method:     method,
@@ -1559,7 +1614,7 @@ func (p *Proxy) blockMITMDestinationPolicy(conn net.Conn, req *http.Request, hos
 		PolicyVersion: verdict.PolicyVersion, BundleVersion: verdict.BundleVersion,
 	}
 	applyApplicationEvidence(&entry, applicationEvidence(verdict))
-	p.reqLog.Add(entry)
+	p.recordDashboardRequest(entry)
 	_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\nX-WCF-Blocked: true\r\n\r\n%s", status, http.StatusText(status), len(body), body)
 	p.reportUsageAsync(entry)
 }
@@ -1571,7 +1626,10 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 		targetAddr += ":443"
 	}
 
-	isAI := p.isAIHost(host)
+	isAI := p.isAIHost(host) && strings.TrimSpace(provider) != ""
+	if !isAI {
+		provider = ""
+	}
 	start := time.Now()
 	entry := RequestEntry{
 		Timestamp: start, Host: host, Method: http.MethodConnect, Action: "pending",
@@ -1581,7 +1639,7 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 		recordObservedPolicy(applicationVerdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
 		applyApplicationEvidence(&entry, applicationEvidence(applicationVerdict))
 	}
-	logHandle := p.reqLog.Begin(entry)
+	logHandle := p.beginDashboardRequest(entry)
 	if isAI {
 		p.providers.Track(host, provider, false)
 		p.timeline.Record()
@@ -1598,7 +1656,7 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 		} else {
 			p.stats.Direct.Add(1)
 		}
-		p.reqLog.Complete(logHandle, entry)
+		p.completeDashboardRequest(logHandle, entry)
 		if isAI {
 			p.reportUsageAsync(entry)
 		}
@@ -1656,11 +1714,15 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	provider := p.providerForHost(host)
-	isAI := p.isAIHost(host)
+	inPolicyScope := p.isAIHost(host)
+	if !inPolicyScope {
+		provider = ""
+	}
+	isAI := strings.TrimSpace(provider) != ""
 	var applicationVerdict *BlockVerdict
 	enforcer := p.enforcer.Load()
 	bundleVersion := ""
-	if isAI && enforcer != nil {
+	if inPolicyScope && enforcer != nil {
 		bundleVersion = enforcer.BundleVersion()
 		applicationVerdict = enforcer.EvaluateApplication(host)
 		if applicationVerdict != nil && applicationVerdict.Blocked {
@@ -1746,7 +1808,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					PolicyVersion: localPolicyVersion, BundleVersion: localBundleVersion, RuleOutcomes: localRuleOutcomes,
 				}
 				applyApplicationEvidence(&entry, appEvidence)
-				p.reqLog.Add(entry)
+				p.recordDashboardRequest(entry)
 				w.WriteHeader(403)
 				_ = json.NewEncoder(w).Encode(map[string]string{
 					"error": v.Reason, "rule": v.Rule, "type": "policy_block",
@@ -1767,7 +1829,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				RequestID: uuid.NewString(), UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 			}
 			applyApplicationEvidence(&entry, appEvidence)
-			p.reqLog.Add(entry)
+			p.recordDashboardRequest(entry)
 			w.WriteHeader(http.StatusForbidden)
 			_ = json.NewEncoder(w).Encode(map[string]string{
 				"error": v.Reason, "rule": v.Rule, "type": "content_rule_block", "policy_version": v.PolicyVersion,
@@ -1793,7 +1855,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					UserPrompt: extractUserPrompt([]byte(reqBodyStr)),
 				}
 				applyApplicationEvidence(&entry, appEvidence)
-				p.reqLog.Add(entry)
+				p.recordDashboardRequest(entry)
 				w.WriteHeader(403)
 				_ = json.NewEncoder(w).Encode(map[string]string{
 					"error": v.Reason, "rule": v.Rule, "type": "content_block",
@@ -1831,7 +1893,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 					QuotaRole: activeQuota.Role, QuotaReason: v.Reason,
 				}
 				applyApplicationEvidence(&entry, appEvidence)
-				p.reqLog.Add(entry)
+				p.recordDashboardRequest(entry)
 				w.WriteHeader(quotaBlock.StatusCode)
 				_ = json.NewEncoder(w).Encode(map[string]string{
 					"error": v.Reason, "rule": v.Rule, "type": v.Type,
@@ -1861,7 +1923,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		pendingEntry.QuotaRole = activeQuota.Role
 	}
 	applyApplicationEvidence(&pendingEntry, appEvidence)
-	logHandle := p.reqLog.Begin(pendingEntry)
+	logHandle := p.beginDashboardRequest(pendingEntry)
 	requestMeasurableQuotaResponse(r, quotaLease)
 	resp, err := directTransport.RoundTrip(r)
 	if err != nil {
@@ -1889,7 +1951,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		applyApplicationEvidence(&entry, appEvidence)
-		p.reqLog.Complete(logHandle, entry)
+		p.completeDashboardRequest(logHandle, entry)
 		if isAI {
 			p.reportUsageAsync(entry)
 		}
@@ -2059,7 +2121,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		entry.QuotaRole = activeQuota.Role
 	}
 	applyApplicationEvidence(&entry, appEvidence)
-	p.reqLog.Complete(logHandle, entry)
+	p.completeDashboardRequest(logHandle, entry)
 	if isAI {
 		p.reportUsageAsync(entry)
 	}
