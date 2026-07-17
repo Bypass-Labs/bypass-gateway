@@ -2234,6 +2234,9 @@ const i18n = {
     'd.g2.err.name':'A display name is required.','d.g2.err.kw':'Add at least one trigger phrase.','d.g2.err.invalid':'Resolve validation errors before enforcing. Save as Draft to continue.','d.g2.err.conflict':'Policy changed elsewhere — reopen and try again.','d.g2.err.save':'Could not save the topic.',
     'd.g2.saved.topic':'Topic “{name}” updated','d.g2.created.topic':'Topic “{name}” created','d.g2.archived.topic':'Topic archived','d.g2.disabled.topic':'Topic disabled','d.g2.submitted.topic':'Topic “{name}” submitted for approval (high-impact block rule)',
     'd.g2.saved.sens':'Definition “{name}” updated','d.g2.created.sens':'Definition “{name}” created','d.g2.submitted.sens':'Definition “{name}” submitted for approval (high-impact block rule)',
+    'd.g2.dt.api_key':'API key / secret','d.g2.dt.ssn':'Social Security number','d.g2.dt.credit_card':'Credit card','d.g2.dt.prompt_injection':'Prompt injection',
+    'd.g2.sens.new':'New definition','d.g2.sens.edit':'Edit definition','d.g2.sens.customs':'Custom sensitive-data definitions','d.g2.sens.nocustom':'No custom definitions yet. Add one to detect business-specific sensitive data.',
+    'd.g2.f.datacat':'Data categories','d.g2.f.datacat.help':'Built-in patterns the runtime matches. Select the categories this definition covers.','d.g2.f.kwctx':'Keywords / context','d.g2.f.kwctx.ph':'Type a keyword and press Enter','d.g2.f.kwctx.help':'Optional. The definition also triggers when any of these appear in the text.','d.g2.nokwctx':'No keywords','d.g2.f.sensunavail':'Custom regex, per-type redaction formats, and confidence thresholds are not available in this engine. Built-in PII redaction is configured per team above.','d.g2.err.sig':'Select at least one data category or add a keyword.',
     'd.guard.pii':'PII handling','d.guard.pii.desc':'Detect, log, redact, or block personal data in prompts and responses.','d.guard.topics':'Blocked topics','d.guard.topics.desc':'Subjects the assistant must refuse per team.','d.guard.tools':'Tool permissions','d.guard.tools.desc':'Which tools/functions each team may or may not use.','d.guard.scopes':'Data scopes','d.guard.scopes.desc':'ABAC data-access patterns granted or denied.','d.guard.models':'Models & endpoints','d.guard.models.desc':'Which models and API endpoints are enabled.','d.guard.io':'Input / output controls','d.guard.io.desc':'Prompt-injection & PII detectors on input; redaction on output.','d.guard.io.sum':'Managed via Rules detectors','d.guard.limits':'Usage limits','d.guard.limits.desc':'Daily token caps and per-minute request rate.',
     'd.guard.edit.pii':'Configure PII handling','d.guard.edit.limits':'Configure usage limits','d.guard.edit.pii.note':'Set how each team handles personal data. Changes publish as governed policy updates (audited).','d.guard.edit.limits.note':'Set daily token and per-minute request caps per team (0 = no limit). Governed & audited.','d.guard.changed':'changed','d.guard.saved':'Published {n} team update(s).','d.guard.audit':'View audit history',
     'd.guard.managed':'Managed rules','d.guard.managed.desc':'Built-in detectors that protect every request.','d.guard.active':'active','d.guard.teamschanged':'team(s) with staged changes','d.guard.publish':'Publish changes','d.guard.publishing':'Publishing…','d.guard.teams':'teams','d.guard.none':'None configured','d.guard.effnote':'Effective configuration across teams. Edit it on the linked screen.','d.guard.editin':'Edit in',
@@ -2628,6 +2631,9 @@ const i18n = {
     'd.g2.err.name':'Требуется отображаемое имя.','d.g2.err.kw':'Добавьте хотя бы одну триггерную фразу.','d.g2.err.invalid':'Устраните ошибки валидации перед применением. Сохраните как черновик, чтобы продолжить.','d.g2.err.conflict':'Политика изменена в другом месте — откройте заново и повторите.','d.g2.err.save':'Не удалось сохранить тему.',
     'd.g2.saved.topic':'Тема «{name}» обновлена','d.g2.created.topic':'Тема «{name}» создана','d.g2.archived.topic':'Тема архивирована','d.g2.disabled.topic':'Тема отключена','d.g2.submitted.topic':'Тема «{name}» отправлена на утверждение (правило блокировки высокого влияния)',
     'd.g2.saved.sens':'Определение «{name}» обновлено','d.g2.created.sens':'Определение «{name}» создано','d.g2.submitted.sens':'Определение «{name}» отправлено на утверждение (правило блокировки высокого влияния)',
+    'd.g2.dt.api_key':'API-ключ / секрет','d.g2.dt.ssn':'Номер социального страхования','d.g2.dt.credit_card':'Банковская карта','d.g2.dt.prompt_injection':'Инъекция промпта',
+    'd.g2.sens.new':'Новое определение','d.g2.sens.edit':'Изменить определение','d.g2.sens.customs':'Пользовательские определения конфиденциальных данных','d.g2.sens.nocustom':'Пока нет пользовательских определений. Добавьте, чтобы обнаруживать специфичные для бизнеса данные.',
+    'd.g2.f.datacat':'Категории данных','d.g2.f.datacat.help':'Встроенные шаблоны, которые сопоставляет рантайм. Выберите категории для этого определения.','d.g2.f.kwctx':'Ключевые слова / контекст','d.g2.f.kwctx.ph':'Введите ключевое слово и нажмите Enter','d.g2.f.kwctx.help':'Необязательно. Определение также срабатывает, когда любое из них встречается в тексте.','d.g2.nokwctx':'Нет ключевых слов','d.g2.f.sensunavail':'Пользовательские regex, форматы редактирования по типам и пороги уверенности недоступны в этом движке. Встроенное редактирование PII настраивается по командам выше.','d.g2.err.sig':'Выберите хотя бы одну категорию данных или добавьте ключевое слово.',
     'd.guard.pii':'Обработка PII','d.guard.pii.desc':'Обнаружение, лог, маскирование или блокировка персональных данных.','d.guard.topics':'Заблокированные темы','d.guard.topics.desc':'Темы, от которых ассистент должен отказываться (по командам).','d.guard.tools':'Права на инструменты','d.guard.tools.desc':'Какие инструменты/функции разрешены каждой команде.','d.guard.scopes':'Области данных','d.guard.scopes.desc':'ABAC-шаблоны доступа к данным (разрешено/запрещено).','d.guard.models':'Модели и эндпоинты','d.guard.models.desc':'Какие модели и API-эндпоинты включены.','d.guard.io':'Контроль ввода / вывода','d.guard.io.desc':'Детекторы инъекций и PII на входе; маскирование на выходе.','d.guard.io.sum':'Настраивается в Правилах','d.guard.limits':'Лимиты использования','d.guard.limits.desc':'Дневные лимиты токенов и частота запросов в минуту.',
     'd.guard.edit.pii':'Настроить обработку PII','d.guard.edit.limits':'Настроить лимиты','d.guard.edit.pii.note':'Задайте, как каждая команда обрабатывает персональные данные. Изменения публикуются как управляемые обновления (с аудитом).','d.guard.edit.limits.note':'Задайте дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Управляемо и с аудитом.','d.guard.changed':'изменено','d.guard.saved':'Опубликовано обновлений: {n}.','d.guard.audit':'История аудита',
     'd.guard.managed':'Управляемые правила','d.guard.managed.desc':'Встроенные детекторы, защищающие каждый запрос.','d.guard.active':'активно','d.guard.teamschanged':'команд с изменениями','d.guard.publish':'Опубликовать','d.guard.publishing':'Публикация…','d.guard.teams':'команд','d.guard.none':'Не настроено','d.guard.effnote':'Действующая конфигурация по командам. Редактируется на связанном экране.','d.guard.editin':'Изменить в',
@@ -9377,10 +9383,36 @@ function wcGuardSensitive(){
   const G=window.wcGuard; const {work}=G; const ro=!G.canManage;
   const detectors=GUARD_PII_BUILTIN.map(p=>`<div class="g2-item"><div class="g2-itemmain"><b>${esc(t(p.name))}</b><span class="g2-always">${esc(t('d.g2.always'))}</span></div><div class="g2-itemsub">${esc(t(p.how))}</div></div>`).join('');
   const rows=work.map((w,i)=>`<div class="g-row"><span class="g-team">${esc(wcRolePretty(w))}</span><span class="g-ctrl"><div class="seg mini">${['log','redact','block'].map(m=>`<button type="button" class="${(w.pii_policy||'log')===m?'on i-'+(m==='block'?'Block':'Monitor'):''}" ${ro?'disabled':''} data-gpii="${i}:${m}">${esc(tr('d.pol.pii.'+m))}</button>`).join('')}</div></span></div>`).join('');
-  return wcGuardSection('pii', t('d.g2.sens'), t('d.g2.sens.sub'),
-    `<div class="g-sub"><b>${esc(t('d.g2.sens.detected'))}</b> <span class="g2-always">${esc(t('d.g2.always'))}</span></div><div class="g2-items">${detectors}</div>
+  // Custom sensitive-data definitions (governed rules with data_types / keywords).
+  const custom=wcGuardCustomSensitive();
+  const dtName=d=>{const m=GUARD_DATA_TYPES.find(x=>x[0]===d);return m?t(m[1]):d;};
+  const customItems=custom.map(r=>{
+    const key='csens:'+r.id; const open=G.expanded.has(key);
+    const dts=(r.conditions&&r.conditions.data_types)||[]; const kw=(r.conditions&&r.conditions.keywords)||[];
+    const teams=guardRuleTeams(r);
+    const meta=`${dts.map(dtName).map(esc).join(', ')||esc(t('d.g2.nokw'))} · ${esc(ruleActionLabel(r.effective_action))} · ${teams?teams.map(x=>esc(wcRolePretty({name:x}))).join(', '):esc(t('d.g2.allteams'))} · ${esc(guardRuleStatusLabel(r))}`;
+    return `<div class="g2-topic custom ${open?'open':''}">
+      <button type="button" class="g2-topichead" onclick="wcGuardToggle('${esc(key)}')" aria-expanded="${open}">
+        <span class="g2-badge">${esc(t('d.g2.custom'))}</span>
+        <span class="g2-tmain"><b>${esc(r.name||r.id)}</b><span class="g2-tdesc">${esc(r.description||'')}</span><span class="g2-tmeta">${meta}</span></span>
+        <span class="g-chev">${open?'▾':'▸'}</span></button>
+      ${open?`<div class="g2-topicbody">
+        <div class="g2-kv"><span>${esc(t('d.g2.f.datacat'))}</span><b>${dts.map(dtName).map(esc).join(', ')||'—'}</b></div>
+        ${kw.length?`<div class="g-sub"><b>${esc(t('d.g2.f.kwctx'))}</b></div><div class="g2-kwchips">${kw.map(k=>`<span class="pchipx">${esc(k)}</span>`).join('')}</div>`:''}
+        <div class="g2-kv"><span>${esc(t('d.g2.topic.action'))}</span><b>${esc(ruleActionLabel(r.effective_action))}</b></div>
+        <div class="g2-kv"><span>${esc(t('d.g2.topic.assign'))}</span><b>${teams?teams.map(x=>esc(wcRolePretty({name:x}))).join(', '):esc(t('d.g2.allteams'))}</b></div>
+        <div class="g2-kv"><span>${esc(t('d.g2.topic.status'))}</span><b>${esc(guardRuleStatusLabel(r))}</b></div>
+        ${wcGuardTesterMarkup('csens:'+r.id, kw, dts)}
+        ${ro?'':`<div class="g2-itemactions"><button class="btn sm" onclick="wcGuardSensEditor('${esc(r.id)}')">${esc(t('d.g2.edit'))}</button><button class="btn sm" onclick="wcGuardTopicDuplicate('${esc(r.id)}')">${esc(t('d.g2.duplicate'))}</button>${r.status==='active'?`<button class="btn sm danger" onclick="wcGuardRuleTransition('${esc(r.id)}','disable')">${esc(t('d.g2.disable'))}</button>`:`<button class="btn sm danger" onclick="wcGuardRuleTransition('${esc(r.id)}','archive')">${esc(t('d.g2.archive'))}</button>`}</div>`}
+      </div>`:''}</div>`;
+  }).join('');
+  const newBtn=ro?'':`<button class="btn sm primary" onclick="wcGuardSensEditor('')">＋ ${esc(t('d.g2.sens.new'))}</button>`;
+  const body=`<div class="g-sub"><b>${esc(t('d.g2.sens.detected'))}</b> <span class="g2-always">${esc(t('d.g2.always'))}</span></div><div class="g2-items">${detectors}</div>
      <div class="g-sub"><b>${esc(t('d.g2.sens.handling'))}</b> <span class="dim">${esc(t('d.g2.sens.handling.note'))}</span></div><div class="g-rows">${rows}</div>
-     <p class="policy-note">${esc(t('d.g2.sens.unavail'))}</p>`);
+     <div class="g2-sublabel">${esc(t('d.g2.sens.customs'))}</div>
+     ${custom.length?`<div class="g2-topics">${customItems}</div>`:`<p class="g-explain">${esc(t('d.g2.sens.nocustom'))}</p>`}
+     <p class="policy-note">${esc(t('d.g2.sens.unavail'))}</p>`;
+  return wcGuardSection('pii', t('d.g2.sens'), t('d.g2.sens.sub'), body, newBtn);
 }
 function wcGuardTopics(){
   const G=window.wcGuard; const {cat,work}=G; const ro=!G.canManage; const desc=cat.topicDesc||{};
@@ -9430,22 +9462,28 @@ function wcGuardTopics(){
     ${cats.length?`<div class="g2-topics">${items}</div>`:`<p class="g-explain">${esc(t('d.g2.topics.none'))}</p>`}`;
   return wcGuardSection('topics', t('d.g2.topics'), t('d.g2.topics.sub'), body, newBtn);
 }
-// Inline tester: check a sample prompt against a keyword set (client-side
-// preview of the same substring match the runtime enforces).
-function wcGuardTesterMarkup(scope,keywords){
+// Inline tester: preview of the same match the runtime enforces — keyword
+// substring plus (for sensitive-data) the built-in data-type patterns.
+const GUARD_DT_PATTERNS={
+  ssn:/\b\d{3}[-\s]\d{2}[-\s]\d{4}\b/,
+  credit_card:/\b(?:\d[ -]?){13,16}\b/,
+  api_key:/\b(?:sk|pk|api|key|token|secret)[-_]?[A-Za-z0-9]{16,}\b|\b[A-Za-z0-9_\-]{32,}\b/i,
+};
+function wcGuardTesterMarkup(scope,keywords,dataTypes){
   return `<div class="g2-tester" data-tester="${esc(scope)}">
     <label class="enf-lab">${esc(t('d.g2.test'))}</label>
-    <textarea class="input g2-testin" rows="2" placeholder="${esc(t('d.g2.test.ph'))}" data-testkw="${esc(JSON.stringify(keywords||[]))}"></textarea>
+    <textarea class="input g2-testin" rows="2" placeholder="${esc(t('d.g2.test.ph'))}" data-testkw="${esc(JSON.stringify(keywords||[]))}" data-testdt="${esc(JSON.stringify(dataTypes||[]))}"></textarea>
     <div class="g2-testout" aria-live="polite"></div></div>`;
 }
 function wcGuardTesterRun(el){
   const ta=el.querySelector('.g2-testin'); const out=el.querySelector('.g2-testout');
-  let kw=[]; try{ kw=JSON.parse(ta.dataset.testkw||'[]'); }catch(_){ kw=[]; }
-  const text=(ta.value||'').toLowerCase();
+  let kw=[],dt=[]; try{ kw=JSON.parse(ta.dataset.testkw||'[]'); }catch(_){} try{ dt=JSON.parse(ta.dataset.testdt||'[]'); }catch(_){}
   if(!ta.value.trim()){ out.innerHTML=''; return; }
-  const hits=kw.filter(k=>text.includes(k.toLowerCase()));
+  const text=ta.value; const lower=text.toLowerCase();
+  const hits=kw.filter(k=>lower.includes(k.toLowerCase())).map(esc);
+  dt.forEach(d=>{ const re=GUARD_DT_PATTERNS[d]; if(re&&re.test(text)) hits.push(esc(t('d.g2.dt.'+d))); });
   out.innerHTML=hits.length
-    ? `<span class="g2-testhit">${esc(t('d.g2.test.match'))}</span> ${hits.map(h=>`<span class="pchipx deny">${esc(h)}</span>`).join('')}`
+    ? `<span class="g2-testhit">${esc(t('d.g2.test.match'))}</span> ${hits.map(h=>`<span class="pchipx deny">${h}</span>`).join('')}`
     : `<span class="g2-testmiss">${esc(t('d.g2.test.nomatch'))}</span>`;
 }
 function wcGuardCoverage(){
@@ -9477,34 +9515,42 @@ function wcGuardWire(){
   box.querySelectorAll('.g2-tester').forEach(el=>{const ta=el.querySelector('.g2-testin'); if(ta) ta.oninput=()=>wcGuardTesterRun(el);});
 }
 // --- Custom topic builder: creates/updates a governed keyword Rule ---
-window.wcGuardTopicEditor=(ruleId)=>{
+const GUARD_DATA_TYPES=[['api_key','d.g2.dt.api_key'],['ssn','d.g2.dt.ssn'],['credit_card','d.g2.dt.credit_card'],['prompt_injection','d.g2.dt.prompt_injection']];
+window.wcGuardSensEditor=(ruleId)=>wcGuardTopicEditor(ruleId,'sens');
+window.wcGuardTopicEditor=(ruleId,mode)=>{
   const G=window.wcGuard; if(!G||!G.canManage) return;
+  mode=mode||'topic';
   const ex=ruleId?(G.rules||[]).find(r=>r.id===ruleId):null;
   window.wcGuardTE={
-    id:ruleId||'', name:ex?ex.name||'':'', description:ex?ex.description||'':'',
+    mode, id:ruleId||'', name:ex?ex.name||'':'', description:ex?ex.description||'':'',
     keywords:ex?[...((ex.conditions&&ex.conditions.keywords)||[])]:[],
+    dataTypes:ex?[...((ex.conditions&&ex.conditions.data_types)||[])]:[],
     action:ex?(ex.effective_action||'monitor'):'monitor',
     teams:ex?[...((ex.conditions&&ex.conditions.roles)||[])]:[],
     status:ex?(ex.status==='active'?'enforce':'draft'):'draft',
   };
+  const sens=mode==='sens';
   const body=document.createElement('div');
   const cancel=wcMkBtn(t('d.apps.cancel'),'',wcCloseSheet);
   const save=wcMkBtn(ex?t('d.g2.save'):t('d.g2.create'),'primary',()=>wcGuardTopicSave(save));
-  wcSheet({title:ex?t('d.g2.topic.edit'):t('d.g2.topic.new'),body,foot:[cancel,save]});
+  wcSheet({title:ex?t(sens?'d.g2.sens.edit':'d.g2.topic.edit'):t(sens?'d.g2.sens.new':'d.g2.topic.new'),body,foot:[cancel,save]});
   wcGuardTopicPaint(body);
 };
 function wcGuardTopicPaint(body,focusKw){
-  const TE=window.wcGuardTE; const G=window.wcGuard;
+  const TE=window.wcGuardTE; const G=window.wcGuard; const sens=TE.mode==='sens';
   body.innerHTML=`
     <div class="d-sec"><h3>${esc(t('d.g2.topic.def'))}</h3>
       <div class="tool-field" style="margin-bottom:12px"><label for="gteName">${esc(t('d.g2.f.name'))}</label><input id="gteName" class="input" maxlength="128" value="${esc(TE.name)}" placeholder="${esc(t('d.g2.f.name.ph'))}"></div>
       <div class="tool-field"><label for="gteDesc">${esc(t('d.g2.f.desc'))}</label><textarea id="gteDesc" class="input" rows="2" maxlength="2000" placeholder="${esc(t('d.g2.f.desc.ph'))}">${esc(TE.description)}</textarea></div></div>
     <div class="d-sec"><h3>${esc(t('d.g2.topic.detect'))}</h3>
-      <label class="enf-lab">${esc(t('d.g2.f.keywords'))}</label>
-      <div class="appcfg-chips">${TE.keywords.map((k,i)=>`<span class="pchipx deny">${esc(k)}<span class="x" data-gtekw="${i}">✕</span></span>`).join('')||`<span class="dim">${esc(t('d.g2.nokw'))}</span>`}</div>
-      <input id="gteKw" class="input" placeholder="${esc(t('d.g2.f.keywords.ph'))}">
-      <p class="appcfg-help">${esc(t('d.g2.f.keywords.help'))}</p>
-      <p class="policy-note">${esc(t('d.g2.f.unavail'))}</p></div>
+      ${sens?`<label class="enf-lab">${esc(t('d.g2.f.datacat'))}</label>
+      <div class="g2-checks">${GUARD_DATA_TYPES.map(([d,k])=>`<label class="g2-chk"><input type="checkbox" data-gtedt="${d}" ${TE.dataTypes.includes(d)?'checked':''}> ${esc(t(k))}</label>`).join('')}</div>
+      <p class="appcfg-help">${esc(t('d.g2.f.datacat.help'))}</p>
+      <label class="enf-lab" style="margin-top:14px">${esc(t('d.g2.f.kwctx'))}</label>`:`<label class="enf-lab">${esc(t('d.g2.f.keywords'))}</label>`}
+      <div class="appcfg-chips">${TE.keywords.map((k,i)=>`<span class="pchipx deny">${esc(k)}<span class="x" data-gtekw="${i}">✕</span></span>`).join('')||`<span class="dim">${esc(sens?t('d.g2.nokwctx'):t('d.g2.nokw'))}</span>`}</div>
+      <input id="gteKw" class="input" placeholder="${esc(sens?t('d.g2.f.kwctx.ph'):t('d.g2.f.keywords.ph'))}">
+      <p class="appcfg-help">${esc(sens?t('d.g2.f.kwctx.help'):t('d.g2.f.keywords.help'))}</p>
+      <p class="policy-note">${esc(sens?t('d.g2.f.sensunavail'):t('d.g2.f.unavail'))}</p></div>
     <div class="d-sec"><h3>${esc(t('d.g2.topic.enf'))}</h3>
       <label class="enf-lab">${esc(t('d.g2.f.action'))}</label>
       <div class="seg" id="gteAction">${['monitor','block'].map(a=>`<button type="button" data-a="${a}" class="${TE.action===a?'on':''}">${esc(ruleActionLabel(a))}</button>`).join('')}</div>
@@ -9514,10 +9560,11 @@ function wcGuardTopicPaint(body,focusKw){
       <p class="appcfg-help">${esc(t('d.g2.f.teams.help'))}</p>
       <label class="enf-lab" style="margin-top:14px">${esc(t('d.g2.f.status'))}</label>
       <div class="seg" id="gteStatus">${[['draft','d.g2.st.draft'],['enforce','d.g2.st.enforce']].map(([s,k])=>`<button type="button" data-s="${s}" class="${TE.status===s?'on':''}">${esc(t(k))}</button>`).join('')}</div></div>
-    <div class="d-sec"><h3>${esc(t('d.g2.topic.testh'))}</h3><p class="appcfg-help" style="margin-top:0">${esc(t('d.g2.test.note'))}</p>${wcGuardTesterMarkup('editor',TE.keywords)}</div>
+    <div class="d-sec"><h3>${esc(t('d.g2.topic.testh'))}</h3><p class="appcfg-help" style="margin-top:0">${esc(t('d.g2.test.note'))}</p>${wcGuardTesterMarkup('editor',TE.keywords,sens?TE.dataTypes:[])}</div>
     <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>`;
   body.querySelector('#gteName').oninput=e=>TE.name=e.target.value;
   body.querySelector('#gteDesc').oninput=e=>TE.description=e.target.value;
+  body.querySelectorAll('[data-gtedt]').forEach(cb=>cb.onchange=()=>{const d=cb.dataset.gtedt;const s=new Set(TE.dataTypes);cb.checked?s.add(d):s.delete(d);TE.dataTypes=[...s];wcGuardTopicPaint(body);});
   body.querySelectorAll('[data-gtekw]').forEach(x=>x.onclick=()=>{TE.keywords.splice(+x.dataset.gtekw,1);wcGuardTopicPaint(body,true);});
   const kwIn=body.querySelector('#gteKw'); kwIn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value.trim().toLowerCase();if(v&&[...v].length<=128&&!TE.keywords.includes(v)){TE.keywords.push(v);wcGuardTopicPaint(body,true);}}};
   body.querySelectorAll('#gteAction button').forEach(b=>b.onclick=()=>{TE.action=b.dataset.a;wcGuardTopicPaint(body);});
@@ -9528,22 +9575,24 @@ function wcGuardTopicPaint(body,focusKw){
 }
 window.wcGuardTopicDuplicate=(ruleId)=>{
   const G=window.wcGuard; const r=(G.rules||[]).find(x=>x.id===ruleId); if(!r) return;
-  wcGuardTopicEditor(''); const TE=window.wcGuardTE;
+  const dt=(r.conditions&&r.conditions.data_types||[]);
+  wcGuardTopicEditor('', dt.length?'sens':'topic'); const TE=window.wcGuardTE;
   TE.name=(r.name||'')+' '+t('d.g2.copysuffix'); TE.description=r.description||'';
-  TE.keywords=[...((r.conditions&&r.conditions.keywords)||[])]; TE.action=r.effective_action||'monitor';
+  TE.keywords=[...((r.conditions&&r.conditions.keywords)||[])]; TE.dataTypes=[...dt]; TE.action=r.effective_action||'monitor';
   TE.teams=[...((r.conditions&&r.conditions.roles)||[])]; TE.status='draft';
   const b=document.getElementById('wcSheetBody'); if(b) wcGuardTopicPaint(b);
 };
-window.wcGuardTopicSave=async(btn,dataTypes)=>{
+window.wcGuardTopicSave=async(btn)=>{
   const TE=window.wcGuardTE; const G=window.wcGuard; if(!TE||!G) return;
-  const isSens=Array.isArray(dataTypes)&&dataTypes.length;
+  const isSens=TE.mode==='sens';
   const setErr=m=>{const r=document.querySelector('#wcSheetBody [data-tool-form-error]');if(r){r.textContent=m;r.hidden=!m;if(m)r.focus?.();}};
   setErr('');
   if(!TE.name.trim()){ setErr(t('d.g2.err.name')); return; }
-  if(!TE.keywords.length && !isSens){ setErr(t('d.g2.err.kw')); return; }
+  if(isSens){ if(!TE.dataTypes.length && !TE.keywords.length){ setErr(t('d.g2.err.sig')); return; } }
+  else if(!TE.keywords.length){ setErr(t('d.g2.err.kw')); return; }
   const name=TE.name.trim();
   const base={ name, description:TE.description.trim(), action:TE.action, severity:'medium',
-    conditions:{applications:[],roles:TE.teams.slice(),data_types:isSens?dataTypes.slice():[],keywords:TE.keywords.slice()},
+    conditions:{applications:[],roles:TE.teams.slice(),data_types:isSens?TE.dataTypes.slice():[],keywords:TE.keywords.slice()},
     exceptions:{applications:[],roles:[],data_types:[],keywords:[]} };
   const labelKey=isSens?'sens':'topic';
   btn.disabled=true; btn.textContent='…';
