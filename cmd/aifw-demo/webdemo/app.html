@@ -762,6 +762,15 @@
   .rsk-pendbar .btn:hover{background:rgba(255,255,255,.12);}
   .rsk-pendbar .btn.accent{background:#fff;border-color:#fff;color:#101319;}
   @media(min-width:900px){.rsk-pendbar{left:240px;padding-left:22px;padding-right:22px;}}
+  .appcfg-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px;}
+  .appcfg-grid .full{grid-column:1/-1;}
+  .appcfg-checks{display:flex;flex-wrap:wrap;gap:6px 14px;max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px;}
+  .appcfg-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;min-width:calc(50% - 14px);}
+  .appcfg-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;}
+  .appcfg-help{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.45;}
+  .appcfg-actions{display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;}
+  .appcfg-actions span{flex:1;font-size:13px;font-weight:600;min-width:140px;}
+  @media(max-width:600px){.appcfg-grid{grid-template-columns:1fr;}.appcfg-chk{min-width:100%;}}
   @media(min-width:900px){
     .rsk-rules .dt-head{display:grid;grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 13px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
     .rsk-rules .dt-head .r{text-align:right;}
@@ -2060,6 +2069,7 @@ const i18n = {
     'd.pol.act.ai':'Edit with AI','d.pol.act.tpl':'Apply template','d.pol.act.rename':'Rename',
     'd.pol.pend.unsaved':'Unsaved changes → ','d.pol.pend.discard':'Discard','d.pol.pend.save':'Save changes','d.pol.add':'＋ add…','d.pol.addscope':'+ scope…',
     'd.pol.stat.policies':'Policies','d.pol.stat.denyall':'Denying all','d.pol.stat.members':'Members covered','d.pol.stat.denied':'Denied /30d','d.pol.stat.revision':'Revision','d.pol.col.team':'Team','d.pol.col.models':'Models','d.pol.col.tools':'Tools','d.pol.col.scopes':'Scopes','d.pol.col.guardrails':'Guardrails','d.pol.col.limits':'Limits','d.pol.col.denied':'Denied /30d','d.pol.nolimits':'no limits set','d.pol.deniesall':'denies all','d.pol.staged':'staged','d.pol.members':'members','d.pol.denied':'denied','d.pol.newpolicy':'＋ Policy','d.pol.teampolicies':'Team policies','d.pol.back':'Policies',
+    'd.appcfg.open':'Configure access','d.appcfg.title':'Configure {name}','d.appcfg.loading':'Loading service configuration…','d.appcfg.noteams':'No team policies','d.appcfg.noteams.sub':'Create a team policy first to configure application access.','d.appcfg.effective':'Effective access','d.appcfg.eff.teams':'Teams granting','d.appcfg.eff.noteam':'No team grants this application yet','d.appcfg.eff.models':'Enabled models','d.appcfg.eff.nomodels':'None','d.appcfg.eff.tokens':'Token limits','d.appcfg.eff.nolimit':'No limit set','d.appcfg.eff.note':'Access is granted by team policies. Configure a team below; changes publish as a governed policy update.','d.appcfg.viewonly':'View-only access — application configuration is read-only for your role.','d.appcfg.configure':'Configure for a team','d.appcfg.team':'Team policy','d.appcfg.models':'Enabled models','d.appcfg.nocatalog':'No models in catalog','d.appcfg.tokens':'Daily token limit','d.appcfg.tokens.help':'Total tokens/day for this team (0 = no limit).','d.appcfg.endpoints':'Blocked endpoints','d.appcfg.noendpoints':'No blocked endpoints','d.appcfg.endpoints.add':'Add endpoint / tool to block…','d.appcfg.endpoints.help':'Tools/endpoints denied for this team. Press Enter to add.','d.appcfg.unsaved':'Unsaved changes to {team}','d.appcfg.discard':'Discard','d.appcfg.save':'Review & save','d.appcfg.confirm':'Confirm & publish','d.appcfg.review':'Review changes','d.appcfg.saved':'Updated {team} policy.','d.appcfg.savefail':'Save failed —',
     'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
     'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
     'd.side.employees': 'Employees', 'd.side.demo': 'Run scenario',
@@ -2422,6 +2432,7 @@ const i18n = {
     'd.pol.act.ai':'Изменить с ИИ','d.pol.act.tpl':'Применить шаблон','d.pol.act.rename':'Переименовать',
     'd.pol.pend.unsaved':'Несохранённые изменения → ','d.pol.pend.discard':'Отменить','d.pol.pend.save':'Сохранить','d.pol.add':'＋ добавить…','d.pol.addscope':'+ область…',
     'd.pol.stat.policies':'Политики','d.pol.stat.denyall':'Запрещают всё','d.pol.stat.members':'Охвачено участников','d.pol.stat.denied':'Отклонено /30д','d.pol.stat.revision':'Ревизия','d.pol.col.team':'Команда','d.pol.col.models':'Модели','d.pol.col.tools':'Инструменты','d.pol.col.scopes':'Области','d.pol.col.guardrails':'Ограничения','d.pol.col.limits':'Лимиты','d.pol.col.denied':'Отклонено /30д','d.pol.nolimits':'лимиты не заданы','d.pol.deniesall':'запрещает всё','d.pol.staged':'подготовлено','d.pol.members':'участников','d.pol.denied':'отклонено','d.pol.newpolicy':'＋ Политика','d.pol.teampolicies':'Политики команд','d.pol.back':'Политики',
+    'd.appcfg.open':'Настроить доступ','d.appcfg.title':'Настройка «{name}»','d.appcfg.loading':'Загрузка конфигурации сервиса…','d.appcfg.noteams':'Нет политик команд','d.appcfg.noteams.sub':'Сначала создайте политику команды, чтобы настроить доступ приложения.','d.appcfg.effective':'Действующий доступ','d.appcfg.eff.teams':'Команды с доступом','d.appcfg.eff.noteam':'Ни одна команда пока не разрешает это приложение','d.appcfg.eff.models':'Включённые модели','d.appcfg.eff.nomodels':'Нет','d.appcfg.eff.tokens':'Лимиты токенов','d.appcfg.eff.nolimit':'Лимит не задан','d.appcfg.eff.note':'Доступ предоставляется политиками команд. Настройте команду ниже; изменения публикуются как управляемое обновление политики.','d.appcfg.viewonly':'Только просмотр — настройка приложения недоступна для вашей роли.','d.appcfg.configure':'Настроить для команды','d.appcfg.team':'Политика команды','d.appcfg.models':'Включённые модели','d.appcfg.nocatalog':'В каталоге нет моделей','d.appcfg.tokens':'Дневной лимит токенов','d.appcfg.tokens.help':'Всего токенов/день для этой команды (0 = без лимита).','d.appcfg.endpoints':'Заблокированные эндпоинты','d.appcfg.noendpoints':'Нет заблокированных эндпоинтов','d.appcfg.endpoints.add':'Добавить эндпоинт / инструмент…','d.appcfg.endpoints.help':'Инструменты/эндпоинты, запрещённые для этой команды. Enter — добавить.','d.appcfg.unsaved':'Несохранённые изменения: {team}','d.appcfg.discard':'Отменить','d.appcfg.save':'Проверить и сохранить','d.appcfg.confirm':'Подтвердить и опубликовать','d.appcfg.review':'Проверьте изменения','d.appcfg.saved':'Политика «{team}» обновлена.','d.appcfg.savefail':'Ошибка сохранения —',
     'd.side.rules': 'Правила', 'd.side.users': 'Пользователи',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
@@ -8947,8 +8958,81 @@ function wcAppsSheet(id){
         <button data-i="block" class="${d==='block'?'on':''}">Block</button></div>
       <p class="subtle" style="margin-top:8px">Staged — applies when the revision is published.</p></div>`;
   body.querySelectorAll('#wcIntentSeg button').forEach(b=>b.onclick=()=>{ wcAppsSet(a.id,b.dataset.i,b.hasAttribute('data-nomon')); wcCloseSheet(); });
-  wcSheet({title:a.name||wcAppName(a.domain),body,foot:[wcMkBtn('Done','primary',wcCloseSheet)]});
+  const foot=[wcMkBtn(t('d.appcfg.open'),'',()=>{ wcCloseSheet(); wcAppConfig(a.id); }), wcMkBtn('Done','primary',wcCloseSheet)];
+  wcSheet({title:a.name||wcAppName(a.domain),body,foot});
 }
+/* ── Application service configuration (Phase 1): maps an app to a team policy
+   and edits that policy's models / daily-token limit / blocked endpoints through
+   the governed updateAdminRole write. Shows the app's effective access first. ── */
+window.wcAppConfig = async (appId) => {
+  const P=wcState.apps.policy; const app=(P.applications||[]).find(x=>x.id===appId); if(!app) return;
+  const ro = P.can_manage===false;
+  const box=document.createElement('div'); box.id='wcAppCfgBox';
+  box.innerHTML='<div class="loading"><div class="spinner"></div>'+esc(t('d.appcfg.loading'))+'</div>';
+  wcSheet({title:t('d.appcfg.title',{name:esc(app.name||wcAppName(app.domain))}),body:box,foot:[wcMkBtn('Done','primary',wcCloseSheet)]});
+  try{
+    const [rr,cr]=await Promise.all([getAdminRoles(), getAdminCatalog().catch(()=>({}))]);
+    const roles=(Array.isArray(rr)?rr:Object.values(rr||{})).map(wcNormRole);
+    if(!roles.length){ box.innerHTML=`<div class="policy-empty"><b>${esc(t('d.appcfg.noteams'))}</b>${esc(t('d.appcfg.noteams.sub'))}</div>`; return; }
+    const cat=wcNormCatalog(cr);
+    const team=roles[0].name;
+    wcState.appcfg={app, roles, cat, ro, team, confirmed:false, work:wcCloneRole(roles.find(r=>r.name===team))};
+    wcAppConfigPaint();
+  }catch(e){ box.innerHTML=`<div class="policy-error" role="alert" tabindex="-1">${esc(policyErrorMessage(e))}</div>`; }
+};
+function wcAppConfigBaseline(){ const S=wcState.appcfg; return S&&S.roles.find(r=>r.name===S.team); }
+function wcAppConfigDirty(){ const S=wcState.appcfg; if(!S) return false; return JSON.stringify(wcNormRole(wcAppConfigBaseline()))!==JSON.stringify(wcNormRole(S.work)); }
+function wcAppConfigPaint(){
+  const S=wcState.appcfg; const box=document.getElementById('wcAppCfgBox'); if(!S||!box) return;
+  const {app,roles,cat,ro,work}=S; const appTool=app.id;
+  const granting=roles.filter(r=>(r.tools_allow||[]).includes(appTool));
+  const effModels=[...new Set(granting.flatMap(r=>r.models_allow||[]))];
+  const caps=granting.map(r=>({team:wcRolePretty(r),tok:r.tokens_per_day})).filter(x=>x.tok);
+  const eff=`<div class="d-sec"><h3>${esc(t('d.appcfg.effective'))}</h3><div class="kv">
+      <span class="k">${esc(t('d.appcfg.eff.teams'))}</span><span class="v">${granting.length?granting.map(r=>esc(wcRolePretty(r))).join(', '):`<span class="dim">${esc(t('d.appcfg.eff.noteam'))}</span>`}</span>
+      <span class="k">${esc(t('d.appcfg.eff.models'))}</span><span class="v">${effModels.length?effModels.map(esc).join(', '):`<span class="dim">${esc(t('d.appcfg.eff.nomodels'))}</span>`}</span>
+      <span class="k">${esc(t('d.appcfg.eff.tokens'))}</span><span class="v">${caps.length?caps.map(c=>esc(c.team)+': '+wcNum(c.tok)+'/d').join(' · '):`<span class="dim">${esc(t('d.appcfg.eff.nolimit'))}</span>`}</span>
+    </div><p class="policy-note">${esc(t('d.appcfg.eff.note'))}</p></div>`;
+  const dirty=wcAppConfigDirty();
+  if(ro){ box.innerHTML=eff+`<p class="policy-note">${esc(t('d.appcfg.viewonly'))}</p>`; return; }
+  const teamSel=`<select id="wcAppCfgTeam" class="pick">${roles.map(r=>`<option value="${esc(r.name)}" ${r.name===S.team?'selected':''}>${esc(wcRolePretty(r))}</option>`).join('')}</select>`;
+  const models=cat.models||[];
+  const modelChecks=models.length?models.map(m=>`<label class="appcfg-chk"><input type="checkbox" data-model="${esc(m)}" ${(work.models_allow||[]).includes(m)?'checked':''}> ${esc(m)}</label>`).join(''):`<span class="dim">${esc(t('d.appcfg.nocatalog'))}</span>`;
+  const endpoints=(work.tools_deny||[]);
+  const review=(dirty&&S.confirmed)?`<div class="policy-band warning"><h3>${esc(t('d.appcfg.review'))}</h3>${wcAppConfigDiffMarkup()}</div>`:'';
+  const actions=dirty?`<div class="appcfg-actions"><span>${esc(t('d.appcfg.unsaved',{team:wcRolePretty(wcAppConfigBaseline())}))}</span><button type="button" class="btn" onclick="wcAppConfigReset()">${esc(t('d.appcfg.discard'))}</button><button type="button" class="btn accent" onclick="wcAppConfigSave()">${esc(S.confirmed?t('d.appcfg.confirm'):t('d.appcfg.save'))}</button></div>`:'';
+  box.innerHTML=eff+`<div class="d-sec"><h3>${esc(t('d.appcfg.configure'))}</h3>
+    <label class="enf-lab">${esc(t('d.appcfg.team'))}</label>${teamSel}
+    <div class="appcfg-grid">
+      <div class="full"><label class="enf-lab">${esc(t('d.appcfg.models'))}</label><div class="appcfg-checks">${modelChecks}</div></div>
+      <div><label class="enf-lab">${esc(t('d.appcfg.tokens'))}</label><input id="wcAppCfgTok" class="pick" type="number" min="0" value="${work.tokens_per_day||0}"><div class="appcfg-help">${esc(t('d.appcfg.tokens.help'))}</div></div>
+      <div><label class="enf-lab">${esc(t('d.appcfg.endpoints'))}</label><div class="appcfg-chips">${endpoints.map((e,i)=>`<span class="pchipx deny">${esc(e)}<span class="x" data-end="${i}">✕</span></span>`).join('')||`<span class="dim">${esc(t('d.appcfg.noendpoints'))}</span>`}</div><input id="wcAppCfgEndAdd" class="pick" placeholder="${esc(t('d.appcfg.endpoints.add'))}"><div class="appcfg-help">${esc(t('d.appcfg.endpoints.help'))}</div></div>
+    </div></div>${review}${actions}`;
+  const teamEl=document.getElementById('wcAppCfgTeam'); if(teamEl) teamEl.onchange=()=>{ S.team=teamEl.value; S.work=wcCloneRole(roles.find(r=>r.name===S.team)); S.confirmed=false; wcAppConfigPaint(); };
+  box.querySelectorAll('[data-model]').forEach(cb=>cb.onchange=()=>{ const m=cb.dataset.model; const set=new Set(work.models_allow||[]); cb.checked?set.add(m):set.delete(m); work.models_allow=[...set]; S.confirmed=false; wcAppConfigPaint(); });
+  const tok=document.getElementById('wcAppCfgTok'); if(tok) tok.onchange=()=>{ work.tokens_per_day=Math.max(0,Number(tok.value)||0); S.confirmed=false; wcAppConfigPaint(); };
+  box.querySelectorAll('[data-end]').forEach(x=>x.onclick=()=>{ work.tools_deny.splice(Number(x.dataset.end),1); S.confirmed=false; wcAppConfigPaint(); });
+  const endAdd=document.getElementById('wcAppCfgEndAdd'); if(endAdd) endAdd.onkeydown=e=>{ if(e.key==='Enter'){ const v=e.target.value.trim(); if(v&&!(work.tools_deny||[]).includes(v)){ (work.tools_deny=work.tools_deny||[]).push(v); S.confirmed=false; wcAppConfigPaint(); } } };
+}
+function wcAppConfigDiffMarkup(){
+  const S=wcState.appcfg, b=wcNormRole(wcAppConfigBaseline()), w=wcNormRole(S.work); const rows=[];
+  const arr=(x,y)=>JSON.stringify([...x].sort())!==JSON.stringify([...y].sort());
+  if(arr(b.models_allow,w.models_allow)) rows.push(`${t('d.appcfg.models')}: ${b.models_allow.length} → ${w.models_allow.length}`);
+  if(b.tokens_per_day!==w.tokens_per_day) rows.push(`${t('d.appcfg.tokens')}: ${wcNum(b.tokens_per_day)} → ${wcNum(w.tokens_per_day)}`);
+  if(arr(b.tools_deny,w.tools_deny)) rows.push(`${t('d.appcfg.endpoints')}: ${b.tools_deny.length} → ${w.tools_deny.length}`);
+  return `<ul>${rows.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>`;
+}
+window.wcAppConfigReset=()=>{ const S=wcState.appcfg; if(!S) return; S.work=wcCloneRole(wcAppConfigBaseline()); S.confirmed=false; wcAppConfigPaint(); };
+window.wcAppConfigSave=async()=>{
+  const S=wcState.appcfg; if(!S||!wcAppConfigDirty()) return;
+  if(!S.confirmed){ S.confirmed=true; wcAppConfigPaint(); return; }
+  const w=S.work;
+  try{
+    await updateAdminRole(S.team,{mode:w.mode,pii_policy:w.pii_policy,models_allow:w.models_allow,tokens_per_day:w.tokens_per_day,requests_per_minute:w.requests_per_minute,tools_allow:w.tools_allow,tools_deny:w.tools_deny,topics_deny:w.topics_deny});
+    const idx=S.roles.findIndex(r=>r.name===S.team); if(idx>=0) S.roles[idx]=wcNormRole(wcCloneRole(w));
+    S.confirmed=false; showToast(t('d.appcfg.saved',{team:wcRolePretty(wcAppConfigBaseline())})); wcAppConfigPaint();
+  }catch(e){ S.confirmed=false; showToast(t('d.appcfg.savefail')+' '+((e&&e.message)||''),'error'); wcAppConfigPaint(); }
+};
 function wcAppsAddService(){
   showToast('Add a service from the Applications inventory (Rules & policies)'); // real add flow lives in the policy editor
 }
