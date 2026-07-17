@@ -65,6 +65,7 @@ type policyRuleDTO struct {
 	AI               *aiRuleProvenance      `json:"ai,omitempty"`
 	Purpose          string                 `json:"purpose,omitempty"`
 	Detection        string                 `json:"detection,omitempty"`
+	Signals          []string               `json:"signals,omitempty"`
 	Scope            string                 `json:"scope,omitempty"`
 	Limitations      []string               `json:"limitations"`
 	SupportedActions []string               `json:"supported_actions"`
@@ -541,7 +542,7 @@ func (s *demoServer) buildPolicyRules(ctx context.Context, snapshot tenantPolicy
 			Source: "managed", Status: status, ConfiguredAction: configured, EffectiveAction: effective,
 			OverrideApplied: applied, OverrideLocked: false, Priority: priority, Severity: managedRuleSeverityName(severity),
 			Conditions: ruleConditions{}, Exceptions: ruleConditions{}, Purpose: meta.Purpose,
-			Detection: meta.Detection, Scope: meta.Scope, Limitations: nonNilStrings(meta.Limitations),
+			Detection: meta.Detection, Signals: managedRuleSignalsFor(id), Scope: meta.Scope, Limitations: nonNilStrings(meta.Limitations),
 			SupportedActions: supportedActions, UpdatedAt: updatedAt,
 			Telemetry: ruleTelemetryDTO(telemetry, value),
 		})
