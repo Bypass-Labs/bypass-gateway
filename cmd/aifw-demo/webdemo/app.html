@@ -236,6 +236,8 @@
   .btn.primary:hover{opacity:.9;border-color:transparent;box-shadow:0 2px 6px rgba(0,181,106,0.28);}
   .btn.danger{color:var(--danger-fg);border-color:var(--border-2);}
   .btn.danger:hover{background:var(--danger-bg);border-color:var(--danger-fg);color:var(--danger-fg);}
+  .btn.tertiary{border-color:transparent;background:transparent;color:var(--text-2);}
+  .btn.tertiary:hover{background:var(--surface-2);color:var(--text);border-color:transparent;}
   .view-toggle{display:inline-flex;background:var(--surface-2);border:1px solid var(--border-2);border-radius:var(--radius-md);padding:2px;gap:2px;}
   .view-toggle-btn{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;padding:5px 11px;border:0;border-radius:calc(var(--radius-md) - 2px);background:transparent;color:var(--text-2);cursor:pointer;font-family:inherit;}
   .view-toggle-btn svg{width:13px;height:13px;}
@@ -427,19 +429,25 @@
   /* Drawer */
   .drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:none;}
   .drawer-bg.open{display:block;}
-  .drawer{position:fixed;top:0;right:0;height:100vh;width:520px;max-width:100vw;background:var(--surface);border-left:0.5px solid var(--border);z-index:21;overflow-y:auto;display:none;}
-  .drawer.open{display:block;}
-  .drawer-head{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:0.5px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:2;}
-  .drawer-close{border:none;background:transparent;color:var(--text-2);font-size:20px;cursor:pointer;width:28px;height:28px;border-radius:6px;}
-  .drawer-close:hover{background:var(--surface-2);}
-  .drawer-body{padding:20px 20px 80px;overflow-wrap:anywhere;}
-  .drawer-foot{position:sticky;bottom:0;padding:12px 20px;border-top:0.5px solid var(--border);background:var(--surface);display:flex;justify-content:flex-end;gap:8px;z-index:2;}
+  /* #drawer restyled to the canonical wcSheet look (same panel family) */
+  .drawer{position:fixed;top:0;right:0;height:100vh;width:var(--wc-sheet-w,480px);max-width:94vw;background:var(--surface);border-left:1px solid var(--line);box-shadow:-12px 0 40px rgba(18,22,28,.12);z-index:21;display:none;flex-direction:column;}
+  .drawer.open{display:flex;}
+  .drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:15px 22px;min-height:68px;border-bottom:1px solid var(--line);background:var(--surface);flex:none;}
+  .drawer-head>div:first-child{min-width:0;padding-top:2px;}
+  .drawer-head #drawerTitle{font-family:var(--display);font-size:17px;font-weight:600;margin:0;line-height:1.3;overflow-wrap:anywhere;}
+  .drawer-head #drawerSubtitle{font-size:12.5px;color:var(--text-2);margin-top:3px;}
+  .drawer-head #drawerSubtitle:empty{display:none;}
+  .drawer-close{border:none;background:transparent;color:var(--muted);font-size:18px;cursor:pointer;min-width:42px;min-height:42px;display:grid;place-items:center;border-radius:9px;flex:none;}
+  .drawer-close:hover{background:var(--surface-2);color:var(--text);}
+  .drawer-body{padding:18px 22px 24px;overflow-y:auto;overflow-wrap:anywhere;flex:1;}
+  .drawer-foot{padding:15px 22px calc(15px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface);display:flex;align-items:center;gap:9px;flex:none;}
   .drawer-foot:empty{display:none;}
-  .drawer-kv{display:grid;grid-template-columns:100px 1fr;gap:6px 14px;font-size:13px;margin-bottom:18px;}
+  .drawer-kv{display:grid;grid-template-columns:124px 1fr;gap:9px 14px;font-size:13px;margin-bottom:22px;}
   .drawer-k{color:var(--text-2);}
-  .drawer-v{color:var(--text);font-family:var(--font-mono);font-size:12px;}
-  .drawer-section{margin-bottom:20px;}
-  .drawer-section h4{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin:0 0 8px;font-weight:500;}
+  .drawer-v{color:var(--text);font-size:13px;line-height:1.45;}
+  .drawer-v.mono{font-family:var(--font-mono);font-size:12px;}
+  .drawer-section{margin-bottom:24px;}
+  .drawer-section h4{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin:0 0 10px;font-weight:600;}
   .drawer-more{margin:4px 0 8px;border-top:1px solid var(--border);padding-top:12px;}
   .drawer-more>summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--text-2);list-style:none;display:flex;align-items:center;gap:6px;padding:2px 0;user-select:none;}
   .drawer-more>summary::-webkit-details-marker{display:none;}
@@ -1670,10 +1678,10 @@
 <div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">
   <div class="drawer-head">
     <div>
-      <h2 style="font-size:15px;font-weight:500;margin:0;" id="drawerTitle">Details</h2>
-      <div style="font-size:12px;color:var(--text-2);" id="drawerSubtitle"></div>
+      <h2 id="drawerTitle">Details</h2>
+      <div id="drawerSubtitle"></div>
     </div>
-    <button class="drawer-close" onclick="closeDrawer()" aria-label="Close details">×</button>
+    <button class="drawer-close" onclick="closeDrawer()" aria-label="Close details">✕</button>
   </div>
   <div class="drawer-body" id="drawerBody"></div>
   <div class="drawer-foot" id="drawerFoot"></div>
@@ -5538,8 +5546,8 @@ window.openPolicyRuleDetails = (id, trigger) => {
     ${rule.source==='managed'?'':ruleValidationMarkup(rule.validation)}
     ${rule.source==='managed'?'':`<div class="drawer-section"><h4>${tr('d.rk.d.observed')}</h4>${ruleTelemetryMarkup(rule)}</div>`}`;
   const managedAction = rule.source === 'managed' && currentPolicyHead?.can_manage && !rule.override_locked
-    ? `<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-action="${rule.configured_action==='block'?'monitor':'block'}" onclick="previewManagedRuleAction(this.dataset.ruleId,this.dataset.ruleAction,this)">${tr('d.rk.d.configure',{act:rule.configured_action==='block'?tr('d.rk.act.monitor'):tr('d.rk.act.block')})}</button>` : '';
-  document.getElementById('drawerFoot').innerHTML = `<button type="button" class="btn" onclick="closeDrawer()">${tr('d.rk.d.close')}</button>${managedAction}<button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">${tr('d.rk.vhist')}</button>${ruleLifecycleActions(rule,currentPolicyHead?.can_manage)}`;
+    ? `<button type="button" class="btn" data-rule-id="${esc(rule.id)}" data-rule-action="${rule.configured_action==='block'?'monitor':'block'}" onclick="previewManagedRuleAction(this.dataset.ruleId,this.dataset.ruleAction,this)">${tr('d.rk.d.configure',{act:rule.configured_action==='block'?tr('d.rk.act.monitor'):tr('d.rk.act.block')})}</button>` : '';
+  document.getElementById('drawerFoot').innerHTML = `<button type="button" class="btn tertiary" style="margin-right:auto" onclick="closeDrawer()">${tr('d.rk.d.close')}</button><button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">${tr('d.rk.vhist')}</button>${managedAction}${ruleLifecycleActions(rule,currentPolicyHead?.can_manage)}`;
   openDrawerShell();
 };
 

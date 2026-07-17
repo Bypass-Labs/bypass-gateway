@@ -191,7 +191,8 @@ describe('presentation control contracts', () => {
     expect(app).toContain('trapModalFocus(event, modal);');
     expect(app).toContain("if (event.key === 'Escape')");
     expect(app).toContain('if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();');
-    expect(app).toContain('.drawer-body{padding:20px 20px 80px;overflow-wrap:anywhere;}');
+    // #drawer restyled to the canonical wcSheet panel look (flex column, body scrolls).
+    expect(app).toContain('.drawer-body{padding:18px 22px 24px;overflow-y:auto;overflow-wrap:anywhere;flex:1;}');
     expect(app).toContain('.drawer{width:100vw;}');
   });
 
