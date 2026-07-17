@@ -628,7 +628,12 @@ describe('page header / side panel / button consistency contracts', () => {
     expect(app).toContain('function wcAppsAddService(){');
     expect(app).toContain('createAdminTool({domain,name,category:form.elements.category.value})');
     expect(app).toContain('wcSheet({title:t(\'d.apps.addsvc\'),body:form,foot:[cancel,add]})');
-    expect(app).toContain('await wcApps(); // reload the inventory so the new application appears in the list');
+    expect(app).toContain('await wcApps(); // refresh the applications list with server truth');
+    // After creating identity it drops into the SAME edit sheet so models / token
+    // limits / blocked endpoints can be configured in the identical UX (polling
+    // the governed policy until the new application surfaces).
+    expect(app).toContain('if(freshId) wcAppsSheet(freshId); else wcCloseSheet();');
+    expect(app).toContain('const pol=await getTenantPolicy().catch(()=>null);');
     // It reuses the validated domain + error components, not a bespoke re-impl.
     expect(app).toMatch(/wcAppsAddService[\s\S]*validatedToolDomain\(form\)/);
     // Regression guard: the old dead stub toast must never come back.

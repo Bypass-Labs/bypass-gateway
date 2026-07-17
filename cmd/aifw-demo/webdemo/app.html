@@ -9335,8 +9335,20 @@ function wcAppsAddService(){
     try{
       const created=await createAdminTool({domain,name,category:form.elements.category.value});
       showToast(t('d.apps.added',{name:created.name||name}));
-      wcCloseSheet();
-      await wcApps(); // reload the inventory so the new application appears in the list
+      // The governed policy surfaces the new application a beat after the tool is
+      // created, so poll briefly until it appears, then drop straight into the
+      // full edit sheet — same UX as editing an existing app — so models, token
+      // limits and blocked endpoints can be set right away.
+      const matches=a=>a&&(a.id===created.id||(a.domain||'').toLowerCase()===domain.toLowerCase());
+      let freshId=null;
+      for(let i=0;i<20&&!freshId;i++){
+        const pol=await getTenantPolicy().catch(()=>null);
+        const hit=((pol&&pol.applications)||[]).find(matches);
+        if(hit){ freshId=hit.id; break; }
+        await new Promise(r=>setTimeout(r,200));
+      }
+      await wcApps(); // refresh the applications list with server truth
+      if(freshId) wcAppsSheet(freshId); else wcCloseSheet();
     }catch(error){
       setToolFormError(form,toolMutationErrorMessage(error,'add'));
       form.dataset.busy='false'; add.disabled=false; cancel.disabled=false; add.textContent=t('d.apps.add');
