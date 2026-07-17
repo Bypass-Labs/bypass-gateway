@@ -2384,6 +2384,7 @@ const i18n = {
     'd.ro.reset_fail': 'Reset failed: ', 'd.ro.save_fail': 'Save failed: ', 'd.ro.create_fail': 'Failed: ',
     'd.ro.enter_desc': 'Enter a description first.',
     // Breadcrumbs
+    'd.hd.overview.sub':'AI usage, alerts, and traffic across your organization.','d.hd.alerts.sub':'Active and resolved security alerts.','d.hd.activity.sub':'Every inspected AI request across your fleet.','d.hd.compliance.sub':'Framework controls evidenced by verified gateway records.','d.hd.chain.sub':'Backend verification of the immutable audit record chain.',
     'd.crumb.overview': 'Overview', 'd.crumb.events': 'Events', 'd.crumb.apps': 'Applications',
     'd.crumb.alerts': 'Alerts',
     'd.crumb.rules': 'Rules', 'd.crumb.users': 'Users & groups', 'd.crumb.roles': 'Policies',
@@ -2760,6 +2761,7 @@ const i18n = {
     'd.ro.reset_fail': 'Ошибка сброса: ', 'd.ro.save_fail': 'Ошибка сохранения: ', 'd.ro.create_fail': 'Ошибка: ',
     'd.ro.enter_desc': 'Сначала введите описание.',
     // Breadcrumbs
+    'd.hd.overview.sub':'Использование ИИ, оповещения и трафик по организации.','d.hd.alerts.sub':'Активные и решённые оповещения безопасности.','d.hd.activity.sub':'Все проверенные ИИ-запросы вашего парка устройств.','d.hd.compliance.sub':'Контроли фреймворков, подтверждённые записями шлюза.','d.hd.chain.sub':'Проверка неизменяемой цепочки аудита на бэкенде.',
     'd.crumb.overview': 'Обзор', 'd.crumb.events': 'События', 'd.crumb.apps': 'Приложения',
     'd.crumb.alerts': 'Оповещения',
     'd.crumb.rules': 'Правила', 'd.crumb.users': 'Пользователи', 'd.crumb.roles': 'Политики',
@@ -4019,7 +4021,7 @@ async function renderEventsView() {
       <div class="stat-tile"><div class="stl">Allowed</div><div class="stv" style="color:var(--success-fg);">${fmtNum(allowed)}</div><div class="stsub">recorded allow verdicts</div></div>
     </div>`;
   c.innerHTML=`
-    <div class="page-head"><div><h1>${t('d.ev.title')}</h1><p>${t('d.ev.sub')}</p></div></div>
+    ${pageHead({title:t('d.ev.title'),desc:esc(t('d.ev.sub'))})}
     ${statsMarkup}
     <div class="fbar">
       <div class="fbar-input"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input aria-label="Search events" placeholder="Search reason, role, model, rule…" id="evSearch" value="${esc(evFilter.search)}" oninput="scheduleEventSearch(this.value)"/></div>
@@ -6358,7 +6360,7 @@ function renderUsersView() {
   const c=document.getElementById('content');
   const hi=sampleUsers.filter(u=>u.risk>=70).length, med=sampleUsers.filter(u=>u.risk>=40&&u.risk<70).length, lo=sampleUsers.filter(u=>u.risk<40).length;
   c.innerHTML=`
-    <div class="page-head"><div><h1>${t('d.us.title')}</h1><p>${t('d.us.sub')}</p></div></div>
+    ${pageHead({title:t('d.us.title'),desc:esc(t('d.us.sub'))})}
     <div class="stat-row">
       <div class="stat-tile"><div class="stl">Total users</div><div class="stv">${sampleUsers.length}</div><div class="stsub">with AI activity</div></div>
       <div class="stat-tile"><div class="stl">High risk</div><div class="stv" style="color:var(--danger-fg);">${hi}</div><div class="stsub">score 70+</div></div>
@@ -6701,7 +6703,7 @@ async function renderUsersViewReal() {
     events = activity.events;
   } catch(error) {
     c.innerHTML=`
-      <div class="page-head"><div><h1>${t('d.us.title_real')}</h1><p>${t('d.us.sub_real')}</p></div></div>
+      ${pageHead({title:t('d.us.title_real'),desc:esc(t('d.us.sub_real'))})}
       ${adminErrorMarkup('users', error, t('d.error.users'))}`;
     return;
   }
@@ -6721,7 +6723,7 @@ async function renderUsersViewReal() {
 
   if (!users.length) {
     c.innerHTML=`
-      <div class="page-head"><div><h1>${t('d.us.title_real')}</h1><p>${t('d.us.sub_real')}</p></div></div>
+      ${pageHead({title:t('d.us.title_real'),desc:esc(t('d.us.sub_real'))})}
       ${processActivityScopeMarkup(activity)}
       <div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);">
         <p>${t('d.us.empty')}</p>
@@ -6734,7 +6736,7 @@ async function renderUsersViewReal() {
   const totalBlocked = users.reduce((s,u) => s+u.blocked, 0);
 
   c.innerHTML=`
-    <div class="page-head"><div><h1>${t('d.us.title_real')}</h1><p>${t('d.us.sub_real')}</p></div></div>
+    ${pageHead({title:t('d.us.title_real'),desc:esc(t('d.us.sub_real'))})}
     ${processActivityScopeMarkup(activity)}
     <div class="stat-row">
       <div class="stat-tile" data-user-summary="users"><div class="stl">${t('d.us.total')}</div><div class="stv">${totalUsers}</div><div class="stsub">${t('d.us.with_ai')}</div></div>
@@ -7449,9 +7451,7 @@ async function renderIntegrations() {
   const bgFor = k => ({entra:'rgba(0,120,212,.1)',okta:'rgba(0,125,193,.1)',google:'rgba(66,133,244,.1)',oidc:'rgba(99,102,241,.1)',scim:'rgba(139,92,246,.1)',splunk:'rgba(101,166,55,.1)',datadog:'rgba(99,44,166,.1)',sentinel:'rgba(0,120,212,.1)',elastic:'rgba(240,190,60,.1)',syslog:'rgba(100,116,139,.1)',slack:'rgba(224,30,90,.1)',teams:'rgba(98,100,167,.1)',outlook:'rgba(0,120,212,.1)',gmail:'rgba(234,67,53,.1)',jira:'rgba(0,82,204,.1)',webhook:'rgba(100,116,139,.1)'})[k] || 'var(--surface-2)';
 
   c.innerHTML = `
-    <div class="page-head">
-      <div><h1>${t('d.int.title')}</h1><p>${t('d.int.sub')}</p></div>
-    </div>
+    ${pageHead({title:t('d.int.title'),desc:esc(t('d.int.sub'))})}
 
     ${authStatusError ? adminErrorMarkup('integration-auth-status', authStatusError, t('d.error.integration_status')) : ''}
 
@@ -7664,16 +7664,11 @@ async function renderDevices() {
   const totalTokOut = devices.reduce((s,d) => s + (d.total_tokens_out||0), 0);
   const totalReqs = devices.reduce((s,d) => s + (d.total_requests||0), 0);
   c.innerHTML = `
-    <div class="page-head">
-      <div><h1>${t('d.fd.title')}</h1><p>${devices.length ? t('d.fd.enrolled',{n:devices.length}) : t('d.fd.enroll_cta')}</p></div>
-      <div class="page-tools">
-        <div class="view-toggle" role="group" aria-label="Device view">
+    ${pageHead({title:t('d.fd.title'), desc:esc(devices.length ? t('d.fd.enrolled',{n:devices.length}) : t('d.fd.enroll_cta')), actions:`<div class="view-toggle" role="group" aria-label="Device view">
           <button type="button" class="view-toggle-btn ${deviceViewMode==='table'?'on':''}" aria-pressed="${deviceViewMode==='table'}" onclick="setDeviceView('table')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9h18M3 15h18M9 3v18"/></svg>Table</button>
           <button type="button" class="view-toggle-btn ${deviceViewMode==='tiles'?'on':''}" aria-pressed="${deviceViewMode==='tiles'}" onclick="setDeviceView('tiles')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Tiles</button>
         </div>
-        <button class="btn" onclick="renderDevices()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> ${t('d.btn.refresh')}</button>
-      </div>
-    </div>
+        <button class="btn" onclick="renderDevices()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> ${t('d.btn.refresh')}</button>`})}
 
     <div id="deviceRoleClientSyncNoticeHost">${deviceRoleClientSyncMarkup()}</div>
 
@@ -8246,10 +8241,7 @@ async function renderPolicies() {
 
   c.innerHTML = `
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
-    <div class="page-head">
-      <div><h1>Policy lifecycle</h1><p>Inspect the exact application and rule components published to runtime enforcement, plus their immutable audit history.</p>${policyHeadMeta(policy)}</div>
-      <div class="page-tools"><button type="button" class="btn" onclick="openPolicyHistory('all',this)">Full history</button></div>
-    </div>
+    ${pageHead({title:'Policy lifecycle', desc:'Inspect the exact application and rule components published to runtime enforcement, plus their immutable audit history.', meta:`Version ${esc(policy.version)} · Revision ${Number(policy.revision)||0} · Updated ${esc(fmtTime(policy.updated_at))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('all',this)">Full history</button>`})}
     ${policyCanManageNote(policy)}
     <section class="policy-band ${failOpen?'warning':''}" aria-labelledby="deviceFailSafeHeading">
       <div class="policy-band-head"><div><h2 id="deviceFailSafeHeading">Device fail-safe behavior</h2><p>What enrolled clients do when the gateway is unreachable. <strong>${failOpen?'Fail open':'Fail closed'}</strong> — ${failOpen?'AI traffic continues uninspected so users are never blocked by an outage (default).':'AI traffic is blocked until the gateway is reachable again — control over availability.'}</p></div>
@@ -8721,7 +8713,7 @@ async function wcOverview(){
       <div class="widget"><div class="widget-head"><b>Users to review</b><span class="sub">by flagged requests</span><button class="more" data-nav="activity">Activity →</button></div>
         ${usersRows?`<div class="t-head"><span class="h1">User</span><span class="h2"></span><span class="hv">Req</span><span class="hv">Flagged</span></div>${usersRows}`:emptyApps}</div></div>`;
 
-    target.innerHTML=`<div class="wc"><div style="height:4px"></div>${alertsHTML}${trafficHTML}${twoCol}</div>`;
+    target.innerHTML=`<div class="wc">${pageHead({title:t('d.crumb.overview'),desc:esc(t('d.hd.overview.sub'))})}${alertsHTML}${trafficHTML}${twoCol}</div>`;
     // chart render (needs measured width)
     if(hasSeries) wcDrawChart(document.getElementById('wcChart'),days);
     // wiring
@@ -8762,7 +8754,7 @@ async function wcAlerts(){
     const policy=policyR.status==='fulfilled'?policyR.value:null;
     const events=((actR.status==='fulfilled'&&actR.value&&actR.value.events)||[]).map(wcNormEvent);
     const alerts=wcComputeAlerts(policy,events); wcState.alerts=alerts; wcState.policy=policy; wcState.events=events; wcUpdateAlertsBadge();
-    target.innerHTML=`<div class="wc"><div class="seg" style="margin:6px 0 12px;max-width:320px" id="wcAlertTabs">
+    target.innerHTML=`<div class="wc">${pageHead({title:t('d.crumb.alerts'),desc:esc(t('d.hd.alerts.sub'))})}<div class="seg" style="margin:6px 0 12px;max-width:320px" id="wcAlertTabs">
         <button data-tab="active" class="on">Active</button><button data-tab="dismissed">Dismissed</button></div>
       <p class="subtle" style="margin-bottom:10px" id="wcAlertsHint"></p>
       <div class="widget" id="wcAlertsList"></div></div>`;
@@ -8886,7 +8878,7 @@ function wcActPaint(){
     ? `Rule evidence: ${esc(A.evidenceRule)} · durable structured outcomes, last 30 days`
     : (A.bufferLimit?`Scope: current gateway process · newest ${wcNum(A.bufferLimit)} requests`:'Scope: current gateway process');
   const evBanner=A.evidenceRule?`<div class="notice" style="margin:6px 0 10px"><h4>Showing matches for rule <span class="mono">${esc(A.evidenceRule)}</span></h4><p>Read-only durable metadata — raw prompts and responses are not retained here.${A.evidenceNotice?' '+esc(A.evidenceNotice):''}</p><div class="acts"><button class="btn sm" id="wcEvClear">Clear rule filter</button></div></div>`:'';
-  root.innerHTML=evBanner+`
+  root.innerHTML=pageHead({title:t('d.crumb.activity'),desc:esc(t('d.hd.activity.sub'))})+evBanner+`
     <div class="widget" style="margin-bottom:10px"><div class="an-stats">
       <div class="an-stat"><span class="k">Requests</span><div class="v">${wcNum(total)}</div></div>
       <div class="an-stat"><span class="k">Users</span><div class="v">${wcNum(users)}</div></div>
@@ -9416,8 +9408,7 @@ function wcCompPaint(){
       <span class="cid">${esc(c.id)}</span>
       <span class="cev">${ev?ev+' matches':'—'}</span>
       <span class="cdesc">${esc(c.description||'')}</span></button>`;}).join('');
-  root.innerHTML=`
-    <p class="subtle" style="margin:6px 0 6px">Each control is evidenced by verified gateway records. Gaps link to the detection that would close them.</p>
+  root.innerHTML=pageHead({title:t('d.crumb.compliance'),desc:esc(t('d.hd.compliance.sub'))})+`
     <div class="hscroll" style="padding:6px 0">${chips}</div>
     <div class="widget"><div class="widget-head"><b>${esc(FW_LABELS[fw]||fw)} readiness</b><span class="sub">evidence from verified gateway records</span><button class="more" id="wcFwPdf">Evidence PDF →</button></div>
       <div class="an-stats">
@@ -9500,7 +9491,7 @@ function wcAuditPaint(){
         <span class="subtle mono" style="font-size:11px">${esc(fmtTime(e.created_at))}</span></span>
       ${e.summary?`<div class="desc">${esc(e.summary)}</div>`:''}</button></div>`;
   });
-  root.innerHTML=`
+  root.innerHTML=pageHead({title:t('d.crumb.chain'),desc:esc(t('d.hd.chain.sub'))})+`
     <div class="notice ok" style="margin-top:6px"><h4 id="wcAuditVTitle">${chain.verified?'Chain integrity verified':'Chain not verified'}</h4>
       <p id="wcAuditVSub">${esc(chain.message||'')}${chain.verified?' · backend verification only, record hashes are not exposed.':''}</p>
       <div class="acts"><button class="btn sm" id="wcReverify">Re-verify</button></div></div>
