@@ -171,6 +171,16 @@ func policyTenantFromRequest(r *http.Request) (string, error) {
 	return normalizePolicyTenant(tenantID)
 }
 
+// policyActorEmail extracts the operator email from the principal subject, which
+// is formatted "<auth-source>:<email>".
+func policyActorEmail(p controlplane.Principal) string {
+	s := strings.TrimSpace(p.Subject)
+	if i := strings.IndexByte(s, ':'); i >= 0 && i < len(s)-1 {
+		return s[i+1:]
+	}
+	return s
+}
+
 func policyPrincipal(r *http.Request) (controlplane.Principal, error) {
 	principal, ok := controlplane.PrincipalFromContext(r.Context())
 	if !ok {
@@ -234,6 +244,15 @@ func policyMutationForRequest(r *http.Request, expected int64, action, source, t
 	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	if key == "" {
 		return policyMutation{}, errPolicyIdempotencyKeyRequired
+	}
+	// Carry a human-readable actor email for display in the revision history. This
+	// is metadata only — the tamper-evident chain still binds the actor HMAC, not
+	// this field.
+	if email := policyActorEmail(principal); email != "" {
+		if details == nil {
+			details = map[string]any{}
+		}
+		details["actor_email"] = email
 	}
 	return policyMutation{
 		ExpectedRevision: expected,

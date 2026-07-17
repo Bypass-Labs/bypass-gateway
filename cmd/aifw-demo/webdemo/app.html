@@ -1345,6 +1345,7 @@
   .wc-scrim{position:fixed;inset:0;background:rgba(18,22,28,.38);z-index:80;opacity:0;pointer-events:none;transition:opacity .18s;}
   .wc-scrim.open{opacity:1;pointer-events:auto;}
   .wc-sheet{position:fixed;left:0;right:0;bottom:0;z-index:90;background:var(--surface);color:var(--ink);border-radius:16px 16px 0 0;transform:translateY(103%);visibility:hidden;transition:transform .24s ease,visibility 0s linear .24s;display:flex;flex-direction:column;max-height:88vh;max-height:88dvh;box-shadow:0 -12px 40px rgba(18,22,28,.28);font-family:var(--sans);}
+  .wc-sheet-resize{display:none;}
   .wc-sheet.open{transform:none;visibility:visible;transition:transform .24s ease,visibility 0s linear 0s;}
   .wc-sheet .grab{width:38px;height:4px;border-radius:2px;background:var(--line-strong);margin:9px auto 2px;flex:none;}
   .wc-sheet .sheet-head{display:flex;align-items:center;gap:8px;padding:8px 18px 11px;border-bottom:1px solid var(--line);flex:none;}
@@ -1423,7 +1424,10 @@
     .wc .apps-shell .arow .aseg button{flex:none;}
     .wc .apps-shell .arow .ameta{display:contents;}
     .wc .apps-shell .arow .atraf{text-align:right;}
-    .wc-sheet{left:auto;right:0;top:0;bottom:0;width:480px;max-height:none;border-radius:0;transform:translateX(103%);}
+    .wc-sheet{left:auto;right:0;top:0;bottom:0;width:var(--wc-sheet-w,480px);max-width:94vw;max-height:none;border-radius:0;transform:translateX(103%);}
+    .wc-sheet-resize{display:block;position:absolute;left:0;top:0;bottom:0;width:9px;cursor:ew-resize;z-index:3;}
+    .wc-sheet-resize::before{content:"";position:absolute;left:3px;top:50%;transform:translateY(-50%);width:3px;height:36px;border-radius:3px;background:var(--line-strong);opacity:.5;}
+    .wc-sheet-resize:hover::before,.wc-sheet-resize.drag::before{opacity:1;background:var(--accent);}
     .wc-sheet.open{transform:none;}
     .wc-sheet .grab{display:none;}
     .wc .pendbar{left:240px;padding-left:22px;padding-right:22px;}
@@ -4822,7 +4826,7 @@ window.openPolicyHistory = async (scope = 'all', trigger) => {
     else if (scope === 'rules') events = events.filter(event => String(event.action||'').startsWith('policy.rule') || event.action === 'policy.ai_propose' || event.action === 'policy.ai_instruction_retention' || event.action === 'policy.rollback');
     body.innerHTML = events.length ? `<div class="policy-history">${events.map(event => `<div class="policy-history-row">
       <strong>r${Number(event.revision)||0}</strong>
-      <div><div class="policy-primary">${esc(String(event.action||'policy change').replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||'unknown source')} · ${esc(event.actor_id||'unknown actor')}</div></div>
+      <div><div class="policy-primary">${esc(String(event.action||'policy change').replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||'unknown source')} · ${esc((event.details&&event.details.actor_email)||event.actor_id||'unknown actor')}</div></div>
       <div>${esc(event.summary||'No summary recorded.')}</div>
       <span>${esc(fmtTime(event.created_at))}</span>
       <div class="policy-cell-actions"><button type="button" class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">Inspect</button>${currentPolicyHead?.can_manage&&Number(event.revision)!==Number(currentPolicyHead.revision)?`<button type="button" class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">Restore</button>`:''}</div>
@@ -6567,7 +6571,7 @@ window.exportPolicyHistoryCSV = function() {
   const rows=events.map(e=>[
     'r'+(Number(e.revision)||0),
     String(e.action||'').replace(/^policy\./,'').replace(/_/g,' '),
-    e.version||'', e.source_screen||'', e.actor_id||'', e.summary||'',
+    e.version||'', e.source_screen||'', (e.details&&e.details.actor_email)||e.actor_id||'', e.summary||'',
     e.created_at?fmtTime(e.created_at):'',
   ]);
   const csv=[headers,...rows].map(r=>r.map(cell).join(',')).join('\r\n');
@@ -8111,7 +8115,7 @@ function policyHistoryMarkup(events, canManage, emptyMessage = 'No policy public
   if (!events.length) return `<div class="policy-empty">${esc(emptyMessage)}</div>`;
   return `<div class="policy-history">${events.map(event => `<div class="policy-history-row">
     <strong>r${Number(event.revision)||0}</strong>
-    <div><div class="policy-primary">${esc(String(event.action||'policy change').replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||'unknown source')} · ${esc(event.actor_id||'unknown actor')}</div></div>
+    <div><div class="policy-primary">${esc(String(event.action||'policy change').replace(/^policy\./,'').replace(/_/g,' '))}</div><code>${esc(event.version||'')}</code><div class="policy-note">${esc(event.source_screen||'unknown source')} · ${esc((event.details&&event.details.actor_email)||event.actor_id||'unknown actor')}</div></div>
     <div>${esc(event.summary||'No summary recorded.')}</div>
     <span>${esc(fmtTime(event.created_at))}</span>
     <div class="policy-cell-actions"><button type="button" class="btn" onclick="openPolicyVersion(${Number(event.revision)||0},this)">Inspect</button>${canManage&&Number(event.revision)!==Number(currentPolicyHead?.revision)?`<button type="button" class="btn" onclick="previewPolicyRollback(${Number(event.revision)||0},this)">Restore</button>`:''}</div>
@@ -8458,6 +8462,18 @@ function wcMkBtn(label,cls,fn){const b=document.createElement('button');b.classN
 document.getElementById('wcScrim').addEventListener('click',wcCloseSheet);
 document.querySelectorAll('#wcSheet [data-wc-close]').forEach(x=>x.onclick=wcCloseSheet);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wcSheetOpen)wcCloseSheet();});
+// Resizable side sheet (desktop): drag the left edge to widen; width persists.
+(function(){
+  const sheet=document.getElementById('wcSheet'); if(!sheet) return;
+  const saved=parseInt(localStorage.getItem('wc-sheet-w')||'',10);
+  if(saved>0) sheet.style.setProperty('--wc-sheet-w', saved+'px');
+  const handle=document.createElement('div'); handle.className='wc-sheet-resize'; handle.setAttribute('aria-hidden','true'); handle.title='Drag to resize';
+  sheet.appendChild(handle);
+  let startX=0,startW=0,dragging=false;
+  const move=e=>{ if(!dragging) return; const nw=Math.max(380,Math.min(Math.min(1200,window.innerWidth*0.94), startW+(startX-e.clientX))); sheet.style.setProperty('--wc-sheet-w', nw+'px'); };
+  const up=()=>{ if(!dragging) return; dragging=false; handle.classList.remove('drag'); document.body.style.userSelect=''; const cur=parseInt(sheet.style.getPropertyValue('--wc-sheet-w'),10); if(cur>0) localStorage.setItem('wc-sheet-w', cur); window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); };
+  handle.addEventListener('pointerdown',e=>{ if(window.innerWidth<900) return; dragging=true; handle.classList.add('drag'); startX=e.clientX; startW=sheet.getBoundingClientRect().width; document.body.style.userSelect='none'; window.addEventListener('pointermove',move); window.addEventListener('pointerup',up); e.preventDefault(); });
+})();
 
 /* ----- generic facet filter sheet ----- */
 function wcFacetSheet({title,facetDefs,filtersObj,openSet,baseFor,onChange,applyLabel}){
@@ -8953,7 +8969,7 @@ function wcAppsPaint(){
   // wiring
   const addBtn=root.querySelector('#wcAddSvc'); if(addBtn) addBtn.onclick=wcAppsAddService;
   root.querySelector('#wcAppSearch').oninput=e=>{wcState.apps.search=e.target.value.trim();wcAppsPaint();};
-  root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>wcAppsSheet(b.dataset.open));
+  root.querySelectorAll('.arow').forEach(row=>{ const b=row.querySelector('[data-open]'); if(!b) return; const id=b.dataset.open; row.style.cursor='pointer'; row.onclick=e=>{ if(e.target.closest('.aseg')) return; wcAppsSheet(id); }; });
   root.querySelectorAll('#wcBulk button').forEach(b=>b.onclick=()=>wcAppsSetAll(b.dataset.i));
   if(!ro) root.querySelectorAll('.seg.mini.aseg').forEach(seg=>seg.querySelectorAll('button').forEach(b=>b.onclick=()=>wcAppsSet(seg.dataset.app,b.dataset.i,b.hasAttribute('data-nomon'))));
   const dz=root.querySelector('#wcDiscard'); if(dz) dz.onclick=wcAppsDiscard;
@@ -9014,6 +9030,26 @@ window.wcAppConfig = async (appId) => {
     wcAppConfigPaint();
   }catch(e){ box.innerHTML=`<div class="policy-error" role="alert" tabindex="-1">${esc(policyErrorMessage(e))}</div>`; }
 };
+const APP_MODEL_PREFIX={
+  chatgpt:['gpt','o1','o3','o4'], openai:['gpt','o1','o3','o4'], copilot:['gpt'],
+  claude:['claude'], anthropic:['claude'],
+  gemini:['gemini'], aistudio:['gemini'], googleai:['gemini'],
+  perplexity:['sonar'], deepseek:['deepseek'], grok:['grok'], xai:['grok'],
+  mistral:['mistral'], cohere:['command'], groq:['llama','mixtral','gemma'],
+};
+// Show only the models relevant to an application's provider (ChatGPT → GPT/o
+// models, not Claude/DeepSeek). Aggregators/unknown providers show the full
+// catalog. Already-granted models are always shown so none are hidden.
+function appRelevantModels(app, models, granted){
+  const key=String(app&&app.id||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const dom=String(app&&app.domain||'').toLowerCase();
+  let prefixes=APP_MODEL_PREFIX[key];
+  if(!prefixes){ const hit=Object.keys(APP_MODEL_PREFIX).find(k=>key.includes(k)||dom.includes(k)); if(hit) prefixes=APP_MODEL_PREFIX[hit]; }
+  if(!prefixes) return models;
+  const set=new Set(granted||[]);
+  const rel=models.filter(m=>{const s=String(m).toLowerCase(); return prefixes.some(p=>s.startsWith(p))||set.has(m);});
+  return rel.length?rel:models;
+}
 function wcAppConfigBaseline(){ const S=wcState.appcfg; return S&&S.roles.find(r=>r.name===S.team); }
 function wcAppConfigDirty(){ const S=wcState.appcfg; if(!S) return false; return JSON.stringify(wcNormRole(wcAppConfigBaseline()))!==JSON.stringify(wcNormRole(S.work)); }
 function wcAppConfigPaint(){
@@ -9030,7 +9066,7 @@ function wcAppConfigPaint(){
   const dirty=wcAppConfigDirty();
   if(ro){ box.innerHTML=eff+`<p class="policy-note">${esc(t('d.appcfg.viewonly'))}</p>`; return; }
   const teamSel=`<select id="wcAppCfgTeam" class="pick">${roles.map(r=>`<option value="${esc(r.name)}" ${r.name===S.team?'selected':''}>${esc(wcRolePretty(r))}</option>`).join('')}</select>`;
-  const models=cat.models||[];
+  const models=appRelevantModels(app, cat.models||[], work.models_allow||[]);
   const modelChecks=models.length?models.map(m=>`<label class="appcfg-chk"><input type="checkbox" data-model="${esc(m)}" ${(work.models_allow||[]).includes(m)?'checked':''}> ${esc(m)}</label>`).join(''):`<span class="dim">${esc(t('d.appcfg.nocatalog'))}</span>`;
   const endpoints=(work.tools_deny||[]);
   const review=(dirty&&S.confirmed)?`<div class="policy-band warning"><h3>${esc(t('d.appcfg.review'))}</h3>${wcAppConfigDiffMarkup()}</div>`:'';
@@ -9368,7 +9404,7 @@ async function wcAuditInspect(rev){
         <span class="k">Mode</span><span class="v">${esc(String(mode||'').replace('_',' ')||'—')}</span>
         <span class="k">Applications</span><span class="v">${(pol.applications||[]).length}</span>
         <span class="k">Rules</span><span class="v">${(pol.rules||[]).length}</span>
-        <span class="k">Actor</span><span class="v">${esc(ev.actor_id||'—')}</span>
+        <span class="k">Actor</span><span class="v">${esc((ev.details&&ev.details.actor_email)||ev.actor_id||'—')}</span>
         <span class="k">When</span><span class="v">${esc(fmtTime(ev.created_at))}</span>
         ${ev.summary?`<span class="k">Summary</span><span class="v">${esc(ev.summary)}</span>`:''}
       </div></div>
