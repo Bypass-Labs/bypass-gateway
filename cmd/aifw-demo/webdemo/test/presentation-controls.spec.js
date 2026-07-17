@@ -164,12 +164,12 @@ describe('presentation control contracts', () => {
     expect(app).toContain('data-rule-id="${esc(rule.id)}"');
     // Reskin cards open the detail dialog via a data attribute, never an interpolated id.
     expect(app).toContain('openPolicyRuleDetails(this.dataset.rule,this)');
-    expect(app).toContain('window.openPolicyRuleDetails = (id, trigger) =>');
+    expect(app).toContain('window.openPolicyRuleDetails = (id, trigger, editMode) =>');
     // The detail shows the effective action inline: an editable Monitor|Block
     // segment (staged like the list) or a read-only action chip.
     expect(app).toContain('data-rdact=');
     expect(app).toMatch(/openPolicyRuleDetails[\s\S]*wcRuleSetAction\(rule\.id, button\.dataset\.rdact\)/);
-    expect(app).toContain('act-${esc(rule.effective_action)}');
+    expect(app).toContain('act-${esc(effAction)}');
     expect(app).toContain('getManagedRules().then(value => Array.isArray(value) ? value : [])');
     expect(app).toContain('managed_details:managedDetails.get(rule.id) || null');
     // Managed-detail section headers are i18n-wrapped; assert each label is present (EN values).
