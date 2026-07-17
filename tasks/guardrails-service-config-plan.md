@@ -1,6 +1,20 @@
 # Service Configuration + Standalone Guardrails — research, design & plan
 
-Status: design locked (2026-07-16). Architectural decision below is confirmed by DEV.
+Status: **Phases 1–3 implemented & verified (2026-07-16).** Architectural decision confirmed by DEV.
+
+## Implementation status
+- **Phase 1 — Applications service configuration: DONE.** "Configure access" on an
+  app's detail sheet → effective-access summary + per-team model grant/deny, daily
+  token limit, blocked endpoints; review panel then governed updateAdminRole publish.
+  States: loading/empty/error/view-only/validation/review. EN+RU. Verified live.
+- **Phase 2 — standalone Guardrails nav section: DONE.** New CONTROL nav entry;
+  precedence banner; 7 category cards (PII, Topics, Tools, Scopes, Models/Endpoints,
+  Input/Output, Limits) with cross-team posture + conflict badges; inline governed
+  PII/Limits editors; deep-links for the rest. EN+RU, mobile, all states. Verified.
+- **Phase 3 — polish: DONE.** Precedence + conflict visualizations, review-before-
+  save, audited governed writes, and an audit deep-link ("View audit history →").
+- Frontend 120/120; full Go suite + wcf-client + cross-builds green.
+
 
 ## 0. Decision (confirmed)
 **Per-application config = map app → team policy (reuse existing model).** No new
