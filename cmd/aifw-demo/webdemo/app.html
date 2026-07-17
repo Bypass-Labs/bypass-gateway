@@ -791,6 +791,44 @@
   .g-num{width:82px;font-family:var(--mono);}
   .g-x{color:var(--faint);}
   @media(max-width:600px){.rsk-rules .g-grid{grid-template-columns:1fr;}.g-num{width:64px;}}
+  /* expandable guardrail cards */
+  .rsk-rules .g-list{display:flex;flex-direction:column;gap:10px;}
+  .rsk-rules .g-card.g-exp{display:block;padding:0;overflow:hidden;}
+  .rsk-rules .g-card.g-exp.open{border-color:var(--accent);}
+  .rsk-rules .g-cardhead{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;cursor:pointer;padding:14px;font:inherit;color:inherit;}
+  .rsk-rules .g-cardhead .g-cbody{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;}
+  .rsk-rules .g-cardhead .g-chead{display:flex;align-items:center;gap:8px;}
+  .rsk-rules .g-cardhead .g-cdesc,.rsk-rules .g-cardhead .g-csum{display:block;}
+  .rsk-rules .g-chev{margin-left:auto;align-self:center;color:var(--faint);font-size:13px;padding-left:8px;}
+  .rsk-rules .g-cexpand{padding:2px 16px 16px 60px;border-top:1px solid var(--line);}
+  .rsk-rules .g-explain{font-size:12.5px;color:var(--muted);margin:12px 0;line-height:1.5;}
+  .rsk-rules .g-sub{font-size:12.5px;margin:16px 0 7px;color:var(--ink);display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .rsk-rules .g-sub b{font-weight:600;}
+  .rsk-rules .g-unsupported{font-size:10.5px;color:var(--monitored);background:var(--monitored-bg);border-radius:5px;padding:1px 7px;font-weight:600;}
+  .rsk-rules .g-lnk{color:var(--accent);font-weight:600;}
+  .rsk-rules .g-chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .rsk-rules .g-chip{font-size:12px;border:1px solid var(--line);border-radius:16px;padding:3px 11px;color:var(--muted);}
+  .rsk-rules .g-chip.on{border-color:var(--allowed);color:var(--allowed);}
+  .rsk-rules .g-trows{display:flex;flex-direction:column;}
+  .rsk-rules .g-trow{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line);}
+  .rsk-rules .g-trow:last-child{border-bottom:0;}
+  .rsk-rules .g-topics{display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+  .rsk-rules .g-topadd{max-width:200px;min-height:30px;}
+  .rsk-rules .g-mrows{border:1px solid var(--line);border-radius:9px;overflow:auto;}
+  .rsk-rules .g-mrow{display:grid;grid-template-columns:minmax(180px,1fr) 130px 92px 132px;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);font-size:12.5px;min-width:540px;}
+  .rsk-rules .g-mrow:last-child{border-bottom:0;}
+  .rsk-rules .g-mhead{background:var(--surface-2);font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);}
+  .rsk-rules .g-mname{min-width:0;}.rsk-rules .g-mname b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .rsk-rules .g-mdesc{color:var(--muted);font-size:11.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .rsk-rules .g-mcat{font-family:var(--mono);font-size:11px;color:var(--muted);}
+  .rsk-rules .g-mact{font-weight:600;font-family:var(--mono);font-size:12px;}
+  .rsk-rules .g-mst{display:flex;gap:5px;flex-wrap:wrap;}
+  .rsk-rules .g-stat{font-size:10px;font-weight:600;border-radius:5px;padding:1px 6px;white-space:nowrap;}
+  .rsk-rules .g-stat.ok{background:var(--accent-soft);color:var(--accent);}
+  .rsk-rules .g-stat.off{background:var(--surface-2);color:var(--muted);}
+  .rsk-rules .g-stat.lock{background:var(--blocked-bg);color:var(--blocked);}
+  .rsk-rules .g-team.mono{font-family:var(--mono);font-size:12px;font-weight:400;}
+  @media(max-width:640px){.rsk-rules .g-cexpand{padding-left:16px;}.rsk-rules .g-trow{grid-template-columns:1fr;gap:5px;}}
   @media(min-width:900px){
     .rsk-rules .dt-head{display:grid;grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 13px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
     .rsk-rules .dt-head .r{text-align:right;}
@@ -2102,6 +2140,12 @@ const i18n = {
     'd.guard.loading':'Loading guardrails…','d.guard.title':'Guardrails','d.guard.sub':'One place to see and configure every AI safety, privacy, and governance control across your teams.','d.guard.empty':'No team policies yet','d.guard.empty.sub':'Create a team policy to configure guardrails.','d.guard.prec.title':'Precedence:','d.guard.prec.body':'Tenant defaults → Team policy → Application → Rule detectors. The most specific setting wins; conflicts are flagged below.','d.guard.viewonly':'View-only access — guardrails are read-only for your role.','d.guard.configure':'Configure','d.guard.variations':'variations','d.guard.conflict':'Teams differ on this control','d.guard.blocked':'topics blocked','d.guard.restricted':'tools restricted','d.guard.scopesn':'scopes in use','d.guard.modelsn':'models granted','d.guard.teamslimited':'teams limited',
     'd.guard.pii':'PII handling','d.guard.pii.desc':'Detect, log, redact, or block personal data in prompts and responses.','d.guard.topics':'Blocked topics','d.guard.topics.desc':'Subjects the assistant must refuse per team.','d.guard.tools':'Tool permissions','d.guard.tools.desc':'Which tools/functions each team may or may not use.','d.guard.scopes':'Data scopes','d.guard.scopes.desc':'ABAC data-access patterns granted or denied.','d.guard.models':'Models & endpoints','d.guard.models.desc':'Which models and API endpoints are enabled.','d.guard.io':'Input / output controls','d.guard.io.desc':'Prompt-injection & PII detectors on input; redaction on output.','d.guard.io.sum':'Managed via Rules detectors','d.guard.limits':'Usage limits','d.guard.limits.desc':'Daily token caps and per-minute request rate.',
     'd.guard.edit.pii':'Configure PII handling','d.guard.edit.limits':'Configure usage limits','d.guard.edit.pii.note':'Set how each team handles personal data. Changes publish as governed policy updates (audited).','d.guard.edit.limits.note':'Set daily token and per-minute request caps per team (0 = no limit). Governed & audited.','d.guard.changed':'changed','d.guard.saved':'Published {n} team update(s).','d.guard.audit':'View audit history',
+    'd.guard.managed':'Managed rules','d.guard.managed.desc':'Built-in detectors that protect every request.','d.guard.active':'active','d.guard.teamschanged':'team(s) with staged changes','d.guard.publish':'Publish changes','d.guard.publishing':'Publishing…','d.guard.teams':'teams','d.guard.none':'None configured','d.guard.effnote':'Effective configuration across teams. Edit it on the linked screen.','d.guard.editin':'Edit in',
+    'd.guard.pii.explain':'PII protection scans prompts and responses for personal data and applies your chosen action per team.','d.guard.pii.detected':'Detected data types','d.guard.pii.notoggle':'Always on — per-type toggles aren\'t supported by the engine','d.guard.pii.action':'Handling action (per team)','d.guard.pii.custom':'Custom detection','d.guard.pii.custom.note':'Keyword/pattern detection is defined as a custom Rule','d.guard.pii.custom.link':'Create a keyword rule',
+    'd.guard.pii.t.email':'Email addresses','d.guard.pii.t.phone':'Phone numbers','d.guard.pii.t.name':'Names','d.guard.pii.t.payment':'Payment / card data','d.guard.pii.t.account':'Account numbers','d.guard.pii.t.govid':'Government identifiers',
+    'd.guard.topics.explain':'Topics each team must refuse. Add or remove them here — published as a governed policy update.','d.guard.topics.none':'No blocked topics','d.guard.topics.add':'Add topic from list…','d.guard.topics.unknown':'Pick a topic from the catalog list.',
+    'd.guard.managed.explain':'Detectors applied to every request. Actions are managed on the Rules screen; disabled or excluded rules do not apply.','d.guard.managed.none':'No managed rules are loaded.','d.guard.managed.manage':'Manage rules','d.guard.managed.more':'Showing the first 50 of {n} rules.','d.guard.m.rule':'Rule','d.guard.m.category':'Category','d.guard.m.action':'Action','d.guard.m.status':'Status','d.guard.mandatory':'mandatory','d.guard.mandatory.h':'Fail-closed rule — cannot be disabled',
+    'd.guard.limits.explain':'Daily token and per-minute request caps per team (0 = no limit). Published as governed policy updates.',
     'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
     'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
     'd.side.employees': 'Employees', 'd.side.demo': 'Run scenario',
@@ -2469,6 +2513,12 @@ const i18n = {
     'd.guard.loading':'Загрузка ограничений…','d.guard.title':'Ограничения','d.guard.sub':'Единое место для просмотра и настройки всех средств безопасности, приватности и управления ИИ по всем командам.','d.guard.empty':'Пока нет политик команд','d.guard.empty.sub':'Создайте политику команды, чтобы настроить ограничения.','d.guard.prec.title':'Приоритет:','d.guard.prec.body':'Значения тенанта → политика команды → приложение → детекторы правил. Побеждает наиболее конкретная настройка; конфликты отмечены ниже.','d.guard.viewonly':'Только просмотр — ограничения недоступны для изменения вашей ролью.','d.guard.configure':'Настроить','d.guard.variations':'вариантов','d.guard.conflict':'Команды настроены по-разному','d.guard.blocked':'тем заблокировано','d.guard.restricted':'инстр. ограничено','d.guard.scopesn':'областей','d.guard.modelsn':'моделей выдано','d.guard.teamslimited':'команд с лимитами',
     'd.guard.pii':'Обработка PII','d.guard.pii.desc':'Обнаружение, лог, маскирование или блокировка персональных данных.','d.guard.topics':'Заблокированные темы','d.guard.topics.desc':'Темы, от которых ассистент должен отказываться (по командам).','d.guard.tools':'Права на инструменты','d.guard.tools.desc':'Какие инструменты/функции разрешены каждой команде.','d.guard.scopes':'Области данных','d.guard.scopes.desc':'ABAC-шаблоны доступа к данным (разрешено/запрещено).','d.guard.models':'Модели и эндпоинты','d.guard.models.desc':'Какие модели и API-эндпоинты включены.','d.guard.io':'Контроль ввода / вывода','d.guard.io.desc':'Детекторы инъекций и PII на входе; маскирование на выходе.','d.guard.io.sum':'Настраивается в Правилах','d.guard.limits':'Лимиты использования','d.guard.limits.desc':'Дневные лимиты токенов и частота запросов в минуту.',
     'd.guard.edit.pii':'Настроить обработку PII','d.guard.edit.limits':'Настроить лимиты','d.guard.edit.pii.note':'Задайте, как каждая команда обрабатывает персональные данные. Изменения публикуются как управляемые обновления (с аудитом).','d.guard.edit.limits.note':'Задайте дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Управляемо и с аудитом.','d.guard.changed':'изменено','d.guard.saved':'Опубликовано обновлений: {n}.','d.guard.audit':'История аудита',
+    'd.guard.managed':'Управляемые правила','d.guard.managed.desc':'Встроенные детекторы, защищающие каждый запрос.','d.guard.active':'активно','d.guard.teamschanged':'команд с изменениями','d.guard.publish':'Опубликовать','d.guard.publishing':'Публикация…','d.guard.teams':'команд','d.guard.none':'Не настроено','d.guard.effnote':'Действующая конфигурация по командам. Редактируется на связанном экране.','d.guard.editin':'Изменить в',
+    'd.guard.pii.explain':'Защита PII сканирует запросы и ответы на персональные данные и применяет выбранное действие для каждой команды.','d.guard.pii.detected':'Обнаруживаемые типы данных','d.guard.pii.notoggle':'Всегда включено — отдельные переключатели типов не поддерживаются','d.guard.pii.action':'Действие (по командам)','d.guard.pii.custom':'Пользовательское обнаружение','d.guard.pii.custom.note':'Обнаружение по ключевым словам задаётся как пользовательское правило','d.guard.pii.custom.link':'Создать правило по ключевым словам',
+    'd.guard.pii.t.email':'Адреса эл. почты','d.guard.pii.t.phone':'Телефоны','d.guard.pii.t.name':'Имена','d.guard.pii.t.payment':'Платёжные / карточные данные','d.guard.pii.t.account':'Номера счетов','d.guard.pii.t.govid':'Гос. идентификаторы',
+    'd.guard.topics.explain':'Темы, от которых команда должна отказываться. Добавляйте и удаляйте здесь — публикуется как управляемое обновление.','d.guard.topics.none':'Нет заблокированных тем','d.guard.topics.add':'Добавить тему из списка…','d.guard.topics.unknown':'Выберите тему из каталога.',
+    'd.guard.managed.explain':'Детекторы, применяемые к каждому запросу. Действия задаются на экране «Правила»; отключённые или исключённые правила не применяются.','d.guard.managed.none':'Управляемые правила не загружены.','d.guard.managed.manage':'Управлять правилами','d.guard.managed.more':'Показаны первые 50 из {n} правил.','d.guard.m.rule':'Правило','d.guard.m.category':'Категория','d.guard.m.action':'Действие','d.guard.m.status':'Статус','d.guard.mandatory':'обязательное','d.guard.mandatory.h':'Fail-closed правило — нельзя отключить',
+    'd.guard.limits.explain':'Дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Публикуется как управляемое обновление.',
     'd.side.rules': 'Правила', 'd.side.users': 'Пользователи',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
@@ -9115,75 +9165,125 @@ const GUARD_ICONS={
   models:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg>',
   io:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 8h11l-3-3M4 8l3 3M20 16H9l3 3M20 16l-3-3"/></svg>',
   limits:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M12 5V3M9 3h6"/></svg>',
+  managed:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>',
 };
+const GUARD_PII_TYPES=['email','phone','name','payment','account','govid'];
 async function renderGuardrails(){
   const c=document.getElementById('content'); if(!c) return;
   c.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">'+esc(t('d.guard.loading'))+'</div></div>';
   try{
-    const [rr,cr,ph]=await Promise.allSettled([getAdminRoles(), getAdminCatalog(), getTenantPolicy()]);
+    const [rr,cr,ph,ru]=await Promise.allSettled([getAdminRoles(), getAdminCatalog(), getTenantPolicy(), getTenantPolicyRules({}).catch(()=>({rules:[]}))]);
     if(!isActiveRenderTarget(c)) return;
     if(rr.status!=='fulfilled'){ c.innerHTML='<div class="wc">'+adminErrorMarkup('guardrails',rr.reason,'Could not load Guardrails')+'</div>'; return; }
     const roles=(Array.isArray(rr.value)?rr.value:Object.values(rr.value||{})).map(wcNormRole);
     const cat=wcNormCatalog(cr.status==='fulfilled'?cr.value:{});
     const canManage = ph.status==='fulfilled' && ph.value && ph.value.can_manage===true;
-    window.wcGuard={roles,cat,canManage};
-    const N=roles.length;
-    const uniq=fn=>[...new Set(roles.flatMap(fn))];
-    const piiDist={}; roles.forEach(r=>{const k=r.pii_policy||'log';piiDist[k]=(piiDist[k]||0)+1;});
-    const piiSum=Object.entries(piiDist).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${v} ${esc(tr('d.pol.pii.'+k)||k)}`).join(' · ')||'—';
-    const topics=uniq(r=>r.topics_deny||[]), toolsDeny=uniq(r=>r.tools_deny||[]), models=uniq(r=>r.models_allow||[]);
-    const scopes=uniq(r=>[...(r.scopes_allow||[]),...(r.scopes_deny||[])]);
-    const limited=roles.filter(r=>r.tokens_per_day||r.requests_per_minute).length;
-    const conflict=n=>n>1?`<span class="g-conflict">${n} ${esc(t('d.guard.variations'))}</span>`:'';
-    const cfg=k=>canManage?`<button type="button" class="btn" onclick="wcGuardEdit('${k}')">${esc(t('d.guard.configure'))}</button>`:'';
-    const link=(v,l)=>`<button type="button" class="btn" onclick="nav('${v}')">${esc(l)} →</button>`;
-    const card=(k,title,desc,sum,badge,act)=>`<div class="g-card"><div class="g-ic">${GUARD_ICONS[k]}</div>
-      <div class="g-cbody"><div class="g-chead"><b>${esc(title)}</b>${badge}</div><div class="g-cdesc">${esc(desc)}</div><div class="g-csum">${sum}</div></div>
-      <div class="g-cact">${act}</div></div>`;
-    if(!N){ c.innerHTML=`<div class="wc rsk-rules"><div class="page-head"><div><h1>${esc(t('d.guard.title'))}</h1><p>${esc(t('d.guard.sub'))}</p></div></div><div class="rl-empty"><b>${esc(t('d.guard.empty'))}</b>${esc(t('d.guard.empty.sub'))}</div></div>`; return; }
-    c.innerHTML=`<div class="wc rsk-rules">
-      <div class="page-head"><div><h1>${esc(t('d.guard.title'))}</h1><p>${esc(t('d.guard.sub'))}</p></div></div>
-      <div class="g-prec"><b>${esc(t('d.guard.prec.title'))}</b> ${esc(t('d.guard.prec.body'))} <a href="#" onclick="nav('chain');return false" style="color:var(--accent);font-weight:600;white-space:nowrap">${esc(t('d.guard.audit'))} →</a></div>
-      ${canManage?'':`<p class="subtle" style="margin:-2px 0 10px">${esc(t('d.guard.viewonly'))}</p>`}
-      <div class="g-grid">
-        ${card('pii',t('d.guard.pii'),t('d.guard.pii.desc'),piiSum,conflict(Object.keys(piiDist).length),cfg('pii'))}
-        ${card('topics',t('d.guard.topics'),t('d.guard.topics.desc'),`${topics.length} ${esc(t('d.guard.blocked'))}`,'',link('roles',t('d.pol.hdr')))}
-        ${card('tools',t('d.guard.tools'),t('d.guard.tools.desc'),`${toolsDeny.length} ${esc(t('d.guard.restricted'))}`,'',link('roles',t('d.pol.hdr')))}
-        ${card('scopes',t('d.guard.scopes'),t('d.guard.scopes.desc'),`${scopes.length} ${esc(t('d.guard.scopesn'))}`,'',link('roles',t('d.pol.hdr')))}
-        ${card('models',t('d.guard.models'),t('d.guard.models.desc'),`${models.length} ${esc(t('d.guard.modelsn'))}`,'',link('apps',t('d.side.apps')))}
-        ${card('io',t('d.guard.io'),t('d.guard.io.desc'),esc(t('d.guard.io.sum')),'',link('rules',t('d.side.rules')))}
-        ${card('limits',t('d.guard.limits'),t('d.guard.limits.desc'),`${limited}/${N} ${esc(t('d.guard.teamslimited'))}`,conflict(new Set(roles.map(r=>r.tokens_per_day)).size),cfg('limits'))}
-      </div></div>`;
-    applyI18n();
+    const rules=(ru.status==='fulfilled'&&ru.value&&Array.isArray(ru.value.rules))?ru.value.rules:[];
+    const prev=window.wcGuard||{};
+    window.wcGuard={roles,cat,canManage,rules, expanded:prev.expanded||new Set(['pii']), work:roles.map(r=>wcCloneRole(r))};
+    wcGuardPaint();
   }catch(e){ if(isActiveRenderTarget(c)) c.innerHTML='<div class="wc">'+adminErrorMarkup('guardrails',e,'Could not load Guardrails')+'</div>'; }
 }
-window.wcGuardEdit=(key)=>{
-  const G=window.wcGuard; if(!G||!G.canManage) return;
-  const work=G.roles.map(r=>wcCloneRole(r));
-  const box=document.createElement('div'); box.id='wcGuardBox';
-  const changedCount=()=>work.filter((w,i)=>JSON.stringify(wcNormRole(w))!==JSON.stringify(wcNormRole(G.roles[i]))).length;
-  const render=()=>{
+window.wcGuardToggle=(k)=>{ const G=window.wcGuard; if(!G) return; G.expanded.has(k)?G.expanded.delete(k):G.expanded.add(k); wcGuardPaint(); };
+function wcGuardChanged(){ const G=window.wcGuard; if(!G) return []; return G.work.filter((w,i)=>JSON.stringify(wcNormRole(w))!==JSON.stringify(wcNormRole(G.roles[i]))); }
+function wcGuardPaint(){
+  const G=window.wcGuard; const c=document.getElementById('content'); if(!G||!c) return;
+  const {roles,canManage,rules,work}=G; const N=roles.length;
+  if(!N){ c.innerHTML=`<div class="wc rsk-rules"><div class="page-head"><div><h1>${esc(t('d.guard.title'))}</h1><p>${esc(t('d.guard.sub'))}</p></div></div><div class="rl-empty"><b>${esc(t('d.guard.empty'))}</b>${esc(t('d.guard.empty.sub'))}</div></div>`; return; }
+  const uniq=fn=>[...new Set(work.flatMap(fn))];
+  const piiDist={}; work.forEach(r=>{const k=r.pii_policy||'log';piiDist[k]=(piiDist[k]||0)+1;});
+  const piiSum=Object.entries(piiDist).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${v} ${esc(tr('d.pol.pii.'+k)||k)}`).join(' · ')||'—';
+  const topics=uniq(r=>r.topics_deny||[]), toolsDeny=uniq(r=>r.tools_deny||[]), models=uniq(r=>r.models_allow||[]);
+  const scopes=uniq(r=>[...(r.scopes_allow||[]),...(r.scopes_deny||[])]);
+  const managed=rules.filter(r=>r.source==='managed');
+  const limited=work.filter(r=>r.tokens_per_day||r.requests_per_minute).length;
+  const conflict=n=>n>1?`<span class="g-conflict">${n} ${esc(t('d.guard.variations'))}</span>`:'';
+  const cats=[
+    ['pii', t('d.guard.pii'), t('d.guard.pii.desc'), piiSum, conflict(Object.keys(piiDist).length)],
+    ['topics', t('d.guard.topics'), t('d.guard.topics.desc'), `${topics.length} ${esc(t('d.guard.blocked'))}`, ''],
+    ['managed', t('d.guard.managed'), t('d.guard.managed.desc'), `${managed.filter(r=>r.status==='active').length}/${managed.length} ${esc(t('d.guard.active'))}`, ''],
+    ['tools', t('d.guard.tools'), t('d.guard.tools.desc'), `${toolsDeny.length} ${esc(t('d.guard.restricted'))}`, ''],
+    ['scopes', t('d.guard.scopes'), t('d.guard.scopes.desc'), `${scopes.length} ${esc(t('d.guard.scopesn'))}`, ''],
+    ['models', t('d.guard.models'), t('d.guard.models.desc'), `${models.length} ${esc(t('d.guard.modelsn'))}`, ''],
+    ['limits', t('d.guard.limits'), t('d.guard.limits.desc'), `${limited}/${N} ${esc(t('d.guard.teamslimited'))}`, conflict(new Set(work.map(r=>r.tokens_per_day)).size)],
+  ];
+  const cardHTML=([k,title,desc,sum,badge])=>{
+    const open=G.expanded.has(k);
+    return `<div class="g-card g-exp ${open?'open':''}">
+      <button type="button" class="g-cardhead" onclick="wcGuardToggle('${k}')" aria-expanded="${open}">
+        <span class="g-ic">${GUARD_ICONS[k]||GUARD_ICONS.io}</span>
+        <span class="g-cbody"><span class="g-chead"><b>${esc(title)}</b>${badge}</span><span class="g-cdesc">${esc(desc)}</span><span class="g-csum">${sum}</span></span>
+        <span class="g-chev">${open?'▾':'▸'}</span></button>
+      ${open?`<div class="g-cexpand">${wcGuardBody(k)}</div>`:''}</div>`;
+  };
+  const changed=wcGuardChanged();
+  c.innerHTML=`<div class="wc rsk-rules">
+    <div class="page-head"><div><h1>${esc(t('d.guard.title'))}</h1><p>${esc(t('d.guard.sub'))}</p></div></div>
+    <div class="g-prec"><b>${esc(t('d.guard.prec.title'))}</b> ${esc(t('d.guard.prec.body'))} <a href="#" onclick="nav('chain');return false" style="color:var(--accent);font-weight:600;white-space:nowrap">${esc(t('d.guard.audit'))} →</a></div>
+    ${canManage?'':`<p class="subtle" style="margin:-2px 0 10px">${esc(t('d.guard.viewonly'))}</p>`}
+    <div class="g-list">${cats.map(cardHTML).join('')}</div>
+    ${changed.length&&canManage?`<div class="rsk-pendbar"><span>${changed.length} ${esc(t('d.guard.teamschanged'))}</span><button class="btn" onclick="wcGuardDiscard()">${esc(tr('d.appcfg.discard'))}</button><button class="btn accent" onclick="wcGuardPublish(this)">${esc(t('d.guard.publish'))}</button></div>`:''}
+  </div>`;
+  document.body.classList.toggle('wc-haspend', !!(changed.length&&canManage));
+  wcGuardWire(); applyI18n();
+}
+function wcGuardBody(k){
+  const G=window.wcGuard; const {cat,canManage,rules,work}=G; const ro=!canManage;
+  const teamName=w=>esc(wcRolePretty(w));
+  if(k==='pii'){
+    const chips=GUARD_PII_TYPES.map(id=>`<span class="g-chip on">${esc(t('d.guard.pii.t.'+id))}</span>`).join('');
+    const rows=work.map((w,i)=>`<div class="g-row"><span class="g-team">${teamName(w)}</span><span class="g-ctrl"><div class="seg mini">${['log','redact','block'].map(m=>`<button type="button" class="${(w.pii_policy||'log')===m?'on i-'+(m==='block'?'Block':'Monitor'):''}" ${ro?'disabled':''} data-gpii="${i}:${m}">${esc(tr('d.pol.pii.'+m))}</button>`).join('')}</div></span></div>`).join('');
+    return `<p class="g-explain">${esc(t('d.guard.pii.explain'))}</p>
+      <div class="g-sub"><b>${esc(t('d.guard.pii.detected'))}</b> <span class="g-unsupported">${esc(t('d.guard.pii.notoggle'))}</span></div><div class="g-chips">${chips}</div>
+      <div class="g-sub"><b>${esc(t('d.guard.pii.action'))}</b></div><div class="g-rows">${rows}</div>
+      <div class="g-sub"><b>${esc(t('d.guard.pii.custom'))}</b> <span class="g-unsupported">${esc(t('d.guard.pii.custom.note'))}</span> <a href="#" onclick="nav('rules');return false" class="g-lnk">${esc(t('d.guard.pii.custom.link'))} →</a></div>`;
+  }
+  if(k==='topics'){
+    const desc=cat.topicDesc||{};
     const rows=work.map((w,i)=>{
-      let ctrl='';
-      if(key==='pii'){ ctrl=`<div class="seg mini">${['log','redact','block'].map(m=>`<button type="button" class="${(w.pii_policy||'log')===m?'on i-'+(m==='block'?'Block':'Monitor'):''}" data-team="${i}" data-pii="${m}">${esc(tr('d.pol.pii.'+m))}</button>`).join('')}</div>`; }
-      else { ctrl=`<input class="pick g-num" type="number" min="0" value="${w.tokens_per_day||0}" data-team="${i}" data-lim="tok" aria-label="tokens/day"><span class="g-x">·</span><input class="pick g-num" type="number" min="0" value="${w.requests_per_minute||0}" data-team="${i}" data-lim="rpm" aria-label="requests/min">`; }
-      return `<div class="g-row"><span class="g-team">${esc(wcRolePretty(w))}</span><span class="g-ctrl">${ctrl}</span></div>`;
+      const chips=(w.topics_deny||[]).map((tp,j)=>`<span class="pchipx deny" title="${esc(desc[tp]||'')}">${esc(tp)}${ro?'':`<span class="x" data-gtoprm="${i}:${j}">✕</span>`}</span>`).join('')||`<span class="dim">${esc(t('d.guard.topics.none'))}</span>`;
+      return `<div class="g-trow"><div class="g-team">${teamName(w)}</div><div class="g-topics">${chips}${ro?'':`<input class="pick g-topadd" data-gtopadd="${i}" placeholder="${esc(t('d.guard.topics.add'))}" list="wcGuardTopicCat">`}</div></div>`;
     }).join('');
-    const ch=changedCount();
-    box.innerHTML=`<p class="policy-note">${esc(tr('d.guard.edit.'+key+'.note'))}</p><div class="g-rows">${rows}</div>${ch?`<div class="appcfg-actions"><span>${ch} ${esc(tr('d.guard.changed'))}</span><button type="button" class="btn accent" onclick="wcGuardSave('${key}')">${esc(tr('d.appcfg.save'))}</button></div>`:''}`;
-    box.querySelectorAll('[data-pii]').forEach(b=>b.onclick=()=>{work[+b.dataset.team].pii_policy=b.dataset.pii;render();});
-    box.querySelectorAll('[data-lim]').forEach(inp=>inp.onchange=()=>{const w=work[+inp.dataset.team];const v=Math.max(0,Number(inp.value)||0);if(inp.dataset.lim==='tok')w.tokens_per_day=v;else w.requests_per_minute=v;render();});
-  };
-  window.wcGuardSave=async(k)=>{
-    const changed=work.filter((w,i)=>JSON.stringify(wcNormRole(w))!==JSON.stringify(wcNormRole(G.roles[i])));
-    if(!changed.length) return;
-    try{
-      for(const w of changed){ await updateAdminRole(w.name,{mode:w.mode,pii_policy:w.pii_policy,models_allow:w.models_allow,tokens_per_day:w.tokens_per_day,requests_per_minute:w.requests_per_minute,tools_allow:w.tools_allow,tools_deny:w.tools_deny,topics_deny:w.topics_deny}); }
-      wcCloseSheet(); showToast(tr('d.guard.saved',{n:changed.length})); refreshCurrentView('guardrails');
-    }catch(e){ showToast(tr('d.appcfg.savefail')+' '+((e&&e.message)||''),'error'); }
-  };
-  render();
-  wcSheet({title:tr('d.guard.edit.'+key),body:box,foot:[wcMkBtn(tr('d.appcfg.discard'),'',wcCloseSheet)]});
+    return `<p class="g-explain">${esc(t('d.guard.topics.explain'))}</p><datalist id="wcGuardTopicCat">${(cat.topics||[]).map(tp=>`<option value="${esc(tp)}">${esc(desc[tp]||'')}</option>`).join('')}</datalist><div class="g-trows">${rows}</div>`;
+  }
+  if(k==='managed'){
+    const mr=rules.filter(r=>r.source==='managed');
+    if(!mr.length) return `<p class="g-explain">${esc(t('d.guard.managed.none'))}</p>`;
+    const catName=r=>{ try{ return wcRuleCatName(wcRuleCat(r.id)); }catch(_){ return r.category||'—'; } };
+    const rows=mr.slice(0,50).map(r=>{
+      const status=r.status==='active'?`<span class="g-stat ok">${esc(t('d.guard.active'))}</span>`:`<span class="g-stat off">${esc(ruleStatusLabel(r.status))}</span>`;
+      const mand=r.override_locked?`<span class="g-stat lock" title="${esc(t('d.guard.mandatory.h'))}">${esc(t('d.guard.mandatory'))}</span>`:'';
+      return `<div class="g-mrow"><div class="g-mname"><b>${esc(r.name||r.id)}</b><span class="g-mdesc">${esc(r.description||r.detection||'')}</span></div><div class="g-mcat">${esc(catName(r))}</div><div class="g-mact sevt-${r.effective_action==='block'?'High':'Medium'}">${esc(ruleActionLabel(r.effective_action))}</div><div class="g-mst">${status}${mand}</div></div>`;
+    }).join('');
+    return `<p class="g-explain">${esc(t('d.guard.managed.explain'))}</p><div class="g-mrows"><div class="g-mrow g-mhead"><div>${esc(t('d.guard.m.rule'))}</div><div>${esc(t('d.guard.m.category'))}</div><div>${esc(t('d.guard.m.action'))}</div><div>${esc(t('d.guard.m.status'))}</div></div>${rows}</div>${mr.length>50?`<p class="policy-note">${esc(t('d.guard.managed.more',{n:mr.length}))}</p>`:''}<div class="g-sub"><a href="#" onclick="nav('rules');return false" class="g-lnk">${esc(t('d.guard.managed.manage'))} →</a></div>`;
+  }
+  if(k==='limits'){
+    const rows=work.map((w,i)=>`<div class="g-row"><span class="g-team">${teamName(w)}</span><span class="g-ctrl"><input class="pick g-num" type="number" min="0" value="${w.tokens_per_day||0}" ${ro?'disabled':''} data-glim="${i}:tok" aria-label="tokens/day"> <span class="g-x">tok/d ·</span> <input class="pick g-num" type="number" min="0" value="${w.requests_per_minute||0}" ${ro?'disabled':''} data-glim="${i}:rpm" aria-label="requests/min"> <span class="g-x">/min</span></span></div>`).join('');
+    return `<p class="g-explain">${esc(t('d.guard.limits.explain'))}</p><div class="g-rows">${rows}</div>`;
+  }
+  // tools / scopes / models — effective + affected teams + contextual link (edit lives elsewhere)
+  const get=k==='tools'?(r=>r.tools_deny||[]):k==='scopes'?(r=>[...(r.scopes_allow||[]),...(r.scopes_deny||[])]):(r=>r.models_allow||[]);
+  const byVal={}; work.forEach(r=>get(r).forEach(v=>{(byVal[v]=byVal[v]||[]).push(wcRolePretty(r));}));
+  const keys=Object.keys(byVal).sort();
+  const rows=keys.length?keys.map(v=>`<div class="g-row"><span class="g-team mono">${esc(v)}</span><span class="g-ctrl dim">${byVal[v].length} ${esc(t('d.guard.teams'))}</span></div>`).join(''):`<span class="dim">${esc(t('d.guard.none'))}</span>`;
+  const lv=k==='models'?'apps':'roles', ll=k==='models'?t('d.side.apps'):t('d.pol.hdr');
+  return `<p class="g-explain">${esc(t('d.guard.effnote'))}</p><div class="g-rows">${rows}</div><div class="g-sub"><a href="#" onclick="nav('${lv}');return false" class="g-lnk">${esc(t('d.guard.editin'))} ${esc(ll)} →</a></div>`;
+}
+function wcGuardWire(){
+  const G=window.wcGuard; const box=document.getElementById('content'); if(!G||!box) return;
+  box.querySelectorAll('[data-gpii]').forEach(b=>b.onclick=()=>{const [i,m]=b.dataset.gpii.split(':');G.work[+i].pii_policy=m;wcGuardPaint();});
+  box.querySelectorAll('[data-glim]').forEach(inp=>inp.onchange=()=>{const [i,f]=inp.dataset.glim.split(':');const v=Math.max(0,Number(inp.value)||0);const w=G.work[+i];if(f==='tok')w.tokens_per_day=v;else w.requests_per_minute=v;wcGuardPaint();});
+  box.querySelectorAll('[data-gtoprm]').forEach(x=>x.onclick=()=>{const [i,j]=x.dataset.gtoprm.split(':');G.work[+i].topics_deny.splice(+j,1);wcGuardPaint();});
+  box.querySelectorAll('[data-gtopadd]').forEach(inp=>inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const raw=e.target.value.trim();if(!raw)return;const i=+inp.dataset.gtopadd;const match=(G.cat.topics||[]).find(tp=>String(tp).toLowerCase()===raw.toLowerCase());if(!match){showToast(tr('d.guard.topics.unknown'),'error');return;}if(!(G.work[i].topics_deny||[]).includes(match)){(G.work[i].topics_deny=G.work[i].topics_deny||[]).push(match);wcGuardPaint();}}});
+}
+window.wcGuardDiscard=()=>{ const G=window.wcGuard; if(!G) return; G.work=G.roles.map(r=>wcCloneRole(r)); wcGuardPaint(); };
+window.wcGuardPublish=async(btn)=>{
+  const G=window.wcGuard; const changed=wcGuardChanged(); if(!changed.length||!G.canManage) return;
+  if(btn){btn.disabled=true;btn.textContent=tr('d.guard.publishing');}
+  try{
+    for(const w of changed){ await updateAdminRole(w.name,{mode:w.mode,pii_policy:w.pii_policy,models_allow:w.models_allow,tokens_per_day:w.tokens_per_day,requests_per_minute:w.requests_per_minute,tools_allow:w.tools_allow,tools_deny:w.tools_deny,topics_deny:w.topics_deny}); }
+    showToast(tr('d.guard.saved',{n:changed.length})); policyLive(tr('d.guard.saved',{n:changed.length})); refreshCurrentView('guardrails');
+  }catch(e){ showToast(tr('d.appcfg.savefail')+' '+((e&&e.message)||''),'error'); wcGuardPaint(); }
 };
 function wcAppsAddService(){
   showToast('Add a service from the Applications inventory (Rules & policies)'); // real add flow lives in the policy editor
