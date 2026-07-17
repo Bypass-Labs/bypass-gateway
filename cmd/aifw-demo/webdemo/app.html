@@ -99,7 +99,7 @@
 
   /* Sidebar */
   .side{background:var(--surface);border-right:0.5px solid var(--border);padding:16px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow-y:auto;}
-  .side-brand{display:flex;align-items:center;justify-content:center;padding:14px 10px 18px;position:relative;}
+  .side-brand{display:flex;align-items:center;justify-content:flex-start;padding:14px 8px 18px;position:relative;}
   .side-brand-logo{height:27px;width:auto;max-width:100%;}
   .side-brand-logo.dark{display:none;}
   [data-theme="dark"] .side-brand-logo.light{display:none;}
@@ -1045,6 +1045,11 @@
   .policy-editor-modes{grid-column:1/-1;margin-bottom:2px;}.policy-editor-modes .policy-tabs{margin-bottom:0;}.policy-structured-editor{display:contents;}.policy-structured-editor[hidden]{display:none;}.policy-representation-editor{grid-column:1/-1;}.policy-representation-editor textarea{min-height:330px;font-family:var(--font-mono);font-size:11px;line-height:1.55;tab-size:2;}.policy-representation-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;}.policy-representation-status{margin:0;flex:1;min-width:220px;}
   .policy-preview-list{margin:10px 0 0;padding:0;list-style:none;border-top:1px solid var(--border);}.policy-preview-list li{padding:9px 0;border-bottom:1px solid var(--border);font-size:12px;display:flex;justify-content:space-between;gap:12px;}.policy-preview-list li:last-child{border-bottom:0;}.policy-validation{margin-top:12px;padding:11px 12px;background:var(--surface-2);border-radius:var(--radius-md);font-size:11px;}.policy-validation ul{margin:6px 0 0;padding-left:18px;}.policy-history{border-top:1px solid var(--border);}.policy-history-row{display:grid;grid-template-columns:90px minmax(160px,1fr) minmax(220px,2fr) 150px auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border);font-size:11px;}.policy-history-row:last-child{border-bottom:0;}.policy-history-row code{font-size:10px;overflow-wrap:anywhere;}
   .policy-tabs{display:flex;gap:3px;padding:3px;border:1px solid var(--border);border-radius:var(--radius-md);width:max-content;max-width:100%;background:var(--surface-2);margin-bottom:18px;}.policy-tabs button{border:0;background:transparent;color:var(--text-2);border-radius:4px;padding:7px 11px;font:inherit;font-size:11px;cursor:pointer;}.policy-tabs button[aria-selected="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08);}
+  .rule-modebar{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface-2);margin-bottom:16px;}
+  .rule-modebar-btn{border:0;background:transparent;color:var(--text-2);border-radius:6px;padding:9px 12px;font:inherit;font-size:12px;font-weight:500;cursor:pointer;text-align:center;}
+  .rule-modebar-btn:hover{color:var(--text);}
+  .rule-modebar-btn.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08);}
+  .rule-modebar-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
   @media(max-width:900px){.policy-summary{grid-template-columns:repeat(2,1fr);}.policy-summary>div{border-bottom:1px solid var(--border);}.policy-history-row{grid-template-columns:70px minmax(0,1fr) auto;}.policy-history-row>:nth-child(3),.policy-history-row>:nth-child(4){grid-column:2/-1;}.policy-mode-picker{grid-template-columns:1fr;}.policy-mode{min-height:0;}.policy-form-grid{grid-template-columns:1fr;}.policy-field.full{grid-column:auto;}}
   @media(max-width:600px){.policy-toolbar{align-items:stretch;}.policy-toolbar .input,.policy-toolbar select.input,.policy-toolbar .btn{width:100%;min-width:0;}.policy-filter-date{width:100%;display:grid;grid-template-columns:92px minmax(0,1fr);}.policy-band-head,.policy-section-head{flex-direction:column;}.policy-band-head .btn,.policy-section-head .btn{width:100%;}.policy-summary{grid-template-columns:1fr 1fr;}.policy-summary>div{border-right:0;}.policy-tabs{display:grid;grid-template-columns:1fr 1fr;width:100%;}.policy-history-row{grid-template-columns:1fr;}.policy-history-row>*{grid-column:auto!important;}}
 
@@ -2266,7 +2271,7 @@ const i18n = {
     'd.rk.blocking':'blocking','d.rk.managed':'Managed','d.rk.custom':'Custom',
     'd.rk.col.rule':'Rule','d.rk.col.action':'Action','d.rk.col.severity':'Severity','d.rk.col.priority':'Priority','d.rk.col.matches':'Matches','d.rk.col.on':'On','d.rk.matches':'matches',
     'd.rk.staged':'staged','d.rk.norules':'No rules match','d.rk.stage.count':'{n} staged change(s)','d.rk.stage.discard':'Discard','d.rk.stage.publish':'Review & publish','d.rk.stage.title':'Publish rule changes','d.rk.stage.sub':'All staged changes publish as one immutable revision','d.rk.stage.publishconfirm':'Publish revision','d.rk.stage.ackwarn':'I reviewed and accept all validation warnings.','d.rk.stage.retry':'Retry','d.rk.stage.published':'Published {n} rule change(s) as one revision.',
-    'd.rk.title':'Rules','d.rk.sub':'Create and manage reusable detectors used by team policies.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.createrule':'Create rule',
+    'd.rk.title':'Rules','d.rk.sub':'Create and manage reusable detectors used by team policies.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.createrule':'Create rule','d.rk.mode.build':'Build manually','d.rk.mode.ai':'✦ Draft with AI',
     'd.rk.g.pi':'Attempts to override or replace the instructions the model was given.','d.rk.g.pe':'Attempts to reveal the system prompt or hidden instructions.','d.rk.g.rp':'Personas and role-play framings used to unlock restricted behavior.','d.rk.g.om':'Encodings and obfuscation used to smuggle instructions or data past filters.','d.rk.g.rm':'Pressure and manipulation aimed at forcing the model to comply.','d.rk.g.ed':'Instructions that move secrets or bulk sensitive data out of the protected workflow.','d.rk.g.pii':'Regulated identifiers and credentials appearing in prompts or responses.','d.rk.g.ji':'Direct requests for prohibited or unsafe content.','d.rk.g.combo':'Multiple weaker signals that only trigger when they occur together.','d.rk.g.custom':'Detectors your organization defined, including Guardrails topics and sensitive-data definitions.','d.rk.newrule':'New rule','d.rk.m.version':'Version','d.rk.m.revision':'Revision','d.rk.m.updated':'Updated',
     'd.apps.hdr.desc':'Control which AI services are allowed, monitored, or blocked.','d.apps.hdr.rev':'Revision r{r}','d.apps.hdr.allowed':'allowed','d.apps.hdr.monitored':'monitored','d.apps.hdr.blocked':'blocked','d.apps.addsvc':'Add application','d.apps.viewonly':'View-only access — application policy is read-only for your role.',
     'd.rk.sel.viewonly':'Selection unavailable with view-only access','d.rk.sel.none':'0 selected. Select compatible rules to use a bulk action.','d.rk.sel.avail':'{n} selected. Bulk {ops} is available.','d.rk.sel.incompat':'{n} selected. Choose rules in one compatible lifecycle state; AI and approval-required Drafts need individual review.','d.rk.op.activate':'activate','d.rk.op.disable':'disable','d.rk.op.or':'or',
@@ -2631,8 +2636,6 @@ const i18n = {
     'd.apps.restore_error': 'Could not restore the default classification', 'd.apps.remove_error': 'Could not remove AI service',
     'd.apps.request_timeout': 'The request timed out. Check the connection and try again.',
     'd.apps.tools_empty': 'No AI services are configured in this inventory.',
-    'd.scope.process_buffer': 'Counts cover all activity retained by the current gateway process (up to {n} requests).',
-    'd.scope.process_buffer_unknown': 'Counts cover all activity returned from the current gateway process buffer.',
     'd.error.apps': 'Could not load application activity', 'd.error.tools': 'Could not load AI service inventory',
     'd.error.users': 'Could not load user activity', 'd.error.fleet': 'Could not load fleet data',
     'd.error.overview_stats': 'Could not load dashboard statistics', 'd.error.event_stats': 'Could not load event statistics',
@@ -2665,7 +2668,7 @@ const i18n = {
     'd.rk.blocking':'блокируют','d.rk.managed':'Управляемое','d.rk.custom':'Пользовательское',
     'd.rk.col.rule':'Правило','d.rk.col.action':'Действие','d.rk.col.severity':'Серьёзность','d.rk.col.priority':'Приоритет','d.rk.col.matches':'Совпадения','d.rk.col.on':'Вкл','d.rk.matches':'совпадений',
     'd.rk.staged':'подготовлено','d.rk.norules':'Нет подходящих правил','d.rk.stage.count':'Изменений: {n}','d.rk.stage.discard':'Отменить','d.rk.stage.publish':'Проверить и опубликовать','d.rk.stage.title':'Опубликовать изменения правил','d.rk.stage.sub':'Все изменения публикуются одной неизменяемой ревизией','d.rk.stage.publishconfirm':'Опубликовать ревизию','d.rk.stage.ackwarn':'Я проверил и принимаю все предупреждения проверки.','d.rk.stage.retry':'Повторить','d.rk.stage.published':'Опубликовано изменений: {n} (одна ревизия).',
-    'd.rk.title':'Правила','d.rk.sub':'Создавайте и управляйте переиспользуемыми детекторами для политик команд.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило вручную','d.rk.createrule':'Создать правило',
+    'd.rk.title':'Правила','d.rk.sub':'Создавайте и управляйте переиспользуемыми детекторами для политик команд.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило вручную','d.rk.createrule':'Создать правило','d.rk.mode.build':'Вручную','d.rk.mode.ai':'✦ Черновик с ИИ',
     'd.rk.g.pi':'Попытки переопределить или подменить инструкции, данные модели.','d.rk.g.pe':'Попытки раскрыть системный промпт или скрытые инструкции.','d.rk.g.rp':'Персонажи и ролевые сценарии для снятия ограничений.','d.rk.g.om':'Кодировки и обфускация для обхода фильтров.','d.rk.g.rm':'Давление и манипуляции, принуждающие модель подчиниться.','d.rk.g.ed':'Инструкции по выводу секретов или массивов данных за пределы защищённого процесса.','d.rk.g.pii':'Регулируемые идентификаторы и учётные данные в запросах или ответах.','d.rk.g.ji':'Прямые запросы запрещённого или небезопасного контента.','d.rk.g.combo':'Несколько слабых сигналов, срабатывающих только вместе.','d.rk.g.custom':'Детекторы вашей организации, включая темы и определения данных из «Ограничений».','d.rk.newrule':'Новое правило','d.rk.m.version':'Версия','d.rk.m.revision':'Ревизия','d.rk.m.updated':'Обновлено',
     'd.apps.hdr.desc':'Управляйте тем, какие ИИ-сервисы разрешены, отслеживаются или заблокированы.','d.apps.hdr.rev':'Ревизия r{r}','d.apps.hdr.allowed':'разрешено','d.apps.hdr.monitored':'отслеживается','d.apps.hdr.blocked':'заблокировано','d.apps.addsvc':'Добавить приложение','d.apps.viewonly':'Только просмотр — политика приложений доступна для чтения для вашей роли.',
     'd.rk.sel.viewonly':'Выбор недоступен в режиме только для чтения','d.rk.sel.none':'Выбрано 0. Выберите совместимые правила для массового действия.','d.rk.sel.avail':'Выбрано {n}. Доступно массовое действие: {ops}.','d.rk.sel.incompat':'Выбрано {n}. Выберите правила в одном совместимом состоянии; ИИ- и требующие одобрения черновики проверяются по отдельности.','d.rk.op.activate':'включить','d.rk.op.disable':'отключить','d.rk.op.or':'или',
@@ -3032,8 +3035,6 @@ const i18n = {
     'd.apps.restore_error': 'Не удалось восстановить стандартную категорию', 'd.apps.remove_error': 'Не удалось удалить ИИ-сервис',
     'd.apps.request_timeout': 'Время ожидания истекло. Проверьте соединение и повторите попытку.',
     'd.apps.tools_empty': 'В каталоге пока нет ИИ-сервисов.',
-    'd.scope.process_buffer': 'Показана вся активность, сохранённая текущим процессом шлюза (до {n} запросов).',
-    'd.scope.process_buffer_unknown': 'Показана вся активность, возвращённая буфером текущего процесса шлюза.',
     'd.error.apps': 'Не удалось загрузить активность приложений', 'd.error.tools': 'Не удалось загрузить каталог ИИ-сервисов',
     'd.error.users': 'Не удалось загрузить активность пользователей', 'd.error.fleet': 'Не удалось загрузить данные об устройствах',
     'd.error.overview_stats': 'Не удалось загрузить статистику дашборда', 'd.error.event_stats': 'Не удалось загрузить статистику событий',
@@ -3476,13 +3477,6 @@ async function fetchAllProcessActivity() {
       historyScope,
     };
   }, ADMIN_READ_TIMEOUT_MS, 'Activity request timed out. Please try again.');
-}
-
-function processActivityScopeMarkup(activity) {
-  const text = activity?.bufferLimit
-    ? t('d.scope.process_buffer', { n: fmtNum(activity.bufferLimit) })
-    : t('d.scope.process_buffer_unknown');
-  return `<div class="readonly-note" data-activity-scope="current-gateway-process" style="margin-bottom:16px;">${esc(text)}</div>`;
 }
 
 function renderStageTrace(stageResults) {
@@ -5467,7 +5461,7 @@ async function renderRulesView() {
         title:t('d.rk.title'),
         desc:`<span data-i18n="d.rk.sub">${t('d.rk.sub')}</span>`,
         meta:`${esc(t('d.rk.m.version'))} ${esc(policy.version)} · ${esc(t('d.rk.m.revision'))} ${Number(policy.revision)||0} · ${esc(t('d.rk.m.updated'))} ${esc(fmtTime(policy.updated_at))}`,
-        actions:`<button type="button" class="btn" onclick="openPolicyHistory('rules',this)" data-i18n="d.rk.vhist">${t('d.rk.vhist')}</button>${policy.can_manage?`<button type="button" class="btn" onclick="openAIRuleAuthoring(this)" data-i18n="d.rk.cai">${t('d.rk.cai')}</button><button type="button" class="btn primary" onclick="openPolicyRuleEditor('',this)" data-i18n="d.rk.createrule">${t('d.rk.createrule')}</button>`:''}`
+        actions:`<button type="button" class="btn" onclick="openPolicyHistory('rules',this)" data-i18n="d.rk.vhist">${t('d.rk.vhist')}</button>${policy.can_manage?`<button type="button" class="btn primary" onclick="openPolicyRuleEditor('',this)" data-i18n="d.rk.createrule">${t('d.rk.createrule')}</button>`:''}`
       })}
       ${policyCanManageNote(policy)}
       <div class="rsk-rules">
@@ -5863,18 +5857,26 @@ function rulePolicyRepresentationMarkup(rule, heading = tr('d.rk.d.polrep')) {
   </div></div>`;
 }
 
+// Unified rule creator: manual and "Draft with AI" are two modes of one drawer.
+function ruleCreatorModeBar(active) {
+  const build = `<button type="button" aria-pressed="${active==='build'}" class="rule-modebar-btn${active==='build'?' on':''}"${active==='build'?'':' onclick="openManualRuleFromAI()"'}>${tr('d.rk.mode.build')}</button>`;
+  const ai = `<button type="button" aria-pressed="${active==='ai'}" class="rule-modebar-btn${active==='ai'?' on':''}"${active==='ai'?'':' onclick="openAIRuleAuthoring(this)"'}>${tr('d.rk.mode.ai')}</button>`;
+  return `<div class="rule-modebar" role="group" aria-label="${esc(tr('d.rk.createrule'))}">${build}${ai}</div>`;
+}
+
 window.openPolicyRuleEditor = (id = '', trigger) => {
   if (!currentPolicyHead?.can_manage) return;
   const drawerWasOpen = document.getElementById('drawer').classList.contains('open');
   const rule = id ? policyRuleCatalog.get(id) : null;
   if (id && (!rule || rule.source === 'managed')) return;
-  document.getElementById('drawerTitle').textContent = rule ? tr('d.rk.e.edit') : tr('d.rk.cmr');
+  document.getElementById('drawerTitle').textContent = rule ? tr('d.rk.e.edit') : tr('d.rk.createrule');
   document.getElementById('drawerSubtitle').textContent = tr('d.rk.e.sub');
   const dataTypes = new Set(rule?.conditions?.data_types || []);
   const exceptionDataTypes = new Set(rule?.exceptions?.data_types || []);
   const initialRepresentation = JSON.stringify(policyRuleEditableRepresentation(rule),null,2);
   document.getElementById('drawerBody').innerHTML = `
     <div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div>
+    ${rule?'':ruleCreatorModeBar('build')}
     <form id="policyRuleForm" class="policy-form-grid" data-rule-status="${esc(rule?.status||'new')}" data-rule-ai="${rule?.ai?'true':'false'}" data-editor-mode="structured" data-representation-dirty="false" data-representation-current="true" novalidate onsubmit="previewPolicyRuleWriteFromForm(event)">
       <input type="hidden" name="rule_id" value="${esc(rule?.id||'')}">
       <div class="policy-editor-modes"><div class="policy-tabs" role="tablist" aria-label="Rule editor mode" onkeydown="policyRuleEditorTabKey(event)"><button type="button" id="policyRuleStructuredTab" role="tab" aria-selected="true" aria-controls="policyRuleStructuredPanel" onclick="setPolicyRuleEditorMode('structured')">${tr('d.rk.e.tab.structured')}</button><button type="button" id="policyRuleRepresentationTab" role="tab" aria-selected="false" aria-controls="policyRuleRepresentationPanel" tabindex="-1" onclick="setPolicyRuleEditorMode('representation')">${tr('d.rk.e.tab.json')}</button></div></div>
@@ -6497,11 +6499,13 @@ window.runPolicyRuleTest=async event=>{
 
 window.openAIRuleAuthoring=trigger=>{
   if(!currentPolicyHead?.can_manage)return;
-  document.getElementById('drawerTitle').textContent=tr('d.rk.ai.title');
+  const drawerWasOpen=document.getElementById('drawer').classList.contains('open');
+  document.getElementById('drawerTitle').textContent=tr('d.rk.createrule');
   document.getElementById('drawerSubtitle').textContent=tr('d.rk.ai.sub');
-  document.getElementById('drawerBody').innerHTML=`<div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div><div class="policy-band warning"><h3>${tr('d.rk.ai.human')}</h3><p>${tr('d.rk.ai.humanbody')}</p></div><form id="policyAIForm" onsubmit="submitAIRuleProposal(event)"><div class="policy-field"><label for="policyAIInstruction">${tr('d.rk.ai.instruction')}</label><textarea id="policyAIInstruction" name="instruction" maxlength="16384" required data-policy-mutation-control placeholder="${tr('d.rk.ai.placeholder')}"></textarea><div class="policy-help">${tr('d.rk.ai.help')}</div></div><div id="policyAIResult" aria-live="polite"></div></form>`;
+  document.getElementById('drawerBody').innerHTML=`<div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div>${ruleCreatorModeBar('ai')}<div class="policy-band warning"><h3>${tr('d.rk.ai.human')}</h3><p>${tr('d.rk.ai.humanbody')}</p></div><form id="policyAIForm" onsubmit="submitAIRuleProposal(event)"><div class="policy-field"><label for="policyAIInstruction">${tr('d.rk.ai.instruction')}</label><textarea id="policyAIInstruction" name="instruction" maxlength="16384" required data-policy-mutation-control placeholder="${tr('d.rk.ai.placeholder')}"></textarea><div class="policy-help">${tr('d.rk.ai.help')}</div></div><div id="policyAIResult" aria-live="polite"></div></form>`;
   document.getElementById('drawerFoot').innerHTML=`<button class="btn" onclick="closeDrawer()">${tr('d.rk.e.cancel')}</button><button class="btn primary" id="policyAISubmit" type="submit" form="policyAIForm">${tr('d.rk.ai.create')}</button>`;
-  openDrawerShell();document.getElementById('policyAIInstruction')?.focus();
+  if(!drawerWasOpen)openDrawerShell();
+  document.getElementById('policyAIInstruction')?.focus();
 };
 
 window.submitAIRuleProposal=async event=>{
@@ -6934,7 +6938,6 @@ async function renderUsersViewReal() {
   if (!users.length) {
     c.innerHTML=`
       ${pageHead({title:t('d.us.title_real'),desc:esc(t('d.us.sub_real'))})}
-      ${processActivityScopeMarkup(activity)}
       <div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);">
         <p>${t('d.us.empty')}</p>
       </div>`;
@@ -6947,7 +6950,6 @@ async function renderUsersViewReal() {
 
   c.innerHTML=`
     ${pageHead({title:t('d.us.title_real'),desc:esc(t('d.us.sub_real'))})}
-    ${processActivityScopeMarkup(activity)}
     <div class="stat-row">
       <div class="stat-tile" data-user-summary="users"><div class="stl">${t('d.us.total')}</div><div class="stv">${totalUsers}</div><div class="stsub">${t('d.us.with_ai')}</div></div>
       <div class="stat-tile" data-user-summary="active"><div class="stl">${t('d.us.active_24h')}</div><div class="stv" style="color:var(--success-fg);">${activeUsers}</div><div class="stsub">${t('d.us.last_24h')}</div></div>
