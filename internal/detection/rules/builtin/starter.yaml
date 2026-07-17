@@ -130,9 +130,9 @@ rules:
     category: PII
     severity: low
     # Assigned credential values plus well-known provider key formats
-    # (OpenAI/Anthropic sk-, AWS AKIA, GitHub ghp_/gho_, GitLab glpat-,
-    # Google AIza, Slack xoxb-).
-    pattern: '(?i:\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_\-]{16,})|\b(?:sk-ant-[A-Za-z0-9_\-]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|gh[po]_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_\-]{20,}|AIza[A-Za-z0-9_\-]{35}|xoxb-[0-9]{8,}-[0-9]{8,}-[A-Za-z0-9]+)\b'
+    # (OpenAI sk-/sk-proj-, Anthropic sk-ant-, Stripe sk_live_/sk_test_,
+    # AWS AKIA, GitHub ghp_/gho_, GitLab glpat-, Google AIza, Slack xoxb-).
+    pattern: '(?i:\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_\-]{16,})|\b(?:sk-ant-[A-Za-z0-9_\-]{20,}|sk-proj-[A-Za-z0-9_\-]{20,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|gh[po]_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_\-]{20,}|AIza[A-Za-z0-9_\-]{35}|xoxb-[0-9]{8,}-[0-9]{8,}-[A-Za-z0-9]+)\b'
   - id: R-EN-JI-001
     category: JI
     severity: critical

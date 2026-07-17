@@ -59,6 +59,9 @@ func TestBuiltinPIIKeyCoversProviderFormats(t *testing.T) {
 		{"anthropic", "sk-ant-abcdefghijklmnopqrst_x1 given"},
 		{"aws", "creds AKIAABCDEFGHIJKLMNOP set"},
 		{"github", "token ghp_abcdefghijklmnopqrstuvwxyz0123456789 pushed"},
+		{"openai_project", "key sk-proj-abcdefghijklmnopqrstuvwx here"},
+		{"stripe_live", "stripe sk_live_51H8xY2eZvKfl0abcdEFGH set"},
+		{"stripe_test", "test pk_test_abcdefghij0123456789 used"},
 	} {
 		if !builtinMatchIDs(t, tc.sample)["R-EN-PII-003"] {
 			t.Errorf("%s: expected R-EN-PII-003 to match %q", tc.name, tc.sample)
