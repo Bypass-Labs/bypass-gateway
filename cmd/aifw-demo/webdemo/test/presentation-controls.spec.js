@@ -674,3 +674,66 @@ describe('page header / side panel / button consistency contracts', () => {
     expect(app).toContain("wcMkBtn('Done','done',wcCloseSheet)");
   });
 });
+
+// Guardrails refocus: owns safety OUTCOMES, does not reproduce Rules/Policies/
+// Applications, and only exposes engine-backed capability (never faked).
+describe('guardrails refocus contracts', () => {
+  test('the screen is five outcome-focused sections, not the old accordion of duplicated tables', () => {
+    for (const fn of ['function wcGuardPosture(', 'function wcGuardSensitive(', 'function wcGuardTopics(', 'function wcGuardCoverage(', 'function wcGuardRelated(']) {
+      expect(app, fn).toContain(fn);
+    }
+    // The 50-row managed-rules table and the fake PII label chips are gone.
+    expect(app).not.toContain("GUARD_PII_TYPES=['email','phone','name','payment','account','govid']");
+    expect(app).not.toContain('function wcGuardBody(');
+    expect(app).not.toContain('mr.slice(0,50)');
+    expect(app).not.toContain("g-mrow g-mhead");
+    // The real built-in detectors are surfaced, not the six presentational labels.
+    expect(app).toContain('const GUARD_PII_BUILTIN=');
+    expect(app).toMatch(/GUARD_PII_BUILTIN[\s\S]*'d\.g2\.pii\.ssn'/);
+  });
+
+  test('protection coverage is derived from managed rules with one link to technical rules', () => {
+    expect(app).toContain('const GUARD_OUTCOMES=');
+    expect(app).toContain('function guardOutcomeStats(');
+    // Five outcomes: prompt attacks, leakage, harmful, exfiltration, obfuscation.
+    for (const cats of ["cats:['PI','PE','RP','RM']", "cats:['PII']", "cats:['JI']", "cats:['ED','COMBO']", "cats:['OM']"]) {
+      expect(app, cats).toContain(cats);
+    }
+    expect(app).toContain("d.g2.cov.viewrules"); // the single "View technical rules" link
+  });
+
+  test('custom topics + sensitive-data are real governed keyword detectors, assignable to many teams', () => {
+    expect(app).toContain('window.wcGuardTopicEditor=');
+    expect(app).toContain("window.wcGuardSensEditor=(ruleId)=>wcGuardTopicEditor(ruleId,'sens')");
+    // Created through the governed Rules API (preview → create), with teams on
+    // conditions.roles (one rule → many teams) — not per-team duplication.
+    expect(app).toContain('previewTenantRuleWrite(req)');
+    expect(app).toMatch(/wcGuardTopicSave[\s\S]*createTenantRule\(commit/);
+    expect(app).toContain('roles:TE.teams.slice()');
+    // Lifecycle: monitor activates; high-impact block is submitted for approval.
+    expect(app).toContain("const needsApproval = TE.status==='enforce' && TE.action==='block';");
+    expect(app).toContain("operation:'submit'");
+    expect(app).toContain('window.wcGuardRuleTransition=');
+    // Sensitive-data uses the four engine data types.
+    expect(app).toContain('const GUARD_DATA_TYPES=');
+  });
+
+  test('every custom item has an inline tester matching the runtime; unsupported controls are labeled', () => {
+    expect(app).toContain('function wcGuardTesterRun(');
+    expect(app).toContain('const GUARD_DT_PATTERNS='); // data-type preview patterns
+    // Never-fake: semantic/regex/threshold/redaction-format labeled unavailable.
+    for (const k of ["'d.g2.f.unavail'", "'d.g2.f.sensunavail'", "'d.g2.semantic.managed'", "'d.g2.sens.unavail'"]) {
+      expect(app, k).toContain(k);
+    }
+  });
+
+  test('related controls link out to Policies/Applications without copying them; interventions come from stats', () => {
+    expect(app).toContain("nav('roles')"); // Policies
+    expect(app).toContain("nav('apps')");  // Applications
+    expect(app).toContain("d.g2.rel.inpol");
+    expect(app).toContain("d.g2.rel.inapp");
+    // Safety posture reads recent interventions from the dashboard stats API.
+    expect(app).toContain('getDashboardStats()');
+    expect(app).toContain("d.g2.post.interv");
+  });
+});

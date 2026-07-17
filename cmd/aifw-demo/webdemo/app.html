@@ -901,6 +901,9 @@
   .g2 .g2-testin{width:100%;font-size:12.5px;resize:vertical;}
   .g2 .g2-testout{margin-top:6px;font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:18px;}
   .g2 .g2-testhit{font-weight:600;color:var(--blocked);} .g2 .g2-testmiss{font-weight:600;color:var(--allowed);}
+  .g2 .g2-interv{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 2px;}
+  .g2 .g2-ichip{font-size:12px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;display:inline-flex;align-items:center;gap:6px;color:var(--muted);}
+  .g2 .g2-ichip b{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;} .g2 .g2-ichip.bad b{color:var(--blocked);} .g2 .g2-ichip.warn b{color:var(--monitored);}
   @media(max-width:640px){.g2 .g2-tiles{grid-template-columns:repeat(2,1fr);}.g2 .g2-covrow{grid-template-columns:1fr;gap:5px;}.g2 .g2-covmeta{justify-content:flex-start;}}
   @media(max-width:640px){.rsk-rules .g-cexpand{padding-left:16px;}.rsk-rules .g-trow{grid-template-columns:1fr;gap:5px;}}
   @media(min-width:900px){
@@ -2217,7 +2220,7 @@ const i18n = {
     'd.side.guardrails':'Guardrails','d.crumb.guardrails':'Guardrails',
     'd.guard.loading':'Loading guardrails…','d.guard.title':'Guardrails','d.guard.sub':'One place to see and configure every AI safety, privacy, and governance control across your teams.','d.guard.empty':'No team policies yet','d.guard.empty.sub':'Create a team policy to configure guardrails.','d.guard.prec.title':'Precedence:','d.guard.prec.body':'Tenant defaults → Team policy → Application → Rule detectors. The most specific setting wins; conflicts are flagged below.','d.guard.viewonly':'View-only access — guardrails are read-only for your role.','d.guard.configure':'Configure','d.guard.variations':'variations','d.guard.conflict':'Teams differ on this control','d.guard.blocked':'topics blocked','d.guard.restricted':'tools restricted','d.guard.scopesn':'scopes in use','d.guard.modelsn':'models granted','d.guard.teamslimited':'teams limited',
     'd.g2.sub':'Human-understandable safety outcomes: sensitive-data handling and prohibited conversation topics, backed by the managed detector pack.',
-    'd.g2.post':'Safety posture','d.g2.post.sub':'Protected outcomes, enforcement state, and coverage gaps across your teams.','d.g2.post.outcomes':'outcomes protected','d.g2.post.sensitive':'teams handling sensitive data','d.g2.post.topics':'topics assigned','d.g2.post.gaps':'coverage gaps','d.g2.post.gapline':'Not protected:','d.g2.post.nogaps':'Every safety outcome has active detectors.',
+    'd.g2.post':'Safety posture','d.g2.post.sub':'Protected outcomes, enforcement state, and coverage gaps across your teams.','d.g2.post.outcomes':'outcomes protected','d.g2.post.sensitive':'teams handling sensitive data','d.g2.post.topics':'topics assigned','d.g2.post.gaps':'coverage gaps','d.g2.post.gapline':'Not protected:','d.g2.post.nogaps':'Every safety outcome has active detectors.','d.g2.post.interv':'Recent interventions','d.g2.post.interv.window':'last 30 days','d.g2.post.blocked':'blocked','d.g2.post.monitored':'monitored','d.g2.post.attacks':'attack attempts','d.g2.post.nointerv':'No intervention analytics yet — they appear here once the gateway records inspected traffic.',
     'd.g2.sens':'Sensitive data','d.g2.sens.sub':'What the gateway detects in prompts and responses, and how each team handles it.','d.g2.sens.detected':'Detected by built-in detectors','d.g2.sens.handling':'Handling per team','d.g2.sens.handling.note':'Applies to all built-in sensitive-data detection for that team.','d.g2.sens.unavail':'Custom sensitive-data definitions and per-type redaction formats are not available in this engine. Handling (log / redact / block) is configurable per team.','d.g2.always':'Always on',
     'd.g2.pii.ssn':'Social Security number','d.g2.pii.ssn.how':'Pattern match: 3-2-4 digit sequences (e.g. 123-45-6789).','d.g2.pii.card':'Credit card number','d.g2.pii.card.how':'Pattern match: 13–16 digit card numbers.','d.g2.pii.key':'API key or secret','d.g2.pii.key.how':'Pattern match: long high-entropy token / secret formats.',
     'd.g2.topics':'Topics','d.g2.topics.sub':'Prohibited conversation topics, assigned to the teams that must not discuss them.','d.g2.topics.none':'No topics are defined in the catalog.','d.g2.semantic':'Semantic matching','d.g2.semantic.managed':'Managed semantic detector — matches meaning, not just keywords.','d.g2.enforcedfor':'Enforced for','d.g2.noteams':'Not assigned to any team','d.g2.topic.match':'How it matches','d.g2.topic.assign':'Assigned teams',
@@ -2614,7 +2617,7 @@ const i18n = {
     'd.side.guardrails':'Ограничения','d.crumb.guardrails':'Ограничения',
     'd.guard.loading':'Загрузка ограничений…','d.guard.title':'Ограничения','d.guard.sub':'Единое место для просмотра и настройки всех средств безопасности, приватности и управления ИИ по всем командам.','d.guard.empty':'Пока нет политик команд','d.guard.empty.sub':'Создайте политику команды, чтобы настроить ограничения.','d.guard.prec.title':'Приоритет:','d.guard.prec.body':'Значения тенанта → политика команды → приложение → детекторы правил. Побеждает наиболее конкретная настройка; конфликты отмечены ниже.','d.guard.viewonly':'Только просмотр — ограничения недоступны для изменения вашей ролью.','d.guard.configure':'Настроить','d.guard.variations':'вариантов','d.guard.conflict':'Команды настроены по-разному','d.guard.blocked':'тем заблокировано','d.guard.restricted':'инстр. ограничено','d.guard.scopesn':'областей','d.guard.modelsn':'моделей выдано','d.guard.teamslimited':'команд с лимитами',
     'd.g2.sub':'Понятные человеку исходы безопасности: обработка конфиденциальных данных и запрещённые темы, обеспечиваемые управляемым набором детекторов.',
-    'd.g2.post':'Состояние безопасности','d.g2.post.sub':'Защищённые исходы, состояние применения и пробелы покрытия по командам.','d.g2.post.outcomes':'исходов защищено','d.g2.post.sensitive':'команд обрабатывают данные','d.g2.post.topics':'тем назначено','d.g2.post.gaps':'пробелов покрытия','d.g2.post.gapline':'Не защищено:','d.g2.post.nogaps':'У каждого исхода есть активные детекторы.',
+    'd.g2.post':'Состояние безопасности','d.g2.post.sub':'Защищённые исходы, состояние применения и пробелы покрытия по командам.','d.g2.post.outcomes':'исходов защищено','d.g2.post.sensitive':'команд обрабатывают данные','d.g2.post.topics':'тем назначено','d.g2.post.gaps':'пробелов покрытия','d.g2.post.gapline':'Не защищено:','d.g2.post.nogaps':'У каждого исхода есть активные детекторы.','d.g2.post.interv':'Недавние вмешательства','d.g2.post.interv.window':'за 30 дней','d.g2.post.blocked':'заблокировано','d.g2.post.monitored':'отслежено','d.g2.post.attacks':'попыток атак','d.g2.post.nointerv':'Пока нет аналитики вмешательств — она появится здесь, когда шлюз начнёт записывать проверенный трафик.',
     'd.g2.sens':'Конфиденциальные данные','d.g2.sens.sub':'Что шлюз обнаруживает в запросах и ответах и как каждая команда это обрабатывает.','d.g2.sens.detected':'Обнаруживается встроенными детекторами','d.g2.sens.handling':'Обработка по командам','d.g2.sens.handling.note':'Применяется ко всему встроенному обнаружению конфиденциальных данных для команды.','d.g2.sens.unavail':'Пользовательские определения конфиденциальных данных и форматы редактирования по типам недоступны в этом движке. Обработка (журнал / редакция / блокировка) настраивается по командам.','d.g2.always':'Всегда включено',
     'd.g2.pii.ssn':'Номер социального страхования','d.g2.pii.ssn.how':'Шаблон: последовательности 3-2-4 цифр (напр. 123-45-6789).','d.g2.pii.card':'Номер банковской карты','d.g2.pii.card.how':'Шаблон: номера карт из 13–16 цифр.','d.g2.pii.key':'API-ключ или секрет','d.g2.pii.key.how':'Шаблон: длинные высокоэнтропийные токены / секреты.',
     'd.g2.topics':'Темы','d.g2.topics.sub':'Запрещённые темы разговоров, назначенные командам, которым нельзя их обсуждать.','d.g2.topics.none':'В каталоге не определены темы.','d.g2.semantic':'Семантическое сопоставление','d.g2.semantic.managed':'Управляемый семантический детектор — сопоставляет смысл, а не только ключевые слова.','d.g2.enforcedfor':'Применяется для','d.g2.noteams':'Не назначено ни одной команде','d.g2.topic.match':'Как сопоставляется','d.g2.topic.assign':'Назначенные команды',
@@ -9319,16 +9322,17 @@ async function renderGuardrails(){
   const c=document.getElementById('content'); if(!c) return;
   c.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">'+esc(t('d.guard.loading'))+'</div></div>';
   try{
-    const [rr,cr,ph,ru]=await Promise.allSettled([getAdminRoles(), getAdminCatalog(), getTenantPolicy(), getTenantPolicyRules({}).catch(()=>({rules:[]}))]);
+    const [rr,cr,ph,ru,ss]=await Promise.allSettled([getAdminRoles(), getAdminCatalog(), getTenantPolicy(), getTenantPolicyRules({}).catch(()=>({rules:[]})), getDashboardStats().catch(()=>null)]);
     if(!isActiveRenderTarget(c)) return;
     if(rr.status!=='fulfilled'){ c.innerHTML='<div class="wc">'+adminErrorMarkup('guardrails',rr.reason,'Could not load Guardrails')+'</div>'; return; }
     const roles=(Array.isArray(rr.value)?rr.value:Object.values(rr.value||{})).map(wcNormRole);
     const cat=wcNormCatalog(cr.status==='fulfilled'?cr.value:{});
     const canManage = ph.status==='fulfilled' && ph.value && ph.value.can_manage===true;
     const rules=(ru.status==='fulfilled'&&ru.value&&Array.isArray(ru.value.rules))?ru.value.rules:[];
+    const stats=(ss.status==='fulfilled'&&ss.value)?ss.value:null;
     const prev=window.wcGuard||{};
     const revision=(ph.status==='fulfilled'&&ph.value)?Number(ph.value.revision)||0:0;
-    window.wcGuard={roles,cat,canManage,rules,revision, expanded:prev.expanded||new Set(), work:roles.map(r=>wcCloneRole(r))};
+    window.wcGuard={roles,cat,canManage,rules,revision,stats, expanded:prev.expanded||new Set(), work:roles.map(r=>wcCloneRole(r))};
     wcGuardPaint();
   }catch(e){ if(isActiveRenderTarget(c)) c.innerHTML='<div class="wc">'+adminErrorMarkup('guardrails',e,'Could not load Guardrails')+'</div>'; }
 }
@@ -9376,8 +9380,18 @@ function wcGuardPosture(){
     {n:String(gaps.length), l:t('d.g2.post.gaps'), cls:gaps.length?'bad':'ok'},
   ];
   const gapList=gaps.length?`<p class="g2-gaps"><b>${esc(t('d.g2.post.gapline'))}</b> ${gaps.map(x=>esc(t(x.o.name))).join(', ')}</p>`:`<p class="g2-gaps ok"><b>${esc(t('d.g2.post.nogaps'))}</b></p>`;
+  // Recent interventions from the audit stats (degrades gracefully with no DB).
+  const s=G.stats; let interv='';
+  if(s && Number(s.total_requests)>0){
+    const reasons=(s.top_block_reasons||[]).slice(0,3).map(x=>`<span class="pchipx">${esc(x.code)} · ${fmtNum(x.count)}</span>`).join('');
+    interv=`<div class="g-sub"><b>${esc(t('d.g2.post.interv'))}</b> <span class="dim">${esc(t('d.g2.post.interv.window'))}</span></div>
+      <div class="g2-interv"><span class="g2-ichip bad"><b>${fmtNum(s.block_count||0)}</b> ${esc(t('d.g2.post.blocked'))}</span><span class="g2-ichip warn"><b>${fmtNum(s.monitor_count||0)}</b> ${esc(t('d.g2.post.monitored'))}</span><span class="g2-ichip bad"><b>${fmtNum(s.attack_attempts||0)}</b> ${esc(t('d.g2.post.attacks'))}</span></div>
+      ${reasons?`<div class="g2-kwchips" style="margin-top:8px">${reasons}</div>`:''}`;
+  } else {
+    interv=`<p class="policy-note">${esc(t('d.g2.post.nointerv'))}</p>`;
+  }
   return wcGuardSection('managed', t('d.g2.post'), t('d.g2.post.sub'),
-    `<div class="g2-tiles">${tiles.map(x=>`<div class="g2-tile ${x.cls}"><b>${esc(x.n)}</b><span>${esc(x.l)}</span></div>`).join('')}</div>${gapList}`);
+    `<div class="g2-tiles">${tiles.map(x=>`<div class="g2-tile ${x.cls}"><b>${esc(x.n)}</b><span>${esc(x.l)}</span></div>`).join('')}</div>${gapList}${interv}`);
 }
 function wcGuardSensitive(){
   const G=window.wcGuard; const {work}=G; const ro=!G.canManage;
@@ -9491,7 +9505,7 @@ function wcGuardCoverage(){
   const stateLabel={protected:t('d.g2.cov.protected'),partial:t('d.g2.cov.partial'),none:t('d.g2.cov.none'),gap:t('d.g2.cov.gap')};
   const stateCls={protected:'ok',partial:'warn',none:'bad',gap:'bad'};
   const rows=GUARD_OUTCOMES.map(o=>{ const s=guardOutcomeStats(rules,o);
-    const posture=s.posture==='—'?'':`<span class="g2-posture ${s.posture==='block'?'block':'monitor'}">${esc(s.posture==='mixed'?t('d.g2.cov.mixed'):s.posture==='block'?t('d.rk.a.block'):t('d.rk.a.monitor'))}</span>`;
+    const posture=s.posture==='—'?'':`<span class="g2-posture ${s.posture==='block'?'block':'monitor'}">${esc(s.posture==='mixed'?t('d.g2.cov.mixed'):ruleActionLabel(s.posture==='block'?'block':'monitor'))}</span>`;
     return `<div class="g2-covrow">
       <span class="g2-covstate ${stateCls[s.state]}">${esc(stateLabel[s.state])}</span>
       <span class="g2-covmain"><b>${esc(t(o.name))}</b><span>${esc(t(o.exp))}</span></span>
