@@ -638,11 +638,18 @@ describe('page header / side panel / button consistency contracts', () => {
     expect(app).toContain('id="wcAddTok"');
     expect(app).toContain('id="wcAddEnd"');
     expect(app).toContain('[...S.models]'); // models applied to the team
+    // The form defaults to the first team (like the edit sheet) so the models /
+    // token limit / blocked-endpoint fields are visible immediately.
+    expect(app).toContain('if(S.roles.length){ const r=S.roles[0]; S.team=r.name;');
     // The team config publishes through the same governed role update the edit
     // sheet uses (team-wide models / tokens / blocked endpoints), preserving the
-    // role's existing tool grants unchanged.
+    // role's existing tool grants unchanged — and only when it actually changed.
+    expect(app).toContain('if(S.team && teamDirty()){');
     expect(app).toMatch(/wcAppsAddService[\s\S]*updateAdminRole\(S\.team,\{/);
     expect(app).toContain('w.models_allow=[...S.models]; w.tokens_per_day=S.tokens; w.tools_deny=S.endpoints.slice();');
+    // The action is labelled "Add application", not "Add service".
+    expect(app).toContain("'d.apps.addsvc':'Add application'");
+    expect(app).toContain("'d.apps.addsvc':'Добавить приложение'");
     // A non-default initial policy is staged into the review/publish bar.
     expect(app).toContain("wcAppsSet(created.id, S.intent, S.intent==='monitor'&&!monitorMode);");
     // Regression guard: the old dead stub toast must never come back.
