@@ -47,16 +47,21 @@ So custom topic/sensitive-data builders are REAL/enforced with NO new backend wo
       NOT evaluate tenant custom rules — a secondary gap; close only if it's a real enforcement
       path. Not blocking the frontend.
 
-## Increments (each: build → verify live EN+RU desktop/mobile → 129+ tests green → commit)
-- [ ] 1. Screen skeleton: Safety posture / Sensitive data / Topics / Protection coverage / Related controls.
-- [ ] 2. Protection coverage (replaces 50-row managed table): 5 outcomes + gaps, protected/partial/none,
-      monitor vs block, detector count, plain explanation, ONE "View technical rules →" link.
-- [ ] 3. Topics: reusable topic objects — inspect (why it triggers: examples/keywords/patterns/action/
-      assignments/status), create, edit/duplicate/archive/remove, assign to many teams, inline test.
-- [ ] 4. Sensitive data: built-in PII visibility (what/how, always-on note, not fake chips), custom
-      definitions (per engine capability), inline tester.
-- [ ] 5. Related controls: compact non-editable links to Policies/Applications; remove link-only accordions.
-- [ ] 6. Safety posture: protected outcomes, enforcement state, gaps, recent interventions.
+## Increments — ALL DONE (commits 418c583, 045f7fa, 8c45801, 95150bd)
+- [v] 1. Skeleton (5 sections) + Protection coverage + Related controls + managed topics + built-in PII.
+       Removed 50-row managed table + link-only Tools/Scopes/Models/Limits accordions + fake PII chips.
+- [v] 2. Custom topic builder — governed keyword rules; create/inspect/edit/duplicate/disable/archive;
+       assign to many teams via conditions.roles; inline tester; monitor→activate, block→submit-approval.
+- [v] 3. Custom sensitive-data definitions — data_types + keyword context; data-aware tester; same lifecycle.
+- [v] 4. Safety posture recent interventions from getDashboardStats (graceful empty); 5 contract tests.
+
+## Completion criteria — met
+1[v] no Rules inventory (coverage summary). 2[v] no link-only accordions. 3[v] topic triggers explained
+(custom keywords+tester / managed semantic+desc+assign). 4[v] create custom topic. 5[v] custom sensitive
+data in-place. 6[v] inline tester/preview on every custom item. 7[v] reuse policy/rule/app APIs, no copied
+screens. 8[v] unique guardrail value. Semantic/regex/threshold/refusal/redaction-format labeled unavailable
+(never faked); custom keyword detectors genuinely enforce (wcf-client + extension, tested).
+Verified live EN+RU × desktop+mobile, zero leaked keys/errors; 134/134 unit; no regression.
 
 ## Guardrails
 - Reuse getAdminRoles/getTenantPolicyRules/getAdminCatalog/getTenantPolicy + updateAdminRole/
