@@ -8989,20 +8989,21 @@ function wcAppsSheet(id){
         <button data-i="allow" class="${d==='allow'?'on':''}">Allow</button>
         <button data-i="monitor" class="${d==='monitor'?'on':''}"${monitorMode?'':' data-nomon="1"'}>Monitor</button>
         <button data-i="block" class="${d==='block'?'on':''}">Block</button></div>
-      <p class="subtle" style="margin-top:8px">Staged — applies when the revision is published.</p></div>`;
-  body.querySelectorAll('#wcIntentSeg button').forEach(b=>b.onclick=()=>{ wcAppsSet(a.id,b.dataset.i,b.hasAttribute('data-nomon')); wcCloseSheet(); });
-  const foot=[wcMkBtn(t('d.appcfg.open'),'',()=>{ wcCloseSheet(); wcAppConfig(a.id); }), wcMkBtn('Done','primary',wcCloseSheet)];
-  wcSheet({title:a.name||wcAppName(a.domain),body,foot});
+      <p class="subtle" style="margin-top:8px">Staged — applies when the revision is published.</p></div>
+    <div id="wcAppCfgBox"></div>`;
+  body.querySelectorAll('#wcIntentSeg button').forEach(b=>b.onclick=()=>{ if(b.hasAttribute('data-nomon')){ wcAppsSet(a.id,'monitor',true); return; } wcAppsSet(a.id,b.dataset.i,false); body.querySelectorAll('#wcIntentSeg button').forEach(x=>x.classList.toggle('on',x===b)); });
+  wcSheet({title:a.name||wcAppName(a.domain),body,foot:[wcMkBtn('Done','primary',wcCloseSheet)]});
+  wcAppConfig(a.id);
 }
-/* ── Application service configuration (Phase 1): maps an app to a team policy
-   and edits that policy's models / daily-token limit / blocked endpoints through
-   the governed updateAdminRole write. Shows the app's effective access first. ── */
+/* ── Application service configuration (Phase 1): rendered inline inside the app
+   sheet (below Service + Policy). Maps the app to a team policy and edits that
+   policy's models / daily-token limit / blocked endpoints via the governed
+   updateAdminRole write, after showing the app's effective access. ── */
 window.wcAppConfig = async (appId) => {
   const P=wcState.apps.policy; const app=(P.applications||[]).find(x=>x.id===appId); if(!app) return;
   const ro = P.can_manage===false;
-  const box=document.createElement('div'); box.id='wcAppCfgBox';
+  const box=document.getElementById('wcAppCfgBox'); if(!box) return;
   box.innerHTML='<div class="loading"><div class="spinner"></div>'+esc(t('d.appcfg.loading'))+'</div>';
-  wcSheet({title:t('d.appcfg.title',{name:esc(app.name||wcAppName(app.domain))}),body:box,foot:[wcMkBtn('Done','primary',wcCloseSheet)]});
   try{
     const [rr,cr]=await Promise.all([getAdminRoles(), getAdminCatalog().catch(()=>({}))]);
     const roles=(Array.isArray(rr)?rr:Object.values(rr||{})).map(wcNormRole);
