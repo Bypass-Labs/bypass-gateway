@@ -2453,6 +2453,7 @@ const i18n = {
     'd.apps.add_tool': 'Add service', 'd.apps.domain': 'Domain', 'd.apps.display_name': 'Display name',
     'd.apps.category': 'Category', 'd.apps.sanctioned': 'Approved', 'd.apps.unsanctioned': 'Needs review',
     'd.apps.blocked': 'Needs block policy review', 'd.apps.add': 'Add', 'd.apps.cancel': 'Cancel',
+    'd.apps.addintent': 'Initial policy. Block or Monitor is staged and applies when you review & publish.', 'd.apps.noteamopt': '— No team (inventory only) —', 'd.apps.grantnote': 'Selecting a team grants this application to that team policy and publishes the models, limit and blocked endpoints as a governed policy update.', 'd.apps.endphelp': 'Deny known applications/tools for this team. Pick from the list and press Enter.', 'd.apps.endpunknown': 'Enter a known application or tool from the catalog.',
     'd.apps.review_block': 'Review block policy', 'd.apps.signed_block': 'Blocked by signed policy',
     'd.apps.policy_missing': 'Not available in the signed policy catalog',
     'd.apps.metadata_note': 'Classification is inventory metadata. Enrolled-client permissions determine coverage, and the signed application policy determines runtime access.',
@@ -2830,6 +2831,7 @@ const i18n = {
     'd.apps.add_tool': 'Добавить сервис', 'd.apps.domain': 'Домен', 'd.apps.display_name': 'Название',
     'd.apps.category': 'Категория', 'd.apps.sanctioned': 'Одобрено', 'd.apps.unsanctioned': 'На проверке',
     'd.apps.blocked': 'Требует проверки политики блокировки', 'd.apps.add': 'Добавить', 'd.apps.cancel': 'Отмена',
+    'd.apps.addintent': 'Начальная политика. «Блокировать» или «Мониторинг» ставится в очередь и применяется после проверки и публикации.', 'd.apps.noteamopt': '— Без команды (только каталог) —', 'd.apps.grantnote': 'Выбор команды предоставляет это приложение её политике и публикует модели, лимит и заблокированные эндпоинты как управляемое обновление политики.', 'd.apps.endphelp': 'Запретите известные приложения/инструменты для этой команды. Выберите из списка и нажмите Enter.', 'd.apps.endpunknown': 'Введите известное приложение или инструмент из каталога.',
     'd.apps.review_block': 'Проверить политику блокировки', 'd.apps.signed_block': 'Заблокировано подписанной политикой',
     'd.apps.policy_missing': 'Нет в каталоге подписанной политики',
     'd.apps.metadata_note': 'Категория является метаданными каталога. Покрытие определяется разрешениями клиента, а доступ — подписанной политикой приложений.',
@@ -9309,54 +9311,99 @@ window.wcGuardPublish=async(btn)=>{
     showToast(tr('d.guard.saved',{n:changed.length})); policyLive(tr('d.guard.saved',{n:changed.length})); refreshCurrentView('guardrails');
   }catch(e){ showToast(tr('d.appcfg.savefail')+' '+((e&&e.message)||''),'error'); wcGuardPaint(); }
 };
-function wcAppsAddService(){
+async function wcAppsAddService(){
   const P=wcState.apps&&wcState.apps.policy;
   if(P&&P.can_manage===false) return; // view-only role: no add
-  const form=document.createElement('form');
-  form.className='tool-form'; form.setAttribute('novalidate','');
-  form.innerHTML=`
-    <div class="tool-field" style="margin-bottom:16px"><label for="wcAddDomain">${esc(t('d.apps.domain'))}</label>
-      <input id="wcAddDomain" name="domain" class="input" type="text" maxlength="253" autocomplete="off" spellcheck="false" placeholder="chat.example.com" oninput="toolFieldChanged(this)" required>
-      <div class="tool-field-hint">${esc(t('d.apps.domain_hint'))}</div></div>
-    <div class="tool-field" style="margin-bottom:16px"><label for="wcAddName">${esc(t('d.apps.display_name'))}</label>
-      <input id="wcAddName" name="name" class="input" type="text" maxlength="128" autocomplete="off" placeholder="Example AI" oninput="toolFieldChanged(this)"></div>
-    <div class="tool-field" style="margin-bottom:4px"><label for="wcAddCategory">${esc(t('d.apps.category'))}</label>
-      <select id="wcAddCategory" name="category" class="input" onchange="toolFieldChanged(this)">${toolCategoryOptions('unsanctioned')}</select></div>
-    <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>`;
+  const monitorMode = P && P.application_mode==='monitor_only';
+  const body=document.createElement('div');
   const cancel=wcMkBtn(t('d.apps.cancel'),'',wcCloseSheet);
   const add=wcMkBtn(t('d.apps.add'),'primary',()=>submitAdd());
+  wcSheet({title:t('d.apps.addsvc'),body,foot:[cancel,add]});
+  // Full add form — same fields as the edit sheet: identity + policy + per-team
+  // models / daily token limit / blocked endpoints. Load teams + catalog first.
+  const S={intent:'allow', team:'', models:new Set(), tokens:0, endpoints:[], roles:[], cat:{}};
+  body.innerHTML='<div class="loading"><div class="spinner"></div>'+esc(t('d.appcfg.loading'))+'</div>';
+  try{
+    const [rr,cr]=await Promise.all([getAdminRoles(), getAdminCatalog().catch(()=>({}))]);
+    S.roles=(Array.isArray(rr)?rr:Object.values(rr||{})).map(wcNormRole);
+    S.cat=wcNormCatalog(cr);
+  }catch(e){ /* identity-only add still works if roles/catalog fail */ }
+  // Preserve identity field values across re-paints (team change re-renders body).
+  const vals={domain:'',name:'',category:'unsanctioned'};
+  function paint(){
+    const relModels=appRelevantModels({id:'',domain:vals.domain}, S.cat.models||[], [...S.models]);
+    const teamCfg = S.team ? `
+      <div class="appcfg-grid">
+        <div class="full"><label class="enf-lab">${esc(t('d.appcfg.models'))}</label><div class="appcfg-checks">${relModels.length?relModels.map(m=>`<label class="appcfg-chk"><input type="checkbox" data-model="${esc(m)}" ${S.models.has(m)?'checked':''}> ${esc(m)}</label>`).join(''):`<span class="dim">${esc(t('d.appcfg.nocatalog'))}</span>`}</div></div>
+        <div><label class="enf-lab">${esc(t('d.appcfg.tokens'))}</label><input id="wcAddTok" class="pick" type="number" min="0" value="${S.tokens||0}"><div class="appcfg-help">${esc(t('d.appcfg.tokens.help'))}</div></div>
+        <div><label class="enf-lab">${esc(t('d.appcfg.endpoints'))}</label><div class="appcfg-chips">${S.endpoints.map((e,i)=>`<span class="pchipx deny">${esc(e)}<span class="x" data-end="${i}">✕</span></span>`).join('')||`<span class="dim">${esc(t('d.appcfg.noendpoints'))}</span>`}</div><input id="wcAddEnd" class="pick" list="wcAddEndList" placeholder="${esc(t('d.appcfg.endpoints.add'))}"><datalist id="wcAddEndList">${(S.cat.tools||[]).filter(x=>!S.endpoints.includes(x)).map(x=>`<option value="${esc(x)}"></option>`).join('')}</datalist><div class="appcfg-help">${esc(t('d.apps.endphelp'))}</div></div>
+      </div>` : '';
+    body.innerHTML=`
+      <div class="d-sec"><h3>Service</h3>
+        <div class="tool-field" style="margin-bottom:14px"><label for="wcAddDomain">${esc(t('d.apps.domain'))}</label>
+          <input id="wcAddDomain" class="input" type="text" maxlength="253" autocomplete="off" spellcheck="false" placeholder="chat.example.com" value="${esc(vals.domain)}" required>
+          <div class="tool-field-hint">${esc(t('d.apps.domain_hint'))}</div></div>
+        <div class="tool-field" style="margin-bottom:14px"><label for="wcAddName">${esc(t('d.apps.display_name'))}</label>
+          <input id="wcAddName" class="input" type="text" maxlength="128" autocomplete="off" placeholder="Example AI" value="${esc(vals.name)}"></div>
+        <div class="tool-field"><label for="wcAddCategory">${esc(t('d.apps.category'))}</label>
+          <select id="wcAddCategory" class="input">${toolCategoryOptions(vals.category)}</select></div></div>
+      <div class="d-sec"><h3>Policy</h3>
+        <div class="seg" id="wcAddIntent">
+          <button type="button" data-i="allow" class="${S.intent==='allow'?'on':''}">Allow</button>
+          <button type="button" data-i="monitor" class="${S.intent==='monitor'?'on':''}"${monitorMode?'':' data-nomon="1"'}>Monitor</button>
+          <button type="button" data-i="block" class="${S.intent==='block'?'on':''}">Block</button></div>
+        <p class="subtle" style="margin-top:8px">${esc(t('d.apps.addintent'))}</p></div>
+      ${S.roles.length?`<div class="d-sec"><h3>${esc(t('d.appcfg.configure'))}</h3>
+        <label class="enf-lab">${esc(t('d.appcfg.team'))}</label>
+        <select id="wcAddTeam" class="pick"><option value="">${esc(t('d.apps.noteamopt'))}</option>${S.roles.map(r=>`<option value="${esc(r.name)}" ${r.name===S.team?'selected':''}>${esc(wcRolePretty(r))}</option>`).join('')}</select>
+        ${teamCfg}
+        <p class="policy-note">${esc(t('d.apps.grantnote'))}</p></div>`:''}
+      <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>`;
+    wire();
+  }
+  function readIdentity(){ const d=body.querySelector('#wcAddDomain'); const n=body.querySelector('#wcAddName'); const c=body.querySelector('#wcAddCategory'); if(d)vals.domain=d.value; if(n)vals.name=n.value; if(c)vals.category=c.value; }
+  function wire(){
+    body.querySelectorAll('#wcAddIntent button').forEach(b=>b.onclick=()=>{ if(b.hasAttribute('data-nomon'))return; readIdentity(); S.intent=b.dataset.i; paint(); });
+    const teamSel=body.querySelector('#wcAddTeam');
+    if(teamSel) teamSel.onchange=()=>{ readIdentity(); S.team=teamSel.value; if(S.team){ const r=S.roles.find(x=>x.name===S.team); S.models=new Set(r&&r.models_allow||[]); S.tokens=(r&&r.tokens_per_day)||0; S.endpoints=[...(r&&r.tools_deny||[])]; } paint(); };
+    body.querySelectorAll('[data-model]').forEach(cb=>cb.onchange=()=>{ const m=cb.dataset.model; cb.checked?S.models.add(m):S.models.delete(m); });
+    const tok=body.querySelector('#wcAddTok'); if(tok) tok.onchange=()=>{ S.tokens=Math.max(0,Number(tok.value)||0); };
+    body.querySelectorAll('[data-end]').forEach(x=>x.onclick=()=>{ readIdentity(); S.endpoints.splice(Number(x.dataset.end),1); paint(); });
+    const endAdd=body.querySelector('#wcAddEnd'); if(endAdd) endAdd.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); const v=e.target.value.trim(); if(!v) return; const known=(S.cat.tools||[]).find(x=>x.toLowerCase()===v.toLowerCase()); if(!known){ showToast(t('d.apps.endpunknown')); return; } if(!S.endpoints.includes(known)){ readIdentity(); S.endpoints.push(known); paint(); } } };
+  }
+  function showErr(msg){ const r=body.querySelector('[data-tool-form-error]'); if(r){ r.textContent=msg; r.hidden=!msg; if(msg)r.focus?.(); } }
   async function submitAdd(){
-    if(form.dataset.busy==='true') return;
-    setToolFormError(form);
-    const domain=validatedToolDomain(form);
-    if(!domain) return;
-    const name=form.elements.name.value.trim()||domain;
-    form.dataset.busy='true'; add.disabled=true; cancel.disabled=true; add.textContent='…';
+    if(body.dataset.busy==='true') return;
+    readIdentity(); showErr('');
+    const raw=vals.domain||'';
+    if(!raw.trim()||!isValidToolDomain(raw)){ const d=body.querySelector('#wcAddDomain'); d?.setAttribute('aria-invalid','true'); showErr(raw.trim()?t('d.apps.domain_invalid'):t('d.apps.domain_req')); d?.focus(); return; }
+    const domain=normalizedToolDomain(raw); const name=(vals.name||'').trim()||domain;
+    body.dataset.busy='true'; add.disabled=true; cancel.disabled=true; add.textContent='…';
     try{
-      const created=await createAdminTool({domain,name,category:form.elements.category.value});
-      showToast(t('d.apps.added',{name:created.name||name}));
-      // The governed policy surfaces the new application a beat after the tool is
-      // created, so poll briefly until it appears, then drop straight into the
-      // full edit sheet — same UX as editing an existing app — so models, token
-      // limits and blocked endpoints can be set right away.
-      const matches=a=>a&&(a.id===created.id||(a.domain||'').toLowerCase()===domain.toLowerCase());
-      let freshId=null;
-      for(let i=0;i<20&&!freshId;i++){
-        const pol=await getTenantPolicy().catch(()=>null);
-        const hit=((pol&&pol.applications)||[]).find(matches);
-        if(hit){ freshId=hit.id; break; }
-        await new Promise(r=>setTimeout(r,200));
+      const created=await createAdminTool({domain,name,category:vals.category});
+      // Configure the chosen team policy (models / daily token limit / blocked
+      // endpoints) via the same governed role update the edit sheet uses. Team
+      // config is team-wide (like the edit sheet's "Configure for a team"); the
+      // role's existing tool grants are preserved unchanged.
+      if(S.team){
+        const role=S.roles.find(r=>r.name===S.team);
+        if(role){ const w=wcCloneRole(role);
+          w.models_allow=[...S.models]; w.tokens_per_day=S.tokens; w.tools_deny=S.endpoints.slice();
+          await updateAdminRole(S.team,{mode:w.mode,pii_policy:w.pii_policy,models_allow:w.models_allow,tokens_per_day:w.tokens_per_day,requests_per_minute:w.requests_per_minute,tools_allow:w.tools_allow,tools_deny:w.tools_deny,topics_deny:w.topics_deny});
+        }
       }
-      await wcApps(); // refresh the applications list with server truth
-      if(freshId) wcAppsSheet(freshId); else wcCloseSheet();
+      showToast(t('d.apps.added',{name:created.name||name}));
+      wcCloseSheet();
+      await wcApps();
+      // Stage a non-default initial policy so it shows in the review/publish bar.
+      if((S.intent==='block'||(S.intent==='monitor'&&monitorMode)) && ((wcState.apps.policy.applications||[]).some(a=>a.id===created.id))) wcAppsSet(created.id, S.intent, S.intent==='monitor'&&!monitorMode);
     }catch(error){
-      setToolFormError(form,toolMutationErrorMessage(error,'add'));
-      form.dataset.busy='false'; add.disabled=false; cancel.disabled=false; add.textContent=t('d.apps.add');
+      showErr(toolMutationErrorMessage(error,'add'));
+      body.dataset.busy='false'; add.disabled=false; cancel.disabled=false; add.textContent=t('d.apps.add');
     }
   }
-  form.onsubmit=e=>{e.preventDefault();submitAdd();};
-  wcSheet({title:t('d.apps.addsvc'),body:form,foot:[cancel,add]});
-  setTimeout(()=>form.elements.domain?.focus(),60);
+  paint();
+  setTimeout(()=>body.querySelector('#wcAddDomain')?.focus(),60);
 }
 /* mode inference + governed publish */
 function wcAppsPlan(){
