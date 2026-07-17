@@ -717,6 +717,15 @@ describe('guardrails refocus contracts', () => {
     }
   });
 
+  test('every rule detail exposes its signal decomposition (sub-rules), combos labeled as all-together', () => {
+    expect(app).toContain('function ruleSignalsMarkup(rule)');
+    expect(app).toContain("${ruleSignalsMarkup(rule)}");
+    expect(app).toContain("tr(combo?'d.rk.m.sig.all':'d.rk.m.sig.any')");
+    for (const k of ['d.rk.m.sig.any', 'd.rk.m.sig.all']) {
+      expect(app.match(new RegExp(`'${k.replace(/\./g, '\\.')}':`, 'g'))?.length, k).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   test('built-in card detection covers major brands, mirrored in the tester preview', () => {
     // Guardrails tester preview matches the gateway pack: Visa, Mastercard
     // (incl. 2-series), Amex, and Discover — not only Visa-like numbers.
