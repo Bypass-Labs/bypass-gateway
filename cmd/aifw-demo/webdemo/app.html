@@ -747,6 +747,13 @@
   .rsk-rules .chip{flex:none;display:flex;align-items:center;gap:4px;background:var(--accent-soft);color:var(--accent);border-radius:18px;padding:0 4px 0 12px;font-weight:600;font-size:12.5px;min-height:32px;}
   .rsk-rules .chip button{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:12px;border:0;background:none;color:inherit;cursor:pointer;}
   .rsk-rules .chip.clear{background:var(--bg);color:var(--muted);padding:0 12px;cursor:pointer;border:1px solid var(--line);}
+  .rsk-rules .seg.mini{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;vertical-align:middle;}
+  .rsk-rules .seg.mini button{min-height:28px;font-size:11.5px;padding:0 10px;border-radius:6px;font-weight:600;color:var(--muted);background:none;border:0;cursor:pointer;font-family:inherit;}
+  .rsk-rules .seg.mini button.on{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.10);}
+  .rsk-rules .seg.mini button.on.i-Monitor{color:var(--monitored);}
+  .rsk-rules .seg.mini button.on.i-Block{color:var(--blocked);}
+  .rsk-rules .seg.mini button:disabled{opacity:.55;cursor:not-allowed;}
+  .rsk-rules .cAction .actlbl{font-family:var(--mono);font-size:12px;}
   .rsk-rules .rbadge.staged{background:var(--accent-soft);color:var(--accent);}
   .rsk-rules .rlr.staged{box-shadow:inset 3px 0 0 var(--accent);}
   .rsk-pendbar{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#101319;color:#fff;display:flex;align-items:center;gap:10px;border-top:2px solid var(--accent);box-shadow:0 -8px 24px rgba(16,19,25,.35);}
@@ -756,11 +763,11 @@
   .rsk-pendbar .btn.accent{background:#fff;border-color:#fff;color:#101319;}
   @media(min-width:900px){.rsk-pendbar{left:240px;padding-left:22px;padding-right:22px;}}
   @media(min-width:900px){
-    .rsk-rules .dt-head{display:grid;grid-template-columns:28px minmax(0,1fr) 122px 82px 76px 100px 52px 16px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 13px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
+    .rsk-rules .dt-head{display:grid;grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 13px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
     .rsk-rules .dt-head .r{text-align:right;}
     .rsk-rules .rl-shell{margin-bottom:0;}
     .rsk-rules .group-head{margin-top:16px;}
-    .rsk-rules .rlr,.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 122px 82px 76px 100px 52px 16px;grid-template-areas:none;gap:12px;}
+    .rsk-rules .rlr,.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;grid-template-areas:none;gap:12px;}
     .rsk-rules .rchk{display:grid;grid-area:auto;}
     .rsk-rules .rname,.rsk-rules .rtgl{grid-area:auto;}
     .rsk-rules .rtgl{justify-self:start;}
@@ -5217,7 +5224,7 @@ function renderGroupedRuleRows(rules, canManage){
         <button type="button" class="rchk" data-policy-rule-check="${esc(rule.id)}" onclick="event.stopPropagation();wcRuleSelToggle(this.dataset.policyRuleCheck)" aria-label="Select rule">${sel?'✓':''}</button>
         <span class="rname"><b>${esc(rule.name||rule.id)}${badges}</b>
           <span class="id">${canDrag?`<span class="drag" draggable="true" ondragstart="event.stopPropagation();wcRuleDragStart(event,this.closest('.rlr').dataset.rule)" ondragend="wcRuleDragEnd()" title="Drag to reorder">⠿</span> `:''}<span class="sevt-${esc(ruleCap(rule.severity))}">${esc(ruleSevLabel(rule.severity))}</span> · ${esc(rule.id)} · ${managed?'<span data-i18n="d.rk.managed">Managed</span>':'<span data-i18n="d.rk.custom">Custom</span>'+(rule.owner?' · '+esc(rule.owner):'')}</span></span>
-        <span class="cAction"><select class="rowsel" onclick="event.stopPropagation()" ${editable?`onchange="wcRuleActionChange(event,this.closest('.rlr').dataset.rule)"`:'disabled'} aria-label="${tr('d.rk.col.action')}">${actList.map(a=>`<option value="${a}" ${curAction===a?'selected':''}>${esc(ruleActionLabel(a))}</option>`).join('')}</select></span>
+        <span class="cAction">${editable?`<span class="seg mini aseg" role="group" aria-label="${tr('d.rk.col.action')}">${['monitor','block'].map(a=>`<button type="button" class="${curAction===a?'on i-'+ruleCap(a):''}" onclick="event.stopPropagation();wcRuleSetAction(this.closest('.rlr').dataset.rule,'${a}')">${esc(ruleActionLabel(a))}</button>`).join('')}</span>`:`<span class="actlbl sevt-${curAction==='block'?'High':curAction==='monitor'?'Medium':'Low'}">${esc(ruleActionLabel(curAction))}</span>`}</span>
         <span class="cSev sevt-${esc(ruleCap(rule.severity))}">${esc(ruleSevLabel(rule.severity))}</span>
         <span class="cPri">P${rule.priority||'—'}</span>
         <span class="m ${mc?'':'zero'}">${mc?`<b>${fmtNum(mc)}</b> ${tr('d.rk.matches')}`:`0 ${tr('d.rk.matches')}`}</span>
@@ -5231,6 +5238,7 @@ window.wcRuleRowClick=(ev,id)=>{ if(policyRuleSelection.size){ wcRuleSelToggle(i
 window.wcRuleSelToggle=id=>{ policyToggleRule(id, !policyRuleSelection.has(id)); const row=document.querySelector('.rlr[data-rule="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"]'); const list=document.getElementById('rlList'); if(list)list.classList.toggle('selecting', policyRuleSelection.size>0); if(row){ const on=policyRuleSelection.has(id); row.classList.toggle('sel',on); const c=row.querySelector('.rchk'); if(c)c.textContent=on?'✓':''; } };
 window.wcRuleToggleState=id=>{ const r=policyRuleCatalog.get(id); if(!r) return; wcRuleStageChange(id, {operation: wcRuleEffStatus(id)==='active'?'disable':'activate'}); };
 window.wcRuleActionChange=(ev,id)=>{ wcRuleStageChange(id, {action: ev.target.value}); };
+window.wcRuleSetAction=(id,action)=>{ wcRuleStageChange(id, {action}); };
 window.wcToggleRuleGroup=cat=>{const s=window.wcRuleGroupsCollapsed=window.wcRuleGroupsCollapsed||new Set();const hide=!s.has(cat);hide?s.add(cat):s.delete(cat);document.querySelectorAll(`[data-rule-group="${cat}"]`).forEach(el=>{el.hidden=hide;});const ch=document.getElementById('rgchev-'+cat);if(ch)ch.textContent=hide?'▸':'▾';};
 window.wcRuleDragId=null;
 window.wcRuleDragStart=(ev,id)=>{window.wcRuleDragId=id;ev.dataTransfer.effectAllowed='move';try{ev.dataTransfer.setData('text/plain',id);}catch(_){}};
