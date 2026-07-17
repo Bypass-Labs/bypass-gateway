@@ -737,7 +737,6 @@
   .rd-list li{font-size:12px;color:var(--muted);line-height:1.45;}
   .rd-enf{display:flex;align-items:center;gap:16px;flex-wrap:wrap;}
   .rd-enf .rd-seg{flex:0 0 auto;min-width:220px;}
-  .rd-tglrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);}
   .rd-ex{display:flex;flex-direction:column;gap:6px;margin-top:12px;}
   .rd-exrow{display:flex;gap:9px;align-items:flex-start;font-size:12px;line-height:1.45;border:1px solid var(--line);border-radius:8px;padding:8px 11px;}
   .rd-exrow span{font-weight:700;flex:none;}
@@ -2231,7 +2230,7 @@ const i18n = {
     'd.apps.hdr.desc':'Control which AI services are allowed, monitored, or blocked.','d.apps.hdr.rev':'Revision r{r}','d.apps.hdr.allowed':'allowed','d.apps.hdr.monitored':'monitored','d.apps.hdr.blocked':'blocked','d.apps.addsvc':'Add application','d.apps.viewonly':'View-only access — application policy is read-only for your role.',
     'd.rk.sel.viewonly':'Selection unavailable with view-only access','d.rk.sel.none':'0 selected. Select compatible rules to use a bulk action.','d.rk.sel.avail':'{n} selected. Bulk {ops} is available.','d.rk.sel.incompat':'{n} selected. Choose rules in one compatible lifecycle state; AI and approval-required Drafts need individual review.','d.rk.op.activate':'activate','d.rk.op.disable':'disable','d.rk.op.or':'or',
     'd.rk.sev.high':'High','d.rk.sev.medium':'Medium','d.rk.sev.low':'Low','d.rk.sev.critical':'Critical','d.rk.sev.info':'Info','d.rk.act.block':'Block','d.rk.act.monitor':'Monitor','d.rk.act.redact':'Redact','d.rk.badge.overridden':'overridden','d.rk.badge.pending':'pending',
-    'd.rk.d.versionlc':'version','d.rk.d.effective':'Effective','d.rk.d.configured':'Configured','d.rk.d.overridereplaced':' is replaced by the tenant override for runtime evaluation.','d.rk.d.dot':'.','d.rk.d.failclosed':' This fail-closed rule cannot be weakened or disabled.','d.rk.d.ruleid':'Rule ID','d.rk.d.severity':'Severity','d.rk.d.version':'Version','d.rk.d.lifecycle':'Lifecycle','d.rk.d.source':'Source','d.rk.d.tenantoverride':' (tenant override)','d.rk.d.failclosedlock':' (fail-closed lock)','d.rk.d.owner':'Owner','d.rk.d.sysmanaged':'System managed','d.rk.d.updated':'Updated','d.rk.d.baseline':'Pack-managed baseline','d.rk.d.apps':'Applications','d.rk.d.roles':'Roles','d.rk.d.datatypes':'Data types','d.rk.d.keywords':'Keywords','d.rk.d.exapps':'Except applications','d.rk.d.exroles':'Except roles','d.rk.d.exdata':'Except data types','d.rk.d.exkw':'Except keywords','d.rk.d.desc':'Description','d.rk.d.aiprov':'AI proposal provenance','d.rk.d.observed':'Observed behavior','d.rk.d.close':'Close','d.rk.d.configure':'Configure {act}','d.rk.d.interpna':'Interpretation unavailable.','d.rk.d.generator':'Generator','d.rk.d.proposal':'proposal','d.rk.d.hrcurrent':'Human review is current.','d.rk.d.hrrequired':'Human review is required after the latest edit.','d.rk.d.none':'None','d.rk.d.polrep':'Policy representation','d.rk.d.name':'Name','d.rk.d.confaction':'Configured action','d.rk.d.untitled':'Untitled','d.rk.d.enforce':'Enforcement','d.rk.d.enabled':'Enabled','d.rk.d.stagenote':'Changes stage into the review bar below and publish together as one policy revision.','d.rk.d.stagedchip':'Staged','d.rk.d.lastmatch':'Last match','d.rk.d.nomatches':'No matches in this window.','d.rk.d.viewactivity':'View related activity','d.rk.d.triggers':'What triggers it','d.rk.d.tech':'Technical details',
+    'd.rk.d.versionlc':'version','d.rk.d.effective':'Effective','d.rk.d.configured':'Configured','d.rk.d.overridereplaced':' is replaced by the tenant override for runtime evaluation.','d.rk.d.dot':'.','d.rk.d.failclosed':' This fail-closed rule cannot be weakened or disabled.','d.rk.d.ruleid':'Rule ID','d.rk.d.severity':'Severity','d.rk.d.version':'Version','d.rk.d.lifecycle':'Lifecycle','d.rk.d.source':'Source','d.rk.d.tenantoverride':' (tenant override)','d.rk.d.failclosedlock':' (fail-closed lock)','d.rk.d.owner':'Owner','d.rk.d.sysmanaged':'System managed','d.rk.d.updated':'Updated','d.rk.d.baseline':'Pack-managed baseline','d.rk.d.apps':'Applications','d.rk.d.roles':'Roles','d.rk.d.datatypes':'Data types','d.rk.d.keywords':'Keywords','d.rk.d.exapps':'Except applications','d.rk.d.exroles':'Except roles','d.rk.d.exdata':'Except data types','d.rk.d.exkw':'Except keywords','d.rk.d.desc':'Description','d.rk.d.aiprov':'AI proposal provenance','d.rk.d.observed':'Observed behavior','d.rk.d.close':'Close','d.rk.d.configure':'Configure {act}','d.rk.d.interpna':'Interpretation unavailable.','d.rk.d.generator':'Generator','d.rk.d.proposal':'proposal','d.rk.d.hrcurrent':'Human review is current.','d.rk.d.hrrequired':'Human review is required after the latest edit.','d.rk.d.none':'None','d.rk.d.polrep':'Policy representation','d.rk.d.name':'Name','d.rk.d.confaction':'Configured action','d.rk.d.untitled':'Untitled','d.rk.d.enforce':'Enforcement','d.rk.d.doneedit':'Done','d.rk.d.stagenote':'Changes stage into the review bar below and publish together as one policy revision.','d.rk.d.stagedchip':'Staged','d.rk.d.lastmatch':'Last match','d.rk.d.nomatches':'No matches in this window.','d.rk.d.viewactivity':'View related activity','d.rk.d.triggers':'What triggers it','d.rk.d.tech':'Technical details',
     'd.rk.lc.edit':'Edit','d.rk.lc.safetest':'Safe test','d.rk.lc.validate':'Validate','d.rk.lc.submit':'Submit for approval','d.rk.lc.activate':'Activate','d.rk.lc.archive':'Archive','d.rk.lc.approve':'Approve and activate','d.rk.lc.disable':'Disable',
     'd.rk.st.active':'Active','d.rk.st.draft':'Draft','d.rk.st.disabled':'Disabled','d.rk.st.pending_approval':'Pending Approval','d.rk.st.archived':'Archived','d.rk.st.unknown':'Unknown','d.rk.st.pending':'Pending','d.rk.src.ai':'AI proposal','d.rk.src.manual':'Manual','d.rk.src.managed':'Managed',
     'd.rk.m.does':'What it does','d.rk.m.matches':'What it matches','d.rk.m.recent':'Recent activity','d.rk.m.more':'Detection details, limitations & release notes','d.rk.m.scope':'Scope and exclusions','d.rk.m.surfaces':'Traffic surfaces','d.rk.m.examples':'Safe examples','d.rk.m.impact':'Action and activation impact','d.rk.m.packdefault':'Pack default','d.rk.m.supported':'Supported','d.rk.m.limitations':'Known limitations','d.rk.m.releasenotes':'Release notes','d.rk.m.expmatch':'Expected match:','d.rk.m.expnonmatch':'Expected non-match:','d.rk.m.unavail':'Unavailable','d.rk.m.matchesin':'matches in the last {n} days','d.rk.m.sig.any':'Signals — it triggers when text combines:','d.rk.m.sig.all':'Signals — it triggers only when ALL of these appear together:',
@@ -2628,7 +2627,7 @@ const i18n = {
     'd.apps.hdr.desc':'Управляйте тем, какие ИИ-сервисы разрешены, отслеживаются или заблокированы.','d.apps.hdr.rev':'Ревизия r{r}','d.apps.hdr.allowed':'разрешено','d.apps.hdr.monitored':'отслеживается','d.apps.hdr.blocked':'заблокировано','d.apps.addsvc':'Добавить приложение','d.apps.viewonly':'Только просмотр — политика приложений доступна для чтения для вашей роли.',
     'd.rk.sel.viewonly':'Выбор недоступен в режиме только для чтения','d.rk.sel.none':'Выбрано 0. Выберите совместимые правила для массового действия.','d.rk.sel.avail':'Выбрано {n}. Доступно массовое действие: {ops}.','d.rk.sel.incompat':'Выбрано {n}. Выберите правила в одном совместимом состоянии; ИИ- и требующие одобрения черновики проверяются по отдельности.','d.rk.op.activate':'включить','d.rk.op.disable':'отключить','d.rk.op.or':'или',
     'd.rk.sev.high':'Высокая','d.rk.sev.medium':'Средняя','d.rk.sev.low':'Низкая','d.rk.sev.critical':'Критическая','d.rk.sev.info':'Инфо','d.rk.act.block':'Блок','d.rk.act.monitor':'Монитор','d.rk.act.redact':'Маскир.','d.rk.badge.overridden':'переопр.','d.rk.badge.pending':'ожидает',
-    'd.rk.d.versionlc':'версия','d.rk.d.effective':'Действует','d.rk.d.configured':'Настроено','d.rk.d.overridereplaced':' заменяется переопределением тенанта при оценке в реальном времени.','d.rk.d.dot':'.','d.rk.d.failclosed':' Это fail-closed правило нельзя ослабить или отключить.','d.rk.d.ruleid':'ID правила','d.rk.d.severity':'Серьёзность','d.rk.d.version':'Версия','d.rk.d.lifecycle':'Жизненный цикл','d.rk.d.source':'Источник','d.rk.d.tenantoverride':' (переопр. тенанта)','d.rk.d.failclosedlock':' (fail-closed блок)','d.rk.d.owner':'Владелец','d.rk.d.sysmanaged':'Управляется системой','d.rk.d.updated':'Обновлено','d.rk.d.baseline':'Базовый набор','d.rk.d.apps':'Приложения','d.rk.d.roles':'Роли','d.rk.d.datatypes':'Типы данных','d.rk.d.keywords':'Ключевые слова','d.rk.d.exapps':'Кроме приложений','d.rk.d.exroles':'Кроме ролей','d.rk.d.exdata':'Кроме типов данных','d.rk.d.exkw':'Кроме ключевых слов','d.rk.d.desc':'Описание','d.rk.d.aiprov':'Происхождение ИИ-предложения','d.rk.d.observed':'Наблюдаемое поведение','d.rk.d.close':'Закрыть','d.rk.d.configure':'Настроить {act}','d.rk.d.interpna':'Интерпретация недоступна.','d.rk.d.generator':'Генератор','d.rk.d.proposal':'предложение','d.rk.d.hrcurrent':'Проверка человеком актуальна.','d.rk.d.hrrequired':'После последнего изменения требуется проверка человеком.','d.rk.d.none':'Нет','d.rk.d.polrep':'Представление политики','d.rk.d.name':'Название','d.rk.d.confaction':'Настроенное действие','d.rk.d.untitled':'Без названия','d.rk.d.enforce':'Применение','d.rk.d.enabled':'Включено','d.rk.d.stagenote':'Изменения готовятся в панели проверки ниже и публикуются вместе одной ревизией политики.','d.rk.d.stagedchip':'Подготовлено','d.rk.d.lastmatch':'Последнее совпадение','d.rk.d.nomatches':'Нет совпадений за этот период.','d.rk.d.viewactivity':'Связанная активность','d.rk.d.triggers':'Что вызывает срабатывание','d.rk.d.tech':'Технические детали',
+    'd.rk.d.versionlc':'версия','d.rk.d.effective':'Действует','d.rk.d.configured':'Настроено','d.rk.d.overridereplaced':' заменяется переопределением тенанта при оценке в реальном времени.','d.rk.d.dot':'.','d.rk.d.failclosed':' Это fail-closed правило нельзя ослабить или отключить.','d.rk.d.ruleid':'ID правила','d.rk.d.severity':'Серьёзность','d.rk.d.version':'Версия','d.rk.d.lifecycle':'Жизненный цикл','d.rk.d.source':'Источник','d.rk.d.tenantoverride':' (переопр. тенанта)','d.rk.d.failclosedlock':' (fail-closed блок)','d.rk.d.owner':'Владелец','d.rk.d.sysmanaged':'Управляется системой','d.rk.d.updated':'Обновлено','d.rk.d.baseline':'Базовый набор','d.rk.d.apps':'Приложения','d.rk.d.roles':'Роли','d.rk.d.datatypes':'Типы данных','d.rk.d.keywords':'Ключевые слова','d.rk.d.exapps':'Кроме приложений','d.rk.d.exroles':'Кроме ролей','d.rk.d.exdata':'Кроме типов данных','d.rk.d.exkw':'Кроме ключевых слов','d.rk.d.desc':'Описание','d.rk.d.aiprov':'Происхождение ИИ-предложения','d.rk.d.observed':'Наблюдаемое поведение','d.rk.d.close':'Закрыть','d.rk.d.configure':'Настроить {act}','d.rk.d.interpna':'Интерпретация недоступна.','d.rk.d.generator':'Генератор','d.rk.d.proposal':'предложение','d.rk.d.hrcurrent':'Проверка человеком актуальна.','d.rk.d.hrrequired':'После последнего изменения требуется проверка человеком.','d.rk.d.none':'Нет','d.rk.d.polrep':'Представление политики','d.rk.d.name':'Название','d.rk.d.confaction':'Настроенное действие','d.rk.d.untitled':'Без названия','d.rk.d.enforce':'Применение','d.rk.d.doneedit':'Готово','d.rk.d.stagenote':'Изменения готовятся в панели проверки ниже и публикуются вместе одной ревизией политики.','d.rk.d.stagedchip':'Подготовлено','d.rk.d.lastmatch':'Последнее совпадение','d.rk.d.nomatches':'Нет совпадений за этот период.','d.rk.d.viewactivity':'Связанная активность','d.rk.d.triggers':'Что вызывает срабатывание','d.rk.d.tech':'Технические детали',
     'd.rk.lc.edit':'Изменить','d.rk.lc.safetest':'Безопасный тест','d.rk.lc.validate':'Проверить','d.rk.lc.submit':'Отправить на одобрение','d.rk.lc.activate':'Включить','d.rk.lc.archive':'Архивировать','d.rk.lc.approve':'Одобрить и включить','d.rk.lc.disable':'Отключить',
     'd.rk.st.active':'Активно','d.rk.st.draft':'Черновик','d.rk.st.disabled':'Отключено','d.rk.st.pending_approval':'Ожидает одобрения','d.rk.st.archived':'Архивировано','d.rk.st.unknown':'Неизвестно','d.rk.st.pending':'Ожидает','d.rk.src.ai':'ИИ-предложение','d.rk.src.manual':'Ручное','d.rk.src.managed':'Управляемое',
     'd.rk.m.does':'Что делает','d.rk.m.matches':'Что обнаруживает','d.rk.m.recent':'Недавняя активность','d.rk.m.more':'Детали обнаружения, ограничения и примечания','d.rk.m.scope':'Область и исключения','d.rk.m.surfaces':'Поверхности трафика','d.rk.m.examples':'Безопасные примеры','d.rk.m.impact':'Действие и влияние активации','d.rk.m.packdefault':'По умолчанию в наборе','d.rk.m.supported':'Поддерживается','d.rk.m.limitations':'Известные ограничения','d.rk.m.releasenotes':'Примечания к выпуску','d.rk.m.expmatch':'Ожидаемое совпадение:','d.rk.m.expnonmatch':'Ожидаемое несовпадение:','d.rk.m.unavail':'Недоступно','d.rk.m.matchesin':'совпадений за последние {n} дн.','d.rk.m.sig.any':'Сигналы — срабатывает, когда текст сочетает:','d.rk.m.sig.all':'Сигналы — срабатывает только когда ВСЕ из них встречаются вместе:',
@@ -5674,7 +5673,7 @@ window.openRuleEvidenceActivity = id => {
   nav('activity');
 };
 
-window.openPolicyRuleDetails = (id, trigger) => {
+window.openPolicyRuleDetails = (id, trigger, editMode) => {
   const rule = policyRuleCatalog.get(id);
   if (!rule) return;
   const managed = rule.source === 'managed';
@@ -5690,22 +5689,22 @@ window.openPolicyRuleDetails = (id, trigger) => {
   const chips = `<div class="rd-strip">
     <span class="rd-chip sev-${esc(sev)}">${esc(ruleSevLabel(rule.severity))}</span>
     <span class="rd-chip st-${esc(effStatus)}">${esc(ruleStatusLabel(effStatus))}</span>
+    <span class="rd-chip act-${esc(effAction)}">${esc(ruleActionLabel(effAction))}${rule.override_applied?tr('d.rk.d.tenantoverride'):''}</span>
     <span class="rd-chip">P${rule.priority||'—'}</span>
     <span class="rd-chip">${esc(ruleSourceLabel(rule.source))}</span>
     ${staged?`<span class="rd-chip staged">${tr('d.rk.d.stagedchip')}</span>`:''}
   </div>`;
-  // Enforcement: the SAME segmented action + enable toggle as the list row —
-  // changes stage into the review bar and publish as one revision.
+  // Enforcement editing appears only after Edit is clicked; the detail stays a
+  // clean read view by default. Enable/disable lives on the footer lifecycle
+  // button — no duplicate toggle here.
   const editable = managed && canManage && !rule.override_locked && !pending;
-  const enforcement = `<div class="d-sec"><h3>${tr('d.rk.d.enforce')}</h3>
+  const editing = editMode === true && editable;
+  const enforcement = editing ? `<div class="d-sec"><h3>${tr('d.rk.d.enforce')}</h3>
     <div class="rd-enf">
-      ${editable
-        ? `<div class="seg rd-seg" role="group" aria-label="${tr('d.rk.col.action')}">${['monitor','block'].map(a=>`<button type="button" class="${effAction===a?'on':''}" data-rdact="${a}">${esc(ruleActionLabel(a))}</button>`).join('')}</div>`
-        : `<span class="rd-chip act-${esc(rule.effective_action)}">${esc(ruleActionLabel(rule.effective_action))}${rule.override_applied?tr('d.rk.d.tenantoverride'):''}</span>`}
-      ${managed&&canManage&&!pending?`<span class="rd-tglrow"><button type="button" class="tgl ${effStatus==='active'?'on':''}" id="rdTgl" role="switch" aria-checked="${effStatus==='active'}"></button> <span>${tr('d.rk.d.enabled')}</span></span>`:''}
+      <div class="seg rd-seg" role="group" aria-label="${tr('d.rk.col.action')}">${['monitor','block'].map(a=>`<button type="button" class="${effAction===a?'on':''}" data-rdact="${a}">${esc(ruleActionLabel(a))}</button>`).join('')}</div>
     </div>
-    ${editable?`<p class="policy-note">${tr('d.rk.d.stagenote')}</p>`:''}
-  </div>`;
+    <p class="policy-note">${tr('d.rk.d.stagenote')}</p>
+  </div>` : '';
   const customTriggers = managed ? '' : `<div class="d-sec"><h3>${tr('d.rk.d.triggers')}</h3>
     ${ruleSignalsCustomMarkup(rule)}
   </div>`;
@@ -5727,10 +5726,9 @@ window.openPolicyRuleDetails = (id, trigger) => {
       </div>
     </details>`;
   const body = document.getElementById('drawerBody');
-  body.querySelectorAll('[data-rdact]').forEach(button=>button.onclick=()=>{ wcRuleSetAction(rule.id, button.dataset.rdact); openPolicyRuleDetails(rule.id); });
-  const toggle = body.querySelector('#rdTgl');
-  if (toggle) toggle.onclick = () => { wcRuleToggleState(rule.id); openPolicyRuleDetails(rule.id); };
-  document.getElementById('drawerFoot').innerHTML = `<button type="button" class="btn tertiary" style="margin-right:auto" onclick="closeDrawer()">${tr('d.rk.d.close')}</button><button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">${tr('d.rk.vhist')}</button>${ruleLifecycleActions(rule,canManage)}`;
+  body.querySelectorAll('[data-rdact]').forEach(button=>button.onclick=()=>{ wcRuleSetAction(rule.id, button.dataset.rdact); openPolicyRuleDetails(rule.id, null, true); });
+  const managedEdit = editable ? `<button type="button" class="btn ${editing?'':'primary'}" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleDetails(this.dataset.ruleId,null,${editing?'false':'true'})">${editing?tr('d.rk.d.doneedit'):tr('d.rk.lc.edit')}</button>` : '';
+  document.getElementById('drawerFoot').innerHTML = `<button type="button" class="btn tertiary" style="margin-right:auto" onclick="closeDrawer()">${tr('d.rk.d.close')}</button><button type="button" class="btn" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleVersionHistory(this.dataset.ruleId,this)">${tr('d.rk.vhist')}</button>${managedEdit}${ruleLifecycleActions(rule,canManage)}`;
   openDrawerShell();
 };
 
@@ -10132,11 +10130,12 @@ async function wcPolicies(){
   const target=document.getElementById('content');
   target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
   try{
-    const [rolesR,rulesR,catR,evR,actR,devR]=await Promise.allSettled([getAdminRoles(),
+    const [rolesR,rulesR,catR,evR,actR,devR,headR]=await Promise.allSettled([getAdminRoles(),
       getTenantPolicyRules({}).catch(()=>({rules:[]})), getAdminCatalog().catch(()=>({})),
       getDashboardRoleEvidence({from:FROM,to:TO}).catch(()=>[]),
       (isRealOrg?fetchAllProcessActivity():Promise.resolve({events:[]})).catch(()=>({events:[]})),
-      adminFetch('/api/admin/devices?tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json()).catch(()=>({devices:[]}))]);
+      adminFetch('/api/admin/devices?tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json()).catch(()=>({devices:[]})),
+      getTenantPolicy().catch(()=>null)]);
     if(!isActiveRenderTarget(target)) return;
     if(rolesR.status!=='fulfilled'){ target.innerHTML='<div class="wc">'+adminErrorMarkup('policies',rolesR.reason,'Could not load Policies')+'</div>'; return; }
     const raw=rolesR.value; const roles=(Array.isArray(raw)?raw:Object.values(raw||{})).map(wcNormRole);
@@ -10144,7 +10143,8 @@ async function wcPolicies(){
     const cat=wcNormCatalog(catR.status==='fulfilled'?catR.value:{});
     const tel=wcPolBuildTelemetry(evR.status==='fulfilled'?evR.value:[], actR.status==='fulfilled'?actR.value:{events:[]}, devR.status==='fulfilled'?devR.value:{devices:[]});
     const keep=(wcState.pol&&roles.some(r=>r.name===wcState.pol.cur))?wcState.pol.cur:(roles[0]&&roles[0].name);
-    wcState.pol={roles, rules, cat, tel, cur:keep, mode:(wcState.pol&&wcState.pol.mode)||'index', view:(wcState.pol&&wcState.pol.view)||'guided', open:(wcState.pol&&wcState.pol.open)||new Set(['access']), work:null, dirty:false};
+    const canManage=headR.status==='fulfilled'&&headR.value&&headR.value.can_manage===true;
+    wcState.pol={roles, rules, cat, tel, canManage, cur:keep, mode:(wcState.pol&&wcState.pol.mode)||'index', view:(wcState.pol&&wcState.pol.view)||'guided', open:(wcState.pol&&wcState.pol.open)||new Set(['access']), work:null, dirty:false};
     const cur=roles.find(r=>r.name===keep); wcState.pol.work=cur?wcCloneRole(cur):null;
     target.innerHTML='<div class="wc" id="wcPolRoot"></div>';
     wcPolPaint();
@@ -10328,7 +10328,7 @@ function wcPolIndexPaint(root){
     </button>`;
   }).join('');
   root.innerHTML=`<div class="rsk-rules">
-    ${pageHead({title:tr('d.pol.hdr'), desc:esc(tr('d.pol.hdr.sub')), actions:roles.some(r=>r.can_manage)?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''})}
+    ${pageHead({title:tr('d.pol.hdr'), desc:esc(tr('d.pol.hdr.sub')), actions:wcState.pol.canManage?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''})}
     ${stats}
     <div style="font-weight:600;font-size:14px;margin:14px 0 2px">${tr('d.pol.teampolicies')}</div>
     ${head}
