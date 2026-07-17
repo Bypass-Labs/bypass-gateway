@@ -156,7 +156,7 @@
   .main{display:flex;flex-direction:column;min-width:0;}
   .topbar{height:54px;border-bottom:0.5px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:12px;background:var(--surface);position:sticky;top:0;z-index:5;}
   .crumbs{font-size:13px;color:var(--text-2);flex:1;}
-  #crumbsMeta{display:none!important;}
+  #crumbsMeta,#crumbsTitle{display:none!important;}
   .crumbs strong{color:var(--text);font-weight:500;}
   .search{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--surface-2);border:0;border-radius:var(--radius-md);font-size:12px;color:var(--text-3);min-width:200px;font-family:inherit;}
   .topbar-btn{width:30px;height:30px;border-radius:var(--radius-md);border:0.5px solid var(--border-2);background:transparent;cursor:pointer;color:var(--text-2);display:inline-flex;align-items:center;justify-content:center;position:relative;}
@@ -222,8 +222,8 @@
   /* Page header */
   .page-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;gap:16px;flex-wrap:wrap;}
   .page-head h1{font-size:24px;font-weight:500;margin:0 0 4px;letter-spacing:-0.01em;}
-  .page-head p{font-size:13px;color:var(--text-2);margin:0;max-width:70ch;}
-  .page-head .ph-main{min-width:0;}
+  .page-head p{font-size:13px;color:var(--text-2);margin:0;line-height:1.5;overflow-wrap:anywhere;}
+  .page-head .ph-main{min-width:0;flex:1;}
   .page-head .ph-link{font-size:13px;margin-top:4px;}
   .page-head .ph-link a{color:var(--accent);font-weight:600;text-decoration:none;}
   .page-head .ph-actions{display:flex;gap:8px;align-items:center;flex-shrink:0;flex-wrap:wrap;}
@@ -5466,7 +5466,6 @@ async function renderRulesView() {
       ${pageHead({
         title:t('d.rk.title'),
         desc:`<span data-i18n="d.rk.sub">${t('d.rk.sub')}</span>`,
-        deepLink:`<a href="#" onclick="nav('roles');return false" data-i18n="d.rk.used">${t('d.rk.used')}</a>`,
         meta:`${esc(t('d.rk.m.version'))} ${esc(policy.version)} · ${esc(t('d.rk.m.revision'))} ${Number(policy.revision)||0} · ${esc(t('d.rk.m.updated'))} ${esc(fmtTime(policy.updated_at))}`,
         actions:`<button type="button" class="btn" onclick="openPolicyHistory('rules',this)" data-i18n="d.rk.vhist">${t('d.rk.vhist')}</button>${policy.can_manage?`<button type="button" class="btn" onclick="openAIRuleAuthoring(this)" data-i18n="d.rk.cai">${t('d.rk.cai')}</button><button type="button" class="btn primary" onclick="openPolicyRuleEditor('',this)" data-i18n="d.rk.createrule">${t('d.rk.createrule')}</button>`:''}`
       })}
