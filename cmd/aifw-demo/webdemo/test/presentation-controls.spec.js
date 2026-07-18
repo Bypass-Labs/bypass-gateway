@@ -274,8 +274,8 @@ describe('presentation control contracts', () => {
   });
 
   test('mobile navigation is not trapped under the overlay stacking context', () => {
-    expect(app).toContain('.layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative;}');
-    expect(app).not.toContain('.layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative;z-index:1;}');
+    expect(app).toContain('.layout{display:grid;grid-template-columns:212px 1fr;min-height:100vh;position:relative;}');
+    expect(app).not.toContain('.layout{display:grid;grid-template-columns:212px 1fr;min-height:100vh;position:relative;z-index:1;}');
     expect(app).toContain('el.href = dashboardURLForView(el.dataset.view)');
     expect(app).toContain('.content .stat-row{grid-template-columns:repeat(2,1fr)!important;}');
     expect(app).toContain('.act-ev-payload{grid-template-columns:1fr;}');
