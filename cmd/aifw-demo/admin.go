@@ -1133,7 +1133,7 @@ func (rt *demoRuntime) setDeviceFailOpen(tenantID string, failOpen bool) {
 // config surface. Default per OS is ai_only (only AI traffic is routed through
 // the gateway).
 var deviceTrafficOSes = []string{"windows", "macos", "linux"}
-var deviceTrafficModeValues = map[string]bool{"all": true, "ai_only": true, "ai_plus_exclusions": true}
+var deviceTrafficModeValues = map[string]bool{"all": true, "ai_only": true, "all_plus_exclusions": true}
 
 // deviceTrafficModesFor returns the per-OS traffic routing for a tenant, filling
 // any unset OS with the ai_only default.
