@@ -372,6 +372,10 @@
   .event{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:12px;padding:11px 18px;border-bottom:0.5px solid var(--border);cursor:pointer;font-size:13px;}
   .event:last-child{border-bottom:none;}
   .event:hover{background:var(--surface-2);}
+  /* Base status pill. Every status label (verdict, group source/sync, agent
+     status, etc.) uses class="tag" with an inline bg/color, so this one rule
+     makes them all render as consistent rounded pills instead of flat text. */
+  .tag{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:600;line-height:1.5;white-space:nowrap;vertical-align:middle;}
   .event-verdict{font-size:10px;padding:2px 7px;border-radius:4px;font-weight:500;font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.04em;}
   .verdict-wouldblock{background:var(--danger-bg);color:var(--danger-fg);}
   .verdict-allow{background:var(--success-bg);color:var(--success-fg);}
@@ -10442,7 +10446,20 @@ async function wcCompliance(){
     if(!isActiveRenderTarget(target)) return;
     const data={}; WC_FRAMEWORKS.forEach((fw,i)=>{if(results[i].status==='fulfilled'&&results[i].value)data[fw]=results[i].value;});
     const keys=Object.keys(data);
-    if(!keys.length){ target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',new Error('No compliance framework data was returned'),'Could not load Compliance')+'</div>'; return; }
+    if(!keys.length){
+      // Every framework read failed. The compliance surface is evidenced from the
+      // durable audit store, so it is only available when the demo runs against a
+      // database. A 404 means the dashboard routes were never registered (no DB).
+      const anyNotFound=results.some(r=>r.status==='rejected'&&Number(r.reason&&r.reason.status)===404);
+      if(anyNotFound){
+        target.innerHTML=`<div class="wc"><div class="empty-state" style="padding:44px 24px;text-align:center;color:var(--text-2);border:1px dashed var(--border-2);border-radius:var(--radius-lg);max-width:560px;margin:24px auto;">
+          <p style="font-weight:600;color:var(--text);margin:0 0 6px;">Compliance evidence needs the demo database</p>
+          <p style="font-size:13px;line-height:1.6;margin:0;">The Compliance screen is evidenced from the durable audit store (SOC 2, HIPAA, GDPR, PCI DSS, ISO 27001 controls with real gateway match counts). It is only available when the demo runs with <code>AIFW_DEMO_DATABASE_URL</code> set. Every other screen works without it.</p>
+        </div></div>`;
+        return;
+      }
+      target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',new Error('No compliance framework data was returned'),'Could not load Compliance')+'</div>'; return;
+    }
     wcState.comp={data, fw:(wcState.comp&&data[wcState.comp.fw])?wcState.comp.fw:keys[0]};
     target.innerHTML='<div class="wc" id="wcCompRoot"></div>';
     wcCompPaint();
@@ -10868,8 +10885,28 @@ function wcPolIndexPaint(root){
       <span class="pden ${t.blocked&&!ma?'bad':''}">${t.blocked?t.blocked+' '+tr('d.pol.denied'):'—'}</span>
     </button>`;
   }).join('');
+  // Demo: AD-synced policies bound to GROUPS (not users), priority-ordered with
+  // deny-overrides-allow. This is the sample policy model; the role table below
+  // is the lower-level enforcement engine.
+  const groupPolBand = isRealOrg ? '' : (()=>{
+    const pols=[...AI_POLICIES].sort((a,b)=>a.priority-b.priority);
+    const gcols='grid-template-columns:64px 1fr 1.3fr 96px;';
+    return `<section class="policy-band" style="margin-bottom:20px;" aria-labelledby="groupPolHead">
+      <div class="policy-band-head"><div><h2 id="groupPolHead">Group-assigned policies</h2><p>Synced from Active Directory. Each policy applies to one or more groups; a user inherits every policy of every group they belong to. Lower priority is evaluated first, and a deny overrides an allow.</p></div><span class="tag" style="background:var(--info-bg);color:var(--info-fg);">${pols.length} policies</span></div>
+      <div class="dt" style="margin-top:12px;">
+        <div class="dt-row head" style="${gcols}"><span>Priority</span><span>Policy</span><span>Applied to groups</span><span>ID</span></div>
+        ${pols.map(p=>`<div class="dt-row data" style="${gcols}">
+          <span style="font-family:var(--font-mono);font-size:12px;">P${p.priority}${p.deflt?' <span class="tag" style="background:var(--surface-3);color:var(--text-2);font-size:9px;padding:1px 6px;">default</span>':''}</span>
+          <div style="min-width:0;"><div style="font-weight:500;overflow:hidden;text-overflow:ellipsis;">${esc(glabel(p))}</div><div style="font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(currentLang==='ru'?p.dru:p.den)}</div></div>
+          <span style="display:flex;flex-wrap:wrap;gap:4px;align-content:center;">${p.groups.map(s=>{const g=groupBySam(s);return `<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);font-size:9.5px;">${esc(g?glabel(g):s)}</span>`;}).join('')}</span>
+          <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-3);align-self:center;">${esc(p.id)}</span>
+        </div>`).join('')}
+      </div>
+    </section>`;
+  })();
   root.innerHTML=`<div class="rsk-rules">
     ${pageHead({title:tr('d.pol.hdr'), desc:esc(tr('d.pol.hdr.sub')), actions:wcState.pol.canManage?`<button class="btn primary" id="wcPolNew">${tr('d.pol.newpolicy')}</button>`:''})}
+    ${groupPolBand}
     ${stats}
     ${head}
     <div class="pol-shell">${rows||`<div class="rl-empty"><b>${tr('d.pol.none')}</b>${tr('d.pol.none.sub')}</div>`}</div>
