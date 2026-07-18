@@ -787,7 +787,7 @@ describe('rules bulk-select mode contracts', () => {
     // so hiding the checkbox never shifts the remaining cells.
     expect(app).toContain('.rsk-rules .rlr{grid-template-columns:minmax(0,1fr) 150px 82px 72px 96px 88px 16px;');
     expect(app).toContain('.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}');
-    expect(app).toContain('.rsk-rules.selecting .dt-head{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}');
+    expect(app).toContain('.rsk-rules.selecting .dt-head:not(.dt-pol){grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}');
     expect(app).toContain('.rsk-rules.selecting .rchk{display:grid;grid-area:auto;}');
     expect(app).toContain('if(!policyRuleSelectMode&&policyRuleSelection.size){ policyRuleSelectMode=true;');
     expect(app).toContain('if(policyRuleSelectMode||policyRuleSelection.size){ wcRuleSelToggle(id); return; }');
