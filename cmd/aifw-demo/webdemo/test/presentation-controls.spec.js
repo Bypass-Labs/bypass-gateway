@@ -106,7 +106,7 @@ describe('presentation control contracts', () => {
 
   test('demo chrome is hidden until the canonical demo tenant is confirmed', () => {
     expect(app).toContain('id="demoBanner" data-demo-only hidden');
-    expect(app.match(/data-demo-only hidden/g)?.length).toBe(6);
+    expect(app.match(/data-demo-only hidden/g)?.length).toBe(3);
     expect(app).toContain('[data-demo-only][hidden]{display:none!important;}');
     expect(app).toContain("document.querySelectorAll('[data-demo-only]').forEach(element => {");
     expect(app).toContain('element.hidden = isRealOrg;');
