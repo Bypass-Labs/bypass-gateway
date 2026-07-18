@@ -9043,7 +9043,7 @@ async function wcActivity(){
       act={events:Array.isArray(data.events)?data.events:[],bufferLimit:null};
       A.evidenceNotice=data.notice||(data.evidence_available===false?'Durable structured rule evidence is unavailable for this tenant.':'');
     }else{
-      act=isRealOrg?await fetchAllProcessActivity():{events:[]};
+      act=await fetchAllProcessActivity();
     }
     if(!isActiveRenderTarget(target)) return;
     A.events=(act.events||[]).map(wcNormEvent); A.bufferLimit=act.bufferLimit||null; A.lastCount=A.events.length;
