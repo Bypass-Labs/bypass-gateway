@@ -69,13 +69,31 @@ type clientPolicyBundleV2 struct {
 	// safe default (fail open). Absent (nil) => fail open. On an uninspectable
 	// request (e.g. body too large to normalize), fail-open observes instead of
 	// blocking; fail-closed blocks. See WCF-ENFORCE-NORMALIZE-BLOCKS-CLAUDE.
-	FailOpen      *bool                `json:"fail_open,omitempty"`
+	FailOpen *bool `json:"fail_open,omitempty"`
+	// TrafficModes is the per-OS routing posture set on Device config
+	// (windows|macos|linux => all|ai_only|all_plus_exclusions). The client reads
+	// the entry for its own OS to decide what to route through the gateway.
+	// Absent / unknown OS => ai_only (route only known AI destinations).
+	TrafficModes  map[string]string    `json:"traffic_modes,omitempty"`
 	EvidenceProof *clientEvidenceProof `json:"evidence_proof,omitempty"`
 }
 
 // failOpenPosture returns the effective fail-open posture: absent field => true.
 func (b clientPolicyBundleV2) failOpenPosture() bool {
 	return b.FailOpen == nil || *b.FailOpen
+}
+
+// trafficModeForOS returns the routing posture the client should apply for its
+// operating system. Absent field or unknown OS falls back to ai_only, so an
+// older gateway (or an OS the tenant did not configure) keeps the safe,
+// minimal-interception default.
+func (b clientPolicyBundleV2) trafficModeForOS(os string) string {
+	if b.TrafficModes != nil {
+		if m := b.TrafficModes[os]; m == "all" || m == "ai_only" || m == "all_plus_exclusions" {
+			return m
+		}
+	}
+	return "ai_only"
 }
 
 type clientEvidenceProof struct {
