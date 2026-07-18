@@ -30,6 +30,22 @@ if (isEmbed) {
   document.body.classList.add('embedded');
 }
 
+// Theme sync: the embedded workspace mirrors the parent shell's theme. The
+// parent passes ?theme=dark|light on load and posts {type:'wcf-theme'} on toggle.
+// Without an explicit theme the workspace follows the OS preference.
+(function initWorkspaceTheme() {
+  const initial = new URLSearchParams(window.location.search).get('theme');
+  if (initial === 'dark' || initial === 'light') {
+    document.documentElement.setAttribute('data-theme', initial);
+  }
+  window.addEventListener('message', (event) => {
+    const data = event && event.data;
+    if (data && data.type === 'wcf-theme' && (data.theme === 'dark' || data.theme === 'light')) {
+      document.documentElement.setAttribute('data-theme', data.theme);
+    }
+  });
+})();
+
 let lens = resolveLens(window.location.search, window.localStorage);
 let employees = [];
 let scenarios = [];
