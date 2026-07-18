@@ -127,9 +127,10 @@
      bottom of the nav, directly above the Assistant button. */
   .nav-collapse-btn{display:none;}
   @media (min-width:901px){
-    .nav-collapse-btn{display:flex;align-items:center;justify-content:flex-start;gap:9px;width:100%;padding:8px 12px;border:0.5px solid var(--border-2);border-radius:11px;background:transparent;color:var(--text-2);cursor:pointer;font:inherit;font-size:12px;font-weight:500;}
+    .nav-collapse-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text-3);cursor:pointer;align-self:flex-end;transition:background .12s,color .12s;}
     .nav-collapse-btn:hover{background:var(--surface-2);color:var(--text);}
-    .nav-collapse-btn svg{width:17px;height:17px;flex:none;transition:transform .18s;}
+    .nav-collapse-btn svg{width:16px;height:16px;flex:none;transition:transform .18s;}
+    .nav-collapse-label{display:none;}
     body.nav-collapsed .layout{grid-template-columns:72px 1fr;}
     body.nav-collapsed .side{padding-left:11px;padding-right:11px;}
     body.nav-collapsed .side-brand{flex-direction:column;gap:10px;padding:10px 0 8px;border-bottom:0;margin-bottom:2px;}
@@ -141,8 +142,8 @@
     body.nav-collapsed .side-link span:not(.count){display:none;}
     body.nav-collapsed .side-link .count{position:absolute;top:2px;right:9px;margin:0;padding:0 4px;min-width:0;font-size:9px;line-height:1.5;}
     body.nav-collapsed .side-bot{align-items:center;}
-    body.nav-collapsed .nav-collapse-btn{justify-content:center;padding:9px 0;}
-    body.nav-collapsed .nav-collapse-label,body.nav-collapsed .ai-assist span{display:none;}
+    body.nav-collapsed .nav-collapse-btn{align-self:center;}
+    body.nav-collapsed .ai-assist span{display:none;}
     body.nav-collapsed .nav-collapse-ic{transform:rotate(180deg);}
     body.nav-collapsed .ai-assist{padding-left:0;padding-right:0;}
   }
@@ -1077,9 +1078,12 @@
   .dev-traffic-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;}
   .dev-traffic-os{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--text);min-width:110px;}
   .dev-traffic-os svg{color:var(--text-2);flex:none;}
-  .dev-traffic-opts{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0;flex:1;min-width:260px;max-width:440px;}
-  @media(max-width:600px){.dev-traffic-row{align-items:stretch;}.dev-traffic-opts{max-width:none;}}
-  .ug-tabs{max-width:360px;margin-bottom:16px;}
+  .dev-seg{margin-bottom:0;}
+  .rule-modebar.dev-seg:not(.dev-traffic-opts){display:inline-grid;grid-template-columns:repeat(2,minmax(80px,1fr));align-self:center;flex:none;}
+  .dev-traffic-opts{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0;flex:1;min-width:280px;max-width:520px;}
+  @media(max-width:600px){.dev-traffic-row{align-items:stretch;}.dev-traffic-opts{max-width:none;}.rule-modebar.dev-seg:not(.dev-traffic-opts){align-self:stretch;}}
+  .ug-tabs{display:inline-flex;grid-template-columns:none;width:auto;max-width:none;margin-bottom:18px;}
+  .ug-tabs .rule-modebar-btn{padding:8px 20px;white-space:nowrap;}
   .role-members{margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;}
   @media(max-width:900px){.policy-summary{grid-template-columns:repeat(2,1fr);}.policy-summary>div{border-bottom:1px solid var(--border);}.policy-history-row{grid-template-columns:70px minmax(0,1fr) auto;}.policy-history-row>:nth-child(3),.policy-history-row>:nth-child(4){grid-column:2/-1;}.policy-mode-picker{grid-template-columns:1fr;}.policy-mode{min-height:0;}.policy-form-grid{grid-template-columns:1fr;}.policy-field.full{grid-column:auto;}}
   @media(max-width:600px){.policy-toolbar{align-items:stretch;}.policy-toolbar .input,.policy-toolbar select.input,.policy-toolbar .btn{width:100%;min-width:0;}.policy-filter-date{width:100%;display:grid;grid-template-columns:92px minmax(0,1fr);}.policy-band-head,.policy-section-head{flex-direction:column;}.policy-band-head .btn,.policy-section-head .btn{width:100%;}.policy-summary{grid-template-columns:1fr 1fr;}.policy-summary>div{border-right:0;}.policy-tabs{display:grid;grid-template-columns:1fr 1fr;width:100%;}.policy-history-row{grid-template-columns:1fr;}.policy-history-row>*{grid-column:auto!important;}}
@@ -2282,6 +2286,7 @@ const i18n = {
     'd.side.compliance': 'Compliance', 'd.side.chain': 'Audit chain',
     'd.side.collapse': 'Collapse',
     'd.side.rules': 'Rules', 'd.side.users': 'Users & groups', 'd.ug.people':'People','d.ug.agents':'Agents','d.ug.roles':'Roles & groups','d.ug.members':'members','d.ug.norole':'No one assigned','d.ug.assign':'Assign on Devices →',
+    'd.ug.roles_h':'Roles',
     'd.ug.groups_h':'Directory groups','d.ug.groups_sub':'Imported from your identity provider. Membership and policy bindings sync automatically.','d.ug.gr_group':'Group','d.ug.gr_source':'Source','d.ug.gr_members':'Members','d.ug.gr_policy':'Applied role / policy','d.ug.gr_sync':'Sync',
     'd.ag.title':'AI agents','d.ag.sub':'Autonomous and assistive agents running on managed hardware, governed by the same rules and roles as people.','d.ag.th_agent':'Agent','d.ag.th_owner':'Owner','d.ag.th_host':'Host','d.ag.th_model':'Model','d.ag.th_status':'Status','d.ag.th_hits':'Flags','d.ag.total':'Agents','d.ag.active':'Active now','d.ag.attention':'Need review','d.ag.search':'Search agents…',
     'd.side.roles': 'Policies', 'd.side.integrations': 'Integrations',
@@ -2755,6 +2760,7 @@ const i18n = {
     'd.guard.limits.explain':'Дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Публикуется как управляемое обновление.',
     'd.side.collapse': 'Свернуть',
     'd.side.rules': 'Правила', 'd.side.users': 'Пользователи', 'd.ug.people':'Люди','d.ug.agents':'Агенты','d.ug.roles':'Роли и группы','d.ug.members':'участников','d.ug.norole':'Никто не назначен','d.ug.assign':'Назначить в Устройствах →',
+    'd.ug.roles_h':'Роли',
     'd.ug.groups_h':'Группы каталога','d.ug.groups_sub':'Импортированы из вашего поставщика идентификации. Состав и привязки политик синхронизируются автоматически.','d.ug.gr_group':'Группа','d.ug.gr_source':'Источник','d.ug.gr_members':'Участники','d.ug.gr_policy':'Роль / политика','d.ug.gr_sync':'Синхр.',
     'd.ag.title':'ИИ-агенты','d.ag.sub':'Автономные и вспомогательные агенты на управляемых устройствах, подчиняются тем же правилам и ролям, что и люди.','d.ag.th_agent':'Агент','d.ag.th_owner':'Владелец','d.ag.th_host':'Устройство','d.ag.th_model':'Модель','d.ag.th_status':'Статус','d.ag.th_hits':'Флаги','d.ag.total':'Агенты','d.ag.active':'Активны','d.ag.attention':'На проверке','d.ag.search':'Поиск агентов…',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
@@ -7167,7 +7173,7 @@ async function renderRoles() {
     ${ugTabs('roles')}
     ${groupsMarkup}
     <div class="page-head">
-      <div><h1>${t('d.ug.roles')}</h1><p>${rolesError?t('d.ro.load_unavailable'):t('d.ro.configured',{n:roles.length})}</p></div>
+      <div><h1>${t('d.ug.roles_h')}</h1><p>${rolesError?t('d.ro.load_unavailable'):t('d.ro.configured',{n:roles.length})}</p></div>
       <div style="display:flex;gap:8px;"><button class="btn primary" id="newRoleButton" style="font-size:12px;" ${rolesError?'disabled title="Roles must load before creating a role"':''} onclick="openCreateRole()">${t('d.ro.new')}</button><button class="btn" id="resetRolesButton" style="font-size:12px;color:var(--warning-fg);border-color:var(--warning-fg);" ${rolesError?'disabled title="Roles must load before resetting defaults"':''} onclick="resetRolesToDefaults()">${t('d.ro.reset')}</button></div>
     </div>
     ${roleClientSyncMarkup()}
@@ -8671,7 +8677,7 @@ async function renderPolicies() {
     macos:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.9c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.8-3.5.8s-1.8-.8-3-.8c-1.5 0-2.9.9-3.7 2.3-1.6 2.7-.4 6.7 1.1 8.9.7 1.1 1.6 2.3 2.8 2.2 1.1 0 1.5-.7 2.9-.7s1.7.7 2.9.7 2-1 2.7-2.1c.9-1.2 1.2-2.4 1.2-2.5 0 0-2.3-.9-2.3-3.5zM14.2 5.5c.6-.8 1-1.8.9-2.9-.9 0-2 .6-2.6 1.3-.6.7-1.1 1.7-.9 2.7 1 .1 2-.4 2.6-1.1z"/></svg>',
     linux:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-2 0-3 1.7-3 3.6 0 1.2.1 2-.5 3-.7 1-2.3 2.6-2.3 5.3 0 .8.1 1.4.2 2-.6.5-1.1 1.2-1.1 1.9 0 .9.9 1.2 2 1.5 1 .3 1.9.9 2.6 1.3.5.3 1.1.5 2.1.5s1.6-.2 2.1-.5c.7-.4 1.6-1 2.6-1.3 1.1-.3 2-.6 2-1.5 0-.7-.5-1.4-1.1-1.9.1-.6.2-1.2.2-2 0-2.7-1.6-4.3-2.3-5.3-.6-1-.5-1.8-.5-3C15 3.7 14 2 12 2zm-1.3 4.1c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zm2.6 0c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9z"/></svg>',
   };
-  const TRAFFIC_MODE_LABELS = {all:'All traffic', ai_only:'AI traffic only', ai_plus_exclusions:'AI + exclusions'};
+  const TRAFFIC_MODE_LABELS = {all:'All traffic', ai_only:'AI traffic only', all_plus_exclusions:'All traffic + exclusions'};
 
   c.innerHTML = `
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
@@ -8679,28 +8685,30 @@ async function renderPolicies() {
     ${policyCanManageNote(policy)}
     <section class="policy-band ${failOpen?'warning':''}" aria-labelledby="deviceFailSafeHeading">
       <div class="policy-band-head"><div><h2 id="deviceFailSafeHeading">Device fail-safe behavior</h2><p>What enrolled clients do when the gateway is unreachable. <strong>${failOpen?'Fail open':'Fail closed'}</strong> — ${failOpen?'AI traffic continues uninspected so users are never blocked by an outage (default).':'AI traffic is blocked until the gateway is reachable again — control over availability.'}</p></div>
-        <div class="policy-cell-actions">${policyStateMarkup(failOpen?'fail_open':'fail_closed')}
-          ${policy.can_manage?`<button class="btn" type="button" aria-pressed="${failOpen}" ${failOpen?'disabled':''} onclick="setDeviceFailSafe(true,this)">Fail open</button><button class="btn" type="button" aria-pressed="${!failOpen}" ${!failOpen?'disabled':''} onclick="setDeviceFailSafe(false,this)">Fail closed</button>`:''}
-        </div>
+        ${policy.can_manage?`<div class="rule-modebar dev-seg" role="group" aria-label="Device fail-safe behavior">
+          <button type="button" class="rule-modebar-btn${failOpen?' on':''}" aria-pressed="${failOpen}" ${failOpen?'':`onclick="setDeviceFailSafe(true,this)"`}>Fail open</button>
+          <button type="button" class="rule-modebar-btn${!failOpen?' on':''}" aria-pressed="${!failOpen}" ${!failOpen?'':`onclick="setDeviceFailSafe(false,this)"`}>Fail closed</button>
+        </div>`:`<span class="policy-state ${failOpen?'active':'disabled'}">${failOpen?'Fail open':'Fail closed'}</span>`}
       </div>
     </section>
     <section class="policy-band" aria-labelledby="trafficRoutingHeading">
-      <div class="policy-band-head"><div><h2 id="trafficRoutingHeading">Traffic routing</h2><p>What each managed client OS sends to the WebCook Gateway. <strong>AI traffic only</strong> inspects known AI destinations; <strong>All traffic</strong> routes every HTTP/HTTPS request; <strong>AI + exclusions</strong> inspects AI traffic plus any hosts excluded on the client.</p></div></div>
+      <div class="policy-band-head"><div><h2 id="trafficRoutingHeading">Traffic routing</h2><p>What each managed client OS sends to the WebCook Gateway. <strong>AI traffic only</strong> inspects known AI destinations; <strong>All traffic</strong> routes every HTTP/HTTPS request; <strong>All traffic + exclusions</strong> routes all traffic except hosts you exclude on the client.</p></div></div>
       <div class="dev-traffic">
         ${['windows','macos','linux'].map(os=>`
           <div class="dev-traffic-row">
             <div class="dev-traffic-os">${OS_ICON[os]}<span>${OS_LABELS[os]}</span></div>
-            <div class="rule-modebar dev-traffic-opts" role="group" aria-label="${OS_LABELS[os]} traffic routing">
-              ${['all','ai_only','ai_plus_exclusions'].map(m=>`<button type="button" class="rule-modebar-btn${trafficModes[os]===m?' on':''}" aria-pressed="${trafficModes[os]===m}" ${policy.can_manage?'':'disabled'} ${trafficModes[os]===m?'':`onclick="setDeviceTraffic('${os}','${m}',this)"`}>${TRAFFIC_MODE_LABELS[m]}</button>`).join('')}
+            <div class="rule-modebar dev-seg dev-traffic-opts" role="group" aria-label="${OS_LABELS[os]} traffic routing">
+              ${['all','ai_only','all_plus_exclusions'].map(m=>`<button type="button" class="rule-modebar-btn${trafficModes[os]===m?' on':''}" aria-pressed="${trafficModes[os]===m}" ${policy.can_manage?'':'disabled'} ${trafficModes[os]===m?'':`onclick="setDeviceTraffic('${os}','${m}',this)"`}>${TRAFFIC_MODE_LABELS[m]}</button>`).join('')}
             </div>
           </div>`).join('')}
       </div>
     </section>
     <section class="policy-band" aria-labelledby="autoUpdateHeading">
       <div class="policy-band-head"><div><h2 id="autoUpdateHeading">Client auto-update</h2><p>Whether managed clients install new agent versions automatically. <strong>${autoUpdate?'Enabled':'Disabled'}</strong> — ${autoUpdate?'clients update to the latest signed release automatically.':'clients stay on their current version until you approve an update.'}</p></div>
-        <div class="policy-cell-actions"><span class="policy-state ${autoUpdate?'active':'disabled'}">${autoUpdate?'Enabled':'Disabled'}</span>
-          ${policy.can_manage?`<button class="btn" type="button" aria-pressed="${autoUpdate}" ${autoUpdate?'disabled':''} onclick="setDeviceAutoUpdateToggle(true,this)">On</button><button class="btn" type="button" aria-pressed="${!autoUpdate}" ${!autoUpdate?'disabled':''} onclick="setDeviceAutoUpdateToggle(false,this)">Off</button>`:''}
-        </div>
+        ${policy.can_manage?`<div class="rule-modebar dev-seg" role="group" aria-label="Client auto-update">
+          <button type="button" class="rule-modebar-btn${autoUpdate?' on':''}" aria-pressed="${autoUpdate}" ${autoUpdate?'':`onclick="setDeviceAutoUpdateToggle(true,this)"`}>On</button>
+          <button type="button" class="rule-modebar-btn${!autoUpdate?' on':''}" aria-pressed="${!autoUpdate}" ${!autoUpdate?'':`onclick="setDeviceAutoUpdateToggle(false,this)"`}>Off</button>
+        </div>`:`<span class="policy-state ${autoUpdate?'active':'disabled'}">${autoUpdate?'Enabled':'Disabled'}</span>`}
       </div>
     </section>
     <section class="policy-band" aria-labelledby="activePolicyHeading">
