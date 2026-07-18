@@ -3,9 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" type="image/svg+xml" href="/logo.svg">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/logo-shield.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -99,11 +97,14 @@
 
   /* Sidebar */
   .side{background:var(--surface);border-right:0.5px solid var(--border);padding:16px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow-y:auto;}
-  .side-brand{display:flex;align-items:center;justify-content:flex-start;padding:14px 8px 18px;position:relative;}
-  .side-brand-logo{height:27px;width:auto;max-width:100%;}
-  .side-brand-logo.dark{display:none;}
-  [data-theme="dark"] .side-brand-logo.light{display:none;}
-  [data-theme="dark"] .side-brand-logo.dark{display:block;}
+  .side-brand{display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:12px 8px 14px;margin-bottom:6px;position:relative;border-bottom:0.5px solid var(--border);}
+  .side-brand-mark{height:32px;width:auto;flex:none;}
+  .side-brand-mark.dark{display:none;}
+  [data-theme="dark"] .side-brand-mark.light{display:none;}
+  [data-theme="dark"] .side-brand-mark.dark{display:block;}
+  .side-brand-info{flex:1;min-width:0;line-height:1.15;}
+  .side-brand-org{font-size:14px;font-weight:600;color:var(--text);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .side-brand-tag{font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--text-3);font-weight:600;}
   .side-logo{width:22px;height:22px;border-radius:6px;background:var(--accent);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
   .side-logo svg{width:13px;height:13px;}
   .side-org{display:flex;align-items:center;gap:8px;padding:8px;background:var(--surface-2);border-radius:var(--radius-md);margin-bottom:12px;font-size:12px;}
@@ -123,7 +124,6 @@
   .avatar{width:24px;height:24px;border-radius:50%;background:var(--purple-bg);color:var(--purple-fg);display:inline-flex;align-items:center;justify-content:center;font-weight:500;font-size:11px;border:0;padding:0;cursor:pointer;}
 
   /* Collapsible sidebar (desktop icon rail) */
-  .side-brand-mark{display:none;height:24px;width:24px;}
   .nav-collapse-btn{display:none;}
   @media (min-width:901px){
     .side-brand{align-items:center;}
@@ -132,9 +132,8 @@
     .nav-collapse-btn svg{width:14px;height:14px;transition:transform .18s;}
     body.nav-collapsed .layout{grid-template-columns:66px 1fr;}
     body.nav-collapsed .side{padding-left:9px;padding-right:9px;}
-    body.nav-collapsed .side-brand{flex-direction:column;gap:10px;padding-bottom:14px;}
-    body.nav-collapsed .side-brand-logo{display:none;}
-    body.nav-collapsed .side-brand-mark{display:block;}
+    body.nav-collapsed .side-brand{flex-direction:column;gap:10px;padding:10px 0 8px;border-bottom:0;margin-bottom:2px;}
+    body.nav-collapsed .side-brand-info{display:none;}
     body.nav-collapsed .nav-collapse-btn{margin-left:0;}
     body.nav-collapsed .nav-collapse-btn svg{transform:rotate(180deg);}
     body.nav-collapsed .side-org{justify-content:center;padding:8px;}
@@ -144,13 +143,13 @@
     body.nav-collapsed .side-link span:not(.count){display:none;}
     body.nav-collapsed .side-link .count{position:absolute;top:2px;right:9px;margin:0;padding:0 4px;min-width:0;font-size:9px;line-height:1.5;}
     body.nav-collapsed .side-bot{justify-content:center;}
+    body.nav-collapsed .side-bot span,body.nav-collapsed .side-bot button{display:none;}
+  }
   .ai-assist{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:10px 14px;border:0;border-radius:11px;background:linear-gradient(135deg,#7b5cff 0%,#3b82f6 45%,#12b981 100%);color:#fff;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;box-shadow:0 3px 12px rgba(123,92,255,.28);transition:filter .12s,transform .12s;}
   .ai-assist:hover{filter:brightness(1.06);}
   .ai-assist:active{transform:translateY(1px);}
   .ai-assist svg{width:17px;height:17px;flex:none;}
   .ai-assist:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
-    body.nav-collapsed .side-bot span,body.nav-collapsed .side-bot button{display:none;}
-  }
 
   /* Main */
   .main{display:flex;flex-direction:column;min-width:0;}
@@ -675,7 +674,7 @@
   .act-ev-payload-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:4px;}
   .latency-bar{display:inline-block;height:6px;border-radius:3px;min-width:4px;max-width:80px;vertical-align:middle;margin-right:6px;}
 
-  .integration-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px;}
+  .integration-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px;}
   .role-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
   .input{height:36px;padding:0 10px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;}
   .role-create-row{display:flex;gap:8px;margin-bottom:10px;}
@@ -1660,19 +1659,17 @@
 <div class="layout">
   <aside class="side" id="sideNav" aria-label="Dashboard navigation">
     <div class="side-brand">
-      <img class="side-brand-logo light" src="/logo-wordmark-light.svg" alt="webcook">
-      <img class="side-brand-logo dark" src="/logo-wordmark-dark.svg" alt="webcook">
-      <img class="side-brand-mark" src="/logo.svg" alt="webcook">
+      <img class="side-brand-mark light" src="/logo-shield.svg" alt="" width="30" height="33">
+      <img class="side-brand-mark dark" src="/logo-shield-dark.svg" alt="" width="30" height="33">
+      <div class="side-brand-info">
+        <strong class="side-brand-org" id="sideOrgName"></strong>
+        <span class="side-brand-tag">Webcook Gateway</span>
+        <span id="sideOrgSub" hidden></span>
+        <span id="sideOrgIc" hidden></span>
+      </div>
       <button class="nav-collapse-btn" id="navCollapseBtn" onclick="toggleNavCollapsed()" title="Collapse menu" aria-label="Collapse menu">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 3 5 8l5 5"/></svg>
       </button>
-    </div>
-    <div class="side-org">
-      <span class="side-org-ic" id="sideOrgIc"></span>
-      <div class="side-org-main">
-        <strong id="sideOrgName"></strong>
-        <span id="sideOrgSub"></span>
-      </div>
     </div>
 
     <a class="side-link" data-view="tasks" id="sideTasksLink" style="display:none;margin-bottom:8px;background:linear-gradient(135deg,rgba(0,181,106,0.10),rgba(18,233,147,0.08));border:0.5px solid rgba(0,181,106,0.20);">
@@ -2568,9 +2565,11 @@ const i18n = {
     'd.int.status.connected': 'Connected',
     'd.int.status.available': 'Available',
     'd.int.status.unknown': 'Status unavailable', 'd.int.status.setup': 'Setup required',
-    'd.int.status.unavailable': 'Unavailable in this build',
+    'd.int.status.unavailable': 'Coming soon',
     'd.int.btn.onboarding': 'Open onboarding',
-    'd.int.btn.coming': 'Unavailable in this build',
+    'd.int.btn.coming': 'Coming soon',
+    'd.int.ad.name': 'Active Directory',
+    'd.int.ad.desc': 'Sync on-premises Active Directory security groups and OUs for group-based policy drafts.',
     'd.int.entra.name': 'Microsoft Entra ID',
     'd.int.entra.desc': 'Connect Microsoft Entra ID through the guided onboarding flow and import verified directory groups for policy drafts.',
     'd.int.okta.name': 'Okta',
@@ -2967,9 +2966,11 @@ const i18n = {
     'd.int.status.connected': 'Подключено',
     'd.int.status.available': 'Доступно',
     'd.int.status.unknown': 'Статус недоступен', 'd.int.status.setup': 'Требуется настройка',
-    'd.int.status.unavailable': 'Недоступно в этой сборке',
+    'd.int.status.unavailable': 'Скоро',
     'd.int.btn.onboarding': 'Открыть мастер настройки',
-    'd.int.btn.coming': 'Недоступно в этой сборке',
+    'd.int.btn.coming': 'Скоро',
+    'd.int.ad.name': 'Active Directory',
+    'd.int.ad.desc': 'Синхронизация локальных групп безопасности и OU из Active Directory для черновиков групповых политик.',
     'd.int.entra.name': 'Microsoft Entra ID',
     'd.int.entra.desc': 'Подключите Microsoft Entra ID через мастер настройки и импортируйте проверенные группы каталога для черновиков политик.',
     'd.int.okta.name': 'Okta',
@@ -7660,14 +7661,14 @@ async function renderIntegrations() {
       ? `<a class="btn" data-integration-action="${esc(actionKey)}" href="${esc(actionHref)}" style="font-size:11px;padding:4px 12px;text-decoration:none;${connected ? 'border-color:var(--success-fg);color:var(--success-fg);' : ''}">${t('d.int.btn.onboarding')}</a>`
       : `<button class="btn" data-integration-action="${esc(actionKey)}" type="button" disabled aria-disabled="true" title="${t('d.int.status.unavailable')}" style="font-size:11px;padding:4px 12px;opacity:.5;cursor:not-allowed;">${t('d.int.btn.coming')}</button>`;
     const iconHtml = opts?.icon || '';
-    return `<div style="display:flex;gap:14px;padding:16px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-lg);align-items:flex-start;">
-      <div style="width:40px;height:40px;border-radius:10px;background:${opts?.bg || 'var(--surface-2)'};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${iconHtml}</div>
+    return `<div style="display:flex;gap:11px;padding:12px 13px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-md);align-items:flex-start;">
+      <div style="width:32px;height:32px;border-radius:8px;background:${opts?.bg || 'var(--surface-2)'};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${iconHtml}</div>
       <div style="flex:1;min-width:0;">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-          <span style="font-size:14px;font-weight:500;">${t('d.int.'+key+'.name')}</span>
-          <span data-integration-status="${esc(provider || key)}" style="display:flex;align-items:center;gap:4px;font-size:11px;color:${statusColor};"><span style="width:6px;height:6px;border-radius:50%;background:${statusDot};display:inline-block;"></span>${statusText}</span>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
+          <span style="font-size:13px;font-weight:500;">${t('d.int.'+key+'.name')}</span>
+          <span data-integration-status="${esc(provider || key)}" style="display:flex;align-items:center;gap:4px;font-size:10.5px;color:${statusColor};white-space:nowrap;"><span style="width:6px;height:6px;border-radius:50%;background:${statusDot};display:inline-block;"></span>${statusText}</span>
         </div>
-        <p style="font-size:12px;color:var(--text-2);margin:0 0 10px;line-height:1.5;">${t('d.int.'+key+'.desc')}</p>
+        <p style="font-size:11.5px;color:var(--text-2);margin:0 0 8px;line-height:1.45;">${t('d.int.'+key+'.desc')}</p>
         ${actionHtml}
       </div>
     </div>`;
@@ -7676,6 +7677,7 @@ async function renderIntegrations() {
   // SVG icons for each integration
   const ic = {
     entra: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0078d4" stroke-width="2" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>',
+    ad: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0078d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="8.5" y="14" width="7" height="7" rx="1"/><path d="M6.5 10v2h11v-2M12 12v2"/></svg>',
     okta: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#007dc1" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>',
     google: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4285f4" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
     oidc: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
@@ -7693,7 +7695,7 @@ async function renderIntegrations() {
     webhook: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
   };
 
-  const bgFor = k => ({entra:'rgba(0,120,212,.1)',okta:'rgba(0,125,193,.1)',google:'rgba(66,133,244,.1)',oidc:'rgba(99,102,241,.1)',scim:'rgba(139,92,246,.1)',splunk:'rgba(101,166,55,.1)',datadog:'rgba(99,44,166,.1)',sentinel:'rgba(0,120,212,.1)',elastic:'rgba(240,190,60,.1)',syslog:'rgba(100,116,139,.1)',slack:'rgba(224,30,90,.1)',teams:'rgba(98,100,167,.1)',outlook:'rgba(0,120,212,.1)',gmail:'rgba(234,67,53,.1)',jira:'rgba(0,82,204,.1)',webhook:'rgba(100,116,139,.1)'})[k] || 'var(--surface-2)';
+  const bgFor = k => ({entra:'rgba(0,120,212,.1)',ad:'rgba(0,120,212,.1)',okta:'rgba(0,125,193,.1)',google:'rgba(66,133,244,.1)',oidc:'rgba(99,102,241,.1)',scim:'rgba(139,92,246,.1)',splunk:'rgba(101,166,55,.1)',datadog:'rgba(99,44,166,.1)',sentinel:'rgba(0,120,212,.1)',elastic:'rgba(240,190,60,.1)',syslog:'rgba(100,116,139,.1)',slack:'rgba(224,30,90,.1)',teams:'rgba(98,100,167,.1)',outlook:'rgba(0,120,212,.1)',gmail:'rgba(234,67,53,.1)',jira:'rgba(0,82,204,.1)',webhook:'rgba(100,116,139,.1)'})[k] || 'var(--surface-2)';
 
   c.innerHTML = `
     ${pageHead({title:t('d.int.title'),desc:esc(t('d.int.sub'))})}
@@ -7704,6 +7706,7 @@ async function renderIntegrations() {
       <div style="font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:12px;">${t('d.int.cat.identity')}</div>
       <div class="integration-grid">
         ${intCard('entra','entra',{icon:ic.entra,bg:bgFor('entra'),actionHref:'/onboarding'})}
+        ${intCard('ad',null,{icon:ic.ad,bg:bgFor('ad'),demo:true})}
         ${intCard('okta','okta',{icon:ic.okta,bg:bgFor('okta')})}
         ${intCard('gw','google',{icon:ic.google,bg:bgFor('google')})}
         ${intCard('oidc','generic',{icon:ic.oidc,bg:bgFor('oidc')})}
