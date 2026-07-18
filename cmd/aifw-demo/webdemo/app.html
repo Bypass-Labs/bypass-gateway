@@ -1061,6 +1061,8 @@
   .rule-modebar-btn:hover{color:var(--text);}
   .rule-modebar-btn.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08);}
   .rule-modebar-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+  .ug-tabs{max-width:360px;margin-bottom:16px;}
+  .role-members{margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;}
   @media(max-width:900px){.policy-summary{grid-template-columns:repeat(2,1fr);}.policy-summary>div{border-bottom:1px solid var(--border);}.policy-history-row{grid-template-columns:70px minmax(0,1fr) auto;}.policy-history-row>:nth-child(3),.policy-history-row>:nth-child(4){grid-column:2/-1;}.policy-mode-picker{grid-template-columns:1fr;}.policy-mode{min-height:0;}.policy-form-grid{grid-template-columns:1fr;}.policy-field.full{grid-column:auto;}}
   @media(max-width:600px){.policy-toolbar{align-items:stretch;}.policy-toolbar .input,.policy-toolbar select.input,.policy-toolbar .btn{width:100%;min-width:0;}.policy-filter-date{width:100%;display:grid;grid-template-columns:92px minmax(0,1fr);}.policy-band-head,.policy-section-head{flex-direction:column;}.policy-band-head .btn,.policy-section-head .btn{width:100%;}.policy-summary{grid-template-columns:1fr 1fr;}.policy-summary>div{border-right:0;}.policy-tabs{display:grid;grid-template-columns:1fr 1fr;width:100%;}.policy-history-row{grid-template-columns:1fr;}.policy-history-row>*{grid-column:auto!important;}}
 
@@ -2261,7 +2263,7 @@ const i18n = {
     'd.side.overview': 'Overview', 'd.side.events': 'Events', 'd.side.apps': 'Applications',
     'd.side.alerts': 'Alerts',
     'd.side.compliance': 'Compliance', 'd.side.chain': 'Audit chain',
-    'd.side.rules': 'Rules', 'd.side.users': 'Users & groups',
+    'd.side.rules': 'Rules', 'd.side.users': 'Users & groups', 'd.ug.people':'People','d.ug.roles':'Roles & groups','d.ug.members':'members','d.ug.norole':'No one assigned','d.ug.assign':'Assign on Devices →',
     'd.side.roles': 'Policies', 'd.side.integrations': 'Integrations',
     'd.rk.st.matching':'Matching','d.rk.st.active':'Active','d.rk.st.block':'Effective block','d.rk.st.pending':'Pending','d.rk.st.revision':'Revision',
     'd.rk.search':'Search name, ID, description, owner','d.rk.filters':'Filters','d.rk.selvis':'Select visible','d.rk.selbtn':'Select','d.rk.seldone':'Done selecting','d.rk.enable':'Enable','d.rk.disable':'Disable','d.rk.viewonly':'View-only access','d.rk.selected':'selected',
@@ -2728,7 +2730,7 @@ const i18n = {
     'd.guard.topics.explain':'Темы, от которых команда должна отказываться. Добавляйте и удаляйте здесь — публикуется как управляемое обновление.','d.guard.topics.none':'Нет заблокированных тем','d.guard.topics.add':'Добавить тему из списка…','d.guard.topics.unknown':'Выберите тему из каталога.',
     'd.guard.managed.explain':'Детекторы, применяемые к каждому запросу. Действия задаются на экране «Правила»; отключённые или исключённые правила не применяются.','d.guard.managed.none':'Управляемые правила не загружены.','d.guard.managed.manage':'Управлять правилами','d.guard.managed.more':'Показаны первые 50 из {n} правил.','d.guard.m.rule':'Правило','d.guard.m.category':'Категория','d.guard.m.action':'Действие','d.guard.m.status':'Статус','d.guard.mandatory':'обязательное','d.guard.mandatory.h':'Fail-closed правило — нельзя отключить',
     'd.guard.limits.explain':'Дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Публикуется как управляемое обновление.',
-    'd.side.rules': 'Правила', 'd.side.users': 'Пользователи',
+    'd.side.rules': 'Правила', 'd.side.users': 'Пользователи', 'd.ug.people':'Люди','d.ug.roles':'Роли и группы','d.ug.members':'участников','d.ug.norole':'Никто не назначен','d.ug.assign':'Назначить в Устройствах →',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
     'd.side.policies': 'Конфигурация', 'd.side.playground': 'Демо',
@@ -6570,10 +6572,12 @@ window.openNewRuleDrawer=()=>window.openPolicyRuleEditor('');
 // ── Users & Groups View ────────────────────────────────────────────────────────
 
 function renderUsersView() {
+  if(ugTab==='roles') return renderRoles();
   const c=document.getElementById('content');
   const hi=sampleUsers.filter(u=>u.risk>=70).length, med=sampleUsers.filter(u=>u.risk>=40&&u.risk<70).length, lo=sampleUsers.filter(u=>u.risk<40).length;
   c.innerHTML=`
     ${pageHead({title:t('d.us.title'),desc:esc(t('d.us.sub'))})}
+    ${ugTabs('people')}
     <div class="stat-row">
       <div class="stat-tile"><div class="stl">Total users</div><div class="stv">${sampleUsers.length}</div><div class="stsub">with AI activity</div></div>
       <div class="stat-tile"><div class="stl">High risk</div><div class="stv" style="color:var(--danger-fg);">${hi}</div><div class="stsub">score 70+</div></div>
@@ -6908,6 +6912,7 @@ function chipList(items, max, total) {
 }
 
 async function renderUsersViewReal() {
+  if(ugTab==='roles') return renderRoles();
   const c=document.getElementById('content');
   c.innerHTML='<div class="loading"><div class="spinner"></div>'+t('d.us.loading')+'</div>';
   let events = [];
@@ -6918,6 +6923,7 @@ async function renderUsersViewReal() {
   } catch(error) {
     c.innerHTML=`
       ${pageHead({title:t('d.us.title_real'),desc:esc(t('d.us.sub_real'))})}
+      ${ugTabs('people')}
       ${adminErrorMarkup('users', error, t('d.error.users'))}`;
     return;
   }
@@ -6938,6 +6944,7 @@ async function renderUsersViewReal() {
   if (!users.length) {
     c.innerHTML=`
       ${pageHead({title:t('d.us.title_real'),desc:esc(t('d.us.sub_real'))})}
+      ${ugTabs('people')}
       <div class="empty-state" style="padding:40px;text-align:center;color:var(--text-2);">
         <p>${t('d.us.empty')}</p>
       </div>`;
@@ -6950,6 +6957,7 @@ async function renderUsersViewReal() {
 
   c.innerHTML=`
     ${pageHead({title:t('d.us.title_real'),desc:esc(t('d.us.sub_real'))})}
+    ${ugTabs('people')}
     <div class="stat-row">
       <div class="stat-tile" data-user-summary="users"><div class="stl">${t('d.us.total')}</div><div class="stv">${totalUsers}</div><div class="stsub">${t('d.us.with_ai')}</div></div>
       <div class="stat-tile" data-user-summary="active"><div class="stl">${t('d.us.active_24h')}</div><div class="stv" style="color:var(--success-fg);">${activeUsers}</div><div class="stsub">${t('d.us.last_24h')}</div></div>
@@ -6972,18 +6980,31 @@ async function renderUsersViewReal() {
 const RULE_COLORS=['var(--info-bg)','var(--warning-bg)','var(--danger-bg)','var(--success-bg)','var(--purple-bg)','var(--teal-bg)'];
 const RULE_FG=['var(--info-fg)','var(--warning-fg)','var(--danger-fg)','var(--success-fg)','var(--purple-fg)','var(--teal-fg)'];
 
+// People | Roles & groups tab bar shared by the "Users & groups" surfaces.
+// The tab is state routed through the 'users' view so refresh/polling stay correct.
+let ugTab='people';
+window.setUgTab=k=>{ ugTab=k; refreshCurrentView('users'); };
+function ugTabs(active){
+  const mk=(k,label)=>`<button type="button" class="rule-modebar-btn${active===k?' on':''}" aria-pressed="${active===k}"${active===k?'':` onclick="setUgTab('${k}')"`}>${label}</button>`;
+  return `<div class="rule-modebar ug-tabs" role="group" aria-label="${esc(t('d.side.users'))}">${mk('people',t('d.ug.people'))}${mk('roles',t('d.ug.roles'))}</div>`;
+}
+
 async function renderRoles() {
   const c=document.getElementById('content');
   c.innerHTML=`<div class="loading"><div class="spinner"></div>${t('d.ro.loading')}</div>`;
   let roles=[];
   let rolesError=null;
+  let members={};
   try { const data=await getAdminRoles(); if(Array.isArray(data))roles=data; else if(data&&typeof data==='object')roles=Object.values(data); } catch(error){rolesError=error;}
+  // Membership: who is assigned to each role (from enrolled employees/devices).
+  try { const emps=await getEmployees(); if(Array.isArray(emps)) for(const e of emps){ const rn=(e.role||'').toLowerCase(); if(rn){(members[rn]=members[rn]||[]).push(e.full_name||e.name||e.slug||'');} } } catch(_){}
   if (!isActiveRenderTarget(c)) return;
   const chipRow=(label,items,color)=>!items.length?'':`<div style="margin-bottom:7px;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:4px;">${esc(label)}</div><div style="display:flex;flex-wrap:wrap;gap:5px;">${items.map(t=>`<span class="badge ${color}">${esc(t)}</span>`).join('')}</div></div>`;
   const modeBadge=(m)=>({block:`<span class="tag" style="background:var(--danger-bg);color:var(--danger-fg);font-size:10px;">${t('d.ro.mode_block')}</span>`,monitor:`<span class="tag" style="background:var(--warning-bg);color:var(--warning-fg);font-size:10px;">${t('d.ro.mode_monitor')}</span>`,shadow:`<span class="tag" style="background:var(--surface-3);color:var(--text-2);font-size:10px;">${t('d.ro.mode_shadow')}</span>`}[m]||`<span class="tag" style="background:var(--surface-3);color:var(--text-3);font-size:10px;">${t('d.ro.mode_none')}</span>`);
   c.innerHTML=`
+    ${ugTabs('roles')}
     <div class="page-head">
-      <div><h1>${t('d.crumb.roles')}</h1><p>${rolesError?t('d.ro.load_unavailable'):t('d.ro.configured',{n:roles.length})}</p></div>
+      <div><h1>${t('d.ug.roles')}</h1><p>${rolesError?t('d.ro.load_unavailable'):t('d.ro.configured',{n:roles.length})}</p></div>
       <div style="display:flex;gap:8px;"><button class="btn primary" id="newRoleButton" style="font-size:12px;" ${rolesError?'disabled title="Roles must load before creating a role"':''} onclick="openCreateRole()">${t('d.ro.new')}</button><button class="btn" id="resetRolesButton" style="font-size:12px;color:var(--warning-fg);border-color:var(--warning-fg);" ${rolesError?'disabled title="Roles must load before resetting defaults"':''} onclick="resetRolesToDefaults()">${t('d.ro.reset')}</button></div>
     </div>
     ${roleClientSyncMarkup()}
@@ -7014,7 +7035,9 @@ async function renderRoles() {
             ${r.tokens_per_day?`<span class="badge">${fmtNum(r.tokens_per_day)} tok/day</span>`:''}
             ${r.requests_per_minute?`<span class="badge">${fmtNum(r.requests_per_minute)} req/min</span>`:''}
             ${ta.length?`<span class="badge success">${ta.length} tools</span>`:''}${td.length?`<span class="badge danger">${td.length} denied</span>`:''}
-          </div></div>
+          </div>
+          <div class="role-members">${(()=>{const mem=members[rn.toLowerCase()]||[];return mem.length?`<span class="badge" style="background:var(--info-bg);color:var(--info-fg);">${mem.length} ${t('d.ug.members')}</span>${mem.slice(0,5).map(n=>`<span class="badge">${esc(n)}</span>`).join('')}${mem.length>5?`<span class="badge">+${mem.length-5}</span>`:''}`:`<span class="badge" style="color:var(--text-3);">${t('d.ug.norole')}</span>`;})()}<button type="button" class="btn" style="font-size:10.5px;padding:2px 8px;" onclick="event.stopPropagation();refreshCurrentView('devices')">${t('d.ug.assign')}</button></div>
+          </div>
           <button type="button" class="btn" style="font-size:11px;padding:4px 10px;" aria-expanded="false" aria-controls="role-detail-${i}" onclick="toggleRoleDetail(${i},this)">${t('d.ro.edit')}</button>
         </div>
         <div id="role-detail-${i}" style="display:none;border-top:.5px solid var(--border);padding-top:12px;width:100%;">
