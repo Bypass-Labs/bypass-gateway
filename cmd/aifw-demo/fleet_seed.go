@@ -1,9 +1,60 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/aifw/aifw/internal/detection/rules/builtin"
 )
+
+// seedRuleTelemetry seeds durable per-rule match evidence for the managed rules
+// so the Rules screen's MATCHES column is populated on a fresh demo (otherwise
+// every managed rule reads "0 matches" even though the Overview reports
+// thousands of blocks). durable_policy_rule_evidence is a VIEW; this seeds its
+// underlying verified-client table with one atomic bulk insert. Idempotent via
+// the device_id='rule-seed' marker.
+func seedRuleTelemetry(db *sql.DB, now time.Time) {
+	if db == nil {
+		return
+	}
+	rs := builtin.MustLoad()
+	ids := make([]string, 0, len(rs.Rules)+len(rs.Combos))
+	for _, r := range rs.Rules {
+		ids = append(ids, r.ID)
+	}
+	for _, c := range rs.Combos {
+		ids = append(ids, c.ID)
+	}
+	ctx := context.Background()
+	var pv string
+	if err := db.QueryRowContext(ctx, `SELECT version FROM demo.policy_versions WHERE tenant_id='meridian' ORDER BY revision DESC LIMIT 1`).Scan(&pv); err != nil || pv == "" {
+		return
+	}
+	_, _ = db.ExecContext(ctx, `DELETE FROM demo.policy_rule_evidence WHERE tenant_id='meridian' AND device_id='rule-seed'`)
+	var rows []string
+	var args []any
+	seq, p := 0, 1
+	for i, id := range ids {
+		count := 3 + (i*7+2)%12
+		action := "block"
+		if i%3 == 0 {
+			action = "monitor"
+		}
+		for j := 0; j < count; j++ {
+			rows = append(rows, fmt.Sprintf("('meridian',$%d,'rule-seed',$%d,'pb_00000000000000000000000000000000',$%d,'1',$%d,$%d,$%d,false,'client_reported_policy_verified',$%d)", p, p+1, p+2, p+3, p+4, p+5, p+6))
+			args = append(args, fmt.Sprintf("10000000-0000-4000-8000-%012d", seq), pv, id, action, action, action, now.Add(-time.Duration((seq%620)*61)*time.Minute))
+			p += 7
+			seq++
+		}
+	}
+	if len(rows) == 0 {
+		return
+	}
+	_, _ = db.ExecContext(ctx, `INSERT INTO demo.policy_rule_evidence (tenant_id, request_id, device_id, policy_version, bundle_version, rule_id, rule_version, configured_action, effective_action, outcome, override_applied, evidence_trust, observed_at) VALUES `+strings.Join(rows, ","), args...)
+}
 
 // seedFleetActivity populates the fleet buffer with representative device usage
 // for the meridian demo tenant so the Activity and Devices screens show data
@@ -103,4 +154,5 @@ func seedFleetActivity(fs *FleetStore, employees []demoEmployee) {
 		events[l], events[r] = events[r], events[l]
 	}
 	fs.SeedActivityEvents(events)
+	seedRuleTelemetry(fs.db, now)
 }
