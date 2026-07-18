@@ -517,6 +517,37 @@ export async function setDeviceConfig(failOpen) {
   return res.json();
 }
 
+export async function getOrgGroups() {
+  return apiJSONWithDeadline(
+    '/api/admin/groups?tenant_id=' + encodeURIComponent(TENANT),
+    {},
+    'Groups request timed out. Please try again.',
+  );
+}
+
+export async function createOrgGroup(name, policy) {
+  const res = await apiFetch('/api/admin/groups?tenant_id=' + encodeURIComponent(TENANT), {
+    method: 'POST',
+    body: JSON.stringify({ name, policy: policy || '' }),
+  });
+  return res.json();
+}
+
+export async function updateOrgGroup(id, name, policy) {
+  const res = await apiFetch('/api/admin/groups?tenant_id=' + encodeURIComponent(TENANT) + '&id=' + encodeURIComponent(id), {
+    method: 'PUT',
+    body: JSON.stringify({ name, policy: policy || '' }),
+  });
+  return res.json();
+}
+
+export async function deleteOrgGroup(id) {
+  const res = await apiFetch('/api/admin/groups?tenant_id=' + encodeURIComponent(TENANT) + '&id=' + encodeURIComponent(id), {
+    method: 'DELETE',
+  });
+  return res.json();
+}
+
 export async function setDeviceTrafficMode(os, mode) {
   const res = await apiFetch('/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT), {
     method: 'PUT',

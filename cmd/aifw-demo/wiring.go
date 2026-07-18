@@ -108,6 +108,10 @@ type demoRuntime struct {
 	// (tenant => bool). Config surface only; in-memory for the demo.
 	deviceTrafficModes sync.Map
 	deviceAutoUpdate   sync.Map
+	// Directory groups per tenant (tenant => []adminGroup). SSO groups seed from
+	// the org registry; manual groups are admin-created. In-memory for the demo.
+	orgGroups   sync.Map
+	orgGroupsMu sync.Mutex
 
 	// Monitored AI tools per tenant.
 	toolsStore *ToolsStore
