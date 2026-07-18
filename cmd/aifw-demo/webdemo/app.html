@@ -539,6 +539,9 @@
 
   /* Chain */
   .chain-box{background:var(--surface-2);border-radius:var(--radius-lg);padding:20px 22px;margin-bottom:16px;display:flex;align-items:center;gap:16px;}
+  .chain-ok{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px;padding:2px 0;flex-wrap:wrap;}
+  .chain-ok-lbl{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--success-fg);font-weight:500;}
+  .chain-ok-lbl svg{width:15px;height:15px;}
   .chain-ic{width:40px;height:40px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
   .chain-ic svg{width:20px;height:20px;}
 
@@ -6823,15 +6826,22 @@ window.generateReport = async (fw,format='pdf') => {
 
 function chainStatusCard(status) {
   const verified = status?.verified === true;
-  if (!verified) return '';
   const message = typeof status?.message === 'string' && status.message.trim()
     ? status.message.trim()
     : t('d.chain.no_detail');
-  return `<div class="chain-box" id="chainStatusCard" data-chain-state="${verified?'verified':'unverified'}" style="background:${verified?'var(--success-bg)':'var(--warning-bg)'};">
-    <span class="chain-ic" style="background:${verified?'var(--success-fg)':'var(--warning-fg)'};color:#fff;">
-      ${verified?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="m10.29 3.86-8.18 14.14a2 2 0 0 0 1.71 3h16.36a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>'}
+  // Verified is the expected state — show only a quiet confirmation, no big
+  // reassurance banner. The prominent alert is reserved for a real problem.
+  if (verified) {
+    return `<div class="chain-ok" id="chainStatusCard" data-chain-state="verified">
+      <span class="chain-ok-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>${t('d.chain.verified')}</span>
+      <button class="btn" id="verifyBtn" onclick="verifyChain()" style="font-size:12px;">${t('d.chain.reverify')}</button>
+    </div>`;
+  }
+  return `<div class="chain-box" id="chainStatusCard" data-chain-state="unverified" style="background:var(--warning-bg);">
+    <span class="chain-ic" style="background:var(--warning-fg);color:#fff;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="m10.29 3.86-8.18 14.14a2 2 0 0 0 1.71 3h16.36a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
     </span>
-    <div style="flex:1"><div style="font-size:15px;font-weight:500;color:${verified?'var(--success-fg)':'var(--warning-fg)'};">${verified?t('d.chain.verified'):t('d.chain.unverified')}</div><div data-chain-message style="font-size:12px;color:var(--text-2);">${esc(message)}</div></div>
+    <div style="flex:1"><div style="font-size:15px;font-weight:500;color:var(--warning-fg);">${t('d.chain.unverified')}</div><div data-chain-message style="font-size:12px;color:var(--text-2);">${esc(message)}</div></div>
     <button class="btn" id="verifyBtn" onclick="verifyChain()" style="flex-shrink:0;font-size:12px;">${t('d.chain.reverify')}</button>
   </div>`;
 }
@@ -10092,9 +10102,11 @@ function wcAuditPaint(){
       ${e.summary?`<div class="desc">${esc(e.summary)}</div>`:''}</button></div>`;
   });
   root.innerHTML=pageHead({title:t('d.crumb.chain'),desc:esc(t('d.hd.chain.sub'))})+`
-    ${chain.verified?`<div class="notice ok" style="margin-top:6px"><h4 id="wcAuditVTitle">Chain integrity verified</h4>
-      <p id="wcAuditVSub">${esc(chain.message||'')} · backend verification only, record hashes are not exposed.</p>
-      <div class="acts"><button class="btn sm" id="wcReverify">Re-verify</button></div></div>`:''}
+    ${chain.verified
+      ? `<div class="chain-ok" style="margin-top:6px"><span class="chain-ok-lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>${esc(t('d.chain.verified'))}</span><button class="btn sm" id="wcReverify">${esc(t('d.chain.reverify'))}</button></div>`
+      : `<div class="notice bad" style="margin-top:6px"><h4 id="wcAuditVTitle">${esc(t('d.chain.unverified'))}</h4>
+      <p id="wcAuditVSub">${esc(chain.message||t('d.chain.no_detail'))}</p>
+      <div class="acts"><button class="btn sm" id="wcReverify">${esc(t('d.chain.reverify'))}</button></div></div>`}
     <div class="widget"><div class="an-stats">
       <div class="an-stat"><span class="k">Revisions</span><div class="v">${events.length}</div></div>
       <div class="an-stat"><span class="k">Current</span><div class="v">r${Number(cur.revision)||0}</div></div>
@@ -10108,9 +10120,9 @@ function wcAuditPaint(){
   root.querySelectorAll('[data-af]').forEach(b=>b.onclick=()=>{wcState.audit.filter=b.dataset.af;wcAuditPaint();});
   root.querySelectorAll('[data-rev]').forEach(b=>b.onclick=()=>wcAuditInspect(Number(b.dataset.rev)));
   const _rv=root.querySelector('#wcReverify'); if(_rv) _rv.onclick=async()=>{
-    document.getElementById('wcAuditVTitle').textContent='Verifying chain…';
+    _rv.disabled=true; _rv.textContent=t('d.chain.verifying');
     try{const c=await getDashboardChainStatus();wcState.audit.chain=c;wcAuditPaint();showToast(c.verified?'All records verified':'Verification returned issues');}
-    catch(_){document.getElementById('wcAuditVTitle').textContent='Chain integrity verified';showToast('Verification unavailable');}
+    catch(_){showToast('Verification unavailable');wcAuditPaint();}
   };
 }
 async function wcAuditInspect(rev){
