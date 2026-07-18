@@ -989,9 +989,9 @@
   @media(max-width:640px){.rsk-rules .g-cexpand{padding-left:16px;}.rsk-rules .g-trow{grid-template-columns:1fr;gap:5px;}}
   @media(min-width:900px){
     .rsk-rules .dt-head{display:grid;grid-template-columns:minmax(0,1fr) 150px 82px 72px 96px 88px 16px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 13px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
-    .rsk-rules .dt-head > span:first-child{display:none;}
-    .rsk-rules.selecting .dt-head{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}
-    .rsk-rules.selecting .dt-head > span:first-child{display:block;}
+    .rsk-rules .dt-head:not(.dt-pol) > span:first-child{display:none;}
+    .rsk-rules.selecting .dt-head:not(.dt-pol){grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}
+    .rsk-rules.selecting .dt-head:not(.dt-pol) > span:first-child{display:block;}
     .rsk-rules .dt-head .r{text-align:right;}
     .rsk-rules .rl-shell{margin-bottom:0;}
     .rsk-rules .group-head{margin-top:16px;}
@@ -1001,9 +1001,9 @@
     .rsk-rules .rname,.rsk-rules .rtgl{grid-area:auto;}
     .rsk-rules .rtgl{justify-self:start;}
     .rsk-rules .rmeta{display:contents;}
-    .rsk-rules .rmeta .cSev{white-space:nowrap;}
-    .rsk-rules .rmeta .cPri{text-align:right;white-space:nowrap;}
-    .rsk-rules .rmeta .m{text-align:right;white-space:nowrap;}
+    .rsk-rules .rlr .cSev{white-space:nowrap;}
+    .rsk-rules .rlr .cPri{text-align:right;white-space:nowrap;}
+    .rsk-rules .rlr .m{text-align:right;white-space:nowrap;justify-self:stretch;}
   }
   @media(max-width:899px){ .rsk-rules .rname .id .drag{display:none;} }
   /* Policies team-policy table index (prototype) */
