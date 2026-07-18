@@ -87,6 +87,7 @@ var faviconICO []byte
 //go:embed webdemo/ru/index.html webdemo/ru/platform.html webdemo/ru/security.html webdemo/ru/productivity.html webdemo/ru/cost-savings.html webdemo/ru/contact.html webdemo/ru/get-started.html
 //go:embed webdemo/assets/styles.css webdemo/assets/main.js webdemo/assets/logo.svg webdemo/assets/hero-bg.svg
 //go:embed webdemo/logo-wordmark-light.svg webdemo/logo-wordmark-dark.svg
+//go:embed webdemo/logo-shield.svg webdemo/logo-shield-dark.svg
 var marketingFS embed.FS
 
 //go:embed webdemo/apple-touch-icon.png
@@ -294,6 +295,8 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/assets/hero-bg.svg", s.handleMarketing)
 	mux.HandleFunc("/logo-wordmark-light.svg", s.handleMarketing)
 	mux.HandleFunc("/logo-wordmark-dark.svg", s.handleMarketing)
+	mux.HandleFunc("/logo-shield.svg", s.handleMarketing)
+	mux.HandleFunc("/logo-shield-dark.svg", s.handleMarketing)
 	mux.HandleFunc("/favicon.ico", s.handleFavicon)
 	mux.HandleFunc("/apple-touch-icon.png", s.handleAppleTouchIcon)
 	mux.HandleFunc("/apple-touch-icon-precomposed.png", s.handleAppleTouchIcon)
@@ -1104,6 +1107,8 @@ var marketingRoutes = map[string]marketingRoute{
 	"/assets/hero-bg.svg":      {"webdemo/assets/hero-bg.svg", "image/svg+xml"},
 	"/logo-wordmark-light.svg": {"webdemo/logo-wordmark-light.svg", "image/svg+xml"},
 	"/logo-wordmark-dark.svg":  {"webdemo/logo-wordmark-dark.svg", "image/svg+xml"},
+	"/logo-shield.svg":       {"webdemo/logo-shield.svg", "image/svg+xml"},
+	"/logo-shield-dark.svg":  {"webdemo/logo-shield-dark.svg", "image/svg+xml"},
 }
 
 func (s *demoServer) handleMarketing(w http.ResponseWriter, r *http.Request) {

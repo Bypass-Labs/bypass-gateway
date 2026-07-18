@@ -261,7 +261,7 @@ describe('presentation control contracts', () => {
   test('integration cards expose only the implemented Entra onboarding action', () => {
     expect(app).toContain("actionHref:'/onboarding'");
     expect(app).toContain('data-integration-action="${esc(actionKey)}" type="button" disabled');
-    expect(app).toContain("'d.int.status.unavailable': 'Unavailable in this build'");
+    expect(app).toContain("'d.int.status.unavailable': 'Coming soon'");
     expect(app).not.toContain("t('d.int.btn.connect')");
     expect(app).not.toContain("t('d.int.btn.configure')");
   });

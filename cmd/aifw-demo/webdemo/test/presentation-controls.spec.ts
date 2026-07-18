@@ -3287,7 +3287,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-integration-status="entra"]')).toHaveText('Status unavailable');
     await expect(page.locator('a[data-integration-action="entra"]')).toBeVisible();
     await expect(page.locator('button[data-integration-action="okta"]')).toBeDisabled();
-    await expect(page.locator('[data-integration-status="okta"]')).toHaveText('Unavailable in this build');
+    await expect(page.locator('[data-integration-status="okta"]')).toHaveText('Coming soon');
   });
 
   test('device role failure leaves device evidence visible and does not depend on the unused fleet endpoint', async ({ page }) => {
