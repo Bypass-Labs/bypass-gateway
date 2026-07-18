@@ -652,6 +652,9 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		accounts = NewAccountStore()
 	}
 	roleMgr.lifecycle = policyStore
+	// Seed representative device usage so the Activity/Devices screens are not
+	// empty in the demo (real extension traffic still adds to this buffer).
+	seedFleetActivity(fleetStore, emps)
 
 	initialMode := modeLive
 	if scriptedOnly {

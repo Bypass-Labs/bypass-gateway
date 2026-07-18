@@ -425,6 +425,22 @@ func (fs *FleetStore) RecordUsageContext(ctx context.Context, ev UsageEvent) err
 // RecordUsageAcceptedContext reports whether this call committed a new event.
 // Identical idempotent retries return accepted=false so downstream counters do
 // not double-count evidence that was already persisted.
+// SeedActivityEvents appends events directly to the in-memory activity ring
+// buffer (the "current gateway process" scope), bypassing PG receipt
+// idempotency. Used to populate the demo's Activity screen deterministically on
+// every startup — the receipts persist in PG across restarts, so RecordUsage
+// would treat re-seeds as duplicates and never repopulate this process buffer.
+func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	for _, ev := range events {
+		if len(fs.events) >= maxFleetEvents {
+			fs.events = fs.events[1:]
+		}
+		fs.events = append(fs.events, ev)
+	}
+}
+
 func (fs *FleetStore) RecordUsageAcceptedContext(ctx context.Context, ev UsageEvent) (bool, error) {
 	if len(ev.RuleOutcomes) > 0 && ev.EvidenceTrust != verifiedPolicyEvidenceTrust {
 		return false, errors.New("structured policy evidence is not verified")
