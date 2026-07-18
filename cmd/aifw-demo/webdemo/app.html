@@ -1063,6 +1063,13 @@
   .rule-modebar-btn:hover{color:var(--text);}
   .rule-modebar-btn.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08);}
   .rule-modebar-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+  .rule-modebar-btn:disabled{cursor:default;}
+  .dev-traffic{display:flex;flex-direction:column;gap:10px;margin-top:8px;}
+  .dev-traffic-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;}
+  .dev-traffic-os{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--text);min-width:110px;}
+  .dev-traffic-os svg{color:var(--text-2);flex:none;}
+  .dev-traffic-opts{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0;flex:1;min-width:260px;max-width:440px;}
+  @media(max-width:600px){.dev-traffic-row{align-items:stretch;}.dev-traffic-opts{max-width:none;}}
   .ug-tabs{max-width:360px;margin-bottom:16px;}
   .role-members{margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;}
   @media(max-width:900px){.policy-summary{grid-template-columns:repeat(2,1fr);}.policy-summary>div{border-bottom:1px solid var(--border);}.policy-history-row{grid-template-columns:70px minmax(0,1fr) auto;}.policy-history-row>:nth-child(3),.policy-history-row>:nth-child(4){grid-column:2/-1;}.policy-mode-picker{grid-template-columns:1fr;}.policy-mode{min-height:0;}.policy-form-grid{grid-template-columns:1fr;}.policy-field.full{grid-column:auto;}}
@@ -1976,7 +1983,7 @@ import {
   getDashboardRoleEvidence, exportAuditMetadata,
   getAdminCatalog, getAdminRoles, getRole, getEmployees, getScenarios, getManagedRules,
   runScenario, resetDemo, getUpstreamMode, setUpstreamMode, getEnforcementMode,
-  getDeviceConfig, setDeviceConfig,
+  getDeviceConfig, setDeviceConfig, setDeviceTrafficMode, setDeviceAutoUpdate,
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
   aiSuggest, getOPAPolicy,
   createPolicyRequestKey, getTenantPolicy, previewTenantApplicationPolicy,
@@ -5490,6 +5497,8 @@ async function renderRulesView() {
     const active = rules.filter(rule=>rule.status==='active').length;
     const blocking = rules.filter(rule=>rule.effective_action==='block'&&rule.status==='active').length;
     const pending = rules.filter(rule=>rule.status==='pending_approval').length;
+    const instructionRetention = aiInstructionRetentionMode(policy);
+    const retentionInfo = AI_INSTRUCTION_RETENTION_INFO[instructionRetention];
     c.innerHTML = `
       <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
       ${pageHead({
@@ -5520,7 +5529,23 @@ async function renderRulesView() {
           <button type="button" class="btn" data-policy-rule-bulk="disable" aria-describedby="policyRuleSelectionCount" disabled onclick="wcRuleStageBulk('disable')"><span data-i18n="d.rk.disable">Disable</span></button>
         </div>`:''}
       </div>
-      <div class="rsk-rules${(policyRuleSelectMode||policyRuleSelection.size)?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage)}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>`;
+      <div class="rsk-rules${(policyRuleSelectMode||policyRuleSelection.size)?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage)}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>
+      <section class="policy-band ${policy.rule_action_override?'warning':''}" aria-labelledby="ruleOverrideHeading" style="margin-top:20px;">
+        <div class="policy-band-head">
+          <div><h2 id="ruleOverrideHeading">Tenant action override</h2><p>${policy.rule_action_override?`Active override: every compatible active rule is evaluated as ${esc(policy.rule_action_override)}. Fail-closed managed rules remain locked to Block.`:'No override. Each active rule uses its configured Monitor or Block action.'}</p></div>
+          <div class="policy-cell-actions">${policyStateMarkup(policy.rule_action_override||'configured')}
+            ${policy.can_manage?`<button class="btn" type="button" data-rule-override="monitor" aria-pressed="${policy.rule_action_override==='monitor'}" ${policy.rule_action_override==='monitor'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Monitor</button><button class="btn" type="button" data-rule-override="block" aria-pressed="${policy.rule_action_override==='block'}" ${policy.rule_action_override==='block'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Block</button>${policy.rule_action_override?'<button class="btn" type="button" data-rule-override="" onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Remove override</button>':''}`:''}
+          </div>
+        </div>
+      </section>
+      <section class="policy-band" aria-labelledby="aiInstructionRetentionHeading">
+        <div class="policy-band-head">
+          <div><h2 id="aiInstructionRetentionHeading">AI instruction audit retention</h2><p>${esc(retentionInfo.description)}</p></div>
+          <div class="policy-cell-actions" ${policy.can_manage?'role="group" aria-label="AI instruction retention mode"':''}>${policyStateMarkup(instructionRetention)}
+            ${policy.can_manage?Object.entries(AI_INSTRUCTION_RETENTION_INFO).map(([mode,info])=>`<button class="btn" type="button" data-ai-retention-mode="${mode}" aria-pressed="${instructionRetention===mode}" ${instructionRetention===mode?'disabled':''} onclick="previewAIInstructionRetention(this.dataset.aiRetentionMode,this)">Retain ${esc(info.label.toLowerCase())}</button>`).join(''):''}
+          </div>
+        </div>
+      </section>`;
     requestAnimationFrame(syncPolicyRuleSelectionControls);
     applyI18n();
     renderRuleStagingBar();
@@ -8552,6 +8577,30 @@ window.setDeviceFailSafe = async (failOpen, trigger) => {
   }
 };
 
+window.setDeviceTraffic = async (os, mode, trigger) => {
+  if (trigger) trigger.disabled = true;
+  try {
+    await setDeviceTrafficMode(os, mode);
+    showToast('Traffic routing updated');
+    refreshCurrentView('policies');
+  } catch (e) {
+    if (trigger) trigger.disabled = false;
+    showToast('Could not update traffic routing — ' + (e && e.message || 'try again'));
+  }
+};
+
+window.setDeviceAutoUpdateToggle = async (on, trigger) => {
+  if (trigger) trigger.disabled = true;
+  try {
+    await setDeviceAutoUpdate(on);
+    showToast(on ? 'Client auto-update enabled' : 'Client auto-update disabled');
+    refreshCurrentView('policies');
+  } catch (e) {
+    if (trigger) trigger.disabled = false;
+    showToast('Could not update auto-update — ' + (e && e.message || 'try again'));
+  }
+};
+
 async function renderPolicies() {
   const c = document.getElementById('content');
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading policy lifecycle…</div>';
@@ -8579,15 +8628,43 @@ async function renderPolicies() {
   const pendingReview = rules.filter(rule => rule.status === 'draft' || rule.status === 'pending_approval').length;
   const instructionRetention = aiInstructionRetentionMode(policy);
   const retentionInfo = AI_INSTRUCTION_RETENTION_INFO[instructionRetention];
+  const trafficModes = (deviceCfgResult.status==='fulfilled' && deviceCfgResult.value && deviceCfgResult.value.traffic_modes) || {windows:'ai_only',macos:'ai_only',linux:'ai_only'};
+  const autoUpdate = !(deviceCfgResult.status==='fulfilled' && deviceCfgResult.value && deviceCfgResult.value.auto_update === false);
+  const OS_LABELS = {windows:'Windows',macos:'macOS',linux:'Linux'};
+  const OS_ICON = {
+    windows:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM3 12.5h7.5v7L3 18.5zM11.5 4.3 21 3v8.5h-9.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>',
+    macos:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.9c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.8-3.5.8s-1.8-.8-3-.8c-1.5 0-2.9.9-3.7 2.3-1.6 2.7-.4 6.7 1.1 8.9.7 1.1 1.6 2.3 2.8 2.2 1.1 0 1.5-.7 2.9-.7s1.7.7 2.9.7 2-1 2.7-2.1c.9-1.2 1.2-2.4 1.2-2.5 0 0-2.3-.9-2.3-3.5zM14.2 5.5c.6-.8 1-1.8.9-2.9-.9 0-2 .6-2.6 1.3-.6.7-1.1 1.7-.9 2.7 1 .1 2-.4 2.6-1.1z"/></svg>',
+    linux:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-2 0-3 1.7-3 3.6 0 1.2.1 2-.5 3-.7 1-2.3 2.6-2.3 5.3 0 .8.1 1.4.2 2-.6.5-1.1 1.2-1.1 1.9 0 .9.9 1.2 2 1.5 1 .3 1.9.9 2.6 1.3.5.3 1.1.5 2.1.5s1.6-.2 2.1-.5c.7-.4 1.6-1 2.6-1.3 1.1-.3 2-.6 2-1.5 0-.7-.5-1.4-1.1-1.9.1-.6.2-1.2.2-2 0-2.7-1.6-4.3-2.3-5.3-.6-1-.5-1.8-.5-3C15 3.7 14 2 12 2zm-1.3 4.1c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zm2.6 0c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9z"/></svg>',
+  };
+  const TRAFFIC_MODE_LABELS = {all:'All traffic', ai_only:'AI traffic only', ai_plus_exclusions:'AI + exclusions'};
 
   c.innerHTML = `
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
-    ${pageHead({title:'Policy lifecycle', desc:'Inspect the exact application and rule components published to runtime enforcement, plus their immutable audit history.', meta:`Version ${esc(policy.version)} · Revision ${Number(policy.revision)||0} · Updated ${esc(fmtTime(policy.updated_at))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('all',this)">Full history</button>`})}
+    ${pageHead({title:'Device configuration', desc:'How managed clients route traffic, fail over when the gateway is unreachable, and update. Fleet-wide settings applied to every enrolled device.', meta:`Version ${esc(policy.version)} · Revision ${Number(policy.revision)||0} · Updated ${esc(fmtTime(policy.updated_at))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('all',this)">Full history</button>`})}
     ${policyCanManageNote(policy)}
     <section class="policy-band ${failOpen?'warning':''}" aria-labelledby="deviceFailSafeHeading">
       <div class="policy-band-head"><div><h2 id="deviceFailSafeHeading">Device fail-safe behavior</h2><p>What enrolled clients do when the gateway is unreachable. <strong>${failOpen?'Fail open':'Fail closed'}</strong> — ${failOpen?'AI traffic continues uninspected so users are never blocked by an outage (default).':'AI traffic is blocked until the gateway is reachable again — control over availability.'}</p></div>
         <div class="policy-cell-actions">${policyStateMarkup(failOpen?'fail_open':'fail_closed')}
           ${policy.can_manage?`<button class="btn" type="button" aria-pressed="${failOpen}" ${failOpen?'disabled':''} onclick="setDeviceFailSafe(true,this)">Fail open</button><button class="btn" type="button" aria-pressed="${!failOpen}" ${!failOpen?'disabled':''} onclick="setDeviceFailSafe(false,this)">Fail closed</button>`:''}
+        </div>
+      </div>
+    </section>
+    <section class="policy-band" aria-labelledby="trafficRoutingHeading">
+      <div class="policy-band-head"><div><h2 id="trafficRoutingHeading">Traffic routing</h2><p>What each managed client OS sends to the WebCook Gateway. <strong>AI traffic only</strong> inspects known AI destinations; <strong>All traffic</strong> routes every HTTP/HTTPS request; <strong>AI + exclusions</strong> inspects AI traffic plus any hosts excluded on the client.</p></div></div>
+      <div class="dev-traffic">
+        ${['windows','macos','linux'].map(os=>`
+          <div class="dev-traffic-row">
+            <div class="dev-traffic-os">${OS_ICON[os]}<span>${OS_LABELS[os]}</span></div>
+            <div class="rule-modebar dev-traffic-opts" role="group" aria-label="${OS_LABELS[os]} traffic routing">
+              ${['all','ai_only','ai_plus_exclusions'].map(m=>`<button type="button" class="rule-modebar-btn${trafficModes[os]===m?' on':''}" aria-pressed="${trafficModes[os]===m}" ${policy.can_manage?'':'disabled'} ${trafficModes[os]===m?'':`onclick="setDeviceTraffic('${os}','${m}',this)"`}>${TRAFFIC_MODE_LABELS[m]}</button>`).join('')}
+            </div>
+          </div>`).join('')}
+      </div>
+    </section>
+    <section class="policy-band" aria-labelledby="autoUpdateHeading">
+      <div class="policy-band-head"><div><h2 id="autoUpdateHeading">Client auto-update</h2><p>Whether managed clients install new agent versions automatically. <strong>${autoUpdate?'Enabled':'Disabled'}</strong> — ${autoUpdate?'clients update to the latest signed release automatically.':'clients stay on their current version until you approve an update.'}</p></div>
+        <div class="policy-cell-actions"><span class="policy-state ${autoUpdate?'active':'disabled'}">${autoUpdate?'Enabled':'Disabled'}</span>
+          ${policy.can_manage?`<button class="btn" type="button" aria-pressed="${autoUpdate}" ${autoUpdate?'disabled':''} onclick="setDeviceAutoUpdateToggle(true,this)">On</button><button class="btn" type="button" aria-pressed="${!autoUpdate}" ${!autoUpdate?'disabled':''} onclick="setDeviceAutoUpdateToggle(false,this)">Off</button>`:''}
         </div>
       </div>
     </section>
@@ -8599,50 +8676,6 @@ async function renderPolicies() {
         <div><span>Applications</span><strong>${Array.isArray(policy.applications)?policy.applications.length:0}</strong></div>
         <div><span>Active rules</span><strong>${activeRules}</strong></div>
       </div>
-    </section>
-    <section class="policy-band" aria-labelledby="policyApplicationsHeading">
-      <div class="policy-band-head"><div><h2 id="policyApplicationsHeading">Application component</h2><p>${esc(POLICY_MODE_INFO[policy.application_mode]?.description||'Application mode unavailable.')}</p></div>${policyStateMarkup(policy.application_mode)}</div>
-      ${policy.application_mode==='allowlist'?'<div class="policy-validation"><strong>Full web coverage is active</strong><p>Every unlisted HTTP or HTTPS destination is blocked, whether or not it appears in the AI catalog. Browser clients require permission for all HTTP and HTTPS hosts or retain their last-known-good policy and report a permission or coverage error.</p></div>':''}
-      <div class="policy-summary" style="grid-template-columns:repeat(3,1fr)">
-        <div><span>Catalog allowed</span><strong>${Number(appCounts.allowed)||0}</strong></div>
-        <div><span>Catalog blocked</span><strong>${Number(appCounts.blocked)||0}</strong></div>
-        <div><span>Catalog monitored</span><strong>${Number(appCounts.monitored)||0}</strong></div>
-      </div>
-      <div class="policy-band-actions"><p class="policy-note">The Applications screen previews effective changes before it publishes this component.</p><button type="button" class="btn" onclick="nav('apps')">Manage applications</button></div>
-    </section>
-    <section class="policy-band ${effectiveBlock?'danger':'warning'}" aria-labelledby="policyRulesHeading">
-      <div class="policy-band-head"><div><h2 id="policyRulesHeading">Rule component</h2><p>Configured actions remain auditable even when a compatible tenant override changes their effective runtime action.</p></div>${policyStateMarkup(policy.rule_action_override?`override_${policy.rule_action_override}`:'configured_actions')}</div>
-      <div class="policy-summary">
-        <div><span>Configured Block</span><strong>${configuredBlock}</strong></div>
-        <div><span>Configured Monitor</span><strong>${configuredMonitor}</strong></div>
-        <div><span>Effective Block</span><strong>${effectiveBlock}</strong></div>
-        <div><span>Effective Monitor</span><strong>${effectiveMonitor}</strong></div>
-      </div>
-      <div class="policy-validation"><strong>Runtime precedence</strong><p>Fail-closed Block rules cannot be weakened by an override. When multiple active rules match the same request, Block takes precedence over Monitor. The role policy component is evaluated separately and can further restrict access.</p></div>
-      <div class="policy-band-actions"><p class="policy-note">${pendingReview} rule${pendingReview===1?' is':'s are'} awaiting activation or approval review.</p><button type="button" class="btn" onclick="nav('rules')">Manage rules</button></div>
-    </section>
-    <section class="policy-band ${policy.rule_action_override?'warning':''}" aria-labelledby="ruleOverrideHeading">
-      <div class="policy-band-head">
-        <div><h2 id="ruleOverrideHeading">Tenant action override</h2><p>${policy.rule_action_override?`Active override: every compatible active rule is evaluated as ${esc(policy.rule_action_override)}. Fail-closed managed rules remain locked to Block.`:'No override. Each active rule uses its configured Monitor or Block action.'}</p></div>
-        <div class="policy-cell-actions">${policyStateMarkup(policy.rule_action_override||'configured')}
-          ${policy.can_manage?`<button class="btn" type="button" data-rule-override="monitor" aria-pressed="${policy.rule_action_override==='monitor'}" ${policy.rule_action_override==='monitor'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Monitor</button><button class="btn" type="button" data-rule-override="block" aria-pressed="${policy.rule_action_override==='block'}" ${policy.rule_action_override==='block'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Block</button>${policy.rule_action_override?'<button class="btn" type="button" data-rule-override="" onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Remove override</button>':''}`:''}
-        </div>
-      </div>
-    </section>
-    <section class="policy-band" aria-labelledby="aiInstructionRetentionHeading">
-      <div class="policy-band-head">
-        <div><h2 id="aiInstructionRetentionHeading">AI instruction audit retention</h2><p>${esc(retentionInfo.description)}</p></div>
-        <div class="policy-cell-actions" ${policy.can_manage?'role="group" aria-label="AI instruction retention mode"':''}>${policyStateMarkup(instructionRetention)}
-          ${policy.can_manage?Object.entries(AI_INSTRUCTION_RETENTION_INFO).map(([mode,info])=>`<button class="btn" type="button" data-ai-retention-mode="${mode}" aria-pressed="${instructionRetention===mode}" ${instructionRetention===mode?'disabled':''} onclick="previewAIInstructionRetention(this.dataset.aiRetentionMode,this)">Retain ${esc(info.label.toLowerCase())}</button>`).join(''):''}
-        </div>
-      </div>
-    </section>
-    <section class="policy-band" aria-labelledby="policyRolesHeading">
-      <div class="policy-band-head"><div><h2 id="policyRolesHeading">Role policy component</h2><p>Role assignments, model access, budgets, and role-specific restrictions remain a separate policy component. They do not replace application allowlist/denylist or per-rule actions.</p></div>${policyStateMarkup('separate_component')}</div>
-      <div class="policy-band-actions"><p class="policy-note">A request must satisfy every applicable component. A deny from a role policy remains a deny even when application and rule checks allow it.</p><button type="button" class="btn" onclick="nav('roles')">Manage roles</button></div>
-    </section>
-    <section class="policy-band" aria-labelledby="policyHistoryHeading">
-      <div class="policy-band-head"><div><h2 id="policyHistoryHeading">Audit history</h2><p>Every policy publication is recorded as an immutable version. The full audit history and CSV export are on the Audit chain screen.</p></div><button type="button" class="btn" onclick="nav('chain')">Open Audit chain</button></div>
     </section>`;
 }
 

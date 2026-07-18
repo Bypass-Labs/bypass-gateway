@@ -1129,6 +1129,48 @@ func (rt *demoRuntime) setDeviceFailOpen(tenantID string, failOpen bool) {
 	rt.deviceFailOpen.Store(tenantID, failOpen)
 }
 
+// deviceTrafficOSes and deviceTrafficModeValues bound the per-OS traffic routing
+// config surface. Default per OS is ai_only (only AI traffic is routed through
+// the gateway).
+var deviceTrafficOSes = []string{"windows", "macos", "linux"}
+var deviceTrafficModeValues = map[string]bool{"all": true, "ai_only": true, "ai_plus_exclusions": true}
+
+// deviceTrafficModesFor returns the per-OS traffic routing for a tenant, filling
+// any unset OS with the ai_only default.
+func (rt *demoRuntime) deviceTrafficModesFor(tenantID string) map[string]string {
+	out := map[string]string{}
+	stored, _ := rt.deviceTrafficModes.Load(tenantID)
+	m, _ := stored.(map[string]string)
+	for _, os := range deviceTrafficOSes {
+		if v, ok := m[os]; ok && deviceTrafficModeValues[v] {
+			out[os] = v
+		} else {
+			out[os] = "ai_only"
+		}
+	}
+	return out
+}
+
+func (rt *demoRuntime) setDeviceTrafficMode(tenantID, os, mode string) {
+	cur := rt.deviceTrafficModesFor(tenantID)
+	cur[os] = mode
+	rt.deviceTrafficModes.Store(tenantID, cur)
+}
+
+// deviceAutoUpdateFor reports whether managed clients auto-update. Absent => true.
+func (rt *demoRuntime) deviceAutoUpdateFor(tenantID string) bool {
+	if v, ok := rt.deviceAutoUpdate.Load(tenantID); ok {
+		if b, ok2 := v.(bool); ok2 {
+			return b
+		}
+	}
+	return true
+}
+
+func (rt *demoRuntime) setDeviceAutoUpdate(tenantID string, on bool) {
+	rt.deviceAutoUpdate.Store(tenantID, on)
+}
+
 // GET/PUT /api/admin/device-config?tenant_id=... — device fail-open/fail-closed
 // behavior when the gateway is unreachable. Default is fail open.
 func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Request) {
@@ -1140,23 +1182,57 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "runtime unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	deviceConfigJSON := func() map[string]any {
+		return map[string]any{
+			"fail_open":     s.rt.deviceFailOpenFor(tenantID),
+			"traffic_modes": s.rt.deviceTrafficModesFor(tenantID),
+			"auto_update":   s.rt.deviceAutoUpdateFor(tenantID),
+		}
+	}
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, 200, map[string]any{"fail_open": s.rt.deviceFailOpenFor(tenantID)})
+		writeJSON(w, 200, deviceConfigJSON())
 	case http.MethodPut:
 		var req struct {
-			FailOpen *bool `json:"fail_open"`
+			FailOpen     *bool             `json:"fail_open"`
+			AutoUpdate   *bool             `json:"auto_update"`
+			TrafficModes map[string]string `json:"traffic_modes"`
 		}
 		if err := decodeRequestJSON(r, &req); err != nil {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
-		if req.FailOpen == nil {
-			http.Error(w, "fail_open is required", http.StatusBadRequest)
+		if req.FailOpen == nil && req.AutoUpdate == nil && req.TrafficModes == nil {
+			http.Error(w, "no device config fields provided", http.StatusBadRequest)
 			return
 		}
-		s.rt.setDeviceFailOpen(tenantID, *req.FailOpen)
-		writeJSON(w, 200, map[string]any{"fail_open": *req.FailOpen})
+		for os, mode := range req.TrafficModes {
+			if !deviceTrafficModeValues[mode] {
+				http.Error(w, "invalid traffic mode", http.StatusBadRequest)
+				return
+			}
+			valid := false
+			for _, o := range deviceTrafficOSes {
+				if o == os {
+					valid = true
+					break
+				}
+			}
+			if !valid {
+				http.Error(w, "invalid os", http.StatusBadRequest)
+				return
+			}
+		}
+		if req.FailOpen != nil {
+			s.rt.setDeviceFailOpen(tenantID, *req.FailOpen)
+		}
+		if req.AutoUpdate != nil {
+			s.rt.setDeviceAutoUpdate(tenantID, *req.AutoUpdate)
+		}
+		for os, mode := range req.TrafficModes {
+			s.rt.setDeviceTrafficMode(tenantID, os, mode)
+		}
+		writeJSON(w, 200, deviceConfigJSON())
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}

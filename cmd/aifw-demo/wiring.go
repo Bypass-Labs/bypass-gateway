@@ -104,6 +104,10 @@ type demoRuntime struct {
 	// Device fail-safe behavior per tenant (client action when the gateway is
 	// unreachable). Absent key => fail open (default). In-memory for the demo.
 	deviceFailOpen sync.Map
+	// Per-OS traffic routing (tenant => map[os]mode) and client auto-update
+	// (tenant => bool). Config surface only; in-memory for the demo.
+	deviceTrafficModes sync.Map
+	deviceAutoUpdate   sync.Map
 
 	// Monitored AI tools per tenant.
 	toolsStore *ToolsStore
