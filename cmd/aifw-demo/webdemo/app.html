@@ -93,7 +93,7 @@
   html.aifw-embed .main{min-height:100vh;}
   html.aifw-embed .content{padding:16px 18px 40px;}
 
-  .layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative;}
+  .layout{display:grid;grid-template-columns:212px 1fr;min-height:100vh;position:relative;}
 
   /* Sidebar */
   .side{background:var(--surface);border-right:0.5px solid var(--border);padding:16px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow-y:auto;}
@@ -113,24 +113,24 @@
   .side-org-main strong{font-weight:500;display:block;}
   .side-org-main span{color:var(--text-3);font-size:11px;}
   .side-cat{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);padding:12px 8px 6px;}
-  .side-link{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:var(--radius-md);font-size:13px;color:var(--text-2);cursor:pointer;border:none;background:none;width:100%;text-align:left;}
+  .side-link{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:var(--radius-md);font-size:14px;color:var(--text-2);cursor:pointer;border:none;background:none;width:100%;text-align:left;}
   .side-link:hover{background:var(--surface-2);color:var(--text);}
   .side-link.on{background:var(--surface-2);color:var(--text);font-weight:500;}
   .side-link svg{width:15px;height:15px;stroke-width:1.8;flex-shrink:0;}
   .side-link .count{margin-left:auto;font-size:11px;color:var(--text-3);background:var(--surface-2);padding:2px 6px;border-radius:10px;}
   .side-link.on .count{background:var(--surface-3);}
   .side-spacer{flex:1;}
-  .side-bot{margin-top:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px;}
+  .side-bot{margin-top:auto;padding:10px 0 2px;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--border);}
   .avatar{width:24px;height:24px;border-radius:50%;background:var(--purple-bg);color:var(--purple-fg);display:inline-flex;align-items:center;justify-content:center;font-weight:500;font-size:11px;border:0;padding:0;cursor:pointer;}
 
   /* Collapsible sidebar (desktop icon rail). Collapse toggle lives at the
      bottom of the nav, directly above the Assistant button. */
   .nav-collapse-btn{display:none;}
   @media (min-width:901px){
-    .nav-collapse-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text-3);cursor:pointer;align-self:flex-end;transition:background .12s,color .12s;}
+    .nav-collapse-btn{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;border:0;border-radius:var(--radius-md);background:transparent;color:var(--text-3);cursor:pointer;font:inherit;font-size:13px;font-weight:500;text-align:left;transition:background .12s,color .12s;}
     .nav-collapse-btn:hover{background:var(--surface-2);color:var(--text);}
     .nav-collapse-btn svg{width:16px;height:16px;flex:none;transition:transform .18s;}
-    .nav-collapse-label{display:none;}
+    .nav-collapse-label{display:inline;}
     body.nav-collapsed .layout{grid-template-columns:72px 1fr;}
     body.nav-collapsed .side{padding-left:11px;padding-right:11px;}
     body.nav-collapsed .side-brand{flex-direction:column;gap:10px;padding:10px 0 8px;border-bottom:0;margin-bottom:2px;}
@@ -142,7 +142,8 @@
     body.nav-collapsed .side-link span:not(.count){display:none;}
     body.nav-collapsed .side-link .count{position:absolute;top:2px;right:9px;margin:0;padding:0 4px;min-width:0;font-size:9px;line-height:1.5;}
     body.nav-collapsed .side-bot{align-items:center;}
-    body.nav-collapsed .nav-collapse-btn{align-self:center;}
+    body.nav-collapsed .nav-collapse-btn{justify-content:center;padding:9px 0;}
+    body.nav-collapsed .nav-collapse-label{display:none;}
     body.nav-collapsed .ai-assist span{display:none;}
     body.nav-collapsed .nav-collapse-ic{transform:rotate(180deg);}
     body.nav-collapsed .ai-assist{padding-left:0;padding-right:0;}
@@ -2286,8 +2287,9 @@ const i18n = {
     'd.side.compliance': 'Compliance', 'd.side.chain': 'Audit chain',
     'd.side.collapse': 'Collapse',
     'd.side.rules': 'Rules', 'd.side.users': 'Users & groups', 'd.ug.people':'People','d.ug.agents':'Agents','d.ug.roles':'Roles & groups','d.ug.members':'members','d.ug.norole':'No one assigned','d.ug.assign':'Assign on Devices →',
-    'd.ug.roles_h':'Roles',
-    'd.ug.groups_h':'Directory groups','d.ug.groups_sub':'Imported from your identity provider. Membership and policy bindings sync automatically.','d.ug.gr_group':'Group','d.ug.gr_source':'Source','d.ug.gr_members':'Members','d.ug.gr_policy':'Applied role / policy','d.ug.gr_sync':'Sync',
+    'd.ug.roles_h':'Roles','d.ug.groups_tab':'Groups',
+    'd.ug.groups_h':'Groups','d.ug.groups_sub':'Directory groups imported from your identity provider. Membership and policy bindings sync automatically.','d.ug.gr_group':'Group','d.ug.gr_source':'Source','d.ug.gr_members':'Members','d.ug.gr_policy':'Applied policy','d.ug.gr_sync':'Sync',
+    'd.ug.gr_total':'Groups','d.ug.gr_synced':'Synced','d.ug.gr_pending':'Pending sync','d.ug.gr_covered':'Members covered','d.ug.gr_search':'Search groups…','d.ug.gr_membership':'Membership','d.ug.gr_binding':'Policy binding','d.ug.gr_openpolicy':'Open policy →','d.ug.gr_syncedfrom':'Synced from','d.ug.gr_note':'Every member of this group inherits the applied policy. A deny from the policy holds even when application and rule checks allow.',
     'd.ag.title':'AI agents','d.ag.sub':'Autonomous and assistive agents running on managed hardware, governed by the same rules and roles as people.','d.ag.th_agent':'Agent','d.ag.th_owner':'Owner','d.ag.th_host':'Host','d.ag.th_model':'Model','d.ag.th_status':'Status','d.ag.th_hits':'Flags','d.ag.total':'Agents','d.ag.active':'Active now','d.ag.attention':'Need review','d.ag.search':'Search agents…',
     'd.side.roles': 'Policies', 'd.side.integrations': 'Integrations',
     'd.rk.st.matching':'Matching','d.rk.st.active':'Active','d.rk.st.block':'Effective block','d.rk.st.pending':'Pending','d.rk.st.revision':'Revision',
@@ -2760,8 +2762,9 @@ const i18n = {
     'd.guard.limits.explain':'Дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Публикуется как управляемое обновление.',
     'd.side.collapse': 'Свернуть',
     'd.side.rules': 'Правила', 'd.side.users': 'Пользователи', 'd.ug.people':'Люди','d.ug.agents':'Агенты','d.ug.roles':'Роли и группы','d.ug.members':'участников','d.ug.norole':'Никто не назначен','d.ug.assign':'Назначить в Устройствах →',
-    'd.ug.roles_h':'Роли',
-    'd.ug.groups_h':'Группы каталога','d.ug.groups_sub':'Импортированы из вашего поставщика идентификации. Состав и привязки политик синхронизируются автоматически.','d.ug.gr_group':'Группа','d.ug.gr_source':'Источник','d.ug.gr_members':'Участники','d.ug.gr_policy':'Роль / политика','d.ug.gr_sync':'Синхр.',
+    'd.ug.roles_h':'Роли','d.ug.groups_tab':'Группы',
+    'd.ug.groups_h':'Группы','d.ug.groups_sub':'Группы каталога, импортированные из вашего поставщика идентификации. Состав и привязки политик синхронизируются автоматически.','d.ug.gr_group':'Группа','d.ug.gr_source':'Источник','d.ug.gr_members':'Участники','d.ug.gr_policy':'Политика','d.ug.gr_sync':'Синхр.',
+    'd.ug.gr_total':'Группы','d.ug.gr_synced':'Синхронизировано','d.ug.gr_pending':'Ожидает синхр.','d.ug.gr_covered':'Охвачено участников','d.ug.gr_search':'Поиск групп…','d.ug.gr_membership':'Состав','d.ug.gr_binding':'Привязка политики','d.ug.gr_openpolicy':'Открыть политику →','d.ug.gr_syncedfrom':'Синхронизировано из','d.ug.gr_note':'Каждый участник группы наследует применённую политику. Запрет политики действует, даже если проверки приложений и правил разрешают.',
     'd.ag.title':'ИИ-агенты','d.ag.sub':'Автономные и вспомогательные агенты на управляемых устройствах, подчиняются тем же правилам и ролям, что и люди.','d.ag.th_agent':'Агент','d.ag.th_owner':'Владелец','d.ag.th_host':'Устройство','d.ag.th_model':'Модель','d.ag.th_status':'Статус','d.ag.th_hits':'Флаги','d.ag.total':'Агенты','d.ag.active':'Активны','d.ag.attention':'На проверке','d.ag.search':'Поиск агентов…',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
@@ -6671,7 +6674,7 @@ window.openNewRuleDrawer=()=>window.openPolicyRuleEditor('');
 // ── Users & Groups View ────────────────────────────────────────────────────────
 
 function renderUsersView() {
-  if(ugTab==='roles') return renderRoles();
+  if(ugTab==='groups') return renderGroupsView();
   if(ugTab==='agents') return renderAgentsView();
   const c=document.getElementById('content');
   const hi=sampleUsers.filter(u=>u.risk>=70).length, med=sampleUsers.filter(u=>u.risk>=40&&u.risk<70).length, lo=sampleUsers.filter(u=>u.risk<40).length;
@@ -6737,7 +6740,7 @@ function renderAgentsView() {
     </div>
     <div class="dt" id="agentsTable">
       <div class="dt-row head" style="${cols}"><span></span><span>${t('d.ag.th_agent')}</span><span>${t('d.ag.th_owner')}</span><span>${t('d.ag.th_host')}</span><span>${t('d.ag.th_model')}</span><span>${t('d.ag.th_status')}</span><span>${t('d.ag.th_hits')}</span></div>
-      ${sampleAgents.map(a=>{const st=AG_STATUS[a.status]||AG_STATUS.paused;return `<div class="dt-row data" data-agent-name="${esc(a.name)}" style="${cols}">
+      ${sampleAgents.map(a=>{const st=AG_STATUS[a.status]||AG_STATUS.paused;return `<div class="dt-row data" role="button" tabindex="0" data-agent-name="${esc(a.name)}" onkeydown="activateOnKeyboard(event)" onclick="openAgentDrawer(this.dataset.agentName)" style="${cols}">
         <span class="user-av" style="background:${a.bg};color:${a.fg};width:28px;height:28px;font-size:10px;">${a.initials}</span>
         <div><div style="font-weight:500;">${esc(a.name)}</div><div style="font-size:11px;color:var(--text-3);">AI agent</div></div>
         <span style="font-size:12px;">${esc(a.owner)}</span>
@@ -6755,6 +6758,98 @@ window.filterAgentsTable = () => {
     const m=!search||a.name.toLowerCase().includes(search)||a.owner.toLowerCase().includes(search)||a.host.toLowerCase().includes(search)||a.model.toLowerCase().includes(search);
     row.style.display=m?'':'none';
   });
+};
+window.openAgentDrawer = name => {
+  const a = sampleAgents.find(x => x.name === name);
+  if (!a) return;
+  const AG_STATUS={active:{label:'Active',bg:'var(--success-bg)',fg:'var(--success-fg)'},review:{label:'Needs review',bg:'var(--warning-bg)',fg:'var(--warning-fg)'},paused:{label:'Paused',bg:'var(--surface-3)',fg:'var(--text-2)'}};
+  const st=AG_STATUS[a.status]||AG_STATUS.paused;
+  document.getElementById('drawerTitle').textContent = a.name;
+  document.getElementById('drawerSubtitle').textContent = `AI agent · owned by ${a.owner}`;
+  document.getElementById('drawerBody').innerHTML = `
+    <div style="display:flex;align-items:center;gap:14px;padding:14px;background:var(--surface-2);border-radius:var(--radius-md);margin-bottom:20px;">
+      <span class="user-av" style="background:${a.bg};color:${a.fg};width:48px;height:48px;font-size:16px;">${a.initials}</span>
+      <div style="flex:1;"><div style="font-size:15px;font-weight:500;">${esc(a.name)}</div><div style="font-size:12px;color:var(--text-2);margin-top:2px;">AI agent</div></div>
+      <span class="tag" style="background:${st.bg};color:${st.fg};font-size:11px;">${st.label}</span>
+    </div>
+    <div class="drawer-kv" style="margin-bottom:20px;">
+      <div class="drawer-k">Owner</div><div class="drawer-v" style="font-family:var(--font-sans);">${esc(a.owner)}</div>
+      <div class="drawer-k">Host</div><div class="drawer-v">${esc(a.host)}</div>
+      <div class="drawer-k">Model</div><div class="drawer-v">${esc(a.model)}</div>
+      <div class="drawer-k">Open flags</div><div class="drawer-v" style="font-family:var(--font-sans);${a.hits?'color:var(--warning-fg);':''}">${a.hits?a.hits+' policy flags':'None'}</div>
+    </div>
+    <div class="drawer-section"><h4>Governance</h4>
+      <p style="font-size:12px;color:var(--text-2);line-height:1.55;margin:0 0 10px;">This agent runs on managed hardware and is governed by the same rules, roles, and guardrails as its owner. It inherits ${esc(a.owner)}'s assigned policy.</p>
+      <button type="button" class="btn" onclick="closeDrawer();nav('roles')">Open policies →</button>
+    </div>`;
+  openDrawerShell();
+};
+
+// ── Groups view (SSO directory groups) — same pattern as People/Agents ────────
+function renderGroupsView() {
+  const c=document.getElementById('content');
+  const total=sampleGroups.length;
+  const synced=sampleGroups.filter(g=>g.sync==='synced').length;
+  const pending=sampleGroups.filter(g=>g.sync!=='synced').length;
+  const covered=sampleGroups.reduce((s,g)=>s+(Number(g.members)||0),0);
+  const grSource=s=>s==='ad'?`<span class="tag" style="background:var(--info-bg);color:var(--info-fg);font-size:10px;">Active Directory</span>`:`<span class="tag" style="background:var(--info-bg);color:var(--info-fg);font-size:10px;">Entra ID</span>`;
+  const grSync=s=>s==='pending'?`<span class="tag" style="background:var(--warning-bg);color:var(--warning-fg);font-size:10px;">Pending</span>`:`<span class="tag" style="background:var(--success-bg);color:var(--success-fg);font-size:10px;">Synced</span>`;
+  const cols='grid-template-columns:32px 1fr 130px 90px 1fr 104px;';
+  c.innerHTML=`
+    ${pageHead({title:t('d.ug.groups_h'),desc:esc(t('d.ug.groups_sub'))})}
+    ${ugTabs('groups')}
+    <div class="stat-row">
+      <div class="stat-tile"><div class="stl">${t('d.ug.gr_total')}</div><div class="stv">${total}</div><div class="stsub">from your directory</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.ug.gr_synced')}</div><div class="stv" style="color:var(--success-fg);">${synced}</div><div class="stsub">bindings live</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.ug.gr_pending')}</div><div class="stv" style="color:var(--warning-fg);">${pending}</div><div class="stsub">awaiting sync</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.ug.gr_covered')}</div><div class="stv">${fmtNum(covered)}</div><div class="stsub">across all groups</div></div>
+    </div>
+    <div class="fbar">
+      <div class="fbar-input"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input aria-label="Search groups" placeholder="${t('d.ug.gr_search')}" id="grSearch" oninput="filterGroupsTable()"/></div>
+    </div>
+    <div class="dt" id="groupsTable">
+      <div class="dt-row head" style="${cols}"><span></span><span>${t('d.ug.gr_group')}</span><span>${t('d.ug.gr_source')}</span><span>${t('d.ug.gr_members')}</span><span>${t('d.ug.gr_policy')}</span><span>${t('d.ug.gr_sync')}</span></div>
+      ${sampleGroups.map(g=>`<div class="dt-row data" role="button" tabindex="0" data-group-name="${esc(g.name)}" onkeydown="activateOnKeyboard(event)" onclick="openGroupDrawer(this.dataset.groupName)" style="${cols}">
+        <span class="user-av" style="background:var(--purple-bg);color:var(--purple-fg);width:28px;height:28px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+        <div style="font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;">${esc(g.name)}</div>
+        <span>${grSource(g.source)}</span>
+        <span style="font-family:var(--font-mono);font-size:12px;">${g.members}</span>
+        <span style="font-size:12px;color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;">${esc(g.policy)}</span>
+        <span>${grSync(g.sync)}</span>
+      </div>`).join('')}
+    </div>`;
+}
+window.filterGroupsTable = () => {
+  const search=(document.getElementById('grSearch')?.value||'').toLowerCase();
+  document.querySelectorAll('#groupsTable .dt-row.data').forEach((row,i)=>{
+    const g=sampleGroups[i]; if(!g)return;
+    const m=!search||g.name.toLowerCase().includes(search)||g.policy.toLowerCase().includes(search);
+    row.style.display=m?'':'none';
+  });
+};
+window.openGroupDrawer = name => {
+  const g = sampleGroups.find(x => x.name === name);
+  if (!g) return;
+  const srcLabel = g.source==='ad'?'Active Directory':'Microsoft Entra ID';
+  const synced = g.sync==='synced';
+  document.getElementById('drawerTitle').textContent = g.name;
+  document.getElementById('drawerSubtitle').textContent = `${srcLabel} · ${g.members} members`;
+  document.getElementById('drawerBody').innerHTML = `
+    <div style="display:flex;align-items:center;gap:14px;padding:14px;background:var(--surface-2);border-radius:var(--radius-md);margin-bottom:20px;">
+      <span class="user-av" style="background:var(--purple-bg);color:var(--purple-fg);width:48px;height:48px;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+      <div style="flex:1;"><div style="font-size:15px;font-weight:500;">${esc(g.name)}</div><div style="font-size:12px;color:var(--text-2);margin-top:2px;">${esc(srcLabel)}</div></div>
+      <span class="tag" style="background:${synced?'var(--success-bg)':'var(--warning-bg)'};color:${synced?'var(--success-fg)':'var(--warning-fg)'};font-size:11px;">${synced?'Synced':'Pending'}</span>
+    </div>
+    <div class="drawer-kv" style="margin-bottom:20px;">
+      <div class="drawer-k">${t('d.ug.gr_membership')}</div><div class="drawer-v" style="font-family:var(--font-sans);">${g.members} members</div>
+      <div class="drawer-k">${t('d.ug.gr_syncedfrom')}</div><div class="drawer-v" style="font-family:var(--font-sans);">${esc(srcLabel)}</div>
+      <div class="drawer-k">${t('d.ug.gr_binding')}</div><div class="drawer-v" style="font-family:var(--font-sans);">${esc(g.policy)}</div>
+    </div>
+    <div class="drawer-section"><h4>${t('d.ug.gr_binding')}</h4>
+      <p style="font-size:12px;color:var(--text-2);line-height:1.55;margin:0 0 10px;">${t('d.ug.gr_note')}</p>
+      <button type="button" class="btn" onclick="closeDrawer();nav('roles')">${t('d.ug.gr_openpolicy')}</button>
+    </div>`;
+  openDrawerShell();
 };
 
 // ── Interaction evidence view ─────────────────────────────────────────────────
@@ -7063,7 +7158,7 @@ function chipList(items, max, total) {
 }
 
 async function renderUsersViewReal() {
-  if(ugTab==='roles') return renderRoles();
+  if(ugTab==='groups') return renderGroupsView();
   if(ugTab==='agents') return renderAgentsView();
   const c=document.getElementById('content');
   c.innerHTML='<div class="loading"><div class="spinner"></div>'+t('d.us.loading')+'</div>';
@@ -7138,7 +7233,7 @@ let ugTab='people';
 window.setUgTab=k=>{ ugTab=k; refreshCurrentView('users'); };
 function ugTabs(active){
   const mk=(k,label)=>`<button type="button" class="rule-modebar-btn${active===k?' on':''}" aria-pressed="${active===k}"${active===k?'':` onclick="setUgTab('${k}')"`}>${label}</button>`;
-  return `<div class="rule-modebar ug-tabs" role="group" aria-label="${esc(t('d.side.users'))}">${mk('people',t('d.ug.people'))}${mk('agents',t('d.ug.agents'))}${mk('roles',t('d.ug.roles'))}</div>`;
+  return `<div class="rule-modebar ug-tabs" role="group" aria-label="${esc(t('d.side.users'))}">${mk('people',t('d.ug.people'))}${mk('agents',t('d.ug.agents'))}${mk('groups',t('d.ug.groups_tab'))}</div>`;
 }
 
 async function renderRoles() {
