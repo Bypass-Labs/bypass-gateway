@@ -761,7 +761,7 @@
   /* responsive table: stacked cards on mobile, aligned columns + header on desktop */
   .rsk-rules .dt-head{display:none;}
   .rsk-rules .rl-shell{margin-bottom:10px;}
-  .rsk-rules .rlr{display:grid;grid-template-columns:1fr auto;grid-template-areas:"name tgl" "meta meta";gap:6px 10px;align-items:center;background:var(--surface);border-bottom:1px solid var(--line);padding:11px 13px;width:100%;cursor:pointer;text-align:left;color:inherit;font:inherit;position:relative;}
+  .rsk-rules .rlr{display:grid;grid-template-columns:1fr auto;grid-template-areas:"name tgl" "meta meta";gap:6px 10px;align-items:center;background:var(--surface);border:0;border-bottom:1px solid var(--line);padding:11px 13px;width:100%;cursor:pointer;text-align:left;color:inherit;font:inherit;position:relative;}
   .rsk-rules .rl-shell .rlr:last-child{border-bottom:none;}
   .rsk-rules .rlr:hover{background:var(--surface-2);}
   .rsk-rules .rlr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
@@ -1306,7 +1306,7 @@
   .wc .an-stat .v{font-family:var(--mono);font-weight:600;font-size:20px;margin-top:1px;}
   .wc .an-stat .v.bad{color:var(--blocked);}
   .wc .an-stat .delta{font-size:11px;font-family:var(--mono);font-weight:600;margin-top:1px;display:block;}
-  .wc button.an-stat{cursor:pointer;background:none;border-right:1px solid var(--line);text-align:left;font-family:inherit;color:inherit;}
+  .wc button.an-stat{cursor:pointer;background:none;border:0;border-right:1px solid var(--line);text-align:left;font-family:inherit;color:inherit;}
   .wc button.an-stat .k::after{content:" ›";color:var(--faint);}
   .wc button.an-stat:hover{background:var(--surface-2);}
   .wc button.an-stat:focus{outline:none;}
@@ -1321,7 +1321,7 @@
   /* top-N bar rows */
   .wc .t-head{display:flex;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface-2);font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
   .wc .t-head .h1{width:34%;min-width:110px;} .wc .t-head .h2{flex:1;} .wc .t-head .hv{min-width:58px;text-align:right;}
-  .wc .trow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);width:100%;background:none;text-align:left;font-family:inherit;color:inherit;cursor:pointer;}
+  .wc .trow{display:flex;align-items:center;gap:12px;padding:11px 14px;border:0;border-bottom:1px solid var(--line);width:100%;background:none;text-align:left;font-family:inherit;color:inherit;cursor:pointer;}
   .wc .trow:last-child{border-bottom:none;}
   .wc .trow:hover{background:var(--surface-2);}
   .wc .trow .tl{width:34%;min-width:110px;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -8838,7 +8838,7 @@ async function wcOverview(){
       getDashboardStats({from:FROM,to:TO}),
       getDashboardStats({from:wcPrevFrom(),to:FROM}),
       getTenantPolicy().catch(()=>null),
-      isRealOrg?fetchAllProcessActivity():Promise.resolve({events:[]}),
+      fetchAllProcessActivity(),
     ]);
     if(!isActiveRenderTarget(target)) return;
     const stats=statsR.status==='fulfilled'&&statsR.value?statsR.value:{};
@@ -8948,7 +8948,7 @@ async function wcAlerts(){
   try{
     const [policyR,actR]=await Promise.allSettled([
       getTenantPolicy().catch(()=>null),
-      isRealOrg?fetchAllProcessActivity():Promise.resolve({events:[]}),
+      fetchAllProcessActivity(),
     ]);
     if(!isActiveRenderTarget(target)) return;
     const policy=policyR.status==='fulfilled'?policyR.value:null;
@@ -9190,7 +9190,7 @@ async function wcApps(){
   const target=document.getElementById('content');
   target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
   try{
-    const [policyR,actR]=await Promise.allSettled([getTenantPolicy(), isRealOrg?fetchAllProcessActivity():Promise.resolve({events:[]})]);
+    const [policyR,actR]=await Promise.allSettled([getTenantPolicy(), fetchAllProcessActivity()]);
     if(!isActiveRenderTarget(target)) return;
     if(policyR.status!=='fulfilled'||!policyR.value){ target.innerHTML='<div class="wc">'+adminErrorMarkup('apps',policyR.reason,'Could not load Applications')+'</div>'; return; }
     const policy=policyR.value;
@@ -10179,7 +10179,7 @@ async function wcPolicies(){
     const [rolesR,rulesR,catR,evR,actR,devR,headR]=await Promise.allSettled([getAdminRoles(),
       getTenantPolicyRules({}).catch(()=>({rules:[]})), getAdminCatalog().catch(()=>({})),
       getDashboardRoleEvidence({from:FROM,to:TO}).catch(()=>[]),
-      (isRealOrg?fetchAllProcessActivity():Promise.resolve({events:[]})).catch(()=>({events:[]})),
+      (fetchAllProcessActivity()).catch(()=>({events:[]})),
       adminFetch('/api/admin/devices?tenant_id='+encodeURIComponent(TENANT)).then(r=>r.json()).catch(()=>({devices:[]})),
       getTenantPolicy().catch(()=>null)]);
     if(!isActiveRenderTarget(target)) return;
