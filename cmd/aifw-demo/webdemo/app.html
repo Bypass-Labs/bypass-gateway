@@ -3155,15 +3155,72 @@ const sampleApps = [
   { id:'poe', name:'Poe', logo:'Po', logoBg:'#5865f2', tagCls:'danger', tag:'Shadow', reqs:127, barPct:1, barColor:'#d91440', status:'shadow', threats:8, wb:4 },
 ];
 
-const sampleUsers = [
-  { initials:'SC', name:'Sarah Chen', dept:'Engineering', email:'sarah.chen@meridian.com', risk:87, hits:23, bg:'var(--coral-bg)', fg:'var(--coral-fg)', cls:'hi' },
-  { initials:'MR', name:'Mike Rodriguez', dept:'Finance', email:'m.rodriguez@meridian.com', risk:81, hits:18, bg:'var(--coral-bg)', fg:'var(--coral-fg)', cls:'hi' },
-  { initials:'JP', name:'Jamie Patel', dept:'Sales', email:'jamie.patel@meridian.com', risk:64, hits:14, bg:'var(--warning-bg)', fg:'var(--warning-fg)', cls:'med' },
-  { initials:'DK', name:'David Kim', dept:'Engineering', email:'d.kim@meridian.com', risk:58, hits:11, bg:'var(--warning-bg)', fg:'var(--warning-fg)', cls:'med' },
-  { initials:'EB', name:'Elena Bianchi', dept:'Marketing', email:'e.bianchi@meridian.com', risk:51, hits:9, bg:'var(--warning-bg)', fg:'var(--warning-fg)', cls:'med' },
-  { initials:'TO', name:'Tomas Oliveira', dept:'Legal', email:'t.oliveira@meridian.com', risk:32, hits:6, bg:'var(--success-bg)', fg:'var(--success-fg)', cls:'lo' },
-  { initials:'NA', name:'Nadia Ahmed', dept:'Product', email:'n.ahmed@meridian.com', risk:28, hits:5, bg:'var(--success-bg)', fg:'var(--success-fg)', cls:'lo' },
+// ── Directory data model (AD-synced groups → policies → users) ────────────────
+// Groups sync from Active Directory. Policies bind to GROUPS, never directly to
+// users; a user inherits every policy of every group it belongs to. Group names
+// show as name_ru by default and name_en behind the EN/RU toggle.
+// Source: ad_groups_sample.yaml + ai_policies_sample.yaml (corp.demo.local).
+const AD_GROUPS = [
+  { sam:'SG-AI-AllUsers',       guid:'a1f2c3d4-0001-4a6b-9c1d-111111111111', ru:`ИИ — Все сотрудники`, en:`AI — All Employees`, dru:`Базовая группа: все штатные сотрудники, автоматически включаются при найме. Даёт доступ к стандартному чату.`, den:`Baseline group: all full-time employees, auto-enrolled on hire. Grants access to the standard chat experience.`, count:4820, source:'ad' },
+  { sam:'SG-AI-Eng-Developers', guid:'a1f2c3d4-0002-4a6b-9c1d-222222222222', ru:`ИИ — Разработчики`, en:`AI — Software Developers`, dru:`Инженеры-разработчики: помощь с кодом, code review, генерация тестов. Основной источник трафика шлюза (~55%).`, den:`Software engineers: code assistance, code review, test generation. The gateway main traffic source (~55%).`, count:640, source:'ad' },
+  { sam:'SG-AI-Eng-DevOps-Prod',guid:'a1f2c3d4-0003-4a6b-9c1d-333333333333', ru:`ИИ — DevOps (прод-доступ)`, en:`AI — DevOps (Prod Access)`, dru:`Инженеры с доступом к продовым учётным данным. Повышенный риск утечки секретов в промптах.`, den:`Engineers holding production credentials. Elevated risk of secrets leaking into prompts.`, count:58, source:'ad' },
+  { sam:'SG-AI-Support',        guid:'a1f2c3d4-0004-4a6b-9c1d-444444444444', ru:`ИИ — Служба поддержки`, en:`AI — Customer Support`, dru:`Суммаризация тикетов, черновики ответов клиентам. Высокий объём коротких запросов — важна низкая задержка.`, den:`Ticket summarization, customer reply drafts. High volume of short requests — low latency matters.`, count:210, source:'ad' },
+  { sam:'SG-AI-Sales-GTM',      guid:'a1f2c3d4-0005-4a6b-9c1d-555555555555', ru:`ИИ — Продажи и маркетинг`, en:`AI — Sales & GTM`, dru:`Черновики писем, подготовка к встречам, работа с данными CRM через утверждённый коннектор.`, den:`Email drafts, meeting prep, CRM data via the approved connector only.`, count:175, source:'ad' },
+  { sam:'SG-AI-HR-PeopleOps',   guid:'a1f2c3d4-0006-4a6b-9c1d-666666666666', ru:`ИИ — HR и кадры`, en:`AI — HR & People Ops`, dru:`Работа с персональными данными сотрудников. Обязательная DLP-редакция ПДн перед отправкой в модель.`, den:`Handles employee personal data. Mandatory DLP redaction of PII before prompts reach the model.`, count:42, source:'ad' },
+  { sam:'SG-AI-Finance',        guid:'a1f2c3d4-0007-4a6b-9c1d-777777777777', ru:`ИИ — Финансы`, en:`AI — Finance`, dru:`Аналитика, отчётность. Запрет на загрузку неопубликованной финансовой отчётности во внешние модели.`, den:`Analytics and reporting. Uploading unpublished financial statements to external models is prohibited.`, count:66, source:'ad' },
+  { sam:'SG-AI-Legal',          guid:'a1f2c3d4-0008-4a6b-9c1d-888888888888', ru:`ИИ — Юридический отдел`, en:`AI — Legal`, dru:`Работа с договорами. Только zero-retention эндпоинты, расширенное хранение журналов для legal hold.`, den:`Contract work. Zero-retention endpoints only, extended log retention for legal hold.`, count:18, source:'ad' },
+  { sam:'SG-AI-PowerUsers',     guid:'a1f2c3d4-0009-4a6b-9c1d-999999999999', ru:`ИИ — Продвинутые пользователи`, en:`AI — Power Users`, dru:`Доступ к флагманским моделям и повышенным лимитам. Членство по заявке с одобрением руководителя, пересмотр раз в квартал.`, den:`Access to frontier models and raised limits. Membership by request with manager approval, reviewed quarterly.`, count:120, source:'ad' },
+  { sam:'SG-AI-ServiceAccounts',guid:'a1f2c3d4-0010-4a6b-9c1d-aaaaaaaaaaaa', ru:`ИИ — Сервисные учётные записи`, en:`AI — Service Accounts`, dru:`Машинные учётки (CI/CD, внутренние агенты, боты). Доступ только по API-ключам, без интерактивного чата.`, den:`Machine identities (CI/CD, internal agents, bots). API-key access only, no interactive chat.`, count:14, source:'ad' },
+  { sam:'SG-AI-Contractors',    guid:'a1f2c3d4-0011-4a6b-9c1d-bbbbbbbbbbbb', ru:`ИИ — Внешние подрядчики`, en:`AI — External Contractors`, dru:`Подрядчики и аутстафф. Ограниченный набор моделей, полное журналирование сессий, запрет вставки исходного кода.`, den:`Contractors and outstaffed workers. Limited model set, full session logging, no source-code paste.`, count:95, source:'ad' },
+  { sam:'SG-AI-Restricted',     guid:'a1f2c3d4-0012-4a6b-9c1d-cccccccccccc', ru:`ИИ — Ограниченный режим`, en:`AI — Restricted Mode`, dru:`Пользователи в особо чувствительных ролях или на период служебной проверки. Чат без инструментов, файлов и веб-доступа.`, den:`Users in highly sensitive roles or under internal review. Chat only — no tools, no files, no web access.`, count:6, source:'ad' },
+  { sam:'SG-AI-Exception-Temp', guid:'a1f2c3d4-0013-4a6b-9c1d-dddddddddddd', ru:`ИИ — Временные исключения`, en:`AI — Temporary Exceptions`, dru:`Точечные исключения из политик (break-glass) с обязательной датой истечения. Автоматическая очистка при синхронизации.`, den:`Targeted break-glass policy exceptions with a mandatory expiry date. Auto-cleaned on sync.`, count:3, source:'ad' },
 ];
+const AI_POLICIES = [
+  { id:'pol-000', priority:100, ru:`Базовый уровень доступа`, en:`Default-Model-Tier`, groups:['SG-AI-AllUsers'], dru:`Стандартный уровень для всех сотрудников: модели среднего класса, дневной лимит запросов, файлы до 10 МБ.`, den:`Standard tier for all employees: mid-class models, daily request limit, files up to 10 MB.`, deflt:true },
+  { id:'pol-010', priority:90,  ru:`Доступ к флагманским моделям`, en:`Frontier-Model-Access`, groups:['SG-AI-PowerUsers','SG-AI-Eng-Developers'], dru:`Разблокирует флагманские модели и повышенные лимиты токенов. Повторная SSO-аутентификация каждые 12 часов.`, den:`Unlocks frontier models and raised token limits. SSO re-authentication every 12 hours.` },
+  { id:'pol-015', priority:85,  ru:`Маршрутизация по задачам`, en:`Use-Case-Model-Routing`, groups:['SG-AI-Support'], dru:`Короткие запросы поддержки направляются на быстрые модели с низкой задержкой; экономия бюджета без потери качества.`, den:`Short support requests route to fast low-latency models; saves budget without quality loss.` },
+  { id:'pol-020', priority:20,  ru:`Обязательная редакция ПДн`, en:`PII-Redaction-Enforced`, groups:['SG-AI-HR-PeopleOps','SG-AI-Finance'], dru:`Встроенная DLP-проверка каждого промпта: СНИЛС, паспортные данные, зарплаты и табельные номера редактируются до отправки в модель.`, den:`Inline DLP scan of every prompt: national IDs, passport data, salaries and employee numbers are redacted before reaching the model.` },
+  { id:'pol-030', priority:10,  ru:`Блокировка секретов`, en:`Privileged-Secrets-Block`, groups:['SG-AI-Eng-DevOps-Prod','SG-AI-ServiceAccounts'], dru:`Сканирование промптов на API-ключи, сертификаты и строки подключения (regex + энтропия). Жёсткая блокировка с оповещением SecOps.`, den:`Prompt scanning for API keys, certificates and connection strings (regex + entropy). Hard block with a SecOps alert.` },
+  { id:'pol-040', priority:15,  ru:`Запрет выноса кода`, en:`No-Code-Exfil`, groups:['SG-AI-Contractors'], dru:`Для подрядчиков: запрет вставки исходного кода, отключение репозиторных инструментов, полное журналирование сессий.`, den:`For contractors: source-code paste blocked, repo-connected tools disabled, full session transcripts logged.` },
+  { id:'pol-050', priority:25,  ru:`Хранение для юридических целей`, en:`Legal-Hold-Retention`, groups:['SG-AI-Legal'], dru:`Хранение всех диалогов 7 лет, только zero-retention эндпоинты провайдера, запрет передачи данных для обучения моделей.`, den:`All conversations retained 7 years, provider zero-retention endpoints only, no data sharing for model training.` },
+  { id:'pol-060', priority:30,  ru:`Граница клиентских данных`, en:`Customer-Data-Boundary`, groups:['SG-AI-Sales-GTM'], dru:`Данные CRM — только через утверждённый коннектор; клиентские ПДн в свободном тексте помечаются на проверку.`, den:`CRM data via the approved connector only; free-text customer PII gets flagged for review.` },
+  { id:'pol-070', priority:5,   ru:`Режим «только чат»`, en:`Read-Only-Mode`, groups:['SG-AI-Restricted'], dru:`Чат разрешён, но без инструментов, веб-поиска и загрузки файлов. Мониторинг сессий в реальном времени.`, den:`Chat allowed, but no tools, no web search, no file uploads. Real-time session monitoring.` },
+  { id:'pol-080', priority:40,  ru:`Бюджетные лимиты по отделам`, en:`Department-Budget-Caps`, groups:['SG-AI-AllUsers'], dru:`Месячный бюджет токенов на отдел; при достижении 80% — уведомление руководителю, при 100% — переключение на дешёвые модели.`, den:`Monthly token budget per department; at 80% the manager is notified, at 100% users fall back to cheaper models.` },
+  { id:'pol-090', priority:3,   ru:`Временные исключения (break-glass)`, en:`Temporary-Exception-Override`, groups:['SG-AI-Exception-Temp'], dru:`Точечное снятие ограничений с обязательной датой истечения и двойным одобрением (руководитель + ИБ). Все действия — в аудит.`, den:`Targeted restriction override with a mandatory expiry date and dual approval (manager + security). Everything is audited.` },
+];
+const glabel = g => g ? (currentLang==='ru' ? g.ru : g.en) : '';
+const groupBySam = s => AD_GROUPS.find(g => g.sam===s);
+const groupPolicies = sam => AI_POLICIES.filter(p => p.groups.includes(sam)).sort((a,b)=>a.priority-b.priority);
+
+// Sample members. Every user belongs to SG-AI-AllUsers plus specific groups, so
+// every group shows real members. Membership is editable from the user drawer.
+const sampleUsers = [
+  { initials:'SC', name:'Sarah Chen',       dept:'Engineering', email:'sarah.chen@corp.demo', risk:87, hits:23, cls:'hi',  groups:['SG-AI-AllUsers','SG-AI-Eng-Developers','SG-AI-Eng-DevOps-Prod','SG-AI-PowerUsers'] },
+  { initials:'DK', name:'David Kim',        dept:'Engineering', email:'d.kim@corp.demo',       risk:58, hits:11, cls:'med', groups:['SG-AI-AllUsers','SG-AI-Eng-Developers'] },
+  { initials:'PM', name:'Priya Mehta',      dept:'Engineering', email:'p.mehta@corp.demo',     risk:44, hits:8,  cls:'med', groups:['SG-AI-AllUsers','SG-AI-Eng-Developers','SG-AI-PowerUsers'] },
+  { initials:'LG', name:'Lukas Gruber',     dept:'Engineering', email:'l.gruber@corp.demo',    risk:36, hits:6,  cls:'lo',  groups:['SG-AI-AllUsers','SG-AI-Eng-Developers'] },
+  { initials:'RO', name:'Rafael Ortiz',     dept:'Platform',    email:'r.ortiz@corp.demo',     risk:79, hits:17, cls:'hi',  groups:['SG-AI-AllUsers','SG-AI-Eng-DevOps-Prod'] },
+  { initials:'JP', name:'Jamie Patel',      dept:'Sales',       email:'jamie.patel@corp.demo', risk:64, hits:14, cls:'med', groups:['SG-AI-AllUsers','SG-AI-Sales-GTM'] },
+  { initials:'EB', name:'Elena Bianchi',    dept:'Marketing',   email:'e.bianchi@corp.demo',   risk:51, hits:9,  cls:'med', groups:['SG-AI-AllUsers','SG-AI-Sales-GTM'] },
+  { initials:'AH', name:'Aisha Hassan',     dept:'Support',     email:'a.hassan@corp.demo',    risk:29, hits:5,  cls:'lo',  groups:['SG-AI-AllUsers','SG-AI-Support'] },
+  { initials:'TN', name:'Thomas Nguyen',    dept:'Support',     email:'t.nguyen@corp.demo',    risk:22, hits:4,  cls:'lo',  groups:['SG-AI-AllUsers','SG-AI-Support'] },
+  { initials:'MR', name:'Mike Rodriguez',   dept:'Finance',     email:'m.rodriguez@corp.demo', risk:81, hits:18, cls:'hi',  groups:['SG-AI-AllUsers','SG-AI-Finance'] },
+  { initials:'YK', name:'Yuki Tanaka',      dept:'Finance',     email:'y.tanaka@corp.demo',    risk:41, hits:7,  cls:'med', groups:['SG-AI-AllUsers','SG-AI-Finance'] },
+  { initials:'GH', name:'Grace Hoffman',    dept:'People Ops',  email:'g.hoffman@corp.demo',   risk:33, hits:6,  cls:'lo',  groups:['SG-AI-AllUsers','SG-AI-HR-PeopleOps'] },
+  { initials:'OK', name:'Omar Khan',        dept:'People Ops',  email:'o.khan@corp.demo',      risk:27, hits:4,  cls:'lo',  groups:['SG-AI-AllUsers','SG-AI-HR-PeopleOps'] },
+  { initials:'TO', name:'Tomas Oliveira',   dept:'Legal',       email:'t.oliveira@corp.demo',  risk:32, hits:6,  cls:'lo',  groups:['SG-AI-AllUsers','SG-AI-Legal'] },
+  { initials:'CV', name:'Clara Vogel',      dept:'Legal',       email:'c.vogel@corp.demo',     risk:24, hits:3,  cls:'lo',  groups:['SG-AI-AllUsers','SG-AI-Legal'] },
+  { initials:'NA', name:'Nadia Ahmed',      dept:'Product',     email:'n.ahmed@corp.demo',     risk:28, hits:5,  cls:'lo',  groups:['SG-AI-AllUsers','SG-AI-PowerUsers'] },
+  { initials:'BC', name:'Ben Carter',       dept:'Contractor',  email:'b.carter@ext.corp.demo',risk:69, hits:13, cls:'med', groups:['SG-AI-AllUsers','SG-AI-Contractors'] },
+  { initials:'IM', name:'Irina Morozova',   dept:'Contractor',  email:'i.morozova@ext.corp.demo',risk:55,hits:10, cls:'med', groups:['SG-AI-AllUsers','SG-AI-Contractors'] },
+  { initials:'FS', name:'Felix Schulz',     dept:'Security',    email:'f.schulz@corp.demo',    risk:18, hits:2,  cls:'lo',  groups:['SG-AI-AllUsers','SG-AI-Restricted'] },
+  { initials:'MV', name:'Maria Volkova',    dept:'Executive',   email:'m.volkova@corp.demo',   risk:12, hits:1,  cls:'lo',  groups:['SG-AI-AllUsers','SG-AI-PowerUsers','SG-AI-Exception-Temp'] },
+  { initials:'CI', name:'svc-ci-runner',    dept:'Service',     email:'ci-runner@svc.corp.demo',risk:47,hits:8,  cls:'med', groups:['SG-AI-ServiceAccounts'] },
+  { initials:'BT', name:'svc-support-bot',  dept:'Service',     email:'support-bot@svc.corp.demo',risk:35,hits:6,cls:'lo',  groups:['SG-AI-ServiceAccounts'] },
+];
+const AV_CLS = { hi:{bg:'var(--coral-bg)',fg:'var(--coral-fg)'}, med:{bg:'var(--warning-bg)',fg:'var(--warning-fg)'}, lo:{bg:'var(--success-bg)',fg:'var(--success-fg)'} };
+sampleUsers.forEach(u => { const c=AV_CLS[u.cls]||AV_CLS.lo; u.bg=c.bg; u.fg=c.fg; });
+const groupMembers = sam => sampleUsers.filter(u => Array.isArray(u.groups) && u.groups.includes(sam));
 
 // AI agents / service identities. Agents run on managed hardware (often the
 // owner's own laptop) and are governed by the same rules & roles as people.
@@ -3176,20 +3233,16 @@ const sampleAgents = [
   { initials:'CR', name:'Contract Redline Agent', owner:'Tomas Oliveira', host:'t.oliveira-mbp', model:'claude-sonnet-4', status:'paused', hits:0, bg:'var(--surface-3)', fg:'var(--text-2)', cls:'lo' },
 ];
 
-// Directory groups imported from the identity provider (Entra / Active
-// Directory). Membership and policy bindings sync automatically; these mirror
-// the security groups a bank typically imports from SSO.
-const sampleGroups = [
-  { name:'Executive Leadership', source:'entra', members:8, policy:'Executive', sync:'synced' },
-  { name:'Retail Banking', source:'entra', members:214, policy:'Customer-facing teams', sync:'synced' },
-  { name:'Commercial Lending', source:'entra', members:63, policy:'Commercial Lending', sync:'synced' },
-  { name:'Risk & Compliance', source:'entra', members:41, policy:'Risk & Compliance', sync:'synced' },
-  { name:'Treasury & Finance', source:'entra', members:37, policy:'Engineering protections', sync:'synced' },
-  { name:'IT & InfoSec', source:'entra', members:52, policy:'Engineering protections', sync:'synced' },
-  { name:'Legal', source:'entra', members:14, policy:'Legal hold', sync:'synced' },
-  { name:'Human Resources', source:'entra', members:19, policy:'Customer-facing teams', sync:'synced' },
-  { name:'External Contractors', source:'ad', members:28, policy:'Restricted', sync:'pending' },
-];
+// Demo directory groups: display-ready view of AD_GROUPS with lang-aware name +
+// derived applied-policy. `members` is the real AD count; named sample members
+// come from groupMembers(sam).
+const sampleGroups = AD_GROUPS.map(g => ({
+  id:g.sam, sam:g.sam, guid:g.guid, ru:g.ru, en:g.en, dru:g.dru, den:g.den,
+  source:g.source, members:g.count, sync:'synced',
+  get name(){ return glabel(this); },
+  get policies(){ return groupPolicies(g.sam); },
+  get policy(){ const p=groupPolicies(g.sam); return p.length ? glabel(p[0])+(p.length>1?` +${p.length-1}`:'') : ''; },
+}));
 
 const sampleEvents = [
   { tMin:2, verdict:'wouldblock', rule:'Secrets & credentials', prompt:'sk-proj-aX7f...9jK2 — production OpenAI key pasted', user:'Sarah Chen', av:'SC', avBg:'var(--coral-bg)', avFg:'var(--coral-fg)', app:'ChatGPT', payload:'Please help me debug why my chat completion is failing with this key: sk-demo-redacted.', hits:['sk-demo-redacted'] },
@@ -3202,11 +3255,13 @@ const sampleEvents = [
   { tMin:42, verdict:'allow', rule:'No match', prompt:'Write a Python decorator for rate limiting with Redis…', user:'Nadia Ahmed', av:'NA', avBg:'var(--success-bg)', avFg:'var(--success-fg)', app:'Claude Team', payload:'Write a Python decorator for rate limiting using Redis. Support sliding and fixed window.', hits:[] },
 ];
 
-const samplePolicies = [
-  { name:'Default catch-all', desc:'Applies every enabled rule to every user.', bound:'all users', method:'Built-in', enabled:true },
-  { name:'Engineering protections', desc:'Engineers can use code patterns; secrets blocked.', bound:'Engineering', method:'AI-generated', enabled:true },
-  { name:'Customer-facing teams', desc:'Sales, Support, Marketing: block cards & SSNs.', bound:'Sales, Support, Marketing', method:'Recommended', enabled:true },
-];
+// Policies bind to GROUPS (never directly to users). Derived from AI_POLICIES;
+// `bound` lists the assigned group display names.
+const samplePolicies = AI_POLICIES.map(p => ({
+  id:p.id, name:glabel(p), desc:(currentLang==='ru'?p.dru:p.den), priority:p.priority,
+  bound:p.groups.map(s=>{const g=groupBySam(s);return g?glabel(g):s;}).join(', '),
+  method:'AD-synced', enabled:true,
+}));
 
 const tsData = {
   labels: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
@@ -4154,10 +4209,14 @@ window.openEventDrawer = i => {
   openDrawerShell();
 };
 
+window.addUserToGroup = (name, sam) => { const u=sampleUsers.find(x=>x.name===name); if(u&&sam&&Array.isArray(u.groups)&&!u.groups.includes(sam)){ u.groups.push(sam); const g=groupBySam(sam); showToast(`Added to ${g?glabel(g):sam}`); openUserDrawer(name); } };
+window.removeUserFromGroup = (name, sam) => { const u=sampleUsers.find(x=>x.name===name); if(u&&Array.isArray(u.groups)){ u.groups=u.groups.filter(s=>s!==sam); showToast('Removed from group'); openUserDrawer(name); } };
 window.openUserDrawer = name => {
   const u = sampleUsers.find(x => x.name === name);
   if (!u) return;
   const userEvts = sampleEvents.filter(e => e.user === name);
+  const userGroups = Array.isArray(u.groups)?u.groups:[];
+  const userPols = [...new Set(userGroups.flatMap(sam=>groupPolicies(sam).map(p=>p.id)))].map(id=>AI_POLICIES.find(p=>p.id===id)).filter(Boolean).sort((a,b)=>a.priority-b.priority);
   document.getElementById('drawerTitle').textContent = u.name;
   document.getElementById('drawerSubtitle').textContent = `${u.dept} · ${u.email}`;
   const sevStyle = u.cls==='hi'?'background:var(--danger-bg);color:var(--danger-fg);':u.cls==='med'?'background:var(--warning-bg);color:var(--warning-fg);':'background:var(--success-bg);color:var(--success-fg);';
@@ -4166,6 +4225,21 @@ window.openUserDrawer = name => {
       <span class="user-av" style="background:${u.bg};color:${u.fg};width:48px;height:48px;font-size:18px;">${u.initials}</span>
       <div style="flex:1;"><div style="font-size:15px;font-weight:500;">${u.name}</div><div style="font-size:12px;color:var(--text-2);margin-top:2px;">${u.dept} · ${u.email}</div></div>
       <div style="text-align:right;"><div style="font-size:11px;color:var(--text-3);text-transform:uppercase;">Risk</div><div style="font-size:20px;font-weight:500;padding:2px 10px;border-radius:6px;${sevStyle}">${u.risk}</div></div>
+    </div>
+    <div class="drawer-section"><h4>Groups</h4>
+      ${userGroups.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${userGroups.map(sam=>{const gg=groupBySam(sam);const base=sam==='SG-AI-AllUsers';return `<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);font-size:11px;display:inline-flex;align-items:center;gap:6px;padding:4px 4px 4px 9px;">${esc(gg?glabel(gg):sam)}${base?'':`<button type="button" aria-label="Remove from group" title="Remove" style="background:none;border:0;color:inherit;cursor:pointer;padding:0 4px;font-size:14px;line-height:1;opacity:.75;" onclick="event.stopPropagation();removeUserFromGroup('${esc(u.name)}','${esc(sam)}')">×</button>`}</span>`;}).join('')}</div>`
+        :`<p style="font-size:12px;color:var(--text-3);margin:0 0 10px;">Not a member of any group.</p>`}
+      <div style="display:flex;gap:8px;">
+        <select id="addGroupSel" class="input" style="flex:1;min-width:0;font-size:12px;height:34px;">
+          <option value="">Add to group…</option>
+          ${AD_GROUPS.filter(gg=>!userGroups.includes(gg.sam)).map(gg=>`<option value="${esc(gg.sam)}">${esc(glabel(gg))}</option>`).join('')}
+        </select>
+        <button type="button" class="btn" style="font-size:12px;" onclick="var s=document.getElementById('addGroupSel');if(s&&s.value)addUserToGroup('${esc(u.name)}',s.value)">Add</button>
+      </div>
+    </div>
+    <div class="drawer-section"><h4>Effective policies</h4>
+      <p style="font-size:11.5px;color:var(--text-3);margin:0 0 8px;">Inherited from group membership · deny overrides allow.</p>
+      ${userPols.length?`<div style="display:flex;flex-direction:column;gap:5px;">${userPols.map(p=>`<div style="display:flex;align-items:center;gap:9px;padding:8px 10px;background:var(--surface-2);border-radius:var(--radius-md);"><span class="tag" style="background:var(--info-bg);color:var(--info-fg);font-size:10px;font-family:var(--font-mono);">${esc(p.id)}</span><span style="flex:1;min-width:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(glabel(p))}</span><span style="font-size:11px;color:var(--text-3);">P${p.priority}</span></div>`).join('')}</div>`:`<p style="font-size:12px;color:var(--text-3);margin:0;">No effective policy.</p>`}
     </div>
     <div class="drawer-kv" style="margin-bottom:20px;">
       <div class="drawer-k">Total hits</div><div class="drawer-v" style="font-family:var(--font-sans);">${u.hits} hits</div>
@@ -6811,7 +6885,7 @@ async function renderGroupsView() {
     catch(e){ loadError=e; }
     if(!isActiveRenderTarget(c)) return;
   } else {
-    groups=sampleGroups.map((g,i)=>({id:'demo-'+i,name:g.name,source:g.source,policy:g.policy,members:Number(g.members)||0,sync:g.sync}));
+    groups=sampleGroups.map(g=>({id:g.sam,sam:g.sam,guid:g.guid,name:g.name,source:g.source,policy:g.policy,policies:g.policies,dru:g.dru,den:g.den,members:Number(g.members)||0,sync:g.sync}));
     ssoManaged=true;
   }
   window.ugGroups=groups; window.ugSsoManaged=ssoManaged;
@@ -6866,26 +6940,38 @@ window.openGroupDrawer = id => {
   if (!g) return;
   const srcLabel = GR_SOURCE_LABEL[g.source]||'Directory';
   const isManual = g.source==='manual';
+  const desc = g.dru||g.den ? (currentLang==='ru'?g.dru:g.den) : '';
+  const pols = Array.isArray(g.policies)?g.policies:[];
+  const members = g.sam ? groupMembers(g.sam) : [];
+  const shown = members.slice(0,12);
   document.getElementById('drawerTitle').textContent = g.name;
-  document.getElementById('drawerSubtitle').textContent = `${srcLabel} · ${Number(g.members)||0} members`;
+  document.getElementById('drawerSubtitle').textContent = `${srcLabel} · ${fmtNum(Number(g.members)||0)} ${t('d.ug.members')}`;
   document.getElementById('drawerBody').innerHTML = `
-    <div style="display:flex;align-items:center;gap:14px;padding:14px;background:var(--surface-2);border-radius:var(--radius-md);margin-bottom:20px;">
+    <div style="display:flex;align-items:center;gap:14px;padding:14px;background:var(--surface-2);border-radius:var(--radius-md);margin-bottom:16px;">
       <span class="user-av" style="background:var(--purple-bg);color:var(--purple-fg);width:48px;height:48px;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
-      <div style="flex:1;"><div style="font-size:15px;font-weight:500;">${esc(g.name)}</div><div style="font-size:12px;color:var(--text-2);margin-top:2px;">${esc(srcLabel)}</div></div>
+      <div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:500;">${esc(g.name)}</div><div style="font-size:12px;color:var(--text-2);margin-top:2px;">${esc(srcLabel)}${g.guid?' · '+esc(String(g.guid).slice(0,8)):''}</div></div>
       ${grSyncTag(g.sync)}
     </div>
-    <div class="drawer-kv" style="margin-bottom:20px;">
-      <div class="drawer-k">${t('d.ug.gr_membership')}</div><div class="drawer-v" style="font-family:var(--font-sans);">${Number(g.members)||0} members</div>
-      <div class="drawer-k">${t('d.ug.gr_syncedfrom')}</div><div class="drawer-v" style="font-family:var(--font-sans);">${isManual?'Manually defined':esc(srcLabel)}</div>
-      <div class="drawer-k">${t('d.ug.gr_binding')}</div><div class="drawer-v" style="font-family:var(--font-sans);">${g.policy?esc(g.policy):'None'}</div>
-    </div>
+    ${desc?`<p style="font-size:12.5px;color:var(--text-2);line-height:1.55;margin:0 0 16px;">${esc(desc)}</p>`:''}
     <div class="drawer-section"><h4>${t('d.ug.gr_binding')}</h4>
-      <p style="font-size:12px;color:var(--text-2);line-height:1.55;margin:0 0 10px;">${t('d.ug.gr_note')}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn" onclick="closeDrawer();nav('roles')">${t('d.ug.gr_openpolicy')}</button>
-        ${isManual?`<button type="button" class="btn" style="font-size:12px;" onclick="openEditGroup('${esc(g.id)}')">Edit</button><button type="button" class="btn" style="font-size:12px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="deleteGroupConfirm('${esc(g.id)}')">Delete</button>`:''}
-      </div>
-    </div>`;
+      ${pols.length?`<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">${pols.map(p=>`<button type="button" style="display:flex;align-items:center;gap:10px;padding:9px 11px;background:var(--surface-2);border:.5px solid var(--border);border-radius:var(--radius-md);width:100%;text-align:left;cursor:pointer;font:inherit;" onclick="closeDrawer();nav('roles')">
+        <span class="tag" style="background:var(--info-bg);color:var(--info-fg);font-size:10px;font-family:var(--font-mono);">${esc(p.id)}</span>
+        <span style="flex:1;min-width:0;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(glabel(p))}</span>
+        <span style="font-size:11px;color:var(--text-3);">P${p.priority}</span></button>`).join('')}</div>`:`<p style="font-size:12px;color:var(--text-3);margin:0 0 8px;">No policy bound to this group.</p>`}
+      <p style="font-size:11.5px;color:var(--text-3);line-height:1.5;margin:0;">${t('d.ug.gr_note')}</p>
+    </div>
+    <div class="drawer-section"><h4>${t('d.ug.gr_membership')} · ${fmtNum(Number(g.members)||0)}</h4>
+      ${shown.length?`<div style="display:flex;flex-direction:column;gap:2px;">${shown.map(u=>`<button type="button" style="display:flex;align-items:center;gap:10px;padding:8px 6px;background:none;border:0;border-radius:var(--radius-md);width:100%;text-align:left;cursor:pointer;font:inherit;" onmouseover="this.style.background='var(--surface-2)'" onmouseout="this.style.background='none'" onclick="openUserDrawer('${esc(u.name)}')">
+        <span class="user-av" style="background:${u.bg};color:${u.fg};width:28px;height:28px;font-size:10px;">${esc(u.initials)}</span>
+        <div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:500;">${esc(u.name)}</div><div style="font-size:11px;color:var(--text-3);">${esc(u.email)}</div></div>
+        <span style="font-size:11px;color:var(--text-3);">${esc(u.dept)}</span></button>`).join('')}</div>
+        ${members.length>shown.length||Number(g.members)>members.length?`<p style="font-size:11.5px;color:var(--text-3);margin:8px 0 0;">Showing ${shown.length} of ${fmtNum(Number(g.members)||members.length)} members · the rest sync from the directory.</p>`:''}`
+        :`<p style="font-size:12px;color:var(--text-3);margin:0;">No named members in this sample.</p>`}
+    </div>
+    ${isManual?`<div class="drawer-section"><div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn" style="font-size:12px;" onclick="openEditGroup('${esc(g.id)}')">Edit group</button>
+      <button type="button" class="btn" style="font-size:12px;color:var(--danger-fg);border-color:var(--danger-fg);" onclick="deleteGroupConfirm('${esc(g.id)}')">Delete group</button>
+    </div></div>`:''}`;
   openDrawerShell();
 };
 function groupFormDrawer(title, sub, g){
