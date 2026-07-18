@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" type="image/svg+xml" href="/logo-shield.svg">
+<link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -120,30 +120,31 @@
   .side-link .count{margin-left:auto;font-size:11px;color:var(--text-3);background:var(--surface-2);padding:2px 6px;border-radius:10px;}
   .side-link.on .count{background:var(--surface-3);}
   .side-spacer{flex:1;}
-  .side-bot{margin-top:auto;padding:10px 12px;display:flex;}
+  .side-bot{margin-top:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px;}
   .avatar{width:24px;height:24px;border-radius:50%;background:var(--purple-bg);color:var(--purple-fg);display:inline-flex;align-items:center;justify-content:center;font-weight:500;font-size:11px;border:0;padding:0;cursor:pointer;}
 
-  /* Collapsible sidebar (desktop icon rail) */
+  /* Collapsible sidebar (desktop icon rail). Collapse toggle lives at the
+     bottom of the nav, directly above the Assistant button. */
   .nav-collapse-btn{display:none;}
   @media (min-width:901px){
-    .side-brand{align-items:center;}
-    .nav-collapse-btn{display:grid;place-items:center;width:28px;height:28px;position:absolute;right:8px;top:50%;transform:translateY(-50%);border-radius:7px;border:0.5px solid var(--border-2);background:transparent;color:var(--text-3);cursor:pointer;flex:none;}
+    .nav-collapse-btn{display:flex;align-items:center;justify-content:flex-start;gap:9px;width:100%;padding:8px 12px;border:0.5px solid var(--border-2);border-radius:11px;background:transparent;color:var(--text-2);cursor:pointer;font:inherit;font-size:12px;font-weight:500;}
     .nav-collapse-btn:hover{background:var(--surface-2);color:var(--text);}
-    .nav-collapse-btn svg{width:14px;height:14px;transition:transform .18s;}
-    body.nav-collapsed .layout{grid-template-columns:66px 1fr;}
-    body.nav-collapsed .side{padding-left:9px;padding-right:9px;}
+    .nav-collapse-btn svg{width:17px;height:17px;flex:none;transition:transform .18s;}
+    body.nav-collapsed .layout{grid-template-columns:72px 1fr;}
+    body.nav-collapsed .side{padding-left:11px;padding-right:11px;}
     body.nav-collapsed .side-brand{flex-direction:column;gap:10px;padding:10px 0 8px;border-bottom:0;margin-bottom:2px;}
     body.nav-collapsed .side-brand-info{display:none;}
-    body.nav-collapsed .nav-collapse-btn{margin-left:0;}
-    body.nav-collapsed .nav-collapse-btn svg{transform:rotate(180deg);}
     body.nav-collapsed .side-org{justify-content:center;padding:8px;}
     body.nav-collapsed .side-org-main{display:none;}
     body.nav-collapsed .side-cat{visibility:hidden;height:8px;padding:10px 0 2px;overflow:hidden;}
     body.nav-collapsed .side-link{justify-content:center;padding:9px 0;position:relative;}
     body.nav-collapsed .side-link span:not(.count){display:none;}
     body.nav-collapsed .side-link .count{position:absolute;top:2px;right:9px;margin:0;padding:0 4px;min-width:0;font-size:9px;line-height:1.5;}
-    body.nav-collapsed .side-bot{justify-content:center;}
-    body.nav-collapsed .side-bot span,body.nav-collapsed .side-bot button{display:none;}
+    body.nav-collapsed .side-bot{align-items:center;}
+    body.nav-collapsed .nav-collapse-btn{justify-content:center;padding:9px 0;}
+    body.nav-collapsed .nav-collapse-label,body.nav-collapsed .ai-assist span{display:none;}
+    body.nav-collapsed .nav-collapse-ic{transform:rotate(180deg);}
+    body.nav-collapsed .ai-assist{padding-left:0;padding-right:0;}
   }
   .ai-assist{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:10px 14px;border:0;border-radius:11px;background:linear-gradient(135deg,#7b5cff 0%,#3b82f6 45%,#12b981 100%);color:#fff;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;box-shadow:0 3px 12px rgba(123,92,255,.28);transition:filter .12s,transform .12s;}
   .ai-assist:hover{filter:brightness(1.06);}
@@ -311,6 +312,14 @@
   .card-title{font-size:13px;font-weight:500;margin:0;}
   .card-sub{font-size:11px;color:var(--text-3);margin-top:2px;}
   .chart-wrap{height:220px;width:100%;position:relative;}
+  .ts-hover-layer{position:absolute;inset:0;z-index:2;}
+  .ts-hcol{position:absolute;top:0;bottom:22px;cursor:crosshair;}
+  .ts-guide{position:absolute;top:4px;bottom:24px;width:1px;background:var(--text-3);opacity:.45;pointer-events:none;z-index:1;}
+  .ts-tip{position:absolute;top:2px;transform:translateX(-50%);background:var(--surface);border:.5px solid var(--border-2);border-radius:9px;box-shadow:0 6px 20px rgba(0,0,0,.15);padding:8px 11px;pointer-events:none;z-index:4;min-width:132px;}
+  .ts-tip-h{font-weight:600;font-size:11px;margin-bottom:5px;color:var(--text);}
+  .ts-tip-r{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-2);line-height:1.75;}
+  .ts-tip-r .d{width:8px;height:8px;border-radius:2px;flex:none;}
+  .ts-tip-r b{margin-left:auto;font-family:var(--font-mono);color:var(--text);font-weight:600;}
   .chart-legend{display:flex;gap:16px;margin-top:8px;font-size:11px;color:var(--text-2);}
   .chart-legend span{display:inline-flex;align-items:center;gap:5px;}
   .chart-legend i{width:10px;height:10px;border-radius:2px;display:inline-block;}
@@ -1674,9 +1683,6 @@
         <span id="sideOrgSub" hidden></span>
         <span id="sideOrgIc" hidden></span>
       </div>
-      <button class="nav-collapse-btn" id="navCollapseBtn" onclick="toggleNavCollapsed()" title="Collapse menu" aria-label="Collapse menu">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 3 5 8l5 5"/></svg>
-      </button>
     </div>
 
     <a class="side-link" data-view="tasks" id="sideTasksLink" style="display:none;margin-bottom:8px;background:linear-gradient(135deg,rgba(0,181,106,0.10),rgba(18,233,147,0.08));border:0.5px solid rgba(0,181,106,0.20);">
@@ -1752,6 +1758,10 @@
 
     <div class="side-spacer"></div>
     <div class="side-bot">
+      <button class="nav-collapse-btn" id="navCollapseBtn" onclick="toggleNavCollapsed()" title="Collapse menu" aria-label="Collapse menu">
+        <svg class="nav-collapse-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m15 9-2 3 2 3"/></svg>
+        <span class="nav-collapse-label" data-i18n="d.side.collapse">Collapse</span>
+      </button>
       <button type="button" class="ai-assist" onclick="copOpen()" aria-label="AI assistant">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
         <span data-i18n="d.assistant">Assistant</span></button>
@@ -2270,6 +2280,7 @@ const i18n = {
     'd.side.overview': 'Overview', 'd.side.events': 'Events', 'd.side.apps': 'Applications',
     'd.side.alerts': 'Alerts',
     'd.side.compliance': 'Compliance', 'd.side.chain': 'Audit chain',
+    'd.side.collapse': 'Collapse',
     'd.side.rules': 'Rules', 'd.side.users': 'Users & groups', 'd.ug.people':'People','d.ug.agents':'Agents','d.ug.roles':'Roles & groups','d.ug.members':'members','d.ug.norole':'No one assigned','d.ug.assign':'Assign on Devices →',
     'd.ug.groups_h':'Directory groups','d.ug.groups_sub':'Imported from your identity provider. Membership and policy bindings sync automatically.','d.ug.gr_group':'Group','d.ug.gr_source':'Source','d.ug.gr_members':'Members','d.ug.gr_policy':'Applied role / policy','d.ug.gr_sync':'Sync',
     'd.ag.title':'AI agents','d.ag.sub':'Autonomous and assistive agents running on managed hardware, governed by the same rules and roles as people.','d.ag.th_agent':'Agent','d.ag.th_owner':'Owner','d.ag.th_host':'Host','d.ag.th_model':'Model','d.ag.th_status':'Status','d.ag.th_hits':'Flags','d.ag.total':'Agents','d.ag.active':'Active now','d.ag.attention':'Need review','d.ag.search':'Search agents…',
@@ -2408,6 +2419,7 @@ const i18n = {
     'd.ov.traffic_title': 'AI traffic & threats', 'd.ov.traffic_sub': 'Requests and threats, last 30 days',
     'd.ov.detect_title': 'Detection breakdown', 'd.ov.detect_sub': 'By rule category · {n} total',
     'd.ov.threats': 'threats', 'd.ov.records': 'records', 'd.ov.no_threats': 'No threat data yet', 'd.ov.no_reasons': 'No audit reason data in this period',
+    'd.ov.ts.requests': 'Requests', 'd.ov.ts.threats': 'Threats', 'd.ov.ts.blocked': 'Blocked',
     'd.ov.apps_title': 'AI applications in use', 'd.ov.apps_sub': '{n} detected',
     'd.ov.apps_empty': 'No AI applications detected yet. Install the browser extension or desktop client to start monitoring.',
     'd.ov.users_title': 'Users at highest risk', 'd.ov.users_sub': 'Ranked by threats triggered',
@@ -2516,7 +2528,7 @@ const i18n = {
     'd.fp.tools_denied': 'Tools denied', 'd.fp.topics_denied': 'Topics denied', 'd.fp.budget': 'Budget',
     'd.fp.loading': 'Loading policies…',
     // Activity detail labels
-    'd.fa.device_id': 'Device ID', 'd.fa.model': 'Model', 'd.fa.host': 'Host',
+    'd.fa.device_id': 'Device ID', 'd.fa.source': 'Source', 'd.fa.model': 'Model', 'd.fa.host': 'Host',
     'd.fa.endpoint': 'Endpoint', 'd.fa.status': 'Status', 'd.fa.duration': 'Duration',
     'd.fa.tokens_detail': 'Tokens', 'd.fa.streaming_lbl': 'Streaming', 'd.fa.streaming_yes': 'Yes (SSE)',
     'd.fa.matched_rules': 'Matched Rules', 'd.fa.rule_outcomes': 'Rule outcomes',
@@ -2741,6 +2753,7 @@ const i18n = {
     'd.guard.topics.explain':'Темы, от которых команда должна отказываться. Добавляйте и удаляйте здесь — публикуется как управляемое обновление.','d.guard.topics.none':'Нет заблокированных тем','d.guard.topics.add':'Добавить тему из списка…','d.guard.topics.unknown':'Выберите тему из каталога.',
     'd.guard.managed.explain':'Детекторы, применяемые к каждому запросу. Действия задаются на экране «Правила»; отключённые или исключённые правила не применяются.','d.guard.managed.none':'Управляемые правила не загружены.','d.guard.managed.manage':'Управлять правилами','d.guard.managed.more':'Показаны первые 50 из {n} правил.','d.guard.m.rule':'Правило','d.guard.m.category':'Категория','d.guard.m.action':'Действие','d.guard.m.status':'Статус','d.guard.mandatory':'обязательное','d.guard.mandatory.h':'Fail-closed правило — нельзя отключить',
     'd.guard.limits.explain':'Дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Публикуется как управляемое обновление.',
+    'd.side.collapse': 'Свернуть',
     'd.side.rules': 'Правила', 'd.side.users': 'Пользователи', 'd.ug.people':'Люди','d.ug.agents':'Агенты','d.ug.roles':'Роли и группы','d.ug.members':'участников','d.ug.norole':'Никто не назначен','d.ug.assign':'Назначить в Устройствах →',
     'd.ug.groups_h':'Группы каталога','d.ug.groups_sub':'Импортированы из вашего поставщика идентификации. Состав и привязки политик синхронизируются автоматически.','d.ug.gr_group':'Группа','d.ug.gr_source':'Источник','d.ug.gr_members':'Участники','d.ug.gr_policy':'Роль / политика','d.ug.gr_sync':'Синхр.',
     'd.ag.title':'ИИ-агенты','d.ag.sub':'Автономные и вспомогательные агенты на управляемых устройствах, подчиняются тем же правилам и ролям, что и люди.','d.ag.th_agent':'Агент','d.ag.th_owner':'Владелец','d.ag.th_host':'Устройство','d.ag.th_model':'Модель','d.ag.th_status':'Статус','d.ag.th_hits':'Флаги','d.ag.total':'Агенты','d.ag.active':'Активны','d.ag.attention':'На проверке','d.ag.search':'Поиск агентов…',
@@ -2811,6 +2824,7 @@ const i18n = {
     'd.ov.traffic_title': 'ИИ-трафик и угрозы', 'd.ov.traffic_sub': 'Запросы и угрозы за 30 дней',
     'd.ov.detect_title': 'Разбор обнаружений', 'd.ov.detect_sub': 'По категориям · {n} всего',
     'd.ov.threats': 'угроз', 'd.ov.records': 'записей', 'd.ov.no_threats': 'Нет данных об угрозах', 'd.ov.no_reasons': 'За этот период нет данных о причинах аудита',
+    'd.ov.ts.requests': 'Запросы', 'd.ov.ts.threats': 'Угрозы', 'd.ov.ts.blocked': 'Заблокировано',
     'd.ov.apps_title': 'Используемые ИИ-приложения', 'd.ov.apps_sub': '{n} обнаружено',
     'd.ov.apps_empty': 'ИИ-приложения ещё не обнаружены. Установите расширение или десктоп-клиент для мониторинга.',
     'd.ov.users_title': 'Пользователи с наибольшим риском', 'd.ov.users_sub': 'По количеству угроз',
@@ -2919,7 +2933,7 @@ const i18n = {
     'd.fp.tools_denied': 'Запрещённые инструменты', 'd.fp.topics_denied': 'Запрещённые темы', 'd.fp.budget': 'Бюджет',
     'd.fp.loading': 'Загрузка политик…',
     // Activity detail labels
-    'd.fa.device_id': 'ID устройства', 'd.fa.model': 'Модель', 'd.fa.host': 'Хост',
+    'd.fa.device_id': 'ID устройства', 'd.fa.source': 'Источник', 'd.fa.model': 'Модель', 'd.fa.host': 'Хост',
     'd.fa.endpoint': 'Эндпоинт', 'd.fa.status': 'Статус', 'd.fa.duration': 'Длительность',
     'd.fa.tokens_detail': 'Токены', 'd.fa.streaming_lbl': 'Потоковый', 'd.fa.streaming_yes': 'Да (SSE)',
     'd.fa.matched_rules': 'Сработавшие правила', 'd.fa.rule_outcomes': 'Результаты правил',
@@ -3902,9 +3916,29 @@ function renderTSChart(root = document) {
   const grids=[0,.25,.5,.75,1].map(f=>{const y=pad.t+ih-f*ih;return`<line x1="${pad.l}" y1="${y}" x2="${pad.l+iw}" y2="${y}" stroke="var(--border)" stroke-dasharray="2,3"/><text x="${pad.l-6}" y="${y+3}" font-size="10" fill="var(--text-3)" text-anchor="end">${Math.round(maxR*f/1000)}k</text>`;}).join('');
   const labels=tsData.labels.map((l,i)=>`<text x="${xs(i)}" y="${pad.t+ih+16}" font-size="11" fill="var(--text-2)" text-anchor="middle">${l}</text>`).join('');
   const dots=tsData.threats.map((v,i)=>`<circle cx="${xs(i)}" cy="${yT(v)}" r="3" fill="#d91440"/>`).join('');
+  const n=tsData.labels.length;
+  window.wcTsX=tsData.labels.map((l,i)=>xs(i)/w*100);
+  const hcols=tsData.labels.map((l,i)=>{const cw=100/n;const left=Math.max(0,window.wcTsX[i]-cw/2);return `<div class="ts-hcol" style="left:${left}%;width:${cw}%" onmouseenter="wcTsHover(${i})" onmousemove="wcTsHover(${i})" onmouseleave="wcTsLeave()"></div>`;}).join('');
   const el = root.querySelector('#tsChart');
-  if (el) el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:100%;">${grids}<path d="${reqArea}" fill="#00b56a" fill-opacity="0.1"/><path d="${reqPath}" fill="none" stroke="#00b56a" stroke-width="2"/><path d="${blkPath}" fill="none" stroke="#d91440" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.6"/><path d="${thrPath}" fill="none" stroke="#d91440" stroke-width="2"/>${dots}${labels}</svg>`;
+  if (el){
+    el.style.position='relative';
+    el.innerHTML=`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:100%;">${grids}<path d="${reqArea}" fill="#00b56a" fill-opacity="0.1"/><path d="${reqPath}" fill="none" stroke="#00b56a" stroke-width="2"/><path d="${blkPath}" fill="none" stroke="#d91440" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.6"/><path d="${thrPath}" fill="none" stroke="#d91440" stroke-width="2"/>${dots}${labels}</svg><div class="ts-guide" hidden></div><div class="ts-tip" hidden></div><div class="ts-hover-layer">${hcols}</div>`;
+  }
 }
+window.wcTsHover=(i)=>{
+  const el=document.getElementById('tsChart'); if(!el||!window.wcTsX)return;
+  const x=window.wcTsX[i], tip=el.querySelector('.ts-tip'), guide=el.querySelector('.ts-guide');
+  if(guide){guide.style.left=x+'%';guide.hidden=false;}
+  if(tip){
+    tip.innerHTML=`<div class="ts-tip-h">${esc(tsData.labels[i])}</div>`
+      +`<div class="ts-tip-r"><span class="d" style="background:#00b56a"></span>${t('d.ov.ts.requests')}<b>${fmtNum(tsData.requests[i])}</b></div>`
+      +`<div class="ts-tip-r"><span class="d" style="background:#d91440"></span>${t('d.ov.ts.threats')}<b>${fmtNum(tsData.threats[i])}</b></div>`
+      +`<div class="ts-tip-r"><span class="d" style="background:#d91440;opacity:.5"></span>${t('d.ov.ts.blocked')}<b>${fmtNum(tsData.blocked[i])}</b></div>`;
+    tip.style.left=Math.min(Math.max(x,12),88)+'%';
+    tip.hidden=false;
+  }
+};
+window.wcTsLeave=()=>{const el=document.getElementById('tsChart');if(!el)return;el.querySelectorAll('.ts-tip,.ts-guide').forEach(n=>{n.hidden=true;});};
 
 function renderDonut(slices = donutSlices, root = document) {
   const d=slices, size=140, r=56, cx=size/2, cy=size/2, sw=18;
@@ -8516,6 +8550,7 @@ async function renderActivity() {
         </div>
         ${hasDetail ? `<div class="act-ev-detail" id="${detId}">
           <div class="act-ev-detail-grid">
+            ${ev.source && wcSourceLabel(ev.source) ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.source')}</span><span>${esc(wcSourceLabel(ev.source))}</span></div>` : ''}
             ${ev.device_id ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.device_id')}</span><code>${esc(ev.device_id)}</code></div>` : ''}
             ${ev.model ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.model')}</span><code>${esc(ev.model)}</code></div>` : ''}
             ${ev.host ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.host')}</span><code>${esc(ev.host)}</code></div>` : ''}
@@ -8882,7 +8917,7 @@ function wcNum(n){return Number(n||0).toLocaleString('en-US');}
 function wcNormEvent(e,i){
   const v=wcVerdict(e.verdict);
   const rr=Array.isArray(e.rule_outcomes)?e.rule_outcomes.find(o=>o.outcome&&o.outcome!=='allow'):null;
-  return { id:e.request_id||('ev'+i), ts:Date.parse(e.timestamp)||Date.now(),
+  return { id:e.request_id||('ev'+i), ts:Date.parse(e.timestamp)||Date.now(), source:e.source||'',
     user:e.username||e.device_id||'unknown', provider:e.provider||e.host||'—', model:e.model||'—',
     host:e.host||'', path:e.path||'', prompt:e.user_prompt||'', response:e.ai_response||'',
     verdict:v.label, vcls:v.cls, status:Number(e.status_code)||0, latency:(Number(e.duration_ms)||0)/1000,
@@ -9048,7 +9083,7 @@ async function wcOverview(){
     const days=Array.from({length:14},(_,i)=>{
       const hi=Date.now()-i*86400000, lo=hi-86400000;
       const d=events.filter(e=>e.ts>lo&&e.ts<=hi);
-      return {n:d.length,b:d.filter(e=>e.vcls==='Blocked').length};
+      return {n:d.length,b:d.filter(e=>e.vcls==='Blocked').length,ts:hi,label:i===0?'Today':new Date(hi).toLocaleDateString('en-US',{month:'short',day:'numeric'})};
     }).reverse();
     const hasSeries=events.length>0;
 
@@ -9106,14 +9141,33 @@ function wcDrawChart(box,days){
   const pathFor=key=>days.map((d,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(d[key]).toFixed(1)}`).join(' ');
   const area=key=>pathFor(key)+` L${X(13).toFixed(1)},${Y(0)} L${X(0).toFixed(1)},${Y(0)} Z`;
   const grid=[0,.5,1].map(f=>{const y=Y(max*f);return `<line x1="${LB}" y1="${y}" x2="${W-PAD}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${LB-5}" y="${y+3.5}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">${Math.round(max*f)}</text>`;}).join('');
-  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="max-height:${H}px" role="img" aria-label="Requests over the last 14 days">
+  window.wcChartDays=days;
+  window.wcChartX=days.map((d,i)=>X(i)/W*100);
+  const dotFor=i=>`${(X(i)/W*100).toFixed(2)}%`;
+  const hcols=days.map((d,i)=>{const cw=100/days.length;const left=Math.max(0,X(i)/W*100-cw/2);return `<div class="ts-hcol" style="left:${left}%;width:${cw}%" onmouseenter="wcChartHover(${i})" onmousemove="wcChartHover(${i})" onmouseleave="wcChartLeave()"></div>`;}).join('');
+  box.style.position='relative';
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="max-height:${H}px;width:100%" role="img" aria-label="Requests over the last 14 days">
     <defs><linearGradient id="wcGa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
     ${grid}<path d="${area('n')}" fill="url(#wcGa)"/><path d="${pathFor('n')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
     <path d="${pathFor('b')}" fill="none" stroke="var(--blocked)" stroke-width="1.6" stroke-linejoin="round"/>
-    ${days.map((d,i)=>`<circle cx="${X(i)}" cy="${Y(d.n)}" r="7" fill="transparent"><title>${d.n} requests, ${d.b} blocked</title></circle>`).join('')}
+    ${days.map((d,i)=>`<circle cx="${X(i)}" cy="${Y(d.n)}" r="2.5" fill="var(--accent)" opacity="0"/>`).join('')}
     <text x="${LB}" y="${H-4}" font-size="10" fill="var(--faint)" font-family="var(--mono)">14d ago</text>
-    <text x="${W-PAD}" y="${H-4}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">today</text></svg>`;
+    <text x="${W-PAD}" y="${H-4}" text-anchor="end" font-size="10" fill="var(--faint)" font-family="var(--mono)">today</text></svg><div class="ts-guide" hidden></div><div class="ts-tip" hidden></div><div class="ts-hover-layer">${hcols}</div>`;
 }
+window.wcChartHover=(i)=>{
+  const box=document.getElementById('wcChart'); if(!box||!window.wcChartDays||!window.wcChartDays[i])return;
+  const d=window.wcChartDays[i], x=window.wcChartX[i];
+  const tip=box.querySelector('.ts-tip'), guide=box.querySelector('.ts-guide');
+  if(guide){guide.style.left=x+'%';guide.hidden=false;}
+  if(tip){
+    tip.innerHTML=`<div class="ts-tip-h">${esc(d.label)}</div>`
+      +`<div class="ts-tip-r"><span class="d" style="background:var(--accent)"></span>${t('d.ov.ts.requests')}<b>${fmtNum(d.n)}</b></div>`
+      +`<div class="ts-tip-r"><span class="d" style="background:var(--blocked)"></span>${t('d.ov.ts.blocked')}<b>${fmtNum(d.b)}</b></div>`;
+    tip.style.left=Math.min(Math.max(x,12),88)+'%';
+    tip.hidden=false;
+  }
+};
+window.wcChartLeave=()=>{const box=document.getElementById('wcChart');if(box)box.querySelectorAll('.ts-tip,.ts-guide').forEach(n=>{n.hidden=true;});};
 
 /* ============================== ALERTS ============================== */
 async function wcAlerts(){
@@ -9326,13 +9380,16 @@ function wcActStartPolling(){
     }catch(_){}
   },8000);
 }
+function wcSourceLabel(s){return {extension:'Browser extension',macos:'macOS client',windows:'Windows client',linux:'Linux client'}[String(s||'').toLowerCase()]||'';}
 function wcOpenEvent(id){
   const e=wcState.activity.events.find(x=>x.id===id); if(!e) return;
   const rule = e.matched.length?e.matched[0]:(e.ruleId||'');
+  const srcLabel = wcSourceLabel(e.source);
   const body=`
     <div class="d-sec"><h3>Request</h3><div class="kv">
       <span class="k">Time</span><span class="v">${wcFmtAgo(e.ts)}</span>
       <span class="k">User</span><span class="v">${esc(e.user)}</span>
+      ${srcLabel?`<span class="k">Source</span><span class="v">${esc(srcLabel)}</span>`:''}
       <span class="k">Application</span><span class="v">${esc(wcAppName(e.provider))}</span>
       <span class="k">Provider</span><span class="v">${esc(e.provider)}</span>
       <span class="k">Model</span><span class="v">${esc(e.model)}</span>
