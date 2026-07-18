@@ -49,8 +49,12 @@ type clientPolicyBundleV2 struct {
 	// (fail open)". Emitting it only for the non-default (fail closed) keeps the
 	// wire minimal and lets clients that predate this field decode the bundle on
 	// the common posture — new wire fields must not fail-close an older proxy.
-	FailOpen      *bool          `json:"fail_open,omitempty"`
-	EvidenceProof *evidenceProof `json:"evidence_proof,omitempty"`
+	FailOpen *bool `json:"fail_open,omitempty"`
+	// TrafficModes is the per-OS routing posture (windows|macos|linux =>
+	// all|ai_only|all_plus_exclusions). The client selects the entry for its own
+	// OS to decide what to route through the gateway. Absent => ai_only default.
+	TrafficModes  map[string]string `json:"traffic_modes,omitempty"`
+	EvidenceProof *evidenceProof    `json:"evidence_proof,omitempty"`
 }
 
 // handleClientPolicyBundle serves one atomic runtime snapshot. Clients keep
@@ -195,11 +199,24 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 		v := false
 		failOpen = &v
 	}
+
+	// Only carry traffic_modes when at least one OS deviates from the ai_only
+	// default. Emitting it only on deviation keeps the wire minimal and lets a
+	// client that predates this field decode the common posture — a new wire
+	// field must never fail-close an older proxy (see FailOpen above).
+	var trafficModes map[string]string
+	for _, mode := range s.rt.deviceTrafficModesFor(rec.TenantID) {
+		if mode != "ai_only" {
+			trafficModes = s.rt.deviceTrafficModesFor(rec.TenantID)
+			break
+		}
+	}
 	bundle := clientPolicyBundleV2{
 		SchemaVersion: clientPolicyBundleSchemaVersion, PolicyVersion: snapshot.Version,
 		AssignedRole: assignedRole, Policies: roles, ApplicationPolicy: applications,
 		ManagedRulePackVersion: ruleSet.Version, ManagedRules: managed, CustomRules: custom,
-		FailOpen: failOpen,
+		FailOpen:     failOpen,
+		TrafficModes: trafficModes,
 	}
 	bundleBytes, err := json.Marshal(bundle)
 	if err != nil {
