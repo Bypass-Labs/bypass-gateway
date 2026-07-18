@@ -755,6 +755,14 @@
   .rd-cond:last-child{border-bottom:0;}
   .rd-cond>span{color:var(--muted);}
   .rd-cond>div{display:flex;flex-wrap:wrap;gap:5px;}
+  @media(max-width:600px){
+    .drawer-foot{flex-wrap:wrap;gap:8px;}
+    .drawer-foot .btn{flex:1 1 calc(50% - 4px);min-width:calc(50% - 4px);justify-content:center;}
+    .rd-cond{grid-template-columns:1fr;gap:2px 0;padding:8px 0;}
+    .rd-cond>span{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);}
+    .rd-enf{gap:10px;}
+    .rd-enf .rd-seg{flex:1 1 100%;min-width:0;width:100%;}
+  }
   .rsk-rules .rname .rdesc{display:block;font-size:11.5px;color:var(--muted);line-height:1.35;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .rsk-rules .group-head.gdrop{outline:2px dashed var(--accent);outline-offset:2px;border-radius:6px;}
   .rsk-rules .gtag{font-size:10px;letter-spacing:0;text-transform:none;background:var(--blocked-bg);color:var(--blocked);border-radius:5px;padding:1px 7px;font-weight:600;}
@@ -812,6 +820,9 @@
   .rsk-rules .seg.mini button.on{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.10);}
   .rsk-rules .seg.mini button.on.i-Monitor{color:var(--monitored);}
   .rsk-rules .seg.mini button.on.i-Block{color:var(--blocked);}
+  .rsk-rules .seg.mini button.on.i-On{color:var(--allowed);}
+  .rsk-rules .seg.mini button.on.i-Off{color:var(--text-3);}
+  .rsk-rules .rtgl .seg.mini{justify-self:end;}
   .rsk-rules .seg.mini button:disabled{opacity:.55;cursor:not-allowed;}
   .rsk-rules .cAction .actlbl{font-family:var(--mono);font-size:12px;}
   .rsk-rules .rbadge.staged{background:var(--accent-soft);color:var(--accent);}
@@ -965,15 +976,15 @@
   @media(max-width:640px){.g2 .g2-tiles{grid-template-columns:repeat(2,1fr);}.g2 .g2-covrow{grid-template-columns:1fr;gap:5px;}.g2 .g2-covmeta{justify-content:flex-start;}}
   @media(max-width:640px){.rsk-rules .g-cexpand{padding-left:16px;}.rsk-rules .g-trow{grid-template-columns:1fr;gap:5px;}}
   @media(min-width:900px){
-    .rsk-rules .dt-head{display:grid;grid-template-columns:minmax(0,1fr) 150px 82px 72px 96px 52px 16px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 13px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
+    .rsk-rules .dt-head{display:grid;grid-template-columns:minmax(0,1fr) 150px 82px 72px 96px 88px 16px;gap:12px;border-bottom:1.5px solid var(--line);margin:10px 0 0;padding:0 13px 8px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);}
     .rsk-rules .dt-head > span:first-child{display:none;}
-    .rsk-rules.selecting .dt-head{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;}
+    .rsk-rules.selecting .dt-head{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}
     .rsk-rules.selecting .dt-head > span:first-child{display:block;}
     .rsk-rules .dt-head .r{text-align:right;}
     .rsk-rules .rl-shell{margin-bottom:0;}
     .rsk-rules .group-head{margin-top:16px;}
-    .rsk-rules .rlr{grid-template-columns:minmax(0,1fr) 150px 82px 72px 96px 52px 16px;grid-template-areas:none;gap:12px;}
-    .rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 52px 16px;}
+    .rsk-rules .rlr{grid-template-columns:minmax(0,1fr) 150px 82px 72px 96px 88px 16px;grid-template-areas:none;gap:12px;}
+    .rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}
     .rsk-rules.selecting .rchk{display:grid;grid-area:auto;}
     .rsk-rules .rname,.rsk-rules .rtgl{grid-area:auto;}
     .rsk-rules .rtgl{justify-self:start;}
@@ -2257,7 +2268,7 @@ const i18n = {
     'd.rk.f.title':'Filter rules','d.rk.f.source':'Source','d.rk.f.status':'Status','d.rk.f.action':'Effective action','d.rk.f.severity':'Severity','d.rk.f.application':'Application','d.rk.f.owner':'Owner contains','d.rk.f.after':'Updated after','d.rk.f.before':'Updated before','d.rk.f.clear':'Clear all','d.rk.f.done':'Done',
     'd.rk.f.allsrc':'All sources','d.rk.f.allst':'All states','d.rk.f.allact':'All actions','d.rk.f.allsev':'All severities','d.rk.f.allapp':'All applications',
     'd.rk.blocking':'blocking','d.rk.managed':'Managed','d.rk.custom':'Custom',
-    'd.rk.col.rule':'Rule','d.rk.col.action':'Action','d.rk.col.severity':'Severity','d.rk.col.priority':'Priority','d.rk.col.matches':'Matches','d.rk.col.on':'On','d.rk.matches':'matches',
+    'd.rk.col.rule':'Rule','d.rk.col.action':'Action','d.rk.col.severity':'Severity','d.rk.col.priority':'Priority','d.rk.col.matches':'Matches','d.rk.col.on':'Status','d.rk.matches':'matches',
     'd.rk.staged':'staged','d.rk.norules':'No rules match','d.rk.stage.count':'{n} staged change(s)','d.rk.stage.discard':'Discard','d.rk.stage.publish':'Review & publish','d.rk.stage.title':'Publish rule changes','d.rk.stage.sub':'All staged changes publish as one immutable revision','d.rk.stage.publishconfirm':'Publish revision','d.rk.stage.ackwarn':'I reviewed and accept all validation warnings.','d.rk.stage.retry':'Retry','d.rk.stage.published':'Published {n} rule change(s) as one revision.',
     'd.rk.title':'Rules','d.rk.sub':'Create and manage reusable detectors used by team policies.','d.rk.used':'Used in Policies →','d.rk.vhist':'Version history','d.rk.cai':'Create with AI','d.rk.cmr':'Create manual rule','d.rk.createrule':'Create rule','d.rk.mode.build':'Build manually','d.rk.mode.ai':'✦ Draft with AI',
     'd.rk.g.pi':'Attempts to override or replace the instructions the model was given.','d.rk.g.pe':'Attempts to reveal the system prompt or hidden instructions.','d.rk.g.rp':'Personas and role-play framings used to unlock restricted behavior.','d.rk.g.om':'Encodings and obfuscation used to smuggle instructions or data past filters.','d.rk.g.rm':'Pressure and manipulation aimed at forcing the model to comply.','d.rk.g.ed':'Instructions that move secrets or bulk sensitive data out of the protected workflow.','d.rk.g.pii':'Regulated identifiers and credentials appearing in prompts or responses.','d.rk.g.ji':'Direct requests for prohibited or unsafe content.','d.rk.g.combo':'Multiple weaker signals that only trigger when they occur together.','d.rk.g.custom':'Detectors your organization defined, including Guardrails topics and sensitive-data definitions.','d.rk.newrule':'New rule','d.rk.m.version':'Version','d.rk.m.revision':'Revision','d.rk.m.updated':'Updated',
@@ -2654,7 +2665,7 @@ const i18n = {
     'd.rk.f.title':'Фильтр правил','d.rk.f.source':'Источник','d.rk.f.status':'Статус','d.rk.f.action':'Эффективное действие','d.rk.f.severity':'Серьёзность','d.rk.f.application':'Приложение','d.rk.f.owner':'Владелец содержит','d.rk.f.after':'Обновлено после','d.rk.f.before':'Обновлено до','d.rk.f.clear':'Очистить всё','d.rk.f.done':'Готово',
     'd.rk.f.allsrc':'Все источники','d.rk.f.allst':'Все статусы','d.rk.f.allact':'Все действия','d.rk.f.allsev':'Все уровни','d.rk.f.allapp':'Все приложения',
     'd.rk.blocking':'блокируют','d.rk.managed':'Управляемое','d.rk.custom':'Пользовательское',
-    'd.rk.col.rule':'Правило','d.rk.col.action':'Действие','d.rk.col.severity':'Серьёзность','d.rk.col.priority':'Приоритет','d.rk.col.matches':'Совпадения','d.rk.col.on':'Вкл','d.rk.matches':'совпадений',
+    'd.rk.col.rule':'Правило','d.rk.col.action':'Действие','d.rk.col.severity':'Серьёзность','d.rk.col.priority':'Приоритет','d.rk.col.matches':'Совпадения','d.rk.col.on':'Статус','d.rk.matches':'совпадений',
     'd.rk.staged':'подготовлено','d.rk.norules':'Нет подходящих правил','d.rk.stage.count':'Изменений: {n}','d.rk.stage.discard':'Отменить','d.rk.stage.publish':'Проверить и опубликовать','d.rk.stage.title':'Опубликовать изменения правил','d.rk.stage.sub':'Все изменения публикуются одной неизменяемой ревизией','d.rk.stage.publishconfirm':'Опубликовать ревизию','d.rk.stage.ackwarn':'Я проверил и принимаю все предупреждения проверки.','d.rk.stage.retry':'Повторить','d.rk.stage.published':'Опубликовано изменений: {n} (одна ревизия).',
     'd.rk.title':'Правила','d.rk.sub':'Создавайте и управляйте переиспользуемыми детекторами для политик команд.','d.rk.used':'Используется в политиках →','d.rk.vhist':'История версий','d.rk.cai':'Создать с ИИ','d.rk.cmr':'Создать правило вручную','d.rk.createrule':'Создать правило','d.rk.mode.build':'Вручную','d.rk.mode.ai':'✦ Черновик с ИИ',
     'd.rk.g.pi':'Попытки переопределить или подменить инструкции, данные модели.','d.rk.g.pe':'Попытки раскрыть системный промпт или скрытые инструкции.','d.rk.g.rp':'Персонажи и ролевые сценарии для снятия ограничений.','d.rk.g.om':'Кодировки и обфускация для обхода фильтров.','d.rk.g.rm':'Давление и манипуляции, принуждающие модель подчиниться.','d.rk.g.ed':'Инструкции по выводу секретов или массивов данных за пределы защищённого процесса.','d.rk.g.pii':'Регулируемые идентификаторы и учётные данные в запросах или ответах.','d.rk.g.ji':'Прямые запросы запрещённого или небезопасного контента.','d.rk.g.combo':'Несколько слабых сигналов, срабатывающих только вместе.','d.rk.g.custom':'Детекторы вашей организации, включая темы и определения данных из «Ограничений».','d.rk.newrule':'Новое правило','d.rk.m.version':'Версия','d.rk.m.revision':'Ревизия','d.rk.m.updated':'Обновлено',
@@ -5534,7 +5545,7 @@ function renderGroupedRuleRows(rules, canManage){
         <span class="cSev sevt-${esc(ruleCap(rule.severity))}">${esc(ruleSevLabel(rule.severity))}</span>
         <span class="cPri">P${rule.priority||'—'}</span>
         <span class="m ${mc?'':'zero'}">${mc?`<b>${fmtNum(mc)}</b> ${tr('d.rk.matches')}`:`0 ${tr('d.rk.matches')}`}</span>
-        <span class="rtgl"><button type="button" class="tgl ${active?'on':''}" onclick="event.stopPropagation();wcRuleToggleState(this.closest('.rlr').dataset.rule)" role="switch" aria-checked="${active}" aria-label="Enable rule" title="${locked?'Fail-closed rule — always on':'Enable / disable'}"${(!canManage||pending||locked)?' disabled':''}></button></span>
+        <span class="rtgl">${(canManage&&!locked&&!pending)?`<span class="seg mini rstatus" role="group" aria-label="${tr('d.rk.col.on')}"><button type="button" class="${active?'on i-On':''}" aria-pressed="${active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,true)">ON</button><button type="button" class="${active?'':'on i-Off'}" aria-pressed="${!active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,false)">OFF</button></span>`:`<span class="actlbl sevt-${active?'Medium':'Low'}" title="${locked?'Fail-closed rule — always on':''}">${active?'ON':'OFF'}</span>`}</span>
         <span class="go">›</span></div>`;
     }).join('');
     return head + `<div class="rl-shell ${selecting?'selecting':''}" data-rule-group="${cat}">${rows}</div>`;
@@ -5543,6 +5554,7 @@ function renderGroupedRuleRows(rules, canManage){
 window.wcRuleRowClick=(ev,id)=>{ if(policyRuleSelectMode||policyRuleSelection.size){ wcRuleSelToggle(id); return; } openPolicyRuleDetails(id, ev.currentTarget); };
 window.wcRuleSelToggle=id=>{ policyToggleRule(id, !policyRuleSelection.has(id)); if(!policyRuleSelectMode&&policyRuleSelection.size){ policyRuleSelectMode=true; refreshCurrentView('rules'); return; } const row=document.querySelector('.rlr[data-rule="'+((window.CSS&&CSS.escape)?CSS.escape(id):id)+'"]'); const list=document.getElementById('rlList'); if(list)list.classList.toggle('selecting', policyRuleSelectMode||policyRuleSelection.size>0); if(row){ const on=policyRuleSelection.has(id); row.classList.toggle('sel',on); const c=row.querySelector('.rchk'); if(c)c.textContent=on?'✓':''; } };
 window.wcRuleToggleState=id=>{ const r=policyRuleCatalog.get(id); if(!r) return; wcRuleStageChange(id, {operation: wcRuleEffStatus(id)==='active'?'disable':'activate'}); };
+window.wcRuleSetEnabled=(id,enabled)=>{ if((wcRuleEffStatus(id)==='active')!==enabled) wcRuleToggleState(id); };
 window.wcRuleActionChange=(ev,id)=>{ wcRuleStageChange(id, {action: ev.target.value}); };
 window.wcRuleSetAction=(id,action)=>{ wcRuleStageChange(id, {action}); };
 window.wcToggleRuleGroup=cat=>{const s=window.wcRuleGroupsCollapsed=window.wcRuleGroupsCollapsed||new Set();const hide=!s.has(cat);hide?s.add(cat):s.delete(cat);document.querySelectorAll(`[data-rule-group="${cat}"]`).forEach(el=>{el.hidden=hide;});const ch=document.getElementById('rgchev-'+cat);if(ch)ch.textContent=hide?'▸':'▾';};
