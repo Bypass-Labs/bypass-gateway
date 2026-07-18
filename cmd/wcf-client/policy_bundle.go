@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -373,6 +374,34 @@ func (pe *PolicyEnforcer) EvidenceProof(policyVersion, bundleVersion string) *cl
 		return nil
 	}
 	return &proof
+}
+
+// clientTrafficOS maps the Go runtime OS to the traffic-mode key the gateway
+// uses in the policy bundle (windows|macos|linux).
+func clientTrafficOS() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "macos"
+	case "windows":
+		return "windows"
+	default:
+		return "linux"
+	}
+}
+
+// TrafficMode returns the routing posture the gateway set for this client's OS
+// (all | ai_only | all_plus_exclusions). Absent / unsynced => ai_only, the safe
+// minimal-interception default.
+func (pe *PolicyEnforcer) TrafficMode() string {
+	pe.mu.RLock()
+	modes := pe.trafficModes
+	pe.mu.RUnlock()
+	if modes != nil {
+		if m := modes[clientTrafficOS()]; m == "all" || m == "ai_only" || m == "all_plus_exclusions" {
+			return m
+		}
+	}
+	return "ai_only"
 }
 
 func (pe *PolicyEnforcer) RequiresFullApplicationCoverage() bool {
