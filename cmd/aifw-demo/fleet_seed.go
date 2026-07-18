@@ -97,12 +97,22 @@ func seedFleetActivity(fs *FleetStore, employees []demoEmployee) {
 	if limit > 24 {
 		limit = 24
 	}
+	// Client source per device, weighted toward the browser extension (the
+	// primary client) with a realistic minority of desktop clients so the
+	// Activity detail can show where each request originated.
+	deviceSources := []string{"extension", "extension", "macos", "windows", "extension", "linux", "macos", "extension"}
+	osForSource := map[string][2]string{
+		"extension": {"macOS", "14.5"}, "macos": {"macOS", "14.5"},
+		"windows": {"Windows", "11"}, "linux": {"Linux", "6.8"},
+	}
+	hostSuffix := map[string]string{"extension": "-mbp", "macos": "-mbp", "windows": "-pc", "linux": "-linux"}
 	var events []UsageEvent
 	seq := 0
 	for i := 0; i < limit; i++ {
 		emp := employees[i]
+		src := deviceSources[i%len(deviceSources)]
 		deviceID := fmt.Sprintf("seed-device-%02d", i+1)
-		host := fmt.Sprintf("%s-mbp", emp.Slug)
+		host := fmt.Sprintf("%s%s", emp.Slug, hostSuffix[src])
 		count := 6 + (i % 7) // 6..12 events per device
 		tokensIn, tokensOut := 0, 0
 		for j := 0; j < count; j++ {
@@ -117,6 +127,7 @@ func seedFleetActivity(fs *FleetStore, employees []demoEmployee) {
 				Hostname:     host,
 				Username:     emp.FullName,
 				TenantID:     tenant,
+				Source:       src,
 				Timestamp:    now.Add(-time.Duration(seq*11) * time.Minute),
 				Provider:     p.name,
 				Model:        p.model,
@@ -136,8 +147,8 @@ func seedFleetActivity(fs *FleetStore, employees []demoEmployee) {
 		_ = fs.RegisterDevice(&FleetDevice{
 			DeviceID:       deviceID,
 			Hostname:       host,
-			OS:             "macOS",
-			OSVersion:      "14.5",
+			OS:             osForSource[src][0],
+			OSVersion:      osForSource[src][1],
 			Username:       emp.FullName,
 			Email:          emp.Email,
 			TenantID:       tenant,
