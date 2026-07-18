@@ -2263,7 +2263,9 @@ const i18n = {
     'd.side.overview': 'Overview', 'd.side.events': 'Events', 'd.side.apps': 'Applications',
     'd.side.alerts': 'Alerts',
     'd.side.compliance': 'Compliance', 'd.side.chain': 'Audit chain',
-    'd.side.rules': 'Rules', 'd.side.users': 'Users & groups', 'd.ug.people':'People','d.ug.roles':'Roles & groups','d.ug.members':'members','d.ug.norole':'No one assigned','d.ug.assign':'Assign on Devices →',
+    'd.side.rules': 'Rules', 'd.side.users': 'Users & groups', 'd.ug.people':'People','d.ug.agents':'Agents','d.ug.roles':'Roles & groups','d.ug.members':'members','d.ug.norole':'No one assigned','d.ug.assign':'Assign on Devices →',
+    'd.ug.groups_h':'Directory groups','d.ug.groups_sub':'Imported from your identity provider. Membership and policy bindings sync automatically.','d.ug.gr_group':'Group','d.ug.gr_source':'Source','d.ug.gr_members':'Members','d.ug.gr_policy':'Applied role / policy','d.ug.gr_sync':'Sync',
+    'd.ag.title':'AI agents','d.ag.sub':'Autonomous and assistive agents running on managed hardware, governed by the same rules and roles as people.','d.ag.th_agent':'Agent','d.ag.th_owner':'Owner','d.ag.th_host':'Host','d.ag.th_model':'Model','d.ag.th_status':'Status','d.ag.th_hits':'Flags','d.ag.total':'Agents','d.ag.active':'Active now','d.ag.attention':'Need review','d.ag.search':'Search agents…',
     'd.side.roles': 'Policies', 'd.side.integrations': 'Integrations',
     'd.rk.st.matching':'Matching','d.rk.st.active':'Active','d.rk.st.block':'Effective block','d.rk.st.pending':'Pending','d.rk.st.revision':'Revision',
     'd.rk.search':'Search name, ID, description, owner','d.rk.filters':'Filters','d.rk.selvis':'Select visible','d.rk.selbtn':'Select','d.rk.seldone':'Done selecting','d.rk.enable':'Enable','d.rk.disable':'Disable','d.rk.viewonly':'View-only access','d.rk.selected':'selected',
@@ -2732,7 +2734,9 @@ const i18n = {
     'd.guard.topics.explain':'Темы, от которых команда должна отказываться. Добавляйте и удаляйте здесь — публикуется как управляемое обновление.','d.guard.topics.none':'Нет заблокированных тем','d.guard.topics.add':'Добавить тему из списка…','d.guard.topics.unknown':'Выберите тему из каталога.',
     'd.guard.managed.explain':'Детекторы, применяемые к каждому запросу. Действия задаются на экране «Правила»; отключённые или исключённые правила не применяются.','d.guard.managed.none':'Управляемые правила не загружены.','d.guard.managed.manage':'Управлять правилами','d.guard.managed.more':'Показаны первые 50 из {n} правил.','d.guard.m.rule':'Правило','d.guard.m.category':'Категория','d.guard.m.action':'Действие','d.guard.m.status':'Статус','d.guard.mandatory':'обязательное','d.guard.mandatory.h':'Fail-closed правило — нельзя отключить',
     'd.guard.limits.explain':'Дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Публикуется как управляемое обновление.',
-    'd.side.rules': 'Правила', 'd.side.users': 'Пользователи', 'd.ug.people':'Люди','d.ug.roles':'Роли и группы','d.ug.members':'участников','d.ug.norole':'Никто не назначен','d.ug.assign':'Назначить в Устройствах →',
+    'd.side.rules': 'Правила', 'd.side.users': 'Пользователи', 'd.ug.people':'Люди','d.ug.agents':'Агенты','d.ug.roles':'Роли и группы','d.ug.members':'участников','d.ug.norole':'Никто не назначен','d.ug.assign':'Назначить в Устройствах →',
+    'd.ug.groups_h':'Группы каталога','d.ug.groups_sub':'Импортированы из вашего поставщика идентификации. Состав и привязки политик синхронизируются автоматически.','d.ug.gr_group':'Группа','d.ug.gr_source':'Источник','d.ug.gr_members':'Участники','d.ug.gr_policy':'Роль / политика','d.ug.gr_sync':'Синхр.',
+    'd.ag.title':'ИИ-агенты','d.ag.sub':'Автономные и вспомогательные агенты на управляемых устройствах, подчиняются тем же правилам и ролям, что и люди.','d.ag.th_agent':'Агент','d.ag.th_owner':'Владелец','d.ag.th_host':'Устройство','d.ag.th_model':'Модель','d.ag.th_status':'Статус','d.ag.th_hits':'Флаги','d.ag.total':'Агенты','d.ag.active':'Активны','d.ag.attention':'На проверке','d.ag.search':'Поиск агентов…',
     'd.side.roles': 'Политики', 'd.side.integrations': 'Интеграции',
     'd.side.devices': 'Устройства', 'd.side.activity': 'Активность',
     'd.side.policies': 'Конфигурация', 'd.side.playground': 'Демо',
@@ -3128,6 +3132,32 @@ const sampleUsers = [
   { initials:'EB', name:'Elena Bianchi', dept:'Marketing', email:'e.bianchi@meridian.com', risk:51, hits:9, bg:'var(--warning-bg)', fg:'var(--warning-fg)', cls:'med' },
   { initials:'TO', name:'Tomas Oliveira', dept:'Legal', email:'t.oliveira@meridian.com', risk:32, hits:6, bg:'var(--success-bg)', fg:'var(--success-fg)', cls:'lo' },
   { initials:'NA', name:'Nadia Ahmed', dept:'Product', email:'n.ahmed@meridian.com', risk:28, hits:5, bg:'var(--success-bg)', fg:'var(--success-fg)', cls:'lo' },
+];
+
+// AI agents / service identities. Agents run on managed hardware (often the
+// owner's own laptop) and are governed by the same rules & roles as people.
+const sampleAgents = [
+  { initials:'FT', name:'Fraud Triage Copilot', owner:'Mike Rodriguez', host:'m.rodriguez-mbp', model:'gpt-4o', status:'active', hits:12, bg:'var(--coral-bg)', fg:'var(--coral-fg)', cls:'hi' },
+  { initials:'KY', name:'KYC Doc Summarizer', owner:'Nadia Ahmed', host:'kyc-runner-01', model:'claude-sonnet-4', status:'active', hits:7, bg:'var(--warning-bg)', fg:'var(--warning-fg)', cls:'med' },
+  { initials:'LM', name:'Loan Memo Drafter', owner:'Jamie Patel', host:'j.patel-mbp', model:'gpt-4o', status:'active', hits:5, bg:'var(--warning-bg)', fg:'var(--warning-fg)', cls:'med' },
+  { initials:'SA', name:'SOC Alert Assistant', owner:'Sarah Chen', host:'soc-agent-02', model:'claude-sonnet-4', status:'review', hits:9, bg:'var(--coral-bg)', fg:'var(--coral-fg)', cls:'hi' },
+  { initials:'WR', name:'Wire Review Bot', owner:'David Kim', host:'d.kim-mbp', model:'gpt-4o-mini', status:'active', hits:3, bg:'var(--success-bg)', fg:'var(--success-fg)', cls:'lo' },
+  { initials:'CR', name:'Contract Redline Agent', owner:'Tomas Oliveira', host:'t.oliveira-mbp', model:'claude-sonnet-4', status:'paused', hits:0, bg:'var(--surface-3)', fg:'var(--text-2)', cls:'lo' },
+];
+
+// Directory groups imported from the identity provider (Entra / Active
+// Directory). Membership and policy bindings sync automatically; these mirror
+// the security groups a bank typically imports from SSO.
+const sampleGroups = [
+  { name:'Executive Leadership', source:'entra', members:8, policy:'Executive', sync:'synced' },
+  { name:'Retail Banking', source:'entra', members:214, policy:'Customer-facing teams', sync:'synced' },
+  { name:'Commercial Lending', source:'entra', members:63, policy:'Commercial Lending', sync:'synced' },
+  { name:'Risk & Compliance', source:'entra', members:41, policy:'Risk & Compliance', sync:'synced' },
+  { name:'Treasury & Finance', source:'entra', members:37, policy:'Engineering protections', sync:'synced' },
+  { name:'IT & InfoSec', source:'entra', members:52, policy:'Engineering protections', sync:'synced' },
+  { name:'Legal', source:'entra', members:14, policy:'Legal hold', sync:'synced' },
+  { name:'Human Resources', source:'entra', members:19, policy:'Customer-facing teams', sync:'synced' },
+  { name:'External Contractors', source:'ad', members:28, policy:'Restricted', sync:'pending' },
 ];
 
 const sampleEvents = [
@@ -6577,6 +6607,7 @@ window.openNewRuleDrawer=()=>window.openPolicyRuleEditor('');
 
 function renderUsersView() {
   if(ugTab==='roles') return renderRoles();
+  if(ugTab==='agents') return renderAgentsView();
   const c=document.getElementById('content');
   const hi=sampleUsers.filter(u=>u.risk>=70).length, med=sampleUsers.filter(u=>u.risk>=40&&u.risk<70).length, lo=sampleUsers.filter(u=>u.risk<40).length;
   c.innerHTML=`
@@ -6614,6 +6645,50 @@ window.filterUsersTable = () => {
     const matchDept=!dept||u.dept===dept;
     const matchRisk=!risk||u.cls===risk;
     row.style.display=matchSearch&&matchDept&&matchRisk?'':'none';
+  });
+};
+
+// ── Agents view (AI agents / service identities) ──────────────────────────────
+// Same table UX as People; agents run on managed hardware and are governed by
+// the same rules & roles as human users.
+function renderAgentsView() {
+  const c=document.getElementById('content');
+  const AG_STATUS={active:{label:'Active',bg:'var(--success-bg)',fg:'var(--success-fg)'},review:{label:'Needs review',bg:'var(--warning-bg)',fg:'var(--warning-fg)'},paused:{label:'Paused',bg:'var(--surface-3)',fg:'var(--text-2)'}};
+  const total=sampleAgents.length;
+  const active=sampleAgents.filter(a=>a.status==='active').length;
+  const review=sampleAgents.filter(a=>a.status==='review').length;
+  const cols='grid-template-columns:32px 1fr 140px 150px 130px 96px 64px;';
+  c.innerHTML=`
+    ${pageHead({title:t('d.ag.title'),desc:esc(t('d.ag.sub'))})}
+    ${ugTabs('agents')}
+    <div class="stat-row">
+      <div class="stat-tile"><div class="stl">${t('d.ag.total')}</div><div class="stv">${total}</div><div class="stsub">${t('d.ag.sub').split(',')[0]}</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.ag.active')}</div><div class="stv" style="color:var(--success-fg);">${active}</div><div class="stsub">on managed hosts</div></div>
+      <div class="stat-tile"><div class="stl">${t('d.ag.attention')}</div><div class="stv" style="color:var(--warning-fg);">${review}</div><div class="stsub">policy flags open</div></div>
+      <div class="stat-tile"><div class="stl">Governed by</div><div class="stv">${new Set(sampleAgents.map(a=>a.owner)).size}</div><div class="stsub">owners / roles</div></div>
+    </div>
+    <div class="fbar">
+      <div class="fbar-input"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input aria-label="Search agents" placeholder="${t('d.ag.search')}" id="agSearch" oninput="filterAgentsTable()"/></div>
+    </div>
+    <div class="dt" id="agentsTable">
+      <div class="dt-row head" style="${cols}"><span></span><span>${t('d.ag.th_agent')}</span><span>${t('d.ag.th_owner')}</span><span>${t('d.ag.th_host')}</span><span>${t('d.ag.th_model')}</span><span>${t('d.ag.th_status')}</span><span>${t('d.ag.th_hits')}</span></div>
+      ${sampleAgents.map(a=>{const st=AG_STATUS[a.status]||AG_STATUS.paused;return `<div class="dt-row data" data-agent-name="${esc(a.name)}" style="${cols}">
+        <span class="user-av" style="background:${a.bg};color:${a.fg};width:28px;height:28px;font-size:10px;">${a.initials}</span>
+        <div><div style="font-weight:500;">${esc(a.name)}</div><div style="font-size:11px;color:var(--text-3);">AI agent</div></div>
+        <span style="font-size:12px;">${esc(a.owner)}</span>
+        <span style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-2);">${esc(a.host)}</span>
+        <span style="font-family:var(--font-mono);font-size:11.5px;">${esc(a.model)}</span>
+        <span><span class="tag" style="background:${st.bg};color:${st.fg};font-size:10px;">${st.label}</span></span>
+        <span style="font-family:var(--font-mono);font-size:12px;${a.hits?'color:var(--warning-fg);':'color:var(--text-3);'}">${a.hits||'—'}</span>
+      </div>`;}).join('')}
+    </div>`;
+}
+window.filterAgentsTable = () => {
+  const search=(document.getElementById('agSearch')?.value||'').toLowerCase();
+  document.querySelectorAll('#agentsTable .dt-row.data').forEach((row,i)=>{
+    const a=sampleAgents[i]; if(!a)return;
+    const m=!search||a.name.toLowerCase().includes(search)||a.owner.toLowerCase().includes(search)||a.host.toLowerCase().includes(search)||a.model.toLowerCase().includes(search);
+    row.style.display=m?'':'none';
   });
 };
 
@@ -6924,6 +6999,7 @@ function chipList(items, max, total) {
 
 async function renderUsersViewReal() {
   if(ugTab==='roles') return renderRoles();
+  if(ugTab==='agents') return renderAgentsView();
   const c=document.getElementById('content');
   c.innerHTML='<div class="loading"><div class="spinner"></div>'+t('d.us.loading')+'</div>';
   let events = [];
@@ -6997,7 +7073,7 @@ let ugTab='people';
 window.setUgTab=k=>{ ugTab=k; refreshCurrentView('users'); };
 function ugTabs(active){
   const mk=(k,label)=>`<button type="button" class="rule-modebar-btn${active===k?' on':''}" aria-pressed="${active===k}"${active===k?'':` onclick="setUgTab('${k}')"`}>${label}</button>`;
-  return `<div class="rule-modebar ug-tabs" role="group" aria-label="${esc(t('d.side.users'))}">${mk('people',t('d.ug.people'))}${mk('roles',t('d.ug.roles'))}</div>`;
+  return `<div class="rule-modebar ug-tabs" role="group" aria-label="${esc(t('d.side.users'))}">${mk('people',t('d.ug.people'))}${mk('agents',t('d.ug.agents'))}${mk('roles',t('d.ug.roles'))}</div>`;
 }
 
 async function renderRoles() {
@@ -7012,8 +7088,25 @@ async function renderRoles() {
   if (!isActiveRenderTarget(c)) return;
   const chipRow=(label,items,color)=>!items.length?'':`<div style="margin-bottom:7px;"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:4px;">${esc(label)}</div><div style="display:flex;flex-wrap:wrap;gap:5px;">${items.map(t=>`<span class="badge ${color}">${esc(t)}</span>`).join('')}</div></div>`;
   const modeBadge=(m)=>({block:`<span class="tag" style="background:var(--danger-bg);color:var(--danger-fg);font-size:10px;">${t('d.ro.mode_block')}</span>`,monitor:`<span class="tag" style="background:var(--warning-bg);color:var(--warning-fg);font-size:10px;">${t('d.ro.mode_monitor')}</span>`,shadow:`<span class="tag" style="background:var(--surface-3);color:var(--text-2);font-size:10px;">${t('d.ro.mode_shadow')}</span>`}[m]||`<span class="tag" style="background:var(--surface-3);color:var(--text-3);font-size:10px;">${t('d.ro.mode_none')}</span>`);
+  const gcols='grid-template-columns:32px 1fr 120px 90px 1fr 104px;';
+  const grSource=s=>s==='ad'?`<span class="tag" style="background:var(--info-bg);color:var(--info-fg);font-size:10px;">Active Directory</span>`:`<span class="tag" style="background:var(--info-bg);color:var(--info-fg);font-size:10px;">Entra ID</span>`;
+  const grSync=s=>s==='pending'?`<span class="tag" style="background:var(--warning-bg);color:var(--warning-fg);font-size:10px;">Pending</span>`:`<span class="tag" style="background:var(--success-bg);color:var(--success-fg);font-size:10px;">Synced</span>`;
+  const groupsMarkup=`
+    <div style="margin:4px 0 8px;"><div style="font-size:14px;font-weight:600;">${t('d.ug.groups_h')}</div><p style="font-size:12px;color:var(--text-2);margin:2px 0 0;">${t('d.ug.groups_sub')}</p></div>
+    <div class="dt" id="groupsTable" style="margin-bottom:24px;">
+      <div class="dt-row head" style="${gcols}"><span></span><span>${t('d.ug.gr_group')}</span><span>${t('d.ug.gr_source')}</span><span>${t('d.ug.gr_members')}</span><span>${t('d.ug.gr_policy')}</span><span>${t('d.ug.gr_sync')}</span></div>
+      ${sampleGroups.map(g=>`<div class="dt-row data" style="${gcols}">
+        <span class="user-av" style="background:var(--purple-bg);color:var(--purple-fg);width:28px;height:28px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+        <div style="font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;">${esc(g.name)}</div>
+        <span>${grSource(g.source)}</span>
+        <span style="font-family:var(--font-mono);font-size:12px;">${g.members}</span>
+        <span style="font-size:12px;color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;">${esc(g.policy)}</span>
+        <span>${grSync(g.sync)}</span>
+      </div>`).join('')}
+    </div>`;
   c.innerHTML=`
     ${ugTabs('roles')}
+    ${groupsMarkup}
     <div class="page-head">
       <div><h1>${t('d.ug.roles')}</h1><p>${rolesError?t('d.ro.load_unavailable'):t('d.ro.configured',{n:roles.length})}</p></div>
       <div style="display:flex;gap:8px;"><button class="btn primary" id="newRoleButton" style="font-size:12px;" ${rolesError?'disabled title="Roles must load before creating a role"':''} onclick="openCreateRole()">${t('d.ro.new')}</button><button class="btn" id="resetRolesButton" style="font-size:12px;color:var(--warning-fg);border-color:var(--warning-fg);" ${rolesError?'disabled title="Roles must load before resetting defaults"':''} onclick="resetRolesToDefaults()">${t('d.ro.reset')}</button></div>
