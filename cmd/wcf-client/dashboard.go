@@ -1151,7 +1151,7 @@ func (d *Dashboard) handlePAC(w http.ResponseWriter, r *http.Request) {
 		d.cfg.GetProxyAddr(),
 		d.proxy.PolicyDomains(),
 		d.proxy.InfrastructureDomains(),
-		d.proxy.RequiresFullApplicationCoverage(),
+		d.proxy.RequiresFullInterceptionScope(),
 	))
 }
 

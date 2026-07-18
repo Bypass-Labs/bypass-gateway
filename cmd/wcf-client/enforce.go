@@ -53,6 +53,7 @@ type PolicyEnforcer struct {
 	managedRules         []clientManagedRule
 	customRules          []clientCustomRule
 	failOpen             bool
+	trafficModes         map[string]string
 	synced               bool
 	v2Accepted           bool
 	evidenceProofs       map[string]clientEvidenceProof
@@ -385,6 +386,7 @@ func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, synce
 	pe.failOpen = bundle.failOpenPosture()
 	pe.managedRules = bundle.ManagedRules
 	pe.customRules = bundle.CustomRules
+	pe.trafficModes = bundle.TrafficModes
 	pe.synced = true
 	pe.v2Accepted = true
 	pe.syncError = ""
@@ -403,6 +405,7 @@ func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) {
 	pe.hasApplicationPolicy = false
 	pe.managedRules = nil
 	pe.customRules = nil
+	pe.trafficModes = nil
 	pe.evidenceProofs = nil
 	pe.evidenceProofOrder = nil
 	pe.synced = true
