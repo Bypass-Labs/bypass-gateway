@@ -2490,7 +2490,7 @@ const i18n = {
     'd.fd.download': 'Download Clients', 'd.fd.desktop': 'Desktop Client', 'd.fd.chrome': 'Chrome Extension',
     'd.fd.no_devices': 'No devices enrolled yet',
     'd.fd.no_devices_hint': 'Install the desktop client or browser extension, then enroll with your App ID to start monitoring AI usage across your organization.',
-    'd.fd.role': 'Role:', 'd.fd.no_role': '(no role)',
+    'd.fd.role': 'Group', 'd.fd.no_role': '(no group)',
     'd.fd.enrolled_at': 'Enrolled', 'd.fd.active_now': 'Active now',
     'd.fd.last_seen': 'Last seen', 'd.fd.no_token_data': 'No token data',
     // Fleet: Activity
@@ -2897,7 +2897,7 @@ const i18n = {
     'd.fd.download': 'Скачать клиенты', 'd.fd.desktop': 'Десктоп-клиент', 'd.fd.chrome': 'Chrome-расширение',
     'd.fd.no_devices': 'Нет подключённых устройств',
     'd.fd.no_devices_hint': 'Установите десктоп-клиент или браузерное расширение и подключитесь с вашим App ID для мониторинга использования ИИ.',
-    'd.fd.role': 'Роль:', 'd.fd.no_role': '(без роли)',
+    'd.fd.role': 'Группа', 'd.fd.no_role': '(без группы)',
     'd.fd.enrolled_at': 'Подключено', 'd.fd.active_now': 'Активен',
     'd.fd.last_seen': 'Последняя активность', 'd.fd.no_token_data': 'Нет данных о токенах',
     // Fleet: Activity
@@ -4415,7 +4415,7 @@ async function loadEvTable(root = document.getElementById('content')) {
       return;
     }
     tbl.innerHTML=`<div class="dt">
-      <div class="dt-row head ev-grid"><span>Verdict</span><span>Reason / source</span><span>Role</span><span>Time</span></div>
+      <div class="dt-row head ev-grid"><span>Verdict</span><span>Reason / source</span><span>Group</span><span>Time</span></div>
       ${records.map((r,i)=>`<div class="dt-row data ev-grid" role="button" tabindex="0" aria-expanded="false" aria-controls="evd-${i}" onkeydown="activateOnKeyboard(event)" onclick="toggleEvDetail(${i},this)">
         <span>${verdictBadge(r.verdict||r.decision)}</span>
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.verdict_reason_code||r.role||'—')}</span>
@@ -4606,11 +4606,11 @@ function deviceRoleClientSyncMarkup() {
   const role = deviceRoleClientSyncNotice.role;
   const device = deviceRoleClientSyncNotice.device;
   const assignment = role
-    ? `Role ${esc(role)} was assigned to ${esc(device)}.`
-    : `The role assignment was removed from ${esc(device)}.`;
+    ? `Group ${esc(role)} was assigned to ${esc(device)}.`
+    : `The group assignment was removed from ${esc(device)}.`;
   const confirmation = role
-    ? `shows Role: ${esc(role)} and the current limits`
-    : 'shows that no role is assigned';
+    ? `shows Group: ${esc(role)} and the current limits`
+    : 'shows that no group is assigned';
   return `<div id="deviceRoleClientSyncNotice" class="policy-band warning" role="status">
     <div class="policy-band-head">
       <div><h2>Client synchronization pending</h2><p>${assignment} Enrolled clients poll every 15 seconds. Before testing enforcement, confirm <code>localhost:8401</code> ${confirmation}.</p></div>
@@ -8275,7 +8275,7 @@ function deviceRoleOptions(d, roles, rolesError) {
 }
 function deviceRoleSelect(d, roles, rolesError) {
   const did = d.device_id;
-  return `<select data-device-id="${esc(did)}" data-device-name="${esc(d.hostname||did)}" data-current-role="${esc(d.role||'')}" aria-label="Role for ${esc(d.hostname||did)}" onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)" ${rolesError?'disabled aria-disabled="true" title="'+esc(t('d.error.device_roles'))+'"':''} class="device-role-select">${deviceRoleOptions(d,roles,rolesError)}</select>`;
+  return `<select data-device-id="${esc(did)}" data-device-name="${esc(d.hostname||did)}" data-current-role="${esc(d.role||'')}" aria-label="Group for ${esc(d.hostname||did)}" onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)" ${rolesError?'disabled aria-disabled="true" title="'+esc(t('d.error.device_roles'))+'"':''} class="device-role-select">${deviceRoleOptions(d,roles,rolesError)}</select>`;
 }
 function deviceTableMarkup(devices, roles, rolesError) {
   return `<div class="table-wrap"><table class="tbl">
@@ -8423,7 +8423,7 @@ async function assignDeviceRole(deviceId, role, selectEl) {
     const device = selectEl?.dataset.deviceName || deviceId;
     deviceRoleClientSyncNotice = {device, role};
     renderDeviceRoleClientSyncNotice();
-    showToast('Role assignment saved. Client synchronization is pending.');
+    showToast('Group assignment saved. Client synchronization is pending.');
   } catch(error) {
     if (selectEl) selectEl.value = previousRole;
     showToast(adminErrorText(error, t('d.error.role_assignment')), 'error');
