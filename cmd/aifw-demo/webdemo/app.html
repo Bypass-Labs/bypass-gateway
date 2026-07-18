@@ -1465,7 +1465,7 @@
   .wc .pol-subj.on b{color:var(--accent);}
   .wc .pol-subj .m{font-size:10.5px;color:var(--faint);font-family:var(--mono);}
   .wc .pol-new{border:1px dashed var(--line-strong);border-radius:10px;padding:8px;color:var(--muted);font-weight:600;font-size:12px;text-align:center;background:none;cursor:pointer;}
-  .wc .pol-main{max-width:1080px;}
+  .wc .pol-main{max-width:none;}
   .wc .pol-summary{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;background:var(--surface);padding:9px 13px;margin-bottom:8px;}
   .wc .pol-summary .s1{font-size:13.5px;}
   .wc .pol-summary .s1 b{color:var(--ink);}
@@ -2334,7 +2334,7 @@ const i18n = {
     'd.pol.act.ai':'Edit with AI','d.pol.act.tpl':'Apply template','d.pol.act.rename':'Rename',
     'd.pol.pend.unsaved':'Unsaved changes → ','d.pol.pend.discard':'Discard','d.pol.pend.save':'Save changes','d.pol.add':'＋ add…','d.pol.addscope':'+ scope…',
     'd.pol.stat.policies':'Policies','d.pol.stat.denyall':'Denying all','d.pol.stat.members':'Members covered','d.pol.stat.denied':'Denied /30d','d.pol.stat.revision':'Revision','d.pol.col.team':'Team','d.pol.col.models':'Models','d.pol.col.tools':'Tools','d.pol.col.scopes':'Scopes','d.pol.col.guardrails':'Guardrails','d.pol.col.limits':'Limits','d.pol.col.denied':'Denied /30d','d.pol.nolimits':'no limits set','d.pol.deniesall':'denies all','d.pol.staged':'staged','d.pol.members':'members','d.pol.denied':'denied','d.pol.newpolicy':'＋ Policy','d.pol.teampolicies':'Team policies','d.pol.back':'Policies',
-    'd.pol.np.title':'New policy','d.pol.np.cancel':'Cancel','d.pol.np.create':'Create policy','d.pol.np.name':'Policy name','d.pol.np.nameph':'e.g. Sales, EU staff, Finance','d.pol.np.appliesto':'Applies to','d.pol.np.appliesnote':'Membership comes from your identity provider. This policy applies to employees whose attributes match all of these conditions. Leave empty to apply to everyone (a baseline).','d.pol.np.addcond':'Add condition','d.pol.np.pickattr':'Attribute…','d.pol.np.pickval':'Value…','d.pol.np.valph':'value','d.pol.np.is':'is','d.pol.np.isnot':'is not','d.pol.np.and':', and ','d.pol.np.everyone':'All employees (no attribute conditions)','d.pol.np.summary':'Applies to:','d.pol.np.noattrs':'No identity attributes are declared in the catalog, so this policy applies to everyone. Add identity_attributes to scope by department, region, etc.','d.pol.np.buildson':'Builds on (inherits)','d.pol.np.nobase':'— None (standalone) —','d.pol.np.buildsnote':'Inherit settings from a parent policy; this policy only overrides what you change.','d.pol.np.errname':'A policy name is required.','d.pol.np.errval':'Every condition needs a value.','d.pol.np.errsave':'Could not create the policy.','d.pol.np.created':'Policy “{name}” created',
+    'd.pol.np.title':'New policy','d.pol.np.cancel':'Cancel','d.pol.np.create':'Create policy','d.pol.np.name':'Policy name','d.pol.np.nameph':'e.g. Sales, EU staff, Finance','d.pol.np.appliesto':'Applies to','d.pol.np.appliesnote':'Membership comes from your directory groups. This policy applies to everyone in any of the selected groups. Leave empty to apply to all employees (a baseline).','d.pol.np.addgroup':'Add a group…','d.pol.np.addcond':'Add condition','d.pol.np.pickattr':'Attribute…','d.pol.np.pickval':'Value…','d.pol.np.valph':'value','d.pol.np.is':'is','d.pol.np.isnot':'is not','d.pol.np.and':', and ','d.pol.np.everyone':'All employees','d.pol.np.summary':'Applies to:','d.pol.np.noattrs':'No identity attributes are declared in the catalog, so this policy applies to everyone. Add identity_attributes to scope by department, region, etc.','d.pol.np.buildson':'Builds on (inherits)','d.pol.np.nobase':'— None (standalone) —','d.pol.np.buildsnote':'Inherit settings from a parent policy; this policy only overrides what you change.','d.pol.np.errname':'A policy name is required.','d.pol.np.errval':'Every condition needs a value.','d.pol.np.errsave':'Could not create the policy.','d.pol.np.created':'Policy “{name}” created',
     'd.pol.appliesto':'Applies to','d.pol.applieseveryone':'Applies to all employees','d.pol.everyoneShort':'All employees','d.pol.inherits':'inherits','d.pol.specific':'scoped','d.pol.baseline':'baseline',
     'd.appcfg.open':'Configure access','d.appcfg.title':'Configure {name}','d.appcfg.loading':'Loading service configuration…','d.appcfg.noteams':'No team policies','d.appcfg.noteams.sub':'Create a team policy first to configure application access.','d.appcfg.effective':'Effective access','d.appcfg.eff.teams':'Teams granting','d.appcfg.eff.noteam':'No team grants this application yet','d.appcfg.eff.models':'Enabled models','d.appcfg.eff.nomodels':'None','d.appcfg.eff.tokens':'Token limits','d.appcfg.eff.nolimit':'No limit set','d.appcfg.eff.note':'Access is granted by team policies. Configure a team below; changes publish as a governed policy update.','d.appcfg.viewonly':'View-only access — application configuration is read-only for your role.','d.appcfg.configure':'Configure for a team','d.appcfg.team':'Team policy','d.appcfg.models':'Enabled models','d.appcfg.nocatalog':'No models in catalog','d.appcfg.tokens':'Daily token limit','d.appcfg.tokens.help':'Total tokens/day for this team (0 = no limit).','d.appcfg.endpoints':'Blocked endpoints','d.appcfg.noendpoints':'No blocked endpoints','d.appcfg.endpoints.add':'Add endpoint / tool to block…','d.appcfg.endpoints.help':'Tools/endpoints denied for this team. Press Enter to add.','d.appcfg.unsaved':'Unsaved changes to {team}','d.appcfg.discard':'Discard','d.appcfg.save':'Review & save','d.appcfg.confirm':'Confirm & publish','d.appcfg.review':'Review changes','d.appcfg.saved':'Updated {team} policy.','d.appcfg.savefail':'Save failed —',
     'd.side.guardrails':'Guardrails','d.crumb.guardrails':'Guardrails',
@@ -2734,7 +2734,7 @@ const i18n = {
     'd.pol.act.ai':'Изменить с ИИ','d.pol.act.tpl':'Применить шаблон','d.pol.act.rename':'Переименовать',
     'd.pol.pend.unsaved':'Несохранённые изменения → ','d.pol.pend.discard':'Отменить','d.pol.pend.save':'Сохранить','d.pol.add':'＋ добавить…','d.pol.addscope':'+ область…',
     'd.pol.stat.policies':'Политики','d.pol.stat.denyall':'Запрещают всё','d.pol.stat.members':'Охвачено участников','d.pol.stat.denied':'Отклонено /30д','d.pol.stat.revision':'Ревизия','d.pol.col.team':'Команда','d.pol.col.models':'Модели','d.pol.col.tools':'Инструменты','d.pol.col.scopes':'Области','d.pol.col.guardrails':'Ограничения','d.pol.col.limits':'Лимиты','d.pol.col.denied':'Отклонено /30д','d.pol.nolimits':'лимиты не заданы','d.pol.deniesall':'запрещает всё','d.pol.staged':'подготовлено','d.pol.members':'участников','d.pol.denied':'отклонено','d.pol.newpolicy':'＋ Политика','d.pol.teampolicies':'Политики команд','d.pol.back':'Политики',
-    'd.pol.np.title':'Новая политика','d.pol.np.cancel':'Отмена','d.pol.np.create':'Создать политику','d.pol.np.name':'Название политики','d.pol.np.nameph':'напр. Продажи, Сотрудники ЕС, Финансы','d.pol.np.appliesto':'Применяется к','d.pol.np.appliesnote':'Членство берётся из вашего провайдера идентификации. Эта политика применяется к сотрудникам, чьи атрибуты соответствуют всем условиям. Оставьте пустым — применится ко всем (базовая).','d.pol.np.addcond':'Добавить условие','d.pol.np.pickattr':'Атрибут…','d.pol.np.pickval':'Значение…','d.pol.np.valph':'значение','d.pol.np.is':'—','d.pol.np.isnot':'≠','d.pol.np.and':', и ','d.pol.np.everyone':'Все сотрудники (без условий по атрибутам)','d.pol.np.summary':'Применяется к:','d.pol.np.noattrs':'В каталоге не объявлены атрибуты идентификации, поэтому политика применяется ко всем. Добавьте identity_attributes для ограничения по отделу, региону и т.д.','d.pol.np.buildson':'Наследует от','d.pol.np.nobase':'— Нет (самостоятельная) —','d.pol.np.buildsnote':'Наследовать настройки от родительской политики; эта политика переопределяет только изменённое.','d.pol.np.errname':'Требуется название политики.','d.pol.np.errval':'Каждому условию нужно значение.','d.pol.np.errsave':'Не удалось создать политику.','d.pol.np.created':'Политика «{name}» создана',
+    'd.pol.np.title':'Новая политика','d.pol.np.cancel':'Отмена','d.pol.np.create':'Создать политику','d.pol.np.name':'Название политики','d.pol.np.nameph':'напр. Продажи, Сотрудники ЕС, Финансы','d.pol.np.appliesto':'Применяется к','d.pol.np.appliesnote':'Членство берётся из групп каталога. Политика применяется ко всем участникам любой из выбранных групп. Оставьте пустым — применится ко всем сотрудникам (базовая).','d.pol.np.addgroup':'Добавить группу…','d.pol.np.addcond':'Добавить условие','d.pol.np.pickattr':'Атрибут…','d.pol.np.pickval':'Значение…','d.pol.np.valph':'значение','d.pol.np.is':'—','d.pol.np.isnot':'≠','d.pol.np.and':', и ','d.pol.np.everyone':'Все сотрудники','d.pol.np.summary':'Применяется к:','d.pol.np.noattrs':'В каталоге не объявлены атрибуты идентификации, поэтому политика применяется ко всем. Добавьте identity_attributes для ограничения по отделу, региону и т.д.','d.pol.np.buildson':'Наследует от','d.pol.np.nobase':'— Нет (самостоятельная) —','d.pol.np.buildsnote':'Наследовать настройки от родительской политики; эта политика переопределяет только изменённое.','d.pol.np.errname':'Требуется название политики.','d.pol.np.errval':'Каждому условию нужно значение.','d.pol.np.errsave':'Не удалось создать политику.','d.pol.np.created':'Политика «{name}» создана',
     'd.pol.appliesto':'Применяется к','d.pol.applieseveryone':'Применяется ко всем сотрудникам','d.pol.everyoneShort':'Все сотрудники','d.pol.inherits':'наследует','d.pol.specific':'ограничена','d.pol.baseline':'базовая',
     'd.appcfg.open':'Настроить доступ','d.appcfg.title':'Настройка «{name}»','d.appcfg.loading':'Загрузка конфигурации сервиса…','d.appcfg.noteams':'Нет политик команд','d.appcfg.noteams.sub':'Сначала создайте политику команды, чтобы настроить доступ приложения.','d.appcfg.effective':'Действующий доступ','d.appcfg.eff.teams':'Команды с доступом','d.appcfg.eff.noteam':'Ни одна команда пока не разрешает это приложение','d.appcfg.eff.models':'Включённые модели','d.appcfg.eff.nomodels':'Нет','d.appcfg.eff.tokens':'Лимиты токенов','d.appcfg.eff.nolimit':'Лимит не задан','d.appcfg.eff.note':'Доступ предоставляется политиками команд. Настройте команду ниже; изменения публикуются как управляемое обновление политики.','d.appcfg.viewonly':'Только просмотр — настройка приложения недоступна для вашей роли.','d.appcfg.configure':'Настроить для команды','d.appcfg.team':'Политика команды','d.appcfg.models':'Включённые модели','d.appcfg.nocatalog':'В каталоге нет моделей','d.appcfg.tokens':'Дневной лимит токенов','d.appcfg.tokens.help':'Всего токенов/день для этой команды (0 = без лимита).','d.appcfg.endpoints':'Заблокированные эндпоинты','d.appcfg.noendpoints':'Нет заблокированных эндпоинтов','d.appcfg.endpoints.add':'Добавить эндпоинт / инструмент…','d.appcfg.endpoints.help':'Инструменты/эндпоинты, запрещённые для этой команды. Enter — добавить.','d.appcfg.unsaved':'Несохранённые изменения: {team}','d.appcfg.discard':'Отменить','d.appcfg.save':'Проверить и сохранить','d.appcfg.confirm':'Подтвердить и опубликовать','d.appcfg.review':'Проверьте изменения','d.appcfg.saved':'Политика «{team}» обновлена.','d.appcfg.savefail':'Ошибка сохранения —',
     'd.side.guardrails':'Ограничения','d.crumb.guardrails':'Ограничения',
@@ -11079,10 +11079,10 @@ function wcPolRename(){
 }
 function wcPolNew(){
   const roles=(wcState.pol&&wcState.pol.roles)||[];
-  const attrs=((wcState.pol&&wcState.pol.cat)||{}).attrs||[];
   // A "baseline" is a policy with no scope (applies to everyone). Prefill it as
-  // the parent so specific policies layer on top of it.
-  const NP={name:'', extends:[], conds:[]};
+  // the parent so specific policies layer on top of it. `groups` holds the
+  // selected directory-group sAMAccountNames this policy applies to.
+  const NP={name:'', extends:[], groups:[]};
   window.wcNP=NP;
   const body=document.createElement('div');
   const cancel=wcMkBtn(t('d.pol.np.cancel'),'',wcCloseSheet);
@@ -11094,9 +11094,27 @@ function wcPolNew(){
 function wcPolWhenFromConds(conds){
   return conds.filter(c=>c.key&&c.val).map(c=>`identity.attributes.${c.key} ${c.op||'=='} "${String(c.val).replace(/"/g,'')}"`).join(' && ');
 }
+// Group scope: a policy applies to everyone in ANY of the selected directory
+// groups. Encoded as a valid ABAC predicate the engine accepts —
+// `identity.attributes.group == "SG-A" || identity.attributes.group == "SG-B"`
+// (the `group` attribute is declared in the catalog). It round-trips so the
+// summary humanizes it back to group display names.
+function wcPolWhenFromGroups(sams){
+  const list=(sams||[]).filter(Boolean);
+  return list.map(s=>`identity.attributes.group == "${s}"`).join(' || ');
+}
+function wcPolGroupsFromWhen(when){
+  const src=String(when||'');
+  if(!/identity\.attributes\.group\s*==/.test(src)) return null;
+  const out=[]; const re=/identity\.attributes\.group\s*==\s*"([^"]*)"/g; let m;
+  while((m=re.exec(src))!==null){ if(m[1]) out.push(m[1]); }
+  return out.length?out:null;
+}
 function wcPolScopeSummary(when){
   if(!when||!when.trim()) return t('d.pol.np.everyone');
-  // Humanize: department == "sales" && region == "west"  →  department is sales, and region is west
+  const gs=wcPolGroupsFromWhen(when);
+  if(gs){ return gs.map(s=>{const g=groupBySam(s);return esc(g?glabel(g):s);}).join(', '); }
+  // Legacy attribute conditions: department == "sales" → department is sales
   return when.split('&&').map(seg=>{
     const m=/identity\.attributes\.([a-z0-9_]+)\s*(==|!=|>=|<=|>|<)\s*"([^"]*)"/i.exec(seg.trim());
     if(!m) return seg.trim();
@@ -11105,50 +11123,34 @@ function wcPolScopeSummary(when){
   }).join(t('d.pol.np.and'));
 }
 function wcPolNewPaint(body){
-  const NP=window.wcNP; const P=wcState.pol; const roles=P.roles||[]; const attrs=(P.cat||{}).attrs||[];
+  const NP=window.wcNP; const P=wcState.pol; const roles=P.roles||[];
   const parentOpts=roles.filter(r=>r.name!==NP.name).map(r=>`<option value="${esc(r.name)}" ${NP.extends.includes(r.name)?'selected':''}>${esc(wcRolePretty(r))}</option>`).join('');
-  const opsFor=a=>a&&a.ordered?['==','!=','>=','<=']:['==','!='];
-  const condRows=NP.conds.map((c,i)=>{
-    const a=attrs.find(x=>x.key===c.key);
-    const valCtl=a&&a.values&&a.values.length
-      ? `<select class="pick" data-npval="${i}">${['',...a.values].map(v=>`<option value="${esc(v)}" ${c.val===v?'selected':''}>${v?esc(v):t('d.pol.np.pickval')}</option>`).join('')}</select>`
-      : `<input class="pick" data-npval="${i}" value="${esc(c.val||'')}" placeholder="${esc(t('d.pol.np.valph'))}">`;
-    return `<div class="np-cond">
-      <select class="pick" data-npkey="${i}"><option value="">${esc(t('d.pol.np.pickattr'))}</option>${attrs.map(x=>`<option value="${esc(x.key)}" ${c.key===x.key?'selected':''}>${esc(x.key)}</option>`).join('')}</select>
-      <select class="pick np-op" data-npop="${i}">${opsFor(a).map(o=>`<option value="${o}" ${c.op===o?'selected':''}>${o==='=='?t('d.pol.np.is'):o==='!='?t('d.pol.np.isnot'):o}</option>`).join('')}</select>
-      ${valCtl}
-      <button type="button" class="np-x" data-npdel="${i}" aria-label="Remove">✕</button></div>`;
-  }).join('');
-  const when=wcPolWhenFromConds(NP.conds);
+  const groupChips=(NP.groups||[]).map(sam=>{const g=groupBySam(sam);return `<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);display:inline-flex;align-items:center;gap:6px;padding:4px 4px 4px 10px;">${esc(g?glabel(g):sam)}<button type="button" aria-label="Remove group" style="background:none;border:0;color:inherit;cursor:pointer;padding:0 4px;font-size:14px;line-height:1;opacity:.75;" data-npgdel="${esc(sam)}">×</button></span>`;}).join('');
+  const remaining=AD_GROUPS.filter(g=>!(NP.groups||[]).includes(g.sam));
+  const when=wcPolWhenFromGroups(NP.groups);
   body.innerHTML=`
     <div class="d-sec"><h3>${esc(t('d.pol.np.name'))}</h3>
       <input id="npName" class="input" maxlength="64" value="${esc(NP.name)}" placeholder="${esc(t('d.pol.np.nameph'))}"></div>
     <div class="d-sec"><h3>${esc(t('d.pol.np.appliesto'))}</h3>
       <p class="appcfg-help" style="margin-top:0">${esc(t('d.pol.np.appliesnote'))}</p>
-      ${attrs.length?`<div class="np-conds">${condRows||`<p class="np-everyone">${esc(t('d.pol.np.everyone'))}</p>`}</div>
-      <button type="button" class="btn sm" id="npAdd">＋ ${esc(t('d.pol.np.addcond'))}</button>
-      <div class="np-preview"><b>${esc(t('d.pol.np.summary'))}</b> ${wcPolScopeSummary(when)}</div>`
-      :`<p class="policy-note">${esc(t('d.pol.np.noattrs'))}</p>`}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${groupChips||`<span class="np-everyone" style="font-size:12px;color:var(--text-3);">${esc(t('d.pol.np.everyone'))}</span>`}</div>
+      <select id="npGroupAdd" class="pick" style="width:100%;"><option value="">${esc(t('d.pol.np.addgroup'))}</option>${remaining.map(g=>`<option value="${esc(g.sam)}">${esc(glabel(g))} · ${fmtNum(g.count)} ${esc(t('d.ug.members'))}</option>`).join('')}</select>
+      <div class="np-preview" style="margin-top:10px;"><b>${esc(t('d.pol.np.summary'))}</b> ${wcPolScopeSummary(when)}</div></div>
     <div class="d-sec"><h3>${esc(t('d.pol.np.buildson'))}</h3>
       <select id="npExtends" class="pick"><option value="">${esc(t('d.pol.np.nobase'))}</option>${parentOpts}</select>
       <p class="appcfg-help">${esc(t('d.pol.np.buildsnote'))}</p></div>
     <div class="tool-form-error" data-tool-form-error role="alert" hidden></div>`;
-  const bind=(sel,fn)=>body.querySelectorAll(sel).forEach(fn);
   body.querySelector('#npName').oninput=e=>NP.name=e.target.value;
   const ex=body.querySelector('#npExtends'); if(ex) ex.onchange=()=>{NP.extends=ex.value?[ex.value]:[];};
-  const add=body.querySelector('#npAdd'); if(add) add.onclick=()=>{NP.conds.push({key:'',op:'==',val:''});wcPolNewPaint(body);};
-  bind('[data-npdel]',b=>b.onclick=()=>{NP.conds.splice(+b.dataset.npdel,1);wcPolNewPaint(body);});
-  bind('[data-npkey]',sel=>sel.onchange=()=>{const i=+sel.dataset.npkey;NP.conds[i].key=sel.value;NP.conds[i].val='';NP.conds[i].op='==';wcPolNewPaint(body);});
-  bind('[data-npop]',sel=>sel.onchange=()=>{NP.conds[+sel.dataset.npop].op=sel.value;wcPolNewPaint(body);});
-  bind('[data-npval]',el=>el.onchange=()=>{NP.conds[+el.dataset.npval].val=el.value;const w=wcPolWhenFromConds(NP.conds);const pv=body.querySelector('.np-preview');if(pv)pv.innerHTML=`<b>${esc(t('d.pol.np.summary'))}</b> ${wcPolScopeSummary(w)}`;});
+  const ga=body.querySelector('#npGroupAdd'); if(ga) ga.onchange=()=>{ if(ga.value){ NP.groups=[...(NP.groups||[]),ga.value]; wcPolNewPaint(body);} };
+  body.querySelectorAll('[data-npgdel]').forEach(b=>b.onclick=()=>{ NP.groups=(NP.groups||[]).filter(s=>s!==b.dataset.npgdel); wcPolNewPaint(body); });
 }
 window.wcPolNewSubmit=async(btn)=>{
   const NP=window.wcNP; if(!NP) return;
   const setErr=m=>{const r=document.querySelector('#wcSheetBody [data-tool-form-error]');if(r){r.textContent=m;r.hidden=!m;if(m)r.focus?.();}};
   setErr('');
   const nm=(NP.name||'').trim(); if(!nm){ setErr(t('d.pol.np.errname')); return; }
-  const bad=NP.conds.find(c=>c.key&&!c.val); if(bad){ setErr(t('d.pol.np.errval')); return; }
-  const when=wcPolWhenFromConds(NP.conds);
+  const when=wcPolWhenFromGroups(NP.groups);
   btn.disabled=true; btn.textContent='…';
   try{
     await createAdminRole({name:nm, extends:NP.extends, when, mode:'monitor', pii_policy:'redact', models_allow:[], tools_allow:[], tools_deny:[], scopes_allow:[], scopes_deny:[], topics_deny:[]});

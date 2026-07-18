@@ -799,13 +799,15 @@ describe('rules bulk-select mode contracts', () => {
 // Policies expose scope (who they apply to) + inheritance — the create wizard
 // builds an ABAC `when` predicate and the index shows it.
 describe('policy scope + inheritance contracts', () => {
-  test('the create wizard builds an attribute `when` predicate and inheritance', () => {
-    expect(app).toContain('function wcPolWhenFromConds(conds)');
-    expect(app).toContain('identity.attributes.${c.key}');
+  test('the create wizard scopes a policy to directory groups and inheritance', () => {
+    // Applies-to is group-based (inherits the real AD groups), not invented attrs.
+    expect(app).toContain('function wcPolWhenFromGroups(sams)');
+    expect(app).toContain('identity.attributes.group == "');
+    expect(app).toContain('function wcPolGroupsFromWhen(when)');
+    expect(app).toContain('const when=wcPolWhenFromGroups(NP.groups);');
     expect(app).toContain('createAdminRole({name:nm, extends:NP.extends, when,');
-    // Scope builder reads identity attributes from the catalog.
-    expect(app).toContain('const attrs=(P.cat||{}).attrs||[];');
-    expect(app).toContain('const attrs=(c.identity_attributes||[]).map(a=>({key:a.key');
+    // Group picker is populated from the AD_GROUPS directory.
+    expect(app).toContain('const remaining=AD_GROUPS.filter(g=>!(NP.groups||[]).includes(g.sam));');
   });
   test('the Policies index shows applies-to scope + inherits-from per policy', () => {
     expect(app).toContain('function wcPolScopeSummary(when)');

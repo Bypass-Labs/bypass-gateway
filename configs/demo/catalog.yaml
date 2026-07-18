@@ -4,6 +4,26 @@ updated_at: 2026-04-16T00:00:00Z
 updated_by: andrew.nord.flow@gmail.com
 
 identity_attributes:
+  # Directory group membership synced from Active Directory. Policies scope to
+  # groups via `identity.attributes.group == "SG-..."`; values are the AD group
+  # sAMAccountNames (see ad_groups_sample.yaml).
+  - key: group
+    type: enum
+    values:
+      - SG-AI-AllUsers
+      - SG-AI-Eng-Developers
+      - SG-AI-Eng-DevOps-Prod
+      - SG-AI-Support
+      - SG-AI-Sales-GTM
+      - SG-AI-HR-PeopleOps
+      - SG-AI-Finance
+      - SG-AI-Legal
+      - SG-AI-PowerUsers
+      - SG-AI-ServiceAccounts
+      - SG-AI-Contractors
+      - SG-AI-Restricted
+      - SG-AI-Exception-Temp
+    ordered: false
   - key: department
     type: string
   - key: region
