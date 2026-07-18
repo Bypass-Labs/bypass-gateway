@@ -567,7 +567,7 @@ describe('page header / side panel / button consistency contracts', () => {
       "title:t('d.rk.title')",                    // rules (+ version/revision meta)
       "pageHead({title:tr('d.pol.hdr')",          // policies
       "pageHead({title:t('d.fd.title')",          // fleet devices
-      "pageHead({title:'Policy lifecycle'",       // policy lifecycle
+      "pageHead({title:'Device configuration'",   // device config (formerly policy lifecycle)
     ]) {
       expect(app, call).toContain(call);
     }
