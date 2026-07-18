@@ -1937,6 +1937,8 @@ function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
   document.getElementById('themeIconSun').style.display = t==='dark' ? 'block' : 'none';
   document.getElementById('themeIconMoon').style.display = t==='dark' ? 'none' : 'block';
+  // Keep the embedded Live Demo iframe in sync with the shell theme.
+  try { document.getElementById('playgroundFrame')?.contentWindow?.postMessage({ type:'wcf-theme', theme:t }, '*'); } catch (_) {}
 }
 function toggleTheme() {
   const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
@@ -7624,7 +7626,8 @@ function renderPlayground() {
   const c = document.getElementById('content');
   c.style.padding = '0';
   c.style.maxWidth = 'none';
-  c.innerHTML = '<iframe class="playground-frame" title="WebCook Gateway live demo" src="/demo?embed=1" allow="clipboard-write"></iframe>';
+  const theme = document.documentElement.getAttribute('data-theme') || 'light';
+  c.innerHTML = '<iframe id="playgroundFrame" class="playground-frame" title="WebCook Gateway live demo" src="/demo?embed=1&theme=' + encodeURIComponent(theme) + '" allow="clipboard-write"></iframe>';
 }
 
 async function renderDemo() {
