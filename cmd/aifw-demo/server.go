@@ -72,6 +72,9 @@ var workspaceHTML []byte
 //go:embed webdemo/docs.html
 var docsHTML []byte
 
+//go:embed webdemo/ru/docs.html
+var docsRuHTML []byte
+
 // Product documentation portal screenshots, served under /docs/assets/<name>.
 //
 //go:embed webdemo/docs-assets
@@ -342,6 +345,7 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	}
 	mux.HandleFunc("/get-started", s.handleGetStarted)
 	mux.HandleFunc("/docs", s.handleDocs)
+	mux.HandleFunc("/ru/docs", s.handleDocsRu)
 	mux.HandleFunc("/docs/assets/", s.handleDocsAsset)
 	mux.HandleFunc("/platform", s.handlePlatform)
 	mux.HandleFunc("/security", s.handleSecurity)
@@ -985,6 +989,12 @@ func (s *demoServer) handleDocs(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(docsHTML)
+}
+
+func (s *demoServer) handleDocsRu(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(docsRuHTML)
 }
 
 // handleDocsAsset serves the documentation screenshots embedded under
