@@ -10,6 +10,16 @@
 
 import type { CheckVerdictResponse, RuleOutcome } from '../shared/types.js';
 import { showOverlay } from './overlay.js';
+import { humanizeTenant } from '../shared/tenant-name.js';
+
+// Enrolled tenant's display name for the block overlay, resolved once. Empty
+// until storage responds (overlay falls back to "your organization").
+let cachedCompanyName = '';
+try {
+  void chrome.storage?.local?.get('tenant_id')
+    .then((r: { tenant_id?: string }) => { cachedCompanyName = humanizeTenant(r?.tenant_id); })
+    .catch(() => undefined);
+} catch { /* storage unavailable in this context */ }
 
 type CachedVerdict = {
   text: string;
@@ -72,12 +82,14 @@ export function interceptElement(el: HTMLElement): void {
   };
 
   const report = (rules: string[], outcomes: RuleOutcome[] = []): void => {
-    showOverlay(rules);
+    const referenceId = crypto.randomUUID();
+    showOverlay(cachedCompanyName, referenceId);
     void chrome.runtime.sendMessage({
       type: 'REPORT_BLOCK',
       domain: window.location.hostname,
       rule_ids: rules,
       rule_outcomes: outcomes,
+      reference_id: referenceId,
     });
   };
 
