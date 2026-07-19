@@ -268,7 +268,7 @@ func validRunRule(now time.Time, id string, status ruleStatus, action ruleAction
 		ID: id, Version: 1, Name: "Run policy test rule", Source: ruleSourceManual,
 		Status: status, ConfiguredAction: action, Severity: "high",
 		Conditions: ruleConditions{
-			Applications: []string{defaultRunApplicationID}, Roles: []string{"teller"}, Keywords: []string{"lifecycle-marker"},
+			Applications: []string{defaultRunApplicationID}, Roles: []string{"default_model_tier"}, Keywords: []string{"lifecycle-marker"},
 		},
 		Validation: ruleValidationResult{Valid: true, Errors: []string{}, Warnings: []string{}, CheckedAt: now},
 		CreatedAt:  now, UpdatedAt: now,

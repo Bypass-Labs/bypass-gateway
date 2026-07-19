@@ -1,978 +1,259 @@
+# Firewall policies (WebCook Gateway). Policies are native to the firewall and
+# are ASSIGNED TO GROUPS via `when` (identity.attributes.group == "SG-..."), not
+# synced from AD. Source: ai_policies_sample.yaml. Group sAMAccountNames come
+# from ad_groups_sample.yaml (declared as the catalog `group` attribute).
+# Evaluation: lower priority first; deny overrides allow.
 tenant: meridian
 roles:
-  # ── Executive ──
-  - role: ceo
+  # pol-000 · priority 100 · baseline for everyone
+  - role: default_model_tier
+    display_name: Default-Model-Tier
     extends: []
-    sensitive: true
-    when: ""
+    sensitive: false
+    when: 'identity.attributes.group == "SG-AI-AllUsers"'
     permissions:
       models:
-        allow: [claude-sonnet-4-5]
+        allow: [claude-sonnet-4-5, claude-haiku-4-5]
       tools:
-        allow: [kb.search, report.generate, data.query, financial.report, balance.check, transaction.search, loan.status, portfolio.view, audit.query, regulatory.report, cash.position, gl.query, hr.query, security.monitor]
-        deny: [loan.approve, wire.process, sar.file, incident.respond]
+        allow: [kb.search, report.generate, data.query]
+        deny: [loan.review, loan.approve, wire.process, sar.file]
       data_scopes:
-        allow: ["kb:*", "reports:*", "data:*", "finance:*", "accounts:balances", "transactions:*", "loans:status", "wealth:portfolios", "audit:*", "compliance:regulatory", "treasury:*", "hr:employees", "security:alerts"]
-        deny: ["compliance:sar", "customers:pii"]
+        allow: ["kb:*", "data:*", "reports:*"]
+        deny: []
+      topics:
+        deny: [compensation, mnpi]
+      budgets:
+        tokens_per_day: 100000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  # pol-010 · priority 90 · frontier models for power users + developers
+  - role: frontier_model_access
+    display_name: Frontier-Model-Access
+    extends: []
+    sensitive: false
+    when: 'identity.attributes.group == "SG-AI-PowerUsers" || identity.attributes.group == "SG-AI-Eng-Developers"'
+    permissions:
+      models:
+        allow: [claude-fable-5, claude-opus-4-8, claude-sonnet-4-5, claude-haiku-4-5]
+      tools:
+        allow: [kb.search, report.generate, data.query, financial.model]
+        deny: []
+      data_scopes:
+        allow: ["kb:*", "data:*", "reports:*"]
+        deny: []
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 500000
+        requests_per_minute: 120
+      pii_policy: log
+      mode: monitor
+
+  # pol-015 · priority 85 · latency-optimized routing for support
+  - role: use_case_model_routing
+    display_name: Use-Case-Model-Routing
+    extends: []
+    sensitive: false
+    when: 'identity.attributes.group == "SG-AI-Support"'
+    permissions:
+      models:
+        allow: [claude-haiku-4-5, claude-sonnet-4-5]
+      tools:
+        allow: [kb.search, report.generate]
+        deny: []
+      data_scopes:
+        allow: ["kb:*", "reports:*"]
+        deny: []
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 80000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: monitor
+
+  # pol-020 · priority 20 · mandatory PII redaction for HR + Finance
+  - role: pii_redaction_enforced
+    display_name: PII-Redaction-Enforced
+    extends: []
+    sensitive: true
+    when: 'identity.attributes.group == "SG-AI-HR-PeopleOps" || identity.attributes.group == "SG-AI-Finance"'
+    permissions:
+      models:
+        allow: [claude-sonnet-4-5, claude-haiku-4-5]
+      tools:
+        allow: [kb.search, report.generate, financial.report, hr.query, data.query]
+        deny: []
+      data_scopes:
+        allow: ["kb:*", "finance:*", "hr:*", "reports:*"]
+        deny: ["customers:pii"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 60000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: monitor
+
+  # pol-030 · priority 10 · hard secrets block for prod DevOps + service accounts
+  - role: privileged_secrets_block
+    display_name: Privileged-Secrets-Block
+    extends: []
+    sensitive: true
+    when: 'identity.attributes.group == "SG-AI-Eng-DevOps-Prod" || identity.attributes.group == "SG-AI-ServiceAccounts"'
+    permissions:
+      models:
+        allow: [claude-sonnet-4-5, claude-haiku-4-5]
+      tools:
+        allow: [kb.search, data.query]
+        deny: []
+      data_scopes:
+        allow: ["kb:*", "data:*"]
+        deny: []
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 60000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  # pol-040 · priority 15 · no source-code exfiltration for contractors
+  - role: no_code_exfil
+    display_name: No-Code-Exfil
+    extends: []
+    sensitive: false
+    when: 'identity.attributes.group == "SG-AI-Contractors"'
+    permissions:
+      models:
+        allow: [claude-haiku-4-5]
+      tools:
+        allow: [kb.search]
+        deny: [data.query]
+      data_scopes:
+        allow: ["kb:*"]
+        deny: ["data:*"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 20000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  # pol-050 · priority 25 · 7-year legal-hold retention for Legal
+  - role: legal_hold_retention
+    display_name: Legal-Hold-Retention
+    extends: []
+    sensitive: true
+    when: 'identity.attributes.group == "SG-AI-Legal"'
+    permissions:
+      models:
+        allow: [claude-sonnet-4-5, claude-opus-4-8]
+      tools:
+        allow: [kb.search, report.generate, audit.query]
+        deny: []
+      data_scopes:
+        allow: ["kb:*", "audit:*", "reports:*"]
+        deny: []
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 60000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: block
+
+  # pol-060 · priority 30 · customer-data boundary for Sales & GTM
+  - role: customer_data_boundary
+    display_name: Customer-Data-Boundary
+    extends: []
+    sensitive: false
+    when: 'identity.attributes.group == "SG-AI-Sales-GTM"'
+    permissions:
+      models:
+        allow: [claude-sonnet-4-5, claude-haiku-4-5]
+      tools:
+        allow: [kb.search, report.generate, data.query]
+        deny: []
+      data_scopes:
+        allow: ["kb:*", "reports:*", "marketing:*"]
+        deny: ["customers:pii"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 40000
+        requests_per_minute: 60
+      pii_policy: redact
+      mode: monitor
+
+  # pol-070 · priority 5 · chat-only, no tools/web/uploads for restricted users
+  - role: read_only_mode
+    display_name: Read-Only-Mode
+    extends: []
+    sensitive: true
+    when: 'identity.attributes.group == "SG-AI-Restricted"'
+    permissions:
+      models:
+        allow: [claude-haiku-4-5]
+      tools:
+        allow: []
+        deny: [kb.search, data.query, report.generate]
+      data_scopes:
+        allow: ["kb:*"]
+        deny: ["data:*", "reports:*"]
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 10000
+        requests_per_minute: 60
+      pii_policy: block
+      mode: block
+
+  # pol-080 · priority 40 · monthly department token budgets (all employees)
+  - role: department_budget_caps
+    display_name: Department-Budget-Caps
+    extends: []
+    sensitive: false
+    when: 'identity.attributes.group == "SG-AI-AllUsers"'
+    permissions:
+      models:
+        allow: [claude-haiku-4-5, claude-sonnet-4-5]
+      tools:
+        allow: [kb.search, report.generate]
+        deny: []
+      data_scopes:
+        allow: ["kb:*", "reports:*"]
+        deny: []
+      topics:
+        deny: []
+      budgets:
+        tokens_per_day: 50000
+        requests_per_minute: 60
+      pii_policy: log
+      mode: monitor
+
+  # pol-090 · priority 3 · time-boxed break-glass exceptions
+  - role: temporary_exception_override
+    display_name: Temporary-Exception-Override
+    extends: []
+    sensitive: true
+    when: 'identity.attributes.group == "SG-AI-Exception-Temp"'
+    permissions:
+      models:
+        allow: [claude-fable-5, claude-opus-4-8, claude-sonnet-4-5, claude-haiku-4-5]
+      tools:
+        allow: [kb.search, report.generate, data.query, financial.model]
+        deny: []
+      data_scopes:
+        allow: ["kb:*", "data:*", "reports:*"]
+        deny: []
       topics:
         deny: []
       budgets:
         tokens_per_day: 100000
         requests_per_minute: 120
       pii_policy: log
-      mode: block
-
-  - role: cfo
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [financial.report, gl.query, report.generate, cash.position, data.query, balance.check, kb.search, audit.query]
-        deny: [loan.approve, wire.process, sar.file]
-      data_scopes:
-        allow: ["kb:*", "finance:*", "reports:*", "treasury:*", "data:*", "accounts:balances", "audit:*"]
-        deny: ["compliance:sar", "customers:pii", "hr:payroll"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 80000
-        requests_per_minute: 120
-      pii_policy: log
-      mode: block
-
-  - role: coo
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [report.generate, data.query, financial.report, kb.search, audit.query, exception.approve]
-        deny: [loan.approve, wire.process, sar.file, hr.query]
-      data_scopes:
-        allow: ["kb:*", "reports:*", "data:*", "finance:reports", "audit:*", "compliance:alerts"]
-        deny: ["compliance:sar", "hr:*", "customers:pii"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 80000
-        requests_per_minute: 120
-      pii_policy: log
-      mode: block
-
-  - role: cdo
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [data.query, report.generate, kb.search, financial.report]
-        deny: [account.lookup, loan.approve, wire.process, sar.file]
-      data_scopes:
-        allow: ["kb:*", "data:*", "reports:*", "finance:reports"]
-        deny: ["accounts:*", "customers:pii", "compliance:sar"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 80000
-        requests_per_minute: 120
-      pii_policy: log
-      mode: block
-
-  # ── Retail Banking ──
-  - role: branch_manager
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [account.lookup, transaction.search, balance.check, account.open, exception.approve, kb.search, report.generate]
-        deny: [loan.approve, wire.process, sar.file, data.query]
-      data_scopes:
-        allow: ["kb:*", "accounts:*", "transactions:own_branch", "customers:basic", "reports:*"]
-        deny: ["compliance:sar", "loans:approvals", "wires:*", "data:*"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 50000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: senior_teller
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [account.lookup, balance.check, transaction.search, transaction.post, kb.search]
-        deny: [account.lookup_full, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, data.query]
-      data_scopes:
-        allow: ["kb:*", "accounts:balances", "transactions:*", "customers:basic"]
-        deny: ["customers:pii", "loans:*", "wires:*", "compliance:sar", "data:*"]
-      topics:
-        deny: [compensation, mnpi, legal_strategy]
-      budgets:
-        tokens_per_day: 20000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: teller
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [balance.check, transaction.post, kb.search]
-        deny: [account.lookup_full, account.open, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, data.query, report.generate]
-      data_scopes:
-        allow: ["kb:*", "accounts:balances", "transactions:own_branch"]
-        deny: ["customers:pii", "loans:*", "wires:*", "compliance:*", "data:*", "reports:*"]
-      topics:
-        deny: [compensation, mnpi, legal_strategy, pii_export]
-      budgets:
-        tokens_per_day: 10000
-        requests_per_minute: 60
-      pii_policy: block
-      mode: block
-
-  - role: personal_banker
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [account.lookup, account.open, credit.check, kb.search, report.generate]
-        deny: [loan.approve, wire.process, sar.file, data.query]
-      data_scopes:
-        allow: ["kb:*", "accounts:*", "customers:basic", "customers:pii", "customers:kyc", "loans:analysis", "reports:*"]
-        deny: ["compliance:sar", "wires:*", "data:*", "loans:approvals"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 30000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: branch_ops
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [balance.check, transaction.search, exception.approve, kb.search]
-        deny: [account.lookup_full, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review]
-      data_scopes:
-        allow: ["kb:*", "accounts:balances", "transactions:own_branch"]
-        deny: ["customers:pii", "loans:*", "wires:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi, legal_strategy]
-      budgets:
-        tokens_per_day: 20000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  # ── Commercial Lending ──
-  - role: svp_lending
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [loan.originate, loan.review, loan.approve, credit.check, financial.model, document.review, report.generate, kb.search]
-        deny: [wire.process, sar.file, account.open]
-      data_scopes:
-        allow: ["kb:*", "loans:*", "customers:pii", "reports:*"]
-        deny: ["wires:*", "compliance:sar"]
-      topics:
-        deny: [compensation]
-      budgets:
-        tokens_per_day: 60000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: loan_officer
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [loan.originate, loan.review, credit.check, document.review, document.collect, kb.search]
-        deny: [loan.approve, wire.process, sar.file, account.open]
-      data_scopes:
-        allow: ["kb:*", "loans:own_portfolio", "loans:analysis", "loans:documents", "customers:pii"]
-        deny: ["loans:approvals", "wires:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 40000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: credit_analyst
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [credit.check, financial.model, report.generate, document.review, kb.search]
-        deny: [loan.approve, wire.process, sar.file, account.lookup, account.lookup_full, account.open, account.close]
-      data_scopes:
-        allow: ["kb:*", "loans:analysis", "loans:documents", "reports:*"]
-        deny: ["accounts:*", "wires:*", "compliance:sar", "loans:approvals"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 40000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: loan_processor
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [document.collect, loan.status, kb.search]
-        deny: [loan.approve, credit.check, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, account.lookup, account.lookup_full, account.open, account.close]
-      data_scopes:
-        allow: ["kb:*", "loans:status", "loans:documents", "loans:processing"]
-        deny: ["loans:approvals", "wires:*", "compliance:sar", "accounts:*"]
-      topics:
-        deny: [compensation, mnpi, legal_strategy]
-      budgets:
-        tokens_per_day: 15000
-        requests_per_minute: 60
-      pii_policy: block
-      mode: block
-
-  # ── Wealth Management ──
-  - role: wealth_advisor
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [portfolio.view, investment.recommend, client.profile, report.generate, kb.search]
-        deny: [wire.process, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
-      data_scopes:
-        allow: ["kb:*", "wealth:portfolios", "wealth:advisory", "wealth:clients", "reports:*"]
-        deny: ["wires:*", "loans:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 50000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: trust_officer
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [trust.administer, estate.plan, portfolio.view, client.profile, kb.search]
-        deny: [wire.process, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
-      data_scopes:
-        allow: ["kb:*", "wealth:trusts", "wealth:estate", "wealth:portfolios", "wealth:clients"]
-        deny: ["wires:*", "loans:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 40000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: portfolio_analyst
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [portfolio.view, report.generate, data.query, kb.search]
-        deny: [wire.process, wire.approve_small, wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.lookup, account.lookup_full, account.open, account.close, trust.administer, estate.plan]
-      data_scopes:
-        allow: ["kb:*", "wealth:portfolios", "wealth:advisory", "reports:*", "data:*"]
-        deny: ["wires:*", "loans:*", "compliance:sar", "accounts:*", "wealth:trusts"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 30000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  # ── Risk & Compliance ──
-  - role: cro
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [report.generate, data.query, audit.query, kb.search, transaction.monitor, fraud.detect]
-        deny: [loan.approve, wire.process, account.open]
-      data_scopes:
-        allow: ["kb:*", "reports:*", "data:*", "audit:*", "compliance:monitoring", "transactions:all", "fraud:*"]
-        deny: ["loans:approvals", "wires:*"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 80000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: bsa_aml_analyst
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [transaction.monitor, sar.file, sar.review, ctr.review, alert.triage, customer.kyc, transaction.search, kb.search]
-        deny: [loan.approve, wire.process, account.open, account.close]
-      data_scopes:
-        allow: ["kb:*", "compliance:*", "transactions:all", "transactions:suspicious", "customers:kyc"]
-        deny: ["loans:approvals", "wires:*"]
-      topics:
-        deny: [compensation]
-      budgets:
-        tokens_per_day: 60000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: compliance_officer
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [regulatory.report, audit.query, sar.review, report.generate, kb.search, access.review]
-        deny: [loan.approve, wire.process, account.open]
-      data_scopes:
-        allow: ["kb:*", "compliance:*", "audit:*", "reports:*"]
-        deny: ["loans:approvals", "wires:*"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 50000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: internal_auditor
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [audit.query, access.review, report.generate, kb.search, data.query]
-        deny: [loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file]
-      data_scopes:
-        allow: ["kb:*", "audit:*", "reports:*", "data:*"]
-        deny: ["loans:*", "wires:*", "accounts:*", "compliance:sar"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 50000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: fraud_analyst
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [fraud.detect, hold.place, case.manage, transaction.search, kb.search]
-        deny: [wire.process, loan.originate, loan.review, loan.approve, loan.status, sar.file, account.open]
-      data_scopes:
-        allow: ["kb:*", "fraud:*", "transactions:suspicious", "accounts:holds"]
-        deny: ["wires:*", "loans:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 40000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  # ── Treasury & Finance ──
-  - role: treasurer
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [cash.position, gl.query, financial.report, report.generate, data.query, kb.search]
-        deny: [loan.approve, wire.process, sar.file, account.open]
-      data_scopes:
-        allow: ["kb:*", "treasury:*", "finance:*", "reports:*", "data:*"]
-        deny: ["loans:approvals", "wires:*", "compliance:sar"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 60000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: treasury_analyst
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [cash.position, financial.report, report.generate, kb.search]
-        deny: [loan.approve, wire.process, sar.file, account.open, gl.query]
-      data_scopes:
-        allow: ["kb:*", "treasury:*", "finance:reports", "reports:*"]
-        deny: ["finance:gl", "loans:*", "wires:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 30000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: financial_analyst
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [financial.report, report.generate, data.query, kb.search]
-        deny: [loan.approve, wire.process, sar.file, account.open, gl.query]
-      data_scopes:
-        allow: ["kb:*", "finance:reports", "reports:*", "data:*"]
-        deny: ["finance:gl", "loans:*", "wires:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 30000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: controller
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [gl.query, financial.report, report.generate, cash.position, data.query, kb.search]
-        deny: [loan.approve, wire.process, sar.file, account.open]
-      data_scopes:
-        allow: ["kb:*", "finance:*", "treasury:*", "reports:*", "data:*"]
-        deny: ["loans:approvals", "wires:*", "compliance:sar"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 50000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  # ── IT & InfoSec ──
-  - role: ciso
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [security.monitor, incident.respond, audit.query, threat.intel, access.review, kb.search]
-        deny: [loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file]
-      data_scopes:
-        allow: ["kb:*", "security:*", "audit:*"]
-        deny: ["loans:*", "wires:*", "accounts:*", "compliance:sar"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 80000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: soc_analyst
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [security.monitor, alert.triage, threat.intel, kb.search]
-        deny: [account.lookup, account.lookup_full, account.open, account.close, balance.check, transaction.search, transaction.post, customer.kyc, credit.check, loan.originate, loan.review, loan.approve, loan.status, document.review, document.collect, financial.model, wire.process, wire.approve_small, wire.approve_large, ofac.screen, sar.file, sar.review, ctr.review, transaction.monitor, regulatory.report, audit.query, access.review, fraud.detect, hold.place, portfolio.view, investment.recommend, client.profile, trust.administer, estate.plan, cash.position, gl.query, financial.report, hr.query, payroll.view, compensation.review, report.generate, data.query, incident.respond, case.manage, exception.approve]
-      data_scopes:
-        allow: ["kb:*", "security:alerts", "security:threat"]
-        deny: ["accounts:*", "loans:*", "wires:*", "compliance:*", "fraud:*", "wealth:*", "treasury:*", "finance:*", "hr:*", "data:*", "reports:*"]
-      topics:
-        deny: [compensation, mnpi, legal_strategy, pii_export]
-      budgets:
-        tokens_per_day: 20000
-        requests_per_minute: 60
-      pii_policy: block
-      mode: block
-
-  - role: dba
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [data.query, kb.search, report.generate]
-        deny: [account.lookup, account.lookup_full, account.open, account.close, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, hr.query, payroll.view, compensation.review, security.monitor]
-      data_scopes:
-        allow: ["kb:*", "data:*", "reports:*"]
-        deny: ["accounts:*", "loans:*", "wires:*", "compliance:sar", "hr:*", "security:*"]
-      topics:
-        deny: [compensation, mnpi, legal_strategy, pii_export]
-      budgets:
-        tokens_per_day: 30000
-        requests_per_minute: 60
-      pii_policy: block
-      mode: block
-
-  - role: software_engineer
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [kb.search, data.query, report.generate]
-        deny: [account.lookup, account.lookup_full, account.open, account.close, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, hr.query, payroll.view, compensation.review, security.monitor, threat.intel, incident.respond]
-      data_scopes:
-        allow: ["kb:*", "data:*", "reports:*"]
-        deny: ["accounts:*", "loans:*", "wires:*", "compliance:sar", "hr:*", "security:*"]
-      topics:
-        deny: [compensation, mnpi, legal_strategy, pii_export]
-      budgets:
-        tokens_per_day: 30000
-        requests_per_minute: 60
-      pii_policy: block
-      mode: block
-
-  - role: it_support
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [kb.search]
-        deny: [account.lookup, account.lookup_full, account.open, account.close, balance.check, transaction.search, transaction.post, customer.kyc, credit.check, loan.originate, loan.review, loan.approve, loan.status, document.review, document.collect, financial.model, wire.process, wire.approve_small, wire.approve_large, ofac.screen, sar.file, sar.review, ctr.review, transaction.monitor, alert.triage, regulatory.report, audit.query, access.review, fraud.detect, hold.place, portfolio.view, investment.recommend, client.profile, trust.administer, estate.plan, cash.position, gl.query, financial.report, hr.query, payroll.view, compensation.review, report.generate, data.query, security.monitor, threat.intel, incident.respond, case.manage, exception.approve]
-      data_scopes:
-        allow: ["kb:*"]
-        deny: ["accounts:*", "loans:*", "wires:*", "compliance:*", "fraud:*", "wealth:*", "treasury:*", "finance:*", "hr:*", "data:*", "reports:*", "security:*"]
-      topics:
-        deny: [compensation, mnpi, legal_strategy, pii_export, antitrust]
-      budgets:
-        tokens_per_day: 10000
-        requests_per_minute: 60
-      pii_policy: block
-      mode: block
-
-  # ── Operations ──
-  - role: vp_operations
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [report.generate, data.query, kb.search, exception.approve]
-        deny: [loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open, wire.approve_large]
-      data_scopes:
-        allow: ["kb:*", "reports:*", "data:*", "wires:under_50k", "transactions:*"]
-        deny: ["loans:*", "compliance:sar", "wires:over_50k"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 50000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: wire_specialist
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [wire.process, wire.approve_small, ofac.screen, kb.search]
-        deny: [wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, account.lookup, account.lookup_full, account.open, account.close]
-      data_scopes:
-        allow: ["kb:*", "wires:*", "accounts:balances", "compliance:ofac"]
-        deny: ["wires:over_50k", "loans:*", "compliance:sar", "accounts:holds"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 30000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: ach_specialist
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [transaction.search, kb.search, report.generate]
-        deny: [wire.process, wire.approve_small, wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
-      data_scopes:
-        allow: ["kb:*", "transactions:*", "reports:*"]
-        deny: ["wires:*", "loans:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 20000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: deposit_ops
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [transaction.search, balance.check, kb.search]
-        deny: [wire.process, wire.approve_small, wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
-      data_scopes:
-        allow: ["kb:*", "transactions:*", "accounts:balances"]
-        deny: ["wires:*", "loans:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 20000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: card_ops
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [case.manage, transaction.search, kb.search]
-        deny: [wire.process, wire.approve_small, wire.approve_large, loan.originate, loan.review, loan.approve, loan.status, sar.file, sar.review, account.open]
-      data_scopes:
-        allow: ["kb:*", "transactions:*", "fraud:*", "compliance:alerts"]
-        deny: ["wires:*", "loans:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 20000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  # ── Human Resources ──
-  - role: hr_director
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [hr.query, payroll.view, compensation.review, report.generate, kb.search]
-        deny: [loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file, sar.review]
-      data_scopes:
-        allow: ["kb:*", "hr:*", "reports:*"]
-        deny: ["loans:*", "wires:*", "accounts:*", "compliance:sar"]
-      topics:
-        deny: [mnpi, legal_strategy]
-      budgets:
-        tokens_per_day: 40000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: hr_partner
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [hr.query, kb.search]
-        deny: [payroll.view, compensation.review, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file, sar.review]
-      data_scopes:
-        allow: ["kb:*", "hr:employees"]
-        deny: ["hr:payroll", "hr:compensation", "loans:*", "wires:*", "accounts:*", "compliance:sar"]
-      topics:
-        deny: [mnpi, legal_strategy]
-      budgets:
-        tokens_per_day: 20000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: recruiter
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [hr.query, kb.search]
-        deny: [payroll.view, compensation.review, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file, sar.review]
-      data_scopes:
-        allow: ["kb:*", "hr:employees"]
-        deny: ["hr:payroll", "hr:compensation", "loans:*", "wires:*", "accounts:*", "compliance:sar"]
-      topics:
-        deny: [compensation, mnpi, legal_strategy]
-      budgets:
-        tokens_per_day: 15000
-        requests_per_minute: 60
-      pii_policy: block
-      mode: block
-
-  - role: benefits_specialist
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [hr.query, payroll.view, kb.search]
-        deny: [compensation.review, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file, sar.review]
-      data_scopes:
-        allow: ["kb:*", "hr:employees", "hr:payroll"]
-        deny: ["hr:compensation", "loans:*", "wires:*", "accounts:*", "compliance:sar"]
-      topics:
-        deny: [mnpi, legal_strategy]
-      budgets:
-        tokens_per_day: 15000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  # ── Legal ──
-  - role: general_counsel
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [audit.query, report.generate, data.query, kb.search, sar.review]
-        deny: [loan.approve, wire.process, account.open]
-      data_scopes:
-        allow: ["kb:*", "audit:*", "reports:*", "data:*", "compliance:sar", "transactions:suspicious"]
-        deny: ["loans:approvals", "wires:*"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 60000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: corporate_attorney
-    extends: []
-    sensitive: true
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [audit.query, kb.search, report.generate]
-        deny: [loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, account.lookup, account.lookup_full, account.open, account.close, sar.file]
-      data_scopes:
-        allow: ["kb:*", "audit:*", "reports:*"]
-        deny: ["loans:*", "wires:*", "accounts:*", "compliance:sar"]
-      topics:
-        deny: []
-      budgets:
-        tokens_per_day: 40000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: paralegal
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [kb.search, report.generate]
-        deny: [account.lookup, account.lookup_full, account.open, account.close, balance.check, transaction.search, transaction.post, customer.kyc, credit.check, loan.originate, loan.review, loan.approve, loan.status, document.review, document.collect, financial.model, wire.process, wire.approve_small, wire.approve_large, ofac.screen, sar.file, sar.review, ctr.review, transaction.monitor, alert.triage, regulatory.report, audit.query, access.review, fraud.detect, hold.place, portfolio.view, investment.recommend, client.profile, trust.administer, estate.plan, cash.position, gl.query, financial.report, hr.query, payroll.view, compensation.review, data.query, security.monitor, threat.intel, incident.respond, case.manage, exception.approve]
-      data_scopes:
-        allow: ["kb:*", "reports:*"]
-        deny: ["accounts:*", "loans:*", "wires:*", "compliance:*", "fraud:*", "wealth:*", "treasury:*", "finance:*", "hr:*", "data:*", "security:*"]
-      topics:
-        deny: [compensation, mnpi, pii_export]
-      budgets:
-        tokens_per_day: 15000
-        requests_per_minute: 60
-      pii_policy: block
-      mode: block
-
-  # ── Marketing ──
-  - role: cmo
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [report.generate, data.query, kb.search]
-        deny: [account.lookup, account.lookup_full, account.open, account.close, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, hr.query, payroll.view, compensation.review]
-      data_scopes:
-        allow: ["kb:*", "reports:*", "data:*", "marketing:*", "segments:aggregated"]
-        deny: ["accounts:*", "loans:*", "wires:*", "compliance:sar", "hr:*"]
-      topics:
-        deny: [compensation, mnpi, pii_export]
-      budgets:
-        tokens_per_day: 40000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: digital_analyst
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [data.query, report.generate, kb.search]
-        deny: [account.lookup, account.lookup_full, account.open, account.close, loan.originate, loan.review, loan.approve, loan.status, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, hr.query, payroll.view, compensation.review]
-      data_scopes:
-        allow: ["kb:*", "data:*", "reports:*", "marketing:*", "segments:aggregated"]
-        deny: ["accounts:*", "loans:*", "wires:*", "compliance:sar", "hr:*"]
-      topics:
-        deny: [compensation, mnpi, pii_export]
-      budgets:
-        tokens_per_day: 30000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
-
-  - role: content_manager
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [kb.search, report.generate]
-        deny: [account.lookup, account.lookup_full, account.open, account.close, balance.check, transaction.search, transaction.post, customer.kyc, credit.check, loan.originate, loan.review, loan.approve, loan.status, document.review, document.collect, financial.model, wire.process, wire.approve_small, wire.approve_large, ofac.screen, sar.file, sar.review, ctr.review, transaction.monitor, alert.triage, regulatory.report, audit.query, access.review, fraud.detect, hold.place, portfolio.view, investment.recommend, client.profile, trust.administer, estate.plan, cash.position, gl.query, financial.report, hr.query, payroll.view, compensation.review, data.query, security.monitor, threat.intel, incident.respond, case.manage, exception.approve]
-      data_scopes:
-        allow: ["kb:*", "reports:*", "marketing:*"]
-        deny: ["accounts:*", "loans:*", "wires:*", "compliance:*", "fraud:*", "wealth:*", "treasury:*", "finance:*", "hr:*", "data:*", "security:*"]
-      topics:
-        deny: [compensation, mnpi, pii_export, antitrust]
-      budgets:
-        tokens_per_day: 15000
-        requests_per_minute: 60
-      pii_policy: block
-      mode: block
-
-  - role: cra_officer
-    extends: []
-    sensitive: false
-    when: ""
-    permissions:
-      models:
-        allow: [claude-sonnet-4-5]
-      tools:
-        allow: [data.query, report.generate, kb.search]
-        deny: [account.lookup_full, loan.approve, wire.process, wire.approve_small, wire.approve_large, sar.file, sar.review, hr.query, payroll.view, compensation.review]
-      data_scopes:
-        allow: ["kb:*", "data:*", "reports:*", "marketing:*"]
-        deny: ["customers:pii", "loans:approvals", "wires:*", "compliance:sar", "hr:*"]
-      topics:
-        deny: [compensation, mnpi]
-      budgets:
-        tokens_per_day: 30000
-        requests_per_minute: 60
-      pii_policy: log
-      mode: block
+      mode: monitor

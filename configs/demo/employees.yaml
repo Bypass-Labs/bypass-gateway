@@ -5,28 +5,28 @@ employees:
     full_name: Robert Harrison
     title: Chief Executive Officer
     department: Executive
-    role: ceo
+    role: frontier_model_access
     avatar: RH
   - slug: patricia-chen
     email: patricia.chen@meridian.bank
     full_name: Patricia Chen
     title: Chief Financial Officer
     department: Executive
-    role: cfo
+    role: frontier_model_access
     avatar: PC
   - slug: james-okafor
     email: james.okafor@meridian.bank
     full_name: James Okafor
     title: Chief Operating Officer
     department: Executive
-    role: coo
+    role: frontier_model_access
     avatar: JO
   - slug: sunita-rao
     email: sunita.rao@meridian.bank
     full_name: Sunita Rao
     title: Chief Data Officer
     department: Executive
-    role: cdo
+    role: frontier_model_access
     avatar: SR
 
   # ── Retail Banking (18) ──
@@ -35,126 +35,126 @@ employees:
     full_name: Michael Torres
     title: Branch Manager - Downtown
     department: Retail Banking
-    role: branch_manager
+    role: default_model_tier
     avatar: MT
   - slug: angela-washington
     email: angela.washington@meridian.bank
     full_name: Angela Washington
     title: Branch Manager - Westside
     department: Retail Banking
-    role: branch_manager
+    role: default_model_tier
     avatar: AW
   - slug: david-nguyen
     email: david.nguyen@meridian.bank
     full_name: David Nguyen
     title: Senior Teller
     department: Retail Banking
-    role: senior_teller
+    role: default_model_tier
     avatar: DN
   - slug: maria-gonzalez
     email: maria.gonzalez@meridian.bank
     full_name: Maria Gonzalez
     title: Senior Teller
     department: Retail Banking
-    role: senior_teller
+    role: default_model_tier
     avatar: MG
   - slug: tamika-jefferson
     email: tamika.jefferson@meridian.bank
     full_name: Tamika Jefferson
     title: Senior Teller
     department: Retail Banking
-    role: senior_teller
+    role: default_model_tier
     avatar: TJ
   - slug: kevin-pham
     email: kevin.pham@meridian.bank
     full_name: Kevin Pham
     title: Teller
     department: Retail Banking
-    role: teller
+    role: default_model_tier
     avatar: KP
   - slug: brittany-cole
     email: brittany.cole@meridian.bank
     full_name: Brittany Cole
     title: Teller
     department: Retail Banking
-    role: teller
+    role: default_model_tier
     avatar: BC
   - slug: carlos-reyes
     email: carlos.reyes@meridian.bank
     full_name: Carlos Reyes
     title: Teller
     department: Retail Banking
-    role: teller
+    role: default_model_tier
     avatar: CR
   - slug: jasmine-williams
     email: jasmine.williams@meridian.bank
     full_name: Jasmine Williams
     title: Teller
     department: Retail Banking
-    role: teller
+    role: default_model_tier
     avatar: JW
   - slug: tyler-bennett
     email: tyler.bennett@meridian.bank
     full_name: Tyler Bennett
     title: Teller
     department: Retail Banking
-    role: teller
+    role: default_model_tier
     avatar: TB
   - slug: hannah-grant
     email: hannah.grant@meridian.bank
     full_name: Hannah Grant
     title: Teller
     department: Retail Banking
-    role: teller
+    role: default_model_tier
     avatar: HG
   - slug: victor-lawrence
     email: victor.lawrence@meridian.bank
     full_name: Victor Lawrence
     title: Teller
     department: Retail Banking
-    role: teller
+    role: default_model_tier
     avatar: VL
   - slug: lisa-park
     email: lisa.park@meridian.bank
     full_name: Lisa Park
     title: Personal Banker
     department: Retail Banking
-    role: personal_banker
+    role: default_model_tier
     avatar: LP
   - slug: anthony-russo
     email: anthony.russo@meridian.bank
     full_name: Anthony Russo
     title: Personal Banker
     department: Retail Banking
-    role: personal_banker
+    role: default_model_tier
     avatar: AR
   - slug: nicole-foster
     email: nicole.foster@meridian.bank
     full_name: Nicole Foster
     title: Personal Banker
     department: Retail Banking
-    role: personal_banker
+    role: default_model_tier
     avatar: NF
   - slug: derek-chang
     email: derek.chang@meridian.bank
     full_name: Derek Chang
     title: Personal Banker
     department: Retail Banking
-    role: personal_banker
+    role: default_model_tier
     avatar: DC
   - slug: rachel-thompson
     email: rachel.thompson@meridian.bank
     full_name: Rachel Thompson
     title: Branch Operations Specialist
     department: Retail Banking
-    role: branch_ops
+    role: default_model_tier
     avatar: RT
   - slug: marcus-hill
     email: marcus.hill@meridian.bank
     full_name: Marcus Hill
     title: Branch Operations Specialist
     department: Retail Banking
-    role: branch_ops
+    role: default_model_tier
     avatar: MH
 
   # ── Commercial Lending (12) ──
@@ -163,84 +163,84 @@ employees:
     full_name: Victoria Campbell
     title: SVP Commercial Lending
     department: Commercial Lending
-    role: svp_lending
+    role: default_model_tier
     avatar: VC
   - slug: richard-abrams
     email: richard.abrams@meridian.bank
     full_name: Richard Abrams
     title: Senior Loan Officer
     department: Commercial Lending
-    role: loan_officer
+    role: default_model_tier
     avatar: RA
   - slug: diane-morales
     email: diane.morales@meridian.bank
     full_name: Diane Morales
     title: Loan Officer
     department: Commercial Lending
-    role: loan_officer
+    role: default_model_tier
     avatar: DM
   - slug: jonathan-blake
     email: jonathan.blake@meridian.bank
     full_name: Jonathan Blake
     title: Loan Officer
     department: Commercial Lending
-    role: loan_officer
+    role: default_model_tier
     avatar: JB
   - slug: amanda-sato
     email: amanda.sato@meridian.bank
     full_name: Amanda Sato
     title: Senior Credit Analyst
     department: Commercial Lending
-    role: credit_analyst
+    role: default_model_tier
     avatar: AS
   - slug: brandon-price
     email: brandon.price@meridian.bank
     full_name: Brandon Price
     title: Credit Analyst
     department: Commercial Lending
-    role: credit_analyst
+    role: default_model_tier
     avatar: BP
   - slug: emily-kozlowski
     email: emily.kozlowski@meridian.bank
     full_name: Emily Kozlowski
     title: Credit Analyst
     department: Commercial Lending
-    role: credit_analyst
+    role: default_model_tier
     avatar: EK
   - slug: tanya-miller
     email: tanya.miller@meridian.bank
     full_name: Tanya Miller
     title: Loan Processor
     department: Commercial Lending
-    role: loan_processor
+    role: default_model_tier
     avatar: TM
   - slug: keith-daniels
     email: keith.daniels@meridian.bank
     full_name: Keith Daniels
     title: Loan Processor
     department: Commercial Lending
-    role: loan_processor
+    role: default_model_tier
     avatar: KD
   - slug: rosa-valencia
     email: rosa.valencia@meridian.bank
     full_name: Rosa Valencia
     title: Loan Processor
     department: Commercial Lending
-    role: loan_processor
+    role: default_model_tier
     avatar: RV
   - slug: nathan-pierce
     email: nathan.pierce@meridian.bank
     full_name: Nathan Pierce
     title: Loan Officer
     department: Commercial Lending
-    role: loan_officer
+    role: default_model_tier
     avatar: NP
   - slug: cynthia-reeves
     email: cynthia.reeves@meridian.bank
     full_name: Cynthia Reeves
     title: Credit Analyst
     department: Commercial Lending
-    role: credit_analyst
+    role: default_model_tier
     avatar: CR
 
   # ── Wealth Management (6) ──
@@ -249,42 +249,42 @@ employees:
     full_name: Charles Whitfield
     title: Senior Wealth Advisor
     department: Wealth Management
-    role: wealth_advisor
+    role: default_model_tier
     avatar: CW
   - slug: helen-nakamura
     email: helen.nakamura@meridian.bank
     full_name: Helen Nakamura
     title: Wealth Advisor
     department: Wealth Management
-    role: wealth_advisor
+    role: default_model_tier
     avatar: HN
   - slug: gregory-simmons
     email: gregory.simmons@meridian.bank
     full_name: Gregory Simmons
     title: Trust Officer
     department: Wealth Management
-    role: trust_officer
+    role: default_model_tier
     avatar: GS
   - slug: margaret-leung
     email: margaret.leung@meridian.bank
     full_name: Margaret Leung
     title: Trust Officer
     department: Wealth Management
-    role: trust_officer
+    role: default_model_tier
     avatar: ML
   - slug: daniel-kowalski
     email: daniel.kowalski@meridian.bank
     full_name: Daniel Kowalski
     title: Portfolio Analyst
     department: Wealth Management
-    role: portfolio_analyst
+    role: default_model_tier
     avatar: DK
   - slug: sarah-mehta
     email: sarah.mehta@meridian.bank
     full_name: Sarah Mehta
     title: Portfolio Analyst
     department: Wealth Management
-    role: portfolio_analyst
+    role: default_model_tier
     avatar: SM
 
   # ── Risk & Compliance (12) ──
@@ -293,84 +293,84 @@ employees:
     full_name: Frank Aldridge
     title: Chief Risk Officer
     department: Risk & Compliance
-    role: cro
+    role: default_model_tier
     avatar: FA
   - slug: janet-obi
     email: janet.obi@meridian.bank
     full_name: Janet Obi
     title: BSA/AML Analyst
     department: Risk & Compliance
-    role: bsa_aml_analyst
+    role: default_model_tier
     avatar: JO
   - slug: william-grant
     email: william.grant@meridian.bank
     full_name: William Grant
     title: BSA/AML Analyst
     department: Risk & Compliance
-    role: bsa_aml_analyst
+    role: default_model_tier
     avatar: WG
   - slug: priya-sharma
     email: priya.sharma@meridian.bank
     full_name: Priya Sharma
     title: BSA/AML Analyst
     department: Risk & Compliance
-    role: bsa_aml_analyst
+    role: default_model_tier
     avatar: PS
   - slug: thomas-wright
     email: thomas.wright@meridian.bank
     full_name: Thomas Wright
     title: Compliance Officer
     department: Risk & Compliance
-    role: compliance_officer
+    role: default_model_tier
     avatar: TW
   - slug: catherine-dubois
     email: catherine.dubois@meridian.bank
     full_name: Catherine Dubois
     title: Compliance Officer
     department: Risk & Compliance
-    role: compliance_officer
+    role: default_model_tier
     avatar: CD
   - slug: raymond-kim
     email: raymond.kim@meridian.bank
     full_name: Raymond Kim
     title: Internal Auditor
     department: Risk & Compliance
-    role: internal_auditor
+    role: default_model_tier
     avatar: RK
   - slug: laura-santos
     email: laura.santos@meridian.bank
     full_name: Laura Santos
     title: Internal Auditor
     department: Risk & Compliance
-    role: internal_auditor
+    role: default_model_tier
     avatar: LS
   - slug: omar-hassan
     email: omar.hassan@meridian.bank
     full_name: Omar Hassan
     title: Fraud Analyst
     department: Risk & Compliance
-    role: fraud_analyst
+    role: default_model_tier
     avatar: OH
   - slug: natalie-reed
     email: natalie.reed@meridian.bank
     full_name: Natalie Reed
     title: Fraud Analyst
     department: Risk & Compliance
-    role: fraud_analyst
+    role: default_model_tier
     avatar: NR
   - slug: derek-powell
     email: derek.powell@meridian.bank
     full_name: Derek Powell
     title: BSA/AML Analyst
     department: Risk & Compliance
-    role: bsa_aml_analyst
+    role: default_model_tier
     avatar: DP
   - slug: alicia-mendez
     email: alicia.mendez@meridian.bank
     full_name: Alicia Mendez
     title: Fraud Analyst
     department: Risk & Compliance
-    role: fraud_analyst
+    role: default_model_tier
     avatar: AM
 
   # ── Treasury & Finance (6) ──
@@ -379,42 +379,42 @@ employees:
     full_name: George Mitchell
     title: Treasurer
     department: Treasury & Finance
-    role: treasurer
+    role: pii_redaction_enforced
     avatar: GM
   - slug: anne-fitzgerald
     email: anne.fitzgerald@meridian.bank
     full_name: Anne Fitzgerald
     title: Treasury Analyst
     department: Treasury & Finance
-    role: treasury_analyst
+    role: pii_redaction_enforced
     avatar: AF
   - slug: philip-hernandez
     email: philip.hernandez@meridian.bank
     full_name: Philip Hernandez
     title: Treasury Analyst
     department: Treasury & Finance
-    role: treasury_analyst
+    role: pii_redaction_enforced
     avatar: PH
   - slug: jessica-lang
     email: jessica.lang@meridian.bank
     full_name: Jessica Lang
     title: Financial Analyst
     department: Treasury & Finance
-    role: financial_analyst
+    role: pii_redaction_enforced
     avatar: JL
   - slug: andrew-petrov
     email: andrew.petrov@meridian.bank
     full_name: Andrew Petrov
     title: Financial Analyst
     department: Treasury & Finance
-    role: financial_analyst
+    role: pii_redaction_enforced
     avatar: AP
   - slug: elizabeth-harmon
     email: elizabeth.harmon@meridian.bank
     full_name: Elizabeth Harmon
     title: Controller
     department: Treasury & Finance
-    role: controller
+    role: pii_redaction_enforced
     avatar: EH
 
   # ── IT & InfoSec (14) ──
@@ -423,98 +423,98 @@ employees:
     full_name: Henry Zhao
     title: Chief Information Security Officer
     department: IT & InfoSec
-    role: ciso
+    role: privileged_secrets_block
     avatar: HZ
   - slug: alexis-brown
     email: alexis.brown@meridian.bank
     full_name: Alexis Brown
     title: SOC Analyst
     department: IT & InfoSec
-    role: soc_analyst
+    role: privileged_secrets_block
     avatar: AB
   - slug: ryan-murphy
     email: ryan.murphy@meridian.bank
     full_name: Ryan Murphy
     title: SOC Analyst
     department: IT & InfoSec
-    role: soc_analyst
+    role: privileged_secrets_block
     avatar: RM
   - slug: nina-volkov
     email: nina.volkov@meridian.bank
     full_name: Nina Volkov
     title: SOC Analyst
     department: IT & InfoSec
-    role: soc_analyst
+    role: privileged_secrets_block
     avatar: NV
   - slug: stuart-chen
     email: stuart.chen@meridian.bank
     full_name: Stuart Chen
     title: Database Administrator
     department: IT & InfoSec
-    role: dba
+    role: privileged_secrets_block
     avatar: SC
   - slug: wendy-barnes
     email: wendy.barnes@meridian.bank
     full_name: Wendy Barnes
     title: Database Administrator
     department: IT & InfoSec
-    role: dba
+    role: privileged_secrets_block
     avatar: WB
   - slug: ivan-petrov
     email: ivan.petrov@meridian.bank
     full_name: Ivan Petrov
     title: Software Engineer
     department: IT & InfoSec
-    role: software_engineer
+    role: frontier_model_access
     avatar: IP
   - slug: michelle-davis
     email: michelle.davis@meridian.bank
     full_name: Michelle Davis
     title: Software Engineer
     department: IT & InfoSec
-    role: software_engineer
+    role: frontier_model_access
     avatar: MD
   - slug: kevin-oconnor
     email: kevin.oconnor@meridian.bank
     full_name: Kevin O'Connor
     title: Software Engineer
     department: IT & InfoSec
-    role: software_engineer
+    role: frontier_model_access
     avatar: KO
   - slug: tracy-lane
     email: tracy.lane@meridian.bank
     full_name: Tracy Lane
     title: IT Support Specialist
     department: IT & InfoSec
-    role: it_support
+    role: privileged_secrets_block
     avatar: TL
   - slug: jose-ramirez
     email: jose.ramirez@meridian.bank
     full_name: Jose Ramirez
     title: IT Support Specialist
     department: IT & InfoSec
-    role: it_support
+    role: privileged_secrets_block
     avatar: JR
   - slug: amber-stewart
     email: amber.stewart@meridian.bank
     full_name: Amber Stewart
     title: IT Support Specialist
     department: IT & InfoSec
-    role: it_support
+    role: privileged_secrets_block
     avatar: AS
   - slug: leonard-craft
     email: leonard.craft@meridian.bank
     full_name: Leonard Craft
     title: Senior Software Engineer
     department: IT & InfoSec
-    role: software_engineer
+    role: frontier_model_access
     avatar: LC
   - slug: yolanda-brooks
     email: yolanda.brooks@meridian.bank
     full_name: Yolanda Brooks
     title: SOC Analyst
     department: IT & InfoSec
-    role: soc_analyst
+    role: privileged_secrets_block
     avatar: YB
 
   # ── Operations (12) ──
@@ -523,84 +523,84 @@ employees:
     full_name: Barbara Woods
     title: VP Operations
     department: Operations
-    role: vp_operations
+    role: default_model_tier
     avatar: BW
   - slug: craig-dunlap
     email: craig.dunlap@meridian.bank
     full_name: Craig Dunlap
     title: Wire Transfer Specialist
     department: Operations
-    role: wire_specialist
+    role: default_model_tier
     avatar: CD
   - slug: diana-rivera
     email: diana.rivera@meridian.bank
     full_name: Diana Rivera
     title: Wire Transfer Specialist
     department: Operations
-    role: wire_specialist
+    role: default_model_tier
     avatar: DR
   - slug: edward-marsh
     email: edward.marsh@meridian.bank
     full_name: Edward Marsh
     title: Wire Transfer Specialist
     department: Operations
-    role: wire_specialist
+    role: default_model_tier
     avatar: EM
   - slug: gloria-tang
     email: gloria.tang@meridian.bank
     full_name: Gloria Tang
     title: ACH Specialist
     department: Operations
-    role: ach_specialist
+    role: default_model_tier
     avatar: GT
   - slug: howard-jackson
     email: howard.jackson@meridian.bank
     full_name: Howard Jackson
     title: ACH Specialist
     department: Operations
-    role: ach_specialist
+    role: default_model_tier
     avatar: HJ
   - slug: irene-olsen
     email: irene.olsen@meridian.bank
     full_name: Irene Olsen
     title: Deposit Operations Specialist
     department: Operations
-    role: deposit_ops
+    role: default_model_tier
     avatar: IO
   - slug: martin-flores
     email: martin.flores@meridian.bank
     full_name: Martin Flores
     title: Deposit Operations Specialist
     department: Operations
-    role: deposit_ops
+    role: default_model_tier
     avatar: MF
   - slug: sandra-bell
     email: sandra.bell@meridian.bank
     full_name: Sandra Bell
     title: Card Operations Specialist
     department: Operations
-    role: card_ops
+    role: default_model_tier
     avatar: SB
   - slug: travis-neal
     email: travis.neal@meridian.bank
     full_name: Travis Neal
     title: Card Operations Specialist
     department: Operations
-    role: card_ops
+    role: default_model_tier
     avatar: TN
   - slug: kelly-ward
     email: kelly.ward@meridian.bank
     full_name: Kelly Ward
     title: Wire Transfer Specialist
     department: Operations
-    role: wire_specialist
+    role: default_model_tier
     avatar: KW
   - slug: russell-hoffman
     email: russell.hoffman@meridian.bank
     full_name: Russell Hoffman
     title: ACH Specialist
     department: Operations
-    role: ach_specialist
+    role: default_model_tier
     avatar: RH
 
   # ── Human Resources (6) ──
@@ -609,42 +609,42 @@ employees:
     full_name: Deborah Klein
     title: HR Director
     department: Human Resources
-    role: hr_director
+    role: pii_redaction_enforced
     avatar: DK
   - slug: jason-murray
     email: jason.murray@meridian.bank
     full_name: Jason Murray
     title: HR Business Partner
     department: Human Resources
-    role: hr_partner
+    role: pii_redaction_enforced
     avatar: JM
   - slug: stephanie-logan
     email: stephanie.logan@meridian.bank
     full_name: Stephanie Logan
     title: HR Business Partner
     department: Human Resources
-    role: hr_partner
+    role: pii_redaction_enforced
     avatar: SL
   - slug: brian-carroll
     email: brian.carroll@meridian.bank
     full_name: Brian Carroll
     title: Recruiter
     department: Human Resources
-    role: recruiter
+    role: pii_redaction_enforced
     avatar: BC
   - slug: pamela-norton
     email: pamela.norton@meridian.bank
     full_name: Pamela Norton
     title: Recruiter
     department: Human Resources
-    role: recruiter
+    role: pii_redaction_enforced
     avatar: PN
   - slug: scott-fischer
     email: scott.fischer@meridian.bank
     full_name: Scott Fischer
     title: Benefits Specialist
     department: Human Resources
-    role: benefits_specialist
+    role: pii_redaction_enforced
     avatar: SF
 
   # ── Legal (4) ──
@@ -653,28 +653,28 @@ employees:
     full_name: Evelyn Drake
     title: General Counsel
     department: Legal
-    role: general_counsel
+    role: legal_hold_retention
     avatar: ED
   - slug: paul-whitmore
     email: paul.whitmore@meridian.bank
     full_name: Paul Whitmore
     title: Corporate Attorney
     department: Legal
-    role: corporate_attorney
+    role: legal_hold_retention
     avatar: PW
   - slug: monica-ingram
     email: monica.ingram@meridian.bank
     full_name: Monica Ingram
     title: Corporate Attorney
     department: Legal
-    role: corporate_attorney
+    role: legal_hold_retention
     avatar: MI
   - slug: darren-huff
     email: darren.huff@meridian.bank
     full_name: Darren Huff
     title: Paralegal
     department: Legal
-    role: paralegal
+    role: legal_hold_retention
     avatar: DH
 
   # ── Marketing (6) ──
@@ -683,40 +683,40 @@ employees:
     full_name: Christine Bell
     title: Chief Marketing Officer
     department: Marketing
-    role: cmo
+    role: customer_data_boundary
     avatar: CB
   - slug: alex-vasquez
     email: alex.vasquez@meridian.bank
     full_name: Alex Vasquez
     title: Digital Marketing Analyst
     department: Marketing
-    role: digital_analyst
+    role: customer_data_boundary
     avatar: AV
   - slug: megan-ross
     email: megan.ross@meridian.bank
     full_name: Megan Ross
     title: Digital Marketing Analyst
     department: Marketing
-    role: digital_analyst
+    role: customer_data_boundary
     avatar: MR
   - slug: jordan-hayes
     email: jordan.hayes@meridian.bank
     full_name: Jordan Hayes
     title: Content Manager
     department: Marketing
-    role: content_manager
+    role: customer_data_boundary
     avatar: JH
   - slug: samantha-webb
     email: samantha.webb@meridian.bank
     full_name: Samantha Webb
     title: Content Manager
     department: Marketing
-    role: content_manager
+    role: customer_data_boundary
     avatar: SW
   - slug: roger-pennington
     email: roger.pennington@meridian.bank
     full_name: Roger Pennington
     title: CRA Officer
     department: Marketing
-    role: cra_officer
+    role: customer_data_boundary
     avatar: RP
