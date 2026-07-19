@@ -85,6 +85,7 @@ export interface ManagedRuleControl {
   configured_action: PolicyRuleAction;
   effective_action: PolicyRuleAction;
   override_locked: boolean;
+  priority: number;
 }
 
 export interface CustomRule {
@@ -93,6 +94,7 @@ export interface CustomRule {
   status: 'active';
   configured_action: PolicyRuleAction;
   effective_action: PolicyRuleAction;
+  priority: number;
   conditions: RuleConditions;
   exceptions: RuleConditions;
 }
@@ -206,12 +208,17 @@ export interface GetApplicationDecisionResponse {
   decision: ApplicationDecision;
   policy_version: string;
   bundle_version: string;
+  // Enrolled tenant's display name ("Meridian Bank"), for the block overlay.
+  tenant_display_name?: string;
 }
 
 export interface ReportApplicationDecisionRequest {
   type: 'REPORT_APPLICATION_DECISION';
   domain: string;
   decision: ApplicationDecision;
+  // Client-minted reference ID for a blocked navigation, recorded on the event
+  // so IT can look it up in the activity log.
+  reference_id?: string;
 }
 
 export interface ReportDiscoveryRequest {
@@ -225,6 +232,9 @@ export interface ReportBlockRequest {
   domain: string;
   rule_ids: string[];
   rule_outcomes?: RuleOutcome[];
+  // Client-minted reference ID shown to the user, recorded on the event so IT
+  // can look it up in the activity log.
+  reference_id?: string;
 }
 
 export interface ReportFlagRequest {

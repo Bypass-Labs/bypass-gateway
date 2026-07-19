@@ -10,12 +10,16 @@
 <title>Dashboard — webcook | AI Gateway</title>
 <script>
   try {
-    if (!localStorage.getItem('wcf-auth-token')) {
+    const params = new URLSearchParams(location.search);
+    // No-account "View demo": /app?tenant=meridian&demo=1 renders the read-only
+    // public dashboard, so the missing-token guard must not bounce it to /login.
+    const publicDemo = params.get('demo') === '1' && (params.get('tenant') === 'meridian' || !params.get('tenant'));
+    if (!publicDemo && !localStorage.getItem('wcf-auth-token')) {
       document.documentElement.style.display = 'none';
       const returnTo = location.pathname + location.search + location.hash;
       location.replace('/login?return_to=' + encodeURIComponent(returnTo));
     }
-    if (new URLSearchParams(location.search).get('embed') === '1') {
+    if (params.get('embed') === '1') {
       document.documentElement.classList.add('aifw-embed');
     }
   } catch (_) {
@@ -844,7 +848,7 @@
   .rsk-rules .cAction .actlbl{font-family:var(--mono);font-size:12px;}
   .rsk-rules .rbadge.staged{background:var(--accent-soft);color:var(--accent);}
   .rsk-rules .rlr.staged{box-shadow:inset 3px 0 0 var(--accent);}
-  .rsk-pendbar{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#101319;color:#fff;display:flex;align-items:center;gap:10px;border-top:2px solid var(--accent);box-shadow:0 -8px 24px rgba(16,19,25,.35);}
+  .rsk-pendbar{position:fixed;left:0;right:0;bottom:0;z-index:10;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#101319;color:#fff;display:flex;align-items:center;gap:10px;border-top:2px solid var(--accent);box-shadow:0 -8px 24px rgba(16,19,25,.35);}
   .rsk-pendbar span{flex:1;font-size:13.5px;font-weight:600;}
   .rsk-pendbar .btn{border:1.5px solid rgba(255,255,255,.65);color:#fff;background:transparent;min-height:40px;font-weight:600;padding:0 14px;border-radius:9px;cursor:pointer;font:inherit;}
   .rsk-pendbar .btn:hover{background:rgba(255,255,255,.12);}
@@ -1087,6 +1091,17 @@
   .rule-modebar.dev-seg:not(.dev-traffic-opts){display:inline-grid;grid-template-columns:repeat(2,minmax(80px,1fr));align-self:center;flex:none;}
   .dev-traffic-opts{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0;flex:1;min-width:280px;max-width:520px;}
   @media(max-width:600px){.dev-traffic-row{align-items:stretch;}.dev-traffic-opts{max-width:none;}.rule-modebar.dev-seg:not(.dev-traffic-opts){align-self:stretch;}}
+  .dev-excl{flex-basis:100%;margin-top:2px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;}
+  .dev-excl-list{display:flex;flex-direction:column;gap:6px;}
+  .dev-excl-item{display:flex;align-items:center;gap:10px;font-size:12.5px;}
+  .dev-excl-type{flex:none;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-2);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:2px 7px;}
+  .dev-excl-item code{font-family:var(--mono,ui-monospace,monospace);color:var(--text);word-break:break-all;flex:1;}
+  .dev-excl-empty{font-size:12.5px;color:var(--text-3);line-height:1.5;}
+  .dev-excl-rm{flex:none;border:0;background:none;color:var(--text-3);cursor:pointer;font-size:17px;line-height:1;padding:0 4px;border-radius:6px;}
+  .dev-excl-rm:hover{color:var(--danger,#c0392b);background:var(--surface);}
+  .dev-excl-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .dev-excl-add select,.dev-excl-add input{font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--border-2);border-radius:8px;background:var(--surface);color:var(--text);}
+  .dev-excl-add input{flex:1;min-width:160px;}
   .ug-tabs{display:inline-flex;grid-template-columns:none;width:auto;max-width:none;margin-bottom:18px;}
   .ug-tabs .rule-modebar-btn{padding:8px 20px;white-space:nowrap;}
   .role-members{margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;}
@@ -2004,7 +2019,7 @@ import {
   getDashboardRoleEvidence, exportAuditMetadata,
   getAdminCatalog, getAdminRoles, getRole, getEmployees, getScenarios, getManagedRules,
   runScenario, resetDemo, getUpstreamMode, setUpstreamMode, getEnforcementMode,
-  getDeviceConfig, setDeviceConfig, setDeviceTrafficMode, setDeviceAutoUpdate,
+  getDeviceConfig, setDeviceConfig, setDeviceTrafficMode, setDeviceTrafficExclusions, setDeviceAutoUpdate,
   getOrgGroups, createOrgGroup, updateOrgGroup, deleteOrgGroup,
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
   aiSuggest, getOPAPolicy,
@@ -2017,7 +2032,7 @@ import {
   previewTenantAIInstructionRetention, setTenantAIInstructionRetention,
   testTenantRule, proposeTenantRulesWithAI,
   getAdminTools, createAdminTool, updateAdminTool, deleteAdminTool,
-  getAdminEnrollmentCredentials, getAuthSession, setConfirmedTenant, TENANT
+  getAdminEnrollmentCredentials, getAuthSession, setConfirmedTenant, TENANT, PUBLIC_DEMO, dashboardAvailable
 } from '/static/api.js?v=3';
 import { clearAuthSession, createProviderLogoutPath, getAuthSource, needsProviderSignOut, redirectAfterUnauthorized } from '/static/auth-session.js?v=1';
 
@@ -2226,8 +2241,12 @@ if (authenticatedWorkspace.workspace_type === 'individual' || authenticatedWorks
   return;
 }
 const isRealOrg = authenticatedWorkspace.demo !== true;
+// No-account "View demo": a read-only meridian workspace with only the public
+// endpoints (Overview / Compliance / Audit chain). Scenario tools need the
+// backend, so hide them here; nav() gates every other view to a sign-in panel.
+const publicDemo = authenticatedWorkspace.public_demo === true;
 document.querySelectorAll('[data-demo-only]').forEach(element => {
-  element.hidden = isRealOrg;
+  element.hidden = isRealOrg || publicDemo;
 });
 const orgDisplayName = isRealOrg ? TENANT.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Meridian Bank';
 const orgInitials = orgDisplayName.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -3515,7 +3534,7 @@ function adminAuthHeaders(extra = {}) {
 
 async function adminFetch(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: adminAuthHeaders(opts.headers || {}) });
-  if (res.status === 401) {
+  if (res.status === 401 && !PUBLIC_DEMO) {
     redirectAfterUnauthorized();
   }
   if (!res.ok) {
@@ -3679,7 +3698,25 @@ const VIEW_RENDERERS = Object.freeze({
   tasks:renderTasks,
 });
 const DEMO_ONLY_VIEWS = new Set(['playground', 'employees', 'demo', 'distill']);
+// The only views backed by public meridian endpoints (no session required).
+// In the no-account demo, every other view renders the sign-in gate below.
+const PUBLIC_DEMO_VIEWS = new Set(['overview', 'compliance', 'chain']);
 let renderGeneration = 0;
+
+function publicDemoGateMarkup(view) {
+  const label = crumbLabel(view);
+  return `<section class="workspace-access" role="region" aria-labelledby="publicDemoGateTitle">
+    <span class="workspace-access-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    </span>
+    <h1 id="publicDemoGateTitle">${esc(label)} needs an account</h1>
+    <p>This is the read-only sample dashboard. Overview, Compliance, and Audit chain are live here — ${esc(label)} and the other control screens open once you sign in.</p>
+    <div class="workspace-access-actions">
+      <a class="btn primary" href="/login">Sign in for the full demo</a>
+      <a class="btn" href="/get-started">See deployment options</a>
+    </div>
+  </section>`;
+}
 
 function isAvailableView(view) {
   return typeof view === 'string' && Object.hasOwn(VIEW_RENDERERS, view) &&
@@ -3738,6 +3775,10 @@ window.nav = (requestedView, options = {}) => {
   const url = dashboardURLForView(view);
   if (historyMode === 'replace') history.replaceState({ ...(history.state||{}), aifwView:view }, '', url);
   else if (historyMode === 'push') history.pushState({ ...(history.state||{}), aifwView:view }, '', url);
+  if (publicDemo && !PUBLIC_DEMO_VIEWS.has(view)) {
+    target.innerHTML = publicDemoGateMarkup(view);
+    return target;
+  }
   const renderResult = VIEW_RENDERERS[view]();
   Promise.resolve(renderResult).catch(error => {
     if (isActiveRenderTarget(target)) target.innerHTML = adminErrorMarkup('view', error, `Could not render ${crumbLabel(view)}`);
@@ -4269,6 +4310,13 @@ function startFeed(root = document) {
   const el = root.querySelector('#feedList');
   const status = root.querySelector('#feedStatus');
   if (!el) return;
+  if (!dashboardAvailable()) {
+    if (status) status.textContent='unavailable';
+    document.getElementById('liveDot')?.style.setProperty('background','var(--warning-fg)');
+    const liveLabel = document.getElementById('liveLabel');
+    if (liveLabel) liveLabel.textContent='Unavailable';
+    return;
+  }
   try {
     feedEs = openDashboardFeed();
     feedEs.onopen = () => { if (status) status.textContent='live'; document.getElementById('liveDot')?.style.setProperty('background','var(--success-fg)'); document.getElementById('liveLabel').textContent='Live'; };
@@ -5720,7 +5768,7 @@ function renderGroupedRuleRows(rules, canManage){
       const mc=Number(rule.telemetry&&rule.telemetry.match_count||rule.match_count||0)||0;
       const badges=(staged?`<span class="rbadge staged">${tr('d.rk.staged')}</span>`:'')+(rule.override_applied?`<span class="rbadge" title="Below the recommended action">${tr('d.rk.badge.overridden')}</span>`:'')+(pending?`<span class="rbadge">${tr('d.rk.badge.pending')}</span>`:'');
       return `<div class="rlr ${sel?'sel':''} ${staged?'staged':''}" data-rule="${esc(rule.id)}" data-cat="${cat}" data-pri="${rule.priority||0}" role="button" tabindex="0" aria-haspopup="dialog"
-        onclick="wcRuleRowClick(event,this.dataset.rule)" onkeydown="if(event.key==='Enter'){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}"
+        onclick="wcRuleRowClick(event,this.dataset.rule)" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}"
         ${canManage?`ondragover="event.preventDefault();this.classList.add('rr-drop')" ondragleave="this.classList.remove('rr-drop')" ondrop="wcRuleDrop(event,this.dataset.rule)"`:''}>
         <button type="button" class="rchk" data-policy-rule-check="${esc(rule.id)}" onclick="event.stopPropagation();wcRuleSelToggle(this.dataset.policyRuleCheck)" aria-label="Select rule">${sel?'✓':''}</button>
         <span class="rname"><b>${esc(rule.name||rule.id)}${badges}</b>
@@ -7860,8 +7908,10 @@ function syncModalInertState() {
   const hasModal = document.getElementById('drawer').classList.contains('open') ||
     document.getElementById('copPanel').classList.contains('open') ||
     document.getElementById('fvOverlay').style.display === 'flex' ||
-    Boolean(document.querySelector('.dst-drawer-overlay'));
-  document.querySelector('.layout').inert = hasModal;
+    Boolean(document.querySelector('.dst-drawer-overlay')) ||
+    Boolean(document.getElementById('wcSheet')?.classList.contains('open'));
+  const layout = document.querySelector('.layout');
+  if (layout) layout.inert = hasModal;
 }
 
 function openDrawerShell(initialFocus = null) {
@@ -7948,6 +7998,8 @@ window.copClose = () => {
   copReturnFocus = null;
 };
 document.addEventListener('keydown', event => {
+  const wcSheetDialog = document.getElementById('wcSheet')?.classList.contains('open')
+    ? document.getElementById('wcSheet') : null;
   const interactionDialog = document.querySelector('.dst-drawer-overlay .dst-drawer');
   const firstVisitDialog = document.getElementById('fvOverlay').style.display === 'flex'
     ? document.querySelector('#fvOverlay .fv-modal') : null;
@@ -7955,11 +8007,12 @@ document.addEventListener('keydown', event => {
     ? document.getElementById('copPanel') : null;
   const drawerDialog = document.getElementById('drawer').classList.contains('open')
     ? document.getElementById('drawer') : null;
-  const modal = interactionDialog || firstVisitDialog || copilotDialog || drawerDialog;
+  const modal = wcSheetDialog || interactionDialog || firstVisitDialog || copilotDialog || drawerDialog;
   if (!modal) return;
   if (event.key === 'Escape') {
     event.preventDefault();
-    if (interactionDialog) closeInteractionEvidence();
+    if (wcSheetDialog) wcCloseSheet();
+    else if (interactionDialog) closeInteractionEvidence();
     else if (firstVisitDialog) fvDismiss();
     else if (copilotDialog) copClose();
     else closeDrawer();
@@ -8862,6 +8915,41 @@ function policyHistoryMarkup(events, canManage, emptyMessage = 'No policy public
   </div>`).join('')}</div>`;
 }
 
+// Per-OS traffic exclusions currently rendered, so the add/remove handlers can
+// mutate the list without re-parsing the DOM. Reset on every renderPolicies().
+let deviceTrafficExclusionsState = { windows: [], macos: [], linux: [] };
+
+window.addDeviceExclusion = async (os) => {
+  const typeSel = document.getElementById('exclType-' + os);
+  const valInput = document.getElementById('exclVal-' + os);
+  if (!typeSel || !valInput) return;
+  const type = typeSel.value;
+  const value = String(valInput.value || '').trim();
+  if (!value) { valInput.focus(); return; }
+  const list = (deviceTrafficExclusionsState[os] || []).slice();
+  list.push({ type, value });
+  try {
+    await setDeviceTrafficExclusions(os, list);
+    showToast('Exclusion added');
+    refreshCurrentView('policies');
+  } catch (e) {
+    showToast('Could not add exclusion — ' + (e && e.message || 'try again'));
+  }
+};
+
+window.removeDeviceExclusion = async (os, index) => {
+  const list = (deviceTrafficExclusionsState[os] || []).slice();
+  if (index < 0 || index >= list.length) return;
+  list.splice(index, 1);
+  try {
+    await setDeviceTrafficExclusions(os, list);
+    showToast('Exclusion removed');
+    refreshCurrentView('policies');
+  } catch (e) {
+    showToast('Could not remove exclusion — ' + (e && e.message || 'try again'));
+  }
+};
+
 window.setDeviceFailSafe = async (failOpen, trigger) => {
   if (trigger) trigger.disabled = true;
   try {
@@ -8934,6 +9022,33 @@ async function renderPolicies() {
     linux:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-2 0-3 1.7-3 3.6 0 1.2.1 2-.5 3-.7 1-2.3 2.6-2.3 5.3 0 .8.1 1.4.2 2-.6.5-1.1 1.2-1.1 1.9 0 .9.9 1.2 2 1.5 1 .3 1.9.9 2.6 1.3.5.3 1.1.5 2.1.5s1.6-.2 2.1-.5c.7-.4 1.6-1 2.6-1.3 1.1-.3 2-.6 2-1.5 0-.7-.5-1.4-1.1-1.9.1-.6.2-1.2.2-2 0-2.7-1.6-4.3-2.3-5.3-.6-1-.5-1.8-.5-3C15 3.7 14 2 12 2zm-1.3 4.1c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zm2.6 0c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9z"/></svg>',
   };
   const TRAFFIC_MODE_LABELS = {all:'All traffic', ai_only:'AI traffic only', all_plus_exclusions:'All traffic + exclusions'};
+  const trafficExclusions = (deviceCfgResult.status==='fulfilled' && deviceCfgResult.value && deviceCfgResult.value.traffic_exclusions) || {windows:[],macos:[],linux:[]};
+  deviceTrafficExclusionsState = {
+    windows: Array.isArray(trafficExclusions.windows) ? trafficExclusions.windows : [],
+    macos: Array.isArray(trafficExclusions.macos) ? trafficExclusions.macos : [],
+    linux: Array.isArray(trafficExclusions.linux) ? trafficExclusions.linux : [],
+  };
+  const EXCL_TYPE_LABELS = {host:'Host', path:'Path contains', contains:'URL contains', regex:'URL regex'};
+  const EXCL_TYPE_PH = {host:'chatgpt.com', path:'/internal', contains:'corp.example', regex:'.*\\.corp\\.example\\.com'};
+  function trafficExclusionsEditor(os){
+    const list = deviceTrafficExclusionsState[os] || [];
+    const canManage = policy.can_manage;
+    const items = list.map((e,i)=>`
+      <div class="dev-excl-item">
+        <span class="dev-excl-type">${esc(EXCL_TYPE_LABELS[e.type]||e.type)}</span>
+        <code>${esc(e.value)}</code>
+        ${canManage?`<button type="button" class="dev-excl-rm" aria-label="Remove exclusion ${esc(e.value)}" onclick="removeDeviceExclusion('${os}',${i})">&times;</button>`:''}
+      </div>`).join('');
+    const typeOpts = Object.keys(EXCL_TYPE_LABELS).map(k=>`<option value="${k}">${esc(EXCL_TYPE_LABELS[k])}</option>`).join('');
+    return `<div class="dev-excl">
+      <div class="dev-excl-list">${items || `<div class="dev-excl-empty">No exclusions yet — every host is routed through the gateway. Add a host, path, keyword, or regex to send matching traffic direct from the ${esc(OS_LABELS[os])} client.</div>`}</div>
+      ${canManage?`<div class="dev-excl-add">
+        <select id="exclType-${os}" aria-label="${esc(OS_LABELS[os])} exclusion match type" onchange="const i=document.getElementById('exclVal-${os}');if(i)i.placeholder=({host:'${esc(EXCL_TYPE_PH.host)}',path:'${esc(EXCL_TYPE_PH.path)}',contains:'${esc(EXCL_TYPE_PH.contains)}',regex:'${esc(EXCL_TYPE_PH.regex)}'})[this.value]||'';">${typeOpts}</select>
+        <input id="exclVal-${os}" type="text" placeholder="${esc(EXCL_TYPE_PH.host)}" aria-label="${esc(OS_LABELS[os])} exclusion value" onkeydown="if(event.key==='Enter'){event.preventDefault();addDeviceExclusion('${os}');}" />
+        <button type="button" class="btn" onclick="addDeviceExclusion('${os}')">Add exclusion</button>
+      </div>`:''}
+    </div>`;
+  }
 
   c.innerHTML = `
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
@@ -8956,6 +9071,7 @@ async function renderPolicies() {
             <div class="rule-modebar dev-seg dev-traffic-opts" role="group" aria-label="${OS_LABELS[os]} traffic routing">
               ${['all','ai_only','all_plus_exclusions'].map(m=>`<button type="button" class="rule-modebar-btn${trafficModes[os]===m?' on':''}" aria-pressed="${trafficModes[os]===m}" ${policy.can_manage?'':'disabled'} ${trafficModes[os]===m?'':`onclick="setDeviceTraffic('${os}','${m}',this)"`}>${TRAFFIC_MODE_LABELS[m]}</button>`).join('')}
             </div>
+            ${trafficModes[os]==='all_plus_exclusions'?trafficExclusionsEditor(os):''}
           </div>`).join('')}
       </div>
     </section>
@@ -9180,22 +9296,44 @@ function wcFmtAgo(ts){
 function wcNum(n){return Number(n||0).toLocaleString('en-US');}
 function wcNormEvent(e,i){
   const v=wcVerdict(e.verdict);
-  const rr=Array.isArray(e.rule_outcomes)?e.rule_outcomes.find(o=>o.outcome&&o.outcome!=='allow'):null;
-  return { id:e.request_id||('ev'+i), ts:Date.parse(e.timestamp)||Date.now(), source:e.source||'',
+  const outcomes=Array.isArray(e.rule_outcomes)?e.rule_outcomes:[];
+  const rr=outcomes.find(o=>o.outcome&&o.outcome!=='allow');
+  return { id:e.request_id||('ev'+i), timestamp:e.timestamp||'', ts:Date.parse(e.timestamp)||Date.now(), source:e.source||'',
     user:e.username||e.device_id||'unknown', provider:e.provider||e.host||'—', model:e.model||'—',
     host:e.host||'', path:e.path||'', prompt:e.user_prompt||'', response:e.ai_response||'',
     verdict:v.label, vcls:v.cls, status:Number(e.status_code)||0, latency:(Number(e.duration_ms)||0)/1000,
     tokIn:Number(e.input_tokens)||0, tokOut:Number(e.output_tokens)||0,
     tokens:Number(e.total_tokens)||((Number(e.input_tokens)||0)+(Number(e.output_tokens)||0)),
     streaming:!!e.streaming, matched:Array.isArray(e.matched_rules)?e.matched_rules:[],
-    ruleId:rr?rr.rule_id:'', ruleOutcome:rr?rr.outcome:'', detection:e.detection||'' };
+    ruleId:rr?rr.rule_id:'', ruleOutcome:rr?rr.outcome:'', detection:e.detection||'',
+    rule_outcomes:outcomes, evidence_trust:e.evidence_trust||'', policy_version:e.policy_version||'',
+    verdict_source:e.verdict_source||'' };
 }
 function wcPrevFrom(){const f=Date.parse(FROM),tp=Date.parse(TO);const len=Math.max(1,tp-f);return new Date(f-len).toISOString();}
 
 /* ----- sheet system ----- */
 let wcSheetOpen=false;
-function wcOpenSheet(){document.getElementById('wcSheet').classList.add('open');document.getElementById('wcScrim').classList.add('open');document.body.classList.add('wc-lock');wcSheetOpen=true;}
-function wcCloseSheet(){document.getElementById('wcSheet').classList.remove('open');document.getElementById('wcScrim').classList.remove('open');document.body.classList.remove('wc-lock');wcSheetOpen=false;}
+let wcSheetReturnFocus=null;
+function wcOpenSheet(){
+  const sheet=document.getElementById('wcSheet');
+  if(!sheet) return;
+  if(!wcSheetOpen) wcSheetReturnFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  sheet.classList.add('open');document.getElementById('wcScrim').classList.add('open');document.body.classList.add('wc-lock');wcSheetOpen=true;
+  syncModalInertState();
+  requestAnimationFrame(()=>{
+    if(!wcSheetOpen) return;
+    const initial=sheet.querySelector('[autofocus], #wcSheetBody input:not(:disabled), #wcSheetBody select:not(:disabled), #wcSheetBody textarea:not(:disabled), [data-wc-close]') || sheet;
+    initial.focus({preventScroll:true});
+  });
+}
+function wcCloseSheet(){
+  const sheet=document.getElementById('wcSheet');
+  if(!sheet) return;
+  sheet.classList.remove('open');document.getElementById('wcScrim').classList.remove('open');document.body.classList.remove('wc-lock');wcSheetOpen=false;
+  syncModalInertState();
+  if(wcSheetReturnFocus?.isConnected) wcSheetReturnFocus.focus({preventScroll:true});
+  wcSheetReturnFocus=null;
+}
 function wcSheet({title,badge='',body,foot}){
   document.getElementById('wcSheetTitle').textContent=title;
   document.getElementById('wcSheetBadge').innerHTML=badge;
@@ -9208,7 +9346,6 @@ function wcSheet({title,badge='',body,foot}){
 function wcMkBtn(label,cls,fn){const b=document.createElement('button');b.className='btn '+cls;b.textContent=label;b.onclick=fn;return b;}
 document.getElementById('wcScrim').addEventListener('click',wcCloseSheet);
 document.querySelectorAll('#wcSheet [data-wc-close]').forEach(x=>x.onclick=wcCloseSheet);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wcSheetOpen)wcCloseSheet();});
 // Resizable side sheet (desktop): drag the left edge to widen; width persists.
 (function(){
   const sheet=document.getElementById('wcSheet'); if(!sheet) return;
@@ -9307,14 +9444,17 @@ async function wcOverview(){
   const target=document.getElementById('content');
   target.innerHTML='<div class="wc"><div class="loading" style="padding:40px;color:var(--muted)">Loading…</div></div>';
   try{
-    const [statsR,prevR,policyR,actR]=await Promise.allSettled([
+    const [statsR,prevR,policyR,actR,modeR]=await Promise.allSettled([
       getDashboardStats({from:FROM,to:TO}),
       getDashboardStats({from:wcPrevFrom(),to:FROM}),
       getTenantPolicy().catch(()=>null),
       fetchAllProcessActivity(),
+      getEnforcementMode(),
     ]);
     if(!isActiveRenderTarget(target)) return;
-    const stats=statsR.status==='fulfilled'&&statsR.value?statsR.value:{};
+    const statsAvailable=statsR.status==='fulfilled'&&statsR.value;
+    const stats=statsAvailable?statsR.value:null;
+    const statsError=statsR.status==='rejected'?statsR.reason:null;
     const prev=prevR.status==='fulfilled'&&prevR.value?prevR.value:{};
     const policy=policyR.status==='fulfilled'?policyR.value:null;
     const events=((actR.status==='fulfilled'&&actR.value&&actR.value.events)||[]).map(wcNormEvent);
@@ -9322,11 +9462,10 @@ async function wcOverview(){
     const alerts=wcComputeAlerts(policy,events); wcState.alerts=alerts; wcUpdateAlertsBadge();
     const active=wcActiveAlerts(alerts);
 
-    const req=Number(stats.total_requests)||events.length;
-    const blocked=Number(stats.block_count)|| events.filter(e=>e.vcls==='Blocked').length;
-    const users=Number(stats.unique_identities)|| new Set(events.map(e=>e.user)).size;
-    const lat=Number(stats.avg_latency_ms)? (stats.avg_latency_ms/1000).toFixed(1)
-      : (events.length?(events.reduce((s,e)=>s+e.latency,0)/events.length).toFixed(1):'0.0');
+    const req=statsAvailable?(Number(stats.total_requests)||0):null;
+    const blocked=statsAvailable?(Number(stats.block_count)||0):null;
+    const users=statsAvailable?(Number(stats.unique_identities)||0):null;
+    const lat=statsAvailable?(Number(stats.avg_latency_ms)?(stats.avg_latency_ms/1000).toFixed(1):'0.0'):null;
     const delta=(cur,old)=>{
       if(!Number.isFinite(old)||!old) return '<span class="delta flat">—</span>';
       const p=Math.round((cur-old)/old*100);
@@ -9334,6 +9473,14 @@ async function wcOverview(){
       return `<span class="delta ${p>0?'up':'down'}">${p>0?'+':''}${p}% vs prev</span>`;
     };
     const scope=isRealOrg?dashboardRangeLabel():t('d.range.30d');
+    const reportedMode=modeR.status==='fulfilled'?String(modeR.value?.mode||'').toLowerCase():'';
+    const knownModeStates=new Set(['monitor','block','mixed','unconfigured','unset']);
+    const enforcementMode=knownModeStates.has(reportedMode)?reportedMode:'unknown';
+    const modeHTML=`<div class="mode-banner" id="modeBanner" data-enforcement-mode="${esc(enforcementMode)}">
+      <span class="mode-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+      <div class="mode-text"><strong>${esc(t(`d.ov.mode.${enforcementMode}_title`))}.</strong> ${esc(t(`d.ov.mode.${enforcementMode}_desc`))}</div>
+      <div class="mode-actions"><button class="mode-btn" data-nav="rules">Review enforcement</button></div>
+    </div>`;
 
     const top=active.slice(0,3);
     const alertsHTML=`<div class="widget" id="wcAlertWidget">
@@ -9349,17 +9496,18 @@ async function wcOverview(){
       const d=events.filter(e=>e.ts>lo&&e.ts<=hi);
       return {n:d.length,b:d.filter(e=>e.vcls==='Blocked').length,ts:hi,label:i===0?'Today':new Date(hi).toLocaleDateString('en-US',{month:'short',day:'numeric'})};
     }).reverse();
-    const hasSeries=events.length>0;
+    const hasSeries=Boolean(statsAvailable)&&events.length>0;
+    const unavailableMetric=`<span class="delta flat">${esc(t('d.kpi.unavailable'))}</span>`;
 
     const trafficHTML=`<div class="widget">
       <div class="widget-head"><b>Traffic</b><span class="sub">${esc(scope)}</span><button class="more" data-nav="activity">Open Activity →</button></div>
       <div class="an-stats">
-        <div class="an-stat"><span class="k">Requests</span><div class="v">${wcNum(req)}</div>${delta(req,Number(prev.total_requests))}</div>
-        <div class="an-stat"><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${wcNum(blocked)}</div>${delta(blocked,Number(prev.block_count))}</div>
-        <div class="an-stat"><span class="k">Users</span><div class="v">${wcNum(users)}</div><span class="delta flat">unique</span></div>
-        <div class="an-stat"><span class="k">Avg latency</span><div class="v">${lat}s</div><span class="delta flat">mean</span></div>
+        <div class="an-stat"><span class="k">Requests</span><div class="v">${statsAvailable?wcNum(req):'—'}</div>${statsAvailable?delta(req,Number(prev.total_requests)):unavailableMetric}</div>
+        <div class="an-stat"><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${statsAvailable?wcNum(blocked):'—'}</div>${statsAvailable?delta(blocked,Number(prev.block_count)):unavailableMetric}</div>
+        <div class="an-stat"><span class="k">Users</span><div class="v">${statsAvailable?wcNum(users):'—'}</div>${statsAvailable?'<span class="delta flat">unique</span>':unavailableMetric}</div>
+        <div class="an-stat"><span class="k">Avg latency</span><div class="v">${statsAvailable?lat+'s':'—'}</div>${statsAvailable?'<span class="delta flat">mean</span>':unavailableMetric}</div>
       </div>
-      <div class="chartpad"><div id="wcChart">${hasSeries?'':'<div class="subtle" style="padding:24px 0;text-align:center">No recent request telemetry in this window.</div>'}</div>
+      <div class="chartpad"><div id="wcChart">${hasSeries?'':statsAvailable?'<div class="subtle" style="padding:24px 0;text-align:center">No recent request telemetry in this window.</div>':'<div class="subtle" data-overview-stats-unavailable data-real-series-unavailable style="padding:24px 0;text-align:center">Traffic statistics are unavailable. Activity details may still be available below.</div>'}</div>
         ${hasSeries?'<div class="legend"><span><i style="background:var(--accent)"></i>Requests</span><span><i style="background:var(--blocked)"></i>Blocked</span></div>':''}</div></div>`;
 
     // top apps + users to review
@@ -9386,7 +9534,7 @@ async function wcOverview(){
       <div class="widget"><div class="widget-head"><b>Users to review</b><span class="sub">by flagged requests</span><button class="more" data-nav="activity">Activity →</button></div>
         ${usersRows?`<div class="t-head"><span class="h1">User</span><span class="h2"></span><span class="hv">Req</span><span class="hv">Flagged</span></div>${usersRows}`:emptyApps}</div></div>`;
 
-    target.innerHTML=`<div class="wc">${pageHead({title:t('d.crumb.overview'),desc:esc(t('d.hd.overview.sub'))})}${alertsHTML}${trafficHTML}${twoCol}</div>`;
+    target.innerHTML=`<div class="wc">${pageHead({title:t('d.crumb.overview'),desc:esc(t('d.hd.overview.sub'))})}${statsError?adminErrorMarkup('overview-stats',statsError,t('d.error.overview_stats')):''}${modeHTML}${alertsHTML}${trafficHTML}${twoCol}</div>`;
     // chart render (needs measured width)
     if(hasSeries) wcDrawChart(document.getElementById('wcChart'),days);
     // wiring
@@ -9649,11 +9797,14 @@ function wcOpenEvent(id){
   const e=wcState.activity.events.find(x=>x.id===id); if(!e) return;
   const rule = e.matched.length?e.matched[0]:(e.ruleId||'');
   const srcLabel = wcSourceLabel(e.source);
+  const auditTimestamp=e.timestamp||new Date(e.ts).toISOString();
   const body=`
     <div class="d-sec"><h3>Request</h3><div class="kv">
-      <span class="k">Time</span><span class="v">${wcFmtAgo(e.ts)}</span>
+      <span class="k">Request ID</span><code class="v" data-audit-request-id>${esc(e.id)}</code>
+      <span class="k">Time</span><time class="v" data-audit-timestamp datetime="${esc(auditTimestamp)}">${esc(fmtTime(auditTimestamp))} · ${esc(wcFmtAgo(e.ts))}</time>
       <span class="k">User</span><span class="v">${esc(e.user)}</span>
       ${srcLabel?`<span class="k">Source</span><span class="v">${esc(srcLabel)}</span>`:''}
+      ${e.verdict_source?`<span class="k">Verdict source</span><code class="v" data-audit-verdict-source>${esc(e.verdict_source)}</code>`:''}
       <span class="k">Application</span><span class="v">${esc(wcAppName(e.provider))}</span>
       <span class="k">Provider</span><span class="v">${esc(e.provider)}</span>
       <span class="k">Model</span><span class="v">${esc(e.model)}</span>
@@ -9665,7 +9816,8 @@ function wcOpenEvent(id){
     ${e.prompt?`<div class="d-sec"><h3>Prompt</h3><div class="prompt-box">“${esc(e.prompt)}”</div></div>`:''}
     ${e.response?`<div class="d-sec"><h3>AI response</h3><div class="prompt-box" style="font-style:normal">${esc(e.response)}</div></div>`:''}
     ${rule?`<div class="d-sec"><h3>Rule evaluation</h3><div class="rule-hit"><b>${esc(rule)}</b> → ${esc(e.verdict)}${e.detection?`<div class="why">${esc(e.detection)}</div>`:''}</div></div>`
-      :`<div class="d-sec"><h3>Rule evaluation</h3><div class="kv"><span class="k">Matched rules</span><span class="v">none — default policy (${esc(e.verdict)})</span></div></div>`}`;
+      :`<div class="d-sec"><h3>Rule evaluation</h3><div class="kv"><span class="k">Matched rules</span><span class="v">none — default policy (${esc(e.verdict)})</span></div></div>`}
+    ${activityRuleOutcomesMarkup(e)}`;
   const foot=[wcMkBtn('Close','',wcCloseSheet)];
   if(isRealOrg && typeof openNewRuleDrawer==='function') foot.push(wcMkBtn('Create rule from event','primary',()=>{wcCloseSheet();try{openNewRuleDrawer();}catch(_){nav('rules');}}));
   wcSheet({title:'Request',badge:`<span class="badge b-${e.vcls}">${esc(e.verdict)}</span>`,body,foot});
@@ -10827,14 +10979,14 @@ function wcPolAI(){
   }); ap.disabled=true;
   const gen=wcMkBtn('Generate','',async()=>{
     const p=(body.querySelector('#wcAiPrompt').value||'').trim(); if(!p) return;
-    const res=body.querySelector('#wcAiResult'); res.innerHTML='<p class="subtle">Thinking…</p>'; gen.disabled=true;
+    const res=body.querySelector('#wcAiResult'); res.innerHTML='<p class="subtle">Thinking…</p>'; gen.disabled=true; ap.disabled=true;
     try{ const data=await aiSuggest(p+' — Return a role JSON in a ```json fenced block with fields models_allow, tools_allow, tools_deny, scopes_allow, scopes_deny, topics_deny (arrays), mode, pii_policy.');
       const text=data.suggestion||data.error||''; const m=text.match(/```(?:json)?\s*([\s\S]*?)```/); proposal=null;
       if(m){ try{ const o=JSON.parse(m[1]); if(o&&typeof o==='object'&&!Array.isArray(o)) proposal=o; }catch(_){} }
       if(proposal){ const parts=['models_allow','tools_allow','tools_deny','scopes_allow','scopes_deny','topics_deny'].filter(k=>Array.isArray(proposal[k])).map(k=>`${k.replace(/_/g,' ')}: ${proposal[k].length}`);
         res.innerHTML=`<div class="notice ok"><h4>Proposed changes</h4><p>${esc(parts.join(' · ')||'—')}${proposal.mode?' · mode '+esc(proposal.mode):''}${proposal.pii_policy?' · PII '+esc(proposal.pii_policy):''}</p></div>`; ap.disabled=false; }
       else res.innerHTML=`<div class="prompt-box" style="font-style:normal">${esc(text.slice(0,600)||'No suggestion returned.')}</div>`;
-    }catch(e){ res.innerHTML=`<div class="notice"><h4>AI unavailable</h4><p>${esc(String(e&&e.message||e))}</p></div>`; }
+    }catch(e){ proposal=null; ap.disabled=true; res.innerHTML=`<div class="notice"><h4>AI unavailable</h4><p>${esc(String(e&&e.message||e))}</p></div>`; }
     finally{ gen.disabled=false; }
   });
   wcSheet({title:'Edit with AI',body,foot:[gen,ap]});
@@ -11166,7 +11318,7 @@ if(qp.get('new')==='1' && tenantHandoffOwnedByCurrentUser()){const banner=docume
 
 <!-- webcook Console reskin overlays (body-level) -->
 <div class="wc-scrim" id="wcScrim"></div>
-<div class="wc-sheet wc" id="wcSheet" role="dialog" aria-modal="true">
+<div class="wc-sheet wc" id="wcSheet" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="wcSheetTitle">
   <div class="grab"></div>
   <div class="sheet-head"><span id="wcSheetBadge"></span><h2 id="wcSheetTitle" style="margin-left:6px">—</h2><button class="sheet-close" data-wc-close aria-label="Close">✕</button></div>
   <div class="sheet-body" id="wcSheetBody"></div>
