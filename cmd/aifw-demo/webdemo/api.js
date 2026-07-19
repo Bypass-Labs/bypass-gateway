@@ -556,6 +556,14 @@ export async function setDeviceTrafficMode(os, mode) {
   return res.json();
 }
 
+export async function setDeviceTrafficExclusions(os, exclusions) {
+  const res = await apiFetch('/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT), {
+    method: 'PUT',
+    body: JSON.stringify({ traffic_exclusions: { [os]: exclusions } }),
+  });
+  return res.json();
+}
+
 export async function setDeviceAutoUpdate(on) {
   const res = await apiFetch('/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT), {
     method: 'PUT',

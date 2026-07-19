@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -1157,6 +1158,71 @@ func (rt *demoRuntime) setDeviceTrafficMode(tenantID, os, mode string) {
 	rt.deviceTrafficModes.Store(tenantID, cur)
 }
 
+// trafficExclusion is a single host/URL carve-out for the all_plus_exclusions
+// routing mode: traffic the managed client sends direct (bypassing the gateway).
+// Type is how Value is matched against the request: an exact host, a URL path
+// substring, a free substring ("contains"), or a regular expression.
+type trafficExclusion struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
+var trafficExclusionTypes = map[string]bool{"host": true, "path": true, "contains": true, "regex": true}
+
+const maxTrafficExclusionsPerOS = 100
+
+// validateTrafficExclusions trims and validates a raw exclusion list, rejecting
+// unknown types, empty/oversized values, uncompilable regexes, and lists that
+// exceed the per-OS cap.
+func validateTrafficExclusions(raw []trafficExclusion) ([]trafficExclusion, error) {
+	if len(raw) > maxTrafficExclusionsPerOS {
+		return nil, fmt.Errorf("too many exclusions (max %d)", maxTrafficExclusionsPerOS)
+	}
+	out := make([]trafficExclusion, 0, len(raw))
+	for _, e := range raw {
+		t := strings.TrimSpace(e.Type)
+		v := strings.TrimSpace(e.Value)
+		if !trafficExclusionTypes[t] {
+			return nil, fmt.Errorf("invalid exclusion type %q", e.Type)
+		}
+		if v == "" {
+			return nil, errors.New("exclusion value cannot be empty")
+		}
+		if len(v) > 512 {
+			return nil, errors.New("exclusion value too long (max 512)")
+		}
+		if t == "regex" {
+			if _, err := regexp.Compile(v); err != nil {
+				return nil, fmt.Errorf("invalid regex: %v", err)
+			}
+		}
+		out = append(out, trafficExclusion{Type: t, Value: v})
+	}
+	return out, nil
+}
+
+// deviceTrafficExclusionsFor returns the per-OS exclusion lists for a tenant,
+// filling any unset OS with an empty list.
+func (rt *demoRuntime) deviceTrafficExclusionsFor(tenantID string) map[string][]trafficExclusion {
+	out := map[string][]trafficExclusion{}
+	stored, _ := rt.deviceTrafficExclusions.Load(tenantID)
+	m, _ := stored.(map[string][]trafficExclusion)
+	for _, os := range deviceTrafficOSes {
+		// Always a non-nil slice so the JSON shape is a stable [] (not null) for
+		// OSes with no exclusions, before and after any write.
+		cp := make([]trafficExclusion, len(m[os]))
+		copy(cp, m[os])
+		out[os] = cp
+	}
+	return out
+}
+
+func (rt *demoRuntime) setDeviceTrafficExclusions(tenantID, os string, ex []trafficExclusion) {
+	cur := rt.deviceTrafficExclusionsFor(tenantID)
+	cur[os] = ex
+	rt.deviceTrafficExclusions.Store(tenantID, cur)
+}
+
 // deviceAutoUpdateFor reports whether managed clients auto-update. Absent => true.
 func (rt *demoRuntime) deviceAutoUpdateFor(tenantID string) bool {
 	if v, ok := rt.deviceAutoUpdate.Load(tenantID); ok {
@@ -1184,9 +1250,10 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 	}
 	deviceConfigJSON := func() map[string]any {
 		return map[string]any{
-			"fail_open":     s.rt.deviceFailOpenFor(tenantID),
-			"traffic_modes": s.rt.deviceTrafficModesFor(tenantID),
-			"auto_update":   s.rt.deviceAutoUpdateFor(tenantID),
+			"fail_open":          s.rt.deviceFailOpenFor(tenantID),
+			"traffic_modes":      s.rt.deviceTrafficModesFor(tenantID),
+			"traffic_exclusions": s.rt.deviceTrafficExclusionsFor(tenantID),
+			"auto_update":        s.rt.deviceAutoUpdateFor(tenantID),
 		}
 	}
 	switch r.Method {
@@ -1194,34 +1261,51 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, 200, deviceConfigJSON())
 	case http.MethodPut:
 		var req struct {
-			FailOpen     *bool             `json:"fail_open"`
-			AutoUpdate   *bool             `json:"auto_update"`
-			TrafficModes map[string]string `json:"traffic_modes"`
+			FailOpen          *bool                         `json:"fail_open"`
+			AutoUpdate        *bool                         `json:"auto_update"`
+			TrafficModes      map[string]string             `json:"traffic_modes"`
+			TrafficExclusions map[string][]trafficExclusion `json:"traffic_exclusions"`
 		}
 		if err := decodeRequestJSON(r, &req); err != nil {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
-		if req.FailOpen == nil && req.AutoUpdate == nil && req.TrafficModes == nil {
+		if req.FailOpen == nil && req.AutoUpdate == nil && req.TrafficModes == nil && req.TrafficExclusions == nil {
 			http.Error(w, "no device config fields provided", http.StatusBadRequest)
 			return
+		}
+		validOS := func(os string) bool {
+			for _, o := range deviceTrafficOSes {
+				if o == os {
+					return true
+				}
+			}
+			return false
 		}
 		for os, mode := range req.TrafficModes {
 			if !deviceTrafficModeValues[mode] {
 				http.Error(w, "invalid traffic mode", http.StatusBadRequest)
 				return
 			}
-			valid := false
-			for _, o := range deviceTrafficOSes {
-				if o == os {
-					valid = true
-					break
-				}
-			}
-			if !valid {
+			if !validOS(os) {
 				http.Error(w, "invalid os", http.StatusBadRequest)
 				return
 			}
+		}
+		// Validate every exclusion list up front so a bad entry rejects the whole
+		// request rather than leaving a partial write.
+		cleanedExclusions := make(map[string][]trafficExclusion, len(req.TrafficExclusions))
+		for os, list := range req.TrafficExclusions {
+			if !validOS(os) {
+				http.Error(w, "invalid os", http.StatusBadRequest)
+				return
+			}
+			cleaned, err := validateTrafficExclusions(list)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			cleanedExclusions[os] = cleaned
 		}
 		if req.FailOpen != nil {
 			s.rt.setDeviceFailOpen(tenantID, *req.FailOpen)
@@ -1231,6 +1315,9 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 		}
 		for os, mode := range req.TrafficModes {
 			s.rt.setDeviceTrafficMode(tenantID, os, mode)
+		}
+		for os, cleaned := range cleanedExclusions {
+			s.rt.setDeviceTrafficExclusions(tenantID, os, cleaned)
 		}
 		writeJSON(w, 200, deviceConfigJSON())
 	default:

@@ -1087,6 +1087,17 @@
   .rule-modebar.dev-seg:not(.dev-traffic-opts){display:inline-grid;grid-template-columns:repeat(2,minmax(80px,1fr));align-self:center;flex:none;}
   .dev-traffic-opts{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0;flex:1;min-width:280px;max-width:520px;}
   @media(max-width:600px){.dev-traffic-row{align-items:stretch;}.dev-traffic-opts{max-width:none;}.rule-modebar.dev-seg:not(.dev-traffic-opts){align-self:stretch;}}
+  .dev-excl{flex-basis:100%;margin-top:2px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;}
+  .dev-excl-list{display:flex;flex-direction:column;gap:6px;}
+  .dev-excl-item{display:flex;align-items:center;gap:10px;font-size:12.5px;}
+  .dev-excl-type{flex:none;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-2);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:2px 7px;}
+  .dev-excl-item code{font-family:var(--mono,ui-monospace,monospace);color:var(--text);word-break:break-all;flex:1;}
+  .dev-excl-empty{font-size:12.5px;color:var(--text-3);line-height:1.5;}
+  .dev-excl-rm{flex:none;border:0;background:none;color:var(--text-3);cursor:pointer;font-size:17px;line-height:1;padding:0 4px;border-radius:6px;}
+  .dev-excl-rm:hover{color:var(--danger,#c0392b);background:var(--surface);}
+  .dev-excl-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .dev-excl-add select,.dev-excl-add input{font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--border-2);border-radius:8px;background:var(--surface);color:var(--text);}
+  .dev-excl-add input{flex:1;min-width:160px;}
   .ug-tabs{display:inline-flex;grid-template-columns:none;width:auto;max-width:none;margin-bottom:18px;}
   .ug-tabs .rule-modebar-btn{padding:8px 20px;white-space:nowrap;}
   .role-members{margin-top:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;}
@@ -2004,7 +2015,7 @@ import {
   getDashboardRoleEvidence, exportAuditMetadata,
   getAdminCatalog, getAdminRoles, getRole, getEmployees, getScenarios, getManagedRules,
   runScenario, resetDemo, getUpstreamMode, setUpstreamMode, getEnforcementMode,
-  getDeviceConfig, setDeviceConfig, setDeviceTrafficMode, setDeviceAutoUpdate,
+  getDeviceConfig, setDeviceConfig, setDeviceTrafficMode, setDeviceTrafficExclusions, setDeviceAutoUpdate,
   getOrgGroups, createOrgGroup, updateOrgGroup, deleteOrgGroup,
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
   aiSuggest, getOPAPolicy,
@@ -8862,6 +8873,41 @@ function policyHistoryMarkup(events, canManage, emptyMessage = 'No policy public
   </div>`).join('')}</div>`;
 }
 
+// Per-OS traffic exclusions currently rendered, so the add/remove handlers can
+// mutate the list without re-parsing the DOM. Reset on every renderPolicies().
+let deviceTrafficExclusionsState = { windows: [], macos: [], linux: [] };
+
+window.addDeviceExclusion = async (os) => {
+  const typeSel = document.getElementById('exclType-' + os);
+  const valInput = document.getElementById('exclVal-' + os);
+  if (!typeSel || !valInput) return;
+  const type = typeSel.value;
+  const value = String(valInput.value || '').trim();
+  if (!value) { valInput.focus(); return; }
+  const list = (deviceTrafficExclusionsState[os] || []).slice();
+  list.push({ type, value });
+  try {
+    await setDeviceTrafficExclusions(os, list);
+    showToast('Exclusion added');
+    refreshCurrentView('policies');
+  } catch (e) {
+    showToast('Could not add exclusion — ' + (e && e.message || 'try again'));
+  }
+};
+
+window.removeDeviceExclusion = async (os, index) => {
+  const list = (deviceTrafficExclusionsState[os] || []).slice();
+  if (index < 0 || index >= list.length) return;
+  list.splice(index, 1);
+  try {
+    await setDeviceTrafficExclusions(os, list);
+    showToast('Exclusion removed');
+    refreshCurrentView('policies');
+  } catch (e) {
+    showToast('Could not remove exclusion — ' + (e && e.message || 'try again'));
+  }
+};
+
 window.setDeviceFailSafe = async (failOpen, trigger) => {
   if (trigger) trigger.disabled = true;
   try {
@@ -8934,6 +8980,33 @@ async function renderPolicies() {
     linux:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-2 0-3 1.7-3 3.6 0 1.2.1 2-.5 3-.7 1-2.3 2.6-2.3 5.3 0 .8.1 1.4.2 2-.6.5-1.1 1.2-1.1 1.9 0 .9.9 1.2 2 1.5 1 .3 1.9.9 2.6 1.3.5.3 1.1.5 2.1.5s1.6-.2 2.1-.5c.7-.4 1.6-1 2.6-1.3 1.1-.3 2-.6 2-1.5 0-.7-.5-1.4-1.1-1.9.1-.6.2-1.2.2-2 0-2.7-1.6-4.3-2.3-5.3-.6-1-.5-1.8-.5-3C15 3.7 14 2 12 2zm-1.3 4.1c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9zm2.6 0c.4 0 .7.4.7.9s-.3.9-.7.9-.7-.4-.7-.9.3-.9.7-.9z"/></svg>',
   };
   const TRAFFIC_MODE_LABELS = {all:'All traffic', ai_only:'AI traffic only', all_plus_exclusions:'All traffic + exclusions'};
+  const trafficExclusions = (deviceCfgResult.status==='fulfilled' && deviceCfgResult.value && deviceCfgResult.value.traffic_exclusions) || {windows:[],macos:[],linux:[]};
+  deviceTrafficExclusionsState = {
+    windows: Array.isArray(trafficExclusions.windows) ? trafficExclusions.windows : [],
+    macos: Array.isArray(trafficExclusions.macos) ? trafficExclusions.macos : [],
+    linux: Array.isArray(trafficExclusions.linux) ? trafficExclusions.linux : [],
+  };
+  const EXCL_TYPE_LABELS = {host:'Host', path:'Path contains', contains:'URL contains', regex:'URL regex'};
+  const EXCL_TYPE_PH = {host:'chatgpt.com', path:'/internal', contains:'corp.example', regex:'.*\\.corp\\.example\\.com'};
+  function trafficExclusionsEditor(os){
+    const list = deviceTrafficExclusionsState[os] || [];
+    const canManage = policy.can_manage;
+    const items = list.map((e,i)=>`
+      <div class="dev-excl-item">
+        <span class="dev-excl-type">${esc(EXCL_TYPE_LABELS[e.type]||e.type)}</span>
+        <code>${esc(e.value)}</code>
+        ${canManage?`<button type="button" class="dev-excl-rm" aria-label="Remove exclusion ${esc(e.value)}" onclick="removeDeviceExclusion('${os}',${i})">&times;</button>`:''}
+      </div>`).join('');
+    const typeOpts = Object.keys(EXCL_TYPE_LABELS).map(k=>`<option value="${k}">${esc(EXCL_TYPE_LABELS[k])}</option>`).join('');
+    return `<div class="dev-excl">
+      <div class="dev-excl-list">${items || `<div class="dev-excl-empty">No exclusions yet — every host is routed through the gateway. Add a host, path, keyword, or regex to send matching traffic direct from the ${esc(OS_LABELS[os])} client.</div>`}</div>
+      ${canManage?`<div class="dev-excl-add">
+        <select id="exclType-${os}" aria-label="${esc(OS_LABELS[os])} exclusion match type" onchange="const i=document.getElementById('exclVal-${os}');if(i)i.placeholder=({host:'${esc(EXCL_TYPE_PH.host)}',path:'${esc(EXCL_TYPE_PH.path)}',contains:'${esc(EXCL_TYPE_PH.contains)}',regex:'${esc(EXCL_TYPE_PH.regex)}'})[this.value]||'';">${typeOpts}</select>
+        <input id="exclVal-${os}" type="text" placeholder="${esc(EXCL_TYPE_PH.host)}" aria-label="${esc(OS_LABELS[os])} exclusion value" onkeydown="if(event.key==='Enter'){event.preventDefault();addDeviceExclusion('${os}');}" />
+        <button type="button" class="btn" onclick="addDeviceExclusion('${os}')">Add exclusion</button>
+      </div>`:''}
+    </div>`;
+  }
 
   c.innerHTML = `
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
@@ -8956,6 +9029,7 @@ async function renderPolicies() {
             <div class="rule-modebar dev-seg dev-traffic-opts" role="group" aria-label="${OS_LABELS[os]} traffic routing">
               ${['all','ai_only','all_plus_exclusions'].map(m=>`<button type="button" class="rule-modebar-btn${trafficModes[os]===m?' on':''}" aria-pressed="${trafficModes[os]===m}" ${policy.can_manage?'':'disabled'} ${trafficModes[os]===m?'':`onclick="setDeviceTraffic('${os}','${m}',this)"`}>${TRAFFIC_MODE_LABELS[m]}</button>`).join('')}
             </div>
+            ${trafficModes[os]==='all_plus_exclusions'?trafficExclusionsEditor(os):''}
           </div>`).join('')}
       </div>
     </section>
