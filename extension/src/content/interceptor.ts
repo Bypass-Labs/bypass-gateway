@@ -11,6 +11,7 @@
 import type { CheckVerdictResponse, RuleOutcome } from '../shared/types.js';
 import { showOverlay } from './overlay.js';
 import { humanizeTenant } from '../shared/tenant-name.js';
+import { newContentScriptNonce } from './uuid.js';
 
 // Enrolled tenant's display name for the block overlay, resolved once. Empty
 // until storage responds (overlay falls back to "your organization").
@@ -82,7 +83,7 @@ export function interceptElement(el: HTMLElement): void {
   };
 
   const report = (rules: string[], outcomes: RuleOutcome[] = []): void => {
-    const referenceId = crypto.randomUUID();
+    const referenceId = newContentScriptNonce();
     showOverlay(cachedCompanyName, referenceId);
     void chrome.runtime.sendMessage({
       type: 'REPORT_BLOCK',

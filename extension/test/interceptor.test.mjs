@@ -173,6 +173,23 @@ class FakeKeyboardEvent {
 
 globalThis.KeyboardEvent = FakeKeyboardEvent;
 
+function installHTTPOnlyCrypto(t) {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  Object.defineProperty(globalThis, 'crypto', {
+    configurable: true,
+    value: {
+      getRandomValues(bytes) {
+        for (let index = 0; index < bytes.length; index++) bytes[index] = index;
+        return bytes;
+      },
+    },
+  });
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis, 'crypto', descriptor);
+    else delete globalThis.crypto;
+  });
+}
+
 test('retries one allowed form submission without requiring a second user attempt', async () => {
   const document = new FakeDocument();
   const form = new FakeNode('FORM', null, document);
@@ -246,7 +263,8 @@ test('ignores reset and plain form buttons', () => {
   assert.deepEqual(messages, []);
 });
 
-test('reports and keeps blocked a detached send on its first attempt', async () => {
+test('reports and keeps blocked a detached send on its first attempt', async (t) => {
+  installHTTPOnlyCrypto(t);
   const document = new FakeDocument();
   globalThis.document = document;
   const composer = new FakeNode('DIV', null, document);
@@ -279,7 +297,9 @@ test('reports and keeps blocked a detached send on its first attempt', async () 
   assert.equal(click.propagationStopped, true);
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(deliveredClicks, 0);
-  assert.equal(messages.some(message => message.type === 'REPORT_BLOCK'), true);
+  const report = messages.find(message => message.type === 'REPORT_BLOCK');
+  assert.ok(report);
+  assert.equal(report.reference_id, '00010203-0405-4607-8809-0a0b0c0d0e0f');
 
   const unrelated = new FakeNode('BUTTON', 'button', document, { 'aria-label': 'Send feedback' });
   document.body.append(unrelated);
