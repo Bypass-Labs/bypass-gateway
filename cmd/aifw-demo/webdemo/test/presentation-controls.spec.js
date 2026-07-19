@@ -109,7 +109,7 @@ describe('presentation control contracts', () => {
     expect(app.match(/data-demo-only hidden/g)?.length).toBe(3);
     expect(app).toContain('[data-demo-only][hidden]{display:none!important;}');
     expect(app).toContain("document.querySelectorAll('[data-demo-only]').forEach(element => {");
-    expect(app).toContain('element.hidden = isRealOrg;');
+    expect(app).toContain('element.hidden = isRealOrg || publicDemo;');
     expect(app).toContain('authenticatedWorkspace = await getAuthSession();');
     expect(app).toContain('setConfirmedTenant(authenticatedWorkspace.tenant_id);');
     expect(app).toContain("document.body.classList.add('workspace-context-blocked');");
@@ -189,7 +189,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain('<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">');
     // Reskin rule card is a keyboard-activatable button that announces it opens the details dialog.
     expect(app).toContain('role="button" tabindex="0" aria-haspopup="dialog"');
-    expect(app).toContain("if(event.key==='Enter'){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}");
+    expect(app).toContain("if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}");
     expect(app).toContain('trapModalFocus(event, modal);');
     expect(app).toContain("if (event.key === 'Escape')");
     expect(app).toContain('if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();');
@@ -597,9 +597,13 @@ describe('page header / side panel / button consistency contracts', () => {
 
   test('panel accessibility (focus-trap, Esc-to-close, scrim, focus restore) is preserved on migration', () => {
     expect(app).toContain('function trapModalFocus(event, modal)');
-    // #drawer closes on scrim click and Esc; wcSheet closes on Esc.
+    // #drawer closes on scrim click; the shared modal handler covers #wcSheet
+    // alongside the other dialogs and restores the control that opened it.
     expect(app).toContain('id="drawerBg" onclick="closeDrawer()"');
-    expect(app).toContain("document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wcSheetOpen)wcCloseSheet();});");
+    expect(app).toContain("const wcSheetDialog = document.getElementById('wcSheet')?.classList.contains('open')");
+    expect(app).toContain('if (wcSheetDialog) wcCloseSheet();');
+    expect(app).toContain('if(wcSheetReturnFocus?.isConnected) wcSheetReturnFocus.focus({preventScroll:true});');
+    expect(app).toContain("Boolean(document.getElementById('wcSheet')?.classList.contains('open'))");
   });
 
   test('the named governed panels open through the shared family, not ad-hoc markup', () => {

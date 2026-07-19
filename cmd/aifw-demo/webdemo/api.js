@@ -18,6 +18,20 @@ const _storedTenant = (() => {
 })();
 export let TENANT = _qTenant || _storedTenant || 'meridian';
 
+// PUBLIC_DEMO is the no-account "View demo" mode: the dashboard is opened at
+// /app?tenant=meridian&demo=1 with no session. Only the public meridian read
+// endpoints (Overview / Compliance / Audit chain) work; every other call 401s.
+// In this mode a 401 must NOT bounce to /login — the app gates non-public views
+// to a "sign in for the full demo" panel instead.
+export const PUBLIC_DEMO = (() => {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('demo') === '1' && (normalizeTenantID(params.get('tenant')) === 'meridian' || TENANT === 'meridian');
+  } catch (_) {
+    return false;
+  }
+})();
+
 export function setConfirmedTenant(value, persist = true) {
   const tenantID = normalizeTenantID(value);
   if (!tenantID) throw new Error('Invalid workspace context');
@@ -59,7 +73,7 @@ function apiHeaders(extra = {}, json = true) {
 async function apiFetch(path, opts = {}) {
   const headers = apiHeaders(opts.headers || {}, opts.body !== undefined);
   const res = await fetch(path, { ...opts, headers });
-  if (res.status === 401) redirectAfterUnauthorized();
+  if (res.status === 401 && !PUBLIC_DEMO) redirectAfterUnauthorized();
   if (!res.ok) {
     let detail = '';
     let errorBody = null;
@@ -83,6 +97,24 @@ async function apiFetch(path, opts = {}) {
   return res;
 }
 
+// The demo server emits this boot-time value before serving this module. Keep
+// the legacy/default behavior when static assets are hosted outside the demo
+// server (for example, focused browser fixtures), but never probe optional
+// durable-dashboard routes when the server explicitly says they are absent.
+export function dashboardAvailable() {
+  return globalThis.__AIFW_DEMO_CAPABILITIES__?.dashboard !== false;
+}
+
+function dashboardUnavailableError() {
+  return Object.assign(new Error('The durable dashboard is unavailable in this demo mode.'), {
+    code: 'dashboard_unavailable',
+  });
+}
+
+async function requireDashboard() {
+  if (!dashboardAvailable()) throw dashboardUnavailableError();
+}
+
 const ADMIN_READ_TIMEOUT_MS = 10000;
 const POLICY_AI_AUTHORING_TIMEOUT_MS = 25000;
 
@@ -104,10 +136,29 @@ export async function getAuthSession() {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    const res = await apiFetch('/api/auth/session', {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
+    let res;
+    try {
+      res = await apiFetch('/api/auth/session', {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+    } catch (error) {
+      // No-account demo: synthesize a read-only meridian workspace so the public
+      // views (Overview / Compliance / Audit chain) render without a session.
+      if (PUBLIC_DEMO && error?.status === 401) {
+        return {
+          tenant_id: 'meridian',
+          demo: true,
+          workspace_type: 'organization_admin',
+          role: 'viewer',
+          needs_onboarding: false,
+          can_join_organization: false,
+          token: '',
+          public_demo: true,
+        };
+      }
+      throw error;
+    }
     const session = await res.json();
 	const workspaceType = String(session?.workspace_type || '');
 	if (!['pending', 'individual', 'organization_admin', 'organization_member'].includes(workspaceType)) {
@@ -149,6 +200,7 @@ export async function getHealth() {
 // ── Dashboard ────────────────────────────────────────────────────────────────
 
 export async function getDashboardStats({ from, to } = {}) {
+  await requireDashboard();
   const f = from || daysAgo(30);
   const t = to   || new Date().toISOString();
   const res = await apiFetch(
@@ -158,6 +210,7 @@ export async function getDashboardStats({ from, to } = {}) {
 }
 
 export async function getDashboardDecisions({ from, to, verdict, role, search, page = 1, size = 50 } = {}) {
+  await requireDashboard();
   const f = from || daysAgo(30);
   const t = to   || new Date().toISOString();
   const params = new URLSearchParams({
@@ -188,6 +241,11 @@ export function openDashboardFeed() {
     },
   };
 
+  if (!dashboardAvailable()) {
+    queueMicrotask(() => stream.onerror?.(dashboardUnavailableError()));
+    return stream;
+  }
+
   const connect = async () => {
     controller = new AbortController();
     try {
@@ -197,7 +255,7 @@ export function openDashboardFeed() {
       });
       if (res.status === 401) {
         closed = true;
-        redirectAfterUnauthorized();
+        if (!PUBLIC_DEMO) redirectAfterUnauthorized();
         return;
       }
       if (!res.ok || !res.body) throw new Error('feed returned HTTP ' + res.status);
@@ -233,16 +291,19 @@ export function openDashboardFeed() {
 }
 
 export async function getDashboardCompliance(framework) {
+  await requireDashboard();
   const res = await apiFetch(`/api/dashboard/compliance/${framework}?tenant=${TENANT}`);
   return res.json();
 }
 
 export async function getDashboardChainStatus() {
+  await requireDashboard();
   const res = await apiFetch(`/api/dashboard/chain/status?tenant=${TENANT}`);
   return res.json();
 }
 
 export async function generateComplianceReport(framework, format = 'pdf') {
+  await requireDashboard();
   const from = new Date(Date.now() - 30 * 86400 * 1000).toISOString();
   const to   = new Date().toISOString();
   const res = await apiFetch('/api/dashboard/report/generate', {
@@ -253,6 +314,7 @@ export async function generateComplianceReport(framework, format = 'pdf') {
 }
 
 export async function downloadReport(id) {
+  await requireDashboard();
   const res = await apiFetch(`/api/dashboard/report/download/${id}`);
   return res.blob();
 }
@@ -260,6 +322,7 @@ export async function downloadReport(id) {
 // ── Role-level audit evidence ────────────────────────────────────────────────
 
 export async function getDashboardRoleEvidence({ from, to } = {}) {
+  await requireDashboard();
   const f = from || daysAgo(30);
   const t = to   || new Date().toISOString();
   const res = await apiFetch(
@@ -269,6 +332,7 @@ export async function getDashboardRoleEvidence({ from, to } = {}) {
 }
 
 export async function exportAuditMetadata({ role, from, to } = {}) {
+  await requireDashboard();
   const body = { tenant: TENANT };
   if (role) body.role = role;
   if (from) body.from = from;
@@ -297,10 +361,10 @@ export async function getRole(id) {
   return res.json();
 }
 
-export async function runScenario({ employeeSlug, prompt, lang = 'en' }) {
+export async function runScenario({ employeeSlug, prompt, lang = 'en', model = '' }) {
   const res = await apiFetch('/api/run', {
     method: 'POST',
-    body: JSON.stringify({ employee_slug: employeeSlug, prompt, lang, session_id: DEMO_SESSION_ID }),
+    body: JSON.stringify({ employee_slug: employeeSlug, prompt, lang, session_id: DEMO_SESSION_ID, ...(model ? { model } : {}) }),
   });
   return res.json();
 }
