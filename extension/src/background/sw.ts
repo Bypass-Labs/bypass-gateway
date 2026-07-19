@@ -19,14 +19,16 @@ import {
   toEnrollmentIdentity,
 } from '../shared/enrollment-identity.js';
 import { detectAccountContext } from './inventory.js';
+import { humanizeTenant } from '../shared/tenant-name.js';
 import { buildUsagePayload } from './usage-payload.js';
 import {
   effectiveCompiledRules,
   evaluateApplication,
   FULL_APPLICATION_COVERAGE_ORIGINS,
-  managedOutcomes,
-  matchingCustomOutcomes,
+  managedRuleMatches,
+  matchingCustomRuleMatches,
   requiredApplicationOrigins,
+  resolveRuntimeRuleAction,
 } from './runtime-policy.js';
 import {
   ApplicationCoverageError,
@@ -479,17 +481,33 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
         } satisfies CheckVerdictResponse;
       }
       const managedVerdict = detect(msg.text);
-      const managed = managedOutcomes(bundle, managedVerdict.matched_rules);
-      const custom = matchingCustomOutcomes(
-        bundle.custom_rules,
-        msg.text,
-        decision.service_id,
-        bundle.assigned_role,
-      );
-      const outcomes = [...managed, ...custom];
+      if (managedVerdict.matched_rules.includes('normalization-unavailable')) {
+        return {
+          verdict: {
+            action: 'block',
+            matched_rules: managedVerdict.matched_rules,
+            redactions: [],
+            rule_outcomes: [],
+            application_decision: decision,
+            policy_version: bundle.policy_version,
+            bundle_version: bundle.bundle_version,
+          },
+        } satisfies CheckVerdictResponse;
+      }
+      const matches = [
+        ...managedRuleMatches(bundle, managedVerdict.matched_rules),
+        ...matchingCustomRuleMatches(
+          bundle.custom_rules,
+          msg.text,
+          decision.service_id,
+          bundle.assigned_role,
+        ),
+      ];
+      const outcomes = matches.map(match => match.outcome);
+      const resolvedAction = resolveRuntimeRuleAction(matches);
       const matchedRules = outcomes.map(outcome => outcome.rule_id);
       const resp: CheckVerdictResponse = { verdict: {
-        action: outcomes.some(outcome => outcome.effective_action === 'block') ? 'block' : 'allow',
+        action: resolvedAction === 'block' ? 'block' : 'allow',
         matched_rules: matchedRules,
         redactions: managedVerdict.redactions,
         rule_outcomes: outcomes,
@@ -505,10 +523,12 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       const identity = await getEnrollmentIdentity();
       if (!isRuntimePolicyReady(identity)) throw new Error('policy unavailable');
       const bundle = activeBundle!;
+      const { tenant_id: gTenant } = await chrome.storage.local.get('tenant_id') as { tenant_id?: string };
       const response: GetApplicationDecisionResponse = {
         decision: evaluateApplication(bundle.application_policy, msg.domain),
         policy_version: bundle.policy_version,
         bundle_version: bundle.bundle_version,
+        tenant_display_name: humanizeTenant(gTenant),
       };
       return response;
     }
@@ -519,7 +539,7 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       const bundle = activeBundle!;
       const decision = evaluateApplication(bundle.application_policy, msg.domain);
       const eventType = decision.disposition === 'block' ? 'block' : 'allow';
-      await enqueuePolicyEvent(eventType, msg.domain, [], [], decision);
+      await enqueuePolicyEvent(eventType, msg.domain, [], [], decision, msg.reference_id);
       return { ok: true };
     }
 
@@ -547,7 +567,7 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       if (!isRuntimePolicyReady(await getEnrollmentIdentity())) {
         return { ok: false, error: 'policy unavailable' };
       }
-      await enqueuePolicyEvent('block', msg.domain, msg.rule_ids ?? [], msg.rule_outcomes ?? []);
+      await enqueuePolicyEvent('block', msg.domain, msg.rule_ids ?? [], msg.rule_outcomes ?? [], undefined, msg.reference_id);
       return { ok: true };
     }
 
@@ -734,6 +754,7 @@ async function enqueuePolicyEvent(
   ruleIDs: string[],
   outcomes: RuleOutcome[],
   suppliedDecision?: ApplicationDecision,
+  referenceId?: string,
 ): Promise<void> {
   const { tenant_id, wcf_device_id } = await chrome.storage.local.get([
     'tenant_id', 'wcf_device_id',
@@ -744,6 +765,9 @@ async function enqueuePolicyEvent(
     try { decision = evaluateApplication(bundle.application_policy, domain); } catch { /* omit invalid evidence */ }
   }
   const event: SensorEvent = {
+    // Reference ID shown to the user in the block overlay, so IT can find this
+    // exact event in the activity log.
+    ...(referenceId ? { id: referenceId } : {}),
     type,
     domain,
     timestamp: new Date().toISOString(),
@@ -791,16 +815,27 @@ function runtimeUsageEvidence(domain: string, text: string): {
       evidenceProof: bundle.evidence_proof,
     };
     const managedVerdict = detect(text);
-    const outcomes = [
-      ...managedOutcomes(bundle, managedVerdict.matched_rules),
-      ...matchingCustomOutcomes(bundle.custom_rules, text, decision.service_id, bundle.assigned_role),
+    if (managedVerdict.matched_rules.includes('normalization-unavailable')) return {
+      policyVersion: bundle.policy_version,
+      bundleVersion: bundle.bundle_version,
+      matchedRules: managedVerdict.matched_rules,
+      ruleOutcomes: [],
+      verdict: 'block',
+      detection: 'normalization unavailable',
+      evidenceProof: bundle.evidence_proof,
+    };
+    const matches = [
+      ...managedRuleMatches(bundle, managedVerdict.matched_rules),
+      ...matchingCustomRuleMatches(bundle.custom_rules, text, decision.service_id, bundle.assigned_role),
     ];
+    const outcomes = matches.map(match => match.outcome);
+    const resolvedAction = resolveRuntimeRuleAction(matches);
     return {
       policyVersion: bundle.policy_version,
       bundleVersion: bundle.bundle_version,
       matchedRules: outcomes.map(outcome => outcome.rule_id),
       ruleOutcomes: outcomes,
-      verdict: outcomes.some(outcome => outcome.effective_action === 'block') ? 'block' :
+      verdict: resolvedAction === 'block' ? 'block' : resolvedAction === 'monitor' ? 'monitor' :
         decision.disposition === 'monitor' ? 'monitor' : 'allow',
       detection: decision.reason_code,
       evidenceProof: bundle.evidence_proof,

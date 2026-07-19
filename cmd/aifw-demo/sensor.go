@@ -308,23 +308,27 @@ func (s *demoServer) handleSensorBundle(w http.ResponseWriter, r *http.Request) 
 func sensorRuntimeRules(snapshot tenantPolicySnapshot) ([]clientManagedRuleDTO, []clientCustomRuleDTO) {
 	ruleSet := builtin.MustLoad()
 	managed := make([]clientManagedRuleDTO, 0, len(ruleSet.Rules)+len(ruleSet.Combos))
-	appendManaged := func(id string, configured ruleAction, failClosed bool) {
+	appendManaged := func(id string, severity rules.Severity, configured ruleAction, failClosed bool) {
 		status := ruleStatusActive
+		priority := rules.DefaultPriority(severity)
 		if control, ok := snapshot.Document.ManagedRules[id]; ok {
 			configured = control.ConfiguredAction
 			status = control.Status
+			if control.Priority > 0 {
+				priority = control.Priority
+			}
 		}
 		effective, _ := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
 		managed = append(managed, clientManagedRuleDTO{
 			ID: id, Version: ruleSet.Version, Status: status, ConfiguredAction: configured,
-			EffectiveAction: effective, OverrideLocked: failClosed,
+			EffectiveAction: effective, OverrideLocked: failClosed, Priority: priority,
 		})
 	}
 	for _, rule := range ruleSet.Rules {
-		appendManaged(rule.ID, managedRuleDefaultAction(rule.Severity, rule.FailClosed), rule.FailClosed)
+		appendManaged(rule.ID, rule.Severity, managedRuleDefaultAction(rule.Severity, rule.FailClosed), rule.FailClosed)
 	}
 	for _, combo := range ruleSet.Combos {
-		appendManaged(combo.ID, managedRuleDefaultAction(combo.Severity, combo.FailClosed), combo.FailClosed)
+		appendManaged(combo.ID, combo.Severity, managedRuleDefaultAction(combo.Severity, combo.FailClosed), combo.FailClosed)
 	}
 	custom := make([]clientCustomRuleDTO, 0, len(snapshot.Document.Rules))
 	for _, rule := range snapshot.Document.Rules {
@@ -332,9 +336,13 @@ func sensorRuntimeRules(snapshot tenantPolicySnapshot) ([]clientManagedRuleDTO, 
 			continue
 		}
 		effective, _ := effectiveRuleAction(rule.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
+		priority := ruleDefaultPriority(rule.Severity)
+		if rule.Priority > 0 {
+			priority = rule.Priority
+		}
 		custom = append(custom, clientCustomRuleDTO{
 			ID: rule.ID, Version: rule.Version, Status: rule.Status,
-			ConfiguredAction: rule.ConfiguredAction, EffectiveAction: effective,
+			ConfiguredAction: rule.ConfiguredAction, EffectiveAction: effective, Priority: priority,
 			Conditions: rule.Conditions, Exceptions: rule.Exceptions,
 		})
 	}

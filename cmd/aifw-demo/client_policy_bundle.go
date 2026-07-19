@@ -21,6 +21,10 @@ type clientManagedRuleDTO struct {
 	ConfiguredAction ruleAction `json:"configured_action"`
 	EffectiveAction  ruleAction `json:"effective_action"`
 	OverrideLocked   bool       `json:"override_locked"`
+	// Priority is populated in signed browser sensor bundles. It remains
+	// omitted from the legacy desktop bundle so strict older clients continue
+	// to decode that stable wire contract.
+	Priority int `json:"priority,omitempty"`
 }
 
 type clientCustomRuleDTO struct {
@@ -29,6 +33,7 @@ type clientCustomRuleDTO struct {
 	Status           ruleStatus     `json:"status"`
 	ConfiguredAction ruleAction     `json:"configured_action"`
 	EffectiveAction  ruleAction     `json:"effective_action"`
+	Priority         int            `json:"priority,omitempty"`
 	Conditions       ruleConditions `json:"conditions"`
 	Exceptions       ruleConditions `json:"exceptions"`
 }
@@ -53,8 +58,12 @@ type clientPolicyBundleV2 struct {
 	// TrafficModes is the per-OS routing posture (windows|macos|linux =>
 	// all|ai_only|all_plus_exclusions). The client selects the entry for its own
 	// OS to decide what to route through the gateway. Absent => ai_only default.
-	TrafficModes  map[string]string `json:"traffic_modes,omitempty"`
-	EvidenceProof *evidenceProof    `json:"evidence_proof,omitempty"`
+	TrafficModes map[string]string `json:"traffic_modes,omitempty"`
+	// TrafficExclusions carries the per-OS host carve-outs for the
+	// all_plus_exclusions mode (windows|macos|linux => list). Absent when no OS
+	// defines exclusions, keeping the wire minimal for older proxies.
+	TrafficExclusions map[string][]trafficExclusion `json:"traffic_exclusions,omitempty"`
+	EvidenceProof     *evidenceProof                `json:"evidence_proof,omitempty"`
 }
 
 // handleClientPolicyBundle serves one atomic runtime snapshot. Clients keep
@@ -167,10 +176,10 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 			configured = control.ConfiguredAction
 			status = control.Status
 		}
-		effective, _ := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
+		effective, _ := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
 		managed = append(managed, clientManagedRuleDTO{
 			ID: id, Version: version, Status: status, ConfiguredAction: configured,
-			EffectiveAction: effective, OverrideLocked: false,
+			EffectiveAction: effective, OverrideLocked: failClosed,
 		})
 	}
 	for _, rule := range ruleSet.Rules {
@@ -211,12 +220,25 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 			break
 		}
 	}
+	// Only carry exclusions for OSes that actually define at least one; drop
+	// empty lists so the wire stays minimal (matches traffic_modes above).
+	var trafficExclusions map[string][]trafficExclusion
+	for os, list := range s.rt.deviceTrafficExclusionsFor(rec.TenantID) {
+		if len(list) == 0 {
+			continue
+		}
+		if trafficExclusions == nil {
+			trafficExclusions = map[string][]trafficExclusion{}
+		}
+		trafficExclusions[os] = list
+	}
 	bundle := clientPolicyBundleV2{
 		SchemaVersion: clientPolicyBundleSchemaVersion, PolicyVersion: snapshot.Version,
 		AssignedRole: assignedRole, Policies: roles, ApplicationPolicy: applications,
 		ManagedRulePackVersion: ruleSet.Version, ManagedRules: managed, CustomRules: custom,
-		FailOpen:     failOpen,
-		TrafficModes: trafficModes,
+		FailOpen:          failOpen,
+		TrafficModes:      trafficModes,
+		TrafficExclusions: trafficExclusions,
 	}
 	bundleBytes, err := json.Marshal(bundle)
 	if err != nil {

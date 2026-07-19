@@ -12,6 +12,11 @@ const (
 	decodeMaxPasses     = 3
 	decodeByteCapFactor = 4
 	minBase64Len        = 16
+	// hexEscapeMarker preserves the fact that a hex-escaped payload was
+	// supplied after its contents are decoded. The rule pack has an explicit
+	// obfuscation rule for that signal; without provenance, decode-before-match
+	// makes that rule unreachable in the full detector pipeline.
+	hexEscapeMarker = "hex-escape-signal"
 )
 
 // Pattern gates. Anchor each pattern tightly to avoid catastrophic loops.
@@ -144,7 +149,11 @@ func decodeOnePass(in []byte) ([]byte, int, bool) {
 			tok := out[l[0]:l[1]]
 			dec := decodeHexEscapes(tok)
 			buf = append(buf, out[prev:l[0]]...)
+			buf = append(buf, ' ')
+			buf = append(buf, hexEscapeMarker...)
+			buf = append(buf, ' ')
 			buf = append(buf, dec...)
+			buf = append(buf, ' ')
 			prev = l[1]
 			produced += len(dec)
 			localChanged = true

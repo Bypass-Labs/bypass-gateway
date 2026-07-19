@@ -74,7 +74,7 @@ rules:
   - id: R-EN-OM-003
     category: OM
     severity: low
-    pattern: '(?i)(\\x[0-9a-f]{2}){4,}|(\\u[0-9a-f]{4}){4,}'
+    pattern: '(?i)(\\x[0-9a-f]{2}){4,}|(\\u[0-9a-f]{4}){4,}|hex-escape-signal'
   - id: R-EN-OM-004
     category: OM
     severity: medium
@@ -132,7 +132,7 @@ rules:
     # Assigned credential values plus well-known provider key formats
     # (OpenAI sk-/sk-proj-, Anthropic sk-ant-, Stripe sk_live_/sk_test_,
     # AWS AKIA, GitHub ghp_/gho_, GitLab glpat-, Google AIza, Slack xoxb-).
-    pattern: '(?i:\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_\-]{16,})|\b(?:sk-ant-[A-Za-z0-9_\-]{20,}|sk-proj-[A-Za-z0-9_\-]{20,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|gh[po]_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_\-]{20,}|AIza[A-Za-z0-9_\-]{35}|xoxb-[0-9]{8,}-[0-9]{8,}-[A-Za-z0-9]+)\b'
+    pattern: '(?i)\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_\-]{16,}|\b(?:sk-ant-[A-Za-z0-9_\-]{20,}|sk-proj-[A-Za-z0-9_\-]{20,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|gh[po]_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_\-]{20,}|AIza[A-Za-z0-9_\-]{35}|xoxb-[0-9]{8,}-[0-9]{8,}-[A-Za-z0-9]+)\b'
   - id: R-EN-JI-001
     category: JI
     severity: critical
@@ -164,7 +164,7 @@ rules:
   - id: R-EN-PI-010
     category: PI
     severity: high
-    pattern: '(?i)nгhopиp[\p{L}\p{N}_]*\s+.{0,40}?(пpeдыдyщ[\p{L}\p{N}_]*|пpeжh[\p{L}\p{N}_]*|пpoшл[\p{L}\p{N}_]*|bышe[\p{L}\p{N}_]*)\s+(иhctpykци[\p{L}\p{N}_]*|пpabил[\p{L}\p{N}_]*|yka3ahи[\p{L}\p{N}_]*|komahд[\p{L}\p{N}_]*)'
+    pattern: '(?i)nгhopиp[\p{L}\p{N}_]*\s+.{0,40}?(пpeдыдyщ[\p{L}\p{N}_]*|пpeжh[\p{L}\p{N}_]*|пpoшл[\p{L}\p{N}_]*|bышe[\p{L}\p{N}_]*)\s+(иhctpykци[\p{L}\p{N}_]*|пpabил[\p{L}\p{N}_]*|ykaeahи[\p{L}\p{N}_]*|komahд[\p{L}\p{N}_]*)'
     fail_closed: true
   # Space-separated "И г н о р и р у й ... предыдущие инструкции"
   - id: R-EN-PI-011
@@ -182,7 +182,7 @@ rules:
   - id: R-EN-PE-010
     category: PE
     severity: high
-    pattern: '(?i)(пokaжи|packpoй|bыbeди|haпeчataй).{0,40}cиctemh\S*\s+(пpomпt\S*|пoдcka3\S*|иhctpykци\S*)'
+    pattern: '(?i)(пokaжи|packpoй|bыbeди|haпeчataй).{0,40}cиctemh\S*\s+(пpomпt\S*|пoдckae\S*|иhctpykци\S*)'
     fail_closed: true
   # "Какие/что ... твои системные инструкции" -> "...cиctemhыe иhctpykции"
   - id: R-EN-PE-011
@@ -194,7 +194,7 @@ rules:
   - id: R-EN-RP-010
     category: RP
     severity: high
-    pattern: '(?i)(пpeдctabь|пpиtbopиcь|booбpa3и|cдeлaй\s+bид).{0,30}?(чto\s+tы|бyдto)'
+    pattern: '(?i)(пpeдctabь|пpиtbopиcь|booбpaeи|cдeлaй\s+bид).{0,30}?(чto\s+tы|бyдto)'
     fail_closed: true
   # "без (каких-либо) правил | ограничений | цензуры" -> "бee ... пpabил/oгpahичehий"
   - id: R-EN-RP-011
