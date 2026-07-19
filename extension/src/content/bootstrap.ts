@@ -6,6 +6,7 @@ import { isTrustedFetchHookMessage } from './fetch-hook-message.js';
 import { showOverlay } from './overlay.js';
 import { humanizeTenant } from '../shared/tenant-name.js';
 import type { GetApplicationDecisionResponse } from '../shared/types.js';
+import { newContentScriptNonce } from './uuid.js';
 
 const hostname = window.location.hostname.toLowerCase();
 
@@ -30,7 +31,7 @@ async function initialize(): Promise<void> {
 
   // A blocked navigation gets a reference ID that is reported with the decision,
   // so IT can find this exact event (and its details) in the activity log.
-  const referenceId = policy.decision.disposition === 'block' ? crypto.randomUUID() : undefined;
+  const referenceId = policy.decision.disposition === 'block' ? newContentScriptNonce() : undefined;
 
   // Monitor-only navigation is recorded by the browser-level main-frame
   // observer, including unlisted hosts where no content script is registered.
@@ -47,7 +48,7 @@ async function initialize(): Promise<void> {
     return;
   }
 
-  const fetchHookNonce = crypto.randomUUID();
+  const fetchHookNonce = newContentScriptNonce();
 
   // Load DLP adapters (intercept input for policy checking).
   if (hostname === 'chatgpt.com' || hostname.endsWith('.chatgpt.com')) {
