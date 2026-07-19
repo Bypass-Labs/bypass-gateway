@@ -63,7 +63,7 @@ RUN go build -trimpath \
 # NO HEALTHCHECK directive: container orchestrators (Kubernetes, Compose)
 # drive readiness/liveness through /readyz and /healthz — baking a HEALTHCHECK
 # here duplicates that responsibility and hides failures from the orchestrator.
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:b7bb25d9f7c31d2bdd1982feb4dafcaf137703c7075dbe2febb41c24212b946f
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:aef9602f8710ec12bde19d593fed1f76c708531bb7aba205110f1029786ead7b
 
 # OCI metadata — only the two labels container registries actually index on.
 LABEL org.opencontainers.image.title="aifw" \
