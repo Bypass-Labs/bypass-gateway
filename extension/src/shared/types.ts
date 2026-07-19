@@ -85,6 +85,7 @@ export interface ManagedRuleControl {
   configured_action: PolicyRuleAction;
   effective_action: PolicyRuleAction;
   override_locked: boolean;
+  priority: number;
 }
 
 export interface CustomRule {
@@ -93,6 +94,7 @@ export interface CustomRule {
   status: 'active';
   configured_action: PolicyRuleAction;
   effective_action: PolicyRuleAction;
+  priority: number;
   conditions: RuleConditions;
   exceptions: RuleConditions;
 }

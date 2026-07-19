@@ -228,6 +228,26 @@ func TestGatewayBudgetMigrationProtectsDurableCounters(t *testing.T) {
 	}
 }
 
+func TestPolicyRuleBulkPublishActionMigrationUpgradesBothAuditConstraints(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0037_policy_rule_bulk_publish_action.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 37 has no Down section")
+	}
+	if strings.Count(up, "'policy.rule_bulk_publish'") != 2 ||
+		!strings.Contains(up, "policy_versions_action_check") ||
+		!strings.Contains(up, "audit_admin_action_check") {
+		t.Fatal("migration 37 Up must extend both immutable history and admin audit constraints")
+	}
+	if strings.Count(down, "'policy.rule_bulk_publish'") != 2 ||
+		!strings.Contains(down, "migration 37 downgrade refused") {
+		t.Fatal("migration 37 Down must retain staged publication history before restoring old constraints")
+	}
+}
+
 func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
 	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
 	if err != nil {

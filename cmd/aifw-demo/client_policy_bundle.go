@@ -21,6 +21,10 @@ type clientManagedRuleDTO struct {
 	ConfiguredAction ruleAction `json:"configured_action"`
 	EffectiveAction  ruleAction `json:"effective_action"`
 	OverrideLocked   bool       `json:"override_locked"`
+	// Priority is populated in signed browser sensor bundles. It remains
+	// omitted from the legacy desktop bundle so strict older clients continue
+	// to decode that stable wire contract.
+	Priority int `json:"priority,omitempty"`
 }
 
 type clientCustomRuleDTO struct {
@@ -29,6 +33,7 @@ type clientCustomRuleDTO struct {
 	Status           ruleStatus     `json:"status"`
 	ConfiguredAction ruleAction     `json:"configured_action"`
 	EffectiveAction  ruleAction     `json:"effective_action"`
+	Priority         int            `json:"priority,omitempty"`
 	Conditions       ruleConditions `json:"conditions"`
 	Exceptions       ruleConditions `json:"exceptions"`
 }
@@ -171,10 +176,10 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 			configured = control.ConfiguredAction
 			status = control.Status
 		}
-		effective, _ := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
+		effective, _ := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
 		managed = append(managed, clientManagedRuleDTO{
 			ID: id, Version: version, Status: status, ConfiguredAction: configured,
-			EffectiveAction: effective, OverrideLocked: false,
+			EffectiveAction: effective, OverrideLocked: failClosed,
 		})
 	}
 	for _, rule := range ruleSet.Rules {

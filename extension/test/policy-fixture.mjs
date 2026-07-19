@@ -14,6 +14,7 @@ export function withRuntimePolicy(base, overrides = {}) {
     configured_action: rule.action === 'block' ? 'block' : 'monitor',
     effective_action: rule.action === 'block' ? 'block' : 'monitor',
     override_locked: rule.action === 'block',
+    priority: priorityForSeverity(rule.severity),
   }));
   return {
     ...base,
@@ -34,4 +35,14 @@ export function withRuntimePolicy(base, overrides = {}) {
     },
     ...overrides,
   };
+}
+
+function priorityForSeverity(severity) {
+  switch (String(severity).toLowerCase()) {
+    case 'critical': return 10;
+    case 'high': return 20;
+    case 'medium': return 30;
+    case 'low': return 40;
+    default: return 50;
+  }
 }

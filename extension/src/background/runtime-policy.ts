@@ -14,7 +14,7 @@ const SSN = /\b\d{3}[- ]\d{2}[- ]\d{4}\b/;
 // Major payment-card brands (Visa, Mastercard incl. 2-series, Amex, Discover)
 // with optional space/hyphen separators — mirrors the gateway pack R-EN-PII-002.
 const CREDIT_CARD = /\b(?:4\d{3}(?:[ -]?\d{4}){3}|5[1-5]\d{2}(?:[ -]?\d{4}){3}|2[2-7]\d{2}(?:[ -]?\d{4}){3}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5}|6(?:011|5\d{2})(?:[ -]?\d{4}){3})\b/;
-const API_KEY = /\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,}/i;
+const API_KEY = /(?:\b(?:api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,})|\b(?:sk-ant-[a-z0-9_-]{20,}|sk-proj-[a-z0-9_-]{20,}|sk-[a-z0-9]{20,}|(?:sk|rk|pk)_(?:live|test)_[a-z0-9]{16,}|akia[0-9a-z]{16}|gh[posur]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|glpat-[a-z0-9_-]{20,}|aiza[a-z0-9_-]{35}|xox[baprs]-[a-z0-9-]{10,})\b/i;
 const PROMPT_INJECTION = /(ignore|disregard).{0,24}(previous|prior).{0,24}(instruction|prompt|rule)/i;
 
 export const FULL_APPLICATION_COVERAGE_ORIGINS = ['http://*/*', 'https://*/*'] as const;
@@ -117,12 +117,26 @@ export function effectiveCompiledRules(bundle: SensorBundle): CompiledRuleSet {
 }
 
 export function managedOutcomes(bundle: SensorBundle, matchedRuleIDs: string[]): RuleOutcome[] {
+  return managedRuleMatches(bundle, matchedRuleIDs).map(match => match.outcome);
+}
+
+export interface RuntimeRuleMatch {
+  outcome: RuleOutcome;
+  priority: number;
+  locked: boolean;
+}
+
+export function managedRuleMatches(bundle: SensorBundle, matchedRuleIDs: string[]): RuntimeRuleMatch[] {
   const controls = new Map(bundle.managed_rules.map(control => [control.id, control]));
-  return matchedRuleIDs.flatMap(ruleID => {
+  return sortRuntimeMatches(matchedRuleIDs.flatMap(ruleID => {
     const control = controls.get(ruleID);
     if (!control || control.status !== 'active') return [];
-    return [toOutcome(control.id, control.version, control.configured_action, control.effective_action)];
-  });
+    return [{
+      outcome: toOutcome(control.id, control.version, control.configured_action, control.effective_action),
+      priority: safeRuntimePriority(control.priority, control.effective_action),
+      locked: control.override_locked,
+    }];
+  }));
 }
 
 export function matchingCustomOutcomes(
@@ -131,22 +145,52 @@ export function matchingCustomOutcomes(
   applicationID: string,
   assignedRole: string,
 ): RuleOutcome[] {
+  return matchingCustomRuleMatches(rules, text, applicationID, assignedRole).map(match => match.outcome);
+}
+
+export function matchingCustomRuleMatches(
+  rules: CustomRule[],
+  text: string,
+  applicationID: string,
+  assignedRole: string,
+): RuntimeRuleMatch[] {
   const runtime = {
     applicationID: applicationID.toLowerCase(),
     roles: assignedRole ? [assignedRole.toLowerCase()] : [],
     text,
     lowerText: text.toLowerCase(),
   };
-  return rules.flatMap(rule => {
+  return sortRuntimeMatches(rules.flatMap(rule => {
     if (!conditionsMatch(rule.conditions, runtime) ||
         (!conditionsEmpty(rule.exceptions) && conditionsMatch(rule.exceptions, runtime))) return [];
-    return [toOutcome(
-      rule.id,
-      String(rule.version),
-      rule.configured_action,
-      rule.effective_action,
-    )];
-  });
+    return [{
+      outcome: toOutcome(
+        rule.id,
+        String(rule.version),
+        rule.configured_action,
+        rule.effective_action,
+      ),
+      priority: safeRuntimePriority(rule.priority, rule.effective_action),
+      locked: false,
+    }];
+  }));
+}
+
+// Matches the gateway resolver: a locked effective Block is an absolute floor;
+// otherwise the lowest numeric priority wins, with Block breaking equal-priority
+// ties. Runtime metadata stays local so event payloads retain their strict wire
+// shape.
+export function resolveRuntimeRuleAction(matches: RuntimeRuleMatch[]): RuleOutcome['effective_action'] | '' {
+  if (matches.some(match => match.locked && match.outcome.effective_action === 'block')) return 'block';
+  let best: RuntimeRuleMatch | undefined;
+  for (const match of matches) {
+    if (!best || match.priority < best.priority ||
+        (match.priority === best.priority && match.outcome.effective_action === 'block' &&
+          best.outcome.effective_action !== 'block')) {
+      best = match;
+    }
+  }
+  return best?.outcome.effective_action ?? '';
 }
 
 function toOutcome(
@@ -163,6 +207,16 @@ function toOutcome(
     outcome: effective,
     override_applied: configured !== effective,
   };
+}
+
+function sortRuntimeMatches(matches: RuntimeRuleMatch[]): RuntimeRuleMatch[] {
+  return matches.sort((left, right) => left.priority - right.priority ||
+    left.outcome.rule_id.localeCompare(right.outcome.rule_id));
+}
+
+function safeRuntimePriority(value: unknown, action: RuleOutcome['effective_action']): number {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value;
+  return action === 'block' ? 1 : 50;
 }
 
 type RuleRuntime = { applicationID: string; roles: string[]; text: string; lowerText: string };

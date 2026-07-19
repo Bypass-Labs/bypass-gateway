@@ -93,6 +93,36 @@ func TestClientPolicyBundleV2ReturnsAtomicEnforcementSnapshot(t *testing.T) {
 	}
 }
 
+func TestSensorRuntimeRulesCarryConfiguredAndDefaultPriorities(t *testing.T) {
+	document := defaultTenantPolicyDocument()
+	document.ManagedRules["R-EN-PI-001"] = managedRuleControl{
+		ConfiguredAction: ruleActionBlock, Status: ruleStatusActive, Priority: 7,
+	}
+	document.Rules = append(document.Rules, tenantRule{
+		ID: "custom-priority", Version: 1, Status: ruleStatusActive,
+		ConfiguredAction: ruleActionMonitor, Severity: "low", Priority: 42,
+		Conditions: ruleConditions{Keywords: []string{"synthetic"}}, Exceptions: ruleConditions{},
+	})
+	managed, custom := sensorRuntimeRules(tenantPolicySnapshot{Document: document})
+	findManaged := func(id string) *clientManagedRuleDTO {
+		for index := range managed {
+			if managed[index].ID == id {
+				return &managed[index]
+			}
+		}
+		return nil
+	}
+	if got := findManaged("R-EN-PI-001"); got == nil || got.Priority != 7 {
+		t.Fatalf("configured managed priority = %+v, want 7", got)
+	}
+	if got := findManaged("R-EN-PI-004"); got == nil || got.Priority != 30 {
+		t.Fatalf("default medium managed priority = %+v, want 30", got)
+	}
+	if len(custom) != 1 || custom[0].ID != "custom-priority" || custom[0].Priority != 42 {
+		t.Fatalf("custom priorities = %+v, want configured 42", custom)
+	}
+}
+
 func TestClientPolicyBundleCarriesAssignedRoleBudgets(t *testing.T) {
 	server, org := newClientUsageAuthTestServer(t)
 	server.rt.policyStore = NewPolicyLifecycleStore()
