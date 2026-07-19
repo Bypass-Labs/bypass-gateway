@@ -109,7 +109,7 @@ describe('presentation control contracts', () => {
     expect(app.match(/data-demo-only hidden/g)?.length).toBe(3);
     expect(app).toContain('[data-demo-only][hidden]{display:none!important;}');
     expect(app).toContain("document.querySelectorAll('[data-demo-only]').forEach(element => {");
-    expect(app).toContain('element.hidden = isRealOrg || publicDemo;');
+    expect(app).toContain('element.hidden = isRealOrg;');
     expect(app).toContain('authenticatedWorkspace = await getAuthSession();');
     expect(app).toContain('setConfirmedTenant(authenticatedWorkspace.tenant_id);');
     expect(app).toContain("document.body.classList.add('workspace-context-blocked');");
@@ -488,7 +488,7 @@ describe('presentation control contracts', () => {
     expect(rail).not.toContain('last_verified_at');
     expect(templates).toContain('data-cta="lens:compliance"');
     expect(templates).toContain('data-cta="navigate:compliance-dashboard"');
-	expect(workspaceBootstrap).toContain("encodeURIComponent('/app?view=compliance')");
+	expect(workspaceBootstrap).toContain("window.location.assign('/app?tenant=meridian&demo=1&view=compliance')");
 	});
 
   test('workspace recovery and rail states are bounded and evidence-based', () => {

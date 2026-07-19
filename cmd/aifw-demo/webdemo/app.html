@@ -2241,12 +2241,8 @@ if (authenticatedWorkspace.workspace_type === 'individual' || authenticatedWorks
   return;
 }
 const isRealOrg = authenticatedWorkspace.demo !== true;
-// No-account "View demo": a read-only meridian workspace with only the public
-// endpoints (Overview / Compliance / Audit chain). Scenario tools need the
-// backend, so hide them here; nav() gates every other view to a sign-in panel.
-const publicDemo = authenticatedWorkspace.public_demo === true;
 document.querySelectorAll('[data-demo-only]').forEach(element => {
-  element.hidden = isRealOrg || publicDemo;
+  element.hidden = isRealOrg;
 });
 const orgDisplayName = isRealOrg ? TENANT.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Meridian Bank';
 const orgInitials = orgDisplayName.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -3698,25 +3694,7 @@ const VIEW_RENDERERS = Object.freeze({
   tasks:renderTasks,
 });
 const DEMO_ONLY_VIEWS = new Set(['playground', 'employees', 'demo', 'distill']);
-// The only views backed by public meridian endpoints (no session required).
-// In the no-account demo, every other view renders the sign-in gate below.
-const PUBLIC_DEMO_VIEWS = new Set(['overview', 'compliance', 'chain']);
 let renderGeneration = 0;
-
-function publicDemoGateMarkup(view) {
-  const label = crumbLabel(view);
-  return `<section class="workspace-access" role="region" aria-labelledby="publicDemoGateTitle">
-    <span class="workspace-access-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-    </span>
-    <h1 id="publicDemoGateTitle">${esc(label)} needs an account</h1>
-    <p>This is the read-only sample dashboard. Overview, Compliance, and Audit chain are live here — ${esc(label)} and the other control screens open once you sign in.</p>
-    <div class="workspace-access-actions">
-      <a class="btn primary" href="/login">Sign in for the full demo</a>
-      <a class="btn" href="/get-started">See deployment options</a>
-    </div>
-  </section>`;
-}
 
 function isAvailableView(view) {
   return typeof view === 'string' && Object.hasOwn(VIEW_RENDERERS, view) &&
@@ -3775,10 +3753,6 @@ window.nav = (requestedView, options = {}) => {
   const url = dashboardURLForView(view);
   if (historyMode === 'replace') history.replaceState({ ...(history.state||{}), aifwView:view }, '', url);
   else if (historyMode === 'push') history.pushState({ ...(history.state||{}), aifwView:view }, '', url);
-  if (publicDemo && !PUBLIC_DEMO_VIEWS.has(view)) {
-    target.innerHTML = publicDemoGateMarkup(view);
-    return target;
-  }
   const renderResult = VIEW_RENDERERS[view]();
   Promise.resolve(renderResult).catch(error => {
     if (isActiveRenderTarget(target)) target.innerHTML = adminErrorMarkup('view', error, `Could not render ${crumbLabel(view)}`);
