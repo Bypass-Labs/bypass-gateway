@@ -218,6 +218,39 @@
   .creds-note { padding: 9px 15px; font-size: 12.5px; color: var(--ink-3); border-top: 1px solid var(--border); }
   @media (max-width: 560px) { .creds-row { grid-template-columns: 1fr; gap: 3px; } }
 
+  /* Interactive policy builder */
+  .pbx { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 22px 0; }
+  @media (max-width: 780px) { .pbx { grid-template-columns: 1fr; } }
+  .pbx-col { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); padding: 18px 20px; }
+  .pbx-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); margin-bottom: 15px; }
+  .pbx-field { margin-bottom: 15px; }
+  .pbx-field:last-child { margin-bottom: 0; }
+  .pbx-label { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .pbx-when { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; margin-bottom: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { font: inherit; font-size: 12.5px; font-family: var(--font-mono); padding: 5px 11px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--bg-subtle); color: var(--ink-2); cursor: pointer; }
+  .chip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--accent); font-weight: 600; }
+  .trow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; }
+  .trow .tn { font-family: var(--font-mono); font-size: 12.5px; }
+  .tri, .seg { display: inline-flex; border: 1px solid var(--border-2); border-radius: 8px; overflow: hidden; flex: none; }
+  .tri button, .seg button { font: inherit; font-size: 11.5px; padding: 5px 11px; background: transparent; border: none; cursor: pointer; color: var(--ink-3); border-left: 1px solid var(--border-2); }
+  .tri button:first-child, .seg button:first-child { border-left: none; }
+  .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .tri button.on.allow { background: color-mix(in srgb, var(--allow) 16%, transparent); color: var(--allow); font-weight: 600; }
+  .tri button.on.deny { background: color-mix(in srgb, var(--block) 14%, transparent); color: var(--block); font-weight: 600; }
+  .tri button.on.off { background: var(--bg-subtle); color: var(--ink-2); font-weight: 600; }
+  .pbx-select { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--surface); color: var(--ink); width: 100%; }
+  .pbx-verdict { margin-top: 4px; padding: 14px 16px; border-radius: 11px; border: 1px solid var(--border); }
+  .pbx-verdict.allow { background: color-mix(in srgb, var(--allow) 9%, transparent); border-color: color-mix(in srgb, var(--allow) 30%, var(--border)); }
+  .pbx-verdict.block { background: color-mix(in srgb, var(--block) 8%, transparent); border-color: color-mix(in srgb, var(--block) 28%, var(--border)); }
+  .pbx-verdict.monitor { background: var(--warn-bg); border-color: color-mix(in srgb, var(--escalate) 30%, var(--border)); }
+  .pv-top { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; color: var(--ink); }
+  .pv-reason { font-family: var(--font-mono); font-size: 11.5px; margin-left: auto; padding: 2px 9px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); color: var(--ink-2); }
+  .pv-exp { font-size: 13px; color: var(--ink-2); margin-top: 7px; line-height: 1.5; }
+  .pbx-data { margin-top: 15px; }
+  .pbx-data summary { font-size: 12.5px; color: var(--ink-3); cursor: pointer; user-select: none; }
+  .pbx-data pre { margin-top: 9px; font-size: 11.5px; }
+
   .footer { border-top: 1px solid var(--border); margin-top: 80px; padding: 26px clamp(20px,5vw,72px); font-size: 13px; color: var(--ink-3); display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
   .footer a { color: var(--ink-2); text-decoration: none; }
   .footer a:hover { color: var(--ink); }
@@ -606,6 +639,83 @@ when: identity.attributes.group == <span class="s">"SG-AI-PowerUsers"</span> ||
 
           <h3>Authoring with AI</h3>
           <p><strong>Edit with AI</strong> turns a plain-language instruction ("let contractors read the knowledge base but never call data tools") into a structured proposal. The proposal is always a <em>draft</em> — a human reviews and activates it. AI can propose, but it cannot silently publish an enforcing change.</p>
+
+          <h3>Try it — how the pieces combine</h3>
+          <p>Configure a policy on the left, send a test request on the right, and watch the verdict update live. Every grant, deny, and guardrail feeds one decision — this is the same evaluation order the gateway runs.</p>
+          <div class="pbx" id="pbx">
+            <div class="pbx-col">
+              <div class="pbx-h">Policy</div>
+              <div class="pbx-when">when: identity.attributes.group == "SG-AI-AllUsers"</div>
+              <div class="pbx-field">
+                <div class="pbx-label">Models <span class="pbx-hint">— allowed to call</span></div>
+                <div class="chips" data-pbx="models">
+                  <button class="chip" data-model="claude-haiku-4-5">claude-haiku-4-5</button>
+                  <button class="chip" data-model="claude-sonnet-4-5">claude-sonnet-4-5</button>
+                  <button class="chip" data-model="claude-opus-4-8">claude-opus-4-8</button>
+                </div>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Tools <span class="pbx-hint">— allow · off · deny</span></div>
+                <div data-pbx="tools">
+                  <div class="trow"><span class="tn">kb.search</span><span class="tri" data-tool="kb.search"><button data-s="allow" class="allow">allow</button><button data-s="off" class="off">off</button><button data-s="deny" class="deny">deny</button></span></div>
+                  <div class="trow"><span class="tn">data.query</span><span class="tri" data-tool="data.query"><button data-s="allow" class="allow">allow</button><button data-s="off" class="off">off</button><button data-s="deny" class="deny">deny</button></span></div>
+                  <div class="trow"><span class="tn">report.generate</span><span class="tri" data-tool="report.generate"><button data-s="allow" class="allow">allow</button><button data-s="off" class="off">off</button><button data-s="deny" class="deny">deny</button></span></div>
+                  <div class="trow"><span class="tn">wire.process</span><span class="tri" data-tool="wire.process"><button data-s="allow" class="allow">allow</button><button data-s="off" class="off">off</button><button data-s="deny" class="deny">deny</button></span></div>
+                </div>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Blocked topics</div>
+                <div class="chips" data-pbx="topics">
+                  <button class="chip" data-topic="compensation">compensation</button>
+                  <button class="chip" data-topic="mnpi">mnpi</button>
+                </div>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Runtime mode</div>
+                <div class="seg" data-pbx="mode">
+                  <button data-mode="block">block</button>
+                  <button data-mode="monitor">monitor</button>
+                </div>
+              </div>
+            </div>
+            <div class="pbx-col">
+              <div class="pbx-h">Test request</div>
+              <div class="pbx-field">
+                <div class="pbx-label">Model</div>
+                <select class="pbx-select" id="pbxReqModel">
+                  <option value="claude-haiku-4-5">claude-haiku-4-5</option>
+                  <option value="claude-sonnet-4-5">claude-sonnet-4-5</option>
+                  <option value="claude-opus-4-8">claude-opus-4-8</option>
+                </select>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Tool</div>
+                <select class="pbx-select" id="pbxReqTool">
+                  <option value="kb.search">kb.search</option>
+                  <option value="data.query">data.query</option>
+                  <option value="report.generate">report.generate</option>
+                  <option value="wire.process">wire.process</option>
+                  <option value="fraud.detect">fraud.detect (ungoverned)</option>
+                </select>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Topic</div>
+                <select class="pbx-select" id="pbxReqTopic">
+                  <option value="none">none</option>
+                  <option value="compensation">compensation</option>
+                  <option value="mnpi">mnpi</option>
+                </select>
+              </div>
+              <div class="pbx-verdict" id="pbxVerdict">
+                <div class="pv-top"><span class="dot" id="pbxDot"></span><span id="pbxVerdictText">Allow</span><span class="pv-reason" id="pbxReason">allowed</span></div>
+                <div class="pv-exp" id="pbxExp"></div>
+              </div>
+              <details class="pbx-data">
+                <summary>Compiled OPA data (<code>data.roles</code>)</summary>
+                <pre id="pbxData"></pre>
+              </details>
+            </div>
+          </div>
         </section>
 
         <!-- OPA -->
@@ -942,6 +1052,79 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
           scope.querySelectorAll('.ppanel').forEach(p => p.classList.toggle('on', p.dataset.ppanel === key));
         });
       });
+
+      // Interactive policy builder.
+      (function () {
+        const root = document.getElementById('pbx');
+        if (!root) return;
+        const state = {
+          models: { 'claude-haiku-4-5': true, 'claude-sonnet-4-5': true, 'claude-opus-4-8': false },
+          tools: { 'kb.search': 'allow', 'data.query': 'allow', 'report.generate': 'allow', 'wire.process': 'deny' },
+          topics: { compensation: true, mnpi: false },
+          mode: 'block',
+        };
+        const reqModel = document.getElementById('pbxReqModel');
+        const reqTool = document.getElementById('pbxReqTool');
+        const reqTopic = document.getElementById('pbxReqTopic');
+
+        function paintControls() {
+          root.querySelectorAll('[data-model]').forEach(b => b.classList.toggle('on', state.models[b.dataset.model]));
+          root.querySelectorAll('[data-topic]').forEach(b => b.classList.toggle('on', state.topics[b.dataset.topic]));
+          root.querySelectorAll('[data-tool]').forEach(tri => {
+            const cur = state.tools[tri.dataset.tool] || 'off';
+            tri.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === cur));
+          });
+          root.querySelectorAll('button[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+        }
+
+        function compiled() {
+          return {
+            custom_policy: {
+              mode: state.mode,
+              models_allow: Object.keys(state.models).filter(m => state.models[m]),
+              tools_allow: Object.keys(state.tools).filter(t => state.tools[t] === 'allow'),
+              tools_deny: Object.keys(state.tools).filter(t => state.tools[t] === 'deny'),
+              topics_deny: Object.keys(state.topics).filter(t => state.topics[t]),
+            },
+          };
+        }
+
+        function evaluate() {
+          const model = reqModel.value, tool = reqTool.value, topic = reqTopic.value;
+          if (!state.models[model]) return { v: 'block', reason: 'model_denied', exp: model + ' is not in models_allow — the model gate fails first.' };
+          const t = state.tools[tool] || 'off';
+          if (t === 'deny') return { v: 'block', reason: 'tool_denied_explicit', exp: tool + ' is explicitly denied; an explicit deny always wins.' };
+          if (t !== 'allow') return { v: 'block', reason: 'tool_not_allowed', exp: tool + ' is in neither allow nor deny, so it is denied by default.' };
+          if (topic !== 'none' && state.topics[topic]) return { v: 'block', reason: 'topic_denied', exp: 'The topic “' + topic + '” is on the blocked list, independent of model or tool.' };
+          return { v: 'allow', reason: 'allowed', exp: 'Model, tool, and topic all pass — the request is forwarded upstream.' };
+        }
+
+        function render() {
+          paintControls();
+          document.getElementById('pbxData').textContent = JSON.stringify(compiled(), null, 2);
+          const r = evaluate();
+          const box = document.getElementById('pbxVerdict');
+          const dot = document.getElementById('pbxDot');
+          const monitored = r.v === 'block' && state.mode === 'monitor';
+          const cls = monitored ? 'monitor' : r.v;
+          box.className = 'pbx-verdict ' + cls;
+          dot.className = 'dot ' + (cls === 'allow' ? 'allow' : cls === 'monitor' ? 'mon' : 'block');
+          document.getElementById('pbxVerdictText').textContent = monitored ? 'Monitor — recorded, allowed through' : (r.v === 'allow' ? 'Allow' : 'Block');
+          document.getElementById('pbxReason').textContent = r.reason;
+          document.getElementById('pbxExp').textContent = monitored
+            ? r.exp + ' In monitor mode it is recorded but not blocked.'
+            : r.exp;
+        }
+
+        root.querySelectorAll('[data-model]').forEach(b => b.addEventListener('click', () => { state.models[b.dataset.model] = !state.models[b.dataset.model]; render(); }));
+        root.querySelectorAll('[data-topic]').forEach(b => b.addEventListener('click', () => { state.topics[b.dataset.topic] = !state.topics[b.dataset.topic]; render(); }));
+        root.querySelectorAll('[data-tool] button').forEach(b => b.addEventListener('click', () => { state.tools[b.parentElement.dataset.tool] = b.dataset.s === 'off' ? 'off' : b.dataset.s; render(); }));
+        root.querySelectorAll('button[data-mode]').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+        [reqModel, reqTool, reqTopic].forEach(sel => sel.addEventListener('change', render));
+        reqModel.value = 'claude-opus-4-8';
+        reqTool.value = 'data.query';
+        render();
+      })();
 
       // Mobile nav toggle.
       const sidebar = document.getElementById('sidebar');
