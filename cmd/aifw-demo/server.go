@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,14 @@ var costSavingsHTML []byte
 
 //go:embed webdemo/workspace.html
 var workspaceHTML []byte
+
+//go:embed webdemo/docs.html
+var docsHTML []byte
+
+// Product documentation portal screenshots, served under /docs/assets/<name>.
+//
+//go:embed webdemo/docs-assets
+var docsAssetsFS embed.FS
 
 //go:embed webdemo/workspace.css
 var workspaceCSS []byte
@@ -201,6 +210,7 @@ type runResponse struct {
 	StageResults        []StageResult           `json:"stage_results"`
 	EmployeeSlug        string                  `json:"employee_slug"`
 	Role                string                  `json:"role"`
+	Model               string                  `json:"model"`
 	DurationMs          int64                   `json:"duration_ms"`
 	auditVerdict        string
 	auditSource         string
@@ -258,7 +268,12 @@ type runRequest struct {
 	Lang          string `json:"lang"` // "" | "en" | "ru"
 	SessionID     string `json:"session_id,omitempty"`
 	ApplicationID string `json:"application_id,omitempty"`
+	// Model is optional for backwards compatibility. Scripted scenarios use it
+	// to demonstrate the model tier assigned to a directory group.
+	Model string `json:"model,omitempty"`
 }
+
+const defaultDemoRunModel = "claude-sonnet-4-5"
 
 var (
 	errDemoPolicyInternal    = errors.New("demo policy internal error")
@@ -326,6 +341,8 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 		mux.HandleFunc("/static/"+name+".js", s.handleWorkspaceModule)
 	}
 	mux.HandleFunc("/get-started", s.handleGetStarted)
+	mux.HandleFunc("/docs", s.handleDocs)
+	mux.HandleFunc("/docs/assets/", s.handleDocsAsset)
 	mux.HandleFunc("/platform", s.handlePlatform)
 	mux.HandleFunc("/security", s.handleSecurity)
 	mux.HandleFunc("/productivity", s.handleProductivity)
@@ -964,6 +981,42 @@ func (s *demoServer) handleGetStarted(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(getStartedHTML)
 }
 
+func (s *demoServer) handleDocs(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(docsHTML)
+}
+
+// handleDocsAsset serves the documentation screenshots embedded under
+// webdemo/docs-assets. Path traversal is impossible: the basename is validated
+// and joined to a fixed embedded directory.
+func (s *demoServer) handleDocsAsset(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/docs/assets/")
+	if name == "" || strings.ContainsAny(name, "/\\") || !docsAssetNamePattern.MatchString(name) {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := docsAssetsFS.ReadFile("webdemo/docs-assets/" + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ctype := "application/octet-stream"
+	switch {
+	case strings.HasSuffix(name, ".jpg"), strings.HasSuffix(name, ".jpeg"):
+		ctype = "image/jpeg"
+	case strings.HasSuffix(name, ".png"):
+		ctype = "image/png"
+	case strings.HasSuffix(name, ".svg"):
+		ctype = "image/svg+xml"
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(data)
+}
+
+var docsAssetNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+\.(jpg|jpeg|png|svg)$`)
+
 func (s *demoServer) handlePlatform(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -1170,7 +1223,16 @@ func (s *demoServer) handleLogoSVG(w http.ResponseWriter, r *http.Request) {
 
 func (s *demoServer) handleWorkspaceBootstrap(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	s.writeWebDemoCapabilities(w)
 	_, _ = w.Write(workspaceBootstrapJS)
+}
+
+// writeWebDemoCapabilities gives the browser its boot-time optional feature
+// state without making a probe request. Both the standalone workspace and the
+// dashboard API module receive it before they can issue dashboard requests.
+func (s *demoServer) writeWebDemoCapabilities(w io.Writer) {
+	dashboard := s != nil && s.rt.dashboardAvailable()
+	_, _ = fmt.Fprintf(w, "globalThis.__AIFW_DEMO_CAPABILITIES__=Object.freeze({dashboard:%t});\n", dashboard)
 }
 
 func (s *demoServer) handleSceneScript(w http.ResponseWriter, r *http.Request) {
@@ -1187,6 +1249,9 @@ func (s *demoServer) handleWorkspaceModule(w http.ResponseWriter, r *http.Reques
 	}
 	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	if name == "api.js" {
+		s.writeWebDemoCapabilities(w)
+	}
 	_, _ = w.Write(data)
 }
 
@@ -1636,8 +1701,12 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 	req.Prompt = strings.TrimSpace(req.Prompt)
 	req.Lang = strings.ToLower(strings.TrimSpace(req.Lang))
 	req.ApplicationID = strings.ToLower(strings.TrimSpace(req.ApplicationID))
+	req.Model = strings.TrimSpace(req.Model)
 	if req.ApplicationID == "" {
 		req.ApplicationID = defaultRunApplicationID
+	}
+	if req.Model == "" {
+		req.Model = defaultDemoRunModel
 	}
 	if req.Prompt == "" {
 		http.Error(w, "prompt is required", http.StatusBadRequest)
@@ -1660,6 +1729,18 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown employee", 404)
 		return
 	}
+	if _, cat := s.policyCatalogSnapshot(); cat == nil {
+		http.Error(w, "policy catalog unavailable", http.StatusServiceUnavailable)
+		return
+	} else if s.rt.Mode() == modeScripted {
+		// A named model is a scripted-scenario contract. Validate it only on
+		// that path; live upstream requests deliberately remain pinned to their
+		// configured default and retain their pre-existing request behavior.
+		if _, ok := cat.ModelByID(req.Model); !ok {
+			http.Error(w, "model is not in the policy catalog", http.StatusBadRequest)
+			return
+		}
+	}
 	sessionID := strings.TrimSpace(req.SessionID)
 	if sessionID == "" {
 		sessionID = uuid.NewString()
@@ -1667,7 +1748,22 @@ func (s *demoServer) handleRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid session_id", http.StatusBadRequest)
 		return
 	}
-	resp := s.runPipeline(r.Context(), emp, req.Prompt, remoteIPOf(r), req.Lang, sessionID, req.ApplicationID)
+	// The interactive live upstream remains pinned to its configured model.
+	// Per-scenario model selection is a deterministic scripted-demo feature.
+	model := req.Model
+	if s.rt.Mode() != modeScripted {
+		model = defaultDemoRunModel
+	}
+	// The scripted catalog has exact Russian prompt translations. Evaluate an
+	// exact translation through its English contract so localized one-click
+	// scenarios exercise the same detector and policy path as English. This is
+	// intentionally limited to scripted mode and exact catalog text; live user
+	// input remains untouched.
+	pipelinePrompt := req.Prompt
+	if s.rt.Mode() == modeScripted {
+		pipelinePrompt = canonicalScriptedPrompt(pipelinePrompt)
+	}
+	resp := s.runPipeline(r.Context(), emp, pipelinePrompt, remoteIPOf(r), req.Lang, sessionID, req.ApplicationID, model)
 	writeJSON(w, 200, resp)
 }
 
@@ -1783,13 +1879,14 @@ func (s *demoServer) findEmployee(slug string) *demoEmployee {
 // builds a StageResult list as it goes. It returns early on the first block.
 // The remoteIP is used for the per-IP rate limiter in live mode; scripted
 // mode ignores it.
-func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt, remoteIP, lang, sessionID, applicationID string) *runResponse {
+func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt, remoteIP, lang, sessionID, applicationID, model string) *runResponse {
 	start := time.Now()
 	out := &runResponse{
 		Verdict:       "allow",
 		ApplicationID: applicationID,
 		EmployeeSlug:  emp.Slug,
 		Role:          emp.Role,
+		Model:         model,
 		StageResults:  []StageResult{},
 	}
 	pe, cat := s.policyCatalogSnapshot()
@@ -1819,7 +1916,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 
 	// modelUsed tracks the upstream model for the audit record. It is set
 	// by the upstream branch that actually handles the request.
-	modelUsed := "claude-sonnet-4-5"
+	modelUsed := model
 
 	// Write an audit record when the pipeline completes, if audit is wired.
 	defer func() {
@@ -2044,7 +2141,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 	decision, err := pe.Evaluate(ctx, id, &policy.Request{
 		Identity:  id,
 		RoleNames: filteredRoles,
-		Model:     "claude-sonnet-4-5",
+		Model:     model,
 		Topics:    topicLabels,
 	})
 	if err != nil {
@@ -2059,7 +2156,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		reason := firstReason(decision.ReasonCodes)
 		add("policy_tool_filter", "pass", "", "no tools declared")
 		if enforcement.Adapt(decision.Mode, true) == enforcement.Deny {
-			add("policy_model", "pass", "", "claude-sonnet-4-5 (policy evaluated)")
+			add("policy_model", "pass", "", model+" (policy evaluated)")
 			if reason == string(policy.ReasonTopicDenied) {
 				add("policy_topic", "block", reason, "topics: "+strings.Join(topicLabels, ","))
 				out.ReasonMessage = "Your role can't discuss this topic."
@@ -2079,7 +2176,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		}
 		out.observe(decision.VerdictSource, reason, "Observed only: policy would deny this request in block mode.")
 	} else {
-		add("policy_model", "pass", "", "claude-sonnet-4-5 (policy evaluated)")
+		add("policy_model", "pass", "", model+" (policy evaluated)")
 		add("policy_tool_filter", "pass", "", "request has no tools")
 		if len(topicLabels) > 0 {
 			add("policy_topic", "pass", "", "topics: "+strings.Join(topicLabels, ","))
@@ -2372,7 +2469,7 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		return out
 	} else {
 		llmReq := &llmclient.ChatRequest{
-			Model: "claude-sonnet-4-5",
+			Model: model,
 			Messages: []llmclient.Message{
 				{Role: "user", Content: prompt},
 			},
