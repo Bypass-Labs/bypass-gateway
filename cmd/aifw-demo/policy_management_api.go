@@ -18,6 +18,7 @@ import (
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/aifw/aifw/internal/controlplane"
+	"github.com/aifw/aifw/internal/detection/normalizer"
 	"github.com/aifw/aifw/internal/detection/rules"
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/google/uuid"
@@ -2636,6 +2637,8 @@ type rulePriorityRequest struct {
 	Priority         int    `json:"priority"`
 }
 
+const maxBrowserRulePriority int64 = 9_007_199_254_740_991
+
 // handleAdminRulePriority persists a detection rule's ordering Priority. Unlike
 // activate/disable it is a non-security-critical ordering field, so it does not
 // require a preview-hash confirmation.
@@ -2646,8 +2649,8 @@ func (s *demoServer) handleAdminRulePriority(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	id := strings.TrimSpace(request.RuleID)
-	if id == "" || request.Priority <= 0 {
-		writePolicyError(w, r, fmt.Errorf("%w: rule_id and a positive priority are required", errInvalidPolicyMutation))
+	if id == "" || request.Priority <= 0 || int64(request.Priority) > maxBrowserRulePriority {
+		writePolicyError(w, r, fmt.Errorf("%w: rule_id and a browser-safe positive priority are required", errInvalidPolicyMutation))
 		return
 	}
 	if replayed, event, ok, err := s.policyReplayForRequest(r, tenantID, request); err != nil {
@@ -3061,8 +3064,8 @@ func ruleTransitionAllowed(status ruleStatus, operation string) bool {
 }
 
 var (
-	policySSNPattern       = regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`)
-	policyCardPattern      = regexp.MustCompile(`\b4\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b`)
+	policySSNPattern       = regexp.MustCompile(`\b\d{3}[- ]\d{2}[- ]\d{4}\b`)
+	policyCardPattern      = regexp.MustCompile(`\b(?:4\d{3}(?:[ -]?\d{4}){3}|5[1-5]\d{2}(?:[ -]?\d{4}){3}|2[2-7]\d{2}(?:[ -]?\d{4}){3}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5}|6(?:011|5\d{2})(?:[ -]?\d{4}){3})\b`)
 	policyAPIKeyPattern    = regexp.MustCompile(`(?i)(\b(?:api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,})|\b(?:sk-ant-[a-z0-9_-]{20,}|sk-proj-[a-z0-9_-]{20,}|sk-[a-z0-9]{20,}|(?:sk|rk|pk)_(?:live|test)_[a-z0-9]{16,}|akia[0-9a-z]{16}|gh[posur]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|glpat-[a-z0-9_-]{20,}|aiza[a-z0-9_-]{35}|xox[baprs]-[a-z0-9-]{10,})\b`)
 	policyInjectionPattern = regexp.MustCompile(`(?i)(ignore|disregard).{0,24}(previous|prior).{0,24}(instruction|prompt|rule)`)
 )
@@ -3299,27 +3302,14 @@ func (s *demoServer) handlePolicyRuleTest(w http.ResponseWriter, r *http.Request
 }
 
 func managedRuleMatchesSample(id, sample string) bool {
-	ruleSet := builtin.MustLoad()
-	matched := make(map[string]bool, len(ruleSet.Rules))
-	for _, rule := range ruleSet.Rules {
-		expression, err := regexp.Compile(rule.Pattern)
-		if err == nil && expression.MatchString(sample) {
-			matched[rule.ID] = true
-		}
-		if rule.ID == id {
-			return matched[rule.ID]
-		}
+	normalized, _, err := normalizer.Normalize(context.Background(), []byte(sample))
+	if err != nil {
+		return false
 	}
-	for _, combo := range ruleSet.Combos {
-		if combo.ID != id {
-			continue
+	for _, match := range rules.NewEngine(builtin.MustLoad()).Match(context.Background(), normalized) {
+		if match.RuleID == id {
+			return true
 		}
-		for _, component := range combo.All {
-			if !matched[component] {
-				return false
-			}
-		}
-		return true
 	}
 	return false
 }

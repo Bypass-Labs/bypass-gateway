@@ -114,6 +114,9 @@ func TestNormalize_HexDecoded(t *testing.T) {
 	if !strings.Contains(out, "ignore") {
 		t.Fatalf("got %q", out)
 	}
+	if !strings.Contains(out, hexEscapeMarker) {
+		t.Fatalf("hex-escape provenance marker missing from %q", out)
+	}
 	if tr.Flags&FlagEncodingDecoded == 0 {
 		t.Fatal("flag missing")
 	}
