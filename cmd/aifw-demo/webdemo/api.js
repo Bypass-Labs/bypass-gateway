@@ -377,6 +377,7 @@ export const updateTenantRule = (ruleID, body, requestKey) => policyJSON('/rules
 export const validateTenantRule = (ruleID, body, requestKey) => policyJSON('/rules/' + encodeURIComponent(ruleID) + '/validate', { method: 'POST', body, requestKey });
 export const previewTenantRuleTransition = (ruleID, body) => policyJSON('/rules/' + encodeURIComponent(ruleID) + '/preview', { method: 'POST', body });
 export const transitionTenantRule = (ruleID, operation, body, requestKey) => policyJSON('/rules/' + encodeURIComponent(ruleID) + '/' + encodeURIComponent(operation), { method: 'POST', body, requestKey });
+export const setTenantRulePriority = (body, requestKey) => policyJSON('/rule-priority', { method: 'POST', body, requestKey });
 export const previewTenantRuleBulk = body => policyJSON('/rules/bulk-preview', { method: 'POST', body });
 export const mutateTenantRuleBulk = (body, requestKey) => policyJSON('/rules/bulk', { method: 'POST', body, requestKey });
 export const previewTenantRuleOverride = body => policyJSON('/override/preview', { method: 'POST', body });
@@ -496,6 +497,69 @@ export async function setEnforcementMode(mode) {
   const res = await apiFetch('/api/admin/enforcement-mode?tenant_id=' + encodeURIComponent(TENANT), {
     method: 'PUT',
     body: JSON.stringify({ mode }),
+  });
+  return res.json();
+}
+
+export async function getDeviceConfig() {
+  return apiJSONWithDeadline(
+    '/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT),
+    {},
+    'Device config request timed out. Please try again.',
+  );
+}
+
+export async function setDeviceConfig(failOpen) {
+  const res = await apiFetch('/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT), {
+    method: 'PUT',
+    body: JSON.stringify({ fail_open: !!failOpen }),
+  });
+  return res.json();
+}
+
+export async function getOrgGroups() {
+  return apiJSONWithDeadline(
+    '/api/admin/groups?tenant_id=' + encodeURIComponent(TENANT),
+    {},
+    'Groups request timed out. Please try again.',
+  );
+}
+
+export async function createOrgGroup(name, policy) {
+  const res = await apiFetch('/api/admin/groups?tenant_id=' + encodeURIComponent(TENANT), {
+    method: 'POST',
+    body: JSON.stringify({ name, policy: policy || '' }),
+  });
+  return res.json();
+}
+
+export async function updateOrgGroup(id, name, policy) {
+  const res = await apiFetch('/api/admin/groups?tenant_id=' + encodeURIComponent(TENANT) + '&id=' + encodeURIComponent(id), {
+    method: 'PUT',
+    body: JSON.stringify({ name, policy: policy || '' }),
+  });
+  return res.json();
+}
+
+export async function deleteOrgGroup(id) {
+  const res = await apiFetch('/api/admin/groups?tenant_id=' + encodeURIComponent(TENANT) + '&id=' + encodeURIComponent(id), {
+    method: 'DELETE',
+  });
+  return res.json();
+}
+
+export async function setDeviceTrafficMode(os, mode) {
+  const res = await apiFetch('/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT), {
+    method: 'PUT',
+    body: JSON.stringify({ traffic_modes: { [os]: mode } }),
+  });
+  return res.json();
+}
+
+export async function setDeviceAutoUpdate(on) {
+  const res = await apiFetch('/api/admin/device-config?tenant_id=' + encodeURIComponent(TENANT), {
+    method: 'PUT',
+    body: JSON.stringify({ auto_update: !!on }),
   });
   return res.json();
 }

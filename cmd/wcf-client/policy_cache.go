@@ -305,8 +305,9 @@ func loadClientPolicyBundle(cfg *Config, snapshot ConfigSnapshot) (clientPolicyB
 		return clientPolicyBundleV2{}, time.Time{}, fmt.Errorf("read policy cache: %w", err)
 	}
 	var record persistedPolicyBundle
+	// Forward-compatible: the cached bundle is gateway-authored data; do not
+	// reject unknown fields (an upgraded gateway/client must not brick the cache).
 	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&record); err != nil {
 		return clientPolicyBundleV2{}, time.Time{}, fmt.Errorf("decode policy cache: %w", err)
 	}

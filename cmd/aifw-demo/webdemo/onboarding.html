@@ -3,9 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" type="image/svg+xml" href="/logo.svg">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -617,7 +615,7 @@ const T = {
     'hint.account':'Organization accounts get SSO group sync, per-team policies, and centralized billing. Personal accounts are great for evaluating the product.',
     'hint.usecases':'These selections are saved only as local onboarding recommendations. They do not activate rules, dashboards, or policies.',
     'hint.install':'The endpoint client selectively proxies configured AI destinations. With TLS inspection enabled it applies synced policy locally, forwards allowed traffic directly to the original provider, and sends authenticated usage telemetry to the tenant service.',
-    'hint.security':'Detection rules apply only on a configured endpoint-client or gateway inspection path. The enforcement mode controls covered requests after a supported deployment.',
+    'hint.security':'Detection rules apply only on a configured endpoint-client or gateway inspection path. The default action controls requests that match no rule after a supported deployment.',
     'hint.policies':'Policies let you apply different security rules to different teams. For example, Engineering can use code snippets while Finance cannot share financial data.',
     'hint.review':'Review your configuration before provisioning. You can change any of these settings later from the dashboard.',
     'eyebrow':'Step {n} of {total}',
@@ -683,13 +681,13 @@ const T = {
     's2.flow.user':'User / App','s2.flow.gw':'WCF Gateway','s2.flow.gw.sub':'scan & enforce','s2.flow.llm':'LLM Provider',
     's2.flow.lbl.req':'request','s2.flow.lbl.resp':'response','s2.flow.lbl.scan':'scan',
     's2.flow.leg.req':'Request','s2.flow.leg.resp':'Response','s2.flow.live':'Connected','s2.flow.waiting':'Waiting…',
-    'enf.title':'Enforcement mode',
-    'enf.sub':'This global mode is applied when the tenant is provisioned. Rule choices below are saved as a deployment draft.',
-    'enf.monitor':'Monitor','enf.monitor.desc':'Log covered decisions without blocking. Good for a controlled initial rollout.',
-    'enf.blocklist':'Blocklist','enf.blocklist.desc':'Block covered requests matching configured detection rules. Unmatched routed requests pass through.',
-    'enf.allowlist':'Allowlist','enf.allowlist.desc':'Only allow explicitly permitted patterns. Block everything else by default.',
-    'sec.title':'Security rules & policies',
-    'sec.sub':'Choose the real tenant-wide enforcement mode, then prepare rule and policy drafts for later deployment.',
+    'enf.title':'Default action',
+    'enf.sub':'The action applied to requests that match no detection rule. Set when the tenant is provisioned; the rule choices below are saved as a deployment draft.',
+    'enf.monitor':'Monitor','enf.monitor.desc':'Log unmatched requests without blocking. Good for a controlled initial rollout.',
+    'enf.blocklist':'Allow','enf.blocklist.desc':'Requests that match no detection rule pass through. Only matched requests are acted on.',
+    'enf.allowlist':'Block','enf.allowlist.desc':'Requests that match no allow rule are blocked by default.',
+    'sec.title':'Detection rules & default action',
+    'sec.sub':'Choose the tenant-wide default action for unmatched requests, then prepare detection-rule and policy drafts for later deployment.',
     'draft.notice':'Draft selections are saved in this browser. They are not loaded into the gateway by this setup flow.',
     'sec.pipe.1.title':'Layer 1: Detection rules','sec.pipe.1.desc':'Evaluate configured detectors on prompts that reach an active inspection path. Matching requests can be blocked or flagged before provider forwarding.',
     'sec.pipe.2.title':'Layer 2: Policies','sec.pipe.2.desc':'Control who can use tools, data, and topics. Prepare a deployment draft in the next step.',
@@ -700,7 +698,7 @@ const T = {
     's3.add':'Add custom rule','s3.add.name':'Rule name','s3.add.name.ph':'e.g. Block competitor mentions',
     's3.add.pattern':'Pattern (regex)','s3.add.pattern.ph':'e.g. (competitor1|competitor2|secret\\s+project)',
     's3.add.action':'Action','s3.add.block':'Block','s3.add.flag':'Flag',
-    's3.add.btn':'Add rule draft',
+    's3.add.btn':'Add custom rule',
     's3.managed':'Managed','s3.custom.tag':'Draft','s3.custom.edit':'Edit draft',
     's3.drawer.managed':'Managed rule',
     's3.drawer.blurb':'Maintained by WebCook and updated as new attack patterns emerge.',
@@ -714,7 +712,7 @@ const T = {
     's3.drawer.test.miss':'No match — this rule would not fire',
     's3.drawer.close':'Close',
     's3.drawer.enable':'Select in draft','s3.drawer.disable':'Remove from draft',
-    's3.custom.new.title':'Create a custom rule draft',
+    's3.custom.new.title':'Create a custom rule',
     's3.custom.cancel':'Cancel','s3.custom.create':'Save draft','s3.custom.save':'Save draft',
     's3.custom.delete':'Delete','s3.custom.save.err':'Please give the rule a name and a pattern.',
     's3.custom.delete.confirm':'Delete this custom rule?',
@@ -819,9 +817,9 @@ const T = {
     's2r.checkClient':'Check client status',
     's6.title':'Review your setup',
     's6.sub':'Review what will be provisioned and what will remain a browser-saved deployment draft.',
-    's6.notice':'Provisioning applies the account, optional connected Entra identity, and global enforcement mode. Use cases, compliance selections, rules, and policies remain a browser-saved deployment draft.',
+    's6.notice':'Provisioning applies the account, optional connected Entra identity, and the tenant-wide default action. Use cases, compliance selections, detection rules, and policies remain a browser-saved deployment draft.',
     's6.k.account':'Account type','s6.k.usecases':'Use cases',
-    's6.k.enforcement':'Enforcement mode','s6.k.rules':'Detection rules','s6.k.compliance':'Compliance',
+    's6.k.enforcement':'Default action','s6.k.rules':'Detection rules','s6.k.compliance':'Compliance',
     's6.k.policies':'Policies','s6.policies.active':'drafted','s6.rules.enabled':'selected in draft',
     's6.v.none':'—',
     's6.run.title':'Run a test request',
@@ -830,7 +828,7 @@ const T = {
     's6.finish':'Open dashboard',
     'claude.title':'Setup assistant','claude.switch':'Full chat mode',
     'claude.ph':'Ask about configuration…','claude.send':'Send','claude.fab':'Ask Claude',
-    'claude.welcome':'Hi! I\'m your WebCook Gateway setup assistant. I can help you configure rules, write OPA policies, choose the right enforcement mode, and answer any questions about the gateway. What would you like to know?',
+    'claude.welcome':'Hi! I\'m your WebCook Gateway setup assistant. I can help you configure detection rules, write OPA policies, choose the right default action, and answer any questions about the gateway. What would you like to know?',
     'claude.unavailable':'The setup assistant is unavailable on this server.',
     'prov.title':'Organization provisioned','prov.sub':'The tenant record was created. Setup checklist completion is local progress only; verify enrolled-device health and covered traffic before claiming protection or compliance.',
     'prov.tenantUrl':'Tenant URL','prov.appId':'App ID (secret)',
@@ -852,7 +850,7 @@ const T = {
     'hint.account':'Аккаунт организации включает синхронизацию групп SSO, командные политики и централизованную оплату. Персональный аккаунт подходит для оценки продукта.',
     'hint.usecases':'Выбор сохраняется только как локальная рекомендация мастера. Он не активирует правила, дашборды или политики.',
     'hint.install':'Endpoint-клиент выборочно проксирует настроенные AI-направления. При включённой TLS-инспекции он локально применяет синхронизированную политику, напрямую передаёт разрешённый трафик исходному провайдеру и отправляет аутентифицированную телеметрию в сервис тенанта.',
-    'hint.security':'Правила применяются только на настроенном пути инспекции endpoint-клиента или шлюза. Режим определяет обработку охваченных запросов после поддерживаемого развёртывания.',
+    'hint.security':'Правила применяются только на настроенном пути инспекции endpoint-клиента или шлюза. Действие по умолчанию определяет обработку запросов без совпадений после поддерживаемого развёртывания.',
     'hint.policies':'Политики позволяют применять разные правила безопасности к разным командам. Например, Engineering может использовать код, а Finance не может делиться финансовыми данными.',
     'hint.review':'Проверьте настройки перед созданием организации. Все параметры можно изменить позже в панели управления.',
     'eyebrow':'Шаг {n} из {total}',
@@ -918,13 +916,13 @@ const T = {
     's2.flow.user':'Пользователь','s2.flow.gw':'Шлюз WCF','s2.flow.gw.sub':'проверка и контроль','s2.flow.llm':'LLM провайдер',
     's2.flow.lbl.req':'запрос','s2.flow.lbl.resp':'ответ','s2.flow.lbl.scan':'скан',
     's2.flow.leg.req':'Запрос','s2.flow.leg.resp':'Ответ','s2.flow.live':'Подключён','s2.flow.waiting':'Ожидание…',
-    'enf.title':'Режим применения',
-    'enf.sub':'Глобальный режим применяется при создании тенанта. Выбор правил ниже сохраняется как черновик.',
-    'enf.monitor':'Мониторинг','enf.monitor.desc':'Логировать охваченные решения без блокировки. Для контролируемого начального развёртывания.',
-    'enf.blocklist':'Чёрный список','enf.blocklist.desc':'Блокировать охваченные запросы, совпавшие с настроенными правилами. Остальные направленные запросы проходят.',
-    'enf.allowlist':'Белый список','enf.allowlist.desc':'Пропускать только разрешённое. Всё остальное блокируется.',
-    'sec.title':'Правила безопасности и политики',
-    'sec.sub':'Выберите реальный глобальный режим и подготовьте черновики правил и политик для дальнейшего развёртывания.',
+    'enf.title':'Действие по умолчанию',
+    'enf.sub':'Действие для запросов, не совпавших ни с одним правилом обнаружения. Задаётся при создании тенанта; выбор правил ниже сохраняется как черновик.',
+    'enf.monitor':'Мониторинг','enf.monitor.desc':'Логировать несовпавшие запросы без блокировки. Для контролируемого начального развёртывания.',
+    'enf.blocklist':'Разрешить','enf.blocklist.desc':'Запросы, не совпавшие с правилом, проходят. Действие применяется только к совпавшим.',
+    'enf.allowlist':'Блокировать','enf.allowlist.desc':'Запросы, не совпавшие с разрешающим правилом, блокируются по умолчанию.',
+    'sec.title':'Правила обнаружения и действие по умолчанию',
+    'sec.sub':'Выберите глобальное действие по умолчанию для запросов без совпадений и подготовьте черновики правил обнаружения и политик для дальнейшего развёртывания.',
     'draft.notice':'Выбор сохраняется в этом браузере как черновик и не загружается в шлюз этим мастером.',
     'sec.pipe.1.title':'Уровень 1: Правила обнаружения','sec.pipe.1.desc':'Применяют настроенные детекторы к промптам на активном пути инспекции. Совпавшие запросы можно заблокировать или пометить до отправки провайдеру.',
     'sec.pipe.2.title':'Уровень 2: Политики','sec.pipe.2.desc':'Контролируют инструменты, данные и темы. На следующем шаге создаётся черновик для развёртывания.',
@@ -935,7 +933,7 @@ const T = {
     's3.add':'Добавить правило','s3.add.name':'Название','s3.add.name.ph':'напр. Блокировать упоминание конкурентов',
     's3.add.pattern':'Паттерн (regex)','s3.add.pattern.ph':'напр. (конкурент1|конкурент2|секретный\\s+проект)',
     's3.add.action':'Действие','s3.add.block':'Блокировать','s3.add.flag':'Пометить',
-    's3.add.btn':'Добавить черновик',
+    's3.add.btn':'Добавить правило',
     's3.managed':'Встроенное','s3.custom.tag':'Черновик','s3.custom.edit':'Редактировать',
     's3.drawer.managed':'Встроенное правило',
     's3.drawer.blurb':'Поддерживается командой WebCook и обновляется по мере появления новых атак.',
@@ -949,7 +947,7 @@ const T = {
     's3.drawer.test.miss':'Совпадений нет — правило не сработает',
     's3.drawer.close':'Закрыть',
     's3.drawer.enable':'Выбрать в черновике','s3.drawer.disable':'Убрать из черновика',
-    's3.custom.new.title':'Создать черновик правила',
+    's3.custom.new.title':'Создать правило',
     's3.custom.cancel':'Отмена','s3.custom.create':'Сохранить черновик','s3.custom.save':'Сохранить черновик',
     's3.custom.delete':'Удалить','s3.custom.save.err':'Укажите название и паттерн.',
     's3.custom.delete.confirm':'Удалить это правило?',
@@ -1054,9 +1052,9 @@ const T = {
     's2r.checkClient':'Проверить статус клиента',
     's6.title':'Обзор настройки',
     's6.sub':'Проверьте, что будет применено при создании тенанта, а что останется локальным черновиком.',
-    's6.notice':'При создании применяются аккаунт, подключённая Entra и глобальный режим. Сценарии, комплаенс, правила и политики остаются локальным черновиком.',
+    's6.notice':'При создании применяются аккаунт, подключённая Entra и глобальное действие по умолчанию. Сценарии, комплаенс, правила обнаружения и политики остаются локальным черновиком.',
     's6.k.account':'Тип аккаунта','s6.k.usecases':'Сценарии',
-    's6.k.enforcement':'Режим применения','s6.k.rules':'Правила обнаружения','s6.k.compliance':'Комплаенс',
+    's6.k.enforcement':'Действие по умолчанию','s6.k.rules':'Правила обнаружения','s6.k.compliance':'Комплаенс',
     's6.k.policies':'Политики','s6.policies.active':'в черновике','s6.rules.enabled':'выбрано в черновике',
     's6.v.none':'—',
     's6.run.title':'Тестовый запрос',
@@ -1593,7 +1591,7 @@ function restoreConfigurationDraft() {
   if (typeof draft.email === 'string' && (!signedInEmail || draft.email.toLowerCase() === signedInEmail.toLowerCase())) state.email = draft.email.slice(0, 320);
   state.compliance = Array.isArray(draft.compliance) ? draft.compliance.map(String).slice(0, 30) : [];
   state.useCases = Array.isArray(draft.useCases) ? draft.useCases.filter(v => ['workforce','consumer','agentic'].includes(v)) : [];
-  if (['monitor','blocklist'].includes(draft.enforcementMode)) state.enforcementMode = draft.enforcementMode;
+  if (['monitor','blocklist','allowlist'].includes(draft.enforcementMode)) state.enforcementMode = draft.enforcementMode;
   state.rules = Array.isArray(draft.rules) ? draft.rules.map(safeRuleDraft).filter(Boolean) : [];
   state.policies = Array.isArray(draft.policies) ? draft.policies.map(safePolicyDraft).filter(Boolean) : [];
 }
@@ -2704,7 +2702,7 @@ function renderSecurityBody() {
       <div class="ob-section-title">${t('enf.title')}</div>
       <p style="font-size:12px;color:var(--text-2);margin:0 0 10px;">${t('enf.sub')}</p>
       <div class="ob-enf-grid" role="radiogroup" aria-label="${t('enf.title')}">
-        ${['monitor','blocklist'].map(m => `
+        ${['blocklist','monitor','allowlist'].map(m => `
           <div class="ob-enf-card ${state.enforcementMode===m?'sel':''}" role="radio" tabindex="0" aria-checked="${state.enforcementMode===m}" onclick="setEnforcementMode('${m}')" onkeydown="activateChoice(event)">
             <div class="ob-enf-radio ${state.enforcementMode===m?'on':''}"></div>
             <div class="ob-enf-name">${t('enf.'+m)}</div>

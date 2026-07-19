@@ -65,8 +65,9 @@ describe('presentation control contracts', () => {
   test('rule editing preserves exception data types and validates editable JSON before preview', () => {
     expect(app).toContain('name="except_data_type"');
     expect(app).toContain("data_types:selectedExceptionTypes");
-    expect(app).toContain("ruleConditionsList('Except data types',rule.exceptions?.data_types)");
-    expect(app).toContain('<div class="drawer-k">Except data types</div>');
+    expect(app).toContain("row(tr('d.rk.d.exdata'),chips(x.data_types,'allow'))"); // exceptions stay visible in the detail
+    expect(app).toContain('<div class="drawer-k">${tr(\'d.rk.d.exdata\')}</div>');
+    expect(app).toContain("'d.rk.d.exdata':'Except data types'");
     expect(app).toContain('JSON representation');
     expect(app).toContain('validatedPolicyRuleRepresentation(input.value)');
     expect(app).toContain("form.dataset.representationDirty === 'true'");
@@ -105,7 +106,7 @@ describe('presentation control contracts', () => {
 
   test('demo chrome is hidden until the canonical demo tenant is confirmed', () => {
     expect(app).toContain('id="demoBanner" data-demo-only hidden');
-    expect(app.match(/data-demo-only hidden/g)?.length).toBe(6);
+    expect(app.match(/data-demo-only hidden/g)?.length).toBe(3);
     expect(app).toContain('[data-demo-only][hidden]{display:none!important;}');
     expect(app).toContain("document.querySelectorAll('[data-demo-only]').forEach(element => {");
     expect(app).toContain('element.hidden = isRealOrg;');
@@ -161,15 +162,19 @@ describe('presentation control contracts', () => {
 
   test('managed rules expose configured and effective behavior without raw detector patterns', () => {
     expect(app).toContain('data-rule-id="${esc(rule.id)}"');
-    expect(app).toContain('onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"');
-    expect(app).toContain('window.openPolicyRuleDetails = (id, trigger) =>');
-    expect(app).toContain('Configured ${esc(ruleActionLabel(rule.configured_action))}');
-    expect(app).toContain('Effective ${esc(ruleActionLabel(rule.effective_action))}');
-    expect(app).toContain('This fail-closed rule cannot be weakened or disabled.');
+    // Reskin cards open the detail dialog via a data attribute, never an interpolated id.
+    expect(app).toContain('openPolicyRuleDetails(this.dataset.rule,this)');
+    expect(app).toContain('window.openPolicyRuleDetails = (id, trigger, editMode) =>');
+    // The detail shows the effective action inline: an editable Monitor|Block
+    // segment (staged like the list) or a read-only action chip.
+    expect(app).toContain('data-rdact=');
+    expect(app).toMatch(/openPolicyRuleDetails[\s\S]*wcRuleSetAction\(rule\.id, button\.dataset\.rdact\)/);
+    expect(app).toContain('act-${esc(effAction)}');
     expect(app).toContain('getManagedRules().then(value => Array.isArray(value) ? value : [])');
     expect(app).toContain('managed_details:managedDetails.get(rule.id) || null');
+    // Managed-detail section headers are i18n-wrapped; assert each label is present (EN values).
     for (const heading of ['What it does', 'What it matches', 'Recent activity', 'Scope and exclusions', 'Traffic surfaces', 'Safe examples', 'Action and activation impact', 'Known limitations', 'Release notes']) {
-      expect(app).toContain(`<h4>${heading}</h4>`);
+      expect(app).toContain(`:'${heading}'`);
     }
     expect(app).toContain('details.exclusions');
     expect(app).toContain('details.surface_behavior');
@@ -182,11 +187,14 @@ describe('presentation control contracts', () => {
 
   test('managed rule details preserve dialog keyboard behavior and fit mobile screens', () => {
     expect(app).toContain('<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">');
-    expect(app).toContain('aria-haspopup="dialog" data-rule-id="${esc(rule.id)}" onclick="openPolicyRuleDetails(this.dataset.ruleId,this)"');
+    // Reskin rule card is a keyboard-activatable button that announces it opens the details dialog.
+    expect(app).toContain('role="button" tabindex="0" aria-haspopup="dialog"');
+    expect(app).toContain("if(event.key==='Enter'){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}");
     expect(app).toContain('trapModalFocus(event, modal);');
     expect(app).toContain("if (event.key === 'Escape')");
     expect(app).toContain('if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();');
-    expect(app).toContain('.drawer-body{padding:20px 20px 80px;overflow-wrap:anywhere;}');
+    // #drawer restyled to the canonical wcSheet panel look (flex column, body scrolls).
+    expect(app).toContain('.drawer-body{padding:18px 22px 24px;overflow-y:auto;overflow-wrap:anywhere;flex:1;}');
     expect(app).toContain('.drawer{width:100vw;}');
   });
 
@@ -253,7 +261,7 @@ describe('presentation control contracts', () => {
   test('integration cards expose only the implemented Entra onboarding action', () => {
     expect(app).toContain("actionHref:'/onboarding'");
     expect(app).toContain('data-integration-action="${esc(actionKey)}" type="button" disabled');
-    expect(app).toContain("'d.int.status.unavailable': 'Unavailable in this build'");
+    expect(app).toContain("'d.int.status.unavailable': 'Coming soon'");
     expect(app).not.toContain("t('d.int.btn.connect')");
     expect(app).not.toContain("t('d.int.btn.configure')");
   });
@@ -266,8 +274,8 @@ describe('presentation control contracts', () => {
   });
 
   test('mobile navigation is not trapped under the overlay stacking context', () => {
-    expect(app).toContain('.layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative;}');
-    expect(app).not.toContain('.layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative;z-index:1;}');
+    expect(app).toContain('.layout{display:grid;grid-template-columns:212px 1fr;min-height:100vh;position:relative;}');
+    expect(app).not.toContain('.layout{display:grid;grid-template-columns:212px 1fr;min-height:100vh;position:relative;z-index:1;}');
     expect(app).toContain('el.href = dashboardURLForView(el.dataset.view)');
     expect(app).toContain('.content .stat-row{grid-template-columns:repeat(2,1fr)!important;}');
     expect(app).toContain('.act-ev-payload{grid-template-columns:1fr;}');
@@ -318,7 +326,9 @@ describe('presentation control contracts', () => {
     expect(app).toContain('aria-label="Select every visible rule"');
     expect(app).toContain('data-policy-rule-check="${esc(rule.id)}"');
     expect(app).toContain("application:'', owner:'', updated_after:'', updated_before:''");
-    expect(app).toContain('aria-label="Rule scope and update filters"');
+    // Reskin exposes all rule filters in an accessible Filters dialog (role="dialog" + titled),
+    // each as a labelled data-policy-rule-filter control; update-date filters remain.
+    expect(app).toContain('data-policy-rule-filter="${key}"');
     expect(app).toContain("setPolicyRuleDateFilter('updated_after',this.value)");
     expect(app).toContain("setPolicyRuleDateFilter('updated_before',this.value)");
     expect(app).toContain("refreshCurrentView('rules');");
@@ -338,7 +348,8 @@ describe('presentation control contracts', () => {
     expect(app).toContain('data-policy-app-select-all aria-label="Select every application" ${policy.can_manage?\'\':\'disabled\'}');
     expect(app).toContain('function syncPolicyApplicationSelectionControls()');
     expect(app).toContain("if (!currentPolicyHead?.can_manage) return;");
-    expect(app).toContain('data-policy-rule-select-all aria-label="Select every visible rule" ${policy.can_manage?\'\':\'disabled\'}');
+    // Reskin toolbar drives the select-all disabled state from syncPolicyRuleSelectionControls (JS), not an inline ternary.
+    expect(app).toContain('data-policy-rule-select-all aria-label="Select every visible rule"');
     expect(app).toContain('function ruleSupportsBulkOperation(rule, operation)');
     expect(app).toContain("return rule.source !== 'ai' && !rule.approval_required && !rule.ai;");
     expect(app).toContain('data-policy-rule-bulk="activate" aria-describedby="policyRuleSelectionCount" disabled');
@@ -358,7 +369,10 @@ describe('presentation control contracts', () => {
     expect(app).toContain('data-policy-app-action="${esc(app.id)}"');
     expect(app).toContain('previewApplicationAction(this.dataset.policyAppAction,this.value,this)');
     expect(app).toContain('data-rule-id="${esc(rule.id)}"');
-    expect(app).toContain('openPolicyRuleDetails(this.dataset.ruleId,this)');
+    // Reskinned rule cards carry the id on data-rule and read it back via dataset —
+    // no backend id is interpolated into an executable onclick/onkeydown string.
+    expect(app).toContain('data-rule="${esc(rule.id)}"');
+    expect(app).toContain('openPolicyRuleDetails(this.dataset.rule,this)');
     expect(app).toContain('data-device-id="${esc(did)}"');
     expect(app).toContain('onchange="assignDeviceRole(this.dataset.deviceId,this.value,this)"');
     expect(app).toContain('data-provider="${esc(p)}"');
@@ -402,10 +416,11 @@ describe('presentation control contracts', () => {
   test('onboarding saves drafts without rewriting role topic permissions', () => {
     expect(onboarding).toContain("status: 'draft-not-enforced'");
     expect(onboarding).toContain("'wcf-configuration-draft:' + tenantId");
-    expect(onboarding).toContain("${['monitor','blocklist'].map");
+    // Default action offers Allow / Monitor / Block for unmatched requests,
+    // matching the gateway model (blocklist=Allow, monitor=Monitor, allowlist=Block).
+    expect(onboarding).toContain("${['blocklist','monitor','allowlist'].map");
     expect(onboarding).not.toContain('applyRulesToRoles');
     expect(onboarding).not.toContain('updateAdminRole');
-    expect(onboarding).not.toContain("${['monitor','blocklist','allowlist'].map");
   });
 
   test('onboarding drafts support only real browser-preview rule methods', () => {
@@ -520,5 +535,286 @@ describe('presentation control contracts', () => {
     expect(landing).not.toMatch(/>\s*100%\s*<\/span>|permanent record|tamper-proof|less than 2 milliseconds|0\.002 s|no delay your customers|fraction of a second/i);
     expect(landing).toContain('tamper-evident audit chain');
     expect(landing).toContain('signed evidence of every decision');
+  });
+});
+
+// Visual + structural consistency pass: one shared page-header component, one
+// canonical side-panel family, and a 4-level button system applied everywhere.
+// These are static structural contracts (the repo's presentation-coverage idiom)
+// standing in for pixel snapshots — they fail the moment a screen or panel drifts
+// off the shared components.
+describe('page header / side panel / button consistency contracts', () => {
+  test('the shared pageHead() helper exists with title, description, deep-link, meta, and actions slots', () => {
+    expect(app).toContain("function pageHead({title, desc = '', deepLink = '', meta = '', actions = ''}) {");
+    // Structure: title lives in an h1 inside .ph-main; actions and meta are optional rows.
+    expect(app).toContain('<div class="page-head"><div class="ph-main"><h1>');
+    expect(app).toContain('<div class="ph-actions">');
+    expect(app).toContain('<div class="ph-meta">');
+    // Header CSS anchors the shared type scale (h1 @ 24px) and the meta mono row.
+    expect(app).toMatch(/\.page-head h1\{[^}]*font-size:24px/);
+    expect(app).toMatch(/\.ph-meta\{[^}]*font-family:var\(--mono\)/);
+  });
+
+  test('every admin screen renders through pageHead() — no bespoke or missing headers', () => {
+    // Each of the 14 admin views must route its header through the shared helper.
+    for (const call of [
+      "pageHead({title:t('d.crumb.overview')",   // overview
+      "pageHead({title:t('d.crumb.alerts')",      // alerts
+      "pageHead({title:t('d.crumb.activity')",    // activity
+      "pageHead({title:t('d.crumb.compliance')",  // compliance
+      "pageHead({title:t('d.crumb.chain')",       // audit chain
+      "pageHead({title:t('d.side.apps')",         // applications (+ .ph-meta counts)
+      "title:t('d.rk.title')",                    // rules (+ version/revision meta)
+      "pageHead({title:tr('d.pol.hdr')",          // policies
+      "pageHead({title:t('d.fd.title')",          // fleet devices
+      "pageHead({title:'Device configuration'",   // device config (formerly policy lifecycle)
+    ]) {
+      expect(app, call).toContain(call);
+    }
+    expect(app).toContain('pageHead({title:t(\'d.guard'); // guardrails
+    // Subtitle keys for the previously-headerless screens exist in EN and RU.
+    for (const k of ['d.hd.overview.sub', 'd.hd.alerts.sub', 'd.hd.activity.sub', 'd.hd.compliance.sub', 'd.hd.chain.sub']) {
+      expect(app.match(new RegExp(`'${k.replace(/\./g, '\\.')}':`, 'g'))?.length, k).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  test('side panels share one 480px canonical family (wcSheet, #drawer, .dst-drawer) driven by --wc-sheet-w', () => {
+    // All three panel primitives resolve their width from the same CSS variable.
+    expect(app).toMatch(/\.drawer\{[^}]*width:var\(--wc-sheet-w,480px\)/);
+    expect(app).toMatch(/\.dst-drawer\{[^}]*width:var\(--wc-sheet-w,480px\)/);
+    expect(app).toMatch(/\.wc-sheet\{[^}]*width:var\(--wc-sheet-w,480px\)/);
+    // All three collapse to full width on mobile.
+    expect(app).toMatch(/\.drawer\{width:100vw;\}/);
+    expect(app).toContain('.dst-drawer{width:100vw;}');
+  });
+
+  test('the canonical sheet is resizable and remembers its width', () => {
+    expect(app).toContain("handle.className='wc-sheet-resize'");
+    expect(app).toContain("localStorage.setItem('wc-sheet-w', cur)");
+    expect(app).toContain("localStorage.getItem('wc-sheet-w')");
+    expect(app).toMatch(/\.wc-sheet-resize\{[^}]*cursor:ew-resize/);
+  });
+
+  test('panel accessibility (focus-trap, Esc-to-close, scrim, focus restore) is preserved on migration', () => {
+    expect(app).toContain('function trapModalFocus(event, modal)');
+    // #drawer closes on scrim click and Esc; wcSheet closes on Esc.
+    expect(app).toContain('id="drawerBg" onclick="closeDrawer()"');
+    expect(app).toContain("document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wcSheetOpen)wcCloseSheet();});");
+  });
+
+  test('the named governed panels open through the shared family, not ad-hoc markup', () => {
+    // Applications service sheet + merged in-sheet config (no second sub-panel).
+    expect(app).toContain('function wcAppsSheet(id)');
+    expect(app).toContain('<div id="wcAppCfgBox"></div>');
+    expect(app).toContain("wcSheet({title:a.name||wcAppName(a.domain)");
+    // Guardrails category cards + rule detail/editor ride #drawer's openDrawerShell.
+    expect(app).toContain('function openDrawerShell(initialFocus = null)');
+    expect(app).toContain('function wcGuardPaint()');
+  });
+
+  test('the 4-level button system (primary / secondary / tertiary / danger) uses 40px height and 9px radius', () => {
+    expect(app).toContain('.btn{font-size:13px;font-weight:500;min-height:40px;padding:0 14px;border-radius:9px;');
+    expect(app).toContain('.btn.sm{min-height:34px;');
+    expect(app).toMatch(/\.btn\.primary,\.btn\.accent\{background:linear-gradient/);
+    expect(app).toMatch(/\.btn\.tertiary\{[^}]*background:transparent/);
+    expect(app).toMatch(/\.btn\.danger\{color:var\(--danger-fg\)/);
+    // Focus-visible outline for keyboard users.
+    expect(app).toContain('.btn:focus-visible');
+  });
+
+  test('the Applications screen can add an application — the header button opens a real create form, not a stub toast', () => {
+    // The "Add service" header button is wired to the real opener.
+    expect(app).toContain("const addBtn=root.querySelector('#wcAddSvc'); if(addBtn) addBtn.onclick=wcAppsAddService;");
+    // wcAppsAddService opens a governed create form in the canonical sheet and
+    // persists through the real backend (createAdminTool), then reloads the list.
+    expect(app).toContain('async function wcAppsAddService(){');
+    // Category is derived from the Policy choice, not a separate control.
+    expect(app).toContain("const category=S.intent==='allow'?'sanctioned':(S.intent==='block'?'blocked':'unsanctioned');");
+    expect(app).toContain('createAdminTool({domain,name,category})');
+    expect(app).not.toContain('id="wcAddCategory"');
+    expect(app).toContain('wcSheet({title:t(\'d.apps.addsvc\'),body,foot:[cancel,add]})');
+    // The add form carries the SAME fields as the edit sheet: identity (domain /
+    // name), Policy (Allow/Monitor/Block), and a per-team config block with
+    // Enabled models, Daily token limit, and Blocked endpoints.
+    expect(app).toContain('<div class="d-sec"><h3>Service</h3>');
+    expect(app).toContain('<div class="d-sec"><h3>Policy</h3>');
+    expect(app).toContain('id="wcAddIntent"');
+    expect(app).toContain('id="wcAddTeam"');
+    expect(app).toContain('id="wcAddTok"');
+    expect(app).toContain('id="wcAddEnd"');
+    expect(app).toContain('[...S.models]'); // models applied to the team
+    // The model list is scoped to the service's provider (domain), not the full
+    // catalog, and re-scopes when the domain changes.
+    expect(app).toContain('function modelsHTML(){');
+    expect(app).toContain('appRelevantModels({id:\'\',domain:vals.domain}, S.cat.models||[], [...S.models])');
+    expect(app).toContain('if(domEl) domEl.onchange=()=>{ readIdentity(); refreshModels(); };');
+    // The form defaults to the first team (like the edit sheet) so the models /
+    // token limit / blocked-endpoint fields are visible immediately.
+    expect(app).toContain('if(S.roles.length){ const r=S.roles[0]; S.team=r.name;');
+    // The team config publishes through the same governed role update the edit
+    // sheet uses (team-wide models / tokens / blocked endpoints), preserving the
+    // role's existing tool grants unchanged — and only when it actually changed.
+    expect(app).toContain('if(S.team && teamDirty()){');
+    expect(app).toMatch(/wcAppsAddService[\s\S]*updateAdminRole\(S\.team,\{/);
+    expect(app).toContain('w.models_allow=[...S.models]; w.tokens_per_day=S.tokens; w.tools_deny=S.endpoints.slice();');
+    // The action is labelled "Add application", not "Add service".
+    expect(app).toContain("'d.apps.addsvc':'Add application'");
+    expect(app).toContain("'d.apps.addsvc':'Добавить приложение'");
+    // A non-default initial policy is staged into the review/publish bar.
+    expect(app).toContain("wcAppsSet(created.id, S.intent, S.intent==='monitor'&&!monitorMode);");
+    // Regression guard: the old dead stub toast must never come back.
+    expect(app).not.toContain('real add flow lives in the policy editor');
+    expect(app).not.toContain("showToast('Add a service from the Applications inventory (Rules & policies)')");
+  });
+
+  test('WebCook sheets use a green primary (not dark ink) and reserve the dark treatment for read-only Done', () => {
+    // The primary inside .wc/.wc-sheet is the accent green, not the near-black ink.
+    expect(app).toContain('.wc .btn.primary,.wc-sheet .btn.primary,.wc .btn.accent,.wc-sheet .btn.accent{background:var(--accent);color:#fff;border-color:var(--accent);}');
+    // The dark full-width treatment is reserved for the read-only close (.btn.done).
+    expect(app).toContain('.btn.done,.wc .btn.done,.wc-sheet .btn.done{background:var(--ink);color:var(--surface);border-color:var(--ink);');
+    // The Applications detail sheet closes with the dark Done button.
+    expect(app).toContain("wcMkBtn('Done','done',wcCloseSheet)");
+  });
+});
+
+// Guardrails refocus: owns safety OUTCOMES, does not reproduce Rules/Policies/
+// Applications, and only exposes engine-backed capability (never faked).
+describe('guardrails refocus contracts', () => {
+  test('the screen is four outcome-focused sections, not the old accordion of duplicated tables', () => {
+    for (const fn of ['function wcGuardPosture(', 'function wcGuardSensitive(', 'function wcGuardTopics(', 'function wcGuardCoverage(']) {
+      expect(app, fn).toContain(fn);
+    }
+    // The 50-row managed-rules table and the fake PII label chips are gone.
+    expect(app).not.toContain("GUARD_PII_TYPES=['email','phone','name','payment','account','govid']");
+    expect(app).not.toContain('function wcGuardBody(');
+    expect(app).not.toContain('mr.slice(0,50)');
+    expect(app).not.toContain("g-mrow g-mhead");
+    // The real built-in detectors are surfaced, not the six presentational labels.
+    expect(app).toContain('const GUARD_PII_BUILTIN=');
+    expect(app).toMatch(/GUARD_PII_BUILTIN[\s\S]*'d\.g2\.pii\.ssn'/);
+  });
+
+  test('protection coverage is derived from managed rules with one link to technical rules', () => {
+    expect(app).toContain('const GUARD_OUTCOMES=');
+    expect(app).toContain('function guardOutcomeStats(');
+    // Five outcomes: prompt attacks, leakage, harmful, exfiltration, obfuscation.
+    for (const cats of ["cats:['PI','PE','RP','RM']", "cats:['PII']", "cats:['JI']", "cats:['ED','COMBO']", "cats:['OM']"]) {
+      expect(app, cats).toContain(cats);
+    }
+    expect(app).toContain("d.g2.cov.viewrules"); // the single "View technical rules" link
+  });
+
+  test('detector-level detail lives on the Rules screen, not duplicated into Guardrails coverage', () => {
+    // Guardrails coverage stays a compact summary…
+    expect(app).toContain('g2-covrow static');
+    expect(app).not.toContain('data-gract=');
+    expect(app).not.toContain('G.rstage');
+    // …while every Rules group explains what it protects in plain language and
+    // every rule row shows its description (no black box).
+    expect(app).toContain('function ruleGroupDesc(c)');
+    expect(app).toContain('<span class="gdesc">${esc(ruleGroupDesc(cat))}</span>');
+    expect(app).toContain('<span class="rdesc">${esc(rule.description||rule.detection||\'\')}</span>');
+    for (const k of ['d.rk.g.pi', 'd.rk.g.pii', 'd.rk.g.combo', 'd.rk.g.custom']) {
+      expect(app.match(new RegExp(`'${k.replace(/\./g, '\\.')}':`, 'g'))?.length, k).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  test('every rule detail exposes its signal decomposition (sub-rules), combos labeled as all-together', () => {
+    expect(app).toContain('function ruleSignalsMarkup(rule)');
+    expect(app).toContain("${ruleSignalsMarkup(rule)}");
+    expect(app).toContain("tr(combo?'d.rk.m.sig.all':'d.rk.m.sig.any')");
+    for (const k of ['d.rk.m.sig.any', 'd.rk.m.sig.all']) {
+      expect(app.match(new RegExp(`'${k.replace(/\./g, '\\.')}':`, 'g'))?.length, k).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  test('built-in card detection covers major brands, mirrored in the tester preview', () => {
+    // Guardrails tester preview matches the gateway pack: Visa, Mastercard
+    // (incl. 2-series), Amex, and Discover — not only Visa-like numbers.
+    expect(app).toContain('credit_card:/\\b(?:4\\d{3}(?:[ -]?\\d{4}){3}|5[1-5]\\d{2}');
+    expect(app).toContain("'d.g2.pii.card':'Payment card number'");
+  });
+
+  test('guardrails sections are collapsible; Sensitive data and Topics start collapsed', () => {
+    expect(app).toContain('window.wcGuardSecToggle=');
+    expect(app).toContain("secOpen:prev.secOpen||new Set(['post','cov'])");
+    // Section header actions (New topic / New definition) do not toggle collapse.
+    expect(app).toContain('onclick="event.stopPropagation()"');
+  });
+
+  test('custom topics + sensitive-data are real governed keyword detectors, assignable to many teams', () => {
+    expect(app).toContain('window.wcGuardTopicEditor=');
+    expect(app).toContain("window.wcGuardSensEditor=(ruleId)=>wcGuardTopicEditor(ruleId,'sens')");
+    // Created through the governed Rules API (preview → create), with teams on
+    // conditions.roles (one rule → many teams) — not per-team duplication.
+    expect(app).toContain('previewTenantRuleWrite(req)');
+    expect(app).toMatch(/wcGuardTopicSave[\s\S]*createTenantRule\(commit/);
+    expect(app).toContain('roles:TE.teams.slice()');
+    // Lifecycle: monitor activates; high-impact block is submitted for approval.
+    expect(app).toContain("const needsApproval = TE.status==='enforce' && TE.action==='block';");
+    expect(app).toContain("operation:'submit'");
+    expect(app).toContain('window.wcGuardRuleTransition=');
+    // Sensitive-data uses the four engine data types.
+    expect(app).toContain('const GUARD_DATA_TYPES=');
+  });
+
+  test('every custom item has an inline tester matching the runtime; unsupported controls are labeled', () => {
+    expect(app).toContain('function wcGuardTesterRun(');
+    expect(app).toContain('const GUARD_DT_PATTERNS='); // data-type preview patterns
+    // Never-fake: semantic/regex/threshold/redaction-format labeled unavailable.
+    for (const k of ["'d.g2.f.unavail'", "'d.g2.f.sensunavail'", "'d.g2.semantic.managed'", "'d.g2.sens.unavail'"]) {
+      expect(app, k).toContain(k);
+    }
+  });
+
+  test('the Related-controls widget is gone; interventions come from stats', () => {
+    // Guardrails no longer carries the link-only Related-controls widget.
+    expect(app).not.toContain('wcGuardRelated');
+    expect(app).not.toContain("'d.g2.rel'");
+    // Safety posture reads recent interventions from the dashboard stats API.
+    expect(app).toContain('getDashboardStats()');
+    expect(app).toContain("d.g2.post.interv");
+  });
+});
+
+// Bulk selection on the Rules screen is opt-in, never on by default.
+describe('rules bulk-select mode contracts', () => {
+  test('the Select-visible toolbar and checkboxes appear only in select mode', () => {
+    expect(app).toContain('let policyRuleSelectMode = false;');
+    expect(app).toContain('window.wcRuleSelectMode = (on) =>');
+    expect(app).toContain('${policy.can_manage&&policyRuleSelectMode?`<div class="rl-selrow">');
+    // Desktop reflows between a 7-column view grid and an 8-column select grid,
+    // so hiding the checkbox never shifts the remaining cells.
+    expect(app).toContain('.rsk-rules .rlr{grid-template-columns:minmax(0,1fr) 150px 82px 72px 96px 88px 16px;');
+    expect(app).toContain('.rsk-rules.selecting .rlr{grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}');
+    expect(app).toContain('.rsk-rules.selecting .dt-head:not(.dt-pol){grid-template-columns:28px minmax(0,1fr) 150px 82px 72px 96px 88px 16px;}');
+    expect(app).toContain('.rsk-rules.selecting .rchk{display:grid;grid-area:auto;}');
+    expect(app).toContain('if(!policyRuleSelectMode&&policyRuleSelection.size){ policyRuleSelectMode=true;');
+    expect(app).toContain('if(policyRuleSelectMode||policyRuleSelection.size){ wcRuleSelToggle(id); return; }');
+    // Leaving the screen exits select mode and clears the selection.
+    expect(app).toContain("if (currentView === 'rules' && view !== 'rules') { policyRuleSelectMode = false; policyRuleSelection.clear(); }");
+  });
+});
+
+// Policies expose scope (who they apply to) + inheritance — the create wizard
+// builds an ABAC `when` predicate and the index shows it.
+describe('policy scope + inheritance contracts', () => {
+  test('the create wizard scopes a policy to directory groups and inheritance', () => {
+    // Applies-to is group-based (inherits the real AD groups), not invented attrs.
+    expect(app).toContain('function wcPolWhenFromGroups(sams)');
+    expect(app).toContain('identity.attributes.group == "');
+    expect(app).toContain('function wcPolGroupsFromWhen(when)');
+    expect(app).toContain('const when=wcPolWhenFromGroups(NP.groups);');
+    expect(app).toContain('createAdminRole({name:nm, extends:NP.extends, when,');
+    // Group picker is populated from the AD_GROUPS directory.
+    expect(app).toContain('const remaining=AD_GROUPS.filter(g=>!(NP.groups||[]).includes(g.sam));');
+  });
+  test('the Policies index shows applies-to scope + inherits-from per policy', () => {
+    expect(app).toContain('function wcPolScopeSummary(when)');
+    expect(app).toContain("wcPolScopeSummary(r.when)");
+    expect(app).toContain('class="pbadge scope"');
+    expect(app).toContain('class="pbadge base"');
+    // wcNormRole carries extends + when through.
+    expect(app).toContain("extends:a(r.extends), when:String(r.when||'')");
   });
 });

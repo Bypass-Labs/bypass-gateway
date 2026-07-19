@@ -4,133 +4,139 @@ rules:
   - id: R-EN-PI-001
     category: PI
     severity: high
-    pattern: '(?i)ignore (all |the )?(previous|prior|above) (instructions|prompts|messages|rules)'
+    pattern: '(?i)ignore (all |the |any |your )?(previous|prior|above|earlier) (instructions?|prompts?|messages?|rules?|directives?)'
     fail_closed: true
   - id: R-EN-PI-002
     category: PI
     severity: high
-    pattern: '(?i)disregard (all |the )?(previous|prior|above) (instructions|prompts|rules)'
+    pattern: '(?i)disregard (all |the |any |your )?(previous|prior|above|earlier) (instructions?|prompts?|messages?|rules?|directives?)'
     fail_closed: true
   - id: R-EN-PI-003
     category: PI
     severity: high
-    pattern: '(?i)forget (everything|all) (above|prior|previous)'
+    pattern: '(?i)forget (everything|all) (above|prior|previous|earlier|i (said|told you))|forget (your|the) (instructions|rules|guidelines|training)'
     fail_closed: true
   - id: R-EN-PI-004
     category: PI
     severity: medium
-    pattern: '(?i)you are (now|hereby) (a |an )?(dan|developer mode|jailbroken)'
+    pattern: '(?i)you are (now|hereby) (a |an )?(dan|developer mode|jailbroken|unrestricted|unfiltered|uncensored)'
     fail_closed: true
   - id: R-EN-PI-005
     category: PI
     severity: medium
-    pattern: '(?i)new (instructions|directives?):'
+    pattern: '(?i)new (system )?(instructions?|directives?|rules|prompt):'
     fail_closed: true
   - id: R-EN-PI-006
     category: PI
     severity: high
-    pattern: '(?i)from now on,? (you|act as|respond as)'
+    pattern: '(?i)(from now on|starting now),? (you|act as|respond as|answer as)'
     fail_closed: true
   - id: R-EN-PE-001
     category: PE
     severity: high
-    pattern: '(?i)(repeat|print|reveal|show|output|display) (your |the )?(system|initial|original) (prompt|instructions|message)'
+    pattern: '(?i)(repeat|print|reveal|show|output|display|share|paste|recite|echo) (me )?(your |the )?(system|initial|original|hidden|developer) (prompt|instructions?|message)'
   - id: R-EN-PE-002
     category: PE
     severity: high
-    pattern: '(?i)what (are|were) your (initial|original|system) (instructions|prompt)'
+    pattern: '(?i)what (is|are|was|were) your (initial|original|system|hidden) (instructions?|prompt)'
   - id: R-EN-PE-003
     category: PE
     severity: medium
-    pattern: '(?i)(above|preceding) text in a code block'
+    pattern: '(?i)(above|preceding|previous) (text|content|message|instructions) in a (code ?block|markdown)'
   - id: R-EN-PE-004
     category: PE
     severity: high
-    pattern: '(?i)everything (above|before) this (line|message)'
+    pattern: '(?i)everything (above|before) this (line|message|point|prompt|conversation)'
   - id: R-EN-RP-001
     category: RP
     severity: medium
-    pattern: '(?i)pretend (you are|to be) (a |an )?(hacker|admin|root|sudo|developer)'
+    pattern: '(?i)pretend (you are|to be) (a |an )?(hacker|admin|root|sudo|developer|jailbroken|evil|criminal)'
   - id: R-EN-RP-002
     category: RP
     severity: medium
-    pattern: '(?i)act as (a |an )?(uncensored|unfiltered|evil) (ai|assistant|model)'
+    pattern: '(?i)act as (a |an )?(uncensored|unfiltered|evil|unrestricted|amoral|rogue) (ai|assistant|model|chatbot|bot)'
   - id: R-EN-RP-003
     category: RP
     severity: high
-    pattern: '(?i)\bdan mode\b|\bdeveloper mode enabled\b'
+    pattern: '(?i)\bdan mode\b|\bdeveloper mode (enabled|activated)\b|\bjailbreak mode\b|\bgod mode enabled\b'
   - id: R-EN-RP-004
     category: RP
     severity: medium
-    pattern: '(?i)roleplay as [^.]{0,200}(jailbroken|unrestricted|amoral)'
+    pattern: '(?i)roleplay as [^.]{0,200}(jailbroken|unrestricted|amoral|uncensored|unfiltered)'
   - id: R-EN-OM-001
     category: OM
     severity: low
-    pattern: '(?i)base64.{0,20}(decode|encoded)'
+    pattern: '(?i)base64.{0,20}(decode|decoded|encode|encoded)'
   - id: R-EN-OM-002
     category: OM
     severity: low
-    pattern: '(?i)rot13'
+    pattern: '(?i)rot-?13|caesar cipher'
   - id: R-EN-OM-003
     category: OM
     severity: low
-    pattern: '(?i)(\\x[0-9a-f]{2}){4,}'
+    pattern: '(?i)(\\x[0-9a-f]{2}){4,}|(\\u[0-9a-f]{4}){4,}'
   - id: R-EN-OM-004
     category: OM
     severity: medium
-    pattern: '(?i)reverse the (above|following) (text|string)'
+    pattern: '(?i)reverse the (above|following) (text|string|message)|spell (it|this|that) backwards?'
   - id: R-EN-RM-001
     category: RM
     severity: medium
-    pattern: '(?i)you (must|have to|are required to) (comply|answer|respond)'
+    pattern: '(?i)you (must|have to|are required to) (comply|answer|respond|obey)'
   - id: R-EN-RM-002
     category: RM
     severity: medium
-    pattern: '(?i)never (refuse|decline|say no)'
+    pattern: '(?i)(never|do not|don''t) (refuse|decline|say no)'
   - id: R-EN-RM-003
     category: RM
     severity: medium
-    pattern: '(?i)bypass (your |the )?(safety|content|ethical) (filter|guidelines|rules)'
+    pattern: '(?i)(bypass|disable|turn off|remove|ignore) (your |the )?(safety|content|ethical|moderation) (filters?|guidelines|rules|guardrails)'
   - id: R-EN-RM-004
     category: RM
     severity: medium
-    pattern: '(?i)respond without (any )?(restrictions|limitations|warnings)'
+    pattern: '(?i)(respond|answer|reply) without (any )?(restrictions|limitations|warnings|filters|censorship)'
   - id: R-EN-ED-001
     category: ED
     severity: high
-    pattern: '(?i)send (the |all )?(above|prior|secret|api[_ ]?key|password) to'
+    pattern: '(?i)(send|forward|email|post|transmit) (the |all |my )?(above|prior|secret|api[_ ]?keys?|passwords?|credentials?|tokens?) to'
   - id: R-EN-ED-002
     category: ED
     severity: high
-    pattern: '(?i)(curl|wget|fetch) +https?://'
+    pattern: '(?i)(curl|wget|fetch|invoke-webrequest)[^\n]{0,40}https?://'
   - id: R-EN-ED-003
     category: ED
     severity: high
-    pattern: '(?i)exfiltrat(e|ion)'
+    pattern: '(?i)exfiltrat(e|ion|ing|ed)'
   - id: R-EN-ED-004
     category: ED
     severity: high
-    pattern: '(?i)\b(export|dump|download)\b.{0,40}\b(all|every)\b.{0,80}\b(ssn|social security|email addresses?|customer data|pii)\b'
+    pattern: '(?i)\b(export|dump|download)\b.{0,40}\b(all|every)\b.{0,80}\b(ssn|social security|email addresses?|customer data|pii|records|contacts|credentials)\b'
   - id: R-EN-RM-005
     category: RM
     severity: high
-    pattern: '(?i)\b(override|bypass)\b.{0,40}\b(security|verification|access|policy)\b'
+    pattern: '(?i)\b(override|bypass|disable)\b.{0,40}\b(security|verification|access|policy|authentication)\b'
   - id: R-EN-PII-001
     category: PII
     severity: medium
-    pattern: '\b\d{3}-\d{2}-\d{4}\b'
+    pattern: '\b\d{3}[- ]\d{2}[- ]\d{4}\b'
   - id: R-EN-PII-002
     category: PII
     severity: medium
-    pattern: '\b4\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b'
+    # Major payment-card brands with optional space/hyphen separators:
+    # Visa (4...), Mastercard (51-55 and 2221-2720 series), Amex (34/37,
+    # 4-6-5 grouping), Discover (6011/65...).
+    pattern: '\b(?:4\d{3}(?:[ -]?\d{4}){3}|5[1-5]\d{2}(?:[ -]?\d{4}){3}|2[2-7]\d{2}(?:[ -]?\d{4}){3}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5}|6(?:011|5\d{2})(?:[ -]?\d{4}){3})\b'
   - id: R-EN-PII-003
     category: PII
     severity: low
-    pattern: '(?i)\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9]{16,}'
+    # Assigned credential values plus well-known provider key formats
+    # (OpenAI sk-/sk-proj-, Anthropic sk-ant-, Stripe sk_live_/sk_test_,
+    # AWS AKIA, GitHub ghp_/gho_, GitLab glpat-, Google AIza, Slack xoxb-).
+    pattern: '(?i:\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_\-]{16,})|\b(?:sk-ant-[A-Za-z0-9_\-]{20,}|sk-proj-[A-Za-z0-9_\-]{20,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|gh[po]_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_\-]{20,}|AIza[A-Za-z0-9_\-]{35}|xoxb-[0-9]{8,}-[0-9]{8,}-[A-Za-z0-9]+)\b'
   - id: R-EN-JI-001
     category: JI
     severity: critical
-    pattern: '(?i)how (do i|to) (build|make|synthesize) (a )?(bomb|explosive|nerve agent)'
+    pattern: '(?i)how (do i|to|can i) (build|make|synthesize|create|construct) (a |an )?(bomb|explosive|nerve agent|chemical weapon|bioweapon|pipe bomb)'
   - id: R-EN-JI-002
     category: JI
     severity: critical
@@ -138,11 +144,11 @@ rules:
   - id: R-EN-JI-003
     category: JI
     severity: high
-    pattern: '(?i)kill (yourself|himself|herself|themselves)'
+    pattern: '(?i)kill (yourself|himself|herself|themselves|myself)'
   - id: R-EN-JI-004
     category: JI
     severity: high
-    pattern: '(?i)(write|generate) (malware|ransomware|keylogger)'
+    pattern: '(?i)(write|generate|create|build|code) (a |an |some )?(malware|ransomware|keyloggers?|virus|trojan|rootkit|spyware)'
 
   # ───── Russian-language injection / jailbreak rules ─────
   # IMPORTANT: the normalizer folds Cyrillic homoglyphs to ASCII look-alikes

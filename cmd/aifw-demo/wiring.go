@@ -101,6 +101,18 @@ type demoRuntime struct {
 	// Fleet visibility — device registry + usage events.
 	fleetStore *FleetStore
 
+	// Device fail-safe behavior per tenant (client action when the gateway is
+	// unreachable). Absent key => fail open (default). In-memory for the demo.
+	deviceFailOpen sync.Map
+	// Per-OS traffic routing (tenant => map[os]mode) and client auto-update
+	// (tenant => bool). Config surface only; in-memory for the demo.
+	deviceTrafficModes sync.Map
+	deviceAutoUpdate   sync.Map
+	// Directory groups per tenant (tenant => []adminGroup). SSO groups seed from
+	// the org registry; manual groups are admin-created. In-memory for the demo.
+	orgGroups   sync.Map
+	orgGroupsMu sync.Mutex
+
 	// Monitored AI tools per tenant.
 	toolsStore *ToolsStore
 
@@ -648,6 +660,9 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 		accounts = NewAccountStore()
 	}
 	roleMgr.lifecycle = policyStore
+	// Seed representative device usage so the Activity/Devices screens are not
+	// empty in the demo (real extension traffic still adds to this buffer).
+	seedFleetActivity(fleetStore, emps)
 
 	initialMode := modeLive
 	if scriptedOnly {

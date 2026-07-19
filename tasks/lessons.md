@@ -1,0 +1,43 @@
+# Lessons Log
+
+## After editing webdemo HTML (login.html / app.html), run BOTH test runners
+`cmd/aifw-demo/webdemo/test/*.spec.js` are **vitest** unit tests (`npm run test:unit`)
+that pin **exact source-string** snippets of login.html/app.html/onboarding.html
+(e.g. `expect(login).toContain("location.replace(tenantID ? tenantDashboardTarget(tenantID) : '/onboarding')")`).
+`*.spec.ts` are **Playwright** browser tests (`npm run test:e2e`).
+
+Editing an HTML file's markup/JS can break a `.spec.js` string assertion even when
+every Playwright test passes. Before pushing an HTML change, run **`npm run test:unit`**
+in addition to the Playwright suites — I once pushed a login-routing fix with green
+Playwright but a red vitest source-contract assertion, and CI failed.
+
+Reproduce the Playwright presentation/auth suites locally with a DB-backed managed
+server (see the walter-presentation-tests-need-db memory): `PLAYWRIGHT_START_SERVER=1`
++ `AIFW_DEMO_DATABASE_URL` + `AIFW_DEMO_AUDIT_HMAC_KEY` + `DEMO_ADMIN_EMAIL/PASSWORD`.
+
+## Always test/generate data like a real user — never POST to APIs directly
+When generating test activity or validating flows, drive the REAL user path (the
+extension service worker / the dashboard UI), not raw POSTs to /api/client/usage
+or other endpoints. If content (prompts/responses) isn't captured through the
+extension, fix the real cause (enable content capture in the org policy so the
+extension sends it) rather than bypassing the client. Direct API calls hide
+client-side gating and don't represent what a user actually experiences.
+
+## Run the full test suite yourself — don't trust a "green" claim in a handoff/summary
+When resuming the Rules/Policies reskin, a prior summary asserted "frontend unit
+120/120 green" after the card reskin. In reality the reskin had replaced the rule
+TABLE with cards and left 4 presentation-contract assertions RED (they asserted the
+old table markup: data-policy-rule-check, aria-haspopup="dialog", the select-all
+inline-disabled ternary, openPolicyRuleDetails(this.dataset.ruleId,this)). One of
+those wasn't just a stale test — it caught a real functional regression: the card
+checkbox carried data-chk instead of data-policy-rule-check, so policyToggleAllRules
+found zero elements and "Select visible" silently did nothing.
+**Why:** a red baseline hides behind an inaccurate status line; layering i18n/reskin
+changes on top makes it look like *you* broke things when the baseline was already
+broken.
+**How to apply:** at the start of any resumed UI work, run `npm run test:unit` (and
+the Go suites) to establish the REAL baseline before editing. When a presentation-
+contract test asserts exact source markup that a reskin legitimately changed, first
+confirm the underlying INVARIANT still holds in the running app (I verified select-all
+live: 51 cards select), fix the code if it doesn't, then realign the assertion to the
+new markup — never just delete/loosen it to green. See [[verify-dashboard-not-qa]].

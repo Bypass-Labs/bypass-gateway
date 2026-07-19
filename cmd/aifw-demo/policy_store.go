@@ -122,5 +122,6 @@ func (s *demoServer) handleClientPolicies(w http.ResponseWriter, r *http.Request
 			dtos[i] = roleToDTO(&tenantRoles[i])
 		}
 	}
+	stripClientRoleWireFields(dtos) // client wire contract: no dashboard-only fields
 	writeJSON(w, 200, map[string]any{"policies": dtos, "assigned_role": assignedRole})
 }

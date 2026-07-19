@@ -58,6 +58,7 @@ type UsageEvent struct {
 	Hostname       string               `json:"hostname"`
 	Username       string               `json:"username"`
 	TenantID       string               `json:"tenant_id"`
+	Source         string               `json:"source,omitempty"` // extension | macos | windows | linux
 	Timestamp      time.Time            `json:"timestamp"`
 	Version        string               `json:"version,omitempty"`
 	Provider       string               `json:"provider"`
@@ -425,6 +426,22 @@ func (fs *FleetStore) RecordUsageContext(ctx context.Context, ev UsageEvent) err
 // RecordUsageAcceptedContext reports whether this call committed a new event.
 // Identical idempotent retries return accepted=false so downstream counters do
 // not double-count evidence that was already persisted.
+// SeedActivityEvents appends events directly to the in-memory activity ring
+// buffer (the "current gateway process" scope), bypassing PG receipt
+// idempotency. Used to populate the demo's Activity screen deterministically on
+// every startup — the receipts persist in PG across restarts, so RecordUsage
+// would treat re-seeds as duplicates and never repopulate this process buffer.
+func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) {
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	for _, ev := range events {
+		if len(fs.events) >= maxFleetEvents {
+			fs.events = fs.events[1:]
+		}
+		fs.events = append(fs.events, ev)
+	}
+}
+
 func (fs *FleetStore) RecordUsageAcceptedContext(ctx context.Context, ev UsageEvent) (bool, error) {
 	if len(ev.RuleOutcomes) > 0 && ev.EvidenceTrust != verifiedPolicyEvidenceTrust {
 		return false, errors.New("structured policy evidence is not verified")
@@ -1017,6 +1034,7 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		Hostname      string               `json:"hostname"`
 		Username      string               `json:"username"`
 		AppID         string               `json:"app_id"`
+		Source        string               `json:"source,omitempty"`
 		Version       string               `json:"version,omitempty"`
 		Provider      string               `json:"provider"`
 		Model         string               `json:"model,omitempty"`
@@ -1183,12 +1201,19 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		userPrompt = truncateUsageContent(req.UserPrompt)
 		aiResponse = truncateUsageContent(req.AIResponse)
 	}
+	// Usage posted to /api/client/usage without an explicit source is the
+	// browser extension (the canonical client); desktop clients set their OS.
+	source := req.Source
+	if source == "" {
+		source = "extension"
+	}
 	ev := UsageEvent{
 		RequestID:     requestID,
 		DeviceID:      req.DeviceID,
 		Hostname:      req.Hostname,
 		Username:      req.Username,
 		TenantID:      rec.TenantID,
+		Source:        source,
 		Timestamp:     time.Now(),
 		Version:       req.Version,
 		Provider:      req.Provider,

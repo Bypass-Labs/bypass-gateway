@@ -30,7 +30,16 @@ const (
 // CurrentUser Root with an unparented confirmation dialog; isolating the
 // administrator-approved machine mutation keeps that dialog from freezing the
 // dashboard and lets the parent enforce a deadline before routing any traffic.
-func installCATrust(certPath string) error {
+func installCATrust(certPath string) error { return installCATrustAttempt(certPath, true) }
+
+// installCATrustAttempt installs the CA into the machine Root. mayReconcile lets
+// it self-heal ONCE from a same-subject CA rotation (WCF-PROXY-TLS-TRUST-
+// REGRESSION): when the HKLM ownership record still names a superseded (old-key)
+// certificate but the profile-local identity file is missing, it persists that
+// old identity and re-enters so the existing supersede-eviction path removes the
+// stale Root cert before installing the new one — instead of hard-failing and
+// leaving the old CA trusted forever.
+func installCATrustAttempt(certPath string, mayReconcile bool) error {
 	if err := validateWindowsRuntimeOwner(); err != nil {
 		return err
 	}
@@ -111,6 +120,27 @@ func installCATrust(certPath string) error {
 	}
 	if machineRecordExists && (machineRecord.Phase != windowsMachineCATrustActive ||
 		!containsCAIdentity(machineRecord.caIdentities(), identity)) {
+		// The record identifies a superseded certificate (a rotation happened) but
+		// the profile identity file was missing, so the supersede branch above did
+		// not run and the old Root cert is orphaned. Self-heal once: persist the
+		// recorded superseded identity and re-enter so the eviction path removes it,
+		// clears the record, and installs the new CA. Bounded by mayReconcile so a
+		// genuine unrecoverable state still surfaces cleanupRequired.
+		if mayReconcile && machineRecord.Phase == windowsMachineCATrustActive {
+			var superseded caCertificateIdentity
+			for _, recorded := range machineRecord.caIdentities() {
+				if recorded != identity {
+					superseded = recorded
+					break
+				}
+			}
+			if superseded != (caCertificateIdentity{}) {
+				if err := ensurePersistedCATrustIdentity(localCATrustIdentityPath(), superseded); err != nil {
+					return &caTrustOperationError{Code: caTrustCleanupRequiredCode, Err: err}
+				}
+				return installCATrustAttempt(certPath, false)
+			}
+		}
 		return &caTrustOperationError{
 			Code: caTrustCleanupRequiredCode,
 			Err:  fmt.Errorf("administrator-protected Windows CA trust is pending cleanup or identifies a superseded certificate"),

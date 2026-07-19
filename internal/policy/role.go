@@ -8,11 +8,16 @@ import (
 // Role is the raw YAML + compiled form of a policy role. Compiled fields
 // are populated at New and never mutated afterwards.
 type Role struct {
-	Name      string      `yaml:"role"`
-	Extends   []string    `yaml:"extends"`
-	Sensitive bool        `yaml:"sensitive"`
-	When      string      `yaml:"when"`
-	Perms     Permissions `yaml:"permissions"`
+	Name string `yaml:"role"`
+	// DisplayName is the human-facing label. Name is the immutable identity key
+	// (devices, rule conditions.roles, and the bundle reference it); DisplayName
+	// can be edited freely without breaking those references. Empty → callers
+	// fall back to a prettified Name.
+	DisplayName string      `yaml:"display_name,omitempty"`
+	Extends     []string    `yaml:"extends"`
+	Sensitive   bool        `yaml:"sensitive"`
+	When        string      `yaml:"when"`
+	Perms       Permissions `yaml:"permissions"`
 
 	// Compiled once; read-only thereafter. Populated by Engine.New.
 	whenPred    *abac.Node
@@ -44,6 +49,13 @@ type Permissions struct {
 	Budgets    Budgets          `yaml:"budgets"`
 	PIIPolicy  tenant.PIIPolicy `yaml:"pii_policy"`
 	Mode       tenant.Mode      `yaml:"mode"`
+	// ExcludedRules and ExcludedCategories carve managed detection rules out of
+	// this policy's applicable set: an excluded rule ID or category (e.g. "RP")
+	// is dropped from the assigned role's client bundle. Custom rules are scoped
+	// via their own conditions.roles and are unaffected. Fail-closed managed
+	// rules are never droppable (enforced at bundle assembly).
+	ExcludedRules      []string `yaml:"excluded_rules,omitempty"`
+	ExcludedCategories []string `yaml:"excluded_categories,omitempty"`
 }
 
 // ListRule carries allow/deny name lists.

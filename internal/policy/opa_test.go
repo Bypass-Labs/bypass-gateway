@@ -41,17 +41,17 @@ func TestOPA_ModelAllow(t *testing.T) {
 	ctx := context.Background()
 
 	ok := opa.EvalModel(ctx, map[string]any{
-		"role": "teller", "model": "claude-sonnet-4-5",
+		"role": "default_model_tier", "model": "claude-sonnet-4-5",
 	})
 	if !ok {
-		t.Fatal("teller should be allowed claude-sonnet-4-5")
+		t.Fatal("default_model_tier should be allowed claude-sonnet-4-5")
 	}
 
 	ok = opa.EvalModel(ctx, map[string]any{
-		"role": "teller", "model": "gpt-4-turbo",
+		"role": "default_model_tier", "model": "gpt-4-turbo",
 	})
 	if ok {
-		t.Fatal("teller should NOT be allowed gpt-4-turbo")
+		t.Fatal("default_model_tier should NOT be allowed gpt-4-turbo")
 	}
 }
 
@@ -62,14 +62,14 @@ func TestOPA_ToolVerdict(t *testing.T) {
 	cases := []struct {
 		role, tool, want string
 	}{
-		{"ceo", "kb.search", "allowed"},
-		{"teller", "balance.check", "allowed"},
-		{"teller", "loan.review", "denied_explicit"},
-		{"teller", "wire.process", "denied_explicit"},
-		{"teller", "fraud.detect", "not_allowed"}, // neither allowed nor denied
-		{"software_engineer", "data.query", "allowed"},
-		{"software_engineer", "hr.query", "denied_explicit"},
-		{"hr_director", "payroll.view", "allowed"},
+		{"pii_redaction_enforced", "kb.search", "allowed"},
+		{"default_model_tier", "data.query", "allowed"},
+		{"default_model_tier", "loan.review", "denied_explicit"},
+		{"default_model_tier", "wire.process", "denied_explicit"},
+		{"default_model_tier", "fraud.detect", "not_allowed"}, // neither allowed nor denied
+		{"frontier_model_access", "data.query", "allowed"},
+		{"read_only_mode", "kb.search", "denied_explicit"},
+		{"pii_redaction_enforced", "hr.query", "allowed"},
 	}
 	for _, c := range cases {
 		got := opa.EvalToolCall(ctx, map[string]any{
@@ -86,17 +86,17 @@ func TestOPA_TopicDeny(t *testing.T) {
 	ctx := context.Background()
 
 	ok := opa.EvalTopics(ctx, map[string]any{
-		"role": "teller", "topics": []any{"compensation"},
+		"role": "default_model_tier", "topics": []any{"compensation"},
 	})
 	if ok {
-		t.Fatal("teller should be denied compensation topic")
+		t.Fatal("default_model_tier should be denied compensation topic")
 	}
 
 	ok = opa.EvalTopics(ctx, map[string]any{
-		"role": "hr_director", "topics": []any{"compensation"},
+		"role": "frontier_model_access", "topics": []any{"compensation"},
 	})
 	if !ok {
-		t.Fatal("hr_director should be allowed compensation topic")
+		t.Fatal("frontier_model_access should be allowed compensation topic")
 	}
 }
 
@@ -139,17 +139,17 @@ func TestOPA_ScopeAllow(t *testing.T) {
 	ctx := context.Background()
 
 	ok := opa.EvalScopes(ctx, map[string]any{
-		"role": "teller", "scopes": []any{"kb:article:123"},
+		"role": "default_model_tier", "scopes": []any{"kb:article:123"},
 	})
 	if !ok {
-		t.Fatal("teller should be allowed kb:* scopes")
+		t.Fatal("default_model_tier should be allowed kb:* scopes")
 	}
 
 	ok = opa.EvalScopes(ctx, map[string]any{
-		"role": "teller", "scopes": []any{"loans:status:5001"},
+		"role": "default_model_tier", "scopes": []any{"loans:status:5001"},
 	})
 	if ok {
-		t.Fatal("teller should be denied loans:* scopes")
+		t.Fatal("default_model_tier should be denied loans:* scopes (not in allowlist)")
 	}
 }
 
@@ -173,9 +173,10 @@ func TestOPA_GenerateDataRoundTrip(t *testing.T) {
 // TestOPA_GenerateData_IncludesDerivedToolDeny is the defect-2 regression:
 // GenerateOPAData must include tools whose touches_scopes are implied-denied
 // by a role's scope-deny, even though the raw roles passed in never carry a
-// populated derivedDeny field. The cdo role denies scope "accounts:*";
-// balance.check touches "accounts:balances" and is NOT in cdo's explicit
-// tool-deny list, so it must appear in tools_deny only via derived deny.
+// populated derivedDeny field. The pii_redaction_enforced role denies scope
+// "customers:pii"; account.lookup_full touches "customers:pii" and is NOT in
+// that role's explicit tool-deny list, so it must appear in tools_deny only via
+// derived deny.
 func TestOPA_GenerateData_IncludesDerivedToolDeny(t *testing.T) {
 	ctx := context.Background()
 	cat := loadDemoCatalogForOPA(t)
@@ -193,21 +194,21 @@ func TestOPA_GenerateData_IncludesDerivedToolDeny(t *testing.T) {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
-	cdo, ok := doc["cdo"]
+	role, ok := doc["pii_redaction_enforced"]
 	if !ok {
-		t.Fatal("cdo role missing from generated OPA data")
+		t.Fatal("pii_redaction_enforced role missing from generated OPA data")
 	}
-	if !contains(cdo.ToolsDeny, "balance.check") {
-		t.Fatalf("derived tool-deny missing: cdo tools_deny=%v, want balance.check (derived from scope-deny accounts:*)", cdo.ToolsDeny)
+	if !contains(role.ToolsDeny, "account.lookup_full") {
+		t.Fatalf("derived tool-deny missing: pii_redaction_enforced tools_deny=%v, want account.lookup_full (derived from scope-deny customers:pii)", role.ToolsDeny)
 	}
-	// Sanity: balance.check is NOT explicitly denied in the role YAML, so the
-	// only way it appears is the derived path being populated at gen time.
+	// Sanity: account.lookup_full is NOT explicitly denied in the role YAML, so
+	// the only way it appears is the derived path being populated at gen time.
 	for _, r := range rs.RolesSlice() {
-		if r.Name != "cdo" {
+		if r.Name != "pii_redaction_enforced" {
 			continue
 		}
-		if contains(r.Perms.Tools.Deny, "balance.check") {
-			t.Fatal("test precondition broken: balance.check is now explicitly denied for cdo")
+		if contains(r.Perms.Tools.Deny, "account.lookup_full") {
+			t.Fatal("test precondition broken: account.lookup_full is now explicitly denied for pii_redaction_enforced")
 		}
 	}
 }

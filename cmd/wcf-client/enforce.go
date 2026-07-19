@@ -52,6 +52,8 @@ type PolicyEnforcer struct {
 	hasApplicationPolicy bool
 	managedRules         []clientManagedRule
 	customRules          []clientCustomRule
+	failOpen             bool
+	trafficModes         map[string]string
 	synced               bool
 	v2Accepted           bool
 	evidenceProofs       map[string]clientEvidenceProof
@@ -299,7 +301,7 @@ func policyBundleUnsupportedStatus(status int) bool {
 
 func decodeClientPolicyBundle(raw []byte) (clientPolicyBundleV2, error) {
 	var bundle clientPolicyBundleV2
-	if err := decodeStrictPolicyJSON(raw, &bundle); err != nil {
+	if err := decodePolicyJSON(raw, &bundle); err != nil {
 		return clientPolicyBundleV2{}, err
 	}
 	return validateClientPolicyBundle(bundle)
@@ -307,6 +309,9 @@ func decodeClientPolicyBundle(raw []byte) (clientPolicyBundleV2, error) {
 
 func decodeLegacyClientPolicies(raw []byte) (legacyClientPolicyResponse, error) {
 	var body legacyClientPolicyResponse
+	// Legacy (pre-v2) policy is a frozen contract served only by old gateways
+	// that no longer evolve — keep it strict. Forward-compat leniency applies to
+	// the v2 bundle (decodeClientPolicyBundle), which is where new fields appear.
 	if err := decodeStrictPolicyJSON(raw, &body); err != nil {
 		return legacyClientPolicyResponse{}, err
 	}
@@ -320,6 +325,24 @@ func decodeLegacyClientPolicies(raw []byte) (legacyClientPolicyResponse, error) 
 	return body, nil
 }
 
+// decodePolicyJSON decodes the v2 policy BUNDLE received FROM the gateway. It is
+// deliberately forward-compatible: it does NOT reject unknown fields, so a newer
+// gateway that adds a bundle field never fail-closes an older client's proxy
+// (see WCF-POLICY-BUNDLE-STRICT-DECODE). Local trust/state files and the frozen
+// legacy policy contract keep their own strict decoders.
+func decodePolicyJSON(raw []byte, target any) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return fmt.Errorf("trailing policy data: %w", err)
+	}
+	return nil
+}
+
+// decodeStrictPolicyJSON rejects unknown fields — used for the frozen legacy
+// policy contract, not the evolving v2 bundle.
 func decodeStrictPolicyJSON(raw []byte, target any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
@@ -360,8 +383,10 @@ func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, synce
 	}
 	pe.applicationPolicy = bundle.ApplicationPolicy
 	pe.hasApplicationPolicy = true
+	pe.failOpen = bundle.failOpenPosture()
 	pe.managedRules = bundle.ManagedRules
 	pe.customRules = bundle.CustomRules
+	pe.trafficModes = bundle.TrafficModes
 	pe.synced = true
 	pe.v2Accepted = true
 	pe.syncError = ""
@@ -380,6 +405,7 @@ func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) {
 	pe.hasApplicationPolicy = false
 	pe.managedRules = nil
 	pe.customRules = nil
+	pe.trafficModes = nil
 	pe.evidenceProofs = nil
 	pe.evidenceProofOrder = nil
 	pe.synced = true

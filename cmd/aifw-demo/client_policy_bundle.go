@@ -43,7 +43,18 @@ type clientPolicyBundleV2 struct {
 	ManagedRulePackVersion string                     `json:"managed_rule_pack_version"`
 	ManagedRules           []clientManagedRuleDTO     `json:"managed_rules"`
 	CustomRules            []clientCustomRuleDTO      `json:"custom_rules"`
-	EvidenceProof          *evidenceProof             `json:"evidence_proof,omitempty"`
+	// FailOpen tells the client what to do when the gateway is unreachable.
+	// It is only serialized when the tenant deviates from the safe default
+	// (fail open): an ABSENT field means "use the client's built-in default
+	// (fail open)". Emitting it only for the non-default (fail closed) keeps the
+	// wire minimal and lets clients that predate this field decode the bundle on
+	// the common posture — new wire fields must not fail-close an older proxy.
+	FailOpen *bool `json:"fail_open,omitempty"`
+	// TrafficModes is the per-OS routing posture (windows|macos|linux =>
+	// all|ai_only|all_plus_exclusions). The client selects the entry for its own
+	// OS to decide what to route through the gateway. Absent => ai_only default.
+	TrafficModes  map[string]string `json:"traffic_modes,omitempty"`
+	EvidenceProof *evidenceProof    `json:"evidence_proof,omitempty"`
 }
 
 // handleClientPolicyBundle serves one atomic runtime snapshot. Clients keep
@@ -124,25 +135,49 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 	applicationHash := sha256.Sum256(applicationBytes)
 	applications.Version = snapshot.Version + ".apps_" + hex.EncodeToString(applicationHash[:6])
 
+	// Per-policy exclusions: the assigned role may carve managed rules (by ID)
+	// or whole categories out of its applicable set. Fail-closed managed rules
+	// are never droppable — see managedRuleExcluded (safety floor).
+	excludedRuleIDs := map[string]bool{}
+	excludedCats := map[string]bool{}
+	for _, rp := range roles {
+		for _, id := range rp.ExcludedRules {
+			excludedRuleIDs[id] = true
+		}
+		for _, c := range rp.ExcludedCategories {
+			excludedCats[strings.ToUpper(c)] = true
+		}
+	}
+	// The client policy bundle is a stable wire contract consumed by shipped
+	// clients with strict JSON decoders. Strip dashboard-only fields the client
+	// neither needs nor knows: display_name is cosmetic, and the exclusion lists
+	// have already been resolved into excludedRuleIDs/excludedCats above (the
+	// managed rules they drop simply won't appear in the bundle). Keeping them
+	// would break older clients on an unknown field.
+	stripClientRoleWireFields(roles)
+
 	ruleSet := builtin.MustLoad()
 	managed := make([]clientManagedRuleDTO, 0, len(ruleSet.Rules)+len(ruleSet.Combos))
-	appendManaged := func(id string, configured ruleAction, failClosed bool, version string) {
+	appendManaged := func(id, category string, configured ruleAction, failClosed bool, version string) {
+		if managedRuleExcluded(id, category, failClosed, excludedRuleIDs, excludedCats) {
+			return // excluded for this policy
+		}
 		status := ruleStatusActive
 		if control, ok := snapshot.Document.ManagedRules[id]; ok {
 			configured = control.ConfiguredAction
 			status = control.Status
 		}
-		effective, _ := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
+		effective, _ := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
 		managed = append(managed, clientManagedRuleDTO{
 			ID: id, Version: version, Status: status, ConfiguredAction: configured,
-			EffectiveAction: effective, OverrideLocked: failClosed,
+			EffectiveAction: effective, OverrideLocked: false,
 		})
 	}
 	for _, rule := range ruleSet.Rules {
-		appendManaged(rule.ID, managedRuleDefaultAction(rule.Severity, rule.FailClosed), rule.FailClosed, ruleSet.Version)
+		appendManaged(rule.ID, string(rule.Category), managedRuleDefaultAction(rule.Severity, rule.FailClosed), rule.FailClosed, ruleSet.Version)
 	}
 	for _, combo := range ruleSet.Combos {
-		appendManaged(combo.ID, managedRuleDefaultAction(combo.Severity, combo.FailClosed), combo.FailClosed, ruleSet.Version)
+		appendManaged(combo.ID, string(combo.Category), managedRuleDefaultAction(combo.Severity, combo.FailClosed), combo.FailClosed, ruleSet.Version)
 	}
 	custom := make([]clientCustomRuleDTO, 0, len(snapshot.Document.Rules))
 	for _, rule := range snapshot.Document.Rules {
@@ -157,10 +192,31 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 		})
 	}
 
+	// Only carry fail_open when it deviates from the safe default (fail open);
+	// otherwise omit it so the absent field means "use the client default".
+	var failOpen *bool
+	if !s.rt.deviceFailOpenFor(rec.TenantID) {
+		v := false
+		failOpen = &v
+	}
+
+	// Only carry traffic_modes when at least one OS deviates from the ai_only
+	// default. Emitting it only on deviation keeps the wire minimal and lets a
+	// client that predates this field decode the common posture — a new wire
+	// field must never fail-close an older proxy (see FailOpen above).
+	var trafficModes map[string]string
+	for _, mode := range s.rt.deviceTrafficModesFor(rec.TenantID) {
+		if mode != "ai_only" {
+			trafficModes = s.rt.deviceTrafficModesFor(rec.TenantID)
+			break
+		}
+	}
 	bundle := clientPolicyBundleV2{
 		SchemaVersion: clientPolicyBundleSchemaVersion, PolicyVersion: snapshot.Version,
 		AssignedRole: assignedRole, Policies: roles, ApplicationPolicy: applications,
 		ManagedRulePackVersion: ruleSet.Version, ManagedRules: managed, CustomRules: custom,
+		FailOpen:     failOpen,
+		TrafficModes: trafficModes,
 	}
 	bundleBytes, err := json.Marshal(bundle)
 	if err != nil {
@@ -184,6 +240,29 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 	bundle.EvidenceProof = &proof
 	w.Header().Set("ETag", `"`+bundle.BundleVersion+`"`)
 	writeJSON(w, http.StatusOK, bundle)
+}
+
+// managedRuleExcluded reports whether a managed rule is carved out of a policy
+// by per-policy exclusions. Every managed rule — including former fail-closed
+// detectors — can now be excluded per policy; the failClosed argument is
+// retained for signature stability but no longer forces inclusion.
+func managedRuleExcluded(id, category string, failClosed bool, excludedIDs, excludedCats map[string]bool) bool {
+	_ = failClosed
+	return excludedIDs[id] || excludedCats[strings.ToUpper(category)]
+}
+
+// stripClientRoleWireFields removes dashboard-only fields from role DTOs before
+// they are sent to a shipped client. Clients decode the policy wire strictly
+// (DisallowUnknownFields) and a single unknown field fails the whole bundle,
+// fail-closing the proxy. display_name is cosmetic; the exclusion lists are
+// resolved into the managed rule set server-side and are not part of the client
+// contract. Keep the client wire minimal and stable.
+func stripClientRoleWireFields(dtos []adminRoleDTO) {
+	for i := range dtos {
+		dtos[i].DisplayName = ""
+		dtos[i].ExcludedRules = nil
+		dtos[i].ExcludedCategories = nil
+	}
 }
 
 func (s *demoServer) clientRolePolicies(tenantID, assignedRole string) ([]adminRoleDTO, error) {

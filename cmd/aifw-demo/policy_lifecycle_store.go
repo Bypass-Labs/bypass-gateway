@@ -89,6 +89,7 @@ type tenantRule struct {
 	Source           ruleSource           `json:"source"`
 	Status           ruleStatus           `json:"status"`
 	ConfiguredAction ruleAction           `json:"configured_action"`
+	Priority         int                  `json:"priority,omitempty"`
 	Severity         string               `json:"severity"`
 	Conditions       ruleConditions       `json:"conditions"`
 	Exceptions       ruleConditions       `json:"exceptions"`
@@ -103,6 +104,7 @@ type tenantRule struct {
 type managedRuleControl struct {
 	ConfiguredAction ruleAction `json:"configured_action"`
 	Status           ruleStatus `json:"status"`
+	Priority         int        `json:"priority,omitempty"`
 	Version          int64      `json:"version"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 }
@@ -622,7 +624,8 @@ func validatePolicyMutation(mutation policyMutation) error {
 		"policy.rule_create": true, "policy.rule_edit": true, "policy.rule_validate": true,
 		"policy.rule_activate": true, "policy.rule_submit": true, "policy.rule_approve": true,
 		"policy.rule_disable": true, "policy.rule_archive": true,
-		"policy.rule_bulk_activate": true, "policy.rule_bulk_disable": true,
+		"policy.rule_priority":      true,
+		"policy.rule_bulk_activate": true, "policy.rule_bulk_disable": true, "policy.rule_bulk_publish": true,
 		"policy.rule_override": true, "policy.rollback": true, "policy.ai_propose": true,
 		"policy.ai_instruction_retention": true,
 	}

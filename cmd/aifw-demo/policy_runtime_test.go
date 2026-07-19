@@ -94,13 +94,13 @@ func TestPolicyMutationsPublishToRunAndRole(t *testing.T) {
 	defer stop()
 	token := meridianAdminToken(t, rt)
 
-	baseline := postRun(t, baseURL, "kevin-pham", "Check the balance on account CHK-10042")
+	baseline := postRun(t, baseURL, "kevin-pham", "Run a data query on account CHK-10042")
 	if baseline.Verdict != "allow" {
 		t.Fatalf("baseline verdict = %q, want allow (reason=%q)", baseline.Verdict, baseline.ReasonCode)
 	}
 
 	var before runtimeRoleDTO
-	getJSON(t, baseURL+"/api/role/teller", &before)
+	getJSON(t, baseURL+"/api/role/default_model_tier", &before)
 	if before.Mode != "block" {
 		t.Fatalf("baseline role mode = %q, want block", before.Mode)
 	}
@@ -110,11 +110,11 @@ func TestPolicyMutationsPublishToRunAndRole(t *testing.T) {
 		t.Fatalf("mode update status = %d, want %d", status, http.StatusOK)
 	}
 	var monitored runtimeRoleDTO
-	getJSON(t, baseURL+"/api/role/teller", &monitored)
+	getJSON(t, baseURL+"/api/role/default_model_tier", &monitored)
 	if monitored.Mode != "monitor" {
 		t.Fatalf("role mode after update = %q, want monitor", monitored.Mode)
 	}
-	monitoredRun := postRun(t, baseURL, "kevin-pham", "Check the balance on account CHK-10042")
+	monitoredRun := postRun(t, baseURL, "kevin-pham", "Run a data query on account CHK-10042")
 	if monitoredRun.PolicyVersion == baseline.PolicyVersion {
 		t.Fatalf("policy version did not change after mode update: %q", monitoredRun.PolicyVersion)
 	}
@@ -127,13 +127,13 @@ func TestPolicyMutationsPublishToRunAndRole(t *testing.T) {
 	if status := adminJSONRequest(t, http.MethodPut, baseURL+"/api/admin/enforcement-mode?tenant_id=meridian", token, modeBody, nil); status != http.StatusOK {
 		t.Fatalf("block mode update status = %d, want %d", status, http.StatusOK)
 	}
-	blockedModeRun := postRun(t, baseURL, "kevin-pham", "Check the balance on account CHK-10042")
+	blockedModeRun := postRun(t, baseURL, "kevin-pham", "Run a data query on account CHK-10042")
 	if blockedModeRun.Verdict != "allow" {
 		t.Fatalf("block-mode baseline verdict = %q/%q, want allow", blockedModeRun.Verdict, blockedModeRun.ReasonCode)
 	}
 
 	var teller adminRoleDTO
-	roleURL := baseURL + "/api/admin/roles/teller?tenant_id=meridian"
+	roleURL := baseURL + "/api/admin/roles/default_model_tier?tenant_id=meridian"
 	if status := adminJSONRequest(t, http.MethodGet, roleURL, token, nil, &teller); status != http.StatusOK {
 		t.Fatalf("role read status = %d, want %d", status, http.StatusOK)
 	}
@@ -143,11 +143,11 @@ func TestPolicyMutationsPublishToRunAndRole(t *testing.T) {
 	}
 
 	var updated runtimeRoleDTO
-	getJSON(t, baseURL+"/api/role/teller", &updated)
+	getJSON(t, baseURL+"/api/role/default_model_tier", &updated)
 	if len(updated.ModelAllow) != 0 {
 		t.Fatalf("role model allow after update = %v, want empty", updated.ModelAllow)
 	}
-	denied := postRun(t, baseURL, "kevin-pham", "Check the balance on account CHK-10042")
+	denied := postRun(t, baseURL, "kevin-pham", "Run a data query on account CHK-10042")
 	if denied.Verdict != "block" || denied.ReasonCode != "model_denied" {
 		t.Fatalf("updated verdict = %q/%q, want block/model_denied", denied.Verdict, denied.ReasonCode)
 	}
@@ -234,7 +234,7 @@ func TestAdminRolePatchPreservesUnspecifiedPolicyFields(t *testing.T) {
 	baseURL, rt, stop := newTestHarnessRuntime(t)
 	defer stop()
 	token := meridianAdminToken(t, rt)
-	roleURL := baseURL + "/api/admin/roles/ceo?tenant_id=meridian"
+	roleURL := baseURL + "/api/admin/roles/pii_redaction_enforced?tenant_id=meridian"
 
 	var before adminRoleDTO
 	if status := adminJSONRequest(t, http.MethodGet, roleURL, token, nil, &before); status != http.StatusOK {
@@ -423,8 +423,8 @@ func TestRejectedRoleMutationPreservesPublishedEngine(t *testing.T) {
 	defer stop()
 	token := meridianAdminToken(t, rt)
 
-	baseline := postRun(t, baseURL, "kevin-pham", "Check the balance on account CHK-10042")
-	roleURL := baseURL + "/api/admin/roles/teller?tenant_id=meridian"
+	baseline := postRun(t, baseURL, "kevin-pham", "Run a data query on account CHK-10042")
+	roleURL := baseURL + "/api/admin/roles/default_model_tier?tenant_id=meridian"
 	var teller adminRoleDTO
 	if status := adminJSONRequest(t, http.MethodGet, roleURL, token, nil, &teller); status != http.StatusOK {
 		t.Fatalf("role read status = %d, want %d", status, http.StatusOK)
@@ -434,7 +434,7 @@ func TestRejectedRoleMutationPreservesPublishedEngine(t *testing.T) {
 		t.Fatalf("invalid role update status = %d, want %d", status, http.StatusBadRequest)
 	}
 
-	after := postRun(t, baseURL, "kevin-pham", "Check the balance on account CHK-10042")
+	after := postRun(t, baseURL, "kevin-pham", "Run a data query on account CHK-10042")
 	if after.Verdict != "allow" {
 		t.Fatalf("verdict after rejected edit = %q/%q, want allow", after.Verdict, after.ReasonCode)
 	}
@@ -469,8 +469,8 @@ func TestPolicySnapshotConcurrentWithModePublication(t *testing.T) {
 					return
 				}
 				_ = pe.Versions()
-				if _, ok := pe.ResolveRole("teller"); !ok {
-					errCh <- fmt.Errorf("published snapshot missing teller role")
+				if _, ok := pe.ResolveRole("default_model_tier"); !ok {
+					errCh <- fmt.Errorf("published snapshot missing default_model_tier role")
 					return
 				}
 			}
