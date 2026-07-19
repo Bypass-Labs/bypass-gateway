@@ -112,12 +112,36 @@
       </div>
 <div class="diagram dg-desktop" role="img" aria-label="WEBCOOK · THE CHECKPOINT">
 <svg viewBox="0 0 1120 300" xmlns="http://www.w3.org/2000/svg">
-<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#8fa397" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker><radialGradient id="gg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#12E993" stop-opacity="0.22"/><stop offset="1" stop-color="#12E993" stop-opacity="0"/></radialGradient></defs>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#8fa397" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker><radialGradient id="gg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#12E993" stop-opacity="0.22"/><stop offset="1" stop-color="#12E993" stop-opacity="0"/></radialGradient><linearGradient id="og" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient><linearGradient id="orr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient><linearGradient id="shf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b2430"/><stop offset="1" stop-color="#0f1620"/></linearGradient></defs>
 <path id="sc-top" class="dg-lane" d="M210 70 C360 70 400 150 470 150 L650 150 C720 150 760 70 908 70" marker-end="url(#ah)"/>
 <path id="sc-mid" class="dg-lane" d="M210 150 L502 150"/>
 <path id="sc-bot" class="dg-lane" d="M210 230 C360 230 400 150 470 150 L650 150 C720 150 760 230 908 230" marker-end="url(#ah)"/>
 <path class="dg-lane" d="M650 150 L908 150" marker-end="url(#ah)"/>
-<circle cx="560" cy="150" r="95" fill="url(#gg)"/><rect x="506.0" y="133.0" width="108.0" height="34.0" rx="17.0" fill="var(--acc-tint)" stroke="var(--acc)" stroke-width="1.40"/><rect class="dg-pillar" x="510.0" y="64.0" width="16.0" height="62.0" rx="8.0"/><rect class="dg-pillar" x="510.0" y="174.0" width="16.0" height="62.0" rx="8.0"/><rect class="dg-pillar" x="594.0" y="64.0" width="16.0" height="62.0" rx="8.0"/><rect class="dg-pillar" x="594.0" y="174.0" width="16.0" height="62.0" rx="8.0"/><rect class="dg-beam" x="516.0" y="137.0" width="10.0" height="26.0" rx="5.0"><animate attributeName="x" values="516.0;594.0;516.0" dur="2.6s" repeatCount="indefinite"/></rect>
+<filter id="shsh" x="-40%" y="-30%" width="180%" height="180%"><feDropShadow dx="0" dy="9" stdDeviation="13" flood-color="#0c1420" flood-opacity="0.32"/></filter>
+<filter id="oglow" x="-120%" y="-120%" width="340%" height="340%"><feGaussianBlur stdDeviation="1.3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<circle cx="560" cy="150" r="98" fill="url(#gg)"><animate attributeName="r" values="90;106;90" keyTimes="0;0.5;1" dur="3.6s" calcMode="spline" keySplines="0.4 0 0.6 1;0.4 0 0.6 1" repeatCount="indefinite"/><animate attributeName="opacity" values="0.75;1;0.75" dur="3.6s" repeatCount="indefinite"/></circle>
+<g transform="translate(560 150) scale(2.95) translate(-20 -21.5)">
+  <g filter="url(#shsh)">
+    <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="url(#shf)"/>
+    <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 V1.5 Z" fill="#ffffff" opacity="0.028"/>
+    <path d="M20 1.5 L36.5 7.6 V19 C36.5 30.2 29.6 37.6 20 41.6 C10.4 37.6 3.5 30.2 3.5 19 V7.6 Z" fill="none" stroke="#38485e" stroke-width="0.5"/>
+    <path d="M20 1.9 L36 7.7" fill="none" stroke="#5a6f8c" stroke-width="0.6" stroke-linecap="round" opacity="0.7"/>
+  </g>
+  <g filter="url(#oglow)">
+    <g transform="translate(14.7 21.4)">
+      <circle r="4.7" fill="none" stroke="#0e4030" stroke-width="1.5"/>
+      <circle r="4.7" fill="none" stroke="url(#og)" stroke-width="1.5" opacity="0.32"/>
+      <g><circle r="4.7" fill="none" stroke="url(#og)" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="8.5 21"><animate attributeName="stroke-width" values="1.8;2.2;1.8" dur="2.9s" repeatCount="indefinite"/></circle><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="2.6s" repeatCount="indefinite"/></g>
+      <animateTransform attributeName="transform" additive="sum" type="scale" values="1;1.06;1" keyTimes="0;0.5;1" dur="2.9s" repeatCount="indefinite"/>
+    </g>
+    <g transform="translate(25.3 21.4)">
+      <circle r="4.7" fill="none" stroke="#3e1018" stroke-width="1.5"/>
+      <circle r="4.7" fill="none" stroke="url(#orr)" stroke-width="1.5" opacity="0.32"/>
+      <g><circle r="4.7" fill="none" stroke="url(#orr)" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="8.5 21"><animate attributeName="stroke-width" values="1.8;2.2;1.8" dur="2.9s" begin="-1.45s" repeatCount="indefinite"/></circle><animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="2.6s" begin="-1.3s" repeatCount="indefinite"/></g>
+      <animateTransform attributeName="transform" additive="sum" type="scale" values="1;1.06;1" keyTimes="0;0.5;1" dur="2.9s" begin="-1.45s" repeatCount="indefinite"/>
+    </g>
+  </g>
+</g>
 <text class="dg-m" x="122" y="28" text-anchor="middle">EVERY REQUEST IN</text>
 <text class="dg-m" x="995" y="28" text-anchor="middle">ONLY SAFE REQUESTS OUT</text>
 <text class="dg-macc" x="560" y="282" text-anchor="middle">WEBCOOK · THE CHECKPOINT</text>
@@ -131,7 +155,7 @@
   <animate attributeName="opacity" values="1;1;0" keyTimes="0;0.86;1" dur="2.6s" begin="1.1s" repeatCount="indefinite"/>
 </circle>
 </svg>
-</div><div class="dgm"><div class="mf"><span class="mf-label">EVERY REQUEST IN</span><div class="mf-chip">Your people</div><div class="mf-chip">Your customers</div><div class="mf-chip">Your AI agents</div><span class="mf-line"></span><span class="mf-x">✕ blocked — secret spotted</span><span class="mf-gate"><svg viewBox="0 0 48 32" width="48" height="32" aria-hidden="true"><rect x="8" y="2" width="5" height="10" rx="2.5" fill="var(--ink)"/><rect x="8" y="20" width="5" height="10" rx="2.5" fill="var(--ink)"/><rect x="35" y="2" width="5" height="10" rx="2.5" fill="var(--ink)"/><rect x="35" y="20" width="5" height="10" rx="2.5" fill="var(--ink)"/><rect x="14" y="11" width="20" height="10" rx="5" fill="var(--acc-tint)" stroke="var(--acc)" stroke-width="1.2"/><rect x="21" y="12.5" width="4" height="7" rx="2" fill="var(--acc)"/></svg><span class="mf-label" style="color:var(--acc-ink)">WEBCOOK · THE CHECKPOINT</span></span><span class="mf-line"></span><div class="mf-chip">Anthropic · Claude</div><div class="mf-chip">OpenAI · GPT</div><div class="mf-chip">Your own model</div><span class="mf-label">ONLY SAFE REQUESTS OUT</span></div></div>
+</div><div class="dgm"><div class="mf"><span class="mf-label">EVERY REQUEST IN</span><div class="mf-chip">Your people</div><div class="mf-chip">Your customers</div><div class="mf-chip">Your AI agents</div><span class="mf-line"></span><span class="mf-x">✕ blocked — secret spotted</span><span class="mf-gate"><svg viewBox="0 0 32 37" width="34" height="39" aria-hidden="true"><path d="M16 1.5 L29 6 V16.5 C29 25.5 23.5 31.4 16 34.5 C8.5 31.4 3 25.5 3 16.5 V6 Z" fill="#141d28"/><path d="M16 1.5 L29 6 V16.5 C29 25.5 23.5 31.4 16 34.5 V1.5 Z" fill="#ffffff" opacity="0.04"/><circle cx="12.4" cy="16.5" r="3.2" fill="none" stroke="#00b56a" stroke-width="1.8"/><circle cx="19.6" cy="16.5" r="3.2" fill="none" stroke="#d91440" stroke-width="1.8"/></svg><span class="mf-label" style="color:var(--acc-ink)">WEBCOOK · THE CHECKPOINT</span></span><span class="mf-line"></span><div class="mf-chip">Anthropic · Claude</div><div class="mf-chip">OpenAI · GPT</div><div class="mf-chip">Your own model</div><span class="mf-label">ONLY SAFE REQUESTS OUT</span></div></div>
       <div class="grid c3 flow">
         <div class="card">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3"/><path d="M4.5 18.5c.9-2.6 2.5-3.9 4.5-3.9s3.6 1.3 4.5 3.9"/><circle class="acc" cx="16.8" cy="9.5" r="2.3"/><path class="acc" d="M15.8 14.9c1.7.3 3 1.4 3.7 3.6"/></svg>
