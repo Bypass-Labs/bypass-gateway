@@ -108,6 +108,9 @@ type demoRuntime struct {
 	// (tenant => bool). Config surface only; in-memory for the demo.
 	deviceTrafficModes sync.Map
 	deviceAutoUpdate   sync.Map
+	// Per-OS host exclusions for the all_plus_exclusions routing mode
+	// (tenant => map[os][]trafficExclusion). Config surface only; in-memory.
+	deviceTrafficExclusions sync.Map
 	// Directory groups per tenant (tenant => []adminGroup). SSO groups seed from
 	// the org registry; manual groups are admin-created. In-memory for the demo.
 	orgGroups   sync.Map
