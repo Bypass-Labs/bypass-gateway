@@ -222,6 +222,22 @@ func (p *Proxy) RequiresFullApplicationCoverage() bool {
 	return enforcer != nil && enforcer.RequiresFullApplicationCoverage()
 }
 
+// RequiresFullInterceptionScope reports whether every web destination (not just
+// AI hosts) must be routed to the proxy. True when the application mode forces
+// full coverage OR the admin selected a broad traffic-routing mode (all /
+// all_plus_exclusions). The PAC uses this so the OS actually sends the wider
+// traffic to the proxy; isAIHost then decides per-host interception.
+func (p *Proxy) RequiresFullInterceptionScope() bool {
+	if p.RequiresFullApplicationCoverage() {
+		return true
+	}
+	switch p.trafficMode() {
+	case "all", "all_plus_exclusions":
+		return true
+	}
+	return false
+}
+
 // InfrastructureDomains bypass application enforcement so Allowlist cannot
 // cut off policy refresh, token rotation, telemetry, or the local dashboard.
 func (p *Proxy) InfrastructureDomains() []string {
@@ -259,12 +275,61 @@ func (p *Proxy) InfrastructureDomains() []string {
 	return out
 }
 
+// trafficMode returns the admin-selected routing posture for this client's OS
+// (all | ai_only | all_plus_exclusions). Absent => ai_only.
+func (p *Proxy) trafficMode() string {
+	if enforcer := p.enforcer.Load(); enforcer != nil {
+		return enforcer.TrafficMode()
+	}
+	return "ai_only"
+}
+
+// isExcludedHost reports whether a host is on the client-side exclusion list used
+// by the all_plus_exclusions routing mode. Infrastructure domains (gateway,
+// dashboard, update host, localhost) are always excluded by the caller. A
+// per-client operator exclusion list is not yet delivered by the gateway, so
+// until it is, all_plus_exclusions routes the same set as "all" minus the
+// always-excluded infrastructure. The exclusion match is suffix-based so a
+// parent domain covers its subdomains once such a list exists.
+func (p *Proxy) isExcludedHost(candidate string) bool {
+	for _, raw := range p.trafficExclusions() {
+		host := strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(raw), "[]")), ".")
+		if host == "" {
+			continue
+		}
+		if candidate == host || strings.HasSuffix(candidate, "."+host) {
+			return true
+		}
+	}
+	return false
+}
+
+// trafficExclusions returns operator-configured hosts to bypass under the
+// all_plus_exclusions routing mode. Empty until the gateway delivers an
+// exclusion list; kept as a single seam so wiring that source is a one-line
+// change with no call-site churn.
+func (p *Proxy) trafficExclusions() []string {
+	return nil
+}
+
+// isAIHost reports whether a host is within the gateway's interception scope for
+// this request. Beyond the AI catalog, the admin-selected traffic-routing mode
+// widens the scope: "all" routes every web destination through the gateway,
+// "all_plus_exclusions" routes everything except operator-excluded hosts, and
+// "ai_only" (default) limits interception to AI/policy destinations. Application
+// mode allowlist/monitor still forces full coverage independently.
 func (p *Proxy) isAIHost(rawHost string) bool {
 	candidate := strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(rawHost), "[]")), ".")
 	for _, infrastructure := range p.InfrastructureDomains() {
 		if candidate == infrastructure {
 			return false
 		}
+	}
+	switch p.trafficMode() {
+	case "all":
+		return candidate != ""
+	case "all_plus_exclusions":
+		return candidate != "" && !p.isExcludedHost(candidate)
 	}
 	if p.RequiresFullApplicationCoverage() {
 		return candidate != ""

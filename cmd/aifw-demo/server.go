@@ -87,6 +87,7 @@ var faviconICO []byte
 //go:embed webdemo/ru/index.html webdemo/ru/platform.html webdemo/ru/security.html webdemo/ru/productivity.html webdemo/ru/cost-savings.html webdemo/ru/contact.html webdemo/ru/get-started.html
 //go:embed webdemo/assets/styles.css webdemo/assets/main.js webdemo/assets/logo.svg webdemo/assets/hero-bg.svg
 //go:embed webdemo/logo-wordmark-light.svg webdemo/logo-wordmark-dark.svg
+//go:embed webdemo/logo-shield.svg webdemo/logo-shield-dark.svg
 var marketingFS embed.FS
 
 //go:embed webdemo/apple-touch-icon.png
@@ -110,6 +111,24 @@ type demoEmployee struct {
 	Department string `yaml:"department" json:"department"`
 	Role       string `yaml:"role" json:"role"`
 	Avatar     string `yaml:"avatar" json:"avatar"`
+}
+
+// demoRoleGroup maps each firewall policy (configs/demo/roles.yaml) to the
+// primary AD group its `when` scope targets, so an employee assigned that policy
+// evaluates with the matching identity.attributes.group. For policies scoped to
+// several groups the `when` uses OR, so any one of them satisfies the predicate.
+var demoRoleGroup = map[string]string{
+	"default_model_tier":           "SG-AI-AllUsers",
+	"frontier_model_access":        "SG-AI-PowerUsers",
+	"use_case_model_routing":       "SG-AI-Support",
+	"pii_redaction_enforced":       "SG-AI-Finance",
+	"privileged_secrets_block":     "SG-AI-Eng-DevOps-Prod",
+	"no_code_exfil":                "SG-AI-Contractors",
+	"legal_hold_retention":         "SG-AI-Legal",
+	"customer_data_boundary":       "SG-AI-Sales-GTM",
+	"read_only_mode":               "SG-AI-Restricted",
+	"department_budget_caps":       "SG-AI-AllUsers",
+	"temporary_exception_override": "SG-AI-Exception-Temp",
 }
 
 type employeesFile struct {
@@ -294,6 +313,8 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/assets/hero-bg.svg", s.handleMarketing)
 	mux.HandleFunc("/logo-wordmark-light.svg", s.handleMarketing)
 	mux.HandleFunc("/logo-wordmark-dark.svg", s.handleMarketing)
+	mux.HandleFunc("/logo-shield.svg", s.handleMarketing)
+	mux.HandleFunc("/logo-shield-dark.svg", s.handleMarketing)
 	mux.HandleFunc("/favicon.ico", s.handleFavicon)
 	mux.HandleFunc("/apple-touch-icon.png", s.handleAppleTouchIcon)
 	mux.HandleFunc("/apple-touch-icon-precomposed.png", s.handleAppleTouchIcon)
@@ -359,6 +380,8 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	// Fleet visibility admin endpoints.
 	mux.HandleFunc("/api/admin/devices", s.handleAdminDevices)
 	mux.HandleFunc("/api/admin/device-role", s.handleAdminDeviceRole)
+	mux.HandleFunc("/api/admin/device-config", s.handleAdminDeviceConfig)
+	mux.HandleFunc("/api/admin/groups", s.handleAdminGroups)
 	mux.HandleFunc("/api/admin/activity", s.handleAdminActivity)
 	mux.HandleFunc("/api/admin/fleet", s.handleAdminFleetSummary)
 	mux.HandleFunc("/api/admin/tools", s.handleAdminTools)
@@ -1103,6 +1126,8 @@ var marketingRoutes = map[string]marketingRoute{
 	"/assets/hero-bg.svg":      {"webdemo/assets/hero-bg.svg", "image/svg+xml"},
 	"/logo-wordmark-light.svg": {"webdemo/logo-wordmark-light.svg", "image/svg+xml"},
 	"/logo-wordmark-dark.svg":  {"webdemo/logo-wordmark-dark.svg", "image/svg+xml"},
+	"/logo-shield.svg":         {"webdemo/logo-shield.svg", "image/svg+xml"},
+	"/logo-shield-dark.svg":    {"webdemo/logo-shield-dark.svg", "image/svg+xml"},
 }
 
 func (s *demoServer) handleMarketing(w http.ResponseWriter, r *http.Request) {
@@ -1889,11 +1914,18 @@ func (s *demoServer) runPipeline(ctx context.Context, emp *demoEmployee, prompt,
 		return out
 	}
 	filteredRoles, _ := identity.FilterRoles([]string{emp.Role}, t.RoleAllowlist)
+	attrs := map[string]string{"department": emp.Department}
+	// The firewall policies are scoped to AD groups via `when` (identity.
+	// attributes.group == "SG-..."). Carry the directory group for the employee's
+	// assigned policy so those scopes actually match at evaluation time.
+	if g := demoRoleGroup[emp.Role]; g != "" {
+		attrs["group"] = g
+	}
 	id := &identity.Identity{
 		Sub:        emp.Email,
 		Tenant:     "meridian",
 		Roles:      filteredRoles,
-		Attributes: map[string]string{"department": emp.Department},
+		Attributes: attrs,
 		AuthMethod: identity.AuthAPIKey,
 		SessionID:  sessionID,
 	}

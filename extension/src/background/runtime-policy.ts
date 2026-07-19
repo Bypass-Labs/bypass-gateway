@@ -10,8 +10,10 @@ import type {
   SensorBundle,
 } from '../shared/types.js';
 
-const SSN = /\b\d{3}-\d{2}-\d{4}\b/;
-const CREDIT_CARD = /\b4\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b/;
+const SSN = /\b\d{3}[- ]\d{2}[- ]\d{4}\b/;
+// Major payment-card brands (Visa, Mastercard incl. 2-series, Amex, Discover)
+// with optional space/hyphen separators — mirrors the gateway pack R-EN-PII-002.
+const CREDIT_CARD = /\b(?:4\d{3}(?:[ -]?\d{4}){3}|5[1-5]\d{2}(?:[ -]?\d{4}){3}|2[2-7]\d{2}(?:[ -]?\d{4}){3}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5}|6(?:011|5\d{2})(?:[ -]?\d{4}){3})\b/;
 const API_KEY = /\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,}/i;
 const PROMPT_INJECTION = /(ignore|disregard).{0,24}(previous|prior).{0,24}(instruction|prompt|rule)/i;
 

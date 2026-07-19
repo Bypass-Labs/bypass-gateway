@@ -4,6 +4,26 @@ updated_at: 2026-04-16T00:00:00Z
 updated_by: andrew.nord.flow@gmail.com
 
 identity_attributes:
+  # Directory group membership synced from Active Directory. Policies scope to
+  # groups via `identity.attributes.group == "SG-..."`; values are the AD group
+  # sAMAccountNames (see ad_groups_sample.yaml).
+  - key: group
+    type: enum
+    values:
+      - SG-AI-AllUsers
+      - SG-AI-Eng-Developers
+      - SG-AI-Eng-DevOps-Prod
+      - SG-AI-Support
+      - SG-AI-Sales-GTM
+      - SG-AI-HR-PeopleOps
+      - SG-AI-Finance
+      - SG-AI-Legal
+      - SG-AI-PowerUsers
+      - SG-AI-ServiceAccounts
+      - SG-AI-Contractors
+      - SG-AI-Restricted
+      - SG-AI-Exception-Temp
+    ordered: false
   - key: department
     type: string
   - key: region
@@ -16,8 +36,72 @@ identity_attributes:
     ordered: true
 
 models:
+  # Anthropic — Claude (claude.ai)
   - id: claude-sonnet-4-5
     provider: anthropic
+    tier: standard
+    tags: [chat]
+  - id: claude-fable-5
+    provider: anthropic
+    tier: frontier
+    tags: [chat, reasoning]
+  - id: claude-opus-4-8
+    provider: anthropic
+    tier: frontier
+    tags: [chat, reasoning]
+  - id: claude-haiku-4-5
+    provider: anthropic
+    tier: fast
+    tags: [chat, fast]
+  # OpenAI — ChatGPT / Microsoft Copilot (chatgpt.com, copilot.microsoft.com)
+  - id: gpt-4o
+    provider: openai
+    tier: standard
+    tags: [chat]
+  - id: gpt-4o-mini
+    provider: openai
+    tier: fast
+    tags: [chat, fast]
+  - id: o3
+    provider: openai
+    tier: frontier
+    tags: [reasoning]
+  # Google — Gemini / AI Studio (gemini.google.com, aistudio.google.com)
+  - id: gemini-2.5-pro
+    provider: google
+    tier: frontier
+    tags: [chat, reasoning]
+  - id: gemini-2.5-flash
+    provider: google
+    tier: fast
+    tags: [chat, fast]
+  # xAI — Grok (grok.com)
+  - id: grok-4
+    provider: xai
+    tier: frontier
+    tags: [chat, reasoning]
+  # Mistral (chat.mistral.ai)
+  - id: mistral-large
+    provider: mistral
+    tier: standard
+    tags: [chat]
+  # DeepSeek (chat.deepseek.com)
+  - id: deepseek-v3
+    provider: deepseek
+    tier: standard
+    tags: [chat]
+  - id: deepseek-r1
+    provider: deepseek
+    tier: standard
+    tags: [reasoning]
+  # Perplexity (perplexity.ai)
+  - id: sonar-pro
+    provider: perplexity
+    tier: standard
+    tags: [chat, search]
+  # Cohere (dashboard.cohere.com)
+  - id: command-r-plus
+    provider: cohere
     tier: standard
     tags: [chat]
 

@@ -3,6 +3,7 @@ package rules
 import (
 	"bytes"
 	"context"
+	"sort"
 )
 
 // engineImpl is the concrete Engine backed by a RuleSet.
@@ -36,6 +37,7 @@ func (e *engineImpl) Match(ctx context.Context, normalized []byte) []Match {
 			Severity:   r.Severity,
 			Span:       [2]int{loc[0], loc[1]},
 			FailClosed: r.FailClosed,
+			Priority:   r.Priority,
 		})
 	}
 	for _, c := range e.rs.Combos {
@@ -62,8 +64,15 @@ func (e *engineImpl) Match(ctx context.Context, normalized []byte) []Match {
 				Severity:   c.Severity,
 				Span:       [2]int{minStart, maxEnd},
 				FailClosed: c.FailClosed,
+				Priority:   c.Priority,
 			})
 		}
 	}
+	// Sort by priority (lower = higher priority) so downstream conflict
+	// resolution can treat the first match as the winner. Stable to preserve
+	// deterministic load order among equal priorities. The scorer aggregates
+	// order-independently, so this never changes a verdict — it only orders
+	// evidence and enables priority-based action resolution upstream.
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Priority < out[j].Priority })
 	return out
 }

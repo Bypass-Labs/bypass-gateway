@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -65,7 +66,35 @@ type clientPolicyBundleV2 struct {
 	ManagedRulePackVersion string                     `json:"managed_rule_pack_version"`
 	ManagedRules           []clientManagedRule        `json:"managed_rules"`
 	CustomRules            []clientCustomRule         `json:"custom_rules"`
-	EvidenceProof          *clientEvidenceProof       `json:"evidence_proof,omitempty"`
+	// FailOpen: the gateway only sends this when the tenant deviates from the
+	// safe default (fail open). Absent (nil) => fail open. On an uninspectable
+	// request (e.g. body too large to normalize), fail-open observes instead of
+	// blocking; fail-closed blocks. See WCF-ENFORCE-NORMALIZE-BLOCKS-CLAUDE.
+	FailOpen *bool `json:"fail_open,omitempty"`
+	// TrafficModes is the per-OS routing posture set on Device config
+	// (windows|macos|linux => all|ai_only|all_plus_exclusions). The client reads
+	// the entry for its own OS to decide what to route through the gateway.
+	// Absent / unknown OS => ai_only (route only known AI destinations).
+	TrafficModes  map[string]string    `json:"traffic_modes,omitempty"`
+	EvidenceProof *clientEvidenceProof `json:"evidence_proof,omitempty"`
+}
+
+// failOpenPosture returns the effective fail-open posture: absent field => true.
+func (b clientPolicyBundleV2) failOpenPosture() bool {
+	return b.FailOpen == nil || *b.FailOpen
+}
+
+// trafficModeForOS returns the routing posture the client should apply for its
+// operating system. Absent field or unknown OS falls back to ai_only, so an
+// older gateway (or an OS the tenant did not configure) keeps the safe,
+// minimal-interception default.
+func (b clientPolicyBundleV2) trafficModeForOS(os string) string {
+	if b.TrafficModes != nil {
+		if m := b.TrafficModes[os]; m == "all" || m == "ai_only" || m == "all_plus_exclusions" {
+			return m
+		}
+	}
+	return "ai_only"
 }
 
 type clientEvidenceProof struct {
@@ -91,7 +120,7 @@ var (
 	desktopManagedEngine         = rules.NewEngine(desktopManagedRuleSet)
 	clientPolicySSNPattern       = regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`)
 	clientPolicyCardPattern      = regexp.MustCompile(`\b4\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b`)
-	clientPolicyAPIKeyPattern    = regexp.MustCompile(`(?i)\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,}`)
+	clientPolicyAPIKeyPattern    = regexp.MustCompile(`(?i)(\b(?:api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,})|\b(?:sk-ant-[a-z0-9_-]{20,}|sk-proj-[a-z0-9_-]{20,}|sk-[a-z0-9]{20,}|(?:sk|rk|pk)_(?:live|test)_[a-z0-9]{16,}|akia[0-9a-z]{16}|gh[posur]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|glpat-[a-z0-9_-]{20,}|aiza[a-z0-9_-]{35}|xox[baprs]-[a-z0-9-]{10,})\b`)
 	clientPolicyInjectionPattern = regexp.MustCompile(`(?i)(ignore|disregard).{0,24}(previous|prior).{0,24}(instruction|prompt|rule)`)
 )
 
@@ -153,7 +182,7 @@ func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundle
 	for i := range bundle.ManagedRules {
 		rule := &bundle.ManagedRules[i]
 		rule.ID = strings.TrimSpace(rule.ID)
-		failClosed, known := knownManaged[rule.ID]
+		_, known := knownManaged[rule.ID]
 		if !known || rule.Version != bundle.ManagedRulePackVersion {
 			return clientPolicyBundleV2{}, fmt.Errorf("managed rule %q is not supported by this client", rule.ID)
 		}
@@ -167,9 +196,10 @@ func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundle
 		if !validClientRuleAction(rule.ConfiguredAction) || !validClientRuleAction(rule.EffectiveAction) {
 			return clientPolicyBundleV2{}, fmt.Errorf("managed rule %q has invalid action", rule.ID)
 		}
-		if failClosed && (rule.Status != "active" || rule.EffectiveAction != clientRuleBlock || !rule.OverrideLocked) {
-			return clientPolicyBundleV2{}, fmt.Errorf("fail-closed managed rule %q was weakened", rule.ID)
-		}
+		// Fail-closed rules used to be rejected here if weakened/disabled. The
+		// tenant may now disable or weaken any managed rule (admin full control),
+		// so the client accepts whatever active/disabled + monitor/block posture
+		// the gateway published for it.
 	}
 
 	if len(bundle.CustomRules) > 1000 {
@@ -346,6 +376,34 @@ func (pe *PolicyEnforcer) EvidenceProof(policyVersion, bundleVersion string) *cl
 	return &proof
 }
 
+// clientTrafficOS maps the Go runtime OS to the traffic-mode key the gateway
+// uses in the policy bundle (windows|macos|linux).
+func clientTrafficOS() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "macos"
+	case "windows":
+		return "windows"
+	default:
+		return "linux"
+	}
+}
+
+// TrafficMode returns the routing posture the gateway set for this client's OS
+// (all | ai_only | all_plus_exclusions). Absent / unsynced => ai_only, the safe
+// minimal-interception default.
+func (pe *PolicyEnforcer) TrafficMode() string {
+	pe.mu.RLock()
+	modes := pe.trafficModes
+	pe.mu.RUnlock()
+	if modes != nil {
+		if m := modes[clientTrafficOS()]; m == "all" || m == "ai_only" || m == "all_plus_exclusions" {
+			return m
+		}
+	}
+	return "ai_only"
+}
+
 func (pe *PolicyEnforcer) RequiresFullApplicationCoverage() bool {
 	pe.mu.RLock()
 	synced := pe.synced
@@ -467,6 +525,7 @@ func (pe *PolicyEnforcer) EvaluateRuntimeRules(host, body string) []*BlockVerdic
 	custom := append([]clientCustomRule(nil), pe.customRules...)
 	applicationPolicy := pe.applicationPolicy
 	bundleVersion := pe.bundleVersion
+	failOpen := pe.failOpen
 	pe.mu.RUnlock()
 
 	applicationID := ""
@@ -478,8 +537,28 @@ func (pe *PolicyEnforcer) EvaluateRuntimeRules(host, body string) []*BlockVerdic
 		roleNames = append(roleNames, strings.ToLower(assignedRole))
 	}
 
-	normalized, _, err := normalizer.Normalize(context.Background(), []byte(body))
+	inputBytes := []byte(body)
+	// A body larger than the normalizer's 64 KiB cap (common for coding assistants
+	// that send file contents / long context) can't be normalized whole. Inspect
+	// the first 64 KiB instead of failing — detection on the head is far better
+	// than denying or skipping the whole request.
+	if len(inputBytes) > normalizer.MaxInputBytes {
+		inputBytes = inputBytes[:normalizer.MaxInputBytes]
+	}
+	normalized, _, err := normalizer.Normalize(context.Background(), inputBytes)
 	if err != nil {
+		// The request can't be inspected. Honor the tenant's posture: fail-open
+		// observes (does not block) so legitimate uninspectable traffic isn't
+		// hard-denied; fail-closed blocks. Prior behavior always blocked, which
+		// hard-denied fail-open tenants on any normalize error.
+		if failOpen {
+			return []*BlockVerdict{{
+				Blocked: false, Mode: "observe", Rule: "managed-rule-engine", Type: "rule_engine_unavailable",
+				Label: "Content inspection unavailable", Reason: "Request content could not be normalized for managed-rule evaluation; allowed under fail-open policy",
+				PolicyVersion: policyVersion,
+				BundleVersion: bundleVersion,
+			}}
+		}
 		return []*BlockVerdict{{
 			Blocked: true, Mode: "block", Rule: "managed-rule-engine", Type: "rule_engine_unavailable",
 			Label: "Content inspection unavailable", Reason: "Request content could not be normalized for managed-rule evaluation; request denied",

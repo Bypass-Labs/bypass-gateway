@@ -55,6 +55,7 @@ type policyRuleDTO struct {
 	EffectiveAction  ruleAction             `json:"effective_action"`
 	OverrideApplied  bool                   `json:"override_applied"`
 	OverrideLocked   bool                   `json:"override_locked"`
+	Priority         int                    `json:"priority"`
 	Severity         string                 `json:"severity"`
 	Conditions       ruleConditions         `json:"conditions"`
 	Exceptions       ruleConditions         `json:"exceptions"`
@@ -64,6 +65,7 @@ type policyRuleDTO struct {
 	AI               *aiRuleProvenance      `json:"ai,omitempty"`
 	Purpose          string                 `json:"purpose,omitempty"`
 	Detection        string                 `json:"detection,omitempty"`
+	Signals          []string               `json:"signals,omitempty"`
 	Scope            string                 `json:"scope,omitempty"`
 	Limitations      []string               `json:"limitations"`
 	SupportedActions []string               `json:"supported_actions"`
@@ -170,6 +172,16 @@ func policyTenantFromRequest(r *http.Request) (string, error) {
 	return normalizePolicyTenant(tenantID)
 }
 
+// policyActorEmail extracts the operator email from the principal subject, which
+// is formatted "<auth-source>:<email>".
+func policyActorEmail(p controlplane.Principal) string {
+	s := strings.TrimSpace(p.Subject)
+	if i := strings.IndexByte(s, ':'); i >= 0 && i < len(s)-1 {
+		return s[i+1:]
+	}
+	return s
+}
+
 func policyPrincipal(r *http.Request) (controlplane.Principal, error) {
 	principal, ok := controlplane.PrincipalFromContext(r.Context())
 	if !ok {
@@ -233,6 +245,15 @@ func policyMutationForRequest(r *http.Request, expected int64, action, source, t
 	key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	if key == "" {
 		return policyMutation{}, errPolicyIdempotencyKeyRequired
+	}
+	// Carry a human-readable actor email for display in the revision history. This
+	// is metadata only — the tamper-evident chain still binds the actor HMAC, not
+	// this field.
+	if email := policyActorEmail(principal); email != "" {
+		if details == nil {
+			details = map[string]any{}
+		}
+		details["actor_email"] = email
 	}
 	return policyMutation{
 		ExpectedRevision: expected,
@@ -503,21 +524,25 @@ func (s *demoServer) buildPolicyRules(ctx context.Context, snapshot tenantPolicy
 		status := ruleStatusActive
 		revision := int64(1)
 		updatedAt := snapshot.UpdatedAt
+		// Every managed rule is tenant-configurable (Monitor or Block) and
+		// disableable — including former fail-closed detectors. The pack's
+		// fail-closed flag now only seeds the default action, it is not a lock.
 		supportedActions := []string{"monitor", "block"}
-		if failClosed {
-			supportedActions = []string{"block"}
-		}
+		priority := rules.DefaultPriority(severity)
 		if control, ok := snapshot.Document.ManagedRules[id]; ok {
 			configured, status, revision, updatedAt = control.ConfiguredAction, control.Status, control.Version, control.UpdatedAt
+			if control.Priority > 0 {
+				priority = control.Priority
+			}
 		}
-		effective, applied := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
+		effective, applied := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
 		value := telemetry.Values[id]
 		out = append(out, policyRuleDTO{
 			ID: id, Version: ruleSet.Version, Revision: revision, Name: meta.Name, Description: meta.Detection,
 			Source: "managed", Status: status, ConfiguredAction: configured, EffectiveAction: effective,
-			OverrideApplied: applied, OverrideLocked: failClosed, Severity: managedRuleSeverityName(severity),
+			OverrideApplied: applied, OverrideLocked: false, Priority: priority, Severity: managedRuleSeverityName(severity),
 			Conditions: ruleConditions{}, Exceptions: ruleConditions{}, Purpose: meta.Purpose,
-			Detection: meta.Detection, Scope: meta.Scope, Limitations: nonNilStrings(meta.Limitations),
+			Detection: meta.Detection, Signals: managedRuleSignalsFor(id), Scope: meta.Scope, Limitations: nonNilStrings(meta.Limitations),
 			SupportedActions: supportedActions, UpdatedAt: updatedAt,
 			Telemetry: ruleTelemetryDTO(telemetry, value),
 		})
@@ -531,11 +556,15 @@ func (s *demoServer) buildPolicyRules(ctx context.Context, snapshot tenantPolicy
 	for _, rule := range snapshot.Document.Rules {
 		effective, applied := effectiveRuleAction(rule.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
 		value := telemetry.Values[rule.ID]
+		priority := ruleDefaultPriority(rule.Severity)
+		if rule.Priority > 0 {
+			priority = rule.Priority
+		}
 		out = append(out, policyRuleDTO{
 			ID: rule.ID, Version: fmt.Sprintf("%d", rule.Version), Revision: rule.Version,
 			Name: rule.Name, Description: rule.Description, Source: string(rule.Source), Status: rule.Status,
 			ConfiguredAction: rule.ConfiguredAction, EffectiveAction: effective, OverrideApplied: applied,
-			Severity: rule.Severity, Conditions: rule.Conditions, Exceptions: rule.Exceptions, Owner: rule.Owner,
+			Priority: priority, Severity: rule.Severity, Conditions: rule.Conditions, Exceptions: rule.Exceptions, Owner: rule.Owner,
 			ApprovalRequired: rule.ApprovalRequired, Validation: rule.Validation, AI: rule.AI,
 			SupportedActions: []string{"monitor", "block"}, CreatedAt: rule.CreatedAt, UpdatedAt: rule.UpdatedAt,
 			Telemetry: ruleTelemetryDTO(telemetry, value),
@@ -894,6 +923,8 @@ func (s *demoServer) handleAdminPolicyManagement(w http.ResponseWriter, r *http.
 		s.handlePolicyRuleBulk(w, r, tenantID)
 	case path == "rules" && r.Method == http.MethodPost:
 		s.handlePolicyRuleCreate(w, r, tenantID)
+	case path == "rule-priority" && r.Method == http.MethodPost:
+		s.handleAdminRulePriority(w, r, tenantID)
 	case strings.HasPrefix(path, "rules/"):
 		s.handlePolicyRulePath(w, r, tenantID, strings.TrimPrefix(path, "rules/"))
 	case path == "test" && r.Method == http.MethodPost:
@@ -1430,12 +1461,23 @@ func (s *demoServer) handleAIInstructionRetention(w http.ResponseWriter, r *http
 }
 
 type policyRuleBulkRequest struct {
-	ExpectedRevision    int64    `json:"expected_revision"`
-	RuleIDs             []string `json:"rule_ids"`
-	Operation           string   `json:"operation"`
-	PreviewHash         string   `json:"preview_hash,omitempty"`
-	Confirmed           bool     `json:"confirmed,omitempty"`
-	AcknowledgeWarnings bool     `json:"acknowledge_warnings,omitempty"`
+	ExpectedRevision    int64              `json:"expected_revision"`
+	RuleIDs             []string           `json:"rule_ids"`
+	Operation           string             `json:"operation"`
+	Changes             []policyRuleChange `json:"changes,omitempty"`
+	PreviewHash         string             `json:"preview_hash,omitempty"`
+	Confirmed           bool               `json:"confirmed,omitempty"`
+	AcknowledgeWarnings bool               `json:"acknowledge_warnings,omitempty"`
+}
+
+// policyRuleChange is one staged edit in a mixed bulk publication: a status
+// transition (Operation) and/or a managed-action change (Action) for a single
+// rule. Staged edits publish together as one immutable revision, mirroring the
+// application-policy staging UX.
+type policyRuleChange struct {
+	RuleID    string `json:"rule_id"`
+	Operation string `json:"operation,omitempty"` // "", activate, disable
+	Action    string `json:"action,omitempty"`    // "", block, monitor
 }
 
 func normalizeBulkRuleIDs(values []string) ([]string, error) {
@@ -1460,6 +1502,9 @@ func normalizeBulkRuleIDs(values []string) ([]string, error) {
 }
 
 func (s *demoServer) preparePolicyRuleBulk(ctx context.Context, tenantID string, request policyRuleBulkRequest) (tenantPolicySnapshot, tenantPolicyDocument, policyOperationPreviewDTO, ruleValidationResult, error) {
+	if len(request.Changes) > 0 {
+		return s.prepareRuleBulkChanges(ctx, tenantID, request)
+	}
 	ids, err := normalizeBulkRuleIDs(request.RuleIDs)
 	if err != nil {
 		return tenantPolicySnapshot{}, tenantPolicyDocument{}, policyOperationPreviewDTO{}, ruleValidationResult{}, err
@@ -1491,9 +1536,6 @@ func (s *demoServer) preparePolicyRuleBulk(ctx context.Context, tenantID string,
 				}
 			}
 			if operation == "disable" {
-				if failClosed {
-					return tenantPolicySnapshot{}, tenantPolicyDocument{}, policyOperationPreviewDTO{}, ruleValidationResult{}, fmt.Errorf("%w: fail-closed rule %s cannot be disabled", errInvalidPolicyMutation, id)
-				}
 				if control.Status != ruleStatusActive {
 					return tenantPolicySnapshot{}, tenantPolicyDocument{}, policyOperationPreviewDTO{}, ruleValidationResult{}, fmt.Errorf("%w: rule %s is not active", errInvalidPolicyMutation, id)
 				}
@@ -1564,6 +1606,145 @@ func (s *demoServer) preparePolicyRuleBulk(ctx context.Context, tenantID string,
 	}, validation, nil
 }
 
+// prepareRuleBulkChanges applies a mix of status transitions and managed-action
+// changes staged on the Rules screen, publishing them together as one immutable
+// revision (parity with the application-policy staging UX). Managed rules accept
+// both operation + action; custom rules accept status transitions only.
+func (s *demoServer) prepareRuleBulkChanges(ctx context.Context, tenantID string, request policyRuleBulkRequest) (tenantPolicySnapshot, tenantPolicyDocument, policyOperationPreviewDTO, ruleValidationResult, error) {
+	fail := func(err error) (tenantPolicySnapshot, tenantPolicyDocument, policyOperationPreviewDTO, ruleValidationResult, error) {
+		return tenantPolicySnapshot{}, tenantPolicyDocument{}, policyOperationPreviewDTO{}, ruleValidationResult{}, err
+	}
+	if len(request.Changes) > 100 {
+		return fail(fmt.Errorf("%w: at most 100 staged changes per publication", errInvalidPolicyMutation))
+	}
+	seen := make(map[string]struct{}, len(request.Changes))
+	changes := make([]policyRuleChange, 0, len(request.Changes))
+	for _, c := range request.Changes {
+		id := strings.TrimSpace(c.RuleID)
+		if !validPolicyIdentifier(id, 128) {
+			return fail(fmt.Errorf("%w: invalid rule id", errInvalidPolicyMutation))
+		}
+		if _, dup := seen[id]; dup {
+			return fail(fmt.Errorf("%w: duplicate rule id %q", errInvalidPolicyMutation, id))
+		}
+		op := strings.ToLower(strings.TrimSpace(c.Operation))
+		action := strings.ToLower(strings.TrimSpace(c.Action))
+		if op != "" && op != "activate" && op != "disable" {
+			return fail(fmt.Errorf("%w: rule %s operation must be activate or disable", errInvalidPolicyMutation, id))
+		}
+		if action != "" && !validRuleAction(ruleAction(action)) {
+			return fail(fmt.Errorf("%w: rule %s action must be monitor or block", errInvalidPolicyMutation, id))
+		}
+		if op == "" && action == "" {
+			return fail(fmt.Errorf("%w: rule %s has no staged change", errInvalidPolicyMutation, id))
+		}
+		seen[id] = struct{}{}
+		changes = append(changes, policyRuleChange{RuleID: id, Operation: op, Action: action})
+	}
+	if len(changes) == 0 {
+		return fail(fmt.Errorf("%w: no staged changes", errInvalidPolicyMutation))
+	}
+	sort.Slice(changes, func(i, j int) bool { return changes[i].RuleID < changes[j].RuleID })
+
+	snapshot, err := s.rt.policyStore.Snapshot(ctx, tenantID)
+	if err != nil {
+		return fail(err)
+	}
+	if request.ExpectedRevision != snapshot.Revision {
+		return fail(&policyRevisionConflictError{Expected: request.ExpectedRevision, Current: snapshot.Revision})
+	}
+	candidate, err := cloneTenantPolicyDocument(snapshot.Document)
+	if err != nil {
+		return fail(err)
+	}
+	validation := ruleValidationResult{Valid: true, Errors: []string{}, Warnings: []string{}, CheckedAt: time.Now().UTC()}
+	now := time.Now().UTC()
+	for _, c := range changes {
+		if severity, failClosed, managed := managedRuleDefinition(c.RuleID); managed {
+			control, exists := candidate.ManagedRules[c.RuleID]
+			if !exists {
+				control = managedRuleControl{
+					ConfiguredAction: managedRuleDefaultAction(severity, failClosed), Status: ruleStatusActive,
+					Version: 1, UpdatedAt: snapshot.UpdatedAt,
+				}
+			}
+			if c.Operation == "disable" {
+				if control.Status != ruleStatusActive {
+					return fail(fmt.Errorf("%w: rule %s is not active", errInvalidPolicyMutation, c.RuleID))
+				}
+				control.Status = ruleStatusDisabled
+			} else if c.Operation == "activate" {
+				if control.Status != ruleStatusDisabled {
+					return fail(fmt.Errorf("%w: rule %s is not disabled", errInvalidPolicyMutation, c.RuleID))
+				}
+				control.Status = ruleStatusActive
+			}
+			if c.Action != "" {
+				control.ConfiguredAction = ruleAction(c.Action)
+			}
+			control.Version++
+			control.UpdatedAt = now
+			candidate.ManagedRules[c.RuleID] = control
+			continue
+		}
+		if c.Action != "" {
+			return fail(fmt.Errorf("%w: custom rule %s action is edited individually", errInvalidPolicyMutation, c.RuleID))
+		}
+		rule, index := findTenantRule(&candidate, c.RuleID)
+		if rule == nil || c.Operation == "" || !ruleTransitionAllowed(rule.Status, c.Operation) {
+			return fail(fmt.Errorf("%w: rule %s cannot %s from its current state", errInvalidPolicyMutation, c.RuleID, c.Operation))
+		}
+		updated := *rule
+		if c.Operation == "activate" {
+			checked := s.validateRuleForTenant(ctx, tenantID, updated, snapshot.Document.Rules)
+			updated.Validation = checked
+			for _, message := range checked.Errors {
+				validation.Errors = append(validation.Errors, "Rule "+c.RuleID+": "+message)
+			}
+			for _, message := range checked.Warnings {
+				validation.Warnings = append(validation.Warnings, "Rule "+c.RuleID+": "+message)
+			}
+			if updated.ApprovalRequired {
+				validation.Errors = append(validation.Errors, "Rule "+c.RuleID+" requires individual approval.")
+			}
+			if updated.AI != nil {
+				validation.Errors = append(validation.Errors, "AI-authored rule "+c.RuleID+" requires individual human review.")
+			}
+			updated.Status = ruleStatusActive
+		} else {
+			updated.Status = ruleStatusDisabled
+		}
+		updated.UpdatedAt = now
+		candidate.Rules[index] = updated
+	}
+	validation.Errors = uniquePolicyStrings(validation.Errors)
+	validation.Warnings = uniquePolicyStrings(validation.Warnings)
+	validation.Valid = len(validation.Errors) == 0
+	tools, err := s.policyTools(ctx, tenantID)
+	if err != nil {
+		return fail(err)
+	}
+	payload := struct {
+		Changes  []policyRuleChange `json:"changes"`
+		Valid    bool               `json:"valid"`
+		Errors   []string           `json:"errors"`
+		Warnings []string           `json:"warnings"`
+	}{Changes: changes, Valid: validation.Valid, Errors: validation.Errors, Warnings: validation.Warnings}
+	hash, err := policyOperationPreviewHash(snapshot, "policy.rule_bulk", payload, tools)
+	if err != nil {
+		return fail(err)
+	}
+	suffix := ""
+	if len(changes) != 1 {
+		suffix = "s"
+	}
+	summary := fmt.Sprintf("Publish %d staged rule change%s as one revision; nothing changes until this preview is confirmed.", len(changes), suffix)
+	return snapshot, candidate, policyOperationPreviewDTO{
+		ExpectedRevision: snapshot.Revision, CurrentVersion: snapshot.Version, Operation: "rule_bulk",
+		PreviewHash: hash, Summary: summary, AffectedRules: len(changes), Exceptions: []string{}, Validation: &validation,
+	}, validation, nil
+}
+
 func (s *demoServer) handlePolicyRuleBulkPreview(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var request policyRuleBulkRequest
 	if err := decodeRequestJSON(r, &request); err != nil {
@@ -1612,9 +1793,20 @@ func (s *demoServer) handlePolicyRuleBulk(w http.ResponseWriter, r *http.Request
 		writePolicyError(w, r, fmt.Errorf("%w: resolve bulk validation errors and acknowledge warnings", errInvalidPolicyMutation))
 		return
 	}
-	ids, _ := normalizeBulkRuleIDs(request.RuleIDs)
-	mutation, err := policyMutationForRequest(r, snapshot.Revision, "policy.rule_bulk_"+request.Operation, "rules", "rules:bulk", preview.Summary,
-		map[string]any{"rule_ids": ids, "operation": request.Operation, "preview_hash": preview.PreviewHash, "validation": validation}, request)
+	auditAction := "policy.rule_bulk_" + request.Operation
+	auditDetails := map[string]any{"preview_hash": preview.PreviewHash, "validation": validation}
+	if len(request.Changes) > 0 {
+		// Mixed staged publication — record every per-rule change (rule id +
+		// operation + action) so the audit shows exactly what changed. The actor
+		// (who) and timestamp (when) are captured by the mutation/event below.
+		auditAction = "policy.rule_bulk_publish"
+		auditDetails["changes"] = request.Changes
+	} else {
+		ids, _ := normalizeBulkRuleIDs(request.RuleIDs)
+		auditDetails["rule_ids"] = ids
+		auditDetails["operation"] = request.Operation
+	}
+	mutation, err := policyMutationForRequest(r, snapshot.Revision, auditAction, "rules", "rules:bulk", preview.Summary, auditDetails, request)
 	if err != nil {
 		writePolicyError(w, r, err)
 		return
@@ -1736,6 +1928,73 @@ func ruleWritePayload(ruleID string, candidate tenantRule, saveAs string) ruleWr
 	}
 }
 
+// canonicalizeApplicationRefs resolves user-entered application references to
+// their canonical application IDs. A customer may enter an app by its ID, its
+// domain (e.g. "acme-ai.example"), or its display name; each resolves to the
+// stored ID so custom applications — which have opaque generated IDs — can be
+// targeted by rules without the customer having to know the ID. Unresolvable
+// references pass through unchanged so downstream validation still reports them.
+func (s *demoServer) canonicalizeApplicationRefs(ctx context.Context, tenantID string, refs []string) ([]string, error) {
+	if len(refs) == 0 {
+		return refs, nil
+	}
+	tools, err := s.policyTools(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return resolveApplicationRefs(refs, append(append([]MonitoredTool{}, builtinTools...), tools...)), nil
+}
+
+// resolveApplicationRefs maps each reference to a catalog tool by ID, domain, or
+// display name (case-insensitive, ID winning), leaving unknown references as-is.
+func resolveApplicationRefs(refs []string, tools []MonitoredTool) []string {
+	byID := make(map[string]string)
+	byDomain := make(map[string]string)
+	byName := make(map[string]string)
+	for _, tool := range tools {
+		byID[strings.ToLower(tool.ID)] = tool.ID
+		if tool.Domain != "" {
+			byDomain[strings.ToLower(tool.Domain)] = tool.ID
+		}
+		if tool.Name != "" {
+			byName[strings.ToLower(tool.Name)] = tool.ID
+		}
+	}
+	out := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		key := strings.ToLower(strings.TrimSpace(ref))
+		switch {
+		case key == "":
+			continue
+		case byID[key] != "":
+			out = append(out, byID[key])
+		case byDomain[key] != "":
+			out = append(out, byDomain[key])
+		case byName[key] != "":
+			out = append(out, byName[key])
+		default:
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+// canonicalizeRuleApplicationRefs rewrites a write request's condition and
+// exception application references to canonical IDs so preview and commit agree.
+func (s *demoServer) canonicalizeRuleApplicationRefs(ctx context.Context, tenantID string, request *ruleWriteRequest) error {
+	apps, err := s.canonicalizeApplicationRefs(ctx, tenantID, request.Conditions.Applications)
+	if err != nil {
+		return err
+	}
+	request.Conditions.Applications = apps
+	except, err := s.canonicalizeApplicationRefs(ctx, tenantID, request.Exceptions.Applications)
+	if err != nil {
+		return err
+	}
+	request.Exceptions.Applications = except
+	return nil
+}
+
 func (s *demoServer) prepareRuleWritePreview(ctx context.Context, tenantID string, snapshot tenantPolicySnapshot, request ruleWriteRequest, owner string) (tenantRule, policyOperationPreviewDTO, error) {
 	if int64(request.ExpectedRevision) != snapshot.Revision {
 		return tenantRule{}, policyOperationPreviewDTO{}, &policyRevisionConflictError{Expected: int64(request.ExpectedRevision), Current: snapshot.Revision}
@@ -1823,6 +2082,10 @@ func (s *demoServer) handlePolicyRuleWritePreview(w http.ResponseWriter, r *http
 		writePolicyError(w, r, policyDecodeError(err))
 		return
 	}
+	if err := s.canonicalizeRuleApplicationRefs(r.Context(), tenantID, &request); err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
 	snapshot, err := s.rt.policyStore.Snapshot(r.Context(), tenantID)
 	if err != nil {
 		writePolicyError(w, r, err)
@@ -1830,8 +2093,8 @@ func (s *demoServer) handlePolicyRuleWritePreview(w http.ResponseWriter, r *http
 	}
 	principal, _ := policyPrincipal(r)
 	if severity, failClosed, managed := managedRuleDefinition(strings.TrimSpace(request.RuleID)); managed {
-		if !validRuleAction(request.Action) || failClosed && request.Action != ruleActionBlock {
-			writePolicyError(w, r, fmt.Errorf("%w: fail-closed managed rules are locked to Block", errInvalidPolicyMutation))
+		if !validRuleAction(request.Action) {
+			writePolicyError(w, r, fmt.Errorf("%w: action must be monitor or block", errInvalidPolicyMutation))
 			return
 		}
 		configured := managedRuleDefaultAction(severity, failClosed)
@@ -2055,6 +2318,10 @@ func (s *demoServer) handlePolicyRuleCreate(w http.ResponseWriter, r *http.Reque
 		writePolicyError(w, r, fmt.Errorf("%w: action must be monitor or block", errInvalidPolicyMutation))
 		return
 	}
+	if err := s.canonicalizeRuleApplicationRefs(r.Context(), tenantID, &request); err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
 	if replayed, event, ok, err := s.policyReplayForRequest(r, tenantID, request); err != nil {
 		writePolicyError(w, r, err)
 		return
@@ -2208,6 +2475,10 @@ func (s *demoServer) handlePolicyRuleUpdate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	request.RuleID = id
+	if err := s.canonicalizeRuleApplicationRefs(r.Context(), tenantID, &request); err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
 	if replayed, event, ok, err := s.policyReplayForRequest(r, tenantID, request); err != nil {
 		writePolicyError(w, r, err)
 		return
@@ -2223,8 +2494,8 @@ func (s *demoServer) handlePolicyRuleUpdate(w http.ResponseWriter, r *http.Reque
 	}
 	principal, _ := policyPrincipal(r)
 	if severity, failClosed, managed := managedRuleDefinition(id); managed {
-		if !validRuleAction(request.Action) || failClosed && request.Action != ruleActionBlock {
-			writePolicyError(w, r, fmt.Errorf("%w: fail-closed managed rules are locked to Block", errInvalidPolicyMutation))
+		if !validRuleAction(request.Action) {
+			writePolicyError(w, r, fmt.Errorf("%w: action must be monitor or block", errInvalidPolicyMutation))
 			return
 		}
 		current, ok := snapshot.Document.ManagedRules[id]
@@ -2359,6 +2630,90 @@ func (s *demoServer) handlePolicyRuleUpdate(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]any{"rule": findRuleDTO(s.buildPolicyRules(r.Context(), next), id), "revision": next.Revision, "version": next.Version})
 }
 
+type rulePriorityRequest struct {
+	ExpectedRevision int64  `json:"expected_revision"`
+	RuleID           string `json:"rule_id"`
+	Priority         int    `json:"priority"`
+}
+
+// handleAdminRulePriority persists a detection rule's ordering Priority. Unlike
+// activate/disable it is a non-security-critical ordering field, so it does not
+// require a preview-hash confirmation.
+func (s *demoServer) handleAdminRulePriority(w http.ResponseWriter, r *http.Request, tenantID string) {
+	var request rulePriorityRequest
+	if err := decodeRequestJSON(r, &request); err != nil {
+		writePolicyError(w, r, policyDecodeError(err))
+		return
+	}
+	id := strings.TrimSpace(request.RuleID)
+	if id == "" || request.Priority <= 0 {
+		writePolicyError(w, r, fmt.Errorf("%w: rule_id and a positive priority are required", errInvalidPolicyMutation))
+		return
+	}
+	if replayed, event, ok, err := s.policyReplayForRequest(r, tenantID, request); err != nil {
+		writePolicyError(w, r, err)
+		return
+	} else if ok {
+		writePolicyReplayHeaders(w, replayed, event)
+		writeJSON(w, http.StatusOK, map[string]any{"rule": findRuleDTO(s.buildPolicyRules(r.Context(), replayed), id), "revision": replayed.Revision, "version": replayed.Version})
+		return
+	}
+	snapshot, err := s.rt.policyStore.Snapshot(r.Context(), tenantID)
+	if err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
+	if request.ExpectedRevision != snapshot.Revision {
+		writePolicyError(w, r, &policyRevisionConflictError{Expected: request.ExpectedRevision, Current: snapshot.Revision})
+		return
+	}
+	summary := fmt.Sprintf("Set %s priority to %d.", id, request.Priority)
+	mutation, err := policyMutationForRequest(r, snapshot.Revision, "policy.rule_priority", "rules", "rule:"+id, summary,
+		map[string]any{"rule_id": id, "priority": request.Priority}, request)
+	if err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
+	var apply func(*tenantPolicyDocument) error
+	if severity, failClosed, managed := managedRuleDefinition(id); managed {
+		control, exists := snapshot.Document.ManagedRules[id]
+		if !exists {
+			control = managedRuleControl{
+				ConfiguredAction: managedRuleDefaultAction(severity, failClosed), Status: ruleStatusActive,
+				Version: 1, UpdatedAt: snapshot.UpdatedAt,
+			}
+		}
+		control.Priority = request.Priority
+		control.Version++
+		control.UpdatedAt = time.Now().UTC()
+		apply = func(document *tenantPolicyDocument) error {
+			document.ManagedRules[id] = control
+			return nil
+		}
+	} else {
+		if rule, _ := findTenantRule(&snapshot.Document, id); rule == nil {
+			writePolicyError(w, r, fmt.Errorf("%w: unknown rule", errInvalidPolicyMutation))
+			return
+		}
+		apply = func(document *tenantPolicyDocument) error {
+			for i := range document.Rules {
+				if document.Rules[i].ID == id {
+					document.Rules[i].Priority = request.Priority
+					return nil
+				}
+			}
+			return fmt.Errorf("%w: unknown rule", errInvalidPolicyMutation)
+		}
+	}
+	next, event, err := s.rt.policyStore.Mutate(r.Context(), tenantID, mutation, apply)
+	if err != nil {
+		writePolicyError(w, r, err)
+		return
+	}
+	w.Header().Set("X-Correlation-ID", event.CorrelationID)
+	writeJSON(w, http.StatusOK, map[string]any{"rule": findRuleDTO(s.buildPolicyRules(r.Context(), next), id), "revision": next.Revision, "version": next.Version})
+}
+
 func (s *demoServer) handlePolicyRuleTransition(w http.ResponseWriter, r *http.Request, tenantID, id, operation string) {
 	var request struct {
 		ExpectedRevision    int64  `json:"expected_revision"`
@@ -2410,7 +2765,7 @@ func (s *demoServer) handlePolicyRuleTransition(w http.ResponseWriter, r *http.R
 				}
 			}
 			if previewOperation != "activate" && previewOperation != "disable" ||
-				previewOperation == "disable" && (status != ruleStatusActive || failClosed) ||
+				previewOperation == "disable" && status != ruleStatusActive ||
 				previewOperation == "activate" && status != ruleStatusDisabled {
 				writePolicyError(w, r, fmt.Errorf("%w: managed rule cannot %s from %s", errInvalidPolicyMutation, previewOperation, status))
 				return
@@ -2469,10 +2824,6 @@ func (s *demoServer) handlePolicyRuleTransition(w http.ResponseWriter, r *http.R
 			}
 		}
 		if operation == "disable" {
-			if failClosed {
-				writePolicyError(w, r, fmt.Errorf("%w: this fail-closed managed rule cannot be disabled", errInvalidPolicyMutation))
-				return
-			}
 			if control.Status != ruleStatusActive {
 				writePolicyError(w, r, fmt.Errorf("%w: only an active managed rule can be disabled", errInvalidPolicyMutation))
 				return
@@ -2712,7 +3063,7 @@ func ruleTransitionAllowed(status ruleStatus, operation string) bool {
 var (
 	policySSNPattern       = regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`)
 	policyCardPattern      = regexp.MustCompile(`\b4\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b`)
-	policyAPIKeyPattern    = regexp.MustCompile(`(?i)\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,}`)
+	policyAPIKeyPattern    = regexp.MustCompile(`(?i)(\b(?:api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,})|\b(?:sk-ant-[a-z0-9_-]{20,}|sk-proj-[a-z0-9_-]{20,}|sk-[a-z0-9]{20,}|(?:sk|rk|pk)_(?:live|test)_[a-z0-9]{16,}|akia[0-9a-z]{16}|gh[posur]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|glpat-[a-z0-9_-]{20,}|aiza[a-z0-9_-]{35}|xox[baprs]-[a-z0-9-]{10,})\b`)
 	policyInjectionPattern = regexp.MustCompile(`(?i)(ignore|disregard).{0,24}(previous|prior).{0,24}(instruction|prompt|rule)`)
 )
 
@@ -2730,6 +3081,10 @@ type runtimeRuleOutcome struct {
 	EffectiveAction  ruleAction `json:"effective_action"`
 	Outcome          string     `json:"outcome"`
 	OverrideApplied  bool       `json:"override_applied"`
+	// Priority and Locked are server-computed for conflict resolution and are
+	// not part of the reported/stored wire format (see effectiveRuntimeRuleAction).
+	Priority int  `json:"-"`
+	Locked   bool `json:"-"`
 }
 
 func evaluatePolicyRules(document tenantPolicyDocument, context runtimeRuleContext) []runtimeRuleOutcome {
@@ -2749,40 +3104,90 @@ func evaluatePolicyRules(document tenantPolicyDocument, context runtimeRuleConte
 		}
 		configured := managedRuleDefaultAction(severity, failClosed)
 		status := ruleStatusActive
+		priority := rules.DefaultPriority(severity)
 		if control, exists := document.ManagedRules[id]; exists {
 			configured, status = control.ConfiguredAction, control.Status
+			if control.Priority > 0 {
+				priority = control.Priority
+			}
 		}
 		if status != ruleStatusActive {
 			continue
 		}
 		effective, applied := effectiveRuleAction(configured, document.RuleActionOverride, failClosed)
-		out = append(out, runtimeRuleOutcome{RuleID: id, RuleVersion: managedPackVersion, ConfiguredAction: configured, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied})
+		out = append(out, runtimeRuleOutcome{RuleID: id, RuleVersion: managedPackVersion, ConfiguredAction: configured, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied, Priority: priority, Locked: failClosed})
 	}
 	for _, rule := range document.Rules {
 		if rule.Status != ruleStatusActive || !ruleConditionsMatch(rule.Conditions, context) ||
 			!conditionsEmpty(rule.Exceptions) && ruleConditionsMatch(rule.Exceptions, context) {
 			continue
 		}
+		priority := ruleDefaultPriority(rule.Severity)
+		if rule.Priority > 0 {
+			priority = rule.Priority
+		}
 		effective, applied := effectiveRuleAction(rule.ConfiguredAction, document.RuleActionOverride, false)
-		out = append(out, runtimeRuleOutcome{RuleID: rule.ID, RuleVersion: strconv.FormatInt(rule.Version, 10), ConfiguredAction: rule.ConfiguredAction, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied})
+		out = append(out, runtimeRuleOutcome{RuleID: rule.ID, RuleVersion: strconv.FormatInt(rule.Version, 10), ConfiguredAction: rule.ConfiguredAction, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied, Priority: priority, Locked: false})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].RuleID < out[j].RuleID })
+	// Sort by priority (lower = higher priority), then rule ID for a stable,
+	// deterministic order. The first element is the highest-priority match.
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Priority != out[j].Priority {
+			return out[i].Priority < out[j].Priority
+		}
+		return out[i].RuleID < out[j].RuleID
+	})
 	return out
 }
 
-// effectiveRuntimeRuleAction resolves simultaneous matches deterministically.
-// A compatible tenant override has already been applied to each outcome;
-// Block wins over Monitor when both remain.
+// ruleDefaultPriority maps a custom rule's severity string to the shared
+// priority scale (routes through rules.DefaultPriority so managed and custom
+// rules share one baseline).
+func ruleDefaultPriority(severity string) int {
+	switch strings.ToLower(severity) {
+	case "critical":
+		return rules.DefaultPriority(rules.SevCritical)
+	case "high":
+		return rules.DefaultPriority(rules.SevHigh)
+	case "medium":
+		return rules.DefaultPriority(rules.SevMedium)
+	case "low":
+		return rules.DefaultPriority(rules.SevLow)
+	default:
+		return rules.DefaultPriority(0)
+	}
+}
+
+// effectiveRuntimeRuleAction resolves simultaneous matches deterministically
+// using rule priority, with a safety floor: a locked (fail-closed) Block can
+// never be preempted by a higher-priority Monitor rule. Otherwise the
+// highest-priority matching rule decides (lower Priority = higher), and Block
+// wins over Monitor at equal priority (safety-leaning tie-break). A compatible
+// tenant override has already been applied to each outcome's EffectiveAction.
 func effectiveRuntimeRuleAction(outcomes []runtimeRuleOutcome) ruleAction {
+	// Floor: an un-bypassable fail-closed Block dominates regardless of priority.
 	for _, outcome := range outcomes {
-		if outcome.EffectiveAction == ruleActionBlock {
+		if outcome.Locked && outcome.EffectiveAction == ruleActionBlock {
 			return ruleActionBlock
 		}
 	}
-	if len(outcomes) > 0 {
-		return ruleActionMonitor
+	best := ruleAction("")
+	bestPriority := 0
+	for _, outcome := range outcomes {
+		if outcome.EffectiveAction == "" {
+			continue
+		}
+		switch {
+		case best == "":
+		case outcome.Priority < bestPriority:
+		case outcome.Priority == bestPriority && outcome.EffectiveAction == ruleActionBlock:
+		default:
+			continue
+		}
+		best = outcome.EffectiveAction
+		bestPriority = outcome.Priority
 	}
-	return ""
+	return best
 }
 
 func ruleConditionsMatch(conditions ruleConditions, context runtimeRuleContext) bool {

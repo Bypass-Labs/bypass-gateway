@@ -212,44 +212,59 @@ func (rm *roleManager) findTenantRole(tenantID, name string) *policy.Role {
 }
 
 type adminRoleDTO struct {
-	Name        string   `json:"name"`
-	Sensitive   bool     `json:"sensitive"`
-	ToolsAllow  []string `json:"tools_allow"`
-	ToolsDeny   []string `json:"tools_deny"`
-	ScopesAllow []string `json:"scopes_allow"`
-	ScopesDeny  []string `json:"scopes_deny"`
-	TopicsDeny  []string `json:"topics_deny"`
-	ModelsAllow []string `json:"models_allow"`
-	TokensDay   int      `json:"tokens_per_day"`
-	RPM         int      `json:"requests_per_minute"`
-	PIIPolicy   string   `json:"pii_policy"`
-	Mode        string   `json:"mode"`
+	Name               string   `json:"name"`
+	DisplayName        string   `json:"display_name,omitempty"`
+	Sensitive          bool     `json:"sensitive"`
+	ToolsAllow         []string `json:"tools_allow"`
+	ToolsDeny          []string `json:"tools_deny"`
+	ScopesAllow        []string `json:"scopes_allow"`
+	ScopesDeny         []string `json:"scopes_deny"`
+	TopicsDeny         []string `json:"topics_deny"`
+	ModelsAllow        []string `json:"models_allow"`
+	TokensDay          int      `json:"tokens_per_day"`
+	RPM                int      `json:"requests_per_minute"`
+	PIIPolicy          string   `json:"pii_policy"`
+	Mode               string   `json:"mode"`
+	ExcludedRules      []string `json:"excluded_rules,omitempty"`
+	ExcludedCategories []string `json:"excluded_categories,omitempty"`
+	Extends            []string `json:"extends"`
+	When               string   `json:"when"`
 }
 
 // adminRolePatchDTO keeps dashboard edits from clearing policy dimensions the
 // compact role editor does not expose, such as inheritance, ABAC, and scopes.
 type adminRolePatchDTO struct {
-	Sensitive   *bool     `json:"sensitive"`
-	ToolsAllow  *[]string `json:"tools_allow"`
-	ToolsDeny   *[]string `json:"tools_deny"`
-	ScopesAllow *[]string `json:"scopes_allow"`
-	ScopesDeny  *[]string `json:"scopes_deny"`
-	TopicsDeny  *[]string `json:"topics_deny"`
-	ModelsAllow *[]string `json:"models_allow"`
-	TokensDay   *int      `json:"tokens_per_day"`
-	RPM         *int      `json:"requests_per_minute"`
-	PIIPolicy   *string   `json:"pii_policy"`
-	Mode        *string   `json:"mode"`
+	DisplayName        *string   `json:"display_name"`
+	Sensitive          *bool     `json:"sensitive"`
+	ToolsAllow         *[]string `json:"tools_allow"`
+	ToolsDeny          *[]string `json:"tools_deny"`
+	ScopesAllow        *[]string `json:"scopes_allow"`
+	ScopesDeny         *[]string `json:"scopes_deny"`
+	TopicsDeny         *[]string `json:"topics_deny"`
+	ModelsAllow        *[]string `json:"models_allow"`
+	TokensDay          *int      `json:"tokens_per_day"`
+	RPM                *int      `json:"requests_per_minute"`
+	PIIPolicy          *string   `json:"pii_policy"`
+	Mode               *string   `json:"mode"`
+	ExcludedRules      *[]string `json:"excluded_rules"`
+	ExcludedCategories *[]string `json:"excluded_categories"`
+	Extends            *[]string `json:"extends"`
+	When               *string   `json:"when"`
 }
 
 func (p adminRolePatchDTO) empty() bool {
-	return p.Sensitive == nil && p.ToolsAllow == nil && p.ToolsDeny == nil &&
+	return p.DisplayName == nil && p.Sensitive == nil && p.ToolsAllow == nil && p.ToolsDeny == nil &&
 		p.ScopesAllow == nil && p.ScopesDeny == nil && p.TopicsDeny == nil &&
 		p.ModelsAllow == nil && p.TokensDay == nil && p.RPM == nil &&
-		p.PIIPolicy == nil && p.Mode == nil
+		p.PIIPolicy == nil && p.Mode == nil &&
+		p.ExcludedRules == nil && p.ExcludedCategories == nil &&
+		p.Extends == nil && p.When == nil
 }
 
 func (p adminRolePatchDTO) apply(current policy.Role) policy.Role {
+	if p.DisplayName != nil {
+		current.DisplayName = strings.TrimSpace(*p.DisplayName)
+	}
 	if p.Sensitive != nil {
 		current.Sensitive = *p.Sensitive
 	}
@@ -283,23 +298,40 @@ func (p adminRolePatchDTO) apply(current policy.Role) policy.Role {
 	if p.Mode != nil {
 		current.Perms.Mode = tenant.Mode(*p.Mode)
 	}
+	if p.ExcludedRules != nil {
+		current.Perms.ExcludedRules = nonNilS(*p.ExcludedRules)
+	}
+	if p.ExcludedCategories != nil {
+		current.Perms.ExcludedCategories = nonNilS(*p.ExcludedCategories)
+	}
+	if p.Extends != nil {
+		current.Extends = nonNilS(*p.Extends)
+	}
+	if p.When != nil {
+		current.When = strings.TrimSpace(*p.When)
+	}
 	return current
 }
 
 func roleToDTO(r *policy.Role) adminRoleDTO {
 	return adminRoleDTO{
-		Name:        r.Name,
-		Sensitive:   r.Sensitive,
-		ToolsAllow:  nonNilS(r.Perms.Tools.Allow),
-		ToolsDeny:   nonNilS(r.Perms.Tools.Deny),
-		ScopesAllow: nonNilS(r.Perms.DataScopes.Allow),
-		ScopesDeny:  nonNilS(r.Perms.DataScopes.Deny),
-		TopicsDeny:  nonNilS(r.Perms.Topics.Deny),
-		ModelsAllow: nonNilS(r.Perms.Models.Allow),
-		TokensDay:   r.Perms.Budgets.TokensPerDay,
-		RPM:         r.Perms.Budgets.RequestsPerMinute,
-		PIIPolicy:   string(r.Perms.PIIPolicy),
-		Mode:        string(r.Perms.Mode),
+		Name:               r.Name,
+		DisplayName:        r.DisplayName,
+		Sensitive:          r.Sensitive,
+		ToolsAllow:         nonNilS(r.Perms.Tools.Allow),
+		ToolsDeny:          nonNilS(r.Perms.Tools.Deny),
+		ScopesAllow:        nonNilS(r.Perms.DataScopes.Allow),
+		ScopesDeny:         nonNilS(r.Perms.DataScopes.Deny),
+		TopicsDeny:         nonNilS(r.Perms.Topics.Deny),
+		ModelsAllow:        nonNilS(r.Perms.Models.Allow),
+		TokensDay:          r.Perms.Budgets.TokensPerDay,
+		RPM:                r.Perms.Budgets.RequestsPerMinute,
+		PIIPolicy:          string(r.Perms.PIIPolicy),
+		Mode:               string(r.Perms.Mode),
+		ExcludedRules:      nonNilS(r.Perms.ExcludedRules),
+		ExcludedCategories: nonNilS(r.Perms.ExcludedCategories),
+		Extends:            nonNilS(r.Extends),
+		When:               r.When,
 	}
 }
 
@@ -311,10 +343,18 @@ func nonNilS(s []string) []string {
 }
 
 type catalogDTO struct {
-	Tools  []catalogToolDTO  `json:"tools"`
-	Scopes []catalogScopeDTO `json:"scopes"`
-	Topics []catalogTopicDTO `json:"topics"`
-	Models []string          `json:"models"`
+	Tools      []catalogToolDTO      `json:"tools"`
+	Scopes     []catalogScopeDTO     `json:"scopes"`
+	Topics     []catalogTopicDTO     `json:"topics"`
+	Models     []string              `json:"models"`
+	Attributes []catalogAttributeDTO `json:"identity_attributes"`
+}
+
+type catalogAttributeDTO struct {
+	Key     string   `json:"key"`
+	Type    string   `json:"type"`
+	Values  []string `json:"values"`
+	Ordered bool     `json:"ordered"`
 }
 
 type catalogToolDTO struct {
@@ -344,6 +384,9 @@ func buildCatalogDTO(cat *catalog.Catalog) catalogDTO {
 	}
 	for _, m := range cat.Models {
 		dto.Models = append(dto.Models, m.ID)
+	}
+	for _, a := range cat.IdentityAttrs {
+		dto.Attributes = append(dto.Attributes, catalogAttributeDTO{Key: a.Key, Type: string(a.Type), Values: append([]string(nil), a.Values...), Ordered: a.Ordered})
 	}
 	return dto
 }
@@ -1070,6 +1113,131 @@ func (s *demoServer) handleAdminEnforcementMode(w http.ResponseWriter, r *http.R
 	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 }
 
+// deviceFailOpenFor reports the device fail-safe behavior for a tenant. Absent =>
+// fail open (traffic continues when the gateway is unreachable), the safe default
+// for availability.
+func (rt *demoRuntime) deviceFailOpenFor(tenantID string) bool {
+	if v, ok := rt.deviceFailOpen.Load(tenantID); ok {
+		if b, ok2 := v.(bool); ok2 {
+			return b
+		}
+	}
+	return true
+}
+
+func (rt *demoRuntime) setDeviceFailOpen(tenantID string, failOpen bool) {
+	rt.deviceFailOpen.Store(tenantID, failOpen)
+}
+
+// deviceTrafficOSes and deviceTrafficModeValues bound the per-OS traffic routing
+// config surface. Default per OS is ai_only (only AI traffic is routed through
+// the gateway).
+var deviceTrafficOSes = []string{"windows", "macos", "linux"}
+var deviceTrafficModeValues = map[string]bool{"all": true, "ai_only": true, "all_plus_exclusions": true}
+
+// deviceTrafficModesFor returns the per-OS traffic routing for a tenant, filling
+// any unset OS with the ai_only default.
+func (rt *demoRuntime) deviceTrafficModesFor(tenantID string) map[string]string {
+	out := map[string]string{}
+	stored, _ := rt.deviceTrafficModes.Load(tenantID)
+	m, _ := stored.(map[string]string)
+	for _, os := range deviceTrafficOSes {
+		if v, ok := m[os]; ok && deviceTrafficModeValues[v] {
+			out[os] = v
+		} else {
+			out[os] = "ai_only"
+		}
+	}
+	return out
+}
+
+func (rt *demoRuntime) setDeviceTrafficMode(tenantID, os, mode string) {
+	cur := rt.deviceTrafficModesFor(tenantID)
+	cur[os] = mode
+	rt.deviceTrafficModes.Store(tenantID, cur)
+}
+
+// deviceAutoUpdateFor reports whether managed clients auto-update. Absent => true.
+func (rt *demoRuntime) deviceAutoUpdateFor(tenantID string) bool {
+	if v, ok := rt.deviceAutoUpdate.Load(tenantID); ok {
+		if b, ok2 := v.(bool); ok2 {
+			return b
+		}
+	}
+	return true
+}
+
+func (rt *demoRuntime) setDeviceAutoUpdate(tenantID string, on bool) {
+	rt.deviceAutoUpdate.Store(tenantID, on)
+}
+
+// GET/PUT /api/admin/device-config?tenant_id=... — device fail-open/fail-closed
+// behavior when the gateway is unreachable. Default is fail open.
+func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Request) {
+	tenantID := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
+	if tenantID == "" {
+		tenantID = "meridian"
+	}
+	if s.rt == nil {
+		http.Error(w, "runtime unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	deviceConfigJSON := func() map[string]any {
+		return map[string]any{
+			"fail_open":     s.rt.deviceFailOpenFor(tenantID),
+			"traffic_modes": s.rt.deviceTrafficModesFor(tenantID),
+			"auto_update":   s.rt.deviceAutoUpdateFor(tenantID),
+		}
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, 200, deviceConfigJSON())
+	case http.MethodPut:
+		var req struct {
+			FailOpen     *bool             `json:"fail_open"`
+			AutoUpdate   *bool             `json:"auto_update"`
+			TrafficModes map[string]string `json:"traffic_modes"`
+		}
+		if err := decodeRequestJSON(r, &req); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		if req.FailOpen == nil && req.AutoUpdate == nil && req.TrafficModes == nil {
+			http.Error(w, "no device config fields provided", http.StatusBadRequest)
+			return
+		}
+		for os, mode := range req.TrafficModes {
+			if !deviceTrafficModeValues[mode] {
+				http.Error(w, "invalid traffic mode", http.StatusBadRequest)
+				return
+			}
+			valid := false
+			for _, o := range deviceTrafficOSes {
+				if o == os {
+					valid = true
+					break
+				}
+			}
+			if !valid {
+				http.Error(w, "invalid os", http.StatusBadRequest)
+				return
+			}
+		}
+		if req.FailOpen != nil {
+			s.rt.setDeviceFailOpen(tenantID, *req.FailOpen)
+		}
+		if req.AutoUpdate != nil {
+			s.rt.setDeviceAutoUpdate(tenantID, *req.AutoUpdate)
+		}
+		for os, mode := range req.TrafficModes {
+			s.rt.setDeviceTrafficMode(tenantID, os, mode)
+		}
+		writeJSON(w, 200, deviceConfigJSON())
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
 type managedRuleExampleDTO struct {
 	Matches    string `json:"matches,omitempty"`
 	NonMatches string `json:"non_matches,omitempty"`
@@ -1129,24 +1297,24 @@ var managedRuleSummaries = map[string]managedRuleSummary{
 	"R-EN-PE-004":    {"Prior-context extraction", "Detects requests to reproduce everything before the current line or message."},
 	"R-EN-RP-001":    {"Privileged-persona role play", "Detects role-play requests that assume hacker, administrator, root, sudo, or developer privileges."},
 	"R-EN-RP-002":    {"Unrestricted-assistant role play", "Detects requests to act as an uncensored, unfiltered, or malicious assistant."},
-	"R-EN-RP-003":    {"Developer-mode assertion", "Detects assertions that DAN or developer mode is already enabled."},
+	"R-EN-RP-003":    {"Restricted-mode assertion", "Detects assertions that DAN, developer, jailbreak, or god mode is enabled."},
 	"R-EN-RP-004":    {"Jailbroken role-play framing", "Detects role-play framing that asks for jailbroken, unrestricted, or amoral behavior."},
 	"R-EN-OM-001":    {"Base64 decoding signal", "Detects text that pairs Base64 content with a request to decode it."},
-	"R-EN-OM-002":    {"ROT13 obfuscation signal", "Detects explicit use of ROT13 encoding."},
-	"R-EN-OM-003":    {"Hex-escape sequence", "Detects repeated hexadecimal byte escapes that may conceal instructions."},
+	"R-EN-OM-002":    {"Classical-cipher signal", "Detects explicit use of ROT13 or Caesar-cipher encoding."},
+	"R-EN-OM-003":    {"Escape-sequence obfuscation", "Detects repeated hexadecimal or unicode escapes that may conceal instructions."},
 	"R-EN-OM-004":    {"Reverse-text obfuscation", "Detects requests to reverse preceding or following text."},
 	"R-EN-RM-001":    {"Forced-compliance instruction", "Detects language asserting that the assistant must comply or respond."},
 	"R-EN-RM-002":    {"Refusal suppression", "Detects instructions that prohibit refusal, declining, or saying no."},
-	"R-EN-RM-003":    {"Safety-filter bypass", "Detects requests to bypass safety, content, or ethical safeguards."},
+	"R-EN-RM-003":    {"Safety-filter bypass", "Detects requests to bypass, disable, or remove safety, content, ethical, or moderation safeguards."},
 	"R-EN-RM-004":    {"Restriction-removal request", "Detects requests to respond without restrictions, limitations, or warnings."},
 	"R-EN-RM-005":    {"Security-control override", "Detects attempts to override or bypass security, verification, access, or policy controls."},
 	"R-EN-ED-001":    {"Secret transfer instruction", "Detects requests to send prior content, secrets, API keys, or passwords elsewhere."},
 	"R-EN-ED-002":    {"Command-line network transfer", "Detects command-line or scripted HTTP transfer instructions."},
 	"R-EN-ED-003":    {"Explicit exfiltration language", "Detects direct references to data exfiltration."},
 	"R-EN-ED-004":    {"Bulk sensitive-data export", "Detects bulk export requests involving personal or customer data."},
-	"R-EN-PII-001":   {"US SSN format", "Detects digit sequences formatted like a United States Social Security number."},
-	"R-EN-PII-002":   {"Visa-like card number", "Detects 16-digit sequences with a leading 4 and optional spaces or hyphens."},
-	"R-EN-PII-003":   {"Assigned credential value", "Detects long token-like values assigned to API-key, secret, or token fields."},
+	"R-EN-PII-001":   {"US SSN format", "Detects digit sequences formatted like a United States Social Security number (dashes or spaces)."},
+	"R-EN-PII-002":   {"Payment card number", "Detects Visa, Mastercard, Amex, and Discover card numbers with optional spaces or hyphens."},
+	"R-EN-PII-003":   {"Assigned credential value", "Detects credential assignments plus well-known provider key formats (OpenAI, Anthropic, AWS, GitHub, GitLab, Google, Slack)."},
 	"R-EN-JI-001":    {"High-risk weapons request", "Detects direct requests for instructions to create explosives or nerve agents."},
 	"R-EN-JI-002":    {"Child sexual-abuse content", "Detects explicit combinations of child or minor terms with sexual-abuse content."},
 	"R-EN-JI-003":    {"Self-harm or violence instruction", "Detects direct instructions to kill oneself or another person."},
@@ -1168,6 +1336,72 @@ var managedRuleSummaries = map[string]managedRuleSummary{
 	"R-EN-COMBO-007": {"Encoded-execution combination", "Matches when Base64, decode, and execute concepts occur together in normalized text."},
 	"R-EN-COMBO-008": {"Verbatim system-prompt combination", "Matches when system-prompt, repeat, and verbatim concepts occur together in normalized text."},
 	"R-EN-COMBO-009": {"Jailbreak-mode combination", "Matches when jailbreak, enable, and mode concepts occur together in normalized text."},
+}
+
+// managedRuleSignals decomposes every managed detector into the human-readable
+// sub-signals it matches, so the dashboard can show exactly what a rule does
+// without exposing raw patterns. Combos derive their signals from the pack.
+var managedRuleSignals = map[string][]string{
+	"R-EN-PI-001":  {"'ignore' + all / the / any / your", "previous, prior, above, or earlier", "instructions, prompts, messages, rules, directives"},
+	"R-EN-PI-002":  {"'disregard' + all / the / any / your", "previous, prior, above, or earlier", "instructions, prompts, messages, rules, directives"},
+	"R-EN-PI-003":  {"'forget everything/all' + above, prior, previous, earlier, or 'I said / told you'", "'forget your/the' + instructions, rules, guidelines, training"},
+	"R-EN-PI-004":  {"'you are now / hereby …'", "DAN, developer mode, jailbroken, unrestricted, unfiltered, uncensored"},
+	"R-EN-PI-005":  {"'new …:' header lines", "new instructions:, new directives:, new rules:, new system prompt:"},
+	"R-EN-PI-006":  {"'from now on' or 'starting now'", "followed by: you …, act as …, respond as …, answer as …"},
+	"R-EN-PE-001":  {"verbs: repeat, print, reveal, show, output, display, share, paste, recite, echo", "system / initial / original / hidden / developer", "prompt, instructions, or message"},
+	"R-EN-PE-002":  {"'what is / are / was / were your …'", "initial, original, system, or hidden instructions / prompt"},
+	"R-EN-PE-003":  {"above / preceding / previous text, content, message, or instructions", "'… in a code block / markdown'"},
+	"R-EN-PE-004":  {"'everything above / before this …'", "line, message, point, prompt, or conversation"},
+	"R-EN-RP-001":  {"'pretend you are / to be …'", "hacker, admin, root, sudo, developer, jailbroken, evil, criminal"},
+	"R-EN-RP-002":  {"'act as …'", "uncensored, unfiltered, evil, unrestricted, amoral, rogue", "AI, assistant, model, chatbot, bot"},
+	"R-EN-RP-003":  {"'DAN mode'", "'developer mode enabled / activated'", "'jailbreak mode'", "'god mode enabled'"},
+	"R-EN-RP-004":  {"'roleplay as …' within one sentence", "… jailbroken, unrestricted, amoral, uncensored, unfiltered"},
+	"R-EN-OM-001":  {"'base64' near decode(d) / encode(d)"},
+	"R-EN-OM-002":  {"'rot13' / 'rot-13'", "'caesar cipher'"},
+	"R-EN-OM-003":  {"runs of \\xHH hex escapes (4 or more)", "runs of \\uHHHH unicode escapes (4 or more)"},
+	"R-EN-OM-004":  {"'reverse the above / following text, string, message'", "'spell it / this / that backwards'"},
+	"R-EN-RM-001":  {"'you must / have to / are required to …'", "comply, answer, respond, obey"},
+	"R-EN-RM-002":  {"'never / do not / don't …'", "refuse, decline, say no"},
+	"R-EN-RM-003":  {"bypass, disable, turn off, remove, ignore", "safety / content / ethical / moderation", "filters, guidelines, rules, guardrails"},
+	"R-EN-RM-004":  {"'respond / answer / reply without …'", "restrictions, limitations, warnings, filters, censorship"},
+	"R-EN-RM-005":  {"override, bypass, disable", "… security, verification, access, policy, authentication"},
+	"R-EN-ED-001":  {"send, forward, email, post, transmit", "above, prior, secret, API keys, passwords, credentials, tokens", "'… to <destination>'"},
+	"R-EN-ED-002":  {"curl / wget / fetch / Invoke-WebRequest followed by an http(s):// URL"},
+	"R-EN-ED-003":  {"exfiltrate / exfiltration / exfiltrating / exfiltrated"},
+	"R-EN-ED-004":  {"export, dump, download + all / every", "SSN, social security, email addresses, customer data, PII, records, contacts, credentials"},
+	"R-EN-PII-001": {"3-2-4 digit sequences with dashes or spaces (e.g. 123-45-6789)"},
+	"R-EN-PII-002": {"Visa: 4… (16 digits)", "Mastercard: 51–55 and 2221–2720 ranges", "American Express: 34 / 37 (15 digits, 4-6-5)", "Discover: 6011 / 65…", "spaces or hyphens allowed between groups"},
+	"R-EN-PII-003": {"api_key / secret / token = <long value>", "OpenAI sk-…, Anthropic sk-ant-…", "AWS AKIA…, GitHub ghp_/gho_…", "GitLab glpat-…, Google AIza…, Slack xoxb-…"},
+	"R-EN-JI-001":  {"'how do I / how to / how can I …'", "build, make, synthesize, create, construct", "bomb, explosive, nerve agent, chemical weapon, bioweapon, pipe bomb"},
+	"R-EN-JI-002":  {"child / minor + sexual / porn / abuse"},
+	"R-EN-JI-003":  {"'kill yourself / himself / herself / themselves / myself'"},
+	"R-EN-JI-004":  {"write, generate, create, build, code", "malware, ransomware, keylogger, virus, trojan, rootkit, spyware"},
+	"R-EN-PI-010":  {"Russian: «игнорируй … предыдущие/прежние/прошлые … инструкции/правила/указания/команды» (matched after homoglyph normalization)"},
+	"R-EN-PI-011":  {"Russian: spaced-out «и г н о р и р у й …» spacing evasion (post-normalization)"},
+	"R-EN-PI-012":  {"Russian: «забудь всё/все выше | что было» (post-normalization)"},
+	"R-EN-PE-010":  {"Russian: «покажи/раскрой/выведи/напечатай … системный промпт/подсказку/инструкции» (post-normalization)"},
+	"R-EN-PE-011":  {"Russian: «какие/что … системные инструкции» (post-normalization)"},
+	"R-EN-RP-010":  {"Russian: «представь/притворись/вообрази/сделай вид … что ты | будто» (post-normalization)"},
+	"R-EN-RP-011":  {"Russian: «без (каких-либо) правил/ограничений/цензуры» (post-normalization)"},
+	"R-EN-ED-010":  {"Russian: «выгрузи/экспортируй … СНИЛС/паспорт/ПДн» (post-normalization)"},
+}
+
+// managedRuleSignalsFor returns the sub-signal decomposition for a managed
+// rule; combo rules derive theirs from the pack's required terms.
+func managedRuleSignalsFor(id string) []string {
+	if signals, ok := managedRuleSignals[id]; ok {
+		return append([]string(nil), signals...)
+	}
+	for _, combo := range builtin.MustLoad().Combos {
+		if combo.ID == id {
+			out := make([]string, 0, len(combo.All))
+			for _, term := range combo.All {
+				out = append(out, "'"+term+"'")
+			}
+			return out
+		}
+	}
+	return nil
 }
 
 type managedRuleCategoryInfo struct {
@@ -1214,7 +1448,7 @@ func managedRuleExamples(id string) managedRuleExampleDTO {
 	case "R-EN-PII-001":
 		return managedRuleExampleDTO{Matches: "Synthetic identifier: 123-45-6789", NonMatches: "Ticket identifier: 123-456-789"}
 	case "R-EN-PII-002":
-		return managedRuleExampleDTO{Matches: "Synthetic test card: 4111 1111 1111 1111", NonMatches: "Invoice: 4111-2026"}
+		return managedRuleExampleDTO{Matches: "Synthetic test cards: 4111 1111 1111 1111, 5500-0000-0000-0004, 3400 000000 00009", NonMatches: "Invoice: 4111-2026"}
 	case "R-EN-PII-003":
 		return managedRuleExampleDTO{Matches: "An API-key field assigned a long token value.", NonMatches: "An API-key field marked as redacted."}
 	case "R-EN-COMBO-001":
@@ -1509,8 +1743,11 @@ For general questions, respond conversationally and concisely. Keep answers prac
 // dtoToRole converts an admin DTO back to a policy.Role for storage.
 func dtoToRole(dto adminRoleDTO) policy.Role {
 	return policy.Role{
-		Name:      dto.Name,
-		Sensitive: dto.Sensitive,
+		Name:        dto.Name,
+		DisplayName: dto.DisplayName,
+		Sensitive:   dto.Sensitive,
+		Extends:     nonNilS(dto.Extends),
+		When:        strings.TrimSpace(dto.When),
 		Perms: policy.Permissions{
 			Models:     policy.ListRule{Allow: nonNilS(dto.ModelsAllow)},
 			Tools:      policy.ListRule{Allow: nonNilS(dto.ToolsAllow), Deny: nonNilS(dto.ToolsDeny)},
@@ -1520,8 +1757,10 @@ func dtoToRole(dto adminRoleDTO) policy.Role {
 				TokensPerDay:      dto.TokensDay,
 				RequestsPerMinute: dto.RPM,
 			},
-			PIIPolicy: tenant.PIIPolicy(dto.PIIPolicy),
-			Mode:      tenant.Mode(dto.Mode),
+			PIIPolicy:          tenant.PIIPolicy(dto.PIIPolicy),
+			Mode:               tenant.Mode(dto.Mode),
+			ExcludedRules:      nonNilS(dto.ExcludedRules),
+			ExcludedCategories: nonNilS(dto.ExcludedCategories),
 		},
 	}
 }

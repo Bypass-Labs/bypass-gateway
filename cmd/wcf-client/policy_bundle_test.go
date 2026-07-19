@@ -180,6 +180,39 @@ func TestLegacyPolicyDecoderAcceptsAssignedRoleAndRejectsUnknownFields(t *testin
 	}
 }
 
+func TestPolicyBundleTrafficModesRoundTripThroughStrictDecoder(t *testing.T) {
+	bundle := validDesktopPolicyBundle()
+	bundle.TrafficModes = map[string]string{"windows": "all", "macos": "ai_only", "linux": "all_plus_exclusions"}
+	raw, err := json.Marshal(bundle)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	// The enforcer decodes the bundle with DisallowUnknownFields; traffic_modes
+	// must be a known field so a current client accepts it.
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	var got clientPolicyBundleV2
+	if err := dec.Decode(&got); err != nil {
+		t.Fatalf("strict decoder rejected traffic_modes: %v", err)
+	}
+	if m := got.trafficModeForOS("windows"); m != "all" {
+		t.Fatalf("windows mode = %q, want all", m)
+	}
+	if m := got.trafficModeForOS("linux"); m != "all_plus_exclusions" {
+		t.Fatalf("linux mode = %q, want all_plus_exclusions", m)
+	}
+	if m := got.trafficModeForOS("macos"); m != "ai_only" {
+		t.Fatalf("macos mode = %q, want ai_only", m)
+	}
+	// Absent field and unknown OS fall back to the safe ai_only default.
+	if m := (clientPolicyBundleV2{}).trafficModeForOS("windows"); m != "ai_only" {
+		t.Fatalf("absent traffic_modes = %q, want ai_only", m)
+	}
+	if m := got.trafficModeForOS("bsd"); m != "ai_only" {
+		t.Fatalf("unknown OS = %q, want ai_only", m)
+	}
+}
+
 func TestPolicySyncPrefersV2BundleAndPublishesItAtomically(t *testing.T) {
 	bundle := validDesktopPolicyBundle()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -431,7 +464,10 @@ func TestCustomRuleRoleScopeUsesOnlyAssignedDeviceRole(t *testing.T) {
 	}
 }
 
-func TestBundleRejectsFailClosedManagedRuleDowngrade(t *testing.T) {
+func TestBundleAcceptsWeakenedFormerlyFailClosedRule(t *testing.T) {
+	// The tenant may now disable or weaken any managed rule, including former
+	// fail-closed detectors (admins have full control). The client must accept
+	// whatever active/disabled + monitor/block posture the gateway published.
 	bundle := validDesktopPolicyBundle()
 	var failClosedID string
 	for _, rule := range desktopManagedRuleSet.Rules {
@@ -442,13 +478,14 @@ func TestBundleRejectsFailClosedManagedRuleDowngrade(t *testing.T) {
 	}
 	for i := range bundle.ManagedRules {
 		if bundle.ManagedRules[i].ID == failClosedID {
+			bundle.ManagedRules[i].ConfiguredAction = clientRuleMonitor
 			bundle.ManagedRules[i].EffectiveAction = clientRuleMonitor
 			bundle.ManagedRules[i].OverrideLocked = false
 		}
 	}
 	resealDesktopPolicyBundle(&bundle)
-	if _, err := validateClientPolicyBundle(bundle); err == nil || !strings.Contains(err.Error(), "weakened") {
-		t.Fatalf("fail-closed downgrade error = %v", err)
+	if _, err := validateClientPolicyBundle(bundle); err != nil {
+		t.Fatalf("weakened formerly-fail-closed rule should be accepted, got err = %v", err)
 	}
 }
 

@@ -381,3 +381,69 @@ func TestDecompressBody(t *testing.T) {
 		t.Errorf("decompressBody unknown = %q", got)
 	}
 }
+
+// TestTrafficModeControlsInterceptionScope proves the admin-selected traffic
+// routing mode actually changes what the client intercepts: ai_only limits the
+// proxy to AI hosts, while "all" pulls every web destination into scope (and the
+// PAC follows), so picking "All traffic" really does route non-AI hosts through
+// the gateway. Infrastructure hosts stay excluded regardless.
+func TestTrafficModeControlsInterceptionScope(t *testing.T) {
+	buildProxy := func(mode string) *Proxy {
+		bundle := validDesktopPolicyBundle()
+		bundle.ApplicationPolicy.Mode = applicationpolicy.ModeDenylist
+		if mode != "" {
+			bundle.TrafficModes = map[string]string{clientTrafficOS(): mode}
+		}
+		resealDesktopPolicyBundle(&bundle)
+		validated, err := validateClientPolicyBundle(bundle)
+		if err != nil {
+			t.Fatalf("validate bundle: %v", err)
+		}
+		enforcer := NewPolicyEnforcer(nil)
+		enforcer.applyPolicyBundle(validated)
+		proxy := NewProxy(&Config{path: filepath.Join(t.TempDir(), "client-config.json")}, nil)
+		proxy.SetEnforcer(enforcer)
+		return proxy
+	}
+
+	// Default (ai_only): a non-AI host is out of scope; the PAC does not force
+	// full coverage. A known AI host stays in scope.
+	aiOnly := buildProxy("")
+	if m := aiOnly.trafficMode(); m != "ai_only" {
+		t.Fatalf("default traffic mode = %q, want ai_only", m)
+	}
+	if aiOnly.isAIHost("news.example") {
+		t.Fatal("ai_only mode intercepted a non-AI host")
+	}
+	if aiOnly.RequiresFullInterceptionScope() {
+		t.Fatal("ai_only mode requested full interception scope (PAC would route everything)")
+	}
+	if !aiOnly.isAIHost("tenant.example.ai") {
+		t.Fatal("ai_only mode dropped a known policy host")
+	}
+
+	// "all": every web destination is in scope and the PAC routes everything;
+	// infrastructure is still excluded.
+	all := buildProxy("all")
+	if all.trafficMode() != "all" {
+		t.Fatalf("traffic mode = %q, want all", all.trafficMode())
+	}
+	if !all.isAIHost("news.example") {
+		t.Fatal("all mode did not intercept a non-AI host")
+	}
+	if !all.RequiresFullInterceptionScope() {
+		t.Fatal("all mode did not request full interception scope for the PAC")
+	}
+	for _, infra := range all.InfrastructureDomains() {
+		if all.isAIHost(infra) {
+			t.Fatalf("all mode intercepted an infrastructure host %q", infra)
+		}
+	}
+
+	// "all_plus_exclusions": behaves like all until an operator exclusion list is
+	// delivered, but never intercepts infrastructure and still forces full scope.
+	excl := buildProxy("all_plus_exclusions")
+	if !excl.isAIHost("news.example") || !excl.RequiresFullInterceptionScope() {
+		t.Fatal("all_plus_exclusions mode did not route general traffic")
+	}
+}

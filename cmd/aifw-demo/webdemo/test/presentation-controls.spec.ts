@@ -1092,7 +1092,7 @@ test.describe('presentation-safe controls', () => {
 
   test('dashboard dialogs isolate focus, close with Escape, and restore their trigger', async ({ page }) => {
     await page.goto('/app?view=rules');
-    const newRule = page.getByRole('button', { name: 'Create manual rule' });
+    const newRule = page.getByRole('button', { name: 'Create rule' });
     await newRule.click();
     await expect(page.locator('#drawer')).toHaveRole('dialog');
     await expect(page.locator('#policyRuleName')).toBeFocused();
@@ -1306,7 +1306,7 @@ test.describe('presentation-safe controls', () => {
     await page.goto('/app?tenant=acme&view=overview');
     await expect(page.getByRole('group', { name: 'Dashboard date range' }).getByRole('button', { name: '30d' })).toHaveAttribute('aria-pressed', 'true');
     await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('rules'));
-    await page.getByRole('button', { name: 'Create manual rule' }).click();
+    await page.getByRole('button', { name: 'Create rule' }).click();
     await expect(page.locator('#policyRuleAction')).toHaveValue('monitor');
     await page.locator('#policyRuleAction').selectOption('block');
     await expect(page.locator('#policyRuleAction')).toHaveValue('block');
@@ -1466,11 +1466,11 @@ test.describe('presentation-safe controls', () => {
       : route.fallback());
     await page.goto('/app?tenant=acme&view=rules');
     await expect(page.locator('[data-admin-error="tenant-rules"]')).toContainText('policy service unavailable (HTTP 503)');
-    await expect(page.getByRole('button', { name:'Create manual rule' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name:'Create rule' })).toHaveCount(0);
     policyUnavailable = false;
     await page.getByRole('button', {name:'Retry'}).click();
     await expect(page.getByRole('heading', {name:'Rules'})).toBeVisible();
-    await expect(page.getByRole('button', {name:'Create manual rule'})).toBeEnabled();
+    await expect(page.getByRole('button', {name:'Create rule'})).toBeEnabled();
   });
 
   test('activity pagination uses native disabled controls at the result boundary', async ({ page }) => {
@@ -1541,7 +1541,7 @@ test.describe('presentation-safe controls', () => {
     });
     await page.goto('/app?view=rules');
     await expect(page.getByRole('heading', { name: 'Rules' })).toBeVisible();
-    await page.getByRole('button', { name: 'Create manual rule' }).click();
+    await page.getByRole('button', { name: 'Create rule' }).click();
     await page.locator('#policyRuleName').fill('Project Atlas');
     await page.locator('#policyRuleKeywords').fill('atlas, horizon');
     await page.locator('[name="except_data_type"][value="api_key"]').check();
@@ -1575,7 +1575,7 @@ test.describe('presentation-safe controls', () => {
       if(path==='/api/admin/policy/rules'&&request.method()==='POST')writes.push(request.postDataJSON() as Record<string,any>);
     });
     await page.goto('/app?tenant=acme&view=rules');
-    await page.getByRole('button',{name:'Create manual rule'}).click();
+    await page.getByRole('button',{name:'Create rule'}).click();
     await page.getByRole('tab',{name:'JSON representation'}).click();
     const representation=page.locator('#policyRuleRepresentation');
     const draft=page.getByRole('button',{name:'Review draft'});
@@ -1625,7 +1625,7 @@ test.describe('presentation-safe controls', () => {
 
   test('rule publication actions expose exact readiness reasons and final commands', async ({ page }) => {
     await page.goto('/app?tenant=acme&view=rules');
-    await page.getByRole('button', { name:'Create manual rule' }).click();
+    await page.getByRole('button', { name:'Create rule' }).click();
     const draft=page.getByRole('button', { name:'Review draft' });
     const activate=page.getByRole('button', { name:'Review activation' });
     await expect(draft).toBeDisabled();
@@ -1660,7 +1660,8 @@ test.describe('presentation-safe controls', () => {
       return route.fulfill({ status:503, contentType:'application/json', body:JSON.stringify(body) });
     });
     await page.goto('/app?tenant=acme&view=rules');
-    await page.getByRole('button', { name:'Create with AI' }).click();
+    await page.getByRole('button', { name:'Create rule', exact:true }).click();
+    await page.getByRole('button', { name:'✦ Draft with AI' }).click();
     await page.locator('#policyAIInstruction').fill('Monitor API keys in ChatGPT for developers.');
     await page.getByRole('button', { name:'Create proposals for review' }).click();
     await expect(page.getByRole('button', { name:'Retry identical proposal' })).toBeVisible();
@@ -2610,10 +2611,10 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(() => assignment).toEqual({ device_id: 'dev-1', tenant_id: 'acme', role: 'it' });
     const notice = page.locator('#deviceRoleClientSyncNotice');
     await expect(notice.getByRole('heading', { name: 'Client synchronization pending' })).toBeVisible();
-    await expect(notice).toContainText('Role it was assigned to alice-laptop.');
+    await expect(notice).toContainText('Group it was assigned to alice-laptop.');
     await expect(notice).toContainText('poll every 15 seconds');
     await expect(notice).toContainText('localhost:8401');
-    await expect(notice).toContainText('Role: it');
+    await expect(notice).toContainText('Group: it');
     await expect(page.locator('.sg-toast').filter({ hasText: 'Client synchronization is pending' })).toBeVisible();
 
     await notice.getByRole('button', { name: 'I confirmed the client updated' }).click();
@@ -3286,7 +3287,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-integration-status="entra"]')).toHaveText('Status unavailable');
     await expect(page.locator('a[data-integration-action="entra"]')).toBeVisible();
     await expect(page.locator('button[data-integration-action="okta"]')).toBeDisabled();
-    await expect(page.locator('[data-integration-status="okta"]')).toHaveText('Unavailable in this build');
+    await expect(page.locator('[data-integration-status="okta"]')).toHaveText('Coming soon');
   });
 
   test('device role failure leaves device evidence visible and does not depend on the unused fleet endpoint', async ({ page }) => {
