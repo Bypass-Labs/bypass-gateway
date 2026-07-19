@@ -105,7 +105,7 @@ export function showOverlay(companyName?: string, referenceId?: string): void {
 
   const id = (referenceId || '').trim();
   if (id) {
-    bodyEl.textContent = `This request was blocked by ${owner}'s AI policy. If you believe this is a mistake, contact your IT department and share the reference ID below — they can look it up in the activity log to review this request and its full details.`;
+    bodyEl.textContent = `This request was blocked by ${owner}'s AI policy. If you believe this is a mistake, contact your IT department and share the reference ID below.`;
     refIdEl.textContent = id;
     refWrap.style.display = 'block';
   } else {
