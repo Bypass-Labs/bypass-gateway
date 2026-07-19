@@ -10874,7 +10874,7 @@ function wcPolIndexPaint(root){
     const denyBadge=!ma?`<span class="pbadge deny">${tr('d.pol.deniesall')}</span>`:'';
     const stagedBadge=(P.dirty&&P.cur===r.name)?`<span class="pbadge staged">${tr('d.pol.staged')}</span>`:'';
     return `<button type="button" class="prow" data-team="${esc(r.name)}">
-      <span class="pteam"><b>${esc(wcRolePretty(r))}</b>${scopeBadge}${denyBadge}${stagedBadge}<span class="sub">${esc(applies)}${r.extends&&r.extends.length?' · '+esc(tr('d.pol.inherits'))+' '+r.extends.map(x=>esc(wcRolePretty({name:x}))).join(', '):''} · ${t.users} ${tr('d.pol.members')}</span></span>
+      <span class="pteam"><b>${esc(wcRolePretty(r))}</b>${scopeBadge}${denyBadge}${stagedBadge}<span class="sub">${applies}${r.extends&&r.extends.length?' · '+esc(tr('d.pol.inherits'))+' '+r.extends.map(x=>esc(wcRolePretty({name:x}))).join(', '):''} · ${t.users} ${tr('d.pol.members')}</span></span>
       <span class="psumm">
         <span class="pc"><span class="ml">${tr('d.pol.col.models')} </span>${ma}</span>
         <span class="pc"><span class="ml">${tr('d.pol.col.tools')} </span>${ta}</span>

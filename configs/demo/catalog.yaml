@@ -41,6 +41,10 @@ models:
     provider: anthropic
     tier: standard
     tags: [chat]
+  - id: claude-fable-5
+    provider: anthropic
+    tier: frontier
+    tags: [chat, reasoning]
   - id: claude-opus-4-8
     provider: anthropic
     tier: frontier
