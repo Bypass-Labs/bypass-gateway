@@ -355,13 +355,13 @@
         <!-- ARCHITECTURE -->
         <section class="doc-section" id="architecture">
           <h2><span class="num">02</span> How it fits together</h2>
-          <p>WebCook has three planes: the <strong>clients</strong> that route AI traffic off your devices, the <strong>gateway</strong> that inspects and decides, and the <strong>control plane</strong> — the dashboard — where you author policy and review what happened.</p>
+          <p>WebCook has three planes: the <strong>clients</strong>, the <strong>gateway</strong> that inspects and decides, and the <strong>control plane</strong> — the dashboard — where you author policy and review what happened. The desktop agent routes supported AI traffic; the browser extension observes supported browser AI API calls and can gate managed in-page composer submissions before the page sends them. It is not a transparent proxy or MITM.</p>
 
           <div class="diagram">
             <div class="flow">
               <div class="flow-node">
                 <div class="fn-t">Clients</div>
-                <div class="fn-d">Browser extension + desktop agent (macOS / Windows / Linux). Route AI-bound traffic; enforce the last-synced policy locally, even offline.</div>
+                <div class="fn-d">Desktop agent (macOS / Windows / Linux) routes supported AI traffic. The browser extension observes AI API calls and gates supported in-page composer submissions with the last-synced policy, even offline.</div>
               </div>
               <div class="flow-arrow">→</div>
               <div class="flow-node accent">
@@ -421,7 +421,7 @@
           </figure>
 
           <h3>2 · Install a client</h3>
-          <p>Two clients route AI traffic off a device: the <strong>desktop agent</strong> (Windows / macOS / Linux) and the <strong>browser extension</strong>. Both enroll with the same <strong>Tenant URL + App ID</strong> from step 1. The commands below use the sample values for the "Meridian Bank" tenant — substitute your own:</p>
+          <p>Two clients cover AI use on a device: the <strong>desktop agent</strong> (Windows / macOS / Linux) routes supported AI traffic, while the <strong>browser extension</strong> observes supported browser AI API calls and can gate managed composer submissions before the page's network request. Both enroll with the same <strong>Tenant URL + App ID</strong> from step 1. The commands below use the sample values for the "Meridian Bank" tenant — substitute your own:</p>
 
           <div class="creds">
             <div class="creds-h">Enrollment credentials · example</div>
@@ -501,7 +501,7 @@ chmod +x wcf-client</pre>
               <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.webcook.app</span></div>
               <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
             </div>
-            <p>The extension registers as a device, receives its identity, and pulls its first policy bundle — after which it inspects AI traffic in the browser and shows the block banner when a request is stopped. For a managed fleet, push these values with the extension policy through your browser's enterprise management (Chrome/Edge policy, Intune) so no user types anything.</p>
+            <p>The extension registers as a device, receives its identity, and pulls its first policy bundle. It observes supported browser AI API traffic and, on managed composer pages, stops policy-matched submissions before the page sends them; it is not a transparent proxy. For a managed fleet, push these values with the extension policy through your browser's enterprise management (Chrome/Edge policy, Intune) so no user types anything.</p>
             <div class="note">
               <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
               <p>The extension and desktop agent can run side by side. The extension governs browser AI use; the desktop agent covers native apps and anything else on the device per your <a href="#device-config" class="inline">traffic-routing</a> mode.</p>
@@ -940,9 +940,9 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
           <ul>
             <li>It attributes the block to <strong>your organization's AI policy</strong>, by company name — so it reads as your governance, not a mysterious third party.</li>
             <li>It tells the user exactly what to do if they think it is a mistake: <strong>contact IT</strong>, and share the reference ID.</li>
-            <li>It shows a <strong>reference ID</strong> — the identifier for this exact event. It never exposes which internal rule matched.</li>
+            <li>It shows a <strong>reference ID</strong> — the identifier for the queued block event. It never exposes which internal rule matched.</li>
           </ul>
-          <p>That reference ID is the bridge to investigation: an admin pastes it into <a href="#activity" class="inline">Activity</a> and lands on the exact event, with its full context. The user gets a way to ask for help; the admin gets everything they need to answer.</p>
+          <p>When an audit-persistent gateway receives the queued event, that reference ID is the bridge to investigation: an admin pastes it into <a href="#activity" class="inline">Activity</a> and lands on the exact event, with its full context. The user gets a way to ask for help; the admin gets everything they need to answer. A no-database demo retains and retries queued block evidence until durable audit persistence is available.</p>
         </section>
 
         <!-- AUDIT -->
@@ -968,9 +968,9 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
           <p>Activity is the record of every inspected request across your fleet — who asked, which model, which policy and rules applied, and the verdict. It is where a vague report ("my request got blocked") becomes a specific answer.</p>
           <figure>
             <img src="/docs/assets/11-activity.jpg" alt="The Activity screen listing inspected AI requests with verdicts and filters." loading="lazy">
-            <figcaption><b>Activity.</b> Every inspected request, filterable by provider, model, verdict, and more. Open any event for its full evidence — including the <b>Event ID</b> that matches the reference on a user's block banner.</figcaption>
+            <figcaption><b>Activity.</b> Every reported request, filterable by provider, model, verdict, and more. Open any durably received block event for its full evidence — including the <b>Event ID</b> that matches the reference on a user's block banner.</figcaption>
           </figure>
-          <p>The workflow closes the loop from the <a href="#block" class="inline">block experience</a>: a user is blocked and gets a reference ID; they send it to IT; an admin searches Activity, opens the event, and sees the model, the policy, the matched rules, and the timestamp — everything needed to decide whether the block was right and, if not, which group or policy to adjust.</p>
+          <p>The workflow closes the loop from the <a href="#block" class="inline">block experience</a>: a user is blocked and gets a reference ID; they send it to IT; after the queued event reaches an audit-persistent gateway, an admin searches Activity, opens the event, and sees the model, the policy, the matched rules, and the timestamp — everything needed to decide whether the block was right and, if not, which group or policy to adjust.</p>
           <div class="diagram">
             <div class="flow">
               <div class="flow-node block-tint">
@@ -985,7 +985,7 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
               <div class="flow-arrow">→</div>
               <div class="flow-node">
                 <div class="fn-step">3 · Admin</div>
-                <div class="fn-t">Searches Activity</div><div class="fn-d">The reference is the <b>Event ID</b> — one exact match.</div>
+                <div class="fn-t">Searches Activity</div><div class="fn-d">After durable receipt, the reference is the <b>Event ID</b> — one exact match.</div>
               </div>
               <div class="flow-arrow">→</div>
               <div class="flow-node accent">
@@ -996,7 +996,7 @@ tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
           </div>
           <div class="note">
             <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-            <p>This is the same identifier end to end: the <strong>reference ID</strong> on the block banner is the <strong>Event ID</strong> in Activity. One string ties the person's experience to the admin's evidence.</p>
+            <p>After durable receipt, this is the same identifier end to end: the <strong>reference ID</strong> on the block banner is the <strong>Event ID</strong> in Activity. One string ties the person's experience to the admin's evidence.</p>
           </div>
         </section>
 
