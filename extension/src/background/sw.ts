@@ -19,6 +19,7 @@ import {
   toEnrollmentIdentity,
 } from '../shared/enrollment-identity.js';
 import { detectAccountContext } from './inventory.js';
+import { humanizeTenant } from '../shared/tenant-name.js';
 import { buildUsagePayload } from './usage-payload.js';
 import {
   effectiveCompiledRules,
@@ -505,10 +506,12 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       const identity = await getEnrollmentIdentity();
       if (!isRuntimePolicyReady(identity)) throw new Error('policy unavailable');
       const bundle = activeBundle!;
+      const { tenant_id: gTenant } = await chrome.storage.local.get('tenant_id') as { tenant_id?: string };
       const response: GetApplicationDecisionResponse = {
         decision: evaluateApplication(bundle.application_policy, msg.domain),
         policy_version: bundle.policy_version,
         bundle_version: bundle.bundle_version,
+        tenant_display_name: humanizeTenant(gTenant),
       };
       return response;
     }
@@ -519,7 +522,7 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       const bundle = activeBundle!;
       const decision = evaluateApplication(bundle.application_policy, msg.domain);
       const eventType = decision.disposition === 'block' ? 'block' : 'allow';
-      await enqueuePolicyEvent(eventType, msg.domain, [], [], decision);
+      await enqueuePolicyEvent(eventType, msg.domain, [], [], decision, msg.reference_id);
       return { ok: true };
     }
 
@@ -547,7 +550,7 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       if (!isRuntimePolicyReady(await getEnrollmentIdentity())) {
         return { ok: false, error: 'policy unavailable' };
       }
-      await enqueuePolicyEvent('block', msg.domain, msg.rule_ids ?? [], msg.rule_outcomes ?? []);
+      await enqueuePolicyEvent('block', msg.domain, msg.rule_ids ?? [], msg.rule_outcomes ?? [], undefined, msg.reference_id);
       return { ok: true };
     }
 
@@ -734,6 +737,7 @@ async function enqueuePolicyEvent(
   ruleIDs: string[],
   outcomes: RuleOutcome[],
   suppliedDecision?: ApplicationDecision,
+  referenceId?: string,
 ): Promise<void> {
   const { tenant_id, wcf_device_id } = await chrome.storage.local.get([
     'tenant_id', 'wcf_device_id',
@@ -744,6 +748,9 @@ async function enqueuePolicyEvent(
     try { decision = evaluateApplication(bundle.application_policy, domain); } catch { /* omit invalid evidence */ }
   }
   const event: SensorEvent = {
+    // Reference ID shown to the user in the block overlay, so IT can find this
+    // exact event in the activity log.
+    ...(referenceId ? { id: referenceId } : {}),
     type,
     domain,
     timestamp: new Date().toISOString(),

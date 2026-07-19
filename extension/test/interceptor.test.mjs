@@ -39,7 +39,10 @@ class FakeDocument {
 
   createElement() {
     const banner = { style: { display: 'none' } };
-    const rules = { textContent: '' };
+    const title = { textContent: '' };
+    const body = { textContent: '' };
+    const refWrap = { style: { display: 'none' } };
+    const refId = { textContent: '' };
     const dismiss = { addEventListener() {} };
     return {
       id: '',
@@ -48,7 +51,10 @@ class FakeDocument {
           innerHTML: '',
           querySelector(selector) {
             if (selector === '.wcf-banner') return banner;
-            if (selector === '.rules') return rules;
+            if (selector === '.wcf-title') return title;
+            if (selector === '.wcf-banner p') return body;
+            if (selector === '.wcf-ref') return refWrap;
+            if (selector === '.wcf-ref-id') return refId;
             if (selector === '.dismiss') return dismiss;
             return null;
           },
