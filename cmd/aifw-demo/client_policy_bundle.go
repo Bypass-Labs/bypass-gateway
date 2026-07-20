@@ -234,6 +234,16 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 		}
 		profile = clientPolicyNoCapabilityWireProfile(clientVersion)
 	}
+	routingConfig := defaultDeviceRoutingConfig()
+	if profile.includesFailOpenAndTrafficModes() {
+		routingConfig, err = s.rt.deviceRoutingConfig(r.Context(), rec.TenantID)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+				"error": "device routing config unavailable", "code": "device_routing_config_unavailable",
+			})
+			return
+		}
+	}
 	ruleSet := profile.managedRuleSet()
 	managed := make([]clientManagedRuleDTO, 0, len(ruleSet.Rules)+len(ruleSet.Combos))
 	appendManaged := func(id, category string, severity rules.Severity, configured ruleAction, failClosed bool, version string) {
@@ -311,9 +321,9 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 	// field must never fail-close an older proxy (see FailOpen above).
 	var trafficModes map[string]string
 	if profile.includesFailOpenAndTrafficModes() {
-		for _, mode := range s.rt.deviceTrafficModesFor(rec.TenantID) {
+		for _, mode := range routingConfig.TrafficModes {
 			if mode != "ai_only" {
-				trafficModes = s.rt.deviceTrafficModesFor(rec.TenantID)
+				trafficModes = routingConfig.TrafficModes
 				break
 			}
 		}
@@ -322,7 +332,7 @@ func (s *demoServer) handleClientPolicyBundle(w http.ResponseWriter, r *http.Req
 	// empty lists so the wire stays minimal (matches traffic_modes above).
 	var trafficExclusions map[string][]trafficExclusion
 	if profile.includesTrafficExclusions() {
-		for os, list := range s.rt.deviceTrafficExclusionsFor(rec.TenantID) {
+		for os, list := range routingConfig.TrafficExclusions {
 			if len(list) == 0 {
 				continue
 			}

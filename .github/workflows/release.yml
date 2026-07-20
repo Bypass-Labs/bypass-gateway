@@ -993,8 +993,95 @@ jobs:
             }
 
             $proxyDecision = 'PROXY 127.0.0.1:18440'
-            $initialPAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
-              -TimeoutSec 5 -NoProxy).Content
+
+            # Cycle every Windows traffic mode against the same installed
+            # process. This catches stale policy/PAC state that a reinstall or
+            # a client-only unit test would hide.
+            # Use a selective application posture so traffic_modes, rather
+            # than Monitor's intentionally full application coverage, is the
+            # only variable that widens the PAC.
+            $routingPhaseBody = @{
+              app_id = 'smoke-new-app'
+              device_id = [string] $newConfig.device_id
+              phase = 'routing-ai-only'
+            } | ConvertTo-Json -Compress
+            $routingPhase = Invoke-RestMethod `
+              "$gatewayControlURL/test/desktop-policy-phase" -Method Post `
+              -Headers @{ Authorization = "Bearer $($newConfig.auth_token)" } `
+              -ContentType 'application/json' -Body $routingPhaseBody -TimeoutSec 5 -NoProxy
+            if (-not $routingPhase.ok) {
+              throw 'Smoke gateway did not accept the selective routing policy phase'
+            }
+            $aiOnlyControl = Invoke-RestMethod `
+              "$gatewayControlURL/control/traffic-mode?mode=ai_only" `
+              -Method Post -TimeoutSec 5 -NoProxy
+            if (-not $aiOnlyControl.ok) {
+              throw 'Smoke gateway did not accept Windows AI-only mode'
+            }
+            $aiOnlyPAC = $null
+            for ($attempt = 0; $attempt -lt 120; $attempt++) {
+              $candidatePAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
+                -TimeoutSec 5 -NoProxy).Content
+              $nonAIDecision = Invoke-PACDecision $candidatePAC `
+                'https://www.iana.org/domains/reserved' 'www.iana.org'
+              $aiDecision = Invoke-PACDecision $candidatePAC `
+                'https://claude.ai/api/messages' 'claude.ai'
+              if ($nonAIDecision -eq 'DIRECT' -and $aiDecision -eq $proxyDecision) {
+                $aiOnlyPAC = $candidatePAC
+                break
+              }
+              Start-Sleep -Milliseconds 250
+            }
+            if (-not $aiOnlyPAC) {
+              throw 'Installed client did not refresh Windows AI-only routing without restart'
+            }
+
+            $allControl = Invoke-RestMethod `
+              "$gatewayControlURL/control/traffic-mode?mode=all" `
+              -Method Post -TimeoutSec 5 -NoProxy
+            if (-not $allControl.ok) {
+              throw 'Smoke gateway did not accept Windows all-traffic mode'
+            }
+            $allPAC = $null
+            for ($attempt = 0; $attempt -lt 120; $attempt++) {
+              $candidatePAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
+                -TimeoutSec 5 -NoProxy).Content
+              if ((Invoke-PACDecision $candidatePAC `
+                  'https://www.iana.org/domains/reserved' 'www.iana.org') -eq $proxyDecision) {
+                $allPAC = $candidatePAC
+                break
+              }
+              Start-Sleep -Milliseconds 250
+            }
+            if (-not $allPAC) {
+              throw 'Installed client did not refresh Windows all-traffic routing without restart'
+            }
+            Assert-PACDecision $allPAC `
+              'https://claude.ai/api/messages' 'claude.ai' $proxyDecision
+            Assert-PACDecision $allPAC `
+              'https://gateway.webcook.app/api/client/policy-bundle' 'gateway.webcook.app' 'DIRECT'
+            Assert-PACDecision $allPAC `
+              'http://127.0.0.1:18431/health' '127.0.0.1' 'DIRECT'
+
+            $allPlusControl = Invoke-RestMethod `
+              "$gatewayControlURL/control/traffic-mode?mode=all_plus_exclusions" `
+              -Method Post -TimeoutSec 5 -NoProxy
+            if (-not $allPlusControl.ok) {
+              throw 'Smoke gateway did not accept Windows all-plus-exclusions mode'
+            }
+            $initialPAC = $null
+            for ($attempt = 0; $attempt -lt 120; $attempt++) {
+              $candidatePAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
+                -TimeoutSec 5 -NoProxy).Content
+              if ($candidatePAC -match [regex]::Escape('direct-token')) {
+                $initialPAC = $candidatePAC
+                break
+              }
+              Start-Sleep -Milliseconds 250
+            }
+            if (-not $initialPAC) {
+              throw 'Installed client did not refresh Windows all-plus-exclusions routing without restart'
+            }
             foreach ($excluded in @(
               [pscustomobject]@{ URL = 'https://example.com/docs'; Host = 'example.com' },
               [pscustomobject]@{ URL = 'https://docs.example.com/docs'; Host = 'docs.example.com' },

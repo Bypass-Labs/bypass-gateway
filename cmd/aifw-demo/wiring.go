@@ -104,12 +104,14 @@ type demoRuntime struct {
 	// Device fail-safe behavior per tenant (client action when the gateway is
 	// unreachable). Absent key => fail open (default). In-memory for the demo.
 	deviceFailOpen sync.Map
-	// Per-OS traffic routing (tenant => map[os]mode) and client auto-update
-	// (tenant => bool). Config surface only; in-memory for the demo.
+	// Per-OS traffic routing (tenant => map[os]mode) uses these maps only when
+	// Postgres is unavailable. Production reads/writes demo.device_routing_configs
+	// so dashboard and client-sync requests agree across gateway instances.
 	deviceTrafficModes sync.Map
+	// Client auto-update remains an in-process demo setting.
 	deviceAutoUpdate   sync.Map
-	// Per-OS host exclusions for the all_plus_exclusions routing mode
-	// (tenant => map[os][]trafficExclusion). Config surface only; in-memory.
+	// Per-OS exclusions use the same durable production record as routing modes;
+	// this map is the no-Postgres fallback.
 	deviceTrafficExclusions sync.Map
 	// Directory groups per tenant (tenant => []adminGroup). SSO groups seed from
 	// the org registry; manual groups are admin-created. In-memory for the demo.

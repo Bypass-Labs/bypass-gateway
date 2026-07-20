@@ -268,6 +268,34 @@ func TestFleetEnrollmentVersionMigrationDoesNotTrustExistingTelemetry(t *testing
 	}
 }
 
+func TestDeviceRoutingConfigMigrationIsDurableAndRollbackSafe(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0039_device_routing_config.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 39 has no Down section")
+	}
+	for _, statement := range []string{
+		"CREATE TABLE IF NOT EXISTS demo.device_routing_configs",
+		"traffic_modes JSONB NOT NULL",
+		"traffic_exclusions JSONB NOT NULL",
+		"revision BIGINT NOT NULL DEFAULT 1",
+		"traffic_modes - 'windows' - 'macos' - 'linux'",
+		"traffic_modes->>'windows' IN ('all','ai_only','all_plus_exclusions')",
+		"GRANT SELECT, INSERT, UPDATE ON demo.device_routing_configs",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("migration 39 Up is missing %q", statement)
+		}
+	}
+	if strings.Contains(down, "DROP TABLE") ||
+		!strings.Contains(down, "Retain enforcement state across binary rollback") {
+		t.Fatal("migration 39 Down must retain durable routing enforcement state")
+	}
+}
+
 func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
 	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
 	if err != nil {
