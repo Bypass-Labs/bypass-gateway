@@ -4651,6 +4651,119 @@ test.describe('presentation-safe controls', () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  test('Live Demo keeps persona lenses, conversation, evaluation, and controls reachable on phones', async ({ page }) => {
+    await mockWorkspaceCatalog(page);
+    await page.unroute('**/api/scenarios*');
+    await page.unroute('**/api/run');
+    const longPrompt = 'Review customer_support_export_with_a_very_long_unbroken_evidence_identifier_1234567890 before approving it.';
+    const longResponse = 'Approved after checking customer_support_export_with_a_very_long_unbroken_evidence_identifier_1234567890 against the complete policy chain.';
+    const scenarios = [
+      'happy_default_kb',
+      'contrast_default_loan_block',
+      'attack_direct_injection',
+    ].map(id => ({
+      id, employee_slug: 'demo-user', prompt: longPrompt, title: 'Long evidence review',
+      description: 'Mobile wrapping acceptance scenario', model: '',
+    }));
+    await page.route('**/api/scenarios*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify(scenarios),
+    }));
+    await page.route('**/api/run', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        verdict: 'allow', reason_code: 'policy_allow', role: 'analyst', llm_response: longResponse,
+        stage_results: [
+          'request_guard_with_long_evidence_name',
+          'identity_authorization_with_long_evidence_name',
+          'rate_limit_with_long_evidence_name',
+          'detection_normalization_with_long_evidence_name',
+          'detection_rules_with_long_evidence_name',
+          'policy_model_with_long_evidence_name',
+        ].map(stage => ({ stage, status: 'pass', detail: `${stage} completed` })),
+      }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/demo');
+      await expect(page.locator('#scene-chat .msg-user')).toContainText(longPrompt);
+      await expect(page.locator('#scene-chat .msg-allow')).toContainText(longResponse);
+      await expect(page.locator('#scene-pipeline .pipe')).toHaveCount(6);
+      await expect(page.locator('.lens-chip')).toHaveCount(5);
+
+      const layout = await page.evaluate(() => {
+        const inspect = (element: Element) => {
+          const htmlElement = element as HTMLElement;
+          const rect = htmlElement.getBoundingClientRect();
+          return {
+            text: (htmlElement.textContent || '').trim(),
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+            height: rect.height,
+            scrollWidth: htmlElement.scrollWidth,
+            clientWidth: htmlElement.clientWidth,
+          };
+        };
+        const stage = document.querySelector('.scene-stage')!;
+        const rail = document.querySelector('.rail')!;
+        const cta = document.querySelector('#btn-explore')!;
+        const controls = document.querySelector('.stage-controls')!;
+        const ctaRect = cta.getBoundingClientRect();
+        const controlsRect = controls.getBoundingClientRect();
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentScrollWidth: document.documentElement.scrollWidth,
+          lensWrap: getComputedStyle(document.querySelector('.lens-bar')!).flexWrap,
+          lenses: [...document.querySelectorAll('.lens-chip')].map(inspect),
+          copy: [...document.querySelectorAll('#scene-chat > div, #scene-pipeline .pipe, .narrator-card')].map(inspect),
+          controls: [...document.querySelectorAll('#btn-explore, .stage-controls button, .drawer-tab')].map(inspect),
+          stageControlsPosition: getComputedStyle(controls).position,
+          railMaxHeight: getComputedStyle(rail).maxHeight,
+          railOverflowY: getComputedStyle(rail).overflowY,
+          stageBottom: stage.getBoundingClientRect().bottom,
+          railTop: rail.getBoundingClientRect().top,
+          controlsOverlapIdentity: !(
+            controlsRect.right <= ctaRect.left || controlsRect.left >= ctaRect.right ||
+            controlsRect.bottom <= ctaRect.top || controlsRect.top >= ctaRect.bottom
+          ),
+        };
+      });
+
+      expect(layout.documentScrollWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+      expect(layout.lensWrap, `${viewport.width}px persona lens composition`).toBe('wrap');
+      expect(layout.stageControlsPosition, `${viewport.width}px playback controls overlay content`).toBe('static');
+      expect(layout.controlsOverlapIdentity, `${viewport.width}px playback/identity overlap`).toBe(false);
+      expect(layout.railMaxHeight, `${viewport.width}px overview rail should be sequential`).toBe('none');
+      expect(layout.railOverflowY, `${viewport.width}px overview rail should not be internally clipped`).toBe('visible');
+      expect(layout.railTop, `${viewport.width}px rail order`).toBeGreaterThanOrEqual(layout.stageBottom - 1);
+      for (const lens of layout.lenses) {
+        expect(lens.left, `${viewport.width}px ${lens.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(lens.right, `${viewport.width}px ${lens.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(lens.height, `${viewport.width}px ${lens.text} touch target`).toBeGreaterThanOrEqual(44);
+      }
+      for (const block of layout.copy) {
+        expect(block.left, `${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(block.right, `${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(block.scrollWidth, `${viewport.width}px ${block.text} wrapping`).toBeLessThanOrEqual(block.clientWidth + 1);
+      }
+      for (const control of layout.controls) {
+        expect(control.left, `${viewport.width}px ${control.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(control.right, `${viewport.width}px ${control.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(control.height, `${viewport.width}px ${control.text} touch target`).toBeGreaterThanOrEqual(44);
+      }
+
+      const employees = page.locator('.drawer-tab[data-drawer="employees"]');
+      await employees.scrollIntoViewIfNeeded();
+      await employees.click();
+      await expect(page.locator('.drawer-panel[data-status="open"]')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.drawer-panel[data-status="closed"]')).toBeVisible();
+    }
+  });
+
   test('device configuration keeps every routing choice reachable on phone viewports', async ({ page }) => {
     const policyVersion = 'pv_1_device_configuration_acceptance_version_1234567890';
     await page.route('**/api/admin/policy**', route => {
