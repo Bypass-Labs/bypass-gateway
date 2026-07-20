@@ -75,7 +75,11 @@ function apiHeaders(extra = {}, json = true) {
 // instead of refetching everything. Any non-GET through either fetch layer
 // clears the whole cache, and entries expire after WCF_GET_CACHE_TTL_MS, so
 // staleness is bounded. Only JSON responses are cached (never blobs/streams).
-const WCF_GET_CACHE = (globalThis.__wcfGetCache ||= new Map());
+// Fresh per module instance (so test module resets start clean); registered
+// globally so a mutation through EITHER fetch layer clears every layer's cache.
+const WCF_GET_CACHE = new Map();
+(globalThis.__wcfGetCaches ||= new Set()).add(WCF_GET_CACHE);
+function wcfClearAllGetCaches() { for (const cache of globalThis.__wcfGetCaches) cache.clear(); }
 const WCF_GET_CACHE_TTL_MS = 30000;
 
 // Never cache auth/session state or enrollment secrets.
@@ -107,7 +111,7 @@ async function apiFetch(path, opts = {}) {
   }
   const headers = apiHeaders(opts.headers || {}, opts.body !== undefined);
   const res = await fetch(path, { ...opts, headers });
-  if (method !== 'GET') WCF_GET_CACHE.clear();
+  if (method !== 'GET') wcfClearAllGetCaches();
   if (cacheKey && res.ok) {
     const type = res.headers.get('Content-Type') || '';
     if (type.includes('application/json')) {
