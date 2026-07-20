@@ -9925,7 +9925,8 @@ function wcActPasses(e,skipKey){
   const f=wcState.activity.filters;
   for(const fd of WC_FACETS){ if(fd.key===skipKey) continue; const s=f[fd.key]; if(s.size&&!s.has(fd.get(e))) return false; }
   const q=wcState.activity.search.toLowerCase();
-  if(q && !((e.user+' '+e.provider+' '+e.model+' '+e.prompt+' '+e.host).toLowerCase().includes(q))) return false;
+  const evidence=[e.detection,...(e.matched||[]),...(e.rule_outcomes||[]).map(outcome=>outcome.rule_id||'')].join(' ');
+  if(q && !((e.id+' '+e.user+' '+e.provider+' '+e.model+' '+e.prompt+' '+e.response+' '+e.host+' '+e.path+' '+e.source+' '+evidence).toLowerCase().includes(q))) return false;
   return true;
 }
 function wcActFiltered(){
