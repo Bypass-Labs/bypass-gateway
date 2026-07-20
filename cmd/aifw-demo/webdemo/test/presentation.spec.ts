@@ -256,10 +256,48 @@ test.describe('presentation readiness', () => {
     await expect(page.locator('.msg-user').first()).toBeVisible({ timeout: 10_000 });
     await expect(page.locator('#stage-beat-label')).toContainText(/Beat 1 of 3/);
 
-    await page.locator('.ws-lang-btn[data-lang="ru"]').click();
+    const securityLens = page.locator('.lens-chip[data-lens="security"]');
+    await securityLens.click();
+    await expect(securityLens).toHaveClass(/active/);
+    const selectedLens = new URL(page.url()).searchParams.get('lens');
+    expect(selectedLens).toBeTruthy();
+
+    const ruReload = page.waitForNavigation({ waitUntil: 'domcontentloaded' });
+    const immediateRUState = await page.locator('.ws-lang-btn[data-lang="ru"]').evaluate(button => {
+      (button as HTMLButtonElement).click();
+      return {
+        url: window.location.href,
+        lang: document.documentElement.lang,
+        organization: document.querySelector<HTMLElement>('[data-i18n="org"]')?.textContent?.trim(),
+      };
+    });
+    expect(new URL(immediateRUState.url).searchParams.get('lang')).toBe('ru');
+    expect(immediateRUState.lang).toBe('ru');
+    expect(immediateRUState.organization).toBe('Меридиан Региональный Банк');
+    await ruReload;
+
+    expect(new URL(page.url()).searchParams.get('lens')).toBe(selectedLens);
+    await expect(page).toHaveURL(/lang=ru/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.locator('[data-i18n="org"]')).toHaveText('Меридиан Региональный Банк');
+    await expect(page.locator('#btn-reset')).toContainText('Сбросить');
+    await expect(page.locator('.lens-chip[data-lens="security"]')).toContainText('Безопасность');
+    await expect(page.locator('.rail-header')).toContainText('Безопасность');
+    await expect(page.locator('.msg-user').first()).toContainText(/[А-Яа-яЁё]/, { timeout: 10_000 });
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    expect(new URL(page.url()).searchParams.get('lens')).toBe(selectedLens);
+    await expect(page).toHaveURL(/lang=ru/);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.locator('[data-i18n="org"]')).toHaveText('Меридиан Региональный Банк');
+
     await page.locator('.ws-lang-btn[data-lang="en"]').click();
+    expect(new URL(page.url()).searchParams.get('lens')).toBe(selectedLens);
+    await expect(page).toHaveURL(/lang=en/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('[data-i18n="org"]')).toHaveText('Meridian Regional Bank');
+    await expect(page.locator('#btn-reset')).toContainText('Reset');
+    await expect(page.locator('.rail-header')).toContainText('Security');
 
     await page.locator('.drawer-tab[data-drawer="employees"]').click();
     await expect(page.locator('.drawer-panel[data-status="open"]')).toBeVisible();

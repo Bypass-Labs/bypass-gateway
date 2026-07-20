@@ -90,3 +90,20 @@ Files: `cmd/wcf-client/dashboard_security.go`, `cmd/wcf-client/dashboard_securit
 - [v] Exempt only read-only status GETs from the double-submit token while retaining cross-origin and cross-site rejection.
 - [v] Verify unauthenticated and enrolled status requests return JSON, while mutation endpoints still require CSRF.
 - [v] Push the focused fix and link PR #34 on issue #32.
+
+## GitHub issue #35 — repeatable real-account QA flow (in progress)
+
+- [v] Reproduce the documented-account 401 and confirm production uses Firebase verification for new accounts while the repository already supports a private built-in admin fixture.
+- [v] Pin the missing deploy contract: current preflight proves readiness but never verifies that a stable QA fixture can authenticate.
+- [ ] Hold implementation for the security/operations choice recorded on issue #35; continue independent technical fixes meanwhile.
+
+## GitHub issue #36 — live-demo language switch (in progress)
+
+Files: `cmd/aifw-demo/webdemo/workspace-bootstrap.js`,
+`cmd/aifw-demo/webdemo/test/presentation.spec.ts`, and `tasks/todo.md`.
+
+- [v] Reproduce production's observable split: clicking RU synchronously writes `?lang=ru`, while `html.lang` and visible content remain English until a manual reload.
+- [v] Add a regression that catches the immediate URL/DOM mismatch and verifies RU content, lens preservation, reload persistence, and EN reversal.
+- [v] Apply the selected locale to the current document before reloading the dynamic demo modules.
+- [v] Run the focused browser acceptance test and the complete applicable test suite.
+- [v] Push the focused commit, then immediately update issue #36 and PR #34 with the evidence.
