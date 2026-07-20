@@ -103,6 +103,11 @@ type smokeCustomRule struct {
 	Exceptions       smokeRuleConditions `json:"exceptions"`
 }
 
+type smokeTrafficExclusion struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
 type smokeEvidenceProof struct {
 	Version   string `json:"version"`
 	KeyID     string `json:"key_id"`
@@ -112,16 +117,18 @@ type smokeEvidenceProof struct {
 // smokePolicyBundle mirrors the installed client's strict v2 wire contract.
 // Field order is load-bearing because bundle_version hashes its unsigned JSON.
 type smokePolicyBundle struct {
-	SchemaVersion          int                        `json:"schema_version"`
-	BundleVersion          string                     `json:"bundle_version"`
-	PolicyVersion          string                     `json:"policy_version"`
-	AssignedRole           string                     `json:"assigned_role"`
-	Policies               []smokeClientRole          `json:"policies"`
-	ApplicationPolicy      applicationpolicy.Snapshot `json:"application_policy"`
-	ManagedRulePackVersion string                     `json:"managed_rule_pack_version"`
-	ManagedRules           []smokeManagedRule         `json:"managed_rules"`
-	CustomRules            []smokeCustomRule          `json:"custom_rules"`
-	EvidenceProof          *smokeEvidenceProof        `json:"evidence_proof,omitempty"`
+	SchemaVersion          int                                `json:"schema_version"`
+	BundleVersion          string                             `json:"bundle_version"`
+	PolicyVersion          string                             `json:"policy_version"`
+	AssignedRole           string                             `json:"assigned_role"`
+	Policies               []smokeClientRole                  `json:"policies"`
+	ApplicationPolicy      applicationpolicy.Snapshot         `json:"application_policy"`
+	ManagedRulePackVersion string                             `json:"managed_rule_pack_version"`
+	ManagedRules           []smokeManagedRule                 `json:"managed_rules"`
+	CustomRules            []smokeCustomRule                  `json:"custom_rules"`
+	TrafficModes           map[string]string                  `json:"traffic_modes,omitempty"`
+	TrafficExclusions      map[string][]smokeTrafficExclusion `json:"traffic_exclusions,omitempty"`
+	EvidenceProof          *smokeEvidenceProof                `json:"evidence_proof,omitempty"`
 }
 
 type smokeJWK struct {
@@ -141,15 +148,17 @@ type smokeGateway struct {
 	expectedVersion string
 	expectedBuild   string
 
-	mu        sync.Mutex
-	scenarios map[string]*scenarioState
+	mu                    sync.Mutex
+	scenarios             map[string]*scenarioState
+	trafficExclusionStage string
 }
 
 func newSmokeGateway(expectedVersion, expectedBuild string) *smokeGateway {
 	return &smokeGateway{
-		expectedVersion: strings.TrimSpace(expectedVersion),
-		expectedBuild:   strings.TrimSpace(expectedBuild),
-		scenarios:       make(map[string]*scenarioState),
+		expectedVersion:       strings.TrimSpace(expectedVersion),
+		expectedBuild:         strings.TrimSpace(expectedBuild),
+		scenarios:             make(map[string]*scenarioState),
+		trafficExclusionStage: "initial",
 	}
 }
 
@@ -195,11 +204,25 @@ func (g *smokeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.writeJWKS(w)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/client/policy-bundle":
 		g.handlePolicyBundle(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/control/traffic-exclusions":
+		g.handleTrafficExclusionControl(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/client/enroll":
 		g.handleEnrollment(w, r)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "code": "not_found"})
 	}
+}
+
+func (g *smokeGateway) handleTrafficExclusionControl(w http.ResponseWriter, r *http.Request) {
+	stage := strings.TrimSpace(r.URL.Query().Get("stage"))
+	if stage != "initial" && stage != "replacement" && stage != "removed" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "code": "invalid_stage"})
+		return
+	}
+	g.mu.Lock()
+	g.trafficExclusionStage = stage
+	g.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "stage": stage})
 }
 
 func (g *smokeGateway) handlePolicyBundle(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +248,10 @@ func (g *smokeGateway) handlePolicyBundle(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	bundle, err := newSmokePolicyBundle(tenantID, deviceID)
+	g.mu.Lock()
+	trafficExclusionStage := g.trafficExclusionStage
+	g.mu.Unlock()
+	bundle, err := newSmokePolicyBundle(tenantID, deviceID, trafficExclusionStage)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "code": "policy_bundle_failed"})
 		return
@@ -261,7 +287,7 @@ func smokeScenarioTenant(appID string) (string, bool) {
 	}
 }
 
-func newSmokePolicyBundle(tenantID, deviceID string) (smokePolicyBundle, error) {
+func newSmokePolicyBundle(tenantID, deviceID, trafficExclusionStage string) (smokePolicyBundle, error) {
 	services := []applicationpolicy.Service{{
 		ID: "claude", Domain: "claude.ai", Intent: applicationpolicy.IntentInherit,
 	}}
@@ -310,6 +336,25 @@ func newSmokePolicyBundle(tenantID, deviceID string) (smokePolicyBundle, error) 
 			ConfiguredAction: "block", EffectiveAction: "block",
 			Conditions: smokeRuleConditions{Keywords: []string{"wcf-release-smoke-block"}},
 		}},
+		TrafficModes: map[string]string{"windows": "all_plus_exclusions"},
+	}
+	switch trafficExclusionStage {
+	case "initial":
+		bundle.TrafficExclusions = map[string][]smokeTrafficExclusion{"windows": {
+			{Type: "host", Value: "example.com"},
+			{Type: "path", Value: "/internal"},
+			{Type: "contains", Value: "direct-token"},
+			{Type: "regex", Value: `^https://secure\.[^/]+/private`},
+		}}
+	case "replacement":
+		bundle.TrafficExclusions = map[string][]smokeTrafficExclusion{"windows": {
+			{Type: "path", Value: "/replacement"},
+		}}
+	case "removed":
+		// Preserve all_plus_exclusions while removing every carve-out so the
+		// installed client must refresh its PAC without a process restart.
+	default:
+		return smokePolicyBundle{}, fmt.Errorf("unsupported traffic exclusion smoke stage %q", trafficExclusionStage)
 	}
 	bundle.BundleVersion, err = computeSmokePolicyBundleVersion(bundle)
 	if err != nil {

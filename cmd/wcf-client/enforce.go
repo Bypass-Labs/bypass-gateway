@@ -60,6 +60,7 @@ type PolicyEnforcer struct {
 	failOpenKnown        bool
 	failOpenTokenDigest  [sha256.Size]byte
 	trafficModes         map[string]string
+	trafficExclusions    map[string][]clientTrafficExclusion
 	synced               bool
 	v2Accepted           bool
 	evidenceProofs       map[string]clientEvidenceProof
@@ -573,6 +574,7 @@ func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, synce
 	pe.managedRules = bundle.ManagedRules
 	pe.customRules = bundle.CustomRules
 	pe.trafficModes = bundle.TrafficModes
+	pe.trafficExclusions = bundle.TrafficExclusions
 	pe.synced = true
 	pe.v2Accepted = true
 	pe.syncError = ""
@@ -595,6 +597,7 @@ func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) {
 	pe.failOpenKnown = false
 	pe.failOpenTokenDigest = [sha256.Size]byte{}
 	pe.trafficModes = nil
+	pe.trafficExclusions = nil
 	pe.evidenceProofs = nil
 	pe.evidenceProofOrder = nil
 	pe.synced = true

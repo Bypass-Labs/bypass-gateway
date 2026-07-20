@@ -17,6 +17,7 @@ import (
 	"net/http"
 	neturl "net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -86,6 +87,10 @@ func pacScriptForDomains(proxyAddr string, domains []string) string {
 }
 
 func pacScriptForPolicy(proxyAddr string, domains, infrastructure []string, fullCoverage bool) string {
+	return pacScriptForPolicyWithExclusions(proxyAddr, domains, infrastructure, nil, fullCoverage)
+}
+
+func pacScriptForPolicyWithExclusions(proxyAddr string, domains, infrastructure []string, exclusions []clientTrafficExclusion, fullCoverage bool) string {
 	seen := make(map[string]struct{}, len(domains))
 	hosts := make([]string, 0, len(domains))
 	for _, raw := range domains {
@@ -140,6 +145,45 @@ func pacScriptForPolicy(proxyAddr string, domains, infrastructure []string, full
 	if bypass.Len() > 0 {
 		bypassClause = "  if (" + bypass.String() + ") {\n    return \"DIRECT\";\n  }\n"
 	}
+	var exclusionChecks strings.Builder
+	for _, exclusion := range exclusions {
+		quoted, err := json.Marshal(exclusion.Value)
+		if err != nil {
+			continue
+		}
+		value := string(quoted)
+		switch exclusion.Type {
+		case "host":
+			host, err := applicationpolicy.NormalizeHost(exclusion.Value)
+			if err == nil {
+				hostJSON, _ := json.Marshal(host)
+				value = string(hostJSON)
+				exclusionChecks.WriteString("  if (host == " + value + " || dnsDomainIs(host, \".\" + " + value + ")) return true;\n")
+			}
+		case "path":
+			exclusionChecks.WriteString("  if (wcfPath.indexOf(" + value + ") != -1) return true;\n")
+		case "contains":
+			exclusionChecks.WriteString("  if (url.indexOf(" + value + ") != -1) return true;\n")
+		case "regex":
+			exclusionChecks.WriteString("  try { if ((new RegExp(" + value + ")).test(url)) return true; } catch (ignored) {}\n")
+		}
+	}
+	exclusionHelper, exclusionClause := "", ""
+	if exclusionChecks.Len() > 0 {
+		exclusionHelper = `function wcfTrafficExcluded(url, host) {
+  var wcfAuthority = url.indexOf("://");
+  var wcfPathStart = wcfAuthority == -1 ? 0 : url.indexOf("/", wcfAuthority + 3);
+  var wcfPath = wcfPathStart == -1 ? "/" : url.substring(wcfPathStart);
+  var wcfQuery = wcfPath.indexOf("?");
+  if (wcfQuery != -1) wcfPath = wcfPath.substring(0, wcfQuery);
+  var wcfFragment = wcfPath.indexOf("#");
+  if (wcfFragment != -1) wcfPath = wcfPath.substring(0, wcfFragment);
+` + exclusionChecks.String() + `  return false;
+}
+
+`
+		exclusionClause = "  if (wcfTrafficExcluded(url, host)) {\n    return \"DIRECT\";\n  }\n"
+	}
 	fullCoverageClause := ""
 	if fullCoverage {
 		fullCoverageClause = "  if (url.substring(0, 5) == \"http:\" || url.substring(0, 6) == \"https:\" || " +
@@ -153,9 +197,9 @@ func pacScriptForPolicy(proxyAddr string, domains, infrastructure []string, full
 `
 	}
 
-	return `function FindProxyForURL(url, host) {
+	return exclusionHelper + `function FindProxyForURL(url, host) {
   host = host.toLowerCase();
-` + bypassClause + fullCoverageClause + domainClause + `  return "DIRECT";
+` + bypassClause + exclusionClause + fullCoverageClause + domainClause + `  return "DIRECT";
 }
 `
 }
@@ -293,16 +337,15 @@ func (p *Proxy) trafficMode() string {
 	return "ai_only"
 }
 
-// isExcludedHost reports whether a host is on the client-side exclusion list used
-// by the all_plus_exclusions routing mode. Infrastructure domains (gateway,
-// dashboard, update host, localhost) are always excluded by the caller. A
-// per-client operator exclusion list is not yet delivered by the gateway, so
-// until it is, all_plus_exclusions routes the same set as "all" minus the
-// always-excluded infrastructure. The exclusion match is suffix-based so a
-// parent domain covers its subdomains once such a list exists.
+// isExcludedHost applies signed host exclusions. A parent domain covers its
+// subdomains; path/contains/regex entries are evaluated against the complete
+// request URL by isExcludedURL and inPolicyScopeForRequest.
 func (p *Proxy) isExcludedHost(candidate string) bool {
-	for _, raw := range p.trafficExclusions() {
-		host := strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(raw), "[]")), ".")
+	for _, exclusion := range p.trafficExclusions() {
+		if exclusion.Type != "host" {
+			continue
+		}
+		host := strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(exclusion.Value), "[]")), ".")
 		if host == "" {
 			continue
 		}
@@ -313,12 +356,54 @@ func (p *Proxy) isExcludedHost(candidate string) bool {
 	return false
 }
 
-// trafficExclusions returns operator-configured hosts to bypass under the
-// all_plus_exclusions routing mode. Empty until the gateway delivers an
-// exclusion list; kept as a single seam so wiring that source is a one-line
-// change with no call-site churn.
-func (p *Proxy) trafficExclusions() []string {
+// trafficExclusions returns the signed per-OS routing carve-outs published by
+// the active policy bundle.
+func (p *Proxy) trafficExclusions() []clientTrafficExclusion {
+	if p.trafficMode() != "all_plus_exclusions" {
+		return nil
+	}
+	if enforcer := p.enforcer.Load(); enforcer != nil {
+		return enforcer.TrafficExclusions()
+	}
 	return nil
+}
+
+func (p *Proxy) isExcludedURL(rawURL, rawHost string) bool {
+	candidate := strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(rawHost), "[]")), ".")
+	parsed, _ := neturl.Parse(rawURL)
+	path := ""
+	if parsed != nil {
+		path = parsed.Path
+	}
+	for _, exclusion := range p.trafficExclusions() {
+		switch exclusion.Type {
+		case "host":
+			host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(exclusion.Value)), ".")
+			if candidate == host || strings.HasSuffix(candidate, "."+host) {
+				return true
+			}
+		case "path":
+			if strings.Contains(path, exclusion.Value) {
+				return true
+			}
+		case "contains":
+			if strings.Contains(rawURL, exclusion.Value) {
+				return true
+			}
+		case "regex":
+			if matched, err := regexp.MatchString(exclusion.Value, rawURL); err == nil && matched {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (p *Proxy) inPolicyScopeForRequest(rawURL, rawHost string) bool {
+	if p.trafficMode() == "all_plus_exclusions" && p.isExcludedURL(rawURL, rawHost) {
+		return false
+	}
+	return p.isAIHost(rawHost)
 }
 
 // isAIHost reports whether a host is within the gateway's interception scope for
@@ -1788,7 +1873,7 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	provider := p.providerForHost(host)
-	inPolicyScope := p.isAIHost(host)
+	inPolicyScope := p.inPolicyScopeForRequest(r.URL.String(), host)
 	if !inPolicyScope {
 		provider = ""
 	}

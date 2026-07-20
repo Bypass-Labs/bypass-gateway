@@ -75,8 +75,17 @@ type clientPolicyBundleV2 struct {
 	// (windows|macos|linux => all|ai_only|all_plus_exclusions). The client reads
 	// the entry for its own OS to decide what to route through the gateway.
 	// Absent / unknown OS => ai_only (route only known AI destinations).
-	TrafficModes  map[string]string    `json:"traffic_modes,omitempty"`
-	EvidenceProof *clientEvidenceProof `json:"evidence_proof,omitempty"`
+	TrafficModes map[string]string `json:"traffic_modes,omitempty"`
+	// TrafficExclusions is the per-OS set of DIRECT routing carve-outs used by
+	// all_plus_exclusions. The signed bundle is the only source of truth; the
+	// client never trusts dashboard-local state for routing decisions.
+	TrafficExclusions map[string][]clientTrafficExclusion `json:"traffic_exclusions,omitempty"`
+	EvidenceProof     *clientEvidenceProof                `json:"evidence_proof,omitempty"`
+}
+
+type clientTrafficExclusion struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
 }
 
 // failOpenPosture returns the effective fail-open posture: absent field => true.
@@ -95,6 +104,13 @@ func (b clientPolicyBundleV2) trafficModeForOS(os string) string {
 		}
 	}
 	return "ai_only"
+}
+
+func (b clientPolicyBundleV2) trafficExclusionsForOS(os string) []clientTrafficExclusion {
+	if b.TrafficExclusions == nil {
+		return nil
+	}
+	return append([]clientTrafficExclusion(nil), b.TrafficExclusions[os]...)
 }
 
 type clientEvidenceProof struct {
@@ -178,6 +194,11 @@ func validateClientPolicyBundleAgainstVersion(bundle clientPolicyBundleV2, expec
 		return clientPolicyBundleV2{}, errors.New("application policy version is not bound to policy_version")
 	}
 	bundle.ApplicationPolicy = applicationPolicy
+	trafficExclusions, err := validateClientTrafficExclusions(bundle.TrafficExclusions)
+	if err != nil {
+		return clientPolicyBundleV2{}, err
+	}
+	bundle.TrafficExclusions = trafficExclusions
 
 	if bundle.ManagedRulePackVersion != desktopManagedRuleSet.Version {
 		return clientPolicyBundleV2{}, fmt.Errorf("managed rule pack version %q is not supported by this client", bundle.ManagedRulePackVersion)
@@ -244,6 +265,47 @@ func validateClientPolicyBundleAgainstVersion(bundle clientPolicyBundleV2, expec
 	sort.Slice(bundle.ManagedRules, func(i, j int) bool { return bundle.ManagedRules[i].ID < bundle.ManagedRules[j].ID })
 	sort.Slice(bundle.CustomRules, func(i, j int) bool { return bundle.CustomRules[i].ID < bundle.CustomRules[j].ID })
 	return bundle, nil
+}
+
+func validateClientTrafficExclusions(raw map[string][]clientTrafficExclusion) (map[string][]clientTrafficExclusion, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	out := make(map[string][]clientTrafficExclusion, len(raw))
+	for os, exclusions := range raw {
+		if os != "windows" && os != "macos" && os != "linux" {
+			return nil, fmt.Errorf("traffic exclusions contain unsupported OS %q", os)
+		}
+		if len(exclusions) > 100 {
+			return nil, fmt.Errorf("traffic exclusions for %s exceed 100 entries", os)
+		}
+		cleaned := make([]clientTrafficExclusion, 0, len(exclusions))
+		for _, exclusion := range exclusions {
+			exclusion.Type = strings.TrimSpace(exclusion.Type)
+			exclusion.Value = strings.TrimSpace(exclusion.Value)
+			if exclusion.Value == "" || len(exclusion.Value) > 512 || containsControl(exclusion.Value) {
+				return nil, fmt.Errorf("traffic exclusion for %s has an invalid value", os)
+			}
+			switch exclusion.Type {
+			case "host":
+				host, err := applicationpolicy.NormalizeHost(exclusion.Value)
+				if err != nil {
+					return nil, fmt.Errorf("traffic exclusion for %s has an invalid host", os)
+				}
+				exclusion.Value = host
+			case "path", "contains":
+			case "regex":
+				if _, err := regexp.Compile(exclusion.Value); err != nil {
+					return nil, fmt.Errorf("traffic exclusion for %s has an invalid regex", os)
+				}
+			default:
+				return nil, fmt.Errorf("traffic exclusion for %s has unsupported type %q", os, exclusion.Type)
+			}
+			cleaned = append(cleaned, exclusion)
+		}
+		out[os] = cleaned
+	}
+	return out, nil
 }
 
 func computeClientPolicyBundleVersion(bundle clientPolicyBundleV2) (string, error) {
@@ -417,6 +479,17 @@ func (pe *PolicyEnforcer) TrafficMode() string {
 		}
 	}
 	return "ai_only"
+}
+
+// TrafficExclusions returns a defensive copy of the signed exclusions for the
+// current OS. Policy sync swaps this list atomically with the rest of the
+// bundle, so the next PAC fetch observes additions and removals without a
+// client restart.
+func (pe *PolicyEnforcer) TrafficExclusions() []clientTrafficExclusion {
+	pe.mu.RLock()
+	exclusions := pe.trafficExclusions[clientTrafficOS()]
+	pe.mu.RUnlock()
+	return append([]clientTrafficExclusion(nil), exclusions...)
 }
 
 func (pe *PolicyEnforcer) RequiresFullApplicationCoverage() bool {
