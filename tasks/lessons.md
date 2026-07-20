@@ -41,3 +41,9 @@ contract test asserts exact source markup that a reskin legitimately changed, fi
 confirm the underlying INVARIANT still holds in the running app (I verified select-all
 live: 51 cards select), fix the code if it doesn't, then realign the assertion to the
 new markup — never just delete/loosen it to green. See [[verify-dashboard-not-qa]].
+
+## Continue the assigned issue loop after status checkpoints
+When the user assigns the DEV bug-fix loop and asks to start by listing/selecting an
+issue, that is an initial checkpoint, not a request to stop. Post the required
+work-started issue comment, then continue through reproduction, fix, local acceptance,
+shipping, and the QA handoff while actionable work remains.

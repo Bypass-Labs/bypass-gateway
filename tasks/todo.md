@@ -43,3 +43,16 @@ AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP=1 AIFW_DEMO_CAPTURE_CONTENT=1 \
 /tmp/aifw-demo-reskin2
 ```
 Without a DB, Compliance 404s by design (routes only register with the durable audit store).
+
+## GitHub issue #28 — Windows CA trust rotation (in progress)
+
+Files: `cmd/wcf-client/main.go`, `cmd/wcf-client/startup_routing.go`,
+`cmd/wcf-client/startup_routing_test.go`, `tasks/todo.md`, and
+`tasks/lessons.md`.
+
+- [v] Establish the full Go-test baseline — `go test ./...` passed before changes — and pin the startup defect: it requires trust before invoking the installer, so clean/rotated CA trust cannot self-heal.
+- [v] Reproduce the unreachable installer with a failing startup-routing regression test — the test initially failed because no activation path existed.
+- [v] Fix the exact CA identity lifecycle — enrolled startup now invokes the existing exact-identity installer/rotation repair, rechecks system trust, then publishes routing.
+- [ ] Run focused Windows test compilation/CI plus the complete applicable test suite.
+- [ ] Run the issue Acceptance test against a clean Windows trust state and record the observed HTTP/TLS result.
+- [ ] Ship one strictly increasing MSI build, update `wcf-qa/builds.json` with `#28`, and report build/version/SHA/test evidence on the issue.
