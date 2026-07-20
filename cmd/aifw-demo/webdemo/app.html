@@ -1438,6 +1438,31 @@
   .wc .trow .tbar i.warn{background:var(--blocked);}
   .wc .trow .tv{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap;text-align:right;min-width:58px;}
   .wc .trow .tv b{color:var(--ink);}
+  @media(max-width:600px){
+    .wc-overview .mode-banner,.wc-overview .mode-text,.wc-overview .mode-actions{min-width:0;}
+    .wc-overview .mode-text{overflow-wrap:anywhere;}
+    .wc-overview .mode-btn{min-width:0;min-height:44px;white-space:normal;}
+    .wc-overview .widget-head{min-width:0;flex-wrap:wrap;}
+    .wc-overview .widget-head .sub{min-width:0;overflow-wrap:anywhere;}
+    .wc-overview .widget-head .more{min-height:44px;padding:6px 4px;white-space:normal;text-align:right;}
+    .wc-overview .an-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;}
+    .wc-overview .an-stat{min-width:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);}
+    .wc-overview .an-stat:nth-child(2n){border-right:0;}
+    .wc-overview .an-stat:nth-last-child(-n+2){border-bottom:0;}
+    .wc-overview .an-stat .k{white-space:normal;overflow-wrap:anywhere;}
+    .wc-overview .chartpad{min-width:0;padding:10px;}
+    .wc-overview #wcChart{min-width:0;max-width:100%;}
+    .wc-overview .legend{min-width:0;flex-wrap:wrap;gap:8px 14px;}
+    .wc-overview .overview-ranking .t-head{display:none;}
+    .wc-overview .overview-ranking .trow{min-width:0;min-height:44px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label req" "bar bar" "result result";gap:8px 12px;align-items:center;padding:14px;}
+    .wc-overview .overview-ranking .trow .tl{grid-area:label;width:auto;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;}
+    .wc-overview .overview-ranking .trow .tl .sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;}
+    .wc-overview .overview-ranking .trow .tbar{grid-area:bar;width:100%;height:8px;}
+    .wc-overview .overview-ranking .trow .tv{min-width:0;white-space:normal;}
+    .wc-overview .overview-ranking .trow .tv.req{grid-area:req;align-self:start;}
+    .wc-overview .overview-ranking .trow .tv.blocked,.wc-overview .overview-ranking .trow .tv.flagged{grid-area:result;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:8px;border-top:1px solid var(--line);text-align:left;}
+    .wc-overview .overview-ranking .trow .tv::before{content:attr(data-mobile-label);font-family:var(--sans);font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);margin-right:6px;}
+  }
 
   /* audit timeline */
   .wc .tl{position:relative;padding-left:26px;}
@@ -9585,24 +9610,24 @@ async function wcOverview(){
       <button class="trow" data-prov="${esc(p)}">
         <span class="tl">${esc(wcAppName(p))}<span class="sub">${esc(p)}</span></span>
         <span class="tbar"><i style="width:${a.n/maxA*100}%;background:${wcProvColor(p)}"></i></span>
-        <span class="tv"><b>${a.n}</b></span>
-        <span class="tv" style="color:${a.b?'var(--blocked)':'var(--faint)'}">${a.b||'—'}</span></button>`).join('');
+        <span class="tv req" data-mobile-label="Requests"><b>${a.n}</b></span>
+        <span class="tv blocked" data-mobile-label="Blocked" style="color:${a.b?'var(--blocked)':'var(--faint)'}">${a.b||'—'}</span></button>`).join('');
     const uagg={}; events.forEach(e=>{const u=uagg[e.user]??={n:0,r:0};u.n++;if(e.vcls==='Blocked'||e.vcls==='Redacted')u.r++;});
     const maxU=Math.max(1,...Object.values(uagg).map(u=>u.n));
     const usersRows=Object.entries(uagg).sort((a,b)=>b[1].r-a[1].r||b[1].n-a[1].n).slice(0,5).map(([u,d])=>`
       <button class="trow" data-user="${esc(u)}">
         <span class="tl"><span class="mono" style="font-size:12px">${esc(String(u).split('@')[0])}</span><span class="sub">${esc(u)}</span></span>
         <span class="tbar"><i style="width:${d.n/maxU*100}%" class="${d.r?'warn':''}"></i></span>
-        <span class="tv"><b>${d.n}</b></span>
-        <span class="tv" style="color:${d.r?'var(--blocked)':'var(--faint)'}">${d.r||'—'}</span></button>`).join('');
+        <span class="tv req" data-mobile-label="Requests"><b>${d.n}</b></span>
+        <span class="tv flagged" data-mobile-label="Flagged" style="color:${d.r?'var(--blocked)':'var(--faint)'}">${d.r||'—'}</span></button>`).join('');
     const emptyApps=`<div class="widget-empty">No application traffic recorded yet.</div>`;
     const twoCol=`<div class="two-col">
-      <div class="widget"><div class="widget-head"><b>Top applications</b><button class="more" data-nav="apps">Manage →</button></div>
+      <div class="widget overview-ranking"><div class="widget-head"><b>Top applications</b><button class="more" data-nav="apps">Manage →</button></div>
         ${appsRows?`<div class="t-head"><span class="h1">Application</span><span class="h2"></span><span class="hv">Req</span><span class="hv">Blocked</span></div>${appsRows}`:emptyApps}</div>
-      <div class="widget"><div class="widget-head"><b>Users to review</b><span class="sub">by flagged requests</span><button class="more" data-nav="activity">Activity →</button></div>
+      <div class="widget overview-ranking"><div class="widget-head"><b>Users to review</b><span class="sub">by flagged requests</span><button class="more" data-nav="activity">Activity →</button></div>
         ${usersRows?`<div class="t-head"><span class="h1">User</span><span class="h2"></span><span class="hv">Req</span><span class="hv">Flagged</span></div>${usersRows}`:emptyApps}</div></div>`;
 
-    target.innerHTML=`<div class="wc">${pageHead({title:t('d.crumb.overview'),desc:esc(t('d.hd.overview.sub'))})}${statsError?adminErrorMarkup('overview-stats',statsError,t('d.error.overview_stats')):''}${modeHTML}${alertsHTML}${trafficHTML}${twoCol}</div>`;
+    target.innerHTML=`<div class="wc wc-overview">${pageHead({title:t('d.crumb.overview'),desc:esc(t('d.hd.overview.sub'))})}${statsError?adminErrorMarkup('overview-stats',statsError,t('d.error.overview_stats')):''}${modeHTML}${alertsHTML}${trafficHTML}${twoCol}</div>`;
     // chart render (needs measured width)
     if(hasSeries) wcDrawChart(document.getElementById('wcChart'),days);
     // wiring
@@ -9614,7 +9639,7 @@ async function wcOverview(){
 }
 function wcDrawChart(box,days){
   if(!box) return;
-  const W=Math.max(320,Math.floor(box.clientWidth||560)),H=190,PAD=8,LB=32;
+  const W=Math.max(240,Math.floor(box.clientWidth||560)),H=190,PAD=8,LB=32;
   const max=Math.max(1,...days.map(d=>d.n));
   const X=i=>LB+PAD+i*((W-LB-PAD*2)/13);
   const Y=v=>H-18-(v/max)*(H-30);
@@ -9624,7 +9649,7 @@ function wcDrawChart(box,days){
   window.wcChartDays=days;
   window.wcChartX=days.map((d,i)=>X(i)/W*100);
   const dotFor=i=>`${(X(i)/W*100).toFixed(2)}%`;
-  const hcols=days.map((d,i)=>{const cw=100/days.length;const left=Math.max(0,X(i)/W*100-cw/2);return `<div class="ts-hcol" style="left:${left}%;width:${cw}%" onmouseenter="wcChartHover(${i})" onmousemove="wcChartHover(${i})" onmouseleave="wcChartLeave()"></div>`;}).join('');
+  const hcols=days.map((d,i)=>{const cw=100/days.length;const left=Math.min(100-cw,Math.max(0,X(i)/W*100-cw/2));return `<div class="ts-hcol" style="left:${left}%;width:${cw}%" onmouseenter="wcChartHover(${i})" onmousemove="wcChartHover(${i})" onmouseleave="wcChartLeave()"></div>`;}).join('');
   box.style.position='relative';
   box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="max-height:${H}px;width:100%" role="img" aria-label="Requests over the last 14 days">
     <defs><linearGradient id="wcGa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>

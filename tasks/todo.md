@@ -177,3 +177,14 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
 - [v] Recompose Rules for phones without changing rule data, filtering semantics, or read-only behavior.
 - [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 103/103, presentation 9/9, unit 141/141, and the complete Go demo package passed.
 - [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #39 — responsive Overview composition (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering the enforcement banner/action, all traffic KPIs, chart labels/legend, complete application/user ranking data, 44px targets, and document width — the 320px traffic KPI strip contained 448px inside a 299px box.
+- [v] Recompose Overview for phones without changing dashboard data, chart values, navigation targets, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 104/104, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
