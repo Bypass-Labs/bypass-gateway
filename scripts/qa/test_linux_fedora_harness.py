@@ -52,6 +52,58 @@ class FedoraChromiumPathTests(unittest.TestCase):
         self.assertNotRegex(body, r"/usr/bin/chromium(?:\s|$)")
 
 
+class InstalledProductNodeRuntimeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.source = INSTALLED_PRODUCT_HARNESS.read_text(encoding="utf-8")
+
+    def test_validated_node_is_bound_to_every_package_and_playwright_phase(self) -> None:
+        self.assertIn(
+            'node_binary="$(realpath -e -- "$(command -v node)")"',
+            self.source,
+        )
+        self.assertIn(
+            'npm_cli="$(realpath -e -- "$(command -v npm)")"',
+            self.source,
+        )
+        self.assertIn('"$node_binary" "$npm_cli" ci', self.source)
+        self.assertIn(
+            '"$node_binary" "$playwright_bin" install chromium',
+            self.source,
+        )
+        self.assertIn('"$node_binary" "$playwright_bin" test', self.source)
+        self.assertEqual(
+            self.source.count('"$node_binary" "$playwright_bin"'),
+            2,
+        )
+        self.assertNotRegex(self.source, r"(?m)^\s+npm ci(?:\s|$)")
+        self.assertNotRegex(self.source, r"(?m)^\s+npx(?:\s|$)")
+
+    def test_runtime_identity_is_safety_checked_and_recorded(self) -> None:
+        self.assertIn(
+            '/usr/bin/python3 -I - "$node_binary" "$npm_cli"',
+            self.source,
+        )
+        check_start = self.source.index(
+            'if ! /usr/bin/python3 -I - "$node_binary" "$npm_cli"'
+        )
+        runtime_check = self.source[
+            check_start : self.source.index("\nPY\nthen", check_start)
+        ]
+        self.assertNotRegex(runtime_check, r"(?m)^\s*assert\s")
+        self.assertIn(
+            '"$node_binary" -e \'const [major,minor]=process.versions.node',
+            self.source,
+        )
+        self.assertGreaterEqual(
+            self.source.count("env -u NODE_OPTIONS -u NODE_PATH"),
+            5,
+        )
+        self.assertIn('>"$evidence_dir/node-runtime.txt"', self.source)
+        self.assertIn("node_sha256=%s", self.source)
+        self.assertIn("npm_cli_sha256=%s", self.source)
+
+
 class HeadedBrowserHarnessTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
