@@ -232,3 +232,14 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
 - [v] Recompose both views into deliberate phone cards without changing policy, guardrail, detector, enforcement, or navigation semantics.
 - [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 108/108, presentation 9/9, unit 141/141, and the complete Go demo package passed.
 - [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #47 — responsive Integrations cards (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and archived phone evidence, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin the 320px/390px failures with a focused regression covering all three sections, complete provider/status/description copy, setup actions, 44px targets, and document width; the baseline preserved inline desktop flex rows with right-cropped copy in WA's 320px/390px evidence.
+- [v] Recompose Integration cards for phones without changing connector availability, status meaning, setup requirements, or navigation.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 109/109, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.

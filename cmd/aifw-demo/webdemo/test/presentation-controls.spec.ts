@@ -1312,6 +1312,66 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('integration setup cards keep complete provider context on phones', async ({ page }) => {
+    const expectedProviders = [
+      'Microsoft Entra ID', 'Active Directory', 'Okta', 'Google Workspace', 'Custom OIDC Provider', 'SCIM Provisioning',
+      'Splunk', 'Datadog', 'Microsoft Sentinel', 'Elastic / ELK Stack', 'Syslog / CEF',
+      'Slack', 'Microsoft Teams', 'Outlook / Exchange', 'Gmail / Google Chat', 'Jira', 'Custom Webhook',
+    ];
+    const expectedDescriptions = [
+      'Connect Microsoft Entra ID through the guided onboarding flow and import verified directory groups for policy drafts.',
+      'Planned SAML/OIDC integration with Okta Universal Directory. This connector is not available in this build.',
+      'Forward logs and metrics to Datadog. Includes pre-configured facets for verdict, provider, model, and user dimensions.',
+      'Real-time alerts for blocked requests, policy violations, and threat detections. Configurable channels per severity.',
+    ];
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=meridian&view=integrations');
+      await expect(page.getByRole('heading', { name: 'Integrations', exact: true })).toBeVisible();
+      await expect(page.locator('.integration-section-title')).toHaveText(['Identity & Access', 'SIEM & Log Management', 'Productivity & Collaboration']);
+
+      const cards = page.locator('.integration-card');
+      await expect(cards).toHaveCount(17);
+      await expect(cards.locator('.integration-name')).toHaveText(expectedProviders);
+      for (const description of expectedDescriptions) await expect(page.getByText(description, { exact: true })).toBeVisible();
+      await expect(cards.first().locator('.integration-status')).toContainText('Setup required');
+      await expect(cards.first().locator('.integration-action')).toHaveText('Open onboarding');
+      await expect(cards.nth(1).locator('.integration-status')).toContainText('Coming soon');
+      await expect(cards.nth(1).locator('.integration-action')).toBeDisabled();
+
+      const measurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+        };
+        const cards = [...document.querySelectorAll<HTMLElement>('.integration-card')];
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained: [
+            ...document.querySelectorAll<HTMLElement>('.integration-grid'),
+            ...cards,
+            ...cards.flatMap(card => [...card.querySelectorAll<HTMLElement>('.integration-body,.integration-head,.integration-name,.integration-status,.integration-desc,.integration-action')]),
+          ].map(inspect),
+          targets: cards.map(card => inspect(card.querySelector<HTMLElement>('.integration-action')!)),
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px integrations document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of measurement.contained) {
+        expect(box.left, `${viewport.width}px integration ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px integration ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px integration ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of measurement.targets) {
+        expect(target.height, `${viewport.width}px integration ${target.label} target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await cards.first().locator('.integration-action').click();
+      await expect(page).toHaveURL(/\/onboarding$/);
+    }
+  });
+
   test('experienced operator can filter, bulk-review, and inspect immutable policy history', async ({ page }) => {
     const manualRule = {
       id:'manual-monitor-1', version:3, name:'Manual monitor rule', description:'Monitor selected project traffic.',
