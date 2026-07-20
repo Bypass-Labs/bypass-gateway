@@ -1036,6 +1036,12 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	if strings.Contains(workflowText, `Get-ItemPropertyValue 'HKCU:\Software\WCF' -Name $Name`) {
 		t.Fatal("release workflow still uses Get-ItemPropertyValue for an expected-missing WCF marker")
 	}
+	if strings.Contains(workflowText, "[string] $Host") {
+		t.Fatal("release workflow shadows PowerShell's read-only $Host automatic variable")
+	}
+	if count := strings.Count(workflowText, "[string] $RequestHost"); count != 2 {
+		t.Fatalf("release workflow declares the PAC request host safely %d times, want evaluator and assertion helpers", count)
+	}
 
 	startupActivation := strings.Index(workflowText, `$startupProtectionReady = $false`)
 	if startupActivation < 0 {
