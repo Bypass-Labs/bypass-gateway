@@ -99,6 +99,9 @@ jobs:
             test "$(stat -c '%a' "bin/packages/wcf-client-linux-$arch.rpm")" = 644
             dpkg-deb --info "bin/packages/wcf-client-linux-$arch.deb" >/dev/null
             rpm -qpl "bin/packages/wcf-client-linux-$arch.rpm" >/dev/null
+            rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' \
+              "bin/packages/wcf-client-linux-$arch.rpm" \
+              | grep -Fxq 'drwxr-xr-x /usr/share/doc/wcf-client'
             if [[ -n "$(rpm -qp --scripts "bin/packages/wcf-client-linux-$arch.rpm")" ]]; then
               echo "Linux rpm for $arch unexpectedly contains lifecycle scripts" >&2
               exit 1

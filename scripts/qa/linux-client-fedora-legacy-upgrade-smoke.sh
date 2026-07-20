@@ -1339,7 +1339,8 @@ on_exit() {
   fi
   if ((package_attempted == 1)) && ! rpm -q wcf-client >/dev/null 2>&1; then
     for path in /usr/bin/wcf-client /usr/lib/systemd/user/wcf-client.service \
-      /usr/share/applications/wcf-client.desktop /usr/share/doc/wcf-client/README.Linux; do
+      /usr/share/applications/wcf-client.desktop /usr/share/doc/wcf-client \
+      /usr/share/doc/wcf-client/README.Linux; do
       [[ ! -e "$path" && ! -L "$path" ]] || cleanup_failure=1
     done
     if [[ -f "$evidence_dir/rpm-packages-before.txt" ]]; then
@@ -1385,6 +1386,7 @@ expected = {
     "/usr/bin/wcf-client",
     "/usr/lib/systemd/user/wcf-client.service",
     "/usr/share/applications/wcf-client.desktop",
+    "/usr/share/doc/wcf-client",
     "/usr/share/doc/wcf-client/README.Linux",
 }
 assert actual == expected, (actual, expected)
@@ -1531,7 +1533,8 @@ done
   die 'RHEL extracted trust bundle must be a real regular file'
 rpm -q wcf-client >/dev/null 2>&1 && die 'wcf-client is already installed'
 for path in /usr/bin/wcf-client /usr/lib/systemd/user/wcf-client.service \
-  /usr/share/applications/wcf-client.desktop /usr/share/doc/wcf-client/README.Linux \
+  /usr/share/applications/wcf-client.desktop /usr/share/doc/wcf-client \
+  /usr/share/doc/wcf-client/README.Linux \
   "$state_dir" "$environment_file" "$user_unit" "$system_trust_anchor" \
   /usr/local/share/ca-certificates/webcook-firewall.crt \
   /etc/ssl/certs/webcook-firewall.pem "$system_trust_ownership" /var/lib/wcf-client \
@@ -1837,7 +1840,8 @@ sudo -n dnf -y remove --no-autoremove wcf-client \
   2>"$evidence_dir/dnf-remove-current.stderr.log"
 ! rpm -q wcf-client >/dev/null 2>&1 || die 'candidate RPM remained installed'
 for path in /usr/bin/wcf-client /usr/lib/systemd/user/wcf-client.service \
-  /usr/share/applications/wcf-client.desktop /usr/share/doc/wcf-client/README.Linux; do
+  /usr/share/applications/wcf-client.desktop /usr/share/doc/wcf-client \
+  /usr/share/doc/wcf-client/README.Linux; do
   [[ ! -e "$path" && ! -L "$path" ]] || die "RPM removal retained payload: $path"
 done
 systemctl --user daemon-reload
@@ -1913,7 +1917,8 @@ cat >"$evidence_dir/result.json" <<EOF
   "rpm_package_inventory_restored": true,
   "nss_pristine_state_restored": true,
   "security_cleanup_verified": true,
-  "package_removed": true
+  "package_removed": true,
+  "package_documentation_directory_removed": true
 }
 EOF
 python3 - "$evidence_dir" <<'PY'

@@ -35,4 +35,5 @@ install -D -m 0644 %{SOURCE3} %{buildroot}%{_docdir}/wcf-client/README.Linux
 %{_bindir}/wcf-client
 %{_prefix}/lib/systemd/user/wcf-client.service
 %{_datadir}/applications/wcf-client.desktop
+%dir %{_docdir}/wcf-client
 %{_docdir}/wcf-client/README.Linux
