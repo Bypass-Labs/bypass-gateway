@@ -70,3 +70,21 @@ Files: `cmd/wcf-client/qa_forward_compat_test.go` and `tasks/todo.md`.
 - [v] Confirm the production fix is present in `38d44ba`: bound oversized input and honor the signed bundle's fail-open posture on normalization errors.
 - [v] Prove at the proxy blocker-selection boundary that a fail-open inspection-unavailable verdict records `would_block` evidence but returns no blocker/403.
 - [ ] Push the focused regression commit and link PR #34 on issue #30.
+
+## GitHub issue #31 — forward-compatible policy bundles (in progress)
+
+Files: `cmd/wcf-client/policy_bundle.go`, its focused tests, and `tasks/todo.md`.
+
+- [ ] Reproduce the full signed-bundle rejection when a newer gateway adds a JSON field that the client does not know.
+- [ ] Preserve authenticated known policy fields without weakening signature or bundle-version validation.
+- [ ] Keep the first-ever unreadable-bundle posture unchanged until `@akifev99` decides the security/product behavior in issue #31.
+- [ ] Push the focused compatibility commit and link PR #34 on issue #31.
+
+## GitHub issue #32 — localhost dashboard status 403 (in progress)
+
+Files: `cmd/wcf-client/dashboard_security.go`, `cmd/wcf-client/dashboard_security_test.go`, and `tasks/todo.md`.
+
+- [v] Reproduce a plain localhost watcher `GET /api/status` failing CSRF before enrollment/auth state is considered.
+- [v] Exempt only read-only status GETs from the double-submit token while retaining cross-origin and cross-site rejection.
+- [v] Verify unauthenticated and enrolled status requests return JSON, while mutation endpoints still require CSRF.
+- [ ] Push the focused fix and link PR #34 on issue #32.
