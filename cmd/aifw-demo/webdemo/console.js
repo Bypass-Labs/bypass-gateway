@@ -117,7 +117,7 @@ export function mountConsole(containerEl, { employees, scenarios, runScenario })
   function renderChatShell(emp) {
     const empScenarios = scenarios.filter((s) => s.employee_slug === emp.slug);
     const chips = empScenarios.map((s) => `
-      <button class="con-chip" data-prompt="${esc(s.prompt)}" title="${esc(s.description || s.title)}">
+      <button class="con-chip" data-prompt="${esc(s.prompt)}" data-model="${esc(s.model || '')}" title="${esc(s.description || s.title)}">
         ${esc(s.title)}
       </button>`).join('');
 
@@ -163,7 +163,7 @@ export function mountConsole(containerEl, { employees, scenarios, runScenario })
 
     // Sending logic, scoped to this employee's shell.
     let inFlight = false;
-    async function send(prompt) {
+    async function send(prompt, model = '') {
       const text = (prompt ?? textareaEl.value).trim();
       if (!text || inFlight) return;
       inFlight = true;
@@ -175,7 +175,7 @@ export function mountConsole(containerEl, { employees, scenarios, runScenario })
       const typing = appendTyping(transcriptEl);
 
       try {
-        const resp = await runScenario(emp, text);
+        const resp = await runScenario(emp, text, { model });
         typing.remove();
         appendResponse(transcriptEl, resp);
       } catch (err) {
@@ -195,7 +195,7 @@ export function mountConsole(containerEl, { employees, scenarios, runScenario })
     });
     chipsEl.addEventListener('click', (e) => {
       const chip = e.target.closest('.con-chip');
-      if (chip) send(chip.dataset.prompt);
+      if (chip) send(chip.dataset.prompt, chip.dataset.model);
     });
 
     textareaEl.focus();

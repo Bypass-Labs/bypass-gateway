@@ -3,12 +3,14 @@ import { expect, Page, test } from '@playwright/test';
 const adminEmail = process.env.DEMO_ADMIN_EMAIL;
 const adminPassword = process.env.DEMO_ADMIN_PASSWORD;
 const demoOrigin = new URL(process.env.DEMO_URL || 'http://127.0.0.1:48081').origin;
+const scriptedOnlyPresentation = process.env.PLAYWRIGHT_START_SERVER === '1';
 
 type BrowserFailures = {
   consoleErrors: string[];
   pageErrors: string[];
   failedRequests: string[];
   badResponses: string[];
+  dashboardRequests: string[];
 };
 
 function observeBrowser(page: Page): BrowserFailures {
@@ -17,6 +19,7 @@ function observeBrowser(page: Page): BrowserFailures {
     pageErrors: [],
     failedRequests: [],
     badResponses: [],
+    dashboardRequests: [],
   };
   page.on('console', message => {
     if (message.type() === 'error') failures.consoleErrors.push(message.text());
@@ -24,6 +27,11 @@ function observeBrowser(page: Page): BrowserFailures {
   page.on('pageerror', error => failures.pageErrors.push(error.message));
   page.on('requestfailed', request => {
     failures.failedRequests.push(`${request.method()} ${request.url()} (${request.failure()?.errorText || 'failed'})`);
+  });
+  page.on('request', request => {
+    if (request.url().startsWith(`${demoOrigin}/api/dashboard/`)) {
+      failures.dashboardRequests.push(`${request.method()} ${request.url()}`);
+    }
   });
   page.on('response', response => {
     if (response.url().startsWith(`${demoOrigin}/`) && response.status() >= 400) {
@@ -121,6 +129,9 @@ function expectCleanBrowser(
   expect.soft(failures.pageErrors, 'uncaught page errors').toEqual([]);
   expect.soft(unexpectedRequestFailures, 'failed browser requests').toEqual([]);
   expect.soft(unexpectedResponses, 'unexpected same-origin HTTP failures').toEqual([]);
+  if (scriptedOnlyPresentation) {
+    expect.soft(failures.dashboardRequests, 'scripted-only demo must not probe unmounted dashboard routes').toEqual([]);
+  }
 }
 
 async function issueAdminToken(page: Page): Promise<string> {
@@ -134,7 +145,7 @@ async function issueAdminToken(page: Page): Promise<string> {
 }
 
 test.describe('presentation readiness', () => {
-  test('route headers, security policy, and control-plane auth gates are enforced', async ({ request }) => {
+  test('route headers, security policy, and public-demo auth boundaries are enforced', async ({ request }) => {
     const root = await request.get('/');
     expect(root.status()).toBe(200);
     expect(root.headers()['content-type']).toContain('text/html');
@@ -151,9 +162,11 @@ test.describe('presentation readiness', () => {
     expect(config.headers()['content-type']).toContain('application/json');
     expect(config.headers()['cache-control']).toBe('public, max-age=3600');
 
-    const admin = await request.get('/api/admin/roles');
-    expect(admin.status()).toBe(401);
-    expect(admin.headers()['www-authenticate']).toContain('Bearer');
+    const publicRoles = await request.get('/api/admin/roles');
+    expect(publicRoles.status()).toBe(200);
+    const enrollmentCredentials = await request.get('/api/admin/enrollment-credentials?tenant_id=meridian');
+    expect(enrollmentCredentials.status()).toBe(401);
+    expect(enrollmentCredentials.headers()['www-authenticate']).toContain('Bearer');
     const foreignDashboard = await request.get('/api/dashboard/stats?tenant=foreign-tenant');
     expect(foreignDashboard.status()).toBe(401);
   });
@@ -283,7 +296,7 @@ test.describe('presentation readiness', () => {
     ]);
   });
 
-  test('authenticated desktop app renders every navigation view and core controls', async ({ page }) => {
+  test('authenticated desktop app renders every visible navigation view and core controls', async ({ page }) => {
     const token = await issueAdminToken(page);
     await page.addInitScript(({ token }) => {
       localStorage.setItem('wcf-auth-token', token);
@@ -294,11 +307,12 @@ test.describe('presentation readiness', () => {
     await page.goto('/app');
     await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
 
-    const views = [
-      'overview', 'apps', 'rules', 'users', 'roles', 'integrations',
-      'compliance', 'chain', 'devices', 'activity', 'policies', 'playground', 'employees', 'demo', 'distill',
+    const visibleViews = [
+      'overview', 'alerts', 'activity', 'apps', 'compliance', 'chain',
+      'rules', 'users', 'roles', 'guardrails', 'integrations',
+      'devices', 'policies', 'playground',
     ];
-    for (const view of views) {
+    for (const view of visibleViews) {
       const link = page.locator(`.side-link[data-view="${view}"]`);
       await link.click();
       await expect(link).toHaveClass(/on/);

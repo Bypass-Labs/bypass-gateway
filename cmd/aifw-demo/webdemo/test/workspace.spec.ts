@@ -168,12 +168,12 @@ test.describe('demo workspace', () => {
     await expect(page.locator('#btn-pause')).toHaveAttribute('aria-label', 'Resume');
   });
 
-  test('compliance rail CTA routes through sign-in to the consolidated compliance view', async ({ page }) => {
+  test('compliance rail CTA opens the public consolidated compliance view', async ({ page }) => {
     await page.goto('/demo?lens=grc');
     const cta = page.locator('[data-cta="navigate:compliance-dashboard"]');
     await expect(cta).toBeVisible();
     await Promise.all([
-      page.waitForURL(/\/login\?return_to=%2Fapp%3Fview%3Dcompliance$/),
+      page.waitForURL(/\/app\?tenant=meridian&demo=1&view=compliance$/),
       cta.click(),
     ]);
   });
@@ -195,7 +195,12 @@ test.describe('demo workspace', () => {
   test('consolidated app playground embeds the canonical /demo route', async ({ page }) => {
     await authenticateDashboard(page);
     await page.goto('/app?view=playground');
-    await expect(page.locator('iframe.playground-frame')).toHaveAttribute('src', '/demo?embed=1');
+    const src = await page.locator('iframe.playground-frame').getAttribute('src');
+    expect(src).toBeTruthy();
+    const frameURL = new URL(src!, page.url());
+    expect(frameURL.pathname).toBe('/demo');
+    expect(frameURL.searchParams.get('embed')).toBe('1');
+    expect(frameURL.searchParams.get('theme')).toBe('light');
   });
 
   test('/classic remains removed', async ({ page }) => {
