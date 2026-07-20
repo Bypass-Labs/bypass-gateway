@@ -248,6 +248,26 @@ func TestPolicyRuleBulkPublishActionMigrationUpgradesBothAuditConstraints(t *tes
 	}
 }
 
+func TestFleetEnrollmentVersionMigrationDoesNotTrustExistingTelemetry(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0038_fleet_enrollment_version.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 38 has no Down section")
+	}
+	if !strings.Contains(up, "ADD COLUMN IF NOT EXISTS enrollment_version TEXT") {
+		t.Fatal("migration 38 Up must add nullable trusted enrollment provenance")
+	}
+	if strings.Contains(up, "UPDATE demo.fleet_devices") || strings.Contains(up, "SET enrollment_version") || strings.Contains(up, "NOT NULL") {
+		t.Fatal("migration 38 must leave existing enrollment provenance NULL instead of backfilling telemetry")
+	}
+	if strings.Contains(down, "DROP COLUMN") || !strings.Contains(down, "Retain this additive nullable column") {
+		t.Fatal("migration 38 Down must retain additive enrollment provenance for rollback safety")
+	}
+}
+
 func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
 	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
 	if err != nil {

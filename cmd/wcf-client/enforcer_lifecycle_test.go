@@ -423,7 +423,7 @@ func TestUserServiceInstallersPersistBeforeStarting(t *testing.T) {
 		file       string
 		startToken string
 	}{
-		{file: "service_linux.go", startToken: `"enable", "--now"`},
+		{file: "service_linux.go", startToken: `deps.systemctl("enable", systemdUnit)`},
 		{file: "service_darwin.go", startToken: `"launchctl", "load"`},
 	} {
 		data, err := os.ReadFile(filepath.Join(dir, tc.file))
@@ -464,16 +464,17 @@ func TestCleanupClientInstallationRetainsOwnershipStateUntilOSCleanupSucceeds(t 
 		},
 		removeCredentials,
 	)
-	if got, want := strings.Join(calls, ","), "proxy:127.0.0.1:8400,tls"; got != want {
+	if got, want := strings.Join(calls, ","), "proxy:127.0.0.1:8400"; got != want {
 		t.Fatalf("cleanup calls = %q, want %q", got, want)
 	}
 	if err == nil {
 		t.Fatal("cleanup failures were not returned")
 	}
-	for _, want := range []string{"proxy failure", "TLS failure"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("aggregated cleanup error %q does not contain %q", err, want)
-		}
+	if !strings.Contains(err.Error(), "proxy failure") {
+		t.Errorf("cleanup error %q does not contain the proxy failure", err)
+	}
+	if strings.Contains(err.Error(), "TLS failure") {
+		t.Errorf("TLS cleanup ran despite the proxy failure: %q", err)
 	}
 
 	attempt++
