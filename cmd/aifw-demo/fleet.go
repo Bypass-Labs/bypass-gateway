@@ -1001,9 +1001,13 @@ func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int,
 			continue
 		}
 		if searchLower != "" {
+			ruleOutcomeIDs := make([]string, 0, len(ev.RuleOutcomes))
+			for _, outcome := range ev.RuleOutcomes {
+				ruleOutcomeIDs = append(ruleOutcomeIDs, outcome.RuleID)
+			}
 			hay := strings.ToLower(ev.RequestID + " " + ev.DeviceID + " " + ev.Provider + " " + ev.Model + " " + ev.Username + " " + ev.Source + " " +
 				ev.Host + " " + ev.Path + " " + ev.UserPrompt + " " + ev.AIResponse + " " + ev.Verdict + " " + ev.Detection + " " +
-				strings.Join(ev.MatchedRules, " "))
+				strings.Join(ev.MatchedRules, " ") + " " + strings.Join(ruleOutcomeIDs, " "))
 			if !strings.Contains(hay, searchLower) {
 				continue
 			}

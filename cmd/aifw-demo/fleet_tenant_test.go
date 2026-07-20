@@ -181,6 +181,25 @@ func TestAdminActivityPreservesAndFiltersClientSource(t *testing.T) {
 	}
 }
 
+func TestActivitySearchMatchesEveryDisplayedRuleEvidenceField(t *testing.T) {
+	store := NewFleetStore()
+	store.SeedActivityEvents([]UsageEvent{
+		{RequestID: "00000000-0000-4000-8000-000000000011", DeviceID: "device-a", TenantID: "tenant-search", Timestamp: time.Unix(1, 0).UTC(), Detection: "managed_rule_exact"},
+		{RequestID: "00000000-0000-4000-8000-000000000012", DeviceID: "device-b", TenantID: "tenant-search", Timestamp: time.Unix(2, 0).UTC(), MatchedRules: []string{"custom_rule_exact"}},
+		{RequestID: "00000000-0000-4000-8000-000000000013", DeviceID: "device-c", TenantID: "tenant-search", Timestamp: time.Unix(3, 0).UTC(), RuleOutcomes: []runtimeRuleOutcome{{RuleID: "structured_rule_exact", Outcome: "block"}}},
+	})
+	for query, requestID := range map[string]string{
+		"managed_rule_exact":    "00000000-0000-4000-8000-000000000011",
+		"custom_rule_exact":     "00000000-0000-4000-8000-000000000012",
+		"structured_rule_exact": "00000000-0000-4000-8000-000000000013",
+	} {
+		events, total := store.RecentActivityFiltered("tenant-search", 25, 0, "", "", "", "", "", "", "", query)
+		if total != 1 || len(events) != 1 || events[0].RequestID != requestID {
+			t.Fatalf("search %q = total %d events %+v, want request %s", query, total, events, requestID)
+		}
+	}
+}
+
 func TestPGFleetErrorsAreNotPresentedAsEmptyOrMissingState(t *testing.T) {
 	db, err := sql.Open("pgx", "postgres://unused")
 	if err != nil {
