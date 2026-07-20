@@ -106,7 +106,6 @@ async function main() {
   history.replaceState({}, '', url);
 
   // Translate static chrome + wire the language toggle.
-  applyI18n(document);
   setupLangToggle();
 
   // Fetch catalog data.
@@ -284,16 +283,29 @@ async function main() {
 function setupLangToggle() {
   const wrap = $('lang-toggle');
   if (!wrap) return;
+  const markLanguage = (lang) => {
+    document.documentElement.lang = lang;
+    applyI18n(document);
+    wrap.title = t('lang_toggle_title');
+    wrap.querySelectorAll('.ws-lang-btn').forEach((btn) => {
+      const active = btn.dataset.lang === lang;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  };
+
   const cur = getLang();
-  document.documentElement.lang = cur;
-  wrap.title = t('lang_toggle_title');
+  markLanguage(cur);
   wrap.querySelectorAll('.ws-lang-btn').forEach((btn) => {
     const l = btn.dataset.lang;
-    btn.classList.toggle('active', l === cur);
-    btn.setAttribute('aria-pressed', String(l === cur));
     btn.addEventListener('click', () => {
       if (l === getLang()) return;
       setLang(l);
+      // setLang updates the same-document URL synchronously. Apply that state to
+      // the current DOM in the same event so the address bar can never report a
+      // locale that html.lang and the visible static chrome have not adopted.
+      // Reload still rebuilds dynamic personas, scenarios, and rail content.
+      markLanguage(l);
       window.location.reload();
     });
   });
