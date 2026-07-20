@@ -1091,6 +1091,13 @@
   .rule-modebar.dev-seg:not(.dev-traffic-opts){display:inline-grid;grid-template-columns:repeat(2,minmax(80px,1fr));align-self:center;flex:none;}
   .dev-traffic-opts{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0;flex:1;min-width:280px;max-width:520px;}
   @media(max-width:600px){.dev-traffic-row{align-items:stretch;}.dev-traffic-opts{max-width:none;}.rule-modebar.dev-seg:not(.dev-traffic-opts){align-self:stretch;}}
+  .sk{animation:sk-fade .18s ease;}
+  @keyframes sk-fade{from{opacity:0}to{opacity:1}}
+  @keyframes sk-sheen{to{transform:translateX(100%)}}
+  .sk-bar{position:relative;overflow:hidden;background:var(--surface-2);border-radius:8px;}
+  .sk-bar::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,0.5),transparent);animation:sk-sheen 1.15s ease-in-out infinite;}
+  [data-theme="dark"] .sk-bar::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,0.05),transparent);}
+  @media(prefers-reduced-motion:reduce){.sk-bar::after{animation:none;}.sk{animation:none;}}
   .dev-excl{flex-basis:100%;margin-top:2px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;}
   .dev-excl-list{display:flex;flex-direction:column;gap:6px;}
   .dev-excl-item{display:flex;align-items:center;gap:10px;font-size:12.5px;}
@@ -3528,8 +3535,41 @@ function adminAuthHeaders(extra = {}) {
   return headers;
 }
 
+// Shares the short-lived GET cache with api.js (same Map on globalThis), so a
+// revisited tab renders instantly. Mutations through either layer clear it.
+const WCF_ADMIN_GET_CACHE = (globalThis.__wcfGetCache ||= new Map());
+const WCF_ADMIN_GET_CACHE_TTL_MS = 30000;
+
+function adminCacheable(path) {
+  return !path.includes('/api/auth/') && !path.includes('enrollment-credentials');
+}
+
+function adminCacheKey(path) {
+  try {
+    const url = new URL(path, window.location.origin);
+    url.searchParams.delete('from');
+    url.searchParams.delete('to');
+    return url.pathname + '?' + url.searchParams.toString();
+  } catch (_) { return path; }
+}
+
 async function adminFetch(path, opts = {}) {
+  const method = String(opts.method || 'GET').toUpperCase();
+  const cacheKey = method === 'GET' && adminCacheable(path) ? adminCacheKey(path) : '';
+  if (cacheKey) {
+    const hit = WCF_ADMIN_GET_CACHE.get(cacheKey);
+    if (hit && Date.now() - hit.t < WCF_ADMIN_GET_CACHE_TTL_MS) {
+      return new Response(hit.body, { status: 200, headers: { 'Content-Type': hit.type } });
+    }
+  }
   const res = await fetch(path, { ...opts, headers: adminAuthHeaders(opts.headers || {}) });
+  if (method !== 'GET') WCF_ADMIN_GET_CACHE.clear();
+  if (cacheKey && res.ok) {
+    const type = res.headers.get('Content-Type') || '';
+    if (type.includes('application/json')) {
+      try { WCF_ADMIN_GET_CACHE.set(cacheKey, { t: Date.now(), body: await res.clone().text(), type }); } catch (_) {}
+    }
+  }
   if (res.status === 401 && !PUBLIC_DEMO) {
     redirectAfterUnauthorized();
   }
@@ -3550,6 +3590,22 @@ async function adminFetch(path, opts = {}) {
 const ADMIN_READ_TIMEOUT_MS = 10000;
 const TENANT_HANDOFF_TIMEOUT_MS = 5000;
 const DASHBOARD_PASSWORD_RESET_TIMEOUT_MS = 10000;
+
+// Skeleton placeholder shown while a view loads: a title bar, stat tiles, and
+// table rows that shimmer. Replaces the blank spinner so tab switches feel
+// instant; screen readers skip it (aria-hidden) and reduced-motion disables
+// the sheen via CSS.
+function wcSkeleton({ tiles = 4, rows = 6 } = {}) {
+  const tileRow = tiles > 0
+    ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:22px;">${Array.from({ length: tiles }, () => '<div class="sk-bar" style="height:84px;"></div>').join('')}</div>`
+    : '';
+  const bodyRows = Array.from({ length: rows }, (_, i) => `<div class="sk-bar" style="height:44px;margin-bottom:8px;opacity:${(1 - i * 0.11).toFixed(2)};"></div>`).join('');
+  return `<div class="sk" aria-hidden="true">
+    <div class="sk-bar" style="height:28px;width:min(260px,60%);margin:6px 0 10px;"></div>
+    <div class="sk-bar" style="height:14px;width:min(430px,80%);margin-bottom:24px;"></div>
+    ${tileRow}${bodyRows}
+  </div>`;
+}
 
 async function withRequestDeadline(operation, timeoutMs, timeoutMessage) {
   const controller = new AbortController();
@@ -3774,7 +3830,7 @@ window.addEventListener('popstate', () => {
 
 async function renderOverview() {
   const c = document.getElementById('content');
-  c.innerHTML = `<div class="loading"><div class="spinner"></div>Loading…</div>`;
+  c.innerHTML = wcSkeleton();
   const demoFallback = { total_requests:42387, allow_count:41183, block_count:312, attack_attempts:892 };
   const [statsResult, modeResult, activityResult] = await Promise.allSettled([
     getDashboardStats({ from:FROM, to:TO }),
@@ -4361,7 +4417,7 @@ async function renderEventsView() {
   let statsError = null;
   let stats = cache.stats || { total_requests:42387, block_count:312, monitor_count:Math.round(42387*.021), allow_count:41183 };
   if (isRealOrg) {
-    c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading…</div>`;
+    c.innerHTML=wcSkeleton();
     try {
       stats = await getDashboardStats({ from:FROM, to:TO });
       if (!isActiveRenderTarget(c)) return;
@@ -4393,7 +4449,7 @@ async function renderEventsView() {
       <select id="evFilterRole" aria-label="Filter events by role" onchange="evFilter.role=this.value;evPage=1;loadEvTable()"><option value="">All roles</option></select>
     </div>
     <div id="evFilterStatus"></div>
-    <div id="evTable"><div class="loading" style="padding:24px;"><div class="spinner"></div>Loading…</div></div>
+    <div id="evTable">${wcSkeleton({ tiles: 0, rows: 9 })}</div>
     <div id="evPaging" style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:12px;color:var(--text-2);"></div>
   `;
   try {
@@ -4424,7 +4480,7 @@ async function loadEvTable(root = document.getElementById('content')) {
   if(!tbl)return;
   const pag=root.querySelector('#evPaging');
   if(pag)pag.innerHTML='';
-  tbl.innerHTML=`<div class="loading" style="padding:24px;"><div class="spinner"></div>Loading…</div>`;
+  tbl.innerHTML=wcSkeleton({ tiles: 0, rows: 9 });
   try {
     const response=await getDashboardDecisions({from:FROM,to:TO,page:evPage,size:20,verdict:evFilter.verdict,role:evFilter.role,search:evFilter.search});
     if (!isActiveRenderTarget(root)) return;
@@ -4779,7 +4835,7 @@ function toolInventorySection(tools, error, canManage, policy) {
 
 async function renderAppsView() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading application policy…</div>';
+  c.innerHTML = wcSkeleton({ tiles: 3, rows: 7 });
   const canManageInventory = authenticatedWorkspace?.role === 'admin';
   const [policyResult, toolsResult] = await Promise.allSettled([
     getTenantPolicy(),
@@ -5617,7 +5673,7 @@ function syncPolicyRuleSelectionControls() {
 
 async function renderRulesView() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading tenant rules…</div>';
+  c.innerHTML = wcSkeleton({ tiles: 4, rows: 8 });
   try {
     const [initialPolicy, managedCatalog] = await Promise.all([
       getTenantPolicy(),
@@ -6908,7 +6964,7 @@ async function renderGroupsView() {
   const c=document.getElementById('content');
   let groups=[], ssoManaged=false, loadError=null;
   if(isRealOrg){
-    c.innerHTML=`${pageHead({title:t('d.ug.groups_h'),desc:esc(t('d.ug.groups_sub'))})}${ugTabs('groups')}<div class="loading"><div class="spinner"></div>Loading groups…</div>`;
+    c.innerHTML=`${pageHead({title:t('d.ug.groups_h'),desc:esc(t('d.ug.groups_sub'))})}${ugTabs('groups')}${wcSkeleton({ tiles: 4, rows: 6 })}`;
     try{ const d=await getOrgGroups(); groups=Array.isArray(d.groups)?d.groups:[]; ssoManaged=!!d.sso_managed; }
     catch(e){ loadError=e; }
     if(!isActiveRenderTarget(c)) return;
@@ -7040,7 +7096,7 @@ let _interactionEvidence = [];
 
 async function renderDistillView() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading audit metadata…</div>`;
+  c.innerHTML=wcSkeleton({ tiles: 3, rows: 6 });
   try {
     _interactionEvidence = await getDashboardRoleEvidence({from:FROM,to:TO});
     _renderInteractionEvidence(c);
@@ -7195,7 +7251,7 @@ let compData={}, compFailures=[], activeFw='soc2';
 
 async function renderCompliance() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading compliance…</div>`;
+  c.innerHTML=wcSkeleton({ tiles: 4, rows: 6 });
   const frameworks=['soc2','hipaa','gdpr','pcidss','iso27001'];
   try {
     const results=await Promise.allSettled(frameworks.map(fw=>getDashboardCompliance(fw)));
@@ -7266,7 +7322,7 @@ function chainStatusCard(status) {
 
 async function renderChain() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading audit chain…</div>`;
+  c.innerHTML=wcSkeleton({ tiles: 3, rows: 6 });
   try {
     const [chainStatus, policyResult, historyResult]=await Promise.all([
       getDashboardChainStatus(),
@@ -7343,7 +7399,7 @@ async function renderUsersViewReal() {
   if(ugTab==='groups') return renderGroupsView();
   if(ugTab==='agents') return renderAgentsView();
   const c=document.getElementById('content');
-  c.innerHTML='<div class="loading"><div class="spinner"></div>'+t('d.us.loading')+'</div>';
+  c.innerHTML=wcSkeleton({ tiles: 4, rows: 8 });
   let events = [];
   let activity = null;
   try {
@@ -7420,7 +7476,7 @@ function ugTabs(active){
 
 async function renderRoles() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>${t('d.ro.loading')}</div>`;
+  c.innerHTML=wcSkeleton({ tiles: 0, rows: 8 });
   let roles=[];
   let rolesError=null;
   let members={};
@@ -7601,7 +7657,7 @@ window.saveNewRole = async () => {
 
 async function renderEmployees() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading employees…</div>`;
+  c.innerHTML=wcSkeleton({ tiles: 4, rows: 8 });
   try {
     const [employees,rolesData]=await Promise.all([getEmployees(),getAdminRoles().catch(()=>[])]);
     if (!isActiveRenderTarget(c)) return;
@@ -7658,7 +7714,7 @@ function renderPlayground() {
 
 async function renderDemo() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading…</div>`;
+  c.innerHTML=wcSkeleton();
   try {
     const [employees,scenarios]=await Promise.all([getEmployees(),getScenarios()]);
     if (!isActiveRenderTarget(c)) return;
@@ -8065,7 +8121,7 @@ window.fvRunAttack = async () => {
 
 async function renderIntegrations() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading…</div>';
+  c.innerHTML = wcSkeleton();
 
   // Detect SSO provider from org config
   let ssoProvider = 'none';
@@ -8332,7 +8388,7 @@ function deviceTableMarkup(devices, roles, rolesError) {
 
 async function renderDevices() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading fleet…</div>';
+  c.innerHTML = wcSkeleton({ tiles: 4, rows: 7 });
   const tq = '?tenant_id=' + encodeURIComponent(TENANT);
   const [devicesResult, rolesResult] = await Promise.allSettled([
     adminFetch('/api/admin/devices' + tq).then(r=>r.json()),
@@ -8674,7 +8730,7 @@ window.actExportCSV = actExportCSV;
 async function renderActivity() {
   syncActivityGlobalsFromWindow();
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading activity…</div>';
+  c.innerHTML = wcSkeleton({ tiles: 4, rows: 9 });
   let data;
   try {
     const params = activityParams(ACT_PAGE_SIZE, actPage * ACT_PAGE_SIZE);
@@ -8962,7 +9018,7 @@ window.setDeviceAutoUpdateToggle = async (on, trigger) => {
 
 async function renderPolicies() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading policy lifecycle…</div>';
+  c.innerHTML = wcSkeleton({ tiles: 0, rows: 6 });
   const [policyResult, deviceCfgResult] = await Promise.allSettled([
     getTenantPolicy(),
     getDeviceConfig().catch(() => ({ fail_open: true })),
