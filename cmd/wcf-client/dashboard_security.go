@@ -68,9 +68,11 @@ func (d *Dashboard) issueCSRF(w http.ResponseWriter) {
 // withLocalDashboardSecurity guards the local dashboard against cross-site
 // attacks (a malicious page hitting localhost): it rejects cross-site/cross-
 // origin requests and requires a double-submit CSRF token on /api routes.
-// /api/health and /proxy.pac are exempt — and seed the CSRF cookie — so
-// liveness probes and the OS PAC fetch work without a session. Page loads also
-// seed the cookie so the UI has it before its first API call.
+// Read-only /api/status, /api/health, and /proxy.pac are exempt — and seed the
+// CSRF cookie — so local watchers, liveness probes, and the OS PAC fetch work
+// without a browser session. Cross-origin checks above still protect status
+// data from malicious web pages. Page loads also seed the cookie so the UI has
+// it before its first mutation.
 func (d *Dashboard) withLocalDashboardSecurity(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
@@ -82,7 +84,8 @@ func (d *Dashboard) withLocalDashboardSecurity(next http.Handler) http.Handler {
 			return
 		}
 
-		exempt := r.URL.Path == "/api/health" || r.URL.Path == "/proxy.pac"
+		statusRead := r.Method == http.MethodGet && r.URL.Path == "/api/status"
+		exempt := statusRead || r.URL.Path == "/api/health" || r.URL.Path == "/proxy.pac"
 		isAPI := strings.HasPrefix(r.URL.Path, "/api/")
 
 		// Seed the CSRF cookie on exempt endpoints and on page loads (non-API).
