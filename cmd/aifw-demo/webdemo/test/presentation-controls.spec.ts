@@ -31,6 +31,14 @@ async function serveCurrentDashboard(page: Page) {
         : 'text/javascript';
     return route.fulfill({ status: 200, contentType, path: join(root, name) });
   });
+  await page.route(/\/assets\/(?:styles\.css|main\.js)(?:\?.*)?$/, route => {
+    const name = new URL(route.request().url()).pathname.split('/').pop() || '';
+    return route.fulfill({
+      status: 200,
+      contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript',
+      path: join(root, 'assets', name),
+    });
+  });
 }
 
 async function seedSession(page: Page) {
@@ -4649,6 +4657,76 @@ test.describe('presentation-safe controls', () => {
     await expectNoOverflow('policies');
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
+  });
+
+  test('public landing keeps hero and complete scripted scenarios reachable on phones', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const scenarios = [
+      { label: 'A normal question', source: 'YOUR PEOPLE · MARKETING' },
+      { label: 'A hacking attempt', source: 'YOUR CUSTOMERS · PUBLIC CHATBOT' },
+      { label: 'A leaked secret', source: 'YOUR PEOPLE · ENGINEERING' },
+    ];
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/');
+      await expect(page.locator('.hero h1')).toContainText('Deploy and scale AI — safely.');
+      await expect(page.locator('.hero .lede')).toContainText('WebCook is the checkpoint between your company and every AI model it uses.');
+      const choices = page.locator('.trace-scenarios button');
+      await expect(choices).toHaveCount(3);
+
+      for (const scenario of scenarios) {
+        const choice = page.getByRole('button', { name: scenario.label, exact: true });
+        await choice.click();
+        await expect(choice).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('.trace-scenarios button[aria-pressed="true"]')).toHaveCount(1);
+        await expect(page.locator('[data-trace-source]')).toHaveText(scenario.source);
+        await expect(page.locator('.trace-steps li')).toHaveCount(4);
+        await expect(page.locator('.trace-steps li.on')).toHaveCount(4);
+        await expect(page.locator('.trace-verdict.on')).toBeVisible();
+      }
+
+      const layout = await page.evaluate(() => {
+        const inspect = (element: Element) => {
+          const htmlElement = element as HTMLElement;
+          const rect = htmlElement.getBoundingClientRect();
+          return {
+            text: (htmlElement.textContent || '').trim(),
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: htmlElement.scrollWidth,
+            clientWidth: htmlElement.clientWidth,
+          };
+        };
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentScrollWidth: document.documentElement.scrollWidth,
+          scenarioWrap: getComputedStyle(document.querySelector('.trace-scenarios')!).flexWrap,
+          selectedChoices: document.querySelectorAll('.trace-scenarios button[aria-pressed="true"]').length,
+          heroCopy: [...document.querySelectorAll('.hero .eyebrow, .hero h1, .hero .lede, .hero-proof li')].map(inspect),
+          scenarioChoices: [...document.querySelectorAll('.trace-scenarios button')].map(inspect),
+          traceContent: [...document.querySelectorAll(
+            '.trace-head > span, .trace-req > span, .trace-steps li, .trace-steps li > span, .trace-verdict, .trace-foot > span',
+          )].map(inspect),
+          panel: inspect(document.querySelector('.trace-panel')!),
+        };
+      });
+
+      expect(layout.documentScrollWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+      expect(layout.scenarioWrap, `${viewport.width}px scenario choice composition`).toBe('wrap');
+      expect(layout.selectedChoices, `${viewport.width}px selected scenario`).toBe(1);
+      for (const block of [layout.panel, ...layout.heroCopy, ...layout.traceContent]) {
+        expect(block.left, `${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(block.right, `${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(block.scrollWidth, `${viewport.width}px ${block.text} wrapping`).toBeLessThanOrEqual(block.clientWidth + 1);
+      }
+      for (const choice of layout.scenarioChoices) {
+        expect(choice.left, `${viewport.width}px ${choice.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(choice.right, `${viewport.width}px ${choice.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(choice.height, `${viewport.width}px ${choice.text} touch target`).toBeGreaterThanOrEqual(44);
+      }
+    }
   });
 
   test('Live Demo keeps persona lenses, conversation, evaluation, and controls reachable on phones', async ({ page }) => {
