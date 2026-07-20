@@ -6,7 +6,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -55,6 +57,8 @@ type PolicyEnforcer struct {
 	managedRules         []clientManagedRule
 	customRules          []clientCustomRule
 	failOpen             bool
+	failOpenKnown        bool
+	failOpenTokenDigest  [sha256.Size]byte
 	trafficModes         map[string]string
 	synced               bool
 	v2Accepted           bool
@@ -179,6 +183,13 @@ func (pe *PolicyEnforcer) syncOnce() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	// Authenticate the small fail-safe posture carried independently in the
+	// signed device token before attempting the full bundle. If a fresh client
+	// cannot decode that bundle, this trusted posture—not an unsafe default—
+	// decides whether policy-unavailable traffic is allowed or denied.
+	if err := pe.authenticateTokenFailSafePosture(ctx, snap, baseURL); err != nil {
+		slog.Warn("policy_fail_safe_posture_unavailable", "err", err)
+	}
 	// Use the refresh-aware client: org auth tokens expire hourly, so a bare
 	// request would 401 and — without a refresh — policy sync would silently
 	// freeze, leaving the agent on stale policy that never updates. On 401 this
@@ -263,6 +274,92 @@ func (pe *PolicyEnforcer) syncOnce() {
 	}
 	pe.applyLegacyPolicies(legacy)
 	slog.Debug("legacy_policy_synced", "count", len(legacy.Policies), "assigned_role", legacy.AssignedRole)
+}
+
+func (pe *PolicyEnforcer) authenticateTokenFailSafePosture(ctx context.Context, snapshot ConfigSnapshot, gatewayURL string) error {
+	rawToken := strings.TrimSpace(snapshot.AuthToken)
+	digest := sha256.Sum256([]byte(rawToken))
+	pe.mu.RLock()
+	alreadyAuthenticated := pe.synced || (pe.failOpenKnown && pe.failOpenTokenDigest == digest)
+	pe.mu.RUnlock()
+	if alreadyAuthenticated {
+		return nil
+	}
+	failOpen, err := verifyTokenFailSafePosture(ctx, snapshot, gatewayURL, rawToken)
+	if err != nil {
+		return err
+	}
+	pe.mu.Lock()
+	if !pe.synced {
+		pe.failOpen = failOpen
+		pe.failOpenKnown = true
+		pe.failOpenTokenDigest = digest
+	}
+	pe.mu.Unlock()
+	return nil
+}
+
+func verifyTokenFailSafePosture(ctx context.Context, snapshot ConfigSnapshot, gatewayURL, rawToken string) (bool, error) {
+	parts := strings.Split(rawToken, ".")
+	if len(parts) != 3 || len(rawToken) > 128<<10 {
+		return false, errors.New("device token has no authenticated fail-safe posture")
+	}
+	decodeSegment := func(segment string, maxBytes int) ([]byte, error) {
+		decoded, err := base64.RawURLEncoding.DecodeString(segment)
+		if err != nil || len(decoded) == 0 || len(decoded) > maxBytes || base64.RawURLEncoding.EncodeToString(decoded) != segment {
+			return nil, errors.New("device token is not canonical")
+		}
+		return decoded, nil
+	}
+	headerBytes, err := decodeSegment(parts[0], 4<<10)
+	if err != nil {
+		return false, err
+	}
+	var header struct {
+		Algorithm string `json:"alg"`
+		KeyID     string `json:"kid"`
+	}
+	if err := json.Unmarshal(headerBytes, &header); err != nil || header.Algorithm != "EdDSA" || strings.TrimSpace(header.KeyID) == "" {
+		return false, errors.New("device token has an invalid signing header")
+	}
+	signingKey, err := fetchClientGatewaySigningKey(ctx, gatewayURL, header.KeyID)
+	if err != nil {
+		return false, fmt.Errorf("authenticate device token posture: %w", err)
+	}
+	publicKey, err := clientGatewayPublicKey(signingKey)
+	if err != nil {
+		return false, err
+	}
+	signature, err := decodeSegment(parts[2], ed25519.SignatureSize)
+	if err != nil || len(signature) != ed25519.SignatureSize || !ed25519.Verify(publicKey, []byte(parts[0]+"."+parts[1]), signature) {
+		return false, errors.New("device token posture signature is invalid")
+	}
+	payload, err := decodeSegment(parts[1], 16<<10)
+	if err != nil {
+		return false, err
+	}
+	var claims struct {
+		Issuer         string `json:"iss"`
+		TokenUse       string `json:"token_use"`
+		DeviceID       string `json:"device_id"`
+		PolicyFailOpen *bool  `json:"policy_fail_open"`
+	}
+	if err := json.Unmarshal(payload, &claims); err != nil || claims.PolicyFailOpen == nil ||
+		claims.Issuer != "wcf-gateway" || claims.TokenUse != "access" {
+		return false, errors.New("device token has no authenticated fail-safe posture")
+	}
+	tenantID, err := tokenAudienceTenant(rawToken)
+	if err != nil {
+		return false, err
+	}
+	if snapshot.TenantID != "" && tenantID != snapshot.TenantID {
+		return false, errors.New("device token posture does not match the active tenant")
+	}
+	enrollment, err := policyEnrollmentBindingWithTenant(snapshot, tenantID)
+	if err != nil || claims.DeviceID != enrollment.DeviceID {
+		return false, errors.New("device token posture does not match the active enrollment")
+	}
+	return *claims.PolicyFailOpen, nil
 }
 
 func (pe *PolicyEnforcer) hasAcceptedV2() bool {
@@ -471,6 +568,8 @@ func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, synce
 	pe.applicationPolicy = bundle.ApplicationPolicy
 	pe.hasApplicationPolicy = true
 	pe.failOpen = bundle.failOpenPosture()
+	pe.failOpenKnown = true
+	pe.failOpenTokenDigest = [sha256.Size]byte{}
 	pe.managedRules = bundle.ManagedRules
 	pe.customRules = bundle.CustomRules
 	pe.trafficModes = bundle.TrafficModes
@@ -492,6 +591,9 @@ func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) {
 	pe.hasApplicationPolicy = false
 	pe.managedRules = nil
 	pe.customRules = nil
+	pe.failOpen = false
+	pe.failOpenKnown = false
+	pe.failOpenTokenDigest = [sha256.Size]byte{}
 	pe.trafficModes = nil
 	pe.evidenceProofs = nil
 	pe.evidenceProofOrder = nil
@@ -597,7 +699,7 @@ func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *
 	pe.mu.RLock()
 	defer pe.mu.RUnlock()
 	if pe.cfg != nil && !pe.synced {
-		return policySyncUnavailableVerdict()
+		return pe.policyUnavailableVerdictLocked()
 	}
 	// Enforcing roles take precedence. Empty/unknown modes fail closed, matching
 	// the gateway's enforcement adapter; monitor and shadow only observe.
@@ -670,7 +772,7 @@ func (pe *PolicyEnforcer) EvaluateContent(body string) *BlockVerdict {
 	pe.mu.RLock()
 	defer pe.mu.RUnlock()
 	if pe.cfg != nil && !pe.synced {
-		return policySyncUnavailableVerdict()
+		return pe.policyUnavailableVerdictLocked()
 	}
 	detection := detectClientPII(body)
 	if detection == nil {
@@ -747,6 +849,13 @@ func policySyncUnavailableVerdict() *BlockVerdict {
 		Label:   "Policy unavailable",
 		Reason:  "Organization policy has not been synchronized; request denied to prevent an uninspected bypass",
 	}
+}
+
+func (pe *PolicyEnforcer) policyUnavailableVerdictLocked() *BlockVerdict {
+	if pe.failOpenKnown && pe.failOpen {
+		return nil
+	}
+	return policySyncUnavailableVerdict()
 }
 
 // --- Pattern matching (PII detection, implements pii_policy: block) ---
