@@ -940,6 +940,7 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			"hostname":      hostname,
 			"username":      username,
 			"app_id":        snap.AppID,
+			"source":        clientTrafficOS(),
 			"version":       version,
 			"provider":      e.Provider,
 			"model":         e.Model,

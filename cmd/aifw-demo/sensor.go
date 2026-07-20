@@ -573,6 +573,7 @@ func (s *demoServer) handleSensorEvents(w http.ResponseWriter, r *http.Request) 
 				DeviceID:      ev.DeviceID,
 				Username:      subjectFromClaims,
 				TenantID:      tenantFromClaims,
+				Source:        "extension",
 				Timestamp:     time.Now().UTC(),
 				Provider:      ev.Domain,
 				Model:         ev.Model,

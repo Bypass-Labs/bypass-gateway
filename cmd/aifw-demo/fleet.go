@@ -58,7 +58,7 @@ type UsageEvent struct {
 	Hostname       string               `json:"hostname"`
 	Username       string               `json:"username"`
 	TenantID       string               `json:"tenant_id"`
-	Source         string               `json:"source,omitempty"` // extension | macos | windows | linux
+	Source         string               `json:"source"` // extension | macos | windows | linux | unknown
 	Timestamp      time.Time            `json:"timestamp"`
 	Version        string               `json:"version,omitempty"`
 	Provider       string               `json:"provider"`
@@ -435,6 +435,11 @@ func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
 	for _, ev := range events {
+		source, err := normalizeUsageSource(ev.Source)
+		if err != nil {
+			source = "unknown"
+		}
+		ev.Source = source
 		if len(fs.events) >= maxFleetEvents {
 			fs.events = fs.events[1:]
 		}
@@ -443,12 +448,16 @@ func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) {
 }
 
 func (fs *FleetStore) RecordUsageAcceptedContext(ctx context.Context, ev UsageEvent) (bool, error) {
+	source, err := normalizeUsageSource(ev.Source)
+	if err != nil {
+		return false, err
+	}
+	ev.Source = source
 	if len(ev.RuleOutcomes) > 0 && ev.EvidenceTrust != verifiedPolicyEvidenceTrust {
 		return false, errors.New("structured policy evidence is not verified")
 	}
 	var (
 		accepted bool
-		err      error
 	)
 	if fs.db != nil {
 		accepted, err = fs.recordUsagePG(ctx, ev)
@@ -954,7 +963,7 @@ func (fs *FleetStore) RecentActivity(tenantID string, n int) []UsageEvent {
 
 // RecentActivityFiltered returns filtered and paginated events.
 // Also returns the total count of matching events (before offset/limit).
-func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int, provider, model, user, status, verdict, ruleOutcome, search string) ([]UsageEvent, int) {
+func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int, provider, model, user, source, status, verdict, ruleOutcome, search string) ([]UsageEvent, int) {
 	if tenantID == "" {
 		return nil, 0
 	}
@@ -976,6 +985,9 @@ func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int,
 		if user != "" && !strings.EqualFold(ev.Username, user) {
 			continue
 		}
+		if source != "" && !strings.EqualFold(ev.Source, source) {
+			continue
+		}
 		if status == "ok" && ev.StatusCode >= 400 {
 			continue
 		}
@@ -989,7 +1001,7 @@ func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int,
 			continue
 		}
 		if searchLower != "" {
-			hay := strings.ToLower(ev.RequestID + " " + ev.DeviceID + " " + ev.Provider + " " + ev.Model + " " + ev.Username + " " +
+			hay := strings.ToLower(ev.RequestID + " " + ev.DeviceID + " " + ev.Provider + " " + ev.Model + " " + ev.Username + " " + ev.Source + " " +
 				ev.Host + " " + ev.Path + " " + ev.UserPrompt + " " + ev.AIResponse + " " + ev.Verdict + " " + ev.Detection + " " +
 				strings.Join(ev.MatchedRules, " "))
 			if !strings.Contains(hay, searchLower) {
@@ -1201,11 +1213,10 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		userPrompt = truncateUsageContent(req.UserPrompt)
 		aiResponse = truncateUsageContent(req.AIResponse)
 	}
-	// Usage posted to /api/client/usage without an explicit source is the
-	// browser extension (the canonical client); desktop clients set their OS.
-	source := req.Source
-	if source == "" {
-		source = "extension"
+	source, err := normalizeUsageSource(req.Source)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
 	}
 	ev := UsageEvent{
 		RequestID:     requestID,
@@ -1292,6 +1303,19 @@ func normalizeUsageRequestID(raw string) (string, error) {
 		return "", errors.New("invalid usage request id")
 	}
 	return id.String(), nil
+}
+
+func normalizeUsageSource(raw string) (string, error) {
+	source := strings.ToLower(strings.TrimSpace(raw))
+	if source == "" {
+		return "unknown", nil
+	}
+	switch source {
+	case "extension", "macos", "windows", "linux", "unknown":
+		return source, nil
+	default:
+		return "", errors.New("invalid usage source")
+	}
 }
 
 func validReportedUsageVerdict(verdict string) bool {
@@ -1608,14 +1632,21 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	filterProvider := strings.TrimSpace(r.URL.Query().Get("provider"))
 	filterModel := strings.TrimSpace(r.URL.Query().Get("model"))
 	filterUser := strings.TrimSpace(r.URL.Query().Get("user"))
+	filterSource := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
 	filterStatus := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))   // "ok" or "error"
 	filterVerdict := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("verdict"))) // "allow", "block", etc.
 	filterRuleOutcome := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("rule_outcome")))
 	filterSearch := strings.TrimSpace(r.URL.Query().Get("search"))
 	if len(filterProvider) > 64 || len(filterModel) > 128 || len(filterUser) > 320 || len(filterSearch) > 256 ||
-		containsControlRune(filterProvider+filterModel+filterUser+filterSearch) {
+		containsControlRune(filterProvider+filterModel+filterUser+filterSource+filterSearch) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid activity filter"})
 		return
+	}
+	if filterSource != "" {
+		if _, err := normalizeUsageSource(filterSource); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid source filter"})
+			return
+		}
 	}
 	if filterStatus != "" && filterStatus != "ok" && filterStatus != "error" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "status must be ok or error"})
@@ -1630,7 +1661,7 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	events, matchedTotal := s.rt.fleetStore.RecentActivityFiltered(tenantID, limit, offset, filterProvider, filterModel, filterUser, filterStatus, filterVerdict, filterRuleOutcome, filterSearch)
+	events, matchedTotal := s.rt.fleetStore.RecentActivityFiltered(tenantID, limit, offset, filterProvider, filterModel, filterUser, filterSource, filterStatus, filterVerdict, filterRuleOutcome, filterSearch)
 	if events == nil {
 		events = []UsageEvent{}
 	}
@@ -1640,6 +1671,7 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	providers := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Provider })
 	models := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Model })
 	users := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Username })
+	sources := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Source })
 	verdicts := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Verdict })
 	ruleOutcomes := []string{"monitor", "block"}
 	totalUnfiltered := len(allEvents)
@@ -1655,6 +1687,7 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 			"providers":     providers,
 			"models":        models,
 			"users":         users,
+			"sources":       sources,
 			"verdicts":      verdicts,
 			"rule_outcomes": ruleOutcomes,
 		},
