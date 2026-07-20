@@ -51,3 +51,27 @@ func activateStartupRouting(proxyAddr, dashboardAddr, certPath string,
 	}
 	return nil
 }
+
+// activateStartupRouting serializes the startup trust/routing transaction with
+// dashboard mutations. The dashboard starts listening before this transaction
+// so its PAC endpoint is available, but callers must observe an in-progress
+// operation instead of treating the helper's temporary cleanup marker as a
+// durable trust failure.
+func (d *Dashboard) activateStartupRouting(proxyAddr, dashboardAddr, certPath string) error {
+	if !d.beginRoutingOperation("activating_startup_routing") {
+		return errors.New("another routing or CA trust operation is already in progress")
+	}
+	defer d.finishRoutingOperation()
+
+	hooks := d.resolvedRoutingHooks()
+	err := activateStartupRouting(
+		proxyAddr, dashboardAddr, certPath,
+		hooks.isTrusted, hooks.installTrust, hooks.setProxy,
+	)
+	if err != nil {
+		d.recordTrustResult(caTrustOperationErrorCode(err), err.Error(), hooks.cleanupTrust())
+		return err
+	}
+	d.recordTrustResult("", "", false)
+	return nil
+}
