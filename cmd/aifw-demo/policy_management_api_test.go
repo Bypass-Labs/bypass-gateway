@@ -244,6 +244,9 @@ func TestApplicationPolicyAPI_ModePreviewPublishReplayAndConflict(t *testing.T) 
 		if len(rule.SupportedActions) != 2 || rule.SupportedActions[0] != "monitor" || rule.SupportedActions[1] != "block" {
 			t.Fatalf("managed rule %s advertised unexpected actions: %v", rule.ID, rule.SupportedActions)
 		}
+		if rule.ID == "R-EN-PI-001" && (rule.ConfiguredAction != ruleActionBlock || rule.EffectiveAction != ruleActionBlock) {
+			t.Fatalf("former fail-closed rule lost its secure Block default: %+v", rule)
+		}
 	}
 	if !sawManaged {
 		t.Fatal("initial policy omitted managed rules")
@@ -560,6 +563,21 @@ func TestRuleLifecycleAPI_ActionsPrecedenceOverrideAndReplay(t *testing.T) {
 	if overridden.Code != http.StatusOK {
 		t.Fatalf("override status=%d body=%s", overridden.Code, overridden.Body.String())
 	}
+	overriddenPolicy := decodePolicyResponse[tenantPolicyAdminDTO](t, overridden)
+	formerFailClosedFound := false
+	for _, rule := range overriddenPolicy.Rules {
+		if rule.ID != "R-EN-PI-001" {
+			continue
+		}
+		formerFailClosedFound = true
+		if rule.ConfiguredAction != ruleActionBlock || rule.EffectiveAction != ruleActionMonitor ||
+			!rule.OverrideApplied || rule.OverrideLocked {
+			t.Fatalf("tenant override did not weaken former fail-closed rule: %+v", rule)
+		}
+	}
+	if !formerFailClosedFound {
+		t.Fatal("former fail-closed rule missing from overridden policy")
+	}
 	snapshot, _ = server.rt.policyStore.Snapshot(t.Context(), "acme")
 	outcomes = evaluatePolicyRules(snapshot.Document, runtimeRuleContext{ApplicationID: "chatgpt", Text: "api_key=abcdefghijklmnop"})
 	if effectiveRuntimeRuleAction(outcomes) != ruleActionMonitor {
@@ -576,6 +594,40 @@ func TestRuleLifecycleAPI_ActionsPrecedenceOverrideAndReplay(t *testing.T) {
 	if effectiveRuntimeRuleAction(outcomes) != ruleActionBlock {
 		t.Fatalf("restored outcomes=%+v", outcomes)
 	}
+}
+
+func TestEvaluatePolicyRulesFormerFailClosedHonorsTenantControls(t *testing.T) {
+	const ruleID = "R-EN-PI-001"
+	context := runtimeRuleContext{ManagedMatches: []string{ruleID}}
+	document := defaultTenantPolicyDocument()
+
+	assertOutcome := func(label string, wantConfigured, wantEffective ruleAction, wantOverride bool) {
+		t.Helper()
+		outcomes := evaluatePolicyRules(document, context)
+		if len(outcomes) != 1 || outcomes[0].RuleID != ruleID ||
+			outcomes[0].ConfiguredAction != wantConfigured || outcomes[0].EffectiveAction != wantEffective ||
+			outcomes[0].OverrideApplied != wantOverride || outcomes[0].Locked {
+			t.Fatalf("%s outcomes=%+v, want %q/%q override=%v unlocked", label, outcomes, wantConfigured, wantEffective, wantOverride)
+		}
+	}
+
+	assertOutcome("secure default", ruleActionBlock, ruleActionBlock, false)
+	document.ManagedRules[ruleID] = managedRuleControl{
+		ConfiguredAction: ruleActionMonitor, Status: ruleStatusActive, Version: 2,
+	}
+	assertOutcome("explicit monitor", ruleActionMonitor, ruleActionMonitor, false)
+	document.RuleActionOverride = ruleActionBlock
+	assertOutcome("global block override", ruleActionMonitor, ruleActionBlock, true)
+	document.RuleActionOverride = ""
+	control := document.ManagedRules[ruleID]
+	control.Status = ruleStatusDisabled
+	document.ManagedRules[ruleID] = control
+	if outcomes := evaluatePolicyRules(document, context); len(outcomes) != 0 {
+		t.Fatalf("disabled former fail-closed rule produced outcomes: %+v", outcomes)
+	}
+	delete(document.ManagedRules, ruleID)
+	document.RuleActionOverride = ruleActionMonitor
+	assertOutcome("global monitor override", ruleActionBlock, ruleActionMonitor, true)
 }
 
 func TestActiveRuleEditRequiresAtomicReplacement(t *testing.T) {
@@ -889,6 +941,36 @@ func TestRuleBulkChangesPublishMixedEditsAtomically(t *testing.T) {
 	if event.Action != "policy.rule_bulk_publish" || event.ActorID == "" || event.CreatedAt.IsZero() || event.Details["changes"] == nil {
 		t.Fatalf("audit did not record the mixed publication with actor/time/changes: %+v", event)
 	}
+}
+
+func TestRuleBulkChangesCanMonitorAndDisableFormerFailClosedRule(t *testing.T) {
+	server := newPolicyManagementTestServer()
+	initialRes := performPolicyRequest(t, server, http.MethodGet, "/api/admin/policy?tenant_id=acme", nil, "")
+	initial := decodePolicyResponse[tenantPolicyAdminDTO](t, initialRes)
+	request := policyRuleBulkRequest{ExpectedRevision: initial.Revision, Changes: []policyRuleChange{{
+		RuleID: "R-EN-PI-001", Operation: "disable", Action: "monitor",
+	}}}
+	previewRes := performPolicyRequest(t, server, http.MethodPost, "/api/admin/policy/rules/bulk-preview?tenant_id=acme", request, "")
+	if previewRes.Code != http.StatusOK {
+		t.Fatalf("preview status=%d body=%s", previewRes.Code, previewRes.Body.String())
+	}
+	preview := decodePolicyResponse[policyOperationPreviewDTO](t, previewRes)
+	request.PreviewHash, request.Confirmed = preview.PreviewHash, true
+	publishedRes := performPolicyRequest(t, server, http.MethodPost, "/api/admin/policy/rules/bulk?tenant_id=acme", request, "former-fail-closed-control-0001")
+	if publishedRes.Code != http.StatusOK {
+		t.Fatalf("publish status=%d body=%s", publishedRes.Code, publishedRes.Body.String())
+	}
+	published := decodePolicyResponse[tenantPolicyAdminDTO](t, publishedRes)
+	for _, rule := range published.Rules {
+		if rule.ID != "R-EN-PI-001" {
+			continue
+		}
+		if rule.Status != ruleStatusDisabled || rule.ConfiguredAction != ruleActionMonitor || rule.OverrideLocked {
+			t.Fatalf("published former fail-closed control = %+v, want disabled monitor and unlocked", rule)
+		}
+		return
+	}
+	t.Fatal("published policy omitted R-EN-PI-001")
 }
 
 func TestWritePolicyErrorRedactsUnexpectedInternalDetails(t *testing.T) {

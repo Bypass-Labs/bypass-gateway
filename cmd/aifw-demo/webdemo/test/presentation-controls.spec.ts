@@ -624,6 +624,38 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('#policyRuleSelectionCount')).toContainText('AI and approval-required Drafts need individual review');
   });
 
+  test('legacy override_locked metadata does not remove administrator rule controls', async ({ page }) => {
+    const legacyLockedRule = policyRuleFixture({
+      id:'R-EN-PI-001', name:'Managed fail-closed default', source:'managed', status:'active',
+      configured_action:'block', effective_action:'block', override_locked:true, supported_actions:['block'],
+    });
+    await page.route('**/api/admin/policy/rules*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy/rules') return route.fallback();
+      return route.fulfill({
+        status:200, contentType:'application/json',
+        body:JSON.stringify({revision:7,version:'policy-v7',total:1,rules:[legacyLockedRule]}),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=rules');
+    const row = page.locator('.rlr[data-rule="R-EN-PI-001"]');
+    await expect(row.locator('.cAction button')).toHaveCount(2);
+    await expect(row.locator('.rtgl button')).toHaveCount(2);
+    await row.click();
+    await expect(page.locator('#drawerFoot').getByRole('button', {name:'Edit', exact:true})).toBeVisible();
+    await expect(page.locator('#drawerFoot').getByRole('button', {name:'Disable', exact:true})).toBeVisible();
+    await page.locator('#drawerFoot').getByRole('button', {name:'Edit', exact:true}).click();
+    await expect(page.locator('#drawerBody [data-rdact="monitor"]')).toBeVisible();
+    await expect(page.locator('#drawerBody [data-rdact="block"]')).toBeVisible();
+    await expect(page.locator('body')).not.toContainText('cannot be weakened or disabled');
+    await page.locator('#drawerFoot').getByRole('button', {name:'Close', exact:true}).click();
+
+    await page.getByRole('button', {name:'Select', exact:true}).click();
+    await page.locator('[data-policy-rule-check="R-EN-PI-001"]').click();
+    await expect(page.locator('[data-policy-rule-bulk="disable"]')).toBeEnabled();
+  });
+
   test('failed rule bulk preview retries in place without publishing', async ({ page }) => {
     const activeRule = policyRuleFixture();
     let previewAttempts = 0;
@@ -706,11 +738,13 @@ test.describe('presentation-safe controls', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          version: '2.4.1', release_date: '2026-07-14', channel: 'evaluation',
+          schema_version: 2, version: '2.4.1', release_date: '2026-07-14', channel: 'evaluation',
           checksums_url: '/downloads/checksums.txt?version=2.4.1',
           artifacts: [
             { filename: 'wcf-client-windows-amd64.msi', download_url: '/downloads/wcf-client.msi?version=2.4.1', sha256: 'a'.repeat(64), signing_state: 'authenticode_verified', native_validation_state: 'upgrade_smoke_passed' },
             { filename: 'wcf-client-macos-universal', download_url: '/downloads/wcf-client-macos?version=2.4.1', sha256: 'b'.repeat(64), signing_state: 'unsigned', native_validation_state: 'not_run' },
+            { filename: 'wcf-client-linux-amd64', download_url: '/downloads/wcf-client-linux-amd64?version=2.4.1', sha256: 'd'.repeat(64), signing_state: 'unsigned', native_validation_state: 'not_run' },
+            { filename: 'wcf-client-linux-arm64', download_url: '/downloads/wcf-client-linux-arm64?version=2.4.1', sha256: 'e'.repeat(64), signing_state: 'unsigned', native_validation_state: 'not_run' },
             { filename: 'wcf-sensor-chrome.zip', download_url: '/downloads/wcf-sensor-chrome.zip?version=2.4.1', sha256: 'c'.repeat(64), signing_state: 'unpublished', native_validation_state: 'not_run' },
           ],
         }),
@@ -2966,8 +3000,16 @@ test.describe('presentation-safe controls', () => {
             request_id: 'audit-real-001', timestamp: auditTimestamp, verdict: 'block', username: 'security_analyst',
             provider: 'security-gateway', model: 'gpt-secure', status_code: 403, duration_ms: 18,
             detection: 'policy_block', matched_rules: ['credential_rule'],
+          }, {
+            request_id: 'audit-linux-observe-001', timestamp: auditTimestamp, verdict: 'observe', source: 'linux',
+            username: 'linux-device', provider: 'Claude', model: 'claude-test', status_code: 200, duration_ms: 12,
+            matched_rules: ['application-policy'],
+          }, {
+            request_id: 'audit-linux-would-block-001', timestamp: auditTimestamp, verdict: 'would_block', source: 'linux',
+            username: 'linux-device', provider: 'Claude', model: 'claude-test', status_code: 200, duration_ms: 14,
+            matched_rules: ['application-policy', 'custom-monitor'],
           }],
-          matched_total: 1, all_total: 1, buffer_limit: 1000, history_scope: 'current_gateway_process',
+          matched_total: 3, all_total: 3, buffer_limit: 1000, history_scope: 'current_gateway_process',
         }),
       });
     });
@@ -2978,6 +3020,8 @@ test.describe('presentation-safe controls', () => {
     await expect(event).toHaveAttribute('data-id', 'audit-real-001');
     await expect(event).toContainText('Blocked');
     await expect(event).not.toContainText('Would block');
+    await expect(page.locator('#wcRows .card[data-id="audit-linux-observe-001"]')).toContainText('Monitored');
+    await expect(page.locator('#wcRows .card[data-id="audit-linux-would-block-001"]')).toContainText('Monitored');
     await event.click();
 
     await expect(page.locator('#wcSheetTitle')).toHaveText('Request');

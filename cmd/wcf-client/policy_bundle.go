@@ -12,14 +12,35 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/aifw/aifw/internal/detection/normalizer"
 	"github.com/aifw/aifw/internal/detection/rules"
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
+	"github.com/aifw/aifw/internal/trafficrouting"
 )
 
-const clientPolicyBundleSchemaVersion = 2
+const (
+	clientPolicyBundleSchemaVersion       = 2
+	clientPolicyCapabilityPriorityAdminV1 = "rule_priority_admin_v1"
+)
+
+// Policy priorities cross the browser and desktop contracts, so they remain
+// inside JavaScript's exact-integer range even when decoded by a native client.
+const maxClientRulePriority int64 = 9_007_199_254_740_991
+
+// A v1.0.15-v1.0.17 persisted bundle has no priority fields. Giving every
+// validated rule the same internal rank preserves those clients' Block-first
+// conflict behavior after an upgrade.
+const legacyClientRulePriority = 1
+
+type clientPolicyBundleValidationMode uint8
+
+const (
+	clientPolicyBundleOnline clientPolicyBundleValidationMode = iota
+	clientPolicyBundlePersisted
+)
 
 type clientRuleAction string
 
@@ -42,6 +63,7 @@ type clientManagedRule struct {
 	ConfiguredAction clientRuleAction `json:"configured_action"`
 	EffectiveAction  clientRuleAction `json:"effective_action"`
 	OverrideLocked   bool             `json:"override_locked"`
+	Priority         int              `json:"priority,omitempty"`
 }
 
 type clientCustomRule struct {
@@ -50,9 +72,18 @@ type clientCustomRule struct {
 	Status           string               `json:"status"`
 	ConfiguredAction clientRuleAction     `json:"configured_action"`
 	EffectiveAction  clientRuleAction     `json:"effective_action"`
+	Priority         int                  `json:"priority,omitempty"`
 	Conditions       clientRuleConditions `json:"conditions"`
 	Exceptions       clientRuleConditions `json:"exceptions"`
 }
+
+// clientTrafficExclusion mirrors the signed device-routing contract. The PAC
+// evaluates every type against the destination URL; the proxy also recognizes
+// host exclusions as a fail-safe when a caller explicitly targets the local
+// proxy instead of honoring the OS PAC decision.
+type clientTrafficExclusion = trafficrouting.Exclusion
+
+const maxClientTrafficExclusionsPerOS = trafficrouting.MaxExclusionsPerOS
 
 // clientPolicyBundleV2 is the strict, runtime-only contract. Draft and
 // archived custom rules never belong in an enforcement bundle.
@@ -75,8 +106,11 @@ type clientPolicyBundleV2 struct {
 	// (windows|macos|linux => all|ai_only|all_plus_exclusions). The client reads
 	// the entry for its own OS to decide what to route through the gateway.
 	// Absent / unknown OS => ai_only (route only known AI destinations).
-	TrafficModes  map[string]string    `json:"traffic_modes,omitempty"`
-	EvidenceProof *clientEvidenceProof `json:"evidence_proof,omitempty"`
+	TrafficModes map[string]string `json:"traffic_modes,omitempty"`
+	// TrafficExclusions contains the signed per-OS direct-routing carve-outs
+	// used only by all_plus_exclusions.
+	TrafficExclusions map[string][]clientTrafficExclusion `json:"traffic_exclusions,omitempty"`
+	EvidenceProof     *clientEvidenceProof                `json:"evidence_proof,omitempty"`
 }
 
 // failOpenPosture returns the effective fail-open posture: absent field => true.
@@ -128,7 +162,26 @@ func validClientRuleAction(action clientRuleAction) bool {
 	return action == clientRuleMonitor || action == clientRuleBlock
 }
 
+func validClientRulePriority(priority int) bool {
+	return priority > 0 && int64(priority) <= maxClientRulePriority
+}
+
 func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundleV2, error) {
+	return validateClientPolicyBundleForMode(bundle, clientPolicyBundleOnline)
+}
+
+// validatePersistedClientPolicyBundle retains the authenticated LKG contract
+// written by v1.0.15-v1.0.17. Those clients used the current managed pack and
+// full tenant-admin controls, but predated explicit priority negotiation. The
+// live endpoint never uses this compatibility mode.
+func validatePersistedClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundleV2, error) {
+	return validateClientPolicyBundleForMode(bundle, clientPolicyBundlePersisted)
+}
+
+func validateClientPolicyBundleForMode(
+	bundle clientPolicyBundleV2,
+	mode clientPolicyBundleValidationMode,
+) (clientPolicyBundleV2, error) {
 	if bundle.SchemaVersion != clientPolicyBundleSchemaVersion {
 		return clientPolicyBundleV2{}, fmt.Errorf("unsupported policy bundle schema %d", bundle.SchemaVersion)
 	}
@@ -163,6 +216,9 @@ func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundle
 		return clientPolicyBundleV2{}, errors.New("application policy version is not bound to policy_version")
 	}
 	bundle.ApplicationPolicy = applicationPolicy
+	if err := validateClientTrafficRouting(&bundle); err != nil {
+		return clientPolicyBundleV2{}, err
+	}
 
 	if bundle.ManagedRulePackVersion != desktopManagedRuleSet.Version {
 		return clientPolicyBundleV2{}, fmt.Errorf("managed rule pack version %q is not supported by this client", bundle.ManagedRulePackVersion)
@@ -171,12 +227,32 @@ func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundle
 	if len(bundle.ManagedRules) != expectedManagedRules {
 		return clientPolicyBundleV2{}, fmt.Errorf("policy bundle has %d managed rules; expected %d", len(bundle.ManagedRules), expectedManagedRules)
 	}
-	knownManaged := make(map[string]bool, len(desktopManagedRuleSet.Rules)+len(desktopManagedRuleSet.Combos))
+	hasPriority := false
+	hasMissingPriority := false
+	for _, rule := range bundle.ManagedRules {
+		hasPriority = hasPriority || rule.Priority != 0
+		hasMissingPriority = hasMissingPriority || rule.Priority == 0
+	}
+	for _, rule := range bundle.CustomRules {
+		hasPriority = hasPriority || rule.Priority != 0
+		hasMissingPriority = hasMissingPriority || rule.Priority == 0
+	}
+	if hasPriority && hasMissingPriority {
+		return clientPolicyBundleV2{}, errors.New("policy bundle mixes priority-capable and legacy rules")
+	}
+	if !hasPriority && mode != clientPolicyBundlePersisted {
+		return clientPolicyBundleV2{}, errors.New("policy bundle is missing negotiated rule priorities")
+	}
+	priorityAdmin := hasPriority
+	if !priorityAdmin && len(bundle.TrafficExclusions) != 0 {
+		return clientPolicyBundleV2{}, errors.New("priority-free persisted policy bundle contains unsupported traffic exclusions")
+	}
+	knownManaged := make(map[string]struct{}, len(desktopManagedRuleSet.Rules)+len(desktopManagedRuleSet.Combos))
 	for _, rule := range desktopManagedRuleSet.Rules {
-		knownManaged[rule.ID] = rule.FailClosed
+		knownManaged[rule.ID] = struct{}{}
 	}
 	for _, rule := range desktopManagedRuleSet.Combos {
-		knownManaged[rule.ID] = rule.FailClosed
+		knownManaged[rule.ID] = struct{}{}
 	}
 	seenManaged := make(map[string]struct{}, len(bundle.ManagedRules))
 	for i := range bundle.ManagedRules {
@@ -196,10 +272,9 @@ func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundle
 		if !validClientRuleAction(rule.ConfiguredAction) || !validClientRuleAction(rule.EffectiveAction) {
 			return clientPolicyBundleV2{}, fmt.Errorf("managed rule %q has invalid action", rule.ID)
 		}
-		// Fail-closed rules used to be rejected here if weakened/disabled. The
-		// tenant may now disable or weaken any managed rule (admin full control),
-		// so the client accepts whatever active/disabled + monitor/block posture
-		// the gateway published for it.
+		if priorityAdmin && !validClientRulePriority(rule.Priority) {
+			return clientPolicyBundleV2{}, fmt.Errorf("managed rule %q has invalid priority", rule.ID)
+		}
 	}
 
 	if len(bundle.CustomRules) > 1000 {
@@ -219,6 +294,9 @@ func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundle
 		if rule.Status != "active" || !validClientRuleAction(rule.ConfiguredAction) || !validClientRuleAction(rule.EffectiveAction) {
 			return clientPolicyBundleV2{}, fmt.Errorf("custom rule %q is not an active valid rule", rule.ID)
 		}
+		if priorityAdmin && !validClientRulePriority(rule.Priority) {
+			return clientPolicyBundleV2{}, fmt.Errorf("custom rule %q has invalid priority", rule.ID)
+		}
 		if err := validateClientRuleConditions(&rule.Conditions, false); err != nil {
 			return clientPolicyBundleV2{}, fmt.Errorf("custom rule %q conditions: %w", rule.ID, err)
 		}
@@ -226,9 +304,40 @@ func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundle
 			return clientPolicyBundleV2{}, fmt.Errorf("custom rule %q exceptions: %w", rule.ID, err)
 		}
 	}
+	if !priorityAdmin {
+		for i := range bundle.ManagedRules {
+			bundle.ManagedRules[i].Priority = legacyClientRulePriority
+		}
+		for i := range bundle.CustomRules {
+			bundle.CustomRules[i].Priority = legacyClientRulePriority
+		}
+	}
 	sort.Slice(bundle.ManagedRules, func(i, j int) bool { return bundle.ManagedRules[i].ID < bundle.ManagedRules[j].ID })
 	sort.Slice(bundle.CustomRules, func(i, j int) bool { return bundle.CustomRules[i].ID < bundle.CustomRules[j].ID })
 	return bundle, nil
+}
+
+func validateClientTrafficRouting(bundle *clientPolicyBundleV2) error {
+	validOS := map[string]bool{"windows": true, "macos": true, "linux": true}
+	for os, mode := range bundle.TrafficModes {
+		if !validOS[os] {
+			return fmt.Errorf("traffic_modes has unsupported OS %q", os)
+		}
+		if mode != "all" && mode != "ai_only" && mode != "all_plus_exclusions" {
+			return fmt.Errorf("traffic_modes has invalid %s mode %q", os, mode)
+		}
+	}
+	for os, exclusions := range bundle.TrafficExclusions {
+		if !validOS[os] {
+			return fmt.Errorf("traffic_exclusions has unsupported OS %q", os)
+		}
+		cleaned, err := trafficrouting.ValidateExclusions(exclusions)
+		if err != nil {
+			return fmt.Errorf("traffic_exclusions %s: %w", os, err)
+		}
+		bundle.TrafficExclusions[os] = cleaned
+	}
+	return nil
 }
 
 func computeClientPolicyBundleVersion(bundle clientPolicyBundleV2) (string, error) {
@@ -376,6 +485,56 @@ func (pe *PolicyEnforcer) EvidenceProof(policyVersion, bundleVersion string) *cl
 	return &proof
 }
 
+// policyEvaluationSnapshot is one immutable request-time view of every policy
+// surface the proxy evaluates. A bundle refresh may publish a new snapshot in
+// parallel, but application, provider, runtime, content, and quota decisions
+// for an individual request must all come from this same signed tuple.
+type policyEvaluationSnapshot struct {
+	policyUnavailable    bool
+	roles                []ClientRole
+	assignedRole         string
+	policyVersion        string
+	bundleVersion        string
+	applicationPolicy    applicationpolicy.Snapshot
+	hasApplicationPolicy bool
+	managedRules         []clientManagedRule
+	customRules          []clientCustomRule
+	failOpen             bool
+	evidenceProof        *clientEvidenceProof
+}
+
+func (pe *PolicyEnforcer) evaluationSnapshot() policyEvaluationSnapshot {
+	if pe == nil {
+		return policyEvaluationSnapshot{}
+	}
+	pe.mu.RLock()
+	defer pe.mu.RUnlock()
+	snapshot := policyEvaluationSnapshot{
+		policyUnavailable:    pe.cfg != nil && !pe.synced,
+		roles:                append([]ClientRole(nil), pe.roles...),
+		assignedRole:         pe.assignedRole,
+		policyVersion:        pe.policyVersion,
+		bundleVersion:        pe.bundleVersion,
+		applicationPolicy:    pe.applicationPolicy,
+		hasApplicationPolicy: pe.hasApplicationPolicy,
+		managedRules:         append([]clientManagedRule(nil), pe.managedRules...),
+		customRules:          append([]clientCustomRule(nil), pe.customRules...),
+		failOpen:             pe.failOpen,
+	}
+	if proof, ok := pe.evidenceProofs[policyEvidenceKey(pe.policyVersion, pe.bundleVersion)]; ok {
+		snapshot.evidenceProof = &proof
+	}
+	return snapshot
+}
+
+func (snapshot policyEvaluationSnapshot) EvidenceProof() *clientEvidenceProof {
+	if snapshot.evidenceProof == nil {
+		return nil
+	}
+	proof := *snapshot.evidenceProof
+	return &proof
+}
+
 // clientTrafficOS maps the Go runtime OS to the traffic-mode key the gateway
 // uses in the policy bundle (windows|macos|linux).
 func clientTrafficOS() string {
@@ -404,6 +563,15 @@ func (pe *PolicyEnforcer) TrafficMode() string {
 	return "ai_only"
 }
 
+// TrafficExclusions returns an immutable copy of this OS's signed routing
+// exclusions. They take effect only when TrafficMode is all_plus_exclusions.
+func (pe *PolicyEnforcer) TrafficExclusions() []clientTrafficExclusion {
+	pe.mu.RLock()
+	exclusions := append([]clientTrafficExclusion(nil), pe.trafficExclusions[clientTrafficOS()]...)
+	pe.mu.RUnlock()
+	return exclusions
+}
+
 func (pe *PolicyEnforcer) RequiresFullApplicationCoverage() bool {
 	pe.mu.RLock()
 	synced := pe.synced
@@ -425,31 +593,42 @@ func (pe *PolicyEnforcer) RequiresFullApplicationCoverage() bool {
 }
 
 func (pe *PolicyEnforcer) EvaluateApplication(host string) *BlockVerdict {
-	pe.mu.RLock()
-	if pe.cfg != nil && !pe.synced {
-		pe.mu.RUnlock()
-		return policySyncUnavailableVerdict()
+	verdict, _, _ := pe.EvaluateApplicationWithIdentity(host)
+	return verdict
+}
+
+// EvaluateApplicationWithIdentity returns the application decision and the
+// exact signed policy tuple used to make it. An Allow decision intentionally
+// has no verdict/evidence marker, but callers still need the tuple so benign
+// native traffic is reported with the current desktop usage schema.
+func (pe *PolicyEnforcer) EvaluateApplicationWithIdentity(host string) (*BlockVerdict, string, string) {
+	return pe.evaluationSnapshot().EvaluateApplicationWithIdentity(host)
+}
+
+func (snapshot policyEvaluationSnapshot) EvaluateApplicationWithIdentity(host string) (*BlockVerdict, string, string) {
+	if snapshot.policyUnavailable {
+		verdict := policySyncUnavailableVerdict()
+		return verdict, verdict.PolicyVersion, verdict.BundleVersion
 	}
-	if !pe.hasApplicationPolicy {
-		pe.mu.RUnlock()
-		return nil
+	if !snapshot.hasApplicationPolicy {
+		return nil, "", ""
 	}
-	policy := pe.applicationPolicy
-	policyVersion := pe.policyVersion
-	bundleVersion := pe.bundleVersion
-	pe.mu.RUnlock()
+	policy := snapshot.applicationPolicy
+	policyVersion := snapshot.policyVersion
+	bundleVersion := snapshot.bundleVersion
 
 	decision, err := applicationpolicy.Evaluate(policy, host)
 	if err != nil {
-		return &BlockVerdict{
+		verdict := &BlockVerdict{
 			Blocked: true, Mode: "block", Rule: "application-policy", Type: "application_policy_invalid",
 			Label: "Application policy unavailable", Reason: "Application policy could not evaluate the destination; request denied",
 			PolicyVersion: policyVersion, ApplicationPolicyVersion: policy.Version,
 			BundleVersion: bundleVersion,
 		}
+		return snapshot.bindPolicyEvidence(verdict), policyVersion, bundleVersion
 	}
 	if decision.Disposition == applicationpolicy.DispositionAllow {
-		return nil
+		return nil, policyVersion, bundleVersion
 	}
 	service := decision.ServiceID
 	if service == "" {
@@ -460,7 +639,7 @@ func (pe *PolicyEnforcer) EvaluateApplication(host string) *BlockVerdict {
 	if decision.Disposition == applicationpolicy.DispositionMonitor {
 		label += " (prepared intent: " + prepared + ")"
 	}
-	return &BlockVerdict{
+	verdict := &BlockVerdict{
 		Blocked:                  decision.Disposition == applicationpolicy.DispositionBlock,
 		Mode:                     mapApplicationDispositionMode(decision.Disposition),
 		Rule:                     "application-policy",
@@ -474,6 +653,7 @@ func (pe *PolicyEnforcer) EvaluateApplication(host string) *BlockVerdict {
 		ApplicationIntent:        string(decision.Intent),
 		ApplicationReason:        decision.ReasonCode,
 	}
+	return snapshot.bindPolicyEvidence(verdict), policyVersion, bundleVersion
 }
 
 func mapApplicationDispositionMode(disposition applicationpolicy.Disposition) string {
@@ -510,23 +690,23 @@ func (pe *PolicyEnforcer) applicationID(host string) string {
 }
 
 func (pe *PolicyEnforcer) EvaluateRuntimeRules(host, body string) []*BlockVerdict {
-	pe.mu.RLock()
-	if pe.cfg != nil && !pe.synced {
-		pe.mu.RUnlock()
+	return pe.evaluationSnapshot().EvaluateRuntimeRules(host, body)
+}
+
+func (snapshot policyEvaluationSnapshot) EvaluateRuntimeRules(host, body string) []*BlockVerdict {
+	if snapshot.policyUnavailable {
 		return []*BlockVerdict{policySyncUnavailableVerdict()}
 	}
-	if !pe.hasApplicationPolicy {
-		pe.mu.RUnlock()
+	if !snapshot.hasApplicationPolicy {
 		return nil
 	}
-	policyVersion := pe.policyVersion
-	assignedRole := pe.assignedRole
-	managed := append([]clientManagedRule(nil), pe.managedRules...)
-	custom := append([]clientCustomRule(nil), pe.customRules...)
-	applicationPolicy := pe.applicationPolicy
-	bundleVersion := pe.bundleVersion
-	failOpen := pe.failOpen
-	pe.mu.RUnlock()
+	policyVersion := snapshot.policyVersion
+	assignedRole := snapshot.assignedRole
+	managed := snapshot.managedRules
+	custom := snapshot.customRules
+	applicationPolicy := snapshot.applicationPolicy
+	bundleVersion := snapshot.bundleVersion
+	failOpen := snapshot.failOpen
 
 	applicationID := ""
 	if decision, err := applicationpolicy.Evaluate(applicationPolicy, host); err == nil && decision.Matched {
@@ -538,41 +718,63 @@ func (pe *PolicyEnforcer) EvaluateRuntimeRules(host, body string) []*BlockVerdic
 	}
 
 	inputBytes := []byte(body)
-	// A body larger than the normalizer's 64 KiB cap (common for coding assistants
-	// that send file contents / long context) can't be normalized whole. Inspect
-	// the first 64 KiB instead of failing — detection on the head is far better
-	// than denying or skipping the whole request.
+	incompleteInspection := len(inputBytes) > normalizer.MaxInputBytes
+	if incompleteInspection && !failOpen {
+		return runtimeRuleInspectionIncomplete(false, policyVersion, bundleVersion)
+	}
+	// A body larger than the normalizer's 64 KiB cap (common for coding
+	// assistants that send file contents / long context) can't be normalized
+	// whole. Fail-closed was denied above; fail-open inspects the bounded head
+	// and emits explicit incomplete-inspection evidence below.
 	if len(inputBytes) > normalizer.MaxInputBytes {
 		inputBytes = inputBytes[:normalizer.MaxInputBytes]
 	}
 	normalized, _, err := normalizer.Normalize(context.Background(), inputBytes)
 	if err != nil {
-		// The request can't be inspected. Honor the tenant's posture: fail-open
-		// observes (does not block) so legitimate uninspectable traffic isn't
-		// hard-denied; fail-closed blocks. Prior behavior always blocked, which
-		// hard-denied fail-open tenants on any normalize error.
-		if failOpen {
-			return []*BlockVerdict{{
-				Blocked: false, Mode: "observe", Rule: "managed-rule-engine", Type: "rule_engine_unavailable",
-				Label: "Content inspection unavailable", Reason: "Request content could not be normalized for managed-rule evaluation; allowed under fail-open policy",
-				PolicyVersion: policyVersion,
-				BundleVersion: bundleVersion,
-			}}
+		return runtimeRuleInspectionUnavailable(failOpen, policyVersion, bundleVersion)
+	}
+
+	// JSON string escaping is part of the transport, not the user's prompt.
+	// Inspect the decoded user text as a supplement to the full wire body so
+	// signatures such as literal \xHH/\uHHHH runs remain reachable after a
+	// normal JSON encoder doubles their backslashes. Extraction and
+	// normalization are independently bounded; malformed/unknown payloads keep
+	// the full-body result instead of disabling inspection.
+	var decodedPrompt, normalizedPrompt []byte
+	if decodedPrompt = extractRuntimeRuleUserText(host, body); len(decodedPrompt) > 0 {
+		normalizedPrompt, _, err = normalizer.Normalize(context.Background(), decodedPrompt)
+		if err != nil {
+			return runtimeRuleInspectionUnavailable(failOpen, policyVersion, bundleVersion)
 		}
-		return []*BlockVerdict{{
-			Blocked: true, Mode: "block", Rule: "managed-rule-engine", Type: "rule_engine_unavailable",
-			Label: "Content inspection unavailable", Reason: "Request content could not be normalized for managed-rule evaluation; request denied",
-			PolicyVersion: policyVersion,
-			BundleVersion: bundleVersion,
-		}}
+	}
+	decodedCurrentPrompt := extractRuntimeRuleCurrentUserText(host, body)
+	var normalizedCurrentPrompt []byte
+	if len(decodedCurrentPrompt) > 0 {
+		normalizedCurrentPrompt, _, err = normalizer.Normalize(context.Background(), decodedCurrentPrompt)
+		if err != nil {
+			return runtimeRuleInspectionUnavailable(failOpen, policyVersion, bundleVersion)
+		}
 	}
 	managedByID := make(map[string]clientManagedRule, len(managed))
 	for _, control := range managed {
 		managedByID[control.ID] = control
 	}
 
-	verdicts := make([]*BlockVerdict, 0)
-	for _, match := range desktopManagedEngine.Match(context.Background(), normalized) {
+	type prioritizedVerdict struct {
+		priority int
+		verdict  *BlockVerdict
+	}
+	prioritized := make([]prioritizedVerdict, 0)
+	managedMatches := desktopManagedEngine.Match(context.Background(), normalized)
+	if len(normalizedPrompt) > 0 {
+		managedMatches = append(managedMatches, desktopManagedEngine.Match(context.Background(), normalizedPrompt)...)
+	}
+	seenManaged := make(map[string]bool, len(managedMatches))
+	for _, match := range managedMatches {
+		if seenManaged[match.RuleID] {
+			continue
+		}
+		seenManaged[match.RuleID] = true
 		control, exists := managedByID[match.RuleID]
 		if !exists {
 			control = defaultClientManagedRule(match)
@@ -580,29 +782,399 @@ func (pe *PolicyEnforcer) EvaluateRuntimeRules(host, body string) []*BlockVerdic
 		if control.Status != "active" {
 			continue
 		}
-		effective := control.EffectiveAction
-		if match.FailClosed {
-			effective = clientRuleBlock
-		}
-		verdicts = append(verdicts, runtimeRuleVerdict(match.RuleID, control.Version, control.ConfiguredAction, effective, policyVersion, bundleVersion, "Managed rule matched request content"))
+		prioritized = append(prioritized, prioritizedVerdict{
+			priority: control.Priority,
+			verdict:  runtimeRuleVerdict(match.RuleID, control.Version, control.ConfiguredAction, control.EffectiveAction, policyVersion, bundleVersion, "Managed rule matched request content"),
+		})
 	}
 
-	rawLower := strings.ToLower(body)
-	context := clientRuntimeRuleContext{ApplicationID: strings.ToLower(applicationID), Roles: roleNames, RawText: body, NormalizedText: string(normalized), LowerText: rawLower}
+	// Custom rules intentionally evaluate only the current user/provider text.
+	// Managed rules retain the full raw body plus bounded conversation history
+	// above, but request keys and old-turn exceptions must not change the
+	// tenant-authored custom-rule decision for the current prompt.
+	rawText := string(decodedCurrentPrompt)
+	normalizedText := string(normalizedCurrentPrompt)
+	context := clientRuntimeRuleContext{
+		ApplicationID:           strings.ToLower(applicationID),
+		Roles:                   roleNames,
+		RawText:                 rawText,
+		NormalizedText:          normalizedText,
+		LowerText:               strings.ToLower(rawText),
+		LowerNormalizedText:     strings.ToLower(normalizedText),
+		CanonicalNormalizedText: strings.ToLower(strings.Join(strings.Fields(normalizedText), " ")),
+	}
 	for _, rule := range custom {
 		if !clientRuleConditionsMatch(rule.Conditions, context) ||
 			(!clientRuleConditionsEmpty(rule.Exceptions) && clientRuleConditionsMatch(rule.Exceptions, context)) {
 			continue
 		}
-		verdicts = append(verdicts, runtimeRuleVerdict(rule.ID, fmt.Sprintf("%d", rule.Version), rule.ConfiguredAction, rule.EffectiveAction, policyVersion, bundleVersion, "Custom rule matched request content"))
+		prioritized = append(prioritized, prioritizedVerdict{
+			priority: rule.Priority,
+			verdict:  runtimeRuleVerdict(rule.ID, fmt.Sprintf("%d", rule.Version), rule.ConfiguredAction, rule.EffectiveAction, policyVersion, bundleVersion, "Custom rule matched request content"),
+		})
 	}
-	sort.SliceStable(verdicts, func(i, j int) bool {
-		if verdicts[i].Blocked != verdicts[j].Blocked {
-			return verdicts[i].Blocked
+	// Lower numbers run first. Block is only a tiebreaker for rules with the
+	// same priority; a lower-priority Block must not preempt a higher-priority
+	// Monitor. Keep every match in the returned slice so evidence remains
+	// complete even though the first verdict decides the request.
+	sort.SliceStable(prioritized, func(i, j int) bool {
+		if prioritized[i].priority != prioritized[j].priority {
+			return prioritized[i].priority < prioritized[j].priority
 		}
-		return verdicts[i].Rule < verdicts[j].Rule
+		if prioritized[i].verdict.Blocked != prioritized[j].verdict.Blocked {
+			return prioritized[i].verdict.Blocked
+		}
+		return prioritized[i].verdict.Rule < prioritized[j].verdict.Rule
 	})
+	verdicts := make([]*BlockVerdict, len(prioritized))
+	for i := range prioritized {
+		verdicts[i] = prioritized[i].verdict
+	}
+	if incompleteInspection {
+		// Keep actual covered matches ahead of the fail-open observation so a
+		// detected Block still wins. With no covered match, the explicit
+		// incomplete verdict prevents Activity from claiming a clean inspection.
+		verdicts = append(verdicts, runtimeRuleInspectionIncomplete(true, policyVersion, bundleVersion)[0])
+	}
 	return verdicts
+}
+
+func runtimeRuleInspectionUnavailable(failOpen bool, policyVersion, bundleVersion string) []*BlockVerdict {
+	// Honor the tenant's posture for every managed-rule inspection view:
+	// fail-open observes while fail-closed denies an uninspectable request.
+	if failOpen {
+		return []*BlockVerdict{{
+			Blocked: false, Mode: "observe", Rule: "managed-rule-engine", Type: "rule_engine_unavailable",
+			Label: "Content inspection unavailable", Reason: "Request content could not be normalized for managed-rule evaluation; allowed under fail-open policy",
+			PolicyVersion: policyVersion,
+			BundleVersion: bundleVersion,
+		}}
+	}
+	return []*BlockVerdict{{
+		Blocked: true, Mode: "block", Rule: "managed-rule-engine", Type: "rule_engine_unavailable",
+		Label: "Content inspection unavailable", Reason: "Request content could not be normalized for managed-rule evaluation; request denied",
+		PolicyVersion: policyVersion,
+		BundleVersion: bundleVersion,
+	}}
+}
+
+func runtimeRuleInspectionIncomplete(failOpen bool, policyVersion, bundleVersion string) []*BlockVerdict {
+	if failOpen {
+		return []*BlockVerdict{{
+			Blocked: false, Mode: "observe", Rule: "managed-rule-engine", Type: "rule_engine_unavailable",
+			Label: "Content inspection incomplete", Reason: "Request exceeded bounded managed-rule inspection coverage; allowed under fail-open policy with incomplete inspection",
+			PolicyVersion: policyVersion,
+			BundleVersion: bundleVersion,
+		}}
+	}
+	return []*BlockVerdict{{
+		Blocked: true, Mode: "block", Rule: "managed-rule-engine", Type: "rule_engine_unavailable",
+		Label: "Content inspection incomplete", Reason: "Request exceeded bounded managed-rule inspection coverage; request denied",
+		PolicyVersion: policyVersion,
+		BundleVersion: bundleVersion,
+	}}
+}
+
+type runtimeRuleMessage struct {
+	Role        string `json:"role"`
+	Type        string `json:"type"`
+	Text        string `json:"text"`
+	ContentType string `json:"content_type"`
+	Author      struct {
+		Role string `json:"role"`
+	} `json:"author"`
+	Content json.RawMessage   `json:"content"`
+	Output  json.RawMessage   `json:"output"`
+	Parts   []json.RawMessage `json:"parts"`
+}
+
+type runtimeRuleGeminiPart struct {
+	Text             string `json:"text"`
+	FunctionResponse *struct {
+		Response json.RawMessage `json:"response"`
+	} `json:"functionResponse"`
+}
+
+type runtimeRuleGeminiContent struct {
+	Role  string                  `json:"role"`
+	Parts []runtimeRuleGeminiPart `json:"parts"`
+}
+
+type runtimeRuleRequest struct {
+	Messages []runtimeRuleMessage       `json:"messages"`
+	Contents []runtimeRuleGeminiContent `json:"contents"`
+	Input    json.RawMessage            `json:"input"`
+	Message  json.RawMessage            `json:"message"`
+	Prompt   json.RawMessage            `json:"prompt"`
+}
+
+// extractRuntimeRuleUserText returns a normalizer-sized decoded inspection
+// view of user-authored text in the request shapes handled by the proxy. It is
+// deliberately separate from extractUserPrompt: activity logging retains its
+// 2,000-byte cap, while enforcement may inspect up to the normalizer's 64 KiB
+// input limit. The proxy rejects bodies over maxInspectedRequestBody, and direct
+// callers receive raw-body-only inspection above that same bound.
+func extractRuntimeRuleUserText(host, body string) []byte {
+	if body == "" || int64(len(body)) > maxInspectedRequestBody {
+		return nil
+	}
+	var request runtimeRuleRequest
+	if json.Unmarshal([]byte(body), &request) != nil {
+		return nil
+	}
+
+	var text strings.Builder
+	// Inspect the current prompt first so a long conversation history cannot
+	// push it outside the 64 KiB inspection window, then include older user
+	// turns while capacity remains.
+	if runtimeRuleUsesCohereMessage(host) {
+		appendRuntimeRuleContent(&text, request.Message)
+	}
+	for i := len(request.Messages) - 1; i >= 0; i-- {
+		if runtimeRuleMessageIsInspectable(request.Messages[i]) {
+			appendRuntimeRuleContent(&text, request.Messages[i].Content)
+		}
+	}
+	for i := len(request.Contents) - 1; i >= 0; i-- {
+		role := strings.TrimSpace(request.Contents[i].Role)
+		// Gemini permits the role to be omitted for user input, but an explicit
+		// model role is never treated as user-authored text.
+		if role != "" && !strings.EqualFold(role, "user") {
+			continue
+		}
+		for _, part := range request.Contents[i].Parts {
+			appendRuntimeRuleText(&text, part.Text)
+			if part.FunctionResponse != nil {
+				appendRuntimeRuleFunctionResponse(&text, part.FunctionResponse.Response)
+			}
+		}
+	}
+	appendRuntimeRuleInput(&text, request.Input)
+	appendRuntimeRuleContent(&text, request.Prompt)
+	return []byte(text.String())
+}
+
+// extractRuntimeRuleCurrentUserText returns only the current provider/user
+// segment used by custom conditions and exceptions. Unlike managed rules,
+// custom rules must not let request metadata or an older conversation turn
+// trigger a condition or suppress it through an exception.
+func extractRuntimeRuleCurrentUserText(host, body string) []byte {
+	if body == "" || int64(len(body)) > maxInspectedRequestBody {
+		return nil
+	}
+	var request runtimeRuleRequest
+	if json.Unmarshal([]byte(body), &request) != nil {
+		return nil
+	}
+	var text strings.Builder
+	if runtimeRuleUsesCohereMessage(host) && len(request.Message) > 0 {
+		appendRuntimeRuleContent(&text, request.Message)
+		if text.Len() > 0 {
+			return []byte(text.String())
+		}
+	}
+	for i := len(request.Messages) - 1; i >= 0; i-- {
+		if runtimeRuleMessageIsInspectable(request.Messages[i]) {
+			appendRuntimeRuleContent(&text, request.Messages[i].Content)
+			return []byte(text.String())
+		}
+	}
+	for i := len(request.Contents) - 1; i >= 0; i-- {
+		role := strings.TrimSpace(request.Contents[i].Role)
+		if role == "" || strings.EqualFold(role, "user") {
+			appendRuntimeRuleGeminiParts(&text, request.Contents[i].Parts)
+			return []byte(text.String())
+		}
+	}
+	if len(request.Input) > 0 {
+		appendRuntimeRuleCurrentInput(&text, request.Input)
+		if text.Len() > 0 {
+			return []byte(text.String())
+		}
+	}
+	appendRuntimeRuleContent(&text, request.Prompt)
+	return []byte(text.String())
+}
+
+func runtimeRuleUsesCohereMessage(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	return host == "api.cohere.ai" || host == "api.cohere.com"
+}
+
+func appendRuntimeRuleGeminiParts(dst *strings.Builder, parts []runtimeRuleGeminiPart) {
+	for _, part := range parts {
+		appendRuntimeRuleText(dst, part.Text)
+		if part.FunctionResponse != nil {
+			appendRuntimeRuleFunctionResponse(dst, part.FunctionResponse.Response)
+		}
+	}
+}
+
+func appendRuntimeRuleCurrentInput(dst *strings.Builder, raw json.RawMessage) {
+	var input string
+	if json.Unmarshal(raw, &input) == nil {
+		appendRuntimeRuleText(dst, input)
+		return
+	}
+	var items []runtimeRuleMessage
+	if json.Unmarshal(raw, &items) != nil {
+		return
+	}
+	for i := len(items) - 1; i >= 0; i-- {
+		item := items[i]
+		if runtimeRuleMessageIsInspectable(item) {
+			appendRuntimeRuleContent(dst, item.Content)
+			return
+		}
+		if runtimeRuleMessageRole(item) != "" {
+			continue
+		}
+		if strings.EqualFold(item.Type, "input_text") || strings.EqualFold(item.Type, "text") {
+			appendRuntimeRuleText(dst, item.Text)
+			return
+		}
+		if strings.EqualFold(item.Type, "function_call_output") {
+			appendRuntimeRuleContent(dst, item.Output)
+			return
+		}
+	}
+}
+
+func appendRuntimeRuleInput(dst *strings.Builder, raw json.RawMessage) {
+	if len(raw) == 0 || dst.Len() >= normalizer.MaxInputBytes {
+		return
+	}
+	var input string
+	if json.Unmarshal(raw, &input) == nil {
+		appendRuntimeRuleText(dst, input)
+		return
+	}
+	var items []runtimeRuleMessage
+	if json.Unmarshal(raw, &items) != nil {
+		return
+	}
+	for i := len(items) - 1; i >= 0; i-- {
+		item := items[i]
+		if runtimeRuleMessageIsInspectable(item) {
+			appendRuntimeRuleContent(dst, item.Content)
+			continue
+		}
+		if runtimeRuleMessageRole(item) != "" {
+			continue
+		}
+		if strings.EqualFold(item.Type, "input_text") || strings.EqualFold(item.Type, "text") {
+			appendRuntimeRuleText(dst, item.Text)
+			continue
+		}
+		if strings.EqualFold(item.Type, "function_call_output") {
+			appendRuntimeRuleContent(dst, item.Output)
+		}
+	}
+}
+
+func appendRuntimeRuleContent(dst *strings.Builder, raw json.RawMessage) {
+	appendRuntimeRuleContentDepth(dst, raw, 0)
+}
+
+func appendRuntimeRuleContentDepth(dst *strings.Builder, raw json.RawMessage, depth int) {
+	if len(raw) == 0 || dst.Len() >= normalizer.MaxInputBytes {
+		return
+	}
+	if depth > 4 {
+		return
+	}
+	var content string
+	if json.Unmarshal(raw, &content) == nil {
+		appendRuntimeRuleText(dst, content)
+		return
+	}
+	var entries []json.RawMessage
+	if json.Unmarshal(raw, &entries) == nil {
+		for _, entry := range entries {
+			appendRuntimeRuleContentDepth(dst, entry, depth+1)
+		}
+		return
+	}
+	var part runtimeRuleMessage
+	if json.Unmarshal(raw, &part) != nil {
+		return
+	}
+	partType := strings.ToLower(strings.TrimSpace(part.Type))
+	switch partType {
+	case "", "text", "input_text":
+		appendRuntimeRuleText(dst, part.Text)
+	case "tool_result":
+		appendRuntimeRuleContentDepth(dst, part.Content, depth+1)
+	}
+	// ChatGPT web represents user text as content.parts, usually an array of
+	// strings. Only allowlisted text content objects are traversed.
+	contentType := strings.ToLower(strings.TrimSpace(part.ContentType))
+	if len(part.Parts) > 0 && (contentType == "" || contentType == "text" || contentType == "multimodal_text") {
+		for _, entry := range part.Parts {
+			appendRuntimeRuleContentDepth(dst, entry, depth+1)
+		}
+	}
+}
+
+func appendRuntimeRuleFunctionResponse(dst *strings.Builder, raw json.RawMessage) {
+	if len(raw) == 0 || dst.Len() >= normalizer.MaxInputBytes {
+		return
+	}
+	var direct string
+	if json.Unmarshal(raw, &direct) == nil {
+		appendRuntimeRuleText(dst, direct)
+		return
+	}
+	// Function responses are provider/tool data, not arbitrary request
+	// metadata. Traverse only documented text-bearing result keys.
+	var response struct {
+		Output  json.RawMessage `json:"output"`
+		Result  json.RawMessage `json:"result"`
+		Content json.RawMessage `json:"content"`
+		Text    json.RawMessage `json:"text"`
+		Payload json.RawMessage `json:"payload"`
+	}
+	if json.Unmarshal(raw, &response) != nil {
+		return
+	}
+	for _, value := range []json.RawMessage{response.Output, response.Result, response.Content, response.Text, response.Payload} {
+		appendRuntimeRuleContentDepth(dst, value, 0)
+	}
+}
+
+func runtimeRuleMessageRole(message runtimeRuleMessage) string {
+	if role := strings.TrimSpace(message.Role); role != "" {
+		return role
+	}
+	return strings.TrimSpace(message.Author.Role)
+}
+
+func runtimeRuleMessageIsInspectable(message runtimeRuleMessage) bool {
+	role := runtimeRuleMessageRole(message)
+	return strings.EqualFold(role, "user") || strings.EqualFold(role, "tool")
+}
+
+func appendRuntimeRuleText(dst *strings.Builder, value string) {
+	if value == "" || dst.Len() >= normalizer.MaxInputBytes {
+		return
+	}
+	if dst.Len() > 0 {
+		dst.WriteByte('\n')
+		if dst.Len() >= normalizer.MaxInputBytes {
+			return
+		}
+	}
+	remaining := normalizer.MaxInputBytes - dst.Len()
+	if len(value) > remaining {
+		value = value[:remaining]
+		// JSON decoding yields valid UTF-8. If the byte cap cuts through the
+		// last rune, remove only that incomplete suffix so normalization does
+		// not misclassify a bounded valid prompt as invalid UTF-8.
+		for value != "" && !utf8.ValidString(value) {
+			value = value[:len(value)-1]
+		}
+	}
+	dst.WriteString(value)
 }
 
 func defaultClientManagedRule(match rules.Match) clientManagedRule {
@@ -612,7 +1184,7 @@ func defaultClientManagedRule(match rules.Match) clientManagedRule {
 	}
 	return clientManagedRule{
 		ID: match.RuleID, Version: desktopManagedRuleSet.Version, Status: "active",
-		ConfiguredAction: action, EffectiveAction: action, OverrideLocked: match.FailClosed,
+		ConfiguredAction: action, EffectiveAction: action, OverrideLocked: false, Priority: match.Priority,
 	}
 }
 
@@ -630,11 +1202,13 @@ func runtimeRuleVerdict(id, version string, configured, effective clientRuleActi
 }
 
 type clientRuntimeRuleContext struct {
-	ApplicationID  string
-	Roles          []string
-	RawText        string
-	NormalizedText string
-	LowerText      string
+	ApplicationID           string
+	Roles                   []string
+	RawText                 string
+	NormalizedText          string
+	LowerText               string
+	LowerNormalizedText     string
+	CanonicalNormalizedText string
 }
 
 func clientRuleConditionsMatch(conditions clientRuleConditions, runtime clientRuntimeRuleContext) bool {
@@ -652,13 +1226,13 @@ func clientRuleConditionsMatch(conditions clientRuleConditions, runtime clientRu
 		for _, dataType := range conditions.DataTypes {
 			switch dataType {
 			case "ssn":
-				matched = matched || clientPolicySSNPattern.MatchString(runtime.RawText)
+				matched = matched || clientRuntimePatternMatch(clientPolicySSNPattern, runtime)
 			case "credit_card":
-				matched = matched || clientPolicyCardPattern.MatchString(runtime.RawText)
+				matched = matched || clientRuntimePatternMatch(clientPolicyCardPattern, runtime)
 			case "api_key":
-				matched = matched || clientPolicyAPIKeyPattern.MatchString(runtime.RawText)
+				matched = matched || clientRuntimePatternMatch(clientPolicyAPIKeyPattern, runtime)
 			case "prompt_injection":
-				matched = matched || clientPolicyInjectionPattern.MatchString(runtime.RawText)
+				matched = matched || clientRuntimePatternMatch(clientPolicyInjectionPattern, runtime)
 			}
 		}
 		if !matched {
@@ -668,13 +1242,19 @@ func clientRuleConditionsMatch(conditions clientRuleConditions, runtime clientRu
 	if len(conditions.Keywords) > 0 {
 		matched := false
 		for _, keyword := range conditions.Keywords {
-			matched = matched || strings.Contains(runtime.LowerText, keyword)
+			matched = matched || strings.Contains(runtime.LowerText, keyword) ||
+				strings.Contains(runtime.LowerNormalizedText, keyword) ||
+				strings.Contains(runtime.CanonicalNormalizedText, keyword)
 		}
 		if !matched {
 			return false
 		}
 	}
 	return true
+}
+
+func clientRuntimePatternMatch(pattern *regexp.Regexp, runtime clientRuntimeRuleContext) bool {
+	return pattern.MatchString(runtime.RawText) || pattern.MatchString(runtime.NormalizedText)
 }
 
 func containsClientCondition(values []string, wanted string) bool {

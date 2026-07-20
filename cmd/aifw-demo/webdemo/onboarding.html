@@ -801,6 +801,7 @@ const T = {
     's2r.download':'Download WCF Client (.msi)',
     's2r.downloadBtn':'Download',
     's2r.comingSoon':'Coming soon',
+    's2r.choosePackage':'Choose package',
     's2r.step2':'Copy your enrollment credentials',
     's2r.step2post':'Connect your client after setup',
     's2r.credNote':'Your Tenant URL and App ID will be generated when you finish this setup. You can download the client now and connect it afterward.',
@@ -1036,6 +1037,7 @@ const T = {
     's2r.download':'Скачать WCF-клиент (.msi)',
     's2r.downloadBtn':'Скачать',
     's2r.comingSoon':'Скоро',
+    's2r.choosePackage':'Выбрать пакет',
     's2r.step2':'Скопируйте учётные данные для подключения',
     's2r.step2post':'Подключите клиент после настройки',
     's2r.credNote':'URL тенанта и App ID будут сгенерированы после завершения настройки. Скачайте клиент сейчас и подключите его после.',
@@ -2227,12 +2229,15 @@ function renderInstallReal() {
           </span>
         </a>
         <!-- Linux -->
-        <div class="ob-dl-card" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;background:var(--surface-2);border:0.5px solid var(--border);border-radius:var(--radius-md);opacity:0.6;cursor:default;">
+        <a href="/get-started#downloads" class="ob-dl-card" style="text-decoration:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;background:var(--surface-2);border:1.5px solid var(--accent);border-radius:var(--radius-md);cursor:pointer;transition:border-color .15s,box-shadow .15s;">
           <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M8 12v2c0 1-1 3-3 5"/><path d="M16 12v2c0 1 1 3 3 5"/><path d="M7 22c1-2 2-3 5-3s4 1 5 3"/></svg>
           <span style="font-weight:600;font-size:13px;">Linux</span>
-          <span style="font-size:11px;color:var(--text-3);">.deb / .rpm</span>
-          <span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:11px;font-weight:500;color:var(--text-3);">${t('s2r.comingSoon')}</span>
-        </div>
+          <span style="font-size:11px;color:var(--text-3);">.deb / .rpm / binary</span>
+          <span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:12px;font-weight:500;color:var(--accent);">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            ${t('s2r.choosePackage')}
+          </span>
+        </a>
       </div>
     </div>
 

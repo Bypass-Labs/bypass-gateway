@@ -1,10 +1,23 @@
 # Policy Lifecycle and Onboarding
 
-This guide describes the tenant policy model introduced in migration 33, the
-AI-instruction-retention audit action added in migration 34, and hash-chained
-gateway rule outcomes added in migration 35. It is the operator and
-presentation reference for application access, rule publication, runtime
-enforcement, evidence, and organization onboarding.
+This guide describes the demo/control-plane tenant policy model through the
+current embedded schema version, migration 38: migration 33 introduced the
+policy model, migration 34 added the AI-instruction-retention audit action,
+migration 35 added hash-chained gateway rule outcomes, and migration 36 added
+durable demo role-budget counters. Migration 37 permits the
+`policy.rule_bulk_publish` action in immutable policy and audit history, so
+dashboard publication of staged managed-rule changes is durable. Migration 38
+stores the version established by validated schema-one enrollment in
+`fleet_devices.enrollment_version`, separately from the telemetry-reported
+display version. It is the operator and presentation reference for application
+access, rule publication, runtime enforcement, evidence, and organization
+onboarding.
+
+It does not broaden the `cmd/aifw` public API or scaling contract. The core
+daemon currently exposes only chat completions and uses process-local runtime
+state even when PostgreSQL is configured. Migration 36's
+`demo.gateway_budget_counters` table is consumed by the database-backed demo
+path, not by the core daemon's memory-backed budget store.
 
 ## Application access
 
@@ -39,15 +52,18 @@ identity-provider, and CDN domains are deliberately excluded.
 ## Rule lifecycle
 
 Rules use separate configured and effective actions. Supported configured
-actions are `Monitor` and `Block`; a tenant override can change the effective
-action of compatible rules without erasing the configured action. Fail-closed
-managed rules cannot be weakened.
+actions are `Monitor` and `Block`; a tenant override can change any active
+rule's effective action without erasing its configured action. A managed
+pack's `fail_closed` marker seeds the secure default (`Block`) but is not a
+tenant-control lock: an administrator can explicitly publish `Monitor`,
+`Disabled`, a role exclusion, or a tenant-wide override.
 
 Custom rule states are `Draft`, `Pending approval`, `Active`, `Disabled`, and
 `Archived`. Activation, approval, disabling, archiving, managed-rule changes,
 bulk activation/deactivation, overrides, and rollback require an impact preview
-bound to the current revision and application catalog. Block wins when Monitor
-and Block rules match the same request.
+bound to the current revision and application catalog. Block wins when Block
+and Monitor have equal priority; otherwise the highest-priority matching rule
+decides.
 
 Every publication creates a new immutable tenant policy version. Editing an
 Active rule is an atomic replacement: the previous version remains enforced
@@ -64,11 +80,24 @@ cannot bypass human review or approval.
 
 The same application and rule model is distributed to all enforcement paths:
 
-- The Windows client receives a strict schema-v2 policy bundle. It verifies the
-  bundle hash, complete managed pack, assigned role, applications, and active
-  custom rules before atomically replacing its last verified bundle. Allowlist
-  routes all HTTP(S) destinations through enforcement, with explicit gateway
-  and local-control exceptions so the client can recover and resynchronize.
+- The Windows, macOS, and Linux desktop clients receive a schema-v2 policy
+  bundle. They verify the bundle hash, complete managed pack, assigned role,
+  applications, active custom rules, and every rule priority before atomically
+  replacing the last verified bundle. Runtime matches use the same priority
+  resolution as the browser and gateway while retaining all per-rule evidence.
+  Allowlist routes all HTTP(S) destinations through enforcement, with explicit
+  gateway and local-control exceptions so the client can recover and
+  resynchronize.
+  Priority ordering and full administrator control are exposed only to clients
+  that request the versioned `rule_priority_admin_v1` capability. Without that
+  capability, trusted enrollment provenance selects a frozen compatibility
+  contract: exact v1.0.15 through v1.0.17 clients (and pre-migration rows with
+  no trusted version) receive the current managed pack with their historical
+  `fail_open` and `traffic_modes` fields but no priorities or traffic
+  exclusions. Exact v1.0.14 and nonempty unknown versions receive the strict
+  v1.0.14 shape and historical fail-closed safety locks, including managed-pack
+  fingerprint `29dd6b3a2cabd3bb`. Telemetry-reported versions never select the
+  profile.
 - The browser sensor receives a signed bundle, registers only tenant inventory
   origins for content inspection, and applies dynamic request rules. Allowlist
   additionally requires broad HTTP(S) host coverage and installs a default block
@@ -88,7 +117,9 @@ The same application and rule model is distributed to all enforcement paths:
 
 Application blocks and Rule Block outcomes stop the request before upstream.
 Monitor outcomes allow the request and emit evidence. Existing role, topic, DLP,
-and fail-closed detection decisions retain their denial precedence.
+normalization-failure, unknown-detector, and session-escalation safety decisions
+retain their denial precedence; known managed detectors follow the published
+tenant lifecycle and action controls.
 
 ## Versions and evidence
 
@@ -179,14 +210,24 @@ step does not reconfigure installed clients.
 
 ## Operational notes
 
-- Apply through migration 35 before enabling AI authoring retention, deploying
-  clients that emit lifecycle evidence, or relying on gateway per-rule audit
-  outcomes and managed-rule telemetry.
-- Do not downgrade below migration 35 while hash-chained gateway rule outcomes
-  exist. Do not downgrade below migration 34 while AI instruction-retention
-  history exists. Do not downgrade below migration 33 while policy, client
-  evidence, invitation, or individual-profile rows exist. The migrations
-  intentionally refuse destructive downgrade.
+- Apply through migration 38 before deploying current binaries. Migration 37
+  remains the minimum for the database-backed demo's durable role budgets, AI
+  authoring retention, lifecycle evidence, and managed-rule telemetry.
+- Migration 38's `Down` intentionally retains its additive nullable column.
+  Older binaries use explicit column lists and ignore it; retaining it keeps a
+  mixed-version rollback from racing enrollment queries or discarding trusted
+  enrollment provenance.
+- Do not downgrade below migration 37 while immutable history contains
+  `policy.rule_bulk_publish`, or below migration 36 while
+  `demo.gateway_budget_counters` contains rows. Do not downgrade below
+  migration 35 while hash-chained gateway rule outcomes exist, below migration
+  34 while AI instruction-retention history exists, or below migration 33
+  while policy, client evidence, invitation, or individual-profile rows exist.
+  The migrations intentionally refuse destructive downgrade.
+- The binary embeds migrations from `internal/store/migrate/sql/` and currently
+  pins `MaxKnownVersion` to 38. Use `aifw-admin migrate up|verify` or the
+  daemon's `database.auto_migrate: true`; do not treat the top-level
+  `migrations/` directory as the runtime migration source.
 - Treat HTTP `409` as a stale revision: reload, preview again, and ask the user
   to reconfirm. Treat HTTP `428` as a missing or stale preview/idempotency guard.
 - A publication is successful only after the server returns the new revision and

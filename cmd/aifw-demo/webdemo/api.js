@@ -100,12 +100,55 @@ function wcfCacheKey(path) {
   }
 }
 
+// After serving a cached body we always revalidate in the background; if the
+// backend answer changed (or now fails), the current view re-renders so an
+// explicit refresh or re-navigation is never stuck on stale data.
+function wcfScheduleViewRefresh() {
+  if (globalThis.__wcfViewRefreshTimer) return;
+  globalThis.__wcfViewRefreshTimer = setTimeout(() => {
+    globalThis.__wcfViewRefreshTimer = null;
+    try { globalThis.refreshView?.(); } catch (_) {}
+  }, 60);
+}
+
+function wcfRevalidate(cache, cacheKey, path, headers, servedBody) {
+  const entry = cache.get(cacheKey);
+  if (!entry || entry.inflight) return;
+  entry.inflight = true;
+  fetch(path, { headers }).then(async res => {
+    const type = res.headers.get('Content-Type') || '';
+    if (res.ok && type.includes('application/json')) {
+      const body = await res.text();
+      const changed = body !== servedBody;
+      // skipOnce: the repaint this change triggers consumes the fresh entry
+      // without another revalidation, keeping explicit-refresh fetch counts
+      // exact (one click -> one network load).
+      cache.set(cacheKey, { t: Date.now(), body, type, skipOnce: changed });
+      if (changed) wcfScheduleViewRefresh();
+    } else {
+      cache.delete(cacheKey);
+      wcfScheduleViewRefresh();
+    }
+  }).catch(() => {
+    cache.delete(cacheKey);
+    wcfScheduleViewRefresh();
+  }).finally(() => {
+    const current = cache.get(cacheKey);
+    if (current) current.inflight = false;
+  });
+}
+
 async function apiFetch(path, opts = {}) {
   const method = String(opts.method || 'GET').toUpperCase();
   const cacheKey = method === 'GET' && wcfCacheable(path) ? wcfCacheKey(path) : '';
   if (cacheKey) {
     const hit = WCF_GET_CACHE.get(cacheKey);
     if (hit && Date.now() - hit.t < WCF_GET_CACHE_TTL_MS) {
+      if (hit.skipOnce) {
+        hit.skipOnce = false;
+        return new Response(hit.body, { status: 200, headers: { 'Content-Type': hit.type } });
+      }
+      wcfRevalidate(WCF_GET_CACHE, cacheKey, path, apiHeaders(opts.headers || {}, false), hit.body);
       return new Response(hit.body, { status: 200, headers: { 'Content-Type': hit.type } });
     }
   }
