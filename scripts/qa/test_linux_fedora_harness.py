@@ -250,8 +250,15 @@ class FedoraPackageCleanupTests(unittest.TestCase):
 
     def test_legacy_and_ci_gates_cover_directory_ownership_and_cleanup(self) -> None:
         self.assertIn(
-            '"/usr/share/doc/wcf-client",',
+            'expected.add("/usr/share/doc/wcf-client")',
             self.legacy_source,
+        )
+        self.assertGreaterEqual(
+            sum(
+                "/usr/share/doc/wcf-client \\" in line
+                for line in self.legacy_source.splitlines()
+            ),
+            3,
         )
         self.assertIn(
             '"package_documentation_directory_removed": true',
@@ -264,6 +271,114 @@ class FedoraPackageCleanupTests(unittest.TestCase):
         self.assertIn(
             "drwxr-xr-x /usr/share/doc/wcf-client",
             self.ci,
+        )
+
+    def test_legacy_rpm_payload_contract_preserves_historical_directory_ownership(self) -> None:
+        match = re.search(
+            r'python3 - "\$evidence_dir/rpm-\$prefix-payload\.txt" '
+            r'"\$payload_contract" <<\'PY\' \|\| return 1\n'
+            r'(?P<body>.*?)\nPY\n',
+            self.legacy_source,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(match)
+        validator = match.group("body") if match else ""
+        historical_paths = {
+            "/usr/bin/wcf-client",
+            "/usr/lib/systemd/user/wcf-client.service",
+            "/usr/share/applications/wcf-client.desktop",
+            "/usr/share/doc/wcf-client/README.Linux",
+        }
+        current_paths = historical_paths | {"/usr/share/doc/wcf-client"}
+
+        def validate(
+            paths: set[str],
+            contract: str,
+            *,
+            optimized: bool,
+        ) -> subprocess.CompletedProcess[str]:
+            with tempfile.TemporaryDirectory() as temporary:
+                payload = pathlib.Path(temporary) / "payload.txt"
+                payload.write_text(
+                    "\n".join(sorted(paths)) + "\n",
+                    encoding="utf-8",
+                )
+                command = [sys.executable]
+                if optimized:
+                    command.append("-O")
+                command.extend(["-", str(payload), contract])
+                return subprocess.run(
+                    command,
+                    input=validator,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+
+        for optimized in (False, True):
+            with self.subTest(optimized=optimized):
+                self.assertEqual(
+                    validate(
+                        historical_paths,
+                        "legacy-implicit-doc-directory",
+                        optimized=optimized,
+                    ).returncode,
+                    0,
+                )
+                self.assertEqual(
+                    validate(
+                        current_paths,
+                        "current-owned-doc-directory",
+                        optimized=optimized,
+                    ).returncode,
+                    0,
+                )
+                self.assertNotEqual(
+                    validate(
+                        historical_paths,
+                        "current-owned-doc-directory",
+                        optimized=optimized,
+                    ).returncode,
+                    0,
+                )
+                self.assertNotEqual(
+                    validate(
+                        current_paths,
+                        "legacy-implicit-doc-directory",
+                        optimized=optimized,
+                    ).returncode,
+                    0,
+                )
+                self.assertNotEqual(
+                    validate(
+                        current_paths | {"/unexpected"},
+                        "current-owned-doc-directory",
+                        optimized=optimized,
+                    ).returncode,
+                    0,
+                )
+                self.assertNotEqual(
+                    validate(
+                        historical_paths,
+                        "unknown-contract",
+                        optimized=optimized,
+                    ).returncode,
+                    0,
+                )
+        self.assertIn(
+            'audit_rpm "$legacy_package" "$legacy_version" legacy '
+            "legacy-implicit-doc-directory",
+            self.legacy_source,
+        )
+        self.assertIn(
+            'audit_rpm "$current_package" "$current_version" current '
+            "current-owned-doc-directory",
+            self.legacy_source,
+        )
+        self.assertIn(
+            "printf '%s\\n' \"$payload_contract\" "
+            '>"$evidence_dir/rpm-$prefix-payload-contract.txt" || return 1',
+            self.legacy_source,
         )
 
 
