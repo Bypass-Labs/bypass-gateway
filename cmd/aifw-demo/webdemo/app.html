@@ -1565,6 +1565,32 @@
   .wc .dt-head{display:none;}
   .wc .two-col{display:block;}
 
+  @media(max-width:600px){
+    .wc-activity .an-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;border-bottom:0;}
+    .wc-activity .an-stat{min-width:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);}
+    .wc-activity .an-stat:nth-child(2n){border-right:0;}
+    .wc-activity .an-stat:nth-last-child(-n+2){border-bottom:0;}
+    .wc-activity .an-stat .k{white-space:normal;overflow-wrap:anywhere;}
+    .wc-activity #wcProviders{overflow:visible;flex-wrap:wrap;}
+    .wc-activity #wcProviders .pchip{flex:1 1 calc(50% - 8px);min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;}
+    .wc-activity .toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;}
+    .wc-activity .toolbar .search{grid-column:1/-1;min-width:0;}
+    .wc-activity .toolbar .search input,
+    .wc-activity .toolbar .filters-btn,
+    .wc-activity .toolbar .live-btn2{width:100%;min-width:0;min-height:44px;}
+    .wc-activity .meta-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch;}
+    .wc-activity .meta-row .count{grid-column:1/-1;min-width:0;overflow-wrap:anywhere;}
+    .wc-activity .meta-row .spacer{display:none;}
+    .wc-activity .meta-row .sort-select{width:100%;min-width:0;min-height:44px;}
+    .wc-activity .meta-row .density button{min-width:44px;min-height:44px;}
+    .wc-activity .card{min-width:0;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"user badge" "pm pm" "prompt prompt" "meta meta" "time time";gap:7px 10px;padding:13px 12px 13px 15px;}
+    .wc-activity .card .user,
+    .wc-activity .card .pm .model{min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;}
+    .wc-activity .card .prompt{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .wc-activity .card .meta{min-width:0;margin-top:2px;}
+    .wc-activity .card .time{justify-self:start;}
+  }
+
   /* applications rows */
   .wc .arow{display:grid;grid-template-columns:1fr;grid-template-areas:"name" "meta" "seg";gap:7px;align-items:center;}
   .wc .arow .aname{grid-area:name;min-width:0;display:flex;flex-direction:column;gap:1px;background:none;border:0;cursor:pointer;text-align:left;color:inherit;font-family:inherit;padding:0;}
@@ -9814,7 +9840,7 @@ async function wcActivity(){
     }
     if(!isActiveRenderTarget(target)) return;
     A.events=(act.events||[]).map(wcNormEvent); A.bufferLimit=act.bufferLimit||null; A.lastCount=A.events.length;
-    target.innerHTML='<div class="wc" id="wcActRoot"></div>';
+    target.innerHTML='<div class="wc wc-activity" id="wcActRoot"></div>';
     wcActPaint();
     if(!evidenceRule) wcActStartPolling();
   }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('activity',err,'Could not load Activity')+'</div>'; }
