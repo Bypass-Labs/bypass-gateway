@@ -1136,6 +1136,15 @@ func (rt *demoRuntime) setDeviceFailOpen(tenantID string, failOpen bool) {
 var deviceTrafficOSes = []string{"windows", "macos", "linux"}
 var deviceTrafficModeValues = map[string]bool{"all": true, "ai_only": true, "all_plus_exclusions": true}
 
+func validDeviceTrafficOS(candidate string) bool {
+	for _, os := range deviceTrafficOSes {
+		if candidate == os {
+			return true
+		}
+	}
+	return false
+}
+
 // deviceTrafficModesFor returns the per-OS traffic routing for a tenant, filling
 // any unset OS with the ai_only default.
 func (rt *demoRuntime) deviceTrafficModesFor(tenantID string) map[string]string {
@@ -1220,17 +1229,26 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "runtime unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	deviceConfigJSON := func() map[string]any {
+	deviceConfigJSON := func(ctx context.Context) (map[string]any, error) {
+		routing, err := s.rt.deviceRoutingConfig(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
 		return map[string]any{
 			"fail_open":          s.rt.deviceFailOpenFor(tenantID),
-			"traffic_modes":      s.rt.deviceTrafficModesFor(tenantID),
-			"traffic_exclusions": s.rt.deviceTrafficExclusionsFor(tenantID),
+			"traffic_modes":      routing.TrafficModes,
+			"traffic_exclusions": routing.TrafficExclusions,
 			"auto_update":        s.rt.deviceAutoUpdateFor(tenantID),
-		}
+		}, nil
 	}
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, 200, deviceConfigJSON())
+		config, err := deviceConfigJSON(r.Context())
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "device routing config unavailable"})
+			return
+		}
+		writeJSON(w, 200, config)
 	case http.MethodPut:
 		var req struct {
 			FailOpen          *bool                         `json:"fail_open"`
@@ -1246,20 +1264,12 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 			http.Error(w, "no device config fields provided", http.StatusBadRequest)
 			return
 		}
-		validOS := func(os string) bool {
-			for _, o := range deviceTrafficOSes {
-				if o == os {
-					return true
-				}
-			}
-			return false
-		}
 		for os, mode := range req.TrafficModes {
 			if !deviceTrafficModeValues[mode] {
 				http.Error(w, "invalid traffic mode", http.StatusBadRequest)
 				return
 			}
-			if !validOS(os) {
+			if !validDeviceTrafficOS(os) {
 				http.Error(w, "invalid os", http.StatusBadRequest)
 				return
 			}
@@ -1268,7 +1278,7 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 		// request rather than leaving a partial write.
 		cleanedExclusions := make(map[string][]trafficExclusion, len(req.TrafficExclusions))
 		for os, list := range req.TrafficExclusions {
-			if !validOS(os) {
+			if !validDeviceTrafficOS(os) {
 				http.Error(w, "invalid os", http.StatusBadRequest)
 				return
 			}
@@ -1279,19 +1289,29 @@ func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Requ
 			}
 			cleanedExclusions[os] = cleaned
 		}
+		var routing deviceRoutingConfig
+		var err error
+		if req.TrafficModes != nil || req.TrafficExclusions != nil {
+			routing, err = s.rt.updateDeviceRoutingConfig(r.Context(), tenantID, req.TrafficModes, cleanedExclusions)
+		} else {
+			routing, err = s.rt.deviceRoutingConfig(r.Context(), tenantID)
+		}
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "device routing config unavailable"})
+			return
+		}
 		if req.FailOpen != nil {
 			s.rt.setDeviceFailOpen(tenantID, *req.FailOpen)
 		}
 		if req.AutoUpdate != nil {
 			s.rt.setDeviceAutoUpdate(tenantID, *req.AutoUpdate)
 		}
-		for os, mode := range req.TrafficModes {
-			s.rt.setDeviceTrafficMode(tenantID, os, mode)
-		}
-		for os, cleaned := range cleanedExclusions {
-			s.rt.setDeviceTrafficExclusions(tenantID, os, cleaned)
-		}
-		writeJSON(w, 200, deviceConfigJSON())
+		writeJSON(w, 200, map[string]any{
+			"fail_open":          s.rt.deviceFailOpenFor(tenantID),
+			"traffic_modes":      routing.TrafficModes,
+			"traffic_exclusions": routing.TrafficExclusions,
+			"auto_update":        s.rt.deviceAutoUpdateFor(tenantID),
+		})
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}

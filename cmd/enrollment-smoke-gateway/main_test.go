@@ -234,6 +234,40 @@ func TestSmokeGatewayServesDeterministicSignedV2PolicyForEnrolledClient(t *testi
 		t.Fatal("policy bundle evidence proof did not verify against the published JWKS")
 	}
 
+	setTrafficMode := func(mode string) smokePolicyBundle {
+		t.Helper()
+		res := httptest.NewRecorder()
+		gateway.ServeHTTP(res, httptest.NewRequest(http.MethodPost,
+			"/control/traffic-mode?mode="+mode, nil))
+		if res.Code != http.StatusOK {
+			t.Fatalf("set Windows traffic mode %q = %d %s", mode, res.Code, res.Body.String())
+		}
+		policyResponse := requestPolicy(enrollment.Token)
+		if policyResponse.Code != http.StatusOK {
+			t.Fatalf("%s policy bundle = %d %s", mode, policyResponse.Code, policyResponse.Body.String())
+		}
+		var modeBundle smokePolicyBundle
+		if err := json.Unmarshal(policyResponse.Body.Bytes(), &modeBundle); err != nil {
+			t.Fatal(err)
+		}
+		return modeBundle
+	}
+	aiOnly := setTrafficMode("ai_only")
+	all := setTrafficMode("all")
+	restored := setTrafficMode("all_plus_exclusions")
+	if aiOnly.TrafficModes["windows"] != "ai_only" || len(aiOnly.TrafficExclusions) != 0 ||
+		all.TrafficModes["windows"] != "all" || len(all.TrafficExclusions) != 0 ||
+		restored.TrafficModes["windows"] != "all_plus_exclusions" || len(restored.TrafficExclusions["windows"]) != 4 {
+		t.Fatalf("Windows routing cycle = ai_only %+v/%+v all %+v/%+v restored %+v/%+v",
+			aiOnly.TrafficModes, aiOnly.TrafficExclusions, all.TrafficModes, all.TrafficExclusions,
+			restored.TrafficModes, restored.TrafficExclusions)
+	}
+	if aiOnly.BundleVersion == bundle.BundleVersion || all.BundleVersion == aiOnly.BundleVersion ||
+		restored.BundleVersion != bundle.BundleVersion {
+		t.Fatalf("Windows routing bundle versions = initial %q ai_only %q all %q restored %q",
+			bundle.BundleVersion, aiOnly.BundleVersion, all.BundleVersion, restored.BundleVersion)
+	}
+
 	setExclusionStage := func(stage string) {
 		t.Helper()
 		res := httptest.NewRecorder()

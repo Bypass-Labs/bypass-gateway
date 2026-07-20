@@ -1,7 +1,7 @@
 # Policy Lifecycle and Onboarding
 
 This guide describes the demo/control-plane tenant policy model through the
-current embedded schema version, migration 38: migration 33 introduced the
+current embedded schema version, migration 39: migration 33 introduced the
 policy model, migration 34 added the AI-instruction-retention audit action,
 migration 35 added hash-chained gateway rule outcomes, and migration 36 added
 durable demo role-budget counters. Migration 37 permits the
@@ -11,7 +11,8 @@ stores the version established by validated schema-one enrollment in
 `fleet_devices.enrollment_version`, separately from the telemetry-reported
 display version. It is the operator and presentation reference for application
 access, rule publication, runtime enforcement, evidence, and organization
-onboarding.
+onboarding. Migration 39 stores per-tenant device routing modes and exclusions
+durably so dashboard and client-sync requests agree across gateway replicas.
 
 It does not broaden the `cmd/aifw` public API or scaling contract. The core
 daemon currently exposes only chat completions and uses process-local runtime
@@ -210,13 +211,15 @@ step does not reconfigure installed clients.
 
 ## Operational notes
 
-- Apply through migration 38 before deploying current binaries. Migration 37
+- Apply through migration 39 before deploying current binaries. Migration 37
   remains the minimum for the database-backed demo's durable role budgets, AI
   authoring retention, lifecycle evidence, and managed-rule telemetry.
 - Migration 38's `Down` intentionally retains its additive nullable column.
   Older binaries use explicit column lists and ignore it; retaining it keeps a
   mixed-version rollback from racing enrollment queries or discarding trusted
   enrollment provenance.
+- Migration 39's `Down` retains `demo.device_routing_configs`; dropping live
+  routing state during rollback would silently revert tenants to AI-only.
 - Do not downgrade below migration 37 while immutable history contains
   `policy.rule_bulk_publish`, or below migration 36 while
   `demo.gateway_budget_counters` contains rows. Do not downgrade below
@@ -225,7 +228,7 @@ step does not reconfigure installed clients.
   while policy, client evidence, invitation, or individual-profile rows exist.
   The migrations intentionally refuse destructive downgrade.
 - The binary embeds migrations from `internal/store/migrate/sql/` and currently
-  pins `MaxKnownVersion` to 38. Use `aifw-admin migrate up|verify` or the
+  pins `MaxKnownVersion` to 39. Use `aifw-admin migrate up|verify` or the
   daemon's `database.auto_migrate: true`; do not treat the top-level
   `migrations/` directory as the runtime migration source.
 - Treat HTTP `409` as a stale revision: reload, preview again, and ask the user
