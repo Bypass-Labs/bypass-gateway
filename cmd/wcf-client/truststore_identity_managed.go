@@ -1,4 +1,4 @@
-//go:build windows || darwin
+//go:build windows || darwin || linux
 
 package main
 
@@ -20,15 +20,4 @@ func removePersistedCATrustIdentity(path string) error {
 		return fmt.Errorf("remove CA trust identity: %w", err)
 	}
 	return nil
-}
-
-func uniqueCACleanupIdentities(certIdentity, persistedIdentity *caCertificateIdentity) []caCertificateIdentity {
-	identities := make([]caCertificateIdentity, 0, 2)
-	if certIdentity != nil {
-		identities = append(identities, *certIdentity)
-	}
-	if persistedIdentity != nil && (certIdentity == nil || *persistedIdentity != *certIdentity) {
-		identities = append(identities, *persistedIdentity)
-	}
-	return identities
 }

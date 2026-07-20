@@ -634,13 +634,16 @@ function policySyncRequiredMessage(s) {
   return detail ? message + ' Last error: ' + detail : message + ' Keep this client open and retry after policy status is ready.';
 }
 
-function windowsDeviceTrustRequired(s) {
-  return !!s && s.platform === 'windows' && !!s.tls_inspect && !s.tls_trusted;
+function deviceTrustApprovalRequired(s) {
+  return !!s && (s.platform === 'windows' || s.platform === 'linux') && !!s.tls_inspect && !s.tls_trusted;
 }
 
 function routingEnableConsent(s) {
-  if (windowsDeviceTrustRequired(s)) {
+  if (s && s.platform === 'windows' && deviceTrustApprovalRequired(s)) {
     return 'Windows will request administrator approval. WebCook will install its locally generated CA in Trusted Root Certification Authorities for this device so it can inspect supported AI HTTPS traffic. This trust applies to every Windows user on this device. Continue?';
+  }
+  if (s && s.platform === 'linux' && deviceTrustApprovalRequired(s)) {
+    return "Linux will request administrator approval. WebCook will install its locally generated CA in the system trust store and in supported Chromium trust for this signed-in user so it can inspect supported AI HTTPS traffic. Other users' Chromium profiles are not changed. Continue?";
   }
   if (s && s.tls_inspect && !s.tls_trusted) {
     return 'Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.';
@@ -651,6 +654,9 @@ function routingEnableConsent(s) {
 function routingDisableConsent(s) {
   if (s && s.platform === 'windows' && (s.tls_trusted || s.tls_trust_cleanup_required)) {
     return 'Disable automatic routing and remove the WebCook CA from this device? Windows will request administrator approval. Routing will be turned off before trust is removed.';
+  }
+  if (s && s.platform === 'linux' && (s.tls_trusted || s.tls_trust_cleanup_required)) {
+    return 'Disable automatic routing and remove the WebCook CA from this device? Linux will request administrator approval. Routing will be turned off before trust is removed.';
   }
   return 'Disable automatic AI routing and remove WebCook CA trust?';
 }
@@ -768,7 +774,7 @@ function renderDashboard(s) {
     routingEnable.textContent = routingOperationLabel(s.routing_operation);
     routingEnable.disabled = true;
     routingStatus.textContent = s.routing_operation === 'awaiting_administrator'
-      ? 'Complete or cancel the Windows security prompt.'
+      ? 'Complete or cancel the administrator security prompt.'
       : routingOperationLabel(s.routing_operation);
   } else if (routingActive) {
     routingEnable.textContent = s.routing_partial ? 'Routing partially active' : 'System proxy active';
@@ -780,7 +786,7 @@ function renderDashboard(s) {
     } else if (policySyncPending) {
       routingStatus.textContent = policySyncRequiredMessage(s) + ' Routing is still active; use Disable below to restore direct access.';
     } else if (s.tls_inspect && s.tls_trusted) {
-      routingStatus.textContent = s.platform === 'windows'
+      routingStatus.textContent = s.platform === 'windows' || s.platform === 'linux'
         ? '\u2714 System routing and device CA trust are active. Restart AI tools if they were already running.'
         : '\u2714 System proxy and CA trust are active. Restart AI tools if they were already running.';
     } else if (s.tls_inspect) {
@@ -828,7 +834,7 @@ function renderDashboard(s) {
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = s.routing_operation === 'awaiting_administrator'
-      ? 'Complete or cancel the Windows administrator prompt.'
+      ? 'Complete or cancel the administrator prompt.'
       : routingOperationLabel(s.routing_operation);
   } else if (routingMayBeActive) {
     tlsAction.textContent = 'Disable';
@@ -898,6 +904,8 @@ function renderDashboard(s) {
     tlsAction.dataset.action = 'enable';
     document.getElementById('tlsDesc').textContent = s.tls_trust_detail || (s.platform === 'windows'
       ? 'Windows administrator approval is required to install device-wide CA trust before automatic routing can start.'
+      : s.platform === 'linux'
+      ? 'Linux administrator approval is required for system CA trust; supported Chromium trust is configured only for this signed-in user.'
       : 'Enabling routing will request CA trust for deep inspection.');
   } else {
     tlsBadge.textContent = 'Off';
@@ -1500,8 +1508,8 @@ async function doEnableProxy() {
   if (!window.confirm(routingEnableConsent(currentState))) return;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
-  btn.textContent = windowsDeviceTrustRequired(currentState) ? 'Waiting for approval...' : 'Setting up...';
-  if (windowsDeviceTrustRequired(currentState)) status.textContent = 'Complete or cancel the Windows administrator prompt.';
+  btn.textContent = deviceTrustApprovalRequired(currentState) ? 'Waiting for approval...' : 'Setting up...';
+  if (deviceTrustApprovalRequired(currentState)) status.textContent = 'Complete or cancel the administrator prompt.';
   try {
     var data = await postJSON('/api/proxy-env', { enable: true });
     status.textContent = currentState.tls_inspect
@@ -1540,12 +1548,14 @@ async function doToggleInspection() {
   if (!disabling && !cleaning && !window.confirm(routingEnableConsent(currentState))) return;
   if (cleaning && !window.confirm(currentState.platform === 'windows'
     ? 'Remove the remaining WebCook CA trust from this device? Windows may request administrator approval.'
+    : currentState.platform === 'linux'
+    ? 'Remove the remaining WebCook CA trust from this device? Linux may request administrator approval.'
     : 'Remove the remaining WebCook CA trust from this device?')) return;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
-  btn.textContent = cleaning ? 'Finishing cleanup...' : (disabling ? 'Disabling...' : (windowsDeviceTrustRequired(currentState) ? 'Waiting for approval...' : 'Enabling...'));
-  if (!disabling && !cleaning && windowsDeviceTrustRequired(currentState)) {
-    document.getElementById('tlsDesc').textContent = 'Complete or cancel the Windows administrator prompt.';
+  btn.textContent = cleaning ? 'Finishing cleanup...' : (disabling ? 'Disabling...' : (deviceTrustApprovalRequired(currentState) ? 'Waiting for approval...' : 'Enabling...'));
+  if (!disabling && !cleaning && deviceTrustApprovalRequired(currentState)) {
+    document.getElementById('tlsDesc').textContent = 'Complete or cancel the administrator prompt.';
   }
   try {
     if (cleaning) await postJSON('/api/tls-inspect', { action: 'remove' });

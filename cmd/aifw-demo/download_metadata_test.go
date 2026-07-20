@@ -39,22 +39,48 @@ func checksumFor(body []byte) string {
 	return fmt.Sprintf("%x", sha256.Sum256(body))
 }
 
+func artifactChecksums(filenames []string) string {
+	const hexDigits = "abcdef0123456789"
+	var checksums strings.Builder
+	for index, filename := range filenames {
+		checksums.WriteString(strings.Repeat(string(hexDigits[index%len(hexDigits)]), 64))
+		checksums.WriteString("  ")
+		checksums.WriteString(filename)
+		checksums.WriteByte('\n')
+	}
+	return checksums.String()
+}
+
+func findDownloadArtifact(t *testing.T, metadata downloadReleaseMetadata, filename string) downloadArtifactMetadata {
+	t.Helper()
+	for _, artifact := range metadata.Artifacts {
+		if artifact.Filename == filename {
+			return artifact
+		}
+	}
+	t.Fatalf("release metadata is missing %s", filename)
+	return downloadArtifactMetadata{}
+}
+
 func TestDownloadMetadataUsesPublishedManifestAndChecksums(t *testing.T) {
 	windowsHash := strings.Repeat("a", 64)
-	macHash := strings.Repeat("b", 64)
-	extensionHash := strings.Repeat("c", 64)
 	fixture := releaseMetadataFixture(t, `{
+		"schema_version":3,
 		"version":"2.4.1",
 		"published":"2026-07-14",
 		"channel":"evaluation",
 		"artifacts":{
 			"wcf-client-windows-amd64.msi":{"signing":"authenticode_verified","native_validation":"enrollment_smoke_passed"},
 			"wcf-client-macos-universal":{"signing":"unsigned","native_validation":"not_run"},
+			"wcf-client-linux-amd64":{"signing":"unsigned","native_validation":"build_smoke_passed"},
+			"wcf-client-linux-arm64":{"signing":"unsigned","native_validation":"build_smoke_passed"},
+			"wcf-client-linux-amd64.deb":{"signing":"unsigned","native_validation":"install_smoke_passed"},
+			"wcf-client-linux-arm64.deb":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-client-linux-amd64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-client-linux-arm64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
 			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"not_applicable"}
 		}
-	}`, windowsHash+"  wcf-client-windows-amd64.msi\n"+
-		macHash+"  wcf-client-macos-universal\n"+
-		extensionHash+"  wcf-sensor-chrome.zip\n")
+	}`, artifactChecksums(releaseDownloadArtifactOrder))
 	defer fixture.Close()
 
 	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
@@ -71,10 +97,10 @@ func TestDownloadMetadataUsesPublishedManifestAndChecksums(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &metadata); err != nil {
 		t.Fatal(err)
 	}
-	if metadata.Version != "2.4.1" || metadata.ReleaseDate != "2026-07-14" || metadata.Channel != "evaluation" {
+	if metadata.SchemaVersion != 3 || metadata.Version != "2.4.1" || metadata.ReleaseDate != "2026-07-14" || metadata.Channel != "evaluation" {
 		t.Fatalf("unexpected release metadata: %+v", metadata)
 	}
-	if metadata.ChecksumsURL != "/downloads/checksums.txt?version=2.4.1" || len(metadata.Artifacts) != 3 {
+	if metadata.ChecksumsURL != "/downloads/checksums.txt?version=2.4.1" || len(metadata.Artifacts) != len(releaseDownloadArtifactOrder) {
 		t.Fatalf("unexpected artifact metadata: %+v", metadata)
 	}
 	windows := metadata.Artifacts[0]
@@ -83,16 +109,73 @@ func TestDownloadMetadataUsesPublishedManifestAndChecksums(t *testing.T) {
 		windows.SigningState != "authenticode_verified" || windows.NativeValidationState != "enrollment_smoke_passed" {
 		t.Fatalf("unexpected Windows metadata: %+v", windows)
 	}
+	linuxDEB := findDownloadArtifact(t, metadata, "wcf-client-linux-amd64.deb")
+	if linuxDEB.DownloadURL != "/downloads/wcf-client-linux-amd64.deb?version=2.4.1" ||
+		linuxDEB.SigningState != "unsigned" || linuxDEB.NativeValidationState != "install_smoke_passed" {
+		t.Fatalf("unexpected Linux deb metadata: %+v", linuxDEB)
+	}
+	linuxRPM := findDownloadArtifact(t, metadata, "wcf-client-linux-arm64.rpm")
+	if linuxRPM.DownloadURL != "/downloads/wcf-client-linux-arm64.rpm?version=2.4.1" ||
+		linuxRPM.SigningState != "unsigned" || linuxRPM.NativeValidationState != "package_smoke_passed" {
+		t.Fatalf("unexpected Linux rpm metadata: %+v", linuxRPM)
+	}
+}
+
+func TestSchemaTwoMetadataPreservesCurrentPublishedArtifactSet(t *testing.T) {
+	legacyArtifacts := []string{
+		"wcf-client-windows-amd64.msi",
+		"wcf-client-macos-universal",
+		"wcf-client-linux-amd64",
+		"wcf-client-linux-arm64",
+		"wcf-sensor-chrome.zip",
+	}
+	manifest := `{
+		"schema_version":2,
+		"version":"1.0.14",
+		"tag":"v1.0.14",
+		"published":"2026-07-17",
+		"channel":"evaluation",
+		"artifacts":{
+			"wcf-client-windows-amd64.exe":{"signing":"authenticode_verified","native_validation":"upgrade_smoke_passed"},
+			"wcf-client-windows-amd64.msi":{"signing":"authenticode_verified","native_validation":"upgrade_smoke_passed"},
+			"wcf-client-macos-universal":{"signing":"unsigned","native_validation":"not_run"},
+			"wcf-client-linux-amd64":{"signing":"unsigned","native_validation":"not_run"},
+			"wcf-client-linux-arm64":{"signing":"unsigned","native_validation":"not_run"},
+			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"not_run"}
+		}
+	}`
+	fixture := releaseMetadataFixture(t, manifest, artifactChecksums(legacyArtifacts)+strings.Repeat("f", 64)+"  wcf-client-windows-amd64.exe\n")
+	defer fixture.Close()
+
+	metadata, err := fetchDownloadReleaseMetadata(t.Context(), fixture.Client(), fixture.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if metadata.SchemaVersion != 2 || metadata.Version != "1.0.14" {
+		t.Fatalf("legacy schema/version = %d/%q", metadata.SchemaVersion, metadata.Version)
+	}
+	if len(metadata.Artifacts) != len(legacyArtifacts) {
+		t.Fatalf("legacy artifacts = %d, want %d: %+v", len(metadata.Artifacts), len(legacyArtifacts), metadata.Artifacts)
+	}
+	for _, filename := range legacyArtifacts {
+		_ = findDownloadArtifact(t, metadata, filename)
+	}
+	for _, filename := range []string{
+		"wcf-client-linux-amd64.deb",
+		"wcf-client-linux-arm64.deb",
+		"wcf-client-linux-amd64.rpm",
+		"wcf-client-linux-arm64.rpm",
+	} {
+		if downloadReleaseContainsArtifact(metadata, filename) {
+			t.Fatalf("legacy release invented unpublished package %s", filename)
+		}
+	}
 }
 
 func TestLegacyDownloadManifestDoesNotInventAssurance(t *testing.T) {
-	checksums := ""
-	for index, filename := range requiredDownloadArtifacts {
-		checksums += strings.Repeat(string(rune('a'+index)), 64) + "  " + filename + "\n"
-	}
 	fixture := releaseMetadataFixture(t,
 		`{"version":"1.0.7","published":"2026-07-13"}`,
-		checksums,
+		artifactChecksums(requiredDownloadArtifacts)+strings.Repeat("d", 64)+"  wcf-client-linux-amd64\n",
 	)
 	defer fixture.Close()
 
@@ -102,6 +185,9 @@ func TestLegacyDownloadManifestDoesNotInventAssurance(t *testing.T) {
 	}
 	if metadata.Channel != "evaluation" {
 		t.Fatalf("legacy channel = %q, want evaluation", metadata.Channel)
+	}
+	if len(metadata.Artifacts) != len(requiredDownloadArtifacts) {
+		t.Fatalf("legacy artifact count = %d, want only %d baseline artifacts", len(metadata.Artifacts), len(requiredDownloadArtifacts))
 	}
 	for _, artifact := range metadata.Artifacts {
 		if artifact.SigningState != "not_attested" || artifact.NativeValidationState != "not_recorded" {
@@ -124,17 +210,15 @@ func TestConfiguredLiveDownloadMetadataLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(metadata.Artifacts) != len(requiredDownloadArtifacts) {
-		t.Fatalf("artifact count = %d, want %d", len(metadata.Artifacts), len(requiredDownloadArtifacts))
+	for _, filename := range requiredDownloadArtifacts {
+		_ = findDownloadArtifact(t, metadata, filename)
 	}
-	t.Logf("release %s published %s; assurance=%s/%s", metadata.Version, metadata.ReleaseDate,
+	t.Logf("release %s published %s with %d downloadable artifacts; assurance=%s/%s", metadata.Version, metadata.ReleaseDate, len(metadata.Artifacts),
 		metadata.Artifacts[0].SigningState, metadata.Artifacts[0].NativeValidationState)
 }
 
 func TestDownloadMetadataRejectsIncompleteOrAmbiguousRelease(t *testing.T) {
-	validChecksums := strings.Repeat("a", 64) + "  wcf-client-windows-amd64.msi\n" +
-		strings.Repeat("b", 64) + "  wcf-client-macos-universal\n" +
-		strings.Repeat("c", 64) + "  wcf-sensor-chrome.zip\n"
+	validChecksums := artifactChecksums(requiredDownloadArtifacts)
 	for _, tc := range []struct {
 		name      string
 		manifest  string
@@ -170,6 +254,37 @@ func TestDownloadMetadataRejectsIncompleteOrAmbiguousRelease(t *testing.T) {
 			name: "production channel requires complete assurance",
 			manifest: `{"version":"1.2.3","published":"2026-07-14","channel":"production","artifacts":{` +
 				`"wcf-client-windows-amd64.msi":{"signing":"unsigned","native_validation":"not_run"}}}`,
+			checksums: validChecksums,
+		},
+		{
+			name:      "schema three requires every Linux artifact",
+			manifest:  `{"schema_version":3,"version":"1.2.3","published":"2026-07-14","artifacts":{}}`,
+			checksums: validChecksums,
+		},
+		{
+			name: "legacy optional Linux artifact requires assurance",
+			manifest: `{"schema_version":2,"version":"1.2.3","published":"2026-07-14","artifacts":{` +
+				`"wcf-client-windows-amd64.msi":{"signing":"unsigned","native_validation":"not_run"}}}`,
+			checksums: validChecksums + strings.Repeat("d", 64) + "  wcf-client-linux-amd64.deb\n",
+		},
+		{
+			name: "invalid Linux native validation claim",
+			manifest: `{"schema_version":2,"version":"1.2.3","published":"2026-07-14","artifacts":{` +
+				`"wcf-client-linux-amd64":{"signing":"unsigned","native_validation":"probably_passed"}}}`,
+			checksums: validChecksums + strings.Repeat("d", 64) + "  wcf-client-linux-amd64\n",
+		},
+		{
+			name: "Linux package smoke is not production assurance",
+			manifest: `{"schema_version":2,"version":"1.2.3","published":"2026-07-14","channel":"production","artifacts":{` +
+				`"wcf-client-windows-amd64.msi":{"signing":"authenticode_verified","native_validation":"passed"},` +
+				`"wcf-client-macos-universal":{"signing":"apple_notarized","native_validation":"passed"},` +
+				`"wcf-client-linux-amd64.deb":{"signing":"unsigned","native_validation":"install_smoke_passed"},` +
+				`"wcf-sensor-chrome.zip":{"signing":"browser_store_published","native_validation":"passed"}}}`,
+			checksums: validChecksums + strings.Repeat("d", 64) + "  wcf-client-linux-amd64.deb\n",
+		},
+		{
+			name:      "unsupported future schema",
+			manifest:  `{"schema_version":4,"version":"1.2.3","published":"2026-07-14"}`,
 			checksums: validChecksums,
 		},
 	} {
@@ -260,6 +375,87 @@ func TestReleaseDownloadsResolveOnlyToValidatedImmutableArtifacts(t *testing.T) 
 	}
 	if slices.Contains(requestedPaths, "/latest/version.json") || !slices.Contains(requestedPaths, "/v2.4.1/version.json") {
 		t.Fatalf("versioned download did not remain bound to its immutable metadata: %v", requestedPaths)
+	}
+}
+
+func TestLinuxReleaseDownloadsResolveToExactPublishedArtifacts(t *testing.T) {
+	manifest := `{
+		"schema_version":3,
+		"version":"2.4.1",
+		"tag":"v2.4.1",
+		"published":"2026-07-14",
+		"channel":"evaluation",
+		"artifacts":{
+			"wcf-client-windows-amd64.msi":{"signing":"authenticode_verified","native_validation":"upgrade_smoke_passed"},
+			"wcf-client-macos-universal":{"signing":"unsigned","native_validation":"not_run"},
+			"wcf-client-linux-amd64":{"signing":"unsigned","native_validation":"build_smoke_passed"},
+			"wcf-client-linux-arm64":{"signing":"unsigned","native_validation":"build_smoke_passed"},
+			"wcf-client-linux-amd64.deb":{"signing":"unsigned","native_validation":"install_smoke_passed"},
+			"wcf-client-linux-arm64.deb":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-client-linux-amd64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-client-linux-arm64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"not_run"}
+		}
+	}`
+	fixture := releaseMetadataFixture(t, manifest, artifactChecksums(releaseDownloadArtifactOrder))
+	defer fixture.Close()
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
+	srv := newMinimalServer(t)
+	srv.downloadHTTPClient = fixture.Client()
+
+	for _, test := range []struct {
+		name     string
+		route    string
+		filename string
+	}{
+		{name: "raw amd64", route: "/downloads/wcf-client-linux-amd64", filename: "wcf-client-linux-amd64"},
+		{name: "raw arm64", route: "/downloads/wcf-client-linux-arm64", filename: "wcf-client-linux-arm64"},
+		{name: "deb amd64", route: "/downloads/wcf-client-linux-amd64.deb", filename: "wcf-client-linux-amd64.deb"},
+		{name: "deb arm64", route: "/downloads/wcf-client-linux-arm64.deb", filename: "wcf-client-linux-arm64.deb"},
+		{name: "rpm amd64", route: "/downloads/wcf-client-linux-amd64.rpm", filename: "wcf-client-linux-amd64.rpm"},
+		{name: "rpm arm64", route: "/downloads/wcf-client-linux-arm64.rpm", filename: "wcf-client-linux-arm64.rpm"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			res := httptest.NewRecorder()
+			srv.http.Handler.ServeHTTP(res, httptest.NewRequest(http.MethodHead, test.route+"?version=2.4.1", nil))
+			want := fixture.URL + "/v2.4.1/" + test.filename
+			if res.Code != http.StatusFound || res.Header().Get("Location") != want {
+				t.Fatalf("status=%d Location=%q, want %q body=%s", res.Code, res.Header().Get("Location"), want, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestLinuxReleaseDownloadFailsClosedWhenLegacyManifestDoesNotPublishIt(t *testing.T) {
+	manifest := `{"schema_version":2,"version":"2.4.1","tag":"v2.4.1","published":"2026-07-14"}`
+	fixture := releaseMetadataFixture(t, manifest, artifactChecksums(requiredDownloadArtifacts))
+	defer fixture.Close()
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
+
+	res := httptest.NewRecorder()
+	(&demoServer{downloadHTTPClient: fixture.Client()}).handleLinuxAMD64DEBDownload(
+		res,
+		httptest.NewRequest(http.MethodGet, "/downloads/wcf-client-linux-amd64.deb?version=2.4.1", nil),
+	)
+	if res.Code != http.StatusServiceUnavailable || res.Header().Get("Location") != "" {
+		t.Fatalf("unpublished Linux package status=%d Location=%q body=%s", res.Code, res.Header().Get("Location"), res.Body.String())
+	}
+}
+
+func TestLinuxSmokeAssuranceDoesNotBecomeProductionAssurance(t *testing.T) {
+	if got, err := normalizedSigningState("linux_signature_verified"); err != nil || got != "linux_signature_verified" {
+		t.Fatalf("normalizedSigningState(linux_signature_verified)=%q, %v", got, err)
+	}
+	for _, state := range []string{"build_smoke_passed", "package_smoke_passed", "install_smoke_passed"} {
+		if got, err := normalizedNativeValidationState(state); err != nil || got != state {
+			t.Fatalf("normalizedNativeValidationState(%q)=%q, %v", state, got, err)
+		}
+		if validProductionArtifactAssurance("wcf-client-linux-amd64.deb", "unsigned", state) {
+			t.Fatalf("unsigned Linux %s was accepted as production assurance", state)
+		}
+	}
+	if !validProductionArtifactAssurance("wcf-client-linux-amd64.deb", "linux_signature_verified", "passed") {
+		t.Fatal("fully signed and validated Linux artifact was rejected as production assurance")
 	}
 }
 
@@ -355,6 +551,94 @@ func TestDownloadManifestTagMustMatchVersion(t *testing.T) {
 	}
 }
 
+func TestLinuxReleaseArtifactsAndSmokeClaimsStayBound(t *testing.T) {
+	releaseWorkflow, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ciWorkflow, err := os.ReadFile("../../.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, source := range map[string][]byte{"release": releaseWorkflow, "CI": ciWorkflow} {
+		var document yaml.Node
+		if err := yaml.Unmarshal(source, &document); err != nil {
+			t.Fatalf("%s workflow is invalid YAML: %v", name, err)
+		}
+	}
+
+	releaseText := string(releaseWorkflow)
+	for _, required := range []string{
+		"Install Linux package build tools",
+		"Build Linux deb and rpm packages",
+		"Native Linux deb install and package smoke",
+		"./deployments/linux/build-packages.sh",
+		"sudo apt-get install --no-install-recommends -y ./wcf-client-linux-amd64.deb",
+		"systemd-analyze verify /usr/lib/systemd/user/wcf-client.service",
+		"rpm2cpio",
+		"sha256sum -- * > checksums.txt",
+		`"schema_version": 3`,
+	} {
+		if !strings.Contains(releaseText, required) {
+			t.Fatalf("release workflow is missing %q", required)
+		}
+	}
+	manifestStart := strings.Index(releaseText, `"schema_version": 3`)
+	if manifestStart < 0 {
+		t.Fatal("release workflow is missing the schema-v3 manifest")
+	}
+	manifestText := releaseText[manifestStart:]
+	for filename, validation := range map[string]string{
+		"wcf-client-linux-amd64":     "build_smoke_passed",
+		"wcf-client-linux-arm64":     "build_smoke_passed",
+		"wcf-client-linux-amd64.deb": "install_smoke_passed",
+		"wcf-client-linux-arm64.deb": "package_smoke_passed",
+		"wcf-client-linux-amd64.rpm": "package_smoke_passed",
+		"wcf-client-linux-arm64.rpm": "package_smoke_passed",
+	} {
+		marker := fmt.Sprintf("%q: {", filename)
+		artifactStart := strings.Index(manifestText, marker)
+		if artifactStart < 0 {
+			t.Fatalf("release manifest is missing %s", filename)
+		}
+		artifactText := manifestText[artifactStart:]
+		artifactEnd := strings.Index(artifactText, "},")
+		if artifactEnd < 0 {
+			t.Fatalf("release manifest entry for %s is incomplete", filename)
+		}
+		artifactText = artifactText[:artifactEnd]
+		if !strings.Contains(artifactText, fmt.Sprintf(`"native_validation": %q`, validation)) {
+			t.Fatalf("release manifest entry for %s does not claim %s: %s", filename, validation, artifactText)
+		}
+		if strings.Contains(artifactText, `"native_validation": "passed"`) {
+			t.Fatalf("release manifest falsely claims full native E2E for %s", filename)
+		}
+		for _, binding := range []string{
+			"\n            " + filename + "\n",
+			"cp artifacts/linux-artifacts/" + filename + " release/" + filename,
+		} {
+			if !strings.Contains(releaseText, binding) {
+				t.Fatalf("release workflow does not carry %s through artifact publication", filename)
+			}
+		}
+	}
+
+	ciText := string(ciWorkflow)
+	for _, required := range []string{
+		"Install Linux package build tools",
+		"Linux native build and package smoke",
+		"make wcf-client-linux-packages",
+		"dpkg-deb --extract",
+		"dpkg-deb --control",
+		"rpm2cpio",
+		"wcf-client 0.0.0",
+	} {
+		if !strings.Contains(ciText, required) {
+			t.Fatalf("CI workflow is missing %q", required)
+		}
+	}
+}
+
 func TestGetStartedDisclosesArtifactVerificationAndPrerequisites(t *testing.T) {
 	page := string(getStartedHTML)
 	for _, required := range []string{
@@ -365,9 +649,15 @@ func TestGetStartedDisclosesArtifactVerificationAndPrerequisites(t *testing.T) {
 		`data-release-checksum`,
 		`data-release-signing`,
 		`data-release-validation`,
+		`data-download-checksums`,
 		`data-i18n="dl.win.permissions"`,
 		`data-i18n="dl.mac.permissions"`,
+		`data-i18n="dl.linux.permissions"`,
+		`data-i18n="dl.linux.raw.warning"`,
 		`data-i18n="dl.ext.permissions"`,
+		`data-tab="linux"`,
+		`id="panel-linux"`,
+		`sudo apt install ./wcf-client-linux-amd64.deb`,
 		`Managed and approved custom rules publish in signed v2 bundles for local enforcement`,
 		`Управляемые и одобренные пользовательские правила публикуются в подписанных пакетах v2 для локального применения`,
 	} {
@@ -377,6 +667,9 @@ func TestGetStartedDisclosesArtifactVerificationAndPrerequisites(t *testing.T) {
 	}
 	if strings.Contains(page, "service registration is a separate elevated step") {
 		t.Fatal("get-started page still advertises unsupported Windows service registration")
+	}
+	if strings.Contains(page, `#releaseMetadataStatus, .release-meta, .release-assurance, .dl-disclosure { display: none`) {
+		t.Fatal("get-started page hides release provenance and permission disclosures")
 	}
 }
 

@@ -171,7 +171,7 @@ func TestOpaqueCONNECTPublishesPendingThenFinalizesOneSuccessfulRequest(t *testi
 
 	done := make(chan struct{})
 	go func() {
-		proxy.handleConnectTunnel(writer, req, "claude.ai", "Claude", nil, "bundle-1")
+		proxy.handleConnectTunnel(writer, req, "claude.ai", "Claude", nil, "", "bundle-1", nil)
 		close(done)
 	}()
 	select {
@@ -245,7 +245,7 @@ func TestOpaqueCONNECTDialFailureFinalizesOneErrorRequest(t *testing.T) {
 	req := httptest.NewRequest(http.MethodConnect, "http://claude.ai", nil)
 	req.Host = target
 	recorder := httptest.NewRecorder()
-	proxy.handleConnectTunnel(recorder, req, "claude.ai", "Claude", nil, "bundle-1")
+	proxy.handleConnectTunnel(recorder, req, "claude.ai", "Claude", nil, "", "bundle-1", nil)
 
 	if recorder.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusBadGateway)

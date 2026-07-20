@@ -1,0 +1,444 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/aifw/aifw/internal/detection/rules/builtin"
+	"github.com/google/uuid"
+)
+
+type currentUsageTestFixture struct {
+	server                   *demoServer
+	tenantID                 string
+	token                    string
+	payload                  map[string]any
+	applicationPolicyVersion string
+	applicationDecision      applicationpolicy.Decision
+}
+
+func newCurrentUsageTestFixture(
+	t *testing.T,
+	applicationMode applicationpolicy.Mode,
+	applicationIntent applicationpolicy.Intent,
+	ruleIDs ...string,
+) currentUsageTestFixture {
+	return newCurrentUsageTestFixtureForHost(
+		t, applicationMode, applicationIntent, "claude.ai", "Claude", ruleIDs...,
+	)
+}
+
+func newCurrentUsageTestFixtureForHost(
+	t *testing.T,
+	applicationMode applicationpolicy.Mode,
+	applicationIntent applicationpolicy.Intent,
+	host, provider string,
+	ruleIDs ...string,
+) currentUsageTestFixture {
+	t.Helper()
+	server, org := newClientUsageAuthTestServer(t)
+	registerTokenTestDevice(t, server, org, "device-123")
+	token, err := server.rt.orgSigner.SignDevice("user@example.com", org.TenantID, []string{"device"}, "device-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot, err := server.rt.policyStore.Snapshot(t.Context(), org.TenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if applicationMode != "" {
+		snapshot, _, err = server.rt.policyStore.Mutate(
+			t.Context(),
+			org.TenantID,
+			testPolicyMutation(snapshot.Revision, "client-usage-application-mode-0001", "policy.application_mode"),
+			func(document *tenantPolicyDocument) error {
+				document.ApplicationMode = applicationMode
+				document.ApplicationIntents["claude"] = applicationIntent
+				return nil
+			},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	tools, err := server.policyTools(t.Context(), org.TenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applications, err := applicationSnapshot(snapshot, tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applicationBytes, err := json.Marshal(applications.Services)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applicationHash := sha256.Sum256(applicationBytes)
+	applications.Version = snapshot.Version + ".apps_" + hex.EncodeToString(applicationHash[:6])
+	decision, err := applicationpolicy.Evaluate(applications, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundleVersion := "pb_" + strings.Repeat("0", 32)
+	proof, err := issueEvidenceProof(
+		server.rt.orgSigner,
+		org.TenantID,
+		"device-123",
+		evidenceSurfacePB,
+		snapshot.Version,
+		bundleVersion,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	matchedRules := make([]string, 0, len(ruleIDs)+1)
+	payload := map[string]any{
+		"usage_schema_version": clientUsageSchemaVersion,
+		"request_id":           uuid.NewString(),
+		"app_id":               org.AppID,
+		"device_id":            "device-123",
+		"source":               "linux",
+		"provider":             provider,
+		"host":                 host,
+		"path":                 "/api/test",
+		"status_code":          http.StatusOK,
+		"verdict":              "observe",
+		"policy_version":       snapshot.Version,
+		"bundle_version":       bundleVersion,
+		"evidence_proof":       proof,
+	}
+	if decision.Disposition != applicationpolicy.DispositionAllow {
+		matchedRules = append(matchedRules, applicationPolicyMatchedRuleID)
+		payload["application_policy_version"] = applications.Version
+		payload["application_id"] = decision.ServiceID
+		payload["application_intent"] = decision.Intent
+		payload["application_disposition"] = decision.Disposition
+		payload["application_reason"] = decision.ReasonCode
+	}
+	outcomes := make([]runtimeRuleOutcome, 0, len(ruleIDs))
+	for _, ruleID := range ruleIDs {
+		severity, failClosed, managed := managedRuleDefinition(ruleID)
+		if !managed {
+			t.Fatalf("test rule %q is not managed", ruleID)
+		}
+		configured := managedRuleDefaultAction(severity, failClosed)
+		status := ruleStatusActive
+		if control, exists := snapshot.Document.ManagedRules[ruleID]; exists {
+			configured, status = control.ConfiguredAction, control.Status
+		}
+		if status != ruleStatusActive {
+			t.Fatalf("test rule %q is not active", ruleID)
+		}
+		effective, overridden := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
+		matchedRules = append(matchedRules, ruleID)
+		outcomes = append(outcomes, runtimeRuleOutcome{
+			RuleID: ruleID, RuleVersion: builtin.MustLoad().Version,
+			ConfiguredAction: configured, EffectiveAction: effective, Outcome: string(effective),
+			OverrideApplied: overridden,
+		})
+	}
+	payload["matched_rules"] = matchedRules
+	payload["rule_outcomes"] = outcomes
+	return currentUsageTestFixture{
+		server: server, tenantID: org.TenantID, token: token, payload: payload,
+		applicationPolicyVersion: applications.Version, applicationDecision: decision,
+	}
+}
+
+func postCurrentUsageTestFixture(t *testing.T, fixture currentUsageTestFixture) *httptest.ResponseRecorder {
+	t.Helper()
+	body, err := json.Marshal(fixture.payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(string(body)))
+	req.Header.Set("Authorization", "Bearer "+fixture.token)
+	res := httptest.NewRecorder()
+	fixture.server.handleClientUsage(res, req)
+	return res
+}
+
+func TestClientUsageSchema2AcceptsApplicationOnlyMonitorAndPersistsLinuxSource(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(t, "", "")
+	if fixture.applicationDecision.Disposition != applicationpolicy.DispositionMonitor {
+		t.Fatalf("fixture application decision = %+v", fixture.applicationDecision)
+	}
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || events[0].UsageSchemaVersion != clientUsageSchemaVersion || events[0].Source != "linux" ||
+		events[0].ApplicationPolicyVersion != fixture.applicationPolicyVersion ||
+		events[0].ApplicationID != fixture.applicationDecision.ServiceID ||
+		events[0].ApplicationDisposition != fixture.applicationDecision.Disposition ||
+		len(events[0].MatchedRules) != 1 || events[0].MatchedRules[0] != applicationPolicyMatchedRuleID ||
+		len(events[0].RuleOutcomes) != 0 || events[0].EvidenceTrust != verifiedPolicyEvidenceTrust {
+		t.Fatalf("application-only Linux Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2AcceptsApplicationAndManagedEvidence(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(t, "", "", "R-EN-PE-001")
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || len(events[0].MatchedRules) != 2 || len(events[0].RuleOutcomes) != 1 ||
+		events[0].MatchedRules[0] != applicationPolicyMatchedRuleID ||
+		events[0].MatchedRules[1] != events[0].RuleOutcomes[0].RuleID {
+		t.Fatalf("combined application/rule Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2RejectsMissingForgedAndMismatchedApplicationEvidence(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(currentUsageTestFixture)
+		want   int
+	}{
+		{
+			name: "all application evidence omitted",
+			mutate: func(f currentUsageTestFixture) {
+				f.payload["matched_rules"] = []string{}
+				for _, key := range []string{"application_policy_version", "application_id", "application_intent", "application_disposition", "application_reason"} {
+					delete(f.payload, key)
+				}
+			},
+			want: http.StatusConflict,
+		},
+		{
+			name: "one application field missing",
+			mutate: func(f currentUsageTestFixture) {
+				delete(f.payload, "application_reason")
+			},
+			want: http.StatusBadRequest,
+		},
+		{
+			name: "application identity forged",
+			mutate: func(f currentUsageTestFixture) {
+				f.payload["application_id"] = "forged-application"
+			},
+			want: http.StatusConflict,
+		},
+		{
+			name: "application version mismatched",
+			mutate: func(f currentUsageTestFixture) {
+				f.payload["application_policy_version"] = f.applicationPolicyVersion + "-forged"
+			},
+			want: http.StatusConflict,
+		},
+		{
+			name: "application disposition mismatched",
+			mutate: func(f currentUsageTestFixture) {
+				f.payload["application_disposition"] = applicationpolicy.DispositionBlock
+				f.payload["application_reason"] = "application_not_allowlisted"
+			},
+			want: http.StatusConflict,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newCurrentUsageTestFixture(t, "", "")
+			tc.mutate(fixture)
+			res := postCurrentUsageTestFixture(t, fixture)
+			if res.Code != tc.want {
+				t.Fatalf("status = %d, want %d body=%s", res.Code, tc.want, res.Body.String())
+			}
+			if events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10); len(events) != 0 {
+				t.Fatalf("rejected application evidence reached Activity: %+v", events)
+			}
+		})
+	}
+}
+
+func TestClientUsageSchema2RejectsUnexpectedApplicationEvidenceForAllowedDecision(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(
+		t, applicationpolicy.ModeAllowlist, applicationpolicy.IntentAllow,
+	)
+	if fixture.applicationDecision.Disposition != applicationpolicy.DispositionAllow {
+		t.Fatalf("fixture application decision = %+v", fixture.applicationDecision)
+	}
+	fixture.payload["matched_rules"] = []string{applicationPolicyMatchedRuleID}
+	fixture.payload["application_policy_version"] = fixture.applicationPolicyVersion
+	fixture.payload["application_id"] = fixture.applicationDecision.ServiceID
+	fixture.payload["application_intent"] = fixture.applicationDecision.Intent
+	fixture.payload["application_disposition"] = applicationpolicy.DispositionMonitor
+	fixture.payload["application_reason"] = "application_monitor_only"
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409 body=%s", res.Code, res.Body.String())
+	}
+}
+
+func TestClientUsageSchema2AcceptsAllowedDecisionWithoutApplicationObservation(t *testing.T) {
+	fixture := newCurrentUsageTestFixture(
+		t, applicationpolicy.ModeAllowlist, applicationpolicy.IntentAllow,
+	)
+	if fixture.applicationDecision.Disposition != applicationpolicy.DispositionAllow {
+		t.Fatalf("fixture application decision = %+v", fixture.applicationDecision)
+	}
+	fixture.payload["verdict"] = ""
+	if matched := fixture.payload["matched_rules"].([]string); len(matched) != 0 {
+		t.Fatalf("allowed payload contains an application observation: %v", matched)
+	}
+	for _, key := range []string{
+		"application_policy_version", "application_id", "application_intent", "application_disposition", "application_reason",
+	} {
+		if _, exists := fixture.payload[key]; exists {
+			t.Fatalf("allowed payload contains %q", key)
+		}
+	}
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || events[0].UsageSchemaVersion != clientUsageSchemaVersion || events[0].Source != "linux" ||
+		events[0].PolicyVersion == "" || events[0].BundleVersion == "" || events[0].EvidenceTrust != verifiedPolicyEvidenceTrust ||
+		events[0].Verdict != "" || events[0].Detection != "" ||
+		len(events[0].MatchedRules) != 0 || len(events[0].RuleOutcomes) != 0 ||
+		events[0].ApplicationPolicyVersion != "" || events[0].ApplicationID != "" ||
+		events[0].ApplicationDisposition != "" || events[0].ApplicationReason != "" {
+		t.Fatalf("allowed Linux Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2AcceptsUnlistedAllowlistBlockWithCanonicalProvider(t *testing.T) {
+	fixture := newCurrentUsageTestFixtureForHost(
+		t,
+		applicationpolicy.ModeAllowlist,
+		applicationpolicy.IntentAllow,
+		"unlisted-ai.test",
+		"unlisted-application",
+	)
+	if fixture.applicationDecision.Disposition != applicationpolicy.DispositionBlock ||
+		fixture.applicationDecision.ServiceID != "" || fixture.applicationDecision.Intent != applicationpolicy.IntentInherit ||
+		fixture.applicationDecision.ReasonCode != "application_not_allowlisted" {
+		t.Fatalf("unlisted application decision = %+v", fixture.applicationDecision)
+	}
+	fixture.payload["status_code"] = http.StatusForbidden
+	fixture.payload["verdict"] = "block"
+	if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+	}
+	events := fixture.server.rt.fleetStore.RecentActivity(fixture.tenantID, 10)
+	if len(events) != 1 || events[0].UsageSchemaVersion != clientUsageSchemaVersion || events[0].Source != "linux" ||
+		events[0].Provider != "unlisted-application" || events[0].Host != "unlisted-ai.test" ||
+		events[0].StatusCode != http.StatusForbidden || events[0].Verdict != "block" ||
+		events[0].ApplicationPolicyVersion != fixture.applicationPolicyVersion || events[0].ApplicationID != "" ||
+		events[0].ApplicationIntent != applicationpolicy.IntentInherit ||
+		events[0].ApplicationDisposition != applicationpolicy.DispositionBlock ||
+		events[0].ApplicationReason != "application_not_allowlisted" ||
+		len(events[0].MatchedRules) != 1 || events[0].MatchedRules[0] != applicationPolicyMatchedRuleID ||
+		len(events[0].RuleOutcomes) != 0 || events[0].EvidenceTrust != verifiedPolicyEvidenceTrust {
+		t.Fatalf("unlisted allowlist Activity event = %+v", events)
+	}
+}
+
+func TestClientUsageSchema2KeepsManagedCustomIdentityAndOrderStrict(t *testing.T) {
+	t.Run("arbitrary pseudo id with outcome", func(t *testing.T) {
+		fixture := newCurrentUsageTestFixture(t, "", "")
+		fixture.payload["matched_rules"] = []string{applicationPolicyMatchedRuleID, "forged-pseudo-rule"}
+		fixture.payload["rule_outcomes"] = []runtimeRuleOutcome{{
+			RuleID: "forged-pseudo-rule", RuleVersion: "1", ConfiguredAction: ruleActionMonitor,
+			EffectiveAction: ruleActionMonitor, Outcome: string(ruleActionMonitor),
+		}}
+		if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusConflict {
+			t.Fatalf("status = %d, want 409 body=%s", res.Code, res.Body.String())
+		}
+	})
+	t.Run("matched id without outcome", func(t *testing.T) {
+		fixture := newCurrentUsageTestFixture(t, "", "", "R-EN-PE-001")
+		fixture.payload["rule_outcomes"] = []runtimeRuleOutcome{}
+		if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+		}
+	})
+	t.Run("outcomes reordered", func(t *testing.T) {
+		fixture := newCurrentUsageTestFixture(t, "", "", "R-EN-PE-001", "R-EN-PI-001")
+		outcomes := fixture.payload["rule_outcomes"].([]runtimeRuleOutcome)
+		fixture.payload["rule_outcomes"] = []runtimeRuleOutcome{outcomes[1], outcomes[0]}
+		if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+		}
+	})
+	t.Run("signed precedence accepted", func(t *testing.T) {
+		fixture := newCurrentUsageTestFixture(t, "", "", "R-EN-PE-001", "R-EN-PI-001")
+		if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusOK {
+			t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+		}
+	})
+	t.Run("matched rules and outcomes jointly reordered", func(t *testing.T) {
+		fixture := newCurrentUsageTestFixture(t, "", "", "R-EN-PE-001", "R-EN-PI-001")
+		outcomes := fixture.payload["rule_outcomes"].([]runtimeRuleOutcome)
+		fixture.payload["matched_rules"] = []string{
+			applicationPolicyMatchedRuleID, outcomes[1].RuleID, outcomes[0].RuleID,
+		}
+		fixture.payload["rule_outcomes"] = []runtimeRuleOutcome{outcomes[1], outcomes[0]}
+		if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusConflict {
+			t.Fatalf("status = %d, want 409 body=%s", res.Code, res.Body.String())
+		}
+	})
+}
+
+func TestUsageRulePrecedenceMatchesDesktopClient(t *testing.T) {
+	block := usageRulePrecedence{priority: 20, effectiveAction: ruleActionBlock, ruleID: "rule-z"}
+	monitor := usageRulePrecedence{priority: 20, effectiveAction: ruleActionMonitor, ruleID: "rule-a"}
+	if !usageRulePrecedes(block, monitor) || usageRulePrecedes(monitor, block) {
+		t.Fatal("Block did not precede Monitor at equal priority")
+	}
+	firstID := usageRulePrecedence{priority: 20, effectiveAction: ruleActionMonitor, ruleID: "rule-a"}
+	lastID := usageRulePrecedence{priority: 20, effectiveAction: ruleActionMonitor, ruleID: "rule-z"}
+	if !usageRulePrecedes(firstID, lastID) || usageRulePrecedes(lastID, firstID) {
+		t.Fatal("rule ID did not provide the stable final tiebreak")
+	}
+	higherPriority := usageRulePrecedence{priority: 10, effectiveAction: ruleActionMonitor, ruleID: "rule-z"}
+	if !usageRulePrecedes(higherPriority, block) || usageRulePrecedes(block, higherPriority) {
+		t.Fatal("lower numeric priority did not win before action")
+	}
+}
+
+func TestClientUsageSchemaAndSourceCompatibility(t *testing.T) {
+	t.Run("legacy omitted schema", func(t *testing.T) {
+		server, org := newClientUsageAuthTestServer(t)
+		registerTokenTestDevice(t, server, org, "device-123")
+		token, err := server.rt.orgSigner.SignDevice("user@example.com", org.TenantID, []string{"device"}, "device-123")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := `{"app_id":"app-a","device_id":"device-123","provider":"OpenAI","host":"api.openai.com","matched_rules":["legacy-self-reported-rule"]}`
+		req := httptest.NewRequest(http.MethodPost, "/api/client/usage", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		res := httptest.NewRecorder()
+		server.handleClientUsage(res, req)
+		if res.Code != http.StatusOK {
+			t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
+		}
+		events := server.rt.fleetStore.RecentActivity(org.TenantID, 10)
+		if len(events) != 1 || events[0].Source != "extension" || events[0].UsageSchemaVersion != 0 {
+			t.Fatalf("legacy Activity event = %+v", events)
+		}
+	})
+	for _, tc := range []struct {
+		name   string
+		mutate func(map[string]any)
+	}{
+		{name: "unknown schema", mutate: func(payload map[string]any) { payload["usage_schema_version"] = 99 }},
+		{name: "missing current source", mutate: func(payload map[string]any) { delete(payload, "source") }},
+		{name: "arbitrary source", mutate: func(payload map[string]any) { payload["source"] = "desktop" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newCurrentUsageTestFixture(t, "", "")
+			tc.mutate(fixture.payload)
+			if res := postCurrentUsageTestFixture(t, fixture); res.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 body=%s", res.Code, res.Body.String())
+			}
+		})
+	}
+}

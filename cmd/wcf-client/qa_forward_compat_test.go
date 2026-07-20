@@ -136,9 +136,10 @@ func TestUndecodableFirstBundleHonorsSignedFailSafePosture(t *testing.T) {
 
 func boolPtr(b bool) *bool { return &b }
 
-// #3 WCF-ENFORCE-NORMALIZE-BLOCKS-CLAUDE: a body larger than the 64 KiB
-// normalizer cap must be inspected on its first 64 KiB, not hard-denied.
-func TestLargeBodyIsInspectedNotBlocked(t *testing.T) {
+// #3 WCF-ENFORCE-NORMALIZE-BLOCKS-CLAUDE: under fail-open posture, a body
+// larger than the 64 KiB normalizer cap is inspected on its head and allowed
+// only with explicit incomplete-inspection evidence.
+func TestLargeBodyIsInspectedAndReportedIncompleteUnderFailOpen(t *testing.T) {
 	bundle := validDesktopPolicyBundle()
 	setDesktopServiceIntent(&bundle, "root", applicationpolicy.IntentInherit)
 	resealDesktopPolicyBundle(&bundle)
@@ -153,10 +154,10 @@ func TestLargeBodyIsInspectedNotBlocked(t *testing.T) {
 	if len(body) <= normalizer.MaxInputBytes {
 		t.Fatalf("test body must exceed the %d-byte cap; got %d", normalizer.MaxInputBytes, len(body))
 	}
-	for _, v := range pe.EvaluateRuntimeRules("chat.example.ai", body) {
-		if v.Type == "rule_engine_unavailable" {
-			t.Fatalf("large body triggered inspection-unavailable block: %+v", v)
-		}
+	verdicts := pe.EvaluateRuntimeRules("chat.example.ai", body)
+	if len(verdicts) != 1 || verdicts[0].Type != "rule_engine_unavailable" || verdicts[0].Blocked ||
+		verdicts[0].Label != "Content inspection incomplete" {
+		t.Fatalf("large fail-open body did not report bounded inspection: %+v", verdicts)
 	}
 }
 

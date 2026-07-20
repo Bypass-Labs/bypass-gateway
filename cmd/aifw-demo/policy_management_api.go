@@ -1224,13 +1224,8 @@ func (s *demoServer) prepareRuleOverride(ctx context.Context, tenantID string, r
 	}
 	ruleList := s.buildPolicyRules(ctx, snapshot)
 	affected := 0
-	exceptions := []string{}
 	for _, rule := range ruleList {
 		if rule.Status != ruleStatusActive {
-			continue
-		}
-		if rule.OverrideLocked {
-			exceptions = append(exceptions, rule.ID)
 			continue
 		}
 		configuredEffective, _ := effectiveRuleAction(rule.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
@@ -1253,10 +1248,10 @@ func (s *demoServer) prepareRuleOverride(ctx context.Context, tenantID string, r
 	if label == "" {
 		label = "configured actions"
 	}
-	summary := fmt.Sprintf("Set the tenant rule action override to %s; %d active rules change and %d locked rules remain unchanged.", label, affected, len(exceptions))
+	summary := fmt.Sprintf("Set the tenant rule action override to %s; %d active rules change.", label, affected)
 	return snapshot, policyOperationPreviewDTO{
 		ExpectedRevision: snapshot.Revision, CurrentVersion: snapshot.Version, Operation: "rule_override",
-		PreviewHash: hash, Summary: summary, AffectedRules: affected, Exceptions: exceptions,
+		PreviewHash: hash, Summary: summary, AffectedRules: affected, Exceptions: []string{},
 	}, nil
 }
 
@@ -2787,7 +2782,7 @@ func (s *demoServer) handlePolicyRuleTransition(w http.ResponseWriter, r *http.R
 				writePolicyError(w, r, hashErr)
 				return
 			}
-			effective, applied := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
+			effective, applied := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
 			writeJSON(w, http.StatusOK, map[string]any{
 				"rule_id": id, "status": status, "configured_action": configured,
 				"effective_action": effective, "override_applied": applied,
@@ -3086,6 +3081,8 @@ type runtimeRuleOutcome struct {
 	OverrideApplied  bool       `json:"override_applied"`
 	// Priority and Locked are server-computed for conflict resolution and are
 	// not part of the reported/stored wire format (see effectiveRuntimeRuleAction).
+	// Tenant-managed rules are always unlocked; Locked is reserved for a future
+	// server-internal outcome that has no tenant lifecycle control.
 	Priority int  `json:"-"`
 	Locked   bool `json:"-"`
 }
@@ -3117,8 +3114,11 @@ func evaluatePolicyRules(document tenantPolicyDocument, context runtimeRuleConte
 		if status != ruleStatusActive {
 			continue
 		}
-		effective, applied := effectiveRuleAction(configured, document.RuleActionOverride, failClosed)
-		out = append(out, runtimeRuleOutcome{RuleID: id, RuleVersion: managedPackVersion, ConfiguredAction: configured, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied, Priority: priority, Locked: failClosed})
+		// The pack's failClosed marker seeds the secure default action only.
+		// Published tenant lifecycle/action controls and global overrides remain
+		// authoritative for every managed rule.
+		effective, applied := effectiveRuleAction(configured, document.RuleActionOverride, false)
+		out = append(out, runtimeRuleOutcome{RuleID: id, RuleVersion: managedPackVersion, ConfiguredAction: configured, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied, Priority: priority, Locked: false})
 	}
 	for _, rule := range document.Rules {
 		if rule.Status != ruleStatusActive || !ruleConditionsMatch(rule.Conditions, context) ||
@@ -3162,13 +3162,12 @@ func ruleDefaultPriority(severity string) int {
 }
 
 // effectiveRuntimeRuleAction resolves simultaneous matches deterministically
-// using rule priority, with a safety floor: a locked (fail-closed) Block can
-// never be preempted by a higher-priority Monitor rule. Otherwise the
-// highest-priority matching rule decides (lower Priority = higher), and Block
-// wins over Monitor at equal priority (safety-leaning tie-break). A compatible
-// tenant override has already been applied to each outcome's EffectiveAction.
+// using rule priority. A server-internal locked Block, if one is introduced,
+// cannot be preempted by a tenant rule. Otherwise the highest-priority matching
+// rule decides (lower Priority = higher), and Block wins over Monitor at equal
+// priority. A tenant override has already been applied to each outcome.
 func effectiveRuntimeRuleAction(outcomes []runtimeRuleOutcome) ruleAction {
-	// Floor: an un-bypassable fail-closed Block dominates regardless of priority.
+	// A non-tenant server safety outcome may retain independent precedence.
 	for _, outcome := range outcomes {
 		if outcome.Locked && outcome.EffectiveAction == ruleActionBlock {
 			return ruleActionBlock

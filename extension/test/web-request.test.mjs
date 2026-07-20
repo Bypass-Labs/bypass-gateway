@@ -28,9 +28,9 @@ test('registers a browser-wide main-frame observer without permanent manifest ac
   });
 });
 
-test('main-frame policy evidence exposes only a normalized hostname to the service worker', () => {
-  const hosts = [];
-  observer.setMainFrameRequestObserver(hostname => hosts.push(hostname));
+test('main-frame policy evidence exposes only normalized host and path to the service worker', () => {
+  const requests = [];
+  observer.setMainFrameRequestObserver(request => requests.push(request));
   const mainFrame = listeners.find(item => item.filter.types?.includes('main_frame'));
 
   mainFrame.listener({
@@ -38,13 +38,26 @@ test('main-frame policy evidence exposes only a normalized hostname to the servi
     type: 'main_frame',
     url: 'https://Unknown.Example/private/path?secret=value',
   });
-  assert.deepEqual(hosts, ['unknown.example']);
+  assert.deepEqual(requests, [{ hostname: 'unknown.example', path: '/private/path' }]);
+  assert.equal(JSON.stringify(requests).includes('secret'), false);
 });
 
 test('main-frame observer ignores malformed event URLs without leaking them to diagnostics', () => {
-  const hosts = [];
-  observer.setMainFrameRequestObserver(hostname => hosts.push(hostname));
+  const requests = [];
+  observer.setMainFrameRequestObserver(request => requests.push(request));
   const mainFrame = listeners.find(item => item.filter.types?.includes('main_frame'));
   mainFrame.listener({ method: 'GET', type: 'main_frame', url: 'not a URL' });
-  assert.deepEqual(hosts, []);
+  assert.deepEqual(requests, []);
+});
+
+test('main-frame observer rejects credential-bearing URLs', () => {
+  const requests = [];
+  observer.setMainFrameRequestObserver(request => requests.push(request));
+  const mainFrame = listeners.find(item => item.filter.types?.includes('main_frame'));
+  mainFrame.listener({
+    method: 'GET',
+    type: 'main_frame',
+    url: 'https://user:password@unknown.example/private/path',
+  });
+  assert.deepEqual(requests, []);
 });

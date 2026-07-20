@@ -25,7 +25,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 
@@ -34,6 +33,7 @@ import (
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/aifw/aifw/internal/policy"
 	"github.com/aifw/aifw/internal/tenant"
+	"github.com/aifw/aifw/internal/trafficrouting"
 )
 
 // roleManager holds the mutable role state and the OPA evaluator.
@@ -1162,43 +1162,15 @@ func (rt *demoRuntime) setDeviceTrafficMode(tenantID, os, mode string) {
 // routing mode: traffic the managed client sends direct (bypassing the gateway).
 // Type is how Value is matched against the request: an exact host, a URL path
 // substring, a free substring ("contains"), or a regular expression.
-type trafficExclusion struct {
-	Type  string `json:"type"`
-	Value string `json:"value"`
-}
+type trafficExclusion = trafficrouting.Exclusion
 
-var trafficExclusionTypes = map[string]bool{"host": true, "path": true, "contains": true, "regex": true}
+const maxTrafficExclusionsPerOS = trafficrouting.MaxExclusionsPerOS
 
-const maxTrafficExclusionsPerOS = 100
-
-// validateTrafficExclusions trims and validates a raw exclusion list, rejecting
-// unknown types, empty/oversized values, uncompilable regexes, and lists that
-// exceed the per-OS cap.
+// validateTrafficExclusions applies the shared gateway/client wire contract,
+// including host canonicalization, control-character rejection, the portable
+// regex subset, and the per-OS bound.
 func validateTrafficExclusions(raw []trafficExclusion) ([]trafficExclusion, error) {
-	if len(raw) > maxTrafficExclusionsPerOS {
-		return nil, fmt.Errorf("too many exclusions (max %d)", maxTrafficExclusionsPerOS)
-	}
-	out := make([]trafficExclusion, 0, len(raw))
-	for _, e := range raw {
-		t := strings.TrimSpace(e.Type)
-		v := strings.TrimSpace(e.Value)
-		if !trafficExclusionTypes[t] {
-			return nil, fmt.Errorf("invalid exclusion type %q", e.Type)
-		}
-		if v == "" {
-			return nil, errors.New("exclusion value cannot be empty")
-		}
-		if len(v) > 512 {
-			return nil, errors.New("exclusion value too long (max 512)")
-		}
-		if t == "regex" {
-			if _, err := regexp.Compile(v); err != nil {
-				return nil, fmt.Errorf("invalid regex: %v", err)
-			}
-		}
-		out = append(out, trafficExclusion{Type: t, Value: v})
-	}
-	return out, nil
+	return trafficrouting.ValidateExclusions(raw)
 }
 
 // deviceTrafficExclusionsFor returns the per-OS exclusion lists for a tenant,
@@ -1585,18 +1557,15 @@ func buildManagedRuleDTO(id string, category rules.Category, severity rules.Seve
 	defaultAction := "monitor"
 	supportedActions := []string{"monitor", "block"}
 	overrideStatus := "tenant_policy_configurable"
-	actionModel := "Tenant policy controls the rule lifecycle, configured Monitor or Block action, and compatible tenant-wide overrides. Use /api/admin/policy for authoritative tenant state."
+	actionModel := "Tenant policy controls the rule lifecycle, configured Monitor or Block action, role exclusions, and tenant-wide overrides. Embedded severity and fail_closed metadata seed a secure default; they are not override locks. Use /api/admin/policy for authoritative tenant state."
 	activationImpact := "A match contributes its severity to the detector decision; a block requires the combined detector result to block."
-	browserBehavior := "Enrolled browser sensor: allows the submission and reports a rule flag on match."
+	browserBehavior := "Enrolled browser sensor: follows the signed tenant control; Block stops the covered submission, Monitor allows and reports it, and Disabled skips the rule."
 	if failClosed || severity >= rules.SevHigh {
 		defaultAction = "block"
-		activationImpact = "The secure migration default is Block. An administrator may change compatible non-fail-closed rules to Monitor before publication."
+		activationImpact = "The secure migration default is Block. An administrator may explicitly publish Monitor or Disabled, and a tenant-wide override may change the effective action."
 	}
 	if failClosed {
-		browserBehavior = "Enrolled browser sensor: blocks the covered submission on match."
-		supportedActions = []string{"block"}
-		overrideStatus = "locked_fail_closed"
-		actionModel = "This fail-closed rule is locked to Block and cannot be disabled or weakened by tenant policy. Use /api/admin/policy for authoritative tenant state."
+		activationImpact += " This rule's embedded fail_closed marker records why its default is Block; tenant publication remains authoritative."
 	}
 	exclusion := "Text outside this signature's documented signal is not matched by this rule."
 	if kind == "multi-signal" {
@@ -1610,7 +1579,7 @@ func buildManagedRuleDTO(id string, category rules.Category, severity rules.Seve
 		Exclusions: []string{exclusion}, Limitations: append([]string(nil), categoryInfo.Limitations...),
 		TrafficSurfaces: []string{"Gateway-routed prompt input", "Enrolled browser sensor prompt input"},
 		SurfaceBehavior: []string{
-			"Gateway: applies detector scoring, then adapts a block result through the tenant or role enforcement mode.",
+			"Gateway: applies the published managed-rule lifecycle, action, priority, and tenant-wide override before forwarding.",
 			browserBehavior,
 		},
 		DefaultAction: defaultAction, SupportedActions: supportedActions,
