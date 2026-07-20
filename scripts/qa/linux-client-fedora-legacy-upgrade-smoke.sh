@@ -1364,7 +1364,7 @@ on_exit() {
 trap on_exit EXIT INT TERM
 
 audit_rpm() {
-  local package="$1" expected_version="$2" prefix="$3" dependency
+  local package="$1" expected_version="$2" prefix="$3" payload_contract="$4" dependency
   [[ "$(rpm -qp --qf '%{NAME}' "$package")" == wcf-client ]] || return 1
   [[ "$(rpm -qp --qf '%{VERSION}' "$package")" == "$expected_version" ]] || return 1
   [[ "$(rpm -qp --qf '%{RELEASE}' "$package")" == 1 ]] || return 1
@@ -1378,18 +1378,31 @@ audit_rpm() {
   done
   rpm -qp --scripts "$package" >"$evidence_dir/rpm-$prefix-scripts.txt" || return 1
   [[ ! -s "$evidence_dir/rpm-$prefix-scripts.txt" ]] || return 1
+  case "$payload_contract" in
+    legacy-implicit-doc-directory|current-owned-doc-directory) ;;
+    *) return 1 ;;
+  esac
+  printf '%s\n' "$payload_contract" >"$evidence_dir/rpm-$prefix-payload-contract.txt" || return 1
   rpm -qpl "$package" | LC_ALL=C sort >"$evidence_dir/rpm-$prefix-payload.txt" || return 1
-  python3 - "$evidence_dir/rpm-$prefix-payload.txt" <<'PY' || return 1
+  python3 - "$evidence_dir/rpm-$prefix-payload.txt" "$payload_contract" <<'PY' || return 1
 import sys
-actual = set(open(sys.argv[1], encoding="utf-8").read().splitlines())
+
+payload_path, payload_contract = sys.argv[1:]
+actual = set(open(payload_path, encoding="utf-8").read().splitlines())
 expected = {
     "/usr/bin/wcf-client",
     "/usr/lib/systemd/user/wcf-client.service",
     "/usr/share/applications/wcf-client.desktop",
-    "/usr/share/doc/wcf-client",
     "/usr/share/doc/wcf-client/README.Linux",
 }
-assert actual == expected, (actual, expected)
+if payload_contract == "current-owned-doc-directory":
+    expected.add("/usr/share/doc/wcf-client")
+elif payload_contract != "legacy-implicit-doc-directory":
+    raise SystemExit(f"unsupported RPM payload contract: {payload_contract!r}")
+if actual != expected:
+    raise SystemExit(
+        f"RPM payload mismatch: actual={sorted(actual)!r} expected={sorted(expected)!r}"
+    )
 PY
   rpm -qplv "$package" >"$evidence_dir/rpm-$prefix-payload-metadata.txt" || return 1
 }
@@ -1423,9 +1436,9 @@ for line in open(path, encoding="utf-8").read().splitlines():
 assert entries.get("wcf-client-linux-arm64") == expected
 PY
 
-audit_rpm "$legacy_package" "$legacy_version" legacy || \
+audit_rpm "$legacy_package" "$legacy_version" legacy legacy-implicit-doc-directory || \
   die 'qualification-only legacy wrapper RPM metadata/payload is invalid'
-audit_rpm "$current_package" "$current_version" current || \
+audit_rpm "$current_package" "$current_version" current current-owned-doc-directory || \
   die 'candidate RPM metadata/payload is invalid'
 [[ "$legacy_package" != "$current_package" ]] || die 'legacy and candidate RPM paths must differ'
 
