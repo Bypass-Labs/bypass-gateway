@@ -8,6 +8,7 @@ import os
 import pathlib
 import re
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -64,6 +65,152 @@ class FedoraChromiumPathTests(unittest.TestCase):
         self.assertIn('[[ -x "$chromium_binary"', body)
         self.assertIn('--browser-executable "$chromium_binary"', body)
         self.assertNotRegex(body, r"/usr/bin/chromium(?:\s|$)")
+
+
+class NativeUpdaterBrowserLaunchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.source = NATIVE_UPDATE_HARNESS.read_text(encoding="utf-8")
+
+    def test_process_group_identity_check_is_bounded_and_retrying(self) -> None:
+        start = self.source.index("wait_for_browser_process_group() {")
+        end = self.source.index("\nstop_unsettled_browser() {", start)
+        helper = self.source[start:end]
+        launch_start = self.source.index("launch_browser() {")
+        launch_end = self.source.index("\nprintf 'Phase 1/2:", launch_start)
+        launch = self.source[launch_start:launch_end]
+
+        self.assertIn("for _attempt in $(seq 1 100)", helper)
+        self.assertIn('kill -0 "$pid"', helper)
+        self.assertIn('[[ "$observed_pgid" == "$pid" ]] && return 0', helper)
+        self.assertIn('[[ "$observed_state" == Z* ]] && return 1', helper)
+        self.assertIn('|| observation=""', helper)
+        self.assertLess(
+            helper.index('[[ "$observed_state" == Z* ]] && return 1'),
+            helper.index('[[ "$observed_pgid" == "$pid" ]] && return 0'),
+        )
+        self.assertIn('wait_for_browser_process_group "$browser_pgid"', launch)
+        self.assertIn("stop_unsettled_browser || return 1", launch)
+        self.assertNotIn(
+            '[[ "$(ps -o pgid= -p "$browser_pgid" | tr -d \' \')" '
+            '== "$browser_pgid" ]] || return 1',
+            launch,
+        )
+
+    @unittest.skipUnless(
+        sys.platform.startswith("linux") and shutil.which("setsid") is not None,
+        "requires Linux util-linux setsid",
+    )
+    def test_process_group_wait_accepts_a_delayed_setsid_child(self) -> None:
+        start = self.source.index("wait_for_browser_process_group() {")
+        end = self.source.index("\nstop_unsettled_browser() {", start)
+        helper = self.source[start:end]
+        script = f"""
+set -Eeuo pipefail
+{helper}
+bash -c 'sleep 0.2; exec setsid sleep 10' &
+child_pid=$!
+cleanup_child() {{
+  kill -TERM -- "-$child_pid" 2>/dev/null || kill -TERM "$child_pid" 2>/dev/null || true
+  wait "$child_pid" 2>/dev/null || true
+}}
+trap cleanup_child EXIT
+wait_for_browser_process_group "$child_pid"
+[[ "$(ps -o pgid= -p "$child_pid" | tr -d ' ')" == "$child_pid" ]]
+"""
+        subprocess.run(["bash", "-c", script], check=True, timeout=10)
+
+    @unittest.skipUnless(
+        sys.platform.startswith("linux") and shutil.which("setsid") is not None,
+        "requires Linux util-linux setsid",
+    )
+    def test_setsid_zombie_is_never_accepted_as_ready(self) -> None:
+        start = self.source.index("wait_for_browser_process_group() {")
+        end = self.source.index("\nstop_browser() {", start)
+        helpers = self.source[start:end]
+        script = f"""
+set -Eeuo pipefail
+{helpers}
+pid_file="$(mktemp)"
+python3 - "$pid_file" <<'PY' &
+import os
+import pathlib
+import signal
+import sys
+import time
+
+pid_file = pathlib.Path(sys.argv[1])
+child_pid = os.fork()
+if child_pid == 0:
+    os.setsid()
+    os._exit(0)
+
+def reap_child():
+    try:
+        os.waitpid(child_pid, 0)
+    except ChildProcessError:
+        pass
+
+def cleanup(_signum, _frame):
+    reap_child()
+    raise SystemExit(0)
+
+signal.signal(signal.SIGTERM, cleanup)
+pid_file.write_text(str(child_pid), encoding="ascii")
+deadline = time.monotonic() + 8
+while time.monotonic() < deadline:
+    time.sleep(0.1)
+reap_child()
+PY
+holder_pid=$!
+cleanup_holder() {{
+  kill -TERM "$holder_pid" 2>/dev/null || true
+  wait "$holder_pid" 2>/dev/null || true
+  rm -f -- "$pid_file"
+}}
+trap cleanup_holder EXIT
+for unused_attempt in $(seq 1 100); do
+  [[ -s "$pid_file" ]] && break
+  sleep 0.01
+done
+[[ -s "$pid_file" ]]
+browser_pgid="$(<"$pid_file")"
+child_pid=$browser_pgid
+child_state=''
+for unused_attempt in $(seq 1 100); do
+  child_state="$(ps -o stat= -p "$child_pid" 2>/dev/null | tr -d ' ')" || child_state=''
+  [[ "$child_state" == Z* ]] && break
+  sleep 0.01
+done
+[[ "$child_state" == Z* ]]
+[[ "$(ps -o pgid= -p "$child_pid" | tr -d ' ')" == "$child_pid" ]]
+if wait_for_browser_process_group "$browser_pgid"; then
+  exit 93
+fi
+"""
+        subprocess.run(["bash", "-c", script], check=True, timeout=10)
+
+    def test_exited_unsettled_child_is_reaped_under_errexit(self) -> None:
+        start = self.source.index("wait_for_browser_process_group() {")
+        end = self.source.index("\nstop_browser() {", start)
+        helpers = self.source[start:end]
+        script = f"""
+set -Eeuo pipefail
+{helpers}
+browser_processes_running() {{ return 1; }}
+bash -c 'exit 0' &
+browser_pgid=$!
+child_pid=$browser_pgid
+if wait_for_browser_process_group "$browser_pgid"; then
+  exit 91
+fi
+stop_unsettled_browser
+[[ -z "$browser_pgid" ]]
+if kill -0 "$child_pid" 2>/dev/null; then
+  exit 92
+fi
+"""
+        subprocess.run(["bash", "-c", script], check=True, timeout=10)
 
 
 class FedoraPackageCleanupTests(unittest.TestCase):
