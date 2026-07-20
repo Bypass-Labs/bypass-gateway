@@ -202,7 +202,7 @@ func TestSensorEventsAcceptsVersionBoundPolicyEvidenceAndRejectsTampering(t *tes
 		t.Fatalf("version-bound sensor audit evidence = %+v", records)
 	}
 	activity := server.rt.fleetStore.RecentActivity("sensor-tenant", 10)
-	if len(activity) != 1 || activity[0].EvidenceTrust != "client_reported_policy_verified" ||
+	if len(activity) != 1 || activity[0].Source != "extension" || activity[0].EvidenceTrust != "client_reported_policy_verified" ||
 		len(activity[0].RuleOutcomes) != 1 {
 		t.Fatalf("fleet policy evidence = %+v", activity)
 	}
@@ -294,8 +294,8 @@ func TestSensorEventsPersistsValidDeviceBoundAuditRecord(t *testing.T) {
 	if len(activity) != 1 {
 		t.Fatalf("fleet activity = %d, want 1", len(activity))
 	}
-	if activity[0].RequestID != eventID || activity[0].Verdict != "block" {
-		t.Fatalf("fleet request/verdict = %q/%q, want %q/block", activity[0].RequestID, activity[0].Verdict, eventID)
+	if activity[0].RequestID != eventID || activity[0].Verdict != "block" || activity[0].Source != "extension" {
+		t.Fatalf("fleet request/verdict/source = %q/%q/%q, want %q/block/extension", activity[0].RequestID, activity[0].Verdict, activity[0].Source, eventID)
 	}
 }
 

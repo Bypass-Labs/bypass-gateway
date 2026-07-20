@@ -151,6 +151,36 @@ func TestAdminActivityReportsEntireProcessBufferAndRetentionBoundary(t *testing.
 	}
 }
 
+func TestAdminActivityPreservesAndFiltersClientSource(t *testing.T) {
+	store := NewFleetStore()
+	store.SeedActivityEvents([]UsageEvent{
+		{RequestID: "00000000-0000-4000-8000-000000000001", DeviceID: "windows-device", TenantID: "tenant-source", Source: "windows", Timestamp: time.Unix(1, 0).UTC(), Provider: "Anthropic"},
+		{RequestID: "00000000-0000-4000-8000-000000000002", DeviceID: "extension-device", TenantID: "tenant-source", Source: "extension", Timestamp: time.Unix(2, 0).UTC(), Provider: "Anthropic"},
+	})
+	server := &demoServer{rt: &demoRuntime{fleetStore: store}}
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/activity?tenant_id=tenant-source&source=windows&limit=25", nil)
+	response := httptest.NewRecorder()
+	server.handleAdminActivity(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Events  []UsageEvent `json:"events"`
+		Filters struct {
+			Sources []string `json:"sources"`
+		} `json:"filters"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Events) != 1 || body.Events[0].Source != "windows" || body.Events[0].DeviceID != "windows-device" {
+		t.Fatalf("filtered source events = %+v", body.Events)
+	}
+	if len(body.Filters.Sources) != 2 || body.Filters.Sources[0] != "extension" || body.Filters.Sources[1] != "windows" {
+		t.Fatalf("source filters = %+v", body.Filters.Sources)
+	}
+}
+
 func TestPGFleetErrorsAreNotPresentedAsEmptyOrMissingState(t *testing.T) {
 	db, err := sql.Open("pgx", "postgres://unused")
 	if err != nil {

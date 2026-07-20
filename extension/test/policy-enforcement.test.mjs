@@ -292,6 +292,7 @@ test('omits raw prompt and response telemetry unless content capture is explicit
   assert.equal('user_prompt' in privatePayload, false);
   assert.equal('ai_response' in privatePayload, false);
   assert.equal(privatePayload.total_tokens, 10);
+  assert.equal(privatePayload.source, 'extension');
 
 	const proof = { version: '1', key_id: 'test-key', signature: 'A'.repeat(86) };
 	const policyPayload = usagePayload.buildUsagePayload(message, {

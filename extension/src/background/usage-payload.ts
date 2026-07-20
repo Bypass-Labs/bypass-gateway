@@ -35,6 +35,7 @@ export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext
     hostname: context.hostname,
     username: context.username,
     app_id: context.appID,
+    source: 'extension',
     version: context.extensionVersion,
     provider: msg.domain,
     model: msg.model,

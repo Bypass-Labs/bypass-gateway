@@ -77,6 +77,9 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 		if got := payload["version"]; got != "1.2.3-test" {
 			t.Fatalf("version = %v", got)
 		}
+		if got := payload["source"]; got != clientTrafficOS() {
+			t.Fatalf("source = %v, want %s", got, clientTrafficOS())
+		}
 		if payload["verdict"] != "would_block" || payload["detection"] != "rule matched" {
 			t.Fatalf("enforcement metadata = %+v", payload)
 		}
