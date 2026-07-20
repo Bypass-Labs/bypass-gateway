@@ -133,3 +133,14 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
 - [v] Stack the existing routing controls on phones and contain long policy metadata without changing routing behavior or copy.
 - [v] Run the focused Acceptance test plus the complete applicable web-demo suites — controls 99/99, presentation 9/9, unit 141/141, and the complete Go demo package passed.
 - [v] Push the focused commit, then immediately update issue #40 and PR #34 with the evidence; keep the consolidated release blocked on every remaining open bug.
+
+## GitHub issue #42 — responsive application policy choices (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA report/evidence, add `WIP`, and post the DEV work-start comment before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering all three choices, selected state before/after Block, 44px targets, and document width — targets measured 30px and selected state had no ARIA representation.
+- [v] Contain each phone selector without changing policy behavior, labels, or desktop composition.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — controls 100/100, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the release blocked on the remaining open bugs.

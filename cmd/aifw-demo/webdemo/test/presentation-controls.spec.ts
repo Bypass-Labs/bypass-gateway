@@ -442,6 +442,45 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('button', { name:'Publish r8', exact:true })).toBeEnabled();
   });
 
+  test('application cards keep every policy choice reachable on phone viewports', async ({ page }) => {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=apps');
+      await expect(page.getByRole('heading', { name: 'Applications', exact: true })).toBeVisible();
+
+      const card = page.locator('.arow', { hasText: 'ChatGPT' });
+      const choices = card.locator('.aseg[data-app="chatgpt"] button');
+      await expect(choices).toHaveCount(3);
+      await expect(choices).toHaveText(['Allow', 'Monitor', 'Block']);
+
+      const measure = async () => page.evaluate(() => ({
+        viewportWidth: document.documentElement.clientWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        choices: [...document.querySelectorAll<HTMLElement>('.aseg[data-app="chatgpt"] button')].map(button => {
+          const rect = button.getBoundingClientRect();
+          return { label: button.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height };
+        }),
+      }));
+
+      let measurement = await measure();
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      expect(measurement.choices).toHaveLength(3);
+      for (const choice of measurement.choices) {
+        expect(choice.left, `${viewport.width}px ${choice.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(choice.right, `${viewport.width}px ${choice.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(choice.height, `${viewport.width}px ${choice.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+      await expect(card.getByRole('button', { name: 'Allow', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(card.getByRole('button', { name: 'Block', exact: true })).toHaveAttribute('aria-pressed', 'false');
+
+      await card.getByRole('button', { name: 'Block', exact: true }).click();
+      await expect(page.locator('.aseg[data-app="chatgpt"] button[aria-pressed="true"]')).toHaveText('Block');
+      measurement = await measure();
+      expect(measurement.documentWidth, `${viewport.width}px staged document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      expect(measurement.choices).toHaveLength(3);
+    }
+  });
+
   test('experienced operator can filter, bulk-review, and inspect immutable policy history', async ({ page }) => {
     const manualRule = {
       id:'manual-monitor-1', version:3, name:'Manual monitor rule', description:'Monitor selected project traffic.',
