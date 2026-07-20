@@ -11,6 +11,8 @@ async function serveCurrentDashboard(page: Page) {
     '/onboarding': 'onboarding.html',
     '/join': 'join.html',
     '/get-started': 'get-started.html',
+    '/docs': 'docs.html',
+    '/ru/docs': 'ru/docs.html',
   };
   const staticFiles = new Set([
     'api.js', 'auth-callback.js', 'auth-session.js', 'console.js', 'drawer.js', 'i18n.js', 'join-flow.js', 'lens.js',
@@ -18,7 +20,7 @@ async function serveCurrentDashboard(page: Page) {
     'scene-script.json', 'state.js', 'workspace-bootstrap.js', 'workspace.css',
   ]);
 
-  await page.route(/\/(?:app|demo|login|onboarding|join|get-started)?(?:\?.*)?$/, route => {
+  await page.route(/\/(?:app|demo|login|onboarding|join|get-started|docs|ru\/docs)?(?:\?.*)?$/, route => {
     const file = pages[new URL(route.request().url()).pathname];
     if (!file) return route.fallback();
     return route.fulfill({ status: 200, contentType: 'text/html', path: join(root, file) });
@@ -4657,6 +4659,94 @@ test.describe('presentation-safe controls', () => {
     await expectNoOverflow('policies');
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
+  });
+
+  test('EN and RU documentation keep navigation, prose, diagrams, and verdicts reachable on phones', async ({ page }) => {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      for (const locale of [
+        { route: '/docs', lang: 'en', title: 'How the gateway works' },
+        { route: '/ru/docs', lang: 'ru', title: 'Как работает шлюз' },
+      ]) {
+        await page.goto(locale.route);
+        await expect(page.locator('html')).toHaveAttribute('lang', locale.lang);
+        await expect(page.locator('h1.page-title')).toHaveText(locale.title);
+        await expect(page.locator('#intro > ol > li')).toHaveCount(4);
+        await expect(page.locator('.diagram')).not.toHaveCount(0);
+        await expect(page.locator('.vc.allow')).not.toHaveCount(0);
+        await expect(page.locator('.vc.block')).not.toHaveCount(0);
+
+        const menu = page.locator('#menuBtn');
+        await menu.click();
+        await expect(page.locator('#sidebar')).toHaveClass(/open/);
+        await expect.poll(() => page.locator('#sidebar').evaluate(sidebar => sidebar.getBoundingClientRect().left))
+          .toBeGreaterThanOrEqual(-1);
+        const navigation = await page.evaluate(() => {
+          const sidebar = document.querySelector('#sidebar') as HTMLElement;
+          const rect = sidebar.getBoundingClientRect();
+          return {
+            viewportWidth: document.documentElement.clientWidth,
+            left: rect.left,
+            right: rect.right,
+            scrollWidth: sidebar.scrollWidth,
+            clientWidth: sidebar.clientWidth,
+            links: [...sidebar.querySelectorAll('a')].map(link => {
+              const linkRect = link.getBoundingClientRect();
+              return { text: (link.textContent || '').trim(), left: linkRect.left, right: linkRect.right };
+            }),
+          };
+        });
+        expect(navigation.left, `${locale.lang} ${viewport.width}px sidebar left`).toBeGreaterThanOrEqual(0);
+        expect(navigation.right, `${locale.lang} ${viewport.width}px sidebar right`).toBeLessThanOrEqual(navigation.viewportWidth + 1);
+        expect(navigation.scrollWidth, `${locale.lang} ${viewport.width}px sidebar width`).toBeLessThanOrEqual(navigation.clientWidth + 1);
+        for (const link of navigation.links) {
+          expect(link.left, `${locale.lang} ${viewport.width}px ${link.text} left edge`).toBeGreaterThanOrEqual(0);
+          expect(link.right, `${locale.lang} ${viewport.width}px ${link.text} right edge`).toBeLessThanOrEqual(navigation.viewportWidth + 1);
+        }
+        await menu.click();
+        await expect(page.locator('#sidebar')).not.toHaveClass(/open/);
+
+        const layout = await page.evaluate(() => {
+          const inspect = (element: Element) => {
+            const htmlElement = element as HTMLElement;
+            const rect = htmlElement.getBoundingClientRect();
+            return {
+              text: (htmlElement.textContent || '').trim(),
+              left: rect.left,
+              right: rect.right,
+              scrollWidth: htmlElement.scrollWidth,
+              clientWidth: htmlElement.clientWidth,
+            };
+          };
+          return {
+            viewportWidth: document.documentElement.clientWidth,
+            documentScrollWidth: document.documentElement.scrollWidth,
+            topbar: [...document.querySelectorAll('.topbar > :not(.hide-sm):not(.topbar-spacer)')].map(inspect),
+            prose: [...document.querySelectorAll(
+              '.doc > .kicker, .doc > h1, .doc > .lede, .doc-section > h2, .doc-section > h3, .doc-section > p, .doc-section > ol > li',
+            )].map(inspect),
+            diagrams: [...document.querySelectorAll(
+              '.diagram, .diagram .flow-node, .diagram .flow-arrow, .diagram .vc, .diagram .lane, .diagram .ladder .rung',
+            )].map(inspect),
+            flowDirections: [...document.querySelectorAll('.diagram .flow')].map(flow => getComputedStyle(flow).flexDirection),
+            verdicts: [...document.querySelectorAll('.vc.allow, .vc.block')].map(inspect),
+          };
+        });
+
+        expect(layout.documentScrollWidth, `${locale.lang} ${viewport.width}px document width`)
+          .toBeLessThanOrEqual(layout.viewportWidth + 1);
+        expect(layout.flowDirections.length, `${locale.lang} diagram flows`).toBeGreaterThan(0);
+        expect(layout.flowDirections, `${locale.lang} ${viewport.width}px diagram stacking`)
+          .toEqual(layout.flowDirections.map(() => 'column'));
+        expect(layout.verdicts.length, `${locale.lang} verdict callouts`).toBeGreaterThanOrEqual(2);
+        for (const block of [...layout.topbar, ...layout.prose, ...layout.diagrams, ...layout.verdicts]) {
+          expect(block.left, `${locale.lang} ${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
+          expect(block.right, `${locale.lang} ${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+          expect(block.scrollWidth, `${locale.lang} ${viewport.width}px ${block.text} wrapping`)
+            .toBeLessThanOrEqual(block.clientWidth + 1);
+        }
+      }
+    }
   });
 
   test('public landing keeps hero and complete scripted scenarios reachable on phones', async ({ page }) => {

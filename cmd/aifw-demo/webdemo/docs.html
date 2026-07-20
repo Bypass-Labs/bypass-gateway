@@ -267,6 +267,69 @@
     .menu-btn svg { width: 18px; height: 18px; }
     .topbar .hide-sm { display: none; }
   }
+  @media (max-width: 620px) {
+    html { scroll-padding-top: 124px; }
+    body, .shell, main, .doc, .doc-section { min-width: 0; max-width: 100%; }
+    .topbar {
+      height: auto;
+      min-height: 112px;
+      padding: 8px 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-content: center;
+    }
+    .menu-btn, .theme-btn { width: 44px; height: 44px; flex: none; }
+    .brand { min-width: 0; flex: 1 1 auto; gap: 7px; }
+    .brand .wordmark { width: 80px; height: auto; flex: none; }
+    .brand-tag { font-size: 9px; padding-left: 7px; }
+    .topbar-spacer { display: none; }
+    .lang-toggle { flex: none; }
+    .lang-toggle a { min-height: 44px; padding: 6px 8px; display: flex; align-items: center; }
+    .tb-cta {
+      order: 5;
+      flex: 1 1 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sidebar { top: 112px; height: calc(100vh - 112px); max-width: calc(100vw - 16px); }
+    main { padding: 28px 16px 80px; }
+    section.doc-section { padding-top: 42px; scroll-margin-top: 124px; }
+    h1.page-title, section.doc-section > h2, .lede, .doc-section p, .doc-section li,
+    .note, .flow-node, .vc, .ladder .rung, .lane, .footer {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    section.doc-section > h2 { flex-wrap: wrap; }
+    ul, ol { min-width: 0; padding-left: 22px; }
+    pre { max-width: 100%; }
+    figure, figure img { max-width: 100%; min-width: 0; }
+    .diagram { max-width: 100%; min-width: 0; padding: 16px; }
+    .diagram .flow { min-width: 0; flex-direction: column; align-items: stretch; gap: 8px; }
+    .flow-node { width: 100%; min-width: 0; }
+    .flow-arrow { align-self: center; transform: rotate(90deg); }
+    .verdict-row { min-width: 0; }
+    .vc { align-items: flex-start; }
+    .vc > span:last-child, .vc .vc-d { min-width: 0; overflow-wrap: anywhere; }
+    .note { grid-template-columns: 18px minmax(0, 1fr); }
+    .ptable { table-layout: fixed; }
+    .ptable th, .ptable td { padding: 9px 8px; overflow-wrap: anywhere; }
+    .ptable td:first-child { white-space: normal; }
+    .ladder .rung { grid-template-columns: 24px minmax(0, 1fr); gap: 8px; }
+    .ladder .rung > :last-child { grid-column: 2; justify-self: start; }
+    .ptabs { min-width: 0; flex-wrap: wrap; }
+    .ptab { flex: 1 1 auto; margin-right: 0; min-height: 44px; }
+    .trow { min-width: 0; flex-direction: column; align-items: stretch; }
+    .tri, .seg { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+    .tri button, .seg button { min-width: 0; min-height: 44px; padding: 7px 4px; white-space: normal; }
+    .pv-top { min-width: 0; flex-wrap: wrap; }
+    .pv-reason { max-width: 100%; margin-left: 0; overflow-wrap: anywhere; }
+    .lane-track, .chips { min-width: 0; }
+    .lane-chip, .chip { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+    .footer { padding: 22px 16px; }
+  }
 </style>
 </head>
 <body>
