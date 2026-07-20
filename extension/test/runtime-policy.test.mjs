@@ -194,6 +194,32 @@ test('resolves browser rule conflicts by priority with the gateway safety floor'
   assert.equal(runtime.resolveRuntimeRuleAction([]), '');
 });
 
+test('orders combined managed and custom evidence by signed precedence', () => {
+  const match = (id, action, priority) => ({
+    outcome: {
+      rule_id: id, rule_version: '1', configured_action: action,
+      effective_action: action, outcome: action, override_applied: false,
+    },
+    priority,
+    locked: false,
+  });
+  const ordered = runtime.orderRuntimeRuleMatches(
+    [match('managed-monitor-z', 'monitor', 30), match('managed-monitor-a', 'monitor', 20)],
+    [match('custom-block-z', 'block', 20), match('custom-monitor-b', 'monitor', 10)],
+  );
+  assert.deepEqual(ordered.map(item => item.outcome.rule_id), [
+    'custom-monitor-b',
+    'custom-block-z',
+    'managed-monitor-a',
+    'managed-monitor-z',
+  ]);
+
+  assert.deepEqual(runtime.orderRuntimeRuleMatches(
+    [match('same-action-z', 'monitor', 40)],
+    [match('same-action-a', 'monitor', 40)],
+  ).map(item => item.outcome.rule_id), ['same-action-a', 'same-action-z']);
+});
+
 test('registers only permitted custom inventory domains and never duplicates packaged scripts', () => {
   const policy = applicationPolicy('monitor_only');
   const matches = runtime.dynamicApplicationMatches(policy, ['https://*.ai.example.com/*', 'https://*.team.ai.example.com/*']);

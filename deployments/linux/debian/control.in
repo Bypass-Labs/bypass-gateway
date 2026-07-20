@@ -1,0 +1,11 @@
+Package: wcf-client
+Version: @VERSION@
+Section: net
+Priority: optional
+Architecture: @DEB_ARCH@
+Maintainer: WebCook Security <support@webcook.app>
+Depends: systemd, ca-certificates, pkexec, libnss3-tools, xdg-utils
+Description: WebCook Firewall endpoint client
+ Local policy enforcement proxy for organization-managed AI traffic.
+ The service is installed for explicit activation in a signed-in user's
+ systemd session; package installation never mutates user profiles.

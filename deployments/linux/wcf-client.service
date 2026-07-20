@@ -1,0 +1,14 @@
+[Unit]
+Description=WebCook Firewall Client — local AI traffic proxy
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/wcf-client
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+[Install]
+WantedBy=default.target

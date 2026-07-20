@@ -43,7 +43,7 @@ func TestAdminManagedRulesReturnsSafeCompleteCatalog(t *testing.T) {
 			rule.Detection == "" || rule.Scope == "" || rule.Version == "" || rule.Severity == "" {
 			t.Fatalf("incomplete catalog metadata: %+v", rule)
 		}
-		if rule.Status != "catalog_default_active" || (rule.OverrideStatus != "tenant_policy_configurable" && rule.OverrideStatus != "locked_fail_closed") {
+		if rule.Status != "catalog_default_active" || rule.OverrideStatus != "tenant_policy_configurable" {
 			t.Fatalf("misleading rule lifecycle metadata: %+v", rule)
 		}
 		if len(rule.Exclusions) == 0 || len(rule.Limitations) == 0 || len(rule.TrafficSurfaces) == 0 || len(rule.SurfaceBehavior) == 0 {
@@ -69,7 +69,8 @@ func TestAdminManagedRulesReturnsSafeCompleteCatalog(t *testing.T) {
 		t.Fatalf("combo rule missing from catalog: %+v", combo)
 	}
 	if failClosed := seen["R-EN-PI-001"]; !failClosed.FailClosed || failClosed.DefaultAction != "block" ||
-		strings.Join(failClosed.SupportedActions, ",") != "block" || failClosed.OverrideStatus != "locked_fail_closed" {
+		strings.Join(failClosed.SupportedActions, ",") != "monitor,block" || failClosed.OverrideStatus != "tenant_policy_configurable" ||
+		!strings.Contains(failClosed.ActionModel, "not override locks") {
 		t.Fatalf("fail-closed action metadata is incorrect: %+v", failClosed)
 	}
 	if evaluated := seen["R-EN-PE-001"]; evaluated.FailClosed || evaluated.DefaultAction != "block" ||
