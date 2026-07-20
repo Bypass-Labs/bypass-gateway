@@ -70,9 +70,50 @@ function apiHeaders(extra = {}, json = true) {
   return headers;
 }
 
+// Short-lived GET cache shared with app.html's adminFetch (same Map instance),
+// so switching back to a recently visited dashboard tab renders instantly
+// instead of refetching everything. Any non-GET through either fetch layer
+// clears the whole cache, and entries expire after WCF_GET_CACHE_TTL_MS, so
+// staleness is bounded. Only JSON responses are cached (never blobs/streams).
+const WCF_GET_CACHE = (globalThis.__wcfGetCache ||= new Map());
+const WCF_GET_CACHE_TTL_MS = 30000;
+
+// Never cache auth/session state or enrollment secrets.
+function wcfCacheable(path) {
+  return !path.includes('/api/auth/') && !path.includes('enrollment-credentials');
+}
+
+function wcfCacheKey(path) {
+  try {
+    const url = new URL(path, window.location.origin);
+    // Rolling from/to windows change every call; a <=30s-old window is
+    // visually identical, so they are not part of the cache identity.
+    url.searchParams.delete('from');
+    url.searchParams.delete('to');
+    return url.pathname + '?' + url.searchParams.toString();
+  } catch (_) {
+    return path;
+  }
+}
+
 async function apiFetch(path, opts = {}) {
+  const method = String(opts.method || 'GET').toUpperCase();
+  const cacheKey = method === 'GET' && wcfCacheable(path) ? wcfCacheKey(path) : '';
+  if (cacheKey) {
+    const hit = WCF_GET_CACHE.get(cacheKey);
+    if (hit && Date.now() - hit.t < WCF_GET_CACHE_TTL_MS) {
+      return new Response(hit.body, { status: 200, headers: { 'Content-Type': hit.type } });
+    }
+  }
   const headers = apiHeaders(opts.headers || {}, opts.body !== undefined);
   const res = await fetch(path, { ...opts, headers });
+  if (method !== 'GET') WCF_GET_CACHE.clear();
+  if (cacheKey && res.ok) {
+    const type = res.headers.get('Content-Type') || '';
+    if (type.includes('application/json')) {
+      try { WCF_GET_CACHE.set(cacheKey, { t: Date.now(), body: await res.clone().text(), type }); } catch (_) {}
+    }
+  }
   if (res.status === 401 && !PUBLIC_DEMO) redirectAfterUnauthorized();
   if (!res.ok) {
     let detail = '';
