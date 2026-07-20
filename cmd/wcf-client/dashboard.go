@@ -1147,10 +1147,11 @@ func writeJSONResponse(w http.ResponseWriter, status int, payload any) {
 func (d *Dashboard) handlePAC(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-ns-proxy-autoconfig")
 	w.Header().Set("Cache-Control", "no-store")
-	io.WriteString(w, pacScriptForPolicy(
+	io.WriteString(w, pacScriptForPolicyWithExclusions(
 		d.cfg.GetProxyAddr(),
 		d.proxy.PolicyDomains(),
 		d.proxy.InfrastructureDomains(),
+		d.proxy.trafficExclusions(),
 		d.proxy.RequiresFullInterceptionScope(),
 	))
 }
