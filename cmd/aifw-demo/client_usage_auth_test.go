@@ -164,6 +164,9 @@ func TestClientUsageAcceptsTenantBearerToken(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("events = %d, want 1", len(events))
 	}
+	if events[0].Source != "unknown" {
+		t.Fatalf("missing source was attributed as %q, want unknown", events[0].Source)
+	}
 }
 
 func TestClientUsageIsIdempotentAndRejectsRequestIDConflict(t *testing.T) {

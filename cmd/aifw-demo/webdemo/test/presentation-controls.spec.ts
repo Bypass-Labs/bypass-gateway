@@ -530,6 +530,8 @@ test.describe('presentation-safe controls', () => {
         };
         const summary = document.querySelector<HTMLElement>('.rsk-rules .an-stats')!;
         const rowElement = document.querySelector<HTMLElement>('.rlr[data-rule="R-EN-PI-001"]')!;
+        const filterButton = document.querySelector<HTMLElement>('.rl-toolbar .filters-btn')!;
+        const filterIcon = filterButton.querySelector<SVGElement>('svg')!;
         const contained = [
           document.querySelector<HTMLElement>('.page-head')!,
           document.querySelector<HTMLElement>('.ph-meta')!,
@@ -559,6 +561,8 @@ test.describe('presentation-safe controls', () => {
           documentWidth: document.documentElement.scrollWidth,
           contained,
           touchTargets,
+          filterButton: inspect(filterButton),
+          filterIcon: inspect(filterIcon as unknown as HTMLElement),
         };
       });
       expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
@@ -570,6 +574,34 @@ test.describe('presentation-safe controls', () => {
       for (const target of measurement.touchTargets) {
         expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
       }
+      expect(measurement.filterButton.height, `${viewport.width}px Filters button density`).toBeLessThanOrEqual(52);
+      expect(measurement.filterIcon.clientWidth, `${viewport.width}px Filters icon width`).toBeLessThanOrEqual(20);
+      expect(measurement.filterIcon.height, `${viewport.width}px Filters icon height`).toBeLessThanOrEqual(20);
+
+      await page.getByRole('button', { name: 'Filters', exact: true }).click();
+      await expect(page.locator('#drawerTitle')).toHaveText('Filter rules');
+      const filterSheet = await page.evaluate(() => {
+        const body = document.getElementById('drawerBody')!;
+        const grid = body.querySelector<HTMLElement>('.rf-sheet-grid')!;
+        const controls = [...body.querySelectorAll<HTMLElement>('input,select')].map(element => {
+          const rect = element.getBoundingClientRect();
+          return { left:rect.left, right:rect.right, height:rect.height, scrollWidth:element.scrollWidth, clientWidth:element.clientWidth };
+        });
+        return {
+          bodyScrollWidth:body.scrollWidth, bodyClientWidth:body.clientWidth,
+          dateColumns:getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length,
+          controls,
+        };
+      });
+      expect(filterSheet.bodyScrollWidth, `${viewport.width}px filter drawer width`).toBeLessThanOrEqual(filterSheet.bodyClientWidth + 1);
+      expect(filterSheet.dateColumns, `${viewport.width}px date filter composition`).toBe(1);
+      for (const control of filterSheet.controls) {
+        expect(control.left, `${viewport.width}px filter control left edge`).toBeGreaterThanOrEqual(0);
+        expect(control.right, `${viewport.width}px filter control right edge`).toBeLessThanOrEqual(viewport.width + 1);
+        expect(control.height, `${viewport.width}px filter control touch target`).toBeGreaterThanOrEqual(44);
+        expect(control.scrollWidth, `${viewport.width}px filter control content`).toBeLessThanOrEqual(control.clientWidth + 1);
+      }
+      await page.locator('#drawer .drawer-close').click();
 
       await expect(row.locator('.go')).toContainText('Details');
       await row.click();
@@ -620,8 +652,8 @@ test.describe('presentation-safe controls', () => {
       const banner = page.locator('#modeBanner');
       await expect(banner).toContainText('Enforcement mode active');
       await expect(banner.getByRole('button', { name: 'Review enforcement' })).toBeVisible();
-      await expect(page.locator('.wc .an-stat .k')).toHaveText(['Requests', 'Blocked', 'Users', 'Avg latency']);
-      await expect(page.locator('.wc .an-stat .v')).toHaveText(['128', '17', '9', '0.2s']);
+      await expect(page.locator('.wc .an-stat .k')).toHaveText(['Requests', 'Blocked', 'People', 'Avg latency']);
+      await expect(page.locator('.wc .an-stat .v')).toHaveText(['128', '18', '2', '0.2s']);
       await expect(page.locator('#wcChart svg')).toHaveAttribute('aria-label', 'Requests over the last 14 days');
       await expect(page.locator('#wcChart svg')).toContainText('14d ago');
       await expect(page.locator('#wcChart svg')).toContainText('today');
@@ -693,6 +725,62 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('Overview, Alerts, Activity, and People share range, verdict, and human identity semantics', async ({ page }) => {
+    const now = Date.now();
+    const isoAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+    const events = [{
+      request_id: 'range-person-block-now', timestamp: isoAgo(0.1), verdict: 'block', source: 'windows',
+      username: 'analyst@example.test', device_id: 'device-person', provider: 'openai', model: 'gpt-test', status_code: 403,
+    }, {
+      request_id: 'range-person-block-week', timestamp: isoAgo(3), verdict: 'blocked', source: 'windows',
+      username: 'ANALYST@example.test', device_id: 'device-person', provider: 'anthropic', model: 'claude-test', status_code: 403,
+    }, {
+      request_id: 'range-person-allow-month', timestamp: isoAgo(10), verdict: 'allow', source: 'windows',
+      username: 'analyst@example.test', device_id: 'device-person', provider: 'openai', model: 'gpt-test', status_code: 200,
+    }, {
+      request_id: 'range-device-agent-now', timestamp: isoAgo(0.2), verdict: 'allow', source: 'linux',
+      device_id: 'agent-without-person', hostname: 'agent-host', provider: 'openai', model: 'gpt-test', status_code: 200,
+    }];
+    await page.route('**/api/dashboard/stats*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ total_requests: 4, block_count: 0, unique_identities: 2, avg_latency_ms: 20 }),
+    }));
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ events, matched_total: events.length, all_total: events.length, buffer_limit: 1000, history_scope: 'current_gateway_process' }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=overview');
+    const blocked = page.locator('[data-overview-metric="blocked"] .v');
+    const people = page.locator('[data-overview-metric="people"] .v');
+    await expect(page.getByRole('group', { name: 'Dashboard date range' }).getByRole('button')).toHaveText(['24h', '7d', '30d']);
+    await expect(blocked).toHaveText('2');
+    await expect(people).toHaveText('1');
+
+    await page.getByRole('button', { name: '24h', exact: true }).click();
+    await expect(blocked).toHaveText('1');
+    await expect(people).toHaveText('1');
+    await expect(page.locator('#wcAlertWidget')).toContainText('1 request blocked in the last 24h');
+
+    await page.getByRole('button', { name: '7d', exact: true }).click();
+    await expect(blocked).toHaveText('2');
+    await expect(people).toHaveText('1');
+
+    await page.getByRole('button', { name: '24h', exact: true }).click();
+    await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('users'));
+    await expect(page.locator('.stat-row')).toHaveAttribute('data-events-range', '24h');
+    await expect(page.locator('[data-user-summary="users"] .stv')).toHaveText('1');
+    await expect(page.locator('[data-user-summary="blocked"] .stv')).toHaveText('1');
+    await expect(page.locator('[data-user-summary="requests"] .stv')).toHaveText('1');
+    await expect(page.locator('tbody')).not.toContainText('agent-without-person');
+
+    await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('activity'));
+    await expect(page.locator('#wcRows .card[data-id="range-person-block-now"]')).toContainText('Blocked');
+    await expect(page.locator('#wcRows .card[data-id="range-device-agent-now"]')).toContainText('Allowed');
+  });
+
   test('users directory composes complete risk and identity cards on phones', async ({ page }) => {
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
@@ -727,6 +815,8 @@ test.describe('presentation-safe controls', () => {
           };
         };
         const row = document.querySelector<HTMLElement>('#usersTable .dt-row.data[data-user-name="Sarah Chen"]')!;
+        const name = row.querySelector<HTMLElement>('.user-directory-name')!;
+        const email = row.querySelector<HTMLElement>('.user-directory-email')!;
         const stats = document.querySelector<HTMLElement>('.stat-row')!;
         const filters = document.querySelector<HTMLElement>('.fbar')!;
         const directSpans = row.querySelectorAll<HTMLElement>(':scope > span');
@@ -754,6 +844,10 @@ test.describe('presentation-safe controls', () => {
           documentWidth: document.documentElement.scrollWidth,
           contained,
           touchTargets,
+          rowHeight:row.getBoundingClientRect().height,
+          rowColumns:getComputedStyle(row).gridTemplateColumns.split(' ').filter(Boolean).length,
+          nameFontSize:parseFloat(getComputedStyle(name).fontSize),
+          emailFontSize:parseFloat(getComputedStyle(email).fontSize),
         };
       });
       expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
@@ -765,6 +859,10 @@ test.describe('presentation-safe controls', () => {
       for (const target of measurement.touchTargets) {
         expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
       }
+      expect(measurement.rowColumns, `${viewport.width}px directory card hierarchy`).toBe(3);
+      expect(measurement.rowHeight, `${viewport.width}px directory card density`).toBeLessThanOrEqual(120);
+      expect(measurement.nameFontSize, `${viewport.width}px directory name legibility`).toBeGreaterThanOrEqual(14);
+      expect(measurement.emailFontSize, `${viewport.width}px directory email legibility`).toBeGreaterThanOrEqual(12);
 
       await row.click();
       await expect(page.locator('#drawerTitle')).toHaveText('Sarah Chen');
@@ -4108,7 +4206,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-overview-stats-unavailable]')).toContainText('Traffic statistics are unavailable');
     await expect(page.locator('[data-real-series-unavailable]')).toBeVisible();
     await expect(page.locator('#wcChart svg')).toHaveCount(0);
-    await expect(page.locator('.an-stat .v')).toHaveText(['—', '—', '—', '—']);
+    await expect(page.locator('.an-stat .v')).toHaveText(['—', '—', '0', '—']);
   });
 
   test('Activity renders backend request identity and verdict without inventing absent payloads', async ({ page }) => {
@@ -4772,6 +4870,8 @@ test.describe('presentation-safe controls', () => {
             diagrams: [...document.querySelectorAll(
               '.diagram, .diagram .flow-node, .diagram .flow-arrow, .diagram .vc, .diagram .lane, .diagram .ladder .rung',
             )].map(inspect),
+            codeBlocks: [...document.querySelectorAll('pre, pre span')].map(inspect),
+            codeWhiteSpace: [...document.querySelectorAll('pre')].map(block => getComputedStyle(block).whiteSpace),
             flowDirections: [...document.querySelectorAll('.diagram .flow')].map(flow => getComputedStyle(flow).flexDirection),
             verdicts: [...document.querySelectorAll('.vc.allow, .vc.block')].map(inspect),
           };
@@ -4782,8 +4882,11 @@ test.describe('presentation-safe controls', () => {
         expect(layout.flowDirections.length, `${locale.lang} diagram flows`).toBeGreaterThan(0);
         expect(layout.flowDirections, `${locale.lang} ${viewport.width}px diagram stacking`)
           .toEqual(layout.flowDirections.map(() => 'column'));
+        expect(layout.codeBlocks.length, `${locale.lang} code examples`).toBeGreaterThan(0);
+        expect(layout.codeWhiteSpace, `${locale.lang} ${viewport.width}px code wrapping`)
+          .toEqual(layout.codeWhiteSpace.map(() => 'pre-wrap'));
         expect(layout.verdicts.length, `${locale.lang} verdict callouts`).toBeGreaterThanOrEqual(2);
-        for (const block of [...layout.topbar, ...layout.prose, ...layout.diagrams, ...layout.verdicts]) {
+        for (const block of [...layout.topbar, ...layout.prose, ...layout.diagrams, ...layout.codeBlocks, ...layout.verdicts]) {
           expect(block.left, `${locale.lang} ${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
           expect(block.right, `${locale.lang} ${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
           expect(block.scrollWidth, `${locale.lang} ${viewport.width}px ${block.text} wrapping`)
@@ -4804,6 +4907,7 @@ test.describe('presentation-safe controls', () => {
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await page.goto('/');
+      await expect(page.locator('link[href="/assets/styles.css?v=2d00b98"]')).toHaveCount(1);
       await expect(page.locator('.hero h1')).toContainText('Deploy and scale AI — safely.');
       await expect(page.locator('.hero .lede')).toContainText('WebCook is the checkpoint between your company and every AI model it uses.');
       const choices = page.locator('.trace-scenarios button');

@@ -382,6 +382,21 @@ describe('presentation control contracts', () => {
     expect(app).not.toContain('onclick="openPolicyRuleDetails(\'${rule.id}\')"');
   });
 
+  test('activity keeps endpoint and browser source attribution visible and exportable', () => {
+    expect(app).toContain("params.set('source', filters.source)");
+    expect(app).toContain('data-activity-filter="source"');
+    expect(app).toContain('data-activity-source="${esc(e.source)}"');
+    expect(app).toContain("'Source','Provider'");
+    expect(app).toContain('id="wcActExport"');
+    expect(app).toContain("windows:'Windows client'");
+    expect(app).toContain("unknown:'Unknown / legacy'");
+  });
+
+  test('activity search covers every displayed rule evidence field', () => {
+    expect(app).toContain("e.detection,...(e.matched||[]),...(e.rule_outcomes||[]).map(outcome=>outcome.rule_id||'')");
+    expect(app).toContain("e.source+' '+evidence");
+  });
+
   test('application policy exposes three real modes and per-application lifecycle operations', () => {
     for (const mode of ['monitor_only', 'allowlist', 'denylist']) {
       expect(app).toContain(`${mode}: {`);
