@@ -767,6 +767,39 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		t.Fatal("partial-attempt cleanup must remove both system routing and CA trust")
 	}
 
+	activeUninstall := strings.Index(workflowText, "# Recreate an active protected state")
+	if activeUninstall < 0 {
+		t.Fatal("release workflow is missing the active-routing uninstall setup")
+	}
+	activeUninstallBlock := workflowText[activeUninstall:]
+	rollbackDisabled := strings.Index(activeUninstallBlock, "$rollbackDisabledLog")
+	if rollbackDisabled < 0 {
+		t.Fatal("active-routing uninstall setup is missing its rollback-disabled boundary")
+	}
+	activeUninstallSetup := activeUninstallBlock[:rollbackDisabled]
+	activeAttempted := strings.Index(activeUninstallSetup, "$routingAttempted = $true")
+	activeProtectionWait := strings.Index(activeUninstallSetup, "$activeProtectionReady = $false")
+	if activeAttempted < 0 || activeProtectionWait < activeAttempted {
+		t.Fatal("active-routing uninstall must mark automatic routing attempted before waiting for startup protection")
+	}
+	for _, required := range []string{
+		"-not $status.routing_busy",
+		"$status.system_proxy_set",
+		"$status.routing_state -eq 'ready'",
+		"-not $status.routing_partial",
+		"$status.tls_trusted",
+		"-not $status.tls_trust_cleanup_required",
+		"$status.enforcement_ready",
+		"Write-NativeRoutingDiagnostics 'active-uninstall startup protection'",
+	} {
+		if !strings.Contains(activeUninstallSetup, required) {
+			t.Fatalf("active-routing uninstall startup wait is missing %q", required)
+		}
+	}
+	if strings.Contains(activeUninstallSetup, `-Body '{"enable":true}'`) {
+		t.Fatal("active-routing uninstall must not race automatic startup with a duplicate routing mutation")
+	}
+
 	proxyResolution := strings.Index(afterActivation, "Windows system proxy did not resolve Claude through WCF")
 	tlsBlock := strings.Index(afterActivation, "Inspected HTTPS policy result was status=")
 	recentRequest := strings.Index(afterActivation, "Inspected Claude block was not recorded in Recent Requests")
