@@ -19,7 +19,8 @@ employees:
     full_name: James Okafor
     title: Chief Operating Officer
     department: Executive
-    role: frontier_model_access
+    # Time-boxed executive break-glass membership for the operating incident demo.
+    role: temporary_exception_override
     avatar: JO
   - slug: sunita-rao
     email: sunita.rao@meridian.bank
@@ -56,7 +57,8 @@ employees:
     full_name: Maria Gonzalez
     title: Senior Teller
     department: Retail Banking
-    role: default_model_tier
+    # Retail Banking's monthly budget-cap pilot group.
+    role: department_budget_caps
     avatar: MG
   - slug: tamika-jefferson
     email: tamika.jefferson@meridian.bank
@@ -103,9 +105,10 @@ employees:
   - slug: hannah-grant
     email: hannah.grant@meridian.bank
     full_name: Hannah Grant
-    title: Teller
+    title: Seasonal Teller
     department: Retail Banking
-    role: default_model_tier
+    # Seasonal staff use the chat-only restricted-access group.
+    role: read_only_mode
     avatar: HG
   - slug: victor-lawrence
     email: victor.lawrence@meridian.bank
@@ -486,21 +489,21 @@ employees:
     full_name: Tracy Lane
     title: IT Support Specialist
     department: IT & InfoSec
-    role: privileged_secrets_block
+    role: use_case_model_routing
     avatar: TL
   - slug: jose-ramirez
     email: jose.ramirez@meridian.bank
     full_name: Jose Ramirez
     title: IT Support Specialist
     department: IT & InfoSec
-    role: privileged_secrets_block
+    role: use_case_model_routing
     avatar: JR
   - slug: amber-stewart
     email: amber.stewart@meridian.bank
     full_name: Amber Stewart
     title: IT Support Specialist
     department: IT & InfoSec
-    role: privileged_secrets_block
+    role: use_case_model_routing
     avatar: AS
   - slug: leonard-craft
     email: leonard.craft@meridian.bank
@@ -709,9 +712,9 @@ employees:
   - slug: samantha-webb
     email: samantha.webb@meridian.bank
     full_name: Samantha Webb
-    title: Content Manager
+    title: Contract Content Manager
     department: Marketing
-    role: customer_data_boundary
+    role: no_code_exfil
     avatar: SW
   - slug: roger-pennington
     email: roger.pennington@meridian.bank
