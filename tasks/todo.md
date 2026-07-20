@@ -199,3 +199,14 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
 - [v] Recompose Users & groups for phones without changing directory data, filters/tabs, risk values, or read-only behavior.
 - [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 105/105, presentation 9/9, unit 141/141, and the complete Go demo package passed.
 - [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #43 — responsive Fleet Activity composition (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering all six KPIs, provider filters, the complete search/filter/live/sort/density control set, full event prompt/status/provider/model/timing/token data, request details, 44px targets, and document width — at 320px, the KPI strip contained 672px inside a 299px surface and the provider row remained `nowrap` without a visible scroll affordance.
+- [v] Recompose Fleet Activity for phones without changing event data, filter/sort semantics, navigation, verdict meaning, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 106/106, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.

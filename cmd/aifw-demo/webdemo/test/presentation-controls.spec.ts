@@ -765,6 +765,151 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('fleet activity composes complete controls and event evidence on phones', async ({ page }) => {
+    const prompt = 'Investigate the complete customer payment exception and preserve every audit detail for the security review without truncating this request.';
+    const events = [
+      {
+        request_id: 'activity-mobile-primary', timestamp: new Date().toISOString(),
+        username: 'security-analyst-with-a-long-name@acme.test', provider: 'api.openai.com',
+        model: 'gpt-4.1-enterprise-extended-model-name', host: 'gateway.openai.example.test',
+        path: '/v1/responses/with/a/complete/audit/path', verdict: 'block', status_code: 403,
+        duration_ms: 3456, input_tokens: 1234, output_tokens: 5678, streaming: true,
+        user_prompt: prompt, ai_response: 'The complete audited response remains available in request details.',
+        matched_rules: ['payment-exception-review'],
+      },
+      { request_id: 'activity-mobile-claude', timestamp: new Date().toISOString(), username: 'maria@acme.test', provider: 'api.anthropic.com', model: 'claude-sonnet', verdict: 'allow', status_code: 200, duration_ms: 900, input_tokens: 10, output_tokens: 20 },
+      { request_id: 'activity-mobile-gemini', timestamp: new Date().toISOString(), username: 'lee@acme.test', provider: 'generativelanguage.googleapis.com', model: 'gemini-pro', verdict: 'monitor', status_code: 200, duration_ms: 1200, input_tokens: 30, output_tokens: 40 },
+      { request_id: 'activity-mobile-perplexity', timestamp: new Date().toISOString(), username: 'kim@acme.test', provider: 'perplexity.ai', model: 'sonar-pro', verdict: 'allow', status_code: 200, duration_ms: 700, input_tokens: 50, output_tokens: 60 },
+    ];
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        events, matched_total: events.length, buffer_limit: 1000,
+        history_scope: 'current_gateway_process',
+      }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?view=activity');
+      await expect(page.getByRole('heading', { name: 'Fleet Activity', exact: true })).toBeVisible();
+
+      const stats = page.locator('#wcActRoot .an-stats');
+      await expect(stats.locator('.k')).toHaveText(['Requests', 'Users', 'Blocked', 'Errors', 'Avg latency', 'Tokens']);
+      const providers = page.locator('#wcProviders');
+      await expect(providers.locator('.pchip')).toHaveCount(4);
+      await expect(providers).toContainText('OpenAI');
+      await expect(providers).toContainText('Anthropic');
+      await expect(providers).toContainText('Gemini');
+      await expect(providers).toContainText('Perplexity');
+
+      const search = page.getByRole('searchbox', { name: 'Search events' });
+      const filters = page.getByRole('button', { name: 'Filters' });
+      const live = page.locator('#wcLiveBtn');
+      const sort = page.getByRole('combobox', { name: 'Sort events' });
+      const density = page.getByRole('group', { name: 'Row density' });
+      for (const control of [search, filters, live, sort, density]) await expect(control).toBeVisible();
+
+      const event = page.locator('#wcRows .card[data-id="activity-mobile-primary"]');
+      await expect(event).toContainText('security-analyst-with-a-long-name@acme.test');
+      await expect(event).toContainText('gpt-4.1-enterprise-extended-model-name');
+      await expect(event).toContainText('OpenAI');
+      await expect(event).toContainText(prompt);
+      await expect(event).toContainText('Blocked');
+      await expect(event).toContainText('HTTP 403');
+      await expect(event).toContainText('3.5s');
+      await expect(event).toContainText('6,912 tok');
+
+      const measurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            label: element.getAttribute('aria-label') || element.id || element.className || element.textContent?.trim(),
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+            scrollHeight: element.scrollHeight,
+            clientHeight: element.clientHeight,
+          };
+        };
+        const root = document.getElementById('wcActRoot')!;
+        const stats = root.querySelector<HTMLElement>('.an-stats')!;
+        const providers = document.getElementById('wcProviders')!;
+        const toolbar = root.querySelector<HTMLElement>('.toolbar')!;
+        const meta = root.querySelector<HTMLElement>('.meta-row')!;
+        const event = root.querySelector<HTMLElement>('#wcRows .card[data-id="activity-mobile-primary"]')!;
+        const contained = [
+          root,
+          stats,
+          ...stats.querySelectorAll<HTMLElement>('.an-stat'),
+          providers,
+          ...providers.querySelectorAll<HTMLElement>('.pchip'),
+          toolbar,
+          ...toolbar.querySelectorAll<HTMLElement>('input,button'),
+          meta,
+          ...meta.querySelectorAll<HTMLElement>('select,.density'),
+          event,
+          ...event.querySelectorAll<HTMLElement>('.user,.pm,.model,.prompt,.badge-wrap,.meta,.time'),
+        ].map(inspect);
+        const touchTargets = [
+          ...providers.querySelectorAll<HTMLElement>('.pchip'),
+          ...toolbar.querySelectorAll<HTMLElement>('input,button'),
+          meta.querySelector<HTMLElement>('select')!,
+          ...meta.querySelectorAll<HTMLElement>('.density button'),
+          event,
+        ].map(inspect);
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          providerFlexWrap: getComputedStyle(providers).flexWrap,
+          contained,
+          touchTargets,
+          prompt: inspect(event.querySelector<HTMLElement>('.prompt')!),
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of measurement.contained) {
+        expect(box.left, `${viewport.width}px ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      expect(measurement.providerFlexWrap, `${viewport.width}px provider filter affordance`).toBe('wrap');
+      expect(measurement.prompt.scrollHeight, `${viewport.width}px full prompt`).toBeLessThanOrEqual(measurement.prompt.clientHeight + 1);
+      for (const target of measurement.touchTargets) {
+        expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await filters.click();
+      await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+      await expect(page.locator('#wcSheetTitle')).toHaveText('Filters');
+      await page.keyboard.press('Escape');
+
+      await event.click();
+      const sheet = page.locator('#wcSheet');
+      await expect(sheet).toHaveClass(/open/);
+      await expect(sheet).toContainText('api.openai.com');
+      await expect(sheet).toContainText('gpt-4.1-enterprise-extended-model-name');
+      await expect(sheet).toContainText('HTTP status');
+      await expect(sheet).toContainText('403');
+      await expect(sheet).toContainText('3.5s');
+      await expect(sheet).toContainText('1,234 in / 5,678 out');
+      await expect(sheet).toContainText(prompt);
+      const sheetWidth = await sheet.evaluate(element => ({
+        left: element.getBoundingClientRect().left,
+        right: element.getBoundingClientRect().right,
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+      }));
+      expect(sheetWidth.left).toBeGreaterThanOrEqual(0);
+      expect(sheetWidth.right).toBeLessThanOrEqual(viewport.width + 1);
+      expect(sheetWidth.scrollWidth).toBeLessThanOrEqual(sheetWidth.clientWidth + 1);
+      await page.keyboard.press('Escape');
+    }
+  });
+
   test('experienced operator can filter, bulk-review, and inspect immutable policy history', async ({ page }) => {
     const manualRule = {
       id:'manual-monitor-1', version:3, name:'Manual monitor rule', description:'Monitor selected project traffic.',
