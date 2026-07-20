@@ -61,3 +61,10 @@ before committing. On the issue add `needs-pm`, tag `@akifev99`, and provide the
 current behavior plus 2-3 concrete options, tradeoffs, and a recommendation.
 Do not escalate when the acceptance test already defines the behavior and the
 implementation stays inside that contract.
+
+## Finish technical isolation before escalating to Product
+Do not ask PM while a technical reproduction is still incomplete. First separate
+and fix defects already governed by the Acceptance test, and prove those fixes at
+the real validation boundary. Only then escalate the smallest genuinely undecided
+behavior, using the completed technical evidence so Product is not asked to decide
+around a defect that engineering had not fully isolated.
