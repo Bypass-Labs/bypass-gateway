@@ -2473,6 +2473,89 @@ test.describe('presentation-safe controls', () => {
     expect(await page.evaluate(() => (window as typeof window & { __inlineHandlerXSS?: string }).__inlineHandlerXSS)).toBeUndefined();
   });
 
+  test('fleet devices use complete reachable cards on phone viewports', async ({ page }) => {
+    const device = {
+      device_id: 'device-with-a-very-long-identifier-1234567890',
+      hostname: 'very-long-managed-device-name.example.test',
+      email: 'analyst-with-a-long-name@acme.example.test',
+      role: 'analyst-team-with-a-long-policy-name',
+      os: 'windows',
+      os_version: '11 Enterprise',
+      version: '1.0.222',
+      enrolled_at: '2026-07-01T08:00:00Z',
+      last_seen_at: '2026-07-10T08:00:00Z',
+      total_requests: 1234,
+      total_tokens_in: 5000,
+      total_tokens_out: 7000,
+    };
+    await page.route('**/api/admin/devices*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ devices: [device] }),
+    }));
+    await page.route('**/api/admin/roles*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ name: device.role }]),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=devices');
+      await expect(page.getByRole('heading', { name: 'Fleet Devices' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Tiles' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'false');
+
+      const card = page.locator('.dev-card');
+      await expect(card).toHaveCount(1);
+      await expect(card).toContainText(device.hostname);
+      await expect(card).toContainText(device.email);
+      await expect(card).toContainText('Offline');
+      await expect(card.locator('.device-role-select')).toHaveValue(device.role);
+      await expect(card.locator('.dev-card-stats')).toContainText('1,234');
+      await expect(card.locator('.dev-card-stats')).toContainText('Requests');
+      await expect(card.locator('.dev-card-foot')).toContainText('Last seen');
+
+      const details = card.getByRole('button', { name: 'View details' });
+      await expect(details).toBeVisible();
+      const measurement = await page.evaluate(() => {
+        const inspect = (selector: string) => {
+          const element = document.querySelector<HTMLElement>(selector)!;
+          const rect = element.getBoundingClientRect();
+          return { left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+        };
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          name: inspect('.dev-card-name'),
+          user: inspect('.dev-card-user'),
+          role: inspect('.device-role-select'),
+          details: inspect('[data-device-detail]'),
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const [field, value] of Object.entries(measurement).filter(([field]) => !['viewportWidth', 'documentWidth'].includes(field))) {
+        const box = value as { left: number; right: number; height: number; scrollWidth: number; clientWidth: number };
+        expect(box.left, `${viewport.width}px ${field} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px ${field} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px ${field} content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      expect(measurement.role.height).toBeGreaterThanOrEqual(44);
+      expect(measurement.details.height).toBeGreaterThanOrEqual(44);
+
+      await details.click();
+      await expect(page.locator('#wcSheet')).toHaveClass(/open/);
+      await expect(page.locator('#wcSheetTitle')).toHaveText(device.hostname);
+      await expect(page.locator('#wcSheetBody')).toContainText(device.device_id);
+      await expect(page.locator('#wcSheetBody')).toContainText(device.email);
+      await expect(page.locator('#wcSheetBody')).toContainText(device.role);
+      await expect(page.locator('#wcSheetBody')).toContainText('1,234');
+      await expect(page.locator('#wcSheetBody')).toContainText('Last seen');
+      await expect(page.locator('#wcSheetFoot').getByRole('button', { name: 'Done' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width + 1);
+    }
+  });
+
   test('successful device-role assignment explains client synchronization and confirmation', async ({ page }) => {
     let assignment: { device_id?: string; tenant_id?: string; role?: string } | null = null;
     await page.route('**/api/admin/fleet*', route => route.fulfill({

@@ -1223,6 +1223,13 @@
     .dev-grid{grid-template-columns:1fr;}
     .dev-card{min-width:0;padding:14px;}
     .dev-card-stats{grid-template-columns:1fr 1fr;}
+    .dev-card-name,.dev-card-user{overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;}
+    .dev-card-role{align-items:stretch!important;flex-direction:column;}
+    .device-role-select{width:100%;max-width:100%;min-width:0;min-height:44px;}
+    .view-toggle-btn{min-height:44px;}
+    .dev-card-foot{align-items:stretch;flex-direction:column;gap:10px;}
+    .dev-card-times{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+    .dev-card-detail{width:100%;min-height:44px;justify-content:center;}
     .drawer-kv{grid-template-columns:1fr;gap:2px;}
     .drawer-v{margin-bottom:8px;overflow-wrap:anywhere;}
     .tool-form-grid{grid-template-columns:1fr;}
@@ -8305,8 +8312,17 @@ window.copyEnrollmentCredential = async button => {
   }
 };
 
-let deviceViewMode = 'table';
-window.setDeviceView = (mode) => { if ((mode === 'table' || mode === 'tiles') && mode !== deviceViewMode) { deviceViewMode = mode; refreshCurrentView('devices'); } };
+let deviceViewMode = '';
+function resolvedDeviceViewMode() {
+  if (deviceViewMode === 'table' || deviceViewMode === 'tiles') return deviceViewMode;
+  return window.matchMedia && window.matchMedia('(max-width:600px)').matches ? 'tiles' : 'table';
+}
+window.setDeviceView = (mode) => {
+  if ((mode === 'table' || mode === 'tiles') && mode !== resolvedDeviceViewMode()) {
+    deviceViewMode = mode;
+    refreshCurrentView('devices');
+  }
+};
 
 function deviceRoleOptions(d, roles, rolesError) {
   return rolesError
@@ -8338,6 +8354,30 @@ function deviceTableMarkup(devices, roles, rolesError) {
   </table></div>`;
 }
 
+function openDeviceDetails(d) {
+  const online = (new Date() - new Date(d.last_seen_at)) < 5*60*1000;
+  const hostname = d.hostname || String(d.device_id||'').substring(0,12) || 'Device';
+  const body = `<div class="d-sec"><h3>Device</h3><div class="kv">
+    <span class="k">Device ID</span><span class="v">${esc(d.device_id||'—')}</span>
+    <span class="k">Device</span><span class="v">${esc(hostname)}</span>
+    <span class="k">User</span><span class="v">${esc(d.email||d.username||'—')}</span>
+    <span class="k">State</span><span class="v">${online?t('d.fd.online'):t('d.fd.offline')}</span>
+    <span class="k">Role / policy</span><span class="v">${esc(d.role||t('d.fd.no_role'))}</span>
+    <span class="k">Requests</span><span class="v">${fmtNum(d.total_requests||0)}</span>
+    <span class="k">Tokens (in / out)</span><span class="v">${(d.total_tokens_in||d.total_tokens_out)?fmtNum(d.total_tokens_in||0)+' / '+fmtNum(d.total_tokens_out||0):'—'}</span>
+    <span class="k">Client version</span><span class="v">${d.version?'v'+esc(d.version):'—'}</span>
+    <span class="k">Operating system</span><span class="v">${esc([d.os,d.os_version].filter(Boolean).join(' ')||'—')}</span>
+    <span class="k">Enrolled</span><span class="v">${fmtTimeAgo(d.enrolled_at)}</span>
+    <span class="k">Last seen</span><span class="v">${online?t('d.fd.active_now'):fmtTimeAgo(d.last_seen_at)}</span>
+  </div></div>`;
+  wcSheet({
+    title: hostname,
+    badge: `<span class="badge ${online?'b-Active':'b-neutral'}">${online?t('d.fd.online'):t('d.fd.offline')}</span>`,
+    body,
+    foot: [wcMkBtn('Done','done',wcCloseSheet)],
+  });
+}
+
 async function renderDevices() {
   const c = document.getElementById('content');
   c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading fleet…</div>';
@@ -8360,10 +8400,11 @@ async function renderDevices() {
   const totalTokIn = devices.reduce((s,d) => s + (d.total_tokens_in||0), 0);
   const totalTokOut = devices.reduce((s,d) => s + (d.total_tokens_out||0), 0);
   const totalReqs = devices.reduce((s,d) => s + (d.total_requests||0), 0);
+  const activeDeviceViewMode = resolvedDeviceViewMode();
   c.innerHTML = `
     ${pageHead({title:t('d.fd.title'), desc:esc(devices.length ? t('d.fd.enrolled',{n:devices.length}) : t('d.fd.enroll_cta')), actions:`<div class="view-toggle" role="group" aria-label="Device view">
-          <button type="button" class="view-toggle-btn ${deviceViewMode==='table'?'on':''}" aria-pressed="${deviceViewMode==='table'}" onclick="setDeviceView('table')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9h18M3 15h18M9 3v18"/></svg>Table</button>
-          <button type="button" class="view-toggle-btn ${deviceViewMode==='tiles'?'on':''}" aria-pressed="${deviceViewMode==='tiles'}" onclick="setDeviceView('tiles')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Tiles</button>
+          <button type="button" class="view-toggle-btn ${activeDeviceViewMode==='table'?'on':''}" aria-pressed="${activeDeviceViewMode==='table'}" onclick="setDeviceView('table')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9h18M3 15h18M9 3v18"/></svg>Table</button>
+          <button type="button" class="view-toggle-btn ${activeDeviceViewMode==='tiles'?'on':''}" aria-pressed="${activeDeviceViewMode==='tiles'}" onclick="setDeviceView('tiles')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Tiles</button>
         </div>
         <button class="btn" onclick="renderDevices()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:14px;height:14px;"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> ${t('d.btn.refresh')}</button>`})}
 
@@ -8404,7 +8445,7 @@ async function renderDevices() {
           <p style="margin:0 0 8px;font-weight:500;font-size:15px;">${t('d.fd.no_devices')}</p>
           <p style="margin:0;font-size:13px;max-width:400px;display:inline-block;line-height:1.6;">${t('d.fd.no_devices_hint')}</p>
         </div>`
-      : (deviceViewMode === 'table' ? deviceTableMarkup(devices, roles, rolesError) : `<div class="dev-grid">${devices.map(d => {
+      : (activeDeviceViewMode === 'table' ? deviceTableMarkup(devices, roles, rolesError) : `<div class="dev-grid">${devices.map(d => {
         const online = (new Date() - new Date(d.last_seen_at)) < 5*60*1000;
         const did = d.device_id;
         const hasTokens = (d.total_tokens_in||0) > 0 || (d.total_tokens_out||0) > 0;
@@ -8419,7 +8460,7 @@ async function renderDevices() {
             ${d.os ? `<span class="tag" style="background:var(--surface-2);color:var(--text-2);font-size:10px;">${esc(d.os)} ${esc(d.os_version||'')}</span>` : ''}
             ${d.version ? `<span class="tag" style="background:var(--purple-bg);color:var(--purple-fg);font-size:10px;">v${esc(d.version)}</span>` : ''}
           </div>
-          <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+          <div class="dev-card-role" style="display:flex;align-items:center;gap:8px;font-size:12px;">
             <span style="color:var(--text-3);font-size:11px;">${t('d.fd.role')}</span>
             ${deviceRoleSelect(d, roles, rolesError)}
           </div>
@@ -8445,12 +8486,19 @@ async function renderDevices() {
             `}
           </div>
           <div class="dev-card-foot">
-            <span>${t('d.fd.enrolled_at')} ${fmtTimeAgo(d.enrolled_at)}</span>
-            <span>${online ? '<span class="live-dot"></span>'+t('d.fd.active_now') : t('d.fd.last_seen')+' '+fmtTimeAgo(d.last_seen_at)}</span>
+            <div class="dev-card-times"><span>${t('d.fd.enrolled_at')} ${fmtTimeAgo(d.enrolled_at)}</span>
+              <span>${online ? '<span class="live-dot"></span>'+t('d.fd.active_now') : t('d.fd.last_seen')+' '+fmtTimeAgo(d.last_seen_at)}</span></div>
+            <button type="button" class="btn dev-card-detail" data-device-detail="${esc(did)}">View details</button>
           </div>
         </div>`;
       }).join('')}</div>`)}
   `;
+  c.querySelectorAll('[data-device-detail]').forEach(button => {
+    button.addEventListener('click', () => {
+      const device = devices.find(d => d.device_id === button.dataset.deviceDetail);
+      if (device) openDeviceDetails(device);
+    });
+  });
   if (isRealOrg) void renderEnrollmentCredentialsCard(c.querySelector('[data-enrollment-credentials]'));
 }
 async function assignDeviceRole(deviceId, role, selectEl) {
