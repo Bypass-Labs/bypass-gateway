@@ -1293,6 +1293,50 @@
     .kpi-row{grid-template-columns:1fr;}
   }
 
+  /* Users & groups keeps the full directory record visible without a table scroller. */
+  @media (max-width:600px){
+    .users-view{min-width:0;}
+    .users-view .ug-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;}
+    .users-view .ug-tabs .rule-modebar-btn{min-width:0;min-height:44px;padding:6px;white-space:normal;}
+    .content .users-view .stat-row{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+    .users-view .stat-tile{min-width:0;padding:12px;overflow-wrap:anywhere;}
+    .users-view .fbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;}
+    .users-view .fbar-input{grid-column:1/-1;min-width:0;}
+    .users-view .fbar select{width:100%;min-width:0;}
+    .users-view #usersTable{overflow:visible;border:0;background:transparent;}
+    .users-view #usersTable .dt-row.head{display:none;}
+    .users-view #usersTable .dt-row.data{
+      min-width:0;
+      min-height:44px;
+      display:grid!important;
+      grid-template-columns:44px minmax(0,1fr)!important;
+      grid-template-areas:
+        "avatar identity"
+        "department department"
+        "risk hits";
+      gap:10px 12px;
+      margin-bottom:10px;
+      padding:14px;
+      border:0.5px solid var(--border);
+      border-radius:var(--radius-lg);
+      background:var(--surface);
+    }
+    .users-view #usersTable .user-directory-avatar{grid-area:avatar;align-self:start;}
+    .users-view #usersTable .user-directory-identity{grid-area:identity;min-width:0;overflow-wrap:anywhere;}
+    .users-view #usersTable .user-directory-department{grid-area:department;}
+    .users-view #usersTable .user-directory-risk{grid-area:risk;}
+    .users-view #usersTable .user-directory-hits{grid-area:hits;}
+    .users-view #usersTable .user-directory-department,
+    .users-view #usersTable .user-directory-risk,
+    .users-view #usersTable .user-directory-hits{min-width:0;min-height:32px;display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere;}
+    .users-view #usersTable .user-directory-department::before,
+    .users-view #usersTable .user-directory-risk::before,
+    .users-view #usersTable .user-directory-hits::before{font-size:10px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--text-3);}
+    .users-view #usersTable .user-directory-department::before{content:"Department";}
+    .users-view #usersTable .user-directory-risk::before{content:"Risk";}
+    .users-view #usersTable .user-directory-hits::before{content:"Hits";}
+  }
+
   /* Hide mobile menu button on desktop */
   @media (min-width:901px){
     .mob-menu-btn{display:none;}
@@ -6860,6 +6904,7 @@ function renderUsersView() {
   const c=document.getElementById('content');
   const hi=sampleUsers.filter(u=>u.risk>=70).length, med=sampleUsers.filter(u=>u.risk>=40&&u.risk<70).length, lo=sampleUsers.filter(u=>u.risk<40).length;
   c.innerHTML=`
+    <div class="users-view">
     ${pageHead({title:t('d.us.title'),desc:esc(t('d.us.sub'))})}
     ${ugTabs('people')}
     <div class="stat-row">
@@ -6876,12 +6921,13 @@ function renderUsersView() {
     <div class="dt" id="usersTable">
       <div class="dt-row head" style="grid-template-columns:32px 1fr 120px 90px 80px;"><span></span><span>User</span><span>Department</span><span>Risk</span><span>Hits</span></div>
       ${sampleUsers.map(u=>`<div class="dt-row data" role="button" tabindex="0" data-user-name="${esc(u.name)}" onkeydown="activateOnKeyboard(event)" style="grid-template-columns:32px 1fr 120px 90px 80px;" onclick="openUserDrawer(this.dataset.userName)">
-        <span class="user-av" style="background:${u.bg};color:${u.fg};width:28px;height:28px;font-size:10px;">${u.initials}</span>
-        <div><div style="font-weight:500;">${u.name}</div><div style="font-size:11px;color:var(--text-3);">${u.email}</div></div>
-        <span style="font-size:12px;">${u.dept}</span>
-        <span><span class="risk-pill ${u.cls}">${u.risk}</span></span>
-        <span style="font-family:var(--font-mono);font-size:12px;">${u.hits}</span>
+        <span class="user-av user-directory-avatar" style="background:${u.bg};color:${u.fg};width:28px;height:28px;font-size:10px;">${u.initials}</span>
+        <div class="user-directory-identity"><div style="font-weight:500;">${u.name}</div><div style="font-size:11px;color:var(--text-3);">${u.email}</div></div>
+        <span class="user-directory-department" style="font-size:12px;">${u.dept}</span>
+        <span class="user-directory-risk"><span class="risk-pill ${u.cls}">${u.risk}</span></span>
+        <span class="user-directory-hits" style="font-family:var(--font-mono);font-size:12px;">${u.hits}</span>
       </div>`).join('')}
+    </div>
     </div>`;
 }
 window.filterUsersTable = () => {
