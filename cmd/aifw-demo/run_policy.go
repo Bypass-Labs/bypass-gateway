@@ -124,32 +124,34 @@ func unlistedRunApplicationHost(services []applicationpolicy.Service) string {
 	}
 }
 
-// lockedRunDetectedRules retains only detector matches that tenant policy is
-// not allowed to weaken. Configurable managed matches are represented by
-// runtime outcomes instead, which prevents disabled rules from leaking into
+// lockedRunDetectedRules retains only detector matches outside the managed
+// catalog, which tenant lifecycle policy cannot represent. Every known managed
+// match (including one with a former fail_closed default marker) is represented
+// by a runtime outcome instead, preventing disabled rules from leaking into
 // response and audit evidence as if they had been enforced.
 func lockedRunDetectedRules(detected []string) []string {
 	locked := make([]string, 0, len(detected))
 	for _, id := range detected {
-		_, failClosed, managed := managedRuleDefinition(id)
-		if !managed || failClosed {
+		_, _, managed := managedRuleDefinition(id)
+		if !managed {
 			locked = append(locked, id)
 		}
 	}
 	return locked
 }
 
-// runDetectorBlockLocked reports whether a detector block must retain its
-// independent fail-closed enforcement. Blocks without rule IDs are produced
-// by normalization failures; unknown IDs and session escalation also cannot
-// be overridden by tenant-managed rule controls.
+// runDetectorBlockLocked reports whether a detector block lacks an applicable
+// tenant-managed lifecycle control. Blocks without rule IDs are produced by
+// normalization failures; unknown IDs and session escalation cannot be
+// overridden by managed-rule controls. Known managed IDs always defer to the
+// published status/action, regardless of their pack default marker.
 func runDetectorBlockLocked(detected []string, sessionEscalated bool) bool {
 	if sessionEscalated || len(detected) == 0 {
 		return true
 	}
 	for _, id := range detected {
-		_, failClosed, managed := managedRuleDefinition(id)
-		if !managed || failClosed {
+		_, _, managed := managedRuleDefinition(id)
+		if !managed {
 			return true
 		}
 	}

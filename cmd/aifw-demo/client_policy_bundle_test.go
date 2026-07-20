@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/aifw/aifw/internal/policy"
 )
 
@@ -35,18 +37,25 @@ func TestClientPolicyBundleV2ReturnsAtomicEnforcementSnapshot(t *testing.T) {
 		now := time.Now().UTC()
 		document.Rules = append(document.Rules, tenantRule{
 			ID: "rule_custom_1", Version: 1, Name: "Monitor finance secrets", Source: ruleSourceManual,
-			Status: ruleStatusActive, ConfiguredAction: ruleActionMonitor, Severity: "high",
+			Status: ruleStatusActive, ConfiguredAction: ruleActionMonitor, Priority: 42, Severity: "high",
 			Conditions: ruleConditions{Applications: []string{"chatgpt"}, Roles: []string{"finance"}, DataTypes: []string{"api_key"}},
 			Validation: ruleValidationResult{Valid: true, Errors: []string{}, Warnings: []string{}, CheckedAt: now},
 			CreatedAt:  now, UpdatedAt: now,
 		})
+		document.ManagedRules["R-EN-PI-001"] = managedRuleControl{
+			ConfiguredAction: ruleActionMonitor,
+			Status:           ruleStatusActive,
+			Priority:         7,
+			Version:          2,
+			UpdatedAt:        now,
+		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123&capability="+clientPolicyCapabilityPriorityAdminV1, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res := httptest.NewRecorder()
 	server.handleClientPolicyBundle(res, req)
@@ -57,10 +66,46 @@ func TestClientPolicyBundleV2ReturnsAtomicEnforcementSnapshot(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &bundle); err != nil {
 		t.Fatal(err)
 	}
+	managedPack := builtin.MustLoad()
 	if bundle.SchemaVersion != 2 || bundle.PolicyVersion == "" || !validClientBundleVersion(bundle.BundleVersion) || bundle.ApplicationPolicy.Mode != applicationpolicy.ModeAllowlist ||
-		len(bundle.ApplicationPolicy.Services) != len(builtinTools) || len(bundle.CustomRules) != 1 || len(bundle.ManagedRules) == 0 ||
-		bundle.ManagedRulePackVersion == "" || len(bundle.Policies) == 0 || bundle.EvidenceProof == nil {
+		len(bundle.ApplicationPolicy.Services) != len(builtinTools) || len(bundle.CustomRules) != 1 || len(bundle.ManagedRules) != len(managedPack.Rules)+len(managedPack.Combos) ||
+		bundle.ManagedRulePackVersion != managedPack.Version || len(bundle.Policies) == 0 || bundle.EvidenceProof == nil {
 		t.Fatalf("bundle=%+v", bundle)
+	}
+	formerFailClosedFound := false
+	defaultPriorityFound := false
+	for _, control := range bundle.ManagedRules {
+		if control.OverrideLocked {
+			t.Fatalf("managed rule %s retained retired override lock", control.ID)
+		}
+		if control.ID == "R-EN-PI-001" {
+			formerFailClosedFound = true
+			if control.ConfiguredAction != ruleActionMonitor || control.EffectiveAction != ruleActionMonitor ||
+				control.Status != ruleStatusActive || control.Priority != 7 {
+				t.Fatalf("former fail-closed tenant control = %+v, want active monitor", control)
+			}
+		}
+		if control.ID == "R-EN-PI-004" {
+			defaultPriorityFound = control.Priority == 30
+		}
+	}
+	if !formerFailClosedFound {
+		t.Fatal("complete bundle omitted former fail-closed managed rule")
+	}
+	if !defaultPriorityFound || bundle.CustomRules[0].Priority != 42 {
+		t.Fatalf("desktop priorities: default=%v custom=%+v", defaultPriorityFound, bundle.CustomRules)
+	}
+	unsigned := bundle
+	unsigned.BundleVersion = ""
+	unsigned.EvidenceProof = nil
+	unsignedBytes, err := json.Marshal(unsigned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unsignedHash := sha256.Sum256(unsignedBytes)
+	wantBundleVersion := fmt.Sprintf("pb_%x", unsignedHash[:16])
+	if bundle.BundleVersion != wantBundleVersion {
+		t.Fatalf("priority-bearing bundle_version = %q, want %q", bundle.BundleVersion, wantBundleVersion)
 	}
 	if err := verifyEvidenceProof(server.rt.orgSigner, bundle.EvidenceProof, org.TenantID, "device-123", evidenceSurfacePB, bundle.PolicyVersion, bundle.BundleVersion); err != nil {
 		t.Fatalf("desktop evidence proof: %v", err)
@@ -144,7 +189,7 @@ func TestClientPolicyBundleCarriesAssignedRoleBudgets(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123&capability="+clientPolicyCapabilityPriorityAdminV1, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res := httptest.NewRecorder()
 	server.handleClientPolicyBundle(res, req)
@@ -170,6 +215,12 @@ func TestClientPolicyBundleRequiresExactSchemaAndDeviceAuth(t *testing.T) {
 	server.handleClientPolicyBundle(wrongSchema, httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?app_id=app-a&device_id=device-123", nil))
 	if wrongSchema.Code != http.StatusNotAcceptable {
 		t.Fatalf("schema status=%d body=%s", wrongSchema.Code, wrongSchema.Body.String())
+	}
+	unsupportedCapability := httptest.NewRecorder()
+	server.handleClientPolicyBundle(unsupportedCapability, httptest.NewRequest(http.MethodGet,
+		"/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123&capability=unbounded-future", nil))
+	if unsupportedCapability.Code != http.StatusNotAcceptable {
+		t.Fatalf("capability status=%d body=%s", unsupportedCapability.Code, unsupportedCapability.Body.String())
 	}
 
 	registerTokenTestDevice(t, server, org, "device-123")

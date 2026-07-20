@@ -144,6 +144,13 @@ export interface SensorEvent {
   rule_ids?: string[];
   verdict?: 'allow' | 'block';
   model?: string;
+  // For a locally blocked submission these identify the top-level page where
+  // the user attempted to send. status_code=403 is the local enforcement
+  // result; it does not claim that a provider request reached the network.
+  host?: string;
+  path?: string;
+  status_code?: number;
+  version?: string;
   policy_version?: string;
   bundle_version?: string;
   application_policy_version?: string;
@@ -187,7 +194,7 @@ export interface ComboRule {
 }
 
 // Message types between content scripts and service worker.
-export type MessageType = 'CHECK_VERDICT' | 'GET_APPLICATION_DECISION' | 'REPORT_DISCOVERY' | 'REPORT_APPLICATION_DECISION' | 'REPORT_BLOCK' | 'REPORT_FLAG' | 'REPORT_USAGE' | 'GET_STATUS' | 'ACTIVATE_ENROLLMENT' | 'SYNC_BUNDLE' | 'UNENROLL';
+export type MessageType = 'CHECK_VERDICT' | 'GET_APPLICATION_DECISION' | 'REPORT_DISCOVERY' | 'REPORT_APPLICATION_DECISION' | 'REPORT_BLOCK' | 'REPORT_FLAG' | 'REPORT_USAGE' | 'GET_STATUS' | 'ACTIVATE_ENROLLMENT' | 'SYNC_BUNDLE' | 'QA_TELEMETRY_BARRIER' | 'UNENROLL';
 
 export interface CheckVerdictRequest {
   type: 'CHECK_VERDICT';
@@ -280,6 +287,18 @@ export interface SyncBundleResponse {
   error?: string;
 }
 
+export interface QATelemetryBarrierRequest {
+  type: 'QA_TELEMETRY_BARRIER';
+}
+
+export interface QATelemetryBarrierResponse {
+  ok: boolean;
+  pending_usage_posts: number;
+  queued_sensor_events: number;
+  sensor_flushes: number;
+  error?: string;
+}
+
 export interface ActivateEnrollmentRequest {
   type: 'ACTIVATE_ENROLLMENT';
   app_id: string;
@@ -314,4 +333,5 @@ export type SensorMessage =
   | GetStatusRequest
   | ActivateEnrollmentRequest
   | SyncBundleRequest
+  | QATelemetryBarrierRequest
   | UnenrollRequest;

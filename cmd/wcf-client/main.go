@@ -36,7 +36,7 @@ func main() {
 	listen := flag.String("listen", "", "Local proxy address (default localhost:8400)")
 	dashboard := flag.String("dashboard", "", "Dashboard address (default localhost:8401)")
 	install := flag.Bool("install", false, "Install the platform background service (unavailable for Windows per-user routing)")
-	remove := flag.Bool("remove", false, "Remove Windows service")
+	remove := flag.Bool("remove", false, "Remove the platform background service")
 	clearProxy := flag.Bool("clear-proxy", false, "Undo any system proxy this client set, then exit (used by the uninstaller)")
 	uninstallCleanup := flag.Bool("uninstall-cleanup", false, "Remove proxy settings, CA trust, local CA material, and persisted credentials, then exit")
 	removeUpgradeState := flag.Bool("remove-upgrade-state", false, "Also remove any MSI upgrade recovery state (valid only with --uninstall-cleanup)")
@@ -58,6 +58,7 @@ func main() {
 	enrollOnly := flag.Bool("enroll-only", false, "Enroll this installation with --tenant-url and --app-id, persist the result, then exit")
 	windowsCATrustHelper := flag.String("windows-ca-trust-helper", "", "Internal Windows CA trust mutation mode")
 	windowsCATrustLauncher := flag.String("windows-ca-trust-launcher", "", "Internal Windows CA trust elevation launcher")
+	linuxCATrustHelper := flag.String("linux-ca-trust-helper", "", "Internal Linux CA trust mutation mode")
 	ver := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
 	machineTrustModes := 0
@@ -72,7 +73,7 @@ func main() {
 		}
 	}
 	if machineTrustModes != 0 {
-		if machineTrustModes != 1 || *windowsCATrustHelper != "" || *windowsCATrustLauncher != "" {
+		if machineTrustModes != 1 || *windowsCATrustHelper != "" || *windowsCATrustLauncher != "" || *linuxCATrustHelper != "" {
 			fmt.Fprintln(os.Stderr, "conflicting internal Windows CA trust modes")
 			os.Exit(2)
 		}
@@ -89,20 +90,35 @@ func main() {
 	// Internal trust modes run before logging or any configDir evaluation. An
 	// over-the-shoulder UAC administrator must never create or mutate WCF state
 	// in the administrator's profile before the installed owner is validated.
-	if *windowsCATrustHelper != "" || *windowsCATrustLauncher != "" {
-		if *windowsCATrustHelper != "" && *windowsCATrustLauncher != "" {
-			fmt.Fprintln(os.Stderr, "conflicting Windows CA trust modes")
+	if *windowsCATrustHelper != "" || *windowsCATrustLauncher != "" || *linuxCATrustHelper != "" {
+		trustModeCount := 0
+		for _, selected := range []bool{
+			*windowsCATrustHelper != "",
+			*windowsCATrustLauncher != "",
+			*linuxCATrustHelper != "",
+		} {
+			if selected {
+				trustModeCount++
+			}
+		}
+		if trustModeCount != 1 {
+			fmt.Fprintln(os.Stderr, "conflicting internal CA trust modes")
 			os.Exit(2)
 		}
 		var err error
-		if *windowsCATrustHelper != "" {
+		processExitCode := windowsCATrustProcessExitCode
+		switch {
+		case *windowsCATrustHelper != "":
 			err = runWindowsCATrustHelperMode(*windowsCATrustHelper)
-		} else {
+		case *windowsCATrustLauncher != "":
 			err = runWindowsCATrustLauncherMode(*windowsCATrustLauncher)
+		default:
+			err = runLinuxCATrustHelperMode(*linuxCATrustHelper)
+			processExitCode = linuxCATrustProcessExitCode
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(windowsCATrustProcessExitCode(err))
+			os.Exit(processExitCode(err))
 		}
 		return
 	}
@@ -558,19 +574,23 @@ func main() {
 		goSafe("initial_policy_sync", startupEnforcer.Start)
 	}
 
-	// Route the system through WCF automatically for an enrolled org client. A
-	// clean install or CA rotation is untrusted by definition, so repair exact CA
-	// trust before publishing routing and verify it again afterward. This reaches
-	// installCATrust's bounded stale-CA eviction path instead of permanently
-	// skipping it behind an isCATrusted precondition. A failed startup undoes any
-	// routing via clearSystemProxy in the errCh branch.
+	// Route the system through WCF automatically for an enrolled org client.
+	// Windows and macOS preserve interactive startup trust bootstrap. Linux
+	// background services restore routing only when the exact CA was already
+	// trusted through an explicit dashboard action; startup must not create an
+	// unsolicited privilege prompt. The serialized transaction verifies routing
+	// and trust postconditions and rolls back partial setup.
 	if cfg.IsOrg() && cfg.Enrolled() && ca != nil && systemProxySupported() {
-		if err := dash.activateStartupRouting(
+		activated, activateErr := dash.activateStartupRouting(
 			runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, caCertPath,
-		); err != nil {
-			slog.Warn("auto_proxy_setup_failed", "err", err)
-		} else {
+			startupMayInstallCATrust(),
+		)
+		if activateErr != nil {
+			slog.Warn("auto_proxy_setup_failed", "err", activateErr)
+		} else if activated {
 			slog.Info("auto_proxy_enabled", "addr", runtimeCfg.ProxyAddr)
+		} else {
+			slog.Info("auto_proxy_skipped", "reason", "exact_ca_not_trusted")
 		}
 	}
 
@@ -606,9 +626,14 @@ func main() {
 	// Auto-open browser only on first launch (no mode chosen yet) or
 	// when already authenticated. Unauthenticated users with a mode set
 	// should click Sign In from the dashboard — don't auto-open a
-	// browser tab that may land on a 401 gateway wall.
+	// browser tab that may land on a 401 gateway wall. Background service
+	// processes must never launch UI on login, restart, or crash recovery.
 	go func() {
 		time.Sleep(200 * time.Millisecond)
+		if runningAsBackgroundService() {
+			slog.Info("browser_autolaunch_skipped", "reason", "background_service")
+			return
+		}
 		snap := cfg.Snapshot()
 		if snap.Mode == "" {
 			slog.Info("browser_autolaunch", "target", "setup", "reason", "first_launch")
@@ -759,16 +784,15 @@ func cleanupClientInstallation(
 ) error {
 	proxyErr := clearProxy(proxyAddr)
 	if proxyErr != nil {
-		proxyErr = fmt.Errorf("clear system proxy: %w", proxyErr)
+		// CA trust is part of the routing transaction. If any platform proxy
+		// cleanup is uncertain, removing trust could leave live HTTPS routing
+		// pointed at WCF without a trusted interception certificate.
+		return fmt.Errorf("clear system proxy: %w", proxyErr)
 	}
-	tlsErr := cleanupTLS()
-	if tlsErr != nil {
-		tlsErr = fmt.Errorf("remove TLS state: %w", tlsErr)
-	}
-	if proxyErr != nil || tlsErr != nil {
+	if tlsErr := cleanupTLS(); tlsErr != nil {
 		// The saved proxy/dashboard addresses and CA certificate are ownership
 		// evidence for a later retry. Do not destroy them when OS cleanup fails.
-		return errors.Join(proxyErr, tlsErr)
+		return fmt.Errorf("remove TLS state: %w", tlsErr)
 	}
 	if err := removeCredentials(); err != nil {
 		return fmt.Errorf("remove credential configuration: %w", err)

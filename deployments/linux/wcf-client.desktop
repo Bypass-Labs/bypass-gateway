@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=WebCook Firewall Client
+Comment=Protect and monitor AI traffic with organization policy
+Exec=/usr/bin/wcf-client
+TryExec=/usr/bin/wcf-client
+Terminal=false
+Categories=Network;Security;
+StartupNotify=true

@@ -569,6 +569,10 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 		s.rejectClientEnrollment(w, http.StatusInternalServerError, "token_issue_failed", "failed to sign token", correlationID, responseSchema)
 		return
 	}
+	clientVersion := ""
+	if req.SchemaVersion == clientEnrollmentSchemaVersion {
+		clientVersion = boundedMetadata(req.ClientVersion)
+	}
 
 	refreshToken, err := registerClientEnrollmentContext(r.Context(), s.rt.fleetStore, s.rt.refreshStore, &FleetDevice{
 		DeviceID:           req.DeviceID,
@@ -576,6 +580,8 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 		OS:                 boundedMetadata(device.OS),
 		OSVersion:          boundedMetadata(device.OSVersion),
 		Username:           boundedMetadata(device.Username),
+		Version:            clientVersion,
+		EnrollmentVersion:  clientVersion,
 		Email:              "",
 		TenantID:           rec.TenantID,
 		AppID:              req.AppID,
