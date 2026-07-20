@@ -696,7 +696,10 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"$policyProfileRoot = $nativeAppDataRoot",
 		"$activeProfileRoot = $policyProfileRoot",
 		"$routingAttempted = $true",
-		"Write-NativeRoutingDiagnostics 'initial protection enable'",
+		"$startupProtectionReady = $false",
+		"-not $status.routing_busy",
+		"-not $status.tls_trust_cleanup_required",
+		"Write-NativeRoutingDiagnostics 'startup protection activation'",
 		"Write-NativeRoutingDiagnostics 'machine trust placement'",
 		"Write-NativeRoutingDiagnostics 'machine trust removal'",
 		"status_error=",
@@ -741,39 +744,39 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		t.Fatal("release workflow still uses Get-ItemPropertyValue for an expected-missing WCF marker")
 	}
 
-	initialEnable := strings.Index(workflowText, `$routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post`)
-	if initialEnable < 0 {
-		t.Fatal("release workflow is missing the native routing enable request")
+	startupActivation := strings.Index(workflowText, `$startupProtectionReady = $false`)
+	if startupActivation < 0 {
+		t.Fatal("release workflow is missing the automatic startup protection wait")
 	}
-	beforeEnable := workflowText[:initialEnable]
-	canonicalProfile := strings.LastIndex(beforeEnable, "$policyProfileRoot = $nativeAppDataRoot")
-	activeProfile := strings.LastIndex(beforeEnable, "$activeProfileRoot = $policyProfileRoot")
-	routingAttempted := strings.LastIndex(beforeEnable, "$routingAttempted = $true")
+	beforeActivation := workflowText[:startupActivation]
+	canonicalProfile := strings.LastIndex(beforeActivation, "$policyProfileRoot = $nativeAppDataRoot")
+	activeProfile := strings.LastIndex(beforeActivation, "$activeProfileRoot = $policyProfileRoot")
+	routingAttempted := strings.LastIndex(beforeActivation, "$routingAttempted = $true")
 	if canonicalProfile < 0 || activeProfile < canonicalProfile || routingAttempted < activeProfile {
-		t.Fatal("native smoke must bind the canonical owner profile and mark routing attempted before enabling protection")
+		t.Fatal("native smoke must bind the canonical owner profile and mark routing attempted before waiting for startup protection")
 	}
-	afterEnable := workflowText[initialEnable:]
-	diagnostics := strings.Index(afterEnable, "Write-NativeRoutingDiagnostics 'initial protection enable'")
-	partialCleanup := strings.Index(afterEnable, "if (($routingAttempted -or $routingEnabled)")
+	afterActivation := workflowText[startupActivation:]
+	diagnostics := strings.Index(afterActivation, "Write-NativeRoutingDiagnostics 'startup protection activation'")
+	partialCleanup := strings.Index(afterActivation, "if (($routingAttempted -or $routingEnabled)")
 	if diagnostics < 0 || partialCleanup < diagnostics {
-		t.Fatal("native routing failures must emit diagnostics before partial-attempt cleanup")
+		t.Fatal("startup routing failures must emit diagnostics before partial-attempt cleanup")
 	}
-	cleanupBlock := afterEnable[partialCleanup:]
+	cleanupBlock := afterActivation[partialCleanup:]
 	if !strings.Contains(cleanupBlock, `-Body '{"enable":false}'`) ||
 		!strings.Contains(cleanupBlock, `-Body '{"action":"remove"}'`) {
 		t.Fatal("partial-attempt cleanup must remove both system routing and CA trust")
 	}
 
-	proxyResolution := strings.Index(afterEnable, "Windows system proxy did not resolve Claude through WCF")
-	tlsBlock := strings.Index(afterEnable, "Inspected HTTPS policy result was status=")
-	recentRequest := strings.Index(afterEnable, "Inspected Claude block was not recorded in Recent Requests")
+	proxyResolution := strings.Index(afterActivation, "Windows system proxy did not resolve Claude through WCF")
+	tlsBlock := strings.Index(afterActivation, "Inspected HTTPS policy result was status=")
+	recentRequest := strings.Index(afterActivation, "Inspected Claude block was not recorded in Recent Requests")
 	if proxyResolution < 0 || tlsBlock < proxyResolution || recentRequest < tlsBlock {
 		t.Fatal("native diagnostics hardening must retain ordered OS routing, inspected TLS, and Recent Requests assertions")
 	}
 
 	diagnosticUpload := strings.Index(workflowText, "- name: Upload native Windows smoke failure diagnostics")
 	upgradeSmoke := strings.Index(workflowText, "- name: Native Windows v1.0.9 MSI upgrade preserves enrollment")
-	if diagnosticUpload < initialEnable || upgradeSmoke < diagnosticUpload {
+	if diagnosticUpload < startupActivation || upgradeSmoke < diagnosticUpload {
 		t.Fatal("native failure diagnostics must upload immediately before the upgrade smoke")
 	}
 	uploadStep := workflowText[diagnosticUpload:upgradeSmoke]
