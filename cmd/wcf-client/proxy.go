@@ -1006,10 +1006,13 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			payload["evidence_proof"] = e.EvidenceProof
 		}
 		legacyBody, _ := json.Marshal(payload)
+		// Every current desktop report carries its producer identity. The body
+		// captured above intentionally remains available for the narrow v1.0.14
+		// strict-decoder fallback, where unknown fields must be omitted.
+		payload["source"] = desktopUsageSource()
 		usesCurrentSchema := e.PolicyVersion != ""
 		if usesCurrentSchema {
 			payload["usage_schema_version"] = clientUsageSchemaVersion
-			payload["source"] = desktopUsageSource()
 			payload["matched_rules"] = currentUsageMatchedRules(e)
 		}
 		if usesCurrentSchema && e.ApplicationPolicyVersion != "" {

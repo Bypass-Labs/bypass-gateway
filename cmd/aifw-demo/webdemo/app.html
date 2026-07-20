@@ -8893,7 +8893,7 @@ function fmtTimeAgo(iso) {
 
 // ── Fleet: Activity ────────────────────────────────────────────────────────────
 
-const EMPTY_ACTIVITY_FILTERS = Object.freeze({ provider:'', model:'', user:'', status:'', verdict:'', rule_outcome:'', search:'', evidence_rule_id:'' });
+const EMPTY_ACTIVITY_FILTERS = Object.freeze({ provider:'', model:'', user:'', source:'', status:'', verdict:'', rule_outcome:'', search:'', evidence_rule_id:'' });
 let actPage = 0, actFilters = { ...EMPTY_ACTIVITY_FILTERS };
 const ACT_PAGE_SIZE = 25;
 const ACT_EXPORT_PAGE_SIZE = 500;
@@ -9001,6 +9001,7 @@ function activityParams(limit, offset, filters = actFilters) {
   if (filters.provider) params.set('provider', filters.provider);
   if (filters.model)    params.set('model', filters.model);
   if (filters.user)     params.set('user', filters.user);
+  if (filters.source)   params.set('source', filters.source);
   if (filters.status)   params.set('status', filters.status);
   if (filters.verdict)  params.set('verdict', filters.verdict);
   if (filters.rule_outcome) params.set('rule_outcome', filters.rule_outcome);
@@ -9023,9 +9024,9 @@ function clearActivityFilters() {
 window.clearActivityFilters = clearActivityFilters;
 
 function downloadActivityCSV(events) {
-  const hdr = ['Time','User','Provider','Model','Status','Duration (ms)','Tokens In','Tokens Out','Verdict','Rule Outcomes','Evidence Trust','Policy Version','Streaming','Prompt','Response'];
+  const hdr = ['Time','User','Source','Provider','Model','Status','Duration (ms)','Tokens In','Tokens Out','Verdict','Rule Outcomes','Evidence Trust','Policy Version','Streaming','Prompt','Response'];
   const rows = events.map(ev => [
-    ev.timestamp, ev.username||ev.hostname||'', ev.provider||'', ev.model||'',
+    ev.timestamp, ev.username||ev.hostname||'', wcSourceLabel(ev.source), ev.provider||'', ev.model||'',
     ev.status_code||'', ev.duration_ms||'', ev.input_tokens||'', ev.output_tokens||'',
     ev.verdict||'', (ev.rule_outcomes||[]).map(outcome=>`${outcome.rule_id}:${outcome.configured_action}->${outcome.effective_action}:${outcome.outcome}`).join('; '),
     activityEvidenceTrust(ev).value, ev.policy_version||'', ev.streaming?'yes':'no', (ev.user_prompt||'').replace(/[\r\n]+/g,' ').substring(0,500), (ev.ai_response||'').replace(/[\r\n]+/g,' ').substring(0,500)
@@ -9124,10 +9125,11 @@ async function renderActivity() {
   const providers = isRuleEvidence ? [] : (filters.providers || []);
   const models = isRuleEvidence ? [] : (filters.models || []);
   const users = isRuleEvidence ? [] : (filters.users || []);
+  const sources = isRuleEvidence ? [] : (filters.sources || []);
   const verdicts = isRuleEvidence ? [] : (filters.verdicts || []);
   const advertisedRuleOutcomes = Array.isArray(filters.rule_outcomes) ? filters.rule_outcomes : [];
   const ruleOutcomes = isRuleEvidence ? [] : ['monitor','block'].filter(value => !advertisedRuleOutcomes.length || advertisedRuleOutcomes.includes(value));
-  const hasFilters = actFilters.provider || actFilters.model || actFilters.user || actFilters.status || actFilters.verdict || actFilters.rule_outcome || actFilters.search || actFilters.evidence_rule_id;
+  const hasFilters = actFilters.provider || actFilters.model || actFilters.user || actFilters.source || actFilters.status || actFilters.verdict || actFilters.rule_outcome || actFilters.search || actFilters.evidence_rule_id;
   const showing = events.length;
   const totalPages = Math.max(1, Math.ceil(matchedTotal / ACT_PAGE_SIZE));
   const hasMore = (actPage + 1) * ACT_PAGE_SIZE < matchedTotal;
@@ -9213,6 +9215,10 @@ async function renderActivity() {
         <option value="">${t('d.fa.all_users')}</option>
         ${users.map(u => `<option value="${esc(u)}" ${actFilters.user===u?'selected':''}>${esc(u)}</option>`).join('')}
       </select>` : ''}
+      ${sources.length ? `<select data-activity-filter="source" aria-label="Filter activity by source" onchange="actFilters.source=this.value;actPage=0;renderActivity();" style="${fsel}">
+        <option value="">All sources</option>
+        ${sources.map(source => `<option value="${esc(source)}" ${actFilters.source===source?'selected':''}>${esc(wcSourceLabel(source))}</option>`).join('')}
+      </select>` : ''}
       ${!isRuleEvidence?`<select data-activity-filter="status" aria-label="Filter activity by status" onchange="actFilters.status=this.value;actPage=0;renderActivity();" style="${fsel}">
         <option value="">${t('d.fa.all_statuses')}</option>
         <option value="ok" ${actFilters.status==='ok'?'selected':''}>${t('d.fa.success')}</option>
@@ -9249,6 +9255,7 @@ async function renderActivity() {
           <div class="act-ev-row1">
             <span class="act-ev-time" title="${ev.timestamp}">${fmtTimeAgo(ev.timestamp)}</span>
             <span class="act-ev-user">${esc(ev.username || ev.hostname || ev.device_id?.substring(0,12) || '—')}</span>
+            <span class="tag" data-activity-source="${esc(ev.source||'unknown')}" style="background:var(--surface-2);color:var(--text-2);font-size:10px;padding:2px 8px;">${esc(wcSourceLabel(ev.source))}</span>
             <span class="tag" style="background:${appColor(ev.provider||ev.host||'')};color:#fff;font-size:10px;padding:2px 8px;">${esc(ev.provider||ev.host||'—')}</span>
             ${ev.model ? `<span style="font-family:var(--font-mono);font-size:11px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px;" title="${esc(ev.model)}">${esc(ev.model)}</span>` : ''}
             <div class="act-ev-badges">
@@ -9269,7 +9276,7 @@ async function renderActivity() {
         </div>
         ${hasDetail ? `<div class="act-ev-detail" id="${detId}">
           <div class="act-ev-detail-grid">
-            ${ev.source && wcSourceLabel(ev.source) ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.source')}</span><span>${esc(wcSourceLabel(ev.source))}</span></div>` : ''}
+            <div class="act-ev-detail-item"><span class="lbl">${t('d.fa.source')}</span><span>${esc(wcSourceLabel(ev.source))}</span></div>
             ${ev.device_id ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.device_id')}</span><code>${esc(ev.device_id)}</code></div>` : ''}
             ${ev.model ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.model')}</span><code>${esc(ev.model)}</code></div>` : ''}
             ${ev.host ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.host')}</span><code>${esc(ev.host)}</code></div>` : ''}
@@ -9662,7 +9669,7 @@ document.getElementById('userMenu').addEventListener('keydown', function(event) 
    ============================================================================ */
 const wcState = { events:[], policy:null, alerts:[], pendingActivity:null, staged:{}, stagedAdds:[], baseline:null,
   activity:{ shown:25, search:'', sort:'time-new', density:'comfortable', live:true, buffered:0,
-    filters:{provider:new Set(),model:new Set(),user:new Set(),verdict:new Set(),status:new Set()}, openFacets:new Set(['verdict']), pollTimer:null } };
+    filters:{provider:new Set(),model:new Set(),user:new Set(),source:new Set(),verdict:new Set(),status:new Set()}, openFacets:new Set(['verdict']), pollTimer:null } };
 
 const WC_PROV_COLORS = {chatgpt:'#10A37F',openai:'#10A37F',claude:'#C15F3C',anthropic:'#C15F3C',
   gemini:'#1A73E8',google:'#1A73E8',mistral:'#EA580C',perplexity:'#0891B2',deepseek:'#334155',
@@ -9703,7 +9710,7 @@ function wcNormEvent(e,i){
   const v=wcVerdict(e.verdict);
   const outcomes=Array.isArray(e.rule_outcomes)?e.rule_outcomes:[];
   const rr=outcomes.find(o=>o.outcome&&o.outcome!=='allow');
-  return { id:e.request_id||('ev'+i), timestamp:e.timestamp||'', ts:Date.parse(e.timestamp)||Date.now(), source:e.source||'',
+  return { id:e.request_id||('ev'+i), timestamp:e.timestamp||'', ts:Date.parse(e.timestamp)||Date.now(), source:e.source||'unknown',
     deviceId:e.device_id||'',
     user:e.username||e.device_id||'unknown', provider:e.provider||e.host||'—', model:e.model||'—',
     host:e.host||'', path:e.path||'', prompt:e.user_prompt||'', response:e.ai_response||'',
@@ -10040,6 +10047,7 @@ const WC_FACETS=[
   {key:'provider',label:'Provider',get:e=>e.provider},
   {key:'model',label:'Model',get:e=>e.model},
   {key:'user',label:'User',get:e=>e.user},
+  {key:'source',label:'Source',get:e=>wcSourceLabel(e.source)},
   {key:'verdict',label:'Verdict',get:e=>e.verdict},
   {key:'status',label:'HTTP status',get:e=>String(e.status||0)},
 ];
@@ -10057,6 +10065,20 @@ function wcActFiltered(){
   return list;
 }
 function wcActClearFilters(){WC_FACETS.forEach(f=>wcState.activity.filters[f.key].clear());wcState.activity.search='';wcState.activity.shown=25;}
+function wcActExportCSV(){
+  const events=wcActFiltered();
+  const rows=[['Time','User','Source','Provider','Model','Status','Duration (ms)','Tokens','Verdict','Rule Outcomes']];
+  events.forEach(e=>rows.push([
+    e.timestamp,e.user,wcSourceLabel(e.source),e.provider,e.model,e.status,
+    Math.round(e.latency*1000),e.tokens,e.verdict,
+    (e.rule_outcomes||[]).map(outcome=>`${outcome.rule_id}:${outcome.outcome}`).join('; '),
+  ]));
+  const csv=rows.map(row=>row.map(value=>'"'+String(value??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  const blob=new Blob([csv],{type:'text/csv'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='fleet-activity-'+new Date().toISOString().slice(0,10)+'.csv';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),0);
+  showToast(`${events.length} records exported`);
+}
 async function wcActivity(){
   const target=document.getElementById('content');
   const A=wcState.activity;
@@ -10117,7 +10139,7 @@ function wcActPaint(){
     <div class="card v-${e.vcls}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="Open event details">
       <span class="time">${wcFmtAgo(e.ts)}</span>
       <span class="user" title="${esc(e.user)}">${esc(e.user)}</span>
-      <span class="pm"><span class="dot" style="background:${wcProvColor(e.provider)}"></span><span class="model">${e.source?`${esc(wcSourceLabel(e.source)||e.source)} · `:''}${esc(e.model)} · ${esc(wcAppName(e.provider))}</span></span>
+      <span class="pm" data-activity-source="${esc(e.source)}"><span class="dot" style="background:${wcProvColor(e.provider)}"></span><span class="model">${esc(wcSourceLabel(e.source))} · ${esc(wcAppName(e.provider))}</span></span>
       <span class="prompt">${e.prompt?('“'+esc(e.prompt)+'”'):'<span style="font-style:normal;color:var(--faint)">no prompt captured</span>'}</span>
       <span class="badge-wrap"><span class="badge b-${e.vcls}">${esc(e.verdict)}</span></span>
       <span class="meta"><span class="${e.status>=400?'err':''}">HTTP ${e.status||'—'}</span><span class="${e.latency>2?'slow':''}">${e.latency.toFixed(1)}s</span><span>${wcNum(e.tokens)} tok</span>${e.streaming?'<span>SSE</span>':''}</span>
@@ -10127,7 +10149,7 @@ function wcActPaint(){
     ? `Rule evidence: ${esc(A.evidenceRule)} · durable structured outcomes, last 30 days`
     : (A.bufferLimit?`Scope: current gateway process · newest ${wcNum(A.bufferLimit)} requests`:'Scope: current gateway process');
   const evBanner=A.evidenceRule?`<div class="notice" style="margin:6px 0 10px"><h4>Showing matches for rule <span class="mono">${esc(A.evidenceRule)}</span></h4><p>Read-only durable metadata — raw prompts and responses are not retained here.${A.evidenceNotice?' '+esc(A.evidenceNotice):''}</p><div class="acts"><button class="btn sm" id="wcEvClear">Clear rule filter</button></div></div>`:'';
-  root.innerHTML=pageHead({title:t('d.crumb.activity'),desc:esc(t('d.hd.activity.sub'))})+evBanner+`
+  root.innerHTML=pageHead({title:t('d.crumb.activity'),desc:esc(t('d.hd.activity.sub')),actions:'<button class="btn" id="wcActExport">Export CSV</button>'})+evBanner+`
     <div class="widget" style="margin-bottom:10px"><div class="an-stats">
       <div class="an-stat"><span class="k">Requests</span><div class="v">${wcNum(total)}</div></div>
       <div class="an-stat"><span class="k">Users</span><div class="v">${wcNum(users)}</div></div>
@@ -10173,6 +10195,7 @@ function wcActPaint(){
   root.querySelector('#wcSort').onchange=e=>{A.sort=e.target.value;wcActPaint();};
   root.querySelector('#wcDenC').onclick=()=>{A.density='comfortable';wcActPaint();};
   root.querySelector('#wcDenX').onclick=()=>{A.density='compact';wcActPaint();};
+  root.querySelector('#wcActExport').onclick=wcActExportCSV;
   const lm=root.querySelector('#wcLoadMore'); if(lm) lm.onclick=()=>{A.shown+=25;wcActPaint();};
   const evc=root.querySelector('#wcEvClear'); if(evc) evc.onclick=wcActClearEvidence;
   wcActWireRows(root);
@@ -10201,7 +10224,7 @@ function wcActStartPolling(){
     }catch(_){}
   },8000);
 }
-function wcSourceLabel(s){return {extension:'Browser extension',macos:'macOS client',windows:'Windows client',linux:'Linux client'}[String(s||'').toLowerCase()]||'';}
+function wcSourceLabel(s){return {extension:'Browser extension',macos:'macOS client',windows:'Windows client',linux:'Linux client',unknown:'Unknown / legacy'}[String(s||'').toLowerCase()]||'Unknown / legacy';}
 function wcOpenEvent(id){
   const e=wcState.activity.events.find(x=>x.id===id); if(!e) return;
   const rule = e.matched.length?e.matched[0]:(e.ruleId||'');
@@ -10213,7 +10236,7 @@ function wcOpenEvent(id){
       <span class="k">Time</span><time class="v" data-audit-timestamp datetime="${esc(auditTimestamp)}">${esc(fmtTime(auditTimestamp))} · ${esc(wcFmtAgo(e.ts))}</time>
       <span class="k">User</span><span class="v">${esc(e.user)}</span>
       ${e.deviceId?`<span class="k">Device ID</span><code class="v" data-activity-device-id>${esc(e.deviceId)}</code>`:''}
-      ${srcLabel?`<span class="k">Source</span><span class="v">${esc(srcLabel)}</span>`:''}
+      <span class="k">Source</span><span class="v">${esc(srcLabel)}</span>
       ${e.verdict_source?`<span class="k">Verdict source</span><code class="v" data-audit-verdict-source>${esc(e.verdict_source)}</code>`:''}
       <span class="k">Application</span><span class="v">${esc(wcAppName(e.provider))}</span>
       <span class="k">Provider</span><span class="v">${esc(e.provider)}</span>
