@@ -110,6 +110,29 @@ for command in apt-get awk bash cat certutil chmod cmp cp curl cut date dirname 
   command -v "$command" >/dev/null 2>&1 || die "required command is unavailable: $command"
 done
 [[ -x /usr/bin/python3 ]] || die 'the exact system Python executable /usr/bin/python3 is required'
+node_binary="$(realpath -e -- "$(command -v node)")"
+npm_cli="$(realpath -e -- "$(command -v npm)")"
+if ! /usr/bin/python3 -I - "$node_binary" "$npm_cli" <<'PY'
+import os
+import stat
+import sys
+
+uid = os.getuid()
+node_binary, npm_cli = sys.argv[1:]
+for path in (node_binary, npm_cli):
+    info = os.lstat(path)
+    if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
+        raise SystemExit(f"runtime is not a canonical regular file: {path}")
+    if info.st_uid not in {0, uid}:
+        raise SystemExit(f"runtime has an unsafe owner: {path}")
+    if stat.S_IMODE(info.st_mode) & 0o022:
+        raise SystemExit(f"runtime is group/world writable: {path}")
+if not os.access(node_binary, os.X_OK):
+    raise SystemExit(f"Node.js runtime is not executable: {node_binary}")
+PY
+then
+  die 'Node.js or npm resolves to an unsafe runtime file'
+fi
 ubuntu_id="$(awk -F= '$1 == "ID" {gsub(/^\"|\"$/, "", $2); print $2}' /etc/os-release 2>/dev/null)"
 [[ "$ubuntu_id" == ubuntu ]] || die 'this installed-product journey requires Ubuntu'
 sudo -n true >/dev/null 2>&1 || die 'passwordless sudo is required in the disposable VM'
@@ -207,8 +230,11 @@ with open(path, encoding="utf-8") as stream:
 PY
 done
 
-node -e 'const [major,minor]=process.versions.node.split(".").map(Number);process.exit(major>20||(major===20&&minor>=19)?0:1)' || \
+env -u NODE_OPTIONS -u NODE_PATH \
+  "$node_binary" -e 'const [major,minor]=process.versions.node.split(".").map(Number);process.exit(major>20||(major===20&&minor>=19)?0:1)' || \
   die 'Node.js 20.19 or newer is required'
+env -u NODE_OPTIONS -u NODE_PATH "$node_binary" "$npm_cli" --version >/dev/null || \
+  die 'npm is not runnable with the validated Node.js runtime'
 
 evidence_dir="$(realpath -m -- "$evidence_dir")"
 evidence_parent="$(dirname -- "$evidence_dir")"
@@ -222,6 +248,15 @@ evidence_parent_mode="$(stat -c '%a' -- "$evidence_parent")"
 [[ ! -e "$evidence_dir" && ! -L "$evidence_dir" ]] || \
   die "evidence directory already exists: $evidence_dir"
 mkdir -m 0700 -- "$evidence_dir"
+{
+  printf 'node_binary=%s\n' "$node_binary"
+  printf 'node_version=%s\n' "$(env -u NODE_OPTIONS -u NODE_PATH "$node_binary" --version)"
+  printf 'node_sha256=%s\n' "$(sha256sum "$node_binary" | awk '{print $1}')"
+  printf 'npm_cli=%s\n' "$npm_cli"
+  printf 'npm_version=%s\n' \
+    "$(env -u NODE_OPTIONS -u NODE_PATH "$node_binary" "$npm_cli" --version)"
+  printf 'npm_cli_sha256=%s\n' "$(sha256sum "$npm_cli" | awk '{print $1}')"
+} >"$evidence_dir/node-runtime.txt"
 python3 "$dashboard_test" >"$evidence_dir/dashboard-helper-tests.stdout.log" \
   2>"$evidence_dir/dashboard-helper-tests.stderr.log" || \
   die 'dashboard CDP helper regression tests failed'
@@ -2002,12 +2037,14 @@ install -m 0600 "$product_spec" \
   cd "$playwright_root"
   HOME="$playwright_home" TMPDIR="$playwright_tmp" npm_config_cache="$work_dir/npm-cache" \
     timeout --signal=TERM --kill-after=10s 600s \
-    npm ci --ignore-scripts --no-audit --no-fund
+    env -u NODE_OPTIONS -u NODE_PATH \
+      "$node_binary" "$npm_cli" ci --ignore-scripts --no-audit --no-fund
 ) >"$evidence_dir/npm-ci.stdout.log" 2>"$evidence_dir/npm-ci.stderr.log"
 playwright_bin="$playwright_root/node_modules/.bin/playwright"
 [[ -x "$playwright_bin" ]] || die 'self-contained Playwright installation is incomplete'
 HOME="$playwright_home" TMPDIR="$playwright_tmp" PLAYWRIGHT_BROWSERS_PATH="$playwright_browsers" \
-  timeout --signal=TERM --kill-after=10s 600s "$playwright_bin" install chromium \
+  timeout --signal=TERM --kill-after=10s 600s env -u NODE_OPTIONS -u NODE_PATH \
+    "$node_binary" "$playwright_bin" install chromium \
   >"$evidence_dir/playwright-browser-install.stdout.log" \
   2>"$evidence_dir/playwright-browser-install.stderr.log"
 [[ -d "$playwright_browsers" && ! -L "$playwright_browsers" ]] || \
@@ -2062,7 +2099,7 @@ run_product_spec_phase() {
   (
     cd "$playwright_root"
     timeout --signal=TERM --kill-after=10s 240s env -i "${environment[@]}" \
-      "$playwright_bin" test \
+      "$node_binary" "$playwright_bin" test \
       cmd/aifw-demo/webdemo/test/activity-linux-installed-real.spec.ts \
       --config "$playwright_root/playwright.config.ts" --reporter=line
   ) >"$evidence_dir/playwright-${phase}.stdout.log" \
