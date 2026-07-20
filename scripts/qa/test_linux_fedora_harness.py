@@ -3,8 +3,15 @@
 
 from __future__ import annotations
 
+import json
+import os
 import pathlib
 import re
+import shlex
+import stat
+import subprocess
+import sys
+import tempfile
 import unittest
 
 
@@ -163,6 +170,306 @@ class InstalledProductNodeRuntimeTests(unittest.TestCase):
         self.assertIn('>"$evidence_dir/node-runtime.txt"', self.source)
         self.assertIn("node_sha256=%s", self.source)
         self.assertIn("npm_cli_sha256=%s", self.source)
+
+
+class InstalledProductLoggerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.source = INSTALLED_PRODUCT_HARNESS.read_text(encoding="utf-8")
+
+    @classmethod
+    def function_body(cls, name: str, next_name: str) -> str:
+        start = cls.source.index(f"{name}() {{")
+        end = cls.source.index(f"\n{next_name}() {{", start)
+        return cls.source[start:end]
+
+    def logger_fixture_source(self, root: pathlib.Path, inherit_writer: bool) -> str:
+        functions = "\n\n".join(
+            (
+                self.function_body("process_start_time", "process_executable_identity"),
+                self.function_body("process_executable_identity", "wait_for_process_quiescent"),
+                self.function_body("wait_for_process_quiescent", "journey_tee_is_exact"),
+                self.function_body("journey_tee_is_exact", "process_command_exact"),
+                self.function_body("process_state", "manager_value"),
+                self.function_body("start_journey_log", "close_journey_log"),
+                self.function_body("close_journey_log", "capture_manager_environment_observation"),
+            )
+        )
+        evidence = root / "evidence"
+        work = root / "work"
+        child_launch = (
+            "sleep 30 &"
+            if inherit_writer
+            else "sleep 30 >/dev/null 2>&1 3>&- 4>&- 5>&- &"
+        )
+        expected_status = "-ne 0" if inherit_writer else "-eq 0"
+        return f"""
+set -uo pipefail
+umask 077
+evidence_dir={shlex.quote(str(evidence))}
+work_dir={shlex.quote(str(work))}
+mkdir -m 0700 -- "$evidence_dir" "$work_dir"
+journey_log_fifo="$work_dir/journey-log.fifo"
+journey_log_fifo_created=0
+journey_log_open=0
+journey_log_fifo_device=""
+journey_log_fifo_inode=""
+journey_log_writer_open=0
+journey_tee_pid=""
+journey_tee_started=0
+journey_tee_binary=""
+journey_tee_process_start=""
+journey_tee_executable_identity=""
+journey_terminal_fds_saved=0
+{functions}
+start_journey_log
+printf 'logger-regression-byte\\n'
+{child_launch}
+holder_pid=$!
+set +e
+close_journey_log
+close_status=$?
+set -e
+kill -TERM "$holder_pid" >/dev/null 2>&1 || true
+wait "$holder_pid" 2>/dev/null || true
+[[ "$close_status" {expected_status} ]]
+[[ "$journey_tee_started" == 0 ]]
+[[ ! -r "/proc/$journey_tee_pid/stat" ]]
+grep -Fxq 'logger-regression-byte' "$evidence_dir/journey.log"
+"""
+
+    def test_process_identity_dereferences_proc_executable(self) -> None:
+        helper = self.function_body(
+            "process_executable_identity", "wait_for_process_quiescent"
+        )
+        self.assertIn("stat -L -c '%d:%i'", helper)
+        self.assertNotRegex(
+            self.source,
+            r"stat -c ['\"]%[di]['\"] -- ['\"]?/proc/\$[^/]+/exe",
+        )
+        for stored_name in (
+            "demo_executable_identity",
+            "download_fixture_executable_identity",
+            "journey_tee_executable_identity",
+        ):
+            self.assertGreaterEqual(self.source.count(stored_name), 3)
+
+    def test_long_lived_children_do_not_inherit_logger_descriptors(self) -> None:
+        tee = self.function_body("start_journey_log", "close_journey_log")
+        browser = self.function_body("launch_browser", "nss_db_has_exact_ca")
+        fixture_start = self.source[
+            self.source.index(
+                "log_step 'Starting the owned immutable release-download fixture"
+            ) : self.source.index(
+                "log_step 'Starting the exact real aifw-demo binary"
+            )
+        ]
+        demo_start = self.source[
+            self.source.index("log_step 'Starting the exact real aifw-demo binary") :
+            self.source.index(
+                "log_step 'Creating a real account, organization, and active"
+            )
+        ]
+        self.assertIn('>&3 2>&4 3>&- 4>&- 5>&- &', tee)
+        for segment in (browser, fixture_start, demo_start):
+            with self.subTest(segment=segment[:40]):
+                self.assertIn("3>&- 4>&- 5>&- &", segment)
+
+    def test_logger_close_is_bounded_and_identity_checked(self) -> None:
+        close = self.function_body(
+            "close_journey_log", "capture_manager_environment_observation"
+        )
+        self.assertIn('wait_for_process_quiescent "$journey_tee_pid"', close)
+        self.assertEqual(close.count("if journey_tee_is_exact; then"), 2)
+        self.assertIn('kill -TERM "$journey_tee_pid"', close)
+        self.assertIn('kill -KILL "$journey_tee_pid"', close)
+        wait_index = close.index('wait "$journey_tee_pid"')
+        quiescent_guard = close.rfind("if ((tee_quiescent == 1)); then", 0, wait_index)
+        self.assertGreaterEqual(quiescent_guard, 0)
+
+    def test_protected_status_evidence_is_allowlisted_not_raw(self) -> None:
+        sanitizer = self.function_body(
+            "write_client_status_observation", "wait_for_client_policy"
+        )
+        self.assertNotIn('"app_id"', sanitizer)
+        self.assertNotIn('"email"', sanitizer)
+        self.assertNotIn('"token"', sanitizer)
+        self.assertNotIn(
+            'cp -- "$status_file" "$evidence_dir/status-protected-restart.json"',
+            self.source,
+        )
+        self.assertIn(
+            'write_client_status_observation '
+            '"$evidence_dir/status-protected-restart.json" protected',
+            self.source,
+        )
+
+    def test_protected_status_sanitizer_drops_ephemeral_credentials(self) -> None:
+        status = {
+            "mode": "org",
+            "enrolled": True,
+            "authenticated": True,
+            "platform": "linux",
+            "version": "1.2.3",
+            "enforcement_on": True,
+            "enforcement_ready": True,
+            "routing_busy": False,
+            "policy_sync_ready": True,
+            "policy_sync_error": "",
+            "policy_version": "policy-v1",
+            "bundle_version": "bundle-v1",
+            "policy_source": "gateway",
+            "system_proxy_set": True,
+            "system_proxy_auto_supported": True,
+            "routing_state": "ready",
+            "routing_partial": False,
+            "tls_trusted": True,
+            "tls_trust_cleanup_required": False,
+            "app_id": "ephemeral-app-id",
+            "email": "ephemeral@example.test",
+            "token": "ephemeral-token",
+        }
+        sanitizer = self.function_body(
+            "write_client_status_observation", "wait_for_client_policy"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            evidence = root / "evidence"
+            evidence.mkdir(mode=0o700)
+            status_path = root / "status.json"
+            status_path.write_text(json.dumps(status), encoding="utf-8")
+            output = evidence / "protected.json"
+            script = f"""
+set -euo pipefail
+status_file={shlex.quote(str(status_path))}
+evidence_dir={shlex.quote(str(evidence))}
+expected_client_version=1.2.3
+{sanitizer}
+write_client_status_observation {shlex.quote(str(output))} protected
+"""
+            result = subprocess.run(
+                ["bash", "-c", script],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=f"stdout={result.stdout!r}\nstderr={result.stderr!r}",
+            )
+            observation = json.loads(output.read_text(encoding="utf-8"))
+            self.assertFalse({"app_id", "email", "token"} & observation.keys())
+            retained = output.read_text(encoding="utf-8")
+            for secret in (
+                "ephemeral-app-id",
+                "ephemeral@example.test",
+                "ephemeral-token",
+            ):
+                self.assertNotIn(secret, retained)
+            self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o600)
+
+    @unittest.skipUnless(
+        sys.platform.startswith("linux") and pathlib.Path("/proc/self/exe").exists(),
+        "requires Linux procfs",
+    )
+    def test_proc_executable_identity_matches_target_not_magic_link(self) -> None:
+        proc_exe = pathlib.Path("/proc/self/exe")
+        canonical = pathlib.Path(os.path.realpath(proc_exe))
+        link_info = os.lstat(proc_exe)
+        target_info = os.stat(proc_exe)
+        canonical_info = os.stat(canonical)
+        self.assertEqual(
+            (target_info.st_dev, target_info.st_ino),
+            (canonical_info.st_dev, canonical_info.st_ino),
+        )
+        self.assertNotEqual(
+            (link_info.st_dev, link_info.st_ino),
+            (target_info.st_dev, target_info.st_ino),
+        )
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux procfs")
+    def test_logger_normal_eof_and_leaked_writer_paths_are_bounded(self) -> None:
+        for inherit_writer in (False, True):
+            with self.subTest(inherit_writer=inherit_writer):
+                with tempfile.TemporaryDirectory() as temporary:
+                    result = subprocess.run(
+                        [
+                            "timeout",
+                            "15s",
+                            "bash",
+                            "-c",
+                            self.logger_fixture_source(
+                                pathlib.Path(temporary), inherit_writer
+                            ),
+                        ],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        check=False,
+                    )
+                self.assertEqual(
+                    result.returncode,
+                    0,
+                    msg=f"stdout={result.stdout!r}\nstderr={result.stderr!r}",
+                )
+
+
+class RetainedEvidencePermissionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.sources = {
+            "ubuntu": UBUNTU_HARNESS.read_text(encoding="utf-8"),
+            "fedora": HARNESS.read_text(encoding="utf-8"),
+        }
+
+    def test_every_user_transient_unit_has_a_private_umask(self) -> None:
+        expected_counts = {"ubuntu": 8, "fedora": 5}
+        for distribution, source in self.sources.items():
+            with self.subTest(distribution=distribution):
+                launches = re.findall(r"systemd-run --user[^\n]*", source)
+                self.assertEqual(len(launches), expected_counts[distribution])
+                self.assertTrue(
+                    all("--property=UMask=0077" in launch for launch in launches)
+                )
+
+    def test_upstream_evidence_is_never_made_world_writable(self) -> None:
+        for distribution, source in self.sources.items():
+            with self.subTest(distribution=distribution):
+                self.assertIn('chmod 0600 "$upstream_hits"', source)
+                self.assertNotIn('chmod 0666 "$upstream_hits"', source)
+
+    def test_final_trap_rejects_nonprivate_or_special_evidence(self) -> None:
+        for distribution, source in self.sources.items():
+            with self.subTest(distribution=distribution):
+                start = source.index("assert_evidence_permissions() {")
+                end = source.index("\nwait_for_http() {", start)
+                assertion = source[start:end]
+                self.assertIn("! -perm 0700", assertion)
+                self.assertIn("! -perm 0600", assertion)
+                self.assertEqual(assertion.count('! -uid "$expected_uid"'), 2)
+                self.assertIn("! -type d ! -type f", assertion)
+                on_exit = source[source.index("on_exit() {") : source.index("trap on_exit EXIT")]
+                check_index = on_exit.index(
+                    "assert_evidence_permissions || cleanup_failure=1"
+                )
+                failure_index = on_exit.index("if ((cleanup_failure == 1)); then")
+                self.assertLess(check_index, failure_index)
+
+    def test_evidence_root_is_pinned_to_the_user_and_mode_0700(self) -> None:
+        for distribution, source in self.sources.items():
+            with self.subTest(distribution=distribution):
+                creation = source[
+                    source.index('mkdir -p -- "$evidence_dir"') :
+                    source.index('exec > >(tee "$evidence_dir/smoke.log")')
+                ]
+                self.assertIn('! -L "$evidence_dir"', creation)
+                self.assertIn('"$(realpath -e -- "$evidence_dir")" == "$evidence_dir"', creation)
+                self.assertIn(
+                    '"$(stat -c \'%u:%a\' -- "$evidence_dir")" == "$(id -u):700"',
+                    creation,
+                )
 
 
 class HeadedBrowserHarnessTests(unittest.TestCase):
