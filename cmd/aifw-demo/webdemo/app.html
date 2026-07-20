@@ -3537,7 +3537,11 @@ function adminAuthHeaders(extra = {}) {
 
 // Shares the short-lived GET cache with api.js (same Map on globalThis), so a
 // revisited tab renders instantly. Mutations through either layer clear it.
-const WCF_ADMIN_GET_CACHE = (globalThis.__wcfGetCache ||= new Map());
+// Fresh per module instance (so test module resets start clean); registered
+// globally so a mutation through EITHER fetch layer clears every layer's cache.
+const WCF_ADMIN_GET_CACHE = new Map();
+(globalThis.__wcfGetCaches ||= new Set()).add(WCF_ADMIN_GET_CACHE);
+function adminClearAllGetCaches() { for (const cache of globalThis.__wcfGetCaches) cache.clear(); }
 const WCF_ADMIN_GET_CACHE_TTL_MS = 30000;
 
 function adminCacheable(path) {
@@ -3563,7 +3567,7 @@ async function adminFetch(path, opts = {}) {
     }
   }
   const res = await fetch(path, { ...opts, headers: adminAuthHeaders(opts.headers || {}) });
-  if (method !== 'GET') WCF_ADMIN_GET_CACHE.clear();
+  if (method !== 'GET') adminClearAllGetCaches();
   if (cacheKey && res.ok) {
     const type = res.headers.get('Content-Type') || '';
     if (type.includes('application/json')) {
