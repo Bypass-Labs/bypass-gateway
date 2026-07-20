@@ -537,6 +537,47 @@ stop_fixture() {
   fixture_pid=""
 }
 
+wait_for_browser_process_group() {
+  local pid="$1" observation observed_pgid observed_state
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  # The parent can resume immediately after `$!`, before the child has run
+  # setsid(2). A one-shot PGID assertion therefore flakes under scheduler
+  # pressure even though Chromium is healthy. Keep the identity gate, but
+  # allow the owned child a short bounded interval to establish its session.
+  for _attempt in $(seq 1 100); do
+    kill -0 "$pid" 2>/dev/null || return 1
+    observation="$(ps -o pgid=,stat= -p "$pid" 2>/dev/null)" || observation=""
+    observed_pgid=""
+    observed_state=""
+    if [[ -n "$observation" ]]; then
+      read -r observed_pgid observed_state <<<"$observation"
+    fi
+    [[ "$observed_state" == Z* ]] && return 1
+    [[ "$observed_pgid" == "$pid" ]] && return 0
+    sleep 0.05
+  done
+  return 1
+}
+
+stop_unsettled_browser() {
+  local pid="${browser_pgid:-}" state
+  [[ -n "$pid" ]] || return 0
+  if kill -0 "$pid" 2>/dev/null; then kill -TERM "$pid" 2>/dev/null || true; fi
+  for _attempt in $(seq 1 50); do
+    kill -0 "$pid" 2>/dev/null || break
+    state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')" || state=""
+    [[ "$state" == Z* ]] && break
+    sleep 0.1
+  done
+  state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')" || state=""
+  if kill -0 "$pid" 2>/dev/null && [[ "$state" != Z* ]]; then
+    kill -KILL "$pid" 2>/dev/null || return 1
+  fi
+  wait "$pid" 2>/dev/null || true
+  browser_pgid=""
+  ! browser_processes_running
+}
+
 stop_browser() {
   local pgid="${browser_pgid:-}"
   [[ -n "$pgid" ]] || return 0
@@ -984,7 +1025,10 @@ launch_browser() {
     -u NO_PROXY -u no_proxy "${browser_command[@]}" "${common_args[@]}" \
     >"$evidence_dir/$phase-browser.stdout.log" 2>"$evidence_dir/$phase-browser.stderr.log" &
   browser_pgid=$!
-  [[ "$(ps -o pgid= -p "$browser_pgid" | tr -d ' ')" == "$browser_pgid" ]] || return 1
+  if ! wait_for_browser_process_group "$browser_pgid"; then
+    stop_unsettled_browser || return 1
+    return 1
+  fi
   for _attempt in $(seq 1 150); do
     kill -0 "$browser_pgid" 2>/dev/null || return 1
     [[ -f "$profile_dir/DevToolsActivePort" && ! -L "$profile_dir/DevToolsActivePort" ]] && return 0
