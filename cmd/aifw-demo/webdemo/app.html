@@ -1609,6 +1609,41 @@
   .wc .crow .cev{grid-area:ev;justify-self:end;font-family:var(--mono);font-size:11.5px;color:var(--muted);}
   .wc .crow .cdesc{grid-area:desc;font-size:12.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
 
+  @media(max-width:600px){
+    .wc-compliance .compliance-frameworks,
+    .wc-audit .audit-filters{overflow:visible;flex-wrap:wrap;}
+    .wc-compliance .compliance-frameworks .pchip,
+    .wc-audit .audit-filters .pchip{flex:1 1 calc(50% - 8px);min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;}
+    .wc-compliance .an-stats,
+    .wc-audit .an-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;border-bottom:0;}
+    .wc-compliance .an-stat,
+    .wc-audit .an-stat{min-width:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);}
+    .wc-compliance .an-stat:nth-child(2n),
+    .wc-audit .an-stat:nth-child(2n){border-right:0;}
+    .wc-compliance .an-stat:last-child,
+    .wc-audit .an-stat:last-child{grid-column:1/-1;border-right:0;border-bottom:0;}
+    .wc-compliance .an-stat .k,
+    .wc-audit .an-stat .k{white-space:normal;overflow-wrap:anywhere;}
+    .wc-compliance .widget-head{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title action" "sub sub";align-items:start;}
+    .wc-compliance .widget-head>b{grid-area:title;min-width:0;overflow-wrap:anywhere;}
+    .wc-compliance .widget-head>.sub{grid-area:sub;min-width:0;overflow-wrap:anywhere;}
+    .wc-compliance .widget-head>.more{grid-area:action;min-width:0;min-height:44px;margin-left:0;padding:4px 0 4px 8px;white-space:normal;text-align:right;}
+    .wc-compliance #wcFwOscal{min-height:44px;}
+    .wc-compliance .crow{min-width:0;min-height:44px;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "meta st" "ev ev" "desc desc";gap:8px 10px;}
+    .wc-compliance .crow .cname{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;}
+    .wc-compliance .crow .cid{min-width:0;overflow-wrap:anywhere;word-break:break-word;}
+    .wc-compliance .crow .cev{justify-self:start;min-width:0;overflow-wrap:anywhere;}
+    .wc-compliance .crow .cdesc{display:block;-webkit-line-clamp:unset;overflow:visible;overflow-wrap:anywhere;word-break:break-word;}
+    .wc-audit #wcReverify{min-height:44px;}
+    .wc-audit .tl{min-width:0;}
+    .wc-audit .tl .listcard{min-width:0;min-height:44px;}
+    .wc-audit .tl .toprow{min-width:0;flex-wrap:wrap;align-items:flex-start;}
+    .wc-audit .tl .toprow>.mono:first-child{flex:none;}
+    .wc-audit .tl .toprow>.name{flex:1 1 calc(100% - 48px);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;}
+    .wc-audit .tl .toprow>.subtle{flex:1 1 100%;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .wc-audit .tl .listcard>.desc{min-width:0;overflow-wrap:anywhere;word-break:break-word;}
+  }
+
   /* pending-changes bar (rendered inside .wc apps page, position:fixed) */
   .wc .pendbar{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#101319;color:#fff;display:flex;align-items:center;gap:10px;border-top:2px solid var(--accent);box-shadow:0 -8px 24px rgba(16,19,25,.35);}
   .wc .pendbar span{flex:1;font-size:13.5px;font-weight:600;}
@@ -10778,7 +10813,7 @@ async function wcCompliance(){
       target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',new Error('No compliance framework data was returned'),'Could not load Compliance')+'</div>'; return;
     }
     wcState.comp={data, fw:(wcState.comp&&data[wcState.comp.fw])?wcState.comp.fw:keys[0]};
-    target.innerHTML='<div class="wc" id="wcCompRoot"></div>';
+    target.innerHTML='<div class="wc wc-compliance" id="wcCompRoot"></div>';
     wcCompPaint();
   }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('compliance',err,'Could not load Compliance')+'</div>'; }
 }
@@ -10799,7 +10834,7 @@ function wcCompPaint(){
       <span class="cev">${ev?ev+' matches':'—'}</span>
       <span class="cdesc">${esc(c.description||'')}</span></button>`;}).join('');
   root.innerHTML=pageHead({title:t('d.crumb.compliance'),desc:esc(t('d.hd.compliance.sub'))})+`
-    <div class="hscroll" style="padding:6px 0">${chips}</div>
+    <div class="hscroll compliance-frameworks" style="padding:6px 0">${chips}</div>
     <div class="widget"><div class="widget-head"><b>${esc(FW_LABELS[fw]||fw)} readiness</b><span class="sub">evidence from verified gateway records</span><button class="more" id="wcFwPdf">Evidence PDF →</button></div>
       <div class="an-stats">
         <div class="an-stat"><span class="k">Controls</span><div class="v">${ctrls.length}</div></div>
@@ -10855,7 +10890,7 @@ async function wcAudit(){
     events.sort((a,b)=>(Number(b.revision)||0)-(Number(a.revision)||0));
     const policy=policyR.status==='fulfilled'?policyR.value:null;
     wcState.audit={chain,events,policy,filter:(wcState.audit&&wcState.audit.filter)||'All'};
-    target.innerHTML='<div class="wc" id="wcAuditRoot"></div>';
+    target.innerHTML='<div class="wc wc-audit" id="wcAuditRoot"></div>';
     wcAuditPaint();
   }catch(err){ if(isActiveRenderTarget(target)) target.innerHTML='<div class="wc">'+adminErrorMarkup('chain',err,'Could not load Audit chain')+'</div>'; }
 }
@@ -10895,7 +10930,7 @@ function wcAuditPaint(){
       <div class="an-stat"><span class="k">Records</span><div class="v">${esc(records)}</div></div></div></div>
     <h2 class="sec">Policy revisions</h2>
     <p class="subtle" style="margin:-4px 0 8px">Every publication is immutable. Restoring appends a new revision — history is never rewritten. Tap a revision to inspect or restore.</p>
-    <div class="hscroll" style="padding:0 0 10px">${FILTERS.map(f=>`<button class="pchip ${filter===f?'active':''}" data-af="${esc(f)}">${f}</button>`).join('')}</div>
+    <div class="hscroll audit-filters" style="padding:0 0 10px">${FILTERS.map(f=>`<button class="pchip ${filter===f?'active':''}" data-af="${esc(f)}">${f}</button>`).join('')}</div>
     ${shown.length?`<div class="tl">${tl}</div>`:`<div class="empty"><b>No revisions of this type</b>Try another filter.</div>`}`;
   root.querySelectorAll('[data-af]').forEach(b=>b.onclick=()=>{wcState.audit.filter=b.dataset.af;wcAuditPaint();});
   root.querySelectorAll('[data-rev]').forEach(b=>b.onclick=()=>wcAuditInspect(Number(b.dataset.rev)));
