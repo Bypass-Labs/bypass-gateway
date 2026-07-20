@@ -231,6 +231,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain('The gateway verified the referenced policy and action metadata, not whether the request content actually matched.');
     expect(app).toContain('activityEvidenceTrust(ev).value');
     expect(app).toContain("!ev.rule_outcomes?.length && ev.matched_rules?.length");
+    expect(app).toContain("v==='observe'||v==='observed'||v==='would_block'||v==='wouldblock'");
   });
 
   test('interaction evidence cannot start or manufacture model training', () => {

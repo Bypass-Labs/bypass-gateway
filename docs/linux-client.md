@@ -1,0 +1,245 @@
+# Linux endpoint client
+
+The WebCook Firewall endpoint client is distributed for Linux as static
+`amd64` and `arm64` binaries plus native `.deb` and `.rpm` packages. The native
+packages are the supported installation path because they place the executable
+at the protected `/usr/bin/wcf-client` path and install the runtime dependencies
+needed for system CA and Chromium trust management.
+
+## Supported desktop contract
+
+Automatic routing requires all of the following:
+
+- a signed-in, non-root desktop user with a running systemd user manager;
+- a real, user-owned home and existing `~/.config/systemd/user` path whose
+  directory components are not writable by group or other users (the client
+  creates missing components privately);
+- an unambiguous GNOME/Unity/Cinnamon or KDE/Plasma session;
+- `gsettings`, or a matched KDE `kreadconfig`/`kwriteconfig` pair;
+- PolicyKit and `pkexec` for the bounded system-CA helper;
+- Debian-family `update-ca-certificates` or RHEL-family `update-ca-trust`; and
+- NSS `certutil` when an installed Chrome or Chromium runtime needs its user
+  certificate database updated.
+
+Headless machines and unsupported desktop sessions can run the local proxy with
+explicit per-process configuration, but the client does not claim that
+automatic operating-system routing is ready on those systems.
+
+The standalone binary is a manual, local-proxy-only evaluation fallback. It
+does not by itself establish the protected executable path, systemd unit,
+PolicyKit helper boundary, distribution CA tooling, or Chromium NSS tooling
+required by automatic setup. Native `.deb` and `.rpm` packages are recommended.
+Only an administrator-managed installation of the raw binary at the documented
+protected path with every declared runtime dependency can use the same
+automatic-routing contract.
+
+Release qualification exercises the two supported desktop families separately:
+Ubuntu/GNOME with snap Chromium for the Debian path, and Fedora/KDE with native
+Chromium for the RHEL path. A headless KDE configuration test validates the
+KDE settings backend and native Chromium behavior; it is not a claim that the
+Plasma graphical shell itself was driven by UI automation.
+
+## Install, enroll, and start
+
+Verify the artifact against the SHA-256 checksum in the release manifest, then
+install the package matching the machine architecture and distribution family:
+
+```sh
+sudo apt install ./wcf-client-linux-amd64.deb
+# or
+sudo dnf install ./wcf-client-linux-amd64.rpm
+```
+
+Enroll and install the per-user service as the normal desktop user, never with
+`sudo`:
+
+```sh
+wcf-client --enroll-only \
+  --tenant-url https://gateway.example.com \
+  --app-id YOUR_ORGANIZATION_APP_ID
+wcf-client --install
+```
+
+If another tool created the systemd path with a permissive umask, secure its
+existing user-controlled components before installation:
+
+```sh
+chmod go-w "$HOME" "$HOME/.config" "$HOME/.config/systemd" \
+  "$HOME/.config/systemd/user"
+```
+
+The client deliberately refuses a symlinked, foreign-owned, or
+group/other-writable component because replacing an ancestor could otherwise
+change the command systemd executes. It does not silently change permissions
+on directories shared with other user services. The systemd process is
+background-only and never opens a browser during login, restart, or crash
+recovery; launching `wcf-client` interactively still opens the existing local
+dashboard when another instance is already running.
+
+Open <http://127.0.0.1:8401>. Wait for the signed organization policy to report
+ready, then choose **Enable routing**. Administrator approval is requested only
+for the exact system CA mutation. Enrollment tokens, the signed last-known-good
+policy, the CA private key, and logs remain in the enrolling user's private
+`~/.wcf` directory.
+
+## What automatic setup owns
+
+Linux setup is one verified transaction across these layers:
+
+1. The desktop proxy is set to the client-owned PAC at
+   `http://127.0.0.1:8401/proxy.pac`.
+2. `~/.config/environment.d/90-wcf-client.conf` and the current systemd user
+   manager receive matching upper- and lower-case HTTP proxy variables plus
+   loopback `NO_PROXY` values.
+3. `NODE_EXTRA_CA_CERTS` points to the exact WebCook CA. `SSL_CERT_FILE` and
+   `REQUESTS_CA_BUNDLE` point to the refreshed distribution aggregate bundle,
+   which preserves public roots while adding the WebCook CA.
+4. The exact WebCook CA is installed in the Debian or RHEL system trust store.
+5. Detected Chrome/Chromium NSS stores receive the exact CA with SSL CA trust.
+
+For a browser that has no NSS database yet, WCF initializes
+`~/.pki/nssdb`. Chromium releases before M146 require that location, and
+M146 and later deliberately keep using it when it exists. If Chromium has
+already initialized `${XDG_DATA_HOME:-~/.local/share}/pki/nssdb`, WCF keeps
+using that existing database instead of silently changing the browser's store.
+The same selection is applied inside each confined snap revision's user home.
+
+The client verifies every postcondition before reporting `routing_state=ready`,
+`tls_trusted=true`, or `enforcement_ready=true`. If a later step fails, completed
+steps are rolled back. An uncertain privileged mutation is reported as cleanup
+required and routing remains off.
+
+The client does not overwrite a foreign PAC, manual proxy, process-proxy value,
+CA file, NSS certificate, or certificate nickname. Remove those settings using
+the management system that owns them, or compose WCF routing into the existing
+enterprise PAC.
+
+## Signed routing modes and exclusions
+
+The client applies the signed mode for its own operating system. `ai_only`
+routes known policy and AI destinations, `all` routes all HTTP(S)/WebSocket
+traffic except WCF infrastructure, and `all_plus_exclusions` applies `all` plus
+explicit direct-routing carve-outs. Exclusions are security-sensitive because
+matching traffic bypasses inspection.
+
+Host exclusions are canonical DNS names and include subdomains. `path` matches
+only the URL path (never its query or fragment), while `contains` and `regex`
+match the complete URL. Regex exclusions use a conservative syntax shared by
+the admin gateway and native client: inline flags, named groups, Go-only
+anchors/quoting, POSIX or Unicode classes, and nested repetition are rejected.
+This keeps Go validation and the browser PAC's ECMAScript evaluation aligned
+and avoids backtracking-heavy expressions. If PAC regex construction still
+fails at runtime, that exclusion is treated as not matching so full coverage
+continues through the WCF proxy.
+
+The PAC lowercases destination hosts and removes terminal DNS dots before
+matching, so an absolute name such as `claude.ai.` cannot bypass `ai_only`.
+Malformed exclusions are rejected before publication and again before client
+activation; a client never replaces its authenticated last-known-good policy
+with a bundle it cannot safely enforce.
+
+Chrome and Chromium must be restarted after trust changes. Browser profiles in
+the same runtime share its NSS database; confined snap Chromium uses a separate
+user data root from a native browser installation. While system trust remains
+bound to the exact enrolled CA, the client reconciles a newly installed native
+browser or current snap revision before reporting TLS trust ready, so startup
+does not route around enforcement merely because a browser appeared after the
+original enrollment.
+
+WCF records every directory, SQL database file, and snap `current` alias that
+it creates. Clean rollback and final removal delete those objects only when
+their filesystem identity is unchanged, the database contains no foreign
+certificate or private key, and created directories contain no browser/profile
+state. Pre-existing objects are never claimed. If another process adopts a
+created store or adds state concurrently, WCF removes only its exact
+certificate, preserves the foreign state, and reports cleanup required rather
+than guessing that recursive deletion is safe.
+
+## Upgrade
+
+Package upgrades replace `/usr/bin/wcf-client` but preserve `~/.wcf`. Restart
+the user service so it executes the new binary:
+
+```sh
+sudo apt install ./wcf-client-linux-amd64.deb
+systemctl --user restart wcf-client.service
+```
+
+Use the equivalent `dnf install` command for an RPM. The dashboard must show the
+new version, the same enrollment, an authenticated signed policy (online or
+last-known-good), and `enforcement_ready=true` before the upgrade is accepted.
+
+Update notifications are bound to artifact membership in the published release
+manifest. On Linux the client prefers the matching `.deb` or `.rpm` only when
+that exact architecture/package artifact is published, otherwise it falls back
+to the published raw binary. If neither artifact is listed, the client does not
+show an update download URL.
+
+## Safe removal
+
+Security-state cleanup must run while the protected binary is still installed
+and from the same user account that enrolled it:
+
+```sh
+wcf-client --remove
+wcf-client --uninstall-cleanup
+sudo apt remove wcf-client
+# or: sudo dnf remove wcf-client
+```
+
+Do not remove the package when cleanup reports an error. The binary and local
+CA identity are intentionally retained so the exact owned PAC, process
+environment, system anchor, and browser certificates can be reconciled on a
+retry. Package removal never guesses which user's profile owns those settings.
+
+## Diagnostics
+
+```sh
+systemctl --user status wcf-client.service
+journalctl --user -u wcf-client.service
+curl --noproxy '*' http://127.0.0.1:8401/api/health
+gsettings get org.gnome.system.proxy mode
+gsettings get org.gnome.system.proxy autoconfig-url
+systemctl --user show-environment
+```
+
+The native qualification `result.json` distinguishes package installation,
+enrollment, upgrade, browser/CLI traffic, policy evidence, Activity receipt,
+and clean teardown. The published `version.json` reports only assurance that
+the release workflow can verify for the exact artifact; any separately attached
+native qualification must be bound to the release commit, version/build ID, and
+artifact SHA-256. A build, extraction, or inert install smoke is never proof
+that browser routing, TLS interception, policy enforcement, or Activity
+telemetry passed.
+
+## Browser extension on Linux
+
+The Chrome extension complements the machine-wide desktop proxy. It enforces
+signed policy in supported browser composers and applies signed application
+access controls inside Chrome; the desktop client covers other browsers, IDEs,
+CLI tools, and direct API clients. The extension does not install or reuse the
+desktop client's private CA.
+
+Install only the checksum-verified `wcf-sensor-chrome.zip` from the same
+release. Extract it to a stable private directory, open `chrome://extensions`,
+enable Developer mode, choose **Load unpacked**, and select the directory that
+contains `manifest.json`. Open the extension popup, grant Chrome's requested
+application-protection host access, enter the organization gateway and App ID,
+then wait for **Connected**. Each Chrome profile is a distinct device and must
+be enrolled separately, even when several profiles join the same organization.
+
+The admin Activity view identifies these records as **Browser extension** and
+shows the device ID, signed policy identity, ordered managed/custom rule
+outcomes, and non-allow application-policy evidence. Raw prompt and model
+response content remain empty unless content capture is explicitly enabled by
+the deployment.
+
+The Linux release gate installs the exact release ZIP in two isolated Chromium
+profiles at the same time and repeats both profiles after browser restart. It
+compares all 51 managed controls plus custom rules, exceptions, application
+Allowlist/Denylist/Monitor modes, disabled/overridden controls, cross-source
+priority, equal-priority Block/Monitor ordering, and lexical tie behavior to
+the desktop oracle. It also requires exact gateway receipt, rotating refresh
+credentials, signed bundle/JWKS restoration, and removal of all disposable
+browser state. A desktop-only smoke or a unit-test pass is not full Linux
+parity qualification.

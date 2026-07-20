@@ -53,7 +53,7 @@ test('assigns one stable event id and preserves it in the posted batch', async (
   globalThis.fetch = async (_url, init) => {
     posted = JSON.parse(init.body);
     requestSignal = init.signal;
-    return new Response(null, { status: 204 });
+    return Response.json({ schema_version: 2, accepted: 1, rejected: 0 });
   };
 
   await queueModule.enqueueEvent({
@@ -73,8 +73,45 @@ test('assigns one stable event id and preserves it in the posted batch', async (
   await queueModule.flush();
 
   assert.equal(posted.events.length, 1);
+  assert.equal(posted.schema_version, 2);
   assert.equal(posted.events[0].id, eventID);
   assert.ok(requestSignal instanceof AbortSignal);
+  assert.deepEqual(local.values.event_queue, []);
+});
+
+test('requires an exact schema-v2 acknowledgement before dropping a batch', () => {
+  assert.equal(queueModule.isCompleteSensorBatchResponse(
+    { schema_version: 2, accepted: 2, rejected: 0 }, 2,
+  ), true);
+  assert.equal(queueModule.isCompleteSensorBatchResponse(
+    { schema_version: 2, accepted: 1, rejected: 1 }, 2,
+  ), false);
+  assert.equal(queueModule.isCompleteSensorBatchResponse(
+    { accepted: 2, rejected: 0 }, 2,
+  ), false);
+  assert.equal(queueModule.isCompleteSensorBatchResponse(null, 2), false);
+});
+
+test('retries a partial 2xx acknowledgement without losing the extracted event', async () => {
+  local.values.gateway_url = 'https://gateway.example';
+  local.values.app_id = 'app-current';
+  local.values.event_queue = [];
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    if (requests === 1) {
+      return Response.json({ schema_version: 2, accepted: 0, rejected: 1 });
+    }
+    return Response.json({ schema_version: 2, accepted: 1, rejected: 0 });
+  };
+  await queueModule.enqueueEvent({
+    type: 'block', domain: 'chatgpt.com', timestamp: new Date().toISOString(),
+    tenant: 'tenant-a', device_id: 'device-a', verdict: 'block',
+  });
+
+  await queueModule.flush();
+
+  assert.equal(requests, 2);
   assert.deepEqual(local.values.event_queue, []);
 });
 

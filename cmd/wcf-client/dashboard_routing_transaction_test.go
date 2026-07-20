@@ -211,6 +211,27 @@ func TestDashboardDisableRetainsTrustWhenRoutingCleanupFails(t *testing.T) {
 	}
 }
 
+func TestDashboardDisableRetainsTrustForWCFEnvironmentResidue(t *testing.T) {
+	residue := systemProxyHealth{
+		State: routingStatePartial, Partial: true, Code: "foreign_routing_configuration_partial_coverage",
+		Detail: "A concurrently edited environment file still contains WCF routing values.",
+	}
+	harness := &dashboardRoutingHarness{
+		routing: readyDashboardRoutingHealth(), trusted: true, clearResult: &residue,
+	}
+	dashboard := newDashboardRoutingTest(t, harness)
+
+	recorder, response := postDashboardRouting(t, dashboard, false)
+
+	if recorder.Code != http.StatusConflict || response.Code != "routing_cleanup_required" ||
+		response.RoutingState != string(routingStatePartial) {
+		t.Fatalf("status=%d response=%+v body=%s", recorder.Code, response, recorder.Body.String())
+	}
+	if !reflect.DeepEqual(harness.calls, []string{"clear-proxy"}) || !harness.trusted {
+		t.Fatalf("trust was removed while WCF environment residue remained: %+v", harness)
+	}
+}
+
 func TestDashboardDisableTreatsForeignOnlyDeploymentBlockAsWCFInactive(t *testing.T) {
 	foreignOnly := systemProxyHealth{
 		State: routingStateDeploymentBlocked, Code: "foreign_pac_deployment_blocked",
@@ -500,12 +521,17 @@ func TestDashboardIdentityChangesRejectConcurrentRoutingOperation(t *testing.T) 
 	}
 }
 
-func TestDashboardDisclosesWindowsDeviceTrustAndSingleDisableTransaction(t *testing.T) {
+func TestDashboardDisclosesDeviceTrustAndSingleDisableTransaction(t *testing.T) {
 	html := string(dashboardHTML)
 	for _, required := range []string{
+		"function deviceTrustApprovalRequired(s)",
 		"Windows will request administrator approval",
 		"Trusted Root Certification Authorities for this device",
 		"every Windows user on this device",
+		"Linux will request administrator approval",
+		"system trust store",
+		"Other users' Chromium profiles are not changed",
+		"supported Chromium trust is configured only for this signed-in user",
 		"Routing will be turned off before trust is removed",
 		"tls_trust_cleanup_required",
 		"Finish cleanup",

@@ -413,6 +413,35 @@ func TestClientEnrollmentRollsBackFleetRecordWhenRefreshIssuanceIsCanceled(t *te
 	}
 }
 
+func TestClientEnrollmentCancellationRestoresKnownVersion(t *testing.T) {
+	fleetStore := NewFleetStore()
+	refreshStore := NewRefreshStore()
+	now := time.Now()
+	if err := fleetStore.RegisterDevice(&FleetDevice{
+		DeviceID: "device-version-rollback", Hostname: "known-good", OS: "linux",
+		Version: "1.0.15", EnrollmentVersion: "1.0.15",
+		TenantID: "tenant-a", AppID: "app-a", EnrolledAt: now, LastSeenAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := &stagedCancelContext{cancelAt: 3, done: make(chan struct{})}
+	if _, err := registerClientEnrollmentContext(ctx, fleetStore, refreshStore, &FleetDevice{
+		DeviceID: "device-version-rollback", Hostname: "partial-update", OS: "linux",
+		Version: "1.0.16", EnrollmentVersion: "1.0.16",
+		TenantID: "tenant-a", AppID: "app-a", DeviceCredentialID: uuid.NewString(),
+		EnrolledAt: now, LastSeenAt: now.Add(time.Minute),
+	}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("enrollment error = %v, want context cancellation", err)
+	}
+	devices := fleetStore.Devices("tenant-a")
+	if len(devices) != 1 || devices[0].Hostname != "known-good" || devices[0].Version != "1.0.15" || devices[0].EnrollmentVersion != "1.0.15" {
+		t.Fatalf("failed enrollment did not restore prior fleet version provenance: %+v", devices)
+	}
+	if len(refreshStore.entries) != 0 {
+		t.Fatalf("failed enrollment stored %d refresh credentials", len(refreshStore.entries))
+	}
+}
+
 func TestClientEnrollmentRetryKeepsOneDeviceRefreshFamily(t *testing.T) {
 	s, rec := newClientUsageAuthTestServer(t)
 	const body = `{"app_id":"app-a","device_id":"device-retry","device":{"hostname":"windows-laptop","os":"windows","arch":"amd64"}}`
@@ -644,6 +673,24 @@ func TestClientEnrollSchemaHandshakeAndTenantBinding(t *testing.T) {
 	}
 	if _, err := uuid.Parse(success.CorrelationID); err != nil {
 		t.Fatalf("invalid success correlation ID %q: %v", success.CorrelationID, err)
+	}
+	devices := s.rt.fleetStore.Devices("tenant-a")
+	if len(devices) != 1 || devices[0].Version != "1.2.3" || devices[0].EnrollmentVersion != "1.2.3" {
+		t.Fatalf("schema-one enrollment did not persist client version: %+v", devices)
+	}
+
+	// Schema-zero never negotiated or validated client_version. Ignore even an
+	// exact compatibility-looking value and preserve the known schema-one value.
+	legacy := httptest.NewRecorder()
+	s.handleClientEnroll(legacy, httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(
+		`{"client_version":"1.0.16","app_id":"app-a","device_id":"device-123","device":{"hostname":"legacy-retry","os":"windows"}}`,
+	)))
+	if legacy.Code != http.StatusOK {
+		t.Fatalf("schema-zero re-enrollment = %d %s", legacy.Code, legacy.Body.String())
+	}
+	devices = s.rt.fleetStore.Devices("tenant-a")
+	if len(devices) != 1 || devices[0].Version != "1.2.3" || devices[0].EnrollmentVersion != "1.2.3" {
+		t.Fatalf("schema-zero re-enrollment erased or forged known version: %+v", devices)
 	}
 
 	mismatch := request("tenant-other")
@@ -1164,8 +1211,8 @@ func TestSensorBundleAcceptsDeviceBearerToken(t *testing.T) {
 	for _, rule := range payload.CompiledRules.Regex {
 		actions[rule.ID] = rule.Action
 	}
-	if actions["R-EN-PI-001"] != "block" {
-		t.Fatalf("fail-closed rule action = %q, want block", actions["R-EN-PI-001"])
+	if actions["R-EN-PI-001"] != "flag" {
+		t.Fatalf("former fail-closed compiled action = %q, want flag; signed runtime control carries Block default", actions["R-EN-PI-001"])
 	}
 	if actions["R-EN-PE-001"] != "flag" {
 		t.Fatalf("non-fail-closed rule action = %q, want flag", actions["R-EN-PE-001"])

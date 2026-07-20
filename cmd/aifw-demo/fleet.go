@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,8 +23,10 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/controlplane"
+	"github.com/aifw/aifw/internal/detection/rules"
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -48,39 +51,49 @@ type FleetDevice struct {
 	TotalTokensIn  int    `json:"total_tokens_in"`
 	TotalTokensOut int    `json:"total_tokens_out"`
 	Version        string `json:"version,omitempty"`
-	Role           string `json:"role,omitempty"` // assigned enforcement role name
+	// EnrollmentVersion is trusted schema-one enrollment metadata. Usage
+	// telemetry may update Version for fleet display, but must never update this
+	// compatibility selector provenance.
+	EnrollmentVersion string `json:"-"`
+	Role              string `json:"role,omitempty"` // assigned enforcement role name
 }
 
 // UsageEvent is a single AI usage report from a client.
 type UsageEvent struct {
-	RequestID      string               `json:"request_id"`
-	DeviceID       string               `json:"device_id"`
-	Hostname       string               `json:"hostname"`
-	Username       string               `json:"username"`
-	TenantID       string               `json:"tenant_id"`
-	Source         string               `json:"source"` // extension | macos | windows | linux | unknown
-	Timestamp      time.Time            `json:"timestamp"`
-	Version        string               `json:"version,omitempty"`
-	Provider       string               `json:"provider"`
-	Model          string               `json:"model,omitempty"`
-	Host           string               `json:"host"`
-	Path           string               `json:"path"`
-	StatusCode     int                  `json:"status_code"`
-	DurationMs     int64                `json:"duration_ms"`
-	InputTokens    int                  `json:"input_tokens,omitempty"`
-	OutputTokens   int                  `json:"output_tokens,omitempty"`
-	TotalTokens    int                  `json:"total_tokens,omitempty"`
-	UserPrompt     string               `json:"user_prompt,omitempty"`
-	AIResponse     string               `json:"ai_response,omitempty"`
-	Streaming      bool                 `json:"streaming,omitempty"`
-	Verdict        string               `json:"verdict,omitempty"`
-	Detection      string               `json:"detection,omitempty"`
-	MatchedRules   []string             `json:"matched_rules,omitempty"`
-	PolicyVersion  string               `json:"policy_version,omitempty"`
-	CatalogVersion string               `json:"catalog_version,omitempty"`
-	BundleVersion  string               `json:"bundle_version,omitempty"`
-	RuleOutcomes   []runtimeRuleOutcome `json:"rule_outcomes,omitempty"`
-	EvidenceTrust  string               `json:"evidence_trust,omitempty"`
+	UsageSchemaVersion       int                           `json:"usage_schema_version,omitempty"`
+	RequestID                string                        `json:"request_id"`
+	DeviceID                 string                        `json:"device_id"`
+	Hostname                 string                        `json:"hostname"`
+	Username                 string                        `json:"username"`
+	TenantID                 string                        `json:"tenant_id"`
+	Source                   string                        `json:"source"` // extension | macos | windows | linux | unknown
+	Timestamp                time.Time                     `json:"timestamp"`
+	Version                  string                        `json:"version,omitempty"`
+	Provider                 string                        `json:"provider"`
+	Model                    string                        `json:"model,omitempty"`
+	Host                     string                        `json:"host"`
+	Path                     string                        `json:"path"`
+	StatusCode               int                           `json:"status_code"`
+	DurationMs               int64                         `json:"duration_ms"`
+	InputTokens              int                           `json:"input_tokens,omitempty"`
+	OutputTokens             int                           `json:"output_tokens,omitempty"`
+	TotalTokens              int                           `json:"total_tokens,omitempty"`
+	UserPrompt               string                        `json:"user_prompt,omitempty"`
+	AIResponse               string                        `json:"ai_response,omitempty"`
+	Streaming                bool                          `json:"streaming,omitempty"`
+	Verdict                  string                        `json:"verdict,omitempty"`
+	Detection                string                        `json:"detection,omitempty"`
+	MatchedRules             []string                      `json:"matched_rules,omitempty"`
+	PolicyVersion            string                        `json:"policy_version,omitempty"`
+	CatalogVersion           string                        `json:"catalog_version,omitempty"`
+	BundleVersion            string                        `json:"bundle_version,omitempty"`
+	ApplicationPolicyVersion string                        `json:"application_policy_version,omitempty"`
+	ApplicationID            string                        `json:"application_id,omitempty"`
+	ApplicationIntent        applicationpolicy.Intent      `json:"application_intent,omitempty"`
+	ApplicationDisposition   applicationpolicy.Disposition `json:"application_disposition,omitempty"`
+	ApplicationReason        string                        `json:"application_reason,omitempty"`
+	RuleOutcomes             []runtimeRuleOutcome          `json:"rule_outcomes,omitempty"`
+	EvidenceTrust            string                        `json:"evidence_trust,omitempty"`
 }
 
 // FleetStore stores fleet devices (PG or in-memory) and usage events (always in-memory).
@@ -128,9 +141,19 @@ const maxMemoryUsageReceipts = 4096
 const maxUsageContentRunes = 4096
 
 const (
-	maxClientUsageBodyBytes = 128 << 10
-	clientUsageAuditTimeout = 2 * time.Second
+	maxClientUsageBodyBytes        = 128 << 10
+	clientUsageAuditTimeout        = 2 * time.Second
+	clientUsageSchemaVersion       = 2
+	applicationPolicyMatchedRuleID = "application-policy"
 )
+
+type clientUsageApplicationEvidence struct {
+	PolicyVersion string
+	ApplicationID string
+	Intent        applicationpolicy.Intent
+	Disposition   applicationpolicy.Disposition
+	Reason        string
+}
 
 func NewFleetStore() *FleetStore {
 	return &FleetStore{
@@ -172,6 +195,12 @@ func (fs *FleetStore) RegisterDevice(dev *FleetDevice) error {
 		existing.OSVersion = dev.OSVersion
 		existing.Username = dev.Username
 		existing.Email = dev.Email
+		if dev.Version != "" {
+			existing.Version = dev.Version
+		}
+		if dev.EnrollmentVersion != "" {
+			existing.EnrollmentVersion = dev.EnrollmentVersion
+		}
 		existing.TenantID = dev.TenantID
 		existing.AppID = dev.AppID
 		if dev.DeviceCredentialID != "" {
@@ -179,10 +208,11 @@ func (fs *FleetStore) RegisterDevice(dev *FleetDevice) error {
 		}
 		existing.LastSeenAt = dev.LastSeenAt
 	} else {
-		if dev.DeviceCredentialID == "" {
-			dev.DeviceCredentialID = legacyDeviceCredentialID
+		stored := cloneFleetDevice(dev)
+		if stored.DeviceCredentialID == "" {
+			stored.DeviceCredentialID = legacyDeviceCredentialID
 		}
-		fs.devices[key] = dev
+		fs.devices[key] = stored
 	}
 	return nil
 }
@@ -193,8 +223,8 @@ func (fs *FleetStore) registerDevicePG(dev *FleetDevice) error {
 
 func registerFleetDevicePGContext(ctx context.Context, exec sqlContextExecer, dev *FleetDevice) error {
 	result, err := exec.ExecContext(ctx, `
-		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at, device_credential_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE(NULLIF($11, ''), 'legacy'))
+		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at, device_credential_id, version, enrollment_version)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE(NULLIF($11, ''), 'legacy'), NULLIF($12, ''), NULLIF($13, ''))
 		ON CONFLICT (tenant_id, device_id) DO UPDATE SET
 			hostname = EXCLUDED.hostname,
 			os = EXCLUDED.os,
@@ -208,11 +238,13 @@ func registerFleetDevicePGContext(ctx context.Context, exec sqlContextExecer, de
 				WHEN $11 = '' THEN demo.fleet_devices.device_credential_id
 				ELSE EXCLUDED.device_credential_id
 			END,
+			version = COALESCE(EXCLUDED.version, demo.fleet_devices.version),
+			enrollment_version = COALESCE(EXCLUDED.enrollment_version, demo.fleet_devices.enrollment_version),
 			revoked_at = CASE WHEN $11 = '' THEN demo.fleet_devices.revoked_at ELSE NULL END
 		WHERE demo.fleet_devices.revoked_at IS NULL
 		   OR (demo.fleet_devices.device_credential_id = 'recovery' AND $11 <> '')`,
 		dev.DeviceID, dev.Hostname, dev.OS, dev.OSVersion, dev.Username, dev.Email,
-		dev.TenantID, dev.AppID, dev.EnrolledAt, dev.LastSeenAt, dev.DeviceCredentialID)
+		dev.TenantID, dev.AppID, dev.EnrolledAt, dev.LastSeenAt, dev.DeviceCredentialID, dev.Version, dev.EnrollmentVersion)
 	if err != nil {
 		return fmt.Errorf("register fleet device: %w", err)
 	}
@@ -329,6 +361,12 @@ func registerClientEnrollmentMemory(ctx context.Context, fleetStore *FleetStore,
 		existing.OSVersion = dev.OSVersion
 		existing.Username = dev.Username
 		existing.Email = dev.Email
+		if dev.Version != "" {
+			existing.Version = dev.Version
+		}
+		if dev.EnrollmentVersion != "" {
+			existing.EnrollmentVersion = dev.EnrollmentVersion
+		}
 		existing.AppID = dev.AppID
 		existing.DeviceCredentialID = dev.DeviceCredentialID
 		existing.LastSeenAt = dev.LastSeenAt
@@ -435,11 +473,7 @@ func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
 	for _, ev := range events {
-		source, err := normalizeUsageSource(ev.Source)
-		if err != nil {
-			source = "unknown"
-		}
-		ev.Source = source
+		ev.Source = normalizedStoredUsageSource(ev.Source)
 		if len(fs.events) >= maxFleetEvents {
 			fs.events = fs.events[1:]
 		}
@@ -448,11 +482,7 @@ func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) {
 }
 
 func (fs *FleetStore) RecordUsageAcceptedContext(ctx context.Context, ev UsageEvent) (bool, error) {
-	source, err := normalizeUsageSource(ev.Source)
-	if err != nil {
-		return false, err
-	}
-	ev.Source = source
+	ev.Source = normalizedStoredUsageSource(ev.Source)
 	if len(ev.RuleOutcomes) > 0 && ev.EvidenceTrust != verifiedPolicyEvidenceTrust {
 		return false, errors.New("structured policy evidence is not verified")
 	}
@@ -697,7 +727,7 @@ func (fs *FleetStore) devicesPG(ctx context.Context, tenantID string) ([]FleetDe
 	}
 	rows, err := fs.db.QueryContext(ctx, `SELECT device_id, hostname, os, os_version, username, email,
 			tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in,
-			total_tokens_out, COALESCE(version, ''), COALESCE(role, '')
+			total_tokens_out, COALESCE(version, ''), COALESCE(enrollment_version, ''), COALESCE(role, '')
 			FROM demo.fleet_devices WHERE tenant_id = $1 AND revoked_at IS NULL ORDER BY last_seen_at DESC`, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list fleet devices: %w", err)
@@ -708,7 +738,7 @@ func (fs *FleetStore) devicesPG(ctx context.Context, tenantID string) ([]FleetDe
 		var d FleetDevice
 		if err := rows.Scan(&d.DeviceID, &d.Hostname, &d.OS, &d.OSVersion, &d.Username, &d.Email,
 			&d.TenantID, &d.AppID, &d.EnrolledAt, &d.LastSeenAt, &d.TotalRequests, &d.TotalTokensIn,
-			&d.TotalTokensOut, &d.Version, &d.Role); err != nil {
+			&d.TotalTokensOut, &d.Version, &d.EnrollmentVersion, &d.Role); err != nil {
 			return nil, fmt.Errorf("scan fleet device: %w", err)
 		}
 		out = append(out, d)
@@ -725,7 +755,7 @@ func (fs *FleetStore) SetDeviceVersion(tenantID, deviceID, version string) {
 }
 
 func (fs *FleetStore) SetDeviceVersionContext(ctx context.Context, tenantID, deviceID, version string) (bool, error) {
-	if tenantID == "" {
+	if fs == nil || tenantID == "" || !validDeviceID.MatchString(deviceID) {
 		return false, nil
 	}
 	if fs.db != nil {
@@ -750,6 +780,69 @@ func (fs *FleetStore) SetDeviceVersionContext(ctx context.Context, tenantID, dev
 	}
 	fs.mu.Unlock()
 	return active, nil
+}
+
+// GetDeviceVersionContext returns the latest display version for one active
+// tenant-scoped device. This value may be updated by usage telemetry; callers
+// that need trusted enrollment provenance must use
+// GetDeviceEnrollmentVersionContext.
+func (fs *FleetStore) GetDeviceVersionContext(ctx context.Context, tenantID, deviceID string) (string, error) {
+	if fs == nil || tenantID == "" || !validDeviceID.MatchString(deviceID) {
+		return "", nil
+	}
+	if fs.db != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		var version string
+		err := fs.db.QueryRowContext(ctx, `SELECT COALESCE(version, '')
+			FROM demo.fleet_devices
+			WHERE tenant_id = $1 AND device_id = $2 AND revoked_at IS NULL`, tenantID, deviceID).Scan(&version)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("get fleet device version: %w", err)
+		}
+		return version, nil
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+	if dev, ok := fs.devices[fleetDeviceKey(tenantID, deviceID)]; ok && dev.RevokedAt == nil {
+		return dev.Version, nil
+	}
+	return "", nil
+}
+
+// GetDeviceEnrollmentVersionContext returns trusted schema-one enrollment
+// metadata for one active tenant-scoped device. Empty means that the device has
+// not completed a versioned enrollment; storage errors are always propagated.
+func (fs *FleetStore) GetDeviceEnrollmentVersionContext(ctx context.Context, tenantID, deviceID string) (string, error) {
+	if fs == nil || tenantID == "" || !validDeviceID.MatchString(deviceID) {
+		return "", nil
+	}
+	if fs.db != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		var version string
+		err := fs.db.QueryRowContext(ctx, `SELECT COALESCE(enrollment_version, '')
+			FROM demo.fleet_devices
+			WHERE tenant_id = $1 AND device_id = $2 AND revoked_at IS NULL`, tenantID, deviceID).Scan(&version)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("get fleet device enrollment version: %w", err)
+		}
+		return version, nil
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+	if dev, ok := fs.devices[fleetDeviceKey(tenantID, deviceID)]; ok && dev.RevokedAt == nil {
+		return dev.EnrollmentVersion, nil
+	}
+	return "", nil
 }
 
 // SetDeviceRole updates the role field on a device.
@@ -1045,32 +1138,38 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		RequestID     string               `json:"request_id,omitempty"`
-		DeviceID      string               `json:"device_id"`
-		Hostname      string               `json:"hostname"`
-		Username      string               `json:"username"`
-		AppID         string               `json:"app_id"`
-		Source        string               `json:"source,omitempty"`
-		Version       string               `json:"version,omitempty"`
-		Provider      string               `json:"provider"`
-		Model         string               `json:"model,omitempty"`
-		Host          string               `json:"host"`
-		Path          string               `json:"path"`
-		StatusCode    int                  `json:"status_code"`
-		DurationMs    int64                `json:"duration_ms"`
-		InputTokens   int                  `json:"input_tokens,omitempty"`
-		OutputTokens  int                  `json:"output_tokens,omitempty"`
-		TotalTokens   int                  `json:"total_tokens,omitempty"`
-		UserPrompt    string               `json:"user_prompt,omitempty"`
-		AIResponse    string               `json:"ai_response,omitempty"`
-		Streaming     bool                 `json:"streaming,omitempty"`
-		Verdict       string               `json:"verdict,omitempty"`
-		Detection     string               `json:"detection,omitempty"`
-		MatchedRules  []string             `json:"matched_rules,omitempty"`
-		PolicyVersion string               `json:"policy_version,omitempty"`
-		BundleVersion string               `json:"bundle_version,omitempty"`
-		RuleOutcomes  []runtimeRuleOutcome `json:"rule_outcomes,omitempty"`
-		EvidenceProof *evidenceProof       `json:"evidence_proof,omitempty"`
+		UsageSchemaVersion       int                            `json:"usage_schema_version,omitempty"`
+		RequestID                string                         `json:"request_id,omitempty"`
+		DeviceID                 string                         `json:"device_id"`
+		Hostname                 string                         `json:"hostname"`
+		Username                 string                         `json:"username"`
+		AppID                    string                         `json:"app_id"`
+		Source                   string                         `json:"source,omitempty"`
+		Version                  string                         `json:"version,omitempty"`
+		Provider                 string                         `json:"provider"`
+		Model                    string                         `json:"model,omitempty"`
+		Host                     string                         `json:"host"`
+		Path                     string                         `json:"path"`
+		StatusCode               int                            `json:"status_code"`
+		DurationMs               int64                          `json:"duration_ms"`
+		InputTokens              int                            `json:"input_tokens,omitempty"`
+		OutputTokens             int                            `json:"output_tokens,omitempty"`
+		TotalTokens              int                            `json:"total_tokens,omitempty"`
+		UserPrompt               string                         `json:"user_prompt,omitempty"`
+		AIResponse               string                         `json:"ai_response,omitempty"`
+		Streaming                bool                           `json:"streaming,omitempty"`
+		Verdict                  string                         `json:"verdict,omitempty"`
+		Detection                string                         `json:"detection,omitempty"`
+		MatchedRules             []string                       `json:"matched_rules,omitempty"`
+		PolicyVersion            string                         `json:"policy_version,omitempty"`
+		BundleVersion            string                         `json:"bundle_version,omitempty"`
+		ApplicationPolicyVersion *string                        `json:"application_policy_version,omitempty"`
+		ApplicationID            *string                        `json:"application_id,omitempty"`
+		ApplicationIntent        *applicationpolicy.Intent      `json:"application_intent,omitempty"`
+		ApplicationDisposition   *applicationpolicy.Disposition `json:"application_disposition,omitempty"`
+		ApplicationReason        *string                        `json:"application_reason,omitempty"`
+		RuleOutcomes             []runtimeRuleOutcome           `json:"rule_outcomes,omitempty"`
+		EvidenceProof            *evidenceProof                 `json:"evidence_proof,omitempty"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxClientUsageBodyBytes)
 	decoder := json.NewDecoder(r.Body)
@@ -1106,6 +1205,22 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Detection = strings.TrimSpace(req.Detection)
 	req.PolicyVersion = strings.TrimSpace(req.PolicyVersion)
 	req.BundleVersion = strings.TrimSpace(req.BundleVersion)
+	source, err := normalizeClientUsageSource(req.UsageSchemaVersion, req.Source)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_usage_schema"})
+		return
+	}
+	if req.UsageSchemaVersion == 0 && usageApplicationFieldsPresent(
+		req.ApplicationPolicyVersion,
+		req.ApplicationID,
+		req.ApplicationIntent,
+		req.ApplicationDisposition,
+		req.ApplicationReason,
+	) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "application evidence requires usage_schema_version=2", "code": "invalid_usage_schema"})
+		return
+	}
+	req.Source = source
 	if req.Provider == "" || len(req.Provider) > 64 || len(req.Model) > 128 || len(req.Path) > 2048 ||
 		len(req.Hostname) > 255 || len(req.Username) > 320 || len(req.Version) > 64 || len(req.Detection) > 512 ||
 		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 {
@@ -1127,24 +1242,55 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid reported verdict"})
 		return
 	}
-	matchedRules, err := normalizeUsageRules(req.MatchedRules)
+	var matchedRules []string
+	if req.UsageSchemaVersion == clientUsageSchemaVersion {
+		matchedRules, err = normalizeCurrentUsageRules(req.MatchedRules)
+	} else {
+		matchedRules, err = normalizeUsageRules(req.MatchedRules)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	req.MatchedRules = matchedRules
-	ruleOutcomes, err := normalizeUsageRuleOutcomes(req.PolicyVersion, req.RuleOutcomes)
+	var ruleOutcomes []runtimeRuleOutcome
+	if req.UsageSchemaVersion == clientUsageSchemaVersion {
+		ruleOutcomes, err = normalizeCurrentUsageRuleOutcomes(req.PolicyVersion, req.RuleOutcomes)
+	} else {
+		ruleOutcomes, err = normalizeUsageRuleOutcomes(req.PolicyVersion, req.RuleOutcomes)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	req.RuleOutcomes = ruleOutcomes
-	for _, outcome := range ruleOutcomes {
-		if !containsFold(req.MatchedRules, outcome.RuleID) {
-			req.MatchedRules = append(req.MatchedRules, outcome.RuleID)
+	var applicationEvidence *clientUsageApplicationEvidence
+	if req.UsageSchemaVersion == clientUsageSchemaVersion {
+		applicationEvidence, err = normalizeUsageApplicationEvidence(
+			req.PolicyVersion,
+			req.MatchedRules,
+			req.ApplicationPolicyVersion,
+			req.ApplicationID,
+			req.ApplicationIntent,
+			req.ApplicationDisposition,
+			req.ApplicationReason,
+		)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_policy_evidence"})
+			return
 		}
+		if err := validateCurrentUsageRuleIdentity(req.MatchedRules, req.RuleOutcomes); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_policy_evidence"})
+			return
+		}
+	} else {
+		for _, outcome := range ruleOutcomes {
+			if !containsFold(req.MatchedRules, outcome.RuleID) {
+				req.MatchedRules = append(req.MatchedRules, outcome.RuleID)
+			}
+		}
+		sort.Strings(req.MatchedRules)
 	}
-	sort.Strings(req.MatchedRules)
 	if req.InputTokens < 0 || req.OutputTokens < 0 || req.TotalTokens < 0 ||
 		req.InputTokens > 100_000_000 || req.OutputTokens > 100_000_000 || req.TotalTokens > 200_000_000 ||
 		req.DurationMs < 0 || req.DurationMs > int64((24*time.Hour)/time.Millisecond) ||
@@ -1201,9 +1347,25 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "reported policy evidence proof is invalid", "code": "policy_evidence_proof_mismatch"})
 			return
 		}
-		if err := s.verifyUsagePolicyEvidence(r.Context(), rec.TenantID, req.PolicyVersion, req.RuleOutcomes); err != nil {
+		verifyPolicyEvidence := s.verifyUsagePolicyEvidence
+		if req.UsageSchemaVersion == clientUsageSchemaVersion {
+			verifyPolicyEvidence = s.verifyCurrentUsagePolicyEvidence
+		}
+		if err := verifyPolicyEvidence(r.Context(), rec.TenantID, req.PolicyVersion, req.RuleOutcomes); err != nil {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "reported policy evidence does not match the published policy", "code": "policy_evidence_mismatch"})
 			return
+		}
+		if req.UsageSchemaVersion == clientUsageSchemaVersion {
+			if s.rt.toolsStore == nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "application policy evidence verification unavailable", "code": "policy_evidence_unavailable"})
+				return
+			}
+			if err := s.verifyUsageApplicationEvidence(
+				r.Context(), rec.TenantID, req.PolicyVersion, req.Host, applicationEvidence,
+			); err != nil {
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "reported application evidence does not match the published policy", "code": "application_evidence_mismatch"})
+				return
+			}
 		}
 	}
 	requestID, err := normalizeUsageRequestID(req.RequestID)
@@ -1217,39 +1379,42 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		userPrompt = truncateUsageContent(req.UserPrompt)
 		aiResponse = truncateUsageContent(req.AIResponse)
 	}
-	source, err := normalizeUsageSource(req.Source)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	}
 	ev := UsageEvent{
-		RequestID:     requestID,
-		DeviceID:      req.DeviceID,
-		Hostname:      req.Hostname,
-		Username:      req.Username,
-		TenantID:      rec.TenantID,
-		Source:        source,
-		Timestamp:     time.Now(),
-		Version:       req.Version,
-		Provider:      req.Provider,
-		Model:         req.Model,
-		Host:          req.Host,
-		Path:          req.Path,
-		StatusCode:    req.StatusCode,
-		DurationMs:    req.DurationMs,
-		InputTokens:   req.InputTokens,
-		OutputTokens:  req.OutputTokens,
-		TotalTokens:   req.TotalTokens,
-		UserPrompt:    userPrompt,
-		AIResponse:    aiResponse,
-		Streaming:     req.Streaming,
-		Verdict:       req.Verdict,
-		Detection:     req.Detection,
-		MatchedRules:  req.MatchedRules,
-		PolicyVersion: req.PolicyVersion,
-		BundleVersion: req.BundleVersion,
-		RuleOutcomes:  req.RuleOutcomes,
-		EvidenceTrust: usageEvidenceTrust(req.PolicyVersion),
+		UsageSchemaVersion: req.UsageSchemaVersion,
+		RequestID:          requestID,
+		DeviceID:           req.DeviceID,
+		Hostname:           req.Hostname,
+		Username:           req.Username,
+		TenantID:           rec.TenantID,
+		Source:             source,
+		Timestamp:          time.Now(),
+		Version:            req.Version,
+		Provider:           req.Provider,
+		Model:              req.Model,
+		Host:               req.Host,
+		Path:               req.Path,
+		StatusCode:         req.StatusCode,
+		DurationMs:         req.DurationMs,
+		InputTokens:        req.InputTokens,
+		OutputTokens:       req.OutputTokens,
+		TotalTokens:        req.TotalTokens,
+		UserPrompt:         userPrompt,
+		AIResponse:         aiResponse,
+		Streaming:          req.Streaming,
+		Verdict:            req.Verdict,
+		Detection:          req.Detection,
+		MatchedRules:       req.MatchedRules,
+		PolicyVersion:      req.PolicyVersion,
+		BundleVersion:      req.BundleVersion,
+		RuleOutcomes:       req.RuleOutcomes,
+		EvidenceTrust:      usageEvidenceTrust(req.PolicyVersion),
+	}
+	if applicationEvidence != nil {
+		ev.ApplicationPolicyVersion = applicationEvidence.PolicyVersion
+		ev.ApplicationID = applicationEvidence.ApplicationID
+		ev.ApplicationIntent = applicationEvidence.Intent
+		ev.ApplicationDisposition = applicationEvidence.Disposition
+		ev.ApplicationReason = applicationEvidence.Reason
 	}
 
 	// Commit the append-only observation first. If fleet persistence then fails,
@@ -1331,6 +1496,33 @@ func validReportedUsageVerdict(verdict string) bool {
 	}
 }
 
+func normalizeClientUsageSource(schemaVersion int, raw string) (string, error) {
+	if schemaVersion != 0 && schemaVersion != clientUsageSchemaVersion {
+		return "", errors.New("unsupported usage_schema_version")
+	}
+	source := strings.ToLower(strings.TrimSpace(raw))
+	if source == "" {
+		if schemaVersion == clientUsageSchemaVersion {
+			return "", errors.New("source is required for usage_schema_version=2")
+		}
+		return "unknown", nil
+	}
+	switch source {
+	case "extension", "macos", "windows", "linux", "unknown":
+		return source, nil
+	default:
+		return "", errors.New("invalid usage source")
+	}
+}
+
+func normalizedStoredUsageSource(raw string) string {
+	source, err := normalizeClientUsageSource(0, raw)
+	if err != nil {
+		return "unknown"
+	}
+	return source
+}
+
 func normalizeUsageRules(rules []string) ([]string, error) {
 	if len(rules) > 64 {
 		return nil, errors.New("too many matched_rules")
@@ -1351,7 +1543,37 @@ func normalizeUsageRules(rules []string) ([]string, error) {
 	return out, nil
 }
 
+func normalizeCurrentUsageRules(rules []string) ([]string, error) {
+	// The application-policy observation is separate from the maximum 64
+	// managed/custom outcomes carried by the client.
+	if len(rules) > maxSensorRuleIDs+1 {
+		return nil, errors.New("too many matched_rules")
+	}
+	seen := make(map[string]struct{}, len(rules))
+	out := make([]string, 0, len(rules))
+	for _, raw := range rules {
+		rule := strings.TrimSpace(raw)
+		if rule == "" || len([]rune(rule)) > maxSensorRuleIDRunes || containsControlRune(rule) {
+			return nil, errors.New("invalid matched_rules")
+		}
+		if _, exists := seen[rule]; exists {
+			return nil, errors.New("duplicate matched_rules")
+		}
+		seen[rule] = struct{}{}
+		out = append(out, rule)
+	}
+	return out, nil
+}
+
 func normalizeUsageRuleOutcomes(policyVersion string, outcomes []runtimeRuleOutcome) ([]runtimeRuleOutcome, error) {
+	return normalizeUsageRuleOutcomesOrdered(policyVersion, outcomes, false)
+}
+
+func normalizeCurrentUsageRuleOutcomes(policyVersion string, outcomes []runtimeRuleOutcome) ([]runtimeRuleOutcome, error) {
+	return normalizeUsageRuleOutcomesOrdered(policyVersion, outcomes, true)
+}
+
+func normalizeUsageRuleOutcomesOrdered(policyVersion string, outcomes []runtimeRuleOutcome, preserveOrder bool) ([]runtimeRuleOutcome, error) {
 	if len(outcomes) == 0 {
 		if policyVersion != "" && !validPolicyIdentifier(policyVersion, 128) {
 			return nil, errors.New("invalid policy_version")
@@ -1378,8 +1600,91 @@ func normalizeUsageRuleOutcomes(policyVersion string, outcomes []runtimeRuleOutc
 		seen[outcome.RuleID] = struct{}{}
 		result = append(result, outcome)
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].RuleID < result[j].RuleID })
+	if !preserveOrder {
+		sort.Slice(result, func(i, j int) bool { return result[i].RuleID < result[j].RuleID })
+	}
 	return result, nil
+}
+
+func validateCurrentUsageRuleIdentity(matchedRules []string, outcomes []runtimeRuleOutcome) error {
+	ruleIDs := make([]string, 0, len(matchedRules))
+	for _, ruleID := range matchedRules {
+		if ruleID != applicationPolicyMatchedRuleID {
+			ruleIDs = append(ruleIDs, ruleID)
+		}
+	}
+	if len(ruleIDs) != len(outcomes) {
+		return errors.New("matched_rules and rule_outcomes must identify the same managed/custom rules")
+	}
+	for index, outcome := range outcomes {
+		if ruleIDs[index] != outcome.RuleID {
+			return errors.New("matched_rules and rule_outcomes must use the same order")
+		}
+	}
+	return nil
+}
+
+func usageApplicationFieldsPresent(
+	policyVersion, applicationID *string,
+	intent *applicationpolicy.Intent,
+	disposition *applicationpolicy.Disposition,
+	reason *string,
+) bool {
+	return policyVersion != nil || applicationID != nil || intent != nil || disposition != nil || reason != nil
+}
+
+func normalizeUsageApplicationEvidence(
+	policyVersion string,
+	matchedRules []string,
+	applicationPolicyVersion, applicationID *string,
+	intent *applicationpolicy.Intent,
+	disposition *applicationpolicy.Disposition,
+	reason *string,
+) (*clientUsageApplicationEvidence, error) {
+	hasMarker := false
+	for _, ruleID := range matchedRules {
+		if ruleID == applicationPolicyMatchedRuleID {
+			hasMarker = true
+			break
+		}
+	}
+	hasFields := usageApplicationFieldsPresent(applicationPolicyVersion, applicationID, intent, disposition, reason)
+	if !hasMarker {
+		if hasFields {
+			return nil, errors.New("application evidence requires an application-policy matched rule")
+		}
+		return nil, nil
+	}
+	if !hasFields || applicationPolicyVersion == nil || applicationID == nil || intent == nil || disposition == nil || reason == nil {
+		return nil, errors.New("application-policy matched rule requires complete application evidence")
+	}
+	if policyVersion == "" {
+		return nil, errors.New("application evidence requires policy_version")
+	}
+	evidence := &clientUsageApplicationEvidence{
+		PolicyVersion: strings.TrimSpace(*applicationPolicyVersion),
+		ApplicationID: strings.TrimSpace(*applicationID),
+		Intent:        *intent,
+		Disposition:   *disposition,
+		Reason:        strings.TrimSpace(*reason),
+	}
+	if evidence.PolicyVersion == "" || len(evidence.PolicyVersion) > 128 || containsControlRune(evidence.PolicyVersion) ||
+		(evidence.ApplicationID != "" && !validPolicyIdentifier(evidence.ApplicationID, 128)) ||
+		!applicationpolicy.ValidIntent(evidence.Intent) ||
+		(evidence.Disposition != applicationpolicy.DispositionBlock && evidence.Disposition != applicationpolicy.DispositionMonitor) ||
+		!validUsageApplicationReason(evidence.Reason) {
+		return nil, errors.New("invalid application policy evidence")
+	}
+	return evidence, nil
+}
+
+func validUsageApplicationReason(reason string) bool {
+	switch reason {
+	case "application_not_allowlisted", "application_denylisted", "application_monitor_only":
+		return true
+	default:
+		return false
+	}
 }
 
 func usageEvidenceTrust(policyVersion string) string {
@@ -1411,6 +1716,37 @@ func evidenceSurfaceForBundleVersion(version string) (string, bool) {
 }
 
 func (s *demoServer) verifyUsagePolicyEvidence(ctx context.Context, tenantID, version string, outcomes []runtimeRuleOutcome) error {
+	return s.verifyUsagePolicyEvidenceContract(ctx, tenantID, version, outcomes, false)
+}
+
+func (s *demoServer) verifyCurrentUsagePolicyEvidence(ctx context.Context, tenantID, version string, outcomes []runtimeRuleOutcome) error {
+	return s.verifyUsagePolicyEvidenceContract(ctx, tenantID, version, outcomes, true)
+}
+
+type usageRulePrecedence struct {
+	priority        int
+	effectiveAction ruleAction
+	ruleID          string
+}
+
+func usageRulePrecedes(left, right usageRulePrecedence) bool {
+	if left.priority != right.priority {
+		return left.priority < right.priority
+	}
+	leftBlocks := left.effectiveAction == ruleActionBlock
+	rightBlocks := right.effectiveAction == ruleActionBlock
+	if leftBlocks != rightBlocks {
+		return leftBlocks
+	}
+	return left.ruleID < right.ruleID
+}
+
+func (s *demoServer) verifyUsagePolicyEvidenceContract(
+	ctx context.Context,
+	tenantID, version string,
+	outcomes []runtimeRuleOutcome,
+	requireSignedOrder bool,
+) error {
 	parts := strings.Split(version, "_")
 	if len(parts) != 3 || parts[0] != "pv" || len(parts[2]) != 16 {
 		return errors.New("invalid policy version")
@@ -1424,35 +1760,107 @@ func (s *demoServer) verifyUsagePolicyEvidence(ctx context.Context, tenantID, ve
 		return errors.New("unknown policy version")
 	}
 	managedPackVersion := builtin.MustLoad().Version
+	var previous usageRulePrecedence
+	hasPrevious := false
 	for _, outcome := range outcomes {
+		var precedence usageRulePrecedence
 		severity, failClosed, managed := managedRuleDefinition(outcome.RuleID)
 		if managed {
 			configured := managedRuleDefaultAction(severity, failClosed)
 			status := ruleStatusActive
+			priority := rules.DefaultPriority(severity)
 			if control, exists := snapshot.Document.ManagedRules[outcome.RuleID]; exists {
 				configured, status = control.ConfiguredAction, control.Status
+				if control.Priority > 0 {
+					priority = control.Priority
+				}
 			}
-			effective, overridden := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
+			// failClosed seeds the managed pack's default action; it does not
+			// lock evidence to that default after an explicit tenant publication.
+			effective, overridden := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
 			if status != ruleStatusActive || outcome.RuleVersion != managedPackVersion ||
 				outcome.ConfiguredAction != configured || outcome.EffectiveAction != effective || outcome.OverrideApplied != overridden {
 				return errors.New("managed rule evidence mismatch")
 			}
-			continue
-		}
-		var matched *tenantRule
-		for i := range snapshot.Document.Rules {
-			if snapshot.Document.Rules[i].ID == outcome.RuleID {
-				matched = &snapshot.Document.Rules[i]
-				break
+			precedence = usageRulePrecedence{priority: priority, effectiveAction: effective, ruleID: outcome.RuleID}
+		} else {
+			var matched *tenantRule
+			for i := range snapshot.Document.Rules {
+				if snapshot.Document.Rules[i].ID == outcome.RuleID {
+					matched = &snapshot.Document.Rules[i]
+					break
+				}
 			}
+			if matched == nil || matched.Status != ruleStatusActive || outcome.RuleVersion != fmt.Sprintf("%d", matched.Version) {
+				return errors.New("custom rule evidence mismatch")
+			}
+			effective, overridden := effectiveRuleAction(matched.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
+			if outcome.ConfiguredAction != matched.ConfiguredAction || outcome.EffectiveAction != effective || outcome.OverrideApplied != overridden {
+				return errors.New("custom rule action mismatch")
+			}
+			priority := ruleDefaultPriority(matched.Severity)
+			if matched.Priority > 0 {
+				priority = matched.Priority
+			}
+			precedence = usageRulePrecedence{priority: priority, effectiveAction: effective, ruleID: outcome.RuleID}
 		}
-		if matched == nil || matched.Status != ruleStatusActive || outcome.RuleVersion != fmt.Sprintf("%d", matched.Version) {
-			return errors.New("custom rule evidence mismatch")
+		if requireSignedOrder && hasPrevious && usageRulePrecedes(precedence, previous) {
+			return errors.New("rule evidence is not in signed precedence order")
 		}
-		effective, overridden := effectiveRuleAction(matched.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
-		if outcome.ConfiguredAction != matched.ConfiguredAction || outcome.EffectiveAction != effective || outcome.OverrideApplied != overridden {
-			return errors.New("custom rule action mismatch")
-		}
+		previous = precedence
+		hasPrevious = true
+	}
+	return nil
+}
+
+func (s *demoServer) verifyUsageApplicationEvidence(
+	ctx context.Context,
+	tenantID, policyVersion, host string,
+	evidence *clientUsageApplicationEvidence,
+) error {
+	parts := strings.Split(policyVersion, "_")
+	if len(parts) != 3 || parts[0] != "pv" {
+		return errors.New("invalid application policy revision")
+	}
+	revision, ok := parsePositiveInt(parts[1])
+	if !ok {
+		return errors.New("invalid application policy revision")
+	}
+	snapshot, _, err := s.rt.policyStore.Version(ctx, tenantID, int64(revision))
+	if err != nil || snapshot.Version != policyVersion {
+		return errors.New("unknown application policy version")
+	}
+	tools, err := s.policyTools(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	applications, err := applicationSnapshot(snapshot, tools)
+	if err != nil {
+		return err
+	}
+	applicationBytes, err := json.Marshal(applications.Services)
+	if err != nil {
+		return err
+	}
+	applicationHash := sha256.Sum256(applicationBytes)
+	applications.Version = snapshot.Version + ".apps_" + hex.EncodeToString(applicationHash[:6])
+	decision, err := applicationpolicy.Evaluate(applications, host)
+	if err != nil {
+		return errors.New("application decision unavailable")
+	}
+	requiresEvidence := decision.Disposition != applicationpolicy.DispositionAllow
+	if requiresEvidence && evidence == nil {
+		return errors.New("application decision evidence is missing")
+	}
+	if !requiresEvidence && evidence != nil {
+		return errors.New("unexpected application decision evidence")
+	}
+	if evidence == nil {
+		return nil
+	}
+	if applications.Version != evidence.PolicyVersion || decision.ServiceID != evidence.ApplicationID ||
+		decision.Intent != evidence.Intent || decision.Disposition != evidence.Disposition || decision.ReasonCode != evidence.Reason {
+		return errors.New("application decision mismatch")
 	}
 	return nil
 }
@@ -1641,13 +2049,13 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	filterVerdict := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("verdict"))) // "allow", "block", etc.
 	filterRuleOutcome := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("rule_outcome")))
 	filterSearch := strings.TrimSpace(r.URL.Query().Get("search"))
-	if len(filterProvider) > 64 || len(filterModel) > 128 || len(filterUser) > 320 || len(filterSearch) > 256 ||
+	if len(filterProvider) > 64 || len(filterModel) > 128 || len(filterUser) > 320 || len(filterSource) > 16 || len(filterSearch) > 256 ||
 		containsControlRune(filterProvider+filterModel+filterUser+filterSource+filterSearch) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid activity filter"})
 		return
 	}
 	if filterSource != "" {
-		if _, err := normalizeUsageSource(filterSource); err != nil {
+		if _, err := normalizeClientUsageSource(0, filterSource); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid source filter"})
 			return
 		}
