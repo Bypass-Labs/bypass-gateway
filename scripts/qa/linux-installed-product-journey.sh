@@ -499,14 +499,16 @@ PY
 }
 
 process_state() {
-  python3 - "$1" <<'PY'
-import sys
-
-with open(f"/proc/{int(sys.argv[1])}/stat", encoding="utf-8") as stream:
-    fields = stream.read().rstrip().rsplit(") ", 1)[1].split()
-assert fields
-print(fields[0])
-PY
+  local pid="$1" stat_line tail state
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  IFS= read -r stat_line <"/proc/$pid/stat" || return 1
+  # The comm field may itself contain spaces or right parentheses. Match the
+  # final ") " delimiter, just like rsplit(") ", 1), then read the state byte.
+  tail="${stat_line##*) }"
+  [[ "$tail" != "$stat_line" ]] || return 1
+  state="${tail%% *}"
+  [[ "$state" =~ ^[A-Z]$ ]] || return 1
+  printf '%s\n' "$state"
 }
 
 manager_value() {
