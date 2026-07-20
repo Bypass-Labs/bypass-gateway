@@ -572,6 +572,117 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('overview composes complete metrics, chart, and review cards on phones', async ({ page }) => {
+    const timestamp = new Date().toISOString();
+    const events = [
+      {
+        request_id: 'overview-mobile-blocked', timestamp, verdict: 'block',
+        username: 'security-analyst-with-a-long-name@example.test',
+        provider: 'security-gateway-with-a-long-provider-name', model: 'secure-model',
+        status_code: 403, duration_ms: 42,
+      },
+      {
+        request_id: 'overview-mobile-allowed', timestamp, verdict: 'allow',
+        username: 'operations-reviewer-with-a-long-name@example.test',
+        provider: 'approved-assistant-with-a-long-provider-name', model: 'approved-model',
+        status_code: 200, duration_ms: 18,
+      },
+    ];
+    await page.route('**/api/admin/enforcement-mode*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ mode: 'block' }),
+    }));
+    await page.route('**/api/dashboard/stats*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ total_requests: 128, block_count: 17, unique_identities: 9, avg_latency_ms: 240 }),
+    }));
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ events, matched_total: events.length, all_total: events.length, buffer_limit: 1000, history_scope: 'current_gateway_process' }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=overview');
+      await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible();
+
+      const banner = page.locator('#modeBanner');
+      await expect(banner).toContainText('Enforcement mode active');
+      await expect(banner.getByRole('button', { name: 'Review enforcement' })).toBeVisible();
+      await expect(page.locator('.wc .an-stat .k')).toHaveText(['Requests', 'Blocked', 'Users', 'Avg latency']);
+      await expect(page.locator('.wc .an-stat .v')).toHaveText(['128', '17', '9', '0.2s']);
+      await expect(page.locator('#wcChart svg')).toHaveAttribute('aria-label', 'Requests over the last 14 days');
+      await expect(page.locator('#wcChart svg')).toContainText('14d ago');
+      await expect(page.locator('#wcChart svg')).toContainText('today');
+      await expect(page.locator('.wc .legend')).toHaveText(/Requests.*Blocked/);
+
+      const apps = page.locator('.widget', { hasText: 'Top applications' });
+      const appRow = apps.locator('.trow[data-prov="security-gateway-with-a-long-provider-name"]');
+      await expect(appRow).toContainText('security-gateway-with-a-long-provider-name');
+      await expect(appRow.locator('.tv').nth(0)).toHaveText('1');
+      await expect(appRow.locator('.tv').nth(1)).toHaveText('1');
+      const users = page.locator('.widget', { hasText: 'Users to review' });
+      const userRow = users.locator('.trow[data-user="security-analyst-with-a-long-name@example.test"]');
+      await expect(userRow).toContainText('security-analyst-with-a-long-name@example.test');
+      await expect(userRow.locator('.tv').nth(0)).toHaveText('1');
+      await expect(userRow.locator('.tv').nth(1)).toHaveText('1');
+
+      const measurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            label: element.getAttribute('aria-label') || element.textContent?.trim() || element.className,
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+          };
+        };
+        const appRow = document.querySelector<HTMLElement>('.trow[data-prov="security-gateway-with-a-long-provider-name"]')!;
+        const userRow = document.querySelector<HTMLElement>('.trow[data-user="security-analyst-with-a-long-name@example.test"]')!;
+        const stats = document.querySelector<HTMLElement>('.wc .an-stats')!;
+        const contained = [
+          document.querySelector<HTMLElement>('.wc')!,
+          document.getElementById('modeBanner')!,
+          stats,
+          ...stats.querySelectorAll<HTMLElement>('.an-stat'),
+          document.querySelector<HTMLElement>('.wc .chartpad')!,
+          document.getElementById('wcChart')!,
+          document.querySelector<HTMLElement>('.wc .legend')!,
+          appRow,
+          appRow.querySelector<HTMLElement>('.tl')!,
+          ...appRow.querySelectorAll<HTMLElement>('.tv'),
+          userRow,
+          userRow.querySelector<HTMLElement>('.tl')!,
+          ...userRow.querySelectorAll<HTMLElement>('.tv'),
+        ].map(inspect);
+        const touchTargets = [
+          document.querySelector<HTMLElement>('#modeBanner .mode-btn')!,
+          ...document.querySelectorAll<HTMLElement>('.wc .widget-head .more'),
+          appRow,
+          userRow,
+        ].map(inspect);
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained,
+          touchTargets,
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of measurement.contained) {
+        expect(box.left, `${viewport.width}px ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of measurement.touchTargets) {
+        expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
   test('experienced operator can filter, bulk-review, and inspect immutable policy history', async ({ page }) => {
     const manualRule = {
       id:'manual-monitor-1', version:3, name:'Manual monitor rule', description:'Monitor selected project traffic.',
