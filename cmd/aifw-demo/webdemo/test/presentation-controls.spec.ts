@@ -1112,6 +1112,206 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('policy and guardrail outcomes recompose into complete phone cards', async ({ page }) => {
+    const roles = [
+      {
+        name: 'security-assurance-policy-with-complete-mobile-evidence',
+        display_name: 'Security Assurance Policy With Complete Mobile Evidence',
+        mode: 'block', pii_policy: 'redact',
+        models_allow: ['gpt-enterprise', 'claude-enterprise'],
+        tools_allow: ['records.search', 'records.review', 'cases.open'], tools_deny: [],
+        scopes_allow: ['records:regional', 'cases:assigned'], scopes_deny: [],
+        topics_deny: ['material-non-public-information'],
+        when: 'identity.attributes.department == "Security Assurance With Extended Scope"',
+        extends: ['organization-baseline-policy'],
+        tokens_per_day: 100000, requests_per_minute: 60,
+      },
+      {
+        name: 'organization-baseline-policy', display_name: 'Organization Baseline Policy',
+        mode: 'monitor', pii_policy: 'log', models_allow: ['gpt-enterprise'],
+        tools_allow: ['records.search'], tools_deny: [], scopes_allow: ['records:regional'], scopes_deny: [],
+        topics_deny: [], when: '', extends: [], tokens_per_day: 0, requests_per_minute: 0,
+      },
+    ];
+    const categoryIDs = ['PI', 'PII', 'JI', 'ED', 'OM'];
+    const managedRules = categoryIDs.map((category, index) => policyRuleFixture({
+      id: `R-EN-${category}-MOBILE-${index + 1}`,
+      name: `${category} managed detector with complete mobile evidence`,
+      description: `Complete ${category} detector detail remains readable on a phone.`,
+      source: 'managed', status: 'active',
+      configured_action: index % 2 ? 'monitor' : 'block',
+      effective_action: index % 2 ? 'monitor' : 'block',
+      override_locked: true,
+    }));
+
+    await page.route('**/api/admin/roles*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify(roles),
+    }));
+    await page.route('**/api/admin/policy/rules*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy/rules') return route.fallback();
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ revision: 45, version: 'policy-v45', total: managedRules.length, rules: managedRules }),
+      });
+    });
+    await page.route('**/api/admin/policy*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy') return route.fallback();
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({
+          revision: 45, version: 'policy-v45', application_mode: 'denylist',
+          application_counts: { allowed: 0, blocked: 0, monitored: 0, prepared_allow: 0, prepared_block: 0 },
+          applications: [], rules: managedRules, rule_action_override: '', ai_instruction_retention: 'redacted',
+          can_manage: false, updated_at: '2026-07-19T23:00:00Z',
+        }),
+      });
+    });
+    await page.route('**/api/dashboard/personas*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        { role: roles[0].name, users: 59, interactions: 1204, blocked: 17, attacks: 8, last_seen: '2026-07-19T22:00:00Z' },
+        { role: roles[1].name, users: 44, interactions: 840, blocked: 0, attacks: 0, last_seen: '2026-07-19T21:00:00Z' },
+      ]),
+    }));
+    await page.route('**/api/dashboard/stats*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        total_requests: 22708, allow_count: 18641, block_count: 4032, monitor_count: 35, attack_attempts: 3299,
+        top_block_reasons: [
+          { code: 'tool_denied_explicit_with_extended_policy_context', count: 1660 },
+          { code: 'sensitive_content_blocked_by_managed_detector', count: 1120 },
+        ],
+      }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=roles');
+      await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible();
+
+      const policyRoot = page.locator('#wcPolRoot');
+      const policyStats = policyRoot.locator('.an-stats');
+      await expect(policyStats.locator('.k')).toHaveText(['Policies', 'Denying all', 'Members covered', 'Denied /30d', 'Revision']);
+      await expect(policyStats.locator('.v')).toHaveText(['2', '0', '103', '17', '1']);
+      const policyRow = policyRoot.locator(`[data-team="${roles[0].name}"]`);
+      await expect(policyRow).toContainText('Security Assurance Policy With Complete Mobile Evidence');
+      await expect(policyRow).toContainText('department is Security Assurance With Extended Scope');
+      await expect(policyRow).toContainText('inherits Organization Baseline Policy');
+      await expect(policyRow).toContainText('59 members');
+      await expect(policyRow).toContainText('Models 2');
+      await expect(policyRow).toContainText('Tools 3');
+      await expect(policyRow).toContainText('Scopes 2');
+      await expect(policyRow).toContainText('Block · PII redact');
+      await expect(policyRow).toContainText('100k tok/d · 60/min');
+      await expect(policyRow).toContainText('17 denied');
+      await expect(policyRow.locator('.pgo')).toHaveText('Open policy →');
+
+      const policyMeasurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.getAttribute('data-mobile-label') || element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+        };
+        const root = document.getElementById('wcPolRoot')!;
+        const stats = root.querySelector<HTMLElement>('.an-stats')!;
+        const row = root.querySelector<HTMLElement>('.prow')!;
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained: [
+            root,
+            stats,
+            ...stats.querySelectorAll<HTMLElement>('.an-stat'),
+            row,
+            row.querySelector<HTMLElement>('.pteam')!,
+            row.querySelector<HTMLElement>('.pteam b')!,
+            row.querySelector<HTMLElement>('.pteam .sub')!,
+            ...row.querySelectorAll<HTMLElement>('.pbadge,.pc,.pden,.pgo'),
+          ].map(inspect),
+          targets: [row, row.querySelector<HTMLElement>('.pgo')!].map(inspect),
+        };
+      });
+      expect(policyMeasurement.documentWidth, `${viewport.width}px policy document width`).toBeLessThanOrEqual(policyMeasurement.viewportWidth + 1);
+      for (const box of policyMeasurement.contained) {
+        expect(box.left, `${viewport.width}px policy ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px policy ${box.label} right edge`).toBeLessThanOrEqual(policyMeasurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px policy ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of policyMeasurement.targets) {
+        expect(target.height, `${viewport.width}px policy ${target.label} target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await policyRow.click();
+      await expect(policyRoot.locator('.pol-scope')).toContainText('department is Security Assurance With Extended Scope');
+      await expect(policyRoot.locator('.pol-summary')).toContainText('Runtime Block');
+      await expect(policyRoot.locator('.pol-summary')).toContainText('PII redact');
+
+      await page.goto('/app?tenant=acme&view=guardrails');
+      await expect(page.getByRole('heading', { name: 'Guardrails', exact: true })).toBeVisible();
+      const guardRoot = page.locator('.wc.g2');
+      const posture = guardRoot.locator('.g2-sec').filter({ has: page.getByRole('heading', { name: 'Safety posture', exact: true }) });
+      await expect(posture.locator('.g2-tile')).toHaveCount(4);
+      await expect(posture).toContainText('5/5');
+      await expect(posture).toContainText('outcomes protected');
+      await expect(posture).toContainText('1/2');
+      await expect(posture).toContainText('teams handling sensitive data');
+      await expect(posture).toContainText('Recent interventions');
+      await expect(posture).toContainText('4,032 blocked');
+      await expect(posture).toContainText('35 monitored');
+      await expect(posture).toContainText('3,299 attack attempts');
+      await expect(posture).toContainText('tool_denied_explicit_with_extended_policy_context · 1,660');
+      await expect(posture).toContainText('sensitive_content_blocked_by_managed_detector · 1,120');
+
+      const sensitive = guardRoot.locator('.g2-sec').filter({ has: page.getByRole('heading', { name: 'Sensitive data', exact: true }) });
+      await sensitive.locator('.g2-sech').click();
+      await expect(sensitive).toContainText('Social Security number');
+      await expect(sensitive).toContainText('Pattern match: 3-2-4 digit sequences (e.g. 123-45-6789).');
+      await expect(sensitive).toContainText('API key or secret');
+      await expect(sensitive).toContainText('known provider key formats (OpenAI, Anthropic, AWS, GitHub, GitLab, Google, Slack)');
+      await expect(sensitive).toContainText('Security Assurance Policy With Complete Mobile Evidence');
+      await expect(sensitive).toContainText('Redact');
+
+      const coverage = guardRoot.locator('.g2-sec').filter({ has: page.getByRole('heading', { name: 'Protection coverage', exact: true }) });
+      await expect(coverage.locator('.g2-covrow')).toHaveCount(5);
+      await expect(coverage).toContainText('Attempts to override instructions, extract the system prompt, or coerce the model.');
+      await expect(coverage).toContainText('1/1 detectors active');
+      await expect(coverage.getByRole('link', { name: 'Manage in Rules →' })).toBeVisible();
+
+      const guardMeasurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+        };
+        const root = document.querySelector<HTMLElement>('.wc.g2')!;
+        const targets = [...root.querySelectorAll<HTMLElement>('.g2-sech.clickable,.g2-morelink')];
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained: [
+            root,
+            ...root.querySelectorAll<HTMLElement>('.g2-sec,.g2-sech,.g2-secht,.g2-secht p,.g2-tile,.g2-ichip,.g2-kwchips .pchipx,.g2-item,.g2-itemmain,.g2-itemsub,.g-row,.g-team,.g-ctrl,.g2-covrow,.g2-covstate,.g2-covmain,.g2-covmain span,.g2-covmeta,.g2-morelink'),
+          ].map(inspect),
+          targets: targets.map(inspect),
+        };
+      });
+      expect(guardMeasurement.documentWidth, `${viewport.width}px Guardrails document width`).toBeLessThanOrEqual(guardMeasurement.viewportWidth + 1);
+      for (const box of guardMeasurement.contained) {
+        expect(box.left, `${viewport.width}px Guardrails ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px Guardrails ${box.label} right edge`).toBeLessThanOrEqual(guardMeasurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px Guardrails ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of guardMeasurement.targets) {
+        expect(target.height, `${viewport.width}px Guardrails ${target.label} target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await coverage.getByRole('link', { name: 'Manage in Rules →' }).click();
+      await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
+    }
+  });
+
   test('experienced operator can filter, bulk-review, and inspect immutable policy history', async ({ page }) => {
     const manualRule = {
       id:'manual-monitor-1', version:3, name:'Manual monitor rule', description:'Monitor selected project traffic.',
