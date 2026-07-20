@@ -683,6 +683,88 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('users directory composes complete risk and identity cards on phones', async ({ page }) => {
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?view=users');
+      await expect(page.getByRole('heading', { name: 'Users & groups', exact: true })).toBeVisible();
+
+      const tabs = page.locator('.ug-tabs').getByRole('button');
+      await expect(tabs).toHaveCount(3);
+      await expect(tabs).toHaveText(['People', 'Agents', 'Groups']);
+      await expect(tabs.nth(0)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.stat-row .stl')).toHaveText(['Total users', 'High risk', 'Medium risk', 'Low risk']);
+      await expect(page.getByRole('textbox', { name: 'Search users' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Filter users by department' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Filter users by risk' })).toBeVisible();
+
+      const row = page.locator('#usersTable .dt-row.data[data-user-name="Sarah Chen"]');
+      await expect(row).toContainText('Sarah Chen');
+      await expect(row).toContainText('sarah.chen@corp.demo');
+      await expect(row).toContainText('Engineering');
+      await expect(row.locator('.risk-pill')).toHaveText('87');
+
+      const measurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            label: element.getAttribute('aria-label') || element.textContent?.trim() || element.className,
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+          };
+        };
+        const row = document.querySelector<HTMLElement>('#usersTable .dt-row.data[data-user-name="Sarah Chen"]')!;
+        const stats = document.querySelector<HTMLElement>('.stat-row')!;
+        const filters = document.querySelector<HTMLElement>('.fbar')!;
+        const directSpans = row.querySelectorAll<HTMLElement>(':scope > span');
+        const contained = [
+          document.querySelector<HTMLElement>('.page-head')!,
+          document.querySelector<HTMLElement>('.ug-tabs')!,
+          stats,
+          ...stats.querySelectorAll<HTMLElement>('.stat-tile'),
+          filters,
+          ...filters.querySelectorAll<HTMLElement>('input,select'),
+          document.getElementById('usersTable')!,
+          row,
+          row.querySelector<HTMLElement>(':scope > div')!,
+          directSpans[1],
+          directSpans[2],
+          directSpans[3],
+        ].map(inspect);
+        const touchTargets = [
+          ...document.querySelectorAll<HTMLElement>('.ug-tabs button'),
+          ...filters.querySelectorAll<HTMLElement>('input,select'),
+          row,
+        ].map(inspect);
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained,
+          touchTargets,
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of measurement.contained) {
+        expect(box.left, `${viewport.width}px ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of measurement.touchTargets) {
+        expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await row.click();
+      await expect(page.locator('#drawerTitle')).toHaveText('Sarah Chen');
+      await expect(page.locator('#drawerBody')).toContainText('sarah.chen@corp.demo');
+      await expect(page.locator('#drawerBody')).toContainText('Engineering');
+      await expect(page.locator('#drawerBody')).toContainText('87');
+      await page.locator('#drawer .drawer-close').click();
+    }
+  });
+
   test('experienced operator can filter, bulk-review, and inspect immutable policy history', async ({ page }) => {
     const manualRule = {
       id:'manual-monitor-1', version:3, name:'Manual monitor rule', description:'Monitor selected project traffic.',
