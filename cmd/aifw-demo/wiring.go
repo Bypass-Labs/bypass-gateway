@@ -150,6 +150,13 @@ func (r *demoRuntime) policyEngine() *policy.Engine {
 	return r.pe
 }
 
+// dashboardAvailable reports whether the browser may use the durable dashboard
+// routes. Scripted-only rehearsal mode deliberately keeps the UI on fixture
+// data, even when CI wires Postgres for authenticated control-plane tests.
+func (r *demoRuntime) dashboardAvailable() bool {
+	return r != nil && !r.scriptedOnly && r.dashHandler != nil
+}
+
 // Close drains security audit records before releasing the stores and clients
 // they depend on. It is safe to call more than once.
 func (r *demoRuntime) Close(ctx context.Context) error {

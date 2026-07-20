@@ -24,6 +24,9 @@ function beatLabel(label) {
 }
 
 const isEmbed = new URLSearchParams(window.location.search).has('embed');
+// The server prepends this value to the bootstrap module. A false value means
+// the optional Postgres-backed dashboard routes were never mounted.
+const dashboardAvailable = globalThis.__AIFW_DEMO_CAPABILITIES__?.dashboard !== false;
 if (isEmbed) {
   const topbar = document.querySelector('.ws-topbar');
   if (topbar) topbar.style.display = 'none';
@@ -32,12 +35,11 @@ if (isEmbed) {
 
 // Theme sync: the embedded workspace mirrors the parent shell's theme. The
 // parent passes ?theme=dark|light on load and posts {type:'wcf-theme'} on toggle.
-// Without an explicit theme the workspace follows the OS preference.
+// Without an explicit theme the workspace defaults to LIGHT — the standalone
+// /demo entry from the marketing site must not follow a dark OS preference.
 (function initWorkspaceTheme() {
   const initial = new URLSearchParams(window.location.search).get('theme');
-  if (initial === 'dark' || initial === 'light') {
-    document.documentElement.setAttribute('data-theme', initial);
-  }
+  document.documentElement.setAttribute('data-theme', initial === 'dark' || initial === 'light' ? initial : 'light');
   window.addEventListener('message', (event) => {
     const data = event && event.data;
     if (data && data.type === 'wcf-theme' && (data.theme === 'dark' || data.theme === 'light')) {
@@ -69,14 +71,14 @@ async function fetchJSON(path, options = {}, label = 'request') {
 // bound provider traffic. Every result carries provenance so the stage can
 // distinguish a fresh gateway response from a page-session replay.
 const runCache = new Map();
-async function cachedRunScenario(emp, prompt, { signal } = {}) {
-  const key = emp.slug + '\0' + prompt;
+async function cachedRunScenario(emp, prompt, { signal, model } = {}) {
+  const key = emp.slug + '\0' + prompt + '\0' + (model || '');
   const hit = runCache.get(key);
   if (hit) return { response: hit, source: 'replay' };
   const response = await fetchJSON('/api/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ employee_slug: emp.slug, prompt, lang: getLang(), session_id: demoSessionId }),
+    body: JSON.stringify({ employee_slug: emp.slug, prompt, lang: getLang(), session_id: demoSessionId, ...(model ? { model } : {}) }),
     signal,
   }, 'scenario run');
   runCache.set(key, response);
@@ -84,11 +86,11 @@ async function cachedRunScenario(emp, prompt, { signal } = {}) {
 }
 
 // The native console is user-driven, so each send makes a new gateway request.
-function liveRunScenario(emp, prompt, { signal } = {}) {
+function liveRunScenario(emp, prompt, { signal, model } = {}) {
   return fetchJSON('/api/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ employee_slug: emp.slug, prompt, lang: getLang(), session_id: demoSessionId }),
+    body: JSON.stringify({ employee_slug: emp.slug, prompt, lang: getLang(), session_id: demoSessionId, ...(model ? { model } : {}) }),
     signal,
   }, 'scenario run');
 }
@@ -114,7 +116,7 @@ async function main() {
   ]);
 
   // Audit pulse (refreshes every 5s).
-  startAuditPulse();
+  startAuditPulse(dashboardAvailable);
 
   let resumeAfterIdentityDrawer = false;
   let loop;
@@ -161,10 +163,10 @@ async function main() {
     onNavigate: (name) => {
       if (name === 'get-started') window.location.assign('/get-started');
       if (name === 'compliance-dashboard') {
-        window.location.assign('/login?return_to=' + encodeURIComponent('/app?view=compliance'));
+        window.location.assign('/app?tenant=meridian&demo=1&view=compliance');
       }
     },
-  });
+  }, { dashboardAvailable });
 
   // Narrator + scene loop.
   const narrator = mountNarrator($('narrator-mount'));
@@ -403,8 +405,12 @@ function hideDegradedPill() {
   document.getElementById('degraded-pill')?.remove();
 }
 
-function startAuditPulse() {
+function startAuditPulse(dashboardAvailable) {
   const el = $('audit-count');
+  if (!dashboardAvailable) {
+    el.textContent = '—';
+    return;
+  }
   const tick = async () => {
     try {
       const today = new Date().toISOString().split('T')[0] + 'T00:00:00Z';
