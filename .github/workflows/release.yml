@@ -790,8 +790,9 @@ jobs:
 
             # Exercise the installed long-running binary from the exact profile
             # created above. Poison ambient proxies to prove control-plane sync
-            # uses its dedicated direct transport. Routing and trust remain off
-            # until the explicit installed-client protection check below.
+            # uses its dedicated direct transport. Enrolled clients activate CA
+            # trust and routing automatically during startup; the dashboard
+            # reports that transaction as busy until its postconditions hold.
             $clientDashboardURL = 'http://127.0.0.1:18441'
             $clientStdout = Join-Path $env:RUNNER_TEMP 'wcf-policy-sync.stdout.log'
             $clientStderr = Join-Path $env:RUNNER_TEMP 'wcf-policy-sync.stderr.log'
@@ -864,15 +865,10 @@ jobs:
             if ($status.mode -ne 'org' -or -not $status.enrolled -or -not $status.authenticated) {
               throw "Installed client lost enrollment before policy sync: $($status | ConvertTo-Json -Depth 5 -Compress)"
             }
-            if ($status.system_proxy_set -or $status.routing_state -ne 'inactive' -or
-                $status.routing_partial -or $status.tls_trusted -or $status.enforcement_ready) {
-              throw "Policy-sync smoke unexpectedly enabled OS routing or CA trust: $($status | ConvertTo-Json -Depth 5 -Compress)"
-            }
 
-            # Read the generated identity and prove the physical legacy
-            # CurrentUser root is absent before device-wide trust is enabled.
-            # Do not seed that store here: Windows can show an unparented root
-            # confirmation dialog even under an elevated CI token.
+            # Read the generated identity and prove startup did not seed the
+            # physical legacy CurrentUser root. Windows can show an unparented
+            # root confirmation dialog even under an elevated CI token.
             $policyCAPath = Join-Path $policyProfileRoot 'WCF\ca\wfca.crt'
             $policyCACertificate = `
               [Security.Cryptography.X509Certificates.X509Certificate2]::new($policyCAPath)
@@ -890,25 +886,39 @@ jobs:
             $policyCleanupMarkerPath = `
               Join-Path $policyProfileRoot 'WCF\ca-trust-cleanup-required.json'
 
-            # Exercise the exact installed-client protection sequence used by
-            # the dashboard: install machine CA trust, publish the WinINET
-            # PAC and proxy environment, resolve the Claude route through the
-            # OS proxy provider, then complete an inspected HTTPS request. The
-            # signed smoke policy blocks a deterministic keyword before any
-            # upstream connection, so this test has no external dependency.
+            # Verify the exact installed-client startup protection sequence:
+            # install machine CA trust, publish the WinINET PAC and proxy
+            # environment, resolve the Claude route through the OS proxy
+            # provider, then complete an inspected HTTPS request. The signed
+            # smoke policy blocks a deterministic keyword before any upstream
+            # connection, so this test has no external dependency.
             $activeProfileRoot = $policyProfileRoot
             $routingAttempted = $true
-            try {
-              $routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
-                -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
-                -ContentType 'application/json' -Body '{"enable":true}' -TimeoutSec 15 -NoProxy
-              if (-not $routingResult.ok -or -not $routingResult.enabled) {
-                throw "Installed client did not enable routing: $($routingResult | ConvertTo-Json -Depth 5 -Compress)"
+            $startupProtectionReady = $false
+            for ($attempt = 0; $attempt -lt 100; $attempt++) {
+              try {
+                $status = Invoke-RestMethod "$clientDashboardURL/api/status" `
+                  -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
+                  -TimeoutSec 2 -NoProxy
+                if (-not $status.routing_busy -and $status.system_proxy_set -and
+                    $status.routing_state -eq 'ready' -and -not $status.routing_partial -and
+                    $status.tls_trusted -and -not $status.tls_trust_cleanup_required -and
+                    $status.enforcement_ready) {
+                  $startupProtectionReady = $true
+                  break
+                }
+              } catch {
+                # The dashboard remains responsive while the serialized startup
+                # trust helper completes; transient reads are retried.
               }
-            } catch {
-              $routingFailure = $_
-              Write-NativeRoutingDiagnostics 'initial protection enable' $routingFailure
-              throw $routingFailure
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not $startupProtectionReady) {
+              $startupFailure = [InvalidOperationException]::new(
+                "Installed client did not finish automatic startup protection"
+              )
+              Write-NativeRoutingDiagnostics 'startup protection activation' $startupFailure
+              throw $startupFailure
             }
             $routingEnabled = $true
             $protectionReady = $false
