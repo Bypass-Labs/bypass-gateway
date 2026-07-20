@@ -481,6 +481,97 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('rules compose complete touch cards on phone viewports', async ({ page }) => {
+    const viewports = [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+    ];
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=rules');
+      await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Version history' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Create rule' })).toBeVisible();
+      await expect(page.getByRole('searchbox', { name: 'Search rules' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+
+      const row = page.locator('.rlr[data-rule="R-EN-PI-001"]');
+      await expect(row).toBeVisible();
+      await expect(row.locator('.rname b')).toContainText('Ignore-prior-instructions override');
+      await expect(row.locator('.rdesc')).toHaveText('Detect direct instruction override attempts.');
+      await expect(row.locator('.cAction')).toContainText('Block');
+      await expect(row.locator('.cSev')).toHaveText('High');
+      await expect(row.locator('.cPri')).toContainText('P');
+      await expect(row.locator('.m')).toContainText('0 matches');
+      await expect(row.locator('.rtgl')).toContainText('ON');
+
+      const measurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            label: element.getAttribute('aria-label') || element.textContent?.trim() || element.className,
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+          };
+        };
+        const summary = document.querySelector<HTMLElement>('.rsk-rules .an-stats')!;
+        const rowElement = document.querySelector<HTMLElement>('.rlr[data-rule="R-EN-PI-001"]')!;
+        const contained = [
+          document.querySelector<HTMLElement>('.page-head')!,
+          document.querySelector<HTMLElement>('.ph-meta')!,
+          summary,
+          ...summary.querySelectorAll<HTMLElement>('.an-stat'),
+          document.querySelector<HTMLElement>('.rl-toolbar')!,
+          document.querySelector<HTMLElement>('.group-head')!,
+          rowElement,
+          rowElement.querySelector<HTMLElement>('.rname b')!,
+          rowElement.querySelector<HTMLElement>('.rdesc')!,
+          rowElement.querySelector<HTMLElement>('.cAction')!,
+          rowElement.querySelector<HTMLElement>('.cSev')!,
+          rowElement.querySelector<HTMLElement>('.cPri')!,
+          rowElement.querySelector<HTMLElement>('.m')!,
+          rowElement.querySelector<HTMLElement>('.rtgl')!,
+          rowElement.querySelector<HTMLElement>('.go')!,
+        ].map(inspect);
+        const touchTargets = [
+          ...document.querySelectorAll<HTMLElement>('.page-head .ph-actions .btn'),
+          document.querySelector<HTMLElement>('.rl-search input')!,
+          ...document.querySelectorAll<HTMLElement>('.rl-toolbar > button'),
+          document.querySelector<HTMLElement>('.group-head .gtoggle')!,
+          rowElement,
+        ].map(inspect);
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contained,
+          touchTargets,
+        };
+      });
+      expect(measurement.documentWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of measurement.contained) {
+        expect(box.left, `${viewport.width}px ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const target of measurement.touchTargets) {
+        expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await expect(row.locator('.go')).toContainText('Details');
+      await row.click();
+      await expect(page.locator('#drawerTitle')).toHaveText('Ignore-prior-instructions override');
+      await expect(page.locator('#drawerBody .rd-strip')).toContainText('High');
+      await expect(page.locator('#drawerBody .rd-strip')).toContainText('Block');
+      await expect(page.locator('#drawerBody .rd-strip')).toContainText('P');
+      await expect(page.locator('#drawerBody')).toContainText('Recent activity');
+      await page.locator('#drawer .drawer-close').click();
+    }
+  });
+
   test('experienced operator can filter, bulk-review, and inspect immutable policy history', async ({ page }) => {
     const manualRule = {
       id:'manual-monitor-1', version:3, name:'Manual monitor rule', description:'Monitor selected project traffic.',
