@@ -62,3 +62,11 @@ Files: `cmd/wcf-client/main.go`, `cmd/wcf-client/startup_routing.go`,
 - [ ] Keep one focused, verified commit per issue and announce each pickup on its GitHub issue.
 - [ ] Do not merge, tag, publish, or update `builds.json` until all five fixes are ready.
 - [ ] Publish one final build whose notes reference `#28`, `#29`, `#30`, `#31`, and `#32`.
+
+## GitHub issue #30 — fail-open normalization (in progress)
+
+Files: `cmd/wcf-client/qa_forward_compat_test.go` and `tasks/todo.md`.
+
+- [v] Confirm the production fix is present in `38d44ba`: bound oversized input and honor the signed bundle's fail-open posture on normalization errors.
+- [v] Prove at the proxy blocker-selection boundary that a fail-open inspection-unavailable verdict records `would_block` evidence but returns no blocker/403.
+- [ ] Push the focused regression commit and link PR #34 on issue #30.

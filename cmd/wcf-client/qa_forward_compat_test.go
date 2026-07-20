@@ -81,3 +81,30 @@ func TestNormalizeFailureHonorsFailOpenPosture(t *testing.T) {
 		t.Fatalf("fail-closed normalize failure must block: %+v", v)
 	}
 }
+
+func TestNormalizeFailureFailOpenDoesNotTriggerProxyBlock(t *testing.T) {
+	bundle := validDesktopPolicyBundle()
+	setDesktopServiceIntent(&bundle, "root", applicationpolicy.IntentInherit)
+	bundle.FailOpen = boolPtr(true)
+	resealDesktopPolicyBundle(&bundle)
+	validated, err := validateClientPolicyBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pe := NewPolicyEnforcer(nil)
+	pe.applyPolicyBundle(validated)
+
+	verdicts := pe.EvaluateRuntimeRules("api.anthropic.com", string([]byte{0xff, 0xfe}))
+	var verdict, detection, policyVersion string
+	var matchedRules []string
+	var outcomes []PolicyRuleOutcome
+	blocker := recordRuntimeRuleVerdicts(
+		verdicts, &verdict, &detection, &matchedRules, &outcomes, &policyVersion,
+	)
+	if blocker != nil {
+		t.Fatalf("fail-open normalization error reached the proxy block path: %+v", blocker)
+	}
+	if verdict != "would_block" || detection != "Content inspection unavailable" {
+		t.Fatalf("fail-open normalization evidence = verdict %q detection %q", verdict, detection)
+	}
+}

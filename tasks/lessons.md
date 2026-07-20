@@ -53,3 +53,11 @@ Do not translate “one real change per build” into one public release per iss
 the human explicitly wants a consolidated build. Keep each issue isolated in its
 own commit and locally verified, but merge/tag/publish only after every issue in
 the named batch is addressed. This avoids flooding QA and the release channel.
+
+## Get PM approval before committing material behavior choices
+When a fix has multiple credible approaches or materially changes user-facing
+behavior, security posture, policy defaults, or another critical contract, stop
+before committing. On the issue add `needs-pm`, tag `@akifev99`, and provide the
+current behavior plus 2-3 concrete options, tradeoffs, and a recommendation.
+Do not escalate when the acceptance test already defines the behavior and the
+implementation stays inside that contract.
