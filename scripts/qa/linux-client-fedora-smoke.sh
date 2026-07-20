@@ -174,6 +174,10 @@ if [[ -n "$extension_zip" ]]; then
 fi
 [[ ! -e "$evidence_dir" ]] || die "evidence directory already exists: $evidence_dir"
 mkdir -p -- "$evidence_dir"
+[[ -d "$evidence_dir" && ! -L "$evidence_dir" && \
+  "$(realpath -e -- "$evidence_dir")" == "$evidence_dir" && \
+  "$(stat -c '%u:%a' -- "$evidence_dir")" == "$(id -u):700" ]] || \
+  die 'evidence directory failed its exact owner, mode, or identity check'
 exec > >(tee "$evidence_dir/smoke.log") 2>&1
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -514,6 +518,18 @@ for component in sys.argv[2].split("."):
 actual = "true" if value is True else "false" if value is False else str(value)
 raise SystemExit(0 if actual == sys.argv[3] else 1)
 PY
+}
+
+assert_evidence_permissions() {
+  local invalid expected_uid
+  expected_uid="$(id -u)"
+  [[ -d "$evidence_dir" && ! -L "$evidence_dir" ]] || return 1
+  invalid="$(find "$evidence_dir" \
+    \( \( -type d \( ! -perm 0700 -o ! -uid "$expected_uid" \) \) -o \
+       \( -type f \( ! -perm 0600 -o ! -uid "$expected_uid" \) \) -o \
+       \( ! -type d ! -type f \) \) \
+    -print -quit)" || return 1
+  [[ -z "$invalid" ]]
 }
 
 wait_for_http() {
@@ -1213,7 +1229,8 @@ candidate_runtime_is_exact() {
 
 run_policy_traffic() {
   local traffic_unit="wcf-linux-fedora-traffic-$run_token.service"
-  systemd-run --user --wait --pipe --collect --quiet --unit "$traffic_unit" \
+  systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
+    --unit "$traffic_unit" \
     /usr/bin/python3 "$traffic_helper" --dashboard "$dashboard_url" \
     --ai-url 'https://claude.ai/v1/messages' --expected-proxy "$proxy_url" \
     --corpus "$corpus_file" --policy-cache "$policy_cache" \
@@ -1291,7 +1308,8 @@ run_desktop_policy_phases() {
   local phase_gateway_report="$evidence_dir/desktop-policy-phases-gateway-report.json"
   local phase_unit="wcf-linux-fedora-policy-phases-$run_token.service"
 
-  systemd-run --user --wait --pipe --collect --quiet --unit "$phase_unit" \
+  systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
+    --unit "$phase_unit" \
     /usr/bin/python3 "$policy_phase_helper" --dashboard "$dashboard_url" \
     --gateway-url "$gateway_url" --listed-url 'https://claude.ai/v1/messages' \
     --expected-proxy "$proxy_url" --expected-version "$expected_version" \
@@ -1364,7 +1382,8 @@ run_desktop_role_routing_phases() {
   local phase_gateway_report="$evidence_dir/desktop-role-routing-phases-gateway-report.json"
   local phase_unit="wcf-linux-fedora-role-routing-$run_token.service"
 
-  systemd-run --user --wait --pipe --collect --quiet --unit "$phase_unit" \
+  systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
+    --unit "$phase_unit" \
     /usr/bin/python3 "$role_routing_phase_helper" --dashboard "$dashboard_url" \
     --gateway-url "$gateway_url" --listed-url 'https://claude.ai/v1/messages' \
     --unlisted-url 'https://unlisted-ai.test' --excluded-url 'https://excluded-ai.test' \
@@ -1987,6 +2006,7 @@ on_exit() {
     remove_owned_tree "$work_dir" "$work_dir/.wcf-linux-fedora-smoke-owner" \
       "/tmp/wcf-linux-fedora-smoke." || cleanup_failure=1
   fi
+  assert_evidence_permissions || cleanup_failure=1
 
   if ((cleanup_failure == 1)); then
     printf 'Security/test-state cleanup was not exact. Recovery evidence, NSS snapshot %s, and any required client binary were preserved.\n' "$work_dir" \
@@ -2344,7 +2364,7 @@ sudo -n cp -- "$hosts_candidate" /etc/hosts
 hosts_installed=1
 sudo -n cmp -s -- /etc/hosts "$hosts_candidate" || die '/etc/hosts update was not exact'
 touch "$upstream_hits"
-chmod 0666 "$upstream_hits"
+chmod 0600 "$upstream_hits"
 sudo -n systemd-run --unit "$upstream_unit" --collect --quiet \
   --property=NoNewPrivileges=true --property=PrivateDevices=true \
   /usr/bin/python3 "$upstream_helper" --listen 127.0.0.1 --port 443 \
@@ -2460,7 +2480,7 @@ response.raise_for_status()
 assert "WCF Linux browser upstream OK" in response.text
 print("fedora-python-requests-proxy-trust=ok")
 PY
-systemd-run --user --wait --pipe --collect --quiet \
+systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
   --unit "wcf-linux-fedora-requests-$run_token.service" \
   /usr/bin/python3 "$work_dir/python-requests-smoke.py" \
   | tee "$evidence_dir/python-requests-smoke.txt"
@@ -2589,7 +2609,7 @@ except urllib.error.HTTPError as error:
 else:
     raise AssertionError("offline cached policy did not block")
 PY
-systemd-run --user --wait --pipe --collect --quiet \
+systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
   --unit "wcf-linux-fedora-offline-$run_token.service" \
   /usr/bin/python3 "$work_dir/offline-block.py" | tee "$evidence_dir/offline-cache-block.txt"
 offline_after="$(awk 'NF {count++} END {print count+0}' "$upstream_hits")"

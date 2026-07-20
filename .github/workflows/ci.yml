@@ -41,6 +41,9 @@ jobs:
           ./scripts/lint-proxy.sh
           ./scripts/lint-store.sh
 
+      - name: Linux QA harness regression tests
+        run: python3 -m unittest discover -s scripts/qa -p 'test_linux_*.py' -v
+
       - name: Legacy UI isolation
         run: |
           if go list -deps ./cmd/aifw ./cmd/aifw-demo | grep -Eq '^github.com/aifw/aifw/web/(dashboard|setup)$'; then

@@ -355,12 +355,10 @@ nss_transaction="$client_state/linux-nss-ca-trust-transaction.json"
 
 demo_pid=""
 demo_process_start=""
-demo_executable_device=""
-demo_executable_inode=""
+demo_executable_identity=""
 download_fixture_pid=""
 download_fixture_process_start=""
-download_fixture_executable_device=""
-download_fixture_executable_inode=""
+download_fixture_executable_identity=""
 upstream_active=0
 hosts_installed=0
 polkit_installed=0
@@ -393,6 +391,9 @@ journey_log_fifo_inode=""
 journey_log_writer_open=0
 journey_tee_pid=""
 journey_tee_started=0
+journey_tee_binary=""
+journey_tee_process_start=""
+journey_tee_executable_identity=""
 journey_terminal_fds_saved=0
 browser_pids=()
 created_systemd_dirs=()
@@ -455,6 +456,35 @@ print(tail[19])
 PY
 }
 
+process_executable_identity() {
+  local pid="$1"
+  # /proc/PID/exe is a procfs magic symlink. Always dereference it so the
+  # identity is the executable target, not an unstable procfs link inode.
+  stat -L -c '%d:%i' -- "/proc/$pid/exe"
+}
+
+wait_for_process_quiescent() {
+  local pid="$1" attempts="$2"
+  local attempt state=""
+  for ((attempt = 0; attempt < attempts; attempt++)); do
+    [[ -r "/proc/$pid/stat" ]] || return 0
+    state="$(process_state "$pid" 2>/dev/null || true)"
+    [[ "$state" == Z ]] && return 0
+    sleep 0.05
+  done
+  [[ ! -r "/proc/$pid/stat" || "$(process_state "$pid" 2>/dev/null || true)" == Z ]]
+}
+
+journey_tee_is_exact() {
+  [[ -n "$journey_tee_pid" && -n "$journey_tee_binary" && \
+    -n "$journey_tee_process_start" && -n "$journey_tee_executable_identity" && \
+    -e "/proc/$journey_tee_pid/exe" && \
+    "$(realpath -e -- "/proc/$journey_tee_pid/exe" 2>/dev/null)" == "$journey_tee_binary" && \
+    "$(process_start_time "$journey_tee_pid" 2>/dev/null)" == "$journey_tee_process_start" && \
+    "$(process_executable_identity "$journey_tee_pid" 2>/dev/null)" == \
+      "$journey_tee_executable_identity" ]]
+}
+
 process_command_exact() {
   local pid="$1"
   shift
@@ -502,20 +532,24 @@ start_journey_log() {
   journey_log_fifo_inode="$(stat -c %i -- "$journey_log_fifo")" || return 1
   exec 3>&1 4>&2
   journey_terminal_fds_saved=1
-  tee "$evidence_dir/journey.log" <"$journey_log_fifo" >&3 2>&4 &
+  journey_tee_binary="$(realpath -e -- "$(command -v tee)")" || return 1
+  tee "$evidence_dir/journey.log" <"$journey_log_fifo" >&3 2>&4 3>&- 4>&- 5>&- &
   journey_tee_pid=$!
   journey_tee_started=1
   exec 5>"$journey_log_fifo" || return 1
   journey_log_writer_open=1
-  local tee_binary actual=""
-  tee_binary="$(realpath -e -- "$(command -v tee)")" || return 1
+  local actual=""
   for _attempt in $(seq 1 100); do
     actual="$(realpath -e -- "/proc/$journey_tee_pid/exe" 2>/dev/null || true)"
-    [[ "$actual" == "$tee_binary" ]] && break
+    [[ "$actual" == "$journey_tee_binary" ]] && break
     kill -0 "$journey_tee_pid" >/dev/null 2>&1 || return 1
     sleep 0.1
   done
-  [[ "$actual" == "$tee_binary" && \
+  journey_tee_process_start="$(process_start_time "$journey_tee_pid")" || return 1
+  journey_tee_executable_identity="$(process_executable_identity "$journey_tee_pid")" || return 1
+  [[ "$actual" == "$journey_tee_binary" && \
+    "$journey_tee_process_start" =~ ^[0-9]+$ && \
+    "$journey_tee_executable_identity" =~ ^[0-9]+:[0-9]+$ && \
     "$(stat -c '%u:%a:%d:%i' -- "$journey_log_fifo" 2>/dev/null)" == \
       "$(id -u):600:${journey_log_fifo_device}:${journey_log_fifo_inode}" && \
     -p "$journey_log_fifo" && ! -L "$journey_log_fifo" ]] || return 1
@@ -528,6 +562,8 @@ start_journey_log() {
 
 close_journey_log() {
   local tee_status=0 writer_was_open="$journey_log_writer_open"
+  local tee_quiescent=0 tee_forced=0 tee_wait_status=0
+  local quiescence_attempts=1
   if ((journey_terminal_fds_saved == 1)); then
     # Closing both pipe writers before waiting makes journey.log immutable for
     # the final credential scans. Restore the original terminal descriptors so
@@ -545,14 +581,36 @@ close_journey_log() {
     if ((writer_was_open == 0)); then
       # Only a partially started logger can lack an owned writer. Its reader
       # may still be blocked opening the FIFO, so terminate that exact child.
-      kill -TERM "$journey_tee_pid" >/dev/null 2>&1 || true
       tee_status=1
     fi
-    # A normal logger receives deterministic EOF once fd 1/2 and the dedicated
-    # writer are closed. Direct wait both drains the pipe and reaps the child;
-    # kill -0 polling would misclassify an exited, unreaped tee as live.
-    wait "$journey_tee_pid" || [[ "$tee_status" == 1 ]] || tee_status=1
-    journey_tee_started=0
+    # A normal logger receives EOF once every owned writer is closed. Keep the
+    # wait bounded in case a rejected child retained a writer: only signal the
+    # exact tee process, and only reap it after /proc proves it exited or is a
+    # zombie. This makes cleanup fail closed without ever hanging indefinitely.
+    if ((writer_was_open == 1)); then quiescence_attempts=100; fi
+    if wait_for_process_quiescent "$journey_tee_pid" "$quiescence_attempts"; then
+      tee_quiescent=1
+    else
+      tee_status=1
+      tee_forced=1
+      if journey_tee_is_exact; then
+        kill -TERM "$journey_tee_pid" >/dev/null 2>&1 || tee_status=1
+        wait_for_process_quiescent "$journey_tee_pid" 40 && tee_quiescent=1
+      fi
+    fi
+    if ((tee_quiescent == 0)); then
+      tee_status=1
+      tee_forced=1
+      if journey_tee_is_exact; then
+        kill -KILL "$journey_tee_pid" >/dev/null 2>&1 || tee_status=1
+        wait_for_process_quiescent "$journey_tee_pid" 40 && tee_quiescent=1
+      fi
+    fi
+    if ((tee_quiescent == 1)); then
+      wait "$journey_tee_pid" || tee_wait_status=$?
+      journey_tee_started=0
+      if ((tee_forced == 0 && tee_wait_status != 0)); then tee_status=1; fi
+    fi
   fi
   if ((journey_log_fifo_created == 1)); then
     if [[ -p "$journey_log_fifo" && ! -L "$journey_log_fifo" && \
@@ -713,17 +771,24 @@ wait_for_process_executable() {
 }
 
 write_client_status_observation() {
-  python3 - "$status_file" "$evidence_dir/client-policy-status-last.json" \
-    "$expected_client_version" <<'PY'
+  local output="${1:-$evidence_dir/client-policy-status-last.json}"
+  local expected_state="${2:-inactive}"
+  [[ "$output" == "$evidence_dir/"* && ! -L "$output" ]] || return 1
+  if [[ -e "$output" ]]; then
+    [[ -f "$output" && "$(stat -c '%u:%a' -- "$output")" == "$(id -u):600" ]] || return 1
+  fi
+  [[ "$expected_state" == inactive || "$expected_state" == protected ]] || return 1
+  python3 - "$status_file" "$output" "$expected_client_version" "$expected_state" <<'PY'
 import json
 import os
 import sys
 
-source, output, expected_version = sys.argv[1:]
+source, output, expected_version, expected_state = sys.argv[1:]
 with open(source, encoding="utf-8") as stream:
     status = json.load(stream)
 allowed = (
     "mode", "enrolled", "authenticated", "platform", "version", "enforcement_on",
+    "enforcement_ready", "routing_busy",
     "policy_sync_ready", "policy_sync_error", "policy_version", "bundle_version",
     "policy_source", "system_proxy_set", "system_proxy_auto_supported",
     "routing_state", "routing_code",
@@ -740,18 +805,31 @@ with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
     stream.flush()
     os.fsync(stream.fileno())
 os.replace(temporary, output)
-ok = (
+common_ok = (
     status.get("mode") == "org" and status.get("enrolled") is True
     and status.get("authenticated") is True and status.get("platform") == "linux"
     and status.get("version") == expected_version and status.get("enforcement_on") is True
     and status.get("policy_sync_ready") is True and bool(status.get("policy_version"))
     and bool(status.get("bundle_version")) and status.get("policy_source") == "gateway"
     and not status.get("policy_sync_error")
-    and status.get("system_proxy_set") is False
     and status.get("system_proxy_auto_supported") is True
-    and status.get("routing_state") == "inactive" and status.get("tls_trusted") is False
     and status.get("tls_trust_cleanup_required") is False
 )
+if expected_state == "inactive":
+    state_ok = (
+        status.get("system_proxy_set") is False
+        and status.get("routing_state") == "inactive"
+        and status.get("tls_trusted") is False
+    )
+else:
+    state_ok = (
+        status.get("enforcement_ready") is True and not status.get("routing_busy")
+        and status.get("system_proxy_set") is True
+        and status.get("routing_state") == "ready"
+        and status.get("routing_partial") is False
+        and status.get("tls_trusted") is True
+    )
+ok = common_ok and state_ok
 raise SystemExit(0 if ok else 1)
 PY
 }
@@ -1098,7 +1176,8 @@ launch_browser() {
     -u ALL_PROXY -u all_proxy -u NO_PROXY -u no_proxy \
     snap run chromium "${args[@]}" \
     >"$evidence_dir/${log_prefix}.stdout.log" \
-    2>"$evidence_dir/${log_prefix}.stderr.log" &
+    2>"$evidence_dir/${log_prefix}.stderr.log" \
+    3>&- 4>&- 5>&- &
   local pid=$!
   browser_pids+=("$pid")
   for _attempt in $(seq 1 200); do
@@ -1253,8 +1332,7 @@ stop_demo() {
   if kill -0 "$demo_pid" >/dev/null 2>&1; then
     [[ -e "/proc/$demo_pid/exe" && \
       "$(realpath -e -- "/proc/$demo_pid/exe")" == "$demo_binary" && \
-      "$(stat -c '%d' -- "/proc/$demo_pid/exe")" == "$demo_executable_device" && \
-      "$(stat -c '%i' -- "/proc/$demo_pid/exe")" == "$demo_executable_inode" && \
+      "$(process_executable_identity "$demo_pid")" == "$demo_executable_identity" && \
       "$(process_start_time "$demo_pid")" == "$demo_process_start" ]] || return 1
     kill -TERM "$demo_pid" >/dev/null 2>&1 || return 1
     for _attempt in $(seq 1 100); do
@@ -1282,10 +1360,8 @@ stop_download_fixture() {
   if kill -0 "$download_fixture_pid" >/dev/null 2>&1; then
     [[ -e "/proc/$download_fixture_pid/exe" && \
       "$(realpath -e -- "/proc/$download_fixture_pid/exe")" == "$download_fixture_python" && \
-      "$(stat -c '%d' -- "/proc/$download_fixture_pid/exe")" == \
-        "$download_fixture_executable_device" && \
-      "$(stat -c '%i' -- "/proc/$download_fixture_pid/exe")" == \
-        "$download_fixture_executable_inode" && \
+      "$(process_executable_identity "$download_fixture_pid")" == \
+        "$download_fixture_executable_identity" && \
       "$(process_start_time "$download_fixture_pid")" == "$download_fixture_process_start" ]] || return 1
     process_command_exact "$download_fixture_pid" "${download_fixture_command[@]}" || return 1
     kill -TERM "$download_fixture_pid" >/dev/null 2>&1 || return 1
@@ -2109,16 +2185,15 @@ run_product_spec_phase() {
 log_step 'Starting the owned immutable release-download fixture on numeric loopback'
 "${download_fixture_command[@]}" \
   >"$evidence_dir/release-download-fixture.stdout.log" \
-  2>"$evidence_dir/release-download-fixture.stderr.log" &
+  2>"$evidence_dir/release-download-fixture.stderr.log" \
+  3>&- 4>&- 5>&- &
 download_fixture_pid=$!
 wait_for_process_executable "$download_fixture_pid" "$download_fixture_python" || \
   die 'release-download fixture did not start under the exact system Python executable'
 download_fixture_process_start="$(process_start_time "$download_fixture_pid")"
-download_fixture_executable_device="$(stat -c '%d' -- "/proc/$download_fixture_pid/exe")"
-download_fixture_executable_inode="$(stat -c '%i' -- "/proc/$download_fixture_pid/exe")"
+download_fixture_executable_identity="$(process_executable_identity "$download_fixture_pid")"
 [[ "$download_fixture_process_start" =~ ^[0-9]+$ && \
-  "$download_fixture_executable_device" =~ ^[0-9]+$ && \
-  "$download_fixture_executable_inode" =~ ^[0-9]+$ ]] || \
+  "$download_fixture_executable_identity" =~ ^[0-9]+:[0-9]+$ ]] || \
   die 'could not bind the exact release-download fixture process identity'
 process_command_exact "$download_fixture_pid" "${download_fixture_command[@]}" || \
   die 'release-download fixture command line is not exact'
@@ -2135,15 +2210,16 @@ env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$HOME" USER="$(id -un)" LANG=C.UT
   AIFW_DEMO_DATABASE_URL="$database_url" AIFW_DEMO_AUDIT_HMAC_KEY="$audit_hmac_key" \
   "$demo_binary" -addr 127.0.0.1:48082 -firewall-addr 127.0.0.1:0 \
   -fake-llm-addr 127.0.0.1:0 -configs "$configs_dir" \
-  >"$evidence_dir/aifw-demo.stdout.log" 2>"$evidence_dir/aifw-demo.stderr.log" &
+  >"$evidence_dir/aifw-demo.stdout.log" 2>"$evidence_dir/aifw-demo.stderr.log" \
+  3>&- 4>&- 5>&- &
 demo_pid=$!
 wait_for_process_executable "$demo_pid" "$demo_binary" || \
   die 'launched demo process is not the exact supplied binary'
 demo_process_start="$(process_start_time "$demo_pid")"
-demo_executable_device="$(stat -c '%d' -- "/proc/$demo_pid/exe")"
-demo_executable_inode="$(stat -c '%i' -- "/proc/$demo_pid/exe")"
-[[ "$demo_process_start" =~ ^[0-9]+$ && "$demo_executable_device" =~ ^[0-9]+$ && \
-  "$demo_executable_inode" =~ ^[0-9]+$ ]] || die 'could not bind exact demo process identity'
+demo_executable_identity="$(process_executable_identity "$demo_pid")"
+[[ "$demo_process_start" =~ ^[0-9]+$ && \
+  "$demo_executable_identity" =~ ^[0-9]+:[0-9]+$ ]] || \
+  die 'could not bind exact demo process identity'
 wait_for_http "$demo_url/readyz" || die 'real aifw-demo did not become ready'
 kill -0 "$demo_pid" >/dev/null 2>&1 || die 'real aifw-demo exited after readiness'
 [[ "$(realpath -e -- "/proc/$demo_pid/exe")" == "$demo_binary" && \
@@ -2518,7 +2594,8 @@ assert_routing_environment_exact || die 'trusted service restart lost exact proc
 [[ "$(sha256sum "$nss_ownership" | awk '{print $1}')" == \
   "$nss_ownership_hash_before_restart" ]] || \
   die 'trusted service restart changed Chromium NSS trust ownership'
-cp -- "$status_file" "$evidence_dir/status-protected-restart.json"
+write_client_status_observation "$evidence_dir/status-protected-restart.json" protected || \
+  die 'protected restart status could not be sanitized and revalidated'
 printf 'anchor=%s\nsystem_ownership=%s\nnss_ownership=%s\n' \
   "$anchor_hash_before_restart" "$system_ownership_hash_before_restart" \
   "$nss_ownership_hash_before_restart" \

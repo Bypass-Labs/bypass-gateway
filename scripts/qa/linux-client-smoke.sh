@@ -143,6 +143,10 @@ fi
 [[ ! -e "$evidence_dir" && ! -L "$evidence_dir" ]] || \
   die "evidence directory already exists: $evidence_dir"
 mkdir -p -- "$evidence_dir"
+[[ -d "$evidence_dir" && ! -L "$evidence_dir" && \
+  "$(realpath -e -- "$evidence_dir")" == "$evidence_dir" && \
+  "$(stat -c '%u:%a' -- "$evidence_dir")" == "$(id -u):700" ]] || \
+  die 'evidence directory failed its exact owner, mode, or identity check'
 exec > >(tee "$evidence_dir/smoke.log") 2>&1
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -602,6 +606,18 @@ else:
     actual = str(value)
 raise SystemExit(0 if actual == expected else 1)
 PY
+}
+
+assert_evidence_permissions() {
+  local invalid expected_uid
+  expected_uid="$(id -u)"
+  [[ -d "$evidence_dir" && ! -L "$evidence_dir" ]] || return 1
+  invalid="$(find "$evidence_dir" \
+    \( \( -type d \( ! -perm 0700 -o ! -uid "$expected_uid" \) \) -o \
+       \( -type f \( ! -perm 0600 -o ! -uid "$expected_uid" \) \) -o \
+       \( ! -type d ! -type f \) \) \
+    -print -quit)" || return 1
+  [[ -z "$invalid" ]]
 }
 
 wait_for_http() {
@@ -1163,7 +1179,8 @@ run_policy_traffic() {
   local report="$4" gateway_phase_report="$5"
   local traffic_unit="wcf-linux-smoke-traffic-$phase-$run_token.service"
 
-  systemd-run --user --wait --pipe --collect --quiet --unit "$traffic_unit" \
+  systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
+    --unit "$traffic_unit" \
     /usr/bin/python3 "$traffic_helper" --dashboard "$dashboard_url" \
     --ai-url 'https://claude.ai/v1/messages' --expected-proxy "$proxy_url" \
     --corpus "$corpus_file" --policy-cache "$policy_cache" \
@@ -1238,7 +1255,8 @@ run_desktop_policy_phases() {
   local phase_gateway_report="$evidence_dir/desktop-policy-phases-gateway-report.json"
   local phase_unit="wcf-linux-smoke-policy-phases-$run_token.service"
 
-  systemd-run --user --wait --pipe --collect --quiet --unit "$phase_unit" \
+  systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
+    --unit "$phase_unit" \
     /usr/bin/python3 "$policy_phase_helper" --dashboard "$dashboard_url" \
     --gateway-url "$gateway_url" --listed-url 'https://claude.ai/v1/messages' \
     --expected-proxy "$proxy_url" --expected-version "$current_version" \
@@ -1311,7 +1329,8 @@ run_desktop_role_routing_phases() {
   local phase_gateway_report="$evidence_dir/desktop-role-routing-phases-gateway-report.json"
   local phase_unit="wcf-linux-smoke-role-routing-$run_token.service"
 
-  systemd-run --user --wait --pipe --collect --quiet --unit "$phase_unit" \
+  systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
+    --unit "$phase_unit" \
     /usr/bin/python3 "$role_routing_phase_helper" --dashboard "$dashboard_url" \
     --gateway-url "$gateway_url" --listed-url 'https://claude.ai/v1/messages' \
     --unlisted-url 'https://unlisted-ai.test' --excluded-url 'https://excluded-ai.test' \
@@ -1580,6 +1599,7 @@ on_exit() {
   restore_systemd_user_parent_modes_exact || cleanup_failure=1
   record_systemd_user_parent_mode_state || cleanup_failure=1
   remove_owned_tree "$work_dir" "$work_dir/.wcf-linux-smoke-owner" "/tmp/wcf-linux-smoke." || cleanup_failure=1
+  assert_evidence_permissions || cleanup_failure=1
 
   if ((cleanup_failure == 1)); then
     printf 'Security/test-state cleanup was not exact. The installed wcf-client binary was intentionally preserved.\n' \
@@ -1827,7 +1847,7 @@ sudo -n cp -- "$hosts_candidate" /etc/hosts
 hosts_installed=1
 sudo -n cmp -s -- /etc/hosts "$hosts_candidate" || die '/etc/hosts update was not exact'
 touch "$upstream_hits"
-chmod 0666 "$upstream_hits"
+chmod 0600 "$upstream_hits"
 sudo -n systemd-run --unit "$upstream_unit" --collect --quiet \
   --property=NoNewPrivileges=true --property=PrivateDevices=true \
   /usr/bin/python3 "$upstream_helper" --listen 127.0.0.1 --port 443 \
@@ -1927,7 +1947,7 @@ response.raise_for_status()
 assert "WCF Linux browser upstream OK" in response.text
 print("python-requests-proxy-trust=ok")
 PY
-systemd-run --user --wait --pipe --collect --quiet \
+systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
   --unit "wcf-linux-smoke-requests-$run_token.service" \
   /usr/bin/python3 "$work_dir/python-requests-smoke.py" python-requests-previous \
   | tee "$evidence_dir/python-requests-smoke.txt"
@@ -1949,7 +1969,7 @@ fetch(`https://claude.ai/${marker}`)
   })
   .catch(error => { console.error(error); process.exitCode = 1; });
 JS
-systemd-run --user --wait --pipe --collect --quiet \
+systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
   --unit "wcf-linux-smoke-node-$run_token.service" \
   /usr/bin/node "$work_dir/node-proxy-smoke.cjs" node-proxy-previous \
   | tee "$evidence_dir/node-proxy-smoke.txt"
@@ -2430,7 +2450,7 @@ desktop_role_routing_phase_cases=11
 desktop_role_routing_phase_changes=10
 
 log_step 'Re-proving Requests, Node, and two clean Chromium profiles through the candidate package'
-systemd-run --user --wait --pipe --collect --quiet \
+systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
   --unit "wcf-linux-smoke-candidate-requests-$run_token.service" \
   /usr/bin/python3 "$work_dir/python-requests-smoke.py" python-requests-candidate \
   | tee "$evidence_dir/python-requests-smoke-candidate.txt"
@@ -2438,7 +2458,7 @@ wait_for_browser_activity python-requests-candidate || \
   die 'candidate Python Requests probe did not appear with exact local Activity evidence'
 wait_for_browser_gateway_activity python-requests-candidate "$current_version" || \
   die 'candidate Python Requests probe did not appear with exact Linux gateway Activity evidence'
-systemd-run --user --wait --pipe --collect --quiet \
+systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
   --unit "wcf-linux-smoke-candidate-node-$run_token.service" \
   /usr/bin/node "$work_dir/node-proxy-smoke.cjs" node-proxy-candidate \
   | tee "$evidence_dir/node-proxy-smoke-candidate.txt"
@@ -2641,7 +2661,7 @@ except urllib.error.HTTPError as error:
 else:
     raise AssertionError("offline cached policy did not block")
 PY
-systemd-run --user --wait --pipe --collect --quiet \
+systemd-run --user --wait --pipe --collect --quiet --property=UMask=0077 \
   --unit "wcf-linux-smoke-offline-$run_token.service" \
   /usr/bin/python3 "$work_dir/offline-block.py" | tee "$evidence_dir/offline-cache-block.txt"
 offline_after="$(awk 'NF {count++} END {print count+0}' "$upstream_hits")"
