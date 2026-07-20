@@ -3666,6 +3666,42 @@ function verdictLabel(value) {
   return value || t('d.event.not_recorded');
 }
 
+function activityTimestamp(event) {
+  const value = Number(event?.ts);
+  if (Number.isFinite(value) && value > 0) return value;
+  const parsed = Date.parse(event?.timestamp || '');
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function activityEventsInRange(events, from = FROM, to = TO) {
+  const lower = Date.parse(from);
+  const parsedUpper = Date.parse(to);
+  // The live process buffer can receive an event after the range endpoint was
+  // captured but before the paginated response completes. Keep the active
+  // range's right edge live; historical comparison windows remain closed.
+  const upper = from === FROM && to === TO ? Math.max(parsedUpper, Date.now()) : parsedUpper;
+  if (!Number.isFinite(lower) || !Number.isFinite(upper)) return [];
+  return (Array.isArray(events) ? events : []).filter(event => {
+    const timestamp = activityTimestamp(event);
+    return timestamp >= lower && timestamp <= upper;
+  });
+}
+
+function activityPersonName(event) {
+  return String(event?.person || event?.username || event?.email || '').trim();
+}
+
+function activityPeopleCount(events) {
+  return new Set((Array.isArray(events) ? events : [])
+    .map(activityPersonName)
+    .filter(Boolean)
+    .map(name => name.toLocaleLowerCase())).size;
+}
+
+function activityIsBlocked(event) {
+  return verdictKind(event?.vcls || event?.verdict) === 'block';
+}
+
 function verdictBadge(v='') {
   const lv = v.toLowerCase();
   if (lv==='allow'||lv==='allowed') return `<span class="event-verdict verdict-allow">allow</span>`;
@@ -7715,7 +7751,7 @@ async function renderUsersViewReal() {
   let activity = null;
   try {
     activity = await fetchAllProcessActivity();
-    events = activity.events;
+    events = activityEventsInRange(activity.events);
   } catch(error) {
     c.innerHTML=`
       ${pageHead({title:t('d.us.title_real'),desc:esc(t('d.us.sub_real'))})}
@@ -7726,14 +7762,15 @@ async function renderUsersViewReal() {
 
   const byUser = {};
   for (const ev of events) {
-    const name = ev.username || ev.email || ev.hostname || '';
+    const name = activityPersonName(ev);
     if (!name) continue;
-    if (!byUser[name]) byUser[name] = { name, email: ev.email||name, requests:0, blocked:0, models:new Set(), providers:new Set(), lastSeen:ev.timestamp };
-    byUser[name].requests++;
-    if (ev.verdict === 'block') byUser[name].blocked++;
-    if (ev.model) byUser[name].models.add(ev.model);
-    if (ev.provider) byUser[name].providers.add(ev.provider);
-    if (ev.timestamp > byUser[name].lastSeen) byUser[name].lastSeen = ev.timestamp;
+    const key = name.toLocaleLowerCase();
+    if (!byUser[key]) byUser[key] = { name, email: ev.email||name, requests:0, blocked:0, models:new Set(), providers:new Set(), lastSeen:ev.timestamp };
+    byUser[key].requests++;
+    if (activityIsBlocked(ev)) byUser[key].blocked++;
+    if (ev.model) byUser[key].models.add(ev.model);
+    if (ev.provider) byUser[key].providers.add(ev.provider);
+    if (ev.timestamp > byUser[key].lastSeen) byUser[key].lastSeen = ev.timestamp;
   }
   const users = Object.values(byUser).sort((a,b) => b.requests - a.requests);
 
@@ -7750,15 +7787,17 @@ async function renderUsersViewReal() {
   const totalUsers = users.length;
   const activeUsers = users.filter(u => (new Date() - new Date(u.lastSeen)) < 24*60*60*1000).length;
   const totalBlocked = users.reduce((s,u) => s+u.blocked, 0);
+  const totalRequests = users.reduce((s,u) => s+u.requests, 0);
+  const rangeLabel = dashboardRangeLabel();
 
   c.innerHTML=`
     ${pageHead({title:t('d.us.title_real'),desc:esc(t('d.us.sub_real'))})}
     ${ugTabs('people')}
-    <div class="stat-row">
+    <div class="stat-row" data-events-range="${esc(activeDashboardRange)}">
       <div class="stat-tile" data-user-summary="users"><div class="stl">${t('d.us.total')}</div><div class="stv">${totalUsers}</div><div class="stsub">${t('d.us.with_ai')}</div></div>
       <div class="stat-tile" data-user-summary="active"><div class="stl">${t('d.us.active_24h')}</div><div class="stv" style="color:var(--success-fg);">${activeUsers}</div><div class="stsub">${t('d.us.last_24h')}</div></div>
-      <div class="stat-tile" data-user-summary="blocked"><div class="stl">${t('d.us.blocked_ev')}</div><div class="stv" style="color:var(--danger-fg);">${totalBlocked}</div><div class="stsub">${t('d.us.across_all')}</div></div>
-      <div class="stat-tile" data-user-summary="requests"><div class="stl">${t('d.us.total_req')}</div><div class="stv">${fmtNum(events.length)}</div><div class="stsub">${t('d.us.last_30d')}</div></div>
+      <div class="stat-tile" data-user-summary="blocked"><div class="stl">${t('d.us.blocked_ev')}</div><div class="stv" style="color:var(--danger-fg);">${totalBlocked}</div><div class="stsub">${esc(rangeLabel)}</div></div>
+      <div class="stat-tile" data-user-summary="requests"><div class="stl">${t('d.us.total_req')}</div><div class="stv">${fmtNum(totalRequests)}</div><div class="stsub">${esc(rangeLabel)}</div></div>
     </div>
     <div class="table-wrap"><table class="tbl">
       <thead><tr><th>${t('d.us.th_user')}</th><th>${t('d.us.th_req')}</th><th>${t('d.us.th_blocked')}</th><th>${t('d.us.th_providers')}</th><th>${t('d.us.th_models')}</th><th>${t('d.us.th_last')}</th></tr></thead>
@@ -9710,9 +9749,10 @@ function wcNormEvent(e,i){
   const v=wcVerdict(e.verdict);
   const outcomes=Array.isArray(e.rule_outcomes)?e.rule_outcomes:[];
   const rr=outcomes.find(o=>o.outcome&&o.outcome!=='allow');
+  const person=activityPersonName(e);
   return { id:e.request_id||('ev'+i), timestamp:e.timestamp||'', ts:Date.parse(e.timestamp)||Date.now(), source:e.source||'unknown',
     deviceId:e.device_id||'',
-    user:e.username||e.device_id||'unknown', provider:e.provider||e.host||'—', model:e.model||'—',
+    person, user:person||e.device_id||'unknown', provider:e.provider||e.host||'—', model:e.model||'—',
     host:e.host||'', path:e.path||'', prompt:e.user_prompt||'', response:e.ai_response||'',
     verdict:v.label, vcls:v.cls, status:Number(e.status_code)||0, latency:(Number(e.duration_ms)||0)/1000,
     tokIn:Number(e.input_tokens)||0, tokOut:Number(e.output_tokens)||0,
@@ -9873,14 +9913,24 @@ async function wcOverview(){
     const statsError=statsR.status==='rejected'?statsR.reason:null;
     const prev=prevR.status==='fulfilled'&&prevR.value?prevR.value:{};
     const policy=policyR.status==='fulfilled'?policyR.value:null;
-    const events=((actR.status==='fulfilled'&&actR.value&&actR.value.events)||[]).map(wcNormEvent);
+    const activityAvailable=actR.status==='fulfilled'&&actR.value;
+    const events=((activityAvailable&&actR.value.events)||[]).map(wcNormEvent);
+    const rangeEvents=activityEventsInRange(events);
+    const previousRangeEvents=activityEventsInRange(events,wcPrevFrom(),FROM);
     wcState.events=events; wcState.policy=policy;
     const alerts=wcComputeAlerts(policy,events); wcState.alerts=alerts; wcUpdateAlertsBadge();
     const active=wcActiveAlerts(alerts);
 
     const req=statsAvailable?(Number(stats.total_requests)||0):null;
-    const blocked=statsAvailable?(Number(stats.block_count)||0):null;
-    const users=statsAvailable?(Number(stats.unique_identities)||0):null;
+    // Client decisions are persisted to the audit stream as observe/sensor_unverified.
+    // Add their reported blocked outcomes from the process activity buffer instead
+    // of presenting the audit-only block count as the complete enforcement total.
+    const clientBlocked=rangeEvents.filter(activityIsBlocked).length;
+    const previousClientBlocked=previousRangeEvents.filter(activityIsBlocked).length;
+    const blocked=statsAvailable?(Number(stats.block_count)||0)+clientBlocked:null;
+    // A dashboard identity can be a person, device, agent, API key, or unknown
+    // actor. The People KPI intentionally counts only explicit human usernames.
+    const people=activityAvailable?activityPeopleCount(rangeEvents):null;
     const lat=statsAvailable?(Number(stats.avg_latency_ms)?(stats.avg_latency_ms/1000).toFixed(1):'0.0'):null;
     const delta=(cur,old)=>{
       if(!Number.isFinite(old)||!old) return '<span class="delta flat">—</span>';
@@ -9889,6 +9939,9 @@ async function wcOverview(){
       return `<span class="delta ${p>0?'up':'down'}">${p>0?'+':''}${p}% vs prev</span>`;
     };
     const scope=isRealOrg?dashboardRangeLabel():t('d.range.30d');
+    const rangeActions=isRealOrg?`<div class="date-picker" role="group" aria-label="Dashboard date range">
+      ${['24h','7d','30d'].map(range=>`<button type="button" class="date-opt ${activeDashboardRange===range?'on':''}" data-range="${range}" aria-pressed="${activeDashboardRange===range}" onclick="setDashboardRange('${range}')">${range}</button>`).join('')}
+    </div>`:'';
     const reportedMode=modeR.status==='fulfilled'?String(modeR.value?.mode||'').toLowerCase():'';
     const knownModeStates=new Set(['monitor','block','mixed','unconfigured','unset']);
     const enforcementMode=knownModeStates.has(reportedMode)?reportedMode:'unknown';
@@ -9909,25 +9962,25 @@ async function wcOverview(){
     // 14-day buckets from fleet events
     const days=Array.from({length:14},(_,i)=>{
       const hi=Date.now()-i*86400000, lo=hi-86400000;
-      const d=events.filter(e=>e.ts>lo&&e.ts<=hi);
+      const d=rangeEvents.filter(e=>e.ts>lo&&e.ts<=hi);
       return {n:d.length,b:d.filter(e=>e.vcls==='Blocked').length,ts:hi,label:i===0?'Today':new Date(hi).toLocaleDateString('en-US',{month:'short',day:'numeric'})};
     }).reverse();
-    const hasSeries=Boolean(statsAvailable)&&events.length>0;
+    const hasSeries=Boolean(statsAvailable)&&rangeEvents.length>0;
     const unavailableMetric=`<span class="delta flat">${esc(t('d.kpi.unavailable'))}</span>`;
 
     const trafficHTML=`<div class="widget">
       <div class="widget-head"><b>Traffic</b><span class="sub">${esc(scope)}</span><button class="more" data-nav="activity">Open Activity →</button></div>
       <div class="an-stats">
-        <div class="an-stat"><span class="k">Requests</span><div class="v">${statsAvailable?wcNum(req):'—'}</div>${statsAvailable?delta(req,Number(prev.total_requests)):unavailableMetric}</div>
-        <div class="an-stat"><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${statsAvailable?wcNum(blocked):'—'}</div>${statsAvailable?delta(blocked,Number(prev.block_count)):unavailableMetric}</div>
-        <div class="an-stat"><span class="k">Users</span><div class="v">${statsAvailable?wcNum(users):'—'}</div>${statsAvailable?'<span class="delta flat">unique</span>':unavailableMetric}</div>
-        <div class="an-stat"><span class="k">Avg latency</span><div class="v">${statsAvailable?lat+'s':'—'}</div>${statsAvailable?'<span class="delta flat">mean</span>':unavailableMetric}</div>
+        <div class="an-stat" data-overview-metric="requests"><span class="k">Requests</span><div class="v">${statsAvailable?wcNum(req):'—'}</div>${statsAvailable?delta(req,Number(prev.total_requests)):unavailableMetric}</div>
+        <div class="an-stat" data-overview-metric="blocked"><span class="k">Blocked</span><div class="v ${blocked?'bad':''}">${statsAvailable?wcNum(blocked):'—'}</div>${statsAvailable?delta(blocked,(Number(prev.block_count)||0)+previousClientBlocked):unavailableMetric}</div>
+        <div class="an-stat" data-overview-metric="people"><span class="k">People</span><div class="v">${people!==null?wcNum(people):'—'}</div>${people!==null?'<span class="delta flat">with activity</span>':unavailableMetric}</div>
+        <div class="an-stat" data-overview-metric="latency"><span class="k">Avg latency</span><div class="v">${statsAvailable?lat+'s':'—'}</div>${statsAvailable?'<span class="delta flat">mean</span>':unavailableMetric}</div>
       </div>
       <div class="chartpad"><div id="wcChart">${hasSeries?'':statsAvailable?'<div class="subtle" style="padding:24px 0;text-align:center">No recent request telemetry in this window.</div>':'<div class="subtle" data-overview-stats-unavailable data-real-series-unavailable style="padding:24px 0;text-align:center">Traffic statistics are unavailable. Activity details may still be available below.</div>'}</div>
         ${hasSeries?'<div class="legend"><span><i style="background:var(--accent)"></i>Requests</span><span><i style="background:var(--blocked)"></i>Blocked</span></div>':''}</div></div>`;
 
     // top apps + users to review
-    const agg={}; events.forEach(e=>{(agg[e.provider]??={n:0,b:0}).n++;if(e.vcls==='Blocked')agg[e.provider].b++;});
+    const agg={}; rangeEvents.forEach(e=>{(agg[e.provider]??={n:0,b:0}).n++;if(activityIsBlocked(e))agg[e.provider].b++;});
     const maxA=Math.max(1,...Object.values(agg).map(a=>a.n));
     const appsRows=Object.entries(agg).sort((a,b)=>b[1].n-a[1].n).slice(0,5).map(([p,a])=>`
       <button class="trow" data-prov="${esc(p)}">
@@ -9935,7 +9988,7 @@ async function wcOverview(){
         <span class="tbar"><i style="width:${a.n/maxA*100}%;background:${wcProvColor(p)}"></i></span>
         <span class="tv req" data-mobile-label="Requests"><b>${a.n}</b></span>
         <span class="tv blocked" data-mobile-label="Blocked" style="color:${a.b?'var(--blocked)':'var(--faint)'}">${a.b||'—'}</span></button>`).join('');
-    const uagg={}; events.forEach(e=>{const u=uagg[e.user]??={n:0,r:0};u.n++;if(e.vcls==='Blocked'||e.vcls==='Redacted')u.r++;});
+    const uagg={}; rangeEvents.forEach(e=>{const person=activityPersonName(e);if(!person)return;const u=uagg[person]??={n:0,r:0};u.n++;if(e.vcls==='Blocked'||e.vcls==='Redacted')u.r++;});
     const maxU=Math.max(1,...Object.values(uagg).map(u=>u.n));
     const usersRows=Object.entries(uagg).sort((a,b)=>b[1].r-a[1].r||b[1].n-a[1].n).slice(0,5).map(([u,d])=>`
       <button class="trow" data-user="${esc(u)}">
@@ -9950,7 +10003,7 @@ async function wcOverview(){
       <div class="widget overview-ranking"><div class="widget-head"><b>Users to review</b><span class="sub">by flagged requests</span><button class="more" data-nav="activity">Activity →</button></div>
         ${usersRows?`<div class="t-head"><span class="h1">User</span><span class="h2"></span><span class="hv">Req</span><span class="hv">Flagged</span></div>${usersRows}`:emptyApps}</div></div>`;
 
-    target.innerHTML=`<div class="wc wc-overview">${pageHead({title:t('d.crumb.overview'),desc:esc(t('d.hd.overview.sub'))})}${statsError?adminErrorMarkup('overview-stats',statsError,t('d.error.overview_stats')):''}${modeHTML}${alertsHTML}${trafficHTML}${twoCol}</div>`;
+    target.innerHTML=`<div class="wc wc-overview">${pageHead({title:t('d.crumb.overview'),desc:esc(t('d.hd.overview.sub')),actions:rangeActions})}${statsError?adminErrorMarkup('overview-stats',statsError,t('d.error.overview_stats')):''}${modeHTML}${alertsHTML}${trafficHTML}${twoCol}</div>`;
     // chart render (needs measured width)
     if(hasSeries) wcDrawChart(document.getElementById('wcChart'),days);
     // wiring

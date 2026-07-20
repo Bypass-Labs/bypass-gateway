@@ -652,8 +652,8 @@ test.describe('presentation-safe controls', () => {
       const banner = page.locator('#modeBanner');
       await expect(banner).toContainText('Enforcement mode active');
       await expect(banner.getByRole('button', { name: 'Review enforcement' })).toBeVisible();
-      await expect(page.locator('.wc .an-stat .k')).toHaveText(['Requests', 'Blocked', 'Users', 'Avg latency']);
-      await expect(page.locator('.wc .an-stat .v')).toHaveText(['128', '17', '9', '0.2s']);
+      await expect(page.locator('.wc .an-stat .k')).toHaveText(['Requests', 'Blocked', 'People', 'Avg latency']);
+      await expect(page.locator('.wc .an-stat .v')).toHaveText(['128', '18', '2', '0.2s']);
       await expect(page.locator('#wcChart svg')).toHaveAttribute('aria-label', 'Requests over the last 14 days');
       await expect(page.locator('#wcChart svg')).toContainText('14d ago');
       await expect(page.locator('#wcChart svg')).toContainText('today');
@@ -723,6 +723,62 @@ test.describe('presentation-safe controls', () => {
         expect(target.height, `${viewport.width}px ${target.label} touch target`).toBeGreaterThanOrEqual(44);
       }
     }
+  });
+
+  test('Overview, Alerts, Activity, and People share range, verdict, and human identity semantics', async ({ page }) => {
+    const now = Date.now();
+    const isoAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+    const events = [{
+      request_id: 'range-person-block-now', timestamp: isoAgo(0.1), verdict: 'block', source: 'windows',
+      username: 'analyst@example.test', device_id: 'device-person', provider: 'openai', model: 'gpt-test', status_code: 403,
+    }, {
+      request_id: 'range-person-block-week', timestamp: isoAgo(3), verdict: 'blocked', source: 'windows',
+      username: 'ANALYST@example.test', device_id: 'device-person', provider: 'anthropic', model: 'claude-test', status_code: 403,
+    }, {
+      request_id: 'range-person-allow-month', timestamp: isoAgo(10), verdict: 'allow', source: 'windows',
+      username: 'analyst@example.test', device_id: 'device-person', provider: 'openai', model: 'gpt-test', status_code: 200,
+    }, {
+      request_id: 'range-device-agent-now', timestamp: isoAgo(0.2), verdict: 'allow', source: 'linux',
+      device_id: 'agent-without-person', hostname: 'agent-host', provider: 'openai', model: 'gpt-test', status_code: 200,
+    }];
+    await page.route('**/api/dashboard/stats*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ total_requests: 4, block_count: 0, unique_identities: 2, avg_latency_ms: 20 }),
+    }));
+    await page.route('**/api/admin/activity*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ events, matched_total: events.length, all_total: events.length, buffer_limit: 1000, history_scope: 'current_gateway_process' }),
+    }));
+
+    await page.goto('/app?tenant=acme&view=overview');
+    const blocked = page.locator('[data-overview-metric="blocked"] .v');
+    const people = page.locator('[data-overview-metric="people"] .v');
+    await expect(page.getByRole('group', { name: 'Dashboard date range' }).getByRole('button')).toHaveText(['24h', '7d', '30d']);
+    await expect(blocked).toHaveText('2');
+    await expect(people).toHaveText('1');
+
+    await page.getByRole('button', { name: '24h', exact: true }).click();
+    await expect(blocked).toHaveText('1');
+    await expect(people).toHaveText('1');
+    await expect(page.locator('#wcAlertWidget')).toContainText('1 request blocked in the last 24h');
+
+    await page.getByRole('button', { name: '7d', exact: true }).click();
+    await expect(blocked).toHaveText('2');
+    await expect(people).toHaveText('1');
+
+    await page.getByRole('button', { name: '24h', exact: true }).click();
+    await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('users'));
+    await expect(page.locator('.stat-row')).toHaveAttribute('data-events-range', '24h');
+    await expect(page.locator('[data-user-summary="users"] .stv')).toHaveText('1');
+    await expect(page.locator('[data-user-summary="blocked"] .stv')).toHaveText('1');
+    await expect(page.locator('[data-user-summary="requests"] .stv')).toHaveText('1');
+    await expect(page.locator('tbody')).not.toContainText('agent-without-person');
+
+    await page.evaluate(() => (window as typeof window & { nav(view: string): void }).nav('activity'));
+    await expect(page.locator('#wcRows .card[data-id="range-person-block-now"]')).toContainText('Blocked');
+    await expect(page.locator('#wcRows .card[data-id="range-device-agent-now"]')).toContainText('Allowed');
   });
 
   test('users directory composes complete risk and identity cards on phones', async ({ page }) => {
@@ -4150,7 +4206,7 @@ test.describe('presentation-safe controls', () => {
     await expect(page.locator('[data-overview-stats-unavailable]')).toContainText('Traffic statistics are unavailable');
     await expect(page.locator('[data-real-series-unavailable]')).toBeVisible();
     await expect(page.locator('#wcChart svg')).toHaveCount(0);
-    await expect(page.locator('.an-stat .v')).toHaveText(['—', '—', '—', '—']);
+    await expect(page.locator('.an-stat .v')).toHaveText(['—', '—', '0', '—']);
   });
 
   test('Activity renders backend request identity and verdict without inventing absent payloads', async ({ page }) => {
