@@ -287,6 +287,13 @@ grep -Fxq 'logger-regression-byte' "$evidence_dir/journey.log"
         quiescent_guard = close.rfind("if ((tee_quiescent == 1)); then", 0, wait_index)
         self.assertGreaterEqual(quiescent_guard, 0)
 
+    def test_quiescence_polling_reads_proc_without_process_startup_overhead(self) -> None:
+        state = self.function_body("process_state", "manager_value")
+        self.assertIn('IFS= read -r stat_line <"/proc/$pid/stat"', state)
+        self.assertIn('tail="${stat_line##*) }"', state)
+        self.assertIn('state="${tail%% *}"', state)
+        self.assertNotIn("python", state)
+
     def test_protected_status_evidence_is_allowlisted_not_raw(self) -> None:
         sanitizer = self.function_body(
             "write_client_status_observation", "wait_for_client_policy"
