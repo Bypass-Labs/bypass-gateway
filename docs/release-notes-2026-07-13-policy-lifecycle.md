@@ -13,12 +13,13 @@ migration 36 adds durable role-budget counters for the database-backed demo
 gateway. Migration 37 adds `policy.rule_bulk_publish` to the immutable
 policy/audit action constraints so staged managed-rule publication persists.
 
-The repository's current embedded schema ceiling is now migration 38. It stores
+The repository's current embedded schema ceiling is now migration 39. Migration 38 stores
 the client version established by validated schema-one enrollment in
 `fleet_devices.enrollment_version`, separately from the telemetry-reported
 display version. Its `Down` intentionally retains this additive nullable column
 so mixed-version rollback cannot race enrollment queries or discard trusted
-provenance.
+provenance. Migration 39 makes per-tenant device routing modes and exclusions
+durable across gateway replicas and process restarts.
 
 This release note covers the demo/control-plane path. It does not mean that
 the core `cmd/aifw` daemon has a PostgreSQL-backed shared runtime store: it
@@ -122,7 +123,7 @@ the other exception scope fields.
 
 ## Deployment notes
 
-1. Apply through migration 38 before deploying current binaries. This release's
+1. Apply through migration 39 before deploying current binaries. This release's
    lifecycle and immutable-history feature set itself ends at migration 37.
 2. Do not downgrade below migration 37 while immutable history contains
    `policy.rule_bulk_publish`; below migration 36 while durable role-budget counters
@@ -131,7 +132,8 @@ the other exception scope fields.
    migration 33 while tenant policy, client evidence, invitation, membership,
    or individual-workspace state exists. The migrations refuse destructive
    downgrade. Migration 38 is additive instead: its `Down` retains
-   `fleet_devices.enrollment_version` for safe mixed-version rollback.
+   `fleet_devices.enrollment_version` for safe mixed-version rollback, and
+   migration 39 retains device routing enforcement state.
 3. Enroll or update browser clients and grant broad host coverage before
    publishing Allowlist.
 4. Verify the new policy and bundle versions in client health before relying on
@@ -140,7 +142,7 @@ the other exception scope fields.
    confirmation. Reload, preview again, and reconfirm; do not show optimistic
    success.
 6. Runtime migrations are embedded from `internal/store/migrate/sql/` and the
-   current binary pins version 38. Use `aifw-admin migrate up|verify` or
+   current binary pins version 39. Use `aifw-admin migrate up|verify` or
    `database.auto_migrate`; the repository's top-level `migrations/` directory
    is not the core daemon's embedded migration source.
 

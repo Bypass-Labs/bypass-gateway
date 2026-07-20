@@ -44,6 +44,14 @@ var aiHosts = map[string]bool{
 	"claude.ai":                         true,
 }
 
+// productionControlPlaneHosts are the fixed first-party origins a user must
+// be able to reach to sign in, recover an account, onboard, or replace a stale
+// enrollment. Keep this list deliberately narrow: these hosts bypass the data
+// plane even while an enrolled client is fail-closed without a usable policy.
+var productionControlPlaneHosts = []string{
+	"gateway.webcook.app",
+}
+
 // aiProviders maps AI hosts to display names for the dashboard.
 var aiProviders = map[string]string{
 	"api.openai.com":                    "OpenAI",
@@ -335,6 +343,7 @@ func (p *Proxy) RequiresFullInterceptionScope() bool {
 func (p *Proxy) InfrastructureDomains() []string {
 	snap := p.cfg.Snapshot()
 	domains := []string{"localhost", "127.0.0.1", "::1"}
+	domains = append(domains, productionControlPlaneHosts...)
 	for _, raw := range []string{snap.GatewayURL, snap.TenantURL} {
 		if parsed, err := neturl.Parse(raw); err == nil && parsed.Hostname() != "" {
 			domains = append(domains, parsed.Hostname())
@@ -997,10 +1006,13 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			payload["evidence_proof"] = e.EvidenceProof
 		}
 		legacyBody, _ := json.Marshal(payload)
+		// Every current desktop report carries its producer identity. The body
+		// captured above intentionally remains available for the narrow v1.0.14
+		// strict-decoder fallback, where unknown fields must be omitted.
+		payload["source"] = desktopUsageSource()
 		usesCurrentSchema := e.PolicyVersion != ""
 		if usesCurrentSchema {
 			payload["usage_schema_version"] = clientUsageSchemaVersion
-			payload["source"] = desktopUsageSource()
 			payload["matched_rules"] = currentUsageMatchedRules(e)
 		}
 		if usesCurrentSchema && e.ApplicationPolicyVersion != "" {

@@ -421,7 +421,7 @@ func TestClientUsageSchemaAndSourceCompatibility(t *testing.T) {
 			t.Fatalf("status = %d body=%s", res.Code, res.Body.String())
 		}
 		events := server.rt.fleetStore.RecentActivity(org.TenantID, 10)
-		if len(events) != 1 || events[0].Source != "extension" || events[0].UsageSchemaVersion != 0 {
+		if len(events) != 1 || events[0].Source != "unknown" || events[0].UsageSchemaVersion != 0 {
 			t.Fatalf("legacy Activity event = %+v", events)
 		}
 	})

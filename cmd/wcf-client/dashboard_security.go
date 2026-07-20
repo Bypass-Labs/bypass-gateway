@@ -68,11 +68,11 @@ func (d *Dashboard) issueCSRF(w http.ResponseWriter) {
 // withLocalDashboardSecurity guards the local dashboard against cross-site
 // attacks (a malicious page hitting localhost): it rejects cross-site/cross-
 // origin requests and requires a double-submit CSRF token on /api routes.
-// Read-only /api/status, /api/health, and /proxy.pac are exempt — and seed the
-// CSRF cookie — so local watchers, liveness probes, and the OS PAC fetch work
-// without a browser session. Cross-origin checks above still protect status
-// data from malicious web pages. Page loads also seed the cookie so the UI has
-// it before its first mutation.
+// Read-only dashboard visibility APIs, /api/health, and /proxy.pac are exempt
+// — and seed the CSRF cookie — so local watchers, the dashboard's first data
+// load, liveness probes, and the OS PAC fetch work without a pre-existing
+// browser session. Cross-origin checks above still protect that local data from
+// malicious web pages. Mutations continue to require double-submit CSRF.
 func (d *Dashboard) withLocalDashboardSecurity(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
@@ -84,8 +84,7 @@ func (d *Dashboard) withLocalDashboardSecurity(next http.Handler) http.Handler {
 			return
 		}
 
-		statusRead := r.Method == http.MethodGet && r.URL.Path == "/api/status"
-		exempt := statusRead || r.URL.Path == "/api/health" || r.URL.Path == "/proxy.pac"
+		exempt := dashboardReadOnlyAPI(r) || r.URL.Path == "/api/health" || r.URL.Path == "/proxy.pac"
 		isAPI := strings.HasPrefix(r.URL.Path, "/api/")
 
 		// Seed the CSRF cookie on exempt endpoints and on page loads (non-API).
@@ -101,6 +100,18 @@ func (d *Dashboard) withLocalDashboardSecurity(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func dashboardReadOnlyAPI(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	switch r.URL.Path {
+	case "/api/status", "/api/requests", "/api/stats", "/api/stats/providers", "/api/stats/timeline":
+		return true
+	default:
+		return false
+	}
 }
 
 // csrfValid checks the double-submit token: the header and the cookie must both

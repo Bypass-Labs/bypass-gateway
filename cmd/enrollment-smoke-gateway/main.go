@@ -429,6 +429,8 @@ type smokeGateway struct {
 	desktopPolicyPhases   map[string]string
 	desktopPhaseRecords   []smokePolicyPhaseRecord
 	desktopIssuedBundles  map[string][]smokePolicyBundle
+	windowsTrafficMode    string
+	trafficExclusionStage string
 	extensionDevices      map[string]*smokeExtensionCredential
 	extensionEnrollments  []smokeExtensionLifecycleRecord
 	extensionRefreshes    []smokeExtensionLifecycleRecord
@@ -440,14 +442,16 @@ type smokeGateway struct {
 
 func newSmokeGateway(expectedVersion, expectedBuild string) *smokeGateway {
 	return &smokeGateway{
-		expectedVersion:      strings.TrimSpace(expectedVersion),
-		expectedBuild:        strings.TrimSpace(expectedBuild),
-		scenarios:            make(map[string]*scenarioState),
-		desktopDevices:       make(map[string]string),
-		desktopPolicyPhases:  make(map[string]string),
-		desktopIssuedBundles: make(map[string][]smokePolicyBundle),
-		extensionDevices:     make(map[string]*smokeExtensionCredential),
-		sensorEventDigests:   make(map[string][sha256.Size]byte),
+		expectedVersion:       strings.TrimSpace(expectedVersion),
+		expectedBuild:         strings.TrimSpace(expectedBuild),
+		scenarios:             make(map[string]*scenarioState),
+		desktopDevices:        make(map[string]string),
+		desktopPolicyPhases:   make(map[string]string),
+		desktopIssuedBundles:  make(map[string][]smokePolicyBundle),
+		windowsTrafficMode:    "all_plus_exclusions",
+		trafficExclusionStage: "initial",
+		extensionDevices:      make(map[string]*smokeExtensionCredential),
+		sensorEventDigests:    make(map[string][sha256.Size]byte),
 	}
 }
 
@@ -501,6 +505,10 @@ func (g *smokeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.writeJWKS(w)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/client/policy-bundle":
 		g.handlePolicyBundle(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/control/traffic-mode":
+		g.handleTrafficModeControl(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/control/traffic-exclusions":
+		g.handleTrafficExclusionControl(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/sensor/bundle":
 		g.handleSensorBundle(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/client/enroll":
@@ -518,6 +526,30 @@ func (g *smokeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "code": "not_found"})
 	}
+}
+
+func (g *smokeGateway) handleTrafficModeControl(w http.ResponseWriter, r *http.Request) {
+	mode := strings.TrimSpace(r.URL.Query().Get("mode"))
+	if mode != "ai_only" && mode != "all" && mode != "all_plus_exclusions" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "code": "invalid_mode"})
+		return
+	}
+	g.mu.Lock()
+	g.windowsTrafficMode = mode
+	g.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "mode": mode})
+}
+
+func (g *smokeGateway) handleTrafficExclusionControl(w http.ResponseWriter, r *http.Request) {
+	stage := strings.TrimSpace(r.URL.Query().Get("stage"))
+	if stage != "initial" && stage != "replacement" && stage != "removed" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "code": "invalid_stage"})
+		return
+	}
+	g.mu.Lock()
+	g.trafficExclusionStage = stage
+	g.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "stage": stage})
 }
 
 func applySmokeExtensionCORS(w http.ResponseWriter, r *http.Request) bool {
@@ -1477,8 +1509,13 @@ func (g *smokeGateway) handlePolicyBundle(w http.ResponseWriter, r *http.Request
 		}
 		g.mu.Unlock()
 	}
-	bundle, err := newSmokePolicyBundlePhaseForClient(
+	g.mu.Lock()
+	windowsTrafficMode := g.windowsTrafficMode
+	trafficExclusionStage := g.trafficExclusionStage
+	g.mu.Unlock()
+	bundle, err := newSmokePolicyBundlePhaseForClientWithWindowsTrafficRouting(
 		tenantID, deviceID, priorityAdmin, phase, g.expectedVersion,
+		windowsTrafficMode, trafficExclusionStage,
 	)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "code": "policy_bundle_failed"})
@@ -1866,12 +1903,17 @@ func (g *smokeGateway) handleDesktopPolicyPhase(w http.ResponseWriter, r *http.R
 	deviceKey := smokeDesktopDeviceKey(request.AppID, request.DeviceID)
 	g.mu.Lock()
 	enrolledTenant := g.desktopDevices[deviceKey]
+	windowsTrafficMode := g.windowsTrafficMode
+	trafficExclusionStage := g.trafficExclusionStage
 	g.mu.Unlock()
 	if enrolledTenant != tenantID {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "code": "client_unauthorized"})
 		return
 	}
-	bundle, err := newSmokePolicyBundlePhase(tenantID, request.DeviceID, true, request.Phase)
+	bundle, err := newSmokePolicyBundlePhaseForClientWithWindowsTrafficRouting(
+		tenantID, request.DeviceID, true, request.Phase, "",
+		windowsTrafficMode, trafficExclusionStage,
+	)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "code": "policy_bundle_failed"})
 		return
@@ -1963,6 +2005,27 @@ func newSmokePolicyBundlePhaseForClient(
 	tenantID, deviceID string,
 	priorityAdmin bool,
 	phase, clientVersion string,
+) (smokePolicyBundle, error) {
+	return newSmokePolicyBundlePhaseForClientWithWindowsTrafficExclusions(
+		tenantID, deviceID, priorityAdmin, phase, clientVersion, "",
+	)
+}
+
+func newSmokePolicyBundlePhaseForClientWithWindowsTrafficExclusions(
+	tenantID, deviceID string,
+	priorityAdmin bool,
+	phase, clientVersion, trafficExclusionStage string,
+) (smokePolicyBundle, error) {
+	return newSmokePolicyBundlePhaseForClientWithWindowsTrafficRouting(
+		tenantID, deviceID, priorityAdmin, phase, clientVersion,
+		"all_plus_exclusions", trafficExclusionStage,
+	)
+}
+
+func newSmokePolicyBundlePhaseForClientWithWindowsTrafficRouting(
+	tenantID, deviceID string,
+	priorityAdmin bool,
+	phase, clientVersion, windowsTrafficMode, trafficExclusionStage string,
 ) (smokePolicyBundle, error) {
 	policyVersion, ok := smokeDesktopPolicyVersion(phase)
 	if !ok || (!priorityAdmin && phase != smokeDesktopDefaultPhase) {
@@ -2080,6 +2143,36 @@ func newSmokePolicyBundlePhaseForClient(
 		trafficModes = map[string]string{"linux": "all_plus_exclusions"}
 		trafficExclusions = map[string][]smokeTrafficExclusion{
 			"linux": {{Type: "host", Value: "excluded-ai.test"}},
+		}
+	}
+	if windowsTrafficMode != "" {
+		if windowsTrafficMode != "ai_only" && windowsTrafficMode != "all" && windowsTrafficMode != "all_plus_exclusions" {
+			return smokePolicyBundle{}, fmt.Errorf("unsupported Windows traffic mode %q", windowsTrafficMode)
+		}
+		if trafficModes == nil {
+			trafficModes = make(map[string]string)
+		}
+		trafficModes["windows"] = windowsTrafficMode
+	}
+	if windowsTrafficMode == "all_plus_exclusions" && trafficExclusionStage != "" {
+		if trafficExclusions == nil {
+			trafficExclusions = make(map[string][]smokeTrafficExclusion)
+		}
+		switch trafficExclusionStage {
+		case "initial":
+			trafficExclusions["windows"] = []smokeTrafficExclusion{
+				{Type: "host", Value: "example.com"},
+				{Type: "path", Value: "/internal"},
+				{Type: "contains", Value: "direct-token"},
+				{Type: "regex", Value: `^https://secure\.[^/]+/private`},
+			}
+		case "replacement":
+			trafficExclusions["windows"] = []smokeTrafficExclusion{{Type: "path", Value: "/replacement"}}
+		case "removed":
+			// Keep the broad routing mode while removing every carve-out so the
+			// installed client must refresh its PAC without a process restart.
+		default:
+			return smokePolicyBundle{}, fmt.Errorf("unsupported traffic exclusion smoke stage %q", trafficExclusionStage)
 		}
 	}
 	bundle := smokePolicyBundle{
