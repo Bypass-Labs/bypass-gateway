@@ -116,6 +116,41 @@ func TestReportUsageUsesEnrolledDeviceID(t *testing.T) {
 	}
 }
 
+func TestReportUsageWithoutPolicyStillSendsDesktopSource(t *testing.T) {
+	received := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode usage: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		received <- payload
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	proxy := &Proxy{cfg: &Config{
+		Mode: "org", TenantURL: server.URL, AppID: "app-id", DeviceID: "device-123",
+		AuthToken: "access-token", path: filepath.Join(t.TempDir(), "config.json"),
+	}}
+	proxy.reportUsageAsync(RequestEntry{
+		RequestID: uuid.NewString(), Provider: "OpenAI", Host: "api.openai.com", StatusCode: http.StatusOK,
+	})
+
+	select {
+	case payload := <-received:
+		if payload["source"] != desktopUsageSource() || payload["source"] == "" {
+			t.Fatalf("legacy-evidence desktop source = %#v", payload["source"])
+		}
+		if _, exists := payload["usage_schema_version"]; exists {
+			t.Fatalf("policy-free report unexpectedly changed schemas: %+v", payload)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("usage report was not sent")
+	}
+}
+
 func TestAllowedApplicationReportsCurrentDesktopSchemaWithoutObservation(t *testing.T) {
 	bundle := validDesktopPolicyBundle()
 	setDesktopServiceIntent(&bundle, "root", applicationpolicy.IntentAllow)
