@@ -1,6 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -8,17 +12,50 @@ import (
 	"github.com/aifw/aifw/internal/detection/normalizer"
 )
 
-// #4 WCF-POLICY-BUNDLE-STRICT-DECODE: a bundle carrying a field the client does
-// not know must decode cleanly (forward-compat) instead of fail-closing the proxy.
+// #4 WCF-POLICY-BUNDLE-STRICT-DECODE: a fully signed bundle carrying a field
+// the client does not know must validate and activate its known policy instead
+// of fail-closing the proxy. The unknown field remains covered by the gateway's
+// bundle hash so forward compatibility does not weaken wire integrity.
 func TestPolicyBundleDecodeToleratesUnknownFields(t *testing.T) {
-	raw := []byte(`{"schema_version":2,"policy_version":"v1","assigned_role":"analyst",` +
-		`"a_future_gateway_field":{"nested":true},"another_new_field":"x"}`)
-	var bundle clientPolicyBundleV2
-	if err := decodePolicyJSON(raw, &bundle); err != nil {
-		t.Fatalf("forward-compat decode rejected an unknown field: %v", err)
+	bundle := validDesktopPolicyBundle()
+	setDesktopServiceIntent(&bundle, "child", applicationpolicy.IntentInherit)
+	bundle.BundleVersion = ""
+	bundle.EvidenceProof = nil
+	knownPreimage, err := json.Marshal(bundle)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if bundle.SchemaVersion != 2 || bundle.PolicyVersion != "v1" || bundle.AssignedRole != "analyst" {
-		t.Fatalf("known fields lost: %+v", bundle)
+	extension := []byte(`,"a_future_gateway_field":{"nested":true}`)
+	preimage := append(append(append([]byte{}, knownPreimage[:len(knownPreimage)-1]...), extension...), '}')
+	hash := sha256.Sum256(preimage)
+	bundle.BundleVersion = "pb_" + hex.EncodeToString(hash[:16])
+	signDesktopTestBundle(&bundle)
+	wire, err := json.Marshal(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proofField := bytes.Index(wire, []byte(`,"evidence_proof":`))
+	if proofField < 0 {
+		t.Fatal("test bundle has no evidence proof")
+	}
+	wire = append(append(append([]byte{}, wire[:proofField]...), extension...), wire[proofField:]...)
+
+	validated, err := decodeClientPolicyBundle(wire)
+	if err != nil {
+		t.Fatalf("forward-compatible signed bundle rejected: %v", err)
+	}
+	if validated.SchemaVersion != 2 || validated.AssignedRole != "analyst" {
+		t.Fatalf("known fields lost: %+v", validated)
+	}
+	pe := NewPolicyEnforcer(nil)
+	pe.applyPolicyBundle(validated)
+	if verdict := pe.EvaluateApplication("allowed.example.ai"); verdict != nil {
+		t.Fatalf("known policy was not activated: %+v", verdict)
+	}
+
+	tampered := bytes.Replace(wire, []byte(`"nested":true`), []byte(`"nested":false`), 1)
+	if _, err := decodeClientPolicyBundle(tampered); err == nil || !strings.Contains(err.Error(), "bundle_version") {
+		t.Fatalf("tampered unknown field was not rejected: %v", err)
 	}
 }
 

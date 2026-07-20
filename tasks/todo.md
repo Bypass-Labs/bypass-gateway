@@ -75,8 +75,8 @@ Files: `cmd/wcf-client/qa_forward_compat_test.go` and `tasks/todo.md`.
 
 Files: `cmd/wcf-client/policy_bundle.go`, its focused tests, and `tasks/todo.md`.
 
-- [ ] Reproduce the full signed-bundle rejection when a newer gateway adds a JSON field that the client does not know.
-- [ ] Preserve authenticated known policy fields without weakening signature or bundle-version validation.
+- [v] Reproduce the full signed-bundle rejection when a newer gateway adds a JSON field that the client does not know.
+- [v] Preserve authenticated known policy fields without weakening signature or bundle-version validation.
 - [ ] Keep the first-ever unreadable-bundle posture unchanged until `@akifev99` decides the security/product behavior in issue #31.
 - [ ] Push the focused compatibility commit and link PR #34 on issue #31.
 
@@ -87,4 +87,4 @@ Files: `cmd/wcf-client/dashboard_security.go`, `cmd/wcf-client/dashboard_securit
 - [v] Reproduce a plain localhost watcher `GET /api/status` failing CSRF before enrollment/auth state is considered.
 - [v] Exempt only read-only status GETs from the double-submit token while retaining cross-origin and cross-site rejection.
 - [v] Verify unauthenticated and enrolled status requests return JSON, while mutation endpoints still require CSRF.
-- [ ] Push the focused fix and link PR #34 on issue #32.
+- [v] Push the focused fix and link PR #34 on issue #32.

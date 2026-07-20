@@ -6,6 +6,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -304,7 +306,92 @@ func decodeClientPolicyBundle(raw []byte) (clientPolicyBundleV2, error) {
 	if err := decodePolicyJSON(raw, &bundle); err != nil {
 		return clientPolicyBundleV2{}, err
 	}
-	return validateClientPolicyBundle(bundle)
+	expectedVersion, err := computeWirePolicyBundleVersion(raw)
+	if err != nil {
+		return clientPolicyBundleV2{}, fmt.Errorf("compute policy bundle wire version: %w", err)
+	}
+	return validateClientPolicyBundleAgainstVersion(bundle, expectedVersion)
+}
+
+// computeWirePolicyBundleVersion reconstructs the gateway's bundle-version
+// preimage from the complete top-level JSON object. It preserves every value,
+// including fields this client version does not understand, while replacing
+// bundle_version with its pre-hash empty value and omitting evidence_proof (the
+// gateway adds that proof after hashing). This makes unknown fields safe to
+// ignore without making them unauthenticated.
+func computeWirePolicyBundleVersion(raw []byte) (string, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	token, err := decoder.Token()
+	if err != nil {
+		return "", err
+	}
+	if delimiter, ok := token.(json.Delim); !ok || delimiter != '{' {
+		return "", errors.New("policy bundle must be a JSON object")
+	}
+
+	var preimage bytes.Buffer
+	preimage.WriteByte('{')
+	first := true
+	hasBundleVersion := false
+	seen := make(map[string]struct{})
+	for decoder.More() {
+		keyToken, err := decoder.Token()
+		if err != nil {
+			return "", err
+		}
+		key, ok := keyToken.(string)
+		if !ok {
+			return "", errors.New("policy bundle contains a non-string field name")
+		}
+		if _, duplicate := seen[key]; duplicate {
+			return "", fmt.Errorf("policy bundle contains duplicate field %q", key)
+		}
+		seen[key] = struct{}{}
+
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return "", err
+		}
+		if key == "evidence_proof" {
+			continue
+		}
+		if !first {
+			preimage.WriteByte(',')
+		}
+		first = false
+		encodedKey, _ := json.Marshal(key)
+		preimage.Write(encodedKey)
+		preimage.WriteByte(':')
+		if key == "bundle_version" {
+			hasBundleVersion = true
+			preimage.WriteString(`""`)
+			continue
+		}
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, value); err != nil {
+			return "", err
+		}
+		preimage.Write(compact.Bytes())
+	}
+	closing, err := decoder.Token()
+	if err != nil {
+		return "", err
+	}
+	if delimiter, ok := closing.(json.Delim); !ok || delimiter != '}' {
+		return "", errors.New("policy bundle JSON object is not closed")
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		if err == nil {
+			return "", errors.New("trailing policy data")
+		}
+		return "", fmt.Errorf("trailing policy data: %w", err)
+	}
+	if !hasBundleVersion {
+		return "", errors.New("policy bundle has no bundle_version")
+	}
+	preimage.WriteByte('}')
+	hash := sha256.Sum256(preimage.Bytes())
+	return "pb_" + hex.EncodeToString(hash[:16]), nil
 }
 
 func decodeLegacyClientPolicies(raw []byte) (legacyClientPolicyResponse, error) {
