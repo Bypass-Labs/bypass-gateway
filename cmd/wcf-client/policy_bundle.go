@@ -129,6 +129,15 @@ func validClientRuleAction(action clientRuleAction) bool {
 }
 
 func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundleV2, error) {
+	return validateClientPolicyBundleAgainstVersion(bundle, "")
+}
+
+// validateClientPolicyBundleAgainstVersion validates a decoded bundle against
+// the gateway's complete wire hash when expectedBundleVersion is provided. A
+// direct struct caller leaves it empty and gets the original known-field hash.
+// Keeping the wire-derived path separate lets an older client ignore a future
+// field while still requiring that field to be covered by bundle_version.
+func validateClientPolicyBundleAgainstVersion(bundle clientPolicyBundleV2, expectedBundleVersion string) (clientPolicyBundleV2, error) {
 	if bundle.SchemaVersion != clientPolicyBundleSchemaVersion {
 		return clientPolicyBundleV2{}, fmt.Errorf("unsupported policy bundle schema %d", bundle.SchemaVersion)
 	}
@@ -143,8 +152,14 @@ func validateClientPolicyBundle(bundle clientPolicyBundleV2) (clientPolicyBundle
 	if err := validateClientEvidenceProof(bundle.EvidenceProof); err != nil {
 		return clientPolicyBundleV2{}, err
 	}
-	expectedBundleVersion, err := computeClientPolicyBundleVersion(bundle)
-	if err != nil || bundle.BundleVersion != expectedBundleVersion {
+	if expectedBundleVersion == "" {
+		var err error
+		expectedBundleVersion, err = computeClientPolicyBundleVersion(bundle)
+		if err != nil {
+			return clientPolicyBundleV2{}, errors.New("policy bundle content does not match bundle_version")
+		}
+	}
+	if bundle.BundleVersion != expectedBundleVersion {
 		return clientPolicyBundleV2{}, errors.New("policy bundle content does not match bundle_version")
 	}
 	if err := validateClientRoles(bundle.Policies); err != nil {
