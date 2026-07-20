@@ -195,6 +195,12 @@ func TestEnrolledClientWithoutBundleCapturesAllWebTrafficForFailClosedEvaluation
 	if proxy.isAIHost("gateway.example") {
 		t.Fatal("policy recovery gateway was not excluded from fail-closed scope")
 	}
+	if proxy.isAIHost("gateway.webcook.app") {
+		t.Fatal("production login and enrollment control plane was not excluded from fail-closed scope")
+	}
+	if !proxy.isAIHost("api.openai.com") {
+		t.Fatal("AI provider traffic escaped fail-closed scope while recovery infrastructure was excluded")
+	}
 	pac := pacScriptForPolicy(
 		cfg.GetProxyAddr(), proxy.PolicyDomains(), proxy.InfrastructureDomains(),
 		proxy.RequiresFullApplicationCoverage(),
@@ -204,6 +210,52 @@ func TestEnrolledClientWithoutBundleCapturesAllWebTrafficForFailClosedEvaluation
 	capture := strings.Index(pac, `url.substring(0, 6) == "https:"`)
 	if bypass < 0 || capture < 0 || bypass > capture {
 		t.Fatalf("recovery infrastructure is not evaluated before full fail-closed capture:\n%s", pac)
+	}
+	productionBypass := strings.Index(pac, `host == "gateway.webcook.app"`)
+	providerCapture := strings.Index(pac, `url.substring(0, 6) == "https:"`)
+	if productionBypass < 0 || providerCapture < 0 || productionBypass > providerCapture {
+		t.Fatalf("production recovery control plane is not DIRECT before fail-closed capture:\n%s", pac)
+	}
+}
+
+func TestProductionControlPlaneBypassSurvivesEnrollmentFailureStates(t *testing.T) {
+	tests := []struct {
+		name      string
+		cfg       *Config
+		syncError string
+		wantFull  bool
+	}{
+		{name: "clean install", cfg: &Config{ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401"}},
+		{name: "stale enrollment", cfg: &Config{Mode: "org", TenantURL: "https://retired-tenant.example", TenantID: "tenant-a", AppID: "app-a", DeviceID: "device-a", ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401"}, syncError: "stale enrollment", wantFull: true},
+		{name: "unreachable tenant", cfg: &Config{Mode: "org", TenantURL: "https://unreachable-tenant.example", TenantID: "tenant-a", AppID: "app-a", DeviceID: "device-a", ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401"}, syncError: "connection refused", wantFull: true},
+		{name: "policy decode failure", cfg: &Config{Mode: "org", TenantURL: "https://policy-tenant.example", TenantID: "tenant-a", AppID: "app-a", DeviceID: "device-a", ProxyAddr: "127.0.0.1:8400", DashboardAddr: "127.0.0.1:8401"}, syncError: "decode policy bundle", wantFull: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			proxy := NewProxy(tc.cfg, nil)
+			if tc.syncError != "" {
+				enforcer := NewPolicyEnforcer(tc.cfg)
+				enforcer.syncError = tc.syncError
+				proxy.SetEnforcer(enforcer)
+				t.Cleanup(proxy.ClearEnforcer)
+			}
+			if got := proxy.RequiresFullInterceptionScope(); got != tc.wantFull {
+				t.Fatalf("full interception = %v, want %v", got, tc.wantFull)
+			}
+			if proxy.isAIHost("gateway.webcook.app") {
+				t.Fatal("login/signup/onboarding/recovery origin entered the data-plane proxy")
+			}
+			if !proxy.isAIHost("api.openai.com") {
+				t.Fatal("AI provider traffic escaped the data-plane proxy")
+			}
+			pac := pacScriptForPolicy(tc.cfg.GetProxyAddr(), proxy.PolicyDomains(), proxy.InfrastructureDomains(), proxy.RequiresFullInterceptionScope())
+			bypass := strings.Index(pac, `host == "gateway.webcook.app"`)
+			proxyReturn := strings.Index(pac, `return "PROXY 127.0.0.1:8400";`)
+			if bypass < 0 || proxyReturn < 0 || bypass > proxyReturn {
+				t.Fatalf("recovery bypass does not precede provider capture:\n%s", pac)
+			}
+		})
 	}
 }
 
