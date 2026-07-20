@@ -77,7 +77,9 @@ Files: `cmd/wcf-client/policy_bundle.go`, its focused tests, and `tasks/todo.md`
 
 - [v] Reproduce the full signed-bundle rejection when a newer gateway adds a JSON field that the client does not know.
 - [v] Preserve authenticated known policy fields without weakening signature or bundle-version validation.
-- [ ] Keep the first-ever unreadable-bundle posture unchanged until `@akifev99` decides the security/product behavior in issue #31.
+- [v] Record `@akifev99`'s Option C approval before changing first-sync behavior.
+- [v] Carry tenant fail-safe posture independently in signed enrollment, exchange, and refreshed device tokens.
+- [v] Verify the signed tenant/device-bound posture before an unreadable first bundle; fail-open forwards while fail-closed and invalid signatures deny.
 - [ ] Push the focused compatibility commit and link PR #34 on issue #31.
 
 ## GitHub issue #32 — localhost dashboard status 403 (in progress)

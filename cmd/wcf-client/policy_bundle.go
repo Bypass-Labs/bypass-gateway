@@ -424,9 +424,13 @@ func (pe *PolicyEnforcer) RequiresFullApplicationCoverage() bool {
 	synced := pe.synced
 	hasApplicationPolicy := pe.hasApplicationPolicy
 	mode := pe.applicationPolicy.Mode
+	failOpenWithoutPolicy := pe.failOpenKnown && pe.failOpen
 	pe.mu.RUnlock()
 	if synced {
 		return hasApplicationPolicy && (mode == applicationpolicy.ModeAllowlist || mode == applicationpolicy.ModeMonitor)
+	}
+	if failOpenWithoutPolicy {
+		return false
 	}
 	// An enrolled organization client without an authenticated v2 bundle must
 	// capture all web destinations. EvaluateApplication then denies them with a
@@ -442,8 +446,9 @@ func (pe *PolicyEnforcer) RequiresFullApplicationCoverage() bool {
 func (pe *PolicyEnforcer) EvaluateApplication(host string) *BlockVerdict {
 	pe.mu.RLock()
 	if pe.cfg != nil && !pe.synced {
+		verdict := pe.policyUnavailableVerdictLocked()
 		pe.mu.RUnlock()
-		return policySyncUnavailableVerdict()
+		return verdict
 	}
 	if !pe.hasApplicationPolicy {
 		pe.mu.RUnlock()
@@ -527,8 +532,12 @@ func (pe *PolicyEnforcer) applicationID(host string) string {
 func (pe *PolicyEnforcer) EvaluateRuntimeRules(host, body string) []*BlockVerdict {
 	pe.mu.RLock()
 	if pe.cfg != nil && !pe.synced {
+		verdict := pe.policyUnavailableVerdictLocked()
 		pe.mu.RUnlock()
-		return []*BlockVerdict{policySyncUnavailableVerdict()}
+		if verdict == nil {
+			return nil
+		}
+		return []*BlockVerdict{verdict}
 	}
 	if !pe.hasApplicationPolicy {
 		pe.mu.RUnlock()
