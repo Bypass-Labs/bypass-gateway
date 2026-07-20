@@ -131,13 +131,6 @@ func (b clientPolicyBundleV2) trafficModeForOS(os string) string {
 	return "ai_only"
 }
 
-func (b clientPolicyBundleV2) trafficExclusionsForOS(os string) []clientTrafficExclusion {
-	if b.TrafficExclusions == nil {
-		return nil
-	}
-	return append([]clientTrafficExclusion(nil), b.TrafficExclusions[os]...)
-}
-
 type clientEvidenceProof struct {
 	Version   string `json:"version"`
 	KeyID     string `json:"key_id"`

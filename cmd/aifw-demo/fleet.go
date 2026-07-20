@@ -488,6 +488,7 @@ func (fs *FleetStore) RecordUsageAcceptedContext(ctx context.Context, ev UsageEv
 	}
 	var (
 		accepted bool
+		err      error
 	)
 	if fs.db != nil {
 		accepted, err = fs.recordUsagePG(ctx, ev)
@@ -1472,19 +1473,6 @@ func normalizeUsageRequestID(raw string) (string, error) {
 		return "", errors.New("invalid usage request id")
 	}
 	return id.String(), nil
-}
-
-func normalizeUsageSource(raw string) (string, error) {
-	source := strings.ToLower(strings.TrimSpace(raw))
-	if source == "" {
-		return "unknown", nil
-	}
-	switch source {
-	case "extension", "macos", "windows", "linux", "unknown":
-		return source, nil
-	default:
-		return "", errors.New("invalid usage source")
-	}
 }
 
 func validReportedUsageVerdict(verdict string) bool {
