@@ -693,7 +693,25 @@
   .act-ev-payload-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:4px;}
   .latency-bar{display:inline-block;height:6px;border-radius:3px;min-width:4px;max-width:80px;vertical-align:middle;margin-right:6px;}
 
-  .integration-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px;}
+  .integration-grid{min-width:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px;}
+  .integration-section{min-width:0;margin-bottom:28px;}
+  .integration-section-title{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:12px;overflow-wrap:anywhere;}
+  .integration-card{min-width:0;display:grid;grid-template-columns:32px minmax(0,1fr);gap:11px;padding:12px 13px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-md);align-items:start;}
+  .integration-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .integration-body{min-width:0;}
+  .integration-head{min-width:0;display:flex;align-items:center;gap:8px;margin-bottom:3px;flex-wrap:wrap;}
+  .integration-name{min-width:0;font-size:13px;font-weight:500;overflow-wrap:anywhere;word-break:break-word;}
+  .integration-status{min-width:0;display:flex;align-items:center;gap:4px;font-size:10.5px;white-space:nowrap;}
+  .integration-status-dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex:none;}
+  .integration-desc{min-width:0;font-size:11.5px;color:var(--text-2);margin:0 0 8px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;}
+  .integration-action{max-width:100%;min-height:36px;font-size:11px;padding:4px 12px;text-decoration:none;white-space:normal;overflow-wrap:anywhere;}
+  .integration-action.unavailable{opacity:.5;cursor:not-allowed;}
+  @media(max-width:600px){
+    .integration-card{grid-template-columns:32px minmax(0,1fr);padding:14px 12px;}
+    .integration-head{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;align-items:start;}
+    .integration-status{white-space:normal;overflow-wrap:anywhere;}
+    .integration-action{min-height:44px;display:inline-flex;align-items:center;justify-content:center;}
+  }
   .role-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
   .input{height:36px;padding:0 10px;border:1px solid var(--border-2);border-radius:var(--radius-md);background:var(--surface);color:var(--text);font:inherit;}
   .role-create-row{display:flex;gap:8px;margin-bottom:10px;}
@@ -8332,17 +8350,17 @@ async function renderIntegrations() {
     const statusDot = connected ? '#1D9E75' : statusUnknown ? 'var(--danger-fg)' : 'var(--border-2)';
     const actionKey = provider || key;
     const actionHtml = actionHref
-      ? `<a class="btn" data-integration-action="${esc(actionKey)}" href="${esc(actionHref)}" style="font-size:11px;padding:4px 12px;text-decoration:none;${connected ? 'border-color:var(--success-fg);color:var(--success-fg);' : ''}">${t('d.int.btn.onboarding')}</a>`
-      : `<button class="btn" data-integration-action="${esc(actionKey)}" type="button" disabled aria-disabled="true" title="${t('d.int.status.unavailable')}" style="font-size:11px;padding:4px 12px;opacity:.5;cursor:not-allowed;">${t('d.int.btn.coming')}</button>`;
+      ? `<a class="btn integration-action" data-integration-action="${esc(actionKey)}" href="${esc(actionHref)}" style="${connected ? 'border-color:var(--success-fg);color:var(--success-fg);' : ''}">${t('d.int.btn.onboarding')}</a>`
+      : `<button class="btn integration-action unavailable" data-integration-action="${esc(actionKey)}" type="button" disabled aria-disabled="true" title="${t('d.int.status.unavailable')}">${t('d.int.btn.coming')}</button>`;
     const iconHtml = opts?.icon || '';
-    return `<div style="display:flex;gap:11px;padding:12px 13px;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius-md);align-items:flex-start;">
-      <div style="width:32px;height:32px;border-radius:8px;background:${opts?.bg || 'var(--surface-2)'};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${iconHtml}</div>
-      <div style="flex:1;min-width:0;">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
-          <span style="font-size:13px;font-weight:500;">${t('d.int.'+key+'.name')}</span>
-          <span data-integration-status="${esc(provider || key)}" style="display:flex;align-items:center;gap:4px;font-size:10.5px;color:${statusColor};white-space:nowrap;"><span style="width:6px;height:6px;border-radius:50%;background:${statusDot};display:inline-block;"></span>${statusText}</span>
+    return `<div class="integration-card">
+      <div class="integration-icon" style="background:${opts?.bg || 'var(--surface-2)'};">${iconHtml}</div>
+      <div class="integration-body">
+        <div class="integration-head">
+          <span class="integration-name">${t('d.int.'+key+'.name')}</span>
+          <span class="integration-status" data-integration-status="${esc(provider || key)}" style="color:${statusColor};"><span class="integration-status-dot" style="background:${statusDot};"></span>${statusText}</span>
         </div>
-        <p style="font-size:11.5px;color:var(--text-2);margin:0 0 8px;line-height:1.45;">${t('d.int.'+key+'.desc')}</p>
+        <p class="integration-desc">${t('d.int.'+key+'.desc')}</p>
         ${actionHtml}
       </div>
     </div>`;
@@ -8376,8 +8394,8 @@ async function renderIntegrations() {
 
     ${authStatusError ? adminErrorMarkup('integration-auth-status', authStatusError, t('d.error.integration_status')) : ''}
 
-    <div style="margin-bottom:28px;">
-      <div style="font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:12px;">${t('d.int.cat.identity')}</div>
+    <div class="integration-section">
+      <div class="integration-section-title">${t('d.int.cat.identity')}</div>
       <div class="integration-grid">
         ${intCard('entra','entra',{icon:ic.entra,bg:bgFor('entra'),actionHref:'/onboarding'})}
         ${intCard('ad',null,{icon:ic.ad,bg:bgFor('ad'),demo:true})}
@@ -8388,8 +8406,8 @@ async function renderIntegrations() {
       </div>
     </div>
 
-    <div style="margin-bottom:28px;">
-      <div style="font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:12px;">${t('d.int.cat.siem')}</div>
+    <div class="integration-section">
+      <div class="integration-section-title">${t('d.int.cat.siem')}</div>
       <div class="integration-grid">
         ${intCard('splunk',null,{icon:ic.splunk,bg:bgFor('splunk'),demo:true})}
         ${intCard('datadog',null,{icon:ic.datadog,bg:bgFor('datadog'),demo:true})}
@@ -8399,8 +8417,8 @@ async function renderIntegrations() {
       </div>
     </div>
 
-    <div style="margin-bottom:28px;">
-      <div style="font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:12px;">${t('d.int.cat.productivity')}</div>
+    <div class="integration-section">
+      <div class="integration-section-title">${t('d.int.cat.productivity')}</div>
       <div class="integration-grid">
         ${intCard('slack',null,{icon:ic.slack,bg:bgFor('slack'),demo:true})}
         ${intCard('teams',null,{icon:ic.teams,bg:bgFor('teams'),demo:true})}
