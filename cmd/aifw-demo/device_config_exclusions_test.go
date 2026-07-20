@@ -22,7 +22,13 @@ func TestValidateTrafficExclusions(t *testing.T) {
 		{"trims value", []trafficExclusion{{Type: "host", Value: "  chatgpt.com  "}}, false},
 		{"unknown type", []trafficExclusion{{Type: "bogus", Value: "x"}}, true},
 		{"empty value", []trafficExclusion{{Type: "host", Value: "   "}}, true},
+		{"URL is not host", []trafficExclusion{{Type: "host", Value: "https://chatgpt.com/path"}}, true},
+		{"control in host", []trafficExclusion{{Type: "host", Value: "chatgpt.com\x00suffix"}}, true},
+		{"control in path", []trafficExclusion{{Type: "path", Value: "/internal\nheader"}}, true},
 		{"bad regex", []trafficExclusion{{Type: "regex", Value: "(unclosed["}}, true},
+		{"Go-only regex", []trafficExclusion{{Type: "regex", Value: `(?i)secret`}}, true},
+		{"semantic mismatch regex", []trafficExclusion{{Type: "regex", Value: `[[:alpha:]]+`}}, true},
+		{"backtracking-risk regex", []trafficExclusion{{Type: "regex", Value: `(a+)+$`}}, true},
 		{"too long", []trafficExclusion{{Type: "host", Value: strings.Repeat("a", 513)}}, true},
 		{"too many", func() []trafficExclusion {
 			out := make([]trafficExclusion, maxTrafficExclusionsPerOS+1)
@@ -129,6 +135,10 @@ func TestDeviceConfigExclusionsRejectsBadRequest(t *testing.T) {
 	s := &demoServer{rt: &demoRuntime{}}
 	for _, body := range []string{
 		`{"traffic_exclusions":{"macos":[{"type":"regex","value":"(unclosed["}]}}`,
+		`{"traffic_exclusions":{"macos":[{"type":"regex","value":"(?i)secret"}]}}`,
+		`{"traffic_exclusions":{"macos":[{"type":"regex","value":"(a+)+$"}]}}`,
+		`{"traffic_exclusions":{"macos":[{"type":"host","value":"https://example.test/path"}]}}`,
+		`{"traffic_exclusions":{"macos":[{"type":"path","value":"/private\nheader"}]}}`,
 		`{"traffic_exclusions":{"macos":[{"type":"bogus","value":"x"}]}}`,
 		`{"traffic_exclusions":{"nosuchos":[{"type":"host","value":"x"}]}}`,
 	} {

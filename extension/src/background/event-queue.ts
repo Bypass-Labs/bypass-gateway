@@ -45,6 +45,17 @@ export async function clearEventQueue(): Promise<void> {
   });
 }
 
+export async function eventQueueLength(): Promise<number> {
+  let length = 0;
+  await withQueueLock(async () => {
+    const { event_queue = [] } = await chrome.storage.local.get(QUEUE_KEY) as {
+      event_queue?: SensorEvent[];
+    };
+    length = Array.isArray(event_queue) ? event_queue.length : 0;
+  });
+  return length;
+}
+
 export async function flush(): Promise<void> {
   // If a flush is already in flight, await it and return — don't start another.
   if (flushInFlight) {
@@ -112,13 +123,20 @@ async function _doFlush(): Promise<void> {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({ events: batch }),
+        body: JSON.stringify({ schema_version: 2, events: batch }),
         signal,
       });
 
       if (resp.ok) {
-        console.log('[wcf-sensor] flush: success, posted', batch.length, 'events');
-        return;
+        let result: unknown;
+        try { result = await resp.json(); } catch { result = null; }
+        if (isCompleteSensorBatchResponse(result, batch.length)) {
+          console.log('[wcf-sensor] flush: success, posted', batch.length, 'events');
+          return;
+        }
+        console.warn('[wcf-sensor] flush: incomplete or invalid success response');
+        await delay(1000 * Math.pow(2, attempt));
+        continue;
       }
 
       if (resp.status === 401) {
@@ -142,6 +160,13 @@ async function _doFlush(): Promise<void> {
   // All retries exhausted — re-enqueue.
   console.warn('[wcf-sensor] flush: all retries failed, re-queuing', batch.length, 'events');
   await requeue(batch, expectedEnrollment);
+}
+
+export function isCompleteSensorBatchResponse(value: unknown, batchLength: number): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const response = value as Record<string, unknown>;
+  return response.schema_version === 2 &&
+    response.accepted === batchLength && response.rejected === 0;
 }
 
 async function requeue(

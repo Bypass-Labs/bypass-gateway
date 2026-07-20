@@ -1,4 +1,9 @@
-import type { EvidenceProof, ReportUsageRequest, RuleOutcome } from '../shared/types.js';
+import type {
+  ApplicationDecision,
+  EvidenceProof,
+  ReportUsageRequest,
+  RuleOutcome,
+} from '../shared/types.js';
 
 interface UsageContext {
   appID: string;
@@ -15,6 +20,7 @@ interface UsageContext {
     verdict: string;
     detection: string;
     evidenceProof: EvidenceProof;
+    applicationDecision: ApplicationDecision;
   };
 }
 
@@ -30,6 +36,7 @@ export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext
   }
 
   return {
+    usage_schema_version: 2,
     request_id: crypto.randomUUID(),
     device_id: context.deviceID,
     hostname: context.hostname,
@@ -59,6 +66,16 @@ export function buildUsagePayload(msg: ReportUsageRequest, context: UsageContext
       bundle_version: context.policyEvidence.bundleVersion,
       rule_outcomes: context.policyEvidence.ruleOutcomes,
       evidence_proof: context.policyEvidence.evidenceProof,
+    } : {}),
+    ...(context.policyEvidence &&
+      context.policyEvidence.applicationDecision.disposition !== 'allow' ? {
+      application_policy_version:
+        context.policyEvidence.applicationDecision.policy_version,
+      application_id: context.policyEvidence.applicationDecision.service_id,
+      application_intent: context.policyEvidence.applicationDecision.intent,
+      application_disposition:
+        context.policyEvidence.applicationDecision.disposition,
+      application_reason: context.policyEvidence.applicationDecision.reason_code,
     } : {}),
   };
 }

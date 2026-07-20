@@ -201,6 +201,7 @@ func (pe *PolicyEnforcer) syncOnce() {
 		v2Query[key] = append([]string(nil), values...)
 	}
 	v2Query.Set("schema_version", "2")
+	v2Query.Set("capability", clientPolicyCapabilityPriorityAdminV1)
 	v2URL := baseURL + "/api/client/policy-bundle?" + v2Query.Encode()
 	raw, status, err := pe.fetchPolicyResponse(ctx, v2URL)
 	if err != nil {
@@ -492,6 +493,18 @@ func computeWirePolicyBundleVersion(raw []byte) (string, error) {
 	return "pb_" + hex.EncodeToString(hash[:16]), nil
 }
 
+func decodePersistedClientPolicyBundle(raw []byte) (clientPolicyBundleV2, error) {
+	var bundle clientPolicyBundleV2
+	if err := decodePolicyJSON(raw, &bundle); err != nil {
+		return clientPolicyBundleV2{}, err
+	}
+	expectedVersion, err := computeWirePolicyBundleVersion(raw)
+	if err != nil {
+		return clientPolicyBundleV2{}, fmt.Errorf("compute persisted policy bundle wire version: %w", err)
+	}
+	return validatePersistedClientPolicyBundleAgainstVersion(bundle, expectedVersion)
+}
+
 func decodeLegacyClientPolicies(raw []byte) (legacyClientPolicyResponse, error) {
 	var body legacyClientPolicyResponse
 	// Legacy (pre-v2) policy is a frozen contract served only by old gateways
@@ -673,23 +686,24 @@ func containsControl(value string) bool {
 
 // BlockVerdict is returned when a request is blocked by a policy.
 type BlockVerdict struct {
-	Blocked                  bool   `json:"blocked"`
-	Mode                     string `json:"mode"`   // block, monitor, shadow
-	Rule                     string `json:"rule"`   // role or rule name
-	Reason                   string `json:"reason"` // human-readable reason
-	Type                     string `json:"type"`   // "model_denied", "pii_blocked"
-	Label                    string `json:"label"`  // e.g. role name, "SSN"
-	Redact                   string `json:"redact"` // redacted match for PII
-	PolicyVersion            string `json:"policy_version,omitempty"`
-	BundleVersion            string `json:"bundle_version,omitempty"`
-	RuleVersion              string `json:"rule_version,omitempty"`
-	ConfiguredAction         string `json:"configured_action,omitempty"`
-	EffectiveAction          string `json:"effective_action,omitempty"`
-	OverrideApplied          bool   `json:"override_applied,omitempty"`
-	ApplicationID            string `json:"application_id,omitempty"`
-	ApplicationIntent        string `json:"application_intent,omitempty"`
-	ApplicationReason        string `json:"application_reason,omitempty"`
-	ApplicationPolicyVersion string `json:"application_policy_version,omitempty"`
+	Blocked                  bool                 `json:"blocked"`
+	Mode                     string               `json:"mode"`   // block, monitor, shadow
+	Rule                     string               `json:"rule"`   // role or rule name
+	Reason                   string               `json:"reason"` // human-readable reason
+	Type                     string               `json:"type"`   // "model_denied", "pii_blocked"
+	Label                    string               `json:"label"`  // e.g. role name, "SSN"
+	Redact                   string               `json:"redact"` // redacted match for PII
+	PolicyVersion            string               `json:"policy_version,omitempty"`
+	BundleVersion            string               `json:"bundle_version,omitempty"`
+	RuleVersion              string               `json:"rule_version,omitempty"`
+	ConfiguredAction         string               `json:"configured_action,omitempty"`
+	EffectiveAction          string               `json:"effective_action,omitempty"`
+	OverrideApplied          bool                 `json:"override_applied,omitempty"`
+	ApplicationID            string               `json:"application_id,omitempty"`
+	ApplicationIntent        string               `json:"application_intent,omitempty"`
+	ApplicationReason        string               `json:"application_reason,omitempty"`
+	ApplicationPolicyVersion string               `json:"application_policy_version,omitempty"`
+	EvidenceProof            *clientEvidenceProof `json:"-"`
 }
 
 // EvaluateProvider checks if a request to a given host/provider/model is blocked
@@ -699,22 +713,34 @@ type BlockVerdict struct {
 // path is the request path, used to avoid blocking non-chat endpoints that
 // legitimately carry no model.
 func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *BlockVerdict {
-	pe.mu.RLock()
-	defer pe.mu.RUnlock()
-	if pe.cfg != nil && !pe.synced {
-		return pe.policyUnavailableVerdictLocked()
+	return pe.evaluationSnapshot().EvaluateProvider(host, provider, model, path)
+}
+
+func (snapshot policyEvaluationSnapshot) EvaluateProvider(host, provider, model, path string) *BlockVerdict {
+	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
+		return verdict
 	}
 	// Enforcing roles take precedence. Empty/unknown modes fail closed, matching
 	// the gateway's enforcement adapter; monitor and shadow only observe.
-	if verdict := evaluateProviderRoles(pe.roles, func(mode string) bool {
+	if verdict := evaluateProviderRoles(snapshot.roles, func(mode string) bool {
 		return mode != "monitor" && mode != "shadow"
 	}, model, path, true); verdict != nil {
-		return verdict
+		return snapshot.bindPolicyEvidence(verdict)
 	}
-	if verdict := evaluateProviderRoles(pe.roles, func(mode string) bool { return mode == "monitor" }, model, path, false); verdict != nil {
-		return verdict
+	if verdict := evaluateProviderRoles(snapshot.roles, func(mode string) bool { return mode == "monitor" }, model, path, false); verdict != nil {
+		return snapshot.bindPolicyEvidence(verdict)
 	}
-	return evaluateProviderRoles(pe.roles, func(mode string) bool { return mode == "shadow" }, model, path, false)
+	return snapshot.bindPolicyEvidence(evaluateProviderRoles(snapshot.roles, func(mode string) bool { return mode == "shadow" }, model, path, false))
+}
+
+func (snapshot policyEvaluationSnapshot) bindPolicyEvidence(verdict *BlockVerdict) *BlockVerdict {
+	if verdict == nil {
+		return nil
+	}
+	verdict.PolicyVersion = snapshot.policyVersion
+	verdict.BundleVersion = snapshot.bundleVersion
+	verdict.EvidenceProof = snapshot.EvidenceProof()
+	return verdict
 }
 
 func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model, path string, blocked bool) *BlockVerdict {
@@ -772,23 +798,25 @@ func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model,
 // EvaluateContent checks if request body contains PII or sensitive content,
 // based on roles with pii_policy=block.
 func (pe *PolicyEnforcer) EvaluateContent(body string) *BlockVerdict {
-	pe.mu.RLock()
-	defer pe.mu.RUnlock()
-	if pe.cfg != nil && !pe.synced {
-		return pe.policyUnavailableVerdictLocked()
+	return pe.evaluationSnapshot().EvaluateContent(body)
+}
+
+func (snapshot policyEvaluationSnapshot) EvaluateContent(body string) *BlockVerdict {
+	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
+		return verdict
 	}
 	detection := detectClientPII(body)
 	if detection == nil {
 		return nil
 	}
-	if role := firstClientPIIRole(pe.roles, func(mode string) bool { return mode != "monitor" && mode != "shadow" }); role != nil {
-		return clientPIIVerdict(*role, detection, true)
+	if role := firstClientPIIRole(snapshot.roles, func(mode string) bool { return mode != "monitor" && mode != "shadow" }); role != nil {
+		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, true))
 	}
-	if role := firstClientPIIRole(pe.roles, func(mode string) bool { return mode == "monitor" }); role != nil {
-		return clientPIIVerdict(*role, detection, false)
+	if role := firstClientPIIRole(snapshot.roles, func(mode string) bool { return mode == "monitor" }); role != nil {
+		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, false))
 	}
-	if role := firstClientPIIRole(pe.roles, func(mode string) bool { return mode == "shadow" }); role != nil {
-		return clientPIIVerdict(*role, detection, false)
+	if role := firstClientPIIRole(snapshot.roles, func(mode string) bool { return mode == "shadow" }); role != nil {
+		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, false))
 	}
 	return nil
 }
@@ -852,13 +880,6 @@ func policySyncUnavailableVerdict() *BlockVerdict {
 		Label:   "Policy unavailable",
 		Reason:  "Organization policy has not been synchronized; request denied to prevent an uninspected bypass",
 	}
-}
-
-func (pe *PolicyEnforcer) policyUnavailableVerdictLocked() *BlockVerdict {
-	if pe.failOpenKnown && pe.failOpen {
-		return nil
-	}
-	return policySyncUnavailableVerdict()
 }
 
 // --- Pattern matching (PII detection, implements pii_policy: block) ---

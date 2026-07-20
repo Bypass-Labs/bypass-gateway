@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -60,7 +61,7 @@ func TestDashboardActivityExcludesSuccessfulNonAIProxyTraffic(t *testing.T) {
 		Type: "application_policy", Label: "unlisted-application",
 	})
 	entries = proxy.RecentRequests(10)
-	if len(entries) != 2 || entries[0].Host != "unlisted.example" || entries[0].Action != "blocked" {
+	if len(entries) != 2 || entries[0].Host != "unlisted.example" || entries[0].Action != "blocked" || entries[0].Provider != "" {
 		t.Fatalf("unknown policy block was not retained as evidence: %+v", entries)
 	}
 	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 1 {
@@ -388,11 +389,14 @@ func TestDecompressBody(t *testing.T) {
 // PAC follows), so picking "All traffic" really does route non-AI hosts through
 // the gateway. Infrastructure hosts stay excluded regardless.
 func TestTrafficModeControlsInterceptionScope(t *testing.T) {
-	buildProxy := func(mode string) *Proxy {
+	buildProxy := func(mode string, exclusions ...clientTrafficExclusion) *Proxy {
 		bundle := validDesktopPolicyBundle()
 		bundle.ApplicationPolicy.Mode = applicationpolicy.ModeDenylist
 		if mode != "" {
 			bundle.TrafficModes = map[string]string{clientTrafficOS(): mode}
+		}
+		if len(exclusions) > 0 {
+			bundle.TrafficExclusions = map[string][]clientTrafficExclusion{clientTrafficOS(): exclusions}
 		}
 		resealDesktopPolicyBundle(&bundle)
 		validated, err := validateClientPolicyBundle(bundle)
@@ -440,10 +444,129 @@ func TestTrafficModeControlsInterceptionScope(t *testing.T) {
 		}
 	}
 
-	// "all_plus_exclusions": behaves like all until an operator exclusion list is
-	// delivered, but never intercepts infrastructure and still forces full scope.
-	excl := buildProxy("all_plus_exclusions")
+	// "all_plus_exclusions" keeps general traffic in scope while a signed host
+	// exclusion (and its subdomains) bypasses both PAC and proxy interception.
+	excl := buildProxy("all_plus_exclusions", clientTrafficExclusion{Type: "host", Value: "excluded-ai.test"})
 	if !excl.isAIHost("news.example") || !excl.RequiresFullInterceptionScope() {
 		t.Fatal("all_plus_exclusions mode did not route general traffic")
+	}
+	if excl.isAIHost("excluded-ai.test") || excl.isAIHost("child.excluded-ai.test") {
+		t.Fatal("all_plus_exclusions intercepted a signed host exclusion")
+	}
+	pac := pacScriptForRoutingPolicy(
+		"localhost:8400", excl.PolicyDomains(), excl.InfrastructureDomains(),
+		excl.trafficExclusions(), excl.RequiresFullInterceptionScope(),
+	)
+	exclusion := `host == "excluded-ai.test"`
+	fullCoverage := `url.substring(0, 5) == "http:"`
+	if !strings.Contains(pac, exclusion) || strings.Index(pac, exclusion) > strings.Index(pac, fullCoverage) {
+		t.Fatalf("signed exclusion is absent or follows full coverage in PAC:\n%s", pac)
+	}
+
+	// Stored exclusions are inert in "all" mode.
+	allWithInactiveExclusion := buildProxy("all", clientTrafficExclusion{Type: "host", Value: "excluded-ai.test"})
+	if !allWithInactiveExclusion.isAIHost("excluded-ai.test") || len(allWithInactiveExclusion.trafficExclusions()) != 0 {
+		t.Fatal("all mode incorrectly applied an all_plus_exclusions carve-out")
+	}
+}
+
+func TestPACScriptSupportsEverySignedTrafficExclusionType(t *testing.T) {
+	pac := pacScriptForRoutingPolicy(
+		"localhost:8400",
+		[]string{"claude.ai"},
+		[]string{"localhost"},
+		[]clientTrafficExclusion{
+			{Type: "host", Value: "excluded-ai.test"},
+			{Type: "path", Value: "/private"},
+			{Type: "contains", Value: "tenant=internal"},
+			{Type: "regex", Value: `^https://[^/]+/regulated/`},
+		},
+		true,
+	)
+	for _, clause := range []string{
+		`host == "excluded-ai.test"`,
+		`path.indexOf("/private") >= 0`,
+		`url.indexOf("tenant=internal") >= 0`,
+		`wcfRegexMatch("^https://[^/]+/regulated/", url)`,
+	} {
+		if !strings.Contains(pac, clause) {
+			t.Fatalf("PAC omitted exclusion clause %q:\n%s", clause, pac)
+		}
+	}
+	if strings.Index(pac, `host == "excluded-ai.test"`) > strings.Index(pac, `url.substring(0, 5) == "http:"`) {
+		t.Fatalf("PAC checks full coverage before exclusions:\n%s", pac)
+	}
+}
+
+func executePACJavaScript(t *testing.T, pac, url, host string) string {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("Node.js is unavailable; generated PAC execution requires a JavaScript runtime")
+	}
+	script := `function dnsDomainIs(host, domain) {
+  return host.length >= domain.length && host.substring(host.length - domain.length) == domain;
+}
+` + pac + `
+var args = process.argv.slice(-2);
+process.stdout.write(String(FindProxyForURL(args[0], args[1])));
+`
+	output, err := exec.Command(node, "-e", script, url, host).CombinedOutput()
+	if err != nil {
+		t.Fatalf("execute generated PAC: %v\n%s\nPAC:\n%s", err, output, pac)
+	}
+	return string(output)
+}
+
+func TestPACScriptExecutesRoutingContractInJavaScript(t *testing.T) {
+	fullPAC := pacScriptForRoutingPolicy(
+		"localhost:8400",
+		[]string{"claude.ai"},
+		[]string{"localhost", "127.0.0.1"},
+		[]clientTrafficExclusion{
+			{Type: "host", Value: "excluded-ai.test"},
+			{Type: "path", Value: "/private"},
+			{Type: "contains", Value: "tenant=internal"},
+			{Type: "regex", Value: `^https://[^/]+/regulated/`},
+		},
+		true,
+	)
+	tests := []struct {
+		name string
+		url  string
+		host string
+		want string
+	}{
+		{name: "full coverage", url: "https://unlisted-ai.test/normal", host: "unlisted-ai.test", want: "PROXY localhost:8400"},
+		{name: "exact host exclusion", url: "https://excluded-ai.test/normal", host: "excluded-ai.test", want: "DIRECT"},
+		{name: "subdomain host exclusion", url: "https://child.excluded-ai.test/normal", host: "child.excluded-ai.test", want: "DIRECT"},
+		{name: "trailing dot host exclusion", url: "https://excluded-ai.test./normal", host: "excluded-ai.test.", want: "DIRECT"},
+		{name: "path exclusion", url: "https://unlisted-ai.test/private/report", host: "unlisted-ai.test", want: "DIRECT"},
+		{name: "path does not inspect query", url: "https://unlisted-ai.test/normal?next=/private", host: "unlisted-ai.test", want: "PROXY localhost:8400"},
+		{name: "contains inspects query", url: "https://unlisted-ai.test/normal?tenant=internal", host: "unlisted-ai.test", want: "DIRECT"},
+		{name: "portable regex", url: "https://unlisted-ai.test/regulated/report", host: "unlisted-ai.test", want: "DIRECT"},
+		{name: "infrastructure FQDN", url: "http://localhost./status", host: "localhost.", want: "DIRECT"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := executePACJavaScript(t, fullPAC, test.url, test.host); got != test.want {
+				t.Fatalf("FindProxyForURL(%q, %q) = %q, want %q", test.url, test.host, got, test.want)
+			}
+		})
+	}
+
+	aiOnlyPAC := pacScriptForRoutingPolicy("localhost:8400", []string{"claude.ai"}, nil, nil, false)
+	if got := executePACJavaScript(t, aiOnlyPAC, "https://claude.ai./v1/messages", "claude.ai."); got != "PROXY localhost:8400" {
+		t.Fatalf("trailing-dot AI host bypassed ai_only PAC: %q", got)
+	}
+
+	// Defense in depth: validation rejects this Go-only expression, but a stale
+	// or hand-built caller still cannot make PAC evaluation throw and fall open.
+	invalidRegexPAC := pacScriptForRoutingPolicy(
+		"localhost:8400", nil, nil,
+		[]clientTrafficExclusion{{Type: "regex", Value: `(?i)secret`}}, true,
+	)
+	if got := executePACJavaScript(t, invalidRegexPAC, "https://unlisted-ai.test/secret", "unlisted-ai.test"); got != "PROXY localhost:8400" {
+		t.Fatalf("invalid runtime regex did not fail closed to PROXY: %q", got)
 	}
 }

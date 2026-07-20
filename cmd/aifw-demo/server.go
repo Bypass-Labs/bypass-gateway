@@ -353,6 +353,12 @@ func newDemoServer(addr string, rt *demoRuntime) (*demoServer, error) {
 	mux.HandleFunc("/cost-savings", s.handleCostSavings)
 	mux.HandleFunc("/downloads/wcf-client.msi", s.handleMSIDownload)
 	mux.HandleFunc("/downloads/wcf-client-macos", s.handleMacOSDownload)
+	mux.HandleFunc("/downloads/wcf-client-linux-amd64", s.handleLinuxAMD64Download)
+	mux.HandleFunc("/downloads/wcf-client-linux-arm64", s.handleLinuxARM64Download)
+	mux.HandleFunc("/downloads/wcf-client-linux-amd64.deb", s.handleLinuxAMD64DEBDownload)
+	mux.HandleFunc("/downloads/wcf-client-linux-arm64.deb", s.handleLinuxARM64DEBDownload)
+	mux.HandleFunc("/downloads/wcf-client-linux-amd64.rpm", s.handleLinuxAMD64RPMDownload)
+	mux.HandleFunc("/downloads/wcf-client-linux-arm64.rpm", s.handleLinuxARM64RPMDownload)
 	mux.HandleFunc("/downloads/wcf-sensor-chrome.zip", s.handleExtensionDownload)
 	mux.HandleFunc("/downloads/checksums.txt", s.handleChecksumsDownload)
 	mux.HandleFunc("/api/downloads/metadata", s.handleDownloadMetadata)
@@ -1087,6 +1093,30 @@ func (s *demoServer) handleMacOSDownload(w http.ResponseWriter, r *http.Request)
 
 func (s *demoServer) handleMSIDownload(w http.ResponseWriter, r *http.Request) {
 	s.redirectDownload(w, r, "wcf-client-windows-amd64.msi")
+}
+
+func (s *demoServer) handleLinuxAMD64Download(w http.ResponseWriter, r *http.Request) {
+	s.redirectDownload(w, r, "wcf-client-linux-amd64")
+}
+
+func (s *demoServer) handleLinuxARM64Download(w http.ResponseWriter, r *http.Request) {
+	s.redirectDownload(w, r, "wcf-client-linux-arm64")
+}
+
+func (s *demoServer) handleLinuxAMD64DEBDownload(w http.ResponseWriter, r *http.Request) {
+	s.redirectDownload(w, r, "wcf-client-linux-amd64.deb")
+}
+
+func (s *demoServer) handleLinuxARM64DEBDownload(w http.ResponseWriter, r *http.Request) {
+	s.redirectDownload(w, r, "wcf-client-linux-arm64.deb")
+}
+
+func (s *demoServer) handleLinuxAMD64RPMDownload(w http.ResponseWriter, r *http.Request) {
+	s.redirectDownload(w, r, "wcf-client-linux-amd64.rpm")
+}
+
+func (s *demoServer) handleLinuxARM64RPMDownload(w http.ResponseWriter, r *http.Request) {
+	s.redirectDownload(w, r, "wcf-client-linux-arm64.rpm")
 }
 
 func (s *demoServer) handleExtensionDownload(w http.ResponseWriter, r *http.Request) {

@@ -201,7 +201,7 @@
   .limited-list{border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);overflow:hidden;}
   .limited-row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 18px;border-bottom:1px solid var(--border);}.limited-row:last-child{border-bottom:0;}
   .limited-row-main{min-width:0;}.limited-row-main strong{display:block;font-weight:550;}.limited-row-main span{display:block;color:var(--text-2);font-size:12px;margin-top:3px;overflow-wrap:anywhere;}
-  .limited-downloads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}.limited-download{display:flex;min-height:130px;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:16px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);text-decoration:none;color:var(--text);}.limited-download:hover{border-color:var(--accent);}.limited-download span{color:var(--text-2);font-size:12px;}
+  .limited-downloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;}.limited-download{display:flex;min-height:130px;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:16px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);text-decoration:none;color:var(--text);}.limited-download:hover{border-color:var(--accent);}.limited-download span{color:var(--text-2);font-size:12px;}
   @media(max-width:720px){.limited-grid,.limited-downloads{grid-template-columns:1fr;}.limited-band,.limited-row{align-items:flex-start;flex-direction:column;}.limited-band .btn,.limited-row .btn{width:100%;}}
 
   /* Bounded collection controls */
@@ -1201,6 +1201,13 @@
   .rule-modebar.dev-seg:not(.dev-traffic-opts){display:inline-grid;grid-template-columns:repeat(2,minmax(80px,1fr));align-self:center;flex:none;}
   .dev-traffic-opts{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0;flex:1;min-width:280px;max-width:520px;}
   @media(max-width:600px){.dev-traffic-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:8px;}.dev-traffic-os{min-width:0;}.dev-traffic-opts{grid-template-columns:minmax(0,1fr);width:100%;min-width:0;max-width:none;}.dev-traffic-opts .rule-modebar-btn{min-height:44px;text-align:left;white-space:normal;}.rule-modebar.dev-seg:not(.dev-traffic-opts){align-self:stretch;}}
+  .sk{animation:sk-fade .18s ease;}
+  @keyframes sk-fade{from{opacity:0}to{opacity:1}}
+  @keyframes sk-sheen{to{transform:translateX(100%)}}
+  .sk-bar{position:relative;overflow:hidden;background:var(--surface-2);border-radius:8px;}
+  .sk-bar::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,0.5),transparent);animation:sk-sheen 1.15s ease-in-out infinite;}
+  [data-theme="dark"] .sk-bar::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,0.05),transparent);}
+  @media(prefers-reduced-motion:reduce){.sk-bar::after{animation:none;}.sk{animation:none;}}
   .dev-excl{flex-basis:100%;margin-top:2px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px;}
   .dev-excl-list{display:flex;flex-direction:column;gap:6px;}
   .dev-excl-item{display:flex;align-items:center;gap:10px;font-size:12.5px;}
@@ -2461,6 +2468,7 @@ function renderLimitedWorkspace(workspace) {
       <div class="limited-downloads">
         <a class="limited-download" href="/downloads/wcf-client.msi" target="_blank" rel="noopener"><strong>Windows client</strong><span>Windows 10+ · x64 MSI</span><span class="btn">Download</span></a>
         <a class="limited-download" href="/downloads/wcf-client-macos" target="_blank" rel="noopener"><strong>macOS client</strong><span>macOS 12+ · universal binary</span><span class="btn">Download</span></a>
+        <a class="limited-download" href="/get-started#downloads"><strong>Linux client</strong><span>AMD64 / ARM64 · .deb, .rpm, or binary</span><span class="btn">Choose package</span></a>
         <a class="limited-download" href="/downloads/wcf-sensor-chrome.zip" target="_blank" rel="noopener"><strong>Browser sensor</strong><span>Chrome or Edge 116+</span><span class="btn">Download</span></a>
       </div>
       <div class="limited-band" style="margin-top:20px"><div><h2>Client dashboard</h2><p>The installed client serves its local controls on this device.</p></div><a class="btn" href="http://localhost:8401" target="_blank" rel="noopener">Open local dashboard</a></div>
@@ -2588,7 +2596,7 @@ const i18n = {
     'd.apps.hdr.desc':'Control which AI services are allowed, monitored, or blocked.','d.apps.hdr.rev':'Revision r{r}','d.apps.hdr.allowed':'allowed','d.apps.hdr.monitored':'monitored','d.apps.hdr.blocked':'blocked','d.apps.addsvc':'Add application','d.apps.viewonly':'View-only access — application policy is read-only for your role.',
     'd.rk.sel.viewonly':'Selection unavailable with view-only access','d.rk.sel.none':'0 selected. Select compatible rules to use a bulk action.','d.rk.sel.avail':'{n} selected. Bulk {ops} is available.','d.rk.sel.incompat':'{n} selected. Choose rules in one compatible lifecycle state; AI and approval-required Drafts need individual review.','d.rk.op.activate':'activate','d.rk.op.disable':'disable','d.rk.op.or':'or',
     'd.rk.sev.high':'High','d.rk.sev.medium':'Medium','d.rk.sev.low':'Low','d.rk.sev.critical':'Critical','d.rk.sev.info':'Info','d.rk.act.block':'Block','d.rk.act.monitor':'Monitor','d.rk.act.redact':'Redact','d.rk.badge.overridden':'overridden','d.rk.badge.pending':'pending',
-    'd.rk.d.versionlc':'version','d.rk.d.effective':'Effective','d.rk.d.configured':'Configured','d.rk.d.overridereplaced':' is replaced by the tenant override for runtime evaluation.','d.rk.d.dot':'.','d.rk.d.failclosed':' This fail-closed rule cannot be weakened or disabled.','d.rk.d.ruleid':'Rule ID','d.rk.d.severity':'Severity','d.rk.d.version':'Version','d.rk.d.lifecycle':'Lifecycle','d.rk.d.source':'Source','d.rk.d.tenantoverride':' (tenant override)','d.rk.d.failclosedlock':' (fail-closed lock)','d.rk.d.owner':'Owner','d.rk.d.sysmanaged':'System managed','d.rk.d.updated':'Updated','d.rk.d.baseline':'Pack-managed baseline','d.rk.d.apps':'Applications','d.rk.d.roles':'Roles','d.rk.d.datatypes':'Data types','d.rk.d.keywords':'Keywords','d.rk.d.exapps':'Except applications','d.rk.d.exroles':'Except roles','d.rk.d.exdata':'Except data types','d.rk.d.exkw':'Except keywords','d.rk.d.desc':'Description','d.rk.d.aiprov':'AI proposal provenance','d.rk.d.observed':'Observed behavior','d.rk.d.close':'Close','d.rk.d.configure':'Configure {act}','d.rk.d.interpna':'Interpretation unavailable.','d.rk.d.generator':'Generator','d.rk.d.proposal':'proposal','d.rk.d.hrcurrent':'Human review is current.','d.rk.d.hrrequired':'Human review is required after the latest edit.','d.rk.d.none':'None','d.rk.d.polrep':'Policy representation','d.rk.d.name':'Name','d.rk.d.confaction':'Configured action','d.rk.d.untitled':'Untitled','d.rk.d.enforce':'Enforcement','d.rk.d.doneedit':'Done','d.rk.d.stagenote':'Changes stage into the review bar below and publish together as one policy revision.','d.rk.d.stagedchip':'Staged','d.rk.d.lastmatch':'Last match','d.rk.d.nomatches':'No matches in this window.','d.rk.d.viewactivity':'View related activity','d.rk.d.triggers':'What triggers it','d.rk.d.tech':'Technical details',
+    'd.rk.d.versionlc':'version','d.rk.d.effective':'Effective','d.rk.d.configured':'Configured','d.rk.d.overridereplaced':' is replaced by the tenant override for runtime evaluation.','d.rk.d.dot':'.','d.rk.d.failclosed':' This rule defaults to fail-closed; administrators can change its action or disable it in a published tenant revision.','d.rk.d.ruleid':'Rule ID','d.rk.d.severity':'Severity','d.rk.d.version':'Version','d.rk.d.lifecycle':'Lifecycle','d.rk.d.source':'Source','d.rk.d.tenantoverride':' (tenant override)','d.rk.d.failclosedlock':' (fail-closed pack default; admin editable)','d.rk.d.owner':'Owner','d.rk.d.sysmanaged':'System managed','d.rk.d.updated':'Updated','d.rk.d.baseline':'Pack-managed baseline','d.rk.d.apps':'Applications','d.rk.d.roles':'Roles','d.rk.d.datatypes':'Data types','d.rk.d.keywords':'Keywords','d.rk.d.exapps':'Except applications','d.rk.d.exroles':'Except roles','d.rk.d.exdata':'Except data types','d.rk.d.exkw':'Except keywords','d.rk.d.desc':'Description','d.rk.d.aiprov':'AI proposal provenance','d.rk.d.observed':'Observed behavior','d.rk.d.close':'Close','d.rk.d.configure':'Configure {act}','d.rk.d.interpna':'Interpretation unavailable.','d.rk.d.generator':'Generator','d.rk.d.proposal':'proposal','d.rk.d.hrcurrent':'Human review is current.','d.rk.d.hrrequired':'Human review is required after the latest edit.','d.rk.d.none':'None','d.rk.d.polrep':'Policy representation','d.rk.d.name':'Name','d.rk.d.confaction':'Configured action','d.rk.d.untitled':'Untitled','d.rk.d.enforce':'Enforcement','d.rk.d.doneedit':'Done','d.rk.d.stagenote':'Changes stage into the review bar below and publish together as one policy revision.','d.rk.d.stagedchip':'Staged','d.rk.d.lastmatch':'Last match','d.rk.d.nomatches':'No matches in this window.','d.rk.d.viewactivity':'View related activity','d.rk.d.triggers':'What triggers it','d.rk.d.tech':'Technical details',
     'd.rk.lc.edit':'Edit','d.rk.lc.safetest':'Safe test','d.rk.lc.validate':'Validate','d.rk.lc.submit':'Submit for approval','d.rk.lc.activate':'Activate','d.rk.lc.archive':'Archive','d.rk.lc.approve':'Approve and activate','d.rk.lc.disable':'Disable',
     'd.rk.st.active':'Active','d.rk.st.draft':'Draft','d.rk.st.disabled':'Disabled','d.rk.st.pending_approval':'Pending Approval','d.rk.st.archived':'Archived','d.rk.st.unknown':'Unknown','d.rk.st.pending':'Pending','d.rk.src.ai':'AI proposal','d.rk.src.manual':'Manual','d.rk.src.managed':'Managed',
     'd.rk.m.does':'What it does','d.rk.m.matches':'What it matches','d.rk.m.recent':'Recent activity','d.rk.m.more':'Detection details, limitations & release notes','d.rk.m.scope':'Scope and exclusions','d.rk.m.surfaces':'Traffic surfaces','d.rk.m.examples':'Safe examples','d.rk.m.impact':'Action and activation impact','d.rk.m.packdefault':'Pack default','d.rk.m.supported':'Supported','d.rk.m.limitations':'Known limitations','d.rk.m.releasenotes':'Release notes','d.rk.m.expmatch':'Expected match:','d.rk.m.expnonmatch':'Expected non-match:','d.rk.m.unavail':'Unavailable','d.rk.m.matchesin':'matches in the last {n} days','d.rk.m.sig.any':'Signals — it triggers when text combines:','d.rk.m.sig.all':'Signals — it triggers only when ALL of these appear together:',
@@ -2605,7 +2613,7 @@ const i18n = {
     'd.pol.s.models':'Models','d.pol.s.tools':'Tools','d.pol.s.scopes':'Data scopes','d.pol.s.topics':'Block topics','d.pol.s.runtime':'Runtime enforcement','d.pol.s.runtime.dim':'on allowed traffic','d.pol.d.models':'AI models this policy may use','d.pol.d.tools':'Tools and apps this policy may call','d.pol.d.scopes':'Data this policy may access','d.pol.d.topics':'Conversation topics blocked for this policy','d.pol.d.toolsdeny':'Blocked even if allowed above','d.pol.d.scopesdeny':'Blocked data (wildcards and attribute rules)','d.pol.mode':'Mode','d.pol.pii.handling':'PII handling','d.pol.s.managed':'Managed rules','d.pol.s.custom':'Custom rules','d.pol.s.tools.deny':'Tools · explicitly blocked','d.pol.s.scopes.deny':'Data scopes · denied','d.pol.s.budgets':'Budgets','d.pol.budgets.dim':'per user','d.pol.tok':'Tokens / day','d.pol.rpm':'Requests / min',
     'd.pol.e.models':'no model — all requests denied','d.pol.e.tools':'no tools granted','d.pol.e.scopes':'no data scopes','d.pol.e.topics':'no topic restrictions','d.pol.e.none':'none',
     'd.pol.mode.monitor':'Monitor','d.pol.mode.block':'Block','d.pol.mode.shadow':'Shadow','d.pol.pii.log':'Log','d.pol.pii.redact':'Redact','d.pol.pii.block':'Block',
-    'd.pol.mr.apply':'{a} of {b} apply','d.pol.mr.group':'Group · ','d.pol.mr.restore':'Restore','d.pol.mr.allapply':'All managed rules apply. Exclude a group or rule below to carve exceptions for this policy.','d.pol.mr.exgroup':'＋ Exclude group…','d.pol.mr.exrule':'＋ Exclude rule…','d.pol.mr.failclosed':"Fail-closed rules can't be excluded — they always apply.",
+    'd.pol.mr.apply':'{a} of {b} apply','d.pol.mr.group':'Group · ','d.pol.mr.restore':'Restore','d.pol.mr.allapply':'All managed rules apply. Exclude a group or rule below to carve exceptions for this policy.','d.pol.mr.exgroup':'＋ Exclude group…','d.pol.mr.exrule':'＋ Exclude rule…','d.pol.mr.failclosed':'Fail-closed is the pack default, not a lock. Administrators can exclude a rule in this policy.',
     'd.pol.dr.note':'Detection rules come from your shared <b>Rules</b> — actions (monitor / block) are managed there; here you choose <b>which rules protect this policy</b> and can exclude specific rules or groups.','d.pol.dr.openrules':'Open Rules →','d.pol.cr.attached':'{n} attached','d.pol.cr.none':'No custom rules scoped to this policy — attach one or a group below.','d.pol.cr.attachrule':'＋ Attach rule…','d.pol.cr.attachgroup':'＋ Attach group…','d.pol.cr.category':'Category · ','d.pol.cr.custom':'Custom · ','d.pol.cr.newgroup':'＋ New custom group','d.pol.detach':'Detach',
     'd.pol.acc.access':'Access grants','d.pol.acc.guard':'Guardrails','d.pol.acc.rules':'Detection rules','d.pol.acc.adv':'Advanced',
     'd.pol.act.ai':'Edit with AI','d.pol.act.tpl':'Apply template','d.pol.act.rename':'Rename',
@@ -2642,7 +2650,7 @@ const i18n = {
     'd.guard.pii.explain':'PII protection scans prompts and responses for personal data and applies your chosen action per team.','d.guard.pii.detected':'Detected data types','d.guard.pii.notoggle':'Always on — per-type toggles aren\'t supported by the engine','d.guard.pii.action':'Handling action (per team)','d.guard.pii.custom':'Custom detection','d.guard.pii.custom.note':'Keyword/pattern detection is defined as a custom Rule','d.guard.pii.custom.link':'Create a keyword rule',
     'd.guard.pii.t.email':'Email addresses','d.guard.pii.t.phone':'Phone numbers','d.guard.pii.t.name':'Names','d.guard.pii.t.payment':'Payment / card data','d.guard.pii.t.account':'Account numbers','d.guard.pii.t.govid':'Government identifiers',
     'd.guard.topics.explain':'Topics each team must refuse. Add or remove them here — published as a governed policy update.','d.guard.topics.none':'No blocked topics','d.guard.topics.add':'Add topic from list…','d.guard.topics.unknown':'Pick a topic from the catalog list.',
-    'd.guard.managed.explain':'Detectors applied to every request. Actions are managed on the Rules screen; disabled or excluded rules do not apply.','d.guard.managed.none':'No managed rules are loaded.','d.guard.managed.manage':'Manage rules','d.guard.managed.more':'Showing the first 50 of {n} rules.','d.guard.m.rule':'Rule','d.guard.m.category':'Category','d.guard.m.action':'Action','d.guard.m.status':'Status','d.guard.mandatory':'mandatory','d.guard.mandatory.h':'Fail-closed rule — cannot be disabled',
+    'd.guard.managed.explain':'Detectors applied to every request. Actions are managed on the Rules screen; disabled or excluded rules do not apply.','d.guard.managed.none':'No managed rules are loaded.','d.guard.managed.manage':'Manage rules','d.guard.managed.more':'Showing the first 50 of {n} rules.','d.guard.m.rule':'Rule','d.guard.m.category':'Category','d.guard.m.action':'Action','d.guard.m.status':'Status','d.guard.mandatory':'fail-closed default','d.guard.mandatory.h':'Fail-closed pack default — administrators can edit or disable it',
     'd.guard.limits.explain':'Daily token and per-minute request caps per team (0 = no limit). Published as governed policy updates.',
     'd.side.devices': 'Devices', 'd.side.activity': 'Activity',
     'd.side.policies': 'Device config', 'd.side.playground': 'Live Demo',
@@ -2770,7 +2778,7 @@ const i18n = {
     'd.fd.credentials_retry': 'Retry', 'd.fd.secret_show': 'Show', 'd.fd.secret_hide': 'Hide',
     'd.fd.copy': 'Copy', 'd.fd.copied': 'Copied',
     'd.fd.copy_failed': 'Copy failed. Select the value and copy it manually.',
-    'd.fd.download': 'Download Clients', 'd.fd.desktop': 'Desktop Client', 'd.fd.chrome': 'Chrome Extension',
+    'd.fd.download': 'Download Clients', 'd.fd.desktop': 'Desktop Client', 'd.fd.linux': 'Linux Client', 'd.fd.chrome': 'Chrome Extension',
     'd.fd.no_devices': 'No devices enrolled yet',
     'd.fd.no_devices_hint': 'Install the desktop client or browser extension, then enroll with your App ID to start monitoring AI usage across your organization.',
     'd.fd.role': 'Group', 'd.fd.no_role': '(no group)',
@@ -2988,7 +2996,7 @@ const i18n = {
     'd.apps.hdr.desc':'Управляйте тем, какие ИИ-сервисы разрешены, отслеживаются или заблокированы.','d.apps.hdr.rev':'Ревизия r{r}','d.apps.hdr.allowed':'разрешено','d.apps.hdr.monitored':'отслеживается','d.apps.hdr.blocked':'заблокировано','d.apps.addsvc':'Добавить приложение','d.apps.viewonly':'Только просмотр — политика приложений доступна для чтения для вашей роли.',
     'd.rk.sel.viewonly':'Выбор недоступен в режиме только для чтения','d.rk.sel.none':'Выбрано 0. Выберите совместимые правила для массового действия.','d.rk.sel.avail':'Выбрано {n}. Доступно массовое действие: {ops}.','d.rk.sel.incompat':'Выбрано {n}. Выберите правила в одном совместимом состоянии; ИИ- и требующие одобрения черновики проверяются по отдельности.','d.rk.op.activate':'включить','d.rk.op.disable':'отключить','d.rk.op.or':'или',
     'd.rk.sev.high':'Высокая','d.rk.sev.medium':'Средняя','d.rk.sev.low':'Низкая','d.rk.sev.critical':'Критическая','d.rk.sev.info':'Инфо','d.rk.act.block':'Блок','d.rk.act.monitor':'Монитор','d.rk.act.redact':'Маскир.','d.rk.badge.overridden':'переопр.','d.rk.badge.pending':'ожидает',
-    'd.rk.d.versionlc':'версия','d.rk.d.effective':'Действует','d.rk.d.configured':'Настроено','d.rk.d.overridereplaced':' заменяется переопределением тенанта при оценке в реальном времени.','d.rk.d.dot':'.','d.rk.d.failclosed':' Это fail-closed правило нельзя ослабить или отключить.','d.rk.d.ruleid':'ID правила','d.rk.d.severity':'Серьёзность','d.rk.d.version':'Версия','d.rk.d.lifecycle':'Жизненный цикл','d.rk.d.source':'Источник','d.rk.d.tenantoverride':' (переопр. тенанта)','d.rk.d.failclosedlock':' (fail-closed блок)','d.rk.d.owner':'Владелец','d.rk.d.sysmanaged':'Управляется системой','d.rk.d.updated':'Обновлено','d.rk.d.baseline':'Базовый набор','d.rk.d.apps':'Приложения','d.rk.d.roles':'Роли','d.rk.d.datatypes':'Типы данных','d.rk.d.keywords':'Ключевые слова','d.rk.d.exapps':'Кроме приложений','d.rk.d.exroles':'Кроме ролей','d.rk.d.exdata':'Кроме типов данных','d.rk.d.exkw':'Кроме ключевых слов','d.rk.d.desc':'Описание','d.rk.d.aiprov':'Происхождение ИИ-предложения','d.rk.d.observed':'Наблюдаемое поведение','d.rk.d.close':'Закрыть','d.rk.d.configure':'Настроить {act}','d.rk.d.interpna':'Интерпретация недоступна.','d.rk.d.generator':'Генератор','d.rk.d.proposal':'предложение','d.rk.d.hrcurrent':'Проверка человеком актуальна.','d.rk.d.hrrequired':'После последнего изменения требуется проверка человеком.','d.rk.d.none':'Нет','d.rk.d.polrep':'Представление политики','d.rk.d.name':'Название','d.rk.d.confaction':'Настроенное действие','d.rk.d.untitled':'Без названия','d.rk.d.enforce':'Применение','d.rk.d.doneedit':'Готово','d.rk.d.stagenote':'Изменения готовятся в панели проверки ниже и публикуются вместе одной ревизией политики.','d.rk.d.stagedchip':'Подготовлено','d.rk.d.lastmatch':'Последнее совпадение','d.rk.d.nomatches':'Нет совпадений за этот период.','d.rk.d.viewactivity':'Связанная активность','d.rk.d.triggers':'Что вызывает срабатывание','d.rk.d.tech':'Технические детали',
+    'd.rk.d.versionlc':'версия','d.rk.d.effective':'Действует','d.rk.d.configured':'Настроено','d.rk.d.overridereplaced':' заменяется переопределением тенанта при оценке в реальном времени.','d.rk.d.dot':'.','d.rk.d.failclosed':' По умолчанию правило работает fail-closed; администратор может изменить действие или отключить его в опубликованной ревизии тенанта.','d.rk.d.ruleid':'ID правила','d.rk.d.severity':'Серьёзность','d.rk.d.version':'Версия','d.rk.d.lifecycle':'Жизненный цикл','d.rk.d.source':'Источник','d.rk.d.tenantoverride':' (переопр. тенанта)','d.rk.d.failclosedlock':' (fail-closed по умолчанию; доступно администратору)','d.rk.d.owner':'Владелец','d.rk.d.sysmanaged':'Управляется системой','d.rk.d.updated':'Обновлено','d.rk.d.baseline':'Базовый набор','d.rk.d.apps':'Приложения','d.rk.d.roles':'Роли','d.rk.d.datatypes':'Типы данных','d.rk.d.keywords':'Ключевые слова','d.rk.d.exapps':'Кроме приложений','d.rk.d.exroles':'Кроме ролей','d.rk.d.exdata':'Кроме типов данных','d.rk.d.exkw':'Кроме ключевых слов','d.rk.d.desc':'Описание','d.rk.d.aiprov':'Происхождение ИИ-предложения','d.rk.d.observed':'Наблюдаемое поведение','d.rk.d.close':'Закрыть','d.rk.d.configure':'Настроить {act}','d.rk.d.interpna':'Интерпретация недоступна.','d.rk.d.generator':'Генератор','d.rk.d.proposal':'предложение','d.rk.d.hrcurrent':'Проверка человеком актуальна.','d.rk.d.hrrequired':'После последнего изменения требуется проверка человеком.','d.rk.d.none':'Нет','d.rk.d.polrep':'Представление политики','d.rk.d.name':'Название','d.rk.d.confaction':'Настроенное действие','d.rk.d.untitled':'Без названия','d.rk.d.enforce':'Применение','d.rk.d.doneedit':'Готово','d.rk.d.stagenote':'Изменения готовятся в панели проверки ниже и публикуются вместе одной ревизией политики.','d.rk.d.stagedchip':'Подготовлено','d.rk.d.lastmatch':'Последнее совпадение','d.rk.d.nomatches':'Нет совпадений за этот период.','d.rk.d.viewactivity':'Связанная активность','d.rk.d.triggers':'Что вызывает срабатывание','d.rk.d.tech':'Технические детали',
     'd.rk.lc.edit':'Изменить','d.rk.lc.safetest':'Безопасный тест','d.rk.lc.validate':'Проверить','d.rk.lc.submit':'Отправить на одобрение','d.rk.lc.activate':'Включить','d.rk.lc.archive':'Архивировать','d.rk.lc.approve':'Одобрить и включить','d.rk.lc.disable':'Отключить',
     'd.rk.st.active':'Активно','d.rk.st.draft':'Черновик','d.rk.st.disabled':'Отключено','d.rk.st.pending_approval':'Ожидает одобрения','d.rk.st.archived':'Архивировано','d.rk.st.unknown':'Неизвестно','d.rk.st.pending':'Ожидает','d.rk.src.ai':'ИИ-предложение','d.rk.src.manual':'Ручное','d.rk.src.managed':'Управляемое',
     'd.rk.m.does':'Что делает','d.rk.m.matches':'Что обнаруживает','d.rk.m.recent':'Недавняя активность','d.rk.m.more':'Детали обнаружения, ограничения и примечания','d.rk.m.scope':'Область и исключения','d.rk.m.surfaces':'Поверхности трафика','d.rk.m.examples':'Безопасные примеры','d.rk.m.impact':'Действие и влияние активации','d.rk.m.packdefault':'По умолчанию в наборе','d.rk.m.supported':'Поддерживается','d.rk.m.limitations':'Известные ограничения','d.rk.m.releasenotes':'Примечания к выпуску','d.rk.m.expmatch':'Ожидаемое совпадение:','d.rk.m.expnonmatch':'Ожидаемое несовпадение:','d.rk.m.unavail':'Недоступно','d.rk.m.matchesin':'совпадений за последние {n} дн.','d.rk.m.sig.any':'Сигналы — срабатывает, когда текст сочетает:','d.rk.m.sig.all':'Сигналы — срабатывает только когда ВСЕ из них встречаются вместе:',
@@ -3005,7 +3013,7 @@ const i18n = {
     'd.pol.s.models':'Модели','d.pol.s.tools':'Инструменты','d.pol.s.scopes':'Области данных','d.pol.s.topics':'Блокировать темы','d.pol.s.runtime':'Применение в реальном времени','d.pol.s.runtime.dim':'на разрешённом трафике','d.pol.d.models':'Модели ИИ, которые может использовать эта политика','d.pol.d.tools':'Инструменты и приложения, которые она может вызывать','d.pol.d.scopes':'Данные, к которым она имеет доступ','d.pol.d.topics':'Темы разговоров, заблокированные этой политикой','d.pol.d.toolsdeny':'Заблокировано, даже если разрешено выше','d.pol.d.scopesdeny':'Заблокированные данные (шаблоны и правила по атрибутам)','d.pol.mode':'Режим','d.pol.pii.handling':'Обработка PII','d.pol.s.managed':'Управляемые правила','d.pol.s.custom':'Пользовательские правила','d.pol.s.tools.deny':'Инструменты · явно заблокированы','d.pol.s.scopes.deny':'Области данных · запрещены','d.pol.s.budgets':'Лимиты','d.pol.budgets.dim':'на пользователя','d.pol.tok':'Токены / день','d.pol.rpm':'Запросы / мин',
     'd.pol.e.models':'нет моделей — все запросы запрещены','d.pol.e.tools':'инструменты не выданы','d.pol.e.scopes':'нет областей данных','d.pol.e.topics':'нет ограничений по темам','d.pol.e.none':'нет',
     'd.pol.mode.monitor':'Монитор','d.pol.mode.block':'Блок','d.pol.mode.shadow':'Тень','d.pol.pii.log':'Лог','d.pol.pii.redact':'Маскир.','d.pol.pii.block':'Блок',
-    'd.pol.mr.apply':'{a} из {b} применяются','d.pol.mr.group':'Группа · ','d.pol.mr.restore':'Восстановить','d.pol.mr.allapply':'Все управляемые правила применяются. Исключите группу или правило ниже, чтобы сделать исключения для этой политики.','d.pol.mr.exgroup':'＋ Исключить группу…','d.pol.mr.exrule':'＋ Исключить правило…','d.pol.mr.failclosed':'Fail-closed правила нельзя исключить — они применяются всегда.',
+    'd.pol.mr.apply':'{a} из {b} применяются','d.pol.mr.group':'Группа · ','d.pol.mr.restore':'Восстановить','d.pol.mr.allapply':'Все управляемые правила применяются. Исключите группу или правило ниже, чтобы сделать исключения для этой политики.','d.pol.mr.exgroup':'＋ Исключить группу…','d.pol.mr.exrule':'＋ Исключить правило…','d.pol.mr.failclosed':'Fail-closed — значение пакета по умолчанию, а не блокировка. Администратор может исключить правило из этой политики.',
     'd.pol.dr.note':'Правила обнаружения берутся из ваших общих <b>Правил</b> — действия (монитор / блок) задаются там; здесь вы выбираете, <b>какие правила защищают эту политику</b>, и можете исключить отдельные правила или группы.','d.pol.dr.openrules':'Открыть правила →','d.pol.cr.attached':'{n} прикреплено','d.pol.cr.none':'Нет пользовательских правил для этой политики — прикрепите правило или группу ниже.','d.pol.cr.attachrule':'＋ Прикрепить правило…','d.pol.cr.attachgroup':'＋ Прикрепить группу…','d.pol.cr.category':'Категория · ','d.pol.cr.custom':'Пользоват. · ','d.pol.cr.newgroup':'＋ Новая группа','d.pol.detach':'Открепить',
     'd.pol.acc.access':'Права доступа','d.pol.acc.guard':'Ограничения','d.pol.acc.rules':'Правила обнаружения','d.pol.acc.adv':'Дополнительно',
     'd.pol.act.ai':'Изменить с ИИ','d.pol.act.tpl':'Применить шаблон','d.pol.act.rename':'Переименовать',
@@ -3042,7 +3050,7 @@ const i18n = {
     'd.guard.pii.explain':'Защита PII сканирует запросы и ответы на персональные данные и применяет выбранное действие для каждой команды.','d.guard.pii.detected':'Обнаруживаемые типы данных','d.guard.pii.notoggle':'Всегда включено — отдельные переключатели типов не поддерживаются','d.guard.pii.action':'Действие (по командам)','d.guard.pii.custom':'Пользовательское обнаружение','d.guard.pii.custom.note':'Обнаружение по ключевым словам задаётся как пользовательское правило','d.guard.pii.custom.link':'Создать правило по ключевым словам',
     'd.guard.pii.t.email':'Адреса эл. почты','d.guard.pii.t.phone':'Телефоны','d.guard.pii.t.name':'Имена','d.guard.pii.t.payment':'Платёжные / карточные данные','d.guard.pii.t.account':'Номера счетов','d.guard.pii.t.govid':'Гос. идентификаторы',
     'd.guard.topics.explain':'Темы, от которых команда должна отказываться. Добавляйте и удаляйте здесь — публикуется как управляемое обновление.','d.guard.topics.none':'Нет заблокированных тем','d.guard.topics.add':'Добавить тему из списка…','d.guard.topics.unknown':'Выберите тему из каталога.',
-    'd.guard.managed.explain':'Детекторы, применяемые к каждому запросу. Действия задаются на экране «Правила»; отключённые или исключённые правила не применяются.','d.guard.managed.none':'Управляемые правила не загружены.','d.guard.managed.manage':'Управлять правилами','d.guard.managed.more':'Показаны первые 50 из {n} правил.','d.guard.m.rule':'Правило','d.guard.m.category':'Категория','d.guard.m.action':'Действие','d.guard.m.status':'Статус','d.guard.mandatory':'обязательное','d.guard.mandatory.h':'Fail-closed правило — нельзя отключить',
+    'd.guard.managed.explain':'Детекторы, применяемые к каждому запросу. Действия задаются на экране «Правила»; отключённые или исключённые правила не применяются.','d.guard.managed.none':'Управляемые правила не загружены.','d.guard.managed.manage':'Управлять правилами','d.guard.managed.more':'Показаны первые 50 из {n} правил.','d.guard.m.rule':'Правило','d.guard.m.category':'Категория','d.guard.m.action':'Действие','d.guard.m.status':'Статус','d.guard.mandatory':'fail-closed по умолчанию','d.guard.mandatory.h':'Fail-closed по умолчанию — администратор может изменить или отключить правило',
     'd.guard.limits.explain':'Дневной лимит токенов и запросов/мин для каждой команды (0 = без лимита). Публикуется как управляемое обновление.',
     'd.side.collapse': 'Свернуть',
     'd.side.rules': 'Правила', 'd.side.users': 'Пользователи', 'd.ug.people':'Люди','d.ug.agents':'Агенты','d.ug.roles':'Роли и группы','d.ug.members':'участников','d.ug.norole':'Никто не назначен','d.ug.assign':'Назначить в Устройствах →',
@@ -3177,7 +3185,7 @@ const i18n = {
     'd.fd.credentials_retry': 'Повторить', 'd.fd.secret_show': 'Показать', 'd.fd.secret_hide': 'Скрыть',
     'd.fd.copy': 'Копировать', 'd.fd.copied': 'Скопировано',
     'd.fd.copy_failed': 'Не удалось скопировать. Выделите значение и скопируйте его вручную.',
-    'd.fd.download': 'Скачать клиенты', 'd.fd.desktop': 'Десктоп-клиент', 'd.fd.chrome': 'Chrome-расширение',
+    'd.fd.download': 'Скачать клиенты', 'd.fd.desktop': 'Десктоп-клиент', 'd.fd.linux': 'Linux-клиент', 'd.fd.chrome': 'Chrome-расширение',
     'd.fd.no_devices': 'Нет подключённых устройств',
     'd.fd.no_devices_hint': 'Установите десктоп-клиент или браузерное расширение и подключитесь с вашим App ID для мониторинга использования ИИ.',
     'd.fd.role': 'Группа', 'd.fd.no_role': '(без группы)',
@@ -3790,8 +3798,87 @@ function adminAuthHeaders(extra = {}) {
   return headers;
 }
 
+// Shares the short-lived GET cache with api.js (same Map on globalThis), so a
+// revisited tab renders instantly. Mutations through either layer clear it.
+// Fresh per module instance (so test module resets start clean); registered
+// globally so a mutation through EITHER fetch layer clears every layer's cache.
+const WCF_ADMIN_GET_CACHE = new Map();
+(globalThis.__wcfGetCaches ||= new Set()).add(WCF_ADMIN_GET_CACHE);
+function adminClearAllGetCaches() { for (const cache of globalThis.__wcfGetCaches) cache.clear(); }
+const WCF_ADMIN_GET_CACHE_TTL_MS = 30000;
+
+function adminCacheable(path) {
+  return !path.includes('/api/auth/') && !path.includes('enrollment-credentials');
+}
+
+function adminCacheKey(path) {
+  try {
+    const url = new URL(path, window.location.origin);
+    url.searchParams.delete('from');
+    url.searchParams.delete('to');
+    return url.pathname + '?' + url.searchParams.toString();
+  } catch (_) { return path; }
+}
+
+// Serve cached, then always revalidate; re-render the view when the backend
+// answer changed or now fails (same contract as api.js).
+function adminScheduleViewRefresh() {
+  if (globalThis.__wcfViewRefreshTimer) return;
+  globalThis.__wcfViewRefreshTimer = setTimeout(() => {
+    globalThis.__wcfViewRefreshTimer = null;
+    try { globalThis.refreshView?.(); } catch (_) {}
+  }, 60);
+}
+
+function adminRevalidate(cacheKey, path, headers, servedBody) {
+  const entry = WCF_ADMIN_GET_CACHE.get(cacheKey);
+  if (!entry || entry.inflight) return;
+  entry.inflight = true;
+  fetch(path, { headers }).then(async res => {
+    const type = res.headers.get('Content-Type') || '';
+    if (res.ok && type.includes('application/json')) {
+      const body = await res.text();
+      const changed = body !== servedBody;
+      // skipOnce: the repaint this change triggers consumes the fresh entry
+      // without another revalidation, keeping explicit-refresh fetch counts
+      // exact (one click -> one network load).
+      WCF_ADMIN_GET_CACHE.set(cacheKey, { t: Date.now(), body, type, skipOnce: changed });
+      if (changed) adminScheduleViewRefresh();
+    } else {
+      WCF_ADMIN_GET_CACHE.delete(cacheKey);
+      adminScheduleViewRefresh();
+    }
+  }).catch(() => {
+    WCF_ADMIN_GET_CACHE.delete(cacheKey);
+    adminScheduleViewRefresh();
+  }).finally(() => {
+    const current = WCF_ADMIN_GET_CACHE.get(cacheKey);
+    if (current) current.inflight = false;
+  });
+}
+
 async function adminFetch(path, opts = {}) {
+  const method = String(opts.method || 'GET').toUpperCase();
+  const cacheKey = method === 'GET' && adminCacheable(path) ? adminCacheKey(path) : '';
+  if (cacheKey) {
+    const hit = WCF_ADMIN_GET_CACHE.get(cacheKey);
+    if (hit && Date.now() - hit.t < WCF_ADMIN_GET_CACHE_TTL_MS) {
+      if (hit.skipOnce) {
+        hit.skipOnce = false;
+        return new Response(hit.body, { status: 200, headers: { 'Content-Type': hit.type } });
+      }
+      adminRevalidate(cacheKey, path, adminAuthHeaders(opts.headers || {}), hit.body);
+      return new Response(hit.body, { status: 200, headers: { 'Content-Type': hit.type } });
+    }
+  }
   const res = await fetch(path, { ...opts, headers: adminAuthHeaders(opts.headers || {}) });
+  if (method !== 'GET') adminClearAllGetCaches();
+  if (cacheKey && res.ok) {
+    const type = res.headers.get('Content-Type') || '';
+    if (type.includes('application/json')) {
+      try { WCF_ADMIN_GET_CACHE.set(cacheKey, { t: Date.now(), body: await res.clone().text(), type }); } catch (_) {}
+    }
+  }
   if (res.status === 401 && !PUBLIC_DEMO) {
     redirectAfterUnauthorized();
   }
@@ -3812,6 +3899,22 @@ async function adminFetch(path, opts = {}) {
 const ADMIN_READ_TIMEOUT_MS = 10000;
 const TENANT_HANDOFF_TIMEOUT_MS = 5000;
 const DASHBOARD_PASSWORD_RESET_TIMEOUT_MS = 10000;
+
+// Skeleton placeholder shown while a view loads: a title bar, stat tiles, and
+// table rows that shimmer. Replaces the blank spinner so tab switches feel
+// instant; screen readers skip it (aria-hidden) and reduced-motion disables
+// the sheen via CSS.
+function wcSkeleton({ tiles = 4, rows = 6 } = {}) {
+  const tileRow = tiles > 0
+    ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:22px;">${Array.from({ length: tiles }, () => '<div class="sk-bar" style="height:84px;"></div>').join('')}</div>`
+    : '';
+  const bodyRows = Array.from({ length: rows }, (_, i) => `<div class="sk-bar" style="height:44px;margin-bottom:8px;opacity:${(1 - i * 0.11).toFixed(2)};"></div>`).join('');
+  return `<div class="sk" aria-hidden="true">
+    <div class="sk-bar" style="height:28px;width:min(260px,60%);margin:6px 0 10px;"></div>
+    <div class="sk-bar" style="height:14px;width:min(430px,80%);margin-bottom:24px;"></div>
+    ${tileRow}${bodyRows}
+  </div>`;
+}
 
 async function withRequestDeadline(operation, timeoutMs, timeoutMessage) {
   const controller = new AbortController();
@@ -4036,7 +4139,7 @@ window.addEventListener('popstate', () => {
 
 async function renderOverview() {
   const c = document.getElementById('content');
-  c.innerHTML = `<div class="loading"><div class="spinner"></div>Loading…</div>`;
+  c.innerHTML = wcSkeleton();
   const demoFallback = { total_requests:42387, allow_count:41183, block_count:312, attack_attempts:892 };
   const [statsResult, modeResult, activityResult] = await Promise.allSettled([
     getDashboardStats({ from:FROM, to:TO }),
@@ -4623,7 +4726,7 @@ async function renderEventsView() {
   let statsError = null;
   let stats = cache.stats || { total_requests:42387, block_count:312, monitor_count:Math.round(42387*.021), allow_count:41183 };
   if (isRealOrg) {
-    c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading…</div>`;
+    c.innerHTML=wcSkeleton();
     try {
       stats = await getDashboardStats({ from:FROM, to:TO });
       if (!isActiveRenderTarget(c)) return;
@@ -4655,7 +4758,7 @@ async function renderEventsView() {
       <select id="evFilterRole" aria-label="Filter events by role" onchange="evFilter.role=this.value;evPage=1;loadEvTable()"><option value="">All roles</option></select>
     </div>
     <div id="evFilterStatus"></div>
-    <div id="evTable"><div class="loading" style="padding:24px;"><div class="spinner"></div>Loading…</div></div>
+    <div id="evTable">${wcSkeleton({ tiles: 0, rows: 9 })}</div>
     <div id="evPaging" style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:12px;color:var(--text-2);"></div>
   `;
   try {
@@ -4686,7 +4789,7 @@ async function loadEvTable(root = document.getElementById('content')) {
   if(!tbl)return;
   const pag=root.querySelector('#evPaging');
   if(pag)pag.innerHTML='';
-  tbl.innerHTML=`<div class="loading" style="padding:24px;"><div class="spinner"></div>Loading…</div>`;
+  tbl.innerHTML=wcSkeleton({ tiles: 0, rows: 9 });
   try {
     const response=await getDashboardDecisions({from:FROM,to:TO,page:evPage,size:20,verdict:evFilter.verdict,role:evFilter.role,search:evFilter.search});
     if (!isActiveRenderTarget(root)) return;
@@ -5041,7 +5144,7 @@ function toolInventorySection(tools, error, canManage, policy) {
 
 async function renderAppsView() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading application policy…</div>';
+  c.innerHTML = wcSkeleton({ tiles: 3, rows: 7 });
   const canManageInventory = authenticatedWorkspace?.role === 'admin';
   const [policyResult, toolsResult] = await Promise.allSettled([
     getTenantPolicy(),
@@ -5832,7 +5935,7 @@ function ruleLifecycleActions(rule, canManage) {
     actions.push(`<button type="button" class="btn" data-rule-id="${esc(rule.id)}" data-rule-operation="archive" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${tr('d.rk.lc.archive')}</button>`);
   } else if (rule.status === 'pending_approval') {
     actions.push(`<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-operation="approve" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${tr('d.rk.lc.approve')}</button>`);
-  } else if (rule.status === 'active' && !rule.override_locked) {
+  } else if (rule.status === 'active') {
     actions.push(`<button type="button" class="btn danger" data-rule-id="${esc(rule.id)}" data-rule-operation="disable" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${tr('d.rk.lc.disable')}</button>`);
   } else if (rule.status === 'disabled') {
     actions.push(`<button type="button" class="btn primary" data-rule-id="${esc(rule.id)}" data-rule-operation="activate" onclick="openPolicyRuleTransition(this.dataset.ruleId,this.dataset.ruleOperation,this)">${tr('d.rk.lc.activate')}</button>`);
@@ -5843,7 +5946,7 @@ function ruleLifecycleActions(rule, canManage) {
 
 function ruleSupportsBulkOperation(rule, operation) {
   if (!rule) return false;
-  if (operation === 'disable') return rule.status === 'active' && !rule.override_locked;
+  if (operation === 'disable') return rule.status === 'active';
   if (operation !== 'activate' || !['draft','disabled'].includes(rule.status)) return false;
   if (rule.source === 'managed') return rule.status === 'disabled';
   return rule.source !== 'ai' && !rule.approval_required && !rule.ai;
@@ -5879,7 +5982,7 @@ function syncPolicyRuleSelectionControls() {
 
 async function renderRulesView() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading tenant rules…</div>';
+  c.innerHTML = wcSkeleton({ tiles: 4, rows: 8 });
   try {
     const [initialPolicy, managedCatalog] = await Promise.all([
       getTenantPolicy(),
@@ -5940,7 +6043,7 @@ async function renderRulesView() {
       <div class="rsk-rules${(policyRuleSelectMode||policyRuleSelection.size)?' selecting':''}" id="rlList">${renderGroupedRuleRows(rules, policy.can_manage)}${rules.length?'':'<div class="rl-empty"><b>No rules match</b>Try clearing a filter.</div>'}</div>
       <section class="policy-band ${policy.rule_action_override?'warning':''}" aria-labelledby="ruleOverrideHeading" style="margin-top:20px;">
         <div class="policy-band-head">
-          <div><h2 id="ruleOverrideHeading">Tenant action override</h2><p>${policy.rule_action_override?`Active override: every compatible active rule is evaluated as ${esc(policy.rule_action_override)}. Fail-closed managed rules remain locked to Block.`:'No override. Each active rule uses its configured Monitor or Block action.'}</p></div>
+          <div><h2 id="ruleOverrideHeading">Tenant action override</h2><p>${policy.rule_action_override?`Active override: every compatible active rule is evaluated as ${esc(policy.rule_action_override)}. Fail-closed is a managed-pack default, not a lock.`:'No override. Each active rule uses its configured Monitor or Block action.'}</p></div>
           <div class="policy-cell-actions">${policyStateMarkup(policy.rule_action_override||'configured')}
             ${policy.can_manage?`<button class="btn" type="button" data-rule-override="monitor" aria-pressed="${policy.rule_action_override==='monitor'}" ${policy.rule_action_override==='monitor'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Monitor</button><button class="btn" type="button" data-rule-override="block" aria-pressed="${policy.rule_action_override==='block'}" ${policy.rule_action_override==='block'?'disabled':''} onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Override Block</button>${policy.rule_action_override?'<button class="btn" type="button" data-rule-override="" onclick="previewPolicyRuleOverride(this.dataset.ruleOverride,this)">Remove override</button>':''}`:''}
           </div>
@@ -5995,12 +6098,12 @@ function renderGroupedRuleRows(rules, canManage){
     const rows=list.map(rule=>{
       const staged=policyRuleStaged.get(rule.id);
       const active=(staged&&staged.operation)?staged.operation!=='disable':rule.status==='active';
-      const sel=policyRuleSelection.has(rule.id), managed=rule.source==='managed', locked=rule.override_locked, pending=rule.status==='pending_approval';
+      const sel=policyRuleSelection.has(rule.id), managed=rule.source==='managed', pending=rule.status==='pending_approval';
       const canDrag=canManage&&!selecting;
       const acts=(rule.supported_actions&&rule.supported_actions.length?rule.supported_actions:['monitor','block']);
       const curAction=(staged&&staged.action)||rule.configured_action||rule.effective_action||'monitor';
       const actList=[...new Set([...acts,curAction])];
-      const editable=managed&&!locked&&canManage&&!pending;
+      const editable=managed&&canManage&&!pending;
       const mc=Number(rule.telemetry&&rule.telemetry.match_count||rule.match_count||0)||0;
       const badges=(staged?`<span class="rbadge staged">${tr('d.rk.staged')}</span>`:'')+(rule.override_applied?`<span class="rbadge" title="Below the recommended action">${tr('d.rk.badge.overridden')}</span>`:'')+(pending?`<span class="rbadge">${tr('d.rk.badge.pending')}</span>`:'');
       return `<div class="rlr ${sel?'sel':''} ${staged?'staged':''}" data-rule="${esc(rule.id)}" data-cat="${cat}" data-pri="${rule.priority||0}" role="button" tabindex="0" aria-haspopup="dialog"
@@ -6014,7 +6117,7 @@ function renderGroupedRuleRows(rules, canManage){
         <span class="cSev sevt-${esc(ruleCap(rule.severity))}" data-mobile-label="${esc(tr('d.rk.col.severity'))}">${esc(ruleSevLabel(rule.severity))}</span>
         <span class="cPri" data-mobile-label="${esc(tr('d.rk.col.priority'))}">P${rule.priority||'—'}</span>
         <span class="m ${mc?'':'zero'}" data-mobile-label="${esc(tr('d.rk.col.matches'))}">${mc?`<b>${fmtNum(mc)}</b> ${tr('d.rk.matches')}`:`0 ${tr('d.rk.matches')}`}</span>
-        <span class="rtgl" data-mobile-label="${esc(tr('d.rk.col.on'))}">${(canManage&&!locked&&!pending)?`<span class="seg mini rstatus" role="group" aria-label="${tr('d.rk.col.on')}"><button type="button" class="${active?'on i-On':''}" aria-pressed="${active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,true)">ON</button><button type="button" class="${active?'':'on i-Off'}" aria-pressed="${!active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,false)">OFF</button></span>`:`<span class="actlbl sevt-${active?'Medium':'Low'}" title="${locked?'Fail-closed rule — always on':''}">${active?'ON':'OFF'}</span>`}</span>
+        <span class="rtgl" data-mobile-label="${esc(tr('d.rk.col.on'))}">${(canManage&&!pending)?`<span class="seg mini rstatus" role="group" aria-label="${tr('d.rk.col.on')}"><button type="button" class="${active?'on i-On':''}" aria-pressed="${active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,true)">ON</button><button type="button" class="${active?'':'on i-Off'}" aria-pressed="${!active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,false)">OFF</button></span>`:`<span class="actlbl sevt-${active?'Medium':'Low'}">${active?'ON':'OFF'}</span>`}</span>
         <span class="go"><span class="go-label">${esc(tr('d.fp.details'))}</span><span aria-hidden="true">›</span></span></div>`;
     }).join('');
     return head + `<div class="rl-shell ${selecting?'selecting':''}" data-rule-group="${cat}">${rows}</div>`;
@@ -6213,7 +6316,7 @@ window.openPolicyRuleDetails = (id, trigger, editMode) => {
   // Enforcement editing appears only after Edit is clicked; the detail stays a
   // clean read view by default. Enable/disable lives on the footer lifecycle
   // button — no duplicate toggle here.
-  const editable = managed && canManage && !rule.override_locked && !pending;
+  const editable = managed && canManage && !pending;
   const editing = editMode === true && editable;
   const enforcement = editing ? `<div class="d-sec"><h3>${tr('d.rk.d.enforce')}</h3>
     <div class="rd-enf">
@@ -6865,7 +6968,7 @@ window.commitPendingRuleBulk=async()=>{
 window.previewPolicyRuleOverride=async(action,trigger)=>{
   if(!currentPolicyHead?.can_manage)return;
   document.getElementById('drawerTitle').textContent=action?`Override all compatible rules to ${ruleActionLabel(action)}`:'Remove tenant override';
-  document.getElementById('drawerSubtitle').textContent='Fail-closed Block rules remain locked';
+  document.getElementById('drawerSubtitle').textContent='Fail-closed is a managed-pack default, not a lock';
   document.getElementById('drawerBody').innerHTML='<div class="loading"><div class="spinner"></div>Calculating override impact…</div>';
   document.getElementById('drawerFoot').innerHTML='<button class="btn" onclick="closeDrawer()">Cancel</button>';
   if(!document.getElementById('drawer').classList.contains('open'))openDrawerShell();
@@ -6873,7 +6976,7 @@ window.previewPolicyRuleOverride=async(action,trigger)=>{
     const request={expected_revision:currentPolicyHead.revision,action};
     const preview=await previewTenantRuleOverride(request);
     pendingPolicyCommit={kind:'rule_override',request:{...request,preview_hash:preview.preview_hash,confirmed:true},requestKey:null};
-    document.getElementById('drawerBody').innerHTML=`<div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div><div class="policy-band danger"><h3>${action?'Tenant-wide override':'Restore configured actions'}</h3><p>${esc(preview.summary)}</p></div><div class="policy-summary" style="grid-template-columns:repeat(2,1fr)"><div><span>Affected rules</span><strong>${Number(preview.affected_rules)||0}</strong></div><div><span>Locked exceptions</span><strong>${Array.isArray(preview.exceptions)?preview.exceptions.length:0}</strong></div></div>${preview.exceptions?.length?`<p class="policy-note">Locked exceptions: ${preview.exceptions.map(esc).join(', ')}</p>`:''}`;
+    document.getElementById('drawerBody').innerHTML=`<div id="policyDrawerError" class="policy-error" role="alert" tabindex="-1" hidden></div><div class="policy-band danger"><h3>${action?'Tenant-wide override':'Restore configured actions'}</h3><p>${esc(preview.summary)}</p></div><div class="policy-summary" style="grid-template-columns:repeat(2,1fr)"><div><span>Affected rules</span><strong>${Number(preview.affected_rules)||0}</strong></div><div><span>Exceptions</span><strong>${Array.isArray(preview.exceptions)?preview.exceptions.length:0}</strong></div></div>${preview.exceptions?.length?`<p class="policy-note">Exceptions: ${preview.exceptions.map(esc).join(', ')}</p>`:''}`;
     document.getElementById('drawerFoot').innerHTML=`<button class="btn" onclick="closeDrawer()">Cancel</button><button class="btn primary" id="policyConfirmRuleOverride" onclick="commitPendingRuleOverride()">${action?'Publish override':'Remove override'}</button>`;
     document.getElementById('policyConfirmRuleOverride')?.focus();
   }catch(error){
@@ -7172,7 +7275,7 @@ async function renderGroupsView() {
   const c=document.getElementById('content');
   let groups=[], ssoManaged=false, loadError=null;
   if(isRealOrg){
-    c.innerHTML=`${pageHead({title:t('d.ug.groups_h'),desc:esc(t('d.ug.groups_sub'))})}${ugTabs('groups')}<div class="loading"><div class="spinner"></div>Loading groups…</div>`;
+    c.innerHTML=`${pageHead({title:t('d.ug.groups_h'),desc:esc(t('d.ug.groups_sub'))})}${ugTabs('groups')}${wcSkeleton({ tiles: 4, rows: 6 })}`;
     try{ const d=await getOrgGroups(); groups=Array.isArray(d.groups)?d.groups:[]; ssoManaged=!!d.sso_managed; }
     catch(e){ loadError=e; }
     if(!isActiveRenderTarget(c)) return;
@@ -7304,7 +7407,7 @@ let _interactionEvidence = [];
 
 async function renderDistillView() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading audit metadata…</div>`;
+  c.innerHTML=wcSkeleton({ tiles: 3, rows: 6 });
   try {
     _interactionEvidence = await getDashboardRoleEvidence({from:FROM,to:TO});
     _renderInteractionEvidence(c);
@@ -7459,7 +7562,7 @@ let compData={}, compFailures=[], activeFw='soc2';
 
 async function renderCompliance() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading compliance…</div>`;
+  c.innerHTML=wcSkeleton({ tiles: 4, rows: 6 });
   const frameworks=['soc2','hipaa','gdpr','pcidss','iso27001'];
   try {
     const results=await Promise.allSettled(frameworks.map(fw=>getDashboardCompliance(fw)));
@@ -7530,7 +7633,7 @@ function chainStatusCard(status) {
 
 async function renderChain() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading audit chain…</div>`;
+  c.innerHTML=wcSkeleton({ tiles: 3, rows: 6 });
   try {
     const [chainStatus, policyResult, historyResult]=await Promise.all([
       getDashboardChainStatus(),
@@ -7607,7 +7710,7 @@ async function renderUsersViewReal() {
   if(ugTab==='groups') return renderGroupsView();
   if(ugTab==='agents') return renderAgentsView();
   const c=document.getElementById('content');
-  c.innerHTML='<div class="loading"><div class="spinner"></div>'+t('d.us.loading')+'</div>';
+  c.innerHTML=wcSkeleton({ tiles: 4, rows: 8 });
   let events = [];
   let activity = null;
   try {
@@ -7684,7 +7787,7 @@ function ugTabs(active){
 
 async function renderRoles() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>${t('d.ro.loading')}</div>`;
+  c.innerHTML=wcSkeleton({ tiles: 0, rows: 8 });
   let roles=[];
   let rolesError=null;
   let members={};
@@ -7865,7 +7968,7 @@ window.saveNewRole = async () => {
 
 async function renderEmployees() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading employees…</div>`;
+  c.innerHTML=wcSkeleton({ tiles: 4, rows: 8 });
   try {
     const [employees,rolesData]=await Promise.all([getEmployees(),getAdminRoles().catch(()=>[])]);
     if (!isActiveRenderTarget(c)) return;
@@ -7922,7 +8025,7 @@ function renderPlayground() {
 
 async function renderDemo() {
   const c=document.getElementById('content');
-  c.innerHTML=`<div class="loading"><div class="spinner"></div>Loading…</div>`;
+  c.innerHTML=wcSkeleton();
   try {
     const [employees,scenarios]=await Promise.all([getEmployees(),getScenarios()]);
     if (!isActiveRenderTarget(c)) return;
@@ -8329,7 +8432,7 @@ window.fvRunAttack = async () => {
 
 async function renderIntegrations() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading…</div>';
+  c.innerHTML = wcSkeleton();
 
   // Detect SSO provider from org config
   let ssoProvider = 'none';
@@ -8629,7 +8732,7 @@ function openDeviceDetails(d) {
 
 async function renderDevices() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading fleet…</div>';
+  c.innerHTML = wcSkeleton({ tiles: 4, rows: 7 });
   const tq = '?tenant_id=' + encodeURIComponent(TENANT);
   const [devicesResult, rolesResult] = await Promise.allSettled([
     adminFetch('/api/admin/devices' + tq).then(r=>r.json()),
@@ -8680,6 +8783,9 @@ async function renderDevices() {
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <a href="/get-started" class="btn" style="font-size:11px;padding:5px 12px;text-decoration:none;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:13px;height:13px;margin-right:4px;"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>${t('d.fd.desktop')}
+          </a>
+          <a href="/get-started#downloads" class="btn" style="font-size:11px;padding:5px 12px;text-decoration:none;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:13px;height:13px;margin-right:4px;"><circle cx="12" cy="8" r="4"/><path d="M8 12v2c0 1-1 3-3 5"/><path d="M16 12v2c0 1 1 3 3 5"/><path d="M7 22c1-2 2-3 5-3s4 1 5 3"/></svg>${t('d.fd.linux')}
           </a>
           <a href="/downloads/wcf-sensor-chrome.zip" class="btn" style="font-size:11px;padding:5px 12px;text-decoration:none;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:13px;height:13px;margin-right:4px;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>${t('d.fd.chrome')}
@@ -8843,6 +8949,25 @@ function activityRuleOutcomesMarkup(event) {
   </div>`;
 }
 
+function activityApplicationEvidenceMarkup(event) {
+  const policyVersion = String(event?.application_policy_version || '').trim();
+  const applicationID = String(event?.application_id || '').trim();
+  const intent = String(event?.application_intent || '').trim();
+  const disposition = String(event?.application_disposition || '').trim();
+  const reason = String(event?.application_reason || '').trim();
+  if (!policyVersion && !applicationID && !intent && !disposition && !reason) return '';
+  return `<div class="act-application-evidence" data-activity-application-evidence>
+    <div class="act-rule-outcomes-title">Application policy evidence</div>
+    <div class="act-ev-detail-grid">
+      ${policyVersion ? `<div class="act-ev-detail-item"><span class="lbl">Application policy version</span><code>${esc(policyVersion)}</code></div>` : ''}
+      ${applicationID ? `<div class="act-ev-detail-item"><span class="lbl">Application ID</span><code>${esc(applicationID)}</code></div>` : ''}
+      ${intent ? `<div class="act-ev-detail-item"><span class="lbl">Configured intent</span><span>${esc(intent)}</span></div>` : ''}
+      ${disposition ? `<div class="act-ev-detail-item"><span class="lbl">Disposition</span><span>${esc(disposition)}</span></div>` : ''}
+      ${reason ? `<div class="act-ev-detail-item"><span class="lbl">Reason</span><code>${esc(reason)}</code></div>` : ''}
+    </div>
+  </div>`;
+}
+
 function activityEvidenceTrust(event) {
   const raw = String(event?.evidence_trust || '').trim();
   if (raw === 'client_reported_policy_verified') return {
@@ -8980,7 +9105,7 @@ window.actExportCSV = actExportCSV;
 async function renderActivity() {
   syncActivityGlobalsFromWindow();
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading activity…</div>';
+  c.innerHTML = wcSkeleton({ tiles: 4, rows: 9 });
   let data;
   try {
     const params = activityParams(ACT_PAGE_SIZE, actPage * ACT_PAGE_SIZE);
@@ -9151,7 +9276,7 @@ async function renderActivity() {
         </div>
         ${hasDetail ? `<div class="act-ev-detail" id="${detId}">
           <div class="act-ev-detail-grid">
-            ${ev.source && wcSourceLabel(ev.source) ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.source')}</span><span>${esc(wcSourceLabel(ev.source))}</span></div>` : ''}
+            <div class="act-ev-detail-item"><span class="lbl">${t('d.fa.source')}</span><span>${esc(wcSourceLabel(ev.source))}</span></div>
             ${ev.device_id ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.device_id')}</span><code>${esc(ev.device_id)}</code></div>` : ''}
             ${ev.model ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.model')}</span><code>${esc(ev.model)}</code></div>` : ''}
             ${ev.host ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.host')}</span><code>${esc(ev.host)}</code></div>` : ''}
@@ -9163,6 +9288,7 @@ async function renderActivity() {
             ${!ev.rule_outcomes?.length && ev.matched_rules?.length ? `<div class="act-ev-detail-item"><span class="lbl">${t('d.fa.matched_rules')}</span><span>${ev.matched_rules.map(r=>esc(r)).join(', ')}</span></div>` : ''}
           </div>
           ${activityRuleOutcomesMarkup(ev)}
+          ${activityApplicationEvidenceMarkup(ev)}
           ${ev.user_prompt || ev.ai_response ? `<div class="act-ev-payload">
             ${ev.user_prompt ? `<div><div class="act-ev-payload-lbl">${t('d.fa.user_prompt')}</div><div class="act-ev-payload-box">${esc(ev.user_prompt)}</div></div>` : ''}
             ${ev.ai_response ? `<div><div class="act-ev-payload-lbl">${t('d.fa.ai_response')}</div><div class="act-ev-payload-box">${esc(ev.ai_response)}</div></div>` : ''}
@@ -9274,7 +9400,7 @@ window.setDeviceAutoUpdateToggle = async (on, trigger) => {
 
 async function renderPolicies() {
   const c = document.getElementById('content');
-  c.innerHTML = '<div class="loading"><div class="spinner"></div>Loading policy lifecycle…</div>';
+  c.innerHTML = wcSkeleton({ tiles: 0, rows: 6 });
   const [policyResult, deviceCfgResult] = await Promise.allSettled([
     getTenantPolicy(),
     getDeviceConfig().catch(() => ({ fail_open: true })),
@@ -9568,7 +9694,7 @@ function wcAppName(p){
 function wcVerdict(raw){
   const v=String(raw||'').toLowerCase();
   if(v==='block'||v==='blocked') return {label:'Blocked',cls:'Blocked'};
-  if(v==='monitor'||v==='monitored') return {label:'Monitored',cls:'Monitored'};
+  if(v==='monitor'||v==='monitored'||v==='observe'||v==='observed'||v==='would_block'||v==='wouldblock') return {label:'Monitored',cls:'Monitored'};
   if(v==='redact'||v==='redacted'||v==='restricted') return {label:'Redacted',cls:'Redacted'};
   if(v==='allow'||v==='allowed'||v==='') return {label:'Allowed',cls:'Allowed'};
   return {label:raw.charAt(0).toUpperCase()+raw.slice(1),cls:'neutral'};
@@ -9585,6 +9711,7 @@ function wcNormEvent(e,i){
   const outcomes=Array.isArray(e.rule_outcomes)?e.rule_outcomes:[];
   const rr=outcomes.find(o=>o.outcome&&o.outcome!=='allow');
   return { id:e.request_id||('ev'+i), timestamp:e.timestamp||'', ts:Date.parse(e.timestamp)||Date.now(), source:e.source||'unknown',
+    deviceId:e.device_id||'',
     user:e.username||e.device_id||'unknown', provider:e.provider||e.host||'—', model:e.model||'—',
     host:e.host||'', path:e.path||'', prompt:e.user_prompt||'', response:e.ai_response||'',
     verdict:v.label, vcls:v.cls, status:Number(e.status_code)||0, latency:(Number(e.duration_ms)||0)/1000,
@@ -9593,6 +9720,9 @@ function wcNormEvent(e,i){
     streaming:!!e.streaming, matched:Array.isArray(e.matched_rules)?e.matched_rules:[],
     ruleId:rr?rr.rule_id:'', ruleOutcome:rr?rr.outcome:'', detection:e.detection||'',
     rule_outcomes:outcomes, evidence_trust:e.evidence_trust||'', policy_version:e.policy_version||'',
+    application_policy_version:e.application_policy_version||'', application_id:e.application_id||'',
+    application_intent:e.application_intent||'', application_disposition:e.application_disposition||'',
+    application_reason:e.application_reason||'',
     verdict_source:e.verdict_source||'' };
 }
 function wcPrevFrom(){const f=Date.parse(FROM),tp=Date.parse(TO);const len=Math.max(1,tp-f);return new Date(f-len).toISOString();}
@@ -10106,6 +10236,7 @@ function wcOpenEvent(id){
       <span class="k">Request ID</span><code class="v" data-audit-request-id>${esc(e.id)}</code>
       <span class="k">Time</span><time class="v" data-audit-timestamp datetime="${esc(auditTimestamp)}">${esc(fmtTime(auditTimestamp))} · ${esc(wcFmtAgo(e.ts))}</time>
       <span class="k">User</span><span class="v">${esc(e.user)}</span>
+      ${e.deviceId?`<span class="k">Device ID</span><code class="v" data-activity-device-id>${esc(e.deviceId)}</code>`:''}
       <span class="k">Source</span><span class="v">${esc(srcLabel)}</span>
       ${e.verdict_source?`<span class="k">Verdict source</span><code class="v" data-audit-verdict-source>${esc(e.verdict_source)}</code>`:''}
       <span class="k">Application</span><span class="v">${esc(wcAppName(e.provider))}</span>
@@ -10120,7 +10251,8 @@ function wcOpenEvent(id){
     ${e.response?`<div class="d-sec"><h3>AI response</h3><div class="prompt-box" style="font-style:normal">${esc(e.response)}</div></div>`:''}
     ${rule?`<div class="d-sec"><h3>Rule evaluation</h3><div class="rule-hit"><b>${esc(rule)}</b> → ${esc(e.verdict)}${e.detection?`<div class="why">${esc(e.detection)}</div>`:''}</div></div>`
       :`<div class="d-sec"><h3>Rule evaluation</h3><div class="kv"><span class="k">Matched rules</span><span class="v">none — default policy (${esc(e.verdict)})</span></div></div>`}
-    ${activityRuleOutcomesMarkup(e)}`;
+    ${activityRuleOutcomesMarkup(e)}
+    ${activityApplicationEvidenceMarkup(e)}`;
   const foot=[wcMkBtn('Close','',wcCloseSheet)];
   if(isRealOrg && typeof openNewRuleDrawer==='function') foot.push(wcMkBtn('Create rule from event','primary',()=>{wcCloseSheet();try{openNewRuleDrawer();}catch(_){nav('rules');}}));
   wcSheet({title:'Request',badge:`<span class="badge b-${e.vcls}">${esc(e.verdict)}</span>`,body,foot});
@@ -11406,9 +11538,9 @@ function wcPolPaint(){
     const exCats=W.excluded_categories||[], exRules=W.excluded_rules||[];
     const mCatCount=c=>managedRules.filter(r=>wcRuleCat(r.id)===c).length;
     const mcats=[...new Set(managedRules.map(r=>wcRuleCat(r.id)))].sort();
-    const ruleExcluded=r=>!r.override_locked&&(exRules.includes(r.id)||exCats.includes(wcRuleCat(r.id)));
+    const ruleExcluded=r=>exRules.includes(r.id)||exCats.includes(wcRuleCat(r.id));
     const appliedManaged=managedRules.filter(r=>!ruleExcluded(r)).length;
-    const excludable=managedRules.filter(r=>!r.override_locked&&!exRules.includes(r.id)&&!exCats.includes(wcRuleCat(r.id)));
+    const excludable=managedRules.filter(r=>!exRules.includes(r.id)&&!exCats.includes(wcRuleCat(r.id)));
     const exByCat={}; excludable.forEach(r=>{(exByCat[wcRuleCat(r.id)]=exByCat[wcRuleCat(r.id)]||[]).push(r);});
     const managedCard=`<div class="st"><div class="st-h"><b>${tr('d.pol.s.managed')}</b><span class="dim">${tr('d.pol.mr.apply',{a:appliedManaged,b:managedRules.length})}</span></div>
       <div class="st-1"><div class="chips" style="flex-direction:column;align-items:stretch;gap:6px">

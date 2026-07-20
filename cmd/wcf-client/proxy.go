@@ -17,7 +17,7 @@ import (
 	"net/http"
 	neturl "net/url"
 	"os"
-	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -87,10 +87,15 @@ func pacScriptForDomains(proxyAddr string, domains []string) string {
 }
 
 func pacScriptForPolicy(proxyAddr string, domains, infrastructure []string, fullCoverage bool) string {
-	return pacScriptForPolicyWithExclusions(proxyAddr, domains, infrastructure, nil, fullCoverage)
+	return pacScriptForRoutingPolicy(proxyAddr, domains, infrastructure, nil, fullCoverage)
 }
 
-func pacScriptForPolicyWithExclusions(proxyAddr string, domains, infrastructure []string, exclusions []clientTrafficExclusion, fullCoverage bool) string {
+func pacScriptForRoutingPolicy(
+	proxyAddr string,
+	domains, infrastructure []string,
+	exclusions []clientTrafficExclusion,
+	fullCoverage bool,
+) string {
 	seen := make(map[string]struct{}, len(domains))
 	hosts := make([]string, 0, len(domains))
 	for _, raw := range domains {
@@ -145,44 +150,84 @@ func pacScriptForPolicyWithExclusions(proxyAddr string, domains, infrastructure 
 	if bypass.Len() > 0 {
 		bypassClause = "  if (" + bypass.String() + ") {\n    return \"DIRECT\";\n  }\n"
 	}
-	var exclusionChecks strings.Builder
-	for _, exclusion := range exclusions {
-		quoted, err := json.Marshal(exclusion.Value)
-		if err != nil {
+	exclusionList := append([]clientTrafficExclusion(nil), exclusions...)
+	sort.Slice(exclusionList, func(i, j int) bool {
+		if exclusionList[i].Type != exclusionList[j].Type {
+			return exclusionList[i].Type < exclusionList[j].Type
+		}
+		return exclusionList[i].Value < exclusionList[j].Value
+	})
+	seenExclusions := make(map[string]struct{}, len(exclusionList))
+	var exclusionConditions strings.Builder
+	hasPathExclusion := false
+	hasRegexExclusion := false
+	for _, exclusion := range exclusionList {
+		typ := strings.TrimSpace(exclusion.Type)
+		value := strings.TrimSpace(exclusion.Value)
+		if value == "" {
 			continue
 		}
-		value := string(quoted)
-		switch exclusion.Type {
-		case "host":
-			host, err := applicationpolicy.NormalizeHost(exclusion.Value)
-			if err == nil {
-				hostJSON, _ := json.Marshal(host)
-				value = string(hostJSON)
-				exclusionChecks.WriteString("  if (host == " + value + " || dnsDomainIs(host, \".\" + " + value + ")) return true;\n")
-			}
-		case "path":
-			exclusionChecks.WriteString("  if (wcfPath.indexOf(" + value + ") != -1) return true;\n")
-		case "contains":
-			exclusionChecks.WriteString("  if (url.indexOf(" + value + ") != -1) return true;\n")
-		case "regex":
-			exclusionChecks.WriteString("  try { if ((new RegExp(" + value + ")).test(url)) return true; } catch (ignored) {}\n")
+		key := typ + "\x00" + value
+		if _, duplicate := seenExclusions[key]; duplicate {
+			continue
 		}
+		var condition string
+		switch typ {
+		case "host":
+			host, err := applicationpolicy.NormalizeHost(value)
+			if err != nil {
+				continue
+			}
+			literal, _ := json.Marshal(host)
+			condition = "host == " + string(literal) + " || dnsDomainIs(host, \"." + host + "\")"
+		case "path":
+			hasPathExclusion = true
+			literal, _ := json.Marshal(value)
+			condition = "path.indexOf(" + string(literal) + ") >= 0"
+		case "contains":
+			literal, _ := json.Marshal(value)
+			condition = "url.indexOf(" + string(literal) + ") >= 0"
+		case "regex":
+			hasRegexExclusion = true
+			literal, _ := json.Marshal(value)
+			condition = "wcfRegexMatch(" + string(literal) + ", url)"
+		default:
+			continue
+		}
+		seenExclusions[key] = struct{}{}
+		if exclusionConditions.Len() > 0 {
+			exclusionConditions.WriteString(" ||\n      ")
+		}
+		exclusionConditions.WriteString(condition)
 	}
-	exclusionHelper, exclusionClause := "", ""
-	if exclusionChecks.Len() > 0 {
-		exclusionHelper = `function wcfTrafficExcluded(url, host) {
-  var wcfAuthority = url.indexOf("://");
-  var wcfPathStart = wcfAuthority == -1 ? 0 : url.indexOf("/", wcfAuthority + 3);
-  var wcfPath = wcfPathStart == -1 ? "/" : url.substring(wcfPathStart);
-  var wcfQuery = wcfPath.indexOf("?");
-  if (wcfQuery != -1) wcfPath = wcfPath.substring(0, wcfQuery);
-  var wcfFragment = wcfPath.indexOf("#");
-  if (wcfFragment != -1) wcfPath = wcfPath.substring(0, wcfFragment);
-` + exclusionChecks.String() + `  return false;
+	pathSetup := ""
+	if hasPathExclusion {
+		pathSetup = "  var pathStart = url.indexOf(\"://\");\n" +
+			"  pathStart = url.indexOf(\"/\", pathStart < 0 ? 0 : pathStart + 3);\n" +
+			"  var pathEnd = url.length;\n" +
+			"  var queryStart = url.indexOf(\"?\", pathStart < 0 ? 0 : pathStart);\n" +
+			"  var fragmentStart = url.indexOf(\"#\", pathStart < 0 ? 0 : pathStart);\n" +
+			"  if (queryStart >= 0 && queryStart < pathEnd) pathEnd = queryStart;\n" +
+			"  if (fragmentStart >= 0 && fragmentStart < pathEnd) pathEnd = fragmentStart;\n" +
+			"  var path = pathStart < 0 ? \"/\" : url.substring(pathStart, pathEnd);\n"
+	}
+	regexHelper := ""
+	if hasRegexExclusion {
+		// A malformed expression must never abort FindProxyForURL. Returning
+		// false means the exclusion does not apply, so full coverage below
+		// returns PROXY (the fail-closed routing result).
+		regexHelper = `function wcfRegexMatch(pattern, value) {
+  try {
+    return new RegExp(pattern).test(value);
+  } catch (error) {
+    return false;
+  }
 }
-
 `
-		exclusionClause = "  if (wcfTrafficExcluded(url, host)) {\n    return \"DIRECT\";\n  }\n"
+	}
+	exclusionClause := ""
+	if exclusionConditions.Len() > 0 {
+		exclusionClause = "  if (" + exclusionConditions.String() + ") {\n    return \"DIRECT\";\n  }\n"
 	}
 	fullCoverageClause := ""
 	if fullCoverage {
@@ -197,9 +242,12 @@ func pacScriptForPolicyWithExclusions(proxyAddr string, domains, infrastructure 
 `
 	}
 
-	return exclusionHelper + `function FindProxyForURL(url, host) {
+	return regexHelper + `function FindProxyForURL(url, host) {
   host = host.toLowerCase();
-` + bypassClause + exclusionClause + fullCoverageClause + domainClause + `  return "DIRECT";
+	while (host.length > 0 && host.charAt(host.length - 1) == ".") {
+		host = host.substring(0, host.length - 1);
+	}
+` + pathSetup + bypassClause + exclusionClause + fullCoverageClause + domainClause + `  return "DIRECT";
 }
 `
 }
@@ -337,9 +385,12 @@ func (p *Proxy) trafficMode() string {
 	return "ai_only"
 }
 
-// isExcludedHost applies signed host exclusions. A parent domain covers its
-// subdomains; path/contains/regex entries are evaluated against the complete
-// request URL by isExcludedURL and inPolicyScopeForRequest.
+// isExcludedHost reports whether a host is on the client-side exclusion list used
+// by the all_plus_exclusions routing mode. Infrastructure domains (gateway,
+// dashboard, update host, localhost) are always excluded by the caller. Host
+// exclusion matching is suffix-based so a signed parent domain also
+// covers its subdomains. URL/path/regex exclusions are evaluated by the PAC,
+// before traffic reaches the proxy.
 func (p *Proxy) isExcludedHost(candidate string) bool {
 	for _, exclusion := range p.trafficExclusions() {
 		if exclusion.Type != "host" {
@@ -356,8 +407,8 @@ func (p *Proxy) isExcludedHost(candidate string) bool {
 	return false
 }
 
-// trafficExclusions returns the signed per-OS routing carve-outs published by
-// the active policy bundle.
+// trafficExclusions returns the signed per-OS carve-outs used under
+// all_plus_exclusions.
 func (p *Proxy) trafficExclusions() []clientTrafficExclusion {
 	if p.trafficMode() != "all_plus_exclusions" {
 		return nil
@@ -914,6 +965,28 @@ func goSafe(task string, fn func()) {
 // reportUsageAsync sends recognized AI activity and explicit policy blocks to
 // the gateway in the background. Successful unrelated proxy traffic is never
 // usage telemetry. Only fires in org mode when a TenantURL is configured.
+const (
+	clientUsageSchemaVersion         = 2
+	unlistedApplicationUsageProvider = "unlisted-application"
+)
+
+func usageReportProvider(entry RequestEntry) string {
+	if provider := strings.TrimSpace(entry.Provider); provider != "" {
+		return provider
+	}
+	if strings.TrimSpace(entry.ApplicationPolicyVersion) != "" &&
+		strings.TrimSpace(entry.ApplicationID) == "" {
+		// Closed-world Allowlist decisions intentionally have no application ID
+		// when the destination is absent from the signed inventory. The gateway
+		// still requires a bounded provider label, so use the same canonical
+		// sentinel shown by the local policy decision. Keep this normalization at
+		// the reporting boundary: treating the sentinel as a detected provider
+		// would promote arbitrary sites into AI interception and local AI metrics.
+		return unlistedApplicationUsageProvider
+	}
+	return ""
+}
+
 func (p *Proxy) reportUsageAsync(e RequestEntry) {
 	if !dashboardRequestRelevant(e) {
 		return
@@ -942,7 +1015,7 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			"app_id":        snap.AppID,
 			"source":        clientTrafficOS(),
 			"version":       version,
-			"provider":      e.Provider,
+			"provider":      usageReportProvider(e),
 			"model":         e.Model,
 			"host":          e.Host,
 			"path":          e.Path,
@@ -958,18 +1031,38 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			"detection":     e.Detection,
 			"matched_rules": e.MatchedRules,
 		}
-		// These fields are sent only for v2 policy evidence. A v2 policy
-		// endpoint and usage schema ship together, while legacy servers keep
-		// receiving the exact payload they already accept strictly.
+		// Policy evidence predates the explicit usage schema, so it belongs to
+		// both the current and legacy payloads.
 		if e.PolicyVersion != "" {
 			payload["policy_version"] = e.PolicyVersion
 			payload["rule_outcomes"] = e.RuleOutcomes
+			payload["matched_rules"] = legacyUsageMatchedRules(e)
 		}
 		if e.BundleVersion != "" {
 			payload["bundle_version"] = e.BundleVersion
 		}
 		if e.EvidenceProof != nil {
 			payload["evidence_proof"] = e.EvidenceProof
+		}
+		legacyBody, _ := json.Marshal(payload)
+		// Every current desktop report carries its producer identity. The body
+		// captured above intentionally remains available for the narrow v1.0.14
+		// strict-decoder fallback, where unknown fields must be omitted.
+		payload["source"] = desktopUsageSource()
+		usesCurrentSchema := e.PolicyVersion != ""
+		if usesCurrentSchema {
+			payload["usage_schema_version"] = clientUsageSchemaVersion
+			payload["matched_rules"] = currentUsageMatchedRules(e)
+		}
+		if usesCurrentSchema && e.ApplicationPolicyVersion != "" {
+			// Keep all five keys present, including an empty application_id for an
+			// unlisted destination. The v2 gateway distinguishes a complete,
+			// verifiable decision from omitted or partially forged evidence.
+			payload["application_policy_version"] = e.ApplicationPolicyVersion
+			payload["application_id"] = e.ApplicationID
+			payload["application_intent"] = e.ApplicationIntent
+			payload["application_disposition"] = e.ApplicationDisposition
+			payload["application_reason"] = e.ApplicationReason
 		}
 		body, _ := json.Marshal(payload)
 		url, err := remoteGatewayEndpoint(snap.TenantURL, "/api/client/usage")
@@ -984,13 +1077,56 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			slog.Debug("usage_report_failed", "err", err)
 			return
 		}
+		legacyFallback := usesCurrentSchema && legacyUsageSchemaRejection(resp)
 		resp.Body.Close()
+		if legacyFallback {
+			// v1.0.14 rejects unknown JSON fields before persistence with this
+			// exact error. Retry only that compatibility signal; policy/evidence
+			// conflicts must never trigger a downgrade.
+			resp, err = doClientRequestWithRefresh(ctx, p.cfg, http.MethodPost, url, legacyBody, "application/json")
+			if err != nil {
+				slog.Debug("usage_report_legacy_fallback_failed", "err", err)
+				return
+			}
+			resp.Body.Close()
+		}
 		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 			slog.Warn("usage_report_rejected", "status", resp.StatusCode, "host", e.Host, "request_id", requestID)
 			return
 		}
 		slog.Debug("usage_reported", "status", resp.StatusCode, "host", e.Host, "request_id", requestID)
 	})
+}
+
+func legacyUsageSchemaRejection(resp *http.Response) bool {
+	if resp == nil || resp.StatusCode != http.StatusBadRequest || resp.Body == nil {
+		return false
+	}
+	const maxCompatibilityErrorBytes = 4 << 10
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCompatibilityErrorBytes+1))
+	if err != nil || len(body) > maxCompatibilityErrorBytes {
+		return false
+	}
+	var value map[string]json.RawMessage
+	if err := json.Unmarshal(body, &value); err != nil || len(value) != 1 {
+		return false
+	}
+	var message string
+	if err := json.Unmarshal(value["error"], &message); err != nil {
+		return false
+	}
+	return message == "bad json"
+}
+
+func desktopUsageSource() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "macos"
+	case "linux", "windows":
+		return runtime.GOOS
+	default:
+		return ""
+	}
 }
 
 func normalizedUsageRequestID(raw string) string {
@@ -1033,25 +1169,81 @@ func appendMatchedRule(matchedRules *[]string, ruleID string) {
 			return
 		}
 	}
-	if len(*matchedRules) >= maxClientRuleEvidence {
+	limit := maxClientRuleEvidence
+	if ruleID == "application-policy" {
+		limit++
+	} else {
+		for _, existing := range *matchedRules {
+			if existing == "application-policy" {
+				limit++
+				break
+			}
+		}
+	}
+	if len(*matchedRules) >= limit {
 		return
 	}
 	*matchedRules = append(*matchedRules, ruleID)
 }
 
+func currentUsageMatchedRules(entry RequestEntry) []string {
+	matchedRules := make([]string, 0, len(entry.RuleOutcomes)+1)
+	if entry.ApplicationPolicyVersion != "" {
+		matchedRules = append(matchedRules, "application-policy")
+	}
+	ruleCount := 0
+	for _, outcome := range entry.RuleOutcomes {
+		if ruleCount >= maxClientRuleEvidence {
+			break
+		}
+		duplicate := false
+		for _, existing := range matchedRules {
+			if existing == outcome.RuleID {
+				duplicate = true
+				break
+			}
+		}
+		if outcome.RuleID != "" && !duplicate {
+			matchedRules = append(matchedRules, outcome.RuleID)
+			ruleCount++
+		}
+	}
+	return matchedRules
+}
+
+func legacyUsageMatchedRules(entry RequestEntry) []string {
+	matchedRules := currentUsageMatchedRules(entry)
+	if len(matchedRules) > maxClientRuleEvidence {
+		matchedRules = matchedRules[:maxClientRuleEvidence]
+	}
+	return matchedRules
+}
+
 func recordRuntimeRuleVerdicts(verdicts []*BlockVerdict, verdict, detection *string, matchedRules *[]string, outcomes *[]PolicyRuleOutcome, policyVersion *string) *BlockVerdict {
-	var blocker *BlockVerdict
+	// EvaluateRuntimeRules returns precedence order: lowest numeric priority
+	// first, with Block ahead of Monitor only at equal priority. The first match
+	// decides whether the request is blocked; every match is still recorded as
+	// evidence below.
+	var winner *BlockVerdict
 	for _, item := range verdicts {
 		if item == nil {
 			continue
 		}
+		if winner == nil {
+			winner = item
+		}
 		if *policyVersion == "" {
 			*policyVersion = item.PolicyVersion
 		}
-		appendMatchedRule(matchedRules, item.Rule)
 		configured := clientRuleAction(item.ConfiguredAction)
 		effective := clientRuleAction(item.EffectiveAction)
-		if len(*outcomes) < maxClientRuleEvidence && item.RuleVersion != "" && validClientRuleAction(configured) && validClientRuleAction(effective) {
+		hasSignedOutcome := item.RuleVersion != "" && validClientRuleAction(configured) && validClientRuleAction(effective)
+		if !hasSignedOutcome {
+			recordUnsignedRuntimeVerdict(item, verdict, detection)
+			continue
+		}
+		if len(*outcomes) < maxClientRuleEvidence {
+			appendMatchedRule(matchedRules, item.Rule)
 			*outcomes = append(*outcomes, PolicyRuleOutcome{
 				RuleID: item.Rule, RuleVersion: item.RuleVersion,
 				ConfiguredAction: configured, EffectiveAction: effective, Outcome: item.Mode,
@@ -1059,14 +1251,32 @@ func recordRuntimeRuleVerdicts(verdicts []*BlockVerdict, verdict, detection *str
 			})
 		}
 		if item.Blocked {
-			if blocker == nil {
-				blocker = item
-			}
 			continue
 		}
 		recordObservedPolicy(item, verdict, detection, matchedRules)
 	}
-	return blocker
+	if winner != nil && winner.Blocked {
+		return winner
+	}
+	return nil
+}
+
+func recordUnsignedRuntimeVerdict(item *BlockVerdict, verdict, detection *string) {
+	if item == nil {
+		return
+	}
+	if item.Blocked {
+		*verdict = "block"
+		if *detection == "" {
+			*detection = item.Label
+			if item.Redact != "" {
+				*detection += " (" + item.Redact + ")"
+			}
+		}
+		return
+	}
+	var discarded []string
+	recordObservedPolicy(item, verdict, detection, &discarded)
 }
 
 type applicationPolicyEvidence struct {
@@ -1077,6 +1287,7 @@ type applicationPolicyEvidence struct {
 	Disposition              string
 	Reason                   string
 	ApplicationPolicyVersion string
+	EvidenceProof            *clientEvidenceProof
 }
 
 func applicationEvidence(v *BlockVerdict) applicationPolicyEvidence {
@@ -1090,7 +1301,27 @@ func applicationEvidence(v *BlockVerdict) applicationPolicyEvidence {
 	return applicationPolicyEvidence{
 		PolicyVersion: v.PolicyVersion, BundleVersion: v.BundleVersion, ID: v.ApplicationID, Intent: v.ApplicationIntent,
 		Disposition: disposition, Reason: v.ApplicationReason, ApplicationPolicyVersion: v.ApplicationPolicyVersion,
+		EvidenceProof: v.EvidenceProof,
 	}
+}
+
+func applicationEvidenceWithIdentity(
+	v *BlockVerdict,
+	policyVersion, bundleVersion string,
+	evidenceProof *clientEvidenceProof,
+) applicationPolicyEvidence {
+	evidence := applicationEvidence(v)
+	if evidence.PolicyVersion == "" {
+		evidence.PolicyVersion = policyVersion
+	}
+	if evidence.BundleVersion == "" {
+		evidence.BundleVersion = bundleVersion
+	}
+	if evidence.EvidenceProof == nil && evidenceProof != nil {
+		proof := *evidenceProof
+		evidence.EvidenceProof = &proof
+	}
+	return evidence
 }
 
 func applyApplicationEvidence(entry *RequestEntry, evidence applicationPolicyEvidence) {
@@ -1104,6 +1335,10 @@ func applyApplicationEvidence(entry *RequestEntry, evidence applicationPolicyEvi
 	entry.ApplicationDisposition = evidence.Disposition
 	entry.ApplicationReason = evidence.Reason
 	entry.ApplicationPolicyVersion = evidence.ApplicationPolicyVersion
+	if evidence.EvidenceProof != nil {
+		proof := *evidence.EvidenceProof
+		entry.EvidenceProof = &proof
+	}
 }
 
 // ServeHTTP handles both CONNECT tunnels and plain HTTP requests.
@@ -1126,7 +1361,8 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 		provider = ""
 	}
 	isAI := provider != ""
-	applicationVerdict, bundleVersion := p.currentApplicationDecision(host, inPolicyScope)
+	policyEvaluation := p.currentPolicyEvaluation(inPolicyScope)
+	applicationVerdict, policyVersion, bundleVersion := evaluateApplicationDecision(policyEvaluation, host)
 	if applicationVerdict != nil && applicationVerdict.Blocked {
 		p.blockDestinationPolicy(w, r, host, provider, applicationVerdict)
 		return
@@ -1136,7 +1372,9 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	// tunnel. Fail closed when inspection material is unavailable instead of
 	// silently bypassing those controls.
 	if isAI && p.ca == nil && p.cfg.IsOrg() {
-		p.blockUnavailableInspection(w, r, host, provider, applicationVerdict, bundleVersion)
+		p.blockUnavailableInspection(
+			w, r, host, provider, applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
+		)
 		return
 	}
 
@@ -1147,22 +1385,43 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Opaque tunnel (no inspection).
-	p.handleConnectTunnel(w, r, host, provider, applicationVerdict, bundleVersion)
+	p.handleConnectTunnel(
+		w, r, host, provider, applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
+	)
 }
 
 // currentApplicationDecision always reads the currently published enforcer.
 // CONNECT sessions can outlive a policy refresh, so callers inside a decrypted
 // tunnel must invoke this for every request rather than retaining the verdict
 // that was current when the tunnel opened.
-func (p *Proxy) currentApplicationDecision(host string, inScope bool) (*BlockVerdict, string) {
+func (p *Proxy) currentApplicationDecision(host string, inScope bool) (*BlockVerdict, string, string) {
+	return evaluateApplicationDecision(p.currentPolicyEvaluation(inScope), host)
+}
+
+func (p *Proxy) currentPolicyEvaluation(inScope bool) *policyEvaluationSnapshot {
 	if !inScope {
-		return nil, ""
+		return nil
 	}
 	enforcer := p.enforcer.Load()
 	if enforcer == nil {
-		return nil, ""
+		return nil
 	}
-	return enforcer.EvaluateApplication(host), enforcer.BundleVersion()
+	snapshot := enforcer.evaluationSnapshot()
+	return &snapshot
+}
+
+func evaluateApplicationDecision(snapshot *policyEvaluationSnapshot, host string) (*BlockVerdict, string, string) {
+	if snapshot == nil {
+		return nil, "", ""
+	}
+	return snapshot.EvaluateApplicationWithIdentity(host)
+}
+
+func policyEvaluationEvidenceProof(snapshot *policyEvaluationSnapshot) *clientEvidenceProof {
+	if snapshot == nil {
+		return nil
+	}
+	return snapshot.EvidenceProof()
 }
 
 func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, host, provider string, verdict *BlockVerdict) {
@@ -1180,6 +1439,7 @@ func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, h
 		Action: "blocked", Provider: provider, StatusCode: status, Verdict: "block",
 		Detection: verdict.Label, MatchedRules: []string{verdict.Rule}, RequestID: uuid.NewString(),
 		PolicyVersion: verdict.PolicyVersion, BundleVersion: verdict.BundleVersion,
+		EvidenceProof: verdict.EvidenceProof,
 	}
 	applyApplicationEvidence(&entry, applicationEvidence(verdict))
 	p.recordDashboardRequest(entry)
@@ -1193,7 +1453,14 @@ func (p *Proxy) blockDestinationPolicy(w http.ResponseWriter, r *http.Request, h
 	})
 }
 
-func (p *Proxy) blockUnavailableInspection(w http.ResponseWriter, r *http.Request, host, provider string, applicationVerdict *BlockVerdict, bundleVersion string) {
+func (p *Proxy) blockUnavailableInspection(
+	w http.ResponseWriter,
+	r *http.Request,
+	host, provider string,
+	applicationVerdict *BlockVerdict,
+	policyVersion, bundleVersion string,
+	evidenceProof *clientEvidenceProof,
+) {
 	const rule = "tls-inspection-unavailable"
 	const reason = "TLS inspection is unavailable; organization policy cannot evaluate this AI request"
 	p.stats.Blocked.Add(1)
@@ -1212,12 +1479,13 @@ func (p *Proxy) blockUnavailableInspection(w http.ResponseWriter, r *http.Reques
 		Detection:     reason,
 		MatchedRules:  []string{rule},
 		RequestID:     uuid.NewString(),
+		PolicyVersion: policyVersion,
 		BundleVersion: bundleVersion,
 	}
 	if applicationVerdict != nil {
 		recordObservedPolicy(applicationVerdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
-		applyApplicationEvidence(&entry, applicationEvidence(applicationVerdict))
 	}
+	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(applicationVerdict, policyVersion, bundleVersion, evidenceProof))
 	p.recordDashboardRequest(entry)
 	p.reportUsageAsync(entry)
 	w.Header().Set("Content-Type", "application/json")
@@ -1299,7 +1567,8 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		// A keep-alive TLS tunnel may span several policy synchronizations.
 		// Re-evaluate the destination before every inner request so a newly
 		// blocked application cannot continue through an already-open tunnel.
-		applicationVerdict, bundleVersion := p.currentApplicationDecision(host, true)
+		policyEvaluation := p.currentPolicyEvaluation(true)
+		applicationVerdict, policyVersion, bundleVersion := evaluateApplicationDecision(policyEvaluation, host)
 		if applicationVerdict != nil && applicationVerdict.Blocked {
 			p.blockMITMDestinationPolicy(tlsConn, req, host, provider, applicationVerdict)
 			return
@@ -1358,15 +1627,17 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		var localVerdict, localDetection string
 		var localMatchedRules []string
 		var localRuleOutcomes []PolicyRuleOutcome
-		appEvidence := applicationEvidence(applicationVerdict)
+		appEvidence := applicationEvidenceWithIdentity(
+			applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
+		)
 		localPolicyVersion := appEvidence.PolicyVersion
 		localBundleVersion := bundleVersion
 		if applicationVerdict != nil {
 			recordObservedPolicy(applicationVerdict, &localVerdict, &localDetection, &localMatchedRules)
 		}
-		if enf := p.enforcer.Load(); enf != nil {
+		if policyEvaluation != nil {
 			// Check provider block.
-			if v := enf.EvaluateProvider(host, provider, model, req.URL.Path); v != nil {
+			if v := policyEvaluation.EvaluateProvider(host, provider, model, req.URL.Path); v != nil {
 				if !v.Blocked {
 					recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
 				} else {
@@ -1395,7 +1666,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 					continue
 				}
 			}
-			if v := recordRuntimeRuleVerdicts(enf.EvaluateRuntimeRules(host, reqBodyFull), &localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion); v != nil {
+			if v := recordRuntimeRuleVerdicts(policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull), &localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion); v != nil {
 				p.stats.Blocked.Add(1)
 				blockedBody, _ := json.Marshal(map[string]string{
 					"error": v.Reason, "rule": v.Rule, "type": "content_rule_block",
@@ -1417,7 +1688,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				continue
 			}
 			// Check content DLP against the FULL body (not the truncated capture).
-			if v := enf.EvaluateContent(reqBodyFull); v != nil {
+			if v := policyEvaluation.EvaluateContent(reqBodyFull); v != nil {
 				if !v.Blocked {
 					recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
 				} else {
@@ -1455,8 +1726,8 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		var quotaLease *roleQuotaLease
 		var activeQuota roleQuotaPolicy
 		quotaApplied := false
-		if enf := p.enforcer.Load(); enf != nil && p.isRoleQuotaDestination(host) && isRoleQuotaRequest(req.Method, req.URL.Path, []byte(reqBodyFull)) {
-			activeQuota = enf.EffectiveRoleQuota()
+		if policyEvaluation != nil && p.isRoleQuotaDestination(host) && isRoleQuotaRequest(req.Method, req.URL.Path, []byte(reqBodyFull)) {
+			activeQuota = policyEvaluation.EffectiveRoleQuota()
 			if activeQuota.active() {
 				quotaApplied = true
 				var quotaBlock *roleQuotaBlock
@@ -1772,6 +2043,7 @@ func (p *Proxy) blockMITMDestinationPolicy(conn net.Conn, req *http.Request, hos
 		Action: "blocked", Provider: provider, StatusCode: status, Verdict: "block",
 		Detection: verdict.Label, MatchedRules: []string{verdict.Rule}, RequestID: uuid.NewString(),
 		PolicyVersion: verdict.PolicyVersion, BundleVersion: verdict.BundleVersion,
+		EvidenceProof: verdict.EvidenceProof,
 	}
 	applyApplicationEvidence(&entry, applicationEvidence(verdict))
 	p.recordDashboardRequest(entry)
@@ -1780,7 +2052,14 @@ func (p *Proxy) blockMITMDestinationPolicy(conn net.Conn, req *http.Request, hos
 }
 
 // handleConnectTunnel does a plain opaque TCP tunnel (no TLS inspection).
-func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host, provider string, applicationVerdict *BlockVerdict, bundleVersion string) {
+func (p *Proxy) handleConnectTunnel(
+	w http.ResponseWriter,
+	r *http.Request,
+	host, provider string,
+	applicationVerdict *BlockVerdict,
+	policyVersion, bundleVersion string,
+	evidenceProof *clientEvidenceProof,
+) {
 	targetAddr := r.Host
 	if !strings.Contains(targetAddr, ":") {
 		targetAddr += ":443"
@@ -1793,12 +2072,12 @@ func (p *Proxy) handleConnectTunnel(w http.ResponseWriter, r *http.Request, host
 	start := time.Now()
 	entry := RequestEntry{
 		Timestamp: start, Host: host, Method: http.MethodConnect, Action: "pending",
-		Provider: provider, RequestID: uuid.NewString(), BundleVersion: bundleVersion,
+		Provider: provider, RequestID: uuid.NewString(), PolicyVersion: policyVersion, BundleVersion: bundleVersion,
 	}
 	if applicationVerdict != nil {
 		recordObservedPolicy(applicationVerdict, &entry.Verdict, &entry.Detection, &entry.MatchedRules)
-		applyApplicationEvidence(&entry, applicationEvidence(applicationVerdict))
 	}
+	applyApplicationEvidence(&entry, applicationEvidenceWithIdentity(applicationVerdict, policyVersion, bundleVersion, evidenceProof))
 	logHandle := p.beginDashboardRequest(entry)
 	if isAI {
 		p.providers.Track(host, provider, false)
@@ -1880,11 +2159,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	isAI := strings.TrimSpace(provider) != ""
 	var applicationVerdict *BlockVerdict
-	enforcer := p.enforcer.Load()
-	bundleVersion := ""
-	if inPolicyScope && enforcer != nil {
-		bundleVersion = enforcer.BundleVersion()
-		applicationVerdict = enforcer.EvaluateApplication(host)
+	policyEvaluation := p.currentPolicyEvaluation(inPolicyScope)
+	policyVersion, bundleVersion := "", ""
+	if policyEvaluation != nil {
+		applicationVerdict, policyVersion, bundleVersion = policyEvaluation.EvaluateApplicationWithIdentity(host)
 		if applicationVerdict != nil && applicationVerdict.Blocked {
 			p.blockDestinationPolicy(w, r, host, provider, applicationVerdict)
 			return
@@ -1945,14 +2223,16 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	var localVerdict, localDetection string
 	var localMatchedRules []string
 	var localRuleOutcomes []PolicyRuleOutcome
-	appEvidence := applicationEvidence(applicationVerdict)
+	appEvidence := applicationEvidenceWithIdentity(
+		applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
+	)
 	localPolicyVersion := appEvidence.PolicyVersion
 	localBundleVersion := bundleVersion
 	if applicationVerdict != nil {
 		recordObservedPolicy(applicationVerdict, &localVerdict, &localDetection, &localMatchedRules)
 	}
-	if isAI && enforcer != nil {
-		if v := enforcer.EvaluateProvider(host, provider, model, r.URL.Path); v != nil {
+	if isAI && policyEvaluation != nil {
+		if v := policyEvaluation.EvaluateProvider(host, provider, model, r.URL.Path); v != nil {
 			if !v.Blocked {
 				recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
 			} else {
@@ -1977,7 +2257,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if v := recordRuntimeRuleVerdicts(enforcer.EvaluateRuntimeRules(host, reqBodyFull), &localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion); v != nil {
+		if v := recordRuntimeRuleVerdicts(policyEvaluation.EvaluateRuntimeRules(host, reqBodyFull), &localVerdict, &localDetection, &localMatchedRules, &localRuleOutcomes, &localPolicyVersion); v != nil {
 			p.stats.Blocked.Add(1)
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-WCF-Blocked", "true")
@@ -1998,7 +2278,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 			p.reportUsageAsync(entry)
 			return
 		}
-		if v := enforcer.EvaluateContent(reqBodyFull); v != nil {
+		if v := policyEvaluation.EvaluateContent(reqBodyFull); v != nil {
 			if !v.Blocked {
 				recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
 			} else {
@@ -2029,8 +2309,8 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	var quotaLease *roleQuotaLease
 	var activeQuota roleQuotaPolicy
 	quotaApplied := false
-	if isAI && enforcer != nil && p.isRoleQuotaDestination(host) && isRoleQuotaRequest(r.Method, r.URL.Path, []byte(reqBodyFull)) {
-		activeQuota = enforcer.EffectiveRoleQuota()
+	if isAI && policyEvaluation != nil && p.isRoleQuotaDestination(host) && isRoleQuotaRequest(r.Method, r.URL.Path, []byte(reqBodyFull)) {
+		activeQuota = policyEvaluation.EffectiveRoleQuota()
 		if activeQuota.active() {
 			quotaApplied = true
 			var quotaBlock *roleQuotaBlock

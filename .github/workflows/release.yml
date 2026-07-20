@@ -155,7 +155,7 @@ jobs:
         run: |
           go vet ./cmd/wcf-client
           go test -count=1 -timeout 120s ./cmd/wcf-client `
-            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestNativeWindowsMachineTrustHelperRoundTrip|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased)$'
+            -run '^(TestNativeWindowsCertificateStoreInstallIsExactAndIdempotent|TestNativeWindowsMachineTrustHelperRoundTrip|TestCAStartupLockSerializesAndReleases|TestClientInstanceLockIsExclusiveAndReleased|TestWindowsStartupMayInstallCATrust)$'
 
       - name: Windows 32-bit trust-helper compile check
         shell: pwsh
@@ -1042,7 +1042,7 @@ jobs:
             for ($attempt = 0; $attempt -lt 120; $attempt++) {
               $candidatePAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
                 -TimeoutSec 5 -NoProxy).Content
-              if ($candidatePAC -notmatch 'wcfTrafficExcluded') {
+              if ($candidatePAC -notmatch [regex]::Escape('/replacement')) {
                 $removedPAC = $candidatePAC
                 break
               }
@@ -1994,6 +1994,9 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Native macOS startup trust policy check
+        run: go test -count=1 ./cmd/wcf-client -run '^TestDarwinStartupMayInstallCATrust$'
+
       - name: Compute version
         id: ver
         run: |
@@ -2061,6 +2064,11 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Install Linux package build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y cpio rpm
+
       - name: Compute version
         id: ver
         run: |
@@ -2075,6 +2083,8 @@ jobs:
 
       - name: Build
         run: |
+          set -euo pipefail
+          umask 022
           VER="${{ steps.ver.outputs.VER }}"
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
             -ldflags "-s -w -X main.version=$VER -X main.buildID=$GITHUB_SHA" \
@@ -2082,6 +2092,88 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
             -ldflags "-s -w -X main.version=$VER -X main.buildID=$GITHUB_SHA" \
             -o wcf-client-linux-arm64 ./cmd/wcf-client
+          chmod 0755 wcf-client-linux-amd64 wcf-client-linux-arm64
+
+      - name: Build Linux deb and rpm packages
+        run: |
+          set -euo pipefail
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            ./deployments/linux/build-packages.sh \
+              --version "${{ steps.ver.outputs.VER }}" \
+              --format all \
+              --input-dir . \
+              --output-dir .
+
+      - name: Native Linux deb install and package smoke
+        run: |
+          set -euo pipefail
+          if dpkg-query -W -f='${Status}' wcf-client 2>/dev/null | grep -q '^install ok installed$'; then
+            echo 'The release runner unexpectedly already has wcf-client installed.' >&2
+            exit 1
+          fi
+
+          smoke_root="$(mktemp -d)"
+          cleanup() {
+            sudo dpkg --purge --force-remove-reinstreq wcf-client >/dev/null 2>&1 || true
+            rm -rf -- "$smoke_root"
+          }
+          trap cleanup EXIT
+
+          test ! -e "$HOME/.wcf"
+          test ! -e "$HOME/.config/systemd/user/wcf-client.service"
+          for arch in amd64 arm64; do
+            test -x "wcf-client-linux-$arch"
+            test -s "wcf-client-linux-$arch.deb"
+            test -s "wcf-client-linux-$arch.rpm"
+            test "$(stat -c '%a' "wcf-client-linux-$arch")" = 755
+            test "$(stat -c '%a' "wcf-client-linux-$arch.deb")" = 644
+            test "$(stat -c '%a' "wcf-client-linux-$arch.rpm")" = 644
+            dpkg-deb --info "wcf-client-linux-$arch.deb" >/dev/null
+            rpm -qpl "wcf-client-linux-$arch.rpm" >/dev/null
+            if [[ -n "$(rpm -qp --scripts "wcf-client-linux-$arch.rpm")" ]]; then
+              echo "Linux rpm for $arch unexpectedly contains lifecycle scripts" >&2
+              exit 1
+            fi
+
+            deb_root="$smoke_root/deb-$arch"
+            deb_control="$smoke_root/deb-control-$arch"
+            rpm_root="$smoke_root/rpm-$arch"
+            mkdir -p "$deb_root" "$deb_control" "$rpm_root"
+            dpkg-deb --extract "wcf-client-linux-$arch.deb" "$deb_root"
+            dpkg-deb --control "wcf-client-linux-$arch.deb" "$deb_control"
+            for script in preinst postinst prerm postrm; do
+              test ! -e "$deb_control/$script"
+            done
+            (
+              cd "$rpm_root"
+              rpm2cpio "$GITHUB_WORKSPACE/wcf-client-linux-$arch.rpm" | cpio -idmu --quiet
+            )
+            cmp "wcf-client-linux-$arch" "$deb_root/usr/bin/wcf-client"
+            cmp "wcf-client-linux-$arch" "$rpm_root/usr/bin/wcf-client"
+            test -f "$deb_root/usr/lib/systemd/user/wcf-client.service"
+            test -f "$deb_root/usr/share/applications/wcf-client.desktop"
+            test -f "$rpm_root/usr/lib/systemd/user/wcf-client.service"
+            test -f "$rpm_root/usr/share/applications/wcf-client.desktop"
+          done
+
+          test "$("$smoke_root/rpm-amd64/usr/bin/wcf-client" --version)" = "wcf-client ${{ steps.ver.outputs.VER }}"
+          file "$smoke_root/rpm-arm64/usr/bin/wcf-client" | grep -F 'ARM aarch64'
+
+          sudo apt-get install --no-install-recommends -y ./wcf-client-linux-amd64.deb
+          test "$(/usr/bin/wcf-client --version)" = "wcf-client ${{ steps.ver.outputs.VER }}"
+          cmp wcf-client-linux-amd64 /usr/bin/wcf-client
+          test -f /usr/lib/systemd/user/wcf-client.service
+          test -f /usr/share/applications/wcf-client.desktop
+          systemd-analyze verify /usr/lib/systemd/user/wcf-client.service
+          test ! -e "$HOME/.wcf"
+          test ! -e "$HOME/.config/systemd/user/wcf-client.service"
+
+          sudo dpkg --purge wcf-client
+          test ! -e /usr/bin/wcf-client
+          test ! -e /usr/lib/systemd/user/wcf-client.service
+          test ! -e /usr/share/applications/wcf-client.desktop
+          test ! -e "$HOME/.wcf"
+          test ! -e "$HOME/.config/systemd/user/wcf-client.service"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -2091,6 +2183,10 @@ jobs:
           path: |
             wcf-client-linux-amd64
             wcf-client-linux-arm64
+            wcf-client-linux-amd64.deb
+            wcf-client-linux-arm64.deb
+            wcf-client-linux-amd64.rpm
+            wcf-client-linux-arm64.rpm
 
   build-extension:
     needs: test
@@ -2190,6 +2286,10 @@ jobs:
           cp artifacts/macos-artifacts/wcf-client-macos release/wcf-client-macos-universal
           cp artifacts/linux-artifacts/wcf-client-linux-amd64 release/wcf-client-linux-amd64
           cp artifacts/linux-artifacts/wcf-client-linux-arm64 release/wcf-client-linux-arm64
+          cp artifacts/linux-artifacts/wcf-client-linux-amd64.deb release/wcf-client-linux-amd64.deb
+          cp artifacts/linux-artifacts/wcf-client-linux-arm64.deb release/wcf-client-linux-arm64.deb
+          cp artifacts/linux-artifacts/wcf-client-linux-amd64.rpm release/wcf-client-linux-amd64.rpm
+          cp artifacts/linux-artifacts/wcf-client-linux-arm64.rpm release/wcf-client-linux-arm64.rpm
           cp artifacts/extension-artifacts/wcf-sensor-chrome.zip release/wcf-sensor-chrome.zip
 
       - name: Write version manifest (tagged releases only)
@@ -2199,7 +2299,7 @@ jobs:
           python3 - "${{ steps.ver.outputs.VER }}" "$GITHUB_SHA" > version.json <<'PY'
           import datetime, json, sys
           print(json.dumps({
-              "schema_version": 2,
+              "schema_version": 3,
               "version": sys.argv[1],
               "tag": "v" + sys.argv[1],
               "commit": sys.argv[2],
@@ -2221,11 +2321,27 @@ jobs:
                   },
                   "wcf-client-linux-amd64": {
                       "signing": "unsigned",
-                      "native_validation": "not_run",
+                      "native_validation": "build_smoke_passed",
                   },
                   "wcf-client-linux-arm64": {
                       "signing": "unsigned",
-                      "native_validation": "not_run",
+                      "native_validation": "build_smoke_passed",
+                  },
+                  "wcf-client-linux-amd64.deb": {
+                      "signing": "unsigned",
+                      "native_validation": "install_smoke_passed",
+                  },
+                  "wcf-client-linux-arm64.deb": {
+                      "signing": "unsigned",
+                      "native_validation": "package_smoke_passed",
+                  },
+                  "wcf-client-linux-amd64.rpm": {
+                      "signing": "unsigned",
+                      "native_validation": "package_smoke_passed",
+                  },
+                  "wcf-client-linux-arm64.rpm": {
+                      "signing": "unsigned",
+                      "native_validation": "package_smoke_passed",
                   },
                   "wcf-sensor-chrome.zip": {
                       "signing": "unpublished",

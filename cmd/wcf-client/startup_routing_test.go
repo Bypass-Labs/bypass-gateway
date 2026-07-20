@@ -2,86 +2,250 @@ package main
 
 import (
 	"errors"
+	"net/http"
 	"reflect"
 	"testing"
 	"time"
 )
 
-func TestActivateStartupRoutingInstallsMissingTrustBeforeRouting(t *testing.T) {
-	trusted := false
-	var calls []string
-	err := activateStartupRouting("127.0.0.1:18400", "127.0.0.1:18401", "ca.pem",
-		func(string) bool { return trusted },
-		func(string) error {
-			calls = append(calls, "install-trust")
-			trusted = true
-			return nil
-		},
-		func(string, string, string) error {
-			calls = append(calls, "set-routing")
-			return nil
-		},
+const (
+	startupTestProxyAddr     = "127.0.0.1:18400"
+	startupTestDashboardAddr = "127.0.0.1:18401"
+	startupTestCAPath        = "ca.pem"
+)
+
+func activateDashboardForTest(t *testing.T, harness *dashboardRoutingHarness,
+	mayInstallTrust bool,
+) (*Dashboard, bool, error) {
+	t.Helper()
+	dashboard := newDashboardRoutingTest(t, harness)
+	enabled, err := dashboard.activateStartupRouting(
+		startupTestProxyAddr, startupTestDashboardAddr, startupTestCAPath, mayInstallTrust,
 	)
-	if err != nil || !reflect.DeepEqual(calls, []string{"install-trust", "set-routing"}) {
-		t.Fatalf("startup activation calls=%v err=%v", calls, err)
+	return dashboard, enabled, err
+}
+
+func TestStartupMissingTrustSkipsWithoutBootstrapPermission(t *testing.T) {
+	harness := &dashboardRoutingHarness{routing: inactiveDashboardRoutingHealth()}
+	_, enabled, err := activateDashboardForTest(t, harness, false)
+	if err != nil || enabled || len(harness.calls) != 0 {
+		t.Fatalf("noninteractive startup enabled=%t calls=%v err=%v", enabled, harness.calls, err)
 	}
 }
 
-func TestActivateStartupRoutingDoesNotRouteWhenTrustRepairFails(t *testing.T) {
-	var calls []string
-	err := activateStartupRouting("127.0.0.1:18400", "127.0.0.1:18401", "ca.pem",
-		func(string) bool { return false },
-		func(string) error {
-			calls = append(calls, "install-trust")
-			return errors.New("administrator approval canceled")
-		},
-		func(string, string, string) error {
-			calls = append(calls, "set-routing")
-			return nil
-		},
-	)
-	if err == nil || !reflect.DeepEqual(calls, []string{"install-trust"}) {
-		t.Fatalf("unsafe startup activation calls=%v err=%v", calls, err)
+func TestStartupRestoresRoutingWithExistingTrustWithoutBootstrapPermission(t *testing.T) {
+	harness := &dashboardRoutingHarness{routing: inactiveDashboardRoutingHealth(), trusted: true}
+	_, enabled, err := activateDashboardForTest(t, harness, false)
+	if err != nil || !enabled || !reflect.DeepEqual(harness.calls, []string{"set-proxy"}) {
+		t.Fatalf("trusted startup enabled=%t calls=%v err=%v", enabled, harness.calls, err)
 	}
 }
 
-func TestActivateStartupRoutingRechecksTrustBeforeRouting(t *testing.T) {
-	var calls []string
-	err := activateStartupRouting("127.0.0.1:18400", "127.0.0.1:18401", "ca.pem",
-		func(string) bool { return false },
-		func(string) error {
-			calls = append(calls, "install-trust")
-			return nil
-		},
-		func(string, string, string) error {
-			calls = append(calls, "set-routing")
-			return nil
-		},
-	)
-	if err == nil || !reflect.DeepEqual(calls, []string{"install-trust"}) {
-		t.Fatalf("unverified trust activated routing: calls=%v err=%v", calls, err)
+func TestStartupAcceptsReadyRoutingWithExistingTrustWithoutMutation(t *testing.T) {
+	harness := &dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}
+	_, enabled, err := activateDashboardForTest(t, harness, false)
+	if err != nil || !enabled || len(harness.calls) != 0 {
+		t.Fatalf("ready trusted startup enabled=%t calls=%v err=%v", enabled, harness.calls, err)
 	}
 }
 
-func TestDashboardStartupRoutingSerializesTrustMutation(t *testing.T) {
-	trusted := false
+func TestStartupInstallsMissingTrustBeforeRoutingWhenPermitted(t *testing.T) {
+	harness := &dashboardRoutingHarness{
+		routing: inactiveDashboardRoutingHealth(), installMakesTrusted: true,
+	}
+	_, enabled, err := activateDashboardForTest(t, harness, true)
+	if err != nil || !enabled || !reflect.DeepEqual(harness.calls, []string{"install-trust", "set-proxy"}) {
+		t.Fatalf("startup activation enabled=%t calls=%v err=%v", enabled, harness.calls, err)
+	}
+}
+
+func TestStartupDoesNotRouteWhenTrustRepairFails(t *testing.T) {
+	harness := &dashboardRoutingHarness{
+		routing: inactiveDashboardRoutingHealth(), installErr: errors.New("administrator approval canceled"),
+	}
+	_, enabled, err := activateDashboardForTest(t, harness, true)
+	if err == nil || enabled || !reflect.DeepEqual(harness.calls, []string{"install-trust"}) {
+		t.Fatalf("unsafe startup activation enabled=%t calls=%v err=%v", enabled, harness.calls, err)
+	}
+}
+
+func TestStartupRechecksTrustAndRemovesUnverifiedInstall(t *testing.T) {
+	harness := &dashboardRoutingHarness{routing: inactiveDashboardRoutingHealth()}
+	dashboard, enabled, err := activateDashboardForTest(t, harness, true)
+	if err == nil || enabled || !reflect.DeepEqual(harness.calls, []string{"install-trust", "remove-trust"}) {
+		t.Fatalf("unverified trust enabled=%t calls=%v err=%v", enabled, harness.calls, err)
+	}
+	status := dashboard.routingStatusSnapshot()
+	if status.TrustCode != caTrustInstallFailedCode || status.TrustCleanupRequired {
+		t.Fatalf("unverified trust status = %+v", status)
+	}
+}
+
+func TestStartupRejectsForeignRoutingBeforeTrustMutation(t *testing.T) {
+	harness := &dashboardRoutingHarness{routing: systemProxyHealth{
+		State: routingStateDeploymentBlocked, Code: "foreign_pac_deployment_blocked",
+		Detail: "A managed PAC is already configured.",
+	}}
+	_, enabled, err := activateDashboardForTest(t, harness, true)
+	if err == nil || enabled || len(harness.calls) != 0 {
+		t.Fatalf("foreign routing preflight enabled=%t calls=%v err=%v", enabled, harness.calls, err)
+	}
+}
+
+func TestStartupPreservesForeignRoutingExposedByPartialCleanup(t *testing.T) {
+	foreign := systemProxyHealth{
+		State: routingStateDeploymentBlocked, Code: "foreign_pac_deployment_blocked",
+		Detail: "A managed PAC remains configured.",
+	}
+	harness := &dashboardRoutingHarness{
+		routing: systemProxyHealth{
+			State: routingStatePartial, Partial: true, Code: "routing_partial_coverage",
+			Detail: "WCF and foreign routing overlap.",
+		},
+		clearResult: &foreign,
+	}
+	_, enabled, err := activateDashboardForTest(t, harness, true)
+	if err == nil || enabled || !reflect.DeepEqual(harness.calls, []string{"clear-proxy"}) {
+		t.Fatalf("foreign post-cleanup routing enabled=%t calls=%v err=%v", enabled, harness.calls, err)
+	}
+	if harness.routing.State != routingStateDeploymentBlocked {
+		t.Fatalf("foreign routing was not preserved: %+v", harness.routing)
+	}
+}
+
+func TestStartupRejectsCleanupMarkerWithoutMutation(t *testing.T) {
+	harness := &dashboardRoutingHarness{
+		routing: inactiveDashboardRoutingHealth(), cleanupRequired: true,
+	}
+	dashboard, enabled, err := activateDashboardForTest(t, harness, true)
+	if err == nil || enabled || len(harness.calls) != 0 {
+		t.Fatalf("cleanup-marker startup enabled=%t calls=%v err=%v", enabled, harness.calls, err)
+	}
+	status := dashboard.routingStatusSnapshot()
+	if status.TrustCode != caTrustCleanupRequiredCode || !status.TrustCleanupRequired {
+		t.Fatalf("cleanup marker status = %+v", status)
+	}
+}
+
+func TestStartupClearsPartialOwnedRoutingBeforeRestore(t *testing.T) {
+	harness := &dashboardRoutingHarness{
+		routing: systemProxyHealth{
+			State: routingStatePartial, Partial: true, Code: "routing_partial_coverage",
+			Detail: "Only part of WCF routing is active.",
+		},
+		trusted: true,
+	}
+	_, enabled, err := activateDashboardForTest(t, harness, false)
+	if err != nil || !enabled || !reflect.DeepEqual(harness.calls, []string{"clear-proxy", "set-proxy"}) {
+		t.Fatalf("partial routing restore enabled=%t calls=%v err=%v", enabled, harness.calls, err)
+	}
+}
+
+func TestStartupRoutingFailureRollsBackNewTrust(t *testing.T) {
+	harness := &dashboardRoutingHarness{
+		routing: inactiveDashboardRoutingHealth(), installMakesTrusted: true,
+		setErr: errors.New("PAC publication interrupted"),
+	}
+	_, enabled, err := activateDashboardForTest(t, harness, true)
+	wantCalls := []string{"install-trust", "set-proxy", "clear-proxy", "remove-trust"}
+	if err == nil || enabled || !reflect.DeepEqual(harness.calls, wantCalls) {
+		t.Fatalf("startup rollback enabled=%t calls=%v want=%v err=%v", enabled, harness.calls, wantCalls, err)
+	}
+	if harness.trusted || !routingIsInactive(harness.routing) {
+		t.Fatalf("startup rollback left protection residue: %+v", harness)
+	}
+}
+
+func TestStartupPostconditionFailureRollsBackNewTrust(t *testing.T) {
+	partial := systemProxyHealth{
+		State: routingStatePartial, Partial: true, Code: "routing_partial_coverage",
+		Detail: "Only part of WCF routing is active.",
+	}
+	harness := &dashboardRoutingHarness{
+		routing: inactiveDashboardRoutingHealth(), installMakesTrusted: true, setResult: &partial,
+	}
+	_, enabled, err := activateDashboardForTest(t, harness, true)
+	wantCalls := []string{"install-trust", "set-proxy", "clear-proxy", "remove-trust"}
+	if err == nil || enabled || !reflect.DeepEqual(harness.calls, wantCalls) {
+		t.Fatalf("postcondition rollback enabled=%t calls=%v want=%v err=%v", enabled, harness.calls, wantCalls, err)
+	}
+}
+
+func TestStartupIncompleteRoutingRollbackRetainsTrustAndRequiresCleanup(t *testing.T) {
+	partial := systemProxyHealth{
+		State: routingStatePartial, Partial: true, Code: "routing_partial_coverage",
+		Detail: "Only part of WCF routing is active.",
+	}
+	harness := &dashboardRoutingHarness{
+		routing: inactiveDashboardRoutingHealth(), installMakesTrusted: true,
+		setResult: &partial, clearErr: errors.New("environment cleanup interrupted"),
+	}
+	dashboard, enabled, err := activateDashboardForTest(t, harness, true)
+	wantCalls := []string{"install-trust", "set-proxy", "clear-proxy"}
+	if err == nil || enabled || !reflect.DeepEqual(harness.calls, wantCalls) {
+		t.Fatalf("incomplete rollback enabled=%t calls=%v want=%v err=%v", enabled, harness.calls, wantCalls, err)
+	}
+	status := dashboard.routingStatusSnapshot()
+	if !harness.trusted || status.TrustCode != "routing_and_trust_cleanup_required" || !status.TrustCleanupRequired {
+		t.Fatalf("incomplete rollback lost fail-safe state: status=%+v harness=%+v", status, harness)
+	}
+}
+
+func TestStartupRollbackPersistsFailedNewTrustCleanup(t *testing.T) {
+	partial := systemProxyHealth{
+		State: routingStatePartial, Partial: true, Code: "routing_partial_coverage",
+		Detail: "Only part of WCF routing is active.",
+	}
+	harness := &dashboardRoutingHarness{
+		routing: inactiveDashboardRoutingHealth(), installMakesTrusted: true, setResult: &partial,
+		removeErr: errors.New("root trust removal interrupted"), removeMakesUntrusted: true, removeSetsCleanup: true,
+	}
+	dashboard, enabled, err := activateDashboardForTest(t, harness, true)
+	wantCalls := []string{"install-trust", "set-proxy", "clear-proxy", "remove-trust"}
+	if err == nil || enabled || !reflect.DeepEqual(harness.calls, wantCalls) {
+		t.Fatalf("trust-cleanup rollback enabled=%t calls=%v want=%v err=%v", enabled, harness.calls, wantCalls, err)
+	}
+	status := dashboard.routingStatusSnapshot()
+	if status.TrustCode != caTrustCleanupRequiredCode || !status.TrustCleanupRequired {
+		t.Fatalf("failed startup trust cleanup status = %+v", status)
+	}
+}
+
+func TestStartupFailureNeverRemovesPreexistingTrust(t *testing.T) {
+	harness := &dashboardRoutingHarness{
+		routing: inactiveDashboardRoutingHealth(), trusted: true,
+		setErr: errors.New("PAC publication interrupted"),
+	}
+	_, enabled, err := activateDashboardForTest(t, harness, false)
+	wantCalls := []string{"set-proxy", "clear-proxy"}
+	if err == nil || enabled || !reflect.DeepEqual(harness.calls, wantCalls) || !harness.trusted {
+		t.Fatalf("preexisting trust rollback enabled=%t calls=%v trusted=%t err=%v", enabled, harness.calls, harness.trusted, err)
+	}
+}
+
+func TestDashboardStartupRoutingSerializesHTTPMutation(t *testing.T) {
+	harness := &dashboardRoutingHarness{routing: inactiveDashboardRoutingHealth()}
+	dashboard := newDashboardRoutingTest(t, harness)
 	installStarted := make(chan struct{})
 	releaseInstall := make(chan struct{})
-	dashboard := &Dashboard{routingHooks: &dashboardRoutingHooks{
-		isTrusted: func(string) bool { return trusted },
-		installTrust: func(string) error {
-			close(installStarted)
-			<-releaseInstall
-			trusted = true
-			return nil
-		},
-		setProxy:     func(string, string, string) error { return nil },
-		cleanupTrust: func() bool { return false },
-	}}
+	dashboard.routingHooks.installTrust = func(string) error {
+		harness.calls = append(harness.calls, "install-trust")
+		close(installStarted)
+		<-releaseInstall
+		harness.trusted = true
+		return nil
+	}
 
-	errCh := make(chan error, 1)
+	type startupResult struct {
+		enabled bool
+		err     error
+	}
+	resultCh := make(chan startupResult, 1)
 	go func() {
-		errCh <- dashboard.activateStartupRouting("127.0.0.1:18400", "127.0.0.1:18401", "ca.pem")
+		enabled, err := dashboard.activateStartupRouting(
+			startupTestProxyAddr, startupTestDashboardAddr, startupTestCAPath, true,
+		)
+		resultCh <- startupResult{enabled: enabled, err: err}
 	}()
 
 	select {
@@ -90,22 +254,28 @@ func TestDashboardStartupRoutingSerializesTrustMutation(t *testing.T) {
 		t.Fatal("startup trust installation did not begin")
 	}
 	status := dashboard.routingStatusSnapshot()
-	if !status.Busy || status.Operation != "activating_startup_routing" {
-		t.Fatalf("startup routing status = %+v, want serialized busy operation", status)
+	if !status.Busy || status.Operation != "awaiting_administrator" {
+		t.Fatalf("startup routing status = %+v, want serialized administrator operation", status)
 	}
-	if dashboard.beginRoutingOperation("dashboard_enable") {
-		dashboard.finishRoutingOperation()
-		t.Fatal("dashboard mutation acquired the startup routing lock")
+	recorder, response := postDashboardRouting(t, dashboard, true)
+	if recorder.Code != http.StatusConflict || response.Code != "routing_operation_in_progress" {
+		t.Fatalf("concurrent HTTP status=%d response=%+v body=%s", recorder.Code, response, recorder.Body.String())
+	}
+	if !reflect.DeepEqual(harness.calls, []string{"install-trust"}) {
+		t.Fatalf("concurrent HTTP request mutated startup transaction: calls=%v", harness.calls)
 	}
 
 	close(releaseInstall)
 	select {
-	case err := <-errCh:
-		if err != nil {
-			t.Fatalf("startup routing failed: %v", err)
+	case result := <-resultCh:
+		if result.err != nil || !result.enabled {
+			t.Fatalf("startup routing enabled=%t err=%v", result.enabled, result.err)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("startup routing did not finish")
+	}
+	if !reflect.DeepEqual(harness.calls, []string{"install-trust", "set-proxy"}) {
+		t.Fatalf("serialized startup mutation order = %v", harness.calls)
 	}
 	if status := dashboard.routingStatusSnapshot(); status.Busy || status.Operation != "" || status.TrustCleanupRequired {
 		t.Fatalf("completed startup routing status = %+v", status)

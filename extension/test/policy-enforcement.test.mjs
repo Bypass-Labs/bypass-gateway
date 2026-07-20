@@ -308,12 +308,24 @@ test('omits raw prompt and response telemetry unless content capture is explicit
 			verdict: 'monitor',
 			detection: 'application_monitor_only',
 			evidenceProof: proof,
+			applicationDecision: {
+				policy_version: 'pv_1_0123456789abcdef.apps_0123456789ab',
+				service_id: 'chatgpt', service_domain: 'chatgpt.com', intent: 'inherit',
+				disposition: 'monitor', reason_code: 'application_monitor_only',
+				listed: false, matched: true, dependency: false,
+			},
 		},
 	});
+	assert.equal(policyPayload.usage_schema_version, 2);
+	assert.equal(policyPayload.source, 'extension');
 	assert.equal(policyPayload.policy_version, 'pv_1_0123456789abcdef');
 	assert.equal(policyPayload.bundle_version, 'sb_0123456789abcdef0123456789abcdef');
 	assert.deepEqual(policyPayload.evidence_proof, proof);
 	assert.equal(policyPayload.rule_outcomes.length, 1);
+	assert.equal(policyPayload.application_policy_version,
+		'pv_1_0123456789abcdef.apps_0123456789ab');
+	assert.equal(policyPayload.application_id, 'chatgpt');
+	assert.equal(policyPayload.application_disposition, 'monitor');
 
   const optedIn = usagePayload.buildUsagePayload(message, { ...context, captureContent: true });
   assert.equal(optedIn.user_prompt, 'company secret');

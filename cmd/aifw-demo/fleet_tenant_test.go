@@ -14,6 +14,24 @@ import (
 	"time"
 )
 
+type fleetRegistrationCapture struct {
+	query string
+	args  []any
+}
+
+func (capture *fleetRegistrationCapture) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	capture.query = query
+	capture.args = append([]any(nil), args...)
+	return fleetRegistrationResult(1), nil
+}
+
+type fleetRegistrationResult int64
+
+func (fleetRegistrationResult) LastInsertId() (int64, error) { return 0, errors.New("unsupported") }
+func (result fleetRegistrationResult) RowsAffected() (int64, error) {
+	return int64(result), nil
+}
+
 func TestFleetStore_SameDeviceIDIsIsolatedByTenant(t *testing.T) {
 	store := NewFleetStore()
 	now := time.Now()
@@ -52,6 +70,89 @@ func TestFleetStore_SameDeviceIDIsIsolatedByTenant(t *testing.T) {
 	}
 	if b[0].Hostname != "b-new" || b[0].Version != "" || b[0].TotalRequests != 1 {
 		t.Fatalf("tenant-b device mismatch: %+v", b[0])
+	}
+}
+
+func TestMemoryFleetRegistrationPersistsTrustedEnrollmentVersionWithoutLegacyErase(t *testing.T) {
+	store := NewFleetStore()
+	now := time.Now()
+	device := &FleetDevice{
+		DeviceID: "device-version", TenantID: "tenant-a", AppID: "app-a",
+		Hostname: "schema-one", Version: "1.0.15", EnrollmentVersion: "1.0.15", EnrolledAt: now, LastSeenAt: now,
+	}
+	if err := store.RegisterDevice(device); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.GetDeviceEnrollmentVersionContext(t.Context(), "tenant-a", "device-version"); err != nil || got != "1.0.15" {
+		t.Fatalf("initial registered enrollment version = %q, err=%v", got, err)
+	}
+	if err := store.RegisterDevice(&FleetDevice{
+		DeviceID: "device-version", TenantID: "tenant-a", AppID: "app-a",
+		Hostname: "legacy-retry", EnrolledAt: now, LastSeenAt: now.Add(time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.GetDeviceEnrollmentVersionContext(t.Context(), "tenant-a", "device-version"); err != nil || got != "1.0.15" {
+		t.Fatalf("empty legacy registration changed trusted enrollment version to %q, err=%v", got, err)
+	}
+	device.Version = "1.0.16"
+	device.EnrollmentVersion = "1.0.16"
+	device.Hostname = "schema-one-update"
+	if err := store.RegisterDevice(device); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.GetDeviceEnrollmentVersionContext(t.Context(), "tenant-a", "device-version"); err != nil || got != "1.0.16" {
+		t.Fatalf("updated registered enrollment version = %q, err=%v", got, err)
+	}
+	if got, err := store.GetDeviceEnrollmentVersionContext(t.Context(), "tenant-b", "device-version"); err != nil || got != "" {
+		t.Fatalf("cross-tenant enrollment version lookup = %q, err=%v", got, err)
+	}
+	if got, err := store.GetDeviceEnrollmentVersionContext(t.Context(), "tenant-a", "../device-version"); err != nil || got != "" {
+		t.Fatalf("invalid device enrollment version lookup = %q, err=%v", got, err)
+	}
+
+	if err := store.RecordUsage(UsageEvent{
+		DeviceID: "device-version", TenantID: "tenant-a", Version: "9.9.9",
+		Timestamp: now.Add(2 * time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.GetDeviceVersionContext(t.Context(), "tenant-a", "device-version"); err != nil || got != "9.9.9" {
+		t.Fatalf("telemetry display version = %q, err=%v", got, err)
+	}
+	if got, err := store.GetDeviceEnrollmentVersionContext(t.Context(), "tenant-a", "device-version"); err != nil || got != "1.0.16" {
+		t.Fatalf("telemetry changed trusted enrollment version to %q, err=%v", got, err)
+	}
+	if revoked, err := store.RevokeDevice(t.Context(), "tenant-a", "device-version"); err != nil || !revoked {
+		t.Fatalf("revoke enrollment-version device = %t, %v", revoked, err)
+	}
+	if got, err := store.GetDeviceEnrollmentVersionContext(t.Context(), "tenant-a", "device-version"); err != nil || got != "" {
+		t.Fatalf("revoked device exposed enrollment version %q, err=%v", got, err)
+	}
+}
+
+func TestPGFleetRegistrationWritesTrustedEnrollmentVersionWithEmptyPreservation(t *testing.T) {
+	capture := &fleetRegistrationCapture{}
+	if err := registerFleetDevicePGContext(t.Context(), capture, &FleetDevice{
+		DeviceID: "device-version", TenantID: "tenant-a", AppID: "app-a",
+		Version: "1.0.16", EnrollmentVersion: "1.0.16",
+		EnrolledAt: time.Now(), LastSeenAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(capture.args) != 13 || capture.args[11] != "1.0.16" || capture.args[12] != "1.0.16" {
+		t.Fatalf("PG registration args = %#v, want display and enrollment versions as $12/$13", capture.args)
+	}
+	for _, clause := range []string{
+		"device_credential_id, version, enrollment_version)",
+		"NULLIF($12, '')",
+		"NULLIF($13, '')",
+		"version = COALESCE(EXCLUDED.version, demo.fleet_devices.version)",
+		"enrollment_version = COALESCE(EXCLUDED.enrollment_version, demo.fleet_devices.enrollment_version)",
+	} {
+		if !strings.Contains(capture.query, clause) {
+			t.Fatalf("PG registration query is missing %q:\n%s", clause, capture.query)
+		}
 	}
 }
 
@@ -218,6 +319,12 @@ func TestPGFleetErrorsAreNotPresentedAsEmptyOrMissingState(t *testing.T) {
 	}
 	if _, err := store.GetDeviceRoleContext(ctx, "tenant-a", "device-123"); err == nil {
 		t.Fatal("closed database was presented as an unassigned role")
+	}
+	if _, err := store.GetDeviceVersionContext(ctx, "tenant-a", "device-123"); err == nil {
+		t.Fatal("closed database was presented as an unknown device version")
+	}
+	if _, err := store.GetDeviceEnrollmentVersionContext(ctx, "tenant-a", "device-123"); err == nil {
+		t.Fatal("closed database was presented as unknown enrollment provenance")
 	}
 	if _, err := store.SetDeviceRoleContext(ctx, "tenant-a", "device-123", "engineering"); err == nil {
 		t.Fatal("closed database role mutation was presented as not found")
