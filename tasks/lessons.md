@@ -47,3 +47,9 @@ When the user assigns the DEV bug-fix loop and asks to start by listing/selectin
 issue, that is an initial checkpoint, not a request to stop. Post the required
 work-started issue comment, then continue through reproduction, fix, local acceptance,
 shipping, and the QA handoff while actionable work remains.
+
+## Batch bug fixes when the release policy calls for one QA cycle
+Do not translate “one real change per build” into one public release per issue when
+the human explicitly wants a consolidated build. Keep each issue isolated in its
+own commit and locally verified, but merge/tag/publish only after every issue in
+the named batch is addressed. This avoids flooding QA and the release channel.
