@@ -111,3 +111,14 @@ Files: `cmd/aifw-demo/webdemo/workspace-bootstrap.js`,
 - [v] Apply the selected locale to the current document before reloading the dynamic demo modules.
 - [v] Run the focused browser acceptance test and the complete applicable test suite.
 - [v] Push the focused commit, then immediately update issue #36 and PR #34 with the evidence.
+
+## GitHub issue #37 — responsive read-only welcome modal (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation.spec.ts`, and `tasks/todo.md`.
+
+- [v] Inspect QA evidence and pin the modal against the requested Rules/Users views rather than the standalone `/demo` workspace.
+- [v] Add the four-viewport Acceptance regression for modal containment, content/actions, keyboard reachability, and close stability.
+- [v] Apply the smallest responsive overlay/modal correction without changing copy or interaction behavior.
+- [v] Run the focused browser Acceptance plus complete applicable web-demo tests.
+- [v] Push the focused commit, then immediately update issue #37 and PR #34 with the evidence.

@@ -68,3 +68,10 @@ and fix defects already governed by the Acceptance test, and prove those fixes a
 the real validation boundary. Only then escalate the smallest genuinely undecided
 behavior, using the completed technical evidence so Product is not asked to decide
 around a defect that engineering had not fully isolated.
+
+## Keep issue labels synchronized with the DEV/release state
+Add `WIP` as soon as DEV starts work. Once the fix is pushed to an open PR but is
+not in a released build, add `Pending PR` (and keep `WIP` while the batch remains
+active). After the consolidated build is released, replace those development-state
+labels with `pending QA`; WA then verifies the installed build under the issue
+Acceptance test before the existing `qa-verified`/closure workflow.
