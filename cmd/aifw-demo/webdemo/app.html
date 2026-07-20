@@ -10140,7 +10140,7 @@ function wcActPaint(){
     <div class="card v-${e.vcls}" data-id="${esc(e.id)}" tabindex="0" role="button" aria-label="Open event details">
       <span class="time">${wcFmtAgo(e.ts)}</span>
       <span class="user" title="${esc(e.user)}">${esc(e.user)}</span>
-      <span class="pm" data-activity-source="${esc(e.source)}"><span class="dot" style="background:${wcProvColor(e.provider)}"></span><span class="model">${esc(wcSourceLabel(e.source))} · ${esc(wcAppName(e.provider))}</span></span>
+      <span class="pm" data-activity-source="${esc(e.source)}"><span class="dot" style="background:${wcProvColor(e.provider)}"></span><span class="model">${esc(wcSourceLabel(e.source))} · ${esc(e.model)} · ${esc(wcAppName(e.provider))}</span></span>
       <span class="prompt">${e.prompt?('“'+esc(e.prompt)+'”'):'<span style="font-style:normal;color:var(--faint)">no prompt captured</span>'}</span>
       <span class="badge-wrap"><span class="badge b-${e.vcls}">${esc(e.verdict)}</span></span>
       <span class="meta"><span class="${e.status>=400?'err':''}">HTTP ${e.status||'—'}</span><span class="${e.latency>2?'slow':''}">${e.latency.toFixed(1)}s</span><span>${wcNum(e.tokens)} tok</span>${e.streaming?'<span>SSE</span>':''}</span>
