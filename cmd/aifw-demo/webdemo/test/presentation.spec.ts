@@ -308,6 +308,78 @@ test.describe('presentation readiness', () => {
     expectCleanBrowser(failures);
   });
 
+  test('read-only demo welcome modal stays contained and reachable at every acceptance viewport', async ({ page }) => {
+    const failures = observeBrowser(page);
+    await page.addInitScript(() => localStorage.removeItem('wcf-visited'));
+    const viewports = [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 1000 },
+      { width: 1600, height: 1200 },
+    ];
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=meridian&demo=1&view=rules', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
+      const modal = page.locator('#fvOverlay .fv-modal');
+      await expect(modal).toBeVisible();
+      await expect(modal.getByRole('heading', { name: 'Gateway demo is ready' })).toBeVisible();
+
+      const geometry = await modal.evaluate(element => {
+        const box = (target: Element) => {
+          const rect = target.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+        };
+        return {
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          modal: box(element),
+          content: [...element.querySelectorAll('h2, p, button')].map(box),
+          clientWidth: element.clientWidth,
+          scrollWidth: element.scrollWidth,
+          clientHeight: element.clientHeight,
+          scrollHeight: element.scrollHeight,
+          overflowY: getComputedStyle(element).overflowY,
+          maxHeight: Number.parseFloat(getComputedStyle(element).maxHeight),
+        };
+      });
+      expect(geometry.modal.left, `${viewport.width} modal left edge`).toBeGreaterThanOrEqual(0);
+      expect(geometry.modal.top, `${viewport.width} modal top edge`).toBeGreaterThanOrEqual(0);
+      expect(geometry.modal.right, `${viewport.width} modal right edge`).toBeLessThanOrEqual(geometry.viewport.width);
+      expect(geometry.modal.bottom, `${viewport.width} modal bottom edge`).toBeLessThanOrEqual(geometry.viewport.height);
+      expect(geometry.scrollWidth, `${viewport.width} modal content overflows horizontally`).toBeLessThanOrEqual(geometry.clientWidth);
+      expect(geometry.scrollHeight, `${viewport.width} modal content overflows vertically`).toBeLessThanOrEqual(geometry.clientHeight);
+      expect(geometry.overflowY, `${viewport.width} modal needs an internal short-viewport fallback`).toBe('auto');
+      expect(Number.isFinite(geometry.maxHeight), `${viewport.width} modal needs an explicit viewport height bound`).toBe(true);
+      expect(geometry.maxHeight, `${viewport.width} modal max height`).toBeLessThan(geometry.viewport.height);
+      for (const content of geometry.content) {
+        expect(content.left, `${viewport.width} modal content left edge`).toBeGreaterThanOrEqual(geometry.modal.left);
+        expect(content.right, `${viewport.width} modal content right edge`).toBeLessThanOrEqual(geometry.modal.right);
+        expect(content.top, `${viewport.width} modal content top edge`).toBeGreaterThanOrEqual(geometry.modal.top);
+        expect(content.bottom, `${viewport.width} modal content bottom edge`).toBeLessThanOrEqual(geometry.modal.bottom);
+      }
+
+      const actions = modal.getByRole('button');
+      await expect(actions).toHaveCount(2);
+      await expect(actions.first()).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(actions.nth(1)).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(actions.first()).toBeFocused();
+
+      const contentBeforeClose = await page.locator('#content').boundingBox();
+      await actions.nth(1).click();
+      await expect(page.locator('#fvOverlay')).toBeHidden();
+      await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
+      expect(await page.locator('#content').boundingBox()).toEqual(contentBeforeClose);
+      await page.evaluate(() => localStorage.removeItem('wcf-visited'));
+    }
+    expect(failures.pageErrors).toEqual([]);
+    expect(failures.failedRequests.filter(item => !/GET https:\/\/fonts\.g(?:static|oogleapis)\.com\/\S* \(net::ERR_ABORTED\)/.test(item))).toEqual([]);
+    expect(failures.badResponses.filter(item => !/^401 GET .*\/api\/auth\/session$/.test(item))).toEqual([]);
+    expect(failures.consoleErrors.filter(item => item !== 'Failed to load resource: the server responded with a status of 401 (Unauthorized)')).toEqual([]);
+  });
+
   test('built-in login rejects bad credentials and opens the authenticated app', async ({ page }) => {
     expect(adminEmail, 'DEMO_ADMIN_EMAIL is required for presentation QA').toBeTruthy();
     expect(adminPassword, 'DEMO_ADMIN_PASSWORD is required for presentation QA').toBeTruthy();
