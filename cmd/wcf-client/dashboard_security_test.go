@@ -61,25 +61,74 @@ func TestDashboardSecurityRejectsCrossSiteFetchMetadata(t *testing.T) {
 	}
 }
 
-func TestDashboardSecurityRequiresCSRFForAPI(t *testing.T) {
+func TestDashboardSecurityAllowsLocalStatusWatcherWithoutCSRF(t *testing.T) {
 	h, d := testDashboardSecurityHandler()
 
 	req := httptest.NewRequest(http.MethodGet, "http://localhost:8401/api/status", nil)
 	req.Host = "localhost:8401"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("missing csrf status = %d, want %d", rec.Code, http.StatusForbidden)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("local watcher status = %d, want %d", rec.Code, http.StatusNoContent)
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "http://localhost:8401/api/status", nil)
+	req = httptest.NewRequest(http.MethodPost, "http://localhost:8401/api/mode", nil)
+	req.Host = "localhost:8401"
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("mutation without csrf status = %d, want %d", rec.Code, http.StatusForbidden)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "http://localhost:8401/api/mode", nil)
 	req.Host = "localhost:8401"
 	req.Header.Set(dashboardCSRFHeader, d.csrfToken)
 	req.AddCookie(&http.Cookie{Name: dashboardCSRFCookie, Value: d.csrfToken})
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNoContent {
-		t.Fatalf("valid csrf status = %d, want %d", rec.Code, http.StatusNoContent)
+		t.Fatalf("mutation with csrf status = %d, want %d", rec.Code, http.StatusNoContent)
+	}
+}
+
+func TestDashboardStatusReturnsJSONRegardlessOfEnrollment(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		enrolled  bool
+		wantState string
+	}{
+		{name: "not enrolled", wantState: `"enrolled":false`},
+		{name: "enrolled", enrolled: true, wantState: `"enrolled":true`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &Config{
+				ProxyAddr: "127.0.0.1:18400", DashboardAddr: "127.0.0.1:18401",
+				path: filepath.Join(t.TempDir(), "client-config.json"),
+			}
+			if tc.enrolled {
+				cfg.Mode = "org"
+				cfg.TenantURL = "https://tenant.example"
+				cfg.AppID = "app-1"
+				cfg.AuthToken = "token"
+			}
+			d := NewDashboard(cfg, NewProxy(cfg, nil))
+			d.routingHooks = (&dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}).hooks()
+
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18401/api/status", nil)
+			req.Host = "127.0.0.1:18401"
+			rec := httptest.NewRecorder()
+			d.server.Handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d body=%s", rec.Code, http.StatusOK, rec.Body.String())
+			}
+			if got := rec.Header().Get("Content-Type"); got != "application/json" {
+				t.Fatalf("content type = %q, want application/json", got)
+			}
+			if !strings.Contains(rec.Body.String(), tc.wantState) {
+				t.Fatalf("response missing %s: %s", tc.wantState, rec.Body.String())
+			}
+		})
 	}
 }
 

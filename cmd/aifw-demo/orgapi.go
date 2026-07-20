@@ -561,7 +561,9 @@ func (s *demoServer) handleClientEnroll(w http.ResponseWriter, r *http.Request) 
 	credentialID := uuid.NewString()
 	// Signing is side-effect free, so complete it before making the device
 	// visible as enrolled.
-	authToken, err := s.rt.orgSigner.SignDeviceWithCredential(subject, rec.TenantID, roles, req.DeviceID, credentialID)
+	authToken, err := s.rt.orgSigner.SignDeviceWithCredentialAndPosture(
+		subject, rec.TenantID, roles, req.DeviceID, credentialID, s.rt.deviceFailOpenFor(rec.TenantID),
+	)
 	if err != nil {
 		s.rt.logger.Error("enroll token sign", "correlation_id", correlationID, "err", err)
 		s.rejectClientEnrollment(w, http.StatusInternalServerError, "token_issue_failed", "failed to sign token", correlationID, responseSchema)
@@ -733,7 +735,10 @@ func (s *demoServer) handleClientToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Sign a WCF auth token.
-	authToken, err := signDeviceAccessToken(s.rt.orgSigner, email, rec.TenantID, roles, req.DeviceID, credentialID)
+	authToken, err := signDeviceAccessToken(
+		s.rt.orgSigner, email, rec.TenantID, roles, req.DeviceID, credentialID,
+		s.rt.deviceFailOpenFor(rec.TenantID),
+	)
 	if err != nil {
 		s.rt.logger.Error("org token sign", "err", err)
 		writeJSON(w, 500, map[string]string{"error": "failed to sign token"})
@@ -822,7 +827,10 @@ func (s *demoServer) handleClientRefresh(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Sign new auth token.
-	authToken, err := signDeviceAccessToken(s.rt.orgSigner, entry.Email, entry.TenantID, entry.Roles, req.DeviceID, credentialID)
+	authToken, err := signDeviceAccessToken(
+		s.rt.orgSigner, entry.Email, entry.TenantID, entry.Roles, req.DeviceID, credentialID,
+		s.rt.deviceFailOpenFor(entry.TenantID),
+	)
 	if err != nil {
 		s.rt.logger.Error("org token refresh sign", "err", err)
 		writeJSON(w, 500, map[string]string{"error": "failed to sign token"})
@@ -836,11 +844,11 @@ func (s *demoServer) handleClientRefresh(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-func signDeviceAccessToken(signer *OrgTokenSigner, subject, tenantID string, roles []string, deviceID, credentialID string) (string, error) {
+func signDeviceAccessToken(signer *OrgTokenSigner, subject, tenantID string, roles []string, deviceID, credentialID string, failOpen bool) (string, error) {
 	if credentialID == legacyDeviceCredentialID {
-		return signer.SignDevice(subject, tenantID, roles, deviceID)
+		return signer.SignDeviceWithPosture(subject, tenantID, roles, deviceID, failOpen)
 	}
-	return signer.SignDeviceWithCredential(subject, tenantID, roles, deviceID, credentialID)
+	return signer.SignDeviceWithCredentialAndPosture(subject, tenantID, roles, deviceID, credentialID, failOpen)
 }
 
 // handleOrgAuthMethod returns the auth method for a given App ID.

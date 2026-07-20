@@ -43,3 +43,236 @@ AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP=1 AIFW_DEMO_CAPTURE_CONTENT=1 \
 /tmp/aifw-demo-reskin2
 ```
 Without a DB, Compliance 404s by design (routes only register with the durable audit store).
+
+## GitHub issue #28 — Windows CA trust rotation (in progress)
+
+Files: `cmd/wcf-client/main.go`, `cmd/wcf-client/startup_routing.go`,
+`cmd/wcf-client/startup_routing_test.go`, `tasks/todo.md`, and
+`tasks/lessons.md`.
+
+- [v] Establish the full Go-test baseline — `go test ./...` passed before changes — and pin the startup defect: it requires trust before invoking the installer, so clean/rotated CA trust cannot self-heal.
+- [v] Reproduce the unreachable installer with a failing startup-routing regression test — the test initially failed because no activation path existed.
+- [v] Fix the exact CA identity lifecycle — enrolled startup now invokes the existing exact-identity installer/rotation repair, rechecks system trust, then publishes routing.
+- [v] Run focused Windows test compilation/CI plus the complete applicable test suite.
+- [ ] Run the issue Acceptance test against a clean Windows trust state and record the observed HTTP/TLS result.
+- [ ] Hold #28 on the batch branch; ship one strictly increasing MSI and update `wcf-qa/builds.json` only after open issues #28-#32 are all addressed.
+
+## Batched release policy — issues #28-#32
+
+- [ ] Keep one focused, verified commit per issue and announce each pickup on its GitHub issue.
+- [ ] Do not merge, tag, publish, or update `builds.json` until all five fixes are ready.
+- [ ] Publish one final build whose notes reference `#28`, `#29`, `#30`, `#31`, and `#32`.
+
+## GitHub issue #30 — fail-open normalization (in progress)
+
+Files: `cmd/wcf-client/qa_forward_compat_test.go` and `tasks/todo.md`.
+
+- [v] Confirm the production fix is present in `38d44ba`: bound oversized input and honor the signed bundle's fail-open posture on normalization errors.
+- [v] Prove at the proxy blocker-selection boundary that a fail-open inspection-unavailable verdict records `would_block` evidence but returns no blocker/403.
+- [v] Push the focused regression commit and link PR #34 on issue #30.
+
+## GitHub issue #31 — forward-compatible policy bundles (in progress)
+
+Files: `cmd/wcf-client/policy_bundle.go`, its focused tests, and `tasks/todo.md`.
+
+- [v] Reproduce the full signed-bundle rejection when a newer gateway adds a JSON field that the client does not know.
+- [v] Preserve authenticated known policy fields without weakening signature or bundle-version validation.
+- [v] Record `@akifev99`'s Option C approval before changing first-sync behavior.
+- [v] Carry tenant fail-safe posture independently in signed enrollment, exchange, and refreshed device tokens.
+- [v] Verify the signed tenant/device-bound posture before an unreadable first bundle; fail-open forwards while fail-closed and invalid signatures deny.
+- [v] Push the focused compatibility commits and link PR #34 on issue #31.
+
+## GitHub issue #32 — localhost dashboard status 403 (in progress)
+
+Files: `cmd/wcf-client/dashboard_security.go`, `cmd/wcf-client/dashboard_security_test.go`, and `tasks/todo.md`.
+
+- [v] Reproduce a plain localhost watcher `GET /api/status` failing CSRF before enrollment/auth state is considered.
+- [v] Exempt only read-only status GETs from the double-submit token while retaining cross-origin and cross-site rejection.
+- [v] Verify unauthenticated and enrolled status requests return JSON, while mutation endpoints still require CSRF.
+- [v] Push the focused fix and link PR #34 on issue #32.
+
+## GitHub issue #35 — repeatable real-account QA flow (in progress)
+
+- [v] Reproduce the documented-account 401 and confirm production uses Firebase verification for new accounts while the repository already supports a private built-in admin fixture.
+- [v] Pin the missing deploy contract: current preflight proves readiness but never verifies that a stable QA fixture can authenticate.
+- [v] Record PM approval to make email verification optional temporarily and remove `needs-pm` before changing auth behavior.
+- [v] Add a failing deployment-contract regression proving both candidate preflight and the live service enable the existing explicit unverified-native-signup opt-in.
+- [v] Enable the approved opt-in in both launch paths without adding credentials, a reset endpoint, or a new authentication bypass.
+- [v] Verify deployment contracts plus the existing native register/login/onboarding browser and Go Acceptance coverage.
+- [v] Push the focused commit, then immediately update issue #35 and PR #34 with the evidence.
+
+## GitHub issue #36 — live-demo language switch (in progress)
+
+Files: `cmd/aifw-demo/webdemo/workspace-bootstrap.js`,
+`cmd/aifw-demo/webdemo/test/presentation.spec.ts`, and `tasks/todo.md`.
+
+- [v] Reproduce production's observable split: clicking RU synchronously writes `?lang=ru`, while `html.lang` and visible content remain English until a manual reload.
+- [v] Add a regression that catches the immediate URL/DOM mismatch and verifies RU content, lens preservation, reload persistence, and EN reversal.
+- [v] Apply the selected locale to the current document before reloading the dynamic demo modules.
+- [v] Run the focused browser acceptance test and the complete applicable test suite.
+- [v] Push the focused commit, then immediately update issue #36 and PR #34 with the evidence.
+
+## GitHub issue #37 — responsive read-only welcome modal (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation.spec.ts`, and `tasks/todo.md`.
+
+- [v] Inspect QA evidence and pin the modal against the requested Rules/Users views rather than the standalone `/demo` workspace.
+- [v] Add the four-viewport Acceptance regression for modal containment, content/actions, keyboard reachability, and close stability.
+- [v] Apply the smallest responsive overlay/modal correction without changing copy or interaction behavior.
+- [v] Run the focused browser Acceptance plus complete applicable web-demo tests.
+- [v] Push the focused commit, then immediately update issue #37 and PR #34 with the evidence.
+
+## GitHub issue #40 — responsive Device configuration (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Add `WIP` and post the DEV work-start comment before changing source.
+- [v] Reproduce the 320px/390px crop with a focused Acceptance regression covering all OS routing choices, selected state, 44px touch targets, wrapping, and document width — the unmodified 320px page measured 379px wide.
+- [v] Stack the existing routing controls on phones and contain long policy metadata without changing routing behavior or copy.
+- [v] Run the focused Acceptance test plus the complete applicable web-demo suites — controls 99/99, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push the focused commit, then immediately update issue #40 and PR #34 with the evidence; keep the consolidated release blocked on every remaining open bug.
+
+## GitHub issue #42 — responsive application policy choices (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA report/evidence, add `WIP`, and post the DEV work-start comment before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering all three choices, selected state before/after Block, 44px targets, and document width — targets measured 30px and selected state had no ARIA representation.
+- [v] Contain each phone selector without changing policy behavior, labels, or desktop composition.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — controls 100/100, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the release blocked on the remaining open bugs.
+
+## GitHub issue #46 — responsive Fleet Devices (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA report/evidence, add `WIP`, and post the DEV work-start comment before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering mobile Cards default, all required fleet fields, 44px controls, Details, and document width — mobile initialized with Table selected.
+- [v] Reuse the existing tile renderer on phones, make long evidence reachable, and add a read-only device detail sheet without changing fleet mutations or desktop default.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — controls 101/101, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the release blocked on the remaining open bugs.
+
+## GitHub issue #50 — responsive login and signup (in progress)
+
+Files: `cmd/aifw-demo/webdemo/login.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA/PM thread and four device-class evidence captures, add `WIP`, and post the DEV work-start scope before source changes.
+- [v] Reproduce auth containment and touch-target failures at 320x568, 360x640, 393x873, and 412x915 across login, validation/error, signup, and RU/EN states — the first field measured 40px at 320px.
+- [v] Bound the auth flex/card content and make every required phone interaction at least 44px without changing auth behavior or copy.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 102/102, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and post deterministic evidence while reserving physical iOS/Android proof for WA.
+
+## GitHub issue #38 — responsive Rules composition (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering header/history, every KPI, search/Filters, complete rule metadata, description access, detail flow, 44px targets, and document width — the 320px KPI strip contained 520px inside a 299px box and cards exposed only an unlabeled chevron.
+- [v] Recompose Rules for phones without changing rule data, filtering semantics, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 103/103, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #39 — responsive Overview composition (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering the enforcement banner/action, all traffic KPIs, chart labels/legend, complete application/user ranking data, 44px targets, and document width — the 320px traffic KPI strip contained 448px inside a 299px box.
+- [v] Recompose Overview for phones without changing dashboard data, chart values, navigation targets, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 104/104, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #41 — responsive Users & groups composition (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering all four risk metrics, People/Agents/Groups tabs, filters, complete directory identity/risk data, the detail flow, 44px targets, and document width — at 320px, the users table contained 600px of content inside a 299px box.
+- [v] Recompose Users & groups for phones without changing directory data, filters/tabs, risk values, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 105/105, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #43 — responsive Fleet Activity composition (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failure with a focused regression covering all six KPIs, provider filters, the complete search/filter/live/sort/density control set, full event prompt/status/provider/model/timing/token data, request details, 44px targets, and document width — at 320px, the KPI strip contained 672px inside a 299px surface and the provider row remained `nowrap` without a visible scroll affordance.
+- [v] Recompose Fleet Activity for phones without changing event data, filter/sort semantics, navigation, verdict meaning, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 106/106, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #44 — responsive Compliance and Audit chain (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Reproduce the 320px/390px failures with a focused regression covering framework/filter controls, readiness/Audit KPIs, complete control evidence/state, revision cards/timestamps, opened evidence/revision sheets, 44px targets, and document width — at 320px, the shared five-KPI strip contained 560px inside a 299px surface.
+- [v] Recompose Compliance and Audit chain for phones without changing evidence, readiness/verification state, revision data, timestamps, filtering, or read-only behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 107/107, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #45 — responsive Policies and Guardrails (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and archived phone evidence, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin the 320px/390px failures with a focused regression covering all policy summary/scope/mode/PII/budget fields, Guardrails outcome/intervention/coverage/detector details, navigation actions, 44px targets, and document width — baseline policy rows had no visible navigation affordance and the shared five-KPI strip contained 560px inside a 299px surface.
+- [v] Recompose both views into deliberate phone cards without changing policy, guardrail, detector, enforcement, or navigation semantics.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 108/108, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #47 — responsive Integrations cards (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and archived phone evidence, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin the 320px/390px failures with a focused regression covering all three sections, complete provider/status/description copy, setup actions, 44px targets, and document width; the baseline preserved inline desktop flex rows with right-cropped copy in WA's 320px/390px evidence.
+- [v] Recompose Integration cards for phones without changing connector availability, status meaning, setup requirements, or navigation.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 109/109, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #48 — responsive Live Demo workspace (in progress)
+
+Files: `cmd/aifw-demo/webdemo/workspace.css`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and archived 390px evidence, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin the 320px/390px failures with a focused regression covering all persona lenses, complete conversation and evaluation text, the sequential overview rail, identity/playback/Employees reachability, 44px targets, and document width — the baseline document expanded to 567px at a 320px viewport.
+- [v] Recompose the existing workspace for phones without changing scenario, lens, evaluation, identity, or playback behavior.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 110/110, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #49 — responsive public landing page (in progress)
+
+Files: `cmd/aifw-demo/webdemo/assets/styles.css`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and archived 390px evidence, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin the 320px/390px failures with a focused regression covering complete hero copy, all three scenario choices and selected state, all four check labels/results, complete request/verdict/footer content, 44px targets, and document width — the baseline forced the choices into a cropped `nowrap` rail.
+- [v] Recompose the existing landing trace for phones without changing copy, scenarios, selection/result behavior, check meaning, or desktop composition.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 111/111, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bug.
+
+## GitHub issue #51 — responsive EN/RU documentation (in progress)
+
+Files: `cmd/aifw-demo/webdemo/docs.html`, `cmd/aifw-demo/webdemo/ru/docs.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and all four archived 320px/390px EN/RU captures, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin both locale routes at both phone widths with a focused regression covering top navigation/sidebar containment, complete prose, readable numbered lists, stacked diagrams/nodes, complete allow/block callouts, and document width — the baseline expanded a 320px document to 562px.
+- [v] Recompose the existing documentation for phones without changing content, destinations, callout meaning, locale parity, or desktop composition.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1 across four locale/viewport combinations, controls 112/112, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; then begin—not skip—the requested quiet-window monitoring gate.

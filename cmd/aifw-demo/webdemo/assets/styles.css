@@ -601,17 +601,32 @@ td { color: var(--ink-2); }
   .feature { padding: 36px 0; gap: 22px; }
   .cta-band { margin: 54px 0; }
 
-  /* mini demo: chips become a swipe row; tighter steps; 2-col stats */
-  .trace-scenarios { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 10px; }
-  .trace-scenarios button { flex: none; }
+  /* mini demo: every scenario and result stays visible in the phone flow */
+  .hero-grid, .hero-grid > *, .trace-panel, .trace-head, .trace-body, .trace-req, .trace-steps, .trace-foot { min-width: 0; }
+  .hero h1, .hero .lede, .hero-proof li, .trace-head, .trace-req, .trace-verdict, .trace-foot { overflow-wrap: anywhere; }
+  .trace-head { flex-wrap: wrap; }
+  .trace-head > span { min-width: 0; }
+  .trace-scenarios { flex-wrap: wrap; overflow: visible; padding-bottom: 10px; }
+  .trace-scenarios button {
+    flex: 1 1 calc(50% - 3px);
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 9px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .trace-body { padding: 10px 14px 14px; }
   .trace-req { font-size: 0.9rem; padding: 10px 12px; }
-  .trace-steps li { font-size: 0.87rem; gap: 8px; padding: 6px 0 6px 30px; }
+  .trace-req > span { min-width: 0; overflow-wrap: anywhere; }
+  .trace-steps li { font-size: 0.87rem; gap: 8px; padding: 6px 0 6px 30px; align-items: start; }
   .trace-steps li .step-label { min-width: 62px; font-size: 0.64rem; }
+  .trace-steps li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
   .trace-steps::before { left: 9px; }
   .trace-steps li::before { left: 2px; width: 14px; height: 14px; }
   .trace-verdict { font-size: 0.88rem; padding: 10px 12px; }
-  .trace-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; padding: 10px 14px; }
+  .trace-foot { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 10px 14px; }
+  .trace-foot > span { min-width: 0; overflow-wrap: anywhere; }
 }
 
 .dg-chip { fill: var(--card); stroke: var(--line); }

@@ -29,3 +29,25 @@ func reconcileStartupRoutingTrust(proxyAddr, dashboardAddr, certPath string,
 	// disable the proxy when WCF routing is conclusively gone.
 	return true, nil
 }
+
+// activateStartupRouting makes exact CA trust a prerequisite of publishing any
+// proxy configuration. A missing or rotated CA is repaired first; routing stays
+// off unless the operating system subsequently trusts that exact certificate.
+func activateStartupRouting(proxyAddr, dashboardAddr, certPath string,
+	trusted func(string) bool,
+	installTrust func(string) error,
+	setRouting func(string, string, string) error,
+) error {
+	if !trusted(certPath) {
+		if err := installTrust(certPath); err != nil {
+			return fmt.Errorf("install startup CA trust: %w", err)
+		}
+	}
+	if !trusted(certPath) {
+		return errors.New("startup CA installation completed without trusting the exact certificate")
+	}
+	if err := setRouting(proxyAddr, dashboardAddr, certPath); err != nil {
+		return fmt.Errorf("configure startup routing: %w", err)
+	}
+	return nil
+}
