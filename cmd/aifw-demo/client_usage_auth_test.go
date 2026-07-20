@@ -749,6 +749,10 @@ func TestClientEnrollIssuesOnlyOpaqueLeastPrivilegeDeviceIdentity(t *testing.T) 
 	if claims["device_id"] != "device-123" || claims["token_use"] != tokenUseAccess {
 		t.Fatalf("device token scope mismatch: device_id=%v token_use=%v", claims["device_id"], claims["token_use"])
 	}
+	if failOpen, ok := claims[policyFailOpenClaim].(bool); !ok || !failOpen {
+		t.Fatalf("default fail-safe posture claim = %#v, want authenticated fail open", claims[policyFailOpenClaim])
+	}
+
 	roles := claimRoles(claims["roles"])
 	if len(roles) != 1 || roles[0] != "device" {
 		t.Fatalf("enrollment roles = %v, want only device", roles)
@@ -756,6 +760,29 @@ func TestClientEnrollIssuesOnlyOpaqueLeastPrivilegeDeviceIdentity(t *testing.T) 
 	devices := s.rt.fleetStore.Devices(rec.TenantID)
 	if len(devices) != 1 || devices[0].Email != "" {
 		t.Fatalf("unverified email was persisted: %+v", devices)
+	}
+
+	s.rt.setDeviceFailOpen(rec.TenantID, false)
+	closedReq := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(
+		`{"app_id":"app-a","device_id":"device-fail-closed","device":{"hostname":"closed-laptop"}}`,
+	))
+	closedRes := httptest.NewRecorder()
+	s.handleClientEnroll(closedRes, closedReq)
+	if closedRes.Code != http.StatusOK {
+		t.Fatalf("fail-closed enrollment status = %d: %s", closedRes.Code, closedRes.Body.String())
+	}
+	var closedResponse struct {
+		AuthToken string `json:"auth_token"`
+	}
+	if err := json.NewDecoder(closedRes.Body).Decode(&closedResponse); err != nil {
+		t.Fatal(err)
+	}
+	closedClaims, err := s.rt.orgSigner.VerifyJWT(closedResponse.AuthToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failOpen, ok := closedClaims[policyFailOpenClaim].(bool); !ok || failOpen {
+		t.Fatalf("fail-closed posture claim = %#v, want authenticated false", closedClaims[policyFailOpenClaim])
 	}
 }
 
@@ -797,6 +824,7 @@ func TestClientRefreshRejectsCrossDeviceWithoutConsumingToken(t *testing.T) {
 		t.Fatalf("cross-device status = %d, want %d: %s", wrongRes.Code, http.StatusUnauthorized, wrongRes.Body.String())
 	}
 
+	s.rt.setDeviceFailOpen("tenant-a", false)
 	rightReq := httptest.NewRequest(http.MethodPost, "/api/client/refresh", strings.NewReader(
 		`{"app_id":"app-a","device_id":"device-123","refresh_token":"`+enrolled.RefreshToken+`"}`,
 	))
@@ -807,12 +835,20 @@ func TestClientRefreshRejectsCrossDeviceWithoutConsumingToken(t *testing.T) {
 	}
 	var rotated struct {
 		RefreshToken string `json:"refresh_token"`
+		AuthToken    string `json:"auth_token"`
 	}
 	if err := json.NewDecoder(rightRes.Body).Decode(&rotated); err != nil {
 		t.Fatal(err)
 	}
 	if rotated.RefreshToken == "" || rotated.RefreshToken == enrolled.RefreshToken {
 		t.Fatal("refresh did not return a distinct replacement token")
+	}
+	rotatedClaims, err := s.rt.orgSigner.VerifyJWT(rotated.AuthToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failOpen, ok := rotatedClaims[policyFailOpenClaim].(bool); !ok || failOpen {
+		t.Fatalf("refreshed fail-safe posture claim = %#v, want authenticated false", rotatedClaims[policyFailOpenClaim])
 	}
 
 	replayReq := httptest.NewRequest(http.MethodPost, "/api/client/refresh", strings.NewReader(

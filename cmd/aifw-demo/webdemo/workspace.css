@@ -298,21 +298,75 @@ body {
   .console { grid-template-columns: 220px 1fr; }
 }
 @media (max-width: 768px) {
+  body { min-width: 0; }
   .ws-topbar { padding: 10px 14px; gap: 10px; flex-wrap: wrap; }
   .ws-brand-text .org { font-size: 8px; }
   .ws-brand-text .product { font-size: 12px; }
   .ws-pulse { font-size: 10px; padding: 4px 8px; }
   .ws-actions { gap: 5px; }
-  .lens-bar { padding: 10px 14px; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .lens-chip { flex-shrink: 0; padding: 6px 10px; font-size: 11px; white-space: nowrap; }
-  .scene-stage { padding: 16px 14px; }
-  .msg-user, .msg-allow, .msg-block, .msg-restricted, .msg-observed { max-width: 92%; font-size: 13px; }
-  .stage-controls { right: 14px; bottom: 14px; }
+  body > .ws-topbar + div { min-width: 0; flex-wrap: wrap; padding: 8px 14px !important; }
+  body > .ws-topbar + div > span { min-width: 0; overflow-wrap: anywhere; }
+  .lens-bar { min-width: 0; padding: 10px 14px; gap: 6px; flex-wrap: wrap; overflow: visible; }
+  .lens-chip {
+    flex: 1 1 calc(50% - 3px);
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 3px 5px;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .lens-chip .lens-lbl, .lens-chip .lens-sub { min-width: 0; overflow-wrap: anywhere; }
+  .ws-main { flex: 0 0 auto; min-width: 0; }
+  .scene-stage { min-width: 0; padding: 16px 14px; }
+  .stage-hint { min-width: 0; flex-wrap: wrap; align-items: flex-start; }
+  .stage-hint > span { min-width: 0; overflow-wrap: anywhere; }
+  .beat-dots { margin-left: 0; }
+  .actor-row { min-width: 0; align-items: flex-start; }
+  .actor-row > div:last-child { min-width: 0; }
+  .actor-name, .actor-role { overflow-wrap: anywhere; }
+  .scene-chat, #narrator-mount { min-width: 0; }
+  .msg-user, .msg-allow, .msg-block, .msg-restricted, .msg-observed {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .scene-chat > :is(.msg-allow, .msg-block, .msg-restricted, .msg-observed) {
+    max-height: none;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+  .md-code, .verdict-note { overflow-wrap: anywhere; word-break: break-word; }
+  .pipeline { min-width: 0; align-items: stretch; }
+  .pipe { max-width: 100%; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+  .narrator-card { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+  .stage-cta-row { min-width: 0; margin-top: 0; padding-top: 4px; flex-wrap: wrap; }
+  .cta-take { max-width: 100%; min-height: 44px; white-space: normal; }
+  .stage-controls { position: static; align-self: flex-end; flex-wrap: wrap; }
+  .stage-controls button { width: 44px; height: 44px; }
+  .rail {
+    min-width: 0;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  .feed-item { min-width: 0; flex-wrap: wrap; }
   .console { grid-template-columns: 1fr; }
   .con-picker { max-height: 200px; border-right: none; border-bottom: 0.5px solid var(--border); }
   .con-compose { padding: 10px 14px 14px; }
   .con-textarea { font-size: 14px; }
-  .drawer-strip { padding: 8px 14px; }
+  .drawer-strip { min-width: 0; padding: 8px 14px; flex-wrap: wrap; }
+  .drawer-tab { min-height: 44px; }
+  .drawer-strip-meta { flex: 1 1 100%; min-width: 0; margin-left: 0; overflow-wrap: anywhere; }
 }
 @media (max-width: 480px) {
   .ws-topbar { padding: 8px 10px; }
