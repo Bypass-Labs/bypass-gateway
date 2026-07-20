@@ -950,7 +950,7 @@ jobs:
             function Invoke-PACDecision(
               [string] $PACText,
               [string] $URL,
-              [string] $Host
+              [string] $RequestHost
             ) {
               $pacRunner = Join-Path $env:RUNNER_TEMP `
                 "wcf-pac-$([guid]::NewGuid().ToString('N')).js"
@@ -970,7 +970,7 @@ jobs:
                 Set-Content -LiteralPath $pacRunner `
                   -Value ($shim + "`r`n" + $PACText + "`r`n" + $entrypoint) `
                   -Encoding utf8 -NoNewline
-                $decision = @(& cscript.exe //NoLogo $pacRunner $URL $Host)
+                $decision = @(& cscript.exe //NoLogo $pacRunner $URL $RequestHost)
                 if ($LASTEXITCODE -ne 0) {
                   throw "cscript exited $LASTEXITCODE while evaluating $URL"
                 }
@@ -983,10 +983,10 @@ jobs:
             function Assert-PACDecision(
               [string] $PACText,
               [string] $URL,
-              [string] $Host,
+              [string] $RequestHost,
               [string] $Expected
             ) {
-              $actual = Invoke-PACDecision $PACText $URL $Host
+              $actual = Invoke-PACDecision $PACText $URL $RequestHost
               if ($actual -ne $Expected) {
                 throw "PAC decision for $URL was '$actual', expected '$Expected'"
               }
