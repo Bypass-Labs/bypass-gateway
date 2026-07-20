@@ -392,6 +392,11 @@ describe('presentation control contracts', () => {
     expect(app).toContain("unknown:'Unknown / legacy'");
   });
 
+  test('activity search covers every displayed rule evidence field', () => {
+    expect(app).toContain("e.detection,...(e.matched||[]),...(e.rule_outcomes||[]).map(outcome=>outcome.rule_id||'')");
+    expect(app).toContain("e.source+' '+evidence");
+  });
+
   test('application policy exposes three real modes and per-application lifecycle operations', () => {
     for (const mode of ['monitor_only', 'allowlist', 'denylist']) {
       expect(app).toContain(`${mode}: {`);
