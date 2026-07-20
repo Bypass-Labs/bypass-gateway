@@ -165,6 +165,10 @@ func TestSmokeGatewayServesDeterministicSignedV2PolicyForEnrolledClient(t *testi
 		bundle.BundleVersion == "" || bundle.EvidenceProof == nil || bundle.EvidenceProof.KeyID != smokePolicyKeyID {
 		t.Fatalf("policy bundle identity = %+v", bundle)
 	}
+	if bundle.TrafficModes["windows"] != "all_plus_exclusions" ||
+		len(bundle.TrafficExclusions["windows"]) != 4 {
+		t.Fatalf("initial Windows traffic exclusions = %+v", bundle.TrafficExclusions)
+	}
 	if first.Header().Get("ETag") != `"`+bundle.BundleVersion+`"` {
 		t.Fatalf("ETag = %q", first.Header().Get("ETag"))
 	}
@@ -228,6 +232,42 @@ func TestSmokeGatewayServesDeterministicSignedV2PolicyForEnrolledClient(t *testi
 	}
 	if !ed25519.Verify(ed25519.PublicKey(publicKey), payload, signature) {
 		t.Fatal("policy bundle evidence proof did not verify against the published JWKS")
+	}
+
+	setExclusionStage := func(stage string) {
+		t.Helper()
+		res := httptest.NewRecorder()
+		gateway.ServeHTTP(res, httptest.NewRequest(http.MethodPost,
+			"/control/traffic-exclusions?stage="+stage, nil))
+		if res.Code != http.StatusOK {
+			t.Fatalf("set traffic exclusion stage %q = %d %s", stage, res.Code, res.Body.String())
+		}
+	}
+	setExclusionStage("replacement")
+	replacementResponse := requestPolicy(enrollment.Token)
+	var replacement smokePolicyBundle
+	if replacementResponse.Code != http.StatusOK {
+		t.Fatalf("replacement policy bundle = %d %s", replacementResponse.Code, replacementResponse.Body.String())
+	}
+	if err := json.Unmarshal(replacementResponse.Body.Bytes(), &replacement); err != nil {
+		t.Fatal(err)
+	}
+	if replacement.BundleVersion == bundle.BundleVersion || len(replacement.TrafficExclusions["windows"]) != 1 ||
+		replacement.TrafficExclusions["windows"][0] != (smokeTrafficExclusion{Type: "path", Value: "/replacement"}) {
+		t.Fatalf("replacement Windows traffic exclusions = %+v", replacement.TrafficExclusions)
+	}
+	setExclusionStage("removed")
+	removedResponse := requestPolicy(enrollment.Token)
+	var removed smokePolicyBundle
+	if removedResponse.Code != http.StatusOK {
+		t.Fatalf("removed policy bundle = %d %s", removedResponse.Code, removedResponse.Body.String())
+	}
+	if err := json.Unmarshal(removedResponse.Body.Bytes(), &removed); err != nil {
+		t.Fatal(err)
+	}
+	if removed.BundleVersion == replacement.BundleVersion || removed.TrafficModes["windows"] != "all_plus_exclusions" ||
+		len(removed.TrafficExclusions) != 0 {
+		t.Fatalf("removed Windows traffic exclusions = modes %+v exclusions %+v", removed.TrafficModes, removed.TrafficExclusions)
 	}
 
 	if unauthorized := requestPolicy(""); unauthorized.Code != http.StatusUnauthorized {
@@ -786,17 +826,18 @@ func TestSmokeGatewayDesktopRoleRoutingPhasesAreDeterministicAndExtensionIsolate
 	for phase, mode := range map[string]string{
 		"routing-ai-only": "ai_only", "routing-all": "all", "routing-all-plus-exclusions": "all_plus_exclusions",
 	} {
-		if got := bundles[phase].TrafficModes; len(got) != 1 || got["linux"] != mode {
+		if got := bundles[phase].TrafficModes; len(got) != 2 || got["linux"] != mode || got["windows"] != "all_plus_exclusions" {
 			t.Fatalf("%s traffic_modes = %+v", phase, got)
 		}
 	}
-	if got := bundles["routing-all-plus-exclusions"].TrafficExclusions; len(got) != 1 ||
-		len(got["linux"]) != 1 || got["linux"][0] != (smokeTrafficExclusion{Type: "host", Value: "excluded-ai.test"}) {
+	if got := bundles["routing-all-plus-exclusions"].TrafficExclusions; len(got) != 2 ||
+		len(got["linux"]) != 1 || got["linux"][0] != (smokeTrafficExclusion{Type: "host", Value: "excluded-ai.test"}) ||
+		len(got["windows"]) != 4 {
 		t.Fatalf("all_plus_exclusions traffic_exclusions = %+v", got)
 	}
 	for _, phase := range []string{"routing-ai-only", "routing-all"} {
-		if got := bundles[phase].TrafficExclusions; len(got) != 0 {
-			t.Fatalf("%s unexpectedly retained traffic_exclusions = %+v", phase, got)
+		if got := bundles[phase].TrafficExclusions; len(got) != 1 || len(got["windows"]) != 4 {
+			t.Fatalf("%s traffic_exclusions = %+v", phase, got)
 		}
 	}
 
