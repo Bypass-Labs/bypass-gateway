@@ -1146,9 +1146,13 @@ jobs:
               $env:APPDATA = $previousAppData
               $env:WCF_DISABLE_UPDATE_CHECK = $previousDisableUpdate
             }
+            # Startup automatically installs trust and enables routing for an
+            # enrolled client. Mark the attempt before polling so failure
+            # cleanup also covers a partial automatic activation.
+            $routingAttempted = $true
             $policySession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
             $csrf = $null
-            $policyReady = $false
+            $activeProtectionReady = $false
             for ($attempt = 0; $attempt -lt 100; $attempt++) {
               if ($client.HasExited) { break }
               try {
@@ -1160,49 +1164,30 @@ jobs:
                   $status = Invoke-RestMethod "$clientDashboardURL/api/status" `
                     -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
                     -TimeoutSec 2 -NoProxy
-                  if ($status.policy_sync_ready -and $status.authenticated) {
-                    $policyReady = $true
+                  if ($status.policy_sync_ready -and $status.authenticated -and
+                      -not $status.routing_busy -and $status.system_proxy_set -and
+                      $status.routing_state -eq 'ready' -and -not $status.routing_partial -and
+                      $status.tls_trusted -and -not $status.tls_trust_cleanup_required -and
+                      $status.enforcement_ready) {
+                    $activeProtectionReady = $true
                     break
                   }
                 }
               } catch {
-                # Startup and initial signed-policy sync are concurrent.
+                # Startup policy sync and serialized trust/routing activation
+                # are concurrent; transient reads are retried.
               }
               Start-Sleep -Milliseconds 200
             }
-            if (-not $policyReady) {
-              throw "Active-uninstall client did not become ready: $($status | ConvertTo-Json -Depth 5 -Compress)"
-            }
-            $routingAttempted = $true
-            try {
-              $routingResult = Invoke-RestMethod "$clientDashboardURL/api/proxy-env" -Method Post `
-                -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
-                -ContentType 'application/json' -Body '{"enable":true}' -TimeoutSec 15 -NoProxy
-              if (-not $routingResult.ok -or -not $routingResult.enabled) {
-                throw "Active-uninstall setup could not enable routing: $($routingResult | ConvertTo-Json -Depth 5 -Compress)"
-              }
-            } catch {
-              $routingFailure = $_
-              Write-NativeRoutingDiagnostics 'active-uninstall protection enable' $routingFailure
-              throw $routingFailure
+            if (-not $activeProtectionReady) {
+              $activeProtectionFailure = [InvalidOperationException]::new(
+                "Active-uninstall client did not finish automatic startup protection"
+              )
+              Write-NativeRoutingDiagnostics 'active-uninstall startup protection' `
+                $activeProtectionFailure
+              throw $activeProtectionFailure
             }
             $routingEnabled = $true
-            $activeReady = $false
-            for ($attempt = 0; $attempt -lt 50; $attempt++) {
-              $status = Invoke-RestMethod "$clientDashboardURL/api/status" `
-                -WebSession $policySession -Headers @{ 'X-WCF-CSRF' = $csrf.Value } `
-                -TimeoutSec 2 -NoProxy
-              if ($status.system_proxy_set -and $status.routing_state -eq 'ready' -and
-                  $status.tls_trusted -and $status.enforcement_ready) {
-                $activeReady = $true
-                break
-              }
-              Start-Sleep -Milliseconds 200
-            }
-            if (-not $activeReady) {
-              Write-NativeRoutingDiagnostics 'active-uninstall protection readiness' $null
-              throw "Active-uninstall setup was incomplete: $($status | ConvertTo-Json -Depth 5 -Compress)"
-            }
             $caPath = Join-Path $activeProfileRoot 'WCF\ca\wfca.crt'
             $caCertificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($caPath)
             $caThumbprint = $caCertificate.Thumbprint
