@@ -25,6 +25,13 @@ EXTENSION_HARNESS = pathlib.Path(__file__).with_name(
 INSTALLED_PRODUCT_HARNESS = pathlib.Path(__file__).with_name(
     "linux-installed-product-journey.sh"
 )
+RPM_SPEC = (
+    pathlib.Path(__file__).parents[2]
+    / "deployments"
+    / "linux"
+    / "wcf-client.spec"
+)
+CI_WORKFLOW = pathlib.Path(__file__).parents[2] / ".github" / "workflows" / "ci.yml"
 
 
 class FedoraChromiumPathTests(unittest.TestCase):
@@ -50,6 +57,60 @@ class FedoraChromiumPathTests(unittest.TestCase):
         self.assertIn('[[ -x "$chromium_binary"', body)
         self.assertIn('--browser-executable "$chromium_binary"', body)
         self.assertNotRegex(body, r"/usr/bin/chromium(?:\s|$)")
+
+
+class FedoraPackageCleanupTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.source = HARNESS.read_text(encoding="utf-8")
+        cls.legacy_source = LEGACY_HARNESS.read_text(encoding="utf-8")
+        cls.spec = RPM_SPEC.read_text(encoding="utf-8")
+        cls.ci = CI_WORKFLOW.read_text(encoding="utf-8")
+
+    def test_rpm_owns_its_package_specific_documentation_directory(self) -> None:
+        self.assertIn("%dir %{_docdir}/wcf-client", self.spec)
+        self.assertIn(
+            "rpm -qf --qf '%{NAME}\\n' /usr/share/doc/wcf-client",
+            self.source,
+        )
+
+    def test_pristine_and_removal_gates_cover_the_owned_directory(self) -> None:
+        self.assertIn("package_payload_paths=(", self.source)
+        self.assertIn("  /usr/share/doc/wcf-client\n", self.source)
+        self.assertEqual(
+            self.source.count('for payload_path in "${package_payload_paths[@]}"'),
+            2,
+        )
+        self.assertIn(
+            "assert_package_payload_absent || cleanup_failure=1",
+            self.source,
+        )
+        self.assertIn(
+            "if ((package_install_attempted == 1)) && ! rpm -q wcf-client",
+            self.source,
+        )
+        self.assertIn(
+            '"package_documentation_directory_removed": true',
+            self.source,
+        )
+
+    def test_legacy_and_ci_gates_cover_directory_ownership_and_cleanup(self) -> None:
+        self.assertIn(
+            '"/usr/share/doc/wcf-client",',
+            self.legacy_source,
+        )
+        self.assertIn(
+            '"package_documentation_directory_removed": true',
+            self.legacy_source,
+        )
+        self.assertIn(
+            "[%{FILEMODES:perms} %{FILENAMES}\\n]",
+            self.ci,
+        )
+        self.assertIn(
+            "drwxr-xr-x /usr/share/doc/wcf-client",
+            self.ci,
+        )
 
 
 class InstalledProductNodeRuntimeTests(unittest.TestCase):

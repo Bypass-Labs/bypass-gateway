@@ -355,6 +355,13 @@ headed_browser_pid=""
 headed_browser_profile=""
 headed_success_qualified=false
 headed_certificate_error_qualified=false
+package_payload_paths=(
+  /usr/bin/wcf-client
+  /usr/lib/systemd/user/wcf-client.service
+  /usr/share/applications/wcf-client.desktop
+  /usr/share/doc/wcf-client
+  /usr/share/doc/wcf-client/README.Linux
+)
 
 log_step() {
   printf '\n==> %s\n' "$*"
@@ -362,6 +369,13 @@ log_step() {
 
 sleep_briefly() {
   sleep 0.1
+}
+
+assert_package_payload_absent() {
+  local path
+  for path in "${package_payload_paths[@]}"; do
+    [[ ! -e "$path" && ! -L "$path" ]] || return 1
+  done
 }
 
 assert_background_service_autolaunch_suppressed() {
@@ -1966,6 +1980,9 @@ on_exit() {
     [[ ! -e "$HOME/.wcf" && ! -L "$HOME/.wcf" ]] || cleanup_failure=1
     package_installed=0
   fi
+  if ((package_install_attempted == 1)) && ! rpm -q wcf-client >/dev/null 2>&1; then
+    assert_package_payload_absent || cleanup_failure=1
+  fi
   if ((cleanup_failure == 0)); then
     remove_owned_tree "$work_dir" "$work_dir/.wcf-linux-fedora-smoke-owner" \
       "/tmp/wcf-linux-fedora-smoke." || cleanup_failure=1
@@ -2004,6 +2021,7 @@ expected = {
     "/usr/bin/wcf-client",
     "/usr/lib/systemd/user/wcf-client.service",
     "/usr/share/applications/wcf-client.desktop",
+    "/usr/share/doc/wcf-client",
     "/usr/share/doc/wcf-client/README.Linux",
 }
 assert actual == expected, (actual, expected)
@@ -2094,8 +2112,7 @@ rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort \
   >"$evidence_dir/rpm-packages-before.txt"
 
 rpm -q wcf-client >/dev/null 2>&1 && die 'wcf-client is already installed'
-for payload_path in /usr/bin/wcf-client /usr/lib/systemd/user/wcf-client.service \
-  /usr/share/applications/wcf-client.desktop /usr/share/doc/wcf-client/README.Linux; do
+for payload_path in "${package_payload_paths[@]}"; do
   [[ ! -e "$payload_path" && ! -L "$payload_path" ]] || \
     die "pre-existing candidate package payload exists: $payload_path"
 done
@@ -2181,6 +2198,8 @@ rpm -V wcf-client >"$evidence_dir/rpm-verify-after-install.txt"
 [[ ! -s "$evidence_dir/rpm-verify-after-install.txt" ]] || die 'installed RPM payload failed verification'
 rpm -q --scripts wcf-client >"$evidence_dir/rpm-installed-scripts.txt"
 [[ ! -s "$evidence_dir/rpm-installed-scripts.txt" ]] || die 'installed RPM unexpectedly has lifecycle scripts'
+[[ "$(rpm -qf --qf '%{NAME}\n' /usr/share/doc/wcf-client)" == wcf-client ]] || \
+  die 'installed RPM does not own its package-specific documentation directory'
 [[ ! -e "$HOME/.wcf" && ! -L "$HOME/.wcf" \
   && ! -e "$user_unit" && ! -L "$user_unit" \
   && ! -e "$environment_file" && ! -L "$environment_file" ]] || \
@@ -2653,8 +2672,7 @@ package_installed=0
 rpm -q wcf-client >/dev/null 2>&1 && die 'dnf removal left wcf-client installed'
 [[ ! -e "$HOME/.wcf" && ! -L "$HOME/.wcf" ]] || \
   die 'dnf removal recreated WCF runtime state after exact cleanup'
-for payload_path in /usr/bin/wcf-client /usr/lib/systemd/user/wcf-client.service \
-  /usr/share/applications/wcf-client.desktop /usr/share/doc/wcf-client/README.Linux; do
+for payload_path in "${package_payload_paths[@]}"; do
   [[ ! -e "$payload_path" && ! -L "$payload_path" ]] || die "dnf removal retained payload: $payload_path"
 done
 systemctl --user daemon-reload
@@ -2747,6 +2765,7 @@ cat >"$evidence_dir/result.json" <<EOF
   "policy_capability": "rule_priority_admin_v1",
   "security_cleanup_verified": true,
   "package_removed": true,
+  "package_documentation_directory_removed": true,
   "hosts_restored_byte_for_byte": true
 }
 EOF
