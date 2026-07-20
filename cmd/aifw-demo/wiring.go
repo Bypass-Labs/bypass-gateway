@@ -109,7 +109,7 @@ type demoRuntime struct {
 	// so dashboard and client-sync requests agree across gateway instances.
 	deviceTrafficModes sync.Map
 	// Client auto-update remains an in-process demo setting.
-	deviceAutoUpdate   sync.Map
+	deviceAutoUpdate sync.Map
 	// Per-OS exclusions use the same durable production record as routing modes;
 	// this map is the no-Postgres fallback.
 	deviceTrafficExclusions sync.Map
