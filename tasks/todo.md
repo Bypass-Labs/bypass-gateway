@@ -95,7 +95,11 @@ Files: `cmd/wcf-client/dashboard_security.go`, `cmd/wcf-client/dashboard_securit
 
 - [v] Reproduce the documented-account 401 and confirm production uses Firebase verification for new accounts while the repository already supports a private built-in admin fixture.
 - [v] Pin the missing deploy contract: current preflight proves readiness but never verifies that a stable QA fixture can authenticate.
-- [ ] Hold implementation for the security/operations choice recorded on issue #35; continue independent technical fixes meanwhile.
+- [v] Record PM approval to make email verification optional temporarily and remove `needs-pm` before changing auth behavior.
+- [v] Add a failing deployment-contract regression proving both candidate preflight and the live service enable the existing explicit unverified-native-signup opt-in.
+- [v] Enable the approved opt-in in both launch paths without adding credentials, a reset endpoint, or a new authentication bypass.
+- [v] Verify deployment contracts plus the existing native register/login/onboarding browser and Go Acceptance coverage.
+- [v] Push the focused commit, then immediately update issue #35 and PR #34 with the evidence.
 
 ## GitHub issue #36 — live-demo language switch (in progress)
 
