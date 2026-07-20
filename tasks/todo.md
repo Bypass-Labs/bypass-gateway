@@ -221,3 +221,14 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
 - [v] Recompose Compliance and Audit chain for phones without changing evidence, readiness/verification state, revision data, timestamps, filtering, or read-only behavior.
 - [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 107/107, presentation 9/9, unit 141/141, and the complete Go demo package passed.
 - [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.
+
+## GitHub issue #45 — responsive Policies and Guardrails (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Read the complete WA finding and archived phone evidence, add `WIP`, and post the DEV work-start scope before changing source.
+- [v] Pin the 320px/390px failures with a focused regression covering all policy summary/scope/mode/PII/budget fields, Guardrails outcome/intervention/coverage/detector details, navigation actions, 44px targets, and document width — baseline policy rows had no visible navigation affordance and the shared five-KPI strip contained 560px inside a 299px surface.
+- [v] Recompose both views into deliberate phone cards without changing policy, guardrail, detector, enforcement, or navigation semantics.
+- [v] Run the focused Acceptance plus complete applicable browser, unit, and Go demo suites — focused 1/1, controls 108/108, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push one focused commit to PR #34, apply `Pending PR`, and immediately post the issue evidence; keep the consolidated release blocked on the remaining open bugs.

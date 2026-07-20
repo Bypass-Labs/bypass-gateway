@@ -1034,6 +1034,7 @@
   .rsk-rules .prow .psumm{grid-area:sum;display:flex;gap:6px 12px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px;color:var(--muted);}
   .rsk-rules .prow .psumm .pc{white-space:nowrap;}
   .rsk-rules .prow .psumm .ml{color:var(--faint);}
+  .rsk-rules .prow .pgo{display:none;}
   .rsk-rules .pbadge{display:inline-flex;align-items:center;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:600;margin-left:5px;vertical-align:1px;}
   .rsk-rules .pbadge.deny{background:var(--blocked-bg);color:var(--blocked);}
   .rsk-rules .pbadge.staged{background:var(--monitored-bg);color:var(--monitored);}
@@ -1075,11 +1076,11 @@
     .rules-page-head .page-head .ph-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
     .rules-page-head .page-head .ph-actions .btn{width:100%;min-width:0;padding:6px 8px;white-space:normal;text-align:center;}
     .rules-page-head .ph-meta{margin:-4px 0 16px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
-    .rsk-rules .an-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;}
-    .rsk-rules .an-stat{min-width:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);}
-    .rsk-rules .an-stat:nth-child(2n){border-right:0;}
-    .rsk-rules .an-stat:last-child{grid-column:1/-1;border-right:0;border-bottom:0;}
-    .rsk-rules .an-stat .k{white-space:normal;overflow-wrap:anywhere;}
+    .rsk-rules .an-stats,.wc.rsk-rules .an-stats,.wc .rsk-rules .an-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;}
+    .rsk-rules .an-stat,.wc.rsk-rules .an-stat,.wc .rsk-rules .an-stat{min-width:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);}
+    .rsk-rules .an-stat:nth-child(2n),.wc.rsk-rules .an-stat:nth-child(2n),.wc .rsk-rules .an-stat:nth-child(2n){border-right:0;}
+    .rsk-rules .an-stat:last-child,.wc.rsk-rules .an-stat:last-child,.wc .rsk-rules .an-stat:last-child{grid-column:1/-1;border-right:0;border-bottom:0;}
+    .rsk-rules .an-stat .k,.wc.rsk-rules .an-stat .k,.wc .rsk-rules .an-stat .k{white-space:normal;overflow-wrap:anywhere;}
     .rsk-rules .rl-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;}
     .rsk-rules .rl-search{grid-column:1/-1;width:100%;}
     .rsk-rules .rl-search input,.rsk-rules .filters-btn{min-width:0;min-height:44px;}
@@ -1105,6 +1106,53 @@
     .rsk-rules .seg.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;}
     .rsk-rules .seg.mini button{min-width:0;min-height:44px;padding:0 5px;}
     .rsk-rules .rchk{width:44px;height:44px;}
+    .rsk-rules .pol-shell{display:flex;flex-direction:column;gap:10px;margin-bottom:14px;}
+    .rsk-rules .prow{min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"team team" "models tools" "scopes guard" "limits denied" "action action";gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px;overflow:visible;}
+    .rsk-rules .prow>*{min-width:0;}
+    .rsk-rules .prow .pteam{grid-area:team;overflow-wrap:anywhere;word-break:break-word;}
+    .rsk-rules .prow .pteam>b{display:block;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .rsk-rules .prow .pteam .pbadge{margin:5px 5px 0 0;white-space:normal;overflow-wrap:anywhere;}
+    .rsk-rules .prow .pteam .sub{margin-top:7px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .rsk-rules .prow .psumm{display:contents;}
+    .rsk-rules .prow .psumm .pc,.rsk-rules .prow .pden{min-width:0;justify-self:stretch;display:flex;flex-direction:column;align-items:flex-start;gap:4px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .rsk-rules .prow .psumm .pc::before,.rsk-rules .prow .pden::before{content:attr(data-mobile-label);font-family:var(--sans);font-size:10px;font-weight:600;line-height:1.2;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);}
+    .rsk-rules .prow .psumm .pc-models{grid-area:models;}
+    .rsk-rules .prow .psumm .pc-tools{grid-area:tools;}
+    .rsk-rules .prow .psumm .pc-scopes{grid-area:scopes;}
+    .rsk-rules .prow .psumm .pc-guard{grid-area:guard;}
+    .rsk-rules .prow .psumm .pc-limits{grid-area:limits;}
+    .rsk-rules .prow .pden{grid-area:denied;color:var(--muted);}
+    .rsk-rules .prow .psumm .ml{display:none;}
+    .rsk-rules .prow .pgo{grid-area:action;min-height:44px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--accent);display:flex;align-items:center;justify-content:center;font-family:var(--sans);font-size:12px;font-weight:600;}
+    .g2 .g2-sec{min-width:0;padding:14px;}
+    .g2 .g2-sech{min-width:0;flex-wrap:wrap;}
+    .g2 .g2-sech.clickable{min-height:44px;}
+    .g2 .g2-secht h2,.g2 .g2-secht p{white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .g2 .g2-secact{flex:1 1 100%;margin-left:46px;}
+    .g2 .g2-secact .btn{min-height:44px;white-space:normal;}
+    .g2 .g2-tiles{grid-template-columns:minmax(0,1fr);}
+    .g2 .g2-tile{min-width:0;}
+    .g2 .g2-tile span{white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .g2 .g2-gaps{overflow-wrap:anywhere;word-break:break-word;}
+    .g2 .g2-interv{display:grid;grid-template-columns:minmax(0,1fr);}
+    .g2 .g2-ichip{min-width:0;width:100%;min-height:44px;white-space:normal;flex-wrap:wrap;overflow-wrap:anywhere;word-break:break-word;}
+    .g2 .g2-kwchips .pchipx{width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .g2 .g2-topichead{min-width:0;min-height:44px;}
+    .g2 .g2-tmain b,.g2 .g2-tdesc,.g2 .g2-tmeta{white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .g2 .g2-item,.g2 .g2-itemmain,.g2 .g2-itemsub{min-width:0;}
+    .g2 .g2-itemmain{flex-wrap:wrap;}
+    .g2 .g2-itemmain b,.g2 .g2-itemsub{white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .g2 .g-row{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:7px;}
+    .g2 .g-row .g-team{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;}
+    .g2 .g-row .g-ctrl{min-width:0;width:100%;}
+    .g2 .g-row .seg.mini{grid-template-columns:repeat(3,minmax(0,1fr));width:100%;}
+    .g2 .g2-covrow>*{min-width:0;}
+    .g2 .g2-covstate{width:100%;white-space:normal;overflow-wrap:anywhere;}
+    .g2 .g2-covmain b,.g2 .g2-covmain span{white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .g2 .g2-covmeta{min-width:0;flex-wrap:wrap;justify-content:flex-start;white-space:normal;}
+    .g2 .g2-kv{min-width:0;flex-direction:column;gap:3px;}
+    .g2 .g2-kv b{text-align:left;overflow-wrap:anywhere;word-break:break-word;}
+    .g2 .g2-morelink{min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;}
   }
   .rf-sheet-field{margin-bottom:12px;}
   .rf-sheet-field label{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);margin-bottom:5px;}
@@ -11228,13 +11276,14 @@ function wcPolIndexPaint(root){
     return `<button type="button" class="prow" data-team="${esc(r.name)}">
       <span class="pteam"><b>${esc(wcRolePretty(r))}</b>${scopeBadge}${denyBadge}${stagedBadge}<span class="sub">${applies}${r.extends&&r.extends.length?' · '+esc(tr('d.pol.inherits'))+' '+r.extends.map(x=>esc(wcRolePretty({name:x}))).join(', '):''} · ${t.users} ${tr('d.pol.members')}</span></span>
       <span class="psumm">
-        <span class="pc"><span class="ml">${tr('d.pol.col.models')} </span>${ma}</span>
-        <span class="pc"><span class="ml">${tr('d.pol.col.tools')} </span>${ta}</span>
-        <span class="pc"><span class="ml">${tr('d.pol.col.scopes')} </span>${sa}</span>
-        <span class="pc">${esc(guard)}</span>
-        <span class="pc">${esc(limits)}</span>
+        <span class="pc pc-models" data-mobile-label="${tr('d.pol.col.models')}"><span class="ml">${tr('d.pol.col.models')} </span>${ma}</span>
+        <span class="pc pc-tools" data-mobile-label="${tr('d.pol.col.tools')}"><span class="ml">${tr('d.pol.col.tools')} </span>${ta}</span>
+        <span class="pc pc-scopes" data-mobile-label="${tr('d.pol.col.scopes')}"><span class="ml">${tr('d.pol.col.scopes')} </span>${sa}</span>
+        <span class="pc pc-guard" data-mobile-label="${tr('d.pol.col.guardrails')}">${esc(guard)}</span>
+        <span class="pc pc-limits" data-mobile-label="${tr('d.pol.col.limits')}">${esc(limits)}</span>
       </span>
-      <span class="pden ${t.blocked&&!ma?'bad':''}">${t.blocked?t.blocked+' '+tr('d.pol.denied'):'—'}</span>
+      <span class="pden ${t.blocked&&!ma?'bad':''}" data-mobile-label="${tr('d.pol.col.denied')}">${t.blocked?t.blocked+' '+tr('d.pol.denied'):'—'}</span>
+      <span class="pgo">${tr('d.ug.gr_openpolicy')}</span>
     </button>`;
   }).join('');
   root.innerHTML=`<div class="rsk-rules">
