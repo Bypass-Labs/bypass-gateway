@@ -1139,13 +1139,14 @@ async function loadOnboardingAdminResource(path, loadProvisionedResource) {
   const orgStatus = await getOnboardingOrgStatus();
   if (orgStatus.provisioned) return loadProvisionedResource();
 
-  const token = localStorage.getItem('wcf-auth-token') || '';
   const response = await fetch(path, {
-    headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+    headers: { Accept: 'application/json' },
     cache: 'no-store',
   });
-  // A verified Firebase user has no control-plane principal until provisioning
-  // creates the organization. These reads are optional onboarding enrichment.
+  // Before provisioning there is no tenant-bound control-plane principal. Read
+  // only intentionally public Meridian catalog/role data as anonymous
+  // enrichment; sending the pending account token would turn a valid public
+  // read into a forbidden _unassigned-tenant request for native accounts.
   if (response.status === 401) return null;
   if (!response.ok) {
     throw onboardingHTTPError('Onboarding resource returned HTTP ' + response.status, response.status);

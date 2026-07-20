@@ -304,7 +304,12 @@ function observeBrowser(page: Page) {
   const pageErrors: string[] = [];
   const badAPIResponses: string[] = [];
   page.on('console', message => {
-    if (message.type() === 'error') consoleErrors.push(message.text());
+    if (message.type() !== 'error') return;
+    const location = message.location();
+    const source = location.url
+      ? ` [${location.url}:${location.lineNumber}:${location.columnNumber}]`
+      : '';
+    consoleErrors.push(`${message.text()}${source}`);
   });
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('response', response => {
@@ -750,9 +755,11 @@ test.describe('installed Linux product journey', () => {
       fullPage: true,
     });
 
-    expect(failures.consoleErrors).toEqual([]);
-    expect(failures.pageErrors).toEqual([]);
-    expect(failures.badAPIResponses).toEqual([]);
+    expect(failures).toEqual({
+      consoleErrors: [],
+      pageErrors: [],
+      badAPIResponses: [],
+    });
   });
 
   test('publish a real application-policy-only block for installed extension traffic', async ({ request }) => {
