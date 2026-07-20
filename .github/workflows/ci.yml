@@ -41,6 +41,9 @@ jobs:
           ./scripts/lint-proxy.sh
           ./scripts/lint-store.sh
 
+      - name: Linux QA harness regression tests
+        run: python3 -m unittest discover -s scripts/qa -p 'test_linux_*.py' -v
+
       - name: Legacy UI isolation
         run: |
           if go list -deps ./cmd/aifw ./cmd/aifw-demo | grep -Eq '^github.com/aifw/aifw/web/(dashboard|setup)$'; then
@@ -74,6 +77,67 @@ jobs:
 
       - name: Build check — wcf-client (Linux arm64)
         run: GOOS=linux GOARCH=arm64 go build -trimpath ./cmd/wcf-client
+
+      - name: Install Linux package build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y cpio rpm
+
+      - name: Linux native build and package smoke
+        run: |
+          set -euo pipefail
+          source_date_epoch="$(git log -1 --format=%ct)"
+          make wcf-client-linux-packages \
+            WCF_CLIENT_PACKAGE_VERSION=0.0.0 \
+            SOURCE_DATE_EPOCH="$source_date_epoch"
+
+          test ! -e "$HOME/.wcf"
+          test ! -e "$HOME/.config/systemd/user/wcf-client.service"
+          for arch in amd64 arm64; do
+            test -x "bin/wcf-client-linux-$arch"
+            test -s "bin/packages/wcf-client-linux-$arch.deb"
+            test -s "bin/packages/wcf-client-linux-$arch.rpm"
+            test "$(stat -c '%a' "bin/wcf-client-linux-$arch")" = 755
+            test "$(stat -c '%a' "bin/packages/wcf-client-linux-$arch.deb")" = 644
+            test "$(stat -c '%a' "bin/packages/wcf-client-linux-$arch.rpm")" = 644
+            dpkg-deb --info "bin/packages/wcf-client-linux-$arch.deb" >/dev/null
+            rpm -qpl "bin/packages/wcf-client-linux-$arch.rpm" >/dev/null
+            rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' \
+              "bin/packages/wcf-client-linux-$arch.rpm" \
+              | grep -Fxq 'drwxr-xr-x /usr/share/doc/wcf-client'
+            if [[ -n "$(rpm -qp --scripts "bin/packages/wcf-client-linux-$arch.rpm")" ]]; then
+              echo "Linux rpm for $arch unexpectedly contains lifecycle scripts" >&2
+              exit 1
+            fi
+          done
+
+          smoke_root="$(mktemp -d)"
+          trap 'rm -rf -- "$smoke_root"' EXIT
+          for arch in amd64 arm64; do
+            deb_root="$smoke_root/deb-$arch"
+            deb_control="$smoke_root/deb-control-$arch"
+            rpm_root="$smoke_root/rpm-$arch"
+            mkdir -p "$deb_root" "$deb_control" "$rpm_root"
+            dpkg-deb --extract "bin/packages/wcf-client-linux-$arch.deb" "$deb_root"
+            dpkg-deb --control "bin/packages/wcf-client-linux-$arch.deb" "$deb_control"
+            for script in preinst postinst prerm postrm; do
+              test ! -e "$deb_control/$script"
+            done
+            (
+              cd "$rpm_root"
+              rpm2cpio "$GITHUB_WORKSPACE/bin/packages/wcf-client-linux-$arch.rpm" | cpio -idmu --quiet
+            )
+            cmp "bin/wcf-client-linux-$arch" "$deb_root/usr/bin/wcf-client"
+            cmp "bin/wcf-client-linux-$arch" "$rpm_root/usr/bin/wcf-client"
+            test -f "$deb_root/usr/lib/systemd/user/wcf-client.service"
+            test -f "$deb_root/usr/share/applications/wcf-client.desktop"
+            test -f "$rpm_root/usr/lib/systemd/user/wcf-client.service"
+            test -f "$rpm_root/usr/share/applications/wcf-client.desktop"
+          done
+          test "$("$smoke_root/deb-amd64/usr/bin/wcf-client" --version)" = "wcf-client 0.0.0"
+          file "$smoke_root/deb-arm64/usr/bin/wcf-client" | grep -F 'ARM aarch64'
+          test ! -e "$HOME/.wcf"
+          test ! -e "$HOME/.config/systemd/user/wcf-client.service"
 
   integration:
     runs-on: ubuntu-latest

@@ -742,7 +742,7 @@ func trustOperationFailure(err error, action string, trusted, cleanupObserved bo
 	}
 	if code == caTrustHelperTimeoutCode {
 		return http.StatusGatewayTimeout, code,
-			"Windows did not complete CA trust setup in time. Routing remains off; retry the operation.", false
+			"The operating system did not complete CA trust setup in time. Routing remains off; retry the operation.", false
 	}
 	if action == "remove" {
 		return http.StatusInternalServerError, "ca_trust_remove_failed",
@@ -752,7 +752,7 @@ func trustOperationFailure(err error, action string, trusted, cleanupObserved bo
 		code = caTrustInstallFailedCode
 	}
 	return http.StatusInternalServerError, code,
-		"Windows could not install WebCook CA trust. Routing remains off.", false
+		"The operating system could not install WebCook CA trust. Routing remains off.", false
 }
 
 func writeDashboardMutationError(w http.ResponseWriter, status int, code, message string,
@@ -1147,10 +1147,11 @@ func writeJSONResponse(w http.ResponseWriter, status int, payload any) {
 func (d *Dashboard) handlePAC(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-ns-proxy-autoconfig")
 	w.Header().Set("Cache-Control", "no-store")
-	io.WriteString(w, pacScriptForPolicy(
+	io.WriteString(w, pacScriptForRoutingPolicy(
 		d.cfg.GetProxyAddr(),
 		d.proxy.PolicyDomains(),
 		d.proxy.InfrastructureDomains(),
+		d.proxy.trafficExclusions(),
 		d.proxy.RequiresFullInterceptionScope(),
 	))
 }
@@ -1222,7 +1223,7 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !hooks.isTrusted(caCertPath) {
-			message := "Windows completed CA setup without trusting the exact WebCook certificate."
+			message := "The operating system completed CA setup without trusting the exact WebCook certificate."
 			d.recordTrustResult(caTrustInstallFailedCode, message, false)
 			writeDashboardMutationError(w, http.StatusInternalServerError, caTrustInstallFailedCode,
 				message, routing, false, false)

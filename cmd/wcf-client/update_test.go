@@ -1,11 +1,21 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"sync/atomic"
 	"testing"
 )
+
+func updateManifestWithArtifacts(version string, filenames ...string) updateReleaseManifest {
+	artifacts := make(map[string]json.RawMessage, len(filenames))
+	for _, filename := range filenames {
+		artifacts[filename] = json.RawMessage(`{}`)
+	}
+	return updateReleaseManifest{SchemaVersion: 2, Version: version, Artifacts: artifacts}
+}
 
 func TestParseSemver(t *testing.T) {
 	cases := []struct {
@@ -64,8 +74,11 @@ func TestDownloadURLFor(t *testing.T) {
 	if got := downloadURLFor(base+"/", "windows", "1.2.3"); got != "https://r2.example/v1.2.3/wcf-client-windows-amd64.msi" {
 		t.Errorf("trailing slash not trimmed: %q", got)
 	}
-	if got := downloadURLFor(base, "linux", "1.2.3"); got != "" {
-		t.Errorf("linux should be empty, got %q", got)
+	if runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64" {
+		want := "https://r2.example/v1.2.3/wcf-client-linux-" + runtime.GOARCH
+		if got := downloadURLFor(base, "linux", "1.2.3"); got != want {
+			t.Errorf("linux static artifact = %q, want %q", got, want)
+		}
 	}
 	for _, invalid := range []struct{ base, version string }{
 		{base: "https://r2.example/releases", version: "1.2.3"},
@@ -79,17 +92,124 @@ func TestDownloadURLFor(t *testing.T) {
 	}
 }
 
-func TestParseManifest(t *testing.T) {
-	v, n, err := parseManifest([]byte(`{"version":"1.3.0","notes":"hi"}`))
-	if err != nil || v != "1.3.0" || n != "hi" {
-		t.Fatalf("valid: v=%q n=%q err=%v", v, n, err)
+func TestDownloadURLForLinuxPlatformUsesArchitectureAndPackageFamily(t *testing.T) {
+	base := "https://r2.example/latest"
+	for _, test := range []struct {
+		name, arch, packageFormat, want string
+	}{
+		{name: "Debian amd64", arch: "amd64", packageFormat: "deb", want: "https://r2.example/v1.2.3/wcf-client-linux-amd64.deb"},
+		{name: "RPM arm64", arch: "arm64", packageFormat: "rpm", want: "https://r2.example/v1.2.3/wcf-client-linux-arm64.rpm"},
+		{name: "generic arm64", arch: "arm64", want: "https://r2.example/v1.2.3/wcf-client-linux-arm64"},
+		{name: "unsupported architecture", arch: "riscv64"},
+		{name: "untrusted package suffix", arch: "amd64", packageFormat: "../../deb"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := downloadURLForPlatform(base, "linux", test.arch, test.packageFormat, "1.2.3")
+			if got != test.want {
+				t.Fatalf("downloadURLForPlatform = %q, want %q", got, test.want)
+			}
+		})
 	}
-	if _, _, err := parseManifest([]byte(`not json`)); err == nil {
+}
+
+func TestPublishedUpdateURLPrefersNativeLinuxPackageAndFallsBackToRaw(t *testing.T) {
+	base := "https://r2.example/latest"
+	for _, test := range []struct {
+		name, arch, packageFormat string
+		artifacts                 []string
+		want                      string
+	}{
+		{
+			name: "published Debian package preferred", arch: "amd64", packageFormat: "deb",
+			artifacts: []string{"wcf-client-linux-amd64", "wcf-client-linux-amd64.deb"},
+			want:      "https://r2.example/v1.2.3/wcf-client-linux-amd64.deb",
+		},
+		{
+			name: "unpublished Debian package falls back to published raw", arch: "amd64", packageFormat: "deb",
+			artifacts: []string{"wcf-client-linux-amd64"},
+			want:      "https://r2.example/v1.2.3/wcf-client-linux-amd64",
+		},
+		{
+			name: "published RPM package preferred", arch: "arm64", packageFormat: "rpm",
+			artifacts: []string{"wcf-client-linux-arm64", "wcf-client-linux-arm64.rpm"},
+			want:      "https://r2.example/v1.2.3/wcf-client-linux-arm64.rpm",
+		},
+		{
+			name: "native package works without raw sibling", arch: "amd64", packageFormat: "deb",
+			artifacts: []string{"wcf-client-linux-amd64.deb"},
+			want:      "https://r2.example/v1.2.3/wcf-client-linux-amd64.deb",
+		},
+		{
+			name: "neither package nor raw is published", arch: "amd64", packageFormat: "deb",
+			artifacts: []string{"wcf-client-linux-arm64"},
+		},
+		{
+			name: "unsupported architecture", arch: "riscv64", packageFormat: "rpm",
+			artifacts: []string{"wcf-client-linux-riscv64.rpm"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			manifest := updateManifestWithArtifacts("1.2.3", test.artifacts...)
+			got := downloadURLForPublishedPlatform(base, "linux", test.arch, test.packageFormat, manifest)
+			if got != test.want {
+				t.Fatalf("published update URL = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestPublishedUpdateURLRequiresPlatformArtifactMembership(t *testing.T) {
+	base := "https://r2.example/latest"
+	manifest := updateManifestWithArtifacts("1.2.3", "wcf-client-macos-universal")
+	if got := downloadURLForPublishedPlatform(base, "windows", "amd64", "", manifest); got != "" {
+		t.Fatalf("unpublished Windows URL = %q", got)
+	}
+	if got := downloadURLForPublishedPlatform(base, "darwin", "arm64", "", manifest); got != "https://r2.example/v1.2.3/wcf-client-macos-universal" {
+		t.Fatalf("published macOS URL = %q", got)
+	}
+}
+
+func TestLinuxPackageFormatFromOSRelease(t *testing.T) {
+	for _, test := range []struct {
+		name, payload, want string
+	}{
+		{name: "Ubuntu", payload: "ID=ubuntu\nID_LIKE=debian\n", want: "deb"},
+		{name: "Pop quoted", payload: "ID='pop'\nID_LIKE=\"ubuntu debian\"\n", want: "deb"},
+		{name: "Rocky via family", payload: "ID=custom\nID_LIKE=\"rhel fedora\"\n", want: "rpm"},
+		{name: "openSUSE", payload: "ID=opensuse-tumbleweed\nID_LIKE=\"opensuse suse\"\n", want: "rpm"},
+		{name: "unknown", payload: "ID=arch\nID_LIKE=archlinux\n"},
+		{name: "malformed quoted", payload: "ID='ubuntu\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := linuxPackageFormatFromOSRelease([]byte(test.payload)); got != test.want {
+				t.Fatalf("linuxPackageFormatFromOSRelease = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestParseManifest(t *testing.T) {
+	manifest, err := parseManifest([]byte(`{"schema_version":2,"version":"1.3.0","tag":"v1.3.0","notes":" hi ","artifacts":{"wcf-client-linux-amd64":{}}}`))
+	if err != nil || manifest.Version != "1.3.0" || manifest.Tag != "v1.3.0" || manifest.Notes != "hi" {
+		t.Fatalf("valid manifest: %+v err=%v", manifest, err)
+	}
+	if _, ok := manifest.Artifacts["wcf-client-linux-amd64"]; !ok {
+		t.Fatal("manifest artifact membership was discarded")
+	}
+	if _, err := parseManifest([]byte(`not json`)); err == nil {
 		t.Fatal("garbage should error")
 	}
-	v2, _, err := parseManifest([]byte(`{}`))
-	if err != nil || v2 != "" {
-		t.Fatalf("missing fields: v=%q err=%v", v2, err)
+	if _, err := parseManifest([]byte(`{}`)); err == nil {
+		t.Fatal("missing version should fail")
+	}
+	if _, err := parseManifest([]byte(`{"schema_version":4,"version":"1.2.3"}`)); err == nil {
+		t.Fatal("future manifest schema should fail")
+	}
+	if _, err := parseManifest([]byte(`{"schema_version":2,"version":"1.2.3","tag":"v1.2.4"}`)); err == nil {
+		t.Fatal("mismatched immutable tag should fail")
+	}
+	if _, err := parseManifest([]byte(`{"schema_version":2,"version":"1.2.3-beta","tag":"v1.2.3"}`)); err == nil {
+		t.Fatal("non-canonical release version should fail")
 	}
 }
 
@@ -103,12 +223,12 @@ func TestFetchLatestManifest(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	v, n, err := fetchLatestManifest(srv.URL)
-	if err != nil || v != "9.9.9" || n != "new" {
-		t.Fatalf("v=%q n=%q err=%v", v, n, err)
+	manifest, err := fetchLatestManifest(srv.URL)
+	if err != nil || manifest.Version != "9.9.9" || manifest.Notes != "new" {
+		t.Fatalf("manifest=%+v err=%v", manifest, err)
 	}
 
-	if _, _, err := fetchLatestManifest(srv.URL + "/missing-base"); err == nil {
+	if _, err := fetchLatestManifest(srv.URL + "/missing-base"); err == nil {
 		t.Fatal("non-200 should error")
 	}
 }
@@ -126,11 +246,32 @@ func TestFetchLatestManifestRefusesRedirect(t *testing.T) {
 	}))
 	defer source.Close()
 
-	if _, _, err := fetchLatestManifest(source.URL); err == nil {
+	if _, err := fetchLatestManifest(source.URL); err == nil {
 		t.Fatal("redirecting manifest should fail")
 	}
 	if targetCalls.Load() != 0 {
 		t.Fatalf("redirect target calls = %d, want 0", targetCalls.Load())
+	}
+}
+
+func TestCheckForUpdateDoesNotAdvertiseAnUnpublishedArtifact(t *testing.T) {
+	previousVersion := version
+	version = "1.0.0"
+	t.Cleanup(func() { version = previousVersion })
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/latest/version.json" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"schema_version":2,"version":"2.0.0","notes":"new","artifacts":{}}`))
+	}))
+	defer srv.Close()
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", srv.URL+"/latest")
+
+	info := CheckForUpdate(&Config{})
+	if info.Latest != "2.0.0" || info.Available || info.DownloadURL != "" {
+		t.Fatalf("unpublished update was advertised: %+v", info)
 	}
 }
 

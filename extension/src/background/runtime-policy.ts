@@ -126,6 +126,15 @@ export interface RuntimeRuleMatch {
   locked: boolean;
 }
 
+// Managed and custom matches are produced independently, but the signed
+// priority contract applies to the combined set.  Keep one canonical ordering
+// helper so enforcement and every telemetry surface publish the same evidence.
+export function orderRuntimeRuleMatches(
+  ...groups: RuntimeRuleMatch[][]
+): RuntimeRuleMatch[] {
+  return sortRuntimeMatches(groups.flat());
+}
+
 export function managedRuleMatches(bundle: SensorBundle, matchedRuleIDs: string[]): RuntimeRuleMatch[] {
   const controls = new Map(bundle.managed_rules.map(control => [control.id, control]));
   return sortRuntimeMatches(matchedRuleIDs.flatMap(ruleID => {
@@ -210,8 +219,13 @@ function toOutcome(
 }
 
 function sortRuntimeMatches(matches: RuntimeRuleMatch[]): RuntimeRuleMatch[] {
-  return matches.sort((left, right) => left.priority - right.priority ||
-    left.outcome.rule_id.localeCompare(right.outcome.rule_id));
+  return matches.sort((left, right) => {
+    if (left.priority !== right.priority) return left.priority - right.priority;
+    const leftBlocks = left.outcome.effective_action === 'block';
+    const rightBlocks = right.outcome.effective_action === 'block';
+    if (leftBlocks !== rightBlocks) return leftBlocks ? -1 : 1;
+    return left.outcome.rule_id.localeCompare(right.outcome.rule_id);
+  });
 }
 
 function safeRuntimePriority(value: unknown, action: RuleOutcome['effective_action']): number {

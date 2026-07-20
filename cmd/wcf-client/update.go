@@ -25,6 +25,17 @@ type UpdateInfo struct {
 	DownloadURL string `json:"download_url"`
 }
 
+// updateReleaseManifest is the small, security-relevant subset of version.json
+// consumed by the notify-only updater. Artifact membership is authoritative: a
+// version alone is never enough to construct and advertise an installer URL.
+type updateReleaseManifest struct {
+	SchemaVersion int                        `json:"schema_version"`
+	Version       string                     `json:"version"`
+	Tag           string                     `json:"tag"`
+	Notes         string                     `json:"notes"`
+	Artifacts     map[string]json.RawMessage `json:"artifacts"`
+}
+
 // parseSemver extracts MAJOR.MINOR.PATCH from "v1.2.3", "1.2.3", or
 // "v1.2.3-131-gabc". Returns ok=false for anything that is not a numeric triple
 // (e.g. "dev", a bare commit sha) — those never trigger an update prompt.
@@ -66,9 +77,17 @@ func compareVersions(current, latest string) bool {
 	return lPat > cPat
 }
 
-// downloadURLFor returns an immutable installer URL derived from the validated
-// semver in the release manifest. Empty means the banner must not offer a link.
+// downloadURLFor preserves the original OS-only helper used by tests and callers.
+// Linux resolves to the generic static artifact for the current architecture;
+// downloadURLForManifest adds manifest-bound package selection for the client.
 func downloadURLFor(base, goos, releaseVersion string) string {
+	return downloadURLForPlatform(base, goos, runtime.GOARCH, "", releaseVersion)
+}
+
+// downloadURLForPlatform returns an immutable installer URL derived only from a
+// validated release version and a closed platform/architecture/package set.
+// linuxPackage is "deb", "rpm", or empty for the generic static binary.
+func downloadURLForPlatform(base, goos, goarch, linuxPackage, releaseVersion string) string {
 	major, minor, patch, ok := parseSemver(releaseVersion)
 	if !ok || major < 0 || minor < 0 || patch < 0 {
 		return ""
@@ -90,13 +109,152 @@ func downloadURLFor(base, goos, releaseVersion string) string {
 		return immutableBase + "/wcf-client-windows-amd64.msi"
 	case "darwin":
 		return immutableBase + "/wcf-client-macos-universal"
+	case "linux":
+		if goarch != "amd64" && goarch != "arm64" {
+			return ""
+		}
+		artifact := "wcf-client-linux-" + goarch
+		switch linuxPackage {
+		case "":
+			return immutableBase + "/" + artifact
+		case "deb", "rpm":
+			return immutableBase + "/" + artifact + "." + linuxPackage
+		default:
+			return ""
+		}
 	default:
 		return ""
 	}
 }
 
-func downloadURL(base, releaseVersion string) string {
-	return downloadURLFor(base, runtime.GOOS, releaseVersion)
+func downloadURLForPublishedPlatform(base, goos, goarch, linuxPackage string, manifest updateReleaseManifest) string {
+	filename := ""
+	switch goos {
+	case "windows":
+		filename = "wcf-client-windows-amd64.msi"
+	case "darwin":
+		filename = "wcf-client-macos-universal"
+	case "linux":
+		if goarch != "amd64" && goarch != "arm64" {
+			return ""
+		}
+		raw := "wcf-client-linux-" + goarch
+		if linuxPackage == "deb" || linuxPackage == "rpm" {
+			packaged := raw + "." + linuxPackage
+			if _, published := manifest.Artifacts[packaged]; published {
+				filename = packaged
+			}
+		}
+		if filename == "" {
+			if _, published := manifest.Artifacts[raw]; !published {
+				return ""
+			}
+			filename = raw
+		}
+	default:
+		return ""
+	}
+	if _, published := manifest.Artifacts[filename]; !published {
+		return ""
+	}
+
+	packageFormat := ""
+	if strings.HasSuffix(filename, ".deb") {
+		packageFormat = "deb"
+	} else if strings.HasSuffix(filename, ".rpm") {
+		packageFormat = "rpm"
+	}
+	return downloadURLForPlatform(base, goos, goarch, packageFormat, manifest.Version)
+}
+
+func downloadURLForManifest(base string, manifest updateReleaseManifest) string {
+	linuxPackage := ""
+	if runtime.GOOS == "linux" {
+		linuxPackage = currentLinuxPackageFormat()
+	}
+	return downloadURLForPublishedPlatform(base, runtime.GOOS, runtime.GOARCH, linuxPackage, manifest)
+}
+
+const maxLinuxOSReleaseBytes = 64 << 10
+
+var linuxOSReleasePaths = []string{"/etc/os-release", "/usr/lib/os-release"}
+
+// currentLinuxPackageFormat selects the native package family without invoking
+// a shell or package manager. Unknown distributions safely receive the generic
+// static binary rather than an unrelated installer.
+func currentLinuxPackageFormat() string {
+	for _, path := range linuxOSReleasePaths {
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		payload, readErr := io.ReadAll(io.LimitReader(f, maxLinuxOSReleaseBytes+1))
+		closeErr := f.Close()
+		if readErr != nil || closeErr != nil || len(payload) > maxLinuxOSReleaseBytes {
+			continue
+		}
+		if format := linuxPackageFormatFromOSRelease(payload); format != "" {
+			return format
+		}
+	}
+	return ""
+}
+
+func linuxPackageFormatFromOSRelease(payload []byte) string {
+	values := make(map[string]string)
+	for _, line := range strings.Split(string(payload), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, raw, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		if key != "ID" && key != "ID_LIKE" {
+			continue
+		}
+		values[key] = parseOSReleaseValue(raw)
+	}
+
+	tokens := append([]string{values["ID"]}, strings.Fields(values["ID_LIKE"])...)
+	debFamily := map[string]bool{
+		"debian": true, "ubuntu": true, "linuxmint": true, "pop": true,
+		"elementary": true, "raspbian": true, "kali": true,
+	}
+	rpmFamily := map[string]bool{
+		"fedora": true, "rhel": true, "centos": true, "rocky": true,
+		"almalinux": true, "ol": true, "amzn": true, "suse": true,
+		"opensuse": true, "opensuse-leap": true, "opensuse-tumbleweed": true, "sles": true,
+	}
+	for _, token := range tokens {
+		if debFamily[strings.ToLower(strings.TrimSpace(token))] {
+			return "deb"
+		}
+	}
+	for _, token := range tokens {
+		if rpmFamily[strings.ToLower(strings.TrimSpace(token))] {
+			return "rpm"
+		}
+	}
+	return ""
+}
+
+func parseOSReleaseValue(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if len(raw) >= 2 && raw[0] == '\'' && raw[len(raw)-1] == '\'' {
+		return raw[1 : len(raw)-1]
+	}
+	if len(raw) >= 2 && raw[0] == '"' {
+		if value, err := strconv.Unquote(raw); err == nil {
+			return value
+		}
+	}
+	if fields := strings.Fields(raw); len(fields) > 0 {
+		return fields[0]
+	}
+	return ""
 }
 
 // defaultDownloadBase mirrors cmd/aifw-demo/server.go's WCF_DOWNLOAD_BASE_URL default.
@@ -112,24 +270,24 @@ func downloadBase() (string, error) {
 // fetchLatestManifest GETs {base}/version.json. It uses directTransport (Proxy: nil)
 // so the request is NOT routed through the client's own system proxy (HTTPS_PROXY
 // points at us) — the same reason enforce.go uses directTransport.
-func fetchLatestManifest(base string) (version, notes string, err error) {
-	base, err = normalizeRemoteDownloadBase(base)
+func fetchLatestManifest(base string) (updateReleaseManifest, error) {
+	base, err := normalizeRemoteDownloadBase(base)
 	if err != nil {
-		return "", "", err
+		return updateReleaseManifest{}, err
 	}
 	client := remoteGatewayHTTPClient(5 * time.Second)
 	client.Transport = directTransport
 	resp, err := client.Get(base + "/version.json")
 	if err != nil {
-		return "", "", err
+		return updateReleaseManifest{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("manifest status %d", resp.StatusCode)
+		return updateReleaseManifest{}, fmt.Errorf("manifest status %d", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 	if err != nil {
-		return "", "", err
+		return updateReleaseManifest{}, err
 	}
 	return parseManifest(data)
 }
@@ -154,16 +312,16 @@ func CheckForUpdate(cfg *Config) *UpdateInfo {
 		slog.Warn("update_check_invalid_download_base", "err", err)
 		return info
 	}
-	latest, notes, err := fetchLatestManifest(base)
+	manifest, err := fetchLatestManifest(base)
 	if err != nil {
 		slog.Debug("update_check_failed", "err", err)
 		return info
 	}
-	info.Latest = latest
-	info.Notes = notes
-	info.Available = compareVersions(version, latest)
-	if info.Available {
-		info.DownloadURL = downloadURL(base, latest)
+	info.Latest = manifest.Version
+	info.Notes = manifest.Notes
+	if compareVersions(version, manifest.Version) {
+		info.DownloadURL = downloadURLForManifest(base, manifest)
+		info.Available = info.DownloadURL != ""
 	}
 	return info
 }
@@ -191,15 +349,36 @@ func startUpdateChecker(cfg *Config, p *Proxy, stop <-chan struct{}) {
 	}()
 }
 
-// parseManifest parses the version.json body. Missing fields yield empty strings
-// (treated as "no update"); invalid JSON yields an error.
-func parseManifest(data []byte) (version, notes string, err error) {
-	var m struct {
-		Version string `json:"version"`
-		Notes   string `json:"notes"`
+// parseManifest parses the version.json body and preserves the artifact set used
+// to decide whether a real platform download can be offered.
+func parseManifest(data []byte) (updateReleaseManifest, error) {
+	var manifest updateReleaseManifest
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return updateReleaseManifest{}, err
 	}
-	if err := json.Unmarshal(data, &m); err != nil {
-		return "", "", err
+	if manifest.SchemaVersion < 0 || manifest.SchemaVersion > 3 {
+		return updateReleaseManifest{}, fmt.Errorf("unsupported manifest schema %d", manifest.SchemaVersion)
 	}
-	return m.Version, m.Notes, nil
+	manifest.Version = strings.TrimSpace(manifest.Version)
+	manifest.Tag = strings.TrimSpace(manifest.Tag)
+	manifest.Notes = strings.TrimSpace(manifest.Notes)
+	major, minor, patch, ok := parseSemver(manifest.Version)
+	if !ok {
+		return updateReleaseManifest{}, fmt.Errorf("invalid manifest version")
+	}
+	canonicalVersion := fmt.Sprintf("%d.%d.%d", major, minor, patch)
+	if manifest.Version != canonicalVersion && manifest.Version != "v"+canonicalVersion {
+		return updateReleaseManifest{}, fmt.Errorf("invalid manifest version")
+	}
+	manifest.Version = canonicalVersion
+	if manifest.Tag == "" {
+		manifest.Tag = "v" + canonicalVersion
+	}
+	if manifest.Tag != "v"+canonicalVersion {
+		return updateReleaseManifest{}, fmt.Errorf("manifest tag does not match version")
+	}
+	if manifest.Artifacts == nil {
+		manifest.Artifacts = make(map[string]json.RawMessage)
+	}
+	return manifest, nil
 }

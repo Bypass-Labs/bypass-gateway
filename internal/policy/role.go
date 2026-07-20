@@ -51,9 +51,9 @@ type Permissions struct {
 	Mode       tenant.Mode      `yaml:"mode"`
 	// ExcludedRules and ExcludedCategories carve managed detection rules out of
 	// this policy's applicable set: an excluded rule ID or category (e.g. "RP")
-	// is dropped from the assigned role's client bundle. Custom rules are scoped
-	// via their own conditions.roles and are unaffected. Fail-closed managed
-	// rules are never droppable (enforced at bundle assembly).
+	// is published to the assigned role's client bundle as disabled. Custom rules
+	// are scoped via their own conditions.roles and are unaffected. Fail-closed
+	// only seeds the managed rule's default action; administrators retain control.
 	ExcludedRules      []string `yaml:"excluded_rules,omitempty"`
 	ExcludedCategories []string `yaml:"excluded_categories,omitempty"`
 }
