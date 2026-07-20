@@ -55,4 +55,10 @@ Files: `cmd/wcf-client/main.go`, `cmd/wcf-client/startup_routing.go`,
 - [v] Fix the exact CA identity lifecycle — enrolled startup now invokes the existing exact-identity installer/rotation repair, rechecks system trust, then publishes routing.
 - [ ] Run focused Windows test compilation/CI plus the complete applicable test suite.
 - [ ] Run the issue Acceptance test against a clean Windows trust state and record the observed HTTP/TLS result.
-- [ ] Ship one strictly increasing MSI build, update `wcf-qa/builds.json` with `#28`, and report build/version/SHA/test evidence on the issue.
+- [ ] Hold #28 on the batch branch; ship one strictly increasing MSI and update `wcf-qa/builds.json` only after open issues #28-#32 are all addressed.
+
+## Batched release policy — issues #28-#32
+
+- [ ] Keep one focused, verified commit per issue and announce each pickup on its GitHub issue.
+- [ ] Do not merge, tag, publish, or update `builds.json` until all five fixes are ready.
+- [ ] Publish one final build whose notes reference `#28`, `#29`, `#30`, `#31`, and `#32`.
