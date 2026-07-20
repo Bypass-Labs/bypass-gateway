@@ -53,7 +53,7 @@ Files: `cmd/wcf-client/main.go`, `cmd/wcf-client/startup_routing.go`,
 - [v] Establish the full Go-test baseline — `go test ./...` passed before changes — and pin the startup defect: it requires trust before invoking the installer, so clean/rotated CA trust cannot self-heal.
 - [v] Reproduce the unreachable installer with a failing startup-routing regression test — the test initially failed because no activation path existed.
 - [v] Fix the exact CA identity lifecycle — enrolled startup now invokes the existing exact-identity installer/rotation repair, rechecks system trust, then publishes routing.
-- [ ] Run focused Windows test compilation/CI plus the complete applicable test suite.
+- [v] Run focused Windows test compilation/CI plus the complete applicable test suite.
 - [ ] Run the issue Acceptance test against a clean Windows trust state and record the observed HTTP/TLS result.
 - [ ] Hold #28 on the batch branch; ship one strictly increasing MSI and update `wcf-qa/builds.json` only after open issues #28-#32 are all addressed.
 
@@ -69,7 +69,7 @@ Files: `cmd/wcf-client/qa_forward_compat_test.go` and `tasks/todo.md`.
 
 - [v] Confirm the production fix is present in `38d44ba`: bound oversized input and honor the signed bundle's fail-open posture on normalization errors.
 - [v] Prove at the proxy blocker-selection boundary that a fail-open inspection-unavailable verdict records `would_block` evidence but returns no blocker/403.
-- [ ] Push the focused regression commit and link PR #34 on issue #30.
+- [v] Push the focused regression commit and link PR #34 on issue #30.
 
 ## GitHub issue #31 — forward-compatible policy bundles (in progress)
 
@@ -80,7 +80,7 @@ Files: `cmd/wcf-client/policy_bundle.go`, its focused tests, and `tasks/todo.md`
 - [v] Record `@akifev99`'s Option C approval before changing first-sync behavior.
 - [v] Carry tenant fail-safe posture independently in signed enrollment, exchange, and refreshed device tokens.
 - [v] Verify the signed tenant/device-bound posture before an unreadable first bundle; fail-open forwards while fail-closed and invalid signatures deny.
-- [ ] Push the focused compatibility commit and link PR #34 on issue #31.
+- [v] Push the focused compatibility commits and link PR #34 on issue #31.
 
 ## GitHub issue #32 — localhost dashboard status 403 (in progress)
 
