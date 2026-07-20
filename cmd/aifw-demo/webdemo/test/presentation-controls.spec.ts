@@ -910,6 +910,208 @@ test.describe('presentation-safe controls', () => {
     }
   });
 
+  test('compliance and audit evidence recompose into complete phone cards', async ({ page }) => {
+    const controlDescription = 'Access evidence includes gateway requests, enrolled clients, immutable audit records, and the complete verification state for this control.';
+    await page.route('**/api/dashboard/compliance/**', route => {
+      const framework = new URL(route.request().url()).pathname.split('/').pop() || 'soc2';
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          framework,
+          controls: [
+            { id: 'CC6.1', title: 'Logical and physical access controls with complete evidence', description: controlDescription, status: 'satisfied', evidence_items: [{ count: 27 }] },
+            { id: 'CC7.2', title: 'Continuous monitoring and incident review', description: 'Monitoring evidence remains readable with its partial verification state.', status: 'partial', evidence_items: [{ count: 5 }] },
+            { id: 'CC8.1', title: 'Change management evidence collection', description: 'The missing-evidence state and remediation context remain visible.', status: 'not_evidenced', evidence_items: [] },
+          ],
+        }),
+      });
+    });
+
+    const auditEvents = [
+      {
+        revision: 12, version: 'policy-v12', action: 'policy.application_mode.update',
+        summary: 'Changed the complete application policy posture after a reviewed security exception.',
+        source_screen: 'applications', actor_id: 'actor-security-review',
+        created_at: '2026-07-19T22:14:35Z', details: { after_mode: 'denylist', actor_email: 'security-owner-with-a-long-address@acme.test' },
+      },
+      {
+        revision: 11, version: 'policy-v11', action: 'policy.rule.update',
+        summary: 'Updated the payment exception monitoring rule with complete audit evidence.',
+        source_screen: 'rules', actor_id: 'actor-rule-review', created_at: '2026-07-18T17:03:22Z',
+      },
+      {
+        revision: 10, version: 'policy-v10', action: 'policy.rollback',
+        summary: 'Restored revision nine as a new immutable policy revision.',
+        source_screen: 'history', actor_id: 'actor-restore', created_at: '2026-07-17T09:42:11Z',
+      },
+    ];
+    await page.route('**/api/admin/policy/history*', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ events: auditEvents }),
+    }));
+    await page.route('**/api/admin/policy/version*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        policy: { revision: 12, version: 'policy-v12', application_mode: 'denylist', applications: [{ id: 'chatgpt' }, { id: 'claude' }], rules: [{ id: 'payment-review' }] },
+        event: auditEvents[0],
+      }),
+    }));
+    await page.route('**/api/dashboard/chain/status*', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ verified: true, message: 'All 987 durable audit records verified' }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?view=compliance');
+      await expect(page.getByRole('heading', { name: 'Compliance', exact: true })).toBeVisible();
+
+      const compRoot = page.locator('#wcCompRoot');
+      const frameworks = compRoot.locator(':scope > .hscroll').first();
+      await expect(frameworks.getByRole('button')).toHaveText(['SOC 2' + '1/3', 'HIPAA' + '1/3', 'GDPR' + '1/3', 'PCI DSS' + '1/3', 'ISO 27001' + '1/3']);
+      const readiness = compRoot.locator('.widget .an-stats');
+      await expect(readiness.locator('.k')).toHaveText(['Controls', 'Satisfied', 'Partial', 'No evidence', 'Matches']);
+      await expect(page.getByRole('button', { name: 'Evidence PDF →' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'OSCAL export' })).toBeVisible();
+
+      const control = compRoot.locator('.crow[data-ctrl="CC6.1"]');
+      await expect(control).toContainText('Logical and physical access controls with complete evidence');
+      await expect(control).toContainText('CC6.1');
+      await expect(control).toContainText('27 matches');
+      await expect(control).toContainText('Satisfied');
+      await expect(control).toContainText(controlDescription);
+
+      const compMeasurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.getAttribute('aria-label') || element.id || element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, scrollHeight: element.scrollHeight, clientHeight: element.clientHeight };
+        };
+        const root = document.getElementById('wcCompRoot')!;
+        const frameworks = root.querySelector<HTMLElement>(':scope > .hscroll')!;
+        const stats = root.querySelector<HTMLElement>('.widget .an-stats')!;
+        const header = root.querySelector<HTMLElement>('.widget-head')!;
+        const controls = [...root.querySelectorAll<HTMLElement>('.crow')];
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          frameworkFlexWrap: getComputedStyle(frameworks).flexWrap,
+          contained: [
+            root,
+            stats,
+            ...stats.querySelectorAll<HTMLElement>('.an-stat'),
+            frameworks,
+            ...frameworks.querySelectorAll<HTMLElement>('.pchip'),
+            header,
+            ...header.querySelectorAll<HTMLElement>('b,.sub,.more'),
+            ...controls,
+            ...controls.flatMap(row => [...row.querySelectorAll<HTMLElement>('.cname,.cid,.cev,.cst,.cdesc')]),
+          ].map(inspect),
+          touchTargets: [
+            ...frameworks.querySelectorAll<HTMLElement>('.pchip'),
+            root.querySelector<HTMLElement>('#wcFwPdf')!,
+            root.querySelector<HTMLElement>('#wcFwOscal')!,
+            ...controls,
+          ].map(inspect),
+          descriptions: controls.map(row => inspect(row.querySelector<HTMLElement>('.cdesc')!)),
+        };
+      });
+      expect(compMeasurement.documentWidth, `${viewport.width}px compliance document width`).toBeLessThanOrEqual(compMeasurement.viewportWidth + 1);
+      for (const box of compMeasurement.contained) {
+        expect(box.left, `${viewport.width}px compliance ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px compliance ${box.label} right edge`).toBeLessThanOrEqual(compMeasurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px compliance ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      expect(compMeasurement.frameworkFlexWrap, `${viewport.width}px compliance framework affordance`).toBe('wrap');
+      for (const description of compMeasurement.descriptions) {
+        expect(description.scrollHeight, `${viewport.width}px compliance description`).toBeLessThanOrEqual(description.clientHeight + 1);
+      }
+      for (const target of compMeasurement.touchTargets) {
+        expect(target.height, `${viewport.width}px compliance ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await control.click();
+      const compSheet = page.locator('#wcSheet');
+      await expect(compSheet).toHaveClass(/open/);
+      await expect(compSheet).toContainText(controlDescription);
+      await expect(compSheet).toContainText('Satisfied');
+      await expect(compSheet).toContainText('27 predicate matches');
+      await expect(compSheet).toContainText('gateway requests · enrolled clients · audit chain');
+      await page.keyboard.press('Escape');
+
+      await page.goto('/app?view=chain');
+      await expect(page.getByRole('heading', { name: 'Audit chain', exact: true })).toBeVisible();
+      await expect(page.locator('.chain-ok')).toContainText('Chain integrity verified');
+      const auditRoot = page.locator('#wcAuditRoot');
+      const auditStats = auditRoot.locator('.widget .an-stats');
+      await expect(auditStats.locator('.k')).toHaveText(['Revisions', 'Current', 'Blocked apps', 'Restores', 'Records']);
+      const auditFilters = auditRoot.locator(':scope > .hscroll');
+      await expect(auditFilters.getByRole('button')).toHaveText(['All', 'Mode changes', 'Policy changes', 'Restores']);
+
+      const revision = auditRoot.locator('[data-rev="12"]');
+      await expect(revision).toContainText('r12');
+      await expect(revision).toContainText('Application mode change');
+      await expect(revision).toContainText('denylist');
+      await expect(revision).toContainText('current');
+      await expect(revision.locator('.toprow > .subtle')).not.toBeEmpty();
+      await expect(revision).toContainText('Changed the complete application policy posture after a reviewed security exception.');
+
+      const auditMeasurement = await page.evaluate(() => {
+        const inspect = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.getAttribute('aria-label') || element.id || element.className || element.textContent?.trim(), left: rect.left, right: rect.right, height: rect.height, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+        };
+        const root = document.getElementById('wcAuditRoot')!;
+        const stats = root.querySelector<HTMLElement>('.widget .an-stats')!;
+        const filters = root.querySelector<HTMLElement>(':scope > .hscroll')!;
+        const revisions = [...root.querySelectorAll<HTMLElement>('[data-rev]')];
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          filterFlexWrap: getComputedStyle(filters).flexWrap,
+          contained: [
+            root,
+            stats,
+            ...stats.querySelectorAll<HTMLElement>('.an-stat'),
+            filters,
+            ...filters.querySelectorAll<HTMLElement>('.pchip'),
+            ...revisions,
+            ...revisions.flatMap(row => [...row.querySelectorAll<HTMLElement>('.toprow,.name,.subtle,.desc,.badge')]),
+          ].map(inspect),
+          touchTargets: [
+            root.querySelector<HTMLElement>('#wcReverify')!,
+            ...filters.querySelectorAll<HTMLElement>('.pchip'),
+            ...revisions,
+          ].map(inspect),
+        };
+      });
+      expect(auditMeasurement.documentWidth, `${viewport.width}px audit document width`).toBeLessThanOrEqual(auditMeasurement.viewportWidth + 1);
+      for (const box of auditMeasurement.contained) {
+        expect(box.left, `${viewport.width}px audit ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${viewport.width}px audit ${box.label} right edge`).toBeLessThanOrEqual(auditMeasurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${viewport.width}px audit ${box.label} full content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      expect(auditMeasurement.filterFlexWrap, `${viewport.width}px audit filter affordance`).toBe('wrap');
+      for (const target of auditMeasurement.touchTargets) {
+        expect(target.height, `${viewport.width}px audit ${target.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+
+      await auditFilters.getByRole('button', { name: 'Restores', exact: true }).click();
+      await expect(auditRoot.locator('[data-rev="10"]')).toContainText('Restored revision nine as a new immutable policy revision.');
+      await auditRoot.getByRole('button', { name: 'All', exact: true }).click();
+      await revision.click();
+      const auditSheet = page.locator('#wcSheet');
+      await expect(auditSheet).toHaveClass(/open/);
+      await expect(auditSheet).toContainText('policy-v12');
+      await expect(auditSheet).toContainText('security-owner-with-a-long-address@acme.test');
+      await expect(auditSheet).toContainText('Changed the complete application policy posture after a reviewed security exception.');
+      const auditSheetWidth = await auditSheet.evaluate(element => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }));
+      expect(auditSheetWidth.scrollWidth).toBeLessThanOrEqual(auditSheetWidth.clientWidth + 1);
+      await page.keyboard.press('Escape');
+    }
+  });
+
   test('experienced operator can filter, bulk-review, and inspect immutable policy history', async ({ page }) => {
     const manualRule = {
       id:'manual-monitor-1', version:3, name:'Manual monitor rule', description:'Monitor selected project traffic.',
