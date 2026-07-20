@@ -1077,6 +1077,107 @@ test.describe('presentation-safe controls', () => {
     expect(state.intent).not.toBeNull();
   });
 
+  test('login and signup stay complete across phone device classes', async ({ page }) => {
+    await mockFirebaseModules(page);
+    await page.route('**/api/auth/config', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ apiKey: 'phone-layout-key', projectId: 'phone-layout-project', nativeSignup: true }),
+    }));
+    await startSignedOutBrowser(page);
+
+    const viewports = [
+      { width: 320, height: 568, label: 'iPhone 5/SE class' },
+      { width: 360, height: 640, label: 'small Android' },
+      { width: 393, height: 873, label: 'Pixel-class Android' },
+      { width: 412, height: 915, label: 'large Android' },
+    ];
+    const measure = () => page.evaluate(() => {
+      const visible = (element: HTMLElement) => {
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+      };
+      const inspect = (element: HTMLElement) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          label: element.id || element.getAttribute('data-lang') || element.textContent?.trim() || element.tagName,
+          left: rect.left,
+          right: rect.right,
+          height: rect.height,
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+        };
+      };
+      const required = [
+        document.getElementById('btnGoogle'),
+        document.getElementById('loginEmail'),
+        document.getElementById('loginPassword'),
+        document.getElementById('btnSubmit'),
+        document.querySelector<HTMLElement>('#forgotLink button'),
+        document.getElementById('loginToggleLink'),
+        document.querySelector<HTMLElement>('.login-demo-btn'),
+        ...document.querySelectorAll<HTMLElement>('.login-lang button'),
+        document.querySelector<HTMLElement>('.login-footer a'),
+      ].filter((element): element is HTMLElement => Boolean(element) && visible(element as HTMLElement));
+      return {
+        viewportWidth: document.documentElement.clientWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        card: inspect(document.querySelector<HTMLElement>('.login-card')!),
+        error: inspect(document.getElementById('loginError')!),
+        controls: required.map(inspect),
+      };
+    });
+    const expectContained = async (label: string) => {
+      const measurement = await measure();
+      expect(measurement.documentWidth, `${label} document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      for (const box of [measurement.card, measurement.error, ...measurement.controls]) {
+        expect(box.left, `${label} ${box.label} left edge`).toBeGreaterThanOrEqual(0);
+        expect(box.right, `${label} ${box.label} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(box.scrollWidth, `${label} ${box.label} content`).toBeLessThanOrEqual(box.clientWidth + 1);
+      }
+      for (const control of measurement.controls) {
+        expect(control.height, `${label} ${control.label} touch target`).toBeGreaterThanOrEqual(44);
+      }
+    };
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.goto('/login');
+      await expect(page.getByRole('heading', { name: 'Sign in to your account' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+      await expect(page.locator('#forgotLink').getByRole('button', { name: 'Reset password' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Sign up' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'View demo' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
+      await expect(page.getByRole('group', { name: 'Language' }).getByRole('button')).toHaveCount(2);
+
+      await page.locator('#btnSubmit').click();
+      expect(await page.locator('#loginEmail').evaluate(element => (element as HTMLInputElement).validity.valueMissing)).toBe(true);
+      expect(await page.locator('#loginPassword').evaluate(element => (element as HTMLInputElement).validity.valueMissing)).toBe(true);
+      await page.evaluate(() => {
+        const error = document.getElementById('loginError')!;
+        error.textContent = 'Invalid email or password. Check every field and try again.';
+        error.classList.add('show');
+      });
+      await expect(page.locator('#loginError')).toBeVisible();
+      await expectContained(`${viewport.label} login`);
+
+      await page.getByRole('button', { name: 'Sign up' }).click();
+      await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+      await expect(page.locator('#forgotLink')).toBeHidden();
+      await expectContained(`${viewport.label} signup`);
+
+      await page.locator('.login-lang [data-lang="ru"]').click();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+      await expectContained(`${viewport.label} RU signup`);
+      await page.locator('.login-lang [data-lang="en"]').click();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    }
+  });
+
   test('built-in login routes a non-default tenant to its canonical dashboard', async ({ page }) => {
     await page.route('**/api/auth/login', route => route.fulfill({
       status: 200,
