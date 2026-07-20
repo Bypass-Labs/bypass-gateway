@@ -170,6 +170,7 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux.HandleFunc("/api/selfserve-login", d.handleSelfServeLogin)
 	mux.HandleFunc("/api/logout", d.handleLogout)
 	mux.HandleFunc("/api/requests", d.handleRequests)
+	mux.HandleFunc("/api/stats", d.handleStats)
 	mux.HandleFunc("/api/stats/providers", d.handleProviderStats)
 	mux.HandleFunc("/api/stats/timeline", d.handleTimeline)
 	mux.HandleFunc("/api/proxy-env", d.handleProxyEnv)
@@ -685,6 +686,16 @@ func (d *Dashboard) handleRequests(w http.ResponseWriter, r *http.Request) {
 	entries := d.proxy.RecentRequests(100)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(entries)
+}
+
+// handleStats preserves the original local watcher endpoint while the UI uses
+// the more focused provider and timeline routes below.
+func (d *Dashboard) handleStats(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"providers": d.proxy.ProviderBreakdown(),
+		"timeline":  d.proxy.TimelineBuckets(),
+	})
 }
 
 // handleProviderStats returns per-provider usage breakdown.

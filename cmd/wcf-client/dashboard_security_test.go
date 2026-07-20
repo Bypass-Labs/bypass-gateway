@@ -61,20 +61,24 @@ func TestDashboardSecurityRejectsCrossSiteFetchMetadata(t *testing.T) {
 	}
 }
 
-func TestDashboardSecurityAllowsLocalStatusWatcherWithoutCSRF(t *testing.T) {
+func TestDashboardSecurityAllowsLocalReadOnlyWatchersWithoutCSRF(t *testing.T) {
 	h, d := testDashboardSecurityHandler()
 
-	req := httptest.NewRequest(http.MethodGet, "http://localhost:8401/api/status", nil)
-	req.Host = "localhost:8401"
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("local watcher status = %d, want %d", rec.Code, http.StatusNoContent)
+	for _, path := range []string{
+		"/api/status", "/api/requests", "/api/stats", "/api/stats/providers", "/api/stats/timeline",
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://localhost:8401"+path, nil)
+		req.Host = "localhost:8401"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("local watcher %s = %d, want %d", path, rec.Code, http.StatusNoContent)
+		}
 	}
 
-	req = httptest.NewRequest(http.MethodPost, "http://localhost:8401/api/mode", nil)
+	req := httptest.NewRequest(http.MethodPost, "http://localhost:8401/api/mode", nil)
 	req.Host = "localhost:8401"
-	rec = httptest.NewRecorder()
+	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("mutation without csrf status = %d, want %d", rec.Code, http.StatusForbidden)
@@ -88,6 +92,26 @@ func TestDashboardSecurityAllowsLocalStatusWatcherWithoutCSRF(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("mutation with csrf status = %d, want %d", rec.Code, http.StatusNoContent)
+	}
+}
+
+func TestDashboardSecurityRejectsCrossSiteReadOnlyData(t *testing.T) {
+	h, _ := testDashboardSecurityHandler()
+	for _, path := range []string{"/api/requests", "/api/stats"} {
+		for _, header := range []string{"origin", "fetch-metadata"} {
+			req := httptest.NewRequest(http.MethodGet, "http://localhost:8401"+path, nil)
+			req.Host = "localhost:8401"
+			if header == "origin" {
+				req.Header.Set("Origin", "https://evil.example")
+			} else {
+				req.Header.Set("Sec-Fetch-Site", "cross-site")
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("%s %s status = %d, want %d", path, header, rec.Code, http.StatusForbidden)
+			}
+		}
 	}
 }
 
@@ -129,6 +153,23 @@ func TestDashboardStatusReturnsJSONRegardlessOfEnrollment(t *testing.T) {
 				t.Fatalf("response missing %s: %s", tc.wantState, rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestDashboardReadOnlyDataReturnsJSONWithoutCSRF(t *testing.T) {
+	cfg := &Config{
+		ProxyAddr: "127.0.0.1:18400", DashboardAddr: "127.0.0.1:18401",
+		path: filepath.Join(t.TempDir(), "client-config.json"),
+	}
+	d := NewDashboard(cfg, NewProxy(cfg, nil))
+	for _, path := range []string{"/api/requests", "/api/stats", "/api/stats/providers", "/api/stats/timeline"} {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18401"+path, nil)
+		req.Host = "127.0.0.1:18401"
+		rec := httptest.NewRecorder()
+		d.server.Handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("%s = %d content-type %q body=%s", path, rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+		}
 	}
 }
 
