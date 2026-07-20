@@ -3536,4 +3536,96 @@ test.describe('presentation-safe controls', () => {
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('device configuration keeps every routing choice reachable on phone viewports', async ({ page }) => {
+    const policyVersion = 'pv_1_device_configuration_acceptance_version_1234567890';
+    await page.route('**/api/admin/policy**', route => {
+      if (new URL(route.request().url()).pathname !== '/api/admin/policy' || route.request().method() !== 'GET') {
+        return route.fallback();
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          revision: 41,
+          version: policyVersion,
+          application_mode: 'denylist',
+          application_counts: { allowed: 1, blocked: 0, monitored: 0, prepared_allow: 0, prepared_block: 0 },
+          applications: [],
+          rules: [],
+          rule_action_override: '',
+          ai_instruction_retention: 'redacted',
+          can_manage: true,
+          updated_at: '2026-07-19T21:00:00Z',
+        }),
+      });
+    });
+    await page.route('**/api/admin/device-config**', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        fail_open: true,
+        auto_update: true,
+        traffic_modes: { windows: 'all', macos: 'ai_only', linux: 'all_plus_exclusions' },
+        traffic_exclusions: { windows: [], macos: [], linux: [] },
+      }),
+    }));
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=acme&view=policies');
+      await expect(page.getByRole('heading', { name: 'Device configuration' })).toBeVisible();
+      await expect(page.locator('.ph-meta')).toContainText(policyVersion);
+
+      const rows = page.locator('.dev-traffic-row');
+      await expect(rows).toHaveCount(3);
+      const selectedChoices = ['All traffic', 'AI traffic only', 'All traffic + exclusions'];
+      for (let index = 0; index < 3; index++) {
+        const row = rows.nth(index);
+        const choices = row.locator('.dev-traffic-opts .rule-modebar-btn');
+        await expect(choices).toHaveCount(3);
+        await expect(row.locator('.dev-traffic-opts .rule-modebar-btn[aria-pressed="true"]')).toHaveText(selectedChoices[index]);
+        for (let choiceIndex = 0; choiceIndex < 3; choiceIndex++) {
+          await expect(choices.nth(choiceIndex)).toBeVisible();
+        }
+      }
+
+      const measurement = await page.evaluate(() => {
+        const viewportWidth = document.documentElement.clientWidth;
+        const inspect = (element: Element) => {
+          const htmlElement = element as HTMLElement;
+          const rect = htmlElement.getBoundingClientRect();
+          return {
+            text: (htmlElement.textContent || '').trim(),
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            scrollWidth: htmlElement.scrollWidth,
+            clientWidth: htmlElement.clientWidth,
+          };
+        };
+        return {
+          viewportWidth,
+          documentScrollWidth: document.documentElement.scrollWidth,
+          choices: [...document.querySelectorAll('.dev-traffic-opts .rule-modebar-btn')].map(inspect),
+          explanatoryCopy: [...document.querySelectorAll('.policy-band p')].map(inspect),
+          version: inspect(document.querySelector('.ph-meta')!),
+          metrics: [...document.querySelectorAll('.policy-summary strong')].map(inspect),
+        };
+      });
+
+      expect(measurement.documentScrollWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+      expect(measurement.choices).toHaveLength(9);
+      for (const choice of measurement.choices) {
+        expect(choice.left, `${viewport.width}px ${choice.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(choice.right, `${viewport.width}px ${choice.text} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(choice.height, `${viewport.width}px ${choice.text} touch target`).toBeGreaterThanOrEqual(44);
+      }
+      for (const block of [...measurement.explanatoryCopy, measurement.version, ...measurement.metrics]) {
+        expect(block.left, `${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
+        expect(block.right, `${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(measurement.viewportWidth + 1);
+        expect(block.scrollWidth, `${viewport.width}px ${block.text} wrapping`).toBeLessThanOrEqual(block.clientWidth + 1);
+      }
+    }
+  });
 });

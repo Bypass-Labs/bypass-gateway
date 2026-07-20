@@ -122,3 +122,14 @@ Files: `cmd/aifw-demo/webdemo/app.html`,
 - [v] Apply the smallest responsive overlay/modal correction without changing copy or interaction behavior.
 - [v] Run the focused browser Acceptance plus complete applicable web-demo tests.
 - [v] Push the focused commit, then immediately update issue #37 and PR #34 with the evidence.
+
+## GitHub issue #40 — responsive Device configuration (in progress)
+
+Files: `cmd/aifw-demo/webdemo/app.html`,
+`cmd/aifw-demo/webdemo/test/presentation-controls.spec.ts`, and `tasks/todo.md`.
+
+- [v] Add `WIP` and post the DEV work-start comment before changing source.
+- [v] Reproduce the 320px/390px crop with a focused Acceptance regression covering all OS routing choices, selected state, 44px touch targets, wrapping, and document width — the unmodified 320px page measured 379px wide.
+- [v] Stack the existing routing controls on phones and contain long policy metadata without changing routing behavior or copy.
+- [v] Run the focused Acceptance test plus the complete applicable web-demo suites — controls 99/99, presentation 9/9, unit 141/141, and the complete Go demo package passed.
+- [v] Push the focused commit, then immediately update issue #40 and PR #34 with the evidence; keep the consolidated release blocked on every remaining open bug.
