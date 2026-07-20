@@ -1454,11 +1454,12 @@
   /* applications rows */
   .wc .arow{display:grid;grid-template-columns:1fr;grid-template-areas:"name" "meta" "seg";gap:7px;align-items:center;}
   .wc .arow .aname{grid-area:name;min-width:0;display:flex;flex-direction:column;gap:1px;background:none;border:0;cursor:pointer;text-align:left;color:inherit;font-family:inherit;padding:0;}
-  .wc .arow .aseg{grid-area:seg;width:100%;}
-  .wc .arow .aseg button{flex:1;}
+  .wc .arow .aseg{grid-area:seg;width:100%;min-width:0;}
+  .wc .arow .aseg button{flex:1;min-width:0;}
   .wc .arow .ameta{grid-area:meta;display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;}
   .wc .arow .adom{font-family:var(--mono);font-size:11px;color:var(--faint);min-width:0;overflow:hidden;text-overflow:ellipsis;}
   .wc .arow .atraf{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap;}
+  @media(max-width:600px){.wc .arow .aseg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));}.wc .arow .aseg button{min-height:44px;padding:0 5px;}}
 
   /* compliance control rows */
   .wc .crow{display:grid;grid-template-columns:1fr auto;gap:3px 10px;grid-template-areas:"name st" "meta ev" "desc desc";}
@@ -9847,10 +9848,10 @@ function wcAppsPaint(){
         ${changed?'<span class="badge b-neutral">staged</span>':''}
         ${a.reason_code==='review_requested'?'<span class="badge b-Review">needs review</span>':''}</span></button>
       <span class="ameta"><span class="adom">${esc(a.domain||a.id)}${covers?' +'+covers:''}</span><span class="atraf">${tn?tn+' req':'—'}</span></span>
-      <span class="seg mini aseg" data-app="${esc(a.id)}" aria-disabled="${ro}">
-        <button data-i="allow" class="${d==='allow'?'on i-Allow':''}"${ro?' disabled':''}>Allow</button>
-        <button data-i="monitor" class="${d==='monitor'?'on i-Monitor':''}"${(canMonitor&&!ro)?'':' data-nomon="1"'}${ro?' disabled':''}>Monitor</button>
-        <button data-i="block" class="${d==='block'?'on i-Block':''}"${ro?' disabled':''}>Block</button></span>
+      <span class="seg mini aseg" data-app="${esc(a.id)}" role="group" aria-label="${esc(a.name||wcAppName(a.domain))} policy choice" aria-disabled="${ro}">
+        <button type="button" data-i="allow" aria-pressed="${d==='allow'}" class="${d==='allow'?'on i-Allow':''}"${ro?' disabled':''}>Allow</button>
+        <button type="button" data-i="monitor" aria-pressed="${d==='monitor'}" class="${d==='monitor'?'on i-Monitor':''}"${(canMonitor&&!ro)?'':' data-nomon="1"'}${ro?' disabled':''}>Monitor</button>
+        <button type="button" data-i="block" aria-pressed="${d==='block'}" class="${d==='block'?'on i-Block':''}"${ro?' disabled':''}>Block</button></span>
     </div>`;
   };
   const pend=wcAppsChangedCount();
