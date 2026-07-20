@@ -823,6 +823,7 @@
   .rsk-rules .tgl.on::after,.drawer .tgl.on::after{left:20px;}
   .rsk-rules .tgl:disabled,.drawer .tgl:disabled{opacity:.45;cursor:not-allowed;}
   .rsk-rules .go{color:var(--faint);font-size:16px;}
+  .rsk-rules .go-label{display:none;}
   .rsk-rules .sevt-High,.rsk-rules .sevt-Critical{color:var(--blocked);font-weight:600;}
   .rsk-rules .sevt-Medium{color:var(--monitored);font-weight:600;}
   .rsk-rules .sevt-Low,.rsk-rules .sevt-Info{color:var(--faint);font-weight:600;}
@@ -1068,6 +1069,43 @@
   .rsk-rules .rl-selrow .btn{min-height:34px;font-size:12.5px;padding:0 11px;}
   .rsk-rules .rl-selrow .spacer{flex:1;}
   .rsk-rules .rl-sort{border:1px solid var(--line);border-radius:9px;padding:0 8px;background:var(--surface);color:var(--muted);min-height:40px;font-weight:500;font-size:13px;}
+  @media(max-width:600px){
+    .rules-page-head{min-width:0;}
+    .rules-page-head .page-head{gap:12px;margin-bottom:12px;}
+    .rules-page-head .page-head .ph-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+    .rules-page-head .page-head .ph-actions .btn{width:100%;min-width:0;padding:6px 8px;white-space:normal;text-align:center;}
+    .rules-page-head .ph-meta{margin:-4px 0 16px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+    .rsk-rules .an-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;}
+    .rsk-rules .an-stat{min-width:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);}
+    .rsk-rules .an-stat:nth-child(2n){border-right:0;}
+    .rsk-rules .an-stat:last-child{grid-column:1/-1;border-right:0;border-bottom:0;}
+    .rsk-rules .an-stat .k{white-space:normal;overflow-wrap:anywhere;}
+    .rsk-rules .rl-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;}
+    .rsk-rules .rl-search{grid-column:1/-1;width:100%;}
+    .rsk-rules .rl-search input,.rsk-rules .filters-btn{min-width:0;min-height:44px;}
+    .rsk-rules .filters-btn{justify-content:center;padding:0 8px;}
+    .rsk-rules .group-head{gap:2px 8px;margin-top:18px;min-width:0;}
+    .rsk-rules .group-head .gtoggle{min-width:0;min-height:44px;padding:8px 0;text-align:left;white-space:normal;}
+    .rsk-rules .group-head .gdesc{flex-basis:100%;min-width:0;margin:0;overflow-wrap:anywhere;}
+    .rsk-rules .rl-shell{display:flex;flex-direction:column;gap:8px;margin-bottom:14px;}
+    .rsk-rules .rlr{min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"name name" "action severity" "priority matches" "status detail";gap:10px 12px;padding:14px;border:1px solid var(--line);border-radius:12px;overflow:visible;}
+    .rsk-rules.selecting .rlr{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"chk name" "action action" "severity priority" "matches status" "detail detail";}
+    .rsk-rules .rlr>*{min-width:0;}
+    .rsk-rules .rname b,.rsk-rules .rname .id,.rsk-rules .rname .rdesc{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word;}
+    .rsk-rules .rname .rdesc{margin-top:5px;}
+    .rsk-rules .cAction{grid-area:action;}
+    .rsk-rules .cSev{grid-area:severity;}
+    .rsk-rules .cPri{grid-area:priority;}
+    .rsk-rules .m{grid-area:matches;}
+    .rsk-rules .rtgl{grid-area:status;justify-self:stretch;align-items:stretch;}
+    .rsk-rules .go{grid-area:detail;min-height:44px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--accent);display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:600;}
+    .rsk-rules .go-label{display:inline;}
+    .rsk-rules .cAction,.rsk-rules .cSev,.rsk-rules .cPri,.rsk-rules .m,.rsk-rules .rtgl{display:flex;flex-direction:column;justify-content:flex-start;gap:4px;overflow-wrap:anywhere;}
+    .rsk-rules .cAction::before,.rsk-rules .cSev::before,.rsk-rules .cPri::before,.rsk-rules .m::before,.rsk-rules .rtgl::before{content:attr(data-mobile-label);font-family:var(--sans);font-size:10px;font-weight:600;line-height:1.2;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);}
+    .rsk-rules .seg.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;}
+    .rsk-rules .seg.mini button{min-width:0;min-height:44px;padding:0 5px;}
+    .rsk-rules .rchk{width:44px;height:44px;}
+  }
   .rf-sheet-field{margin-bottom:12px;}
   .rf-sheet-field label{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);margin-bottom:5px;}
   .rf-sheet-field select,.rf-sheet-field input{width:100%;border:1px solid var(--line-strong);border-radius:9px;padding:8px 10px;background:var(--surface);color:var(--ink);font-size:14px;}
@@ -5662,12 +5700,12 @@ async function renderRulesView() {
     const retentionInfo = AI_INSTRUCTION_RETENTION_INFO[instructionRetention];
     c.innerHTML = `
       <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
-      ${pageHead({
+      <div class="rules-page-head">${pageHead({
         title:t('d.rk.title'),
         desc:`<span data-i18n="d.rk.sub">${t('d.rk.sub')}</span>`,
         meta:`${esc(t('d.rk.m.version'))} ${esc(policy.version)} · ${esc(t('d.rk.m.revision'))} ${Number(policy.revision)||0} · ${esc(t('d.rk.m.updated'))} ${esc(fmtTime(policy.updated_at))}`,
         actions:`<button type="button" class="btn" onclick="openPolicyHistory('rules',this)" data-i18n="d.rk.vhist">${t('d.rk.vhist')}</button>${policy.can_manage?`<button type="button" class="btn primary" onclick="openPolicyRuleEditor('',this)" data-i18n="d.rk.createrule">${t('d.rk.createrule')}</button>`:''}`
-      })}
+      })}</div>
       ${policyCanManageNote(policy)}
       <div class="rsk-rules">
         <div class="an-stats" aria-label="Rule summary">
@@ -5763,12 +5801,12 @@ function renderGroupedRuleRows(rules, canManage){
         <span class="rname"><b>${esc(rule.name||rule.id)}${badges}</b>
           <span class="rdesc">${esc(rule.description||rule.detection||'')}</span>
           <span class="id">${canDrag?`<span class="drag" draggable="true" ondragstart="event.stopPropagation();wcRuleDragStart(event,this.closest('.rlr').dataset.rule)" ondragend="wcRuleDragEnd()" title="Drag to reorder">⠿</span> `:''}<span class="sevt-${esc(ruleCap(rule.severity))}">${esc(ruleSevLabel(rule.severity))}</span> · ${esc(rule.id)} · ${managed?'<span data-i18n="d.rk.managed">Managed</span>':'<span data-i18n="d.rk.custom">Custom</span>'+(rule.owner?' · '+esc(rule.owner):'')}</span></span>
-        <span class="cAction">${editable?`<span class="seg mini aseg" role="group" aria-label="${tr('d.rk.col.action')}">${['monitor','block'].map(a=>`<button type="button" class="${curAction===a?'on i-'+ruleCap(a):''}" onclick="event.stopPropagation();wcRuleSetAction(this.closest('.rlr').dataset.rule,'${a}')">${esc(ruleActionLabel(a))}</button>`).join('')}</span>`:`<span class="actlbl sevt-${curAction==='block'?'High':curAction==='monitor'?'Medium':'Low'}">${esc(ruleActionLabel(curAction))}</span>`}</span>
-        <span class="cSev sevt-${esc(ruleCap(rule.severity))}">${esc(ruleSevLabel(rule.severity))}</span>
-        <span class="cPri">P${rule.priority||'—'}</span>
-        <span class="m ${mc?'':'zero'}">${mc?`<b>${fmtNum(mc)}</b> ${tr('d.rk.matches')}`:`0 ${tr('d.rk.matches')}`}</span>
-        <span class="rtgl">${(canManage&&!locked&&!pending)?`<span class="seg mini rstatus" role="group" aria-label="${tr('d.rk.col.on')}"><button type="button" class="${active?'on i-On':''}" aria-pressed="${active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,true)">ON</button><button type="button" class="${active?'':'on i-Off'}" aria-pressed="${!active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,false)">OFF</button></span>`:`<span class="actlbl sevt-${active?'Medium':'Low'}" title="${locked?'Fail-closed rule — always on':''}">${active?'ON':'OFF'}</span>`}</span>
-        <span class="go">›</span></div>`;
+        <span class="cAction" data-mobile-label="${esc(tr('d.rk.col.action'))}">${editable?`<span class="seg mini aseg" role="group" aria-label="${tr('d.rk.col.action')}">${['monitor','block'].map(a=>`<button type="button" class="${curAction===a?'on i-'+ruleCap(a):''}" onclick="event.stopPropagation();wcRuleSetAction(this.closest('.rlr').dataset.rule,'${a}')">${esc(ruleActionLabel(a))}</button>`).join('')}</span>`:`<span class="actlbl sevt-${curAction==='block'?'High':curAction==='monitor'?'Medium':'Low'}">${esc(ruleActionLabel(curAction))}</span>`}</span>
+        <span class="cSev sevt-${esc(ruleCap(rule.severity))}" data-mobile-label="${esc(tr('d.rk.col.severity'))}">${esc(ruleSevLabel(rule.severity))}</span>
+        <span class="cPri" data-mobile-label="${esc(tr('d.rk.col.priority'))}">P${rule.priority||'—'}</span>
+        <span class="m ${mc?'':'zero'}" data-mobile-label="${esc(tr('d.rk.col.matches'))}">${mc?`<b>${fmtNum(mc)}</b> ${tr('d.rk.matches')}`:`0 ${tr('d.rk.matches')}`}</span>
+        <span class="rtgl" data-mobile-label="${esc(tr('d.rk.col.on'))}">${(canManage&&!locked&&!pending)?`<span class="seg mini rstatus" role="group" aria-label="${tr('d.rk.col.on')}"><button type="button" class="${active?'on i-On':''}" aria-pressed="${active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,true)">ON</button><button type="button" class="${active?'':'on i-Off'}" aria-pressed="${!active}" onclick="event.stopPropagation();wcRuleSetEnabled(this.closest('.rlr').dataset.rule,false)">OFF</button></span>`:`<span class="actlbl sevt-${active?'Medium':'Low'}" title="${locked?'Fail-closed rule — always on':''}">${active?'ON':'OFF'}</span>`}</span>
+        <span class="go"><span class="go-label">${esc(tr('d.fp.details'))}</span><span aria-hidden="true">›</span></span></div>`;
     }).join('');
     return head + `<div class="rl-shell ${selecting?'selecting':''}" data-rule-group="${cat}">${rows}</div>`;
   }).join('');
