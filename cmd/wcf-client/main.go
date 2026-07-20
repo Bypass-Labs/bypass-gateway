@@ -565,9 +565,8 @@ func main() {
 	// skipping it behind an isCATrusted precondition. A failed startup undoes any
 	// routing via clearSystemProxy in the errCh branch.
 	if cfg.IsOrg() && cfg.Enrolled() && ca != nil && systemProxySupported() {
-		if err := activateStartupRouting(
+		if err := dash.activateStartupRouting(
 			runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, caCertPath,
-			isCATrusted, installCATrust, setSystemProxy,
 		); err != nil {
 			slog.Warn("auto_proxy_setup_failed", "err", err)
 		} else {
