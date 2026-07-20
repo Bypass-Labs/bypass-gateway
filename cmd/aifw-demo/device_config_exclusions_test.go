@@ -89,48 +89,6 @@ func TestDeviceConfigExclusionsRoundTrip(t *testing.T) {
 	}
 }
 
-func TestWindowsDeviceExclusionsFlowFromAdminStateIntoSignedClientBundle(t *testing.T) {
-	server, org := newClientUsageAuthTestServer(t)
-	server.rt.policyStore = NewPolicyLifecycleStore()
-	server.rt.toolsStore = NewToolsStore()
-	registerTokenTestDevice(t, server, org, "device-123")
-	token, err := server.rt.orgSigner.SignDevice("user@example.com", org.TenantID, []string{"user"}, "device-123")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	configJSON := `{"traffic_modes":{"windows":"all_plus_exclusions"},"traffic_exclusions":{"windows":[{"type":"host","value":"example.com"},{"type":"path","value":"/internal"},{"type":"contains","value":"direct-token"},{"type":"regex","value":"^https://secure\\.example/private"}]}}`
-	configResponse := httptest.NewRecorder()
-	server.handleAdminDeviceConfig(configResponse, httptest.NewRequest(http.MethodPut, "/api/admin/device-config?tenant_id="+org.TenantID, strings.NewReader(configJSON)))
-	if configResponse.Code != http.StatusOK {
-		t.Fatalf("device config status=%d body=%s", configResponse.Code, configResponse.Body.String())
-	}
-
-	bundleRequest := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123", nil)
-	bundleRequest.Header.Set("Authorization", "Bearer "+token)
-	bundleResponse := httptest.NewRecorder()
-	server.handleClientPolicyBundle(bundleResponse, bundleRequest)
-	if bundleResponse.Code != http.StatusOK {
-		t.Fatalf("policy bundle status=%d body=%s", bundleResponse.Code, bundleResponse.Body.String())
-	}
-	var bundle clientPolicyBundleV2
-	if err := json.Unmarshal(bundleResponse.Body.Bytes(), &bundle); err != nil {
-		t.Fatal(err)
-	}
-	if bundle.TrafficModes["windows"] != "all_plus_exclusions" {
-		t.Fatalf("bundle Windows traffic mode=%q", bundle.TrafficModes["windows"])
-	}
-	windows := bundle.TrafficExclusions["windows"]
-	if len(windows) != 4 {
-		t.Fatalf("bundle Windows exclusions=%+v", windows)
-	}
-	for index, exclusionType := range []string{"host", "path", "contains", "regex"} {
-		if windows[index].Type != exclusionType {
-			t.Fatalf("bundle exclusion %d=%+v, want type %s", index, windows[index], exclusionType)
-		}
-	}
-}
-
 func TestDeviceConfigExclusionsRejectsBadRequest(t *testing.T) {
 	s := &demoServer{rt: &demoRuntime{}}
 	for _, body := range []string{

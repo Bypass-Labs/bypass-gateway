@@ -166,11 +166,6 @@ type smokeCustomRule struct {
 	Exceptions       smokeRuleConditions `json:"exceptions"`
 }
 
-type smokeTrafficExclusion struct {
-	Type  string `json:"type"`
-	Value string `json:"value"`
-}
-
 type smokeEvidenceProof struct {
 	Version   string `json:"version"`
 	KeyID     string `json:"key_id"`

@@ -419,44 +419,6 @@ func (p *Proxy) trafficExclusions() []clientTrafficExclusion {
 	return nil
 }
 
-func (p *Proxy) isExcludedURL(rawURL, rawHost string) bool {
-	candidate := strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(rawHost), "[]")), ".")
-	parsed, _ := neturl.Parse(rawURL)
-	path := ""
-	if parsed != nil {
-		path = parsed.Path
-	}
-	for _, exclusion := range p.trafficExclusions() {
-		switch exclusion.Type {
-		case "host":
-			host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(exclusion.Value)), ".")
-			if candidate == host || strings.HasSuffix(candidate, "."+host) {
-				return true
-			}
-		case "path":
-			if strings.Contains(path, exclusion.Value) {
-				return true
-			}
-		case "contains":
-			if strings.Contains(rawURL, exclusion.Value) {
-				return true
-			}
-		case "regex":
-			if matched, err := regexp.MatchString(exclusion.Value, rawURL); err == nil && matched {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func (p *Proxy) inPolicyScopeForRequest(rawURL, rawHost string) bool {
-	if p.trafficMode() == "all_plus_exclusions" && p.isExcludedURL(rawURL, rawHost) {
-		return false
-	}
-	return p.isAIHost(rawHost)
-}
-
 // isAIHost reports whether a host is within the gateway's interception scope for
 // this request. Beyond the AI catalog, the admin-selected traffic-routing mode
 // widens the scope: "all" routes every web destination through the gateway,
@@ -1013,7 +975,6 @@ func (p *Proxy) reportUsageAsync(e RequestEntry) {
 			"hostname":      hostname,
 			"username":      username,
 			"app_id":        snap.AppID,
-			"source":        clientTrafficOS(),
 			"version":       version,
 			"provider":      usageReportProvider(e),
 			"model":         e.Model,
@@ -2153,7 +2114,7 @@ func (p *Proxy) handleConnectTunnel(
 func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	provider := p.providerForHost(host)
-	inPolicyScope := p.inPolicyScopeForRequest(r.URL.String(), host)
+	inPolicyScope := p.isAIHost(host)
 	if !inPolicyScope {
 		provider = ""
 	}
