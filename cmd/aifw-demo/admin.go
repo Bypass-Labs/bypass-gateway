@@ -1114,9 +1114,10 @@ func (s *demoServer) handleAdminEnforcementMode(w http.ResponseWriter, r *http.R
 	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 }
 
-// deviceFailOpenFor reports the device fail-safe behavior for a tenant. Absent =>
-// fail open (traffic continues when the gateway is unreachable), the safe default
-// for availability.
+// deviceFailOpenFor reports the in-memory demo fail-safe behavior for a tenant.
+// Absent => fail open (an incompletely inspected request continues with evidence),
+// the availability default. The value is delivered in client policy but resets
+// when this demo process restarts.
 func (rt *demoRuntime) deviceFailOpenFor(tenantID string) bool {
 	if v, ok := rt.deviceFailOpen.Load(tenantID); ok {
 		if b, ok2 := v.(bool); ok2 {
@@ -1204,7 +1205,9 @@ func (rt *demoRuntime) setDeviceTrafficExclusions(tenantID, os string, ex []traf
 	rt.deviceTrafficExclusions.Store(tenantID, cur)
 }
 
-// deviceAutoUpdateFor reports whether managed clients auto-update. Absent => true.
+// deviceAutoUpdateFor reports the in-memory demo rollout preference. Absent =>
+// true. The preference is not persisted or included in client policy, so it must
+// not be presented as an enforced client capability.
 func (rt *demoRuntime) deviceAutoUpdateFor(tenantID string) bool {
 	if v, ok := rt.deviceAutoUpdate.Load(tenantID); ok {
 		if b, ok2 := v.(bool); ok2 {
@@ -1218,8 +1221,9 @@ func (rt *demoRuntime) setDeviceAutoUpdate(tenantID string, on bool) {
 	rt.deviceAutoUpdate.Store(tenantID, on)
 }
 
-// GET/PUT /api/admin/device-config?tenant_id=... — device fail-open/fail-closed
-// behavior when the gateway is unreachable. Default is fail open.
+// GET/PUT /api/admin/device-config?tenant_id=... exposes persistent routing plus
+// the in-memory demo fail-safe and update-preview preferences. Fail-safe governs
+// incompletely inspected requests and defaults to fail open.
 func (s *demoServer) handleAdminDeviceConfig(w http.ResponseWriter, r *http.Request) {
 	tenantID := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
 	if tenantID == "" {
