@@ -2,20 +2,60 @@
 
 The WebCook Firewall endpoint client is distributed for Linux as static
 `amd64` and `arm64` binaries plus native `.deb` and `.rpm` packages. The native
-packages are the supported installation path because they place the executable
+packages are the intended installation path because they place the executable
 at the protected `/usr/bin/wcf-client` path and install the runtime dependencies
 needed for system CA and Chromium trust management.
 
-## Supported desktop contract
+The [Linux admin-portal QA guide](linux-client-admin-portal-qa.md) is the
+release-acceptance checklist for administrators and QA engineers. It covers
+enrollment, two browser profiles, all managed rules, custom rules, application
+and role controls, Activity evidence, offline behavior, upgrades, and cleanup.
+The [v1.0.223 qualification record](linux-client-v1.0.223-qualification.md)
+binds that release's exact artifact hashes, evidence boundaries, retained
+caveats, and sealed acceptance results.
+
+## Published artifacts and qualified reference lanes
+
+| Installation | Architectures | Availability and qualification |
+|---|---|---|
+| Debian/Ubuntu `.deb` | `amd64`, `arm64` | Published evaluation package; v1.0.223 was natively qualified only as Ubuntu 24.04 `amd64` with GNOME |
+| Fedora/RHEL `.rpm` | `amd64`, `arm64` | Published evaluation package; v1.0.223 was natively qualified only as Fedora 44 `arm64` with KDE |
+| Standalone binary | `amd64`, `arm64` | Manual local-proxy evaluation; no automatic-routing claim unless an administrator reproduces the complete protected-path and dependency contract |
+
+The v1.0.223 release workflow builds all six Linux artifacts. Native release
+qualification is performed on reference systems rather than claiming that every derivative
+distribution, desktop fork, browser package, and kernel combination was driven
+end to end. For v1.0.223 the exact published artifacts were qualified on:
+
+| Reference lane | Package/browser | Native checks |
+|---|---|---|
+| Ubuntu 24.04 `amd64`, GNOME Wayland | Exact v1.0.223 `.deb` and raw binary, snap Chromium | Upgrade from a qualification-only v1.0.18 `.deb` predecessor, visible browser, two extension profiles, routing/trust, policy and Activity suites, offline cache, removal |
+| Fedora 44 `arm64`, KDE Plasma 6 Wayland, SELinux Enforcing | Exact v1.0.223 `.rpm` and raw binary, native Chromium | Current RPM layout, visible browser, two extension profiles, routing/trust, policy and Activity suites, offline cache, removal |
+
+The v1.0.18 predecessor package used by the exact Ubuntu qualification was built
+only for that disposable test lane; it was not published and is not a release
+artifact. Separate legacy-compatibility harnesses wrap the checksum-pinned,
+published v1.0.16 raw binary to exercise package replacement and cleanup. Those
+wrappers are also qualification-only artifacts, and their current results must
+not be presented as exact-v1.0.223-package qualification. v1.0.16 was not
+published as a `.deb` or `.rpm`.
+
+An artifact being published for another architecture is not evidence that the
+same release was natively exercised on that architecture. Treat unlisted
+distribution/version combinations as compatible candidates that still need a
+pilot against the automatic-routing desktop contract before fleet rollout.
+
+## Automatic-routing desktop contract
 
 Automatic routing requires all of the following:
 
 - a signed-in, non-root desktop user with a running systemd user manager;
-- a real, user-owned home and existing `~/.config/systemd/user` path whose
-  directory components are not writable by group or other users (the client
-  creates missing components privately);
+- a real, user-owned home; every already-existing component of the
+  `~/.config/systemd/user` path must not be writable by group or other users
+  (the client creates missing descendants privately);
 - an unambiguous GNOME/Unity/Cinnamon or KDE/Plasma session;
-- `gsettings`, or a matched KDE `kreadconfig`/`kwriteconfig` pair;
+- `gsettings`, or `KDE_SESSION_VERSION=5|6` with the matching
+  `kreadconfig5`/`kwriteconfig5` or `kreadconfig6`/`kwriteconfig6` pair;
 - PolicyKit and `pkexec` for the bounded system-CA helper;
 - Debian-family `update-ca-certificates` or RHEL-family `update-ca-trust`; and
 - NSS `certutil` when an installed Chrome or Chromium runtime needs its user
@@ -35,9 +75,9 @@ automatic-routing contract.
 
 Release qualification exercises the two supported desktop families separately:
 Ubuntu/GNOME with snap Chromium for the Debian path, and Fedora/KDE with native
-Chromium for the RHEL path. A headless KDE configuration test validates the
-KDE settings backend and native Chromium behavior; it is not a claim that the
-Plasma graphical shell itself was driven by UI automation.
+Chromium for the RHEL path. Both reference lanes include a browser window in
+the logged-in Wayland session; the Fedora lane additionally proves enforcement
+while SELinux is Enforcing.
 
 ## Install, enroll, and start
 
@@ -175,6 +215,12 @@ that exact architecture/package artifact is published, otherwise it falls back
 to the published raw binary. If neither artifact is listed, the client does not
 show an update download URL.
 
+Linux v1.0.223 is notify-only: it never installs an update automatically. The
+current demo portal's rollout preference is in-memory only and is not delivered
+to clients. It does not add an automatic-install capability to this Linux
+release. Deploy the selected native package through endpoint or package
+management.
+
 ## Safe removal
 
 Security-state cleanup must run while the protected binary is still installed
@@ -229,10 +275,10 @@ then wait for **Connected**. Each Chrome profile is a distinct device and must
 be enrolled separately, even when several profiles join the same organization.
 
 The admin Activity view identifies these records as **Browser extension** and
-shows the device ID, signed policy identity, ordered managed/custom rule
-outcomes, and non-allow application-policy evidence. Raw prompt and model
-response content remain empty unless content capture is explicitly enabled by
-the deployment.
+always shows the device ID. On rule-match records it also shows the signed policy
+identity and ordered managed/custom outcomes; non-allow application-policy
+evidence appears when applicable. Raw prompt and model response content remain
+empty unless content capture is explicitly enabled by the deployment.
 
 The Linux release gate installs the exact release ZIP in two isolated Chromium
 profiles at the same time and repeats both profiles after browser restart. It

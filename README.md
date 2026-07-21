@@ -1349,7 +1349,10 @@ See `docs/AI_Gateway_TRD.md` §9 for the detailed control map.
 | [`README.md`](README.md) | This file — overview for everyone |
 | [`docs/AI_Gateway_TRD.md`](docs/AI_Gateway_TRD.md) | The full Technical Requirements Document: architecture, threat model, RBAC model, policy authoring, simulation engine, audit log, compliance mapping, Go package layout |
 | [`docs/policy-lifecycle-and-onboarding.md`](docs/policy-lifecycle-and-onboarding.md) | Product and operator guide for application modes, rule lifecycle, enforcement bundles, evidence, AI authoring, and organization onboarding |
-| [`docs/release-notes-2026-07-13-policy-lifecycle.md`](docs/release-notes-2026-07-13-policy-lifecycle.md) | Deployment impact, client prerequisites, behavior changes, and verification scope for policy migrations 33-35 |
+| [`docs/linux-client.md`](docs/linux-client.md) | Linux distribution/desktop support contract, native installation, routing/trust behavior, extension deployment, upgrades, removal, and diagnostics |
+| [`docs/linux-client-admin-portal-qa.md`](docs/linux-client-admin-portal-qa.md) | End-to-end Linux release QA with separate native rule-matrix and real admin-portal product gates |
+| [`docs/linux-client-v1.0.223-qualification.md`](docs/linux-client-v1.0.223-qualification.md) | Accepted v1.0.223 release identity, exact artifact hashes, native/portal coverage boundaries, caveats, and evidence seals |
+| [`docs/release-notes-2026-07-13-policy-lifecycle.md`](docs/release-notes-2026-07-13-policy-lifecycle.md) | Deployment impact, client prerequisites, behavior changes, and verification scope for the policy lifecycle through the current embedded schema |
 | [`CLAUDE.md`](CLAUDE.md) | Agent operating rules (planning, scope control, testing, git discipline) |
 | [`tasks/todo.md`](tasks/todo.md) | Current slice's per-file task list and results |
 | [`configs/examples/`](configs/examples/) | Example daemon, tenant, catalog, and role configurations |

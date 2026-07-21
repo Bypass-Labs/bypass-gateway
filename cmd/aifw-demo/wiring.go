@@ -101,14 +101,14 @@ type demoRuntime struct {
 	// Fleet visibility — device registry + usage events.
 	fleetStore *FleetStore
 
-	// Device fail-safe behavior per tenant (client action when the gateway is
-	// unreachable). Absent key => fail open (default). In-memory for the demo.
+	// Device fail-safe behavior per tenant for incompletely inspected requests.
+	// Absent key => fail open (default). In-memory for the demo.
 	deviceFailOpen sync.Map
 	// Per-OS traffic routing (tenant => map[os]mode) uses these maps only when
 	// Postgres is unavailable. Production reads/writes demo.device_routing_configs
 	// so dashboard and client-sync requests agree across gateway instances.
 	deviceTrafficModes sync.Map
-	// Client auto-update remains an in-process demo setting.
+	// Update rollout preference remains an in-process, non-enforced demo setting.
 	deviceAutoUpdate sync.Map
 	// Per-OS exclusions use the same durable production record as routing modes;
 	// this map is the no-Postgres fallback.
