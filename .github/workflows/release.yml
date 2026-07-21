@@ -948,7 +948,7 @@ jobs:
             # not preload PAC helpers, so provide the one standard helper used
             # by WCF before calling FindProxyForURL.
             function Invoke-PACDecision(
-              [string] $PACText,
+              [object] $PACContent,
               [string] $URL,
               [string] $RequestHost
             ) {
@@ -966,9 +966,17 @@ jobs:
                 '  WScript.Arguments.Item(1)'
                 '));'
               ) -join "`r`n"
+              # PowerShell returns byte[] for the PAC MIME type on Windows.
+              # An implicit [string] parameter conversion renders that as the
+              # literal "System.Byte[]", which is not executable JavaScript.
+              $pacText = if ($PACContent -is [byte[]]) {
+                [Text.Encoding]::UTF8.GetString($PACContent)
+              } else {
+                [string] $PACContent
+              }
               try {
                 Set-Content -LiteralPath $pacRunner `
-                  -Value ($shim + "`r`n" + $PACText + "`r`n" + $entrypoint) `
+                  -Value ($shim + "`r`n" + $pacText + "`r`n" + $entrypoint) `
                   -Encoding utf8 -NoNewline
                 $decision = @(& cscript.exe //NoLogo $pacRunner $URL $RequestHost)
                 if ($LASTEXITCODE -ne 0) {
@@ -981,12 +989,12 @@ jobs:
             }
 
             function Assert-PACDecision(
-              [string] $PACText,
+              [object] $PACContent,
               [string] $URL,
               [string] $RequestHost,
               [string] $Expected
             ) {
-              $actual = Invoke-PACDecision $PACText $URL $RequestHost
+              $actual = Invoke-PACDecision $PACContent $URL $RequestHost
               if ($actual -ne $Expected) {
                 throw "PAC decision for $URL was '$actual', expected '$Expected'"
               }

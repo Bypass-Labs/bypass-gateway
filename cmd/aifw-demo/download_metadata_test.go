@@ -1042,6 +1042,14 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	if count := strings.Count(workflowText, "[string] $RequestHost"); count != 2 {
 		t.Fatalf("release workflow declares the PAC request host safely %d times, want evaluator and assertion helpers", count)
 	}
+	if count := strings.Count(workflowText, "[object] $PACContent"); count != 2 ||
+		!strings.Contains(workflowText, "$PACContent -is [byte[]]") ||
+		!strings.Contains(workflowText, "[Text.Encoding]::UTF8.GetString($PACContent)") {
+		t.Fatal("release workflow does not decode byte-backed PAC responses before Windows Script Host evaluation")
+	}
+	if strings.Contains(workflowText, "[string] $PACText") {
+		t.Fatal("release workflow still coerces byte-backed PAC content to the literal System.Byte[] string")
+	}
 
 	startupActivation := strings.Index(workflowText, `$startupProtectionReady = $false`)
 	if startupActivation < 0 {
