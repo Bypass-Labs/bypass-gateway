@@ -192,34 +192,38 @@ func TestDarwinInstallTransactionCommittedReceiptUsesSupportedExactInventories(t
 		bomLines = append(bomLines, "./"+path)
 	}
 	bom := strings.Join(bomLines, "\n") + "\n"
-	commands := make([]string, 0, 3)
-	reconciler := &darwinInstallTransactionReconciler{
-		runCommand: func(_ context.Context, executable string, arguments ...string) ([]byte, error) {
-			if executable != "/usr/sbin/pkgutil" || len(arguments) != 2 ||
-				arguments[1] != darwinInstallTransactionPkgID {
-				t.Fatalf("unexpected receipt command: %s %q", executable, arguments)
+	for name, location := range map[string]string{"current empty root": "", "legacy slash root": "/"} {
+		t.Run(name, func(t *testing.T) {
+			commands := make([]string, 0, 3)
+			reconciler := &darwinInstallTransactionReconciler{
+				runCommand: func(_ context.Context, executable string, arguments ...string) ([]byte, error) {
+					if executable != "/usr/sbin/pkgutil" || len(arguments) != 2 ||
+						arguments[1] != darwinInstallTransactionPkgID {
+						t.Fatalf("unexpected receipt command: %s %q", executable, arguments)
+					}
+					commands = append(commands, arguments[0])
+					switch arguments[0] {
+					case "--pkg-info":
+						return []byte("package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\nlocation: " + location + "\ninstall-time: 123\n"), nil
+					case "--files":
+						return []byte(files), nil
+					case "--lsbom":
+						return []byte(bom), nil
+					default:
+						t.Fatalf("unsupported pkgutil command used: %s", arguments[0])
+						return nil, nil
+					}
+				},
 			}
-			commands = append(commands, arguments[0])
-			switch arguments[0] {
-			case "--pkg-info":
-				return []byte("package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\nlocation: /\ninstall-time: 123\n"), nil
-			case "--files":
-				return []byte(files), nil
-			case "--lsbom":
-				return []byte(bom), nil
-			default:
-				t.Fatalf("unsupported pkgutil command used: %s", arguments[0])
-				return nil, nil
+			if err := reconciler.validateCommittedReceipt(context.Background(), darwinInstallTransaction{
+				CandidatePackageVersion: "1.2.3",
+			}); err != nil {
+				t.Fatal(err)
 			}
-		},
-	}
-	if err := reconciler.validateCommittedReceipt(context.Background(), darwinInstallTransaction{
-		CandidatePackageVersion: "1.2.3",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := strings.Join(commands, ","), "--pkg-info,--files,--lsbom"; got != want {
-		t.Fatalf("receipt commands = %s, want %s", got, want)
+			if got, want := strings.Join(commands, ","), "--pkg-info,--files,--lsbom"; got != want {
+				t.Fatalf("receipt commands = %s, want %s", got, want)
+			}
+		})
 	}
 
 	for name, payload := range map[string][]byte{
@@ -233,6 +237,32 @@ func TestDarwinInstallTransactionCommittedReceiptUsesSupportedExactInventories(t
 			_, err := parseDarwinInstallReceiptPaths(payload, name == "bom no root")
 			if err == nil {
 				t.Fatal("invalid receipt inventory was accepted")
+			}
+		})
+	}
+}
+
+func TestDarwinInstallTransactionCommittedReceiptRejectsInvalidRootLocation(t *testing.T) {
+	for name, metadata := range map[string]string{
+		"non-root":         "package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\nlocation: /Applications\ninstall-time: 123\n",
+		"missing":          "package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\ninstall-time: 123\n",
+		"duplicate empty":  "package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\nlocation: \nlocation: \ninstall-time: 123\n",
+		"duplicate legacy": "package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\nlocation: /\nlocation: /\ninstall-time: 123\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			reconciler := &darwinInstallTransactionReconciler{
+				runCommand: func(_ context.Context, executable string, arguments ...string) ([]byte, error) {
+					if executable != "/usr/sbin/pkgutil" || len(arguments) != 2 ||
+						arguments[0] != "--pkg-info" || arguments[1] != darwinInstallTransactionPkgID {
+						t.Fatalf("unexpected receipt command: %s %q", executable, arguments)
+					}
+					return []byte(metadata), nil
+				},
+			}
+			if err := reconciler.validateCommittedReceipt(context.Background(), darwinInstallTransaction{
+				CandidatePackageVersion: "1.2.3",
+			}); err == nil {
+				t.Fatal("invalid root receipt location was accepted")
 			}
 		})
 	}

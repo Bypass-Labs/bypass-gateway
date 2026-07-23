@@ -142,7 +142,8 @@ read_current_receipt() {
   receipt_volume="$(printf '%s\n' "$receipt_metadata" | sed -n 's/^volume: //p')"
   receipt_location="$(printf '%s\n' "$receipt_metadata" | sed -n 's/^location: //p')"
   [ "$receipt_package_id" = "$package_id" ] && [ "$receipt_volume" = / ] && \
-    [ "$receipt_location" = / ] || die "installed package receipt authority is invalid"
+    { [ -z "$receipt_location" ] || [ "$receipt_location" = / ]; } || \
+    die "installed package receipt authority is invalid"
   printf '%s\n' "$receipt_version" | \
     grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || \
     die "installed package receipt version is invalid"

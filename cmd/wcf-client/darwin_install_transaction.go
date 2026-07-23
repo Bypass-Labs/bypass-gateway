@@ -625,19 +625,26 @@ func (reconciler *darwinInstallTransactionReconciler) validateCommittedReceipt(c
 		return fmt.Errorf("install receipt is not committed: %w", err)
 	}
 	metadata := make(map[string]string)
+	seenMetadata := make(map[string]bool)
 	for _, line := range strings.Split(string(output), "\n") {
 		if line == "" {
 			continue
 		}
 		key, value, found := strings.Cut(line, ": ")
-		if !found || key == "" || metadata[key] != "" || strings.ContainsAny(value, "\r\n\x00") {
+		if !found || key == "" || seenMetadata[key] || strings.ContainsAny(value, "\r\n\x00") {
 			return errors.New("install receipt metadata is not canonical")
 		}
+		seenMetadata[key] = true
 		metadata[key] = value
 	}
+	// Current PackageKit emits an empty location for a component installed at
+	// the root volume; older macOS releases emitted "/". Volume, inventory,
+	// package, and version checks below remain exact.
+	location := metadata["location"]
 	if metadata["package-id"] != darwinInstallTransactionPkgID ||
 		metadata["version"] != transaction.CandidatePackageVersion ||
-		metadata["volume"] != "/" || metadata["location"] != "/" {
+		metadata["volume"] != "/" || !seenMetadata["location"] ||
+		(location != "" && location != "/") {
 		return errors.New("install receipt version does not match transaction")
 	}
 	filesOutput, err := reconciler.runCommand(ctx, "/usr/sbin/pkgutil", "--files", darwinInstallTransactionPkgID)
