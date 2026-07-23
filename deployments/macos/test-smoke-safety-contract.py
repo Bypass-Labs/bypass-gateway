@@ -174,6 +174,15 @@ for committed_source_boundary in (
 ):
     require(committed_source_boundary in SMOKE,
             f"native smoke omits committed source boundary {committed_source_boundary!r}")
+root_source_helper_resolution = SMOKE.index(
+    'root_source_helper="$script_dir/macos-root-source-stage.py"'
+)
+root_stage_function_boundary = SMOKE.index(
+    "\nassert_root_stage_identity() {", root_source_helper_resolution
+)
+require('root_source_helper=""' not in
+        SMOKE[root_source_helper_resolution:root_stage_function_boundary],
+        "native smoke clears the committed-source helper before protected staging")
 require('(cd "$repo_root" && go build' not in SMOKE and
         SMOKE.count("assert_root_gateway_identity ||") == 2 and
         SMOKE.count("assert_running_smoke_source_exact ||") >= 7,
