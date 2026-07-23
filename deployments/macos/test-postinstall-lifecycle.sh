@@ -116,8 +116,13 @@ make_fake codesign 'exit 0'
 make_fake lipo 'printf "arm64 x86_64\n"'
 make_fake xcrun 'printf "      minos 12.0\n      minos 12.0\n"'
 make_fake ps \
-  'if [ "${1:-}" = -p ] && [ "${2:-}" = 5151 ]; then printf "0\\n"; exit 0; fi' \
-  'if [ "${1:-}" = -p ] && [ "${3:-}" = -o ]; then printf "%s\\n" "$WCF_TEST_UID"; exit 0; fi' \
+  'if [ "${1:-}" = -p ]; then' \
+  '  case " $* " in' \
+  '    *" -o comm= "*) case "${2:-}" in 4242|5151) printf "%s\\n" "$WCF_TEST_BINARY" ;; *) printf "/bin/sh\\n" ;; esac ;;' \
+  '    *) if [ "${2:-}" = 5151 ]; then printf "0\\n"; else printf "%s\\n" "$WCF_TEST_UID"; fi ;;' \
+  '  esac' \
+  '  exit 0' \
+  'fi' \
   'exit 64'
 make_fake lsof \
   'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"; exit 0; fi' \

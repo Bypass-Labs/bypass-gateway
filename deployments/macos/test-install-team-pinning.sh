@@ -136,7 +136,10 @@ make_fake sudo \
 make_fake chown 'exit 0'
 make_fake sysctl 'printf "{ sec = 1234567890, usec = 0 } Mon Jan  1 00:00:00 2009\n"'
 make_fake ps \
-  'if [ "${WCF_TEST_REQUEST_LIVE:-0}" = 1 ] && [ "${1:-}" = -p ] && [ "${2:-}" = 999 ]; then printf "0\n"; exit 0; fi' \
+  'if [ "${WCF_TEST_REQUEST_LIVE:-0}" = 1 ] && [ "${1:-}" = -p ] && [ "${2:-}" = 999 ]; then' \
+  '  case " $* " in *" -o comm= "*) printf "%s\n" "$WCF_TEST_EXPECTED_INSTALLER" ;; *) printf "0\n" ;; esac' \
+  '  exit 0' \
+  'fi' \
   'exit 1'
 make_fake lsof \
   'if [ "${WCF_TEST_REQUEST_LIVE:-0}" = 1 ] && [ " $* " = " -a -p 999 -d txt -Fn " ]; then printf "n%s\nn/usr/lib/dyld\n" "$WCF_TEST_EXPECTED_INSTALLER"; exit 0; fi' \

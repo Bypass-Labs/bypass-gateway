@@ -32,6 +32,16 @@ require(
     and 'proxies[@"ProxyAutoConfigEnable"] = @(' not in ROUTING_MUTATOR,
     "routing mutator does not persist CFNetwork-compatible numeric PAC enable flags",
 )
+for lifecycle_script_name, lifecycle_script in (
+    ("preinstall", PREINSTALL),
+    ("postinstall", POSTINSTALL),
+    ("uninstaller", UNINSTALL),
+):
+    require(
+        'ps -p "$1" -o comm=' in lifecycle_script
+        and '/usr/sbin/lsof -a -p "$1" -d txt' not in lifecycle_script,
+        f"{lifecycle_script_name} identifies executables from unstable lsof txt mappings",
+    )
 require("pre-authorized non-interactive sudo" in SMOKE, "pre-authorized sudo contract is absent")
 require("/usr/bin/sudo -n /usr/bin/true" in SMOKE,
         "initial non-interactive sudo proof is absent")
