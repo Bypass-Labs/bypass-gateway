@@ -440,6 +440,20 @@ func TestDashboardEscapesRemoteErrorsBeforeRenderingHTML(t *testing.T) {
 	}
 }
 
+func TestDashboardStatusPollingSuppressesOverlappingRequests(t *testing.T) {
+	html := string(dashboardHTML)
+	for _, want := range []string{
+		"let statusFetchInFlight = false;",
+		"if (statusFetchInFlight) return;",
+		"statusFetchInFlight = true;",
+		"finally {\n    statusFetchInFlight = false;",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("dashboard status polling is missing overlap guard %q", want)
+		}
+	}
+}
+
 func TestManualNodeGuideConfiguresAnExplicitProxyDispatcher(t *testing.T) {
 	html := string(dashboardHTML)
 	for _, want := range []string{
