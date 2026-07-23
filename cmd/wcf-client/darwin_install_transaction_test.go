@@ -422,8 +422,8 @@ func TestDarwinInstallTransactionClientRuntimeBindsProcessAndHealth(t *testing.T
 	}{
 		{name: "exact runtime"},
 		{name: "launchd PID differs from lock", override: map[string][]byte{"lsof-lock": []byte("4343\n")}, wantErr: true},
-		{name: "foreign owner", override: map[string][]byte{"ps": []byte("999\n")}, wantErr: true},
-		{name: "foreign executable", override: map[string][]byte{"lsof-text": []byte("n/tmp/foreign\n")}, wantErr: true},
+		{name: "foreign owner", override: map[string][]byte{"ps-uid": []byte("999\n")}, wantErr: true},
+		{name: "foreign executable", override: map[string][]byte{"ps-comm": []byte("/tmp/foreign\n")}, wantErr: true},
 		{name: "foreign listener", override: map[string][]byte{"lsof-listener": []byte("4343\n")}, wantErr: true},
 		{name: "wrong health version", override: map[string][]byte{"curl": []byte(`{"status":"ok","version":"9.9.9"}`)}, wantErr: true},
 		{name: "non-loopback dashboard", override: map[string][]byte{"plutil": []byte("192.0.2.1:8401\n")}, wantErr: true},
@@ -432,8 +432,8 @@ func TestDarwinInstallTransactionClientRuntimeBindsProcessAndHealth(t *testing.T
 		t.Run(test.name, func(t *testing.T) {
 			responses := map[string][]byte{
 				"lsof-lock":     []byte("4242\n"),
-				"ps":            []byte(fmt.Sprintf("%d\n", os.Getuid())),
-				"lsof-text":     []byte("n" + binary + "\n"),
+				"ps-uid":        []byte(fmt.Sprintf("%d\n", os.Getuid())),
+				"ps-comm":       []byte(binary + "\n"),
 				"plutil":        []byte("127.0.0.1:8401\n"),
 				"lsof-listener": []byte("4242\n"),
 				"curl":          []byte(`{"status":"ok","version":"1.2.3"}`),
@@ -447,7 +447,11 @@ func TestDarwinInstallTransactionClientRuntimeBindsProcessAndHealth(t *testing.T
 					key := ""
 					switch executable {
 					case "/bin/ps":
-						key = "ps"
+						if len(arguments) == 4 && arguments[3] == "uid=" {
+							key = "ps-uid"
+						} else if len(arguments) == 4 && arguments[3] == "comm=" {
+							key = "ps-comm"
+						}
 					case "/usr/bin/plutil":
 						key = "plutil"
 					case "/usr/bin/curl":
@@ -456,8 +460,6 @@ func TestDarwinInstallTransactionClientRuntimeBindsProcessAndHealth(t *testing.T
 						switch {
 						case len(arguments) == 2 && arguments[0] == "-t":
 							key = "lsof-lock"
-						case len(arguments) > 0 && arguments[0] == "-a":
-							key = "lsof-text"
 						default:
 							key = "lsof-listener"
 						}
