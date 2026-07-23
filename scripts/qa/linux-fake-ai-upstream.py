@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Deterministic TLS upstream used by the Linux client native smoke test."""
+"""Deterministic HTTP/TLS upstream used by desktop-client native smoke tests."""
 
 import argparse
+import base64
+import fcntl
 import hashlib
 import html
 import http.server
 import json
+import os
 import ssl
+import stat
 import threading
 import time
 
 
 MAX_BODY_BYTES = 1 << 20
+MAX_WEBSOCKET_FRAME_BYTES = 4 << 10
 
 
 class SmokeHandler(http.server.BaseHTTPRequestHandler):
@@ -40,10 +45,19 @@ class SmokeHandler(http.server.BaseHTTPRequestHandler):
             "body_sha256": hashlib.sha256(body).hexdigest(),
             "recorded_unix_ms": int(time.time() * 1000),
         }
+        payload = (json.dumps(record, separators=(",", ":")) + "\n").encode("utf-8")
+        descriptor = self.server.hit_log_fd
         with self.log_lock:
-            with open(self.server.hit_log, "a", encoding="utf-8") as stream:
-                stream.write(json.dumps(record, separators=(",", ":")) + "\n")
-                stream.flush()
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            try:
+                view = memoryview(payload)
+                while view:
+                    written = os.write(descriptor, view)
+                    if written <= 0:
+                        raise OSError("upstream hit-log write made no progress")
+                    view = view[written:]
+            finally:
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
 
     def _write(self, status, content_type, payload):
         self.send_response(status)
@@ -54,6 +68,44 @@ class SmokeHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(payload)
+
+    def _read_exact(self, length):
+        chunks = []
+        remaining = length
+        while remaining:
+            chunk = self.rfile.read(remaining)
+            if not chunk:
+                raise ConnectionError("websocket peer closed before completing a frame")
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(chunks)
+
+    def _read_masked_websocket_text(self):
+        header = self._read_exact(2)
+        if header[0] != 0x81 or not (header[1] & 0x80):
+            raise ValueError("expected one final masked websocket text frame")
+        length = header[1] & 0x7F
+        if length == 126:
+            length = int.from_bytes(self._read_exact(2), "big")
+        elif length == 127:
+            length = int.from_bytes(self._read_exact(8), "big")
+        if length > MAX_WEBSOCKET_FRAME_BYTES:
+            raise ValueError("websocket smoke frame is too large")
+        mask = self._read_exact(4)
+        encoded = self._read_exact(length)
+        payload = bytes(value ^ mask[index % 4] for index, value in enumerate(encoded))
+        payload.decode("utf-8", errors="strict")
+        return payload
+
+    def _write_websocket_text(self, payload):
+        if len(payload) <= 125:
+            header = bytes((0x81, len(payload)))
+        elif len(payload) <= 0xFFFF:
+            header = bytes((0x81, 126)) + len(payload).to_bytes(2, "big")
+        else:
+            header = bytes((0x81, 127)) + len(payload).to_bytes(8, "big")
+        self.wfile.write(header + payload)
+        self.wfile.flush()
 
     def do_OPTIONS(self):
         self._record(b"")
@@ -66,6 +118,34 @@ class SmokeHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        if self.path.startswith("/websocket-smoke"):
+            key = self.headers.get("Sec-WebSocket-Key", "")
+            if (self.headers.get("Upgrade", "").lower() != "websocket"
+                    or "upgrade" not in self.headers.get("Connection", "").lower()
+                    or self.headers.get("Sec-WebSocket-Version") != "13"
+                    or not key):
+                self._record(b"")
+                self._write(400, "application/json", b'{"ok":false,"error":"bad websocket handshake"}\n')
+                return
+            accept = base64.b64encode(hashlib.sha1(
+                (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")
+            ).digest()).decode("ascii")
+            self.send_response(101, "Switching Protocols")
+            self.send_header("Upgrade", "websocket")
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Sec-WebSocket-Accept", accept)
+            self.end_headers()
+            self.wfile.flush()
+            self.connection.settimeout(5)
+            try:
+                payload = self._read_masked_websocket_text()
+            except (ConnectionError, OSError, UnicodeDecodeError, ValueError):
+                self.close_connection = True
+                return
+            self._record(payload)
+            self._write_websocket_text(payload)
+            self.close_connection = True
+            return
         self._record(b"")
         if self.path == "/health":
             self._write(200, "application/json", b'{"ok":true,"upstream":"wcf-linux-smoke"}\n')
@@ -127,6 +207,28 @@ class SmokeHandler(http.server.BaseHTTPRequestHandler):
         self._write(200, "application/json", payload)
 
 
+def open_hit_log(path, *, require_root_owned=False, expected_dev=None, expected_ino=None):
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = os.open(path, flags)
+    try:
+        view = os.fstat(descriptor)
+        if not stat.S_ISREG(view.st_mode) or view.st_nlink != 1:
+            raise ValueError("upstream hit log is not a single-link regular file")
+        if require_root_owned and (
+                view.st_uid != 0 or view.st_gid != 0 or stat.S_IMODE(view.st_mode) != 0o644):
+            raise ValueError("upstream hit log is not the exact root-owned 0644 file")
+        if expected_dev is not None and view.st_dev != expected_dev:
+            raise ValueError("upstream hit-log device identity changed")
+        if expected_ino is not None and view.st_ino != expected_ino:
+            raise ValueError("upstream hit-log inode identity changed")
+        return descriptor
+    except BaseException:
+        os.close(descriptor)
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--listen", default="127.0.0.1")
@@ -134,15 +236,37 @@ def main():
     parser.add_argument("--cert", required=True)
     parser.add_argument("--key", required=True)
     parser.add_argument("--hit-log", required=True)
+    parser.add_argument("--require-root-owned-hit-log", action="store_true")
+    parser.add_argument("--expected-hit-log-dev", type=int)
+    parser.add_argument("--expected-hit-log-ino", type=int)
+    parser.add_argument("--plain-http", action="store_true")
     args = parser.parse_args()
 
-    server = http.server.ThreadingHTTPServer((args.listen, args.port), SmokeHandler)
-    server.hit_log = args.hit_log
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
-    context.load_cert_chain(args.cert, args.key)
-    server.socket = context.wrap_socket(server.socket, server_side=True)
-    server.serve_forever()
+    if (args.expected_hit_log_dev is None) != (args.expected_hit_log_ino is None):
+        parser.error("hit-log device and inode identities must be supplied together")
+    if args.require_root_owned_hit_log and (
+            args.expected_hit_log_dev is None or args.expected_hit_log_dev <= 0
+            or args.expected_hit_log_ino is None or args.expected_hit_log_ino <= 0):
+        parser.error("root-owned hit log requires positive device and inode identities")
+
+    hit_log_fd = open_hit_log(
+        args.hit_log,
+        require_root_owned=args.require_root_owned_hit_log,
+        expected_dev=args.expected_hit_log_dev,
+        expected_ino=args.expected_hit_log_ino,
+    )
+
+    try:
+        server = http.server.ThreadingHTTPServer((args.listen, args.port), SmokeHandler)
+        server.hit_log_fd = hit_log_fd
+        if not args.plain_http:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
+            context.load_cert_chain(args.cert, args.key)
+            server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.serve_forever()
+    finally:
+        os.close(hit_log_fd)
 
 
 if __name__ == "__main__":

@@ -855,7 +855,9 @@ class HeadedBrowserHarnessTests(unittest.TestCase):
             "fedora": 4,
             "ubuntu": 4,
             "native-update": 1,
-            "extension": 1,
+            # Chromium uses the command-line launch; branded Google Chrome
+            # first uses one headed, pid-scoped Developer Mode picker launch.
+            "extension": 2,
             "installed-product": 1,
         }
         sources = {

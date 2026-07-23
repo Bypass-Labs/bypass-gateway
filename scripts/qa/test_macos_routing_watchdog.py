@@ -1,0 +1,1408 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.parse
+from unittest import mock
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+
+SCRIPT = Path(__file__).with_name("macos-routing-watchdog.py")
+VERIFIER = Path(__file__).with_name("verify-macos-routing-watchdog.py")
+PROXY_PROBE = Path(__file__).with_name("macos-proxy-env-probe.py")
+EXACT_PAC = "http://127.0.0.1:8401/proxy.pac"
+FOREIGN_PAC = "http://127.0.0.1:9401/proxy.pac"
+SAFE_PAC = """function FindProxyForURL(url, host) {
+  host = host.toLowerCase();
+  if (host == "openai.com" || dnsDomainIs(host, ".openai.com") ||
+      host == "chatgpt.com" || dnsDomainIs(host, ".chatgpt.com") ||
+      host == "oaistatic.com" || dnsDomainIs(host, ".oaistatic.com") ||
+      host == "oaiusercontent.com" || dnsDomainIs(host, ".oaiusercontent.com")) return "DIRECT";
+  return "PROXY 127.0.0.1:8400";
+}
+"""
+UNSAFE_PAC = """function FindProxyForURL(url, host) {
+  return "PROXY 127.0.0.1:8400";
+}
+"""
+EXPECTED_NO_PROXY = (
+    "openai.com,.openai.com,chatgpt.com,.chatgpt.com,"
+    "oaistatic.com,.oaistatic.com,oaiusercontent.com,.oaiusercontent.com"
+)
+PRODUCTION_URLS = [
+    "https://openai.com/",
+    "https://api.openai.com/v1/models",
+    "https://chatgpt.com/",
+    "https://cdn.chatgpt.com/",
+    "https://oaistatic.com/",
+    "https://cdn.oaistatic.com/",
+    "https://oaiusercontent.com/",
+    "https://files.oaiusercontent.com/",
+]
+
+
+class Fixture:
+    def __init__(self) -> None:
+        self.safe = True
+        self.pac_override: str | None = None
+        self.dashboard_available = True
+        self.control_paths: list[str] = []
+        self.state_path: Path | None = None
+        self.production_client_pid = 0
+        self.shutdown_refused = False
+        self.shutdown_requests = 0
+        self.lock = threading.Lock()
+
+
+class Handler(BaseHTTPRequestHandler):
+    fixture: Fixture
+
+    def log_message(self, _format: str, *_args: object) -> None:
+        return
+
+    def do_GET(self) -> None:
+        if self.path == "/api/requests":
+            records = []
+            if self.fixture.state_path is not None:
+                try:
+                    state = json.loads(self.fixture.state_path.read_text(encoding="utf-8"))
+                    if state.get("production_probe_leak") and state.get("production_probe_ran"):
+                        records.append({
+                            "request_id": "00000000-0000-4000-8000-000000000001",
+                            "host": "api.openai.com",
+                            "path": "/v1/models",
+                        })
+                except (FileNotFoundError, json.JSONDecodeError):
+                    pass
+            payload = (json.dumps(records, separators=(",", ":")) + "\n").encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        if self.path == "/api/health":
+            payload = b'{"status":"ok","version":"test"}\n'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Set-Cookie", "wcf_csrf=production-test-csrf-token; Path=/; SameSite=Strict")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        if self.path != "/proxy.pac":
+            self.send_error(404)
+            return
+        with self.fixture.lock:
+            available = self.fixture.dashboard_available
+            pac = self.fixture.pac_override
+            if pac is None:
+                pac = SAFE_PAC if self.fixture.safe else UNSAFE_PAC
+        if not available:
+            self.send_error(503)
+            return
+        payload = pac.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ns-proxy-autoconfig")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_POST(self) -> None:
+        if self.path == "/api/shutdown":
+            self.fixture.shutdown_requests += 1
+            if (
+                self.fixture.shutdown_refused
+                or self.headers.get("X-WCF-CSRF") != "production-test-csrf-token"
+                or "wcf_csrf=production-test-csrf-token" not in self.headers.get("Cookie", "")
+            ):
+                self.send_error(403)
+                return
+            payload = b'{"ok":true}\n'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            if self.fixture.production_client_pid > 1:
+                try:
+                    os.kill(self.fixture.production_client_pid, 15)
+                except ProcessLookupError:
+                    pass
+            if self.fixture.state_path is not None:
+                try:
+                    state = json.loads(self.fixture.state_path.read_text(encoding="utf-8"))
+                    state["listener_pid"] = 0
+                    state["proxy_listener_pid"] = 0
+                    state["process_state"] = "Z"
+                    self.fixture.state_path.write_text(json.dumps(state), encoding="utf-8")
+                except (FileNotFoundError, json.JSONDecodeError):
+                    pass
+            return
+        with self.fixture.lock:
+            self.fixture.control_paths.append(self.path)
+            if self.path == "/control/traffic-mode?platform=macos&mode=all_plus_exclusions":
+                self.fixture.safe = True
+                self.fixture.pac_override = None
+        self.send_response(204)
+        self.end_headers()
+
+
+class ProxyEnvironmentProbeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        spec = importlib.util.spec_from_file_location("macos_proxy_env_probe_tested", PROXY_PROBE)
+        if spec is None or spec.loader is None:
+            raise RuntimeError("could not load macOS proxy environment probe")
+        cls.probe = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.probe)
+
+    def test_production_probe_uses_eight_logical_and_six_live_endpoints_without_network(self) -> None:
+        environment = {
+            "HTTP_PROXY": "http://127.0.0.1:8400",
+            "HTTPS_PROXY": "http://127.0.0.1:8400",
+            "NO_PROXY": EXPECTED_NO_PROXY,
+        }
+        arguments = [
+            str(PROXY_PROBE), "--mode", "production", "--expected-proxy",
+            "http://127.0.0.1:8400",
+        ]
+        for url in PRODUCTION_URLS:
+            arguments.extend(("--url", url))
+        output = io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", arguments),
+            mock.patch.dict(os.environ, environment, clear=True),
+            mock.patch.object(self.probe, "response_status", return_value=403) as response,
+            contextlib.redirect_stdout(output),
+        ):
+            self.probe.main()
+        value = json.loads(output.getvalue())
+        self.assertEqual(value["logical_direct_probe_count"], 8)
+        self.assertEqual(value["live_https_response_count"], 6)
+        self.assertEqual(value["boundary_probe_count"], 8)
+        self.assertEqual(response.call_count, 6)
+        live_hosts = {call.args[1].hostname for call in response.call_args_list}
+        self.assertNotIn("cdn.chatgpt.com", live_hosts)
+        self.assertNotIn("oaiusercontent.com", live_hosts)
+
+    def test_production_probe_rejects_substituted_real_endpoint(self) -> None:
+        urls = list(PRODUCTION_URLS)
+        urls[-1] = "https://attacker.example/"
+        with self.assertRaises(SystemExit):
+            self.probe.validate_urls(urls, "production")
+
+    def test_live_probe_is_credential_free_head_and_accepts_http_error(self) -> None:
+        class RejectingOpener:
+            request = None
+
+            def open(self, request, timeout):
+                self.request = request
+                raise urllib.error.HTTPError(
+                    request.full_url, 401, "unauthorized", {}, None
+                )
+
+        opener = RejectingOpener()
+        parsed = urllib.parse.urlsplit("https://api.openai.com/v1/models")
+        self.assertEqual(self.probe.response_status(opener, parsed), 401)
+        self.assertEqual(opener.request.get_method(), "HEAD")
+        self.assertIsNone(opener.request.data)
+        headers = {name.lower(): value for name, value in opener.request.header_items()}
+        self.assertNotIn("authorization", headers)
+        self.assertNotIn("cookie", headers)
+
+
+class WatchdogTests(unittest.TestCase):
+    def setUp(self) -> None:
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node.js is required")
+        self.node = os.path.realpath(node)
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.state_path = self.root / "network-state.json"
+        self.networksetup = self.root / "networksetup"
+        self.launchctl = self.root / "launchctl"
+        self.lsof = self.root / "lsof"
+        self.ps = self.root / "ps"
+        self.sudo = self.root / "sudo"
+        self.proxy_env_probe = self.root / "proxy-env-probe"
+        self._write_fake_commands()
+        self.fixture = Fixture()
+        self.fixture.state_path = self.state_path
+        Handler.fixture = self.fixture
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.base_url = f"http://127.0.0.1:{self.server.server_port}"
+        self.production_home = Path(os.path.realpath(self.root / "home"))
+        self.production_plist = (
+            self.production_home / "Library" / "LaunchAgents" /
+            "ai.webcook.wcf-client.plist"
+        )
+
+    def _write_fake_commands(self) -> None:
+        state_literal = repr(str(self.state_path))
+        state_prelude = (
+            "import fcntl, json, os, tempfile\n"
+            f"path = {state_literal}\n"
+            "lock_stream = open(path + '.lock', 'a+', encoding='utf-8')\n"
+            "fcntl.flock(lock_stream, fcntl.LOCK_EX)\n"
+            "with open(path, encoding='utf-8') as stream: state = json.load(stream)\n"
+            "def save_state():\n"
+            "    descriptor, temporary = tempfile.mkstemp(prefix='.network-state.', dir=os.path.dirname(path))\n"
+            "    try:\n"
+            "        with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:\n"
+            "            json.dump(state, stream)\n"
+            "            stream.flush()\n"
+            "            os.fsync(stream.fileno())\n"
+            "        os.replace(temporary, path)\n"
+            "    except BaseException:\n"
+            "        try: os.unlink(temporary)\n"
+            "        except FileNotFoundError: pass\n"
+            "        raise\n"
+        )
+        self.networksetup.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys\n"
+            + state_prelude +
+            "args = sys.argv[1:]\n"
+            "if args == ['-listallnetworkservices']:\n"
+            "    print('An asterisk (*) denotes that a network service is disabled.')\n"
+            "    for name in state['services']: print(name)\n"
+            "elif len(args) == 2 and args[0] == '-getautoproxyurl':\n"
+            "    item = state['services'][args[1]]\n"
+            "    print('URL: ' + item['url'])\n"
+            "    print('Enabled: ' + ('Yes' if item['enabled'] else 'No'))\n"
+            "elif len(args) == 2 and args[0] in "
+            "('-getwebproxy', '-getsecurewebproxy', '-getsocksfirewallproxy'):\n"
+            "    item = state['services'][args[1]]\n"
+            "    enabled = item.get('manual_proxies', {}).get(args[0], False)\n"
+            "    print('Enabled: ' + ('Yes' if enabled else 'No'))\n"
+            "    print('Server: ')\n"
+            "    print('Port: 0')\n"
+            "elif len(args) == 3 and args[0] == '-setautoproxystate':\n"
+            "    item = state['services'][args[1]]\n"
+            "    item['enabled'] = args[2] == 'on'\n"
+            "    state.setdefault('mutations', []).append(args)\n"
+            "    save_state()\n"
+            "else:\n"
+            "    raise SystemExit(2)\n",
+            encoding="utf-8",
+        )
+        self.networksetup.chmod(0o755)
+        self.launchctl.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys\n"
+            + state_prelude +
+            "if len(sys.argv) == 3 and sys.argv[1] == 'getenv':\n"
+            "    value = state.get('environment', {}).get(sys.argv[2], '')\n"
+            "    if value: print(value)\n"
+            "    raise SystemExit(0 if value else 1)\n"
+            "if len(sys.argv) == 3 and sys.argv[1] == 'unsetenv':\n"
+            "    state.get('environment', {}).pop(sys.argv[2], None)\n"
+            "    save_state()\n"
+            "    raise SystemExit(0)\n"
+            "if len(sys.argv) == 3 and sys.argv[1] == 'print':\n"
+            "    if state.get('launch_agent_loaded'):\n"
+            "        print('path = ' + state.get('launch_agent_path', ''))\n"
+            "        program = state.get('client_executable', '')\n"
+            "        if state.get('launch_agent_foreign'): program += '.foreign'\n"
+            "        print('program = ' + program)\n"
+            "        print('pid = ' + str(state.get('launch_agent_pid', 99999)))\n"
+            "        raise SystemExit(0)\n"
+            "    print('Could not find service ai.webcook.wcf-client')\n"
+            "    raise SystemExit(113)\n"
+            "if len(sys.argv) == 3 and sys.argv[1] == 'bootout':\n"
+            "    if state.get('launch_agent_loaded'):\n"
+            "        state['launch_agent_loaded'] = False\n"
+            "        state.setdefault('launch_agent_mutations', []).append('bootout')\n"
+            "        save_state()\n"
+            "        raise SystemExit(0)\n"
+            "    raise SystemExit(113)\n"
+            "raise SystemExit(2)\n",
+            encoding="utf-8",
+        )
+        self.launchctl.chmod(0o755)
+        self.lsof.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys\n"
+            + state_prelude +
+            "args = sys.argv[1:]\n"
+            "if '-d' in args and 'txt' in args and '-p' in args:\n"
+            "    pid = int(args[args.index('-p') + 1])\n"
+            "    if pid == state.get('client_pid'):\n"
+            "        print('p' + str(pid))\n"
+            "        print('n' + state.get('client_executable', ''))\n"
+            "        raise SystemExit(0)\n"
+            "    raise SystemExit(1)\n"
+            "if any(value.startswith('-iTCP:') for value in args):\n"
+            "    port = next(value for value in args if value.startswith('-iTCP:'))\n"
+            "    pid = (state.get('proxy_listener_pid', 0) if port == '-iTCP:8400' "
+            "else state.get('listener_pid', 0))\n"
+            "    if pid:\n"
+            "        print(pid)\n"
+            "        raise SystemExit(0)\n"
+            "    raise SystemExit(1)\n"
+            "raise SystemExit(2)\n",
+            encoding="utf-8",
+        )
+        self.lsof.chmod(0o755)
+        self.ps.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, subprocess, sys\n"
+            + state_prelude +
+            "args = sys.argv[1:]\n"
+            "pid = int(args[args.index('-p') + 1]) if '-p' in args else 0\n"
+            "if pid != state.get('client_pid') or not state.get('process_present'):\n"
+            "    raise SystemExit(1)\n"
+            "actual = subprocess.run(['/bin/ps', '-p', str(pid), '-o', 'state='], "
+            "text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)\n"
+            "if actual.returncode != 0:\n"
+            "    raise SystemExit(1)\n"
+            "actual_state = actual.stdout.strip()\n"
+            "reported_state = actual_state if actual_state.upper().startswith('Z') else state.get('process_state', 'S')\n"
+            "print(str(state.get('process_uid', os.geteuid())) + ' ' + reported_state + ' ' + "
+            "state.get('process_start', 'Mon Jul 20 12:00:00 2026'))\n",
+            encoding="utf-8",
+        )
+        self.ps.chmod(0o755)
+        self.sudo.write_text(
+            "#!/bin/sh\n"
+            "[ \"${1:-}\" = -n ] && shift\n"
+            "exec \"$@\"\n",
+            encoding="utf-8",
+        )
+        self.sudo.chmod(0o755)
+        self.proxy_env_probe.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys, urllib.request\n"
+            + state_prelude +
+            f"expected_no_proxy = {EXPECTED_NO_PROXY!r}\n"
+            "if os.environ.get('HTTP_PROXY') != 'http://127.0.0.1:8400': raise SystemExit(2)\n"
+            "if os.environ.get('HTTPS_PROXY') != 'http://127.0.0.1:8400': raise SystemExit(3)\n"
+            "if os.environ.get('NO_PROXY') != expected_no_proxy: raise SystemExit(4)\n"
+            "urls = [sys.argv[index + 1] for index, value in enumerate(sys.argv[:-1]) if value == '--url']\n"
+            "production = '--mode' in sys.argv and sys.argv[sys.argv.index('--mode') + 1] == 'production'\n"
+            "expected_urls = ['https://openai.com/', 'https://api.openai.com/v1/models', "
+            "'https://chatgpt.com/', 'https://cdn.chatgpt.com/', 'https://oaistatic.com/', "
+            "'https://cdn.oaistatic.com/', 'https://oaiusercontent.com/', "
+            "'https://files.oaiusercontent.com/']\n"
+            "if production and urls != expected_urls: raise SystemExit(5)\n"
+            "if not production and len(urls) != 4: raise SystemExit(6)\n"
+            "proxies = urllib.request.getproxies_environment()\n"
+            "hosts = ['openai.com', 'api.openai.com', 'chatgpt.com', 'cdn.chatgpt.com', "
+            "'oaistatic.com', 'cdn.oaistatic.com', 'oaiusercontent.com', 'files.oaiusercontent.com']\n"
+            "if production and not all(urllib.request.proxy_bypass_environment(host, proxies) for host in hosts): raise SystemExit(7)\n"
+            "if production and any(urllib.request.proxy_bypass_environment(host, proxies) for family in "
+            "['openai.com','chatgpt.com','oaistatic.com','oaiusercontent.com'] for host in ('not'+family, family+'.invalid')): raise SystemExit(8)\n"
+            "state['production_probe_ran'] = production\n"
+            "save_state()\n"
+            "result = {'ok': True, "
+            "'families': ['openai.com', 'chatgpt.com', 'oaistatic.com', 'oaiusercontent.com'], "
+            "'proxy_bypass_environment_verified': True}\n"
+            "if production: result.update({'mode': 'production', 'boundary_probe_count': 8, "
+            "'logical_direct_probe_count': 8, 'live_https_response_count': 6, "
+            "'unauthenticated_https_probe_verified': True})\n"
+            "else: result['direct_probe_count'] = 4\n"
+            "print(json.dumps(result, separators=(',', ':'), sort_keys=True))\n",
+            encoding="utf-8",
+        )
+        self.proxy_env_probe.chmod(0o755)
+
+    def reset_network(self) -> None:
+        self.state_path.write_text(
+            json.dumps(
+                {
+                    "services": {
+                        "Wi-Fi": {"url": EXACT_PAC, "enabled": True},
+                        "Corporate VPN": {"url": FOREIGN_PAC, "enabled": True},
+                    },
+                    "mutations": [],
+                    "launch_agent_loaded": False,
+                    "launch_agent_foreign": False,
+                    "launch_agent_path": "",
+                    "launch_agent_pid": 99999,
+                    "launch_agent_mutations": [],
+                    "client_pid": 0,
+                    "client_executable": "",
+                    "listener_pid": 0,
+                    "proxy_listener_pid": 0,
+                    "process_present": False,
+                    "process_uid": os.geteuid(),
+                    "process_state": "S",
+                    "process_start": "Mon Jul 20 12:00:00 2026",
+                    "production_probe_ran": False,
+                    "production_probe_leak": False,
+                    "environment": {
+                        "HTTP_PROXY": "http://127.0.0.1:8400",
+                        "HTTPS_PROXY": "http://127.0.0.1:8400",
+                        "NO_PROXY": EXPECTED_NO_PROXY,
+                        "NODE_EXTRA_CA_CERTS": str(self.root / "ca" / "wfca.crt"),
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        with self.fixture.lock:
+            self.fixture.control_paths.clear()
+            self.fixture.dashboard_available = True
+            self.fixture.safe = True
+            self.fixture.pac_override = None
+            self.fixture.shutdown_refused = False
+            self.fixture.shutdown_requests = 0
+
+    def command(
+        self, name: str, parent_pid: int, timeout: float = 0.5
+    ) -> tuple[list[str], Path, Path, Path]:
+        event_log = self.root / f"{name}.jsonl"
+        ready_file = self.root / f"{name}.ready"
+        finish_file = self.root / f"{name}.finish"
+        return (
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--parent-pid",
+                str(parent_pid),
+                "--dashboard-url",
+                self.base_url,
+                "--gateway-url",
+                self.base_url,
+                "--pac-url",
+                EXACT_PAC,
+                "--proxy-url",
+                "http://127.0.0.1:8400",
+                "--node-ca-path",
+                str(self.root / "ca" / "wfca.crt"),
+                "--event-log",
+                str(event_log),
+                "--ready-file",
+                str(ready_file),
+                "--finish-file",
+                str(finish_file),
+                "--timeout-seconds",
+                str(timeout),
+                "--poll-seconds",
+                "0.05",
+                "--networksetup",
+                str(self.networksetup),
+                "--launchctl",
+                str(self.launchctl),
+                "--sudo",
+                str(self.sudo),
+                "--node",
+                self.node,
+                "--proxy-env-probe",
+                str(self.proxy_env_probe),
+                "--proxy-env-probe-url",
+                "http://wcf-operator-probe.openai.com/wcf-operator-no-proxy/openai",
+                "--proxy-env-probe-url",
+                "http://wcf-operator-probe.chatgpt.com/wcf-operator-no-proxy/chatgpt",
+                "--proxy-env-probe-url",
+                "http://wcf-operator-probe.oaistatic.com/wcf-operator-no-proxy/oaistatic",
+                "--proxy-env-probe-url",
+                "http://wcf-operator-probe.oaiusercontent.com/wcf-operator-no-proxy/oaiusercontent",
+            ],
+            event_log,
+            ready_file,
+            finish_file,
+        )
+
+    def start_production_client(self) -> subprocess.Popen[bytes]:
+        client = subprocess.Popen([
+            "/usr/bin/python3",
+            "-c",
+            "import time; time.sleep(60)",
+        ])
+        self.addCleanup(self.stop_process, client)
+        self.fixture.production_client_pid = client.pid
+        self.production_plist.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        self.production_plist.write_text(
+            f"""<?xml version="1.0" encoding="UTF-8"?>
+<!-- Managed by WebCook Firewall. Do not edit. -->
+<plist version="1.0"><dict>
+<key>Label</key><string>ai.webcook.wcf-client</string>
+<key>ProgramArguments</key><array><string>/usr/bin/python3</string></array>
+<key>EnvironmentVariables</key><dict><key>WCF_BACKGROUND_SERVICE</key><string>1</string></dict>
+<key>ProcessType</key><string>Background</string>
+<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+<key>ThrottleInterval</key><integer>30</integer>
+<key>Umask</key><integer>63</integer>
+<key>StandardOutPath</key><string>{self.production_home}/.wcf/logs/wcf-client.log</string>
+<key>StandardErrorPath</key><string>{self.production_home}/.wcf/logs/wcf-client.err</string>
+</dict></plist>
+""",
+            encoding="utf-8",
+        )
+        self.production_plist.chmod(0o600)
+        state = self.state()
+        state.update({
+            "client_pid": client.pid,
+            "client_executable": "/usr/bin/python3",
+            "listener_pid": client.pid,
+            "proxy_listener_pid": client.pid,
+            "process_present": True,
+            "launch_agent_path": str(self.production_plist),
+        })
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        return client
+
+    def production_command(
+        self, name: str, parent_pid: int, client_pid: int, timeout: float = 0.5,
+        cleanup_dwell: float = 0.3,
+    ) -> tuple[list[str], Path, Path, Path, dict[str, str]]:
+        event_log = self.root / f"{name}.jsonl"
+        ready_file = self.root / f"{name}.ready"
+        finish_file = self.root / f"{name}.finish"
+        command = [
+            sys.executable,
+            str(SCRIPT),
+            "--mode", "production",
+            "--parent-pid", str(parent_pid),
+            "--dashboard-url", self.base_url,
+            "--pac-url", EXACT_PAC,
+            "--proxy-url", "http://127.0.0.1:8400",
+            "--node-ca-path", str(self.root / "ca" / "wfca.crt"),
+            "--event-log", str(event_log),
+            "--ready-file", str(ready_file),
+            "--finish-file", str(finish_file),
+            "--timeout-seconds", str(timeout),
+            "--poll-seconds", "0.05",
+            "--cleanup-dwell-seconds", str(cleanup_dwell),
+            "--client-stop-seconds", "2",
+            "--client-pid", str(client_pid),
+            "--client-executable", "/usr/bin/python3",
+            "--expected-client-version", "test",
+            "--launch-agent-plist", str(self.production_plist),
+            "--networksetup", str(self.networksetup),
+            "--launchctl", str(self.launchctl),
+            "--sudo", str(self.sudo),
+            "--node", self.node,
+            "--ps", str(self.ps),
+            "--lsof", str(self.lsof),
+            "--proxy-env-probe", str(self.proxy_env_probe),
+        ]
+        for url in PRODUCTION_URLS:
+            command.extend(("--proxy-env-probe-url", url))
+        environment = os.environ.copy()
+        environment["HOME"] = str(self.production_home)
+        environment["WCF_WATCHDOG_TEST_TOOLS"] = "1"
+        return command, event_log, ready_file, finish_file, environment
+
+    def request_finish(self, path: Path) -> None:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(b"finish\n")
+
+    def state(self) -> dict[str, object]:
+        return json.loads(self.state_path.read_text(encoding="utf-8"))
+
+    def events(self, path: Path) -> list[dict[str, object]]:
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+    def event_seen(self, path: Path, event: str) -> bool:
+        try:
+            return any(item.get("event") == event for item in self.events(path))
+        except (FileNotFoundError, json.JSONDecodeError):
+            return False
+
+    def verify(
+        self, event_log: Path, summary: Path, maximum: float = 20.0, mode: str = "fixture",
+        allow_unqualified_test_tools: bool = True,
+    ) -> subprocess.CompletedProcess[bytes]:
+        command = [
+                sys.executable,
+                str(VERIFIER),
+                "--event-log", str(event_log),
+                "--summary", str(summary),
+                "--max-unsafe-seconds", str(maximum),
+        ]
+        if mode != "fixture":
+            command.extend(("--mode", mode))
+        if mode == "production" and allow_unqualified_test_tools:
+            command.append("--allow-unqualified-test-tools")
+        return subprocess.run(
+            command,
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+
+    def wait_for(self, predicate, timeout: float = 3.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if predicate():
+                return
+            time.sleep(0.02)
+        self.fail("timed out waiting for watchdog state")
+
+    def stop_process(self, process: subprocess.Popen[bytes]) -> None:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=2)
+
+    def assert_only_exact_pac_disabled(self) -> None:
+        services = self.state()["services"]
+        self.assertFalse(services["Wi-Fi"]["enabled"])
+        self.assertTrue(services["Corporate VPN"]["enabled"])
+        self.assertEqual(services["Corporate VPN"]["url"], FOREIGN_PAC)
+        self.assertEqual(self.state()["mutations"], [["-setautoproxystate", "Wi-Fi", "off"]])
+        environment = self.state()["environment"]
+        self.assertNotEqual(environment.get("HTTP_PROXY"), "http://127.0.0.1:8400")
+        self.assertNotEqual(environment.get("HTTPS_PROXY"), "http://127.0.0.1:8400")
+        self.assertNotEqual(environment.get("NO_PROXY"), EXPECTED_NO_PROXY)
+        self.assertNotEqual(
+            environment.get("NODE_EXTRA_CA_CERTS"), str(self.root / "ca" / "wfca.crt")
+        )
+
+    def assert_fixture_restore_requested(self) -> None:
+        with self.fixture.lock:
+            paths = list(self.fixture.control_paths)
+        self.assertEqual(
+            paths[:2],
+            [
+                "/control/traffic-exclusions?platform=macos&stage=initial",
+                "/control/traffic-mode?platform=macos&mode=all_plus_exclusions",
+            ],
+        )
+
+    def test_unsafe_pac_is_disabled_immediately_and_foreign_pac_is_untouched(self) -> None:
+        self.reset_network()
+        with self.fixture.lock:
+            self.fixture.safe = False
+        command, event_log, _, _ = self.command("unsafe", os.getpid(), timeout=10.0)
+        started = time.monotonic()
+        completed = subprocess.run(command, check=False, timeout=8)
+        elapsed = time.monotonic() - started
+        self.assertEqual(completed.returncode, 70)
+        self.assertLess(elapsed, 5.0)
+        self.assert_only_exact_pac_disabled()
+        self.assert_fixture_restore_requested()
+        events = self.events(event_log)
+        self.assertFalse(any(item["event"] == "operator_safety_missing" for item in events))
+        trips = [item for item in events if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["unsafe_pac"])
+
+    def test_clean_shutdown_emits_sanitized_four_family_evidence(self) -> None:
+        self.reset_network()
+        command, event_log, ready_file, finish_file = self.command("clean", os.getpid())
+        watchdog = subprocess.Popen(command)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists)
+        subprocess.run(
+            [str(self.networksetup), "-setautoproxystate", "Wi-Fi", "off"],
+            check=True,
+        )
+        self.request_finish(finish_file)
+        self.assertEqual(watchdog.wait(timeout=3), 0)
+
+        summary_path = self.root / "clean-summary.json"
+        verified = self.verify(event_log, summary_path)
+        self.assertEqual(verified.returncode, 0, verified.stderr.decode())
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertIs(summary["watchdog_verified"], True)
+        self.assertEqual(
+            summary["event_log_sha256"], hashlib.sha256(event_log.read_bytes()).hexdigest()
+        )
+        self.assertEqual(summary["max_unsafe_interval"], 0)
+        self.assertGreaterEqual(summary["safe_probe_count"], 1)
+        self.assertIs(summary["proxy_environment_verified"], True)
+        self.assertEqual(summary["proxy_environment_probe_count"], 1)
+        self.assertEqual(
+            summary["direct_host_families"],
+            ["openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com"],
+        )
+        self.assertNotIn("proxy.pac", summary_path.read_text(encoding="utf-8"))
+        self.assertNotIn(EXACT_PAC, event_log.read_text(encoding="utf-8"))
+
+        records = self.events(event_log)
+        recovered_at = records[-1]["monotonic_seconds"]
+        records[-1:-1] = [
+            {
+                "event": "operator_safety_missing",
+                "monotonic_seconds": recovered_at,
+                "reason": "unsafe_pac",
+                "interval_started_monotonic_seconds": recovered_at,
+            },
+            {
+                "event": "operator_safety_recovered",
+                "monotonic_seconds": recovered_at,
+                "probe_contract": "openai_chatgpt_direct_v1",
+                "direct_host_families": [
+                    "openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com"
+                ],
+            },
+        ]
+        tampered_log = self.root / "recovered-unsafe-pac.jsonl"
+        tampered_log.write_text(
+            "".join(json.dumps(record, separators=(",", ":")) + "\n" for record in records),
+            encoding="utf-8",
+        )
+        tampered_log.chmod(0o600)
+        rejected_summary = self.root / "recovered-unsafe-pac-summary.json"
+        rejected = self.verify(tampered_log, rejected_summary)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertFalse(rejected_summary.exists())
+
+    def test_foreign_no_proxy_trips_before_ready_and_disables_exact_pac(self) -> None:
+        self.reset_network()
+        state = self.state()
+        state["environment"]["NO_PROXY"] = "openai.com"
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        command, event_log, ready_file, _ = self.command("foreign-no-proxy", os.getpid())
+        completed = subprocess.run(command, check=False, timeout=8)
+        self.assertEqual(completed.returncode, 70)
+        self.assertFalse(ready_file.exists())
+        self.assert_only_exact_pac_disabled()
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["unsafe_proxy_environment"])
+
+    def test_recovered_interval_is_measured_from_conservative_start(self) -> None:
+        self.reset_network()
+        command, event_log, ready_file, finish_file = self.command(
+            "recovered", os.getpid(), timeout=2.0
+        )
+        watchdog = subprocess.Popen(command)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists)
+        self.wait_for(lambda: self.event_seen(event_log, "watchdog_ready"))
+        with self.fixture.lock:
+            self.fixture.dashboard_available = False
+        self.wait_for(lambda: self.event_seen(event_log, "operator_safety_missing"))
+        with self.fixture.lock:
+            self.fixture.dashboard_available = True
+        self.wait_for(lambda: self.event_seen(event_log, "operator_safety_recovered"))
+        subprocess.run(
+            [str(self.networksetup), "-setautoproxystate", "Wi-Fi", "off"],
+            check=True,
+        )
+        self.request_finish(finish_file)
+        self.assertEqual(watchdog.wait(timeout=3), 0)
+
+        summary_path = self.root / "recovered-summary.json"
+        verified = self.verify(event_log, summary_path, maximum=2.0)
+        self.assertEqual(verified.returncode, 0, verified.stderr.decode())
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(summary["unavailability_interval_count"], 1)
+        self.assertEqual(summary["max_unsafe_interval"], 0)
+        self.assertGreater(summary["max_unavailability_interval"], 0)
+        self.assertLess(summary["max_unavailability_interval"], 2.0)
+
+    def test_each_direct_host_family_is_required(self) -> None:
+        families = ["openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com"]
+        for omitted in families:
+            with self.subTest(omitted=omitted):
+                self.reset_network()
+                included = [family for family in families if family != omitted]
+                conditions = " ||\n      ".join(
+                    f'host == "{family}" || dnsDomainIs(host, ".{family}")'
+                    for family in included
+                )
+                with self.fixture.lock:
+                    self.fixture.pac_override = (
+                        "function FindProxyForURL(url, host) {\n"
+                        "  host = host.toLowerCase();\n"
+                        f"  if ({conditions}) return \"DIRECT\";\n"
+                        "  return \"PROXY 127.0.0.1:8400\";\n"
+                        "}\n"
+                    )
+                command, event_log, _, _ = self.command(
+                    "missing-" + omitted, os.getpid(), timeout=10.0
+                )
+                started = time.monotonic()
+                completed = subprocess.run(command, check=False, timeout=8)
+                self.assertEqual(completed.returncode, 70)
+                self.assertLess(time.monotonic() - started, 5.0)
+                self.assert_only_exact_pac_disabled()
+                self.assertFalse(
+                    any(
+                        item["event"] == "operator_safety_missing"
+                        for item in self.events(event_log)
+                    )
+                )
+                summary_path = self.root / ("missing-" + omitted + "-summary.json")
+                verified = self.verify(event_log, summary_path)
+                self.assertNotEqual(verified.returncode, 0)
+                self.assertFalse(summary_path.exists())
+
+    def test_parent_death_disables_exact_pac_immediately(self) -> None:
+        self.reset_network()
+        parent = subprocess.Popen(["/bin/sleep", "30"])
+        self.addCleanup(self.stop_process, parent)
+        command, event_log, ready_file, _ = self.command("parent", parent.pid)
+        watchdog = subprocess.Popen(command)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists)
+        parent.terminate()
+        parent.wait(timeout=2)
+        self.assertEqual(watchdog.wait(timeout=5), 0)
+        self.assert_only_exact_pac_disabled()
+        self.assert_fixture_restore_requested()
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["parent_exited"])
+
+    def test_dashboard_loss_still_disables_only_exact_pac(self) -> None:
+        self.reset_network()
+        command, event_log, ready_file, _ = self.command("dashboard", os.getpid())
+        watchdog = subprocess.Popen(command)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists)
+        started = time.monotonic()
+        with self.fixture.lock:
+            self.fixture.dashboard_available = False
+        self.wait_for(lambda: not self.state()["services"]["Wi-Fi"]["enabled"], timeout=2)
+        self.assertLess(time.monotonic() - started, 1.5)
+        self.assertEqual(watchdog.wait(timeout=8), 71)
+        self.assert_only_exact_pac_disabled()
+        self.assert_fixture_restore_requested()
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["dashboard_unavailable_timeout"])
+
+    def test_production_finish_quiesces_client_without_fixture_restore(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, event_log, ready_file, finish_file, environment = self.production_command(
+            "production-clean", os.getpid(), client.pid, cleanup_dwell=3.0
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        self.request_finish(finish_file)
+        self.assertEqual(watchdog.wait(timeout=12), 0)
+        self.assertIsNotNone(client.poll())
+        self.assert_only_exact_pac_disabled()
+        with self.fixture.lock:
+            self.assertEqual(self.fixture.control_paths, [])
+        events = self.events(event_log)
+        self.assertEqual(events[-1]["event"], "watchdog_completed")
+        self.assertEqual(events[-1]["reason"], "production_finish_cleanup")
+        probe = next(item for item in events if item["event"] == "proxy_environment_probe")
+        self.assertEqual(probe["logical_direct_probe_count"], 8)
+        self.assertEqual(probe["live_https_response_count"], 6)
+        self.assertIs(probe["activity_absence_verified"], True)
+        summary_path = self.root / "production-clean-summary.json"
+        rejected_test_tooling = self.verify(
+            event_log,
+            self.root / "production-test-tools-rejected-summary.json",
+            mode="production",
+            allow_unqualified_test_tools=False,
+        )
+        self.assertNotEqual(rejected_test_tooling.returncode, 0)
+        verified = self.verify(event_log, summary_path, mode="production")
+        self.assertEqual(verified.returncode, 0, verified.stderr.decode())
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            summary["qualification_contract"],
+            "macos_watchdog_test_tools_unqualified_v1",
+        )
+        self.assertEqual(
+            summary["tooling_contract"],
+            "macos_watchdog_test_tools_unqualified_v1",
+        )
+        self.assertEqual(summary["traffic_mode"], "all_plus_exclusions")
+        self.assertIs(summary["production_cleanup_verified"], True)
+        self.assertIs(summary["authenticated_finish_verified"], True)
+        self.assertEqual(
+            summary["event_log_sha256"], hashlib.sha256(event_log.read_bytes()).hexdigest()
+        )
+        self.assertEqual(summary["logical_direct_hosts"], [
+            "openai.com", "api.openai.com", "chatgpt.com", "cdn.chatgpt.com",
+            "oaistatic.com", "cdn.oaistatic.com", "oaiusercontent.com",
+            "files.oaiusercontent.com",
+        ])
+        self.assertEqual(summary["live_https_response_hosts"], [
+            "openai.com", "api.openai.com", "chatgpt.com", "oaistatic.com",
+            "cdn.oaistatic.com", "files.oaiusercontent.com",
+        ])
+        self.assertEqual(summary["boundary_hosts"], [
+            "notopenai.com", "openai.com.invalid", "notchatgpt.com",
+            "chatgpt.com.invalid", "notoaistatic.com", "oaistatic.com.invalid",
+            "notoaiusercontent.com", "oaiusercontent.com.invalid",
+        ])
+
+        wrong_mode = self.verify(
+            event_log, self.root / "production-as-fixture-summary.json", mode="fixture"
+        )
+        self.assertNotEqual(wrong_mode.returncode, 0)
+        tampered = self.events(event_log)
+        next(item for item in tampered if item["event"] == "proxy_environment_probe")[
+            "live_https_response_count"
+        ] = 8
+        tampered_log = self.root / "production-false-live-count.jsonl"
+        tampered_log.write_text(
+            "".join(json.dumps(item, separators=(",", ":")) + "\n" for item in tampered),
+            encoding="utf-8",
+        )
+        tampered_log.chmod(0o600)
+        rejected = self.verify(
+            tampered_log, self.root / "production-false-live-count-summary.json",
+            mode="production",
+        )
+        self.assertNotEqual(rejected.returncode, 0)
+
+        compressed = self.events(event_log)
+        cleanup_started = next(
+            item for item in compressed if item["event"] == "production_cleanup_started"
+        )
+        client_quiesced = next(
+            item for item in compressed if item["event"] == "production_client_quiesced"
+        )
+        cleanup_verified = next(
+            item for item in compressed if item["event"] == "production_cleanup_verified"
+        )
+        start_timestamp = float(cleanup_started["monotonic_seconds"])
+        client_quiesced["monotonic_seconds"] = start_timestamp + 0.001
+        cleanup_verified["monotonic_seconds"] = start_timestamp + 0.002
+        compressed_log = self.root / "production-compressed-cleanup.jsonl"
+        compressed_log.write_text(
+            "".join(json.dumps(item, separators=(",", ":")) + "\n" for item in compressed),
+            encoding="utf-8",
+        )
+        compressed_log.chmod(0o600)
+        compressed_result = self.verify(
+            compressed_log,
+            self.root / "production-compressed-cleanup-summary.json",
+            mode="production",
+        )
+        self.assertNotEqual(compressed_result.returncode, 0)
+
+    def test_production_exact_pac_disable_trips_and_quiesces(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-route-disabled", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        state = self.state()
+        state["services"]["Wi-Fi"]["enabled"] = False
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(watchdog.wait(timeout=8), 70)
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(self.state()["services"]["Wi-Fi"]["enabled"])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["production_route_identity_lost"])
+        self.assertFalse(self.event_seen(event_log, "watchdog_completed"))
+
+    def test_production_foreign_pac_replacement_is_untouched_and_unqualified(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-route-foreign", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        state = self.state()
+        state["services"]["Wi-Fi"] = {"url": FOREIGN_PAC, "enabled": True}
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(watchdog.wait(timeout=8), 71)
+        final = self.state()
+        self.assertIsNotNone(client.poll())
+        self.assertEqual(final["services"]["Wi-Fi"], {"url": FOREIGN_PAC, "enabled": True})
+        self.assertEqual(final["mutations"], [])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["production_route_identity_lost"])
+        self.assertFalse(self.event_seen(event_log, "watchdog_completed"))
+
+    def test_production_midrun_listener_takeover_never_receives_shutdown(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-listener-takeover", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        state = self.state()
+        state["listener_pid"] = client.pid + 1000
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(watchdog.wait(timeout=8), 70)
+        self.assertEqual(self.fixture.shutdown_requests, 0)
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(self.state()["services"]["Wi-Fi"]["enabled"])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["production_owner_identity_lost"])
+
+    def test_production_midrun_proxy_listener_takeover_fails_closed(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-proxy-listener-takeover", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        state = self.state()
+        state["proxy_listener_pid"] = client.pid + 1000
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(watchdog.wait(timeout=8), 70)
+        self.assertEqual(self.fixture.shutdown_requests, 0)
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(self.state()["services"]["Wi-Fi"]["enabled"])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["production_owner_identity_lost"])
+
+    def test_production_event_log_removal_cannot_suppress_cleanup(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-log-removed", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        event_log.unlink()
+        self.assertEqual(watchdog.wait(timeout=8), 71)
+        final = self.state()
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(final["services"]["Wi-Fi"]["enabled"])
+        self.assertNotEqual(final["environment"].get("HTTP_PROXY"), "http://127.0.0.1:8400")
+        self.assertFalse(event_log.exists())
+
+    def test_production_manual_proxy_on_bound_service_fails_closed_without_mutation(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-manual-proxy", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        state = self.state()
+        state["services"]["Wi-Fi"]["manual_proxies"] = {"-getsecurewebproxy": True}
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(watchdog.wait(timeout=8), 71)
+        final = self.state()
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(final["services"]["Wi-Fi"]["enabled"])
+        self.assertIs(
+            final["services"]["Wi-Fi"]["manual_proxies"]["-getsecurewebproxy"], True
+        )
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["production_owner_identity_lost"])
+
+    def test_production_invalid_plist_startup_and_midrun_still_cleanup(self) -> None:
+        for phase in ("startup", "midrun"):
+            with self.subTest(phase=phase):
+                self.reset_network()
+                client = self.start_production_client()
+                command, event_log, ready_file, _, environment = self.production_command(
+                    f"production-invalid-plist-{phase}", os.getpid(), client.pid
+                )
+                if phase == "startup":
+                    self.production_plist.write_bytes(b"not a plist")
+                    completed = subprocess.run(
+                        command, env=environment, check=False, timeout=8
+                    )
+                    self.assertEqual(completed.returncode, 70)
+                else:
+                    watchdog = subprocess.Popen(command, env=environment)
+                    self.addCleanup(self.stop_process, watchdog)
+                    self.wait_for(ready_file.exists, timeout=8)
+                    self.production_plist.write_bytes(b"not a plist")
+                    state = self.state()
+                    state["launch_agent_loaded"] = True
+                    self.state_path.write_text(json.dumps(state), encoding="utf-8")
+                    self.assertEqual(watchdog.wait(timeout=8), 71)
+                final = self.state()
+                self.assertIsNotNone(client.poll())
+                self.assertFalse(final["services"]["Wi-Fi"]["enabled"])
+                self.assertFalse(self.event_seen(event_log, "watchdog_completed"))
+
+    def test_production_unsafe_pac_trips_immediately_without_restore(self) -> None:
+        self.reset_network()
+        with self.fixture.lock:
+            self.fixture.safe = False
+        client = self.start_production_client()
+        command, event_log, _, _, environment = self.production_command(
+            "production-unsafe", os.getpid(), client.pid, timeout=10
+        )
+        started = time.monotonic()
+        completed = subprocess.run(command, env=environment, check=False, timeout=8)
+        self.assertEqual(completed.returncode, 70)
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertIsNotNone(client.poll())
+        self.assert_only_exact_pac_disabled()
+        with self.fixture.lock:
+            self.assertEqual(self.fixture.control_paths, [])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["unsafe_pac"])
+
+    def test_production_boundary_near_miss_must_remain_proxied(self) -> None:
+        self.reset_network()
+        with self.fixture.lock:
+            self.fixture.pac_override = "function FindProxyForURL(url, host) { return 'DIRECT'; }\n"
+        client = self.start_production_client()
+        command, event_log, _, _, environment = self.production_command(
+            "production-boundary", os.getpid(), client.pid, timeout=10
+        )
+        completed = subprocess.run(command, env=environment, check=False, timeout=8)
+        self.assertEqual(completed.returncode, 70)
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(any(item["event"] == "proxy_environment_probe"
+                             for item in self.events(event_log)))
+        self.assert_only_exact_pac_disabled()
+
+    def test_production_foreign_environment_is_not_erased(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        state = self.state()
+        foreign = {
+            "HTTP_PROXY": "http://127.0.0.1:9400",
+            "HTTPS_PROXY": "http://127.0.0.1:9400",
+            "NO_PROXY": "foreign.example",
+            "NODE_EXTRA_CA_CERTS": "/foreign/ca.pem",
+            "http_proxy": "http://foreign.example:8080",
+        }
+        state["environment"] = dict(foreign)
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        command, event_log, _, _, environment = self.production_command(
+            "production-foreign-env", os.getpid(), client.pid
+        )
+        completed = subprocess.run(command, env=environment, check=False, timeout=8)
+        self.assertEqual(completed.returncode, 70)
+        final = self.state()
+        self.assertEqual(final["environment"], foreign)
+        self.assertTrue(final["services"]["Corporate VPN"]["enabled"])
+        self.assertEqual(final["services"]["Corporate VPN"]["url"], FOREIGN_PAC)
+        self.assertFalse(final["services"]["Wi-Fi"]["enabled"])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["unsafe_proxy_environment"])
+
+    def test_production_activity_leak_rejects_environment_bypass(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        state = self.state()
+        state["production_probe_leak"] = True
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        command, event_log, _, _, environment = self.production_command(
+            "production-activity-leak", os.getpid(), client.pid
+        )
+        completed = subprocess.run(command, env=environment, check=False, timeout=8)
+        self.assertEqual(completed.returncode, 70)
+        self.assertIsNotNone(client.poll())
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["unsafe_proxy_environment"])
+
+    def test_production_foreign_listener_is_never_sent_shutdown(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        state = self.state()
+        state["listener_pid"] = client.pid + 1000
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        command, event_log, _, _, environment = self.production_command(
+            "production-foreign-listener", os.getpid(), client.pid
+        )
+        completed = subprocess.run(command, env=environment, check=False, timeout=8)
+        self.assertEqual(completed.returncode, 70)
+        self.assertEqual(self.fixture.shutdown_requests, 0)
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(self.state()["services"]["Wi-Fi"]["enabled"])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["client_identity_unproven"])
+
+    def test_production_loaded_exact_launch_agent_is_booted_out_fail_closed(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        state = self.state()
+        state["launch_agent_loaded"] = True
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        command, _, _, _, environment = self.production_command(
+            "production-loaded-agent", os.getpid(), client.pid
+        )
+        completed = subprocess.run(command, env=environment, check=False, timeout=8)
+        self.assertEqual(completed.returncode, 70)
+        final = self.state()
+        self.assertFalse(final["launch_agent_loaded"])
+        self.assertEqual(final["launch_agent_mutations"], ["bootout"])
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(final["services"]["Wi-Fi"]["enabled"])
+
+    def test_production_midrun_exact_launch_agent_is_quiesced(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-midrun-agent", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        state = self.state()
+        state["launch_agent_loaded"] = True
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(watchdog.wait(timeout=8), 70)
+        final = self.state()
+        self.assertFalse(final["launch_agent_loaded"])
+        self.assertEqual(final["launch_agent_mutations"], ["bootout"])
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(final["services"]["Wi-Fi"]["enabled"])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["production_owner_identity_lost"])
+
+    def test_production_midrun_foreign_launch_agent_is_never_touched(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, _, ready_file, _, environment = self.production_command(
+            "production-midrun-foreign-agent", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        state = self.state()
+        state["launch_agent_loaded"] = True
+        state["launch_agent_foreign"] = True
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(watchdog.wait(timeout=8), 71)
+        final = self.state()
+        self.assertTrue(final["launch_agent_loaded"])
+        self.assertEqual(final["launch_agent_mutations"], [])
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(final["services"]["Wi-Fi"]["enabled"])
+
+    def test_production_foreign_launch_agent_is_untouched_and_rejected(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        state = self.state()
+        state["launch_agent_loaded"] = True
+        state["launch_agent_foreign"] = True
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        command, _, _, _, environment = self.production_command(
+            "production-foreign-agent", os.getpid(), client.pid
+        )
+        completed = subprocess.run(command, env=environment, check=False, timeout=8)
+        self.assertEqual(completed.returncode, 71)
+        final = self.state()
+        self.assertTrue(final["launch_agent_loaded"])
+        self.assertEqual(final["launch_agent_mutations"], [])
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(final["services"]["Wi-Fi"]["enabled"])
+
+    def test_production_shutdown_refusal_uses_exact_signal_but_cannot_qualify(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        self.fixture.shutdown_refused = True
+        command, event_log, ready_file, finish_file, environment = self.production_command(
+            "production-shutdown-refused", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        self.request_finish(finish_file)
+        self.assertEqual(watchdog.wait(timeout=8), 71)
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(self.state()["services"]["Wi-Fi"]["enabled"])
+        self.assertTrue(self.event_seen(event_log, "production_client_quiesce_failed"))
+        self.assertFalse(self.event_seen(event_log, "watchdog_completed"))
+
+    def test_production_pid_reuse_is_rejected_without_signalling_replacement(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-pid-reuse", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        state = self.state()
+        state["process_start"] = "Tue Jul 21 12:00:00 2026"
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(watchdog.wait(timeout=8), 71)
+        self.assertIsNone(client.poll(), "PID-reused replacement was signalled")
+        self.assertFalse(self.state()["services"]["Wi-Fi"]["enabled"])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["production_owner_identity_lost"])
+
+    def test_production_delayed_reenable_is_removed_and_fails_closed(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, _, ready_file, finish_file, environment = self.production_command(
+            "production-delayed-reenable", os.getpid(), client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+
+        def reenable_after_naive_dwell() -> None:
+            self.wait_for(lambda: bool(self.state().get("mutations")), timeout=5)
+            time.sleep(0.35)
+            subprocess.run(
+                [str(self.networksetup), "-setautoproxystate", "Wi-Fi", "on"],
+                check=True,
+            )
+
+        thread = threading.Thread(target=reenable_after_naive_dwell)
+        thread.start()
+        self.request_finish(finish_file)
+        self.assertEqual(watchdog.wait(timeout=8), 71)
+        thread.join(timeout=2)
+        self.assertFalse(thread.is_alive())
+        final = self.state()
+        self.assertFalse(final["services"]["Wi-Fi"]["enabled"])
+        self.assertIsNotNone(client.poll())
+        self.assertGreaterEqual(final["mutations"].count(
+            ["-setautoproxystate", "Wi-Fi", "off"]
+        ), 2)
+
+    def test_production_parent_loss_quiesces_and_cleans_without_restore(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        parent = subprocess.Popen(["/bin/sleep", "30"])
+        self.addCleanup(self.stop_process, parent)
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-parent", parent.pid, client.pid
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        parent.terminate()
+        parent.wait(timeout=2)
+        self.assertEqual(watchdog.wait(timeout=8), 0)
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(self.state()["services"]["Wi-Fi"]["enabled"])
+        with self.fixture.lock:
+            self.assertEqual(self.fixture.control_paths, [])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["parent_exited"])
+
+    def test_production_dashboard_unavailability_is_bounded_and_cleans(self) -> None:
+        self.reset_network()
+        client = self.start_production_client()
+        command, event_log, ready_file, _, environment = self.production_command(
+            "production-unavailable", os.getpid(), client.pid, timeout=0.3
+        )
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(ready_file.exists, timeout=8)
+        with self.fixture.lock:
+            self.fixture.dashboard_available = False
+        self.assertEqual(watchdog.wait(timeout=8), 70)
+        self.assertIsNotNone(client.poll())
+        self.assertFalse(self.state()["services"]["Wi-Fi"]["enabled"])
+        with self.fixture.lock:
+            self.assertEqual(self.fixture.control_paths, [])
+        trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
+        self.assertEqual([item["reason"] for item in trips], ["dashboard_unavailable_timeout"])
+
+
+if __name__ == "__main__":
+    unittest.main()

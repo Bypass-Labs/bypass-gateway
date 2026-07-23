@@ -284,6 +284,35 @@ type smokeRefreshRequest struct {
 	DeviceID     string `json:"device_id"`
 }
 
+type smokeDesktopCredential struct {
+	AppID           string
+	TenantID        string
+	DeviceID        string
+	Generation      int
+	AccessToken     string
+	RefreshToken    string
+	AccessExpired   bool
+	EnrollmentCount int
+	RefreshCount    int
+}
+
+type smokeDesktopIdentityReport struct {
+	AppID           string `json:"app_id"`
+	TenantID        string `json:"tenant_id"`
+	DeviceID        string `json:"device_id"`
+	Generation      int    `json:"generation"`
+	AccessExpired   bool   `json:"access_expired"`
+	EnrollmentCount int    `json:"enrollment_count"`
+	RefreshCount    int    `json:"refresh_count"`
+}
+
+type smokeDesktopLifecycleRecord struct {
+	AppID      string `json:"app_id"`
+	TenantID   string `json:"tenant_id"`
+	DeviceID   string `json:"device_id"`
+	Generation int    `json:"generation"`
+}
+
 type smokePolicyPhaseRequest struct {
 	AppID    string `json:"app_id"`
 	DeviceID string `json:"device_id"`
@@ -418,6 +447,18 @@ type smokeJWKSet struct {
 	Keys []smokeJWK `json:"keys"`
 }
 
+// smokeMacOSOperatorSafetyExclusions keep the active development session out
+// of the machine-wide QA route. They exist only in this loopback smoke fixture;
+// the shipping client still applies the exact signed production policy. The
+// broad ai_only/all phases intentionally remove them for one bounded native
+// routing probe, after which the harness immediately restores this posture.
+var smokeMacOSOperatorSafetyExclusions = []smokeTrafficExclusion{
+	{Type: "host", Value: "openai.com"},
+	{Type: "host", Value: "chatgpt.com"},
+	{Type: "host", Value: "oaistatic.com"},
+	{Type: "host", Value: "oaiusercontent.com"},
+}
+
 type smokeGateway struct {
 	expectedVersion string
 	expectedBuild   string
@@ -426,11 +467,15 @@ type smokeGateway struct {
 	scenarios             map[string]*scenarioState
 	usageEvents           []smokeUsageEvent
 	desktopDevices        map[string]string
+	desktopCredentials    map[string]*smokeDesktopCredential
+	desktopRefreshes      []smokeDesktopLifecycleRecord
 	desktopPolicyPhases   map[string]string
 	desktopPhaseRecords   []smokePolicyPhaseRecord
 	desktopIssuedBundles  map[string][]smokePolicyBundle
 	windowsTrafficMode    string
 	trafficExclusionStage string
+	macOSTrafficMode      string
+	macOSExclusionStage   string
 	extensionDevices      map[string]*smokeExtensionCredential
 	extensionEnrollments  []smokeExtensionLifecycleRecord
 	extensionRefreshes    []smokeExtensionLifecycleRecord
@@ -446,10 +491,12 @@ func newSmokeGateway(expectedVersion, expectedBuild string) *smokeGateway {
 		expectedBuild:         strings.TrimSpace(expectedBuild),
 		scenarios:             make(map[string]*scenarioState),
 		desktopDevices:        make(map[string]string),
+		desktopCredentials:    make(map[string]*smokeDesktopCredential),
 		desktopPolicyPhases:   make(map[string]string),
 		desktopIssuedBundles:  make(map[string][]smokePolicyBundle),
 		windowsTrafficMode:    "all_plus_exclusions",
 		trafficExclusionStage: "initial",
+		macOSExclusionStage:   "initial",
 		extensionDevices:      make(map[string]*smokeExtensionCredential),
 		sensorEventDigests:    make(map[string][sha256.Size]byte),
 	}
@@ -459,6 +506,10 @@ func main() {
 	listenAddr := flag.String("listen", "127.0.0.1:18431", "loopback listen address")
 	expectedVersion := flag.String("expected-version", "", "required client version, when set")
 	expectedBuild := flag.String("expected-build", "", "required client build identifier, when set")
+	macOSOperatorSafeRouting := flag.Bool(
+		"macos-operator-safe-routing", false,
+		"start the loopback macOS fixture in all_plus_exclusions with OpenAI operator safety hosts",
+	)
 	flag.Parse()
 
 	host, _, err := net.SplitHostPort(*listenAddr)
@@ -470,9 +521,14 @@ func main() {
 		log.Fatal("enrollment smoke gateway must listen on a numeric loopback address")
 	}
 
+	gateway := newSmokeGateway(*expectedVersion, *expectedBuild)
+	if *macOSOperatorSafeRouting {
+		gateway.macOSTrafficMode = "all_plus_exclusions"
+		gateway.macOSExclusionStage = "initial"
+	}
 	server := &http.Server{
 		Addr:              *listenAddr,
-		Handler:           newSmokeGateway(*expectedVersion, *expectedBuild),
+		Handler:           gateway,
 		ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout:       5 * time.Second,
 		WriteTimeout:      5 * time.Second,
@@ -509,6 +565,8 @@ func (g *smokeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.handleTrafficModeControl(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/control/traffic-exclusions":
 		g.handleTrafficExclusionControl(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/control/desktop-token-expiry":
+		g.handleDesktopTokenExpiryControl(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/sensor/bundle":
 		g.handleSensorBundle(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/client/enroll":
@@ -528,28 +586,86 @@ func (g *smokeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (g *smokeGateway) handleDesktopTokenExpiryControl(w http.ResponseWriter, r *http.Request) {
+	if !requestFromNumericLoopback(r) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "code": "loopback_required"})
+		return
+	}
+	appID := strings.TrimSpace(r.URL.Query().Get("app_id"))
+	deviceID := strings.TrimSpace(r.URL.Query().Get("device_id"))
+	if appID == "" || appID != r.URL.Query().Get("app_id") || !validSmokeDeviceID(deviceID) ||
+		deviceID != r.URL.Query().Get("device_id") {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "code": "invalid_desktop_identity"})
+		return
+	}
+	key := smokeDesktopDeviceKey(appID, deviceID)
+	g.mu.Lock()
+	credential := g.desktopCredentials[key]
+	if credential == nil {
+		g.mu.Unlock()
+		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "code": "desktop_device_not_found"})
+		return
+	}
+	credential.AccessExpired = true
+	generation := credential.Generation
+	g.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "app_id": appID, "device_id": deviceID, "generation": generation,
+	})
+}
+
 func (g *smokeGateway) handleTrafficModeControl(w http.ResponseWriter, r *http.Request) {
+	platform := strings.TrimSpace(r.URL.Query().Get("platform"))
+	if platform == "" {
+		// Preserve the original Windows-only smoke control contract for older
+		// native harnesses while allowing macOS to exercise the same policy path.
+		platform = "windows"
+	}
+	if platform != "windows" && platform != "macos" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "code": "invalid_platform"})
+		return
+	}
 	mode := strings.TrimSpace(r.URL.Query().Get("mode"))
-	if mode != "ai_only" && mode != "all" && mode != "all_plus_exclusions" {
+	if mode != "default" && mode != "ai_only" && mode != "all" && mode != "all_plus_exclusions" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "code": "invalid_mode"})
 		return
 	}
+	storedMode := mode
+	if mode == "default" {
+		storedMode = ""
+	}
 	g.mu.Lock()
-	g.windowsTrafficMode = mode
+	if platform == "macos" {
+		g.macOSTrafficMode = storedMode
+	} else {
+		g.windowsTrafficMode = storedMode
+	}
 	g.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "mode": mode})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "platform": platform, "mode": mode})
 }
 
 func (g *smokeGateway) handleTrafficExclusionControl(w http.ResponseWriter, r *http.Request) {
+	platform := strings.TrimSpace(r.URL.Query().Get("platform"))
+	if platform == "" {
+		platform = "windows"
+	}
+	if platform != "windows" && platform != "macos" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "code": "invalid_platform"})
+		return
+	}
 	stage := strings.TrimSpace(r.URL.Query().Get("stage"))
 	if stage != "initial" && stage != "replacement" && stage != "removed" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "code": "invalid_stage"})
 		return
 	}
 	g.mu.Lock()
-	g.trafficExclusionStage = stage
+	if platform == "macos" {
+		g.macOSExclusionStage = stage
+	} else {
+		g.trafficExclusionStage = stage
+	}
 	g.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "stage": stage})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "platform": platform, "stage": stage})
 }
 
 func applySmokeExtensionCORS(w http.ResponseWriter, r *http.Request) bool {
@@ -654,7 +770,7 @@ func (g *smokeGateway) handleUsage(w http.ResponseWriter, r *http.Request) {
 		g.handleExtensionUsage(w, r, event, tenantID)
 		return
 	}
-	if r.Header.Get("Authorization") != "Bearer "+smokeAccessToken(tenantID) {
+	if !g.authenticatedDesktopCredential(r, event.AppID, tenantID, event.DeviceID) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "code": "client_unauthorized"})
 		return
 	}
@@ -1491,7 +1607,7 @@ func (g *smokeGateway) handlePolicyBundle(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "code": "invalid_device_id"})
 		return
 	}
-	if r.Header.Get("Authorization") != "Bearer "+smokeAccessToken(tenantID) {
+	if !g.authenticatedDesktopCredential(r, appID, tenantID, deviceID) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "code": "client_unauthorized"})
 		return
 	}
@@ -1512,10 +1628,12 @@ func (g *smokeGateway) handlePolicyBundle(w http.ResponseWriter, r *http.Request
 	g.mu.Lock()
 	windowsTrafficMode := g.windowsTrafficMode
 	trafficExclusionStage := g.trafficExclusionStage
+	macOSTrafficMode := g.macOSTrafficMode
+	macOSExclusionStage := g.macOSExclusionStage
 	g.mu.Unlock()
-	bundle, err := newSmokePolicyBundlePhaseForClientWithWindowsTrafficRouting(
+	bundle, err := newSmokePolicyBundlePhaseForClientWithDesktopTrafficRouting(
 		tenantID, deviceID, priorityAdmin, phase, g.expectedVersion,
-		windowsTrafficMode, trafficExclusionStage,
+		windowsTrafficMode, trafficExclusionStage, macOSTrafficMode, macOSExclusionStage,
 	)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "code": "policy_bundle_failed"})
@@ -1821,6 +1939,15 @@ func smokeSensorCustomRules(phase string) []smokeCustomRule {
 			Conditions: conditions(nil, nil, nil, []string{"wcf-release-smoke-exception"}),
 			Exceptions: conditions(nil, nil, nil, []string{"approved-smoke-exception"}),
 		},
+		{
+			// The sensor uses the same compact local priority fixture as the
+			// desktop smoke. Production v2 priority 5/20/50 remains a separate
+			// evidence contract and is never inferred from this 5/10/20 probe.
+			ID: "release-smoke-priority-override", Version: 2, Status: "active",
+			ConfiguredAction: "monitor", EffectiveAction: "block", Priority: 5,
+			Conditions: conditions(nil, nil, nil, []string{"wcf-release-smoke-priority-override"}),
+			Exceptions: empty,
+		},
 	}
 }
 
@@ -1896,7 +2023,7 @@ func (g *smokeGateway) handleDesktopPolicyPhase(w http.ResponseWriter, r *http.R
 		return
 	}
 	tenantID, ok := smokeScenarioTenant(request.AppID)
-	if !ok || r.Header.Get("Authorization") != "Bearer "+smokeAccessToken(tenantID) {
+	if !ok || !g.authenticatedDesktopCredential(r, request.AppID, tenantID, request.DeviceID) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "code": "client_unauthorized"})
 		return
 	}
@@ -1905,14 +2032,16 @@ func (g *smokeGateway) handleDesktopPolicyPhase(w http.ResponseWriter, r *http.R
 	enrolledTenant := g.desktopDevices[deviceKey]
 	windowsTrafficMode := g.windowsTrafficMode
 	trafficExclusionStage := g.trafficExclusionStage
+	macOSTrafficMode := g.macOSTrafficMode
+	macOSExclusionStage := g.macOSExclusionStage
 	g.mu.Unlock()
 	if enrolledTenant != tenantID {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "code": "client_unauthorized"})
 		return
 	}
-	bundle, err := newSmokePolicyBundlePhaseForClientWithWindowsTrafficRouting(
+	bundle, err := newSmokePolicyBundlePhaseForClientWithDesktopTrafficRouting(
 		tenantID, request.DeviceID, true, request.Phase, "",
-		windowsTrafficMode, trafficExclusionStage,
+		windowsTrafficMode, trafficExclusionStage, macOSTrafficMode, macOSExclusionStage,
 	)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "code": "policy_bundle_failed"})
@@ -2026,6 +2155,18 @@ func newSmokePolicyBundlePhaseForClientWithWindowsTrafficRouting(
 	tenantID, deviceID string,
 	priorityAdmin bool,
 	phase, clientVersion, windowsTrafficMode, trafficExclusionStage string,
+) (smokePolicyBundle, error) {
+	return newSmokePolicyBundlePhaseForClientWithDesktopTrafficRouting(
+		tenantID, deviceID, priorityAdmin, phase, clientVersion,
+		windowsTrafficMode, trafficExclusionStage, "", "",
+	)
+}
+
+func newSmokePolicyBundlePhaseForClientWithDesktopTrafficRouting(
+	tenantID, deviceID string,
+	priorityAdmin bool,
+	phase, clientVersion, windowsTrafficMode, windowsExclusionStage,
+	macOSTrafficMode, macOSExclusionStage string,
 ) (smokePolicyBundle, error) {
 	policyVersion, ok := smokeDesktopPolicyVersion(phase)
 	if !ok || (!priorityAdmin && phase != smokeDesktopDefaultPhase) {
@@ -2145,35 +2286,54 @@ func newSmokePolicyBundlePhaseForClientWithWindowsTrafficRouting(
 			"linux": {{Type: "host", Value: "excluded-ai.test"}},
 		}
 	}
-	if windowsTrafficMode != "" {
-		if windowsTrafficMode != "ai_only" && windowsTrafficMode != "all" && windowsTrafficMode != "all_plus_exclusions" {
-			return smokePolicyBundle{}, fmt.Errorf("unsupported Windows traffic mode %q", windowsTrafficMode)
+	applyDesktopTrafficRouting := func(platform, displayName, hostExclusion, mode, exclusionStage string) error {
+		if mode == "" {
+			return nil
+		}
+		if mode != "ai_only" && mode != "all" && mode != "all_plus_exclusions" {
+			return fmt.Errorf("unsupported %s traffic mode %q", displayName, mode)
 		}
 		if trafficModes == nil {
 			trafficModes = make(map[string]string)
 		}
-		trafficModes["windows"] = windowsTrafficMode
-	}
-	if windowsTrafficMode == "all_plus_exclusions" && trafficExclusionStage != "" {
+		trafficModes[platform] = mode
+		if mode != "all_plus_exclusions" || exclusionStage == "" {
+			return nil
+		}
 		if trafficExclusions == nil {
 			trafficExclusions = make(map[string][]smokeTrafficExclusion)
 		}
-		switch trafficExclusionStage {
+		switch exclusionStage {
 		case "initial":
-			trafficExclusions["windows"] = []smokeTrafficExclusion{
-				{Type: "host", Value: "example.com"},
+			trafficExclusions[platform] = []smokeTrafficExclusion{
+				{Type: "host", Value: hostExclusion},
 				{Type: "path", Value: "/internal"},
 				{Type: "contains", Value: "direct-token"},
 				{Type: "regex", Value: `^https://secure\.[^/]+/private`},
 			}
 		case "replacement":
-			trafficExclusions["windows"] = []smokeTrafficExclusion{{Type: "path", Value: "/replacement"}}
+			trafficExclusions[platform] = []smokeTrafficExclusion{{Type: "path", Value: "/replacement"}}
 		case "removed":
-			// Keep the broad routing mode while removing every carve-out so the
-			// installed client must refresh its PAC without a process restart.
+			// Keep the broad routing mode while removing every test carve-out so
+			// the installed client must refresh its PAC without a process restart.
 		default:
-			return smokePolicyBundle{}, fmt.Errorf("unsupported traffic exclusion smoke stage %q", trafficExclusionStage)
+			return fmt.Errorf("unsupported %s traffic exclusion smoke stage %q", displayName, exclusionStage)
 		}
+		if platform == "macos" {
+			// Preserve the operator's active OpenAI session during the long native
+			// journey. These fixture-only exclusions remain across replacement and
+			// removal of the four test carve-outs, and are asserted independently.
+			trafficExclusions[platform] = append(
+				trafficExclusions[platform], smokeMacOSOperatorSafetyExclusions...,
+			)
+		}
+		return nil
+	}
+	if err := applyDesktopTrafficRouting("windows", "Windows", "example.com", windowsTrafficMode, windowsExclusionStage); err != nil {
+		return smokePolicyBundle{}, err
+	}
+	if err := applyDesktopTrafficRouting("macos", "macOS", "excluded-ai.test", macOSTrafficMode, macOSExclusionStage); err != nil {
+		return smokePolicyBundle{}, err
 	}
 	bundle := smokePolicyBundle{
 		SchemaVersion: policyBundleSchemaVersion,
@@ -2224,6 +2384,14 @@ func newSmokePolicyBundlePhaseForClientWithWindowsTrafficRouting(
 				ConfiguredAction: "block", EffectiveAction: "block", Priority: priority(10),
 				Conditions: smokeRuleConditions{Keywords: []string{"wcf-release-smoke-exception"}},
 				Exceptions: smokeRuleConditions{Keywords: []string{"approved-smoke-exception"}},
+			},
+			{
+				// This native QA fixture deliberately uses the compact local 5/10/20
+				// precedence vector. It does not replace the production v2 5/20/50
+				// descriptor contract, which is qualified independently.
+				ID: "release-smoke-priority-override", Version: 2, Status: "active",
+				ConfiguredAction: "monitor", EffectiveAction: "block", Priority: priority(5),
+				Conditions: smokeRuleConditions{Keywords: []string{"wcf-release-smoke-priority-override"}},
 			},
 		},
 	}
@@ -2350,23 +2518,23 @@ func (g *smokeGateway) handleDesktopEnrollment(w http.ResponseWriter, r *http.Re
 	switch request.AppID {
 	case "smoke-new-app":
 		g.recordDesktopEnrollment(request.AppID, "tenant-new", request.DeviceID)
-		writeEnrollmentSuccess(w, "tenant-new", correlationID)
+		g.writeDesktopEnrollmentSuccess(w, request.AppID, "tenant-new", request.DeviceID, correlationID)
 	case "smoke-existing-app":
 		g.recordDesktopEnrollment(request.AppID, "tenant-existing", request.DeviceID)
-		writeEnrollmentSuccess(w, "tenant-existing", correlationID)
+		g.writeDesktopEnrollmentSuccess(w, request.AppID, "tenant-existing", request.DeviceID, correlationID)
 	case "smoke-retry-app":
 		if state.Attempts == 1 {
 			writeEnrollmentError(w, http.StatusServiceUnavailable, "enrollment_unavailable", "enrollment service unavailable", correlationID)
 			return
 		}
 		g.recordDesktopEnrollment(request.AppID, "tenant-retry", request.DeviceID)
-		writeEnrollmentSuccess(w, "tenant-retry", correlationID)
+		g.writeDesktopEnrollmentSuccess(w, request.AppID, "tenant-retry", request.DeviceID, correlationID)
 	case "smoke-expired-app":
 		writeEnrollmentError(w, http.StatusGone, "expired_invitation", "enrollment credential has expired", correlationID)
 	case "smoke-mismatch-app":
 		if request.ExpectedTenant == "" {
 			g.recordDesktopEnrollment(request.AppID, "tenant-mismatch-original", request.DeviceID)
-			writeEnrollmentSuccess(w, "tenant-mismatch-original", correlationID)
+			g.writeDesktopEnrollmentSuccess(w, request.AppID, "tenant-mismatch-original", request.DeviceID, correlationID)
 			return
 		}
 		writeEnrollmentError(w, http.StatusConflict, "tenant_mismatch", "app_id belongs to a different tenant", correlationID)
@@ -2380,6 +2548,15 @@ func (g *smokeGateway) recordDesktopEnrollment(appID, tenantID, deviceID string)
 	defer g.mu.Unlock()
 	key := smokeDesktopDeviceKey(appID, deviceID)
 	g.desktopDevices[key] = tenantID
+	credential := g.desktopCredentials[key]
+	if credential == nil {
+		credential = &smokeDesktopCredential{
+			AppID: appID, TenantID: tenantID, DeviceID: deviceID, Generation: 1,
+		}
+		credential.AccessToken = smokeDesktopAccessToken(*credential)
+		credential.RefreshToken = smokeDesktopRefreshToken(*credential)
+		g.desktopCredentials[key] = credential
+	}
 	if _, exists := g.desktopPolicyPhases[key]; !exists {
 		g.desktopPolicyPhases[key] = smokeDesktopDefaultPhase
 	}
@@ -2452,6 +2629,31 @@ func (g *smokeGateway) handleRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.mu.Lock()
+	desktopCredential := g.desktopCredentials[smokeDesktopDeviceKey(request.AppID, request.DeviceID)]
+	if desktopCredential != nil {
+		if desktopCredential.RefreshToken != request.RefreshToken {
+			g.mu.Unlock()
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "code": "invalid_refresh", "error": "invalid refresh token"})
+			return
+		}
+		desktopCredential.Generation++
+		desktopCredential.RefreshCount++
+		desktopCredential.AccessExpired = false
+		desktopCredential.AccessToken = smokeDesktopAccessToken(*desktopCredential)
+		desktopCredential.RefreshToken = smokeDesktopRefreshToken(*desktopCredential)
+		g.desktopRefreshes = append(g.desktopRefreshes, smokeDesktopLifecycleRecord{
+			AppID: desktopCredential.AppID, TenantID: desktopCredential.TenantID,
+			DeviceID: desktopCredential.DeviceID, Generation: desktopCredential.Generation,
+		})
+		accessToken := desktopCredential.AccessToken
+		refreshToken := desktopCredential.RefreshToken
+		g.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"auth_token": accessToken, "refresh_token": refreshToken,
+			"email": "device:release-smoke",
+		})
+		return
+	}
 	credential := g.extensionDevices[smokeExtensionDeviceKey(request.AppID, request.DeviceID)]
 	if credential == nil || credential.RefreshToken != request.RefreshToken {
 		g.mu.Unlock()
@@ -2509,6 +2711,59 @@ func validSmokeDeviceID(deviceID string) bool {
 
 func smokeExtensionDeviceKey(appID, deviceID string) string {
 	return appID + "\x00" + deviceID
+}
+
+func smokeDesktopAccessToken(credential smokeDesktopCredential) string {
+	headerBytes, _ := json.Marshal(map[string]string{
+		"alg": "EdDSA", "kid": smokePolicyKeyID, "typ": "JWT",
+	})
+	header := base64.RawURLEncoding.EncodeToString(headerBytes)
+	policyFailOpen := false
+	payload, _ := json.Marshal(map[string]any{
+		"aud": "aifw://" + credential.TenantID, "device_id": credential.DeviceID,
+		"generation": credential.Generation, "iss": "wcf-gateway",
+		"policy_fail_open": policyFailOpen, "sub": "device:release-smoke", "token_use": "access",
+	})
+	encodedPayload := base64.RawURLEncoding.EncodeToString(payload)
+	signed := header + "." + encodedPayload
+	signature := ed25519.Sign(smokePolicySigningKey, []byte(signed))
+	return signed + "." + base64.RawURLEncoding.EncodeToString(signature)
+}
+
+func smokeDesktopRefreshToken(credential smokeDesktopCredential) string {
+	digest := sha256.Sum256([]byte(fmt.Sprintf(
+		"WCF release smoke desktop refresh v1\x00%s\x00%s\x00%s\x00%d",
+		credential.TenantID, credential.AppID, credential.DeviceID, credential.Generation,
+	)))
+	return "smoke-desktop-refresh." + base64.RawURLEncoding.EncodeToString(digest[:])
+}
+
+func (g *smokeGateway) authenticatedDesktopCredential(
+	r *http.Request,
+	appID string,
+	tenantID string,
+	deviceID string,
+) bool {
+	authorization := strings.TrimSpace(r.Header.Get("Authorization"))
+	key := smokeDesktopDeviceKey(appID, deviceID)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	credential := g.desktopCredentials[key]
+	if credential == nil {
+		// The native upgrade journey restarts this in-memory fixture while the
+		// installed client retains its initial enrollment. Accept only the
+		// deterministic generation-one token so the exact device can be
+		// re-established by the policy handler; rotated credentials are stateful
+		// and therefore cannot be silently reconstructed after a fixture restart.
+		generationOne := smokeDesktopCredential{
+			AppID: appID, TenantID: tenantID, DeviceID: deviceID, Generation: 1,
+		}
+		return authorization == "Bearer "+smokeDesktopAccessToken(generationOne) ||
+			authorization == "Bearer "+smokeAccessToken(tenantID)
+	}
+	return credential.AppID == appID && credential.TenantID == tenantID && credential.DeviceID == deviceID &&
+		!credential.AccessExpired && (authorization == "Bearer "+credential.AccessToken ||
+		authorization == "Bearer "+smokeAccessToken(tenantID))
 }
 
 func smokeExtensionAccessToken(credential smokeExtensionCredential) string {
@@ -2587,6 +2842,21 @@ func (g *smokeGateway) writeReport(w http.ResponseWriter) {
 	for index := range usageEvents {
 		usageEvents[index] = sanitizedSmokeUsageEvent(g.usageEvents[index])
 	}
+	desktopDeviceKeys := make([]string, 0, len(g.desktopCredentials))
+	for key := range g.desktopCredentials {
+		desktopDeviceKeys = append(desktopDeviceKeys, key)
+	}
+	sort.Strings(desktopDeviceKeys)
+	desktopDevices := make([]smokeDesktopIdentityReport, 0, len(desktopDeviceKeys))
+	for _, key := range desktopDeviceKeys {
+		credential := g.desktopCredentials[key]
+		desktopDevices = append(desktopDevices, smokeDesktopIdentityReport{
+			AppID: credential.AppID, TenantID: credential.TenantID, DeviceID: credential.DeviceID,
+			Generation: credential.Generation, AccessExpired: credential.AccessExpired,
+			EnrollmentCount: credential.EnrollmentCount, RefreshCount: credential.RefreshCount,
+		})
+	}
+	desktopRefreshes := append([]smokeDesktopLifecycleRecord(nil), g.desktopRefreshes...)
 	deviceKeys := make([]string, 0, len(g.extensionDevices))
 	for key := range g.extensionDevices {
 		deviceKeys = append(deviceKeys, key)
@@ -2623,6 +2893,8 @@ func (g *smokeGateway) writeReport(w http.ResponseWriter) {
 	g.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"scenarios": report, "usage_events": usageEvents,
+		"desktop_devices":         desktopDevices,
+		"desktop_refreshes":       desktopRefreshes,
 		"extension_devices":       extensionDevices,
 		"extension_enrollments":   extensionEnrollments,
 		"extension_refreshes":     extensionRefreshes,
@@ -2633,12 +2905,30 @@ func (g *smokeGateway) writeReport(w http.ResponseWriter) {
 	})
 }
 
-func writeEnrollmentSuccess(w http.ResponseWriter, tenantID, correlationID string) {
+func (g *smokeGateway) writeDesktopEnrollmentSuccess(
+	w http.ResponseWriter,
+	appID string,
+	tenantID string,
+	deviceID string,
+	correlationID string,
+) {
+	key := smokeDesktopDeviceKey(appID, deviceID)
+	g.mu.Lock()
+	credential := g.desktopCredentials[key]
+	if credential == nil || credential.TenantID != tenantID {
+		g.mu.Unlock()
+		writeEnrollmentError(w, http.StatusInternalServerError, "enrollment_state_failed", "enrollment state was not recorded", correlationID)
+		return
+	}
+	credential.EnrollmentCount++
+	authToken := credential.AccessToken
+	refreshToken := credential.RefreshToken
+	g.mu.Unlock()
 	w.Header().Set("X-Correlation-ID", correlationID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "schema_version": enrollmentSchemaVersion, "gateway_version": "release-smoke-gateway",
 		"supported_schema_versions": []int{enrollmentSchemaVersion}, "correlation_id": correlationID,
-		"project_id": tenantID, "auth_token": smokeAccessToken(tenantID), "refresh_token": "smoke-refresh-token",
+		"project_id": tenantID, "auth_token": authToken, "refresh_token": refreshToken,
 		"email": "device:release-smoke",
 	})
 }
