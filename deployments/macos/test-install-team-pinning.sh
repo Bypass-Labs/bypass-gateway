@@ -139,7 +139,7 @@ make_fake ps \
   'if [ "${WCF_TEST_REQUEST_LIVE:-0}" = 1 ] && [ "${1:-}" = -p ] && [ "${2:-}" = 999 ]; then printf "0\n"; exit 0; fi' \
   'exit 1'
 make_fake lsof \
-  'if [ "${WCF_TEST_REQUEST_LIVE:-0}" = 1 ] && [ " $* " = " -a -p 999 -d txt -Fn " ]; then printf "n%s\n" "$WCF_TEST_EXPECTED_INSTALLER"; exit 0; fi' \
+  'if [ "${WCF_TEST_REQUEST_LIVE:-0}" = 1 ] && [ " $* " = " -a -p 999 -d txt -Fn " ]; then printf "n%s\nn/usr/lib/dyld\n" "$WCF_TEST_EXPECTED_INSTALLER"; exit 0; fi' \
   'exit 1'
 make_fake installer \
   'printf "%s\n" "$*" >>"$WCF_TEST_INSTALL_LOG"' \
