@@ -958,7 +958,7 @@ with open(metadata_path, "rb") as stream:
     metadata = plistlib.load(stream)
 if metadata.get("pkgid") != "ai.webcook.wcf-client" or \
         metadata.get("pkg-version") != expected_version or \
-        metadata.get("volume") != "/" or metadata.get("install-location") != "/":
+        metadata.get("volume") != "/" or metadata.get("install-location") not in ("", "/"):
     raise SystemExit("installed package receipt metadata is invalid")
 
 expected = {
