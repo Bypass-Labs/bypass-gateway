@@ -290,7 +290,11 @@ int main(int argc, const char *argv[]) {
                         [proxies removeObjectForKey:@"ProxyAutoConfigURLString"];
                     }
                     if ([desired[@"enable_present"] boolValue]) {
-                        proxies[@"ProxyAutoConfigEnable"] = @([desired[@"enabled"] boolValue]);
+                        // SystemConfiguration proxy flags are CFNumber values. A
+                        // bridged CFBoolean looks enabled to networksetup but is
+                        // ignored by CFNetworkCopySystemProxySettings.
+                        proxies[@"ProxyAutoConfigEnable"] = [NSNumber numberWithInt:
+                            [desired[@"enabled"] boolValue] ? 1 : 0];
                     } else {
                         [proxies removeObjectForKey:@"ProxyAutoConfigEnable"];
                     }
