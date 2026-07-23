@@ -124,8 +124,9 @@ Gate rehearsal and service startup on `/readyz`; `/healthz` is liveness only.
    be treated as compromised. Revoke the OpenAI-shaped credential removed from
    the canonical UI and prototype copy, then rewrite history. Credentials remain
    reachable in history even though the shareable current tree is redacted.
-2. Exercise WinINET/PAC/MSI behavior on Windows and networksetup/PAC behavior on
-   macOS. Cross-compilation and platform-independent tests cannot prove OS policy behavior.
+2. Exercise WinINET/PAC/MSI behavior on Windows and authenticated root-broker/
+   SystemConfiguration PAC behavior on macOS. Cross-compilation and
+   platform-independent tests cannot prove OS policy behavior.
 3. Sign the Windows installer and sign/notarize the macOS release artifacts.
    The public update manifest is currently absent because no tag has been
    published. Do not publish a tag until signing is complete; untagged main

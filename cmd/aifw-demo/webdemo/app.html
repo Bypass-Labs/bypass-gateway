@@ -2288,7 +2288,7 @@ import {
   getDashboardRoleEvidence, exportAuditMetadata,
   getAdminCatalog, getAdminRoles, getRole, getEmployees, getScenarios, getManagedRules,
   runScenario, resetDemo, getUpstreamMode, setUpstreamMode, getEnforcementMode,
-  getDeviceConfig, setDeviceConfig, setDeviceTrafficMode, setDeviceTrafficExclusions, setDeviceAutoUpdate,
+  getDeviceConfig, setDeviceConfig, setDeviceTrafficMode, setDeviceTrafficExclusions,
   getOrgGroups, createOrgGroup, updateOrgGroup, deleteOrgGroup,
   updateAdminRole, createAdminRole, deleteAdminRole, resetAdminRoles,
   aiSuggest, getOPAPolicy,
@@ -2464,10 +2464,10 @@ function renderLimitedWorkspace(workspace) {
   }
 
   function localMarkup() {
-    return `<section class="limited-section"><h1>Local setup</h1><p class="subtitle">Install an evaluation client, then open its local dashboard to configure routing and review on-device activity.</p>
+    return `<section class="limited-section"><h1>Local setup</h1><p class="subtitle">Install the client, then open its local dashboard to enroll, configure routing, and review on-device activity.</p>
       <div class="limited-downloads">
         <a class="limited-download" href="/downloads/wcf-client.msi" target="_blank" rel="noopener"><strong>Windows client</strong><span>Windows 10+ · x64 MSI</span><span class="btn">Download</span></a>
-        <a class="limited-download" href="/downloads/wcf-client-macos" target="_blank" rel="noopener"><strong>macOS client</strong><span>macOS 12+ · universal binary</span><span class="btn">Download</span></a>
+        <a class="limited-download" href="/downloads/wcf-client-macos" target="_blank" rel="noopener"><strong>macOS client</strong><span>macOS 12, 13, 14, 15, or 26 · Intel or Apple silicon</span><span class="btn">Download</span></a>
         <a class="limited-download" href="/get-started#downloads"><strong>Linux client</strong><span>AMD64 / ARM64 · .deb, .rpm, or binary</span><span class="btn">Choose package</span></a>
         <a class="limited-download" href="/downloads/wcf-sensor-chrome.zip" target="_blank" rel="noopener"><strong>Browser sensor</strong><span>Chrome or Edge 116+</span><span class="btn">Download</span></a>
       </div>
@@ -9425,18 +9425,6 @@ window.setDeviceTraffic = async (os, mode, trigger) => {
   }
 };
 
-window.setDeviceAutoUpdateToggle = async (on, trigger) => {
-  if (trigger) trigger.disabled = true;
-  try {
-    await setDeviceAutoUpdate(on);
-    showToast(on ? 'Client auto-update enabled' : 'Client auto-update disabled');
-    refreshCurrentView('policies');
-  } catch (e) {
-    if (trigger) trigger.disabled = false;
-    showToast('Could not update auto-update — ' + (e && e.message || 'try again'));
-  }
-};
-
 async function renderPolicies() {
   const c = document.getElementById('content');
   c.innerHTML = wcSkeleton({ tiles: 0, rows: 6 });
@@ -9465,7 +9453,6 @@ async function renderPolicies() {
   const instructionRetention = aiInstructionRetentionMode(policy);
   const retentionInfo = AI_INSTRUCTION_RETENTION_INFO[instructionRetention];
   const trafficModes = (deviceCfgResult.status==='fulfilled' && deviceCfgResult.value && deviceCfgResult.value.traffic_modes) || {windows:'ai_only',macos:'ai_only',linux:'ai_only'};
-  const autoUpdate = !(deviceCfgResult.status==='fulfilled' && deviceCfgResult.value && deviceCfgResult.value.auto_update === false);
   const OS_LABELS = {windows:'Windows',macos:'macOS',linux:'Linux'};
   const OS_ICON = {
     windows:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM3 12.5h7.5v7L3 18.5zM11.5 4.3 21 3v8.5h-9.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>',
@@ -9503,7 +9490,7 @@ async function renderPolicies() {
 
   c.innerHTML = `
     <div id="policyLiveRegion" class="policy-sr" role="status" aria-live="polite"></div>
-    ${pageHead({title:'Device configuration', desc:'How managed clients route traffic, fail over when the gateway is unreachable, and update. Fleet-wide settings applied to every enrolled device.', meta:`Version ${esc(policy.version)} · Revision ${Number(policy.revision)||0} · Updated ${esc(fmtTime(policy.updated_at))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('all',this)">Full history</button>`})}
+    ${pageHead({title:'Device configuration', desc:'How managed clients route traffic, fail over when the gateway is unreachable, and receive update notices. Fleet-wide settings applied to every enrolled device.', meta:`Version ${esc(policy.version)} · Revision ${Number(policy.revision)||0} · Updated ${esc(fmtTime(policy.updated_at))}`, actions:`<button type="button" class="btn" onclick="openPolicyHistory('all',this)">Full history</button>`})}
     ${policyCanManageNote(policy)}
     <section class="policy-band ${failOpen?'warning':''}" aria-labelledby="deviceFailSafeHeading">
       <div class="policy-band-head"><div><h2 id="deviceFailSafeHeading">Device fail-safe behavior</h2><p>What enrolled clients do when the gateway is unreachable. <strong>${failOpen?'Fail open':'Fail closed'}</strong> — ${failOpen?'AI traffic continues uninspected so users are never blocked by an outage (default).':'AI traffic is blocked until the gateway is reachable again — control over availability.'}</p></div>
@@ -9526,12 +9513,9 @@ async function renderPolicies() {
           </div>`).join('')}
       </div>
     </section>
-    <section class="policy-band" aria-labelledby="autoUpdateHeading">
-      <div class="policy-band-head"><div><h2 id="autoUpdateHeading">Client auto-update</h2><p>Whether managed clients install new agent versions automatically. <strong>${autoUpdate?'Enabled':'Disabled'}</strong> — ${autoUpdate?'clients update to the latest signed release automatically.':'clients stay on their current version until you approve an update.'}</p></div>
-        ${policy.can_manage?`<div class="rule-modebar dev-seg" role="group" aria-label="Client auto-update">
-          <button type="button" class="rule-modebar-btn${autoUpdate?' on':''}" aria-pressed="${autoUpdate}" ${autoUpdate?'':`onclick="setDeviceAutoUpdateToggle(true,this)"`}>On</button>
-          <button type="button" class="rule-modebar-btn${!autoUpdate?' on':''}" aria-pressed="${!autoUpdate}" ${!autoUpdate?'':`onclick="setDeviceAutoUpdateToggle(false,this)"`}>Off</button>
-        </div>`:`<span class="policy-state ${autoUpdate?'active':'disabled'}">${autoUpdate?'Enabled':'Disabled'}</span>`}
+    <section class="policy-band" aria-labelledby="clientUpdatesHeading">
+      <div class="policy-band-head"><div><h2 id="clientUpdatesHeading">Client updates</h2><p>Clients check signed release metadata and show a download notice when a newer installer is available. <strong>Manual installation</strong> — automatic fleet installation is not currently supported.</p></div>
+        <span class="policy-state disabled">Notify only</span>
       </div>
     </section>
     <section class="policy-band" aria-labelledby="activePolicyHeading">

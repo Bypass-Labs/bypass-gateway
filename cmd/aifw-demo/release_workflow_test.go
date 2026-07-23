@@ -14,9 +14,7 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 	workflow := string(workflowBytes)
 
 	for _, required := range []string{
-		"Require release tag at current main head",
-		`main_ref='refs/remotes/origin/main'`,
-		`if [[ "$tag_sha" != "$main_sha" ]]`,
+		"Tagged candidates are immutable pre-merge artifacts",
 		"Require public release storage configuration",
 		`"tag": "v" + sys.argv[1]`,
 		`if [[ "$R2_ENABLED" != 'true' ]]`,
@@ -34,20 +32,53 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		"snapshot_release_assets subset",
 		"verify_snapshotted_assets",
 		"upload_missing_assets",
-		`gh release download "$GITHUB_REF_NAME"`,
-		`gh release upload "$GITHUB_REF_NAME" "release/$name"`,
+		`gh release download "$RELEASE_TAG"`,
+		`gh release upload "$RELEASE_TAG" "release/$name"`,
 		"Existing GitHub release asset checksum mismatch",
 		"Existing GitHub draft was not created by this workflow for the exact tag and commit",
 		`author.get("login") == "github-actions[bot]"`,
 		"wcf-release-workflow:v1",
-		"commit=${GITHUB_SHA}",
+		"commit=${CANDIDATE_SHA}",
+		"candidate_run=${CANDIDATE_RUN_ID}",
+		"Revalidate authorities and publish verified GitHub release",
+		"Candidate stopped being current main immediately before GitHub publication",
+		`RELEASE_ALREADY_PUBLIC: ${{ steps.github_release_draft.outputs.already_public }}`,
+		`published_by_this_run=true`,
+		`gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=true`,
+		"Authority drift was detected immediately after GitHub publication",
+		"Require Azure release credentials for tags",
+		"Tagged candidates require AZURE_SIGNING_ENABLED=true",
 		"--draft",
-		`--target "$GITHUB_SHA"`,
+		`--target "$CANDIDATE_SHA"`,
 		`--notes "$ownership_marker"`,
-		`gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false`,
+		`gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false`,
 		"Publish verified latest release to Cloudflare R2",
 		"version.json is the latest-prefix commit marker",
 		"R2 latest object checksum mismatch",
+		"workflow_dispatch:",
+		"candidate_run_id:",
+		"qualify-macos-release:",
+		"environment: macos-production-qualification",
+		"Download immutable candidate-run artifacts",
+		"run-id: ${{ inputs.candidate_run_id }}",
+		`"event": "push"`,
+		`"conclusion": "success"`,
+		"it never",
+		"rebuilds or publishes directly from a tag-push candidate job",
+		"release-publication",
+		"--if-none-match '*'",
+		`marker_condition=(--if-match "$previous_etag")`,
+		"snapshot_authorities pre-cas",
+		"validate_authorities pre-cas",
+		"snapshot_authorities post-cas",
+		"validate_authorities post-cas",
+		"snapshot_authorities idempotent-final",
+		"validate_authorities idempotent-final",
+		"Authority drift was detected while verifying an idempotent latest publication",
+		"R2 marker requires operator reconciliation",
+		"./deployments/macos/test-install-latest-resolution.sh",
+		"Installed AWS CLI lacks conditional PutObject support",
+		"version.json as the CAS commit marker",
 	} {
 		if !strings.Contains(workflow, required) {
 			t.Errorf("release workflow is missing immutable publication guard %q", required)
@@ -61,13 +92,14 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		"gh release delete ",
 		"gh release delete-asset",
 		`release.get("targetCommitish") == expected_commit`,
+		"object_exists()",
 	} {
 		if strings.Contains(workflow, forbidden) {
 			t.Fatalf("release workflow contains destructive GitHub release operation %q", forbidden)
 		}
 	}
 
-	recoveryStart := strings.Index(workflow, `if gh release view "$GITHUB_REF_NAME"`)
+	recoveryStart := strings.Index(workflow, `if gh release view "$RELEASE_TAG"`)
 	if recoveryStart < 0 {
 		t.Fatal("release workflow is missing existing-release recovery branch")
 	}
@@ -80,10 +112,173 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 	}
 
 	immutable := strings.Index(workflow, "- name: Publish immutable release to Cloudflare R2")
+	prePublication := strings.Index(workflow, "- name: Revalidate current main and all authorities immediately before publication")
 	githubRelease := strings.Index(workflow, "- name: Create GitHub Release")
+	publicize := strings.Index(workflow, "- name: Revalidate authorities and publish verified GitHub release")
 	latest := strings.Index(workflow, "- name: Publish verified latest release to Cloudflare R2")
-	if immutable < 0 || githubRelease < 0 || latest < 0 || immutable > githubRelease || githubRelease > latest {
+	if prePublication < 0 || immutable < 0 || githubRelease < 0 || publicize < 0 || latest < 0 ||
+		prePublication > immutable || immutable > githubRelease || githubRelease > publicize || publicize > latest {
 		t.Fatal("release workflow must verify immutable R2 and GitHub publication before advancing latest")
+	}
+	prePublicationWindow := workflow[prePublication:immutable]
+	for _, required := range []string{
+		`/git/ref/tags/${RELEASE_TAG}`,
+		`/git/tags/${tag_sha}`,
+		"Remote release tag stopped naming the candidate before immutable publication",
+	} {
+		if !strings.Contains(prePublicationWindow, required) {
+			t.Errorf("pre-publication authority gate is missing live remote-tag guard %q", required)
+		}
+	}
+	if strings.Contains(workflow[githubRelease:publicize], "--draft=false") {
+		t.Fatal("GitHub release preparation must retain a recoverable draft until fresh authority validation")
+	}
+}
+
+func TestTaggedMacOSCandidateCanBeQualifiedBeforeExactMainPromotion(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+
+	testJob := strings.Index(workflow, "\n  test:\n")
+	buildWindows := strings.Index(workflow, "\n  build-windows:\n")
+	if testJob < 0 || buildWindows <= testJob {
+		t.Fatal("release workflow has no bounded tagged-candidate test phase")
+	}
+	candidateTestPhase := workflow[testJob:buildWindows]
+	for _, forbidden := range []string{
+		"Require release tag at current main head",
+		`main_ref='refs/remotes/origin/main'`,
+		`if [[ "$tag_sha" != "$main_sha" ]]`,
+	} {
+		if strings.Contains(candidateTestPhase, forbidden) {
+			t.Fatalf("pre-merge candidate build is incorrectly gated on current main by %q", forbidden)
+		}
+	}
+	for _, required := range []string{
+		"candidate source is not the current main commit",
+		"Qualified candidate is no longer the current main commit",
+		"Candidate stopped being current main immediately before GitHub publication",
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("post-qualification promotion/publication is missing exact-main guard %q", required)
+		}
+	}
+}
+
+func TestPublicReleaseRevalidatesImmediatelyAroundMutableTransitions(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	publicize := strings.Index(workflow, "- name: Revalidate authorities and publish verified GitHub release")
+	latest := strings.Index(workflow, "- name: Publish verified latest release to Cloudflare R2")
+	if publicize < 0 || latest < 0 || publicize >= latest {
+		t.Fatal("release workflow is missing the guarded GitHub-to-R2 publication sequence")
+	}
+	githubWindow := workflow[publicize:latest]
+	for _, required := range []string{
+		"snapshot_authorities pre-public",
+		"validate_authorities pre-public",
+		"resolve_remote_tag_commit",
+		`/git/ref/tags/${RELEASE_TAG}`,
+		`/git/tags/${tag_sha}`,
+		"Remote release tag stopped naming the qualified candidate before GitHub publication",
+		`--json tagName,name,isDraft,isPrerelease,author,body,assets`,
+		"validate_release_assets",
+		`asset.get("digest")`,
+		"GitHub release asset set or digest differs from the candidate",
+		"validate_source_at_transition",
+		`gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false`,
+		"snapshot_authorities post-public",
+		"validate_authorities post-public",
+		"withdraw_owned_public_release",
+	} {
+		if !strings.Contains(githubWindow, required) {
+			t.Errorf("GitHub public transition is missing guard %q", required)
+		}
+	}
+	prePublic := strings.Index(githubWindow, "validate_authorities pre-public")
+	draftBranch := strings.Index(githubWindow, `validate_release_identity true`)
+	draftAssets, transitionSource, makePublic := -1, -1, -1
+	if draftBranch >= 0 {
+		draftWindow := githubWindow[draftBranch:]
+		if offset := strings.Index(draftWindow, "\n            validate_release_assets\n"); offset >= 0 {
+			draftAssets = draftBranch + offset
+		}
+		if offset := strings.Index(draftWindow, "\n            validate_source_at_transition\n"); offset >= 0 {
+			transitionSource = draftBranch + offset
+		}
+		if offset := strings.Index(draftWindow, "--draft=false"); offset >= 0 {
+			makePublic = draftBranch + offset
+		}
+	}
+	postPublic := strings.Index(githubWindow, "validate_authorities post-public")
+	if prePublic < 0 || draftBranch <= prePublic || draftAssets <= draftBranch ||
+		transitionSource <= draftAssets || makePublic <= transitionSource || postPublic <= makePublic {
+		t.Fatal("GitHub release must be authority-checked immediately before and after becoming public")
+	}
+
+	latestWindow := workflow[latest:]
+	for _, required := range []string{
+		"resolve_remote_tag_commit",
+		`/git/ref/tags/${RELEASE_TAG}`,
+		`/git/tags/${tag_sha}`,
+		"Remote release tag stopped naming the qualified candidate before latest publication",
+		"validate_source_at_cas",
+		"Candidate source authority drifted immediately before the latest CAS",
+	} {
+		if !strings.Contains(latestWindow, required) {
+			t.Errorf("latest publication is missing live remote-tag guard %q", required)
+		}
+	}
+	checksums := strings.Index(latestWindow, "publish_latest release/checksums.txt latest/checksums.txt")
+	preCAS := strings.Index(latestWindow, "validate_authorities pre-cas")
+	sourceCAS := strings.Index(latestWindow, "\n          if ! validate_source_at_cas; then")
+	markerCAS := -1
+	if preCAS >= 0 {
+		if offset := strings.Index(latestWindow[preCAS:], "--key latest/version.json"); offset >= 0 {
+			markerCAS = preCAS + offset
+		}
+	}
+	postCAS := strings.Index(latestWindow, "validate_authorities post-cas")
+	if checksums < 0 || preCAS <= checksums || sourceCAS <= preCAS ||
+		markerCAS <= sourceCAS || postCAS <= markerCAS {
+		t.Fatal("latest marker CAS must be authority-checked after final staging and checked again after commit")
+	}
+
+	verifyIdempotent := strings.Index(latestWindow, "if ! verify_all_latest")
+	idempotentFinal := strings.Index(latestWindow, "validate_authorities idempotent-final")
+	idempotentExit := strings.Index(latestWindow, "Verified byte-identical idempotent latest publication")
+	if verifyIdempotent < 0 || idempotentFinal <= verifyIdempotent || idempotentExit <= idempotentFinal {
+		t.Fatal("idempotent latest verification must finish with a fresh authority/main check before exiting")
+	}
+
+	for _, driftGuard := range []string{
+		"Final authority validation failed before the GitHub release became public",
+		"Authority drift was detected immediately after GitHub publication",
+		"Authority drift was detected while verifying an idempotent latest publication",
+		"Authority drift was detected immediately before the latest CAS",
+		"Authority drift was detected immediately after the latest CAS",
+	} {
+		if !strings.Contains(workflow, driftGuard) {
+			t.Errorf("release workflow is missing drift behavior %q", driftGuard)
+		}
+	}
+	for _, containmentGuard := range []string{
+		`[[ "$PUBLISHED_BY_THIS_RUN" == 'true' ]] || return 0`,
+		"validate_owned_public_release",
+		`release.get("isDraft") is False`,
+		`author.get("login") == "github-actions[bot]"`,
+		`ownership_marker in (release.get("body") or "")`,
+		`gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=true`,
+	} {
+		if !strings.Contains(latestWindow, containmentGuard) {
+			t.Errorf("latest drift withdrawal is missing safety guard %q", containmentGuard)
+		}
 	}
 }
 
@@ -116,5 +311,301 @@ func TestWindowsWiXBuildsTreatWarningsAsErrors(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTaggedCandidatesRequireAzureSigningConfiguration(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	gateStart := strings.Index(workflow, "- name: Require Azure release credentials for tags")
+	signStart := strings.Index(workflow, "- name: Sign executable with Azure Trusted Signing")
+	if gateStart < 0 || signStart < 0 || gateStart >= signStart {
+		t.Fatal("tagged candidates must validate Azure signing configuration before signing")
+	}
+	gate := workflow[gateStart:signStart]
+	for _, required := range []string{
+		"if: startsWith(github.ref, 'refs/tags/v')",
+		"Tagged candidates require AZURE_SIGNING_ENABLED=true",
+		"SIGNING_ENDPOINT",
+		"SIGNING_ACCOUNT",
+		"SIGNING_PROFILE",
+		"AZURE_TENANT_ID",
+		"AZURE_CLIENT_ID",
+		"AZURE_CLIENT_SECRET",
+	} {
+		if !strings.Contains(gate, required) {
+			t.Errorf("tagged-candidate Azure signing gate is missing %q", required)
+		}
+	}
+}
+
+func TestTaggedMacOSProvenanceIsBoundBeforeEvidenceRetention(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	bind := strings.Index(workflow, "- name: Bind tagged candidate provenance before retention")
+	retainEvidence := strings.Index(workflow, "- name: Retain native macOS qualification evidence")
+	retainCandidate := strings.Index(workflow, "- name: Retain tagged immutable macOS candidate")
+	if bind < 0 || retainEvidence < 0 || retainCandidate < 0 ||
+		bind >= retainEvidence || retainEvidence >= retainCandidate {
+		t.Fatal("tagged macOS provenance must be bound before retaining evidence and candidate artifacts")
+	}
+}
+
+func TestMacOSNativeQualificationBindsPublishedChromeExtension(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	for _, required := range []string{
+		"needs: [test, build-extension]",
+		"Download exact extension candidate for native browser qualification",
+		`--extension-zip "$extension_zip"`,
+		`--expected-extension-version "$extension_version"`,
+		`qualification_data.get("extension_zip_sha256") != extension_sha256`,
+		`"native_validation": "passed"`,
+		`"sha256": extension_sha256`,
+		"published extension bytes differ from the native qualification",
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("macOS extension qualification is missing %q", required)
+		}
+	}
+	if strings.Contains(workflow, `"wcf-sensor-chrome.zip": {
+				      "signing": "unpublished",
+				      "native_validation": "not_run"`) {
+		t.Fatal("release manifest still labels the natively qualified extension not_run")
+	}
+}
+
+func TestMacOSReleaseRevalidatesImportedEvidenceWithSourceAnchoredPins(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	for _, required := range []string{
+		"MACOS_PRODUCTION_EVIDENCE_MANIFEST_B64",
+		"MACOS_PRODUCTION_EVIDENCE_CASES_GZIP_B64",
+		"MACOS_PRODUCTION_DESKTOP_IMPORT_B64",
+		"MACOS_PRODUCTION_EXTENSION_IMPORT_B64",
+		"MACOS_PRODUCTION_WATCHDOG_SUMMARY_B64",
+		"MACOS_PRIOR_UPGRADE_EVIDENCE_MANIFEST_B64",
+		"MACOS_PRIOR_UPGRADE_EVIDENCE_LIFECYCLE_B64",
+		"MACOS_LAB_MATRIX_ATTESTATION_B64",
+		"MACOS_LAB_MATRIX_ATTESTATION_SIG_B64",
+		"MACOS_LAB_MATRIX_QA_PUBLIC_KEY_B64",
+		"MACOS_LAB_MATRIX_EVIDENCE_MANIFEST_B64",
+		"MACOS_LAB_MATRIX_EVIDENCE_CASES_GZIP_B64",
+		"decode_gzip_bounded",
+		"decode_bounded",
+		`"$evidence_dir/production-evidence/cases.json" 262144`,
+		`"$evidence_dir/production-evidence/desktop-activity-import.json" 16384`,
+		`"$evidence_dir/production-evidence/macos-production-extension-import-receipt.json" 32768`,
+		`"$evidence_dir/production-evidence/routing-watchdog-summary.json" 16384`,
+		"Download immutable Chrome extension candidate",
+		"path: candidate/extension",
+		`--extension-zip "$extension_zip"`,
+		`--extension-zip release/wcf-sensor-chrome.zip`,
+		`--expected-extension-version "$extension_version"`,
+		`--production-evidence-dir "$EVIDENCE_DIR/production-evidence"`,
+		`--prior-upgrade-evidence-dir "$EVIDENCE_DIR/prior-upgrade-evidence"`,
+		`--production-evidence-dir "$evidence/production-evidence"`,
+		`--prior-upgrade-evidence-dir "$evidence/prior-upgrade-evidence"`,
+		`--lab-matrix-evidence-dir "$EVIDENCE_DIR/lab-matrix-evidence"`,
+		`--lab-matrix-evidence-dir "$evidence/lab-matrix-evidence"`,
+		`--authority-pins "$PWD/deployments/macos/qa-authority-pins.json"`,
+		`--support-matrix "$PWD/deployments/macos/macos-support-matrix.json"`,
+		`cmp deployments/macos/qa-authority-pins.json`,
+		`cmp deployments/macos/macos-support-matrix.json`,
+		`find "$EVIDENCE_DIR" -type f -exec chmod 0644 {} +`,
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("macOS release evidence gate is missing %q", required)
+		}
+	}
+	if count := strings.Count(workflow, "--authority-pins"); count != 2 {
+		t.Fatalf("macOS qualification must use source-anchored pins in both validations; found %d", count)
+	}
+	if count := strings.Count(workflow, "--support-matrix"); count != 2 {
+		t.Fatalf("macOS qualification must use the reviewed support matrix twice; found %d", count)
+	}
+	if count := strings.Count(workflow, "--expected-extension-version"); count != 4 {
+		t.Fatalf("native smoke, native validator, and both release validations must bind the source extension version; found %d", count)
+	}
+	for _, forbidden := range []string{
+		"MACOS_PRODUCTION_QA_PUBLIC_KEY_SHA256",
+		"MACOS_UPGRADE_QA_PUBLIC_KEY_SHA256",
+		"MACOS_LAB_MATRIX_QA_PUBLIC_KEY_SHA256",
+		"--production-public-key-sha256",
+		"--prior-upgrade-public-key-sha256",
+		"--lab-matrix-public-key-sha256",
+	} {
+		if strings.Contains(workflow, forbidden) {
+			t.Errorf("macOS release workflow accepts mutable key-pin input %q", forbidden)
+		}
+	}
+}
+
+func TestReleaseAuthoritiesAreMonotonicDeterministicAndCurrent(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	for _, required := range []string{
+		"Validate candidate against all release authorities",
+		"Revalidate candidate release authorities before protected QA",
+		"Revalidate current main and all authorities immediately before publication",
+		"deployments/macos/validate-release-authorities.py",
+		`candidate_sha != current_main`,
+		"Candidate stopped being current main before publication",
+		"--phase candidate",
+		"--phase publication",
+		"--candidate-manifest release/version.json",
+		"--release-dir release",
+		`"${r2_args[@]}"`,
+		"candidate_release_date",
+		`"published": stable_date`,
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("release workflow is missing authority/determinism guard %q", required)
+		}
+	}
+	if count := strings.Count(workflow, "deployments/macos/validate-release-authorities.py"); count < 4 {
+		t.Fatalf("release authorities must be checked at candidate, protected QA, pre-publication, and latest commit phases; found %d", count)
+	}
+	for _, forbidden := range []string{
+		"datetime.date.today()",
+		"datetime.datetime.now(",
+		"git tag --merged HEAD",
+	} {
+		if strings.Contains(workflow, forbidden) {
+			t.Errorf("release workflow contains nondeterministic or incomplete authority logic %q", forbidden)
+		}
+	}
+}
+
+func TestFirstPackagedMacOSReleaseUsesExactReviewedBootstrap(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	for _, required := range []string{
+		"Reverify one-time v1.0.223 raw-binary upgrade bootstrap",
+		"steps.candidate.outputs.candidate_version == '1.0.224'",
+		"deployments/macos/prior-release-bootstrap.json",
+		"deployments/macos/validate-prior-release-bootstrap.py",
+		"drawrowfly/walter/releases/tags/v1.0.223",
+		"gh release download v1.0.223",
+		"wcf-client-macos-universal",
+		"lipo -archs",
+		"wcf-client 1.0.223",
+		"codesign --verify --strict",
+		"spctl --assess --type execute",
+		"--prior-release-bootstrap",
+	} {
+		if !strings.Contains(workflow, required) {
+			t.Errorf("first packaged macOS release is missing bootstrap guard %q", required)
+		}
+	}
+	if count := strings.Count(workflow, "--prior-release-bootstrap"); count != 2 {
+		t.Fatalf("bootstrap config must bind both aggregate validations; found %d", count)
+	}
+}
+
+func TestMacOSPackageVersionDoesNotUseCommitCount(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	start := strings.Index(workflow, "  build-macos:")
+	end := strings.Index(workflow, "  build-linux:")
+	if start < 0 || end <= start {
+		t.Fatal("release workflow is missing bounded build-macos job")
+	}
+	macOSJob := workflow[start:end]
+	if !strings.Contains(macOSJob, `VER="$(./deployments/macos/derive-package-version.sh)"`) {
+		t.Fatal("macOS build must derive its package version from strict merged semver tags")
+	}
+	for _, forbidden := range []string{"git rev-list --count", `VER="1.0.${BUILD_NUM}"`} {
+		if strings.Contains(macOSJob, forbidden) {
+			t.Errorf("macOS build contains downgrade-prone version fallback %q", forbidden)
+		}
+	}
+}
+
+func TestMacOSPackageLifecycleContractsRunInCI(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	start := strings.Index(workflow, "  build-macos:")
+	end := strings.Index(workflow, "  build-linux:")
+	if start < 0 || end <= start {
+		t.Fatal("release workflow is missing bounded build-macos job")
+	}
+	macOSJob := workflow[start:end]
+	for _, contract := range []string{
+		"./deployments/macos/test-derive-package-version.sh",
+		"./deployments/macos/test-postinstall-policy.sh",
+		"./deployments/macos/test-app-launcher.sh",
+		"./deployments/macos/test-postinstall-lifecycle.sh",
+		"./deployments/macos/test-uninstall-retry.sh",
+		"./deployments/macos/test-install-team-pinning.sh",
+		"./deployments/macos/test-install-transaction.sh",
+		"./deployments/macos/test-smoke-cleanup-recovery.sh",
+		"./deployments/macos/test-smoke-pristine-refusal.sh",
+		"python3 deployments/macos/test-smoke-safety-contract.py",
+	} {
+		if count := strings.Count(macOSJob, contract); count != 1 {
+			t.Errorf("macOS package contract %q occurs %d times in build-macos job, want 1", contract, count)
+		}
+	}
+}
+
+func TestMacOSQualificationValidatorContractsRunInCI(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	start := strings.Index(workflow, "      - name: macOS qualification evidence validator tests")
+	if start < 0 {
+		t.Fatal("release workflow is missing the macOS validator test step")
+	}
+	endOffset := strings.Index(workflow[start+1:], "\n      - name:")
+	if endOffset < 0 {
+		t.Fatal("release workflow has an unbounded macOS validator test step")
+	}
+	step := workflow[start : start+1+endOffset]
+	contracts := []string{
+		"deployments/macos/test_validate_qualification.py",
+		"deployments/macos/test_validate_candidate_provenance.py",
+		"deployments/macos/test_validate_prior_release_bootstrap.py",
+		"deployments/macos/test_validate_release_authorities.py",
+		"deployments/macos/test_aggregate_qualification.py",
+		"scripts/qa/test_macos_production_extension_evidence.py",
+		"scripts/qa/test_macos_chrome_extension_install.py",
+		"scripts/qa/test_macos_hosts_owned_block.py",
+		"scripts/qa/test_macos_safari_webdriver.py",
+		"scripts/qa/test_macos_routing_watchdog.py",
+	}
+	for _, contract := range contracts {
+		if count := strings.Count(step, contract); count != 1 {
+			t.Errorf("macOS validator contract %q occurs %d times in its CI step, want 1", contract, count)
+		}
+	}
+	if count := strings.Count(step, ".py"); count != len(contracts) {
+		t.Errorf("macOS validator CI step runs %d Python modules, want exact reviewed set of %d", count, len(contracts))
 	}
 }

@@ -368,10 +368,21 @@ test.describe('presentation readiness', () => {
       await expect(actions.first()).toBeFocused();
 
       const contentBeforeClose = await page.locator('#content').boundingBox();
+      const scrollBeforeClose = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
       await actions.nth(1).click();
       await expect(page.locator('#fvOverlay')).toBeHidden();
       await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
-      expect(await page.locator('#content').boundingBox()).toEqual(contentBeforeClose);
+      const contentAfterClose = await page.locator('#content').boundingBox();
+      expect({
+        x: contentAfterClose?.x,
+        y: contentAfterClose?.y,
+        width: contentAfterClose?.width,
+      }).toEqual({
+        x: contentBeforeClose?.x,
+        y: contentBeforeClose?.y,
+        width: contentBeforeClose?.width,
+      });
+      expect(await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }))).toEqual(scrollBeforeClose);
       await page.evaluate(() => localStorage.removeItem('wcf-visited'));
     }
     expect(failures.pageErrors).toEqual([]);
