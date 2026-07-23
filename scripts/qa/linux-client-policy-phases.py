@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove mutable signed application/rule policy phases through a native Linux client."""
+"""Prove mutable signed application/rule policy phases through a native desktop client."""
 
 import argparse
 import http.client
@@ -7,6 +7,7 @@ import http.cookiejar
 import json
 import os
 import pathlib
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -42,7 +43,15 @@ class Driver:
         self.phase_changes = []
         self.reset_verified = False
         self.direct_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        self.proxy_opener = urllib.request.build_opener(urllib.request.ProxyHandler())
+        if args.platform == "macos":
+            context = ssl.create_default_context()
+            context.load_verify_locations(cafile=args.ca_cert)
+            self.proxy_opener = urllib.request.build_opener(
+                urllib.request.ProxyHandler({"http": args.expected_proxy, "https": args.expected_proxy}),
+                urllib.request.HTTPSHandler(context=context),
+            )
+        else:
+            self.proxy_opener = urllib.request.build_opener(urllib.request.ProxyHandler())
 
         config = read_json(args.client_config)
         self.app_id = config.get("app_id")
@@ -235,7 +244,7 @@ class Driver:
     def send_prompt(self, url, prompt):
         payload = json.dumps(
             {
-                "model": "claude-wcf-linux-smoke",
+                "model": f"claude-wcf-{self.args.platform}-smoke",
                 "max_tokens": 8,
                 "messages": [{"role": "user", "content": prompt}],
             },
@@ -245,7 +254,7 @@ class Driver:
             url,
             data=payload,
             method="POST",
-            headers={"Content-Type": "application/json", "User-Agent": "wcf-linux-policy-phase-smoke/1"},
+            headers={"Content-Type": "application/json", "User-Agent": f"wcf-{self.args.platform}-policy-phase-smoke/1"},
         )
         try:
             with self.proxy_opener.open(request, timeout=10) as response:
@@ -310,7 +319,8 @@ class Driver:
             require(entry.get(field, "") == expected, f"{case['id']}: local {field} is wrong")
 
         require(event.get("usage_schema_version") == 2, f"{case['id']}: gateway schema is wrong")
-        require(event.get("source") == "linux", f"{case['id']}: gateway source is not linux")
+        require(event.get("source") == self.args.platform,
+                f"{case['id']}: gateway source is not {self.args.platform}")
         require(event.get("version") == self.args.expected_version, f"{case['id']}: gateway version is wrong")
         require(event.get("device_id") == self.device_id, f"{case['id']}: gateway device is wrong")
         require(event.get("host") == case["host"], f"{case['id']}: gateway host is wrong")
@@ -357,16 +367,24 @@ class Driver:
 
     def run(self):
         proxies = urllib.request.getproxies()
-        require(proxies.get("https") == self.args.expected_proxy, "Python did not inherit the owned HTTPS proxy")
-        for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
-            require(os.environ.get(name) == self.args.expected_proxy, f"missing exact owned environment value {name}")
-        for name in ("NO_PROXY", "no_proxy"):
-            value = os.environ.get(name, "")
-            require("127.0.0.1" in value and "localhost" in value, f"{name} does not bypass loopback")
+        if self.args.platform == "linux":
+            require(proxies.get("https") == self.args.expected_proxy, "Python did not inherit the owned HTTPS proxy")
+            for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+                require(os.environ.get(name) == self.args.expected_proxy, f"missing exact owned environment value {name}")
+            for name in ("NO_PROXY", "no_proxy"):
+                value = os.environ.get(name, "")
+                require("127.0.0.1" in value and "localhost" in value, f"{name} does not bypass loopback")
         ca_cert = pathlib.Path(os.environ.get("NODE_EXTRA_CA_CERTS", ""))
-        aggregate = pathlib.Path(os.environ.get("SSL_CERT_FILE", ""))
         require(ca_cert.is_file(), "NODE_EXTRA_CA_CERTS does not identify the WCF CA")
-        require(aggregate.is_file() and aggregate != ca_cert, "SSL_CERT_FILE is not an aggregate CA bundle")
+        if self.args.platform == "linux":
+            aggregate = pathlib.Path(os.environ.get("SSL_CERT_FILE", ""))
+            require(aggregate.is_file() and aggregate != ca_cert, "SSL_CERT_FILE is not an aggregate CA bundle")
+        else:
+            require(pathlib.Path(self.args.ca_cert) == ca_cert,
+                    "macOS launchd CA identity differs from the explicit test root")
+            for name in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"):
+                require(not os.environ.get(name),
+                        f"macOS must not replace public roots through {name}")
 
         corpus = read_json(self.args.corpus)
         samples = {item.get("id"): item.get("sample") for item in corpus}
@@ -403,7 +421,7 @@ class Driver:
                 "phase": "allowlist",
                 "transport": "post",
                 "url": self.args.listed_url,
-                "prompt": "ordinary synthetic allowlisted application prompt [wcf-linux-phase:allowlist-claude]",
+                "prompt": f"ordinary synthetic allowlisted application prompt [wcf-{self.args.platform}-phase:allowlist-claude]",
                 "host": "claude.ai",
                 "status": 200,
                 "upstream_hit_delta": 1,
@@ -502,13 +520,13 @@ class Driver:
                     "application": application,
                 }
             )
-            case["prompt"] += " [wcf-linux-phase:" + case["id"] + "]"
+            case["prompt"] += f" [wcf-{self.args.platform}-phase:" + case["id"] + "]"
             self.exercise(case, controls)
 
         return {
             "ok": True,
-            "qualification_contract": "linux_desktop_policy_phases_v1",
-            "app_id": self.app_id,
+            "qualification_contract": f"{self.args.platform}_desktop_policy_phases_v1",
+            "app_id_matches_expected": self.app_id == "smoke-new-app",
             "tenant_id": self.tenant_id,
             "device_id": self.device_id,
             "application_policy_phases": ["monitor", "denylist", "allowlist", "rule-controls"],
@@ -541,9 +559,15 @@ def main():
     parser.add_argument("--upstream-hits", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--policy-timeout", type=float, default=35.0)
+    parser.add_argument("--platform", choices=("linux", "macos"), default="linux")
+    parser.add_argument("--ca-cert", default="")
     args = parser.parse_args()
 
-    output = {"ok": False, "qualification_contract": "linux_desktop_policy_phases_v1", "results": []}
+    if args.platform == "macos":
+        require(args.ca_cert and pathlib.Path(args.ca_cert).is_file(),
+                "macOS qualification requires --ca-cert")
+
+    output = {"ok": False, "qualification_contract": f"{args.platform}_desktop_policy_phases_v1", "results": []}
     driver = None
     failure = None
     try:
