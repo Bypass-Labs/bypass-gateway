@@ -186,7 +186,8 @@ func TestDashboardModeSwitchSaveFailureRestoresStateAndEnforcer(t *testing.T) {
 	proxy := NewProxy(cfg, nil)
 	oldEnforcer := NewPolicyEnforcer(cfg)
 	proxy.SetEnforcer(oldEnforcer)
-	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	routingHarness := &dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy, routingHooks: routingHarness.hooks()}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/mode", strings.NewReader(`{"mode":"selfserve"}`))
 	rec := httptest.NewRecorder()
@@ -316,7 +317,8 @@ func TestDashboardEnrollmentSaveFailureRestoresPriorTenantFailClosed(t *testing.
 	oldEnforcer.mu.Unlock()
 	proxy.SetEnforcer(oldEnforcer)
 	t.Cleanup(proxy.ClearEnforcer)
-	dashboard := &Dashboard{cfg: cfg, proxy: proxy}
+	routingHarness := &dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}
+	dashboard := &Dashboard{cfg: cfg, proxy: proxy, routingHooks: routingHarness.hooks()}
 
 	body := fmt.Sprintf(`{"tenant_url":%q,"app_id":"new-app"}`, gateway.URL)
 	recorder := httptest.NewRecorder()
