@@ -1,0 +1,1298 @@
+#!/bin/sh
+# A package upgrade replaces the stable binary while the old process may still
+# be running. If an exact per-user reserved service is loaded, or an owned
+# installed plist/config pair exists while it is unloaded, hand validation and
+# migration to the installed client running as that user in the user's GUI
+# bootstrap domain. Fresh installs create no user state from this root script.
+set -eu
+umask 077
+PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+
+die() {
+  echo "macOS postinstall: $*" >&2
+  exit 1
+}
+
+# This privileged script uses absolute live-system paths.  Refuse relocated or
+# alternate-volume package transactions before reading or changing any of
+# those paths.  The Distribution independently limits eligibility to the local
+# system domain; this check is the final fail-closed boundary.
+[ "$#" -ge 3 ] || die "Installer package context is required"
+[ "$2" = "/" ] || die "installation location must be the boot-volume root"
+[ "$3" = "/" ] || die "target volume must be the boot-volume root"
+
+label="ai.webcook.wcf-client"
+root_uid=0
+binary="/Library/Application Support/WebCook/WCF Client/wcf-client"
+install_dir="/Library/Application Support/WebCook/WCF Client"
+uninstaller="$install_dir/uninstall.sh"
+binary_link="/usr/local/bin/wcf-client"
+uninstaller_link="/usr/local/bin/wcf-client-uninstall"
+owner_file="$install_dir/installation-owner"
+broker_label="ai.webcook.wcf-client.routing-broker"
+broker_target="system/$broker_label"
+broker_plist="/Library/LaunchDaemons/$broker_label.plist"
+broker_mutator="$install_dir/wcf-routing-mutator"
+broker_runtime="$install_dir/Run"
+broker_state_dir="$install_dir/Routing Broker"
+broker_journal="$broker_state_dir/pac-transaction.json"
+applications_parent="/Applications"
+launcher_app="$applications_parent/WebCook Firewall.app"
+launcher_contents="$launcher_app/Contents"
+launcher_macos="$launcher_contents/MacOS"
+launcher_executable="$launcher_macos/WebCook Firewall"
+launcher_info="$launcher_contents/Info.plist"
+launcher_signature_dir="$launcher_contents/_CodeSignature"
+launcher_resources="$launcher_signature_dir/CodeResources"
+transaction_dir="/private/var/db/ai.webcook.wcf-client.install-transaction"
+transaction_active_dir="$transaction_dir/active"
+transaction_file=""
+transaction_stage=""
+candidate_package_version="__WCF_CANDIDATE_PACKAGE_VERSION__"
+candidate_binary_sha256="__WCF_CANDIDATE_BINARY_SHA256__"
+candidate_uninstaller_sha256="__WCF_CANDIDATE_UNINSTALLER_SHA256__"
+candidate_mutator_sha256="__WCF_CANDIDATE_MUTATOR_SHA256__"
+candidate_broker_plist_sha256="__WCF_CANDIDATE_BROKER_PLIST_SHA256__"
+candidate_launcher_sha256="__WCF_CANDIDATE_LAUNCHER_SHA256__"
+candidate_launcher_info_sha256="__WCF_CANDIDATE_LAUNCHER_INFO_SHA256__"
+candidate_launcher_resources_sha256="__WCF_CANDIDATE_LAUNCHER_RESOURCES_SHA256__"
+script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+policy="$script_dir/postinstall-policy"
+
+exists() {
+  [ -e "$1" ] || [ -L "$1" ]
+}
+
+safe_root_directory() {
+  postinstall_directory="$1"
+  [ -d "$postinstall_directory" ] && [ ! -L "$postinstall_directory" ] || \
+    die "reserved directory is not real: $postinstall_directory"
+  postinstall_directory_metadata="$(stat -f '%u:%Lp' "$postinstall_directory" 2>/dev/null || true)"
+  case "$postinstall_directory_metadata" in 0:[0-7][0-7][0-7]) ;; *)
+    die "reserved directory ownership is unsafe: $postinstall_directory" ;;
+  esac
+  postinstall_permissions="${postinstall_directory_metadata#*:}"
+  case "$(printf '%s' "$postinstall_permissions" | cut -c 2)$(printf '%s' "$postinstall_permissions" | cut -c 3)" in
+    *[2367]*) die "reserved directory is writable by another user: $postinstall_directory" ;;
+  esac
+}
+
+safe_applications_directory() {
+  [ -d "$applications_parent" ] && [ ! -L "$applications_parent" ] || \
+    die "Applications parent is not a real directory"
+  applications_metadata="$(stat -f '%u:%g:%Lp' "$applications_parent" 2>/dev/null || true)"
+  case "$applications_metadata" in
+    0:80:775|0:0:755) ;;
+    *) die "Applications parent ownership or mode is unsafe: $applications_metadata" ;;
+  esac
+}
+
+reject_mutating_acl() {
+  acl_path="$1"
+  acl_listing="$(/bin/ls -lde "$acl_path" 2>/dev/null)" || \
+    die "could not inspect reserved object ACL: $acl_path"
+  if printf '%s\n' "$acl_listing" | \
+     grep -Eq '^[[:space:]]*[0-9]+: .* allow .*(write|delete|add_file|add_subdirectory)'; then
+    die "reserved object grants mutation through an ACL: $acl_path"
+  fi
+}
+
+marker_field() {
+  marker_number="$1"
+  marker_key="$2"
+  marker_line="$(sed -n "${marker_number}p" "$transaction_file")"
+  marker_value="${marker_line#"$marker_key"=}"
+  [ "$marker_key=$marker_value" = "$marker_line" ] || \
+    die "install transaction marker field is not canonical: $marker_key"
+  printf '%s\n' "$marker_value"
+}
+
+read_transaction() {
+  safe_root_directory /private
+  safe_root_directory /private/var
+  safe_root_directory /private/var/db
+  [ -d "$transaction_dir" ] && [ ! -L "$transaction_dir" ] && \
+    [ "$(stat -f '%u:%Lp' "$transaction_dir" 2>/dev/null || true)" = "0:700" ] && \
+    [ -d "$transaction_active_dir" ] && [ ! -L "$transaction_active_dir" ] && \
+    [ "$(stat -f '%u:%Lp' "$transaction_active_dir" 2>/dev/null || true)" = "0:700" ] || \
+    die "install transaction directory is missing or unsafe"
+  transaction_entries="$(/usr/bin/find "$transaction_active_dir" -mindepth 1 -maxdepth 1 -print 2>/dev/null || true)"
+  [ "$(printf '%s\n' "$transaction_entries" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || \
+    die "postinstall requires exactly one install transaction"
+  transaction_name="$(basename "$transaction_entries")"
+  printf '%s\n' "$transaction_name" | grep -Eq '^[0-9a-f]{32}\.marker$' || \
+    die "install transaction filename is invalid"
+  transaction_file="$transaction_active_dir/$transaction_name"
+  [ -f "$transaction_file" ] && [ ! -L "$transaction_file" ] && \
+    [ "$(stat -f '%u:%Lp' "$transaction_file" 2>/dev/null || true)" = "0:600" ] && \
+    [ "$(stat -f '%z' "$transaction_file" 2>/dev/null || echo 4097)" -le 4096 ] && \
+    [ "$(wc -l <"$transaction_file" | tr -d ' ')" = "44" ] || \
+    die "install transaction marker is missing or unsafe"
+  [ "$(sed -n '1p' "$transaction_file")" = "schema=3" ] && \
+    [ "$(sed -n '44p' "$transaction_file")" = "end=1" ] || \
+    die "install transaction marker schema is invalid"
+  tx_phase="$(marker_field 2 phase)"
+  tx_owner_user="$(marker_field 3 owner_user)"
+  tx_owner_uid="$(marker_field 4 owner_uid)"
+  tx_owner_home="$(marker_field 5 owner_home)"
+  tx_owner_guid="$(marker_field 6 owner_generated_uid)"
+  tx_prior_install="$(marker_field 7 prior_install)"
+  tx_prior_package_version="$(marker_field 8 prior_package_version)"
+  tx_prior_client_state="$(marker_field 9 prior_client_state)"
+  tx_prior_broker_state="$(marker_field 10 prior_broker_state)"
+  tx_prior_binary_sha256="$(marker_field 11 prior_binary_sha256)"
+  tx_prior_binary_mode="$(marker_field 12 prior_binary_mode)"
+  tx_prior_binary_version="$(marker_field 13 prior_binary_version)"
+  tx_prior_uninstaller_sha256="$(marker_field 14 prior_uninstaller_sha256)"
+  tx_prior_uninstaller_mode="$(marker_field 15 prior_uninstaller_mode)"
+  tx_prior_mutator_sha256="$(marker_field 16 prior_mutator_sha256)"
+  tx_prior_mutator_mode="$(marker_field 17 prior_mutator_mode)"
+  tx_prior_broker_plist_sha256="$(marker_field 18 prior_broker_plist_sha256)"
+  tx_prior_broker_plist_mode="$(marker_field 19 prior_broker_plist_mode)"
+  tx_prior_launcher_state="$(marker_field 20 prior_launcher_state)"
+  tx_prior_launcher_sha256="$(marker_field 21 prior_launcher_sha256)"
+  tx_prior_launcher_mode="$(marker_field 22 prior_launcher_mode)"
+  tx_prior_launcher_info_sha256="$(marker_field 23 prior_launcher_info_sha256)"
+  tx_prior_launcher_info_mode="$(marker_field 24 prior_launcher_info_mode)"
+  tx_prior_launcher_resources_sha256="$(marker_field 25 prior_launcher_resources_sha256)"
+  tx_prior_launcher_resources_mode="$(marker_field 26 prior_launcher_resources_mode)"
+  tx_candidate_package_version="$(marker_field 27 candidate_package_version)"
+  tx_candidate_binary_sha256="$(marker_field 28 candidate_binary_sha256)"
+  tx_candidate_uninstaller_sha256="$(marker_field 29 candidate_uninstaller_sha256)"
+  tx_candidate_mutator_sha256="$(marker_field 30 candidate_mutator_sha256)"
+  tx_candidate_broker_plist_sha256="$(marker_field 31 candidate_broker_plist_sha256)"
+  tx_candidate_launcher_sha256="$(marker_field 32 candidate_launcher_sha256)"
+  tx_candidate_launcher_info_sha256="$(marker_field 33 candidate_launcher_info_sha256)"
+  tx_candidate_launcher_resources_sha256="$(marker_field 34 candidate_launcher_resources_sha256)"
+  tx_landed_binary_sha256="$(marker_field 35 landed_binary_sha256)"
+  tx_landed_binary_version="$(marker_field 36 landed_binary_version)"
+  tx_landed_uninstaller_sha256="$(marker_field 37 landed_uninstaller_sha256)"
+  tx_landed_mutator_sha256="$(marker_field 38 landed_mutator_sha256)"
+  tx_landed_broker_plist_sha256="$(marker_field 39 landed_broker_plist_sha256)"
+  tx_landed_launcher_sha256="$(marker_field 40 landed_launcher_sha256)"
+  tx_landed_launcher_info_sha256="$(marker_field 41 landed_launcher_info_sha256)"
+  tx_landed_launcher_resources_sha256="$(marker_field 42 landed_launcher_resources_sha256)"
+  tx_id="$(marker_field 43 transaction_id)"
+  [ "$transaction_name" = "$tx_id.marker" ] || die "install transaction filename does not match its ID"
+
+  [ "$tx_phase" = quiesced ] || die "postinstall requires a quiesced install transaction"
+  case "$tx_prior_install" in fresh|legacy_raw|package_without_broker|package_with_broker) ;; *)
+    die "install transaction prior package state is invalid" ;;
+  esac
+  case "$tx_prior_client_state" in absent|unloaded|loaded|foreground) ;; *)
+    die "install transaction prior client state is invalid" ;;
+  esac
+  case "$tx_prior_broker_state" in absent|loaded) ;; *) die "install transaction prior broker state is invalid" ;; esac
+  case "$tx_prior_launcher_state" in absent|owned) ;; *) die "install transaction prior launcher state is invalid" ;; esac
+  case "$tx_owner_user" in ""|root|loginwindow|*[!A-Za-z0-9._-]*) die "install transaction owner is invalid" ;; esac
+  case "$tx_owner_uid" in ""|0|*[!0-9]*) die "install transaction owner UID is invalid" ;; esac
+  case "$tx_owner_home" in /*) ;; *) die "install transaction owner home is invalid" ;; esac
+  printf '%s\n' "$tx_owner_guid" | grep -Eq '^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$' || \
+    die "install transaction owner GeneratedUID is invalid"
+  printf '%s\n' "$tx_id" | grep -Eq '^[0-9a-f]{32}$' || die "install transaction ID is invalid"
+  [ "$tx_candidate_package_version" = "$candidate_package_version" ] && \
+    [ "$tx_candidate_binary_sha256" = "$candidate_binary_sha256" ] && \
+    [ "$tx_candidate_uninstaller_sha256" = "$candidate_uninstaller_sha256" ] && \
+    [ "$tx_candidate_mutator_sha256" = "$candidate_mutator_sha256" ] && \
+    [ "$tx_candidate_broker_plist_sha256" = "$candidate_broker_plist_sha256" ] && \
+    [ "$tx_candidate_launcher_sha256" = "$candidate_launcher_sha256" ] && \
+    [ "$tx_candidate_launcher_info_sha256" = "$candidate_launcher_info_sha256" ] && \
+    [ "$tx_candidate_launcher_resources_sha256" = "$candidate_launcher_resources_sha256" ] || \
+    die "install transaction belongs to a different candidate generation"
+  printf '%s\n' "$candidate_package_version" | \
+    grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || \
+    die "candidate package version is invalid"
+  for marker_hash in "$candidate_binary_sha256" "$candidate_uninstaller_sha256" \
+    "$candidate_mutator_sha256" "$candidate_broker_plist_sha256" \
+    "$candidate_launcher_sha256" "$candidate_launcher_info_sha256" \
+    "$candidate_launcher_resources_sha256"; do
+    printf '%s\n' "$marker_hash" | grep -Eq '^[0-9a-f]{64}$' || \
+      die "candidate package hash is invalid"
+  done
+  for optional_marker_hash in "$tx_prior_binary_sha256" "$tx_prior_uninstaller_sha256" \
+    "$tx_prior_mutator_sha256" "$tx_prior_broker_plist_sha256" \
+    "$tx_prior_launcher_sha256" "$tx_prior_launcher_info_sha256" \
+    "$tx_prior_launcher_resources_sha256"; do
+    [ -z "$optional_marker_hash" ] || printf '%s\n' "$optional_marker_hash" | \
+      grep -Eq '^[0-9a-f]{64}$' || die "install transaction prior hash is invalid"
+  done
+  for marker_mode in "$tx_prior_binary_mode" "$tx_prior_uninstaller_mode" \
+    "$tx_prior_mutator_mode" "$tx_prior_broker_plist_mode" "$tx_prior_launcher_mode" \
+    "$tx_prior_launcher_info_mode" "$tx_prior_launcher_resources_mode"; do
+    case "$marker_mode" in ""|600|644|700|755) ;; *) die "install transaction prior mode is invalid" ;; esac
+  done
+  for marker_identity in \
+    "$tx_prior_binary_sha256:$tx_prior_binary_mode" \
+    "$tx_prior_uninstaller_sha256:$tx_prior_uninstaller_mode" \
+    "$tx_prior_mutator_sha256:$tx_prior_mutator_mode" \
+    "$tx_prior_broker_plist_sha256:$tx_prior_broker_plist_mode" \
+    "$tx_prior_launcher_sha256:$tx_prior_launcher_mode" \
+    "$tx_prior_launcher_info_sha256:$tx_prior_launcher_info_mode" \
+    "$tx_prior_launcher_resources_sha256:$tx_prior_launcher_resources_mode"; do
+    case "$marker_identity" in :|[0-9a-f][0-9a-f]*:[0-9][0-9][0-9]) ;; *)
+      die "install transaction prior file identity is incomplete" ;;
+    esac
+  done
+  case "$tx_prior_launcher_state" in
+    absent)
+      [ -z "$tx_prior_launcher_sha256$tx_prior_launcher_mode$tx_prior_launcher_info_sha256$tx_prior_launcher_info_mode$tx_prior_launcher_resources_sha256$tx_prior_launcher_resources_mode" ] || \
+        die "install transaction invents prior launcher state"
+      ;;
+    owned)
+      [ -n "$tx_prior_launcher_sha256" ] && [ "$tx_prior_launcher_mode" = 755 ] && \
+        [ -n "$tx_prior_launcher_info_sha256" ] && [ "$tx_prior_launcher_info_mode" = 644 ] && \
+        [ -n "$tx_prior_launcher_resources_sha256" ] && [ "$tx_prior_launcher_resources_mode" = 644 ] || \
+        die "install transaction prior launcher state is incomplete"
+      ;;
+  esac
+  case "$tx_prior_install" in
+    fresh)
+      [ -z "$tx_prior_package_version$tx_prior_binary_sha256$tx_prior_uninstaller_sha256$tx_prior_mutator_sha256$tx_prior_broker_plist_sha256" ] && \
+        [ "$tx_prior_client_state" = absent ] && [ "$tx_prior_broker_state" = absent ] && \
+        [ "$tx_prior_launcher_state" = absent ] || \
+        die "fresh install transaction prior state is impossible"
+      ;;
+    legacy_raw)
+      [ -z "$tx_prior_package_version$tx_prior_uninstaller_sha256$tx_prior_mutator_sha256$tx_prior_broker_plist_sha256" ] && \
+        [ -n "$tx_prior_binary_sha256" ] && [ "$tx_prior_broker_state" = absent ] && \
+        [ "$tx_prior_launcher_state" = absent ] || \
+        die "legacy install transaction prior state is impossible"
+      ;;
+    package_without_broker)
+      printf '%s\n' "$tx_prior_package_version" | \
+        grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' && \
+        [ -n "$tx_prior_binary_sha256" ] && [ -n "$tx_prior_uninstaller_sha256" ] && \
+        [ -z "$tx_prior_mutator_sha256$tx_prior_broker_plist_sha256" ] && \
+        [ "$tx_prior_broker_state" = absent ] || \
+        die "broker-less package transaction prior state is impossible"
+      ;;
+    package_with_broker)
+      printf '%s\n' "$tx_prior_package_version" | \
+        grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' && \
+        [ -n "$tx_prior_binary_sha256" ] && [ -n "$tx_prior_uninstaller_sha256" ] && \
+        [ -n "$tx_prior_mutator_sha256" ] && [ -n "$tx_prior_broker_plist_sha256" ] || \
+        die "broker package transaction prior state is incomplete"
+      ;;
+  esac
+  if [ -n "$tx_prior_binary_sha256" ]; then
+    printf '%s\n' "$tx_prior_binary_version" | \
+      grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || \
+      die "install transaction prior binary version is invalid"
+  else
+    [ -z "$tx_prior_binary_version" ] || die "install transaction invents a prior binary version"
+  fi
+  [ -z "$tx_landed_binary_sha256$tx_landed_binary_version$tx_landed_uninstaller_sha256$tx_landed_mutator_sha256$tx_landed_broker_plist_sha256$tx_landed_launcher_sha256$tx_landed_launcher_info_sha256$tx_landed_launcher_resources_sha256" ] || \
+    die "quiesced install transaction already contains landed identities"
+}
+
+write_transaction() {
+  tx_phase="$1"
+  transaction_file="$transaction_active_dir/$tx_id.marker"
+  transaction_stage="$(mktemp "/private/var/db/.ai.webcook.wcf-client.install-transaction.$tx_id.XXXXXX")"
+  [ -f "$transaction_stage" ] && [ ! -L "$transaction_stage" ] && \
+    [ "$(stat -f '%u:%Lp' "$transaction_stage" 2>/dev/null || true)" = "0:600" ] || \
+    die "could not create protected install transaction stage"
+  printf 'schema=3\nphase=%s\nowner_user=%s\nowner_uid=%s\nowner_home=%s\nowner_generated_uid=%s\nprior_install=%s\nprior_package_version=%s\nprior_client_state=%s\nprior_broker_state=%s\nprior_binary_sha256=%s\nprior_binary_mode=%s\nprior_binary_version=%s\nprior_uninstaller_sha256=%s\nprior_uninstaller_mode=%s\nprior_mutator_sha256=%s\nprior_mutator_mode=%s\nprior_broker_plist_sha256=%s\nprior_broker_plist_mode=%s\nprior_launcher_state=%s\nprior_launcher_sha256=%s\nprior_launcher_mode=%s\nprior_launcher_info_sha256=%s\nprior_launcher_info_mode=%s\nprior_launcher_resources_sha256=%s\nprior_launcher_resources_mode=%s\ncandidate_package_version=%s\ncandidate_binary_sha256=%s\ncandidate_uninstaller_sha256=%s\ncandidate_mutator_sha256=%s\ncandidate_broker_plist_sha256=%s\ncandidate_launcher_sha256=%s\ncandidate_launcher_info_sha256=%s\ncandidate_launcher_resources_sha256=%s\nlanded_binary_sha256=%s\nlanded_binary_version=%s\nlanded_uninstaller_sha256=%s\nlanded_mutator_sha256=%s\nlanded_broker_plist_sha256=%s\nlanded_launcher_sha256=%s\nlanded_launcher_info_sha256=%s\nlanded_launcher_resources_sha256=%s\ntransaction_id=%s\nend=1\n' \
+    "$tx_phase" "$tx_owner_user" "$tx_owner_uid" "$tx_owner_home" "$tx_owner_guid" \
+    "$tx_prior_install" "$tx_prior_package_version" "$tx_prior_client_state" "$tx_prior_broker_state" \
+    "$tx_prior_binary_sha256" "$tx_prior_binary_mode" "$tx_prior_binary_version" \
+    "$tx_prior_uninstaller_sha256" "$tx_prior_uninstaller_mode" \
+    "$tx_prior_mutator_sha256" "$tx_prior_mutator_mode" \
+    "$tx_prior_broker_plist_sha256" "$tx_prior_broker_plist_mode" \
+    "$tx_prior_launcher_state" "$tx_prior_launcher_sha256" "$tx_prior_launcher_mode" \
+    "$tx_prior_launcher_info_sha256" "$tx_prior_launcher_info_mode" \
+    "$tx_prior_launcher_resources_sha256" "$tx_prior_launcher_resources_mode" \
+    "$candidate_package_version" "$candidate_binary_sha256" "$candidate_uninstaller_sha256" \
+    "$candidate_mutator_sha256" "$candidate_broker_plist_sha256" \
+    "$candidate_launcher_sha256" "$candidate_launcher_info_sha256" \
+    "$candidate_launcher_resources_sha256" \
+    "$tx_landed_binary_sha256" "$tx_landed_binary_version" "$tx_landed_uninstaller_sha256" \
+    "$tx_landed_mutator_sha256" "$tx_landed_broker_plist_sha256" \
+    "$tx_landed_launcher_sha256" "$tx_landed_launcher_info_sha256" \
+    "$tx_landed_launcher_resources_sha256" "$tx_id" >"$transaction_stage"
+  chmod 0600 "$transaction_stage"
+  mv -f "$transaction_stage" "$transaction_file"
+  /bin/sync
+}
+
+complete_install_transaction() {
+  launchctl print "$broker_target" >"$state_file.broker-final" 2>&1 || \
+    die "final routing broker is not loaded"
+  [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker-final")" = "$broker_plist" ] && \
+    [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.broker-final")" = "$binary" ] || \
+    die "final routing broker identity is invalid"
+  final_broker_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$state_file.broker-final")"
+  case "$final_broker_pid" in ""|*[!0-9]*) die "final routing broker PID is invalid" ;; esac
+  [ "$(ps -p "$final_broker_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
+    [ "$(/usr/sbin/lsof -a -p "$final_broker_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] && \
+    run_as_owner "$binary" --darwin-routing-broker-probe >/dev/null 2>&1 && \
+    ! exists "$broker_journal" || die "final routing broker is not exact and clean"
+
+  final_client_loaded=0
+  final_client_pid=""
+  if launchctl print "$target" >"$state_file.client-final" 2>&1; then
+    final_client_loaded=1
+    [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.client-final")" = "$plist" ] && \
+      [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.client-final")" = "$binary" ] || \
+      die "final client service identity is invalid"
+    final_client_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$state_file.client-final")"
+    case "$final_client_pid" in ""|*[!0-9]*) die "final client service PID is invalid" ;; esac
+    [ "$(ps -p "$final_client_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] && \
+      [ "$(/usr/sbin/lsof -a -p "$final_client_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] || \
+      die "final client service process identity is invalid"
+  else
+    final_client_status=$?
+    [ "$final_client_status" = "113" ] && \
+      grep -Fqi 'could not find service' "$state_file.client-final" && \
+      ! grep -Fqi 'could not find domain' "$state_file.client-final" || \
+      die "final client service absence is ambiguous"
+  fi
+  case "$tx_prior_client_state" in
+    absent)
+      [ "$final_client_loaded" = "0" ] && ! exists "$plist" && ! exists "$config" || \
+        die "fresh install unexpectedly created client profile state"
+      ;;
+    unloaded)
+      [ "$final_client_loaded" = "0" ] && { exists "$plist" || exists "$config"; } || \
+        die "postinstall did not preserve the unloaded client intent"
+      ;;
+    loaded)
+      [ "$final_client_loaded" = "1" ] || die "postinstall did not restore the loaded client intent"
+      [ -f "$config" ] && [ ! -L "$config" ] && \
+        [ "$(stat -f '%u:%Lp' "$config" 2>/dev/null || true)" = "$console_uid:600" ] || \
+        die "final loaded client configuration is unsafe"
+      final_lock="$user_home/.wcf/.client-instance.lock"
+      [ -f "$final_lock" ] && [ ! -L "$final_lock" ] && \
+        [ "$(stat -f '%u:%Lp' "$final_lock" 2>/dev/null || true)" = "$console_uid:600" ] || \
+        die "final loaded client lock is unsafe"
+      [ "$(/usr/sbin/lsof -t "$final_lock" 2>/dev/null | sort -u || true)" = "$final_client_pid" ] || \
+        die "final loaded client does not exclusively own its profile lock"
+      final_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
+      [ -n "$final_dashboard" ] || final_dashboard="127.0.0.1:8401"
+      case "$final_dashboard" in localhost:[0-9]*|127.0.0.1:[0-9]*|'[::1]:'[0-9]*) ;; \
+        *) die "final loaded client dashboard address is not loopback" ;; esac
+      final_dashboard_port="${final_dashboard##*:}"
+      case "$final_dashboard_port" in ""|*[!0-9]*) die "final loaded client dashboard port is invalid" ;; esac
+      [ "$final_dashboard_port" -ge 1 ] 2>/dev/null && \
+        [ "$final_dashboard_port" -le 65535 ] 2>/dev/null || \
+        die "final loaded client dashboard port is invalid"
+      [ "$(/usr/sbin/lsof -nP -iTCP:"$final_dashboard_port" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)" = \
+        "$final_client_pid" ] || die "final loaded client does not exclusively own its dashboard listener"
+      final_health="$state_file.client-final-health"
+      /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
+        --output "$final_health" "http://$final_dashboard/api/health" >/dev/null || \
+        die "final loaded client health endpoint is unavailable"
+      [ "$(plutil -extract status raw -o - "$final_health" 2>/dev/null || true)" = "ok" ] && \
+        [ "$(plutil -extract version raw -o - "$final_health" 2>/dev/null || true)" = \
+          "$candidate_package_version" ] || die "final loaded client health identity is invalid"
+      ;;
+    foreground)
+      [ "$final_client_loaded" = "0" ] && [ -f "$config" ] && [ ! -L "$config" ] || \
+        die "postinstall did not preserve the foreground client profile"
+      final_lock="$user_home/.wcf/.client-instance.lock"
+      [ -f "$final_lock" ] && [ ! -L "$final_lock" ] && \
+        [ "$(stat -f '%u:%Lp' "$final_lock" 2>/dev/null || true)" = "$console_uid:600" ] || \
+        die "final foreground client lock is unsafe"
+      final_foreground_pids="$(/usr/sbin/lsof -t "$final_lock" 2>/dev/null | sort -u || true)"
+      [ "$(printf '%s\n' "$final_foreground_pids" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || \
+        die "final foreground client ownership is ambiguous"
+      [ "$(ps -p "$final_foreground_pids" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] && \
+        [ "$(/usr/sbin/lsof -a -p "$final_foreground_pids" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] || \
+        die "final foreground client identity is invalid"
+      final_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
+      [ -n "$final_dashboard" ] || final_dashboard="127.0.0.1:8401"
+      final_dashboard_port="${final_dashboard##*:}"
+      [ "$(/usr/sbin/lsof -nP -iTCP:"$final_dashboard_port" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)" = "$final_foreground_pids" ] || \
+        die "final foreground client does not own its dashboard listener"
+      ;;
+  esac
+  write_transaction awaiting_receipt
+}
+
+validate_landed_payload() {
+  safe_root_directory /Library
+  safe_root_directory "/Library/Application Support"
+  safe_root_directory "/Library/Application Support/WebCook"
+  safe_applications_directory
+  [ "$(stat -f '%u:%Lp' "$install_dir" 2>/dev/null || true)" = "0:755" ] && \
+    [ "$(stat -f '%u:%Lp' "$broker_runtime" 2>/dev/null || true)" = "0:755" ] && \
+    [ "$(stat -f '%u:%Lp' "$broker_state_dir" 2>/dev/null || true)" = "0:700" ] || \
+    die "landed package directories are unsafe"
+  for landed_spec in "$binary:755:$candidate_binary_sha256" \
+    "$uninstaller:755:$candidate_uninstaller_sha256" \
+    "$broker_mutator:700:$candidate_mutator_sha256" \
+    "$broker_plist:644:$candidate_broker_plist_sha256"; do
+    landed_path="${landed_spec%%:*}"
+    landed_remainder="${landed_spec#*:}"
+    landed_mode="${landed_remainder%%:*}"
+    landed_hash="${landed_remainder#*:}"
+    [ -f "$landed_path" ] && [ ! -L "$landed_path" ] && \
+      [ "$(stat -f '%u:%Lp' "$landed_path" 2>/dev/null || true)" = "$root_uid:$landed_mode" ] && \
+      [ "$(/usr/bin/shasum -a 256 "$landed_path" | awk '{print $1}')" = "$landed_hash" ] || \
+      die "landed package file does not match the candidate: $landed_path"
+  done
+  for launcher_directory_spec in \
+    "$launcher_app:755" "$launcher_contents:755" "$launcher_macos:755" \
+    "$launcher_signature_dir:755"; do
+    launcher_directory="${launcher_directory_spec%:*}"
+    launcher_directory_mode="${launcher_directory_spec##*:}"
+    safe_root_directory "$launcher_directory"
+    [ "$(stat -f '%u:%Lp' "$launcher_directory" 2>/dev/null || true)" = \
+      "$root_uid:$launcher_directory_mode" ] || \
+      die "landed launcher directory mode is invalid: $launcher_directory"
+    reject_mutating_acl "$launcher_directory"
+  done
+  for launcher_file_spec in \
+    "$launcher_executable:755:$candidate_launcher_sha256" \
+    "$launcher_info:644:$candidate_launcher_info_sha256" \
+    "$launcher_resources:644:$candidate_launcher_resources_sha256"; do
+    launcher_path="${launcher_file_spec%%:*}"
+    launcher_remainder="${launcher_file_spec#*:}"
+    launcher_mode="${launcher_remainder%%:*}"
+    launcher_hash="${launcher_remainder#*:}"
+    [ -f "$launcher_path" ] && [ ! -L "$launcher_path" ] && \
+      [ "$(stat -f '%u:%Lp:%l' "$launcher_path" 2>/dev/null || true)" = \
+        "$root_uid:$launcher_mode:1" ] && \
+      [ "$(/usr/bin/shasum -a 256 "$launcher_path" | awk '{print $1}')" = "$launcher_hash" ] || \
+      die "landed launcher file does not match the candidate: $launcher_path"
+    reject_mutating_acl "$launcher_path"
+  done
+  [ "$(/usr/bin/find "$launcher_app" -mindepth 1 -print | wc -l | tr -d ' ')" = 6 ] && \
+    [ "$(/usr/bin/find "$launcher_app" -mindepth 1 -maxdepth 1 -name Contents -print | wc -l | tr -d ' ')" = 1 ] && \
+    [ "$(/usr/bin/find "$launcher_contents" -mindepth 1 -maxdepth 1 \
+      \( -name Info.plist -o -name MacOS -o -name _CodeSignature \) -print | wc -l | tr -d ' ')" = 3 ] && \
+    [ "$(/usr/bin/find "$launcher_macos" -mindepth 1 -maxdepth 1 -name 'WebCook Firewall' -print | wc -l | tr -d ' ')" = 1 ] && \
+    [ "$(/usr/bin/find "$launcher_signature_dir" -mindepth 1 -maxdepth 1 -name CodeResources -print | wc -l | tr -d ' ')" = 1 ] || \
+    die "landed launcher bundle topology is not exact"
+  [ -L "$binary_link" ] && [ "$(readlink "$binary_link" 2>/dev/null || true)" = "$binary" ] && \
+    [ -L "$uninstaller_link" ] && [ "$(readlink "$uninstaller_link" 2>/dev/null || true)" = "$uninstaller" ] || \
+    die "landed package command links are invalid"
+  /usr/bin/codesign --verify --strict --verbose=2 "$binary" >/dev/null 2>&1 && \
+    /usr/bin/codesign --verify --strict --verbose=2 "$broker_mutator" >/dev/null 2>&1 && \
+    /usr/bin/codesign --verify --strict --verbose=2 "$launcher_app" >/dev/null 2>&1 || \
+    die "landed package signatures are invalid"
+  [ "$("$binary" --version 2>/dev/null || true)" = "wcf-client $candidate_package_version" ] || \
+    die "landed package version is invalid"
+  /bin/sh -n "$uninstaller" || die "landed package uninstaller is invalid"
+  [ "$(plutil -extract Label raw -o - "$broker_plist" 2>/dev/null || true)" = "$broker_label" ] && \
+    [ "$(plutil -extract ProgramArguments.0 raw -o - "$broker_plist" 2>/dev/null || true)" = "$binary" ] && \
+    [ "$(plutil -extract ProgramArguments.1 raw -o - "$broker_plist" 2>/dev/null || true)" = "--darwin-routing-broker" ] && \
+    [ "$(plutil -extract UserName raw -o - "$broker_plist" 2>/dev/null || true)" = root ] && \
+    [ "$(plutil -extract GroupName raw -o - "$broker_plist" 2>/dev/null || true)" = wheel ] && \
+    ! plutil -extract ProgramArguments.2 raw -o - "$broker_plist" >/dev/null 2>&1 || \
+    die "landed routing broker plist is invalid"
+  [ "$(grep -c '<key>' "$launcher_info" 2>/dev/null | tr -d ' ')" = 13 ] && \
+    [ "$(plutil -extract CFBundleIdentifier raw -o - "$launcher_info" 2>/dev/null || true)" = \
+      "ai.webcook.wcf-client.launcher" ] && \
+    [ "$(plutil -extract CFBundleExecutable raw -o - "$launcher_info" 2>/dev/null || true)" = \
+      "WebCook Firewall" ] && \
+    [ "$(plutil -extract CFBundlePackageType raw -o - "$launcher_info" 2>/dev/null || true)" = APPL ] && \
+    [ "$(plutil -extract CFBundleShortVersionString raw -o - "$launcher_info" 2>/dev/null || true)" = \
+      "$candidate_package_version" ] && \
+    [ "$(plutil -extract CFBundleVersion raw -o - "$launcher_info" 2>/dev/null || true)" = \
+      "$candidate_package_version" ] && \
+    [ "$(plutil -extract LSMinimumSystemVersion raw -o - "$launcher_info" 2>/dev/null || true)" = 12.0 ] && \
+    [ "$(plutil -extract LSUIElement raw -o - "$launcher_info" 2>/dev/null || true)" = true ] || \
+    die "landed launcher Info.plist identity is invalid"
+  launcher_architectures="$(/usr/bin/lipo -archs "$launcher_executable" 2>/dev/null || true)"
+  [ "$(printf '%s\n' "$launcher_architectures" | wc -w | tr -d ' ')" = 2 ] && \
+    case " $launcher_architectures " in *' arm64 '*) true ;; *) false ;; esac && \
+    case " $launcher_architectures " in *' x86_64 '*) true ;; *) false ;; esac || \
+    die "landed launcher is not exactly universal"
+  launcher_build_versions="$(/usr/bin/xcrun vtool -show-build "$launcher_executable" 2>/dev/null || true)"
+  [ "$(printf '%s\n' "$launcher_build_versions" | grep -c '^[[:space:]]*minos 12\.0$')" = 2 ] || \
+    die "landed launcher deployment targets are invalid"
+  tx_landed_binary_sha256="$candidate_binary_sha256"
+  tx_landed_binary_version="$candidate_package_version"
+  tx_landed_uninstaller_sha256="$candidate_uninstaller_sha256"
+  tx_landed_mutator_sha256="$candidate_mutator_sha256"
+  tx_landed_broker_plist_sha256="$candidate_broker_plist_sha256"
+  tx_landed_launcher_sha256="$candidate_launcher_sha256"
+  tx_landed_launcher_info_sha256="$candidate_launcher_info_sha256"
+  tx_landed_launcher_resources_sha256="$candidate_launcher_resources_sha256"
+}
+
+[ "$(id -u)" = "0" ] || exit 1
+[ -f "$policy" ] && [ ! -L "$policy" ] && [ -x "$policy" ] || exit 1
+[ "$(stat -f '%u:%Lp' "$policy" 2>/dev/null || true)" = "0:755" ] || exit 1
+[ -f "$binary" ] && [ ! -L "$binary" ] && [ -x "$binary" ] || exit 1
+[ "$(stat -f '%u' "$binary" 2>/dev/null || true)" = "0" ] || exit 1
+
+transaction_writable=0
+read_transaction
+validate_landed_payload
+transaction_writable=1
+
+owner_record_present=0
+owner_record_needs_write=0
+owner_record_existed=0
+owner_generated_uid=""
+if [ -e "$owner_file" ] || [ -L "$owner_file" ]; then
+  owner_record_existed=1
+  [ -f "$owner_file" ] && [ ! -L "$owner_file" ] && \
+    [ "$(stat -f '%u:%Lp' "$owner_file" 2>/dev/null || true)" = "0:600" ] && \
+    [ "$(stat -f '%z' "$owner_file" 2>/dev/null || echo 4097)" -le 4096 ] || exit 1
+  IFS= read -r owner_schema <"$owner_file" || exit 1
+  case "$owner_schema" in
+    schema=1)
+      {
+        IFS= read -r owner_schema || exit 1
+        IFS= read -r owner_user_line || exit 1
+        IFS= read -r owner_uid_line || exit 1
+        IFS= read -r owner_home_line || exit 1
+        IFS= read -r owner_end || exit 1
+        if IFS= read -r owner_extra; then exit 1; fi
+      } <"$owner_file"
+      owner_record_needs_write=1
+      ;;
+    schema=2)
+      {
+        IFS= read -r owner_schema || exit 1
+        IFS= read -r owner_user_line || exit 1
+        IFS= read -r owner_uid_line || exit 1
+        IFS= read -r owner_home_line || exit 1
+        IFS= read -r owner_generated_uid_line || exit 1
+        IFS= read -r owner_end || exit 1
+        if IFS= read -r owner_extra; then exit 1; fi
+      } <"$owner_file"
+      owner_generated_uid="${owner_generated_uid_line#generated_uid=}"
+      [ "generated_uid=$owner_generated_uid" = "$owner_generated_uid_line" ] || exit 1
+      ;;
+    *) exit 1 ;;
+  esac
+  [ "$owner_end" = "end=1" ] || exit 1
+  console_user="${owner_user_line#user=}"
+  console_uid="${owner_uid_line#uid=}"
+  user_home="${owner_home_line#home=}"
+  [ "user=$console_user" = "$owner_user_line" ] && \
+    [ "uid=$console_uid" = "$owner_uid_line" ] && \
+    [ "home=$user_home" = "$owner_home_line" ] || exit 1
+  owner_record_present=1
+else
+  console_user="$tx_owner_user"
+  console_uid="$tx_owner_uid"
+  user_home="$tx_owner_home"
+  owner_generated_uid="$tx_owner_guid"
+  owner_record_needs_write=1
+fi
+[ "$console_user" = "$tx_owner_user" ] && [ "$console_uid" = "$tx_owner_uid" ] && \
+  [ "$user_home" = "$tx_owner_home" ] && \
+  { [ -z "$owner_generated_uid" ] || [ "$owner_generated_uid" = "$tx_owner_guid" ]; } || \
+  die "installation owner record does not match the install transaction"
+console_user="$tx_owner_user"
+console_uid="$tx_owner_uid"
+user_home="$tx_owner_home"
+owner_generated_uid="$tx_owner_guid"
+case "$console_user" in ""|root|loginwindow|*[!A-Za-z0-9._-]*) exit 1 ;; esac
+case "$console_uid" in ""|0|*[!0-9]*) exit 1 ;; esac
+[ "$(id -u "$console_user" 2>/dev/null || true)" = "$console_uid" ] || exit 1
+owner_identity_file="$(mktemp "${TMPDIR:-/tmp}/wcf-postinstall-owner.XXXXXX")"
+if ! dscl . -read "/Users/$console_user" GeneratedUID NFSHomeDirectory RecordName UniqueID \
+    >"$owner_identity_file" 2>/dev/null ||
+   [ "$(stat -f '%z' "$owner_identity_file" 2>/dev/null || echo 4097)" -gt 4096 ]; then
+  rm -f "$owner_identity_file"
+  exit 1
+fi
+live_generated_uid="$(sed -n 's/^GeneratedUID: //p' "$owner_identity_file")"
+live_home="$(sed -n 's/^NFSHomeDirectory: //p' "$owner_identity_file")"
+live_record_name="$(sed -n 's/^RecordName: //p' "$owner_identity_file")"
+live_uid="$(sed -n 's/^UniqueID: //p' "$owner_identity_file")"
+[ "$(grep -Ec '^(GeneratedUID|NFSHomeDirectory|RecordName|UniqueID): ' "$owner_identity_file")" = "4" ] &&
+  [ "$(wc -l <"$owner_identity_file" | tr -d ' ')" = "4" ] &&
+  [ "$live_record_name" = "$console_user" ] && [ "$live_uid" = "$console_uid" ] || {
+  rm -f "$owner_identity_file"
+  exit 1
+}
+rm -f "$owner_identity_file"
+printf '%s\n' "$live_generated_uid" | grep -Eq '^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$' || exit 1
+if [ -n "$user_home" ]; then
+  [ "$user_home" = "$live_home" ] || exit 1
+else
+  user_home="$live_home"
+fi
+if [ -n "$owner_generated_uid" ]; then
+  [ "$owner_generated_uid" = "$live_generated_uid" ] || exit 1
+else
+  owner_generated_uid="$live_generated_uid"
+  owner_record_needs_write=1
+fi
+case "$user_home" in /*) ;; *) exit 1 ;; esac
+[ -d "$user_home" ] && [ ! -L "$user_home" ] && \
+  [ "$(CDPATH= cd -- "$user_home" 2>/dev/null && pwd -P)" = "$user_home" ] && \
+  [ "$(stat -f '%u' "$user_home" 2>/dev/null || true)" = "$console_uid" ] || exit 1
+
+domain="gui/$console_uid"
+target="$domain/$label"
+plist="$user_home/Library/LaunchAgents/$label.plist"
+config="$user_home/.wcf/client-config.json"
+state_file="$(mktemp "${TMPDIR:-/tmp}/wcf-postinstall-launchd.XXXXXX")"
+user_list="$(mktemp "${TMPDIR:-/tmp}/wcf-postinstall-users.XXXXXX")"
+owner_backup="$state_file.owner"
+owner_original_group=""
+if [ "$owner_record_existed" = "1" ]; then
+  owner_original_group="$(stat -f '%g' "$owner_file" 2>/dev/null || true)"
+  case "$owner_original_group" in ''|*[!0-9]*) exit 1 ;; esac
+  cp -p "$owner_file" "$owner_backup"
+  cmp "$owner_file" "$owner_backup" >/dev/null 2>&1 || exit 1
+fi
+health_file="$state_file.health"
+cookie_file="$state_file.cookies"
+shutdown_file="$state_file.shutdown"
+foreground_was_running=0
+foreground_runtime_pid=""
+foreground_shutdown_requested=0
+broker_was_loaded=0
+broker_restore_eligible=0
+if [ "$tx_prior_broker_state" = "loaded" ]; then broker_restore_eligible=1; fi
+broker_bootstrap_attempted=0
+client_service_started=0
+new_runtime_started=0
+new_runtime_pid=""
+write_owner_record() {
+  [ "$owner_record_needs_write" = "1" ] || return 0
+  owner_stage="$(mktemp "$install_dir/.installation-owner.XXXXXX")"
+  printf 'schema=2\nuser=%s\nuid=%s\nhome=%s\ngenerated_uid=%s\nend=1\n' \
+    "$console_user" "$console_uid" "$user_home" "$owner_generated_uid" >"$owner_stage"
+  chown 0:0 "$owner_stage"
+  chmod 0600 "$owner_stage"
+  mv -f "$owner_stage" "$owner_file"
+  /bin/sync
+  owner_record_present=1
+  owner_record_needs_write=0
+}
+run_as_owner() {
+  /bin/launchctl asuser "$console_uid" \
+    /usr/bin/sudo -n -H -u "$console_user" \
+      /usr/bin/env -i HOME="$user_home" USER="$console_user" LOGNAME="$console_user" \
+        PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$@"
+}
+validate_restarted_loaded_client_snapshot() {
+  restart_state="$1"
+  [ "$(sed -n 's/^[[:space:]]*path = //p' "$restart_state")" = "$plist" ] && \
+    [ "$(sed -n 's/^[[:space:]]*program = //p' "$restart_state")" = "$binary" ] || return 1
+  restart_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$restart_state")"
+  case "$restart_pid" in ""|*[!0-9]*) return 1 ;; esac
+  [ "$(ps -p "$restart_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] && \
+    [ "$(/usr/sbin/lsof -a -p "$restart_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = \
+      "$binary" ] || return 1
+  restart_lock="$user_home/.wcf/.client-instance.lock"
+  [ -f "$restart_lock" ] && [ ! -L "$restart_lock" ] && \
+    [ "$(stat -f '%u:%Lp' "$restart_lock" 2>/dev/null || true)" = "$console_uid:600" ] && \
+    [ "$(/usr/sbin/lsof -t "$restart_lock" 2>/dev/null | sort -u || true)" = "$restart_pid" ] || return 1
+  restart_dashboard="127.0.0.1:8401"
+  if [ -f "$config" ] && [ ! -L "$config" ]; then
+    restart_configured_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
+    [ -z "$restart_configured_dashboard" ] || restart_dashboard="$restart_configured_dashboard"
+  fi
+  case "$restart_dashboard" in localhost:[0-9]*|127.0.0.1:[0-9]*|'[::1]:'[0-9]*) ;; *) return 1 ;; esac
+  restart_dashboard_port="${restart_dashboard##*:}"
+  case "$restart_dashboard_port" in ""|*[!0-9]*) return 1 ;; esac
+  [ "$restart_dashboard_port" -ge 1 ] 2>/dev/null && \
+    [ "$restart_dashboard_port" -le 65535 ] 2>/dev/null || return 1
+  [ "$(/usr/sbin/lsof -nP -iTCP:"$restart_dashboard_port" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)" = \
+    "$restart_pid" ] || return 1
+  restart_health="$state_file.client-restore-health"
+  /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
+    --output "$restart_health" "http://$restart_dashboard/api/health" >/dev/null || return 1
+  [ "$(plutil -extract status raw -o - "$restart_health" 2>/dev/null || true)" = "ok" ] && \
+    [ "$(plutil -extract version raw -o - "$restart_health" 2>/dev/null || true)" = \
+      "$candidate_package_version" ]
+}
+ensure_routing_broker() {
+  [ -f "$broker_mutator" ] && [ ! -L "$broker_mutator" ] && \
+    [ "$(stat -f '%u:%Lp' "$broker_mutator" 2>/dev/null || true)" = "0:700" ] || exit 1
+  [ -d "$broker_runtime" ] && [ ! -L "$broker_runtime" ] && \
+    [ "$(stat -f '%u:%Lp' "$broker_runtime" 2>/dev/null || true)" = "0:755" ] || exit 1
+  [ -d "$broker_state_dir" ] && [ ! -L "$broker_state_dir" ] && \
+    [ "$(stat -f '%u:%Lp' "$broker_state_dir" 2>/dev/null || true)" = "0:700" ] || exit 1
+  [ -f "$broker_plist" ] && [ ! -L "$broker_plist" ] && \
+    [ "$(stat -f '%u:%Lp' "$broker_plist" 2>/dev/null || true)" = "0:644" ] || exit 1
+  [ "$(plutil -extract Label raw -o - "$broker_plist" 2>/dev/null || true)" = "$broker_label" ] || exit 1
+  [ "$(plutil -extract ProgramArguments.0 raw -o - "$broker_plist" 2>/dev/null || true)" = "$binary" ] || exit 1
+  [ "$(plutil -extract ProgramArguments.1 raw -o - "$broker_plist" 2>/dev/null || true)" = "--darwin-routing-broker" ] || exit 1
+  ! plutil -extract ProgramArguments.2 raw -o - "$broker_plist" >/dev/null 2>&1 || exit 1
+  [ "$(plutil -extract UserName raw -o - "$broker_plist" 2>/dev/null || true)" = "root" ] || exit 1
+  [ "$(plutil -extract GroupName raw -o - "$broker_plist" 2>/dev/null || true)" = "wheel" ] || exit 1
+  broker_bootstrap_attempted=1
+  if launchctl print "$broker_target" >"$state_file.broker" 2>&1; then
+    [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker")" = "$broker_plist" ] || exit 1
+    [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.broker")" = "$binary" ] || exit 1
+    broker_was_loaded=1
+    launchctl bootout "$broker_target" >/dev/null 2>&1 || exit 1
+  else
+    broker_print_status=$?
+    [ "$broker_print_status" = "113" ] && \
+      grep -Fqi 'could not find service' "$state_file.broker" && \
+      ! grep -Fqi 'could not find domain' "$state_file.broker" || exit 1
+  fi
+  write_owner_record
+  launchctl bootstrap system "$broker_plist" >/dev/null 2>&1 || exit 1
+  launchctl kickstart -k "$broker_target" >/dev/null 2>&1 || exit 1
+  broker_deadline=$(( $(date +%s) + 20 ))
+  while :; do
+    if launchctl print "$broker_target" >"$state_file.broker" 2>&1; then
+      broker_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$state_file.broker")"
+      case "$broker_pid" in ''|*[!0-9]*) ;; *)
+        if [ "$(ps -p "$broker_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] &&
+           [ "$(/usr/sbin/lsof -a -p "$broker_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ]; then
+          break
+        fi
+        ;;
+      esac
+    fi
+    [ "$(date +%s)" -lt "$broker_deadline" ] || exit 1
+    sleep 1
+  done
+  [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker")" = "$broker_plist" ] || exit 1
+  [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.broker")" = "$binary" ] || exit 1
+  probe_ok=0
+  while [ "$(date +%s)" -lt "$broker_deadline" ]; do
+    if run_as_owner "$binary" --darwin-routing-broker-probe >/dev/null 2>&1; then
+      probe_ok=1
+      break
+    fi
+    sleep 1
+  done
+  [ "$probe_ok" = "1" ] || exit 1
+}
+restore_prior_routing_broker() {
+  [ "$broker_restore_eligible" = "1" ] || return 0
+  if launchctl print "$broker_target" >"$state_file.broker-restore" 2>&1; then
+    return 1
+  else
+    broker_restore_print_status=$?
+  fi
+  [ "$broker_restore_print_status" = "113" ] && \
+    grep -Fqi 'could not find service' "$state_file.broker-restore" && \
+    ! grep -Fqi 'could not find domain' "$state_file.broker-restore" || return 1
+  launchctl bootstrap system "$broker_plist" >/dev/null 2>&1 || return 1
+  launchctl kickstart -k "$broker_target" >/dev/null 2>&1 || return 1
+  broker_restore_deadline=$(( $(date +%s) + 20 ))
+  while [ "$(date +%s)" -lt "$broker_restore_deadline" ]; do
+    if launchctl print "$broker_target" >"$state_file.broker-restore" 2>&1; then
+      broker_restore_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$state_file.broker-restore")"
+      case "$broker_restore_pid" in ''|*[!0-9]*) ;; *)
+        if [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker-restore")" = "$broker_plist" ] && \
+           [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.broker-restore")" = "$binary" ] && \
+           [ "$(ps -p "$broker_restore_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
+           [ "$(/usr/sbin/lsof -a -p "$broker_restore_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] && \
+           run_as_owner "$binary" --darwin-routing-broker-probe >/dev/null 2>&1; then
+          return 0
+        fi
+        ;;
+      esac
+    fi
+    sleep 1
+  done
+  return 1
+}
+cleanup() {
+  status=$?
+  trap - EXIT HUP INT TERM
+  broker_cleanup_safe=1
+  if [ "$status" -ne 0 ] && { [ "$client_service_started" = "1" ] || \
+     [ "$new_runtime_started" = "1" ]; }; then
+    if launchctl print "$target" >"$state_file.client-cleanup" 2>&1; then
+      if [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.client-cleanup")" != "$plist" ] || \
+         [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.client-cleanup")" != "$binary" ]; then
+        broker_cleanup_safe=0
+      elif ! launchctl bootout "$target" >/dev/null 2>&1; then
+        broker_cleanup_safe=0
+      fi
+    else
+      cleanup_launch_status=$?
+      if [ "$cleanup_launch_status" != "113" ] || \
+         ! grep -Fqi 'could not find service' "$state_file.client-cleanup" || \
+         grep -Fqi 'could not find domain' "$state_file.client-cleanup"; then
+        broker_cleanup_safe=0
+      fi
+    fi
+    if [ "$new_runtime_started" = "1" ]; then
+      if [ -n "${restart_launcher_pid:-}" ] && kill -0 "$restart_launcher_pid" >/dev/null 2>&1; then
+        kill -TERM "$restart_launcher_pid" >/dev/null 2>&1 || broker_cleanup_safe=0
+      fi
+      cleanup_holders=""
+      if ! cleanup_holders="$(postinstall_lock_pids 2>/dev/null)"; then
+        broker_cleanup_safe=0
+      fi
+      if [ -n "$cleanup_holders" ]; then
+        if [ "$(printf '%s\n' "$cleanup_holders" | sed '/^$/d' | wc -l | tr -d ' ')" != "1" ] || \
+           ! postinstall_validate_runtime_pid "$cleanup_holders" 0; then
+          broker_cleanup_safe=0
+        else
+          new_runtime_pid="$cleanup_holders"
+          kill -TERM "$new_runtime_pid" >/dev/null 2>&1 || broker_cleanup_safe=0
+        fi
+      fi
+    fi
+    runtime_cleanup_deadline=$(( $(date +%s) + 20 ))
+    while :; do
+      cleanup_holders=""
+      if ! cleanup_holders="$(postinstall_lock_pids 2>/dev/null)"; then
+        broker_cleanup_safe=0
+        break
+      fi
+      cleanup_listeners=""
+      for cleanup_address in "${dashboard_addr:-127.0.0.1:8401}" "${proxy_addr:-127.0.0.1:8400}"; do
+        cleanup_port="${cleanup_address##*:}"
+        cleanup_listener="$(/usr/sbin/lsof -nP -iTCP:"$cleanup_port" -sTCP:LISTEN -t 2>/dev/null || true)"
+        if [ -n "$cleanup_listener" ]; then cleanup_listeners="$cleanup_listeners $cleanup_listener"; fi
+      done
+      [ -z "$cleanup_holders" ] && [ -z "$cleanup_listeners" ] && break
+      if [ "$(date +%s)" -ge "$runtime_cleanup_deadline" ]; then
+        broker_cleanup_safe=0
+        break
+      fi
+      sleep 1
+    done
+    if [ "$broker_cleanup_safe" = "1" ]; then
+      run_as_owner "$binary" --darwin-routing-broker-recover >/dev/null 2>&1 || broker_cleanup_safe=0
+      run_as_owner "$binary" --darwin-routing-broker-probe >/dev/null 2>&1 || broker_cleanup_safe=0
+    fi
+  fi
+  if [ "$status" -ne 0 ] && [ "$broker_bootstrap_attempted" = "1" ] && \
+     [ "$broker_cleanup_safe" = "1" ]; then
+    if launchctl print "$broker_target" >"$state_file.broker-cleanup" 2>&1; then
+      if [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker-cleanup")" != "$broker_plist" ] || \
+         [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.broker-cleanup")" != "$binary" ]; then
+        broker_cleanup_safe=0
+      elif ! launchctl bootout "$broker_target" >/dev/null 2>&1; then
+        broker_cleanup_safe=0
+      fi
+    else
+      broker_cleanup_print_status=$?
+      if [ "$broker_cleanup_print_status" != "113" ] || \
+         ! grep -Fqi 'could not find service' "$state_file.broker-cleanup" || \
+         grep -Fqi 'could not find domain' "$state_file.broker-cleanup"; then
+        broker_cleanup_safe=0
+      fi
+    fi
+    broker_cleanup_deadline=$(( $(date +%s) + 20 ))
+    while [ "$broker_cleanup_safe" = "1" ]; do
+      if launchctl print "$broker_target" >"$state_file.broker-cleanup" 2>&1; then
+        if [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker-cleanup")" != "$broker_plist" ] || \
+           [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.broker-cleanup")" != "$binary" ] || \
+           ! launchctl bootout "$broker_target" >/dev/null 2>&1; then
+          broker_cleanup_safe=0
+          break
+        fi
+      else
+        broker_cleanup_print_status=$?
+        if [ "$broker_cleanup_print_status" != "113" ] || \
+           ! grep -Fqi 'could not find service' "$state_file.broker-cleanup" || \
+           grep -Fqi 'could not find domain' "$state_file.broker-cleanup"; then
+          broker_cleanup_safe=0
+          break
+        fi
+        if [ ! -e "$broker_runtime/routing.sock" ] && [ ! -L "$broker_runtime/routing.sock" ]; then
+          break
+        fi
+      fi
+      if [ "$(date +%s)" -ge "$broker_cleanup_deadline" ]; then
+        broker_cleanup_safe=0
+        break
+      fi
+      sleep 1
+    done
+    if [ -e "$broker_journal" ] || [ -L "$broker_journal" ]; then broker_cleanup_safe=0; fi
+  fi
+  if [ "$status" -ne 0 ] && [ "$owner_record_existed" = "0" ] && \
+     [ "$broker_cleanup_safe" = "1" ] && { [ -e "$owner_file" ] || [ -L "$owner_file" ]; }; then
+    if [ -f "$owner_file" ] && [ ! -L "$owner_file" ] && \
+       [ "$(stat -f '%u:%Lp' "$owner_file" 2>/dev/null || true)" = "0:600" ]; then
+      rm -f "$owner_file"
+    fi
+  fi
+  if [ "$status" -ne 0 ] && [ "$owner_record_existed" = "1" ] && \
+     [ "$broker_cleanup_safe" = "1" ] && [ -f "$owner_backup" ] && [ ! -L "$owner_backup" ]; then
+    owner_restore_stage="$(mktemp "$install_dir/.installation-owner-restore.XXXXXX")"
+    cp "$owner_backup" "$owner_restore_stage"
+    chown "0:$owner_original_group" "$owner_restore_stage"
+    chmod 0600 "$owner_restore_stage"
+    mv -f "$owner_restore_stage" "$owner_file"
+    /bin/sync
+  fi
+  if [ "$status" -ne 0 ] && [ "$broker_cleanup_safe" = "1" ] && \
+     [ "$broker_restore_eligible" = "1" ]; then
+    if ! restore_prior_routing_broker; then
+      if launchctl print "$broker_target" >"$state_file.broker-restore" 2>&1 && \
+         [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker-restore")" = "$broker_plist" ] && \
+         [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.broker-restore")" = "$binary" ]; then
+        launchctl bootout "$broker_target" >/dev/null 2>&1 || true
+      fi
+      broker_cleanup_safe=0
+    fi
+  fi
+  if [ "$status" -ne 0 ] && [ "$broker_cleanup_safe" = "1" ] && \
+     [ "$tx_prior_client_state" = "loaded" ] && [ -f "$plist" ] && [ ! -L "$plist" ]; then
+    client_restore_needed=0
+    if launchctl print "$target" >"$state_file.client-restore" 2>&1; then
+      validate_restarted_loaded_client_snapshot "$state_file.client-restore" || \
+        broker_cleanup_safe=0
+    else
+      client_restore_status=$?
+      if [ "$client_restore_status" = "113" ] && \
+         grep -Fqi 'could not find service' "$state_file.client-restore" && \
+         ! grep -Fqi 'could not find domain' "$state_file.client-restore"; then
+        client_restore_needed=1
+      else
+        broker_cleanup_safe=0
+      fi
+    fi
+    if [ "$broker_cleanup_safe" = "1" ] && [ "$client_restore_needed" = "1" ]; then
+      run_as_owner "$binary" --install >/dev/null 2>&1 && \
+        launchctl print "$target" >"$state_file.client-restore" 2>&1 && \
+        validate_restarted_loaded_client_snapshot "$state_file.client-restore" || \
+        broker_cleanup_safe=0
+    fi
+  fi
+  if [ "$status" -ne 0 ] && [ "$broker_cleanup_safe" = "1" ] && \
+     { [ "$foreground_was_running" = "1" ] || [ "$tx_prior_client_state" = "foreground" ]; } && \
+     [ -x "$binary" ]; then
+    # A failed shutdown response can race with the original process exiting.
+    # Reconcile that exact PID, lock, and both listeners before attempting a
+    # recovery launch so the root script never creates a duplicate client.
+    if [ "$foreground_shutdown_requested" = "1" ] && [ -n "$foreground_runtime_pid" ]; then
+      recovery_deadline=$(( $(date +%s) + 15 ))
+      while kill -0 "$foreground_runtime_pid" >/dev/null 2>&1 && \
+            [ "$(date +%s)" -lt "$recovery_deadline" ]; do
+        sleep 1
+      done
+    fi
+    recovery_busy=0
+    if [ -n "$foreground_runtime_pid" ] && kill -0 "$foreground_runtime_pid" >/dev/null 2>&1; then
+      recovery_busy=1
+    fi
+    if [ -n "${lock_file:-}" ] && { [ -e "$lock_file" ] || [ -L "$lock_file" ]; }; then
+      [ -z "$(/usr/sbin/lsof -t "$lock_file" 2>/dev/null || true)" ] || recovery_busy=1
+    fi
+    for recovery_address in "${dashboard_addr:-}" "${proxy_addr:-}"; do
+      [ -n "$recovery_address" ] || continue
+      recovery_port="${recovery_address##*:}"
+      [ -z "$(/usr/sbin/lsof -nP -iTCP:"$recovery_port" -sTCP:LISTEN -t 2>/dev/null || true)" ] || \
+        recovery_busy=1
+    done
+    if [ "$recovery_busy" = "0" ]; then
+      launchctl asuser "$console_uid" \
+        /usr/bin/sudo -n -H -u "$console_user" \
+        /usr/bin/env -i HOME="$user_home" USER="$console_user" LOGNAME="$console_user" \
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin" WCF_BACKGROUND_SERVICE=1 \
+      "$binary" >/dev/null 2>&1 &
+    fi
+  fi
+  if [ "$status" -ne 0 ] && [ "${transaction_writable:-0}" = "1" ]; then
+    # Retain the exact candidate/owner/prior-intent evidence for a same-package
+    # retry. Never erase a failed PackageKit transaction from postinstall.
+    write_transaction recovery_pending || true
+  fi
+  case "${transaction_stage:-}" in
+    /private/var/db/.ai.webcook.wcf-client.install-transaction.*) rm -f "$transaction_stage" ;;
+  esac
+  rm -f "$state_file" "$state_file.broker" "$state_file.broker-cleanup" \
+    "$state_file.broker-restore" \
+    "$state_file.broker-final" "$state_file.client-cleanup" "$state_file.client-final" \
+    "$state_file.client-stop" "$state_file.client-restore" \
+    "$user_list" "$health_file" "$cookie_file" \
+    "$shutdown_file" "$owner_backup"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' HUP INT TERM
+
+# Before assigning the first package owner, refuse an ambiguous Mac that has
+# WCF profile/service state in another local account.  In particular, this
+# prevents an old 0644 secret-bearing LaunchAgent from being silently left in
+# a non-console profile while the package binds itself to the wrong user.
+if [ "$owner_record_present" = "0" ]; then
+  dscl . -list /Users UniqueID >"$user_list" 2>/dev/null || exit 1
+  [ "$(stat -f '%z' "$user_list" 2>/dev/null || echo 65537)" -le 65536 ] || exit 1
+  user_count=0
+  while IFS=' ' read -r candidate_user candidate_uid candidate_extra; do
+    [ -n "$candidate_user" ] || continue
+    user_count=$((user_count + 1))
+    [ "$user_count" -le 512 ] || exit 1
+    [ -z "${candidate_extra:-}" ] || exit 1
+    case "$candidate_user" in *[!A-Za-z0-9._-]*) exit 1 ;; esac
+    case "$candidate_uid" in ""|*[!0-9]*) exit 1 ;; esac
+    [ "$candidate_uid" -ge 500 ] || continue
+    [ "$candidate_user" != "$console_user" ] || continue
+    candidate_record="$(dscl . -read "/Users/$candidate_user" NFSHomeDirectory 2>/dev/null || true)"
+    candidate_home="${candidate_record#NFSHomeDirectory: }"
+    case "$candidate_home" in /*) ;; *) continue ;; esac
+    candidate_plist="$candidate_home/Library/LaunchAgents/$label.plist"
+    candidate_config="$candidate_home/.wcf/client-config.json"
+    if [ -e "$candidate_plist" ] || [ -L "$candidate_plist" ] || \
+       [ -e "$candidate_config" ] || [ -L "$candidate_config" ]; then
+      echo "macOS postinstall: WCF state belongs to another local user; refusing owner assignment" >&2
+      exit 1
+    fi
+  done <"$user_list"
+fi
+
+# From this point onward postinstall can change owner/runtime state. Publish a
+# recovery phase first so a kill or reboot can never masquerade as the clean
+# pre-payload checkpoint left by preinstall.
+write_transaction recovery_pending
+
+service_loaded=""
+config_only=0
+if launchctl print "$target" >"$state_file" 2>&1; then
+  service_loaded="1"
+else
+  status=$?
+  if [ "$status" = "113" ] && grep -Fqi 'could not find service' "$state_file" &&
+      ! grep -Fqi 'could not find domain' "$state_file"; then
+    if [ ! -e "$plist" ] && [ ! -L "$plist" ] && [ ! -e "$config" ] && [ ! -L "$config" ]; then
+      [ "$tx_prior_client_state" = "absent" ] || \
+        die "marker-recorded client state disappeared before postinstall"
+      write_owner_record
+      ensure_routing_broker
+      complete_install_transaction
+      exit 0
+    fi
+    [ "$tx_prior_client_state" != "absent" ] || \
+      die "fresh install contains unexpected client profile state"
+    # A config without a reserved LaunchAgent is a foreground-only profile.
+    # Package installation must not silently convert it into a background
+    # service or rewrite its credentials.  The user can opt in later with the
+    # packaged `wcf-client --install` command.
+    if [ ! -e "$plist" ] && [ ! -L "$plist" ]; then
+      [ -f "$config" ] && [ ! -L "$config" ] && \
+        [ "$(stat -f '%u:%Lp' "$config" 2>/dev/null || true)" = "$console_uid:600" ] || exit 1
+      config_only=1
+    fi
+    [ -e "$config" ] && [ ! -L "$config" ] || exit 1
+    service_loaded="0"
+  else
+    exit 1
+  fi
+fi
+if [ "$service_loaded" = "1" ] && [ "$tx_prior_client_state" = "absent" ]; then
+  die "fresh install unexpectedly loaded a client service"
+fi
+
+postinstall_lock_pids() {
+  lock_file="$user_home/.wcf/.client-instance.lock"
+  if [ ! -e "$lock_file" ] && [ ! -L "$lock_file" ]; then return 0; fi
+  [ -f "$lock_file" ] && [ ! -L "$lock_file" ] && \
+    [ "$(stat -f '%u:%Lp' "$lock_file" 2>/dev/null || true)" = "$console_uid:600" ] || exit 1
+  /usr/sbin/lsof -t "$lock_file" 2>/dev/null | sort -u || true
+}
+
+postinstall_validate_runtime_pid() {
+  runtime_pid="$1"
+  allow_deleted="$2"
+  case "$runtime_pid" in ""|*[!0-9]*) return 1 ;; esac
+  [ "$(ps -p "$runtime_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] || return 1
+  text_path="$(/usr/sbin/lsof -a -p "$runtime_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')"
+  if [ "$allow_deleted" = "1" ]; then
+    case "$text_path" in "$binary"|"$binary (deleted)") ;; *) return 1 ;; esac
+  else
+    [ "$text_path" = "$binary" ] || return 1
+  fi
+  dashboard_port="${dashboard_addr##*:}"
+  [ "$(/usr/sbin/lsof -nP -iTCP:"$dashboard_port" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)" = "$runtime_pid" ] || \
+    return 1
+}
+
+wait_for_client_service_absence() {
+  client_stop_deadline=$(( $(date +%s) + 20 ))
+  while :; do
+    if launchctl print "$target" >"$state_file.client-stop" 2>&1; then
+      [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.client-stop")" = "$plist" ] && \
+        [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.client-stop")" = "$binary" ] || return 1
+    else
+      client_stop_status=$?
+      [ "$client_stop_status" = "113" ] && \
+        grep -Fqi 'could not find service' "$state_file.client-stop" && \
+        ! grep -Fqi 'could not find domain' "$state_file.client-stop" || return 1
+      [ -z "$(postinstall_lock_pids)" ] && return 0
+    fi
+    [ "$(date +%s)" -lt "$client_stop_deadline" ] || return 1
+    sleep 1
+  done
+}
+
+start_recorded_foreground_client() {
+  dashboard_addr="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
+  proxy_addr="$(plutil -extract proxy_addr raw -o - "$config" 2>/dev/null || true)"
+  [ -n "$dashboard_addr" ] || dashboard_addr="127.0.0.1:8401"
+  [ -n "$proxy_addr" ] || proxy_addr="127.0.0.1:8400"
+  for foreground_address in "$dashboard_addr" "$proxy_addr"; do
+    foreground_port="${foreground_address##*:}"
+    [ -z "$(/usr/sbin/lsof -nP -iTCP:"$foreground_port" -sTCP:LISTEN -t 2>/dev/null || true)" ] || return 1
+  done
+  launchctl asuser "$console_uid" \
+    /usr/bin/sudo -n -H -u "$console_user" \
+    /usr/bin/env -i HOME="$user_home" USER="$console_user" LOGNAME="$console_user" \
+      PATH="/usr/bin:/bin:/usr/sbin:/sbin" WCF_BACKGROUND_SERVICE=1 \
+      "$binary" >/dev/null 2>&1 &
+  restart_launcher_pid=$!
+  new_runtime_started=1
+  restart_deadline=$(( $(date +%s) + 15 ))
+  while :; do
+    foreground_holders="$(postinstall_lock_pids)"
+    if [ -n "$foreground_holders" ]; then break; fi
+    if ! kill -0 "$restart_launcher_pid" >/dev/null 2>&1; then
+      foreground_holders="$(postinstall_lock_pids)"
+      [ -n "$foreground_holders" ] || { wait "$restart_launcher_pid" 2>/dev/null || true; return 1; }
+      break
+    fi
+    [ "$(date +%s)" -lt "$restart_deadline" ] || return 1
+    sleep 1
+  done
+  [ "$(printf '%s\n' "$foreground_holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] && \
+    postinstall_validate_runtime_pid "$foreground_holders" 0 || return 1
+  /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
+    --output "$health_file" "http://$dashboard_addr/api/health" >/dev/null || return 1
+  [ "$(plutil -extract status raw -o - "$health_file" 2>/dev/null || true)" = "ok" ] && \
+    [ "$(plutil -extract version raw -o - "$health_file" 2>/dev/null || true)" = "$candidate_package_version" ] || return 1
+  foreground_was_running=0
+  foreground_shutdown_requested=0
+  new_runtime_started=0
+}
+
+# Close the preinstall-to-payload race: if the exact owner launched a
+# foreground client after preinstall released the lock, stop that exact mapped
+# executable before user-state migration.  A foreign lock/listener aborts.
+if [ "$service_loaded" = "0" ]; then
+  dashboard_addr="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
+  proxy_addr="$(plutil -extract proxy_addr raw -o - "$config" 2>/dev/null || true)"
+  [ -n "$dashboard_addr" ] || dashboard_addr="127.0.0.1:8401"
+  [ -n "$proxy_addr" ] || proxy_addr="127.0.0.1:8400"
+  for address in "$dashboard_addr" "$proxy_addr"; do
+    case "$address" in localhost:[0-9]*|127.0.0.1:[0-9]*|'[::1]:'[0-9]*) ;; *) exit 1 ;; esac
+    port="${address##*:}"
+    case "$port" in ""|*[!0-9]*) exit 1 ;; esac
+    [ "$port" -ge 1 ] 2>/dev/null && [ "$port" -le 65535 ] 2>/dev/null || exit 1
+  done
+  holders="$(postinstall_lock_pids)"
+  if [ -n "$holders" ]; then
+    [ "$(printf '%s\n' "$holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || exit 1
+    runtime_pid="$holders"
+    postinstall_validate_runtime_pid "$runtime_pid" 1 || exit 1
+    /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
+      --cookie-jar "$cookie_file" --output "$health_file" \
+      "http://$dashboard_addr/api/health" >/dev/null || exit 1
+    [ "$(plutil -extract status raw -o - "$health_file" 2>/dev/null || true)" = "ok" ] || exit 1
+    csrf="$(awk '$6 == "wcf_csrf" { value=$7 } END { print value }' "$cookie_file")"
+    [ -n "$csrf" ] || exit 1
+    foreground_was_running=1
+    foreground_runtime_pid="$runtime_pid"
+    foreground_shutdown_requested=1
+    /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
+      --header "X-WCF-CSRF: $csrf" --cookie "wcf_csrf=$csrf" --request POST \
+      --output "$shutdown_file" "http://$dashboard_addr/api/shutdown" >/dev/null || exit 1
+    [ "$(plutil -extract ok raw -o - "$shutdown_file" 2>/dev/null || true)" = "true" ] || exit 1
+    deadline=$(( $(date +%s) + 15 ))
+    while [ -n "$(postinstall_lock_pids)" ]; do
+      [ "$(date +%s)" -lt "$deadline" ] || exit 1
+      sleep 1
+    done
+  fi
+  for address in "$dashboard_addr" "$proxy_addr"; do
+    port="${address##*:}"
+    [ -z "$(/usr/sbin/lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null || true)" ] || exit 1
+  done
+fi
+
+if [ "$config_only" = "1" ]; then
+  write_owner_record
+  ensure_routing_broker
+  if [ "$foreground_was_running" = "1" ] || [ "$tx_prior_client_state" = "foreground" ]; then
+    launchctl asuser "$console_uid" \
+      /usr/bin/sudo -n -H -u "$console_user" \
+      /usr/bin/env -i HOME="$user_home" USER="$console_user" LOGNAME="$console_user" \
+        PATH="/usr/bin:/bin:/usr/sbin:/sbin" WCF_BACKGROUND_SERVICE=1 \
+        "$binary" >/dev/null 2>&1 &
+    restart_launcher_pid=$!
+    new_runtime_started=1
+    restart_deadline=$(( $(date +%s) + 15 ))
+    while :; do
+      holders="$(postinstall_lock_pids)"
+      if [ -n "$holders" ]; then break; fi
+      if ! kill -0 "$restart_launcher_pid" >/dev/null 2>&1; then
+        # Recheck after observing the launcher exit; a wrapper may hand off
+        # the client just before it disappears.
+        holders="$(postinstall_lock_pids)"
+        [ -n "$holders" ] || { wait "$restart_launcher_pid" 2>/dev/null || true; exit 1; }
+        break
+      fi
+      [ "$(date +%s)" -lt "$restart_deadline" ] || exit 1
+      sleep 1
+    done
+    [ "$(printf '%s\n' "$holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || exit 1
+    postinstall_validate_runtime_pid "$holders" 0 || exit 1
+    /usr/bin/curl --noproxy '*' --silent --show-error --fail --max-time 3 \
+      --output "$health_file" "http://$dashboard_addr/api/health" >/dev/null || exit 1
+    [ "$(plutil -extract status raw -o - "$health_file" 2>/dev/null || true)" = "ok" ] || exit 1
+    expected_version="$("$binary" --version 2>/dev/null | sed -n 's/^wcf-client //p')"
+    [ -n "$expected_version" ] && \
+      [ "$(plutil -extract version raw -o - "$health_file" 2>/dev/null || true)" = "$expected_version" ] || exit 1
+    foreground_was_running=0
+    foreground_shutdown_requested=0
+    new_runtime_started=0
+  fi
+  complete_install_transaction
+  exit 0
+fi
+
+"$policy" \
+  --console-user "$console_user" \
+  --uid "$console_uid" \
+  --home "$user_home" \
+  --plist "$plist" \
+  --config "$config" \
+  --binary "$binary" \
+  --expected-binary-uid 0 \
+  --service-loaded "$service_loaded" \
+  --service-state "$state_file"
+
+write_owner_record
+ensure_routing_broker
+
+# launchctl asuser selects the existing GUI bootstrap namespace; sudo changes
+# the effective identity before the client reads or writes any profile state.
+# A minimal environment prevents root/package-manager variables from entering
+# the per-user process. The Go ownership parser then accepts only its exact
+# current schema or the exact historical WCF schema and performs rollback on
+# any incomplete replacement.
+client_service_started=1
+launchctl asuser "$console_uid" \
+  /usr/bin/sudo -n -H -u "$console_user" \
+  /usr/bin/env -i \
+    HOME="$user_home" USER="$console_user" LOGNAME="$console_user" \
+    PATH="/usr/bin:/bin:/usr/sbin:/sbin" WCF_BACKGROUND_SERVICE=1 \
+    "$binary" --install >/dev/null 2>&1 || exit 1
+
+launchctl print "$target" >"$state_file" 2>&1 || exit 1
+foreground_was_running=0
+"$policy" \
+  --console-user "$console_user" \
+  --uid "$console_uid" \
+  --home "$user_home" \
+  --plist "$plist" \
+  --config "$config" \
+  --binary "$binary" \
+  --expected-binary-uid 0 \
+  --service-loaded 1 \
+  --service-state "$state_file"
+[ "$(stat -f '%u:%Lp' "$plist" 2>/dev/null || true)" = "$console_uid:600" ] || exit 1
+[ "$(plutil -extract Label raw -o - "$plist" 2>/dev/null || true)" = "$label" ] || exit 1
+[ "$(plutil -extract ProgramArguments.0 raw -o - "$plist" 2>/dev/null || true)" = "$binary" ] || exit 1
+! plutil -extract ProgramArguments.1 raw -o - "$plist" >/dev/null 2>&1 || exit 1
+[ "$(plutil -extract EnvironmentVariables.WCF_BACKGROUND_SERVICE raw -o - \
+  "$plist" 2>/dev/null || true)" = "1" ] || exit 1
+program_lines="$(sed -n 's/^[[:space:]]*program = //p' "$state_file")"
+[ "$program_lines" = "$binary" ] || exit 1
+if [ "$tx_prior_client_state" = "unloaded" ] || [ "$tx_prior_client_state" = "foreground" ]; then
+  launchctl bootout "$target" >/dev/null 2>&1 || exit 1
+  wait_for_client_service_absence || exit 1
+  if [ "$tx_prior_client_state" = "foreground" ]; then
+    start_recorded_foreground_client || exit 1
+  fi
+fi
+client_service_started=0
+complete_install_transaction
+exit 0
