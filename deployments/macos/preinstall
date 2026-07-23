@@ -182,8 +182,10 @@ process_identity() {
   process_identity_uid="$(ps -p "$identity_pid" -o uid= 2>/dev/null | tr -d ' ')"
   process_identity_start="$(ps -p "$identity_pid" -o lstart= 2>/dev/null | \
     sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')"
-  process_identity_executable="$(/usr/sbin/lsof -a -p "$identity_pid" -d txt -Fn 2>/dev/null | \
-    sed -n 's/^n//p')"
+  # Current macOS reports both the executable and dyld as lsof txt entries.
+  # ps comm is the single kernel-reported executable path used by the lock.
+  process_identity_executable="$(ps -p "$identity_pid" -o comm= 2>/dev/null | \
+    sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')"
   case "$process_identity_uid" in ""|*[!0-9]*) return 1 ;; esac
   [ -n "$process_identity_start" ] && \
     [ "$(printf '%s\n' "$process_identity_start" | wc -l | tr -d ' ')" = 1 ] && \

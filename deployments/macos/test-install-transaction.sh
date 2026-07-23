@@ -93,8 +93,11 @@ make_fake dscl \
 make_fake ps \
   'if [ "${1:-}" = -p ]; then' \
   '  if [ -f "$WCF_TEST_DEAD_PID_FILE" ] && [ "${2:-}" = "$(cat "$WCF_TEST_DEAD_PID_FILE")" ]; then exit 1; fi' \
-  '  if [ "${2:-}" = 6161 ] && [ " $* " != " -p 6161 -o lstart= " ]; then printf "%s\n" "$WCF_TEST_UID"; exit 0; fi' \
-  '  case " $* " in *" -o lstart= "*) printf "Mon Jan  1 00:00:00 2001\n" ;; *) printf "0\n" ;; esac' \
+  '  case " $* " in' \
+  '    *" -o lstart= "*) printf "Mon Jan  1 00:00:00 2001\n" ;;' \
+  '    *" -o comm= "*) if [ "${2:-}" = 6161 ]; then printf "%s\n" "$WCF_TEST_BINARY"; else printf "/bin/sh\n"; fi ;;' \
+  '    *) if [ "${2:-}" = 6161 ]; then printf "%s\n" "$WCF_TEST_UID"; else printf "0\n"; fi ;;' \
+  '  esac' \
   '  exit 0' \
   'fi' \
   'exit 1'
@@ -110,7 +113,7 @@ make_fake lsof \
   '    if [ -s "$WCF_TEST_BROKER_PID_FILE" ] && [ "$requested_pid" = "$(cat "$WCF_TEST_BROKER_PID_FILE")" ]; then' \
   '      printf "n%s\n" "$WCF_TEST_BINARY"' \
   '    else' \
-  '      printf "n/bin/sh\n"' \
+  '      printf "n/bin/sh\nn/usr/lib/dyld\n"' \
   '    fi' \
   '    exit 0 ;;' \
   'esac' \
