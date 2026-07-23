@@ -80,7 +80,7 @@ func TestDownloadMetadataUsesPublishedManifestAndChecksums(t *testing.T) {
 			"wcf-client-linux-arm64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
 			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"not_applicable"}
 		}
-	}`, artifactChecksums(releaseDownloadArtifactOrder))
+	}`, artifactChecksums(releaseDownloadArtifactsForSchema(3)))
 	defer fixture.Close()
 
 	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
@@ -100,7 +100,7 @@ func TestDownloadMetadataUsesPublishedManifestAndChecksums(t *testing.T) {
 	if metadata.SchemaVersion != 3 || metadata.Version != "2.4.1" || metadata.ReleaseDate != "2026-07-14" || metadata.Channel != "evaluation" {
 		t.Fatalf("unexpected release metadata: %+v", metadata)
 	}
-	if metadata.ChecksumsURL != "/downloads/checksums.txt?version=2.4.1" || len(metadata.Artifacts) != len(releaseDownloadArtifactOrder) {
+	if metadata.ChecksumsURL != "/downloads/checksums.txt?version=2.4.1" || len(metadata.Artifacts) != len(releaseDownloadArtifactsForSchema(3)) {
 		t.Fatalf("unexpected artifact metadata: %+v", metadata)
 	}
 	windows := metadata.Artifacts[0]
@@ -118,6 +118,97 @@ func TestDownloadMetadataUsesPublishedManifestAndChecksums(t *testing.T) {
 	if linuxRPM.DownloadURL != "/downloads/wcf-client-linux-arm64.rpm?version=2.4.1" ||
 		linuxRPM.SigningState != "unsigned" || linuxRPM.NativeValidationState != "package_smoke_passed" {
 		t.Fatalf("unexpected Linux rpm metadata: %+v", linuxRPM)
+	}
+	legacyMacOSURL, err := resolveReleaseDownloadURL(
+		t.Context(), fixture.Client(), fixture.URL+"/latest", macOSDownloadAlias, "",
+	)
+	if err != nil {
+		t.Fatalf("resolve schema-v3 macOS fallback: %v", err)
+	}
+	if !strings.HasSuffix(legacyMacOSURL, "/v2.4.1/"+legacyMacOSArtifact) {
+		t.Fatalf("schema-v3 macOS alias target = %q, want immutable raw fallback", legacyMacOSURL)
+	}
+}
+
+func TestSchemaFourPublishesNotarizedMacOSPackageAndAliasSelectsIt(t *testing.T) {
+	packageDigest := strings.Repeat("b", 64)
+	qualificationDigest := strings.Repeat("f", 64)
+	extensionDigest := strings.Repeat("2", 64)
+	manifest := `{
+		"schema_version":4,
+		"version":"3.1.4",
+		"tag":"v3.1.4",
+		"published":"2026-07-20",
+		"channel":"evaluation",
+		"artifacts":{
+			"wcf-client-windows-amd64.msi":{"signing":"authenticode_verified","native_validation":"upgrade_smoke_passed"},
+			"wcf-client-macos-universal.pkg":{"signing":"apple_notarized","native_validation":"production_e2e_upgrade_passed","sha256":"` + packageDigest + `","qualification":{"filename":"wcf-client-macos-universal.pkg.qualification.json","sha256":"` + qualificationDigest + `"}},
+			"wcf-client-linux-amd64":{"signing":"unsigned","native_validation":"build_smoke_passed"},
+			"wcf-client-linux-arm64":{"signing":"unsigned","native_validation":"build_smoke_passed"},
+			"wcf-client-linux-amd64.deb":{"signing":"unsigned","native_validation":"install_smoke_passed"},
+			"wcf-client-linux-arm64.deb":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-client-linux-amd64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-client-linux-arm64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"passed","sha256":"` + extensionDigest + `"}
+		}
+	}`
+	checksums := artifactChecksums(releaseDownloadArtifactsForSchema(4)) +
+		qualificationDigest + "  " + macOSQualificationArtifact + "\n"
+	fixture := releaseMetadataFixture(t, manifest, checksums)
+	defer fixture.Close()
+
+	metadata, err := fetchDownloadReleaseMetadata(t.Context(), fixture.Client(), fixture.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(metadata.Artifacts) != len(releaseDownloadArtifactsForSchema(4)) {
+		t.Fatalf("schema-v4 artifact count = %d", len(metadata.Artifacts))
+	}
+	if downloadReleaseContainsArtifact(metadata, legacyMacOSArtifact) {
+		t.Fatal("schema-v4 metadata exposed the legacy raw macOS artifact")
+	}
+	macOS := findDownloadArtifact(t, metadata, macOSPackageArtifact)
+	if macOS.DownloadURL != "/downloads/wcf-client-macos?version=3.1.4" ||
+		macOS.SigningState != "apple_notarized" || macOS.NativeValidationState != "production_e2e_upgrade_passed" {
+		t.Fatalf("unexpected schema-v4 macOS metadata: %+v", macOS)
+	}
+	extension := findDownloadArtifact(t, metadata, "wcf-sensor-chrome.zip")
+	if extension.SHA256 != extensionDigest ||
+		extension.SigningState != "unpublished" ||
+		extension.NativeValidationState != "passed" {
+		t.Fatalf("unexpected schema-v4 extension metadata: %+v", extension)
+	}
+
+	target, err := resolveReleaseDownloadURL(t.Context(), fixture.Client(), fixture.URL+"/latest", macOSDownloadAlias, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fixture.URL + "/v3.1.4/" + macOSPackageArtifact
+	// The fixture base ends in /latest; compare the immutable path without
+	// relying on URL path normalization by the test server.
+	if !strings.HasSuffix(target, "/v3.1.4/"+macOSPackageArtifact) {
+		t.Fatalf("macOS alias target = %q, want suffix %q (base %q)", target, "/v3.1.4/"+macOSPackageArtifact, want)
+	}
+
+	for name, brokenManifest := range map[string]string{
+		"package digest": strings.Replace(manifest, packageDigest, strings.Repeat("0", 64), 1),
+		"qualification digest": strings.Replace(
+			manifest, qualificationDigest, strings.Repeat("1", 64), 1,
+		),
+		"qualification filename": strings.Replace(
+			manifest, macOSQualificationArtifact, "foreign-qualification.json", 1,
+		),
+		"extension digest": strings.Replace(
+			manifest, extensionDigest, strings.Repeat("3", 64), 1,
+		),
+	} {
+		t.Run("rejects mismatched "+name, func(t *testing.T) {
+			broken := releaseMetadataFixture(t, brokenManifest, checksums)
+			defer broken.Close()
+			if _, err := fetchDownloadReleaseMetadata(t.Context(), broken.Client(), broken.URL); err == nil {
+				t.Fatalf("schema-v4 metadata accepted mismatched %s", name)
+			}
+		})
 	}
 }
 
@@ -284,7 +375,7 @@ func TestDownloadMetadataRejectsIncompleteOrAmbiguousRelease(t *testing.T) {
 		},
 		{
 			name:      "unsupported future schema",
-			manifest:  `{"schema_version":4,"version":"1.2.3","published":"2026-07-14"}`,
+			manifest:  `{"schema_version":5,"version":"1.2.3","published":"2026-07-14"}`,
 			checksums: validChecksums,
 		},
 	} {
@@ -319,6 +410,39 @@ func TestDownloadMetadataFailureIsSafeAndRetryable(t *testing.T) {
 	(&demoServer{}).handleDownloadMetadata(res, httptest.NewRequest(http.MethodPost, "/api/downloads/metadata", nil))
 	if res.Code != http.StatusMethodNotAllowed || res.Header().Get("Allow") != http.MethodGet {
 		t.Fatalf("method status=%d allow=%q", res.Code, res.Header().Get("Allow"))
+	}
+}
+
+func TestDownloadDashboardFailsClosedWhileLatestChecksumsAreStaged(t *testing.T) {
+	oldMarker := `{"version":"2.4.1","tag":"v2.4.1","published":"2026-07-14"}`
+	newMarker := `{"version":"2.4.2","tag":"v2.4.2","published":"2026-07-15"}`
+	stagedChecksums := checksumFor([]byte(newMarker)) + "  version.json\n" +
+		artifactChecksums(requiredDownloadArtifacts)
+	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest/version.json":
+			_, _ = w.Write([]byte(oldMarker))
+		case "/latest/checksums.txt":
+			_, _ = w.Write([]byte(stagedChecksums))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer fixture.Close()
+	t.Setenv("WCF_DOWNLOAD_BASE_URL", fixture.URL+"/latest")
+
+	res := httptest.NewRecorder()
+	(&demoServer{downloadHTTPClient: fixture.Client()}).handleDownloadMetadata(
+		res,
+		httptest.NewRequest(http.MethodGet, "/api/downloads/metadata", nil),
+	)
+	if res.Code != http.StatusServiceUnavailable || res.Header().Get("Cache-Control") != "no-store" ||
+		res.Header().Get("Retry-After") != "60" {
+		t.Fatalf("staged metadata status=%d cache=%q retry=%q body=%s", res.Code,
+			res.Header().Get("Cache-Control"), res.Header().Get("Retry-After"), res.Body.String())
+	}
+	if strings.Contains(res.Body.String(), "2.4.1") || strings.Contains(res.Body.String(), "2.4.2") {
+		t.Fatalf("staged release identity leaked through fail-closed response: %s", res.Body.String())
 	}
 }
 
@@ -577,15 +701,15 @@ func TestLinuxReleaseArtifactsAndSmokeClaimsStayBound(t *testing.T) {
 		"systemd-analyze verify /usr/lib/systemd/user/wcf-client.service",
 		"rpm2cpio",
 		"sha256sum -- * > checksums.txt",
-		`"schema_version": 3`,
+		`"schema_version": 4`,
 	} {
 		if !strings.Contains(releaseText, required) {
 			t.Fatalf("release workflow is missing %q", required)
 		}
 	}
-	manifestStart := strings.Index(releaseText, `"schema_version": 3`)
+	manifestStart := strings.Index(releaseText, `"schema_version": 4`)
 	if manifestStart < 0 {
-		t.Fatal("release workflow is missing the schema-v3 manifest")
+		t.Fatal("release workflow is missing the schema-v4 manifest")
 	}
 	manifestText := releaseText[manifestStart:]
 	for filename, validation := range map[string]string{
@@ -639,13 +763,171 @@ func TestLinuxReleaseArtifactsAndSmokeClaimsStayBound(t *testing.T) {
 	}
 }
 
+func TestMacOSReleaseQualificationIsExplicitAndArtifactBound(t *testing.T) {
+	workflow, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(workflow, &document); err != nil {
+		t.Fatalf("release workflow is invalid YAML: %v", err)
+	}
+	workflowText := string(workflow)
+	for _, required := range []string{
+		"deployments/macos/validate-qualification.py",
+		"--source-commit \"$GITHUB_SHA\"",
+		"qualification_level=candidate",
+		"deployments/macos/aggregate-qualification.py",
+		"workflow_dispatch:",
+		"candidate_run_id:",
+		"environment: macos-production-qualification",
+		"--production-signature",
+		"--prior-upgrade-signature",
+		"--lab-matrix-signature",
+		"--production-evidence-dir",
+		"--prior-upgrade-evidence-dir",
+		"--lab-matrix-evidence-dir",
+		"--authority-pins",
+		"--support-matrix",
+		"release-qualification.json",
+		"wcf-client-macos-universal.pkg.qualification.json",
+		`"native_validation": "production_e2e_upgrade_passed"`,
+		`"sha256": package_sha256`,
+		`"sha256": qualification_sha256`,
+	} {
+		if !strings.Contains(workflowText, required) {
+			t.Fatalf("macOS release workflow is missing %q", required)
+		}
+	}
+
+	validator, err := os.ReadFile("../../deployments/macos/validate-qualification.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	validatorText := string(validator)
+	for _, field := range []string{
+		"native_mock_qualified",
+		"production_enrollment",
+		"safari_verified",
+		"prior_version_upgrade_verified",
+		"full_parity_qualified",
+		"package_sha256",
+		"source_commit",
+	} {
+		if !strings.Contains(validatorText, `"`+field+`"`) {
+			t.Fatalf("macOS qualification validator is missing explicit field %s", field)
+		}
+	}
+	if count := strings.Count(workflowText, `"native_validation": "passed"`); count != 1 {
+		t.Fatalf("release workflow full-pass validation claims=%d, want one exact extension claim", count)
+	}
+	manifestStart := strings.Index(workflowText, `"schema_version": 4`)
+	if manifestStart < 0 {
+		t.Fatal("release workflow is missing its schema-v4 manifest")
+	}
+	extensionStart := strings.Index(workflowText[manifestStart:], `"wcf-sensor-chrome.zip": {`)
+	if extensionStart < 0 {
+		t.Fatal("release workflow is missing its schema-v4 extension assurance")
+	}
+	extensionEntry := workflowText[manifestStart+extensionStart:]
+	extensionEnd := strings.Index(extensionEntry, "},")
+	if extensionEnd < 0 ||
+		!strings.Contains(extensionEntry[:extensionEnd], `"native_validation": "passed"`) ||
+		!strings.Contains(extensionEntry[:extensionEnd], `"sha256": extension_sha256`) {
+		t.Fatal("extension native pass is not scoped to the exact schema-v4 ZIP digest")
+	}
+	if strings.Contains(workflowText, "--level release") {
+		t.Fatal("release workflow can still promote self-asserted native smoke booleans")
+	}
+	for _, forbidden := range []string{
+		"--production-public-key-sha256",
+		"--prior-upgrade-public-key-sha256",
+		"--lab-matrix-public-key-sha256",
+	} {
+		if strings.Contains(workflowText, forbidden) {
+			t.Fatalf("release workflow accepts mutable QA authority pin %q", forbidden)
+		}
+	}
+
+	postinstall, err := os.ReadFile("../../deployments/macos/postinstall")
+	if err != nil {
+		t.Fatal(err)
+	}
+	postinstallText := string(postinstall)
+	for _, required := range []string{
+		`launchctl print "$target"`,
+		`launchctl asuser "$console_uid"`,
+		`/usr/bin/sudo -n -H -u "$console_user"`,
+		`WCF_BACKGROUND_SERVICE=1`,
+		`"$binary" --install`,
+		`--service-state "$state_file"`,
+		`ProgramArguments.1`,
+	} {
+		if !strings.Contains(postinstallText, required) {
+			t.Fatalf("macOS postinstall is missing bounded upgrade handoff %q", required)
+		}
+	}
+	if strings.Contains(postinstallText, `launchctl kickstart -k "$target"`) {
+		t.Fatal("macOS postinstall bypasses the user-client ownership migration with a raw kickstart")
+	}
+	for _, required := range []string{
+		`launchctl bootstrap system "$broker_plist"`,
+		`launchctl kickstart -k "$broker_target"`,
+		`ProgramArguments.1 raw -o - "$broker_plist"`,
+		`"--darwin-routing-broker"`,
+		`--darwin-routing-broker-probe`,
+	} {
+		if !strings.Contains(postinstallText, required) {
+			t.Fatalf("macOS postinstall routing broker startup is missing %q", required)
+		}
+	}
+	packageBuilder, err := os.ReadFile("../../deployments/macos/build-package.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(packageBuilder),
+		`postinstall-policy" "$package_scripts/postinstall-policy"`) {
+		t.Fatal("macOS package does not carry the postinstall ownership policy helper")
+	}
+	for _, required := range []string{
+		`--team-id`,
+		`--min-os-version 12.0`,
+		`Developer ID identities do not match the pinned Apple team`,
+		`TeamIdentifier=$expected_team_id`,
+		`--keychain "$signing_keychain"`,
+		`signed executable does not contain a trusted timestamp`,
+	} {
+		if !strings.Contains(string(packageBuilder), required) {
+			t.Fatalf("macOS package signing does not pin %q", required)
+		}
+	}
+}
+
+func TestProductionMacOSPackageRequiresFullE2EUpgradeAssurance(t *testing.T) {
+	if validProductionArtifactAssurance(
+		macOSPackageArtifact, "apple_notarized", "passed",
+	) {
+		t.Fatal("generic macOS package pass was accepted as production assurance")
+	}
+	if !validProductionArtifactAssurance(
+		macOSPackageArtifact, "apple_notarized", "production_e2e_upgrade_passed",
+	) {
+		t.Fatal("fully qualified notarized macOS package was rejected")
+	}
+	if strings.Count(string(getStartedHTML), "production_e2e_upgrade_passed:") != 2 {
+		t.Fatal("download UI does not have complete localized copy for macOS release assurance")
+	}
+}
+
 func TestGetStartedDisclosesArtifactVerificationAndPrerequisites(t *testing.T) {
 	page := string(getStartedHTML)
 	for _, required := range []string{
 		`data-release-artifact="wcf-client-windows-amd64.msi"`,
-		`data-release-artifact="wcf-client-macos-universal"`,
+		`data-release-artifact="wcf-client-macos-universal.pkg"`,
+		`data-release-artifact-fallback="wcf-client-macos-universal"`,
 		`data-release-artifact="wcf-sensor-chrome.zip"`,
 		`/api/downloads/metadata`,
+		`data-release-filename`,
 		`data-release-checksum`,
 		`data-release-signing`,
 		`data-release-validation`,
@@ -670,6 +952,113 @@ func TestGetStartedDisclosesArtifactVerificationAndPrerequisites(t *testing.T) {
 	}
 	if strings.Contains(page, `#releaseMetadataStatus, .release-meta, .release-assurance, .dl-disclosure { display: none`) {
 		t.Fatal("get-started page hides release provenance and permission disclosures")
+	}
+}
+
+func TestPublicMacOSSetupUsesPackageAndSecretSafeDashboardFlow(t *testing.T) {
+	page := string(getStartedHTML)
+	macStart := strings.Index(page, `id="panel-macos"`)
+	if macStart < 0 {
+		t.Fatal("get-started page is missing the bounded macOS setup panel")
+	}
+	macEnd := strings.Index(page[macStart:], `<!-- Windows panel -->`)
+	if macEnd < 0 {
+		t.Fatal("get-started page is missing the end of the macOS setup panel")
+	}
+	macPanel := page[macStart : macStart+macEnd]
+	for _, required := range []string{
+		"Verify and install the package",
+		"shasum -a 256 wcf-client-macos-universal.pkg",
+		"pkgutil --check-signature wcf-client-macos-universal.pkg",
+		"spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg",
+		"/usr/local/bin/wcf-client",
+		"Join Organization",
+		"Organization policy active",
+		"Legacy raw-binary fallback",
+	} {
+		if !strings.Contains(macPanel, required) {
+			t.Errorf("macOS setup panel is missing %q", required)
+		}
+	}
+	for _, forbidden := range []string{
+		"--app-id",
+		"curl -fsSL https://gateway.webcook.app/downloads/wcf-client-macos",
+		"./wcf-client --tenant-url",
+		"No administrator permission is required",
+	} {
+		if strings.Contains(macPanel, forbidden) {
+			t.Errorf("macOS setup panel still contains stale or secret-unsafe copy %q", forbidden)
+		}
+	}
+	for _, required := range []string{
+		"macOS 12, 13, 14, 15, or 26",
+		"Intel or Apple silicon",
+		`data-download-artifact="wcf-client-macos-universal.pkg"`,
+		`data-download-artifact-fallback="wcf-client-macos-universal"`,
+	} {
+		if !strings.Contains(page, required) {
+			t.Errorf("public macOS download copy is missing %q", required)
+		}
+	}
+
+	docs := string(docsHTML)
+	docsMacStart := strings.Index(docs, `data-ppanel="mac"`)
+	if docsMacStart < 0 {
+		t.Fatal("public documentation is missing the bounded macOS deployment panel")
+	}
+	docsMacEnd := strings.Index(docs[docsMacStart:], `data-ppanel="ext"`)
+	if docsMacEnd < 0 {
+		t.Fatal("public documentation is missing the end of the macOS deployment panel")
+	}
+	docsMacPanel := docs[docsMacStart : docsMacStart+docsMacEnd]
+	for _, required := range []string{
+		"macOS 12, 13, 14, 15, and 26",
+		"Intel and Apple silicon",
+		"Join Organization",
+		"Schema-v2/v3 release metadata",
+	} {
+		if !strings.Contains(docsMacPanel, required) {
+			t.Errorf("public macOS documentation is missing %q", required)
+		}
+	}
+	if strings.Contains(docsMacPanel, "--app-id") || strings.Contains(docsMacPanel, "curl -fsSL") {
+		t.Fatal("public macOS documentation still presents raw or command-line-secret enrollment as primary")
+	}
+
+	russianBytes, err := os.ReadFile("webdemo/ru/get-started.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	russian := string(russianBytes)
+	russianMacStart := strings.Index(russian, `id="tab-macos"`)
+	if russianMacStart < 0 {
+		t.Fatal("Russian get-started page is missing the bounded macOS setup panel")
+	}
+	russianMacEnd := strings.Index(russian[russianMacStart:], `id="tab-windows"`)
+	if russianMacEnd < 0 {
+		t.Fatal("Russian get-started page is missing the end of the macOS setup panel")
+	}
+	russianMacPanel := russian[russianMacStart : russianMacStart+russianMacEnd]
+	for _, required := range []string{
+		"macOS 12, 13, 14, 15 или 26",
+		"Intel или Apple silicon",
+		"/usr/local/bin/wcf-client",
+		"Подключиться к организации",
+	} {
+		if !strings.Contains(russian, required) {
+			t.Errorf("Russian public macOS copy is missing %q", required)
+		}
+	}
+	if strings.Contains(russianMacPanel, "--app-id") || strings.Contains(russianMacPanel, "curl -fsSL") {
+		t.Fatal("Russian macOS setup still presents raw or command-line-secret enrollment as primary")
+	}
+
+	app := string(appHTML)
+	if !strings.Contains(app, "macOS 12, 13, 14, 15, or 26 · Intel or Apple silicon") {
+		t.Fatal("local-setup download card is missing the exact macOS support contract")
+	}
+	if strings.Contains(app, "macOS 12+") || strings.Contains(app, "macOS 12, 13, 14, 15, or 26 · universal binary") {
+		t.Fatal("local-setup download card still uses open-ended or raw-binary macOS copy")
 	}
 }
 

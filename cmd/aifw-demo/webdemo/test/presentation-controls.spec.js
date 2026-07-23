@@ -11,6 +11,7 @@ const workspaceBootstrap = readFileSync(new URL('../workspace-bootstrap.js', imp
 const sceneLoop = readFileSync(new URL('../scene-loop.js', import.meta.url), 'utf8');
 const rail = readFileSync(new URL('../rail.js', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
+const docs = readFileSync(new URL('../docs.html', import.meta.url), 'utf8');
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const landingI18nKeys = [...landing.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
 
@@ -82,6 +83,15 @@ describe('presentation control contracts', () => {
     expect(app).toContain('Your role can inspect effective policy and immutable history but cannot publish changes.');
     expect(app).toContain("policy.can_manage?'':'disabled'");
     expect(app).toContain('aria-label="Open notifications"');
+  });
+
+  test('client updates are described as notify-only until native installers support automatic installation', () => {
+    expect(app).toContain('automatic fleet installation is not currently supported');
+    expect(app).toContain('<span class="policy-state disabled">Notify only</span>');
+    expect(app).not.toContain('setDeviceAutoUpdateToggle');
+    expect(app).not.toContain('clients update to the latest signed release automatically');
+    expect(docs).toContain('Installation is manual; automatic fleet installation is not currently supported.');
+    expect(docs).not.toContain('whether managed clients install new signed agent releases automatically');
   });
 
   test('admin tenant controls expose only backend-supported state', () => {

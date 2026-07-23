@@ -15,8 +15,12 @@ import (
 )
 
 const (
-	maxReleaseManifestBytes  = 32 << 10
-	maxReleaseChecksumsBytes = 64 << 10
+	maxReleaseManifestBytes    = 32 << 10
+	maxReleaseChecksumsBytes   = 64 << 10
+	legacyMacOSArtifact        = "wcf-client-macos-universal"
+	macOSPackageArtifact       = "wcf-client-macos-universal.pkg"
+	macOSQualificationArtifact = "wcf-client-macos-universal.pkg.qualification.json"
+	macOSDownloadAlias         = "@macos-installer"
 )
 
 var (
@@ -27,6 +31,11 @@ var (
 type releaseManifestArtifact struct {
 	Signing          string `json:"signing"`
 	NativeValidation string `json:"native_validation"`
+	SHA256           string `json:"sha256"`
+	Qualification    struct {
+		Filename string `json:"filename"`
+		SHA256   string `json:"sha256"`
+	} `json:"qualification"`
 }
 
 type releaseManifest struct {
@@ -59,13 +68,14 @@ type downloadReleaseMetadata struct {
 
 var requiredDownloadArtifacts = []string{
 	"wcf-client-windows-amd64.msi",
-	"wcf-client-macos-universal",
+	legacyMacOSArtifact,
 	"wcf-sensor-chrome.zip",
 }
 
 var releaseDownloadArtifactOrder = []string{
 	"wcf-client-windows-amd64.msi",
-	"wcf-client-macos-universal",
+	legacyMacOSArtifact,
+	macOSPackageArtifact,
 	"wcf-client-linux-amd64",
 	"wcf-client-linux-arm64",
 	"wcf-client-linux-amd64.deb",
@@ -77,7 +87,8 @@ var releaseDownloadArtifactOrder = []string{
 
 var downloadArtifactRoutes = map[string]string{
 	"wcf-client-windows-amd64.msi": "/downloads/wcf-client.msi",
-	"wcf-client-macos-universal":   "/downloads/wcf-client-macos",
+	legacyMacOSArtifact:            "/downloads/wcf-client-macos",
+	macOSPackageArtifact:           "/downloads/wcf-client-macos",
 	"wcf-client-linux-amd64":       "/downloads/wcf-client-linux-amd64",
 	"wcf-client-linux-arm64":       "/downloads/wcf-client-linux-arm64",
 	"wcf-client-linux-amd64.deb":   "/downloads/wcf-client-linux-amd64.deb",
@@ -150,7 +161,7 @@ func fetchDownloadReleaseMetadata(ctx context.Context, client *http.Client, base
 	if err := json.Unmarshal(manifestBody, &manifest); err != nil {
 		return downloadReleaseMetadata{}, fmt.Errorf("parse release manifest: %w", err)
 	}
-	if manifest.SchemaVersion < 0 || manifest.SchemaVersion > 3 {
+	if manifest.SchemaVersion < 0 || manifest.SchemaVersion > 4 {
 		return downloadReleaseMetadata{}, errors.New("release manifest has an unsupported schema version")
 	}
 	manifest.Version = strings.TrimSpace(manifest.Version)
@@ -189,8 +200,9 @@ func fetchDownloadReleaseMetadata(ctx context.Context, client *http.Client, base
 	if checksums["version.json"] != manifestChecksum {
 		return downloadReleaseMetadata{}, errors.New("release manifest does not match the published checksum set")
 	}
-	artifacts := make([]downloadArtifactMetadata, 0, len(releaseDownloadArtifactOrder))
-	for _, filename := range releaseDownloadArtifactOrder {
+	artifactFilenames := releaseDownloadArtifactsForSchema(manifest.SchemaVersion)
+	artifacts := make([]downloadArtifactMetadata, 0, len(artifactFilenames))
+	for _, filename := range artifactFilenames {
 		checksum, hasChecksum := checksums[filename]
 		assurance, hasAssurance := manifest.Artifacts[filename]
 		required := requiredReleaseDownloadArtifact(manifest.SchemaVersion, filename)
@@ -223,6 +235,25 @@ func fetchDownloadReleaseMetadata(ctx context.Context, client *http.Client, base
 		if channel == "production" && !validProductionArtifactAssurance(filename, signing, validation) {
 			return downloadReleaseMetadata{}, fmt.Errorf("production assurance is incomplete for %s", filename)
 		}
+		if manifest.SchemaVersion >= 4 && filename == macOSPackageArtifact {
+			artifactDigest := strings.ToLower(strings.TrimSpace(assurance.SHA256))
+			qualificationFilename := strings.TrimSpace(assurance.Qualification.Filename)
+			qualificationDigest := strings.ToLower(strings.TrimSpace(assurance.Qualification.SHA256))
+			if artifactDigest != checksum {
+				return downloadReleaseMetadata{}, errors.New("macOS package assurance does not match its published checksum")
+			}
+			if qualificationFilename != macOSQualificationArtifact ||
+				!releaseChecksumPattern.MatchString(qualificationDigest) ||
+				checksums[qualificationFilename] != qualificationDigest {
+				return downloadReleaseMetadata{}, errors.New("macOS qualification assurance does not match its published checksum")
+			}
+		}
+		if manifest.SchemaVersion >= 4 && filename == "wcf-sensor-chrome.zip" {
+			artifactDigest := strings.ToLower(strings.TrimSpace(assurance.SHA256))
+			if artifactDigest != checksum {
+				return downloadReleaseMetadata{}, errors.New("chrome extension assurance does not match its published checksum")
+			}
+		}
 		artifacts = append(artifacts, downloadArtifactMetadata{
 			Filename:              filename,
 			SHA256:                checksum,
@@ -245,6 +276,9 @@ func fetchDownloadReleaseMetadata(ctx context.Context, client *http.Client, base
 }
 
 func requiredReleaseDownloadArtifact(schemaVersion int, filename string) bool {
+	if !releaseArtifactAppliesToSchema(schemaVersion, filename) {
+		return false
+	}
 	if schemaVersion >= 3 {
 		for _, candidate := range releaseDownloadArtifactOrder {
 			if filename == candidate {
@@ -259,6 +293,27 @@ func requiredReleaseDownloadArtifact(schemaVersion int, filename string) bool {
 		}
 	}
 	return false
+}
+
+func releaseArtifactAppliesToSchema(schemaVersion int, filename string) bool {
+	switch filename {
+	case legacyMacOSArtifact:
+		return schemaVersion < 4
+	case macOSPackageArtifact:
+		return schemaVersion >= 4
+	default:
+		return true
+	}
+}
+
+func releaseDownloadArtifactsForSchema(schemaVersion int) []string {
+	artifacts := make([]string, 0, len(releaseDownloadArtifactOrder))
+	for _, filename := range releaseDownloadArtifactOrder {
+		if releaseArtifactAppliesToSchema(schemaVersion, filename) {
+			artifacts = append(artifacts, filename)
+		}
+	}
+	return artifacts
 }
 
 func versionedDownloadURL(route, version string) string {
@@ -283,7 +338,7 @@ func immutableReleaseBase(latestBase, tag string) (string, error) {
 }
 
 func resolveReleaseDownloadURL(ctx context.Context, client *http.Client, latestBase, filename, requestedVersion string) (string, error) {
-	if filename != "checksums.txt" {
+	if filename != "checksums.txt" && filename != macOSDownloadAlias {
 		if _, ok := downloadArtifactRoutes[filename]; !ok {
 			return "", errors.New("unknown release artifact")
 		}
@@ -307,6 +362,12 @@ func resolveReleaseDownloadURL(ctx context.Context, client *http.Client, latestB
 	}
 	if requestedVersion != "" && metadata.Version != requestedVersion {
 		return "", errors.New("immutable release metadata does not match the requested version")
+	}
+	if filename == macOSDownloadAlias {
+		filename = legacyMacOSArtifact
+		if downloadReleaseContainsArtifact(metadata, macOSPackageArtifact) {
+			filename = macOSPackageArtifact
+		}
 	}
 	if filename != "checksums.txt" && !downloadReleaseContainsArtifact(metadata, filename) {
 		return "", errors.New("requested release artifact is not published")
@@ -442,8 +503,10 @@ func validProductionArtifactAssurance(filename, signing, validation string) bool
 	case "wcf-client-windows-amd64.msi":
 		return signing == "authenticode_verified" &&
 			(validation == "passed" || validation == "enrollment_smoke_passed" || validation == "upgrade_smoke_passed")
-	case "wcf-client-macos-universal":
+	case legacyMacOSArtifact:
 		return signing == "apple_notarized" && validation == "passed"
+	case macOSPackageArtifact:
+		return signing == "apple_notarized" && validation == "production_e2e_upgrade_passed"
 	case "wcf-sensor-chrome.zip":
 		return signing == "browser_store_published" && validation == "passed"
 	default:
@@ -460,7 +523,7 @@ func normalizedNativeValidationState(value string) (string, error) {
 		return "not_recorded", nil
 	}
 	switch value {
-	case "passed", "build_smoke_passed", "package_smoke_passed", "install_smoke_passed", "enrollment_smoke_passed", "upgrade_smoke_passed", "not_run", "not_applicable", "not_recorded":
+	case "passed", "build_smoke_passed", "package_smoke_passed", "install_smoke_passed", "enrollment_smoke_passed", "upgrade_smoke_passed", "production_e2e_upgrade_passed", "not_run", "not_applicable", "not_recorded":
 		return value, nil
 	default:
 		return "", errors.New("release manifest has an invalid native validation state")
