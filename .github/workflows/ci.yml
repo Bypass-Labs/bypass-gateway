@@ -176,7 +176,8 @@ jobs:
           go test -tags=integration ./cmd/aifw-demo -count=1
           go test -tags=integration ./internal/store/migrate -count=1
           go test -tags=integration ./internal/store/pgstore -count=1
-          go test -tags=integration ./internal/audit ./internal/dashboard -count=1
+          go test -tags=integration ./internal/audit -count=1
+          go test -tags=integration ./internal/dashboard -count=1
 
   webdemo:
     runs-on: [self-hosted, Linux, X64, hetzner-ci]
