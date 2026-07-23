@@ -70,9 +70,11 @@ jobs:
         run: GOOS=windows GOARCH=amd64 go build -trimpath ./cmd/wcf-client
 
       - name: Build check — wcf-client (macOS arm64)
+        if: vars.MACOS_RELEASE_ENABLED == 'true'
         run: GOOS=darwin GOARCH=arm64 go build -trimpath ./cmd/wcf-client
 
       - name: Build check — wcf-client (macOS amd64)
+        if: vars.MACOS_RELEASE_ENABLED == 'true'
         run: GOOS=darwin GOARCH=amd64 go build -trimpath ./cmd/wcf-client
 
       - name: Build check — wcf-client (Linux amd64)

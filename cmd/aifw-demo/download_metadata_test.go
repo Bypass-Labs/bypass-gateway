@@ -844,6 +844,14 @@ func TestMacOSAlphaIsOptionalForStablePublication(t *testing.T) {
 	if strings.Count(workflowText, "MACOS_RELEASE_ENABLED") < 8 {
 		t.Fatal("macOS alpha gate is not carried through build, qualification, flattening, and manifest publication")
 	}
+	ciWorkflow, err := os.ReadFile("../../.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ciText := string(ciWorkflow)
+	if strings.Count(ciText, "if: vars.MACOS_RELEASE_ENABLED == 'true'") != 2 {
+		t.Fatal("both Darwin cross-compile checks must be gated by the macOS alpha switch")
+	}
 }
 
 func TestMacOSReleaseQualificationIsExplicitAndArtifactBound(t *testing.T) {
