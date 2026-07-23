@@ -268,6 +268,24 @@ func TestDarwinInstallTransactionCommittedReceiptRejectsInvalidRootLocation(t *t
 	}
 }
 
+func TestDarwinInstallTransactionFileInfoUsesOSStatRepresentation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "candidate")
+	if err := os.WriteFile(path, []byte("candidate"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stat, ok := infoSyscallStat(info)
+	if !ok || stat == nil {
+		t.Fatal("os.FileInfo syscall stat was not recognized")
+	}
+	if stat.Nlink != 1 {
+		t.Fatalf("link count = %d, want 1", stat.Nlink)
+	}
+}
+
 func TestDarwinInstallTransactionReconcilerPreservesSameIDReplacement(t *testing.T) {
 	id := strings.Repeat("4", 32)
 	reconciler, markerPath := newDarwinInstallTestReconciler(t,

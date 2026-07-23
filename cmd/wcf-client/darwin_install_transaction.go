@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -609,11 +610,11 @@ func validateDarwinInstallFile(path, expectedHash string, expectedMode fs.FileMo
 	return nil
 }
 
-func infoSyscallStat(info os.FileInfo) (*unix.Stat_t, bool) {
+func infoSyscallStat(info os.FileInfo) (*syscall.Stat_t, bool) {
 	if info == nil {
 		return nil, false
 	}
-	stat, ok := info.Sys().(*unix.Stat_t)
+	stat, ok := info.Sys().(*syscall.Stat_t)
 	return stat, ok
 }
 
