@@ -107,7 +107,7 @@ make_fake ps \
   'fi' \
   'exit 1'
 make_fake lsof \
-  'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\n" "$WCF_TEST_BINARY"; exit 0; fi' \
+  'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"; exit 0; fi' \
   'case " $* " in *" -a -p "*" -d txt -Fn "*) printf "n/bin/sh\\nn/usr/lib/dyld\\n"; exit 0 ;; esac' \
   'exit 1'
 make_fake pkgutil \

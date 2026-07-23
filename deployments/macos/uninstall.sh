@@ -53,6 +53,13 @@ exists() {
   [ -e "$1" ] || [ -L "$1" ]
 }
 
+process_text_paths() {
+  # Current macOS reports dyld as a second lsof txt entry. It is loader metadata,
+  # not the process executable whose identity these lifecycle checks pin.
+  /usr/sbin/lsof -a -p "$1" -d txt -Fn 2>/dev/null | \
+    sed -n 's/^n//p' | sed '\|^/usr/lib/dyld$|d'
+}
+
 safe_root_directory() {
   path="$1"
   [ -d "$path" ] && [ ! -L "$path" ] || die "reserved parent is not a real directory: $path"
@@ -673,7 +680,7 @@ validate_broker_snapshot() {
   broker_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$work/broker-launchctl.txt")"
   case "$broker_pid" in ''|*[!0-9]*) return 1 ;; esac
   [ "$(ps -p "$broker_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
-    [ "$(/usr/sbin/lsof -a -p "$broker_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ]
+    [ "$(process_text_paths "$broker_pid")" = "$binary" ]
 }
 
 validate_broker_state() {
@@ -790,7 +797,7 @@ if [ "$recovery" = "0" ]; then
     case "$initial_pid" in *[!0-9]*) die "client profile lock holder PID is invalid" ;; esac
     [ "$(ps -p "$initial_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$owner_uid" ] || \
       die "client profile lock is held by a foreign user"
-    [ "$(/usr/sbin/lsof -a -p "$initial_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] || \
+    [ "$(process_text_paths "$initial_pid")" = "$binary" ] || \
       die "client profile lock is held by a foreign executable"
   fi
 
@@ -804,7 +811,7 @@ if [ "$recovery" = "0" ]; then
     case "$runtime_pid" in *[!0-9]*) die "client profile lock holder PID is invalid" ;; esac
     [ "$(ps -p "$runtime_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$owner_uid" ] || \
       die "client profile lock is held by a foreign user"
-    [ "$(/usr/sbin/lsof -a -p "$runtime_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] || \
+    [ "$(process_text_paths "$runtime_pid")" = "$binary" ] || \
       die "client profile lock is held by a foreign executable"
     dashboard_port="${dashboard_addr##*:}"
     [ "$(/usr/sbin/lsof -nP -iTCP:"$dashboard_port" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)" = "$runtime_pid" ] || \

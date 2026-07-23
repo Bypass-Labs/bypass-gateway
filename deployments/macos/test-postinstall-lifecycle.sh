@@ -119,14 +119,14 @@ make_fake ps \
   'if [ "${1:-}" = -p ] && [ "${3:-}" = -o ]; then printf "%s\\n" "$WCF_TEST_UID"; exit 0; fi' \
   'exit 64'
 make_fake lsof \
-  'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\n" "$WCF_TEST_BINARY"; exit 0; fi' \
+  'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"; exit 0; fi' \
   'if [ -n "${WCF_TEST_RUNNING:-}" ] && [ -f "$WCF_TEST_RUNNING" ]; then' \
   '  case " $* " in' \
   '    *" -d txt "*)' \
   '      if [ "$(cat "$WCF_TEST_RUNNING")" = old ]; then' \
-  '        printf "n%s (deleted)\\n" "$WCF_TEST_BINARY"' \
+  '        printf "n%s (deleted)\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"' \
   '      else' \
-  '        printf "n%s\\n" "$WCF_TEST_BINARY"' \
+  '        printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"' \
   '      fi' \
   '      exit 0 ;;' \
   '    *" -t $WCF_TEST_LOCK "*|*" -iTCP:8401 "*) printf "4242\\n"; exit 0 ;;' \

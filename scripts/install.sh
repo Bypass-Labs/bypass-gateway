@@ -11,6 +11,11 @@ die() {
   exit 1
 }
 
+macos_process_text_paths() {
+  /usr/sbin/lsof -a -p "$1" -d txt -Fn 2>/dev/null | \
+    /usr/bin/sed -n 's/^n//p' | /usr/bin/sed '\|^/usr/lib/dyld$|d'
+}
+
 [ -x /usr/bin/curl ] || die "curl is required"
 
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -749,6 +754,11 @@ candidate_launcher_resources="$6"
 request_dir="/private/var/db/ai.webcook.wcf-client.install-request"
 request_path="$request_dir/$request_nonce.request"
 
+macos_process_text_paths() {
+  /usr/sbin/lsof -a -p "$1" -d txt -Fn 2>/dev/null | \
+    /usr/bin/sed -n 's/^n//p' | /usr/bin/sed '\|^/usr/lib/dyld$|d'
+}
+
 [ -f "$root_package" ] && [ ! -L "$root_package" ] && \
   [ "$(/usr/bin/stat -f '%u:%Lp:%l' "$root_package" 2>/dev/null || true)" = "0:600:1" ] || \
   { echo "wcf-client install: root-staged package changed at installer exec boundary" >&2; exit 1; }
@@ -832,7 +842,7 @@ if [ -e "$request_dir" ] || [ -L "$request_dir" ]; then
   stale_live=0
   if [ "$stale_boot" = "$current_boot" ] && \
      [ "$(/bin/ps -p "$stale_pid" -o uid= 2>/dev/null | /usr/bin/tr -d ' ')" = 0 ] && \
-     [ "$(/usr/sbin/lsof -a -p "$stale_pid" -d txt -Fn 2>/dev/null | /usr/bin/sed -n 's/^n//p')" = /usr/sbin/installer ]; then
+     [ "$(macos_process_text_paths "$stale_pid")" = /usr/sbin/installer ]; then
     stale_live=1
   fi
   [ "$stale_live" = 0 ] || \
@@ -1112,7 +1122,7 @@ PY
   BROKER_PID="$(sed -n 's/^[[:space:]]*pid = //p' "$BROKER_LAUNCH_STATE")"
   case "$BROKER_PID" in ''|*[!0-9]*) die "installed routing broker PID is invalid" ;; esac
   [ "$(ps -p "$BROKER_PID" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
-    [ "$(/usr/sbin/lsof -a -p "$BROKER_PID" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$INSTALLED" ] || \
+    [ "$(macos_process_text_paths "$BROKER_PID")" = "$INSTALLED" ] || \
     die "installed routing broker process identity is invalid"
   [ -S "$BROKER_SOCKET" ] && [ "$(stat -f '%u:%Lp' "$BROKER_SOCKET")" = "$INSTALL_UID:600" ] || \
     die "installed routing broker socket authority is invalid"

@@ -103,15 +103,15 @@ make_fake ps \
   'exit 1'
 make_fake lsof \
   'case " $* " in' \
-  '  *" -a -p 4242 -d txt -Fn "*) printf "n/usr/sbin/installer\n"; exit 0 ;;' \
-  '  *" -a -p 6161 -d txt -Fn "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "n%s\n" "$WCF_TEST_BINARY"; exit ;;' \
+  '  *" -a -p 4242 -d txt -Fn "*) printf "n/usr/sbin/installer\nn/usr/lib/dyld\n"; exit 0 ;;' \
+  '  *" -a -p 6161 -d txt -Fn "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "n%s\nn/usr/lib/dyld\n" "$WCF_TEST_BINARY"; exit ;;' \
   '  *" -t $WCF_TEST_CLIENT_LOCK "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "6161\n"; exit ;;' \
   '  *" -iTCP:8401 "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "6161\n"; exit ;;' \
   '  *" -a -p "*" -d txt -Fn "*)' \
   '    requested_pid=""; previous=""' \
   '    for argument in "$@"; do [ "$previous" = -p ] && requested_pid="$argument"; previous="$argument"; done' \
   '    if [ -s "$WCF_TEST_BROKER_PID_FILE" ] && [ "$requested_pid" = "$(cat "$WCF_TEST_BROKER_PID_FILE")" ]; then' \
-  '      printf "n%s\n" "$WCF_TEST_BINARY"' \
+  '      printf "n%s\nn/usr/lib/dyld\n" "$WCF_TEST_BINARY"' \
   '    else' \
   '      printf "n/bin/sh\nn/usr/lib/dyld\n"' \
   '    fi' \

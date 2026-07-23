@@ -2181,7 +2181,8 @@ broker_ready() {
   pid="$(sed -n 's/^[[:space:]]*pid = //p' "$state")"
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
   [[ "$(ps -p "$pid" -o uid= 2>/dev/null | tr -d ' ')" == 0 ]] || return 1
-  [[ "$(/usr/bin/sudo -n /usr/sbin/lsof -a -p "$pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" == "$installed_binary" ]] || return 1
+  [[ "$(/usr/bin/sudo -n /usr/sbin/lsof -a -p "$pid" -d txt -Fn 2>/dev/null | \
+    sed -n 's/^n//p' | sed '\|^/usr/lib/dyld$|d')" == "$installed_binary" ]] || return 1
   [[ -S "$broker_socket" && "$(stat -f '%u:%Lp' "$broker_socket" 2>/dev/null)" == "$(id -u):600" ]]
 }
 
