@@ -242,6 +242,15 @@ jobs:
           AIFW_DEMO_AUDIT_HMAC_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
         run: npm run test:e2e:release
 
+      - name: Upload browser failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: webdemo-browser-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   extension:
     runs-on: [self-hosted, Linux, X64, hetzner-ci]
     timeout-minutes: 20
