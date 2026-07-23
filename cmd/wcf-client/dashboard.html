@@ -515,6 +515,7 @@ node app.mjs</pre>
 })();
 
 let pollTimer;
+let statusFetchInFlight = false;
 let currentState = {};
 let gatewayConnected = false;
 let openDetailId = null; // tracks which detail panel is open — skip re-render when set
@@ -578,6 +579,8 @@ function resolveView(s) {
 
 // ─── Status polling ───
 async function fetchStatus() {
+  if (statusFetchInFlight) return;
+  statusFetchInFlight = true;
   try {
     var s = await api('/api/status');
     currentState = s;
@@ -594,6 +597,8 @@ async function fetchStatus() {
     }
   } catch(e) {
     // connection error — keep showing current view
+  } finally {
+    statusFetchInFlight = false;
   }
 }
 
