@@ -3,7 +3,6 @@ name: Release
 on:
   push:
     tags: ['v*']
-    branches: [main]
   workflow_dispatch:
     inputs:
       candidate_run_id:
@@ -15,7 +14,7 @@ on:
         required: true
         type: string
 
-# Don't run two builds at once; let the first finish.
+# Never cancel a tagged release or protected publication once it has started.
 concurrency:
   # All manual publications serialize globally across versions. Tag candidates
   # remain independent, but vN and vN+1 can never race writes to latest/.
