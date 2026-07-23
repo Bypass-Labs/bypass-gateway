@@ -611,6 +611,63 @@ func (pe *PolicyEnforcer) TrafficExclusions() []clientTrafficExclusion {
 	return exclusions
 }
 
+// systemProxyPolicy is the authenticated routing subset needed by native OS
+// adapters. Process proxy variables can represent only full coverage; host
+// bypasses are meaningful only in all_plus_exclusions.
+type systemProxyPolicy struct {
+	TrafficMode    string
+	HostExclusions []clientTrafficExclusion
+	FullCoverage   bool
+}
+
+func (policy systemProxyPolicy) clone() systemProxyPolicy {
+	policy.HostExclusions = append([]clientTrafficExclusion(nil), policy.HostExclusions...)
+	return policy
+}
+
+func systemProxyPolicyForBundle(bundle clientPolicyBundleV2) systemProxyPolicy {
+	mode := bundle.TrafficModes[clientTrafficOS()]
+	if mode != "all" && mode != "all_plus_exclusions" {
+		mode = "ai_only"
+	}
+	policy := systemProxyPolicy{
+		TrafficMode: mode,
+		FullCoverage: bundle.ApplicationPolicy.Mode == applicationpolicy.ModeAllowlist ||
+			bundle.ApplicationPolicy.Mode == applicationpolicy.ModeMonitor,
+	}
+	if mode == "all_plus_exclusions" {
+		for _, exclusion := range bundle.TrafficExclusions[clientTrafficOS()] {
+			if exclusion.Type == "host" {
+				policy.HostExclusions = append(policy.HostExclusions, exclusion)
+			}
+		}
+	}
+	return policy
+}
+
+func (pe *PolicyEnforcer) SystemProxyPolicy() systemProxyPolicy {
+	pe.mu.RLock()
+	defer pe.mu.RUnlock()
+	mode := pe.trafficModes[clientTrafficOS()]
+	if mode != "all" && mode != "all_plus_exclusions" {
+		mode = "ai_only"
+	}
+	policy := systemProxyPolicy{
+		TrafficMode: mode,
+		FullCoverage: pe.hasApplicationPolicy &&
+			(pe.applicationPolicy.Mode == applicationpolicy.ModeAllowlist ||
+				pe.applicationPolicy.Mode == applicationpolicy.ModeMonitor),
+	}
+	if mode == "all_plus_exclusions" {
+		for _, exclusion := range pe.trafficExclusions[clientTrafficOS()] {
+			if exclusion.Type == "host" {
+				policy.HostExclusions = append(policy.HostExclusions, exclusion)
+			}
+		}
+	}
+	return policy
+}
+
 func (pe *PolicyEnforcer) RequiresFullApplicationCoverage() bool {
 	pe.mu.RLock()
 	synced := pe.synced

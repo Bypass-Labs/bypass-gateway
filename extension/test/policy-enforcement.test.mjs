@@ -181,13 +181,20 @@ test('enforces every managed rule from the canonical pack and every combo partia
   assert.equal(managed.combos.length, 9);
   assert.equal(corpus.length, packIDs.size);
   assert.equal(new Set(corpus.map(entry => entry.id)).size, corpus.length);
+  assert.equal(new Set(corpus.map(entry => entry.near_miss)).size, corpus.length);
 
   detector.loadRules(managed.rules, managed.combos, normalizer(loadSignedConfusables()));
   for (const fixture of corpus) {
     assert.ok(packIDs.has(fixture.id), `unknown corpus rule ${fixture.id}`);
+    assert.equal(typeof fixture.near_miss, 'string', `${fixture.id} has no reviewed near-miss`);
+    assert.ok(fixture.near_miss.length > 0 && fixture.near_miss !== fixture.sample,
+      `${fixture.id} has an invalid reviewed near-miss`);
     const verdict = detector.detect(fixture.sample);
     assert.ok(verdict.matched_rules.includes(fixture.id),
       `${fixture.id} did not match its synthetic corpus sample: ${fixture.sample}`);
+    const nearMissVerdict = detector.detect(fixture.near_miss);
+    assert.deepEqual(nearMissVerdict.matched_rules, [],
+      `${fixture.id} reviewed near-miss matched: ${fixture.near_miss}`);
   }
   for (const combo of managed.combos) {
     const partial = combo.all.slice(0, -1).join(' ');

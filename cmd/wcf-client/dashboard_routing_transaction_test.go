@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -532,6 +533,13 @@ func TestDashboardDisclosesDeviceTrustAndSingleDisableTransaction(t *testing.T) 
 		"system trust store",
 		"Other users' Chromium profiles are not changed",
 		"supported Chromium trust is configured only for this signed-in user",
+		"macOS may ask you to unlock or confirm the current default login Keychain",
+		"WebCook will not modify the System Keychain",
+		"Waiting for Keychain confirmation",
+		"Complete or cancel the login-Keychain confirmation",
+		"Keychain cleanup required",
+		"Keychain recorded by WCF",
+		"Keychain or administrator confirmation",
 		"Routing will be turned off before trust is removed",
 		"tls_trust_cleanup_required",
 		"Finish cleanup",
@@ -548,6 +556,48 @@ func TestDashboardDisclosesDeviceTrustAndSingleDisableTransaction(t *testing.T) 
 	}
 	if strings.Contains(html, "else if (disabling) {\n      var trustResult = await postJSON('/api/tls-inspect'") {
 		t.Fatal("dashboard still splits normal disable across routing and trust requests")
+	}
+}
+
+func TestDashboardTrustCleanupCopyMatchesPlatformOwnership(t *testing.T) {
+	message := dashboardTrustCleanupRequiredMessage("Routing is off")
+	_, _, failureMessage, cleanupRequired := trustOperationFailure(
+		&caTrustOperationError{Code: caTrustCleanupRequiredCode, Err: errors.New("retained trust")},
+		"remove", false, true,
+	)
+	if !cleanupRequired {
+		t.Fatal("cleanup-required trust failure was not retained")
+	}
+	if runtime.GOOS == "darwin" {
+		for _, value := range []string{message, failureMessage, dashboardRoutingAndTrustCleanupRequiredMessage()} {
+			if !strings.Contains(value, "Keychain") || strings.Contains(value, "administrator cleanup") ||
+				strings.Contains(value, "device CA trust") || strings.Contains(value, "current default") ||
+				strings.Contains(value, "login Keychain") {
+				t.Fatalf("macOS cleanup copy does not describe recorded Keychain ownership: %q", value)
+			}
+		}
+		if !strings.Contains(message, "recorded by WCF") {
+			t.Fatalf("macOS cleanup copy does not identify the persisted Keychain: %q", message)
+		}
+		return
+	}
+	if !strings.Contains(message, "administrator cleanup") ||
+		!strings.Contains(dashboardRoutingAndTrustCleanupRequiredMessage(), "device CA trust") {
+		t.Fatalf("device-wide cleanup copy changed unexpectedly: %q", message)
+	}
+}
+
+func TestDashboardDarwinCleanupCopyCoversLegacySystemKeychainOwnership(t *testing.T) {
+	values := []string{
+		dashboardTrustCleanupRequiredMessageForPlatform("Routing is off", "darwin"),
+		dashboardRoutingAndTrustCleanupRequiredMessageForPlatform("darwin"),
+	}
+	for _, value := range values {
+		if !strings.Contains(value, "Keychain recorded by WCF") ||
+			!strings.Contains(value, "administrator confirmation may be required") ||
+			strings.Contains(value, "login Keychain") || strings.Contains(value, "System Keychain") {
+			t.Fatalf("Darwin cleanup copy excludes a recorded legacy System Keychain: %q", value)
+		}
 	}
 }
 

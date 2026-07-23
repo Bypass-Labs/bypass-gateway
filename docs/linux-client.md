@@ -50,6 +50,13 @@ sudo apt install ./wcf-client-linux-amd64.deb
 sudo dnf install ./wcf-client-linux-amd64.rpm
 ```
 
+When using `scripts/install.sh` from a source checkout instead, its default
+`WCF_VERSION=latest` path requires Python 3. It strictly validates the mutable
+`latest/version.json` commit marker, resolves one exact `vMAJOR.MINOR.PATCH`,
+and downloads the manifest, checksums, and binary only from that immutable tag
+prefix. Set an explicit strict tag such as `WCF_VERSION=v1.2.3` to select that
+immutable release directly; the internal binary version must still match.
+
 Enroll and install the per-user service as the normal desktop user, never with
 `sudo`:
 

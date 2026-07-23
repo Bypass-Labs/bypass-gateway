@@ -305,7 +305,7 @@
   <div id="updateBanner" class="card section hidden" style="border-left:3px solid var(--accent);display:flex;align-items:center;gap:12px;justify-content:space-between;">
     <span id="updateText" style="font-size:13px;"></span>
     <span style="display:flex;gap:8px;flex-shrink:0;">
-      <button class="btn btn-primary btn-sm" id="updateBtn" onclick="doUpdate()">Update</button>
+      <button class="btn btn-primary btn-sm" id="updateBtn" onclick="doUpdate()">Download update</button>
       <button class="btn btn-sm" onclick="dismissUpdate()">Not now</button>
     </span>
   </div>
@@ -635,7 +635,28 @@ function policySyncRequiredMessage(s) {
 }
 
 function deviceTrustApprovalRequired(s) {
-  return !!s && (s.platform === 'windows' || s.platform === 'linux') && !!s.tls_inspect && !s.tls_trusted;
+  return !!s && (s.platform === 'windows' || s.platform === 'linux' || s.platform === 'darwin') && !!s.tls_inspect && !s.tls_trusted;
+}
+
+function trustApprovalInstruction(s) {
+  if (s && s.platform === 'darwin') {
+    if (s.routing_operation === 'removing_trust' || s.tls_trust_cleanup_required) {
+      return 'Complete or cancel the Keychain or administrator confirmation.';
+    }
+    return 'Complete or cancel the login-Keychain confirmation.';
+  }
+  return 'Complete or cancel the administrator security prompt.';
+}
+
+function trustCleanupLabel(s) {
+  return s && s.platform === 'darwin' ? 'Keychain cleanup required' : 'Device CA trust cleanup required';
+}
+
+function trustCleanupInstruction(s) {
+  if (s && s.platform === 'darwin') {
+    return 'Routing is off, but WebCook CA trust in the Keychain recorded by WCF still requires cleanup. Keychain or administrator confirmation may be required.';
+  }
+  return 'Routing is off, but the WebCook CA remains trusted for this device. Finish administrator cleanup before retrying.';
 }
 
 function routingEnableConsent(s) {
@@ -644,6 +665,9 @@ function routingEnableConsent(s) {
   }
   if (s && s.platform === 'linux' && deviceTrustApprovalRequired(s)) {
     return "Linux will request administrator approval. WebCook will install its locally generated CA in the system trust store and in supported Chromium trust for this signed-in user so it can inspect supported AI HTTPS traffic. Other users' Chromium profiles are not changed. Continue?";
+  }
+  if (s && s.platform === 'darwin' && deviceTrustApprovalRequired(s)) {
+    return 'macOS may ask you to unlock or confirm the current default login Keychain. WebCook will not modify the System Keychain or request administrator-domain CA trust. Continue?';
   }
   if (s && s.tls_inspect && !s.tls_trusted) {
     return 'Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.';
@@ -658,11 +682,16 @@ function routingDisableConsent(s) {
   if (s && s.platform === 'linux' && (s.tls_trusted || s.tls_trust_cleanup_required)) {
     return 'Disable automatic routing and remove the WebCook CA from this device? Linux will request administrator approval. Routing will be turned off before trust is removed.';
   }
+  if (s && s.platform === 'darwin' && (s.tls_trusted || s.tls_trust_cleanup_required)) {
+    return 'Disable automatic routing and remove the WebCook CA from the Keychain recorded by WCF? macOS may request Keychain or administrator confirmation. Routing will be turned off before trust is removed.';
+  }
   return 'Disable automatic AI routing and remove WebCook CA trust?';
 }
 
-function routingOperationLabel(operation) {
-  if (operation === 'awaiting_administrator') return 'Waiting for administrator approval...';
+function routingOperationLabel(operation, s) {
+  if (operation === 'awaiting_administrator') return s && s.platform === 'darwin'
+    ? 'Waiting for Keychain confirmation...'
+    : 'Waiting for administrator approval...';
   if (operation === 'removing_trust') return 'Removing CA trust...';
   if (operation === 'disabling_routing') return 'Disabling routing...';
   if (operation === 'configuring_routing') return 'Configuring routing...';
@@ -675,8 +704,8 @@ function renderDashboard(s) {
   var routingMayBeActive = routingActive || routingError;
   var trustCleanupRequired = !!s.tls_trust_cleanup_required || s.tls_trust_state === 'cleanup_required';
   var meta = 'v' + s.version + ' \u00b7 ' + s.proxy_addr;
-  if (trustCleanupRequired) meta += ' \u00b7 Device CA trust cleanup required';
-  else if (s.routing_busy) meta += ' \u00b7 ' + routingOperationLabel(s.routing_operation);
+  if (trustCleanupRequired) meta += ' \u00b7 ' + trustCleanupLabel(s);
+  else if (s.routing_busy) meta += ' \u00b7 ' + routingOperationLabel(s.routing_operation, s);
   else if (s.enforcement_ready && s.policy_sync_error) meta += ' \u00b7 Organization protection active (policy refresh delayed)';
   else if (s.enforcement_ready) meta += ' \u00b7 Organization policy active';
   else if (s.enforcement_on && !s.policy_sync_ready) meta += ' \u00b7 Policy sync required before inspected AI traffic can proceed';
@@ -771,11 +800,11 @@ function renderDashboard(s) {
   var policySyncPending = organizationPolicySyncPending(s);
   var tlsStartupBlocked = s.mode === 'org' && !s.tls_inspect;
   if (s.routing_busy) {
-    routingEnable.textContent = routingOperationLabel(s.routing_operation);
+    routingEnable.textContent = routingOperationLabel(s.routing_operation, s);
     routingEnable.disabled = true;
     routingStatus.textContent = s.routing_operation === 'awaiting_administrator'
-      ? 'Complete or cancel the administrator security prompt.'
-      : routingOperationLabel(s.routing_operation);
+      ? trustApprovalInstruction(s)
+      : routingOperationLabel(s.routing_operation, s);
   } else if (routingActive) {
     routingEnable.textContent = s.routing_partial ? 'Routing partially active' : 'System proxy active';
     routingEnable.disabled = true;
@@ -801,7 +830,7 @@ function renderDashboard(s) {
   } else if (trustCleanupRequired) {
     routingEnable.textContent = 'Cleanup required';
     routingEnable.disabled = true;
-    routingStatus.textContent = s.tls_trust_detail || 'Routing is off, but the WebCook CA remains trusted for this device. Finish administrator cleanup before retrying.';
+    routingStatus.textContent = s.tls_trust_detail || trustCleanupInstruction(s);
   } else if (!s.system_proxy_auto_supported) {
     routingEnable.textContent = 'Use Setup Guide';
     routingEnable.disabled = true;
@@ -830,12 +859,12 @@ function renderDashboard(s) {
     tlsBadge.textContent = s.routing_operation === 'awaiting_administrator' ? 'Approval required' : 'Working';
     tlsBadge.style.background = 'var(--warning)';
     tlsBadge.style.color = 'var(--warning-fg)';
-    tlsAction.textContent = routingOperationLabel(s.routing_operation);
+    tlsAction.textContent = routingOperationLabel(s.routing_operation, s);
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = s.routing_operation === 'awaiting_administrator'
-      ? 'Complete or cancel the administrator prompt.'
-      : routingOperationLabel(s.routing_operation);
+      ? trustApprovalInstruction(s)
+      : routingOperationLabel(s.routing_operation, s);
   } else if (routingMayBeActive) {
     tlsAction.textContent = 'Disable';
     tlsAction.dataset.action = 'disable';
@@ -864,7 +893,7 @@ function renderDashboard(s) {
     tlsBadge.style.color = 'var(--danger)';
     tlsAction.textContent = 'Finish cleanup';
     tlsAction.dataset.action = 'cleanup';
-    document.getElementById('tlsDesc').textContent = s.tls_trust_detail || 'Routing is off, but the WebCook CA remains trusted for this device. Administrator approval is required to remove it before setup can be retried.';
+    document.getElementById('tlsDesc').textContent = s.tls_trust_detail || trustCleanupInstruction(s);
   } else if (!s.system_proxy_auto_supported) {
     tlsBadge.textContent = 'Manual setup';
     tlsBadge.style.background = 'var(--warning)';
@@ -906,6 +935,8 @@ function renderDashboard(s) {
       ? 'Windows administrator approval is required to install device-wide CA trust before automatic routing can start.'
       : s.platform === 'linux'
       ? 'Linux administrator approval is required for system CA trust; supported Chromium trust is configured only for this signed-in user.'
+      : s.platform === 'darwin'
+      ? 'macOS login-Keychain confirmation may be required; WebCook does not install this CA in the System Keychain.'
       : 'Enabling routing will request CA trust for deep inspection.');
   } else {
     tlsBadge.textContent = 'Off';
@@ -1509,7 +1540,7 @@ async function doEnableProxy() {
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   btn.textContent = deviceTrustApprovalRequired(currentState) ? 'Waiting for approval...' : 'Setting up...';
-  if (deviceTrustApprovalRequired(currentState)) status.textContent = 'Complete or cancel the administrator prompt.';
+  if (deviceTrustApprovalRequired(currentState)) status.textContent = trustApprovalInstruction(currentState);
   try {
     var data = await postJSON('/api/proxy-env', { enable: true });
     status.textContent = currentState.tls_inspect
@@ -1550,12 +1581,14 @@ async function doToggleInspection() {
     ? 'Remove the remaining WebCook CA trust from this device? Windows may request administrator approval.'
     : currentState.platform === 'linux'
     ? 'Remove the remaining WebCook CA trust from this device? Linux may request administrator approval.'
+    : currentState.platform === 'darwin'
+    ? 'Remove the remaining WebCook CA trust from the Keychain recorded by WCF? macOS may request Keychain or administrator confirmation.'
     : 'Remove the remaining WebCook CA trust from this device?')) return;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   btn.textContent = cleaning ? 'Finishing cleanup...' : (disabling ? 'Disabling...' : (deviceTrustApprovalRequired(currentState) ? 'Waiting for approval...' : 'Enabling...'));
   if (!disabling && !cleaning && deviceTrustApprovalRequired(currentState)) {
-    document.getElementById('tlsDesc').textContent = 'Complete or cancel the administrator prompt.';
+    document.getElementById('tlsDesc').textContent = trustApprovalInstruction(currentState);
   }
   try {
     if (cleaning) await postJSON('/api/tls-inspect', { action: 'remove' });
