@@ -425,7 +425,7 @@ func verifyBundle(item bundleRequest, keys map[string]ed25519.PublicKey, appID, 
 
 func verify(request verificationRequest) (verificationResponse, error) {
 	if request.AppID == "" || len(request.AppID) > 256 || request.TenantID == "" || len(request.TenantID) > 256 {
-		return verificationResponse{}, errors.New("App/tenant identity is invalid")
+		return verificationResponse{}, errors.New("app/tenant identity is invalid")
 	}
 	keys, err := publicKeys(request.JWKS)
 	if err != nil {
