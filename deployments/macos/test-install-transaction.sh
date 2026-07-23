@@ -92,7 +92,7 @@ make_fake dscl \
   'exit 64'
 make_fake ps \
   'if [ "${1:-}" = -p ]; then' \
-  '  if [ -f "$WCF_TEST_DEAD_PID_FILE" ] && [ "${2:-}" = "$(cat "$WCF_TEST_DEAD_PID_FILE")" ]; then exit 1; fi' \
+  '  if [ -f "$WCF_TEST_DEAD_PID_FILE" ] && [ "${2:-}" = "$(cat "$WCF_TEST_DEAD_PID_FILE")" ]; then rm -f "$WCF_TEST_DEAD_PID_FILE" "$WCF_TEST_CLIENT_LOCK"; exit 1; fi' \
   '  case " $* " in' \
   '    *" -o lstart= "*) printf "Mon Jan  1 00:00:00 2001\n" ;;' \
   '    *" -o comm= "*)' \
@@ -108,7 +108,10 @@ make_fake lsof \
   'case " $* " in' \
   '  *" -a -p 4242 -d txt -Fn "*) printf "n/usr/sbin/installer\nn/usr/lib/dyld\n"; exit 0 ;;' \
   '  *" -a -p 6161 -d txt -Fn "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "n%s\nn/usr/lib/dyld\n" "$WCF_TEST_BINARY"; exit ;;' \
-  '  *" -t $WCF_TEST_CLIENT_LOCK "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "6161\n"; exit ;;' \
+  '  *" -t $WCF_TEST_CLIENT_LOCK "*)' \
+  '    if [ -f "$WCF_TEST_CLIENT_LOADED" ]; then printf "6161\n"' \
+  '    elif [ -s "$WCF_TEST_DEAD_PID_FILE" ]; then cat "$WCF_TEST_DEAD_PID_FILE"; fi' \
+  '    exit ;;' \
   '  *" -iTCP:8401 "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "6161\n"; exit ;;' \
   '  *" -a -p "*" -d txt -Fn "*)' \
   '    requested_pid=""; previous=""' \
@@ -195,7 +198,13 @@ make_fake launchctl \
   'fi' \
   'if [ "${1:-}" = kickstart ]; then exit 0; fi' \
   'if [ "${1:-}" = bootout ]; then' \
-  '  case "${2:-}" in system/ai.webcook.wcf-client.routing-broker) "$WCF_TEST_FAKE_BIN/stop-broker" ;; *) rm -f "$WCF_TEST_CLIENT_LOADED" "$WCF_TEST_CLIENT_LOCK" ;; esac' \
+  '  case "${2:-}" in' \
+  '    system/ai.webcook.wcf-client.routing-broker) "$WCF_TEST_FAKE_BIN/stop-broker" ;;' \
+  '    *)' \
+  '      rm -f "$WCF_TEST_CLIENT_LOADED"' \
+  '      if [ "${WCF_TEST_STALE_LOCK_AFTER_BOOTOUT:-0}" = 1 ]; then printf "6161\n" >"$WCF_TEST_DEAD_PID_FILE"' \
+  '      else rm -f "$WCF_TEST_CLIENT_LOCK"; fi ;;' \
+  '  esac' \
   '  exit 0' \
   'fi' \
   'exit 64'
@@ -218,6 +227,7 @@ fixture_env=(
   WCF_TEST_FAKE_BIN="$fake_bin"
   WCF_TEST_CALLS="$client_calls"
   WCF_TEST_DEAD_PID_FILE="$dead_pid_file"
+  WCF_TEST_STALE_LOCK_AFTER_BOOTOUT=1
   WCF_TEST_BOOT_ID=123
 )
 

@@ -1890,10 +1890,13 @@ lock_pids() {
 validate_owned_runtime_pid() {
   pid="$1"
   case "$pid" in ""|*[!0-9]*) die "profile lock holder PID is invalid" ;; esac
-  [ "$(ps -p "$pid" -o uid= 2>/dev/null | tr -d ' ')" = "$owner_uid" ] || \
-    die "profile lock is held by a foreign user"
+  runtime_uid="$(ps -p "$pid" -o uid= 2>/dev/null | tr -d ' ')"
+  [ -n "$runtime_uid" ] || return 1
+  [ "$runtime_uid" = "$owner_uid" ] || die "profile lock is held by a foreign user"
   executable_path="$(process_executable_path "$pid")"
+  [ -n "$executable_path" ] || return 1
   [ "$executable_path" = "$prior_binary" ] || die "profile lock is held by a foreign executable"
+  return 0
 }
 
 dashboard_addr="127.0.0.1:8401"
@@ -1944,12 +1947,14 @@ initial_holders="$(lock_pids)"
 if [ -n "$initial_holders" ]; then
   [ "$(printf '%s\n' "$initial_holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || \
     die "multiple processes hold the client profile lock"
-  validate_owned_runtime_pid "$initial_holders"
+  validate_owned_runtime_pid "$initial_holders" || \
+    die "profile lock holder exited during initial identity validation"
 fi
 if [ "$service_was_loaded" = "1" ]; then
   service_runtime_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$service_state")"
   case "$service_runtime_pid" in ""|*[!0-9]*) die "loaded prior LaunchAgent PID is invalid" ;; esac
-  validate_owned_runtime_pid "$service_runtime_pid"
+  validate_owned_runtime_pid "$service_runtime_pid" || \
+    die "loaded prior LaunchAgent exited during identity validation"
   [ "$initial_holders" = "$service_runtime_pid" ] || \
     die "loaded prior LaunchAgent does not exclusively own the profile lock"
   service_dashboard_port="${dashboard_addr##*:}"
@@ -2123,7 +2128,13 @@ while :; do
   fi
   [ "$(printf '%s\n' "$holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || \
     die "multiple processes hold the client profile lock"
-  validate_owned_runtime_pid "$holders"
+  if ! validate_owned_runtime_pid "$holders"; then
+    # A just-booted-out process may release its advisory lock between lsof's
+    # snapshot and ps identity inspection. Re-read instead of classifying an
+    # already-gone holder as a foreign process.
+    sleep 1
+    continue
+  fi
   if [ "$shutdown_requested" = "0" ]; then
     request_owned_shutdown "$holders"
     shutdown_requested=1
