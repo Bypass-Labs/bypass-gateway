@@ -79,6 +79,14 @@ function packagedMacOSPublishedMetadata() {
   return metadata;
 }
 
+function stablePublishedMetadataWithoutMacOS() {
+  const metadata = packagedMacOSPublishedMetadata();
+  metadata.artifacts = metadata.artifacts.filter(
+    artifact => artifact.filename !== 'wcf-client-macos-universal.pkg',
+  );
+  return metadata;
+}
+
 async function serveDownloadPage(page: Page, metadata: unknown = publishedMetadata()) {
   await page.route(/\/get-started(?:\?.*)?$/, route => route.fulfill({
     status: 200,
@@ -164,6 +172,28 @@ test.describe('download-to-organization handoff', () => {
     await expect(macOSPanel).toContainText('Подключиться к организации');
     await expect(macOSPanel).toContainText('Старый резервный бинарник');
     await expect(macOSPanel).not.toContainText('--app-id');
+  });
+
+  test('schema-v4 keeps stable downloads available while macOS is alpha and unpublished', async ({ page }) => {
+    await serveDownloadPage(page, stablePublishedMetadataWithoutMacOS());
+
+    await page.goto('/get-started');
+    await expect(page.locator('#releaseMetadataStatus')).not.toHaveClass(/error/);
+    await expect(page.locator('[data-download-artifact][data-release-bound="true"]')).toHaveCount(8);
+    const macOSLink = page.getByRole('link', { name: 'Download for macOS' });
+    await expect(macOSLink).toHaveAttribute('aria-disabled', 'true');
+    await expect(macOSLink).not.toHaveAttribute('data-release-bound', 'true');
+    await expect(macOSLink).toHaveAttribute('href', '/downloads/wcf-client-macos');
+    const macOSMetadata = page.locator('[data-release-artifact="wcf-client-macos-universal.pkg"]');
+    await expect(macOSMetadata.locator('[data-release-version]')).toHaveText('Not published in this release');
+    await expect(page.getByRole('link', { name: 'Download for Windows' })).toHaveAttribute(
+      'data-release-bound',
+      'true',
+    );
+    await expect(page.getByRole('link', { name: 'Download AMD64 .deb' })).toHaveAttribute(
+      'data-release-bound',
+      'true',
+    );
   });
 
   test('the exact schema-v2 legacy release binds five published artifacts and leaves packages disabled', async ({ page }) => {

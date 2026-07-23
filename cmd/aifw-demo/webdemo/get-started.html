@@ -1012,12 +1012,23 @@ var schemaFourArtifacts = Object.freeze(schemaThreeArtifacts.map(function(filena
   return filename === 'wcf-client-macos-universal' ? 'wcf-client-macos-universal.pkg' : filename;
 }));
 
+var schemaFourRequiredArtifacts = Object.freeze(schemaFourArtifacts.filter(function(filename) {
+  return filename !== 'wcf-client-macos-universal.pkg';
+}));
+
 var releaseDOMArtifactCount = schemaFourArtifacts.length;
 
 function expectedReleaseArtifacts(schemaVersion) {
   if (schemaVersion === 2) return legacySchemaTwoArtifacts;
   if (schemaVersion === 3) return schemaThreeArtifacts;
   if (schemaVersion === 4) return schemaFourArtifacts;
+  return null;
+}
+
+function requiredReleaseArtifacts(schemaVersion) {
+  if (schemaVersion === 2) return legacySchemaTwoArtifacts;
+  if (schemaVersion === 3) return schemaThreeArtifacts;
+  if (schemaVersion === 4) return schemaFourRequiredArtifacts;
   return null;
 }
 
@@ -1047,7 +1058,10 @@ function validReleaseMetadata(payload) {
       !Array.isArray(payload.artifacts) ||
       !validBoundDownloadURL(payload.checksums_url, '/downloads/checksums.txt', payload.version)) return false;
   var expectedArtifacts = expectedReleaseArtifacts(payload.schema_version);
-  if (!expectedArtifacts || payload.artifacts.length !== expectedArtifacts.length) return false;
+  var requiredArtifacts = requiredReleaseArtifacts(payload.schema_version);
+  if (!expectedArtifacts || !requiredArtifacts ||
+      payload.artifacts.length < requiredArtifacts.length ||
+      payload.artifacts.length > expectedArtifacts.length) return false;
   var expectedFilenames = new Set(expectedArtifacts);
   var filenames = new Set();
   var valid = payload.artifacts.every(function(artifact) {
@@ -1062,7 +1076,8 @@ function validReleaseMetadata(payload) {
       Object.prototype.hasOwnProperty.call(releaseMessages.en.validation, artifact.native_validation_state) &&
       Object.prototype.hasOwnProperty.call(releaseMessages.ru.validation, artifact.native_validation_state);
   });
-  return valid && filenames.size === expectedArtifacts.length;
+  return valid && filenames.size === payload.artifacts.length &&
+    requiredArtifacts.every(function(filename) { return filenames.has(filename); });
 }
 
 function localizedReleaseDate(value, lang) {
@@ -1121,7 +1136,7 @@ async function loadReleaseMetadata() {
     var expectedDOMArtifacts = releaseDOMArtifactCount;
     var cards = Array.from(document.querySelectorAll('[data-release-artifact]'));
     var links = Array.from(document.querySelectorAll('[data-download-artifact]'));
-    if (!publishedArtifacts || artifacts.size !== publishedArtifacts.length ||
+    if (!publishedArtifacts || artifacts.size !== payload.artifacts.length ||
         cards.length !== expectedDOMArtifacts || links.length !== expectedDOMArtifacts) {
       throw new Error('ambiguous artifact metadata');
     }

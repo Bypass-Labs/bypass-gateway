@@ -212,6 +212,63 @@ func TestSchemaFourPublishesNotarizedMacOSPackageAndAliasSelectsIt(t *testing.T)
 	}
 }
 
+func TestSchemaFourAllowsStableReleaseWhileMacOSRemainsAlpha(t *testing.T) {
+	stableArtifacts := slices.DeleteFunc(
+		slices.Clone(releaseDownloadArtifactsForSchema(4)),
+		func(filename string) bool { return filename == macOSPackageArtifact },
+	)
+	const hexDigits = "abcdef0123456789"
+	extensionIndex := slices.Index(stableArtifacts, "wcf-sensor-chrome.zip")
+	if extensionIndex < 0 {
+		t.Fatal("stable schema-v4 fixture is missing the extension")
+	}
+	extensionDigest := strings.Repeat(
+		string(hexDigits[extensionIndex%len(hexDigits)]), 64,
+	)
+	manifest := `{
+		"schema_version":4,
+		"version":"3.1.5",
+		"tag":"v3.1.5",
+		"published":"2026-07-23",
+		"channel":"evaluation",
+		"artifacts":{
+			"wcf-client-windows-amd64.msi":{"signing":"authenticode_verified","native_validation":"upgrade_smoke_passed"},
+			"wcf-client-linux-amd64":{"signing":"unsigned","native_validation":"build_smoke_passed"},
+			"wcf-client-linux-arm64":{"signing":"unsigned","native_validation":"build_smoke_passed"},
+			"wcf-client-linux-amd64.deb":{"signing":"unsigned","native_validation":"install_smoke_passed"},
+			"wcf-client-linux-arm64.deb":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-client-linux-amd64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-client-linux-arm64.rpm":{"signing":"unsigned","native_validation":"package_smoke_passed"},
+			"wcf-sensor-chrome.zip":{"signing":"unpublished","native_validation":"not_run","sha256":"` + extensionDigest + `"}
+		}
+	}`
+	fixture := releaseMetadataFixture(t, manifest, artifactChecksums(stableArtifacts))
+	defer fixture.Close()
+
+	metadata, err := fetchDownloadReleaseMetadata(t.Context(), fixture.Client(), fixture.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(metadata.Artifacts) != len(stableArtifacts) {
+		t.Fatalf(
+			"stable schema-v4 artifact count = %d, want %d",
+			len(metadata.Artifacts), len(stableArtifacts),
+		)
+	}
+	if downloadReleaseContainsArtifact(metadata, macOSPackageArtifact) ||
+		downloadReleaseContainsArtifact(metadata, legacyMacOSArtifact) {
+		t.Fatal("stable schema-v4 metadata exposed an alpha macOS artifact")
+	}
+	for _, filename := range stableArtifacts {
+		_ = findDownloadArtifact(t, metadata, filename)
+	}
+	if _, err := resolveReleaseDownloadURL(
+		t.Context(), fixture.Client(), fixture.URL+"/latest", macOSDownloadAlias, "",
+	); err == nil {
+		t.Fatal("macOS alias resolved even though the alpha package was not published")
+	}
+}
+
 func TestSchemaTwoMetadataPreservesCurrentPublishedArtifactSet(t *testing.T) {
 	legacyArtifacts := []string{
 		"wcf-client-windows-amd64.msi",
@@ -707,11 +764,14 @@ func TestLinuxReleaseArtifactsAndSmokeClaimsStayBound(t *testing.T) {
 			t.Fatalf("release workflow is missing %q", required)
 		}
 	}
-	manifestStart := strings.Index(releaseText, `"schema_version": 4`)
+	manifestStart := strings.Index(releaseText, "- name: Write version manifest")
 	if manifestStart < 0 {
-		t.Fatal("release workflow is missing the schema-v4 manifest")
+		t.Fatal("release workflow is missing the version manifest step")
 	}
 	manifestText := releaseText[manifestStart:]
+	if !strings.Contains(manifestText, `"schema_version": 4`) {
+		t.Fatal("release workflow is missing the schema-v4 manifest")
+	}
 	for filename, validation := range map[string]string{
 		"wcf-client-linux-amd64":     "build_smoke_passed",
 		"wcf-client-linux-arm64":     "build_smoke_passed",
@@ -760,6 +820,29 @@ func TestLinuxReleaseArtifactsAndSmokeClaimsStayBound(t *testing.T) {
 		if !strings.Contains(ciText, required) {
 			t.Fatalf("CI workflow is missing %q", required)
 		}
+	}
+}
+
+func TestMacOSAlphaIsOptionalForStablePublication(t *testing.T) {
+	workflow, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflowText := string(workflow)
+	for _, required := range []string{
+		"if: ${{ github.event_name == 'push' && vars.MACOS_RELEASE_ENABLED == 'true' }}",
+		"qualify-release-candidate:",
+		"needs: [qualify-release-candidate, qualify-macos-release]",
+		"vars.MACOS_RELEASE_ENABLED != 'true' || needs.qualify-macos-release.result == 'success'",
+		"if: vars.MACOS_RELEASE_ENABLED == 'true'",
+		`if os.environ.get("MACOS_RELEASE_ENABLED") == "true":`,
+	} {
+		if !strings.Contains(workflowText, required) {
+			t.Fatalf("optional macOS release workflow is missing %q", required)
+		}
+	}
+	if strings.Count(workflowText, "MACOS_RELEASE_ENABLED") < 8 {
+		t.Fatal("macOS alpha gate is not carried through build, qualification, flattening, and manifest publication")
 	}
 }
 
@@ -818,23 +901,33 @@ func TestMacOSReleaseQualificationIsExplicitAndArtifactBound(t *testing.T) {
 			t.Fatalf("macOS qualification validator is missing explicit field %s", field)
 		}
 	}
-	if count := strings.Count(workflowText, `"native_validation": "passed"`); count != 1 {
-		t.Fatalf("release workflow full-pass validation claims=%d, want one exact extension claim", count)
+	if strings.Contains(workflowText, `"native_validation": "passed"`) {
+		t.Fatal("release workflow statically claims a native pass without optional macOS qualification")
 	}
-	manifestStart := strings.Index(workflowText, `"schema_version": 4`)
+	manifestStart := strings.Index(workflowText, "- name: Write version manifest")
 	if manifestStart < 0 {
+		t.Fatal("release workflow is missing its version manifest step")
+	}
+	manifestText := workflowText[manifestStart:]
+	if !strings.Contains(manifestText, `"schema_version": 4`) {
 		t.Fatal("release workflow is missing its schema-v4 manifest")
 	}
-	extensionStart := strings.Index(workflowText[manifestStart:], `"wcf-sensor-chrome.zip": {`)
+	extensionStart := strings.Index(manifestText, `"wcf-sensor-chrome.zip": {`)
 	if extensionStart < 0 {
 		t.Fatal("release workflow is missing its schema-v4 extension assurance")
 	}
-	extensionEntry := workflowText[manifestStart+extensionStart:]
+	extensionEntry := manifestText[extensionStart:]
 	extensionEnd := strings.Index(extensionEntry, "},")
 	if extensionEnd < 0 ||
-		!strings.Contains(extensionEntry[:extensionEnd], `"native_validation": "passed"`) ||
+		!strings.Contains(extensionEntry[:extensionEnd], `"native_validation": "not_run"`) ||
 		!strings.Contains(extensionEntry[:extensionEnd], `"sha256": extension_sha256`) {
-		t.Fatal("extension native pass is not scoped to the exact schema-v4 ZIP digest")
+		t.Fatal("extension assurance does not default to the exact unqualified schema-v4 ZIP digest")
+	}
+	if !strings.Contains(
+		workflowText,
+		`artifacts[extension.name]["native_validation"] = "passed"`,
+	) {
+		t.Fatal("extension native pass is not restored by exact macOS qualification")
 	}
 	if strings.Contains(workflowText, "--level release") {
 		t.Fatal("release workflow can still promote self-asserted native smoke booleans")
