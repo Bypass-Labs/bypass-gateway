@@ -215,9 +215,18 @@ one-way identity hashes. Never include a QA private key, App ID, token,
 credential, prompt/response, host/path content, client configuration, or CA
 private material.
 
-Public release automation is deliberately two-run. A tag push builds and
-retains the notarized candidate plus its native and Safari attestations for 30
-days but never publishes it. After QA downloads that exact candidate, completes
+macOS is an alpha, opt-in release platform. A false or missing repository
+variable `MACOS_RELEASE_ENABLED` excludes macOS from candidate builds, stable
+release success criteria, published assets, and `version.json`; Windows, Linux,
+and the Chrome extension still use the normal immutable two-run publication
+flow. Setting `MACOS_RELEASE_ENABLED=true` restores every Apple signing,
+notarization, native QA, and protected-environment gate below—none are weakened
+or bypassed.
+
+When macOS publication is enabled, its release automation is deliberately
+two-run. A tag push builds and retains the notarized candidate plus its native
+and Safari attestations for 30 days but never publishes it. After QA downloads
+that exact candidate, completes
 the production-enrollment, true-prior-upgrade, and required native lab-matrix
 journeys, and installs the signed attestations in the protected `macos-production-qualification` GitHub
 Environment, an authorized operator manually dispatches the **Release**
@@ -233,7 +242,8 @@ authority data fails closed once any prior release exists. The candidate-run
 creation date supplies the byte-stable manifest date, so a recoverable rerun
 can reproduce the same `version.json`.
 
-Candidate `1.0.224` is the one reviewed packaging bootstrap. Its prior-upgrade
+The first macOS package candidate, `1.0.224`, is the reviewed packaging
+bootstrap. Its prior-upgrade
 evidence must describe the official unsigned, Gatekeeper-rejected raw
 `v1.0.223` binary truthfully and repeat the exact object in
 `prior-release-bootstrap.json`; pass that file through
@@ -277,7 +287,8 @@ immutable-prefix checks deliberately return metadata unavailable. That brief
 fail-closed window cannot expose staged payloads.
 
 Repository configuration for that flow includes
-`MACOS_SAFARI_QUALIFICATION_ENABLED=true`; optional `MACOS_RELEASE_RUNNER` for a
+`MACOS_RELEASE_ENABLED=true`; `MACOS_SAFARI_QUALIFICATION_ENABLED=true`;
+optional `MACOS_RELEASE_RUNNER` for a
 dedicated ephemeral GUI Mac; the Apple variables/secrets listed in the QA
 handoff; and the environment public keys, signed-attestation secrets, and exact
 evidence-file secrets listed there. It also requires repository variables

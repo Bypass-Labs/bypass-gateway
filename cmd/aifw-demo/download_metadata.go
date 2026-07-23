@@ -280,6 +280,12 @@ func requiredReleaseDownloadArtifact(schemaVersion int, filename string) bool {
 		return false
 	}
 	if schemaVersion >= 3 {
+		// Schema v4 can describe a stable Windows/Linux/extension release while
+		// macOS remains an opt-in alpha. If the package is present, its checksum,
+		// notarization, and qualification binding are still mandatory below.
+		if schemaVersion >= 4 && filename == macOSPackageArtifact {
+			return false
+		}
 		for _, candidate := range releaseDownloadArtifactOrder {
 			if filename == candidate {
 				return true

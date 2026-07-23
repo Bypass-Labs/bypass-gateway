@@ -369,7 +369,7 @@ func TestMacOSNativeQualificationBindsPublishedChromeExtension(t *testing.T) {
 		`--extension-zip "$extension_zip"`,
 		`--expected-extension-version "$extension_version"`,
 		`qualification_data.get("extension_zip_sha256") != extension_sha256`,
-		`"native_validation": "passed"`,
+		`artifacts[extension.name]["native_validation"] = "passed"`,
 		`"sha256": extension_sha256`,
 		"published extension bytes differ from the native qualification",
 	} {
@@ -377,10 +377,9 @@ func TestMacOSNativeQualificationBindsPublishedChromeExtension(t *testing.T) {
 			t.Errorf("macOS extension qualification is missing %q", required)
 		}
 	}
-	if strings.Contains(workflow, `"wcf-sensor-chrome.zip": {
-				      "signing": "unpublished",
-				      "native_validation": "not_run"`) {
-		t.Fatal("release manifest still labels the natively qualified extension not_run")
+	if !strings.Contains(workflow, `"wcf-sensor-chrome.zip": {`) ||
+		!strings.Contains(workflow, `"native_validation": "not_run"`) {
+		t.Fatal("release manifest does not default the extension to unqualified")
 	}
 }
 

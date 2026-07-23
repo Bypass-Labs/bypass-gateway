@@ -88,8 +88,13 @@ Record these values at the start and reject any later mismatch:
 | Manifest | Schema 4; exact package membership, checksum, qualification checksum, `apple_notarized`, and native-validation result |
 | QA inputs | Commit or SHA-256 for the native harness, corpus, mock gateway, and controlled upstream fixture |
 
-Tagged releases fail closed unless all Apple release configuration exists:
+macOS is an alpha, opt-in release platform. With `MACOS_RELEASE_ENABLED` false
+or absent, tagged candidates and stable publication omit macOS without blocking
+Windows, Linux, or the Chrome extension. macOS artifacts are not listed in the
+stable manifest in that state. When macOS is enabled, its tagged build and
+publication fail closed unless all Apple release configuration exists:
 
+- repository variable `MACOS_RELEASE_ENABLED=true`;
 - repository variable `APPLE_SIGNING_ENABLED=true`;
 - repository variable `MACOS_SAFARI_QUALIFICATION_ENABLED=true`;
 - optional repository variable `MACOS_RELEASE_RUNNER`, naming the dedicated,
@@ -105,8 +110,9 @@ Tagged releases fail closed unless all Apple release configuration exists:
 - secrets `APPLE_NOTARY_KEY_P8_B64`, `APPLE_NOTARY_KEY_ID`, and
   `APPLE_NOTARY_ISSUER_ID`.
 
-The tag run retains one immutable cross-platform candidate set. It therefore
-also fails before Windows signing unless `AZURE_SIGNING_ENABLED=true`, the
+The tag run always retains the immutable stable-platform candidate set and adds
+the macOS candidate only when explicitly enabled. It fails before Windows
+signing unless `AZURE_SIGNING_ENABLED=true`, the
 `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, and `AZURE_SIGNING_PROFILE`
 repository variables are populated, and the `AZURE_TENANT_ID`,
 `AZURE_CLIENT_ID`, and `AZURE_CLIENT_SECRET` repository secrets are available.
