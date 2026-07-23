@@ -19,6 +19,9 @@ ROOT_SOURCE_STAGE = (ROOT / "scripts/qa/macos-root-source-stage.py").read_text(e
 ROUTING_MUTATOR = (ROOT / "deployments/macos/wcf-routing-mutator.m").read_text(
     encoding="utf-8"
 )
+INSTALL_TRANSACTION = (ROOT / "cmd/wcf-client/darwin_install_transaction.go").read_text(
+    encoding="utf-8"
+)
 
 
 def require(condition, message):
@@ -42,6 +45,11 @@ for lifecycle_script_name, lifecycle_script in (
         and '/usr/sbin/lsof -a -p "$1" -d txt' not in lifecycle_script,
         f"{lifecycle_script_name} identifies executables from unstable lsof txt mappings",
     )
+require(
+    '"/bin/ps", "-p", pidText, "-o", "comm="' in INSTALL_TRANSACTION
+    and '"/usr/sbin/lsof", "-a", "-p", pidText, "-d", "txt"' not in INSTALL_TRANSACTION,
+    "receipt reconciler identifies executables from unstable lsof txt mappings",
+)
 require("pre-authorized non-interactive sudo" in SMOKE, "pre-authorized sudo contract is absent")
 require("/usr/bin/sudo -n /usr/bin/true" in SMOKE,
         "initial non-interactive sudo proof is absent")

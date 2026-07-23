@@ -873,8 +873,8 @@ func (reconciler *darwinInstallTransactionReconciler) validateClientRuntime(ctx 
 	if err != nil || strings.TrimSpace(string(uidOutput)) != strconv.FormatUint(uint64(transaction.OwnerUID), 10) {
 		return errors.New("committed client process owner is invalid")
 	}
-	textOutput, err := reconciler.runCommand(ctx, "/usr/sbin/lsof", "-a", "-p", pidText, "-d", "txt", "-Fn")
-	if err != nil || strings.TrimSpace(strings.TrimPrefix(string(textOutput), "n")) != reconciler.paths.binary {
+	executableOutput, err := reconciler.runCommand(ctx, "/bin/ps", "-p", pidText, "-o", "comm=")
+	if err != nil || strings.TrimSpace(string(executableOutput)) != reconciler.paths.binary {
 		return errors.New("committed client executable is invalid")
 	}
 	dashboardOutput, err := reconciler.runCommand(ctx, "/usr/bin/plutil", "-extract", "dashboard_addr", "raw", "-o", "-", configPath)
