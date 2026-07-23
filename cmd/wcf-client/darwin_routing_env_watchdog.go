@@ -94,12 +94,7 @@ func startDarwinRoutingEnvironmentWatchdog() (*darwinRoutingEnvironmentWatchdog,
 		process:        command.Process,
 		done:           make(chan struct{}),
 	}
-	go func() {
-		watchdog.stateMu.Lock()
-		watchdog.err = command.Wait()
-		watchdog.stateMu.Unlock()
-		close(watchdog.done)
-	}()
+	go watchdog.waitForExit(command.Wait)
 	_ = readyReader.SetReadDeadline(time.Now().Add(darwinRoutingEnvironmentWatchdogStartWait))
 	var ready [1]byte
 	_, readyErr := io.ReadFull(readyReader, ready[:])
@@ -117,6 +112,14 @@ func startDarwinRoutingEnvironmentWatchdog() (*darwinRoutingEnvironmentWatchdog,
 		return nil, fmt.Errorf("start routing environment watchdog: %w", readyErr)
 	}
 	return watchdog, nil
+}
+
+func (watchdog *darwinRoutingEnvironmentWatchdog) waitForExit(wait func() error) {
+	waitErr := wait()
+	watchdog.stateMu.Lock()
+	watchdog.err = waitErr
+	watchdog.stateMu.Unlock()
+	close(watchdog.done)
 }
 
 func runDarwinRoutingEnvironmentWatchdog() error {
