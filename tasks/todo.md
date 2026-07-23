@@ -452,6 +452,7 @@ Files:
 - [v] Make the five workspace screenshot checks independent of the optional tool database while retaining DB-backed functional coverage; the PostgreSQL-backed visual subset now passes 5/5 without changing baselines.
 - [v] Remove a time-sensitive modal-close height assertion that raced Rules hydration while retaining the real position, width, and scroll invariants; the four-viewport check passed three consecutive DB-backed runs.
 - [v] Run the complete PostgreSQL-backed browser release suite: 193/193 applicable tests passed, with exactly five installed-product cases reserved for the native harness.
+- [v] Reproduce and fix the native harness clearing its committed-source staging helper before first use; the new safety regression, 74 deployment tests, shell syntax, and pristine-refusal contract pass.
 - [ ] Resolve only confirmed macOS service, routing, trust, package, evidence, and release-safety defects with regression coverage.
 - [ ] Build the exact universal, release-shaped package and qualify local install/enrollment, routing and trust, policy/rule enforcement, Chrome/Safari/app traffic, Activity, restart/offline/update, and pristine uninstall without routing OpenAI traffic.
 - [ ] Run production QA only with a dedicated QA identity/organization, reviewed evidence authorities, controlled upstream, and a package whose exact bytes already passed local qualification.
