@@ -175,6 +175,7 @@ jobs:
         run: go test -short -count=1 -race ./...
 
       - name: macOS qualification evidence validator tests
+        if: vars.MACOS_RELEASE_ENABLED == 'true'
         run: |
           python3 -m unittest \
             deployments/macos/test_validate_qualification.py \
