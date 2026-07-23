@@ -202,7 +202,7 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 }
 
 func (d *Dashboard) bindSystemProxyPolicyReconciler(enforcer *PolicyEnforcer) {
-	if enforcer != nil {
+	if enforcer != nil && systemProxyPolicyReconciliationRequired() {
 		enforcer.SetSystemProxyPolicyReconciler(d.reconcileSystemProxyPolicy)
 	}
 }

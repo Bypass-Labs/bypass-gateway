@@ -107,6 +107,10 @@ func setSystemProxy(proxyAddr, dashboardAddr, caCertPath string) error {
 		systemProxyPolicy{TrafficMode: "ai_only"})
 }
 
+func systemProxyPolicyReconciliationRequired() bool {
+	return true
+}
+
 func setSystemProxyForPolicy(proxyAddr, dashboardAddr, caCertPath string, policy systemProxyPolicy) error {
 	if darwinRoutingDirectPACForTests {
 		return setSystemProxyForPolicyLegacyDarwin(proxyAddr, dashboardAddr, caCertPath, policy)

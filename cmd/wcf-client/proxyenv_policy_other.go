@@ -2,6 +2,10 @@
 
 package main
 
+func systemProxyPolicyReconciliationRequired() bool {
+	return false
+}
+
 func setSystemProxyForPolicy(proxyAddr, dashboardAddr, certPath string, _ systemProxyPolicy) error {
 	return setSystemProxy(proxyAddr, dashboardAddr, certPath)
 }
