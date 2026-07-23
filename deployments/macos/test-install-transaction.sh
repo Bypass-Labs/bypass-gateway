@@ -80,7 +80,7 @@ make_fake id \
   'if [ "${1:-}" = -un ]; then printf "%s\n" "$WCF_TEST_USER"; exit 0; fi' \
   'exit 64'
 make_fake dscl \
-  'if [ "${2:-}" = -list ]; then printf "%s %s\n" "$WCF_TEST_USER" "$WCF_TEST_UID"; exit 0; fi' \
+  'if [ "${2:-}" = -list ]; then printf "nobody -2\n%s %s\n" "$WCF_TEST_USER" "$WCF_TEST_UID"; exit 0; fi' \
   'if [ "${2:-}" = -read ]; then' \
   '  case " $* " in' \
   '    *" GeneratedUID NFSHomeDirectory RecordName UniqueID "*)' \

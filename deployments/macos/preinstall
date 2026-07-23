@@ -1719,6 +1719,10 @@ if [ "$owner_from_record" = "0" ]; then
     [ "$user_count" -le 512 ] || die "local user list is too large"
     [ -z "${candidate_extra:-}" ] || die "local user record is malformed"
     case "$candidate_user" in *[!A-Za-z0-9._-]*) die "local user record is malformed" ;; esac
+    if [ "$candidate_uid" = "-2" ]; then
+      [ "$candidate_user" = "nobody" ] || die "local user record is malformed"
+      continue
+    fi
     case "$candidate_uid" in ""|*[!0-9]*) die "local user record is malformed" ;; esac
     [ "$candidate_uid" -ge 500 ] || continue
     [ "$candidate_user" != "$owner_user" ] || continue
