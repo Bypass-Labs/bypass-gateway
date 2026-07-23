@@ -1020,6 +1020,10 @@ if [ "$owner_record_present" = "0" ]; then
     [ "$user_count" -le 512 ] || exit 1
     [ -z "${candidate_extra:-}" ] || exit 1
     case "$candidate_user" in *[!A-Za-z0-9._-]*) exit 1 ;; esac
+    if [ "$candidate_uid" = "-2" ]; then
+      [ "$candidate_user" = "nobody" ] || exit 1
+      continue
+    fi
     case "$candidate_uid" in ""|*[!0-9]*) exit 1 ;; esac
     [ "$candidate_uid" -ge 500 ] || continue
     [ "$candidate_user" != "$console_user" ] || continue

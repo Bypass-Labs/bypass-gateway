@@ -56,6 +56,7 @@ make_fake stat \
   'exec /usr/bin/stat "$@"'
 make_fake dscl \
   'if [ "${2:-}" = -list ]; then' \
+  '  printf "nobody -2\\n"' \
   '  printf "%s %s\\n" "$WCF_TEST_USER" "$WCF_TEST_UID"' \
   '  [ -z "${WCF_TEST_FOREIGN_HOME:-}" ] || printf "foreign-wcf-user 999\\n"' \
   '  exit 0' \
