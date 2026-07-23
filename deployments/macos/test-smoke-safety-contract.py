@@ -16,6 +16,9 @@ UNINSTALL = (ROOT / "deployments/macos/uninstall.sh").read_text(encoding="utf-8"
 INSTALL_WRAPPER = (ROOT / "scripts/install.sh").read_text(encoding="utf-8")
 UPSTREAM = (ROOT / "scripts/qa/linux-fake-ai-upstream.py").read_text(encoding="utf-8")
 ROOT_SOURCE_STAGE = (ROOT / "scripts/qa/macos-root-source-stage.py").read_text(encoding="utf-8")
+ROUTING_MUTATOR = (ROOT / "deployments/macos/wcf-routing-mutator.m").read_text(
+    encoding="utf-8"
+)
 
 
 def require(condition, message):
@@ -24,6 +27,11 @@ def require(condition, message):
 
 
 require("passwordless sudo" not in SMOKE, "obsolete passwordless-sudo contract remains")
+require(
+    'proxies[@"ProxyAutoConfigEnable"] = [NSNumber numberWithInt:' in ROUTING_MUTATOR
+    and 'proxies[@"ProxyAutoConfigEnable"] = @(' not in ROUTING_MUTATOR,
+    "routing mutator does not persist CFNetwork-compatible numeric PAC enable flags",
+)
 require("pre-authorized non-interactive sudo" in SMOKE, "pre-authorized sudo contract is absent")
 require("/usr/bin/sudo -n /usr/bin/true" in SMOKE,
         "initial non-interactive sudo proof is absent")
