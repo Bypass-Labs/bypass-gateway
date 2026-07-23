@@ -5,6 +5,14 @@ import (
 	"fmt"
 )
 
+// startupMayBootstrapCATrust reports whether this process may initiate a new
+// trust mutation. A background service must never manufacture an interactive
+// Keychain/UAC prompt during login or crash recovery. It may still restore PAC
+// routing when the exact WCF CA is already trusted and owned.
+func startupMayBootstrapCATrust() bool {
+	return startupMayInstallCATrust() && !runningAsBackgroundService()
+}
+
 // reconcileStartupRoutingTrust prevents persisted WCF routing from steering
 // HTTPS into interception after the exact CA was removed or became unusable.
 func reconcileStartupRoutingTrust(proxyAddr, dashboardAddr, certPath string,
@@ -58,6 +66,55 @@ func (d *Dashboard) activateStartupRouting(proxyAddr, dashboardAddr, certPath st
 	return enabled, nil
 }
 
+// reconcileSystemProxyPolicy updates native process-routing semantics before
+// the enforcer publishes a newly authenticated bundle. A failed rotation
+// disables every exactly owned route and environment value; the previous
+// policy remains published until a later sync can reconcile conclusively.
+func (d *Dashboard) reconcileSystemProxyPolicy(next systemProxyPolicy) error {
+	if !systemProxySupported() {
+		return nil
+	}
+	if !d.beginRoutingOperation("reconciling_policy_routing") {
+		return errors.New("another routing or CA trust operation is already in progress")
+	}
+	defer d.finishRoutingOperation()
+
+	hooks := d.resolvedRoutingHooks()
+	snap := d.cfg.Snapshot()
+	current := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+	if routingIsConclusiveWCFInactive(current) {
+		return nil
+	}
+	if current.State == routingStateError || current.State == routingStateDeploymentBlocked ||
+		current.State == routingStateUnsupported {
+		return fmt.Errorf("inspect routing before policy rotation: %s", current.Detail)
+	}
+
+	d.setPendingSystemProxyPolicy(&next)
+	// Both mutation and its postcondition inspection must resolve the same
+	// authenticated policy. The enforcer deliberately publishes next only
+	// after this function returns successfully, so clearing pending here would
+	// make inspection compare the new environment to the still-published old
+	// policy and tear down a valid exclusion rotation.
+	defer d.setPendingSystemProxyPolicy(nil)
+	setErr := hooks.setProxy(snap.ProxyAddr, snap.DashboardAddr, d.caCertPath())
+	if setErr == nil {
+		after := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+		if after.Ready {
+			return nil
+		}
+		setErr = fmt.Errorf("native routing policy rotation ended in %s: %s", after.State, after.Detail)
+	}
+
+	clearErr := hooks.clearProxy(snap.ProxyAddr, snap.DashboardAddr, d.caCertPath())
+	after := hooks.inspect(snap.ProxyAddr, snap.DashboardAddr)
+	if !routingIsConclusiveWCFInactive(after) {
+		return errors.Join(setErr, clearErr,
+			fmt.Errorf("native routing policy rotation failed and exact WCF routing remains %s", after.State))
+	}
+	return errors.Join(fmt.Errorf("native routing policy rotation failed; exact WCF routing was disabled: %w", setErr), clearErr)
+}
+
 // activateStartupRoutingLocked applies the same fail-safe transaction contract
 // as the dashboard Enable action. Callers must hold routingMu.
 func (d *Dashboard) activateStartupRoutingLocked(proxyAddr, dashboardAddr, certPath string,
@@ -73,7 +130,7 @@ func (d *Dashboard) activateStartupRoutingLocked(proxyAddr, dashboardAddr, certP
 	routing := hooks.inspect(proxyAddr, dashboardAddr)
 	trustedBefore := hooks.isTrusted(certPath)
 	if d.routingStatusSnapshot().TrustCleanupRequired || hooks.cleanupTrust() {
-		message := "WebCook CA trust cleanup is required before startup routing can be enabled"
+		message := dashboardTrustCleanupRequiredMessage("Startup routing remains off")
 		d.recordTrustResult(caTrustCleanupRequiredCode, message, true)
 		return false, errors.New(message)
 	}
@@ -140,7 +197,7 @@ func (d *Dashboard) activateStartupRoutingLocked(proxyAddr, dashboardAddr, certP
 		message := "startup CA installation completed without trusting the exact certificate"
 		code := caTrustInstallFailedCode
 		if outcome.failed() {
-			message = "startup CA verification failed and administrator cleanup is required"
+			message = dashboardTrustCleanupRequiredMessage("Startup CA verification failed")
 			code = caTrustCleanupRequiredCode
 		}
 		d.recordTrustResult(code, message, outcome.CleanupRequired)
@@ -184,10 +241,10 @@ func (d *Dashboard) rollbackStartupRouting(proxyAddr, dashboardAddr, certPath st
 		(!routingInactive && (trusted || hooks.cleanupTrust())))
 	if cleanupRequired {
 		code := caTrustCleanupRequiredCode
-		message := "startup routing failed and is off, but WebCook CA trust requires administrator cleanup"
+		message := dashboardTrustCleanupRequiredMessage("Startup routing failed and is off")
 		if !routingInactive {
 			code = "routing_and_trust_cleanup_required"
-			message = "startup routing and WebCook CA trust both require administrator cleanup"
+			message = dashboardRoutingAndTrustCleanupRequiredMessage()
 		}
 		d.recordTrustResult(code, message, true)
 		return errors.Join(setupErr, clearErr, trustOutcome.Err, errors.New(message))

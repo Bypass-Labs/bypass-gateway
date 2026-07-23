@@ -152,6 +152,9 @@ func TestDashboardStatusReturnsJSONRegardlessOfEnrollment(t *testing.T) {
 			if !strings.Contains(rec.Body.String(), tc.wantState) {
 				t.Fatalf("response missing %s: %s", tc.wantState, rec.Body.String())
 			}
+			if strings.Contains(rec.Body.String(), `"app_id"`) || strings.Contains(rec.Body.String(), "app-1") {
+				t.Fatalf("status response exposed the enrollment App ID: %s", rec.Body.String())
+			}
 		})
 	}
 }

@@ -16,8 +16,9 @@ import (
 )
 
 type runtimeRuleCorpusFixture struct {
-	ID     string `json:"id"`
-	Sample string `json:"sample"`
+	ID       string `json:"id"`
+	Sample   string `json:"sample"`
+	NearMiss string `json:"near_miss"`
 }
 
 func loadRuntimeRuleCorpus(t *testing.T) []runtimeRuleCorpusFixture {
@@ -122,6 +123,9 @@ func TestRuntimeManagedRulesMatchEntireCorpusThroughProviderJSONWire(t *testing.
 			for _, fixture := range corpus {
 				fixture := fixture
 				t.Run(fixture.ID, func(t *testing.T) {
+					if strings.TrimSpace(fixture.NearMiss) == "" || fixture.NearMiss == fixture.Sample {
+						t.Fatalf("managed rule %s has no distinct reviewed near-miss", fixture.ID)
+					}
 					body, err := provider.body(fixture.Sample)
 					if err != nil {
 						t.Fatalf("marshal provider request: %v", err)
@@ -129,6 +133,13 @@ func TestRuntimeManagedRulesMatchEntireCorpusThroughProviderJSONWire(t *testing.
 					verdict := requireRuntimeRuleOnce(t, enforcer.EvaluateRuntimeRules(provider.host, string(body)), fixture.ID)
 					if verdict.RuleVersion != desktopManagedRuleSet.Version || verdict.PolicyVersion != bundle.PolicyVersion || verdict.BundleVersion != bundle.BundleVersion {
 						t.Fatalf("managed rule %s lost signed bundle identity: %+v", fixture.ID, verdict)
+					}
+					nearMissBody, err := provider.body(fixture.NearMiss)
+					if err != nil {
+						t.Fatalf("marshal reviewed near-miss request: %v", err)
+					}
+					if verdicts := enforcer.EvaluateRuntimeRules(provider.host, string(nearMissBody)); len(verdicts) != 0 {
+						t.Fatalf("managed rule %s reviewed near-miss %q produced outcomes %+v", fixture.ID, fixture.NearMiss, verdicts)
 					}
 				})
 			}
