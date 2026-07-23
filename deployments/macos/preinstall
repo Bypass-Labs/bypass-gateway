@@ -177,11 +177,11 @@ current_boot_identity() {
     sed -E 's/^.*sec = ([0-9]+),.*$/\1/'
 }
 
-process_text_paths() {
-  # Current macOS reports dyld as a second lsof txt entry. It is loader metadata,
-  # not the process executable whose identity these lifecycle checks pin.
-  /usr/sbin/lsof -a -p "$1" -d txt -Fn 2>/dev/null | \
-    sed -n 's/^n//p' | sed '\|^/usr/lib/dyld$|d'
+process_executable_path() {
+  # Tahoe reports dyld plus lazily mapped logging, ICU, and timezone data as
+  # lsof txt entries. ps comm is the single kernel-reported executable path.
+  ps -p "$1" -o comm= 2>/dev/null | \
+    sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//'
 }
 
 process_identity() {
@@ -1087,7 +1087,7 @@ read_install_request() {
   request_is_live=0
   if [ "$request_boot_id" = "$current_boot_id" ] && \
      [ "$(ps -p "$request_installer_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
-     [ "$(process_text_paths "$request_installer_pid")" = "/usr/sbin/installer" ]; then
+     [ "$(process_executable_path "$request_installer_pid")" = "/usr/sbin/installer" ]; then
     request_is_live=1
   fi
   if [ "$request_is_live" = "0" ]; then
@@ -1408,7 +1408,7 @@ validate_restarted_client_snapshot() {
   restart_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$restart_state")"
   case "$restart_pid" in ""|*[!0-9]*) return 1 ;; esac
   [ "$(ps -p "$restart_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$owner_uid" ] && \
-    [ "$(process_text_paths "$restart_pid")" = "$prior_binary" ] || return 1
+    [ "$(process_executable_path "$restart_pid")" = "$prior_binary" ] || return 1
   restart_lock="$owner_home/.wcf/.client-instance.lock"
   [ -f "$restart_lock" ] && [ ! -L "$restart_lock" ] && \
     [ "$(stat -f '%u:%Lp' "$restart_lock" 2>/dev/null || true)" = "$owner_uid:600" ] && \
@@ -1775,7 +1775,7 @@ validate_prior_broker_snapshot() {
   broker_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$work/broker-launchctl.txt")"
   case "$broker_pid" in ''|*[!0-9]*) return 1 ;; esac
   [ "$(ps -p "$broker_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
-    [ "$(process_text_paths "$broker_pid")" = "$prior_binary" ]
+    [ "$(process_executable_path "$broker_pid")" = "$prior_binary" ]
 }
 
 validate_prior_broker_state() {
@@ -1892,8 +1892,8 @@ validate_owned_runtime_pid() {
   case "$pid" in ""|*[!0-9]*) die "profile lock holder PID is invalid" ;; esac
   [ "$(ps -p "$pid" -o uid= 2>/dev/null | tr -d ' ')" = "$owner_uid" ] || \
     die "profile lock is held by a foreign user"
-  text_paths="$(process_text_paths "$pid")"
-  [ "$text_paths" = "$prior_binary" ] || die "profile lock is held by a foreign executable"
+  executable_path="$(process_executable_path "$pid")"
+  [ "$executable_path" = "$prior_binary" ] || die "profile lock is held by a foreign executable"
 }
 
 dashboard_addr="127.0.0.1:8401"

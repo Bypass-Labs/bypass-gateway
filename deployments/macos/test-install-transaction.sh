@@ -95,7 +95,10 @@ make_fake ps \
   '  if [ -f "$WCF_TEST_DEAD_PID_FILE" ] && [ "${2:-}" = "$(cat "$WCF_TEST_DEAD_PID_FILE")" ]; then exit 1; fi' \
   '  case " $* " in' \
   '    *" -o lstart= "*) printf "Mon Jan  1 00:00:00 2001\n" ;;' \
-  '    *" -o comm= "*) if [ "${2:-}" = 6161 ]; then printf "%s\n" "$WCF_TEST_BINARY"; else printf "/bin/sh\n"; fi ;;' \
+  '    *" -o comm= "*)' \
+  '      if [ "${2:-}" = 4242 ]; then printf "/usr/sbin/installer\n"' \
+  '      elif [ "${2:-}" = 6161 ] || { [ -s "$WCF_TEST_BROKER_PID_FILE" ] && [ "${2:-}" = "$(cat "$WCF_TEST_BROKER_PID_FILE")" ]; }; then printf "%s\n" "$WCF_TEST_BINARY"' \
+  '      else printf "/bin/sh\n"; fi ;;' \
   '    *) if [ "${2:-}" = 6161 ]; then printf "%s\n" "$WCF_TEST_UID"; else printf "0\n"; fi ;;' \
   '  esac' \
   '  exit 0' \
