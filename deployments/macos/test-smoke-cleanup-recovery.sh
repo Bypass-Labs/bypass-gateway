@@ -69,6 +69,7 @@ launchctl() {
 }
 lifecycle_recovery_present=0
 install_lifecycle_recovery_present() { ((lifecycle_recovery_present == 1)); }
+remove_empty_install_transaction_root() { return 0; }
 
 watchdog_pid=""
 enrollment_pid=""

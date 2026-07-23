@@ -541,6 +541,21 @@ install_lifecycle_recovery_present() {
   return 1
 }
 
+remove_empty_install_transaction_root() {
+  if /usr/bin/sudo -n /bin/test ! -e "$install_transaction_root" && \
+     /usr/bin/sudo -n /bin/test ! -L "$install_transaction_root"; then
+    return 0
+  fi
+  /usr/bin/sudo -n /bin/test -d "$install_transaction_root" && \
+    /usr/bin/sudo -n /bin/test ! -L "$install_transaction_root" && \
+    [[ "$(/usr/bin/sudo -n /usr/bin/stat -f '%u:%Lp' "$install_transaction_root" 2>/dev/null)" == '0:700' ]] && \
+    [[ -z "$(/usr/bin/sudo -n /usr/bin/find "$install_transaction_root" \
+      -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]] && \
+    /usr/bin/sudo -n /bin/rmdir "$install_transaction_root" && \
+    /usr/bin/sudo -n /bin/test ! -e "$install_transaction_root" && \
+    /usr/bin/sudo -n /bin/test ! -L "$install_transaction_root"
+}
+
 assert_reconciled_install_transaction() {
   /usr/bin/sudo -n /bin/test -d "$install_transaction_root" && \
     /usr/bin/sudo -n /bin/test ! -L "$install_transaction_root" && \
@@ -2088,6 +2103,11 @@ cleanup() {
     preserve_client_recovery=1
     printf '%s\n' \
       'macos-client-smoke: retained the package lifecycle transaction, installed client, and broker recovery assets for exact retry' >&2
+  elif ! remove_empty_install_transaction_root; then
+    cleanup_failed=1
+    preserve_client_recovery=1
+    printf '%s\n' \
+      'macos-client-smoke: could not safely remove the empty package lifecycle transaction root' >&2
   fi
   if ((preserve_client_recovery == 0)) && [[ -x "$installed_binary" ]]; then
     if ! "$installed_binary" --remove >/dev/null 2>&1; then

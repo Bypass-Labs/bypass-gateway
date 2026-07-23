@@ -222,6 +222,12 @@ for extra_args, expected_error in (
 require("assert_reconciled_install_transaction" in SMOKE and
         "package_lifecycle_receipt_reconciliation_verified" in SMOKE,
         "native smoke does not prove broker receipt reconciliation")
+require("remove_empty_install_transaction_root() {" in SMOKE and
+        'stat -f \'%u:%Lp\' "$install_transaction_root"' in SMOKE and
+        'find "$install_transaction_root"' in SMOKE and
+        '-mindepth 1 -maxdepth 1 -print -quit' in SMOKE and
+        '/bin/rmdir "$install_transaction_root"' in SMOKE,
+        "native smoke does not safely remove its empty lifecycle root")
 require('len(payload) > 4096 or b"\\x00" in payload or b"\\r" in payload' in SMOKE and
         'item.get(key) != value for key, value in expected_candidate.items()' in SMOKE and
         '"fresh", "package_with_broker", "package_with_broker"' in SMOKE,
