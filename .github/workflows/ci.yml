@@ -221,10 +221,21 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Allocate demo listener
+        run: |
+          port="$(python3 - <<'PY'
+          import socket
+
+          with socket.socket() as listener:
+              listener.bind(("127.0.0.1", 0))
+              print(listener.getsockname()[1])
+          PY
+          )"
+          echo "DEMO_URL=http://127.0.0.1:$port" >> "$GITHUB_ENV"
+
       - name: Presentation browser tests
         env:
           PLAYWRIGHT_START_SERVER: '1'
-          DEMO_URL: http://127.0.0.1:48082
           DEMO_ADMIN_EMAIL: presentation@example.test
           DEMO_ADMIN_PASSWORD: Presentation-Test-Only-2026!
           AIFW_DEMO_DATABASE_URL: postgres://aifw:aifw-ci-only@127.0.0.1:5432/aifw_ci?sslmode=disable
