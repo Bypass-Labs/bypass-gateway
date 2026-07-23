@@ -3,9 +3,8 @@ name: Release
 on:
   push:
     tags: ['v*']
-    branches: [main]
 
-# Don't run two builds at once; let the first finish.
+# Never cancel a tagged release once its build has started.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
