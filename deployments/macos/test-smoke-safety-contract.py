@@ -12,10 +12,22 @@ SMOKE = (ROOT / "scripts/qa/macos-client-smoke.sh").read_text(encoding="utf-8")
 PREINSTALL = (ROOT / "deployments/macos/preinstall").read_text(encoding="utf-8")
 POSTINSTALL = (ROOT / "deployments/macos/postinstall").read_text(encoding="utf-8")
 BUILD_PACKAGE = (ROOT / "deployments/macos/build-package.sh").read_text(encoding="utf-8")
+INSTALLER_WELCOME = (ROOT / "deployments/macos/installer-ui/welcome.html").read_text(
+    encoding="utf-8"
+)
+INSTALLER_CONCLUSION = (ROOT / "deployments/macos/installer-ui/conclusion.html").read_text(
+    encoding="utf-8"
+)
 UNINSTALL = (ROOT / "deployments/macos/uninstall.sh").read_text(encoding="utf-8")
 INSTALL_WRAPPER = (ROOT / "scripts/install.sh").read_text(encoding="utf-8")
 UPSTREAM = (ROOT / "scripts/qa/linux-fake-ai-upstream.py").read_text(encoding="utf-8")
 ROOT_SOURCE_STAGE = (ROOT / "scripts/qa/macos-root-source-stage.py").read_text(encoding="utf-8")
+ROUTING_MUTATOR = (ROOT / "deployments/macos/wcf-routing-mutator.m").read_text(
+    encoding="utf-8"
+)
+INSTALL_TRANSACTION = (ROOT / "cmd/wcf-client/darwin_install_transaction.go").read_text(
+    encoding="utf-8"
+)
 
 
 def require(condition, message):
@@ -24,6 +36,26 @@ def require(condition, message):
 
 
 require("passwordless sudo" not in SMOKE, "obsolete passwordless-sudo contract remains")
+require(
+    'proxies[@"ProxyAutoConfigEnable"] = [NSNumber numberWithInt:' in ROUTING_MUTATOR
+    and 'proxies[@"ProxyAutoConfigEnable"] = @(' not in ROUTING_MUTATOR,
+    "routing mutator does not persist CFNetwork-compatible numeric PAC enable flags",
+)
+for lifecycle_script_name, lifecycle_script in (
+    ("preinstall", PREINSTALL),
+    ("postinstall", POSTINSTALL),
+    ("uninstaller", UNINSTALL),
+):
+    require(
+        'ps -p "$1" -o comm=' in lifecycle_script
+        and '/usr/sbin/lsof -a -p "$1" -d txt' not in lifecycle_script,
+        f"{lifecycle_script_name} identifies executables from unstable lsof txt mappings",
+    )
+require(
+    '"/bin/ps", "-p", pidText, "-o", "comm="' in INSTALL_TRANSACTION
+    and '"/usr/sbin/lsof", "-a", "-p", pidText, "-d", "txt"' not in INSTALL_TRANSACTION,
+    "receipt reconciler identifies executables from unstable lsof txt mappings",
+)
 require("pre-authorized non-interactive sudo" in SMOKE, "pre-authorized sudo contract is absent")
 require("/usr/bin/sudo -n /usr/bin/true" in SMOKE,
         "initial non-interactive sudo proof is absent")
@@ -222,6 +254,12 @@ for extra_args, expected_error in (
 require("assert_reconciled_install_transaction" in SMOKE and
         "package_lifecycle_receipt_reconciliation_verified" in SMOKE,
         "native smoke does not prove broker receipt reconciliation")
+require("remove_empty_install_transaction_root() {" in SMOKE and
+        'stat -f \'%u:%Lp\' "$install_transaction_root"' in SMOKE and
+        'find "$install_transaction_root"' in SMOKE and
+        '-mindepth 1 -maxdepth 1 -print -quit' in SMOKE and
+        '/bin/rmdir "$install_transaction_root"' in SMOKE,
+        "native smoke does not safely remove its empty lifecycle root")
 require('len(payload) > 4096 or b"\\x00" in payload or b"\\r" in payload' in SMOKE and
         'item.get(key) != value for key, value in expected_candidate.items()' in SMOKE and
         '"fresh", "package_with_broker", "package_with_broker"' in SMOKE,
@@ -528,6 +566,36 @@ require('installer -dominfo -plist -pkg "$output"' in BUILD_PACKAGE and
         "package build does not verify Installer domain eligibility")
 require('productbuild --distribution "$custom_distribution"' in BUILD_PACKAGE,
         "package build does not consume its custom Distribution")
+require(
+    'print "    <welcome file=\\"welcome.html\\"/>"' in BUILD_PACKAGE
+    and 'print "    <conclusion file=\\"conclusion.html\\"/>"' in BUILD_PACKAGE,
+    "package build does not declare exact branded Installer pages",
+)
+require(
+    '--resources "$installer_resources"' in BUILD_PACKAGE,
+    "package build does not package its offline Installer resources",
+)
+require(
+    '"Distribution", "Resources", "wcf-client-component.pkg"' in INSTALL_WRAPPER
+    and '{"welcome.html", "conclusion.html"}' in INSTALL_WRAPPER
+    and 'welcome[0].attrib != {"file": "welcome.html"}' in INSTALL_WRAPPER
+    and 'conclusion[0].attrib != {"file": "conclusion.html"}' in INSTALL_WRAPPER,
+    "install wrapper does not verify the exact branded Installer resource surface",
+)
+for installer_page_name, installer_page in (
+    ("welcome", INSTALLER_WELCOME),
+    ("conclusion", INSTALLER_CONCLUSION),
+):
+    require(
+        installer_page.count('<svg class="shield" viewBox="0 0 40 44"') == 1
+        and "#12E993" in installer_page
+        and "#FF4D63" in installer_page,
+        f"{installer_page_name} Installer page does not contain the inline WebCook shield",
+    )
+    require(
+        re.search(r'<script|(?:src|href)="https?://', installer_page, re.IGNORECASE) is None,
+        f"{installer_page_name} Installer page contains executable or remote content",
+    )
 require('chmod 0775 "$applications"' in BUILD_PACKAGE and
         'new = "./Applications\\t40775\\t0/80"' in BUILD_PACKAGE and
         'archive[offset + 30 : offset + 36] = b"000120"' in BUILD_PACKAGE,

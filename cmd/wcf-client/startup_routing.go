@@ -5,6 +5,19 @@ import (
 	"fmt"
 )
 
+func shouldAutoActivateRouting(snap ConfigSnapshot) bool {
+	switch snap.Mode {
+	case "guest":
+		return true
+	case "selfserve":
+		return snap.AuthToken != ""
+	case "org":
+		return snap.Enrolled()
+	default:
+		return false
+	}
+}
+
 // startupMayBootstrapCATrust reports whether this process may initiate a new
 // trust mutation. A background service must never manufacture an interactive
 // Keychain/UAC prompt during login or crash recovery. It may still restore PAC

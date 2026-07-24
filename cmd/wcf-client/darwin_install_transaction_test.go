@@ -192,34 +192,38 @@ func TestDarwinInstallTransactionCommittedReceiptUsesSupportedExactInventories(t
 		bomLines = append(bomLines, "./"+path)
 	}
 	bom := strings.Join(bomLines, "\n") + "\n"
-	commands := make([]string, 0, 3)
-	reconciler := &darwinInstallTransactionReconciler{
-		runCommand: func(_ context.Context, executable string, arguments ...string) ([]byte, error) {
-			if executable != "/usr/sbin/pkgutil" || len(arguments) != 2 ||
-				arguments[1] != darwinInstallTransactionPkgID {
-				t.Fatalf("unexpected receipt command: %s %q", executable, arguments)
+	for name, location := range map[string]string{"current empty root": "", "legacy slash root": "/"} {
+		t.Run(name, func(t *testing.T) {
+			commands := make([]string, 0, 3)
+			reconciler := &darwinInstallTransactionReconciler{
+				runCommand: func(_ context.Context, executable string, arguments ...string) ([]byte, error) {
+					if executable != "/usr/sbin/pkgutil" || len(arguments) != 2 ||
+						arguments[1] != darwinInstallTransactionPkgID {
+						t.Fatalf("unexpected receipt command: %s %q", executable, arguments)
+					}
+					commands = append(commands, arguments[0])
+					switch arguments[0] {
+					case "--pkg-info":
+						return []byte("package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\nlocation: " + location + "\ninstall-time: 123\n"), nil
+					case "--files":
+						return []byte(files), nil
+					case "--lsbom":
+						return []byte(bom), nil
+					default:
+						t.Fatalf("unsupported pkgutil command used: %s", arguments[0])
+						return nil, nil
+					}
+				},
 			}
-			commands = append(commands, arguments[0])
-			switch arguments[0] {
-			case "--pkg-info":
-				return []byte("package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\nlocation: /\ninstall-time: 123\n"), nil
-			case "--files":
-				return []byte(files), nil
-			case "--lsbom":
-				return []byte(bom), nil
-			default:
-				t.Fatalf("unsupported pkgutil command used: %s", arguments[0])
-				return nil, nil
+			if err := reconciler.validateCommittedReceipt(context.Background(), darwinInstallTransaction{
+				CandidatePackageVersion: "1.2.3",
+			}); err != nil {
+				t.Fatal(err)
 			}
-		},
-	}
-	if err := reconciler.validateCommittedReceipt(context.Background(), darwinInstallTransaction{
-		CandidatePackageVersion: "1.2.3",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := strings.Join(commands, ","), "--pkg-info,--files,--lsbom"; got != want {
-		t.Fatalf("receipt commands = %s, want %s", got, want)
+			if got, want := strings.Join(commands, ","), "--pkg-info,--files,--lsbom"; got != want {
+				t.Fatalf("receipt commands = %s, want %s", got, want)
+			}
+		})
 	}
 
 	for name, payload := range map[string][]byte{
@@ -235,6 +239,50 @@ func TestDarwinInstallTransactionCommittedReceiptUsesSupportedExactInventories(t
 				t.Fatal("invalid receipt inventory was accepted")
 			}
 		})
+	}
+}
+
+func TestDarwinInstallTransactionCommittedReceiptRejectsInvalidRootLocation(t *testing.T) {
+	for name, metadata := range map[string]string{
+		"non-root":         "package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\nlocation: /Applications\ninstall-time: 123\n",
+		"missing":          "package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\ninstall-time: 123\n",
+		"duplicate empty":  "package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\nlocation: \nlocation: \ninstall-time: 123\n",
+		"duplicate legacy": "package-id: ai.webcook.wcf-client\nversion: 1.2.3\nvolume: /\nlocation: /\nlocation: /\ninstall-time: 123\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			reconciler := &darwinInstallTransactionReconciler{
+				runCommand: func(_ context.Context, executable string, arguments ...string) ([]byte, error) {
+					if executable != "/usr/sbin/pkgutil" || len(arguments) != 2 ||
+						arguments[0] != "--pkg-info" || arguments[1] != darwinInstallTransactionPkgID {
+						t.Fatalf("unexpected receipt command: %s %q", executable, arguments)
+					}
+					return []byte(metadata), nil
+				},
+			}
+			if err := reconciler.validateCommittedReceipt(context.Background(), darwinInstallTransaction{
+				CandidatePackageVersion: "1.2.3",
+			}); err == nil {
+				t.Fatal("invalid root receipt location was accepted")
+			}
+		})
+	}
+}
+
+func TestDarwinInstallTransactionFileInfoUsesOSStatRepresentation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "candidate")
+	if err := os.WriteFile(path, []byte("candidate"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stat, ok := infoSyscallStat(info)
+	if !ok || stat == nil {
+		t.Fatal("os.FileInfo syscall stat was not recognized")
+	}
+	if stat.Nlink != 1 {
+		t.Fatalf("link count = %d, want 1", stat.Nlink)
 	}
 }
 
@@ -374,8 +422,8 @@ func TestDarwinInstallTransactionClientRuntimeBindsProcessAndHealth(t *testing.T
 	}{
 		{name: "exact runtime"},
 		{name: "launchd PID differs from lock", override: map[string][]byte{"lsof-lock": []byte("4343\n")}, wantErr: true},
-		{name: "foreign owner", override: map[string][]byte{"ps": []byte("999\n")}, wantErr: true},
-		{name: "foreign executable", override: map[string][]byte{"lsof-text": []byte("n/tmp/foreign\n")}, wantErr: true},
+		{name: "foreign owner", override: map[string][]byte{"ps-uid": []byte("999\n")}, wantErr: true},
+		{name: "foreign executable", override: map[string][]byte{"ps-comm": []byte("/tmp/foreign\n")}, wantErr: true},
 		{name: "foreign listener", override: map[string][]byte{"lsof-listener": []byte("4343\n")}, wantErr: true},
 		{name: "wrong health version", override: map[string][]byte{"curl": []byte(`{"status":"ok","version":"9.9.9"}`)}, wantErr: true},
 		{name: "non-loopback dashboard", override: map[string][]byte{"plutil": []byte("192.0.2.1:8401\n")}, wantErr: true},
@@ -384,8 +432,8 @@ func TestDarwinInstallTransactionClientRuntimeBindsProcessAndHealth(t *testing.T
 		t.Run(test.name, func(t *testing.T) {
 			responses := map[string][]byte{
 				"lsof-lock":     []byte("4242\n"),
-				"ps":            []byte(fmt.Sprintf("%d\n", os.Getuid())),
-				"lsof-text":     []byte("n" + binary + "\n"),
+				"ps-uid":        []byte(fmt.Sprintf("%d\n", os.Getuid())),
+				"ps-comm":       []byte(binary + "\n"),
 				"plutil":        []byte("127.0.0.1:8401\n"),
 				"lsof-listener": []byte("4242\n"),
 				"curl":          []byte(`{"status":"ok","version":"1.2.3"}`),
@@ -399,7 +447,11 @@ func TestDarwinInstallTransactionClientRuntimeBindsProcessAndHealth(t *testing.T
 					key := ""
 					switch executable {
 					case "/bin/ps":
-						key = "ps"
+						if len(arguments) == 4 && arguments[3] == "uid=" {
+							key = "ps-uid"
+						} else if len(arguments) == 4 && arguments[3] == "comm=" {
+							key = "ps-comm"
+						}
 					case "/usr/bin/plutil":
 						key = "plutil"
 					case "/usr/bin/curl":
@@ -408,8 +460,6 @@ func TestDarwinInstallTransactionClientRuntimeBindsProcessAndHealth(t *testing.T
 						switch {
 						case len(arguments) == 2 && arguments[0] == "-t":
 							key = "lsof-lock"
-						case len(arguments) > 0 && arguments[0] == "-a":
-							key = "lsof-text"
 						default:
 							key = "lsof-listener"
 						}

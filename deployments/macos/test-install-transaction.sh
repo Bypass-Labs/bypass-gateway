@@ -80,7 +80,7 @@ make_fake id \
   'if [ "${1:-}" = -un ]; then printf "%s\n" "$WCF_TEST_USER"; exit 0; fi' \
   'exit 64'
 make_fake dscl \
-  'if [ "${2:-}" = -list ]; then printf "%s %s\n" "$WCF_TEST_USER" "$WCF_TEST_UID"; exit 0; fi' \
+  'if [ "${2:-}" = -list ]; then printf "nobody -2\n%s %s\n" "$WCF_TEST_USER" "$WCF_TEST_UID"; exit 0; fi' \
   'if [ "${2:-}" = -read ]; then' \
   '  case " $* " in' \
   '    *" GeneratedUID NFSHomeDirectory RecordName UniqueID "*)' \
@@ -92,25 +92,34 @@ make_fake dscl \
   'exit 64'
 make_fake ps \
   'if [ "${1:-}" = -p ]; then' \
-  '  if [ -f "$WCF_TEST_DEAD_PID_FILE" ] && [ "${2:-}" = "$(cat "$WCF_TEST_DEAD_PID_FILE")" ]; then exit 1; fi' \
-  '  if [ "${2:-}" = 6161 ] && [ " $* " != " -p 6161 -o lstart= " ]; then printf "%s\n" "$WCF_TEST_UID"; exit 0; fi' \
-  '  case " $* " in *" -o lstart= "*) printf "Mon Jan  1 00:00:00 2001\n" ;; *) printf "0\n" ;; esac' \
+  '  if [ -f "$WCF_TEST_DEAD_PID_FILE" ] && [ "${2:-}" = "$(cat "$WCF_TEST_DEAD_PID_FILE")" ]; then rm -f "$WCF_TEST_DEAD_PID_FILE" "$WCF_TEST_CLIENT_LOCK"; exit 1; fi' \
+  '  case " $* " in' \
+  '    *" -o lstart= "*) printf "Mon Jan  1 00:00:00 2001\n" ;;' \
+  '    *" -o comm= "*)' \
+  '      if [ "${2:-}" = 4242 ]; then printf "/usr/sbin/installer\n"' \
+  '      elif [ "${2:-}" = 6161 ] || { [ -s "$WCF_TEST_BROKER_PID_FILE" ] && [ "${2:-}" = "$(cat "$WCF_TEST_BROKER_PID_FILE")" ]; }; then printf "%s\n" "$WCF_TEST_BINARY"' \
+  '      else printf "/bin/sh\n"; fi ;;' \
+  '    *) if [ "${2:-}" = 6161 ]; then printf "%s\n" "$WCF_TEST_UID"; else printf "0\n"; fi ;;' \
+  '  esac' \
   '  exit 0' \
   'fi' \
   'exit 1'
 make_fake lsof \
   'case " $* " in' \
-  '  *" -a -p 4242 -d txt -Fn "*) printf "n/usr/sbin/installer\n"; exit 0 ;;' \
-  '  *" -a -p 6161 -d txt -Fn "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "n%s\n" "$WCF_TEST_BINARY"; exit ;;' \
-  '  *" -t $WCF_TEST_CLIENT_LOCK "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "6161\n"; exit ;;' \
+  '  *" -a -p 4242 -d txt -Fn "*) printf "n/usr/sbin/installer\nn/usr/lib/dyld\n"; exit 0 ;;' \
+  '  *" -a -p 6161 -d txt -Fn "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "n%s\nn/usr/lib/dyld\n" "$WCF_TEST_BINARY"; exit ;;' \
+  '  *" -t $WCF_TEST_CLIENT_LOCK "*)' \
+  '    if [ -f "$WCF_TEST_CLIENT_LOADED" ]; then printf "6161\n"' \
+  '    elif [ -s "$WCF_TEST_DEAD_PID_FILE" ]; then cat "$WCF_TEST_DEAD_PID_FILE"; fi' \
+  '    exit ;;' \
   '  *" -iTCP:8401 "*) [ -f "$WCF_TEST_CLIENT_LOADED" ] && printf "6161\n"; exit ;;' \
   '  *" -a -p "*" -d txt -Fn "*)' \
   '    requested_pid=""; previous=""' \
   '    for argument in "$@"; do [ "$previous" = -p ] && requested_pid="$argument"; previous="$argument"; done' \
   '    if [ -s "$WCF_TEST_BROKER_PID_FILE" ] && [ "$requested_pid" = "$(cat "$WCF_TEST_BROKER_PID_FILE")" ]; then' \
-  '      printf "n%s\n" "$WCF_TEST_BINARY"' \
+  '      printf "n%s\nn/usr/lib/dyld\n" "$WCF_TEST_BINARY"' \
   '    else' \
-  '      printf "n/bin/sh\n"' \
+  '      printf "n/bin/sh\nn/usr/lib/dyld\n"' \
   '    fi' \
   '    exit 0 ;;' \
   'esac' \
@@ -118,7 +127,7 @@ make_fake lsof \
 make_fake sysctl 'printf "{ sec = %s, usec = 0 } Mon Jan  1 00:00:00 2001\n" "$WCF_TEST_BOOT_ID"'
 make_fake pkgutil \
   'case "${1:-}" in' \
-  '  --pkg-info) [ -s "$WCF_TEST_RECEIPT" ] && printf "package-id: ai.webcook.wcf-client\nversion: %s\nvolume: /\nlocation: /\ninstall-time: 123\n" "$(cat "$WCF_TEST_RECEIPT")" ;;' \
+  '  --pkg-info) [ -s "$WCF_TEST_RECEIPT" ] && printf "package-id: ai.webcook.wcf-client\nversion: %s\nvolume: /\nlocation: \ninstall-time: 123\n" "$(cat "$WCF_TEST_RECEIPT")" ;;' \
   '  --pkg-info-plist) [ -s "$WCF_TEST_RECEIPT" ] && printf "fixture receipt\n" ;;' \
   '  --files) [ -s "$WCF_TEST_RECEIPT" ] && printf "%s\n" "Applications" "Applications/WebCook Firewall.app" "Applications/WebCook Firewall.app/Contents" "Applications/WebCook Firewall.app/Contents/Info.plist" "Applications/WebCook Firewall.app/Contents/MacOS" "Applications/WebCook Firewall.app/Contents/MacOS/WebCook Firewall" "Applications/WebCook Firewall.app/Contents/_CodeSignature" "Applications/WebCook Firewall.app/Contents/_CodeSignature/CodeResources" "Library" "Library/Application Support" "Library/Application Support/WebCook" "Library/Application Support/WebCook/WCF Client" "Library/Application Support/WebCook/WCF Client/Routing Broker" "Library/Application Support/WebCook/WCF Client/Run" "Library/Application Support/WebCook/WCF Client/uninstall.sh" "Library/Application Support/WebCook/WCF Client/wcf-client" "Library/Application Support/WebCook/WCF Client/wcf-routing-mutator" "Library/LaunchDaemons" "Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist" "usr" "usr/local" "usr/local/bin" "usr/local/bin/wcf-client" "usr/local/bin/wcf-client-uninstall" ;;' \
   '  --lsbom) [ -s "$WCF_TEST_RECEIPT" ] && printf "%s\n" "." "./Applications" "./Applications/WebCook Firewall.app" "./Applications/WebCook Firewall.app/Contents" "./Applications/WebCook Firewall.app/Contents/Info.plist" "./Applications/WebCook Firewall.app/Contents/MacOS" "./Applications/WebCook Firewall.app/Contents/MacOS/WebCook Firewall" "./Applications/WebCook Firewall.app/Contents/_CodeSignature" "./Applications/WebCook Firewall.app/Contents/_CodeSignature/CodeResources" "./Library" "./Library/Application Support" "./Library/Application Support/WebCook" "./Library/Application Support/WebCook/WCF Client" "./Library/Application Support/WebCook/WCF Client/Routing Broker" "./Library/Application Support/WebCook/WCF Client/Run" "./Library/Application Support/WebCook/WCF Client/uninstall.sh" "./Library/Application Support/WebCook/WCF Client/wcf-client" "./Library/Application Support/WebCook/WCF Client/wcf-routing-mutator" "./Library/LaunchDaemons" "./Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist" "./usr" "./usr/local" "./usr/local/bin" "./usr/local/bin/wcf-client" "./usr/local/bin/wcf-client-uninstall" ;;' \
@@ -189,7 +198,13 @@ make_fake launchctl \
   'fi' \
   'if [ "${1:-}" = kickstart ]; then exit 0; fi' \
   'if [ "${1:-}" = bootout ]; then' \
-  '  case "${2:-}" in system/ai.webcook.wcf-client.routing-broker) "$WCF_TEST_FAKE_BIN/stop-broker" ;; *) rm -f "$WCF_TEST_CLIENT_LOADED" "$WCF_TEST_CLIENT_LOCK" ;; esac' \
+  '  case "${2:-}" in' \
+  '    system/ai.webcook.wcf-client.routing-broker) "$WCF_TEST_FAKE_BIN/stop-broker" ;;' \
+  '    *)' \
+  '      rm -f "$WCF_TEST_CLIENT_LOADED"' \
+  '      if [ "${WCF_TEST_STALE_LOCK_AFTER_BOOTOUT:-0}" = 1 ]; then printf "6161\n" >"$WCF_TEST_DEAD_PID_FILE"' \
+  '      else rm -f "$WCF_TEST_CLIENT_LOCK"; fi ;;' \
+  '  esac' \
   '  exit 0' \
   'fi' \
   'exit 64'
@@ -212,6 +227,7 @@ fixture_env=(
   WCF_TEST_FAKE_BIN="$fake_bin"
   WCF_TEST_CALLS="$client_calls"
   WCF_TEST_DEAD_PID_FILE="$dead_pid_file"
+  WCF_TEST_STALE_LOCK_AFTER_BOOTOUT=1
   WCF_TEST_BOOT_ID=123
 )
 

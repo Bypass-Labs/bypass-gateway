@@ -53,6 +53,13 @@ exists() {
   [ -e "$1" ] || [ -L "$1" ]
 }
 
+process_executable_path() {
+  # Tahoe reports dyld plus lazily mapped logging, ICU, and timezone data as
+  # lsof txt entries. ps comm is the single kernel-reported executable path.
+  ps -p "$1" -o comm= 2>/dev/null | \
+    sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//'
+}
+
 safe_root_directory() {
   path="$1"
   [ -d "$path" ] && [ ! -L "$path" ] || die "reserved parent is not a real directory: $path"
@@ -135,7 +142,8 @@ read_current_receipt() {
   receipt_volume="$(printf '%s\n' "$receipt_metadata" | sed -n 's/^volume: //p')"
   receipt_location="$(printf '%s\n' "$receipt_metadata" | sed -n 's/^location: //p')"
   [ "$receipt_package_id" = "$package_id" ] && [ "$receipt_volume" = / ] && \
-    [ "$receipt_location" = / ] || die "installed package receipt authority is invalid"
+    { [ -z "$receipt_location" ] || [ "$receipt_location" = / ]; } || \
+    die "installed package receipt authority is invalid"
   printf '%s\n' "$receipt_version" | \
     grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || \
     die "installed package receipt version is invalid"
@@ -275,8 +283,10 @@ process_identity() {
   process_identity_uid="$(ps -p "$identity_pid" -o uid= 2>/dev/null | tr -d ' ')"
   process_identity_start="$(ps -p "$identity_pid" -o lstart= 2>/dev/null | \
     sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')"
-  process_identity_executable="$(/usr/sbin/lsof -a -p "$identity_pid" -d txt -Fn 2>/dev/null | \
-    sed -n 's/^n//p')"
+  # Current macOS reports both the executable and dyld as lsof txt entries.
+  # ps comm is the single kernel-reported executable path used by the lock.
+  process_identity_executable="$(ps -p "$identity_pid" -o comm= 2>/dev/null | \
+    sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')"
   case "$process_identity_uid" in ""|*[!0-9]*) return 1 ;; esac
   [ -n "$process_identity_start" ] && \
     [ "$(printf '%s\n' "$process_identity_start" | wc -l | tr -d ' ')" = 1 ] && \
@@ -671,7 +681,7 @@ validate_broker_snapshot() {
   broker_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$work/broker-launchctl.txt")"
   case "$broker_pid" in ''|*[!0-9]*) return 1 ;; esac
   [ "$(ps -p "$broker_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
-    [ "$(/usr/sbin/lsof -a -p "$broker_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ]
+    [ "$(process_executable_path "$broker_pid")" = "$binary" ]
 }
 
 validate_broker_state() {
@@ -788,7 +798,7 @@ if [ "$recovery" = "0" ]; then
     case "$initial_pid" in *[!0-9]*) die "client profile lock holder PID is invalid" ;; esac
     [ "$(ps -p "$initial_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$owner_uid" ] || \
       die "client profile lock is held by a foreign user"
-    [ "$(/usr/sbin/lsof -a -p "$initial_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] || \
+    [ "$(process_executable_path "$initial_pid")" = "$binary" ] || \
       die "client profile lock is held by a foreign executable"
   fi
 
@@ -802,7 +812,7 @@ if [ "$recovery" = "0" ]; then
     case "$runtime_pid" in *[!0-9]*) die "client profile lock holder PID is invalid" ;; esac
     [ "$(ps -p "$runtime_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$owner_uid" ] || \
       die "client profile lock is held by a foreign user"
-    [ "$(/usr/sbin/lsof -a -p "$runtime_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] || \
+    [ "$(process_executable_path "$runtime_pid")" = "$binary" ] || \
       die "client profile lock is held by a foreign executable"
     dashboard_port="${dashboard_addr##*:}"
     [ "$(/usr/sbin/lsof -nP -iTCP:"$dashboard_port" -sTCP:LISTEN -t 2>/dev/null | sort -u || true)" = "$runtime_pid" ] || \
@@ -960,4 +970,4 @@ sudo /bin/rmdir "$install_dir" >/dev/null 2>&1 || true
 sudo /bin/rmdir "$install_parent" >/dev/null 2>&1 || true
 /bin/sync >/dev/null 2>&1 || true
 
-printf '%s\n' "WCF Client was removed." || true
+printf '%s\n' "WebCook Client was removed." || true

@@ -440,16 +440,36 @@ func TestDashboardEscapesRemoteErrorsBeforeRenderingHTML(t *testing.T) {
 	}
 }
 
-func TestManualNodeGuideConfiguresAnExplicitProxyDispatcher(t *testing.T) {
+func TestDashboardStatusPollingSuppressesOverlappingRequests(t *testing.T) {
 	html := string(dashboardHTML)
 	for _, want := range []string{
+		"let statusFetchInFlight = false;",
+		"if (statusFetchInFlight) return;",
+		"statusFetchInFlight = true;",
+		"finally {\n    statusFetchInFlight = false;",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("dashboard status polling is missing overlap guard %q", want)
+		}
+	}
+}
+
+func TestManualSetupGuideUsesEnvironmentAwareProxyFallback(t *testing.T) {
+	html := string(dashboardHTML)
+	for _, want := range []string{
+		"System routing is the default.",
+		`export NO_PROXY="localhost,127.0.0.1,::1"`,
+		"python3 -m certifi",
 		"npm install undici",
-		"import { ProxyAgent, setGlobalDispatcher } from \"undici\";",
-		"setGlobalDispatcher(new ProxyAgent(process.env.HTTPS_PROXY));",
+		"import { EnvHttpProxyAgent, setGlobalDispatcher } from \"undici\";",
+		"setGlobalDispatcher(new EnvHttpProxyAgent());",
 		"NODE_EXTRA_CA_CERTS is active",
 	} {
 		if !strings.Contains(html, want) {
-			t.Fatalf("manual Node guide missing %q", want)
+			t.Fatalf("manual setup guide missing %q", want)
 		}
+	}
+	if strings.Contains(html, "new ProxyAgent(process.env.HTTPS_PROXY)") {
+		t.Fatal("manual setup guide must honor HTTP_PROXY, HTTPS_PROXY, and NO_PROXY through EnvHttpProxyAgent")
 	}
 }

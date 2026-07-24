@@ -487,7 +487,11 @@ func installCATrust(certPath string) error {
 			return darwinCleanupRequired(identity, fmt.Errorf("macOS CA trust is in phase %q", record.Phase))
 		}
 		present, trusted, statusErr := ownedDarwinCATrustStatus(record)
-		if statusErr != nil || !present || !trusted {
+		// Tahoe can hide certificate listings while the login keychain is
+		// locked even though Security.framework still validates the recorded
+		// anchor. Native trust is the routing postcondition; hidden presence is
+		// not proof that the owned certificate disappeared.
+		if statusErr != nil || !trusted {
 			return darwinCleanupRequired(identity, statusErr,
 				fmt.Errorf("owned macOS CA trust is not active: present=%t trusted=%t", present, trusted))
 		}
@@ -633,12 +637,15 @@ func isCATrusted(certPath string) bool {
 		return false
 	}
 	present, trusted, statusErr := ownedDarwinCATrustStatus(record)
-	if statusErr != nil || !present || !trusted {
+	if statusErr != nil || !trusted {
 		_ = persistDarwinCATrustCleanupMarker(record.caIdentity())
 		if statusErr != nil {
 			slog.Error("ca_trust_check_failed", "err", statusErr)
 		}
 		return false
+	}
+	if !present {
+		slog.Debug("ca_trust_presence_hidden", "store", record.Store)
 	}
 	return true
 }

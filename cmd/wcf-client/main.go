@@ -366,7 +366,7 @@ func main() {
 	}
 	if instanceErr != nil {
 		slog.Error("client_instance_lock_failed", "err", instanceErr)
-		showFatalError("WCF Client could not establish single-instance ownership: " + instanceErr.Error())
+		showFatalError("WebCook Client could not establish single-instance ownership: " + instanceErr.Error())
 		return
 	}
 	if instanceRelease != nil {
@@ -469,7 +469,7 @@ func main() {
 			showFatalError("Failed to install service: " + err.Error())
 			os.Exit(1)
 		}
-		fmt.Println("WCF Client service installed successfully.")
+		fmt.Println("WebCook Client service installed successfully.")
 		return
 	}
 	if *remove {
@@ -478,7 +478,7 @@ func main() {
 			showFatalError("Failed to remove service: " + err.Error())
 			os.Exit(1)
 		}
-		fmt.Println("WCF Client service removed successfully.")
+		fmt.Println("WebCook Client service removed successfully.")
 		return
 	}
 
@@ -501,7 +501,7 @@ func main() {
 			localCACertPath(),
 		); err != nil {
 			slog.Error("previous_routing_address_cleanup_failed", "err", err)
-			showFatalError("WCF Client could not clear routing owned by its previous local address: " + err.Error())
+			showFatalError("WebCook Client could not clear routing owned by its previous local address: " + err.Error())
 			return
 		}
 		slog.Info("previous_routing_address_cleared",
@@ -513,7 +513,7 @@ func main() {
 	// Persist any CLI-provided config values.
 	if err := cfg.Save(); err != nil {
 		slog.Error("config_save_failed", "err", err)
-		showFatalError("WCF Client could not persist its routing ownership configuration: " + err.Error())
+		showFatalError("WebCook Client could not persist its routing ownership configuration: " + err.Error())
 		return
 	}
 
@@ -590,7 +590,7 @@ func main() {
 		if clearErr != nil {
 			slog.Error("proxy_prebind_routing_cleanup_failed", "err", clearErr)
 		}
-		showFatalError("WCF Client could not bind its local proxy before enabling routing: " + err.Error())
+		showFatalError("WebCook Client could not bind its local proxy before enabling routing: " + err.Error())
 		return
 	}
 	dashboardListener, err := dash.prebind()
@@ -601,7 +601,7 @@ func main() {
 		if clearErr != nil {
 			slog.Error("dashboard_prebind_routing_cleanup_failed", "err", clearErr)
 		}
-		showFatalError("WCF Client could not bind its local dashboard before enabling routing: " + err.Error())
+		showFatalError("WebCook Client could not bind its local dashboard before enabling routing: " + err.Error())
 		return
 	}
 	go func() {
@@ -623,13 +623,15 @@ func main() {
 		goSafe("initial_policy_sync", startupEnforcer.Start)
 	}
 
-	// Route the system through WCF automatically for an enrolled org client.
+	// Route the system through WCF automatically once the selected mode is
+	// usable. Guest captures locally, self-serve waits for authentication, and
+	// organization mode waits for enrollment.
 	// Windows and macOS preserve interactive startup trust bootstrap. Linux
 	// background services restore routing only when the exact CA was already
 	// trusted through an explicit dashboard action; startup must not create an
 	// unsolicited privilege prompt. The serialized transaction verifies routing
 	// and trust postconditions and rolls back partial setup.
-	if cfg.IsOrg() && cfg.Enrolled() && ca != nil && systemProxySupported() {
+	if shouldAutoActivateRouting(cfg.Snapshot()) && ca != nil && systemProxySupported() {
 		activated, activateErr := dash.activateStartupRouting(
 			runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, caCertPath,
 			startupMayBootstrapCATrust(),
@@ -656,7 +658,7 @@ func main() {
 		if clearErr := clearSystemProxy(runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, localCACertPath()); clearErr != nil {
 			slog.Error("startup_routing_cleanup_failed", "err", clearErr)
 		}
-		msg := fmt.Sprintf("WCF Client failed to start:\n\n%s\n\nCheck if port %s or %s is already in use.\nLog file: %s",
+		msg := fmt.Sprintf("WebCook Client failed to start:\n\n%s\n\nCheck if port %s or %s is already in use.\nLog file: %s",
 			err.Error(), runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, logFilePath())
 		slog.Error("startup_failed", "err", err)
 		showFatalError(msg)
@@ -791,7 +793,7 @@ func persistServiceConfig(cfg *Config) error {
 }
 
 func windowsServiceInstallError() error {
-	return errors.New("windows service installation is unavailable because WCF routing and CA trust are per-user; run WCF Client in the signed-in user's session or deploy it with a per-user startup task")
+	return errors.New("windows service installation is unavailable because routing and CA trust are per-user; run WebCook Client in the signed-in user's session or deploy it with a per-user startup task")
 }
 
 func applyClientMode(cfg *Config, mode string) error {

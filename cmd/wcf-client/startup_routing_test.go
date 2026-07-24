@@ -40,6 +40,30 @@ func assertStartupDarwinRecordedKeychainCleanup(t *testing.T, detail string) {
 	}
 }
 
+func TestDefaultRoutingEligibilityFollowsClientModeLifecycle(t *testing.T) {
+	tests := []struct {
+		name string
+		snap ConfigSnapshot
+		want bool
+	}{
+		{name: "unconfigured", snap: ConfigSnapshot{}},
+		{name: "guest", snap: ConfigSnapshot{Mode: "guest"}, want: true},
+		{name: "selfserve signed out", snap: ConfigSnapshot{Mode: "selfserve"}},
+		{name: "selfserve authenticated", snap: ConfigSnapshot{Mode: "selfserve", AuthToken: "token"}, want: true},
+		{name: "organization unenrolled", snap: ConfigSnapshot{Mode: "org"}},
+		{name: "organization enrolled", snap: ConfigSnapshot{
+			Mode: "org", TenantURL: "https://tenant.example", AppID: "app-1",
+		}, want: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := shouldAutoActivateRouting(test.snap); got != test.want {
+				t.Fatalf("shouldAutoActivateRouting(%+v) = %t, want %t", test.snap, got, test.want)
+			}
+		})
+	}
+}
+
 func TestStartupMissingTrustSkipsWithoutBootstrapPermission(t *testing.T) {
 	harness := &dashboardRoutingHarness{routing: inactiveDashboardRoutingHealth()}
 	_, enabled, err := activateDashboardForTest(t, harness, false)
