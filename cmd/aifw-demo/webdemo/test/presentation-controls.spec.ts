@@ -5017,7 +5017,7 @@ test.describe('presentation-safe controls', () => {
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await page.goto('/');
-      await expect(page.locator('link[href="/assets/styles.css?v=2d00b98"]')).toHaveCount(1);
+      await expect(page.locator('link[href="/assets/styles.css?v=3"]')).toHaveCount(1);
       await expect(page.locator('.hero h1')).toContainText('Deploy and scale AI — safely.');
       await expect(page.locator('.hero .lede')).toContainText('WebCook is the checkpoint between your company and every AI model it uses.');
       const choices = page.locator('.trace-scenarios button');
@@ -5058,13 +5058,29 @@ test.describe('presentation-safe controls', () => {
             '.trace-head > span, .trace-req > span, .trace-steps li, .trace-steps li > span, .trace-verdict, .trace-foot > span',
           )].map(inspect),
           panel: inspect(document.querySelector('.trace-panel')!),
+          activityTable: {
+            wrapper: inspect(document.querySelector('.mm-tablewrap')!),
+            table: inspect(document.querySelector('.mm-table')!),
+            layout: getComputedStyle(document.querySelector('.mm-table')!).tableLayout,
+            cells: [...document.querySelectorAll('.mm-table th, .mm-table td')].map(inspect),
+          },
         };
       });
 
       expect(layout.documentScrollWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(layout.viewportWidth + 1);
       expect(layout.scenarioWrap, `${viewport.width}px scenario choice composition`).toBe('wrap');
       expect(layout.selectedChoices, `${viewport.width}px selected scenario`).toBe(1);
-      for (const block of [layout.panel, ...layout.heroCopy, ...layout.traceContent]) {
+      expect(layout.activityTable.layout, `${viewport.width}px activity table layout`).toBe('fixed');
+      expect(layout.activityTable.table.scrollWidth, `${viewport.width}px activity table width`)
+        .toBeLessThanOrEqual(layout.activityTable.wrapper.clientWidth + 1);
+      for (const block of [
+        layout.panel,
+        layout.activityTable.wrapper,
+        layout.activityTable.table,
+        ...layout.heroCopy,
+        ...layout.traceContent,
+        ...layout.activityTable.cells,
+      ]) {
         expect(block.left, `${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
         expect(block.right, `${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
         expect(block.scrollWidth, `${viewport.width}px ${block.text} wrapping`).toBeLessThanOrEqual(block.clientWidth + 1);

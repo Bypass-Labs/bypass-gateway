@@ -807,8 +807,22 @@ td { color: var(--ink-2); }
   .mm-toolbar { justify-content: flex-end; margin-bottom: 10px; }
   .mm-stats { grid-template-columns: 1fr !important; gap: 8px; }
   .mm-stat b { font-size: 1.05rem; }
-  .mm-tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .mm-table { min-width: 460px; }
+  .mm-tablewrap { overflow: hidden; }
+  .mm-table { width: 100%; min-width: 0; table-layout: fixed; }
+  .mm-table th, .mm-table td {
+    padding: 6px 4px;
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    vertical-align: middle;
+  }
+  .mm-table th:nth-child(1) { width: 18%; }
+  .mm-table th:nth-child(2) { width: 42%; }
+  .mm-table th:nth-child(3) { width: 14%; }
+  .mm-table th:nth-child(4) { width: 26%; }
+  .mm-table .mm-uav { display: none; }
+  .mm-table .chip { padding: 2px 4px; white-space: normal; }
   .mm-bar { grid-template-columns: 84px 1fr 44px; }
   .mock-body { min-height: 0; }
 }
