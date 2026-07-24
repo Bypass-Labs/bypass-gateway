@@ -379,6 +379,84 @@ test.describe('presentation-safe controls', () => {
     await mockAPIs(page);
   });
 
+  test('sensitive-definition preview matches runtime AND semantics and archived actions are terminal', async ({ page }) => {
+    const contextual = policyRuleFixture({
+      id:'sensitive-contextual', name:'Contextual SSN', status:'active',
+      conditions:{ applications:[], roles:[], data_types:['ssn'], keywords:['acquisition'] },
+    });
+    const archived = policyRuleFixture({
+      id:'sensitive-archived', name:'Archived sensitive definition', status:'archived',
+      conditions:{ applications:[], roles:[], data_types:['ssn'], keywords:['archive-context'] },
+    });
+    await page.route('**/api/admin/roles*', route => route.fulfill({
+      status:200, contentType:'application/json',
+      body:JSON.stringify([{
+        name:'security', display_name:'Security', mode:'monitor', pii_policy:'redact',
+        models_allow:[], tools_allow:[], tools_deny:[], scopes_allow:[], scopes_deny:[],
+        topics_deny:[], tokens_per_day:0, requests_per_minute:0,
+      }]),
+    }));
+    await page.route('**/api/admin/policy/rules*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy/rules') {
+        return route.fallback();
+      }
+      return route.fulfill({
+        status:200, contentType:'application/json',
+        body:JSON.stringify({revision:7,version:'policy-v7',total:2,rules:[contextual,archived]}),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=guardrails');
+    const sensitive = page.locator('.g2-sec').filter({
+      has: page.getByRole('heading', { name:'Sensitive data', exact:true }),
+    });
+    await sensitive.locator('.g2-sech').click();
+
+    const contextualCard = sensitive.locator('.g2-topic').filter({ hasText:'Contextual SSN' });
+    await contextualCard.locator('.g2-topichead').click();
+    const tester = contextualCard.locator('.g2-tester');
+    const sample = tester.locator('.g2-testin');
+    const result = tester.locator('.g2-testout');
+
+    await sample.fill('acquisition planning only');
+    await expect(result).toContainText('Would not trigger');
+    await expect(result).toContainText('Matched dimensions: Context keyword');
+    await expect(result).toContainText('Missing required dimensions: Data category');
+
+    await sample.fill('Customer identifier 000-00-0000 only');
+    await expect(result).toContainText('Would not trigger');
+    await expect(result).toContainText('Matched dimensions: Data category');
+    await expect(result).toContainText('Missing required dimensions: Context keyword');
+
+    await sample.fill('Acquisition record 000-00-0000');
+    await expect(result).toContainText('Would trigger — matched');
+    await expect(result).toContainText('Matched dimensions: Context keyword, Data category');
+    await expect(result).not.toContainText('Missing required dimensions');
+
+    const archivedCard = sensitive.locator('.g2-topic').filter({ hasText:'Archived sensitive definition' });
+    await archivedCard.locator('.g2-topichead').click();
+    await expect(archivedCard.getByRole('button', { name:'Duplicate', exact:true })).toBeVisible();
+    await expect(archivedCard.getByRole('button', { name:'Edit', exact:true })).toHaveCount(0);
+    await expect(archivedCard.getByRole('button', { name:'Archive', exact:true })).toHaveCount(0);
+
+    await sensitive.getByRole('button', { name:'＋ New definition', exact:true }).click();
+    await expect(page.getByRole('button', { name:'Create definition', exact:true })).toBeVisible();
+    await expect(page.locator('#wcSheetBody')).toContainText(
+      'at least one context keyword is required in addition to any selected data category',
+    );
+    await page.getByRole('button', { name:'Cancel', exact:true }).click();
+
+    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    const sensitiveRU = page.locator('.g2-sec').filter({
+      has: page.getByRole('heading', { name:'Конфиденциальные данные', exact:true }),
+    });
+    await sensitiveRU.locator('.g2-sech').click();
+    await sensitiveRU.getByRole('button', { name:'＋ Новое определение', exact:true }).click();
+    await expect(page.getByRole('button', { name:'Создать определение', exact:true })).toBeVisible();
+  });
+
   test('invitation deep links resume after a tab restart without browser-stored credentials', async ({ page, context }) => {
     const invitation = 'wci_' + 'R'.repeat(43);
     const previewBodies: Array<Record<string, unknown>> = [];
