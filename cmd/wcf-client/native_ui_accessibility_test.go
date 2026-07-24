@@ -70,9 +70,13 @@ func TestNativeSetupAndDashboardUseWebCookConsoleBrandContract(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, required := range []string{
-				`<link rel="icon" type="image/svg+xml" href="/webcook-shield.svg">`,
+				`<link rel="icon" type="image/svg+xml" href="/webcook-shield-white.svg">`,
 				`src="/webcook-shield.svg"`,
 				`WebCook Client`,
+				`localStorage.getItem('webcook-client-theme')`,
+				`localStorage.setItem(CLIENT_THEME_STORAGE_KEY, next)`,
+				`data-theme-toggle`,
+				`function toggleClientTheme()`,
 				`--bg: #f5f7f6`,
 				`--text: #0e1420`,
 				`--accent: #007a49`,
