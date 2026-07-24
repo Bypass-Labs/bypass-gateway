@@ -50,7 +50,10 @@ func TestPublicReleaseWorkflowIsImmutableAndFailClosed(t *testing.T) {
 		"Tagged candidates require AZURE_SIGNING_ENABLED=true",
 		"--draft",
 		`--target "$CANDIDATE_SHA"`,
-		`--notes "$ownership_marker"`,
+		`release_notes="$ownership_marker"`,
+		`--notes "$release_notes"`,
+		"macOS is an alpha artifact",
+		"not Apple-notarized",
 		`gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false`,
 		"Publish verified latest release to Cloudflare R2",
 		"version.json is the latest-prefix commit marker",
@@ -435,8 +438,8 @@ func TestMacOSReleaseRevalidatesImportedEvidenceWithSourceAnchoredPins(t *testin
 	if count := strings.Count(workflow, "--support-matrix"); count != 2 {
 		t.Fatalf("macOS qualification must use the reviewed support matrix twice; found %d", count)
 	}
-	if count := strings.Count(workflow, "--expected-extension-version"); count != 4 {
-		t.Fatalf("native smoke, native validator, and both release validations must bind the source extension version; found %d", count)
+	if count := strings.Count(workflow, "--expected-extension-version"); count != 5 {
+		t.Fatalf("native smoke, native validator, signed release validations, and alpha publication revalidation must bind the source extension version; found %d", count)
 	}
 	for _, forbidden := range []string{
 		"MACOS_PRODUCTION_QA_PUBLIC_KEY_SHA256",
@@ -590,6 +593,7 @@ func TestMacOSQualificationValidatorContractsRunInCI(t *testing.T) {
 	contracts := []string{
 		"deployments/macos/test_validate_qualification.py",
 		"deployments/macos/test_validate_candidate_provenance.py",
+		"deployments/macos/test_validate_alpha_candidate_provenance.py",
 		"deployments/macos/test_validate_prior_release_bootstrap.py",
 		"deployments/macos/test_validate_release_authorities.py",
 		"deployments/macos/test_aggregate_qualification.py",
