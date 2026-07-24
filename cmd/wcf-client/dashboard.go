@@ -482,7 +482,8 @@ func protectionReady(policyReady, tlsInspect, tlsTrusted, routingReady bool) boo
 	return policyReady && tlsInspect && tlsTrusted && routingReady
 }
 
-// handleMode sets the client mode: "selfserve" or "org".
+// handleMode sets the client mode and activates the default guest route as one
+// serialized identity/routing transaction.
 func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -500,9 +501,11 @@ func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	previous := d.cfg.Snapshot()
-	if previous.Mode != body.Mode {
-		hooks := d.resolvedRoutingHooks()
-		caCertPath := d.caCertPath()
+	needsRoutingTransaction := previous.Mode != body.Mode || body.Mode == "guest"
+	var hooks dashboardRoutingHooks
+	caCertPath := d.caCertPath()
+	if needsRoutingTransaction {
+		hooks = d.resolvedRoutingHooks()
 		if !d.beginRoutingOperation("disabling_routing") {
 			d.writeRoutingOperationInProgress(w, previous, hooks, caCertPath)
 			return
@@ -530,8 +533,24 @@ func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("policy_cache_remove_failed", "reason", "mode_change", "err", err)
 		}
 	}
+	routingEnabled := false
+	routingError := ""
+	if body.Mode == "guest" {
+		enabled, err := d.activateStartupRoutingLocked(
+			d.cfg.GetProxyAddr(), d.cfg.GetDashboardAddr(), caCertPath, true, hooks,
+		)
+		routingEnabled = enabled
+		if err != nil {
+			routingError = err.Error()
+			slog.Warn("guest_default_routing_failed", "err", err)
+		} else {
+			d.recordTrustResult("", "", false)
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	json.NewEncoder(w).Encode(map[string]any{
+		"ok": true, "routing_enabled": routingEnabled, "routing_error": routingError,
+	})
 }
 
 func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
@@ -631,6 +650,18 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	locked = false
 	pendingEnforcer.Start()
 	snap := d.cfg.Snapshot()
+	routingEnabled := false
+	routingError := ""
+	if pendingEnforcer.Status().Ready && d.proxy.TLSEnabled() && systemProxySupported() {
+		var activateErr error
+		routingEnabled, activateErr = d.activateStartupRouting(
+			snap.ProxyAddr, snap.DashboardAddr, d.caCertPath(), true,
+		)
+		if activateErr != nil {
+			routingError = activateErr.Error()
+			slog.Warn("enrollment_default_routing_failed", "err", activateErr)
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"ok":              true,
@@ -639,6 +670,8 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		"schema_version":  result.SchemaVersion,
 		"gateway_version": result.GatewayVersion,
 		"correlation_id":  result.CorrelationID,
+		"routing_enabled": routingEnabled,
+		"routing_error":   routingError,
 	})
 }
 
@@ -1451,6 +1484,15 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Info("org_authenticated", "email", d.cfg.GetEmail())
+	}
+	authenticated := d.cfg.Snapshot()
+	if shouldAutoActivateRouting(authenticated) && d.proxy != nil &&
+		d.proxy.TLSEnabled() && systemProxySupported() {
+		if _, err := d.activateStartupRouting(
+			authenticated.ProxyAddr, authenticated.DashboardAddr, d.caCertPath(), true,
+		); err != nil {
+			slog.Warn("authentication_default_routing_failed", "err", err)
+		}
 	}
 
 	dashURL := "http://" + snap.DashboardAddr

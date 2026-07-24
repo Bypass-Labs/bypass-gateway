@@ -623,13 +623,15 @@ func main() {
 		goSafe("initial_policy_sync", startupEnforcer.Start)
 	}
 
-	// Route the system through WCF automatically for an enrolled org client.
+	// Route the system through WCF automatically once the selected mode is
+	// usable. Guest captures locally, self-serve waits for authentication, and
+	// organization mode waits for enrollment.
 	// Windows and macOS preserve interactive startup trust bootstrap. Linux
 	// background services restore routing only when the exact CA was already
 	// trusted through an explicit dashboard action; startup must not create an
 	// unsolicited privilege prompt. The serialized transaction verifies routing
 	// and trust postconditions and rolls back partial setup.
-	if cfg.IsOrg() && cfg.Enrolled() && ca != nil && systemProxySupported() {
+	if shouldAutoActivateRouting(cfg.Snapshot()) && ca != nil && systemProxySupported() {
 		activated, activateErr := dash.activateStartupRouting(
 			runtimeCfg.ProxyAddr, runtimeCfg.DashboardAddr, caCertPath,
 			startupMayBootstrapCATrust(),
