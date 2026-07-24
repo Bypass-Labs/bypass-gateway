@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -550,6 +551,7 @@ func (reconciler *darwinInstallTransactionReconciler) validateInstalledPayload(c
 	if json.Unmarshal(launcherJSON, &launcherInfo) != nil || len(launcherInfo) != 13 ||
 		launcherInfo["CFBundleIdentifier"] != "ai.webcook.wcf-client.launcher" ||
 		launcherInfo["CFBundleExecutable"] != "WebCook Firewall" || launcherInfo["CFBundlePackageType"] != "APPL" ||
+		launcherInfo["CFBundleDisplayName"] != "WebCook Client" || launcherInfo["CFBundleName"] != "WebCook Client" ||
 		launcherInfo["CFBundleShortVersionString"] != transaction.CandidatePackageVersion ||
 		launcherInfo["CFBundleVersion"] != transaction.CandidatePackageVersion ||
 		launcherInfo["LSMinimumSystemVersion"] != "12.0" || launcherInfo["LSUIElement"] != true {
@@ -609,11 +611,11 @@ func validateDarwinInstallFile(path, expectedHash string, expectedMode fs.FileMo
 	return nil
 }
 
-func infoSyscallStat(info os.FileInfo) (*unix.Stat_t, bool) {
+func infoSyscallStat(info os.FileInfo) (*syscall.Stat_t, bool) {
 	if info == nil {
 		return nil, false
 	}
-	stat, ok := info.Sys().(*unix.Stat_t)
+	stat, ok := info.Sys().(*syscall.Stat_t)
 	return stat, ok
 }
 
@@ -625,19 +627,26 @@ func (reconciler *darwinInstallTransactionReconciler) validateCommittedReceipt(c
 		return fmt.Errorf("install receipt is not committed: %w", err)
 	}
 	metadata := make(map[string]string)
+	seenMetadata := make(map[string]bool)
 	for _, line := range strings.Split(string(output), "\n") {
 		if line == "" {
 			continue
 		}
 		key, value, found := strings.Cut(line, ": ")
-		if !found || key == "" || metadata[key] != "" || strings.ContainsAny(value, "\r\n\x00") {
+		if !found || key == "" || seenMetadata[key] || strings.ContainsAny(value, "\r\n\x00") {
 			return errors.New("install receipt metadata is not canonical")
 		}
+		seenMetadata[key] = true
 		metadata[key] = value
 	}
+	// Current PackageKit emits an empty location for a component installed at
+	// the root volume; older macOS releases emitted "/". Volume, inventory,
+	// package, and version checks below remain exact.
+	location := metadata["location"]
 	if metadata["package-id"] != darwinInstallTransactionPkgID ||
 		metadata["version"] != transaction.CandidatePackageVersion ||
-		metadata["volume"] != "/" || metadata["location"] != "/" {
+		metadata["volume"] != "/" || !seenMetadata["location"] ||
+		(location != "" && location != "/") {
 		return errors.New("install receipt version does not match transaction")
 	}
 	filesOutput, err := reconciler.runCommand(ctx, "/usr/sbin/pkgutil", "--files", darwinInstallTransactionPkgID)
@@ -865,8 +874,8 @@ func (reconciler *darwinInstallTransactionReconciler) validateClientRuntime(ctx 
 	if err != nil || strings.TrimSpace(string(uidOutput)) != strconv.FormatUint(uint64(transaction.OwnerUID), 10) {
 		return errors.New("committed client process owner is invalid")
 	}
-	textOutput, err := reconciler.runCommand(ctx, "/usr/sbin/lsof", "-a", "-p", pidText, "-d", "txt", "-Fn")
-	if err != nil || strings.TrimSpace(strings.TrimPrefix(string(textOutput), "n")) != reconciler.paths.binary {
+	executableOutput, err := reconciler.runCommand(ctx, "/bin/ps", "-p", pidText, "-o", "comm=")
+	if err != nil || strings.TrimSpace(string(executableOutput)) != reconciler.paths.binary {
 		return errors.New("committed client executable is invalid")
 	}
 	dashboardOutput, err := reconciler.runCommand(ctx, "/usr/bin/plutil", "-extract", "dashboard_addr", "raw", "-o", "-", configPath)

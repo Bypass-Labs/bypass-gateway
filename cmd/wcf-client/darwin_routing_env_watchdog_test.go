@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDarwinRoutingEnvironmentWatchdogActionIsClosed(t *testing.T) {
@@ -30,6 +31,38 @@ func TestDarwinRoutingEnvironmentWatchdogActionIsClosed(t *testing.T) {
 				t.Fatalf("disarmed=%t err=%v", disarmed, err)
 			}
 		})
+	}
+}
+
+func TestDarwinRoutingEnvironmentWatchdogStatusDoesNotWaitForProcessExit(t *testing.T) {
+	watchdog := &darwinRoutingEnvironmentWatchdog{done: make(chan struct{})}
+	waitStarted := make(chan struct{})
+	releaseWait := make(chan struct{})
+	waitErr := errors.New("watchdog process exited")
+	go watchdog.waitForExit(func() error {
+		close(waitStarted)
+		<-releaseWait
+		return waitErr
+	})
+	<-waitStarted
+
+	status := make(chan error, 1)
+	go func() { status <- watchdog.Err() }()
+	select {
+	case err := <-status:
+		if err != nil {
+			t.Fatalf("running watchdog status = %v, want nil", err)
+		}
+	case <-time.After(250 * time.Millisecond):
+		close(releaseWait)
+		<-watchdog.done
+		t.Fatal("watchdog status waited for the child process to exit")
+	}
+
+	close(releaseWait)
+	<-watchdog.done
+	if err := watchdog.Err(); !errors.Is(err, waitErr) {
+		t.Fatalf("exited watchdog status = %v, want %v", err, waitErr)
 	}
 }
 

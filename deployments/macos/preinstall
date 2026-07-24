@@ -177,13 +177,22 @@ current_boot_identity() {
     sed -E 's/^.*sec = ([0-9]+),.*$/\1/'
 }
 
+process_executable_path() {
+  # Tahoe reports dyld plus lazily mapped logging, ICU, and timezone data as
+  # lsof txt entries. ps comm is the single kernel-reported executable path.
+  ps -p "$1" -o comm= 2>/dev/null | \
+    sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//'
+}
+
 process_identity() {
   identity_pid="$1"
   process_identity_uid="$(ps -p "$identity_pid" -o uid= 2>/dev/null | tr -d ' ')"
   process_identity_start="$(ps -p "$identity_pid" -o lstart= 2>/dev/null | \
     sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')"
-  process_identity_executable="$(/usr/sbin/lsof -a -p "$identity_pid" -d txt -Fn 2>/dev/null | \
-    sed -n 's/^n//p')"
+  # Current macOS reports both the executable and dyld as lsof txt entries.
+  # ps comm is the single kernel-reported executable path used by the lock.
+  process_identity_executable="$(ps -p "$identity_pid" -o comm= 2>/dev/null | \
+    sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//')"
   case "$process_identity_uid" in ""|*[!0-9]*) return 1 ;; esac
   [ -n "$process_identity_start" ] && \
     [ "$(printf '%s\n' "$process_identity_start" | wc -l | tr -d ' ')" = 1 ] && \
@@ -340,7 +349,8 @@ read_supported_receipt() {
   receipt_volume="$(printf '%s\n' "$receipt_metadata" | sed -n 's/^volume: //p')"
   receipt_location="$(printf '%s\n' "$receipt_metadata" | sed -n 's/^location: //p')"
   [ "$receipt_package_id" = "$package_id" ] && [ "$receipt_volume" = / ] && \
-    [ "$receipt_location" = / ] || die "installed package receipt authority is invalid"
+    { [ -z "$receipt_location" ] || [ "$receipt_location" = / ]; } || \
+    die "installed package receipt authority is invalid"
   printf '%s\n' "$receipt_version" | \
     grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || \
     die "installed package receipt version is invalid"
@@ -1077,7 +1087,7 @@ read_install_request() {
   request_is_live=0
   if [ "$request_boot_id" = "$current_boot_id" ] && \
      [ "$(ps -p "$request_installer_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
-     [ "$(/usr/sbin/lsof -a -p "$request_installer_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "/usr/sbin/installer" ]; then
+     [ "$(process_executable_path "$request_installer_pid")" = "/usr/sbin/installer" ]; then
     request_is_live=1
   fi
   if [ "$request_is_live" = "0" ]; then
@@ -1398,8 +1408,7 @@ validate_restarted_client_snapshot() {
   restart_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$restart_state")"
   case "$restart_pid" in ""|*[!0-9]*) return 1 ;; esac
   [ "$(ps -p "$restart_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$owner_uid" ] && \
-    [ "$(/usr/sbin/lsof -a -p "$restart_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = \
-      "$prior_binary" ] || return 1
+    [ "$(process_executable_path "$restart_pid")" = "$prior_binary" ] || return 1
   restart_lock="$owner_home/.wcf/.client-instance.lock"
   [ -f "$restart_lock" ] && [ ! -L "$restart_lock" ] && \
     [ "$(stat -f '%u:%Lp' "$restart_lock" 2>/dev/null || true)" = "$owner_uid:600" ] && \
@@ -1711,6 +1720,10 @@ if [ "$owner_from_record" = "0" ]; then
     [ "$user_count" -le 512 ] || die "local user list is too large"
     [ -z "${candidate_extra:-}" ] || die "local user record is malformed"
     case "$candidate_user" in *[!A-Za-z0-9._-]*) die "local user record is malformed" ;; esac
+    if [ "$candidate_uid" = "-2" ]; then
+      [ "$candidate_user" = "nobody" ] || die "local user record is malformed"
+      continue
+    fi
     case "$candidate_uid" in ""|*[!0-9]*) die "local user record is malformed" ;; esac
     [ "$candidate_uid" -ge 500 ] || continue
     [ "$candidate_user" != "$owner_user" ] || continue
@@ -1762,7 +1775,7 @@ validate_prior_broker_snapshot() {
   broker_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$work/broker-launchctl.txt")"
   case "$broker_pid" in ''|*[!0-9]*) return 1 ;; esac
   [ "$(ps -p "$broker_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
-    [ "$(/usr/sbin/lsof -a -p "$broker_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$prior_binary" ]
+    [ "$(process_executable_path "$broker_pid")" = "$prior_binary" ]
 }
 
 validate_prior_broker_state() {
@@ -1877,10 +1890,13 @@ lock_pids() {
 validate_owned_runtime_pid() {
   pid="$1"
   case "$pid" in ""|*[!0-9]*) die "profile lock holder PID is invalid" ;; esac
-  [ "$(ps -p "$pid" -o uid= 2>/dev/null | tr -d ' ')" = "$owner_uid" ] || \
-    die "profile lock is held by a foreign user"
-  text_paths="$(/usr/sbin/lsof -a -p "$pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')"
-  [ "$text_paths" = "$prior_binary" ] || die "profile lock is held by a foreign executable"
+  runtime_uid="$(ps -p "$pid" -o uid= 2>/dev/null | tr -d ' ')"
+  [ -n "$runtime_uid" ] || return 1
+  [ "$runtime_uid" = "$owner_uid" ] || die "profile lock is held by a foreign user"
+  executable_path="$(process_executable_path "$pid")"
+  [ -n "$executable_path" ] || return 1
+  [ "$executable_path" = "$prior_binary" ] || die "profile lock is held by a foreign executable"
+  return 0
 }
 
 dashboard_addr="127.0.0.1:8401"
@@ -1931,12 +1947,14 @@ initial_holders="$(lock_pids)"
 if [ -n "$initial_holders" ]; then
   [ "$(printf '%s\n' "$initial_holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || \
     die "multiple processes hold the client profile lock"
-  validate_owned_runtime_pid "$initial_holders"
+  validate_owned_runtime_pid "$initial_holders" || \
+    die "profile lock holder exited during initial identity validation"
 fi
 if [ "$service_was_loaded" = "1" ]; then
   service_runtime_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$service_state")"
   case "$service_runtime_pid" in ""|*[!0-9]*) die "loaded prior LaunchAgent PID is invalid" ;; esac
-  validate_owned_runtime_pid "$service_runtime_pid"
+  validate_owned_runtime_pid "$service_runtime_pid" || \
+    die "loaded prior LaunchAgent exited during identity validation"
   [ "$initial_holders" = "$service_runtime_pid" ] || \
     die "loaded prior LaunchAgent does not exclusively own the profile lock"
   service_dashboard_port="${dashboard_addr##*:}"
@@ -2110,7 +2128,13 @@ while :; do
   fi
   [ "$(printf '%s\n' "$holders" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || \
     die "multiple processes hold the client profile lock"
-  validate_owned_runtime_pid "$holders"
+  if ! validate_owned_runtime_pid "$holders"; then
+    # A just-booted-out process may release its advisory lock between lsof's
+    # snapshot and ps identity inspection. Re-read instead of classifying an
+    # already-gone holder as a foreign process.
+    sleep 1
+    continue
+  fi
   if [ "$shutdown_requested" = "0" ]; then
     request_owned_shutdown "$holders"
     shutdown_requested=1

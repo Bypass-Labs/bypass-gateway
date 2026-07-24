@@ -100,18 +100,19 @@ make_fake ps \
   '  if [ -f "$WCF_TEST_DEAD_PID_FILE" ] && [ "${2:-}" = "$(cat "$WCF_TEST_DEAD_PID_FILE")" ]; then exit 1; fi' \
   '  case " $* " in' \
   '    *" -o lstart= "*) printf "Mon Jan  1 00:00:00 2001\\n" ;;' \
+  '    *" -o comm= "*) if [ "${2:-}" = 5151 ]; then printf "%s\\n" "$WCF_TEST_BINARY"; else printf "/bin/sh\\n"; fi ;;' \
   '    *) if [ "${2:-}" = 5151 ]; then printf "0\\n"; else printf "%s\\n" "$WCF_TEST_UID"; fi ;;' \
   '  esac' \
   '  exit 0' \
   'fi' \
   'exit 1'
 make_fake lsof \
-  'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\n" "$WCF_TEST_BINARY"; exit 0; fi' \
-  'case " $* " in *" -a -p "*" -d txt -Fn "*) printf "n/bin/sh\\n"; exit 0 ;; esac' \
+  'if [ " $* " = " -a -p 5151 -d txt -Fn " ]; then printf "n%s\\nn/usr/lib/dyld\\n" "$WCF_TEST_BINARY"; exit 0; fi' \
+  'case " $* " in *" -a -p "*" -d txt -Fn "*) printf "n/bin/sh\\nn/usr/lib/dyld\\n"; exit 0 ;; esac' \
   'exit 1'
 make_fake pkgutil \
   'case "${1:-}" in' \
-  '  --pkg-info) [ -f "$WCF_TEST_RECEIPT" ] && printf "package-id: ai.webcook.wcf-client\nversion: 1.0.224\nvolume: /\nlocation: /\ninstall-time: 123\n" ;;' \
+  '  --pkg-info) [ -f "$WCF_TEST_RECEIPT" ] && printf "package-id: ai.webcook.wcf-client\nversion: 1.0.224\nvolume: /\nlocation: \ninstall-time: 123\n" ;;' \
   '  --pkg-info-plist) [ -f "$WCF_TEST_RECEIPT" ] && printf "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>pkg-version</key><string>1.0.224</string></dict></plist>\n" ;;' \
   '  --files) [ -f "$WCF_TEST_RECEIPT" ] && printf "%s\n" "Applications" "Applications/WebCook Firewall.app" "Applications/WebCook Firewall.app/Contents" "Applications/WebCook Firewall.app/Contents/Info.plist" "Applications/WebCook Firewall.app/Contents/MacOS" "Applications/WebCook Firewall.app/Contents/MacOS/WebCook Firewall" "Applications/WebCook Firewall.app/Contents/_CodeSignature" "Applications/WebCook Firewall.app/Contents/_CodeSignature/CodeResources" "Library" "Library/Application Support" "Library/Application Support/WebCook" "Library/Application Support/WebCook/WCF Client" "Library/Application Support/WebCook/WCF Client/Routing Broker" "Library/Application Support/WebCook/WCF Client/Run" "Library/Application Support/WebCook/WCF Client/uninstall.sh" "Library/Application Support/WebCook/WCF Client/wcf-client" "Library/Application Support/WebCook/WCF Client/wcf-routing-mutator" "Library/LaunchDaemons" "Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist" "usr" "usr/local" "usr/local/bin" "usr/local/bin/wcf-client" "usr/local/bin/wcf-client-uninstall" ;;' \
   '  --lsbom) [ -f "$WCF_TEST_RECEIPT" ] && printf "%s\n" "." "./Applications" "./Applications/WebCook Firewall.app" "./Applications/WebCook Firewall.app/Contents" "./Applications/WebCook Firewall.app/Contents/Info.plist" "./Applications/WebCook Firewall.app/Contents/MacOS" "./Applications/WebCook Firewall.app/Contents/MacOS/WebCook Firewall" "./Applications/WebCook Firewall.app/Contents/_CodeSignature" "./Applications/WebCook Firewall.app/Contents/_CodeSignature/CodeResources" "./Library" "./Library/Application Support" "./Library/Application Support/WebCook" "./Library/Application Support/WebCook/WCF Client" "./Library/Application Support/WebCook/WCF Client/Routing Broker" "./Library/Application Support/WebCook/WCF Client/Run" "./Library/Application Support/WebCook/WCF Client/uninstall.sh" "./Library/Application Support/WebCook/WCF Client/wcf-client" "./Library/Application Support/WebCook/WCF Client/wcf-routing-mutator" "./Library/LaunchDaemons" "./Library/LaunchDaemons/ai.webcook.wcf-client.routing-broker.plist" "./usr" "./usr/local" "./usr/local/bin" "./usr/local/bin/wcf-client" "./usr/local/bin/wcf-client-uninstall" ;;' \
@@ -517,7 +518,7 @@ run_fixture "$work/terminal-entry-failure.out"
 
 run_fixture "$work/success.out"
 [[ $RUN_STATUS -eq 0 ]] || { cat "$work/success.out" >&2; exit 1; }
-grep -Fq 'WCF Client was removed.' "$work/success.out"
+grep -Fq 'WebCook Client was removed.' "$work/success.out"
 [[ ! -e "$receipt" ]] || { echo "successful retry retained the receipt" >&2; exit 1; }
 for path in "$install_dir/wcf-client" "$install_dir/uninstall.sh" "$owner_file" \
   "$recovery_file" "$cli_dir/wcf-client" "$cli_dir/wcf-client-uninstall" \

@@ -11,6 +11,11 @@ die() {
   exit 1
 }
 
+macos_process_text_paths() {
+  /usr/sbin/lsof -a -p "$1" -d txt -Fn 2>/dev/null | \
+    /usr/bin/sed -n 's/^n//p' | /usr/bin/sed '\|^/usr/lib/dyld$|d'
+}
+
 [ -x /usr/bin/curl ] || die "curl is required"
 
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -313,6 +318,7 @@ payload = component / "Payload"
 scripts = component / "Scripts"
 package_info = component / "PackageInfo"
 distribution = expanded / "Distribution"
+resources = expanded / "Resources"
 
 def fail(message):
     raise SystemExit(message)
@@ -330,9 +336,28 @@ def regular(path, maximum):
 
 if not expanded.is_dir() or expanded.is_symlink():
     fail("expanded package root is unsafe")
-if {entry.name for entry in expanded.iterdir()} != {"Distribution", "wcf-client-component.pkg"}:
+if {entry.name for entry in expanded.iterdir()} != {
+        "Distribution", "Resources", "wcf-client-component.pkg"}:
     fail("package contains unexpected product objects")
 regular(distribution, 64 * 1024)
+if not resources.is_dir() or resources.is_symlink():
+    fail("Installer resources directory is unsafe")
+if {entry.name for entry in resources.iterdir()} != {"welcome.html", "conclusion.html"}:
+    fail("Installer resources shape is unexpected")
+for resource_name, maximum_size in (
+    ("welcome.html", 64 * 1024),
+    ("conclusion.html", 64 * 1024),
+):
+    resource_info = regular(resources / resource_name, maximum_size)
+    if stat.S_IMODE(resource_info.st_mode) != 0o644:
+        fail(f"Installer resource mode is invalid: {resource_name}")
+for page_name in ("welcome.html", "conclusion.html"):
+    page = (resources / page_name).read_text(encoding="utf-8")
+    if page.count('<svg class="shield" viewBox="0 0 40 44"') != 1 or \
+            "#12E993" not in page or "#FF4D63" not in page:
+        fail(f"Installer page does not contain the inline WebCook shield: {page_name}")
+    if re.search(r'<script|(?:src|href)="https?://', page, re.IGNORECASE):
+        fail(f"Installer page contains executable or remote content: {page_name}")
 if not component.is_dir() or component.is_symlink():
     fail("component package is unsafe")
 if {entry.name for entry in component.iterdir()} != {"Bom", "PackageInfo", "Payload", "Scripts"}:
@@ -526,6 +551,12 @@ if len(domains) != 1 or domains[0].attrib != {
     "enable_localSystem": "true",
 }:
     fail("package installation domain is not exactly LocalSystem")
+welcome = distribution_root.findall("./welcome")
+if len(welcome) != 1 or welcome[0].attrib != {"file": "welcome.html"}:
+    fail("package welcome page declaration is invalid")
+conclusion = distribution_root.findall("./conclusion")
+if len(conclusion) != 1 or conclusion[0].attrib != {"file": "conclusion.html"}:
+    fail("package conclusion page declaration is invalid")
 options = distribution_root.findall("./options")
 if len(options) != 1 or set(options[0].attrib.get("hostArchitectures", "").split(",")) != {"arm64", "x86_64"}:
     fail("package host architecture restriction is invalid")
@@ -749,6 +780,11 @@ candidate_launcher_resources="$6"
 request_dir="/private/var/db/ai.webcook.wcf-client.install-request"
 request_path="$request_dir/$request_nonce.request"
 
+macos_process_text_paths() {
+  /usr/sbin/lsof -a -p "$1" -d txt -Fn 2>/dev/null | \
+    /usr/bin/sed -n 's/^n//p' | /usr/bin/sed '\|^/usr/lib/dyld$|d'
+}
+
 [ -f "$root_package" ] && [ ! -L "$root_package" ] && \
   [ "$(/usr/bin/stat -f '%u:%Lp:%l' "$root_package" 2>/dev/null || true)" = "0:600:1" ] || \
   { echo "wcf-client install: root-staged package changed at installer exec boundary" >&2; exit 1; }
@@ -832,7 +868,7 @@ if [ -e "$request_dir" ] || [ -L "$request_dir" ]; then
   stale_live=0
   if [ "$stale_boot" = "$current_boot" ] && \
      [ "$(/bin/ps -p "$stale_pid" -o uid= 2>/dev/null | /usr/bin/tr -d ' ')" = 0 ] && \
-     [ "$(/usr/sbin/lsof -a -p "$stale_pid" -d txt -Fn 2>/dev/null | /usr/bin/sed -n 's/^n//p')" = /usr/sbin/installer ]; then
+     [ "$(macos_process_text_paths "$stale_pid")" = /usr/sbin/installer ]; then
     stale_live=1
   fi
   [ "$stale_live" = 0 ] || \
@@ -948,7 +984,7 @@ with open(metadata_path, "rb") as stream:
     metadata = plistlib.load(stream)
 if metadata.get("pkgid") != "ai.webcook.wcf-client" or \
         metadata.get("pkg-version") != expected_version or \
-        metadata.get("volume") != "/" or metadata.get("install-location") != "/":
+        metadata.get("volume") != "/" or metadata.get("install-location") not in ("", "/"):
     raise SystemExit("installed package receipt metadata is invalid")
 
 expected = {
@@ -1112,7 +1148,7 @@ PY
   BROKER_PID="$(sed -n 's/^[[:space:]]*pid = //p' "$BROKER_LAUNCH_STATE")"
   case "$BROKER_PID" in ''|*[!0-9]*) die "installed routing broker PID is invalid" ;; esac
   [ "$(ps -p "$BROKER_PID" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
-    [ "$(/usr/sbin/lsof -a -p "$BROKER_PID" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$INSTALLED" ] || \
+    [ "$(macos_process_text_paths "$BROKER_PID")" = "$INSTALLED" ] || \
     die "installed routing broker process identity is invalid"
   [ -S "$BROKER_SOCKET" ] && [ "$(stat -f '%u:%Lp' "$BROKER_SOCKET")" = "$INSTALL_UID:600" ] || \
     die "installed routing broker socket authority is invalid"

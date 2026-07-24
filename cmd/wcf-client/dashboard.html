@@ -3,59 +3,77 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WCF Client Dashboard</title>
+<meta name="theme-color" content="#f5f7f6">
+<link rel="icon" type="image/svg+xml" href="/webcook-shield-white.svg">
+<title>Endpoint · webcook</title>
+<script>
+  (function () {
+    var theme = '';
+    try { theme = localStorage.getItem('webcook-client-theme') || ''; } catch (_) {}
+    if (theme !== 'light' && theme !== 'dark') {
+      theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.setAttribute('data-theme', theme);
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#0e1420' : '#f5f7f6');
+  })();
+</script>
 <style>
   :root {
-    --bg: #faf9f5; --surface: #ffffff; --surface-2: #f5f4ef; --surface-3: #edecea;
-    --text: #1a1a1a; --text-2: #5F5E5A; --text-3: #888780;
-    --border: rgba(0,0,0,0.06); --border-2: rgba(0,0,0,0.12);
-    --accent: #1a1a1a;
+    color-scheme: light;
+    --bg: #f5f7f6; --surface: #ffffff; --surface-2: #eef1f0; --surface-3: #e2e7e5;
+    --text: #0e1420; --text-2: #3c4655; --text-3: #6a7482;
+    --border: rgba(14,20,32,0.07); --border-2: rgba(14,20,32,0.14);
+    --accent: #007a49; --accent-bright: #00b56a;
     --info-bg: #E6F1FB; --info-fg: #0C447C;
-    --success-bg: #EAF3DE; --success-fg: #27500A; --success: #1D9E75;
-    --warning-bg: #FAEEDA; --warning-fg: #854F0B; --warning: #B87514;
-    --danger-bg: #FEE9E7; --danger-fg: #9E1C0E; --danger: #C9372C;
+    --success-bg: #e0f7eb; --success-fg: #007a49; --success: #00a561;
+    --warning-bg: #f8f0e1; --warning-fg: #8a5a12; --warning: #c48420;
+    --danger-bg: #fce7eb; --danger-fg: #a80f30; --danger: #d91440;
     --purple-bg: #EEEDFE; --purple-fg: #3C3489;
     --teal-bg: #E1F5EE; --teal-fg: #085041;
     --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px;
-    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    --shadow-sm: 0 1px 3px rgba(0,0,0,0.04);
-    --shadow-md: 0 4px 12px rgba(0,0,0,0.06);
+    --font: "IBM Plex Sans", "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --display: "Space Grotesk", "Bricolage Grotesque", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --shadow-sm: 0 1px 2px rgba(14,20,32,0.04), 0 1px 3px rgba(14,20,32,0.03);
+    --shadow-md: 0 10px 28px rgba(14,20,32,0.08);
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #161614; --surface: #1f1f1c; --surface-2: #2a2a27; --surface-3: #333330;
-      --text: #f5f4ef; --text-2: #b4b2a9; --text-3: #888780;
-      --border: rgba(255,255,255,0.06); --border-2: rgba(255,255,255,0.12);
-      --accent: #f5f4ef;
-      --info-bg: #0c2a4a; --info-fg: #B5D4F4;
-      --success-bg: #1a3309; --success-fg: #C0DD97;
-      --warning-bg: #3a2a0a; --warning-fg: #FAC775;
-      --danger-bg: #3a1210; --danger-fg: #F5B5B0;
-      --purple-bg: #1a1838; --purple-fg: #CECBF6;
-      --teal-bg: #04342C; --teal-fg: #9FE1CB;
-      --shadow-sm: 0 1px 3px rgba(0,0,0,0.2); --shadow-md: 0 4px 12px rgba(0,0,0,0.3);
-    }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e1420; --surface: #161f2c; --surface-2: #1c2735; --surface-3: #243040;
+    --text: #e8edf3; --text-2: #aeb8c7; --text-3: #778397;
+    --border: rgba(147,160,180,0.13); --border-2: rgba(147,160,180,0.25);
+    --accent: #12e993; --accent-bright: #12e993;
+    --info-bg: #0c2a4a; --info-fg: #B5D4F4;
+    --success-bg: #0c2e20; --success-fg: #5ce6ad; --success: #12e993;
+    --warning-bg: #33260c; --warning-fg: #f0b968; --warning: #f0b968;
+    --danger-bg: #3a1220; --danger-fg: #ff8098; --danger: #ff4d63;
+    --purple-bg: #1a1838; --purple-fg: #CECBF6;
+    --teal-bg: #04342C; --teal-fg: #9FE1CB;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.2); --shadow-md: 0 4px 12px rgba(0,0,0,0.3);
   }
   * { box-sizing: border-box; margin: 0; }
-  body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; min-height: 100vh; }
+  :focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 2px !important; }
+  body { position: relative; font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; min-height: 100vh; -webkit-font-smoothing: antialiased; }
+  body::before { content: ""; position: fixed; top: -45vw; left: 50%; width: min(900px, 92vw); height: min(900px, 92vw); transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle, rgba(0,181,106,0.08), transparent 68%); pointer-events: none; }
+  h1, h2, h3 { font-family: var(--display); letter-spacing: -0.018em; }
 
   /* Layout */
-  .wrap { max-width: 680px; margin: 0 auto; padding: 24px 20px; }
+  .wrap { position: relative; max-width: 1040px; margin: 0 auto; padding: 28px 24px 56px; }
 
   /* Header */
-  .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
-  .header-left { display: flex; align-items: center; gap: 10px; }
-  .header-logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .header-logo svg { width: 14px; height: 14px; }
-  .header-title { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
-  .header-meta { font-size: 11px; color: var(--text-3); }
+  .header { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 20px; padding: 14px 16px; background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); overflow: hidden; }
+  .header::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, #12e993 0 76%, #ff4d63 76% 100%); }
+  .header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .header-logo { width: 36px; height: 40px; padding: 4px; border-radius: 9px; background: #f5f7f6; border: 0.5px solid rgba(14,20,32,0.09); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .header-logo img { width: 25px; height: 28px; display: block; }
+  .header-title { font-family: var(--display); font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+  .header-meta { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); overflow-wrap: anywhere; }
   .header-right { display: flex; align-items: center; gap: 10px; }
-  .header-email { font-size: 12px; color: var(--text-2); }
+  .header-email { font-size: 12px; color: var(--text-2); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Cards */
-  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow-sm); }
-  .card-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); margin-bottom: 10px; }
+  .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 18px; margin-bottom: 14px; box-shadow: var(--shadow-sm); }
+  .card-title { font-family: var(--display); font-size: 13px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); margin-bottom: 12px; }
   .card-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; }
   .card-label { color: var(--text-2); font-size: 13px; }
   .card-value { font-size: 13px; font-family: var(--mono); }
@@ -67,19 +85,34 @@
   .dot.off { background: var(--text-3); }
 
   /* Stats grid */
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
-  .stat { text-align: center; padding: 12px 8px; background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
-  .stat-n { font-size: 22px; font-weight: 600; font-family: var(--mono); line-height: 1.2; }
-  .stat-l { font-size: 10px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 2px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .stat { position: relative; text-align: left; padding: 15px 16px; background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); overflow: hidden; }
+  .stat::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--accent); opacity: .42; }
+  .stat-n { font-size: 23px; font-weight: 600; font-family: var(--display); line-height: 1.2; letter-spacing: -0.025em; }
+  .stat-l { font-family: var(--mono); font-size: 9px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.07em; margin-top: 4px; }
 
   /* Buttons */
-  .btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border: none; border-radius: var(--radius-md); cursor: pointer; font-size: 13px; font-weight: 500; font-family: var(--font); transition: opacity 0.15s; }
-  .btn:hover { opacity: 0.85; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 16px; border: 0.5px solid var(--border-2); background: var(--surface); color: var(--text-2); border-radius: var(--radius-md); cursor: pointer; font-size: 13px; font-weight: 600; font-family: var(--font); transition: background .15s, color .15s, border-color .15s, transform .15s; }
+  .btn:hover { background: var(--surface-2); color: var(--text); }
+  .btn:active { transform: translateY(1px); }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  .btn-primary { background: var(--accent); color: var(--bg); }
-  .btn-ghost { background: transparent; color: var(--text-2); border: 0.5px solid var(--border-2); }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-primary:hover { filter: brightness(.92); color: #fff; }
+  .btn-ghost { background: transparent; color: var(--text-2); }
   .btn-danger { background: var(--danger-bg); color: var(--danger-fg); }
-  .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+  .btn-sm { min-height: 30px; padding: 0 10px; font-size: 12px; }
+  .theme-toggle { width: 34px; height: 34px; min-height: 34px; padding: 0; flex: 0 0 34px; }
+  .theme-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .theme-icon-sun { display: none; }
+  :root[data-theme="dark"] .theme-icon-sun { display: block; }
+  :root[data-theme="dark"] .theme-icon-moon { display: none; }
+  .view-theme-toggle { position: absolute; z-index: 4; top: 28px; right: 24px; }
+  .status-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 0.5px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text-3); font-family: var(--mono); font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+  .status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .status-success { background: var(--success-bg); color: var(--success-fg); border-color: rgba(0,165,97,.18); }
+  .status-warning { background: var(--warning-bg); color: var(--warning-fg); border-color: rgba(196,132,32,.2); }
+  .status-danger { background: var(--danger-bg); color: var(--danger-fg); border-color: rgba(217,20,64,.18); }
+  .status-neutral { background: var(--surface-2); color: var(--text-3); }
 
   /* Routing status */
   .tls-status-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
@@ -90,8 +123,8 @@
   /* Inputs */
   .field { margin-bottom: 10px; }
   .field label { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: 4px; }
-  .field input { width: 100%; height: 36px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: 13px; font-family: var(--mono); outline: none; }
-  .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,0,0,0.05); }
+  .field input { width: 100%; height: 38px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: 13px; font-family: var(--mono); outline: none; }
+  .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,181,106,0.14); }
 
   /* Messages */
   .msg { font-size: 12px; margin-top: 8px; padding: 8px 10px; border-radius: var(--radius-sm); }
@@ -100,26 +133,28 @@
   .msg.info { background: var(--info-bg); color: var(--info-fg); }
 
   /* Mode picker */
-  .mode-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; gap: 24px; }
+  .mode-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100vh - 84px); gap: 24px; }
   .mode-heading { text-align: center; }
-  .mode-heading h1 { font-size: 22px; font-weight: 500; margin-bottom: 4px; letter-spacing: -0.01em; }
+  .mode-brand-mark { width: 48px; height: 53px; padding: 6px; margin: 0 auto 14px; display: grid; place-items: center; border-radius: 12px; background: #f5f7f6; border: 0.5px solid rgba(14,20,32,0.09); box-shadow: var(--shadow-sm); }
+  .mode-brand-mark img { width: 34px; height: 37px; }
+  .mode-heading h1 { font-size: 24px; font-weight: 600; margin-bottom: 4px; letter-spacing: -0.025em; }
   .mode-heading p { font-size: 14px; color: var(--text-2); }
   .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 520px; }
-  .mode-card { width: 100%; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); padding: 24px 20px; cursor: pointer; transition: all 0.15s; text-align: center; color: var(--text); font: inherit; }
-  .mode-card:hover { border-color: var(--accent); box-shadow: var(--shadow-md); }
-  .mode-card:focus-visible, .guest-link button:focus-visible, .auth-back:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .mode-card { width: 100%; background: var(--surface); border: 0.5px solid var(--border-2); border-radius: var(--radius-lg); padding: 24px 20px; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s, background .15s; text-align: left; color: var(--text); font: inherit; box-shadow: var(--shadow-sm); }
+  .mode-card:hover { border-color: rgba(0,181,106,0.45); background: var(--surface-2); box-shadow: var(--shadow-md); transform: translateY(-1px); }
   .mode-card-icon { width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px; }
   .mode-card-icon svg { width: 20px; height: 20px; }
   .mode-card h3 { font-size: 15px; font-weight: 500; margin-bottom: 4px; }
   .mode-card p { font-size: 12px; color: var(--text-2); line-height: 1.4; }
   .guest-link { text-align: center; }
-  .guest-link button { font: inherit; font-size: 13px; color: var(--text-3); text-decoration: none; cursor: pointer; border: 0; background: transparent; }
+  .guest-link button { font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; cursor: pointer; border: 0; background: transparent; }
   .guest-link button:hover { color: var(--text); }
 
   /* Auth screen */
   .auth-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; gap: 16px; }
-  .auth-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 32px 28px; max-width: 400px; width: 100%; text-align: center; box-shadow: var(--shadow-md); }
-  .auth-card h2 { font-size: 18px; font-weight: 500; margin-bottom: 6px; }
+  .auth-card { position: relative; background: var(--surface); border: 0.5px solid var(--border-2); border-radius: var(--radius-lg); padding: 34px 30px 30px; max-width: 420px; width: 100%; text-align: center; box-shadow: var(--shadow-md); overflow: hidden; }
+  .auth-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, #12e993 0 76%, #ff4d63 76% 100%); }
+  .auth-card h2 { font-size: 19px; font-weight: 600; margin-bottom: 6px; }
   .auth-card p { font-size: 13px; color: var(--text-2); margin-bottom: 20px; }
   .auth-back { font: inherit; font-size: 12px; color: var(--text-3); cursor: pointer; border: 0; background: transparent; }
   .auth-back:hover { color: var(--text); }
@@ -136,17 +171,52 @@
 
   /* Provider grid */
   .provider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-  .provider-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-md); }
-  .provider-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: #fff; flex-shrink: 0; }
+  .provider-card { display: flex; align-items: center; min-height: 50px; padding: 9px 12px; background: var(--surface-2); border-radius: var(--radius-md); }
   .provider-info { min-width: 0; }
-  .provider-name { font-size: 12px; font-weight: 500; display: flex; align-items: center; }
-  .provider-meta { font-size: 10px; color: var(--text-3); }
+  .provider-name { font-size: 12px; font-weight: 600; display: flex; align-items: center; }
+  .provider-meta { margin-top: 2px; font-family: var(--mono); font-size: 9px; color: var(--text-3); }
 
-  /* Timeline */
-  .timeline-chart { display: flex; align-items: flex-end; gap: 3px; height: 64px; }
-  .timeline-bar { flex: 1; background: var(--accent); opacity: 0.12; border-radius: 2px 2px 0 0; min-height: 2px; transition: height 0.3s ease; }
-  .timeline-bar.has-data { opacity: 0.45; }
-  .timeline-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-3); margin-top: 4px; }
+  /* Activity timeline */
+  .timeline-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+  .timeline-head .card-title { margin-bottom: 2px; }
+  .timeline-kicker { font-size: 11px; color: var(--text-3); }
+  .timeline-summary { font-family: var(--mono); font-size: 10px; color: var(--text-3); text-align: right; white-space: nowrap; }
+  .timeline-chart { display: flex; align-items: flex-end; gap: 3px; height: 106px; padding-top: 36px; border-bottom: 0.5px solid var(--border-2); }
+  .timeline-bar { --bar-height: 2px; position: relative; flex: 1 1 0; align-self: stretch; min-width: 0; padding: 0; border: 0; border-radius: 3px 3px 0 0; background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+  .timeline-fill { position: absolute; inset: auto 0 0; height: var(--bar-height); min-height: 2px; border-radius: 3px 3px 0 0; background: var(--surface-3); transition: height .25s ease, background .15s ease, opacity .15s ease; }
+  .timeline-bar.has-data .timeline-fill { background: linear-gradient(180deg, var(--accent-bright), var(--accent)); opacity: .55; }
+  .timeline-bar:hover .timeline-fill, .timeline-bar:focus-visible .timeline-fill { opacity: 1; }
+  .timeline-bar.selected .timeline-fill { background: var(--accent); opacity: 1; box-shadow: 0 0 0 1px rgba(0,181,106,.32); }
+  .timeline-bar.selected::after { content: ""; position: absolute; inset: auto 0 -5px; height: 3px; border-radius: 3px; background: var(--accent); }
+  .timeline-tooltip { position: absolute; z-index: 4; left: 50%; bottom: calc(var(--bar-height) + 7px); width: max-content; max-width: 156px; padding: 6px 8px; border: 0.5px solid var(--border-2); border-radius: var(--radius-sm); background: var(--text); color: var(--bg); box-shadow: var(--shadow-md); font-family: var(--mono); font-size: 9px; line-height: 1.35; text-align: left; opacity: 0; pointer-events: none; transform: translate(-50%, 3px); transition: opacity .12s ease, transform .12s ease; }
+  .timeline-tooltip strong { display: block; font-family: var(--display); font-size: 14px; line-height: 1.1; color: inherit; }
+  .timeline-bar:hover .timeline-tooltip, .timeline-bar:focus-visible .timeline-tooltip { opacity: 1; transform: translate(-50%, 0); }
+  .timeline-bar:nth-child(-n+3) .timeline-tooltip { left: 0; transform: translate(0, 3px); }
+  .timeline-bar:nth-child(-n+3):hover .timeline-tooltip, .timeline-bar:nth-child(-n+3):focus-visible .timeline-tooltip { transform: translate(0, 0); }
+  .timeline-bar:nth-last-child(-n+3) .timeline-tooltip { right: 0; left: auto; transform: translate(0, 3px); }
+  .timeline-bar:nth-last-child(-n+3):hover .timeline-tooltip, .timeline-bar:nth-last-child(-n+3):focus-visible .timeline-tooltip { transform: translate(0, 0); }
+  .timeline-labels { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 9px; color: var(--text-3); margin-top: 7px; text-transform: uppercase; letter-spacing: .04em; }
+
+  /* Activity filters */
+  .activity-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .activity-card-head .card-title { margin-bottom: 0; }
+  .activity-result-count { font-family: var(--mono); font-size: 10px; color: var(--text-3); text-align: right; }
+  .activity-toolbar { padding: 12px; margin-bottom: 12px; border: 0.5px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
+  .filter-primary { display: grid; grid-template-columns: minmax(240px, 1fr) 156px 136px; gap: 8px; align-items: end; }
+  .filter-secondary { display: grid; grid-template-columns: repeat(4, minmax(104px, 1fr)) auto; gap: 8px; align-items: end; margin-top: 8px; padding-top: 8px; border-top: 0.5px solid var(--border); }
+  .filter-field { min-width: 0; }
+  .filter-field label { display: block; margin: 0 0 4px; font-family: var(--mono); font-size: 9px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
+  .filter-field input, .filter-field select { width: 100%; }
+  .filter-search-wrap { position: relative; }
+  .filter-search-wrap svg { position: absolute; left: 10px; top: 50%; width: 14px; height: 14px; color: var(--text-3); transform: translateY(-50%); pointer-events: none; }
+  #reqSearch { padding-left: 32px !important; }
+  .filter-reset { min-width: 92px; }
+  .filter-context { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; margin-bottom: 8px; }
+  .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filter-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 5px 0 9px; border: 0.5px solid rgba(0,181,106,.28); border-radius: 999px; background: var(--success-bg); color: var(--success-fg); font-family: var(--mono); font-size: 10px; }
+  .filter-chip button { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; }
+  .filter-chip button:hover { background: rgba(0,0,0,.07); }
+  .filter-hint { margin-left: auto; font-size: 10px; color: var(--text-3); }
 
   /* Request groups */
   .req-group-header { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3); padding: 10px 0 4px; }
@@ -168,7 +238,23 @@
   .req-tab:hover { color: var(--text-2); }
   .req-tab-content { display: none; padding: 4px 0; }
   .req-tab-content.active { display: block; }
-  .req-body-pre { white-space: pre-wrap; word-break: break-all; max-height: 400px; overflow: auto; background: var(--bg); padding: 10px 12px; border-radius: 6px; margin: 4px 0; font-family: var(--mono); font-size: 11px; border: 0.5px solid var(--border); line-height: 1.6; }
+  .payload-panel { margin: 8px 0 12px; overflow: hidden; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--bg); }
+  .payload-panel:last-child { margin-bottom: 0; }
+  .payload-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; padding: 6px 10px; border-bottom: 0.5px solid var(--border); background: var(--surface-2); }
+  .payload-head strong { font-size: 11px; font-weight: 600; }
+  .payload-meta { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 9px; color: var(--text-3); }
+  .payload-kind { padding: 2px 5px; border-radius: 4px; background: var(--surface-3); color: var(--text-2); font-weight: 600; letter-spacing: .04em; }
+  .req-body-pre { max-height: 480px; overflow: auto; padding: 12px 14px; margin: 0; background: var(--bg); color: var(--text-2); font-family: var(--mono); font-size: 10.5px; line-height: 1.65; tab-size: 2; }
+  .payload-json { white-space: pre; word-break: normal; }
+  .payload-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .payload-note { padding: 7px 10px; border-top: 0.5px solid var(--border); background: var(--warning-bg); color: var(--warning-fg); font-size: 10px; }
+  .header-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 10px; }
+  .header-table tr { border-bottom: 0.5px solid var(--border); }
+  .header-table tr:last-child { border-bottom: 0; }
+  .header-table th { width: 32%; padding: 7px 10px 7px 0; color: var(--text-3); font-weight: 500; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .header-table td { padding: 7px 0; color: var(--text-2); overflow-wrap: anywhere; }
+  .structured-log-value { max-height: 260px; overflow: auto; padding: 10px 12px; margin: 7px 0 0; border: 0.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font-family: var(--mono); font-size: 10px; line-height: 1.6; white-space: pre; }
+  .log-section-title { margin: 10px 0 5px; font-size: 10px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; }
 
   /* Conversation view */
   .req-prompt-preview { width: 100%; font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; padding-left: 52px; }
@@ -186,7 +272,11 @@
   .conv-tokens .tok-out { color: var(--success, #1D9E75); }
   .conv-tokens .tok-total { color: var(--text-2); font-weight: 600; }
   .json-key { color: #0550ae; } .json-str { color: #0a3069; } .json-num { color: #0550ae; } .json-bool { color: #cf222e; } .json-null { color: #6e7781; }
-  @media (prefers-color-scheme: dark) { .json-key { color: #79c0ff; } .json-str { color: #a5d6ff; } .json-num { color: #79c0ff; } .json-bool { color: #ff7b72; } .json-null { color: #8b949e; } }
+  :root[data-theme="dark"] .json-key { color: #79c0ff; }
+  :root[data-theme="dark"] .json-str { color: #a5d6ff; }
+  :root[data-theme="dark"] .json-num { color: #79c0ff; }
+  :root[data-theme="dark"] .json-bool { color: #ff7b72; }
+  :root[data-theme="dark"] .json-null { color: #8b949e; }
   .pager { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 0 4px; font-size: 12px; color: var(--text-2); }
   .pager button { height: 28px; padding: 0 12px; border: 0.5px solid var(--border-2); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 12px; font-family: var(--font); cursor: pointer; }
   .pager button:disabled { opacity: 0.35; cursor: not-allowed; }
@@ -217,6 +307,67 @@
   .section { margin-bottom: 12px; }
   .section:last-child { margin-bottom: 0; }
 
+  /* Admin-console control language */
+  #filterTraffic, #filterProvider, #filterMethod, #filterStatus, #filterAction, #sortBy, #reqSearch {
+    min-height: 34px !important; border: 0.5px solid var(--border-2) !important;
+    border-radius: var(--radius-md) !important; background: var(--surface-2) !important;
+    color: var(--text) !important; font-family: var(--font) !important;
+  }
+  #filterTraffic:focus, #filterProvider:focus, #filterMethod:focus, #filterStatus:focus,
+  #filterAction:focus, #sortBy:focus, #reqSearch:focus {
+    border-color: var(--accent) !important; background: var(--surface) !important;
+    box-shadow: 0 0 0 3px rgba(0,181,106,0.14);
+    outline: 0 !important;
+  }
+  .provider-card { border: 0.5px solid var(--border); }
+  .badge { font-family: var(--mono); font-weight: 600; }
+  #policySyncBand, #roleQuotaBand { border-radius: var(--radius-md); border-top: 0.5px solid var(--border); border-right: 0.5px solid var(--border); border-bottom: 0.5px solid var(--border); }
+  #noTrafficBanner { box-shadow: none; }
+  .req-row { min-height: 36px; }
+  .req-tab.active { border-bottom-color: var(--accent); color: var(--accent); }
+  .pager button { border-color: var(--border-2); }
+
+  @media (max-width: 760px) {
+    .wrap { padding: 18px 16px 40px; }
+    .view-theme-toggle { top: 18px; right: 16px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .header { align-items: flex-start; }
+    .header-right { flex-direction: column; align-items: flex-end; }
+    .header-email { max-width: 170px; }
+    .filter-primary { grid-template-columns: minmax(0, 1fr) minmax(120px, .55fr); }
+    .filter-primary .filter-field:first-child { grid-column: 1 / -1; }
+    .filter-secondary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .filter-reset { grid-column: 1 / -1; width: 100%; }
+  }
+  @media (max-width: 520px) {
+    .mode-cards { grid-template-columns: 1fr; }
+    .mode-wrap { justify-content: flex-start; padding-top: 28px; }
+    .header { flex-direction: column; }
+    .header-right { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
+    .header-email { max-width: calc(100vw - 120px); }
+    .stats { gap: 8px; }
+    .timeline-head { align-items: baseline; }
+    .timeline-kicker { display: none; }
+    .timeline-chart { gap: 2px; }
+    .timeline-bar:nth-child(-n+6) .timeline-tooltip { right: auto; left: 0; transform: translate(0, 3px); }
+    .timeline-bar:nth-child(-n+6):hover .timeline-tooltip, .timeline-bar:nth-child(-n+6):focus-visible .timeline-tooltip { transform: translate(0, 0); }
+    .timeline-bar:nth-last-child(-n+6) .timeline-tooltip { right: 0; left: auto; transform: translate(0, 3px); }
+    .timeline-bar:nth-last-child(-n+6):hover .timeline-tooltip, .timeline-bar:nth-last-child(-n+6):focus-visible .timeline-tooltip { transform: translate(0, 0); }
+    .filter-context { align-items: flex-start; flex-direction: column; }
+    .filter-hint { margin-left: 0; }
+    .req-row { flex-wrap: wrap; }
+    .req-host { flex: 1 1 112px; }
+    .req-fill { display: none; }
+    .req-prompt-preview { padding-left: 0; }
+  }
+  @media (max-width: 350px) {
+    .filter-primary, .filter-secondary { grid-template-columns: 1fr; }
+    .filter-primary .filter-field:first-child, .filter-reset { grid-column: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+
   /* Hide utility */
   .hidden { display: none !important; }
 </style>
@@ -225,10 +376,17 @@
 
 <!-- ═══════ VIEW: Mode Selection ═══════ -->
 <div id="viewMode" class="wrap hidden">
+  <button type="button" class="btn btn-ghost theme-toggle view-theme-toggle" data-theme-toggle onclick="toggleClientTheme()" aria-label="Switch to dark mode" title="Switch to dark mode">
+    <svg class="theme-icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg class="theme-icon-moon" viewBox="0 0 24 24"><path d="M20.7 13.2A8.5 8.5 0 1 1 10.8 3.3a6.8 6.8 0 0 0 9.9 9.9Z"/></svg>
+  </button>
   <div class="mode-wrap">
     <div class="mode-heading">
-      <h1>WebCook Firewall</h1>
-      <p>Choose how you'd like to get started</p>
+      <div class="mode-brand-mark">
+        <img src="/webcook-shield.svg" width="34" height="37" alt="">
+      </div>
+      <h1>WebCook Client</h1>
+      <p>See AI traffic locally or connect this device to your WebCook Gateway</p>
     </div>
     <div class="mode-cards" role="group" aria-label="Client setup mode">
       <button type="button" class="mode-card" onclick="selectMode('selfserve')">
@@ -254,11 +412,15 @@
 
 <!-- ═══════ VIEW: Self-serve Login ═══════ -->
 <div id="viewSelfserveAuth" class="wrap hidden">
+  <button type="button" class="btn btn-ghost theme-toggle view-theme-toggle" data-theme-toggle onclick="toggleClientTheme()" aria-label="Switch to dark mode" title="Switch to dark mode">
+    <svg class="theme-icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg class="theme-icon-moon" viewBox="0 0 24 24"><path d="M20.7 13.2A8.5 8.5 0 1 1 10.8 3.3a6.8 6.8 0 0 0 9.9 9.9Z"/></svg>
+  </button>
   <div class="auth-wrap">
     <div class="auth-card">
-      <svg viewBox="0 0 24 24" fill="none" stroke="var(--text)" stroke-width="2" stroke-linecap="round" style="width:32px;height:32px;margin-bottom:12px;"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+      <img src="/webcook-shield.svg" width="32" height="35" alt="" style="display:block;margin:0 auto 14px;">
       <h2>Sign in to get started</h2>
-      <p>Authenticate with your Google account or email to start using WCF Client.</p>
+      <p>Authenticate with your Google account or email to start using WebCook Client.</p>
       <button class="btn btn-primary" style="width:100%;" id="selfserveLoginBtn" onclick="doSelfServeLogin()">Sign in via browser</button>
       <div id="selfserveMsg" role="status" aria-live="polite" aria-atomic="true"></div>
     </div>
@@ -268,6 +430,10 @@
 
 <!-- ═══════ VIEW: Org Setup ═══════ -->
 <div id="viewOrgSetup" class="wrap hidden">
+  <button type="button" class="btn btn-ghost theme-toggle view-theme-toggle" data-theme-toggle onclick="toggleClientTheme()" aria-label="Switch to dark mode" title="Switch to dark mode">
+    <svg class="theme-icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg class="theme-icon-moon" viewBox="0 0 24 24"><path d="M20.7 13.2A8.5 8.5 0 1 1 10.8 3.3a6.8 6.8 0 0 0 9.9 9.9Z"/></svg>
+  </button>
   <div class="auth-wrap">
     <div class="auth-card" style="text-align:left;">
       <h2 style="text-align:center;">Join your organization</h2>
@@ -289,6 +455,10 @@
 
 <!-- ═══════ VIEW: Org Sign-in ═══════ -->
 <div id="viewOrgAuth" class="wrap hidden">
+  <button type="button" class="btn btn-ghost theme-toggle view-theme-toggle" data-theme-toggle onclick="toggleClientTheme()" aria-label="Switch to dark mode" title="Switch to dark mode">
+    <svg class="theme-icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg class="theme-icon-moon" viewBox="0 0 24 24"><path d="M20.7 13.2A8.5 8.5 0 1 1 10.8 3.3a6.8 6.8 0 0 0 9.9 9.9Z"/></svg>
+  </button>
   <div class="auth-wrap">
     <div class="auth-card">
       <h2>Sign in to continue</h2>
@@ -313,14 +483,18 @@
   <div class="header">
     <div class="header-left">
       <div class="header-logo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+        <img src="/webcook-shield.svg" width="25" height="28" alt="">
       </div>
       <div>
-        <div class="header-title">WCF Client</div>
+        <div class="header-title">WebCook Client</div>
         <div class="header-meta" id="headerMeta">Loading...</div>
       </div>
     </div>
     <div class="header-right" id="headerAuth">
+      <button type="button" class="btn btn-ghost theme-toggle" data-theme-toggle onclick="toggleClientTheme()" aria-label="Switch to dark mode" title="Switch to dark mode">
+        <svg class="theme-icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="theme-icon-moon" viewBox="0 0 24 24"><path d="M20.7 13.2A8.5 8.5 0 1 1 10.8 3.3a6.8 6.8 0 0 0 9.9 9.9Z"/></svg>
+      </button>
       <span class="header-email" id="headerEmail"></span>
       <button class="btn btn-ghost btn-sm" id="headerSignout" onclick="doLogout()">Sign out</button>
     </div>
@@ -331,7 +505,7 @@
     <div style="display:flex;align-items:flex-start;gap:10px;">
       <svg style="width:20px;height:20px;flex-shrink:0;margin-top:1px;color:var(--warning-fg);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
       <div>
-        <div id="noTrafficTitle" style="font-size:13px;font-weight:500;color:var(--warning-fg);margin-bottom:4px;">No AI traffic detected</div>
+        <div id="noTrafficTitle" style="font-size:13px;font-weight:500;color:var(--warning-fg);margin-bottom:4px;">No traffic detected</div>
         <div id="noTrafficDescription" style="font-size:12px;color:var(--warning-fg);opacity:0.85;margin-bottom:8px;">
           Applications need to be configured to route traffic through the proxy. Click below to set it up automatically, or see the Setup Guide.
         </div>
@@ -343,7 +517,7 @@
 
   <!-- Stats row -->
   <div class="stats">
-    <div class="stat"><div class="stat-n" id="sAIReqs">0</div><div class="stat-l">AI Requests</div></div>
+    <div class="stat"><div class="stat-n" id="sRecordedReqs">0</div><div class="stat-l">Captured Requests</div></div>
     <div class="stat"><div class="stat-n" id="sProvCount">0</div><div class="stat-l">Providers</div></div>
     <div class="stat"><div class="stat-n" id="sFlagged">0</div><div class="stat-l">Flagged</div></div>
     <div class="stat"><div class="stat-n" id="sUptime">0s</div><div class="stat-l">Uptime</div></div>
@@ -372,52 +546,92 @@
   </div>
 
   <!-- Timeline -->
-  <div class="card section">
-    <div class="card-title">Activity <span style="font-weight:400;color:var(--text-3)">(24h)</span></div>
-    <div class="timeline-chart" id="timelineChart"></div>
+  <div class="card section" id="activityTimelineCard">
+    <div class="timeline-head">
+      <div>
+        <div class="card-title">Activity · last 24 hours</div>
+        <div class="timeline-kicker">Hover for volume. Select an hour to inspect its captured requests.</div>
+      </div>
+      <div class="timeline-summary" id="timelineSummary" aria-live="polite">No captured requests</div>
+    </div>
+    <div class="timeline-chart" id="timelineChart" role="group" aria-label="Captured request activity by hour"></div>
     <div class="timeline-labels">
       <span>24h ago</span><span>18h</span><span>12h</span><span>6h</span><span>Now</span>
     </div>
   </div>
 
   <!-- Requests -->
-  <div class="card section">
-    <div class="card-title" style="margin-bottom:8px;">Recent AI Activity</div>
-    <!-- Search + Filters -->
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-      <select id="filterTraffic" aria-label="Traffic type" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="ai" selected>AI Traffic</option>
-        <option value="conversations">Conversations</option>
-        <option value="policy">Policy decisions</option>
-        <option value="">All recorded activity</option>
-      </select>
-      <input type="search" id="reqSearch" aria-label="Search recent requests" placeholder="Search host, path, body, headers..." oninput="applyFilters()" style="flex:1;min-width:160px;height:30px;font-size:12px;padding:0 8px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);">
-      <select id="filterProvider" aria-label="Provider" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="">All providers</option>
-      </select>
-      <select id="filterMethod" aria-label="HTTP method" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="">All methods</option>
-        <option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option><option>CONNECT</option>
-      </select>
-      <select id="filterStatus" aria-label="HTTP status" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="">All status</option>
-        <option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option>
-      </select>
-      <select id="filterAction" aria-label="Request action" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="">All actions</option>
-        <option>pending</option><option>proxied</option><option>direct</option><option>blocked</option><option>error</option>
-      </select>
-      <select id="sortBy" aria-label="Sort recent requests" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="time">Sort: newest</option>
-        <option value="time-asc">Sort: oldest</option>
-        <option value="duration">Sort: slowest</option>
-        <option value="size">Sort: largest</option>
-        <option value="status">Sort: status</option>
-      </select>
+  <div class="card section" id="recentActivityCard">
+    <div class="activity-card-head">
+      <div class="card-title">Recent Activity</div>
+      <div id="reqFilterCount" class="activity-result-count" role="status" aria-live="polite"></div>
     </div>
-    <div id="reqFilterCount" role="status" aria-live="polite" style="font-size:11px;color:var(--text-3);margin-bottom:6px;"></div>
+    <div class="activity-toolbar" role="search" aria-label="Filter captured activity">
+      <div class="filter-primary">
+        <div class="filter-field">
+          <label for="reqSearch">Search activity</label>
+          <div class="filter-search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input type="search" id="reqSearch" aria-label="Search recent requests" placeholder="Host, path, prompt, header…" oninput="applyFilters()">
+          </div>
+        </div>
+        <div class="filter-field">
+          <label for="filterTraffic">Activity type</label>
+          <select id="filterTraffic" onchange="applyFilters()">
+            <option value="ai">AI requests</option>
+            <option value="conversations">Conversations</option>
+            <option value="policy">Policy decisions</option>
+            <option value="" selected>All captured</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="sortBy">Order</label>
+          <select id="sortBy" onchange="applyFilters()">
+            <option value="time">Newest first</option>
+            <option value="time-asc">Oldest first</option>
+            <option value="duration">Slowest first</option>
+            <option value="size">Largest first</option>
+            <option value="status">Status code</option>
+          </select>
+        </div>
+      </div>
+      <div class="filter-secondary">
+        <div class="filter-field">
+          <label for="filterProvider">Provider</label>
+          <select id="filterProvider" onchange="applyFilters()">
+            <option value="">Any provider</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterMethod">Method</label>
+          <select id="filterMethod" onchange="applyFilters()">
+            <option value="">Any method</option>
+            <option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option><option>CONNECT</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterStatus">Status</label>
+          <select id="filterStatus" onchange="applyFilters()">
+            <option value="">Any status</option>
+            <option value="2">2xx success</option><option value="3">3xx redirect</option><option value="4">4xx client</option><option value="5">5xx server</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterAction">Outcome</label>
+          <select id="filterAction" onchange="applyFilters()">
+            <option value="">Any outcome</option>
+            <option>pending</option><option>proxied</option><option>direct</option><option>blocked</option><option>error</option>
+          </select>
+        </div>
+        <button class="btn btn-sm btn-ghost filter-reset" id="clearActivityFilters" type="button" onclick="resetActivityFilters()" disabled>Reset filters</button>
+      </div>
+    </div>
+    <div class="filter-context">
+      <div class="filter-chips" id="activityFilterChips" aria-live="polite"></div>
+      <div class="filter-hint">Select a row to inspect request and response details.</div>
+    </div>
     <div id="reqLogContainer">
-      <div class="req-empty">No AI requests detected yet.</div>
+      <div class="req-empty">No requests detected yet.</div>
     </div>
   </div>
 
@@ -428,24 +642,26 @@
       <svg style="width:12px;height:12px;margin-left:4px;vertical-align:middle;opacity:0.5;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
     </summary>
     <div class="guide" style="margin-top:10px;">
-      <h4>Per-process proxy and CA trust (recommended)</h4>
-      <p id="guideTrustScope" style="font-size:11px;color:var(--text-3);line-height:1.5;margin:6px 0;">These variables apply only to tools launched from this shell. They do not install system-wide CA trust.</p>
+      <h4>Shell fallback for command-line tools</h4>
+      <p id="guideTrustScope" style="font-size:11px;color:var(--text-3);line-height:1.5;margin:6px 0;">System routing is the default. Use this fallback only for tools that ignore system proxy settings. Activate the tool's Python environment first, then launch it from this same shell; these variables do not change system-wide trust.</p>
       <pre id="guideEnvVar">export WCF_CA="$HOME/.wcf/ca/wfca.crt"
 export HTTPS_PROXY="http://localhost:8400"
-export HTTP_PROXY="http://localhost:8400"
+export HTTP_PROXY="$HTTPS_PROXY"
+export NO_PROXY="localhost,127.0.0.1,::1"
 export NODE_EXTRA_CA_CERTS="$WCF_CA"
-cat "$(python -m certifi)" "$WCF_CA" &gt; "$HOME/.wcf/python-ca-bundle.pem"
+cat "$(python3 -m certifi)" "$WCF_CA" &gt; "$HOME/.wcf/python-ca-bundle.pem"
 export SSL_CERT_FILE="$HOME/.wcf/python-ca-bundle.pem"
 export REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"</pre>
       <h4>Python (OpenAI / Anthropic SDK)</h4>
       <pre id="guidePython"># Run the shell setup above before starting Python.
 from openai import OpenAI
-client = OpenAI()  # traffic routes through WCF</pre>
+client = OpenAI()  # traffic routes through WebCook Client</pre>
       <h4>Node.js</h4>
       <pre id="guideNode">npm install undici
+
 # At the top of app.mjs:
-import { ProxyAgent, setGlobalDispatcher } from "undici";
-setGlobalDispatcher(new ProxyAgent(process.env.HTTPS_PROXY));
+import { EnvHttpProxyAgent, setGlobalDispatcher } from "undici";
+setGlobalDispatcher(new EnvHttpProxyAgent());
 
 # Launch from the configured shell so NODE_EXTRA_CA_CERTS is active:
 node app.mjs</pre>
@@ -456,26 +672,26 @@ node app.mjs</pre>
     </div>
   </details>
 
-  <!-- TLS Inspection Status -->
+  <!-- Local traffic capture status -->
   <div class="card section hidden" id="tlsCard" style="padding:12px 16px;">
     <div class="tls-status-row">
       <svg class="tls-status-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
       <div class="tls-status-copy">
-        <div style="font-size:13px;font-weight:500;" id="tlsTitle">TLS Inspection</div>
+        <div style="font-size:13px;font-weight:500;" id="tlsTitle">AI traffic capture</div>
         <div style="font-size:11px;color:var(--text-3);" id="tlsDesc" role="status" aria-live="polite">Enables deep inspection of AI API request content.</div>
       </div>
       <div class="tls-status-actions">
-        <button class="btn btn-sm" id="tlsActionBtn" onclick="doToggleInspection()">Enable</button>
-        <span class="badge" id="tlsBadge" style="font-size:11px;">Off</span>
+        <button class="btn" id="tlsActionBtn" onclick="doToggleInspection()">Enable</button>
+        <span class="status-pill status-neutral" id="tlsBadge">Off</span>
       </div>
     </div>
   </div>
 
-  <!-- Connect to Organization (guest + selfserve modes) -->
+  <!-- Connect to WebCook Gateway (guest + selfserve modes) -->
   <div class="card section hidden" id="connectOrgCard">
-    <div class="card-title">Connect to Organization</div>
+    <div class="card-title">Connect to WebCook Gateway</div>
     <p style="font-size:12px;color:var(--text-2);margin-bottom:10px;">
-      Enter the App ID from your IT admin to connect this client to your organization's dashboard.
+      Enter the App ID from your IT admin to add your organization's policy and shared visibility.
     </p>
     <div class="field">
       <label for="connectOrgAppId">App ID</label>
@@ -488,7 +704,7 @@ node app.mjs</pre>
         <input type="url" id="connectOrgTenantUrl" placeholder="https://gateway.webcook.app" autocomplete="url" autocapitalize="none" spellcheck="false" aria-describedby="orgEnrollMsg" aria-invalid="false">
       </div>
     </details>
-    <button class="btn btn-primary btn-sm" id="connectOrgEnrollBtn" onclick="doOrgEnroll()">Connect</button>
+    <button class="btn btn-primary" id="connectOrgEnrollBtn" onclick="doOrgEnroll()">Connect to gateway</button>
     <div id="orgEnrollMsg" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
 </div>
@@ -514,12 +730,38 @@ node app.mjs</pre>
   };
 })();
 
+const CLIENT_THEME_STORAGE_KEY = 'webcook-client-theme';
+
+function applyClientTheme(theme, persist) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', next === 'dark' ? '#0e1420' : '#f5f7f6');
+  document.querySelectorAll('[data-theme-toggle]').forEach(function (button) {
+    const label = next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false');
+    button.setAttribute('title', label);
+  });
+  if (persist) {
+    try { localStorage.setItem(CLIENT_THEME_STORAGE_KEY, next); } catch (_) {}
+  }
+}
+
+function toggleClientTheme() {
+  applyClientTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+}
+
+applyClientTheme(document.documentElement.getAttribute('data-theme'), false);
+
 let pollTimer;
+let statusFetchInFlight = false;
 let currentState = {};
 let gatewayConnected = false;
 let openDetailId = null; // tracks which detail panel is open — skip re-render when set
 let currentPage = 0;
 var PAGE_SIZE = 25;
+var latestTimelineBuckets = [];
+var selectedTimelineHour = '';
 
 const PROVIDER_COLORS = {
   'OpenAI': '#10A37F',
@@ -578,6 +820,8 @@ function resolveView(s) {
 
 // ─── Status polling ───
 async function fetchStatus() {
+  if (statusFetchInFlight) return;
+  statusFetchInFlight = true;
   try {
     var s = await api('/api/status');
     currentState = s;
@@ -594,6 +838,8 @@ async function fetchStatus() {
     }
   } catch(e) {
     // connection error — keep showing current view
+  } finally {
+    statusFetchInFlight = false;
   }
 }
 
@@ -654,17 +900,20 @@ function trustCleanupLabel(s) {
 
 function trustCleanupInstruction(s) {
   if (s && s.platform === 'darwin') {
-    return 'Routing is off, but WebCook CA trust in the Keychain recorded by WCF still requires cleanup. Keychain or administrator confirmation may be required.';
+    return 'Routing is off, but WebCook CA trust recorded by WebCook Client still requires cleanup. Keychain or administrator confirmation may be required.';
   }
   return 'Routing is off, but the WebCook CA remains trusted for this device. Finish administrator cleanup before retrying.';
 }
 
 function routingEnableConsent(s) {
+  var scope = s && s.mode === 'guest'
+    ? 'all routed web traffic'
+    : 'traffic selected by the active account or organization policy';
   if (s && s.platform === 'windows' && deviceTrustApprovalRequired(s)) {
-    return 'Windows will request administrator approval. WebCook will install its locally generated CA in Trusted Root Certification Authorities for this device so it can inspect supported AI HTTPS traffic. This trust applies to every Windows user on this device. Continue?';
+    return 'Windows will request administrator approval. WebCook will install its locally generated CA in Trusted Root Certification Authorities for this device so it can inspect ' + scope + '. This trust applies to every Windows user on this device. Continue?';
   }
   if (s && s.platform === 'linux' && deviceTrustApprovalRequired(s)) {
-    return "Linux will request administrator approval. WebCook will install its locally generated CA in the system trust store and in supported Chromium trust for this signed-in user so it can inspect supported AI HTTPS traffic. Other users' Chromium profiles are not changed. Continue?";
+    return "Linux will request administrator approval. WebCook will install its locally generated CA in the system trust store and in supported Chromium trust for this signed-in user so it can inspect " + scope + ". Other users' Chromium profiles are not changed. Continue?";
   }
   if (s && s.platform === 'darwin' && deviceTrustApprovalRequired(s)) {
     return 'macOS may ask you to unlock or confirm the current default login Keychain. WebCook will not modify the System Keychain or request administrator-domain CA trust. Continue?';
@@ -672,7 +921,7 @@ function routingEnableConsent(s) {
   if (s && s.tls_inspect && !s.tls_trusted) {
     return 'Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.';
   }
-  return 'Enable automatic routing of supported AI traffic through the local WebCook proxy?';
+  return 'Enable automatic routing of ' + scope + ' through the local WebCook proxy?';
 }
 
 function routingDisableConsent(s) {
@@ -683,7 +932,7 @@ function routingDisableConsent(s) {
     return 'Disable automatic routing and remove the WebCook CA from this device? Linux will request administrator approval. Routing will be turned off before trust is removed.';
   }
   if (s && s.platform === 'darwin' && (s.tls_trusted || s.tls_trust_cleanup_required)) {
-    return 'Disable automatic routing and remove the WebCook CA from the Keychain recorded by WCF? macOS may request Keychain or administrator confirmation. Routing will be turned off before trust is removed.';
+    return 'Disable automatic routing and remove the WebCook CA recorded by WebCook Client? macOS may request Keychain or administrator confirmation. Routing will be turned off before trust is removed.';
   }
   return 'Disable automatic AI routing and remove WebCook CA trust?';
 }
@@ -696,6 +945,11 @@ function routingOperationLabel(operation, s) {
   if (operation === 'disabling_routing') return 'Disabling routing...';
   if (operation === 'configuring_routing') return 'Configuring routing...';
   return 'Preparing routing...';
+}
+
+function setStatusPill(element, tone, label) {
+  element.className = 'status-pill status-' + tone;
+  element.textContent = label;
 }
 
 function renderDashboard(s) {
@@ -767,31 +1021,30 @@ function renderDashboard(s) {
   document.getElementById('guideEnvVar').textContent =
     'export WCF_CA=' + quotedCA +
     '\nexport HTTPS_PROXY=' + quotedProxy +
-    '\nexport HTTP_PROXY=' + quotedProxy +
+    '\nexport HTTP_PROXY="$HTTPS_PROXY"' +
+    '\nexport NO_PROXY="localhost,127.0.0.1,::1"' +
     '\nexport NODE_EXTRA_CA_CERTS="$WCF_CA"' +
-    '\ncat "$(python -m certifi)" "$WCF_CA" > "$HOME/.wcf/python-ca-bundle.pem"' +
+    '\ncat "$(python3 -m certifi)" "$WCF_CA" > "$HOME/.wcf/python-ca-bundle.pem"' +
     '\nexport SSL_CERT_FILE="$HOME/.wcf/python-ca-bundle.pem"' +
     '\nexport REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"';
   document.getElementById('guidePython').textContent =
-    '# Run the shell setup above before starting Python.\nfrom openai import OpenAI\nclient = OpenAI()  # traffic routes through WCF';
+    '# Run the shell setup above before starting Python.\nfrom openai import OpenAI\nclient = OpenAI()  # traffic routes through WebCook Client';
   document.getElementById('guideNode').textContent =
-    'npm install undici\n\n# At the top of app.mjs:\nimport { ProxyAgent, setGlobalDispatcher } from "undici";\nsetGlobalDispatcher(new ProxyAgent(process.env.HTTPS_PROXY));\n\n# Launch from the configured shell so NODE_EXTRA_CA_CERTS is active:\nnode app.mjs';
+    'npm install undici\n\n# At the top of app.mjs:\nimport { EnvHttpProxyAgent, setGlobalDispatcher } from "undici";\nsetGlobalDispatcher(new EnvHttpProxyAgent());\n\n# Launch from the configured shell so NODE_EXTRA_CA_CERTS is active:\nnode app.mjs';
   document.getElementById('guideCurl').textContent =
     'curl --proxy ' + quotedProxy + ' \\\n  --cacert ' + quotedCA + ' \\\n  https://api.openai.com/v1/models';
 
   // Show org-connect card only for guest users
   document.getElementById('connectOrgCard').classList.toggle('hidden', s.mode === 'org');
 
-  // Transport counters include broader policy-scope traffic. Use the
-  // dedicated recognized-provider counter for the AI activity summary.
-  var totalAI = typeof s.stats.ai_requests === 'number' ? s.stats.ai_requests : 0;
-  document.getElementById('sAIReqs').textContent = totalAI;
-  var noTraffic = totalAI === 0 && s.uptime_seconds > 120;
+  var totalRecorded = typeof s.stats.recorded_requests === 'number' ? s.stats.recorded_requests : 0;
+  document.getElementById('sRecordedReqs').textContent = totalRecorded;
+  var noTraffic = totalRecorded === 0 && s.uptime_seconds > 120;
   document.getElementById('noTrafficBanner').classList.toggle('hidden', !noTraffic);
   document.getElementById('noTrafficTitle').textContent = routingMayBeActive ?
-    'No AI traffic is reaching this client' : 'No AI traffic detected';
+    'No traffic is reaching this client' : 'No traffic detected';
   document.getElementById('noTrafficDescription').textContent = routingMayBeActive ?
-    (routingError ? 'WCF cannot verify the system routing state. Use Disable below to clear WCF-owned routing before retrying.' : 'System routing is configured, but no AI requests have reached the local proxy. Restart affected applications and verify that they use system proxy settings.') :
+    (routingError ? 'WebCook Client cannot verify the system routing state. Use Disable below to clear client-owned routing before retrying.' : 'System routing is configured, but no requests have reached the local proxy. Restart affected applications and verify that they use system proxy settings.') :
     'Applications are not routed through the local proxy yet. Enable system routing or use the Setup Guide.';
 
   // Update proxy env button state
@@ -811,7 +1064,7 @@ function renderDashboard(s) {
     if (tlsStartupBlocked) {
       routingStatus.textContent = 'System routing is still active, but TLS inspection failed and organization AI requests are blocked. Use Disable below to restore direct access.';
     } else if (s.routing_partial) {
-      routingStatus.textContent = (s.routing_detail || 'Only part of WCF routing is active.') + ' Use Disable below to remove WCF-owned routing.';
+      routingStatus.textContent = (s.routing_detail || 'Only part of WebCook Client routing is active.') + ' Use Disable below to remove client-owned routing.';
     } else if (policySyncPending) {
       routingStatus.textContent = policySyncRequiredMessage(s) + ' Routing is still active; use Disable below to restore direct access.';
     } else if (s.tls_inspect && s.tls_trusted) {
@@ -826,7 +1079,7 @@ function renderDashboard(s) {
   } else if (routingError) {
     routingEnable.textContent = 'Routing verification failed';
     routingEnable.disabled = true;
-    routingStatus.textContent = (s.routing_detail || 'WCF could not verify the operating system routing state.') + ' Use Disable below to clear WCF-owned routing safely.';
+    routingStatus.textContent = (s.routing_detail || 'WebCook Client could not verify the operating system routing state.') + ' Use Disable below to clear client-owned routing safely.';
   } else if (trustCleanupRequired) {
     routingEnable.textContent = 'Cleanup required';
     routingEnable.disabled = true;
@@ -856,9 +1109,7 @@ function renderDashboard(s) {
   var tlsAction = document.getElementById('tlsActionBtn');
   tlsAction.disabled = false;
   if (s.routing_busy) {
-    tlsBadge.textContent = s.routing_operation === 'awaiting_administrator' ? 'Approval required' : 'Working';
-    tlsBadge.style.background = 'var(--warning)';
-    tlsBadge.style.color = 'var(--warning-fg)';
+    setStatusPill(tlsBadge, 'warning', s.routing_operation === 'awaiting_administrator' ? 'Approval required' : 'Working');
     tlsAction.textContent = routingOperationLabel(s.routing_operation, s);
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
@@ -869,66 +1120,52 @@ function renderDashboard(s) {
     tlsAction.textContent = 'Disable';
     tlsAction.dataset.action = 'disable';
     if (!routingError && s.tls_inspect && s.tls_trusted && !policySyncPending) {
-      tlsBadge.textContent = 'Active';
-      tlsBadge.style.background = 'var(--success)';
-      tlsBadge.style.color = '#fff';
-      document.getElementById('tlsDesc').textContent = 'Automatic AI routing and content inspection are active.';
+      setStatusPill(tlsBadge, 'success', 'Active');
+      document.getElementById('tlsDesc').textContent = s.mode === 'org'
+        ? 'Local AI traffic capture and WebCook Gateway policy are active.'
+        : 'Local AI traffic capture is active. Connect to a WebCook Gateway when you need organization policy.';
     } else {
-      tlsBadge.textContent = 'Attention';
-      tlsBadge.style.background = 'var(--warning)';
-      tlsBadge.style.color = 'var(--warning-fg)';
+      setStatusPill(tlsBadge, 'warning', 'Attention');
       document.getElementById('tlsDesc').textContent = routingError
-        ? (s.routing_detail || 'WCF could not verify the operating system routing state.') + ' Disable routing to restore a known-safe state.'
+        ? (s.routing_detail || 'WebCook Client could not verify the operating system routing state.') + ' Disable routing to restore a known-safe state.'
         : tlsStartupBlocked
         ? 'TLS inspection failed and organization AI requests are blocked. Disable routing to restore direct access.'
         : (policySyncPending
           ? policySyncRequiredMessage(s) + ' Routing is still active; disable it to restore direct access.'
           : (s.routing_partial
-            ? (s.routing_detail || 'Only part of WCF routing is active.') + ' Disable it before retrying setup.'
+            ? (s.routing_detail || 'Only part of WebCook Client routing is active.') + ' Disable it before retrying setup.'
             : 'Routing is active, but CA trust is unavailable. Disable routing to restore direct access.'));
     }
   } else if (trustCleanupRequired) {
-    tlsBadge.textContent = 'Cleanup required';
-    tlsBadge.style.background = 'var(--danger-bg)';
-    tlsBadge.style.color = 'var(--danger)';
+    setStatusPill(tlsBadge, 'danger', 'Cleanup required');
     tlsAction.textContent = 'Finish cleanup';
     tlsAction.dataset.action = 'cleanup';
     document.getElementById('tlsDesc').textContent = s.tls_trust_detail || trustCleanupInstruction(s);
   } else if (!s.system_proxy_auto_supported) {
-    tlsBadge.textContent = 'Manual setup';
-    tlsBadge.style.background = 'var(--warning)';
-    tlsBadge.style.color = 'var(--warning-fg)';
+    setStatusPill(tlsBadge, 'warning', 'Manual setup');
     tlsAction.textContent = 'Unavailable';
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = 'Automatic routing and CA trust require an interactive user session. Use the Setup Guide.';
   } else if (tlsStartupBlocked) {
-    tlsBadge.textContent = 'Repair required';
-    tlsBadge.style.background = 'var(--danger-bg)';
-    tlsBadge.style.color = 'var(--danger)';
+    setStatusPill(tlsBadge, 'danger', 'Repair required');
     tlsAction.textContent = 'Unavailable';
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = 'TLS inspection could not start: ' + (s.tls_inspection_error || 'inspection material is unavailable') + '. Routing remains disabled for organization protection.';
   } else if (policySyncPending) {
-    tlsBadge.textContent = 'Waiting for policy';
-    tlsBadge.style.background = 'var(--warning)';
-    tlsBadge.style.color = 'var(--warning-fg)';
+    setStatusPill(tlsBadge, 'warning', 'Waiting for policy');
     tlsAction.textContent = 'Waiting for policy';
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = policySyncRequiredMessage(s);
   } else if (s.tls_inspect && s.tls_trusted) {
-    tlsBadge.textContent = 'Ready';
-    tlsBadge.style.background = 'var(--success-bg)';
-    tlsBadge.style.color = 'var(--success)';
+    setStatusPill(tlsBadge, 'success', 'Ready');
     tlsAction.textContent = 'Enable routing';
     tlsAction.dataset.action = 'enable';
     document.getElementById('tlsDesc').textContent = 'CA trust is installed. Enable automatic routing or use the Setup Guide.';
   } else if (s.tls_inspect && !s.tls_trusted) {
-    tlsBadge.textContent = 'Not enabled';
-    tlsBadge.style.background = 'var(--warning)';
-    tlsBadge.style.color = 'var(--warning-fg)';
+    setStatusPill(tlsBadge, 'warning', 'Not enabled');
     tlsAction.textContent = 'Enable routing';
     tlsAction.dataset.action = 'enable';
     document.getElementById('tlsDesc').textContent = s.tls_trust_detail || (s.platform === 'windows'
@@ -939,15 +1176,13 @@ function renderDashboard(s) {
       ? 'macOS login-Keychain confirmation may be required; WebCook does not install this CA in the System Keychain.'
       : 'Enabling routing will request CA trust for deep inspection.');
   } else {
-    tlsBadge.textContent = 'Off';
-    tlsBadge.style.background = 'var(--bg)';
-    tlsBadge.style.color = 'var(--text-3)';
+    setStatusPill(tlsBadge, 'neutral', 'Off');
     tlsAction.textContent = 'Unavailable';
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = s.tls_inspection_error
       ? 'TLS inspection could not start: ' + s.tls_inspection_error + '. Routing remains disabled for organization protection.'
-      : 'TLS inspection is not available. AI traffic is tunneled opaquely.';
+      : 'TLS inspection is not available. In-scope HTTPS traffic cannot be inspected.';
   }
 }
 
@@ -978,16 +1213,13 @@ function renderProviders(providers) {
 
   for (var i = 0; i < providers.length; i++) {
     var p = providers[i];
-    var color = PROVIDER_COLORS[p.name] || '#888';
-    var letter = p.name.charAt(0);
     var dotCls = statusDotClass(p.last_seen);
     var seen = relativeTime(p.last_seen);
 
     html += '<div class="provider-card">' +
-      '<div class="provider-icon" style="background:' + color + '">' + letter + '</div>' +
       '<div class="provider-info">' +
         '<div class="provider-name"><span class="dot ' + dotCls + '"></span>' + esc(p.name) + '</div>' +
-        '<div class="provider-meta">' + p.requests + ' req \u00b7 ' + seen + '</div>' +
+        '<div class="provider-meta">' + p.requests + ' request' + (p.requests === 1 ? '' : 's') + ' \u00b7 ' + seen + '</div>' +
       '</div>' +
     '</div>';
   }
@@ -1008,20 +1240,85 @@ async function fetchTimeline() {
 function renderTimeline(buckets) {
   var chart = document.getElementById('timelineChart');
   if (!buckets || buckets.length === 0) return;
+  latestTimelineBuckets = buckets;
 
   var max = 1;
+  var total = 0;
+  var bucketKeys = {};
   for (var i = 0; i < buckets.length; i++) {
     if (buckets[i].count > max) max = buckets[i].count;
+    total += buckets[i].count;
+    var key = timelineBucketKey(buckets[i].hour);
+    if (key) bucketKeys[key] = true;
+  }
+  if (selectedTimelineHour && !bucketKeys[selectedTimelineHour]) {
+    selectedTimelineHour = '';
   }
 
   var html = '';
   for (var i = 0; i < buckets.length; i++) {
     var b = buckets[i];
-    var h = Math.max(2, Math.round((b.count / max) * 60));
+    var h = Math.max(2, Math.round((b.count / max) * 66));
+    var hourKey = timelineBucketKey(b.hour);
+    var range = formatTimelineRange(b.hour);
+    var selected = hourKey && hourKey === selectedTimelineHour;
     var cls = b.count > 0 ? 'timeline-bar has-data' : 'timeline-bar';
-    html += '<div class="' + cls + '" style="height:' + h + 'px" title="' + b.count + ' requests"></div>';
+    if (selected) cls += ' selected';
+    var requestLabel = b.count + ' captured request' + (b.count === 1 ? '' : 's');
+    html += '<button type="button" class="' + cls + '" style="--bar-height:' + h + 'px"' +
+      ' data-hour="' + esc(hourKey) + '" aria-pressed="' + String(selected) + '"' +
+      ' aria-label="' + esc(range + ', ' + requestLabel + '. Select to filter recent activity.') + '"' +
+      ' onclick="selectTimelineBucket(this.dataset.hour)">' +
+        '<span class="timeline-fill" aria-hidden="true"></span>' +
+        '<span class="timeline-tooltip" aria-hidden="true"><strong>' + b.count + '</strong>' +
+          (b.count === 1 ? 'request' : 'requests') + ' · ' + esc(range) + '</span>' +
+      '</button>';
   }
   chart.innerHTML = html;
+  document.getElementById('timelineSummary').textContent = total === 0 ?
+    'No captured requests' :
+    total + ' captured \u00b7 peak ' + max + '/hour';
+  updateActivityFilterUI();
+}
+
+function timelineBucketKey(hour) {
+  var date = new Date(hour);
+  return isNaN(date.getTime()) ? '' : date.toISOString();
+}
+
+function formatTimelineRange(hour) {
+  var start = new Date(hour);
+  if (isNaN(start.getTime())) return 'Unknown hour';
+  var end = new Date(start.getTime() + 60 * 60 * 1000);
+  var day = start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  var startTime = start.toLocaleTimeString([], { hour: 'numeric' });
+  var endTime = end.toLocaleTimeString([], { hour: 'numeric' });
+  return day + ', ' + startTime + '\u2013' + endTime;
+}
+
+function selectTimelineBucket(hour) {
+  if (!hour) return;
+  selectedTimelineHour = selectedTimelineHour === hour ? '' : hour;
+  renderTimeline(latestTimelineBuckets);
+  applyFilters();
+  if (selectedTimelineHour) {
+    var activityCard = document.getElementById('recentActivityCard');
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    activityCard.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  }
+}
+
+function clearTimelineFilter() {
+  selectedTimelineHour = '';
+  renderTimeline(latestTimelineBuckets);
+  applyFilters();
+}
+
+function requestMatchesSelectedHour(entry) {
+  if (!selectedTimelineHour) return true;
+  var timestamp = new Date(entry.timestamp).getTime();
+  var start = new Date(selectedTimelineHour).getTime();
+  return !isNaN(timestamp) && !isNaN(start) && timestamp >= start && timestamp < start + 60 * 60 * 1000;
 }
 
 // ─── Requests ───
@@ -1054,7 +1351,7 @@ function populateProviderFilter(entries) {
     if (entries[i].provider && !seen[entries[i].provider]) seen[entries[i].provider] = true;
   }
   var cur = sel.value;
-  sel.innerHTML = '<option value="">All providers</option>';
+  sel.innerHTML = '<option value="">Any provider</option>';
   Object.keys(seen).sort().forEach(function(p) {
     sel.innerHTML += '<option>' + esc(p) + '</option>';
   });
@@ -1072,6 +1369,7 @@ function applyFilters(resetPage) {
   var sortBy = document.getElementById('sortBy').value;
 
   var filtered = allRequests.filter(function(e) {
+    if (!requestMatchesSelectedHour(e)) return false;
     if (traffic === 'conversations' && !e.is_conversation) return false;
     if (traffic === 'ai' && !e.provider) return false;
     if (traffic === 'policy' && e.action !== 'blocked' && !e.verdict && !e.application_disposition) return false;
@@ -1100,8 +1398,71 @@ function applyFilters(resetPage) {
 
   var countEl = document.getElementById('reqFilterCount');
   countEl.textContent = filtered.length + ' of ' + allRequests.length + ' requests';
+  updateActivityFilterUI();
 
   renderRequests(filtered);
+}
+
+function activityFilterCount() {
+  var count = selectedTimelineHour ? 1 : 0;
+  ['reqSearch', 'filterTraffic', 'filterProvider', 'filterMethod', 'filterStatus', 'filterAction'].forEach(function(id) {
+    if (document.getElementById(id).value) count++;
+  });
+  if (document.getElementById('sortBy').value !== 'time') count++;
+  return count;
+}
+
+function updateActivityFilterUI() {
+  var chips = document.getElementById('activityFilterChips');
+  var reset = document.getElementById('clearActivityFilters');
+  if (!chips || !reset) return;
+
+  var html = '';
+  if (selectedTimelineHour) {
+    html += '<span class="filter-chip">Hour · ' + esc(formatTimelineRange(selectedTimelineHour)) +
+      '<button type="button" aria-label="Remove hour filter" onclick="clearTimelineFilter()">\u00d7</button></span>';
+  }
+
+  [
+    ['reqSearch', 'Search'],
+    ['filterTraffic', 'Type'],
+    ['filterProvider', 'Provider'],
+    ['filterMethod', 'Method'],
+    ['filterStatus', 'Status'],
+    ['filterAction', 'Outcome'],
+    ['sortBy', 'Order']
+  ].forEach(function(filter) {
+    var control = document.getElementById(filter[0]);
+    var isDefaultSort = filter[0] === 'sortBy' && control.value === 'time';
+    if (!control.value || isDefaultSort) return;
+    var value = control.tagName === 'SELECT' ?
+      control.options[control.selectedIndex].textContent :
+      '\u201c' + control.value + '\u201d';
+    html += '<span class="filter-chip">' + esc(filter[1] + ' · ' + value) +
+      '<button type="button" aria-label="Remove ' + esc(filter[1]) + ' filter" onclick="clearActivityFilter(\'' + filter[0] + '\')">\u00d7</button></span>';
+  });
+  chips.innerHTML = html;
+
+  var active = activityFilterCount();
+  reset.disabled = active === 0;
+  reset.textContent = active > 0 ? 'Reset filters · ' + active : 'Reset filters';
+}
+
+function clearActivityFilter(id) {
+  var control = document.getElementById(id);
+  if (!control) return;
+  control.value = id === 'sortBy' ? 'time' : '';
+  applyFilters();
+}
+
+function resetActivityFilters() {
+  ['reqSearch', 'filterTraffic', 'filterProvider', 'filterMethod', 'filterStatus', 'filterAction'].forEach(function(id) {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('sortBy').value = 'time';
+  selectedTimelineHour = '';
+  renderTimeline(latestTimelineBuckets);
+  applyFilters();
 }
 
 function buildSessions(entries) {
@@ -1129,7 +1490,7 @@ function renderRequests(entries) {
       container.innerHTML = '<div class="req-empty" role="alert">Could not load recent requests. ' +
         '<button type="button" class="btn btn-sm" onclick="fetchRequests()">Retry</button></div>';
     } else if (allRequests.length === 0) {
-      container.innerHTML = '<div class="req-empty">No AI or policy activity has been recorded yet.</div>';
+      container.innerHTML = '<div class="req-empty">No activity has been recorded yet.</div>';
     } else if (document.getElementById('filterTraffic').value === 'ai') {
       container.innerHTML = '<div class="req-empty">No AI requests match the current filters.</div>';
     } else {
@@ -1195,9 +1556,6 @@ function formatBytes(n) {
   return (n/1048576).toFixed(1) + ' MB';
 }
 
-function prettyJSON(s) {
-  try { return JSON.stringify(JSON.parse(s), null, 2); } catch(e) { return s; }
-}
 function syntaxHL(json) {
   // Syntax-highlight a raw JSON string (not yet HTML-escaped).
   // We escape each piece individually and wrap with spans.
@@ -1213,22 +1571,61 @@ function syntaxHL(json) {
       return esc(other || m);
     });
 }
-function formatBody(raw, limit) {
-  if (!raw) return '';
-  var pretty = prettyJSON(raw);
-  var isJSON = pretty !== raw;
-  var display = pretty.length > limit ? pretty.substring(0, limit) + '\n... truncated' : pretty;
-  if (isJSON) return syntaxHL(display);
-  return esc(display);
+
+function prepareLogPayload(raw, limit) {
+  var source = typeof raw === 'string' ? raw : JSON.stringify(raw);
+  var display = source;
+  var isJSON = false;
+  try {
+    var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    display = JSON.stringify(parsed, null, 2);
+    isJSON = true;
+  } catch(e) { /* retain the captured text exactly */ }
+  var total = display.length;
+  var truncated = total > limit;
+  if (truncated) display = display.substring(0, limit);
+  return {
+    html: isJSON ? syntaxHL(display) : esc(display),
+    isJSON: isJSON,
+    truncated: truncated,
+    total: total
+  };
+}
+
+function compactCount(value) {
+  if (value < 1000) return value + ' chars';
+  return (value / 1000).toFixed(value < 10000 ? 1 : 0) + 'k chars';
+}
+
+function renderLogPayload(label, raw, limit, detail) {
+  var payload = prepareLogPayload(raw, limit);
+  var html = '<section class="payload-panel">' +
+    '<div class="payload-head"><strong>' + esc(label) + '</strong>' +
+      '<span class="payload-meta"><span class="payload-kind">' + (payload.isJSON ? 'JSON' : 'TEXT') + '</span>' +
+      compactCount(payload.total) + (detail ? ' \u00b7 ' + esc(detail) : '') + '</span></div>' +
+    '<pre class="req-body-pre ' + (payload.isJSON ? 'payload-json' : 'payload-text') + '">' + payload.html + '</pre>';
+  if (payload.truncated) {
+    html += '<div class="payload-note">Preview limited to ' + compactCount(limit) +
+      ' of ' + compactCount(payload.total) + ' captured in this entry.</div>';
+  }
+  return html + '</section>';
+}
+
+function renderStructuredLogValue(label, value) {
+  if (value === undefined || value === null) return '';
+  var payload = prepareLogPayload(value, 12000);
+  return '<div class="log-section-title">' + esc(label) + '</div>' +
+    '<pre class="structured-log-value">' + payload.html + '</pre>';
 }
 
 function headersTable(hdrs) {
   if (!hdrs || !Object.keys(hdrs).length) return '';
   var rows = '';
   Object.keys(hdrs).sort().forEach(function(k) {
-    rows += '<tr><td style="font-weight:500;white-space:nowrap;padding:1px 8px 1px 0;vertical-align:top;color:var(--text-2)">' + esc(k) + '</td><td style="word-break:break-all;padding:1px 0;">' + esc(hdrs[k]) + '</td></tr>';
+    var value = typeof hdrs[k] === 'string' ? esc(hdrs[k]) : syntaxHL(JSON.stringify(hdrs[k], null, 2));
+    rows += '<tr><th scope="row">' + esc(k) + '</th><td>' + value + '</td></tr>';
   });
-  return '<table style="font-size:11px;border-collapse:collapse;width:100%;">' + rows + '</table>';
+  return '<table class="header-table">' + rows + '</table>';
 }
 
 function requestRow(e) {
@@ -1277,6 +1674,10 @@ function requestRow(e) {
   if (e.quota_tokens_charged) overview.push('<b>Budget tokens:</b> ' + e.quota_tokens_charged.toLocaleString() + (e.quota_tokens_estimated ? ' estimated' : ' provider reported'));
   if (e.quota_reason) overview.push('<b>Budget decision:</b> ' + esc(e.quota_reason));
   if (e.request_id) overview.push('<b>Request ID:</b> ' + esc(e.request_id));
+  var structuredOverview = '';
+  if (e.rule_outcomes && e.rule_outcomes.length) {
+    structuredOverview += renderStructuredLogValue('Rule outcomes', e.rule_outcomes);
+  }
 
   var uid = 'rd' + Math.random().toString(36).substr(2,6);
   var hasConv = e.user_prompt || e.ai_response;
@@ -1321,18 +1722,19 @@ function requestRow(e) {
   // Overview tab
   detailHtml += '<div class="req-tab-content' + (defaultTab === 'overview' ? ' active' : '') + '" data-tab="overview">';
   detailHtml += '<div style="font-size:11px;line-height:1.7;">' + overview.join('<br>') + '</div>';
+  detailHtml += structuredOverview;
   if (e.query_params && Object.keys(e.query_params).length) {
-    detailHtml += '<div style="margin-top:6px;font-size:11px;"><b>Query params:</b></div>' + headersTable(e.query_params);
+    detailHtml += '<div class="log-section-title">Query parameters</div>' + headersTable(e.query_params);
   }
   detailHtml += '</div>';
 
   // Headers tab
   detailHtml += '<div class="req-tab-content" data-tab="headers">';
   if (e.request_headers && Object.keys(e.request_headers).length) {
-    detailHtml += '<div style="font-size:11px;font-weight:600;margin-bottom:4px;">Request Headers</div>' + headersTable(e.request_headers);
+    detailHtml += '<div class="log-section-title">Request headers</div>' + headersTable(e.request_headers);
   }
   if (e.response_headers && Object.keys(e.response_headers).length) {
-    detailHtml += '<div style="font-size:11px;font-weight:600;margin:8px 0 4px;">Response Headers</div>' + headersTable(e.response_headers);
+    detailHtml += '<div class="log-section-title">Response headers</div>' + headersTable(e.response_headers);
   }
   if (!e.request_headers && !e.response_headers) detailHtml += '<div class="req-empty">No headers captured (CONNECT tunnel)</div>';
   detailHtml += '</div>';
@@ -1340,12 +1742,11 @@ function requestRow(e) {
   // Body tab
   detailHtml += '<div class="req-tab-content" data-tab="body">';
   if (e.request_body) {
-    detailHtml += '<div style="font-size:11px;font-weight:600;margin-bottom:4px;">Request Body</div>';
-    detailHtml += '<pre class="req-body-pre">' + formatBody(e.request_body, 6000) + '</pre>';
+    detailHtml += renderLogPayload('Request body', e.request_body, 24000, e.req_body_size ? formatBytes(e.req_body_size) + ' on wire' : '');
   }
   if (e.response_body) {
-    detailHtml += '<div style="font-size:11px;font-weight:600;margin:8px 0 4px;">Response' + (e.streaming ? ' (reassembled from SSE)' : '') + '</div>';
-    detailHtml += '<pre class="req-body-pre">' + formatBody(e.response_body, 12000) + '</pre>';
+    detailHtml += renderLogPayload('Response body', e.response_body, 32000,
+      (e.streaming ? 'SSE reassembled' : '') + (e.resp_body_size ? (e.streaming ? ' \u00b7 ' : '') + formatBytes(e.resp_body_size) + ' on wire' : ''));
   }
   if (!e.request_body && !e.response_body) detailHtml += '<div class="req-empty">No body captured</div>';
   detailHtml += '</div>';
@@ -1582,7 +1983,7 @@ async function doToggleInspection() {
     : currentState.platform === 'linux'
     ? 'Remove the remaining WebCook CA trust from this device? Linux may request administrator approval.'
     : currentState.platform === 'darwin'
-    ? 'Remove the remaining WebCook CA trust from the Keychain recorded by WCF? macOS may request Keychain or administrator confirmation.'
+    ? 'Remove the remaining WebCook CA trust recorded by WebCook Client? macOS may request Keychain or administrator confirmation.'
     : 'Remove the remaining WebCook CA trust from this device?')) return;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');

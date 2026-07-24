@@ -106,6 +106,37 @@ func waitForMonitor(t *testing.T, done <-chan struct{}) {
 	}
 }
 
+func TestDarwinRoutingInspectionDoesNotQueueBehindNativeMutation(t *testing.T) {
+	darwinRoutingMu.Lock()
+	locked := true
+	t.Cleanup(func() {
+		if locked {
+			darwinRoutingMu.Unlock()
+		}
+	})
+
+	result := make(chan systemProxyHealth, 1)
+	go func() {
+		result <- inspectSystemProxyForPolicyViaBroker(
+			"127.0.0.1:8400",
+			"127.0.0.1:8401",
+			systemProxyPolicy{TrafficMode: "ai_only"},
+		)
+	}()
+
+	select {
+	case health := <-result:
+		if health.State != routingStateError || health.Code != "routing_inspection_busy" || health.Ready {
+			t.Fatalf("busy routing inspection = %#v, want immediate fail-closed status", health)
+		}
+	case <-time.After(250 * time.Millisecond):
+		darwinRoutingMu.Unlock()
+		locked = false
+		<-result
+		t.Fatal("read-only routing inspection queued behind the native mutation lock")
+	}
+}
+
 func TestDarwinRoutingLossRestartsBackgroundLifecycle(t *testing.T) {
 	t.Setenv(darwinBackgroundServiceEnvironment, "1")
 	drainRoutingLifecycleFailures()

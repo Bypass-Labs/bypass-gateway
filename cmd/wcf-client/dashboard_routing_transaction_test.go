@@ -145,6 +145,39 @@ func TestDashboardEnablePublishesRoutingOnlyAfterExactTrust(t *testing.T) {
 	}
 }
 
+func TestGuestModeSelectionEnablesFullCaptureWithoutSeparateDashboardAction(t *testing.T) {
+	harness := &dashboardRoutingHarness{
+		routing: inactiveDashboardRoutingHealth(), installMakesTrusted: true,
+	}
+	dashboard := newDashboardRoutingTest(t, harness)
+	recorder := httptest.NewRecorder()
+	dashboard.handleMode(
+		recorder,
+		httptest.NewRequest(http.MethodPost, "/api/mode", strings.NewReader(`{"mode":"guest"}`)),
+	)
+
+	var response struct {
+		OK             bool   `json:"ok"`
+		RoutingEnabled bool   `json:"routing_enabled"`
+		RoutingError   string `json:"routing_error"`
+	}
+	if err := json.NewDecoder(recorder.Body).Decode(&response); err != nil {
+		t.Fatalf("decode response: %v body=%s", err, recorder.Body.String())
+	}
+	if recorder.Code != http.StatusOK || !response.OK || !response.RoutingEnabled || response.RoutingError != "" {
+		t.Fatalf("guest mode status=%d response=%+v", recorder.Code, response)
+	}
+	if !reflect.DeepEqual(harness.calls, []string{
+		"clear-proxy", "remove-trust", "install-trust", "set-proxy",
+	}) {
+		t.Fatalf("guest default-routing mutation order = %v", harness.calls)
+	}
+	if dashboard.cfg.GetMode() != "guest" || dashboard.proxy.trafficMode() != "all" ||
+		!dashboard.proxy.RequiresFullInterceptionScope() || !harness.routing.Ready || !harness.trusted {
+		t.Fatalf("guest default capture was not fully activated: cfg=%+v harness=%+v", dashboard.cfg.Snapshot(), harness)
+	}
+}
+
 func TestDashboardEnableRejectsHelperSuccessWithoutExactTrust(t *testing.T) {
 	harness := &dashboardRoutingHarness{routing: inactiveDashboardRoutingHealth()}
 	dashboard := newDashboardRoutingTest(t, harness)
@@ -538,7 +571,7 @@ func TestDashboardDisclosesDeviceTrustAndSingleDisableTransaction(t *testing.T) 
 		"Waiting for Keychain confirmation",
 		"Complete or cancel the login-Keychain confirmation",
 		"Keychain cleanup required",
-		"Keychain recorded by WCF",
+		"CA trust recorded by WebCook Client",
 		"Keychain or administrator confirmation",
 		"Routing will be turned off before trust is removed",
 		"tls_trust_cleanup_required",

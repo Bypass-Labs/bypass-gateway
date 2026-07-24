@@ -372,7 +372,18 @@ func clearSystemProxyViaBroker(proxyAddr, dashboardAddr, caCertPath string) erro
 func inspectSystemProxyForPolicyViaBroker(proxyAddr, dashboardAddr string,
 	policy systemProxyPolicy,
 ) systemProxyHealth {
-	darwinRoutingMu.Lock()
+	// Dashboard status is polled independently by every open tab. Never queue a
+	// read-only inspection behind a native routing mutation or another status
+	// request: macOS commands and broker verification are bounded, but a polling
+	// interval shorter than their combined latency otherwise creates an
+	// unbounded mutex convoy and makes the dashboard appear dead.
+	if !darwinRoutingMu.TryLock() {
+		return systemProxyHealth{
+			State:  routingStateError,
+			Code:   "routing_inspection_busy",
+			Detail: "WCF is already reconciling or inspecting macOS routing.",
+		}
+	}
 	defer darwinRoutingMu.Unlock()
 	inputs, err := validateDarwinRoutingInputs(proxyAddr, dashboardAddr, localCACertPath())
 	if err != nil {
@@ -400,11 +411,11 @@ func inspectSystemProxyForPolicyViaBroker(proxyAddr, dashboardAddr string,
 	leaseReady := darwinActiveRoutingPACURL == inputs.pacURL &&
 		liveDarwinRoutingLeaseError(darwinActiveRoutingLease) == nil &&
 		liveDarwinRoutingWatchdogError(darwinActiveRoutingWatchdog) == nil
-	if leaseReady {
-		checkContext, cancel := context.WithTimeout(context.Background(), darwinRoutingHealthTimeout)
-		leaseReady = darwinActiveRoutingLease.Check(checkContext) == nil
-		cancel()
-	}
+	// The lease owns a five-second authenticated heartbeat and the generation
+	// monitor fails closed when that heartbeat ends. A second synchronous ping
+	// from every dashboard poll duplicates the same native PAC verification and
+	// can take longer than the UI polling interval, so inspection consumes the
+	// monitored lease state instead of adding another broker round trip.
 	state.services = []darwinNetworkServiceState{{
 		name: "package-owned privileged routing broker",
 		pac:  darwinPACState{url: inputs.pacURL, enabled: leaseReady},

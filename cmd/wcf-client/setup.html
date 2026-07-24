@@ -3,92 +3,158 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WebCook Firewall — Setup Wizard</title>
+<meta name="theme-color" content="#f5f7f6">
+<link rel="icon" type="image/svg+xml" href="/webcook-shield-white.svg">
+<title>Setup · WebCook Client</title>
+<script>
+  (function () {
+    var theme = '';
+    try { theme = localStorage.getItem('webcook-client-theme') || ''; } catch (_) {}
+    if (theme !== 'light' && theme !== 'dark') {
+      theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.setAttribute('data-theme', theme);
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#0e1420' : '#f5f7f6');
+  })();
+</script>
 <style>
   :root {
-    --bg: #f0f0f0; --surface: #ffffff; --surface-2: #f7f7f7; --surface-3: #eaeaea;
-    --text: #1a1a1a; --text-2: #555; --text-3: #999;
-    --border: #d5d5d5; --border-2: #c0c0c0;
-    --accent: #0067c0; --accent-hover: #005ba1;
-    --success: #107c10; --success-bg: #dff6dd;
-    --danger: #d13438; --danger-bg: #fde7e9;
-    --font: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-    --mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
-    --wizard-w: 640px; --wizard-h: 480px;
+    color-scheme: light;
+    --bg: #f5f7f6; --surface: #ffffff; --surface-2: #eef1f0; --surface-3: #e2e7e5;
+    --text: #0e1420; --text-2: #3c4655; --text-3: #6a7482;
+    --border: rgba(14,20,32,0.07); --border-2: rgba(14,20,32,0.14);
+    --accent: #007a49; --accent-hover: #00643c; --accent-bright: #00b56a;
+    --success: #007a49; --success-bg: #e0f7eb;
+    --danger: #a80f30; --danger-bg: #fce7eb;
+    --warning: #8a5a12; --warning-bg: #f8f0e1;
+    --purple: #3c3489; --purple-bg: #eeedfe;
+    --font: "IBM Plex Sans", "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --display: "Space Grotesk", "Bricolage Grotesque", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --radius-sm: 8px; --radius: 10px; --radius-lg: 14px;
+    --shadow: 0 20px 60px rgba(14,20,32,0.12), 0 2px 8px rgba(14,20,32,0.05);
+    --wizard-w: 760px;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #1e1e1e; --surface: #2d2d2d; --surface-2: #333; --surface-3: #3a3a3a;
-      --text: #e0e0e0; --text-2: #aaa; --text-3: #777;
-      --border: #444; --border-2: #555;
-      --accent: #4cc2ff; --accent-hover: #3aafef;
-      --success: #6ccb5f; --success-bg: #1a3a1a;
-      --danger: #f87171; --danger-bg: #3a1a1a;
-    }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e1420; --surface: #161f2c; --surface-2: #1c2735; --surface-3: #243040;
+    --text: #e8edf3; --text-2: #aeb8c7; --text-3: #778397;
+    --border: rgba(147,160,180,0.13); --border-2: rgba(147,160,180,0.25);
+    --accent: #12e993; --accent-hover: #54f1b3; --accent-bright: #12e993;
+    --success: #5ce6ad; --success-bg: #0c2e20;
+    --danger: #ff8098; --danger-bg: #3a1220;
+    --warning: #f0b968; --warning-bg: #33260c;
+    --purple: #cecbf6; --purple-bg: #1a1838;
+    --shadow: 0 20px 60px rgba(0,0,0,0.38), 0 2px 8px rgba(0,0,0,0.3);
   }
   * { box-sizing: border-box; margin: 0; }
-  body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  body {
+    font-family: var(--font); background: var(--bg); color: var(--text);
+    font-size: 14px; line-height: 1.5; display: flex; align-items: center;
+    justify-content: center; min-height: 100vh; padding: 28px;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: ""; position: fixed; inset: -35vh auto auto 50%; width: min(900px, 90vw);
+    height: min(900px, 90vw); transform: translateX(-50%); border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,181,106,0.10), transparent 68%);
+    pointer-events: none;
+  }
 
-  /* Wizard frame — mimics Windows installer */
-  .wizard { width: var(--wizard-w); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,0.12); overflow: hidden; }
+  .wizard {
+    position: relative; width: min(var(--wizard-w), 100%); background: var(--surface);
+    border: 0.5px solid var(--border-2); border-radius: var(--radius-lg);
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .wizard::before {
+    content: ""; display: block; height: 3px;
+    background: linear-gradient(90deg, #12e993 0 76%, #ff4d63 76% 100%);
+  }
 
-  /* Header bar */
-  .wizard-header { background: linear-gradient(135deg, #0067c0 0%, #0078d4 50%, #106ebe 100%); padding: 24px 32px; color: white; display: flex; align-items: center; gap: 14px; }
-  .wizard-header-icon { width: 40px; height: 40px; background: rgba(255,255,255,0.2); border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .wizard-header-icon svg { width: 22px; height: 22px; }
-  .wizard-header h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
-  .wizard-header p { font-size: 12px; opacity: 0.85; margin-top: 2px; }
+  .wizard-header {
+    padding: 20px 28px; color: var(--text); display: flex; align-items: center;
+    justify-content: space-between; gap: 20px; background: var(--surface);
+    border-bottom: 0.5px solid var(--border);
+  }
+  .brand-lockup { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .wizard-header-icon {
+    width: 42px; height: 46px; padding: 5px; background: #f5f7f6;
+    border: 0.5px solid rgba(14,20,32,0.09); border-radius: 11px;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .wizard-header-icon img { width: 29px; height: 32px; display: block; }
+  .wizard-header h1 {
+    font-family: var(--display); font-size: 19px; font-weight: 600;
+    letter-spacing: -0.025em; margin-top: 1px;
+  }
+  .wizard-header p { font-size: 12px; color: var(--text-2); margin-top: 1px; }
+  .wizard-header-actions { display: flex; align-items: center; gap: 10px; }
+  .wizard-context {
+    flex: none; padding: 5px 10px; border-radius: 999px; color: var(--success);
+    background: var(--success-bg); border: 0.5px solid rgba(0,181,106,0.28);
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+  }
 
   /* Step indicator */
-  .steps-bar { display: flex; padding: 16px 32px; background: var(--surface-2); border-bottom: 1px solid var(--border); gap: 0; }
-  .step-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); flex: 1; }
+  .steps-bar { display: flex; padding: 13px 28px; background: var(--surface-2); border-bottom: 0.5px solid var(--border); gap: 0; }
+  .step-item { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-3); flex: 1; font-weight: 500; }
   .step-item.active { color: var(--accent); font-weight: 600; }
   .step-item.done { color: var(--success); }
-  .step-num { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .step-num { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-2); background: var(--surface); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 10px; font-weight: 600; flex-shrink: 0; }
   .step-item.active .step-num { border-color: var(--accent); background: var(--accent); color: white; }
   .step-item.done .step-num { border-color: var(--success); background: var(--success); color: white; }
-  .step-connector { flex: 1; height: 2px; background: var(--border); margin: 0 8px; }
+  .step-connector { flex: 1; height: 1px; background: var(--border-2); margin: 0 9px; }
   .step-item.done + .step-connector, .step-connector.done { background: var(--success); }
 
   /* Body */
-  .wizard-body { padding: 28px 32px; min-height: 260px; display: flex; flex-direction: column; }
+  .wizard-body { padding: 30px 32px; min-height: 310px; display: flex; flex-direction: column; }
 
   /* Footer */
-  .wizard-footer { display: flex; justify-content: space-between; align-items: center; padding: 14px 32px; border-top: 1px solid var(--border); background: var(--surface-2); }
-  .footer-left { font-size: 12px; color: var(--text-3); }
+  .wizard-footer { display: flex; justify-content: space-between; align-items: center; padding: 14px 28px; border-top: 0.5px solid var(--border); background: var(--surface-2); }
+  .footer-left { font-family: var(--mono); font-size: 10px; color: var(--text-3); }
 
   /* Buttons */
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 20px; border: 1px solid var(--border-2); border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 500; font-family: var(--font); background: var(--surface); color: var(--text); transition: all 0.1s; }
-  .btn:hover { background: var(--surface-2); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 16px; border: 0.5px solid var(--border-2); border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; font-weight: 600; font-family: var(--font); background: var(--surface); color: var(--text-2); transition: background .15s, border-color .15s, color .15s, transform .15s; }
+  .btn:hover { background: var(--surface-2); color: var(--text); }
+  .btn:active { transform: translateY(1px); }
   .btn:disabled { opacity: 0.4; cursor: not-allowed; }
   .btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
   .btn-primary:hover { background: var(--accent-hover); }
   .btn-success { background: var(--success); color: white; border-color: var(--success); }
-  .btn-lg { height: 42px; padding: 0 28px; font-size: 14px; border-radius: 6px; }
+  .btn-lg { min-height: 42px; padding: 0 22px; font-size: 13px; }
   .btn-row { display: flex; gap: 8px; }
+  .theme-toggle { width: 34px; height: 34px; min-height: 34px; padding: 0; flex: 0 0 34px; }
+  .theme-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .theme-icon-sun { display: none; }
+  :root[data-theme="dark"] .theme-icon-sun { display: block; }
+  :root[data-theme="dark"] .theme-icon-moon { display: none; }
 
   /* Mode cards */
-  .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
-  .mode-opt { width: 100%; background: var(--surface-2); border: 2px solid var(--border); border-radius: 8px; padding: 20px 16px; cursor: pointer; text-align: center; transition: all 0.15s; color: var(--text); font: inherit; }
-  .mode-opt:hover { border-color: var(--accent); background: var(--surface); }
-  .mode-opt:focus-visible, .next-step-code:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-  .mode-opt.selected { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px rgba(0,103,192,0.15); }
-  .mode-opt-icon { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 10px; }
-  .mode-opt-icon svg { width: 22px; height: 22px; }
-  .mode-opt h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+  .mode-opt { width: 100%; background: var(--surface); border: 0.5px solid var(--border-2); border-radius: var(--radius); padding: 18px 15px; cursor: pointer; text-align: left; transition: border-color .15s, box-shadow .15s, transform .15s, background .15s; color: var(--text); font: inherit; }
+  .mode-opt:hover { border-color: rgba(0,181,106,0.45); background: var(--surface-2); transform: translateY(-1px); }
+  .mode-opt.selected { border-color: var(--accent); background: var(--success-bg); box-shadow: 0 0 0 3px rgba(0,181,106,0.14); }
+  .mode-opt-icon { width: 38px; height: 38px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+  .mode-opt-icon svg { width: 19px; height: 19px; }
+  .mode-opt-icon.guest { background: var(--warning-bg); color: var(--warning); }
+  .mode-opt-icon.individual { background: var(--success-bg); color: var(--success); }
+  .mode-opt-icon.organization { background: var(--purple-bg); color: var(--purple); }
+  .mode-opt h3 { font-family: var(--display); font-size: 15px; font-weight: 600; margin-bottom: 5px; letter-spacing: -0.015em; }
   .mode-opt p { font-size: 12px; color: var(--text-2); line-height: 1.4; }
 
   /* Fields */
   .field { margin-bottom: 14px; }
   .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 4px; }
-  .field input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--border-2); border-radius: 4px; background: var(--surface); color: var(--text); font-size: 13px; font-family: var(--mono); outline: none; }
-  .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,103,192,0.12); }
+  .field input, .field select { width: 100%; min-height: 38px; padding: 0 12px; border: 0.5px solid var(--border-2) !important; border-radius: var(--radius-sm) !important; background: var(--surface) !important; color: var(--text) !important; font-size: 13px !important; font-family: var(--mono); outline: none; }
+  .field select { font-family: var(--font); }
+  .field input:focus, .field select:focus { border-color: var(--accent) !important; box-shadow: 0 0 0 3px rgba(0,181,106,0.14); }
   .field .hint { font-size: 11px; color: var(--text-3); margin-top: 4px; }
 
   /* Auth section */
   .auth-section { text-align: center; padding: 16px 0; }
   .auth-section p { font-size: 13px; color: var(--text-2); margin-bottom: 16px; }
-  .auth-status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; padding: 10px 18px; border-radius: 6px; margin-top: 14px; }
+  .auth-status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; padding: 10px 18px; border-radius: var(--radius-sm); margin-top: 14px; }
   .auth-status.waiting { background: var(--surface-2); color: var(--text-2); }
   .auth-status.ok { background: var(--success-bg); color: var(--success); }
   .spinner { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; }
@@ -96,30 +162,48 @@
 
   /* Success page */
   .success-wrap { text-align: center; padding: 20px 0; }
-  .success-icon { width: 56px; height: 56px; border-radius: 50%; background: var(--success-bg); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+  .success-icon { width: 56px; height: 56px; border-radius: 14px; background: var(--success-bg); border: 0.5px solid rgba(0,181,106,0.24); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 16px; }
   .success-icon svg { width: 28px; height: 28px; color: var(--success); }
-  .success-wrap h2 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+  .success-wrap h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 6px; }
   .success-wrap p { font-size: 13px; color: var(--text-2); max-width: 380px; margin: 0 auto 16px; }
-  .info-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 12px 16px; text-align: left; font-size: 12px; font-family: var(--mono); margin: 12px 0; line-height: 1.7; color: var(--text-2); }
+  .info-box { background: var(--surface-2); border: 0.5px solid var(--border); border-radius: var(--radius-sm); padding: 12px 16px; text-align: left; font-size: 12px; font-family: var(--mono); margin: 12px 0; line-height: 1.7; color: var(--text-2); }
   .next-steps { text-align: left; margin: 16px 0 0; }
   .next-step { display: flex; gap: 12px; padding: 12px 0; border-bottom: 0.5px solid var(--border); }
   .next-step:last-child { border-bottom: none; }
   .next-step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); border: 0.5px solid var(--border-2); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--text-2); flex-shrink: 0; margin-top: 1px; }
   .next-step-title { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
   .next-step-desc { font-size: 12px; color: var(--text-2); line-height: 1.5; }
-  .next-step-code { display: block; width: 100%; margin-top: 6px; padding: 8px 12px; background: var(--surface-2); border: 0.5px solid var(--border); border-radius: 6px; font-family: var(--mono); font-size: 12px; color: var(--text); cursor: pointer; user-select: all; transition: background .15s; text-align: left; }
+  .next-step-code { display: block; width: 100%; margin-top: 6px; padding: 8px 12px; background: var(--surface-2); border: 0.5px solid var(--border); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; color: var(--text); cursor: pointer; user-select: all; transition: background .15s; text-align: left; }
   .next-step-code:hover { background: var(--surface-3); }
   .next-step-code.copied { background: var(--success-bg); }
 
   /* Messages */
-  .msg { font-size: 12px; margin-top: 10px; padding: 8px 12px; border-radius: 4px; }
+  .msg { font-size: 12px; margin-top: 10px; padding: 8px 12px; border-radius: var(--radius-sm); }
   .msg.err { background: var(--danger-bg); color: var(--danger); }
   .msg.ok { background: var(--success-bg); color: var(--success); }
 
   .page { display: none; flex-direction: column; flex: 1; }
   .page.active { display: flex; }
-  .page-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  .page-title { font-family: var(--display); font-size: 20px; font-weight: 600; letter-spacing: -0.025em; margin-bottom: 4px; }
+  .page-title:focus, .success-wrap h2:focus { outline: none !important; }
   .page-desc { font-size: 13px; color: var(--text-2); margin-bottom: 16px; }
+  .page-kicker { display: block; color: var(--accent); font-family: var(--mono); font-size: 9.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 7px; }
+
+  @media (max-width: 700px) {
+    body { padding: 0; align-items: stretch; }
+    .wizard { width: 100%; min-height: 100vh; border: 0; border-radius: 0; }
+    .wizard-header, .steps-bar, .wizard-footer { padding-left: 20px; padding-right: 20px; }
+    .wizard-context { display: none; }
+    .wizard-body { min-height: 0; padding: 26px 20px; }
+    .mode-grid { grid-template-columns: 1fr; }
+    .step-item { font-size: 0; }
+    .step-item .step-num { font-size: 10px; }
+    .footer-left { display: none; }
+    .wizard-footer { justify-content: flex-end; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
 </style>
 </head>
 <body>
@@ -127,12 +211,21 @@
 <div class="wizard">
   <!-- Header -->
   <div class="wizard-header">
-    <div class="wizard-header-icon">
-      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"><path d="M12 2 4 6v6c0 5 3.5 9 8 10 4.5-1 8-5 8-10V6z"/></svg>
+    <div class="brand-lockup">
+      <div class="wizard-header-icon">
+        <img src="/webcook-shield.svg" width="29" height="32" alt="">
+      </div>
+      <div>
+        <h1>Client setup</h1>
+        <p>Connect this device to protected traffic routing</p>
+      </div>
     </div>
-    <div>
-      <h1>WebCook Firewall Setup</h1>
-      <p>Configure your AI traffic protection</p>
+    <div class="wizard-header-actions">
+      <span class="wizard-context">Local client</span>
+      <button type="button" class="btn theme-toggle" data-theme-toggle onclick="toggleClientTheme()" aria-label="Switch to dark mode" title="Switch to dark mode">
+        <svg class="theme-icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="theme-icon-moon" viewBox="0 0 24 24"><path d="M20.7 13.2A8.5 8.5 0 1 1 10.8 3.3a6.8 6.8 0 0 0 9.9 9.9Z"/></svg>
+      </button>
     </div>
   </div>
 
@@ -152,14 +245,15 @@
 
     <!-- Step 0: Welcome -->
     <div class="page active" id="page0">
-      <h2 class="page-title" tabindex="-1">Welcome to WebCook Firewall</h2>
-      <div class="page-desc">This wizard will set up the WCF Client on your computer.</div>
+      <span class="page-kicker">Get protected</span>
+      <h2 class="page-title" tabindex="-1">Welcome to WebCook Client</h2>
+      <div class="page-desc">Choose how this device captures traffic and receives policy.</div>
       <div style="flex:1;">
-        <p style="font-size:13px;color:var(--text-2);margin-bottom:12px;">The WCF Client is a local proxy that inspects supported AI traffic you route through it. It provides:</p>
+        <p style="font-size:13px;color:var(--text-2);margin-bottom:12px;">WebCook configures protected local routing without changing how you use browsers or AI tools. Guest mode records routed traffic locally; organization mode follows the scope signed by your administrator.</p>
         <ul style="font-size:13px;color:var(--text-2);padding-left:20px;line-height:1.8;">
           <li>Real-time detection of prompt injection and data exfiltration</li>
           <li>Organization policy enforcement after managed enrollment</li>
-          <li>A local audit trail of proxied AI interactions</li>
+          <li>A filterable local audit trail of captured requests</li>
           <li>Local dashboard for monitoring at <strong>http://localhost:8401</strong></li>
         </ul>
       </div>
@@ -168,35 +262,37 @@
 
     <!-- Step 1: Mode -->
     <div class="page" id="page1">
+      <span class="page-kicker">Traffic scope</span>
       <h2 class="page-title" tabindex="-1">Choose setup mode</h2>
-      <div class="page-desc">How would you like to use WebCook Firewall?</div>
-      <div class="mode-grid" role="group" aria-label="Setup mode" style="grid-template-columns:1fr 1fr 1fr;">
+      <div class="page-desc">Use WebCook Client locally for AI traffic visibility, or connect it to your WebCook Gateway.</div>
+      <div class="mode-grid" role="group" aria-label="Setup mode">
         <button type="button" class="mode-opt" id="modeGuest" aria-pressed="false" onclick="pickMode('guest')">
-          <div class="mode-opt-icon" style="background:#fff3e0;color:#e65100;">
+          <div class="mode-opt-icon guest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
           </div>
           <h3>Guest</h3>
-          <p>Start using the proxy right away. No account required — connect a server later.</p>
+          <p>Automatically capture all routed web traffic locally. No account required — connect a server later.</p>
         </button>
         <button type="button" class="mode-opt" id="modeSelfserve" aria-pressed="false" onclick="pickMode('selfserve')">
-          <div class="mode-opt-icon" style="background:#e1f5ee;color:#085041;">
+          <div class="mode-opt-icon individual">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4"/></svg>
           </div>
           <h3>Individual</h3>
           <p>Sign in with Google or email. Start exploring immediately — no organization needed.</p>
         </button>
         <button type="button" class="mode-opt" id="modeOrg" aria-pressed="false" onclick="pickMode('org')">
-          <div class="mode-opt-icon" style="background:#eeedfe;color:#3c3489;">
+          <div class="mode-opt-icon organization">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </div>
           <h3>Organization</h3>
-          <p>Connect to your company's WCF Gateway with Tenant URL and App ID from your IT admin.</p>
+          <p>Connect to your company's WebCook Gateway with the Tenant URL and App ID from your IT admin.</p>
         </button>
       </div>
     </div>
 
     <!-- Step 2a: Individual auth (server-based) -->
     <div class="page" id="page2a">
+      <span class="page-kicker">Individual access</span>
       <h2 class="page-title" tabindex="-1">Sign in to your account</h2>
       <div class="page-desc">Choose your AI provider, then sign in with Google or email.</div>
       <div class="field">
@@ -209,7 +305,7 @@
       <div class="field" id="customUrlField" style="display:none;">
         <label for="selfserveUrl">Server URL</label>
         <input type="url" id="selfserveUrl" placeholder="https://your-wcf-server.com" autocomplete="url" autocapitalize="none" spellcheck="false">
-        <div class="hint">Enter the URL of your self-hosted WCF server.</div>
+        <div class="hint">Enter the URL of your self-hosted WebCook Gateway.</div>
       </div>
       <div id="selfserveMsg" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="selfserveAuthSection" style="margin-top:12px;">
@@ -224,6 +320,7 @@
 
     <!-- Step 2b: Org setup -->
     <div class="page" id="page2b">
+      <span class="page-kicker">Managed access</span>
       <h2 class="page-title" tabindex="-1">Connect to your organization</h2>
       <div class="page-desc">Enter the details provided by your IT administrator.</div>
       <div class="field">
@@ -255,21 +352,21 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
         <h2 tabindex="-1">Setup complete!</h2>
-        <p id="completeSummary">WebCook Firewall is ready. Route supported AI traffic through the local proxy to begin inspection.</p>
+        <p id="completeSummary">WebCook Client is ready and local AI traffic capture is enabled.</p>
         <div class="next-steps">
           <div class="next-step">
             <div class="next-step-num">1</div>
             <div class="next-step-body">
-              <div class="next-step-title">Route your AI traffic</div>
-              <div class="next-step-desc">Set the proxy in your terminal or app settings:</div>
-              <button type="button" class="next-step-code" onclick="copyCode(this)" aria-label="Copy HTTPS proxy environment variable">HTTPS_PROXY=http://localhost:8400</button>
+              <div class="next-step-title">Automatic routing is active</div>
+              <div class="next-step-desc">No manual proxy configuration is required. Restart applications that were already open so they reload the local CA trust.</div>
+              <button type="button" class="next-step-code" onclick="copyCode(this)" aria-label="Copy local dashboard address">http://localhost:8401</button>
             </div>
           </div>
           <div class="next-step">
             <div class="next-step-num">2</div>
             <div class="next-step-body">
               <div class="next-step-title">Use AI tools normally</div>
-              <div class="next-step-desc">ChatGPT, Claude, Copilot, and other AI tools will work as usual — WCF monitors and enforces policies in the background.</div>
+              <div class="next-step-desc">ChatGPT, Claude, Copilot, and other AI tools work as usual while WebCook Client captures activity and applies connected gateway policy.</div>
             </div>
           </div>
           <div class="next-step">
@@ -288,7 +385,7 @@
 
   <!-- Footer -->
   <div class="wizard-footer">
-    <div class="footer-left">WebCook Technologies &copy; 2026</div>
+    <div class="footer-left">webcook · protected locally</div>
     <div class="btn-row">
       <button class="btn" id="btnBack" onclick="goBack()" style="display:none;">Back</button>
       <button class="btn btn-primary" id="btnNext" onclick="goNext()">Next</button>
@@ -297,6 +394,29 @@
 </div>
 
 <script>
+const CLIENT_THEME_STORAGE_KEY = 'webcook-client-theme';
+
+function applyClientTheme(theme, persist) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', next === 'dark' ? '#0e1420' : '#f5f7f6');
+  document.querySelectorAll('[data-theme-toggle]').forEach(function (button) {
+    const label = next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false');
+    button.setAttribute('title', label);
+  });
+  if (persist) {
+    try { localStorage.setItem(CLIENT_THEME_STORAGE_KEY, next); } catch (_) {}
+  }
+}
+
+function toggleClientTheme() {
+  applyClientTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+}
+
+applyClientTheme(document.documentElement.getAttribute('data-theme'), false);
+
 // Echo the dashboard's double-submit token on local API requests. The server
 // seeds this cookie when it serves the setup page.
 (function () {
@@ -432,10 +552,10 @@ function render() {
   else if (currentStep === 2) showPage(selectedMode === 'org' ? 'page2b' : 'page2a');
   else if (currentStep === 3) {
     if (selectedMode === 'guest') {
-      document.getElementById('completeSummary').textContent = 'The local proxy is ready in guest mode. Route supported AI traffic through it to begin local inspection.';
-      document.getElementById('completeHint').textContent = 'You can enroll with an organization anytime from the dashboard to enable managed policy enforcement.';
+      document.getElementById('completeSummary').textContent = 'Guest capture is active. Routed web traffic is recorded locally and the dashboard filters it on demand.';
+      document.getElementById('completeHint').textContent = 'You can connect an organization anytime; its signed administrator scope will then replace guest all-traffic capture.';
     } else {
-      document.getElementById('completeSummary').textContent = 'WebCook Firewall is ready. Route supported AI traffic through the local proxy to begin inspection.';
+      document.getElementById('completeSummary').textContent = 'WebCook Client is ready and local AI traffic capture is enabled.';
       document.getElementById('completeHint').textContent = '';
     }
     showPage('page3');

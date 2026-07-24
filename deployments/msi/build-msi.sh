@@ -52,7 +52,7 @@ sign_local() {
     -certs "$CERT_DIR/wcf-sign.crt" \
     -key "$CERT_DIR/wcf-sign.key" \
     -h sha256 \
-    -n "WebCook Firewall Client" \
+    -n "WebCook Client" \
     -i "https://webcook-firewall.com" \
     -ts http://timestamp.digicert.com \
     -in "$input" \

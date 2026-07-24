@@ -64,6 +64,13 @@ exists() {
   [ -e "$1" ] || [ -L "$1" ]
 }
 
+process_executable_path() {
+  # Tahoe reports dyld plus lazily mapped logging, ICU, and timezone data as
+  # lsof txt entries. ps comm is the single kernel-reported executable path.
+  ps -p "$1" -o comm= 2>/dev/null | \
+    sed -E 's/^[[:space:]]+//;s/[[:space:]]+$//'
+}
+
 safe_root_directory() {
   postinstall_directory="$1"
   [ -d "$postinstall_directory" ] && [ ! -L "$postinstall_directory" ] || \
@@ -325,7 +332,7 @@ complete_install_transaction() {
   final_broker_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$state_file.broker-final")"
   case "$final_broker_pid" in ""|*[!0-9]*) die "final routing broker PID is invalid" ;; esac
   [ "$(ps -p "$final_broker_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
-    [ "$(/usr/sbin/lsof -a -p "$final_broker_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] && \
+    [ "$(process_executable_path "$final_broker_pid")" = "$binary" ] && \
     run_as_owner "$binary" --darwin-routing-broker-probe >/dev/null 2>&1 && \
     ! exists "$broker_journal" || die "final routing broker is not exact and clean"
 
@@ -339,7 +346,7 @@ complete_install_transaction() {
     final_client_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$state_file.client-final")"
     case "$final_client_pid" in ""|*[!0-9]*) die "final client service PID is invalid" ;; esac
     [ "$(ps -p "$final_client_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] && \
-      [ "$(/usr/sbin/lsof -a -p "$final_client_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] || \
+      [ "$(process_executable_path "$final_client_pid")" = "$binary" ] || \
       die "final client service process identity is invalid"
   else
     final_client_status=$?
@@ -398,7 +405,7 @@ complete_install_transaction() {
       [ "$(printf '%s\n' "$final_foreground_pids" | sed '/^$/d' | wc -l | tr -d ' ')" = "1" ] || \
         die "final foreground client ownership is ambiguous"
       [ "$(ps -p "$final_foreground_pids" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] && \
-        [ "$(/usr/sbin/lsof -a -p "$final_foreground_pids" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] || \
+        [ "$(process_executable_path "$final_foreground_pids")" = "$binary" ] || \
         die "final foreground client identity is invalid"
       final_dashboard="$(plutil -extract dashboard_addr raw -o - "$config" 2>/dev/null || true)"
       [ -n "$final_dashboard" ] || final_dashboard="127.0.0.1:8401"
@@ -674,8 +681,7 @@ validate_restarted_loaded_client_snapshot() {
   restart_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$restart_state")"
   case "$restart_pid" in ""|*[!0-9]*) return 1 ;; esac
   [ "$(ps -p "$restart_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] && \
-    [ "$(/usr/sbin/lsof -a -p "$restart_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = \
-      "$binary" ] || return 1
+    [ "$(process_executable_path "$restart_pid")" = "$binary" ] || return 1
   restart_lock="$user_home/.wcf/.client-instance.lock"
   [ -f "$restart_lock" ] && [ ! -L "$restart_lock" ] && \
     [ "$(stat -f '%u:%Lp' "$restart_lock" 2>/dev/null || true)" = "$console_uid:600" ] && \
@@ -735,7 +741,7 @@ ensure_routing_broker() {
       broker_pid="$(sed -n 's/^[[:space:]]*pid = //p' "$state_file.broker")"
       case "$broker_pid" in ''|*[!0-9]*) ;; *)
         if [ "$(ps -p "$broker_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] &&
-           [ "$(/usr/sbin/lsof -a -p "$broker_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ]; then
+           [ "$(process_executable_path "$broker_pid")" = "$binary" ]; then
           break
         fi
         ;;
@@ -776,7 +782,7 @@ restore_prior_routing_broker() {
         if [ "$(sed -n 's/^[[:space:]]*path = //p' "$state_file.broker-restore")" = "$broker_plist" ] && \
            [ "$(sed -n 's/^[[:space:]]*program = //p' "$state_file.broker-restore")" = "$binary" ] && \
            [ "$(ps -p "$broker_restore_pid" -o uid= 2>/dev/null | tr -d ' ')" = "0" ] && \
-           [ "$(/usr/sbin/lsof -a -p "$broker_restore_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')" = "$binary" ] && \
+           [ "$(process_executable_path "$broker_restore_pid")" = "$binary" ] && \
            run_as_owner "$binary" --darwin-routing-broker-probe >/dev/null 2>&1; then
           return 0
         fi
@@ -1014,6 +1020,10 @@ if [ "$owner_record_present" = "0" ]; then
     [ "$user_count" -le 512 ] || exit 1
     [ -z "${candidate_extra:-}" ] || exit 1
     case "$candidate_user" in *[!A-Za-z0-9._-]*) exit 1 ;; esac
+    if [ "$candidate_uid" = "-2" ]; then
+      [ "$candidate_user" = "nobody" ] || exit 1
+      continue
+    fi
     case "$candidate_uid" in ""|*[!0-9]*) exit 1 ;; esac
     [ "$candidate_uid" -ge 500 ] || continue
     [ "$candidate_user" != "$console_user" ] || continue
@@ -1085,7 +1095,7 @@ postinstall_validate_runtime_pid() {
   allow_deleted="$2"
   case "$runtime_pid" in ""|*[!0-9]*) return 1 ;; esac
   [ "$(ps -p "$runtime_pid" -o uid= 2>/dev/null | tr -d ' ')" = "$console_uid" ] || return 1
-  text_path="$(/usr/sbin/lsof -a -p "$runtime_pid" -d txt -Fn 2>/dev/null | sed -n 's/^n//p')"
+  text_path="$(process_executable_path "$runtime_pid")"
   if [ "$allow_deleted" = "1" ]; then
     case "$text_path" in "$binary"|"$binary (deleted)") ;; *) return 1 ;; esac
   else
