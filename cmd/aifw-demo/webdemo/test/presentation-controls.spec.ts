@@ -379,6 +379,116 @@ test.describe('presentation-safe controls', () => {
     await mockAPIs(page);
   });
 
+  test('sensitive-definition preview matches runtime AND semantics and archived actions are terminal', async ({ page }) => {
+    const contextual = policyRuleFixture({
+      id:'sensitive-contextual', name:'Contextual SSN', status:'active',
+      conditions:{ applications:[], roles:[], data_types:['ssn'], keywords:['acquisition'] },
+    });
+    const archived = policyRuleFixture({
+      id:'sensitive-archived', name:'Archived sensitive definition', status:'archived',
+      conditions:{ applications:[], roles:[], data_types:['ssn'], keywords:['archive-context'] },
+    });
+    await page.route('**/api/admin/roles*', route => route.fulfill({
+      status:200, contentType:'application/json',
+      body:JSON.stringify([{
+        name:'security', display_name:'Security', mode:'monitor', pii_policy:'redact',
+        models_allow:[], tools_allow:[], tools_deny:[], scopes_allow:[], scopes_deny:[],
+        topics_deny:[], tokens_per_day:0, requests_per_minute:0,
+      }]),
+    }));
+    await page.route('**/api/admin/policy/rules*', route => {
+      const request = route.request();
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/api/admin/policy/rules') {
+        return route.fallback();
+      }
+      return route.fulfill({
+        status:200, contentType:'application/json',
+        body:JSON.stringify({revision:7,version:'policy-v7',total:2,rules:[contextual,archived]}),
+      });
+    });
+
+    await page.goto('/app?tenant=acme&view=guardrails');
+    const sensitive = page.locator('.g2-sec').filter({
+      has: page.getByRole('heading', { name:'Sensitive data', exact:true }),
+    });
+    await sensitive.locator('.g2-sech').click();
+
+    const contextualCard = sensitive.locator('.g2-topic').filter({ hasText:'Contextual SSN' });
+    await contextualCard.locator('.g2-topichead').click();
+    const tester = contextualCard.locator('.g2-tester');
+    const sample = tester.locator('.g2-testin');
+    const result = tester.locator('.g2-testout');
+
+    await sample.fill('acquisition planning only');
+    await expect(result).toContainText('Would not trigger');
+    await expect(result).toContainText('Matched dimensions: Context keyword');
+    await expect(result).toContainText('Missing required dimensions: Data category');
+
+    await sample.fill('Customer identifier 000-00-0000 only');
+    await expect(result).toContainText('Would not trigger');
+    await expect(result).toContainText('Matched dimensions: Data category');
+    await expect(result).toContainText('Missing required dimensions: Context keyword');
+
+    await sample.fill('Acquisition record 000-00-0000');
+    await expect(result).toContainText('Would trigger — matched');
+    await expect(result).toContainText('Matched dimensions: Context keyword, Data category');
+    await expect(result).not.toContainText('Missing required dimensions');
+
+    const archivedCard = sensitive.locator('.g2-topic').filter({ hasText:'Archived sensitive definition' });
+    await archivedCard.locator('.g2-topichead').click();
+    await expect(archivedCard.getByRole('button', { name:'Duplicate', exact:true })).toBeVisible();
+    await expect(archivedCard.getByRole('button', { name:'Edit', exact:true })).toHaveCount(0);
+    await expect(archivedCard.getByRole('button', { name:'Archive', exact:true })).toHaveCount(0);
+
+    await sensitive.getByRole('button', { name:'＋ New definition', exact:true }).click();
+    await expect(page.getByRole('button', { name:'Create definition', exact:true })).toBeVisible();
+    await expect(page.locator('#wcSheetBody')).toContainText(
+      'at least one context keyword is required in addition to any selected data category',
+    );
+    await page.getByRole('button', { name:'Cancel', exact:true }).click();
+
+    await page.locator('.lang-switch button[data-lang="ru"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    const sensitiveRU = page.locator('.g2-sec').filter({
+      has: page.getByRole('heading', { name:'Конфиденциальные данные', exact:true }),
+    });
+    await sensitiveRU.locator('.g2-sech').click();
+    await sensitiveRU.getByRole('button', { name:'＋ Новое определение', exact:true }).click();
+    await expect(page.getByRole('button', { name:'Создать определение', exact:true })).toBeVisible();
+  });
+
+  test('demo locale applies document language and accessible chrome across reloads', async ({ page }) => {
+    await mockWorkspaceCatalog(page);
+    await page.goto('/demo?lens=ciso&lang=ru');
+
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    await expect(page.locator('[data-i18n="demo_strip"]')).toContainText('Наблюдение:');
+    await expect(page.getByRole('link', { name:'← Дашборд', exact:true })).toBeVisible();
+    await expect(page.getByRole('group', { name:'Язык', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Сбросить сценарий', exact:true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name:'Роль наблюдателя', exact:true })).toBeVisible();
+    await expect(page.getByRole('region', { name:'Живой сценарий', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Выбрать сотрудника', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Предыдущий шаг', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Пауза', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Следующий шаг', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Сотрудники', exact:true })).toBeVisible();
+
+    await page.reload({ waitUntil:'domcontentloaded' });
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    expect(new URL(page.url()).searchParams.get('lens')).toBe('ciso');
+
+    await Promise.all([
+      page.waitForNavigation({ waitUntil:'domcontentloaded' }),
+      page.locator('.ws-lang-btn[data-lang="en"]').click(),
+    ]);
+    await expect(page.locator('html')).toHaveAttribute('lang','en');
+    expect(new URL(page.url()).searchParams.get('lens')).toBe('ciso');
+    await expect(page.getByRole('link', { name:'← Dashboard', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Choose identity', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Employees', exact:true })).toBeVisible();
+  });
+
   test('invitation deep links resume after a tab restart without browser-stored credentials', async ({ page, context }) => {
     const invitation = 'wci_' + 'R'.repeat(43);
     const previewBodies: Array<Record<string, unknown>> = [];
@@ -4907,7 +5017,7 @@ test.describe('presentation-safe controls', () => {
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await page.goto('/');
-      await expect(page.locator('link[href="/assets/styles.css?v=2d00b98"]')).toHaveCount(1);
+      await expect(page.locator('link[href="/assets/styles.css?v=3"]')).toHaveCount(1);
       await expect(page.locator('.hero h1')).toContainText('Deploy and scale AI — safely.');
       await expect(page.locator('.hero .lede')).toContainText('WebCook is the checkpoint between your company and every AI model it uses.');
       const choices = page.locator('.trace-scenarios button');
@@ -4948,13 +5058,29 @@ test.describe('presentation-safe controls', () => {
             '.trace-head > span, .trace-req > span, .trace-steps li, .trace-steps li > span, .trace-verdict, .trace-foot > span',
           )].map(inspect),
           panel: inspect(document.querySelector('.trace-panel')!),
+          activityTable: {
+            wrapper: inspect(document.querySelector('.mm-tablewrap')!),
+            table: inspect(document.querySelector('.mm-table')!),
+            layout: getComputedStyle(document.querySelector('.mm-table')!).tableLayout,
+            cells: [...document.querySelectorAll('.mm-table th, .mm-table td')].map(inspect),
+          },
         };
       });
 
       expect(layout.documentScrollWidth, `${viewport.width}px document width`).toBeLessThanOrEqual(layout.viewportWidth + 1);
       expect(layout.scenarioWrap, `${viewport.width}px scenario choice composition`).toBe('wrap');
       expect(layout.selectedChoices, `${viewport.width}px selected scenario`).toBe(1);
-      for (const block of [layout.panel, ...layout.heroCopy, ...layout.traceContent]) {
+      expect(layout.activityTable.layout, `${viewport.width}px activity table layout`).toBe('fixed');
+      expect(layout.activityTable.table.scrollWidth, `${viewport.width}px activity table width`)
+        .toBeLessThanOrEqual(layout.activityTable.wrapper.clientWidth + 1);
+      for (const block of [
+        layout.panel,
+        layout.activityTable.wrapper,
+        layout.activityTable.table,
+        ...layout.heroCopy,
+        ...layout.traceContent,
+        ...layout.activityTable.cells,
+      ]) {
         expect(block.left, `${viewport.width}px ${block.text} left edge`).toBeGreaterThanOrEqual(0);
         expect(block.right, `${viewport.width}px ${block.text} right edge`).toBeLessThanOrEqual(layout.viewportWidth + 1);
         expect(block.scrollWidth, `${viewport.width}px ${block.text} wrapping`).toBeLessThanOrEqual(block.clientWidth + 1);

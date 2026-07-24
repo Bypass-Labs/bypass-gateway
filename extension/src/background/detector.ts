@@ -16,6 +16,7 @@ const HEX_ESCAPE_MARKER = 'hex-escape-signal';
 const BASE64_TOKEN = /[A-Za-z0-9+/]{16,}={0,2}/g;
 const URL_ENCODED_TOKEN = /(?:%[0-9A-Fa-f]{2}){3,}/g;
 const HEX_ESCAPE_TOKEN = /(?:\\x[0-9A-Fa-f]{2}){3,}/g;
+const UNICODE_ESCAPE_TOKEN = /(?:\\u[0-9A-Fa-f]{4}){4,}/g;
 const HTML_ENTITY_TOKEN = /&(?:#[0-9]{1,6}|#x[0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,10});/g;
 const LEET: Record<string, string> = {
   '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '!': 'i',
@@ -128,12 +129,33 @@ function decodeOnePass(input: string): { value: string; produced: number; change
   produced += hex.produced;
   changed ||= hex.changed;
 
+  // Keep the same provenance contract as the gateway normalizer: repeated
+  // Unicode escapes are decoded, but only ASCII/control-bearing runs receive
+  // the obfuscation marker. JSON serializers commonly escape benign CJK and
+  // emoji, which must not become security signals.
+  const unicode = replaceDecoded(output, UNICODE_ESCAPE_TOKEN, token => {
+    const decoded = decodeUnicodeEscapes(token);
+    const suspicious = Array.from(decoded).some(character => character.codePointAt(0)! <= 0x7f);
+    return ` ${suspicious ? `${HEX_ESCAPE_MARKER} ` : ''}${decoded} `;
+  });
+  output = unicode.value;
+  produced += unicode.produced;
+  changed ||= unicode.changed;
+
   const html = decodeHtmlEntities(output);
   output = html.value;
   produced += html.produced;
   changed ||= html.changed;
 
   return { value: output, produced, changed };
+}
+
+function decodeUnicodeEscapes(token: string): string {
+  let decoded = '';
+  for (const match of token.matchAll(/\\u([0-9A-Fa-f]{4})/g)) {
+    decoded += String.fromCharCode(Number.parseInt(match[1], 16));
+  }
+  return decoded;
 }
 
 function replaceDecoded(
