@@ -1150,9 +1150,14 @@ class WatchdogTests(unittest.TestCase):
             "production-unsafe", os.getpid(), client.pid, timeout=10
         )
         started = time.monotonic()
-        completed = subprocess.run(command, env=environment, check=False, timeout=8)
-        self.assertEqual(completed.returncode, 70)
+        watchdog = subprocess.Popen(command, env=environment)
+        self.addCleanup(self.stop_process, watchdog)
+        self.wait_for(
+            lambda: not self.state()["services"]["Wi-Fi"]["enabled"],
+            timeout=5,
+        )
         self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(watchdog.wait(timeout=8), 70)
         self.assertIsNotNone(client.poll())
         self.assert_only_exact_pac_disabled()
         with self.fixture.lock:
