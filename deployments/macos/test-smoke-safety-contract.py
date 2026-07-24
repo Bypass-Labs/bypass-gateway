@@ -56,6 +56,21 @@ require(
     and '"/usr/sbin/lsof", "-a", "-p", pidText, "-d", "txt"' not in INSTALL_TRANSACTION,
     "receipt reconciler identifies executables from unstable lsof txt mappings",
 )
+payload_version_probe = (
+    'reported_version="$("$install_dir/wcf-client" --version 2>/dev/null)"'
+)
+require(
+    payload_version_probe in BUILD_PACKAGE
+    and '"$binary" --version' not in BUILD_PACKAGE,
+    "package builder does not validate the exact staged payload version",
+)
+require(
+    BUILD_PACKAGE.index(
+        'codesign --verify --strict --verbose=2 "$install_dir/wcf-client"'
+    )
+    < BUILD_PACKAGE.index(payload_version_probe),
+    "package builder executes the lipo-merged client before restoring its signature",
+)
 require("pre-authorized non-interactive sudo" in SMOKE, "pre-authorized sudo contract is absent")
 require("/usr/bin/sudo -n /usr/bin/true" in SMOKE,
         "initial non-interactive sudo proof is absent")
