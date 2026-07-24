@@ -834,7 +834,9 @@ func TestMacOSAlphaIsOptionalForStablePublication(t *testing.T) {
 		"- name: macOS qualification evidence validator tests\n        if: vars.MACOS_RELEASE_ENABLED == 'true'",
 		"qualify-release-candidate:",
 		"needs: [qualify-release-candidate, qualify-macos-release]",
-		"vars.MACOS_RELEASE_ENABLED != 'true' || needs.qualify-macos-release.result == 'success'",
+		"vars.MACOS_RELEASE_ENABLED != 'true' || vars.APPLE_SIGNING_ENABLED != 'true' || needs.qualify-macos-release.result == 'success'",
+		"distribution\": \"alpha\"",
+		"gatekeeper\": \"manual_override_required\"",
 		"if: vars.MACOS_RELEASE_ENABLED == 'true'",
 		`if os.environ.get("MACOS_RELEASE_ENABLED") == "true":`,
 	} {
