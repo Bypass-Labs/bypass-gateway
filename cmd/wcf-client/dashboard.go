@@ -23,6 +23,9 @@ var dashboardHTML []byte
 //go:embed setup.html
 var setupHTML []byte
 
+//go:embed webcook-shield.svg
+var webcookShieldSVG []byte
+
 // Dashboard serves the client's local web UI on cfg.DashboardAddr.
 type Dashboard struct {
 	cfg      *Config
@@ -170,6 +173,7 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", d.handleIndex)
 	mux.HandleFunc("/setup", d.handleSetup)
+	mux.HandleFunc("/webcook-shield.svg", d.handleBrandShield)
 	mux.HandleFunc("/proxy.pac", d.handlePAC)
 	mux.HandleFunc("/api/health", d.handleHealth)
 	mux.HandleFunc("/api/shutdown", d.handleShutdown)
@@ -343,6 +347,13 @@ func (d *Dashboard) handleSetup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(setupHTML)
+}
+
+func (d *Dashboard) handleBrandShield(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(webcookShieldSVG)
 }
 
 // statusResponse is the JSON shape for GET /api/status.

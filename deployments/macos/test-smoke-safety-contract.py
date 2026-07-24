@@ -12,6 +12,12 @@ SMOKE = (ROOT / "scripts/qa/macos-client-smoke.sh").read_text(encoding="utf-8")
 PREINSTALL = (ROOT / "deployments/macos/preinstall").read_text(encoding="utf-8")
 POSTINSTALL = (ROOT / "deployments/macos/postinstall").read_text(encoding="utf-8")
 BUILD_PACKAGE = (ROOT / "deployments/macos/build-package.sh").read_text(encoding="utf-8")
+INSTALLER_WELCOME = (ROOT / "deployments/macos/installer-ui/welcome.html").read_text(
+    encoding="utf-8"
+)
+INSTALLER_CONCLUSION = (ROOT / "deployments/macos/installer-ui/conclusion.html").read_text(
+    encoding="utf-8"
+)
 UNINSTALL = (ROOT / "deployments/macos/uninstall.sh").read_text(encoding="utf-8")
 INSTALL_WRAPPER = (ROOT / "scripts/install.sh").read_text(encoding="utf-8")
 UPSTREAM = (ROOT / "scripts/qa/linux-fake-ai-upstream.py").read_text(encoding="utf-8")
@@ -560,6 +566,36 @@ require('installer -dominfo -plist -pkg "$output"' in BUILD_PACKAGE and
         "package build does not verify Installer domain eligibility")
 require('productbuild --distribution "$custom_distribution"' in BUILD_PACKAGE,
         "package build does not consume its custom Distribution")
+require(
+    'print "    <welcome file=\\"welcome.html\\"/>"' in BUILD_PACKAGE
+    and 'print "    <conclusion file=\\"conclusion.html\\"/>"' in BUILD_PACKAGE,
+    "package build does not declare exact branded Installer pages",
+)
+require(
+    '--resources "$installer_resources"' in BUILD_PACKAGE,
+    "package build does not package its offline Installer resources",
+)
+require(
+    '"Distribution", "Resources", "wcf-client-component.pkg"' in INSTALL_WRAPPER
+    and '{"welcome.html", "conclusion.html"}' in INSTALL_WRAPPER
+    and 'welcome[0].attrib != {"file": "welcome.html"}' in INSTALL_WRAPPER
+    and 'conclusion[0].attrib != {"file": "conclusion.html"}' in INSTALL_WRAPPER,
+    "install wrapper does not verify the exact branded Installer resource surface",
+)
+for installer_page_name, installer_page in (
+    ("welcome", INSTALLER_WELCOME),
+    ("conclusion", INSTALLER_CONCLUSION),
+):
+    require(
+        installer_page.count('<svg class="shield" viewBox="0 0 40 44"') == 1
+        and "#12E993" in installer_page
+        and "#FF4D63" in installer_page,
+        f"{installer_page_name} Installer page does not contain the inline WebCook shield",
+    )
+    require(
+        re.search(r'<script|(?:src|href)="https?://', installer_page, re.IGNORECASE) is None,
+        f"{installer_page_name} Installer page contains executable or remote content",
+    )
 require('chmod 0775 "$applications"' in BUILD_PACKAGE and
         'new = "./Applications\\t40775\\t0/80"' in BUILD_PACKAGE and
         'archive[offset + 30 : offset + 36] = b"000120"' in BUILD_PACKAGE,

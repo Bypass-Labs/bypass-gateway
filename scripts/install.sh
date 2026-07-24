@@ -318,6 +318,7 @@ payload = component / "Payload"
 scripts = component / "Scripts"
 package_info = component / "PackageInfo"
 distribution = expanded / "Distribution"
+resources = expanded / "Resources"
 
 def fail(message):
     raise SystemExit(message)
@@ -335,9 +336,28 @@ def regular(path, maximum):
 
 if not expanded.is_dir() or expanded.is_symlink():
     fail("expanded package root is unsafe")
-if {entry.name for entry in expanded.iterdir()} != {"Distribution", "wcf-client-component.pkg"}:
+if {entry.name for entry in expanded.iterdir()} != {
+        "Distribution", "Resources", "wcf-client-component.pkg"}:
     fail("package contains unexpected product objects")
 regular(distribution, 64 * 1024)
+if not resources.is_dir() or resources.is_symlink():
+    fail("Installer resources directory is unsafe")
+if {entry.name for entry in resources.iterdir()} != {"welcome.html", "conclusion.html"}:
+    fail("Installer resources shape is unexpected")
+for resource_name, maximum_size in (
+    ("welcome.html", 64 * 1024),
+    ("conclusion.html", 64 * 1024),
+):
+    resource_info = regular(resources / resource_name, maximum_size)
+    if stat.S_IMODE(resource_info.st_mode) != 0o644:
+        fail(f"Installer resource mode is invalid: {resource_name}")
+for page_name in ("welcome.html", "conclusion.html"):
+    page = (resources / page_name).read_text(encoding="utf-8")
+    if page.count('<svg class="shield" viewBox="0 0 40 44"') != 1 or \
+            "#12E993" not in page or "#FF4D63" not in page:
+        fail(f"Installer page does not contain the inline WebCook shield: {page_name}")
+    if re.search(r'<script|(?:src|href)="https?://', page, re.IGNORECASE):
+        fail(f"Installer page contains executable or remote content: {page_name}")
 if not component.is_dir() or component.is_symlink():
     fail("component package is unsafe")
 if {entry.name for entry in component.iterdir()} != {"Bom", "PackageInfo", "Payload", "Scripts"}:
@@ -531,6 +551,12 @@ if len(domains) != 1 or domains[0].attrib != {
     "enable_localSystem": "true",
 }:
     fail("package installation domain is not exactly LocalSystem")
+welcome = distribution_root.findall("./welcome")
+if len(welcome) != 1 or welcome[0].attrib != {"file": "welcome.html"}:
+    fail("package welcome page declaration is invalid")
+conclusion = distribution_root.findall("./conclusion")
+if len(conclusion) != 1 or conclusion[0].attrib != {"file": "conclusion.html"}:
+    fail("package conclusion page declaration is invalid")
 options = distribution_root.findall("./options")
 if len(options) != 1 or set(options[0].attrib.get("hostArchitectures", "").split(",")) != {"arm64", "x86_64"}:
     fail("package host architecture restriction is invalid")
