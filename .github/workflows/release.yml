@@ -174,7 +174,7 @@ jobs:
       - name: Go tests
         run: go test -short -count=1 -race ./...
 
-      - name: macOS qualification evidence validator tests
+      - name: Portable macOS qualification evidence validator tests
         if: vars.MACOS_RELEASE_ENABLED == 'true'
         run: |
           python3 -m unittest \
@@ -183,12 +183,7 @@ jobs:
             deployments/macos/test_validate_alpha_candidate_provenance.py \
             deployments/macos/test_validate_prior_release_bootstrap.py \
             deployments/macos/test_validate_release_authorities.py \
-            deployments/macos/test_aggregate_qualification.py \
-            scripts/qa/test_macos_production_extension_evidence.py \
-            scripts/qa/test_macos_chrome_extension_install.py \
-            scripts/qa/test_macos_hosts_owned_block.py \
-            scripts/qa/test_macos_safari_webdriver.py \
-            scripts/qa/test_macos_routing_watchdog.py
+            deployments/macos/test_aggregate_qualification.py
 
       - name: Web demo unit tests
         run: npm ci && npm audit --audit-level=high && npm run test:unit
@@ -2261,6 +2256,15 @@ jobs:
           ./deployments/macos/test-smoke-cleanup-recovery.sh
           ./deployments/macos/test-smoke-pristine-refusal.sh
           python3 deployments/macos/test-smoke-safety-contract.py
+
+      - name: Native macOS qualification harness tests
+        run: |
+          python3 -m unittest \
+            scripts/qa/test_macos_production_extension_evidence.py \
+            scripts/qa/test_macos_chrome_extension_install.py \
+            scripts/qa/test_macos_hosts_owned_block.py \
+            scripts/qa/test_macos_safari_webdriver.py \
+            scripts/qa/test_macos_routing_watchdog.py
 
       - name: Compute version
         id: ver
