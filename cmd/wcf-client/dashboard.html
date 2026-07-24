@@ -56,7 +56,6 @@
   .header-logo { width: 36px; height: 40px; padding: 4px; border-radius: 9px; background: #f5f7f6; border: 0.5px solid rgba(14,20,32,0.09); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .header-logo img { width: 25px; height: 28px; display: block; }
   .header-title { font-family: var(--display); font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
-  .header-eyebrow { font-family: var(--mono); font-size: 9px; color: var(--text-3); text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
   .header-meta { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); overflow-wrap: anywhere; }
   .header-right { display: flex; align-items: center; gap: 10px; }
   .header-email { font-size: 12px; color: var(--text-2); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -91,6 +90,12 @@
   .btn-ghost { background: transparent; color: var(--text-2); }
   .btn-danger { background: var(--danger-bg); color: var(--danger-fg); }
   .btn-sm { min-height: 30px; padding: 0 10px; font-size: 12px; }
+  .status-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 0.5px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text-3); font-family: var(--mono); font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+  .status-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .status-success { background: var(--success-bg); color: var(--success-fg); border-color: rgba(0,165,97,.18); }
+  .status-warning { background: var(--warning-bg); color: var(--warning-fg); border-color: rgba(196,132,32,.2); }
+  .status-danger { background: var(--danger-bg); color: var(--danger-fg); border-color: rgba(217,20,64,.18); }
+  .status-neutral { background: var(--surface-2); color: var(--text-3); }
 
   /* Routing status */
   .tls-status-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
@@ -149,11 +154,10 @@
 
   /* Provider grid */
   .provider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-  .provider-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius-md); }
-  .provider-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: #fff; flex-shrink: 0; }
+  .provider-card { display: flex; align-items: center; min-height: 50px; padding: 9px 12px; background: var(--surface-2); border-radius: var(--radius-md); }
   .provider-info { min-width: 0; }
-  .provider-name { font-size: 12px; font-weight: 500; display: flex; align-items: center; }
-  .provider-meta { font-size: 10px; color: var(--text-3); }
+  .provider-name { font-size: 12px; font-weight: 600; display: flex; align-items: center; }
+  .provider-meta { margin-top: 2px; font-family: var(--mono); font-size: 9px; color: var(--text-3); }
 
   /* Activity timeline */
   .timeline-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
@@ -217,7 +221,23 @@
   .req-tab:hover { color: var(--text-2); }
   .req-tab-content { display: none; padding: 4px 0; }
   .req-tab-content.active { display: block; }
-  .req-body-pre { white-space: pre-wrap; word-break: break-all; max-height: 400px; overflow: auto; background: var(--bg); padding: 10px 12px; border-radius: 6px; margin: 4px 0; font-family: var(--mono); font-size: 11px; border: 0.5px solid var(--border); line-height: 1.6; }
+  .payload-panel { margin: 8px 0 12px; overflow: hidden; border: 0.5px solid var(--border-2); border-radius: var(--radius-md); background: var(--bg); }
+  .payload-panel:last-child { margin-bottom: 0; }
+  .payload-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; padding: 6px 10px; border-bottom: 0.5px solid var(--border); background: var(--surface-2); }
+  .payload-head strong { font-size: 11px; font-weight: 600; }
+  .payload-meta { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 9px; color: var(--text-3); }
+  .payload-kind { padding: 2px 5px; border-radius: 4px; background: var(--surface-3); color: var(--text-2); font-weight: 600; letter-spacing: .04em; }
+  .req-body-pre { max-height: 480px; overflow: auto; padding: 12px 14px; margin: 0; background: var(--bg); color: var(--text-2); font-family: var(--mono); font-size: 10.5px; line-height: 1.65; tab-size: 2; }
+  .payload-json { white-space: pre; word-break: normal; }
+  .payload-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .payload-note { padding: 7px 10px; border-top: 0.5px solid var(--border); background: var(--warning-bg); color: var(--warning-fg); font-size: 10px; }
+  .header-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 10px; }
+  .header-table tr { border-bottom: 0.5px solid var(--border); }
+  .header-table tr:last-child { border-bottom: 0; }
+  .header-table th { width: 32%; padding: 7px 10px 7px 0; color: var(--text-3); font-weight: 500; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .header-table td { padding: 7px 0; color: var(--text-2); overflow-wrap: anywhere; }
+  .structured-log-value { max-height: 260px; overflow: auto; padding: 10px 12px; margin: 7px 0 0; border: 0.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font-family: var(--mono); font-size: 10px; line-height: 1.6; white-space: pre; }
+  .log-section-title { margin: 10px 0 5px; font-size: 10px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; }
 
   /* Conversation view */
   .req-prompt-preview { width: 100%; font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; padding-left: 52px; }
@@ -339,8 +359,8 @@
       <div class="mode-brand-mark">
         <img src="/webcook-shield.svg" width="34" height="37" alt="">
       </div>
-      <h1>WebCook Firewall</h1>
-      <p>Choose how this endpoint should capture and protect traffic</p>
+      <h1>WebCook Client</h1>
+      <p>See AI traffic locally or connect this device to your WebCook Gateway</p>
     </div>
     <div class="mode-cards" role="group" aria-label="Client setup mode">
       <button type="button" class="mode-card" onclick="selectMode('selfserve')">
@@ -370,7 +390,7 @@
     <div class="auth-card">
       <img src="/webcook-shield.svg" width="32" height="35" alt="" style="display:block;margin:0 auto 14px;">
       <h2>Sign in to get started</h2>
-      <p>Authenticate with your Google account or email to start using WCF Client.</p>
+      <p>Authenticate with your Google account or email to start using WebCook Client.</p>
       <button class="btn btn-primary" style="width:100%;" id="selfserveLoginBtn" onclick="doSelfServeLogin()">Sign in via browser</button>
       <div id="selfserveMsg" role="status" aria-live="polite" aria-atomic="true"></div>
     </div>
@@ -428,8 +448,7 @@
         <img src="/webcook-shield.svg" width="25" height="28" alt="">
       </div>
       <div>
-        <div class="header-eyebrow">webcook endpoint</div>
-        <div class="header-title">WebCook Firewall</div>
+        <div class="header-title">WebCook Client</div>
         <div class="header-meta" id="headerMeta">Loading...</div>
       </div>
     </div>
@@ -581,24 +600,26 @@
       <svg style="width:12px;height:12px;margin-left:4px;vertical-align:middle;opacity:0.5;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
     </summary>
     <div class="guide" style="margin-top:10px;">
-      <h4>Per-process proxy and CA trust (recommended)</h4>
-      <p id="guideTrustScope" style="font-size:11px;color:var(--text-3);line-height:1.5;margin:6px 0;">These variables apply only to tools launched from this shell. They do not install system-wide CA trust.</p>
+      <h4>Shell fallback for command-line tools</h4>
+      <p id="guideTrustScope" style="font-size:11px;color:var(--text-3);line-height:1.5;margin:6px 0;">System routing is the default. Use this fallback only for tools that ignore system proxy settings. Activate the tool's Python environment first, then launch it from this same shell; these variables do not change system-wide trust.</p>
       <pre id="guideEnvVar">export WCF_CA="$HOME/.wcf/ca/wfca.crt"
 export HTTPS_PROXY="http://localhost:8400"
-export HTTP_PROXY="http://localhost:8400"
+export HTTP_PROXY="$HTTPS_PROXY"
+export NO_PROXY="localhost,127.0.0.1,::1"
 export NODE_EXTRA_CA_CERTS="$WCF_CA"
-cat "$(python -m certifi)" "$WCF_CA" &gt; "$HOME/.wcf/python-ca-bundle.pem"
+cat "$(python3 -m certifi)" "$WCF_CA" &gt; "$HOME/.wcf/python-ca-bundle.pem"
 export SSL_CERT_FILE="$HOME/.wcf/python-ca-bundle.pem"
 export REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"</pre>
       <h4>Python (OpenAI / Anthropic SDK)</h4>
       <pre id="guidePython"># Run the shell setup above before starting Python.
 from openai import OpenAI
-client = OpenAI()  # traffic routes through WCF</pre>
+client = OpenAI()  # traffic routes through WebCook Client</pre>
       <h4>Node.js</h4>
       <pre id="guideNode">npm install undici
+
 # At the top of app.mjs:
-import { ProxyAgent, setGlobalDispatcher } from "undici";
-setGlobalDispatcher(new ProxyAgent(process.env.HTTPS_PROXY));
+import { EnvHttpProxyAgent, setGlobalDispatcher } from "undici";
+setGlobalDispatcher(new EnvHttpProxyAgent());
 
 # Launch from the configured shell so NODE_EXTRA_CA_CERTS is active:
 node app.mjs</pre>
@@ -609,26 +630,26 @@ node app.mjs</pre>
     </div>
   </details>
 
-  <!-- TLS Inspection Status -->
+  <!-- Local traffic capture status -->
   <div class="card section hidden" id="tlsCard" style="padding:12px 16px;">
     <div class="tls-status-row">
       <svg class="tls-status-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
       <div class="tls-status-copy">
-        <div style="font-size:13px;font-weight:500;" id="tlsTitle">TLS Inspection</div>
+        <div style="font-size:13px;font-weight:500;" id="tlsTitle">AI traffic capture</div>
         <div style="font-size:11px;color:var(--text-3);" id="tlsDesc" role="status" aria-live="polite">Enables deep inspection of AI API request content.</div>
       </div>
       <div class="tls-status-actions">
-        <button class="btn btn-sm" id="tlsActionBtn" onclick="doToggleInspection()">Enable</button>
-        <span class="badge" id="tlsBadge" style="font-size:11px;">Off</span>
+        <button class="btn" id="tlsActionBtn" onclick="doToggleInspection()">Enable</button>
+        <span class="status-pill status-neutral" id="tlsBadge">Off</span>
       </div>
     </div>
   </div>
 
-  <!-- Connect to Organization (guest + selfserve modes) -->
+  <!-- Connect to WebCook Gateway (guest + selfserve modes) -->
   <div class="card section hidden" id="connectOrgCard">
-    <div class="card-title">Connect to Organization</div>
+    <div class="card-title">Connect to WebCook Gateway</div>
     <p style="font-size:12px;color:var(--text-2);margin-bottom:10px;">
-      Enter the App ID from your IT admin to connect this client to your organization's dashboard.
+      Enter the App ID from your IT admin to add your organization's policy and shared visibility.
     </p>
     <div class="field">
       <label for="connectOrgAppId">App ID</label>
@@ -641,7 +662,7 @@ node app.mjs</pre>
         <input type="url" id="connectOrgTenantUrl" placeholder="https://gateway.webcook.app" autocomplete="url" autocapitalize="none" spellcheck="false" aria-describedby="orgEnrollMsg" aria-invalid="false">
       </div>
     </details>
-    <button class="btn btn-primary btn-sm" id="connectOrgEnrollBtn" onclick="doOrgEnroll()">Connect</button>
+    <button class="btn btn-primary" id="connectOrgEnrollBtn" onclick="doOrgEnroll()">Connect to gateway</button>
     <div id="orgEnrollMsg" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
 </div>
@@ -814,7 +835,7 @@ function trustCleanupLabel(s) {
 
 function trustCleanupInstruction(s) {
   if (s && s.platform === 'darwin') {
-    return 'Routing is off, but WebCook CA trust in the Keychain recorded by WCF still requires cleanup. Keychain or administrator confirmation may be required.';
+    return 'Routing is off, but WebCook CA trust recorded by WebCook Client still requires cleanup. Keychain or administrator confirmation may be required.';
   }
   return 'Routing is off, but the WebCook CA remains trusted for this device. Finish administrator cleanup before retrying.';
 }
@@ -846,7 +867,7 @@ function routingDisableConsent(s) {
     return 'Disable automatic routing and remove the WebCook CA from this device? Linux will request administrator approval. Routing will be turned off before trust is removed.';
   }
   if (s && s.platform === 'darwin' && (s.tls_trusted || s.tls_trust_cleanup_required)) {
-    return 'Disable automatic routing and remove the WebCook CA from the Keychain recorded by WCF? macOS may request Keychain or administrator confirmation. Routing will be turned off before trust is removed.';
+    return 'Disable automatic routing and remove the WebCook CA recorded by WebCook Client? macOS may request Keychain or administrator confirmation. Routing will be turned off before trust is removed.';
   }
   return 'Disable automatic AI routing and remove WebCook CA trust?';
 }
@@ -859,6 +880,11 @@ function routingOperationLabel(operation, s) {
   if (operation === 'disabling_routing') return 'Disabling routing...';
   if (operation === 'configuring_routing') return 'Configuring routing...';
   return 'Preparing routing...';
+}
+
+function setStatusPill(element, tone, label) {
+  element.className = 'status-pill status-' + tone;
+  element.textContent = label;
 }
 
 function renderDashboard(s) {
@@ -930,15 +956,16 @@ function renderDashboard(s) {
   document.getElementById('guideEnvVar').textContent =
     'export WCF_CA=' + quotedCA +
     '\nexport HTTPS_PROXY=' + quotedProxy +
-    '\nexport HTTP_PROXY=' + quotedProxy +
+    '\nexport HTTP_PROXY="$HTTPS_PROXY"' +
+    '\nexport NO_PROXY="localhost,127.0.0.1,::1"' +
     '\nexport NODE_EXTRA_CA_CERTS="$WCF_CA"' +
-    '\ncat "$(python -m certifi)" "$WCF_CA" > "$HOME/.wcf/python-ca-bundle.pem"' +
+    '\ncat "$(python3 -m certifi)" "$WCF_CA" > "$HOME/.wcf/python-ca-bundle.pem"' +
     '\nexport SSL_CERT_FILE="$HOME/.wcf/python-ca-bundle.pem"' +
     '\nexport REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"';
   document.getElementById('guidePython').textContent =
-    '# Run the shell setup above before starting Python.\nfrom openai import OpenAI\nclient = OpenAI()  # traffic routes through WCF';
+    '# Run the shell setup above before starting Python.\nfrom openai import OpenAI\nclient = OpenAI()  # traffic routes through WebCook Client';
   document.getElementById('guideNode').textContent =
-    'npm install undici\n\n# At the top of app.mjs:\nimport { ProxyAgent, setGlobalDispatcher } from "undici";\nsetGlobalDispatcher(new ProxyAgent(process.env.HTTPS_PROXY));\n\n# Launch from the configured shell so NODE_EXTRA_CA_CERTS is active:\nnode app.mjs';
+    'npm install undici\n\n# At the top of app.mjs:\nimport { EnvHttpProxyAgent, setGlobalDispatcher } from "undici";\nsetGlobalDispatcher(new EnvHttpProxyAgent());\n\n# Launch from the configured shell so NODE_EXTRA_CA_CERTS is active:\nnode app.mjs';
   document.getElementById('guideCurl').textContent =
     'curl --proxy ' + quotedProxy + ' \\\n  --cacert ' + quotedCA + ' \\\n  https://api.openai.com/v1/models';
 
@@ -952,7 +979,7 @@ function renderDashboard(s) {
   document.getElementById('noTrafficTitle').textContent = routingMayBeActive ?
     'No traffic is reaching this client' : 'No traffic detected';
   document.getElementById('noTrafficDescription').textContent = routingMayBeActive ?
-    (routingError ? 'WCF cannot verify the system routing state. Use Disable below to clear WCF-owned routing before retrying.' : 'System routing is configured, but no requests have reached the local proxy. Restart affected applications and verify that they use system proxy settings.') :
+    (routingError ? 'WebCook Client cannot verify the system routing state. Use Disable below to clear client-owned routing before retrying.' : 'System routing is configured, but no requests have reached the local proxy. Restart affected applications and verify that they use system proxy settings.') :
     'Applications are not routed through the local proxy yet. Enable system routing or use the Setup Guide.';
 
   // Update proxy env button state
@@ -972,7 +999,7 @@ function renderDashboard(s) {
     if (tlsStartupBlocked) {
       routingStatus.textContent = 'System routing is still active, but TLS inspection failed and organization AI requests are blocked. Use Disable below to restore direct access.';
     } else if (s.routing_partial) {
-      routingStatus.textContent = (s.routing_detail || 'Only part of WCF routing is active.') + ' Use Disable below to remove WCF-owned routing.';
+      routingStatus.textContent = (s.routing_detail || 'Only part of WebCook Client routing is active.') + ' Use Disable below to remove client-owned routing.';
     } else if (policySyncPending) {
       routingStatus.textContent = policySyncRequiredMessage(s) + ' Routing is still active; use Disable below to restore direct access.';
     } else if (s.tls_inspect && s.tls_trusted) {
@@ -987,7 +1014,7 @@ function renderDashboard(s) {
   } else if (routingError) {
     routingEnable.textContent = 'Routing verification failed';
     routingEnable.disabled = true;
-    routingStatus.textContent = (s.routing_detail || 'WCF could not verify the operating system routing state.') + ' Use Disable below to clear WCF-owned routing safely.';
+    routingStatus.textContent = (s.routing_detail || 'WebCook Client could not verify the operating system routing state.') + ' Use Disable below to clear client-owned routing safely.';
   } else if (trustCleanupRequired) {
     routingEnable.textContent = 'Cleanup required';
     routingEnable.disabled = true;
@@ -1017,9 +1044,7 @@ function renderDashboard(s) {
   var tlsAction = document.getElementById('tlsActionBtn');
   tlsAction.disabled = false;
   if (s.routing_busy) {
-    tlsBadge.textContent = s.routing_operation === 'awaiting_administrator' ? 'Approval required' : 'Working';
-    tlsBadge.style.background = 'var(--warning)';
-    tlsBadge.style.color = 'var(--warning-fg)';
+    setStatusPill(tlsBadge, 'warning', s.routing_operation === 'awaiting_administrator' ? 'Approval required' : 'Working');
     tlsAction.textContent = routingOperationLabel(s.routing_operation, s);
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
@@ -1030,66 +1055,52 @@ function renderDashboard(s) {
     tlsAction.textContent = 'Disable';
     tlsAction.dataset.action = 'disable';
     if (!routingError && s.tls_inspect && s.tls_trusted && !policySyncPending) {
-      tlsBadge.textContent = 'Active';
-      tlsBadge.style.background = 'var(--success)';
-      tlsBadge.style.color = '#fff';
-      document.getElementById('tlsDesc').textContent = 'Automatic AI routing and content inspection are active.';
+      setStatusPill(tlsBadge, 'success', 'Active');
+      document.getElementById('tlsDesc').textContent = s.mode === 'org'
+        ? 'Local AI traffic capture and WebCook Gateway policy are active.'
+        : 'Local AI traffic capture is active. Connect to a WebCook Gateway when you need organization policy.';
     } else {
-      tlsBadge.textContent = 'Attention';
-      tlsBadge.style.background = 'var(--warning)';
-      tlsBadge.style.color = 'var(--warning-fg)';
+      setStatusPill(tlsBadge, 'warning', 'Attention');
       document.getElementById('tlsDesc').textContent = routingError
-        ? (s.routing_detail || 'WCF could not verify the operating system routing state.') + ' Disable routing to restore a known-safe state.'
+        ? (s.routing_detail || 'WebCook Client could not verify the operating system routing state.') + ' Disable routing to restore a known-safe state.'
         : tlsStartupBlocked
         ? 'TLS inspection failed and organization AI requests are blocked. Disable routing to restore direct access.'
         : (policySyncPending
           ? policySyncRequiredMessage(s) + ' Routing is still active; disable it to restore direct access.'
           : (s.routing_partial
-            ? (s.routing_detail || 'Only part of WCF routing is active.') + ' Disable it before retrying setup.'
+            ? (s.routing_detail || 'Only part of WebCook Client routing is active.') + ' Disable it before retrying setup.'
             : 'Routing is active, but CA trust is unavailable. Disable routing to restore direct access.'));
     }
   } else if (trustCleanupRequired) {
-    tlsBadge.textContent = 'Cleanup required';
-    tlsBadge.style.background = 'var(--danger-bg)';
-    tlsBadge.style.color = 'var(--danger)';
+    setStatusPill(tlsBadge, 'danger', 'Cleanup required');
     tlsAction.textContent = 'Finish cleanup';
     tlsAction.dataset.action = 'cleanup';
     document.getElementById('tlsDesc').textContent = s.tls_trust_detail || trustCleanupInstruction(s);
   } else if (!s.system_proxy_auto_supported) {
-    tlsBadge.textContent = 'Manual setup';
-    tlsBadge.style.background = 'var(--warning)';
-    tlsBadge.style.color = 'var(--warning-fg)';
+    setStatusPill(tlsBadge, 'warning', 'Manual setup');
     tlsAction.textContent = 'Unavailable';
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = 'Automatic routing and CA trust require an interactive user session. Use the Setup Guide.';
   } else if (tlsStartupBlocked) {
-    tlsBadge.textContent = 'Repair required';
-    tlsBadge.style.background = 'var(--danger-bg)';
-    tlsBadge.style.color = 'var(--danger)';
+    setStatusPill(tlsBadge, 'danger', 'Repair required');
     tlsAction.textContent = 'Unavailable';
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = 'TLS inspection could not start: ' + (s.tls_inspection_error || 'inspection material is unavailable') + '. Routing remains disabled for organization protection.';
   } else if (policySyncPending) {
-    tlsBadge.textContent = 'Waiting for policy';
-    tlsBadge.style.background = 'var(--warning)';
-    tlsBadge.style.color = 'var(--warning-fg)';
+    setStatusPill(tlsBadge, 'warning', 'Waiting for policy');
     tlsAction.textContent = 'Waiting for policy';
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = policySyncRequiredMessage(s);
   } else if (s.tls_inspect && s.tls_trusted) {
-    tlsBadge.textContent = 'Ready';
-    tlsBadge.style.background = 'var(--success-bg)';
-    tlsBadge.style.color = 'var(--success)';
+    setStatusPill(tlsBadge, 'success', 'Ready');
     tlsAction.textContent = 'Enable routing';
     tlsAction.dataset.action = 'enable';
     document.getElementById('tlsDesc').textContent = 'CA trust is installed. Enable automatic routing or use the Setup Guide.';
   } else if (s.tls_inspect && !s.tls_trusted) {
-    tlsBadge.textContent = 'Not enabled';
-    tlsBadge.style.background = 'var(--warning)';
-    tlsBadge.style.color = 'var(--warning-fg)';
+    setStatusPill(tlsBadge, 'warning', 'Not enabled');
     tlsAction.textContent = 'Enable routing';
     tlsAction.dataset.action = 'enable';
     document.getElementById('tlsDesc').textContent = s.tls_trust_detail || (s.platform === 'windows'
@@ -1100,9 +1111,7 @@ function renderDashboard(s) {
       ? 'macOS login-Keychain confirmation may be required; WebCook does not install this CA in the System Keychain.'
       : 'Enabling routing will request CA trust for deep inspection.');
   } else {
-    tlsBadge.textContent = 'Off';
-    tlsBadge.style.background = 'var(--bg)';
-    tlsBadge.style.color = 'var(--text-3)';
+    setStatusPill(tlsBadge, 'neutral', 'Off');
     tlsAction.textContent = 'Unavailable';
     tlsAction.dataset.action = '';
     tlsAction.disabled = true;
@@ -1139,16 +1148,13 @@ function renderProviders(providers) {
 
   for (var i = 0; i < providers.length; i++) {
     var p = providers[i];
-    var color = PROVIDER_COLORS[p.name] || '#888';
-    var letter = p.name.charAt(0);
     var dotCls = statusDotClass(p.last_seen);
     var seen = relativeTime(p.last_seen);
 
     html += '<div class="provider-card">' +
-      '<div class="provider-icon" style="background:' + color + '">' + letter + '</div>' +
       '<div class="provider-info">' +
         '<div class="provider-name"><span class="dot ' + dotCls + '"></span>' + esc(p.name) + '</div>' +
-        '<div class="provider-meta">' + p.requests + ' req \u00b7 ' + seen + '</div>' +
+        '<div class="provider-meta">' + p.requests + ' request' + (p.requests === 1 ? '' : 's') + ' \u00b7 ' + seen + '</div>' +
       '</div>' +
     '</div>';
   }
@@ -1485,9 +1491,6 @@ function formatBytes(n) {
   return (n/1048576).toFixed(1) + ' MB';
 }
 
-function prettyJSON(s) {
-  try { return JSON.stringify(JSON.parse(s), null, 2); } catch(e) { return s; }
-}
 function syntaxHL(json) {
   // Syntax-highlight a raw JSON string (not yet HTML-escaped).
   // We escape each piece individually and wrap with spans.
@@ -1503,22 +1506,61 @@ function syntaxHL(json) {
       return esc(other || m);
     });
 }
-function formatBody(raw, limit) {
-  if (!raw) return '';
-  var pretty = prettyJSON(raw);
-  var isJSON = pretty !== raw;
-  var display = pretty.length > limit ? pretty.substring(0, limit) + '\n... truncated' : pretty;
-  if (isJSON) return syntaxHL(display);
-  return esc(display);
+
+function prepareLogPayload(raw, limit) {
+  var source = typeof raw === 'string' ? raw : JSON.stringify(raw);
+  var display = source;
+  var isJSON = false;
+  try {
+    var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    display = JSON.stringify(parsed, null, 2);
+    isJSON = true;
+  } catch(e) { /* retain the captured text exactly */ }
+  var total = display.length;
+  var truncated = total > limit;
+  if (truncated) display = display.substring(0, limit);
+  return {
+    html: isJSON ? syntaxHL(display) : esc(display),
+    isJSON: isJSON,
+    truncated: truncated,
+    total: total
+  };
+}
+
+function compactCount(value) {
+  if (value < 1000) return value + ' chars';
+  return (value / 1000).toFixed(value < 10000 ? 1 : 0) + 'k chars';
+}
+
+function renderLogPayload(label, raw, limit, detail) {
+  var payload = prepareLogPayload(raw, limit);
+  var html = '<section class="payload-panel">' +
+    '<div class="payload-head"><strong>' + esc(label) + '</strong>' +
+      '<span class="payload-meta"><span class="payload-kind">' + (payload.isJSON ? 'JSON' : 'TEXT') + '</span>' +
+      compactCount(payload.total) + (detail ? ' \u00b7 ' + esc(detail) : '') + '</span></div>' +
+    '<pre class="req-body-pre ' + (payload.isJSON ? 'payload-json' : 'payload-text') + '">' + payload.html + '</pre>';
+  if (payload.truncated) {
+    html += '<div class="payload-note">Preview limited to ' + compactCount(limit) +
+      ' of ' + compactCount(payload.total) + ' captured in this entry.</div>';
+  }
+  return html + '</section>';
+}
+
+function renderStructuredLogValue(label, value) {
+  if (value === undefined || value === null) return '';
+  var payload = prepareLogPayload(value, 12000);
+  return '<div class="log-section-title">' + esc(label) + '</div>' +
+    '<pre class="structured-log-value">' + payload.html + '</pre>';
 }
 
 function headersTable(hdrs) {
   if (!hdrs || !Object.keys(hdrs).length) return '';
   var rows = '';
   Object.keys(hdrs).sort().forEach(function(k) {
-    rows += '<tr><td style="font-weight:500;white-space:nowrap;padding:1px 8px 1px 0;vertical-align:top;color:var(--text-2)">' + esc(k) + '</td><td style="word-break:break-all;padding:1px 0;">' + esc(hdrs[k]) + '</td></tr>';
+    var value = typeof hdrs[k] === 'string' ? esc(hdrs[k]) : syntaxHL(JSON.stringify(hdrs[k], null, 2));
+    rows += '<tr><th scope="row">' + esc(k) + '</th><td>' + value + '</td></tr>';
   });
-  return '<table style="font-size:11px;border-collapse:collapse;width:100%;">' + rows + '</table>';
+  return '<table class="header-table">' + rows + '</table>';
 }
 
 function requestRow(e) {
@@ -1567,6 +1609,10 @@ function requestRow(e) {
   if (e.quota_tokens_charged) overview.push('<b>Budget tokens:</b> ' + e.quota_tokens_charged.toLocaleString() + (e.quota_tokens_estimated ? ' estimated' : ' provider reported'));
   if (e.quota_reason) overview.push('<b>Budget decision:</b> ' + esc(e.quota_reason));
   if (e.request_id) overview.push('<b>Request ID:</b> ' + esc(e.request_id));
+  var structuredOverview = '';
+  if (e.rule_outcomes && e.rule_outcomes.length) {
+    structuredOverview += renderStructuredLogValue('Rule outcomes', e.rule_outcomes);
+  }
 
   var uid = 'rd' + Math.random().toString(36).substr(2,6);
   var hasConv = e.user_prompt || e.ai_response;
@@ -1611,18 +1657,19 @@ function requestRow(e) {
   // Overview tab
   detailHtml += '<div class="req-tab-content' + (defaultTab === 'overview' ? ' active' : '') + '" data-tab="overview">';
   detailHtml += '<div style="font-size:11px;line-height:1.7;">' + overview.join('<br>') + '</div>';
+  detailHtml += structuredOverview;
   if (e.query_params && Object.keys(e.query_params).length) {
-    detailHtml += '<div style="margin-top:6px;font-size:11px;"><b>Query params:</b></div>' + headersTable(e.query_params);
+    detailHtml += '<div class="log-section-title">Query parameters</div>' + headersTable(e.query_params);
   }
   detailHtml += '</div>';
 
   // Headers tab
   detailHtml += '<div class="req-tab-content" data-tab="headers">';
   if (e.request_headers && Object.keys(e.request_headers).length) {
-    detailHtml += '<div style="font-size:11px;font-weight:600;margin-bottom:4px;">Request Headers</div>' + headersTable(e.request_headers);
+    detailHtml += '<div class="log-section-title">Request headers</div>' + headersTable(e.request_headers);
   }
   if (e.response_headers && Object.keys(e.response_headers).length) {
-    detailHtml += '<div style="font-size:11px;font-weight:600;margin:8px 0 4px;">Response Headers</div>' + headersTable(e.response_headers);
+    detailHtml += '<div class="log-section-title">Response headers</div>' + headersTable(e.response_headers);
   }
   if (!e.request_headers && !e.response_headers) detailHtml += '<div class="req-empty">No headers captured (CONNECT tunnel)</div>';
   detailHtml += '</div>';
@@ -1630,12 +1677,11 @@ function requestRow(e) {
   // Body tab
   detailHtml += '<div class="req-tab-content" data-tab="body">';
   if (e.request_body) {
-    detailHtml += '<div style="font-size:11px;font-weight:600;margin-bottom:4px;">Request Body</div>';
-    detailHtml += '<pre class="req-body-pre">' + formatBody(e.request_body, 6000) + '</pre>';
+    detailHtml += renderLogPayload('Request body', e.request_body, 24000, e.req_body_size ? formatBytes(e.req_body_size) + ' on wire' : '');
   }
   if (e.response_body) {
-    detailHtml += '<div style="font-size:11px;font-weight:600;margin:8px 0 4px;">Response' + (e.streaming ? ' (reassembled from SSE)' : '') + '</div>';
-    detailHtml += '<pre class="req-body-pre">' + formatBody(e.response_body, 12000) + '</pre>';
+    detailHtml += renderLogPayload('Response body', e.response_body, 32000,
+      (e.streaming ? 'SSE reassembled' : '') + (e.resp_body_size ? (e.streaming ? ' \u00b7 ' : '') + formatBytes(e.resp_body_size) + ' on wire' : ''));
   }
   if (!e.request_body && !e.response_body) detailHtml += '<div class="req-empty">No body captured</div>';
   detailHtml += '</div>';
@@ -1872,7 +1918,7 @@ async function doToggleInspection() {
     : currentState.platform === 'linux'
     ? 'Remove the remaining WebCook CA trust from this device? Linux may request administrator approval.'
     : currentState.platform === 'darwin'
-    ? 'Remove the remaining WebCook CA trust from the Keychain recorded by WCF? macOS may request Keychain or administrator confirmation.'
+    ? 'Remove the remaining WebCook CA trust recorded by WebCook Client? macOS may request Keychain or administrator confirmation.'
     : 'Remove the remaining WebCook CA trust from this device?')) return;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');

@@ -231,6 +231,8 @@ plutil -lint "$launcher_info" >/dev/null || die "launcher Info.plist is invalid"
 [ "$(grep -c '<key>' "$launcher_info" | tr -d ' ')" = "13" ] || \
   die "launcher Info.plist key set is not exact"
 [ "$(plutil -extract CFBundleExecutable raw -o - "$launcher_info")" = "WebCook Firewall" ] && \
+  [ "$(plutil -extract CFBundleDisplayName raw -o - "$launcher_info")" = "WebCook Client" ] && \
+  [ "$(plutil -extract CFBundleName raw -o - "$launcher_info")" = "WebCook Client" ] && \
   [ "$(plutil -extract CFBundleIdentifier raw -o - "$launcher_info")" = "ai.webcook.wcf-client.launcher" ] && \
   [ "$(plutil -extract CFBundlePackageType raw -o - "$launcher_info")" = "APPL" ] && \
   [ "$(plutil -extract CFBundleShortVersionString raw -o - "$launcher_info")" = "$version" ] && \

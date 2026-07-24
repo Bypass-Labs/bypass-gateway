@@ -571,7 +571,7 @@ func TestDashboardDisclosesDeviceTrustAndSingleDisableTransaction(t *testing.T) 
 		"Waiting for Keychain confirmation",
 		"Complete or cancel the login-Keychain confirmation",
 		"Keychain cleanup required",
-		"Keychain recorded by WCF",
+		"CA trust recorded by WebCook Client",
 		"Keychain or administrator confirmation",
 		"Routing will be turned off before trust is removed",
 		"tls_trust_cleanup_required",

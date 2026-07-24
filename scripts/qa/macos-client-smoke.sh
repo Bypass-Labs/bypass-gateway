@@ -3290,11 +3290,11 @@ with open(sys.argv[1], "rb") as stream:
     payload = plistlib.load(stream)
 expected = {
     "CFBundleDevelopmentRegion": "en",
-    "CFBundleDisplayName": "WebCook Firewall",
+    "CFBundleDisplayName": "WebCook Client",
     "CFBundleExecutable": "WebCook Firewall",
     "CFBundleIdentifier": "ai.webcook.wcf-client.launcher",
     "CFBundleInfoDictionaryVersion": "6.0",
-    "CFBundleName": "WebCook Firewall",
+    "CFBundleName": "WebCook Client",
     "CFBundlePackageType": "APPL",
     "CFBundleShortVersionString": sys.argv[2],
     "CFBundleVersion": sys.argv[2],
@@ -3409,11 +3409,11 @@ with open(sys.argv[1], "rb") as stream:
     payload = plistlib.load(stream)
 expected = {
     "CFBundleDevelopmentRegion": "en",
-    "CFBundleDisplayName": "WebCook Firewall",
+    "CFBundleDisplayName": "WebCook Client",
     "CFBundleExecutable": "WebCook Firewall",
     "CFBundleIdentifier": "ai.webcook.wcf-client.launcher",
     "CFBundleInfoDictionaryVersion": "6.0",
-    "CFBundleName": "WebCook Firewall",
+    "CFBundleName": "WebCook Client",
     "CFBundlePackageType": "APPL",
     "CFBundleShortVersionString": sys.argv[2],
     "CFBundleVersion": sys.argv[2],

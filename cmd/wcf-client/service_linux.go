@@ -19,10 +19,10 @@ import (
 const (
 	systemdUnit                  = "wcf-client.service"
 	linuxServiceUnitMarker       = "# Managed by WebCook Firewall. Do not edit.\n"
-	linuxServiceUnitDescription  = "Description=WebCook Firewall Client — local AI traffic proxy\n"
+	linuxServiceUnitDescription  = "Description=WebCook Client — local AI traffic visibility and gateway connection\n"
 	linuxServiceInvocationIDSize = 32
 	historicalLinuxServicePrefix = `[Unit]
-Description=WebCook Firewall Client — local AI traffic proxy
+Description=WebCook Client — local AI traffic visibility and gateway connection
 After=network.target
 
 [Service]
@@ -35,7 +35,7 @@ RestartSec=5
 WantedBy=default.target
 `
 	packagedLinuxServicePrefix = `[Unit]
-Description=WebCook Firewall Client — local AI traffic proxy
+Description=WebCook Client — local AI traffic visibility and gateway connection
 Wants=network-online.target
 After=network-online.target
 
@@ -62,7 +62,7 @@ var historicalLinuxServiceFlags = [...]string{
 }
 
 var clientUnitTmpl = template.Must(template.New("unit").Option("missingkey=error").Parse(linuxServiceUnitMarker + `[Unit]
-Description=WebCook Firewall Client — local AI traffic proxy
+Description=WebCook Client — local AI traffic visibility and gateway connection
 Wants=network-online.target
 After=network-online.target
 

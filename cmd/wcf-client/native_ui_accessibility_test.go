@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -71,6 +72,7 @@ func TestNativeSetupAndDashboardUseWebCookConsoleBrandContract(t *testing.T) {
 			for _, required := range []string{
 				`<link rel="icon" type="image/svg+xml" href="/webcook-shield.svg">`,
 				`src="/webcook-shield.svg"`,
+				`WebCook Client`,
 				`--bg: #f5f7f6`,
 				`--text: #0e1420`,
 				`--accent: #007a49`,
@@ -83,6 +85,9 @@ func TestNativeSetupAndDashboardUseWebCookConsoleBrandContract(t *testing.T) {
 				if !strings.Contains(source, required) {
 					t.Errorf("native %s brand contract is missing %q", name, required)
 				}
+			}
+			if strings.Contains(source, "WebCook Firewall") {
+				t.Errorf("native %s still exposes the retired endpoint product name", name)
 			}
 		})
 	}
@@ -198,6 +203,12 @@ func TestNativeDashboardActivityTimelineSupportsValuesAndDrillDown(t *testing.T)
 		`id="clearActivityFilters"`,
 		`function resetActivityFilters()`,
 		`role="search" aria-label="Filter captured activity"`,
+		`class="provider-card"`,
+		`function renderLogPayload(label, raw, limit, detail)`,
+		`class="payload-panel"`,
+		`class="payload-kind"`,
+		`class="structured-log-value"`,
+		`setStatusPill(tlsBadge, 'success', 'Active')`,
 	} {
 		if !strings.Contains(dashboard, required) {
 			t.Errorf("interactive activity contract is missing %q", required)
@@ -208,6 +219,42 @@ func TestNativeDashboardActivityTimelineSupportsValuesAndDrillDown(t *testing.T)
 	} {
 		if !strings.Contains(dashboard, `<label for="`+id+`">`) {
 			t.Errorf("structured activity filter %q has no visible label", id)
+		}
+	}
+	if strings.Contains(dashboard, `class="provider-icon"`) {
+		t.Error("provider activity tiles still render redundant letter icons")
+	}
+}
+
+func TestEndpointPackagePresentationUsesWebCookClientName(t *testing.T) {
+	for name, path := range map[string]string{
+		"Windows installer": "../../deployments/msi/wcf-client.wxs",
+		"Linux launcher":    "../../deployments/linux/wcf-client.desktop",
+		"Linux DEB":         "../../deployments/linux/debian/control.in",
+		"Linux RPM":         "../../deployments/linux/wcf-client.spec",
+	} {
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s presentation: %v", name, err)
+		}
+		if !strings.Contains(string(source), "WebCook Client") {
+			t.Errorf("%s does not use the WebCook Client product name", name)
+		}
+		if strings.Contains(string(source), "WebCook Firewall") {
+			t.Errorf("%s still exposes the retired endpoint product name", name)
+		}
+	}
+
+	plist, err := os.ReadFile("../../deployments/macos/WebCook Firewall-Info.plist")
+	if err != nil {
+		t.Fatalf("read macOS launcher presentation: %v", err)
+	}
+	for _, required := range []string{
+		"<key>CFBundleDisplayName</key>\n  <string>WebCook Client</string>",
+		"<key>CFBundleName</key>\n  <string>WebCook Client</string>",
+	} {
+		if !strings.Contains(string(plist), required) {
+			t.Errorf("macOS launcher presentation is missing %q", required)
 		}
 	}
 }

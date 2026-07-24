@@ -518,7 +518,7 @@ run_fixture "$work/terminal-entry-failure.out"
 
 run_fixture "$work/success.out"
 [[ $RUN_STATUS -eq 0 ]] || { cat "$work/success.out" >&2; exit 1; }
-grep -Fq 'WCF Client was removed.' "$work/success.out"
+grep -Fq 'WebCook Client was removed.' "$work/success.out"
 [[ ! -e "$receipt" ]] || { echo "successful retry retained the receipt" >&2; exit 1; }
 for path in "$install_dir/wcf-client" "$install_dir/uninstall.sh" "$owner_file" \
   "$recovery_file" "$cli_dir/wcf-client" "$cli_dir/wcf-client-uninstall" \

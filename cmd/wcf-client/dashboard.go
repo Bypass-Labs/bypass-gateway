@@ -1512,7 +1512,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(`<!DOCTYPE html>
 <html><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Authenticated — WCF Client</title>
+<title>Authenticated — WebCook Client</title>
 <style>
   :root { --bg: #faf9f5; --surface: #fff; --text: #1a1a1a; --text-2: #5F5E5A; --text-3: #888780; --border: rgba(0,0,0,0.06); --accent: #1a1a1a; --success: #1D9E75; --radius: 12px; --font: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   @media (prefers-color-scheme:dark) { :root { --bg:#161614; --surface:#1f1f1c; --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780; --border:rgba(255,255,255,0.06); --accent:#f5f4ef; } }
@@ -1536,7 +1536,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
   <div class="sub">Sign-in is complete. Open the dashboard to verify policy, routing, and inspection readiness.</div>
   <div class="email">` + template.HTMLEscapeString(email) + `</div>
   <a class="btn" href="` + dashURL + `">Open Dashboard</a>
-  <div class="hint">This window will close automatically. If it doesn't, click the button above or return to the WCF Client.</div>
+  <div class="hint">This window will close automatically. If it doesn't, click the button above or return to WebCook Client.</div>
 </div>
 <script>
   // Try to close after a short delay to let the user see the success state.
@@ -1553,7 +1553,7 @@ func writeCallbackError(w http.ResponseWriter, title, detail, dashAddr string) {
 	w.Write([]byte(`<!DOCTYPE html>
 <html><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Error — WCF Client</title>
+<title>Error — WebCook Client</title>
 <style>
   :root { --bg:#faf9f5; --surface:#fff; --text:#1a1a1a; --text-2:#5F5E5A; --text-3:#888780; --border:rgba(0,0,0,0.06); --accent:#1a1a1a; --danger:#C9372C; --radius:12px; --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   @media (prefers-color-scheme:dark) { :root { --bg:#161614; --surface:#1f1f1c; --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780; --border:rgba(255,255,255,0.06); --accent:#f5f4ef; } }
