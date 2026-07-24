@@ -822,8 +822,18 @@ func (snapshot policyEvaluationSnapshot) EvaluateRuntimeRules(host, body string)
 		roleNames = append(roleNames, strings.ToLower(assignedRole))
 	}
 
+	// Provider-owned system instructions, tool schemas, and request metadata
+	// are not user content. For recognized AI request envelopes, inspect only
+	// decoded user turns and tool results. Unknown/malformed shapes retain the
+	// fail-closed raw-body fallback.
 	inputBytes := []byte(body)
-	incompleteInspection := len(inputBytes) > normalizer.MaxInputBytes
+	scopedInspection := false
+	if scopedInput, recognized := extractRuntimeRuleScopedText(host, body); recognized {
+		inputBytes = scopedInput
+		scopedInspection = true
+	}
+	incompleteInspection := len(inputBytes) > normalizer.MaxInputBytes ||
+		(scopedInspection && len(inputBytes) >= normalizer.MaxInputBytes && len(body) > len(inputBytes))
 	if incompleteInspection && !failOpen {
 		return runtimeRuleInspectionIncomplete(false, policyVersion, bundleVersion)
 	}
@@ -839,19 +849,6 @@ func (snapshot policyEvaluationSnapshot) EvaluateRuntimeRules(host, body string)
 		return runtimeRuleInspectionUnavailable(failOpen, policyVersion, bundleVersion)
 	}
 
-	// JSON string escaping is part of the transport, not the user's prompt.
-	// Inspect the decoded user text as a supplement to the full wire body so
-	// signatures such as literal \xHH/\uHHHH runs remain reachable after a
-	// normal JSON encoder doubles their backslashes. Extraction and
-	// normalization are independently bounded; malformed/unknown payloads keep
-	// the full-body result instead of disabling inspection.
-	var decodedPrompt, normalizedPrompt []byte
-	if decodedPrompt = extractRuntimeRuleUserText(host, body); len(decodedPrompt) > 0 {
-		normalizedPrompt, _, err = normalizer.Normalize(context.Background(), decodedPrompt)
-		if err != nil {
-			return runtimeRuleInspectionUnavailable(failOpen, policyVersion, bundleVersion)
-		}
-	}
 	decodedCurrentPrompt := extractRuntimeRuleCurrentUserText(host, body)
 	var normalizedCurrentPrompt []byte
 	if len(decodedCurrentPrompt) > 0 {
@@ -871,9 +868,6 @@ func (snapshot policyEvaluationSnapshot) EvaluateRuntimeRules(host, body string)
 	}
 	prioritized := make([]prioritizedVerdict, 0)
 	managedMatches := desktopManagedEngine.Match(context.Background(), normalized)
-	if len(normalizedPrompt) > 0 {
-		managedMatches = append(managedMatches, desktopManagedEngine.Match(context.Background(), normalizedPrompt)...)
-	}
 	seenManaged := make(map[string]bool, len(managedMatches))
 	for _, match := range managedMatches {
 		if seenManaged[match.RuleID] {
@@ -1011,6 +1005,26 @@ type runtimeRuleRequest struct {
 	Input    json.RawMessage            `json:"input"`
 	Message  json.RawMessage            `json:"message"`
 	Prompt   json.RawMessage            `json:"prompt"`
+}
+
+// extractRuntimeRuleScopedText distinguishes a recognized provider request
+// envelope from an unknown JSON shape. Recognized envelopes must never fall
+// back to scanning provider-owned system/tool metadata merely because the
+// current user text is empty.
+func extractRuntimeRuleScopedText(host, body string) ([]byte, bool) {
+	if body == "" || int64(len(body)) > maxInspectedRequestBody {
+		return nil, false
+	}
+	var request runtimeRuleRequest
+	if json.Unmarshal([]byte(body), &request) != nil {
+		return nil, false
+	}
+	recognized := request.Messages != nil || request.Contents != nil ||
+		len(request.Input) > 0 || len(request.Message) > 0 || len(request.Prompt) > 0
+	if !recognized {
+		return nil, false
+	}
+	return extractRuntimeRuleUserText(host, body), true
 }
 
 // extractRuntimeRuleUserText returns a normalizer-sized decoded inspection
