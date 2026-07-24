@@ -37,6 +37,8 @@ application_identity=""
 installer_identity=""
 expected_team_id=""
 signing_keychain=""
+script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+installer_ui_dir="$script_dir/installer-ui"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -70,6 +72,19 @@ done
 [ -n "$output" ] || die "--output is required"
 printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || \
   die "--version must be strict X.Y.Z"
+[ -d "$installer_ui_dir" ] && [ ! -L "$installer_ui_dir" ] || \
+  die "installer UI source must be a regular non-symlink directory"
+for installer_resource in "$installer_ui_dir/welcome.html" "$installer_ui_dir/conclusion.html"; do
+  [ -f "$installer_resource" ] && [ ! -L "$installer_resource" ] || \
+    die "installer UI resource must be a regular non-symlink file: $installer_resource"
+done
+for installer_page in "$installer_ui_dir/welcome.html" "$installer_ui_dir/conclusion.html"; do
+  [ "$(grep -Fc '<svg class="shield" viewBox="0 0 40 44"' "$installer_page")" = "1" ] && \
+    grep -Fq '#12E993' "$installer_page" && grep -Fq '#FF4D63' "$installer_page" || \
+    die "installer UI page must contain the exact inline WebCook shield: $installer_page"
+  ! grep -Eiq '<script|(src|href)="https?://' "$installer_page" || \
+    die "installer UI page must not contain scripts or remote resources: $installer_page"
+done
 [ "$signing_mode" = "adhoc" ] || [ "$signing_mode" = "developer-id" ] || \
   die "choose exactly one of --adhoc or --developer-id"
 if [ "$signing_mode" = "developer-id" ]; then
@@ -139,7 +154,9 @@ launcher_info="$launcher_contents/Info.plist"
 launch_daemons="$payload/Library/LaunchDaemons"
 cli_dir="$payload/usr/local/bin"
 package_scripts="$work/scripts"
-mkdir -m 0755 -p "$install_dir" "$runtime_dir" "$launcher_macos" "$launch_daemons" "$cli_dir" "$package_scripts"
+installer_resources="$work/installer-resources"
+mkdir -m 0755 -p "$install_dir" "$runtime_dir" "$launcher_macos" "$launch_daemons" "$cli_dir" \
+  "$package_scripts" "$installer_resources"
 chmod 0775 "$applications"
 mkdir -m 0700 "$state_dir"
 ditto "$binary" "$install_dir/wcf-client"
@@ -162,7 +179,9 @@ sed "s|__WCF_PACKAGE_VERSION__|$version|g" \
 chmod 0644 "$launcher_info"
 ln -s "/Library/Application Support/WebCook/WCF Client/wcf-client" "$cli_dir/wcf-client"
 ln -s "/Library/Application Support/WebCook/WCF Client/uninstall.sh" "$cli_dir/wcf-client-uninstall"
-install -m 0755 "$(dirname "$0")/postinstall-policy" "$package_scripts/postinstall-policy"
+install -m 0755 "$script_dir/postinstall-policy" "$package_scripts/postinstall-policy"
+install -m 0644 "$installer_ui_dir/welcome.html" "$installer_resources/welcome.html"
+install -m 0644 "$installer_ui_dir/conclusion.html" "$installer_resources/conclusion.html"
 
 [ "$(stat -f '%Lp' "$install_dir/wcf-client")" = "755" ] || die "payload binary mode is not 0755"
 [ "$(stat -f '%Lp' "$install_dir/uninstall.sh")" = "755" ] || die "payload uninstaller mode is not 0755"
@@ -171,6 +190,10 @@ install -m 0755 "$(dirname "$0")/postinstall-policy" "$package_scripts/postinsta
 [ "$(stat -f '%Lp' "$launcher_info")" = "644" ] || die "payload launcher Info.plist mode is not 0644"
 [ "$(stat -f '%Lp' "$launch_daemons/ai.webcook.wcf-client.routing-broker.plist")" = "644" ] || \
   die "payload routing broker LaunchDaemon mode is not 0644"
+for installer_resource in welcome.html conclusion.html; do
+  [ "$(stat -f '%Lp' "$installer_resources/$installer_resource")" = "644" ] || \
+    die "installer UI resource mode is not 0644: $installer_resource"
+done
 for payload_directory in "$payload/Library" "$payload/Library/Application Support" \
   "$payload/Library/Application Support/WebCook" "$install_dir" "$runtime_dir" "$launch_daemons" "$payload/usr" \
   "$payload/usr/local" "$cli_dir" "$launcher_app" "$launcher_contents" "$launcher_macos"; do
@@ -366,14 +389,17 @@ awk '
   /^[[:space:]]*<installer-gui-script[[:space:]][^>]*>$/ {
     print
     print "    <domains enable_anywhere=\"false\" enable_currentUserHome=\"false\" enable_localSystem=\"true\"/>"
+    print "    <welcome file=\"welcome.html\"/>"
+    print "    <conclusion file=\"conclusion.html\"/>"
     inserted++
     next
   }
   { print }
   END { if (inserted != 1) exit 1 }
 ' "$synthesized_distribution" >"$custom_distribution" || \
-  die "could not create the local-system-only Distribution"
-productbuild --distribution "$custom_distribution" --package-path "$work" "$unsigned_product"
+  die "could not create the branded local-system-only Distribution"
+productbuild --distribution "$custom_distribution" --package-path "$work" \
+  --resources "$installer_resources" "$unsigned_product"
 
 rm -f "$output"
 if [ "$signing_mode" = "developer-id" ]; then
@@ -392,6 +418,7 @@ chmod 0644 "$output"
 expanded_product="$work/expanded-product"
 pkgutil --expand-full "$output" "$expanded_product"
 distribution="$expanded_product/Distribution"
+expanded_resources="$expanded_product/Resources"
 expanded_package_info="$expanded_product/wcf-client-component.pkg/PackageInfo"
 expanded_bom="$expanded_product/wcf-client-component.pkg/Bom"
 [ -f "$distribution" ] && [ ! -L "$distribution" ] || \
@@ -401,6 +428,12 @@ expanded_bom="$expanded_product/wcf-client-component.pkg/Bom"
 [ "$(grep -Ec '<domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>' "$distribution")" = "1" ] && \
   [ "$(grep -Ec '<domains ' "$distribution")" = "1" ] || \
   die "package does not restrict installation to the local system domain"
+[ "$(grep -Ec '<welcome file="welcome\.html"/>' "$distribution")" = "1" ] && \
+  [ "$(grep -Ec '<welcome ' "$distribution")" = "1" ] || \
+  die "package does not declare the exact branded welcome page"
+[ "$(grep -Ec '<conclusion file="conclusion\.html"/>' "$distribution")" = "1" ] && \
+  [ "$(grep -Ec '<conclusion ' "$distribution")" = "1" ] || \
+  die "package does not declare the exact branded conclusion page"
 [ "$(grep -Ec '<os-version min="12\.0\.0"/>' "$distribution")" = "1" ] && \
   [ "$(grep -Ec '<os-version ' "$distribution")" = "1" ] || \
   die "package does not declare an exact macOS 12.0 minimum"
@@ -422,6 +455,14 @@ for script_name in preinstall postinstall postinstall-policy; do
   cmp "$package_scripts/$script_name" "$expanded_scripts/$script_name" >/dev/null || \
     die "package changed $script_name"
   sh -n "$expanded_scripts/$script_name" || die "package contains invalid $script_name"
+done
+for installer_resource in welcome.html conclusion.html; do
+  [ -f "$expanded_resources/$installer_resource" ] && \
+    [ ! -L "$expanded_resources/$installer_resource" ] && \
+    [ "$(stat -f '%Lp' "$expanded_resources/$installer_resource")" = "644" ] || \
+    die "package omitted canonical installer UI resource $installer_resource"
+  cmp "$installer_resources/$installer_resource" "$expanded_resources/$installer_resource" >/dev/null || \
+    die "package changed installer UI resource $installer_resource"
 done
 [ -f "$expanded_bom" ] && [ ! -L "$expanded_bom" ] || die "package omitted its payload BOM"
 actual_bom="$work/actual-bom.txt"

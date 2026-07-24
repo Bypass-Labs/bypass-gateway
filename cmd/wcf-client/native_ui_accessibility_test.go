@@ -62,6 +62,32 @@ func TestNativeSetupAndDashboardControlsAreKeyboardAndLabelAccessible(t *testing
 	}
 }
 
+func TestNativeSetupAndDashboardUseWebCookConsoleBrandContract(t *testing.T) {
+	for name, source := range map[string]string{
+		"setup":     string(setupHTML),
+		"dashboard": string(dashboardHTML),
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, required := range []string{
+				`<link rel="icon" type="image/svg+xml" href="/webcook-shield.svg">`,
+				`src="/webcook-shield.svg"`,
+				`--bg: #f5f7f6`,
+				`--text: #0e1420`,
+				`--accent: #007a49`,
+				`"Space Grotesk"`,
+				`"IBM Plex Sans"`,
+				`#12e993`,
+				`#ff4d63`,
+				`@media (prefers-reduced-motion: reduce)`,
+			} {
+				if !strings.Contains(source, required) {
+					t.Errorf("native %s brand contract is missing %q", name, required)
+				}
+			}
+		})
+	}
+}
+
 func TestNativeEnrollmentFeedbackUsesLiveRegionsAndBusyState(t *testing.T) {
 	for name, source := range map[string]string{
 		"setup":     string(setupHTML),

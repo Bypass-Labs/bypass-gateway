@@ -67,10 +67,14 @@ make_fake pkgutil \
   '  applications="$payload/Applications"' \
   '  launcher="$applications/WebCook Firewall.app"' \
   '  scripts="$component/Scripts"' \
-  '  mkdir -p "$install_dir/Run" "$install_dir/Routing Broker" "$cli_dir" "$launch_daemons" "$scripts" "$launcher/Contents/MacOS" "$launcher/Contents/_CodeSignature"' \
+  '  resources="$expanded/Resources"' \
+  '  mkdir -p "$install_dir/Run" "$install_dir/Routing Broker" "$cli_dir" "$launch_daemons" "$scripts" "$resources" "$launcher/Contents/MacOS" "$launcher/Contents/_CodeSignature"' \
   '  chmod 0775 "$applications"' \
   '  chmod 0755 "$launcher" "$launcher/Contents" "$launcher/Contents/MacOS" "$launcher/Contents/_CodeSignature"' \
-  '  printf "%s\n" "<?xml version=\"1.0\" encoding=\"utf-8\"?>" "<installer-gui-script minSpecVersion=\"2\">" "  <options hostArchitectures=\"arm64,x86_64\"/>" "  <domains enable_anywhere=\"false\" enable_currentUserHome=\"false\" enable_localSystem=\"true\"/>" "  <volume-check><allowed-os-versions><os-version min=\"12.0.0\"/></allowed-os-versions></volume-check>" "</installer-gui-script>" >"$expanded/Distribution"' \
+  '  printf "%s\n" "<?xml version=\"1.0\" encoding=\"utf-8\"?>" "<installer-gui-script minSpecVersion=\"2\">" "  <options hostArchitectures=\"arm64,x86_64\"/>" "  <domains enable_anywhere=\"false\" enable_currentUserHome=\"false\" enable_localSystem=\"true\"/>" "  <welcome file=\"welcome.html\"/>" "  <conclusion file=\"conclusion.html\"/>" "  <volume-check><allowed-os-versions><os-version min=\"12.0.0\"/></allowed-os-versions></volume-check>" "</installer-gui-script>" >"$expanded/Distribution"' \
+  '  cp "$WCF_TEST_REPO_ROOT/deployments/macos/installer-ui/welcome.html" "$resources/welcome.html"' \
+  '  cp "$WCF_TEST_REPO_ROOT/deployments/macos/installer-ui/conclusion.html" "$resources/conclusion.html"' \
+  '  chmod 0644 "$resources/welcome.html" "$resources/conclusion.html"' \
   '  printf "fixture bom\n" >"$component/Bom"' \
   '  printf "<pkg-info identifier=\"ai.webcook.wcf-client\" version=\"%s\" minimumSystemVersion=\"12.0\"/>\n" "${WCF_TEST_PAYLOAD_VERSION:-1.2.3}" >"$component/PackageInfo"' \
   '  printf "#!/bin/sh\nexit 0\n" >"$scripts/preinstall"' \
