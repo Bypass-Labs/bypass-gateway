@@ -1501,8 +1501,10 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		"client stderr",
 		"client log",
 		"if (($routingAttempted -or $routingEnabled)",
+		"Stage native Windows smoke failure diagnostics",
 		"Upload native Windows smoke failure diagnostics",
 		"windows-native-smoke-failure-${{ github.run_id }}-${{ github.run_attempt }}",
+		"wcf-windows-smoke-failure",
 		"wcf-native-routing-diagnostics.txt",
 	} {
 		if !strings.Contains(workflowText, required) {
@@ -1533,13 +1535,25 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 	if count := strings.Count(workflowText, "[string] $RequestHost"); count != 2 {
 		t.Fatalf("release workflow declares the PAC request host safely %d times, want evaluator and assertion helpers", count)
 	}
-	if count := strings.Count(workflowText, "[object] $PACContent"); count != 2 ||
+	if count := strings.Count(workflowText, "[object] $PACContent"); count != 3 ||
 		!strings.Contains(workflowText, "$PACContent -is [byte[]]") ||
 		!strings.Contains(workflowText, "[Text.Encoding]::UTF8.GetString($PACContent)") {
-		t.Fatal("release workflow does not decode byte-backed PAC responses before Windows Script Host evaluation")
+		t.Fatal("release workflow does not decode byte-backed PAC responses before inspection and Windows Script Host evaluation")
 	}
 	if strings.Contains(workflowText, "[string] $PACText") {
 		t.Fatal("release workflow still coerces byte-backed PAC content to the literal System.Byte[] string")
+	}
+	if count := strings.Count(workflowText, "$candidatePACText = ConvertTo-PACText $candidatePAC"); count != 3 {
+		t.Fatalf("release workflow decodes byte-backed PAC polling responses %d times, want initial, replacement, and removed exclusion checks", count)
+	}
+	for _, unsafePACMatch := range []string{
+		"$candidatePAC -match [regex]::Escape('direct-token')",
+		"$candidatePAC -match [regex]::Escape('/replacement')",
+		"$candidatePAC -notmatch [regex]::Escape('/replacement')",
+	} {
+		if strings.Contains(workflowText, unsafePACMatch) {
+			t.Fatalf("release workflow still searches a byte-backed PAC response directly: %q", unsafePACMatch)
+		}
 	}
 
 	startupActivation := strings.Index(workflowText, `$startupProtectionReady = $false`)

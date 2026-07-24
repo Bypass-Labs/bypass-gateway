@@ -1044,6 +1044,17 @@ jobs:
             # Execute the exact PAC emitted by the installed client. WSH does
             # not preload PAC helpers, so provide the one standard helper used
             # by WCF before calling FindProxyForURL.
+            function ConvertTo-PACText([object] $PACContent) {
+              # PowerShell returns byte[] for the PAC MIME type on Windows.
+              # An implicit [string] parameter conversion renders that as the
+              # literal "System.Byte[]", which is not executable JavaScript.
+              if ($PACContent -is [byte[]]) {
+                [Text.Encoding]::UTF8.GetString($PACContent)
+              } else {
+                [string] $PACContent
+              }
+            }
+
             function Invoke-PACDecision(
               [object] $PACContent,
               [string] $URL,
@@ -1063,14 +1074,7 @@ jobs:
                 '  WScript.Arguments.Item(1)'
                 '));'
               ) -join "`r`n"
-              # PowerShell returns byte[] for the PAC MIME type on Windows.
-              # An implicit [string] parameter conversion renders that as the
-              # literal "System.Byte[]", which is not executable JavaScript.
-              $pacText = if ($PACContent -is [byte[]]) {
-                [Text.Encoding]::UTF8.GetString($PACContent)
-              } else {
-                [string] $PACContent
-              }
+              $pacText = ConvertTo-PACText $PACContent
               try {
                 Set-Content -LiteralPath $pacRunner `
                   -Value ($shim + "`r`n" + $pacText + "`r`n" + $entrypoint) `
@@ -1178,13 +1182,18 @@ jobs:
             for ($attempt = 0; $attempt -lt 120; $attempt++) {
               $candidatePAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
                 -TimeoutSec 5 -NoProxy).Content
-              if ($candidatePAC -match [regex]::Escape('direct-token')) {
-                $initialPAC = $candidatePAC
+              $candidatePACText = ConvertTo-PACText $candidatePAC
+              if ($candidatePACText -match [regex]::Escape('direct-token')) {
+                $initialPAC = $candidatePACText
                 break
               }
               Start-Sleep -Milliseconds 250
             }
             if (-not $initialPAC) {
+              $refreshFailure = [InvalidOperationException]::new(
+                "Installed client did not refresh Windows all-plus-exclusions routing without restart"
+              )
+              Write-NativeRoutingDiagnostics 'all-plus-exclusions policy refresh' $refreshFailure
               throw 'Installed client did not refresh Windows all-plus-exclusions routing without restart'
             }
             foreach ($excluded in @(
@@ -1209,14 +1218,19 @@ jobs:
             for ($attempt = 0; $attempt -lt 120; $attempt++) {
               $candidatePAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
                 -TimeoutSec 5 -NoProxy).Content
-              if ($candidatePAC -match [regex]::Escape('/replacement') -and
-                  $candidatePAC -notmatch [regex]::Escape('direct-token')) {
-                $replacementPAC = $candidatePAC
+              $candidatePACText = ConvertTo-PACText $candidatePAC
+              if ($candidatePACText -match [regex]::Escape('/replacement') -and
+                  $candidatePACText -notmatch [regex]::Escape('direct-token')) {
+                $replacementPAC = $candidatePACText
                 break
               }
               Start-Sleep -Milliseconds 250
             }
             if (-not $replacementPAC) {
+              $refreshFailure = [InvalidOperationException]::new(
+                "Installed client did not refresh replacement traffic exclusions without restart"
+              )
+              Write-NativeRoutingDiagnostics 'replacement exclusions policy refresh' $refreshFailure
               throw 'Installed client did not refresh replacement traffic exclusions without restart'
             }
             Assert-PACDecision $replacementPAC `
@@ -1234,13 +1248,18 @@ jobs:
             for ($attempt = 0; $attempt -lt 120; $attempt++) {
               $candidatePAC = (Invoke-WebRequest "$clientDashboardURL/proxy.pac" `
                 -TimeoutSec 5 -NoProxy).Content
-              if ($candidatePAC -notmatch [regex]::Escape('/replacement')) {
-                $removedPAC = $candidatePAC
+              $candidatePACText = ConvertTo-PACText $candidatePAC
+              if ($candidatePACText -notmatch [regex]::Escape('/replacement')) {
+                $removedPAC = $candidatePACText
                 break
               }
               Start-Sleep -Milliseconds 250
             }
             if (-not $removedPAC) {
+              $refreshFailure = [InvalidOperationException]::new(
+                "Installed client did not remove traffic exclusions without restart"
+              )
+              Write-NativeRoutingDiagnostics 'removed exclusions policy refresh' $refreshFailure
               throw 'Installed client did not remove traffic exclusions without restart'
             }
             Assert-PACDecision $removedPAC `
@@ -1665,6 +1684,42 @@ jobs:
             }
           }
 
+      - name: Stage native Windows smoke failure diagnostics
+        if: failure()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $staging = Join-Path $env:RUNNER_TEMP 'wcf-windows-smoke-failure'
+          New-Item -ItemType Directory -Path $staging -Force | Out-Null
+          $diagnosticPaths = @(
+            (Join-Path $env:RUNNER_TEMP 'wcf-native-routing-diagnostics.txt'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-*.log'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-*.stdout.log'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-*.stderr.log'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-native-enrollment\*\WCF\wcf-client.log'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-native-enrollment\*\WCF\ca-trust-identity.json'),
+            (Join-Path $env:RUNNER_TEMP 'wcf-native-enrollment\*\WCF\ca-trust-cleanup-required.json'),
+            (Join-Path $env:APPDATA 'WCF\wcf-client.log'),
+            (Join-Path $env:APPDATA 'WCF\ca-trust-identity.json'),
+            (Join-Path $env:APPDATA 'WCF\ca-trust-cleanup-required.json')
+          )
+          $seen = @{}
+          foreach ($path in $diagnosticPaths) {
+            foreach ($file in @(Get-ChildItem -Path $path -File -ErrorAction SilentlyContinue)) {
+              if ($seen.ContainsKey($file.FullName)) { continue }
+              $seen[$file.FullName] = $true
+              $destination = Join-Path $staging (
+                "$($seen.Count.ToString('D2'))-$($file.Name)"
+              )
+              Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
+            }
+          }
+          foreach ($file in @(Get-ChildItem -LiteralPath $staging -File -ErrorAction SilentlyContinue)) {
+            Write-Host "=== $($file.Name) ==="
+            Get-Content -LiteralPath $file.FullName -Tail 300 -ErrorAction Continue
+          }
+
       - name: Upload native Windows smoke failure diagnostics
         if: failure()
         continue-on-error: true
@@ -1673,17 +1728,7 @@ jobs:
           name: windows-native-smoke-failure-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn
           retention-days: 7
-          path: |
-            ${{ runner.temp }}/wcf-native-routing-diagnostics.txt
-            ${{ runner.temp }}/wcf-*.log
-            ${{ runner.temp }}/wcf-*.stdout.log
-            ${{ runner.temp }}/wcf-*.stderr.log
-            ${{ runner.temp }}/wcf-native-enrollment/**/WCF/wcf-client.log
-            ${{ runner.temp }}/wcf-native-enrollment/**/WCF/ca-trust-identity.json
-            ${{ runner.temp }}/wcf-native-enrollment/**/WCF/ca-trust-cleanup-required.json
-            ~/AppData/Roaming/WCF/wcf-client.log
-            ~/AppData/Roaming/WCF/ca-trust-identity.json
-            ~/AppData/Roaming/WCF/ca-trust-cleanup-required.json
+          path: ${{ runner.temp }}/wcf-windows-smoke-failure
 
       - name: Native Windows v1.0.9 MSI upgrade preserves enrollment
         if: steps.upgrade-fixture.outputs.available == 'true'
