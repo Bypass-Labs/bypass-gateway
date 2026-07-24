@@ -575,6 +575,40 @@ func TestMacOSPackageLifecycleContractsRunInCI(t *testing.T) {
 	}
 }
 
+func TestMacOSRunnerInstallsNativeTestDependenciesBeforeClientTests(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	start := strings.Index(workflow, "  build-macos:")
+	end := strings.Index(workflow, "  build-linux:")
+	if start < 0 || end <= start {
+		t.Fatal("release workflow is missing bounded build-macos job")
+	}
+	macOSJob := workflow[start:end]
+	dependencyStep := strings.Index(macOSJob, "      - name: Install native macOS test dependencies")
+	clientTests := strings.Index(macOSJob, "      - name: Native macOS client tests")
+	if dependencyStep < 0 {
+		t.Fatal("build-macos is missing native test dependency provisioning")
+	}
+	if clientTests < 0 {
+		t.Fatal("build-macos is missing native macOS client tests")
+	}
+	if dependencyStep >= clientTests {
+		t.Fatal("build-macos must provision native test dependencies before client tests")
+	}
+	provisioning := macOSJob[dependencyStep:clientTests]
+	for _, required := range []string{
+		"brew install ripgrep",
+		"command -v rg",
+	} {
+		if count := strings.Count(provisioning, required); count != 1 {
+			t.Errorf("macOS dependency provisioning %q occurs %d times, want 1", required, count)
+		}
+	}
+}
+
 func TestMacOSQualificationValidatorContractsUseHostAppropriateRunners(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
