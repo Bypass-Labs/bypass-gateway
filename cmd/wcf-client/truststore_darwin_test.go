@@ -260,6 +260,25 @@ func TestDarwinCATrustPresenceWithoutNativeTrustIsNotTrusted(t *testing.T) {
 	}
 }
 
+func TestDarwinCATrustLockedLoginKeychainDoesNotRequireCleanup(t *testing.T) {
+	environment := newDarwinTrustTestEnvironment(t)
+	environment.persistOwnedTrust(t, darwinCATrustLoginStore)
+	environment.fake.present[environment.fake.login] = false
+
+	if !isCATrusted(environment.ca.CertPath()) {
+		t.Fatal("native verified trust was rejected when the locked login keychain hid certificate presence")
+	}
+	if isCATrustCleanupRequired() {
+		t.Fatal("locked login keychain created durable cleanup-required evidence")
+	}
+	if err := installCATrust(environment.ca.CertPath()); err != nil {
+		t.Fatalf("active native trust was not idempotent with hidden keychain presence: %v", err)
+	}
+	if commandCount(environment.fake.calls, "add-trusted-cert") != 0 {
+		t.Fatal("hidden active trust attempted a duplicate certificate installation")
+	}
+}
+
 func TestDarwinCATrustNativeVerificationTimeoutMarksCleanupRequired(t *testing.T) {
 	environment := newDarwinTrustTestEnvironment(t)
 	environment.persistOwnedTrust(t, darwinCATrustSystemStore)
