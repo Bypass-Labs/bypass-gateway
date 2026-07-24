@@ -575,40 +575,66 @@ func TestMacOSPackageLifecycleContractsRunInCI(t *testing.T) {
 	}
 }
 
-func TestMacOSQualificationValidatorContractsRunInCI(t *testing.T) {
+func TestMacOSQualificationValidatorContractsUseHostAppropriateRunners(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	workflow := string(workflowBytes)
-	start := strings.Index(workflow, "      - name: macOS qualification evidence validator tests")
+	start := strings.Index(workflow, "      - name: Portable macOS qualification evidence validator tests")
 	if start < 0 {
-		t.Fatal("release workflow is missing the macOS validator test step")
+		t.Fatal("release workflow is missing the portable macOS validator test step")
 	}
 	endOffset := strings.Index(workflow[start+1:], "\n      - name:")
 	if endOffset < 0 {
-		t.Fatal("release workflow has an unbounded macOS validator test step")
+		t.Fatal("release workflow has an unbounded portable macOS validator test step")
 	}
-	step := workflow[start : start+1+endOffset]
-	contracts := []string{
+	portableStep := workflow[start : start+1+endOffset]
+	portableContracts := []string{
 		"deployments/macos/test_validate_qualification.py",
 		"deployments/macos/test_validate_candidate_provenance.py",
 		"deployments/macos/test_validate_alpha_candidate_provenance.py",
 		"deployments/macos/test_validate_prior_release_bootstrap.py",
 		"deployments/macos/test_validate_release_authorities.py",
 		"deployments/macos/test_aggregate_qualification.py",
+	}
+	for _, contract := range portableContracts {
+		if count := strings.Count(portableStep, contract); count != 1 {
+			t.Errorf("portable macOS validator contract %q occurs %d times, want 1", contract, count)
+		}
+	}
+	if count := strings.Count(portableStep, ".py"); count != len(portableContracts) {
+		t.Errorf("portable macOS validator step runs %d Python modules, want exact reviewed set of %d", count, len(portableContracts))
+	}
+
+	macOSStart := strings.Index(workflow, "  build-macos:")
+	macOSEnd := strings.Index(workflow, "  build-linux:")
+	if macOSStart < 0 || macOSEnd <= macOSStart {
+		t.Fatal("release workflow is missing bounded build-macos job")
+	}
+	macOSJob := workflow[macOSStart:macOSEnd]
+	nativeStart := strings.Index(macOSJob, "      - name: Native macOS qualification harness tests")
+	if nativeStart < 0 {
+		t.Fatal("build-macos is missing the native macOS qualification harness test step")
+	}
+	nativeEndOffset := strings.Index(macOSJob[nativeStart+1:], "\n      - name:")
+	if nativeEndOffset < 0 {
+		t.Fatal("build-macos has an unbounded native macOS qualification harness test step")
+	}
+	nativeStep := macOSJob[nativeStart : nativeStart+1+nativeEndOffset]
+	nativeContracts := []string{
 		"scripts/qa/test_macos_production_extension_evidence.py",
 		"scripts/qa/test_macos_chrome_extension_install.py",
 		"scripts/qa/test_macos_hosts_owned_block.py",
 		"scripts/qa/test_macos_safari_webdriver.py",
 		"scripts/qa/test_macos_routing_watchdog.py",
 	}
-	for _, contract := range contracts {
-		if count := strings.Count(step, contract); count != 1 {
-			t.Errorf("macOS validator contract %q occurs %d times in its CI step, want 1", contract, count)
+	for _, contract := range nativeContracts {
+		if count := strings.Count(nativeStep, contract); count != 1 {
+			t.Errorf("native macOS harness contract %q occurs %d times, want 1", contract, count)
 		}
 	}
-	if count := strings.Count(step, ".py"); count != len(contracts) {
-		t.Errorf("macOS validator CI step runs %d Python modules, want exact reviewed set of %d", count, len(contracts))
+	if count := strings.Count(nativeStep, ".py"); count != len(nativeContracts) {
+		t.Errorf("native macOS harness step runs %d Python modules, want exact reviewed set of %d", count, len(nativeContracts))
 	}
 }
