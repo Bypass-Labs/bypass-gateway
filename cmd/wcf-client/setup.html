@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0e1420">
 <link rel="icon" type="image/svg+xml" href="/webcook-shield.svg">
-<title>Setup · WebCook Firewall</title>
+<title>Setup · WebCook Client</title>
 <style>
   :root {
     --bg: #f5f7f6; --surface: #ffffff; --surface-2: #eef1f0; --surface-3: #e2e7e5;
@@ -73,10 +73,6 @@
     display: flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
   .wizard-header-icon img { width: 29px; height: 32px; display: block; }
-  .brand-eyebrow {
-    color: var(--text-3); font-family: var(--mono); font-size: 9.5px;
-    font-weight: 600; letter-spacing: .13em; text-transform: uppercase;
-  }
   .wizard-header h1 {
     font-family: var(--display); font-size: 19px; font-weight: 600;
     letter-spacing: -0.025em; margin-top: 1px;
@@ -203,8 +199,7 @@
         <img src="/webcook-shield.svg" width="29" height="32" alt="">
       </div>
       <div>
-        <div class="brand-eyebrow">webcook endpoint</div>
-        <h1>Firewall setup</h1>
+        <h1>Client setup</h1>
         <p>Connect this Mac to protected traffic routing</p>
       </div>
     </div>
@@ -228,7 +223,7 @@
     <!-- Step 0: Welcome -->
     <div class="page active" id="page0">
       <span class="page-kicker">Get protected</span>
-      <h2 class="page-title" tabindex="-1">Welcome to WebCook Firewall</h2>
+      <h2 class="page-title" tabindex="-1">Welcome to WebCook Client</h2>
       <div class="page-desc">Choose how this Mac captures traffic and receives policy.</div>
       <div style="flex:1;">
         <p style="font-size:13px;color:var(--text-2);margin-bottom:12px;">WebCook configures protected local routing without changing how you use browsers or AI tools. Guest mode records routed traffic locally; organization mode follows the scope signed by your administrator.</p>
@@ -246,7 +241,7 @@
     <div class="page" id="page1">
       <span class="page-kicker">Traffic scope</span>
       <h2 class="page-title" tabindex="-1">Choose setup mode</h2>
-      <div class="page-desc">How would you like to use WebCook Firewall?</div>
+      <div class="page-desc">Use WebCook Client locally for AI traffic visibility, or connect it to your WebCook Gateway.</div>
       <div class="mode-grid" role="group" aria-label="Setup mode">
         <button type="button" class="mode-opt" id="modeGuest" aria-pressed="false" onclick="pickMode('guest')">
           <div class="mode-opt-icon guest">
@@ -267,7 +262,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </div>
           <h3>Organization</h3>
-          <p>Connect to your company's WCF Gateway with Tenant URL and App ID from your IT admin.</p>
+          <p>Connect to your company's WebCook Gateway with the Tenant URL and App ID from your IT admin.</p>
         </button>
       </div>
     </div>
@@ -287,7 +282,7 @@
       <div class="field" id="customUrlField" style="display:none;">
         <label for="selfserveUrl">Server URL</label>
         <input type="url" id="selfserveUrl" placeholder="https://your-wcf-server.com" autocomplete="url" autocapitalize="none" spellcheck="false">
-        <div class="hint">Enter the URL of your self-hosted WCF server.</div>
+        <div class="hint">Enter the URL of your self-hosted WebCook Gateway.</div>
       </div>
       <div id="selfserveMsg" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="selfserveAuthSection" style="margin-top:12px;">
@@ -334,7 +329,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
         </div>
         <h2 tabindex="-1">Setup complete!</h2>
-        <p id="completeSummary">WebCook Firewall is ready and automatic system routing is enabled.</p>
+        <p id="completeSummary">WebCook Client is ready and local AI traffic capture is enabled.</p>
         <div class="next-steps">
           <div class="next-step">
             <div class="next-step-num">1</div>
@@ -348,7 +343,7 @@
             <div class="next-step-num">2</div>
             <div class="next-step-body">
               <div class="next-step-title">Use AI tools normally</div>
-              <div class="next-step-desc">ChatGPT, Claude, Copilot, and other AI tools will work as usual — WCF monitors and enforces policies in the background.</div>
+              <div class="next-step-desc">ChatGPT, Claude, Copilot, and other AI tools work as usual while WebCook Client captures activity and applies connected gateway policy.</div>
             </div>
           </div>
           <div class="next-step">
@@ -514,7 +509,7 @@ function render() {
       document.getElementById('completeSummary').textContent = 'Guest capture is active. Routed web traffic is recorded locally and the dashboard filters it on demand.';
       document.getElementById('completeHint').textContent = 'You can connect an organization anytime; its signed administrator scope will then replace guest all-traffic capture.';
     } else {
-      document.getElementById('completeSummary').textContent = 'WebCook Firewall is ready and automatic system routing is enabled.';
+      document.getElementById('completeSummary').textContent = 'WebCook Client is ready and local AI traffic capture is enabled.';
       document.getElementById('completeHint').textContent = '';
     }
     showPage('page3');

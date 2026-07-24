@@ -4,7 +4,7 @@
 Name:           wcf-client
 Version:        %{wcf_version}
 Release:        1
-Summary:        WebCook Firewall endpoint client
+Summary:        WebCook Client for local AI visibility and gateway policy
 License:        LicenseRef-Proprietary
 URL:            https://webcook.app
 Source0:        wcf-client
@@ -18,8 +18,8 @@ Requires:       nss-tools
 Requires:       xdg-utils
 
 %description
-Local policy enforcement proxy for organization-managed AI traffic. The
-package does not enable the user service or mutate user profiles during install.
+Local AI traffic visibility with optional WebCook Gateway policy. The package
+does not enable the user service or mutate user profiles during install.
 
 %prep
 

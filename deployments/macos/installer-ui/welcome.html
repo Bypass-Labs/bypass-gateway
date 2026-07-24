@@ -24,8 +24,7 @@
   }
   .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
   .brand .shield { width: 34px; height: 38px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
-  .eyebrow { color: var(--faint); font-size: 9px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-  .product { margin-top: 1px; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+  .product { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
   .rail { height: 3px; margin: 0 0 22px; background: linear-gradient(90deg, #12e993 0 76%, #ff4d63 76% 100%); border-radius: 2px; }
   h1 { margin: 0 0 8px; font-size: 25px; line-height: 1.16; letter-spacing: -.035em; }
   .lede { margin: 0 0 20px; max-width: 500px; color: var(--muted); font-size: 14px; }
@@ -59,19 +58,16 @@
         <path fill="url(#sr)" d="M233.93333333333334 49.0Q228.5 49.0 224.39999999999998 46.56666666666666Q220.29999999999998 44.13333333333333 218.01666666666665 39.849999999999994Q215.73333333333332 35.56666666666666 215.73333333333332 30.0Q215.73333333333332 24.366666666666667 218.06666666666666 20.083333333333332Q220.4 15.799999999999997 224.5 13.399999999999999Q228.6 11.0 233.93333333333334 11.0Q239.36666666666667 11.0 243.48333333333335 13.433333333333334Q247.6 15.866666666666667 249.89999999999998 20.15Q252.2 24.433333333333334 252.2 30.0Q252.2 35.6 249.88333333333333 39.88333333333333Q247.56666666666666 44.166666666666664 243.45 46.58333333333333Q239.33333333333331 49.0 233.93333333333334 49.0ZM233.93333333333334 40.53333333333333Q238.3 40.53333333333333 240.45 37.58333333333333Q242.6 34.63333333333333 242.6 30.0Q242.6 25.2 240.41666666666666 22.333333333333336Q238.23333333333332 19.46666666666667 233.93333333333334 19.46666666666667Q230.96666666666667 19.46666666666667 229.06666666666666 20.8Q227.16666666666666 22.133333333333333 226.25 24.5Q225.33333333333331 26.866666666666667 225.33333333333331 30.0Q225.33333333333331 34.833333333333336 227.51666666666665 37.68333333333334Q229.7 40.53333333333333 233.93333333333334 40.53333333333333Z"/>
       </g>
     </svg>
-    <div>
-      <div class="eyebrow">webcook endpoint</div>
-      <div class="product">WebCook Firewall</div>
-    </div>
+    <div class="product">WebCook Client</div>
   </div>
   <div class="rail"></div>
-  <h1>Protect traffic on this Mac</h1>
-  <p class="lede">WebCook Firewall adds a local inspection layer for browsers and AI tools. Organization policy stays synchronized while the user keeps working normally.</p>
+  <h1>See and manage AI traffic on this Mac</h1>
+  <p class="lede">WebCook Client gives you local visibility into AI traffic and connects this Mac to your WebCook Gateway when organization policy is needed.</p>
   <div class="features">
-    <div class="feature"><strong>Local by design</strong><span>Traffic is inspected through a proxy running only on this Mac.</span></div>
-    <div class="feature"><strong>Policy aware</strong><span>Managed devices receive signed scope and enforcement decisions.</span></div>
-    <div class="feature"><strong>Visible evidence</strong><span>The endpoint dashboard shows captured activity and routing health.</span></div>
+    <div class="feature"><strong>Local visibility</strong><span>Inspect captured AI activity from a dashboard running only on this Mac.</span></div>
+    <div class="feature"><strong>Gateway ready</strong><span>Connect to WebCook Gateway for signed organization scope and policy.</span></div>
+    <div class="feature"><strong>Clear evidence</strong><span>Review providers, requests, decisions, payloads, and routing health.</span></div>
   </div>
-  <p class="note">Administrator approval installs the protected client and routing broker. Account setup happens after installation in WebCook Firewall.</p>
+  <p class="note">Administrator approval installs WebCook Client and its routing broker. Local mode needs no account; gateway setup happens after installation.</p>
 </body>
 </html>

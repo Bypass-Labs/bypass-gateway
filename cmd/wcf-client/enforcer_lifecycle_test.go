@@ -657,9 +657,10 @@ func TestDashboardStatusAndGuideExposePerProcessCATrust(t *testing.T) {
 
 	html := string(dashboardHTML)
 	for _, required := range []string{
-		"They do not install system-wide CA trust",
+		"System routing is the default.",
+		"these variables do not change system-wide trust",
 		"NODE_EXTRA_CA_CERTS",
-		"python -m certifi",
+		"python3 -m certifi",
 		"SSL_CERT_FILE",
 		"REQUESTS_CA_BUNDLE",
 		"--cacert",
@@ -897,7 +898,7 @@ func TestDashboardPolicySyncDiagnosticsAreSafeAndKeepDisableAvailable(t *testing
 		"var syncBlocked = e.code === 'policy_sync_required'",
 		"var routingActive = !!s.system_proxy_set || !!s.routing_partial",
 		"Routing partially active",
-		"Use Disable below to remove WCF-owned routing",
+		"Use Disable below to remove client-owned routing",
 	} {
 		if !strings.Contains(html, required) {
 			t.Errorf("dashboard policy readiness contract is missing %q", required)
