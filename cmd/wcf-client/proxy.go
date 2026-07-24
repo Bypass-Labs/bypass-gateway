@@ -1539,7 +1539,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 	for {
 		req, err := http.ReadRequest(br)
 		if err != nil {
-			if !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
+			if !expectedMITMRequestStreamEnd(err) {
 				slog.Debug("mitm_request_read_failed", "host", host, "err", err)
 				p.recordMITMTransportError(host, provider, "TLS interception received an invalid HTTP request")
 			}
@@ -2998,6 +2998,15 @@ func expectedProtocolSwitchEnd(err error) bool {
 	return err == nil || errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) ||
 		errors.Is(err, io.ErrClosedPipe) || errors.Is(err, syscall.ECONNRESET) ||
 		errors.Is(err, syscall.EPIPE)
+}
+
+// expectedMITMRequestStreamEnd distinguishes normal socket teardown from a
+// malformed decrypted HTTP request. Node clients commonly close a completed
+// keep-alive tunnel with an RST when the process exits; http.ReadRequest wraps
+// that as ECONNRESET even though every request on the tunnel was valid.
+func expectedMITMRequestStreamEnd(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, io.ErrClosedPipe) || errors.Is(err, syscall.ECONNRESET)
 }
 
 // peekedConn wraps a net.Conn, draining buffered bytes from r before
