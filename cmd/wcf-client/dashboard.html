@@ -331,7 +331,7 @@
     <div style="display:flex;align-items:flex-start;gap:10px;">
       <svg style="width:20px;height:20px;flex-shrink:0;margin-top:1px;color:var(--warning-fg);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
       <div>
-        <div id="noTrafficTitle" style="font-size:13px;font-weight:500;color:var(--warning-fg);margin-bottom:4px;">No AI traffic detected</div>
+        <div id="noTrafficTitle" style="font-size:13px;font-weight:500;color:var(--warning-fg);margin-bottom:4px;">No traffic detected</div>
         <div id="noTrafficDescription" style="font-size:12px;color:var(--warning-fg);opacity:0.85;margin-bottom:8px;">
           Applications need to be configured to route traffic through the proxy. Click below to set it up automatically, or see the Setup Guide.
         </div>
@@ -343,7 +343,7 @@
 
   <!-- Stats row -->
   <div class="stats">
-    <div class="stat"><div class="stat-n" id="sAIReqs">0</div><div class="stat-l">AI Requests</div></div>
+    <div class="stat"><div class="stat-n" id="sRecordedReqs">0</div><div class="stat-l">Captured Requests</div></div>
     <div class="stat"><div class="stat-n" id="sProvCount">0</div><div class="stat-l">Providers</div></div>
     <div class="stat"><div class="stat-n" id="sFlagged">0</div><div class="stat-l">Flagged</div></div>
     <div class="stat"><div class="stat-n" id="sUptime">0s</div><div class="stat-l">Uptime</div></div>
@@ -382,14 +382,14 @@
 
   <!-- Requests -->
   <div class="card section">
-    <div class="card-title" style="margin-bottom:8px;">Recent AI Activity</div>
+    <div class="card-title" style="margin-bottom:8px;">Recent Activity</div>
     <!-- Search + Filters -->
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
       <select id="filterTraffic" aria-label="Traffic type" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="ai" selected>AI Traffic</option>
+        <option value="ai">AI Traffic</option>
         <option value="conversations">Conversations</option>
         <option value="policy">Policy decisions</option>
-        <option value="">All recorded activity</option>
+        <option value="" selected>All recorded activity</option>
       </select>
       <input type="search" id="reqSearch" aria-label="Search recent requests" placeholder="Search host, path, body, headers..." oninput="applyFilters()" style="flex:1;min-width:160px;height:30px;font-size:12px;padding:0 8px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);">
       <select id="filterProvider" aria-label="Provider" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
@@ -417,7 +417,7 @@
     </div>
     <div id="reqFilterCount" role="status" aria-live="polite" style="font-size:11px;color:var(--text-3);margin-bottom:6px;"></div>
     <div id="reqLogContainer">
-      <div class="req-empty">No AI requests detected yet.</div>
+      <div class="req-empty">No requests detected yet.</div>
     </div>
   </div>
 
@@ -665,11 +665,14 @@ function trustCleanupInstruction(s) {
 }
 
 function routingEnableConsent(s) {
+  var scope = s && s.mode === 'guest'
+    ? 'all routed web traffic'
+    : 'traffic selected by the active account or organization policy';
   if (s && s.platform === 'windows' && deviceTrustApprovalRequired(s)) {
-    return 'Windows will request administrator approval. WebCook will install its locally generated CA in Trusted Root Certification Authorities for this device so it can inspect supported AI HTTPS traffic. This trust applies to every Windows user on this device. Continue?';
+    return 'Windows will request administrator approval. WebCook will install its locally generated CA in Trusted Root Certification Authorities for this device so it can inspect ' + scope + '. This trust applies to every Windows user on this device. Continue?';
   }
   if (s && s.platform === 'linux' && deviceTrustApprovalRequired(s)) {
-    return "Linux will request administrator approval. WebCook will install its locally generated CA in the system trust store and in supported Chromium trust for this signed-in user so it can inspect supported AI HTTPS traffic. Other users' Chromium profiles are not changed. Continue?";
+    return "Linux will request administrator approval. WebCook will install its locally generated CA in the system trust store and in supported Chromium trust for this signed-in user so it can inspect " + scope + ". Other users' Chromium profiles are not changed. Continue?";
   }
   if (s && s.platform === 'darwin' && deviceTrustApprovalRequired(s)) {
     return 'macOS may ask you to unlock or confirm the current default login Keychain. WebCook will not modify the System Keychain or request administrator-domain CA trust. Continue?';
@@ -677,7 +680,7 @@ function routingEnableConsent(s) {
   if (s && s.tls_inspect && !s.tls_trusted) {
     return 'Enable automatic AI routing and install the local WebCook CA in your trust store? This allows inspection of routed HTTPS content.';
   }
-  return 'Enable automatic routing of supported AI traffic through the local WebCook proxy?';
+  return 'Enable automatic routing of ' + scope + ' through the local WebCook proxy?';
 }
 
 function routingDisableConsent(s) {
@@ -787,16 +790,14 @@ function renderDashboard(s) {
   // Show org-connect card only for guest users
   document.getElementById('connectOrgCard').classList.toggle('hidden', s.mode === 'org');
 
-  // Transport counters include broader policy-scope traffic. Use the
-  // dedicated recognized-provider counter for the AI activity summary.
-  var totalAI = typeof s.stats.ai_requests === 'number' ? s.stats.ai_requests : 0;
-  document.getElementById('sAIReqs').textContent = totalAI;
-  var noTraffic = totalAI === 0 && s.uptime_seconds > 120;
+  var totalRecorded = typeof s.stats.recorded_requests === 'number' ? s.stats.recorded_requests : 0;
+  document.getElementById('sRecordedReqs').textContent = totalRecorded;
+  var noTraffic = totalRecorded === 0 && s.uptime_seconds > 120;
   document.getElementById('noTrafficBanner').classList.toggle('hidden', !noTraffic);
   document.getElementById('noTrafficTitle').textContent = routingMayBeActive ?
-    'No AI traffic is reaching this client' : 'No AI traffic detected';
+    'No traffic is reaching this client' : 'No traffic detected';
   document.getElementById('noTrafficDescription').textContent = routingMayBeActive ?
-    (routingError ? 'WCF cannot verify the system routing state. Use Disable below to clear WCF-owned routing before retrying.' : 'System routing is configured, but no AI requests have reached the local proxy. Restart affected applications and verify that they use system proxy settings.') :
+    (routingError ? 'WCF cannot verify the system routing state. Use Disable below to clear WCF-owned routing before retrying.' : 'System routing is configured, but no requests have reached the local proxy. Restart affected applications and verify that they use system proxy settings.') :
     'Applications are not routed through the local proxy yet. Enable system routing or use the Setup Guide.';
 
   // Update proxy env button state
@@ -952,7 +953,7 @@ function renderDashboard(s) {
     tlsAction.disabled = true;
     document.getElementById('tlsDesc').textContent = s.tls_inspection_error
       ? 'TLS inspection could not start: ' + s.tls_inspection_error + '. Routing remains disabled for organization protection.'
-      : 'TLS inspection is not available. AI traffic is tunneled opaquely.';
+      : 'TLS inspection is not available. In-scope HTTPS traffic cannot be inspected.';
   }
 }
 
@@ -1134,7 +1135,7 @@ function renderRequests(entries) {
       container.innerHTML = '<div class="req-empty" role="alert">Could not load recent requests. ' +
         '<button type="button" class="btn btn-sm" onclick="fetchRequests()">Retry</button></div>';
     } else if (allRequests.length === 0) {
-      container.innerHTML = '<div class="req-empty">No AI or policy activity has been recorded yet.</div>';
+      container.innerHTML = '<div class="req-empty">No activity has been recorded yet.</div>';
     } else if (document.getElementById('filterTraffic').value === 'ai') {
       container.innerHTML = '<div class="req-empty">No AI requests match the current filters.</div>';
     } else {

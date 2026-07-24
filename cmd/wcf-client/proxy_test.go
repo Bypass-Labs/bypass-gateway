@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/andybalholm/brotli"
 )
 
 func TestDashboardActivityExcludesSuccessfulNonAIProxyTraffic(t *testing.T) {
@@ -67,12 +69,12 @@ func TestDashboardActivityExcludesSuccessfulNonAIProxyTraffic(t *testing.T) {
 	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 1 {
 		t.Fatalf("unknown policy block changed AI request count: %+v", snapshot)
 	}
-	if count := timelineRequestCount(proxy); count != 1 {
-		t.Fatalf("unknown policy block changed AI timeline count to %d", count)
+	if count := timelineRequestCount(proxy); count != 2 {
+		t.Fatalf("recorded activity timeline count = %d, want 2", count)
 	}
 }
 
-func TestMonitorCoverageDoesNotPromoteUnknownWebTrafficToAIActivity(t *testing.T) {
+func TestMonitorCoverageRetainsUnknownWebTrafficWithoutPromotingAIActivity(t *testing.T) {
 	bundle := validDesktopPolicyBundle()
 	bundle.ApplicationPolicy.Mode = applicationpolicy.ModeMonitor
 	resealDesktopPolicyBundle(&bundle)
@@ -100,14 +102,52 @@ func TestMonitorCoverageDoesNotPromoteUnknownWebTrafficToAIActivity(t *testing.T
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", response.Code)
 	}
-	if entries := proxy.RecentRequests(10); len(entries) != 0 {
-		t.Fatalf("unknown monitor-scope traffic leaked into AI activity: %+v", entries)
+	entries := proxy.RecentRequests(10)
+	if len(entries) != 1 || entries[0].Host != "news.example" ||
+		entries[0].Provider != "" || entries[0].ApplicationDisposition != "monitor" {
+		t.Fatalf("administrator-scoped monitor traffic was not retained: %+v", entries)
 	}
-	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 0 {
-		t.Fatalf("unknown monitor-scope traffic changed AI count: %+v", snapshot)
+	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 0 || snapshot.Recorded != 1 {
+		t.Fatalf("unknown monitor-scope counters = %+v", snapshot)
 	}
-	if count := timelineRequestCount(proxy); count != 0 {
-		t.Fatalf("unknown monitor-scope traffic changed AI timeline count to %d", count)
+	if count := timelineRequestCount(proxy); count != 1 {
+		t.Fatalf("unknown monitor-scope activity timeline count = %d, want 1", count)
+	}
+}
+
+func TestGuestCapturesAllTrafficLocallyWithoutPromotingAIUsage(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"captured":true}`))
+	}))
+	defer upstream.Close()
+
+	cfg := &Config{Mode: "guest", path: filepath.Join(t.TempDir(), "client-config.json")}
+	proxy := NewProxy(cfg, nil)
+	if proxy.trafficMode() != "all" || proxy.systemProxyPolicy().TrafficMode != "all" ||
+		!proxy.RequiresFullInterceptionScope() || !proxy.isAIHost("news.example") {
+		t.Fatal("guest mode did not select full local capture")
+	}
+
+	request := httptest.NewRequest(
+		http.MethodPost, upstream.URL+"/submit",
+		strings.NewReader(`{"message":"guest traffic"}`),
+	)
+	request.Host = "news.example"
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	proxy.handleHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.Code)
+	}
+	entries := proxy.RecentRequests(10)
+	if len(entries) != 1 || entries[0].Host != "news.example" || entries[0].Provider != "" ||
+		!strings.Contains(entries[0].RequestBody, "guest traffic") ||
+		!strings.Contains(entries[0].ResponseBody, `"captured":true`) {
+		t.Fatalf("guest all-traffic capture = %+v", entries)
+	}
+	if snapshot := proxy.stats.Snapshot(); snapshot.Recorded != 1 || snapshot.AIRequests != 0 {
+		t.Fatalf("guest capture counters = %+v", snapshot)
 	}
 }
 
@@ -377,9 +417,23 @@ func TestDecompressBody(t *testing.T) {
 	if got := decompressBody(data, ""); string(got) != "hello" {
 		t.Errorf("decompressBody identity = %q", got)
 	}
+	var encoded bytes.Buffer
+	writer := brotli.NewWriter(&encoded)
+	if _, err := writer.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, complete := decompressBodyForCapture(encoded.Bytes(), "br"); !complete || string(got) != "hello" {
+		t.Fatalf("decompressBody Brotli = %q complete=%t", got, complete)
+	}
 	// Unknown encoding returns raw.
-	if got := decompressBody(data, "br"); string(got) != "hello" {
+	if got := decompressBody(data, "snappy"); string(got) != "hello" {
 		t.Errorf("decompressBody unknown = %q", got)
+	}
+	if got := capturedResponseBodyString([]byte{0xff, 0x00}, "application/octet-stream", "", true); !strings.Contains(got, "Binary body") {
+		t.Errorf("binary response preview = %q", got)
 	}
 }
 

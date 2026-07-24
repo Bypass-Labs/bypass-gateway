@@ -24,9 +24,12 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
+	"github.com/andybalholm/brotli"
 	"github.com/google/uuid"
+	"github.com/klauspost/compress/zstd"
 )
 
 // Known AI API hostnames whose traffic should be routed through the gateway.
@@ -265,6 +268,7 @@ type Proxy struct {
 	reqLog       RequestLog
 	providers    ProviderTracker
 	timeline     HourlyTimeline
+	activity     HourlyTimeline
 	started      time.Time
 	enforcer     atomic.Pointer[PolicyEnforcer] // nil when not in org mode; published/read concurrently
 	update       atomic.Pointer[UpdateInfo]     // latest update-check result; nil until first check
@@ -276,6 +280,9 @@ func (p *Proxy) Enforcer() *PolicyEnforcer { return p.enforcer.Load() }
 func (p *Proxy) systemProxyPolicy() systemProxyPolicy {
 	if enforcer := p.Enforcer(); enforcer != nil {
 		return enforcer.SystemProxyPolicy()
+	}
+	if p.cfg.IsGuest() {
+		return systemProxyPolicy{TrafficMode: "all"}
 	}
 	return systemProxyPolicy{TrafficMode: "ai_only"}
 }
@@ -390,6 +397,9 @@ func (p *Proxy) trafficMode() string {
 	if enforcer := p.enforcer.Load(); enforcer != nil {
 		return enforcer.TrafficMode()
 	}
+	if p.cfg.IsGuest() {
+		return "all"
+	}
 	return "ai_only"
 }
 
@@ -501,6 +511,9 @@ type ProxyStats struct {
 	Direct  atomic.Int64
 	Blocked atomic.Int64
 	Errors  atomic.Int64
+	// Recorded counts completed entries retained by the effective local
+	// capture scope.
+	Recorded atomic.Int64
 	// AIRequests counts completed requests for recognized providers or
 	// tenant-managed applications. The transport counters above also include
 	// policy-scope traffic, so they cannot be presented as AI activity.
@@ -513,6 +526,7 @@ type ProxySnapshot struct {
 	Direct     int64 `json:"direct"`
 	Blocked    int64 `json:"blocked"`
 	Errors     int64 `json:"errors"`
+	Recorded   int64 `json:"recorded_requests"`
 	AIRequests int64 `json:"ai_requests"`
 }
 
@@ -522,6 +536,7 @@ func (s *ProxyStats) Snapshot() ProxySnapshot {
 		Direct:     s.Direct.Load(),
 		Blocked:    s.Blocked.Load(),
 		Errors:     s.Errors.Load(),
+		Recorded:   s.Recorded.Load(),
 		AIRequests: s.AIRequests.Load(),
 	}
 }
@@ -858,29 +873,42 @@ func (p *Proxy) Uptime() time.Duration { return time.Since(p.started) }
 // RecentRequests returns up to n most recent request log entries.
 func (p *Proxy) RecentRequests(n int) []RequestEntry { return p.reqLog.Recent(n) }
 
-// dashboardRequestRelevant keeps the local activity feed focused on AI and
-// managed applications. Unknown destinations are retained only when WebCook
-// blocks them, because that policy decision explains a user-visible failure.
-func dashboardRequestRelevant(entry RequestEntry) bool {
+// usageReportRelevant prevents broad local capture scopes from turning
+// unrelated traffic into organization usage telemetry.
+func usageReportRelevant(entry RequestEntry) bool {
 	return strings.TrimSpace(entry.Provider) != "" ||
 		strings.TrimSpace(entry.ApplicationID) != "" ||
 		entry.Action == "blocked"
 }
 
-func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
-	if !dashboardRequestRelevant(entry) {
-		return
-	}
-	p.reqLog.Add(entry)
+// dashboardRequestRelevant follows the effective local capture scope. Guest
+// mode retains every routed web request. Organization mode retains exactly the
+// destinations selected by the signed administrator policy.
+func (p *Proxy) dashboardRequestRelevant(entry RequestEntry) bool {
+	return usageReportRelevant(entry) || p.isAIHost(entry.Host)
+}
+
+func (p *Proxy) recordCompletedDashboardActivity(entry RequestEntry) {
+	p.stats.Recorded.Add(1)
 	if strings.TrimSpace(entry.Provider) != "" {
 		p.stats.AIRequests.Add(1)
 	}
 }
 
+func (p *Proxy) recordDashboardRequest(entry RequestEntry) {
+	if !p.dashboardRequestRelevant(entry) {
+		return
+	}
+	p.reqLog.Add(entry)
+	p.activity.Record()
+	p.recordCompletedDashboardActivity(entry)
+}
+
 func (p *Proxy) beginDashboardRequest(entry RequestEntry) string {
-	if !dashboardRequestRelevant(entry) {
+	if !p.dashboardRequestRelevant(entry) {
 		return ""
 	}
+	p.activity.Record()
 	return p.reqLog.Begin(entry)
 }
 
@@ -890,16 +918,14 @@ func (p *Proxy) completeDashboardRequest(handle string, entry RequestEntry) {
 		return
 	}
 	p.reqLog.Complete(handle, entry)
-	if strings.TrimSpace(entry.Provider) != "" {
-		p.stats.AIRequests.Add(1)
-	}
+	p.recordCompletedDashboardActivity(entry)
 }
 
 // ProviderBreakdown returns per-provider usage stats sorted by request count.
 func (p *Proxy) ProviderBreakdown() []ProviderEntry { return p.providers.Breakdown() }
 
-// TimelineBuckets returns 24 hourly buckets of AI request volume.
-func (p *Proxy) TimelineBuckets() []TimelineBucket { return p.timeline.Buckets() }
+// TimelineBuckets returns 24 hourly buckets of locally recorded activity.
+func (p *Proxy) TimelineBuckets() []TimelineBucket { return p.activity.Buckets() }
 
 // Start begins accepting connections. Blocks until the server is shut down.
 func (p *Proxy) Start() error {
@@ -971,7 +997,7 @@ func usageReportProvider(entry RequestEntry) string {
 }
 
 func (p *Proxy) reportUsageAsync(e RequestEntry) {
-	if !dashboardRequestRelevant(e) {
+	if !usageReportRelevant(e) {
 		return
 	}
 	snap := p.cfg.Snapshot()
@@ -1332,9 +1358,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.handleHTTP(w, r)
 }
 
-// handleConnect handles HTTPS CONNECT tunnels. For AI hosts with TLS
-// inspection enabled, it terminates TLS and inspects the request content.
-// For all other hosts (or when TLS inspection is off), it tunnels opaquely.
+// handleConnect handles HTTPS CONNECT tunnels. Destinations in the effective
+// guest or administrator capture scope are inspected when TLS is available.
+// Everything outside that scope tunnels opaquely.
 func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	provider := p.providerForHost(host)
@@ -1342,7 +1368,6 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	if !inPolicyScope {
 		provider = ""
 	}
-	isAI := provider != ""
 	policyEvaluation := p.currentPolicyEvaluation(inPolicyScope)
 	applicationVerdict, policyVersion, bundleVersion := evaluateApplicationDecision(policyEvaluation, host)
 	if applicationVerdict != nil && applicationVerdict.Blocked {
@@ -1353,15 +1378,15 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	// AI model and content policy cannot be evaluated inside an opaque TLS
 	// tunnel. Fail closed when inspection material is unavailable instead of
 	// silently bypassing those controls.
-	if isAI && p.ca == nil && p.cfg.IsOrg() {
+	if inPolicyScope && p.ca == nil && p.cfg.IsOrg() {
 		p.blockUnavailableInspection(
 			w, r, host, provider, applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
 		)
 		return
 	}
 
-	// Try TLS interception for AI hosts when CA is available.
-	if isAI && p.ca != nil {
+	// A recognized provider controls AI metrics, not capture eligibility.
+	if inPolicyScope && p.ca != nil {
 		p.handleConnectMITM(w, r, host, provider)
 		return
 	}
@@ -1629,7 +1654,7 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 				return
 			}
 			reqBodySize = int64(len(reqBytes))
-			reqBodyStr = capturedBodyString(reqBytes)
+			reqBodyStr = capturedBodyString(reqBytes, req.Header.Get("Content-Type"))
 			reqBodyFull = string(reqBytes) // full body for DLP — display uses the truncated copy
 			req.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			req.ContentLength = int64(len(reqBytes))
@@ -2018,7 +2043,10 @@ func (p *Proxy) handleConnectMITM(w http.ResponseWriter, r *http.Request, host, 
 		if isSSE {
 			respBodyStr = reassembleSSE(respBody)
 		} else {
-			respBodyStr = truncateStr(string(respBody), maxBodyCapture)
+			respBodyStr = capturedResponseBodyString(
+				respBody, resp.Header.Get("Content-Type"),
+				resp.Header.Get("Content-Encoding"), decodedComplete,
+			)
 		}
 
 		action := "direct"
@@ -2277,8 +2305,8 @@ func (p *Proxy) handleConnectTunnel(
 	go transfer(client, dest)
 }
 
-// handleHTTP handles plain HTTP (non-CONNECT) requests. For AI hosts,
-// it rewrites the destination and injects auth headers.
+// handleHTTP handles plain HTTP (non-CONNECT) requests in the effective guest
+// or administrator capture scope.
 func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOnly(r.Host)
 	provider := p.providerForHost(host)
@@ -2347,14 +2375,15 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		p.timeline.Record()
 	}
 
-	// Capture request headers + body for AI requests.
+	// Capture request headers and body for every destination selected by the
+	// effective guest or administrator scope.
 	var reqHeaders map[string]string
 	var reqHdrSize, reqBodySize int64
 	var reqBodyStr, reqBodyFull, model string
 	var qp map[string]string
 	fullURL := r.URL.String()
 
-	if isAI {
+	if inPolicyScope {
 		reqHeaders = captureHeaders(r.Header)
 		if enforcedWebSocket {
 			reqHeaders = safeWebSocketActivityHeaders(reqHeaders)
@@ -2376,7 +2405,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			reqBodySize = int64(len(reqBytes))
-			reqBodyStr = capturedBodyString(reqBytes)
+			reqBodyStr = capturedBodyString(reqBytes, r.Header.Get("Content-Type"))
 			reqBodyFull = string(reqBytes) // full body for DLP — display uses the truncated copy
 			r.Body = io.NopCloser(bytes.NewReader(reqBytes))
 			r.ContentLength = int64(len(reqBytes))
@@ -2407,7 +2436,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	if webSocketHandshakeProviderVerdict != nil {
 		recordObservedPolicy(webSocketHandshakeProviderVerdict, &localVerdict, &localDetection, &localMatchedRules)
 	}
-	if isAI && policyEvaluation != nil && !enforcedWebSocket {
+	if inPolicyScope && policyEvaluation != nil && !enforcedWebSocket {
 		if v := policyEvaluation.EvaluateProvider(host, provider, model, r.URL.Path); v != nil {
 			if !v.Blocked {
 				recordObservedPolicy(v, &localVerdict, &localDetection, &localMatchedRules)
@@ -2727,10 +2756,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 
-	// Capture response headers + body for AI requests.
+	// Capture response headers and body for every in-scope request.
 	var respHeaders map[string]string
 	var respHdrSize int64
-	if isAI {
+	if inPolicyScope {
 		respHeaders = captureHeaders(resp.Header)
 		respHdrSize = headerSize(resp.Header)
 	}
@@ -2739,7 +2768,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	isSSE := strings.HasPrefix(ct, "text/event-stream")
 	respCapture := newCaptureWriter(maxBodyCapture)
 	var bodyReader io.Reader = resp.Body
-	if isAI {
+	if inPolicyScope {
 		bodyReader = io.TeeReader(resp.Body, respCapture)
 	}
 
@@ -2759,7 +2788,7 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 	compressedSize := respCapture.Total()
 	relayComplete := relayErr == nil
 	responseComplete := relayComplete && respCapture.Complete()
-	if isAI {
+	if inPolicyScope {
 		var decodedComplete bool
 		respBodyRaw, decodedComplete = decompressBodyForCapture(respCapture.Bytes(), resp.Header.Get("Content-Encoding"))
 		responseComplete = responseComplete && decodedComplete
@@ -2767,7 +2796,10 @@ func (p *Proxy) handleHTTP(w http.ResponseWriter, r *http.Request) {
 		if isSSE {
 			respBodyStr = reassembleSSE(respBodyRaw)
 		} else {
-			respBodyStr = truncateStr(string(respBodyRaw), maxBodyCapture)
+			respBodyStr = capturedResponseBodyString(
+				respBodyRaw, resp.Header.Get("Content-Type"),
+				resp.Header.Get("Content-Encoding"), decodedComplete,
+			)
 		}
 	}
 
@@ -3087,11 +3119,41 @@ func readInspectedRequestBody(body io.ReadCloser, contentLength int64) ([]byte, 
 	return data, nil
 }
 
-func capturedBodyString(body []byte) string {
+func capturedBodyString(body []byte, contentType ...string) string {
 	if len(body) > maxBodyCapture {
 		body = body[:maxBodyCapture]
 	}
+	mediaType := ""
+	if len(contentType) > 0 {
+		mediaType = strings.TrimSpace(strings.Split(contentType[0], ";")[0])
+	}
+	if !utf8.Valid(body) || !textualCaptureMediaType(mediaType) {
+		if mediaType == "" {
+			mediaType = "application/octet-stream"
+		}
+		return fmt.Sprintf("[Binary body: %s; %d captured bytes]", mediaType, len(body))
+	}
 	return string(body)
+}
+
+func capturedResponseBodyString(body []byte, contentType, contentEncoding string, decodedComplete bool) string {
+	encoding := strings.ToLower(strings.TrimSpace(contentEncoding))
+	if encoding != "" && encoding != "identity" && !decodedComplete {
+		return fmt.Sprintf("[Compressed %s body: preview unavailable; %d captured bytes]", encoding, len(body))
+	}
+	return capturedBodyString(body, contentType)
+}
+
+func textualCaptureMediaType(mediaType string) bool {
+	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	if mediaType == "" || strings.HasPrefix(mediaType, "text/") {
+		return true
+	}
+	return strings.Contains(mediaType, "json") ||
+		strings.Contains(mediaType, "xml") ||
+		strings.Contains(mediaType, "javascript") ||
+		strings.Contains(mediaType, "graphql") ||
+		mediaType == "application/x-www-form-urlencoded"
 }
 
 // writeCapturedHTTPResponse relays the entire response while retaining only a
@@ -3443,7 +3505,7 @@ func isNonGenerationMutationPath(path string) bool {
 	return false
 }
 
-// decompressBody handles gzip/deflate Content-Encoding.
+// decompressBody handles the content encodings used by supported AI clients.
 func decompressBody(data []byte, encoding string) []byte {
 	decoded, _ := decompressBodyForCapture(data, encoding)
 	return decoded
@@ -3464,11 +3526,43 @@ func decompressBodyForCapture(data []byte, encoding string) ([]byte, bool) {
 	case "deflate":
 		r := flate.NewReader(bytes.NewReader(data))
 		return readDecodedCapture(r)
+	case "br":
+		return readDecodedCaptureOrRaw(
+			io.NopCloser(brotli.NewReader(bytes.NewReader(data))), data,
+		)
+	case "zstd":
+		r, err := zstd.NewReader(
+			bytes.NewReader(data),
+			zstd.WithDecoderConcurrency(1),
+			zstd.WithDecoderMaxMemory(8<<20),
+			zstd.WithDecoderMaxWindow(8<<20),
+		)
+		if err != nil {
+			return data, false
+		}
+		return readDecodedCaptureOrRaw(zstdCaptureReader{Decoder: r}, data)
 	case "", "identity":
 		return data, true
 	default:
 		return data, false
 	}
+}
+
+func readDecodedCaptureOrRaw(reader io.ReadCloser, raw []byte) ([]byte, bool) {
+	decoded, complete := readDecodedCapture(reader)
+	if !complete && len(decoded) == 0 && len(raw) > 0 {
+		return raw, false
+	}
+	return decoded, complete
+}
+
+type zstdCaptureReader struct {
+	*zstd.Decoder
+}
+
+func (r zstdCaptureReader) Close() error {
+	r.Decoder.Close()
+	return nil
 }
 
 func readDecodedCapture(reader io.ReadCloser) ([]byte, bool) {
