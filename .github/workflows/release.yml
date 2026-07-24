@@ -2140,9 +2140,34 @@ jobs:
               $lastStatus = if ($status) { $status | ConvertTo-Json -Depth 5 -Compress } else { '<unavailable>' }
               throw "Upgraded client did not retain enrollment and accept policy; status=$lastStatus"
             }
-            if ($status.system_proxy_set -or $status.routing_state -ne 'inactive' -or
-                $status.routing_partial -or $status.tls_trusted) {
-              throw "Upgrade unexpectedly enabled routing or CA trust: $($status | ConvertTo-Json -Depth 5 -Compress)"
+            # Enrolled clients automatically restore protection after startup.
+            # Policy sync can become ready while the serialized routing/trust
+            # operation is still in flight, so qualify the completed state
+            # instead of sampling that transition.
+            $startupProtectionReady = $false
+            for ($attempt = 0; $attempt -lt 100; $attempt++) {
+              try {
+                $status = Invoke-RestMethod "$dashboardURL/api/status" -WebSession $session `
+                  -Headers @{ 'X-WCF-CSRF' = $csrf.Value } -TimeoutSec 2 -NoProxy
+                if (-not $status.routing_busy -and $status.system_proxy_set -and
+                    $status.routing_state -eq 'ready' -and -not $status.routing_partial -and
+                    $status.tls_trusted -and -not $status.tls_trust_cleanup_required -and
+                    $status.enforcement_ready) {
+                  $startupProtectionReady = $true
+                  break
+                }
+              } catch {
+                # The dashboard remains responsive while startup protection
+                # completes; transient status reads are retried.
+              }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not $startupProtectionReady) {
+              if (Test-Path $clientStdout) { Get-Content $clientStdout }
+              if (Test-Path $clientStderr) { Get-Content $clientStderr }
+              if (Test-Path $clientLog) { Get-Content $clientLog }
+              $lastStatus = if ($status) { $status | ConvertTo-Json -Depth 5 -Compress } else { '<unavailable>' }
+              throw "Upgraded client did not finish automatic startup protection; status=$lastStatus"
             }
 
             $null = Invoke-RestMethod "$dashboardURL/api/shutdown" -Method Post -WebSession $session `
@@ -2559,7 +2584,11 @@ jobs:
         with:
           name: macos-native-qualification-evidence
           path: ${{ runner.temp }}/wcf-macos-smoke-evidence
-          if-no-files-found: error
+          # Earlier harness/build failures legitimately produce no exact-package
+          # evidence; preserve the original failure instead of adding a second
+          # artifact-upload error. Successful builds still validate and consume
+          # this artifact in the candidate gate.
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Retain tagged immutable macOS candidate
