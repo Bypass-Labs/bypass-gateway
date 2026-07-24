@@ -73,6 +73,14 @@ var aiProviders = map[string]string{
 	"bridge.claudeusercontent.com":      "Claude",
 }
 
+// opaqueCONNECTDomains use TLS for a protocol or trust model that is not
+// compatible with local HTTP interception. They still traverse WCF and are
+// retained as successful CONNECT metadata in full-capture modes.
+var opaqueCONNECTDomains = []string{
+	"ls.apple.com",
+	"mtalk.google.com",
+}
+
 // pacScript builds the default selective proxy auto-config (PAC). Organization
 // policy may instead request full application coverage through
 // pacScriptForPolicy. WinINET fetches this from AutoConfigURL. Proxied traffic
@@ -1386,7 +1394,10 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A recognized provider controls AI metrics, not capture eligibility.
-	if inPolicyScope && p.ca != nil {
+	// Broad guest/admin scope also includes non-HTTP TLS and pinned system
+	// services; tunnel those opaquely so full capture does not break them or
+	// manufacture a 502 while still retaining CONNECT metadata.
+	if inPolicyScope && p.ca != nil && connectSupportsHTTPInspection(r.Host, host, provider) {
 		p.handleConnectMITM(w, r, host, provider)
 		return
 	}
@@ -1395,6 +1406,20 @@ func (p *Proxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	p.handleConnectTunnel(
 		w, r, host, provider, applicationVerdict, policyVersion, bundleVersion, policyEvaluationEvidenceProof(policyEvaluation),
 	)
+}
+
+func connectSupportsHTTPInspection(authority, rawHost, provider string) bool {
+	host := strings.TrimSuffix(strings.ToLower(strings.Trim(strings.TrimSpace(rawHost), "[]")), ".")
+	for _, domain := range opaqueCONNECTDomains {
+		if host == domain || strings.HasSuffix(host, "."+domain) {
+			return false
+		}
+	}
+	if provider != "" {
+		return true
+	}
+	_, port, err := net.SplitHostPort(authority)
+	return err != nil || port == "" || port == "443"
 }
 
 // currentApplicationDecision always reads the currently published enforcer.

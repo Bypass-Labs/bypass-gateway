@@ -151,6 +151,31 @@ func TestGuestCapturesAllTrafficLocallyWithoutPromotingAIUsage(t *testing.T) {
 	}
 }
 
+func TestConnectHTTPInspectionCompatibility(t *testing.T) {
+	tests := []struct {
+		name      string
+		authority string
+		host      string
+		provider  string
+		want      bool
+	}{
+		{name: "ordinary HTTPS", authority: "example.com:443", host: "example.com", want: true},
+		{name: "implicit HTTPS port", authority: "example.com", host: "example.com", want: true},
+		{name: "ordinary non-HTTP TLS port", authority: "example.com:5228", host: "example.com", want: false},
+		{name: "Google messaging protocol", authority: "mtalk.google.com:443", host: "mtalk.google.com", want: false},
+		{name: "Apple pinned location service", authority: "gsp57-ssl-background.ls.apple.com:443", host: "gsp57-ssl-background.ls.apple.com", want: false},
+		{name: "recognized AI custom port", authority: "api.anthropic.com:8443", host: "api.anthropic.com", provider: "Anthropic", want: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := connectSupportsHTTPInspection(test.authority, test.host, test.provider); got != test.want {
+				t.Fatalf("connectSupportsHTTPInspection(%q, %q, %q) = %t, want %t",
+					test.authority, test.host, test.provider, got, test.want)
+			}
+		})
+	}
+}
+
 func TestInfrastructureHostIsNotPromotedByProviderName(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
