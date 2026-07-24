@@ -1,11 +1,11 @@
 #!/bin/sh
 # Build the universal macOS WCF Client installer package.
 #
-# The input binary must already contain both Apple-silicon and Intel slices and
-# must report the requested version.  Local qualification can use --adhoc,
-# which signs the executable for integrity but intentionally leaves the package
-# untrusted by Gatekeeper.  Public releases must use --developer-id and then
-# notarize and staple the exact package produced here.
+# The input binary must already contain both Apple-silicon and Intel slices.
+# Its staged, signed copy must report the requested version. Local qualification
+# can use --adhoc, which signs the executable for integrity but intentionally
+# leaves the package untrusted by Gatekeeper. Public releases must use
+# --developer-id and then notarize and staple the exact package produced here.
 set -eu
 umask 022
 
@@ -124,9 +124,6 @@ case " $architectures " in *" x86_64 "*) ;; *) die "input binary lacks x86_64" ;
 build_versions="$(xcrun vtool -show-build "$binary")" || die "could not inspect deployment targets"
 [ "$(printf '%s\n' "$build_versions" | grep -c '^[[:space:]]*minos 12\.0$')" = "2" ] || \
   die "both slices must target the documented macOS 12.0 minimum"
-reported_version="$("$binary" --version 2>/dev/null)" || die "input binary failed --version"
-[ "$reported_version" = "wcf-client $version" ] || \
-  die "input binary reports '$reported_version', expected 'wcf-client $version'"
 
 output_dir="$(dirname "$output")"
 [ -d "$output_dir" ] || die "output directory does not exist: $output_dir"
@@ -275,6 +272,13 @@ fi
 codesign --verify --strict --verbose=2 "$install_dir/wcf-client"
 codesign --verify --strict --verbose=2 "$install_dir/wcf-routing-mutator"
 codesign --verify --strict --verbose=2 "$launcher_app"
+# lipo invalidates the per-slice Go signatures. macOS 26 on Apple silicon will
+# not execute that merged input until it is signed again, so validate the exact
+# staged executable only after applying the package's requested signature.
+reported_version="$("$install_dir/wcf-client" --version 2>/dev/null)" || \
+  die "signed payload binary failed --version"
+[ "$reported_version" = "wcf-client $version" ] || \
+  die "signed payload binary reports '$reported_version', expected 'wcf-client $version'"
 [ -d "$launcher_contents/_CodeSignature" ] && [ ! -L "$launcher_contents/_CodeSignature" ] && \
   [ "$(stat -f '%Lp' "$launcher_contents/_CodeSignature")" = "755" ] || \
   die "launcher signature directory is invalid"
