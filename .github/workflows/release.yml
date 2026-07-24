@@ -1723,7 +1723,7 @@ jobs:
       - name: Upload native Windows smoke failure diagnostics
         if: failure()
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-native-smoke-failure-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: warn
@@ -2209,7 +2209,7 @@ jobs:
             throw "Tagged Windows release $env:CURRENT_VERSION did not run the pinned v1.0.9 upgrade test"
           }
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-artifacts
           if-no-files-found: error
@@ -2502,7 +2502,7 @@ jobs:
 
       - name: Retain native macOS qualification evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-native-qualification-evidence
           path: ${{ runner.temp }}/wcf-macos-smoke-evidence
@@ -2511,7 +2511,7 @@ jobs:
 
       - name: Retain tagged immutable macOS candidate
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-artifacts
           path: |
@@ -2522,7 +2522,7 @@ jobs:
 
       - name: Retain local macOS QA package
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-artifacts
           path: wcf-client-macos-universal.pkg
@@ -2653,7 +2653,7 @@ jobs:
           test ! -e "$HOME/.wcf"
           test ! -e "$HOME/.config/systemd/user/wcf-client.service"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: linux-artifacts
           if-no-files-found: error
@@ -2695,7 +2695,7 @@ jobs:
           cp -r icons pkg/
           cd pkg && zip -r ../wcf-sensor-chrome.zip . && cd ..
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: extension-artifacts
           path: extension/wcf-sensor-chrome.zip
@@ -3372,7 +3372,7 @@ jobs:
           find "$EVIDENCE_DIR" -type f -exec chmod 0644 {} +
 
       - name: Retain signed macOS release qualification evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-release-qualification-evidence
           path: ${{ steps.evidence.outputs.evidence_dir }}
