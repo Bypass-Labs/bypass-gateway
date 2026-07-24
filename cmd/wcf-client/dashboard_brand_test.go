@@ -43,6 +43,9 @@ func TestDashboardBrandShieldIsServedAsImmutableSVGAsset(t *testing.T) {
 			if test.white && (!strings.Contains(body, `fill="#f6f9f7"`) || strings.Contains(body, `fill="#1d2530"`)) {
 				t.Fatal("white favicon shield does not use the permanent white treatment")
 			}
+			if test.white && !strings.Contains(body, `fill="#0e1420"`) {
+				t.Fatal("white favicon shield has no dark contrast tile for light browser chrome")
+			}
 			if strings.Contains(strings.ToLower(body), "<script") {
 				t.Fatal("brand shield contains executable script content")
 			}
