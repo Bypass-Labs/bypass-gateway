@@ -803,7 +803,7 @@ func (d *Dashboard) handleProviderStats(w http.ResponseWriter, r *http.Request) 
 	json.NewEncoder(w).Encode(d.proxy.ProviderBreakdown())
 }
 
-// handleTimeline returns 24 hourly buckets of AI request volume.
+// handleTimeline returns 24 hourly buckets of locally recorded request activity.
 func (d *Dashboard) handleTimeline(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(d.proxy.TimelineBuckets())

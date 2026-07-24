@@ -145,9 +145,9 @@ func TestNativeEnrollmentFeedbackUsesLiveRegionsAndBusyState(t *testing.T) {
 
 func TestNativeRecentRequestsDefaultsToAllCapturedActivityAndKeepsAIFiltersAvailable(t *testing.T) {
 	dashboard := string(dashboardHTML)
-	aiTraffic := `<option value="ai">AI Traffic</option>`
+	aiTraffic := `<option value="ai">AI requests</option>`
 	conversations := `<option value="conversations">Conversations</option>`
-	allRecorded := `<option value="" selected>All recorded activity</option>`
+	allRecorded := `<option value="" selected>All captured</option>`
 	if !strings.Contains(dashboard, aiTraffic) || !strings.Contains(dashboard, allRecorded) ||
 		strings.Index(dashboard, aiTraffic) > strings.Index(dashboard, conversations) {
 		t.Fatal("Recent Activity does not retain AI filters while defaulting to all captured traffic")
@@ -178,6 +178,36 @@ func TestNativeRecentRequestsDefaultsToAllCapturedActivityAndKeepsAIFiltersAvail
 	} {
 		if !strings.Contains(dashboard, required) {
 			t.Errorf("Recent Requests visibility contract is missing %q", required)
+		}
+	}
+}
+
+func TestNativeDashboardActivityTimelineSupportsValuesAndDrillDown(t *testing.T) {
+	dashboard := string(dashboardHTML)
+	for _, required := range []string{
+		`role="group" aria-label="Captured request activity by hour"`,
+		`Hover for volume. Select an hour to inspect its captured requests.`,
+		`<button type="button" class="' + cls + '"`,
+		`aria-pressed="' + String(selected) + '"'`,
+		`class="timeline-tooltip"`,
+		`b.count + ' captured request'`,
+		`onclick="selectTimelineBucket(this.dataset.hour)"`,
+		`function requestMatchesSelectedHour(entry)`,
+		`if (!requestMatchesSelectedHour(e)) return false`,
+		`id="activityFilterChips" aria-live="polite"`,
+		`id="clearActivityFilters"`,
+		`function resetActivityFilters()`,
+		`role="search" aria-label="Filter captured activity"`,
+	} {
+		if !strings.Contains(dashboard, required) {
+			t.Errorf("interactive activity contract is missing %q", required)
+		}
+	}
+	for _, id := range []string{
+		"reqSearch", "filterTraffic", "sortBy", "filterProvider", "filterMethod", "filterStatus", "filterAction",
+	} {
+		if !strings.Contains(dashboard, `<label for="`+id+`">`) {
+			t.Errorf("structured activity filter %q has no visible label", id)
 		}
 	}
 }

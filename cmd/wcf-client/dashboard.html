@@ -155,11 +155,47 @@
   .provider-name { font-size: 12px; font-weight: 500; display: flex; align-items: center; }
   .provider-meta { font-size: 10px; color: var(--text-3); }
 
-  /* Timeline */
-  .timeline-chart { display: flex; align-items: flex-end; gap: 3px; height: 64px; }
-  .timeline-bar { flex: 1; background: var(--accent); opacity: 0.12; border-radius: 2px 2px 0 0; min-height: 2px; transition: height 0.3s ease; }
-  .timeline-bar.has-data { opacity: 0.45; }
-  .timeline-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-3); margin-top: 4px; }
+  /* Activity timeline */
+  .timeline-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+  .timeline-head .card-title { margin-bottom: 2px; }
+  .timeline-kicker { font-size: 11px; color: var(--text-3); }
+  .timeline-summary { font-family: var(--mono); font-size: 10px; color: var(--text-3); text-align: right; white-space: nowrap; }
+  .timeline-chart { display: flex; align-items: flex-end; gap: 3px; height: 106px; padding-top: 36px; border-bottom: 0.5px solid var(--border-2); }
+  .timeline-bar { --bar-height: 2px; position: relative; flex: 1 1 0; align-self: stretch; min-width: 0; padding: 0; border: 0; border-radius: 3px 3px 0 0; background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+  .timeline-fill { position: absolute; inset: auto 0 0; height: var(--bar-height); min-height: 2px; border-radius: 3px 3px 0 0; background: var(--surface-3); transition: height .25s ease, background .15s ease, opacity .15s ease; }
+  .timeline-bar.has-data .timeline-fill { background: linear-gradient(180deg, var(--accent-bright), var(--accent)); opacity: .55; }
+  .timeline-bar:hover .timeline-fill, .timeline-bar:focus-visible .timeline-fill { opacity: 1; }
+  .timeline-bar.selected .timeline-fill { background: var(--accent); opacity: 1; box-shadow: 0 0 0 1px rgba(0,181,106,.32); }
+  .timeline-bar.selected::after { content: ""; position: absolute; inset: auto 0 -5px; height: 3px; border-radius: 3px; background: var(--accent); }
+  .timeline-tooltip { position: absolute; z-index: 4; left: 50%; bottom: calc(var(--bar-height) + 7px); width: max-content; max-width: 156px; padding: 6px 8px; border: 0.5px solid var(--border-2); border-radius: var(--radius-sm); background: var(--text); color: var(--bg); box-shadow: var(--shadow-md); font-family: var(--mono); font-size: 9px; line-height: 1.35; text-align: left; opacity: 0; pointer-events: none; transform: translate(-50%, 3px); transition: opacity .12s ease, transform .12s ease; }
+  .timeline-tooltip strong { display: block; font-family: var(--display); font-size: 14px; line-height: 1.1; color: inherit; }
+  .timeline-bar:hover .timeline-tooltip, .timeline-bar:focus-visible .timeline-tooltip { opacity: 1; transform: translate(-50%, 0); }
+  .timeline-bar:nth-child(-n+3) .timeline-tooltip { left: 0; transform: translate(0, 3px); }
+  .timeline-bar:nth-child(-n+3):hover .timeline-tooltip, .timeline-bar:nth-child(-n+3):focus-visible .timeline-tooltip { transform: translate(0, 0); }
+  .timeline-bar:nth-last-child(-n+3) .timeline-tooltip { right: 0; left: auto; transform: translate(0, 3px); }
+  .timeline-bar:nth-last-child(-n+3):hover .timeline-tooltip, .timeline-bar:nth-last-child(-n+3):focus-visible .timeline-tooltip { transform: translate(0, 0); }
+  .timeline-labels { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 9px; color: var(--text-3); margin-top: 7px; text-transform: uppercase; letter-spacing: .04em; }
+
+  /* Activity filters */
+  .activity-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .activity-card-head .card-title { margin-bottom: 0; }
+  .activity-result-count { font-family: var(--mono); font-size: 10px; color: var(--text-3); text-align: right; }
+  .activity-toolbar { padding: 12px; margin-bottom: 12px; border: 0.5px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
+  .filter-primary { display: grid; grid-template-columns: minmax(240px, 1fr) 156px 136px; gap: 8px; align-items: end; }
+  .filter-secondary { display: grid; grid-template-columns: repeat(4, minmax(104px, 1fr)) auto; gap: 8px; align-items: end; margin-top: 8px; padding-top: 8px; border-top: 0.5px solid var(--border); }
+  .filter-field { min-width: 0; }
+  .filter-field label { display: block; margin: 0 0 4px; font-family: var(--mono); font-size: 9px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
+  .filter-field input, .filter-field select { width: 100%; }
+  .filter-search-wrap { position: relative; }
+  .filter-search-wrap svg { position: absolute; left: 10px; top: 50%; width: 14px; height: 14px; color: var(--text-3); transform: translateY(-50%); pointer-events: none; }
+  #reqSearch { padding-left: 32px !important; }
+  .filter-reset { min-width: 92px; }
+  .filter-context { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; margin-bottom: 8px; }
+  .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filter-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 0 5px 0 9px; border: 0.5px solid rgba(0,181,106,.28); border-radius: 999px; background: var(--success-bg); color: var(--success-fg); font-family: var(--mono); font-size: 10px; }
+  .filter-chip button { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; }
+  .filter-chip button:hover { background: rgba(0,0,0,.07); }
+  .filter-hint { margin-left: auto; font-size: 10px; color: var(--text-3); }
 
   /* Request groups */
   .req-group-header { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-3); padding: 10px 0 4px; }
@@ -236,7 +272,6 @@
     border-radius: var(--radius-md) !important; background: var(--surface-2) !important;
     color: var(--text) !important; font-family: var(--font) !important;
   }
-  #reqSearch { padding-left: 10px !important; }
   #filterTraffic:focus, #filterProvider:focus, #filterMethod:focus, #filterStatus:focus,
   #filterAction:focus, #sortBy:focus, #reqSearch:focus {
     border-color: var(--accent) !important; background: var(--surface) !important;
@@ -244,7 +279,6 @@
     outline: 0 !important;
   }
   .provider-card { border: 0.5px solid var(--border); }
-  .timeline-bar { background: linear-gradient(180deg, var(--accent-bright), var(--accent)); }
   .badge { font-family: var(--mono); font-weight: 600; }
   #policySyncBand, #roleQuotaBand { border-radius: var(--radius-md); border-top: 0.5px solid var(--border); border-right: 0.5px solid var(--border); border-bottom: 0.5px solid var(--border); }
   #noTrafficBanner { box-shadow: none; }
@@ -258,6 +292,10 @@
     .header { align-items: flex-start; }
     .header-right { flex-direction: column; align-items: flex-end; }
     .header-email { max-width: 170px; }
+    .filter-primary { grid-template-columns: minmax(0, 1fr) minmax(120px, .55fr); }
+    .filter-primary .filter-field:first-child { grid-column: 1 / -1; }
+    .filter-secondary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .filter-reset { grid-column: 1 / -1; width: 100%; }
   }
   @media (max-width: 520px) {
     .mode-cards { grid-template-columns: 1fr; }
@@ -266,6 +304,23 @@
     .header-right { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
     .header-email { max-width: calc(100vw - 120px); }
     .stats { gap: 8px; }
+    .timeline-head { align-items: baseline; }
+    .timeline-kicker { display: none; }
+    .timeline-chart { gap: 2px; }
+    .timeline-bar:nth-child(-n+6) .timeline-tooltip { right: auto; left: 0; transform: translate(0, 3px); }
+    .timeline-bar:nth-child(-n+6):hover .timeline-tooltip, .timeline-bar:nth-child(-n+6):focus-visible .timeline-tooltip { transform: translate(0, 0); }
+    .timeline-bar:nth-last-child(-n+6) .timeline-tooltip { right: 0; left: auto; transform: translate(0, 3px); }
+    .timeline-bar:nth-last-child(-n+6):hover .timeline-tooltip, .timeline-bar:nth-last-child(-n+6):focus-visible .timeline-tooltip { transform: translate(0, 0); }
+    .filter-context { align-items: flex-start; flex-direction: column; }
+    .filter-hint { margin-left: 0; }
+    .req-row { flex-wrap: wrap; }
+    .req-host { flex: 1 1 112px; }
+    .req-fill { display: none; }
+    .req-prompt-preview { padding-left: 0; }
+  }
+  @media (max-width: 350px) {
+    .filter-primary, .filter-secondary { grid-template-columns: 1fr; }
+    .filter-primary .filter-field:first-child, .filter-reset { grid-column: auto; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
@@ -430,50 +485,90 @@
   </div>
 
   <!-- Timeline -->
-  <div class="card section">
-    <div class="card-title">Activity <span style="font-weight:400;color:var(--text-3)">(24h)</span></div>
-    <div class="timeline-chart" id="timelineChart"></div>
+  <div class="card section" id="activityTimelineCard">
+    <div class="timeline-head">
+      <div>
+        <div class="card-title">Activity · last 24 hours</div>
+        <div class="timeline-kicker">Hover for volume. Select an hour to inspect its captured requests.</div>
+      </div>
+      <div class="timeline-summary" id="timelineSummary" aria-live="polite">No captured requests</div>
+    </div>
+    <div class="timeline-chart" id="timelineChart" role="group" aria-label="Captured request activity by hour"></div>
     <div class="timeline-labels">
       <span>24h ago</span><span>18h</span><span>12h</span><span>6h</span><span>Now</span>
     </div>
   </div>
 
   <!-- Requests -->
-  <div class="card section">
-    <div class="card-title" style="margin-bottom:8px;">Recent Activity</div>
-    <!-- Search + Filters -->
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-      <select id="filterTraffic" aria-label="Traffic type" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="ai">AI Traffic</option>
-        <option value="conversations">Conversations</option>
-        <option value="policy">Policy decisions</option>
-        <option value="" selected>All recorded activity</option>
-      </select>
-      <input type="search" id="reqSearch" aria-label="Search recent requests" placeholder="Search host, path, body, headers..." oninput="applyFilters()" style="flex:1;min-width:160px;height:30px;font-size:12px;padding:0 8px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);">
-      <select id="filterProvider" aria-label="Provider" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="">All providers</option>
-      </select>
-      <select id="filterMethod" aria-label="HTTP method" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="">All methods</option>
-        <option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option><option>CONNECT</option>
-      </select>
-      <select id="filterStatus" aria-label="HTTP status" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="">All status</option>
-        <option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option>
-      </select>
-      <select id="filterAction" aria-label="Request action" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="">All actions</option>
-        <option>pending</option><option>proxied</option><option>direct</option><option>blocked</option><option>error</option>
-      </select>
-      <select id="sortBy" aria-label="Sort recent requests" onchange="applyFilters()" style="height:30px;font-size:11px;border:0.5px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);padding:0 6px;">
-        <option value="time">Sort: newest</option>
-        <option value="time-asc">Sort: oldest</option>
-        <option value="duration">Sort: slowest</option>
-        <option value="size">Sort: largest</option>
-        <option value="status">Sort: status</option>
-      </select>
+  <div class="card section" id="recentActivityCard">
+    <div class="activity-card-head">
+      <div class="card-title">Recent Activity</div>
+      <div id="reqFilterCount" class="activity-result-count" role="status" aria-live="polite"></div>
     </div>
-    <div id="reqFilterCount" role="status" aria-live="polite" style="font-size:11px;color:var(--text-3);margin-bottom:6px;"></div>
+    <div class="activity-toolbar" role="search" aria-label="Filter captured activity">
+      <div class="filter-primary">
+        <div class="filter-field">
+          <label for="reqSearch">Search activity</label>
+          <div class="filter-search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input type="search" id="reqSearch" aria-label="Search recent requests" placeholder="Host, path, prompt, header…" oninput="applyFilters()">
+          </div>
+        </div>
+        <div class="filter-field">
+          <label for="filterTraffic">Activity type</label>
+          <select id="filterTraffic" onchange="applyFilters()">
+            <option value="ai">AI requests</option>
+            <option value="conversations">Conversations</option>
+            <option value="policy">Policy decisions</option>
+            <option value="" selected>All captured</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="sortBy">Order</label>
+          <select id="sortBy" onchange="applyFilters()">
+            <option value="time">Newest first</option>
+            <option value="time-asc">Oldest first</option>
+            <option value="duration">Slowest first</option>
+            <option value="size">Largest first</option>
+            <option value="status">Status code</option>
+          </select>
+        </div>
+      </div>
+      <div class="filter-secondary">
+        <div class="filter-field">
+          <label for="filterProvider">Provider</label>
+          <select id="filterProvider" onchange="applyFilters()">
+            <option value="">Any provider</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterMethod">Method</label>
+          <select id="filterMethod" onchange="applyFilters()">
+            <option value="">Any method</option>
+            <option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option><option>CONNECT</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterStatus">Status</label>
+          <select id="filterStatus" onchange="applyFilters()">
+            <option value="">Any status</option>
+            <option value="2">2xx success</option><option value="3">3xx redirect</option><option value="4">4xx client</option><option value="5">5xx server</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterAction">Outcome</label>
+          <select id="filterAction" onchange="applyFilters()">
+            <option value="">Any outcome</option>
+            <option>pending</option><option>proxied</option><option>direct</option><option>blocked</option><option>error</option>
+          </select>
+        </div>
+        <button class="btn btn-sm btn-ghost filter-reset" id="clearActivityFilters" type="button" onclick="resetActivityFilters()" disabled>Reset filters</button>
+      </div>
+    </div>
+    <div class="filter-context">
+      <div class="filter-chips" id="activityFilterChips" aria-live="polite"></div>
+      <div class="filter-hint">Select a row to inspect request and response details.</div>
+    </div>
     <div id="reqLogContainer">
       <div class="req-empty">No requests detected yet.</div>
     </div>
@@ -579,6 +674,8 @@ let gatewayConnected = false;
 let openDetailId = null; // tracks which detail panel is open — skip re-render when set
 let currentPage = 0;
 var PAGE_SIZE = 25;
+var latestTimelineBuckets = [];
+var selectedTimelineHour = '';
 
 const PROVIDER_COLORS = {
   'OpenAI': '#10A37F',
@@ -1072,20 +1169,85 @@ async function fetchTimeline() {
 function renderTimeline(buckets) {
   var chart = document.getElementById('timelineChart');
   if (!buckets || buckets.length === 0) return;
+  latestTimelineBuckets = buckets;
 
   var max = 1;
+  var total = 0;
+  var bucketKeys = {};
   for (var i = 0; i < buckets.length; i++) {
     if (buckets[i].count > max) max = buckets[i].count;
+    total += buckets[i].count;
+    var key = timelineBucketKey(buckets[i].hour);
+    if (key) bucketKeys[key] = true;
+  }
+  if (selectedTimelineHour && !bucketKeys[selectedTimelineHour]) {
+    selectedTimelineHour = '';
   }
 
   var html = '';
   for (var i = 0; i < buckets.length; i++) {
     var b = buckets[i];
-    var h = Math.max(2, Math.round((b.count / max) * 60));
+    var h = Math.max(2, Math.round((b.count / max) * 66));
+    var hourKey = timelineBucketKey(b.hour);
+    var range = formatTimelineRange(b.hour);
+    var selected = hourKey && hourKey === selectedTimelineHour;
     var cls = b.count > 0 ? 'timeline-bar has-data' : 'timeline-bar';
-    html += '<div class="' + cls + '" style="height:' + h + 'px" title="' + b.count + ' requests"></div>';
+    if (selected) cls += ' selected';
+    var requestLabel = b.count + ' captured request' + (b.count === 1 ? '' : 's');
+    html += '<button type="button" class="' + cls + '" style="--bar-height:' + h + 'px"' +
+      ' data-hour="' + esc(hourKey) + '" aria-pressed="' + String(selected) + '"' +
+      ' aria-label="' + esc(range + ', ' + requestLabel + '. Select to filter recent activity.') + '"' +
+      ' onclick="selectTimelineBucket(this.dataset.hour)">' +
+        '<span class="timeline-fill" aria-hidden="true"></span>' +
+        '<span class="timeline-tooltip" aria-hidden="true"><strong>' + b.count + '</strong>' +
+          (b.count === 1 ? 'request' : 'requests') + ' · ' + esc(range) + '</span>' +
+      '</button>';
   }
   chart.innerHTML = html;
+  document.getElementById('timelineSummary').textContent = total === 0 ?
+    'No captured requests' :
+    total + ' captured \u00b7 peak ' + max + '/hour';
+  updateActivityFilterUI();
+}
+
+function timelineBucketKey(hour) {
+  var date = new Date(hour);
+  return isNaN(date.getTime()) ? '' : date.toISOString();
+}
+
+function formatTimelineRange(hour) {
+  var start = new Date(hour);
+  if (isNaN(start.getTime())) return 'Unknown hour';
+  var end = new Date(start.getTime() + 60 * 60 * 1000);
+  var day = start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  var startTime = start.toLocaleTimeString([], { hour: 'numeric' });
+  var endTime = end.toLocaleTimeString([], { hour: 'numeric' });
+  return day + ', ' + startTime + '\u2013' + endTime;
+}
+
+function selectTimelineBucket(hour) {
+  if (!hour) return;
+  selectedTimelineHour = selectedTimelineHour === hour ? '' : hour;
+  renderTimeline(latestTimelineBuckets);
+  applyFilters();
+  if (selectedTimelineHour) {
+    var activityCard = document.getElementById('recentActivityCard');
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    activityCard.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  }
+}
+
+function clearTimelineFilter() {
+  selectedTimelineHour = '';
+  renderTimeline(latestTimelineBuckets);
+  applyFilters();
+}
+
+function requestMatchesSelectedHour(entry) {
+  if (!selectedTimelineHour) return true;
+  var timestamp = new Date(entry.timestamp).getTime();
+  var start = new Date(selectedTimelineHour).getTime();
+  return !isNaN(timestamp) && !isNaN(start) && timestamp >= start && timestamp < start + 60 * 60 * 1000;
 }
 
 // ─── Requests ───
@@ -1118,7 +1280,7 @@ function populateProviderFilter(entries) {
     if (entries[i].provider && !seen[entries[i].provider]) seen[entries[i].provider] = true;
   }
   var cur = sel.value;
-  sel.innerHTML = '<option value="">All providers</option>';
+  sel.innerHTML = '<option value="">Any provider</option>';
   Object.keys(seen).sort().forEach(function(p) {
     sel.innerHTML += '<option>' + esc(p) + '</option>';
   });
@@ -1136,6 +1298,7 @@ function applyFilters(resetPage) {
   var sortBy = document.getElementById('sortBy').value;
 
   var filtered = allRequests.filter(function(e) {
+    if (!requestMatchesSelectedHour(e)) return false;
     if (traffic === 'conversations' && !e.is_conversation) return false;
     if (traffic === 'ai' && !e.provider) return false;
     if (traffic === 'policy' && e.action !== 'blocked' && !e.verdict && !e.application_disposition) return false;
@@ -1164,8 +1327,71 @@ function applyFilters(resetPage) {
 
   var countEl = document.getElementById('reqFilterCount');
   countEl.textContent = filtered.length + ' of ' + allRequests.length + ' requests';
+  updateActivityFilterUI();
 
   renderRequests(filtered);
+}
+
+function activityFilterCount() {
+  var count = selectedTimelineHour ? 1 : 0;
+  ['reqSearch', 'filterTraffic', 'filterProvider', 'filterMethod', 'filterStatus', 'filterAction'].forEach(function(id) {
+    if (document.getElementById(id).value) count++;
+  });
+  if (document.getElementById('sortBy').value !== 'time') count++;
+  return count;
+}
+
+function updateActivityFilterUI() {
+  var chips = document.getElementById('activityFilterChips');
+  var reset = document.getElementById('clearActivityFilters');
+  if (!chips || !reset) return;
+
+  var html = '';
+  if (selectedTimelineHour) {
+    html += '<span class="filter-chip">Hour · ' + esc(formatTimelineRange(selectedTimelineHour)) +
+      '<button type="button" aria-label="Remove hour filter" onclick="clearTimelineFilter()">\u00d7</button></span>';
+  }
+
+  [
+    ['reqSearch', 'Search'],
+    ['filterTraffic', 'Type'],
+    ['filterProvider', 'Provider'],
+    ['filterMethod', 'Method'],
+    ['filterStatus', 'Status'],
+    ['filterAction', 'Outcome'],
+    ['sortBy', 'Order']
+  ].forEach(function(filter) {
+    var control = document.getElementById(filter[0]);
+    var isDefaultSort = filter[0] === 'sortBy' && control.value === 'time';
+    if (!control.value || isDefaultSort) return;
+    var value = control.tagName === 'SELECT' ?
+      control.options[control.selectedIndex].textContent :
+      '\u201c' + control.value + '\u201d';
+    html += '<span class="filter-chip">' + esc(filter[1] + ' · ' + value) +
+      '<button type="button" aria-label="Remove ' + esc(filter[1]) + ' filter" onclick="clearActivityFilter(\'' + filter[0] + '\')">\u00d7</button></span>';
+  });
+  chips.innerHTML = html;
+
+  var active = activityFilterCount();
+  reset.disabled = active === 0;
+  reset.textContent = active > 0 ? 'Reset filters · ' + active : 'Reset filters';
+}
+
+function clearActivityFilter(id) {
+  var control = document.getElementById(id);
+  if (!control) return;
+  control.value = id === 'sortBy' ? 'time' : '';
+  applyFilters();
+}
+
+function resetActivityFilters() {
+  ['reqSearch', 'filterTraffic', 'filterProvider', 'filterMethod', 'filterStatus', 'filterAction'].forEach(function(id) {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('sortBy').value = 'time';
+  selectedTimelineHour = '';
+  renderTimeline(latestTimelineBuckets);
+  applyFilters();
 }
 
 function buildSessions(entries) {
