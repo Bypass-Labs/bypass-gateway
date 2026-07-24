@@ -4436,14 +4436,33 @@ test.describe('presentation-safe controls', () => {
 
   test('Events restores filters, uses the selected range, and clamps an empty stale page', async ({ page }) => {
     let statsShouldFail = false;
+    let statsRequestsInFlight = 0;
+    let holdNextStats = false;
+    let heldStatsStarted = false;
+    let releaseHeldStats: (() => void) | null = null;
     const decisionPages: number[] = [];
-    await page.route('**/api/dashboard/stats*', route => statsShouldFail
-      ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'event stats unavailable' }) })
-      : route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ total_requests: 41, block_count: 1, monitor_count: 2, allow_count: 38 }),
-        }));
+    await page.route('**/api/dashboard/stats*', async route => {
+      statsRequestsInFlight++;
+      const shouldFail = statsShouldFail;
+      try {
+        if (holdNextStats) {
+          holdNextStats = false;
+          heldStatsStarted = true;
+          await new Promise<void>(resolve => {
+            releaseHeldStats = resolve;
+          });
+        }
+        return shouldFail
+          ? await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'event stats unavailable' }) })
+          : await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ total_requests: 41, block_count: 1, monitor_count: 2, allow_count: 38 }),
+            });
+      } finally {
+        statsRequestsInFlight--;
+      }
+    });
     await page.route('**/api/admin/roles*', route => route.fulfill({
       status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'security_analyst', name: 'Security analyst' }]),
     }));
@@ -4472,12 +4491,19 @@ test.describe('presentation-safe controls', () => {
     await expect.poll(() => decisionPages).toEqual(expect.arrayContaining([4, 1]));
     await expect(page.locator('#evPaging')).toContainText('page 1 of 1');
 
+    await expect.poll(() => statsRequestsInFlight).toBe(0);
+    holdNextStats = true;
     await page.evaluate(() => (window as typeof window & { setDashboardRange: (range: string) => void }).setDashboardRange('7d'));
     await expect(page.locator('[data-events-range="7d"]')).toContainText('last 7 days');
     await expect(page.locator('#evSearch')).toHaveValue('policy_block');
+    await expect.poll(() => heldStatsStarted).toBe(true);
 
     statsShouldFail = true;
-    await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('events'));
+    try {
+      await page.evaluate(() => (window as typeof window & { nav: (view: string) => void }).nav('events'));
+    } finally {
+      releaseHeldStats?.();
+    }
     await expect(page.locator('[data-admin-error="events-stats"]')).toContainText('event stats unavailable');
     await expect(page.locator('[data-events-range]')).toHaveCount(0);
     await expect(page.locator('#evSearch')).toHaveValue('policy_block');
