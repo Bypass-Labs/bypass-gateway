@@ -2241,6 +2241,11 @@ jobs:
           name: extension-artifacts
           path: ${{ runner.temp }}/wcf-extension-candidate
 
+      - name: Install native macOS test dependencies
+        run: |
+          brew install ripgrep
+          command -v rg
+
       - name: Native macOS client tests
         run: |
           go test -race -count=1 -timeout 10m ./cmd/wcf-client
