@@ -71,6 +71,9 @@ export function applyI18n(root = document) {
   root.querySelectorAll('[data-i18n-ph]').forEach((el) => {
     el.setAttribute('placeholder', t(el.getAttribute('data-i18n-ph')));
   });
+  root.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+    el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria-label')));
+  });
 }
 
 // Department-name map (the 11 departments served by /api/employees).
@@ -97,6 +100,12 @@ export const CATALOG = {
     'product': 'AI Gateway · live demo',
     'audited_suffix': 'audit evidence',
     'btn_reset': 'Reset',
+    'dashboard_link': '← Dashboard',
+    'language_label': 'Language',
+    'reset_scenario': 'Reset scenario',
+    'persona_lens': 'Persona lens',
+    'live_scene': 'Live scene',
+    'right_rail': 'Right rail',
     'btn_docs': 'Docs',
     'demo_strip': 'Watching: Meridian Regional Bank — a fictional demo company',
     'demo_take_control': 'Take control →',
@@ -272,6 +281,12 @@ export const CATALOG = {
     'product': 'AI Gateway · живая демонстрация',
     'audited_suffix': 'данные аудита',
     'btn_reset': 'Сбросить',
+    'dashboard_link': '← Дашборд',
+    'language_label': 'Язык',
+    'reset_scenario': 'Сбросить сценарий',
+    'persona_lens': 'Роль наблюдателя',
+    'live_scene': 'Живой сценарий',
+    'right_rail': 'Боковая панель',
     'btn_docs': 'Документация',
     'demo_strip': 'Наблюдение: Меридиан Региональный Банк — вымышленная демо-компания',
     'demo_take_control': 'Перейти к управлению →',

@@ -457,6 +457,38 @@ test.describe('presentation-safe controls', () => {
     await expect(page.getByRole('button', { name:'Создать определение', exact:true })).toBeVisible();
   });
 
+  test('demo locale applies document language and accessible chrome across reloads', async ({ page }) => {
+    await mockWorkspaceCatalog(page);
+    await page.goto('/demo?lens=ciso&lang=ru');
+
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    await expect(page.locator('[data-i18n="demo_strip"]')).toContainText('Наблюдение:');
+    await expect(page.getByRole('link', { name:'← Дашборд', exact:true })).toBeVisible();
+    await expect(page.getByRole('group', { name:'Язык', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Сбросить сценарий', exact:true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name:'Роль наблюдателя', exact:true })).toBeVisible();
+    await expect(page.getByRole('region', { name:'Живой сценарий', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Выбрать сотрудника', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Предыдущий шаг', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Пауза', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Следующий шаг', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Сотрудники', exact:true })).toBeVisible();
+
+    await page.reload({ waitUntil:'domcontentloaded' });
+    await expect(page.locator('html')).toHaveAttribute('lang','ru');
+    expect(new URL(page.url()).searchParams.get('lens')).toBe('ciso');
+
+    await Promise.all([
+      page.waitForNavigation({ waitUntil:'domcontentloaded' }),
+      page.locator('.ws-lang-btn[data-lang="en"]').click(),
+    ]);
+    await expect(page.locator('html')).toHaveAttribute('lang','en');
+    expect(new URL(page.url()).searchParams.get('lens')).toBe('ciso');
+    await expect(page.getByRole('link', { name:'← Dashboard', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Choose identity', exact:true })).toBeVisible();
+    await expect(page.getByRole('button', { name:'Employees', exact:true })).toBeVisible();
+  });
+
   test('invitation deep links resume after a tab restart without browser-stored credentials', async ({ page, context }) => {
     const invitation = 'wci_' + 'R'.repeat(43);
     const previewBodies: Array<Record<string, unknown>> = [];

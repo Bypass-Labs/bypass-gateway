@@ -20,12 +20,12 @@
       <span class="ws-pulse-dot"></span><span id="audit-count">…</span> <span data-i18n="audited_suffix">audit evidence</span>
     </div>
     <div class="ws-actions">
-      <a class="ws-btn" href="/app?tenant=meridian&amp;demo=1&amp;view=overview" style="text-decoration:none">← Dashboard</a>
-      <div class="ws-lang" id="lang-toggle" role="group" aria-label="Language">
+      <a class="ws-btn" href="/app?tenant=meridian&amp;demo=1&amp;view=overview" style="text-decoration:none" data-i18n="dashboard_link">← Dashboard</a>
+      <div class="ws-lang" id="lang-toggle" role="group" aria-label="Language" data-i18n-aria-label="language_label">
         <button class="ws-lang-btn" data-lang="en" type="button">EN</button>
         <button class="ws-lang-btn" data-lang="ru" type="button">RU</button>
       </div>
-      <button class="ws-btn" id="btn-reset" type="button" aria-label="Reset scenario"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> <span data-i18n="btn_reset">Reset</span></button>
+      <button class="ws-btn" id="btn-reset" type="button" aria-label="Reset scenario" data-i18n-aria-label="reset_scenario"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> <span data-i18n="btn_reset">Reset</span></button>
     </div>
   </header>
 
@@ -34,10 +34,10 @@
     <a href="/app?tenant=meridian&amp;demo=1&amp;view=playground" style="font-size:12px;font-weight:500;color:var(--accent,#6366f1);text-decoration:none;" data-i18n="demo_take_control">Take control &rarr;</a>
   </div>
 
-  <nav class="lens-bar" id="lens-bar" aria-label="Persona lens"></nav>
+  <nav class="lens-bar" id="lens-bar" aria-label="Persona lens" data-i18n-aria-label="persona_lens"></nav>
 
   <main class="ws-main">
-    <section class="scene-stage" aria-label="Live scene">
+    <section class="scene-stage" aria-label="Live scene" data-i18n-aria-label="live_scene">
       <div class="stage-hint">
         <span><span class="pulse-dot" aria-hidden="true"></span> <span data-i18n="stage_live" id="stage-source">scenario loop · source shown per result</span></span>
         <span id="stage-beat-label" style="margin-left:8px"></span>
@@ -48,19 +48,19 @@
       <div id="scene-pipeline" class="pipeline"></div>
       <div id="narrator-mount"></div>
       <div class="stage-cta-row">
-        <button class="cta-take" id="btn-explore" type="button" aria-label="Choose identity"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> <span data-i18n="cta_pick">Choose identity</span></button>
+        <button class="cta-take" id="btn-explore" type="button" aria-label="Choose identity" data-i18n-aria-label="cta_pick"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> <span data-i18n="cta_pick">Choose identity</span></button>
       </div>
       <div class="stage-controls">
-        <button id="btn-prev" type="button" aria-label="Previous step"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
-        <button id="btn-pause" type="button" aria-label="Pause scenario"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></button>
-        <button id="btn-next" type="button" aria-label="Next step"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
+        <button id="btn-prev" type="button" aria-label="Previous step" data-i18n-aria-label="ctl_prev"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
+        <button id="btn-pause" type="button" aria-label="Pause scenario" data-i18n-aria-label="ctl_pause"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></button>
+        <button id="btn-next" type="button" aria-label="Next step" data-i18n-aria-label="ctl_next"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
       </div>
     </section>
-    <aside class="rail" id="rail-mount" aria-label="Right rail"></aside>
+    <aside class="rail" id="rail-mount" aria-label="Right rail" data-i18n-aria-label="right_rail"></aside>
   </main>
 
   <footer class="drawer-strip">
-    <button class="drawer-tab" data-drawer="employees" aria-label="Employees"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> <span data-i18n="drawer_tab_employees">Employees</span></button>
+    <button class="drawer-tab" data-drawer="employees" aria-label="Employees" data-i18n-aria-label="drawer_tab_employees"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> <span data-i18n="drawer_tab_employees">Employees</span></button>
     <span class="drawer-strip-meta" data-i18n="drawer_strip_meta">gateway trace · policy engine</span>
   </footer>
 
