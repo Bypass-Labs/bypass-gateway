@@ -1065,14 +1065,17 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
             environment_cleared = self.clear_exact_environment()
         except Exception:
             environment_cleared = False
-        # Require two consecutive configured dwell windows.  The second catches
-        # a delayed reapply scheduled just after a naive one-window cleanup.
+        # Require two consecutive configured dwell windows. Remove any exact
+        # PAC reapply observed during that period, but never qualify a cleanup
+        # that had to race another routing owner.
+        pac_reapplied = False
         quiet_deadline = time.monotonic() + (2 * self.args.cleanup_dwell_seconds)
         hard_deadline = quiet_deadline + self.args.cleanup_dwell_seconds
         while True:
             try:
                 intervened = False
                 if self.exact_enabled_services():
+                    pac_reapplied = True
                     pac_disabled = self.disable_exact_pac() and pac_disabled
                     intervened = True
                 if not self.bound_pac_services_disabled():
@@ -1128,6 +1131,7 @@ for (const pair of """ + json.dumps(pairs, separators=(",", ":")) + """) {
             and pac_disabled
             and environment_cleared
             and final_safe
+            and not pac_reapplied
             and not self.evidence_failed
             and (reason != "finish_requested" or authenticated_shutdown)
             and (reason != "finish_requested" or self.launch_agent_quiesce_count == 0)
