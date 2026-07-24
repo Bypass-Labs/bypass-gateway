@@ -770,7 +770,7 @@ type TimelineBucket struct {
 	Count int64     `json:"count"`
 }
 
-// HourlyTimeline tracks AI request volume per hour for the last 24 hours.
+// HourlyTimeline tracks request volume per hour for the last 24 hours.
 type HourlyTimeline struct {
 	mu      sync.Mutex
 	buckets [24]int64
