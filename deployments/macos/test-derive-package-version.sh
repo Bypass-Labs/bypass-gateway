@@ -154,8 +154,41 @@ set -e
 }
 
 current_version="$($helper --repo "$repo_root")"
-[[ "$current_version" == '1.0.224' ]] || {
-  echo "current branch package version is $current_version, expected 1.0.224 from v1.0.223" >&2
+[[ "$current_version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+  echo "current branch package version is not strict semver: $current_version" >&2
+  exit 1
+}
+exact_repo_tag="$(git -C "$repo_root" tag --points-at HEAD | awk '/^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ { print }')"
+if [[ -n "$exact_repo_tag" ]]; then
+  [[ "$exact_repo_tag" != *$'\n'* ]] || {
+    echo 'current branch has multiple exact strict semver tags' >&2
+    exit 1
+  }
+  expected_current_version="${exact_repo_tag#v}"
+else
+  highest_merged_version="$(git -C "$repo_root" tag --merged HEAD | python3 -c '
+import re, sys
+versions = []
+for raw in sys.stdin:
+    match = re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", raw.strip())
+    if match:
+        versions.append(tuple(int(value) for value in match.groups()))
+if versions:
+    print(".".join(str(value) for value in max(versions)))
+')"
+  [[ -n "$highest_merged_version" ]] || {
+    echo 'current branch has no merged strict semver baseline' >&2
+    exit 1
+  }
+  expected_current_version="$(python3 - "$highest_merged_version" <<'PY'
+import sys
+major, minor, patch = (int(value) for value in sys.argv[1].split("."))
+print(f"{major}.{minor}.{patch + 1}")
+PY
+)"
+fi
+[[ "$current_version" == "$expected_current_version" ]] || {
+  echo "current branch package version is $current_version, expected $expected_current_version from repository tag history" >&2
   exit 1
 }
 
