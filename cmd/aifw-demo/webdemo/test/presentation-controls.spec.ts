@@ -2754,7 +2754,14 @@ test.describe('presentation-safe controls', () => {
       };
     });
 
+    const policyReady = page.waitForResponse(response => {
+      const request = response.request();
+      return request.method() === 'GET'
+        && new URL(response.url()).pathname === '/api/admin/policy'
+        && response.ok();
+    });
     await page.goto('/app?tenant=acme&view=rules');
+    await policyReady;
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem('managed-rules-stalled'))).toBe('1');
     await page.clock.fastForward(10_001);
     const managedRule = page.getByRole('button', { name:'Ignore-prior-instructions override' });
