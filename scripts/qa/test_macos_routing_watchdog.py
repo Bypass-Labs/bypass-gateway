@@ -290,6 +290,18 @@ class WatchdogTests(unittest.TestCase):
             "    for name in state['services']: print(name)\n"
             "elif len(args) == 2 and args[0] == '-getautoproxyurl':\n"
             "    item = state['services'][args[1]]\n"
+            "    threshold = state.get('pac_reenable_after_disabled_inspections')\n"
+            "    if (args[1] == 'Wi-Fi' and not item['enabled'] and\n"
+            "            isinstance(threshold, int) and threshold > 0 and\n"
+            "            not state.get('pac_reenable_fired')):\n"
+            "        inspections = state.get('pac_disabled_inspections', 0) + 1\n"
+            "        state['pac_disabled_inspections'] = inspections\n"
+            "        if inspections >= threshold:\n"
+            "            item['enabled'] = True\n"
+            "            state['pac_reenable_fired'] = True\n"
+            "            state.setdefault('mutations', []).append(\n"
+            "                ['-setautoproxystate', args[1], 'on'])\n"
+            "        save_state()\n"
             "    print('URL: ' + item['url'])\n"
             "    print('Enabled: ' + ('Yes' if item['enabled'] else 'No'))\n"
             "elif len(args) == 2 and args[0] in "
@@ -1332,31 +1344,22 @@ class WatchdogTests(unittest.TestCase):
         trips = [item for item in self.events(event_log) if item["event"] == "watchdog_tripped"]
         self.assertEqual([item["reason"] for item in trips], ["production_owner_identity_lost"])
 
-    def test_production_delayed_reenable_is_removed_and_fails_closed(self) -> None:
+    def test_production_reapplied_route_is_removed_and_fails_closed(self) -> None:
         self.reset_network()
         client = self.start_production_client()
+        state = self.state()
+        state["pac_reenable_after_disabled_inspections"] = 2
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
         command, _, ready_file, finish_file, environment = self.production_command(
-            "production-delayed-reenable", os.getpid(), client.pid
+            "production-reapplied-route", os.getpid(), client.pid
         )
         watchdog = subprocess.Popen(command, env=environment)
         self.addCleanup(self.stop_process, watchdog)
         self.wait_for(ready_file.exists, timeout=8)
-
-        def reenable_after_naive_dwell() -> None:
-            self.wait_for(lambda: bool(self.state().get("mutations")), timeout=5)
-            time.sleep(0.35)
-            subprocess.run(
-                [str(self.networksetup), "-setautoproxystate", "Wi-Fi", "on"],
-                check=True,
-            )
-
-        thread = threading.Thread(target=reenable_after_naive_dwell)
-        thread.start()
         self.request_finish(finish_file)
         self.assertEqual(watchdog.wait(timeout=8), 71)
-        thread.join(timeout=2)
-        self.assertFalse(thread.is_alive())
         final = self.state()
+        self.assertTrue(final["pac_reenable_fired"])
         self.assertFalse(final["services"]["Wi-Fi"]["enabled"])
         self.assertIsNotNone(client.poll())
         self.assertGreaterEqual(final["mutations"].count(
