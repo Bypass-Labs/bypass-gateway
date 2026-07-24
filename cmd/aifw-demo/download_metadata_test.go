@@ -1633,4 +1633,33 @@ func TestWindowsReleaseSmokeAndManifestClaimStayBound(t *testing.T) {
 		!strings.Contains(uploadStep, "if-no-files-found: warn") {
 		t.Fatal("native diagnostics upload must run only on failure and must not mask the original smoke failure")
 	}
+
+	upgradeRequirement := strings.Index(workflowText[upgradeSmoke:], "- name: Require native upgrade validation for tagged Windows releases")
+	if upgradeRequirement < 0 {
+		t.Fatal("release workflow is missing the tagged Windows upgrade requirement after the native upgrade smoke")
+	}
+	upgradeStep := workflowText[upgradeSmoke : upgradeSmoke+upgradeRequirement]
+	for _, required := range []string{
+		"$startupProtectionReady = $false",
+		"-not $status.routing_busy",
+		"$status.system_proxy_set",
+		"$status.routing_state -eq 'ready'",
+		"-not $status.routing_partial",
+		"$status.tls_trusted",
+		"-not $status.tls_trust_cleanup_required",
+		"$status.enforcement_ready",
+		"Upgraded client did not finish automatic startup protection",
+	} {
+		if !strings.Contains(upgradeStep, required) {
+			t.Fatalf("native upgrade smoke startup-protection wait is missing %q", required)
+		}
+	}
+	for _, staleAssertion := range []string{
+		"Upgrade unexpectedly enabled routing or CA trust",
+		"$status.routing_state -ne 'inactive'",
+	} {
+		if strings.Contains(upgradeStep, staleAssertion) {
+			t.Fatalf("native upgrade smoke still expects enrolled startup protection to stay inactive: %q", staleAssertion)
+		}
+	}
 }

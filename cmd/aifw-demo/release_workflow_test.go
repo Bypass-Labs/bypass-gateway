@@ -358,6 +358,11 @@ func TestTaggedMacOSProvenanceIsBoundBeforeEvidenceRetention(t *testing.T) {
 		bind >= retainEvidence || retainEvidence >= retainCandidate {
 		t.Fatal("tagged macOS provenance must be bound before retaining evidence and candidate artifacts")
 	}
+	evidenceStep := workflow[retainEvidence:retainCandidate]
+	if !strings.Contains(evidenceStep, "if: always()") ||
+		!strings.Contains(evidenceStep, "if-no-files-found: warn") {
+		t.Fatal("macOS evidence retention must preserve an earlier qualification failure when no evidence was produced")
+	}
 }
 
 func TestMacOSNativeQualificationBindsPublishedChromeExtension(t *testing.T) {
