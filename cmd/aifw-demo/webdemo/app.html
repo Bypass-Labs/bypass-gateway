@@ -2785,8 +2785,10 @@ const i18n = {
     'd.fd.enrolled_at': 'Enrolled', 'd.fd.active_now': 'Active now',
     'd.fd.last_seen': 'Last seen', 'd.fd.no_token_data': 'No token data',
     // Fleet: Activity
-    'd.fa.title': 'Fleet Activity', 'd.fa.recorded': '{n} recent AI requests buffered since this gateway started',
-    'd.fa.empty_hint': 'Recent AI requests from enrolled devices will appear for the lifetime of this gateway process.',
+    'd.fa.title': 'Fleet Activity', 'd.fa.recorded': '{n} recent AI requests retained for this tenant',
+    'd.fa.recorded_process': '{n} recent AI requests buffered since this gateway started',
+    'd.fa.empty_hint': 'Recent AI requests from enrolled devices are retained in this tenant’s bounded Activity history.',
+    'd.fa.empty_hint_process': 'Recent AI requests from enrolled devices will appear for the lifetime of this gateway process.',
     'd.fa.active_users': 'Active Users', 'd.fa.unique': 'unique identities',
     'd.fa.avg_latency': 'Avg Latency', 'd.fa.measured': '{n} measured',
     'd.fa.error_rate': 'Error Rate', 'd.fa.errors_of': '{e} of {t} requests',
@@ -2805,9 +2807,11 @@ const i18n = {
     'd.fa.success': 'Success (2xx)', 'd.fa.errors': 'Errors (4xx/5xx)',
     'd.fa.events': '{n} events', 'd.fa.filtered': '(filtered)',
     'd.fa.no_match': 'No events match the current filters',
-    'd.fa.no_activity': 'No AI activity buffered in this gateway process',
+    'd.fa.no_activity': 'No AI activity recorded for this tenant',
+    'd.fa.no_activity_process': 'No AI activity buffered in this gateway process',
     'd.fa.no_match_hint': 'Try adjusting your filters or clear them to see all events.',
-    'd.fa.no_activity_hint': 'Install the browser extension or desktop client and enroll devices. New activity will appear for the lifetime of this gateway process.',
+    'd.fa.no_activity_hint': 'Install the browser extension or desktop client and enroll devices. New activity will appear here after authenticated telemetry is accepted.',
+    'd.fa.no_activity_hint_process': 'Install the browser extension or desktop client and enroll devices. New activity will remain available for the lifetime of this gateway process.',
     'd.fa.req': 'req', 'd.fa.err': 'err', 'd.fa.prev': '← Previous', 'd.fa.next': 'Next →',
     'd.fa.page': 'Page {p} of {t}',
     // Fleet: Policies
@@ -3192,8 +3196,10 @@ const i18n = {
     'd.fd.enrolled_at': 'Подключено', 'd.fd.active_now': 'Активен',
     'd.fd.last_seen': 'Последняя активность', 'd.fd.no_token_data': 'Нет данных о токенах',
     // Fleet: Activity
-    'd.fa.title': 'Активность', 'd.fa.recorded': '{n} недавних ИИ-запросов в буфере с момента запуска шлюза',
-    'd.fa.empty_hint': 'Недавние запросы к ИИ с подключённых устройств отображаются в течение работы текущего процесса шлюза.',
+    'd.fa.title': 'Активность', 'd.fa.recorded': '{n} недавних ИИ-запросов, сохранённых для этого тенанта',
+    'd.fa.recorded_process': '{n} недавних ИИ-запросов в буфере с момента запуска шлюза',
+    'd.fa.empty_hint': 'Недавние запросы к ИИ с подключённых устройств сохраняются в ограниченной истории активности этого тенанта.',
+    'd.fa.empty_hint_process': 'Недавние запросы к ИИ с подключённых устройств отображаются в течение работы текущего процесса шлюза.',
     'd.fa.active_users': 'Пользователи', 'd.fa.unique': 'уникальных',
     'd.fa.avg_latency': 'Ср. задержка', 'd.fa.measured': '{n} измерено',
     'd.fa.error_rate': 'Ошибки', 'd.fa.errors_of': '{e} из {t} запросов',
@@ -3212,9 +3218,11 @@ const i18n = {
     'd.fa.success': 'Успешные (2xx)', 'd.fa.errors': 'Ошибки (4xx/5xx)',
     'd.fa.events': '{n} событий', 'd.fa.filtered': '(отфильтровано)',
     'd.fa.no_match': 'Нет событий, соответствующих фильтрам',
-    'd.fa.no_activity': 'Нет активности ИИ в буфере текущего процесса шлюза',
+    'd.fa.no_activity': 'Для этого тенанта не зарегистрирована активность ИИ',
+    'd.fa.no_activity_process': 'Нет активности ИИ в буфере текущего процесса шлюза',
     'd.fa.no_match_hint': 'Попробуйте изменить фильтры или сбросьте их.',
-    'd.fa.no_activity_hint': 'Установите браузерное расширение или десктоп-клиент и подключите устройства. Новая активность будет отображаться в течение работы текущего процесса шлюза.',
+    'd.fa.no_activity_hint': 'Установите браузерное расширение или десктоп-клиент и подключите устройства. Новая активность появится здесь после приёма аутентифицированной телеметрии.',
+    'd.fa.no_activity_hint_process': 'Установите браузерное расширение или десктоп-клиент и подключите устройства. Новая активность будет доступна в течение работы текущего процесса шлюза.',
     'd.fa.req': 'запр.', 'd.fa.err': 'ош.', 'd.fa.prev': '← Назад', 'd.fa.next': 'Далее →',
     'd.fa.page': 'Стр. {p} из {t}',
     // Fleet: Policies
@@ -9155,6 +9163,12 @@ async function renderActivity() {
   }
   const events = data.events || [];
   const isRuleEvidence = data.history_scope === 'durable_last_30_days';
+  const isDurableActivity = data.history_scope === 'durable_tenant_history';
+  const activitySummaryScope = isDurableActivity ? 'durable-tenant-history' : 'current-gateway-process';
+  const activityRecordedKey = isDurableActivity ? 'd.fa.recorded' : 'd.fa.recorded_process';
+  const activityEmptyKey = isDurableActivity ? 'd.fa.empty_hint' : 'd.fa.empty_hint_process';
+  const noActivityKey = isDurableActivity ? 'd.fa.no_activity' : 'd.fa.no_activity_process';
+  const noActivityHintKey = isDurableActivity ? 'd.fa.no_activity_hint' : 'd.fa.no_activity_hint_process';
   syncActivityGlobalsToWindow();
   const parsedAllTotal = Number(data.all_total);
   const parsedMatchedTotal = Number(data.matched_total);
@@ -9198,7 +9212,7 @@ async function renderActivity() {
 
   c.innerHTML = `
     <div class="page-head">
-      <div><h1>${isRuleEvidence?'Rule evidence':t('d.fa.title')}</h1><p>${isRuleEvidence?`${fmtNum(allTotal)} durable structured outcomes for ${esc(data.rule_id||actFilters.evidence_rule_id)} in the last ${Number(data.window_days)||30} days.`:(allTotal ? t('d.fa.recorded',{n:fmtNum(allTotal)}) : t('d.fa.empty_hint'))}</p></div>
+      <div><h1>${isRuleEvidence?'Rule evidence':t('d.fa.title')}</h1><p>${isRuleEvidence?`${fmtNum(allTotal)} durable structured outcomes for ${esc(data.rule_id||actFilters.evidence_rule_id)} in the last ${Number(data.window_days)||30} days.`:(allTotal ? t(activityRecordedKey,{n:fmtNum(allTotal)}) : t(activityEmptyKey))}</p></div>
       <div class="page-tools">
         <button class="btn" id="actExportBtn" onclick="actExportCSV(this)" style="font-size:11px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:13px;height:13px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg> ${t('d.btn.export')}</button>
         <button class="btn" onclick="clearActivityFilters()" style="${hasFilters?'':'display:none;'}color:var(--danger-fg);border-color:var(--danger-fg);font-size:11px;">${t('d.btn.clear')}</button>
@@ -9212,7 +9226,7 @@ async function renderActivity() {
       </div>
     ` : events.length > 0 ? `
       <div class="stat-row" style="grid-template-columns:repeat(${totalTokens ? 5 : 4},1fr);">
-        <div class="stat-tile" data-summary-scope="process-buffer"><div class="stl">${t('d.fd.requests')}</div><div class="stv">${fmtNum(allTotal)}</div><div class="stsub">${hasFilters ? t('d.fa.matched',{n:fmtNum(matchedTotal)}) : t('d.fa.total_recorded')}</div></div>
+        <div class="stat-tile" data-summary-scope="${activitySummaryScope}"><div class="stl">${t('d.fd.requests')}</div><div class="stv">${fmtNum(allTotal)}</div><div class="stsub">${hasFilters ? t('d.fa.matched',{n:fmtNum(matchedTotal)}) : t('d.fa.total_recorded')}</div></div>
         <div class="stat-tile" data-summary-scope="current-page"><div class="stl">${t('d.fa.active_users')}</div><div class="stv">${uniqueUsers.size}</div><div class="stsub">${t('d.fa.unique')} · ${t('d.fa.current_page')}</div></div>
         <div class="stat-tile" data-summary-scope="current-page"><div class="stl">${t('d.fa.avg_latency')}</div><div class="stv">${avgLatency ? (avgLatency>=1000 ? (avgLatency/1000).toFixed(1)+'s' : avgLatency+'ms') : '—'}</div><div class="stsub">${t('d.fa.measured',{n:durationCount})} · ${t('d.fa.current_page')}</div></div>
         <div class="stat-tile" data-summary-scope="current-page"><div class="stl">${t('d.fa.error_rate')}</div><div class="stv" style="${errorRate>10?'color:var(--danger-fg);':''}">${errorRate}%</div><div class="stsub">${t('d.fa.errors_of',{e:errorCount,t:events.length})} · ${t('d.fa.current_page')}</div></div>
@@ -9278,8 +9292,8 @@ async function renderActivity() {
     ${events.length === 0
       ? `<div class="empty-state" style="padding:48px;text-align:center;color:var(--text-2);">
            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" style="width:44px;height:44px;margin-bottom:14px;opacity:.35;"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-           <p style="margin:0 0 6px;font-weight:500;font-size:15px;">${isRuleEvidence?'No durable outcomes in this window':(hasFilters ? t('d.fa.no_match') : t('d.fa.no_activity'))}</p>
-           <p style="margin:0;font-size:13px;max-width:400px;display:inline-block;line-height:1.6;">${isRuleEvidence?'This rule has no structured gateway or verified-client outcomes recorded in the last 30 days.':(hasFilters ? t('d.fa.no_match_hint') : t('d.fa.no_activity_hint'))}</p>
+           <p style="margin:0 0 6px;font-weight:500;font-size:15px;">${isRuleEvidence?'No durable outcomes in this window':(hasFilters ? t('d.fa.no_match') : t(noActivityKey))}</p>
+           <p style="margin:0;font-size:13px;max-width:400px;display:inline-block;line-height:1.6;">${isRuleEvidence?'This rule has no structured gateway or verified-client outcomes recorded in the last 30 days.':(hasFilters ? t('d.fa.no_match_hint') : t(noActivityHintKey))}</p>
          </div>`
       : `<div class="act-list">${events.map((ev, idx) => {
         const hasDetail = ev.user_prompt || ev.ai_response || ev.device_id || ev.host || ev.path || ev.matched_rules?.length || ev.rule_outcomes?.length || ev.evidence_trust;

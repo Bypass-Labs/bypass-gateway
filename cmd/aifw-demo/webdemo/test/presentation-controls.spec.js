@@ -218,8 +218,10 @@ describe('presentation control contracts', () => {
     expect(app).toContain("filters.evidence_rule_id ? '/api/admin/policy/evidence?' : '/api/admin/activity?'");
     expect(app).toContain('id="actExportBtn" onclick="actExportCSV(this)"');
     expect(app).toContain("'Verdict','Rule Outcomes','Evidence Trust','Policy Version','Streaming'");
-    expect(app).toContain('data-summary-scope="process-buffer"');
-    expect(app).toContain('buffered since this gateway started');
+    expect(app).toContain("const isDurableActivity = data.history_scope === 'durable_tenant_history'");
+    expect(app).toContain("isDurableActivity ? 'durable-tenant-history' : 'current-gateway-process'");
+    expect(app).toContain('data-summary-scope="${activitySummaryScope}"');
+    expect(app).toContain('retained for this tenant');
     expect(app.match(/data-summary-scope="current-page"/g)?.length).toBe(4);
     expect(app).not.toContain('actExportCSV(actLastEvents)');
     expect(app).not.toContain('let actLastEvents');

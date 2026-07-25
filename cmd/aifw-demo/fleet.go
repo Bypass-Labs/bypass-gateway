@@ -1,6 +1,6 @@
 // fleet.go — device registry + usage store for admin fleet visibility.
-// Devices are persisted in PostgreSQL when available; usage events stay
-// in an in-memory ring buffer (ephemeral telemetry).
+// Devices and Activity events are persisted in PostgreSQL when available.
+// The in-memory fallback retains a bounded process-local event ring.
 package main
 
 import (
@@ -96,13 +96,13 @@ type UsageEvent struct {
 	EvidenceTrust            string                        `json:"evidence_trust,omitempty"`
 }
 
-// FleetStore stores fleet devices (PG or in-memory) and usage events (always in-memory).
+// FleetStore stores fleet devices and usage events in PG or memory.
 type FleetStore struct {
 	db *sql.DB // nil = in-memory mode
 
 	mu      sync.RWMutex
 	devices map[string]*FleetDevice // in-memory fallback
-	events  []UsageEvent            // ring buffer, newest last
+	events  []UsageEvent            // in-memory ring buffer, newest last
 	// seenUsage provides bounded idempotency in the in-memory fallback. The
 	// PostgreSQL store uses durable demo.fleet_usage_receipts instead.
 	seenUsage      map[string][sha256.Size]byte
@@ -162,8 +162,7 @@ func NewFleetStore() *FleetStore {
 	}
 }
 
-// NewPGFleetStore creates a PostgreSQL-backed fleet store. Devices are persisted;
-// usage events remain in the in-memory ring buffer.
+// NewPGFleetStore creates a PostgreSQL-backed fleet store.
 func NewPGFleetStore(db *sql.DB) *FleetStore {
 	return &FleetStore{db: db}
 }
@@ -461,40 +460,130 @@ func (fs *FleetStore) RecordUsageContext(ctx context.Context, ev UsageEvent) err
 	return err
 }
 
-// RecordUsageAcceptedContext reports whether this call committed a new event.
-// Identical idempotent retries return accepted=false so downstream counters do
-// not double-count evidence that was already persisted.
-// SeedActivityEvents appends events directly to the in-memory activity ring
-// buffer (the "current gateway process" scope), bypassing PG receipt
-// idempotency. Used to populate the demo's Activity screen deterministically on
-// every startup — the receipts persist in PG across restarts, so RecordUsage
-// would treat re-seeds as duplicates and never repopulate this process buffer.
-func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) {
+// SeedActivityEvents adds trusted demo-only Activity without changing device
+// counters or usage receipts. PostgreSQL seeds share the same durable,
+// tenant-scoped history as real client events and are idempotent by request ID.
+func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) error {
+	if fs == nil || len(events) == 0 {
+		return nil
+	}
+	prepared := make([]UsageEvent, 0, len(events))
+	for i, ev := range events {
+		ev.Source = normalizedStoredUsageSource(ev.Source)
+		if strings.TrimSpace(ev.RequestID) == "" {
+			ev.RequestID = uuid.NewString()
+		}
+		if strings.TrimSpace(ev.TenantID) == "" {
+			return fmt.Errorf("seed fleet activity event %d: tenant_id is required", i)
+		}
+		if strings.TrimSpace(ev.DeviceID) == "" {
+			return fmt.Errorf("seed fleet activity event %d: device_id is required", i)
+		}
+		if _, err := uuid.Parse(ev.RequestID); err != nil {
+			return fmt.Errorf("seed fleet activity event %d: invalid request_id: %w", i, err)
+		}
+		prepared = append(prepared, ev)
+	}
+	if fs.db != nil {
+		return fs.seedActivityEventsPG(context.Background(), prepared)
+	}
+
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
-	for _, ev := range events {
-		ev.Source = normalizedStoredUsageSource(ev.Source)
+	for _, ev := range prepared {
 		if len(fs.events) >= maxFleetEvents {
 			fs.events = fs.events[1:]
 		}
 		fs.events = append(fs.events, ev)
 	}
+	return nil
 }
 
+func (fs *FleetStore) seedActivityEventsPG(ctx context.Context, events []UsageEvent) error {
+	byTenant := make(map[string][]UsageEvent)
+	for _, ev := range events {
+		byTenant[ev.TenantID] = append(byTenant[ev.TenantID], ev)
+	}
+	tenantIDs := make([]string, 0, len(byTenant))
+	for tenantID := range byTenant {
+		tenantIDs = append(tenantIDs, tenantID)
+	}
+	sort.Strings(tenantIDs)
+
+	for _, tenantID := range tenantIDs {
+		if err := fs.seedTenantActivityEventsPG(ctx, tenantID, byTenant[tenantID]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (fs *FleetStore) seedTenantActivityEventsPG(ctx context.Context, tenantID string, events []UsageEvent) error {
+	if len(events) > maxFleetEvents {
+		events = events[len(events)-maxFleetEvents:]
+	}
+	tx, err := fs.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin fleet activity seed transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx,
+		`SELECT pg_advisory_xact_lock(hashtextextended('fleet_activity:' || $1, 0))`,
+		tenantID,
+	); err != nil {
+		return fmt.Errorf("lock tenant fleet activity seed: %w", err)
+	}
+	values := make([]string, 0, len(events))
+	args := make([]any, 0, len(events)*6)
+	for i, ev := range events {
+		eventPayload, err := json.Marshal(ev)
+		if err != nil {
+			return fmt.Errorf("encode fleet activity seed: %w", err)
+		}
+		param := i*6 + 1
+		values = append(values, fmt.Sprintf(
+			"($%d,$%d,$%d,$%d,$%d,$%d)",
+			param, param+1, param+2, param+3, param+4, param+5,
+		))
+		args = append(args, ev.TenantID, ev.RequestID, ev.DeviceID, ev.Timestamp, ev.Source, string(eventPayload))
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO demo.fleet_activity_events
+			(tenant_id, request_id, device_id, observed_at, source, event_payload)
+		VALUES `+strings.Join(values, ",")+`
+		ON CONFLICT (tenant_id, request_id) DO NOTHING`,
+		args...,
+	); err != nil {
+		return fmt.Errorf("persist fleet activity seed: %w", err)
+	}
+	if err := pruneFleetActivityTx(ctx, tx, tenantID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit fleet activity seed: %w", err)
+	}
+	return nil
+}
+
+// RecordUsageAcceptedContext reports whether this call committed a new event.
+// Identical idempotent retries return accepted=false so downstream counters do
+// not double-count evidence that was already persisted.
 func (fs *FleetStore) RecordUsageAcceptedContext(ctx context.Context, ev UsageEvent) (bool, error) {
 	ev.Source = normalizedStoredUsageSource(ev.Source)
+	// Public ingestion assigns this before reaching the store. Preserve the
+	// older direct-store API for internal callers while ensuring every durable
+	// Activity row has a stable primary key.
+	if strings.TrimSpace(ev.RequestID) == "" {
+		ev.RequestID = uuid.NewString()
+	}
 	if len(ev.RuleOutcomes) > 0 && ev.EvidenceTrust != verifiedPolicyEvidenceTrust {
 		return false, errors.New("structured policy evidence is not verified")
 	}
-	var (
-		accepted bool
-		err      error
-	)
 	if fs.db != nil {
-		accepted, err = fs.recordUsagePG(ctx, ev)
-	} else {
-		accepted, err = fs.recordUsageMem(ev)
+		return fs.recordUsagePG(ctx, ev)
 	}
+	accepted, err := fs.recordUsageMem(ev)
 	if err != nil {
 		return false, err
 	}
@@ -502,7 +591,8 @@ func (fs *FleetStore) RecordUsageAcceptedContext(ctx context.Context, ev UsageEv
 		return false, nil
 	}
 
-	// Events always go to the in-memory ring buffer.
+	// The in-memory fallback keeps the same bounded newest-first read model as
+	// PostgreSQL without pretending to survive a process restart.
 	fs.mu.Lock()
 	if len(fs.events) >= maxFleetEvents {
 		fs.events = fs.events[1:]
@@ -516,11 +606,25 @@ func (fs *FleetStore) recordUsagePG(ctx context.Context, ev UsageEvent) (bool, e
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	eventPayload, err := json.Marshal(ev)
+	if err != nil {
+		return false, fmt.Errorf("encode fleet activity event: %w", err)
+	}
 	tx, err := fs.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("begin fleet usage transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	// Serialize one tenant's bounded Activity window across replicas. This
+	// makes the 1,000-row retention boundary exact without blocking unrelated
+	// tenants.
+	if _, err := tx.ExecContext(ctx,
+		`SELECT pg_advisory_xact_lock(hashtextextended('fleet_activity:' || $1, 0))`,
+		ev.TenantID,
+	); err != nil {
+		return false, fmt.Errorf("lock tenant fleet activity: %w", err)
+	}
 
 	if ev.RequestID != "" {
 		fingerprint := usageFingerprint(ev)
@@ -545,6 +649,21 @@ func (fs *FleetStore) recordUsagePG(ctx context.Context, ev UsageEvent) (bool, e
 			}
 			if !bytes.Equal(existing, fingerprint[:]) {
 				return false, errUsageConflict
+			}
+			// Receipts created by an older binary predate the durable Activity
+			// read model. An identical client retry can safely backfill the
+			// missing event without incrementing fleet counters again.
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO demo.fleet_activity_events
+					(tenant_id, request_id, device_id, observed_at, source, event_payload)
+				VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (tenant_id, request_id) DO NOTHING`,
+				ev.TenantID, ev.RequestID, ev.DeviceID, ev.Timestamp, ev.Source, string(eventPayload),
+			); err != nil {
+				return false, fmt.Errorf("backfill fleet activity event: %w", err)
+			}
+			if err := pruneFleetActivityTx(ctx, tx, ev.TenantID); err != nil {
+				return false, err
 			}
 			if err := tx.Commit(); err != nil {
 				return false, fmt.Errorf("commit duplicate fleet usage: %w", err)
@@ -586,10 +705,39 @@ func (fs *FleetStore) recordUsagePG(ctx context.Context, ev UsageEvent) (bool, e
 	if updated != 1 {
 		return false, errDeviceRevoked
 	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO demo.fleet_activity_events
+			(tenant_id, request_id, device_id, observed_at, source, event_payload)
+		VALUES ($1, $2, $3, $4, $5, $6)`,
+		ev.TenantID, ev.RequestID, ev.DeviceID, ev.Timestamp, ev.Source, string(eventPayload),
+	); err != nil {
+		return false, fmt.Errorf("persist fleet activity event: %w", err)
+	}
+	if err := pruneFleetActivityTx(ctx, tx, ev.TenantID); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit fleet usage: %w", err)
 	}
 	return true, nil
+}
+
+func pruneFleetActivityTx(ctx context.Context, tx *sql.Tx, tenantID string) error {
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM demo.fleet_activity_events
+		WHERE tenant_id = $1
+		  AND request_id IN (
+			SELECT request_id
+			FROM demo.fleet_activity_events
+			WHERE tenant_id = $1
+			ORDER BY observed_at DESC, request_id DESC
+			OFFSET $2
+		  )`,
+		tenantID, maxFleetEvents,
+	); err != nil {
+		return fmt.Errorf("prune fleet activity history: %w", err)
+	}
+	return nil
 }
 
 func (fs *FleetStore) recordUsageMem(ev UsageEvent) (bool, error) {
@@ -1040,36 +1188,89 @@ func (s *demoServer) revokeClientDevice(ctx context.Context, tenantID, deviceID 
 // RecentActivity returns the most recent n events for a tenant.
 // Returns empty if tenantID is empty (never leak cross-tenant data).
 func (fs *FleetStore) RecentActivity(tenantID string, n int) []UsageEvent {
-	if tenantID == "" {
-		return nil
+	events, _ := fs.RecentActivityContext(context.Background(), tenantID, n)
+	return events
+}
+
+// RecentActivityContext returns the tenant's bounded Activity history from
+// the shared PostgreSQL read model, or from the process-local memory fallback.
+func (fs *FleetStore) RecentActivityContext(ctx context.Context, tenantID string, n int) ([]UsageEvent, error) {
+	if tenantID == "" || n <= 0 {
+		return nil, nil
 	}
+	if n > maxFleetEvents {
+		n = maxFleetEvents
+	}
+	if fs.db != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		rows, err := fs.db.QueryContext(ctx, `
+			SELECT request_id::text, device_id, observed_at, source, event_payload
+			FROM demo.fleet_activity_events
+			WHERE tenant_id = $1
+			ORDER BY observed_at DESC, request_id DESC
+			LIMIT $2`,
+			tenantID, n,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("query fleet activity: %w", err)
+		}
+		defer rows.Close()
+
+		events := make([]UsageEvent, 0, n)
+		for rows.Next() {
+			var (
+				requestID, deviceID, source string
+				observedAt                  time.Time
+				payload                     []byte
+			)
+			if err := rows.Scan(&requestID, &deviceID, &observedAt, &source, &payload); err != nil {
+				return nil, fmt.Errorf("scan fleet activity: %w", err)
+			}
+			var event UsageEvent
+			if err := json.Unmarshal(payload, &event); err != nil {
+				return nil, fmt.Errorf("decode fleet activity event: %w", err)
+			}
+			// Tenant and identity columns are authoritative partition keys.
+			// Rebind them after JSON decoding so a malformed stored payload
+			// cannot escape its tenant or disagree with the durable key.
+			event.TenantID = tenantID
+			event.RequestID = requestID
+			event.DeviceID = deviceID
+			event.Source = source
+			event.Timestamp = observedAt.UTC()
+			events = append(events, event)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("read fleet activity: %w", err)
+		}
+		return events, nil
+	}
+
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
-	var out []UsageEvent
+	out := make([]UsageEvent, 0, min(n, len(fs.events)))
 	for i := len(fs.events) - 1; i >= 0 && len(out) < n; i-- {
 		ev := fs.events[i]
 		if ev.TenantID == tenantID {
 			out = append(out, ev)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // RecentActivityFiltered returns filtered and paginated events.
 // Also returns the total count of matching events (before offset/limit).
 func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int, provider, model, user, source, status, verdict, ruleOutcome, search string) ([]UsageEvent, int) {
-	if tenantID == "" {
-		return nil, 0
-	}
+	allEvents, _ := fs.RecentActivityContext(context.Background(), tenantID, maxFleetEvents)
+	return filterRecentActivity(allEvents, limit, offset, provider, model, user, source, status, verdict, ruleOutcome, search)
+}
+
+func filterRecentActivity(allEvents []UsageEvent, limit, offset int, provider, model, user, source, status, verdict, ruleOutcome, search string) ([]UsageEvent, int) {
 	searchLower := strings.ToLower(search)
-	fs.mu.RLock()
-	defer fs.mu.RUnlock()
 	var matched []UsageEvent
-	for i := len(fs.events) - 1; i >= 0; i-- {
-		ev := fs.events[i]
-		if ev.TenantID != tenantID {
-			continue
-		}
+	for _, ev := range allEvents {
 		if provider != "" && !strings.EqualFold(ev.Provider, provider) {
 			continue
 		}
@@ -2061,13 +2262,22 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	events, matchedTotal := s.rt.fleetStore.RecentActivityFiltered(tenantID, limit, offset, filterProvider, filterModel, filterUser, filterSource, filterStatus, filterVerdict, filterRuleOutcome, filterSearch)
+	allEvents, err := s.rt.fleetStore.RecentActivityContext(r.Context(), tenantID, maxFleetEvents)
+	if err != nil {
+		logger := s.rt.logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.Error("list fleet activity", "tenant", tenantID, "err", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "activity persistence unavailable"})
+		return
+	}
+	events, matchedTotal := filterRecentActivity(allEvents, limit, offset, filterProvider, filterModel, filterUser, filterSource, filterStatus, filterVerdict, filterRuleOutcome, filterSearch)
 	if events == nil {
 		events = []UsageEvent{}
 	}
 
 	// Collect unique values for filter dropdowns.
-	allEvents := s.rt.fleetStore.RecentActivity(tenantID, maxFleetEvents)
 	providers := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Provider })
 	models := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Model })
 	users := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Username })
@@ -2075,13 +2285,17 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	verdicts := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Verdict })
 	ruleOutcomes := []string{"monitor", "block"}
 	totalUnfiltered := len(allEvents)
+	historyScope := "current_gateway_process"
+	if s.rt.fleetStore.db != nil {
+		historyScope = "durable_tenant_history"
+	}
 
 	writeJSON(w, 200, map[string]any{
 		"events":        events,
 		"total":         len(events),
 		"matched_total": matchedTotal,
 		"all_total":     totalUnfiltered,
-		"history_scope": "current_gateway_process",
+		"history_scope": historyScope,
 		"buffer_limit":  maxFleetEvents,
 		"filters": map[string]any{
 			"providers":     providers,

@@ -75,3 +75,11 @@ not in a released build, add `Pending PR` (and keep `WIP` while the batch remain
 active). After the consolidated build is released, replace those development-state
 labels with `pending QA`; WA then verifies the installed build under the issue
 Acceptance test before the existing `qa-verified`/closure workflow.
+
+## A GitHub release is not a watcher handoff
+Do not report a Windows release as delivered to QA merely because the GitHub
+release and MSI exist. DEV must promote the exact qualified MSI and version
+metadata to the watcher R2 channel, verify the GitHub and R2 byte hashes match,
+then wait for the watcher-owned installation evidence. Never race that watcher
+with a manual install. Optional unsigned macOS alpha may be omitted or fail
+without blocking required Windows, Linux, and extension publication.
