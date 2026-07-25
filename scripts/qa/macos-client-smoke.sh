@@ -1515,6 +1515,20 @@ install_exact_package_with_lifecycle_evidence() {
   local installer_log="$1"
   local lifecycle_evidence="$2"
   local operation="$3"
+  local system_installer_log="$evidence_dir/installer-system-$operation.log"
+  local install_log_device=""
+  local install_log_inode=""
+  local install_log_size=""
+  local current_install_log_device=""
+  local current_install_log_inode=""
+  local current_install_log_size=""
+  local install_log_delta=""
+  if /usr/bin/sudo -n /bin/test -f /var/log/install.log &&
+     ! /usr/bin/sudo -n /bin/test -L /var/log/install.log; then
+    read -r install_log_device install_log_inode install_log_size < <(
+      /usr/bin/sudo -n /usr/bin/stat -f '%d %i %z' /var/log/install.log 2>/dev/null || true
+    )
+  fi
   capture_install_transaction "$lifecycle_evidence" "$operation" &
   install_transaction_monitor_pid=$!
   [[ -n "$root_package" && "$package" == "$root_package" ]] || \
@@ -1524,7 +1538,38 @@ install_exact_package_with_lifecycle_evidence() {
     '0:0:444:1' ]] || die 'root-staged package metadata changed before installation'
   [[ "$(/usr/bin/sudo -n /usr/bin/shasum -a 256 "$root_package" | awk '{print $1}')" == \
     "$root_package_sha256" ]] || die 'root-staged package hash changed before installation'
-  if ! /usr/bin/sudo -n /usr/sbin/installer -pkg "$root_package" -target / >"$installer_log"; then
+  if ! /usr/bin/sudo -n /usr/sbin/installer -verboseR -dumplog \
+      -pkg "$root_package" -target / >"$installer_log" 2>&1; then
+    : >"$system_installer_log"
+    if [[ "$install_log_size" =~ ^[0-9]+$ ]]; then
+      read -r current_install_log_device current_install_log_inode current_install_log_size < <(
+        /usr/bin/sudo -n /usr/bin/stat -f '%d %i %z' /var/log/install.log 2>/dev/null || true
+      )
+      if [[ "$current_install_log_device" == "$install_log_device" &&
+            "$current_install_log_inode" == "$install_log_inode" &&
+            "$current_install_log_size" =~ ^[0-9]+$ &&
+            "$current_install_log_size" -ge "$install_log_size" ]]; then
+        install_log_delta=$((current_install_log_size - install_log_size))
+        if ((install_log_delta > 1048576)); then
+          printf 'installer system log delta exceeded 1 MiB; retaining its bounded tail\n' \
+            >>"$system_installer_log"
+          /usr/bin/sudo -n /usr/bin/tail -c 1048576 /var/log/install.log \
+            >>"$system_installer_log" 2>&1 || true
+        elif ((install_log_delta > 0)); then
+          /usr/bin/sudo -n /usr/bin/tail -c "+$((install_log_size + 1))" \
+            /var/log/install.log >"$system_installer_log" 2>&1 || true
+        else
+          printf 'installer system log did not publish a new entry before capture\n' \
+            >"$system_installer_log"
+        fi
+      else
+        printf 'installer system log rotated or changed identity before capture\n' \
+          >"$system_installer_log"
+      fi
+    else
+      printf 'installer system log identity was unavailable before installation\n' \
+        >"$system_installer_log"
+    fi
     kill -TERM "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
     wait "$install_transaction_monitor_pid" >/dev/null 2>&1 || true
     install_transaction_monitor_pid=""
