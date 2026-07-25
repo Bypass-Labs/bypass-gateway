@@ -29,3 +29,31 @@ test('exposes the capture hook to user-granted HTTP and HTTPS monitor coverage',
 		item.resources.includes('dist/content/fetch-hook.js'));
 	assert.deepEqual(resource.matches, ['http://*/*', 'https://*/*']);
 });
+
+test('uses the complete WebCook icon set for the extension and browser action', async () => {
+	const expectedIcons = {
+		'16': 'icons/icon-16.png',
+		'32': 'icons/icon-32.png',
+		'48': 'icons/icon-48.png',
+		'128': 'icons/icon-128.png',
+	};
+	assert.deepEqual(manifest.icons, expectedIcons);
+	assert.deepEqual(manifest.action.default_icon, expectedIcons);
+
+	const popup = await readFile(new URL('../src/popup/popup.html', import.meta.url), 'utf8');
+	assert.match(popup, /src="\.\.\/\.\.\/icons\/webcook-shield\.svg"/);
+	assert.doesNotMatch(popup, /M4 12\.5l5 5 11-11/);
+
+	const shield = await readFile(new URL('../icons/webcook-shield.svg', import.meta.url), 'utf8');
+	assert.match(shield, /fill="#0e1420"/);
+	assert.match(shield, /fill="#f6f9f7"/);
+	assert.match(shield, /#12e993/);
+	assert.match(shield, /#ff4d63/);
+
+	for (const size of [16, 32, 48, 128]) {
+		const icon = await readFile(new URL(`../icons/icon-${size}.png`, import.meta.url));
+		assert.equal(icon.subarray(1, 4).toString('ascii'), 'PNG');
+		assert.equal(icon.readUInt32BE(16), size);
+		assert.equal(icon.readUInt32BE(20), size);
+	}
+});
