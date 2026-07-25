@@ -580,6 +580,28 @@ func TestMacOSPackageLifecycleContractsRunInCI(t *testing.T) {
 	}
 }
 
+func TestMacOSReleaseJobKeepsCheckoutFreeOfPythonBytecode(t *testing.T) {
+	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(workflowBytes)
+	start := strings.Index(workflow, "  build-macos:")
+	end := strings.Index(workflow, "  build-linux:")
+	if start < 0 || end <= start {
+		t.Fatal("release workflow is missing bounded build-macos job")
+	}
+	macOSJob := workflow[start:end]
+	bytecodeGuard := strings.Index(macOSJob, "      PYTHONDONTWRITEBYTECODE: '1'")
+	steps := strings.Index(macOSJob, "    steps:")
+	if bytecodeGuard < 0 || steps < 0 || bytecodeGuard >= steps {
+		t.Fatal("build-macos must disable Python bytecode before any step can contaminate exact-package source qualification")
+	}
+	if strings.Contains(macOSJob, "__pycache__") {
+		t.Fatal("build-macos must prevent Python bytecode instead of deleting or exempting untracked source inputs")
+	}
+}
+
 func TestMacOSRunnerInstallsNativeTestDependenciesBeforeClientTests(t *testing.T) {
 	workflowBytes, err := os.ReadFile("../../.github/workflows/release.yml")
 	if err != nil {
