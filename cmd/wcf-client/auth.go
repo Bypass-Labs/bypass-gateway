@@ -714,7 +714,7 @@ func openBrowser(url string) error {
 		hideConsole(cmd)
 		return cmd.Start()
 	case "darwin":
-		return exec.Command("open", url).Start()
+		return exec.Command("/usr/bin/open", url).Start()
 	default:
 		return exec.Command("xdg-open", url).Start()
 	}

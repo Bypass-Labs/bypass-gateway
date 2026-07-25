@@ -18,7 +18,7 @@
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Безопасность и приватность — WebCook Gateway">
 <meta name="twitter:description" content="Где живут ваши данные, как ограничена инспекция и какие доказательства шлюз записывает для проверки.">
-<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -131,7 +131,7 @@
         <div class="card">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M4 9.5h16"/><circle class="accf" cx="7" cy="7.3" r="1"/></svg>
           <h3>Точечные content scripts</h3>
-          <p>Скрипты браузера работают только на перечисленных ИИ-сайтах. Расширение также запрашивает HTTPS-доступ для обнаружения и вызовов шлюза — это раскрыто заранее.</p>
+          <p>Скрипты расширения изначально запускаются на включённых в пакет ИИ-сайтах. Если политика организации требует более широкого охвата приложений, расширение запрашивает у пользователя дополнительное разрешение во время работы на HTTP/HTTPS-хосты; доступ к адресу шлюза запрашивается при регистрации.</p>
         </div>
         <div class="card">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="15.5" rx="2.5"/><circle class="acc" cx="12" cy="10.5" r="2.3"/><path d="M8 16.8c.8-1.7 2.3-2.6 4-2.6s3.2.9 4 2.6"/></svg>
@@ -160,7 +160,7 @@
             <tr><td>Компания</td><td>WebCook Technologies LLC</td></tr>
             <tr><td>Обработка данных</td><td>Состояние шлюза: self-hosted или ваше облако; внешние сервисы — по конфигурации</td></tr>
             <tr><td>Маппинги доказательств</td><td>SOC 2 · ISO 27001 · HIPAA · GDPR · PCI DSS · EU AI Act</td></tr>
-            <tr><td>Права расширения</td><td class="mono" style="font-size:0.85rem">storage, alarms, identity, webRequest, доступ к HTTPS-хостам</td></tr>
+            <tr><td>Права расширения</td><td class="mono" style="font-size:0.85rem">storage, alarms, identity, webRequest, дополнительный доступ к HTTP/HTTPS-хостам</td></tr>
           </tbody>
         </table>
       </div>

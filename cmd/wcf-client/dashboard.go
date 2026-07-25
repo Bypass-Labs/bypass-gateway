@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"runtime"
 	"sync"
@@ -21,6 +22,12 @@ var dashboardHTML []byte
 
 //go:embed setup.html
 var setupHTML []byte
+
+//go:embed webcook-shield.svg
+var webcookShieldSVG []byte
+
+//go:embed webcook-shield-white.svg
+var webcookShieldWhiteSVG []byte
 
 // Dashboard serves the client's local web UI on cfg.DashboardAddr.
 type Dashboard struct {
@@ -36,6 +43,8 @@ type Dashboard struct {
 	routingStatusMu sync.RWMutex
 	routingStatus   dashboardRoutingStatus
 	routingHooks    *dashboardRoutingHooks
+	nativePolicyMu  sync.RWMutex
+	pendingPolicy   *systemProxyPolicy
 }
 
 const (
@@ -67,8 +76,14 @@ type dashboardRoutingHooks struct {
 
 func (d *Dashboard) resolvedRoutingHooks() dashboardRoutingHooks {
 	hooks := dashboardRoutingHooks{
-		supported: systemProxySupported, inspect: inspectSystemProxy,
-		setProxy: setSystemProxy, clearProxy: clearSystemProxy,
+		supported: systemProxySupported,
+		inspect: func(proxyAddr, dashboardAddr string) systemProxyHealth {
+			return inspectSystemProxyForPolicy(proxyAddr, dashboardAddr, d.systemProxyPolicySnapshot())
+		},
+		setProxy: func(proxyAddr, dashboardAddr, certPath string) error {
+			return setSystemProxyForPolicy(proxyAddr, dashboardAddr, certPath, d.systemProxyPolicySnapshot())
+		},
+		clearProxy:   clearSystemProxy,
 		installTrust: installCATrust, removeTrust: removeCATrust,
 		isTrusted: isCATrusted, cleanupTrust: isCATrustCleanupRequired,
 	}
@@ -157,9 +172,12 @@ func (d *Dashboard) recordTrustResult(code, detail string, cleanupRequired bool)
 func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	snap := cfg.Snapshot()
 	d := &Dashboard{cfg: cfg, proxy: proxy, shutdown: make(chan struct{}), csrfToken: newCSRFToken()}
+	d.bindSystemProxyPolicyReconciler(proxy.Enforcer())
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", d.handleIndex)
 	mux.HandleFunc("/setup", d.handleSetup)
+	mux.HandleFunc("/webcook-shield.svg", d.handleBrandShield)
+	mux.HandleFunc("/webcook-shield-white.svg", d.handleBrandShieldWhite)
 	mux.HandleFunc("/proxy.pac", d.handlePAC)
 	mux.HandleFunc("/api/health", d.handleHealth)
 	mux.HandleFunc("/api/shutdown", d.handleShutdown)
@@ -170,6 +188,7 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 	mux.HandleFunc("/api/selfserve-login", d.handleSelfServeLogin)
 	mux.HandleFunc("/api/logout", d.handleLogout)
 	mux.HandleFunc("/api/requests", d.handleRequests)
+	mux.HandleFunc("/api/stats", d.handleStats)
 	mux.HandleFunc("/api/stats/providers", d.handleProviderStats)
 	mux.HandleFunc("/api/stats/timeline", d.handleTimeline)
 	mux.HandleFunc("/api/proxy-env", d.handleProxyEnv)
@@ -188,6 +207,38 @@ func NewDashboard(cfg *Config, proxy *Proxy) *Dashboard {
 		MaxHeaderBytes:    64 << 10,
 	}
 	return d
+}
+
+func (d *Dashboard) bindSystemProxyPolicyReconciler(enforcer *PolicyEnforcer) {
+	if enforcer != nil && systemProxyPolicyReconciliationRequired() {
+		enforcer.SetSystemProxyPolicyReconciler(d.reconcileSystemProxyPolicy)
+	}
+}
+
+func (d *Dashboard) systemProxyPolicySnapshot() systemProxyPolicy {
+	d.nativePolicyMu.RLock()
+	pending := d.pendingPolicy
+	if pending != nil {
+		policy := pending.clone()
+		d.nativePolicyMu.RUnlock()
+		return policy
+	}
+	d.nativePolicyMu.RUnlock()
+	if d.proxy == nil {
+		return systemProxyPolicy{TrafficMode: "ai_only"}
+	}
+	return d.proxy.systemProxyPolicy()
+}
+
+func (d *Dashboard) setPendingSystemProxyPolicy(policy *systemProxyPolicy) {
+	d.nativePolicyMu.Lock()
+	if policy == nil {
+		d.pendingPolicy = nil
+	} else {
+		clone := policy.clone()
+		d.pendingPolicy = &clone
+	}
+	d.nativePolicyMu.Unlock()
 }
 
 const maxDashboardRequestBodyBytes int64 = 64 << 10
@@ -220,6 +271,19 @@ func decodeDashboardJSON(r *http.Request, dst any) error {
 func (d *Dashboard) Start() error {
 	slog.Info("dashboard_listening", "addr", d.server.Addr)
 	err := d.server.ListenAndServe()
+	if err == http.ErrServerClosed {
+		return nil
+	}
+	return err
+}
+
+func (d *Dashboard) prebind() (net.Listener, error) {
+	return net.Listen("tcp", d.server.Addr)
+}
+
+func (d *Dashboard) serve(listener net.Listener) error {
+	slog.Info("dashboard_listening", "addr", listener.Addr().String())
+	err := d.server.Serve(listener)
 	if err == http.ErrServerClosed {
 		return nil
 	}
@@ -289,6 +353,21 @@ func (d *Dashboard) handleSetup(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(setupHTML)
 }
 
+func (d *Dashboard) handleBrandShield(w http.ResponseWriter, r *http.Request) {
+	writeBrandShield(w, webcookShieldSVG)
+}
+
+func (d *Dashboard) handleBrandShieldWhite(w http.ResponseWriter, r *http.Request) {
+	writeBrandShield(w, webcookShieldWhiteSVG)
+}
+
+func writeBrandShield(w http.ResponseWriter, asset []byte) {
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(asset)
+}
+
 // statusResponse is the JSON shape for GET /api/status.
 type statusResponse struct {
 	Mode             string           `json:"mode"`
@@ -297,7 +376,6 @@ type statusResponse struct {
 	Email            string           `json:"email,omitempty"`
 	TenantURL        string           `json:"tenant_url,omitempty"`
 	GatewayURL       string           `json:"gateway_url,omitempty"`
-	AppID            string           `json:"app_id,omitempty"`
 	ProxyAddr        string           `json:"proxy_addr"`
 	ProxyActive      bool             `json:"proxy_active"`
 	GatewayConnected bool             `json:"gateway_connected"`
@@ -370,7 +448,6 @@ func (d *Dashboard) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Email:            snap.Email,
 		TenantURL:        snap.TenantURL,
 		GatewayURL:       snap.GatewayURL,
-		AppID:            snap.AppID,
 		ProxyAddr:        snap.ProxyAddr,
 		ProxyActive:      true,
 		GatewayConnected: snap.Mode == "org" && snap.AuthToken != "" && policySyncReady,
@@ -428,7 +505,8 @@ func protectionReady(policyReady, tlsInspect, tlsTrusted, routingReady bool) boo
 	return policyReady && tlsInspect && tlsTrusted && routingReady
 }
 
-// handleMode sets the client mode: "selfserve" or "org".
+// handleMode sets the client mode and activates the default guest route as one
+// serialized identity/routing transaction.
 func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -446,9 +524,11 @@ func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	previous := d.cfg.Snapshot()
-	if previous.Mode != body.Mode {
-		hooks := d.resolvedRoutingHooks()
-		caCertPath := d.caCertPath()
+	needsRoutingTransaction := previous.Mode != body.Mode || body.Mode == "guest"
+	var hooks dashboardRoutingHooks
+	caCertPath := d.caCertPath()
+	if needsRoutingTransaction {
+		hooks = d.resolvedRoutingHooks()
 		if !d.beginRoutingOperation("disabling_routing") {
 			d.writeRoutingOperationInProgress(w, previous, hooks, caCertPath)
 			return
@@ -476,8 +556,24 @@ func (d *Dashboard) handleMode(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("policy_cache_remove_failed", "reason", "mode_change", "err", err)
 		}
 	}
+	routingEnabled := false
+	routingError := ""
+	if body.Mode == "guest" {
+		enabled, err := d.activateStartupRoutingLocked(
+			d.cfg.GetProxyAddr(), d.cfg.GetDashboardAddr(), caCertPath, true, hooks,
+		)
+		routingEnabled = enabled
+		if err != nil {
+			routingError = err.Error()
+			slog.Warn("guest_default_routing_failed", "err", err)
+		} else {
+			d.recordTrustResult("", "", false)
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	json.NewEncoder(w).Encode(map[string]any{
+		"ok": true, "routing_enabled": routingEnabled, "routing_error": routingError,
+	})
 }
 
 func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
@@ -549,12 +645,14 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	// fails closed while the new configuration is persisted and prevents either
 	// the previous tenant's rules or a nil-enforcer window from being used.
 	pendingEnforcer := NewPolicyEnforcer(d.cfg)
+	d.bindSystemProxyPolicyReconciler(pendingEnforcer)
 	d.proxy.SetEnforcer(pendingEnforcer)
 	d.cfg.CompleteOrgEnrollment(tenantURL, result.ProjectID, body.AppID, result.AuthToken, result.RefreshToken, result.Email)
 	if err := d.cfg.Save(); err != nil {
 		d.cfg.Restore(previous)
 		if previous.Mode == "org" && previous.Enrolled() {
 			recoveryEnforcer := NewPolicyEnforcer(d.cfg)
+			d.bindSystemProxyPolicyReconciler(recoveryEnforcer)
 			if restoreErr := recoveryEnforcer.RestoreLastKnownGood(); restoreErr != nil && !errors.Is(restoreErr, errNoPersistedPolicyBundle) {
 				slog.Warn("policy_cache_restore_failed", "reason", "enrollment_rollback", "err", restoreErr)
 			}
@@ -575,6 +673,18 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	locked = false
 	pendingEnforcer.Start()
 	snap := d.cfg.Snapshot()
+	routingEnabled := false
+	routingError := ""
+	if pendingEnforcer.Status().Ready && d.proxy.TLSEnabled() && systemProxySupported() {
+		var activateErr error
+		routingEnabled, activateErr = d.activateStartupRouting(
+			snap.ProxyAddr, snap.DashboardAddr, d.caCertPath(), true,
+		)
+		if activateErr != nil {
+			routingError = activateErr.Error()
+			slog.Warn("enrollment_default_routing_failed", "err", activateErr)
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"ok":              true,
@@ -583,6 +693,8 @@ func (d *Dashboard) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		"schema_version":  result.SchemaVersion,
 		"gateway_version": result.GatewayVersion,
 		"correlation_id":  result.CorrelationID,
+		"routing_enabled": routingEnabled,
+		"routing_error":   routingError,
 	})
 }
 
@@ -687,13 +799,23 @@ func (d *Dashboard) handleRequests(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(entries)
 }
 
+// handleStats preserves the original local watcher endpoint while the UI uses
+// the more focused provider and timeline routes below.
+func (d *Dashboard) handleStats(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{
+		"providers": d.proxy.ProviderBreakdown(),
+		"timeline":  d.proxy.TimelineBuckets(),
+	})
+}
+
 // handleProviderStats returns per-provider usage breakdown.
 func (d *Dashboard) handleProviderStats(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(d.proxy.ProviderBreakdown())
 }
 
-// handleTimeline returns 24 hourly buckets of AI request volume.
+// handleTimeline returns 24 hourly buckets of locally recorded request activity.
 func (d *Dashboard) handleTimeline(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(d.proxy.TimelineBuckets())
@@ -729,20 +851,31 @@ func trustOperationFailure(err error, action string, trusted, cleanupObserved bo
 		cleanupRequired = true
 	}
 	if code == caTrustApprovalCanceledCode {
+		approval := "Administrator approval"
+		if runtime.GOOS == "darwin" {
+			approval = "login-Keychain confirmation"
+			if action == "remove" {
+				approval = "Keychain or administrator confirmation"
+			}
+		}
 		if cleanupRequired {
 			return http.StatusConflict, code,
-				"Administrator approval was canceled. Routing is off, but WebCook CA trust still requires cleanup.", true
+				approval + " was canceled. Routing is off, but WebCook CA trust still requires cleanup.", true
 		}
 		return http.StatusConflict, code,
-			"Administrator approval was canceled. Routing remains off and no CA trust was installed.", false
+			approval + " was canceled. Routing remains off and no CA trust was installed.", false
 	}
 	if cleanupRequired {
+		cleanup := "Administrator cleanup is required."
+		if runtime.GOOS == "darwin" {
+			cleanup = "Keychain cleanup or administrator confirmation is required."
+		}
 		return http.StatusConflict, caTrustCleanupRequiredCode,
-			"Routing is off, but the operating system could not finish removing WebCook CA trust. Administrator cleanup is required.", true
+			"Routing is off, but the operating system could not finish removing WebCook CA trust. " + cleanup, true
 	}
 	if code == caTrustHelperTimeoutCode {
 		return http.StatusGatewayTimeout, code,
-			"Windows did not complete CA trust setup in time. Routing remains off; retry the operation.", false
+			"The operating system did not complete CA trust setup in time. Routing remains off; retry the operation.", false
 	}
 	if action == "remove" {
 		return http.StatusInternalServerError, "ca_trust_remove_failed",
@@ -752,7 +885,29 @@ func trustOperationFailure(err error, action string, trusted, cleanupObserved bo
 		code = caTrustInstallFailedCode
 	}
 	return http.StatusInternalServerError, code,
-		"Windows could not install WebCook CA trust. Routing remains off.", false
+		"The operating system could not install WebCook CA trust. Routing remains off.", false
+}
+
+func dashboardTrustCleanupRequiredMessage(prefix string) string {
+	return dashboardTrustCleanupRequiredMessageForPlatform(prefix, runtime.GOOS)
+}
+
+func dashboardTrustCleanupRequiredMessageForPlatform(prefix, platform string) string {
+	if platform == "darwin" {
+		return prefix + ", but WebCook CA trust in the Keychain recorded by WCF still requires cleanup. Keychain or administrator confirmation may be required."
+	}
+	return prefix + ", but WebCook CA trust still requires administrator cleanup."
+}
+
+func dashboardRoutingAndTrustCleanupRequiredMessage() string {
+	return dashboardRoutingAndTrustCleanupRequiredMessageForPlatform(runtime.GOOS)
+}
+
+func dashboardRoutingAndTrustCleanupRequiredMessageForPlatform(platform string) string {
+	if platform == "darwin" {
+		return "Routing setup failed; WCF-owned routing and CA trust in the Keychain recorded by WCF both require cleanup. Keychain or administrator confirmation may be required; use Disable before retrying."
+	}
+	return "Routing setup failed; WCF-owned routing and device CA trust both require cleanup. Use Disable before retrying."
 }
 
 func writeDashboardMutationError(w http.ResponseWriter, status int, code, message string,
@@ -824,7 +979,7 @@ func (d *Dashboard) removeDashboardCATrust(caCertPath string, hooks dashboardRou
 		return dashboardTrustRemovalOutcome{
 			Trusted: trusted, CleanupRequired: true,
 			Status: http.StatusConflict, Code: caTrustCleanupRequiredCode,
-			Message: "Routing is off, but WebCook CA trust still requires administrator cleanup.", Err: err,
+			Message: dashboardTrustCleanupRequiredMessage("Routing is off"), Err: err,
 		}
 	}
 	return dashboardTrustRemovalOutcome{}
@@ -991,7 +1146,7 @@ func (d *Dashboard) handleRoutingEnable(w http.ResponseWriter, snap ConfigSnapsh
 		message := "The operating system completed CA setup without trusting the exact WebCook certificate. Routing remains off."
 		if cleanupRequired {
 			code = caTrustCleanupRequiredCode
-			message = "Routing remains off, but incomplete WebCook CA trust requires administrator cleanup."
+			message = dashboardTrustCleanupRequiredMessage("Routing remains off")
 		}
 		if cleanupOutcome.Err != nil {
 			slog.Warn("ca_trust_install_verification_cleanup_failed", "err", cleanupOutcome.Err,
@@ -1046,10 +1201,10 @@ func (d *Dashboard) rollbackRoutingEnable(w http.ResponseWriter, snap ConfigSnap
 		(!routingInactive && (trusted || hooks.cleanupTrust())))
 	if trustCleanupRequired {
 		code := caTrustCleanupRequiredCode
-		message := "Routing setup failed and is off, but WebCook CA trust still requires administrator cleanup."
+		message := dashboardTrustCleanupRequiredMessage("Routing setup failed and is off")
 		if !routingInactive {
 			code = "routing_and_trust_cleanup_required"
-			message = "Routing setup failed; WCF-owned routing and device CA trust both require cleanup. Use Disable before retrying."
+			message = dashboardRoutingAndTrustCleanupRequiredMessage()
 		}
 		d.recordTrustResult(code, message, true)
 		writeDashboardMutationError(w, http.StatusConflict, code, message,
@@ -1147,10 +1302,11 @@ func writeJSONResponse(w http.ResponseWriter, status int, payload any) {
 func (d *Dashboard) handlePAC(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-ns-proxy-autoconfig")
 	w.Header().Set("Cache-Control", "no-store")
-	io.WriteString(w, pacScriptForPolicy(
+	io.WriteString(w, pacScriptForRoutingPolicy(
 		d.cfg.GetProxyAddr(),
 		d.proxy.PolicyDomains(),
 		d.proxy.InfrastructureDomains(),
+		d.proxy.trafficExclusions(),
 		d.proxy.RequiresFullInterceptionScope(),
 	))
 }
@@ -1222,7 +1378,7 @@ func (d *Dashboard) handleTLSInspect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !hooks.isTrusted(caCertPath) {
-			message := "Windows completed CA setup without trusting the exact WebCook certificate."
+			message := "The operating system completed CA setup without trusting the exact WebCook certificate."
 			d.recordTrustResult(caTrustInstallFailedCode, message, false)
 			writeDashboardMutationError(w, http.StatusInternalServerError, caTrustInstallFailedCode,
 				message, routing, false, false)
@@ -1352,6 +1508,15 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		}
 		slog.Info("org_authenticated", "email", d.cfg.GetEmail())
 	}
+	authenticated := d.cfg.Snapshot()
+	if shouldAutoActivateRouting(authenticated) && d.proxy != nil &&
+		d.proxy.TLSEnabled() && systemProxySupported() {
+		if _, err := d.activateStartupRouting(
+			authenticated.ProxyAddr, authenticated.DashboardAddr, d.caCertPath(), true,
+		); err != nil {
+			slog.Warn("authentication_default_routing_failed", "err", err)
+		}
+	}
 
 	dashURL := "http://" + snap.DashboardAddr
 
@@ -1359,7 +1524,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(`<!DOCTYPE html>
 <html><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Authenticated — WCF Client</title>
+<title>Authenticated — WebCook Client</title>
 <style>
   :root { --bg: #faf9f5; --surface: #fff; --text: #1a1a1a; --text-2: #5F5E5A; --text-3: #888780; --border: rgba(0,0,0,0.06); --accent: #1a1a1a; --success: #1D9E75; --radius: 12px; --font: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   @media (prefers-color-scheme:dark) { :root { --bg:#161614; --surface:#1f1f1c; --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780; --border:rgba(255,255,255,0.06); --accent:#f5f4ef; } }
@@ -1383,7 +1548,7 @@ func (d *Dashboard) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
   <div class="sub">Sign-in is complete. Open the dashboard to verify policy, routing, and inspection readiness.</div>
   <div class="email">` + template.HTMLEscapeString(email) + `</div>
   <a class="btn" href="` + dashURL + `">Open Dashboard</a>
-  <div class="hint">This window will close automatically. If it doesn't, click the button above or return to the WCF Client.</div>
+  <div class="hint">This window will close automatically. If it doesn't, click the button above or return to WebCook Client.</div>
 </div>
 <script>
   // Try to close after a short delay to let the user see the success state.
@@ -1400,7 +1565,7 @@ func writeCallbackError(w http.ResponseWriter, title, detail, dashAddr string) {
 	w.Write([]byte(`<!DOCTYPE html>
 <html><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Error — WCF Client</title>
+<title>Error — WebCook Client</title>
 <style>
   :root { --bg:#faf9f5; --surface:#fff; --text:#1a1a1a; --text-2:#5F5E5A; --text-3:#888780; --border:rgba(0,0,0,0.06); --accent:#1a1a1a; --danger:#C9372C; --radius:12px; --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   @media (prefers-color-scheme:dark) { :root { --bg:#161614; --surface:#1f1f1c; --text:#f5f4ef; --text-2:#b4b2a9; --text-3:#888780; --border:rgba(255,255,255,0.06); --accent:#f5f4ef; } }

@@ -1,10 +1,10 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 const adminEmail = process.env.DEMO_ADMIN_EMAIL;
 const adminPassword = process.env.DEMO_ADMIN_PASSWORD;
 let dashboardToken = '';
 
-async function authenticateDashboard(page: import('@playwright/test').Page) {
+async function authenticateDashboard(page: Page) {
   expect(adminEmail, 'DEMO_ADMIN_EMAIL is required for authenticated dashboard QA').toBeTruthy();
   expect(adminPassword, 'DEMO_ADMIN_PASSWORD is required for authenticated dashboard QA').toBeTruthy();
   if (!dashboardToken) {
@@ -19,6 +19,43 @@ async function authenticateDashboard(page: import('@playwright/test').Page) {
     localStorage.setItem('wcf-auth-email', 'presentation-admin');
     localStorage.setItem('wcf-auth-source', 'builtin');
   }, dashboardToken);
+}
+
+const visualRunFixtures: Record<string, { role: string; tool: string }> = {
+  'kevin-pham': { role: 'default_model_tier', tool: 'kb.search' },
+  'henry-zhao': { role: 'privileged_secrets_block', tool: 'kb.search' },
+  'evelyn-drake': { role: 'legal_hold_retention', tool: 'audit.query' },
+  'ivan-petrov': { role: 'frontier_model_access', tool: 'data.query' },
+  'alex-vasquez': { role: 'customer_data_boundary', tool: 'report.generate' },
+};
+
+async function installDeterministicVisualRun(page: Page) {
+  await page.route('**/api/run', async route => {
+    const request = route.request().postDataJSON() as { employee_slug?: string };
+    const fixture = request.employee_slug ? visualRunFixtures[request.employee_slug] : undefined;
+    if (!fixture) {
+      throw new Error(`missing visual run fixture for employee ${request.employee_slug || '<unknown>'}`);
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        verdict: 'allow',
+        reason_code: 'allow',
+        employee_slug: request.employee_slug,
+        role: fixture.role,
+        llm_response: `[scripted demo placeholder: ${fixture.tool} was not executed because no tool database is configured]`,
+        stage_results: [
+          { stage: 'request_guard', status: 'pass' },
+          { stage: 'identity', status: 'pass' },
+          { stage: 'rate_limit', status: 'skipped' },
+          { stage: 'detection_normalize', status: 'pass' },
+          { stage: 'detection_rules', status: 'pass' },
+          { stage: 'policy_model', status: 'pass' },
+        ],
+      }),
+    });
+  });
 }
 
 test.describe('demo workspace', () => {
@@ -168,12 +205,12 @@ test.describe('demo workspace', () => {
     await expect(page.locator('#btn-pause')).toHaveAttribute('aria-label', 'Resume');
   });
 
-  test('compliance rail CTA routes through sign-in to the consolidated compliance view', async ({ page }) => {
+  test('compliance rail CTA opens the public consolidated compliance view', async ({ page }) => {
     await page.goto('/demo?lens=grc');
     const cta = page.locator('[data-cta="navigate:compliance-dashboard"]');
     await expect(cta).toBeVisible();
     await Promise.all([
-      page.waitForURL(/\/login\?return_to=%2Fapp%3Fview%3Dcompliance$/),
+      page.waitForURL(/\/app\?tenant=meridian&demo=1&view=compliance$/),
       cta.click(),
     ]);
   });
@@ -195,7 +232,12 @@ test.describe('demo workspace', () => {
   test('consolidated app playground embeds the canonical /demo route', async ({ page }) => {
     await authenticateDashboard(page);
     await page.goto('/app?view=playground');
-    await expect(page.locator('iframe.playground-frame')).toHaveAttribute('src', '/demo?embed=1');
+    const src = await page.locator('iframe.playground-frame').getAttribute('src');
+    expect(src).toBeTruthy();
+    const frameURL = new URL(src!, page.url());
+    expect(frameURL.pathname).toBe('/demo');
+    expect(frameURL.searchParams.get('embed')).toBe('1');
+    expect(frameURL.searchParams.get('theme')).toBe('light');
   });
 
   test('/classic remains removed', async ({ page }) => {
@@ -212,6 +254,7 @@ test.describe('demo workspace', () => {
   ]) {
     test(`visual: demo state - ${lens} lens`, async ({ page }) => {
       const url = alias ? `/demo?lens=${alias}` : '/demo';
+      await installDeterministicVisualRun(page);
       await page.goto(url);
       await page.locator('.msg-user').first().waitFor({ timeout: 8000 });
       await expect(page.locator('#scene-typing')).toHaveCount(0);

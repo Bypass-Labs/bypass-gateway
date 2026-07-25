@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Get started — webcook | AI Gateway</title>
@@ -83,22 +83,32 @@
   .dl-card p { font-size: 0.9375rem; color: var(--ink-secondary); margin: 0; line-height: 1.6; }
   .dl-card .btn { margin-top: 4px; }
   .dl-reqs { font-size: var(--text-caption); color: var(--ink-tertiary); margin: 0; line-height: 1.5; }
+  .dl-card--linux { grid-column: 1 / -1; align-items: stretch; text-align: left; }
+  .dl-linux-heading { display: flex; align-items: center; gap: 14px; }
+  .dl-linux-heading .dl-icon { flex-shrink: 0; }
+  .dl-linux-heading p { margin-top: 4px; }
+  .dl-linux-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; width: 100%; }
+  .dl-linux-arch { padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-subtle); }
+  .dl-linux-arch h4 { margin: 0 0 12px; font-size: 0.9375rem; }
+  .dl-linux-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .dl-linux-option--raw { grid-column: 1 / -1; }
+  .dl-linux-option .btn { width: 100%; margin: 0; padding-inline: 12px; }
   .release-status { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: -1rem 0 1.5rem; padding: 12px 16px; border: 1px solid var(--border); border-left: 3px solid var(--accent); background: #fff; font-size: 0.875rem; color: var(--ink-secondary); }
   .release-status.error { border-left-color: var(--block); color: var(--block); }
+  .release-status[hidden] { display: none; }
   .release-status .btn { flex-shrink: 0; }
   .release-status .btn[hidden] { display: none; }
   .release-meta { width: 100%; margin-top: 2px; padding-top: 14px; border-top: 1px solid var(--border); text-align: left; }
   .release-meta-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; margin: 4px 0; font-size: 0.75rem; line-height: 1.45; }
   .release-meta-label { color: var(--ink-tertiary); }
-  .release-meta-value { color: var(--ink-secondary); min-width: 0; }
+  .release-meta-value { color: var(--ink-secondary); min-width: 0; overflow-wrap: anywhere; }
   .release-checksum { display: block; font-family: var(--font-mono); font-size: 0.6875rem; overflow-wrap: anywhere; color: var(--ink); }
   .release-assurance { width: 100%; font-size: 0.75rem !important; text-align: left; }
   .dl-disclosure { width: 100%; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.75rem !important; text-align: left; color: var(--ink-secondary) !important; }
-  /* Release verification detail (version, published SHA-256, signing/native-validation
-     attestation, and admin/permission disclosures) is kept in the DOM for release CI,
-     agents, and tooling — readable via [data-release-checksum]/[data-release-*] and the
-     /api/downloads/metadata endpoint — but hidden from the end-user download view. */
-  #releaseMetadataStatus, .release-meta, .release-assurance, .dl-disclosure { display: none !important; }
+  .release-checksums-link { margin: -0.75rem 0 1.5rem; font-size: 0.875rem; }
+  .release-checksums-link a { color: var(--accent); }
+  .release-checksums-link a[aria-disabled="true"] { color: var(--ink-tertiary); cursor: not-allowed; }
+  .dl-linux-raw-warning { width: 100%; padding: 12px 14px; border-left: 3px solid var(--escalate); background: #fff8ed; font-size: 0.8125rem !important; text-align: left; color: var(--ink-secondary) !important; }
 
   /* Mode cards */
   .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; max-width: 860px; margin: 0 auto; }
@@ -175,6 +185,7 @@
     .nav-items.open { display: flex; }
     .nav-items .btn { width: 100%; }
     .dl-grid { grid-template-columns: 1fr; max-width: 420px; margin: 0 auto; }
+    .dl-linux-options { grid-template-columns: 1fr; }
     .mode-grid { grid-template-columns: 1fr; max-width: 500px; }
     .setup-tabs { flex-wrap: wrap; }
     .footer-grid { grid-template-columns: 1fr 1fr; gap: 1.5rem; }
@@ -188,6 +199,8 @@
     .cta-btns { flex-direction: column; }
     .cta-btns .btn { width: 100%; }
     .release-status { align-items: flex-start; flex-direction: column; }
+    .dl-linux-actions { grid-template-columns: 1fr; }
+    .dl-linux-option--raw { grid-column: auto; }
     .footer-grid { grid-template-columns: 1fr; }
     .footer-bottom { flex-direction: column; text-align: center; gap: 0.75rem; }
   }
@@ -240,6 +253,9 @@
         <span id="releaseMetadataMessage">Checking version, release date, and published SHA-256 checksums...</span>
         <button class="btn btn-sm" type="button" id="releaseMetadataRetry" hidden>Retry</button>
       </div>
+      <p class="release-checksums-link">
+        <a href="/downloads/checksums.txt" target="_blank" rel="noopener" aria-disabled="true" data-download-checksums data-i18n="dl.checksums">Open the complete published checksum file</a>
+      </p>
       <div class="dl-grid">
         <div class="dl-card">
           <div class="dl-icon">
@@ -263,17 +279,18 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7.5 7.5 0 0 0-2.1 5.2c1.6.2 3.2-.3 4.3-1.4A7 7 0 0 0 16 2c-1.3 0-2.7.4-4 0z"/><path d="M16.5 8c-1.5 0-2.8.7-3.6.7-.9 0-2.2-.7-3.6-.7C6.6 8 4 10.4 4 14.5 4 18.6 7.2 22 9 22c1.2 0 1.7-.8 3-.8s1.8.8 3 .8c1.9 0 5-3.4 5-7.5 0-3-2-4.5-3.5-4.5z"/></svg>
           </div>
           <h3 data-i18n="dl.mac.title">macOS</h3>
-          <p data-i18n="dl.mac.desc">Universal evaluation binary (Intel + Apple Silicon). It can be registered as a per-user LaunchAgent.</p>
-		  <a class="btn primary" href="/downloads/wcf-client-macos" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-macos-universal" data-join-after-download data-i18n="dl.mac.btn">Download for macOS</a>
-          <p class="dl-reqs" data-i18n="dl.mac.reqs">Target: macOS 12+ &middot; Universal (x64 / ARM64)</p>
-          <div class="release-meta" data-release-artifact="wcf-client-macos-universal">
+		  <p data-i18n="dl.mac.desc">Universal macOS client for Intel and Apple silicon. Package releases install a protected client; enrollment, routing, and the LaunchAgent remain per-user.</p>
+		  <a class="btn primary" href="/downloads/wcf-client-macos" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-macos-universal.pkg" data-download-artifact-fallback="wcf-client-macos-universal" data-join-after-download data-i18n="dl.mac.btn">Download for macOS</a>
+          <p class="dl-reqs" data-i18n="dl.mac.reqs">Target: macOS 12, 13, 14, 15, or 26 &middot; Intel or Apple silicon</p>
+          <div class="release-meta" data-release-artifact="wcf-client-macos-universal.pkg" data-release-artifact-fallback="wcf-client-macos-universal">
             <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+            <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.file">File</span><code class="release-meta-value" data-release-filename>Checking...</code></div>
             <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
             <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
           </div>
           <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
           <p class="release-assurance" data-release-validation>Checking native validation record...</p>
-          <p class="dl-disclosure" data-i18n="dl.mac.permissions">No administrator permission is required for a direct per-user run or LaunchAgent. Published evaluation builds may be unsigned and unnotarized; Gatekeeper can block them. After download, run <code>chmod +x wcf-client-macos</code>. Do not deploy organization-wide until signing and native validation are recorded.</p>
+          <p class="dl-disclosure" data-i18n="dl.mac.permissions">Installing a package requires administrator approval. Verify its published SHA-256 and the artifact-specific signing and native-validation states below; do not bypass Gatekeeper. Older schema-v2/v3 releases can instead provide a raw evaluation fallback that may be unsigned and unnotarized.</p>
         </div>
         <div class="dl-card">
           <div class="dl-icon">
@@ -291,6 +308,92 @@
           <p class="release-assurance" data-release-signing>Checking distribution attestation...</p>
           <p class="release-assurance" data-release-validation>Checking native validation record...</p>
           <p class="dl-disclosure" data-i18n="dl.ext.permissions">Unzip and load the package as an unpacked extension in a test profile with Developer mode enabled. No operating-system administrator permission is normally required, but managed-browser policy may prohibit unpacked extensions. This package is not a Chrome Web Store release.</p>
+        </div>
+        <div class="dl-card dl-card--linux">
+          <div class="dl-linux-heading">
+            <div class="dl-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M8 12v2c0 1-1 3-3 5"/><path d="M16 12v2c0 1 1 3 3 5"/><path d="M7 22c1-2 2-3 5-3s4 1 5 3"/></svg>
+            </div>
+            <div>
+              <h3 data-i18n="dl.linux.title">Linux</h3>
+              <p data-i18n="dl.linux.desc">Choose the package for your distribution and CPU architecture. Use the standalone binary only when a package is not suitable.</p>
+            </div>
+          </div>
+          <div class="dl-linux-options">
+            <section class="dl-linux-arch" aria-labelledby="linux-amd64-title">
+              <h4 id="linux-amd64-title" data-i18n="dl.linux.amd64">AMD64 / x86-64</h4>
+              <div class="dl-linux-actions">
+                <div class="dl-linux-option" data-release-option>
+                  <a class="btn primary" href="/downloads/wcf-client-linux-amd64.deb" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-amd64.deb" data-join-after-download data-i18n="dl.linux.amd64.deb">Download AMD64 .deb</a>
+                  <div class="release-meta" data-release-artifact="wcf-client-linux-amd64.deb">
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                    <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                  </div>
+                  <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                  <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                </div>
+                <div class="dl-linux-option" data-release-option>
+                  <a class="btn primary" href="/downloads/wcf-client-linux-amd64.rpm" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-amd64.rpm" data-join-after-download data-i18n="dl.linux.amd64.rpm">Download AMD64 .rpm</a>
+                  <div class="release-meta" data-release-artifact="wcf-client-linux-amd64.rpm">
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                    <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                  </div>
+                  <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                  <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                </div>
+                <div class="dl-linux-option dl-linux-option--raw" data-release-option>
+                  <a class="btn" href="/downloads/wcf-client-linux-amd64" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-amd64" data-join-after-download data-i18n="dl.linux.amd64.raw">Download AMD64 standalone binary</a>
+                  <div class="release-meta" data-release-artifact="wcf-client-linux-amd64">
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                    <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                  </div>
+                  <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                  <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                </div>
+              </div>
+            </section>
+            <section class="dl-linux-arch" aria-labelledby="linux-arm64-title">
+              <h4 id="linux-arm64-title" data-i18n="dl.linux.arm64">ARM64 / AArch64</h4>
+              <div class="dl-linux-actions">
+                <div class="dl-linux-option" data-release-option>
+                  <a class="btn primary" href="/downloads/wcf-client-linux-arm64.deb" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-arm64.deb" data-join-after-download data-i18n="dl.linux.arm64.deb">Download ARM64 .deb</a>
+                  <div class="release-meta" data-release-artifact="wcf-client-linux-arm64.deb">
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                    <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                  </div>
+                  <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                  <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                </div>
+                <div class="dl-linux-option" data-release-option>
+                  <a class="btn primary" href="/downloads/wcf-client-linux-arm64.rpm" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-arm64.rpm" data-join-after-download data-i18n="dl.linux.arm64.rpm">Download ARM64 .rpm</a>
+                  <div class="release-meta" data-release-artifact="wcf-client-linux-arm64.rpm">
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                    <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                  </div>
+                  <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                  <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                </div>
+                <div class="dl-linux-option dl-linux-option--raw" data-release-option>
+                  <a class="btn" href="/downloads/wcf-client-linux-arm64" target="_blank" rel="noopener" aria-disabled="true" data-download-artifact="wcf-client-linux-arm64" data-join-after-download data-i18n="dl.linux.arm64.raw">Download ARM64 standalone binary</a>
+                  <div class="release-meta" data-release-artifact="wcf-client-linux-arm64">
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.version">Client version</span><span class="release-meta-value" data-release-version>Checking...</span></div>
+                    <div class="release-meta-row"><span class="release-meta-label" data-i18n="dl.meta.date">Released</span><time class="release-meta-value" data-release-date>Checking...</time></div>
+                    <div class="release-meta-row"><span class="release-meta-label">SHA-256</span><code class="release-checksum" data-release-checksum>Checking...</code></div>
+                  </div>
+                  <p class="release-assurance" data-release-signing>Checking signing attestation...</p>
+                  <p class="release-assurance" data-release-validation>Checking native validation record...</p>
+                </div>
+              </div>
+            </section>
+          </div>
+          <p class="dl-reqs" data-i18n="dl.linux.reqs">Packages: Debian/Ubuntu (.deb) or Fedora/RHEL (.rpm) · architectures: AMD64 and ARM64</p>
+          <p class="dl-linux-raw-warning" data-i18n="dl.linux.raw.warning">Native packages are recommended. A standalone binary is a manual, local-proxy-only fallback unless an administrator installs it at the protected system path together with the documented systemd, PolicyKit, CA, and NSS dependencies.</p>
+          <p class="dl-disclosure" data-i18n="dl.linux.permissions">Install system packages with your distribution's administrator workflow. The client runs as a per-user systemd service. Published evaluation packages may be unsigned; verify the metadata-bound SHA-256 before installation. Release build and package smoke results are not evidence of enrollment, proxy routing, CA trust, inspected traffic, or policy enforcement.</p>
         </div>
       </div>
       <div class="release-status" id="downloadInitiationStatus" role="status" aria-live="polite" tabindex="-1" hidden></div>
@@ -364,44 +467,52 @@
       <div class="setup-tabs">
         <button class="setup-tab on" data-tab="macos" data-i18n="setup.tab.mac">macOS</button>
         <button class="setup-tab" data-tab="windows" data-i18n="setup.tab.win">Windows</button>
+        <button class="setup-tab" data-tab="linux" data-i18n="setup.tab.linux">Linux</button>
         <button class="setup-tab" data-tab="proxy" data-i18n="setup.tab.proxy">Proxy config</button>
       </div>
 
       <!-- macOS panel -->
       <div class="setup-panel on" id="panel-macos">
         <div class="setup-block">
-          <h4><span class="step-num">1</span> <span data-i18n="setup.mac.1.title">Download the binary</span></h4>
-          <p data-i18n="setup.mac.1.desc">Download the universal binary from the button above, or use curl:</p>
+          <h4><span class="step-num">1</span> <span data-i18n="setup.mac.1.title">Verify and install the package</span></h4>
+          <p data-i18n="setup.mac.1.desc">Download the package above and match its complete SHA-256. A production package must also pass the published Apple-signing, Gatekeeper, and native-qualification checks before you approve installation:</p>
           <div class="exhibit">
             <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
-            <div class="exhibit__body"><pre>curl -fsSL https://gateway.webcook.app/downloads/wcf-client-macos -o wcf-client
-chmod +x wcf-client</pre></div>
+            <div class="exhibit__body"><pre>shasum -a 256 wcf-client-macos-universal.pkg
+pkgutil --check-signature wcf-client-macos-universal.pkg
+spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg
+sudo /usr/sbin/installer -pkg ./wcf-client-macos-universal.pkg -target /</pre></div>
           </div>
+          <p class="note" data-i18n="setup.mac.1.note">The installer places a protected universal client at /usr/local/bin/wcf-client. It does not enroll a user, change Keychain or proxy state, or create a LaunchAgent.</p>
         </div>
         <div class="setup-block">
-          <h4><span class="step-num">2</span> <span data-i18n="setup.mac.2.title">Install as a service (optional)</span></h4>
-          <p data-i18n="setup.mac.2.desc">Register as a LaunchAgent so the client starts automatically on login:</p>
+          <h4><span class="step-num">2</span> <span data-i18n="setup.mac.2.title">Enroll in the local dashboard</span></h4>
+          <p data-i18n="setup.mac.2.desc">Start the installed client as the signed-in user, never with sudo. Open http://127.0.0.1:8401, choose Join Organization, and paste the Tenant URL and App ID there; do not put the App ID in a command or LaunchAgent.</p>
           <div class="exhibit">
             <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
-            <div class="exhibit__body"><pre>./wcf-client --install</pre></div>
+            <div class="exhibit__body"><pre>/usr/local/bin/wcf-client</pre></div>
           </div>
-          <p class="note" data-i18n="setup.mac.2.note">This creates ~/Library/LaunchAgents/ai.webcook.wcf-client.plist with RunAtLoad + KeepAlive.</p>
+          <p class="note" data-i18n="setup.mac.2.note">Before enabling routing, wait for the expected organization and role plus Organization policy active with nonempty policy and bundle versions.</p>
         </div>
         <div class="setup-block">
-          <h4><span class="step-num">3</span> <span data-i18n="setup.mac.3.title">Run manually (alternative)</span></h4>
-          <p data-i18n="setup.mac.3.desc">Or run the client directly in your terminal:</p>
+          <h4><span class="step-num">3</span> <span data-i18n="setup.mac.3.title">Enable routing and login startup</span></h4>
+          <p data-i18n="setup.mac.3.desc">Choose Enable system proxy in the dashboard and unlock or confirm the current login Keychain if macOS asks. The installed root broker authenticates this installation owner and applies PAC through SystemConfiguration without separate networksetup authorization. When the dashboard reports enforcement ready, register the per-user LaunchAgent without sudo:</p>
           <div class="exhibit">
             <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
-            <div class="exhibit__body"><pre><span class="comment"># Individual / self-serve mode:</span>
-./wcf-client --mode selfserve
-
-<span class="comment"># Organization mode:</span>
-./wcf-client --tenant-url https://wcf.company.com --app-id YOUR_APP_ID</pre></div>
+            <div class="exhibit__body"><pre>/usr/local/bin/wcf-client --install</pre></div>
           </div>
+          <p class="note" data-i18n="setup.mac.3.note">The LaunchAgent belongs to this macOS account and uses RunAtLoad + KeepAlive. Quit and reopen browsers and terminals after the first routing or trust change.</p>
         </div>
         <div class="setup-block">
-          <h4><span class="step-num">4</span> <span data-i18n="setup.mac.4.title">Open the dashboard</span></h4>
-          <p data-i18n="setup.mac.4.desc">Navigate to http://localhost:8401 in your browser to complete setup and monitor traffic.</p>
+          <h4><span class="step-num">4</span> <span data-i18n="setup.mac.4.title">Legacy raw-binary fallback</span></h4>
+          <p data-i18n="setup.mac.4.desc">If the verified release metadata names wcf-client-macos-universal instead of the .pkg, it is an older evaluation-only fallback. Match its displayed SHA-256, run it directly, and do not treat it as an installed or production-qualified client:</p>
+          <div class="exhibit">
+            <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
+            <div class="exhibit__body"><pre>shasum -a 256 wcf-client-macos-universal
+chmod +x wcf-client-macos-universal
+./wcf-client-macos-universal</pre></div>
+          </div>
+          <p class="note" data-i18n="setup.mac.4.note">Legacy metadata can report this fallback as unsigned and unnotarized. Do not bypass a Gatekeeper refusal or deploy it organization-wide.</p>
         </div>
       </div>
 
@@ -430,6 +541,54 @@ chmod +x wcf-client</pre></div>
         <div class="setup-block">
           <h4><span class="step-num">4</span> <span data-i18n="setup.win.4.title">Open the dashboard</span></h4>
           <p data-i18n="setup.win.4.desc">Navigate to http://localhost:8401 in your browser to complete setup and monitor traffic.</p>
+        </div>
+      </div>
+
+      <!-- Linux panel -->
+      <div class="setup-panel" id="panel-linux">
+        <div class="setup-block">
+          <h4><span class="step-num">1</span> <span data-i18n="setup.linux.1.title">Verify and install a native package</span></h4>
+          <p data-i18n="setup.linux.1.desc">Use the immutable checksum link above, then install the package matching your architecture and distribution. Native packages are recommended because they install the protected executable, per-user systemd unit, and declared trust-management dependencies.</p>
+          <div class="exhibit">
+            <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
+            <div class="exhibit__body"><pre>sha256sum wcf-client-linux-amd64.deb
+
+<span class="comment"># Debian / Ubuntu:</span>
+sudo apt install ./wcf-client-linux-amd64.deb
+
+<span class="comment"># Fedora / RHEL (use instead of apt):</span>
+sudo dnf install ./wcf-client-linux-amd64.rpm</pre></div>
+          </div>
+          <p class="note" data-i18n="setup.linux.1.note">Published evaluation packages may be unsigned. Match the complete SHA-256 value shown above before granting administrator approval.</p>
+        </div>
+        <div class="setup-block">
+          <h4><span class="step-num">2</span> <span data-i18n="setup.linux.2.title">Enroll and install the user service</span></h4>
+          <p data-i18n="setup.linux.2.desc">Run enrollment and service setup as the signed-in desktop user, never with sudo:</p>
+          <div class="exhibit">
+            <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
+            <div class="exhibit__body"><pre>wcf-client --enroll-only \
+  --tenant-url https://wcf.company.com \
+  --app-id YOUR_APP_ID
+wcf-client --install</pre></div>
+          </div>
+          <p class="note" data-i18n="setup.linux.2.note">The systemd user service starts the same enrolled user's protected /usr/bin/wcf-client binary.</p>
+        </div>
+        <div class="setup-block">
+          <h4><span class="step-num">3</span> <span data-i18n="setup.linux.3.title">Enable routing from the local dashboard</span></h4>
+          <p data-i18n="setup.linux.3.desc">Open http://localhost:8401, wait for signed policy readiness, then choose Enable routing. PolicyKit asks for administrator approval only for the bounded system-CA change. Restart Chrome or Chromium after trust changes.</p>
+        </div>
+        <div class="setup-block">
+          <h4><span class="step-num">4</span> <span data-i18n="setup.linux.4.title">Standalone binary fallback</span></h4>
+          <p data-i18n="setup.linux.4.desc">The raw binary is for a manual, local-proxy-only evaluation. Do not expect automatic desktop routing, system CA trust, Chromium NSS trust, or service hardening unless an administrator installs the binary at the protected system path with every documented dependency.</p>
+          <div class="exhibit">
+            <div class="exhibit__bar"><span class="exhibit__title">terminal</span></div>
+            <div class="exhibit__body"><pre>chmod +x wcf-client-linux-amd64
+./wcf-client-linux-amd64 --mode selfserve
+
+<span class="comment"># In another shell, route only the selected process:</span>
+HTTPS_PROXY=http://127.0.0.1:8400 \
+HTTP_PROXY=http://127.0.0.1:8400 your-ai-app</pre></div>
+          </div>
         </div>
       </div>
 
@@ -568,13 +727,20 @@ var i18n = {
     'dl.win.title': 'Windows', 'dl.win.desc': 'Per-machine evaluation MSI. Installs the client and Start menu shortcut; it does not install a Windows service.',
     'dl.win.btn': 'Download for Windows', 'dl.win.reqs': 'Target: Windows 10/11 &middot; x64 &middot; MSI installer',
     'dl.win.permissions': 'Administrator approval is required for the per-machine MSI. The client runs in the signed-in user\'s session because routing and credentials are per-user. Enabling automatic TLS inspection requests separate administrator approval to install the WebCook CA for all users on the device; routing remains scoped to the signed-in user.',
-    'dl.mac.title': 'macOS', 'dl.mac.desc': 'Universal evaluation binary (Intel + Apple Silicon). It can be registered as a per-user LaunchAgent.',
-    'dl.mac.btn': 'Download for macOS', 'dl.mac.reqs': 'Target: macOS 12+ &middot; Universal (x64 / ARM64)',
-    'dl.mac.permissions': 'No administrator permission is required for a direct per-user run or LaunchAgent. Published evaluation builds may be unsigned and unnotarized; Gatekeeper can block them. After download, run <code>chmod +x wcf-client-macos</code>. Do not deploy organization-wide until signing and native validation are recorded.',
+    'dl.mac.title': 'macOS', 'dl.mac.desc': 'Universal macOS client for Intel and Apple silicon. Package releases install a protected client; enrollment, routing, and the LaunchAgent remain per-user.',
+    'dl.mac.btn': 'Download for macOS', 'dl.mac.reqs': 'Target: macOS 12, 13, 14, 15, or 26 &middot; Intel or Apple silicon',
+    'dl.mac.permissions': 'Installing a package requires administrator approval. Verify its published SHA-256 and the artifact-specific signing and native-validation states below; do not bypass Gatekeeper. Older schema-v2/v3 releases can instead provide a raw evaluation fallback that may be unsigned and unnotarized.',
+    'dl.linux.title': 'Linux', 'dl.linux.desc': 'Choose the package for your distribution and CPU architecture. Use the standalone binary only when a package is not suitable.',
+    'dl.linux.amd64': 'AMD64 / x86-64', 'dl.linux.arm64': 'ARM64 / AArch64',
+    'dl.linux.amd64.deb': 'Download AMD64 .deb', 'dl.linux.amd64.rpm': 'Download AMD64 .rpm', 'dl.linux.amd64.raw': 'Download AMD64 standalone binary',
+    'dl.linux.arm64.deb': 'Download ARM64 .deb', 'dl.linux.arm64.rpm': 'Download ARM64 .rpm', 'dl.linux.arm64.raw': 'Download ARM64 standalone binary',
+    'dl.linux.reqs': 'Packages: Debian/Ubuntu (.deb) or Fedora/RHEL (.rpm) &middot; architectures: AMD64 and ARM64',
+    'dl.linux.raw.warning': 'Native packages are recommended. A standalone binary is a manual, local-proxy-only fallback unless an administrator installs it at the protected system path together with the documented systemd, PolicyKit, CA, and NSS dependencies.',
+    'dl.linux.permissions': 'Install system packages with your distribution\'s administrator workflow. The client runs as a per-user systemd service. Published evaluation packages may be unsigned; verify the metadata-bound SHA-256 before installation. Release build and package smoke results are not evidence of enrollment, proxy routing, CA trust, inspected traffic, or policy enforcement.',
     'dl.ext.title': 'Browser Sensor', 'dl.ext.desc': 'Chrome/Edge evaluation extension for shadow AI discovery and in-page DLP. Load the packaged ZIP in a test profile.',
     'dl.ext.btn': 'Download for Chrome / Edge', 'dl.ext.reqs': 'Target: Chrome 116+ &middot; Edge 116+ &middot; Chromium-based',
     'dl.ext.permissions': 'Unzip and load the package as an unpacked extension in a test profile with Developer mode enabled. No operating-system administrator permission is normally required, but managed-browser policy may prohibit unpacked extensions. This package is not a Chrome Web Store release.',
-    'dl.meta.version': 'Client version', 'dl.meta.bundle': 'Release', 'dl.meta.date': 'Released', 'dl.checksums': 'Open the complete published checksum file',
+    'dl.meta.version': 'Client version', 'dl.meta.bundle': 'Release', 'dl.meta.file': 'File', 'dl.meta.date': 'Released', 'dl.checksums': 'Open the complete published checksum file',
     'acct.eyebrow': 'Next step', 'acct.title': 'Create your account', 'acct.sub': 'Sign up to onboard your organization, assign roles, set enforcement policy, and see every enrolled device\'s activity in one place.', 'acct.cta': 'Create your account', 'acct.demo': 'View demo &rarr;',
     'modes.eyebrow': 'Setup modes', 'modes.title': 'Two ways to get started', 'modes.sub': 'Choose the mode that fits your situation. You can switch later.',
     'mode.ind.tag': 'INDIVIDUAL', 'mode.ind.title': 'Quick Start (Self-serve)',
@@ -594,16 +760,25 @@ var i18n = {
     'mode.org.f1': 'Downloaded tenant policy applied by the endpoint client', 'mode.org.f2': 'RBAC with roles, scopes, topic and model restrictions',
     'mode.org.f3': 'Authenticated endpoint telemetry plus hash-chained central gateway audit records', 'mode.org.f4': 'Command-line and Windows registry configuration; MDM packaging is customer-managed',
     'setup.eyebrow': 'Installation', 'setup.title': 'Setup instructions', 'setup.sub': 'Platform-specific steps to install and configure the WCF Client.',
-    'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.proxy': 'Proxy config',
-    'setup.mac.1.title': 'Download the binary', 'setup.mac.1.desc': 'Download the universal binary from the button above, or use curl:',
-    'setup.mac.2.title': 'Install as a service (optional)', 'setup.mac.2.desc': 'Register as a LaunchAgent so the client starts automatically on login:',
-    'setup.mac.2.note': 'This creates ~/Library/LaunchAgents/ai.webcook.wcf-client.plist with RunAtLoad + KeepAlive.',
-    'setup.mac.3.title': 'Run manually (alternative)', 'setup.mac.3.desc': 'Or run the client directly in your terminal:',
-    'setup.mac.4.title': 'Open the dashboard', 'setup.mac.4.desc': 'Navigate to http://localhost:8401 in your browser to complete setup and monitor traffic.',
+    'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.linux': 'Linux', 'setup.tab.proxy': 'Proxy config',
+    'setup.mac.1.title': 'Verify and install the package', 'setup.mac.1.desc': 'Download the package above and match its complete SHA-256. A production package must also pass the published Apple-signing, Gatekeeper, and native-qualification checks before you approve installation:',
+    'setup.mac.1.note': 'The installer places a protected universal client at /usr/local/bin/wcf-client. It does not enroll a user, change Keychain or proxy state, or create a LaunchAgent.',
+    'setup.mac.2.title': 'Enroll in the local dashboard', 'setup.mac.2.desc': 'Start the installed client as the signed-in user, never with sudo. Open http://127.0.0.1:8401, choose Join Organization, and paste the Tenant URL and App ID there; do not put the App ID in a command or LaunchAgent.',
+    'setup.mac.2.note': 'Before enabling routing, wait for the expected organization and role plus Organization policy active with nonempty policy and bundle versions.',
+    'setup.mac.3.title': 'Enable routing and login startup', 'setup.mac.3.desc': 'Choose Enable system proxy in the dashboard and unlock or confirm the current login Keychain if macOS asks. The installed root broker authenticates this installation owner and applies PAC through SystemConfiguration without separate networksetup authorization. When the dashboard reports enforcement ready, register the per-user LaunchAgent without sudo:',
+    'setup.mac.3.note': 'The LaunchAgent belongs to this macOS account and uses RunAtLoad + KeepAlive. Quit and reopen browsers and terminals after the first routing or trust change.',
+    'setup.mac.4.title': 'Legacy raw-binary fallback', 'setup.mac.4.desc': 'If the verified release metadata names wcf-client-macos-universal instead of the .pkg, it is an older evaluation-only fallback. Match its displayed SHA-256, run it directly, and do not treat it as an installed or production-qualified client:',
+    'setup.mac.4.note': 'Legacy metadata can report this fallback as unsigned and unnotarized. Do not bypass a Gatekeeper refusal or deploy it organization-wide.',
     'setup.win.1.title': 'Run the MSI installer', 'setup.win.1.desc': 'Verify the published SHA-256 above, then run the per-machine MSI with administrator approval. It installs wcf-client.exe and a Start menu shortcut.',
     'setup.win.2.title': 'Run in the signed-in user\'s session', 'setup.win.2.desc': 'Open WCF Dashboard from the Start menu. Windows service mode is intentionally unavailable because routing and interactive credentials belong to the signed-in user. Enabling TLS inspection requests administrator approval for device-wide WebCook CA trust. Managed deployment must provide a per-user startup task.',
     'setup.win.3.title': 'Run manually (alternative)', 'setup.win.3.desc': 'Or run the client directly in PowerShell:',
     'setup.win.4.title': 'Open the dashboard', 'setup.win.4.desc': 'Navigate to http://localhost:8401 in your browser to complete setup and monitor traffic.',
+    'setup.linux.1.title': 'Verify and install a native package', 'setup.linux.1.desc': 'Use the immutable checksum link above, then install the package matching your architecture and distribution. Native packages are recommended because they install the protected executable, per-user systemd unit, and declared trust-management dependencies.',
+    'setup.linux.1.note': 'Published evaluation packages may be unsigned. Match the complete SHA-256 value shown above before granting administrator approval.',
+    'setup.linux.2.title': 'Enroll and install the user service', 'setup.linux.2.desc': 'Run enrollment and service setup as the signed-in desktop user, never with sudo:',
+    'setup.linux.2.note': 'The systemd user service starts the same enrolled user\'s protected /usr/bin/wcf-client binary.',
+    'setup.linux.3.title': 'Enable routing from the local dashboard', 'setup.linux.3.desc': 'Open http://localhost:8401, wait for signed policy readiness, then choose Enable routing. PolicyKit asks for administrator approval only for the bounded system-CA change. Restart Chrome or Chromium after trust changes.',
+    'setup.linux.4.title': 'Standalone binary fallback', 'setup.linux.4.desc': 'The raw binary is for a manual, local-proxy-only evaluation. Do not expect automatic desktop routing, system CA trust, Chromium NSS trust, or service hardening unless an administrator installs the binary at the protected system path with every documented dependency.',
     'setup.proxy.a.title': 'Mode A — SDK routing (recommended for developers, no certificate needed)',
     'setup.proxy.a.desc': 'Point your SDK at the local proxy as an OpenAI-compatible base URL:',
     'setup.proxy.b.title': 'Mode B — System-wide interception (managed devices)',
@@ -633,13 +808,20 @@ var i18n = {
     'dl.win.title': 'Windows', 'dl.win.desc': 'Оценочный MSI для установки на компьютер. Устанавливает клиент и ярлык в меню «Пуск», но не службу Windows.',
     'dl.win.btn': 'Скачать для Windows', 'dl.win.reqs': 'Целевые системы: Windows 10/11 &middot; x64 &middot; MSI-установщик',
     'dl.win.permissions': 'Для установки MSI на компьютер нужно подтверждение администратора. Клиент работает в сеансе вошедшего пользователя; режим службы Windows недоступен, поскольку маршрутизация, учётные данные и доверие CA относятся к пользователю. Автоматическая маршрутизация и TLS-инспекция меняют прокси и хранилище доверия текущего пользователя только после подтверждения.',
-    'dl.mac.title': 'macOS', 'dl.mac.desc': 'Универсальный оценочный бинарник (Intel + Apple Silicon), который можно зарегистрировать как пользовательский LaunchAgent.',
-    'dl.mac.btn': 'Скачать для macOS', 'dl.mac.reqs': 'Целевая система: macOS 12+ &middot; Universal (x64 / ARM64)',
-    'dl.mac.permissions': 'Для прямого запуска или пользовательского LaunchAgent права администратора не нужны. Опубликованная оценочная сборка может быть без подписи и нотариального подтверждения, поэтому Gatekeeper может её заблокировать. После скачивания выполните <code>chmod +x wcf-client-macos</code>. Не развёртывайте её в организации, пока подпись и нативная проверка не зафиксированы.',
+    'dl.mac.title': 'macOS', 'dl.mac.desc': 'Универсальный клиент macOS для Intel и Apple silicon. Релизы в формате пакета устанавливают защищённый клиент; регистрация, маршрутизация и LaunchAgent остаются пользовательскими.',
+    'dl.mac.btn': 'Скачать для macOS', 'dl.mac.reqs': 'Целевая система: macOS 12, 13, 14, 15 или 26 &middot; Intel или Apple silicon',
+    'dl.mac.permissions': 'Установка пакета требует подтверждения администратора. Сверьте опубликованный SHA-256 и состояния подписи и нативной проверки именно этого артефакта; не обходите Gatekeeper. Старые релизы схемы v2/v3 могут вместо пакета предлагать оценочный бинарник без подписи и нотариального подтверждения.',
+    'dl.linux.title': 'Linux', 'dl.linux.desc': 'Выберите пакет для вашего дистрибутива и архитектуры процессора. Используйте отдельный бинарник, только если пакет не подходит.',
+    'dl.linux.amd64': 'AMD64 / x86-64', 'dl.linux.arm64': 'ARM64 / AArch64',
+    'dl.linux.amd64.deb': 'Скачать AMD64 .deb', 'dl.linux.amd64.rpm': 'Скачать AMD64 .rpm', 'dl.linux.amd64.raw': 'Скачать отдельный бинарник AMD64',
+    'dl.linux.arm64.deb': 'Скачать ARM64 .deb', 'dl.linux.arm64.rpm': 'Скачать ARM64 .rpm', 'dl.linux.arm64.raw': 'Скачать отдельный бинарник ARM64',
+    'dl.linux.reqs': 'Пакеты: Debian/Ubuntu (.deb) или Fedora/RHEL (.rpm) &middot; архитектуры: AMD64 и ARM64',
+    'dl.linux.raw.warning': 'Рекомендуются нативные пакеты. Отдельный бинарник предназначен только для ручного локального прокси, если администратор не установил его в защищённый системный путь вместе со всеми документированными зависимостями systemd, PolicyKit, CA и NSS.',
+    'dl.linux.permissions': 'Устанавливайте системный пакет через административный процесс вашего дистрибутива. Клиент работает как пользовательская служба systemd. Опубликованные оценочные пакеты могут быть без подписи; перед установкой проверьте SHA-256, связанный с метаданными. Результаты smoke-проверок сборки и пакета не подтверждают регистрацию, прокси-маршрутизацию, доверие CA, инспекцию трафика или применение политик.',
     'dl.ext.title': 'Браузерный сенсор', 'dl.ext.desc': 'Оценочное расширение Chrome/Edge для перечисленных ИИ-сайтов и DLP на странице. Загружайте ZIP в тестовый профиль.',
     'dl.ext.btn': 'Скачать для Chrome / Edge', 'dl.ext.reqs': 'Целевые браузеры: Chrome 116+ &middot; Edge 116+ &middot; Chromium',
     'dl.ext.permissions': 'Распакуйте архив и загрузите расширение как распакованное в тестовый профиль с включённым режимом разработчика. Обычно права администратора ОС не нужны, но политика управляемого браузера может запрещать такие расширения. Этот пакет не опубликован в Chrome Web Store.',
-    'dl.meta.version': 'Версия клиента', 'dl.meta.bundle': 'Релиз', 'dl.meta.date': 'Дата релиза', 'dl.checksums': 'Открыть полный опубликованный файл контрольных сумм',
+    'dl.meta.version': 'Версия клиента', 'dl.meta.bundle': 'Релиз', 'dl.meta.file': 'Файл', 'dl.meta.date': 'Дата релиза', 'dl.checksums': 'Открыть полный опубликованный файл контрольных сумм',
     'acct.eyebrow': 'Следующий шаг', 'acct.title': 'Создайте аккаунт', 'acct.sub': 'Зарегистрируйтесь, чтобы подключить организацию, назначить роли, задать политику блокировки и видеть активность всех устройств в одном месте.', 'acct.cta': 'Создать аккаунт', 'acct.demo': 'Смотреть демо &rarr;',
     'modes.eyebrow': 'Режимы настройки', 'modes.title': 'Два пути начать', 'modes.sub': 'Выберите подходящий режим. Переключиться можно позже.',
     'mode.ind.tag': 'ИНДИВИДУАЛЬНЫЙ', 'mode.ind.title': 'Быстрый старт (самообслуживание)',
@@ -659,16 +841,25 @@ var i18n = {
     'mode.org.f1': 'Политика тенанта загружается и применяется endpoint-клиентом', 'mode.org.f2': 'RBAC с ролями, скоупами, ограничениями по темам и моделям',
     'mode.org.f3': 'Аутентифицированная endpoint-телеметрия и HMAC-цепочка записей центрального шлюза', 'mode.org.f4': 'CLI и реестр Windows; MDM-пакет и развёртывание готовит заказчик',
     'setup.eyebrow': 'Установка', 'setup.title': 'Инструкция по установке', 'setup.sub': 'Шаги установки и настройки WCF Client для каждой платформы.',
-    'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.proxy': 'Настройка прокси',
-    'setup.mac.1.title': 'Скачайте бинарник', 'setup.mac.1.desc': 'Скачайте универсальный бинарник кнопкой выше или через curl:',
-    'setup.mac.2.title': 'Установить как сервис (опционально)', 'setup.mac.2.desc': 'Зарегистрировать как LaunchAgent для автозапуска при входе:',
-    'setup.mac.2.note': 'Создаёт ~/Library/LaunchAgents/ai.webcook.wcf-client.plist с RunAtLoad + KeepAlive.',
-    'setup.mac.3.title': 'Запустить вручную (альтернатива)', 'setup.mac.3.desc': 'Или запустите клиент напрямую в терминале:',
-    'setup.mac.4.title': 'Откройте дашборд', 'setup.mac.4.desc': 'Перейдите на http://localhost:8401 в браузере для завершения настройки и мониторинга трафика.',
+    'setup.tab.mac': 'macOS', 'setup.tab.win': 'Windows', 'setup.tab.linux': 'Linux', 'setup.tab.proxy': 'Настройка прокси',
+    'setup.mac.1.title': 'Проверьте и установите пакет', 'setup.mac.1.desc': 'Скачайте пакет выше и полностью сверьте его SHA-256. Перед подтверждением установки production-пакет также должен пройти опубликованные проверки подписи Apple, Gatekeeper и нативной квалификации:',
+    'setup.mac.1.note': 'Установщик размещает защищённый универсальный клиент в /usr/local/bin/wcf-client. Он не регистрирует пользователя, не меняет Связку ключей или прокси и не создаёт LaunchAgent.',
+    'setup.mac.2.title': 'Зарегистрируйтесь в локальном дашборде', 'setup.mac.2.desc': 'Запустите установленный клиент от вошедшего пользователя, никогда через sudo. Откройте http://127.0.0.1:8401, выберите «Подключиться к организации» и вставьте Tenant URL и App ID там; не помещайте App ID в команду или LaunchAgent.',
+    'setup.mac.2.note': 'До включения маршрутизации дождитесь ожидаемых организации и роли, состояния «Политика организации активна» и непустых версий политики и пакета.',
+    'setup.mac.3.title': 'Включите маршрутизацию и автозапуск', 'setup.mac.3.desc': 'Выберите «Включить системный прокси» в дашборде и подтвердите только ожидаемые изменения пользовательской Связки ключей и сети. Когда дашборд сообщит о готовности контроля, зарегистрируйте пользовательский LaunchAgent без sudo:',
+    'setup.mac.3.note': 'LaunchAgent принадлежит этому аккаунту macOS и использует RunAtLoad + KeepAlive. После первого изменения маршрутизации или доверия закройте и снова откройте браузеры и терминалы.',
+    'setup.mac.4.title': 'Старый резервный бинарник', 'setup.mac.4.desc': 'Если проверенные метаданные релиза называют wcf-client-macos-universal вместо .pkg, это старый резервный вариант только для оценки. Сверьте показанный SHA-256, запустите файл напрямую и не считайте его установленным или production-квалифицированным клиентом:',
+    'setup.mac.4.note': 'Старые метаданные могут обозначать этот файл как неподписанный и ненотаризованный. Не обходите отказ Gatekeeper и не развёртывайте его во всей организации.',
     'setup.win.1.title': 'Запустите MSI-установщик', 'setup.win.1.desc': 'Проверьте опубликованный SHA-256 выше, затем запустите MSI для установки на компьютер с подтверждением администратора. Он устанавливает wcf-client.exe и ярлык в меню «Пуск».',
     'setup.win.2.title': 'Запустите в сеансе вошедшего пользователя', 'setup.win.2.desc': 'Откройте WCF Dashboard из меню «Пуск». Режим службы Windows намеренно недоступен, поскольку маршрутизация, доверие CA и интерактивные учётные данные относятся к пользователю. Для управляемого развёртывания нужна задача автозапуска от имени пользователя.',
     'setup.win.3.title': 'Запустить вручную (альтернатива)', 'setup.win.3.desc': 'Или запустите клиент напрямую в PowerShell:',
     'setup.win.4.title': 'Откройте дашборд', 'setup.win.4.desc': 'Перейдите на http://localhost:8401 в браузере для завершения настройки и мониторинга трафика.',
+    'setup.linux.1.title': 'Проверьте и установите нативный пакет', 'setup.linux.1.desc': 'Используйте неизменяемую ссылку на контрольные суммы выше, затем установите пакет для своей архитектуры и дистрибутива. Нативные пакеты устанавливают защищённый бинарник, пользовательский юнит systemd и заявленные зависимости управления доверием.',
+    'setup.linux.1.note': 'Опубликованные оценочные пакеты могут быть без подписи. Сверьте полный SHA-256, показанный выше, до подтверждения администратора.',
+    'setup.linux.2.title': 'Зарегистрируйте клиент и установите пользовательскую службу', 'setup.linux.2.desc': 'Выполняйте регистрацию и настройку службы от имени вошедшего пользователя рабочего стола, никогда через sudo:',
+    'setup.linux.2.note': 'Пользовательская служба systemd запускает защищённый /usr/bin/wcf-client от имени того же зарегистрированного пользователя.',
+    'setup.linux.3.title': 'Включите маршрутизацию в локальном дашборде', 'setup.linux.3.desc': 'Откройте http://localhost:8401, дождитесь готовности подписанной политики и выберите «Включить маршрутизацию». PolicyKit запрашивает подтверждение администратора только для ограниченного изменения системного CA. После изменения доверия перезапустите Chrome или Chromium.',
+    'setup.linux.4.title': 'Резервный отдельный бинарник', 'setup.linux.4.desc': 'Отдельный бинарник предназначен для ручной оценки только через локальный прокси. Автоматическая маршрутизация рабочего стола, системное доверие CA, доверие NSS Chromium и усиленная служба не поддерживаются, пока администратор не установит бинарник в защищённый системный путь со всеми документированными зависимостями.',
     'setup.proxy.a.title': 'Режим A — маршрутизация SDK (рекомендуется для разработчиков, сертификат не нужен)',
     'setup.proxy.a.desc': 'Направьте SDK на локальный прокси как OpenAI-совместимый base URL:',
     'setup.proxy.b.title': 'Режим B — выборочный перехват (управляемые устройства)',
@@ -716,7 +907,7 @@ applyI18n();
 var releaseMessages = {
   en: {
     loading: 'Checking version, release date, and published SHA-256 checksums...',
-    retry: 'Retry', unavailable: 'Unavailable',
+    retry: 'Retry', unavailable: 'Unavailable', notPublished: 'Not published in this release',
     error: 'Published release metadata is unavailable. Do not install an artifact until its SHA-256 can be verified.',
     readyEvaluation: function(version, date) { return 'Evaluation release v' + version + ' · published ' + date + ' · SHA-256 values loaded'; },
     readyProduction: function(version, date) { return 'Production release v' + version + ' · published ' + date + ' · SHA-256 values loaded'; },
@@ -728,6 +919,7 @@ var releaseMessages = {
       authenticode_verified: 'Signing: Authenticode verification recorded by release CI.',
       apple_notarized: 'Signing: Apple signing and notarization recorded by release CI.',
       browser_store_published: 'Distribution: published browser-store package.',
+      linux_signature_verified: 'Signing: Linux signature verification recorded by release CI.',
       unsigned: 'Signing: unsigned evaluation artifact.',
       unpublished: 'Distribution: unpacked evaluation package; not a browser-store release.',
       not_applicable: 'Signing: not applicable to this artifact.',
@@ -735,9 +927,12 @@ var releaseMessages = {
     },
     validation: {
       passed: 'Native validation: recorded as passed by release CI.',
-      install_smoke_passed: 'Native validation: signed MSI install/uninstall, installed-file signature, and version smoke passed. Enrollment, PAC routing, and policy behavior were not covered.',
+      build_smoke_passed: 'Release smoke: binary build and version or architecture checks passed. Package installation, enrollment, routing, CA trust, inspected traffic, and policy behavior were not covered.',
+      package_smoke_passed: 'Release smoke: package structure, payload parity, and service and desktop files passed static inspection. Native installation, enrollment, routing, CA trust, inspected traffic, and policy behavior were not covered.',
+      install_smoke_passed: 'Release smoke: native package installation, version, installed payload, service definition, and removal checks passed. Enrollment, routing, CA trust, inspected traffic, and policy behavior were not covered.',
       enrollment_smoke_passed: 'Native validation: signed MSI install/uninstall, installed-file signature and version, plus controlled-gateway enrollment passed for fresh, repeat, retry, expired invitation, unknown App ID, and tenant mismatch paths. PAC routing and live policy behavior were not covered.',
       upgrade_smoke_passed: 'Native validation: the signed MSI passed fresh install/uninstall, installed-file signature and version checks, controlled-gateway enrollment, signed policy sync, and a v1.0.9 in-place upgrade that preserved enrollment, policy cache, and local CA state. Windows user routing, device CA trust, inspected HTTPS, and a Claude policy block were exercised and cleaned up.',
+      production_e2e_upgrade_passed: 'Native validation: the exact signed and notarized macOS package passed production enrollment, Safari traffic, full policy and Activity verification, and a prior-version upgrade with enrollment and security state preserved.',
       not_run: 'Native validation: not run for this release.',
       not_applicable: 'Native validation: not applicable to this artifact.',
       not_recorded: 'Native validation: no result is published for this release.'
@@ -745,7 +940,7 @@ var releaseMessages = {
   },
   ru: {
     loading: 'Проверяем версию, дату релиза и опубликованные SHA-256...',
-    retry: 'Повторить', unavailable: 'Недоступно',
+    retry: 'Повторить', unavailable: 'Недоступно', notPublished: 'Не опубликовано в этом релизе',
     error: 'Опубликованные метаданные релиза недоступны. Не устанавливайте файл, пока его SHA-256 нельзя проверить.',
     readyEvaluation: function(version, date) { return 'Оценочный релиз v' + version + ' · опубликован ' + date + ' · SHA-256 загружены'; },
     readyProduction: function(version, date) { return 'Производственный релиз v' + version + ' · опубликован ' + date + ' · SHA-256 загружены'; },
@@ -757,6 +952,7 @@ var releaseMessages = {
       authenticode_verified: 'Подпись: проверка Authenticode зафиксирована CI релиза.',
       apple_notarized: 'Подпись: подпись Apple и нотариальное подтверждение зафиксированы CI релиза.',
       browser_store_published: 'Распространение: пакет опубликован в магазине браузера.',
+      linux_signature_verified: 'Подпись: проверка подписи Linux зафиксирована CI релиза.',
       unsigned: 'Подпись: оценочный артефакт без подписи.',
       unpublished: 'Распространение: распакованный оценочный пакет, не релиз магазина браузера.',
       not_applicable: 'Подпись: неприменима к этому артефакту.',
@@ -764,9 +960,12 @@ var releaseMessages = {
     },
     validation: {
       passed: 'Нативная проверка: CI релиза зафиксировал успешный результат.',
-      install_smoke_passed: 'Нативная проверка: успешно пройдены установка и удаление подписанного MSI, проверка подписи установленного файла и версии. Регистрация, PAC-маршрутизация и поведение политик не проверялись.',
+      build_smoke_passed: 'Smoke-проверка релиза: успешно проверены сборка бинарника, версия или архитектура. Установка пакета, регистрация, маршрутизация, доверие CA, инспекция трафика и поведение политик не проверялись.',
+      package_smoke_passed: 'Smoke-проверка релиза: статически проверены структура пакета, совпадение содержимого, файлы службы и рабочего стола. Нативная установка, регистрация, маршрутизация, доверие CA, инспекция трафика и поведение политик не проверялись.',
+      install_smoke_passed: 'Smoke-проверка релиза: успешно проверены нативная установка пакета, версия, установленное содержимое, описание службы и удаление. Регистрация, маршрутизация, доверие CA, инспекция трафика и поведение политик не проверялись.',
       enrollment_smoke_passed: 'Нативная проверка: успешно пройдены установка и удаление подписанного MSI, проверка подписи и версии, а также регистрация через контролируемый шлюз для новой и повторной установки, повтора после сбоя, истёкшего приглашения, неизвестного App ID и несовпадения тенанта. PAC-маршрутизация и реальное поведение политик не проверялись.',
       upgrade_smoke_passed: 'Нативная проверка: подписанный MSI прошёл чистую установку и удаление, проверку подписи и версии установленного файла, регистрацию через контролируемый шлюз, синхронизацию подписанной политики и обновление на месте с v1.0.9 с сохранением регистрации, кэша политики и состояния локального CA. Системная маршрутизация Windows, доверие к CA текущего пользователя, проверка HTTPS и блокировка Claude политикой были протестированы с последующей очисткой.',
+      production_e2e_upgrade_passed: 'Нативная проверка: точный подписанный и нотариально подтверждённый пакет macOS прошёл регистрацию в production, проверку трафика Safari, всех политик и Activity, а также обновление с предыдущей версии с сохранением регистрации и состояния безопасности.',
       not_run: 'Нативная проверка: для этого релиза не выполнялась.',
       not_applicable: 'Нативная проверка: неприменима к этому артефакту.',
       not_recorded: 'Нативная проверка: для этого релиза результат не опубликован.'
@@ -779,14 +978,71 @@ var releaseMetadataRequest = 0;
 var releaseDownloadRoutes = Object.freeze({
   'wcf-client-windows-amd64.msi': '/downloads/wcf-client.msi',
   'wcf-client-macos-universal': '/downloads/wcf-client-macos',
+  'wcf-client-macos-universal.pkg': '/downloads/wcf-client-macos',
+  'wcf-client-linux-amd64': '/downloads/wcf-client-linux-amd64',
+  'wcf-client-linux-arm64': '/downloads/wcf-client-linux-arm64',
+  'wcf-client-linux-amd64.deb': '/downloads/wcf-client-linux-amd64.deb',
+  'wcf-client-linux-arm64.deb': '/downloads/wcf-client-linux-arm64.deb',
+  'wcf-client-linux-amd64.rpm': '/downloads/wcf-client-linux-amd64.rpm',
+  'wcf-client-linux-arm64.rpm': '/downloads/wcf-client-linux-arm64.rpm',
   'wcf-sensor-chrome.zip': '/downloads/wcf-sensor-chrome.zip'
 });
+
+var legacySchemaTwoArtifacts = Object.freeze([
+  'wcf-client-windows-amd64.msi',
+  'wcf-client-macos-universal',
+  'wcf-client-linux-amd64',
+  'wcf-client-linux-arm64',
+  'wcf-sensor-chrome.zip'
+]);
+
+var schemaThreeArtifacts = Object.freeze([
+  'wcf-client-windows-amd64.msi',
+  'wcf-client-macos-universal',
+  'wcf-client-linux-amd64',
+  'wcf-client-linux-arm64',
+  'wcf-client-linux-amd64.deb',
+  'wcf-client-linux-arm64.deb',
+  'wcf-client-linux-amd64.rpm',
+  'wcf-client-linux-arm64.rpm',
+  'wcf-sensor-chrome.zip'
+]);
+
+var schemaFourArtifacts = Object.freeze(schemaThreeArtifacts.map(function(filename) {
+  return filename === 'wcf-client-macos-universal' ? 'wcf-client-macos-universal.pkg' : filename;
+}));
+
+var schemaFourRequiredArtifacts = Object.freeze(schemaFourArtifacts.filter(function(filename) {
+  return filename !== 'wcf-client-macos-universal.pkg';
+}));
+
+var releaseDOMArtifactCount = schemaFourArtifacts.length;
+
+function expectedReleaseArtifacts(schemaVersion) {
+  if (schemaVersion === 2) return legacySchemaTwoArtifacts;
+  if (schemaVersion === 3) return schemaThreeArtifacts;
+  if (schemaVersion === 4) return schemaFourArtifacts;
+  return null;
+}
+
+function requiredReleaseArtifacts(schemaVersion) {
+  if (schemaVersion === 2) return legacySchemaTwoArtifacts;
+  if (schemaVersion === 3) return schemaThreeArtifacts;
+  if (schemaVersion === 4) return schemaFourRequiredArtifacts;
+  return null;
+}
+
+function elementArtifactCandidates(element, primaryDataKey, fallbackDataKey) {
+  var values = [element.dataset[primaryDataKey], element.dataset[fallbackDataKey]].filter(Boolean);
+  return Array.from(new Set(values));
+}
 
 function validBoundDownloadURL(value, route, version) {
   if (typeof value !== 'string') return false;
   try {
     var parsed = new URL(value, location.origin);
-    return parsed.origin === location.origin && parsed.pathname === route && !parsed.hash &&
+    return parsed.origin === location.origin && !parsed.username && !parsed.password &&
+      parsed.pathname === route && !parsed.hash &&
       Array.from(parsed.searchParams.keys()).length === 1 &&
       parsed.searchParams.getAll('version').length === 1 &&
       parsed.searchParams.get('version') === version;
@@ -801,15 +1057,27 @@ function validReleaseMetadata(payload) {
       (payload.channel !== 'evaluation' && payload.channel !== 'production') ||
       !Array.isArray(payload.artifacts) ||
       !validBoundDownloadURL(payload.checksums_url, '/downloads/checksums.txt', payload.version)) return false;
+  var expectedArtifacts = expectedReleaseArtifacts(payload.schema_version);
+  var requiredArtifacts = requiredReleaseArtifacts(payload.schema_version);
+  if (!expectedArtifacts || !requiredArtifacts ||
+      payload.artifacts.length < requiredArtifacts.length ||
+      payload.artifacts.length > expectedArtifacts.length) return false;
+  var expectedFilenames = new Set(expectedArtifacts);
   var filenames = new Set();
-  return payload.artifacts.length === 3 && payload.artifacts.every(function(artifact) {
-    if (!artifact || !releaseDownloadRoutes[artifact.filename] || filenames.has(artifact.filename)) return false;
+  var valid = payload.artifacts.every(function(artifact) {
+    if (!artifact || typeof artifact.filename !== 'string' ||
+        !expectedFilenames.has(artifact.filename) ||
+        filenames.has(artifact.filename)) return false;
     filenames.add(artifact.filename);
     return validBoundDownloadURL(artifact.download_url, releaseDownloadRoutes[artifact.filename], payload.version) &&
       /^[0-9a-f]{64}$/.test(artifact.sha256 || '') &&
-      typeof artifact.signing_state === 'string' &&
-      typeof artifact.native_validation_state === 'string';
+      Object.prototype.hasOwnProperty.call(releaseMessages.en.signing, artifact.signing_state) &&
+      Object.prototype.hasOwnProperty.call(releaseMessages.ru.signing, artifact.signing_state) &&
+      Object.prototype.hasOwnProperty.call(releaseMessages.en.validation, artifact.native_validation_state) &&
+      Object.prototype.hasOwnProperty.call(releaseMessages.ru.validation, artifact.native_validation_state);
   });
+  return valid && filenames.size === payload.artifacts.length &&
+    requiredArtifacts.every(function(filename) { return filenames.has(filename); });
 }
 
 function localizedReleaseDate(value, lang) {
@@ -823,19 +1091,25 @@ function localizedReleaseDate(value, lang) {
 function setReleaseMetadataUnavailable(copy) {
   document.querySelectorAll('[data-release-artifact]').forEach(function(card) {
     card.querySelector('[data-release-version]').textContent = copy.unavailable;
+    var filename = card.querySelector('[data-release-filename]');
+    if (filename) filename.textContent = copy.unavailable;
     var date = card.querySelector('[data-release-date]');
     date.textContent = copy.unavailable;
     date.removeAttribute('datetime');
     card.querySelector('[data-release-checksum]').textContent = copy.unavailable;
-    card.parentElement.querySelector('[data-release-signing]').textContent = copy.signing.not_attested;
-    card.parentElement.querySelector('[data-release-validation]').textContent = copy.validation.not_recorded;
+    var option = card.closest('[data-release-option]') || card.parentElement;
+    option.querySelector('[data-release-signing]').textContent = copy.signing.not_attested;
+    option.querySelector('[data-release-validation]').textContent = copy.validation.not_recorded;
   });
   document.querySelectorAll('[data-download-artifact]').forEach(function(link) {
     link.setAttribute('href', releaseDownloadRoutes[link.dataset.downloadArtifact]);
     link.removeAttribute('data-release-bound');
     link.setAttribute('aria-disabled', 'true');
   });
-  document.querySelector('[data-download-checksums]')?.setAttribute('href', '/downloads/checksums.txt');
+  var checksumsLink = document.querySelector('[data-download-checksums]');
+  checksumsLink?.setAttribute('href', '/downloads/checksums.txt');
+  checksumsLink?.setAttribute('aria-disabled', 'true');
+  checksumsLink?.removeAttribute('data-release-bound');
 }
 
 async function loadReleaseMetadata() {
@@ -858,26 +1132,66 @@ async function loadReleaseMetadata() {
     if (request !== releaseMetadataRequest) return;
     if (!validReleaseMetadata(payload)) throw new Error('invalid metadata response');
     var artifacts = new Map(payload.artifacts.map(function(artifact) { return [artifact.filename, artifact]; }));
-    if (artifacts.size !== 3) throw new Error('ambiguous artifact metadata');
-    var displayDate = localizedReleaseDate(payload.release_date, lang);
-    document.querySelectorAll('[data-release-artifact]').forEach(function(card) {
-      var artifact = artifacts.get(card.dataset.releaseArtifact);
-      if (!artifact || !copy.signing[artifact.signing_state] || !copy.validation[artifact.native_validation_state]) {
+    var publishedArtifacts = expectedReleaseArtifacts(payload.schema_version);
+    var expectedDOMArtifacts = releaseDOMArtifactCount;
+    var cards = Array.from(document.querySelectorAll('[data-release-artifact]'));
+    var links = Array.from(document.querySelectorAll('[data-download-artifact]'));
+    if (!publishedArtifacts || artifacts.size !== payload.artifacts.length ||
+        cards.length !== expectedDOMArtifacts || links.length !== expectedDOMArtifacts) {
+      throw new Error('ambiguous artifact metadata');
+    }
+    var domArtifacts = new Set();
+    cards.forEach(function(card) {
+      var filename = card.dataset.releaseArtifact;
+      var option = card.closest('[data-release-option]') || card.parentElement;
+      var link = option?.querySelector('[data-download-artifact]');
+      var cardCandidates = elementArtifactCandidates(card, 'releaseArtifact', 'releaseArtifactFallback');
+      var linkCandidates = link ? elementArtifactCandidates(link, 'downloadArtifact', 'downloadArtifactFallback') : [];
+      if (domArtifacts.has(filename) || !Object.prototype.hasOwnProperty.call(releaseDownloadRoutes, filename) || !option || !link ||
+          !option.querySelector('[data-release-signing]') || !option.querySelector('[data-release-validation]') ||
+          cardCandidates.length !== linkCandidates.length ||
+          cardCandidates.some(function(candidate, index) { return candidate !== linkCandidates[index]; }) ||
+          cardCandidates.some(function(candidate) { return !Object.prototype.hasOwnProperty.call(releaseDownloadRoutes, candidate); })) {
         throw new Error('required artifact metadata missing');
       }
+      domArtifacts.add(filename);
+    });
+    if (domArtifacts.size !== expectedDOMArtifacts) throw new Error('required artifact binding missing');
+    setReleaseMetadataUnavailable(copy);
+    var displayDate = localizedReleaseDate(payload.release_date, lang);
+    cards.forEach(function(card) {
+      var candidates = elementArtifactCandidates(card, 'releaseArtifact', 'releaseArtifactFallback');
+      var artifact = candidates.map(function(filename) { return artifacts.get(filename); }).find(Boolean);
+      var option = card.closest('[data-release-option]') || card.parentElement;
+      if (!artifact) {
+        card.querySelector('[data-release-version]').textContent = copy.notPublished;
+        var unavailableFilename = card.querySelector('[data-release-filename]');
+        if (unavailableFilename) unavailableFilename.textContent = copy.notPublished;
+        card.querySelector('[data-release-date]').textContent = copy.notPublished;
+        card.querySelector('[data-release-checksum]').textContent = copy.notPublished;
+        return;
+      }
+      if (!copy.signing[artifact.signing_state] || !copy.validation[artifact.native_validation_state]) {
+        throw new Error('unknown release assurance');
+      }
       card.querySelector('[data-release-version]').textContent = 'v' + payload.version;
+      var filename = card.querySelector('[data-release-filename]');
+      if (filename) filename.textContent = artifact.filename;
       var date = card.querySelector('[data-release-date]');
       date.textContent = displayDate;
       date.setAttribute('datetime', payload.release_date);
       card.querySelector('[data-release-checksum]').textContent = artifact.sha256;
-      card.parentElement.querySelector('[data-release-signing]').textContent = copy.signing[artifact.signing_state];
-      card.parentElement.querySelector('[data-release-validation]').textContent = copy.validation[artifact.native_validation_state];
-      var link = document.querySelector('[data-download-artifact="' + artifact.filename + '"]');
+      option.querySelector('[data-release-signing]').textContent = copy.signing[artifact.signing_state];
+      option.querySelector('[data-release-validation]').textContent = copy.validation[artifact.native_validation_state];
+      var link = option.querySelector('[data-download-artifact]');
       link.setAttribute('href', artifact.download_url);
       link.setAttribute('data-release-bound', 'true');
       link.removeAttribute('aria-disabled');
     });
-    document.querySelector('[data-download-checksums]')?.setAttribute('href', payload.checksums_url);
+    var checksumsLink = document.querySelector('[data-download-checksums]');
+    checksumsLink?.setAttribute('href', payload.checksums_url);
+    checksumsLink?.setAttribute('data-release-bound', 'true');
+    checksumsLink?.removeAttribute('aria-disabled');
     message.textContent = payload.channel === 'production'
       ? copy.readyProduction(payload.version, displayDate)
       : copy.readyEvaluation(payload.version, displayDate);
@@ -891,6 +1205,9 @@ async function loadReleaseMetadata() {
 }
 
 document.getElementById('releaseMetadataRetry').onclick = loadReleaseMetadata;
+document.querySelector('[data-download-checksums]').addEventListener('click', function(event) {
+  if (event.currentTarget.getAttribute('data-release-bound') !== 'true') event.preventDefault();
+});
 loadReleaseMetadata();
 
 // Tab switching

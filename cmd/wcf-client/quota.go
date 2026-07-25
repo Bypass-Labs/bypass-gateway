@@ -45,19 +45,17 @@ func (q roleQuotaPolicy) active() bool {
 // its effective roles, matching the existing most-restrictive role semantics.
 // Budget enforcement is independent of monitor/shadow content-policy modes.
 func (pe *PolicyEnforcer) EffectiveRoleQuota() roleQuotaPolicy {
-	if pe == nil {
-		return roleQuotaPolicy{}
-	}
-	pe.mu.RLock()
-	defer pe.mu.RUnlock()
+	return pe.evaluationSnapshot().EffectiveRoleQuota()
+}
 
+func (snapshot policyEvaluationSnapshot) EffectiveRoleQuota() roleQuotaPolicy {
 	quota := roleQuotaPolicy{
-		PolicyVersion: pe.policyVersion,
-		BundleVersion: pe.bundleVersion,
+		PolicyVersion: snapshot.policyVersion,
+		BundleVersion: snapshot.bundleVersion,
 	}
-	if pe.assignedRole != "" {
-		for _, role := range pe.roles {
-			if role.Name == pe.assignedRole {
+	if snapshot.assignedRole != "" {
+		for _, role := range snapshot.roles {
+			if role.Name == snapshot.assignedRole {
 				quota.Role = role.Name
 				quota.RPM = role.RPM
 				quota.TokensPerDay = role.TokensDay
@@ -68,7 +66,7 @@ func (pe *PolicyEnforcer) EffectiveRoleQuota() roleQuotaPolicy {
 	}
 
 	var names []string
-	for _, role := range pe.roles {
+	for _, role := range snapshot.roles {
 		if role.RPM <= 0 && role.TokensDay <= 0 {
 			continue
 		}
@@ -780,10 +778,11 @@ func quotaResponseNeedsReservation(contentEncoding string, captureComplete bool)
 	if contentEncoding == "" || contentEncoding == "identity" {
 		return false
 	}
-	// gzip and deflate are decoded by decompressBody when the complete encoded
-	// body was captured. Unsupported encodings and truncated compressed streams
-	// have no trustworthy expanded size, so keep the admission reservation.
-	if captureComplete && (contentEncoding == "gzip" || contentEncoding == "deflate") {
+	// Supported encodings are decoded by decompressBody when the complete
+	// encoded body was captured. Unknown encodings and truncated compressed
+	// streams have no trustworthy expanded size, so keep the reservation.
+	if captureComplete && (contentEncoding == "gzip" || contentEncoding == "deflate" ||
+		contentEncoding == "br" || contentEncoding == "zstd") {
 		return false
 	}
 	return true

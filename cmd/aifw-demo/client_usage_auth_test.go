@@ -164,6 +164,9 @@ func TestClientUsageAcceptsTenantBearerToken(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("events = %d, want 1", len(events))
 	}
+	if events[0].Source != "unknown" {
+		t.Fatalf("missing source was attributed as %q, want unknown", events[0].Source)
+	}
 }
 
 func TestClientUsageIsIdempotentAndRejectsRequestIDConflict(t *testing.T) {
@@ -410,6 +413,35 @@ func TestClientEnrollmentRollsBackFleetRecordWhenRefreshIssuanceIsCanceled(t *te
 	}
 }
 
+func TestClientEnrollmentCancellationRestoresKnownVersion(t *testing.T) {
+	fleetStore := NewFleetStore()
+	refreshStore := NewRefreshStore()
+	now := time.Now()
+	if err := fleetStore.RegisterDevice(&FleetDevice{
+		DeviceID: "device-version-rollback", Hostname: "known-good", OS: "linux",
+		Version: "1.0.15", EnrollmentVersion: "1.0.15",
+		TenantID: "tenant-a", AppID: "app-a", EnrolledAt: now, LastSeenAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := &stagedCancelContext{cancelAt: 3, done: make(chan struct{})}
+	if _, err := registerClientEnrollmentContext(ctx, fleetStore, refreshStore, &FleetDevice{
+		DeviceID: "device-version-rollback", Hostname: "partial-update", OS: "linux",
+		Version: "1.0.16", EnrollmentVersion: "1.0.16",
+		TenantID: "tenant-a", AppID: "app-a", DeviceCredentialID: uuid.NewString(),
+		EnrolledAt: now, LastSeenAt: now.Add(time.Minute),
+	}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("enrollment error = %v, want context cancellation", err)
+	}
+	devices := fleetStore.Devices("tenant-a")
+	if len(devices) != 1 || devices[0].Hostname != "known-good" || devices[0].Version != "1.0.15" || devices[0].EnrollmentVersion != "1.0.15" {
+		t.Fatalf("failed enrollment did not restore prior fleet version provenance: %+v", devices)
+	}
+	if len(refreshStore.entries) != 0 {
+		t.Fatalf("failed enrollment stored %d refresh credentials", len(refreshStore.entries))
+	}
+}
+
 func TestClientEnrollmentRetryKeepsOneDeviceRefreshFamily(t *testing.T) {
 	s, rec := newClientUsageAuthTestServer(t)
 	const body = `{"app_id":"app-a","device_id":"device-retry","device":{"hostname":"windows-laptop","os":"windows","arch":"amd64"}}`
@@ -642,6 +674,24 @@ func TestClientEnrollSchemaHandshakeAndTenantBinding(t *testing.T) {
 	if _, err := uuid.Parse(success.CorrelationID); err != nil {
 		t.Fatalf("invalid success correlation ID %q: %v", success.CorrelationID, err)
 	}
+	devices := s.rt.fleetStore.Devices("tenant-a")
+	if len(devices) != 1 || devices[0].Version != "1.2.3" || devices[0].EnrollmentVersion != "1.2.3" {
+		t.Fatalf("schema-one enrollment did not persist client version: %+v", devices)
+	}
+
+	// Schema-zero never negotiated or validated client_version. Ignore even an
+	// exact compatibility-looking value and preserve the known schema-one value.
+	legacy := httptest.NewRecorder()
+	s.handleClientEnroll(legacy, httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(
+		`{"client_version":"1.0.16","app_id":"app-a","device_id":"device-123","device":{"hostname":"legacy-retry","os":"windows"}}`,
+	)))
+	if legacy.Code != http.StatusOK {
+		t.Fatalf("schema-zero re-enrollment = %d %s", legacy.Code, legacy.Body.String())
+	}
+	devices = s.rt.fleetStore.Devices("tenant-a")
+	if len(devices) != 1 || devices[0].Version != "1.2.3" || devices[0].EnrollmentVersion != "1.2.3" {
+		t.Fatalf("schema-zero re-enrollment erased or forged known version: %+v", devices)
+	}
 
 	mismatch := request("tenant-other")
 	if mismatch.Code != http.StatusConflict || !strings.Contains(mismatch.Body.String(), `"code":"tenant_mismatch"`) {
@@ -749,6 +799,10 @@ func TestClientEnrollIssuesOnlyOpaqueLeastPrivilegeDeviceIdentity(t *testing.T) 
 	if claims["device_id"] != "device-123" || claims["token_use"] != tokenUseAccess {
 		t.Fatalf("device token scope mismatch: device_id=%v token_use=%v", claims["device_id"], claims["token_use"])
 	}
+	if failOpen, ok := claims[policyFailOpenClaim].(bool); !ok || !failOpen {
+		t.Fatalf("default fail-safe posture claim = %#v, want authenticated fail open", claims[policyFailOpenClaim])
+	}
+
 	roles := claimRoles(claims["roles"])
 	if len(roles) != 1 || roles[0] != "device" {
 		t.Fatalf("enrollment roles = %v, want only device", roles)
@@ -756,6 +810,29 @@ func TestClientEnrollIssuesOnlyOpaqueLeastPrivilegeDeviceIdentity(t *testing.T) 
 	devices := s.rt.fleetStore.Devices(rec.TenantID)
 	if len(devices) != 1 || devices[0].Email != "" {
 		t.Fatalf("unverified email was persisted: %+v", devices)
+	}
+
+	s.rt.setDeviceFailOpen(rec.TenantID, false)
+	closedReq := httptest.NewRequest(http.MethodPost, "/api/client/enroll", strings.NewReader(
+		`{"app_id":"app-a","device_id":"device-fail-closed","device":{"hostname":"closed-laptop"}}`,
+	))
+	closedRes := httptest.NewRecorder()
+	s.handleClientEnroll(closedRes, closedReq)
+	if closedRes.Code != http.StatusOK {
+		t.Fatalf("fail-closed enrollment status = %d: %s", closedRes.Code, closedRes.Body.String())
+	}
+	var closedResponse struct {
+		AuthToken string `json:"auth_token"`
+	}
+	if err := json.NewDecoder(closedRes.Body).Decode(&closedResponse); err != nil {
+		t.Fatal(err)
+	}
+	closedClaims, err := s.rt.orgSigner.VerifyJWT(closedResponse.AuthToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failOpen, ok := closedClaims[policyFailOpenClaim].(bool); !ok || failOpen {
+		t.Fatalf("fail-closed posture claim = %#v, want authenticated false", closedClaims[policyFailOpenClaim])
 	}
 }
 
@@ -797,6 +874,7 @@ func TestClientRefreshRejectsCrossDeviceWithoutConsumingToken(t *testing.T) {
 		t.Fatalf("cross-device status = %d, want %d: %s", wrongRes.Code, http.StatusUnauthorized, wrongRes.Body.String())
 	}
 
+	s.rt.setDeviceFailOpen("tenant-a", false)
 	rightReq := httptest.NewRequest(http.MethodPost, "/api/client/refresh", strings.NewReader(
 		`{"app_id":"app-a","device_id":"device-123","refresh_token":"`+enrolled.RefreshToken+`"}`,
 	))
@@ -807,12 +885,20 @@ func TestClientRefreshRejectsCrossDeviceWithoutConsumingToken(t *testing.T) {
 	}
 	var rotated struct {
 		RefreshToken string `json:"refresh_token"`
+		AuthToken    string `json:"auth_token"`
 	}
 	if err := json.NewDecoder(rightRes.Body).Decode(&rotated); err != nil {
 		t.Fatal(err)
 	}
 	if rotated.RefreshToken == "" || rotated.RefreshToken == enrolled.RefreshToken {
 		t.Fatal("refresh did not return a distinct replacement token")
+	}
+	rotatedClaims, err := s.rt.orgSigner.VerifyJWT(rotated.AuthToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failOpen, ok := rotatedClaims[policyFailOpenClaim].(bool); !ok || failOpen {
+		t.Fatalf("refreshed fail-safe posture claim = %#v, want authenticated false", rotatedClaims[policyFailOpenClaim])
 	}
 
 	replayReq := httptest.NewRequest(http.MethodPost, "/api/client/refresh", strings.NewReader(
@@ -1125,8 +1211,8 @@ func TestSensorBundleAcceptsDeviceBearerToken(t *testing.T) {
 	for _, rule := range payload.CompiledRules.Regex {
 		actions[rule.ID] = rule.Action
 	}
-	if actions["R-EN-PI-001"] != "block" {
-		t.Fatalf("fail-closed rule action = %q, want block", actions["R-EN-PI-001"])
+	if actions["R-EN-PI-001"] != "flag" {
+		t.Fatalf("former fail-closed compiled action = %q, want flag; signed runtime control carries Block default", actions["R-EN-PI-001"])
 	}
 	if actions["R-EN-PE-001"] != "flag" {
 		t.Fatalf("non-fail-closed rule action = %q, want flag", actions["R-EN-PE-001"])

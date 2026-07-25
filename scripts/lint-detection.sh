@@ -19,7 +19,11 @@ check() {
   local name="$1"
   local pattern="$2"
   local scope="${3:-internal/detection/}"
-  if grep -RInE --include='*.go' "${fixture_excludes[@]}" "$pattern" "$scope" > "$OUT" 2>&1; then
+  local -a grep_args=(-RInE --include='*.go')
+  if [ "${#fixture_excludes[@]}" -gt 0 ]; then
+    grep_args+=("${fixture_excludes[@]}")
+  fi
+  if grep "${grep_args[@]}" "$pattern" "$scope" > "$OUT" 2>&1; then
     if [ -s "$OUT" ]; then
       echo "lint-detection: forbidden pattern found ($name):"
       cat "$OUT"

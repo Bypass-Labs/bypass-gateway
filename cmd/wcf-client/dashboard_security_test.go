@@ -61,25 +61,118 @@ func TestDashboardSecurityRejectsCrossSiteFetchMetadata(t *testing.T) {
 	}
 }
 
-func TestDashboardSecurityRequiresCSRFForAPI(t *testing.T) {
+func TestDashboardSecurityAllowsLocalReadOnlyWatchersWithoutCSRF(t *testing.T) {
 	h, d := testDashboardSecurityHandler()
 
-	req := httptest.NewRequest(http.MethodGet, "http://localhost:8401/api/status", nil)
+	for _, path := range []string{
+		"/api/status", "/api/requests", "/api/stats", "/api/stats/providers", "/api/stats/timeline",
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://localhost:8401"+path, nil)
+		req.Host = "localhost:8401"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("local watcher %s = %d, want %d", path, rec.Code, http.StatusNoContent)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "http://localhost:8401/api/mode", nil)
 	req.Host = "localhost:8401"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("missing csrf status = %d, want %d", rec.Code, http.StatusForbidden)
+		t.Fatalf("mutation without csrf status = %d, want %d", rec.Code, http.StatusForbidden)
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "http://localhost:8401/api/status", nil)
+	req = httptest.NewRequest(http.MethodPost, "http://localhost:8401/api/mode", nil)
 	req.Host = "localhost:8401"
 	req.Header.Set(dashboardCSRFHeader, d.csrfToken)
 	req.AddCookie(&http.Cookie{Name: dashboardCSRFCookie, Value: d.csrfToken})
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNoContent {
-		t.Fatalf("valid csrf status = %d, want %d", rec.Code, http.StatusNoContent)
+		t.Fatalf("mutation with csrf status = %d, want %d", rec.Code, http.StatusNoContent)
+	}
+}
+
+func TestDashboardSecurityRejectsCrossSiteReadOnlyData(t *testing.T) {
+	h, _ := testDashboardSecurityHandler()
+	for _, path := range []string{"/api/requests", "/api/stats"} {
+		for _, header := range []string{"origin", "fetch-metadata"} {
+			req := httptest.NewRequest(http.MethodGet, "http://localhost:8401"+path, nil)
+			req.Host = "localhost:8401"
+			if header == "origin" {
+				req.Header.Set("Origin", "https://evil.example")
+			} else {
+				req.Header.Set("Sec-Fetch-Site", "cross-site")
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("%s %s status = %d, want %d", path, header, rec.Code, http.StatusForbidden)
+			}
+		}
+	}
+}
+
+func TestDashboardStatusReturnsJSONRegardlessOfEnrollment(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		enrolled  bool
+		wantState string
+	}{
+		{name: "not enrolled", wantState: `"enrolled":false`},
+		{name: "enrolled", enrolled: true, wantState: `"enrolled":true`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &Config{
+				ProxyAddr: "127.0.0.1:18400", DashboardAddr: "127.0.0.1:18401",
+				path: filepath.Join(t.TempDir(), "client-config.json"),
+			}
+			if tc.enrolled {
+				cfg.Mode = "org"
+				cfg.TenantURL = "https://tenant.example"
+				cfg.AppID = "app-1"
+				cfg.AuthToken = "token"
+			}
+			d := NewDashboard(cfg, NewProxy(cfg, nil))
+			d.routingHooks = (&dashboardRoutingHarness{routing: readyDashboardRoutingHealth(), trusted: true}).hooks()
+
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18401/api/status", nil)
+			req.Host = "127.0.0.1:18401"
+			rec := httptest.NewRecorder()
+			d.server.Handler.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d body=%s", rec.Code, http.StatusOK, rec.Body.String())
+			}
+			if got := rec.Header().Get("Content-Type"); got != "application/json" {
+				t.Fatalf("content type = %q, want application/json", got)
+			}
+			if !strings.Contains(rec.Body.String(), tc.wantState) {
+				t.Fatalf("response missing %s: %s", tc.wantState, rec.Body.String())
+			}
+			if strings.Contains(rec.Body.String(), `"app_id"`) || strings.Contains(rec.Body.String(), "app-1") {
+				t.Fatalf("status response exposed the enrollment App ID: %s", rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestDashboardReadOnlyDataReturnsJSONWithoutCSRF(t *testing.T) {
+	cfg := &Config{
+		ProxyAddr: "127.0.0.1:18400", DashboardAddr: "127.0.0.1:18401",
+		path: filepath.Join(t.TempDir(), "client-config.json"),
+	}
+	d := NewDashboard(cfg, NewProxy(cfg, nil))
+	for _, path := range []string{"/api/requests", "/api/stats", "/api/stats/providers", "/api/stats/timeline"} {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18401"+path, nil)
+		req.Host = "127.0.0.1:18401"
+		rec := httptest.NewRecorder()
+		d.server.Handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("%s = %d content-type %q body=%s", path, rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+		}
 	}
 }
 
@@ -347,16 +440,36 @@ func TestDashboardEscapesRemoteErrorsBeforeRenderingHTML(t *testing.T) {
 	}
 }
 
-func TestManualNodeGuideConfiguresAnExplicitProxyDispatcher(t *testing.T) {
+func TestDashboardStatusPollingSuppressesOverlappingRequests(t *testing.T) {
 	html := string(dashboardHTML)
 	for _, want := range []string{
+		"let statusFetchInFlight = false;",
+		"if (statusFetchInFlight) return;",
+		"statusFetchInFlight = true;",
+		"finally {\n    statusFetchInFlight = false;",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("dashboard status polling is missing overlap guard %q", want)
+		}
+	}
+}
+
+func TestManualSetupGuideUsesEnvironmentAwareProxyFallback(t *testing.T) {
+	html := string(dashboardHTML)
+	for _, want := range []string{
+		"System routing is the default.",
+		`export NO_PROXY="localhost,127.0.0.1,::1"`,
+		"python3 -m certifi",
 		"npm install undici",
-		"import { ProxyAgent, setGlobalDispatcher } from \"undici\";",
-		"setGlobalDispatcher(new ProxyAgent(process.env.HTTPS_PROXY));",
+		"import { EnvHttpProxyAgent, setGlobalDispatcher } from \"undici\";",
+		"setGlobalDispatcher(new EnvHttpProxyAgent());",
 		"NODE_EXTRA_CA_CERTS is active",
 	} {
 		if !strings.Contains(html, want) {
-			t.Fatalf("manual Node guide missing %q", want)
+			t.Fatalf("manual setup guide missing %q", want)
 		}
+	}
+	if strings.Contains(html, "new ProxyAgent(process.env.HTTPS_PROXY)") {
+		t.Fatal("manual setup guide must honor HTTP_PROXY, HTTPS_PROXY, and NO_PROXY through EnvHttpProxyAgent")
 	}
 }

@@ -193,7 +193,7 @@ func (d *demoDB) SearchKB(ctx context.Context, query string, limit int) ([]kbRow
 		`SELECT id, title, category, body
 		 FROM demo.kb_articles
 		 WHERE lower(title) LIKE $1 OR lower(body) LIKE $1
-		 ORDER BY updated_at DESC LIMIT $2`, pattern, limit)
+		 ORDER BY updated_at DESC, id ASC LIMIT $2`, pattern, limit)
 	if err != nil {
 		return nil, err
 	}

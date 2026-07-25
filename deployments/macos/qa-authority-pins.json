@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "qualification_contract": "macos_qa_authority_pins_v2",
+  "production_public_key_sha256": "REPLACE_WITH_REVIEWED_PRODUCTION_QA_PUBLIC_KEY_SHA256",
+  "prior_upgrade_public_key_sha256": "REPLACE_WITH_REVIEWED_PRIOR_UPGRADE_QA_PUBLIC_KEY_SHA256",
+  "lab_matrix_public_key_sha256": "REPLACE_WITH_REVIEWED_MACOS_LAB_MATRIX_QA_PUBLIC_KEY_SHA256"
+}

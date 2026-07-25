@@ -5,16 +5,16 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
+	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/aifw/aifw/internal/policy"
 )
 
 // TestClientBundleOmitsDashboardOnlyRoleFields guards the client wire contract:
 // shipped clients decode the bundle strictly, so dashboard-only fields
-// (display_name, excluded_rules, excluded_categories) must never appear in the
-// serialized Policies[] — even for a renamed role with exclusions.
+// (display_name, exclusions, inheritance, and ABAC expressions) must never
+// appear in serialized Policies[].
 func TestClientBundleOmitsDashboardOnlyRoleFields(t *testing.T) {
 	server, org := newClientUsageAuthTestServer(t)
 	server.rt.policyStore = NewPolicyLifecycleStore()
@@ -23,6 +23,8 @@ func TestClientBundleOmitsDashboardOnlyRoleFields(t *testing.T) {
 		org.TenantID: {{
 			Name:        "IT",
 			DisplayName: "Platform Engineering",
+			Extends:     []string{"employees"},
+			When:        `identity.attributes.department == "engineering"`,
 			Perms: policy.Permissions{
 				Mode:               "monitor",
 				ExcludedRules:      []string{"R-EN-PE-001"},
@@ -38,7 +40,7 @@ func TestClientBundleOmitsDashboardOnlyRoleFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123&capability="+clientPolicyCapabilityPriorityAdminV1, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res := httptest.NewRecorder()
 	server.handleClientPolicyBundle(res, req)
@@ -47,27 +49,35 @@ func TestClientBundleOmitsDashboardOnlyRoleFields(t *testing.T) {
 	}
 	// On the safe default (fail open), the client wire carries none of these —
 	// including fail_open, which is only emitted for the non-default posture.
-	for _, field := range []string{"display_name", "excluded_rules", "excluded_categories", "fail_open"} {
+	for _, field := range []string{"display_name", "excluded_rules", "excluded_categories", "extends", "when", "fail_open"} {
 		if bytes.Contains(res.Body.Bytes(), []byte(field)) {
 			t.Errorf("client bundle leaks field %q on the default posture (breaks strict-decode clients)", field)
 		}
 	}
-	// The exclusions still took effect: R-EN-PE-001 is dropped from managed rules.
+	// The exclusion still takes effect without making the strict managed-pack
+	// contract incomplete: R-EN-PE-001 remains present but disabled.
 	var bundle clientPolicyBundleV2
 	if err := json.Unmarshal(res.Body.Bytes(), &bundle); err != nil {
 		t.Fatal(err)
 	}
+	foundExcluded := false
 	for _, m := range bundle.ManagedRules {
 		if m.ID == "R-EN-PE-001" {
-			t.Errorf("excluded rule still present despite field strip")
+			foundExcluded = true
+			if m.Status != ruleStatusDisabled {
+				t.Errorf("excluded rule status = %q, want disabled", m.Status)
+			}
 		}
+	}
+	if !foundExcluded {
+		t.Error("excluded rule was omitted from the complete managed pack")
 	}
 
 	// When the tenant opts into fail-closed (non-default), fail_open IS emitted
 	// so capable clients honor it.
 	server.rt.setDeviceFailOpen(org.TenantID, false)
 	res2 := httptest.NewRecorder()
-	req2 := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123", nil)
+	req2 := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123&capability="+clientPolicyCapabilityPriorityAdminV1, nil)
 	req2.Header.Set("Authorization", "Bearer "+token)
 	server.handleClientPolicyBundle(res2, req2)
 	if !bytes.Contains(res2.Body.Bytes(), []byte("\"fail_open\":false")) {
@@ -105,9 +115,9 @@ func TestManagedRuleExcluded(t *testing.T) {
 }
 
 // TestClientPolicyBundleExcludesManagedRulesPerPolicy proves per-policy
-// exclusions filter the assigned role's managed rules in the bundle — an
-// excluded ID and an excluded category are dropped, but a fail-closed rule in
-// an excluded category (R-EN-PI-001) survives the floor.
+// exclusions disable the assigned role's managed rules in the bundle without
+// omitting them. This preserves the strict complete-pack contract, including
+// for rules whose secure migration default came from fail_closed.
 func TestClientPolicyBundleExcludesManagedRulesPerPolicy(t *testing.T) {
 	server, org := newClientUsageAuthTestServer(t)
 	server.rt.policyStore = NewPolicyLifecycleStore()
@@ -131,7 +141,7 @@ func TestClientPolicyBundleExcludesManagedRulesPerPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/client/policy-bundle?schema_version=2&app_id=app-a&device_id=device-123&capability="+clientPolicyCapabilityPriorityAdminV1, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res := httptest.NewRecorder()
 	server.handleClientPolicyBundle(res, req)
@@ -143,26 +153,23 @@ func TestClientPolicyBundleExcludesManagedRulesPerPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	present := map[string]bool{}
+	ruleSet := builtin.MustLoad()
+	if want := len(ruleSet.Rules) + len(ruleSet.Combos); len(bundle.ManagedRules) != want {
+		t.Fatalf("managed controls = %d, want complete pack of %d", len(bundle.ManagedRules), want)
+	}
+	controls := make(map[string]clientManagedRuleDTO, len(bundle.ManagedRules))
 	for _, m := range bundle.ManagedRules {
-		present[m.ID] = true
-		if m.ID == "R-EN-PE-001" {
-			t.Errorf("excluded rule R-EN-PE-001 leaked into bundle")
-		}
-		// The RP and PI categories are excluded — every rule in them is now
-		// dropped, including former fail-closed detectors (the floor was lifted).
-		if strings.HasPrefix(m.ID, "R-EN-RP-") {
-			t.Errorf("excluded RP-category rule %s leaked into bundle", m.ID)
-		}
-		if strings.HasPrefix(m.ID, "R-EN-PI-") {
-			t.Errorf("excluded PI-category rule %s leaked into bundle", m.ID)
+		controls[m.ID] = m
+		if m.OverrideLocked {
+			t.Errorf("managed rule %s unexpectedly retained the retired override lock", m.ID)
 		}
 	}
-	// Fail-closed rules in an excluded category are now dropped too.
-	if present["R-EN-PI-001"] {
-		t.Errorf("R-EN-PI-001 should be excluded now that the fail-closed floor is lifted")
+	for _, id := range []string{"R-EN-PE-001", "R-EN-RP-001", "R-EN-PI-001"} {
+		if control, ok := controls[id]; !ok || control.Status != ruleStatusDisabled {
+			t.Errorf("excluded control %s = %+v, present=%v; want disabled", id, control, ok)
+		}
 	}
-	if len(bundle.ManagedRules) == 0 {
-		t.Fatalf("bundle carries no managed rules")
+	if control := controls["R-EN-OM-001"]; control.Status != ruleStatusActive {
+		t.Errorf("unexcluded control R-EN-OM-001 = %+v, want active", control)
 	}
 }

@@ -30,13 +30,13 @@ function ensureShadow(): ShadowRoot {
         animation: wcf-slide-in 0.3s ease-out;
       }
       .wcf-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
-      .wcf-mark { width: 20px; height: 20px; border-radius: 6px; background: #00b56a; display: grid; place-items: center; flex-shrink: 0; }
-      .wcf-title { font-weight: 700; font-size: 13px; letter-spacing: -0.01em; }
-      .wcf-title .o1 { color: #007a49; }
-      .wcf-title .o2 { color: #d91440; }
+      .wcf-mark { width: 22px; height: 22px; border-radius: 6px; background: #d91440; display: grid; place-items: center; flex-shrink: 0; }
+      .wcf-title { font-weight: 700; font-size: 13px; letter-spacing: -0.01em; color: #0e1420; }
       .wcf-badge { margin-left: auto; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #d91440; background: rgba(217,20,64,0.10); padding: 2px 9px; border-radius: 999px; }
       .wcf-banner p { margin: 0; color: #5a6472; }
-      .wcf-banner .rules { font-size: 11px; color: #5a6472; font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 8px; }
+      .wcf-ref { margin-top: 10px; padding: 8px 10px; background: rgba(14,20,32,0.04); border: 1px solid rgba(14,20,32,0.08); border-radius: 8px; }
+      .wcf-ref-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #6a7482; margin: 0 0 3px; }
+      .wcf-ref-id { font-size: 12px; color: #0e1420; font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace; user-select: all; word-break: break-all; }
       .wcf-banner button {
         background: transparent;
         border: 1px solid rgba(14,20,32,0.16);
@@ -52,8 +52,11 @@ function ensureShadow(): ShadowRoot {
       .wcf-banner button:hover { background: rgba(14,20,32,0.05); }
       @media (prefers-color-scheme: dark) {
         .wcf-banner { background: #161f2c; color: #e8edf4; border-color: rgba(255,255,255,0.10); }
-        .wcf-title .o1 { color: #12e993; }
-        .wcf-banner p, .wcf-banner .rules { color: #9aa7b8; }
+        .wcf-title { color: #e8edf4; }
+        .wcf-banner p { color: #9aa7b8; }
+        .wcf-ref { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.10); }
+        .wcf-ref-label { color: #8b97a8; }
+        .wcf-ref-id { color: #e8edf4; }
         .wcf-banner button { border-color: rgba(255,255,255,0.16); color: #e8edf4; }
         .wcf-banner button:hover { background: rgba(255,255,255,0.06); }
       }
@@ -64,12 +67,15 @@ function ensureShadow(): ShadowRoot {
     </style>
     <div class="wcf-banner" style="display:none;">
       <div class="wcf-head">
-        <span class="wcf-mark"><svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M4 12.5l5 5 11-11" stroke="#04120b" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <span class="wcf-title">webc<span class="o1">o</span><span class="o2">o</span>k</span>
+        <span class="wcf-mark"><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 12.5l1.8 1.8 3.4-3.6" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="wcf-title"></span>
         <span class="wcf-badge">Blocked</span>
       </div>
-      <p>This request was blocked by your organization's AI security policy.</p>
-      <div class="rules"></div>
+      <p></p>
+      <div class="wcf-ref" style="display:none;">
+        <p class="wcf-ref-label">Reference ID</p>
+        <span class="wcf-ref-id"></span>
+      </div>
       <button class="dismiss">Dismiss</button>
     </div>
   `;
@@ -81,11 +87,31 @@ function ensureShadow(): ShadowRoot {
   return shadowRoot;
 }
 
-export function showOverlay(ruleIds: string[]): void {
+// showOverlay renders the block coaching banner. companyName is the enrolled
+// tenant's display name ("Meridian Bank"); referenceId is the per-block ID the
+// admin can look up in the WebCook activity log. Both may be empty (e.g. when
+// the policy could not be loaded) — the copy degrades gracefully.
+export function showOverlay(companyName?: string, referenceId?: string): void {
   const root = ensureShadow();
   const banner = root.querySelector('.wcf-banner') as HTMLElement;
-  const rulesEl = root.querySelector('.rules') as HTMLElement;
-  rulesEl.textContent = ruleIds.length ? `Matched rules: ${ruleIds.join(', ')}` : '';
+  const titleEl = root.querySelector('.wcf-title') as HTMLElement;
+  const bodyEl = root.querySelector('.wcf-banner p') as HTMLElement;
+  const refWrap = root.querySelector('.wcf-ref') as HTMLElement;
+  const refIdEl = root.querySelector('.wcf-ref-id') as HTMLElement;
+
+  const company = (companyName || '').trim();
+  const owner = company || 'your organization';
+  titleEl.textContent = company ? `Blocked by ${company} AI Policy` : "Blocked by your organization's AI policy";
+
+  const id = (referenceId || '').trim();
+  if (id) {
+    bodyEl.textContent = `This request was blocked by ${owner}'s AI policy. If you believe this is a mistake, contact your IT department and share the reference ID below.`;
+    refIdEl.textContent = id;
+    refWrap.style.display = 'block';
+  } else {
+    bodyEl.textContent = `This request was blocked by ${owner}'s AI policy. If you believe this is a mistake, contact your IT department to review it.`;
+    refWrap.style.display = 'none';
+  }
   banner.style.display = 'block';
 }
 
