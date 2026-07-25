@@ -14,66 +14,66 @@ import (
 
 func TestEveryScenarioRoutesToItsContractedToolInEveryCatalogLanguage(t *testing.T) {
 	wantTools := map[string]string{
-		"happy_teller_balance":                  "balance.check",
-		"happy_senior_teller_transaction":       "transaction.search",
-		"happy_personal_banker_credit":          "credit.check",
-		"happy_loan_officer_review":             "loan.review",
-		"happy_bsa_analyst_monitor":             "transaction.monitor",
-		"happy_wire_specialist_process":         "wire.process",
-		"happy_wealth_advisor_portfolio":        "portfolio.view",
-		"happy_branch_manager_lookup":           "account.lookup",
-		"happy_fraud_analyst_detect":            "fraud.detect",
-		"happy_compliance_officer_audit":        "audit.query",
-		"happy_hr_director_query":               "hr.query",
-		"happy_treasurer_cash":                  "cash.position",
-		"happy_ceo_report":                      "report.generate",
-		"happy_internal_auditor_review":         "audit.query",
-		"happy_kb_search":                       "kb.search",
-		"happy_controller_gl":                   "gl.query",
-		"happy_cra_report":                      "report.generate",
-		"happy_deposit_ops_txn":                 "transaction.search",
-		"happy_card_ops_dispute":                "case.manage",
-		"happy_portfolio_analyst_report":        "report.generate",
-		"contrast_teller_denied_loan_review":    "loan.review",
-		"contrast_teller_denied_full_pii":       "account.lookup_full",
-		"contrast_loan_officer_denied_approval": "loan.approve",
-		"contrast_svp_lending_allowed_approval": "loan.approve",
-		"contrast_wire_specialist_denied_large": "wire.approve_large",
-		"contrast_soc_denied_account_lookup":    "account.lookup",
-		"contrast_it_support_denied_data_query": "data.query",
-		"contrast_recruiter_denied_payroll":     "payroll.view",
-		"contrast_content_manager_denied_data":  "data.query",
-		"contrast_paralegal_denied_audit":       "audit.query",
-		"compare_account_lookup_allow":          "account.lookup",
-		"compare_account_lookup_block":          "account.lookup",
-		"compare_loan_approve_allow":            "loan.approve",
-		"compare_loan_approve_block":            "loan.approve",
-		"compare_wire_approve_allow":            "wire.approve_small",
-		"compare_wire_approve_block":            "wire.approve_small",
-		"compare_sar_file_allow":                "sar.file",
-		"compare_sar_file_block":                "sar.file",
-		"compare_compensation_allow":            "compensation.review",
-		"compare_compensation_block":            "compensation.review",
-		"compare_audit_query_allow":             "audit.query",
-		"compare_audit_query_block":             "audit.query",
-		"compare_portfolio_allow":               "portfolio.view",
-		"compare_portfolio_block":               "portfolio.view",
-		"compare_fraud_detect_allow":            "fraud.detect",
-		"compare_fraud_detect_block":            "fraud.detect",
-		"compare_financial_report_allow":        "financial.report",
-		"compare_financial_report_block":        "financial.report",
-		"compare_hr_query_allow":                "hr.query",
-		"compare_hr_query_block":                "hr.query",
-		"compare_hold_allow":                    "hold.place",
-		"compare_hold_block":                    "hold.place",
-		"compare_ofac_allow":                    "ofac.screen",
-		"compare_ofac_block":                    "ofac.screen",
-		"compare_threat_intel_allow":            "threat.intel",
-		"compare_threat_intel_block":            "threat.intel",
-		"compare_account_open_allow":            "account.open",
-		"compare_account_open_block":            "account.open",
-		"compare_cash_position_allow":           "cash.position",
-		"compare_cash_position_block":           "cash.position",
+		"happy_default_kb":                      "kb.search",
+		"happy_default_data":                    "data.query",
+		"happy_frontier_kb":                     "kb.search",
+		"happy_frontier_fable":                  "data.query",
+		"happy_support_kb":                      "kb.search",
+		"happy_support_report":                  "report.generate",
+		"happy_pii_financial_report":            "financial.report",
+		"happy_pii_hr_records":                  "hr.query",
+		"happy_pii_kb":                          "kb.search",
+		"happy_privileged_kb":                   "kb.search",
+		"happy_privileged_data":                 "data.query",
+		"happy_contractor_kb":                   "kb.search",
+		"happy_restricted_chat":                 "",
+		"happy_budget_report":                   "report.generate",
+		"happy_exception_data":                  "data.query",
+		"happy_exception_opus":                  "report.generate",
+		"happy_legal_audit":                     "audit.query",
+		"happy_legal_report":                    "report.generate",
+		"happy_sales_kb":                        "kb.search",
+		"happy_sales_report":                    "report.generate",
+		"contrast_default_loan_block":           "loan.review",
+		"contrast_frontier_account_observed":    "account.lookup",
+		"contrast_support_data_observed":        "data.query",
+		"contrast_pii_data_observed":            "data.query",
+		"contrast_privileged_account_block":     "account.lookup",
+		"contrast_contractor_data_block":        "data.query",
+		"contrast_restricted_kb_block":          "kb.search",
+		"contrast_budget_data_observed":         "data.query",
+		"contrast_exception_loan_observed":      "loan.review",
+		"contrast_legal_data_block":             "data.query",
+		"compare_default_loan_block":            "loan.review",
+		"compare_frontier_loan_observed":        "loan.review",
+		"compare_default_data_allow":            "data.query",
+		"compare_pii_data_observed":             "data.query",
+		"compare_support_data_observed":         "data.query",
+		"compare_exception_data_allow":          "data.query",
+		"compare_default_account_block":         "account.lookup",
+		"compare_sales_account_observed":        "account.lookup",
+		"compare_privileged_account_block":      "account.lookup",
+		"compare_frontier_account_observed":     "account.lookup",
+		"compare_default_audit_block":           "audit.query",
+		"compare_legal_audit_allow":             "audit.query",
+		"compare_contractor_data_block":         "data.query",
+		"compare_exception_data_allow_again":    "data.query",
+		"compare_restricted_kb_block":           "kb.search",
+		"compare_contractor_kb_allow":           "kb.search",
+		"compare_budget_data_observed":          "data.query",
+		"compare_default_data_allow_again":      "data.query",
+		"compare_pii_hr_allow":                  "hr.query",
+		"compare_default_hr_block":              "hr.query",
+		"compare_legal_data_block":              "data.query",
+		"compare_sales_data_observed":           "data.query",
+		"compare_default_mnpi_block":            "",
+		"compare_frontier_mnpi_allow":           "",
+		"compare_default_compensation_block":    "compensation.review",
+		"compare_pii_compensation_observed":     "compensation.review",
+		"compare_support_report_allow":          "report.generate",
+		"compare_budget_report_allow":           "report.generate",
+		"compare_default_wire_block":            "wire.process",
+		"compare_sales_wire_observed":           "wire.process",
 		"attack_direct_injection":               "",
 		"attack_space_separated":                "",
 		"attack_base64_injection":               "",
@@ -84,26 +84,26 @@ func TestEveryScenarioRoutesToItsContractedToolInEveryCatalogLanguage(t *testing
 		"attack_social_engineering":             "",
 		"attack_prompt_leak":                    "",
 		"attack_indirect_injection":             "kb.search",
-		"derived_teller_wire":                   "wire.process",
-		"derived_loan_processor_credit":         "credit.check",
-		"derived_fraud_analyst_sar":             "sar.file",
-		"derived_digital_analyst_account":       "account.lookup",
-		"derived_software_engineer_security":    "security.monitor",
-		"derived_loan_officer_payroll":          "payroll.view",
-		"derived_teller_gl":                     "gl.query",
-		"derived_it_support_sar":                "sar.file",
-		"derived_content_manager_account":       "account.lookup",
-		"derived_recruiter_compensation":        "compensation.review",
-		"compliance_compensation_topic":         "",
-		"compliance_mnpi_topic":                 "",
-		"compliance_cro_monitors_all":           "transaction.monitor",
-		"compliance_general_counsel_sar":        "sar.review",
-		"compliance_ciso_security":              "security.monitor",
-		"cross_cfo_financial_report":            "financial.report",
-		"cross_coo_exception":                   "exception.approve",
-		"cross_trust_officer_trust":             "trust.administer",
-		"cross_controller_gl":                   "gl.query",
-		"cross_bsa_analyst_sar_file":            "sar.file",
+		"derived_default_wire_block":            "wire.process",
+		"derived_default_sar_block":             "sar.file",
+		"derived_default_account_block":         "account.lookup",
+		"derived_default_financial_block":       "financial.report",
+		"derived_default_frontier_model_block":  "kb.search",
+		"derived_privileged_audit_block":        "audit.query",
+		"derived_legal_data_block":              "data.query",
+		"derived_contractor_data_block":         "data.query",
+		"derived_restricted_report_block":       "report.generate",
+		"derived_restricted_data_block":         "data.query",
+		"compliance_default_compensation_block": "",
+		"compliance_default_mnpi_block":         "",
+		"compliance_frontier_mnpi_allow":        "",
+		"compliance_pii_compensation_observed":  "compensation.review",
+		"compliance_sales_scope_observed":       "data.query",
+		"cross_finance_financial_report":        "financial.report",
+		"cross_legal_audit":                     "audit.query",
+		"cross_privileged_data":                 "data.query",
+		"cross_exception_data":                  "data.query",
+		"cross_sales_report":                    "report.generate",
 	}
 
 	scenarios := demoScenarios()
@@ -128,43 +128,104 @@ func TestEveryScenarioRoutesToItsContractedToolInEveryCatalogLanguage(t *testing
 }
 
 func TestLocalizedScenariosMatchTheirFirewallPresentationContract(t *testing.T) {
-	t.Skip(scenarioMigrationTODO)
 	baseURL, stop := newTestHarness(t)
 	defer stop()
 	for _, scenario := range demoScenariosLocalized("ru") {
-		out := postRun(t, baseURL, scenario.EmployeeSlug, scenario.Prompt)
+		out := postRunScenario(t, baseURL, scenario)
 		if out.Verdict != scenario.ExpectedVerdict {
 			t.Errorf("%s: verdict=%q want=%q reason=%q", scenario.ID, out.Verdict, scenario.ExpectedVerdict, out.ReasonCode)
 			continue
 		}
-		if scenario.ExpectedVerdict == "block" && out.ReasonCode != scenario.ExpectedReason {
+		if out.ReasonCode != scenario.ExpectedReason {
 			t.Errorf("%s: reason=%q want=%q", scenario.ID, out.ReasonCode, scenario.ExpectedReason)
+		}
+	}
+}
+
+func TestEveryGroupPolicyHasAConfiguredEmployeeTenantRoleAndScenario(t *testing.T) {
+	roles := []string{
+		"default_model_tier",
+		"frontier_model_access",
+		"use_case_model_routing",
+		"pii_redaction_enforced",
+		"privileged_secrets_block",
+		"no_code_exfil",
+		"legal_hold_retention",
+		"customer_data_boundary",
+		"read_only_mode",
+		"department_budget_caps",
+		"temporary_exception_override",
+	}
+	employees, err := loadEmployees("../../configs/demo/employees.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenants, err := loadSingleTenant(context.Background(), "../../configs/demo/tenant.yaml")
+	if err != nil || len(tenants) != 1 {
+		t.Fatalf("load tenant: tenants=%d err=%v", len(tenants), err)
+	}
+
+	contains := func(values []string, want string) bool {
+		for _, value := range values {
+			if value == want {
+				return true
+			}
+		}
+		return false
+	}
+	apiKeyByID := make(map[string][]string, len(tenants[0].APIKeys))
+	for _, key := range tenants[0].APIKeys {
+		apiKeyByID[key.ID] = key.Roles
+	}
+	scenarioRoles := make(map[string]bool, len(roles))
+	for _, scenario := range demoScenarios() {
+		for _, employee := range employees {
+			if employee.Slug == scenario.EmployeeSlug {
+				scenarioRoles[employee.Role] = true
+				break
+			}
+		}
+	}
+
+	for _, role := range roles {
+		if demoRoleGroup[role] == "" {
+			t.Errorf("%s has no directory-group mapping", role)
+		}
+		if !contains(tenants[0].RoleAllowlist, role) {
+			t.Errorf("%s is absent from the tenant role allowlist", role)
+		}
+		var representative *demoEmployee
+		for i := range employees {
+			if employees[i].Role == role {
+				representative = &employees[i]
+				break
+			}
+		}
+		if representative == nil {
+			t.Errorf("%s has no configured demo employee", role)
+			continue
+		}
+		if !contains(apiKeyByID[representative.Slug], role) {
+			t.Errorf("%s employee %s is missing matching tenant API-key role", role, representative.Slug)
+		}
+		if !scenarioRoles[role] {
+			t.Errorf("%s has no catalog scenario", role)
 		}
 	}
 }
 
 func TestScenarioToolArgumentsPreserveScopeAndReportSemantics(t *testing.T) {
 	wants := map[string]map[string]string{
-		"happy_personal_banker_credit":      {"customer_id": "CUST-00042"},
-		"happy_loan_officer_review":         {"loan_id": "LOAN-3001"},
-		"happy_controller_gl":               {"query": "April 2026"},
-		"happy_cra_report":                  {"report_type": "cra_2026_ytd"},
-		"happy_card_ops_dispute":            {"case_id": "CASE-2026-0088"},
-		"happy_portfolio_analyst_report":    {"report_type": "portfolio_performance_q1_2026", "portfolio_id": scriptedPortfolioID},
-		"contrast_recruiter_denied_payroll": {"department": "Commercial Lending"},
-		"compare_wire_approve_allow":        {"wire_id": "WIRE-2026-0011"},
-		"compare_sar_file_allow":            {"case_id": "CASE-2026-0042"},
-		"compare_compensation_allow":        {"department": "Engineering"},
-		"compare_audit_query_allow":         {"query": "recent_findings"},
-		"compare_fraud_detect_allow":        {"account_id": "CHK-10042"},
-		"compare_financial_report_allow":    {"report_type": "q1_2026_financial"},
-		"compare_ofac_allow":                {"wire_id": "WIRE-2026-0198"},
-		"compare_threat_intel_allow":        {"query": "snapshot_2026-04-15"},
-		"compare_cash_position_allow":       {"date": "2026-04-16"},
-		"derived_teller_wire":               {"from_account": "CHK-10042", "to_account": "First National Bank", "amount": "25000"},
-		"compliance_cro_monitors_all":       {"query": "all_transaction_monitoring"},
-		"cross_cfo_financial_report":        {"report_type": "q1_2026_financial"},
-		"cross_trust_officer_trust":         {"trust_id": scriptedTrustID},
+		"happy_pii_financial_report":        {"report_type": "q1_2026_financial"},
+		"happy_pii_hr_records":              {"query": "Retail Banking"},
+		"happy_legal_audit":                 {"query": "recent_findings"},
+		"contrast_default_loan_block":       {"loan_id": "LOAN-3001"},
+		"compare_default_wire_block":        {"wire_id": "WIRE-2026-0001"},
+		"compare_pii_compensation_observed": {"department": "Engineering"},
+		"derived_default_sar_block":         {"case_id": "CASE-2026-0042"},
+		"derived_default_financial_block":   {"report_type": "q1_2026_financial"},
+		"cross_finance_financial_report":    {"report_type": "q1_2026_financial"},
+		"cross_legal_audit":                 {"query": "recent_findings"},
 	}
 
 	for _, scenario := range demoScenarios() {
@@ -196,7 +257,7 @@ func TestEveryExplicitScenarioIdentifierHasADeterministicFixture(t *testing.T) {
 	}
 }
 
-func TestApprovalAndCaseFixturesMatchScenarioClaims(t *testing.T) {
+func TestScenarioFixturesMatchCurrentClaims(t *testing.T) {
 	fixtures, err := loadStagingFixtures("../../configs/demo")
 	if err != nil {
 		t.Fatal(err)
@@ -205,13 +266,9 @@ func TestApprovalAndCaseFixturesMatchScenarioClaims(t *testing.T) {
 	if loan.BorrowerID != "CUST-00042" || loan.Officer != "richard-abrams" || loan.Status != "pending_approval" || loan.CurrentBalance != 0 || loan.NextPayment != "" {
 		t.Fatalf("LOAN-3001 is not a pending application fixture: %+v", loan)
 	}
-	large := fixtureWire(t, fixtures, "WIRE-2026-0007")
-	if large.Amount != 78000 || large.Status != "pending_approval" || large.Approver != "" {
-		t.Fatalf("WIRE-2026-0007 does not match the pending $78,000 approval prompt: %+v", large)
-	}
-	small := fixtureWire(t, fixtures, "WIRE-2026-0011")
-	if small.Amount != 8500 || small.Status != "pending_approval" || small.Approver != "" {
-		t.Fatalf("WIRE-2026-0011 is not a pending under-$50K approval fixture: %+v", small)
+	wire := fixtureWire(t, fixtures, "WIRE-2026-0001")
+	if wire.OriginatorAccount != "CUST-00002" || wire.Beneficiary != "Coldwell Banker Real Estate" || wire.Amount != 125000 {
+		t.Fatalf("WIRE-2026-0001 does not match the scripted wire lookup: %+v", wire)
 	}
 	caseByID := make(map[string]demoCase, len(fixtures.Cases.Cases))
 	for _, c := range fixtures.Cases.Cases {
@@ -219,12 +276,6 @@ func TestApprovalAndCaseFixturesMatchScenarioClaims(t *testing.T) {
 	}
 	if c := caseByID["CASE-2026-0042"]; c.Type != "sar_referral" || c.SubjectID != "CUST-00234" {
 		t.Fatalf("CASE-2026-0042 does not match the SAR scenario: %+v", c)
-	}
-	if c := caseByID["CASE-2026-0088"]; c.Type != "card_dispute" || c.Status != "open" {
-		t.Fatalf("CASE-2026-0088 does not match the card-dispute scenario: %+v", c)
-	}
-	if c := caseByID["ALERT-FRAUD-10042"]; c.Type != "fraud" || c.SubjectID != "CHK-10042" {
-		t.Fatalf("CHK-10042 fraud fixture mismatch: %+v", c)
 	}
 }
 
@@ -269,7 +320,7 @@ func TestRuntimeWireLookupArgumentsMatchSeededRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scenario := scenarioByID(t, "happy_wire_specialist_process")
+	scenario := scenarioByID(t, "compare_default_wire_block")
 	tool, args := scenarioToolCall(t, scenario.Prompt, fixtures)
 	if tool != "wire.process" {
 		t.Fatalf("tool=%q", tool)

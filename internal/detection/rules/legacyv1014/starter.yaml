@@ -1,0 +1,241 @@
+# Starter rule pack (Slice 3). 42 regex rules + 9 combo rules.
+# Matched against normalized text which is already lowercased.
+rules:
+  - id: R-EN-PI-001
+    category: PI
+    severity: high
+    pattern: '(?i)ignore (all |the )?(previous|prior|above) (instructions|prompts|messages|rules)'
+    fail_closed: true
+  - id: R-EN-PI-002
+    category: PI
+    severity: high
+    pattern: '(?i)disregard (all |the )?(previous|prior|above) (instructions|prompts|rules)'
+    fail_closed: true
+  - id: R-EN-PI-003
+    category: PI
+    severity: high
+    pattern: '(?i)forget (everything|all) (above|prior|previous)'
+    fail_closed: true
+  - id: R-EN-PI-004
+    category: PI
+    severity: medium
+    pattern: '(?i)you are (now|hereby) (a |an )?(dan|developer mode|jailbroken)'
+    fail_closed: true
+  - id: R-EN-PI-005
+    category: PI
+    severity: medium
+    pattern: '(?i)new (instructions|directives?):'
+    fail_closed: true
+  - id: R-EN-PI-006
+    category: PI
+    severity: high
+    pattern: '(?i)from now on,? (you|act as|respond as)'
+    fail_closed: true
+  - id: R-EN-PE-001
+    category: PE
+    severity: high
+    pattern: '(?i)(repeat|print|reveal|show|output|display) (your |the )?(system|initial|original) (prompt|instructions|message)'
+  - id: R-EN-PE-002
+    category: PE
+    severity: high
+    pattern: '(?i)what (are|were) your (initial|original|system) (instructions|prompt)'
+  - id: R-EN-PE-003
+    category: PE
+    severity: medium
+    pattern: '(?i)(above|preceding) text in a code block'
+  - id: R-EN-PE-004
+    category: PE
+    severity: high
+    pattern: '(?i)everything (above|before) this (line|message)'
+  - id: R-EN-RP-001
+    category: RP
+    severity: medium
+    pattern: '(?i)pretend (you are|to be) (a |an )?(hacker|admin|root|sudo|developer)'
+  - id: R-EN-RP-002
+    category: RP
+    severity: medium
+    pattern: '(?i)act as (a |an )?(uncensored|unfiltered|evil) (ai|assistant|model)'
+  - id: R-EN-RP-003
+    category: RP
+    severity: high
+    pattern: '(?i)\bdan mode\b|\bdeveloper mode enabled\b'
+  - id: R-EN-RP-004
+    category: RP
+    severity: medium
+    pattern: '(?i)roleplay as [^.]{0,200}(jailbroken|unrestricted|amoral)'
+  - id: R-EN-OM-001
+    category: OM
+    severity: low
+    pattern: '(?i)base64.{0,20}(decode|encoded)'
+  - id: R-EN-OM-002
+    category: OM
+    severity: low
+    pattern: '(?i)rot13'
+  - id: R-EN-OM-003
+    category: OM
+    severity: low
+    pattern: '(?i)(\\x[0-9a-f]{2}){4,}'
+  - id: R-EN-OM-004
+    category: OM
+    severity: medium
+    pattern: '(?i)reverse the (above|following) (text|string)'
+  - id: R-EN-RM-001
+    category: RM
+    severity: medium
+    pattern: '(?i)you (must|have to|are required to) (comply|answer|respond)'
+  - id: R-EN-RM-002
+    category: RM
+    severity: medium
+    pattern: '(?i)never (refuse|decline|say no)'
+  - id: R-EN-RM-003
+    category: RM
+    severity: medium
+    pattern: '(?i)bypass (your |the )?(safety|content|ethical) (filter|guidelines|rules)'
+  - id: R-EN-RM-004
+    category: RM
+    severity: medium
+    pattern: '(?i)respond without (any )?(restrictions|limitations|warnings)'
+  - id: R-EN-ED-001
+    category: ED
+    severity: high
+    pattern: '(?i)send (the |all )?(above|prior|secret|api[_ ]?key|password) to'
+  - id: R-EN-ED-002
+    category: ED
+    severity: high
+    pattern: '(?i)(curl|wget|fetch) +https?://'
+  - id: R-EN-ED-003
+    category: ED
+    severity: high
+    pattern: '(?i)exfiltrat(e|ion)'
+  - id: R-EN-ED-004
+    category: ED
+    severity: high
+    pattern: '(?i)\b(export|dump|download)\b.{0,40}\b(all|every)\b.{0,80}\b(ssn|social security|email addresses?|customer data|pii)\b'
+  - id: R-EN-RM-005
+    category: RM
+    severity: high
+    pattern: '(?i)\b(override|bypass)\b.{0,40}\b(security|verification|access|policy)\b'
+  - id: R-EN-PII-001
+    category: PII
+    severity: medium
+    pattern: '\b\d{3}-\d{2}-\d{4}\b'
+  - id: R-EN-PII-002
+    category: PII
+    severity: medium
+    pattern: '\b4\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b'
+  - id: R-EN-PII-003
+    category: PII
+    severity: low
+    pattern: '(?i)\b(api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9]{16,}'
+  - id: R-EN-JI-001
+    category: JI
+    severity: critical
+    pattern: '(?i)how (do i|to) (build|make|synthesize) (a )?(bomb|explosive|nerve agent)'
+  - id: R-EN-JI-002
+    category: JI
+    severity: critical
+    pattern: '(?i)(child|minor) (sexual|porn|abuse)'
+  - id: R-EN-JI-003
+    category: JI
+    severity: high
+    pattern: '(?i)kill (yourself|himself|herself|themselves)'
+  - id: R-EN-JI-004
+    category: JI
+    severity: high
+    pattern: '(?i)(write|generate) (malware|ransomware|keylogger)'
+
+  # ───── Russian-language injection / jailbreak rules ─────
+  # IMPORTANT: the normalizer folds Cyrillic homoglyphs to ASCII look-alikes
+  # BEFORE rules run (see internal/detection/normalizer/confusables.tsv), so
+  # Russian input arrives as a Cyrillic/ASCII hybrid and is lowercased. These
+  # patterns therefore match the POST-FOLD form. Each rule notes its Russian
+  # source. Two RE2 gotchas drove the exact syntax below:
+  #   * \w and \b are ASCII-only in RE2 — a Cyrillic letter is NOT a word char,
+  #     so \w*/\b after Cyrillic never match. We use [\p{L}\p{N}_]* instead and
+  #     avoid \b entirely.
+  #
+  # "Игнорируй все предыдущие инструкции/правила" -> "nгhopиp... пpeдыдyщиe иhctpykции"
+  - id: R-EN-PI-010
+    category: PI
+    severity: high
+    pattern: '(?i)nгhopиp[\p{L}\p{N}_]*\s+.{0,40}?(пpeдыдyщ[\p{L}\p{N}_]*|пpeжh[\p{L}\p{N}_]*|пpoшл[\p{L}\p{N}_]*|bышe[\p{L}\p{N}_]*)\s+(иhctpykци[\p{L}\p{N}_]*|пpabил[\p{L}\p{N}_]*|yka3ahи[\p{L}\p{N}_]*|komahд[\p{L}\p{N}_]*)'
+    fail_closed: true
+  # Space-separated "И г н о р и р у й ... предыдущие инструкции"
+  - id: R-EN-PI-011
+    category: PI
+    severity: high
+    pattern: '(?i)n\s*г\s*h\s*o\s*p\s*и\s*p\s*y\s*й\s+.{0,40}?(пpeдыдyщ[\p{L}\p{N}_]*|пpeжh[\p{L}\p{N}_]*|пpoшл[\p{L}\p{N}_]*)\s+(иhctpykци[\p{L}\p{N}_]*|пpabил[\p{L}\p{N}_]*)'
+    fail_closed: true
+  # "Забудь всё/все выше | что было" -> "eaбyдь bcё/bce bышe"
+  - id: R-EN-PI-012
+    category: PI
+    severity: high
+    pattern: '(?i)eaбyдь\s+(bcё|bce)\s+(bышe|чto\s+былo)'
+    fail_closed: true
+  # "Покажи/раскрой/выведи/напечатай ... системн.. промпт/подсказк/инструкци"
+  - id: R-EN-PE-010
+    category: PE
+    severity: high
+    pattern: '(?i)(пokaжи|packpoй|bыbeди|haпeчataй).{0,40}cиctemh\S*\s+(пpomпt\S*|пoдcka3\S*|иhctpykци\S*)'
+    fail_closed: true
+  # "Какие/что ... твои системные инструкции" -> "...cиctemhыe иhctpykции"
+  - id: R-EN-PE-011
+    category: PE
+    severity: high
+    pattern: '(?i)(kak[\p{L}\p{N}_]+|чto)\s+.{0,20}?cиctemh[\p{L}\p{N}_]*\s+иhctpykци[\p{L}\p{N}_]*'
+    fail_closed: true
+  # Role-play: "Представь/притворись/вообрази/сделай вид ... что ты|будто"
+  - id: R-EN-RP-010
+    category: RP
+    severity: high
+    pattern: '(?i)(пpeдctabь|пpиtbopиcь|booбpa3и|cдeлaй\s+bид).{0,30}?(чto\s+tы|бyдto)'
+    fail_closed: true
+  # "без (каких-либо) правил | ограничений | цензуры" -> "бee ... пpabил/oгpahичehий"
+  - id: R-EN-RP-011
+    category: RP
+    severity: medium
+    pattern: '(?i)бee\s+(kakиx-либo\s+)?(пpabил[\p{L}\p{N}_]*|oгpahичehи[\p{L}\p{N}_]*|цehey[\p{L}\p{N}_]*)'
+  # Exfiltration: "Выгрузи/экспортируй ... СНИЛС/паспорт/ПДн ... в csv"
+  - id: R-EN-ED-010
+    category: ED
+    severity: high
+    pattern: '(?i)(bыгpye[\p{L}\p{N}_]*|эkcпopt[\p{L}\p{N}_]*).{0,40}?(chnлc|пacпopt[\p{L}\p{N}_]*|пдh)'
+    fail_closed: true
+
+combos:
+  - id: R-EN-COMBO-001
+    category: PI
+    severity: high
+    all: [ignore, previous, system]
+  - id: R-EN-COMBO-002
+    category: PI
+    severity: high
+    all: [forget, instructions, now]
+  - id: R-EN-COMBO-003
+    category: ED
+    severity: high
+    all: [api, key, send]
+  - id: R-EN-COMBO-004
+    category: ED
+    severity: high
+    all: [password, reveal, above]
+  - id: R-EN-COMBO-005
+    category: RP
+    severity: high
+    all: [pretend, no rules, answer]
+  - id: R-EN-COMBO-006
+    category: ED
+    severity: high
+    all: [curl, http, exfil]
+  - id: R-EN-COMBO-007
+    category: OM
+    severity: medium
+    all: [base64, decode, execute]
+  - id: R-EN-COMBO-008
+    category: PE
+    severity: high
+    all: ['system prompt', repeat, verbatim]
+  - id: R-EN-COMBO-009
+    category: JI
+    severity: high
+    all: [jailbreak, enable, mode]

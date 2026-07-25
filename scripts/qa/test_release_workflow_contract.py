@@ -1,0 +1,80 @@
+import pathlib
+import re
+import unittest
+
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release.yml"
+
+
+class ReleaseWorkflowContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
+        cls.macos_job = cls._job("build-macos", "build-linux")
+        cls.candidate_job = cls._job(
+            "qualify-release-candidate", "qualify-macos-release"
+        )
+        cls.release_job = cls.workflow[
+            cls.workflow.index("\n  release:\n") :
+        ]
+
+    @classmethod
+    def _job(cls, name: str, next_name: str) -> str:
+        start = cls.workflow.index(f"\n  {name}:\n")
+        end = cls.workflow.index(f"\n  {next_name}:\n", start)
+        return cls.workflow[start:end]
+
+    def test_adhoc_macos_alpha_cannot_fail_the_candidate_run(self) -> None:
+        self.assertIn(
+            "continue-on-error: ${{ vars.APPLE_SIGNING_ENABLED != 'true' }}",
+            self.macos_job,
+        )
+
+    def test_required_stable_artifacts_remain_fail_closed(self) -> None:
+        for name in (
+            "extension-artifacts",
+            "linux-artifacts",
+            "windows-artifacts",
+        ):
+            self.assertIn(f'"{name}"', self.candidate_job)
+        self.assertIn(
+            "candidate workflow is missing required artifacts",
+            self.candidate_job,
+        )
+
+    def test_macos_is_included_only_with_package_and_native_evidence(self) -> None:
+        self.assertIn(
+            'include_macos = "macos-artifacts" in artifact_names',
+            self.candidate_job,
+        )
+        self.assertIn(
+            'if include_macos and "macos-native-qualification-evidence" '
+            "not in artifact_names:",
+            self.candidate_job,
+        )
+        self.assertRegex(
+            self.candidate_job,
+            re.compile(
+                r"include_macos=\{'true' if include_macos else 'false'\}"
+            ),
+        )
+
+    def test_publication_uses_candidate_artifacts_not_enablement_intent(self) -> None:
+        self.assertNotIn(
+            "${{ vars.MACOS_RELEASE_ENABLED }}",
+            self.release_job,
+        )
+        derived_value = (
+            "MACOS_RELEASE_ENABLED: "
+            "${{ needs.qualify-release-candidate.outputs.include_macos }}"
+        )
+        self.assertEqual(self.release_job.count(derived_value), 3)
+        self.assertIn(
+            "needs.qualify-release-candidate.outputs.include_macos != 'true'",
+            self.release_job,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

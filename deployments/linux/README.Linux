@@ -1,0 +1,87 @@
+WebCook Client for Linux
+========================
+
+WebCook Client gives you local visibility into AI traffic and connects the
+device to a WebCook Gateway when organization policy is needed.
+
+Released Linux packages include Debian-family `.deb`, Fedora/RHEL-family `.rpm`,
+and portable binaries for AMD64 and ARM64. Desktop routing and trust integration
+supports GNOME and KDE Plasma. Ubuntu 24.04 with GNOME/Wayland and Fedora 44 with
+KDE Plasma 6/Wayland are the fully qualified desktop configurations; other
+distributions can use the portable binary on a best-effort basis.
+
+The package installs a static client binary, a systemd user unit, and a desktop
+launcher. It deliberately does not start the client, enable a service, enroll a
+device, change a user's proxy, or modify a user's CA trust during package
+installation. Those operations belong to the signed-in user.
+
+Install and enroll
+------------------
+
+1. Verify the package against the SHA-256 checksum published with the release.
+2. Install the package as an administrator:
+
+       sudo apt install ./wcf-client-linux-amd64.deb
+
+   or:
+
+       sudo dnf install ./wcf-client-linux-amd64.rpm
+
+3. As the normal desktop user (never with sudo), enroll the client:
+
+       wcf-client --enroll-only \
+         --tenant-url https://gateway.example.com \
+         --app-id YOUR_ORGANIZATION_APP_ID
+
+4. Install and start the per-user service transactionally in that user's login
+   session:
+
+       wcf-client --install
+       systemctl --user status wcf-client.service
+
+   The user's home and every existing directory in the
+   `~/.config/systemd/user` path must be real, owned by that user, and not
+   writable by group or other users. If a permissive umask created the path
+   with group write enabled, secure its existing components first:
+
+       chmod go-w "$HOME" "$HOME/.config" "$HOME/.config/systemd" \
+         "$HOME/.config/systemd/user"
+
+   The client creates missing components privately and refuses unsafe existing
+   ownership or permissions instead of silently changing directories that may
+   contain other user services. Service starts and restarts are background-only:
+   they do not open a browser window.
+
+5. Open http://127.0.0.1:8401 and confirm that policy is synchronized before
+   enabling routing or TLS inspection.
+
+The user's enrollment, policy cache, local CA, and logs are stored in ~/.wcf
+with private permissions. Package upgrades preserve that directory.
+
+Stop or uninstall safely
+------------------------
+
+Run security-state cleanup while the binary is still installed and as the same
+desktop user that enrolled it:
+
+       wcf-client --remove
+       wcf-client --uninstall-cleanup
+
+After cleanup succeeds, remove the package as an administrator:
+
+       sudo apt remove wcf-client
+
+or:
+
+       sudo dnf remove wcf-client
+
+Package removal intentionally does not delete ~/.wcf or mutate any user proxy
+or trust store. This prevents a privileged package transaction from guessing
+which user's session owns network and certificate state. If cleanup reports an
+error, keep the binary installed and resolve that error before removing it.
+
+Diagnostics
+-----------
+
+       journalctl --user -u wcf-client.service
+       curl --noproxy '*' http://127.0.0.1:8401/api/health

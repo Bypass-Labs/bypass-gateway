@@ -339,8 +339,14 @@ func (s *demoServer) withControlPlaneAuth(next http.Handler) http.Handler {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "authentication service unavailable"})
 				return
 			}
-			writeDemoAuthError(w)
-			return
+			if !isPublicMeridianControlRead(r) {
+				writeDemoAuthError(w)
+				return
+			}
+			// No-account "View demo": serve read-only admin state for the
+			// built-in Meridian sample tenant as a viewer. GET-only — every
+			// mutation still requires a real authenticated administrator.
+			principal = controlplane.Principal{Subject: "public-demo", Roles: []string{"viewer"}, Tenants: []string{"meridian"}}
 		}
 		if !principal.HasAnyRole(controlPlaneRolesForRequest(r)...) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient role for this operation"})
@@ -359,8 +365,8 @@ func (s *demoServer) withControlPlaneAuth(next http.Handler) http.Handler {
 }
 
 // Policy readers can inspect effective state and immutable history without
-// receiving mutation authority. Every other control-plane route remains
-// administrator-only.
+// receiving mutation authority. Viewers may read (GET) any admin state for
+// their tenant; every control-plane mutation remains administrator-only.
 func controlPlaneRolesForRequest(r *http.Request) []string {
 	if r.URL.Path == "/api/admin/policy" || strings.HasPrefix(r.URL.Path, "/api/admin/policy/") {
 		if r.Method == http.MethodGet {
@@ -368,7 +374,37 @@ func controlPlaneRolesForRequest(r *http.Request) []string {
 		}
 		return []string{"admin", "policy_admin"}
 	}
+	if strings.HasPrefix(r.URL.Path, "/api/admin/") && r.Method == http.MethodGet {
+		return []string{"admin", "viewer"}
+	}
 	return []string{"admin"}
+}
+
+// isPublicMeridianControlRead reports whether an unauthenticated request may be
+// served as a read-only view of the built-in Meridian demo tenant. Only GET
+// reads under /api/admin/ qualify, only when every tenant the request names is
+// the demo tenant, and never for the endpoints that expose enrollment secrets,
+// invitations, or server internals.
+func isPublicMeridianControlRead(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	path := r.URL.Path
+	if !strings.HasPrefix(path, "/api/admin/") {
+		return false
+	}
+	switch path {
+	case "/api/admin/enrollment-credentials", "/api/admin/invitations", "/api/admin/operational-metrics":
+		return false
+	}
+	for _, key := range []string{"tenant", "tenant_id"} {
+		for _, value := range r.URL.Query()[key] {
+			if !strings.EqualFold(strings.TrimSpace(value), "meridian") {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func writeDemoAuthError(w http.ResponseWriter) {

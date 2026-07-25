@@ -10,7 +10,12 @@
 
 import { AI_DOMAINS } from '../shared/constants.js';
 
-export type MainFrameRequestObserver = (hostname: string) => void;
+export interface MainFrameRequestContext {
+  hostname: string;
+  path: string;
+}
+
+export type MainFrameRequestObserver = (request: MainFrameRequestContext) => void;
 
 let mainFrameRequestObserver: MainFrameRequestObserver | null = null;
 
@@ -19,7 +24,8 @@ const API_PATTERNS: RegExp[] = [
   /\/api\/.*\/(completion|chat|message)/i,   // Claude
   /\/backend-api\/conversation/i,            // ChatGPT
   /\/v1\/chat\/completions/i,                // OpenAI-compatible (also Groq, Mistral)
-  /\/v1beta.*:generate/i,                    // Gemini
+  /\/v1beta.*:generate/i,                    // Gemini public API
+  /BardFrontendService\/StreamGenerate/i,    // Gemini web
   /\/api\/chat/i,                            // Perplexity, generic
   /\/v0\/chat\/completions/i,                // DeepSeek
   /\/v1\/responses/i,                        // xAI/Grok
@@ -50,7 +56,14 @@ chrome.webRequest.onBeforeRequest.addListener(
     try {
       const parsed = new URL(details.url);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
-      mainFrameRequestObserver(parsed.hostname.toLowerCase());
+      // Keep query strings, fragments, and credentials out of the policy
+      // observer. Application-block Activity needs only the normalized host and
+      // truthful top-level page path.
+      if (parsed.username || parsed.password) return;
+      mainFrameRequestObserver({
+        hostname: parsed.hostname.toLowerCase(),
+        path: parsed.pathname || '/',
+      });
     } catch {
       // Ignore malformed browser event data without logging the request URL.
     }

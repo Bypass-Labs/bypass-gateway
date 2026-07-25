@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/logo-shield-dark.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<title>Documentation — webcook | AI Gateway</title>
+<meta name="description" content="How the WebCook AI Gateway works: onboarding, policies, policy building, rules, OPA, synchronization, device routing, and audit.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Instrument+Sans:ital,wght@0,400..700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FAFAF8; --bg-subtle: #F1F1ED; --surface: #FFFFFF;
+    --ink: #16181D; --ink-2: #434A54; --ink-3: #6B7280;
+    --border: #E4E4DE; --border-2: #D3D3CB;
+    --accent: #007a49; --accent-bright: #00b56a; --accent-soft: #E4F3EC;
+    --allow: #00b56a; --block: #d91440; --escalate: #a3671c; --uninspected: #6a7482;
+    --info-bg: #E9F1FB; --info-fg: #0C447C;
+    --warn-bg: #F8F0E1; --warn-fg: #8a5a12;
+    --code-bg: #0E1116; --code-ink: #D6DBE3; --code-muted: #7D8590; --code-line: #1F242C;
+    --font-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-display: "Bricolage Grotesque", "Instrument Sans", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    --sidebar-w: 264px;
+    --toc-w: 200px;
+    --content: 780px;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgb(16 24 32 / .05), 0 6px 24px rgb(16 24 32 / .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1219; --bg-subtle: #121a24; --surface: #141d28;
+      --ink: #e8edf4; --ink-2: #aeb9c7; --ink-3: #7f8b9c;
+      --border: rgba(255,255,255,0.09); --border-2: rgba(255,255,255,0.15);
+      --accent: #23b877; --accent-bright: #2fe39a; --accent-soft: rgba(35,184,119,0.13);
+      --info-bg: rgba(38,110,190,0.14); --info-fg: #9cc4f0;
+      --warn-bg: rgba(163,103,28,0.16); --warn-fg: #e2b877;
+      --code-bg: #0a0e13; --code-line: #1a222d;
+      --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 30px rgb(0 0 0 / .3);
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #FAFAF8; --bg-subtle: #F1F1ED; --surface: #FFFFFF;
+    --ink: #16181D; --ink-2: #434A54; --ink-3: #6B7280;
+    --border: #E4E4DE; --border-2: #D3D3CB;
+    --accent: #007a49; --accent-bright: #00b56a; --accent-soft: #E4F3EC;
+    --info-bg: #E9F1FB; --info-fg: #0C447C; --warn-bg: #F8F0E1; --warn-fg: #8a5a12;
+    --code-bg: #0E1116; --code-line: #1F242C;
+    --shadow: 0 1px 2px rgb(16 24 32 / .05), 0 6px 24px rgb(16 24 32 / .04);
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1219; --bg-subtle: #121a24; --surface: #141d28;
+    --ink: #e8edf4; --ink-2: #aeb9c7; --ink-3: #7f8b9c;
+    --border: rgba(255,255,255,0.09); --border-2: rgba(255,255,255,0.15);
+    --accent: #23b877; --accent-bright: #2fe39a; --accent-soft: rgba(35,184,119,0.13);
+    --info-bg: rgba(38,110,190,0.14); --info-fg: #9cc4f0; --warn-bg: rgba(163,103,28,0.16); --warn-fg: #e2b877;
+    --code-bg: #0a0e13; --code-line: #1a222d;
+    --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 30px rgb(0 0 0 / .3);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 16px; line-height: 1.65; -webkit-font-smoothing: antialiased; }
+
+  /* Top bar */
+  .topbar { position: sticky; top: 0; z-index: 60; height: 60px; display: flex; align-items: center; gap: 16px; padding: 0 22px; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; }
+  .brand .wordmark { height: 21px; width: auto; color: var(--ink); display: block; }
+  .brand-tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); border-left: 1px solid var(--border-2); padding-left: 11px; }
+  .topbar-spacer { flex: 1; }
+  .topbar a.tb-link { font-size: 13.5px; color: var(--ink-2); text-decoration: none; padding: 7px 12px; border-radius: 8px; }
+  .topbar a.tb-link:hover { color: var(--ink); background: var(--bg-subtle); }
+  .tb-cta { font-size: 13.5px; font-weight: 600; color: #fff; background: var(--accent); padding: 8px 16px; border-radius: 8px; text-decoration: none; }
+  .tb-cta:hover { background: var(--accent-bright); }
+  .theme-btn { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
+  .theme-btn:hover { color: var(--ink); border-color: var(--border-2); }
+  .theme-btn svg { width: 16px; height: 16px; }
+  .lang-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .lang-toggle a { font-size: 12px; padding: 6px 11px; color: var(--ink-3); text-decoration: none; }
+  .lang-toggle a.on { background: var(--bg-subtle); color: var(--ink); font-weight: 600; }
+  .lang-toggle a:not(.on):hover { color: var(--ink); }
+  .menu-btn { display: none; }
+
+  .shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0,1fr); max-width: 1360px; margin: 0 auto; }
+
+  /* Sidebar nav */
+  .sidebar { position: sticky; top: 60px; align-self: start; height: calc(100vh - 60px); overflow-y: auto; padding: 26px 16px 60px 22px; border-right: 1px solid var(--border); }
+  .sidebar .sb-group { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); margin: 22px 0 8px 10px; }
+  .sidebar .sb-group:first-child { margin-top: 0; }
+  .sidebar a { display: block; font-size: 13.5px; color: var(--ink-2); text-decoration: none; padding: 6px 10px; border-radius: 7px; border-left: 2px solid transparent; }
+  .sidebar a:hover { color: var(--ink); background: var(--bg-subtle); }
+  .sidebar a.active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+  /* Content */
+  main { padding: 40px clamp(20px, 5vw, 72px) 120px; min-width: 0; }
+  .doc { max-width: var(--content); }
+  .kicker { font-size: 12.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+  h1.page-title { font-family: var(--font-display); font-size: clamp(2rem, 4vw, 2.9rem); line-height: 1.08; letter-spacing: -0.02em; font-weight: 600; margin: 0 0 14px; text-wrap: balance; }
+  .lede { font-size: 1.15rem; color: var(--ink-2); line-height: 1.6; margin: 0 0 8px; max-width: 68ch; }
+  section.doc-section { padding-top: 56px; scroll-margin-top: 80px; }
+  section.doc-section > h2 { font-family: var(--font-display); font-size: 1.7rem; letter-spacing: -0.015em; font-weight: 600; margin: 0 0 6px; display: flex; align-items: baseline; gap: 12px; }
+  section.doc-section > h2 .num { font-size: 0.85rem; font-weight: 600; color: var(--accent); font-family: var(--font-mono); }
+  h3 { font-size: 1.18rem; font-weight: 600; letter-spacing: -0.01em; margin: 34px 0 8px; }
+  h4 { font-size: 1rem; font-weight: 600; margin: 22px 0 4px; }
+  p { margin: 0 0 16px; color: var(--ink); }
+  .doc-section p, .doc-section li { color: var(--ink-2); }
+  a.inline { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  a.inline:hover { border-bottom-color: var(--accent); }
+  strong { color: var(--ink); font-weight: 600; }
+  code { font-family: var(--font-mono); font-size: 0.86em; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; color: var(--ink); }
+  ul, ol { margin: 0 0 18px; padding-left: 22px; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--ink-3); }
+
+  /* Figure / screenshot */
+  figure { margin: 26px 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); background: var(--surface); }
+  figcaption { font-size: 13px; color: var(--ink-3); margin-top: 10px; padding-left: 2px; }
+  figcaption b { color: var(--ink-2); font-weight: 600; }
+
+  /* Callouts */
+  .note { display: grid; grid-template-columns: auto 1fr; gap: 12px; margin: 22px 0; padding: 14px 16px; border-radius: 10px; background: var(--info-bg); color: var(--info-fg); font-size: 14.5px; line-height: 1.55; }
+  .note.warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .note .ni { width: 18px; height: 18px; margin-top: 2px; }
+  .note p { margin: 0; color: inherit; }
+  .note strong { color: inherit; }
+
+  /* Code block */
+  pre { margin: 20px 0; background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--code-line); border-radius: 12px; padding: 18px 20px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; }
+  pre .c { color: var(--code-muted); }
+  pre .k { color: #7ee3b0; }
+  pre .s { color: #e2b877; }
+
+  /* Property table */
+  .ptable { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14.5px; }
+  .ptable th, .ptable td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .ptable th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); font-weight: 600; }
+  .ptable td:first-child { white-space: nowrap; }
+  .ptable code { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+
+  /* Pills */
+  .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; font-family: var(--font-mono); }
+  .pill.allow { background: color-mix(in srgb, var(--allow) 15%, transparent); color: var(--allow); }
+  .pill.block { background: color-mix(in srgb, var(--block) 14%, transparent); color: var(--block); }
+  .pill.monitor { background: var(--warn-bg); color: var(--escalate); }
+
+  /* Step list */
+  .steps { list-style: none; counter-reset: step; padding: 0; margin: 24px 0; }
+  .steps > li { counter-increment: step; position: relative; padding: 0 0 22px 52px; margin: 0; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 15px; display: grid; place-items: center; font-family: var(--font-mono); }
+  .steps > li::after { content: ""; position: absolute; left: 16px; top: 36px; bottom: 2px; width: 1.5px; background: var(--border); }
+  .steps > li:last-child::after { display: none; }
+  .steps h4 { margin: 4px 0 4px; }
+  .steps p { margin: 0 0 4px; font-size: 14.5px; }
+
+  /* Diagram cards */
+  .diagram { margin: 26px 0; padding: 26px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+  .flow { display: flex; align-items: stretch; gap: 12px; flex-wrap: wrap; }
+  .flow-node { flex: 1; min-width: 150px; border: 1px solid var(--border); border-radius: 11px; padding: 14px 15px; background: var(--bg-subtle); }
+  .flow-node .fn-t { font-weight: 600; font-size: 14.5px; margin-bottom: 3px; display: flex; align-items: center; gap: 7px; }
+  .flow-node .fn-d { font-size: 12.5px; color: var(--ink-3); line-height: 1.45; }
+  .flow-node.accent { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--accent-soft); }
+  .flow-node.block-tint { border-color: color-mix(in srgb, var(--block) 35%, var(--border)); background: color-mix(in srgb, var(--block) 7%, transparent); }
+  .flow-arrow { align-self: center; color: var(--ink-3); font-size: 18px; display: grid; place-items: center; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.allow { background: var(--allow); } .dot.block { background: var(--block); } .dot.mon { background: var(--escalate); }
+
+  /* Eval ladder */
+  .ladder { margin: 22px 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .ladder .rung { display: grid; grid-template-columns: 30px 1fr auto; gap: 14px; align-items: center; padding: 13px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .ladder .rung:last-child { border-bottom: none; }
+  .ladder .rung .rn { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+  .ladder .rung .rt { font-size: 14.5px; }
+  .ladder .rung .rt b { font-weight: 600; }
+  .ladder .rung .rt code { font-size: 12px; }
+
+  /* Flow-node icons */
+  .fn-ic { width: 30px; height: 30px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; margin-bottom: 9px; }
+  .fn-ic svg { width: 16px; height: 16px; }
+  .flow-node .fn-step { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); margin-bottom: 3px; }
+
+  /* Verdict fork */
+  .verdict-row { display: flex; gap: 12px; margin-top: 16px; }
+  .vc { flex: 1; display: flex; align-items: center; gap: 11px; padding: 13px 16px; border-radius: 11px; border: 1px solid; font-size: 14px; color: var(--ink); }
+  .vc b { font-weight: 600; }
+  .vc .vc-d { color: var(--ink-3); font-size: 13px; }
+  .vc.allow { background: color-mix(in srgb, var(--allow) 10%, transparent); border-color: color-mix(in srgb, var(--allow) 32%, var(--border)); }
+  .vc.block { background: color-mix(in srgb, var(--block) 8%, transparent); border-color: color-mix(in srgb, var(--block) 28%, var(--border)); }
+  .vc .dot { width: 10px; height: 10px; }
+  @media (max-width: 620px) { .verdict-row { flex-direction: column; } }
+
+  /* Routing lanes */
+  .lanes { display: flex; flex-direction: column; gap: 12px; }
+  .lane { display: grid; grid-template-columns: 168px 1fr; gap: 16px; align-items: center; }
+  .lane-h { font-weight: 600; font-size: 14px; }
+  .lane-h .ls { display: block; font-size: 12px; color: var(--ink-3); font-weight: 400; margin-top: 1px; }
+  .lane-track { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .lane-chip { font-size: 11.5px; padding: 5px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-subtle); color: var(--ink-2); font-family: var(--font-mono); }
+  .lane-chip.gw { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); color: var(--accent); font-weight: 600; }
+  .lane-chip.direct { background: transparent; border-style: dashed; color: var(--ink-3); }
+  .lane-to { color: var(--ink-3); font-size: 13px; }
+  @media (max-width: 620px) { .lane { grid-template-columns: 1fr; gap: 6px; } }
+
+  /* Platform tabs */
+  .ptabs { display: flex; gap: 6px; margin: 18px 0 4px; border-bottom: 1px solid var(--border); }
+  .ptab { font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-3); background: none; border: none; border-bottom: 2px solid transparent; padding: 9px 4px; margin-right: 16px; cursor: pointer; }
+  .ptab:hover { color: var(--ink); }
+  .ptab.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .ppanel { display: none; }
+  .ppanel.on { display: block; }
+
+  /* Example enrollment credentials */
+  .creds { margin: 18px 0; border: 1px solid var(--border-2); border-radius: 11px; background: var(--bg-subtle); overflow: hidden; }
+  .creds-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); padding: 9px 15px; border-bottom: 1px solid var(--border); }
+  .creds-row { display: grid; grid-template-columns: 130px 1fr; gap: 14px; align-items: center; padding: 11px 15px; }
+  .creds-row + .creds-row { border-top: 1px solid var(--border); }
+  .creds-row .ck { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .creds-row .cv { font-family: var(--font-mono); font-size: 13px; color: var(--ink); word-break: break-all; user-select: all; }
+  .creds-note { padding: 9px 15px; font-size: 12.5px; color: var(--ink-3); border-top: 1px solid var(--border); }
+  @media (max-width: 560px) { .creds-row { grid-template-columns: 1fr; gap: 3px; } }
+
+  /* Interactive policy builder */
+  .pbx { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 22px 0; }
+  @media (max-width: 780px) { .pbx { grid-template-columns: 1fr; } }
+  .pbx-col { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); padding: 18px 20px; }
+  .pbx-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); margin-bottom: 15px; }
+  .pbx-field { margin-bottom: 15px; }
+  .pbx-field:last-child { margin-bottom: 0; }
+  .pbx-label { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .pbx-when { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; margin-bottom: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { font: inherit; font-size: 12.5px; font-family: var(--font-mono); padding: 5px 11px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--bg-subtle); color: var(--ink-2); cursor: pointer; }
+  .chip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--accent); font-weight: 600; }
+  .trow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; }
+  .trow .tn { font-family: var(--font-mono); font-size: 12.5px; }
+  .tri, .seg { display: inline-flex; border: 1px solid var(--border-2); border-radius: 8px; overflow: hidden; flex: none; }
+  .tri button, .seg button { font: inherit; font-size: 11.5px; padding: 5px 11px; background: transparent; border: none; cursor: pointer; color: var(--ink-3); border-left: 1px solid var(--border-2); }
+  .tri button:first-child, .seg button:first-child { border-left: none; }
+  .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .tri button.on.allow { background: color-mix(in srgb, var(--allow) 16%, transparent); color: var(--allow); font-weight: 600; }
+  .tri button.on.deny { background: color-mix(in srgb, var(--block) 14%, transparent); color: var(--block); font-weight: 600; }
+  .tri button.on.off { background: var(--bg-subtle); color: var(--ink-2); font-weight: 600; }
+  .pbx-select { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--surface); color: var(--ink); width: 100%; }
+  .pbx-verdict { margin-top: 4px; padding: 14px 16px; border-radius: 11px; border: 1px solid var(--border); }
+  .pbx-verdict.allow { background: color-mix(in srgb, var(--allow) 9%, transparent); border-color: color-mix(in srgb, var(--allow) 30%, var(--border)); }
+  .pbx-verdict.block { background: color-mix(in srgb, var(--block) 8%, transparent); border-color: color-mix(in srgb, var(--block) 28%, var(--border)); }
+  .pbx-verdict.monitor { background: var(--warn-bg); border-color: color-mix(in srgb, var(--escalate) 30%, var(--border)); }
+  .pv-top { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; color: var(--ink); }
+  .pv-reason { font-family: var(--font-mono); font-size: 11.5px; margin-left: auto; padding: 2px 9px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); color: var(--ink-2); }
+  .pv-exp { font-size: 13px; color: var(--ink-2); margin-top: 7px; line-height: 1.5; }
+  .pbx-data { margin-top: 15px; }
+  .pbx-data summary { font-size: 12.5px; color: var(--ink-3); cursor: pointer; user-select: none; }
+  .pbx-data pre { margin-top: 9px; font-size: 11.5px; }
+
+  .footer { border-top: 1px solid var(--border); margin-top: 80px; padding: 26px clamp(20px,5vw,72px); font-size: 13px; color: var(--ink-3); display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+  .footer a { color: var(--ink-2); text-decoration: none; }
+  .footer a:hover { color: var(--ink); }
+
+  @media (max-width: 940px) {
+    .shell { grid-template-columns: 1fr; }
+    .sidebar { position: fixed; top: 60px; left: 0; width: 280px; background: var(--bg); z-index: 55; transform: translateX(-100%); transition: transform .2s ease; border-right: 1px solid var(--border); }
+    .sidebar.open { transform: translateX(0); }
+    .menu-btn { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; }
+    .menu-btn svg { width: 18px; height: 18px; }
+    .topbar .hide-sm { display: none; }
+  }
+  @media (max-width: 620px) {
+    html { scroll-padding-top: 124px; }
+    body, .shell, main, .doc, .doc-section { min-width: 0; max-width: 100%; }
+    .topbar {
+      height: auto;
+      min-height: 112px;
+      padding: 8px 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-content: center;
+    }
+    .menu-btn, .theme-btn { width: 44px; height: 44px; flex: none; }
+    .brand { min-width: 0; flex: 1 1 auto; gap: 7px; }
+    .brand .wordmark { width: 80px; height: auto; flex: none; }
+    .brand-tag { font-size: 9px; padding-left: 7px; }
+    .topbar-spacer { display: none; }
+    .lang-toggle { flex: none; }
+    .lang-toggle a { min-height: 44px; padding: 6px 8px; display: flex; align-items: center; }
+    .tb-cta {
+      order: 5;
+      flex: 1 1 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sidebar { top: 112px; height: calc(100vh - 112px); max-width: calc(100vw - 16px); }
+    main { padding: 28px 16px 80px; }
+    section.doc-section { padding-top: 42px; scroll-margin-top: 124px; }
+    h1.page-title, section.doc-section > h2, .lede, .doc-section p, .doc-section li,
+    .note, .flow-node, .vc, .ladder .rung, .lane, .footer {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    section.doc-section > h2 { flex-wrap: wrap; }
+    ul, ol { min-width: 0; padding-left: 22px; }
+    pre {
+      max-width: 100%;
+      white-space: pre-wrap;
+      overflow-x: visible;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    pre span { white-space: inherit; overflow-wrap: inherit; word-break: inherit; }
+    figure, figure img { max-width: 100%; min-width: 0; }
+    .diagram { max-width: 100%; min-width: 0; padding: 16px; }
+    .diagram .flow { min-width: 0; flex-direction: column; align-items: stretch; gap: 8px; }
+    .flow-node { width: 100%; min-width: 0; }
+    .flow-arrow { align-self: center; transform: rotate(90deg); }
+    .verdict-row { min-width: 0; }
+    .vc { align-items: flex-start; }
+    .vc > span:last-child, .vc .vc-d { min-width: 0; overflow-wrap: anywhere; }
+    .note { grid-template-columns: 18px minmax(0, 1fr); }
+    .ptable { table-layout: fixed; }
+    .ptable th, .ptable td { padding: 9px 8px; overflow-wrap: anywhere; }
+    .ptable td:first-child { white-space: normal; }
+    .ladder .rung { grid-template-columns: 24px minmax(0, 1fr); gap: 8px; }
+    .ladder .rung > :last-child { grid-column: 2; justify-self: start; }
+    .ptabs { min-width: 0; flex-wrap: wrap; }
+    .ptab { flex: 1 1 auto; margin-right: 0; min-height: 44px; }
+    .trow { min-width: 0; flex-direction: column; align-items: stretch; }
+    .tri, .seg { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+    .tri button, .seg button { min-width: 0; min-height: 44px; padding: 7px 4px; white-space: normal; }
+    .pv-top { min-width: 0; flex-wrap: wrap; }
+    .pv-reason { max-width: 100%; margin-left: 0; overflow-wrap: anywhere; }
+    .lane-track, .chips { min-width: 0; }
+    .lane-chip, .chip { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+    .footer { padding: 22px 16px; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <button class="menu-btn" id="menuBtn" aria-label="Toggle navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <a class="brand" href="/" aria-label="webcook documentation">
+      <svg class="wordmark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 311.3 68.0"><defs><linearGradient id="sgd" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#12E993"/><stop offset="1" stop-color="#00B56A"/></linearGradient><linearGradient id="srd" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#FF4D63"/><stop offset="1" stop-color="#D91440"/></linearGradient></defs><g transform="translate(10,10)"><path fill="currentColor" d="M12.333333333333334 48.0 1.3333333333333333 11.933333333333337 10.2 12.0 16.733333333333334 33.46666666666667 23.366666666666667 12.0H30.9L37.53333333333333 33.46666666666667L44.06666666666666 12.0H52.93333333333333L41.93333333333333 48.0H35.0L27.133333333333333 24.533333333333335L19.266666666666666 48.0Z"/><path fill="currentColor" d="M74.0 49.0Q68.46666666666667 49.0 64.25 46.61666666666667Q60.03333333333333 44.233333333333334 57.65 40.05Q55.266666666666666 35.86666666666667 55.266666666666666 30.46666666666667Q55.266666666666666 24.566666666666666 57.6 20.200000000000003Q59.93333333333334 15.833333333333336 64.03333333333333 13.416666666666668Q68.13333333333334 11.0 73.46666666666667 11.0Q79.13333333333333 11.0 83.1 13.666666666666666Q87.06666666666666 16.333333333333332 88.96666666666667 21.166666666666664Q90.86666666666667 26.0 90.30000000000001 32.53333333333333H81.33333333333334V29.2Q81.33333333333334 23.7 79.58333333333334 21.28333333333333Q77.83333333333334 18.866666666666667 73.86666666666667 18.866666666666667Q69.23333333333333 18.866666666666667 67.05000000000001 21.683333333333334Q64.86666666666667 24.5 64.86666666666667 30.0Q64.86666666666667 35.03333333333333 67.05000000000001 37.78333333333333Q69.23333333333333 40.53333333333333 73.46666666666667 40.53333333333333Q76.13333333333333 40.53333333333333 78.03333333333333 39.36666666666667Q79.93333333333334 38.2 80.93333333333334 36.0L90.0 38.6Q87.96666666666667 43.53333333333333 83.58333333333334 46.266666666666666Q79.2 49.0 74.0 49.0ZM62.06666666666667 32.53333333333333V25.8H85.93333333333334V32.53333333333333Z"/><path fill="currentColor" d="M115.13333333333333 49.0Q109.76666666666667 49.0 106.16666666666666 46.5Q102.56666666666666 44.0 100.75 39.7Q98.93333333333334 35.4 98.93333333333334 30.0Q98.93333333333334 24.6 100.73333333333333 20.3Q102.53333333333333 16.0 106.03333333333333 13.5Q109.53333333333333 11.0 114.66666666666666 11.0Q119.83333333333333 11.0 123.66666666666666 13.466666666666669Q127.5 15.933333333333337 129.61666666666667 20.21666666666667Q131.73333333333332 24.5 131.73333333333332 30.0Q131.73333333333332 35.4 129.64999999999998 39.7Q127.56666666666666 44.0 123.83333333333333 46.5Q120.1 49.0 115.13333333333333 49.0ZM97.39999999999999 48.0V0.0H106.53333333333333V23.333333333333332H105.39999999999999V48.0ZM113.66666666666666 40.93333333333334Q116.6 40.93333333333334 118.46666666666667 39.46666666666667Q120.33333333333333 38.0 121.23333333333332 35.516666666666666Q122.13333333333333 33.03333333333333 122.13333333333333 30.0Q122.13333333333333 27.0 121.19999999999999 24.516666666666666Q120.26666666666667 22.033333333333335 118.31666666666666 20.55Q116.36666666666666 19.066666666666666 113.33333333333333 19.066666666666666Q110.5 19.066666666666666 108.75 20.433333333333334Q107.0 21.8 106.19999999999999 24.266666666666666Q105.39999999999999 26.733333333333334 105.39999999999999 30.0Q105.39999999999999 33.266666666666666 106.19999999999999 35.733333333333334Q107.0 38.2 108.81666666666666 39.56666666666667Q110.63333333333333 40.93333333333334 113.66666666666666 40.93333333333334Z"/><path fill="currentColor" d="M154.6 49.0Q149.0 49.0 145.0 46.5Q141.0 44.0 138.86666666666667 39.7Q136.73333333333332 35.4 136.73333333333332 30.0Q136.73333333333332 24.533333333333335 138.95 20.233333333333334Q141.16666666666666 15.933333333333337 145.2 13.466666666666669Q149.23333333333332 11.0 154.73333333333332 11.0Q161.1 11.0 165.41666666666666 14.216666666666667Q169.73333333333332 17.433333333333334 170.93333333333334 23.0L161.86666666666667 25.4Q161.06666666666666 22.6 159.08333333333331 21.033333333333335Q157.1 19.46666666666667 154.6 19.46666666666667Q151.73333333333332 19.46666666666667 149.89999999999998 20.85Q148.06666666666666 22.233333333333334 147.2 24.616666666666667Q146.33333333333331 27.0 146.33333333333331 30.0Q146.33333333333331 34.7 148.41666666666666 37.61666666666667Q150.5 40.53333333333333 154.6 40.53333333333333Q157.66666666666666 40.53333333333333 159.26666666666665 39.13333333333333Q160.86666666666667 37.733333333333334 161.66666666666666 35.13333333333333L170.93333333333334 37.06666666666666Q169.4 42.8 165.13333333333333 45.9Q160.86666666666667 49.0 154.6 49.0Z"/><path fill="url(#sgd)" d="M192.46666666666667 49.0Q187.03333333333333 49.0 182.93333333333334 46.56666666666666Q178.83333333333331 44.13333333333333 176.54999999999998 39.849999999999994Q174.26666666666665 35.56666666666666 174.26666666666665 30.0Q174.26666666666665 24.366666666666667 176.6 20.083333333333332Q178.93333333333334 15.799999999999997 183.03333333333333 13.399999999999999Q187.13333333333333 11.0 192.46666666666667 11.0Q197.9 11.0 202.01666666666665 13.433333333333334Q206.13333333333333 15.866666666666667 208.43333333333334 20.15Q210.73333333333332 24.433333333333334 210.73333333333332 30.0Q210.73333333333332 35.6 208.41666666666666 39.88333333333333Q206.1 44.166666666666664 201.98333333333335 46.58333333333333Q197.86666666666667 49.0 192.46666666666667 49.0ZM192.46666666666667 40.53333333333333Q196.83333333333331 40.53333333333333 198.98333333333332 37.58333333333333Q201.13333333333333 34.63333333333333 201.13333333333333 30.0Q201.13333333333333 25.2 198.95 22.333333333333336Q196.76666666666665 19.46666666666667 192.46666666666667 19.46666666666667Q189.5 19.46666666666667 187.6 20.8Q185.7 22.133333333333333 184.78333333333333 24.5Q183.86666666666667 26.866666666666667 183.86666666666667 30.0Q183.86666666666667 34.833333333333336 186.05 37.68333333333334Q188.23333333333332 40.53333333333333 192.46666666666667 40.53333333333333Z"/><path fill="url(#srd)" d="M233.93333333333334 49.0Q228.5 49.0 224.39999999999998 46.56666666666666Q220.29999999999998 44.13333333333333 218.01666666666665 39.849999999999994Q215.73333333333332 35.56666666666666 215.73333333333332 30.0Q215.73333333333332 24.366666666666667 218.06666666666666 20.083333333333332Q220.4 15.799999999999997 224.5 13.399999999999999Q228.6 11.0 233.93333333333334 11.0Q239.36666666666667 11.0 243.48333333333335 13.433333333333334Q247.6 15.866666666666667 249.89999999999998 20.15Q252.2 24.433333333333334 252.2 30.0Q252.2 35.6 249.88333333333333 39.88333333333333Q247.56666666666666 44.166666666666664 243.45 46.58333333333333Q239.33333333333331 49.0 233.93333333333334 49.0ZM233.93333333333334 40.53333333333333Q238.3 40.53333333333333 240.45 37.58333333333333Q242.6 34.63333333333333 242.6 30.0Q242.6 25.2 240.41666666666666 22.333333333333336Q238.23333333333332 19.46666666666667 233.93333333333334 19.46666666666667Q230.96666666666667 19.46666666666667 229.06666666666666 20.8Q227.16666666666666 22.133333333333333 226.25 24.5Q225.33333333333331 26.866666666666667 225.33333333333331 30.0Q225.33333333333331 34.833333333333336 227.51666666666665 37.68333333333334Q229.7 40.53333333333333 233.93333333333334 40.53333333333333Z"/><path fill="currentColor" d="M259.1333333333333 48.0 259.2 0.0H268.4V29.333333333333332L280.6 12.0H291.8L278.8 30.0L292.6666666666667 48.0H280.8666666666667L268.4 30.666666666666668V48.0Z"/></g></svg>
+      <span class="brand-tag">Docs</span>
+    </a>
+    <div class="topbar-spacer"></div>
+    <a class="tb-link hide-sm" href="/platform">Platform</a>
+    <a class="tb-link hide-sm" href="/get-started">Deploy</a>
+    <div class="lang-toggle" aria-label="Language"><a class="on" href="/docs" lang="en">EN</a><a href="/ru/docs" lang="ru">RU</a></div>
+    <button class="theme-btn" id="themeBtn" aria-label="Toggle theme"><svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+    <a class="tb-cta" href="/app?tenant=meridian&amp;demo=1">Open live demo</a>
+  </header>
+
+  <div class="shell">
+    <nav class="sidebar" id="sidebar" aria-label="Documentation sections">
+      <div class="sb-group">Start here</div>
+      <a href="#intro">Introduction</a>
+      <a href="#architecture">How it fits together</a>
+      <a href="#onboarding">Deploying to your org</a>
+      <a href="#dashboard">The dashboard</a>
+      <div class="sb-group">Policy</div>
+      <a href="#policy-model">Policies — the model</a>
+      <a href="#policy-building">Building a policy</a>
+      <a href="#opa">Policies as code (OPA)</a>
+      <a href="#rules">Detection rules</a>
+      <a href="#groups">Groups &amp; directory</a>
+      <div class="sb-group">Fleet &amp; runtime</div>
+      <a href="#sync">Synchronization</a>
+      <a href="#device-config">Device &amp; traffic routing</a>
+      <a href="#block">The block experience</a>
+      <div class="sb-group">Evidence</div>
+      <a href="#audit">Compliance &amp; audit chain</a>
+      <a href="#activity">Activity &amp; investigation</a>
+    </nav>
+
+    <main>
+      <div class="doc">
+        <p class="kicker">WebCook AI Gateway</p>
+        <h1 class="page-title">How the gateway works</h1>
+        <p class="lede">WebCook is the checkpoint between your organization and every AI model it uses. This guide covers the whole path — from onboarding your first client, to authoring the policies that decide what each person and agent can do, to the immutable evidence left behind for every decision.</p>
+
+        <!-- INTRO -->
+        <section class="doc-section" id="intro">
+          <h2><span class="num">01</span> Introduction</h2>
+          <p>Every AI request your workforce, products, and agents make passes through the WebCook Gateway before it reaches a model provider. At that checkpoint the gateway does four things, in order:</p>
+          <ol>
+            <li><strong>Confirms who is asking</strong> — the request is tied to a verified identity and the directory groups that identity belongs to.</li>
+            <li><strong>Applies your policy</strong> — the identity's groups resolve to a firewall policy that decides which models, tools, data scopes, and topics are permitted.</li>
+            <li><strong>Stops attacks and leaks</strong> — detection rules inspect prompts and responses for secrets, PII, prompt injection, and other patterns you configure.</li>
+            <li><strong>Records signed evidence</strong> — every decision is written to a tamper-evident audit chain that compliance reporting draws from.</li>
+          </ol>
+          <p>The gateway is an OpenAI-compatible drop-in, so applications point at it instead of the model provider directly. Two thin clients — a browser extension and a desktop agent — route traffic from managed devices without asking users to reconfigure anything.</p>
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node">
+                <div class="fn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12h8M8 8h8M8 16h5"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg></div>
+                <div class="fn-t">Request</div><div class="fn-d">An AI call from a person, product, or agent.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg></div>
+                <div class="fn-t">Identity</div><div class="fn-d">Confirm who is asking and their groups.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4" stroke-linecap="round"/></svg></div>
+                <div class="fn-t">Policy</div><div class="fn-d">Resolve their policy; evaluate it in OPA.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+                <div class="fn-t">Detection</div><div class="fn-d">Inspect content for secrets, PII, injection.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></div>
+                <div class="fn-t">Audit</div><div class="fn-d">Seal the decision into the chain.</div>
+              </div>
+            </div>
+            <div class="verdict-row">
+              <div class="vc allow"><span class="dot allow"></span><span><b>Allow</b> <span class="vc-d">— forwarded upstream to the model provider.</span></span></div>
+              <div class="vc block"><span class="dot block"></span><span><b>Block</b> <span class="vc-d">— stopped; the user sees the block banner.</span></span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ARCHITECTURE -->
+        <section class="doc-section" id="architecture">
+          <h2><span class="num">02</span> How it fits together</h2>
+          <p>WebCook has three planes: the <strong>clients</strong>, the <strong>gateway</strong> that inspects and decides, and the <strong>control plane</strong> — the dashboard — where you author policy and review what happened. The desktop agent routes supported AI traffic; the browser extension observes supported browser AI API calls and can gate managed in-page composer submissions before the page sends them. It is not a transparent proxy or MITM.</p>
+
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node">
+                <div class="fn-t">Clients</div>
+                <div class="fn-d">Desktop agent (macOS / Windows / Linux) routes supported AI traffic. The browser extension observes AI API calls and gates supported in-page composer submissions with the last-synced policy, even offline.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node accent">
+                <div class="fn-t">Gateway</div>
+                <div class="fn-d">OpenAI-compatible proxy. Authenticates the caller, evaluates policy in OPA, runs detection, and streams the response — or blocks it.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-t">Model providers</div>
+                <div class="fn-d">Anthropic, OpenAI, and other upstreams. Only permitted models for the caller's policy are ever reached.</div>
+              </div>
+            </div>
+            <div class="flow" style="margin-top:12px;">
+              <div class="flow-node" style="flex-basis:100%">
+                <div class="fn-t">Control plane · the dashboard</div>
+                <div class="fn-d">Where admins author policies, manage groups and devices, tune detection rules, and review compliance and the audit chain. Publishing a change produces a new immutable policy version that clients pull on their next sync.</div>
+              </div>
+            </div>
+          </div>
+          <p>Because clients cache the last policy bundle, enforcement continues if the network blips. What each client does during an outage — fail open (allow, uninspected) or fail closed (block) — is itself a policy you set on <a href="#device-config" class="inline">Device config</a>.</p>
+        </section>
+
+        <!-- ONBOARDING -->
+        <section class="doc-section" id="onboarding">
+          <h2><span class="num">03</span> Deploying to your organization</h2>
+          <p>As the org admin you do the setup once, centrally, then roll a client out to your fleet. You provision the organization, hand out two values — a <strong>Tenant URL</strong> and an <strong>App ID</strong> — and each managed device uses them to enroll. Nothing here touches a model provider's console; the gateway sits in front of whatever keys you already have.</p>
+
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node">
+                <div class="fn-step">Admin · once</div>
+                <div class="fn-t">Provision org</div><div class="fn-d">Create the organization (your tenant). Everything is scoped to it.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-step">Admin · once</div>
+                <div class="fn-t">Get Tenant URL + App ID</div><div class="fn-d">The enrollment credentials your fleet will use.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-step">Per device</div>
+                <div class="fn-t">Install &amp; enroll</div><div class="fn-d">Push the client via MDM (or install by hand); it enrolls with the App ID.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node accent">
+                <div class="fn-step">Result</div>
+                <div class="fn-t">Fleet visibility</div><div class="fn-d">Devices appear in the fleet; their traffic flows into Activity.</div>
+              </div>
+            </div>
+          </div>
+
+          <h3>1 · Provision your organization</h3>
+          <p>Sign up with email or your identity provider, then provision an organization. This is your <strong>tenant</strong> — every policy, group, device, and audit record lives under it. Provisioning yields your <strong>App ID</strong>: the enrollment secret a device presents to prove it belongs to your org. Treat it like a password. Your <strong>Tenant URL</strong> is the gateway address clients talk to (for the hosted service, <code>https://gateway.webcook.app</code>; for a self-hosted gateway, your own).</p>
+          <figure>
+            <img src="/docs/assets/13-onboarding.jpg" alt="The onboarding screen guiding a new organization through setup." loading="lazy">
+            <figcaption><b>Provisioning.</b> The guided setup takes a new organization from account to App ID.</figcaption>
+          </figure>
+
+          <h3>2 · Install a client</h3>
+          <p>Two clients cover AI use on a device: the <strong>desktop agent</strong> (Windows / macOS / Linux) routes supported AI traffic, while the <strong>browser extension</strong> observes supported browser AI API calls and can gate managed composer submissions before the page's network request. Both enroll with the same <strong>Tenant URL + App ID</strong> from step 1. Treat the App ID as a secret: enter it in the desktop client's loopback dashboard or the extension's options page, not in a shell command, process argument, log, or screenshot. The values below are illustrative:</p>
+
+          <div class="creds">
+            <div class="creds-h">Enrollment credentials · example</div>
+            <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.webcook.app</span></div>
+            <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
+            <div class="creds-note">Your real values come from provisioning (step 1). Distribute the App ID through an approved secret channel and paste it only into the intended local enrollment UI.</div>
+          </div>
+
+          <div class="ptabs" role="tablist">
+            <button class="ptab on" data-ptab="win" role="tab">Windows</button>
+            <button class="ptab" data-ptab="mac" role="tab">macOS</button>
+            <button class="ptab" data-ptab="ext" role="tab">Browser extension</button>
+          </div>
+
+          <div class="ppanel on" data-ppanel="win">
+            <h4>1 · Download and verify</h4>
+            <p>Download the per-machine MSI (<code>wcf-client.msi</code>). Before installing at scale, verify it matches the published SHA-256 checksum:</p>
+            <pre><span class="c"># PowerShell — compare against the published checksum</span>
+Get-FileHash .\wcf-client.msi -Algorithm SHA256</pre>
+
+            <h4>2 · Install the MSI</h4>
+            <p>Double-click the MSI and approve the administrator prompt, or install from an <strong>elevated</strong> PowerShell / Command Prompt. Use the silent form for MDM, GPO, or any scripted rollout:</p>
+            <pre><span class="c"># Interactive install (admin approval prompt)</span>
+msiexec /i .\wcf-client.msi
+
+<span class="c"># Silent / unattended — for Intune, SCCM, GPO, or scripts</span>
+msiexec /i .\wcf-client.msi /qn /norestart</pre>
+            <p>It installs <code>wcf-client.exe</code> and a Start-menu shortcut into <code>%ProgramFiles%\WCF</code>. It deliberately does <em>not</em> register a Windows service — routing and interactive credentials belong to the signed-in user. Target: Windows 10/11, x64.</p>
+
+            <h4>3 · Enroll in organization mode</h4>
+            <p>Open <strong>WCF Dashboard</strong> from the Start menu, choose <strong>Join Organization</strong>, and paste your Tenant URL + App ID into the local enrollment form. Do not place the App ID in a command line, process argument, log, or startup task.</p>
+
+            <h4>4 · Confirm it is running</h4>
+            <p>The client applies downloaded policy locally and reports authenticated telemetry; provider traffic stays endpoint-side. Open its local dashboard at <code>http://localhost:8401</code>, and confirm the device appears under <strong>Devices</strong> in the admin console.</p>
+
+            <div class="note">
+              <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+              <p><strong>Managed (MDM) rollout.</strong> Push the silent MSI through Intune / SCCM / GPO, then provision enrollment through an approved protected configuration channel or have the signed-in user complete the local form. Add a per-user startup task; there is no Windows service. To enable automatic TLS inspection, grant separate administrator approval to install the WebCook CA device-wide; routing still stays scoped to the signed-in user.</p>
+            </div>
+          </div>
+
+          <div class="ppanel" data-ppanel="mac">
+            <h4>1 · Download and verify the package</h4>
+            <p>Use the verified macOS download on <a href="/get-started#downloads" class="inline">Get started</a>. The universal package supports Intel and Apple silicon on macOS 12, 13, 14, 15, and 26. Match the complete published SHA-256 before installing. For a production deployment, stop unless release metadata records the expected Apple signing, notarization, and native qualification; do not bypass Gatekeeper.</p>
+            <pre>shasum -a 256 wcf-client-macos-universal.pkg
+pkgutil --check-signature wcf-client-macos-universal.pkg
+spctl --assess --type install --verbose=2 wcf-client-macos-universal.pkg</pre>
+
+            <h4>2 · Install with administrator approval</h4>
+            <p>Open the package in Finder, or install it from an administrator terminal:</p>
+            <pre>sudo /usr/sbin/installer \
+    -pkg ./wcf-client-macos-universal.pkg \
+    -target /</pre>
+            <p>The installer places the protected universal client at <code>/usr/local/bin/wcf-client</code>. It deliberately does not enroll a user, change Keychain or proxy state, or create a LaunchAgent.</p>
+
+            <h4>3 · Enroll in the local dashboard</h4>
+            <p>As the signed-in desktop user, start the client without <code>sudo</code>, then open <code>http://127.0.0.1:8401</code>. Choose <strong>Join Organization</strong> and paste the Tenant URL and App ID there. Wait for the expected organization and role plus <strong>Organization policy active</strong> with nonempty policy and bundle versions.</p>
+            <pre>/usr/local/bin/wcf-client</pre>
+
+            <h4>4 · Enable routing and login startup</h4>
+            <p>Choose <strong>Enable system proxy</strong> in the dashboard and unlock or confirm the current login Keychain if macOS asks. The package-installed root broker authenticates this installation owner and applies PAC through SystemConfiguration; the user does not need a separate <code>networksetup</code> authorization. Once the dashboard reports enforcement ready, register the per-user LaunchAgent without <code>sudo</code>:</p>
+            <pre>/usr/local/bin/wcf-client --install   <span class="c"># per-user RunAtLoad + KeepAlive</span></pre>
+            <p>Quit and reopen browsers and terminals after the first routing or trust change. Package installation requires administrator approval; enrollment, login-Keychain trust, and the LaunchAgent belong to the signed-in user, while bounded PAC mutation is performed by the installed root broker.</p>
+
+            <div class="note">
+              <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+              <p><strong>Legacy fallback.</strong> Schema-v2/v3 release metadata can name the historical <code>wcf-client-macos-universal</code> raw file instead of the package. That file is a bounded evaluation fallback: verify its displayed SHA-256, run it directly, and do not treat an unsigned or unnotarized fallback as an installed or production-qualified client.</p>
+            </div>
+          </div>
+
+          <div class="ppanel" data-ppanel="ext">
+            <h4>1 · Install the extension</h4>
+            <p>Install the WebCook sensor from your browser's extension store, or side-load the packaged build during a pilot. Pin it so users can see its status.</p>
+            <h4>2 · Enroll with your credentials</h4>
+            <p>Open the extension's options and enter the same <strong>Tenant URL + App ID</strong> — the identical pair the desktop agent uses:</p>
+            <div class="creds">
+              <div class="creds-h">Enrollment · example</div>
+              <div class="creds-row"><span class="ck">Tenant URL</span><span class="cv">https://gateway.webcook.app</span></div>
+              <div class="creds-row"><span class="ck">App ID</span><span class="cv">app_meridian_7f3c9a2e5b1d4f60</span></div>
+            </div>
+            <p>The extension registers as a device, receives its identity, and pulls its first policy bundle. It observes supported browser AI API traffic and, on managed composer pages, stops policy-matched submissions before the page sends them; it is not a transparent proxy. For a managed fleet, push these values with the extension policy through your browser's enterprise management (Chrome/Edge policy, Intune) so no user types anything.</p>
+            <div class="note">
+              <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+              <p>The extension and desktop agent can run side by side. The extension governs browser AI use; the desktop agent covers native apps and anything else on the device per your <a href="#device-config" class="inline">traffic-routing</a> mode.</p>
+            </div>
+          </div>
+
+          <h3>3 · Verify enrollment</h3>
+          <p>Once a client enrolls, it appears in <strong>Devices</strong> with its hostname, OS, and last-seen time. The moment that device makes an AI request, it shows up in <a href="#activity" class="inline">Activity</a> and the counters on Overview begin to move — you are now inspecting. From there, set the fleet's <a href="#device-config" class="inline">routing and fail-safe behavior</a> and confirm each device is on the <a href="#sync" class="inline">policy version</a> you published.</p>
+
+          <div class="note">
+            <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+            <p>Want to explore before deploying anything? The <a href="/app?tenant=meridian&amp;demo=1" class="inline">live demo</a> opens a read-only workspace pre-loaded with sample data — no account required.</p>
+          </div>
+        </section>
+
+        <!-- DASHBOARD -->
+        <section class="doc-section" id="dashboard">
+          <h2><span class="num">04</span> The dashboard</h2>
+          <p>The dashboard is organized into three areas, mirroring how you actually work: <strong>Monitor</strong> what is happening, <strong>Control</strong> what is allowed, and manage your <strong>Fleet</strong> of devices.</p>
+          <figure>
+            <img src="/docs/assets/01-overview.jpg" alt="The Overview dashboard showing alerts and traffic." loading="lazy">
+            <figcaption><b>Overview.</b> Alerts that need attention, then traffic — requests, blocks, unique users, and latency over the window.</figcaption>
+          </figure>
+          <table class="ptable">
+            <thead><tr><th>Area</th><th>Screens</th><th>What it answers</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Monitor</strong></td><td>Overview, Alerts, Activity, Applications, Compliance, Audit chain</td><td>What is my AI traffic doing, and what needs my attention?</td></tr>
+              <tr><td><strong>Control</strong></td><td>Rules, Users &amp; groups, Policies, Guardrails, Integrations</td><td>What is each person, group, and agent allowed to do?</td></tr>
+              <tr><td><strong>Fleet</strong></td><td>Devices, Device config</td><td>Which devices are enrolled, and how do they route traffic?</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- POLICY MODEL -->
+        <section class="doc-section" id="policy-model">
+          <h2><span class="num">05</span> Policies — the model</h2>
+          <p>A <strong>policy</strong> is the unit of control. It declares what a set of users may do with AI: which models, which tools, which data scopes, which topics, at what budget, in which runtime mode. Policies are <strong>native to the firewall</strong> — you author them here, and they are <em>not</em> synced from your identity provider.</p>
+
+          <h3>Policies attach to groups, not to people</h3>
+          <p>You never assign a policy to an individual. Instead, each policy carries a condition — a <code>when</code> expression over identity attributes — that binds it to one or more directory groups:</p>
+          <pre><span class="c"># A policy that applies to everyone in the AllUsers group</span>
+when: identity.attributes.group == <span class="s">"SG-AI-AllUsers"</span>
+
+<span class="c"># Multiple groups — power users OR developers</span>
+when: identity.attributes.group == <span class="s">"SG-AI-PowerUsers"</span> ||
+      identity.attributes.group == <span class="s">"SG-AI-Eng-Developers"</span></pre>
+          <p>Groups come from your directory (synced over SSO) or are created manually. A user inherits the policy of the groups they belong to, so onboarding a new hire is just adding them to the right group — the policy follows automatically.</p>
+
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node">
+                <div class="fn-step">Identity</div>
+                <div class="fn-t">Patricia Chen</div>
+                <div class="fn-d">Carries directory attributes, including group membership.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-step">Groups</div>
+                <div class="fn-t">Her directory groups</div>
+                <div class="fn-d"><code>SG-AI-AllUsers</code><br><code>SG-AI-Finance</code></div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node accent">
+                <div class="fn-step">Bound by <code>when</code></div>
+                <div class="fn-t">Effective policy</div>
+                <div class="fn-d">Every policy whose <code>when</code> matches one of her groups applies — deny overrides allow.</div>
+              </div>
+            </div>
+          </div>
+
+          <figure>
+            <img src="/docs/assets/02-policies.jpg" alt="The Policies screen listing group-scoped firewall policies." loading="lazy">
+            <figcaption><b>Policies.</b> Each row is a firewall policy and the group it applies to. This sample tenant runs eleven, from a baseline tier to break-glass overrides.</figcaption>
+          </figure>
+
+          <h3>How a decision is reached</h3>
+          <p>When a request arrives, the gateway resolves the caller's active policy and evaluates it in a fixed order. Two rules govern the outcome:</p>
+          <ul>
+            <li><strong>Lower priority number is evaluated first.</strong> A tightly-scoped policy (say, a secrets block at priority 10) is considered ahead of a broad baseline (priority 100).</li>
+            <li><strong>Deny overrides allow.</strong> If anything in the effective policy denies the request, it is denied — a grant elsewhere cannot rescue it.</li>
+          </ul>
+          <div class="ladder">
+            <div class="rung"><span class="rn">1</span><span class="rt"><b>Is a policy active for this identity?</b> If the <code>when</code> matched no group, there is no policy → <code>role_no_active</code>.</span><span class="pill block">deny</span></div>
+            <div class="rung"><span class="rn">2</span><span class="rt"><b>Do the ABAC conditions hold?</b> Attribute predicates on the request must pass → else <code>abac_when_false</code>.</span><span class="pill block">deny</span></div>
+            <div class="rung"><span class="rn">3</span><span class="rt"><b>Is the model permitted?</b> The requested model must be in <code>models_allow</code> → else <code>model_denied</code>.</span><span class="pill block">deny</span></div>
+            <div class="rung"><span class="rn">4</span><span class="rt"><b>Is the tool permitted?</b> Explicit denies win; otherwise the tool must be allowed → <code>tool_denied_explicit</code> / <code>tool_not_allowed</code>.</span><span class="pill block">deny</span></div>
+            <div class="rung"><span class="rn">5</span><span class="rt"><b>Is the topic allowed and content clean?</b> Denied topics and detection hits stop here → <code>topic_denied</code> / <code>content_blocked</code>.</span><span class="pill block">deny</span></div>
+            <div class="rung"><span class="rn">6</span><span class="rt"><b>Otherwise</b> — the request is permitted and forwarded upstream.</span><span class="pill allow">allow</span></div>
+          </div>
+          <p>Everything not explicitly granted is denied. A policy that grants no models denies every request by construction — least privilege is the default, not an add-on.</p>
+        </section>
+
+        <!-- BUILDING A POLICY -->
+        <section class="doc-section" id="policy-building">
+          <h2><span class="num">06</span> Building a policy</h2>
+          <p>Open any policy to edit it in the <strong>guided builder</strong>. The builder groups every control into four collapsible areas so you can reason about a policy the way it is enforced — grants first, then guardrails, then detection, then the advanced conditions most policies never need.</p>
+          <figure>
+            <img src="/docs/assets/03-policy-detail.jpg" alt="The guided policy builder showing access grants for models, tools, and data scopes." loading="lazy">
+            <figcaption><b>The guided builder.</b> A plain-language summary at the top, then Access grants, Guardrails, Detection rules, and Advanced. The banner flags least-privilege drift — here, granted models that have gone unused.</figcaption>
+          </figure>
+
+          <h3>Access grants</h3>
+          <p>What the policy <em>lets</em> its users reach. Each is an allow-list; anything omitted is denied.</p>
+          <table class="ptable">
+            <thead><tr><th>Grant</th><th>Controls</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Models</strong></td><td>The AI models the policy may call, e.g. <code>claude-sonnet-4-5</code>, <code>claude-haiku-4-5</code>. A frontier tier adds larger models; a restricted tier lists only a small fast model.</td></tr>
+              <tr><td><strong>Tools</strong></td><td>The tools and app functions the policy may invoke, e.g. <code>kb.search</code>, <code>report.generate</code>, <code>data.query</code>.</td></tr>
+              <tr><td><strong>Data scopes</strong></td><td>The data the policy may touch, expressed as scope patterns, e.g. <code>kb:*</code>, <code>reports:*</code>. Wildcards grant a family; specific scopes narrow it.</td></tr>
+            </tbody>
+          </table>
+
+          <h3>Guardrails</h3>
+          <p>What the policy <em>refuses</em>, independent of what it grants.</p>
+          <table class="ptable">
+            <thead><tr><th>Guardrail</th><th>Controls</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Blocked topics</strong></td><td>Subjects the policy will not discuss, e.g. <code>compensation</code>, <code>mnpi</code>. A denied topic stops the request regardless of model or tool.</td></tr>
+              <tr><td><strong>PII policy</strong></td><td>How personal data in a prompt or response is handled: <span class="pill monitor">log</span> record it, <span class="pill monitor">redact</span> strip it before it leaves, or <span class="pill block">block</span> stop the request.</td></tr>
+              <tr><td><strong>Runtime mode</strong></td><td><span class="pill block">block</span> enforces — a denied request is stopped. <span class="pill monitor">monitor</span> observes — the same request is recorded but allowed through, so you can roll a policy out in dry-run before enforcing.</td></tr>
+            </tbody>
+          </table>
+          <div class="note">
+            <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+            <p><strong>Roll out in Monitor first.</strong> Publish a new policy in <code>monitor</code> mode, watch Activity for a few days to confirm it only stops what you intend, then switch it to <code>block</code>. No user is ever surprised by a policy you haven't observed.</p>
+          </div>
+
+          <h3>Detection rules &amp; Advanced</h3>
+          <p><strong>Detection rules</strong> attach managed and custom rule packs to the policy — the secret, PII, and injection detectors covered in the <a href="#rules" class="inline">next section</a>. <strong>Advanced</strong> holds the controls most policies leave at their defaults:</p>
+          <ul>
+            <li><strong>Explicit denies</strong> — tools or scopes to refuse even if a broader grant would otherwise allow them.</li>
+            <li><strong>ABAC conditions</strong> — the <code>when</code> expression that binds the policy to its groups, plus any attribute predicates the request must satisfy.</li>
+            <li><strong>Budgets</strong> — spend caps such as <code>tokens_per_day</code> and <code>requests_per_minute</code>, enforced per policy.</li>
+          </ul>
+
+          <h3>Authoring with AI</h3>
+          <p><strong>Edit with AI</strong> turns a plain-language instruction ("let contractors read the knowledge base but never call data tools") into a structured proposal. The proposal is always a <em>draft</em> — a human reviews and activates it. AI can propose, but it cannot silently publish an enforcing change.</p>
+
+          <h3>Try it — how the pieces combine</h3>
+          <p>Configure a policy on the left, send a test request on the right, and watch the verdict update live. Every grant, deny, and guardrail feeds one decision — this is the same evaluation order the gateway runs.</p>
+          <div class="pbx" id="pbx">
+            <div class="pbx-col">
+              <div class="pbx-h">Policy</div>
+              <div class="pbx-when">when: identity.attributes.group == "SG-AI-AllUsers"</div>
+              <div class="pbx-field">
+                <div class="pbx-label">Models <span class="pbx-hint">— allowed to call</span></div>
+                <div class="chips" data-pbx="models">
+                  <button class="chip" data-model="claude-haiku-4-5">claude-haiku-4-5</button>
+                  <button class="chip" data-model="claude-sonnet-4-5">claude-sonnet-4-5</button>
+                  <button class="chip" data-model="claude-opus-4-8">claude-opus-4-8</button>
+                </div>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Tools <span class="pbx-hint">— allow · off · deny</span></div>
+                <div data-pbx="tools">
+                  <div class="trow"><span class="tn">kb.search</span><span class="tri" data-tool="kb.search"><button data-s="allow" class="allow">allow</button><button data-s="off" class="off">off</button><button data-s="deny" class="deny">deny</button></span></div>
+                  <div class="trow"><span class="tn">data.query</span><span class="tri" data-tool="data.query"><button data-s="allow" class="allow">allow</button><button data-s="off" class="off">off</button><button data-s="deny" class="deny">deny</button></span></div>
+                  <div class="trow"><span class="tn">report.generate</span><span class="tri" data-tool="report.generate"><button data-s="allow" class="allow">allow</button><button data-s="off" class="off">off</button><button data-s="deny" class="deny">deny</button></span></div>
+                  <div class="trow"><span class="tn">wire.process</span><span class="tri" data-tool="wire.process"><button data-s="allow" class="allow">allow</button><button data-s="off" class="off">off</button><button data-s="deny" class="deny">deny</button></span></div>
+                </div>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Blocked topics</div>
+                <div class="chips" data-pbx="topics">
+                  <button class="chip" data-topic="compensation">compensation</button>
+                  <button class="chip" data-topic="mnpi">mnpi</button>
+                </div>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Runtime mode</div>
+                <div class="seg" data-pbx="mode">
+                  <button data-mode="block">block</button>
+                  <button data-mode="monitor">monitor</button>
+                </div>
+              </div>
+            </div>
+            <div class="pbx-col">
+              <div class="pbx-h">Test request</div>
+              <div class="pbx-field">
+                <div class="pbx-label">Model</div>
+                <select class="pbx-select" id="pbxReqModel">
+                  <option value="claude-haiku-4-5">claude-haiku-4-5</option>
+                  <option value="claude-sonnet-4-5">claude-sonnet-4-5</option>
+                  <option value="claude-opus-4-8">claude-opus-4-8</option>
+                </select>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Tool</div>
+                <select class="pbx-select" id="pbxReqTool">
+                  <option value="kb.search">kb.search</option>
+                  <option value="data.query">data.query</option>
+                  <option value="report.generate">report.generate</option>
+                  <option value="wire.process">wire.process</option>
+                  <option value="fraud.detect">fraud.detect (ungoverned)</option>
+                </select>
+              </div>
+              <div class="pbx-field">
+                <div class="pbx-label">Topic</div>
+                <select class="pbx-select" id="pbxReqTopic">
+                  <option value="none">none</option>
+                  <option value="compensation">compensation</option>
+                  <option value="mnpi">mnpi</option>
+                </select>
+              </div>
+              <div class="pbx-verdict" id="pbxVerdict">
+                <div class="pv-top"><span class="dot" id="pbxDot"></span><span id="pbxVerdictText">Allow</span><span class="pv-reason" id="pbxReason">allowed</span></div>
+                <div class="pv-exp" id="pbxExp"></div>
+              </div>
+              <details class="pbx-data">
+                <summary>Compiled OPA data (<code>data.roles</code>)</summary>
+                <pre id="pbxData"></pre>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <!-- OPA -->
+        <section class="doc-section" id="opa">
+          <h2><span class="num">07</span> Policies as code (OPA)</h2>
+          <p>The guided builder is a friendly surface over a precise engine: every policy compiles to <strong>Open Policy Agent</strong> (OPA). Switch any policy to <strong>Code</strong> view to see the split that makes this safe to operate at scale.</p>
+          <figure>
+            <img src="/docs/assets/04-policy-code.jpg" alt="The Code view showing editable policy data beside the fixed Rego authorization logic." loading="lazy">
+            <figcaption><b>Code view.</b> Your policy <b>data</b> (left, editable JSON) beside the authorization <b>logic</b> (right, fixed Rego). You change the data; the logic is audited and never edited by admin input.</figcaption>
+          </figure>
+
+          <h3>Two inputs, one decision</h3>
+          <p>Every authorization decision is a pure function of two documents. Nothing else — no clock, no network, no hidden state — feeds the verdict, which is exactly what makes a decision reproducible months later during an audit.</p>
+          <table class="ptable">
+            <thead><tr><th>Document</th><th>What it is</th></tr></thead>
+            <tbody>
+              <tr><td><code>input</code></td><td>The <strong>request</strong> being judged: the caller's resolved policy (<code>role</code>), and the <code>model</code>, <code>tool</code>, <code>scopes</code>, and <code>topics</code> it wants.</td></tr>
+              <tr><td><code>data.roles</code></td><td>Your <strong>policies</strong>, compiled. One entry per policy, keyed by name, holding its grants, denies, guardrails, and budgets.</td></tr>
+            </tbody>
+          </table>
+
+          <h3>What a policy compiles to</h3>
+          <p>The builder's fields become a flat data document under <code>data.roles["your_policy"]</code>. This is the entire vocabulary the engine reads:</p>
+          <pre><span class="s">"default_model_tier"</span>: {
+  <span class="k">"mode"</span>:          <span class="s">"block"</span>,        <span class="c">// block = enforce · monitor = observe</span>
+  <span class="k">"pii_policy"</span>:    <span class="s">"log"</span>,          <span class="c">// log · redact · block</span>
+  <span class="k">"models_allow"</span>:  [<span class="s">"claude-sonnet-4-5"</span>, <span class="s">"claude-haiku-4-5"</span>],
+  <span class="k">"tools_allow"</span>:   [<span class="s">"kb.search"</span>, <span class="s">"report.generate"</span>, <span class="s">"data.query"</span>],
+  <span class="k">"tools_deny"</span>:    [<span class="s">"loan.review"</span>, <span class="s">"loan.approve"</span>, <span class="s">"wire.process"</span>],
+  <span class="k">"scopes_allow"</span>:  [<span class="s">"kb:*"</span>, <span class="s">"data:*"</span>, <span class="s">"reports:*"</span>],
+  <span class="k">"scopes_deny"</span>:   [],
+  <span class="k">"topics_deny"</span>:   [<span class="s">"compensation"</span>, <span class="s">"mnpi"</span>],
+  <span class="k">"budgets"</span>:       { <span class="k">"tokens_per_day"</span>: 100000, <span class="k">"requests_per_minute"</span>: 60 }
+}</pre>
+
+          <h3>The decision surface</h3>
+          <p>The fixed module — <code>package aifw.authz</code> — exposes one rule per dimension of the request. Each is a small, total function with a safe default, so an unmapped or malformed input can only ever produce a denial.</p>
+
+          <h4>Models — allow-list</h4>
+          <p>A model is permitted only if it appears in the policy's <code>models_allow</code>. The default is <code>false</code>: a policy that grants no models denies every request.</p>
+          <pre><span class="k">default</span> allow_model := false
+allow_model <span class="k">if</span> {
+  rd := data.roles[input.role]
+  input.model <span class="k">in</span> rd.models_allow
+}</pre>
+
+          <h4>Tools — three verdicts</h4>
+          <p>Tools distinguish an <em>explicit</em> denial from a mere absence of a grant, so an audit can tell "we refused this" apart from "this was never offered." Explicit denies always win over allows.</p>
+          <pre><span class="k">default</span> tool_verdict := <span class="s">"not_allowed"</span>
+tool_verdict := <span class="s">"denied_explicit"</span> <span class="k">if</span> input.tool <span class="k">in</span> data.roles[input.role].tools_deny
+tool_verdict := <span class="s">"allowed"</span> <span class="k">if</span> {
+  <span class="k">not</span> input.tool <span class="k">in</span> data.roles[input.role].tools_deny
+  input.tool <span class="k">in</span> data.roles[input.role].tools_allow
+}</pre>
+          <table class="ptable">
+            <thead><tr><th>Verdict</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>allowed</code></td><td>In <code>tools_allow</code> and not in <code>tools_deny</code>.</td></tr>
+              <tr><td><code>denied_explicit</code></td><td>Named in <code>tools_deny</code> — refused even if also allowed elsewhere.</td></tr>
+              <tr><td><code>not_allowed</code></td><td>Named in neither list — no grant exists, so it is denied by default.</td></tr>
+            </tbody>
+          </table>
+
+          <h4>Data scopes — every scope must pass</h4>
+          <p>A request often touches several data scopes at once. All of them must be allowed for the request to proceed — one denied scope fails the whole request. Scope matching honors the wildcard families you author (<code>kb:*</code> covers <code>kb:article:123</code>).</p>
+          <pre>allow_scopes <span class="k">if</span> <span class="k">every</span> s <span class="k">in</span> input.scopes {
+  scope_allowed(s, data.roles[input.role])
+}</pre>
+
+          <h4>Topics — deny-list guardrail</h4>
+          <p>Topics run the other way: anything in the policy's <code>topics_deny</code> stops the request, independent of which model or tool was requested. This is how a baseline blocks <code>compensation</code> or <code>mnpi</code> for everyone it covers.</p>
+
+          <h3>Derived tool-denies</h3>
+          <p>Compilation closes one gap the raw data does not spell out. If a tool would touch a data scope your policy <em>denies</em>, the compiler adds that tool to <code>tools_deny</code> automatically — even when you never named it. So a policy that denies the <code>customers:pii</code> scope also denies a "look up full customer record" tool that reads it, and you reason about data boundaries without enumerating every tool that might cross one.</p>
+          <pre><span class="c"># You wrote only this:</span>
+<span class="k">"scopes_deny"</span>: [<span class="s">"customers:pii"</span>]
+
+<span class="c"># Compilation derives this, because account.lookup_full touches customers:pii:</span>
+<span class="k">"tools_deny"</span>: [<span class="s">"…"</span>, <span class="s">"account.lookup_full"</span>]  <span class="c">// ← added for you</span></pre>
+
+          <h3>Fail-closed by construction</h3>
+          <p>Every rule has a deny-shaped default, so the failure modes are safe without any special-casing:</p>
+          <ul>
+            <li>An <strong>unknown policy name</strong> resolves to no entry in <code>data.roles</code> — models fail closed and every tool verdict is <code>not_allowed</code>.</li>
+            <li><strong>Empty or malformed input</strong> matches no allow rule, so it is denied.</li>
+            <li>A policy that <strong>grants nothing</strong> denies everything. Least privilege is the resting state, not a setting you remember to enable.</li>
+          </ul>
+
+          <h3>Worked example</h3>
+          <p>The same request, judged against two policies from the sample tenant — identical input, different data, fully determined outcome:</p>
+          <table class="ptable">
+            <thead><tr><th>Request</th><th><code>default_model_tier</code></th><th><code>frontier_model_access</code></th></tr></thead>
+            <tbody>
+              <tr><td>model <code>claude-opus-4-8</code></td><td><span class="pill block">model_denied</span> not granted</td><td><span class="pill allow">allow</span> granted</td></tr>
+              <tr><td>tool <code>data.query</code></td><td><span class="pill allow">allowed</span></td><td><span class="pill allow">allowed</span></td></tr>
+              <tr><td>tool <code>wire.process</code></td><td><span class="pill block">denied_explicit</span></td><td><span class="pill monitor">not_allowed</span></td></tr>
+              <tr><td>topic <code>compensation</code></td><td><span class="pill block">topic_denied</span></td><td><span class="pill allow">allow</span></td></tr>
+            </tbody>
+          </table>
+
+          <div class="note warn">
+            <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+            <p>The Rego is read-only for a reason: a policy engine you can edit is a policy engine an attacker can edit. The logic stays fixed and audited; all of your intent lives in the data — which is versioned, immutable once published, and replayable for any past decision.</p>
+          </div>
+        </section>
+
+        <!-- RULES -->
+        <section class="doc-section" id="rules">
+          <h2><span class="num">08</span> Detection rules</h2>
+          <p>Where policies decide <em>who</em> may reach <em>what</em>, <strong>rules</strong> inspect the <em>content</em> of a request and response. They catch the things a grant cannot express: a secret pasted into a prompt, a Social Security number in a reply, a prompt-injection payload buried in a web page.</p>
+          <figure>
+            <img src="/docs/assets/05-rules.jpg" alt="The Rules screen listing managed and custom detection rules." loading="lazy">
+            <figcaption><b>Rules.</b> Managed detection packs plus any custom rules you author, each with an effective action and recent match count.</figcaption>
+          </figure>
+          <h3>Managed and custom</h3>
+          <ul>
+            <li><strong>Managed rules</strong> ship as versioned packs — API keys and secrets, PII (SSNs, credit cards), prompt injection, and more. They update as detections improve; you choose which are active and whether each blocks or only monitors.</li>
+            <li><strong>Custom rules</strong> match your own patterns: internal code names, project keywords, regexes specific to your business.</li>
+          </ul>
+          <h3>Monitor vs. block, and how conflicts resolve</h3>
+          <p>Every rule has an action. <span class="pill monitor">monitor</span> records a match and lets the request through; <span class="pill block">block</span> stops it. When more than one rule matches, <strong>block wins over monitor</strong> — the strictest matching action is the effective one, so you can layer a broad monitor over a narrow block without weakening it.</p>
+          <p>New rules can be drafted from a natural-language instruction, but — as with policies — an AI-proposed rule is a draft until a human reviews and activates it.</p>
+        </section>
+
+        <!-- GROUPS -->
+        <section class="doc-section" id="groups">
+          <h2><span class="num">09</span> Groups &amp; directory</h2>
+          <p>Groups are how identity meets policy. A group is a set of people; a policy's <code>when</code> binds it to one or more groups; a person inherits every policy whose group they belong to.</p>
+          <figure>
+            <img src="/docs/assets/06-users-groups.jpg" alt="The Users and groups screen showing directory groups and their applied policies." loading="lazy">
+            <figcaption><b>Users &amp; groups.</b> Directory groups, their source (synced or manual), member counts, and the policy each one applies.</figcaption>
+          </figure>
+          <ul>
+            <li><strong>Synced groups</strong> come from your identity provider over SSO. Membership follows the directory — remove someone in your IdP and their AI access follows on the next sync.</li>
+            <li><strong>Manual groups</strong> are created here, for organizations without SSO or for firewall-specific cohorts (a break-glass group, a pilot group) that do not exist in the directory.</li>
+          </ul>
+          <p>Because policy attaches to groups, the everyday operations — granting a team frontier models, putting contractors in a read-only tier — are group-membership changes, not policy edits.</p>
+        </section>
+
+        <!-- SYNC -->
+        <section class="doc-section" id="sync">
+          <h2><span class="num">10</span> Synchronization</h2>
+          <p>Nothing an admin publishes takes effect by editing a live system in place. Publishing creates a new <strong>immutable policy version</strong>; enrolled clients converge on it by pulling a bundle on a short interval.</p>
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node accent"><div class="fn-t">1 · Publish</div><div class="fn-d">An admin activates a policy, rule, or device change. The gateway seals it into a new numbered, immutable version.</div></div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node"><div class="fn-t">2 · Poll</div><div class="fn-d">Every enrolled client asks for the current bundle roughly every 15 seconds.</div></div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node"><div class="fn-t">3 · Pull</div><div class="fn-d">One atomic bundle carries the whole runtime snapshot for that device.</div></div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node"><div class="fn-t">4 · Enforce</div><div class="fn-d">The client swaps to the new bundle atomically and enforces it locally — no per-request round trip.</div></div>
+            </div>
+          </div>
+          <h3>What a bundle carries</h3>
+          <p>A bundle is a single self-consistent snapshot, so a device is never running half of one policy version and half of another:</p>
+          <ul>
+            <li>the active <strong>policy version</strong> and the caller's <strong>assigned policy</strong>;</li>
+            <li>the <strong>application policy</strong> — which AI destinations are allowed, monitored, or blocked;</li>
+            <li>the active <strong>managed and custom rules</strong>, compiled and ready to run;</li>
+            <li>the <strong>device configuration</strong> — routing mode, exclusions, fail-safe behavior;</li>
+            <li>an <strong>evidence proof</strong> the client attaches to the events it reports.</li>
+          </ul>
+          <div class="note">
+            <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.7 1 6.4 2.6"/><path d="M21 3v6h-6"/></svg>
+            <p>Bundle fields are additive and backward-compatible. A client that predates a new field decodes the bundle it understands and never fails closed on a field it has not seen — so you can ship gateway features without breaking older fleets.</p>
+          </div>
+          <p>To confirm a change has propagated, watch the <strong>policy version</strong> on a device — when it matches the version you published, that device is enforcing your change.</p>
+        </section>
+
+        <!-- DEVICE CONFIG -->
+        <section class="doc-section" id="device-config">
+          <h2><span class="num">11</span> Device &amp; traffic routing</h2>
+          <p>Device config is a fleet-wide setting for how managed clients behave — what they route, what they do during an outage, and how they update.</p>
+          <figure>
+            <img src="/docs/assets/08-device-config.jpg" alt="Device configuration showing per-OS traffic routing with an exclusions editor." loading="lazy">
+            <figcaption><b>Device config.</b> Per-OS traffic routing, fail-safe behavior, and manual client-update notices. Here macOS routes all traffic except an explicit exclusion list.</figcaption>
+          </figure>
+          <h3>Traffic routing</h3>
+          <p>Each OS chooses how much of its traffic is sent to the gateway:</p>
+          <table class="ptable">
+            <thead><tr><th>Mode</th><th>What the client routes</th></tr></thead>
+            <tbody>
+              <tr><td><strong>AI traffic only</strong></td><td>Only requests to known AI destinations are inspected. The default — minimal footprint.</td></tr>
+              <tr><td><strong>All traffic</strong></td><td>Every HTTP/HTTPS request routes through the gateway.</td></tr>
+              <tr><td><strong>All traffic + exclusions</strong></td><td>Everything routes <em>except</em> hosts you exclude on the client — for internal systems that must never leave your network.</td></tr>
+            </tbody>
+          </table>
+          <div class="diagram">
+            <div class="lanes">
+              <div class="lane">
+                <div class="lane-h">AI traffic only<span class="ls">the default</span></div>
+                <div class="lane-track"><span class="lane-chip gw">AI destinations</span><span class="lane-to">→ gateway</span><span class="lane-chip direct">everything else</span><span class="lane-to">→ direct</span></div>
+              </div>
+              <div class="lane">
+                <div class="lane-h">All traffic</div>
+                <div class="lane-track"><span class="lane-chip gw">every HTTP/HTTPS request</span><span class="lane-to">→ gateway</span></div>
+              </div>
+              <div class="lane">
+                <div class="lane-h">All traffic + exclusions</div>
+                <div class="lane-track"><span class="lane-chip gw">everything</span><span class="lane-to">→ gateway</span><span class="lane-chip direct">host · path · keyword · regex</span><span class="lane-to">→ direct</span></div>
+              </div>
+            </div>
+          </div>
+          <p>In <strong>All traffic + exclusions</strong>, an inline editor lets you carve out what bypasses the gateway. Each exclusion is matched by <strong>host</strong>, <strong>path</strong>, a free <strong>keyword</strong>, or a <strong>regular expression</strong>, so an internal domain, an on-prem path, or a whole pattern of hosts can be sent direct.</p>
+          <h3>Fail-safe &amp; updates</h3>
+          <ul>
+            <li><strong>Fail-safe behavior</strong> — when the gateway is unreachable, clients either <em>fail open</em> (AI traffic continues uninspected, so an outage never blocks users) or <em>fail closed</em> (AI traffic is blocked until the gateway returns). You choose availability or control.</li>
+            <li><strong>Client update notices</strong> — clients check signed release metadata and offer the immutable installer download when a newer version exists. Installation is manual; automatic fleet installation is not currently supported.</li>
+          </ul>
+        </section>
+
+        <!-- BLOCK -->
+        <section class="doc-section" id="block">
+          <h2><span class="num">12</span> The block experience</h2>
+          <p>When a policy or rule stops a request, the person sees a clear, calm explanation — not a stack trace, and not your internal rule IDs.</p>
+          <figure>
+            <img src="/docs/assets/15-block-overlay.jpg" alt="The block overlay reading 'Blocked by Meridian Bank AI Policy' with a reference ID." loading="lazy">
+            <figcaption><b>The block banner.</b> Named by your organization's policy, with a reference ID the user can hand to IT.</figcaption>
+          </figure>
+          <p>The banner does three deliberate things:</p>
+          <ul>
+            <li>It attributes the block to <strong>your organization's AI policy</strong>, by company name — so it reads as your governance, not a mysterious third party.</li>
+            <li>It tells the user exactly what to do if they think it is a mistake: <strong>contact IT</strong>, and share the reference ID.</li>
+            <li>It shows a <strong>reference ID</strong> — the identifier for the queued block event. It never exposes which internal rule matched.</li>
+          </ul>
+          <p>When an audit-persistent gateway receives the queued event, that reference ID is the bridge to investigation: an admin pastes it into <a href="#activity" class="inline">Activity</a> and lands on the exact event, with its full context. The user gets a way to ask for help; the admin gets everything they need to answer. A no-database demo retains and retries queued block evidence until durable audit persistence is available.</p>
+        </section>
+
+        <!-- AUDIT -->
+        <section class="doc-section" id="audit">
+          <h2><span class="num">13</span> Compliance &amp; the audit chain</h2>
+          <p>Every decision the gateway makes is written to a <strong>tamper-evident audit chain</strong> — each record cryptographically linked to the one before it, so a record cannot be altered or removed without breaking the chain.</p>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
+            <figure style="margin:14px 0;">
+              <img src="/docs/assets/09-compliance.jpg" alt="The Compliance screen showing framework controls evidenced by gateway records." loading="lazy">
+              <figcaption><b>Compliance.</b> Framework controls, evidenced by verified records.</figcaption>
+            </figure>
+            <figure style="margin:14px 0;">
+              <img src="/docs/assets/10-audit-chain.jpg" alt="The Audit chain screen verifying the integrity of the record chain." loading="lazy">
+              <figcaption><b>Audit chain.</b> Backend verification that the chain is intact.</figcaption>
+            </figure>
+          </div>
+          <p><strong>Compliance</strong> maps framework controls to the gateway records that evidence them, so an auditor's question — "show me that AI access is governed and reviewable" — is answered from real decisions rather than a policy document. <strong>Audit chain</strong> verifies the record chain itself is unbroken, which is what makes that evidence trustworthy.</p>
+        </section>
+
+        <!-- ACTIVITY -->
+        <section class="doc-section" id="activity">
+          <h2><span class="num">14</span> Activity &amp; investigation</h2>
+          <p>Activity is the record of every inspected request across your fleet — who asked, which model, which policy and rules applied, and the verdict. It is where a vague report ("my request got blocked") becomes a specific answer.</p>
+          <figure>
+            <img src="/docs/assets/11-activity.jpg" alt="The Activity screen listing inspected AI requests with verdicts and filters." loading="lazy">
+            <figcaption><b>Activity.</b> Every reported request, filterable by provider, model, verdict, and more. Open any durably received block event for its full evidence — including the <b>Event ID</b> that matches the reference on a user's block banner.</figcaption>
+          </figure>
+          <p>The workflow closes the loop from the <a href="#block" class="inline">block experience</a>: a user is blocked and gets a reference ID; they send it to IT; after the queued event reaches an audit-persistent gateway, an admin searches Activity, opens the event, and sees the model, the policy, the matched rules, and the timestamp — everything needed to decide whether the block was right and, if not, which group or policy to adjust.</p>
+          <div class="diagram">
+            <div class="flow">
+              <div class="flow-node block-tint">
+                <div class="fn-step">1 · User</div>
+                <div class="fn-t">Blocked</div><div class="fn-d">Sees the banner with a <b>reference ID</b>.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-step">2 · User → IT</div>
+                <div class="fn-t">Shares the ID</div><div class="fn-d">"I think this was a mistake — here's the reference."</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node">
+                <div class="fn-step">3 · Admin</div>
+                <div class="fn-t">Searches Activity</div><div class="fn-d">After durable receipt, the reference is the <b>Event ID</b> — one exact match.</div>
+              </div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-node accent">
+                <div class="fn-step">4 · Admin</div>
+                <div class="fn-t">Decides &amp; adjusts</div><div class="fn-d">Confirm the block, or fix the group or policy behind it.</div>
+              </div>
+            </div>
+          </div>
+          <div class="note">
+            <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <p>After durable receipt, this is the same identifier end to end: the <strong>reference ID</strong> on the block banner is the <strong>Event ID</strong> in Activity. One string ties the person's experience to the admin's evidence.</p>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <span>WebCook AI Gateway — Documentation</span>
+    <a href="/">Home</a>
+    <a href="/platform">Platform</a>
+    <a href="/get-started">Deploy</a>
+    <a href="/app?tenant=meridian&amp;demo=1">Live demo</a>
+  </footer>
+
+  <script>
+    // Theme toggle (persisted), matching the rest of the product.
+    (function () {
+      const root = document.documentElement;
+      const KEY = 'wcf-docs-theme';
+      const moon = 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z';
+      const sun = 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4';
+      try {
+        const saved = localStorage.getItem(KEY);
+        if (saved === 'dark' || saved === 'light') root.setAttribute('data-theme', saved);
+      } catch (_) {}
+      function isDark() {
+        const t = root.getAttribute('data-theme');
+        if (t) return t === 'dark';
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      }
+      const icon = document.getElementById('themeIcon');
+      function paint() {
+        const dark = isDark();
+        icon.innerHTML = dark
+          ? '<path d="' + moon + '"/>'
+          : '<circle cx="12" cy="12" r="4"/><path d="' + sun + '"/>';
+      }
+      paint();
+      document.getElementById('themeBtn').addEventListener('click', function () {
+        const next = isDark() ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem(KEY, next); } catch (_) {}
+        paint();
+      });
+
+      // Platform tabs (Windows / macOS / extension) in the deploy section.
+      document.querySelectorAll('.ptab').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          const key = tab.dataset.ptab;
+          const scope = tab.closest('section') || document;
+          scope.querySelectorAll('.ptab').forEach(t => t.classList.toggle('on', t === tab));
+          scope.querySelectorAll('.ppanel').forEach(p => p.classList.toggle('on', p.dataset.ppanel === key));
+        });
+      });
+
+      // Interactive policy builder.
+      (function () {
+        const root = document.getElementById('pbx');
+        if (!root) return;
+        const state = {
+          models: { 'claude-haiku-4-5': true, 'claude-sonnet-4-5': true, 'claude-opus-4-8': false },
+          tools: { 'kb.search': 'allow', 'data.query': 'allow', 'report.generate': 'allow', 'wire.process': 'deny' },
+          topics: { compensation: true, mnpi: false },
+          mode: 'block',
+        };
+        const reqModel = document.getElementById('pbxReqModel');
+        const reqTool = document.getElementById('pbxReqTool');
+        const reqTopic = document.getElementById('pbxReqTopic');
+
+        function paintControls() {
+          root.querySelectorAll('[data-model]').forEach(b => b.classList.toggle('on', state.models[b.dataset.model]));
+          root.querySelectorAll('[data-topic]').forEach(b => b.classList.toggle('on', state.topics[b.dataset.topic]));
+          root.querySelectorAll('[data-tool]').forEach(tri => {
+            const cur = state.tools[tri.dataset.tool] || 'off';
+            tri.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === cur));
+          });
+          root.querySelectorAll('button[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+        }
+
+        function compiled() {
+          return {
+            custom_policy: {
+              mode: state.mode,
+              models_allow: Object.keys(state.models).filter(m => state.models[m]),
+              tools_allow: Object.keys(state.tools).filter(t => state.tools[t] === 'allow'),
+              tools_deny: Object.keys(state.tools).filter(t => state.tools[t] === 'deny'),
+              topics_deny: Object.keys(state.topics).filter(t => state.topics[t]),
+            },
+          };
+        }
+
+        function evaluate() {
+          const model = reqModel.value, tool = reqTool.value, topic = reqTopic.value;
+          if (!state.models[model]) return { v: 'block', reason: 'model_denied', exp: model + ' is not in models_allow — the model gate fails first.' };
+          const t = state.tools[tool] || 'off';
+          if (t === 'deny') return { v: 'block', reason: 'tool_denied_explicit', exp: tool + ' is explicitly denied; an explicit deny always wins.' };
+          if (t !== 'allow') return { v: 'block', reason: 'tool_not_allowed', exp: tool + ' is in neither allow nor deny, so it is denied by default.' };
+          if (topic !== 'none' && state.topics[topic]) return { v: 'block', reason: 'topic_denied', exp: 'The topic “' + topic + '” is on the blocked list, independent of model or tool.' };
+          return { v: 'allow', reason: 'allowed', exp: 'Model, tool, and topic all pass — the request is forwarded upstream.' };
+        }
+
+        function render() {
+          paintControls();
+          document.getElementById('pbxData').textContent = JSON.stringify(compiled(), null, 2);
+          const r = evaluate();
+          const box = document.getElementById('pbxVerdict');
+          const dot = document.getElementById('pbxDot');
+          const monitored = r.v === 'block' && state.mode === 'monitor';
+          const cls = monitored ? 'monitor' : r.v;
+          box.className = 'pbx-verdict ' + cls;
+          dot.className = 'dot ' + (cls === 'allow' ? 'allow' : cls === 'monitor' ? 'mon' : 'block');
+          document.getElementById('pbxVerdictText').textContent = monitored ? 'Monitor — recorded, allowed through' : (r.v === 'allow' ? 'Allow' : 'Block');
+          document.getElementById('pbxReason').textContent = r.reason;
+          document.getElementById('pbxExp').textContent = monitored
+            ? r.exp + ' In monitor mode it is recorded but not blocked.'
+            : r.exp;
+        }
+
+        root.querySelectorAll('[data-model]').forEach(b => b.addEventListener('click', () => { state.models[b.dataset.model] = !state.models[b.dataset.model]; render(); }));
+        root.querySelectorAll('[data-topic]').forEach(b => b.addEventListener('click', () => { state.topics[b.dataset.topic] = !state.topics[b.dataset.topic]; render(); }));
+        root.querySelectorAll('[data-tool] button').forEach(b => b.addEventListener('click', () => { state.tools[b.parentElement.dataset.tool] = b.dataset.s === 'off' ? 'off' : b.dataset.s; render(); }));
+        root.querySelectorAll('button[data-mode]').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; render(); }));
+        [reqModel, reqTool, reqTopic].forEach(sel => sel.addEventListener('change', render));
+        reqModel.value = 'claude-opus-4-8';
+        reqTool.value = 'data.query';
+        render();
+      })();
+
+      // Mobile nav toggle.
+      const sidebar = document.getElementById('sidebar');
+      document.getElementById('menuBtn').addEventListener('click', function () { sidebar.classList.toggle('open'); });
+      sidebar.addEventListener('click', function (e) { if (e.target.tagName === 'A') sidebar.classList.remove('open'); });
+
+      // Scrollspy: highlight the section in view.
+      const links = Array.from(sidebar.querySelectorAll('a[href^="#"]'));
+      const byId = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+      const spy = new IntersectionObserver((entries) => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            links.forEach(a => a.classList.remove('active'));
+            const a = byId.get(en.target.id);
+            if (a) a.classList.add('active');
+          }
+        });
+      }, { rootMargin: '-45% 0px -50% 0px', threshold: 0 });
+      document.querySelectorAll('section.doc-section[id]').forEach(s => spy.observe(s));
+    })();
+  </script>
+</body>
+</html>

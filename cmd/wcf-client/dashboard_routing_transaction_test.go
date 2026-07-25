@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -144,6 +145,39 @@ func TestDashboardEnablePublishesRoutingOnlyAfterExactTrust(t *testing.T) {
 	}
 }
 
+func TestGuestModeSelectionEnablesFullCaptureWithoutSeparateDashboardAction(t *testing.T) {
+	harness := &dashboardRoutingHarness{
+		routing: inactiveDashboardRoutingHealth(), installMakesTrusted: true,
+	}
+	dashboard := newDashboardRoutingTest(t, harness)
+	recorder := httptest.NewRecorder()
+	dashboard.handleMode(
+		recorder,
+		httptest.NewRequest(http.MethodPost, "/api/mode", strings.NewReader(`{"mode":"guest"}`)),
+	)
+
+	var response struct {
+		OK             bool   `json:"ok"`
+		RoutingEnabled bool   `json:"routing_enabled"`
+		RoutingError   string `json:"routing_error"`
+	}
+	if err := json.NewDecoder(recorder.Body).Decode(&response); err != nil {
+		t.Fatalf("decode response: %v body=%s", err, recorder.Body.String())
+	}
+	if recorder.Code != http.StatusOK || !response.OK || !response.RoutingEnabled || response.RoutingError != "" {
+		t.Fatalf("guest mode status=%d response=%+v", recorder.Code, response)
+	}
+	if !reflect.DeepEqual(harness.calls, []string{
+		"clear-proxy", "remove-trust", "install-trust", "set-proxy",
+	}) {
+		t.Fatalf("guest default-routing mutation order = %v", harness.calls)
+	}
+	if dashboard.cfg.GetMode() != "guest" || dashboard.proxy.trafficMode() != "all" ||
+		!dashboard.proxy.RequiresFullInterceptionScope() || !harness.routing.Ready || !harness.trusted {
+		t.Fatalf("guest default capture was not fully activated: cfg=%+v harness=%+v", dashboard.cfg.Snapshot(), harness)
+	}
+}
+
 func TestDashboardEnableRejectsHelperSuccessWithoutExactTrust(t *testing.T) {
 	harness := &dashboardRoutingHarness{routing: inactiveDashboardRoutingHealth()}
 	dashboard := newDashboardRoutingTest(t, harness)
@@ -208,6 +242,27 @@ func TestDashboardDisableRetainsTrustWhenRoutingCleanupFails(t *testing.T) {
 	}
 	if !reflect.DeepEqual(harness.calls, []string{"clear-proxy"}) || !harness.trusted {
 		t.Fatalf("trust was removed while routing remained active: %+v", harness)
+	}
+}
+
+func TestDashboardDisableRetainsTrustForWCFEnvironmentResidue(t *testing.T) {
+	residue := systemProxyHealth{
+		State: routingStatePartial, Partial: true, Code: "foreign_routing_configuration_partial_coverage",
+		Detail: "A concurrently edited environment file still contains WCF routing values.",
+	}
+	harness := &dashboardRoutingHarness{
+		routing: readyDashboardRoutingHealth(), trusted: true, clearResult: &residue,
+	}
+	dashboard := newDashboardRoutingTest(t, harness)
+
+	recorder, response := postDashboardRouting(t, dashboard, false)
+
+	if recorder.Code != http.StatusConflict || response.Code != "routing_cleanup_required" ||
+		response.RoutingState != string(routingStatePartial) {
+		t.Fatalf("status=%d response=%+v body=%s", recorder.Code, response, recorder.Body.String())
+	}
+	if !reflect.DeepEqual(harness.calls, []string{"clear-proxy"}) || !harness.trusted {
+		t.Fatalf("trust was removed while WCF environment residue remained: %+v", harness)
 	}
 }
 
@@ -500,12 +555,24 @@ func TestDashboardIdentityChangesRejectConcurrentRoutingOperation(t *testing.T) 
 	}
 }
 
-func TestDashboardDisclosesWindowsDeviceTrustAndSingleDisableTransaction(t *testing.T) {
+func TestDashboardDisclosesDeviceTrustAndSingleDisableTransaction(t *testing.T) {
 	html := string(dashboardHTML)
 	for _, required := range []string{
+		"function deviceTrustApprovalRequired(s)",
 		"Windows will request administrator approval",
 		"Trusted Root Certification Authorities for this device",
 		"every Windows user on this device",
+		"Linux will request administrator approval",
+		"system trust store",
+		"Other users' Chromium profiles are not changed",
+		"supported Chromium trust is configured only for this signed-in user",
+		"macOS may ask you to unlock or confirm the current default login Keychain",
+		"WebCook will not modify the System Keychain",
+		"Waiting for Keychain confirmation",
+		"Complete or cancel the login-Keychain confirmation",
+		"Keychain cleanup required",
+		"CA trust recorded by WebCook Client",
+		"Keychain or administrator confirmation",
 		"Routing will be turned off before trust is removed",
 		"tls_trust_cleanup_required",
 		"Finish cleanup",
@@ -522,6 +589,48 @@ func TestDashboardDisclosesWindowsDeviceTrustAndSingleDisableTransaction(t *test
 	}
 	if strings.Contains(html, "else if (disabling) {\n      var trustResult = await postJSON('/api/tls-inspect'") {
 		t.Fatal("dashboard still splits normal disable across routing and trust requests")
+	}
+}
+
+func TestDashboardTrustCleanupCopyMatchesPlatformOwnership(t *testing.T) {
+	message := dashboardTrustCleanupRequiredMessage("Routing is off")
+	_, _, failureMessage, cleanupRequired := trustOperationFailure(
+		&caTrustOperationError{Code: caTrustCleanupRequiredCode, Err: errors.New("retained trust")},
+		"remove", false, true,
+	)
+	if !cleanupRequired {
+		t.Fatal("cleanup-required trust failure was not retained")
+	}
+	if runtime.GOOS == "darwin" {
+		for _, value := range []string{message, failureMessage, dashboardRoutingAndTrustCleanupRequiredMessage()} {
+			if !strings.Contains(value, "Keychain") || strings.Contains(value, "administrator cleanup") ||
+				strings.Contains(value, "device CA trust") || strings.Contains(value, "current default") ||
+				strings.Contains(value, "login Keychain") {
+				t.Fatalf("macOS cleanup copy does not describe recorded Keychain ownership: %q", value)
+			}
+		}
+		if !strings.Contains(message, "recorded by WCF") {
+			t.Fatalf("macOS cleanup copy does not identify the persisted Keychain: %q", message)
+		}
+		return
+	}
+	if !strings.Contains(message, "administrator cleanup") ||
+		!strings.Contains(dashboardRoutingAndTrustCleanupRequiredMessage(), "device CA trust") {
+		t.Fatalf("device-wide cleanup copy changed unexpectedly: %q", message)
+	}
+}
+
+func TestDashboardDarwinCleanupCopyCoversLegacySystemKeychainOwnership(t *testing.T) {
+	values := []string{
+		dashboardTrustCleanupRequiredMessageForPlatform("Routing is off", "darwin"),
+		dashboardRoutingAndTrustCleanupRequiredMessageForPlatform("darwin"),
+	}
+	for _, value := range values {
+		if !strings.Contains(value, "Keychain recorded by WCF") ||
+			!strings.Contains(value, "administrator confirmation may be required") ||
+			strings.Contains(value, "login Keychain") || strings.Contains(value, "System Keychain") {
+			t.Fatalf("Darwin cleanup copy excludes a recorded legacy System Keychain: %q", value)
+		}
 	}
 }
 

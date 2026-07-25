@@ -8,7 +8,7 @@ import { API_PATHS, BUNDLE_SYNC_INTERVAL_MIN } from '../shared/constants.js';
 import { syncBundle, getCachedBundle } from './bundle-sync.js';
 import { validateSensorBundle } from './bundle-policy.js';
 import { clearRules, detect, isRulesReady, loadRules } from './detector.js';
-import { clearEventQueue, enqueueEvent, startFlushTimer, flush } from './event-queue.js';
+import { clearEventQueue, enqueueEvent, eventQueueLength, startFlushTimer, flush } from './event-queue.js';
 import {
   authenticatedFetch,
   getEnrollmentIdentity,
@@ -19,14 +19,23 @@ import {
   toEnrollmentIdentity,
 } from '../shared/enrollment-identity.js';
 import { detectAccountContext } from './inventory.js';
+import { humanizeTenant } from '../shared/tenant-name.js';
 import { buildUsagePayload } from './usage-payload.js';
+import {
+  blockActivityContext,
+  blockActivityPageContext,
+  blockActivitySenderURL,
+} from './block-activity.js';
+import { TelemetryBarrier, TelemetryBarrierError } from './telemetry-barrier.js';
 import {
   effectiveCompiledRules,
   evaluateApplication,
   FULL_APPLICATION_COVERAGE_ORIGINS,
-  managedOutcomes,
-  matchingCustomOutcomes,
+  managedRuleMatches,
+  matchingCustomRuleMatches,
+  orderRuntimeRuleMatches,
   requiredApplicationOrigins,
+  resolveRuntimeRuleAction,
 } from './runtime-policy.js';
 import {
   ApplicationCoverageError,
@@ -40,6 +49,7 @@ import {
   setMainFrameRequestObserver,
   startWebRequestObserver,
 } from './web-request.js';
+import type { MainFrameRequestContext } from './web-request.js';
 import type { EnrollmentIdentity } from '../shared/enrollment-identity.js';
 import type {
   ApplicationDecision,
@@ -51,6 +61,7 @@ import type {
   CheckVerdictResponse,
   GetApplicationDecisionResponse,
   GetStatusResponse,
+  QATelemetryBarrierResponse,
   RuleOutcome,
   SyncBundleResponse,
 } from '../shared/types.js';
@@ -96,9 +107,13 @@ let pendingPolicyIdentity: EnrollmentIdentity | null = null;
 let runtimeTransitionBlocked = false;
 let policyMutationTail: Promise<void> = Promise.resolve();
 let enrollmentActivationTail: Promise<void> = Promise.resolve();
+const telemetryBarrier = new TelemetryBarrier();
+const TELEMETRY_BARRIER_TIMEOUT_MS = 30_000;
 
-setMainFrameRequestObserver(hostname => {
-  void recordMainFrameApplicationDecision(hostname).catch(() => {
+setMainFrameRequestObserver(request => {
+  const operation = recordMainFrameApplicationDecision(request);
+  telemetryBarrier.track('sensor', operation);
+  void operation.catch(() => {
     console.warn('[wcf-sensor] main-frame policy evidence could not be queued');
   });
 });
@@ -434,7 +449,10 @@ chrome.runtime.onMessage.addListener(
     // Always send a response, even on rejection — otherwise the message port
     // closes with no reply and the content script's awaited verdict resolves to
     // undefined and throws (and, for block-critical checks, fails open).
-    handleMessage(msg, sender)
+    const operation = handleMessage(msg, sender);
+    const kind = trackedTelemetryKind(msg.type);
+    if (kind) telemetryBarrier.track(kind, operation, acceptedTelemetryResponse);
+    operation
       .then(sendResponse)
       .catch((err) => sendResponse({ error: String(err) }));
     return true; // async response
@@ -479,17 +497,33 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
         } satisfies CheckVerdictResponse;
       }
       const managedVerdict = detect(msg.text);
-      const managed = managedOutcomes(bundle, managedVerdict.matched_rules);
-      const custom = matchingCustomOutcomes(
-        bundle.custom_rules,
-        msg.text,
-        decision.service_id,
-        bundle.assigned_role,
+      if (managedVerdict.matched_rules.includes('normalization-unavailable')) {
+        return {
+          verdict: {
+            action: 'block',
+            matched_rules: managedVerdict.matched_rules,
+            redactions: [],
+            rule_outcomes: [],
+            application_decision: decision,
+            policy_version: bundle.policy_version,
+            bundle_version: bundle.bundle_version,
+          },
+        } satisfies CheckVerdictResponse;
+      }
+      const matches = orderRuntimeRuleMatches(
+        managedRuleMatches(bundle, managedVerdict.matched_rules),
+        matchingCustomRuleMatches(
+          bundle.custom_rules,
+          msg.text,
+          decision.service_id,
+          bundle.assigned_role,
+        ),
       );
-      const outcomes = [...managed, ...custom];
+      const outcomes = matches.map(match => match.outcome);
+      const resolvedAction = resolveRuntimeRuleAction(matches);
       const matchedRules = outcomes.map(outcome => outcome.rule_id);
       const resp: CheckVerdictResponse = { verdict: {
-        action: outcomes.some(outcome => outcome.effective_action === 'block') ? 'block' : 'allow',
+        action: resolvedAction === 'block' ? 'block' : 'allow',
         matched_rules: matchedRules,
         redactions: managedVerdict.redactions,
         rule_outcomes: outcomes,
@@ -505,10 +539,12 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       const identity = await getEnrollmentIdentity();
       if (!isRuntimePolicyReady(identity)) throw new Error('policy unavailable');
       const bundle = activeBundle!;
+      const { tenant_id: gTenant } = await chrome.storage.local.get('tenant_id') as { tenant_id?: string };
       const response: GetApplicationDecisionResponse = {
         decision: evaluateApplication(bundle.application_policy, msg.domain),
         policy_version: bundle.policy_version,
         bundle_version: bundle.bundle_version,
+        tenant_display_name: humanizeTenant(gTenant),
       };
       return response;
     }
@@ -519,7 +555,22 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       const bundle = activeBundle!;
       const decision = evaluateApplication(bundle.application_policy, msg.domain);
       const eventType = decision.disposition === 'block' ? 'block' : 'allow';
-      await enqueuePolicyEvent(eventType, msg.domain, [], [], decision);
+      const activityContext = decision.disposition === 'block'
+        ? blockActivityContext(
+            blockActivitySenderURL(sender),
+            msg.domain,
+            chrome.runtime.getManifest().version,
+          )
+        : undefined;
+      await enqueuePolicyEvent(
+        eventType,
+        msg.domain,
+        [],
+        [],
+        decision,
+        msg.reference_id,
+        activityContext,
+      );
       return { ok: true };
     }
 
@@ -547,7 +598,20 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       if (!isRuntimePolicyReady(await getEnrollmentIdentity())) {
         return { ok: false, error: 'policy unavailable' };
       }
-      await enqueuePolicyEvent('block', msg.domain, msg.rule_ids ?? [], msg.rule_outcomes ?? []);
+      const activityContext = blockActivityContext(
+        blockActivitySenderURL(sender),
+        msg.domain,
+        chrome.runtime.getManifest().version,
+      );
+      await enqueuePolicyEvent(
+        'block',
+        msg.domain,
+        msg.rule_ids ?? [],
+        msg.rule_outcomes ?? [],
+        undefined,
+        msg.reference_id,
+        activityContext,
+      );
       return { ok: true };
     }
 
@@ -626,6 +690,38 @@ async function handleMessage(msg: SensorMessage, sender: chrome.runtime.MessageS
       }
       return doSync();
 
+    case 'QA_TELEMETRY_BARRIER': {
+      if (!isTrustedExtensionPage(sender)) {
+        return {
+          ok: false,
+          pending_usage_posts: -1,
+          queued_sensor_events: -1,
+          sensor_flushes: 0,
+          error: 'Telemetry completion is only available to extension pages.',
+        } satisfies QATelemetryBarrierResponse;
+      }
+      try {
+        const result = await telemetryBarrier.waitForCompletion({
+          flushSensorEvents: flush,
+          queuedSensorEvents: eventQueueLength,
+          timeoutMs: TELEMETRY_BARRIER_TIMEOUT_MS,
+        });
+        return { ok: true, ...result } satisfies QATelemetryBarrierResponse;
+      } catch (error) {
+        const code = error instanceof TelemetryBarrierError
+          ? error.code
+          : 'telemetry_barrier_failed';
+        console.warn('[wcf-sensor] telemetry completion failed:', code);
+        return {
+          ok: false,
+          pending_usage_posts: telemetryBarrier.pendingUsagePosts,
+          queued_sensor_events: await eventQueueLength().catch(() => -1),
+          sensor_flushes: 0,
+          error: code,
+        } satisfies QATelemetryBarrierResponse;
+      }
+    }
+
     case 'UNENROLL': {
       if (!isTrustedExtensionPage(sender)) {
         return { ok: false, error: 'Disconnect is only available to extension pages.' };
@@ -701,11 +797,23 @@ function isTrustedExtensionPage(sender: chrome.runtime.MessageSender): boolean {
   return source.startsWith(chrome.runtime.getURL(''));
 }
 
-async function recordMainFrameApplicationDecision(hostname: string): Promise<void> {
+function trackedTelemetryKind(type: SensorMessage['type']): 'usage' | 'sensor' | null {
+  if (type === 'REPORT_USAGE') return 'usage';
+  if (type === 'REPORT_DISCOVERY' || type === 'REPORT_APPLICATION_DECISION' ||
+      type === 'REPORT_BLOCK' || type === 'REPORT_FLAG') return 'sensor';
+  return null;
+}
+
+function acceptedTelemetryResponse(value: unknown): boolean {
+  return typeof value === 'object' && value !== null &&
+    (value as { ok?: unknown }).ok === true;
+}
+
+async function recordMainFrameApplicationDecision(request: MainFrameRequestContext): Promise<void> {
   await rulesInitialization;
   const identity = await getEnrollmentIdentity();
   if (!isRuntimePolicyReady(identity)) return;
-  const observedHost = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const observedHost = request.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   const gatewayHost = identity
     ? new URL(identity.gatewayURL).hostname.toLowerCase().replace(/^\[|\]$/g, '')
     : '';
@@ -719,12 +827,22 @@ async function recordMainFrameApplicationDecision(hostname: string): Promise<voi
     return;
   }
   if (decision.disposition === 'allow') return;
+  const activityContext = decision.disposition === 'block'
+    ? blockActivityPageContext(
+        request.hostname,
+        request.path,
+        observedHost,
+        chrome.runtime.getManifest().version,
+      )
+    : undefined;
   await enqueuePolicyEvent(
     decision.disposition === 'block' ? 'block' : 'allow',
     observedHost,
     [],
     [],
     decision,
+    undefined,
+    activityContext,
   );
 }
 
@@ -734,6 +852,8 @@ async function enqueuePolicyEvent(
   ruleIDs: string[],
   outcomes: RuleOutcome[],
   suppliedDecision?: ApplicationDecision,
+  referenceId?: string,
+  activityContext?: ReturnType<typeof blockActivityContext>,
 ): Promise<void> {
   const { tenant_id, wcf_device_id } = await chrome.storage.local.get([
     'tenant_id', 'wcf_device_id',
@@ -744,6 +864,9 @@ async function enqueuePolicyEvent(
     try { decision = evaluateApplication(bundle.application_policy, domain); } catch { /* omit invalid evidence */ }
   }
   const event: SensorEvent = {
+    // Reference ID shown to the user in the block overlay, so IT can find this
+    // exact event in the activity log.
+    ...(referenceId ? { id: referenceId } : {}),
     type,
     domain,
     timestamp: new Date().toISOString(),
@@ -752,6 +875,7 @@ async function enqueuePolicyEvent(
     verdict: type,
     rule_ids: ruleIDs,
     rule_outcomes: outcomes,
+    ...activityContext,
     ...(bundle ? {
       policy_version: bundle.policy_version,
       bundle_version: bundle.bundle_version,
@@ -776,6 +900,7 @@ function runtimeUsageEvidence(domain: string, text: string): {
   verdict: string;
   detection: string;
   evidenceProof: SensorBundle['evidence_proof'];
+  applicationDecision: ApplicationDecision;
 } | undefined {
   const bundle = activeBundle;
   if (!bundle) return undefined;
@@ -789,31 +914,41 @@ function runtimeUsageEvidence(domain: string, text: string): {
       verdict: 'block',
       detection: decision.reason_code,
       evidenceProof: bundle.evidence_proof,
+      applicationDecision: decision,
     };
     const managedVerdict = detect(text);
-    const outcomes = [
-      ...managedOutcomes(bundle, managedVerdict.matched_rules),
-      ...matchingCustomOutcomes(bundle.custom_rules, text, decision.service_id, bundle.assigned_role),
-    ];
+    if (managedVerdict.matched_rules.includes('normalization-unavailable')) return {
+      policyVersion: bundle.policy_version,
+      bundleVersion: bundle.bundle_version,
+      matchedRules: decision.disposition === 'allow' ? [] : ['application-policy'],
+      ruleOutcomes: [],
+      verdict: 'block',
+      detection: 'normalization unavailable',
+      evidenceProof: bundle.evidence_proof,
+      applicationDecision: decision,
+    };
+    const matches = orderRuntimeRuleMatches(
+      managedRuleMatches(bundle, managedVerdict.matched_rules),
+      matchingCustomRuleMatches(bundle.custom_rules, text, decision.service_id, bundle.assigned_role),
+    );
+    const outcomes = matches.map(match => match.outcome);
+    const resolvedAction = resolveRuntimeRuleAction(matches);
+    const applicationRules = decision.disposition === 'allow' ? [] : ['application-policy'];
     return {
       policyVersion: bundle.policy_version,
       bundleVersion: bundle.bundle_version,
-      matchedRules: outcomes.map(outcome => outcome.rule_id),
+      matchedRules: [...applicationRules, ...outcomes.map(outcome => outcome.rule_id)],
       ruleOutcomes: outcomes,
-      verdict: outcomes.some(outcome => outcome.effective_action === 'block') ? 'block' :
+      verdict: resolvedAction === 'block' ? 'block' : resolvedAction === 'monitor' ? 'monitor' :
         decision.disposition === 'monitor' ? 'monitor' : 'allow',
       detection: decision.reason_code,
       evidenceProof: bundle.evidence_proof,
+      applicationDecision: decision,
     };
   } catch {
-    return {
-      policyVersion: bundle.policy_version,
-      bundleVersion: bundle.bundle_version,
-      matchedRules: ['application-policy-invalid'],
-      ruleOutcomes: [],
-      verdict: 'error',
-      detection: 'application policy invalid',
-      evidenceProof: bundle.evidence_proof,
-    };
+    // A validated active bundle and a normal web hostname make this path
+    // unreachable in healthy operation.  Do not attach unverifiable signed
+    // evidence to the best-effort usage observation if either invariant fails.
+    return undefined;
   }
 }

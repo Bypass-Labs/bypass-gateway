@@ -948,6 +948,7 @@ func LoadOrCreateOrgTokenSigner(db *sql.DB) (*OrgTokenSigner, error) {
 const (
 	tokenUseAccess         = "access"
 	tokenUseClientExchange = "client_exchange"
+	policyFailOpenClaim    = "policy_fail_open"
 )
 
 func (s *OrgTokenSigner) Sign(sub, tenantID string, roles []string) (string, error) {
@@ -970,6 +971,13 @@ func (s *OrgTokenSigner) SignDevice(sub, tenantID string, roles []string, device
 	return s.signDevice(sub, tenantID, roles, deviceID, "")
 }
 
+// SignDeviceWithPosture creates a legacy-generation device token that also
+// carries the tenant's authenticated fail-safe posture independently of the
+// full policy bundle.
+func (s *OrgTokenSigner) SignDeviceWithPosture(sub, tenantID string, roles []string, deviceID string, failOpen bool) (string, error) {
+	return s.signDeviceWithPosture(sub, tenantID, roles, deviceID, "", failOpen)
+}
+
 // SignDeviceWithCredential creates a device token bound to one concrete
 // enrollment generation. A later enrollment replaces the stored credential ID,
 // making every token from the prior generation unusable even though the stable
@@ -981,11 +989,28 @@ func (s *OrgTokenSigner) SignDeviceWithCredential(sub, tenantID string, roles []
 	return s.signDevice(sub, tenantID, roles, deviceID, credentialID)
 }
 
+// SignDeviceWithCredentialAndPosture binds the tenant's fail-safe posture to
+// the signed device session. The desktop can authenticate this small claim even
+// when its first full policy bundle uses an unreadable future schema.
+func (s *OrgTokenSigner) SignDeviceWithCredentialAndPosture(sub, tenantID string, roles []string, deviceID, credentialID string, failOpen bool) (string, error) {
+	if !isIssuedDeviceCredentialID(credentialID) {
+		return "", errors.New("invalid device credential scope")
+	}
+	return s.signDeviceWithPosture(sub, tenantID, roles, deviceID, credentialID, failOpen)
+}
+
 func (s *OrgTokenSigner) signDevice(sub, tenantID string, roles []string, deviceID, credentialID string) (string, error) {
 	if !validDeviceID.MatchString(deviceID) {
 		return "", errors.New("invalid device token scope")
 	}
 	return s.sign(sub, tenantID, roles, tokenUseAccess, deviceID, credentialID, authSourceBuiltin, time.Hour)
+}
+
+func (s *OrgTokenSigner) signDeviceWithPosture(sub, tenantID string, roles []string, deviceID, credentialID string, failOpen bool) (string, error) {
+	if !validDeviceID.MatchString(deviceID) {
+		return "", errors.New("invalid device token scope")
+	}
+	return s.signClaims(sub, tenantID, roles, tokenUseAccess, deviceID, credentialID, authSourceBuiltin, time.Hour, &failOpen)
 }
 
 // SignClientExchange creates a short-lived token that can be exchanged for a
@@ -1004,6 +1029,10 @@ func (s *OrgTokenSigner) SignClientExchangeForAuthSource(sub, tenantID string, r
 }
 
 func (s *OrgTokenSigner) sign(sub, tenantID string, roles []string, tokenUse, deviceID, credentialID, authSource string, lifetime time.Duration) (string, error) {
+	return s.signClaims(sub, tenantID, roles, tokenUse, deviceID, credentialID, authSource, lifetime, nil)
+}
+
+func (s *OrgTokenSigner) signClaims(sub, tenantID string, roles []string, tokenUse, deviceID, credentialID, authSource string, lifetime time.Duration, failOpen *bool) (string, error) {
 	now := time.Now()
 	claims := jwtv5.MapClaims{
 		"iss":         "wcf-gateway",
@@ -1023,6 +1052,9 @@ func (s *OrgTokenSigner) sign(sub, tenantID string, roles []string, tokenUse, de
 	}
 	if credentialID != "" {
 		claims[deviceCredentialClaim] = credentialID
+	}
+	if failOpen != nil {
+		claims[policyFailOpenClaim] = *failOpen
 	}
 	tok := jwtv5.NewWithClaims(jwtv5.SigningMethodEdDSA, claims)
 	tok.Header["kid"] = s.kid
