@@ -325,7 +325,10 @@ func loadClientPolicyBundle(cfg *Config, snapshot ConfigSnapshot) (clientPolicyB
 	if record.SchemaVersion != persistedPolicyCacheSchema || record.Enrollment != expected || record.SyncedAt.IsZero() {
 		return clientPolicyBundleV2{}, time.Time{}, errors.New("policy cache does not match the active enrollment")
 	}
-	bundle, err := decodeClientPolicyBundle(record.Bundle)
+	// The live endpoint requires the negotiated priority contract. Only this
+	// authenticated LKG path accepts the priority-free current-pack wire written
+	// by v1.0.15-v1.0.17 clients during an in-place upgrade.
+	bundle, err := decodePersistedClientPolicyBundle(record.Bundle)
 	if err != nil {
 		return clientPolicyBundleV2{}, time.Time{}, fmt.Errorf("validate cached policy bundle: %w", err)
 	}

@@ -170,12 +170,6 @@ function policyResponse(page: Page, method: string, pathname: string): Promise<A
   });
 }
 
-function applicationIntentForAction(action: string): PolicyApplication['intent'] {
-  if (action === 'add_to_allowlist' || action === 'prepare_allow') return 'allow';
-  if (action === 'add_to_denylist' || action === 'prepare_block') return 'block';
-  return 'inherit';
-}
-
 function semanticPolicy(policy: PolicyHead) {
   return {
     applicationMode: policy.application_mode,
@@ -202,10 +196,6 @@ function semanticPolicy(policy: PolicyHead) {
   };
 }
 
-function exactRevision(revision: number): RegExp {
-  return new RegExp(`^r${revision}$`);
-}
-
 test.describe('real tenant policy lifecycle', () => {
   test('admin previews, publishes, versions, and restores the complete policy', async ({ page, request }) => {
     test.setTimeout(120_000);
@@ -215,7 +205,7 @@ test.describe('real tenant policy lifecycle', () => {
     const anonymousPolicy = await request.get('/api/admin/policy?tenant_id=meridian', {
       maxRedirects: 0,
     });
-    expect(anonymousPolicy.status(), 'tenant policy must reject an anonymous caller').toBe(401);
+    expect(anonymousPolicy.status(), 'public demo must expose Meridian policy read-only').toBe(200);
 
     const failures = observeBrowser(page);
     await page.addInitScript(() => localStorage.setItem('wcf-visited', '1'));
@@ -224,7 +214,7 @@ test.describe('real tenant policy lifecycle', () => {
     await page.locator('#loginPassword').fill(adminPassword!);
     await page.locator('#loginForm').evaluate((form: HTMLFormElement) => form.requestSubmit());
     await expect(page).toHaveURL(/\/app(?:\?|$)/, { timeout: 10_000 });
-    await expect(page.getByRole('heading', { name: 'Application policy', exact: true })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Applications', exact: true })).toBeVisible({
       timeout: 15_000,
     });
 
@@ -246,53 +236,78 @@ test.describe('real tenant policy lifecycle', () => {
 
     let finalPolicy: PolicyHead;
     try {
-      const targetMode: ApplicationMode = initialPolicy.application_mode === 'monitor_only'
-        ? 'denylist'
-        : 'monitor_only';
-      const targetModeLabel = targetMode === 'monitor_only' ? 'Monitor-only' : 'Denylist';
+      const publishAllApplications = async (
+        state: 'allow' | 'monitor',
+        expectedMode: ApplicationMode,
+        current: PolicyHead,
+      ): Promise<PolicyHead> => {
+        const label = state === 'allow' ? 'Allow' : 'Monitor';
+        const previewResponse = policyResponse(page, 'POST', '/api/admin/policy/preview');
+        await page.locator('#wcBulk').getByRole('button', { name: label, exact: true }).click();
+        await expect(page.locator('#wcPublish')).toBeVisible();
+        await page.locator('#wcPublish').click();
+        expect((await previewResponse).status()).toBe(200);
+        await expect(page.locator('#wcSheetTitle')).toHaveText(
+          `Publish revision r${current.revision + 1}`,
+        );
+        await expect(page.locator('#wcSheetBody')).toContainText('Impact preview');
 
-      const modePreviewResponse = policyResponse(page, 'POST', '/api/admin/policy/preview');
-      await page.getByRole('button', { name: new RegExp(`^${targetModeLabel}\\b`) }).click();
-      expect((await modePreviewResponse).status()).toBe(200);
-      await expect(page.locator('#drawerTitle')).toHaveText('Review application policy');
-      await expect(page.locator('#drawerBody')).toContainText('Effective impact');
-      await expect(page.locator('#drawerBody')).toContainText(`revision ${initialPolicy.revision}`);
+        const publishResponse = policyResponse(page, 'PUT', '/api/admin/policy/application-mode');
+        await page.locator('#wcSheet').getByRole('button', {
+          name: `Publish r${current.revision + 1}`,
+          exact: true,
+        }).click();
+        const next = await requireJSON<PolicyHead>(await publishResponse, 'publish application mode');
+        expect(next.revision).toBe(current.revision + 1);
+        expect(next.application_mode).toBe(expectedMode);
+        await expect(page.locator('#content')).toContainText(`r${next.revision}`, {
+          timeout: 15_000,
+        });
+        return next;
+      };
 
-      const modePublishResponse = policyResponse(page, 'PUT', '/api/admin/policy/application-mode');
-      await page.getByRole('button', { name: 'Publish new version', exact: true }).click();
-      const modePolicy = await requireJSON<PolicyHead>(await modePublishResponse, 'publish application mode');
-      expect(modePolicy.revision).toBe(initialPolicy.revision + 1);
-      expect(modePolicy.application_mode).toBe(targetMode);
+      // The current UI derives the requested mode from staged effective states.
+      // Going through Monitor first is guaranteed to stage a change from either
+      // allowlist or denylist; we then settle on denylist to exercise a real
+      // per-application publication as well.
+      let modePolicy = initialPolicy;
+      if (modePolicy.application_mode !== 'monitor_only') {
+        modePolicy = await publishAllApplications('monitor', 'monitor_only', modePolicy);
+      }
+      modePolicy = await publishAllApplications('allow', 'denylist', modePolicy);
       const modeRevision = modePolicy.revision;
-      await expect(page.locator(`[data-policy-mode="${targetMode}"]`)).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
 
-      const application = modePolicy.applications.find(item => item.available_actions.length > 0);
-      expect(application, 'published policy should expose an application action').toBeTruthy();
-      const applicationAction = application!.available_actions[0];
-      const expectedIntent = applicationIntentForAction(applicationAction);
+      const applications = modePolicy.applications.filter(application => (
+        application.effective_state === 'allow'
+      ));
+      expect(applications.length, 'denylist mode needs two applications for a per-app change').toBeGreaterThan(1);
+      const application = applications[0];
+
       const applicationPreviewResponse = policyResponse(page, 'POST', '/api/admin/policy/preview');
-      await page.getByRole('combobox', {
-        name: `Change policy for ${application!.name}`,
+      await page.locator(`.aseg[data-app="${application.id}"]`).getByRole('button', {
+        name: 'Block',
         exact: true,
-      }).selectOption(applicationAction);
+      }).click();
+      await expect(page.locator('#wcPublish')).toBeVisible();
+      await page.locator('#wcPublish').click();
       expect((await applicationPreviewResponse).status()).toBe(200);
-      await expect(page.locator('#drawerBody')).toContainText(application!.name);
-      await expect(page.locator('#drawerSubtitle')).toHaveText(
-        'No traffic behavior changes until you publish',
-      );
+      await expect(page.locator('#wcSheetTitle')).toHaveText(`Publish revision r${modeRevision + 1}`);
+      await expect(page.locator('#wcSheetBody')).toContainText(application.name);
 
       const applicationPublishResponse = policyResponse(page, 'PUT', '/api/admin/policy/applications');
-      await page.getByRole('button', { name: 'Publish new version', exact: true }).click();
+      await page.locator('#wcSheet').getByRole('button', {
+        name: `Publish r${modeRevision + 1}`,
+        exact: true,
+      }).click();
       const applicationPolicy = await requireJSON<PolicyHead>(
         await applicationPublishResponse,
         'publish application decision',
       );
       expect(applicationPolicy.revision).toBe(modeRevision + 1);
-      expect(applicationPolicy.applications.find(item => item.id === application!.id)?.intent)
-        .toBe(expectedIntent);
+      expect(applicationPolicy.applications.find(item => item.id === application.id)?.intent).toBe('block');
+      await expect(page.locator('#content')).toContainText(`r${applicationPolicy.revision}`, {
+        timeout: 15_000,
+      });
 
       await page.locator('.side-link[data-view="rules"]').click();
       await expect(page).toHaveURL(/[?&]view=rules/);
@@ -323,10 +338,11 @@ test.describe('real tenant policy lifecycle', () => {
       const created = await requireJSON<RuleMutation>(await draftCreateResponse, 'create rule draft');
       expect(created.rule).toMatchObject({ name: ruleName, status: 'draft', configured_action: 'monitor' });
 
-      let ruleRow = page.locator('tbody tr').filter({ hasText: ruleName });
+      let ruleRow = page.locator('.rlr').filter({ hasText: ruleName });
       await expect(ruleRow).toBeVisible({ timeout: 15_000 });
-      await expect(ruleRow).toContainText(/draft/i);
-      await ruleRow.getByRole('button', { name: 'Edit', exact: true }).click();
+      await ruleRow.click();
+      await expect(page.locator('#drawerTitle')).toHaveText(ruleName);
+      await page.locator('#drawerFoot').getByRole('button', { name: 'Edit', exact: true }).click();
       await page.locator('#policyRuleDescription').fill(
         'Edited and revalidated before activation in the production-like browser journey.',
       );
@@ -340,14 +356,15 @@ test.describe('real tenant policy lifecycle', () => {
       expect(edited.rule.version).not.toBe(created.rule.version);
       expect(edited.rule.status).toBe('draft');
 
-      ruleRow = page.locator('tbody tr').filter({ hasText: ruleName });
+      ruleRow = page.locator('.rlr').filter({ hasText: ruleName });
       await expect(ruleRow).toBeVisible({ timeout: 15_000 });
+      await ruleRow.click();
       const activationPreviewResponse = policyResponse(
         page,
         'POST',
         `/api/admin/policy/rules/${created.rule.id}/preview`,
       );
-      await ruleRow.getByRole('button', { name: 'Activate', exact: true }).click();
+      await page.locator('#drawerFoot').getByRole('button', { name: 'Activate', exact: true }).click();
       expect((await activationPreviewResponse).status()).toBe(200);
       await expect(page.locator('#drawerTitle')).toHaveText('Activate rule');
       await expect(page.locator('#drawerBody')).toContainText('Validation passed');
@@ -360,8 +377,8 @@ test.describe('real tenant policy lifecycle', () => {
       await page.locator('#policyConfirmRuleTransition').click();
       const activated = await requireJSON<RuleMutation>(await activationResponse, 'activate rule');
       expect(activated.rule.status).toBe('active');
-      ruleRow = page.locator('tbody tr').filter({ hasText: ruleName });
-      await expect(ruleRow).toContainText(/active/i, { timeout: 15_000 });
+      ruleRow = page.locator('.rlr').filter({ hasText: ruleName });
+      await expect(ruleRow).toBeVisible({ timeout: 15_000 });
 
       const beforeOverride = await policyJSON<PolicyHead>(request, token, tenantID);
       const overrideAction = beforeOverride.rule_action_override === 'block' ? 'monitor' : 'block';
@@ -404,35 +421,35 @@ test.describe('real tenant policy lifecycle', () => {
         override_applied: false,
       });
 
-      await page.locator('.side-link[data-view="apps"]').click();
-      await expect(page.getByRole('heading', { name: 'Application policy', exact: true })).toBeVisible({
-        timeout: 15_000,
-      });
       const historyResponse = policyResponse(page, 'GET', '/api/admin/policy/history');
-      await page.getByRole('button', { name: 'History and undo', exact: true }).click();
+      await page.locator('.side-link[data-view="chain"]').click();
       expect((await historyResponse).status()).toBe(200);
-      await expect(page.locator('#drawerTitle')).toHaveText('Application policy history');
-
-      const modeHistoryRow = page.locator('#drawerBody .policy-history-row').filter({
-        has: page.locator('strong').filter({ hasText: exactRevision(modeRevision) }),
-      });
+      await expect(page).toHaveURL(/[?&]view=chain/);
+      await expect(page.locator('#wcAuditRoot')).toBeVisible({ timeout: 15_000 });
+      const modeHistoryRow = page.locator(`button[data-rev="${modeRevision}"]`);
       await expect(modeHistoryRow).toHaveCount(1);
       await expect(modeHistoryRow).toContainText(/application mode/i);
 
       const versionResponse = policyResponse(page, 'GET', '/api/admin/policy/version');
-      await modeHistoryRow.getByRole('button', { name: 'Inspect', exact: true }).click();
+      await modeHistoryRow.click();
       expect((await versionResponse).status()).toBe(200);
-      await expect(page.locator('#drawerTitle')).toHaveText(`Policy revision ${modeRevision}`);
-      await expect(page.locator('#drawerBody')).toContainText('Compared with active revision');
+      await expect(page.locator('#wcSheetTitle')).toHaveText(`Policy revision r${modeRevision}`);
+      await expect(page.locator('#wcSheetBody')).toContainText('Compared with active');
 
       const rollbackPreviewResponse = policyResponse(page, 'POST', '/api/admin/policy/rollback/preview');
-      await page.getByRole('button', { name: 'Preview restore', exact: true }).click();
+      await page.locator('#wcSheet').getByRole('button', {
+        name: `Restore as r${overrideRemoved.revision + 1}`,
+        exact: true,
+      }).click();
       expect((await rollbackPreviewResponse).status()).toBe(200);
-      await expect(page.locator('#drawerTitle')).toHaveText(`Review restore of revision ${modeRevision}`);
-      await expect(page.locator('#drawerSubtitle')).toContainText('history is never rewritten');
+      await expect(page.locator('#wcSheetTitle')).toHaveText(`Restore revision r${modeRevision}?`);
+      await expect(page.locator('#wcSheetBody')).toContainText('history');
 
       const rollbackResponse = policyResponse(page, 'POST', '/api/admin/policy/rollback');
-      await page.getByRole('button', { name: 'Restore as new version', exact: true }).click();
+      await page.locator('#wcSheet').getByRole('button', {
+        name: `Restore as r${overrideRemoved.revision + 1}`,
+        exact: true,
+      }).click();
       const rolledBack = await requireJSON<PolicyHead>(await rollbackResponse, 'restore policy version');
       expect(rolledBack.revision).toBeGreaterThan(overrideRemoved.revision);
       expect(rolledBack.application_mode).toBe(modePolicy.application_mode);

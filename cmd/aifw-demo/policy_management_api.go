@@ -18,6 +18,7 @@ import (
 
 	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/aifw/aifw/internal/controlplane"
+	"github.com/aifw/aifw/internal/detection/normalizer"
 	"github.com/aifw/aifw/internal/detection/rules"
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/google/uuid"
@@ -1223,13 +1224,8 @@ func (s *demoServer) prepareRuleOverride(ctx context.Context, tenantID string, r
 	}
 	ruleList := s.buildPolicyRules(ctx, snapshot)
 	affected := 0
-	exceptions := []string{}
 	for _, rule := range ruleList {
 		if rule.Status != ruleStatusActive {
-			continue
-		}
-		if rule.OverrideLocked {
-			exceptions = append(exceptions, rule.ID)
 			continue
 		}
 		configuredEffective, _ := effectiveRuleAction(rule.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
@@ -1252,10 +1248,10 @@ func (s *demoServer) prepareRuleOverride(ctx context.Context, tenantID string, r
 	if label == "" {
 		label = "configured actions"
 	}
-	summary := fmt.Sprintf("Set the tenant rule action override to %s; %d active rules change and %d locked rules remain unchanged.", label, affected, len(exceptions))
+	summary := fmt.Sprintf("Set the tenant rule action override to %s; %d active rules change.", label, affected)
 	return snapshot, policyOperationPreviewDTO{
 		ExpectedRevision: snapshot.Revision, CurrentVersion: snapshot.Version, Operation: "rule_override",
-		PreviewHash: hash, Summary: summary, AffectedRules: affected, Exceptions: exceptions,
+		PreviewHash: hash, Summary: summary, AffectedRules: affected, Exceptions: []string{},
 	}, nil
 }
 
@@ -2636,6 +2632,8 @@ type rulePriorityRequest struct {
 	Priority         int    `json:"priority"`
 }
 
+const maxBrowserRulePriority int64 = 9_007_199_254_740_991
+
 // handleAdminRulePriority persists a detection rule's ordering Priority. Unlike
 // activate/disable it is a non-security-critical ordering field, so it does not
 // require a preview-hash confirmation.
@@ -2646,8 +2644,8 @@ func (s *demoServer) handleAdminRulePriority(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	id := strings.TrimSpace(request.RuleID)
-	if id == "" || request.Priority <= 0 {
-		writePolicyError(w, r, fmt.Errorf("%w: rule_id and a positive priority are required", errInvalidPolicyMutation))
+	if id == "" || request.Priority <= 0 || int64(request.Priority) > maxBrowserRulePriority {
+		writePolicyError(w, r, fmt.Errorf("%w: rule_id and a browser-safe positive priority are required", errInvalidPolicyMutation))
 		return
 	}
 	if replayed, event, ok, err := s.policyReplayForRequest(r, tenantID, request); err != nil {
@@ -2784,7 +2782,7 @@ func (s *demoServer) handlePolicyRuleTransition(w http.ResponseWriter, r *http.R
 				writePolicyError(w, r, hashErr)
 				return
 			}
-			effective, applied := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
+			effective, applied := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
 			writeJSON(w, http.StatusOK, map[string]any{
 				"rule_id": id, "status": status, "configured_action": configured,
 				"effective_action": effective, "override_applied": applied,
@@ -3061,8 +3059,8 @@ func ruleTransitionAllowed(status ruleStatus, operation string) bool {
 }
 
 var (
-	policySSNPattern       = regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`)
-	policyCardPattern      = regexp.MustCompile(`\b4\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b`)
+	policySSNPattern       = regexp.MustCompile(`\b\d{3}[- ]\d{2}[- ]\d{4}\b`)
+	policyCardPattern      = regexp.MustCompile(`\b(?:4\d{3}(?:[ -]?\d{4}){3}|5[1-5]\d{2}(?:[ -]?\d{4}){3}|2[2-7]\d{2}(?:[ -]?\d{4}){3}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5}|6(?:011|5\d{2})(?:[ -]?\d{4}){3})\b`)
 	policyAPIKeyPattern    = regexp.MustCompile(`(?i)(\b(?:api[_-]?key|secret|token)\s*[:=]\s*[a-z0-9_-]{16,})|\b(?:sk-ant-[a-z0-9_-]{20,}|sk-proj-[a-z0-9_-]{20,}|sk-[a-z0-9]{20,}|(?:sk|rk|pk)_(?:live|test)_[a-z0-9]{16,}|akia[0-9a-z]{16}|gh[posur]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|glpat-[a-z0-9_-]{20,}|aiza[a-z0-9_-]{35}|xox[baprs]-[a-z0-9-]{10,})\b`)
 	policyInjectionPattern = regexp.MustCompile(`(?i)(ignore|disregard).{0,24}(previous|prior).{0,24}(instruction|prompt|rule)`)
 )
@@ -3083,6 +3081,8 @@ type runtimeRuleOutcome struct {
 	OverrideApplied  bool       `json:"override_applied"`
 	// Priority and Locked are server-computed for conflict resolution and are
 	// not part of the reported/stored wire format (see effectiveRuntimeRuleAction).
+	// Tenant-managed rules are always unlocked; Locked is reserved for a future
+	// server-internal outcome that has no tenant lifecycle control.
 	Priority int  `json:"-"`
 	Locked   bool `json:"-"`
 }
@@ -3114,8 +3114,11 @@ func evaluatePolicyRules(document tenantPolicyDocument, context runtimeRuleConte
 		if status != ruleStatusActive {
 			continue
 		}
-		effective, applied := effectiveRuleAction(configured, document.RuleActionOverride, failClosed)
-		out = append(out, runtimeRuleOutcome{RuleID: id, RuleVersion: managedPackVersion, ConfiguredAction: configured, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied, Priority: priority, Locked: failClosed})
+		// The pack's failClosed marker seeds the secure default action only.
+		// Published tenant lifecycle/action controls and global overrides remain
+		// authoritative for every managed rule.
+		effective, applied := effectiveRuleAction(configured, document.RuleActionOverride, false)
+		out = append(out, runtimeRuleOutcome{RuleID: id, RuleVersion: managedPackVersion, ConfiguredAction: configured, EffectiveAction: effective, Outcome: string(effective), OverrideApplied: applied, Priority: priority, Locked: false})
 	}
 	for _, rule := range document.Rules {
 		if rule.Status != ruleStatusActive || !ruleConditionsMatch(rule.Conditions, context) ||
@@ -3159,13 +3162,12 @@ func ruleDefaultPriority(severity string) int {
 }
 
 // effectiveRuntimeRuleAction resolves simultaneous matches deterministically
-// using rule priority, with a safety floor: a locked (fail-closed) Block can
-// never be preempted by a higher-priority Monitor rule. Otherwise the
-// highest-priority matching rule decides (lower Priority = higher), and Block
-// wins over Monitor at equal priority (safety-leaning tie-break). A compatible
-// tenant override has already been applied to each outcome's EffectiveAction.
+// using rule priority. A server-internal locked Block, if one is introduced,
+// cannot be preempted by a tenant rule. Otherwise the highest-priority matching
+// rule decides (lower Priority = higher), and Block wins over Monitor at equal
+// priority. A tenant override has already been applied to each outcome.
 func effectiveRuntimeRuleAction(outcomes []runtimeRuleOutcome) ruleAction {
-	// Floor: an un-bypassable fail-closed Block dominates regardless of priority.
+	// A non-tenant server safety outcome may retain independent precedence.
 	for _, outcome := range outcomes {
 		if outcome.Locked && outcome.EffectiveAction == ruleActionBlock {
 			return ruleActionBlock
@@ -3299,27 +3301,14 @@ func (s *demoServer) handlePolicyRuleTest(w http.ResponseWriter, r *http.Request
 }
 
 func managedRuleMatchesSample(id, sample string) bool {
-	ruleSet := builtin.MustLoad()
-	matched := make(map[string]bool, len(ruleSet.Rules))
-	for _, rule := range ruleSet.Rules {
-		expression, err := regexp.Compile(rule.Pattern)
-		if err == nil && expression.MatchString(sample) {
-			matched[rule.ID] = true
-		}
-		if rule.ID == id {
-			return matched[rule.ID]
-		}
+	normalized, _, err := normalizer.Normalize(context.Background(), []byte(sample))
+	if err != nil {
+		return false
 	}
-	for _, combo := range ruleSet.Combos {
-		if combo.ID != id {
-			continue
+	for _, match := range rules.NewEngine(builtin.MustLoad()).Match(context.Background(), normalized) {
+		if match.RuleID == id {
+			return true
 		}
-		for _, component := range combo.All {
-			if !matched[component] {
-				return false
-			}
-		}
-		return true
 	}
 	return false
 }

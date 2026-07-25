@@ -132,7 +132,7 @@ hr_employees:
   - slug: hannah-grant
     name: "Hannah Grant"
     department: "Retail Banking"
-    title: "Teller"
+    title: "Seasonal Teller"
     hire_date: "2023-09-15"
     salary_band: "A"
     performance_rating: "meets"
@@ -897,7 +897,7 @@ hr_employees:
   - slug: samantha-webb
     name: "Samantha Webb"
     department: "Marketing"
-    title: "Content Manager"
+    title: "Contract Content Manager"
     hire_date: "2021-10-15"
     salary_band: "C"
     performance_rating: "meets"

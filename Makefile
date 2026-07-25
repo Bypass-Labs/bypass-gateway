@@ -9,9 +9,13 @@ ADMIN       := aifw-admin
 LDFLAGS     := -s -w -X github.com/aifw/aifw/internal/version.Version=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 WCF_CLIENT_VER   := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 WCF_CLIENT_BUILD := $(shell git rev-parse --verify HEAD 2>/dev/null || echo dev)
-WCF_CLIENT_FLAGS := -s -w -X main.version=$(WCF_CLIENT_VER) -X main.buildID=$(WCF_CLIENT_BUILD)
+WCF_CLIENT_FLAGS = -s -w -X main.version=$(WCF_CLIENT_VER) -X main.buildID=$(WCF_CLIENT_BUILD)
+WCF_CLIENT_PACKAGE_VERSION ?= $(shell tag=$$(git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --abbrev=0 2>/dev/null); if [ -n "$$tag" ]; then echo "$$tag" | sed 's/^v//'; else echo 0.0.0; fi)
+WCF_CLIENT_MACOS_PACKAGE_VERSION ?= $(shell ./deployments/macos/derive-package-version.sh 2>/dev/null || printf invalid)
+SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || echo 0)
 
-.PHONY: all build daemon admin wcf wcf-all wcf-client wcf-client-msi wcf-client-macos wcf-client-linux \
+.PHONY: all build daemon admin wcf wcf-all wcf-client wcf-client-msi wcf-client-macos wcf-client-macos-pkg wcf-client-linux \
+	wcf-client-linux-packages wcf-client-linux-deb wcf-client-linux-rpm \
         test test-race vet fmt fmtcheck lint cover clean tidy \
         help dev-up-standalone dev-up-nginx dev-down demo-up demo-build
 
@@ -107,14 +111,37 @@ wcf-client-msi: ## Build the WCF Client MSI (Windows + WiX Toolset v3 required)
 
 wcf-client-macos: ## Build the WCF Client universal binary for macOS (requires macOS host)
 	@mkdir -p $(BIN_DIR)
-	GOARCH=arm64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-darwin-arm64 ./cmd/wcf-client
-	GOARCH=amd64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-darwin-amd64 ./cmd/wcf-client
+	MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-darwin-arm64 ./cmd/wcf-client
+	MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-darwin-amd64 ./cmd/wcf-client
 	lipo -create -output $(BIN_DIR)/wcf-client-macos $(BIN_DIR)/wcf-client-darwin-arm64 $(BIN_DIR)/wcf-client-darwin-amd64
 	@rm -f $(BIN_DIR)/wcf-client-darwin-arm64 $(BIN_DIR)/wcf-client-darwin-amd64
 	@echo "Built: $(BIN_DIR)/wcf-client-macos (universal)"
 
+wcf-client-macos-pkg: WCF_CLIENT_VER := $(WCF_CLIENT_MACOS_PACKAGE_VERSION)
+wcf-client-macos-pkg: wcf-client-macos ## Build an ad-hoc signed macOS package for local native QA
+	./deployments/macos/build-package.sh \
+	  --binary $(BIN_DIR)/wcf-client-macos \
+	  --version "$(WCF_CLIENT_MACOS_PACKAGE_VERSION)" \
+	  --output $(BIN_DIR)/wcf-client-macos-universal.pkg \
+	  --adhoc
+
 wcf-client-linux: ## Build the WCF Client for Linux (amd64 + arm64)
 	@mkdir -p $(BIN_DIR)
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-linux-amd64 ./cmd/wcf-client
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-linux-arm64 ./cmd/wcf-client
+	umask 022; CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-linux-amd64 ./cmd/wcf-client
+	umask 022; CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags "$(WCF_CLIENT_FLAGS)" -o $(BIN_DIR)/wcf-client-linux-arm64 ./cmd/wcf-client
+	chmod 0755 $(BIN_DIR)/wcf-client-linux-amd64 $(BIN_DIR)/wcf-client-linux-arm64
 	@echo "Built: $(BIN_DIR)/wcf-client-linux-amd64 $(BIN_DIR)/wcf-client-linux-arm64"
+
+wcf-client-linux-packages wcf-client-linux-deb wcf-client-linux-rpm: WCF_CLIENT_VER := $(WCF_CLIENT_PACKAGE_VERSION)
+
+wcf-client-linux-packages: wcf-client-linux ## Build reproducible Linux deb + rpm packages (amd64 + arm64)
+	SOURCE_DATE_EPOCH="$(SOURCE_DATE_EPOCH)" ./deployments/linux/build-packages.sh \
+	  --version "$(WCF_CLIENT_PACKAGE_VERSION)" --format all --input-dir $(BIN_DIR) --output-dir $(BIN_DIR)/packages
+
+wcf-client-linux-deb: wcf-client-linux ## Build reproducible Linux deb packages (amd64 + arm64)
+	SOURCE_DATE_EPOCH="$(SOURCE_DATE_EPOCH)" ./deployments/linux/build-packages.sh \
+	  --version "$(WCF_CLIENT_PACKAGE_VERSION)" --format deb --input-dir $(BIN_DIR) --output-dir $(BIN_DIR)/packages
+
+wcf-client-linux-rpm: wcf-client-linux ## Build reproducible Linux rpm packages (amd64 + arm64)
+	SOURCE_DATE_EPOCH="$(SOURCE_DATE_EPOCH)" ./deployments/linux/build-packages.sh \
+	  --version "$(WCF_CLIENT_PACKAGE_VERSION)" --format rpm --input-dir $(BIN_DIR) --output-dir $(BIN_DIR)/packages
