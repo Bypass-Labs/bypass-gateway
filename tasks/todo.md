@@ -458,3 +458,30 @@ Files:
 - [ ] Run production QA only with a dedicated QA identity/organization, reviewed evidence authorities, controlled upstream, and a package whose exact bytes already passed local qualification.
 - [ ] Run the complete pinned-toolchain, web, extension, packaging, native-matrix, evidence, CI, signing/notarization, and guarded-publication gates.
 - [ ] Stage explicit paths only, split reviewable commits, push the named branch, and merge/release only after every preceding gate is proven.
+
+## GitHub issue #61 — durable Fleet Activity across gateway replicas
+
+Files:
+- `cmd/aifw-demo/fleet.go`
+- `cmd/aifw-demo/fleet_seed.go`
+- `cmd/aifw-demo/fleet_tenant_test.go`
+- `cmd/aifw-demo/fleet_usage_integration_test.go`
+- `cmd/aifw-demo/refresh_store_integration_test.go`
+- `cmd/aifw-demo/webdemo/app.html`
+- `cmd/aifw-demo/webdemo/test/presentation-controls.spec.js`
+- `cmd/aifw-demo/wiring.go`
+- `internal/store/migrate/sql/0040_fleet_activity_events.sql`
+- `internal/store/migrate/versionpin.go`
+- `internal/store/migrate/versionpin_test.go`
+- `tasks/todo.md`
+- `tasks/lessons.md`
+
+- [v] Reproduce QA's successful-flush/empty-Activity split at the storage boundary: PostgreSQL persisted receipts and counters, but Activity remained in one process-local slice.
+- [v] Add a tenant-scoped durable Activity migration and make accepted usage, evidence, counters, and Activity commit atomically.
+- [v] Make reads shared across replicas, retain exactly the newest 1,000 events per tenant, and preserve explicit errors instead of presenting database failure as empty Activity.
+- [v] Keep demo seed Activity durable and idempotent under PostgreSQL without changing device counters or receipts.
+- [v] Prove cross-replica/restart reads, pre-migration receipt backfill, tenant isolation, filtering, seeding, retention, conflict rejection, and migration down/up against PostgreSQL 16.
+- [v] Run the complete Go race/unit suite and applicable web, architecture, security, vulnerability, workflow, PostgreSQL, and browser release checks — Go race green, 144/144 web unit, 196/196 applicable full browser plus 11/11 focused Activity, all clean-database integration packages green, and pinned-toolchain vulnerability scan clean.
+- [v] Review and commit one focused fix, push the branch, open PR #91, and synchronize #61 as `WIP` + `Pending PR` with exact commit and validation evidence.
+- [ ] Drive protected CI and review to merge, then publish the next qualified release without letting optional macOS alpha block Windows/Linux/extension artifacts.
+- [ ] Wait for the QA watcher; hand WA the exact installed build and issue-specific real-client verification steps without racing it with a manual install.
