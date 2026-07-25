@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -407,6 +409,22 @@ func TestMITMPreRequestFailuresAppearInRecentRequests(t *testing.T) {
 		}
 		assertMITMRequestErrorEntry(t, proxy, http.StatusRequestEntityTooLarge, "TLS interception rejected an oversized decrypted request body")
 	})
+}
+
+func TestExpectedMITMRequestStreamEnd(t *testing.T) {
+	for _, err := range []error{
+		io.EOF,
+		net.ErrClosed,
+		io.ErrClosedPipe,
+		&net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET},
+	} {
+		if !expectedMITMRequestStreamEnd(err) {
+			t.Fatalf("expected connection end was rejected: %v", err)
+		}
+	}
+	if expectedMITMRequestStreamEnd(errors.New("malformed request line")) {
+		t.Fatal("malformed request was accepted as a normal connection end")
+	}
 }
 
 func mitmFailureTestClient(t *testing.T, proxyServer string, roots *x509.CertPool) *http.Client {

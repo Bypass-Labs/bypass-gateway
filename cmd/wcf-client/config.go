@@ -24,7 +24,8 @@ type Config struct {
 	RefreshToken     string `json:"refresh_token"`
 	Email            string `json:"email"`
 	DismissedVersion string `json:"dismissed_version"`
-	// UpdateCheckDisabled is derived at runtime from env/registry, not persisted.
+	// UpdateCheckDisabled is derived at runtime from environment or
+	// administrator-managed platform configuration, not persisted.
 	UpdateCheckDisabled bool   `json:"-"`
 	ProxyAddr           string `json:"proxy_addr"`
 	DashboardAddr       string `json:"dashboard_addr"`
@@ -236,6 +237,41 @@ func (c *Config) SetEnrollment(tenantURL, appID string) {
 	c.TenantURL = tenantURL
 	c.AppID = appID
 	c.mu.Unlock()
+}
+
+// ApplyManagedProvisioningDefaults atomically fills an enrollment target from
+// one provenance and applies an administrator update-check opt-out. Managed
+// provisioning never replaces a user's existing enrollment, and a policy that
+// permits update checks does not override another opt-out.
+func (c *Config) ApplyManagedProvisioningDefaults(tenantURL, appID string, disableUpdateChecks bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	// Never combine enrollment identifiers from different provenance. A blank
+	// target can consume the managed tuple. A partial target can be completed
+	// only when its populated identifier exactly matches the corresponding
+	// managed identifier and no identity or credential has been established.
+	// Otherwise an attacker-controlled local URL could receive the restricted
+	// managed App ID (or a local App ID could be bound to a managed gateway).
+	identityEstablished := c.TenantID != "" || c.AuthToken != "" ||
+		c.RefreshToken != "" || c.Email != ""
+	managedEnrollmentAllowed := c.Mode == "" || c.Mode == "org"
+	if managedEnrollmentAllowed && !identityEstablished && tenantURL != "" && appID != "" {
+		switch {
+		case c.TenantURL == "" && c.AppID == "":
+			c.TenantURL = tenantURL
+			c.AppID = appID
+		case c.TenantURL != "" && c.AppID == "" &&
+			tenantURL != "" && c.TenantURL == tenantURL:
+			c.AppID = appID
+		case c.TenantURL == "" && c.AppID != "" &&
+			appID != "" && c.AppID == appID:
+			c.TenantURL = tenantURL
+		}
+	}
+	if disableUpdateChecks {
+		c.UpdateCheckDisabled = true
+	}
 }
 
 // CompleteOrgEnrollment atomically switches the active organization target and

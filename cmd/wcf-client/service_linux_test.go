@@ -17,7 +17,7 @@ import (
 // transcription error cannot make the parser and its compatibility fixture
 // agree with each other while disagreeing with an installed historical unit.
 const publishedV1015ToV1017LinuxServiceUnitGolden = `[Unit]
-Description=WebCook Firewall Client — local AI traffic proxy
+Description=WebCook Client — local AI traffic visibility and gateway connection
 After=network.target
 
 [Service]
@@ -31,7 +31,7 @@ WantedBy=default.target
 
 // Golden package unit installed by the current Debian and RPM packages.
 const packagedLinuxServiceUnitGolden = `[Unit]
-Description=WebCook Firewall Client — local AI traffic proxy
+Description=WebCook Client — local AI traffic visibility and gateway connection
 Wants=network-online.target
 After=network-online.target
 

@@ -1,0 +1,443 @@
+#!/usr/bin/env python3
+"""Exercise installed WCF dashboard enrollment through a private Chrome profile.
+
+The App ID is read from a 0600 one-use file, removed before Chrome starts, and
+never appears in a process argument, diagnostic, or retained evidence. Chrome's
+local DevTools protocol is used directly so the native package gate does not
+download a browser or depend on a separately installed driver.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import http.client
+import json
+import os
+import secrets
+import socket
+import stat
+import subprocess
+import sys
+import time
+import urllib.parse
+from pathlib import Path
+from typing import Any
+
+
+MAX_MESSAGE = 4 * 1024 * 1024
+
+
+class EnrollmentUIError(RuntimeError):
+    pass
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise EnrollmentUIError(message)
+
+
+def private_file(path: Path, label: str) -> bytes:
+    descriptor = os.open(
+        path,
+        os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
+    )
+    try:
+        info = os.fstat(descriptor)
+        require(stat.S_ISREG(info.st_mode), f"{label} is not a regular file")
+        require(info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == 0o600, f"{label} is not private")
+        require(0 < info.st_size <= 16 * 1024, f"{label} has an invalid size")
+        payload = bytearray()
+        while len(payload) <= 16 * 1024:
+            chunk = os.read(descriptor, 16 * 1024 + 1 - len(payload))
+            if not chunk:
+                break
+            payload.extend(chunk)
+        require(len(payload) == info.st_size, f"{label} changed while being read")
+        return bytes(payload)
+    finally:
+        os.close(descriptor)
+
+
+def write_private_json(path: Path, value: object) -> None:
+    descriptor = os.open(
+        path,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+        0o600,
+    )
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        json.dump(value, stream, indent=2, sort_keys=True)
+        stream.write("\n")
+
+
+def read_exact(sock: socket.socket, length: int, buffered: bytearray) -> bytes:
+    while len(buffered) < length:
+        chunk = sock.recv(min(65536, length - len(buffered)))
+        if not chunk:
+            raise EnrollmentUIError("Chrome DevTools connection closed unexpectedly")
+        buffered.extend(chunk)
+        require(len(buffered) <= MAX_MESSAGE + 32, "Chrome DevTools frame is oversized")
+    result = bytes(buffered[:length])
+    del buffered[:length]
+    return result
+
+
+class WebSocket:
+    def __init__(self, url: str):
+        parsed = urllib.parse.urlsplit(url)
+        require(parsed.scheme == "ws" and parsed.hostname == "127.0.0.1" and parsed.port, "unsafe DevTools URL")
+        self.sock = socket.create_connection((parsed.hostname, parsed.port), timeout=5)
+        self.sock.settimeout(5)
+        self.buffer = bytearray()
+        key = base64.b64encode(secrets.token_bytes(16)).decode("ascii")
+        request = (
+            f"GET {parsed.path or '/'}{('?' + parsed.query) if parsed.query else ''} HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{parsed.port}\r\n"
+            "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        ).encode("ascii")
+        self.sock.sendall(request)
+        headers = bytearray()
+        while b"\r\n\r\n" not in headers:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise EnrollmentUIError("Chrome rejected the DevTools WebSocket")
+            headers.extend(chunk)
+            require(len(headers) <= 64 * 1024, "DevTools handshake is oversized")
+        head, remainder = bytes(headers).split(b"\r\n\r\n", 1)
+        lines = head.split(b"\r\n")
+        require(lines[0].startswith(b"HTTP/1.1 101 "), "Chrome rejected the DevTools upgrade")
+        values = {}
+        for line in lines[1:]:
+            name, separator, value = line.partition(b":")
+            require(separator, "invalid DevTools handshake header")
+            values.setdefault(name.strip().lower(), []).append(value.strip())
+        expected = base64.b64encode(
+            hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
+        )
+        require(values.get(b"sec-websocket-accept") == [expected], "invalid DevTools WebSocket identity")
+        self.buffer.extend(remainder)
+
+    def send_frame(self, opcode: int, payload: bytes) -> None:
+        require(len(payload) <= MAX_MESSAGE, "DevTools command is oversized")
+        mask = secrets.token_bytes(4)
+        length = len(payload)
+        header = bytearray([0x80 | opcode])
+        if length < 126:
+            header.append(0x80 | length)
+        elif length <= 0xFFFF:
+            header.extend((0x80 | 126, (length >> 8) & 0xFF, length & 0xFF))
+        else:
+            header.append(0x80 | 127)
+            header.extend(length.to_bytes(8, "big"))
+        header.extend(mask)
+        masked = bytes(value ^ mask[index % 4] for index, value in enumerate(payload))
+        self.sock.sendall(header + masked)
+
+    def send_json(self, value: object) -> None:
+        self.send_frame(1, json.dumps(value, separators=(",", ":")).encode("utf-8"))
+
+    def receive_json(self) -> dict[str, Any]:
+        fragments = bytearray()
+        while True:
+            first = read_exact(self.sock, 2, self.buffer)
+            final = bool(first[0] & 0x80)
+            opcode = first[0] & 0x0F
+            require(not first[1] & 0x80, "Chrome sent an invalid masked frame")
+            length = first[1] & 0x7F
+            if length == 126:
+                length = int.from_bytes(read_exact(self.sock, 2, self.buffer), "big")
+            elif length == 127:
+                length = int.from_bytes(read_exact(self.sock, 8, self.buffer), "big")
+            require(length <= MAX_MESSAGE, "Chrome DevTools response is oversized")
+            payload = read_exact(self.sock, length, self.buffer)
+            if opcode == 8:
+                raise EnrollmentUIError("Chrome closed the DevTools WebSocket")
+            if opcode == 9:
+                self.send_frame(10, payload)
+                continue
+            require(opcode in (0, 1), "Chrome sent an unsupported DevTools frame")
+            fragments.extend(payload)
+            require(len(fragments) <= MAX_MESSAGE, "fragmented DevTools response is oversized")
+            if not final:
+                continue
+            try:
+                value = json.loads(fragments.decode("utf-8"))
+            except (UnicodeError, json.JSONDecodeError) as error:
+                raise EnrollmentUIError("Chrome sent invalid DevTools JSON") from error
+            require(isinstance(value, dict), "Chrome DevTools response is not an object")
+            return value
+
+    def close(self) -> None:
+        try:
+            self.send_frame(8, b"")
+        except OSError:
+            pass
+        self.sock.close()
+
+
+class DevTools:
+    def __init__(self, websocket_url: str):
+        self.websocket = WebSocket(websocket_url)
+        self.next_id = 1
+        self.exceptions = 0
+
+    def call(self, method: str, params: dict[str, Any] | None = None, timeout: float = 10) -> dict[str, Any]:
+        request_id = self.next_id
+        self.next_id += 1
+        self.websocket.send_json({"id": request_id, "method": method, "params": params or {}})
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self.websocket.sock.settimeout(max(0.1, deadline - time.monotonic()))
+            message = self.websocket.receive_json()
+            if message.get("method") == "Runtime.exceptionThrown":
+                self.exceptions += 1
+            if message.get("id") != request_id:
+                continue
+            require("error" not in message, f"Chrome DevTools command failed: {method}")
+            result = message.get("result")
+            require(isinstance(result, dict), f"Chrome DevTools returned no result: {method}")
+            return result
+        raise EnrollmentUIError(f"Chrome DevTools command timed out: {method}")
+
+    def evaluate(self, expression: str, *, await_promise: bool = False) -> Any:
+        result = self.call(
+            "Runtime.evaluate",
+            {
+                "expression": expression,
+                "awaitPromise": await_promise,
+                "returnByValue": True,
+                "userGesture": True,
+            },
+        )
+        require("exceptionDetails" not in result, "dashboard JavaScript evaluation failed")
+        remote = result.get("result") or {}
+        return remote.get("value")
+
+    def close(self) -> None:
+        self.websocket.close()
+
+
+def wait_until(description: str, predicate, timeout: float = 20) -> Any:
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        last = predicate()
+        if last:
+            return last
+        time.sleep(0.1)
+    raise EnrollmentUIError(f"timed out waiting for {description}")
+
+
+def devtools_page(port: int) -> str:
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+    connection.request("GET", "/json/list")
+    response = connection.getresponse()
+    payload = response.read(MAX_MESSAGE + 1)
+    connection.close()
+    require(response.status == 200 and len(payload) <= MAX_MESSAGE, "Chrome target discovery failed")
+    targets = json.loads(payload.decode("utf-8"))
+    pages = [item for item in targets if item.get("type") == "page" and item.get("webSocketDebuggerUrl")]
+    require(len(pages) == 1, "Chrome did not expose exactly one isolated page")
+    return pages[0]["webSocketDebuggerUrl"]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--chrome", required=True)
+    parser.add_argument("--dashboard", required=True)
+    parser.add_argument("--profile-dir", required=True)
+    parser.add_argument("--secret-file", required=True)
+    parser.add_argument("--evidence", required=True)
+    parser.add_argument("--chrome-stderr", required=True)
+    args = parser.parse_args()
+
+    chrome = Path(args.chrome)
+    require(chrome.is_file() and not chrome.is_symlink() and os.access(chrome, os.X_OK), "Chrome is unavailable")
+    parsed = urllib.parse.urlsplit(args.dashboard)
+    require(
+        parsed.scheme == "http" and parsed.hostname == "127.0.0.1" and parsed.port
+        and parsed.path in ("", "/") and not parsed.query and not parsed.fragment,
+        "dashboard must be an explicit loopback HTTP origin",
+    )
+    profile = Path(args.profile_dir)
+    require(not profile.exists() and not profile.is_symlink(), "Chrome enrollment profile already exists")
+    profile.mkdir(mode=0o700)
+    secret_path = Path(args.secret_file)
+    try:
+        secret = json.loads(private_file(secret_path, "enrollment secret").decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise EnrollmentUIError("enrollment secret is invalid JSON") from error
+    require(isinstance(secret, dict) and set(secret) == {"tenant_url", "app_id"}, "enrollment secret schema is invalid")
+    tenant_url = secret["tenant_url"]
+    app_id = secret["app_id"]
+    require(isinstance(tenant_url, str) and isinstance(app_id, str) and app_id, "enrollment secret is incomplete")
+    tenant = urllib.parse.urlsplit(tenant_url)
+    require(
+        tenant.scheme == "http" and tenant.hostname == "127.0.0.1" and tenant.port
+        and tenant.path in ("", "/") and not tenant.query and not tenant.fragment,
+        "test tenant must be an explicit loopback HTTP origin",
+    )
+    secret_path.unlink()
+
+    stderr_path = Path(args.chrome_stderr)
+    stderr_descriptor = os.open(
+        stderr_path,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+        0o600,
+    )
+    stderr_info = os.fstat(stderr_descriptor)
+    require(
+        stat.S_ISREG(stderr_info.st_mode)
+        and stderr_info.st_uid == os.getuid()
+        and stat.S_IMODE(stderr_info.st_mode) == 0o600,
+        "Chrome diagnostic file is unsafe",
+    )
+    arguments = [
+        str(chrome),
+        "--headless=new",
+        "--disable-gpu",
+        "--disable-quic",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-default-apps",
+        "--disable-extensions",
+        "--disable-sync",
+        "--no-default-browser-check",
+        "--no-first-run",
+        "--remote-debugging-address=127.0.0.1",
+        "--remote-debugging-port=0",
+        f"--user-data-dir={profile}",
+        "about:blank",
+    ]
+    require(app_id not in "\x00".join(arguments + sys.argv), "App ID leaked into process arguments")
+    process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=stderr_descriptor)
+    os.close(stderr_descriptor)
+    devtools = None
+    try:
+        active_port = profile / "DevToolsActivePort"
+        wait_until("Chrome DevTools endpoint", active_port.exists, 15)
+        lines = active_port.read_text(encoding="utf-8").splitlines()
+        require(lines and lines[0].isdigit(), "Chrome DevTools port is invalid")
+        port = int(lines[0])
+        require(1 <= port <= 65535, "Chrome DevTools port is out of range")
+        devtools = DevTools(devtools_page(port))
+        devtools.call("Page.enable")
+        devtools.call("Runtime.enable")
+        devtools.call("Page.navigate", {"url": args.dashboard})
+        wait_until(
+            "dashboard document readiness",
+            lambda: devtools.evaluate(
+                "document.readyState === 'complete' && location.origin === %s && "
+                "location.pathname === '/setup' && !!document.querySelector('#btnNext') && "
+                "!!document.querySelector('#modeOrg')"
+                % json.dumps(f"http://127.0.0.1:{parsed.port}")
+            ) is True,
+        )
+        require(
+            devtools.evaluate(
+                "document.querySelector('#btnNext').click(); true"
+            ) is True,
+            "setup wizard welcome step could not be completed",
+        )
+        wait_until(
+            "setup mode selection",
+            lambda: devtools.evaluate("document.querySelector('#page1').classList.contains('active')")
+            is True,
+        )
+        selected = devtools.evaluate(
+            """(() => {
+              const organization = document.querySelector('#modeOrg');
+              const next = document.querySelector('#btnNext');
+              if (!organization || !next) return false;
+              organization.click();
+              next.click();
+              return true;
+            })()"""
+        )
+        require(selected is True, "Organization setup mode is unavailable")
+        wait_until(
+            "organization enrollment form",
+            lambda: devtools.evaluate(
+                "document.querySelector('#page2b').classList.contains('active') && "
+                "!!document.querySelector('#orgConnectBtn')"
+            ),
+        )
+        action = devtools.evaluate(
+            """(() => {
+              const tenant = document.querySelector('#orgUrl');
+              const app = document.querySelector('#orgId');
+              const connect = document.querySelector('#orgConnectBtn');
+              if (!tenant || !app || !connect) return false;
+              tenant.value = %s;
+              app.value = %s;
+              for (const field of [tenant, app]) {
+                field.dispatchEvent(new Event('input', {bubbles:true}));
+                field.dispatchEvent(new Event('change', {bubbles:true}));
+              }
+              connect.click();
+              return true;
+            })()""" % (json.dumps(tenant_url), json.dumps(app_id))
+        )
+        require(action is True, "organization enrollment controls could not be exercised")
+
+        def enrollment_complete() -> dict[str, Any] | None:
+            value = devtools.evaluate(
+                "fetch('/api/status', {cache:'no-store'}).then(r => r.json()).then(s => "
+                "({enrolled:!!s.enrolled,authenticated:!!s.authenticated,mode:s.mode,"
+                "has_app_id:Object.prototype.hasOwnProperty.call(s,'app_id')}))",
+                await_promise=True,
+            )
+            if (
+                isinstance(value, dict)
+                and value.get("enrolled")
+                and value.get("authenticated")
+                and value.get("mode") == "org"
+            ):
+                return value
+            return None
+
+        enrollment_status = wait_until("dashboard organization enrollment", enrollment_complete, 30)
+        require(enrollment_status.get("has_app_id") is False, "dashboard status exposed the App ID")
+        require(devtools.exceptions == 0, "dashboard emitted a JavaScript exception during enrollment")
+    finally:
+        if devtools is not None:
+            devtools.close()
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+
+    chrome_stderr = stderr_path.read_bytes()
+    require(app_id.encode("utf-8") not in chrome_stderr, "App ID leaked into Chrome diagnostics")
+    evidence = {
+        "ok": True,
+        "qualification_contract": "macos_installed_dashboard_enrollment_v1",
+        "browser": "Google Chrome",
+        "isolated_profile": True,
+        "join_organization_clicked": True,
+        "tenant_url_entered": True,
+        "app_id_entered": True,
+        "connect_clicked": True,
+        "enrolled": True,
+        "authenticated": True,
+        "app_id_in_process_arguments": False,
+        "app_id_in_browser_diagnostics": False,
+        "status_app_id_omitted": True,
+        "javascript_exceptions": 0,
+    }
+    encoded = json.dumps(evidence, sort_keys=True)
+    require(app_id not in encoded and tenant_url not in encoded, "enrollment credential leaked into evidence")
+    write_private_json(Path(args.evidence), evidence)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (EnrollmentUIError, OSError, ValueError) as error:
+        print(f"macos-dashboard-enrollment: {error}", file=sys.stderr)
+        raise SystemExit(1)

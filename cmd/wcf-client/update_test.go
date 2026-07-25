@@ -17,6 +17,24 @@ func updateManifestWithArtifacts(version string, filenames ...string) updateRele
 	return updateReleaseManifest{SchemaVersion: 2, Version: version, Artifacts: artifacts}
 }
 
+func qualifiedMacOSUpdateManifest(version string) updateReleaseManifest {
+	return updateReleaseManifest{
+		SchemaVersion: 4,
+		Version:       version,
+		Artifacts: map[string]json.RawMessage{
+			"wcf-client-macos-universal.pkg": json.RawMessage(`{
+				"signing":"apple_notarized",
+				"native_validation":"production_e2e_upgrade_passed",
+				"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"qualification":{
+					"filename":"wcf-client-macos-universal.pkg.qualification.json",
+					"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+				}
+			}`),
+		},
+	}
+}
+
 func TestParseSemver(t *testing.T) {
 	cases := []struct {
 		in            string
@@ -112,6 +130,53 @@ func TestDownloadURLForLinuxPlatformUsesArchitectureAndPackageFamily(t *testing.
 	}
 }
 
+func TestDownloadURLForMacOSPackage(t *testing.T) {
+	base := "https://r2.example/latest"
+	want := "https://r2.example/v1.2.3/wcf-client-macos-universal.pkg"
+	if got := downloadURLForPlatform(base, "darwin", "arm64", "pkg", "1.2.3"); got != want {
+		t.Fatalf("macOS package URL = %q, want %q", got, want)
+	}
+	if got := downloadURLForPlatform(base, "darwin", "arm64", "deb", "1.2.3"); got != "" {
+		t.Fatalf("macOS URL accepted a foreign package format: %q", got)
+	}
+}
+
+func TestPublishedUpdateURLRequiresQualifiedMacOSPackageAndRetainsPreV4Fallback(t *testing.T) {
+	base := "https://r2.example/latest"
+	packageManifest := qualifiedMacOSUpdateManifest("1.2.3")
+	wantPackage := "https://r2.example/v1.2.3/wcf-client-macos-universal.pkg"
+	if got := downloadURLForPublishedPlatform(base, "darwin", "arm64", "", packageManifest); got != wantPackage {
+		t.Fatalf("published macOS package URL = %q, want %q", got, wantPackage)
+	}
+	for name, manifest := range map[string]updateReleaseManifest{
+		"missing assurance": {
+			SchemaVersion: 4, Version: "1.2.3",
+			Artifacts: map[string]json.RawMessage{"wcf-client-macos-universal.pkg": json.RawMessage(`{}`)},
+		},
+		"generic pass claim": {
+			SchemaVersion: 4, Version: "1.2.3",
+			Artifacts: map[string]json.RawMessage{
+				"wcf-client-macos-universal.pkg": json.RawMessage(`{"signing":"apple_notarized","native_validation":"passed"}`),
+			},
+		},
+		"v4 raw downgrade": {
+			SchemaVersion: 4, Version: "1.2.3",
+			Artifacts: map[string]json.RawMessage{"wcf-client-macos-universal": json.RawMessage(`{}`)},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := downloadURLForPublishedPlatform(base, "darwin", "arm64", "", manifest); got != "" {
+				t.Fatalf("unqualified schema-v4 macOS URL = %q", got)
+			}
+		})
+	}
+	legacyManifest := updateManifestWithArtifacts("1.2.3", "wcf-client-macos-universal")
+	wantLegacy := "https://r2.example/v1.2.3/wcf-client-macos-universal"
+	if got := downloadURLForPublishedPlatform(base, "darwin", "arm64", "", legacyManifest); got != wantLegacy {
+		t.Fatalf("legacy macOS URL = %q, want %q", got, wantLegacy)
+	}
+}
+
 func TestPublishedUpdateURLPrefersNativeLinuxPackageAndFallsBackToRaw(t *testing.T) {
 	base := "https://r2.example/latest"
 	for _, test := range []struct {
@@ -202,8 +267,11 @@ func TestParseManifest(t *testing.T) {
 	if _, err := parseManifest([]byte(`{}`)); err == nil {
 		t.Fatal("missing version should fail")
 	}
-	if _, err := parseManifest([]byte(`{"schema_version":4,"version":"1.2.3"}`)); err == nil {
+	if _, err := parseManifest([]byte(`{"schema_version":5,"version":"1.2.3"}`)); err == nil {
 		t.Fatal("future manifest schema should fail")
+	}
+	if manifest, err := parseManifest([]byte(`{"schema_version":4,"version":"1.2.3","artifacts":{"wcf-client-macos-universal.pkg":{}}}`)); err != nil || manifest.SchemaVersion != 4 {
+		t.Fatalf("schema-v4 package manifest was rejected: %+v err=%v", manifest, err)
 	}
 	if _, err := parseManifest([]byte(`{"schema_version":2,"version":"1.2.3","tag":"v1.2.4"}`)); err == nil {
 		t.Fatal("mismatched immutable tag should fail")

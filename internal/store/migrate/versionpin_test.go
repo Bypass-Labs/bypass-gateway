@@ -296,6 +296,35 @@ func TestDeviceRoutingConfigMigrationIsDurableAndRollbackSafe(t *testing.T) {
 	}
 }
 
+func TestFleetActivityMigrationIsSharedBoundedAndRollbackSafe(t *testing.T) {
+	migration, err := fs.ReadFile(FS(), "sql/0040_fleet_activity_events.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(migration), "-- +goose Down")
+	if !ok {
+		t.Fatal("migration 40 has no Down section")
+	}
+	for _, statement := range []string{
+		"CREATE TABLE IF NOT EXISTS demo.fleet_activity_events",
+		"PRIMARY KEY (tenant_id, request_id)",
+		"event_payload JSONB NOT NULL",
+		"jsonb_typeof(event_payload) = 'object'",
+		"fleet_activity_events_tenant_observed",
+		"GRANT SELECT, INSERT, DELETE ON demo.fleet_activity_events",
+	} {
+		if !strings.Contains(up, statement) {
+			t.Fatalf("migration 40 Up is missing %q", statement)
+		}
+	}
+	lock := strings.Index(down, "LOCK TABLE demo.fleet_activity_events")
+	guard := strings.Index(down, "migration 40 downgrade refused")
+	drop := strings.Index(down, "DROP TABLE IF EXISTS demo.fleet_activity_events")
+	if lock < 0 || guard < 0 || drop < 0 || lock > guard || guard > drop {
+		t.Fatal("migration 40 Down must lock writes, protect durable Activity, then drop the table")
+	}
+}
+
 func TestShippedFleetRevocationMigrationRemainsImmutable(t *testing.T) {
 	migration, err := fs.ReadFile(FS(), "sql/0025_fleet_device_revocation.sql")
 	if err != nil {
