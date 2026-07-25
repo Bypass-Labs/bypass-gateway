@@ -254,10 +254,12 @@ func TestAdminActivityReportsEntireProcessBufferAndRetentionBoundary(t *testing.
 
 func TestAdminActivityPreservesAndFiltersClientSource(t *testing.T) {
 	store := NewFleetStore()
-	store.SeedActivityEvents([]UsageEvent{
+	if err := store.SeedActivityEvents([]UsageEvent{
 		{RequestID: "00000000-0000-4000-8000-000000000001", DeviceID: "windows-device", TenantID: "tenant-source", Source: "windows", Timestamp: time.Unix(1, 0).UTC(), Provider: "Anthropic"},
 		{RequestID: "00000000-0000-4000-8000-000000000002", DeviceID: "extension-device", TenantID: "tenant-source", Source: "extension", Timestamp: time.Unix(2, 0).UTC(), Provider: "Anthropic"},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	server := &demoServer{rt: &demoRuntime{fleetStore: store}}
 	request := httptest.NewRequest(http.MethodGet, "/api/admin/activity?tenant_id=tenant-source&source=windows&limit=25", nil)
 	response := httptest.NewRecorder()
@@ -284,11 +286,13 @@ func TestAdminActivityPreservesAndFiltersClientSource(t *testing.T) {
 
 func TestActivitySearchMatchesEveryDisplayedRuleEvidenceField(t *testing.T) {
 	store := NewFleetStore()
-	store.SeedActivityEvents([]UsageEvent{
+	if err := store.SeedActivityEvents([]UsageEvent{
 		{RequestID: "00000000-0000-4000-8000-000000000011", DeviceID: "device-a", TenantID: "tenant-search", Timestamp: time.Unix(1, 0).UTC(), Detection: "managed_rule_exact"},
 		{RequestID: "00000000-0000-4000-8000-000000000012", DeviceID: "device-b", TenantID: "tenant-search", Timestamp: time.Unix(2, 0).UTC(), MatchedRules: []string{"custom_rule_exact"}},
 		{RequestID: "00000000-0000-4000-8000-000000000013", DeviceID: "device-c", TenantID: "tenant-search", Timestamp: time.Unix(3, 0).UTC(), RuleOutcomes: []runtimeRuleOutcome{{RuleID: "structured_rule_exact", Outcome: "block"}}},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	for query, requestID := range map[string]string{
 		"managed_rule_exact":    "00000000-0000-4000-8000-000000000011",
 		"custom_rule_exact":     "00000000-0000-4000-8000-000000000012",
@@ -349,5 +353,12 @@ func TestPGFleetErrorsAreNotPresentedAsEmptyOrMissingState(t *testing.T) {
 	server.handleAdminDeviceRole(response, request)
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("device role status = %d, want 503: %s", response.Code, response.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/api/admin/activity?tenant_id=tenant-a", nil)
+	response = httptest.NewRecorder()
+	server.handleAdminActivity(response, request)
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("activity status = %d, want 503: %s", response.Code, response.Body.String())
 	}
 }

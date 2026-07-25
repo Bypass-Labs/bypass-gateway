@@ -290,8 +290,8 @@ func TestAllowlistUnknownHostReportsCanonicalProviderWithoutPromotingAIActivity(
 	if snapshot := proxy.stats.Snapshot(); snapshot.AIRequests != 0 || snapshot.Blocked != 2 {
 		t.Fatalf("unknown-host block counters = %+v", snapshot)
 	}
-	if count := timelineRequestCount(proxy); count != 0 {
-		t.Fatalf("unknown-host blocks changed AI timeline count to %d", count)
+	if count := timelineRequestCount(proxy); count != 2 {
+		t.Fatalf("unknown-host policy activity timeline count = %d, want 2", count)
 	}
 }
 

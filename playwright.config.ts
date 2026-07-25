@@ -10,9 +10,23 @@ const activityServerEnv = activityE2E || linuxProductE2E
   ? ' AIFW_DEMO_ALLOW_UNVERIFIED_NATIVE_SIGNUP=1'
   : '';
 
-if (startServer && new URL(baseURL).origin !== managedServerURL) {
-  throw new Error(`PLAYWRIGHT_START_SERVER requires DEMO_URL=${managedServerURL}`);
-}
+const managedServerAddress = (() => {
+  if (!startServer) {
+    return '';
+  }
+  const url = new URL(baseURL);
+  if (
+    url.protocol !== 'http:' ||
+    url.hostname !== '127.0.0.1' ||
+    !url.port ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error('PLAYWRIGHT_START_SERVER requires a loopback DEMO_URL with an explicit port');
+  }
+  return JSON.stringify(`${url.hostname}:${url.port}`);
+})();
 
 export default defineConfig({
   testDir: './cmd/aifw-demo/webdemo/test',
@@ -28,7 +42,7 @@ export default defineConfig({
     toHaveScreenshot: { maxDiffPixels: 200 },
   },
   webServer: startServer ? {
-    command: `AIFW_DEMO_IGNORE_ENV_FILE=1 AIFW_DEMO_SCRIPTED_ONLY=1${activityServerEnv} ${goBinary} run ./cmd/aifw-demo -addr 127.0.0.1:48082 -configs configs/demo`,
+    command: `AIFW_DEMO_IGNORE_ENV_FILE=1 AIFW_DEMO_SCRIPTED_ONLY=1${activityServerEnv} ${goBinary} run ./cmd/aifw-demo -addr ${managedServerAddress} -configs configs/demo`,
     url: `${baseURL}/readyz`,
     timeout: 240_000,
     reuseExistingServer: false,

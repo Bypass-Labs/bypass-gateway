@@ -86,8 +86,9 @@ func TestDetect_EndToEnd_AllManagedRules(t *testing.T) {
 		t.Fatalf("read managed rule corpus: %v", err)
 	}
 	var corpus []struct {
-		ID     string `json:"id"`
-		Sample string `json:"sample"`
+		ID       string `json:"id"`
+		Sample   string `json:"sample"`
+		NearMiss string `json:"near_miss"`
 	}
 	if err := json.Unmarshal(bytes, &corpus); err != nil {
 		t.Fatalf("decode managed rule corpus: %v", err)
@@ -115,13 +116,24 @@ func TestDetect_EndToEnd_AllManagedRules(t *testing.T) {
 				t.Fatalf("corpus repeats managed rule %q", fixture.ID)
 			}
 			seen[fixture.ID] = true
+			if strings.TrimSpace(fixture.Sample) == "" || strings.TrimSpace(fixture.NearMiss) == "" || fixture.Sample == fixture.NearMiss {
+				t.Fatalf("%s corpus probe or reviewed near-miss is invalid", fixture.ID)
+			}
 			result := mustDetect(t, detector, baseInput(fixture.Sample))
+			matched := false
 			for _, id := range result.MatchedRules {
 				if id == fixture.ID {
-					return
+					matched = true
+					break
 				}
 			}
-			t.Fatalf("%s did not match %q; got %v", fixture.ID, fixture.Sample, result.MatchedRules)
+			if !matched {
+				t.Fatalf("%s did not match %q; got %v", fixture.ID, fixture.Sample, result.MatchedRules)
+			}
+			nearMiss := mustDetect(t, detector, baseInput(fixture.NearMiss))
+			if len(nearMiss.MatchedRules) != 0 {
+				t.Fatalf("%s reviewed near-miss %q matched rules %v", fixture.ID, fixture.NearMiss, nearMiss.MatchedRules)
+			}
 		})
 	}
 	if len(seen) != len(wantIDs) {
