@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "qualification_contract": "macos_native_support_matrix_v1",
+  "support_claim": "explicit_required_cases_only",
+  "required_os_majors": [12, 13, 14, 15, 26],
+  "required_cases": [
+    {"case_id": "macos-12-x86_64-administrator", "macos_major": 12, "architecture": "x86_64", "account_class": "administrator"},
+    {"case_id": "macos-12-x86_64-standard-user", "macos_major": 12, "architecture": "x86_64", "account_class": "standard_user"},
+    {"case_id": "macos-12-arm64-administrator", "macos_major": 12, "architecture": "arm64", "account_class": "administrator"},
+    {"case_id": "macos-12-arm64-standard-user", "macos_major": 12, "architecture": "arm64", "account_class": "standard_user"},
+    {"case_id": "macos-13-x86_64-administrator", "macos_major": 13, "architecture": "x86_64", "account_class": "administrator"},
+    {"case_id": "macos-13-x86_64-standard-user", "macos_major": 13, "architecture": "x86_64", "account_class": "standard_user"},
+    {"case_id": "macos-13-arm64-administrator", "macos_major": 13, "architecture": "arm64", "account_class": "administrator"},
+    {"case_id": "macos-13-arm64-standard-user", "macos_major": 13, "architecture": "arm64", "account_class": "standard_user"},
+    {"case_id": "macos-14-x86_64-administrator", "macos_major": 14, "architecture": "x86_64", "account_class": "administrator"},
+    {"case_id": "macos-14-x86_64-standard-user", "macos_major": 14, "architecture": "x86_64", "account_class": "standard_user"},
+    {"case_id": "macos-14-arm64-administrator", "macos_major": 14, "architecture": "arm64", "account_class": "administrator"},
+    {"case_id": "macos-14-arm64-standard-user", "macos_major": 14, "architecture": "arm64", "account_class": "standard_user"},
+    {"case_id": "macos-15-x86_64-administrator", "macos_major": 15, "architecture": "x86_64", "account_class": "administrator"},
+    {"case_id": "macos-15-x86_64-standard-user", "macos_major": 15, "architecture": "x86_64", "account_class": "standard_user"},
+    {"case_id": "macos-15-arm64-administrator", "macos_major": 15, "architecture": "arm64", "account_class": "administrator"},
+    {"case_id": "macos-15-arm64-standard-user", "macos_major": 15, "architecture": "arm64", "account_class": "standard_user"},
+    {"case_id": "macos-26-x86_64-administrator", "macos_major": 26, "architecture": "x86_64", "account_class": "administrator"},
+    {"case_id": "macos-26-x86_64-standard-user", "macos_major": 26, "architecture": "x86_64", "account_class": "standard_user"},
+    {"case_id": "macos-26-arm64-administrator", "macos_major": 26, "architecture": "arm64", "account_class": "administrator"},
+    {"case_id": "macos-26-arm64-standard-user", "macos_major": 26, "architecture": "arm64", "account_class": "standard_user"}
+  ],
+  "unavailable_combinations": []
+}

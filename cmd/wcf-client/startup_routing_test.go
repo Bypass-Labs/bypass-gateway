@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -23,6 +25,43 @@ func activateDashboardForTest(t *testing.T, harness *dashboardRoutingHarness,
 		startupTestProxyAddr, startupTestDashboardAddr, startupTestCAPath, mayInstallTrust,
 	)
 	return dashboard, enabled, err
+}
+
+func assertStartupDarwinRecordedKeychainCleanup(t *testing.T, detail string) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	if !strings.Contains(detail, "Keychain recorded by WCF") ||
+		!strings.Contains(detail, "administrator confirmation may be required") ||
+		strings.Contains(detail, "login Keychain") || strings.Contains(detail, "System Keychain") ||
+		strings.Contains(detail, "administrator cleanup") {
+		t.Fatalf("startup cleanup copy excludes recorded legacy Keychain ownership: %q", detail)
+	}
+}
+
+func TestDefaultRoutingEligibilityFollowsClientModeLifecycle(t *testing.T) {
+	tests := []struct {
+		name string
+		snap ConfigSnapshot
+		want bool
+	}{
+		{name: "unconfigured", snap: ConfigSnapshot{}},
+		{name: "guest", snap: ConfigSnapshot{Mode: "guest"}, want: true},
+		{name: "selfserve signed out", snap: ConfigSnapshot{Mode: "selfserve"}},
+		{name: "selfserve authenticated", snap: ConfigSnapshot{Mode: "selfserve", AuthToken: "token"}, want: true},
+		{name: "organization unenrolled", snap: ConfigSnapshot{Mode: "org"}},
+		{name: "organization enrolled", snap: ConfigSnapshot{
+			Mode: "org", TenantURL: "https://tenant.example", AppID: "app-1",
+		}, want: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := shouldAutoActivateRouting(test.snap); got != test.want {
+				t.Fatalf("shouldAutoActivateRouting(%+v) = %t, want %t", test.snap, got, test.want)
+			}
+		})
+	}
 }
 
 func TestStartupMissingTrustSkipsWithoutBootstrapPermission(t *testing.T) {
@@ -81,6 +120,22 @@ func TestStartupRechecksTrustAndRemovesUnverifiedInstall(t *testing.T) {
 	}
 }
 
+func TestStartupVerificationFailureUsesRecordedKeychainCleanupCopy(t *testing.T) {
+	harness := &dashboardRoutingHarness{
+		routing:   inactiveDashboardRoutingHealth(),
+		removeErr: errors.New("injected trust cleanup failure"), removeSetsCleanup: true,
+	}
+	dashboard, enabled, err := activateDashboardForTest(t, harness, true)
+	if err == nil || enabled || !reflect.DeepEqual(harness.calls, []string{"install-trust", "remove-trust"}) {
+		t.Fatalf("unverified trust cleanup enabled=%t calls=%v err=%v", enabled, harness.calls, err)
+	}
+	status := dashboard.routingStatusSnapshot()
+	if status.TrustCode != caTrustCleanupRequiredCode || !status.TrustCleanupRequired {
+		t.Fatalf("unverified trust cleanup status = %+v", status)
+	}
+	assertStartupDarwinRecordedKeychainCleanup(t, status.TrustDetail)
+}
+
 func TestStartupRejectsForeignRoutingBeforeTrustMutation(t *testing.T) {
 	harness := &dashboardRoutingHarness{routing: systemProxyHealth{
 		State: routingStateDeploymentBlocked, Code: "foreign_pac_deployment_blocked",
@@ -125,6 +180,7 @@ func TestStartupRejectsCleanupMarkerWithoutMutation(t *testing.T) {
 	if status.TrustCode != caTrustCleanupRequiredCode || !status.TrustCleanupRequired {
 		t.Fatalf("cleanup marker status = %+v", status)
 	}
+	assertStartupDarwinRecordedKeychainCleanup(t, status.TrustDetail)
 }
 
 func TestStartupClearsPartialOwnedRoutingBeforeRestore(t *testing.T) {
@@ -189,6 +245,7 @@ func TestStartupIncompleteRoutingRollbackRetainsTrustAndRequiresCleanup(t *testi
 	if !harness.trusted || status.TrustCode != "routing_and_trust_cleanup_required" || !status.TrustCleanupRequired {
 		t.Fatalf("incomplete rollback lost fail-safe state: status=%+v harness=%+v", status, harness)
 	}
+	assertStartupDarwinRecordedKeychainCleanup(t, status.TrustDetail)
 }
 
 func TestStartupRollbackPersistsFailedNewTrustCleanup(t *testing.T) {
@@ -209,6 +266,7 @@ func TestStartupRollbackPersistsFailedNewTrustCleanup(t *testing.T) {
 	if status.TrustCode != caTrustCleanupRequiredCode || !status.TrustCleanupRequired {
 		t.Fatalf("failed startup trust cleanup status = %+v", status)
 	}
+	assertStartupDarwinRecordedKeychainCleanup(t, status.TrustDetail)
 }
 
 func TestStartupFailureNeverRemovesPreexistingTrust(t *testing.T) {

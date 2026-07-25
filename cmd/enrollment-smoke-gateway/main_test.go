@@ -54,6 +54,31 @@ func TestSmokeGatewayExercisesDeterministicEnrollmentScenarios(t *testing.T) {
 		if err != nil || !strings.Contains(string(payload), `"aud":"aifw://tenant-new"`) {
 			t.Fatalf("smoke token audience payload = %q err=%v", payload, err)
 		}
+		var header struct {
+			Algorithm string `json:"alg"`
+			KeyID     string `json:"kid"`
+		}
+		headerPayload, err := base64.RawURLEncoding.DecodeString(parts[0])
+		if err != nil || json.Unmarshal(headerPayload, &header) != nil ||
+			header.Algorithm != "EdDSA" || header.KeyID != smokePolicyKeyID {
+			t.Fatalf("smoke token signing header = %q err=%v", headerPayload, err)
+		}
+		var claims struct {
+			Issuer         string `json:"iss"`
+			TokenUse       string `json:"token_use"`
+			DeviceID       string `json:"device_id"`
+			PolicyFailOpen *bool  `json:"policy_fail_open"`
+		}
+		if err := json.Unmarshal(payload, &claims); err != nil || claims.Issuer != "wcf-gateway" ||
+			claims.TokenUse != "access" || claims.DeviceID != "device-new" ||
+			claims.PolicyFailOpen == nil || *claims.PolicyFailOpen {
+			t.Fatalf("smoke token fail-safe claims = %+v err=%v", claims, err)
+		}
+		signature, err := base64.RawURLEncoding.DecodeString(parts[2])
+		if err != nil || !ed25519.Verify(smokePolicySigningKey.Public().(ed25519.PublicKey),
+			[]byte(parts[0]+"."+parts[1]), signature) {
+			t.Fatal("smoke token did not carry a valid gateway signature")
+		}
 	}
 	if res := request("smoke-existing-app", "device-existing", ""); res.Code != http.StatusOK {
 		t.Fatalf("existing enrollment = %d %s", res.Code, res.Body.String())
@@ -90,6 +115,109 @@ func TestSmokeGatewayExercisesDeterministicEnrollmentScenarios(t *testing.T) {
 	}
 	if state := result.Scenarios["smoke-retry-app"]; state.Attempts != 2 || state.UniqueDeviceIDs != 1 {
 		t.Fatalf("retry scenario report = %+v", state)
+	}
+}
+
+func TestSmokeGatewayDesktopRefreshRotatesTokensAfterExplicitExpiry(t *testing.T) {
+	gateway := newSmokeGateway("1.2.3", "build-abc")
+	deviceID := "desktop-refresh-device"
+	enrollmentPayload, err := json.Marshal(enrollmentRequest{
+		SchemaVersion: 1, ClientVersion: "1.2.3", ClientBuild: "build-abc",
+		AppID: "smoke-new-app", DeviceID: deviceID, Device: json.RawMessage(`{"hostname":"test"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollRequest := httptest.NewRequest(http.MethodPost, "/api/client/enroll", bytes.NewReader(enrollmentPayload))
+	enrollRequest.Header.Set("X-Correlation-ID", uuid.NewString())
+	enrollResponse := httptest.NewRecorder()
+	gateway.ServeHTTP(enrollResponse, enrollRequest)
+	if enrollResponse.Code != http.StatusOK {
+		t.Fatalf("enrollment = %d %s", enrollResponse.Code, enrollResponse.Body.String())
+	}
+	var initial struct {
+		AccessToken  string `json:"auth_token"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(enrollResponse.Body).Decode(&initial); err != nil {
+		t.Fatal(err)
+	}
+
+	policyPath := "/api/client/policy-bundle?schema_version=2&capability=" + policyCapabilityPriorityAdminV1 +
+		"&app_id=smoke-new-app&device_id=" + deviceID
+	requestPolicy := func(token string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, policyPath, nil)
+		request.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		gateway.ServeHTTP(response, request)
+		return response
+	}
+	if response := requestPolicy(initial.AccessToken); response.Code != http.StatusOK {
+		t.Fatalf("initial policy = %d %s", response.Code, response.Body.String())
+	}
+
+	expireRequest := httptest.NewRequest(http.MethodPost,
+		"/control/desktop-token-expiry?app_id=smoke-new-app&device_id="+deviceID, nil)
+	expireRequest.RemoteAddr = "127.0.0.1:41001"
+	expireResponse := httptest.NewRecorder()
+	gateway.ServeHTTP(expireResponse, expireRequest)
+	if expireResponse.Code != http.StatusOK {
+		t.Fatalf("expire control = %d %s", expireResponse.Code, expireResponse.Body.String())
+	}
+	if response := requestPolicy(initial.AccessToken); response.Code != http.StatusUnauthorized {
+		t.Fatalf("expired access token = %d %s", response.Code, response.Body.String())
+	}
+
+	refreshPayload, err := json.Marshal(smokeRefreshRequest{
+		AppID: "smoke-new-app", DeviceID: deviceID, RefreshToken: initial.RefreshToken,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refreshRequest := httptest.NewRequest(http.MethodPost, "/api/client/refresh", bytes.NewReader(refreshPayload))
+	refreshResponse := httptest.NewRecorder()
+	gateway.ServeHTTP(refreshResponse, refreshRequest)
+	if refreshResponse.Code != http.StatusOK {
+		t.Fatalf("refresh = %d %s", refreshResponse.Code, refreshResponse.Body.String())
+	}
+	var rotated struct {
+		AccessToken  string `json:"auth_token"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(refreshResponse.Body).Decode(&rotated); err != nil {
+		t.Fatal(err)
+	}
+	if rotated.AccessToken == "" || rotated.RefreshToken == "" || rotated.AccessToken == initial.AccessToken ||
+		rotated.RefreshToken == initial.RefreshToken {
+		t.Fatalf("desktop refresh did not rotate both credentials: initial=%+v rotated=%+v", initial, rotated)
+	}
+	if response := requestPolicy(initial.AccessToken); response.Code != http.StatusUnauthorized {
+		t.Fatalf("old access token after rotation = %d %s", response.Code, response.Body.String())
+	}
+	if response := requestPolicy(rotated.AccessToken); response.Code != http.StatusOK {
+		t.Fatalf("rotated access token = %d %s", response.Code, response.Body.String())
+	}
+
+	replayRequest := httptest.NewRequest(http.MethodPost, "/api/client/refresh", bytes.NewReader(refreshPayload))
+	replayResponse := httptest.NewRecorder()
+	gateway.ServeHTTP(replayResponse, replayRequest)
+	if replayResponse.Code != http.StatusUnauthorized {
+		t.Fatalf("refresh-token replay = %d %s", replayResponse.Code, replayResponse.Body.String())
+	}
+
+	reportResponse := httptest.NewRecorder()
+	gateway.ServeHTTP(reportResponse, httptest.NewRequest(http.MethodGet, "/report", nil))
+	var report struct {
+		DesktopDevices   []smokeDesktopIdentityReport  `json:"desktop_devices"`
+		DesktopRefreshes []smokeDesktopLifecycleRecord `json:"desktop_refreshes"`
+	}
+	if err := json.NewDecoder(reportResponse.Body).Decode(&report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.DesktopDevices) != 1 || report.DesktopDevices[0].Generation != 2 ||
+		report.DesktopDevices[0].RefreshCount != 1 || report.DesktopDevices[0].AccessExpired ||
+		len(report.DesktopRefreshes) != 1 || report.DesktopRefreshes[0].Generation != 2 {
+		t.Fatalf("desktop refresh report = %+v / %+v", report.DesktopDevices, report.DesktopRefreshes)
 	}
 }
 
@@ -177,10 +305,14 @@ func TestSmokeGatewayServesDeterministicSignedV2PolicyForEnrolledClient(t *testi
 	}
 	ruleSet := builtin.MustLoad()
 	if bundle.ManagedRulePackVersion != ruleSet.Version ||
-		len(bundle.ManagedRules) != len(ruleSet.Rules)+len(ruleSet.Combos) || len(bundle.CustomRules) != 6 ||
+		len(bundle.ManagedRules) != len(ruleSet.Rules)+len(ruleSet.Combos) || len(bundle.CustomRules) != 7 ||
 		bundle.CustomRules[0].ID != "release-smoke-block" || bundle.CustomRules[0].EffectiveAction != "block" || bundle.CustomRules[0].Priority != 10 ||
 		bundle.CustomRules[1].ID != "release-smoke-monitor" || bundle.CustomRules[1].EffectiveAction != "monitor" || bundle.CustomRules[1].Priority != 20 ||
-		len(bundle.CustomRules[5].Exceptions.Keywords) != 1 {
+		len(bundle.CustomRules[5].Exceptions.Keywords) != 1 ||
+		bundle.CustomRules[6].ID != "release-smoke-priority-override" || bundle.CustomRules[6].Version != 2 ||
+		bundle.CustomRules[6].ConfiguredAction != "monitor" || bundle.CustomRules[6].EffectiveAction != "block" ||
+		bundle.CustomRules[6].Priority != 5 || len(bundle.CustomRules[6].Conditions.Keywords) != 1 ||
+		bundle.CustomRules[6].Conditions.Keywords[0] != "wcf-release-smoke-priority-override" {
 		t.Fatalf("managed rule bundle = version %q rules %d custom %d", bundle.ManagedRulePackVersion, len(bundle.ManagedRules), len(bundle.CustomRules))
 	}
 	for _, rule := range bundle.ManagedRules {
@@ -304,6 +436,81 @@ func TestSmokeGatewayServesDeterministicSignedV2PolicyForEnrolledClient(t *testi
 		t.Fatalf("removed Windows traffic exclusions = modes %+v exclusions %+v", removed.TrafficModes, removed.TrafficExclusions)
 	}
 
+	setMacOSTraffic := func(path string) smokePolicyBundle {
+		t.Helper()
+		res := httptest.NewRecorder()
+		gateway.ServeHTTP(res, httptest.NewRequest(http.MethodPost, path, nil))
+		if res.Code != http.StatusOK {
+			t.Fatalf("set macOS traffic control %q = %d %s", path, res.Code, res.Body.String())
+		}
+		policyResponse := requestPolicy(enrollment.Token)
+		if policyResponse.Code != http.StatusOK {
+			t.Fatalf("macOS policy bundle = %d %s", policyResponse.Code, policyResponse.Body.String())
+		}
+		var macBundle smokePolicyBundle
+		if err := json.Unmarshal(policyResponse.Body.Bytes(), &macBundle); err != nil {
+			t.Fatal(err)
+		}
+		return macBundle
+	}
+	macInitial := setMacOSTraffic("/control/traffic-mode?platform=macos&mode=all_plus_exclusions")
+	if macInitial.TrafficModes["macos"] != "all_plus_exclusions" ||
+		len(macInitial.TrafficExclusions["macos"]) != 4+len(smokeMacOSOperatorSafetyExclusions) ||
+		macInitial.TrafficExclusions["macos"][0] != (smokeTrafficExclusion{Type: "host", Value: "excluded-ai.test"}) ||
+		macInitial.EvidenceProof == nil {
+		t.Fatalf("initial macOS traffic policy = modes %+v exclusions %+v proof %+v",
+			macInitial.TrafficModes, macInitial.TrafficExclusions, macInitial.EvidenceProof)
+	}
+	macProofPayload, err := encodeSmokeEvidenceProofPayload(
+		enrollment.TenantID, "device-new", "pb", macInitial.PolicyVersion, macInitial.BundleVersion,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	macSignature, err := base64.RawURLEncoding.DecodeString(macInitial.EvidenceProof.Signature)
+	if err != nil || !ed25519.Verify(ed25519.PublicKey(publicKey), macProofPayload, macSignature) {
+		t.Fatalf("macOS routing bundle evidence proof did not verify: %v", err)
+	}
+	macAIOnly := setMacOSTraffic("/control/traffic-mode?platform=macos&mode=ai_only")
+	macAll := setMacOSTraffic("/control/traffic-mode?platform=macos&mode=all")
+	macRestored := setMacOSTraffic("/control/traffic-mode?platform=macos&mode=all_plus_exclusions")
+	if macAIOnly.TrafficModes["macos"] != "ai_only" || len(macAIOnly.TrafficExclusions["macos"]) != 0 ||
+		macAll.TrafficModes["macos"] != "all" || len(macAll.TrafficExclusions["macos"]) != 0 ||
+		macRestored.TrafficModes["macos"] != "all_plus_exclusions" ||
+		len(macRestored.TrafficExclusions["macos"]) != 4+len(smokeMacOSOperatorSafetyExclusions) {
+		t.Fatalf("macOS routing cycle = ai_only %+v/%+v all %+v/%+v restored %+v/%+v",
+			macAIOnly.TrafficModes, macAIOnly.TrafficExclusions, macAll.TrafficModes, macAll.TrafficExclusions,
+			macRestored.TrafficModes, macRestored.TrafficExclusions)
+	}
+	macReplacement := setMacOSTraffic("/control/traffic-exclusions?platform=macos&stage=replacement")
+	if len(macReplacement.TrafficExclusions["macos"]) != 1+len(smokeMacOSOperatorSafetyExclusions) ||
+		macReplacement.TrafficExclusions["macos"][0] != (smokeTrafficExclusion{Type: "path", Value: "/replacement"}) {
+		t.Fatalf("replacement macOS traffic exclusions = %+v", macReplacement.TrafficExclusions)
+	}
+	macRemoved := setMacOSTraffic("/control/traffic-exclusions?platform=macos&stage=removed")
+	if macRemoved.TrafficModes["macos"] != "all_plus_exclusions" ||
+		len(macRemoved.TrafficExclusions["macos"]) != len(smokeMacOSOperatorSafetyExclusions) {
+		t.Fatalf("removed macOS traffic exclusions = modes %+v exclusions %+v", macRemoved.TrafficModes, macRemoved.TrafficExclusions)
+	}
+	for _, safety := range smokeMacOSOperatorSafetyExclusions {
+		found := false
+		for _, actual := range macRemoved.TrafficExclusions["macos"] {
+			if actual == safety {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("removed macOS test carve-outs also removed operator safety exclusion %+v", safety)
+		}
+	}
+	invalidPlatform := httptest.NewRecorder()
+	gateway.ServeHTTP(invalidPlatform, httptest.NewRequest(http.MethodPost,
+		"/control/traffic-mode?platform=linux&mode=all", nil))
+	if invalidPlatform.Code != http.StatusBadRequest {
+		t.Fatalf("invalid traffic platform = %d %s", invalidPlatform.Code, invalidPlatform.Body.String())
+	}
+
 	if unauthorized := requestPolicy(""); unauthorized.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthorized policy response = %d %s", unauthorized.Code, unauthorized.Body.String())
 	}
@@ -415,6 +622,87 @@ func TestSmokeGatewaySelectsExactNoCapabilityManagedPackByShippedVersion(t *test
 				}
 			}
 		})
+	}
+}
+
+func TestSmokeDesktopPriorityOverrideFixtureUsesExactLocalFiveTenTwentyOrder(t *testing.T) {
+	bundle, err := newSmokePolicyBundle("tenant-new", "device-priority-order")
+	if err != nil {
+		t.Fatal(err)
+	}
+	custom := make(map[string]smokeCustomRule, len(bundle.CustomRules))
+	for _, rule := range bundle.CustomRules {
+		custom[rule.ID] = rule
+	}
+	override := custom["release-smoke-priority-override"]
+	data := custom["release-smoke-data"]
+	monitor := custom["release-smoke-monitor"]
+	if override.Version != 2 || override.ConfiguredAction != "monitor" || override.EffectiveAction != "block" ||
+		override.Priority != 5 || data.Priority != 10 || monitor.Priority != 20 {
+		t.Fatalf("local deterministic custom precedence = override=%+v data=%+v monitor=%+v", override, data, monitor)
+	}
+	// This compact 5/10/20 vector exists only for deterministic native QA. The
+	// production v2 descriptor contract remains the distinct 5/20/50 vector.
+	managedPriority := 0
+	for _, rule := range bundle.ManagedRules {
+		if rule.ID == "R-EN-PII-003" {
+			managedPriority = rule.Priority
+			break
+		}
+	}
+	if managedPriority != 40 {
+		t.Fatalf("managed API-key control priority = %d, want 40", managedPriority)
+	}
+
+	applicationDecision, err := applicationpolicy.Evaluate(bundle.ApplicationPolicy, "claude.ai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	orderedRuleIDs := []string{
+		"release-smoke-priority-override",
+		"release-smoke-data",
+		"release-smoke-monitor",
+		"R-EN-PII-003",
+	}
+	event := smokeUsageEvent{
+		UsageSchemaVersion: smokeUsageSchemaVersion,
+		RequestID:          uuid.NewString(), DeviceID: "device-priority-order", AppID: "smoke-new-app",
+		Source: smokeDesktopUsageSource(), Version: "1.2.3", Provider: "Claude",
+		Model: "claude-wcf-linux-smoke", Host: "claude.ai", Path: "/v1/messages",
+		StatusCode: http.StatusForbidden, Verdict: "block", Detection: override.ID,
+		MatchedRules:  append([]string{"application-policy"}, orderedRuleIDs...),
+		PolicyVersion: bundle.PolicyVersion, BundleVersion: bundle.BundleVersion,
+		ApplicationPolicyVersion: bundle.ApplicationPolicy.Version,
+		ApplicationID:            applicationDecision.ServiceID,
+		ApplicationIntent:        applicationDecision.Intent,
+		ApplicationDisposition:   applicationDecision.Disposition,
+		ApplicationReason:        applicationDecision.ReasonCode,
+		EvidenceProof:            bundle.EvidenceProof,
+	}
+	for _, ruleID := range orderedRuleIDs {
+		event.RuleOutcomes = append(event.RuleOutcomes, smokeDesktopOutcomeFor(t, bundle, ruleID))
+	}
+	if !event.RuleOutcomes[0].OverrideApplied {
+		t.Fatalf("priority override outcome = %+v", event.RuleOutcomes[0])
+	}
+	if err := validateSmokeUsageEvidence(event, bundle, "1.2.3"); err != nil {
+		t.Fatalf("exact local priority/override evidence was rejected: %v", err)
+	}
+
+	misordered := event
+	misordered.MatchedRules = append([]string(nil), event.MatchedRules...)
+	misordered.RuleOutcomes = append([]smokeUsageRuleOutcome(nil), event.RuleOutcomes...)
+	misordered.MatchedRules[2], misordered.MatchedRules[3] = misordered.MatchedRules[3], misordered.MatchedRules[2]
+	misordered.RuleOutcomes[1], misordered.RuleOutcomes[2] = misordered.RuleOutcomes[2], misordered.RuleOutcomes[1]
+	if err := validateSmokeUsageEvidence(misordered, bundle, "1.2.3"); err == nil {
+		t.Fatal("misordered local 5/10/20 evidence was accepted")
+	}
+
+	tamperedOverride := event
+	tamperedOverride.RuleOutcomes = append([]smokeUsageRuleOutcome(nil), event.RuleOutcomes...)
+	tamperedOverride.RuleOutcomes[0].OverrideApplied = false
+	if err := validateSmokeUsageEvidence(tamperedOverride, bundle, "1.2.3"); err == nil {
+		t.Fatal("priority outcome without the signed override marker was accepted")
 	}
 }
 
@@ -659,8 +947,8 @@ func TestSmokeGatewayDesktopPolicyPhasesAreEnrolledDeviceBoundAndUsageValidated(
 	}
 	first := enrollSmokeDesktop(t, gateway, "smoke-new-app", "desktop-device-a", "1.2.3", "build-abc")
 	second := enrollSmokeDesktop(t, gateway, "smoke-new-app", "desktop-device-b", "1.2.3", "build-abc")
-	if first.Token != token || second.Token != token {
-		t.Fatal("desktop smoke credentials were not the deterministic tenant bearer")
+	if first.Token == "" || second.Token == "" || first.Token == second.Token || first.Token == token || second.Token == token {
+		t.Fatal("desktop smoke credentials were not deterministic device-bound bearers")
 	}
 	if response := phaseRequest(first.AppID, first.DeviceID, "denylist", first.Token, "192.0.2.10:41234"); response.Code != http.StatusForbidden {
 		t.Fatalf("non-loopback desktop phase mutation = %d %s", response.Code, response.Body.String())
@@ -1098,7 +1386,7 @@ func TestSmokeGatewayDesktopRoleUsageRequiresIssuedBundleAndExactEvidence(t *tes
 	crossDevice := modelEvent
 	crossDevice.RequestID = uuid.NewString()
 	crossDevice.DeviceID = otherCredentials.DeviceID
-	if response := post(crossDevice); response.Code != http.StatusUnprocessableEntity {
+	if response := smokeJSONRequest(t, gateway, http.MethodPost, "/api/client/usage", crossDevice, otherCredentials.Token); response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("cross-device issued bundle evidence = %d %s", response.Code, response.Body.String())
 	}
 
@@ -1527,7 +1815,7 @@ func TestSmokeGatewaySignedSensorBundleETagDeviceBindingAndPolicyPhases(t *testi
 	}
 	ruleSet := builtin.MustLoad()
 	if got := len(payload.ManagedRules); got != 51 || got != len(ruleSet.Rules)+len(ruleSet.Combos) ||
-		len(payload.CompiledRules.Regex)+len(payload.CompiledRules.Combos) != got || len(payload.CustomRules) != 6 {
+		len(payload.CompiledRules.Regex)+len(payload.CompiledRules.Combos) != got || len(payload.CustomRules) != 7 {
 		t.Fatalf("sensor rule inventory managed=%d compiled=%d custom=%d", len(payload.ManagedRules),
 			len(payload.CompiledRules.Regex)+len(payload.CompiledRules.Combos), len(payload.CustomRules))
 	}
@@ -1541,6 +1829,17 @@ func TestSmokeGatewaySignedSensorBundleETagDeviceBindingAndPolicyPhases(t *testi
 		!payload.Normalizer.Lowercase || payload.ApplicationPolicy.Mode != applicationpolicy.ModeMonitor ||
 		len(payload.Adapters.AIDomains) != 1 || payload.Adapters.AIDomains[0] != "claude.ai" {
 		t.Fatalf("sensor role/normalizer/application policy = %+v %+v %+v", payload.Roles, payload.Normalizer, payload.ApplicationPolicy)
+	}
+	sensorCustom := make(map[string]smokeCustomRule, len(payload.CustomRules))
+	for _, rule := range payload.CustomRules {
+		sensorCustom[rule.ID] = rule
+	}
+	override := sensorCustom["release-smoke-priority-override"]
+	if override.Version != 2 || override.ConfiguredAction != "monitor" ||
+		override.EffectiveAction != "block" || override.Priority != 5 ||
+		len(override.Conditions.Keywords) != 1 ||
+		override.Conditions.Keywords[0] != "wcf-release-smoke-priority-override" {
+		t.Fatalf("sensor priority override = %+v", override)
 	}
 	payloadHash := sha256.Sum256(signedPayload)
 	signature, err := base64.StdEncoding.DecodeString(envelope.Signature)
