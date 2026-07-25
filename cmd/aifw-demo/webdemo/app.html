@@ -9706,7 +9706,7 @@ document.getElementById('userMenu').addEventListener('keydown', function(event) 
    ============================================================================ */
 const wcState = { events:[], policy:null, alerts:[], pendingActivity:null, staged:{}, stagedAdds:[], baseline:null,
   activity:{ shown:25, search:'', sort:'time-new', density:'comfortable', live:true, buffered:0,
-    filters:{provider:new Set(),model:new Set(),user:new Set(),source:new Set(),verdict:new Set(),status:new Set()}, openFacets:new Set(['verdict']), pollTimer:null } };
+    filters:{provider:new Set(),model:new Set(),user:new Set(),source:new Set(),verdict:new Set(),status:new Set()}, openFacets:new Set(['verdict']), pollTimer:null, historyScope:'' } };
 
 const WC_PROV_COLORS = {chatgpt:'#10A37F',openai:'#10A37F',claude:'#C15F3C',anthropic:'#C15F3C',
   gemini:'#1A73E8',google:'#1A73E8',mistral:'#EA580C',perplexity:'#0891B2',deepseek:'#334155',
@@ -10151,13 +10151,13 @@ async function wcActivity(){
     if(evidenceRule){
       const params=new URLSearchParams({tenant_id:TENANT,limit:'500',rule_id:evidenceRule});
       const data=await adminFetch('/api/admin/policy/evidence?'+params).then(r=>r.json());
-      act={events:Array.isArray(data.events)?data.events:[],bufferLimit:null};
+      act={events:Array.isArray(data.events)?data.events:[],bufferLimit:null,historyScope:typeof data.history_scope==='string'?data.history_scope:'durable_last_30_days'};
       A.evidenceNotice=data.notice||(data.evidence_available===false?'Durable structured rule evidence is unavailable for this tenant.':'');
     }else{
       act=await fetchAllProcessActivity();
     }
     if(!isActiveRenderTarget(target)) return;
-    A.events=(act.events||[]).map(wcNormEvent); A.bufferLimit=act.bufferLimit||null; A.lastCount=A.events.length;
+    A.events=(act.events||[]).map(wcNormEvent); A.bufferLimit=act.bufferLimit||null; A.historyScope=act.historyScope||''; A.lastCount=A.events.length;
     target.innerHTML='<div class="wc wc-activity" id="wcActRoot"></div>';
     wcActPaint();
     if(!evidenceRule) wcActStartPolling();
@@ -10197,9 +10197,12 @@ function wcActPaint(){
       <span class="meta"><span class="${e.status>=400?'err':''}">HTTP ${e.status||'—'}</span><span class="${e.latency>2?'slow':''}">${e.latency.toFixed(1)}s</span><span>${wcNum(e.tokens)} tok</span>${e.streaming?'<span>SSE</span>':''}</span>
     </div>`).join('') : `<div class="empty"><b>No events match</b>Loosen a filter or widen the time range — the gateway is still recording.</div>`;
   const more=list.length-A.shown;
+  const durableScope=A.historyScope==='durable_tenant_history';
   const scopeNote=A.evidenceRule
     ? `Rule evidence: ${esc(A.evidenceRule)} · durable structured outcomes, last 30 days`
-    : (A.bufferLimit?`Scope: current gateway process · newest ${wcNum(A.bufferLimit)} requests`:'Scope: current gateway process');
+    : durableScope
+      ? (A.bufferLimit?`Scope: durable tenant history · newest ${wcNum(A.bufferLimit)} requests retained for this tenant`:'Scope: durable tenant history')
+      : (A.bufferLimit?`Scope: current gateway process · newest ${wcNum(A.bufferLimit)} requests`:'Scope: current gateway process');
   const evBanner=A.evidenceRule?`<div class="notice" style="margin:6px 0 10px"><h4>Showing matches for rule <span class="mono">${esc(A.evidenceRule)}</span></h4><p>Read-only durable metadata — raw prompts and responses are not retained here.${A.evidenceNotice?' '+esc(A.evidenceNotice):''}</p><div class="acts"><button class="btn sm" id="wcEvClear">Clear rule filter</button></div></div>`:'';
   root.innerHTML=pageHead({title:t('d.crumb.activity'),desc:esc(t('d.hd.activity.sub')),actions:'<button class="btn" id="wcActExport">Export CSV</button>'})+evBanner+`
     <div class="widget" style="margin-bottom:10px"><div class="an-stats">
@@ -10271,7 +10274,7 @@ function wcActStartPolling(){
       const fresh=(act.events||[]).map(wcNormEvent);
       const delta=Math.max(0,fresh.length-(A.lastCount||0));
       A.lastCount=fresh.length;
-      if(A.live){ A.events=fresh; A.bufferLimit=act.bufferLimit||A.bufferLimit; A.buffered=0; wcActPaint(); }
+      if(A.live){ A.events=fresh; A.bufferLimit=act.bufferLimit||A.bufferLimit; A.historyScope=act.historyScope||A.historyScope; A.buffered=0; wcActPaint(); }
       else if(delta){ A.buffered=(A.buffered||0)+delta; const lb=document.getElementById('wcLiveBtn'); if(lb) lb.innerHTML=`▶ Live <span style="font-family:var(--mono)">${A.buffered}</span>`; }
     }catch(_){}
   },8000);

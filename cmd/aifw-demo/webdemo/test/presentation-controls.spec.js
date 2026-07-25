@@ -227,6 +227,13 @@ describe('presentation control contracts', () => {
     expect(app).not.toContain('let actLastEvents');
   });
 
+  test('fleet activity workspace carries durable history scope through fetch and polling', () => {
+    expect(app).toContain("A.historyScope=act.historyScope||''");
+    expect(app).toContain("A.historyScope==='durable_tenant_history'");
+    expect(app).toContain("Scope: durable tenant history · newest ${wcNum(A.bufferLimit)} requests retained for this tenant");
+    expect(app).toContain("A.historyScope=act.historyScope||A.historyScope");
+  });
+
   test('activity exposes versioned Monitor and Block rule outcomes', () => {
     expect(app).toContain('data-activity-filter="rule_outcome"');
     expect(app).toContain('aria-label="Filter activity by rule outcome"');
