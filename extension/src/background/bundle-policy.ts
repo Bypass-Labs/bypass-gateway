@@ -302,9 +302,12 @@ function validateManagedRule(
   }
   const compiledRule = [...compiled.regex, ...compiled.combos].find(rule => rule.id === value.id);
   if (!compiledRule) throw new Error(`managed rule control ${index} is unknown`);
-  if (compiledRule.action === 'block' && (value.status !== 'active' || value.effective_action !== 'block' ||
-      value.override_locked !== true)) {
-    throw new Error(`fail-closed managed rule ${value.id} was weakened`);
+  // The pack's lock denotes the non-bypassable global-override floor; it does
+  // not prevent an administrator from changing this rule's lifecycle state.
+  // The signed server control is authoritative for active/disabled and
+  // monitor/block configuration, while the static pack fixes lock identity.
+  if (value.override_locked !== (compiledRule.action === 'block')) {
+    throw new Error(`managed rule ${value.id} lock does not match compiled pack`);
   }
   return {
     id: value.id,
@@ -313,6 +316,8 @@ function validateManagedRule(
     configured_action: value.configured_action,
     effective_action: value.effective_action,
     override_locked: value.override_locked,
+    priority: validPriority(value.priority, priorityForSeverity(compiledRule.severity),
+      `managed rule control ${index} priority`),
   };
 }
 
@@ -328,6 +333,11 @@ function validateCustomRule(value: unknown, index: number): CustomRule {
     status: 'active',
     configured_action: value.configured_action,
     effective_action: value.effective_action,
+    // Old cached bundles predate priority. Prefer an existing Block over an
+    // unknown legacy Monitor until the next signed sync can supply the exact
+    // server priority; new bundles always carry an explicit value.
+    priority: validPriority(value.priority, value.effective_action === 'block' ? 1 : 50,
+      `custom rule ${index} priority`),
     conditions: validateConditions(value.conditions, false, `custom rule ${index} conditions`),
     exceptions: validateConditions(value.exceptions, true, `custom rule ${index} exceptions`),
   };
@@ -400,6 +410,22 @@ function validAction(value: unknown): value is 'block' | 'flag' {
 
 function validPolicyAction(value: unknown): value is PolicyRuleAction {
   return typeof value === 'string' && VALID_POLICY_ACTIONS.has(value);
+}
+
+function validPriority(value: unknown, fallback: number, label: string): number {
+  if (value === undefined) return fallback;
+  if (!Number.isSafeInteger(value) || (value as number) <= 0) throw new Error(`${label} is invalid`);
+  return value as number;
+}
+
+function priorityForSeverity(severity: string): number {
+  switch (severity.toLowerCase()) {
+    case 'critical': return 10;
+    case 'high': return 20;
+    case 'medium': return 30;
+    case 'low': return 40;
+    default: return 50;
+  }
 }
 
 function hasControl(value: string): boolean {

@@ -129,10 +129,27 @@ func TestDownloadRedirectBaseRejectsUnsafeConfiguration(t *testing.T) {
 	}
 
 	t.Setenv("WCF_DOWNLOAD_BASE_URL", "http://downloads.example/releases")
-	res := httptest.NewRecorder()
-	(&demoServer{}).handleMSIDownload(res, httptest.NewRequest(http.MethodGet, "/downloads/wcf-client.msi", nil))
-	if res.Code != http.StatusServiceUnavailable || res.Header().Get("Location") != "" {
-		t.Fatalf("unsafe redirect status=%d location=%q", res.Code, res.Header().Get("Location"))
+	srv := &demoServer{}
+	for _, test := range []struct {
+		name  string
+		route string
+		call  func(http.ResponseWriter, *http.Request)
+	}{
+		{name: "Windows MSI", route: "/downloads/wcf-client.msi", call: srv.handleMSIDownload},
+		{name: "Linux raw amd64", route: "/downloads/wcf-client-linux-amd64", call: srv.handleLinuxAMD64Download},
+		{name: "Linux raw arm64", route: "/downloads/wcf-client-linux-arm64", call: srv.handleLinuxARM64Download},
+		{name: "Linux deb amd64", route: "/downloads/wcf-client-linux-amd64.deb", call: srv.handleLinuxAMD64DEBDownload},
+		{name: "Linux deb arm64", route: "/downloads/wcf-client-linux-arm64.deb", call: srv.handleLinuxARM64DEBDownload},
+		{name: "Linux rpm amd64", route: "/downloads/wcf-client-linux-amd64.rpm", call: srv.handleLinuxAMD64RPMDownload},
+		{name: "Linux rpm arm64", route: "/downloads/wcf-client-linux-arm64.rpm", call: srv.handleLinuxARM64RPMDownload},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			res := httptest.NewRecorder()
+			test.call(res, httptest.NewRequest(http.MethodGet, test.route, nil))
+			if res.Code != http.StatusServiceUnavailable || res.Header().Get("Location") != "" {
+				t.Fatalf("unsafe redirect status=%d location=%q", res.Code, res.Header().Get("Location"))
+			}
+		})
 	}
 }
 

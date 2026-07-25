@@ -3,12 +3,14 @@ import { expect, Page, test } from '@playwright/test';
 const adminEmail = process.env.DEMO_ADMIN_EMAIL;
 const adminPassword = process.env.DEMO_ADMIN_PASSWORD;
 const demoOrigin = new URL(process.env.DEMO_URL || 'http://127.0.0.1:48081').origin;
+const scriptedOnlyPresentation = process.env.PLAYWRIGHT_START_SERVER === '1';
 
 type BrowserFailures = {
   consoleErrors: string[];
   pageErrors: string[];
   failedRequests: string[];
   badResponses: string[];
+  dashboardRequests: string[];
 };
 
 function observeBrowser(page: Page): BrowserFailures {
@@ -17,6 +19,7 @@ function observeBrowser(page: Page): BrowserFailures {
     pageErrors: [],
     failedRequests: [],
     badResponses: [],
+    dashboardRequests: [],
   };
   page.on('console', message => {
     if (message.type() === 'error') failures.consoleErrors.push(message.text());
@@ -24,6 +27,11 @@ function observeBrowser(page: Page): BrowserFailures {
   page.on('pageerror', error => failures.pageErrors.push(error.message));
   page.on('requestfailed', request => {
     failures.failedRequests.push(`${request.method()} ${request.url()} (${request.failure()?.errorText || 'failed'})`);
+  });
+  page.on('request', request => {
+    if (request.url().startsWith(`${demoOrigin}/api/dashboard/`)) {
+      failures.dashboardRequests.push(`${request.method()} ${request.url()}`);
+    }
   });
   page.on('response', response => {
     if (response.url().startsWith(`${demoOrigin}/`) && response.status() >= 400) {
@@ -121,6 +129,9 @@ function expectCleanBrowser(
   expect.soft(failures.pageErrors, 'uncaught page errors').toEqual([]);
   expect.soft(unexpectedRequestFailures, 'failed browser requests').toEqual([]);
   expect.soft(unexpectedResponses, 'unexpected same-origin HTTP failures').toEqual([]);
+  if (scriptedOnlyPresentation) {
+    expect.soft(failures.dashboardRequests, 'scripted-only demo must not probe unmounted dashboard routes').toEqual([]);
+  }
 }
 
 async function issueAdminToken(page: Page): Promise<string> {
@@ -134,7 +145,7 @@ async function issueAdminToken(page: Page): Promise<string> {
 }
 
 test.describe('presentation readiness', () => {
-  test('route headers, security policy, and control-plane auth gates are enforced', async ({ request }) => {
+  test('route headers, security policy, and public-demo auth boundaries are enforced', async ({ request }) => {
     const root = await request.get('/');
     expect(root.status()).toBe(200);
     expect(root.headers()['content-type']).toContain('text/html');
@@ -151,9 +162,11 @@ test.describe('presentation readiness', () => {
     expect(config.headers()['content-type']).toContain('application/json');
     expect(config.headers()['cache-control']).toBe('public, max-age=3600');
 
-    const admin = await request.get('/api/admin/roles');
-    expect(admin.status()).toBe(401);
-    expect(admin.headers()['www-authenticate']).toContain('Bearer');
+    const publicRoles = await request.get('/api/admin/roles');
+    expect(publicRoles.status()).toBe(200);
+    const enrollmentCredentials = await request.get('/api/admin/enrollment-credentials?tenant_id=meridian');
+    expect(enrollmentCredentials.status()).toBe(401);
+    expect(enrollmentCredentials.headers()['www-authenticate']).toContain('Bearer');
     const foreignDashboard = await request.get('/api/dashboard/stats?tenant=foreign-tenant');
     expect(foreignDashboard.status()).toBe(401);
   });
@@ -243,10 +256,48 @@ test.describe('presentation readiness', () => {
     await expect(page.locator('.msg-user').first()).toBeVisible({ timeout: 10_000 });
     await expect(page.locator('#stage-beat-label')).toContainText(/Beat 1 of 3/);
 
-    await page.locator('.ws-lang-btn[data-lang="ru"]').click();
+    const securityLens = page.locator('.lens-chip[data-lens="security"]');
+    await securityLens.click();
+    await expect(securityLens).toHaveClass(/active/);
+    const selectedLens = new URL(page.url()).searchParams.get('lens');
+    expect(selectedLens).toBeTruthy();
+
+    const ruReload = page.waitForNavigation({ waitUntil: 'domcontentloaded' });
+    const immediateRUState = await page.locator('.ws-lang-btn[data-lang="ru"]').evaluate(button => {
+      (button as HTMLButtonElement).click();
+      return {
+        url: window.location.href,
+        lang: document.documentElement.lang,
+        organization: document.querySelector<HTMLElement>('[data-i18n="org"]')?.textContent?.trim(),
+      };
+    });
+    expect(new URL(immediateRUState.url).searchParams.get('lang')).toBe('ru');
+    expect(immediateRUState.lang).toBe('ru');
+    expect(immediateRUState.organization).toBe('Меридиан Региональный Банк');
+    await ruReload;
+
+    expect(new URL(page.url()).searchParams.get('lens')).toBe(selectedLens);
+    await expect(page).toHaveURL(/lang=ru/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.locator('[data-i18n="org"]')).toHaveText('Меридиан Региональный Банк');
+    await expect(page.locator('#btn-reset')).toContainText('Сбросить');
+    await expect(page.locator('.lens-chip[data-lens="security"]')).toContainText('Безопасность');
+    await expect(page.locator('.rail-header')).toContainText('Безопасность');
+    await expect(page.locator('.msg-user').first()).toContainText(/[А-Яа-яЁё]/, { timeout: 10_000 });
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    expect(new URL(page.url()).searchParams.get('lens')).toBe(selectedLens);
+    await expect(page).toHaveURL(/lang=ru/);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+    await expect(page.locator('[data-i18n="org"]')).toHaveText('Меридиан Региональный Банк');
+
     await page.locator('.ws-lang-btn[data-lang="en"]').click();
+    expect(new URL(page.url()).searchParams.get('lens')).toBe(selectedLens);
+    await expect(page).toHaveURL(/lang=en/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('[data-i18n="org"]')).toHaveText('Meridian Regional Bank');
+    await expect(page.locator('#btn-reset')).toContainText('Reset');
+    await expect(page.locator('.rail-header')).toContainText('Security');
 
     await page.locator('.drawer-tab[data-drawer="employees"]').click();
     await expect(page.locator('.drawer-panel[data-status="open"]')).toBeVisible();
@@ -255,6 +306,89 @@ test.describe('presentation readiness', () => {
     await expectNoHorizontalOverflow(page, 'desktop demo');
     await page.screenshot({ path: '/tmp/aifw-presentation-demo-desktop.png', fullPage: false });
     expectCleanBrowser(failures);
+  });
+
+  test('read-only demo welcome modal stays contained and reachable at every acceptance viewport', async ({ page }) => {
+    const failures = observeBrowser(page);
+    await page.addInitScript(() => localStorage.removeItem('wcf-visited'));
+    const viewports = [
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 1000 },
+      { width: 1600, height: 1200 },
+    ];
+
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.goto('/app?tenant=meridian&demo=1&view=rules', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
+      const modal = page.locator('#fvOverlay .fv-modal');
+      await expect(modal).toBeVisible();
+      await expect(modal.getByRole('heading', { name: 'Gateway demo is ready' })).toBeVisible();
+
+      const geometry = await modal.evaluate(element => {
+        const box = (target: Element) => {
+          const rect = target.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+        };
+        return {
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          modal: box(element),
+          content: [...element.querySelectorAll('h2, p, button')].map(box),
+          clientWidth: element.clientWidth,
+          scrollWidth: element.scrollWidth,
+          clientHeight: element.clientHeight,
+          scrollHeight: element.scrollHeight,
+          overflowY: getComputedStyle(element).overflowY,
+          maxHeight: Number.parseFloat(getComputedStyle(element).maxHeight),
+        };
+      });
+      expect(geometry.modal.left, `${viewport.width} modal left edge`).toBeGreaterThanOrEqual(0);
+      expect(geometry.modal.top, `${viewport.width} modal top edge`).toBeGreaterThanOrEqual(0);
+      expect(geometry.modal.right, `${viewport.width} modal right edge`).toBeLessThanOrEqual(geometry.viewport.width);
+      expect(geometry.modal.bottom, `${viewport.width} modal bottom edge`).toBeLessThanOrEqual(geometry.viewport.height);
+      expect(geometry.scrollWidth, `${viewport.width} modal content overflows horizontally`).toBeLessThanOrEqual(geometry.clientWidth);
+      expect(geometry.scrollHeight, `${viewport.width} modal content overflows vertically`).toBeLessThanOrEqual(geometry.clientHeight);
+      expect(geometry.overflowY, `${viewport.width} modal needs an internal short-viewport fallback`).toBe('auto');
+      expect(Number.isFinite(geometry.maxHeight), `${viewport.width} modal needs an explicit viewport height bound`).toBe(true);
+      expect(geometry.maxHeight, `${viewport.width} modal max height`).toBeLessThan(geometry.viewport.height);
+      for (const content of geometry.content) {
+        expect(content.left, `${viewport.width} modal content left edge`).toBeGreaterThanOrEqual(geometry.modal.left);
+        expect(content.right, `${viewport.width} modal content right edge`).toBeLessThanOrEqual(geometry.modal.right);
+        expect(content.top, `${viewport.width} modal content top edge`).toBeGreaterThanOrEqual(geometry.modal.top);
+        expect(content.bottom, `${viewport.width} modal content bottom edge`).toBeLessThanOrEqual(geometry.modal.bottom);
+      }
+
+      const actions = modal.getByRole('button');
+      await expect(actions).toHaveCount(2);
+      await expect(actions.first()).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(actions.nth(1)).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(actions.first()).toBeFocused();
+
+      const contentBeforeClose = await page.locator('#content').boundingBox();
+      const scrollBeforeClose = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+      await actions.nth(1).click();
+      await expect(page.locator('#fvOverlay')).toBeHidden();
+      await expect(page.getByRole('heading', { name: 'Rules', exact: true })).toBeVisible();
+      const contentAfterClose = await page.locator('#content').boundingBox();
+      expect({
+        x: contentAfterClose?.x,
+        y: contentAfterClose?.y,
+        width: contentAfterClose?.width,
+      }).toEqual({
+        x: contentBeforeClose?.x,
+        y: contentBeforeClose?.y,
+        width: contentBeforeClose?.width,
+      });
+      expect(await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }))).toEqual(scrollBeforeClose);
+      await page.evaluate(() => localStorage.removeItem('wcf-visited'));
+    }
+    expect(failures.pageErrors).toEqual([]);
+    expect(failures.failedRequests.filter(item => !/GET https:\/\/fonts\.g(?:static|oogleapis)\.com\/\S* \(net::ERR_ABORTED\)/.test(item))).toEqual([]);
+    expect(failures.badResponses.filter(item => !/^401 GET .*\/api\/auth\/session$/.test(item))).toEqual([]);
+    expect(failures.consoleErrors.filter(item => item !== 'Failed to load resource: the server responded with a status of 401 (Unauthorized)')).toEqual([]);
   });
 
   test('built-in login rejects bad credentials and opens the authenticated app', async ({ page }) => {
@@ -283,7 +417,7 @@ test.describe('presentation readiness', () => {
     ]);
   });
 
-  test('authenticated desktop app renders every navigation view and core controls', async ({ page }) => {
+  test('authenticated desktop app renders every visible navigation view and core controls', async ({ page }) => {
     const token = await issueAdminToken(page);
     await page.addInitScript(({ token }) => {
       localStorage.setItem('wcf-auth-token', token);
@@ -294,11 +428,12 @@ test.describe('presentation readiness', () => {
     await page.goto('/app');
     await expect(page.locator('#content .loading')).toHaveCount(0, { timeout: 10_000 });
 
-    const views = [
-      'overview', 'apps', 'rules', 'users', 'roles', 'integrations',
-      'compliance', 'chain', 'devices', 'activity', 'policies', 'playground', 'employees', 'demo', 'distill',
+    const visibleViews = [
+      'overview', 'alerts', 'activity', 'apps', 'compliance', 'chain',
+      'rules', 'users', 'roles', 'guardrails', 'integrations',
+      'devices', 'policies', 'playground',
     ];
-    for (const view of views) {
+    for (const view of visibleViews) {
       const link = page.locator(`.side-link[data-view="${view}"]`);
       await link.click();
       await expect(link).toHaveClass(/on/);

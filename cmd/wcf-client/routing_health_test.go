@@ -40,6 +40,11 @@ func TestRoutingCoverageNeverReportsForeignPACAsReady(t *testing.T) {
 			}, state: routingStatePartial, partial: true,
 		},
 		{
+			name: "retained WCF environment residue is partial", observation: routingObservation{
+				Targets: 1, ForeignEnvironmentValues: 1, RetainedWCFEnvironmentValues: 1,
+			}, state: routingStatePartial, partial: true,
+		},
+		{
 			name: "browser only is partial", observation: routingObservation{Targets: 1, OwnedEnabled: 1},
 			state: routingStatePartial, partial: true,
 		},

@@ -45,7 +45,8 @@ func TestAdminToolsAuthorizationValidationAndMutations(t *testing.T) {
 		want  int
 	}{
 		{name: "unauthenticated", path: "/api/admin/tools?tenant_id=acme", want: http.StatusUnauthorized},
-		{name: "non admin", path: "/api/admin/tools?tenant_id=acme", token: viewer, want: http.StatusForbidden},
+		// Viewers hold read (GET) access to their own tenant's admin state.
+		{name: "viewer reads own tenant", path: "/api/admin/tools?tenant_id=acme", token: viewer, want: http.StatusOK},
 		{name: "wrong tenant", path: "/api/admin/tools?tenant_id=globex", token: admin, want: http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

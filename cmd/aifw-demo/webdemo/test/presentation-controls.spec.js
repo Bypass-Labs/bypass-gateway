@@ -11,6 +11,7 @@ const workspaceBootstrap = readFileSync(new URL('../workspace-bootstrap.js', imp
 const sceneLoop = readFileSync(new URL('../scene-loop.js', import.meta.url), 'utf8');
 const rail = readFileSync(new URL('../rail.js', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api.js', import.meta.url), 'utf8');
+const docs = readFileSync(new URL('../docs.html', import.meta.url), 'utf8');
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const landingI18nKeys = [...landing.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
 
@@ -82,6 +83,15 @@ describe('presentation control contracts', () => {
     expect(app).toContain('Your role can inspect effective policy and immutable history but cannot publish changes.');
     expect(app).toContain("policy.can_manage?'':'disabled'");
     expect(app).toContain('aria-label="Open notifications"');
+  });
+
+  test('client updates are described as notify-only until native installers support automatic installation', () => {
+    expect(app).toContain('automatic fleet installation is not currently supported');
+    expect(app).toContain('<span class="policy-state disabled">Notify only</span>');
+    expect(app).not.toContain('setDeviceAutoUpdateToggle');
+    expect(app).not.toContain('clients update to the latest signed release automatically');
+    expect(docs).toContain('Installation is manual; automatic fleet installation is not currently supported.');
+    expect(docs).not.toContain('whether managed clients install new signed agent releases automatically');
   });
 
   test('admin tenant controls expose only backend-supported state', () => {
@@ -189,7 +199,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain('<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">');
     // Reskin rule card is a keyboard-activatable button that announces it opens the details dialog.
     expect(app).toContain('role="button" tabindex="0" aria-haspopup="dialog"');
-    expect(app).toContain("if(event.key==='Enter'){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}");
+    expect(app).toContain("if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();openPolicyRuleDetails(this.dataset.rule,this)}");
     expect(app).toContain('trapModalFocus(event, modal);');
     expect(app).toContain("if (event.key === 'Escape')");
     expect(app).toContain('if (drawerReturnFocus?.isConnected) drawerReturnFocus.focus();');
@@ -208,11 +218,20 @@ describe('presentation control contracts', () => {
     expect(app).toContain("filters.evidence_rule_id ? '/api/admin/policy/evidence?' : '/api/admin/activity?'");
     expect(app).toContain('id="actExportBtn" onclick="actExportCSV(this)"');
     expect(app).toContain("'Verdict','Rule Outcomes','Evidence Trust','Policy Version','Streaming'");
-    expect(app).toContain('data-summary-scope="process-buffer"');
-    expect(app).toContain('buffered since this gateway started');
+    expect(app).toContain("const isDurableActivity = data.history_scope === 'durable_tenant_history'");
+    expect(app).toContain("isDurableActivity ? 'durable-tenant-history' : 'current-gateway-process'");
+    expect(app).toContain('data-summary-scope="${activitySummaryScope}"');
+    expect(app).toContain('retained for this tenant');
     expect(app.match(/data-summary-scope="current-page"/g)?.length).toBe(4);
     expect(app).not.toContain('actExportCSV(actLastEvents)');
     expect(app).not.toContain('let actLastEvents');
+  });
+
+  test('fleet activity workspace carries durable history scope through fetch and polling', () => {
+    expect(app).toContain("A.historyScope=act.historyScope||''");
+    expect(app).toContain("A.historyScope==='durable_tenant_history'");
+    expect(app).toContain("Scope: durable tenant history · newest ${wcNum(A.bufferLimit)} requests retained for this tenant");
+    expect(app).toContain("A.historyScope=act.historyScope||A.historyScope");
   });
 
   test('activity exposes versioned Monitor and Block rule outcomes', () => {
@@ -231,6 +250,7 @@ describe('presentation control contracts', () => {
     expect(app).toContain('The gateway verified the referenced policy and action metadata, not whether the request content actually matched.');
     expect(app).toContain('activityEvidenceTrust(ev).value');
     expect(app).toContain("!ev.rule_outcomes?.length && ev.matched_rules?.length");
+    expect(app).toContain("v==='observe'||v==='observed'||v==='would_block'||v==='wouldblock'");
   });
 
   test('interaction evidence cannot start or manufacture model training', () => {
@@ -381,6 +401,21 @@ describe('presentation control contracts', () => {
     expect(app).not.toContain('onclick="openPolicyRuleDetails(\'${rule.id}\')"');
   });
 
+  test('activity keeps endpoint and browser source attribution visible and exportable', () => {
+    expect(app).toContain("params.set('source', filters.source)");
+    expect(app).toContain('data-activity-filter="source"');
+    expect(app).toContain('data-activity-source="${esc(e.source)}"');
+    expect(app).toContain("'Source','Provider'");
+    expect(app).toContain('id="wcActExport"');
+    expect(app).toContain("windows:'Windows client'");
+    expect(app).toContain("unknown:'Unknown / legacy'");
+  });
+
+  test('activity search covers every displayed rule evidence field', () => {
+    expect(app).toContain("e.detection,...(e.matched||[]),...(e.rule_outcomes||[]).map(outcome=>outcome.rule_id||'')");
+    expect(app).toContain("e.source+' '+evidence");
+  });
+
   test('application policy exposes three real modes and per-application lifecycle operations', () => {
     for (const mode of ['monitor_only', 'allowlist', 'denylist']) {
       expect(app).toContain(`${mode}: {`);
@@ -488,7 +523,7 @@ describe('presentation control contracts', () => {
     expect(rail).not.toContain('last_verified_at');
     expect(templates).toContain('data-cta="lens:compliance"');
     expect(templates).toContain('data-cta="navigate:compliance-dashboard"');
-	expect(workspaceBootstrap).toContain("encodeURIComponent('/app?view=compliance')");
+	expect(workspaceBootstrap).toContain("window.location.assign('/app?tenant=meridian&demo=1&view=compliance')");
 	});
 
   test('workspace recovery and rail states are bounded and evidence-based', () => {
@@ -597,9 +632,13 @@ describe('page header / side panel / button consistency contracts', () => {
 
   test('panel accessibility (focus-trap, Esc-to-close, scrim, focus restore) is preserved on migration', () => {
     expect(app).toContain('function trapModalFocus(event, modal)');
-    // #drawer closes on scrim click and Esc; wcSheet closes on Esc.
+    // #drawer closes on scrim click; the shared modal handler covers #wcSheet
+    // alongside the other dialogs and restores the control that opened it.
     expect(app).toContain('id="drawerBg" onclick="closeDrawer()"');
-    expect(app).toContain("document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wcSheetOpen)wcCloseSheet();});");
+    expect(app).toContain("const wcSheetDialog = document.getElementById('wcSheet')?.classList.contains('open')");
+    expect(app).toContain('if (wcSheetDialog) wcCloseSheet();');
+    expect(app).toContain('if(wcSheetReturnFocus?.isConnected) wcSheetReturnFocus.focus({preventScroll:true});');
+    expect(app).toContain("Boolean(document.getElementById('wcSheet')?.classList.contains('open'))");
   });
 
   test('the named governed panels open through the shared family, not ad-hoc markup', () => {
