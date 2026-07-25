@@ -2,7 +2,7 @@ package main
 
 import "errors"
 
-var errClientInstanceRunning = errors.New("another WCF Client instance is starting or running")
+var errClientInstanceRunning = errors.New("another WebCook Client instance is starting or running")
 
 func acquireCAStartupLock(configDir string) (func(), error) {
 	return acquireExclusiveFileLock(configDir, ".ca-startup.lock", caStartupLockWait, nil)

@@ -1,0 +1,19 @@
+{
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "asset_filename": "wcf-client-macos-universal",
+  "asset_sha256": "a6fbbe9ab226f6c01116a71e42dc591933d16b07673fd010930aa18e3dce637f",
+  "asset_size": 45652898,
+  "candidate_version": "1.0.224",
+  "codesign_state": "absent",
+  "gatekeeper_state": "rejected",
+  "prior_commit": "af067af2cbca1688d6802f4fed17ed61cc593cc8",
+  "prior_tag": "v1.0.223",
+  "qualification_contract": "macos_prior_release_bootstrap_v1",
+  "repository": "drawrowfly/walter",
+  "schema_version": 1,
+  "trust": "unsigned_raw_binary",
+  "version": "1.0.223"
+}

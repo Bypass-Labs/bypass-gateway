@@ -104,10 +104,15 @@ type demoRuntime struct {
 	// Device fail-safe behavior per tenant (client action when the gateway is
 	// unreachable). Absent key => fail open (default). In-memory for the demo.
 	deviceFailOpen sync.Map
-	// Per-OS traffic routing (tenant => map[os]mode) and client auto-update
-	// (tenant => bool). Config surface only; in-memory for the demo.
+	// Per-OS traffic routing (tenant => map[os]mode) uses these maps only when
+	// Postgres is unavailable. Production reads/writes demo.device_routing_configs
+	// so dashboard and client-sync requests agree across gateway instances.
 	deviceTrafficModes sync.Map
-	deviceAutoUpdate   sync.Map
+	// Client auto-update remains an in-process demo setting.
+	deviceAutoUpdate sync.Map
+	// Per-OS exclusions use the same durable production record as routing modes;
+	// this map is the no-Postgres fallback.
+	deviceTrafficExclusions sync.Map
 	// Directory groups per tenant (tenant => []adminGroup). SSO groups seed from
 	// the org registry; manual groups are admin-created. In-memory for the demo.
 	orgGroups   sync.Map
@@ -145,6 +150,13 @@ func (r *demoRuntime) policyEngine() *policy.Engine {
 		}
 	}
 	return r.pe
+}
+
+// dashboardAvailable reports whether the browser may use the durable dashboard
+// routes. Scripted-only rehearsal mode deliberately keeps the UI on fixture
+// data, even when CI wires Postgres for authenticated control-plane tests.
+func (r *demoRuntime) dashboardAvailable() bool {
+	return r != nil && !r.scriptedOnly && r.dashHandler != nil
 }
 
 // Close drains security audit records before releasing the stores and clients
@@ -661,8 +673,10 @@ func buildDemoRuntime(ctx context.Context, configsDir, fakeLLMAddr, firewallAddr
 	}
 	roleMgr.lifecycle = policyStore
 	// Seed representative device usage so the Activity/Devices screens are not
-	// empty in the demo (real extension traffic still adds to this buffer).
-	seedFleetActivity(fleetStore, emps)
+	// empty in the demo.
+	if err := seedFleetActivity(fleetStore, emps); err != nil {
+		return nil, fmt.Errorf("seed fleet activity: %w", err)
+	}
 
 	initialMode := modeLive
 	if scriptedOnly {

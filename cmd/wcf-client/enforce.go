@@ -6,6 +6,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,7 +57,10 @@ type PolicyEnforcer struct {
 	managedRules         []clientManagedRule
 	customRules          []clientCustomRule
 	failOpen             bool
+	failOpenKnown        bool
+	failOpenTokenDigest  [sha256.Size]byte
 	trafficModes         map[string]string
+	trafficExclusions    map[string][]clientTrafficExclusion
 	synced               bool
 	v2Accepted           bool
 	evidenceProofs       map[string]clientEvidenceProof
@@ -61,6 +68,8 @@ type PolicyEnforcer struct {
 	syncError            string
 	lastSyncedAt         time.Time
 	policySource         string
+	routingReconcilerMu  sync.RWMutex
+	routingReconciler    func(systemProxyPolicy) error
 	cfg                  *Config
 	stopCh               chan struct{}
 	stopOnce             sync.Once
@@ -81,6 +90,25 @@ func NewPolicyEnforcer(cfg *Config) *PolicyEnforcer {
 		cfg:    cfg,
 		stopCh: make(chan struct{}),
 	}
+}
+
+// SetSystemProxyPolicyReconciler installs the synchronous OS-routing boundary
+// used before a newly authenticated policy is published. If reconciliation
+// fails, the old policy remains active and the sync is reported failed.
+func (pe *PolicyEnforcer) SetSystemProxyPolicyReconciler(reconcile func(systemProxyPolicy) error) {
+	pe.routingReconcilerMu.Lock()
+	pe.routingReconciler = reconcile
+	pe.routingReconcilerMu.Unlock()
+}
+
+func (pe *PolicyEnforcer) reconcileSystemProxyPolicy(policy systemProxyPolicy) error {
+	pe.routingReconcilerMu.RLock()
+	reconcile := pe.routingReconciler
+	pe.routingReconcilerMu.RUnlock()
+	if reconcile == nil {
+		return nil
+	}
+	return reconcile(policy.clone())
 }
 
 // Start begins periodic policy sync. Call after enrollment.
@@ -127,8 +155,7 @@ func (pe *PolicyEnforcer) RestoreLastKnownGood() error {
 	if err != nil {
 		return err
 	}
-	pe.applyPolicyBundleAt(bundle, syncedAt, "persisted_lkg")
-	return nil
+	return pe.applyPolicyBundleAt(bundle, syncedAt, "persisted_lkg")
 }
 
 func (pe *PolicyEnforcer) recordSyncFailure(err error) {
@@ -177,6 +204,13 @@ func (pe *PolicyEnforcer) syncOnce() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	// Authenticate the small fail-safe posture carried independently in the
+	// signed device token before attempting the full bundle. If a fresh client
+	// cannot decode that bundle, this trusted posture—not an unsafe default—
+	// decides whether policy-unavailable traffic is allowed or denied.
+	if err := pe.authenticateTokenFailSafePosture(ctx, snap, baseURL); err != nil {
+		slog.Warn("policy_fail_safe_posture_unavailable", "err", err)
+	}
 	// Use the refresh-aware client: org auth tokens expire hourly, so a bare
 	// request would 401 and — without a refresh — policy sync would silently
 	// freeze, leaving the agent on stale policy that never updates. On 401 this
@@ -187,6 +221,7 @@ func (pe *PolicyEnforcer) syncOnce() {
 		v2Query[key] = append([]string(nil), values...)
 	}
 	v2Query.Set("schema_version", "2")
+	v2Query.Set("capability", clientPolicyCapabilityPriorityAdminV1)
 	v2URL := baseURL + "/api/client/policy-bundle?" + v2Query.Encode()
 	raw, status, err := pe.fetchPolicyResponse(ctx, v2URL)
 	if err != nil {
@@ -231,7 +266,10 @@ func (pe *PolicyEnforcer) syncOnce() {
 			pe.recordSyncFailure(fmt.Errorf("persist authenticated policy bundle: %w", err))
 			return
 		}
-		pe.applyPolicyBundleAt(bundle, syncedAt, "gateway")
+		if err := pe.applyPolicyBundleAt(bundle, syncedAt, "gateway"); err != nil {
+			pe.recordSyncFailure(fmt.Errorf("reconcile native routing policy: %w", err))
+			return
+		}
 		slog.Debug("policy_bundle_synced", "bundle_version", bundle.BundleVersion, "policy_version", bundle.PolicyVersion, "roles", len(bundle.Policies), "applications", len(bundle.ApplicationPolicy.Services), "custom_rules", len(bundle.CustomRules))
 		return
 	}
@@ -259,8 +297,97 @@ func (pe *PolicyEnforcer) syncOnce() {
 		pe.recordSyncFailure(fmt.Errorf("decode legacy policy response: %w", err))
 		return
 	}
-	pe.applyLegacyPolicies(legacy)
+	if err := pe.applyLegacyPolicies(legacy); err != nil {
+		pe.recordSyncFailure(fmt.Errorf("reconcile legacy native routing policy: %w", err))
+		return
+	}
 	slog.Debug("legacy_policy_synced", "count", len(legacy.Policies), "assigned_role", legacy.AssignedRole)
+}
+
+func (pe *PolicyEnforcer) authenticateTokenFailSafePosture(ctx context.Context, snapshot ConfigSnapshot, gatewayURL string) error {
+	rawToken := strings.TrimSpace(snapshot.AuthToken)
+	digest := sha256.Sum256([]byte(rawToken))
+	pe.mu.RLock()
+	alreadyAuthenticated := pe.synced || (pe.failOpenKnown && pe.failOpenTokenDigest == digest)
+	pe.mu.RUnlock()
+	if alreadyAuthenticated {
+		return nil
+	}
+	failOpen, err := verifyTokenFailSafePosture(ctx, snapshot, gatewayURL, rawToken)
+	if err != nil {
+		return err
+	}
+	pe.mu.Lock()
+	if !pe.synced {
+		pe.failOpen = failOpen
+		pe.failOpenKnown = true
+		pe.failOpenTokenDigest = digest
+	}
+	pe.mu.Unlock()
+	return nil
+}
+
+func verifyTokenFailSafePosture(ctx context.Context, snapshot ConfigSnapshot, gatewayURL, rawToken string) (bool, error) {
+	parts := strings.Split(rawToken, ".")
+	if len(parts) != 3 || len(rawToken) > 128<<10 {
+		return false, errors.New("device token has no authenticated fail-safe posture")
+	}
+	decodeSegment := func(segment string, maxBytes int) ([]byte, error) {
+		decoded, err := base64.RawURLEncoding.DecodeString(segment)
+		if err != nil || len(decoded) == 0 || len(decoded) > maxBytes || base64.RawURLEncoding.EncodeToString(decoded) != segment {
+			return nil, errors.New("device token is not canonical")
+		}
+		return decoded, nil
+	}
+	headerBytes, err := decodeSegment(parts[0], 4<<10)
+	if err != nil {
+		return false, err
+	}
+	var header struct {
+		Algorithm string `json:"alg"`
+		KeyID     string `json:"kid"`
+	}
+	if err := json.Unmarshal(headerBytes, &header); err != nil || header.Algorithm != "EdDSA" || strings.TrimSpace(header.KeyID) == "" {
+		return false, errors.New("device token has an invalid signing header")
+	}
+	signingKey, err := fetchClientGatewaySigningKey(ctx, gatewayURL, header.KeyID)
+	if err != nil {
+		return false, fmt.Errorf("authenticate device token posture: %w", err)
+	}
+	publicKey, err := clientGatewayPublicKey(signingKey)
+	if err != nil {
+		return false, err
+	}
+	signature, err := decodeSegment(parts[2], ed25519.SignatureSize)
+	if err != nil || len(signature) != ed25519.SignatureSize || !ed25519.Verify(publicKey, []byte(parts[0]+"."+parts[1]), signature) {
+		return false, errors.New("device token posture signature is invalid")
+	}
+	payload, err := decodeSegment(parts[1], 16<<10)
+	if err != nil {
+		return false, err
+	}
+	var claims struct {
+		Issuer         string `json:"iss"`
+		TokenUse       string `json:"token_use"`
+		DeviceID       string `json:"device_id"`
+		PolicyFailOpen *bool  `json:"policy_fail_open"`
+	}
+	if err := json.Unmarshal(payload, &claims); err != nil || claims.PolicyFailOpen == nil ||
+		claims.Issuer != "wcf-gateway" || claims.TokenUse != "access" {
+		return false, errors.New("device token has no authenticated fail-safe posture")
+	}
+	tenantID, err := tokenAudienceTenant(rawToken)
+	if err != nil {
+		return false, err
+	}
+	if snapshot.TenantID != "" && tenantID != snapshot.TenantID {
+		return false, errors.New("device token posture does not match the active tenant")
+	}
+	enrollment, err := policyEnrollmentBindingWithTenant(snapshot, tenantID)
+	if err != nil || claims.DeviceID != enrollment.DeviceID {
+		return false, errors.New("device token posture does not match the active enrollment")
+	}
+	return *claims.PolicyFailOpen, nil
 }
 
 func (pe *PolicyEnforcer) hasAcceptedV2() bool {
@@ -304,7 +431,104 @@ func decodeClientPolicyBundle(raw []byte) (clientPolicyBundleV2, error) {
 	if err := decodePolicyJSON(raw, &bundle); err != nil {
 		return clientPolicyBundleV2{}, err
 	}
-	return validateClientPolicyBundle(bundle)
+	expectedVersion, err := computeWirePolicyBundleVersion(raw)
+	if err != nil {
+		return clientPolicyBundleV2{}, fmt.Errorf("compute policy bundle wire version: %w", err)
+	}
+	return validateClientPolicyBundleAgainstVersion(bundle, expectedVersion)
+}
+
+// computeWirePolicyBundleVersion reconstructs the gateway's bundle-version
+// preimage from the complete top-level JSON object. It preserves every value,
+// including fields this client version does not understand, while replacing
+// bundle_version with its pre-hash empty value and omitting evidence_proof (the
+// gateway adds that proof after hashing). This makes unknown fields safe to
+// ignore without making them unauthenticated.
+func computeWirePolicyBundleVersion(raw []byte) (string, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	token, err := decoder.Token()
+	if err != nil {
+		return "", err
+	}
+	if delimiter, ok := token.(json.Delim); !ok || delimiter != '{' {
+		return "", errors.New("policy bundle must be a JSON object")
+	}
+
+	var preimage bytes.Buffer
+	preimage.WriteByte('{')
+	first := true
+	hasBundleVersion := false
+	seen := make(map[string]struct{})
+	for decoder.More() {
+		keyToken, err := decoder.Token()
+		if err != nil {
+			return "", err
+		}
+		key, ok := keyToken.(string)
+		if !ok {
+			return "", errors.New("policy bundle contains a non-string field name")
+		}
+		if _, duplicate := seen[key]; duplicate {
+			return "", fmt.Errorf("policy bundle contains duplicate field %q", key)
+		}
+		seen[key] = struct{}{}
+
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return "", err
+		}
+		if key == "evidence_proof" {
+			continue
+		}
+		if !first {
+			preimage.WriteByte(',')
+		}
+		first = false
+		encodedKey, _ := json.Marshal(key)
+		preimage.Write(encodedKey)
+		preimage.WriteByte(':')
+		if key == "bundle_version" {
+			hasBundleVersion = true
+			preimage.WriteString(`""`)
+			continue
+		}
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, value); err != nil {
+			return "", err
+		}
+		preimage.Write(compact.Bytes())
+	}
+	closing, err := decoder.Token()
+	if err != nil {
+		return "", err
+	}
+	if delimiter, ok := closing.(json.Delim); !ok || delimiter != '}' {
+		return "", errors.New("policy bundle JSON object is not closed")
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		if err == nil {
+			return "", errors.New("trailing policy data")
+		}
+		return "", fmt.Errorf("trailing policy data: %w", err)
+	}
+	if !hasBundleVersion {
+		return "", errors.New("policy bundle has no bundle_version")
+	}
+	preimage.WriteByte('}')
+	hash := sha256.Sum256(preimage.Bytes())
+	return "pb_" + hex.EncodeToString(hash[:16]), nil
+}
+
+func decodePersistedClientPolicyBundle(raw []byte) (clientPolicyBundleV2, error) {
+	var bundle clientPolicyBundleV2
+	if err := decodePolicyJSON(raw, &bundle); err != nil {
+		return clientPolicyBundleV2{}, err
+	}
+	expectedVersion, err := computeWirePolicyBundleVersion(raw)
+	if err != nil {
+		return clientPolicyBundleV2{}, fmt.Errorf("compute persisted policy bundle wire version: %w", err)
+	}
+	return validatePersistedClientPolicyBundleAgainstVersion(bundle, expectedVersion)
 }
 
 func decodeLegacyClientPolicies(raw []byte) (legacyClientPolicyResponse, error) {
@@ -356,10 +580,15 @@ func decodeStrictPolicyJSON(raw []byte, target any) error {
 }
 
 func (pe *PolicyEnforcer) applyPolicyBundle(bundle clientPolicyBundleV2) {
-	pe.applyPolicyBundleAt(bundle, time.Now().UTC(), "gateway")
+	if err := pe.applyPolicyBundleAt(bundle, time.Now().UTC(), "gateway"); err != nil {
+		pe.recordSyncFailure(fmt.Errorf("reconcile native routing policy: %w", err))
+	}
 }
 
-func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, syncedAt time.Time, source string) {
+func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, syncedAt time.Time, source string) error {
+	if err := pe.reconcileSystemProxyPolicy(systemProxyPolicyForBundle(bundle)); err != nil {
+		return err
+	}
 	pe.mu.Lock()
 	defer pe.mu.Unlock()
 	pe.roles = bundle.Policies
@@ -384,17 +613,24 @@ func (pe *PolicyEnforcer) applyPolicyBundleAt(bundle clientPolicyBundleV2, synce
 	pe.applicationPolicy = bundle.ApplicationPolicy
 	pe.hasApplicationPolicy = true
 	pe.failOpen = bundle.failOpenPosture()
+	pe.failOpenKnown = true
+	pe.failOpenTokenDigest = [sha256.Size]byte{}
 	pe.managedRules = bundle.ManagedRules
 	pe.customRules = bundle.CustomRules
 	pe.trafficModes = bundle.TrafficModes
+	pe.trafficExclusions = bundle.TrafficExclusions
 	pe.synced = true
 	pe.v2Accepted = true
 	pe.syncError = ""
 	pe.lastSyncedAt = syncedAt.UTC()
 	pe.policySource = source
+	return nil
 }
 
-func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) {
+func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) error {
+	if err := pe.reconcileSystemProxyPolicy(systemProxyPolicy{TrafficMode: "ai_only"}); err != nil {
+		return err
+	}
 	pe.mu.Lock()
 	defer pe.mu.Unlock()
 	pe.roles = body.Policies
@@ -405,13 +641,18 @@ func (pe *PolicyEnforcer) applyLegacyPolicies(body legacyClientPolicyResponse) {
 	pe.hasApplicationPolicy = false
 	pe.managedRules = nil
 	pe.customRules = nil
+	pe.failOpen = false
+	pe.failOpenKnown = false
+	pe.failOpenTokenDigest = [sha256.Size]byte{}
 	pe.trafficModes = nil
+	pe.trafficExclusions = nil
 	pe.evidenceProofs = nil
 	pe.evidenceProofOrder = nil
 	pe.synced = true
 	pe.syncError = ""
 	pe.lastSyncedAt = time.Now().UTC()
 	pe.policySource = "legacy_gateway"
+	return nil
 }
 
 func validateClientRoles(roles []ClientRole) error {
@@ -481,23 +722,24 @@ func containsControl(value string) bool {
 
 // BlockVerdict is returned when a request is blocked by a policy.
 type BlockVerdict struct {
-	Blocked                  bool   `json:"blocked"`
-	Mode                     string `json:"mode"`   // block, monitor, shadow
-	Rule                     string `json:"rule"`   // role or rule name
-	Reason                   string `json:"reason"` // human-readable reason
-	Type                     string `json:"type"`   // "model_denied", "pii_blocked"
-	Label                    string `json:"label"`  // e.g. role name, "SSN"
-	Redact                   string `json:"redact"` // redacted match for PII
-	PolicyVersion            string `json:"policy_version,omitempty"`
-	BundleVersion            string `json:"bundle_version,omitempty"`
-	RuleVersion              string `json:"rule_version,omitempty"`
-	ConfiguredAction         string `json:"configured_action,omitempty"`
-	EffectiveAction          string `json:"effective_action,omitempty"`
-	OverrideApplied          bool   `json:"override_applied,omitempty"`
-	ApplicationID            string `json:"application_id,omitempty"`
-	ApplicationIntent        string `json:"application_intent,omitempty"`
-	ApplicationReason        string `json:"application_reason,omitempty"`
-	ApplicationPolicyVersion string `json:"application_policy_version,omitempty"`
+	Blocked                  bool                 `json:"blocked"`
+	Mode                     string               `json:"mode"`   // block, monitor, shadow
+	Rule                     string               `json:"rule"`   // role or rule name
+	Reason                   string               `json:"reason"` // human-readable reason
+	Type                     string               `json:"type"`   // "model_denied", "pii_blocked"
+	Label                    string               `json:"label"`  // e.g. role name, "SSN"
+	Redact                   string               `json:"redact"` // redacted match for PII
+	PolicyVersion            string               `json:"policy_version,omitempty"`
+	BundleVersion            string               `json:"bundle_version,omitempty"`
+	RuleVersion              string               `json:"rule_version,omitempty"`
+	ConfiguredAction         string               `json:"configured_action,omitempty"`
+	EffectiveAction          string               `json:"effective_action,omitempty"`
+	OverrideApplied          bool                 `json:"override_applied,omitempty"`
+	ApplicationID            string               `json:"application_id,omitempty"`
+	ApplicationIntent        string               `json:"application_intent,omitempty"`
+	ApplicationReason        string               `json:"application_reason,omitempty"`
+	ApplicationPolicyVersion string               `json:"application_policy_version,omitempty"`
+	EvidenceProof            *clientEvidenceProof `json:"-"`
 }
 
 // EvaluateProvider checks if a request to a given host/provider/model is blocked
@@ -507,22 +749,34 @@ type BlockVerdict struct {
 // path is the request path, used to avoid blocking non-chat endpoints that
 // legitimately carry no model.
 func (pe *PolicyEnforcer) EvaluateProvider(host, provider, model, path string) *BlockVerdict {
-	pe.mu.RLock()
-	defer pe.mu.RUnlock()
-	if pe.cfg != nil && !pe.synced {
-		return policySyncUnavailableVerdict()
+	return pe.evaluationSnapshot().EvaluateProvider(host, provider, model, path)
+}
+
+func (snapshot policyEvaluationSnapshot) EvaluateProvider(host, provider, model, path string) *BlockVerdict {
+	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
+		return verdict
 	}
 	// Enforcing roles take precedence. Empty/unknown modes fail closed, matching
 	// the gateway's enforcement adapter; monitor and shadow only observe.
-	if verdict := evaluateProviderRoles(pe.roles, func(mode string) bool {
+	if verdict := evaluateProviderRoles(snapshot.roles, func(mode string) bool {
 		return mode != "monitor" && mode != "shadow"
 	}, model, path, true); verdict != nil {
-		return verdict
+		return snapshot.bindPolicyEvidence(verdict)
 	}
-	if verdict := evaluateProviderRoles(pe.roles, func(mode string) bool { return mode == "monitor" }, model, path, false); verdict != nil {
-		return verdict
+	if verdict := evaluateProviderRoles(snapshot.roles, func(mode string) bool { return mode == "monitor" }, model, path, false); verdict != nil {
+		return snapshot.bindPolicyEvidence(verdict)
 	}
-	return evaluateProviderRoles(pe.roles, func(mode string) bool { return mode == "shadow" }, model, path, false)
+	return snapshot.bindPolicyEvidence(evaluateProviderRoles(snapshot.roles, func(mode string) bool { return mode == "shadow" }, model, path, false))
+}
+
+func (snapshot policyEvaluationSnapshot) bindPolicyEvidence(verdict *BlockVerdict) *BlockVerdict {
+	if verdict == nil {
+		return nil
+	}
+	verdict.PolicyVersion = snapshot.policyVersion
+	verdict.BundleVersion = snapshot.bundleVersion
+	verdict.EvidenceProof = snapshot.EvidenceProof()
+	return verdict
 }
 
 func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model, path string, blocked bool) *BlockVerdict {
@@ -580,23 +834,25 @@ func evaluateProviderRoles(roles []ClientRole, include func(string) bool, model,
 // EvaluateContent checks if request body contains PII or sensitive content,
 // based on roles with pii_policy=block.
 func (pe *PolicyEnforcer) EvaluateContent(body string) *BlockVerdict {
-	pe.mu.RLock()
-	defer pe.mu.RUnlock()
-	if pe.cfg != nil && !pe.synced {
-		return policySyncUnavailableVerdict()
+	return pe.evaluationSnapshot().EvaluateContent(body)
+}
+
+func (snapshot policyEvaluationSnapshot) EvaluateContent(body string) *BlockVerdict {
+	if verdict, unavailable := snapshot.unavailablePolicyVerdict(); unavailable {
+		return verdict
 	}
 	detection := detectClientPII(body)
 	if detection == nil {
 		return nil
 	}
-	if role := firstClientPIIRole(pe.roles, func(mode string) bool { return mode != "monitor" && mode != "shadow" }); role != nil {
-		return clientPIIVerdict(*role, detection, true)
+	if role := firstClientPIIRole(snapshot.roles, func(mode string) bool { return mode != "monitor" && mode != "shadow" }); role != nil {
+		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, true))
 	}
-	if role := firstClientPIIRole(pe.roles, func(mode string) bool { return mode == "monitor" }); role != nil {
-		return clientPIIVerdict(*role, detection, false)
+	if role := firstClientPIIRole(snapshot.roles, func(mode string) bool { return mode == "monitor" }); role != nil {
+		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, false))
 	}
-	if role := firstClientPIIRole(pe.roles, func(mode string) bool { return mode == "shadow" }); role != nil {
-		return clientPIIVerdict(*role, detection, false)
+	if role := firstClientPIIRole(snapshot.roles, func(mode string) bool { return mode == "shadow" }); role != nil {
+		return snapshot.bindPolicyEvidence(clientPIIVerdict(*role, detection, false))
 	}
 	return nil
 }

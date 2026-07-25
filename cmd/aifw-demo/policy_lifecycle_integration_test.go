@@ -215,6 +215,45 @@ func TestPGPolicyPublicationValidatesApplicationCatalogWithOneConnection(t *test
 	db.SetMaxOpenConns(8)
 }
 
+func TestPGPolicyPublicationPersistsManagedRuleActionChange(t *testing.T) {
+	store, db, tenantID := newPGPolicyLifecycleTestStore(t)
+	initial, err := store.Snapshot(t.Context(), tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutation := testPolicyMutation(initial.Revision, "pg-managed-rule-monitor-0001", "policy.rule_bulk_publish")
+	mutation.SourceScreen = "rules"
+	mutation.Target = "rules:bulk"
+	mutation.Summary = "Published one managed rule action change."
+	mutation.Details = map[string]any{
+		"changes": []map[string]string{{"rule_id": "R-EN-PI-001", "action": "monitor"}},
+	}
+	next, event, err := store.Mutate(t.Context(), tenantID, mutation, func(document *tenantPolicyDocument) error {
+		document.ManagedRules["R-EN-PI-001"] = managedRuleControl{
+			ConfiguredAction: ruleActionMonitor,
+			Status:           ruleStatusActive,
+			Version:          2,
+			UpdatedAt:        time.Now().UTC(),
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("publish managed action change: %v", err)
+	}
+	if next.Revision != initial.Revision+1 || next.Document.ManagedRules["R-EN-PI-001"].ConfiguredAction != ruleActionMonitor ||
+		event.Action != "policy.rule_bulk_publish" {
+		t.Fatalf("managed action publication next=%+v event=%+v", next, event)
+	}
+	var storedAction string
+	if err := db.QueryRowContext(t.Context(), `SELECT document->'managed_rules'->'R-EN-PI-001'->>'configured_action'
+		FROM demo.policy_heads WHERE tenant_id=$1`, tenantID).Scan(&storedAction); err != nil {
+		t.Fatal(err)
+	}
+	if storedAction != string(ruleActionMonitor) {
+		t.Fatalf("stored managed action=%q, want monitor", storedAction)
+	}
+}
+
 func TestPGPolicyAIInstructionRetentionPublicationSatisfiesActionConstraints(t *testing.T) {
 	store, db, tenantID := newPGPolicyLifecycleTestStore(t)
 	initial, err := store.Snapshot(t.Context(), tenantID)

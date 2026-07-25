@@ -53,7 +53,7 @@ func TestControlPlaneAuth_ProtectsEverySensitiveRouteClass(t *testing.T) {
 		path   string
 		body   string
 	}{
-		{http.MethodGet, "/api/admin/managed-rules", ""},
+		{http.MethodPost, "/api/admin/roles", `{"name":"x","tenant_id":"meridian"}`},
 		{http.MethodPost, "/api/setup/start", `{"tenant":"meridian"}`},
 		{http.MethodPost, "/api/dashboard/report/generate", `{"tenant":"meridian"}`},
 		{http.MethodPost, "/api/dashboard/gdpr/erase", `{"tenant":"meridian"}`},
@@ -87,7 +87,8 @@ func TestControlPlaneAuth_RoleAndTenantIsolation(t *testing.T) {
 		token string
 		want  int
 	}{
-		{name: "non admin", path: "/api/admin/roles?tenant_id=acme", token: viewer, want: http.StatusForbidden},
+		// Viewers hold read (GET) access to their own tenant's admin state.
+		{name: "viewer reads own tenant", path: "/api/admin/roles?tenant_id=acme", token: viewer, want: http.StatusOK},
 		{name: "unregistered tenant admin", path: "/api/admin/roles?tenant_id=globex", token: unregistered, want: http.StatusForbidden},
 		{name: "wrong tenant", path: "/api/admin/roles?tenant_id=globex", token: admin, want: http.StatusForbidden},
 		{name: "implicit meridian is not acme", path: "/api/admin/roles", token: admin, want: http.StatusForbidden},
@@ -332,6 +333,49 @@ func TestControlPlaneAuth_PublicDashboardAllowlistIsExact(t *testing.T) {
 		handler.ServeHTTP(res, req)
 		if res.Code != http.StatusUnauthorized {
 			t.Errorf("protected %s status = %d, want %d", path, res.Code, http.StatusUnauthorized)
+		}
+	}
+}
+
+// The no-account "View demo" dashboard reads Meridian admin state anonymously.
+// Only GETs qualify, only for the demo tenant, and never for the endpoints that
+// expose enrollment secrets, invitations, or server internals.
+func TestControlPlaneAuth_PublicMeridianReadOnlyDemo(t *testing.T) {
+	srv, _ := newControlPlaneTestServer(t)
+
+	public := []string{
+		"/api/admin/roles?tenant_id=meridian",
+		"/api/admin/managed-rules",
+		"/api/admin/catalog",
+		"/api/admin/device-config?tenant_id=meridian",
+	}
+	for _, path := range public {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		res := httptest.NewRecorder()
+		srv.http.Handler.ServeHTTP(res, req)
+		if res.Code == http.StatusUnauthorized || res.Code == http.StatusForbidden {
+			t.Errorf("public demo read %s status = %d, want success", path, res.Code)
+		}
+	}
+
+	protected := []struct {
+		method, path, body string
+	}{
+		{http.MethodGet, "/api/admin/enrollment-credentials?tenant_id=meridian", ""},
+		{http.MethodGet, "/api/admin/invitations?tenant_id=meridian", ""},
+		{http.MethodGet, "/api/admin/operational-metrics", ""},
+		{http.MethodGet, "/api/admin/roles?tenant_id=acme", ""},
+		{http.MethodGet, "/api/admin/roles?tenant_id=meridian&tenant_id=acme", ""},
+		{http.MethodPost, "/api/admin/roles?tenant_id=meridian", `{"name":"x"}`},
+		{http.MethodPut, "/api/admin/device-config?tenant_id=meridian", `{"fail_open":false}`},
+		{http.MethodDelete, "/api/admin/groups?tenant_id=meridian&id=g1", ""},
+	}
+	for _, tt := range protected {
+		req := httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))
+		res := httptest.NewRecorder()
+		srv.http.Handler.ServeHTTP(res, req)
+		if res.Code != http.StatusUnauthorized {
+			t.Errorf("protected %s %s status = %d, want %d", tt.method, tt.path, res.Code, http.StatusUnauthorized)
 		}
 	}
 }

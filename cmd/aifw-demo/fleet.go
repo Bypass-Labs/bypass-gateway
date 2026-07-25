@@ -1,6 +1,6 @@
 // fleet.go — device registry + usage store for admin fleet visibility.
-// Devices are persisted in PostgreSQL when available; usage events stay
-// in an in-memory ring buffer (ephemeral telemetry).
+// Devices and Activity events are persisted in PostgreSQL when available.
+// The in-memory fallback retains a bounded process-local event ring.
 package main
 
 import (
@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,8 +23,10 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/aifw/aifw/internal/applicationpolicy"
 	"github.com/aifw/aifw/internal/audit"
 	"github.com/aifw/aifw/internal/controlplane"
+	"github.com/aifw/aifw/internal/detection/rules"
 	"github.com/aifw/aifw/internal/detection/rules/builtin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -48,48 +51,58 @@ type FleetDevice struct {
 	TotalTokensIn  int    `json:"total_tokens_in"`
 	TotalTokensOut int    `json:"total_tokens_out"`
 	Version        string `json:"version,omitempty"`
-	Role           string `json:"role,omitempty"` // assigned enforcement role name
+	// EnrollmentVersion is trusted schema-one enrollment metadata. Usage
+	// telemetry may update Version for fleet display, but must never update this
+	// compatibility selector provenance.
+	EnrollmentVersion string `json:"-"`
+	Role              string `json:"role,omitempty"` // assigned enforcement role name
 }
 
 // UsageEvent is a single AI usage report from a client.
 type UsageEvent struct {
-	RequestID      string               `json:"request_id"`
-	DeviceID       string               `json:"device_id"`
-	Hostname       string               `json:"hostname"`
-	Username       string               `json:"username"`
-	TenantID       string               `json:"tenant_id"`
-	Source         string               `json:"source,omitempty"` // extension | macos | windows | linux
-	Timestamp      time.Time            `json:"timestamp"`
-	Version        string               `json:"version,omitempty"`
-	Provider       string               `json:"provider"`
-	Model          string               `json:"model,omitempty"`
-	Host           string               `json:"host"`
-	Path           string               `json:"path"`
-	StatusCode     int                  `json:"status_code"`
-	DurationMs     int64                `json:"duration_ms"`
-	InputTokens    int                  `json:"input_tokens,omitempty"`
-	OutputTokens   int                  `json:"output_tokens,omitempty"`
-	TotalTokens    int                  `json:"total_tokens,omitempty"`
-	UserPrompt     string               `json:"user_prompt,omitempty"`
-	AIResponse     string               `json:"ai_response,omitempty"`
-	Streaming      bool                 `json:"streaming,omitempty"`
-	Verdict        string               `json:"verdict,omitempty"`
-	Detection      string               `json:"detection,omitempty"`
-	MatchedRules   []string             `json:"matched_rules,omitempty"`
-	PolicyVersion  string               `json:"policy_version,omitempty"`
-	CatalogVersion string               `json:"catalog_version,omitempty"`
-	BundleVersion  string               `json:"bundle_version,omitempty"`
-	RuleOutcomes   []runtimeRuleOutcome `json:"rule_outcomes,omitempty"`
-	EvidenceTrust  string               `json:"evidence_trust,omitempty"`
+	UsageSchemaVersion       int                           `json:"usage_schema_version,omitempty"`
+	RequestID                string                        `json:"request_id"`
+	DeviceID                 string                        `json:"device_id"`
+	Hostname                 string                        `json:"hostname"`
+	Username                 string                        `json:"username"`
+	TenantID                 string                        `json:"tenant_id"`
+	Source                   string                        `json:"source"` // extension | macos | windows | linux | unknown
+	Timestamp                time.Time                     `json:"timestamp"`
+	Version                  string                        `json:"version,omitempty"`
+	Provider                 string                        `json:"provider"`
+	Model                    string                        `json:"model,omitempty"`
+	Host                     string                        `json:"host"`
+	Path                     string                        `json:"path"`
+	StatusCode               int                           `json:"status_code"`
+	DurationMs               int64                         `json:"duration_ms"`
+	InputTokens              int                           `json:"input_tokens,omitempty"`
+	OutputTokens             int                           `json:"output_tokens,omitempty"`
+	TotalTokens              int                           `json:"total_tokens,omitempty"`
+	UserPrompt               string                        `json:"user_prompt,omitempty"`
+	AIResponse               string                        `json:"ai_response,omitempty"`
+	Streaming                bool                          `json:"streaming,omitempty"`
+	Verdict                  string                        `json:"verdict,omitempty"`
+	Detection                string                        `json:"detection,omitempty"`
+	MatchedRules             []string                      `json:"matched_rules,omitempty"`
+	PolicyVersion            string                        `json:"policy_version,omitempty"`
+	CatalogVersion           string                        `json:"catalog_version,omitempty"`
+	BundleVersion            string                        `json:"bundle_version,omitempty"`
+	ApplicationPolicyVersion string                        `json:"application_policy_version,omitempty"`
+	ApplicationID            string                        `json:"application_id,omitempty"`
+	ApplicationIntent        applicationpolicy.Intent      `json:"application_intent,omitempty"`
+	ApplicationDisposition   applicationpolicy.Disposition `json:"application_disposition,omitempty"`
+	ApplicationReason        string                        `json:"application_reason,omitempty"`
+	RuleOutcomes             []runtimeRuleOutcome          `json:"rule_outcomes,omitempty"`
+	EvidenceTrust            string                        `json:"evidence_trust,omitempty"`
 }
 
-// FleetStore stores fleet devices (PG or in-memory) and usage events (always in-memory).
+// FleetStore stores fleet devices and usage events in PG or memory.
 type FleetStore struct {
 	db *sql.DB // nil = in-memory mode
 
 	mu      sync.RWMutex
 	devices map[string]*FleetDevice // in-memory fallback
-	events  []UsageEvent            // ring buffer, newest last
+	events  []UsageEvent            // in-memory ring buffer, newest last
 	// seenUsage provides bounded idempotency in the in-memory fallback. The
 	// PostgreSQL store uses durable demo.fleet_usage_receipts instead.
 	seenUsage      map[string][sha256.Size]byte
@@ -128,9 +141,19 @@ const maxMemoryUsageReceipts = 4096
 const maxUsageContentRunes = 4096
 
 const (
-	maxClientUsageBodyBytes = 128 << 10
-	clientUsageAuditTimeout = 2 * time.Second
+	maxClientUsageBodyBytes        = 128 << 10
+	clientUsageAuditTimeout        = 2 * time.Second
+	clientUsageSchemaVersion       = 2
+	applicationPolicyMatchedRuleID = "application-policy"
 )
+
+type clientUsageApplicationEvidence struct {
+	PolicyVersion string
+	ApplicationID string
+	Intent        applicationpolicy.Intent
+	Disposition   applicationpolicy.Disposition
+	Reason        string
+}
 
 func NewFleetStore() *FleetStore {
 	return &FleetStore{
@@ -139,8 +162,7 @@ func NewFleetStore() *FleetStore {
 	}
 }
 
-// NewPGFleetStore creates a PostgreSQL-backed fleet store. Devices are persisted;
-// usage events remain in the in-memory ring buffer.
+// NewPGFleetStore creates a PostgreSQL-backed fleet store.
 func NewPGFleetStore(db *sql.DB) *FleetStore {
 	return &FleetStore{db: db}
 }
@@ -172,6 +194,12 @@ func (fs *FleetStore) RegisterDevice(dev *FleetDevice) error {
 		existing.OSVersion = dev.OSVersion
 		existing.Username = dev.Username
 		existing.Email = dev.Email
+		if dev.Version != "" {
+			existing.Version = dev.Version
+		}
+		if dev.EnrollmentVersion != "" {
+			existing.EnrollmentVersion = dev.EnrollmentVersion
+		}
 		existing.TenantID = dev.TenantID
 		existing.AppID = dev.AppID
 		if dev.DeviceCredentialID != "" {
@@ -179,10 +207,11 @@ func (fs *FleetStore) RegisterDevice(dev *FleetDevice) error {
 		}
 		existing.LastSeenAt = dev.LastSeenAt
 	} else {
-		if dev.DeviceCredentialID == "" {
-			dev.DeviceCredentialID = legacyDeviceCredentialID
+		stored := cloneFleetDevice(dev)
+		if stored.DeviceCredentialID == "" {
+			stored.DeviceCredentialID = legacyDeviceCredentialID
 		}
-		fs.devices[key] = dev
+		fs.devices[key] = stored
 	}
 	return nil
 }
@@ -193,8 +222,8 @@ func (fs *FleetStore) registerDevicePG(dev *FleetDevice) error {
 
 func registerFleetDevicePGContext(ctx context.Context, exec sqlContextExecer, dev *FleetDevice) error {
 	result, err := exec.ExecContext(ctx, `
-		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at, device_credential_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE(NULLIF($11, ''), 'legacy'))
+		INSERT INTO demo.fleet_devices (device_id, hostname, os, os_version, username, email, tenant_id, app_id, enrolled_at, last_seen_at, device_credential_id, version, enrollment_version)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE(NULLIF($11, ''), 'legacy'), NULLIF($12, ''), NULLIF($13, ''))
 		ON CONFLICT (tenant_id, device_id) DO UPDATE SET
 			hostname = EXCLUDED.hostname,
 			os = EXCLUDED.os,
@@ -208,11 +237,13 @@ func registerFleetDevicePGContext(ctx context.Context, exec sqlContextExecer, de
 				WHEN $11 = '' THEN demo.fleet_devices.device_credential_id
 				ELSE EXCLUDED.device_credential_id
 			END,
+			version = COALESCE(EXCLUDED.version, demo.fleet_devices.version),
+			enrollment_version = COALESCE(EXCLUDED.enrollment_version, demo.fleet_devices.enrollment_version),
 			revoked_at = CASE WHEN $11 = '' THEN demo.fleet_devices.revoked_at ELSE NULL END
 		WHERE demo.fleet_devices.revoked_at IS NULL
 		   OR (demo.fleet_devices.device_credential_id = 'recovery' AND $11 <> '')`,
 		dev.DeviceID, dev.Hostname, dev.OS, dev.OSVersion, dev.Username, dev.Email,
-		dev.TenantID, dev.AppID, dev.EnrolledAt, dev.LastSeenAt, dev.DeviceCredentialID)
+		dev.TenantID, dev.AppID, dev.EnrolledAt, dev.LastSeenAt, dev.DeviceCredentialID, dev.Version, dev.EnrollmentVersion)
 	if err != nil {
 		return fmt.Errorf("register fleet device: %w", err)
 	}
@@ -329,6 +360,12 @@ func registerClientEnrollmentMemory(ctx context.Context, fleetStore *FleetStore,
 		existing.OSVersion = dev.OSVersion
 		existing.Username = dev.Username
 		existing.Email = dev.Email
+		if dev.Version != "" {
+			existing.Version = dev.Version
+		}
+		if dev.EnrollmentVersion != "" {
+			existing.EnrollmentVersion = dev.EnrollmentVersion
+		}
 		existing.AppID = dev.AppID
 		existing.DeviceCredentialID = dev.DeviceCredentialID
 		existing.LastSeenAt = dev.LastSeenAt
@@ -423,38 +460,130 @@ func (fs *FleetStore) RecordUsageContext(ctx context.Context, ev UsageEvent) err
 	return err
 }
 
-// RecordUsageAcceptedContext reports whether this call committed a new event.
-// Identical idempotent retries return accepted=false so downstream counters do
-// not double-count evidence that was already persisted.
-// SeedActivityEvents appends events directly to the in-memory activity ring
-// buffer (the "current gateway process" scope), bypassing PG receipt
-// idempotency. Used to populate the demo's Activity screen deterministically on
-// every startup — the receipts persist in PG across restarts, so RecordUsage
-// would treat re-seeds as duplicates and never repopulate this process buffer.
-func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) {
+// SeedActivityEvents adds trusted demo-only Activity without changing device
+// counters or usage receipts. PostgreSQL seeds share the same durable,
+// tenant-scoped history as real client events and are idempotent by request ID.
+func (fs *FleetStore) SeedActivityEvents(events []UsageEvent) error {
+	if fs == nil || len(events) == 0 {
+		return nil
+	}
+	prepared := make([]UsageEvent, 0, len(events))
+	for i, ev := range events {
+		ev.Source = normalizedStoredUsageSource(ev.Source)
+		if strings.TrimSpace(ev.RequestID) == "" {
+			ev.RequestID = uuid.NewString()
+		}
+		if strings.TrimSpace(ev.TenantID) == "" {
+			return fmt.Errorf("seed fleet activity event %d: tenant_id is required", i)
+		}
+		if strings.TrimSpace(ev.DeviceID) == "" {
+			return fmt.Errorf("seed fleet activity event %d: device_id is required", i)
+		}
+		if _, err := uuid.Parse(ev.RequestID); err != nil {
+			return fmt.Errorf("seed fleet activity event %d: invalid request_id: %w", i, err)
+		}
+		prepared = append(prepared, ev)
+	}
+	if fs.db != nil {
+		return fs.seedActivityEventsPG(context.Background(), prepared)
+	}
+
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
-	for _, ev := range events {
+	for _, ev := range prepared {
 		if len(fs.events) >= maxFleetEvents {
 			fs.events = fs.events[1:]
 		}
 		fs.events = append(fs.events, ev)
 	}
+	return nil
 }
 
+func (fs *FleetStore) seedActivityEventsPG(ctx context.Context, events []UsageEvent) error {
+	byTenant := make(map[string][]UsageEvent)
+	for _, ev := range events {
+		byTenant[ev.TenantID] = append(byTenant[ev.TenantID], ev)
+	}
+	tenantIDs := make([]string, 0, len(byTenant))
+	for tenantID := range byTenant {
+		tenantIDs = append(tenantIDs, tenantID)
+	}
+	sort.Strings(tenantIDs)
+
+	for _, tenantID := range tenantIDs {
+		if err := fs.seedTenantActivityEventsPG(ctx, tenantID, byTenant[tenantID]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (fs *FleetStore) seedTenantActivityEventsPG(ctx context.Context, tenantID string, events []UsageEvent) error {
+	if len(events) > maxFleetEvents {
+		events = events[len(events)-maxFleetEvents:]
+	}
+	tx, err := fs.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin fleet activity seed transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx,
+		`SELECT pg_advisory_xact_lock(hashtextextended('fleet_activity:' || $1, 0))`,
+		tenantID,
+	); err != nil {
+		return fmt.Errorf("lock tenant fleet activity seed: %w", err)
+	}
+	values := make([]string, 0, len(events))
+	args := make([]any, 0, len(events)*6)
+	for i, ev := range events {
+		eventPayload, err := json.Marshal(ev)
+		if err != nil {
+			return fmt.Errorf("encode fleet activity seed: %w", err)
+		}
+		param := i*6 + 1
+		values = append(values, fmt.Sprintf(
+			"($%d,$%d,$%d,$%d,$%d,$%d)",
+			param, param+1, param+2, param+3, param+4, param+5,
+		))
+		args = append(args, ev.TenantID, ev.RequestID, ev.DeviceID, ev.Timestamp, ev.Source, string(eventPayload))
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO demo.fleet_activity_events
+			(tenant_id, request_id, device_id, observed_at, source, event_payload)
+		VALUES `+strings.Join(values, ",")+`
+		ON CONFLICT (tenant_id, request_id) DO NOTHING`,
+		args...,
+	); err != nil {
+		return fmt.Errorf("persist fleet activity seed: %w", err)
+	}
+	if err := pruneFleetActivityTx(ctx, tx, tenantID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit fleet activity seed: %w", err)
+	}
+	return nil
+}
+
+// RecordUsageAcceptedContext reports whether this call committed a new event.
+// Identical idempotent retries return accepted=false so downstream counters do
+// not double-count evidence that was already persisted.
 func (fs *FleetStore) RecordUsageAcceptedContext(ctx context.Context, ev UsageEvent) (bool, error) {
+	ev.Source = normalizedStoredUsageSource(ev.Source)
+	// Public ingestion assigns this before reaching the store. Preserve the
+	// older direct-store API for internal callers while ensuring every durable
+	// Activity row has a stable primary key.
+	if strings.TrimSpace(ev.RequestID) == "" {
+		ev.RequestID = uuid.NewString()
+	}
 	if len(ev.RuleOutcomes) > 0 && ev.EvidenceTrust != verifiedPolicyEvidenceTrust {
 		return false, errors.New("structured policy evidence is not verified")
 	}
-	var (
-		accepted bool
-		err      error
-	)
 	if fs.db != nil {
-		accepted, err = fs.recordUsagePG(ctx, ev)
-	} else {
-		accepted, err = fs.recordUsageMem(ev)
+		return fs.recordUsagePG(ctx, ev)
 	}
+	accepted, err := fs.recordUsageMem(ev)
 	if err != nil {
 		return false, err
 	}
@@ -462,7 +591,8 @@ func (fs *FleetStore) RecordUsageAcceptedContext(ctx context.Context, ev UsageEv
 		return false, nil
 	}
 
-	// Events always go to the in-memory ring buffer.
+	// The in-memory fallback keeps the same bounded newest-first read model as
+	// PostgreSQL without pretending to survive a process restart.
 	fs.mu.Lock()
 	if len(fs.events) >= maxFleetEvents {
 		fs.events = fs.events[1:]
@@ -476,11 +606,25 @@ func (fs *FleetStore) recordUsagePG(ctx context.Context, ev UsageEvent) (bool, e
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	eventPayload, err := json.Marshal(ev)
+	if err != nil {
+		return false, fmt.Errorf("encode fleet activity event: %w", err)
+	}
 	tx, err := fs.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("begin fleet usage transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	// Serialize one tenant's bounded Activity window across replicas. This
+	// makes the 1,000-row retention boundary exact without blocking unrelated
+	// tenants.
+	if _, err := tx.ExecContext(ctx,
+		`SELECT pg_advisory_xact_lock(hashtextextended('fleet_activity:' || $1, 0))`,
+		ev.TenantID,
+	); err != nil {
+		return false, fmt.Errorf("lock tenant fleet activity: %w", err)
+	}
 
 	if ev.RequestID != "" {
 		fingerprint := usageFingerprint(ev)
@@ -505,6 +649,21 @@ func (fs *FleetStore) recordUsagePG(ctx context.Context, ev UsageEvent) (bool, e
 			}
 			if !bytes.Equal(existing, fingerprint[:]) {
 				return false, errUsageConflict
+			}
+			// Receipts created by an older binary predate the durable Activity
+			// read model. An identical client retry can safely backfill the
+			// missing event without incrementing fleet counters again.
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO demo.fleet_activity_events
+					(tenant_id, request_id, device_id, observed_at, source, event_payload)
+				VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (tenant_id, request_id) DO NOTHING`,
+				ev.TenantID, ev.RequestID, ev.DeviceID, ev.Timestamp, ev.Source, string(eventPayload),
+			); err != nil {
+				return false, fmt.Errorf("backfill fleet activity event: %w", err)
+			}
+			if err := pruneFleetActivityTx(ctx, tx, ev.TenantID); err != nil {
+				return false, err
 			}
 			if err := tx.Commit(); err != nil {
 				return false, fmt.Errorf("commit duplicate fleet usage: %w", err)
@@ -546,10 +705,39 @@ func (fs *FleetStore) recordUsagePG(ctx context.Context, ev UsageEvent) (bool, e
 	if updated != 1 {
 		return false, errDeviceRevoked
 	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO demo.fleet_activity_events
+			(tenant_id, request_id, device_id, observed_at, source, event_payload)
+		VALUES ($1, $2, $3, $4, $5, $6)`,
+		ev.TenantID, ev.RequestID, ev.DeviceID, ev.Timestamp, ev.Source, string(eventPayload),
+	); err != nil {
+		return false, fmt.Errorf("persist fleet activity event: %w", err)
+	}
+	if err := pruneFleetActivityTx(ctx, tx, ev.TenantID); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit fleet usage: %w", err)
 	}
 	return true, nil
+}
+
+func pruneFleetActivityTx(ctx context.Context, tx *sql.Tx, tenantID string) error {
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM demo.fleet_activity_events
+		WHERE tenant_id = $1
+		  AND request_id IN (
+			SELECT request_id
+			FROM demo.fleet_activity_events
+			WHERE tenant_id = $1
+			ORDER BY observed_at DESC, request_id DESC
+			OFFSET $2
+		  )`,
+		tenantID, maxFleetEvents,
+	); err != nil {
+		return fmt.Errorf("prune fleet activity history: %w", err)
+	}
+	return nil
 }
 
 func (fs *FleetStore) recordUsageMem(ev UsageEvent) (bool, error) {
@@ -688,7 +876,7 @@ func (fs *FleetStore) devicesPG(ctx context.Context, tenantID string) ([]FleetDe
 	}
 	rows, err := fs.db.QueryContext(ctx, `SELECT device_id, hostname, os, os_version, username, email,
 			tenant_id, app_id, enrolled_at, last_seen_at, total_requests, total_tokens_in,
-			total_tokens_out, COALESCE(version, ''), COALESCE(role, '')
+			total_tokens_out, COALESCE(version, ''), COALESCE(enrollment_version, ''), COALESCE(role, '')
 			FROM demo.fleet_devices WHERE tenant_id = $1 AND revoked_at IS NULL ORDER BY last_seen_at DESC`, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list fleet devices: %w", err)
@@ -699,7 +887,7 @@ func (fs *FleetStore) devicesPG(ctx context.Context, tenantID string) ([]FleetDe
 		var d FleetDevice
 		if err := rows.Scan(&d.DeviceID, &d.Hostname, &d.OS, &d.OSVersion, &d.Username, &d.Email,
 			&d.TenantID, &d.AppID, &d.EnrolledAt, &d.LastSeenAt, &d.TotalRequests, &d.TotalTokensIn,
-			&d.TotalTokensOut, &d.Version, &d.Role); err != nil {
+			&d.TotalTokensOut, &d.Version, &d.EnrollmentVersion, &d.Role); err != nil {
 			return nil, fmt.Errorf("scan fleet device: %w", err)
 		}
 		out = append(out, d)
@@ -716,7 +904,7 @@ func (fs *FleetStore) SetDeviceVersion(tenantID, deviceID, version string) {
 }
 
 func (fs *FleetStore) SetDeviceVersionContext(ctx context.Context, tenantID, deviceID, version string) (bool, error) {
-	if tenantID == "" {
+	if fs == nil || tenantID == "" || !validDeviceID.MatchString(deviceID) {
 		return false, nil
 	}
 	if fs.db != nil {
@@ -741,6 +929,69 @@ func (fs *FleetStore) SetDeviceVersionContext(ctx context.Context, tenantID, dev
 	}
 	fs.mu.Unlock()
 	return active, nil
+}
+
+// GetDeviceVersionContext returns the latest display version for one active
+// tenant-scoped device. This value may be updated by usage telemetry; callers
+// that need trusted enrollment provenance must use
+// GetDeviceEnrollmentVersionContext.
+func (fs *FleetStore) GetDeviceVersionContext(ctx context.Context, tenantID, deviceID string) (string, error) {
+	if fs == nil || tenantID == "" || !validDeviceID.MatchString(deviceID) {
+		return "", nil
+	}
+	if fs.db != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		var version string
+		err := fs.db.QueryRowContext(ctx, `SELECT COALESCE(version, '')
+			FROM demo.fleet_devices
+			WHERE tenant_id = $1 AND device_id = $2 AND revoked_at IS NULL`, tenantID, deviceID).Scan(&version)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("get fleet device version: %w", err)
+		}
+		return version, nil
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+	if dev, ok := fs.devices[fleetDeviceKey(tenantID, deviceID)]; ok && dev.RevokedAt == nil {
+		return dev.Version, nil
+	}
+	return "", nil
+}
+
+// GetDeviceEnrollmentVersionContext returns trusted schema-one enrollment
+// metadata for one active tenant-scoped device. Empty means that the device has
+// not completed a versioned enrollment; storage errors are always propagated.
+func (fs *FleetStore) GetDeviceEnrollmentVersionContext(ctx context.Context, tenantID, deviceID string) (string, error) {
+	if fs == nil || tenantID == "" || !validDeviceID.MatchString(deviceID) {
+		return "", nil
+	}
+	if fs.db != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		var version string
+		err := fs.db.QueryRowContext(ctx, `SELECT COALESCE(enrollment_version, '')
+			FROM demo.fleet_devices
+			WHERE tenant_id = $1 AND device_id = $2 AND revoked_at IS NULL`, tenantID, deviceID).Scan(&version)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("get fleet device enrollment version: %w", err)
+		}
+		return version, nil
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+	if dev, ok := fs.devices[fleetDeviceKey(tenantID, deviceID)]; ok && dev.RevokedAt == nil {
+		return dev.EnrollmentVersion, nil
+	}
+	return "", nil
 }
 
 // SetDeviceRole updates the role field on a device.
@@ -937,36 +1188,89 @@ func (s *demoServer) revokeClientDevice(ctx context.Context, tenantID, deviceID 
 // RecentActivity returns the most recent n events for a tenant.
 // Returns empty if tenantID is empty (never leak cross-tenant data).
 func (fs *FleetStore) RecentActivity(tenantID string, n int) []UsageEvent {
-	if tenantID == "" {
-		return nil
+	events, _ := fs.RecentActivityContext(context.Background(), tenantID, n)
+	return events
+}
+
+// RecentActivityContext returns the tenant's bounded Activity history from
+// the shared PostgreSQL read model, or from the process-local memory fallback.
+func (fs *FleetStore) RecentActivityContext(ctx context.Context, tenantID string, n int) ([]UsageEvent, error) {
+	if tenantID == "" || n <= 0 {
+		return nil, nil
 	}
+	if n > maxFleetEvents {
+		n = maxFleetEvents
+	}
+	if fs.db != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		rows, err := fs.db.QueryContext(ctx, `
+			SELECT request_id::text, device_id, observed_at, source, event_payload
+			FROM demo.fleet_activity_events
+			WHERE tenant_id = $1
+			ORDER BY observed_at DESC, request_id DESC
+			LIMIT $2`,
+			tenantID, n,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("query fleet activity: %w", err)
+		}
+		defer rows.Close()
+
+		events := make([]UsageEvent, 0, n)
+		for rows.Next() {
+			var (
+				requestID, deviceID, source string
+				observedAt                  time.Time
+				payload                     []byte
+			)
+			if err := rows.Scan(&requestID, &deviceID, &observedAt, &source, &payload); err != nil {
+				return nil, fmt.Errorf("scan fleet activity: %w", err)
+			}
+			var event UsageEvent
+			if err := json.Unmarshal(payload, &event); err != nil {
+				return nil, fmt.Errorf("decode fleet activity event: %w", err)
+			}
+			// Tenant and identity columns are authoritative partition keys.
+			// Rebind them after JSON decoding so a malformed stored payload
+			// cannot escape its tenant or disagree with the durable key.
+			event.TenantID = tenantID
+			event.RequestID = requestID
+			event.DeviceID = deviceID
+			event.Source = source
+			event.Timestamp = observedAt.UTC()
+			events = append(events, event)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("read fleet activity: %w", err)
+		}
+		return events, nil
+	}
+
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
-	var out []UsageEvent
+	out := make([]UsageEvent, 0, min(n, len(fs.events)))
 	for i := len(fs.events) - 1; i >= 0 && len(out) < n; i-- {
 		ev := fs.events[i]
 		if ev.TenantID == tenantID {
 			out = append(out, ev)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // RecentActivityFiltered returns filtered and paginated events.
 // Also returns the total count of matching events (before offset/limit).
-func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int, provider, model, user, status, verdict, ruleOutcome, search string) ([]UsageEvent, int) {
-	if tenantID == "" {
-		return nil, 0
-	}
+func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int, provider, model, user, source, status, verdict, ruleOutcome, search string) ([]UsageEvent, int) {
+	allEvents, _ := fs.RecentActivityContext(context.Background(), tenantID, maxFleetEvents)
+	return filterRecentActivity(allEvents, limit, offset, provider, model, user, source, status, verdict, ruleOutcome, search)
+}
+
+func filterRecentActivity(allEvents []UsageEvent, limit, offset int, provider, model, user, source, status, verdict, ruleOutcome, search string) ([]UsageEvent, int) {
 	searchLower := strings.ToLower(search)
-	fs.mu.RLock()
-	defer fs.mu.RUnlock()
 	var matched []UsageEvent
-	for i := len(fs.events) - 1; i >= 0; i-- {
-		ev := fs.events[i]
-		if ev.TenantID != tenantID {
-			continue
-		}
+	for _, ev := range allEvents {
 		if provider != "" && !strings.EqualFold(ev.Provider, provider) {
 			continue
 		}
@@ -974,6 +1278,9 @@ func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int,
 			continue
 		}
 		if user != "" && !strings.EqualFold(ev.Username, user) {
+			continue
+		}
+		if source != "" && !strings.EqualFold(ev.Source, source) {
 			continue
 		}
 		if status == "ok" && ev.StatusCode >= 400 {
@@ -989,9 +1296,13 @@ func (fs *FleetStore) RecentActivityFiltered(tenantID string, limit, offset int,
 			continue
 		}
 		if searchLower != "" {
-			hay := strings.ToLower(ev.RequestID + " " + ev.DeviceID + " " + ev.Provider + " " + ev.Model + " " + ev.Username + " " +
+			ruleOutcomeIDs := make([]string, 0, len(ev.RuleOutcomes))
+			for _, outcome := range ev.RuleOutcomes {
+				ruleOutcomeIDs = append(ruleOutcomeIDs, outcome.RuleID)
+			}
+			hay := strings.ToLower(ev.RequestID + " " + ev.DeviceID + " " + ev.Provider + " " + ev.Model + " " + ev.Username + " " + ev.Source + " " +
 				ev.Host + " " + ev.Path + " " + ev.UserPrompt + " " + ev.AIResponse + " " + ev.Verdict + " " + ev.Detection + " " +
-				strings.Join(ev.MatchedRules, " "))
+				strings.Join(ev.MatchedRules, " ") + " " + strings.Join(ruleOutcomeIDs, " "))
 			if !strings.Contains(hay, searchLower) {
 				continue
 			}
@@ -1029,32 +1340,38 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		RequestID     string               `json:"request_id,omitempty"`
-		DeviceID      string               `json:"device_id"`
-		Hostname      string               `json:"hostname"`
-		Username      string               `json:"username"`
-		AppID         string               `json:"app_id"`
-		Source        string               `json:"source,omitempty"`
-		Version       string               `json:"version,omitempty"`
-		Provider      string               `json:"provider"`
-		Model         string               `json:"model,omitempty"`
-		Host          string               `json:"host"`
-		Path          string               `json:"path"`
-		StatusCode    int                  `json:"status_code"`
-		DurationMs    int64                `json:"duration_ms"`
-		InputTokens   int                  `json:"input_tokens,omitempty"`
-		OutputTokens  int                  `json:"output_tokens,omitempty"`
-		TotalTokens   int                  `json:"total_tokens,omitempty"`
-		UserPrompt    string               `json:"user_prompt,omitempty"`
-		AIResponse    string               `json:"ai_response,omitempty"`
-		Streaming     bool                 `json:"streaming,omitempty"`
-		Verdict       string               `json:"verdict,omitempty"`
-		Detection     string               `json:"detection,omitempty"`
-		MatchedRules  []string             `json:"matched_rules,omitempty"`
-		PolicyVersion string               `json:"policy_version,omitempty"`
-		BundleVersion string               `json:"bundle_version,omitempty"`
-		RuleOutcomes  []runtimeRuleOutcome `json:"rule_outcomes,omitempty"`
-		EvidenceProof *evidenceProof       `json:"evidence_proof,omitempty"`
+		UsageSchemaVersion       int                            `json:"usage_schema_version,omitempty"`
+		RequestID                string                         `json:"request_id,omitempty"`
+		DeviceID                 string                         `json:"device_id"`
+		Hostname                 string                         `json:"hostname"`
+		Username                 string                         `json:"username"`
+		AppID                    string                         `json:"app_id"`
+		Source                   string                         `json:"source,omitempty"`
+		Version                  string                         `json:"version,omitempty"`
+		Provider                 string                         `json:"provider"`
+		Model                    string                         `json:"model,omitempty"`
+		Host                     string                         `json:"host"`
+		Path                     string                         `json:"path"`
+		StatusCode               int                            `json:"status_code"`
+		DurationMs               int64                          `json:"duration_ms"`
+		InputTokens              int                            `json:"input_tokens,omitempty"`
+		OutputTokens             int                            `json:"output_tokens,omitempty"`
+		TotalTokens              int                            `json:"total_tokens,omitempty"`
+		UserPrompt               string                         `json:"user_prompt,omitempty"`
+		AIResponse               string                         `json:"ai_response,omitempty"`
+		Streaming                bool                           `json:"streaming,omitempty"`
+		Verdict                  string                         `json:"verdict,omitempty"`
+		Detection                string                         `json:"detection,omitempty"`
+		MatchedRules             []string                       `json:"matched_rules,omitempty"`
+		PolicyVersion            string                         `json:"policy_version,omitempty"`
+		BundleVersion            string                         `json:"bundle_version,omitempty"`
+		ApplicationPolicyVersion *string                        `json:"application_policy_version,omitempty"`
+		ApplicationID            *string                        `json:"application_id,omitempty"`
+		ApplicationIntent        *applicationpolicy.Intent      `json:"application_intent,omitempty"`
+		ApplicationDisposition   *applicationpolicy.Disposition `json:"application_disposition,omitempty"`
+		ApplicationReason        *string                        `json:"application_reason,omitempty"`
+		RuleOutcomes             []runtimeRuleOutcome           `json:"rule_outcomes,omitempty"`
+		EvidenceProof            *evidenceProof                 `json:"evidence_proof,omitempty"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxClientUsageBodyBytes)
 	decoder := json.NewDecoder(r.Body)
@@ -1090,6 +1407,22 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 	req.Detection = strings.TrimSpace(req.Detection)
 	req.PolicyVersion = strings.TrimSpace(req.PolicyVersion)
 	req.BundleVersion = strings.TrimSpace(req.BundleVersion)
+	source, err := normalizeClientUsageSource(req.UsageSchemaVersion, req.Source)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_usage_schema"})
+		return
+	}
+	if req.UsageSchemaVersion == 0 && usageApplicationFieldsPresent(
+		req.ApplicationPolicyVersion,
+		req.ApplicationID,
+		req.ApplicationIntent,
+		req.ApplicationDisposition,
+		req.ApplicationReason,
+	) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "application evidence requires usage_schema_version=2", "code": "invalid_usage_schema"})
+		return
+	}
+	req.Source = source
 	if req.Provider == "" || len(req.Provider) > 64 || len(req.Model) > 128 || len(req.Path) > 2048 ||
 		len(req.Hostname) > 255 || len(req.Username) > 320 || len(req.Version) > 64 || len(req.Detection) > 512 ||
 		len(req.PolicyVersion) > 128 || len(req.BundleVersion) > 128 {
@@ -1111,24 +1444,55 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid reported verdict"})
 		return
 	}
-	matchedRules, err := normalizeUsageRules(req.MatchedRules)
+	var matchedRules []string
+	if req.UsageSchemaVersion == clientUsageSchemaVersion {
+		matchedRules, err = normalizeCurrentUsageRules(req.MatchedRules)
+	} else {
+		matchedRules, err = normalizeUsageRules(req.MatchedRules)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	req.MatchedRules = matchedRules
-	ruleOutcomes, err := normalizeUsageRuleOutcomes(req.PolicyVersion, req.RuleOutcomes)
+	var ruleOutcomes []runtimeRuleOutcome
+	if req.UsageSchemaVersion == clientUsageSchemaVersion {
+		ruleOutcomes, err = normalizeCurrentUsageRuleOutcomes(req.PolicyVersion, req.RuleOutcomes)
+	} else {
+		ruleOutcomes, err = normalizeUsageRuleOutcomes(req.PolicyVersion, req.RuleOutcomes)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	req.RuleOutcomes = ruleOutcomes
-	for _, outcome := range ruleOutcomes {
-		if !containsFold(req.MatchedRules, outcome.RuleID) {
-			req.MatchedRules = append(req.MatchedRules, outcome.RuleID)
+	var applicationEvidence *clientUsageApplicationEvidence
+	if req.UsageSchemaVersion == clientUsageSchemaVersion {
+		applicationEvidence, err = normalizeUsageApplicationEvidence(
+			req.PolicyVersion,
+			req.MatchedRules,
+			req.ApplicationPolicyVersion,
+			req.ApplicationID,
+			req.ApplicationIntent,
+			req.ApplicationDisposition,
+			req.ApplicationReason,
+		)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_policy_evidence"})
+			return
 		}
+		if err := validateCurrentUsageRuleIdentity(req.MatchedRules, req.RuleOutcomes); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": "invalid_policy_evidence"})
+			return
+		}
+	} else {
+		for _, outcome := range ruleOutcomes {
+			if !containsFold(req.MatchedRules, outcome.RuleID) {
+				req.MatchedRules = append(req.MatchedRules, outcome.RuleID)
+			}
+		}
+		sort.Strings(req.MatchedRules)
 	}
-	sort.Strings(req.MatchedRules)
 	if req.InputTokens < 0 || req.OutputTokens < 0 || req.TotalTokens < 0 ||
 		req.InputTokens > 100_000_000 || req.OutputTokens > 100_000_000 || req.TotalTokens > 200_000_000 ||
 		req.DurationMs < 0 || req.DurationMs > int64((24*time.Hour)/time.Millisecond) ||
@@ -1185,9 +1549,25 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "reported policy evidence proof is invalid", "code": "policy_evidence_proof_mismatch"})
 			return
 		}
-		if err := s.verifyUsagePolicyEvidence(r.Context(), rec.TenantID, req.PolicyVersion, req.RuleOutcomes); err != nil {
+		verifyPolicyEvidence := s.verifyUsagePolicyEvidence
+		if req.UsageSchemaVersion == clientUsageSchemaVersion {
+			verifyPolicyEvidence = s.verifyCurrentUsagePolicyEvidence
+		}
+		if err := verifyPolicyEvidence(r.Context(), rec.TenantID, req.PolicyVersion, req.RuleOutcomes); err != nil {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "reported policy evidence does not match the published policy", "code": "policy_evidence_mismatch"})
 			return
+		}
+		if req.UsageSchemaVersion == clientUsageSchemaVersion {
+			if s.rt.toolsStore == nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "application policy evidence verification unavailable", "code": "policy_evidence_unavailable"})
+				return
+			}
+			if err := s.verifyUsageApplicationEvidence(
+				r.Context(), rec.TenantID, req.PolicyVersion, req.Host, applicationEvidence,
+			); err != nil {
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "reported application evidence does not match the published policy", "code": "application_evidence_mismatch"})
+				return
+			}
 		}
 	}
 	requestID, err := normalizeUsageRequestID(req.RequestID)
@@ -1201,40 +1581,42 @@ func (s *demoServer) handleClientUsage(w http.ResponseWriter, r *http.Request) {
 		userPrompt = truncateUsageContent(req.UserPrompt)
 		aiResponse = truncateUsageContent(req.AIResponse)
 	}
-	// Usage posted to /api/client/usage without an explicit source is the
-	// browser extension (the canonical client); desktop clients set their OS.
-	source := req.Source
-	if source == "" {
-		source = "extension"
-	}
 	ev := UsageEvent{
-		RequestID:     requestID,
-		DeviceID:      req.DeviceID,
-		Hostname:      req.Hostname,
-		Username:      req.Username,
-		TenantID:      rec.TenantID,
-		Source:        source,
-		Timestamp:     time.Now(),
-		Version:       req.Version,
-		Provider:      req.Provider,
-		Model:         req.Model,
-		Host:          req.Host,
-		Path:          req.Path,
-		StatusCode:    req.StatusCode,
-		DurationMs:    req.DurationMs,
-		InputTokens:   req.InputTokens,
-		OutputTokens:  req.OutputTokens,
-		TotalTokens:   req.TotalTokens,
-		UserPrompt:    userPrompt,
-		AIResponse:    aiResponse,
-		Streaming:     req.Streaming,
-		Verdict:       req.Verdict,
-		Detection:     req.Detection,
-		MatchedRules:  req.MatchedRules,
-		PolicyVersion: req.PolicyVersion,
-		BundleVersion: req.BundleVersion,
-		RuleOutcomes:  req.RuleOutcomes,
-		EvidenceTrust: usageEvidenceTrust(req.PolicyVersion),
+		UsageSchemaVersion: req.UsageSchemaVersion,
+		RequestID:          requestID,
+		DeviceID:           req.DeviceID,
+		Hostname:           req.Hostname,
+		Username:           req.Username,
+		TenantID:           rec.TenantID,
+		Source:             source,
+		Timestamp:          time.Now(),
+		Version:            req.Version,
+		Provider:           req.Provider,
+		Model:              req.Model,
+		Host:               req.Host,
+		Path:               req.Path,
+		StatusCode:         req.StatusCode,
+		DurationMs:         req.DurationMs,
+		InputTokens:        req.InputTokens,
+		OutputTokens:       req.OutputTokens,
+		TotalTokens:        req.TotalTokens,
+		UserPrompt:         userPrompt,
+		AIResponse:         aiResponse,
+		Streaming:          req.Streaming,
+		Verdict:            req.Verdict,
+		Detection:          req.Detection,
+		MatchedRules:       req.MatchedRules,
+		PolicyVersion:      req.PolicyVersion,
+		BundleVersion:      req.BundleVersion,
+		RuleOutcomes:       req.RuleOutcomes,
+		EvidenceTrust:      usageEvidenceTrust(req.PolicyVersion),
+	}
+	if applicationEvidence != nil {
+		ev.ApplicationPolicyVersion = applicationEvidence.PolicyVersion
+		ev.ApplicationID = applicationEvidence.ApplicationID
+		ev.ApplicationIntent = applicationEvidence.Intent
+		ev.ApplicationDisposition = applicationEvidence.Disposition
+		ev.ApplicationReason = applicationEvidence.Reason
 	}
 
 	// Commit the append-only observation first. If fleet persistence then fails,
@@ -1303,6 +1685,33 @@ func validReportedUsageVerdict(verdict string) bool {
 	}
 }
 
+func normalizeClientUsageSource(schemaVersion int, raw string) (string, error) {
+	if schemaVersion != 0 && schemaVersion != clientUsageSchemaVersion {
+		return "", errors.New("unsupported usage_schema_version")
+	}
+	source := strings.ToLower(strings.TrimSpace(raw))
+	if source == "" {
+		if schemaVersion == clientUsageSchemaVersion {
+			return "", errors.New("source is required for usage_schema_version=2")
+		}
+		return "unknown", nil
+	}
+	switch source {
+	case "extension", "macos", "windows", "linux", "unknown":
+		return source, nil
+	default:
+		return "", errors.New("invalid usage source")
+	}
+}
+
+func normalizedStoredUsageSource(raw string) string {
+	source, err := normalizeClientUsageSource(0, raw)
+	if err != nil {
+		return "unknown"
+	}
+	return source
+}
+
 func normalizeUsageRules(rules []string) ([]string, error) {
 	if len(rules) > 64 {
 		return nil, errors.New("too many matched_rules")
@@ -1323,7 +1732,37 @@ func normalizeUsageRules(rules []string) ([]string, error) {
 	return out, nil
 }
 
+func normalizeCurrentUsageRules(rules []string) ([]string, error) {
+	// The application-policy observation is separate from the maximum 64
+	// managed/custom outcomes carried by the client.
+	if len(rules) > maxSensorRuleIDs+1 {
+		return nil, errors.New("too many matched_rules")
+	}
+	seen := make(map[string]struct{}, len(rules))
+	out := make([]string, 0, len(rules))
+	for _, raw := range rules {
+		rule := strings.TrimSpace(raw)
+		if rule == "" || len([]rune(rule)) > maxSensorRuleIDRunes || containsControlRune(rule) {
+			return nil, errors.New("invalid matched_rules")
+		}
+		if _, exists := seen[rule]; exists {
+			return nil, errors.New("duplicate matched_rules")
+		}
+		seen[rule] = struct{}{}
+		out = append(out, rule)
+	}
+	return out, nil
+}
+
 func normalizeUsageRuleOutcomes(policyVersion string, outcomes []runtimeRuleOutcome) ([]runtimeRuleOutcome, error) {
+	return normalizeUsageRuleOutcomesOrdered(policyVersion, outcomes, false)
+}
+
+func normalizeCurrentUsageRuleOutcomes(policyVersion string, outcomes []runtimeRuleOutcome) ([]runtimeRuleOutcome, error) {
+	return normalizeUsageRuleOutcomesOrdered(policyVersion, outcomes, true)
+}
+
+func normalizeUsageRuleOutcomesOrdered(policyVersion string, outcomes []runtimeRuleOutcome, preserveOrder bool) ([]runtimeRuleOutcome, error) {
 	if len(outcomes) == 0 {
 		if policyVersion != "" && !validPolicyIdentifier(policyVersion, 128) {
 			return nil, errors.New("invalid policy_version")
@@ -1350,8 +1789,91 @@ func normalizeUsageRuleOutcomes(policyVersion string, outcomes []runtimeRuleOutc
 		seen[outcome.RuleID] = struct{}{}
 		result = append(result, outcome)
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].RuleID < result[j].RuleID })
+	if !preserveOrder {
+		sort.Slice(result, func(i, j int) bool { return result[i].RuleID < result[j].RuleID })
+	}
 	return result, nil
+}
+
+func validateCurrentUsageRuleIdentity(matchedRules []string, outcomes []runtimeRuleOutcome) error {
+	ruleIDs := make([]string, 0, len(matchedRules))
+	for _, ruleID := range matchedRules {
+		if ruleID != applicationPolicyMatchedRuleID {
+			ruleIDs = append(ruleIDs, ruleID)
+		}
+	}
+	if len(ruleIDs) != len(outcomes) {
+		return errors.New("matched_rules and rule_outcomes must identify the same managed/custom rules")
+	}
+	for index, outcome := range outcomes {
+		if ruleIDs[index] != outcome.RuleID {
+			return errors.New("matched_rules and rule_outcomes must use the same order")
+		}
+	}
+	return nil
+}
+
+func usageApplicationFieldsPresent(
+	policyVersion, applicationID *string,
+	intent *applicationpolicy.Intent,
+	disposition *applicationpolicy.Disposition,
+	reason *string,
+) bool {
+	return policyVersion != nil || applicationID != nil || intent != nil || disposition != nil || reason != nil
+}
+
+func normalizeUsageApplicationEvidence(
+	policyVersion string,
+	matchedRules []string,
+	applicationPolicyVersion, applicationID *string,
+	intent *applicationpolicy.Intent,
+	disposition *applicationpolicy.Disposition,
+	reason *string,
+) (*clientUsageApplicationEvidence, error) {
+	hasMarker := false
+	for _, ruleID := range matchedRules {
+		if ruleID == applicationPolicyMatchedRuleID {
+			hasMarker = true
+			break
+		}
+	}
+	hasFields := usageApplicationFieldsPresent(applicationPolicyVersion, applicationID, intent, disposition, reason)
+	if !hasMarker {
+		if hasFields {
+			return nil, errors.New("application evidence requires an application-policy matched rule")
+		}
+		return nil, nil
+	}
+	if !hasFields || applicationPolicyVersion == nil || applicationID == nil || intent == nil || disposition == nil || reason == nil {
+		return nil, errors.New("application-policy matched rule requires complete application evidence")
+	}
+	if policyVersion == "" {
+		return nil, errors.New("application evidence requires policy_version")
+	}
+	evidence := &clientUsageApplicationEvidence{
+		PolicyVersion: strings.TrimSpace(*applicationPolicyVersion),
+		ApplicationID: strings.TrimSpace(*applicationID),
+		Intent:        *intent,
+		Disposition:   *disposition,
+		Reason:        strings.TrimSpace(*reason),
+	}
+	if evidence.PolicyVersion == "" || len(evidence.PolicyVersion) > 128 || containsControlRune(evidence.PolicyVersion) ||
+		(evidence.ApplicationID != "" && !validPolicyIdentifier(evidence.ApplicationID, 128)) ||
+		!applicationpolicy.ValidIntent(evidence.Intent) ||
+		(evidence.Disposition != applicationpolicy.DispositionBlock && evidence.Disposition != applicationpolicy.DispositionMonitor) ||
+		!validUsageApplicationReason(evidence.Reason) {
+		return nil, errors.New("invalid application policy evidence")
+	}
+	return evidence, nil
+}
+
+func validUsageApplicationReason(reason string) bool {
+	switch reason {
+	case "application_not_allowlisted", "application_denylisted", "application_monitor_only":
+		return true
+	default:
+		return false
+	}
 }
 
 func usageEvidenceTrust(policyVersion string) string {
@@ -1383,6 +1905,37 @@ func evidenceSurfaceForBundleVersion(version string) (string, bool) {
 }
 
 func (s *demoServer) verifyUsagePolicyEvidence(ctx context.Context, tenantID, version string, outcomes []runtimeRuleOutcome) error {
+	return s.verifyUsagePolicyEvidenceContract(ctx, tenantID, version, outcomes, false)
+}
+
+func (s *demoServer) verifyCurrentUsagePolicyEvidence(ctx context.Context, tenantID, version string, outcomes []runtimeRuleOutcome) error {
+	return s.verifyUsagePolicyEvidenceContract(ctx, tenantID, version, outcomes, true)
+}
+
+type usageRulePrecedence struct {
+	priority        int
+	effectiveAction ruleAction
+	ruleID          string
+}
+
+func usageRulePrecedes(left, right usageRulePrecedence) bool {
+	if left.priority != right.priority {
+		return left.priority < right.priority
+	}
+	leftBlocks := left.effectiveAction == ruleActionBlock
+	rightBlocks := right.effectiveAction == ruleActionBlock
+	if leftBlocks != rightBlocks {
+		return leftBlocks
+	}
+	return left.ruleID < right.ruleID
+}
+
+func (s *demoServer) verifyUsagePolicyEvidenceContract(
+	ctx context.Context,
+	tenantID, version string,
+	outcomes []runtimeRuleOutcome,
+	requireSignedOrder bool,
+) error {
 	parts := strings.Split(version, "_")
 	if len(parts) != 3 || parts[0] != "pv" || len(parts[2]) != 16 {
 		return errors.New("invalid policy version")
@@ -1396,35 +1949,107 @@ func (s *demoServer) verifyUsagePolicyEvidence(ctx context.Context, tenantID, ve
 		return errors.New("unknown policy version")
 	}
 	managedPackVersion := builtin.MustLoad().Version
+	var previous usageRulePrecedence
+	hasPrevious := false
 	for _, outcome := range outcomes {
+		var precedence usageRulePrecedence
 		severity, failClosed, managed := managedRuleDefinition(outcome.RuleID)
 		if managed {
 			configured := managedRuleDefaultAction(severity, failClosed)
 			status := ruleStatusActive
+			priority := rules.DefaultPriority(severity)
 			if control, exists := snapshot.Document.ManagedRules[outcome.RuleID]; exists {
 				configured, status = control.ConfiguredAction, control.Status
+				if control.Priority > 0 {
+					priority = control.Priority
+				}
 			}
-			effective, overridden := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, failClosed)
+			// failClosed seeds the managed pack's default action; it does not
+			// lock evidence to that default after an explicit tenant publication.
+			effective, overridden := effectiveRuleAction(configured, snapshot.Document.RuleActionOverride, false)
 			if status != ruleStatusActive || outcome.RuleVersion != managedPackVersion ||
 				outcome.ConfiguredAction != configured || outcome.EffectiveAction != effective || outcome.OverrideApplied != overridden {
 				return errors.New("managed rule evidence mismatch")
 			}
-			continue
-		}
-		var matched *tenantRule
-		for i := range snapshot.Document.Rules {
-			if snapshot.Document.Rules[i].ID == outcome.RuleID {
-				matched = &snapshot.Document.Rules[i]
-				break
+			precedence = usageRulePrecedence{priority: priority, effectiveAction: effective, ruleID: outcome.RuleID}
+		} else {
+			var matched *tenantRule
+			for i := range snapshot.Document.Rules {
+				if snapshot.Document.Rules[i].ID == outcome.RuleID {
+					matched = &snapshot.Document.Rules[i]
+					break
+				}
 			}
+			if matched == nil || matched.Status != ruleStatusActive || outcome.RuleVersion != fmt.Sprintf("%d", matched.Version) {
+				return errors.New("custom rule evidence mismatch")
+			}
+			effective, overridden := effectiveRuleAction(matched.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
+			if outcome.ConfiguredAction != matched.ConfiguredAction || outcome.EffectiveAction != effective || outcome.OverrideApplied != overridden {
+				return errors.New("custom rule action mismatch")
+			}
+			priority := ruleDefaultPriority(matched.Severity)
+			if matched.Priority > 0 {
+				priority = matched.Priority
+			}
+			precedence = usageRulePrecedence{priority: priority, effectiveAction: effective, ruleID: outcome.RuleID}
 		}
-		if matched == nil || matched.Status != ruleStatusActive || outcome.RuleVersion != fmt.Sprintf("%d", matched.Version) {
-			return errors.New("custom rule evidence mismatch")
+		if requireSignedOrder && hasPrevious && usageRulePrecedes(precedence, previous) {
+			return errors.New("rule evidence is not in signed precedence order")
 		}
-		effective, overridden := effectiveRuleAction(matched.ConfiguredAction, snapshot.Document.RuleActionOverride, false)
-		if outcome.ConfiguredAction != matched.ConfiguredAction || outcome.EffectiveAction != effective || outcome.OverrideApplied != overridden {
-			return errors.New("custom rule action mismatch")
-		}
+		previous = precedence
+		hasPrevious = true
+	}
+	return nil
+}
+
+func (s *demoServer) verifyUsageApplicationEvidence(
+	ctx context.Context,
+	tenantID, policyVersion, host string,
+	evidence *clientUsageApplicationEvidence,
+) error {
+	parts := strings.Split(policyVersion, "_")
+	if len(parts) != 3 || parts[0] != "pv" {
+		return errors.New("invalid application policy revision")
+	}
+	revision, ok := parsePositiveInt(parts[1])
+	if !ok {
+		return errors.New("invalid application policy revision")
+	}
+	snapshot, _, err := s.rt.policyStore.Version(ctx, tenantID, int64(revision))
+	if err != nil || snapshot.Version != policyVersion {
+		return errors.New("unknown application policy version")
+	}
+	tools, err := s.policyTools(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	applications, err := applicationSnapshot(snapshot, tools)
+	if err != nil {
+		return err
+	}
+	applicationBytes, err := json.Marshal(applications.Services)
+	if err != nil {
+		return err
+	}
+	applicationHash := sha256.Sum256(applicationBytes)
+	applications.Version = snapshot.Version + ".apps_" + hex.EncodeToString(applicationHash[:6])
+	decision, err := applicationpolicy.Evaluate(applications, host)
+	if err != nil {
+		return errors.New("application decision unavailable")
+	}
+	requiresEvidence := decision.Disposition != applicationpolicy.DispositionAllow
+	if requiresEvidence && evidence == nil {
+		return errors.New("application decision evidence is missing")
+	}
+	if !requiresEvidence && evidence != nil {
+		return errors.New("unexpected application decision evidence")
+	}
+	if evidence == nil {
+		return nil
+	}
+	if applications.Version != evidence.PolicyVersion || decision.ServiceID != evidence.ApplicationID ||
+		decision.Intent != evidence.Intent || decision.Disposition != evidence.Disposition || decision.ReasonCode != evidence.Reason {
+		return errors.New("application decision mismatch")
 	}
 	return nil
 }
@@ -1608,14 +2233,21 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 	filterProvider := strings.TrimSpace(r.URL.Query().Get("provider"))
 	filterModel := strings.TrimSpace(r.URL.Query().Get("model"))
 	filterUser := strings.TrimSpace(r.URL.Query().Get("user"))
+	filterSource := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
 	filterStatus := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))   // "ok" or "error"
 	filterVerdict := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("verdict"))) // "allow", "block", etc.
 	filterRuleOutcome := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("rule_outcome")))
 	filterSearch := strings.TrimSpace(r.URL.Query().Get("search"))
-	if len(filterProvider) > 64 || len(filterModel) > 128 || len(filterUser) > 320 || len(filterSearch) > 256 ||
-		containsControlRune(filterProvider+filterModel+filterUser+filterSearch) {
+	if len(filterProvider) > 64 || len(filterModel) > 128 || len(filterUser) > 320 || len(filterSource) > 16 || len(filterSearch) > 256 ||
+		containsControlRune(filterProvider+filterModel+filterUser+filterSource+filterSearch) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid activity filter"})
 		return
+	}
+	if filterSource != "" {
+		if _, err := normalizeClientUsageSource(0, filterSource); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid source filter"})
+			return
+		}
 	}
 	if filterStatus != "" && filterStatus != "ok" && filterStatus != "error" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "status must be ok or error"})
@@ -1630,31 +2262,46 @@ func (s *demoServer) handleAdminActivity(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	events, matchedTotal := s.rt.fleetStore.RecentActivityFiltered(tenantID, limit, offset, filterProvider, filterModel, filterUser, filterStatus, filterVerdict, filterRuleOutcome, filterSearch)
+	allEvents, err := s.rt.fleetStore.RecentActivityContext(r.Context(), tenantID, maxFleetEvents)
+	if err != nil {
+		logger := s.rt.logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.Error("list fleet activity", "tenant", tenantID, "err", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "activity persistence unavailable"})
+		return
+	}
+	events, matchedTotal := filterRecentActivity(allEvents, limit, offset, filterProvider, filterModel, filterUser, filterSource, filterStatus, filterVerdict, filterRuleOutcome, filterSearch)
 	if events == nil {
 		events = []UsageEvent{}
 	}
 
 	// Collect unique values for filter dropdowns.
-	allEvents := s.rt.fleetStore.RecentActivity(tenantID, maxFleetEvents)
 	providers := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Provider })
 	models := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Model })
 	users := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Username })
+	sources := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Source })
 	verdicts := uniqueStrings(allEvents, func(e UsageEvent) string { return e.Verdict })
 	ruleOutcomes := []string{"monitor", "block"}
 	totalUnfiltered := len(allEvents)
+	historyScope := "current_gateway_process"
+	if s.rt.fleetStore.db != nil {
+		historyScope = "durable_tenant_history"
+	}
 
 	writeJSON(w, 200, map[string]any{
 		"events":        events,
 		"total":         len(events),
 		"matched_total": matchedTotal,
 		"all_total":     totalUnfiltered,
-		"history_scope": "current_gateway_process",
+		"history_scope": historyScope,
 		"buffer_limit":  maxFleetEvents,
 		"filters": map[string]any{
 			"providers":     providers,
 			"models":        models,
 			"users":         users,
+			"sources":       sources,
 			"verdicts":      verdicts,
 			"rule_outcomes": ruleOutcomes,
 		},
